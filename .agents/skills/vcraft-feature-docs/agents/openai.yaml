@@ -1,0 +1,4 @@
+interface:
+  display_name: "vCraft Feature Docs"
+  short_description: "Giải thích tính năng cho thành viên nhóm và agent"
+  default_prompt: "Dùng $vcraft-feature-docs để cập nhật tài liệu dễ hiểu về cách dùng, frontend, backend và luồng dữ liệu."

@@ -1,0 +1,40 @@
+# Đối chiếu yêu cầu và mức hoàn thành
+
+Tất cả yêu cầu sản phẩm hiện **chưa triển khai**. “Chưa làm” cũng áp dụng cho yêu cầu tổ chức/được cho phép chưa có bằng chứng xác nhận từ nhóm; đây không phải khẳng định nhóm thiếu thành viên hoặc buổi thi chưa có lịch.
+
+Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lịch sử từng tác vụ. Ghi đường dẫn code thật, test hoặc kịch bản và kết quả đã chạy. Chỉ ghi “Đã kiểm tra” khi có bằng chứng phù hợp; không lấy CI tài liệu làm bằng chứng chức năng.
+
+| Mã | Docs tính năng | Tiêu chí | Code | Bằng chứng kiểm tra/demo | Trạng thái |
+| --- | --- | --- | --- | --- | --- |
+| ORG-01 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ORG-02 | [Kiến trúc](architecture.md) | G05 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ORG-03 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| OVR-01 | [catalog](features/catalog.md) | G01,G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
+| OVR-02 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ART-01 | [artisans](features/artisans.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ART-02 | [catalog](features/catalog.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TRC-01 | [traceability](features/traceability.md) | G01,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TRC-02 | [traceability](features/traceability.md) | G01,G08 | Chưa có | Chưa kiểm tra | Chưa làm |
+| BUY-01 | [catalog](features/catalog.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
+| BUY-02 | [quotations](features/quotations.md) | G01,G06 | Chưa có | Chưa kiểm tra | Chưa làm |
+| QUO-01 | [quotations](features/quotations.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| QUO-02 | [quotations](features/quotations.md) | G01,G05 | Chưa có | Chưa kiểm tra | Chưa làm |
+| QUO-03 | [quotations](features/quotations.md) | G01,G07 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ORD-01 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ADM-01 | [artisans](features/artisans.md) | G01,G07 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ADM-02 | [community](features/community.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
+| MAP-01 | [village-map](features/village-map.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
+| MAP-02 | [village-map](features/village-map.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| UI-01 | [catalog](features/catalog.md) | G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
+| UI-02 | [catalog](features/catalog.md) | G03,G05 | Chưa có | Chưa kiểm tra | Chưa làm |
+| MED-01 | [catalog](features/catalog.md) | G01,G04 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TEC-01 | [Kiến trúc](architecture.md) | G04 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TEC-02 | [Kiến trúc](architecture.md) | G05 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TEC-03 | [Kiến trúc](architecture.md) | G06 | Chưa có | Chưa kiểm tra | Chưa làm |
+| SEC-01 | [auth](features/auth.md) | G07 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TEC-04 | [Kiến trúc](architecture.md) | G08 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TEC-05 | [Kiến trúc](architecture.md) | G09 | Chưa có | Chưa kiểm tra | Chưa làm |
+
+## Trạng thái thống nhất
+
+Dùng: Chưa làm; Đang làm; Đã triển khai, chưa kiểm tra; Đã kiểm tra. Với hạng mục cho phép/khuyến nghị, ghi “Đã đối chiếu” kèm quyết định thực tế thay vì giả vờ đó là chức năng chạy được.
