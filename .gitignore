@@ -1,0 +1,28 @@
+# Environment and local credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+.next/
+.nuxt/
+coverage/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local media, logs and reports
+uploads/
+*.log
+playwright-report/
+test-results/
+.DS_Store
+Thumbs.db

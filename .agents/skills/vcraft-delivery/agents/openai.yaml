@@ -1,0 +1,4 @@
+interface:
+  display_name: "vCraft Delivery"
+  short_description: "Triển khai vCraft đúng yêu cầu và tiêu chí chấm điểm"
+  default_prompt: "Dùng $vcraft-delivery để triển khai tác vụ theo yêu cầu, kiểm tra và cập nhật tài liệu vCraft."

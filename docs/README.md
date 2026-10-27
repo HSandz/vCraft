@@ -1,0 +1,25 @@
+# Tài liệu vCraft
+
+Repo hiện ở giai đoạn khởi tạo. Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
+
+## Tìm đúng tài liệu
+
+| Bạn cần biết | Đọc |
+| --- | --- |
+| Đề nói gì, ghi chú bổ sung gì | [Đề gốc](assignment/original.md), [ghi chú](assignment/notes.md) |
+| Phải làm gì và nghiệm thu thế nào | [Yêu cầu](requirements.md) |
+| Chấm điểm và chứng minh kết quả | [Tiêu chí](grading.md), [mức hoàn thành](coverage.md) |
+| Hệ thống được tổ chức thế nào, còn câu hỏi nào | [Kiến trúc](architecture.md) |
+| Cài đặt, chạy, kiểm tra và đóng góp | [Hướng dẫn phát triển](development.md) |
+| Hiểu một chức năng từ màn hình đến dữ liệu | [Tài liệu theo tính năng](features/README.md) |
+| Viết hoặc cập nhật docs | [Quy ước tài liệu](documentation.md), [mẫu tính năng](templates/feature.md) |
+| Quy tắc dành cho agent | [AGENTS.md](../AGENTS.md) |
+
+## Cách đọc trạng thái
+
+- **Chưa triển khai**: chỉ có phạm vi/yêu cầu hoặc thiết kế dự kiến.
+- **Đang làm**: đã có một phần code, chưa đủ điều kiện nghiệm thu.
+- **Đã triển khai, chưa kiểm tra**: có code nhưng chưa có bằng chứng phù hợp.
+- **Đã kiểm tra**: có kết quả, cách tái hiện và giới hạn cụ thể.
+
+Các trang tính năng phải phân biệt phần hiện có với dự kiến. Không dùng ảnh chụp thay thế cho bảng yêu cầu, trạng thái hoặc tiêu chí cần tìm kiếm và chỉnh sửa.

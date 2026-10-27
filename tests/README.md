@@ -1,0 +1,11 @@
+# Kiểm thử ứng dụng
+
+**Trạng thái: chưa có kiểm thử ứng dụng vì chưa có ứng dụng.**
+
+- `integration/`: kiểm tra các thành phần làm việc cùng nhau, chẳng hạn quyền + nghiệp vụ + CSDL.
+- `e2e/`: kiểm tra người dùng thao tác qua trình duyệt và nhận kết quả từ hệ thống thực.
+- Unit test có thể đặt cạnh module theo stack được chọn.
+
+Ưu tiên luồng báo giá, phân bổ nhiều hộ, chuyển trạng thái, quyền/chủ sở hữu, upload và truy xuất QR. Đối chiếu [yêu cầu](../docs/requirements.md) và ghi bằng chứng thực tế vào [coverage](../docs/coverage.md).
+
+Kiểm thử công cụ khung repo nằm riêng tại `scripts/tests/`, không phải bằng chứng rằng nghiệp vụ ứng dụng đã chạy đúng. Khi bổ sung test ứng dụng, cập nhật lệnh trong [hướng dẫn phát triển](../docs/development.md) và CI.
