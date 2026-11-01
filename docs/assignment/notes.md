@@ -12,4 +12,4 @@ Các dòng dưới đây được giữ nguyên nội dung từ phần Note củ
 
 ## Cách sử dụng
 
-Showroom, quy trình sản xuất, QR và nhiều hộ làm chung đã có trong đề nên được hợp nhất, không tính thành tính năng mới trùng lặp. Đặt hàng theo lô, gửi cho một hộ cụ thể và định hướng CSS được ghi nguồn là “Ghi chú”. Không tự hiểu “đấu giá” thành cơ chế trả giá tăng dần: đề mô tả các hộ chào giá và thời gian hoàn thành.
+Showroom, quy trình sản xuất và nhiều hộ làm chung đã có trong đề nên được hợp nhất, không tính thành tính năng mới trùng lặp. Ghi chú “Mỗi sản phẩm có QR ra trang chi tiết sản phẩm” phía trên là ghi chú lịch sử: theo đề gốc đã đối chiếu ngày 01/11/2026, mục 4.1 quy định QR và nhật ký theo lô; các sản phẩm cùng lô dùng chung QR của lô. Áp dụng [đề gốc hiện tại](original.md), không dùng ghi chú cũ để yêu cầu QR riêng cho từng sản phẩm. Đặt hàng theo lô, gửi cho một hộ cụ thể và định hướng CSS được ghi nguồn là “Ghi chú”. Không tự hiểu “đấu giá” thành cơ chế trả giá tăng dần: đề mô tả các hộ chào giá và thời gian hoàn thành.

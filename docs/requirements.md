@@ -2,7 +2,7 @@
 
 ## Cách sử dụng
 
-Nguồn: [đề gốc](assignment/original.md) và [ghi chú](assignment/notes.md). Mỗi ý trùng chỉ có một yêu cầu; các mã được giữ ổn định để tham chiếu trong PR, docs và coverage. Điều kiện nghiệm thu là cách diễn đạt kiểm tra được của nhóm, không phải trích dẫn nguyên văn giảng viên. Hướng dẫn repo/viết docs do người dùng yêu cầu nằm trong AGENTS và quy ước tài liệu.
+Nguồn: [đề gốc](assignment/original.md), đã đối chiếu ngày 01/11/2026, và [ghi chú](assignment/notes.md). Mục 2 cho nhóm tự chọn nghề; mục 4.1 quy định nhật ký/QR theo lô và các sản phẩm cùng lô dùng chung QR. Quy định này thay cách diễn đạt QR từng sản phẩm trong ghi chú cũ. Mỗi ý trùng chỉ có một yêu cầu; các mã được giữ ổn định để tham chiếu trong PR, docs và coverage. Điều kiện nghiệm thu là cách diễn đạt kiểm tra được của nhóm, không phải trích dẫn nguyên văn giảng viên. Hướng dẫn repo/viết docs do người dùng yêu cầu nằm trong AGENTS và quy ước tài liệu.
 
 Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng chứng nằm riêng ở [coverage](coverage.md). Các câu hỏi nghiệp vụ chưa quyết định nằm tại [kiến trúc](architecture.md); không tự chốt khi ảnh hưởng mô hình dữ liệu hoặc hợp đồng API.
 
@@ -15,10 +15,11 @@ Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng
 | ORG-03 | Tổ chức | Đề §1 | Bắt buộc | Demo sản phẩm trực tiếp ở thi vấn đáp theo lịch Nhà trường; không cần slide/doc thuyết trình. |
 | OVR-01 | Phạm vi | Đề §2; Note showroom, Buyer/Tourist | Bắt buộc | Có triển lãm số giới thiệu xưởng, câu chuyện và sản phẩm; phục vụ khách tham quan lẫn khách mua. |
 | OVR-02 | Phạm vi | Note đặt theo lô; đề §2 | Định hướng nghiệp vụ | Luồng mua đáp ứng đơn theo lô/đơn lớn; không giới hạn mô hình vào mua lẻ. |
+| OVR-03 | Phạm vi | Đề §2, dòng Nghề | Quyền lựa chọn của nhóm | Nhóm tự chọn nghề/làng nghề; các nghề liệt kê trong đề là ví dụ. Ghi lựa chọn thực tế vào kiến trúc; quy trình sản xuất và nhận diện phù hợp với nghề đã chọn. |
 | ART-01 | Hộ gia đình | Đề §3 Artisan | Bắt buộc | Hộ quản lý hồ sơ gồm lịch sử gia đình, hình ảnh xưởng và chứng nhận chất lượng. |
-| ART-02 | Sản phẩm | Đề §3 Artisan | Bắt buộc | Hộ đăng sản phẩm và giá bán; sản phẩm gắn nhật ký sản xuất, không chỉ một trang giá. |
-| TRC-01 | Truy xuất | Đề §4.1; Note quá trình làm | Bắt buộc | Lưu và hiển thị danh sách mốc thời gian, hình ảnh chứng minh vòng đời từng sản phẩm. |
-| TRC-02 | Truy xuất | Đề §4.1; Note QR | Bắt buộc | Sinh QR tự động cho từng sản phẩm; quét mở đúng trang kể câu chuyện và toàn bộ quy trình từ đầu. |
+| ART-02 | Sản phẩm | Đề §3 Artisan | Bắt buộc | Hộ đăng sản phẩm và giá bán; có liên kết đến nhật ký sản xuất của lô tương ứng theo mục 4.1, không chỉ một trang giá. |
+| TRC-01 | Truy xuất | Đề §4.1 hiện tại; Note quá trình làm | Bắt buộc | Lưu và hiển thị vòng đời theo lô sản phẩm; mỗi lô có danh sách mốc thời gian và hình ảnh chứng minh quá trình sản xuất. |
+| TRC-02 | Truy xuất | Đề §4.1 hiện tại | Bắt buộc | Sinh QR tự động cho mỗi lô sản phẩm; các sản phẩm cùng lô dùng chung QR của lô. Quét mở đúng trang kể câu chuyện và toàn bộ quy trình làm ra lô đó từ ngày đầu tiên. |
 | BUY-01 | Khách hàng | Đề §3 Buyer/Tourist | Bắt buộc | Khách xem danh mục theo hộ hoặc phân loại và xem chi tiết sản phẩm. |
 | BUY-02 | Khách hàng | Đề §3 Buyer/Tourist; Note gửi hộ cụ thể | Bắt buộc, có bổ sung từ note | Khách tạo yêu cầu báo giá chung tới hộ phù hợp hoặc gửi cho một hộ cụ thể. |
 | QUO-01 | Báo giá | Đề §3 Artisan và Buyer | Bắt buộc | Hộ nhận và phản hồi/chào giá yêu cầu từ khách mua sỉ, gồm giá và thời gian hoàn thành. |
@@ -42,7 +43,7 @@ Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng
 ## Ví dụ luồng cần chứng minh
 
 - Khách tham quan mở danh mục, xem câu chuyện xưởng, quá trình làm sản phẩm và ghim bản đồ.
-- Quét QR của một sản phẩm mở đúng nội dung và hình ảnh vòng đời.
+- Quét QR trên các sản phẩm cùng một lô để mở cùng trang truy xuất của lô, có đúng câu chuyện, mốc thời gian và ảnh. Dùng thêm một lô khác để kiểm tra không lẫn nội dung giữa các lô.
 - Khách đặt 5.000 cốc trong một tháng, gửi yêu cầu chung hoặc tới một hộ; hộ chào giá và thời gian; khách chấp nhận; BQL điều phối nhiều hộ theo thiết kế được xác nhận; theo dõi tới giao hàng.
 - Thử dữ liệu không hợp lệ, người không có quyền, thao tác sai trạng thái và cập nhật cạnh tranh tại các điểm ghi nghiệp vụ quan trọng.
 

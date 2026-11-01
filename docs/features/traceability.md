@@ -1,41 +1,54 @@
-# Nhật ký sản xuất và QR
+# Nhật ký sản xuất và QR theo lô
 
 ## Trạng thái và mục đích
 
-**Chưa triển khai.** Yêu cầu liên quan: TRC-01, TRC-02. Nội dung dưới là phạm vi/luồng dự kiến từ đề và định hướng kỹ thuật của repo; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Chưa triển khai.** Yêu cầu liên quan: TRC-01, TRC-02. Nội dung dưới là phạm vi/luồng dự kiến theo mục 4.1 của [đề gốc hiện tại](../assignment/original.md), đã đối chiếu ngày 01/11/2026; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
 
-Cho khách kiểm chứng câu chuyện và quá trình làm ra một sản phẩm thông qua các mốc thời gian, hình ảnh và QR.
+Cho khách kiểm chứng câu chuyện và quá trình sản xuất của một lô thông qua mốc thời gian, ảnh và QR. **Lô sản phẩm là đơn vị truy xuất:** mỗi lô có nhật ký và QR; các sản phẩm cùng lô dùng chung QR của lô. Quét mã mở trang kể toàn bộ quá trình làm ra lô đó từ ngày đầu tiên.
 
 ## Người sử dụng và thao tác dự kiến
 
-Hộ cập nhật quá trình sản xuất; Buyer và Tourist xem nhật ký hoặc quét QR trên sản phẩm.
+Hộ/nghệ nhân cập nhật quá trình sản xuất của lô mình được phép quản lý. Buyer và Tourist quét QR trên sản phẩm để xem câu chuyện, các mốc và ảnh của lô tương ứng. Người xem cần nhận biết mình đang xem lô nào, thay vì chỉ thấy một trang sản phẩm chung không xác định lô.
 
 ## Luồng hoạt động dự kiến
 
-Với đồ gốm, hộ ghi ngày nhào đất, vuốt, nung và ảnh thành phẩm. Khách quét QR mở trang đúng sản phẩm, trang lấy và trình bày toàn bộ quá trình từ ngày đầu tiên.
+Ví dụ nếu nhóm chọn nghề gốm: lô A gồm nhiều chiếc cốc được sản xuất cùng một lô. Hộ ghi ngày nhào đất, vuốt, nung và ảnh thành phẩm cho lô A. QR của lô A được dùng trên các sản phẩm trong lô. Khách quét mã trên chiếc cốc bất kỳ trong lô A sẽ đến cùng trang truy xuất lô A và thấy đúng nhật ký đó.
+
+Theo định hướng triển khai, frontend lấy dữ liệu từ backend cho lô được URL xác định; backend đọc nhật ký và ảnh gắn lô, trả về dữ liệu, rồi frontend hiển thị theo thời gian. Nếu có lô B, nội dung truy xuất của B phải được tách khỏi A. Đây là luồng cần triển khai và kiểm tra, không phải mô tả code đã tồn tại.
 
 ## Frontend cần giải thích khi triển khai
 
-Hiển thị nhật ký theo thời gian với ảnh chứng minh và nội dung dễ đọc trên điện thoại. Có trải nghiệm xem/nhận QR của sản phẩm theo thiết kế; quét mã phải mở đúng trang truy xuất.
+- Màn hình/ngữ cảnh chọn lô khi nghệ nhân cập nhật nhật ký; cách hiển thị mốc, ảnh và phản hồi lưu/lỗi.
+- Cách hiển thị hoặc nhận QR của lô và cách sản phẩm trong danh mục liên kết tới lô tương ứng.
+- Trang truy xuất dễ đọc trên điện thoại: nhận biết lô, xem câu chuyện, mốc thời gian và ảnh chứng minh từ đầu đến thành phẩm.
+- Nguồn dữ liệu, request và trạng thái tải/rỗng/lỗi/lô không tồn tại. Khi đổi lô đang xem, phải hiển thị dữ liệu đúng lô, không giữ nhầm nhật ký của lô trước.
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và các phản hồi UI thực tế; giải thích cho người dùng lẫn người bảo trì.
+Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và phản hồi UI thực tế; giải thích cho cả người sử dụng và người bảo trì.
 
 ## Backend và dữ liệu cần giải thích khi triển khai
 
-Lưu mốc thời gian/ảnh gắn sản phẩm và kiểm tra quyền cập nhật. Sinh QR có thể ở frontend hoặc backend theo đề, nhưng URL trong mã phải trỏ đúng sản phẩm và nội dung được lấy từ dữ liệu thực.
+Backend cần lưu mốc thời gian và ảnh gắn lô, kiểm tra quyền cập nhật đúng hộ/lô và cung cấp đúng nội dung truy xuất. QR có thể được sinh ở frontend hoặc backend theo đề; URL trong mã phải dẫn tới đúng lô, không sinh bắt buộc một QR riêng cho từng sản phẩm trong cùng lô.
 
-Sản phẩm, mốc sản xuất và ảnh; QR gắn từng sản phẩm. Quan hệ bổ sung với lô hoặc phần đơn hàng cần được chốt, không thay thế định danh sản phẩm.
+Các khái niệm cần phân biệt là sản phẩm/danh mục, lô sản xuất, mốc sản xuất và ảnh. Nhật ký và QR gắn lô. Cách lưu quan hệ sản phẩm–lô, lô–hộ và lô–phần đơn hàng chưa được chốt; không mặc định một lô chính là một đơn hàng hoặc một phần phân bổ. Đề không buộc phải bổ sung số serial riêng cho từng sản phẩm vật lý.
 
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
+Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; giải thích backend bảo đảm liên kết đúng lô và quyền truy cập thế nào. Không trình bày schema hoặc đường dẫn API dự kiến như đã triển khai.
 
 ## Cách kiểm tra dự kiến và kết quả
 
-Quét bằng thiết bị hoặc trình đọc QR thực khi triển khai; kiểm tra URL đúng, dữ liệu ảnh/mốc đầy đủ, sản phẩm không tồn tại và người không có quyền sửa nhật ký.
+| Tình huống | Kết quả cần kiểm tra |
+| --- | --- |
+| Nhiều sản phẩm trong lô A | Dùng chung QR của lô A, quét dẫn tới cùng trang truy xuất lô A |
+| Quét QR lô A và lô B | Hiển thị đúng mốc/ảnh của từng lô, không lẫn dữ liệu |
+| Xem nhật ký một lô | Có câu chuyện và toàn bộ các mốc/ảnh được ghi nhận từ ngày đầu tiên |
+| Người không có quyền sửa nhật ký lô | Backend từ chối, không thay đổi dữ liệu; frontend thông báo phù hợp |
+| Lô/URL không tồn tại hoặc lỗi tải | Phản hồi rõ ràng, không hiển thị nhầm lô khác |
+
+Dùng thiết bị hoặc trình đọc QR thực khi đã có ứng dụng. Các tình huống kiểm tra trên là cách nhóm chứng minh yêu cầu, không bổ sung nghiệp vụ vào đề.
 
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
 
-Cách sinh QR, URL ổn định, thứ tự mốc, phạm vi hiển thị nhật ký và liên kết giữa sản phẩm/lô/đơn.
+Nghề/làng nghề nhóm chọn; quy trình và mốc phù hợp nghề đó; cách sinh QR và URL ổn định; cách xác định lô; quan hệ sản phẩm/lô/hộ/phần đơn; phạm vi thông tin được hiển thị. Việc nhật ký và QR theo lô đã được đề quy định, không còn là câu hỏi lựa chọn giữa theo sản phẩm và theo lô.
 
 Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.

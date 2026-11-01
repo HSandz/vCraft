@@ -11,10 +11,11 @@ Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lị
 | ORG-03 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
 | OVR-01 | [catalog](features/catalog.md) | G01,G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
 | OVR-02 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
+| OVR-03 | [Kiến trúc](architecture.md) | G01,G03 | Chưa có | Chưa xác nhận nghề/làng nghề nhóm chọn | Chưa làm |
 | ART-01 | [artisans](features/artisans.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
 | ART-02 | [catalog](features/catalog.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| TRC-01 | [traceability](features/traceability.md) | G01,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
-| TRC-02 | [traceability](features/traceability.md) | G01,G08 | Chưa có | Chưa kiểm tra | Chưa làm |
+| TRC-01 | [traceability](features/traceability.md) | G01,G03 | Chưa có | Chưa kiểm tra nhật ký và ảnh đúng từng lô | Chưa làm |
+| TRC-02 | [traceability](features/traceability.md) | G01,G08 | Chưa có | Chưa kiểm tra QR chung trong lô và mở đúng trang lô | Chưa làm |
 | BUY-01 | [catalog](features/catalog.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
 | BUY-02 | [quotations](features/quotations.md) | G01,G06 | Chưa có | Chưa kiểm tra | Chưa làm |
 | QUO-01 | [quotations](features/quotations.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
