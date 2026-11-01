@@ -1,8 +1,8 @@
 # Bài tập lớn
 
-> Bản chép nội dung đề từ tài liệu đính kèm “Copy of vCraft” trong cuộc trò chuyện. Bảng tiêu chí trong ảnh đã được chuyển thành văn bản; ghi chú gốc được giữ riêng trong [notes.md](notes.md). Đây là bản chép từ nguồn đã cung cấp, không phải cam kết đồng bộ các thay đổi tương lai trên Google Docs.
+> Bản chép nội dung đề gốc hiện tại từ Google Docs, tab `t.0`, đã đối chiếu ngày 01/11/2026. Bảng tiêu chí trong ảnh đã được chuyển thành văn bản và đối chiếu với ảnh nguồn; ghi chú riêng từ bản đính kèm trước đây được giữ tại [notes.md](notes.md). Các thay đổi tương lai trên Google Docs cần được đối chiếu lại.
 
-Nguồn trực tuyến đã được xác định: [Copy of vCraft](https://docs.google.com/document/d/1dY9mWJ_KSFwt-w_eIAp5N8ElJfYPRkL1Z7TxWeN3jMk).
+Nguồn: [vCraft — đề gốc](https://docs.google.com/document/d/1Fgf5UNT7VPswM0IdtnH2cD1BaGRDzK7s9xFcgnlbBtY/edit?tab=t.0). Lần sửa nguồn theo metadata: 29/10/2026 lúc 08:22 (UTC+7).
 
 INT3306 - Phát triển ứng dụng web
 
@@ -36,7 +36,9 @@ Tinh hoa làng nghề, muôn phương lan tỏa
 
 ## 2. Mô tả tổng quan
 
-vCraft là một nền tảng web được thiết kế riêng cho Ban quản lý (BQL) của một làng nghề truyền thống (Ví dụ: Làng gốm Bát Tràng, Làng lụa Vạn Phúc). Thay vì chỉ bán lẻ, hệ thống tập trung vào việc tạo ra một "Triển lãm số". Mỗi hộ gia đình/nghệ nhân có một không gian riêng để kể câu chuyện làm nghề, trưng bày sản phẩm độc bản, và minh bạch hóa quy trình sản xuất (Truy xuất nguồn gốc). Hệ thống cũng giúp BQL phân bổ các đơn hàng lớn (mua buôn) cho nhiều hộ gia đình cùng thực hiện.
+vCraft là một nền tảng web được thiết kế riêng cho Ban quản lý (BQL) của một làng nghề truyền thống. Thay vì chỉ bán lẻ, hệ thống tập trung vào việc tạo ra một "Triển lãm số". Mỗi hộ gia đình/nghệ nhân có một không gian riêng để kể câu chuyện làm nghề, trưng bày sản phẩm độc bản, và minh bạch hóa quy trình sản xuất (Truy xuất nguồn gốc). Hệ thống cũng giúp BQL phân bổ các đơn hàng lớn (mua buôn) cho nhiều hộ gia đình cùng thực hiện.
+
+Nghề: Nhóm sinh viên tự chọn, ví dụ gốm Bát Tràng, lụa Vạn Phúc, tranh Đông Hồ, hoa Tây Tựu, hương Thủy Xuân, tương bần Yên Nhân, nước mắm Phú Quốc, thổ cẩm Khmer  …)
 
 ## 3. Chức năng cho từng vai trò nghiệp vụ
 
@@ -68,9 +70,9 @@ Quản lý tin tức cộng đồng (Thông báo giá nguyên vật liệu, lị
 
 ### 4.1. Nhật ký Sản xuất & Truy xuất Nguồn gốc
 
-Ứng dụng lưu trữ được Quy trình vòng đời của một sản phẩm (Mỗi sản phẩm có 1 mảng các mốc thời gian và hình ảnh chứng minh).
+Ứng dụng lưu trữ được Quy trình vòng đời của một (lô) sản phẩm (Mỗi lô sản phẩm có 1 mảng các mốc thời gian và hình ảnh chứng minh).
 
-Frontend hoặc Backend tự động sinh ra một Mã QR cho mỗi sản phẩm. Khi khách hàng quét mã này, web sẽ hiển thị một trang Landing Page kể lại toàn bộ câu chuyện và quy trình làm ra sản phẩm đó từ ngày đầu tiên.
+Frontend hoặc Backend tự động sinh ra một Mã QR cho mỗi lô sản phẩm. Khi khách hàng quét mã này, web sẽ hiển thị một trang Landing Page kể lại toàn bộ câu chuyện và quy trình làm ra lô sản phẩm đó từ ngày đầu tiên. Các sản phẩm cùng lô sẽ cùng QR code của lô.
 
 ### 4.2. Luồng Yêu cầu Báo giá và Điều phối đơn
 

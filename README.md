@@ -4,7 +4,9 @@
 
 Bài tập lớn **INT3306 — Phát triển ứng dụng web, Fall 2026**, thực hiện theo nhóm 3 sinh viên.
 
-vCraft là triển lãm số cho một làng nghề truyền thống: giới thiệu xưởng và sản phẩm, truy xuất quá trình sản xuất qua QR, khám phá bản đồ và điều phối các đơn hàng lớn cho nhiều hộ.
+vCraft là triển lãm số cho một làng nghề truyền thống: giới thiệu xưởng và sản phẩm, truy xuất quá trình sản xuất theo lô qua QR dùng chung cho các sản phẩm cùng lô, khám phá bản đồ và điều phối các đơn hàng lớn cho nhiều hộ.
+
+Nhóm tự chọn nghề/làng nghề theo đề; các nghề được liệt kê chỉ là ví dụ. Lựa chọn cụ thể của nhóm chưa được xác nhận.
 
 ## Trạng thái hiện tại
 

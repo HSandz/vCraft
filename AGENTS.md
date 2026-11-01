@@ -23,6 +23,7 @@
 - Dùng CSS tự thiết kế theo định hướng ghi chú; giải thích nhu cầu nếu thêm thư viện giao diện lớn. Thư viện bản đồ và QR không mặc nhiên là thư viện giao diện dựng sẵn.
 - Không dùng mock hoặc state chỉ trên trình duyệt thay cho nghiệp vụ và lưu trữ thực; đánh dấu rõ dữ liệu demo.
 - Backend kiểm tra dữ liệu, quyền, chủ sở hữu và trạng thái cho từng thao tác ghi. Không dựa riêng vào ẩn nút trên frontend.
+- Nhóm tự chọn nghề/làng nghề; không coi các ví dụ trong đề là lựa chọn đã chốt. Nhật ký và QR bắt buộc theo lô sản phẩm; các sản phẩm cùng lô dùng chung QR và mở trang truy xuất đúng lô. Không dùng ghi chú QR cũ để yêu cầu QR riêng từng sản phẩm.
 - Báo giá có luồng trạng thái theo đề. Một đơn lớn có thể nhiều hộ làm; không mặc định một báo giá thắng đồng nghĩa duy nhất một hộ được nhận đơn.
 - Khi sửa báo giá hoặc phân bổ đơn, xem xét giao dịch, khóa/kiểm soát đồng thời và thao tác lặp để tránh phân bổ hoặc chấp nhận sai. Cơ chế cụ thể tùy stack, phải giải thích và kiểm tra.
 - Upload ảnh phải kiểm tra đầu vào và quyền; tối ưu/resize ở backend. Không lưu bí mật, token hoặc dữ liệu cá nhân thật vào repo hay docs.

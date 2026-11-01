@@ -15,7 +15,7 @@ description: Triển khai, sửa lỗi, refactor và kiểm tra code vCraft theo
 2. Triển khai đúng lớp bị ảnh hưởng: UI, request/API, nghiệp vụ, dữ liệu. Dùng mock chỉ khi phù hợp phạm vi và ghi rõ; không coi UI mock là hoàn thành backend.
 3. Kiểm tra quyền, chủ sở hữu, dữ liệu và trạng thái tại backend cho thao tác ghi. Giải thích lỗi để frontend có thể phản hồi phù hợp.
 4. Với báo giá/đơn hàng, giữ luồng sáu trạng thái và khả năng nhiều hộ cùng làm. Chốt các điểm chưa rõ trước khi thay đổi hợp đồng; chọn cơ chế giao dịch/khóa theo stack và kiểm tra thao tác lặp/cạnh tranh ở nơi cần thiết.
-5. Với UI, kiểm tra responsive, hình ảnh/nhận diện, khả năng thao tác và trạng thái tải/rỗng/lỗi/thành công liên quan. Với ảnh, kiểm tra upload nhiều ảnh và tối ưu backend.
+5. Với truy xuất, dùng lô sản phẩm làm đơn vị nhật ký và QR; kiểm tra các sản phẩm cùng lô dùng chung QR, quét mở đúng nội dung của lô và không lẫn dữ liệu lô khác. Không dùng cách hiểu QR riêng từng sản phẩm từ ghi chú cũ. Với UI, kiểm tra responsive, hình ảnh/nhận diện phù hợp nghề nhóm chọn và trạng thái tải/rỗng/lỗi/thành công liên quan. Với ảnh, kiểm tra upload nhiều ảnh và tối ưu backend.
 6. Đối chiếu các tiêu chí bị ảnh hưởng: API JSON và cập nhật một phần giao diện; tách UI/nghiệp vụ; nhập liệu; xác thực/phiên/quyền; URL; lớp truy cập CSDL. Không tự đánh dấu cả chín tiêu chí đạt chỉ từ một tác vụ.
 7. Chạy kiểm tra có ý nghĩa và các lệnh thực trong manifest/docs. Kiểm tra luồng thành công cùng lỗi/quyền/trạng thái quan trọng. Không thêm test chỉ lặp lại code hoặc bịa kết quả chưa chạy.
 8. Đọc và áp dụng ../vcraft-feature-docs/SKILL.md. Cập nhật docs ngay trong cùng tác vụ, đủ cho người dùng, thành viên nhóm và agent hiểu frontend/backend và luồng dữ liệu.
