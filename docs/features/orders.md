@@ -6,6 +6,8 @@
 
 Giúp BQL phân bổ một đơn lớn cho nhiều hộ cùng thực hiện và theo dõi đến giao hàng.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.6](../srs.md#orders) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 BQL điều phối; các hộ thực hiện phần được phân bổ; Buyer theo dõi kết quả theo quyền được thiết kế.
@@ -35,6 +37,8 @@ Kiểm tra đơn có ít nhất hai hộ, cập nhật đúng quyền, phân b�
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-01, QĐ-03, QĐ-18); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Ai được chia/sửa phần việc, số lượng/giá từng phần, chấp nhận nhiều báo giá và giao hàng từng phần.
 

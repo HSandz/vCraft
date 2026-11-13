@@ -6,6 +6,8 @@
 
 Giúp BQL công bố thông tin chung của làng nghề như giá nguyên liệu, lịch cúp điện và chính sách hỗ trợ.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.8](../srs.md#community) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Admin quản lý tin cộng đồng; đối tượng được xem tin và phạm vi công khai cần chốt theo thiết kế.
@@ -35,6 +37,8 @@ Kiểm tra người thường không quản lý được tin, dữ liệu nhập
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-12); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Nhóm người xem, dạng nội dung, vòng đời xuất bản và có cần phân loại tin hay không.
 

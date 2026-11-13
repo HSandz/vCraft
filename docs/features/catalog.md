@@ -6,6 +6,8 @@
 
 Tạo showroom số tập trung hình ảnh để khách tìm sản phẩm theo hộ hoặc phân loại và xem thông tin sản phẩm.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.3 (danh mục), 7.9 (ảnh) và 8.1 (giao diện)](../srs.md#catalog) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Khách mở danh mục và xem sản phẩm; hộ đăng sản phẩm, giá và ảnh trong phạm vi của mình.
@@ -35,6 +37,8 @@ Kiểm tra nhiều ảnh, ảnh không hợp lệ, quyền sửa, lọc danh m�
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-05, QĐ-14, QĐ-15); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Thiết kế nhận diện, cấu trúc phân loại, giới hạn/định dạng ảnh, nơi lưu ảnh và cách tối ưu danh sách theo stack.
 

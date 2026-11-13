@@ -6,13 +6,15 @@
 
 Giúp khách đặt yêu cầu mua sỉ và nhận báo giá/thời gian hoàn thành từ các hộ phù hợp hoặc hộ cụ thể.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.5](../srs.md#quotations) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Buyer tạo/gửi yêu cầu và chấp nhận báo giá; Artisan nhận và chào giá. Bước phân bổ/sản xuất phối hợp với module orders.
 
 ## Luồng hoạt động dự kiến
 
-Khách đặt 5.000 cốc trong một tháng; gửi yêu cầu; hộ chào giá và thời gian; khách chấp nhận. Cách chuyển từ báo giá được chọn sang nhiều phần việc phải khớp thiết kế điều phối đã chốt.
+Khách đặt 5.000 cành cúc trong một tháng (tương ứng ví dụ 5.000 chiếc cốc của đề); gửi yêu cầu; hộ chào giá và thời gian; khách chấp nhận. Cách chuyển từ báo giá được chọn sang nhiều phần việc phải khớp thiết kế điều phối đã chốt.
 
 ### Chuỗi trạng thái theo đề
 
@@ -48,6 +50,8 @@ Kiểm tra thứ tự trạng thái, thiếu quyền, sai chủ sở hữu, chà
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-01, QĐ-02, QĐ-04, QĐ-07, QĐ-08); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Tiêu chí hộ phù hợp, cách chấp nhận nhiều báo giá, chỉnh sửa yêu cầu sau gửi và quy tắc sinh đơn.
 

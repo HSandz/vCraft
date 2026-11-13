@@ -11,6 +11,7 @@
 
 - `docs/assignment/original.md` là bản chép đề; `docs/assignment/notes.md` giữ ghi chú gốc. Không sửa hai file này trừ khi người dùng yêu cầu cập nhật nguồn.
 - Dùng `docs/requirements.md` cho yêu cầu đã hợp nhất, `docs/grading.md` cho hệ số và bằng chứng đánh giá.
+- Dùng `docs/srs.md` cho đặc tả chi tiết theo làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc (QT-…), tiêu chí nghiệm thu (NT-…). Nội dung gắn nhãn `[Đề xuất]` và bảng QĐ-xx là giả định chờ nhóm xác nhận, không coi là quyết định đã chốt.
 - Phân biệt đề gốc, ghi chú bổ sung, cách nhóm kiểm tra và quyết định thiết kế. Không tự biến khuyến nghị CSS thành lệnh cấm mọi thư viện.
 - Khi mâu thuẫn ảnh hưởng nghiệp vụ, nêu rõ và hỏi người dùng; tiếp tục phần độc lập. Ghi các quyết định đã được xác nhận vào kiến trúc.
 - Không tự thêm nghiệp vụ lớn ngoài phạm vi hoặc sửa điều kiện nghiệm thu để phù hợp với code đã viết.
@@ -23,7 +24,7 @@
 - Dùng CSS tự thiết kế theo định hướng ghi chú; giải thích nhu cầu nếu thêm thư viện giao diện lớn. Thư viện bản đồ và QR không mặc nhiên là thư viện giao diện dựng sẵn.
 - Không dùng mock hoặc state chỉ trên trình duyệt thay cho nghiệp vụ và lưu trữ thực; đánh dấu rõ dữ liệu demo.
 - Backend kiểm tra dữ liệu, quyền, chủ sở hữu và trạng thái cho từng thao tác ghi. Không dựa riêng vào ẩn nút trên frontend.
-- Nhóm tự chọn nghề/làng nghề; không coi các ví dụ trong đề là lựa chọn đã chốt. Nhật ký và QR bắt buộc theo lô sản phẩm; các sản phẩm cùng lô dùng chung QR và mở trang truy xuất đúng lô. Không dùng ghi chú QR cũ để yêu cầu QR riêng từng sản phẩm.
+- Nhóm đã chọn làng hoa Tây Tựu (ghi tại `docs/architecture.md`); các nghề khác trong đề chỉ là ví dụ. Nhật ký và QR bắt buộc theo lô sản phẩm; các sản phẩm cùng lô dùng chung QR và mở trang truy xuất đúng lô. Không dùng ghi chú QR cũ để yêu cầu QR riêng từng sản phẩm.
 - Báo giá có luồng trạng thái theo đề. Một đơn lớn có thể nhiều hộ làm; không mặc định một báo giá thắng đồng nghĩa duy nhất một hộ được nhận đơn.
 - Khi sửa báo giá hoặc phân bổ đơn, xem xét giao dịch, khóa/kiểm soát đồng thời và thao tác lặp để tránh phân bổ hoặc chấp nhận sai. Cơ chế cụ thể tùy stack, phải giải thích và kiểm tra.
 - Upload ảnh phải kiểm tra đầu vào và quyền; tối ưu/resize ở backend. Không lưu bí mật, token hoặc dữ liệu cá nhân thật vào repo hay docs.

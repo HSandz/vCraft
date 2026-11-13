@@ -1,8 +1,8 @@
 # Đối chiếu yêu cầu và mức hoàn thành
 
-Tất cả yêu cầu sản phẩm hiện **chưa triển khai**. “Chưa làm” cũng áp dụng cho yêu cầu tổ chức/được cho phép chưa có bằng chứng xác nhận từ nhóm; đây không phải khẳng định nhóm thiếu thành viên hoặc buổi thi chưa có lịch.
+Tất cả yêu cầu sản phẩm hiện **chưa triển khai**; riêng OVR-03 đã có quyết định chọn chủ đề. “Chưa làm” cũng áp dụng cho yêu cầu tổ chức/được cho phép chưa có bằng chứng xác nhận từ nhóm; đây không phải khẳng định nhóm thiếu thành viên hoặc buổi thi chưa có lịch.
 
-Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lịch sử từng tác vụ. Ghi đường dẫn code thật, test hoặc kịch bản và kết quả đã chạy. Chỉ ghi “Đã kiểm tra” khi có bằng chứng phù hợp; không lấy CI tài liệu làm bằng chứng chức năng.
+Tiêu chí nghiệm thu chi tiết của từng mã (NT-…) và kịch bản đầu cuối (KB-…) nằm trong [SRS](srs.md); dùng chúng làm căn cứ khi ghi bằng chứng. Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lịch sử từng tác vụ. Ghi đường dẫn code thật, test hoặc kịch bản và kết quả đã chạy. Chỉ ghi “Đã kiểm tra” khi có bằng chứng phù hợp; không lấy CI tài liệu làm bằng chứng chức năng.
 
 | Mã | Docs tính năng | Tiêu chí | Code | Bằng chứng kiểm tra/demo | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lị
 | ORG-03 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
 | OVR-01 | [catalog](features/catalog.md) | G01,G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
 | OVR-02 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| OVR-03 | [Kiến trúc](architecture.md) | G01,G03 | Chưa có | Chưa xác nhận nghề/làng nghề nhóm chọn | Chưa làm |
+| OVR-03 | [Kiến trúc](architecture.md), [SRS](srs.md) | G01,G03 | Chưa có | Chủ đề làng hoa Tây Tựu được xác nhận ngày 14/11/2026; chưa có sản phẩm thể hiện | Đã đối chiếu |
 | ART-01 | [artisans](features/artisans.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
 | ART-02 | [catalog](features/catalog.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
 | TRC-01 | [traceability](features/traceability.md) | G01,G03 | Chưa có | Chưa kiểm tra nhật ký và ảnh đúng từng lô | Chưa làm |

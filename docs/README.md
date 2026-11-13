@@ -7,7 +7,8 @@ Repo hiện ở giai đoạn khởi tạo. Đọc theo nhu cầu thay vì đọc
 | Bạn cần biết | Đọc |
 | --- | --- |
 | Đề nói gì, ghi chú bổ sung gì | [Đề gốc](assignment/original.md), [ghi chú](assignment/notes.md) |
-| Phải làm gì và nghiệm thu thế nào | [Yêu cầu](requirements.md) |
+| Phải làm gì và nghiệm thu thế nào (danh mục mã yêu cầu) | [Yêu cầu](requirements.md) |
+| Đặc tả chi tiết cho làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc, ngoại lệ, tiêu chí nghiệm thu và các quyết định chờ xác nhận | [SRS](srs.md) |
 | Chấm điểm và chứng minh kết quả | [Tiêu chí](grading.md), [mức hoàn thành](coverage.md) |
 | Hệ thống được tổ chức thế nào, còn câu hỏi nào | [Kiến trúc](architecture.md) |
 | Cài đặt, chạy, kiểm tra và đóng góp | [Hướng dẫn phát triển](development.md) |

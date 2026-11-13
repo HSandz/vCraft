@@ -6,17 +6,17 @@ Bài tập lớn **INT3306 — Phát triển ứng dụng web, Fall 2026**, th�
 
 vCraft là triển lãm số cho một làng nghề truyền thống: giới thiệu xưởng và sản phẩm, truy xuất quá trình sản xuất theo lô qua QR dùng chung cho các sản phẩm cùng lô, khám phá bản đồ và điều phối các đơn hàng lớn cho nhiều hộ.
 
-Nhóm tự chọn nghề/làng nghề theo đề; các nghề được liệt kê chỉ là ví dụ. Lựa chọn cụ thể của nhóm chưa được xác nhận.
+Đề cho nhóm tự chọn nghề/làng nghề. Nhóm chọn **làng hoa Tây Tựu (Hà Nội)**: hộ gia đình là các nhà vườn, sản phẩm là hoa, lô sản phẩm là từng lứa hoa. Đặc tả chi tiết nằm ở [SRS](docs/srs.md).
 
 ## Trạng thái hiện tại
 
-Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, tài liệu tính năng, hai skill và kiểm tra chất lượng tài liệu. **Chưa có ứng dụng chạy được; chưa chọn framework, cơ sở dữ liệu hoặc thư viện bản đồ.** Các trang tính năng hiện mô tả phạm vi cần làm, không phải chức năng đã hoàn thành.
+Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, đặc tả yêu cầu phần mềm (SRS, bản đề xuất chờ xác nhận), tài liệu tính năng, hai skill và kiểm tra chất lượng tài liệu. **Chưa có ứng dụng chạy được; chưa chọn framework, cơ sở dữ liệu hoặc thư viện bản đồ.** Các trang tính năng hiện mô tả phạm vi cần làm, không phải chức năng đã hoàn thành.
 
 ## Bắt đầu
 
-1. Đọc [mục lục tài liệu](docs/README.md) và [yêu cầu đã hợp nhất](docs/requirements.md).
+1. Đọc [mục lục tài liệu](docs/README.md), [yêu cầu đã hợp nhất](docs/requirements.md) và [SRS](docs/srs.md).
 2. Đối chiếu [tiêu chí chấm điểm](docs/grading.md) và [mức hoàn thành](docs/coverage.md).
-3. Chốt stack và những câu hỏi nghiệp vụ trong [kiến trúc](docs/architecture.md).
+3. Xác nhận các quyết định QĐ-xx ở mục 12 của SRS, rồi chốt stack và ghi quyết định vào [kiến trúc](docs/architecture.md).
 4. Đọc [hướng dẫn phát triển](docs/development.md) trước khi triển khai tính năng đầu tiên.
 
 ## Tổ chức code

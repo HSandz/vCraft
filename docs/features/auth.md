@@ -6,6 +6,8 @@
 
 Bảo đảm mỗi người chỉ thực hiện thao tác phù hợp với tài khoản và dữ liệu mình được phép quản lý.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.1](../srs.md#auth) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Khách dùng các chức năng công khai theo quyết định thiết kế; Buyer gửi yêu cầu của mình; Artisan quản lý xưởng/báo giá được phép; Admin kiểm duyệt và điều phối.
@@ -35,6 +37,8 @@ Kiểm tra chưa đăng nhập, phiên hợp lệ/hết hạn, sai vai trò và 
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-10, QĐ-14); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Cơ chế phiên, quyền xem công khai của khách, cách cấp tài khoản và chi tiết bảo vệ dữ liệu.
 

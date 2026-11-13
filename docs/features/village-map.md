@@ -6,6 +6,8 @@
 
 Giúp khách tìm xưởng và biết xưởng nào mở cửa cho tham quan hoặc trải nghiệm.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.7](../srs.md#village-map) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Buyer/Tourist mở bản đồ và chọn ghim để xem tóm tắt hộ/xưởng.
@@ -35,6 +37,8 @@ Kiểm tra tọa độ/ghim đúng, popup đúng hộ, hiển thị mở cửa, 
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-11, QĐ-15); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Nhà cung cấp bản đồ, cách quản lý key nếu cần, vị trí demo và cập nhật mở cửa thủ công/theo lịch.
 
