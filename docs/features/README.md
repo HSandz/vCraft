@@ -1,6 +1,6 @@
 # Tài liệu theo tính năng
 
-Tất cả trang hiện là **phạm vi cần triển khai**, chưa có frontend/backend chạy được. Khi code, mở rộng đúng trang theo [quy ước](../documentation.md) và [mẫu](../templates/feature.md), bổ sung code/API/dữ liệu/kết quả thực tế.
+Tất cả trang hiện là **phạm vi cần triển khai**, chưa có frontend/backend chạy được. Yêu cầu nghiệp vụ chi tiết của từng tính năng theo bối cảnh làng hoa Tây Tựu (luồng, trạng thái, quy tắc, ngoại lệ, tiêu chí nghiệm thu) nằm ở mục 7 của [SRS](../srs.md); các trang dưới đây sẽ mô tả cách tính năng được triển khai thực tế. Khi code, mở rộng đúng trang theo [quy ước](../documentation.md) và [mẫu](../templates/feature.md), bổ sung code/API/dữ liệu/kết quả thực tế.
 
 | Tính năng | Yêu cầu | Trạng thái |
 | --- | --- | --- |

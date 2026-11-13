@@ -6,6 +6,8 @@
 
 Giúp khách hiểu câu chuyện xưởng và giúp BQL bảo đảm tài khoản thuộc đúng hộ trong làng.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.2](../srs.md#artisans) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Hộ cập nhật hồ sơ; Admin kiểm duyệt/cấp tài khoản; khách xem thông tin xưởng theo phạm vi được công bố.
@@ -35,6 +37,8 @@ Kiểm tra lưu và đọc lại hồ sơ, dữ liệu thiếu/sai, hộ sửa h
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
 ## Điểm cần chốt
+
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-09, QĐ-13); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
 
 Thông tin cần để kiểm duyệt, trạng thái duyệt, cách cấp tài khoản và tài liệu nào hiển thị công khai.
 

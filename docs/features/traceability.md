@@ -6,13 +6,15 @@
 
 Cho khách kiểm chứng câu chuyện và quá trình sản xuất của một lô thông qua mốc thời gian, ảnh và QR. **Lô sản phẩm là đơn vị truy xuất:** mỗi lô có nhật ký và QR; các sản phẩm cùng lô dùng chung QR của lô. Quét mã mở trang kể toàn bộ quá trình làm ra lô đó từ ngày đầu tiên.
 
+**Đặc tả nghiệp vụ:** [SRS mục 7.4](../srs.md#traceability) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+
 ## Người sử dụng và thao tác dự kiến
 
 Hộ/nghệ nhân cập nhật quá trình sản xuất của lô mình được phép quản lý. Buyer và Tourist quét QR trên sản phẩm để xem câu chuyện, các mốc và ảnh của lô tương ứng. Người xem cần nhận biết mình đang xem lô nào, thay vì chỉ thấy một trang sản phẩm chung không xác định lô.
 
 ## Luồng hoạt động dự kiến
 
-Ví dụ nếu nhóm chọn nghề gốm: lô A gồm nhiều chiếc cốc được sản xuất cùng một lô. Hộ ghi ngày nhào đất, vuốt, nung và ảnh thành phẩm cho lô A. QR của lô A được dùng trên các sản phẩm trong lô. Khách quét mã trên chiếc cốc bất kỳ trong lô A sẽ đến cùng trang truy xuất lô A và thấy đúng nhật ký đó.
+Ví dụ với làng hoa Tây Tựu: lô A là một lứa cúc, gồm nhiều bó hoa được trồng và thu hoạch cùng đợt. Nhà vườn ghi ngày làm đất, xuống giống, chăm sóc, thu hoạch và ảnh thành phẩm cho lô A. QR của lô A được dùng trên mọi bó hoa trong lô. Khách quét mã trên bó bất kỳ trong lô A sẽ đến cùng trang truy xuất lô A và thấy đúng nhật ký đó.
 
 Theo định hướng triển khai, frontend lấy dữ liệu từ backend cho lô được URL xác định; backend đọc nhật ký và ảnh gắn lô, trả về dữ liệu, rồi frontend hiển thị theo thời gian. Nếu có lô B, nội dung truy xuất của B phải được tách khỏi A. Đây là luồng cần triển khai và kiểm tra, không phải mô tả code đã tồn tại.
 
@@ -49,6 +51,8 @@ Dùng thiết bị hoặc trình đọc QR thực khi đã có ứng dụng. Cá
 
 ## Điểm cần chốt
 
-Nghề/làng nghề nhóm chọn; quy trình và mốc phù hợp nghề đó; cách sinh QR và URL ổn định; cách xác định lô; quan hệ sản phẩm/lô/hộ/phần đơn; phạm vi thông tin được hiển thị. Việc nhật ký và QR theo lô đã được đề quy định, không còn là câu hỏi lựa chọn giữa theo sản phẩm và theo lô.
+SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-05, QĐ-06, QĐ-15); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
+
+Nghề đã chọn là hoa Tây Tựu; còn cần chốt: bộ công đoạn và mốc phù hợp nghề trồng hoa; cách sinh QR và URL ổn định; cách xác định lô; quan hệ sản phẩm/lô/hộ/phần đơn; phạm vi thông tin được hiển thị. Việc nhật ký và QR theo lô đã được đề quy định, không còn là câu hỏi lựa chọn giữa theo sản phẩm và theo lô.
 
 Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
