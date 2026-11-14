@@ -6,14 +6,14 @@ Nguồn: [đề gốc](assignment/original.md), đã đối chiếu ngày 01/11/
 
 Trang này là **danh mục mã yêu cầu**. Nhóm đã chọn làng hoa Tây Tựu; [SRS](srs.md) chi tiết hóa từng mã theo bối cảnh đó: vai trò, quyền, luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu (mã NT-…). Khi thêm, bỏ hoặc đổi nghĩa một mã ở đây, cập nhật SRS và coverage cùng lúc. Nếu SRS và đề gốc mâu thuẫn, đề gốc quyết định.
 
-Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng chứng nằm riêng ở [coverage](coverage.md). Các câu hỏi nghiệp vụ chưa quyết định nằm tại [kiến trúc](architecture.md) và mục 12 của SRS (QĐ-xx); phương án trong SRS là đề xuất, không tự chốt khi ảnh hưởng mô hình dữ liệu hoặc hợp đồng API.
+Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng chứng nằm riêng ở [coverage](coverage.md). Các điểm đề chưa quy định có phương án và trạng thái (đã chốt, giả định nghiệp vụ, cần xác nhận) tại mục 12 của SRS (QĐ-xx); triển khai theo phương án ghi ở đó và không tự đổi phương án khi ảnh hưởng mô hình dữ liệu hoặc hợp đồng API.
 
 ## Danh sách yêu cầu
 
 | Mã | Nhóm | Nguồn | Mức độ | Điều kiện đối chiếu/nghiệm thu |
 | --- | --- | --- | --- | --- |
 | ORG-01 | Tổ chức | Đề §1 | Bắt buộc | Nhóm thực hiện có 3 sinh viên. |
-| ORG-02 | Tổ chức | Đề §1 | Cho phép | Tự do chọn công nghệ, framework, thư viện cho frontend/backend. Ghi stack và lệnh thực tế khi đã chọn. |
+| ORG-02 | Tổ chức | Đề §1 | Cho phép | Tự do chọn công nghệ, framework, thư viện cho frontend/backend. Stack đã chọn ngày 14/11/2026 và ghi tại kiến trúc; lệnh thực tế được ghi khi có khung ứng dụng. |
 | ORG-03 | Tổ chức | Đề §1 | Bắt buộc | Demo sản phẩm trực tiếp ở thi vấn đáp theo lịch Nhà trường; không cần slide/doc thuyết trình. |
 | OVR-01 | Phạm vi | Đề §2; Note showroom, Buyer/Tourist | Bắt buộc | Có triển lãm số giới thiệu xưởng, câu chuyện và sản phẩm; phục vụ khách tham quan lẫn khách mua. |
 | OVR-02 | Phạm vi | Note đặt theo lô; đề §2 | Định hướng nghiệp vụ | Luồng mua đáp ứng đơn theo lô/đơn lớn; không giới hạn mô hình vào mua lẻ. |
@@ -27,11 +27,11 @@ Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng
 | QUO-01 | Báo giá | Đề §3 Artisan và Buyer | Bắt buộc | Hộ nhận và phản hồi/chào giá yêu cầu từ khách mua sỉ, gồm giá và thời gian hoàn thành. |
 | QUO-02 | Báo giá | Đề §4.2 | Bắt buộc | Hỗ trợ đúng thứ tự Draft Request → Sent to Artisans → Artisans Bidding → Buyer Accepted → In Production → Delivered. |
 | QUO-03 | Báo giá | Đề §4.2 | Bắt buộc | Có logic khóa bản ghi và cập nhật trạng thái bảo đảm nghiệp vụ khi xử lý đồng thời; cơ chế theo stack và có kiểm tra phù hợp. |
-| ORD-01 | Điều phối | Đề §2; Note nhiều hộ cùng nhận | Bắt buộc | BQL có thể phân bổ một đơn hàng lớn cho nhiều hộ cùng thực hiện; cách chia số lượng/tiến độ cần chốt thiết kế (đề xuất ở SRS mục 7.6, QĐ-01 và QĐ-03). |
+| ORD-01 | Điều phối | Đề §2; Note nhiều hộ cùng nhận | Bắt buộc | BQL có thể phân bổ một đơn hàng lớn cho nhiều hộ cùng thực hiện; cách chia số lượng và theo dõi tiến độ theo SRS mục 7.6 (QĐ-01, QĐ-03, QĐ-20, QĐ-21). |
 | ADM-01 | Quản trị | Đề §3 Admin | Bắt buộc | Admin kiểm duyệt và cấp tài khoản hộ, bảo đảm đúng người trong làng. |
 | ADM-02 | Quản trị | Đề §3 Admin | Bắt buộc | Quản lý tin cộng đồng, ví dụ giá nguyên liệu, lịch cúp điện, chính sách hỗ trợ. |
 | MAP-01 | Bản đồ | Đề §4.3 | Bắt buộc | Tích hợp API/thư viện bản đồ; ghim theo latitude/longitude thực của xưởng; click mở popup thông tin hộ. |
-| MAP-02 | Bản đồ | Đề §3 Buyer/Tourist | Bắt buộc | Khách biết xưởng nào đang mở cửa cho tham quan/trải nghiệm; cách cập nhật cần chốt (đề xuất ở SRS mục 7.7, QĐ-11). |
+| MAP-02 | Bản đồ | Đề §3 Buyer/Tourist | Bắt buộc | Khách biết xưởng nào đang mở cửa cho tham quan/trải nghiệm; trạng thái mở cửa tính từ lịch do nhà vườn khai, theo SRS mục 7.7 (QĐ-11). |
 | UI-01 | Giao diện | Đề §4.4; tiêu chí 2–3 | Bắt buộc | Giao diện tập trung hình ảnh, đẹp, hiện đại, responsive, dễ dùng và có bản sắc thương hiệu. |
 | UI-02 | Giao diện | Note CSS | Khuyến nghị | Ưu tiên CSS tự viết và tự thiết kế; không khuyến khích thư viện giao diện dựng sẵn. Không suy diễn thành cấm framework, bản đồ hoặc QR. |
 | MED-01 | Ảnh | Đề §4.4 | Bắt buộc | Hỗ trợ upload nhiều ảnh và tối ưu/resize ở backend để danh sách hàng trăm sản phẩm không tải chậm. |
@@ -46,7 +46,7 @@ Chưa có chức năng nào được triển khai. Mức hoàn thành và bằng
 
 - Khách tham quan mở danh mục, xem câu chuyện xưởng, quá trình làm sản phẩm và ghim bản đồ.
 - Quét QR trên các sản phẩm cùng một lô để mở cùng trang truy xuất của lô, có đúng câu chuyện, mốc thời gian và ảnh. Dùng thêm một lô khác để kiểm tra không lẫn nội dung giữa các lô.
-- Khách đặt 5.000 cành cúc trong một tháng (tương ứng ví dụ 5.000 chiếc cốc của đề), gửi yêu cầu chung hoặc tới một hộ; hộ chào giá và thời gian; khách chấp nhận; BQL điều phối nhiều hộ theo thiết kế được xác nhận; theo dõi tới giao hàng.
+- Khách đặt 5.000 cành cúc trong một tháng (tương ứng ví dụ 5.000 chiếc cốc của đề), gửi yêu cầu chung hoặc tới một hộ; hộ chào giá và thời gian; khách chấp nhận; khi không hộ nào đủ số lượng, khách nhờ BQL điều phối, BQL lập phương án chia cho nhiều hộ và khách chấp nhận phương án; theo dõi tới giao hàng.
 - Thử dữ liệu không hợp lệ, người không có quyền, thao tác sai trạng thái và cập nhật cạnh tranh tại các điểm ghi nghiệp vụ quan trọng.
 
 Kịch bản đầy đủ theo bối cảnh Tây Tựu là KB-01 đến KB-07 ở mục 10 của [SRS](srs.md). Các tình huống lỗi là bằng chứng kiểm tra do nhóm lựa chọn, không bổ sung trạng thái hoặc tính năng mới vào đề. Không tự thêm thanh toán, giỏ hàng, vận chuyển bên thứ ba hay đấu giá tăng giá nếu chưa được yêu cầu.

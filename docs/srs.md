@@ -1,8 +1,8 @@
 # Đặc tả yêu cầu phần mềm (SRS) — vCraft Hoa Tây Tựu
 
-> **Phiên bản 1.0, ngày 14/11/2026. Trạng thái: bản đề xuất, chờ nhóm xác nhận các quyết định ở [mục 12](#quyet-dinh).**
+> **Phiên bản 1.1, ngày 14/11/2026. Trạng thái: dùng được làm căn cứ triển khai.** Các điểm đề chưa quy định đã được chốt hoặc ghi thành giả định nghiệp vụ ở [mục 12](#quyet-dinh); mục đó cũng nêu những điểm còn cần nhóm xác nhận.
 >
-> Chưa có ứng dụng chạy được. Tài liệu mô tả điều hệ thống phải làm và cách nghiệm thu; không mô tả code, API hay schema đã tồn tại. Công nghệ và thiết kế kỹ thuật được chọn ở bước sau và ghi vào [kiến trúc](architecture.md).
+> Chưa có ứng dụng chạy được. Tài liệu mô tả điều hệ thống phải làm và cách nghiệm thu; không mô tả code, API hay schema đã tồn tại. Stack và quy ước kỹ thuật nằm ở [kiến trúc](architecture.md); thứ tự triển khai và luồng làm đầu tiên nằm ở [hướng dẫn phát triển](development.md).
 
 ## Mục lục
 
@@ -27,7 +27,7 @@
 9. [Yêu cầu tổ chức](#muc-9)
 10. [Dữ liệu demo và kịch bản nghiệm thu đầu cuối](#muc-10)
 11. [Ngoài phạm vi](#muc-11)
-12. [Giả định và quyết định cần xác nhận](#quyet-dinh)
+12. [Quyết định, giả định và điểm cần xác nhận](#quyet-dinh)
 13. [Ma trận truy vết](#muc-13)
 
 <a id="muc-1"></a>
@@ -42,7 +42,7 @@ Tài liệu cụ thể hóa đề bài vCraft (INT3306, Fall 2026) cho chủ đ�
 
 Trong phạm vi: triển lãm số giới thiệu nhà vườn và hoa; nhật ký sản xuất và mã QR theo lô; bản đồ tham quan; yêu cầu báo giá, chào giá và điều phối đơn sỉ cho nhiều hộ; kiểm duyệt nhà vườn; tin tức cộng đồng; các yêu cầu chất lượng theo chín tiêu chí chấm.
 
-Ngoài phạm vi được liệt kê ở [mục 11](#muc-11). Tài liệu không chọn framework, cơ sở dữ liệu, thư viện bản đồ hay QR.
+Ngoài phạm vi được liệt kê ở [mục 11](#muc-11). SRS không quy định công nghệ; framework, cơ sở dữ liệu, thư viện bản đồ và QR đã chọn được ghi ở [kiến trúc](architecture.md).
 
 ### 1.3 Nguồn và thứ tự ưu tiên
 
@@ -64,13 +64,15 @@ SRS không sửa đề, không đổi hệ số và không tự nâng một đ�
 | **Nên** | Làm khi còn thời gian; tăng chất lượng nhưng không chặn nghiệm thu |
 | **Tùy chọn** | Mở rộng, chỉ làm khi nhóm quyết định |
 | `[Đề]` `[Ghi chú]` `[Tiêu chí]` | Nội dung có nguồn trực tiếp |
-| `[Đề xuất]` | Phương án nhóm đề xuất cho điểm đề chưa quy định; kèm mã QĐ-xx trỏ tới [mục 12](#quyet-dinh) khi cần xác nhận |
+| `[Đề xuất]` | Phương án của nhóm cho điểm đề chưa quy định, không phải yêu cầu của giảng viên; mã QĐ-xx trỏ tới [mục 12](#quyet-dinh), nơi ghi phương án đó đã chốt, là giả định nghiệp vụ hay còn cần xác nhận |
 | ORG-01 … TEC-05 | Mã yêu cầu, giữ nguyên từ [requirements.md](requirements.md) |
 | QT-xx-nn | Quy tắc nghiệp vụ |
 | `NT-<mã yêu cầu>-n` | Tiêu chí nghiệm thu của yêu cầu đó, ví dụ NT-TRC-02-3 |
 | KB-nn | Kịch bản nghiệm thu đầu cuối |
 
 Mọi quy tắc về ngày giờ dùng giờ Việt Nam (UTC+7) và thời gian của máy chủ. Tiền là đồng Việt Nam, số nguyên. Các con số ngưỡng (kích thước ảnh, số mục mỗi trang, thời hạn phiên…) là `[Đề xuất]` theo QĐ-14.
+
+Trường ghi là “ngày” (ngày cần giao, ngày giao được, ngày hết hiệu lực, ngày thực hiện mốc, ngày giao thực tế…) là ngày lịch theo giờ Việt Nam, không kèm giờ. Một hạn tính theo ngày còn hiệu lực đến hết 23:59:59 của ngày đó. “Ngày hiện tại” là ngày lịch tại Việt Nam lúc máy chủ nhận yêu cầu. Riêng hạn nhận chào giá là một thời điểm có giờ phút `[Đề xuất, QĐ-23]`.
 
 ### 1.5 Thuật ngữ
 
@@ -151,24 +153,25 @@ Các màn hình chính theo người dùng (tên gọi nghiệp vụ, chưa ph�
 | Nhà vườn | Đăng ký và được BQL duyệt | Quản lý hồ sơ, sản phẩm, lô, nhật ký; chào giá; thực hiện phần việc |
 | BQL | Được tạo sẵn khi cài đặt hệ thống | Duyệt hộ, lập phương án cung ứng, theo dõi đơn, đăng tin |
 
-Ma trận quyền. “Của mình” nghĩa là chỉ trên dữ liệu thuộc tài khoản đó; ô “–” nghĩa là bị từ chối ở backend, không chỉ ẩn nút.
+Ma trận quyền. “Của mình” nghĩa là chỉ trên dữ liệu thuộc tài khoản đó; ô “–” nghĩa là bị từ chối ở backend, không chỉ ẩn nút. Cột Nhà vườn áp dụng cho tài khoản nhà vườn đang Hoạt động; tài khoản Chờ duyệt hoặc Bị từ chối chỉ có các quyền ở bảng “Quyền của tài khoản nhà vườn theo trạng thái” tại [mục 7.1](#auth).
 
 | Thao tác | Khách tham quan | Khách mua | Nhà vườn | BQL |
 | --- | --- | --- | --- | --- |
 | Xem trưng bày, nhà vườn, bản đồ, trang truy xuất, tin công khai | Có | Có | Có | Có |
 | Xem tin nội bộ làng nghề | – | – | Có | Có |
-| Sửa hồ sơ nhà vườn, thông tin tham quan, vị trí | – | – | Của mình | Ẩn nội dung vi phạm |
-| Tạo, sửa, ẩn sản phẩm hoa | – | – | Của mình | Ẩn nội dung vi phạm |
+| Sửa hồ sơ nhà vườn, thông tin tham quan, vị trí | – | – | Của mình | Chỉ qua tạm khóa nhà vườn (QT-HS-07) |
+| Tạo, sửa, ẩn sản phẩm hoa | – | – | Của mình | Chỉ qua tạm khóa nhà vườn (QT-HS-07) |
 | Tạo lô, ghi mốc nhật ký, công bố, đóng lô, tải QR | – | – | Của mình | Thu hồi lô vi phạm |
-| Tạo, gửi, hủy yêu cầu báo giá | – | Của mình | – | Hủy kèm lý do |
+| Tạo, gửi, hủy yêu cầu báo giá; đóng sớm nhận chào giá; nhờ BQL điều phối | – | Của mình | – | Chỉ hủy, kèm lý do |
 | Xem yêu cầu báo giá | – | Của mình | Yêu cầu mình được nhận | Tất cả |
 | Nộp, sửa, rút chào giá; từ chối tham gia | – | – | Của mình | – |
 | Xem chào giá | – | Của yêu cầu mình | Của mình | Tất cả |
 | Chấp nhận chào giá hoặc phương án; từ chối phương án | – | Của yêu cầu mình | – | – |
-| Lập và gửi phương án cung ứng | – | – | – | Có |
+| Lập và gửi phương án cung ứng | – | – | – | Có, sau khi khách mua nhờ điều phối |
 | Bắt đầu, cập nhật tiến độ, ghi nhận giao phần phân bổ | – | – | Phần của mình | – |
 | Xem đơn hàng | – | Của mình (đủ mọi phần) | Chỉ phần của mình | Tất cả |
 | Hủy đơn sau khi khách đã chấp nhận | – | – | – | Có, kèm lý do |
+| Hủy riêng một phần phân bổ chưa giao (QT-PB-20) | – | – | – | Có, kèm lý do |
 | Duyệt, từ chối, tạm khóa nhà vườn; khóa khách mua | – | – | – | Có |
 | Quản lý phân loại hoa, tin cộng đồng | – | – | – | Có |
 
@@ -218,7 +221,7 @@ Các quan hệ cần nhớ:
 | QT-CH-03 | Dữ liệu nghiệp vụ được lưu ở máy chủ. Tải lại trang, đổi thiết bị hay đăng nhập lại vẫn thấy cùng dữ liệu. Không dùng state trình duyệt thay cho lưu trữ. | Bắt buộc | AGENTS |
 | QT-CH-04 | Trạng thái của hồ sơ, lô, YCBG, chào giá, phương án, đơn và phần phân bổ chỉ đổi qua các chuyển tiếp được định nghĩa trong tài liệu này. Client không gửi trực tiếp trạng thái đích tùy ý. | Bắt buộc | Đề §4.2 |
 | QT-CH-05 | Mọi màn hình có dữ liệu từ máy chủ đều có bốn trạng thái: đang tải, rỗng (kèm gợi ý việc nên làm), lỗi (kèm thử lại), thành công. | Bắt buộc | Tiêu chí 2, 3 |
-| QT-CH-06 | Thao tác không hoàn tác được (gửi yêu cầu, chấp nhận, hủy, công bố lô, đóng lô, từ chối hộ) phải có bước xác nhận nêu rõ hệ quả. | Bắt buộc | Tiêu chí 2 |
+| QT-CH-06 | Thao tác không hoàn tác được (gửi yêu cầu, nhờ BQL điều phối, chấp nhận, ghi nhận đã giao, hủy, công bố lô, đóng lô, từ chối hộ) phải có bước xác nhận nêu rõ hệ quả. | Bắt buộc | Tiêu chí 2 |
 | QT-CH-07 | Hệ thống lưu lịch sử chuyển trạng thái của YCBG, đơn, phần phân bổ và hồ sơ duyệt hộ: thời điểm, người thực hiện, trạng thái trước và sau, lý do nếu có. | Nên | Đề xuất |
 | QT-CH-08 | Dữ liệu demo được đánh dấu rõ là demo; không đưa dữ liệu cá nhân thật, mật khẩu hay khóa bí mật vào repo và tài liệu. | Bắt buộc | AGENTS |
 
@@ -248,6 +251,21 @@ Yêu cầu: **SEC-01** (Bắt buộc theo tiêu chí 7). Nền tảng cho mọi 
 | Hoạt động | Mọi vai trò | Được | Đầy đủ theo vai trò |
 | Tạm khóa | Khách mua, nhà vườn | Không | Không; thông báo liên hệ BQL |
 
+**Quyền của tài khoản nhà vườn theo trạng thái** `[Đề xuất, QĐ-22]`
+
+Vai trò nhà vườn chỉ có đủ quyền khi tài khoản Hoạt động. Trước khi được duyệt, tài khoản là một hộ đang xin gia nhập: đăng nhập được để theo dõi và hoàn thiện phần đăng ký của hồ sơ ([mục 7.2](#artisans)), ngoài ra chỉ xem được các trang công khai như khách tham quan.
+
+| Thao tác | Chờ duyệt | Bị từ chối | Hoạt động | Tạm khóa |
+| --- | --- | --- | --- | --- |
+| Đăng nhập, đăng xuất, đổi mật khẩu | Có | Có | Có | – |
+| Xem trạng thái hồ sơ đăng ký và lý do từ chối | Có | Có | Có | – |
+| Sửa phần đăng ký của hồ sơ, thêm hoặc bớt minh chứng | Có, có hiệu lực ngay | Có, rồi nộp lại | – (chỉ đọc) | – |
+| Sửa phần công khai của hồ sơ, vị trí, thông tin tham quan | – | – | Có | – |
+| Sản phẩm, lô, nhật ký, QR; tải ảnh ngoài minh chứng | – | – | Có | – |
+| Xem yêu cầu báo giá; chào giá; phần phân bổ | – | – | Có | – |
+| Xem tin nội bộ làng nghề | – | – | Có | – |
+| Xuất hiện ở danh sách nhà vườn, bản đồ, danh mục; được nhận yêu cầu báo giá | Không | Không | Khi hồ sơ đủ điều kiện công khai (QT-HS-01) | Không |
+
 **Quy tắc**
 
 | Mã | Quy tắc | Mức |
@@ -255,12 +273,13 @@ Yêu cầu: **SEC-01** (Bắt buộc theo tiêu chí 7). Nền tảng cho mọi 
 | QT-TK-01 | Mỗi tài khoản có đúng một vai trò. Email là định danh đăng nhập, duy nhất, không phân biệt hoa thường `[Đề xuất, QĐ-10]`. | Bắt buộc |
 | QT-TK-02 | Mật khẩu tối thiểu 8 ký tự, có cả chữ và số `[Đề xuất]`. Hệ thống chỉ lưu giá trị băm một chiều có muối; mật khẩu không xuất hiện trong phản hồi, log hay dữ liệu demo công khai. | Bắt buộc |
 | QT-TK-03 | Thông báo đăng nhập sai không tiết lộ email có tồn tại hay không. | Bắt buộc |
-| QT-TK-04 | Phiên hết hiệu lực khi đăng xuất, khi tài khoản bị tạm khóa, khi đổi mật khẩu, hoặc sau 24 giờ không hoạt động `[Đề xuất]`. Định danh phiên không xuất hiện trong URL. Cơ chế phiên cụ thể do bước thiết kế chọn. | Bắt buộc |
+| QT-TK-04 | Phiên hết hiệu lực khi đăng xuất, khi tài khoản bị tạm khóa, khi đổi mật khẩu, hoặc sau 24 giờ không hoạt động `[Đề xuất]`. Định danh phiên không xuất hiện trong URL. Cơ chế phiên đã chọn ghi ở [kiến trúc](architecture.md). | Bắt buộc |
 | QT-TK-05 | Khi phiên hết hạn giữa chừng, thao tác bị từ chối với lỗi “chưa đăng nhập”; giao diện mời đăng nhập lại và quay về trang đang làm. | Bắt buộc |
 | QT-TK-06 | Sau 5 lần đăng nhập sai liên tiếp trong 15 phút, tạm chặn đăng nhập tài khoản đó 15 phút. | Nên |
 | QT-TK-07 | Tài khoản BQL không tự đăng ký được; được tạo khi cài đặt hệ thống. | Bắt buộc |
 | QT-TK-08 | Người dùng đổi được mật khẩu khi biết mật khẩu hiện tại. Quên mật khẩu qua email là Tùy chọn; nếu không làm, BQL đặt lại mật khẩu tạm cho người dùng. | Nên |
 | QT-TK-09 | Ở môi trường triển khai, dữ liệu đăng nhập truyền qua kết nối được mã hóa. Nếu buổi demo chạy cục bộ, nhóm nêu rõ giới hạn này. | Bắt buộc |
+| QT-TK-10 | Quyền của tài khoản nhà vườn phụ thuộc trạng thái tài khoản theo bảng trên. Backend đọc trạng thái hiện tại của tài khoản ở mỗi yêu cầu, không dùng trạng thái đã ghi lúc đăng nhập; vì vậy việc duyệt, từ chối hay tạm khóa có hiệu lực ngay ở yêu cầu kế tiếp, không cần đăng nhập lại `[Đề xuất, QĐ-22]`. | Bắt buộc |
 
 **Ngoại lệ**
 
@@ -284,6 +303,7 @@ Yêu cầu: **SEC-01** (Bắt buộc theo tiêu chí 7). Nền tảng cho mọi 
 | NT-SEC-01-7 | Sau khi đăng xuất, dùng lại định danh phiên cũ để gọi thao tác cần đăng nhập thì bị từ chối. |
 | NT-SEC-01-8 | BQL tạm khóa một nhà vườn đang đăng nhập: thao tác kế tiếp của nhà vườn đó bị từ chối và không đăng nhập lại được cho đến khi mở khóa. |
 | NT-SEC-01-9 | Mở trực tiếp URL cần đăng nhập khi chưa đăng nhập: được đưa tới trang đăng nhập, sau khi đăng nhập thì về đúng URL ban đầu. |
+| NT-SEC-01-10 | Tài khoản nhà vườn Chờ duyệt hoặc Bị từ chối gọi trực tiếp các thao tác sửa phần công khai của hồ sơ, vị trí, lịch đón khách, tạo sản phẩm, tạo lô, xem yêu cầu báo giá, nộp chào giá, xem tin nội bộ: tất cả bị từ chối “không đủ quyền”. Cùng tài khoản đó sửa phần đăng ký của hồ sơ mình thì thành công. Ngay sau khi BQL duyệt, các thao tác trên dùng được mà không cần đăng nhập lại. |
 
 <a id="artisans"></a>
 
@@ -293,13 +313,19 @@ Yêu cầu: **ART-01** (Bắt buộc, Đề §3), **ADM-01** (Bắt buộc, Đ�
 
 **Luồng đăng ký và duyệt** `[Đề xuất, QĐ-09]`
 
-1. Hộ trồng hoa mở “Đăng ký nhà vườn”, nhập thông tin tài khoản và hồ sơ đăng ký: họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn trong phường Tây Tựu, loại hoa chính, ít nhất một minh chứng thuộc làng (ảnh vườn, giấy xác nhận thành viên hợp tác xã hoặc hội làng nghề…) và ghi chú.
+1. Hộ trồng hoa mở “Đăng ký nhà vườn”, nhập thông tin tài khoản và hồ sơ đăng ký: họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn trong phường Tây Tựu, loại hoa chính, từ một đến năm ảnh minh chứng thuộc làng (ảnh vườn, ảnh chụp giấy xác nhận thành viên hợp tác xã hoặc hội làng nghề…) và ghi chú.
 2. Hệ thống tạo tài khoản ở trạng thái Chờ duyệt. Hồ sơ xuất hiện trong danh sách chờ của BQL.
 3. BQL xem hồ sơ và minh chứng, rồi chọn **Duyệt** hoặc **Từ chối** (bắt buộc ghi lý do).
 4. Khi được duyệt, tài khoản chuyển sang Hoạt động. Nhà vườn hoàn thiện hồ sơ công khai, sau đó hồ sơ hiển thị trên triển lãm và bản đồ.
 5. Khi bị từ chối, hộ thấy lý do, sửa hồ sơ và nộp lại; hồ sơ quay về Chờ duyệt.
 
 BQL cũng có thể tạo trực tiếp tài khoản nhà vườn đã xác minh ngoài hệ thống, cấp mật khẩu tạm và buộc đổi ở lần đăng nhập đầu (Nên).
+
+**Phần đăng ký và phần công khai của hồ sơ** `[Đề xuất, QĐ-22]`. Mỗi nhà vườn có một hồ sơ gồm hai phần. *Phần đăng ký* (họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn, loại hoa chính, minh chứng, ghi chú) được nộp khi đăng ký và là thứ BQL duyệt. *Phần công khai* (bảng dưới) chỉ sửa được khi tài khoản Hoạt động; tên nhà vườn, địa chỉ và loại hoa chính lấy giá trị ban đầu từ phần đăng ký.
+
+- Khi Chờ duyệt, hộ sửa phần đăng ký bất cứ lúc nào; thay đổi có hiệu lực ngay và BQL luôn duyệt trên bản mới nhất (QT-HS-04).
+- Khi Bị từ chối, hộ sửa phần đăng ký rồi bấm nộp lại để quay về Chờ duyệt.
+- Sau khi được duyệt, minh chứng và ghi chú duyệt được giữ nguyên làm căn cứ, chỉ đọc. Sửa phần công khai không cần duyệt lại; công cụ xử lý vi phạm của BQL là tạm khóa nhà vườn (QT-HS-07) và thu hồi lô ([mục 7.4](#traceability)).
 
 ```mermaid
 stateDiagram-v2
@@ -335,20 +361,20 @@ stateDiagram-v2
 | QT-HS-01 | Hồ sơ chỉ công khai khi tài khoản Hoạt động và đủ các trường bắt buộc. Khi thiếu, nhà vườn thấy danh sách mục còn thiếu. | Bắt buộc |
 | QT-HS-02 | Mỗi tài khoản nhà vườn có đúng một hồ sơ; chỉ chủ hồ sơ sửa được. | Bắt buộc |
 | QT-HS-03 | Chỉ BQL duyệt, từ chối, tạm khóa, mở khóa. Từ chối và tạm khóa bắt buộc có lý do. Mỗi quyết định ghi lại người thực hiện và thời điểm. | Bắt buộc |
-| QT-HS-04 | Hai BQL cùng xử lý một hồ sơ: chỉ quyết định đầu tiên có hiệu lực; người sau nhận thông báo hồ sơ đã được xử lý kèm kết quả hiện tại. | Bắt buộc |
+| QT-HS-04 | Quyết định duyệt hoặc từ chối gắn với đúng bản hồ sơ BQL đã xem. Hai BQL cùng xử lý một hồ sơ: chỉ quyết định đầu tiên có hiệu lực; người sau nhận lỗi xung đột kèm kết quả hiện tại. Hộ vừa sửa hồ sơ trong lúc BQL đang xem: quyết định bị từ chối với lỗi xung đột và BQL phải xem lại bản mới. | Bắt buộc |
 | QT-HS-05 | Chứng nhận quá ngày hết hạn hiển thị nhãn “Đã hết hạn”, không trình bày như còn hiệu lực. Hộ chưa có chứng nhận thì mục này ghi “Chưa cập nhật chứng nhận”. | Bắt buộc |
 | QT-HS-06 | Chứng nhận do hộ tự khai mang nhãn “Hộ tự khai” cho đến khi BQL đánh dấu “BQL đã xác minh”. | Nên |
-| QT-HS-07 | Khi nhà vườn bị tạm khóa: hồ sơ, sản phẩm và ghim bản đồ ẩn khỏi trang công khai; không nhận YCBG mới. Trang truy xuất của lô đã công bố vẫn mở được và ghi chú nhà vườn đang tạm ngưng `[Đề xuất, QĐ-13]`. Phần phân bổ đang dở do BQL xử lý. | Bắt buộc |
+| QT-HS-07 | Khi nhà vườn bị tạm khóa: hồ sơ, sản phẩm và ghim bản đồ ẩn khỏi trang công khai; không nhận YCBG mới. Trang truy xuất của lô đã công bố vẫn mở được và ghi chú nhà vườn đang tạm ngưng `[Đề xuất, QĐ-13]`. Phần phân bổ đang dở do BQL xử lý theo CT-09 hoặc QT-PB-20. | Bắt buộc |
 | QT-HS-08 | Địa chỉ công khai của trang nhà vườn không đổi khi nhà vườn sửa tên. | Nên |
 
 **Ngoại lệ**
 
 | Tình huống | Hệ thống xử lý |
 | --- | --- |
-| Thiếu minh chứng khi nộp hồ sơ đăng ký | Không cho nộp, chỉ rõ trường thiếu |
+| Thiếu minh chứng, hoặc có ảnh minh chứng không hợp lệ, khi nộp hồ sơ đăng ký | Không tạo tài khoản; chỉ rõ trường thiếu hoặc tệp lỗi. Không tồn tại tài khoản Chờ duyệt thiếu minh chứng |
 | Vị trí nằm ngoài khu vực làng hoa | Cảnh báo và yêu cầu xác nhận lại; xem QT-BD-02 |
 | Nhà vườn xóa ảnh đại diện duy nhất | Hồ sơ rời trạng thái công khai, báo mục còn thiếu |
-| BQL duyệt hồ sơ vừa được hộ sửa | BQL thấy cảnh báo hồ sơ đã thay đổi và phải xem lại bản mới trước khi quyết định |
+| BQL duyệt hoặc từ chối hồ sơ vừa được hộ sửa | Quyết định bị từ chối với lỗi xung đột (QT-HS-04); BQL thấy cảnh báo hồ sơ đã thay đổi và phải xem lại bản mới trước khi quyết định |
 
 **Tiêu chí nghiệm thu**
 
@@ -570,7 +596,7 @@ Yêu cầu: **BUY-02** (Bắt buộc, Đề §3 và Ghi chú), **QUO-01** (Bắt
 | Mô tả quy cách | Có | Màu, độ nở, chiều dài cành, cách bó, yêu cầu trang trí hoặc gắn logo |
 | Số lượng và đơn vị tính | Có | Số nguyên từ 1 đến 1.000.000; đơn vị: cành, bó, chậu, lẵng |
 | Ngày cần giao | Có | Sau ngày hiện tại |
-| Hạn nhận chào giá | Có | Sau thời điểm gửi, không muộn hơn ngày cần giao; gợi ý mặc định 3 ngày |
+| Hạn nhận chào giá | Có | Một thời điểm có giờ phút, sau thời điểm gửi và không muộn hơn hết ngày cần giao; mặc định 23:59 của ngày thứ ba sau ngày tạo `[Đề xuất, QĐ-23]` |
 | Hình thức nhận hàng | Có | Nhận tại vườn, hoặc giao tới địa chỉ (ghi địa chỉ) |
 | Đơn giá mong muốn | Không | Nhà vườn nhìn thấy |
 | Ảnh tham khảo | Không | Tối đa 5 ảnh |
@@ -615,14 +641,16 @@ stateDiagram-v2
 | CT-03 | Sent → Artisans Bidding | Hệ thống | Chào giá hợp lệ đầu tiên được nộp | Khách mua được thông báo |
 | CT-04 | Bidding → Buyer Accepted | Khách mua | Chấp nhận một chào giá đủ số lượng, hoặc chấp nhận phương án cung ứng của BQL | Tạo đơn hàng và các phần phân bổ; chào giá được chọn và không được chọn đổi trạng thái; khóa mọi chào giá |
 | CT-05 | Buyer Accepted → In Production | Hệ thống | Phần phân bổ đầu tiên được nhà vườn xác nhận bắt đầu | Khách mua và BQL thấy tiến độ |
-| CT-06 | In Production → Delivered | Hệ thống | Mọi phần phân bổ còn hiệu lực đã ở Đã giao | Đơn hoàn tất, thành chỉ đọc |
+| CT-06 | In Production → Delivered | Hệ thống | Mọi phần phân bổ chưa bị hủy đã ở Đã giao (QT-PB-11) | Đơn hoàn tất, thành chỉ đọc |
 | CT-07 | Draft, Sent, Bidding → Đã hủy | Khách mua; BQL (kèm lý do) | Chưa có chấp nhận | Đóng mọi chào giá và phương án; thông báo nhà vườn |
 | CT-08 | Sent, Bidding → Không thành | Hệ thống | Xem QT-BG-14 | Đóng yêu cầu; khách mua có thể sao chép thành yêu cầu mới |
 | CT-09 | Buyer Accepted, In Production → Đã hủy | BQL (kèm lý do) | Chưa phần phân bổ nào ở Đã giao | Hủy các phần phân bổ; thông báo khách mua và nhà vườn |
 
 Không có chuyển tiếp ngược và không bỏ bước. Mọi chuyển tiếp khác đều bị từ chối.
 
-Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có thêm **giai đoạn nhận chào giá**: *Đang nhận* cho đến hạn nhận chào giá hoặc khi khách mua đóng sớm; sau đó là *Đã đóng nhận*.
+Yêu cầu báo giá và đơn hàng dùng chung **một** trạng thái luồng, lưu ở yêu cầu. Đơn hàng không có trạng thái riêng: “đơn sang In Production” và “yêu cầu sang In Production” là cùng một chuyển tiếp. Yêu cầu ở Draft Request được lưu khi chưa đủ trường; việc kiểm tra đầy đủ diễn ra khi gửi (CT-02).
+
+Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có thêm **giai đoạn nhận chào giá**: *Đang nhận* cho đến hạn nhận chào giá hoặc khi khách mua đóng sớm; sau đó là *Đã đóng nhận*. Giai đoạn này được tính từ hạn nhận chào giá và thời điểm đóng sớm đã lưu, không phải một trạng thái lưu riêng.
 
 #### Trạng thái của chào giá
 
@@ -644,20 +672,21 @@ Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có th
 | QT-BG-04 | Yêu cầu chỉ định gửi tới đúng một nhà vườn Hoạt động có hồ sơ công khai do khách mua chọn. | Bắt buộc |
 | QT-BG-05 | Danh sách nhà vườn nhận được chốt tại thời điểm gửi. Chỉ các nhà vườn này thấy yêu cầu và được chào giá. | Bắt buộc |
 | QT-BG-06 | Sau khi gửi, khách mua không sửa được nội dung yêu cầu. Muốn đổi thì hủy và sao chép thành yêu cầu mới `[Đề xuất, QĐ-04]`. | Bắt buộc |
-| QT-BG-07 | Chào giá gồm: đơn giá (số nguyên dương, đồng trên đơn vị tính của yêu cầu), số lượng có thể cung ứng (từ 1 đến số lượng yêu cầu), ngày giao được, ngày hết hiệu lực của giá, ghi chú. Hệ thống tự tính và hiển thị thành tiền `[Đề §4.2]`. | Bắt buộc |
-| QT-BG-08 | Ngày giao được không trước ngày hiện tại. Nếu sau ngày cần giao, chào giá vẫn được nhận nhưng gắn nhãn “Giao sau ngày khách cần”. Ngày hết hiệu lực không trước hạn nhận chào giá `[Đề xuất, QĐ-07]`. | Bắt buộc |
+| QT-BG-07 | Chào giá gồm: đơn giá (số nguyên từ 1 đến 100.000.000, đồng trên đơn vị tính của yêu cầu), số lượng có thể cung ứng (từ 1 đến số lượng yêu cầu), ngày giao được, ngày hết hiệu lực của giá, ghi chú. Hệ thống tự tính và hiển thị thành tiền `[Đề §4.2]`. | Bắt buộc |
+| QT-BG-08 | Ngày giao được không trước ngày hiện tại. Nếu sau ngày cần giao, chào giá vẫn được nhận nhưng gắn nhãn “Giao sau ngày khách cần”. Ngày hết hiệu lực không trước ngày của hạn nhận chào giá `[Đề xuất, QĐ-07]`. Chào giá còn hiệu lực đến hết ngày hết hiệu lực; chào giá đã quá ngày giao được cũng được coi là Hết hiệu lực, để không tạo ra phần phân bổ trễ hạn ngay từ lúc chấp nhận `[Đề xuất, QĐ-23]`. | Bắt buộc |
 | QT-BG-09 | Mỗi nhà vườn có tối đa một chào giá Đã nộp cho mỗi yêu cầu. Nộp lần nữa là sửa chào giá hiện có, không tạo bản thứ hai. | Bắt buộc |
 | QT-BG-10 | Nhà vườn chỉ nộp, sửa, rút chào giá khi yêu cầu ở giai đoạn Đang nhận. Thời điểm tính theo lúc máy chủ nhận yêu cầu. | Bắt buộc |
 | QT-BG-11 | Chào giá là kín: nhà vườn không thấy danh tính, giá hay số lượng của nhà vườn khác, trước và sau khi có kết quả `[Đề xuất, QĐ-07]`. Khách mua thấy mọi chào giá của yêu cầu mình; BQL thấy tất cả. | Bắt buộc |
-| QT-BG-12 | Nhà vườn có thể từ chối tham gia, kèm lý do tùy chọn. Khi còn nhận chào giá, nhà vườn đã từ chối vẫn đổi ý và chào giá được. | Bắt buộc |
-| QT-BG-13 | Khách mua đóng sớm việc nhận chào giá khi đã có ít nhất một chào giá. Với yêu cầu chung, nút “Nhờ BQL điều phối” đóng nhận chào giá và đánh dấu yêu cầu cần điều phối. Yêu cầu chỉ định không đi qua điều phối. | Bắt buộc |
-| QT-BG-14 | Yêu cầu chuyển sang Không thành khi: hết hạn nhận mà không có chào giá Đã nộp; mọi nhà vườn nhận đều từ chối; hoặc đã đóng nhận và mọi chào giá đã hết hiệu lực mà khách chưa chấp nhận `[Đề xuất, QĐ-04]`. | Bắt buộc |
+| QT-BG-12 | Nhà vườn có thể từ chối tham gia, kèm lý do tùy chọn. Khi yêu cầu còn Đang nhận và chưa chuyển sang Không thành (QT-BG-14), nhà vườn đã từ chối vẫn đổi ý và chào giá được. | Bắt buộc |
+| QT-BG-13 | Khi yêu cầu ở Artisans Bidding và có ít nhất một chào giá Đã nộp còn hiệu lực, khách mua được đóng sớm việc nhận chào giá. Với yêu cầu chung, khách mua còn được bấm “Nhờ BQL điều phối”: thao tác này dùng được cả lúc Đang nhận (khi đó đồng thời đóng nhận) lẫn Đã đóng nhận, ghi lại thời điểm nhờ điều phối, đưa yêu cầu vào danh sách “Yêu cầu cần điều phối” của BQL và không hoàn tác được. Chỉ sau thao tác này BQL mới lập được phương án (QT-PB-01). Yêu cầu chỉ định không đi qua điều phối `[Đề xuất, QĐ-20]`. | Bắt buộc |
+| QT-BG-14 | Yêu cầu chuyển sang Không thành khi: hết hạn nhận mà không có chào giá Đã nộp; mọi nhà vườn nhận đều đang từ chối (xét ngay khi nhà vườn cuối cùng từ chối, không chờ hết hạn); hoặc đã đóng nhận và mọi chào giá đã hết hiệu lực mà khách chưa chấp nhận `[Đề xuất, QĐ-04]`. | Bắt buộc |
 | QT-BG-15 | Trạng thái phụ thuộc thời gian (đóng nhận, hết hiệu lực, không thành) luôn đúng tại thời điểm người dùng xem hoặc thao tác, kể cả khi không ai mở trang lúc đến hạn. | Bắt buộc |
-| QT-BG-16 | **Chấp nhận trực tiếp**: khách mua chấp nhận đúng một chào giá Đã nộp, còn hiệu lực, có số lượng cung ứng không nhỏ hơn số lượng yêu cầu. Đơn hàng có một phần phân bổ với số lượng bằng số lượng yêu cầu `[Đề xuất, QĐ-01]`. | Bắt buộc |
+| QT-BG-16 | **Chấp nhận trực tiếp**: khách mua chấp nhận đúng một chào giá Đã nộp, còn hiệu lực, có số lượng cung ứng không nhỏ hơn số lượng yêu cầu. Thực hiện được khi yêu cầu ở Artisans Bidding, cả lúc Đang nhận lẫn Đã đóng nhận, kể cả sau khi đã nhờ BQL điều phối; chấp nhận lúc Đang nhận đồng thời đóng nhận chào giá. Đơn hàng có một phần phân bổ với số lượng bằng số lượng yêu cầu `[Đề xuất, QĐ-01]`. | Bắt buộc |
 | QT-BG-17 | **Chấp nhận phương án**: khách mua chấp nhận phương án cung ứng đang Chờ khách duyệt của BQL ([mục 7.6](#orders)). | Bắt buộc |
 | QT-BG-18 | Khi yêu cầu sang Buyer Accepted: chào giá trong lựa chọn thành Được chọn, còn lại thành Không được chọn. Mỗi nhà vườn được báo kết quả của mình. | Bắt buộc |
 | QT-BG-19 | Khách mua sao chép một yêu cầu bất kỳ của mình thành nháp mới. | Nên |
 | QT-BG-20 | Khách mua gia hạn hạn nhận chào giá khi yêu cầu còn ở giai đoạn Đang nhận. | Tùy chọn |
+| QT-BG-21 | Trước khi chấp nhận, khách mua chỉ thấy thông tin công khai của nhà vườn chào giá. Khi một nhà vườn có phần phân bổ trong đơn, khách mua của đơn thấy thêm địa chỉ vườn và số điện thoại tài khoản của nhà vườn đó để phối hợp nhận hàng, kể cả khi số này không hiển thị trên hồ sơ công khai; form chào giá nêu rõ điều này `[Đề xuất, QĐ-24]`. | Bắt buộc |
 
 #### Khóa bản ghi và xử lý đồng thời (QUO-03)
 
@@ -668,8 +697,8 @@ Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có th
 | QT-DT-03 | Thao tác dựa trên phiên bản cũ của bản ghi (chào giá đã được sửa, phương án đã bị thay) bị từ chối với lỗi xung đột và trả về dữ liệu mới nhất; không ghi đè âm thầm. | Bắt buộc |
 | QT-DT-04 | Thao tác lặp không tạo hệ quả lần hai: một yêu cầu có tối đa một lần chấp nhận và một đơn hàng; một nhà vườn có tối đa một chào giá Đã nộp cho mỗi yêu cầu; mỗi phần phân bổ đi qua mỗi bước đúng một lần. | Bắt buộc |
 | QT-DT-05 | Từ khi yêu cầu Đã đóng nhận, mọi chào giá bị đóng băng. Từ Buyer Accepted, nội dung yêu cầu, chào giá Được chọn và các dòng phân bổ không sửa được ngoài các chuyển tiếp đã định nghĩa. | Bắt buộc |
-| QT-DT-06 | Bất biến số lượng luôn đúng, kể cả khi có thao tác đồng thời: tổng số lượng các phần phân bổ còn hiệu lực bằng số lượng của đơn; số lượng phân bổ cho một nhà vườn không vượt số lượng nhà vườn đó đã chào. | Bắt buộc |
-| QT-DT-07 | Cơ chế kỹ thuật (giao dịch, khóa, kiểm tra phiên bản) do bước thiết kế chọn theo stack; phải được giải thích trong docs tính năng và có kiểm thử cho các tình huống trong bảng dưới. | Bắt buộc |
+| QT-DT-06 | Bất biến số lượng luôn đúng, kể cả khi có thao tác đồng thời: lúc tạo đơn, tổng số lượng các phần phân bổ bằng số lượng đặt của đơn; sau đó số lượng đặt và số lượng từng phần không đổi (trừ khi làm QT-PB-18), phần bị hủy vẫn giữ số lượng để tính phần thiếu; số lượng phân bổ cho một nhà vườn không vượt số lượng nhà vườn đó đã chào; số lượng thực giao của một phần không vượt số lượng phân bổ của phần đó. | Bắt buộc |
+| QT-DT-07 | Cơ chế kỹ thuật đã chọn (giao dịch, khóa bản ghi gốc, kiểm tra phiên bản, ràng buộc duy nhất) ghi ở mục “Kiểm soát đồng thời” của [kiến trúc](architecture.md). Khi triển khai, cơ chế phải được giải thích trong docs tính năng và có kiểm thử cho các tình huống trong bảng dưới. | Bắt buộc |
 
 | Mã | Tình huống tranh chấp | Kết quả đúng |
 | --- | --- | --- |
@@ -693,6 +722,7 @@ Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có th
 | Nhà vườn chào số lượng lớn hơn số lượng yêu cầu | Từ chối, báo tại trường số lượng |
 | Khách mua chấp nhận trực tiếp chào giá có số lượng nhỏ hơn yêu cầu | Từ chối. Yêu cầu chung: gợi ý “Nhờ BQL điều phối”. Yêu cầu chỉ định: gợi ý hủy và sao chép thành yêu cầu chung |
 | Khách mua chấp nhận chào giá đã hết hiệu lực hoặc đã rút | Từ chối xung đột, làm mới danh sách chào giá |
+| Khách mua nhờ BQL điều phối khi chưa có chào giá còn hiệu lực, hoặc với yêu cầu chỉ định | Từ chối, nêu lý do |
 | Nhà vườn không nằm trong danh sách nhận mở yêu cầu bằng URL | Từ chối “không đủ quyền”, không lộ nội dung |
 | Nhà vườn bị tạm khóa khi đang có chào giá Đã nộp | Chào giá thành Hết hiệu lực; khách mua và BQL thấy thay đổi |
 | Khách mua bị tạm khóa khi có yêu cầu đang mở | Yêu cầu chưa chấp nhận bị hủy; đơn đã chấp nhận do BQL quyết định |
@@ -728,11 +758,11 @@ Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có th
 
 Yêu cầu: **ORD-01** (Bắt buộc, Đề §2 và Ghi chú), **OVR-02** (định hướng nghiệp vụ, Ghi chú).
 
-Mô hình đề xuất `[QĐ-01]`: **BQL lập phương án cung ứng, khách mua chấp nhận phương án, từng nhà vườn thực hiện phần của mình.** Cách này giữ đúng trạng thái Buyer Accepted của đề và trao việc phân bổ cho BQL như mô tả ở Đề §2.
+Mô hình áp dụng `[QĐ-01, QĐ-20]`: **khách mua nhờ BQL điều phối, BQL lập phương án cung ứng, khách mua chấp nhận phương án, từng nhà vườn thực hiện phần của mình.** Cách này giữ đúng trạng thái Buyer Accepted của đề và trao việc phân bổ cho BQL như mô tả ở Đề §2.
 
 **Luồng chính** (tiếp ví dụ 5.000 cành cúc)
 
-1. Yêu cầu đã đóng nhận chào giá, có ba chào giá: A 2.000 cành giá 3.200 đ, B 2.500 cành giá 3.300 đ, C 1.500 cành giá 3.500 đ.
+1. Khách mua đã bấm “Nhờ BQL điều phối”; yêu cầu đã đóng nhận chào giá và có ba chào giá: A 2.000 cành giá 3.200 đ, B 2.500 cành giá 3.300 đ, C 1.500 cành giá 3.500 đ.
 2. BQL mở yêu cầu, bấm “Lập phương án”. Hệ thống gợi ý: A 2.000, B 2.500, C 500. BQL có thể chỉnh số lượng từng dòng.
 3. BQL gửi phương án. Khách mua thấy từng dòng (nhà vườn, số lượng, đơn giá, ngày giao, thành tiền), tổng tiền và đơn giá bình quân.
 4. Khách mua chấp nhận. Hệ thống tạo đơn hàng với ba phần phân bổ; yêu cầu sang Buyer Accepted.
@@ -754,8 +784,8 @@ Mô hình đề xuất `[QĐ-01]`: **BQL lập phương án cung ứng, khách m
 | --- | --- | --- |
 | Chờ bắt đầu | Hệ thống tạo khi khách chấp nhận | Gồm nhà vườn, số lượng, đơn giá, ngày giao cam kết lấy từ chào giá |
 | Đang sản xuất | Nhà vườn sở hữu phần | Xác nhận bắt đầu; sau đó thêm được ghi chú tiến độ và liên kết lô hoa |
-| Đã giao | Nhà vườn sở hữu phần | Ghi ngày giao thực tế và số lượng thực giao; nếu thực giao ít hơn số lượng phân bổ thì bắt buộc ghi lý do |
-| Đã hủy | BQL | Khi hủy đơn theo CT-09 |
+| Đã giao | Nhà vườn sở hữu phần | Ghi ngày giao thực tế (từ ngày bắt đầu phần đến ngày hiện tại) và số lượng thực giao (từ 1 đến số lượng phân bổ); nếu thực giao ít hơn số lượng phân bổ thì bắt buộc ghi lý do. Mỗi phần ghi nhận giao đúng một lần, không sửa lại và không tách thành nhiều đợt giao `[Đề xuất, QĐ-03]` |
+| Đã hủy | BQL | Khi hủy đơn theo CT-09, hoặc hủy riêng phần theo QT-PB-20 |
 
 Trong bối cảnh hoa tươi, “sản xuất” gồm chăm sóc lứa hoa dành cho đơn, thu hoạch, phân loại và bó.
 
@@ -763,7 +793,7 @@ Trong bối cảnh hoa tươi, “sản xuất” gồm chăm sóc lứa hoa dà
 
 | Mã | Quy tắc | Mức |
 | --- | --- | --- |
-| QT-PB-01 | Chỉ BQL lập, sửa và gửi phương án. Phương án lập được khi yêu cầu chung ở Artisans Bidding, Đã đóng nhận và có ít nhất một chào giá còn hiệu lực. | Bắt buộc |
+| QT-PB-01 | Chỉ BQL lập, sửa và gửi phương án. Phương án lập được khi yêu cầu chung ở Artisans Bidding, khách mua đã nhờ BQL điều phối (QT-BG-13, khi đó yêu cầu đã đóng nhận) và có ít nhất một chào giá còn hiệu lực `[Đề xuất, QĐ-20]`. | Bắt buộc |
 | QT-PB-02 | Mỗi dòng phương án gắn với một chào giá Đã nộp còn hiệu lực của chính yêu cầu đó. Mỗi nhà vườn có tối đa một dòng. | Bắt buộc |
 | QT-PB-03 | Số lượng mỗi dòng từ 1 đến số lượng nhà vườn đã chào. BQL không sửa đơn giá và ngày giao của nhà vườn. | Bắt buộc |
 | QT-PB-04 | Tổng số lượng phương án lớn hơn 0 và không vượt số lượng yêu cầu. Nếu nhỏ hơn số lượng yêu cầu, phương án mang nhãn “Cung ứng một phần”, BQL phải ghi chú và khách mua phải xác nhận riêng rằng chấp nhận thiếu. | Bắt buộc |
@@ -773,15 +803,16 @@ Trong bối cảnh hoa tươi, “sản xuất” gồm chăm sóc lứa hoa dà
 | QT-PB-08 | Khi phương án được chấp nhận, đơn hàng được tạo với số lượng bằng tổng phương án, giá trị bằng tổng thành tiền các dòng, và mỗi dòng thành một phần phân bổ. | Bắt buộc |
 | QT-PB-09 | Một đơn hàng có thể có nhiều phần phân bổ của nhiều nhà vườn. Hệ thống không giả định một chào giá thắng nhận toàn bộ đơn `[Đề §2, Ghi chú]`. | Bắt buộc |
 | QT-PB-10 | Phần phân bổ đi đúng thứ tự Chờ bắt đầu → Đang sản xuất → Đã giao; chỉ nhà vườn sở hữu phần thực hiện. | Bắt buộc |
-| QT-PB-11 | Trạng thái đơn được tổng hợp từ các phần còn hiệu lực: mọi phần Chờ bắt đầu thì Buyer Accepted; ít nhất một phần đã bắt đầu và chưa phải tất cả đã giao thì In Production; tất cả đã giao thì Delivered `[Đề xuất, QĐ-03]`. | Bắt buộc |
-| QT-PB-12 | Các nhà vườn giao phần của mình độc lập theo ngày cam kết. Đơn hiển thị số phần đã giao trên tổng số phần và số lượng thực giao trên số lượng đặt. | Bắt buộc |
-| QT-PB-13 | Nhà vườn chỉ thấy phần của mình và thông tin chung của đơn (mặt hàng, quy cách, ngày cần giao, cách nhận hàng, liên hệ khách); không thấy đơn giá và số lượng của nhà vườn khác. Khách mua và BQL thấy mọi phần. | Bắt buộc |
+| QT-PB-11 | Sau khi chấp nhận, trạng thái luồng được tổng hợp từ các phần chưa bị hủy: chưa phần nào từng bắt đầu thì Buyer Accepted; đã có phần bắt đầu và còn phần chưa giao thì In Production; mọi phần chưa bị hủy đều Đã giao thì Delivered. Trạng thái không lùi: một phần đã bắt đầu rồi bị hủy không đưa đơn về Buyer Accepted `[Đề xuất, QĐ-03, QĐ-21]`. | Bắt buộc |
+| QT-PB-12 | Các nhà vườn giao phần của mình độc lập theo ngày cam kết. Đơn hiển thị số phần đã giao trên tổng số phần và số lượng thực giao trên số lượng đặt; phần bị hủy hiển thị riêng kèm lý do và số lượng thiếu. | Bắt buộc |
+| QT-PB-13 | Nhà vườn chỉ thấy phần của mình và thông tin chung của đơn (mặt hàng, quy cách, ngày cần giao, cách nhận hàng, liên hệ khách); không thấy đơn giá và số lượng của nhà vườn khác. Khách mua và BQL thấy mọi phần; khách mua thấy liên hệ của từng nhà vườn trong đơn theo QT-BG-21. | Bắt buộc |
 | QT-PB-14 | Phần quá ngày giao cam kết mà chưa Đã giao được đánh dấu “Trễ hạn” cho khách mua, nhà vườn và BQL. Đây là nhãn tính toán, không phải trạng thái. | Bắt buộc |
 | QT-PB-15 | BQL có màn hình theo dõi mọi đơn, lọc theo trạng thái và theo trễ hạn. | Bắt buộc |
 | QT-PB-16 | Nhà vườn liên kết phần phân bổ với một hoặc nhiều lô hoa đã công bố của mình; khách mua mở được trang truy xuất của các lô đó từ đơn hàng `[Đề xuất, QĐ-05]`. | Nên |
 | QT-PB-17 | Khách mua xác nhận “Đã nhận hàng” cho từng phần hoặc gửi phản ánh cho BQL. Việc này không chặn trạng thái Delivered `[Đề xuất, QĐ-03]`. | Nên |
 | QT-PB-18 | Điều phối lại: trước khi một phần ở Đã giao, BQL chuyển toàn bộ hoặc một phần số lượng sang nhà vườn khác đã chào giá cho yêu cầu này, trong giới hạn số lượng nhà vườn đó đã chào, giữ nguyên tổng số lượng; nếu tổng giá trị đơn tăng thì cần khách mua đồng ý. Luồng chi tiết sẽ được đặc tả khi nhóm quyết định làm `[QĐ-18]`. | Tùy chọn |
 | QT-PB-19 | Luồng mua đáp ứng đặt hàng theo lô lớn: không có giỏ hàng lẻ; mọi giao dịch mua bắt đầu bằng YCBG `[Ghi chú]`. | Bắt buộc |
+| QT-PB-20 | Hủy riêng một phần: khi một nhà vườn không thể thực hiện, BQL hủy phần phân bổ đang Chờ bắt đầu hoặc Đang sản xuất của nhà vườn đó, bắt buộc ghi lý do, với điều kiện đơn còn ít nhất một phần khác chưa bị hủy (nếu không thì dùng hủy đơn CT-09). Số lượng đặt của đơn giữ nguyên; khách mua và nhà vườn liên quan thấy phần bị hủy. Nếu sau khi hủy mọi phần còn lại đều Đã giao thì đơn sang Delivered. Khi chưa làm quy tắc này, đơn có phần không thực hiện được sau khi phần khác đã giao sẽ dừng ở In Production; ghi rõ là giới hạn đã biết `[Đề xuất, QĐ-21]`. | Nên |
 
 **Ngoại lệ**
 
@@ -791,9 +822,11 @@ Trong bối cảnh hoa tươi, “sản xuất” gồm chăm sóc lứa hoa dà
 | BQL nhập số lượng dòng vượt số lượng nhà vườn đã chào | Từ chối, báo tại dòng |
 | Một chào giá trong phương án Chờ khách duyệt hết hiệu lực | Phương án thành Hết hiệu lực; khách mua không chấp nhận được; BQL được báo để lập lại |
 | Khách mua từ chối phương án | Yêu cầu vẫn ở Artisans Bidding; BQL thấy lý do |
-| Nhà vườn báo không thể thực hiện phần đã nhận | Nhà vườn ghi chú vào tiến độ; BQL xử lý ngoài hệ thống, điều phối lại (QT-PB-18) hoặc hủy đơn (CT-09) |
+| Nhà vườn báo không thể thực hiện phần đã nhận, hoặc bị tạm khóa khi phần còn dở | Nhà vườn ghi chú vào tiến độ nếu còn đăng nhập được. BQL hủy đơn (CT-09) khi chưa phần nào giao, hủy riêng phần đó (QT-PB-20), hoặc điều phối lại (QT-PB-18) |
 | Nhà vườn ghi nhận giao với số lượng lớn hơn số lượng phân bổ | Từ chối |
-| BQL hủy đơn khi đã có phần Đã giao | Từ chối; phần còn lại tiếp tục hoặc được xử lý theo QT-PB-18 |
+| Nhà vườn ghi nhận giao với số lượng 0, ngày giao ở tương lai hoặc trước ngày bắt đầu phần | Từ chối, báo tại trường |
+| BQL lập phương án khi khách mua chưa nhờ điều phối | Từ chối; yêu cầu không nằm trong danh sách “Yêu cầu cần điều phối” |
+| BQL hủy đơn khi đã có phần Đã giao | Từ chối; phần còn lại tiếp tục, hoặc được xử lý theo QT-PB-20 hay QT-PB-18 |
 
 **Tiêu chí nghiệm thu**
 
@@ -810,6 +843,8 @@ Trong bối cảnh hoa tươi, “sản xuất” gồm chăm sóc lứa hoa dà
 | NT-ORD-01-9 | Phương án “Cung ứng một phần” (tổng 4.000 trên 5.000): khách mua thấy cảnh báo thiếu 1.000 và phải xác nhận riêng mới chấp nhận được; đơn hàng có số lượng 4.000. |
 | NT-ORD-01-10 | Khách mua từ chối phương án kèm lý do: BQL thấy lý do, lập và gửi phương án mới; phương án cũ không chấp nhận được nữa. |
 | NT-ORD-01-11 | Phần phân bổ quá ngày giao cam kết mà chưa giao hiển thị nhãn “Trễ hạn” trên màn hình của BQL và khách mua. |
+| NT-ORD-01-12 | BQL gọi thao tác lập phương án cho yêu cầu mà khách mua chưa nhờ điều phối: bị từ chối. Sau khi khách bấm “Nhờ BQL điều phối”: yêu cầu xuất hiện trong “Yêu cầu cần điều phối”, nhà vườn không nộp hay sửa chào giá được nữa, BQL lập được phương án. |
+| NT-ORD-01-13 | Nếu làm QT-PB-20: đơn ba phần, A đã giao, B báo không làm được. BQL hủy phần của B kèm lý do; khi C giao xong, đơn sang Delivered và hiển thị số lượng thiếu đúng bằng phần của B. BQL thử hủy phần cuối cùng chưa bị hủy: bị từ chối. |
 | NT-OVR-02-1 | Không có chức năng giỏ hàng hay mua lẻ; từ trang sản phẩm chỉ có lối “Yêu cầu báo giá” với số lượng và đơn vị sỉ. |
 | NT-OVR-02-2 | Luồng chấp nhận trực tiếp một chào giá đủ số lượng tạo đơn có một phần phân bổ và đi tới Delivered theo cùng quy tắc như đơn nhiều hộ. |
 
@@ -850,7 +885,7 @@ Yêu cầu: **MAP-01** (Bắt buộc, Đề §4.3), **MAP-02** (Bắt buộc, Đ
 
 | Mã | Quy tắc | Mức |
 | --- | --- | --- |
-| QT-BD-01 | Trang bản đồ tích hợp một dịch vụ hoặc thư viện bản đồ số tương tác: phóng to, thu nhỏ, kéo được `[Đề §4.3]`. Lựa chọn nhà cung cấp thuộc bước thiết kế. | Bắt buộc |
+| QT-BD-01 | Trang bản đồ tích hợp một dịch vụ hoặc thư viện bản đồ số tương tác: phóng to, thu nhỏ, kéo được `[Đề §4.3]`. Thư viện đã chọn ghi ở [kiến trúc](architecture.md). | Bắt buộc |
 | QT-BD-02 | Mỗi nhà vườn có hồ sơ công khai được hiển thị bằng một ghim tại đúng vĩ độ, kinh độ đã lưu. Vĩ độ trong khoảng −90 đến 90, kinh độ −180 đến 180. Vị trí ngoài khu vực làng hoa do BQL cấu hình thì cảnh báo nhà vườn và đánh dấu để BQL kiểm tra khi duyệt `[Đề xuất, QĐ-15]`. | Bắt buộc |
 | QT-BD-03 | Bấm ghim mở popup gồm: tên nhà vườn, ảnh đại diện, loại hoa chính, trạng thái tham quan, giờ mở cửa hôm nay, liên kết tới trang nhà vườn `[Đề §4.3]`. | Bắt buộc |
 | QT-BD-04 | Trạng thái tham quan nhìn thấy được ngay trên ghim, phân biệt bằng cả màu và biểu tượng hoặc nhãn, không chỉ bằng màu `[Đề §3]`. | Bắt buộc |
@@ -1158,33 +1193,55 @@ Các nội dung sau không có trong đề và không được tự thêm khi ch
 
 <a id="quyet-dinh"></a>
 
-## 12. Giả định và quyết định cần xác nhận
+## 12. Quyết định, giả định và điểm cần xác nhận
 
-SRS đang dùng cột “Đề xuất trong SRS” làm giả định. Khi nhóm xác nhận hoặc đổi phương án, ghi quyết định vào [kiến trúc](architecture.md) và sửa các mục liên quan ở đây. Mức ưu tiên phản ánh mức ảnh hưởng tới mô hình dữ liệu và luồng nghiệp vụ.
+Trong phiên chuẩn bị triển khai ngày 14/11/2026, người giao việc ủy quyền chốt những điểm suy ra được từ đề và repo. Mỗi dòng dưới đây mang một trong ba trạng thái:
 
-| Mã | Vấn đề đề chưa quy định | Đề xuất trong SRS | Phương án khác | Ưu tiên |
+- **Đã chốt**: triển khai theo phương án này. Phương án suy ra được từ đề hoặc ghi chú, hoặc là cách đơn giản nhất còn đáp ứng đề.
+- **Giả định nghiệp vụ**: cũng triển khai theo phương án này, nhưng đề cho phép cách hiểu khác và đổi sau sẽ tốn công. Nhóm nên đọc và phản đối sớm nếu không đồng ý.
+- **Cần xác nhận**: thiếu thông tin chỉ nhóm có. Phần triển khai phụ thuộc dùng phương án ghi ở đây làm mặc định cho đến khi có câu trả lời.
+
+Đây chưa phải xác nhận của cả nhóm. Khi nhóm đổi một phương án, sửa các mục liên quan trong SRS và ghi quyết định vào [kiến trúc](architecture.md).
+
+| Mã | Vấn đề đề chưa quy định | Phương án áp dụng | Phương án khác đã cân nhắc | Trạng thái |
 | --- | --- | --- | --- | --- |
-| QĐ-01 | Ai chia đơn cho nhiều hộ và “Buyer Accepted” nghĩa là gì khi có nhiều hộ | BQL lập phương án cung ứng từ các chào giá; khách mua chấp nhận phương án. Khách chỉ tự chấp nhận trực tiếp khi một chào giá đủ số lượng | (a) Khách mua tự chọn nhiều chào giá và số lượng, BQL chỉ theo dõi. (b) Khách chấp nhận trước, BQL chia số lượng sau | Cao |
-| QĐ-02 | Thế nào là “hộ gia đình phù hợp” để nhận yêu cầu chung | Nhà vườn Hoạt động, hồ sơ công khai, có sản phẩm đang hiển thị cùng phân loại hoa | Theo “loại hoa chính” nhà vườn tự khai; theo năng lực sản lượng; BQL chọn tay danh sách nhận | Cao |
-| QĐ-03 | Khi nào đơn nhiều hộ sang In Production và Delivered; có cần khách xác nhận nhận hàng | In Production khi phần đầu tiên bắt đầu; Delivered khi mọi phần đã giao do nhà vườn ghi nhận; cho phép giao từng phần; xác nhận của khách là mức Nên và không chặn | In Production khi mọi phần bắt đầu; Delivered chỉ khi khách xác nhận; BQL là người chuyển trạng thái | Cao |
-| QĐ-04 | Hủy, hết hạn, sửa yêu cầu sau khi gửi | Thêm hai trạng thái kết thúc Đã hủy và Không thành; không cho sửa nội dung sau khi gửi, dùng hủy rồi sao chép; sau khi khách chấp nhận chỉ BQL hủy | Không có trạng thái kết thúc bổ sung; cho sửa và báo lại các hộ; cho khách hủy sau khi chấp nhận | Cao |
-| QĐ-05 | Quan hệ giữa sản phẩm, lô và phần phân bổ; điều kiện hiển thị sản phẩm | Một sản phẩm nhiều lô, mỗi lô một sản phẩm; sản phẩm chỉ hiển thị khi có lô đã công bố; phần phân bổ liên kết tùy chọn với lô | Một lô gồm nhiều sản phẩm; cho hiển thị sản phẩm chưa có lô; bắt buộc mỗi phần phân bổ gắn lô | Cao |
-| QĐ-06 | Quy tắc nhật ký | Mỗi mốc bắt buộc ít nhất một ảnh; được sửa mốc sau công bố cho đến khi đóng lô, có hiển thị thời điểm cập nhật; lô đã công bố không xóa | Ảnh không bắt buộc ở mọi mốc; khóa mốc ngay khi công bố; BQL duyệt lô trước khi công bố | Trung bình |
-| QĐ-07 | Tính kín và thời hạn của chào giá | Chào giá kín giữa các nhà vườn; mỗi nhà vườn một chào giá cho mỗi yêu cầu; chào giá có ngày hết hiệu lực | Công khai giá thấp nhất; cho nhiều phương án giá theo số lượng; không có thời hạn | Trung bình |
-| QĐ-08 | Một yêu cầu có mấy mặt hàng | Một yêu cầu một phân loại hoa, một đơn vị tính | Yêu cầu nhiều dòng hàng | Trung bình |
-| QĐ-09 | Cách cấp tài khoản cho hộ và minh chứng “đúng người trong làng” | Hộ tự nộp hồ sơ kèm minh chứng, BQL duyệt; BQL tạo trực tiếp là mức Nên | Chỉ BQL tạo tài khoản; yêu cầu loại giấy tờ cụ thể | Trung bình |
-| QĐ-10 | Khách tham quan và khách mua | Khách tham quan không cần tài khoản; khách mua tự đăng ký, hoạt động ngay; đăng nhập bằng email | Bắt xác minh email; đăng nhập bằng số điện thoại; BQL duyệt khách mua | Trung bình |
-| QĐ-11 | Cách biết vườn “đang mở cửa” | Tính từ lịch tuần do nhà vườn khai, kèm công tắc tạm ngưng | Chỉ công tắc bật tắt thủ công; BQL cập nhật thay | Trung bình |
-| QĐ-12 | Ai xem tin cộng đồng | Mỗi tin có phạm vi Nội bộ làng nghề hoặc Công khai | Mọi tin đều công khai; mọi tin chỉ cho nhà vườn | Trung bình |
-| QĐ-13 | Hệ quả khi tạm khóa nhà vườn hoặc thu hồi lô | Tạm khóa: ẩn hồ sơ, sản phẩm, ghim nhưng trang truy xuất của lô đã công bố vẫn mở kèm ghi chú. Thu hồi lô: trang truy xuất báo đã gỡ | Ẩn toàn bộ, kể cả trang truy xuất | Thấp |
-| QĐ-14 | Các ngưỡng số | Mật khẩu từ 8 ký tự; phiên 24 giờ không hoạt động; 24 sản phẩm mỗi lần tải; 10 ảnh mỗi lần, 8 MB mỗi ảnh; ảnh thu nhỏ 480 px, ảnh chi tiết 1.600 px; hạn nhận chào giá mặc định 3 ngày | Nhóm đặt lại theo stack và kết quả đo | Thấp |
-| QĐ-15 | Dữ liệu nghề cần kiểm chứng với thực tế Tây Tựu | Danh sách phân loại hoa, bộ công đoạn gợi ý, khu vực bản đồ và tọa độ tâm trong tài liệu này là đề xuất từ nguồn báo chí | Điều chỉnh sau khi nhóm khảo sát nhà vườn thật | Trung bình |
-| QĐ-16 | BQL trong demo là tổ chức nào; tên hiển thị của sản phẩm | Gọi chung “Ban quản lý làng hoa Tây Tựu”; tên sản phẩm “vCraft Hoa Tây Tựu” | Hội làng nghề, hợp tác xã, UBND phường; tên khác | Thấp |
-| QĐ-17 | Danh sách ngoài phạm vi | Như [mục 11](#muc-11), đặc biệt không có thanh toán và đặt cọc | Thêm ghi nhận đặt cọc thủ công do BQL xác nhận | Trung bình |
-| QĐ-18 | Điều phối lại sau khi khách đã chấp nhận | Mức Tùy chọn, chỉ nêu ràng buộc; xử lý tối thiểu là BQL hủy đơn | Làm đầy đủ luồng chuyển số lượng giữa các hộ, có bước khách và hộ nhận thay xác nhận | Trung bình |
-| QĐ-19 | Thông báo | Danh sách thông báo trong ứng dụng ở mức Nên; không gửi email | Bắt buộc thông báo; thêm email | Thấp |
+| QĐ-01 | Ai chia đơn cho nhiều hộ và “Buyer Accepted” nghĩa là gì khi có nhiều hộ | BQL lập phương án cung ứng từ các chào giá; khách mua chấp nhận phương án. Khách chỉ tự chấp nhận trực tiếp khi một chào giá đủ số lượng. Căn cứ: Đề §2 giao việc phân bổ cho BQL, Đề §4.2 đặt Buyer Accepted trước In Production, nên khách phải thấy cách chia và tổng tiền trước khi chấp nhận | (a) Khách mua tự chọn nhiều chào giá và số lượng, BQL chỉ theo dõi. (b) Khách chấp nhận trước, BQL chia số lượng sau | Giả định nghiệp vụ. Đổi sau phải làm lại mô hình dữ liệu của `quotations` và `orders` |
+| QĐ-02 | Thế nào là “hộ gia đình phù hợp” để nhận yêu cầu chung | Nhà vườn Hoạt động, hồ sơ công khai, có sản phẩm đang hiển thị cùng phân loại hoa | Theo “loại hoa chính” nhà vườn tự khai; theo năng lực sản lượng; BQL chọn tay danh sách nhận | Giả định nghiệp vụ. Hệ quả: luồng báo giá cần có sẵn phân loại hoa và sản phẩm đang hiển thị |
+| QĐ-03 | Khi nào đơn nhiều hộ sang In Production và Delivered; có cần khách xác nhận nhận hàng | In Production khi phần đầu tiên bắt đầu; Delivered khi mọi phần chưa bị hủy đã giao do nhà vườn ghi nhận; các phần giao độc lập, mỗi phần ghi nhận giao một lần; xác nhận của khách là mức Nên và không chặn | In Production khi mọi phần bắt đầu; Delivered chỉ khi khách xác nhận; BQL là người chuyển trạng thái | Giả định nghiệp vụ |
+| QĐ-04 | Hủy, hết hạn, sửa yêu cầu sau khi gửi | Thêm hai trạng thái kết thúc Đã hủy và Không thành; không cho sửa nội dung sau khi gửi, dùng hủy rồi sao chép; sau khi khách chấp nhận chỉ BQL hủy | Không có trạng thái kết thúc bổ sung; cho sửa và báo lại các hộ; cho khách hủy sau khi chấp nhận | Đã chốt. Chuỗi sáu trạng thái của đề giữ nguyên |
+| QĐ-05 | Quan hệ giữa sản phẩm, lô và phần phân bổ; điều kiện hiển thị sản phẩm | Một sản phẩm nhiều lô, mỗi lô một sản phẩm; sản phẩm chỉ hiển thị khi có lô đã công bố; phần phân bổ liên kết tùy chọn với lô | Một lô gồm nhiều sản phẩm; cho hiển thị sản phẩm chưa có lô; bắt buộc mỗi phần phân bổ gắn lô | Đã chốt |
+| QĐ-06 | Quy tắc nhật ký | Mỗi mốc bắt buộc ít nhất một ảnh; được sửa mốc sau công bố cho đến khi đóng lô, có hiển thị thời điểm cập nhật; lô đã công bố không xóa | Ảnh không bắt buộc ở mọi mốc; khóa mốc ngay khi công bố; BQL duyệt lô trước khi công bố | Đã chốt |
+| QĐ-07 | Tính kín và thời hạn của chào giá | Chào giá kín giữa các nhà vườn; mỗi nhà vườn một chào giá cho mỗi yêu cầu; chào giá có ngày hết hiệu lực | Công khai giá thấp nhất; cho nhiều phương án giá theo số lượng; không có thời hạn | Đã chốt. Ghi chú gốc yêu cầu không hiểu “đấu giá” thành trả giá theo vòng |
+| QĐ-08 | Một yêu cầu có mấy mặt hàng | Một yêu cầu một phân loại hoa, một đơn vị tính | Yêu cầu nhiều dòng hàng | Đã chốt |
+| QĐ-09 | Cách cấp tài khoản cho hộ và minh chứng “đúng người trong làng” | Hộ tự nộp hồ sơ kèm một đến năm ảnh minh chứng trong một lần đăng ký, BQL duyệt; BQL tạo trực tiếp là mức Nên | Chỉ BQL tạo tài khoản; yêu cầu loại giấy tờ cụ thể; nhận cả tệp PDF | Đã chốt |
+| QĐ-10 | Khách tham quan và khách mua | Khách tham quan không cần tài khoản; khách mua tự đăng ký, hoạt động ngay; đăng nhập bằng email | Bắt xác minh email; đăng nhập bằng số điện thoại; BQL duyệt khách mua | Đã chốt |
+| QĐ-11 | Cách biết vườn “đang mở cửa” | Tính từ lịch tuần do nhà vườn khai, kèm công tắc tạm ngưng | Chỉ công tắc bật tắt thủ công; BQL cập nhật thay | Đã chốt |
+| QĐ-12 | Ai xem tin cộng đồng | Mỗi tin có phạm vi Nội bộ làng nghề hoặc Công khai | Mọi tin đều công khai; mọi tin chỉ cho nhà vườn | Đã chốt |
+| QĐ-13 | Hệ quả khi tạm khóa nhà vườn hoặc thu hồi lô | Tạm khóa: ẩn hồ sơ, sản phẩm, ghim nhưng trang truy xuất của lô đã công bố vẫn mở kèm ghi chú. Thu hồi lô: trang truy xuất báo đã gỡ. BQL không ẩn riêng từng sản phẩm hay hồ sơ | Ẩn toàn bộ, kể cả trang truy xuất; cho BQL ẩn từng sản phẩm | Đã chốt |
+| QĐ-14 | Các ngưỡng số | Mật khẩu từ 8 ký tự; phiên 24 giờ không hoạt động; 24 sản phẩm mỗi lần tải; 10 ảnh mỗi lần, 8 MB mỗi ảnh; ảnh thu nhỏ 480 px, ảnh chi tiết 1.600 px; hạn nhận chào giá mặc định 3 ngày; đơn giá tối đa 100.000.000 đồng | Nhóm đặt lại theo kết quả đo | Đã chốt, chỉnh theo kết quả đo khi triển khai |
+| QĐ-15 | Dữ liệu nghề cần kiểm chứng với thực tế Tây Tựu | Danh sách phân loại hoa, bộ công đoạn gợi ý, khu vực bản đồ và tọa độ tâm trong tài liệu này là đề xuất từ nguồn báo chí | Điều chỉnh sau khi nhóm khảo sát nhà vườn thật | Cần xác nhận. Không chặn triển khai: dữ liệu demo dùng danh sách đề xuất |
+| QĐ-16 | BQL trong demo là tổ chức nào; tên hiển thị của sản phẩm | Gọi chung “Ban quản lý làng hoa Tây Tựu”; tên sản phẩm “vCraft Hoa Tây Tựu” | Hội làng nghề, hợp tác xã, UBND phường; tên khác | Đã chốt |
+| QĐ-17 | Danh sách ngoài phạm vi | Như [mục 11](#muc-11), đặc biệt không có thanh toán và đặt cọc | Thêm ghi nhận đặt cọc thủ công do BQL xác nhận | Giả định nghiệp vụ về phạm vi |
+| QĐ-18 | Điều phối lại sau khi khách đã chấp nhận | Không làm ở phiên bản đầu (Tùy chọn). Xử lý tối thiểu là BQL hủy đơn (CT-09) hoặc hủy riêng phần (QĐ-21) | Làm đầy đủ luồng chuyển số lượng giữa các hộ, có bước khách và hộ nhận thay xác nhận | Đã chốt |
+| QĐ-19 | Thông báo | Danh sách thông báo trong ứng dụng ở mức Nên; không gửi email | Bắt buộc thông báo; thêm email | Đã chốt |
+| QĐ-20 | Khi nào BQL được lập phương án; khách còn tự chấp nhận được không | BQL chỉ lập phương án sau khi khách mua bấm “Nhờ BQL điều phối”, một thao tác tường minh, không hoàn tác và đồng thời đóng nhận chào giá. Sau đó khách vẫn chấp nhận trực tiếp được một chào giá đủ số lượng cho đến khi có lựa chọn được chấp nhận | BQL tự lập phương án cho mọi yêu cầu đã đóng nhận; hệ thống tự đánh dấu cần điều phối khi không chào giá nào đủ | Đã chốt |
+| QĐ-21 | Đơn nhiều hộ kết thúc thế nào khi một hộ không giao được sau khi hộ khác đã giao | BQL hủy riêng phần phân bổ chưa giao, kèm lý do (QT-PB-20, mức Nên). Số lượng đặt giữ nguyên, đơn hiển thị phần thiếu; Delivered khi mọi phần chưa bị hủy đã giao | Cho hủy cả đơn dù đã có phần giao; bắt buộc điều phối lại (QĐ-18); chấp nhận đơn dừng ở In Production | Giả định nghiệp vụ. Bản 1.0 không có lối thoát cho tình huống này |
+| QĐ-22 | Nhà vườn được làm gì trước khi được duyệt | Chỉ đăng nhập, xem trạng thái và sửa phần đăng ký của hồ sơ. Không soạn trước phần công khai, sản phẩm, lô; không xem yêu cầu báo giá và tin nội bộ. Căn cứ: Đề §3 yêu cầu kiểm duyệt để “tránh hàng nhái trà trộn” | Cho soạn nháp hồ sơ công khai và sản phẩm trong lúc chờ duyệt, chỉ chặn việc công khai | Đã chốt |
+| QĐ-23 | Quy ước ngày và hạn | Trường “ngày” là ngày lịch giờ Việt Nam, hạn theo ngày tính đến hết ngày; hạn nhận chào giá là thời điểm có giờ phút; chào giá quá ngày giao được coi là hết hiệu lực | Mọi hạn đều có giờ phút; hạn theo ngày kết thúc lúc 0 giờ | Đã chốt |
+| QĐ-24 | Hai bên thấy liên hệ của nhau khi nào | Nhà vườn được nhận yêu cầu thấy liên hệ khách mua. Khách mua thấy địa chỉ vườn và số điện thoại của một nhà vườn chỉ khi nhà vườn đó có phần phân bổ trong đơn | Luôn công khai số điện thoại nhà vườn; chỉ liên lạc qua BQL | Đã chốt |
 
-Việc cần làm ngoài các quyết định trên: **đối chiếu lại đề gốc trên Google Docs** (bản chép hiện tại đối chiếu ngày 01/11/2026) và xác nhận lịch thi vấn đáp để đặt mốc hoàn thành.
+### Điểm cần nhóm xác nhận
+
+Không điểm nào dưới đây chặn lát cắt triển khai đầu tiên; cột bên phải cho biết phần nào bị ảnh hưởng nếu câu trả lời khác mặc định.
+
+| Điểm | Mặc định đang dùng | Ảnh hưởng nếu khác |
+| --- | --- | --- |
+| Cả ba thành viên có làm việc được với stack TypeScript ở [kiến trúc](architecture.md) không, vì từng người phải giải thích được code ở buổi vấn đáp | Có | Đổi stack trước khi scaffold; SRS không đổi |
+| Lịch thi vấn đáp | Chưa biết | Quyết định cắt các mục Nên và Tùy chọn |
+| Môi trường demo: máy cá nhân trong mạng nội bộ, hay triển khai công khai có HTTPS | Chạy cục bộ, nêu giới hạn theo QT-TK-09 | Quét QR bằng điện thoại thật (NT-TRC-02-2) cần điện thoại truy cập được địa chỉ in trên tem; tem phải in sau khi chốt địa chỉ |
+| Đề gốc trên Google Docs có thay đổi sau ngày 01/11/2026 không | Không thay đổi | Cập nhật bản chép rồi rà lại SRS |
+| QĐ-15: phân loại hoa, công đoạn, tọa độ theo thực tế Tây Tựu; nguồn ảnh có quyền sử dụng cho khoảng 200 sản phẩm demo | Dùng danh sách đề xuất; chưa có nguồn ảnh | Chỉ ảnh hưởng dữ liệu demo |
+| Các giả định nghiệp vụ QĐ-01, QĐ-02, QĐ-03, QĐ-17, QĐ-21 | Như bảng trên | Đổi QĐ-01 đến QĐ-03 hoặc QĐ-21 sau khi đã làm `quotations` và `orders` phải sửa mô hình dữ liệu |
 
 <a id="muc-13"></a>
 
@@ -1212,7 +1269,7 @@ Việc cần làm ngoài các quyết định trên: **đối chiếu lại đ�
 | §4.1 QR tự sinh theo lô, trang kể chuyện, cùng lô cùng QR | TRC-02 | [7.4](#traceability) | NT-TRC-02-1 … -7 |
 | §4.2 Máy trạng thái sáu bước | QUO-02 | [7.5](#quotations) | NT-QUO-02-1 … -4 |
 | §4.2 Khóa bản ghi, cập nhật trạng thái phức tạp | QUO-03 | [7.5](#quotations) | NT-QUO-03-1 … -6 |
-| §2 BQL phân bổ đơn lớn cho nhiều hộ; Ghi chú | ORD-01 | [7.6](#orders) | NT-ORD-01-1 … -11 |
+| §2 BQL phân bổ đơn lớn cho nhiều hộ; Ghi chú | ORD-01 | [7.6](#orders) | NT-ORD-01-1 … -13 |
 | §4.3 API bản đồ, ghim theo tọa độ, popup | MAP-01 | [7.7](#village-map) | NT-MAP-01-1 … -7 |
 | §4.4 Giao diện đẹp, tập trung hình ảnh | UI-01 | [8.1](#muc-8) | NT-UI-01-1 … -4 |
 | Ghi chú: CSS tự làm | UI-02 | [8.1](#muc-8) | NT-UI-02-1 |
@@ -1220,7 +1277,7 @@ Việc cần làm ngoài các quyết định trên: **đối chiếu lại đ�
 | Tiêu chí 4 | TEC-01 | [8.2](#muc-8) | NT-TEC-01-1 … -4 |
 | Tiêu chí 5 | TEC-02 | [8.5](#muc-8) | NT-TEC-02-1 … -3 |
 | Tiêu chí 6 | TEC-03 | [8.3](#muc-8) | NT-TEC-03-1 … -4 |
-| Tiêu chí 7 | SEC-01 | [7.1](#auth), [6](#muc-6) | NT-SEC-01-1 … -9 |
+| Tiêu chí 7 | SEC-01 | [7.1](#auth), [6](#muc-6) | NT-SEC-01-1 … -10 |
 | Tiêu chí 8 | TEC-04 | [8.4](#muc-8) | NT-TEC-04-1 … -4 |
 | Tiêu chí 9 | TEC-05 | [8.5](#muc-8) | NT-TEC-05-1 … -3 |
 
@@ -1234,7 +1291,7 @@ Việc cần làm ngoài các quyết định trên: **đối chiếu lại đ�
 | G04 | Hiệu năng: fetch/AJAX, API JSON, cập nhật DOM (0,1) | Mục 8.2, QT-SP-07, QT-ANH-03, QT-ANH-04; NT-TEC-01-1 … -4, NT-MED-01-2, -3 |
 | G05 | Phong cách lập trình (0,05) | QT-MA-01 đến QT-MA-04; NT-TEC-02-1 … -3 |
 | G06 | Xử lý nhập liệu (0,05) | Mục 8.3; NT-TEC-03-1 … -4, NT-BUY-02-3, NT-TRC-01-3 |
-| G07 | An ninh (0,05) | Mục 7.1, QT-CH-01, QT-TT-04, QT-ANH-02; NT-SEC-01-1 … -9, các tiêu chí quyền chéo ở từng tính năng |
+| G07 | An ninh (0,05) | Mục 7.1, QT-CH-01, QT-TT-04, QT-ANH-02; NT-SEC-01-1 … -10, các tiêu chí quyền chéo ở từng tính năng |
 | G08 | Viết lại, định tuyến URL (0,05) | Mục 8.4, QT-TX-06; NT-TEC-04-1 … -4, NT-TRC-02-5, NT-BUY-01-2 |
 | G09 | Thao tác CSDL hướng đối tượng, độc lập CSDL (0,05) | QT-MA-05, QT-MA-06; NT-TEC-05-1 … -3 |
 

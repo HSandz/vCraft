@@ -10,7 +10,7 @@ Giúp BQL công bố thông tin chung của làng nghề như giá nguyên liệ
 
 ## Người sử dụng và thao tác dự kiến
 
-Admin quản lý tin cộng đồng; đối tượng được xem tin và phạm vi công khai cần chốt theo thiết kế.
+BQL quản lý tin cộng đồng. Tin phạm vi Nội bộ dành cho nhà vườn Hoạt động và BQL; tin phạm vi Công khai ai cũng xem được.
 
 ## Luồng hoạt động dự kiến
 
@@ -26,7 +26,7 @@ Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn t
 
 Lưu và cung cấp nội dung tin; kiểm tra quyền quản lý và dữ liệu đầu vào. Cách soạn/thể hiện nội dung phải xử lý an toàn theo stack, không tin nội dung HTML tùy ý.
 
-Tin cộng đồng, người quản lý và thông tin thời gian phù hợp; schema, quy trình xuất bản và phạm vi hiển thị chưa được chọn.
+Tin cộng đồng có chuyên mục, phạm vi xem, thời gian áp dụng và trạng thái Nháp, Đã đăng, Đã gỡ theo SRS mục 7.8; chưa có schema.
 
 Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
 
@@ -36,10 +36,10 @@ Kiểm tra người thường không quản lý được tin, dữ liệu nhập
 
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
-## Điểm cần chốt
+## Quyết định và điểm còn mở
 
-SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-12); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
+Đã chốt tại mục 12 của SRS: mỗi tin có phạm vi Nội bộ làng nghề hoặc Công khai (QĐ-12); tin nội bộ chỉ nhà vườn Hoạt động và BQL xem, nhà vườn chưa được duyệt không xem được (QĐ-22). Chuyên mục, trạng thái Nháp, Đã đăng, Đã gỡ và quy tắc hiển thị nằm ở SRS mục 7.8.
 
-Nhóm người xem, dạng nội dung, vòng đời xuất bản và có cần phân loại tin hay không.
+Còn mở: cách soạn và lưu nội dung có định dạng để hiển thị an toàn (QT-TT-04) được chọn khi làm tính năng và ghi vào trang này.
 
 Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.

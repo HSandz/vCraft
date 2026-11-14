@@ -1,72 +1,276 @@
 # Kiến trúc vCraft
 
-## Trạng thái và lựa chọn ban đầu
+## Trạng thái
 
-Đã khởi tạo cấu trúc repo. Chưa có framework, ứng dụng, API, schema hay môi trường triển khai. Tài liệu này phân biệt lựa chọn tổ chức đã dùng với thiết kế nghiệp vụ còn cần chốt.
+Repo chưa có code ứng dụng, manifest hay lockfile. Ngày 14/11/2026 đã chọn stack và các quy ước kỹ thuật dưới đây để phiên sau dựng khung ứng dụng và làm luồng đầu tiên theo [hướng dẫn phát triển](development.md).
 
-| Chủ đề | Trạng thái | Định hướng |
+Tên công nghệ ở trang này là lựa chọn đã chốt. Phiên bản ghim, lệnh chạy, endpoint và schema chỉ được ghi vào docs sau khi tồn tại trong repo.
+
+## Mục lục
+
+1. [Tổng quan lựa chọn](#tong-quan)
+2. [Stack đã chọn](#stack)
+3. [Tổ chức repo và phân lớp](#to-chuc)
+4. [Quy ước kỹ thuật](#quy-uoc)
+5. [Quyết định nghiệp vụ](#nghiep-vu)
+6. [Điểm còn cần xác nhận](#can-xac-nhan)
+7. [Nhật ký quyết định](#nhat-ky)
+
+<a id="tong-quan"></a>
+
+## 1. Tổng quan lựa chọn
+
+| Chủ đề | Trạng thái | Lựa chọn |
 | --- | --- | --- |
-| Repo | Đã chọn cho khung hiện tại | Một repo chung cho nhóm 3 người |
-| Tổ chức code | Đã chọn cho khung hiện tại | Chia theo tính năng; frontend và backend có ranh giới trách nhiệm |
-| Nghề/làng nghề | Đã chọn ngày 14/11/2026 | Làng hoa Tây Tựu (Hà Nội); đặc tả nghiệp vụ tại [SRS](srs.md) |
-| Runtime/framework/package manager | Chưa chọn | Ghi phiên bản, lệnh và lý do khi bắt đầu cài đặt |
-| CSDL và lớp truy cập dữ liệu | Chưa chọn | Phù hợp nghiệp vụ giao dịch, hướng đối tượng và hạn chế phụ thuộc CSDL |
-| Xác thực và quản lý phiên | Chưa chọn | Phân quyền trên backend; không chỉ kiểm tra ở UI |
-| Ảnh, bản đồ, QR | Chưa chọn | Có upload nhiều ảnh, resize backend, ghim bản đồ; sinh QR cho từng lô, các sản phẩm cùng lô dùng chung QR |
-| CI ban đầu | Đã có cấu hình | Kiểm tra khung repo và docs, chưa kiểm tra ứng dụng |
+| Repo | Đã chọn | Một repo chung cho nhóm 3 người |
+| Tổ chức code | Đã chọn | Chia theo tính năng; `apps/web` và `apps/api` tách trách nhiệm |
+| Nghề/làng nghề | Đã xác nhận 14/11/2026 | Làng hoa Tây Tựu (Hà Nội); đặc tả nghiệp vụ tại [SRS](srs.md) |
+| Ngôn ngữ, runtime, quản lý gói | Đã chọn 14/11/2026 | TypeScript, Node.js LTS, npm workspaces |
+| Frontend | Đã chọn 14/11/2026 | React SPA dựng bằng Vite, React Router, CSS tự viết |
+| Backend | Đã chọn 14/11/2026 | NestJS, REST API trả JSON |
+| CSDL và lớp truy cập dữ liệu | Đã chọn 14/11/2026 | PostgreSQL qua TypeORM (entity, repository, migration) |
+| Xác thực và phiên | Đã chọn 14/11/2026 | Phiên lưu ở máy chủ, cookie HttpOnly; không dùng JWT |
+| Ảnh, bản đồ, QR | Đã chọn 14/11/2026 | sharp ở backend; Leaflet với nền OpenStreetMap; gói `qrcode` |
+| Kiểm thử | Đã chọn 14/11/2026 | Kiểm thử đơn vị và tích hợp trên PostgreSQL thật; Playwright cho E2E ở mức Nên |
+| CI | Đã có cho khung repo | Kiểm tra cấu trúc và docs; chưa kiểm tra ứng dụng |
+| Môi trường triển khai và demo | Chưa chọn | Xem [mục 6](#can-xac-nhan) |
 
-## Ranh giới trách nhiệm
+<a id="stack"></a>
 
-Frontend hiển thị thông tin, nhận thao tác, phản hồi lỗi và cập nhật phần giao diện cần thay đổi. Backend nhận yêu cầu, xác thực, kiểm tra dữ liệu và quyền, xử lý nghiệp vụ rồi truy cập dữ liệu qua lớp riêng. CSDL là nơi lưu trạng thái đáng tin cậy của sản phẩm, lô sản xuất, nhật ký theo lô, báo giá và phân bổ đơn; client không tự quyết định các trạng thái nghiệp vụ quan trọng.
+## 2. Stack đã chọn
 
-`apps/web/src/features/<feature>/` và `apps/api/src/modules/<feature>/` là vị trí tổ chức dự kiến. Chỉ tạo module khi triển khai. Nếu chọn framework fullstack, có thể gộp ứng dụng nhưng vẫn giữ các trách nhiệm trên và cập nhật tài liệu đường dẫn.
+### 2.1 Lựa chọn và lý do
 
-## Các nhóm tính năng
+Đề cho tự do chọn công nghệ (ORG-02). Stack được chọn để mỗi tiêu chí chấm có chỗ thể hiện rõ trong code, và để khớp cấu trúc `apps/web/src/features` cùng `apps/api/src/modules` đã có.
 
-| Tên dùng trong code/docs | Phạm vi |
+| Lớp | Lựa chọn | Lý do chính | Tiêu chí, yêu cầu |
+| --- | --- | --- | --- |
+| Ngôn ngữ | TypeScript cho cả hai ứng dụng | Một ngôn ngữ cho nhóm 3 người; kiểu dữ liệu giúp giữ hợp đồng API và máy trạng thái nhất quán | G05 |
+| Frontend | React, dựng bằng Vite, chạy dạng SPA | Mọi thao tác gọi API JSON bằng `fetch` và chỉ vẽ lại phần giao diện liên quan, đúng điều tiêu chí 4 mô tả | G04, TEC-01 |
+| Định tuyến frontend | React Router, chế độ Data | URL riêng cho từng màn hình, bộ lọc nằm trong URL, trang “không tìm thấy” trong giao diện chung | G08, TEC-04 |
+| Dữ liệu phía frontend | TanStack Query bọc quanh một lớp `fetch` dùng chung | Bốn trạng thái tải, rỗng, lỗi, thành công (QT-CH-05) và việc làm mới sau lệnh ghi có một cách làm thống nhất, không tự viết lại ở từng màn hình | G02, G04 |
+| CSS | CSS tự viết: biến CSS cho bộ nhận diện, CSS Modules theo thành phần | Theo ghi chú “CSS tự làm”; không dùng Tailwind, Bootstrap hay bộ thành phần dựng sẵn | G03, UI-02 |
+| Backend | NestJS trên nền Express | Module theo tính năng khớp `src/modules/`; controller, service, repository tách sẵn; guard cho quyền, pipe cho kiểm tra dữ liệu, filter cho định dạng lỗi | G05, G06, G07 |
+| Truy cập dữ liệu | TypeORM, kiểu Data Mapper với repository | Thực thể là lớp, thao tác qua repository; đổi hệ quản trị bằng cấu hình; có sẵn khóa bi quan và khóa lạc quan cần cho QUO-03 mà không phải viết SQL thô | G09, TEC-05, QUO-03 |
+| CSDL | PostgreSQL | Giao dịch và khóa dòng đáng tin cậy cho luồng báo giá; chạy bằng Docker khi phát triển | QUO-03 |
+| Xác thực | Phiên ở máy chủ, mật khẩu băm bằng argon2id | SRS yêu cầu hủy phiên ngay khi đăng xuất, tạm khóa, đổi mật khẩu (QT-TK-04), điều mà token tự chứa không làm được nếu thiếu danh sách thu hồi | G07, SEC-01 |
+| Ảnh | Nhận tệp bằng cơ chế multipart của NestJS, xử lý bằng sharp | Giải mã để xác nhận tệp đúng là ảnh, xoay đúng chiều, bỏ metadata, sinh bản thu nhỏ ở backend | MED-01 |
+| Bản đồ | Leaflet dùng trực tiếp, nền OpenStreetMap | Đề nêu đích danh Leaflet; không cần khóa API; chỉ hai màn hình dùng nên không thêm lớp bọc cho React | MAP-01 |
+| QR | Gói `qrcode`, sinh ở backend theo yêu cầu | QR là hàm của địa chỉ trang truy xuất nên không cần lưu ảnh; tem in là một trang in bằng CSS | TRC-02 |
+| Kiểm thử | Kiểm thử đơn vị cạnh module; kiểm thử tích hợp gọi HTTP vào API với PostgreSQL thật; Playwright cho kịch bản trình duyệt | Quyền, trạng thái và đồng thời chỉ kiểm chứng được trên CSDL thật | QUO-03, SEC-01 |
+| Chất lượng mã | ESLint, Prettier | NT-TEC-02-3 | G05 |
+
+### 2.2 Phương án đã cân nhắc
+
+| Phương án | Vì sao không chọn |
+| --- | --- |
+| Framework fullstack (Next.js) | Gộp hai ứng dụng và đưa việc lấy dữ liệu về phía máy chủ, làm mờ bằng chứng “fetch, API JSON, cập nhật DOM” của tiêu chí 4 và ranh giới giao diện với nghiệp vụ của tiêu chí 5. Repo đã tách sẵn `apps/web` và `apps/api` |
+| Express không kèm framework | Nhóm phải tự dựng cách tổ chức module, kiểm tra dữ liệu và phân quyền; ba người dễ làm ba kiểu |
+| Prisma | Mô hình khai báo bằng ngôn ngữ riêng và client sinh mã, không biểu diễn thực thể bằng lớp như tiêu chí 9 mô tả; TypeORM khớp trực tiếp hơn và có sẵn hai kiểu khóa |
+| JWT không trạng thái | Không thu hồi được ngay khi đăng xuất hoặc tạm khóa (NT-SEC-01-7, NT-SEC-01-8) |
+| SQLite | Bảng chế độ khóa trong tài liệu TypeORM không liệt kê SQLite cho khóa bi quan, và SQLite chỉ cho một phiên ghi tại một thời điểm, nên không chứng minh được QUO-03 |
+| MySQL làm CSDL chính | Đáp ứng được. Giữ làm hệ quản trị thứ hai để chứng minh độc lập CSDL (NT-TEC-05-3) nếu còn thời gian |
+| Laravel hoặc Spring Boot | Đáp ứng được các tiêu chí, nhưng tách ngôn ngữ giữa frontend và backend. Chỉ nên đổi nếu nhóm thạo hơn hẳn; xem [mục 6](#can-xac-nhan) |
+| Thư viện giao diện dựng sẵn | Ngược định hướng CSS của ghi chú |
+
+### 2.3 Phiên bản quan sát ngày 14/11/2026
+
+Các con số dưới đây lấy từ npm registry, nodejs.org và tài liệu chính thức vào ngày ghi, để phiên scaffold biết đang nhắm tới dòng nào. Phiên bản thực dùng là phiên bản trong lockfile sau khi scaffold.
+
+| Thành phần | Bản mới nhất quan sát được | Ghi chú |
+| --- | --- | --- |
+| Node.js | 26 LTS (24 LTS vẫn được hỗ trợ) | Máy đang dùng để soạn tài liệu có Node 25.5.0, một dòng lẻ không phải LTS và không còn bản phát hành mới. Công cụ sinh mã của NestJS CLI 12 yêu cầu Node 22.22.3+, 24.15+ hoặc 26+, nên phải cài Node 26 LTS trước khi scaffold |
+| NestJS | 12.5 | Các gói lõi phát hành dạng ESM; dự án ESM dùng Vitest mặc định |
+| TypeScript | 7.0 | NestJS CLI 12 ghim TypeScript 6.0; dùng 6.0 cho cả hai ứng dụng để chỉ có một phiên bản trong repo |
+| TypeORM | 1.1 | `@nestjs/typeorm` 12 khai báo hỗ trợ dòng 1.x |
+| PostgreSQL | 18 | |
+| React, React Router, Vite | 19.3, 8.5, 8.3 | React Router nhập từ gói `react-router` |
+| TanStack Query, Leaflet, sharp, qrcode, argon2 | 5.x, 1.9, 0.35, 1.5, 0.45 | |
+
+Phiên scaffold phải kiểm tra bằng tài liệu của đúng phiên bản, vì đây đều là các dòng mới:
+
+- Dự án NestJS dạng ESM chạy được với TypeORM (decorator và metadata). Nếu vướng, dùng dạng CommonJS và ghi lại lý do.
+- Cú pháp khóa bi quan, cột phiên bản và công cụ migration của TypeORM 1.x.
+- Bộ chạy kiểm thử mặc định mà NestJS CLI sinh ra; dùng chung một bộ cho cả hai ứng dụng nếu được.
+
+<a id="to-chuc"></a>
+
+## 3. Tổ chức repo và phân lớp
+
+Repo là một npm workspace với hai ứng dụng. Chưa có gói dùng chung giữa web và API; chỉ thêm khi việc lặp lại gây lỗi thật.
+
+| Vị trí | Trách nhiệm |
+| --- | --- |
+| `apps/web/src/features/<feature>/` | Trang, thành phần giao diện, lời gọi API và kiểm tra form của một tính năng |
+| `apps/web/src/` phần dùng chung | Lớp `fetch` dùng chung, định tuyến, bố cục, biến CSS của bộ nhận diện |
+| `apps/api/src/modules/<feature>/` | Controller, service, quy tắc nghiệp vụ, entity và repository của một tính năng |
+| `apps/api` phần dùng chung | Guard xác thực và phân quyền, định dạng lỗi, cấu hình, kết nối CSDL, lưu trữ ảnh |
+| `tests/e2e/` | Kịch bản trình duyệt chạy qua cả web và API |
+
+Trong một module backend, yêu cầu đi qua bốn lớp, mỗi lớp một trách nhiệm:
+
+| Lớp | Làm gì | Không làm gì |
+| --- | --- | --- |
+| Controller | Nhận HTTP, kiểm tra hình dạng dữ liệu vào, gọi service, trả JSON | Không chứa quy tắc nghiệp vụ |
+| Service | Một ca sử dụng: mở giao dịch, kiểm tra chủ sở hữu, gọi quy tắc, ghi dữ liệu | Không biết về HTTP |
+| Quy tắc nghiệp vụ | Bảng chuyển trạng thái, điều kiện, tính toán theo thời gian; hàm và lớp thuần | Không phụ thuộc framework hay ORM |
+| Entity và repository | Ánh xạ đối tượng với bảng, truy vấn | Không quyết định nghiệp vụ |
+
+Frontend hiển thị, nhận thao tác và báo lỗi; backend là nơi quyết định quyền, trạng thái và dữ liệu hợp lệ. CSDL là nguồn trạng thái đáng tin cậy; client không tự quyết định trạng thái nghiệp vụ.
+
+Tên tính năng dùng thống nhất trong code và docs:
+
+| Tên | Phạm vi |
 | --- | --- |
 | `auth` | Tài khoản, phiên, phân quyền |
-| `artisans` | Hồ sơ xưởng, kiểm duyệt hộ |
+| `artisans` | Hồ sơ nhà vườn, kiểm duyệt hộ |
 | `catalog` | Danh mục, sản phẩm, ảnh |
-| `traceability` | Lô sản xuất, nhật ký và QR/trang truy xuất theo lô |
+| `traceability` | Lô, nhật ký, QR và trang truy xuất theo lô |
 | `quotations` | Yêu cầu báo giá, chào giá, chấp nhận |
-| `orders` | Phân bổ nhiều hộ, sản xuất, giao hàng |
+| `orders` | Phương án cung ứng, phần phân bổ, tiến độ, giao hàng |
 | `village-map` | Tọa độ, ghim, thông tin tham quan |
-| `community` | Tin tức và thông báo cộng đồng |
+| `community` | Tin tức cộng đồng |
 
-## Ràng buộc truy xuất đã được đề xác định
+Mẫu thiết kế sẽ thực sự có trong code, để giải thích ở tiêu chí 5: tiêm phụ thuộc theo module; Repository và Data Mapper cho dữ liệu; máy trạng thái dạng bảng chuyển tiếp; guard và policy cho quyền; giao diện trừu tượng cho nơi lưu ảnh và đồng hồ hệ thống, để thay được khi kiểm thử. Không thêm lớp chỉ để đủ tên mẫu.
 
-Mục 4.1 của đề hiện tại xác định **lô sản phẩm** là đơn vị lưu nhật ký và sinh QR. Mỗi lô có các mốc thời gian/ảnh; các sản phẩm cùng lô dùng chung QR. Đây là ràng buộc của đề, không còn là lựa chọn giữa QR theo từng sản phẩm và QR theo lô.
+<a id="quy-uoc"></a>
 
-Frontend phải giúp người đọc nhận biết lô đang xem; backend phải cung cấp đúng nhật ký/ảnh của lô mà QR dẫn tới. Không mặc định một đơn hàng hoặc phần phân bổ tương đương một lô: quan hệ giữa các khái niệm đó vẫn cần được thiết kế. Chưa có schema, API hay triển khai thực tế.
+## 4. Quy ước kỹ thuật
 
-## Những quyết định nghiệp vụ cần chốt
+Đây là thiết kế đã chốt, **chưa triển khai**. Khi có code, trang tính năng ghi endpoint và schema thật; nếu thực tế buộc phải khác, sửa mục tương ứng ở đây.
 
-[SRS](srs.md) đã đề xuất một phương án cho từng câu hỏi dưới đây và liệt kê phương án khác ở mục 12 (mã QĐ-xx). Đó là **đề xuất chờ xác nhận**, chưa phải quyết định; khi nhóm xác nhận, chuyển dòng tương ứng xuống mục “Quyết định đã xác nhận”.
+### KT-01. Một địa chỉ gốc, hai ứng dụng
 
-| Câu hỏi | Điều đã biết từ đề | Chưa được tự mặc định | Đề xuất trong SRS |
-| --- | --- | --- | --- |
-| Buyer và Tourist | Một nhóm vai trò khách hàng; có trải nghiệm mua và tham quan | Không tự tạo vai trò đăng nhập thứ tư hoặc bắt khách đăng nhập để xem mọi trang | QĐ-10 |
-| Lô gắn với sản phẩm, hộ và phần đơn thế nào | Nhật ký và QR bắt buộc theo lô; sản phẩm cùng lô dùng chung QR | Cấu trúc định danh, quan hệ giữa sản phẩm/lô/đơn và cách nhóm ghi nhận lô; không tự đồng nhất các đối tượng | QĐ-05, QĐ-06 |
-| Hộ phù hợp nhận yêu cầu chung | Hệ thống phải gửi đến hộ phù hợp | Tiêu chí phù hợp: loại sản phẩm, khả năng làm hay điều kiện khác | QĐ-02 |
-| Chấp nhận báo giá và chia đơn | Buyer chấp nhận; BQL có thể chia đơn cho nhiều hộ | Số báo giá được chọn, ai phân bổ, giá và số lượng từng phần | QĐ-01, QĐ-07, QĐ-18 |
-| Trạng thái khi nhiều hộ làm | Có 6 trạng thái tổng thể theo đề | Quy tắc tổng hợp tiến độ và giao hàng từng phần | QĐ-03 |
-| Hủy, từ chối, sửa yêu cầu đã gửi | Đề chưa quy định chi tiết | Không coi trạng thái/phạm vi mở rộng là yêu cầu gốc | QĐ-04 |
-| Xưởng đang mở cửa | Khách cần nhận biết trên bản đồ | Cập nhật thủ công hay tính theo lịch; chưa có quyết định | QĐ-11 |
-| Cấp tài khoản hộ, phạm vi xem tin, phần ngoài phạm vi | Admin kiểm duyệt và cấp tài khoản; Admin quản lý tin | Minh chứng cần nộp, ai xem tin, có ghi nhận thanh toán hay không | QĐ-09, QĐ-12, QĐ-17 |
+API nằm dưới tiền tố `/api`. Khi phát triển, máy chủ dev của Vite chuyển tiếp `/api` và đường dẫn ảnh sang API. Khi triển khai, API phục vụ luôn bản build của web và trả trang gốc của SPA cho mọi đường dẫn không thuộc API hay ảnh; đây cũng là phần viết lại URL của TEC-04. Trình duyệt chỉ thấy một địa chỉ gốc nên không bật CORS.
 
-Tiếp tục được những phần độc lập như danh mục hoặc hồ sơ xưởng; cần hỏi nhóm/người giao việc trước khi chốt quyết định ảnh hưởng hợp đồng nghiệp vụ.
+### KT-02. Hợp đồng API
 
-## Ghi quyết định khi có lựa chọn thực tế
+- Dữ liệu vào và ra là JSON; riêng tải ảnh dùng multipart. Tên trường bằng tiếng Anh kiểu camelCase.
+- Thời điểm theo ISO 8601 ở UTC; ngày lịch dạng `YYYY-MM-DD`; tiền là số nguyên đồng.
+- Client gửi **lệnh** (gửi, chấp nhận, hủy…), không gửi trạng thái đích (QT-CH-04).
+- Danh sách có phân trang và trả tổng số mục.
+- Lỗi có một hình dạng duy nhất gồm mã lỗi ổn định, thông báo tiếng Việt, lỗi theo từng trường nếu có và dữ liệu hiện tại khi xung đột. Năm loại lỗi của QT-CH-02 ứng với mã HTTP:
 
-Thêm một mục ngắn tại đây: quyết định, ngày, lý do, phương án khác đã cân nhắc và ảnh hưởng đến frontend/backend/dữ liệu/kiểm tra. Tách thành tài liệu riêng chỉ khi nội dung thực sự dài. Không ghi suy đoán thành quyết định đã được xác nhận.
+| Loại lỗi | Mã HTTP |
+| --- | --- |
+| Chưa đăng nhập hoặc phiên hết hạn | 401 |
+| Không đủ quyền, sai vai trò, sai chủ sở hữu, tài khoản chưa Hoạt động | 403 |
+| Không tìm thấy, hoặc nội dung không công khai | 404 |
+| Dữ liệu không hợp lệ, kèm lỗi theo trường | 422 |
+| Xung đột trạng thái hoặc phiên bản, kèm dữ liệu mới nhất | 409 |
 
-## Quyết định đã xác nhận
+### KT-03. Phiên và mật khẩu
 
-### Chủ đề: làng hoa Tây Tựu (14/11/2026)
+- Đăng nhập tạo một mã phiên ngẫu nhiên, gửi cho trình duyệt trong cookie HttpOnly, SameSite=Lax, thêm Secure khi chạy HTTPS. CSDL chỉ lưu giá trị băm của mã phiên.
+- Phiên hết hạn sau 24 giờ không hoạt động. Đăng xuất xóa phiên. Tạm khóa xóa mọi phiên của tài khoản. Đổi mật khẩu xóa mọi phiên khác và cấp phiên mới cho thiết bị đang dùng.
+- Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL, nên trạng thái tài khoản luôn là trạng thái hiện tại (QT-TK-10).
+- Chống giả mạo yêu cầu: cookie SameSite=Lax, không bật CORS, và mọi yêu cầu ghi phải mang một header tùy biến do lớp `fetch` dùng chung gắn vào.
+- Mật khẩu băm bằng argon2id. Tài khoản BQL được tạo bằng lệnh khởi tạo dữ liệu, đọc thông tin từ biến môi trường.
+
+### KT-04. Phân quyền
+
+Thứ tự kiểm tra theo QT-CH-01: phiên, trạng thái tài khoản, vai trò, chủ sở hữu, trạng thái đối tượng, dữ liệu.
+
+- Mặc định mọi endpoint yêu cầu đăng nhập; endpoint công khai phải được đánh dấu tường minh.
+- Endpoint của nhà vườn mặc định yêu cầu tài khoản Hoạt động. Chỉ nhóm endpoint về phần đăng ký của hồ sơ được đánh dấu cho phép Chờ duyệt và Bị từ chối, theo bảng quyền ở [SRS mục 7.1](srs.md#auth).
+- Vai trò và trạng thái tài khoản kiểm tra ở guard. Chủ sở hữu và trạng thái đối tượng kiểm tra trong service, vì cần đọc dữ liệu.
+
+### KT-05. Kiểm tra dữ liệu
+
+Backend khai báo dữ liệu vào bằng lớp DTO và kiểm tra ở một pipe toàn cục, từ chối trường lạ; lỗi trả về theo từng trường. Frontend có hàm kiểm tra riêng cho từng form để báo lỗi sớm, và luôn hiển thị được lỗi theo trường do backend trả về. Backend là nơi quyết định.
+
+### KT-06. Máy trạng thái
+
+Mỗi đối tượng có trạng thái (hồ sơ nhà vườn, lô, yêu cầu báo giá, chào giá, phương án, phần phân bổ, tin) có một bảng chuyển tiếp khai báo ở lớp quy tắc nghiệp vụ: trạng thái nguồn, lệnh, vai trò, điều kiện, trạng thái đích. Service chỉ đổi trạng thái qua bảng này. Bảng trong code phải khớp bảng CT-… và các bảng trạng thái của SRS.
+
+### KT-07. Kiểm soát đồng thời
+
+Đáp ứng QUO-03 và các tình huống TC-01 đến TC-10 của SRS.
+
+1. **Một lệnh ghi là một giao dịch.** Mọi hệ quả cùng được ghi hoặc cùng không (QT-DT-01).
+2. **Khóa bản ghi gốc.** Yêu cầu báo giá là gốc của cụm gồm lời mời, chào giá, phương án, đơn hàng và phần phân bổ. Mọi lệnh ghi vào cụm trước hết khóa ghi dòng yêu cầu đó bằng khóa bi quan của ORM, rồi mới đọc lại trạng thái và kiểm tra điều kiện (QT-DT-02). Hai lệnh trên cùng một yêu cầu chạy lần lượt; yêu cầu khác không bị chặn. Vì luôn khóa gốc trước nên không có khóa chéo.
+3. **Số phiên bản.** Chào giá, phương án và hồ sơ đăng ký có số phiên bản tăng mỗi lần sửa. Lệnh dựa trên dữ liệu người dùng đã xem (chấp nhận một chào giá hay phương án, sửa chào giá, duyệt hồ sơ) gửi kèm phiên bản đã thấy; lệch thì trả 409 kèm dữ liệu mới (QT-DT-03).
+4. **Ràng buộc duy nhất** ở CSDL làm chốt chặn cuối: một chào giá cho mỗi cặp yêu cầu và nhà vườn; một đơn hàng cho mỗi yêu cầu.
+5. **Lệnh lặp.** Khi trạng thái đã đổi, lệnh đến sau nhận 409 kèm trạng thái hiện tại và không tạo hệ quả lần hai (QT-DT-04).
+
+Duyệt hồ sơ nhà vườn dùng cùng cách: khóa dòng hồ sơ và so phiên bản (QT-HS-04). Vì không dựa vào tính năng riêng của một hệ quản trị, ràng buộc kiểu “tối đa một phương án đang chờ khách duyệt” được bảo đảm bằng khóa bản ghi gốc và kiểm tra trong giao dịch.
+
+Kiểm thử đồng thời gửi hai yêu cầu HTTP song song vào API chạy trên PostgreSQL thật, rồi kiểm tra các bất biến của QT-DT-06.
+
+### KT-08. Trạng thái phụ thuộc thời gian
+
+Những thứ suy ra được từ đồng hồ thì không lưu: giai đoạn nhận chào giá, chào giá hết hiệu lực, nhãn Trễ hạn, trạng thái tham quan của vườn. Chúng được tính bằng hàm thuần từ các mốc thời gian đã lưu và thời điểm hiện tại; đồng hồ được tiêm vào để kiểm thử đặt được thời gian.
+
+Chuyển tiếp do hệ thống thực hiện khi đến hạn (yêu cầu sang Không thành, phương án Hết hiệu lực) được ghi lại ở lần truy cập kế tiếp: mỗi lần đọc chi tiết hoặc ghi vào một yêu cầu, dưới khóa, hệ thống áp các chuyển tiếp đã đến hạn trước khi xử lý. Danh sách hiển thị trạng thái đúng bằng cùng hàm tính đó. Nhờ vậy QT-BG-15 đúng mà không phụ thuộc tác vụ nền; một tác vụ quét định kỳ là mức Nên.
+
+### KT-09. Ngày giờ
+
+Thời điểm lưu ở UTC; ngày lịch lưu bằng kiểu ngày. “Ngày hiện tại” và “hết ngày” được tính theo múi giờ Việt Nam ở lớp quy tắc nghiệp vụ, theo quy ước tại mục 1.4 của SRS. Tiến trình API và kết nối CSDL chạy ở UTC.
+
+### KT-10. Ảnh
+
+Tệp tải lên đi qua các bước: kiểm tra kích thước; giải mã bằng sharp để xác nhận đúng là ảnh JPEG, PNG hoặc WebP; xoay theo hướng chụp và bỏ metadata, gồm vị trí chụp; sinh bản thu nhỏ 480 px và bản chi tiết 1.600 px dạng WebP; lưu qua giao diện lưu trữ. Bản đầu lưu trên đĩa, trong thư mục `uploads/` đã nằm ngoài Git. Không giữ tệp gốc. Tên tệp do hệ thống sinh.
+
+Ảnh công khai được phục vụ tĩnh, có cache dài. Ảnh riêng tư như minh chứng đăng ký chỉ đọc được qua endpoint có kiểm tra quyền.
+
+### KT-11. URL
+
+Đường dẫn màn hình dùng tiếng Việt không dấu theo QT-URL-02; đường dẫn API dùng tiếng Anh theo tên tính năng. Định danh trong URL của nhà vườn, sản phẩm và tin được sinh một lần và không đổi khi đổi tên. Trang truy xuất dùng mã lô. QR mã hóa địa chỉ tuyệt đối, ghép từ địa chỉ gốc công khai trong cấu hình và đường dẫn trang truy xuất.
+
+### KT-12. Độc lập CSDL
+
+Tầng nghiệp vụ và giao diện không có SQL thô hay hàm riêng của một hệ quản trị. Entity dùng kiểu cột có ở cả PostgreSQL và MySQL; giá trị liệt kê lưu dạng chuỗi. Schema chỉ thay đổi qua migration, không dùng chế độ tự đồng bộ.
+
+### KT-13. Cấu hình
+
+Cấu hình đọc từ biến môi trường, có `.env.example` với giá trị mẫu: kết nối CSDL, địa chỉ gốc công khai, thư mục ảnh, tài khoản BQL khởi tạo. Không có bí mật thật trong repo.
+
+<a id="nghiep-vu"></a>
+
+## 5. Quyết định nghiệp vụ
+
+Phương án cho từng điểm đề chưa quy định, cùng trạng thái đã chốt, giả định nghiệp vụ hay cần xác nhận, nằm ở [mục 12 của SRS](srs.md#quyet-dinh) (QĐ-01 đến QĐ-24). Trang này không lặp lại nội dung, chỉ nêu những quyết định định hình mô hình dữ liệu:
+
+| Chủ đề | Quyết định | Mã |
+| --- | --- | --- |
+| Truy xuất | Lô là đơn vị nhật ký và QR theo Đề §4.1; một sản phẩm nhiều lô, mỗi lô một sản phẩm; lô, đơn hàng và phần phân bổ là ba khái niệm khác nhau | QĐ-05 |
+| Chia đơn | Khách nhờ điều phối, BQL lập phương án từ các chào giá, khách chấp nhận phương án; một đơn có nhiều phần phân bổ | QĐ-01, QĐ-20 |
+| Trạng thái luồng | Yêu cầu báo giá và đơn hàng dùng chung một trạng thái, lưu ở yêu cầu; sau khi chấp nhận, trạng thái được tổng hợp từ các phần phân bổ | QĐ-03, QĐ-21 |
+| Hộ phù hợp | Nhà vườn Hoạt động, hồ sơ công khai, có sản phẩm đang hiển thị cùng phân loại; danh sách nhận chốt khi gửi | QĐ-02 |
+| Tài khoản nhà vườn | Một hồ sơ gồm phần đăng ký và phần công khai; trước khi được duyệt chỉ sửa được phần đăng ký | QĐ-09, QĐ-22 |
+
+<a id="can-xac-nhan"></a>
+
+## 6. Điểm còn cần xác nhận
+
+Danh sách đầy đủ và mặc định đang dùng nằm ở cuối [mục 12 của SRS](srs.md#quyet-dinh). Hai điểm liên quan trực tiếp tới kiến trúc:
+
+- **Stack có hợp với nhóm không.** Lựa chọn dựa trên tiêu chí chấm và cấu trúc repo, không dựa trên thông tin về kinh nghiệm của ba thành viên. Từng người phải giải thích được code ở buổi vấn đáp. Nếu nhóm thạo hẳn một stack khác, đổi trước khi scaffold.
+- **Môi trường demo.** Chưa biết buổi vấn đáp chạy trên máy cá nhân hay bản triển khai công khai. Điều này quyết định có HTTPS hay không (QT-TK-09), điện thoại quét QR truy cập bằng địa chỉ nào, và thời điểm in tem demo. Cách đóng gói và nơi triển khai sẽ được ghi ở đây khi có câu trả lời.
+
+<a id="nhat-ky"></a>
+
+## 7. Nhật ký quyết định
+
+Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai quyết định, lý do, phương án khác và ảnh hưởng. Không ghi suy đoán thành quyết định đã được nhóm xác nhận.
+
+### Chủ đề: làng hoa Tây Tựu (14/11/2026, người giao việc xác nhận)
 
 - **Quyết định**: vCraft được xây dựng cho làng hoa Tây Tựu, phường Tây Tựu, Hà Nội. Người giao việc xác nhận khi yêu cầu viết SRS.
 - **Phương án khác**: các nghề ví dụ còn lại trong đề §2. Không có ghi nhận so sánh giữa các phương án.
 - **Ảnh hưởng nghiệp vụ**: hộ gia đình/nghệ nhân là *nhà vườn*; xưởng là *vườn hoa*; sản phẩm là *sản phẩm hoa* bán theo cành, bó, chậu; lô sản phẩm là một *lứa hoa* từ làm đất đến xuất vườn. Phân loại sản phẩm theo loại hoa; công đoạn nhật ký theo quy trình trồng hoa; giá niêm yết là giá tham khảo vì giá hoa đổi theo ngày.
-- **Ảnh hưởng tới code và docs**: tên tính năng giữ nguyên (`artisans`, `catalog`, `traceability`, `quotations`, `orders`, `village-map`, `community`, `auth`); thuật ngữ hiển thị cho người dùng theo bảng thuật ngữ ở mục 1.5 của [SRS](srs.md). Nhận diện giao diện và dữ liệu demo theo làng hoa.
+- **Ảnh hưởng tới code và docs**: tên tính năng giữ nguyên; thuật ngữ hiển thị cho người dùng theo bảng thuật ngữ ở mục 1.5 của [SRS](srs.md). Nhận diện giao diện và dữ liệu demo theo làng hoa.
 - **Kiểm tra**: tiêu chí NT-OVR-03-1 trong SRS.
+
+### Stack và quy ước kỹ thuật (14/11/2026, chốt theo ủy quyền của người giao việc)
+
+- **Quyết định**: stack ở [mục 2](#stack) và các quy ước KT-01 đến KT-13 ở [mục 4](#quy-uoc).
+- **Ai quyết định**: agent chuẩn bị triển khai, theo yêu cầu chủ động chọn stack của người giao việc. Chưa có ghi nhận ý kiến của hai thành viên còn lại.
+- **Lý do và phương án khác**: mục 2.1 và 2.2.
+- **Ảnh hưởng**: `apps/web` và `apps/api` giữ nguyên vai trò; lệnh chạy và CI ứng dụng được thêm khi scaffold theo [hướng dẫn phát triển](development.md).
+- **Kiểm tra**: NT-ORG-02-1 đạt khi phiên bản ghim và lệnh chạy thật được ghi sau scaffold.
+
+### Các điểm nghiệp vụ của SRS 1.1 (14/11/2026, chốt theo ủy quyền của người giao việc)
+
+- **Quyết định**: trạng thái từng mục QĐ-01 đến QĐ-24 tại [mục 12 của SRS](srs.md#quyet-dinh). Bản 1.1 bổ sung so với 1.0: điều kiện BQL lập phương án (QĐ-20), cách kết thúc đơn khi một hộ không giao được (QĐ-21), quyền của nhà vườn trước khi được duyệt (QĐ-22), quy ước ngày và hạn (QĐ-23), thời điểm hai bên thấy liên hệ của nhau (QĐ-24), và việc yêu cầu với đơn hàng dùng chung một trạng thái luồng.
+- **Ai quyết định**: như mục trên. Các dòng “Giả định nghiệp vụ” và “Cần xác nhận” chưa phải quyết định của nhóm.
