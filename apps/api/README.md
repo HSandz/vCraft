@@ -1,4 +1,4 @@
-# Backend vCraft
+# Backend vBloom
 
 **Trạng thái: chưa triển khai.** Stack đã chọn: NestJS, TypeORM trên PostgreSQL, TypeScript; lý do ở [kiến trúc](../../docs/architecture.md). `src/modules/` là chỗ đặt module khi code; hiện chưa có API hoặc lệnh khởi động backend.
 

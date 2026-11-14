@@ -1,4 +1,4 @@
-# Đặc tả yêu cầu phần mềm (SRS) — vCraft Hoa Tây Tựu
+# Đặc tả yêu cầu phần mềm (SRS) — vBloom Hoa Tây Tựu
 
 > **Phiên bản 1.1, ngày 14/11/2026. Trạng thái: dùng được làm căn cứ triển khai.** Các điểm đề chưa quy định đã được chốt hoặc ghi thành giả định nghiệp vụ ở [mục 12](#quyet-dinh); mục đó cũng nêu những điểm còn cần nhóm xác nhận.
 >
@@ -36,7 +36,7 @@
 
 ### 1.1 Mục đích và người đọc
 
-Tài liệu cụ thể hóa đề bài vCraft (INT3306, Fall 2026) cho chủ đề nhóm đã chọn: **làng hoa Tây Tựu**. Người đọc là ba thành viên nhóm, agent hỗ trợ triển khai và người nghiệm thu. Sau khi đọc, người triển khai phải biết: ai được làm gì, hệ thống phản hồi thế nào ở luồng chính và ngoại lệ, đối tượng nghiệp vụ có trạng thái nào, và kiểm tra bằng cách nào để kết luận một yêu cầu đã đạt.
+Tài liệu cụ thể hóa đề bài “vCraft” (INT3306, Fall 2026; nhóm đặt tên sản phẩm là vBloom) cho chủ đề nhóm đã chọn: **làng hoa Tây Tựu**. Người đọc là ba thành viên nhóm, agent hỗ trợ triển khai và người nghiệm thu. Sau khi đọc, người triển khai phải biết: ai được làm gì, hệ thống phản hồi thế nào ở luồng chính và ngoại lệ, đối tượng nghiệp vụ có trạng thái nào, và kiểm tra bằng cách nào để kết luận một yêu cầu đã đạt.
 
 ### 1.2 Phạm vi
 
@@ -118,7 +118,7 @@ Các dữ kiện dưới đây lấy từ báo chí và trang du lịch, chỉ d
 
 ## 3. Tổng quan sản phẩm
 
-vCraft Hoa Tây Tựu là “triển lãm số” của làng hoa. Mỗi nhà vườn có không gian riêng để kể chuyện nghề, trưng bày hoa và công khai quá trình trồng từng lô. Khách tham quan tìm vườn trên bản đồ. Khách mua sỉ gửi yêu cầu báo giá; các nhà vườn chào giá; BQL chia đơn lớn cho nhiều hộ và theo dõi đến khi giao.
+vBloom Hoa Tây Tựu là “triển lãm số” của làng hoa. Mỗi nhà vườn có không gian riêng để kể chuyện nghề, trưng bày hoa và công khai quá trình trồng từng lô. Khách tham quan tìm vườn trên bản đồ. Khách mua sỉ gửi yêu cầu báo giá; các nhà vườn chào giá; BQL chia đơn lớn cho nhiều hộ và theo dõi đến khi giao.
 
 | Tên tính năng (dùng trong code và docs) | Nội dung | Mã yêu cầu |
 | --- | --- | --- |
@@ -1220,7 +1220,7 @@ Trong phiên chuẩn bị triển khai ngày 14/11/2026, người giao việc �
 | QĐ-13 | Hệ quả khi tạm khóa nhà vườn hoặc thu hồi lô | Tạm khóa: ẩn hồ sơ, sản phẩm, ghim nhưng trang truy xuất của lô đã công bố vẫn mở kèm ghi chú. Thu hồi lô: trang truy xuất báo đã gỡ. BQL không ẩn riêng từng sản phẩm hay hồ sơ | Ẩn toàn bộ, kể cả trang truy xuất; cho BQL ẩn từng sản phẩm | Đã chốt |
 | QĐ-14 | Các ngưỡng số | Mật khẩu từ 8 ký tự; phiên 24 giờ không hoạt động; 24 sản phẩm mỗi lần tải; 10 ảnh mỗi lần, 8 MB mỗi ảnh; ảnh thu nhỏ 480 px, ảnh chi tiết 1.600 px; hạn nhận chào giá mặc định 3 ngày; đơn giá tối đa 100.000.000 đồng | Nhóm đặt lại theo kết quả đo | Đã chốt, chỉnh theo kết quả đo khi triển khai |
 | QĐ-15 | Dữ liệu nghề cần kiểm chứng với thực tế Tây Tựu | Danh sách phân loại hoa, bộ công đoạn gợi ý, khu vực bản đồ và tọa độ tâm trong tài liệu này là đề xuất từ nguồn báo chí | Điều chỉnh sau khi nhóm khảo sát nhà vườn thật | Cần xác nhận. Không chặn triển khai: dữ liệu demo dùng danh sách đề xuất |
-| QĐ-16 | BQL trong demo là tổ chức nào; tên hiển thị của sản phẩm | Gọi chung “Ban quản lý làng hoa Tây Tựu”; tên sản phẩm “vCraft Hoa Tây Tựu” | Hội làng nghề, hợp tác xã, UBND phường; tên khác | Đã chốt |
+| QĐ-16 | BQL trong demo là tổ chức nào; tên hiển thị của sản phẩm | Gọi chung “Ban quản lý làng hoa Tây Tựu”; tên sản phẩm “vBloom Hoa Tây Tựu” | Hội làng nghề, hợp tác xã, UBND phường; tên khác | Đã chốt |
 | QĐ-17 | Danh sách ngoài phạm vi | Như [mục 11](#muc-11), đặc biệt không có thanh toán và đặt cọc | Thêm ghi nhận đặt cọc thủ công do BQL xác nhận | Giả định nghiệp vụ về phạm vi |
 | QĐ-18 | Điều phối lại sau khi khách đã chấp nhận | Không làm ở phiên bản đầu (Tùy chọn). Xử lý tối thiểu là BQL hủy đơn (CT-09) hoặc hủy riêng phần (QĐ-21) | Làm đầy đủ luồng chuyển số lượng giữa các hộ, có bước khách và hộ nhận thay xác nhận | Đã chốt |
 | QĐ-19 | Thông báo | Danh sách thông báo trong ứng dụng ở mức Nên; không gửi email | Bắt buộc thông báo; thêm email | Đã chốt |

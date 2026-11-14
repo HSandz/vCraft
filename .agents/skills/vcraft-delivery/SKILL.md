@@ -1,9 +1,9 @@
 ---
 name: vcraft-delivery
-description: Triển khai, sửa lỗi, refactor và kiểm tra code vCraft theo đề bài và tiêu chí chấm điểm. Dùng cho mọi tác vụ thay đổi frontend, backend, dữ liệu, kiểm thử hoặc tooling trong repo.
+description: Triển khai, sửa lỗi, refactor và kiểm tra code vBloom theo đề bài và tiêu chí chấm điểm. Dùng cho mọi tác vụ thay đổi frontend, backend, dữ liệu, kiểm thử hoặc tooling trong repo.
 ---
 
-# Triển khai vCraft
+# Triển khai vBloom
 
 ## Đầu vào và định tuyến
 
