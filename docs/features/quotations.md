@@ -1,65 +1,44 @@
 # Yêu cầu báo giá và chào giá
 
-## Trạng thái và mục đích
+## Trạng thái và phạm vi
 
-**Chưa triển khai.** Yêu cầu liên quan: BUY-02, QUO-01, QUO-02, QUO-03. Nội dung dưới là phạm vi và thiết kế đã chốt; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Nháp yêu cầu chưa đầy đủ, gửi chung/chỉ định, chào giá kín, trạng thái theo thời gian, đóng nhận, điều phối và kiểm soát đồng thời. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
-Giúp khách đặt yêu cầu mua sỉ và nhận báo giá/thời gian hoàn thành từ các nhà vườn phù hợp hoặc một nhà vườn cụ thể.
+## Cách sử dụng và luồng dữ liệu hiện tại
 
-**Đặc tả nghiệp vụ:** [SRS mục 7.5](../srs.md#quotations) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đã có (kể cả `{}`). `PUT …/:id` chỉ cập nhật trường được gửi; `null` xóa giá trị, bỏ qua trường giữ nguyên. `POST …/:id/send` kiểm tra đầy đủ bằng DTO, quan hệ và thời hạn trước khi chốt lời mời. Thiếu dữ liệu trả 422 theo trường, vẫn giữ nháp và không tạo lời mời. Nhà vườn được mời nộp chào giá qua API; lần sửa/nộp lại phải gửi `version` hiện tại, thiếu hoặc cũ trả `409 BID_CHANGED`. Chấp nhận được mô tả tại [orders](orders.md).
 
-## Người sử dụng và thao tác dự kiến
+## Frontend
 
-Khách mua tạo và gửi yêu cầu, đóng sớm việc nhận chào giá, chấp nhận trực tiếp một chào giá đủ số lượng, hoặc nhờ BQL điều phối rồi chấp nhận phương án của BQL. Nhà vườn được nhận yêu cầu thì chào giá, sửa, rút hoặc từ chối tham gia. Việc lập phương án và theo dõi sau khi chấp nhận thuộc [orders](orders.md).
+Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
 
-## Luồng hoạt động dự kiến
+## Backend
 
-Khách đặt 5.000 cành cúc trong một tháng (tương ứng ví dụ 5.000 chiếc cốc của đề) và gửi yêu cầu chung. Hệ thống chốt danh sách nhà vườn phù hợp tại lúc gửi. Ba nhà vườn chào giá kín, không ai thấy giá của người khác. Không chào giá nào đủ 5.000 cành nên khách bấm “Nhờ BQL điều phối”; thao tác này đóng nhận chào giá và đưa yêu cầu sang cho BQL lập phương án. Nếu có một chào giá đủ số lượng, khách chấp nhận trực tiếp chào giá đó mà không cần BQL.
-
-### Chuỗi trạng thái theo đề
-
-| Thứ tự | Trạng thái | Ý nghĩa |
+| Endpoint | Quyền | Ghi chú |
 | --- | --- | --- |
-| 1 | Draft Request | Bản nháp yêu cầu |
-| 2 | Sent to Artisans | Đã gửi đến hộ |
-| 3 | Artisans Bidding | Hộ đưa giá và thời gian |
-| 4 | Buyer Accepted | Khách chấp nhận một chào giá hoặc một phương án |
-| 5 | In Production | Đang sản xuất |
-| 6 | Delivered | Đã giao |
+| `GET /api/quotation-requests/suitable-artisans?categoryId=` | khách mua | Số nhà vườn phù hợp (QT-BG-02) |
+| `GET/POST /api/quotation-requests`, `GET/PUT/DELETE …/:id`, `POST …/:id/send|cancel|close-bidding|request-coordination|duplicate` | khách mua, của mình | Gửi chốt danh sách nhận; nội dung khóa sau khi gửi |
+| `GET /api/my/invitations`, `GET …/:id`, `PUT …/:id/bid`, `POST …/:id/withdraw|decline` | nhà vườn Hoạt động, được nhận | Không được nhận → 403 |
+| `GET /api/admin/quotation-requests[?coordination=1]`, `GET …/:id`, `POST …/:id/cancel` | BQL | Hủy cần lý do |
 
-Đây là các trạng thái bắt buộc của đề. SRS bổ sung hai trạng thái kết thúc là Đã hủy và Không thành, và quy định ai thực hiện từng chuyển tiếp trong bảng CT-01 đến CT-09. Yêu cầu báo giá và đơn hàng dùng chung một trạng thái luồng, lưu ở yêu cầu; sau khi chấp nhận, trạng thái được tổng hợp từ các phần phân bổ. Xem [điều phối đơn](orders.md).
+Cấu trúc: [quotations.controller.ts](../../apps/api/src/modules/quotations/quotations.controller.ts) → [quotations.service.ts](../../apps/api/src/modules/quotations/quotations.service.ts) (ca sử dụng, quyền sở hữu, dựng view) → [request-rules.ts](../../apps/api/src/modules/quotations/request-rules.ts) (bảng chuyển tiếp CT-01…CT-09 dạng hàm thuần, `biddingPhase`, `bidIsExpired`, hạn mặc định, “bước kế tiếp”) → [request-locker.ts](../../apps/api/src/modules/quotations/request-locker.ts) (khóa gốc + `settle`) → entity.
 
-## Frontend cần giải thích khi triển khai
+## Kiểm soát đồng thời và thời gian (QUO-03, KT-07, KT-08)
 
-Có form yêu cầu, danh sách yêu cầu/chào giá và thao tác theo vai trò/trạng thái. Màn hình chi tiết cho biết đang ở bước nào trong sáu bước và ai làm bước kế tiếp. Khi gửi hoặc chấp nhận, giao diện chờ kết quả backend; khi nhận lỗi xung đột, giao diện hiển thị dữ liệu mới nhất do backend trả về thay vì giữ dữ liệu cũ.
+1. Mỗi lệnh ghi là một giao dịch.
+2. **Khóa bản ghi gốc**: yêu cầu là gốc của cụm lời mời, chào giá, phương án, đơn, phần phân bổ; mọi lệnh ghi khóa dòng yêu cầu bằng `pessimistic_write` trước khi đọc lại trạng thái (QT-DT-02), nên các lệnh trên cùng yêu cầu chạy lần lượt và không có khóa chéo.
+3. **Số phiên bản** trên chào giá và phương án: lệnh dựa trên bản đã xem bị 409 kèm dữ liệu mới (QT-DT-03).
+4. **Ràng buộc duy nhất** là chốt chặn cuối: `bids(requestId, artisanId)`, `orders(requestId)`.
+5. **Trạng thái theo thời gian không lưu**: giai đoạn nhận chào giá tính từ `bidDeadline` và `bidsClosedAt`; chào giá hết hiệu lực khi quá ngày hết hiệu lực hoặc ngày giao được (theo ngày Việt Nam). Chuyển tiếp do hệ thống (Không thành, chào giá/phương án hết hiệu lực) được ghi ở lần truy cập kế tiếp: mỗi lần đọc danh sách/chi tiết `sweep()` các yêu cầu đang mở có mốc đến hạn, mỗi lần ghi `settle` dưới khóa. Đồng hồ được tiêm (`Clock`) nên kiểm thử đặt được thời gian. Nhà vườn bị tạm khóa → chào giá còn hiệu lực thành Hết hiệu lực; khách mua bị khóa → yêu cầu chưa chấp nhận bị hủy (qua `AccountEvents`).
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và các phản hồi UI thực tế; giải thích cho người dùng lẫn người bảo trì.
+## Dữ liệu và ràng buộc
 
-## Backend và dữ liệu cần giải thích khi triển khai
+`quotation_requests` (trạng thái luồng chung với đơn hàng, `version`, các mốc `sentAt/bidsClosedAt/coordinationRequestedAt`), `quotation_invitations` (danh sách nhận chốt lúc gửi, `declinedAt`), `bids` (đơn giá, số lượng, ngày, `status`, `version`), lịch sử ở `status_history`. Tiền là số nguyên đồng; ngày lịch là kiểu `date`; thời điểm lưu UTC.
 
-Kiểm tra người tạo, người nhận, dữ liệu và trạng thái hợp lệ. Phân phối yêu cầu chung tới nhà vườn phù hợp hoặc gửi nhà vườn chỉ định. Không mặc định một chào giá thắng nhận toàn bộ đơn.
+## Cách kiểm tra và kết quả
 
-Thiết kế kiểm soát đồng thời đã chốt ở KT-07 và KT-08 của [kiến trúc](../architecture.md#quy-uoc), chưa triển khai:
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [quotations-orders.test.mjs](../../tests/integration/quotations-orders.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Nháp thiếu trường và sửa từng phần, yêu cầu đã gửi bị khóa, chào giá kín, thiếu/cũ phiên bản, chấp nhận/sửa/rút/hủy đồng thời và rollback. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-- Mỗi lệnh ghi là một giao dịch và trước hết khóa dòng yêu cầu báo giá, nên các lệnh chấp nhận, hủy, nộp, sửa, rút chào giá trên cùng một yêu cầu chạy lần lượt.
-- Chào giá có số phiên bản. Lệnh chấp nhận gửi kèm phiên bản chào giá khách đã xem; nếu nhà vườn vừa sửa, lệnh bị từ chối kèm dữ liệu mới.
-- Ràng buộc duy nhất bảo đảm mỗi nhà vườn có tối đa một chào giá cho một yêu cầu và mỗi yêu cầu có tối đa một đơn hàng.
-- Giai đoạn nhận chào giá và việc chào giá hết hiệu lực được tính từ mốc thời gian đã lưu, không lưu thành trạng thái. Chuyển tiếp sang Không thành được ghi ở lần truy cập kế tiếp.
+## Hạn chế và phần tiếp theo
 
-Thực thể cần có: yêu cầu, lời mời tới từng nhà vườn, chào giá, liên kết tới đơn hàng. Chưa có bảng hoặc schema.
-
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
-
-## Cách kiểm tra dự kiến và kết quả
-
-Kiểm tra thứ tự trạng thái, thiếu quyền, sai chủ sở hữu, chào giá sai yêu cầu, chấp nhận lặp và hai cập nhật cạnh tranh. Kiểm thử đồng thời gửi hai yêu cầu HTTP song song trên PostgreSQL thật cho các tình huống TC-01 đến TC-07 của SRS, rồi kiểm tra bất biến số lượng. Ghi dữ liệu chuẩn bị, request và kết quả thật sau khi có code.
-
-**Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
-
-## Quyết định và điểm còn mở
-
-Đã chốt tại mục 12 của SRS: trạng thái kết thúc và không sửa yêu cầu sau khi gửi (QĐ-04); chào giá kín, mỗi nhà vườn một chào giá, có ngày hết hiệu lực (QĐ-07); một yêu cầu một mặt hàng (QĐ-08); khách phải bấm nhờ điều phối thì BQL mới lập phương án (QĐ-20); quy ước ngày và hạn (QĐ-23); thời điểm hai bên thấy liên hệ của nhau (QĐ-24).
-
-Giả định nghiệp vụ, đổi sau sẽ phải sửa mô hình dữ liệu: BQL lập phương án rồi khách chấp nhận (QĐ-01); nhà vườn phù hợp là nhà vườn có sản phẩm đang hiển thị cùng phân loại hoa (QĐ-02). Vì QĐ-02, tính năng này cần có phân loại hoa và sản phẩm đang hiển thị; khi làm trước [catalog](catalog.md), dùng dữ liệu khởi tạo.
-
-Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
+Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có gia hạn hạn nhận chào giá (Tùy chọn). Quét hết hạn khi truy cập, không có tác vụ nền; TC-08 chưa có kiểm thử song song riêng. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.

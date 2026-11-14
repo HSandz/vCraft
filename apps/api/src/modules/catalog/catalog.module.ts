@@ -1,0 +1,30 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { Batch } from '../traceability/traceability.entities.js';
+import { NewsPost } from '../community/news.entity.js';
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { FlowerCategory, Product } from './catalog.entities.js';
+import { CatalogService } from './catalog.service.js';
+import {
+  CatalogPublicController,
+  CategoriesAdminController,
+  MyProductsController,
+} from './catalog.controller.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([
+      Product,
+      FlowerCategory,
+      ArtisanProfile,
+      Batch,
+      NewsPost,
+      QuotationRequest,
+    ]),
+  ],
+  providers: [CatalogService],
+  controllers: [CatalogPublicController, MyProductsController, CategoriesAdminController],
+  exports: [CatalogService, TypeOrmModule],
+})
+export class CatalogModule {}

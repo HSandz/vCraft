@@ -1,0 +1,15 @@
+# Ảnh dùng chung
+
+## Trạng thái và cách dùng
+
+Backend đã có (MED-01); frontend upload chưa triển khai lại. Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
+
+## Backend và dữ liệu
+
+[MediaService](../../apps/api/src/modules/media/media.service.ts) kiểm tra quyền, chuẩn bị ảnh rồi ghi `media_files` qua repository. [ImageProcessor](../../apps/api/src/modules/media/image-processor.ts) giải mã JPEG/PNG/WebP, giới hạn đầu vào, sinh WebP thu nhỏ tối đa 480 px/100 KB và bản lớn tối đa 1.600 px; [ImageStore](../../apps/api/src/modules/media/image-store.ts) lưu ngoài source. `GET /api/media/:id/thumb|large` trả ảnh; minh chứng riêng tư yêu cầu đúng chủ/BQL, người khác nhận 404.
+
+`PUT /api/media/order` nhận toàn bộ ID theo thứ tự; `PATCH /api/media/:id` sửa `alt`; `DELETE /api/media/:id` xóa. Chính sách ảnh mốc khóa dòng lô trong giao dịch, kiểm tra lại chủ/trạng thái sau xử lý ảnh. Đóng/thu hồi trước khi upload ghi thì nhận 409. Đếm ảnh/xóa dưới cùng khóa bảo đảm hai lệnh xóa đồng thời không xóa hết ảnh mốc. Xem [traceability](traceability.md).
+
+## Kiểm tra và giới hạn
+
+`npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh. Kết quả ở [development](../development.md#ket-qua). Chưa có UI tiến trình/thử lại; tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa lô áp dụng cho ảnh mốc, chưa phải khóa toàn bộ loại ảnh.

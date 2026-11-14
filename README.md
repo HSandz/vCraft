@@ -10,7 +10,7 @@ vBloom là triển lãm số cho một làng nghề truyền thống: giới thi
 
 ## Trạng thái hiện tại
 
-Repo đã có đề bài, SRS 1.1 và **môi trường phát triển chạy được**: React/Vite, NestJS ESM, PostgreSQL/TypeORM, TypeScript và npm workspaces. Đã có migration nền tảng, trang kiểm tra web → API → CSDL, lint, kiểm thử và cấu hình CI. **Chưa triển khai chức năng nghiệp vụ**; các trang tính năng vẫn mô tả phạm vi và thiết kế cần làm.
+Repo có SRS 1.1, backend NestJS ESM/PostgreSQL/TypeORM và kiểm thử nghiệp vụ. Frontend React/Vite đã reset về khung ban đầu: chỉ kiểm tra kết nối, chưa triển khai lại màn hình nghiệp vụ. Backend hiện có tài khoản, kiểm duyệt, sản phẩm, lô/QR, báo giá, đơn nhiều hộ, bản đồ, tin và thông báo. Mức đáp ứng ghi ở [coverage](docs/coverage.md).
 
 Cần Node **26.13.1**, npm **11.20.0** và Docker có Compose. Sau khi clone, từ gốc repo và khi chưa có `.env`:
 
@@ -19,10 +19,11 @@ cp .env.example .env
 npm ci
 npm run db:up
 npm run db:migrate
+npm run db:seed:demo   # tài khoản BQL, phân loại hoa và dữ liệu demo
 npm run dev
 ```
 
-Mở **http://127.0.0.1:5173**. Trên máy hiện tại, Node 26 đã được cài riêng; cách kích hoạt terminal và toàn bộ lệnh kiểm tra ở [hướng dẫn phát triển](docs/development.md). Không dùng Node 25 có sẵn cho workspace này.
+Mở **http://127.0.0.1:5173** để xem khung kết nối. Dữ liệu demo backend ở [mục demo](docs/development.md#dữ-liệu-demo-và-cách-trình-diễn). Trên máy hiện tại, Node 26 đã được cài riêng; cách kích hoạt terminal và toàn bộ lệnh kiểm tra ở [hướng dẫn phát triển](docs/development.md). Không dùng Node 25 có sẵn cho workspace này.
 
 ## Bắt đầu
 
@@ -30,7 +31,7 @@ Mở **http://127.0.0.1:5173**. Trên máy hiện tại, Node 26 đã được c
 2. Đối chiếu [tiêu chí chấm điểm](docs/grading.md) và [mức hoàn thành](docs/coverage.md).
 3. Đọc mục 12 của SRS: các dòng “Giả định nghiệp vụ” và “Cần xác nhận” là những điểm nhóm cần cho ý kiến sớm.
 4. Đọc [kiến trúc](docs/architecture.md) để biết stack và quy ước kỹ thuật.
-5. Làm theo [hướng dẫn phát triển](docs/development.md): chạy môi trường đã có, hoàn thiện guard phiên/quyền rồi làm luồng tài khoản và kiểm duyệt nhà vườn.
+5. Làm theo [hướng dẫn phát triển](docs/development.md): chạy môi trường đã có, kiểm tra backend bằng API và các bài tích hợp rồi đối chiếu từng luồng với [trang tính năng](docs/features/README.md).
 
 ## Tổ chức code
 
@@ -59,4 +60,4 @@ python scripts/check_repository.py
 python -m unittest discover -s scripts/tests -v
 ```
 
-Đây là kiểm tra cấu trúc và tài liệu. Kiểm tra ứng dụng bằng `npm run check`; kiểm thử trình duyệt bằng `npm run test:e2e` sau khi cài Chromium theo hướng dẫn phát triển. Các kiểm tra hiện tại chỉ chứng minh nền tảng, chưa chứng minh nghiệp vụ đạt tiêu chí chấm điểm.
+Đây là kiểm tra cấu trúc và tài liệu. Kiểm tra ứng dụng bằng `npm run check`; kiểm thử trình duyệt bằng `npm run test:e2e` sau khi cài Chromium theo hướng dẫn phát triển. Các kiểm tra hiện tại chứng minh các phần backend và khung đã kiểm; chưa chứng minh toàn bộ sản phẩm đạt tiêu chí chấm điểm.

@@ -47,7 +47,11 @@ describe('NestJS ESM + TypeORM + PostgreSQL thật', () => {
 
   it('migration đảo ngược được; health báo 503 khi schema chưa sẵn sàng', async () => {
     try {
-      await database.undoLastMigration();
+      // Đảo hết migration (nghiệp vụ rồi nền tảng) để kiểm tra health báo 503.
+      const migrations = await database.query('SELECT id FROM migrations');
+      for (let index = 0; index < migrations.length; index++) {
+        await database.undoLastMigration();
+      }
       const response = await fetch(`${url}/api/health`);
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ code: 'SERVICE_UNAVAILABLE' });

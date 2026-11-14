@@ -19,7 +19,7 @@ Giữ nguyên nội dung và hệ số từ ảnh trong đề; bảng dưới l�
 
 ## Bằng chứng nhóm nên chuẩn bị
 
-Bảng này là hướng dẫn kiểm tra của repo, không thay thế hoặc bổ sung hệ số của giảng viên. Đã có kiểm thử nền tảng ứng dụng tại hướng dẫn phát triển, chưa có bằng chứng đạt các luồng nghiệp vụ.
+Bảng này là hướng dẫn kiểm tra của repo, không thay thế hoặc bổ sung hệ số của giảng viên. Bằng chứng thực tế (kiểm thử tích hợp, E2E, kết quả chạy) ghi ở [coverage](coverage.md) và [hướng dẫn phát triển](development.md); phần chưa đo hoặc chưa chạy được nêu rõ ở đó.
 
 | Mã | Bằng chứng gợi ý |
 | --- | --- |

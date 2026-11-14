@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Ngày 14/11/2026 đã dựng môi trường local và khung React/Vite → NestJS ESM → PostgreSQL/TypeORM, có manifest, lockfile, migration nền tảng và kiểm thử ứng dụng. Chưa triển khai nghiệp vụ. Lệnh cài đặt, chạy và kết quả kiểm tra ở [hướng dẫn phát triển](development.md).
+Ngày 15/11/2026: backend NestJS ESM → PostgreSQL/TypeORM có nghiệp vụ và kiểm thử tích hợp. Frontend React/Vite đã reset về khung môi trường theo yêu cầu, chưa triển khai lại màn hình nghiệp vụ. Các quy ước về frontend dưới đây là thiết kế cho lần triển khai tiếp theo; không phải bằng chứng đã có UI. Lệnh và kết quả kiểm tra ở [hướng dẫn phát triển](development.md).
 
 Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim trong các manifest và lockfile; mục 2.3 phân biệt phiên bản đã dùng với ghi chú tương thích.
 
@@ -32,7 +32,7 @@ Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim 
 | Xác thực và phiên | Đã chọn 14/11/2026 | Phiên lưu ở máy chủ, cookie HttpOnly; không dùng JWT |
 | Ảnh, bản đồ, QR | Đã chọn 14/11/2026 | sharp ở backend; Leaflet với nền OpenStreetMap; gói `qrcode` |
 | Kiểm thử | Đã chọn 14/11/2026 | Kiểm thử đơn vị và tích hợp trên PostgreSQL thật; Playwright cho E2E ở mức Nên |
-| CI | Đã cấu hình cho repo và ứng dụng | Kiểm tra docs, lint, kiểu, unit, tích hợp PostgreSQL, build và Chromium; chưa có kết quả chạy GitHub |
+| CI | Đã cấu hình cho repo và ứng dụng | Kiểm tra docs, lint, kiểu, unit, tích hợp PostgreSQL, build, nạp dữ liệu demo và Chromium; chưa có kết quả chạy GitHub |
 | Môi trường triển khai và demo | Chưa chọn | Xem [mục 6](#can-xac-nhan) |
 
 <a id="stack"></a>
@@ -138,11 +138,11 @@ Mẫu thiết kế sẽ thực sự có trong code, để giải thích ở tiê
 
 ## 4. Quy ước kỹ thuật
 
-Đây là thiết kế đã chốt. Khung môi trường đã có KT-01 (proxy dev và phục vụ SPA production local), một phần KT-02/KT-05 (lỗi/DTO), KT-09 (UTC), KT-12 (migration, repository nền tảng) và KT-13 (cấu hình hiện dùng). KT-03/KT-04 về phiên và quyền cùng các quy tắc nghiệp vụ còn chưa triển khai. Phần hiện có được giải thích trong hướng dẫn phát triển; khi có tính năng, trang tương ứng ghi endpoint/schema thật.
+Đây là thiết kế đã chốt và **đã được triển khai** ở KT-01…KT-13; mỗi trang tính năng ghi endpoint, schema và cách kiểm tra thực tế. Các điều chỉnh khi triển khai (không đổi stack) được ghi ở [nhật ký quyết định](#nhat-ky): đường dẫn ảnh, cách tổ chức CSS Modules, không dùng khóa ngoại, CSP và nguồn dữ liệu demo.
 
 ### KT-01. Một địa chỉ gốc, hai ứng dụng
 
-API nằm dưới tiền tố `/api`. Khi phát triển, máy chủ dev của Vite chuyển tiếp `/api` và đường dẫn ảnh sang API. Khi triển khai, API phục vụ luôn bản build của web và trả trang gốc của SPA cho mọi đường dẫn không thuộc API hay ảnh; đây cũng là phần viết lại URL của TEC-04. Trình duyệt chỉ thấy một địa chỉ gốc nên không bật CORS.
+API nằm dưới tiền tố `/api`, kể cả ảnh. Khi phát triển, máy chủ dev của Vite chuyển tiếp `/api` sang API. Khi triển khai, API phục vụ luôn bản build của web và trả trang gốc của SPA cho mọi đường dẫn không thuộc API; đây cũng là phần viết lại URL của TEC-04. Trình duyệt chỉ thấy một địa chỉ gốc nên không bật CORS.
 
 ### KT-02. Hợp đồng API
 
@@ -178,7 +178,7 @@ Thứ tự kiểm tra theo QT-CH-01: phiên, trạng thái tài khoản, vai tr�
 
 ### KT-05. Kiểm tra dữ liệu
 
-Backend khai báo dữ liệu vào bằng lớp DTO và kiểm tra ở một pipe toàn cục, từ chối trường lạ; lỗi trả về theo từng trường. Frontend có hàm kiểm tra riêng cho từng form để báo lỗi sớm, và luôn hiển thị được lỗi theo trường do backend trả về. Backend là nơi quyết định.
+Backend khai báo dữ liệu vào bằng lớp DTO và kiểm tra ở một pipe toàn cục, từ chối trường lạ; lỗi trả về theo từng trường. Frontend sẽ cần hàm kiểm tra riêng cho từng form để báo lỗi sớm, và luôn hiển thị được lỗi theo trường do backend trả về. Backend là nơi quyết định.
 
 ### KT-06. Máy trạng thái
 
@@ -212,7 +212,7 @@ Thời điểm lưu ở UTC; ngày lịch lưu bằng kiểu ngày. “Ngày hi�
 
 Tệp tải lên đi qua các bước: kiểm tra kích thước; giải mã bằng sharp để xác nhận đúng là ảnh JPEG, PNG hoặc WebP; xoay theo hướng chụp và bỏ metadata, gồm vị trí chụp; sinh bản thu nhỏ 480 px và bản chi tiết 1.600 px dạng WebP; lưu qua giao diện lưu trữ. Bản đầu lưu trên đĩa, trong thư mục `uploads/` đã nằm ngoài Git. Không giữ tệp gốc. Tên tệp do hệ thống sinh.
 
-Ảnh công khai được phục vụ tĩnh, có cache dài. Ảnh riêng tư như minh chứng đăng ký chỉ đọc được qua endpoint có kiểm tra quyền.
+Ảnh được phục vụ qua `GET /api/media/:id/thumb|large` (không phải thư mục tĩnh, xem nhật ký quyết định): ảnh công khai có `Cache-Control: public, immutable`; ảnh riêng tư như minh chứng đăng ký chỉ đọc được khi người gọi là BQL hoặc chủ hồ sơ, người khác nhận 404 để không lộ sự tồn tại. Mỗi loại đối tượng sở hữu ảnh đăng ký một chính sách (`MediaOwnerPolicy`) về quyền, số ảnh tối đa và việc cần làm sau khi đổi.
 
 ### KT-11. URL
 
@@ -286,4 +286,25 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 - **Quyết định**: npm workspaces ESM, phiên bản ở mục 2.3; PostgreSQL phát triển có volume và PostgreSQL kiểm thử riêng dùng tmpfs trong Compose, đều chỉ mở cổng loopback. Migration đầu tạo dấu phiên bản schema, không tự đặt bảng nghiệp vụ.
 - **Lý do**: kiểm chứng decorator/metadata và TypeORM trên đúng runtime trước khi làm tính năng; kiểm thử rollback/hoàn tác không ảnh hưởng dữ liệu phát triển. Chưa cần môi trường triển khai công khai để làm việc local.
-- **Ảnh hưởng**: các lệnh thật và cấu hình CI ở hướng dẫn phát triển; các trang tính năng vẫn chưa triển khai. Phiên và quyền sẽ được dựng với luồng đầu tiên, trước khi thêm API ghi nghiệp vụ.
+- **Ảnh hưởng**: các lệnh thật và cấu hình CI ở hướng dẫn phát triển; thời điểm dựng khung chưa có nghiệp vụ. Trạng thái hiện tại ở đầu tài liệu và các trang tính năng.
+
+### Triển khai tám tính năng (14/11/2026, theo yêu cầu triển khai toàn bộ SRS)
+
+- **Quyết định**: giữ nguyên stack; backend triển khai các luồng SRS. Frontend đã được reset theo quyết định tiếp theo; các quy ước UI chưa được chứng minh ở phiên bản hiện tại.
+- **Điều chỉnh khi triển khai**:
+  - *Đường dẫn ảnh* là `/api/media/<id>/<thumb|large>` thay vì thư mục tĩnh riêng, để ảnh riêng tư dùng cùng cơ chế phiên/quyền và để không cần thêm proxy.
+  - *CSS*: giữ lựa chọn CSS tự viết và CSS Modules. Bộ giao diện nghiệp vụ cũ đã reset; frontend hiện chỉ có CSS của khung.
+  - *Không khai báo khóa ngoại ở CSDL*: các cột liên kết là cột `uuid` có chỉ mục, toàn vẹn tham chiếu do service và giao dịch giữ; chỉ dùng ràng buộc duy nhất ở nơi bất biến là yêu cầu (email, mã lô, `(requestId, artisanId)`, `orders.requestId`). Đánh đổi: ít mã hơn, nhưng CSDL không tự chặn dòng mồ côi; nên thêm khóa ngoại nếu có thời gian.
+  - *Migration* nghiệp vụ sinh bằng CLI TypeORM nên là SQL PostgreSQL; mã nghiệp vụ không có SQL thô (tìm `query(` chỉ thấy migration).
+  - *Helmet CSP* mở thêm `img-src https://tile.openstreetmap.org` cho nền bản đồ.
+  - *Mẫu thiết kế thực sự dùng* (NT-TEC-02-2): Repository/Data Mapper (TypeORM); máy trạng thái dạng bảng chuyển tiếp ([request-rules.ts](../apps/api/src/modules/quotations/request-rules.ts), [batch-rules.ts](../apps/api/src/modules/traceability/batch-rules.ts)); Strategy cho chính sách ảnh (`MediaOwnerPolicy`) và nơi lưu ảnh (`ImageStore`); Observer cho phản ứng khi tạm khóa tài khoản (`AccountEvents`); tiêm phụ thuộc Nest và đồng hồ `Clock` thay được khi kiểm thử; guard/decorator cho quyền.
+  - *Dữ liệu demo* chạy qua các service thật với đồng hồ giả thay vì chèn thẳng bảng, để mọi trạng thái đạt được bằng đúng nghiệp vụ.
+- **Chưa làm / còn mở**: HTTPS và nơi triển khai demo (mục 6); khóa ngoại CSDL; điều phối lại sau khi chấp nhận (QĐ-18); gia hạn hạn nhận chào giá (QT-BG-20); email (QĐ-19).
+
+### Rà backend và reset frontend (15/11/2026, theo yêu cầu người giao việc)
+
+- **Phạm vi**: giữ backend nghiệp vụ, đưa `apps/web` về khung ở commit `0ea8b0f`; chưa xây frontend mới. Bỏ E2E gắn với UI đã xóa, giữ smoke test và CI runtime; kiểm tra backend bằng API/PostgreSQL thật.
+- **Quyền dữ liệu**: danh sách đơn của nhà vườn chỉ tổng hợp phần của họ và không có `totalValue`; phương án chưa từng gửi (`sentAt` null) luôn kín với khách dù bị thay thế.
+- **Đồng thời**: sửa chào giá hiện có/phương án bắt buộc phiên bản; mọi sửa lô/mốc/ảnh mốc cùng khóa dòng lô với đóng/thu hồi. Xử lý ảnh ngoài khóa, kiểm tra lại trạng thái trước ghi để không khóa lâu và không ghi sau khi đóng.
+- **Nháp báo giá**: cột nghiệp vụ nullable, DTO nháp chỉ kiểm tra trường được nhập; cập nhật bỏ qua `undefined`, nhận `null` để xóa. Gửi phải kiểm tra đầy đủ trước khi tạo lời mời, CSDL có ràng buộc đủ trường khi đã gửi. Không đổi điều kiện nghiệm thu của SRS.
+- **Giới hạn giữ nguyên**: chưa có khóa ngoại CSDL; thay đổi vật lý của tệp ảnh chưa có giao dịch nguyên tử với PostgreSQL. Các luồng UI, tem in và đường dẫn QR cần được frontend mới triển khai/kiểm chứng.

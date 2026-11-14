@@ -22,7 +22,7 @@ npm run test:e2e
 
 Backend đọc schema PostgreSQL và trả JSON. UI hiển thị đang tải, thành công hoặc lỗi, có nút thử lại; nút bị vô hiệu trong lúc tải. Không có danh sách nên trạng thái rỗng không áp dụng ở màn hình này. Thử lại cập nhật phần trạng thái, không tải lại tài liệu trang. CSS tự viết có focus bàn phím và bố cục co giãn; đã kiểm tra viewport 360 px và desktop bằng Chromium.
 
-`apiFetch` giữ cookie cùng địa chỉ gốc, gắn `Accept: application/json`, chuyển lỗi thành `ApiError` để màn hình lấy mã HTTP và lỗi từng trường. Lệnh ghi JSON được gắn `Content-Type` và `X-vCraft-Request: 1`; FormData để trình duyệt tự đặt boundary multipart. Backend chưa có endpoint ghi hay xử lý phiên/chống giả mạo; phải bổ sung trước khi làm tính năng liên quan.
+`apiFetch` giữ cookie cùng địa chỉ gốc, gắn `Accept: application/json`, chuyển lỗi thành `ApiError` để màn hình lấy mã HTTP và lỗi từng trường. Lệnh ghi JSON được gắn `Content-Type` và `X-vCraft-Request: 1`; FormData để trình duyệt tự đặt boundary multipart. Backend đã có endpoint ghi, phiên và chống giả mạo; frontend chưa có quản lý phiên hoặc màn hình nghiệp vụ để sử dụng chúng.
 
 [main.tsx](src/main.tsx) gắn QueryClient và router vào React. Build nằm tại `dist/`, được API phục vụ khi `NODE_ENV=production`; `vite preview` chỉ phục vụ web nên không thay kiểm tra cả hai phía. Leaflet đã cài nhưng chưa có bản đồ, ghim hoặc yêu cầu tới OpenStreetMap.
 
