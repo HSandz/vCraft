@@ -1,4 +1,4 @@
-# Kiến trúc vCraft
+# Kiến trúc vBloom
 
 ## Trạng thái
 
@@ -256,11 +256,17 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 ### Chủ đề: làng hoa Tây Tựu (14/11/2026, người giao việc xác nhận)
 
-- **Quyết định**: vCraft được xây dựng cho làng hoa Tây Tựu, phường Tây Tựu, Hà Nội. Người giao việc xác nhận khi yêu cầu viết SRS.
+- **Quyết định**: vBloom được xây dựng cho làng hoa Tây Tựu, phường Tây Tựu, Hà Nội. Người giao việc xác nhận khi yêu cầu viết SRS.
 - **Phương án khác**: các nghề ví dụ còn lại trong đề §2. Không có ghi nhận so sánh giữa các phương án.
 - **Ảnh hưởng nghiệp vụ**: hộ gia đình/nghệ nhân là *nhà vườn*; xưởng là *vườn hoa*; sản phẩm là *sản phẩm hoa* bán theo cành, bó, chậu; lô sản phẩm là một *lứa hoa* từ làm đất đến xuất vườn. Phân loại sản phẩm theo loại hoa; công đoạn nhật ký theo quy trình trồng hoa; giá niêm yết là giá tham khảo vì giá hoa đổi theo ngày.
 - **Ảnh hưởng tới code và docs**: tên tính năng giữ nguyên; thuật ngữ hiển thị cho người dùng theo bảng thuật ngữ ở mục 1.5 của [SRS](srs.md). Nhận diện giao diện và dữ liệu demo theo làng hoa.
 - **Kiểm tra**: tiêu chí NT-OVR-03-1 trong SRS.
+
+### Tên sản phẩm: vBloom (14/11/2026, người giao việc yêu cầu)
+
+- **Quyết định**: tên hiển thị của sản phẩm/cửa hàng là **vBloom**. “vCraft” chỉ còn là tên đề bài gốc (giữ nguyên trong `docs/assignment/`) và trong SRS khi nhắc tới đề.
+- **Phạm vi đã đổi**: tiêu đề và văn bản mô tả trong các file Markdown (README, docs, hướng dẫn agent, README từng ứng dụng).
+- **Chưa đổi, cố ý**: định danh kỹ thuật như tên package `@vcraft/*`, tên skill `vcraft-*` (script kiểm tra repo dựa vào), database/user `vcraft`, header `X-vCraft-Request`. Tiêu đề trang và chữ trên giao diện (`apps/web/index.html`, `apps/web/src/app.tsx`) cũng còn tên cũ; sẽ đổi khi có tác vụ code, kèm cập nhật docs và test liên quan.
 
 ### Stack và quy ước kỹ thuật (14/11/2026, chốt theo ủy quyền của người giao việc)
 

@@ -1,4 +1,4 @@
-# Frontend vCraft
+# Frontend vBloom
 
 **Trạng thái: chưa triển khai.** Stack đã chọn: React SPA dựng bằng Vite, React Router, TanStack Query, CSS tự viết, TypeScript; lý do ở [kiến trúc](../../docs/architecture.md). `src/features/` là chỗ đặt tính năng khi bắt đầu code; hiện không có màn hình hoặc lệnh chạy web.
 

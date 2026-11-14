@@ -1,4 +1,4 @@
-# Tài liệu vCraft
+# Tài liệu vBloom
 
 Repo ở giai đoạn chuẩn bị triển khai: đã có SRS 1.1 và stack đã chọn, chưa có code ứng dụng. Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
 

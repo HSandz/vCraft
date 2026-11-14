@@ -1,4 +1,4 @@
-# Hướng dẫn làm việc trong vCraft
+# Hướng dẫn làm việc trong vBloom
 
 ## Phạm vi và đọc tài liệu
 

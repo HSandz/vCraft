@@ -1,9 +1,9 @@
 ---
 name: vcraft-feature-docs
-description: Viết hoặc cập nhật Markdown sau mỗi tác vụ code vCraft, gồm frontend, backend, bugfix, refactor, test và tooling. Giải thích chi tiết dễ hiểu cho người dùng, thành viên nhóm và agent về cách dùng, cách hoạt động và luồng dữ liệu, không viết nhật ký dài dòng.
+description: Viết hoặc cập nhật Markdown sau mỗi tác vụ code vBloom, gồm frontend, backend, bugfix, refactor, test và tooling. Giải thích chi tiết dễ hiểu cho người dùng, thành viên nhóm và agent về cách dùng, cách hoạt động và luồng dữ liệu, không viết nhật ký dài dòng.
 ---
 
-# Giải thích và duy trì tài liệu vCraft
+# Giải thích và duy trì tài liệu vBloom
 
 ## Đọc đầu vào
 
