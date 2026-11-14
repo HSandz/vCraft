@@ -11,14 +11,15 @@
 
 - `docs/assignment/original.md` là bản chép đề; `docs/assignment/notes.md` giữ ghi chú gốc. Không sửa hai file này trừ khi người dùng yêu cầu cập nhật nguồn.
 - Dùng `docs/requirements.md` cho yêu cầu đã hợp nhất, `docs/grading.md` cho hệ số và bằng chứng đánh giá.
-- Dùng `docs/srs.md` cho đặc tả chi tiết theo làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc (QT-…), tiêu chí nghiệm thu (NT-…). Nội dung gắn nhãn `[Đề xuất]` và bảng QĐ-xx là giả định chờ nhóm xác nhận, không coi là quyết định đã chốt.
+- Dùng `docs/srs.md` cho đặc tả chi tiết theo làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc (QT-…), tiêu chí nghiệm thu (NT-…). Nhãn `[Đề xuất]` đánh dấu phương án của nhóm, không phải yêu cầu của đề; trạng thái từng QĐ-xx (đã chốt, giả định nghiệp vụ, cần xác nhận) ghi ở mục 12 của SRS. Triển khai theo phương án đang ghi, không tự đổi phương án; trước khi làm phần phụ thuộc một QĐ còn “cần xác nhận”, nêu rõ mặc định đang dùng.
 - Phân biệt đề gốc, ghi chú bổ sung, cách nhóm kiểm tra và quyết định thiết kế. Không tự biến khuyến nghị CSS thành lệnh cấm mọi thư viện.
 - Khi mâu thuẫn ảnh hưởng nghiệp vụ, nêu rõ và hỏi người dùng; tiếp tục phần độc lập. Ghi các quyết định đã được xác nhận vào kiến trúc.
 - Không tự thêm nghiệp vụ lớn ngoài phạm vi hoặc sửa điều kiện nghiệm thu để phù hợp với code đã viết.
 
 ## Tổ chức và triển khai
 
-- Chưa có stack được chọn. Không bịa lệnh chạy, endpoint, schema, framework hoặc đường dẫn triển khai.
+- Stack và quy ước kỹ thuật (KT-…) đã chọn ghi tại `docs/architecture.md`; chưa có khung ứng dụng. Dùng đúng stack đó, không đổi công nghệ khi chưa ghi quyết định mới vào kiến trúc. Không bịa lệnh chạy, endpoint, schema hoặc đường dẫn triển khai chưa tồn tại.
+- Thứ tự triển khai và luồng làm đầu tiên nằm ở `docs/development.md`.
 - Tổ chức theo tính năng; frontend tại `apps/web/src/features/`, backend tại `apps/api/src/modules/`. Giữ tên tính năng thống nhất với docs.
 - Tách giao diện, xử lý nghiệp vụ và truy cập dữ liệu. Chọn mức trừu tượng vừa đủ, tái sử dụng quy ước hiện có trước khi thêm thư viện hoặc lớp mới.
 - Dùng CSS tự thiết kế theo định hướng ghi chú; giải thích nhu cầu nếu thêm thư viện giao diện lớn. Thư viện bản đồ và QR không mặc nhiên là thư viện giao diện dựng sẵn.
@@ -36,7 +37,7 @@
 - Không bỏ qua hoặc làm yếu kiểm tra để báo thành công. Không nói đã chạy kiểm tra nếu chỉ mới viết hướng dẫn.
 - Với UI, kiểm tra responsive, khả năng thao tác và trạng thái tải/rỗng/lỗi/thành công liên quan.
 - Chạy `python scripts/check_repository.py`. Khi sửa công cụ kiểm tra, chạy thêm `python -m unittest discover -s scripts/tests -v`.
-- Khi chọn stack, thêm kiểm tra ứng dụng thực vào CI. CI khung repo hiện chưa kiểm tra runtime, ảnh hay an ninh ứng dụng.
+- Khi dựng khung ứng dụng, thêm kiểm tra ứng dụng thực vào CI. CI khung repo hiện chưa kiểm tra runtime, ảnh hay an ninh ứng dụng.
 
 ## Docs và hoàn thành tác vụ
 

@@ -31,7 +31,7 @@ Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn t
 
 Backend cần lưu mốc thời gian và ảnh gắn lô, kiểm tra quyền cập nhật đúng hộ/lô và cung cấp đúng nội dung truy xuất. QR có thể được sinh ở frontend hoặc backend theo đề; URL trong mã phải dẫn tới đúng lô, không sinh bắt buộc một QR riêng cho từng sản phẩm trong cùng lô.
 
-Các khái niệm cần phân biệt là sản phẩm/danh mục, lô sản xuất, mốc sản xuất và ảnh. Nhật ký và QR gắn lô. Cách lưu quan hệ sản phẩm–lô, lô–hộ và lô–phần đơn hàng chưa được chốt; không mặc định một lô chính là một đơn hàng hoặc một phần phân bổ. Đề không buộc phải bổ sung số serial riêng cho từng sản phẩm vật lý.
+Các khái niệm cần phân biệt là sản phẩm/danh mục, lô sản xuất, mốc sản xuất và ảnh. Nhật ký và QR gắn lô. Quan hệ đã chốt theo QĐ-05: một sản phẩm có nhiều lô, mỗi lô thuộc đúng một sản phẩm và một nhà vườn, phần phân bổ của đơn hàng liên kết tùy chọn với lô; không mặc định một lô chính là một đơn hàng hoặc một phần phân bổ. Schema cụ thể chưa có. Đề không buộc phải bổ sung số serial riêng cho từng sản phẩm vật lý.
 
 Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; giải thích backend bảo đảm liên kết đúng lô và quyền truy cập thế nào. Không trình bày schema hoặc đường dẫn API dự kiến như đã triển khai.
 
@@ -49,10 +49,10 @@ Dùng thiết bị hoặc trình đọc QR thực khi đã có ứng dụng. Cá
 
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
-## Điểm cần chốt
+## Quyết định và điểm còn mở
 
-SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-05, QĐ-06, QĐ-15); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
+Việc nhật ký và QR theo lô do đề quy định. Đã chốt tại mục 12 của SRS: một sản phẩm nhiều lô, mỗi lô thuộc một sản phẩm và một nhà vườn, phần phân bổ liên kết tùy chọn với lô (QĐ-05); mỗi mốc có ít nhất một ảnh, sửa được đến khi đóng lô, lô đã công bố không xóa (QĐ-06). Đã chốt ở [kiến trúc](../architecture.md#quy-uoc): QR sinh ở backend bằng gói `qrcode` theo yêu cầu và mã hóa địa chỉ tuyệt đối của trang truy xuất theo mã lô (KT-11); tem in là một trang in bằng CSS.
 
-Nghề đã chọn là hoa Tây Tựu; còn cần chốt: bộ công đoạn và mốc phù hợp nghề trồng hoa; cách sinh QR và URL ổn định; cách xác định lô; quan hệ sản phẩm/lô/hộ/phần đơn; phạm vi thông tin được hiển thị. Việc nhật ký và QR theo lô đã được đề quy định, không còn là câu hỏi lựa chọn giữa theo sản phẩm và theo lô.
+Còn mở, cần nhóm xác nhận: bộ công đoạn gợi ý theo thực tế Tây Tựu (QĐ-15, không chặn triển khai); địa chỉ gốc công khai dùng trong QR, phụ thuộc môi trường demo. Tem demo chỉ nên in sau khi chốt địa chỉ này, vì đổi địa chỉ làm tem đã in dẫn sai chỗ.
 
 Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.

@@ -10,14 +10,15 @@ vCraft là triển lãm số cho một làng nghề truyền thống: giới thi
 
 ## Trạng thái hiện tại
 
-Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, đặc tả yêu cầu phần mềm (SRS, bản đề xuất chờ xác nhận), tài liệu tính năng, hai skill và kiểm tra chất lượng tài liệu. **Chưa có ứng dụng chạy được; chưa chọn framework, cơ sở dữ liệu hoặc thư viện bản đồ.** Các trang tính năng hiện mô tả phạm vi cần làm, không phải chức năng đã hoàn thành.
+Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, đặc tả yêu cầu phần mềm (SRS 1.1), tài liệu tính năng, hai skill và kiểm tra chất lượng tài liệu. Stack đã chọn ngày 14/11/2026: React và Vite cho frontend, NestJS và TypeORM trên PostgreSQL cho backend, toàn bộ bằng TypeScript; lý do và quy ước kỹ thuật nằm ở [kiến trúc](docs/architecture.md). **Chưa có ứng dụng chạy được và chưa có lệnh chạy.** Các trang tính năng hiện mô tả phạm vi và thiết kế cần làm, không phải chức năng đã hoàn thành.
 
 ## Bắt đầu
 
 1. Đọc [mục lục tài liệu](docs/README.md), [yêu cầu đã hợp nhất](docs/requirements.md) và [SRS](docs/srs.md).
 2. Đối chiếu [tiêu chí chấm điểm](docs/grading.md) và [mức hoàn thành](docs/coverage.md).
-3. Xác nhận các quyết định QĐ-xx ở mục 12 của SRS, rồi chốt stack và ghi quyết định vào [kiến trúc](docs/architecture.md).
-4. Đọc [hướng dẫn phát triển](docs/development.md) trước khi triển khai tính năng đầu tiên.
+3. Đọc mục 12 của SRS: các dòng “Giả định nghiệp vụ” và “Cần xác nhận” là những điểm nhóm cần cho ý kiến sớm.
+4. Đọc [kiến trúc](docs/architecture.md) để biết stack và quy ước kỹ thuật.
+5. Làm theo [hướng dẫn phát triển](docs/development.md): dựng khung ứng dụng, rồi luồng đầu tiên là tài khoản và kiểm duyệt nhà vườn.
 
 ## Tổ chức code
 
@@ -29,7 +30,7 @@ Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, đặc t�
 | [docs](docs/README.md) | Yêu cầu, kiến trúc, giải thích tính năng và cách kiểm tra |
 | `scripts/` | Công cụ kiểm tra repo |
 
-Nếu nhóm chọn framework fullstack, có thể điều chỉnh hai thư mục ứng dụng thành một ứng dụng; ghi quyết định vào kiến trúc trước khi phát sinh code.
+Hai ứng dụng nằm chung một npm workspace và chạy sau một địa chỉ gốc; chi tiết ở kiến trúc.
 
 ## Làm việc với AI
 
@@ -46,4 +47,4 @@ python scripts/check_repository.py
 python -m unittest discover -s scripts/tests -v
 ```
 
-Đây là kiểm tra cấu trúc và tài liệu, chưa chứng minh ứng dụng đạt tiêu chí chấm điểm. Lệnh chạy web, API, build và test ứng dụng sẽ được thêm sau khi chọn stack.
+Đây là kiểm tra cấu trúc và tài liệu, chưa chứng minh ứng dụng đạt tiêu chí chấm điểm. Lệnh chạy web, API, build và test ứng dụng sẽ được thêm khi dựng khung ứng dụng.

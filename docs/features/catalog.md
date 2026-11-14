@@ -26,7 +26,7 @@ Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn t
 
 Lưu sản phẩm, giá, phân loại và liên kết hộ; kiểm tra quyền đăng/sửa. Nhận nhiều ảnh, kiểm tra đầu vào và tối ưu/resize ảnh tại backend để danh sách lớn không bị tải chậm.
 
-Sản phẩm, phân loại, hộ và tài nguyên ảnh; quan hệ với lô sản xuất cần được thiết kế. Nhật ký và QR được quản lý theo lô tại [traceability](traceability.md); các sản phẩm cùng lô dùng chung QR của lô. Cách lưu file và đường dẫn ảnh chưa được chọn.
+Sản phẩm, phân loại, hộ và tài nguyên ảnh; một sản phẩm có nhiều lô và chỉ hiển thị công khai khi có lô đã công bố (QĐ-05). Nhật ký và QR được quản lý theo lô tại [traceability](traceability.md); các sản phẩm cùng lô dùng chung QR của lô. Ảnh lưu trên đĩa qua một giao diện lưu trữ, tên tệp do hệ thống sinh (KT-10 ở kiến trúc); chưa triển khai.
 
 Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
 
@@ -36,10 +36,12 @@ Kiểm tra nhiều ảnh, ảnh không hợp lệ, quyền sửa, lọc danh m�
 
 **Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
 
-## Điểm cần chốt
+## Quyết định và điểm còn mở
 
-SRS đã đề xuất phương án cho các điểm dưới đây tại mục 12 (QĐ-05, QĐ-14, QĐ-15); đó là đề xuất chờ nhóm xác nhận, chưa phải quyết định.
+Đã chốt tại mục 12 của SRS: một sản phẩm nhiều lô và sản phẩm chỉ hiển thị khi có lô đã công bố (QĐ-05); giới hạn và kích thước ảnh (QĐ-14). Đã chốt ở [kiến trúc](../architecture.md#quy-uoc): ảnh xử lý bằng sharp ở backend, sinh bản 480 px và 1.600 px, lưu trên đĩa qua một giao diện lưu trữ, không giữ tệp gốc (KT-10); CSS tự viết, không dùng bộ giao diện dựng sẵn.
 
-Thiết kế nhận diện, cấu trúc phân loại, giới hạn/định dạng ảnh, nơi lưu ảnh và cách tối ưu danh sách theo stack.
+Còn mở: nội dung bộ nhận diện (bảng màu, kiểu chữ, biểu trưng) do nhóm thiết kế; danh sách phân loại hoa theo thực tế Tây Tựu và nguồn ảnh demo có quyền sử dụng (QĐ-15, cần nhóm xác nhận, không chặn triển khai).
+
+[Quotations](quotations.md) cần phân loại hoa và sản phẩm đang hiển thị để tìm nhà vườn phù hợp, nên hai thực thể này cần được thống nhất sớm dù màn hình quản lý làm sau.
 
 Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.

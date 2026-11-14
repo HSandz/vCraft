@@ -11,7 +11,7 @@ description: Triển khai, sửa lỗi, refactor và kiểm tra code vCraft theo
 
 ## Thực hiện
 
-1. Đọc code và cấu hình thực tế; xác định hành vi trước/sau và cách kiểm tra. Repo ban đầu chưa có stack; không tự đặt tên endpoint/lệnh như đã tồn tại.
+1. Đọc code và cấu hình thực tế; xác định hành vi trước/sau và cách kiểm tra. Stack và quy ước kỹ thuật ghi ở docs/architecture.md; trước khi có khung ứng dụng thì chưa có lệnh hay endpoint thật, không tự đặt tên như đã tồn tại.
 2. Triển khai đúng lớp bị ảnh hưởng: UI, request/API, nghiệp vụ, dữ liệu. Dùng mock chỉ khi phù hợp phạm vi và ghi rõ; không coi UI mock là hoàn thành backend.
 3. Kiểm tra quyền, chủ sở hữu, dữ liệu và trạng thái tại backend cho thao tác ghi. Giải thích lỗi để frontend có thể phản hồi phù hợp.
 4. Với báo giá/đơn hàng, giữ luồng sáu trạng thái và khả năng nhiều hộ cùng làm. Chốt các điểm chưa rõ trước khi thay đổi hợp đồng; chọn cơ chế giao dịch/khóa theo stack và kiểm tra thao tác lặp/cạnh tranh ở nơi cần thiết.

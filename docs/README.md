@@ -1,6 +1,6 @@
 # Tài liệu vCraft
 
-Repo hiện ở giai đoạn khởi tạo. Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
+Repo ở giai đoạn chuẩn bị triển khai: đã có SRS 1.1 và stack đã chọn, chưa có code ứng dụng. Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
 
 ## Tìm đúng tài liệu
 
@@ -8,10 +8,10 @@ Repo hiện ở giai đoạn khởi tạo. Đọc theo nhu cầu thay vì đọc
 | --- | --- |
 | Đề nói gì, ghi chú bổ sung gì | [Đề gốc](assignment/original.md), [ghi chú](assignment/notes.md) |
 | Phải làm gì và nghiệm thu thế nào (danh mục mã yêu cầu) | [Yêu cầu](requirements.md) |
-| Đặc tả chi tiết cho làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc, ngoại lệ, tiêu chí nghiệm thu và các quyết định chờ xác nhận | [SRS](srs.md) |
+| Đặc tả chi tiết cho làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc, ngoại lệ, tiêu chí nghiệm thu; quyết định đã chốt, giả định nghiệp vụ và điểm cần xác nhận | [SRS](srs.md) |
 | Chấm điểm và chứng minh kết quả | [Tiêu chí](grading.md), [mức hoàn thành](coverage.md) |
-| Hệ thống được tổ chức thế nào, còn câu hỏi nào | [Kiến trúc](architecture.md) |
-| Cài đặt, chạy, kiểm tra và đóng góp | [Hướng dẫn phát triển](development.md) |
+| Stack đã chọn, cách tổ chức và phân lớp, quy ước kỹ thuật (KT-…), điểm còn cần xác nhận | [Kiến trúc](architecture.md) |
+| Cài đặt, chạy, kiểm tra và đóng góp; thứ tự triển khai, luồng làm đầu tiên và cách kiểm chứng | [Hướng dẫn phát triển](development.md) |
 | Hiểu một chức năng từ màn hình đến dữ liệu | [Tài liệu theo tính năng](features/README.md) |
 | Viết hoặc cập nhật docs | [Quy ước tài liệu](documentation.md), [mẫu tính năng](templates/feature.md) |
 | Quy tắc dành cho agent | [AGENTS.md](../AGENTS.md) |

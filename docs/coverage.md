@@ -1,13 +1,13 @@
 # Đối chiếu yêu cầu và mức hoàn thành
 
-Tất cả yêu cầu sản phẩm hiện **chưa triển khai**; riêng OVR-03 đã có quyết định chọn chủ đề. “Chưa làm” cũng áp dụng cho yêu cầu tổ chức/được cho phép chưa có bằng chứng xác nhận từ nhóm; đây không phải khẳng định nhóm thiếu thành viên hoặc buổi thi chưa có lịch.
+Tất cả yêu cầu sản phẩm hiện **chưa triển khai**; riêng OVR-03 và ORG-02 đã có quyết định (chủ đề và stack). “Chưa làm” cũng áp dụng cho yêu cầu tổ chức/được cho phép chưa có bằng chứng xác nhận từ nhóm; đây không phải khẳng định nhóm thiếu thành viên hoặc buổi thi chưa có lịch.
 
 Tiêu chí nghiệm thu chi tiết của từng mã (NT-…) và kịch bản đầu cuối (KB-…) nằm trong [SRS](srs.md); dùng chúng làm căn cứ khi ghi bằng chứng. Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lịch sử từng tác vụ. Ghi đường dẫn code thật, test hoặc kịch bản và kết quả đã chạy. Chỉ ghi “Đã kiểm tra” khi có bằng chứng phù hợp; không lấy CI tài liệu làm bằng chứng chức năng.
 
 | Mã | Docs tính năng | Tiêu chí | Code | Bằng chứng kiểm tra/demo | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
 | ORG-01 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| ORG-02 | [Kiến trúc](architecture.md) | G05 | Chưa có | Chưa kiểm tra | Chưa làm |
+| ORG-02 | [Kiến trúc](architecture.md) | G05 | Chưa có | Stack được chọn ngày 14/11/2026 và ghi tại kiến trúc; chưa có khung ứng dụng, phiên bản ghim hay lệnh chạy | Đã đối chiếu |
 | ORG-03 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
 | OVR-01 | [catalog](features/catalog.md) | G01,G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
 | OVR-02 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
