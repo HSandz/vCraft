@@ -2,11 +2,118 @@
 
 ## Trạng thái và môi trường
 
-Chưa có frontend/backend thực thi hoặc dependency manifest. Chưa có lệnh cài đặt, chạy dev, build, migration hay seed ứng dụng. Stack đã chọn ngày 14/11/2026 và ghi ở [kiến trúc](architecture.md); trang này chỉ ghi lệnh vào mục chạy thực tế sau khi lệnh đó đã chạy được trong repo.
+Đã có môi trường phát triển và khung chạy React/Vite → NestJS → PostgreSQL, kiểm tra ngày 14/11/2026. Trang `/` chỉ kiểm tra kết nối; **chưa có tính năng nghiệp vụ, tài khoản hay dữ liệu demo**. Đây là phần nền tảng của bước 0; guard phiên/quyền và lưu trữ ảnh sẽ được xây dựng khi làm luồng tài khoản.
 
-Để kiểm tra khung repo cần Python 3.10 trở lên. CI dùng Python 3.12. Công cụ repo chỉ dùng thư viện chuẩn Python; điều này không liên quan tới ngôn ngữ của ứng dụng.
+| Công cụ | Phiên bản / điều kiện |
+| --- | --- |
+| Node.js | 26.13.1 LTS, ghim trong [.nvmrc](../.nvmrc) và [.node-version](../.node-version) |
+| npm | 11.20.0 kèm Node trên; npm workspaces, một [lockfile](../package-lock.json) |
+| Docker + Compose | Docker daemon hoạt động; đã chạy trên Docker 29.7.2, Compose 5.4.0 |
+| PostgreSQL | 18.7, image dòng 18 ghim digest trong [compose.yaml](../compose.yaml) |
+| Python | 3.10+ cho kiểm tra repo; CI dùng 3.12 |
 
-Phiên dựng khung ứng dụng cần thêm, theo [mục 2.3 của kiến trúc](architecture.md#stack): Node.js 26 LTS kèm npm, và Docker để chạy PostgreSQL. Máy dùng để soạn tài liệu ngày 14/11/2026 có Node 25.5.0, chưa đáp ứng yêu cầu của NestJS CLI.
+### Chạy trên máy hiện tại
+
+Node 26 được cài riêng ở thư mục người dùng, đã đối chiếu SHA-256 với `SHASUMS256.txt` của nodejs.org. Không thay Node 25 hoặc cấu hình shell chung. Mỗi terminal mới, từ gốc repo:
+
+```bash
+export PATH="$HOME/.local/share/vcraft/node-v26.13.1-linux-x64/bin:$PATH"
+node --version
+npm --version
+npm run db:up
+npm run dev
+```
+
+Máy này đã có dependency, `.env` riêng và migration. Mở **http://127.0.0.1:5173**; API riêng ở **http://127.0.0.1:3000/api/health**. Nút “Kiểm tra lại” gọi API tại chỗ. Dừng web/API bằng Ctrl+C; `npm run db:down` dừng hai CSDL nhưng giữ volume phát triển.
+
+### Dựng lại sau khi clone
+
+Cài Node 26.13.1 (công cụ quản lý Node có thể đọc `.nvmrc`), Docker có Compose và Python; kiểm tra `node --version`, `npm --version`, `docker version`, `docker compose version`. Sau đó:
+
+```bash
+cp .env.example .env
+npm ci
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng nếu đã tồn tại. [.npmrc](../.npmrc) từ chối Node/npm ngoài dòng hỗ trợ và lưu dependency bằng phiên bản chính xác. Không dùng `--force` để bỏ qua lỗi phiên bản. `npm ci` tái hiện lockfile; khi chủ động thêm dependency mới, dùng `npm install` ở đúng workspace và đưa lockfile vào cùng thay đổi.
+
+### Biến môi trường và dữ liệu
+
+[.env.example](../.env.example) chỉ chứa thông tin giả cho local. `.env` thật nằm ngoài Git, không đưa token hay dữ liệu cá nhân vào đây. Mẫu chưa có biến tài khoản BQL, địa chỉ QR hay thư mục ảnh vì chưa có code sử dụng các cấu hình đó.
+
+| Biến | Vai trò |
+| --- | --- |
+| `NODE_ENV` | `development`, `test` hoặc `production` |
+| `HOST`, `PORT` | Địa chỉ API; mặc định chỉ nghe `127.0.0.1:3000` |
+| `WEB_PORT` | Cổng Vite, mặc định 5173; proxy `/api` tới `PORT` |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Container phát triển, cổng mặc định 5433 |
+| `POSTGRES_TEST_PORT` | Container kiểm thử riêng, cổng mặc định 5434 |
+| `DATABASE_URL` | Kết nối ứng dụng và CLI migration tới CSDL phát triển |
+| `TEST_DATABASE_URL` | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển |
+
+Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Container kiểm thử dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
+
+Cả hai container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam sẽ được triển khai ở module tương ứng.
+
+### Migration và build
+
+```bash
+npm run db:migrate
+npm run build
+NODE_ENV=production npm start
+```
+
+Migration chạy tường minh; `synchronize` và tự chạy migration khi API khởi động đều tắt. Migration đầu chỉ tạo `application_metadata` với dấu phiên bản schema và bảng lịch sử `migrations`, chưa tạo tài khoản hay bảng nghiệp vụ. Chạy lại không tạo dữ liệu trùng. `npm run db:revert` hoàn tác migration gần nhất, làm health báo chưa sẵn sàng nếu đảo migration nền tảng; chỉ dùng có chủ đích trên local.
+
+Bản build web ở `apps/web/dist`, API ở `apps/api/dist`. Chế độ production của API phục vụ bản build web cùng địa chỉ gốc và SPA cho URL màn hình; URL `/api` không tồn tại vẫn trả JSON 404. Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hình triển khai công khai/HTTPS. `npm run dev:api` và `npm run dev:web` chạy riêng từng ứng dụng khi cần.
+
+## Luồng nền tảng hiện có
+
+[Trang môi trường](../apps/web/src/app.tsx) dùng React Router chế độ Data và TanStack Query gọi [lớp fetch chung](../apps/web/src/lib/api.ts). Vite chuyển `/api/health` sang NestJS khi phát triển; bản production gọi cùng địa chỉ gốc. [HealthController](../apps/api/src/infrastructure/health.controller.ts) đọc dấu schema qua TypeORM repository rồi trả `200 {"status":"ok","database":"ready"}`. Không có dữ liệu nghiệp vụ được ghi bởi thao tác này. Thiếu schema trả 503; UI hiển thị lỗi và cho thử lại, nút bị vô hiệu khi tải. Không có trạng thái danh sách rỗng vì endpoint này không trả danh sách.
+
+[Cấu hình API](../apps/api/src/config.ts) đọc `.env` từ gốc repo, kiểm tra URL/port trước khi chạy. [Khởi tạo API](../apps/api/src/app.ts) lắp TypeORM, Helmet, tiền tố `/api`, pipe DTO và filter lỗi toàn cục. [Hợp đồng lỗi](../apps/api/src/common/http.ts) trả `code`, thông báo tiếng Việt và `fields` nếu có; không đưa stack hay chi tiết CSDL vào phản hồi. Pipe từ chối trường lạ bằng 422. Bộ kiểm thử dùng controller riêng để xác minh pipe; controller thử nghiệm không được đăng ký trong ứng dụng thật.
+
+**Chưa có xác thực, phiên, guard quyền, endpoint ghi nghiệp vụ, chính sách upload hoặc seed BQL.** Header `X-vCraft-Request: 1` đã được lớp fetch gắn cho lệnh ghi, nhưng kiểm tra header ở backend phải được bổ sung cùng các endpoint ghi đầu tiên. Không dùng trang health công khai làm bằng chứng đạt SEC-01. Thư viện Leaflet, QR, sharp và argon2 đã cài, không đồng nghĩa các tính năng đó đã triển khai.
+
+## Kiểm tra ứng dụng
+
+Chạy từ gốc repo, sau `npm run db:up` và `npm run db:migrate`:
+
+```bash
+npm run check
+npx playwright install chromium
+npm run test:e2e
+npm audit
+```
+
+Trên Linux mới chưa có thư viện hệ thống của Chromium, dùng `npx playwright install --with-deps chromium` (có thể cần quyền cài gói hệ thống) thay cho lệnh tải browser trên. Máy hiện tại đã cài Chromium dùng cho kiểm thử.
+
+| Lệnh | Nội dung |
+| --- | --- |
+| `npm run lint` / `npm run format:check` | ESLint và Prettier; `npm run format` định dạng code/cấu hình ứng dụng |
+| `npm run typecheck` | Kiểu TypeScript của hai workspace |
+| `npm test` | Vitest: cấu hình, lỗi HTTP/DTO, lớp fetch, băm argon2id, sharp và QR |
+| `npm run test:integration` | Biên dịch API rồi gọi HTTP trên PostgreSQL kiểm thử thật: readiness, migration lặp/đảo ngược, rollback và JSON 404 |
+| `npm run build` | Biên dịch TypeScript API và tạo bản production web |
+| `npm run check` | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại |
+| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100; Chromium desktop và viewport 360 px |
+
+E2E dùng CSDL phát triển đã migrate, chỉ đọc readiness. Kiểm thử tích hợp dùng CSDL riêng, có đảo migration trong lúc chạy; không chạy nhiều phiên integration trên cùng CSDL. Không dùng tài khoản production cho kiểm thử. Xem vị trí và giới hạn kiểm tra tại [tests/README.md](../tests/README.md).
+
+Dependency phát triển có override hẹp `@typescript-eslint/typescript-estree → minimatch 11.0.8` trong manifest gốc để tránh advisory [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) của bản 10.x mà parser đang khai báo. Kiểm tra lại lint và audit khi nâng parser để có thể bỏ override. npm cho phép script cài đặt đúng bản `argon2@0.45.2` trong `allowScripts`; không mở toàn bộ script dependency.
+
+### Kết quả đã chạy ngày 14/11/2026
+
+- Cài mới từ lockfile bằng `npm ci`: thành công; `npm audit`: 0 lỗ hổng tại thời điểm kiểm tra.
+- `npm run check`: lint, định dạng, TypeScript và build thành công; Vitest 9 ca, tích hợp PostgreSQL 4 ca đều qua.
+- `npm run test:e2e`: 6 ca qua trên Chromium desktop và viewport 360 px, gồm trạng thái tải/lỗi/thử lại, kết nối thật, URL trực tiếp và 404.
+- Chạy dev thực tế: proxy `/api/health` trả dữ liệu PostgreSQL sẵn sàng; đã xem giao diện 360 px, kiểm tra focus bàn phím có viền.
+- `python scripts/check_repository.py` và 11 kiểm thử công cụ repo: qua. Chưa chạy workflow trên GitHub; chưa kiểm chứng Firefox/Safari hoặc chức năng nghiệp vụ.
+
+Build web hiện có cảnh báo chunk JavaScript khoảng 568 kB (175 kB gzip). Build vẫn thành công; chưa tối ưu chia gói theo màn hình. Cảnh báo này không phải kết quả đo hiệu năng các tính năng tương lai, và không tăng ngưỡng cảnh báo để che đi.
 
 ## Quy trình một tác vụ
 
@@ -34,9 +141,9 @@ python scripts/check_repository.py --base <commit-sha>
 
 Thay `<commit-sha>` bằng commit gốc thực tế của tác vụ. Công cụ so sánh thay đổi với `HEAD`, không kiểm tra code chưa commit bằng tùy chọn này. Lệnh không có `--base` kiểm tra nội dung file hiện tại.
 
-## CI khung repo hoạt động thế nào
+## CI hoạt động thế nào
 
-Workflow [Repository checks](../.github/workflows/ci.yml) chạy khi push và pull request. Nó checkout code, chuẩn bị Python, chạy kiểm tra repo rồi chạy kiểm thử của công cụ kiểm tra. Với diff có base hợp lệ, thay đổi code phải đi kèm docs tính năng, kiến trúc hoặc hướng dẫn phát triển. Thay đổi trong module đã đặt tên yêu cầu cập nhật đúng trang tính năng.
+Workflow [Repository checks](../.github/workflows/ci.yml) chạy khi push và pull request. Job `repository` chuẩn bị Python, kiểm tra repo và công cụ kiểm tra. Job `application` dùng Node đã ghim, `npm ci`, Compose cho hai CSDL, migration, `npm run check` và kiểm thử Chromium; luôn dừng container sau khi chạy. CI trên GitHub chưa được chạy trong tác vụ local này. Với diff có base hợp lệ, thay đổi code phải đi kèm docs tính năng, kiến trúc hoặc hướng dẫn phát triển. Thay đổi trong module đã đặt tên yêu cầu cập nhật đúng trang tính năng.
 
 `scripts/check_repository.py` kiểm tra file nền tảng, liên kết Markdown nội bộ đến file, metadata cơ bản của hai skill, mã yêu cầu/coverage và hệ số chấm điểm. Không truy cập web để kiểm tra link ngoài; không xác minh anchor heading, chất lượng giải thích hoặc hành vi ứng dụng. Review của người/agent vẫn cần kiểm tra độ đúng và đủ của nội dung.
 
@@ -44,11 +151,11 @@ Kiểm thử công cụ dùng repo tạm để kiểm tra cả trường hợp �
 
 ## Thứ tự triển khai
 
-Đây là kế hoạch, chưa có phần nào được làm. Mỗi lát cắt là một luồng chạy được từ giao diện tới CSDL và có cách kiểm chứng riêng.
+Khung môi trường đã có; các lát cắt nghiệp vụ bên dưới vẫn là kế hoạch. Mỗi lát cắt là một luồng chạy được từ giao diện tới CSDL và có cách kiểm chứng riêng.
 
 | Thứ tự | Lát cắt | Tính năng | Cần có trước | Kịch bản chứng minh |
 | --- | --- | --- | --- | --- |
-| 0 | Khung ứng dụng | — | Node 26 LTS, Docker | Lệnh thật trong trang này; CI chạy kiểm thử ứng dụng |
+| 0 | Khung ứng dụng | — | Node 26 LTS, Docker | Môi trường và smoke test đã chạy local; còn guard phiên/quyền khi bắt đầu lát cắt 1; CI đã cấu hình, chưa có kết quả GitHub |
 | 1 | Tài khoản và kiểm duyệt nhà vườn | `auth`, phần đăng ký và duyệt của `artisans`, tải ảnh minh chứng | 0 | Phần lõi của KB-05; xem [luồng đầu tiên](#luong-dau-tien) |
 | 2 | Báo giá, phương án, đơn hàng, giao hàng | `quotations`, `orders` | 1; phân loại hoa và sản phẩm đang hiển thị, ban đầu lấy từ dữ liệu khởi tạo | KB-03, KB-04, KB-06 |
 | 3 | Sản phẩm, lô, nhật ký, QR | `catalog`, `traceability`, phần ảnh còn lại | 1 | KB-02 |
@@ -62,7 +169,7 @@ Sau lát cắt 1, các lát cắt 2, 3 và 4–5 không phụ thuộc nhau về 
 
 ### Bước 0: dựng khung ứng dụng
 
-Việc cần làm, theo [kiến trúc](architecture.md):
+Phần môi trường đã làm: npm workspaces, phiên bản ghim, PostgreSQL riêng cho phát triển/kiểm thử, `.env.example`, migration nền tảng, lỗi/DTO, fetch, router, lint/test/build và cấu hình CI. **Còn guard phiên/quyền và cơ chế chống giả mạo ở backend** trước endpoint ghi đầu tiên, sẽ làm cùng lát cắt 1. Checklist mục tiêu của bước 0 theo [kiến trúc](architecture.md):
 
 1. Kiểm tra các điểm tương thích ở mục 2.3 của kiến trúc bằng tài liệu của đúng phiên bản, rồi ghim phiên bản.
 2. Tạo npm workspace với `apps/web` (React, Vite) và `apps/api` (NestJS, TypeORM); commit lockfile.
@@ -70,7 +177,7 @@ Việc cần làm, theo [kiến trúc](architecture.md):
 4. Dựng các phần dùng chung mà mọi tính năng cần: định dạng lỗi (KT-02), guard phiên và quyền (KT-03, KT-04), kiểm tra dữ liệu (KT-05), lớp `fetch` dùng chung và định tuyến có trang “không tìm thấy” ở frontend.
 5. Thêm lint, kiểm thử đơn vị, kiểm thử tích hợp và build vào CI.
 
-Bước 0 xong khi một người mới clone repo làm theo trang này thì chạy được web, API và bộ kiểm thử; các lệnh đó được ghi vào đây, vào `apps/web/README.md` và `apps/api/README.md`; CI chạy xanh.
+Môi trường local và bộ kiểm thử nền tảng đã chạy theo lệnh ở đầu trang. Chỉ coi trọn bước 0 hoàn thành khi có guard phiên/quyền và kết quả CI GitHub xanh; chưa dùng kết quả local thay cho bằng chứng CI.
 
 <a id="luong-dau-tien"></a>
 

@@ -10,7 +10,19 @@ vBloom là triển lãm số cho một làng nghề truyền thống: giới thi
 
 ## Trạng thái hiện tại
 
-Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, đặc tả yêu cầu phần mềm (SRS 1.1), tài liệu tính năng, hai skill và kiểm tra chất lượng tài liệu. Stack đã chọn ngày 14/11/2026: React và Vite cho frontend, NestJS và TypeORM trên PostgreSQL cho backend, toàn bộ bằng TypeScript; lý do và quy ước kỹ thuật nằm ở [kiến trúc](docs/architecture.md). **Chưa có ứng dụng chạy được và chưa có lệnh chạy.** Các trang tính năng hiện mô tả phạm vi và thiết kế cần làm, không phải chức năng đã hoàn thành.
+Repo đã có đề bài, SRS 1.1 và **môi trường phát triển chạy được**: React/Vite, NestJS ESM, PostgreSQL/TypeORM, TypeScript và npm workspaces. Đã có migration nền tảng, trang kiểm tra web → API → CSDL, lint, kiểm thử và cấu hình CI. **Chưa triển khai chức năng nghiệp vụ**; các trang tính năng vẫn mô tả phạm vi và thiết kế cần làm.
+
+Cần Node **26.13.1**, npm **11.20.0** và Docker có Compose. Sau khi clone, từ gốc repo và khi chưa có `.env`:
+
+```bash
+cp .env.example .env
+npm ci
+npm run db:up
+npm run db:migrate
+npm run dev
+```
+
+Mở **http://127.0.0.1:5173**. Trên máy hiện tại, Node 26 đã được cài riêng; cách kích hoạt terminal và toàn bộ lệnh kiểm tra ở [hướng dẫn phát triển](docs/development.md). Không dùng Node 25 có sẵn cho workspace này.
 
 ## Bắt đầu
 
@@ -18,7 +30,7 @@ Repo đã có khung tổ chức, đề bài, yêu cầu nghiệm thu, đặc t�
 2. Đối chiếu [tiêu chí chấm điểm](docs/grading.md) và [mức hoàn thành](docs/coverage.md).
 3. Đọc mục 12 của SRS: các dòng “Giả định nghiệp vụ” và “Cần xác nhận” là những điểm nhóm cần cho ý kiến sớm.
 4. Đọc [kiến trúc](docs/architecture.md) để biết stack và quy ước kỹ thuật.
-5. Làm theo [hướng dẫn phát triển](docs/development.md): dựng khung ứng dụng, rồi luồng đầu tiên là tài khoản và kiểm duyệt nhà vườn.
+5. Làm theo [hướng dẫn phát triển](docs/development.md): chạy môi trường đã có, hoàn thiện guard phiên/quyền rồi làm luồng tài khoản và kiểm duyệt nhà vườn.
 
 ## Tổ chức code
 
@@ -47,4 +59,4 @@ python scripts/check_repository.py
 python -m unittest discover -s scripts/tests -v
 ```
 
-Đây là kiểm tra cấu trúc và tài liệu, chưa chứng minh ứng dụng đạt tiêu chí chấm điểm. Lệnh chạy web, API, build và test ứng dụng sẽ được thêm khi dựng khung ứng dụng.
+Đây là kiểm tra cấu trúc và tài liệu. Kiểm tra ứng dụng bằng `npm run check`; kiểm thử trình duyệt bằng `npm run test:e2e` sau khi cài Chromium theo hướng dẫn phát triển. Các kiểm tra hiện tại chỉ chứng minh nền tảng, chưa chứng minh nghiệp vụ đạt tiêu chí chấm điểm.

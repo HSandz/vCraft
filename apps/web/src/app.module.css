@@ -1,0 +1,73 @@
+.layout {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+.header,
+.footer {
+  padding: 1.5rem clamp(1.25rem, 5vw, 5rem);
+}
+.header {
+  border-bottom: 1px solid #d4dbd0;
+}
+.brand {
+  font-size: 1.5rem;
+  font-weight: 750;
+  text-decoration: none;
+}
+.brand span {
+  font-size: 0.9rem;
+  font-weight: 500;
+  margin-left: 0.8rem;
+}
+.main {
+  width: min(100%, 64rem);
+  padding: clamp(3rem, 8vw, 7rem) 1.5rem;
+  margin: auto;
+}
+.eyebrow {
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  color: #54694c;
+}
+.main h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.1rem, 6vw, 4.2rem);
+  line-height: 1.16;
+  font-weight: 400;
+  max-width: 15ch;
+}
+.intro {
+  max-width: 65ch;
+  color: #4e6054;
+}
+.status {
+  margin-top: 2.5rem;
+  padding: clamp(1.2rem, 4vw, 2rem);
+  border: 1px solid #cbd5c5;
+  border-radius: 0.5rem;
+  background: #fffef8;
+}
+.status h2 {
+  font-size: 1.1rem;
+}
+.status button {
+  border: none;
+  border-radius: 0.25rem;
+  background: #235b43;
+  color: #fff;
+  padding: 0.7rem 1.2rem;
+}
+.status button:hover {
+  background: #174630;
+}
+.success {
+  color: #235b43;
+}
+.error {
+  color: #a13828;
+}
+.footer {
+  font-size: 0.85rem;
+  color: #54694c;
+}

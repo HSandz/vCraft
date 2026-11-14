@@ -18,7 +18,7 @@
 
 ## Tổ chức và triển khai
 
-- Stack và quy ước kỹ thuật (KT-…) đã chọn ghi tại `docs/architecture.md`; chưa có khung ứng dụng. Dùng đúng stack đó, không đổi công nghệ khi chưa ghi quyết định mới vào kiến trúc. Không bịa lệnh chạy, endpoint, schema hoặc đường dẫn triển khai chưa tồn tại.
+- Stack và quy ước kỹ thuật (KT-…) đã chọn ghi tại `docs/architecture.md`; khung môi trường đã có, tính năng nghiệp vụ chưa triển khai. Dùng đúng stack đó, không đổi công nghệ khi chưa ghi quyết định mới vào kiến trúc. Không bịa lệnh chạy, endpoint, schema hoặc đường dẫn triển khai chưa tồn tại.
 - Thứ tự triển khai và luồng làm đầu tiên nằm ở `docs/development.md`.
 - Tổ chức theo tính năng; frontend tại `apps/web/src/features/`, backend tại `apps/api/src/modules/`. Giữ tên tính năng thống nhất với docs.
 - Tách giao diện, xử lý nghiệp vụ và truy cập dữ liệu. Chọn mức trừu tượng vừa đủ, tái sử dụng quy ước hiện có trước khi thêm thư viện hoặc lớp mới.

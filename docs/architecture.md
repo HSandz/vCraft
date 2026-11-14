@@ -2,9 +2,9 @@
 
 ## Trạng thái
 
-Repo chưa có code ứng dụng, manifest hay lockfile. Ngày 14/11/2026 đã chọn stack và các quy ước kỹ thuật dưới đây để phiên sau dựng khung ứng dụng và làm luồng đầu tiên theo [hướng dẫn phát triển](development.md).
+Ngày 14/11/2026 đã dựng môi trường local và khung React/Vite → NestJS ESM → PostgreSQL/TypeORM, có manifest, lockfile, migration nền tảng và kiểm thử ứng dụng. Chưa triển khai nghiệp vụ. Lệnh cài đặt, chạy và kết quả kiểm tra ở [hướng dẫn phát triển](development.md).
 
-Tên công nghệ ở trang này là lựa chọn đã chốt. Phiên bản ghim, lệnh chạy, endpoint và schema chỉ được ghi vào docs sau khi tồn tại trong repo.
+Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim trong các manifest và lockfile; mục 2.3 phân biệt phiên bản đã dùng với ghi chú tương thích.
 
 ## Mục lục
 
@@ -32,7 +32,7 @@ Tên công nghệ ở trang này là lựa chọn đã chốt. Phiên bản ghim
 | Xác thực và phiên | Đã chọn 14/11/2026 | Phiên lưu ở máy chủ, cookie HttpOnly; không dùng JWT |
 | Ảnh, bản đồ, QR | Đã chọn 14/11/2026 | sharp ở backend; Leaflet với nền OpenStreetMap; gói `qrcode` |
 | Kiểm thử | Đã chọn 14/11/2026 | Kiểm thử đơn vị và tích hợp trên PostgreSQL thật; Playwright cho E2E ở mức Nên |
-| CI | Đã có cho khung repo | Kiểm tra cấu trúc và docs; chưa kiểm tra ứng dụng |
+| CI | Đã cấu hình cho repo và ứng dụng | Kiểm tra docs, lint, kiểu, unit, tích hợp PostgreSQL, build và Chromium; chưa có kết quả chạy GitHub |
 | Môi trường triển khai và demo | Chưa chọn | Xem [mục 6](#can-xac-nhan) |
 
 <a id="stack"></a>
@@ -73,25 +73,26 @@ Tên công nghệ ở trang này là lựa chọn đã chốt. Phiên bản ghim
 | Laravel hoặc Spring Boot | Đáp ứng được các tiêu chí, nhưng tách ngôn ngữ giữa frontend và backend. Chỉ nên đổi nếu nhóm thạo hơn hẳn; xem [mục 6](#can-xac-nhan) |
 | Thư viện giao diện dựng sẵn | Ngược định hướng CSS của ghi chú |
 
-### 2.3 Phiên bản quan sát ngày 14/11/2026
+### 2.3 Phiên bản ghim và tương thích đã kiểm tra
 
-Các con số dưới đây lấy từ npm registry, nodejs.org và tài liệu chính thức vào ngày ghi, để phiên scaffold biết đang nhắm tới dòng nào. Phiên bản thực dùng là phiên bản trong lockfile sau khi scaffold.
+Phiên bản trong [manifest gốc](../package.json), [web](../apps/web/package.json), [API](../apps/api/package.json) và [lockfile](../package-lock.json) được cài thực tế ngày 14/11/2026:
 
-| Thành phần | Bản mới nhất quan sát được | Ghi chú |
-| --- | --- | --- |
-| Node.js | 26 LTS (24 LTS vẫn được hỗ trợ) | Máy đang dùng để soạn tài liệu có Node 25.5.0, một dòng lẻ không phải LTS và không còn bản phát hành mới. Công cụ sinh mã của NestJS CLI 12 yêu cầu Node 22.22.3+, 24.15+ hoặc 26+, nên phải cài Node 26 LTS trước khi scaffold |
-| NestJS | 12.5 | Các gói lõi phát hành dạng ESM; dự án ESM dùng Vitest mặc định |
-| TypeScript | 7.0 | NestJS CLI 12 ghim TypeScript 6.0; dùng 6.0 cho cả hai ứng dụng để chỉ có một phiên bản trong repo |
-| TypeORM | 1.1 | `@nestjs/typeorm` 12 khai báo hỗ trợ dòng 1.x |
-| PostgreSQL | 18 | |
-| React, React Router, Vite | 19.3, 8.5, 8.3 | React Router nhập từ gói `react-router` |
-| TanStack Query, Leaflet, sharp, qrcode, argon2 | 5.x, 1.9, 0.35, 1.5, 0.45 | |
+| Thành phần | Phiên bản |
+| --- | --- |
+| Node.js / npm | 26.13.1 LTS / 11.20.0 |
+| TypeScript | 6.0.3 dùng chung, tương thích `typescript-eslint` (<6.1); chưa dùng TypeScript 7 |
+| NestJS / adapter TypeORM | 12.5.0 / 12.0.3 |
+| TypeORM / PostgreSQL | 1.1.3 / 18.7 (image ghim digest) |
+| React / React Router / Vite | 19.3.1 / 8.5.1 / 8.3.8 |
+| TanStack Query / Leaflet | 5.107.1 / 1.9.4 |
+| sharp / qrcode / argon2 | 0.35.5 / 1.5.4 / 0.45.2 |
+| Vitest / Playwright | 5.1.0 / 1.65.1 |
 
-Phiên scaffold phải kiểm tra bằng tài liệu của đúng phiên bản, vì đây đều là các dòng mới:
+NestJS và TypeORM chạy ESM, biên dịch bằng `tsc` với `NodeNext`, decorator và `emitDecoratorMetadata`. Test API chạy trên JavaScript đã biên dịch để giữ metadata đúng như runtime; không dùng bộ biến đổi TypeScript làm mất metadata. TypeORM CLI cũng dùng DataSource đã biên dịch; chưa cần `ts-node` hay Nest CLI để phát triển.
 
-- Dự án NestJS dạng ESM chạy được với TypeORM (decorator và metadata). Nếu vướng, dùng dạng CommonJS và ghi lại lý do.
-- Cú pháp khóa bi quan, cột phiên bản và công cụ migration của TypeORM 1.x.
-- Bộ chạy kiểm thử mặc định mà NestJS CLI sinh ra; dùng chung một bộ cho cả hai ứng dụng nếu được.
+Đã kiểm tra kết nối PostgreSQL, repository, migration chạy lại/hoàn tác và rollback giao dịch. Cú pháp `pessimistic_write` đã đối chiếu [tài liệu TypeORM 1.1.1](https://github.com/typeorm/typeorm/blob/1.1.1/docs/docs/query-builder/1-select-query-builder.md); **chưa kiểm chứng khóa, cột phiên bản hay cạnh tranh nghiệp vụ bằng test** vì chưa có báo giá/hồ sơ. Không lấy kiểm tra môi trường làm bằng chứng QUO-03.
+
+Node 25 có sẵn trên máy không được dùng cho workspace. Node 26 được cài riêng trong thư mục người dùng, không thay cấu hình shell toàn cục. Các thành viên khác dùng dòng Node ghi ở `.nvmrc` và `npm ci` để tái hiện.
 
 <a id="to-chuc"></a>
 
@@ -137,7 +138,7 @@ Mẫu thiết kế sẽ thực sự có trong code, để giải thích ở tiê
 
 ## 4. Quy ước kỹ thuật
 
-Đây là thiết kế đã chốt, **chưa triển khai**. Khi có code, trang tính năng ghi endpoint và schema thật; nếu thực tế buộc phải khác, sửa mục tương ứng ở đây.
+Đây là thiết kế đã chốt. Khung môi trường đã có KT-01 (proxy dev và phục vụ SPA production local), một phần KT-02/KT-05 (lỗi/DTO), KT-09 (UTC), KT-12 (migration, repository nền tảng) và KT-13 (cấu hình hiện dùng). KT-03/KT-04 về phiên và quyền cùng các quy tắc nghiệp vụ còn chưa triển khai. Phần hiện có được giải thích trong hướng dẫn phát triển; khi có tính năng, trang tương ứng ghi endpoint/schema thật.
 
 ### KT-01. Một địa chỉ gốc, hai ứng dụng
 
@@ -280,3 +281,9 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 - **Quyết định**: trạng thái từng mục QĐ-01 đến QĐ-24 tại [mục 12 của SRS](srs.md#quyet-dinh). Bản 1.1 bổ sung so với 1.0: điều kiện BQL lập phương án (QĐ-20), cách kết thúc đơn khi một hộ không giao được (QĐ-21), quyền của nhà vườn trước khi được duyệt (QĐ-22), quy ước ngày và hạn (QĐ-23), thời điểm hai bên thấy liên hệ của nhau (QĐ-24), và việc yêu cầu với đơn hàng dùng chung một trạng thái luồng.
 - **Ai quyết định**: như mục trên. Các dòng “Giả định nghiệp vụ” và “Cần xác nhận” chưa phải quyết định của nhóm.
+
+### Môi trường phát triển và dependency (14/11/2026, theo yêu cầu khởi tạo môi trường)
+
+- **Quyết định**: npm workspaces ESM, phiên bản ở mục 2.3; PostgreSQL phát triển có volume và PostgreSQL kiểm thử riêng dùng tmpfs trong Compose, đều chỉ mở cổng loopback. Migration đầu tạo dấu phiên bản schema, không tự đặt bảng nghiệp vụ.
+- **Lý do**: kiểm chứng decorator/metadata và TypeORM trên đúng runtime trước khi làm tính năng; kiểm thử rollback/hoàn tác không ảnh hưởng dữ liệu phát triển. Chưa cần môi trường triển khai công khai để làm việc local.
+- **Ảnh hưởng**: các lệnh thật và cấu hình CI ở hướng dẫn phát triển; các trang tính năng vẫn chưa triển khai. Phiên và quyền sẽ được dựng với luồng đầu tiên, trước khi thêm API ghi nghiệp vụ.
