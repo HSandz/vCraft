@@ -1,13 +1,30 @@
 # Kiểm thử ứng dụng
 
-**Trạng thái: chưa có kiểm thử ứng dụng vì chưa có ứng dụng.**
+**Đã có kiểm thử môi trường, chưa có kiểm thử nghiệp vụ.** Các kết quả này kiểm chứng nền tảng và dependency, không thay bằng chứng cho tài khoản, báo giá, đơn hàng, ảnh hay QR theo lô.
 
-- `integration/`: kiểm tra các thành phần làm việc cùng nhau, chẳng hạn quyền + nghiệp vụ + CSDL. Theo [kiến trúc](../docs/architecture.md), kiểm thử này gọi HTTP vào API chạy trên PostgreSQL thật, gồm cả kiểm thử đồng thời gửi hai yêu cầu song song.
-- `e2e/`: kiểm tra người dùng thao tác qua trình duyệt và nhận kết quả từ hệ thống thực; dự kiến dùng Playwright, ở mức Nên.
-- Unit test đặt cạnh module.
+Từ gốc repo, kích hoạt Node theo [hướng dẫn phát triển](../docs/development.md), dùng `.env` local và khởi động hai CSDL bằng `npm run db:up`:
 
-Nếu công cụ kiểm thử của NestJS buộc kiểm thử tích hợp phải nằm trong `apps/api`, phiên dựng khung ứng dụng ghi vị trí thật vào đây và vào hướng dẫn phát triển.
+```bash
+npm test
+npm run test:integration
+npm run db:migrate
+npx playwright install chromium
+npm run test:e2e
+```
 
-Ưu tiên luồng báo giá, phân bổ nhiều hộ, chuyển trạng thái, quyền/chủ sở hữu, upload và truy xuất QR theo lô (sản phẩm cùng lô dùng chung QR, trang truy xuất hiển thị đúng nhật ký/ảnh của lô). Đối chiếu [yêu cầu](../docs/requirements.md) và ghi bằng chứng thực tế vào [coverage](../docs/coverage.md).
+`npm run check` gồm lint, định dạng, kiểu, unit, tích hợp và build. Chromium có thể cần thư viện hệ thống trên Linux mới; CI dùng `npx playwright install --with-deps chromium`.
 
-Kiểm thử công cụ khung repo nằm riêng tại `scripts/tests/`, không phải bằng chứng rằng nghiệp vụ ứng dụng đã chạy đúng. Khi bổ sung test ứng dụng, cập nhật lệnh trong [hướng dẫn phát triển](../docs/development.md) và CI.
+| Vị trí | Kiểm tra |
+| --- | --- |
+| [API cạnh code](../apps/api/src/common/http.spec.ts) và các file `.spec.ts` khác trong `apps/api/src` | Cấu hình, DTO 422, trường lạ, lỗi 404/500 không lộ nội bộ; argon2id, sharp, QR hoạt động trên runtime thật |
+| [Web cạnh fetch](../apps/web/src/lib/api.test.ts) | Header ghi, cookie cùng địa chỉ gốc, lỗi theo trường, lỗi proxy và 204 |
+| [integration/environment.test.mjs](integration/environment.test.mjs) | HTTP vào NestJS trên PostgreSQL riêng: repository/schema, migration lặp/đảo, rollback, 503 khi thiếu schema và JSON 404 |
+| [e2e/environment.spec.ts](e2e/environment.spec.ts) | Chromium với API/CSDL thật: readiness, thử lại tại chỗ, URL trực tiếp/404, không tràn ngang ở desktop và 360 px; mô phỏng lỗi mạng bằng cách chặn request health |
+
+API dùng `tsc` biên dịch trước Vitest để giữ decorator metadata như production. [vitest.config.ts](../vitest.config.ts) chạy API đã biên dịch và test web; [cấu hình tích hợp](../vitest.integration.config.ts) chạy riêng theo thứ tự file. Không chạy nhiều tiến trình integration vào cùng CSDL: test có đảo migration. `TEST_DATABASE_URL` bắt buộc trỏ tên CSDL kết thúc `_test` và khác URL phát triển; container kiểm thử có dữ liệu tạm, khác volume phát triển.
+
+[Playwright](../playwright.config.ts) tự chạy API production local ở cổng 3100 và đóng sau kiểm thử; web và API cùng địa chỉ gốc. CSDL phát triển phải đã migrate; các ca E2E hiện chỉ đọc dữ liệu nền tảng. Viewport mobile là Chromium thu nhỏ, chưa phải kiểm tra điện thoại thật hoặc Safari/Firefox.
+
+Không dùng controller hoặc dữ liệu thử nghiệm để thay chức năng. Kiểm thử quyền/chủ sở hữu, khóa và phiên bản cạnh tranh, nhiều hộ cùng nhận đơn, validation nghiệp vụ, upload và truy xuất lô sẽ được thêm cùng từng lát cắt. Kiểm thử QR hiện chỉ chứng minh thư viện sinh được PNG, chưa giải mã QR hoặc xác minh nội dung đúng lô.
+
+Công cụ kiểm tra repo nằm ở `scripts/tests/`. Chạy riêng bằng `python scripts/check_repository.py` và `python -m unittest discover -s scripts/tests -v`; đây là bằng chứng về cấu trúc/docs, không phải nghiệp vụ. Cập nhật [coverage](../docs/coverage.md) khi có bằng chứng đáp ứng yêu cầu.
