@@ -1,6 +1,6 @@
 # Tài liệu vBloom
 
-Repo đã có SRS 1.1, stack và khung môi trường chạy được; các tính năng nghiệp vụ chưa triển khai. Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
+Repo đã có SRS 1.1, stack và khung môi trường chạy được; backend nghiệp vụ đã có; frontend đã reset về khung môi trường và chưa triển khai lại; mức đáp ứng và hạn chế còn lại ở [coverage](coverage.md). Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
 
 ## Tìm đúng tài liệu
 

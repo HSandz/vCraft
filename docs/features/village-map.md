@@ -1,45 +1,31 @@
 # Bản đồ làng nghề
 
-## Trạng thái và mục đích
+## Trạng thái và phạm vi
 
-**Chưa triển khai.** Yêu cầu liên quan: MAP-01, MAP-02. Nội dung dưới là phạm vi/luồng dự kiến từ đề và định hướng kỹ thuật của repo; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
-Giúp khách tìm xưởng và biết xưởng nào mở cửa cho tham quan hoặc trải nghiệm.
+## Cách sử dụng và luồng dữ liệu hiện tại
 
-**Đặc tả nghiệp vụ:** [SRS mục 7.7](../srs.md#village-map) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+Nhà vườn gọi API cập nhật vị trí/lịch. Backend kiểm tra tọa độ, xác nhận khi ngoài khu vực và giờ đóng sau giờ mở, lưu vào hồ sơ. `GET /api/map/artisans` chỉ trả nhà vườn hoạt động, đủ hồ sơ và có tọa độ; trạng thái tham quan tính khi đọc theo UTC+7. Leaflet và màn hình chọn vị trí chưa được triển khai lại.
 
-## Người sử dụng và thao tác dự kiến
+## Frontend
 
-Buyer/Tourist mở bản đồ và chọn ghim để xem tóm tắt hộ/xưởng.
+Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
 
-## Luồng hoạt động dự kiến
+## Backend
 
-Khách mở bản đồ, frontend lấy dữ liệu các xưởng và tạo ghim. Chọn ghim sẽ thấy thông tin hộ và khả năng tham quan tại thời điểm được hiển thị.
+| Endpoint | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET /api/map/artisans[?category=]` | công khai | Chỉ nhà vườn Hoạt động, `publicReady`, có tọa độ; trả vị trí, trạng thái tham quan, hoạt động, lưu ý |
+| `PUT /api/artisans/me/location {lat,lng,confirmOutside?}` | nhà vườn Hoạt động | Vĩ độ −90…90, kinh độ −180…180 (422 theo trường); ngoài khu vực → `409 LOCATION_OUTSIDE_AREA` trừ khi `confirmOutside` |
+| `PUT /api/artisans/me/visit` | nhà vườn Hoạt động | Lịch 7 ngày, hoạt động trong danh sách cố định |
 
-## Frontend cần giải thích khi triển khai
+Khu vực làng hoa là hình tròn bán kính 4 km quanh 21,07°B 105,73°Đ (ước lượng theo QĐ-15, cần nhóm kiểm lại). Dữ liệu tham quan nằm trong `artisan_profiles` (xem [artisans](artisans.md)).
 
-Tích hợp Leaflet; hiển thị ghim theo tọa độ, popup tóm tắt và thông tin mở cửa. Xử lý lỗi tải bản đồ, thiếu vị trí hoặc chưa có xưởng.
+## Cách kiểm tra và kết quả
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và các phản hồi UI thực tế; giải thích cho người dùng lẫn người bảo trì.
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Tọa độ sai/ngoài khu vực, lịch, tạm ngưng, vai trò và điều kiện công khai; unit test kiểm các mốc giờ mở/đóng. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-## Backend và dữ liệu cần giải thích khi triển khai
+## Hạn chế và phần tiếp theo
 
-Cung cấp dữ liệu vị trí và thông tin được phép công bố; kiểm tra tính hợp lệ của tọa độ khi có thao tác cập nhật. Trạng thái mở cửa được tính lúc đọc từ lịch tuần và công tắc tạm ngưng do nhà vườn khai (QĐ-11), không lưu thành một trường riêng.
-
-Hộ/xưởng, latitude, longitude và thông tin mở cửa; tránh lưu thông tin hồ sơ trùng với module artisans.
-
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
-
-## Cách kiểm tra dự kiến và kết quả
-
-Kiểm tra tọa độ/ghim đúng, popup đúng hộ, hiển thị mở cửa, màn hình nhỏ và lỗi dịch vụ bản đồ. Dữ liệu tọa độ demo phải được đánh dấu.
-
-**Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
-
-## Quyết định và điểm còn mở
-
-Đã chốt tại mục 12 của SRS: trạng thái mở cửa tính từ lịch tuần do nhà vườn khai, kèm công tắc tạm ngưng (QĐ-11). Đã chốt ở [kiến trúc](../architecture.md#stack): dùng Leaflet trực tiếp với nền OpenStreetMap, không cần khóa API; trạng thái tham quan được tính lúc đọc theo giờ Việt Nam, không lưu (KT-08).
-
-Còn mở, cần nhóm xác nhận: ranh giới khu vực làng hoa và tọa độ demo theo thực tế (QĐ-15, không chặn triển khai).
-
-Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
+Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Bán kính khu vực đang dùng là giả định QĐ-15. Chưa có nền bản đồ/popup, danh sách dự phòng hoặc kiểm tra điện thoại ở frontend hiện tại.

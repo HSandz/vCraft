@@ -2,7 +2,7 @@
 
 ## Trạng thái và môi trường
 
-Đã có môi trường phát triển và khung chạy React/Vite → NestJS → PostgreSQL, kiểm tra ngày 14/11/2026. Trang `/` chỉ kiểm tra kết nối; **chưa có tính năng nghiệp vụ, tài khoản hay dữ liệu demo**. Đây là phần nền tảng của bước 0; guard phiên/quyền và lưu trữ ảnh sẽ được xây dựng khi làm luồng tài khoản.
+Ngày 15/11/2026: backend nghiệp vụ NestJS/PostgreSQL đã có và được kiểm tra; frontend đã reset về khung React/Vite ban đầu, chỉ kiểm tra kết nối và URL không tồn tại. Chưa triển khai lại màn hình nghiệp vụ. Xem [kết quả](#ket-qua), [coverage](coverage.md) và [docs tính năng](features/README.md).
 
 | Công cụ | Phiên bản / điều kiện |
 | --- | --- |
@@ -24,7 +24,28 @@ npm run db:up
 npm run dev
 ```
 
-Máy này đã có dependency, `.env` riêng và migration. Mở **http://127.0.0.1:5173**; API riêng ở **http://127.0.0.1:3000/api/health**. Nút “Kiểm tra lại” gọi API tại chỗ. Dừng web/API bằng Ctrl+C; `npm run db:down` dừng hai CSDL nhưng giữ volume phát triển.
+Máy này đã có dependency, `.env` riêng, migration và dữ liệu demo. Mở **http://127.0.0.1:5173** (Vite chuyển `/api` sang API ở cổng 3000). Dừng web/API bằng Ctrl+C; `npm run db:down` dừng hai CSDL nhưng giữ volume phát triển.
+
+<a id="demo"></a>
+
+### Dữ liệu demo và cách trình diễn
+
+```bash
+npm run db:migrate
+npm run db:seed:demo            # BQL + phân loại + dữ liệu demo (từ chối nếu đã nạp)
+npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh rồi dựng lại demo
+npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
+```
+
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; chưa có giao diện hiển thị dữ liệu demo. Tên người, nhà vườn, số điện thoại đều hư cấu; ảnh là 29 ảnh có giấy phép từ Wikimedia Commons ([apps/api/seed-assets/credits.json](../apps/api/seed-assets/credits.json)), dùng lại cho nhiều sản phẩm. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+
+| Vai trò | Tài khoản (đuôi `@demo.vbloom.example`) |
+| --- | --- |
+| Khách mua | `khachmua1`, `khachmua2` |
+| Nhà vườn Hoạt động | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
+| Nhà vườn Chờ duyệt / Bị từ chối / Tạm khóa | `vuonhoamoi`, `hoavuonpho`, `vuonhongxua` |
+
+Nội dung: 200 sản phẩm (8 nhà vườn mỗi hộ 24 + 8 của hộ bị khóa), 189 lô đã công bố và 9 lô trọng tâm (6 công bố có 4–6 mốc, 2 lô `TT-2611-0001/0002` cùng một sản phẩm, 1 đóng, 1 nháp, 1 thu hồi), yêu cầu báo giá ở đủ trạng thái, 6 tin cộng đồng đủ chuyên mục và hai phạm vi. Mã lô có dạng `TT-<yyMM>-<nnnn>` theo tháng chạy seed. Dữ liệu này phục vụ kiểm tra backend qua API. Các kịch bản giao diện KB-01…KB-07 cần làm lại sau khi có frontend. QR mã hóa đường dẫn `/lo/:code` theo thiết kế; hiện frontend chưa có trang truy xuất, nên chưa demo quét QR đầu cuối được.
 
 ### Dựng lại sau khi clone
 
@@ -42,7 +63,7 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 
 ### Biến môi trường và dữ liệu
 
-[.env.example](../.env.example) chỉ chứa thông tin giả cho local. `.env` thật nằm ngoài Git, không đưa token hay dữ liệu cá nhân vào đây. Mẫu chưa có biến tài khoản BQL, địa chỉ QR hay thư mục ảnh vì chưa có code sử dụng các cấu hình đó.
+[.env.example](../.env.example) chỉ chứa thông tin giả cho local. `.env` thật nằm ngoài Git, không đưa token hay dữ liệu cá nhân vào đây. Biến mới cho nghiệp vụ: tài khoản BQL, địa chỉ gốc công khai dùng ghép địa chỉ QR, thư mục ảnh.
 
 | Biến | Vai trò |
 | --- | --- |
@@ -56,7 +77,7 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 
 Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Container kiểm thử dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
 
-Cả hai container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam sẽ được triển khai ở module tương ứng.
+Cả hai container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam được triển khai ở các module.
 
 ### Migration và build
 
@@ -66,17 +87,15 @@ npm run build
 NODE_ENV=production npm start
 ```
 
-Migration chạy tường minh; `synchronize` và tự chạy migration khi API khởi động đều tắt. Migration đầu chỉ tạo `application_metadata` với dấu phiên bản schema và bảng lịch sử `migrations`, chưa tạo tài khoản hay bảng nghiệp vụ. Chạy lại không tạo dữ liệu trùng. `npm run db:revert` hoàn tác migration gần nhất, làm health báo chưa sẵn sàng nếu đảo migration nền tảng; chỉ dùng có chủ đích trên local.
+Migration chạy tường minh; `synchronize` và tự chạy migration khi API khởi động đều tắt. Migration đầu tạo `application_metadata` và bảng lịch sử `migrations`; [migration thứ hai](../apps/api/src/database/migrations/1794700000000-business-schema.ts) tạo toàn bộ bảng nghiệp vụ (sinh bằng `typeorm migration:generate`, nên là SQL của PostgreSQL; đổi hệ quản trị cần sinh lại migration). [Migration thứ ba](../apps/api/src/database/migrations/1794786400000-incomplete-quotation-drafts.ts) cho phép các trường nghiệp vụ của nháp là null, đồng thời buộc đầy đủ khi `sentAt` có giá trị. Hoàn tác migration này từ chối nếu còn nháp thiếu dữ liệu, không tự xóa nháp. Chạy lại không tạo dữ liệu trùng. `npm run db:revert` hoàn tác migration gần nhất, làm health báo chưa sẵn sàng nếu đảo migration nền tảng; chỉ dùng có chủ đích trên local.
 
 Bản build web ở `apps/web/dist`, API ở `apps/api/dist`. Chế độ production của API phục vụ bản build web cùng địa chỉ gốc và SPA cho URL màn hình; URL `/api` không tồn tại vẫn trả JSON 404. Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hình triển khai công khai/HTTPS. `npm run dev:api` và `npm run dev:web` chạy riêng từng ứng dụng khi cần.
 
-## Luồng nền tảng hiện có
+## Luồng nền tảng
 
-[Trang môi trường](../apps/web/src/app.tsx) dùng React Router chế độ Data và TanStack Query gọi [lớp fetch chung](../apps/web/src/lib/api.ts). Vite chuyển `/api/health` sang NestJS khi phát triển; bản production gọi cùng địa chỉ gốc. [HealthController](../apps/api/src/infrastructure/health.controller.ts) đọc dấu schema qua TypeORM repository rồi trả `200 {"status":"ok","database":"ready"}`. Không có dữ liệu nghiệp vụ được ghi bởi thao tác này. Thiếu schema trả 503; UI hiển thị lỗi và cho thử lại, nút bị vô hiệu khi tải. Không có trạng thái danh sách rỗng vì endpoint này không trả danh sách.
+[app.tsx](../apps/web/src/app.tsx) hiện chỉ khai báo trang khung kiểm tra kết nối và trang không tìm thấy. [Lớp fetch](../apps/web/src/lib/api.ts) giữ hợp đồng JSON cho khung; chưa có quản lý phiên, form nghiệp vụ, upload hoặc bộ giao diện chung. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc.
 
-[Cấu hình API](../apps/api/src/config.ts) đọc `.env` từ gốc repo, kiểm tra URL/port trước khi chạy. [Khởi tạo API](../apps/api/src/app.ts) lắp TypeORM, Helmet, tiền tố `/api`, pipe DTO và filter lỗi toàn cục. [Hợp đồng lỗi](../apps/api/src/common/http.ts) trả `code`, thông báo tiếng Việt và `fields` nếu có; không đưa stack hay chi tiết CSDL vào phản hồi. Pipe từ chối trường lạ bằng 422. Bộ kiểm thử dùng controller riêng để xác minh pipe; controller thử nghiệm không được đăng ký trong ứng dụng thật.
-
-**Chưa có xác thực, phiên, guard quyền, endpoint ghi nghiệp vụ, chính sách upload hoặc seed BQL.** Header `X-vCraft-Request: 1` đã được lớp fetch gắn cho lệnh ghi, nhưng kiểm tra header ở backend phải được bổ sung cùng các endpoint ghi đầu tiên. Không dùng trang health công khai làm bằng chứng đạt SEC-01. Thư viện Leaflet, QR, sharp và argon2 đã cài, không đồng nghĩa các tính năng đó đã triển khai.
+[Cấu hình API](../apps/api/src/config.ts) đọc `.env`, kiểm tra trước khi chạy. [Khởi tạo API](../apps/api/src/app.ts) lắp TypeORM, Helmet (CSP chỉ mở thêm nguồn ảnh nền OpenStreetMap), tiền tố `/api`, `AuthGuard` toàn cục (mặc định bắt đăng nhập và tài khoản Hoạt động), pipe DTO (từ chối trường lạ bằng 422) và filter lỗi. [Hợp đồng lỗi](../apps/api/src/common/http.ts): `code`, thông báo tiếng Việt, `fields` nếu có, `current` khi xung đột (409); không lộ stack hay chi tiết CSDL. Mỗi tính năng là một module trong `apps/api/src/modules/`; `Clock` được tiêm để kiểm thử đặt được thời gian. `GET /api/health` công khai và `GET /api/health/meta` cho biết đang chạy dữ liệu demo.
 
 ## Kiểm tra ứng dụng
 
@@ -95,25 +114,27 @@ Trên Linux mới chưa có thư viện hệ thống của Chromium, dùng `npx 
 | --- | --- |
 | `npm run lint` / `npm run format:check` | ESLint và Prettier; `npm run format` định dạng code/cấu hình ứng dụng |
 | `npm run typecheck` | Kiểu TypeScript của hai workspace |
-| `npm test` | Vitest: cấu hình, lỗi HTTP/DTO, lớp fetch, băm argon2id, sharp và QR |
-| `npm run test:integration` | Biên dịch API rồi gọi HTTP trên PostgreSQL kiểm thử thật: readiness, migration lặp/đảo ngược, rollback và JSON 404 |
+| `npm test` | Vitest: quy tắc thuần của từng module, cấu hình, lỗi HTTP/DTO, lớp fetch, chuyển đổi dữ liệu nhập, argon2id, sharp và QR |
+| `npm run test:integration` | Biên dịch API rồi gọi HTTP trên PostgreSQL kiểm thử thật: quyền, kiểm duyệt, ảnh, truy xuất, báo giá/đơn/đồng thời, bản đồ, tin, migration |
+| `npm run db:seed`, `npm run db:seed:demo` | Tài khoản BQL, phân loại, dữ liệu demo (xem [mục demo](#dữ-liệu-demo-và-cách-trình-diễn)) |
 | `npm run build` | Biên dịch TypeScript API và tạo bản production web |
 | `npm run check` | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại |
-| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100; Chromium desktop và viewport 360 px |
+| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100; Chromium desktop và viewport 360 px. Cần CSDL phát triển đã migrate; không cần seed demo. Chỉ kiểm tra khung kết nối/URL/lỗi mạng, chưa có E2E nghiệp vụ |
 
-E2E dùng CSDL phát triển đã migrate, chỉ đọc readiness. Kiểm thử tích hợp dùng CSDL riêng, có đảo migration trong lúc chạy; không chạy nhiều phiên integration trên cùng CSDL. Không dùng tài khoản production cho kiểm thử. Xem vị trí và giới hạn kiểm tra tại [tests/README.md](../tests/README.md).
+E2E chỉ đọc health trên CSDL phát triển, không tạo dữ liệu nghiệp vụ. Kiểm thử tích hợp dùng CSDL riêng, có đảo migration trong `environment.test.mjs` và dựng dữ liệu bằng API; không chạy nhiều phiên integration cùng CSDL. Không dùng tài khoản production cho kiểm thử. Xem [tests/README.md](../tests/README.md).
 
 Dependency phát triển có override hẹp `@typescript-eslint/typescript-estree → minimatch 11.0.8` trong manifest gốc để tránh advisory [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) của bản 10.x mà parser đang khai báo. Kiểm tra lại lint và audit khi nâng parser để có thể bỏ override. npm cho phép script cài đặt đúng bản `argon2@0.45.2` trong `allowScripts`; không mở toàn bộ script dependency.
 
-### Kết quả đã chạy ngày 14/11/2026
+<a id="ket-qua"></a>
 
-- Cài mới từ lockfile bằng `npm ci`: thành công; `npm audit`: 0 lỗ hổng tại thời điểm kiểm tra.
-- `npm run check`: lint, định dạng, TypeScript và build thành công; Vitest 9 ca, tích hợp PostgreSQL 4 ca đều qua.
-- `npm run test:e2e`: 6 ca qua trên Chromium desktop và viewport 360 px, gồm trạng thái tải/lỗi/thử lại, kết nối thật, URL trực tiếp và 404.
-- Chạy dev thực tế: proxy `/api/health` trả dữ liệu PostgreSQL sẵn sàng; đã xem giao diện 360 px, kiểm tra focus bàn phím có viền.
-- `python scripts/check_repository.py` và 11 kiểm thử công cụ repo: qua. Chưa chạy workflow trên GitHub; chưa kiểm chứng Firefox/Safari hoặc chức năng nghiệp vụ.
+### Kết quả đã chạy ngày 15/11/2026
 
-Build web hiện có cảnh báo chunk JavaScript khoảng 568 kB (175 kB gzip). Build vẫn thành công; chưa tối ưu chia gói theo màn hình. Cảnh báo này không phải kết quả đo hiệu năng các tính năng tương lai, và không tăng ngưỡng cảnh báo để che đi.
+- `npm run check`: **qua** (lint, định dạng, TypeScript, **25 unit test / 8 file**, **51 ca tích hợp / 5 file**, build), gồm hồi quy nháp thiếu trường, phiên bản bắt buộc, phương án chưa gửi, dữ liệu đơn theo vai trò, upload cạnh tranh đóng/thu hồi và xóa ảnh đồng thời.
+- `npm run test:e2e`: chỉ còn smoke test khung trong [environment.spec.ts](../tests/e2e/environment.spec.ts); **6 ca qua** trên Chromium desktop và viewport 360 px.
+- `python scripts/check_repository.py`: qua; `python -m unittest discover -s scripts/tests -v`: **11 ca qua**. Công cụ không chứng minh nghiệp vụ đạt toàn tiêu chí.
+- Seed demo: qua trên CSDL tạm riêng, xác nhận **200 sản phẩm**, sau đó xóa đúng CSDL/thư mục ảnh tạm. Không reset dữ liệu phát triển.
+- `npm run db:migrate`: qua trên CSDL phát triển, giữ dữ liệu hiện có. Build web khung còn cảnh báo gói JavaScript khoảng 568 kB (174,5 kB gzip); giữ nguyên cấu hình cảnh báo, chưa tối ưu frontend.
+- Chưa kiểm tra frontend nghiệp vụ (đã reset), HTTPS, camera QR/tem thật, bản đồ trên điện thoại, hiệu năng/Lighthouse hoặc hệ quản trị thứ hai. CI GitHub có cấu hình nhưng chưa có kết quả của commit mới ở thời điểm kiểm tra local.
 
 ## Quy trình một tác vụ
 
@@ -151,7 +172,7 @@ Kiểm thử công cụ dùng repo tạm để kiểm tra cả trường hợp �
 
 ## Thứ tự triển khai
 
-Khung môi trường đã có; các lát cắt nghiệp vụ bên dưới vẫn là kế hoạch. Mỗi lát cắt là một luồng chạy được từ giao diện tới CSDL và có cách kiểm chứng riêng.
+Backend của các lát cắt đã có; frontend còn chờ triển khai lại. Bảng dưới là thứ tự phụ thuộc cho tác vụ tiếp theo, chưa phải bằng chứng nghiệm thu giao diện.
 
 | Thứ tự | Lát cắt | Tính năng | Cần có trước | Kịch bản chứng minh |
 | --- | --- | --- | --- | --- |
@@ -165,67 +186,13 @@ Khung môi trường đã có; các lát cắt nghiệp vụ bên dưới vẫn 
 
 Sau lát cắt 1, các lát cắt 2, 3 và 4–5 không phụ thuộc nhau về giao diện, nên ba thành viên làm song song được. Điểm chung cần thống nhất sớm là thực thể phân loại hoa và sản phẩm: lát cắt 2 cần chúng để tìm nhà vườn phù hợp (QĐ-02), lát cắt 3 mới làm màn hình quản lý. Lát cắt 2 đi trước vì luồng báo giá chiếm phần lớn rủi ro nghiệp vụ và là nơi thể hiện yêu cầu khóa bản ghi của Đề §4.2.
 
-## Phiên triển khai đầu tiên
+## Phạm vi tiếp tục
 
-### Bước 0: dựng khung ứng dụng
-
-Phần môi trường đã làm: npm workspaces, phiên bản ghim, PostgreSQL riêng cho phát triển/kiểm thử, `.env.example`, migration nền tảng, lỗi/DTO, fetch, router, lint/test/build và cấu hình CI. **Còn guard phiên/quyền và cơ chế chống giả mạo ở backend** trước endpoint ghi đầu tiên, sẽ làm cùng lát cắt 1. Checklist mục tiêu của bước 0 theo [kiến trúc](architecture.md):
-
-1. Kiểm tra các điểm tương thích ở mục 2.3 của kiến trúc bằng tài liệu của đúng phiên bản, rồi ghim phiên bản.
-2. Tạo npm workspace với `apps/web` (React, Vite) và `apps/api` (NestJS, TypeORM); commit lockfile.
-3. Cấu hình PostgreSQL cho phát triển và cho kiểm thử, `.env.example`, migration đầu tiên.
-4. Dựng các phần dùng chung mà mọi tính năng cần: định dạng lỗi (KT-02), guard phiên và quyền (KT-03, KT-04), kiểm tra dữ liệu (KT-05), lớp `fetch` dùng chung và định tuyến có trang “không tìm thấy” ở frontend.
-5. Thêm lint, kiểm thử đơn vị, kiểm thử tích hợp và build vào CI.
-
-Môi trường local và bộ kiểm thử nền tảng đã chạy theo lệnh ở đầu trang. Chỉ coi trọn bước 0 hoàn thành khi có guard phiên/quyền và kết quả CI GitHub xanh; chưa dùng kết quả local thay cho bằng chứng CI.
-
-<a id="luong-dau-tien"></a>
-
-### Bước 1: luồng đầu tiên — tài khoản và kiểm duyệt nhà vườn
-
-**Vì sao làm luồng này trước.** Mọi luồng khác cần tài khoản của ba vai trò và nhà vườn đã được duyệt. Luồng này nhỏ nhưng đi qua mọi lớp và dùng gần hết các quy ước kỹ thuật: phiên, quyền theo vai trò và theo trạng thái tài khoản, máy trạng thái, khóa và số phiên bản khi hai BQL cùng duyệt, kiểm tra dữ liệu hai phía, tải ảnh riêng tư, định tuyến có quay lại sau đăng nhập, gọi API JSON không tải lại trang. Quy ước nào sai sẽ lộ ra khi sửa còn rẻ.
-
-**Phạm vi**, theo [SRS mục 7.1](srs.md#auth) và [7.2](srs.md#artisans):
-
-- Khách mua đăng ký và đăng nhập được ngay.
-- Hộ đăng ký nhà vườn kèm một đến năm ảnh minh chứng; tài khoản ở Chờ duyệt.
-- Đăng nhập, đăng xuất, phiên hết hạn; mở URL cần đăng nhập thì được đưa tới trang đăng nhập rồi quay lại.
-- Nhà vườn chưa được duyệt thấy trạng thái hồ sơ, lý do từ chối, sửa phần đăng ký và nộp lại; mọi chức năng nhà vườn khác bị từ chối.
-- BQL, tạo từ dữ liệu khởi tạo, xem danh sách chờ duyệt, xem hồ sơ và minh chứng, duyệt hoặc từ chối kèm lý do, tạm khóa và mở khóa.
-- Một trang tổng quan chỉ dành cho nhà vườn Hoạt động, để kiểm chứng quyền thay đổi ngay sau khi duyệt.
-
-**Chưa làm ở bước này**: phần công khai của hồ sơ, bản đồ, sản phẩm; đổi mật khẩu, chặn đăng nhập sai nhiều lần, BQL tạo trực tiếp tài khoản (các mục Nên); thông báo.
-
-**Cách kiểm chứng.** Cả ba phần dưới đây phải có trước khi coi luồng là xong.
-
-1. *Kiểm thử tích hợp tự động*, gọi HTTP vào API chạy trên PostgreSQL thật:
-
-   | Tiêu chí trong SRS | Điều kiểm thử phải chứng minh |
-   | --- | --- |
-   | NT-SEC-01-1, NT-SEC-01-2 | Đăng ký rồi đăng nhập được; email trùng khác kiểu chữ bị từ chối tại trường email; CSDL không có mật khẩu dạng rõ, hai tài khoản cùng mật khẩu có giá trị lưu khác nhau; không phản hồi nào chứa mật khẩu hay giá trị băm |
-   | NT-SEC-01-3, NT-SEC-01-5 | Chưa đăng nhập gọi thao tác ghi nhận 401; khách mua và nhà vườn gọi thao tác duyệt nhận 403; dữ liệu không đổi |
-   | NT-SEC-01-7, NT-SEC-01-8 | Cookie cũ bị từ chối sau khi đăng xuất; tài khoản bị tạm khóa nhận 401 ở yêu cầu kế tiếp và không đăng nhập lại được |
-   | NT-SEC-01-10, NT-ADM-01-1, NT-ADM-01-2 | Nhà vườn Chờ duyệt và Bị từ chối bị 403 ở trang tổng quan nhà vườn nhưng sửa được phần đăng ký; sau khi duyệt, cùng phiên đó vào được trang tổng quan |
-   | NT-ADM-01-3, NT-ADM-01-4 | Từ chối thiếu lý do nhận 422; có lý do thì hộ thấy đúng lý do, nộp lại và hồ sơ quay về danh sách chờ |
-   | NT-ADM-01-5, QT-HS-04 | Hai yêu cầu duyệt và từ chối gửi song song cho cùng một hồ sơ: đúng một yêu cầu thành công, yêu cầu kia nhận 409. Quyết định dựa trên bản hồ sơ cũ sau khi hộ vừa sửa nhận 409 |
-   | NT-ART-01-5 | Ảnh minh chứng không đọc được khi chưa đăng nhập, bằng tài khoản khách mua hay nhà vườn khác; BQL và chính hộ đọc được |
-   | QT-ANH-02 | Tệp không phải ảnh được đổi đuôi thành `.jpg` bị từ chối khi đăng ký và không tạo tài khoản |
-   | KT-03 | Yêu cầu ghi thiếu header chống giả mạo bị từ chối |
-
-2. *Thao tác tay trên trình duyệt*, theo phần lõi của KB-05: hộ đăng ký kèm ảnh; đăng nhập và thấy “Chờ duyệt”; BQL từ chối kèm lý do; hộ thấy lý do, sửa, nộp lại; BQL duyệt; hộ vào được trang tổng quan nhà vườn. Trong lúc làm, quan sát thêm:
-
-   - Công cụ mạng của trình duyệt cho thấy yêu cầu tới API, phản hồi JSON và không có lần tải lại tài liệu trang (NT-TEC-01-1).
-   - Nhập sai từng trường thì lỗi hiện tại trường đó; dữ liệu đã nhập được giữ (NT-TEC-03-1).
-   - Dán URL trang quản lý khi chưa đăng nhập thì tới trang đăng nhập và quay lại đúng trang sau khi đăng nhập (NT-SEC-01-9); URL sai hiện trang “không tìm thấy” trong giao diện chung (NT-TEC-04-4).
-   - Tải lại trang ở từng bước vẫn thấy cùng dữ liệu (QT-CH-03); các màn hình dùng được ở chiều rộng 360 px.
-
-3. *Tài liệu*: [auth](features/auth.md) và [artisans](features/artisans.md) ghi endpoint, dữ liệu và kết quả kiểm tra thật; [coverage](coverage.md) chuyển SEC-01 và ADM-01 sang “Đang làm” kèm đường dẫn kiểm thử.
-
-Một số tiêu chí của SEC-01 chỉ kiểm chứng được khi có tính năng khác: NT-SEC-01-4 và NT-SEC-01-6 cần sản phẩm, chào giá và yêu cầu báo giá; NT-ADM-01-6 cần trang công khai. Không đánh dấu SEC-01 hay ADM-01 là đã kiểm tra sau bước này.
+Theo yêu cầu hiện tại, dừng ở khung frontend; không tự triển khai lại màn hình. Agent frontend sau này đọc [SRS](srs.md), [kiến trúc](architecture.md) và hợp đồng ở từng [trang tính năng](features/README.md), rồi dựng và kiểm chứng từng luồng. Không thay API bằng dữ liệu mock hoặc state chỉ trong trình duyệt.
 
 ### Việc cần nhớ khi thêm ứng dụng
 
 - Khai báo biến môi trường trong `.env.example` bằng giá trị mẫu; giữ `.env` thật ngoài Git.
-- Tài khoản demo dùng dữ liệu giả; không đưa mật khẩu thật của người dùng vào docs.
+- Tài khoản demo dùng dữ liệu giả và mật khẩu mẫu công khai trong docs; không dùng cho môi trường công khai. Thêm entity thì sinh migration mới, đăng ký ở `database/options.ts` và `database/entities.ts`.
 - Kiểm thử đơn vị nằm cạnh module; vị trí kiểm thử tích hợp và E2E theo [tests/README.md](../tests/README.md).
 - Cập nhật docs tính năng về frontend, backend và đường đi của dữ liệu ngay trong cùng tác vụ.

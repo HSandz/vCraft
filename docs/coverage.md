@@ -1,41 +1,40 @@
 # Đối chiếu yêu cầu và mức hoàn thành
 
-Các tính năng nghiệp vụ hiện **chưa triển khai**. Khung môi trường đã chạy và kiểm tra local: một số yêu cầu kỹ thuật ở mức Đang làm; OVR-03 và ORG-02 có quyết định về chủ đề/stack. “Chưa làm” cũng áp dụng cho yêu cầu tổ chức/được cho phép chưa có bằng chứng xác nhận từ nhóm; đây không phải khẳng định nhóm thiếu thành viên hoặc buổi thi chưa có lịch.
+Ngày 15/11/2026: backend nghiệp vụ hiện có và kiểm thử tích hợp PostgreSQL thật đã chạy; frontend đã reset về khung và chưa triển khai lại. Không tính kết quả E2E frontend cũ vào mức hoàn thành hiện tại. Bảng giữ nguyên mã yêu cầu và tiêu chí; không tự chấm đạt toàn tiêu chí của giảng viên.
 
-Tiêu chí nghiệm thu chi tiết của từng mã (NT-…) và kịch bản đầu cuối (KB-…) nằm trong [SRS](srs.md); dùng chúng làm căn cứ khi ghi bằng chứng. Cập nhật dòng liên quan khi mức đáp ứng thay đổi, không ghi lịch sử từng tác vụ. Ghi đường dẫn code thật, test hoặc kịch bản và kết quả đã chạy. Chỉ ghi “Đã kiểm tra” khi có bằng chứng phù hợp; không lấy CI tài liệu làm bằng chứng chức năng.
+Tiêu chí NT-… và kịch bản KB-… ở [SRS](srs.md). Kết quả chạy tập trung ở [development](development.md#ket-qua); mỗi [trang tính năng](features/README.md) giải thích hợp đồng API và giới hạn.
 
 | Mã | Docs tính năng | Tiêu chí | Code | Bằng chứng kiểm tra/demo | Trạng thái |
 | --- | --- | --- | --- | --- | --- |
-| ORG-01 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| ORG-02 | [Kiến trúc](architecture.md) | G05 | [Workspace](../package.json), [lockfile](../package-lock.json) | Phiên bản ghim và lệnh chạy thật tại [development](development.md), đã chạy trước code tính năng (NT-ORG-02-1) | Đã đối chiếu |
-| ORG-03 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| OVR-01 | [catalog](features/catalog.md) | G01,G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
-| OVR-02 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| OVR-03 | [Kiến trúc](architecture.md), [SRS](srs.md) | G01,G03 | Chưa có | Chủ đề làng hoa Tây Tựu được xác nhận ngày 14/11/2026; chưa có sản phẩm thể hiện | Đã đối chiếu |
-| ART-01 | [artisans](features/artisans.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
-| ART-02 | [catalog](features/catalog.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| TRC-01 | [traceability](features/traceability.md) | G01,G03 | Chưa có | Chưa kiểm tra nhật ký và ảnh đúng từng lô | Chưa làm |
-| TRC-02 | [traceability](features/traceability.md) | G01,G08 | Chưa có | Chưa kiểm tra QR chung trong lô và mở đúng trang lô | Chưa làm |
-| BUY-01 | [catalog](features/catalog.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
-| BUY-02 | [quotations](features/quotations.md) | G01,G06 | Chưa có | Chưa kiểm tra | Chưa làm |
-| QUO-01 | [quotations](features/quotations.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| QUO-02 | [quotations](features/quotations.md) | G01,G05 | Chưa có | Chưa kiểm tra | Chưa làm |
-| QUO-03 | [quotations](features/quotations.md) | G01,G07 | Chưa có | Chưa kiểm tra | Chưa làm |
-| ORD-01 | [orders](features/orders.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| ADM-01 | [artisans](features/artisans.md) | G01,G07 | Chưa có | Chưa kiểm tra | Chưa làm |
-| ADM-02 | [community](features/community.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
-| MAP-01 | [village-map](features/village-map.md) | G01,G02 | Chưa có | Chưa kiểm tra | Chưa làm |
-| MAP-02 | [village-map](features/village-map.md) | G01 | Chưa có | Chưa kiểm tra | Chưa làm |
-| UI-01 | [catalog](features/catalog.md) | G02,G03 | Chưa có | Chưa kiểm tra | Chưa làm |
-| UI-02 | [catalog](features/catalog.md) | G03,G05 | Chưa có | Chưa kiểm tra | Chưa làm |
-| MED-01 | [catalog](features/catalog.md) | G01,G04 | Chưa có | Chưa kiểm tra | Chưa làm |
-| TEC-01 | [Kiến trúc](architecture.md) | G04 | [fetch](../apps/web/src/lib/api.ts), [health](../apps/api/src/infrastructure/health.controller.ts) | E2E nền tảng gọi API JSON và thử lại tại chỗ; chưa có năm nhóm thao tác nghiệp vụ; [cách tái hiện](development.md) | Đang làm |
-| TEC-02 | [Kiến trúc](architecture.md) | G05 | [API](../apps/api/src/app.ts), [ESLint](../eslint.config.mjs) | Đã có module/DI, lint, định dạng, TypeScript; chưa có luồng ghi hay mẫu nghiệp vụ để nghiệm thu đủ; [cách tái hiện](development.md) | Đang làm |
-| TEC-03 | [Kiến trúc](architecture.md) | G06 | [Pipe DTO](../apps/api/src/common/http.ts) | Kiểm thử HTTP từ chối trường lạ và trả 422 theo trường; chưa có form/validation nghiệp vụ; [cách tái hiện](development.md) | Đang làm |
-| SEC-01 | [auth](features/auth.md) | G07 | Chưa có | Chưa kiểm tra | Chưa làm |
-| TEC-04 | [Kiến trúc](architecture.md) | G08 | [Router](../apps/web/src/app.tsx), [SPA](../apps/api/src/app.ts) | E2E mở URL sai trực tiếp, trang 404 có lối về; chưa có URL tính năng và bộ lọc; [cách tái hiện](development.md) | Đang làm |
-| TEC-05 | [Kiến trúc](architecture.md) | G09 | [Entity](../apps/api/src/database/metadata.entity.ts), [migration](../apps/api/src/database/options.ts) | Tích hợp PostgreSQL kiểm tra repository, migration và rollback; chưa có thực thể nghiệp vụ hoặc hệ quản trị thứ hai; [cách tái hiện](development.md) | Đang làm |
-
+| ORG-01 | [Kiến trúc](architecture.md) | G01 | Chưa có | Chưa có xác nhận tổ chức nhóm. | Chưa làm |
+| ORG-02 | [Kiến trúc](architecture.md) | G05 | [Workspace](../package.json), [lockfile](../package-lock.json) | Stack ghim; kiểm tra local tại [development](development.md#ket-qua). | Đã đối chiếu |
+| ORG-03 | [Kiến trúc](architecture.md), [development](development.md#demo) | G01 | [Seed demo](../apps/api/src/database/seed/demo.ts) | Có dữ liệu demo backend; chưa có UI hoặc buổi demo được xác nhận. | Đang làm |
+| OVR-01 | [catalog](features/catalog.md) | G01,G02,G03 | [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts) | API lọc, quyền sở hữu, điều kiện hiển thị, ảnh: catalog-traceability; chưa có triển lãm/giao diện danh mục. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| OVR-02 | [orders](features/orders.md) | G01 | [orders.service.ts](../apps/api/src/modules/orders/orders.service.ts) | quotations-orders: đơn ba hộ tới Delivered, phương án một phần, hủy, nháp chưa gửi không lộ và danh sách đơn nhà vườn không có tổng giá trị. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| OVR-03 | [Kiến trúc](architecture.md), [SRS](srs.md) | G01,G03 | [SRS](srs.md), phân loại và seed | Đã chọn Tây Tựu; backend có nội dung theo nghề hoa, nhận diện frontend chờ làm. | Đang làm |
+| ART-01 | [artisans](features/artisans.md) | G01,G02 | [artisans.service.ts](../apps/api/src/modules/artisans/artisans.service.ts) | API đăng ký/kiểm duyệt song song, minh chứng riêng tư: auth-artisans; điều kiện công khai: community-map. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| ART-02 | [catalog](features/catalog.md) | G01 | [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts) | API lọc, quyền sở hữu, điều kiện hiển thị, ảnh: catalog-traceability; chưa có triển lãm/giao diện danh mục. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| TRC-01 | [traceability](features/traceability.md) | G01,G03 | [traceability.service.ts](../apps/api/src/modules/traceability/traceability.service.ts) | catalog-traceability: QR đúng địa chỉ lô, quyền/ngày/ảnh, upload cạnh tranh đóng/thu hồi và giữ ảnh cuối. Chưa có trang truy xuất/tem in, chưa quét điện thoại. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| TRC-02 | [traceability](features/traceability.md) | G01,G08 | [traceability.service.ts](../apps/api/src/modules/traceability/traceability.service.ts) | catalog-traceability: QR đúng địa chỉ lô, quyền/ngày/ảnh, upload cạnh tranh đóng/thu hồi và giữ ảnh cuối. Chưa có trang truy xuất/tem in, chưa quét điện thoại. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| BUY-01 | [catalog](features/catalog.md) | G01,G02 | [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts) | API lọc, quyền sở hữu, điều kiện hiển thị, ảnh: catalog-traceability; chưa có triển lãm/giao diện danh mục. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| BUY-02 | [quotations](features/quotations.md) | G01,G06 | [quotations.service.ts](../apps/api/src/modules/quotations/quotations.service.ts) | quotations-orders: nháp thiếu trường/sửa từng phần, chào giá kín, phiên bản bắt buộc, máy trạng thái, HTTP song song và rollback; TC-08 chưa thử song song riêng. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| QUO-01 | [quotations](features/quotations.md) | G01 | [quotations.service.ts](../apps/api/src/modules/quotations/quotations.service.ts) | quotations-orders: nháp thiếu trường/sửa từng phần, chào giá kín, phiên bản bắt buộc, máy trạng thái, HTTP song song và rollback; TC-08 chưa thử song song riêng. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| QUO-02 | [quotations](features/quotations.md) | G01,G05 | [quotations.service.ts](../apps/api/src/modules/quotations/quotations.service.ts) | quotations-orders: nháp thiếu trường/sửa từng phần, chào giá kín, phiên bản bắt buộc, máy trạng thái, HTTP song song và rollback; TC-08 chưa thử song song riêng. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| QUO-03 | [quotations](features/quotations.md) | G01,G07 | [quotations.service.ts](../apps/api/src/modules/quotations/quotations.service.ts) | quotations-orders: nháp thiếu trường/sửa từng phần, chào giá kín, phiên bản bắt buộc, máy trạng thái, HTTP song song và rollback; TC-08 chưa thử song song riêng. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| ORD-01 | [orders](features/orders.md) | G01 | [orders.service.ts](../apps/api/src/modules/orders/orders.service.ts) | quotations-orders: đơn ba hộ tới Delivered, phương án một phần, hủy, nháp chưa gửi không lộ và danh sách đơn nhà vườn không có tổng giá trị. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| ADM-01 | [artisans](features/artisans.md) | G01,G07 | [artisans.service.ts](../apps/api/src/modules/artisans/artisans.service.ts) | API đăng ký/kiểm duyệt song song, minh chứng riêng tư: auth-artisans; điều kiện công khai: community-map. Chưa có UI. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| ADM-02 | [community](features/community.md) | G01,G02 | [community.service.ts](../apps/api/src/modules/community/community.service.ts) | community-map: quyền nội bộ/công khai, trạng thái, ghim, thời gian. Chưa có UI đọc/soạn hoặc kiểm tra XSS khi render. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| MAP-01 | [village-map](features/village-map.md) | G01,G02 | [village-map.service.ts](../apps/api/src/modules/village-map/village-map.service.ts) | community-map và visit-status: vị trí, lịch, giờ Việt Nam, tạm ngưng, quyền. Chưa có Leaflet/popup/danh sách dự phòng. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| MAP-02 | [village-map](features/village-map.md) | G01 | [village-map.service.ts](../apps/api/src/modules/village-map/village-map.service.ts) | community-map và visit-status: vị trí, lịch, giờ Việt Nam, tạm ngưng, quyền. Chưa có Leaflet/popup/danh sách dự phòng. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| UI-01 | [catalog](features/catalog.md) | G02,G03 | [Khung web](../apps/web/src/app.tsx) | Smoke chỉ kiểm khung kết nối; chưa có bố cục/thao tác nghiệp vụ. | Chưa làm |
+| UI-02 | [catalog](features/catalog.md) | G03,G05 | [CSS khung](../apps/web/src/app.module.css) | CSS tự viết ở khung; nhận diện nghiệp vụ chưa triển khai lại. | Đang làm |
+| MED-01 | [catalog](features/catalog.md) | G01,G04 | [media.service.ts](../apps/api/src/modules/media/media.service.ts) | catalog-traceability: resize, tệp lỗi, riêng tư, kết quả một phần và khóa ảnh mốc. Chưa có UI upload hoặc đo tải 200 sản phẩm. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| TEC-01 | [Kiến trúc](architecture.md) | G04 | [Fetch khung](../apps/web/src/lib/api.ts) | Smoke kiểm health/thử lại không tải tài liệu; chưa có cập nhật từng phần của màn hình nghiệp vụ. | Đang làm |
+| TEC-02 | [Kiến trúc](architecture.md) | G05 | [Modules](../apps/api/src/modules/), [features](../apps/web/src/features/) | Backend controller/service/entity và quy tắc thuần; frontend features còn trống. | Đang làm |
+| TEC-03 | [Kiến trúc](architecture.md) | G06 | [DTO và lỗi](../apps/api/src/common/http.ts) | API từ chối dữ liệu sai bằng 422 theo trường; nháp lưu thiếu trường, gửi kiểm đầy đủ. Chưa có form/gợi ý frontend. | Đang làm |
+| SEC-01 | [auth](features/auth.md) | G07 | [auth.guard.ts](../apps/api/src/modules/auth/auth.guard.ts) | auth-artisans: phiên máy chủ, CSRF, vai trò/trạng thái, đổi mật khẩu/hủy phiên. Chưa có UI đăng nhập/tài khoản hoặc HTTPS. | Đang làm (backend có kiểm thử; thiếu frontend) |
+| TEC-04 | [Kiến trúc](architecture.md) | G08 | [Router khung](../apps/web/src/app.tsx), [SPA API](../apps/api/src/app.ts) | Smoke mở trực tiếp/404/thử lại; chưa có URL màn hình nghiệp vụ hoặc quay lại sau đăng nhập. | Đang làm |
+| TEC-05 | [Kiến trúc](architecture.md) | G09 | [Entity](../apps/api/src/database/entities.ts), [modules](../apps/api/src/modules/) | TypeORM repository/QueryBuilder; SQL schema trong migration. Chưa kiểm hệ quản trị thứ hai, chưa có khóa ngoại. | Đã triển khai, chưa kiểm tra đủ |
 ## Trạng thái thống nhất
 
-Dùng: Chưa làm; Đang làm; Đã triển khai, chưa kiểm tra; Đã kiểm tra. Với hạng mục cho phép/khuyến nghị, ghi “Đã đối chiếu” kèm quyết định thực tế thay vì giả vờ đó là chức năng chạy được.
+Dùng: Chưa làm; Đang làm; Đã triển khai, chưa kiểm tra (đủ); Đã kiểm tra. Với hạng mục cho phép/khuyến nghị, ghi “Đã đối chiếu” kèm quyết định thực tế thay vì giả vờ đó là chức năng chạy được.

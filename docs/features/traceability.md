@@ -1,58 +1,37 @@
 # Nhật ký sản xuất và QR theo lô
 
-## Trạng thái và mục đích
+## Trạng thái và phạm vi
 
-**Chưa triển khai.** Yêu cầu liên quan: TRC-01, TRC-02. Nội dung dưới là phạm vi/luồng dự kiến theo mục 4.1 của [đề gốc hiện tại](../assignment/original.md), đã đối chiếu ngày 01/11/2026; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (TRC-01, TRC-02; [SRS](../srs.md)). Lô hoa, mốc có ảnh, công bố/đóng, QR PNG và API truy xuất công khai, thu hồi/khôi phục. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
-Cho khách kiểm chứng câu chuyện và quá trình sản xuất của một lô thông qua mốc thời gian, ảnh và QR. **Lô sản phẩm là đơn vị truy xuất:** mỗi lô có nhật ký và QR; các sản phẩm cùng lô dùng chung QR của lô. Quét mã mở trang kể toàn bộ quá trình làm ra lô đó từ ngày đầu tiên.
+## Cách sử dụng và luồng dữ liệu hiện tại
 
-**Đặc tả nghiệp vụ:** [SRS mục 7.4](../srs.md#traceability) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/batches/:id/milestones`. Backend kiểm tra chủ lô/ngày/ảnh, xử lý ảnh trước giao dịch, sau đó khóa dòng lô và kiểm tra lại trạng thái trước khi ghi mốc + ảnh. Đóng/thu hồi và mọi thao tác sửa lô/mốc/ảnh mốc cùng dùng khóa này. Upload đang xử lý gặp lô vừa đóng/thu hồi nhận 409, không ghi thêm mốc/ảnh. `requestKey` được kiểm tra lại trong khóa để gửi lặp không tạo trùng. QR của mọi sản phẩm cùng lô giống nhau; `GET /api/trace/:code` trả đúng nhật ký lô.
 
-## Người sử dụng và thao tác dự kiến
+## Frontend
 
-Hộ/nghệ nhân cập nhật quá trình sản xuất của lô mình được phép quản lý. Buyer và Tourist quét QR trên sản phẩm để xem câu chuyện, các mốc và ảnh của lô tương ứng. Người xem cần nhận biết mình đang xem lô nào, thay vì chỉ thấy một trang sản phẩm chung không xác định lô.
+Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
 
-## Luồng hoạt động dự kiến
+## Backend
 
-Ví dụ với làng hoa Tây Tựu: lô A là một lứa cúc, gồm nhiều bó hoa được trồng và thu hoạch cùng đợt. Nhà vườn ghi ngày làm đất, xuống giống, chăm sóc, thu hoạch và ảnh thành phẩm cho lô A. QR của lô A được dùng trên mọi bó hoa trong lô. Khách quét mã trên bó bất kỳ trong lô A sẽ đến cùng trang truy xuất lô A và thấy đúng nhật ký đó.
+| Endpoint | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET /api/trace/:code` | công khai | 404 với mã riêng `BATCH_NOT_FOUND`/`BATCH_NOT_PUBLISHED`/`BATCH_REVOKED` |
+| `GET/POST /api/my/batches`, `GET/PUT/DELETE …/:id`, `POST …/:id/publish|close` | nhà vườn, của mình | Bảng chuyển trạng thái ở [batch-rules.ts](../../apps/api/src/modules/traceability/batch-rules.ts) |
+| `POST/PUT/DELETE …/:id/milestones…` | nhà vườn, của mình | Thêm mốc bắt buộc ảnh |
+| `GET /api/my/batches/:id/qr.png?size=&download=1` | chủ lô | PNG sinh theo yêu cầu bằng gói `qrcode` |
+| `GET /api/admin/batches`, `POST …/:id/revoke|restore` | BQL | Thu hồi cần lý do; lô công khai cuối của sản phẩm bị thu hồi thì sản phẩm tự Tạm ẩn |
 
-Theo định hướng triển khai, frontend lấy dữ liệu từ backend cho lô được URL xác định; backend đọc nhật ký và ảnh gắn lô, trả về dữ liệu, rồi frontend hiển thị theo thời gian. Nếu có lô B, nội dung truy xuất của B phải được tách khỏi A. Đây là luồng cần triển khai và kiểm tra, không phải mô tả code đã tồn tại.
+QR mã hóa `PUBLIC_BASE_URL + /lo/ + mã lô` ([traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts)); vì chỉ phụ thuộc mã lô — không đổi suốt vòng đời — nên đổi tên lứa/sản phẩm/nhà vườn không làm hỏng tem đã in (QT-TX-06, QT-URL-05). Trạng thái lô đổi qua bảng chuyển tiếp (artisan: Nháp→Đã công bố→Đã đóng; BQL: →Bị thu hồi, khôi phục về trạng thái trước), có khóa dòng khi chuyển và lịch sử trong `status_history`.
 
-## Frontend cần giải thích khi triển khai
+## Dữ liệu và ràng buộc
 
-- Màn hình/ngữ cảnh chọn lô khi nghệ nhân cập nhật nhật ký; cách hiển thị mốc, ảnh và phản hồi lưu/lỗi.
-- Cách hiển thị hoặc nhận QR của lô và cách sản phẩm trong danh mục liên kết tới lô tương ứng.
-- Trang truy xuất dễ đọc trên điện thoại: nhận biết lô, xem câu chuyện, mốc thời gian và ảnh chứng minh từ đầu đến thành phẩm.
-- Nguồn dữ liệu, request và trạng thái tải/rỗng/lỗi/lô không tồn tại. Khi đổi lô đang xem, phải hiển thị dữ liệu đúng lô, không giữ nhầm nhật ký của lô trước.
+`batches` (`code` duy nhất, một sản phẩm và một nhà vườn mỗi lô, `contentUpdatedAt`), `milestones` (ràng buộc duy nhất `(batchId, requestKey)` cho việc gửi lặp), ảnh mốc `ownerType = 'milestone'` (mỗi mốc luôn giữ ≥ 1 ảnh; xóa ảnh cuối bị 422). Lô, đơn hàng và phần phân bổ là ba khái niệm khác nhau; phần phân bổ chỉ **liên kết** với lô đã công bố ([orders](orders.md)).
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và phản hồi UI thực tế; giải thích cho cả người sử dụng và người bảo trì.
+## Cách kiểm tra và kết quả
 
-## Backend và dữ liệu cần giải thích khi triển khai
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [catalog-traceability.test.mjs](../../tests/integration/catalog-traceability.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Ngày/ảnh/quyền, QR đúng địa chỉ lô, gửi lặp, đóng/thu hồi và upload có hàng rào kiểm thử xác định; xóa hai ảnh đồng thời vẫn giữ ít nhất một ảnh. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-Backend cần lưu mốc thời gian và ảnh gắn lô, kiểm tra quyền cập nhật đúng hộ/lô và cung cấp đúng nội dung truy xuất. QR có thể được sinh ở frontend hoặc backend theo đề; URL trong mã phải dẫn tới đúng lô, không sinh bắt buộc một QR riêng cho từng sản phẩm trong cùng lô.
+## Hạn chế và phần tiếp theo
 
-Các khái niệm cần phân biệt là sản phẩm/danh mục, lô sản xuất, mốc sản xuất và ảnh. Nhật ký và QR gắn lô. Quan hệ đã chốt theo QĐ-05: một sản phẩm có nhiều lô, mỗi lô thuộc đúng một sản phẩm và một nhà vườn, phần phân bổ của đơn hàng liên kết tùy chọn với lô; không mặc định một lô chính là một đơn hàng hoặc một phần phân bổ. Schema cụ thể chưa có. Đề không buộc phải bổ sung số serial riêng cho từng sản phẩm vật lý.
-
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; giải thích backend bảo đảm liên kết đúng lô và quyền truy cập thế nào. Không trình bày schema hoặc đường dẫn API dự kiến như đã triển khai.
-
-## Cách kiểm tra dự kiến và kết quả
-
-| Tình huống | Kết quả cần kiểm tra |
-| --- | --- |
-| Nhiều sản phẩm trong lô A | Dùng chung QR của lô A, quét dẫn tới cùng trang truy xuất lô A |
-| Quét QR lô A và lô B | Hiển thị đúng mốc/ảnh của từng lô, không lẫn dữ liệu |
-| Xem nhật ký một lô | Có câu chuyện và toàn bộ các mốc/ảnh được ghi nhận từ ngày đầu tiên |
-| Người không có quyền sửa nhật ký lô | Backend từ chối, không thay đổi dữ liệu; frontend thông báo phù hợp |
-| Lô/URL không tồn tại hoặc lỗi tải | Phản hồi rõ ràng, không hiển thị nhầm lô khác |
-
-Dùng thiết bị hoặc trình đọc QR thực khi đã có ứng dụng. Các tình huống kiểm tra trên là cách nhóm chứng minh yêu cầu, không bổ sung nghiệp vụ vào đề.
-
-**Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
-
-## Quyết định và điểm còn mở
-
-Việc nhật ký và QR theo lô do đề quy định. Đã chốt tại mục 12 của SRS: một sản phẩm nhiều lô, mỗi lô thuộc một sản phẩm và một nhà vườn, phần phân bổ liên kết tùy chọn với lô (QĐ-05); mỗi mốc có ít nhất một ảnh, sửa được đến khi đóng lô, lô đã công bố không xóa (QĐ-06). Đã chốt ở [kiến trúc](../architecture.md#quy-uoc): QR sinh ở backend bằng gói `qrcode` theo yêu cầu và mã hóa địa chỉ tuyệt đối của trang truy xuất theo mã lô (KT-11); tem in là một trang in bằng CSS.
-
-Còn mở, cần nhóm xác nhận: bộ công đoạn gợi ý theo thực tế Tây Tựu (QĐ-15, không chặn triển khai); địa chỉ gốc công khai dùng trong QR, phụ thuộc môi trường demo. Tem demo chỉ nên in sau khi chốt địa chỉ này, vì đổi địa chỉ làm tem đã in dẫn sai chỗ.
-
-Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
+Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Hiện frontend chưa có trang đó, tem in và tra cứu; quét QR chưa tạo được luồng sử dụng hoàn chỉnh. Chưa kiểm tra camera điện thoại thật.

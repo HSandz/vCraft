@@ -11,28 +11,70 @@ import type { AppConfig } from './config.js';
 import { ApiExceptionFilter, validationPipe } from './common/http.js';
 import { ApplicationMetadata } from './database/metadata.entity.js';
 import { databaseOptions } from './database/options.js';
+import { APP_GUARD } from '@nestjs/core';
 import { HealthController } from './infrastructure/health.controller.js';
+import { CommonModule } from './common/common.module.js';
+import type { Clock } from './common/clock.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { AuthGuard } from './modules/auth/auth.guard.js';
+import { MediaModule } from './modules/media/media.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { ArtisansModule } from './modules/artisans/artisans.module.js';
+import { CatalogModule } from './modules/catalog/catalog.module.js';
+import { TraceabilityModule } from './modules/traceability/traceability.module.js';
+import { QuotationsModule } from './modules/quotations/quotations.module.js';
+import { OrdersModule } from './modules/orders/orders.module.js';
+import { VillageMapModule } from './modules/village-map/village-map.module.js';
+import { CommunityModule } from './modules/community/community.module.js';
+
+export interface AppOptions {
+  /** Đồng hồ thay thế, dùng trong kiểm thử trạng thái phụ thuộc thời gian (KT-08). */
+  clock?: Clock;
+}
 
 @Module({})
 class AppModule {
-  static register(config: AppConfig): DynamicModule {
+  static register(config: AppConfig, options: AppOptions): DynamicModule {
     return {
       module: AppModule,
       imports: [
         TypeOrmModule.forRoot({ ...databaseOptions(config.databaseUrl), retryAttempts: 1 }),
         TypeOrmModule.forFeature([ApplicationMetadata]),
+        CommonModule.register(config, options.clock),
+        AuthModule,
+        MediaModule,
+        NotificationsModule,
+        ArtisansModule,
+        CatalogModule,
+        TraceabilityModule,
+        QuotationsModule,
+        OrdersModule,
+        VillageMapModule,
+        CommunityModule,
       ],
       controllers: [HealthController],
+      // Mọi endpoint yêu cầu đăng nhập trừ khi đánh dấu @Public() (KT-04).
+      providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
     };
   }
 }
 
-export async function createApp(config: AppConfig) {
-  const app = await NestFactory.create(AppModule.register(config), {
+export async function createApp(config: AppConfig, options: AppOptions = {}) {
+  const app = await NestFactory.create(AppModule.register(config, options), {
     logger: config.nodeEnv === 'test' ? false : ['log', 'warn', 'error'],
   });
   app.setGlobalPrefix('api');
-  app.use(helmet());
+  // CSP mặc định của Helmet, chỉ mở thêm nguồn ảnh nền bản đồ OpenStreetMap (MAP-01).
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
+        },
+      },
+    }),
+  );
   app.useGlobalFilters(new ApiExceptionFilter());
   app.useGlobalPipes(validationPipe());
   app.enableShutdownHooks();

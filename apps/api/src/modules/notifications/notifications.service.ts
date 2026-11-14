@@ -1,0 +1,76 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In, IsNull } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
+import { Clock } from '../../common/clock.js';
+import { Notification } from './notification.entity.js';
+import { Account } from '../auth/account.entity.js';
+
+export interface NotificationInput {
+  type: string;
+  title: string;
+  body?: string;
+  link?: string;
+}
+
+/** Thông báo trong ứng dụng, mức Nên (SRS 7.10, QĐ-19). Ghi cùng giao dịch với sự kiện gây ra nó. */
+@Injectable()
+export class NotificationsService {
+  constructor(
+    @InjectRepository(Notification) private readonly repo: Repository<Notification>,
+    private readonly clock: Clock,
+  ) {}
+
+  async notify(
+    manager: EntityManager,
+    accountIds: string[],
+    input: NotificationInput,
+  ): Promise<void> {
+    const unique = [...new Set(accountIds)];
+    if (unique.length === 0) return;
+    await manager.getRepository(Notification).insert(
+      unique.map((accountId) => ({
+        accountId,
+        type: input.type,
+        title: input.title,
+        body: input.body ?? null,
+        link: input.link ?? null,
+      })),
+    );
+  }
+
+  async notifyAdmins(manager: EntityManager, input: NotificationInput): Promise<void> {
+    const admins = await manager.getRepository(Account).find({ where: { role: 'admin' } });
+    await this.notify(
+      manager,
+      admins.map((a) => a.id),
+      input,
+    );
+  }
+
+  async list(accountId: string, limit = 50) {
+    const [items, unread] = await Promise.all([
+      this.repo.find({ where: { accountId }, order: { createdAt: 'DESC' }, take: limit }),
+      this.repo.countBy({ accountId, readAt: IsNull() }),
+    ]);
+    return {
+      unread,
+      items: items.map((n) => ({
+        id: n.id,
+        type: n.type,
+        title: n.title,
+        body: n.body,
+        link: n.link,
+        read: n.readAt !== null,
+        createdAt: n.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async markRead(accountId: string, ids: string[] | null): Promise<void> {
+    const where = ids
+      ? { accountId, id: In(ids), readAt: IsNull() }
+      : { accountId, readAt: IsNull() };
+    await this.repo.update(where, { readAt: this.clock.now() });
+  }
+}

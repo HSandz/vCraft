@@ -1,47 +1,38 @@
 # Danh mục và sản phẩm
 
-## Trạng thái và mục đích
+## Trạng thái và phạm vi
 
-**Chưa triển khai.** Yêu cầu liên quan: OVR-01, ART-02, BUY-01, UI-01, UI-02, MED-01. Nội dung dưới là phạm vi/luồng dự kiến từ đề và định hướng kỹ thuật của repo; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (OVR-01, ART-02, BUY-01, MED-01; [SRS](../srs.md)). API danh mục hoa, lọc/tìm/sắp xếp/phân trang, quản lý sản phẩm và ảnh. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
-Tạo showroom số tập trung hình ảnh để khách tìm sản phẩm theo hộ hoặc phân loại và xem thông tin sản phẩm.
+## Cách sử dụng và luồng dữ liệu hiện tại
 
-**Đặc tả nghiệp vụ:** [SRS mục 7.3 (danh mục), 7.9 (ảnh) và 8.1 (giao diện)](../srs.md#catalog) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+Nhà vườn tạo sản phẩm Nháp qua API, tải ảnh và tạo lô có nhật ký. Lệnh hiển thị chỉ thành công khi đủ điều kiện. Khách gọi `GET /api/products` để lọc; backend loại sản phẩm Nháp/Tạm ẩn và hồ sơ chưa công khai ngay trong truy vấn. Ảnh được kiểm tra nội dung và resize tại backend; xem thêm [media](media.md).
 
-## Người sử dụng và thao tác dự kiến
+## Frontend
 
-Khách mở danh mục và xem sản phẩm; hộ đăng sản phẩm, giá và ảnh trong phạm vi của mình.
+Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
 
-## Luồng hoạt động dự kiến
+## Backend
 
-Hộ đăng sản phẩm kèm nhiều ảnh; backend xác thực và xử lý ảnh rồi lưu dữ liệu. Khách lọc danh mục theo hộ hoặc loại, mở sản phẩm rồi xem câu chuyện và truy xuất nhật ký của lô tương ứng. Khi có nhiều lô, cách hiển thị/chọn lô cần được thiết kế rõ để không lấy nhầm dữ liệu.
+| Endpoint | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET /api/home`, `/api/categories`, `/api/products`, `/api/products/:slug` | công khai | Chỉ sản phẩm Đang hiển thị của nhà vườn Hoạt động có hồ sơ công khai (QT-SP-03); `pageSize` tối đa 24 |
+| `GET/POST/PUT /api/my/products…`, `POST …/:id/show|hide`, `DELETE` | nhà vườn Hoạt động, của mình | Quyền sở hữu kiểm tra trong service |
+| `POST/PATCH/DELETE /api/admin/categories…` | BQL | Xóa bị 409 nếu có sản phẩm/nhà vườn/yêu cầu dùng |
+| `POST /api/media`, `PUT /api/media/order`, `PATCH|DELETE /api/media/:id`, `GET /api/media/:id/thumb|large` | tải/sửa theo chủ sở hữu; đọc công khai (ảnh riêng tư qua kiểm tra quyền) | multipart, tối đa 10 ảnh/lần |
 
-## Frontend cần giải thích khi triển khai
+[catalog.service.ts](../../apps/api/src/modules/catalog/catalog.service.ts) dựng truy vấn công khai bằng QueryBuilder nối `products → artisan_profiles → accounts`, nên khóa nhà vườn làm sản phẩm biến mất ngay. Số `referencePrice` được chuyển từ chuỗi “3.200” bằng `ToInt` ở DTO; chữ hoặc số âm bị 422 tại trường.
 
-Có danh mục theo hộ/phân loại và trang chi tiết, giao diện responsive mang bản sắc làng nghề. Form tải nhiều ảnh hiển thị tiến trình/kết quả/lỗi phù hợp; dữ liệu lấy từ API và cập nhật phần UI cần thiết.
+**Xử lý ảnh (MED-01)** — [media.service.ts](../../apps/api/src/modules/media/media.service.ts) và [image-processor.ts](../../apps/api/src/modules/media/image-processor.ts): từng tệp tối đa 8 MB; sharp giải mã để xác nhận đúng JPEG/PNG/WebP (không tin đuôi tệp); xoay đúng chiều, bỏ metadata (gồm vị trí chụp); sinh hai bản WebP: thu nhỏ ≤ 480 px và chi tiết ≤ 1.600 px; không giữ tệp gốc; tên tệp là UUID. Giới hạn multer (30 MB) cao hơn 8 MB để từng tệp quá lớn bị từ chối riêng thay vì hỏng cả lần tải. Mỗi loại đối tượng đăng ký một **chính sách ảnh** (`MediaOwnerPolicy`: ai được quản lý, tối đa bao nhiêu ảnh, việc cần làm sau khi đổi) — mẫu Strategy giúp dịch vụ ảnh không biết gì về sản phẩm hay lô. Ảnh công khai trả `Cache-Control: public, immutable`; ảnh riêng tư `private, no-store`.
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và các phản hồi UI thực tế; giải thích cho người dùng lẫn người bảo trì.
+## Dữ liệu và ràng buộc
 
-## Backend và dữ liệu cần giải thích khi triển khai
+`flower_categories`, `products` (giá nguyên đồng, `priceUpdatedAt` chỉ đổi khi giá đổi, `seasonMonths` JSON), `media_files` (`ownerType`, `ownerId`, `position`, `visibility`). Thực thể liên quan ở [traceability](traceability.md) (điều kiện hiển thị) và [quotations](quotations.md) (tìm nhà vườn phù hợp).
 
-Lưu sản phẩm, giá, phân loại và liên kết hộ; kiểm tra quyền đăng/sửa. Nhận nhiều ảnh, kiểm tra đầu vào và tối ưu/resize ảnh tại backend để danh sách lớn không bị tải chậm.
+## Cách kiểm tra và kết quả
 
-Sản phẩm, phân loại, hộ và tài nguyên ảnh; một sản phẩm có nhiều lô và chỉ hiển thị công khai khi có lô đã công bố (QĐ-05). Nhật ký và QR được quản lý theo lô tại [traceability](traceability.md); các sản phẩm cùng lô dùng chung QR của lô. Ảnh lưu trên đĩa qua một giao diện lưu trữ, tên tệp do hệ thống sinh (KT-10 ở kiến trúc); chưa triển khai.
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [catalog-traceability.test.mjs](../../tests/integration/catalog-traceability.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Lọc kết hợp, ẩn sản phẩm, quyền chéo, 10 ảnh, ảnh lỗi và kích thước ảnh đã xử lý. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
+## Hạn chế và phần tiếp theo
 
-## Cách kiểm tra dự kiến và kết quả
-
-Kiểm tra nhiều ảnh, ảnh không hợp lệ, quyền sửa, lọc danh mục, trạng thái rỗng/lỗi và màn hình nhỏ. Quan sát payload ảnh và thời gian tải với dữ liệu lớn khi có ứng dụng.
-
-**Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
-
-## Quyết định và điểm còn mở
-
-Đã chốt tại mục 12 của SRS: một sản phẩm nhiều lô và sản phẩm chỉ hiển thị khi có lô đã công bố (QĐ-05); giới hạn và kích thước ảnh (QĐ-14). Đã chốt ở [kiến trúc](../architecture.md#quy-uoc): ảnh xử lý bằng sharp ở backend, sinh bản 480 px và 1.600 px, lưu trên đĩa qua một giao diện lưu trữ, không giữ tệp gốc (KT-10); CSS tự viết, không dùng bộ giao diện dựng sẵn.
-
-Còn mở: nội dung bộ nhận diện (bảng màu, kiểu chữ, biểu trưng) do nhóm thiết kế; danh sách phân loại hoa theo thực tế Tây Tựu và nguồn ảnh demo có quyền sử dụng (QĐ-15, cần nhóm xác nhận, không chặn triển khai).
-
-[Quotations](quotations.md) cần phân loại hoa và sản phẩm đang hiển thị để tìm nhà vườn phù hợp, nên hai thực thể này cần được thống nhất sớm dù màn hình quản lý làm sau.
-
-Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
+Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng 200 sản phẩm hoặc hiệu năng tải ảnh. Dữ liệu demo dùng lại 29 ảnh có giấy phép.

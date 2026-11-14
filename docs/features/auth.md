@@ -1,52 +1,40 @@
 # Tài khoản và phân quyền
 
-## Trạng thái và mục đích
+## Trạng thái và phạm vi
 
-**Chưa triển khai.** Yêu cầu liên quan: SEC-01. Tính năng này cùng phần kiểm duyệt của [artisans](artisans.md) là luồng được làm đầu tiên; phạm vi và cách kiểm chứng nằm ở [hướng dẫn phát triển](../development.md#luong-dau-tien). Nội dung dưới là phạm vi và thiết kế đã chốt; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (SEC-01; [SRS](../srs.md)). Đăng ký khách mua, đăng nhập/đăng xuất, đổi mật khẩu, phiên máy chủ, tạm khóa/mở khóa và phân quyền. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
-Bảo đảm mỗi người chỉ thực hiện thao tác phù hợp với tài khoản và dữ liệu mình được phép quản lý.
+## Cách sử dụng và luồng dữ liệu hiện tại
 
-**Đặc tả nghiệp vụ:** [SRS mục 7.1](../srs.md#auth) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+Máy khách gọi `POST /api/auth/login`, nhận cookie HttpOnly rồi dùng cookie cho các API riêng tư. Mọi lệnh ghi cần `X-vCraft-Request: 1`. BQL tạm khóa tài khoản qua API quản trị: service khóa dòng tài khoản, hủy phiên, ghi lịch sử và cập nhật các yêu cầu/chào giá liên quan trong giao dịch. Cookie cũ nhận 401 ở lần gọi tiếp theo. Tài khoản BQL tạo bằng `npm run db:seed`.
 
-## Người sử dụng và thao tác dự kiến
+## Frontend
 
-Khách tham quan xem các trang công khai mà không cần tài khoản. Khách mua tự đăng ký và dùng được ngay. Nhà vườn đăng ký rồi chờ BQL duyệt. BQL dùng tài khoản được tạo sẵn khi khởi tạo dữ liệu.
+Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
 
-Tài khoản nhà vườn chưa được duyệt vẫn đăng nhập được, nhưng chỉ để xem trạng thái hồ sơ, đọc lý do từ chối và sửa phần đăng ký. Mọi chức năng nhà vườn khác bị backend từ chối cho đến khi tài khoản Hoạt động; bảng quyền theo trạng thái nằm ở SRS mục 7.1.
+## Backend
 
-## Luồng hoạt động dự kiến
+| Endpoint | Quyền | Mô tả |
+| --- | --- | --- |
+| `POST /api/auth/register` | công khai | Tạo khách mua, đăng nhập luôn; email trùng (khác kiểu chữ) → 422 tại `email` |
+| `POST /api/auth/login` | công khai | Cookie `vb_session` HttpOnly, SameSite=Lax (Secure khi `PUBLIC_BASE_URL` là https). Sai → 401 chung (QT-TK-03); 5 lần sai trong 15 phút → 429 |
+| `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` | mọi trạng thái đăng nhập | Đổi mật khẩu hủy các phiên khác, giữ phiên hiện tại |
+| `GET /api/admin/accounts`, `POST …/:id/suspend|unsuspend|reset-password` | BQL | Chỉ khách mua và nhà vườn; tạm khóa cần lý do |
 
-Khi một hộ thử sửa sản phẩm của hộ khác, frontend có thể không hiển thị nút; backend vẫn phải từ chối yêu cầu gửi trực tiếp. Tương tự, khi một hộ đang Chờ duyệt gọi thẳng thao tác tạo sản phẩm, backend trả lỗi “không đủ quyền” dù giao diện không có lối vào. Ngay sau khi BQL duyệt, cùng phiên đăng nhập đó dùng được chức năng nhà vườn mà không cần đăng nhập lại, vì backend đọc trạng thái tài khoản ở mỗi yêu cầu.
+Cơ chế ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts)): guard toàn cục chạy theo thứ tự phiên → trạng thái tài khoản → vai trò (QT-CH-01); endpoint mặc định cần đăng nhập và tài khoản **Hoạt động**, endpoint công khai đánh dấu `@Public()`, nhóm endpoint phần đăng ký của nhà vườn mở thêm `@AllowStatuses('pending','rejected')`. Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL nên duyệt/khóa có hiệu lực ngay (QT-TK-10). Phiên hết hạn sau 24 giờ không hoạt động; CSDL chỉ giữ SHA-256 của mã phiên (`sessions`). Mật khẩu băm argon2id ([password.ts](../../apps/api/src/modules/auth/password.ts)). Mọi lệnh ghi thiếu header `X-vCraft-Request: 1` bị `403 CSRF_REJECTED`. Khi email không tồn tại, hệ thống vẫn băm một mật khẩu giả để thời gian phản hồi không lộ email. Mẫu Observer ([account-events.ts](../../apps/api/src/modules/auth/account-events.ts)) cho phép `quotations` phản ứng khi tạm khóa mà `auth` không biết về báo giá.
 
-## Frontend cần giải thích khi triển khai
+## Dữ liệu và ràng buộc
 
-Hiển thị luồng đăng ký, đăng nhập và thông báo thiếu quyền phù hợp. Giao diện điều chỉnh thao tác theo vai trò và trạng thái tài khoản, nhưng việc ẩn nút chỉ hỗ trợ trải nghiệm, không thay thế kiểm tra backend. Khi nhận lỗi “chưa đăng nhập”, lớp gọi API dùng chung chuyển người dùng tới trang đăng nhập và đưa họ về trang đang làm sau khi đăng nhập.
+`accounts` (email duy nhất, lưu chữ thường; vai trò `buyer|artisan|admin`; trạng thái `pending|rejected|active|suspended`; đếm lần đăng nhập sai) và `sessions` (băm mã phiên duy nhất, `lastActiveAt`). Lịch sử đổi trạng thái ghi ở `status_history` dùng chung. Chỉ mục duy nhất ở CSDL là chốt chặn cuối cho email trùng khi hai đăng ký chạy song song.
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và các phản hồi UI thực tế; giải thích cho người dùng lẫn người bảo trì.
+## Quyết định thiết kế
 
-## Backend và dữ liệu cần giải thích khi triển khai
+Phiên ở máy chủ thay JWT để hủy ngay khi đăng xuất/khóa/đổi mật khẩu (QT-TK-04, [kiến trúc](../architecture.md)). Không bật CORS: web và API cùng địa chỉ gốc, cookie SameSite=Lax cộng header tùy biến ngăn giả mạo yêu cầu.
 
-Thiết kế đã chốt ở [kiến trúc](../architecture.md#quy-uoc), chưa triển khai:
+## Cách kiểm tra và kết quả
 
-- **Phiên (KT-03)**: phiên lưu ở máy chủ, mã phiên nằm trong cookie HttpOnly, CSDL chỉ giữ giá trị băm của mã phiên. Phiên hết hạn sau 24 giờ không hoạt động và bị xóa khi đăng xuất, khi tài khoản bị tạm khóa hoặc đổi mật khẩu. Không dùng JWT, vì SRS yêu cầu thu hồi phiên có hiệu lực ngay.
-- **Mật khẩu**: băm bằng argon2id; không xuất hiện trong phản hồi, log hay dữ liệu demo.
-- **Phân quyền (KT-04)**: mọi endpoint mặc định yêu cầu đăng nhập; endpoint của nhà vườn mặc định yêu cầu tài khoản Hoạt động. Vai trò và trạng thái tài khoản kiểm tra ở guard; chủ sở hữu và trạng thái đối tượng kiểm tra trong service.
-- **Lỗi (KT-02)**: 401 khi chưa đăng nhập, 403 khi không đủ quyền, theo một hình dạng lỗi chung.
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [auth-artisans.test.mjs](../../tests/integration/auth-artisans.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Đăng nhập sai, CSRF, hủy phiên, vai trò, trạng thái chờ duyệt và kiểm duyệt đồng thời. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-Tài khoản, vai trò, trạng thái tài khoản và phiên là các thực thể cần có; chưa có bảng hoặc schema.
+## Hạn chế và phần tiếp theo
 
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
-
-## Cách kiểm tra dự kiến và kết quả
-
-Kiểm tra chưa đăng nhập, phiên hợp lệ/hết hạn, sai vai trò, sai chủ sở hữu và tài khoản nhà vườn chưa được duyệt; không để thông tin nhạy cảm xuất hiện trong response/log. Danh sách kiểm thử của luồng đầu tiên, gắn với mã NT-SEC-01-…, nằm ở [hướng dẫn phát triển](../development.md#luong-dau-tien).
-
-**Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
-
-## Quyết định và điểm còn mở
-
-Đã chốt tại mục 12 của SRS: khách tham quan không cần tài khoản, khách mua tự đăng ký và đăng nhập bằng email (QĐ-10); quyền của nhà vườn trước khi được duyệt (QĐ-22); các ngưỡng mật khẩu và thời hạn phiên (QĐ-14). Cơ chế phiên và phân quyền đã chốt ở kiến trúc.
-
-Còn mở: buổi demo có chạy trên HTTPS hay không (QT-TK-09), phụ thuộc môi trường demo mà nhóm chưa xác nhận.
-
-Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
+Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có quên mật khẩu qua email; giới hạn đăng nhập sai theo tài khoản, chưa theo IP.

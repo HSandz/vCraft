@@ -2,7 +2,7 @@
 
 > **Phiên bản 1.1, ngày 14/11/2026. Trạng thái: dùng được làm căn cứ triển khai.** Các điểm đề chưa quy định đã được chốt hoặc ghi thành giả định nghiệp vụ ở [mục 12](#quyet-dinh); mục đó cũng nêu những điểm còn cần nhóm xác nhận.
 >
-> Đã có khung môi trường chạy được, chưa có tính năng nghiệp vụ. Tài liệu này mô tả điều hệ thống phải làm và cách nghiệm thu; không dùng làm mô tả code, API hay schema hiện tại. Stack và quy ước kỹ thuật nằm ở [kiến trúc](architecture.md); thứ tự triển khai và luồng làm đầu tiên nằm ở [hướng dẫn phát triển](development.md).
+> Backend đã có nghiệp vụ; frontend đã reset về khung và chưa triển khai lại; mức đáp ứng hiện tại ở [coverage](coverage.md). Tài liệu này mô tả điều hệ thống phải làm và cách nghiệm thu; không dùng làm mô tả code, API hay schema hiện tại. Stack và quy ước kỹ thuật nằm ở [kiến trúc](architecture.md); thứ tự triển khai và luồng làm đầu tiên nằm ở [hướng dẫn phát triển](development.md).
 
 ## Mục lục
 

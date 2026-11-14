@@ -8,7 +8,13 @@ export interface AppConfig {
   host: string;
   port: number;
   databaseUrl: string;
+  /** Địa chỉ gốc công khai; QR được ghép từ đây (KT-11). */
+  publicBaseUrl: string;
+  /** Thư mục lưu ảnh đã xử lý, nằm ngoài Git (KT-10). */
+  uploadsDir: string;
 }
+
+const defaultUploads = fileURLToPath(new URL('../../../uploads', import.meta.url));
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env.PORT || 3000);
@@ -29,5 +35,21 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (!['development', 'test', 'production'].includes(nodeEnv)) {
     throw new Error('NODE_ENV phải là development, test hoặc production.');
   }
-  return { nodeEnv, host: env.HOST || '127.0.0.1', port, databaseUrl };
+  const publicBaseUrl = (env.PUBLIC_BASE_URL || `http://127.0.0.1:${env.WEB_PORT || 5173}`).replace(
+    /\/+$/,
+    '',
+  );
+  try {
+    new URL(publicBaseUrl);
+  } catch {
+    throw new Error('PUBLIC_BASE_URL phải là một địa chỉ http(s) hợp lệ.');
+  }
+  return {
+    nodeEnv,
+    host: env.HOST || '127.0.0.1',
+    port,
+    databaseUrl,
+    publicBaseUrl,
+    uploadsDir: env.UPLOADS_DIR || defaultUploads,
+  };
 }

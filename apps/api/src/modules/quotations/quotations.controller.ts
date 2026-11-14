@@ -1,0 +1,178 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { IsUUID } from 'class-validator';
+import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { QuotationsService } from './quotations.service.js';
+import {
+  BidDto,
+  CancelDto,
+  DeclineDto,
+  DraftRequestDto,
+  RequestListQuery,
+} from './quotations.dto.js';
+
+class SuitableQuery {
+  @IsUUID('all')
+  categoryId!: string;
+}
+
+/** Khách mua tạo, gửi, theo dõi yêu cầu báo giá của mình (BUY-02). */
+@Roles('buyer')
+@Controller('quotation-requests')
+export class BuyerRequestsController {
+  constructor(private readonly quotations: QuotationsService) {}
+
+  @Get('suitable-artisans')
+  suitable(@Query() query: SuitableQuery) {
+    return this.quotations.suitableCount(query.categoryId);
+  }
+
+  @Get()
+  list(@CurrentUser() user: AuthUser, @Query() query: RequestListQuery) {
+    return this.quotations.listOwn(user, {
+      status: query.status,
+      q: query.q,
+      page: query.page ?? 1,
+      pageSize: query.pageSize,
+    });
+  }
+
+  @Post()
+  create(@CurrentUser() user: AuthUser, @Body() dto: DraftRequestDto) {
+    return this.quotations.createDraft(user, dto);
+  }
+
+  @Get(':id')
+  get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.detailForOwner(user, id);
+  }
+
+  @Put(':id')
+  update(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DraftRequestDto,
+  ) {
+    return this.quotations.updateDraft(user, id, dto);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.quotations.deleteDraft(user, id);
+  }
+
+  @Post(':id/send')
+  @HttpCode(200)
+  send(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.send(user, id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelDto,
+  ) {
+    return this.quotations.cancel(user, id, dto.reason ?? null);
+  }
+
+  @Post(':id/close-bidding')
+  @HttpCode(200)
+  closeBidding(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.closeBidding(user, id);
+  }
+
+  @Post(':id/request-coordination')
+  @HttpCode(200)
+  coordination(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.requestCoordination(user, id);
+  }
+
+  @Post(':id/duplicate')
+  duplicate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.duplicate(user, id);
+  }
+}
+
+/** Nhà vườn xem yêu cầu được nhận và chào giá (QUO-01). */
+@Roles('artisan')
+@Controller('my/invitations')
+export class ArtisanRequestsController {
+  constructor(private readonly quotations: QuotationsService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthUser, @Query() query: RequestListQuery) {
+    return this.quotations.listReceived(user, { status: query.status, page: query.page ?? 1 });
+  }
+
+  @Get(':id')
+  get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.getReceived(user, id);
+  }
+
+  @Put(':id/bid')
+  bid(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: BidDto) {
+    return this.quotations.submitBid(user, id, dto);
+  }
+
+  @Post(':id/withdraw')
+  @HttpCode(200)
+  withdraw(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.withdrawBid(user, id);
+  }
+
+  @Post(':id/decline')
+  @HttpCode(200)
+  decline(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DeclineDto,
+  ) {
+    return this.quotations.decline(user, id, dto.reason ?? null);
+  }
+}
+
+@Roles('admin')
+@Controller('admin/quotation-requests')
+export class AdminRequestsController {
+  constructor(private readonly quotations: QuotationsService) {}
+
+  @Get()
+  list(@Query() query: RequestListQuery) {
+    return this.quotations.listForAdmin({
+      status: query.status,
+      coordination: query.coordination === '1',
+      q: query.q,
+      page: query.page ?? 1,
+      pageSize: query.pageSize,
+    });
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.quotations.detailForAdmin(id);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CancelDto,
+  ) {
+    return this.quotations.cancel(user, id, dto.reason ?? null);
+  }
+}

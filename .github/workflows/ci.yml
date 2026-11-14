@@ -54,6 +54,8 @@ jobs:
         run: npm run db:up
       - name: Apply development schema
         run: npm run db:migrate
+      - name: Validate backend demo seed
+        run: npm run db:seed:demo
       - name: Lint, format, types, unit, integration and build
         run: npm run check
       - name: Install Chromium

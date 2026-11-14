@@ -1,45 +1,34 @@
 # Tin tức cộng đồng
 
-## Trạng thái và mục đích
+## Trạng thái và phạm vi
 
-**Chưa triển khai.** Yêu cầu liên quan: ADM-02. Nội dung dưới là phạm vi/luồng dự kiến từ đề và định hướng kỹ thuật của repo; chưa có endpoint, schema hoặc thành phần ứng dụng thật.
+**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (ADM-02; [SRS](../srs.md)). API soạn/sửa/đăng/ghim/gỡ tin, chuyên mục, công khai/nội bộ và thời gian áp dụng. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
-Giúp BQL công bố thông tin chung của làng nghề như giá nguyên liệu, lịch cúp điện và chính sách hỗ trợ.
+## Cách sử dụng và luồng dữ liệu hiện tại
 
-**Đặc tả nghiệp vụ:** [SRS mục 7.8](../srs.md#community) mô tả luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu của tính năng này cho làng hoa Tây Tựu. Trang này tóm tắt phạm vi và sẽ ghi cách triển khai thực tế khi có code.
+BQL tạo nháp qua API quản trị rồi đăng. Khách gọi `GET /api/news` chỉ nhận tin công khai; nhà vườn hoạt động và BQL thấy thêm tin nội bộ. Quyền lọc tại backend, không dựa vào ẩn giao diện; URL trực tiếp thiếu quyền nhận 404. Nội dung trả dưới dạng chuỗi, frontend sau này phải render an toàn thay vì chèn HTML trực tiếp.
 
-## Người sử dụng và thao tác dự kiến
+## Frontend
 
-BQL quản lý tin cộng đồng. Tin phạm vi Nội bộ dành cho nhà vườn Hoạt động và BQL; tin phạm vi Công khai ai cũng xem được.
+Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
 
-## Luồng hoạt động dự kiến
+## Backend
 
-Admin đăng thông báo cúp điện; backend kiểm tra quyền và lưu nội dung. Người được phép xem mở danh sách, chọn tin và đọc thông tin đã lưu.
+| Endpoint | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET /api/news[?category=&page=]`, `GET /api/news/:slug` | công khai (nhận biết phiên) | Công khai: mọi người; Nội bộ: nhà vườn Hoạt động và BQL; Nháp/Đã gỡ không bao giờ lộ |
+| `GET/POST/PUT /api/admin/news…`, `POST …/:id/publish|pin|remove` | BQL | Tin Đã gỡ không sửa được; ghim chỉ với tin đã đăng; thời điểm kết thúc phải sau thời điểm bắt đầu |
 
-## Frontend cần giải thích khi triển khai
+[community.service.ts](../../apps/api/src/modules/community/community.service.ts): bộ lọc quyền xem nằm trong truy vấn (`visibleTo`), thứ tự `pinned DESC, publishedAt DESC`, cờ `expired` tính từ `effectiveTo` và đồng hồ tiêm. Ảnh `ownerType = 'news'` chỉ BQL tải. `slug` sinh một lần từ tiêu đề.
 
-Hiển thị danh sách/chi tiết tin và giao diện quản lý cho Admin. Có phản hồi dữ liệu rỗng, lỗi nhập và kết quả lưu; nội dung dài phải dễ đọc trên màn hình nhỏ.
+## Dữ liệu và ràng buộc
 
-Chưa có màn hình hoặc component. Khi có code, bổ sung đường dẫn thành phần chính, dữ liệu/state, request và các phản hồi UI thực tế; giải thích cho người dùng lẫn người bảo trì.
+`news_posts` (trạng thái Nháp → Đã đăng → Đã gỡ; `scope`; `pinned`; `effectiveFrom/To`; `publishedAt`; `updatedAt` hiển thị là thời điểm sửa gần nhất, QT-TT-06).
 
-## Backend và dữ liệu cần giải thích khi triển khai
+## Cách kiểm tra và kết quả
 
-Lưu và cung cấp nội dung tin; kiểm tra quyền quản lý và dữ liệu đầu vào. Cách soạn/thể hiện nội dung phải xử lý an toàn theo stack, không tin nội dung HTML tùy ý.
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Quyền đọc tin nội bộ/nháp/đã gỡ, quyền quản trị, chuyên mục, ghim và khoảng thời gian áp dụng. XSS khi render chưa có bằng chứng trên frontend hiện tại. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
-Tin cộng đồng có chuyên mục, phạm vi xem, thời gian áp dụng và trạng thái Nháp, Đã đăng, Đã gỡ theo SRS mục 7.8; chưa có schema.
+## Hạn chế và phần tiếp theo
 
-Chưa có API/CSDL. Khi có code, ghi endpoint, input/output, lỗi, luồng xử lý và ràng buộc thực; chỉ giải thích phần đã triển khai như hiện trạng.
-
-## Cách kiểm tra dự kiến và kết quả
-
-Kiểm tra người thường không quản lý được tin, dữ liệu nhập sai, lưu/đọc lại đúng và thể hiện nội dung an toàn.
-
-**Kết quả thực tế:** chưa có kiểm thử hoặc demo ứng dụng. Cách kiểm tra ở trên là kế hoạch, không phải bằng chứng đã đạt.
-
-## Quyết định và điểm còn mở
-
-Đã chốt tại mục 12 của SRS: mỗi tin có phạm vi Nội bộ làng nghề hoặc Công khai (QĐ-12); tin nội bộ chỉ nhà vườn Hoạt động và BQL xem, nhà vườn chưa được duyệt không xem được (QĐ-22). Chuyên mục, trạng thái Nháp, Đã đăng, Đã gỡ và quy tắc hiển thị nằm ở SRS mục 7.8.
-
-Còn mở: cách soạn và lưu nội dung có định dạng để hiển thị an toàn (QT-TT-04) được chọn khi làm tính năng và ghi vào trang này.
-
-Xem [kiến trúc](../architecture.md), [yêu cầu](../requirements.md) và [coverage](../coverage.md). Vị trí code dự kiến nằm dưới [frontend](../../apps/web/src/features/) và [backend](../../apps/api/src/modules/); chưa có module của tính năng này.
+Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa gửi thông báo khi đăng tin mới; chưa có trình hiển thị nội dung.

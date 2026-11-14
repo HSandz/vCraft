@@ -1,0 +1,511 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { In } from 'typeorm';
+import type { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
+import { Clock } from '../../common/clock.js';
+import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
+import { vnDate } from '../../common/dates.js';
+import { Account } from '../auth/account.entity.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { slugify } from '../artisans/profile-rules.js';
+import { MediaService } from '../media/media.service.js';
+import { visitStatus } from '../village-map/visit-status.js';
+import { Batch } from '../traceability/traceability.entities.js';
+import { NewsPost } from '../community/news.entity.js';
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { FlowerCategory, Product } from './catalog.entities.js';
+import type { ProductDto } from './catalog.dto.js';
+
+export const PRODUCT_OWNER = 'product';
+export const PUBLIC_BATCH_STATUSES = ['published', 'closed'];
+
+@Injectable()
+export class CatalogService {
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    @InjectRepository(Product) private readonly products: Repository<Product>,
+    @InjectRepository(FlowerCategory) private readonly categories: Repository<FlowerCategory>,
+    @InjectRepository(ArtisanProfile) private readonly profiles: Repository<ArtisanProfile>,
+    @InjectRepository(Batch) private readonly batches: Repository<Batch>,
+    @InjectRepository(NewsPost) private readonly news: Repository<NewsPost>,
+    @InjectRepository(QuotationRequest) private readonly requests: Repository<QuotationRequest>,
+    private readonly media: MediaService,
+    private readonly clock: Clock,
+  ) {
+    this.media.register({
+      type: PRODUCT_OWNER,
+      maxImages: 10,
+      visibility: 'public',
+      assertManage: async (user, ownerId) => {
+        if (user.role !== 'artisan' || user.status !== 'active') throw forbidden();
+        await this.ownProduct(user, ownerId);
+      },
+      beforeRemove: async (ownerId, remaining) => {
+        const product = await this.products.findOneBy({ id: ownerId });
+        if (product?.status === 'visible' && remaining < 1) {
+          throw invalid({ images: ['Sản phẩm đang hiển thị cần giữ ít nhất 1 ảnh.'] });
+        }
+      },
+    });
+  }
+
+  // ---------- phân loại hoa ----------
+
+  async listCategories() {
+    const [categories, counts] = await Promise.all([
+      this.categories.find({ order: { position: 'ASC', name: 'ASC' } }),
+      this.visibleProductsQuery()
+        .select('p.categoryId', 'categoryId')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('p.categoryId')
+        .getRawMany<{ categoryId: string; count: string }>(),
+    ]);
+    return categories.map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      name: c.name,
+      productCount: Number(counts.find((x) => x.categoryId === c.id)?.count ?? 0),
+    }));
+  }
+
+  async createCategory(name: string) {
+    const base = slugify(name);
+    if (!base) throw invalid({ name: ['Tên phân loại không hợp lệ.'] });
+    let slug = base;
+    for (let n = 2; await this.categories.existsBy({ slug }); n++) slug = `${base}-${n}`;
+    const position = (await this.categories.count()) + 1;
+    return this.categories.save(this.categories.create({ name, slug, position }));
+  }
+
+  async renameCategory(id: string, name: string) {
+    const category = await this.categories.findOneBy({ id });
+    if (!category) throw notFound('Không tìm thấy phân loại.');
+    category.name = name;
+    return this.categories.save(category);
+  }
+
+  /** QT-SP-10: không xóa phân loại đang được dùng bởi sản phẩm, nhà vườn hoặc yêu cầu báo giá. */
+  async deleteCategory(id: string): Promise<void> {
+    const category = await this.categories.findOneBy({ id });
+    if (!category) throw notFound('Không tìm thấy phân loại.');
+    const [products, profiles, requests] = await Promise.all([
+      this.products.countBy({ categoryId: id }),
+      this.profiles.countBy({ mainCategoryId: id }),
+      this.requests.countBy({ categoryId: id }),
+    ]);
+    if (products + profiles + requests > 0) {
+      throw conflict(
+        'Phân loại đang được sử dụng nên không xóa được. Bạn có thể đổi tên.',
+        'CATEGORY_IN_USE',
+      );
+    }
+    await this.categories.delete({ id });
+  }
+
+  // ---------- truy vấn công khai ----------
+
+  /** Sản phẩm Đang hiển thị của nhà vườn Hoạt động có hồ sơ công khai (QT-SP-03). */
+  private visibleProductsQuery(): SelectQueryBuilder<Product> {
+    return this.products
+      .createQueryBuilder('p')
+      .innerJoin(ArtisanProfile, 'ap', 'ap.id = p.artisanId')
+      .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+      .where("p.status = 'visible'")
+      .andWhere("ac.status = 'active'")
+      .andWhere('ap.publicReady = :ready', { ready: true });
+  }
+
+  private async toListItems(rows: Product[]) {
+    const images = await this.media.forOwners(
+      PRODUCT_OWNER,
+      rows.map((r) => r.id),
+    );
+    const [profiles, categories] = await Promise.all([
+      this.profiles.findBy({ id: In([...new Set(rows.map((r) => r.artisanId))]) }),
+      this.categories.findBy({ id: In([...new Set(rows.map((r) => r.categoryId))]) }),
+    ]);
+    return rows.map((p) => {
+      const artisan = profiles.find((x) => x.id === p.artisanId);
+      const category = categories.find((x) => x.id === p.categoryId);
+      return {
+        id: p.id,
+        slug: p.slug,
+        name: p.name,
+        form: p.form,
+        unit: p.unit,
+        referencePrice: p.referencePrice,
+        priceUpdatedAt: p.priceUpdatedAt.toISOString(),
+        featured: p.featured,
+        // QT-ANH-04: danh sách chỉ nhận ảnh thu nhỏ; giao diện không dùng bản lớn ở đây.
+        cover: images.get(p.id)?.[0] ?? null,
+        artisan: artisan ? { slug: artisan.slug, name: artisan.name } : null,
+        category: category ? { slug: category.slug, name: category.name } : null,
+      };
+    });
+  }
+
+  async listPublic(query: {
+    q?: string;
+    category?: string;
+    artisan?: string;
+    form?: string;
+    sort?: string;
+    page: number;
+    pageSize: number;
+  }) {
+    const qb = this.visibleProductsQuery();
+    if (query.q) qb.andWhere('LOWER(p.name) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    if (query.category) {
+      qb.innerJoin(FlowerCategory, 'fc', 'fc.id = p.categoryId').andWhere('fc.slug = :cat', {
+        cat: query.category,
+      });
+    }
+    if (query.artisan) qb.andWhere('ap.slug = :artisan', { artisan: query.artisan });
+    if (query.form) qb.andWhere('p.form = :form', { form: query.form });
+    if (query.sort === 'price_asc') qb.orderBy('p.referencePrice', 'ASC');
+    else if (query.sort === 'price_desc') qb.orderBy('p.referencePrice', 'DESC');
+    else qb.orderBy('p.createdAt', 'DESC');
+    qb.addOrderBy('p.id', 'ASC');
+    const [rows, total] = await qb
+      .skip((query.page - 1) * query.pageSize)
+      .take(query.pageSize)
+      .getManyAndCount();
+    return {
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      items: await this.toListItems(rows),
+    };
+  }
+
+  async detailPublic(slug: string) {
+    const product = await this.visibleProductsQuery().andWhere('p.slug = :slug', { slug }).getOne();
+    if (!product) throw notFound('Không tìm thấy sản phẩm.', 'PRODUCT_NOT_FOUND');
+    const [item] = await this.toListItems([product]);
+    const [images, artisan, batches] = await Promise.all([
+      this.media.forOwners(PRODUCT_OWNER, [product.id]),
+      this.profiles.findOneByOrFail({ id: product.artisanId }),
+      this.batches.find({
+        where: { productId: product.id, status: In(PUBLIC_BATCH_STATUSES) },
+        order: { publishedAt: 'DESC' },
+      }),
+    ]);
+    const avatar =
+      (await this.media.forOwners('artisan-avatar', [artisan.id])).get(artisan.id)?.[0] ?? null;
+    return {
+      ...item,
+      description: product.description,
+      bundleSize: product.bundleSize,
+      specNote: product.specNote,
+      minWholesaleQty: product.minWholesaleQty,
+      seasonMonths: product.seasonMonths ?? [],
+      images: images.get(product.id) ?? [],
+      artisan: {
+        slug: artisan.slug,
+        name: artisan.name,
+        address: artisan.address,
+        avatar,
+        visit: visitStatus(artisan, this.clock.now()),
+      },
+      batches: batches.map((b) => ({
+        code: b.code,
+        name: b.name,
+        status: b.status,
+        startDate: b.startDate,
+        publishedAt: b.publishedAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  /** Trang chủ triển lãm (SRS 7.3, luồng 1): nhà vườn tiêu biểu, hoa vào mùa, lô mới, tin công khai. */
+  async home() {
+    const now = this.clock.now();
+    const month = Number(vnDate(now).slice(5, 7));
+    const [categories, artisans, inSeason, newest, news, stats] = await Promise.all([
+      this.listCategories(),
+      this.profiles
+        .createQueryBuilder('p')
+        .innerJoin(Account, 'a', 'a.id = p.accountId')
+        .where("a.status = 'active'")
+        .andWhere('p.publicReady = :ready', { ready: true })
+        .orderBy('p.generations', 'DESC', 'NULLS LAST')
+        .addOrderBy('p.name', 'ASC')
+        .take(6)
+        .getMany(),
+      this.visibleProductsQuery().orderBy('p.createdAt', 'DESC').take(60).getMany(),
+      this.batches
+        .createQueryBuilder('b')
+        .innerJoin(Product, 'pr', 'pr.id = b.productId')
+        .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
+        .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+        .where('b.status IN (:...s)', { s: PUBLIC_BATCH_STATUSES })
+        .andWhere("ac.status = 'active'")
+        .orderBy('b.publishedAt', 'DESC')
+        .take(3)
+        .getMany(),
+      this.news.find({
+        where: { status: 'published', scope: 'public' },
+        order: { pinned: 'DESC', publishedAt: 'DESC' },
+        take: 3,
+      }),
+      this.homeStats(),
+    ]);
+    const seasonal = inSeason.filter((p) => p.seasonMonths?.includes(month)).slice(0, 8);
+    const products = await this.toListItems(seasonal.length >= 4 ? seasonal : inSeason.slice(0, 8));
+    const [avatars, gardens] = await Promise.all([
+      this.media.forOwners(
+        'artisan-avatar',
+        artisans.map((a) => a.id),
+      ),
+      this.media.forOwners(
+        'artisan-garden',
+        artisans.map((a) => a.id),
+      ),
+    ]);
+    const productNames = await this.products.findBy({ id: In(newest.map((b) => b.productId)) });
+    const productImages = await this.media.forOwners(
+      PRODUCT_OWNER,
+      newest.map((b) => b.productId),
+    );
+    return {
+      stats,
+      categories,
+      seasonal: { month, inSeason: seasonal.length >= 4, products },
+      artisans: artisans.map((a) => ({
+        slug: a.slug,
+        name: a.name,
+        address: a.address,
+        generations: a.generations,
+        avatar: avatars.get(a.id)?.[0] ?? null,
+        cover: gardens.get(a.id)?.[0] ?? avatars.get(a.id)?.[0] ?? null,
+      })),
+      batches: newest.map((b) => ({
+        code: b.code,
+        name: b.name,
+        status: b.status,
+        productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
+        cover: productImages.get(b.productId)?.[0] ?? null,
+      })),
+      news: news.map((n) => ({
+        slug: n.slug,
+        title: n.title,
+        category: n.category,
+        publishedAt: n.publishedAt?.toISOString() ?? null,
+      })),
+    };
+  }
+
+  private async homeStats() {
+    const [artisans, products, batches] = await Promise.all([
+      this.profiles
+        .createQueryBuilder('p')
+        .innerJoin(Account, 'a', 'a.id = p.accountId')
+        .where("a.status = 'active'")
+        .andWhere('p.publicReady = :ready', { ready: true })
+        .getCount(),
+      this.visibleProductsQuery().getCount(),
+      this.batches.countBy({ status: In(PUBLIC_BATCH_STATUSES) }),
+    ]);
+    return { artisans, products, batches };
+  }
+
+  // ---------- nhà vườn quản lý sản phẩm (ART-02) ----------
+
+  private async artisanProfile(user: AuthUser): Promise<ArtisanProfile> {
+    const profile = await this.profiles.findOneBy({ accountId: user.id });
+    if (!profile) throw forbidden();
+    return profile;
+  }
+
+  /** Chủ sở hữu: kiểm tra trong service vì cần đọc dữ liệu (KT-04). */
+  async ownProduct(user: AuthUser, id: string): Promise<Product> {
+    const profile = await this.artisanProfile(user);
+    const product = await this.products.findOneBy({ id });
+    if (!product) throw notFound('Không tìm thấy sản phẩm.');
+    if (product.artisanId !== profile.id) throw forbidden();
+    return product;
+  }
+
+  private async uniqueSlug(name: string): Promise<string> {
+    const base = slugify(name) || 'san-pham';
+    for (let n = 1; n < 100; n++) {
+      const slug = n === 1 ? base : `${base}-${n}`;
+      if (!(await this.products.existsBy({ slug }))) return slug;
+    }
+    return `${base}-${Date.now().toString(36)}`;
+  }
+
+  private async validate(dto: ProductDto): Promise<void> {
+    if (!(await this.categories.existsBy({ id: dto.categoryId }))) {
+      throw invalid({ categoryId: ['Phân loại hoa không tồn tại.'] });
+    }
+    if (dto.unit === 'bo' && !dto.bundleSize) {
+      throw invalid({ bundleSize: ['Đơn vị là bó thì cần nhập số cành mỗi bó.'] });
+    }
+  }
+
+  async listMine(user: AuthUser, query: { status?: string; q?: string; page: number }) {
+    const profile = await this.artisanProfile(user);
+    const qb = this.products.createQueryBuilder('p').where('p.artisanId = :id', { id: profile.id });
+    if (query.status) qb.andWhere('p.status = :status', { status: query.status });
+    if (query.q) qb.andWhere('LOWER(p.name) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    const [rows, total] = await qb
+      .orderBy('p.updatedAt', 'DESC')
+      .skip((query.page - 1) * 20)
+      .take(20)
+      .getManyAndCount();
+    const items = await this.toListItems(rows);
+    return { total, items: items.map((item, i) => ({ ...item, status: rows[i]!.status })) };
+  }
+
+  async getMine(user: AuthUser, id: string) {
+    const product = await this.ownProduct(user, id);
+    const [images, batches] = await Promise.all([
+      this.media.forOwners(PRODUCT_OWNER, [id]),
+      this.batches.findBy({ productId: id }),
+    ]);
+    return {
+      ...this.mineView(product),
+      images: images.get(id) ?? [],
+      publicBatches: batches.filter((b) => PUBLIC_BATCH_STATUSES.includes(b.status)).length,
+    };
+  }
+
+  private mineView(p: Product) {
+    return {
+      id: p.id,
+      slug: p.slug,
+      name: p.name,
+      categoryId: p.categoryId,
+      form: p.form,
+      description: p.description,
+      unit: p.unit,
+      bundleSize: p.bundleSize,
+      specNote: p.specNote,
+      referencePrice: p.referencePrice,
+      priceUpdatedAt: p.priceUpdatedAt.toISOString(),
+      minWholesaleQty: p.minWholesaleQty,
+      seasonMonths: p.seasonMonths ?? [],
+      status: p.status,
+      featured: p.featured,
+    };
+  }
+
+  async create(user: AuthUser, dto: ProductDto) {
+    const profile = await this.artisanProfile(user);
+    await this.validate(dto);
+    const product = await this.products.save(
+      this.products.create({
+        artisanId: profile.id,
+        slug: await this.uniqueSlug(dto.name),
+        name: dto.name,
+        categoryId: dto.categoryId,
+        form: dto.form,
+        description: dto.description,
+        unit: dto.unit,
+        bundleSize: dto.unit === 'bo' ? (dto.bundleSize ?? null) : null,
+        specNote: dto.specNote ?? null,
+        referencePrice: dto.referencePrice,
+        priceUpdatedAt: this.clock.now(),
+        minWholesaleQty: dto.minWholesaleQty ?? null,
+        seasonMonths: dto.seasonMonths ?? null,
+        featured: dto.featured ?? false,
+        status: 'draft',
+      }),
+    );
+    return { ...this.mineView(product), images: [], publicBatches: 0 };
+  }
+
+  async update(user: AuthUser, id: string, dto: ProductDto) {
+    const product = await this.ownProduct(user, id);
+    await this.validate(dto);
+    const priceChanged = product.referencePrice !== dto.referencePrice;
+    Object.assign(product, {
+      name: dto.name,
+      categoryId: dto.categoryId,
+      form: dto.form,
+      description: dto.description,
+      unit: dto.unit,
+      bundleSize: dto.unit === 'bo' ? (dto.bundleSize ?? null) : null,
+      specNote: dto.specNote ?? null,
+      referencePrice: dto.referencePrice,
+      minWholesaleQty: dto.minWholesaleQty ?? null,
+      seasonMonths: dto.seasonMonths ?? null,
+      featured: dto.featured ?? product.featured,
+      ...(priceChanged ? { priceUpdatedAt: this.clock.now() } : {}),
+    });
+    await this.products.save(product);
+    return this.getMine(user, id);
+  }
+
+  /**
+   * QT-SP-02: chỉ Đang hiển thị khi đủ ảnh và có ít nhất một lô đã công bố hoặc đã đóng.
+   * Đây là cách bảo đảm sản phẩm không chỉ có giá mà phải có nhật ký sản xuất (Đề §3).
+   */
+  async show(user: AuthUser, id: string) {
+    const product = await this.ownProduct(user, id);
+    if (product.status === 'visible') return this.getMine(user, id);
+    const [imageCount, publicBatches] = await Promise.all([
+      this.media.countFor(PRODUCT_OWNER, id),
+      this.batches.countBy({ productId: id, status: In(PUBLIC_BATCH_STATUSES) }),
+    ]);
+    const missing: string[] = [];
+    if (imageCount < 1) missing.push('Tải lên ít nhất 1 ảnh sản phẩm.');
+    if (publicBatches < 1) {
+      missing.push(
+        'Tạo một lô hoa cho sản phẩm này, ghi nhật ký rồi công bố lô trước khi hiển thị.',
+      );
+    }
+    if (missing.length > 0) {
+      throw conflict(`Chưa thể hiển thị sản phẩm. ${missing.join(' ')}`, 'PRODUCT_NOT_READY', {
+        missing,
+      });
+    }
+    product.status = 'visible';
+    await this.products.save(product);
+    return this.getMine(user, id);
+  }
+
+  async hide(user: AuthUser, id: string) {
+    const product = await this.ownProduct(user, id);
+    if (product.status !== 'visible') {
+      throw conflict('Chỉ ẩn được sản phẩm đang hiển thị.', 'CONFLICT', this.mineView(product));
+    }
+    product.status = 'hidden';
+    await this.products.save(product);
+    return this.getMine(user, id);
+  }
+
+  /** QT-SP-09: sản phẩm đã có lô công bố không xóa được, chỉ Tạm ẩn. */
+  async remove(user: AuthUser, id: string): Promise<void> {
+    const product = await this.ownProduct(user, id);
+    if (product.status === 'visible') {
+      throw conflict('Hãy ẩn sản phẩm trước khi xóa.', 'CONFLICT');
+    }
+    const batches = await this.batches.countBy({ productId: id });
+    if (batches > 0) {
+      throw conflict(
+        'Sản phẩm đã có lô hoa nên không xóa được, để liên kết từ trang truy xuất không bị gãy. Hãy chọn Tạm ẩn.',
+        'PRODUCT_HAS_BATCHES',
+      );
+    }
+    await this.dataSource.transaction(async (manager) => {
+      await this.media.removeAll(manager, PRODUCT_OWNER, id);
+      await manager.getRepository(Product).delete({ id });
+    });
+  }
+
+  /** Khi lô công khai cuối cùng của sản phẩm bị thu hồi, sản phẩm tự Tạm ẩn (SRS 7.3, Ngoại lệ). */
+  async hideIfNoPublicBatch(manager: EntityManager, productId: string): Promise<Product | null> {
+    const product = await manager.getRepository(Product).findOneBy({ id: productId });
+    if (!product || product.status !== 'visible') return null;
+    const remaining = await manager
+      .getRepository(Batch)
+      .countBy({ productId, status: In(PUBLIC_BATCH_STATUSES) });
+    if (remaining > 0) return null;
+    product.status = 'hidden';
+    await manager.getRepository(Product).save(product);
+    return product;
+  }
+}
