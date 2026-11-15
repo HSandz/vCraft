@@ -14,9 +14,17 @@ Nhà vườn gọi API cập nhật vị trí/lịch. Backend kiểm tra tọa �
 
 Popup dựng tên, trạng thái, loại hoa, giờ hôm nay, địa chỉ và liên kết bằng DOM `textContent`; không đưa nội dung API vào HTML. Ảnh popup chỉ dùng thumb tải trễ. Có thể kéo/zoom và chọn bằng bàn phím. Lọc thay lớp ghim, giữ đối tượng bản đồ/nền hiện có để tránh callback hoạt ảnh chạm bản đồ đã bị hủy. Chọn từ danh sách mở đúng popup, kể cả các vườn gần nhau.
 
-Danh sách song song luôn có địa chỉ, hoạt động, lưu ý, giờ/trạng thái, “Xem ghim”, “Xem nhà vườn” và chỉ đường OpenStreetMap. Danh sách vẫn dùng được khi nền OSM lỗi; cảnh báo có thử tải nền lại. Khung bản đồ xếp trước danh sách trên điện thoại. Lọc rỗng gợi ý bỏ lọc; dữ liệu trạng thái được tải lại mỗi phút. Trạng thái/giờ do backend quyết định, không tự tính khác trên client.
+Danh sách song song luôn có địa chỉ, hoạt động, lưu ý, giờ/trạng thái, “Xem ghim”, “Xem nhà vườn” và chỉ đường OpenStreetMap. Danh sách vẫn dùng được khi nền OSM lỗi; cảnh báo có thử tải nền lại. Các tile lỗi được theo dõi riêng: một tile tải thành công không che lỗi tile khác; khi tile lỗi đã được thay hoặc tải lại thành công, cảnh báo tự bỏ. Khung bản đồ xếp trước danh sách trên điện thoại. Lọc rỗng gợi ý bỏ lọc; dữ liệu trạng thái được tải lại mỗi phút. Trạng thái/giờ do backend quyết định, không tự tính khác trên client.
 
 KB-01 kiểm số ghim theo API, lọc vườn mở cửa và mở popup. Ca lỗi mạng chủ động chặn tile xác nhận danh sách vẫn thao tác được. Bán kính trung tâm dùng mặc định backend QĐ-15 (ước lượng 4 km); chưa thêm tọa độ hoặc địa điểm làng ngoài API. Chưa có UI cập nhật vị trí/lịch của nhà vườn.
+
+### Nguồn tile và lỗi kết nối
+
+Nền lấy trực tiếp từ `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, không đi qua API nghiệp vụ. CSP production đã cho phép nguồn này. Leaflet 1.9.4 mặc định không đặt chính sách Referer cho ảnh; trang production lại có header Helmet `Referrer-Policy: no-referrer`. Vì [chính sách OSM](https://operations.osmfoundation.org/policies/tiles/) yêu cầu Referer hợp lệ, lớp tile đặt riêng `referrerPolicy: strict-origin-when-cross-origin`: OSM chỉ nhận origin, không nhận đường dẫn/query; chính sách chung của các request khác vẫn giữ nguyên. Giữ attribution và cache trình duyệt, không thêm proxy, IP cố định hoặc nguồn tile ngoài CSP.
+
+Nếu báo lỗi nền, xem request tile trong Network của trình duyệt. `ERR_CONNECTION_REFUSED` cần kiểm DNS/kết nối; lỗi CSP hoặc HTTP 403 cần kiểm nguồn ảnh và chính sách máy chủ tương ứng. Ngày 15/11/2026, máy local và Windows đều phân giải tên miền tile về loopback (`127.0.0.1`, `::1`). Hỏi trực tiếp DNS router `192.168.0.1` cũng trả loopback, trong khi DNS công khai trả IP Fastly. Dùng đúng IP để chẩn đoán vẫn gặp reset HTTPS. Đây là bằng chứng lỗi DNS/đường mạng, chưa xác định thành phần chặn và chưa chứng minh Tailscale là nguyên nhân. Không thay DNS/hosts/Tailscale của máy trong repo.
+
+Để kiểm tra trên Windows, chạy `Resolve-DnsName tile.openstreetmap.org -Type A`, rồi so với `Resolve-DnsName tile.openstreetmap.org -Type A -Server 1.1.1.1`. Nếu DNS hiện tại trả loopback, kiểm DNS/bộ lọc của router hoặc nhà cung cấp mạng. Thử một mạng khác (ví dụ hotspot điện thoại) giúp phân biệt lỗi mạng local; cho phép `tile.openstreetmap.org` và `www.openstreetmap.org` trong bộ lọc nếu có. Sau khi đường mạng hoạt động, bấm “Thử tải nền lại”. Chỉ đổi DNS có thể chưa đủ nếu HTTPS vẫn bị reset; chưa có bằng chứng nền thật đã tải được trên mạng đang dùng.
 
 ## Backend
 
@@ -31,6 +39,8 @@ Khu vực làng hoa là hình tròn bán kính 4 km quanh 21,07°B 105,73°Đ (�
 ## Cách kiểm tra và kết quả
 
 Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Tọa độ sai/ngoài khu vực, lịch, tạm ngưng, vai trò và điều kiện công khai; unit test kiểm các mốc giờ mở/đóng. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
+
+[map-tiles.spec.ts](../../tests/e2e/map-tiles.spec.ts) chạy với CSP production ở ba viewport: chặn một tile, cho các tile khác thành công, kiểm lỗi vẫn hiện, thử lại rồi kiểm ảnh được decode/cảnh báo biến mất. Bài kiểm tra kiểm header Referer chỉ có origin và không có lỗi CSP. Chỉ phản hồi ảnh tile được kiểm soát bằng PNG kiểm thử; API nhà vườn thật. Kết quả này không chứng minh OSM ngoài Internet đã truy cập được.
 
 ## Hạn chế và phần tiếp theo
 

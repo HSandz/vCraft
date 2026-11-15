@@ -198,9 +198,23 @@ function MapCanvas({
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       maxZoom: 19,
-    }).addTo(map);
+      // Helmet giữ no-referrer cho trang; riêng OSM cần Referer hợp lệ.
+      // Chỉ gửi origin, không gửi đường dẫn hoặc bộ lọc người dùng đang xem.
+      referrerPolicy: 'strict-origin-when-cross-origin',
+    });
+    const failedTiles = new Set<HTMLElement>();
+    tiles.on('tileerror', (event: L.TileErrorEvent) => {
+      failedTiles.add(event.tile);
+      setTileError(true);
+    });
+    const clearFailedTile = (event: L.TileEvent) => {
+      if (failedTiles.delete(event.tile)) setTileError(failedTiles.size > 0);
+    };
+    tiles.on('tileload', clearFailedTile);
+    tiles.on('tileunload', clearFailedTile);
+    tiles.on('load', () => setTileError(failedTiles.size > 0));
     tilesRef.current = tiles;
-    tiles.on('tileerror', () => setTileError(true));
+    tiles.addTo(map);
     const resize = new ResizeObserver(() => map.invalidateSize());
     resize.observe(container.current);
     return () => {

@@ -33,6 +33,10 @@ Kiểm thử không dùng controller hoặc dữ liệu giả thay chức năng:
 
 Công cụ kiểm tra repo nằm ở `scripts/tests/`. Chạy riêng bằng `python scripts/check_repository.py` và `python -m unittest discover -s scripts/tests -v`; đây là bằng chứng về cấu trúc/docs, không phải nghiệp vụ. Cập nhật [coverage](../docs/coverage.md) khi có bằng chứng đáp ứng yêu cầu.
 
+## Kiểm tải nền bản đồ
+
+[e2e/map-tiles.spec.ts](e2e/map-tiles.spec.ts) dùng PNG kiểm thử ở lớp request ảnh ngoài để tái hiện ổn định lỗi một phần và phục hồi, đồng thời kiểm `Referer` chỉ có origin dưới CSP production. API và dữ liệu nhà vườn vẫn thật. Chạy bằng `npx playwright test tests/e2e/map-tiles.spec.ts` sau build, hoặc chạy cùng `npm run test:e2e`. Không dùng bài này làm bằng chứng tải thành công tile thật; chẩn đoán mạng local ở [tính năng bản đồ](../docs/features/village-map.md#nguồn-tile-và-lỗi-kết-nối).
+
 ## Kiểm bộ demo mở rộng
 
 [demo-enrichment.test.mjs](integration/demo-enrichment.test.mjs) tạo PostgreSQL tạm có tên riêng kết thúc `_test`, seed đầy đủ, bổ sung hai lần rồi xóa CSDL/thư mục ảnh tạm. Kiểm đủ nhóm/dạng, giữ mã QR, sáu trạng thái qua service, thumb thật và tính lặp không nhân bản/không đụng sản phẩm người dùng. Cần tài khoản CSDL test có quyền tạo CSDL; Compose local/CI đã dùng tài khoản này. Không chạy trên CSDL phát triển. `python scripts/verify_demo_images.py` (cần Pillow) kiểm 128 JPEG/pixel/hash/nguồn; không gọi 9Router trong kiểm thử.
