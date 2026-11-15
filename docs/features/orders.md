@@ -37,3 +37,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 ## Hạn chế và phần tiếp theo
 
 Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có điều phối lại sau khi đã chấp nhận (Tùy chọn).
+
+## Dữ liệu demo bổ sung
+
+Tình huống demo bổ sung có đơn vừa chấp nhận, đang thực hiện và đã giao; có ghi tiến độ, liên kết lô, xác nhận nhận và một lần giao thiếu 40 cành có lý do. Các bước gọi service thật và không sửa đơn cũ. Tính năng giao diện chưa được mở rộng trong đợt bổ sung dữ liệu này. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

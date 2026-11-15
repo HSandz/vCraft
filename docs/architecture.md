@@ -326,3 +326,7 @@ Sau khi tự rà theo brief, bỏ nền tối toàn site và bộ thẻ bo góc 
 
 
 Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](../apps/web/src/app.tsx). Leaflet chỉ nằm ở route bản đồ; các đường dẫn backend đã ghi trong QR/thông báo được giữ nguyên. Những route công việc chưa làm chỉ có thông báo đang chuẩn bị sau kiểm tra vai trò, không giả lập dữ liệu nghiệp vụ. Bản build được khởi tạo với `NODE_ENV=production` bằng script riêng của web trước khi đọc `.env` chung; API và cấu hình môi trường hiện có không bị đổi. Kết quả E2E và giới hạn tải nền OSM ở [development](development.md#ket-qua).
+
+### Bộ dữ liệu và ảnh minh họa mở rộng
+
+Theo yêu cầu bổ sung demo ngày 15/11/2026, công cụ seed thêm sáu nhà vườn, 144 sản phẩm, 20 tin và 12 tình huống báo giá/đơn, cùng 128 ảnh `cx/gpt-image-2.6-sunburst`. Chỉ công cụ seed/nội dung thay đổi; controller, service nghiệp vụ và schema giữ nguyên. Bộ ảnh được commit dưới dạng JPEG kèm prompt/hash/pixel/CC0; CI chỉ đọc file, không cần 9Router. Khi phục vụ, vẫn qua media API cùng origin và các giới hạn 480/1.600 px. Lệnh bổ sung không reset dữ liệu; chọn đối tượng seed, giữ ảnh do người dùng tải và UUID nguồn đã đúng. Xem [development](development.md#bổ-sung-demo-và-tái-tạo-ảnh) để chạy và hiểu giới hạn giao dịch/ổ đĩa.

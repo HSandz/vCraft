@@ -16,7 +16,7 @@ Khách bắt đầu ở `/`: đọc câu chuyện ruộng cúc thắp đèn, xem
 
 Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để ảnh chất lượng không đều không phá bố cục. Chi tiết mới tải `large` của ảnh đang chọn; ảnh còn lại dùng thumb. Chọn lô lưu `lo` vào URL và gọi `/api/trace/:code`, nên nhật ký không trộn giữa các lứa. Nút “Yêu cầu báo giá” giữ sẵn định danh sản phẩm/nhà vườn trong query nhưng form mua sỉ sẽ làm sau khi nhận diện được duyệt.
 
-Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh` với 29 tác giả/giấy phép từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
+Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 128 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
 
 E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Màn hình quản lý sản phẩm/upload ảnh sản phẩm chưa triển khai.
 
@@ -43,4 +43,4 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng 200 sản phẩm hoặc hiệu năng tải ảnh. Dữ liệu demo dùng lại 29 ảnh có giấy phép.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng toàn bộ 344 sản phẩm hoặc hiệu năng tải ảnh. Demo có 344 sản phẩm đủ 11 phân loại, 128 ảnh AI mới được chọn theo giống và dạng; ảnh Wikimedia cũ giữ nguồn/giấy phép. Công cụ bổ sung và kiểm tra ảnh ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

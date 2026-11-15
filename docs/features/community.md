@@ -36,3 +36,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 ## Hạn chế và phần tiếp theo
 
 Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa gửi thông báo khi đăng tin mới; chưa có trình soạn tin quản trị.
+
+## Nội dung demo
+
+Bộ dữ liệu có 27 bài gồm 26 tin đã đăng và một nháp; 20 bài bổ sung kể chuyện nghề, hướng dẫn tham quan, hồ sơ và tình huống nội bộ. Tin mới có ảnh Sunburst và mở đầu bằng nhãn nội dung minh họa, không giới thiệu lịch hoặc chính sách giả như thông báo thật đang hiệu lực. Phân quyền công khai/nội bộ và cách render văn bản an toàn giữ nguyên. Xem [công cụ bổ sung](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

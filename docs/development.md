@@ -32,20 +32,42 @@ Máy này đã có dependency, `.env` riêng, migration và dữ liệu demo. M�
 
 ```bash
 npm run db:migrate
-npm run db:seed:demo            # BQL + phân loại + dữ liệu demo (từ chối nếu đã nạp)
+npm run db:seed:demo            # Demo nền + bộ mở rộng Sunburst (từ chối nếu đã nạp)
+npm run db:seed -- --enrich-demo   # bổ sung dữ liệu/ảnh, giữ tài khoản, QR và đơn hiện có
 npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh rồi dựng lại demo
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; footer frontend hiển thị “Dữ liệu demo” từ `/api/health/meta`. Tên người, nhà vườn, số điện thoại đều hư cấu; ảnh là 29 ảnh có giấy phép từ Wikimedia Commons ([apps/api/seed-assets/credits.json](../apps/api/seed-assets/credits.json)), dùng lại cho nhiều sản phẩm. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; footer frontend hiển thị “Dữ liệu demo” từ `/api/health/meta`. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **128 ảnh minh họa AI Sunburst**, tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò | Tài khoản (đuôi `@demo.vbloom.example`) |
 | --- | --- |
-| Khách mua | `khachmua1`, `khachmua2` |
+| Khách mua | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi` |
 | Nhà vườn Hoạt động | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
+| Nhà vườn Hoạt động bổ sung | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong` |
 | Nhà vườn Chờ duyệt / Bị từ chối / Tạm khóa | `vuonhoamoi`, `hoavuonpho`, `vuonhongxua` |
 
-Nội dung: 200 sản phẩm (8 nhà vườn mỗi hộ 24 + 8 của hộ bị khóa), 189 lô đã công bố và 9 lô trọng tâm (6 công bố có 4–6 mốc, 2 lô `TT-2611-0001/0002` cùng một sản phẩm, 1 đóng, 1 nháp, 1 thu hồi), yêu cầu báo giá ở đủ trạng thái, 6 tin cộng đồng đủ chuyên mục và hai phạm vi. Mã lô có dạng `TT-<yyMM>-<nnnn>` theo tháng chạy seed. Dữ liệu này phục vụ kiểm tra backend qua API. KB-01 và phần đọc KB-02 đã có giao diện/kiểm tra trình duyệt. QR mã hóa `/lo/:code`, đã mở trực tiếp và tải lại được; tạo lô, tải tem, camera thật và KB-03…KB-07 đầy đủ còn chờ. Dữ liệu phát triển có thể có lô kiểm thử cũ; tác vụ frontend không reset hoặc xóa chúng.
+Nạp mới gồm **344 sản phẩm**, đủ 11 phân loại và bốn dạng (cắt cành, chậu, cây giống, bó hoa); 14 nhà vườn hoạt động và ba hồ sơ chờ duyệt/từ chối/tạm khóa; năm khách mua; **27 tin** gồm 26 tin đã đăng ở hai phạm vi và một nháp. Ngày tạo sản phẩm demo được rải giữa các hộ để danh sách hoa mới không dồn vào hộ nạp cuối; đây là mốc giả lập, không phải lịch kinh doanh thật. Bộ mở rộng thêm 12 yêu cầu qua đủ sáu trạng thái; các yêu cầu, phương án nhiều hộ, đơn trễ hạn/giao thiếu cũ được giữ. Trạng thái báo giá/đơn được tạo bằng lệnh service thật, không chèn trạng thái đích.
+
+Lô mới có bảy mốc với ảnh theo công đoạn; cây giống không dùng ảnh hoa nở làm ảnh chính. Mã cũ `TT-<yyMM>-<nnnn>` và UUID được giữ, lô bổ sung dùng `TT-DEMO-…`. QR tiếp tục mã hóa `/lo/:code`. Lịch canh tác, tên lứa và giá chỉ minh họa, không phải khuyến cáo kỹ thuật hoặc cam kết cung ứng. KB-01/phần đọc KB-02 có màn hình; UI quản lý và KB-03…KB-07 đầy đủ vẫn chờ duyệt nhận diện.
+
+### Bổ sung demo và tái tạo ảnh
+
+[enrich.ts](../apps/api/src/database/seed/enrich.ts) chỉ áp dụng khi có marker `demo`. Lệnh `--enrich-demo` không dùng cùng `--force`, không xóa tài khoản, đơn hoặc mã lô; chỉ chọn các sản phẩm/lô seed đã nhận diện, bỏ qua sản phẩm người dùng tạo. Ảnh có `uploaderId` do người dùng tải được giữ nguyên. Các nhóm ảnh seed so sánh asset/hash trước khi thay, vì vậy chạy lại không nhân bản và giữ UUID ảnh đã đúng. Ảnh mới được ghi trước, ảnh cũ chỉ xóa sau khi commit nhóm thay ảnh. Không chạy hai lệnh bổ sung cùng lúc; nên sao lưu CSDL và uploads trước khi áp dụng. Toàn bộ tác vụ nhiều nhóm không phải một giao dịch nguyên tử.
+
+[enrichment-content.ts](../apps/api/src/database/seed/enrichment-content.ts) chứa câu chuyện, mùa minh họa và tin; [enrichment-transactions.ts](../apps/api/src/database/seed/enrichment-transactions.ts) tạo thêm tình huống báo giá/đơn bằng service. [generated-assets.ts](../apps/api/src/database/seed/generated-assets.ts) xác minh đủ nguồn/SHA-256 trước khi ghi và chọn ảnh theo **tên phân loại**, dạng và giống, không dùng thứ tự SQL không bảo đảm.
+
+Bộ ảnh đã nằm trong repo; clone, seed và CI **không gọi dịch vụ sinh ảnh**. Chỉ khi cần tạo lại, dùng Python có Pillow và `NINEROUTER_URL` cùng `NINEROUTER_KEY` hoặc `NINEROUTER_API_KEY` trong môi trường riêng:
+
+```bash
+python scripts/generate_demo_images.py --workers 4
+python scripts/verify_demo_images.py --write-credits
+python scripts/verify_demo_images.py
+npm run db:seed -- --enrich-demo
+```
+
+Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm 59 ảnh giống hoa, 33 ảnh dạng sản phẩm, 11 vườn, 18 công đoạn và bảy cảnh sinh hoạt. Model là `cx/gpt-image-2.6-sunburst`, yêu cầu và kích thước thực ghi ở [manifest](../apps/api/seed-assets/generated/manifest.json). Script chỉ thu nhỏ, không kéo lớn; giữ PNG gốc tại `/tmp/vbloom-sunburst-originals`, lưu JPEG tối đa 1.600 px trong repo, API sinh thumb/large WebP theo quy ước hiện có. Manifest giữ prompt/model/ngày/pixel/hash, không giữ khóa dịch vụ. [Giấy phép](../apps/api/seed-assets/generated/LICENSE.txt) dành các quyền nhóm có thể cấp theo CC0 1.0, không thay giấy phép Wikimedia.
+
 
 ### Dựng lại sau khi clone
 
@@ -129,14 +151,16 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 
 ### Kết quả đã chạy ngày 15/11/2026
 
-- `npm run check`: qua lint, định dạng, TypeScript, **29 unit / 9 file**, **51 ca tích hợp / 5 file** và build.
+- `npm run check`: qua lint, định dạng, TypeScript, **29 unit / 9 file**, **53 ca tích hợp / 6 file** và build.
 - `npm run test:e2e`: **27 ca qua**, Chromium desktop 1.280 px, tablet 768 px và mobile 360 px. Bộ [environment.spec.ts](../tests/e2e/environment.spec.ts) đã thay smoke khung bằng KB-01, đổi/đọc lô KB-02, lọc/trang/nút lùi không tải lại tài liệu, danh sách chỉ thumb, tải/rỗng/lỗi/thử lại, ba lỗi truy xuất, quay lại URL sau đăng nhập, 403, đăng xuất, validation/422 giữ dữ liệu và upload hai ảnh minh chứng có xác nhận/tiến trình. Đăng ký dùng email demo đã tồn tại để kiểm lỗi thật mà không thêm tài khoản thử vào CSDL phát triển.
 - [public-review.spec.ts](../tests/e2e/public-review.spec.ts) chụp **42 ảnh = 14 màn hình × 3 kích thước**, kiểm font tiếng Việt, tràn ngang, lỗi runtime và CSP trên bản API production. Ảnh nằm trong `test-results/public-review-…/`, đính kèm test; tự sinh lại khi chạy suite, không commit ảnh sinh tự động.
 - Bản đồ: số ghim, popup, lọc và danh sách dự phòng qua. Tile `tile.openstreetmap.org` bị từ chối kết nối từ môi trường hiện tại; không coi ảnh nền OSM là đã kiểm tải thành công. Ca chặn mạng có chủ đích vẫn kiểm được retry và danh sách. Chưa kiểm camera/thiết bị thật hoặc nghiệm thu người dùng.
 - `python scripts/check_repository.py`: qua; không sửa công cụ kiểm tra trong tác vụ này.
+- `python scripts/verify_demo_images.py`: qua 128 ảnh/model/pixel thực/SHA-256/nguồn/CC0, JPEG 82,0 MiB. Bộ nạp bổ sung đã chạy trên máy hiện tại; toàn bộ ID tài khoản/sản phẩm/lô/yêu cầu/đơn cũ còn nguyên. Snapshot sau nạp: 344 sản phẩm, 342 lô, 2.400 mốc, 29 yêu cầu, 13 đơn, 27 tin; có sáu lô và các giao dịch kiểm thử cũ được giữ.
+- [demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs): hai ca qua trên CSDL tạm riêng; nạp mới đủ 344 sản phẩm/27 tin/11 nhóm/sáu trạng thái, giữ QR, thumb thật; lần hai giữ số dòng/UUID ảnh và giữ ảnh tải lên/sản phẩm người dùng.
 - Build web dùng [scripts/build.mjs](../apps/web/scripts/build.mjs) đặt `NODE_ENV=production` **trước** khi Vite đọc config: `.env` chung có `NODE_ENV=development` dành cho API, trước đây làm React bản phát triển lọt vào build. Không đổi `.env` hay backend. Chunk nền nay khoảng **366,8 kB / 115,2 kB gzip**, Leaflet tách riêng khoảng **155,8 kB / 46,3 kB gzip**, không còn cảnh báo chunk 500 kB. Đây là kích thước build, chưa phải đo hiệu năng mạng người dùng.
 
-Các kiểm tra backend trước đó vẫn giữ nguyên: migration đã chạy trên CSDL phát triển; seed demo từng được kiểm trên CSDL tạm riêng. Tác vụ frontend không nạp lại seed, không sửa backend, không thay đề gốc và chưa chạy CI GitHub.
+Các kiểm tra backend trước đó vẫn giữ nguyên: migration đã chạy trên CSDL phát triển; seed demo từng được kiểm trên CSDL tạm riêng. Tác vụ dựng giao diện trước đó không nạp lại seed. Đợt bổ sung dữ liệu chỉ thay công cụ seed/nội dung/nguồn ảnh, không đổi controller, service nghiệp vụ, schema hay đề gốc; chưa chạy CI GitHub.
 
 ## Quy trình một tác vụ
 

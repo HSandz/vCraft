@@ -32,3 +32,7 @@ API dùng `tsc` biên dịch trước Vitest để giữ decorator metadata như
 Kiểm thử không dùng controller hoặc dữ liệu giả thay chức năng: dữ liệu dựng bằng chính API. QR được kiểm tra là PNG và trỏ đúng địa chỉ lô; chưa quét bằng camera điện thoại thật.
 
 Công cụ kiểm tra repo nằm ở `scripts/tests/`. Chạy riêng bằng `python scripts/check_repository.py` và `python -m unittest discover -s scripts/tests -v`; đây là bằng chứng về cấu trúc/docs, không phải nghiệp vụ. Cập nhật [coverage](../docs/coverage.md) khi có bằng chứng đáp ứng yêu cầu.
+
+## Kiểm bộ demo mở rộng
+
+[demo-enrichment.test.mjs](integration/demo-enrichment.test.mjs) tạo PostgreSQL tạm có tên riêng kết thúc `_test`, seed đầy đủ, bổ sung hai lần rồi xóa CSDL/thư mục ảnh tạm. Kiểm đủ nhóm/dạng, giữ mã QR, sáu trạng thái qua service, thumb thật và tính lặp không nhân bản/không đụng sản phẩm người dùng. Cần tài khoản CSDL test có quyền tạo CSDL; Compose local/CI đã dùng tài khoản này. Không chạy trên CSDL phát triển. `python scripts/verify_demo_images.py` (cần Pillow) kiểm 128 JPEG/pixel/hash/nguồn; không gọi 9Router trong kiểm thử.

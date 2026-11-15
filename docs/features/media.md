@@ -13,3 +13,7 @@ Backend đã có (MED-01); frontend upload chưa triển khai lại. Chủ đố
 ## Kiểm tra và giới hạn
 
 `npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh. Kết quả ở [development](../development.md#ket-qua). Chưa có UI tiến trình/thử lại; tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa lô áp dụng cho ảnh mốc, chưa phải khóa toàn bộ loại ảnh.
+
+## Ảnh minh họa AI trong demo
+
+128 ảnh Sunburst đi qua chính ImageProcessor/MediaService/ImageStore để tạo thumb/large; không hotlink hoặc thêm nguồn CSP. [Manifest](../../apps/api/seed-assets/generated/manifest.json) ghi prompt, model, kích thước thực và hash; quyền có thể cấp được dành theo [CC0](../../apps/api/seed-assets/generated/LICENSE.txt). Ảnh AI không thay giấy tờ/chứng nhận thật. Công cụ chỉ thay ảnh seed có uploaderId null, giữ ảnh do tài khoản tải lên, xóa file cũ sau commit nhóm ảnh; giới hạn nguyên tử CSDL/ổ đĩa vẫn còn. Xem [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

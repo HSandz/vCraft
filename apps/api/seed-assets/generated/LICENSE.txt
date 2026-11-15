@@ -1,0 +1,18 @@
+vBloom generated demo illustrations
+
+These images are AI-generated illustrations commissioned for the fictional
+vBloom demo using cx/gpt-image-2.6-sunburst through 9Router. They do not depict
+verified real farms, people, certificates, or actual agricultural records.
+
+To the extent that the project contributors hold any copyright or related
+rights in these images and accompanying creative contributions, those rights
+are dedicated to the public domain under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No exclusive copyright or documentary authenticity is claimed. The original
+Wikimedia assets in the neighboring photos/ folder retain their own licenses;
+see ../credits.json. CC0 does not replace those original licenses.
+
+manifest.json records each prompt, exact model, actual returned dimensions,
+generation date, and SHA-256 hashes. JPEG copies are decoded, stripped of
+metadata, and never upscaled. Runtime media is resized by the existing API.

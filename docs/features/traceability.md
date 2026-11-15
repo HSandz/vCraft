@@ -41,3 +41,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 ## Hạn chế và phần tiếp theo
 
 Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Frontend đã có trang đó và tra cứu; tạo lô/tem in còn chờ nên chưa hoàn thành luồng tạo → in → quét. Chưa kiểm tra camera điện thoại thật.
+
+## Nhật ký minh họa có ảnh theo công đoạn
+
+Bộ mở rộng bổ sung mốc cho các lô seed, giữ UUID và mã QR. Lô mới có bảy mốc; ảnh phân biệt đất, cây con, chăm sóc, nụ và đóng gói. Với cây giống, các mốc cuối là tách bầu/xếp khay; chậu giữ nguyên cây. Ảnh AI được ghi rõ trong alt và trang nguồn, không phải bằng chứng truy xuất canh tác thật. Mốc người dùng đã ghi được giữ nguyên. Lệnh/cách xác minh ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
