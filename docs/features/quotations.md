@@ -42,3 +42,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 ## Hạn chế và phần tiếp theo
 
 Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có gia hạn hạn nhận chào giá (Tùy chọn). Quét hết hạn khi truy cập, không có tác vụ nền; TC-08 chưa có kiểm thử song song riêng. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
+
+## Dữ liệu demo bổ sung
+
+Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện tình huống theo tiêu đề demo để không tạo trùng; không sửa các yêu cầu đang có. Đây là dữ liệu API, màn hình nghiệp vụ vẫn chờ duyệt nhận diện. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

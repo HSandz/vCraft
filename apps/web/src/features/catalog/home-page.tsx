@@ -56,7 +56,7 @@ export function HomePage() {
             />
             <figcaption>Mỗi lứa, một câu chuyện</figcaption>
           </figure>
-          <span className={styles.photoNote}>Ảnh hoa trong bộ sưu tập demo</span>
+          <span className={styles.photoNote}>Ảnh minh họa trong bộ sưu tập demo</span>
         </div>
       </section>
       <section className={styles.explore}>

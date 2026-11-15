@@ -7,15 +7,20 @@ import { entities } from '../entities.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { seedBase } from './base.js';
 import { seedDemo } from './demo.js';
+import { enrichDemo } from './enrich.js';
 
 /**
  * Lệnh khởi tạo dữ liệu (QT-TK-07).
  *   npm run db:seed                  tài khoản BQL và phân loại hoa (idempotent)
  *   npm run db:seed -- --demo        thêm dữ liệu demo; từ chối nếu đã có dữ liệu demo
  *   npm run db:seed -- --demo --force   xóa dữ liệu nghiệp vụ và ảnh rồi dựng lại demo
+ *   npm run db:seed -- --enrich-demo   bổ sung demo/ảnh Sunburst, giữ dữ liệu hiện có
  */
 process.env.TZ = 'UTC';
 const args = new Set(process.argv.slice(2));
+if (args.has('--enrich-demo') && args.has('--force')) {
+  throw new Error('--enrich-demo không dùng cùng --force: lệnh bổ sung không được xóa dữ liệu.');
+}
 const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
 const adminEmail = process.env.ADMIN_EMAIL;
 const adminPassword = process.env.ADMIN_PASSWORD;
@@ -46,7 +51,11 @@ try {
       throw new Error('Đã có dữ liệu demo. Dùng --force để xóa và dựng lại.');
     }
     await seedDemo(app, clock, (message) => console.log(message));
+    await enrichDemo(app, (message) => console.log(message));
     console.log('Hoàn tất dữ liệu demo. Mật khẩu mọi tài khoản demo: Demo12345.');
+  }
+  if (args.has('--enrich-demo') && !args.has('--demo')) {
+    await enrichDemo(app, (message) => console.log(message));
   }
 } finally {
   await app.close();

@@ -41,3 +41,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 ## Hạn chế và phần tiếp theo
 
 Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa có BQL tạo trực tiếp nhà vườn (Nên). Chứng nhận có API xác minh, chưa có giao diện.
+
+## Hồ sơ minh họa bổ sung
+
+Demo có thêm sáu hộ với câu chuyện riêng, mùa hoa, vị trí và trạng thái tham quan; đủ 11 phân loại, gồm Violet, Loa kèn và Hoa khác. Ảnh vườn và hoa được sinh bằng Sunburst; tên, vị trí và lịch đều hư cấu. Không dùng ảnh AI làm bằng chứng cho giấy chứng nhận. Lệnh bổ sung giữ nguyên hồ sơ/ảnh do người dùng tải; cách chạy ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

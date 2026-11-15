@@ -28,7 +28,7 @@ Tiêu chí NT-… và kịch bản KB-… ở [SRS](srs.md). Kết quả chạy 
 | MAP-02 | [village-map](features/village-map.md) | G01 | [village-map.service.ts](../apps/api/src/modules/village-map/village-map.service.ts) | Trạng thái/giờ backend, ghim màu + ký hiệu, lọc đang mở qua KB-01 ở ba cỡ. Chưa có UI khai lịch/vị trí. | Đã kiểm tra phạm vi công khai |
 | UI-01 | [catalog](features/catalog.md) | G02,G03 | [Frontend](../apps/web/src/app.tsx) | 42 ảnh/14 màn hình, 360/768/1.280 px, kiểm không tràn ngang/font/CSP. Nhận diện chờ duyệt; màn hình quản lý chưa làm. | Đang làm |
 | UI-02 | [catalog](features/catalog.md) | G03,G05 | [Frontend](../apps/web/src/app.tsx) | Token CSS, CSS Modules, Be Vietnam Pro WOFF2 và biểu trưng tự vẽ; không có bộ UI dựng sẵn. Chờ duyệt nhận diện. | Đã đối chiếu phạm vi hiện có |
-| MED-01 | [catalog](features/catalog.md) | G01,G04 | [media.service.ts](../apps/api/src/modules/media/media.service.ts) | Backend resize/quyền/khóa giữ nguyên; UI hai ảnh minh chứng + tiến trình/xác nhận/422 và danh sách chỉ thumb đã kiểm. Chưa có upload sản phẩm/mốc hoặc đo tải 200 sản phẩm. | Đang làm |
+| MED-01 | [catalog](features/catalog.md) | G01,G04 | [media.service.ts](../apps/api/src/modules/media/media.service.ts) | Backend resize/quyền/khóa giữ nguyên; UI hai ảnh minh chứng + tiến trình/xác nhận/422 và danh sách chỉ thumb đã kiểm. Chưa có upload sản phẩm/mốc hoặc đo tải toàn bộ 344 sản phẩm. | Đang làm |
 | TEC-01 | [Kiến trúc](architecture.md) | G04 | [API chung](../apps/web/src/lib/api.ts) | API thật, lọc/trang/đổi lô không tải lại tài liệu, Query cập nhật từng vùng; còn các lệnh báo giá/đơn/duyệt chưa có UI. | Đã kiểm tra từng phần |
 | TEC-02 | [Kiến trúc](architecture.md) | G05 | [Modules](../apps/api/src/modules/), [features](../apps/web/src/features/) | Backend phân lớp giữ nguyên; frontend sáu thư mục tính năng, API/pages/validation/CSS Modules và UI dùng chung. Hai tính năng quotations/orders chờ duyệt. | Đang làm |
 | TEC-03 | [Kiến trúc](architecture.md) | G06 | [DTO và lỗi](../apps/api/src/common/http.ts) | Form xác thực/hồ sơ: lỗi cạnh trường, email/điện thoại chuẩn hóa; tiền 3.200/3200 kiểm unit. Chưa có form giá/YCBG/chào giá/mốc để demo đầy đủ. | Đã kiểm tra từng phần |
@@ -38,3 +38,7 @@ Tiêu chí NT-… và kịch bản KB-… ở [SRS](srs.md). Kết quả chạy 
 ## Trạng thái thống nhất
 
 Dùng: Chưa làm; Đang làm; Đã triển khai, chưa kiểm tra (đủ); Đã kiểm tra. Với hạng mục cho phép/khuyến nghị, ghi “Đã đối chiếu” kèm quyết định thực tế thay vì giả vờ đó là chức năng chạy được.
+
+## Bằng chứng dữ liệu demo mở rộng
+
+Bộ demo có 128 ảnh Sunburst, 344 sản phẩm đủ 11 phân loại, sáu nhà vườn mới và 20 tin bổ sung. [demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs) đã kiểm nạp trên PostgreSQL riêng, giữ mã QR, đủ sáu trạng thái báo giá bằng service và chạy lại không nhân bản/không đổi UUID ảnh/không sửa sản phẩm hoặc ảnh người dùng. Đây là bằng chứng dữ liệu/công cụ seed, không nâng trạng thái nghiệm thu UI quản lý hoặc KB-03…KB-07. Nguồn, giấy phép và cách tái hiện ở [development](development.md#bổ-sung-demo-và-tái-tạo-ảnh).
