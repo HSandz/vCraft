@@ -1,0 +1,249 @@
+.filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.filters > div {
+  min-width: 220px;
+}
+.filters label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  display: block;
+  margin-bottom: 0.3rem;
+}
+.filters .checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 46px;
+  margin: 0;
+  font-weight: 400;
+}
+.count {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.layout {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 1.5rem;
+  margin-bottom: 4rem;
+  align-items: start;
+}
+.mapSection {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+.map {
+  height: 540px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #e8e6e9;
+  z-index: 1;
+  font-family: inherit;
+}
+.mapSection > small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7rem;
+  margin-top: 0.6rem;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 1rem;
+  font-size: 0.7rem;
+}
+.legend b {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 0.75rem;
+}
+.open {
+  background: #24624b;
+  color: white;
+}
+.closed {
+  background: #60586a;
+  color: white;
+}
+.paused {
+  background: #ab642a;
+  color: white;
+}
+.none {
+  background: #ddd7e5;
+  color: #4d435d;
+}
+.list article {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  padding: 1.25rem;
+  margin-bottom: 1rem;
+}
+.list article.selected {
+  border: 2px solid var(--night);
+  padding: calc(1.25rem - 1px);
+}
+.listTop {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+.avatar {
+  height: 64px;
+  width: 64px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.listTop h2 {
+  font-size: 1.1rem;
+  margin: 0;
+}
+.listTop a {
+  text-decoration: none;
+}
+.listTop p,
+.list article > p {
+  font-size: 0.77rem;
+  color: var(--muted);
+  margin: 0.5rem 0;
+}
+.listTop p {
+  margin: 0 0 0.3rem;
+}
+.list article > small {
+  font-size: 0.74rem;
+}
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+.actions a {
+  font-size: 0.75rem;
+}
+.actions button {
+  font-size: 0.75rem;
+  padding: 0.5rem 0.8rem;
+}
+.markerHost {
+  background: transparent;
+  border: 0;
+}
+.marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 39px;
+  border: 2px solid white;
+  border-radius: 18px 18px 18px 3px;
+  box-shadow: 0 2px 6px #29223844;
+  font-size: 17px;
+  font-weight: 600;
+}
+.popup {
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 0.76rem;
+  line-height: 1.6;
+}
+.popup > img {
+  height: 95px;
+  width: 100%;
+  object-fit: cover;
+  margin-bottom: 0.75rem;
+  border-radius: 4px;
+}
+.popup strong {
+  font-size: 0.95rem;
+}
+.popup p {
+  margin: 0.4rem 0;
+}
+.popup a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--night);
+  font-weight: 600;
+}
+.tileError {
+  padding: 1rem;
+  font-size: 0.8rem;
+  background: #fff2d4;
+  border-radius: 6px;
+  margin-bottom: 1rem;
+}
+.tileError button {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+}
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1.2fr 1fr;
+  }
+  .map {
+    height: 480px;
+  }
+  .actions {
+    gap: 0.7rem;
+  }
+  .list article {
+    padding: 1rem;
+  }
+}
+@media (max-width: 650px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .mapSection {
+    position: static;
+  }
+  .map {
+    height: 370px;
+  }
+  .filters {
+    gap: 1rem;
+    padding: 1rem;
+  }
+  .filters > div {
+    width: 100%;
+    min-width: 0;
+  }
+  .filters .checkbox {
+    font-size: 0.8rem;
+  }
+  .legend {
+    gap: 0.5rem 0.8rem;
+  }
+  .mapSection > small {
+    font-size: 0.68rem;
+  }
+  .list {
+    margin-top: 0.5rem;
+  }
+  .list article {
+    padding: 1.1rem;
+  }
+  .list article.selected {
+    padding: calc(1.1rem - 1px);
+  }
+}

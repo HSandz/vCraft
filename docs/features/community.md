@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (ADM-02; [SRS](../srs.md)). API soạn/sửa/đăng/ghim/gỡ tin, chuyên mục, công khai/nội bộ và thời gian áp dụng. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (ADM-02; [SRS](../srs.md)). API soạn/sửa/đăng/ghim/gỡ tin, chuyên mục, công khai/nội bộ và thời gian áp dụng. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,11 @@ BQL tạo nháp qua API quản trị rồi đăng. Khách gọi `GET /api/news` 
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+`/tin-tuc` lọc chuyên mục và trang qua URL; `/tin-tuc/:slug` hiển thị bài, ngày đăng/sửa, thời gian áp dụng, ảnh và nhãn hết hiệu lực. API nhận biết phiên nên nhà vườn/BQL có thể thấy thêm tin nội bộ, với nhãn rõ; khách không đăng nhập chỉ nhận tin công khai. Chưa có màn hình BQL soạn/đăng/gỡ tin.
+
+[Trang tin](../../apps/web/src/features/community/pages.tsx) tách [API và chuyên mục](../../apps/web/src/features/community/api.ts). TanStack Query cache theo query/slug; chọn chuyên mục không tải lại trang. Danh sách dùng thumb tải trễ; bài chi tiết dùng large. Có tải/rỗng/lỗi kèm thử lại; tin không có quyền xem nhận 404 trong khung chung theo API.
+
+`body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E mở tin thật và đối chiếu nội dung API; rà code xác nhận đường render văn bản an toàn. Chưa chạy bộ payload XSS đối kháng riêng và chưa kiểm KB-07 phần soạn tin.
 
 ## Backend
 
@@ -27,8 +31,8 @@ Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), ch�
 
 ## Cách kiểm tra và kết quả
 
-Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Quyền đọc tin nội bộ/nháp/đã gỡ, quyền quản trị, chuyên mục, ghim và khoảng thời gian áp dụng. XSS khi render chưa có bằng chứng trên frontend hiện tại. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Quyền đọc tin nội bộ/nháp/đã gỡ, quyền quản trị, chuyên mục, ghim và khoảng thời gian áp dụng. Nội dung được render dạng văn bản; chưa có bộ payload XSS đối kháng riêng. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa gửi thông báo khi đăng tin mới; chưa có trình hiển thị nội dung.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa gửi thông báo khi đăng tin mới; chưa có trình soạn tin quản trị.

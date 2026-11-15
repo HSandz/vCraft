@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (ART-01, ADM-01; [SRS](../srs.md)). Đăng ký nhà vườn kèm ảnh minh chứng riêng tư, duyệt/từ chối/nộp lại, hồ sơ công khai và chứng nhận. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (ART-01, ADM-01; [SRS](../srs.md)). Đăng ký nhà vườn kèm ảnh minh chứng riêng tư, duyệt/từ chối/nộp lại, hồ sơ công khai và chứng nhận. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,13 @@ Nhà vườn gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh tr�
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+`/nha-vuon` cho tìm theo tên, loại hoa và trang; `/nha-vuon/:slug` kể chuyện gia đình, năm bắt đầu/thế hệ, ảnh vườn, chứng nhận, lịch/hoạt động/phí/lưu ý tham quan và hoa của hộ. Số điện thoại chỉ hiển thị nếu API công khai cho phép. Chứng nhận hiện rõ nguồn tự cung cấp hay đã được BQL xác minh, cùng hạn sử dụng. Trạng thái tham quan lấy nguyên kết quả backend theo giờ Việt Nam.
+
+[Trang nhà vườn](../../apps/web/src/features/artisans/pages.tsx) tách [API và kiểu dữ liệu](../../apps/web/src/features/artisans/api.ts). Danh sách gọi `/api/artisans`; chi tiết gọi `/api/artisans/:slug`; danh mục riêng gọi `/api/products?artisan=:slug&page=...`. Bộ lọc và phân trang ở URL, dữ liệu được cache theo slug/query. Hoa của vườn có tải/rỗng/lỗi riêng để lỗi phần này không làm mất câu chuyện và lịch. Danh sách và ảnh phụ chỉ tải thumb trễ; ảnh chính của chi tiết dùng large.
+
+Đăng ký hộ mới ở `/dang-ky/nha-vuon` dùng form trong [auth](auth.md): kiểm tra client, thêm/bỏ nhiều ảnh, gửi multipart `files` và tiến trình thật. Dữ liệu lỗi 422 giữ nguyên; gửi cần xác nhận vì hồ sơ và minh chứng sẽ chuyển đến BQL. Chưa có UI sửa hồ sơ, chứng nhận, nộp lại hoặc quyết định kiểm duyệt; các phần quản lý chờ duyệt nhận diện.
+
+KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim từ “Xem trên bản đồ”. Kiểm tra ảnh ba kích thước bổ sung cho bằng chứng responsive; chưa thay thế nghiệm thu người dùng hoặc KB-05 đầy đủ.
 
 ## Backend
 
@@ -34,4 +40,4 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có BQL tạo trực tiếp nhà vườn (Nên). Chứng nhận có API xác minh, chưa có giao diện.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa có BQL tạo trực tiếp nhà vườn (Nên). Chứng nhận có API xác minh, chưa có giao diện.

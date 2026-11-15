@@ -1,0 +1,30 @@
+import { apiFetch } from '../../lib/api';
+import type { Certificate, Media } from '../../lib/types';
+export interface Trace {
+  code: string;
+  status: 'published' | 'closed';
+  name: string;
+  variety: string | null;
+  area: string | null;
+  startDate: string;
+  expectedHarvestOn: string | null;
+  expectedQty: number | null;
+  expectedUnit: string | null;
+  story: string;
+  publishedAt: string | null;
+  closedAt: string | null;
+  updatedAt: string;
+  product: { name: string; unit: string; image: Media | null; slug: string | null };
+  artisan: { name: string; address: string; slug: string | null; suspended: boolean };
+  certificates: Certificate[];
+  milestones: {
+    id: string;
+    stage: string;
+    doneOn: string;
+    description: string | null;
+    createdAt: string;
+    images: Media[];
+  }[];
+}
+export const getTrace = (code: string, signal: AbortSignal) =>
+  apiFetch<Trace>(`/api/trace/${encodeURIComponent(code)}`, { signal });

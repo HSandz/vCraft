@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (TRC-01, TRC-02; [SRS](../srs.md)). Lô hoa, mốc có ảnh, công bố/đóng, QR PNG và API truy xuất công khai, thu hồi/khôi phục. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (TRC-01, TRC-02; [SRS](../srs.md)). Lô hoa, mốc có ảnh, công bố/đóng, QR PNG và API truy xuất công khai, thu hồi/khôi phục. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,13 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+`/lo/:code` mở trực tiếp không cần đăng nhập và giữ đúng đường dẫn đã in trong QR. Trang lấy `/api/trace/:code`, hiển thị mã, tên lứa, sản phẩm/nhà vườn, trạng thái, câu chuyện, giống/khu trồng/ngày/sản lượng dự kiến, ngày cập nhật và các mốc theo thứ tự backend trả. Nhật ký thiết kế cho điện thoại trước, mỗi mốc có ngày, mô tả và ảnh thumb tải trễ; bấm ảnh mở bản large. Lô đóng vẫn đọc được. Nhà vườn tạm ngưng hoặc sản phẩm ẩn không tạo liên kết gãy vì frontend chỉ dựng liên kết khi API trả slug.
+
+[Trang và nhật ký dùng chung](../../apps/web/src/features/traceability/pages.tsx) tách [API/kiểu dữ liệu](../../apps/web/src/features/traceability/api.ts). `BatchJournal` được trang sản phẩm dùng lại; query key gồm mã lô. Chọn lô khác gọi đúng endpoint và đổi `lo` trong URL, không giữ nhật ký cũ như dữ liệu của lô mới. `/tra-cuu` nhận mã viết tay, cắt khoảng trắng và chuyển chữ hoa rồi mở URL lô.
+
+Ba lỗi 404 có thông điệp riêng: `BATCH_NOT_FOUND` mời kiểm tra mã, `BATCH_NOT_PUBLISHED` mời liên hệ nhà vườn, `BATCH_REVOKED` thông báo quyết định BQL. Cả ba có tra cứu mã khác/kiểm tra lại; lỗi mạng có thử lại. Dữ liệu chứng nhận hiển thị hạn và trạng thái xác minh rõ ràng.
+
+E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chiếu câu chuyện API và số mốc, tải lại/mở URL QR trực tiếp; kiểm ba loại lỗi qua dữ liệu demo thật. Chưa triển khai màn hình tạo lô, ghi mốc, tải QR hoặc tem CSS print; chưa kiểm camera điện thoại thật. Không đánh dấu hoàn thành KB-02.
 
 ## Backend
 
@@ -34,4 +40,4 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Hiện frontend chưa có trang đó, tem in và tra cứu; quét QR chưa tạo được luồng sử dụng hoàn chỉnh. Chưa kiểm tra camera điện thoại thật.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Frontend đã có trang đó và tra cứu; tạo lô/tem in còn chờ nên chưa hoàn thành luồng tạo → in → quét. Chưa kiểm tra camera điện thoại thật.

@@ -1,0 +1,187 @@
+.gardens {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  margin-bottom: 4rem;
+}
+.gardens article {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.gardenPhoto {
+  height: 230px;
+  display: block;
+  overflow: hidden;
+}
+.gardenBody {
+  padding: 1.3rem;
+}
+.gardenBody > p {
+  color: var(--muted);
+  font-size: 0.78rem;
+  margin-bottom: 0.6rem;
+}
+.gardenBody h2 {
+  font-size: 1.3rem;
+}
+.gardenBody h2 a {
+  text-decoration: none;
+}
+.read {
+  display: block;
+  font-size: 0.8rem;
+  margin-top: 1rem;
+}
+.hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  align-items: center;
+  margin: 2rem 0 3rem;
+}
+.hero > div > p {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.heroPhoto {
+  height: 380px;
+  overflow: hidden;
+  border-radius: 6px 6px 100px 6px;
+}
+.content {
+  display: grid;
+  grid-template-columns: 1.4fr 0.75fr;
+  gap: 4rem;
+}
+.story > p {
+  white-space: pre-line;
+  font-size: 0.95rem;
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+.photos a {
+  height: 210px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.visit {
+  align-self: start;
+  padding: 1.5rem;
+  background: var(--soft);
+  border-radius: 8px;
+}
+.visit h2 {
+  font-size: 1.3rem;
+}
+.visit p,
+.visit ul {
+  font-size: 0.82rem;
+}
+.visit h3 {
+  font-size: 0.9rem;
+  margin-top: 1.5rem;
+}
+.visit dl {
+  font-size: 0.8rem;
+  margin: 1.5rem 0;
+}
+.visit dl > div {
+  display: flex;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding: 0.4rem 0;
+  gap: 1rem;
+}
+.visit dd {
+  margin: 0;
+}
+.visit small {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.note {
+  white-space: pre-line;
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.certificates {
+  margin: 2rem 0;
+}
+.certificates article {
+  padding: 1rem 0;
+  border-top: 1px solid var(--line);
+  min-height: 120px;
+}
+.certificates article > a {
+  display: block;
+  float: right;
+  width: 100px;
+  height: 100px;
+  margin-left: 1rem;
+}
+.certificates p {
+  font-size: 0.8rem;
+}
+.certificates small {
+  font-size: 0.72rem;
+}
+.products {
+  padding: 3rem 0 1rem;
+}
+.hidden {
+  display: none;
+}
+@media (max-width: 950px) {
+  .gardens {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .content {
+    gap: 2rem;
+  }
+  .hero {
+    gap: 2rem;
+  }
+  .heroPhoto {
+    height: 330px;
+  }
+  .content {
+    grid-template-columns: 1fr 0.8fr;
+  }
+}
+@media (max-width: 600px) {
+  .gardens {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  .gardenPhoto {
+    height: 235px;
+  }
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+  }
+  .heroPhoto {
+    height: 270px;
+    border-bottom-right-radius: 70px;
+  }
+  .content {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  .photos a {
+    height: 150px;
+  }
+  .visit {
+    padding: 1.25rem;
+  }
+  .products {
+    padding-top: 2rem;
+  }
+}

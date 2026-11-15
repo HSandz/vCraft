@@ -84,3 +84,15 @@
     margin: 2rem 0;
   }
 }
+
+@media (min-width: 701px) and (max-width: 950px) {
+  .auth aside {
+    padding: 2rem 1.5rem;
+  }
+  .auth aside h2 {
+    font-size: 1.8rem;
+  }
+  .auth section {
+    padding: 2rem 1.5rem;
+  }
+}

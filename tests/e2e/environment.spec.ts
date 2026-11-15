@@ -1,50 +1,284 @@
 import { expect, test } from '@playwright/test';
 
-test('web gọi API thật, kiểm tra lại tại chỗ và không tràn màn hình', async ({ page }) => {
+// Dữ liệu nghiệp vụ lấy từ API thật; chỉ chặn mạng trong các ca kiểm thử lỗi có chủ đích.
+test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và ghim bản đồ', async ({
+  page,
+  request,
+}) => {
   const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
+  const csp: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (/Content Security Policy|violates.*directive/i.test(m.text())) csp.push(m.text());
+  });
+  const flowerResponse = await request.get('/api/products?category=hoa-cuc');
+  expect(flowerResponse.ok()).toBe(true);
+  const flowers = await flowerResponse.json();
+  expect(flowers.items.length).toBeGreaterThan(0);
+  const product = flowers.items[0];
+  const detail = await (await request.get(`/api/products/${product.slug}`)).json();
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('API và cơ sở dữ liệu đã sẵn sàng.');
-  const navigationCount = await page.evaluate(
-    () => performance.getEntriesByType('navigation').length,
+  await expect(page).toHaveTitle('vBloom Hoa Tây Tựu');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đêm thắp đèn.Ngày nở hoa.');
+  await page.getByRole('link', { name: /^Hoa cúc\s*\d/ }).click();
+  await expect(page).toHaveURL(/phan-loai=hoa-cuc/);
+  await expect(page.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
+  await expect(page.locator('main').getByRole('status')).toContainText(
+    `${flowers.total} sản phẩm hoa`,
   );
-  const response = page.waitForResponse('/api/health');
-  await page.getByRole('button', { name: 'Kiểm tra lại' }).click();
-  expect((await response).status()).toBe(200);
-  await expect(page.getByRole('status')).toHaveText('API và cơ sở dữ liệu đã sẵn sàng.');
-  expect(await page.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(
-    navigationCount,
-  );
+  await page.getByRole('link', { name: `Xem ${product.name}`, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.name);
+  await expect(page.getByRole('heading', { name: 'Nhật ký từ ngày đầu tiên' })).toBeVisible();
+  await expect(page.locator('#batch')).toHaveValue(detail.batches[0].code);
+  await page.getByRole('link', { name: 'Gặp nhà vườn', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.artisan.name);
+  await page.getByRole('link', { name: 'Xem trên bản đồ' }).click();
+  await expect(page.locator('.leaflet-popup-content')).toContainText(detail.artisan.name);
+  const mapData = await (await request.get('/api/map/artisans')).json();
+  await expect(page.locator('.leaflet-marker-icon')).toHaveCount(mapData.items.length);
+  await page.getByLabel('Chỉ hiện vườn đang mở cửa').check();
+  await expect(page).toHaveURL(/dang-mo=1/);
+  const open = mapData.items.filter((p: { visit: { state: string } }) => p.visit.state === 'open');
+  await expect(page.locator('.leaflet-marker-icon')).toHaveCount(open.length);
+  if (!open.length)
+    await expect(page.getByRole('heading', { name: 'Chưa có vườn đang mở cửa' })).toBeVisible();
+  await page.getByLabel('Chỉ hiện vườn đang mở cửa').uncheck();
+  await page.getByRole('button', { name: 'Xem ghim', exact: true }).first().click();
+  await expect(
+    page.locator(`.leaflet-popup-content a[href="/nha-vuon/${mapData.items[0].slug}"]`),
+  ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+  expect(csp).toEqual([]);
 });
 
-test('URL trực tiếp dùng SPA; API sai vẫn trả JSON 404', async ({ page, request }) => {
+test('KB-02 phần đọc: đổi lô giữ nhật ký riêng và URL QR mở trực tiếp', async ({
+  page,
+  request,
+}) => {
+  const products = await (await request.get('/api/products?artisan=vuon-cuc-ong-lam')).json();
+  let selected;
+  for (const item of products.items) {
+    const detail = await (await request.get(`/api/products/${item.slug}`)).json();
+    if (detail.batches.length >= 2) {
+      selected = detail;
+      break;
+    }
+  }
+  expect(selected, 'Cần dữ liệu demo có hai lô của cùng sản phẩm').toBeTruthy();
+  const first = selected.batches[0];
+  const second = selected.batches[1];
+  const traceA = await (await request.get(`/api/trace/${first.code}`)).json();
+  const traceB = await (await request.get(`/api/trace/${second.code}`)).json();
+  await page.goto(`/hoa/${selected.slug}`);
+  await expect(page.locator('main')).toContainText(traceA.story);
+  const documentId = await page.evaluate(() => performance.timeOrigin);
+  await page.getByLabel('Chọn lô để xem đúng nhật ký').selectOption(second.code);
+  await expect(page).toHaveURL(new RegExp(`lo=${second.code}`));
+  await expect(page.locator('main')).toContainText(traceB.story);
+  if (traceA.story !== traceB.story)
+    await expect(page.locator('main')).not.toContainText(traceA.story);
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
+  await page.getByRole('link', { name: 'Mở trang truy xuất' }).click();
+  await expect(page).toHaveURL(`/lo/${second.code}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceB.name);
+  await expect(page.locator('ol li')).toHaveCount(traceB.milestones.length);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceB.name);
+  await page.goto(`/lo/${first.code}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceA.name);
+});
+
+test('lọc, phân trang và nút lùi không tải lại tài liệu; danh sách chỉ tải thumb', async ({
+  page,
+}) => {
+  const large: string[] = [];
+  page.on('request', (r) => {
+    if (/\/api\/media\/[^/]+\/large/.test(r.url())) large.push(r.url());
+  });
+  await page.goto('/hoa');
+  await expect(page.locator('main').getByRole('status')).toContainText('sản phẩm hoa');
+  const timeOrigin = await page.evaluate(() => performance.timeOrigin);
+  await page.getByRole('button', { name: 'Trang sau' }).click();
+  await expect(page).toHaveURL(/trang=2/);
+  await expect(page.locator('main').getByRole('status')).toContainText('Trang 2');
+  await page.getByLabel('Loại hoa', { exact: true }).selectOption({ label: 'Hoa cúc' });
+  await expect(page).toHaveURL(/phan-loai=hoa-cuc/);
+  await expect(page.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
+  await page.goBack();
+  await expect(page).toHaveURL(/trang=2/);
+  await page.getByLabel('Tìm hoa', { exact: true }).fill('khongcotenkieunay');
+  await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Chưa tìm thấy hoa phù hợp' })).toBeVisible();
+  await page.getByRole('button', { name: 'Xóa bộ lọc', exact: true }).click();
+  await expect(page.locator('main').getByRole('status')).toContainText('sản phẩm hoa');
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin);
+  expect(large).toEqual([]);
+});
+
+test('tải, lỗi mạng, thử lại và ba lỗi truy xuất có hướng xử lý riêng', async ({
+  page,
+  request,
+}) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/products?*', async (route) => {
+    await gate;
+    await route.abort();
+  });
+  await page.goto('/hoa');
+  await expect(
+    page.getByRole('status', { name: '' }).filter({ hasText: 'Đang tìm hoa' }),
+  ).toBeVisible();
+  release();
+  await expect(page.getByRole('heading', { name: 'Chưa tải được nội dung' })).toBeVisible({
+    timeout: 15000,
+  });
+  await page.unroute('**/api/products?*');
+  await page.getByRole('button', { name: 'Thử lại' }).click();
+  await expect(page.locator('main').getByRole('status')).toContainText('sản phẩm hoa');
+  await page.goto('/lo/TT-0000-9999');
+  await expect(page.getByRole('heading', { name: 'Không tìm thấy mã lô' })).toBeVisible();
+  // Xác định mã nháp/thu hồi qua API chủ hộ, không thay đổi dữ liệu demo.
+  for (const [status, title, email] of [
+    ['draft', 'Lô hoa chưa được công bố', 'vuoncuclam@demo.vbloom.example'],
+    ['revoked', 'Lô hoa đã bị thu hồi', 'layongiabao@demo.vbloom.example'],
+  ]) {
+    const login = await request.post('/api/auth/login', {
+      headers: { 'X-vCraft-Request': '1' },
+      data: { email, password: 'Demo12345' },
+    });
+    expect(login.ok()).toBe(true);
+    const batches = await (await request.get(`/api/my/batches?status=${status}`)).json();
+    const batch = batches.items.find((b: { status: string }) => b.status === status);
+    expect(batch, `Thiếu lô demo ${status}`).toBeTruthy();
+    await page.goto(`/lo/${batch.code}`);
+    await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  }
+  await request.post('/api/auth/logout', { headers: { 'X-vCraft-Request': '1' } });
+});
+
+test('phiên thật, quay lại URL ban đầu, từ chối sai vai trò và đăng xuất', async ({ page }) => {
+  await page.goto('/yeu-cau-bao-gia/demo?nguon=qr');
+  await expect(page).toHaveURL(/dang-nhap\?tiep-tuc=/);
+  await page.getByLabel('Email', { exact: true }).fill('khachmua1@demo.vbloom.example');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
+  const command = page.waitForRequest(
+    (r) => r.url().endsWith('/api/auth/login') && r.method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  expect((await command).headers()['x-vcraft-request']).toBe('1');
+  await expect(page).toHaveURL('/yeu-cau-bao-gia/demo?nguon=qr');
+  await page.goto('/quan-tri/duyet-nha-vuon/demo');
+  await expect(
+    page.getByRole('heading', { name: 'Bạn không đủ quyền xem nội dung này' }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  await page.goto('/don-hang');
+  await expect(page).toHaveURL(/dang-nhap/);
+});
+
+test('đăng ký: validation trước gửi; lỗi email 422 giữ nội dung và chuẩn hóa điện thoại', async ({
+  page,
+}) => {
+  await page.goto('/dang-ky');
+  let commands = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/auth/register')) commands++;
+  });
+  await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
+  await expect(page.getByText('Nhập email hợp lệ.', { exact: true })).toBeVisible();
+  expect(commands).toBe(0);
+  await page.getByLabel('Email', { exact: true }).fill('KHACHMUA1@demo.vbloom.example');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
+  await page.getByLabel('Họ và tên', { exact: true }).fill('Nguyễn Thử Nghiệm');
+  await page.getByLabel('Số điện thoại', { exact: true }).fill('+84 912 345 678');
+  const command = page.waitForRequest((r) => r.url().endsWith('/api/auth/register'));
+  await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
+  expect((await command).postDataJSON()).toMatchObject({
+    email: 'khachmua1@demo.vbloom.example',
+    phone: '0912345678',
+  });
+  await expect(page.locator('#email-error')).toBeVisible();
+  await expect(page.getByLabel('Họ và tên')).toHaveValue('Nguyễn Thử Nghiệm');
+  await expect(page.getByLabel('Số điện thoại')).toHaveValue('+84 912 345 678');
+});
+
+test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn dùng được', async ({
+  page,
+  request,
+}) => {
   await page.goto('/khong-ton-tai');
-  await expect(page.getByRole('heading', { name: 'Không tìm thấy trang.' })).toBeVisible();
-  await page.getByRole('link', { name: 'Về trang chủ' }).click();
-  await expect(page.getByRole('status')).toHaveText('API và cơ sở dữ liệu đã sẵn sàng.');
+  await expect(
+    page.getByRole('heading', { name: 'Không tìm thấy trang', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Về trang chủ', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Đêm thắp đèn.');
   const missing = await request.get('/api/unknown');
   expect(missing.status()).toBe(404);
   expect(await missing.json()).toMatchObject({ code: 'NOT_FOUND' });
+  const news = await (await request.get('/api/news')).json();
+  const detail = await (await request.get(`/api/news/${news.items[0].slug}`)).json();
+  await page.goto(`/tin-tuc/${detail.slug}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.title);
+  await expect(page.locator('main')).toContainText(detail.body);
+  expect(await page.locator('main script').count()).toBe(0);
+  await page.goto('/nguon-anh');
+  await expect(page.locator('main ol li')).toHaveCount(29);
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
+  await page.goto('/ban-do');
+  await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');
+  await expect(page.getByRole('button', { name: 'Xem ghim', exact: true }).first()).toBeVisible();
 });
 
-test('có phản hồi tải, lỗi kết nối và thử lại được', async ({ page }) => {
-  let releaseRequest!: () => void;
-  const requestGate = new Promise<void>((resolve) => {
-    releaseRequest = resolve;
+test('hồ sơ nhà vườn: nhiều ảnh, xác nhận, tiến trình và lỗi thật không mất dữ liệu', async ({
+  page,
+  request,
+}) => {
+  const categories = await (await request.get('/api/categories')).json();
+  await page.goto('/dang-ky/nha-vuon');
+  await page.getByLabel('Email', { exact: true }).fill('vuoncuclam@demo.vbloom.example');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
+  await page.getByLabel('Họ tên chủ hộ', { exact: true }).fill('Nguyễn Kiểm Tra');
+  await page.getByLabel('Số điện thoại', { exact: true }).fill('+84 912 345 678');
+  await page.getByLabel('Tên nhà vườn', { exact: true }).fill('Nhà vườn kiểm tra');
+  await page
+    .getByLabel('Địa chỉ vườn tại Tây Tựu', { exact: true })
+    .fill('Thôn Tây Tựu, phường Tây Tựu, Hà Nội');
+  await page.getByLabel('Loại hoa chính', { exact: true }).selectOption(categories[0].id);
+  await page
+    .getByLabel('Ảnh minh chứng', { exact: true })
+    .setInputFiles([
+      'apps/api/seed-assets/photos/f61103982.jpg',
+      'apps/api/seed-assets/photos/f61104286.jpg',
+    ]);
+  await expect(page.getByRole('button', { name: 'Bỏ ảnh 2', exact: true })).toBeVisible();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  await page.route('**/api/health', async (route) => {
-    await requestGate;
-    await route.abort();
+  await page.route('**/api/artisans/register', async (route) => {
+    await gate;
+    await route.continue();
   });
-  await page.goto('/');
-  await expect(page.getByRole('status')).toHaveText('Đang kiểm tra kết nối…');
-  await expect(page.getByRole('button', { name: 'Đang kiểm tra…' })).toBeDisabled();
-  releaseRequest();
-  await expect(page.getByRole('status')).toContainText('Chưa kết nối được hệ thống.');
-  await page.unroute('**/api/health');
-  await page.getByRole('button', { name: 'Kiểm tra lại' }).click();
-  await expect(page.getByRole('status')).toHaveText('API và cơ sở dữ liệu đã sẵn sàng.');
+  await page.getByRole('button', { name: 'Gửi hồ sơ đăng ký', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText(
+    'Ban quản lý sẽ nhận thông tin và ảnh minh chứng',
+  );
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/artisans/register'));
+  await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Đang xử lý…', exact: true })).toBeDisabled();
+  await expect(page.getByRole('dialog').getByRole('progressbar')).toBeVisible();
+  release();
+  const result = await response;
+  expect(result.status()).toBe(422);
+  expect(result.request().headers()['x-vcraft-request']).toBe('1');
+  expect((await result.json()).fields.email).toBeTruthy();
+  await expect(page.locator('#email-error')).toBeVisible();
+  await expect(page.getByLabel('Tên nhà vườn', { exact: true })).toHaveValue('Nhà vườn kiểm tra');
+  await expect(page.getByRole('button', { name: 'Bỏ ảnh 2', exact: true })).toBeVisible();
 });
