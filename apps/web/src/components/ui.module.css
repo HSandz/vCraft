@@ -1,0 +1,164 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 46px;
+  padding: 0.65rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  font-weight: 600;
+  font-size: 0.88rem;
+  text-decoration: none;
+  text-align: center;
+  line-height: 1.5;
+}
+.primary {
+  background: var(--night);
+  color: #fff;
+}
+.primary:hover {
+  background: #523b77;
+  color: #fff;
+}
+.quiet {
+  background: transparent;
+  border-color: #c8bfd4;
+  color: var(--night);
+}
+.quiet:hover {
+  background: var(--soft);
+}
+.danger {
+  background: var(--error);
+  color: #fff;
+}
+.state {
+  padding: 3rem 1.5rem;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+  gap: 0.8rem;
+  background: var(--soft);
+  border-radius: var(--radius);
+  margin: 1rem 0;
+}
+.state h1,
+.state h2,
+.state p {
+  margin: 0;
+}
+.loader {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #ccc2d9;
+  border-top-color: var(--night);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.field {
+  display: grid;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+.field label,
+.picker > label {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.field small {
+  color: var(--muted);
+}
+.fieldError {
+  color: var(--error);
+  font-size: 0.84rem;
+}
+.photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photoFallback {
+  width: 100%;
+  height: 100%;
+  min-height: 130px;
+  background: var(--soft);
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  font-size: 2rem;
+}
+.visit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+.open {
+  color: var(--success);
+}
+.closed,
+.none {
+  color: var(--muted);
+}
+.paused {
+  color: #98542a;
+}
+.dialog {
+  border: 0;
+  border-radius: 10px;
+  padding: 2rem;
+  width: min(480px, calc(100% - 2rem));
+  color: var(--ink);
+  box-shadow: 0 20px 90px #29223833;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 2.5rem 0;
+}
+.pagination span {
+  font-size: 0.85rem;
+}
+.picker {
+  padding: 1.25rem;
+  background: var(--soft);
+  border-radius: var(--radius);
+  margin-bottom: 1rem;
+}
+.picker p {
+  font-size: 0.8rem;
+}
+.picker ul {
+  list-style: none;
+  padding: 0;
+}
+.picker li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+.picker li span {
+  overflow-wrap: anywhere;
+  font-size: 0.8rem;
+}

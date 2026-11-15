@@ -2,6 +2,37 @@ export interface ApiErrorBody {
   code: string;
   message: string;
   fields?: Record<string, string[]>;
+  current?: unknown;
+}
+
+/** Multipart cần XHR để báo tiến trình byte đã gửi; vẫn dùng cookie và header như fetch. */
+export function apiUpload<T>(
+  path: string,
+  body: FormData,
+  onProgress: (value: number) => void,
+): Promise<T> {
+  if (!path.startsWith('/api/')) return Promise.reject(new Error('Đường dẫn API không hợp lệ.'));
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', path);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-vCraft-Request', '1');
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onerror = () => reject(new Error('Mất kết nối khi tải ảnh. Hãy thử lại.'));
+    xhr.onload = () => {
+      try {
+        const data = JSON.parse(xhr.responseText);
+        if (xhr.status >= 200 && xhr.status < 300) resolve(data as T);
+        else reject(new ApiError(xhr.status, data as ApiErrorBody));
+      } catch {
+        reject(new Error('Không đọc được phản hồi tải ảnh. Hãy thử lại.'));
+      }
+    };
+    xhr.send(body);
+  });
 }
 
 export class ApiError extends Error {

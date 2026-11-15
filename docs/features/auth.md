@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (SEC-01; [SRS](../srs.md)). Đăng ký khách mua, đăng nhập/đăng xuất, đổi mật khẩu, phiên máy chủ, tạm khóa/mở khóa và phân quyền. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend đã triển khai; thành phần frontend nền đã viết, đang tích hợp route** (SEC-01; [SRS](../srs.md)). Đăng ký khách mua, đăng nhập/đăng xuất, đổi mật khẩu, phiên máy chủ, tạm khóa/mở khóa và phân quyền. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,11 @@ Máy khách gọi `POST /api/auth/login`, nhận cookie HttpOnly rồi dùng coo
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+[Trang xác thực](../../apps/web/src/features/auth/pages.tsx) tách form, [validation](../../apps/web/src/features/auth/validation.ts) và [API phiên](../../apps/web/src/features/auth/api.ts). Đã có thành phần đăng nhập, đăng ký khách mua, đăng ký nhà vườn kèm minh chứng, đổi mật khẩu và chặn route theo vai trò; tích hợp điều hướng trong lát cắt triển lãm tiếp theo. Chưa lấy việc viết thành phần làm bằng chứng E2E.
+
+Form giữ dữ liệu khi lỗi, báo 422 cạnh trường; chuẩn hóa email, số điện thoại +84/84, kiểm tra đầu số và mật khẩu chữ/số. Đăng ký nhà vườn gửi multipart trường `files`, có xác nhận, tiến trình XHR và giới hạn 1–5 ảnh. Cookie HttpOnly do backend quản lý, frontend không lưu token. Lớp API giữ header `X-vCraft-Request`; kiểu lỗi đã bổ sung `current` để không làm mất dữ liệu 409. URL quay lại chỉ chấp nhận đường dẫn nội bộ.
+
+Kiểm tra nền đã chạy: 7 unit qua trong lớp API và chuyển đổi/validation; phần trình duyệt sẽ kiểm chứng khi tích hợp route.
 
 ## Backend
 

@@ -172,23 +172,20 @@ Kiểm thử công cụ dùng repo tạm để kiểm tra cả trường hợp �
 
 ## Thứ tự triển khai
 
-Backend của các lát cắt đã có; frontend còn chờ triển khai lại. Bảng dưới là thứ tự phụ thuộc cho tác vụ tiếp theo, chưa phải bằng chứng nghiệm thu giao diện.
+Backend đã có; thứ tự frontend hiện tại được chốt theo nơi thương hiệu xuất hiện trước. Không coi endpoint có kiểm thử là màn hình đã hoàn thành.
 
-| Thứ tự | Lát cắt | Tính năng | Cần có trước | Kịch bản chứng minh |
-| --- | --- | --- | --- | --- |
-| 0 | Khung ứng dụng | — | Node 26 LTS, Docker | Môi trường và smoke test đã chạy local; còn guard phiên/quyền khi bắt đầu lát cắt 1; CI đã cấu hình, chưa có kết quả GitHub |
-| 1 | Tài khoản và kiểm duyệt nhà vườn | `auth`, phần đăng ký và duyệt của `artisans`, tải ảnh minh chứng | 0 | Phần lõi của KB-05; xem [luồng đầu tiên](#luong-dau-tien) |
-| 2 | Báo giá, phương án, đơn hàng, giao hàng | `quotations`, `orders` | 1; phân loại hoa và sản phẩm đang hiển thị, ban đầu lấy từ dữ liệu khởi tạo | KB-03, KB-04, KB-06 |
-| 3 | Sản phẩm, lô, nhật ký, QR | `catalog`, `traceability`, phần ảnh còn lại | 1 | KB-02 |
-| 4 | Hồ sơ công khai và bản đồ | phần công khai của `artisans`, `village-map` | 1 | KB-01, phần còn lại của KB-05 |
-| 5 | Tin cộng đồng | `community` | 1 | KB-07 |
-| 6 | Hoàn thiện | Bộ nhận diện, responsive, 200 sản phẩm demo, rà chín tiêu chí | 2 đến 5 | KB-01 đến KB-07 trên dữ liệu demo |
-
-Sau lát cắt 1, các lát cắt 2, 3 và 4–5 không phụ thuộc nhau về giao diện, nên ba thành viên làm song song được. Điểm chung cần thống nhất sớm là thực thể phân loại hoa và sản phẩm: lát cắt 2 cần chúng để tìm nhà vườn phù hợp (QĐ-02), lát cắt 3 mới làm màn hình quản lý. Lát cắt 2 đi trước vì luồng báo giá chiếm phần lớn rủi ro nghiệp vụ và là nơi thể hiện yêu cầu khóa bản ghi của Đề §4.2.
+| Thứ tự | Lát cắt | Phạm vi | Bằng chứng/mốc |
+| --- | --- | --- | --- |
+| 1 | Nền | Token, phông, khung theo vai trò, UI dùng chung, ảnh có tiến trình, phiên và xác thực | Thành phần nền đã viết; đang tích hợp route |
+| 2 | Triển lãm công khai | Trang chủ, hoa, nhà vườn, bản đồ, truy xuất, tra cứu, tin công khai | KB-01 và phần đọc KB-02 |
+| 3 | Duyệt nhận diện | Chụp các trang công khai ở 360, 768, 1.280 px và gửi kế hoạch thiết kế | Dừng chờ người dùng duyệt, chưa nhân rộng |
+| 4 | Nhà vườn | Hồ sơ, vị trí/lịch, sản phẩm, lô/nhật ký/tem, chào giá, phần việc | Sau duyệt nhận diện; KB-02, phần KB-04/05 |
+| 5 | Khách mua | Yêu cầu chung/chỉ định, chào giá/phương án, đơn hàng | KB-03/04 |
+| 6 | BQL và thông báo | Duyệt hộ, tài khoản, loại hoa, điều phối/đơn/tin, thông báo mọi vai trò | KB-03/05/06/07 |
 
 ## Phạm vi tiếp tục
 
-Theo yêu cầu hiện tại, dừng ở khung frontend; không tự triển khai lại màn hình. Agent frontend sau này đọc [SRS](srs.md), [kiến trúc](architecture.md) và hợp đồng ở từng [trang tính năng](features/README.md), rồi dựng và kiểm chứng từng luồng. Không thay API bằng dữ liệu mock hoặc state chỉ trong trình duyệt.
+Yêu cầu frontend hiện tại thay cho giới hạn dừng ở khung: triển khai nền và triển lãm công khai, rồi dừng chờ duyệt nhận diện trước màn hình quản lý. Khi tiếp tục, đọc [SRS](srs.md), [kiến trúc](architecture.md) và hợp đồng ở từng [trang tính năng](features/README.md), rồi dựng và kiểm chứng từng luồng. Không thay API bằng dữ liệu mock hoặc state chỉ trong trình duyệt.
 
 ### Việc cần nhớ khi thêm ứng dụng
 
