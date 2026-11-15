@@ -2,7 +2,7 @@
 
 ## Trạng thái
 
-Ngày 15/11/2026: backend NestJS ESM → PostgreSQL/TypeORM có nghiệp vụ và kiểm thử tích hợp. Frontend React/Vite đã reset về khung môi trường theo yêu cầu, chưa triển khai lại màn hình nghiệp vụ. Các quy ước về frontend dưới đây là thiết kế cho lần triển khai tiếp theo; không phải bằng chứng đã có UI. Lệnh và kết quả kiểm tra ở [hướng dẫn phát triển](development.md).
+Ngày 15/11/2026: backend NestJS ESM → PostgreSQL/TypeORM có nghiệp vụ và kiểm thử tích hợp. Frontend React/Vite đã có nền xác thực và triển lãm công khai; màn hình quản lý/báo giá/đơn hàng chờ duyệt nhận diện. Các quy ước cho phần chưa có UI vẫn là thiết kế, không phải bằng chứng nghiệm thu. Lệnh và kết quả kiểm tra ở [hướng dẫn phát triển](development.md).
 
 Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim trong các manifest và lockfile; mục 2.3 phân biệt phiên bản đã dùng với ghi chú tương thích.
 
@@ -323,3 +323,6 @@ Truy xuất: [mã + nhà vườn] → [câu chuyện] → [nhật ký theo ngày
 ```
 
 Sau khi tự rà theo brief, bỏ nền tối toàn site và bộ thẻ bo góc đồng loạt: chỉ phần mở đầu mang sắc đêm; màn hình đọc/thao tác dùng nền sáng. Đèn treo chỉ có ở hero, không lặp thành trang trí trong form. Ảnh lặp được trình bày trong khung có tỷ lệ ổn định và gắn tên sản phẩm/nhà vườn; danh sách chỉ dùng thumb tải trễ. Bộ nhận diện cần người dùng duyệt sau triển lãm công khai, trước khi mở rộng màn hình quản lý.
+
+
+Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](../apps/web/src/app.tsx). Leaflet chỉ nằm ở route bản đồ; các đường dẫn backend đã ghi trong QR/thông báo được giữ nguyên. Những route công việc chưa làm chỉ có thông báo đang chuẩn bị sau kiểm tra vai trò, không giả lập dữ liệu nghiệp vụ. Bản build được khởi tạo với `NODE_ENV=production` bằng script riêng của web trước khi đọc `.env` chung; API và cấu hình môi trường hiện có không bị đổi. Kết quả E2E và giới hạn tải nền OSM ở [development](development.md#ket-qua).

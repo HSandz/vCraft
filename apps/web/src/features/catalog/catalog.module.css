@@ -1,0 +1,269 @@
+.pageIntro {
+  padding: 3.5rem 0 1.8rem;
+  max-width: 800px;
+}
+.pageIntro p {
+  color: var(--muted);
+  font-size: 1rem;
+  margin-bottom: 0;
+}
+.pageIntro h1 {
+  margin-bottom: 1rem;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2.5rem 1.5rem;
+  margin-bottom: 3rem;
+}
+.productCard {
+  min-width: 0;
+}
+.imageLink {
+  display: block;
+  aspect-ratio: 1/1.1;
+  overflow: hidden;
+  background: var(--soft);
+  border-radius: 4px 4px 38px 4px;
+}
+.imageLink img {
+  transition: transform 0.25s;
+}
+.imageLink:hover img {
+  transform: scale(1.025);
+}
+.productMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  margin: 1rem 0 0.5rem;
+}
+.productCard h3 {
+  margin: 0 0 0.4rem;
+}
+.productCard h3 a {
+  text-decoration: none;
+}
+.artisanLink {
+  font-size: 0.78rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+.price {
+  font-weight: 600;
+  margin: 0.6rem 0 0;
+  font-size: 0.96rem;
+}
+.price small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+.filters {
+  background: var(--soft);
+  padding: 1.3rem;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 1rem;
+  margin-bottom: 2rem;
+  border-radius: 8px;
+}
+.filters > button {
+  align-self: end;
+  margin-bottom: 1rem;
+}
+.count {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin-bottom: 1.5rem;
+}
+.sectionHeading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.sectionHeading h2 {
+  margin: 0;
+}
+.sectionHeading > a {
+  font-size: 0.85rem;
+}
+.detail {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 3rem;
+  padding: 2.5rem 0 3.5rem;
+}
+.mainPhoto {
+  height: auto;
+  aspect-ratio: 1/1.1;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.thumbnails {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+.thumbnails button {
+  width: 70px;
+  height: 70px;
+  padding: 0;
+  border: 2px solid transparent;
+  background: var(--soft);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.thumbnails button[aria-pressed='true'] {
+  border-color: var(--night);
+}
+.detailInfo {
+  padding-top: 1rem;
+}
+.detailInfo h1 {
+  font-size: clamp(2rem, 3.2vw, 3rem);
+}
+.detailInfo > p {
+  white-space: pre-line;
+}
+.detailInfo .price {
+  font-size: 1.7rem;
+  margin-bottom: 0.2rem;
+}
+.detailInfo .price small {
+  font-size: 0.85rem;
+}
+.detailInfo dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  font-size: 0.85rem;
+  gap: 0.5rem 1rem;
+  margin: 1.5rem 0;
+}
+.detailInfo dt {
+  color: var(--muted);
+}
+.detailInfo dd {
+  margin: 0;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+}
+.muted {
+  color: var(--muted);
+}
+.batchSection {
+  padding: 2.5rem 0 4rem;
+  border-top: 1px solid var(--line);
+}
+.batchSection > label {
+  font-weight: 600;
+  display: block;
+  margin-bottom: 0.5rem;
+}
+.batchSection > select {
+  max-width: 580px;
+}
+.breadcrumbs {
+  padding-top: 1.5rem;
+  font-size: 0.78rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.credits {
+  max-width: 850px;
+  margin-bottom: 4rem;
+}
+.credits li {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.credits a {
+  overflow-wrap: anywhere;
+}
+.notice {
+  padding: 1rem 1.2rem;
+  background: var(--soft);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+  margin: 1rem 0;
+}
+.noMargin {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .detail {
+    gap: 2rem;
+  }
+}
+@media (max-width: 700px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem 1rem;
+  }
+  .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 1rem;
+  }
+  .filters > div:first-child {
+    grid-column: 1/-1;
+  }
+  .detail {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    padding-top: 1.5rem;
+  }
+  .mainPhoto {
+    aspect-ratio: 1/1;
+  }
+  .pageIntro {
+    padding-top: 2.5rem;
+  }
+  .sectionHeading {
+    align-items: flex-start;
+  }
+  .sectionHeading > a {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+  }
+  .detailInfo {
+    padding: 0;
+  }
+  .batchSection {
+    padding-top: 1.5rem;
+  }
+  .productCard h3 {
+    font-size: 0.94rem;
+  }
+  .price {
+    font-size: 0.88rem;
+  }
+  .price small {
+    display: block;
+  }
+  .imageLink {
+    border-bottom-right-radius: 24px;
+  }
+  .detailInfo dl {
+    grid-template-columns: 1fr;
+  }
+  .detailInfo dd {
+    margin-bottom: 0.5rem;
+  }
+  .filters button {
+    padding-inline: 0.5rem;
+  }
+}

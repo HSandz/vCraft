@@ -268,6 +268,12 @@ function AuthForm({ mode }: { mode: string }) {
             Ban quản lý sẽ nhận thông tin và ảnh minh chứng của bạn. Tài khoản ở trạng thái Chờ
             duyệt; bạn cần đăng nhập để theo dõi hồ sơ.
           </p>
+          {progress !== undefined && (
+            <div role="status">
+              <progress value={progress} max={100} /> {progress}% —{' '}
+              {progress === 100 ? 'Đang kiểm tra và tối ưu ảnh…' : 'Đang tải ảnh…'}
+            </div>
+          )}
         </ConfirmDialog>
         <div className={styles.switches}>
           {mode === 'login' ? (

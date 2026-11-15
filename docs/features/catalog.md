@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (OVR-01, ART-02, BUY-01, MED-01; [SRS](../srs.md)). API danh mục hoa, lọc/tìm/sắp xếp/phân trang, quản lý sản phẩm và ảnh. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (OVR-01, ART-02, BUY-01, MED-01; [SRS](../srs.md)). API danh mục hoa, lọc/tìm/sắp xếp/phân trang, quản lý sản phẩm và ảnh. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,15 @@ Nhà vườn tạo sản phẩm Nháp qua API, tải ảnh và tạo lô có nh�
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+Khách bắt đầu ở `/`: đọc câu chuyện ruộng cúc thắp đèn, xem hoa trong tháng, nhà vườn, lứa hoa mới và tin công khai. `/hoa` lọc theo tên, loại hoa, nhà vườn, dạng và giá; tất cả bộ lọc và trang hiện tại nằm trong query tiếng Việt không dấu. `/hoa/:slug` hiển thị ảnh, mô tả, quy cách, giá tham khảo có ngày cập nhật và nhật ký từng lô. Giá không phải báo giá cam kết; không có giỏ hàng hay thanh toán.
+
+[Trang chủ](../../apps/web/src/features/catalog/home-page.tsx) gọi `/api/home`; [danh mục và sản phẩm](../../apps/web/src/features/catalog/pages.tsx) gọi API qua [catalog/api.ts](../../apps/web/src/features/catalog/api.ts). Hàm `apiParams` đổi `phan-loai/nha-vuon/dang/sap-xep/trang/tim` trong URL thành `category/artisan/form/sort/page/q`, không gửi trường lạ. Nút lùi/tiến khôi phục bộ lọc; tìm kiếm, phân trang và đổi lô cập nhật phần dữ liệu qua TanStack Query, không tải lại tài liệu.
+
+Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để ảnh chất lượng không đều không phá bố cục. Chi tiết mới tải `large` của ảnh đang chọn; ảnh còn lại dùng thumb. Chọn lô lưu `lo` vào URL và gọi `/api/trace/:code`, nên nhật ký không trộn giữa các lứa. Nút “Yêu cầu báo giá” giữ sẵn định danh sản phẩm/nhà vườn trong query nhưng form mua sỉ sẽ làm sau khi nhận diện được duyệt.
+
+Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh` với 29 tác giả/giấy phép từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
+
+E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Màn hình quản lý sản phẩm/upload ảnh sản phẩm chưa triển khai.
 
 ## Backend
 
@@ -35,4 +43,4 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng 200 sản phẩm hoặc hiệu năng tải ảnh. Dữ liệu demo dùng lại 29 ảnh có giấy phép.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng 200 sản phẩm hoặc hiệu năng tải ảnh. Dữ liệu demo dùng lại 29 ảnh có giấy phép.

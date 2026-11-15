@@ -2,15 +2,21 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
-Nhà vườn gọi API cập nhật vị trí/lịch. Backend kiểm tra tọa độ, xác nhận khi ngoài khu vực và giờ đóng sau giờ mở, lưu vào hồ sơ. `GET /api/map/artisans` chỉ trả nhà vườn hoạt động, đủ hồ sơ và có tọa độ; trạng thái tham quan tính khi đọc theo UTC+7. Leaflet và màn hình chọn vị trí chưa được triển khai lại.
+Nhà vườn gọi API cập nhật vị trí/lịch. Backend kiểm tra tọa độ, xác nhận khi ngoài khu vực và giờ đóng sau giờ mở, lưu vào hồ sơ. `GET /api/map/artisans` chỉ trả nhà vườn hoạt động, đủ hồ sơ và có tọa độ; trạng thái tham quan tính khi đọc theo UTC+7. Leaflet công khai đã có; màn hình chọn vị trí của chủ vườn chưa có.
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+`/ban-do` tải `/api/map/artisans`; lọc loại hoa lưu `phan-loai` vào URL, lọc đang mở cửa lưu `dang-mo=1`, chọn vườn lưu `vuon=:slug`. Leaflet chỉ được import trong [route bản đồ lazy](../../apps/web/src/features/village-map/page.tsx); không nằm trong chunk của trang chủ hoặc danh mục. Ghim dùng `divIcon` tự vẽ, giữ tọa độ server, có cả màu và ký hiệu cho mở/đóng/tạm ngưng/không đón khách.
+
+Popup dựng tên, trạng thái, loại hoa, giờ hôm nay, địa chỉ và liên kết bằng DOM `textContent`; không đưa nội dung API vào HTML. Ảnh popup chỉ dùng thumb tải trễ. Có thể kéo/zoom và chọn bằng bàn phím. Lọc thay lớp ghim, giữ đối tượng bản đồ/nền hiện có để tránh callback hoạt ảnh chạm bản đồ đã bị hủy. Chọn từ danh sách mở đúng popup, kể cả các vườn gần nhau.
+
+Danh sách song song luôn có địa chỉ, hoạt động, lưu ý, giờ/trạng thái, “Xem ghim”, “Xem nhà vườn” và chỉ đường OpenStreetMap. Danh sách vẫn dùng được khi nền OSM lỗi; cảnh báo có thử tải nền lại. Khung bản đồ xếp trước danh sách trên điện thoại. Lọc rỗng gợi ý bỏ lọc; dữ liệu trạng thái được tải lại mỗi phút. Trạng thái/giờ do backend quyết định, không tự tính khác trên client.
+
+KB-01 kiểm số ghim theo API, lọc vườn mở cửa và mở popup. Ca lỗi mạng chủ động chặn tile xác nhận danh sách vẫn thao tác được. Bán kính trung tâm dùng mặc định backend QĐ-15 (ước lượng 4 km); chưa thêm tọa độ hoặc địa điểm làng ngoài API. Chưa có UI cập nhật vị trí/lịch của nhà vườn.
 
 ## Backend
 
@@ -28,4 +34,4 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Bán kính khu vực đang dùng là giả định QĐ-15. Chưa có nền bản đồ/popup, danh sách dự phòng hoặc kiểm tra điện thoại ở frontend hiện tại.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Bán kính khu vực đang dùng là giả định QĐ-15. Có nền bản đồ/popup và danh sách dự phòng; chưa kiểm thiết bị di động thật.

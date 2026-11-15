@@ -10,7 +10,7 @@ vBloom là triển lãm số cho một làng nghề truyền thống: giới thi
 
 ## Trạng thái hiện tại
 
-Repo có SRS 1.1, backend NestJS ESM/PostgreSQL/TypeORM và kiểm thử nghiệp vụ. Frontend React/Vite đã reset về khung ban đầu: chỉ kiểm tra kết nối, chưa triển khai lại màn hình nghiệp vụ. Backend hiện có tài khoản, kiểm duyệt, sản phẩm, lô/QR, báo giá, đơn nhiều hộ, bản đồ, tin và thông báo. Mức đáp ứng ghi ở [coverage](docs/coverage.md).
+Repo có SRS 1.1, backend NestJS ESM/PostgreSQL/TypeORM và kiểm thử nghiệp vụ. Frontend React/Vite đã có nền xác thực và triển lãm công khai trên API thật; đang chờ duyệt nhận diện trước màn hình quản lý, báo giá và đơn hàng. Backend hiện có tài khoản, kiểm duyệt, sản phẩm, lô/QR, báo giá, đơn nhiều hộ, bản đồ, tin và thông báo. Mức đáp ứng ghi ở [coverage](docs/coverage.md).
 
 Cần Node **26.13.1**, npm **11.20.0** và Docker có Compose. Sau khi clone, từ gốc repo và khi chưa có `.env`:
 
@@ -23,7 +23,7 @@ npm run db:seed:demo   # tài khoản BQL, phân loại hoa và dữ liệu demo
 npm run dev
 ```
 
-Mở **http://127.0.0.1:5173** để xem khung kết nối. Dữ liệu demo backend ở [mục demo](docs/development.md#dữ-liệu-demo-và-cách-trình-diễn). Trên máy hiện tại, Node 26 đã được cài riêng; cách kích hoạt terminal và toàn bộ lệnh kiểm tra ở [hướng dẫn phát triển](docs/development.md). Không dùng Node 25 có sẵn cho workspace này.
+Mở **http://127.0.0.1:5173** để tham quan triển lãm vBloom. Dữ liệu demo backend ở [mục demo](docs/development.md#dữ-liệu-demo-và-cách-trình-diễn). Trên máy hiện tại, Node 26 đã được cài riêng; cách kích hoạt terminal và toàn bộ lệnh kiểm tra ở [hướng dẫn phát triển](docs/development.md). Không dùng Node 25 có sẵn cho workspace này.
 
 ## Bắt đầu
 

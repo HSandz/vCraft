@@ -2,7 +2,7 @@
 
 ## Trạng thái và môi trường
 
-Ngày 15/11/2026: backend nghiệp vụ NestJS/PostgreSQL đã có và được kiểm tra; frontend đã reset về khung React/Vite ban đầu, chỉ kiểm tra kết nối và URL không tồn tại. Chưa triển khai lại màn hình nghiệp vụ. Xem [kết quả](#ket-qua), [coverage](coverage.md) và [docs tính năng](features/README.md).
+Ngày 15/11/2026: backend nghiệp vụ NestJS/PostgreSQL đã có và được kiểm tra; frontend đã có nền xác thực và triển lãm công khai trên API thật; dừng chờ duyệt nhận diện trước các màn hình nghiệp vụ quản lý. Xem [kết quả](#ket-qua), [coverage](coverage.md) và [docs tính năng](features/README.md).
 
 | Công cụ | Phiên bản / điều kiện |
 | --- | --- |
@@ -37,7 +37,7 @@ npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh r
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; chưa có giao diện hiển thị dữ liệu demo. Tên người, nhà vườn, số điện thoại đều hư cấu; ảnh là 29 ảnh có giấy phép từ Wikimedia Commons ([apps/api/seed-assets/credits.json](../apps/api/seed-assets/credits.json)), dùng lại cho nhiều sản phẩm. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; footer frontend hiển thị “Dữ liệu demo” từ `/api/health/meta`. Tên người, nhà vườn, số điện thoại đều hư cấu; ảnh là 29 ảnh có giấy phép từ Wikimedia Commons ([apps/api/seed-assets/credits.json](../apps/api/seed-assets/credits.json)), dùng lại cho nhiều sản phẩm. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò | Tài khoản (đuôi `@demo.vbloom.example`) |
 | --- | --- |
@@ -45,7 +45,7 @@ Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với 
 | Nhà vườn Hoạt động | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
 | Nhà vườn Chờ duyệt / Bị từ chối / Tạm khóa | `vuonhoamoi`, `hoavuonpho`, `vuonhongxua` |
 
-Nội dung: 200 sản phẩm (8 nhà vườn mỗi hộ 24 + 8 của hộ bị khóa), 189 lô đã công bố và 9 lô trọng tâm (6 công bố có 4–6 mốc, 2 lô `TT-2611-0001/0002` cùng một sản phẩm, 1 đóng, 1 nháp, 1 thu hồi), yêu cầu báo giá ở đủ trạng thái, 6 tin cộng đồng đủ chuyên mục và hai phạm vi. Mã lô có dạng `TT-<yyMM>-<nnnn>` theo tháng chạy seed. Dữ liệu này phục vụ kiểm tra backend qua API. Các kịch bản giao diện KB-01…KB-07 cần làm lại sau khi có frontend. QR mã hóa đường dẫn `/lo/:code` theo thiết kế; hiện frontend chưa có trang truy xuất, nên chưa demo quét QR đầu cuối được.
+Nội dung: 200 sản phẩm (8 nhà vườn mỗi hộ 24 + 8 của hộ bị khóa), 189 lô đã công bố và 9 lô trọng tâm (6 công bố có 4–6 mốc, 2 lô `TT-2611-0001/0002` cùng một sản phẩm, 1 đóng, 1 nháp, 1 thu hồi), yêu cầu báo giá ở đủ trạng thái, 6 tin cộng đồng đủ chuyên mục và hai phạm vi. Mã lô có dạng `TT-<yyMM>-<nnnn>` theo tháng chạy seed. Dữ liệu này phục vụ kiểm tra backend qua API. KB-01 và phần đọc KB-02 đã có giao diện/kiểm tra trình duyệt. QR mã hóa `/lo/:code`, đã mở trực tiếp và tải lại được; tạo lô, tải tem, camera thật và KB-03…KB-07 đầy đủ còn chờ. Dữ liệu phát triển có thể có lô kiểm thử cũ; tác vụ frontend không reset hoặc xóa chúng.
 
 ### Dựng lại sau khi clone
 
@@ -93,7 +93,7 @@ Bản build web ở `apps/web/dist`, API ở `apps/api/dist`. Chế độ produc
 
 ## Luồng nền tảng
 
-[app.tsx](../apps/web/src/app.tsx) hiện chỉ khai báo trang khung kiểm tra kết nối và trang không tìm thấy. [Lớp fetch](../apps/web/src/lib/api.ts) giữ hợp đồng JSON cho khung; chưa có quản lý phiên, form nghiệp vụ, upload hoặc bộ giao diện chung. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc.
+[app.tsx](../apps/web/src/app.tsx) khai báo khung/điều hướng theo vai trò và route lazy cho xác thực, triển lãm, hoa, nhà vườn, truy xuất, bản đồ và tin. [Lớp API](../apps/web/src/lib/api.ts) giữ cookie, header ghi, JSON, lỗi từng trường/current và upload multipart có tiến trình; UI dùng chung nằm trong components. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc. Các route công việc chờ giai đoạn sau chỉ có thông báo đang chuẩn bị, chưa phải màn hình nghiệp vụ.
 
 [Cấu hình API](../apps/api/src/config.ts) đọc `.env`, kiểm tra trước khi chạy. [Khởi tạo API](../apps/api/src/app.ts) lắp TypeORM, Helmet (CSP chỉ mở thêm nguồn ảnh nền OpenStreetMap), tiền tố `/api`, `AuthGuard` toàn cục (mặc định bắt đăng nhập và tài khoản Hoạt động), pipe DTO (từ chối trường lạ bằng 422) và filter lỗi. [Hợp đồng lỗi](../apps/api/src/common/http.ts): `code`, thông báo tiếng Việt, `fields` nếu có, `current` khi xung đột (409); không lộ stack hay chi tiết CSDL. Mỗi tính năng là một module trong `apps/api/src/modules/`; `Clock` được tiêm để kiểm thử đặt được thời gian. `GET /api/health` công khai và `GET /api/health/meta` cho biết đang chạy dữ liệu demo.
 
@@ -119,7 +119,7 @@ Trên Linux mới chưa có thư viện hệ thống của Chromium, dùng `npx 
 | `npm run db:seed`, `npm run db:seed:demo` | Tài khoản BQL, phân loại, dữ liệu demo (xem [mục demo](#dữ-liệu-demo-và-cách-trình-diễn)) |
 | `npm run build` | Biên dịch TypeScript API và tạo bản production web |
 | `npm run check` | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại |
-| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100; Chromium desktop và viewport 360 px. Cần CSDL phát triển đã migrate; không cần seed demo. Chỉ kiểm tra khung kết nối/URL/lỗi mạng, chưa có E2E nghiệp vụ |
+| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100; Chromium 1.280, 768 và 360 px. Cần CSDL phát triển đã migrate và seed demo. Kiểm KB-01, phần đọc KB-02, phiên/quyền/lỗi, upload minh chứng và 42 ảnh duyệt |
 
 E2E chỉ đọc health trên CSDL phát triển, không tạo dữ liệu nghiệp vụ. Kiểm thử tích hợp dùng CSDL riêng, có đảo migration trong `environment.test.mjs` và dựng dữ liệu bằng API; không chạy nhiều phiên integration cùng CSDL. Không dùng tài khoản production cho kiểm thử. Xem [tests/README.md](../tests/README.md).
 
@@ -129,12 +129,14 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 
 ### Kết quả đã chạy ngày 15/11/2026
 
-- `npm run check`: **qua** (lint, định dạng, TypeScript, **25 unit test / 8 file**, **51 ca tích hợp / 5 file**, build), gồm hồi quy nháp thiếu trường, phiên bản bắt buộc, phương án chưa gửi, dữ liệu đơn theo vai trò, upload cạnh tranh đóng/thu hồi và xóa ảnh đồng thời.
-- `npm run test:e2e`: chỉ còn smoke test khung trong [environment.spec.ts](../tests/e2e/environment.spec.ts); **6 ca qua** trên Chromium desktop và viewport 360 px.
-- `python scripts/check_repository.py`: qua; `python -m unittest discover -s scripts/tests -v`: **11 ca qua**. Công cụ không chứng minh nghiệp vụ đạt toàn tiêu chí.
-- Seed demo: qua trên CSDL tạm riêng, xác nhận **200 sản phẩm**, sau đó xóa đúng CSDL/thư mục ảnh tạm. Không reset dữ liệu phát triển.
-- `npm run db:migrate`: qua trên CSDL phát triển, giữ dữ liệu hiện có. Build web khung còn cảnh báo gói JavaScript khoảng 568 kB (174,5 kB gzip); giữ nguyên cấu hình cảnh báo, chưa tối ưu frontend.
-- Chưa kiểm tra frontend nghiệp vụ (đã reset), HTTPS, camera QR/tem thật, bản đồ trên điện thoại, hiệu năng/Lighthouse hoặc hệ quản trị thứ hai. CI GitHub có cấu hình nhưng chưa có kết quả của commit mới ở thời điểm kiểm tra local.
+- `npm run check`: qua lint, định dạng, TypeScript, **29 unit / 9 file**, **51 ca tích hợp / 5 file** và build.
+- `npm run test:e2e`: **27 ca qua**, Chromium desktop 1.280 px, tablet 768 px và mobile 360 px. Bộ [environment.spec.ts](../tests/e2e/environment.spec.ts) đã thay smoke khung bằng KB-01, đổi/đọc lô KB-02, lọc/trang/nút lùi không tải lại tài liệu, danh sách chỉ thumb, tải/rỗng/lỗi/thử lại, ba lỗi truy xuất, quay lại URL sau đăng nhập, 403, đăng xuất, validation/422 giữ dữ liệu và upload hai ảnh minh chứng có xác nhận/tiến trình. Đăng ký dùng email demo đã tồn tại để kiểm lỗi thật mà không thêm tài khoản thử vào CSDL phát triển.
+- [public-review.spec.ts](../tests/e2e/public-review.spec.ts) chụp **42 ảnh = 14 màn hình × 3 kích thước**, kiểm font tiếng Việt, tràn ngang, lỗi runtime và CSP trên bản API production. Ảnh nằm trong `test-results/public-review-…/`, đính kèm test; tự sinh lại khi chạy suite, không commit ảnh sinh tự động.
+- Bản đồ: số ghim, popup, lọc và danh sách dự phòng qua. Tile `tile.openstreetmap.org` bị từ chối kết nối từ môi trường hiện tại; không coi ảnh nền OSM là đã kiểm tải thành công. Ca chặn mạng có chủ đích vẫn kiểm được retry và danh sách. Chưa kiểm camera/thiết bị thật hoặc nghiệm thu người dùng.
+- `python scripts/check_repository.py`: qua; không sửa công cụ kiểm tra trong tác vụ này.
+- Build web dùng [scripts/build.mjs](../apps/web/scripts/build.mjs) đặt `NODE_ENV=production` **trước** khi Vite đọc config: `.env` chung có `NODE_ENV=development` dành cho API, trước đây làm React bản phát triển lọt vào build. Không đổi `.env` hay backend. Chunk nền nay khoảng **366,8 kB / 115,2 kB gzip**, Leaflet tách riêng khoảng **155,8 kB / 46,3 kB gzip**, không còn cảnh báo chunk 500 kB. Đây là kích thước build, chưa phải đo hiệu năng mạng người dùng.
+
+Các kiểm tra backend trước đó vẫn giữ nguyên: migration đã chạy trên CSDL phát triển; seed demo từng được kiểm trên CSDL tạm riêng. Tác vụ frontend không nạp lại seed, không sửa backend, không thay đề gốc và chưa chạy CI GitHub.
 
 ## Quy trình một tác vụ
 
@@ -164,7 +166,7 @@ Thay `<commit-sha>` bằng commit gốc thực tế của tác vụ. Công cụ 
 
 ## CI hoạt động thế nào
 
-Workflow [Repository checks](../.github/workflows/ci.yml) chạy khi push và pull request. Job `repository` chuẩn bị Python, kiểm tra repo và công cụ kiểm tra. Job `application` dùng Node đã ghim, `npm ci`, Compose cho hai CSDL, migration, `npm run check` và kiểm thử Chromium; luôn dừng container sau khi chạy. CI trên GitHub chưa được chạy trong tác vụ local này. Với diff có base hợp lệ, thay đổi code phải đi kèm docs tính năng, kiến trúc hoặc hướng dẫn phát triển. Thay đổi trong module đã đặt tên yêu cầu cập nhật đúng trang tính năng.
+Workflow [Repository checks](../.github/workflows/ci.yml) chạy khi push và pull request. Job `repository` chuẩn bị Python, kiểm tra repo và công cụ kiểm tra. Job `application` dùng Node đã ghim, `npm ci`, Compose cho hai CSDL, migration, seed demo, `npm run check` và kiểm thử Chromium; luôn dừng container sau khi chạy. CI trên GitHub chưa được chạy trong tác vụ local này. Với diff có base hợp lệ, thay đổi code phải đi kèm docs tính năng, kiến trúc hoặc hướng dẫn phát triển. Thay đổi trong module đã đặt tên yêu cầu cập nhật đúng trang tính năng.
 
 `scripts/check_repository.py` kiểm tra file nền tảng, liên kết Markdown nội bộ đến file, metadata cơ bản của hai skill, mã yêu cầu/coverage và hệ số chấm điểm. Không truy cập web để kiểm tra link ngoài; không xác minh anchor heading, chất lượng giải thích hoặc hành vi ứng dụng. Review của người/agent vẫn cần kiểm tra độ đúng và đủ của nội dung.
 
@@ -176,7 +178,7 @@ Backend đã có; thứ tự frontend hiện tại được chốt theo nơi th�
 
 | Thứ tự | Lát cắt | Phạm vi | Bằng chứng/mốc |
 | --- | --- | --- | --- |
-| 1 | Nền | Token, phông, khung theo vai trò, UI dùng chung, ảnh có tiến trình, phiên và xác thực | Thành phần nền đã viết; đang tích hợp route |
+| 1 | Nền | Token, phông, khung theo vai trò, UI dùng chung, ảnh có tiến trình, phiên và xác thực | Đã tích hợp route, kiểm phiên/validation/upload bằng API thật |
 | 2 | Triển lãm công khai | Trang chủ, hoa, nhà vườn, bản đồ, truy xuất, tra cứu, tin công khai | KB-01 và phần đọc KB-02 |
 | 3 | Duyệt nhận diện | Chụp các trang công khai ở 360, 768, 1.280 px và gửi kế hoạch thiết kế | Dừng chờ người dùng duyệt, chưa nhân rộng |
 | 4 | Nhà vườn | Hồ sơ, vị trí/lịch, sản phẩm, lô/nhật ký/tem, chào giá, phần việc | Sau duyệt nhận diện; KB-02, phần KB-04/05 |
