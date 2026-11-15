@@ -308,3 +308,18 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 - **Đồng thời**: sửa chào giá hiện có/phương án bắt buộc phiên bản; mọi sửa lô/mốc/ảnh mốc cùng khóa dòng lô với đóng/thu hồi. Xử lý ảnh ngoài khóa, kiểm tra lại trạng thái trước ghi để không khóa lâu và không ghi sau khi đóng.
 - **Nháp báo giá**: cột nghiệp vụ nullable, DTO nháp chỉ kiểm tra trường được nhập; cập nhật bỏ qua `undefined`, nhận `null` để xóa. Gửi phải kiểm tra đầy đủ trước khi tạo lời mời, CSDL có ràng buộc đủ trường khi đã gửi. Không đổi điều kiện nghiệm thu của SRS.
 - **Giới hạn giữ nguyên**: chưa có khóa ngoại CSDL; thay đổi vật lý của tệp ảnh chưa có giao dịch nguyên tử với PostgreSQL. Các luồng UI, tem in và đường dẫn QR cần được frontend mới triển khai/kiểm chứng.
+
+
+## Nhận diện frontend vBloom
+
+Kế hoạch nhận diện cho đợt frontend ngày 15/11/2026 lấy **ruộng cúc thắp đèn ban đêm** làm một điểm nhấn. Không kế thừa nền kem, xanh lá hay Georgia của khung. Bảng màu dùng chung cho triển lãm và khu quản lý: tím ruộng đêm `#39285A`, vàng đèn `#F1CA78`, trắng sương `#FAF9FC`, mực `#292238`, xám tím `#716979`, đường chia `#DED9E6`.
+
+Be Vietnam Pro tự host bằng WOFF2 (400 và 600), kèm SIL OFL trong bundle; đã kiểm tra cmap đủ câu “Thược dược Tây Tựu, lứa Tết Đinh Mùi, Nguyễn, ưỡ ặ ệ ỗ”. Tiêu đề 32–56 px, thân bài 14–16 px với dòng thoáng, căn trái và giới hạn chiều dài. Biểu trưng hoa được tự vẽ bằng SVG. Token nằm trong [style.css](../apps/web/src/style.css); CSS Modules giữ phạm vi của mỗi thành phần.
+
+```text
+Desktop: [câu chuyện + lối vào] [ảnh cao | ảnh thấp]
+Mobile:  [câu chuyện] → [cặp ảnh] → [hoa / nhà vườn / lứa hoa]
+Truy xuất: [mã + nhà vườn] → [câu chuyện] → [nhật ký theo ngày]
+```
+
+Sau khi tự rà theo brief, bỏ nền tối toàn site và bộ thẻ bo góc đồng loạt: chỉ phần mở đầu mang sắc đêm; màn hình đọc/thao tác dùng nền sáng. Đèn treo chỉ có ở hero, không lặp thành trang trí trong form. Ảnh lặp được trình bày trong khung có tỷ lệ ổn định và gắn tên sản phẩm/nhà vườn; danh sách chỉ dùng thumb tải trễ. Bộ nhận diện cần người dùng duyệt sau triển lãm công khai, trước khi mở rộng màn hình quản lý.

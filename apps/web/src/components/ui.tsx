@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation } from 'react-router';
+import { ApiError } from '../lib/api';
+import type { Media, Visit } from '../lib/types';
+import styles from './ui.module.css';
+
+export function Button({
+  children,
+  tone = 'primary',
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'quiet' | 'danger' }) {
+  return (
+    <button {...props} className={`${styles.button} ${styles[tone]} ${props.className ?? ''}`}>
+      {children}
+    </button>
+  );
+}
+export function ActionLink({
+  to,
+  children,
+  quiet = false,
+}: {
+  to: string;
+  children: ReactNode;
+  quiet?: boolean;
+}) {
+  return (
+    <Link className={`${styles.button} ${quiet ? styles.quiet : styles.primary}`} to={to}>
+      {children}
+    </Link>
+  );
+}
+export function Loading({ label = 'Đang tải nội dung…' }: { label?: string }) {
+  return (
+    <div className={styles.state} role="status">
+      <span className={styles.loader} />
+      {label}
+    </div>
+  );
+}
+export function Empty({
+  title = 'Chưa có nội dung',
+  children,
+}: {
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.state}>
+      <h2>{title}</h2>
+      <p>{children}</p>
+    </div>
+  );
+}
+export function NotFound() {
+  return (
+    <div className={styles.state}>
+      <p>404</p>
+      <h1>Không tìm thấy trang</h1>
+      <p>Đường dẫn này không còn khả dụng. Bạn có thể tìm lại trong triển lãm.</p>
+      <ActionLink to="/">Về trang chủ</ActionLink>
+    </div>
+  );
+}
+export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
+  const location = useLocation();
+  if (error instanceof ApiError && error.status === 404) return <NotFound />;
+  const unauthorized = error instanceof ApiError && error.status === 401;
+  return (
+    <div className={styles.state} role="alert">
+      <h2>
+        {unauthorized
+          ? 'Mời bạn đăng nhập'
+          : error instanceof ApiError && error.status === 403
+            ? 'Bạn không đủ quyền xem nội dung này'
+            : 'Chưa tải được nội dung'}
+      </h2>
+      <p>
+        {error instanceof ApiError
+          ? error.message
+          : 'Kết nối bị gián đoạn. Hãy kiểm tra mạng và thử lại.'}
+      </p>
+      {unauthorized ? (
+        <ActionLink
+          to={`/dang-nhap?tiep-tuc=${encodeURIComponent(location.pathname + location.search)}`}
+        >
+          Đăng nhập để tiếp tục
+        </ActionLink>
+      ) : (
+        retry && <Button onClick={retry}>Thử lại</Button>
+      )}
+    </div>
+  );
+}
+export function Field({
+  name,
+  label,
+  error,
+  hint,
+  children,
+}: {
+  name: string;
+  label: string;
+  error?: string[];
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.field}>
+      <label htmlFor={name}>{label}</label>
+      {children}
+      {hint && <small id={`${name}-hint`}>{hint}</small>}
+      {error && (
+        <span id={`${name}-error`} className={styles.fieldError} role="alert">
+          {error.join(' ')}
+        </span>
+      )}
+    </div>
+  );
+}
+export function Photo({
+  media,
+  alt,
+  large = false,
+  eager = false,
+  className = '',
+}: {
+  media?: Media | null;
+  alt: string;
+  large?: boolean;
+  eager?: boolean;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  const src = media ? (large ? media.large : media.thumb) : null;
+  if (!src || failed)
+    return (
+      <div className={`${styles.photoFallback} ${className}`} role="img" aria-label={alt}>
+        ✿<small>Ảnh chưa khả dụng</small>
+      </div>
+    );
+  return (
+    <img
+      className={`${styles.photo} ${className}`}
+      src={src}
+      alt={media?.alt || alt}
+      loading={eager ? 'eager' : 'lazy'}
+      decoding="async"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+export const visitSymbols = { open: '●', closed: '◷', paused: 'Ⅱ', none: '−' };
+export function VisitBadge({ visit }: { visit: Visit }) {
+  return (
+    <span className={`${styles.visit} ${styles[visit.state]}`}>
+      <span aria-hidden="true">{visitSymbols[visit.state]}</span> {visit.label}
+    </span>
+  );
+}
+export function ConfirmDialog({
+  open,
+  title,
+  children,
+  busy,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  children: ReactNode;
+  busy?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) ref.current?.showModal();
+    else ref.current?.close();
+  }, [open]);
+  return (
+    <dialog
+      ref={ref}
+      className={styles.dialog}
+      onCancel={(event) => {
+        if (busy) event.preventDefault();
+        else onClose();
+      }}
+      aria-labelledby="confirm-title"
+    >
+      <h2 id="confirm-title">{title}</h2>
+      <div>{children}</div>
+      <div className={styles.actions}>
+        <Button tone="quiet" disabled={busy} onClick={onClose}>
+          Quay lại
+        </Button>
+        <Button disabled={busy} onClick={onConfirm}>
+          {busy ? 'Đang xử lý…' : 'Xác nhận'}
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+export function Pagination({
+  total,
+  size,
+  page,
+  onPage,
+}: {
+  total: number;
+  size: number;
+  page: number;
+  onPage: (page: number) => void;
+}) {
+  if (total <= size && page === 1) return null;
+  return (
+    <nav className={styles.pagination} aria-label="Phân trang">
+      <Button tone="quiet" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        Trang trước
+      </Button>
+      <span>
+        Trang {page} / {Math.max(1, Math.ceil(total / size))}
+      </span>
+      <Button tone="quiet" disabled={page * size >= total} onClick={() => onPage(page + 1)}>
+        Trang sau
+      </Button>
+    </nav>
+  );
+}
