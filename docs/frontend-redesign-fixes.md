@@ -1,0 +1,243 @@
+# Sửa sau checkpoint lát 3: trang chủ và trang lô
+
+Kế hoạch sửa sau khi rà checkpoint lát 3 của [kế hoạch thiết kế lại frontend](frontend-redesign.md), ngày 17/11/2026. Bằng chứng là ảnh chụp trang chủ `/` và trang lô `/lo/TT-DEMO-LY-HUON-0332` ở 390, 768, 1.280 và 1.440 px trên nhánh `redesign/frontend` (commit `65277a3`), cùng dữ liệu đọc từ `GET /api/home` và `GET /api/trace/:code`.
+
+Trạng thái: **kế hoạch, chưa triển khai**. Làm xong tài liệu này rồi mới chuyển sang lát 4–7 của kế hoạch gốc.
+
+## Mục lục
+
+1. [Kết quả rà soát](#1-kết-quả-rà-soát)
+2. [Quyết định mới](#2-quyết-định-mới)
+3. [Dữ liệu demo](#3-dữ-liệu-demo)
+4. [Backend đọc](#4-backend-đọc)
+5. [Thành phần dùng chung](#5-thành-phần-dùng-chung)
+6. [Trang chủ](#6-trang-chủ)
+7. [Trang lô](#7-trang-lô)
+8. [Thứ tự làm](#8-thứ-tự-làm)
+9. [Kiểm tra và tiêu chí hoàn thành](#9-kiểm-tra-và-tiêu-chí-hoàn-thành)
+10. [Không làm trong đợt này](#10-không-làm-trong-đợt-này)
+
+## 1. Kết quả rà soát
+
+**Giữ nguyên.** Hướng nhận diện đã có bản sắc. Không đổi token, phông, bảng màu hay bố cục tổng thể của:
+
+- hero đêm, tiêu đề Fraunces và chú thích “Ảnh minh họa AI”;
+- thẻ giá kraft, tem lô răng cưa kèm QR ở cuối trang lô;
+- ảnh vòm “Sắc hoa tháng 11”, câu trích nhà vườn in nghiêng, dải chợ đêm.
+
+Không trang nào tràn ngang ở bốn khổ. Lô cắt cành (ví dụ `TT-DEMO-CUC-MIN-0292`) có ảnh riêng theo loài cho từng mốc.
+
+**Cần sửa.** Phần lớn lỗi nằm ở dữ liệu demo; chúng làm hỏng đúng hai trang chữ ký.
+
+| # | Vấn đề | Nguyên nhân |
+| --- | --- | --- |
+| R1 | Mọi lô cùng bắt đầu 22/8 và dự kiến thu 3/11. Cả 308 sản phẩm mang đuôi “lứa tháng 11/2026”. Dải “Tuần này” hiện 6 / “Chưa có lứa sắp thu hoạch” / 315. | [enrich.ts](../apps/api/src/database/seed/enrich.ts): `cycleStart = today - 85`, thu = `cycleStart + 73` cho mọi lô; tên sản phẩm lấy tháng từ `today - 12` |
+| R2 | Lứa nổi bật đầu tiên là lô cây giống. Tên lô mất chữ “cây giống”. Sáu trên bảy mốc dùng cùng một ảnh khay cây con. Hero trang lô là ảnh cây con. | Tên lô lấy `flower.title` của ảnh cắt cành. Ánh xạ công đoạn cây giống trỏ cùng ảnh `seedling`. Trang chủ lấy ba lô mới công bố nhất, không lọc dạng sản phẩm. |
+| R3 | Lịch mùa gần như kín: 8/11 loại hoa có đủ 12 tháng; bảng chiếm khoảng 1,5 màn hình. Trên mobile, tháng hiện tại nằm ngoài khung. | `seasonCalendar` hợp mọi `seasonMonths`. Sản phẩm demo ở [demo.ts](../apps/api/src/database/seed/demo.ts) có tháng ngẫu nhiên, không theo `SEASONS` trong [enrichment-content.ts](../apps/api/src/database/seed/enrichment-content.ts). |
+| R4 | Câu chuyện lứa có ngày ISO “2026-08-22” và tên giống bị viết thường (“ly sorbonne hồng”). | Mẫu `batch.story` trong [enrich.ts](../apps/api/src/database/seed/enrich.ts) chèn `batch.startDate` thô và gọi `toLocaleLowerCase` |
+| R5 | Khách thấy chữ trạng thái nội bộ: “Đã công bố, theo dõi nhật ký tại vườn”. | Frontend in nhãn trạng thái quản lý |
+| R6 | Tem lô trên thẻ che khoảng 30% ảnh, tràn xuống dưới ảnh. Mã lô gãy giữa đoạn (“TT-DEMO-LY-” / “HUON-0332”); tên vườn xuống ba dòng. | Tem dùng một cỡ cho cả thẻ và trang lô |
+| R7 | Thước ngày dính suốt trang, kể cả trên phần kết và footer. Cao khoảng 140 px, dính cả trên mobile. Không đánh dấu chương đang đọc, không có “hôm nay”. | Phần tử dính đặt ở cấp trang, không theo khổ màn hình |
+| R8 | Bảy chương nhật ký dài khoảng 5 màn hình ở 1.440 × 900 vì khoảng trống lớn. Ảnh chưa tải hiện trống cùng màu nền. | Khoảng cách chương và ảnh lớn; `Photo` không có nền giữ chỗ |
+| R9 | Trên trang chủ: <ul><li>Dải “Tuần này” lệch: chấm thấp hơn dòng chữ, mục giữa không có số và khác kiểu.</li><li>Chip loại hoa để “Hoa khác” lẻ một hàng.</li><li>Ảnh tin chính gần trùng ảnh hero.</li><li>Cột tin chữ có khoảng trống lớn.</li><li>“Hẹn bạn giữa mùa hoa.” để “hoa.” lẻ dòng.</li><li>Footer lệch lưới: 56 px so với 80 px.</li><li>Thẻ giá lặp “Giá tham khảo”.</li><li>Hero mobile phủ tím đặc ở nửa trên, đèn gần như không thấy.</li></ul> | CSS/bố cục trang chủ và dữ liệu ảnh tin |
+
+## 2. Quyết định mới
+
+Các quyết định trình bày và dữ liệu demo dưới đây không đổi nghiệp vụ SRS, quyền hay hợp đồng ghi. Người dùng duyệt khi giao kế hoạch này cho agent. Agent ghi chúng vào nhật ký quyết định ở [architecture](architecture.md) khi triển khai.
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-08 | Tên **sản phẩm** demo không mang tháng. Tháng chỉ nằm trong tên **lứa** (theo tháng dự kiến thu). Giữ slug, UUID, mã lô và QR. Thay một phần TK-06. | Sản phẩm sống qua nhiều lứa. Đuôi tháng giống nhau trên 308 sản phẩm không mang thông tin và làm tên xuống ba dòng. |
+| TK-09 | Ngày của lứa demo trải đều quanh hôm nay theo `Clock`, có lứa đang lớn, sắp thu, vừa thu và đã thu lâu. Lứa đang lớn chỉ có các mốc đã qua. | “Mùa là dữ liệu sống” (nguyên tắc 3 của brief) cần số thật khác 0. Thước ngày cần lứa chưa thu để có “hôm nay”. |
+| TK-10 | Ba lứa ở “Theo một lứa hoa” lấy từ lô Đã công bố của sản phẩm dạng cắt cành hoặc bó. Mỗi lứa khác sản phẩm và khác nhà vườn. Đây là quy tắc trình bày. | Trang chủ kể chuyện “từ luống tới bó hoa”. Lô cây giống/chậu vẫn mở được bằng mã và QR. |
+| TK-11 | Một tệp ảnh nguồn chỉ gắn vào một mốc trong cùng một lứa. Mốc không có ảnh riêng hiển thị dạng chữ gọn. | Ảnh lặp sáu lần trông như lỗi. Chương chỉ có chữ vẫn trung thực. |
+| TK-12 | Bỏ hàng chip loại hoa trên trang chủ. Tên loại hoa trong lịch mùa là liên kết sẵn có; số sản phẩm hiển thị cạnh tên. | Tránh hai lối vào trùng nhau; sửa hàng lẻ “Hoa khác”; rút ngắn trang. |
+
+## 3. Dữ liệu demo
+
+Mọi thay đổi chạy qua `npm run db:seed -- --enrich-demo`. Dùng marker nội dung mới (ví dụ `demo-redesign-content-v3`, theo mẫu `CONTENT_MARKER` trong [enrich.ts](../apps/api/src/database/seed/enrich.ts)) để CSDL đã enrich áp dụng lại **một lần**. Lứa có mốc do người dùng ghi (`authorId` khác null) không bị đổi ngày, tên hay mốc.
+
+**D-1. Trải ngày lứa (TK-09).** Gán theo băm ổn định của mã lô (không ngẫu nhiên mỗi lần chạy). Gọi `d` là số ngày từ hôm nay tới `expectedHarvestOn`:
+
+| Nhóm | Tỷ lệ gần đúng | `d` |
+| --- | --- | --- |
+| Đang lớn | 35% | 15 đến 60 |
+| Sắp thu | 15% | 0 đến 14 |
+| Vừa thu | 30% | −1 đến −30 |
+| Thu lâu | 20% | −31 đến −120 |
+
+- `startDate = expectedHarvestOn − 73` cho cắt cành/bó, giữ các độ lệch mốc hiện có (0, 3, 18, 40, 65, 73, 78).
+- Không có mốc nào sau hôm nay. Với lứa chỉ do seed tạo, xóa mốc seed có `doneOn` mới nằm trong tương lai, kèm liên kết ảnh của mốc đó. Dọn ảnh theo cách dịch vụ ảnh hiện có, không để tệp mồ côi.
+- Trạng thái lô giữ nguyên; chỉ đổi ngày.
+
+**D-2. Tên (TK-08).**
+
+- Sản phẩm: bỏ đuôi “lứa tháng mm/yyyy”, giữ phần mô tả dạng (“Violet tím cắt cành”, “Ly Sorbonne hồng cây giống”).
+- Lứa: `<tên sản phẩm> lứa tháng <m/yyyy của expectedHarvestOn>`, lấy từ tên sản phẩm chứ không từ `flower.title`. Nhờ đó lô cây giống giữ chữ “cây giống” và lô chậu giữ chữ “chậu”.
+
+**D-3. Mùa hoa.** Đặt `seasonMonths` của sản phẩm demo theo `SEASONS[loại hoa]`. Cho phép thêm hoặc bớt tối đa một tháng ở biên theo băm ổn định để không giống hệt nhau. Chỉ sửa sản phẩm do seed tạo, không sửa sản phẩm người dùng đã chỉnh. Sau đó “Sắc hoa tháng 11” vẫn phải đủ ít nhất 4 sản phẩm.
+
+**D-4. Câu chuyện lứa.**
+
+- Định dạng ngày kiểu Việt Nam (22/8/2026).
+- Giữ nguyên chữ hoa của tên giống.
+- Mở đầu bằng câu trích nhà vườn như hiện có, rồi một câu theo dạng sản phẩm. Cây giống không được nói “phân loại và đóng thùng hoa”.
+
+**D-5. Ảnh mốc không lặp (TK-11).**
+
+- Khi ánh xạ công đoạn, nếu ảnh nguồn đã dùng cho mốc trước trong cùng lứa thì mốc sau không gắn ảnh đó.
+- Ưu tiên ảnh công đoạn hợp loài còn lại; không có thì để trống.
+- Với cây giống: mốc “Làm đất” dùng `stage-soil`, “Xuống giống” dùng ảnh `seedling` theo loài, các mốc sau chỉ có chữ.
+
+**D-6. Ảnh tin.** Tin “Một đêm theo ánh đèn ruộng cúc” không dùng cảnh ruộng cúc dưới đèn trùng hero. Đổi sang `brand-lamp-buds` (cận cảnh đèn trên nụ cúc), sửa trong `EXTRA_NEWS` ở [enrichment-content.ts](../apps/api/src/database/seed/enrichment-content.ts).
+
+## 4. Backend đọc
+
+Chỉ đổi phần đọc trong [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts); không thêm endpoint, không đổi hình dạng JSON.
+
+- **B-1 (TK-10).** `GET /api/home` trường `batches` vẫn trả ba phần tử cùng dạng.
+  - Lọc theo `status = published`, sản phẩm dạng cắt cành hoặc bó, nhà vườn hoạt động, sản phẩm công khai: cùng phạm vi danh mục công khai.
+  - Ba phần tử khác `productId` và khác `artisanId`.
+  - Sắp theo `publishedAt` giảm dần.
+  - Không đủ ba thì trả ít hơn, không nới điều kiện.
+- **B-2.** `seasonCalendar` giữ định nghĩa hợp các tháng. Sửa ở dữ liệu (D-3), không đổi thuật toán.
+
+## 5. Thành phần dùng chung
+
+Sửa trong [design.tsx](../apps/web/src/components/design.tsx), [ui.tsx](../apps/web/src/components/ui.tsx) và [chrome.tsx](../apps/web/src/components/chrome.tsx).
+
+**C-1. `LotStamp` cỡ nhỏ** dùng trên thẻ:
+
+- Đường kính ≤ 112 px ở desktop và ≤ 96 px ở mobile. Chỉ có mã lô và ngày; tên vườn để dưới thẻ.
+- Mã lô không bao giờ gãy giữa một đoạn. Chỉ cho xuống dòng sau tiền tố `TT-DEMO-` (chèn `<wbr>` đúng chỗ, phần còn lại `white-space: nowrap`).
+- Tem chồng góc ảnh tối đa một phần tư đường kính, không đè chữ của thẻ.
+- Tem cỡ lớn ở trang lô giữ nguyên.
+
+**C-2. Trạng thái lứa cho khách.** Thêm hàm dùng chung (ví dụ `features/traceability/lot-phase.ts`, có unit test). Hàm tính câu trạng thái từ `expectedHarvestOn`, `closedAt` và hôm nay theo giờ Việt Nam, cùng ngưỡng 14 ngày với `fieldStatus`:
+
+| Điều kiện | Câu hiển thị |
+| --- | --- |
+| Còn hơn 14 ngày tới ngày thu | “Đang lớn, dự kiến thu 3/12/2026” |
+| Còn 0 đến 14 ngày | “Sắp thu hoạch, dự kiến 3/12/2026” |
+| Đã qua ngày thu hoặc đã đóng | “Đã thu hoạch 3/11/2026” |
+| Không có ngày thu | “Đang chăm tại vườn” |
+
+Không hiển thị “Đã công bố” ở trang công khai. Thông điệp lô thu hồi/không tìm thấy giữ nguyên.
+
+**C-3. `Photo`.** Nền giữ chỗ có tông (ví dụ `--line`) khi ảnh chưa tải, giữ `aspect-ratio` để không nhảy bố cục.
+
+**C-4. Chữ.**
+
+- Thêm `text-wrap: balance` cho h1–h3 để tiêu đề không còn chữ lẻ dòng.
+- Footer dùng cùng container và lề với nội dung trang.
+
+## 6. Trang chủ
+
+Sửa trong [home-page.tsx](../apps/web/src/features/catalog/home-page.tsx) và [home.module.css](../apps/web/src/features/catalog/home.module.css).
+
+- **H-1. Dải “Tuần này”.**
+  - Ba mục cùng kiểu: chấm `StatusDot` canh giữa theo số, số Fraunces, nhãn.
+  - Số 0 vẫn hiện (“0 lứa sắp thu hoạch”), dùng màu chữ phụ. Không thay bằng câu khác kiểu.
+- **H-2. Bỏ hàng chip (TK-12).** Tên loại hoa trong lịch có số sản phẩm màu chữ phụ (“Hoa cúc 46”).
+- **H-3. Lịch mùa.**
+  - Hàng cao ≤ 36 px. Tháng trái mùa để trống, không in dấu “–”. Cột tháng hiện tại giữ nền nhấn.
+  - Trên mobile và tablet, khi tải trang khung cuộn tự đặt sao cho tháng hiện tại nằm trong tầm nhìn (đặt `scrollLeft`, không cuộn có hiệu ứng). Mép phải có bóng mờ như brief §6.1.
+  - Mục tiêu: cả khối lịch ≤ 1 màn hình ở 1.440 × 900.
+- **H-4. Sắc hoa.**
+  - Tên sản phẩm ngắn nhờ TK-08.
+  - Thẻ giá trên trang chủ chỉ một dòng (“7.500 đ / cành”). Phụ đề mục đã nói “Giá tham khảo”, nên tên truy cập của thẻ giá vẫn phải đọc đủ “Giá tham khảo 7.500 đồng một cành”.
+- **H-5. Theo một lứa hoa.**
+  - Dùng `LotStamp` cỡ nhỏ.
+  - Tiêu đề là tên lứa; dòng phụ là câu trạng thái C-2 và tên nhà vườn.
+- **H-6. Dải chợ đêm.** Tiêu đề không lẻ chữ (C-4); giữ lớp phủ và độ tương phản.
+- **H-7. Tin.**
+  - Ảnh tin chính khác cảnh hero (D-6).
+  - Hai tin chữ xếp sát đầu cột (`align-content: start`), không kéo giãn theo chiều cao ảnh.
+- **H-8. Hero mobile.**
+  - Giảm lớp phủ để thấy đèn và ruộng; chỉ đậm phần sau khối chữ.
+  - Kiểm tra trạng thái **sau** hiệu ứng sáng đèn: chữ thân ≥ 4,5:1, tiêu đề ≥ 3:1, đo trên vùng sáng nhất sau chữ.
+
+## 7. Trang lô
+
+Sửa trong [lot-page.tsx](../apps/web/src/features/traceability/lot-page.tsx) và [lot.module.css](../apps/web/src/features/traceability/lot.module.css). Mọi dữ liệu lấy từ `/api/trace/:code` sẵn có.
+
+- **L-1. Mở đầu.**
+  - Ảnh hero là ảnh đầu của mốc gần nhất đã có ảnh; không có thì dùng ảnh sản phẩm.
+  - Dòng dẫn theo trạng thái:
+    - Lứa cắt cành/bó đã thu: “Bạn đang cầm một bó hoa từ lứa này.”
+    - Lứa đang lớn: “Lứa này đang lớn tại vườn của <nhà vườn>.”
+    - Cây giống: “Lứa cây giống của <nhà vườn>.”
+  - Lớp phủ chỉ là gradient sau khối chữ, giữ màu ảnh tự nhiên (brief §3: đêm cho phần mở đầu, nhưng ảnh ban ngày không bị nhuộm tím).
+- **L-2. Thước ngày, vị trí.**
+  - Chỉ dính ở ≥ 1.024 px và chỉ trong phạm vi phần nhật ký: phần tử dính nằm trong khối nhật ký, nên tự thôi dính trước “Người trồng lứa hoa này”.
+  - Cao ≤ 72 px: “Ngày n” và tên mốc một dòng, cắt bằng dấu ba chấm; tên đầy đủ ở chương.
+  - Dưới 1.024 px: không dính, cuộn ngang, đặt ngay dưới phần mở đầu.
+- **L-3. Thước ngày, trạng thái.**
+  - Chương đang đọc được đánh dấu (`aria-current="step"`, chấm vàng đèn, chữ mực), cập nhật khi cuộn bằng `IntersectionObserver`.
+  - Bấm hoặc nhấn Enter trên mốc thì cuộn tới chương (tắt hiệu ứng cuộn khi `prefers-reduced-motion`).
+  - Lứa chưa thu: thêm điểm “Hôm nay” sau mốc cuối đã làm, nét đứt tới điểm cuối “Dự kiến thu 3/12/2026” (brief §6.4). Giữ khoảng cách đều giữa các nhãn như lát 3 đã chọn.
+- **L-4. Chương.**
+  - Khoảng cách giữa chương 64 px ở desktop, 40 px ở mobile. Ảnh rộng ≤ 560 px, tỷ lệ 3:2, vẫn xen trái/phải.
+  - Chương không có ảnh (D-5) dùng bố cục chữ một cột, không chừa ô ảnh trống.
+  - Mục tiêu: bảy chương ≤ 3,5 màn hình ở 1.440 × 900.
+- **L-5.** Câu trạng thái dưới tiêu đề dùng C-2. Bảng thông tin lứa giữ nguyên.
+
+## 8. Thứ tự làm
+
+Mỗi bước là một commit riêng gồm code, kiểm thử và docs. Dừng sau bước 3 để người dùng duyệt lại.
+
+1. **Dữ liệu và backend:** D-1 đến D-6, B-1, kiểm thử tích hợp. Sao lưu CSDL và `uploads/` trước khi chạy enrich.
+2. **Thành phần chung và trang chủ:** C-1 đến C-4, H-1 đến H-8.
+3. **Trang lô:** L-1 đến L-5.
+
+## 9. Kiểm tra và tiêu chí hoàn thành
+
+**Kiểm thử cần thêm hoặc sửa.** Không làm yếu khẳng định cũ.
+
+- **[demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs)**, với `Clock` cố định:
+  - Cả bốn nhóm ở D-1 đều có lứa.
+  - Không mốc nào sau hôm nay.
+  - Không sản phẩm nào có “lứa tháng” trong tên.
+  - Lứa của sản phẩm cây giống có “cây giống” trong tên.
+  - Không lứa nào gắn cùng một ảnh nguồn cho hai mốc.
+  - Lứa có mốc do người dùng ghi giữ nguyên ngày, tên và mốc.
+  - UUID, mã lô và QR giữ nguyên.
+  - Chạy enrich hai lần cho cùng kết quả.
+- **[home-season.test.mjs](../tests/integration/home-season.test.mjs):**
+  - Ba lứa trang chủ khác sản phẩm, khác nhà vườn, không phải cây giống/chậu.
+  - Sản phẩm ẩn và nhà vườn bị khóa vẫn bị loại.
+- **Unit test** cho hàm trạng thái lứa (C-2): biên 14/15 ngày, nửa đêm giờ Việt Nam, lứa đã đóng, lứa không có ngày thu.
+- **[signature.spec.ts](../tests/e2e/signature.spec.ts):**
+  - Ở 1.440 px, thước ngày không còn dính khi cuộn tới phần “Giữ lại câu chuyện lứa hoa”.
+  - `aria-current` đổi khi cuộn qua chương.
+  - Lứa đang lớn có điểm “Hôm nay”.
+  - Ở 390 px, thước ngày không dính.
+  - Lịch mùa ở 390 px thấy tháng hiện tại không cần cuộn tay.
+
+**Ảnh chụp.** Chụp ở 390, 768, 1.280 và 1.440 px cho:
+
+- trang chủ;
+- một lứa cắt cành đã thu;
+- một lứa đang lớn;
+- một lứa cây giống.
+
+Chụp theo từng màn hình, cuộn chậm để ảnh lười tải kịp hiện. Xem từng ảnh trước khi báo.
+
+**Tiêu chí hoàn thành:**
+
+| Hạng mục | Đạt khi |
+| --- | --- |
+| Dải “Tuần này” | Ba số khác 0 với dữ liệu demo, cùng kiểu, canh thẳng |
+| Lịch mùa | ≤ 1 màn hình ở 1.440 × 900; violet, loa kèn, cúc họa mi có mùa rõ; tháng hiện tại hiện ngay ở 390 px |
+| Tên | Không sản phẩm nào mang tháng; tên thẻ ≤ 2 dòng ở 390 px |
+| Tem nhỏ | Mã không gãy giữa đoạn; không đè chữ thẻ |
+| Trang lô | Hero là ảnh mốc gần nhất; không ảnh lặp; thước ngày hết dính sau nhật ký và không dính trên mobile; bảy chương ≤ 3,5 màn hình |
+| Chữ công khai | Không có “Đã công bố”, ngày ISO hay tên giống bị viết thường |
+| Chung | Lint, format, typecheck, unit, integration, E2E và `python scripts/check_repository.py` đều qua; không tràn ngang ở bốn khổ |
+
+## 10. Không làm trong đợt này
+
+- Không thêm endpoint, tham số lọc theo tháng hay trường JSON mới.
+- Không vẽ thước ngày theo tỷ lệ ngày thật.
+- Không sinh thêm ảnh AI. Bộ 175 ảnh hiện có đủ cho các sửa đổi trên; mốc thiếu ảnh hợp lệ thì hiển thị dạng chữ.
+- Không bắt đầu lát 4–7 trước khi người dùng duyệt lại.
