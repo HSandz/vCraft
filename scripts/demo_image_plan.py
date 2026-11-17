@@ -101,7 +101,8 @@ def image_plan():
 
     def add(slug, title, role, detail, category=None, variant=None, stage=None):
         result.append(dict(id=slug, title=title, role=role, category=category,
-                           variant=variant, stage=stage, prompt=STYLE + detail))
+                           variant=variant, stage=stage, prompt=STYLE + detail,
+                           size="1536x1024", set="seed"))
 
     for index, (key, name, variants) in enumerate(CATEGORIES):
         for variant, (title, subject) in enumerate(variants):
@@ -189,4 +190,77 @@ def image_plan():
     ]
     for key, title, detail in scenes:
         add(f"scene-{key}", title, "scene", detail)
+    return result + redesign_plan()
+
+
+STYLE_V2 = (
+    "Documentary photograph at a small fictional family flower farm in Tay Tuu, Hanoi, Vietnam, "
+    "flat Red River Delta countryside. Accurate botany and believable farm practice. No text, "
+    "no labels, no logos, no watermark, no readable signs or license plates, no faces in close-up "
+    "and no identifiable people. An AI illustration for demo data, not documentation of a real "
+    "farm or real person. "
+)
+LIGHTING = {
+    "lamps": "Blue hour, deep violet sky, rows lit by regularly spaced warm crop-control incandescent bulbs on wires, bulbs glowing amber, believable long exposure, no festival lights or lanterns. ",
+    "market": "3–4 am, bare warm tungsten bulbs, dark surroundings, pools of light on paper-wrapped bundles. ",
+    "mist": "Early morning, low sun behind light mist, soft backlight, dew on petals. ",
+    "still": "Single warm lamp from the side at night, dark weathered wooden bench, deep shadows, rich color. ",
+    "dusk": "Late golden hour turning to dusk, warm low light, long shadows. ",
+}
+COMPOSITION = {
+    "hero-wide": "Wide low angle along the rows, horizon in the upper third, calm empty sky on the left half for a headline. ",
+    "hero-tall": "Vertical frame, subject in the lower half, dark open sky in the upper half for text. ",
+    "hands": "Close view of working hands and forearms only, cropped at the elbows, no face, natural skin and worn work gloves where fitting. ",
+    "still": "A few stems or one bunch laid on the bench, generous dark negative space, overhead three-quarter view. ",
+    "macro": "Macro with shallow depth of field, one subject sharp. ",
+}
+CATEGORY_SLUGS = ["hoa-cuc", "hoa-hong", "hoa-ly", "hoa-dong-tien", "thuoc-duoc", "cat-tuong", "lay-on", "cuc-hoa-mi", "violet", "loa-ken", "hoa-khac"]
+HAND_TASKS = [
+    "Carefully removing side buds from a yellow chrysanthemum stem, main bud intact",
+    "Cutting a red rose stem with secateurs and stripping lower thorns safely with a tool",
+    "Putting a loose protective mesh sleeve over a closed pink Oriental lily bud",
+    "Gently pulling a red gerbera stem from its base without scissors",
+    "Tying a red cactus dahlia stem loosely to a bamboo support stake",
+    "Cutting white double lisianthus stems with clean secateurs",
+    "Gathering red gladiolus spikes into a straight bunch with soft twine",
+    "Tying a small bunch of white daisies with bright yellow centers",
+    "Cutting purple stock flowers, Matthiola incana, NOT African violets",
+    "Tying a bundle of closed green Lilium longiflorum trumpet lily buds",
+    "Cutting one yellow sunflower stem, dark brown center and broad leaves",
+]
+
+
+def redesign_plan():
+    """47 ảnh nối sau bộ 128; không sửa prompt/thứ tự bộ gốc."""
+    result = []
+
+    def add(id, title, role, detail, light="mist", composition="hands", category=None, size="1536x1024", asset_set="seed", stage=None):
+        result.append(dict(id=id, title=title, role=role, category=category, variant=None,
+                           stage=stage, size=size, set=asset_set,
+                           prompt=STYLE_V2 + LIGHTING[light] + COMPOSITION.get(composition, "") + detail +
+                           ((" Output a vertical 2:3 portrait photograph, 1024 by 1536 pixels."
+                             if size == "1024x1536" else " Output a horizontal 3:2 landscape photograph, 1536 by 1024 pixels, not widescreen 16:9.")
+                            if composition in ("hero-wide", "hands", "still", "macro") else "")))
+
+    add("brand-hero-lamps", "Ruộng cúc thắp đèn, khổ ngang", "brand", "Straight rows of yellow chrysanthemums under crop-control bulbs. A quiet expansive field, unobstructed headline space, flat horizon, no people.", "lamps", "hero-wide", asset_set="brand")
+    add("brand-hero-lamps-tall", "Ruộng cúc thắp đèn, khổ dọc", "brand", "Straight rows of yellow chrysanthemums under crop-control bulbs. Empty upper half of deep violet sky, no people.", "lamps", "hero-tall", size="1024x1536", asset_set="brand")
+    add("brand-night-market", "Chợ hoa đêm", "brand", "Low modest market stalls, plain paper-wrapped flower bundles, only distant anonymous silhouettes. No luxury shop or visible faces.", "market", "", asset_set="brand")
+    add("brand-night-market-tall", "Trao bó cúc ở chợ đêm", "brand", "Two pairs of hands passing a plain kraft-wrapped yellow chrysanthemum bunch over a low stall, no visible body above elbows.", "market", "hands", size="1024x1536", asset_set="brand")
+    add("brand-lamp-buds", "Đèn và nụ cúc", "brand", "A single warm crop-control bulb above tightly closed chrysanthemum buds, foliage below, dark violet sky, no mature flowers.", "lamps", "macro", size="1024x1536", asset_set="brand")
+    add("brand-hands-kraft", "Gói cát tường trong giấy kraft", "brand", "Hands wrapping a bunch of white double lisianthus in plain unprinted kraft paper on a modest farm bench, natural fingers.", "mist", "hands", size="1024x1536", asset_set="brand")
+    add("brand-dawn-mist", "Sương sớm trên luống hoa", "brand", "Flat fields of small white daisies and yellow chrysanthemums, earthen paths and modest bamboo net houses, no bulbs.", "mist", "hero-wide", asset_set="brand")
+    add("brand-dusk-path", "Lối giữa luống lúc chạng vạng", "brand", "A narrow dry earthen path between flower beds, flat countryside, no people, no lamps.", "dusk", "", asset_set="brand")
+    for index, (key, name, variants) in enumerate(CATEGORIES):
+        add(f"{key}-hands", f"Đôi tay chăm {name.lower()}", "hands", HAND_TASKS[index] + ". Only the correct species in the work area. No artificial lights, no lettering on clothing or gloves.", "mist" if index % 2 == 0 else "dusk", category=index)
+    for index, (key, name, variants) in enumerate(CATEGORIES):
+        add(f"{key}-still", f"Tĩnh vật {name.lower()} ban đêm", "still", f"A few freshly cut stems of {variants[0][1]} on dark wood. No pot, no decorative objects, no visible bulb, no mixed species.", "still", "still", category=index, size="1024x1536", asset_set="brand")
+    for index, (key, name, variants) in enumerate(CATEGORIES):
+        if key in ("cuc", "ly"):
+            continue
+        add(f"{key}-stage-buds", f"Nụ {name.lower()}", "stage", f"Closed immature flower buds of {variants[0][1]} on living plants, accurate leaves and bud morphology, NO open blossoms, no lamps.", "mist", "macro", category=index, stage="buds")
+    for index, (key, name, variants) in enumerate(CATEGORIES):
+        if key in ("cuc", "hong", "ly"):
+            continue
+        add(f"{key}-stage-harvest", f"Thu hoạch {name.lower()}", "stage", HAND_TASKS[index].replace("Tying", "Harvesting and tying").replace("Gathering", "Harvesting and gathering").replace("Gently pulling", "Harvesting by gently pulling").replace("loosely to a bamboo support stake", "after cutting with secateurs") + ". Correct harvest practice, freshly cut stems, no artificial light, no other species.", category=index, stage="harvest")
+    assert len(result) == 47
     return result

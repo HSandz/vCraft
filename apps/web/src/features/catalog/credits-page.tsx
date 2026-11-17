@@ -1,5 +1,6 @@
 import credits from './image-credits.json';
 import generated from './generated-credits.json';
+import frauncesLicense from '../../assets/fonts/Fraunces-OFL.txt?url';
 import { PageIntro } from './components';
 import styles from './catalog.module.css';
 export function CreditsPage() {
@@ -11,8 +12,8 @@ export function CreditsPage() {
       </PageIntro>
       <p>
         {generated.length} ảnh minh họa mới được tạo bằng model GPT Image 2.6 Sunburst qua 9Router,
-        gồm các giống hoa, chậu, cây giống, bó hoa, vườn và công đoạn chăm sóc. Nhóm dành các quyền
-        mà mình có thể cấp theo{' '}
+        gồm ảnh giống hoa, cây giống, bó hoa, vườn, đôi tay, công đoạn và ảnh nhận diện tĩnh. Nhóm
+        dành các quyền mà mình có thể cấp theo{' '}
         <a
           href="https://creativecommons.org/publicdomain/zero/1.0/"
           target="_blank"
@@ -22,16 +23,34 @@ export function CreditsPage() {
         </a>
         ; không khẳng định quyền độc quyền, nguồn gốc thực tế hoặc giá trị chứng nhận.
       </p>
-      <details>
-        <summary>Xem danh sách {generated.length} ảnh AI và kích thước</summary>
-        <ul>
-          {generated.map((image) => (
-            <li key={image.id}>
-              {image.title} — {image.width} × {image.height} px
-            </li>
-          ))}
-        </ul>
-      </details>
+      {[
+        [
+          'Ảnh nhận diện và tĩnh vật',
+          generated.filter((image) => image.role === 'brand' || image.role === 'still'),
+        ],
+        [
+          'Ảnh dùng trong dữ liệu',
+          generated.filter((image) => image.role !== 'brand' && image.role !== 'still'),
+        ],
+      ].map(([title, list]) => {
+        const images = list as typeof generated;
+        return (
+          <details key={title as string}>
+            <summary>
+              {title as string}: {images.length} ảnh
+            </summary>
+            <ul>
+              {images.map((image) => (
+                <li key={image.id}>
+                  {image.title} — {image.width} × {image.height} px
+                  <br />
+                  <small>Mã ảnh: {image.id}</small>
+                </li>
+              ))}
+            </ul>
+          </details>
+        );
+      })}
       <p>
         29 ảnh Wikimedia gốc và giấy phép được giữ bên dưới. Ảnh được xoay theo hướng chụp, bỏ
         metadata, đổi sang WebP và thu nhỏ tối đa 480 px hoặc 1.600 px. Các bản chỉnh sửa giữ giấy
@@ -39,8 +58,9 @@ export function CreditsPage() {
       </p>
       <p>
         Phông Be Vietnam Pro của The Be Vietnam Pro Project Authors, được phân phối theo{' '}
-        <a href="/fonts-license.txt">SIL Open Font License 1.1</a>. Biểu trưng và họa tiết đèn do
-        nhóm tự vẽ bằng SVG/CSS.
+        <a href="/fonts-license.txt">SIL Open Font License 1.1</a>. Fraunces của Undercase Type, tự
+        host theo <a href={frauncesLicense}>SIL OFL 1.1</a>. Biểu trưng tem lô do nhóm tự vẽ bằng
+        SVG.
       </p>
       <h2>Ảnh Wikimedia Commons</h2>
       <ol>

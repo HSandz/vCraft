@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, IsNull, Not } from 'typeorm';
 import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../../modules/auth/account.entity.js';
 import { AuthService } from '../../modules/auth/auth.service.js';
@@ -13,11 +13,32 @@ import { Batch, Milestone } from '../../modules/traceability/traceability.entiti
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { CATEGORY_NAMES } from './base.js';
 import { ARTISANS } from './content.js';
-import { CARE_NOTES, EXTRA_ARTISANS, EXTRA_NEWS, SEASONS } from './enrichment-content.js';
+import {
+  CARE_NOTES,
+  EXTRA_ARTISANS,
+  EXTRA_NEWS,
+  SEASONS,
+  STAGE_NOTES,
+  GARDEN_QUOTES,
+} from './enrichment-content.js';
 import { DemoImages } from './generated-assets.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
+const CONTENT_MARKER = 'demo-redesign-content-v2';
+const CATEGORY_KEYS = [
+  'cuc',
+  'hong',
+  'ly',
+  'dong-tien',
+  'thuoc-duoc',
+  'cat-tuong',
+  'lay-on',
+  'hoa-mi',
+  'violet',
+  'loa-ken',
+  'hoa-khac',
+];
 const PASSWORD = 'Demo12345';
 const CUC_SUPPORTING: Record<number, string[]> = {
   1: ['stage-planting'],
@@ -57,6 +78,7 @@ export async function enrichDemo(
   const products = database.getRepository(Product);
   const batches = database.getRepository(Batch);
   const milestones = database.getRepository(Milestone);
+  const updateContent = !(await metadata.existsBy({ key: CONTENT_MARKER }));
   const firstRun = !(await metadata.existsBy({ key: MARKER }));
   const enrichmentSlugs = new Set(
     EXTRA_ARTISANS.flatMap((seed) =>
@@ -101,11 +123,12 @@ export async function enrichDemo(
             seed.visit === 'none'
               ? null
               : Array.from({ length: 7 }, (_, day) =>
-                  seed.visit === 'scheduled' && day !== 0 && day !== 6
+                  (seed.visit === 'scheduled' && day !== 0 && day !== 6) ||
+                  (seed.visit !== 'scheduled' && day === 0 && seed.main % 2 === 0)
                     ? null
                     : {
-                        open: seed.visit === 'open' ? '00:00' : '07:00',
-                        close: seed.visit === 'open' ? '23:59' : '17:00',
+                        open: '07:00',
+                        close: '17:30',
                       },
                 ),
           visitActivities: seed.visit === 'none' ? [] : ['tham-quan-vuon', 'chup-anh'],
@@ -201,7 +224,22 @@ export async function enrichDemo(
   const demoProfiles = await profiles.findBy({ accountId: In(demoAccounts.map((a) => a.id)) });
   for (const profile of demoProfiles) {
     const cat = categoryIndex.get(profile.mainCategoryId)!;
-    await images.replace('artisan-avatar', profile.id, [images.forCategory(cat, 'flower')[0]!]);
+    await images.replace('artisan-avatar', profile.id, [
+      images.optional(`${CATEGORY_KEYS[cat]}-hands`) ?? images.forCategory(cat, 'flower')[0]!,
+    ]);
+    if (updateContent) {
+      if (profile.visitSchedule?.some((day) => day?.open === '00:00' || day?.close === '23:59')) {
+        profile.visitSchedule = Array.from({ length: 7 }, (_, day) =>
+          day === 0 && cat % 2 === 0 ? null : { open: '07:00', close: '17:30' },
+        );
+      }
+      const seedStory =
+        EXTRA_ARTISANS.find((a) => a.name === profile.name)?.story ??
+        ARTISANS.find((a) => a.name === profile.name)?.story;
+      if (seedStory && profile.story === seedStory)
+        profile.story = `${GARDEN_QUOTES[cat]}\n\n${seedStory}`;
+      await profiles.save(profile);
+    }
     await images.replace('artisan-garden', profile.id, [
       images.forCategory(cat, 'garden')[0]!,
       images.forCategory(cat, 'flower')[0]!,
@@ -253,6 +291,30 @@ export async function enrichDemo(
       product.description = `${product.name} được giới thiệu trong bộ dữ liệu demo vBloom. ${CARE_NOTES[cat]}\n\n${product.form === 'seedling' ? 'Ảnh cây giống là cây non chưa có hoa. ' : ''}Giá là giá tham khảo; cần gửi yêu cầu báo giá để thống nhất giống, quy cách và ngày giao. Ảnh minh họa AI Sunburst, không phải chứng từ canh tác thực tế.`;
       await products.save(product);
     }
+    if (updateContent) {
+      const oldBatch = await batches.findOne({
+        where: { productId: product.id },
+        order: { startDate: 'ASC' },
+      });
+      const normalizesDates =
+        firstRun &&
+        oldBatch &&
+        !(await milestones.existsBy({ batchId: oldBatch.id, authorId: Not(IsNull()) }));
+      const month = (
+        normalizesDates ? addDays(today, -12) : (oldBatch?.expectedHarvestOn ?? addDays(today, -12))
+      )
+        .slice(0, 7)
+        .split('-')
+        .reverse()
+        .join('/');
+      product.name =
+        `${product.name.replace(/(?: · mẫu \d+| đợt \d+| lứa tháng \d{2}\/\d{4})$/u, '')} lứa tháng ${month}`.slice(
+          0,
+          200,
+        );
+      product.description = `${CARE_NOTES[cat]}\n\n${product.form === 'seedling' ? 'Cây con trong bầu hoặc khay, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận.' : product.form === 'pot' ? 'Giao nguyên cây và chậu; quy cách xác nhận trong chào giá.' : 'Quy cách, số cành và thời gian giao được thống nhất trong chào giá.'}`;
+      await products.save(product);
+    }
     await images.replace(
       'product',
       product.id,
@@ -266,7 +328,7 @@ export async function enrichDemo(
           code,
           productId: product.id,
           artisanId: product.artisanId,
-          name: `Lứa ${product.name}`.slice(0, 120),
+          name: product.name.slice(0, 120),
           variety: product.name.split(' · ')[0],
           area: `Khu trồng minh họa ${(index % 8) + 1}`,
           startDate: addDays(today, -85),
@@ -287,6 +349,7 @@ export async function enrichDemo(
   const demoBatches = (await batches.findBy({ productId: In([...demoProductIds]) })).filter(
     (batch) =>
       batch.code.startsWith('TT-DEMO-') ||
+      GARDEN_QUOTES.some((quote) => batch.story?.startsWith(quote)) ||
       batch.story?.startsWith('Lứa hoa được trồng từ ngày ') ||
       batch.story?.startsWith('Lứa hoa "') ||
       batch.name === 'Lứa cúc xuân (đang soạn)',
@@ -296,24 +359,54 @@ export async function enrichDemo(
     const cat = categoryIndex.get(product.categoryId)!;
     const flower = images.forProduct(cat, 'cut', product.name)[0]!;
     const existing = await milestones.findBy({ batchId: batch.id });
+    const cycleStart = addDays(today, -85);
+    const seededOnly = existing.every((m) => m.authorId === null);
+    if (seededOnly && firstRun) {
+      batch.startDate = cycleStart;
+      batch.expectedHarvestOn = addDays(cycleStart, 73);
+      batch.contentUpdatedAt = now;
+      await batches.save(batch);
+    }
+    const hasSpeciesStages = cat !== 10 || flower.title === 'Hướng dương';
+    if (updateContent && existing.every((m) => m.authorId === null)) {
+      const month = (batch.expectedHarvestOn ?? batch.startDate)
+        .slice(0, 7)
+        .split('-')
+        .reverse()
+        .join('/');
+      batch.name = `${flower.title} lứa tháng ${month}`.slice(0, 120);
+      batch.story = `${GARDEN_QUOTES[cat]}\n\nLứa ${flower.title.toLocaleLowerCase('vi')} bắt đầu ngày ${batch.startDate}, dự kiến thu ${batch.expectedHarvestOn ?? 'chưa xác định'}, được chăm tại ${demoProfiles.find((p) => p.id === batch.artisanId)!.name}. ${CARE_NOTES[cat]}`;
+      await batches.save(batch);
+    }
     const phase =
       cat === 0
         ? ['Thắp đèn và kiểm tra nụ', 'stage-lights']
         : cat === 2
           ? ['Theo dõi nụ và đỡ cành', 'stage-lily-buds']
-          : ['Kiểm tra lá và cành', 'stage-inspection'];
-    const seedling = images.forCategory(cat, 'seedling')[0]!.id;
+          : [
+              'Kiểm tra lá và cành',
+              (hasSpeciesStages
+                ? images.optional(`${CATEGORY_KEYS[cat]}-stage-buds`)?.id
+                : flower.id) ?? images.forCategory(cat, 'seedling')[0]!.id,
+            ];
+    const seedling = !hasSpeciesStages ? 'stage-soil' : images.forCategory(cat, 'seedling')[0]!.id;
     const nursery = product.form === 'seedling';
     const potted = product.form === 'pot';
     const stages = [
       ['Làm đất, lên luống', 'stage-soil', 0],
       ['Xuống giống', seedling, 3],
-      ['Tưới, làm cỏ và chăm sóc', 'stage-watering', 18],
+      ['Tưới, làm cỏ và chăm sóc', cat === 0 ? 'stage-watering' : seedling, 18],
       [nursery ? 'Theo dõi rễ và lá non' : phase[0]!, nursery ? seedling : phase[1]!, 40],
       [nursery ? 'Chọn cây con khỏe' : 'Theo dõi độ nở', nursery ? seedling : flower.id, 65],
       [
         nursery ? 'Tách bầu cây giống' : potted ? 'Kiểm tra nguyên chậu' : 'Thu hoạch (cắt cành)',
-        nursery ? seedling : potted ? images.forCategory(cat, 'pot')[0]!.id : flower.id,
+        nursery
+          ? seedling
+          : potted
+            ? images.forCategory(cat, 'pot')[0]!.id
+            : ((hasSpeciesStages
+                ? images.optional(`${CATEGORY_KEYS[cat]}-stage-harvest`)?.id
+                : flower.id) ?? flower.id),
         73,
       ],
       [
@@ -331,14 +424,6 @@ export async function enrichDemo(
       ],
     ] as const;
     // Bổ sung công đoạn còn thiếu, giữ UUID/lệnh do người dùng ghi. Ngày mới không nằm tương lai.
-    const cycleStart = addDays(today, -85);
-    const seededOnly = existing.every((m) => m.authorId === null);
-    if (seededOnly && firstRun) {
-      batch.startDate = cycleStart;
-      batch.expectedHarvestOn = addDays(cycleStart, 73);
-      batch.contentUpdatedAt = now;
-      await batches.save(batch);
-    }
     if (batch.status !== 'draft') {
       for (const [step, [stage, imageId, offset]] of stages.entries()) {
         const requestKey = `${MARKER}-${step}`;
@@ -353,7 +438,7 @@ export async function enrichDemo(
               doneOn: seededOnly
                 ? addDays(cycleStart, offset)
                 : addDays(batch.startDate, Math.min(offset, 14)),
-              description: `${stage} cho lứa ${batch.name}. ${CARE_NOTES[cat]} Ảnh minh họa AI; nội dung phục vụ demo, không phải hồ sơ canh tác thật.`,
+              description: STAGE_NOTES[cat]![step]!,
               requestKey,
               authorId: null,
             }),
@@ -364,6 +449,22 @@ export async function enrichDemo(
           await milestones.save(milestone);
         }
         if (milestone.authorId === null) {
+          if (updateContent) {
+            milestone.description =
+              nursery && step >= 3
+                ? [
+                    'Kiểm tra rễ bám bầu và lá non, loại cây yếu khỏi khay.',
+                    'Chọn cây con khỏe, chưa có hoa, giữ nguyên giá thể quanh rễ.',
+                    'Tách nhẹ từng bầu cây, tránh làm đứt rễ non.',
+                    'Xếp bầu thẳng trong khay, tưới nhẹ trước khi chuyển cây.',
+                  ][step - 3]!
+                : potted && step >= 5
+                  ? step === 5
+                    ? 'Kiểm tra bộ rễ và độ chắc của giá thể, giữ nguyên cây trong chậu.'
+                    : 'Xếp chậu đứng, chèn khoảng trống để bảo vệ cành khi vận chuyển.'
+                  : STAGE_NOTES[cat]![step]!;
+            await milestones.save(milestone);
+          }
           let supporting: string[] = [];
           if (!nursery && !potted) {
             if (cat === 0) supporting = CUC_SUPPORTING[step] ?? [];
@@ -395,7 +496,22 @@ export async function enrichDemo(
               ? flower.id
               : /đóng gói|phân loại/.test(normalized)
                 ? images.forCategory(cat, 'arrangement')[0]!.id
-                : 'stage-watering';
+                : seedling;
+      if (updateContent) {
+        const step = /làm đất/.test(normalized)
+          ? 0
+          : /xuống giống/.test(normalized)
+            ? 1
+            : /thu hoạch/.test(normalized)
+              ? 5
+              : /đóng gói|phân loại/.test(normalized)
+                ? 6
+                : /nụ|đèn/.test(normalized)
+                  ? 3
+                  : 2;
+        milestone.description = STAGE_NOTES[cat]![step]!;
+        await milestones.save(milestone);
+      }
       await images.replace('milestone', milestone.id, [images.byId(image)]);
     }
   }
@@ -437,9 +553,10 @@ export async function enrichDemo(
     if (post) await images.replace('news', post.id, [images.byId(imageId!)]);
   }
   await enrichTransactions(app);
+  await metadata.save({ key: CONTENT_MARKER, value: '1' });
   await metadata.save({
     key: MARKER,
-    value: '128 images; 6 gardens; 144 products; 20 news; 12 requests',
+    value: `${images.assets.length} seed images; 6 gardens; 144 products; 20 news; 12 requests`,
   });
   log('Đã hoàn tất demo Sunburst. Chạy lại giữ UUID ảnh và không nhân đôi dữ liệu.');
 }

@@ -26,7 +26,11 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await expect(page.locator('main').getByRole('status')).toContainText(
     `${flowers.total} sản phẩm hoa`,
   );
-  await page.getByRole('link', { name: `Xem ${product.name}`, exact: true }).click();
+  const productLink = page
+    .getByRole('link', { name: `Xem ${product.name}`, exact: true })
+    .and(page.locator(`a[href="/hoa/${product.slug}"]`));
+  await expect(productLink).toHaveCount(1);
+  await productLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.name);
   await expect(page.getByRole('heading', { name: 'Nhật ký từ ngày đầu tiên' })).toBeVisible();
   await expect(page.locator('#batch')).toHaveValue(detail.batches[0].code);
@@ -229,6 +233,14 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   expect(await page.locator('main script').count()).toBe(0);
   await page.goto('/nguon-anh');
   await expect(page.locator('main ol li')).toHaveCount(29);
+  await page.getByText('Ảnh nhận diện và tĩnh vật: 19 ảnh', { exact: true }).click();
+  await expect(
+    page.locator('main details').filter({ hasText: 'Ảnh nhận diện và tĩnh vật' }).locator('li'),
+  ).toHaveCount(19);
+  await page.getByText('Ảnh dùng trong dữ liệu: 156 ảnh', { exact: true }).click();
+  await expect(
+    page.locator('main details').filter({ hasText: 'Ảnh dùng trong dữ liệu' }).locator('li'),
+  ).toHaveCount(156);
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/ban-do');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');

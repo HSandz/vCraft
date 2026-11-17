@@ -87,6 +87,26 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     for (const form of ['pot', 'seedling', 'arrangement']) {
       expect(images.forProduct(2, form, 'Ly Sorbonne hồng')[0].role).toBe(form);
     }
+    const avatars = await database.query(
+      'SELECT alt FROM media_files WHERE "ownerType"=\'artisan-avatar\'',
+    );
+    expect(avatars.length).toBeGreaterThan(0);
+    expect(avatars.every((a) => a.alt.startsWith('Đôi tay chăm'))).toBe(true);
+    expect(images.assets.some((a) => ['brand', 'still'].includes(a.role))).toBe(false);
+    const journal = await database.query(
+      `SELECT m.description FROM milestones m JOIN batches b ON b.id=m."batchId" WHERE b.code LIKE 'TT-DEMO-%' ORDER BY b.code, m."doneOn" LIMIT 7`,
+    );
+    expect(new Set(journal.map((m) => m.description)).size).toBe(7);
+    expect(journal.every((m) => !m.description.includes('phục vụ demo'))).toBe(true);
+    const renamed = await database.query(
+      `SELECT p.name, to_char(b."expectedHarvestOn", 'MM/YYYY') AS month FROM products p JOIN batches b ON b."productId"=p.id WHERE p.slug='demo-violet-bich-01'`,
+    );
+    expect(renamed[0].name).toMatch(/lứa tháng \d{2}\/\d{4}$/);
+    expect(renamed[0].name).toContain(renamed[0].month);
+    const alwaysOpen = await database.query(
+      `SELECT id FROM artisan_profiles WHERE "visitSchedule"::text LIKE '%23:59%'`,
+    );
+    expect(alwaysOpen).toEqual([]);
     const orphan = await database.query(
       'SELECT b.code FROM batches b LEFT JOIN milestones m ON m."batchId" = b.id WHERE b.code LIKE \'TT-DEMO-%\' GROUP BY b.code HAVING count(m.id) < 7',
     );
@@ -134,6 +154,11 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     const uploadedId = upload.body.saved[0].id;
     const snapshot = async () => ({
       media: await database.query('SELECT id, alt FROM media_files ORDER BY id'),
+      products: await database.query(
+        'SELECT id, slug, name, description FROM products ORDER BY id',
+      ),
+      batches: await database.query('SELECT id, code, name, story FROM batches ORDER BY id'),
+      journals: await database.query('SELECT id, description FROM milestones ORDER BY id'),
       counts: await database.query(
         'SELECT (SELECT count(*) FROM products) AS products, (SELECT count(*) FROM milestones) AS milestones, (SELECT count(*) FROM quotation_requests) AS requests, (SELECT count(*) FROM news_posts) AS news',
       ),

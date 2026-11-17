@@ -51,3 +51,9 @@ Demo có thêm sáu hộ với câu chuyện riêng, mùa hoa, vị trí và tr�
 Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
+
+### Nội dung và ảnh nhà vườn mới (lát 2, 17/11/2026)
+
+Avatar seed ưu tiên ảnh đôi tay đúng loài chính thay ảnh cận hoa trùng sản phẩm. Phần đầu câu chuyện gốc có một câu trích; người đọc sẽ thấy câu này như lời nhà vườn trong demo, không phải trích dẫn người thật. Lịch seed bỏ mở cả ngày, có ngày nghỉ và dùng khoảng 07:00–17:30; schema một khoảng/ngày chưa hỗ trợ tách ca nghỉ trưa. Công cụ giữ ảnh có uploaderId và câu chuyện đã khác nội dung seed gốc. Xem [quy trình ảnh/backup](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+
+Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
