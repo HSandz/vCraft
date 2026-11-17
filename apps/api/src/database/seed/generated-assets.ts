@@ -41,6 +41,7 @@ const DIRECTORY = fileURLToPath(new URL('../../../seed-assets/generated/', impor
 /** Chỉ dùng ở CLI seed: kiểm đủ nguồn trước khi ghi, không tải ảnh từ mạng lúc seed. */
 export class DemoImages {
   readonly assets: GeneratedAsset[];
+  private readonly allAssets: GeneratedAsset[];
   private readonly cache = new Map<string, { file: UploadedFile; image: ProcessedImage }>();
 
   constructor(private readonly app: INestApplication) {
@@ -50,19 +51,31 @@ export class DemoImages {
     if (!manifest.length || new Set(manifest.map((a) => a.id)).size !== manifest.length) {
       throw new Error('Manifest ảnh rỗng hoặc trùng ID. Chạy scripts/verify_demo_images.py.');
     }
+    this.allAssets = manifest;
     this.assets = manifest.filter((asset) => (asset.set ?? 'seed') === 'seed');
     for (const asset of this.assets) {
-      if (!/^[a-z0-9-]+\.jpg$/.test(asset.file)) throw new Error('Tên tệp ảnh không hợp lệ.');
-      const bytes = readFileSync(DIRECTORY + asset.file);
-      if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
-        throw new Error(`Ảnh thiếu hoặc sai SHA-256: ${asset.id}`);
-      }
+      this.verifyFile(asset);
+    }
+  }
+
+  private verifyFile(asset: GeneratedAsset) {
+    if (!/^[a-z0-9-]+\.jpg$/.test(asset.file)) throw new Error('Tên tệp ảnh không hợp lệ.');
+    const bytes = readFileSync(DIRECTORY + asset.file);
+    if (createHash('sha256').update(bytes).digest('hex') !== asset.sha256) {
+      throw new Error(`Ảnh thiếu hoặc sai SHA-256: ${asset.id}`);
     }
   }
 
   byId(id: string): GeneratedAsset {
     const asset = this.assets.find((a) => a.id === id);
     if (!asset) throw new Error(`Thiếu ảnh demo: ${id}`);
+    return asset;
+  }
+
+  forNews(id: string): GeneratedAsset {
+    const asset = this.allAssets.find((a) => a.id === id);
+    if (!asset) throw new Error(`Thiếu ảnh tin demo: ${id}`);
+    this.verifyFile(asset);
     return asset;
   }
 

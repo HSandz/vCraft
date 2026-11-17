@@ -218,6 +218,34 @@ export class CatalogService {
     };
   }
 
+  private async homeBatches(): Promise<Batch[]> {
+    const candidates = await this.batches
+      .createQueryBuilder('b')
+      .innerJoin(Product, 'pr', 'pr.id = b.productId')
+      .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
+      .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+      .where("b.status = 'published'")
+      .andWhere("pr.form IN ('cut', 'arrangement')")
+      .andWhere("pr.status = 'visible'")
+      .andWhere('pr.artisanId = ap.id')
+      .andWhere("ac.status = 'active'")
+      .andWhere('ap.publicReady = :ready', { ready: true })
+      .orderBy('b.publishedAt', 'DESC', 'NULLS LAST')
+      .addOrderBy('b.code', 'ASC')
+      .getMany();
+    const picked: Batch[] = [];
+    const seenProducts = new Set<string>();
+    const seenArtisans = new Set<string>();
+    for (const batch of candidates) {
+      if (seenProducts.has(batch.productId) || seenArtisans.has(batch.artisanId)) continue;
+      seenProducts.add(batch.productId);
+      seenArtisans.add(batch.artisanId);
+      picked.push(batch);
+      if (picked.length === 3) break;
+    }
+    return picked;
+  }
+
   /** Trang chủ triển lãm (SRS 7.3, luồng 1): nhà vườn tiêu biểu, hoa vào mùa, lô mới, tin công khai. */
   async home() {
     const now = this.clock.now();
@@ -235,16 +263,7 @@ export class CatalogService {
           .take(6)
           .getMany(),
         this.visibleProductsQuery().orderBy('p.createdAt', 'DESC').take(60).getMany(),
-        this.batches
-          .createQueryBuilder('b')
-          .innerJoin(Product, 'pr', 'pr.id = b.productId')
-          .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
-          .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
-          .where('b.status IN (:...s)', { s: PUBLIC_BATCH_STATUSES })
-          .andWhere("ac.status = 'active'")
-          .orderBy('b.publishedAt', 'DESC')
-          .take(3)
-          .getMany(),
+        this.homeBatches(),
         this.news.find({
           where: { status: 'published', scope: 'public' },
           order: { pinned: 'DESC', publishedAt: 'DESC' },

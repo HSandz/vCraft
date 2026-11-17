@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
-import { DataSource, In, IsNull, Not } from 'typeorm';
+import { DataSource, In } from 'typeorm';
+import { Clock } from '../../common/clock.js';
 import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../../modules/auth/account.entity.js';
 import { AuthService } from '../../modules/auth/auth.service.js';
@@ -9,7 +11,10 @@ import { slugify } from '../../modules/artisans/profile-rules.js';
 import { FlowerCategory, Product } from '../../modules/catalog/catalog.entities.js';
 import type { ProductForm } from '../../modules/catalog/catalog.entities.js';
 import { NewsPost } from '../../modules/community/news.entity.js';
+import { MediaFile } from '../../modules/media/media.entity.js';
+import { MediaService } from '../../modules/media/media.service.js';
 import { Batch, Milestone } from '../../modules/traceability/traceability.entities.js';
+import type { BatchStatus } from '../../modules/traceability/traceability.entities.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { CATEGORY_NAMES } from './base.js';
 import { ARTISANS } from './content.js';
@@ -25,7 +30,8 @@ import { DemoImages } from './generated-assets.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
-const CONTENT_MARKER = 'demo-redesign-content-v2';
+const CONTENT_MARKER = 'demo-redesign-content-v3';
+const STAGE_OFFSETS = [0, 3, 18, 40, 65, 73, 78] as const;
 const CATEGORY_KEYS = [
   'cuc',
   'hong',
@@ -45,9 +51,85 @@ const CUC_SUPPORTING: Record<number, string[]> = {
   2: ['stage-weeding', 'stage-feeding'],
   3: ['stage-netting', 'stage-pinching'],
   4: ['stage-buds'],
-  5: ['stage-harvest-cuc'],
   6: ['stage-sorting', 'stage-packing'],
 };
+
+function hashInt(input: string): number {
+  return createHash('sha256').update(input).digest().readUInt32BE(0);
+}
+
+/** D-1 (TK-09): trải ngày thu hoạch quanh hôm nay theo băm ổn định của mã lô. */
+function batchHarvestOffsetDays(code: string, status: BatchStatus): number {
+  const spread = hashInt(`${code}:d`);
+  if (status === 'closed') return -(1 + (spread % 30));
+  const bucket = hashInt(code) % 100;
+  if (bucket < 35) return 15 + (spread % 46);
+  if (bucket < 50) return spread % 15;
+  if (bucket < 80) return -(1 + (spread % 30));
+  return -(31 + (spread % 90));
+}
+
+/** D-3: lấy mùa theo loại hoa, chỉ bớt tối đa một tháng ở biên để không phình bảng 12 tháng. */
+function productSeasonMonths(cat: number, slug: string): number[] {
+  const base = [...SEASONS[cat]!];
+  if (base.length < 3) return base;
+  const set = new Set(base);
+  const start = base.find((m) => !set.has(((m + 10) % 12) + 1));
+  const end = base.find((m) => !set.has((m % 12) + 1));
+  const variant = hashInt(`season:${slug}`) % 4;
+  if (variant === 1 && start !== undefined) return base.filter((m) => m !== start);
+  if (variant === 2 && end !== undefined) return base.filter((m) => m !== end);
+  return base;
+}
+
+function formatVnDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${Number(d)}/${Number(m)}/${y}`;
+}
+
+function batchNameFromProduct(productName: string, harvestOrStart: string): string {
+  const [year, monthStr] = harvestOrStart.slice(0, 7).split('-');
+  const suffix = ` lứa tháng ${Number(monthStr)}/${year}`;
+  return `${productName.slice(0, 120 - suffix.length)}${suffix}`;
+}
+
+function batchStory(
+  cat: number,
+  form: ProductForm,
+  flowerTitle: string,
+  artisanName: string,
+  startDate: string,
+  expectedHarvestOn: string | null,
+): string {
+  const startVn = formatVnDate(startDate);
+  const harvestVn = expectedHarvestOn ? formatVnDate(expectedHarvestOn) : 'chưa xác định';
+  const body =
+    form === 'seedling'
+      ? `Lứa cây giống ${flowerTitle} bắt đầu ngày ${startVn}, dự kiến xuất khay ngày ${harvestVn}, được ươm tại ${artisanName}. Cây con được theo dõi bộ rễ và lá non trong khay hoặc bầu đất trước khi tách bầu giao vườn.`
+      : form === 'pot'
+        ? `Lứa ${flowerTitle} trồng chậu bắt đầu ngày ${startVn}, dự kiến sẵn sàng ngày ${harvestVn}, được chăm tại ${artisanName}. Cây được theo dõi độ chắc của giá thể và dáng tán nguyên chậu trước khi xuất vườn.`
+        : form === 'arrangement'
+          ? `Lứa ${flowerTitle} bó tại vườn bắt đầu ngày ${startVn}, dự kiến thu hoạch ngày ${harvestVn}, được chăm tại ${artisanName}. ${CARE_NOTES[cat]}`
+          : `Lứa ${flowerTitle} bắt đầu ngày ${startVn}, dự kiến thu hoạch ngày ${harvestVn}, được chăm tại ${artisanName}. ${CARE_NOTES[cat]}`;
+  return `${GARDEN_QUOTES[cat]}\n\n${body}`;
+}
+
+async function deleteSeedMilestones(
+  database: DataSource,
+  media: MediaService,
+  ids: string[],
+): Promise<void> {
+  if (ids.length === 0) return;
+  await database.transaction(async (manager) => {
+    for (const id of ids) {
+      await media.removeAll(manager, 'milestone', id);
+    }
+    await manager.getRepository(Milestone).delete({ id: In(ids) });
+    await manager
+      .getRepository(ApplicationMetadata)
+      .delete({ key: In(ids.map((id) => `ai:milestone:${id}`)) });
+  });
+}
 
 /** Chỉ bổ sung dữ liệu demo và ảnh seed; không reset, không đổi API/luồng nghiệp vụ. */
 export async function enrichDemo(
@@ -63,8 +145,10 @@ export async function enrichDemo(
   }
   // Xác minh toàn bộ manifest/hash trước khi bắt đầu ghi vào CSDL.
   const images = new DemoImages(app);
-  const now = new Date();
+  const now = app.get(Clock).now();
   const today = vnDate(now);
+  const mediaService = app.get(MediaService);
+  const mediaFiles = database.getRepository(MediaFile);
   const categoryRows = await database.getRepository(FlowerCategory).find();
   const categories = CATEGORY_NAMES.map((name) => {
     const found = categoryRows.find((c) => c.name === name);
@@ -153,7 +237,7 @@ export async function enrichDemo(
         pot: 'chậu',
         seedling: 'cây giống',
       }[form];
-      const name = `${flower.title} ${formName} đợt ${Math.floor(n / forms.length) + 1}`;
+      const name = `${flower.title} ${formName}`;
       const slug = `demo-${seed.key}-${String(n + 1).padStart(2, '0')}`;
       if (await products.existsBy({ slug })) continue;
       await products.save(
@@ -192,7 +276,7 @@ export async function enrichDemo(
                   : 95000 + n * 3000,
           priceUpdatedAt: now,
           minWholesaleQty: form === 'cut' ? 200 : form === 'seedling' ? 50 : 10,
-          seasonMonths: SEASONS[seed.main]!,
+          seasonMonths: productSeasonMonths(seed.main, slug),
           status: n === 23 ? 'draft' : n === 22 ? 'hidden' : 'visible',
           featured: n === 0,
         }),
@@ -292,27 +376,14 @@ export async function enrichDemo(
       await products.save(product);
     }
     if (updateContent) {
-      const oldBatch = await batches.findOne({
-        where: { productId: product.id },
-        order: { startDate: 'ASC' },
-      });
-      const normalizesDates =
-        firstRun &&
-        oldBatch &&
-        !(await milestones.existsBy({ batchId: oldBatch.id, authorId: Not(IsNull()) }));
-      const month = (
-        normalizesDates ? addDays(today, -12) : (oldBatch?.expectedHarvestOn ?? addDays(today, -12))
-      )
-        .slice(0, 7)
-        .split('-')
-        .reverse()
-        .join('/');
-      product.name =
-        `${product.name.replace(/(?: · mẫu \d+| đợt \d+| lứa tháng \d{2}\/\d{4})$/u, '')} lứa tháng ${month}`.slice(
-          0,
-          200,
-        );
-      product.description = `${CARE_NOTES[cat]}\n\n${product.form === 'seedling' ? 'Cây con trong bầu hoặc khay, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận.' : product.form === 'pot' ? 'Giao nguyên cây và chậu; quy cách xác nhận trong chào giá.' : 'Quy cách, số cành và thời gian giao được thống nhất trong chào giá.'}`;
+      product.name = product.name
+        .replace(/(?: · mẫu \d+| đợt \d+| lứa tháng \d{1,2}\/\d{4})$/u, '')
+        .slice(0, 120);
+      product.description =
+        product.form === 'seedling'
+          ? 'Cây con trong bầu hoặc khay, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận. Giống được ươm theo từng lứa để dễ theo dõi rễ và lá non.'
+          : `${CARE_NOTES[cat]}\n\n${product.form === 'pot' ? 'Giao nguyên cây và chậu; quy cách xác nhận trong chào giá.' : 'Quy cách, số cành và thời gian giao được thống nhất trong chào giá.'}`;
+      product.seasonMonths = productSeasonMonths(cat, product.slug);
       await products.save(product);
     }
     await images.replace(
@@ -323,19 +394,30 @@ export async function enrichDemo(
     completedProducts++;
     if (product.status !== 'draft' && !(await batches.existsBy({ productId: product.id }))) {
       const code = `TT-DEMO-${product.slug.replace('demo-', '').slice(0, 7).toUpperCase()}-${String(index + 1).padStart(4, '0')}`;
+      const flower = images.forProduct(cat, 'cut', product.name)[0]!;
+      const expectedHarvestOn = addDays(today, batchHarvestOffsetDays(code, 'published'));
+      const startDate = addDays(expectedHarvestOn, -73);
+      const artisanName = demoProfiles.find((p) => p.id === product.artisanId)!.name;
       await batches.save(
         batches.create({
           code,
           productId: product.id,
           artisanId: product.artisanId,
-          name: product.name.slice(0, 120),
-          variety: product.name.split(' · ')[0],
+          name: batchNameFromProduct(product.name, expectedHarvestOn),
+          variety: flower.title,
           area: `Khu trồng minh họa ${(index % 8) + 1}`,
-          startDate: addDays(today, -85),
-          expectedHarvestOn: addDays(today, -5),
+          startDate,
+          expectedHarvestOn,
           expectedQty: 1500 + (index % 7) * 500,
           expectedUnit: product.unit,
-          story: `Lứa minh họa của ${demoProfiles.find((p) => p.id === product.artisanId)!.name}. ${CARE_NOTES[cat]} Nhật ký và ảnh do nhóm tạo để trình diễn, không phải dữ liệu truy xuất canh tác thật.`,
+          story: batchStory(
+            cat,
+            product.form,
+            flower.title,
+            artisanName,
+            startDate,
+            expectedHarvestOn,
+          ),
           status: 'published',
           publishedAt: now,
           contentUpdatedAt: now,
@@ -359,25 +441,35 @@ export async function enrichDemo(
     const cat = categoryIndex.get(product.categoryId)!;
     const flower = images.forProduct(cat, 'cut', product.name)[0]!;
     const existing = await milestones.findBy({ batchId: batch.id });
-    const cycleStart = addDays(today, -85);
-    const seededOnly = existing.every((m) => m.authorId === null);
-    if (seededOnly && firstRun) {
-      batch.startDate = cycleStart;
-      batch.expectedHarvestOn = addDays(cycleStart, 73);
+    const existingIds = existing.map((m) => m.id);
+    const existingMedia = existingIds.length
+      ? await mediaFiles.findBy({ ownerType: 'milestone', ownerId: In(existingIds) })
+      : [];
+    const seededOnly =
+      existing.every((m) => m.authorId === null) &&
+      existingMedia.every((file) => file.uploaderId === null);
+    if (!seededOnly) continue;
+
+    if (updateContent) {
+      const d = batchHarvestOffsetDays(batch.code, batch.status);
+      batch.expectedHarvestOn = addDays(today, d);
+      batch.startDate = addDays(batch.expectedHarvestOn, -73);
+      batch.name = batchNameFromProduct(product.name, batch.expectedHarvestOn);
+      batch.variety = flower.title;
+      const artisanName = demoProfiles.find((p) => p.id === batch.artisanId)!.name;
+      batch.story = batchStory(
+        cat,
+        product.form,
+        flower.title,
+        artisanName,
+        batch.startDate,
+        batch.expectedHarvestOn,
+      );
       batch.contentUpdatedAt = now;
       await batches.save(batch);
     }
+
     const hasSpeciesStages = cat !== 10 || flower.title === 'Hướng dương';
-    if (updateContent && existing.every((m) => m.authorId === null)) {
-      const month = (batch.expectedHarvestOn ?? batch.startDate)
-        .slice(0, 7)
-        .split('-')
-        .reverse()
-        .join('/');
-      batch.name = `${flower.title} lứa tháng ${month}`.slice(0, 120);
-      batch.story = `${GARDEN_QUOTES[cat]}\n\nLứa ${flower.title.toLocaleLowerCase('vi')} bắt đầu ngày ${batch.startDate}, dự kiến thu ${batch.expectedHarvestOn ?? 'chưa xác định'}, được chăm tại ${demoProfiles.find((p) => p.id === batch.artisanId)!.name}. ${CARE_NOTES[cat]}`;
-      await batches.save(batch);
-    }
     const phase =
       cat === 0
         ? ['Thắp đèn và kiểm tra nụ', 'stage-lights']
@@ -387,27 +479,41 @@ export async function enrichDemo(
               'Kiểm tra lá và cành',
               (hasSpeciesStages
                 ? images.optional(`${CATEGORY_KEYS[cat]}-stage-buds`)?.id
-                : flower.id) ?? images.forCategory(cat, 'seedling')[0]!.id,
+                : 'stage-inspection') ?? 'stage-inspection',
             ];
-    const seedling = !hasSpeciesStages ? 'stage-soil' : images.forCategory(cat, 'seedling')[0]!.id;
+    const seedling = !hasSpeciesStages ? null : images.forCategory(cat, 'seedling')[0]!.id;
     const nursery = product.form === 'seedling';
     const potted = product.form === 'pot';
+    const harvestImageId =
+      cat === 0
+        ? 'stage-harvest-cuc'
+        : cat === 1
+          ? 'stage-harvest-hong'
+          : cat === 2
+            ? 'stage-harvest-ly'
+            : hasSpeciesStages
+              ? (images.optional(`${CATEGORY_KEYS[cat]}-stage-harvest`)?.id ?? null)
+              : null;
     const stages = [
-      ['Làm đất, lên luống', 'stage-soil', 0],
-      ['Xuống giống', seedling, 3],
-      ['Tưới, làm cỏ và chăm sóc', cat === 0 ? 'stage-watering' : seedling, 18],
-      [nursery ? 'Theo dõi rễ và lá non' : phase[0]!, nursery ? seedling : phase[1]!, 40],
-      [nursery ? 'Chọn cây con khỏe' : 'Theo dõi độ nở', nursery ? seedling : flower.id, 65],
+      ['Làm đất, lên luống', 'stage-soil', STAGE_OFFSETS[0]],
+      ['Xuống giống', seedling, STAGE_OFFSETS[1]],
+      ['Tưới, làm cỏ và chăm sóc', nursery ? null : 'stage-watering', STAGE_OFFSETS[2]],
+      [nursery ? 'Theo dõi rễ và lá non' : phase[0]!, nursery ? null : phase[1]!, STAGE_OFFSETS[3]],
+      [
+        nursery ? 'Chọn cây con khỏe' : 'Theo dõi độ nở',
+        nursery ? null : flower.id,
+        STAGE_OFFSETS[4],
+      ],
       [
         nursery ? 'Tách bầu cây giống' : potted ? 'Kiểm tra nguyên chậu' : 'Thu hoạch (cắt cành)',
         nursery
-          ? seedling
+          ? null
           : potted
-            ? images.forCategory(cat, 'pot')[0]!.id
-            : ((hasSpeciesStages
-                ? images.optional(`${CATEGORY_KEYS[cat]}-stage-harvest`)?.id
-                : flower.id) ?? flower.id),
-        73,
+            ? hasSpeciesStages
+              ? images.forCategory(cat, 'pot')[0]!.id
+              : null
+            : harvestImageId,
+        STAGE_OFFSETS[5],
       ],
       [
         nursery
@@ -415,104 +521,157 @@ export async function enrichDemo(
           : potted
             ? 'Chuẩn bị chậu xuất vườn'
             : 'Phân loại, bó, đóng gói',
-        nursery
-          ? seedling
-          : potted
-            ? images.forCategory(cat, 'pot')[0]!.id
-            : images.forCategory(cat, 'arrangement')[0]!.id,
-        78,
+        nursery || potted
+          ? null
+          : hasSpeciesStages
+            ? images.forCategory(cat, 'arrangement')[0]!.id
+            : null,
+        STAGE_OFFSETS[6],
       ],
     ] as const;
-    // Bổ sung công đoạn còn thiếu, giữ UUID/lệnh do người dùng ghi. Ngày mới không nằm tương lai.
+
+    const toDeleteIds: string[] = [];
+    const orderedMilestones: { milestone: Milestone; candidateIds: string[] }[] = [];
+    const matchedIds = new Set<string>();
+
     if (batch.status !== 'draft') {
       for (const [step, [stage, imageId, offset]] of stages.entries()) {
         const requestKey = `${MARKER}-${step}`;
+        const doneOn = addDays(batch.startDate, offset);
         let milestone = existing.find(
           (m) => m.requestKey === requestKey || (m.authorId === null && m.stage === stage),
         );
+        if (milestone) matchedIds.add(milestone.id);
+        if (doneOn > today) {
+          if (milestone) toDeleteIds.push(milestone.id);
+          continue;
+        }
+        const description =
+          nursery && step === 2
+            ? 'Giữ ẩm giá thể quanh rễ và kiểm tra lá non trong khay ươm.'
+            : nursery && step >= 3
+              ? [
+                  'Kiểm tra rễ bám bầu và lá non, loại cây yếu khỏi khay.',
+                  'Chọn cây con khỏe, chưa có hoa, giữ nguyên giá thể quanh rễ.',
+                  'Tách nhẹ từng bầu cây, tránh làm đứt rễ non.',
+                  'Xếp bầu thẳng trong khay, tưới nhẹ trước khi chuyển cây.',
+                ][step - 3]!
+              : potted && step >= 5
+                ? step === 5
+                  ? 'Kiểm tra bộ rễ và độ chắc của giá thể, giữ nguyên cây trong chậu.'
+                  : 'Xếp chậu đứng, chèn khoảng trống để bảo vệ cành khi vận chuyển.'
+                : STAGE_NOTES[cat]![step]!;
         if (!milestone) {
           milestone = await milestones.save(
             milestones.create({
               batchId: batch.id,
               stage,
-              doneOn: seededOnly
-                ? addDays(cycleStart, offset)
-                : addDays(batch.startDate, Math.min(offset, 14)),
-              description: STAGE_NOTES[cat]![step]!,
+              doneOn,
+              description,
               requestKey,
               authorId: null,
             }),
           );
           existing.push(milestone);
-        } else if (firstRun && seededOnly) {
-          milestone.doneOn = addDays(cycleStart, offset);
+          matchedIds.add(milestone.id);
+        } else if (updateContent) {
+          milestone.doneOn = doneOn;
+          milestone.description = description;
           await milestones.save(milestone);
         }
-        if (milestone.authorId === null) {
-          if (updateContent) {
-            milestone.description =
-              nursery && step >= 3
-                ? [
-                    'Kiểm tra rễ bám bầu và lá non, loại cây yếu khỏi khay.',
-                    'Chọn cây con khỏe, chưa có hoa, giữ nguyên giá thể quanh rễ.',
-                    'Tách nhẹ từng bầu cây, tránh làm đứt rễ non.',
-                    'Xếp bầu thẳng trong khay, tưới nhẹ trước khi chuyển cây.',
-                  ][step - 3]!
-                : potted && step >= 5
-                  ? step === 5
-                    ? 'Kiểm tra bộ rễ và độ chắc của giá thể, giữ nguyên cây trong chậu.'
-                    : 'Xếp chậu đứng, chèn khoảng trống để bảo vệ cành khi vận chuyển.'
-                  : STAGE_NOTES[cat]![step]!;
-            await milestones.save(milestone);
+        const supporting =
+          !nursery && !potted
+            ? cat === 0
+              ? (CUC_SUPPORTING[step] ?? [])
+              : step === 5 && cat === 1
+                ? ['stage-harvest-hong']
+                : step === 5 && cat === 2
+                  ? ['stage-harvest-ly']
+                  : []
+            : [];
+        const candidateIds = [imageId, ...supporting].filter((id): id is string => Boolean(id));
+        orderedMilestones.push({ milestone, candidateIds });
+      }
+    } else {
+      for (const milestone of existing) {
+        if (updateContent) {
+          if (milestone.doneOn > today || milestone.doneOn < batch.startDate) {
+            milestone.doneOn = batch.startDate;
           }
-          let supporting: string[] = [];
-          if (!nursery && !potted) {
-            if (cat === 0) supporting = CUC_SUPPORTING[step] ?? [];
-            else if (step === 5 && cat === 1) supporting = ['stage-harvest-hong'];
-            else if (step === 5 && cat === 2) supporting = ['stage-harvest-ly'];
-          }
-          await images.replace('milestone', milestone.id, [
-            images.byId(imageId),
-            ...supporting.map((id) => images.byId(id)),
-          ]);
+          milestone.description = STAGE_NOTES[cat]![0]!;
+          await milestones.save(milestone);
         }
+        orderedMilestones.push({ milestone, candidateIds: ['stage-soil'] });
+        matchedIds.add(milestone.id);
       }
     }
+
     const canonicalStages = new Set<string>(stages.map(([stage]) => stage));
     for (const milestone of existing.filter(
       (m) =>
-        m.authorId === null && !m.requestKey?.startsWith(MARKER) && !canonicalStages.has(m.stage),
+        m.authorId === null &&
+        !matchedIds.has(m.id) &&
+        !m.requestKey?.startsWith(MARKER) &&
+        !canonicalStages.has(m.stage),
     )) {
       const normalized = milestone.stage.toLocaleLowerCase('vi');
-      const image = /làm đất/.test(normalized)
+      const step = /làm đất/.test(normalized)
+        ? 0
+        : /xuống giống/.test(normalized)
+          ? 1
+          : /thu hoạch/.test(normalized)
+            ? 5
+            : /đóng gói|phân loại/.test(normalized)
+              ? 6
+              : /nụ|đèn/.test(normalized)
+                ? 3
+                : 2;
+      const doneOn = addDays(batch.startDate, STAGE_OFFSETS[step]!);
+      if (updateContent && batch.status !== 'draft' && doneOn > today) {
+        toDeleteIds.push(milestone.id);
+        continue;
+      }
+      if (updateContent) {
+        if (batch.status !== 'draft') milestone.doneOn = doneOn;
+        milestone.description = STAGE_NOTES[cat]![step]!;
+        await milestones.save(milestone);
+      }
+      const fallbackImage = /làm đất/.test(normalized)
         ? 'stage-soil'
         : /xuống giống/.test(normalized)
-          ? images.forCategory(cat, 'seedling')[0]!.id
+          ? seedling
           : /thắp đèn/.test(normalized)
             ? cat === 0
               ? 'stage-lights'
               : 'stage-inspection'
             : /thu hoạch/.test(normalized)
-              ? flower.id
+              ? harvestImageId
               : /đóng gói|phân loại/.test(normalized)
-                ? images.forCategory(cat, 'arrangement')[0]!.id
-                : seedling;
-      if (updateContent) {
-        const step = /làm đất/.test(normalized)
-          ? 0
-          : /xuống giống/.test(normalized)
-            ? 1
-            : /thu hoạch/.test(normalized)
-              ? 5
-              : /đóng gói|phân loại/.test(normalized)
-                ? 6
-                : /nụ|đèn/.test(normalized)
-                  ? 3
-                  : 2;
-        milestone.description = STAGE_NOTES[cat]![step]!;
-        await milestones.save(milestone);
+                ? hasSpeciesStages
+                  ? images.forCategory(cat, 'arrangement')[0]!.id
+                  : null
+                : 'stage-inspection';
+      orderedMilestones.push({
+        milestone,
+        candidateIds: nursery && step >= 2 ? [] : fallbackImage ? [fallbackImage] : [],
+      });
+    }
+
+    await deleteSeedMilestones(database, mediaService, toDeleteIds);
+    orderedMilestones.sort((a, b) => a.milestone.doneOn.localeCompare(b.milestone.doneOn));
+    const usedImageIds = new Set<string>();
+    for (const { milestone, candidateIds } of orderedMilestones) {
+      const picked: string[] = [];
+      for (const id of candidateIds) {
+        if (usedImageIds.has(id)) continue;
+        usedImageIds.add(id);
+        picked.push(id);
       }
-      await images.replace('milestone', milestone.id, [images.byId(image)]);
+      await images.replace(
+        'milestone',
+        milestone.id,
+        picked.map((id) => images.byId(id)),
+      );
     }
   }
   log(`Đã bổ sung nhật ký và ảnh công đoạn cho ${demoBatches.length} lô; giữ nguyên mã QR`);
@@ -537,7 +696,7 @@ export async function enrichDemo(
         }),
       );
     }
-    await images.replace('news', post.id, [images.byId(imageId)]);
+    await images.replace('news', post.id, [images.forNews(imageId)]);
   }
   // Bù ảnh cho sáu tin gốc, không đụng bài người dùng tự tạo.
   const originalNewsPhotos = [

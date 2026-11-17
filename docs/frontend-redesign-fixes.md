@@ -2,7 +2,7 @@
 
 Kế hoạch sửa sau khi rà checkpoint lát 3 của [kế hoạch thiết kế lại frontend](frontend-redesign.md), ngày 17/11/2026. Bằng chứng là ảnh chụp trang chủ `/` và trang lô `/lo/TT-DEMO-LY-HUON-0332` ở 390, 768, 1.280 và 1.440 px trên nhánh `redesign/frontend` (commit `65277a3`), cùng dữ liệu đọc từ `GET /api/home` và `GET /api/trace/:code`.
 
-Trạng thái: **kế hoạch, chưa triển khai**. Làm xong tài liệu này rồi mới chuyển sang lát 4–7 của kế hoạch gốc.
+Trạng thái: **đang triển khai** (Bước 1: D-1…D-6, B-1 đã triển khai và kiểm thử; Bước 2–3 đang làm tiếp). Làm xong tài liệu này rồi mới chuyển sang lát 4–7 của kế hoạch gốc.
 
 ## Mục lục
 
@@ -55,7 +55,9 @@ Các quyết định trình bày và dữ liệu demo dưới đây không đổ
 
 ## 3. Dữ liệu demo
 
-Mọi thay đổi chạy qua `npm run db:seed -- --enrich-demo`. Dùng marker nội dung mới (ví dụ `demo-redesign-content-v3`, theo mẫu `CONTENT_MARKER` trong [enrich.ts](../apps/api/src/database/seed/enrich.ts)) để CSDL đã enrich áp dụng lại **một lần**. Lứa có mốc do người dùng ghi (`authorId` khác null) không bị đổi ngày, tên hay mốc.
+> **Trạng thái bước 1 (D-1…D-6): Đã triển khai.** Thực thi qua [enrich.ts](../apps/api/src/database/seed/enrich.ts), [enrichment-content.ts](../apps/api/src/database/seed/enrichment-content.ts), [demo.ts](../apps/api/src/database/seed/demo.ts) và [generated-assets.ts](../apps/api/src/database/seed/generated-assets.ts); kiểm chứng trong [demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs).
+
+Mọi thay đổi chạy qua `npm run db:seed -- --enrich-demo`. Dùng marker nội dung mới `demo-redesign-content-v3` (theo mẫu `CONTENT_MARKER` trong [enrich.ts](../apps/api/src/database/seed/enrich.ts)) để CSDL đã enrich áp dụng lại **một lần**. Lứa có mốc do người dùng ghi (`authorId` khác null) không bị đổi ngày, tên hay mốc.
 
 **D-1. Trải ngày lứa (TK-09).** Gán theo băm ổn định của mã lô (không ngẫu nhiên mỗi lần chạy). Gọi `d` là số ngày từ hôm nay tới `expectedHarvestOn`:
 
@@ -92,6 +94,8 @@ Mọi thay đổi chạy qua `npm run db:seed -- --enrich-demo`. Dùng marker n�
 **D-6. Ảnh tin.** Tin “Một đêm theo ánh đèn ruộng cúc” không dùng cảnh ruộng cúc dưới đèn trùng hero. Đổi sang `brand-lamp-buds` (cận cảnh đèn trên nụ cúc), sửa trong `EXTRA_NEWS` ở [enrichment-content.ts](../apps/api/src/database/seed/enrichment-content.ts).
 
 ## 4. Backend đọc
+
+> **Trạng thái bước 1 (B-1, B-2): Đã triển khai.** Cập nhật `homeBatches` trong [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts); kiểm chứng trong [home-season.test.mjs](../tests/integration/home-season.test.mjs).
 
 Chỉ đổi phần đọc trong [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts); không thêm endpoint, không đổi hình dạng JSON.
 
