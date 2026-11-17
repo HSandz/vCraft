@@ -4,7 +4,7 @@ import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
-import { vnDate } from '../../common/dates.js';
+import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
@@ -222,35 +222,38 @@ export class CatalogService {
   async home() {
     const now = this.clock.now();
     const month = Number(vnDate(now).slice(5, 7));
-    const [categories, artisans, inSeason, newest, news, stats] = await Promise.all([
-      this.listCategories(),
-      this.profiles
-        .createQueryBuilder('p')
-        .innerJoin(Account, 'a', 'a.id = p.accountId')
-        .where("a.status = 'active'")
-        .andWhere('p.publicReady = :ready', { ready: true })
-        .orderBy('p.generations', 'DESC', 'NULLS LAST')
-        .addOrderBy('p.name', 'ASC')
-        .take(6)
-        .getMany(),
-      this.visibleProductsQuery().orderBy('p.createdAt', 'DESC').take(60).getMany(),
-      this.batches
-        .createQueryBuilder('b')
-        .innerJoin(Product, 'pr', 'pr.id = b.productId')
-        .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
-        .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
-        .where('b.status IN (:...s)', { s: PUBLIC_BATCH_STATUSES })
-        .andWhere("ac.status = 'active'")
-        .orderBy('b.publishedAt', 'DESC')
-        .take(3)
-        .getMany(),
-      this.news.find({
-        where: { status: 'published', scope: 'public' },
-        order: { pinned: 'DESC', publishedAt: 'DESC' },
-        take: 3,
-      }),
-      this.homeStats(),
-    ]);
+    const [categories, artisans, inSeason, newest, news, stats, fieldStatus, seasonProducts] =
+      await Promise.all([
+        this.listCategories(),
+        this.profiles
+          .createQueryBuilder('p')
+          .innerJoin(Account, 'a', 'a.id = p.accountId')
+          .where("a.status = 'active'")
+          .andWhere('p.publicReady = :ready', { ready: true })
+          .orderBy('p.generations', 'DESC', 'NULLS LAST')
+          .addOrderBy('p.name', 'ASC')
+          .take(6)
+          .getMany(),
+        this.visibleProductsQuery().orderBy('p.createdAt', 'DESC').take(60).getMany(),
+        this.batches
+          .createQueryBuilder('b')
+          .innerJoin(Product, 'pr', 'pr.id = b.productId')
+          .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
+          .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+          .where('b.status IN (:...s)', { s: PUBLIC_BATCH_STATUSES })
+          .andWhere("ac.status = 'active'")
+          .orderBy('b.publishedAt', 'DESC')
+          .take(3)
+          .getMany(),
+        this.news.find({
+          where: { status: 'published', scope: 'public' },
+          order: { pinned: 'DESC', publishedAt: 'DESC' },
+          take: 3,
+        }),
+        this.homeStats(),
+        this.homeFieldStatus(now),
+        this.visibleProductsQuery().select(['p.categoryId', 'p.seasonMonths']).getMany(),
+      ]);
     const seasonal = inSeason.filter((p) => p.seasonMonths?.includes(month)).slice(0, 8);
     const products = await this.toListItems(seasonal.length >= 4 ? seasonal : inSeason.slice(0, 8));
     const [avatars, gardens] = await Promise.all([
@@ -270,6 +273,18 @@ export class CatalogService {
     );
     return {
       stats,
+      fieldStatus,
+      seasonCalendar: categories.map((category) => ({
+        slug: category.slug,
+        name: category.name,
+        months: [
+          ...new Set(
+            seasonProducts
+              .filter((p) => p.categoryId === category.id)
+              .flatMap((p) => p.seasonMonths ?? []),
+          ),
+        ].sort((a, b) => a - b),
+      })),
       categories,
       seasonal: { month, inSeason: seasonal.length >= 4, products },
       artisans: artisans.map((a) => ({
@@ -293,6 +308,43 @@ export class CatalogService {
         category: n.category,
         publishedAt: n.publishedAt?.toISOString() ?? null,
       })),
+    };
+  }
+
+  /** TK-05: chỉ tổng hợp lô thuộc cùng phạm vi sản phẩm công khai; ngày theo Clock. */
+  private async homeFieldStatus(now: Date) {
+    const today = vnDate(now);
+    const counts = await this.visibleProductsQuery()
+      .innerJoin(Batch, 'b', 'b.productId = p.id AND b.artisanId = ap.id')
+      .select(
+        `COUNT(*) FILTER (WHERE b.status = 'published' AND b.startDate <= :today
+        AND b.expectedHarvestOn > :soon)`,
+        'growing',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE b.status = 'published' AND b.startDate <= :today
+        AND b.expectedHarvestOn BETWEEN :today AND :soon)`,
+        'harvestSoon',
+      )
+      .addSelect(
+        `COUNT(*) FILTER (WHERE
+        (b.status = 'published' AND b.startDate <= :today
+          AND b.expectedHarvestOn >= :recent AND b.expectedHarvestOn < :today)
+        OR (b.status = 'closed' AND b.closedAt BETWEEN :recentStart AND :now))`,
+        'harvested',
+      )
+      .setParameters({
+        today,
+        soon: addDays(today, 14),
+        recent: addDays(today, -30),
+        recentStart: new Date(`${addDays(today, -30)}T00:00:00+07:00`),
+        now,
+      })
+      .getRawOne<{ growing: string; harvestSoon: string; harvested: string }>();
+    return {
+      growing: Number(counts?.growing ?? 0),
+      harvestSoon: Number(counts?.harvestSoon ?? 0),
+      harvested: Number(counts?.harvested ?? 0),
     };
   }
 

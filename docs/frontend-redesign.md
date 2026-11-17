@@ -450,7 +450,7 @@ Loại và tạo lại nếu có một trong các lỗi:
 
 ## 9. Thay đổi backend/seed cần kèm
 
-Chỉ thêm phần đọc; không đổi quyền, trạng thái hay hợp đồng ghi. Các endpoint dưới đây **chưa tồn tại**, là đề xuất cho TK-05.
+Chỉ thêm phần đọc; không đổi quyền, trạng thái hay hợp đồng ghi. TK-05 đã triển khai ở lát 3; hai trường đọc bổ sung giữ các trường cũ và cùng phạm vi danh mục công khai.
 
 | Thay đổi | Mô tả | Kiểm thử cần thêm |
 | --- | --- | --- |
@@ -469,7 +469,7 @@ Mỗi lát cắt kết thúc bằng kiểm tra ở mục 11 và cập nhật doc
 | 0 | Người dùng duyệt TK-01…TK-07; dựng thử token + phông trên một trang tạm ngoài repo | — | Quyết định ghi vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) |
 | 1 | **Đã triển khai và kiểm tra lát 1.** Nền: token, Fraunces tự host, `SiteHeader`, `MobileMenu`, `SiteFooter`, `Button`, `Chip`, `Segmented`, `Sheet`, `StatusDot`, `PriceTag`, `LotStamp`, `Photo` mở rộng | 0 | Mọi trang cũ hiển thị bằng nền mới, không vỡ E2E |
 | 2 | **Đã triển khai và kiểm tra lát 2.** Ảnh: kiểm kê, công cụ 8.5, sinh 47 ảnh theo lô, tạo lại ảnh trượt, `build_brand_images.py`, sửa seed mục 7, nạp lại | 0 (TK-07) | Verify qua; `/nguon-anh` đủ; integration enrich qua |
-| 3 | Trang chủ (gồm TK-05 backend) và trang lô | 1, 2 | Hai trang chữ ký đạt mục 11 ở 360/768/1.280/1.440 px |
+| 3 | **Đã triển khai lát 3, chờ duyệt checkpoint.** [Trang chủ](../apps/web/src/features/catalog/home-page.tsx) (gồm TK-05 backend) và [trang lô](../apps/web/src/features/traceability/lot-page.tsx) | 1, 2 | Hai trang chữ ký đạt mục 11 ở 360/768/1.280/1.440 px |
 | 4 | Danh mục và chi tiết sản phẩm | 1, 2 | KB-01 và phần đọc KB-02 vẫn qua |
 | 5 | Nhà vườn và bản đồ | 1, 2 | Kiểm thử bản đồ/tile vẫn qua |
 | 6 | Tin, tra cứu, xác thực, 404, nguồn ảnh, trang đang chuẩn bị | 1 | Luồng phiên/422/upload vẫn qua |
@@ -511,3 +511,7 @@ Tiêu chí “trông có bản sắc” không đo bằng máy: người dùng d
 - Tự rà theo skill frontend-design: giữ nguyên palette/type/layout mục 3–4. Không thêm hướng thiết kế khác; bố cục thẻ/lọc cũ còn lại sẽ xử lý đúng lát 4–6. Chưa đề xuất đổi token/layout so với brief.
 
 - Lát 2: [kế hoạch 175 ảnh](../scripts/demo_image_plan.py), [sinh/kiểm nguồn](../scripts/generate_demo_images.py), [xuất 19 tài sản WebP](../scripts/build_brand_images.py), [nâng nội dung seed](../apps/api/src/database/seed/enrich.ts), [nguồn ảnh đầy đủ](../apps/web/src/features/catalog/credits-page.tsx). Sinh đủ 47 ảnh mới, duyệt từng lô, giữ 128 prompt gốc; verify 100,2 MiB JPEG qua. Tất cả mã lô/UUID cũ còn nguyên sau enrich. Giới hạn: lịch chỉ có một khoảng/ngày, ảnh dọc xuất 768/1.024 theo pixel thật. Chi tiết kiểm tra ở [development](development.md).
+
+- Lát 3: [home](../apps/web/src/features/catalog/home-page.tsx), [lot](../apps/web/src/features/traceability/lot-page.tsx), [TK-05](../apps/api/src/modules/catalog/catalog.service.ts) và [kiểm thử biên ngày/phạm vi](../tests/integration/home-season.test.mjs). Header trong suốt, hero đêm có một lần sáng đèn, lịch mùa dữ liệu thật, bố cục một ảnh vòm/bốn ảnh nhỏ, lời người trồng, tem tròn răng cưa, các chương đầy đủ và QR/tem in. Fraunces dùng nhánh tĩnh 400/600 kèm italic thật, tổng 68.472 byte theo phương án dự phòng mục 4.2. Kết quả/ảnh duyệt tại [development](development.md).
+- Rà lại theo frontend-design: palette và hai nhịp đêm/sáng vẫn đúng brief; điểm nhấn tập trung ở hero và trang lô, không thêm hướng mỹ thuật mới. Thước ngày dùng các nhãn giãn đều để giữ chỗ cho tên mốc thật, không phải biểu đồ tỷ lệ khoảng ngày. Giới hạn cần xem tại checkpoint: ô tháng chỉ mở loại hoa vì hợp đồng API chưa hỗ trợ lọc tháng; đề xuất giữ cách này trong phạm vi hiện tại, chỉ mở rộng khi người dùng giao thêm. Không âm thầm thêm tham số hoặc API. Các trang danh mục/bản đồ/xác thực còn bố cục cũ đến lát 4–6; chưa đánh dấu UI-01/UI-02 hoàn tất.
+- **Dừng sau lát 3**, chờ người dùng xem ảnh home/lot tại 390, 768, 1.280 và 1.440 px trước khi làm lát 4–7. Lighthouse mobile ba trang để lát 7 theo yêu cầu; chưa có bằng chứng LCP/CLS đạt.

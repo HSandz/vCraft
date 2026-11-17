@@ -247,3 +247,22 @@ Lịch demo bỏ 00:00–23:59, dùng 07:00–17:30 và một số vườn ngh�
 Kiểm tra: lint, format:check, typecheck, 29 unit, 53 integration và 14 kiểm thử Python qua. Lần tích hợp đầu bị lỗi vì chạy khi manifest hands chưa ổn định; hai lần nạp đọc hai bộ nguồn khác nhau. Đã chờ sinh xong rồi chạy lại toàn bộ qua, không nới assertion. `--enrich-demo` dev hoàn tất; đối chiếu snapshot giữ 29 tài khoản, 17 hồ sơ, 344 sản phẩm, 342 lô/mã, 2.400 mốc, 29 yêu cầu và 13 đơn. Snapshot trước/sau nằm ngoài repo tại `/tmp/vbloom-redesign/`.
 
 E2E lát 2: `npm run test:e2e -- --workers=4` qua 35 ca; chụp và xem 14 trang ở 390/768/1.280/1.440 px tại `/tmp/vbloom-redesign/slice2/`. Lượt đầu 16 worker có hai timeout khởi tạo và ba ca selector không duy nhất sau đổi tên theo tháng. Selector vẫn kiểm tên truy cập nhưng thêm đúng slug và kiểm duy nhất; không tăng timeout hoặc giảm assertion. Artefact lượt lỗi được giữ ngoài repo; kiểm repo chạy lại sau khi chuyển artefact thiếu newline. Các trang chưa tới lát 3–6 vẫn giữ bố cục cũ, chưa nghiệm thu thẩm mỹ.
+
+## Checkpoint thiết kế lại: lát 3
+
+Trang chủ và trang lô chữ ký đã triển khai, dừng chờ người dùng duyệt trước lát 4–7. Luồng API/bàn phím/QR và các giới hạn ở [catalog](features/catalog.md#trang-chủ-chữ-ký-và-lịch-mùa-lát-3) và [traceability](features/traceability.md#trang-lô-chữ-ký-lát-3). Không thay schema hay API ghi; backend runtime chỉ thêm TK-05 ở home.
+
+Phông Fraunces dùng phương án tĩnh của brief để giữ chữ nghiêng thật trong ngân sách: `Fraunces-Soft.woff2` 20.884 byte (400, opsz 144), `Fraunces-SemiBold.woff2` 21.144 byte (600, opsz 144), `Fraunces-Italic.woff2` 26.444 byte (400 italic, opsz 24); SOFT 100/WONK 0 và Latin/tiếng Việt, tổng 68.472 byte. Nguồn Fraunces chính thức, OFL đi kèm. Dùng fonttools instancer cố định các trục rồi subset Unicode Latin + Vietnamese, WOFF2; kiểm cmap từng tệp với câu dấu trong brief. Không dùng dịch vụ font ngoài. Trang chủ preload riêng bản hiển thị và bỏ link khi rời trang.
+
+Web khai báo trực tiếp `qrcode` 1.5.4 (đã có ở API), dynamic import ở trang lô để không tải trong danh mục. Tem công khai dùng origin hiện tại; QR nhà vườn dùng PUBLIC_BASE_URL giữ nguyên. Kiểm chế độ print trong Chromium, chưa kiểm máy in/camera thật. Lịch tháng hiện mở loại hoa, không lọc tháng do API chưa có tham số đó. Thước ngày giãn nhãn để tránh chồng chữ, số ngày vẫn tính đúng từ API.
+
+Kiểm tra lát 3:
+
+- `npm run lint`, `npm run format:check`, `npm run typecheck`: qua.
+- `npm test`: 31 ca / 10 file qua; `npm run test:integration`: 55 ca / 7 file qua. Hai ca mới kiểm TK-05 tại nửa đêm Việt Nam và phạm vi công khai; không đụng CSDL dev.
+- `npm run test:e2e -- --workers=4`: 41 ca qua, gồm lịch/keyboard/reduced motion/QR/print và home lỗi mạng rồi thử lại API thật. Lượt đầu phát hiện home tràn ngang ở 360/390/768 px: nhãn tháng absolute có containing block ngoài khung cuộn; đã đặt position relative tại khung lịch, giữ nguyên assertion. Lượt tiếp ba ca mới lỗi selector tháng thiếu khoảng trắng; đã sửa đúng tên truy cập, không giảm điều kiện.
+- 70 ảnh/14 trang tại `/tmp/vbloom-redesign/slice3/`, đã xem bốn bộ 390/768/1.280/1.440 px. Ảnh checkpoint: `trang-chu-<width>.png` và `truy-xuat-<width>.png` (lô `TT-2611-0001`). Không commit artefact sinh tự động. Chữ dấu tiếng Việt, ảnh tải trễ và không tràn ngang được kiểm; các trang chưa tới lượt vẫn giữ bố cục cũ.
+- Kiểm nền ảnh bằng screenshot khi ẩn chữ, lấy pixel nền trong từng vùng chữ để tính tương phản, giữ dữ liệu ngoài repo ở `contrast-*.json/png`. Phát hiện chữ thường hero ở 1.280 px có vùng 4,23:1; tăng lớp phủ dusk lên 0,54 rồi đo lại. Hero mobile giữ 0,50; trang lô 0,72. Đã đo lại cả hero/header, dải chợ và footer tại bốn viewport: chữ thường home thấp nhất **5,04:1**, chữ lớn **4,32:1**; trang lô chữ thường thấp nhất **7,22:1**, chữ lớn **7,12:1**. Không có vùng chữ dưới ngưỡng trong phép kiểm này; không thay thế nghiệm thu thiết bị thật. Kết quả ở `contrast-results.json` cùng thư mục ảnh.
+- `python scripts/check_repository.py`: qua; `python scripts/verify_demo_images.py`: qua 175 ảnh/hash/pixel/nguồn/CC0; `python -m unittest discover -s scripts/tests -v`: 14 ca qua. Không sửa công cụ kiểm tra trong lát 3.
+
+Lighthouse mobile/LCP/CLS để lát 7, chưa chạy hoặc tuyên bố đạt ở checkpoint. Font mới dưới 90 kB, hero ngang 169.800 byte dưới 250 kB. Bằng chứng này không hoàn tất UI-01/UI-02 hoặc nghiệm thu tạo → in → quét.

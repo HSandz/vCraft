@@ -15,3 +15,8 @@
 .skip:focus {
   top: 1rem;
 }
+
+.fullWidth {
+  max-width: none;
+  padding: 0;
+}

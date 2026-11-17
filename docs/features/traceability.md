@@ -10,13 +10,13 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 ## Frontend
 
-`/lo/:code` mở trực tiếp không cần đăng nhập và giữ đúng đường dẫn đã in trong QR. Trang lấy `/api/trace/:code`, hiển thị mã, tên lứa, sản phẩm/nhà vườn, trạng thái, câu chuyện, giống/khu trồng/ngày/sản lượng dự kiến, ngày cập nhật và các mốc theo thứ tự backend trả. Nhật ký thiết kế cho điện thoại trước, mỗi mốc có ngày, mô tả và ảnh thumb tải trễ; bấm ảnh mở bản large. Lô đóng vẫn đọc được. Nhà vườn tạm ngưng hoặc sản phẩm ẩn không tạo liên kết gãy vì frontend chỉ dựng liên kết khi API trả slug.
+`/lo/:code` mở trực tiếp không cần đăng nhập và giữ đúng đường dẫn đã in trong QR. Trang lấy `/api/trace/:code`, hiển thị mã, tên lứa, sản phẩm/nhà vườn, trạng thái, câu chuyện, giống/khu trồng/ngày/sản lượng dự kiến, ngày cập nhật và các mốc theo thứ tự backend trả. Nhật ký đầy đủ có ảnh chính large 3:2 tải trễ theo chương, ảnh phụ dùng thumb; bấm ảnh mở bản large. Lô đóng vẫn đọc được. Nhà vườn tạm ngưng hoặc sản phẩm ẩn không tạo liên kết gãy vì frontend chỉ dựng liên kết khi API trả slug.
 
-[Trang và nhật ký dùng chung](../../apps/web/src/features/traceability/pages.tsx) tách [API/kiểu dữ liệu](../../apps/web/src/features/traceability/api.ts). `BatchJournal` được trang sản phẩm dùng lại; query key gồm mã lô. Chọn lô khác gọi đúng endpoint và đổi `lo` trong URL, không giữ nhật ký cũ như dữ liệu của lô mới. `/tra-cuu` nhận mã viết tay, cắt khoảng trắng và chuyển chữ hoa rồi mở URL lô.
+[Trang lô](../../apps/web/src/features/traceability/lot-page.tsx) và [nhật ký ở sản phẩm](../../apps/web/src/features/traceability/pages.tsx) tách [API/kiểu dữ liệu](../../apps/web/src/features/traceability/api.ts). `BatchJournal` được trang sản phẩm dùng lại; query key gồm mã lô. Chọn lô khác gọi đúng endpoint và đổi `lo` trong URL, không giữ nhật ký cũ như dữ liệu của lô mới. `/tra-cuu` nhận mã viết tay, cắt khoảng trắng và chuyển chữ hoa rồi mở URL lô.
 
 Ba lỗi 404 có thông điệp riêng: `BATCH_NOT_FOUND` mời kiểm tra mã, `BATCH_NOT_PUBLISHED` mời liên hệ nhà vườn, `BATCH_REVOKED` thông báo quyết định BQL. Cả ba có tra cứu mã khác/kiểm tra lại; lỗi mạng có thử lại. Dữ liệu chứng nhận hiển thị hạn và trạng thái xác minh rõ ràng.
 
-E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chiếu câu chuyện API và số mốc, tải lại/mở URL QR trực tiếp; kiểm ba loại lỗi qua dữ liệu demo thật. Chưa triển khai màn hình tạo lô, ghi mốc, tải QR hoặc tem CSS print; chưa kiểm camera điện thoại thật. Không đánh dấu hoàn thành KB-02.
+E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chiếu câu chuyện API và số mốc, tải lại/mở URL QR trực tiếp; kiểm ba loại lỗi qua dữ liệu demo thật. Đã có tem CSS print ở trang công khai; chưa triển khai màn hình tạo lô, ghi mốc hoặc tải QR cho nhà vườn; chưa kiểm camera điện thoại thật. Không đánh dấu hoàn thành KB-02.
 
 ## Backend
 
@@ -40,7 +40,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Frontend đã có trang đó và tra cứu; tạo lô/tem in còn chờ nên chưa hoàn thành luồng tạo → in → quét. Chưa kiểm tra camera điện thoại thật.
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Frontend đã có trang đó và tra cứu; tem công khai đã có nhưng tạo lô ở UI quản lý còn chờ nên chưa hoàn thành luồng tạo → in → quét. Chưa kiểm tra camera điện thoại thật.
 
 ## Nhật ký minh họa có ảnh theo công đoạn
 
@@ -54,6 +54,20 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 
 ### Nội dung nhật ký mới (lát 2, 17/11/2026)
 
-[STAGE_NOTES](../../apps/api/src/database/seed/enrichment-content.ts) tách lời mô tả theo công đoạn và loại hoa, thay đoạn CARE_NOTES lặp ở mọi mốc. Cây giống có lời riêng về rễ/bầu/khay, chậu giữ nguyên cây. [Enrich](../../apps/api/src/database/seed/enrich.ts) chỉ nâng nội dung seed một lần bằng marker mới, không đổi UUID/mã QR hoặc mốc có người ghi; ảnh nụ và thu hoạch ưu tiên đúng loài, giữ cảnh thắp đèn riêng cho cúc. Lứa giữ ngày cũ; tên lấy tháng dự kiến thu để đọc tự nhiên hơn. Trang lô chữ ký vẫn chờ lát 3.
+[STAGE_NOTES](../../apps/api/src/database/seed/enrichment-content.ts) tách lời mô tả theo công đoạn và loại hoa, thay đoạn CARE_NOTES lặp ở mọi mốc. Cây giống có lời riêng về rễ/bầu/khay, chậu giữ nguyên cây. [Enrich](../../apps/api/src/database/seed/enrich.ts) chỉ nâng nội dung seed một lần bằng marker mới, không đổi UUID/mã QR hoặc mốc có người ghi; ảnh nụ và thu hoạch ưu tiên đúng loài, giữ cảnh thắp đèn riêng cho cúc. Lứa giữ ngày cũ; tên lấy tháng dự kiến thu để đọc tự nhiên hơn. Trang lô chữ ký đã có ở lát 3; trang sản phẩm vẫn giữ nhật ký cũ đến lát 4.
 
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
+
+## Trang lô chữ ký (lát 3)
+
+Khách quét hoặc mở `/lo/:code` thấy ảnh mốc có ảnh gần nhất toàn khổ, tem mã/ngày/nhà vườn và tên lứa từ API. Ảnh có alt minh họa AI được chú thích ở hero; không tự gắn nhãn AI cho ảnh khác. Các chương giữ đầy đủ mốc và thứ tự API, xen ảnh/chữ trên desktop, ảnh trước chữ trên mobile. Lô không có mốc có trạng thái rỗng; chờ tải có khung tĩnh. Ba lỗi mã lô giữ nguyên tên/mã lỗi và hướng xử lý, với tem gạch chéo trên nền đêm.
+
+Thước ngày dính đầu trang trên desktop, cuộn ngang trên mobile; mỗi điểm là liên kết bàn phím đến chương, chuyển focus vào chương rồi cuộn. [timeline.ts](../../apps/web/src/features/traceability/timeline.ts) tính ngày bằng lịch UTC từ hai trường date-only, không lệ thuộc múi giờ thiết bị: ngày bắt đầu là ngày 1, mốc làm đất trước ngày bắt đầu ghi rõ số ngày trước đó. Khi lứa còn trong thời gian dự kiến, thước đánh dấu hôm nay và phần tương lai nét đứt. Nhãn mốc được giãn đều để không chồng chữ; không dùng khoảng cách giữa nhãn làm phép đo số ngày.
+
+Phần người trồng lấy ảnh đôi tay/thế hệ từ API nhà vườn theo slug. Nếu nhà vườn tạm ngưng, truy xuất vẫn giữ thông báo và không tạo liên kết khi slug null. Chứng nhận giữ ngày hết hạn và trạng thái xác minh, không coi ảnh demo là chứng nhận canh tác thật.
+
+### In tem và QR
+
+“In tem lô” chỉ bật sau khi `qrcode` 1.5.4 nạp trễ vẽ QR thành công. QR công khai mã hóa origin hiện tại + `/lo/<code>`; điều này giữ nguyên API và không cần quyền truy cập endpoint QR quản lý. QR backend theo `PUBLIC_BASE_URL` không đổi. Cần mở origin công khai đúng trước khi in tem dùng ngoài máy; QR localhost chỉ phục vụ máy đang chạy. Khi thư viện lỗi, trang báo tải lại trước khi in, không in QR trắng.
+
+CSS print ẩn header/footer, hero và các chương, chỉ giữ tem và QR với quiet zone trắng. Tem ghi mã/ngày/nhà vườn, cùng mã cho mọi sản phẩm trong lô. Không ghi dữ liệu, không đổi trạng thái lô khi in. Kiểm bằng trình duyệt ở [signature.spec.ts](../../tests/e2e/signature.spec.ts): đúng tên/số mốc theo API, Enter ở điểm cuối chuyển focus đúng chương, canvas có QR và chế độ print chỉ giữ tem. Kiểm ngày qua năm/ngày nhuận và mốc trước bắt đầu trong [timeline.test.ts](../../apps/web/src/features/traceability/timeline.test.ts). Chưa kiểm máy in, bản giấy hoặc quét camera thật; không nâng trạng thái hoàn thành KB-02.

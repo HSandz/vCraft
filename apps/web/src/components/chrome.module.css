@@ -87,7 +87,7 @@
 .roleNav > span:first-child {
   font-weight: 600;
 }
-.transparent {
+.header.transparent {
   position: absolute;
   inset: 0 0 auto;
   background: transparent;

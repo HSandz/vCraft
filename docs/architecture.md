@@ -314,21 +314,21 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 Nhận diện **“Tây Tựu sau hoàng hôn”** đã được người dùng duyệt ngày 17/11/2026 theo [brief](frontend-redesign.md). Lát 1 triển khai nền sương `#F4F6F2`, mực `#251E31`, tím đêm `#39285A`, đêm sâu `#221A38`, vàng đèn `#F1CA78`; xanh lá `#2E5B45` chỉ mang nghĩa trạng thái. Token và thang khoảng cách nằm ở [style.css](../apps/web/src/style.css). Các trang chưa tới lượt thiết kế vẫn giữ bố cục cũ trên nền mới.
 
-Fraunces SOFT 100, WONK 0, trục opsz và wght 300–600, tự host cho h1/h2 và biểu trưng; WOFF2 Latin/tiếng Việt **81.560 byte**, kèm [OFL riêng](../apps/web/src/assets/fonts/Fraunces-OFL.txt). Be Vietnam Pro 400/600 giữ vai trò thân bài/tên sản phẩm. Đã kiểm cmap với câu tiếng Việt trong brief. Chỉ trang chủ sẽ preload Fraunces khi triển khai lát 3.
+Fraunces SOFT 100, WONK 0 tự host cho h1/h2, biểu trưng và lời trích. Lát 3 dùng phương án tĩnh đã cho phép ở §4.2 brief để có chữ nghiêng thật trong ngân sách: normal 400/600 ở opsz 144 và italic 400 ở opsz 24, Latin/tiếng Việt, tổng **68.472 byte** (20.884 + 21.144 + 26.444), kèm [OFL riêng](../apps/web/src/assets/fonts/Fraunces-OFL.txt). Thay bản biến thiên 81.560 byte của lát 1; Be Vietnam Pro 400/600 vẫn dùng cho thân bài/tên sản phẩm. Đã kiểm cmap câu tiếng Việt trong brief. Chỉ trang chủ preload bản hiển thị 400; rời trang thì bỏ preload.
 
 [Khung trang](../apps/web/src/components/chrome.tsx) gồm SiteHeader, MobileMenu và SiteFooter. Menu dùng dialog native: nền tối, đóng bằng nút riêng/Escape, focus do trình duyệt quản lý. [Thành phần thiết kế](../apps/web/src/components/design.tsx) chứa Chip, Segmented, Sheet, StatusDot, PriceTag và LotStamp ba cỡ; [Photo](../apps/web/src/components/ui.tsx) giữ thumb mặc định, thêm tỷ lệ/ưu tiên/chú thích. [BrandImage](../apps/web/src/components/brand-image.tsx) đọc tài sản WebP tĩnh qua Vite để có hash/srcset. Nền sáng không có bóng đổ thẻ; bóng chỉ dành cho lớp nổi. Nền ảnh footer có lớp phủ tối bảo đảm chữ đọc được. Menu/sheet có focus rõ, reduced motion tắt hoạt ảnh.
 
-Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 cảnh và 11 tĩnh vật. [Công cụ xuất](../scripts/build_brand_images.py) xác minh hash nguồn, xuất WebP theo chiều rộng thật, không kéo lớn; metadata [images.json](../apps/web/src/assets/brand/images.json) giữ ID nguồn và cờ fallback trung thực. Bộ nhận diện/tĩnh vật tách khỏi bộ seed. Ảnh là tài sản thiết kế, không thay dữ liệu API. Trang chủ và trang lô được làm ở lát 3; cần người dùng duyệt checkpoint trước lát 4–7.
+Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 cảnh và 11 tĩnh vật. [Công cụ xuất](../scripts/build_brand_images.py) xác minh hash nguồn, xuất WebP theo chiều rộng thật, không kéo lớn; metadata [images.json](../apps/web/src/assets/brand/images.json) giữ ID nguồn và cờ fallback trung thực. Bộ nhận diện/tĩnh vật tách khỏi bộ seed. Ảnh là tài sản thiết kế, không thay dữ liệu API. [Trang chủ](../apps/web/src/features/catalog/home-page.tsx) và [trang lô](../apps/web/src/features/traceability/lot-page.tsx) đã có bố cục lát 3: ảnh đêm toàn khổ, lịch mùa thật, tem lô tròn răng cưa và nhật ký xen ảnh/chữ. Header trang chủ trong suốt; hoạt ảnh đèn chỉ chạy ở hero và tắt với reduced motion. Cần người dùng duyệt checkpoint trước lát 4–7.
 
 ### Quyết định TK-01…TK-07 (17/11/2026, người dùng đã duyệt)
 
 | Mã | Quyết định | Trạng thái triển khai |
 | --- | --- | --- |
-| TK-01 | Fraunces SOFT 100 tự host Latin/tiếng Việt, ≤ 90 kB | Nền đã có, 81.560 byte |
+| TK-01 | Fraunces SOFT 100 tự host Latin/tiếng Việt, ≤ 90 kB | Đã có normal 400/600 và italic 400 tĩnh, tổng 68.472 byte |
 | TK-02 | Nền đọc sương `#F4F6F2` | Đã dùng token nền |
 | TK-03 | Xanh lá chỉ dùng cho trạng thái/ngữ nghĩa | Đã có token `--leaf` |
 | TK-04 | Ảnh nhận diện là tài sản web tĩnh | Đã có BrandImage và 19 nguồn WebP mới, không fallback |
-| TK-05 | Thêm `fieldStatus` và `seasonCalendar` chỉ đọc vào `/api/home` | Duyệt thiết kế, chưa triển khai (lát 3) |
+| TK-05 | Thêm `fieldStatus` và `seasonCalendar` chỉ đọc vào `/api/home` | Đã triển khai chỉ đọc; cùng phạm vi sản phẩm công khai, Clock và kiểm thử biên ngày/khóa hộ |
 | TK-06 | Đổi tên sản phẩm/lô demo theo tháng, giữ slug/UUID/mã/QR | Đã nạp và kiểm giữ toàn bộ 342 mã lô/UUID cũ |
 | TK-07 | Sinh 47 ảnh mới và tạo lại ảnh trượt bằng Sunburst 2.6 | Đã sinh/duyệt đủ 47 ảnh mới; giữ 128 ảnh gốc |
 
@@ -341,3 +341,9 @@ Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](.
 Theo yêu cầu bổ sung demo ngày 15/11/2026, công cụ seed thêm sáu nhà vườn, 144 sản phẩm, 20 tin và 12 tình huống báo giá/đơn, cùng 128 ảnh `cx/gpt-image-2.6-sunburst`. Chỉ công cụ seed/nội dung thay đổi; controller, service nghiệp vụ và schema giữ nguyên. Bộ ảnh được commit dưới dạng JPEG kèm prompt/hash/pixel/CC0; CI chỉ đọc file, không cần 9Router. Khi phục vụ, vẫn qua media API cùng origin và các giới hạn 480/1.600 px. Lệnh bổ sung không reset dữ liệu; chọn đối tượng seed, giữ ảnh do người dùng tải và UUID nguồn đã đúng. Xem [development](development.md#bổ-sung-demo-và-tái-tạo-ảnh) để chạy và hiểu giới hạn giao dịch/ổ đĩa.
 
 Bộ nguồn thiết kế lại hiện có 175 ảnh (100,2 MiB JPEG): 156 seed và 19 nhận diện/tĩnh vật. Avatar dùng đôi tay theo loài, mốc nụ/thu hoạch chọn ảnh đúng loài. Marker nội dung v2 đổi tên theo tháng và mô tả riêng từng mốc; giữ slug, UUID, mã lô và QR. Lịch ghé vườn có giờ ban ngày/ngày nghỉ; không thêm khoảng nghỉ trưa vì hợp đồng chỉ hỗ trợ một khoảng/ngày. Bộ ảnh qua kiểm hash/pixel/nguồn, CC0 và duyệt thủ công; không là bằng chứng canh tác thật.
+
+### Ranh giới dữ liệu hai trang chữ ký
+
+TK-05 chỉ bổ sung hai trường đọc, không thay schema hoặc quyền ghi. `fieldStatus` dùng ngày Việt Nam từ Clock và cửa sổ 14/30 ngày; `seasonCalendar` hợp tháng từ mọi sản phẩm công khai. Quy tắc chi tiết ở [catalog](features/catalog.md). Lịch mùa mở loại hoa qua query cũ `phan-loai`; API hiện không có lọc theo tháng, nên ô tháng chưa lọc riêng tháng. Đây là giới hạn được nêu tại checkpoint, không thêm query hoặc API ngoài phạm vi.
+
+Tem in công khai dùng `qrcode` 1.5.4 nạp trễ ở trình duyệt, mã hóa origin đang mở + `/lo/:code`; QR nhà vườn do backend sinh vẫn dùng `PUBLIC_BASE_URL`. Khi in tem phát hành cần mở đúng origin công khai, không dùng địa chỉ loopback. Chưa kiểm máy in hoặc camera điện thoại thật; xem [traceability](features/traceability.md).

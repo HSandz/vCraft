@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useState } from 'react';
-import { ApiError } from '../../lib/api';
 import { date, unitName } from '../../lib/format';
-import { ActionLink, Button, Empty, ErrorState, Field, Loading, Photo } from '../../components/ui';
+import { Button, Empty, Field, Loading, Photo } from '../../components/ui';
 import { getTrace, type Trace } from './api';
 import { PageIntro } from '../catalog/components';
 import common from '../catalog/catalog.module.css';
 import styles from './trace.module.css';
+import { TraceError } from './trace-error';
 
 export function LookupPage() {
   const [error, setError] = useState('');
@@ -50,87 +50,7 @@ export function LookupPage() {
     </div>
   );
 }
-export function TraceError({ error, retry }: { error: Error; retry: () => void }) {
-  if (
-    !(error instanceof ApiError) ||
-    !['BATCH_NOT_FOUND', 'BATCH_NOT_PUBLISHED', 'BATCH_REVOKED'].includes(error.details.code)
-  )
-    return <ErrorState error={error} retry={retry} />;
-  const title = {
-    BATCH_NOT_FOUND: 'Không tìm thấy mã lô',
-    BATCH_NOT_PUBLISHED: 'Lô hoa chưa được công bố',
-    BATCH_REVOKED: 'Lô hoa đã bị thu hồi',
-  }[error.details.code];
-  return (
-    <div className={styles.traceError} role="alert">
-      <span aria-hidden="true">{error.details.code === 'BATCH_REVOKED' ? '!' : '⌕'}</span>
-      <h1>{title}</h1>
-      <p>{error.message}</p>
-      <p>
-        {error.details.code === 'BATCH_NOT_FOUND'
-          ? 'Kiểm tra ký tự trên tem hoặc nhập lại mã.'
-          : error.details.code === 'BATCH_NOT_PUBLISHED'
-            ? 'Liên hệ nhà vườn để biết khi nào nhật ký được mở công khai.'
-            : 'Nội dung của lô này không còn được công khai. Liên hệ Ban quản lý làng hoa để biết thêm.'}
-      </p>
-      <ActionLink to="/tra-cuu">Tra cứu mã khác</ActionLink>
-      <Button tone="quiet" onClick={retry}>
-        Kiểm tra lại
-      </Button>
-    </div>
-  );
-}
-export function TracePage() {
-  const { code = '' } = useParams();
-  const query = useQuery({
-    queryKey: ['trace', code],
-    queryFn: ({ signal }) => getTrace(code, signal),
-  });
-  if (query.isPending) return <Loading label="Đang mở nhật ký lô hoa…" />;
-  if (query.isError) return <TraceError error={query.error} retry={() => void query.refetch()} />;
-  const trace = query.data;
-  return (
-    <>
-      <nav className={common.breadcrumbs} aria-label="Đường dẫn">
-        <Link to="/tra-cuu">Tra cứu lô hoa</Link>
-        <span>/</span>
-        <span>{trace.code}</span>
-      </nav>
-      <header className={styles.traceHero}>
-        <div>
-          <span className={styles.code}>{trace.code}</span>
-          <h1>{trace.name}</h1>
-          <p>{trace.product.name}</p>
-          {trace.artisan.slug ? (
-            <Link to={`/nha-vuon/${trace.artisan.slug}`}>{trace.artisan.name}</Link>
-          ) : (
-            <span>{trace.artisan.name}</span>
-          )}
-          <small>{trace.artisan.address}</small>
-          <span className={styles.status}>
-            {trace.status === 'closed'
-              ? 'Đã đóng lô · Nhật ký được lưu giữ'
-              : 'Đã công bố · Nhật ký đang được cập nhật'}
-          </span>
-        </div>
-        <div className={styles.tracePhoto}>
-          <Photo media={trace.product.image} alt={trace.product.name} large eager />
-        </div>
-      </header>
-      <TraceContent trace={trace} />
-      <div className={styles.endLinks}>
-        {trace.product.slug && (
-          <ActionLink to={`/hoa/${trace.product.slug}`} quiet>
-            Xem sản phẩm hoa
-          </ActionLink>
-        )}
-        <ActionLink to="/tra-cuu" quiet>
-          Tra cứu lô khác
-        </ActionLink>
-      </div>
-    </>
-  );
-}
+export { TracePage } from './lot-page';
 export function BatchJournal({ code }: { code: string }) {
   const query = useQuery({
     queryKey: ['trace', code],
