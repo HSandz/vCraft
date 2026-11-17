@@ -33,9 +33,13 @@ def main():
             assert image.size == (asset["width"], asset["height"]), path
             assert image.width <= asset["nativeWidth"] and image.height <= asset["nativeHeight"], path
             assert max(image.size) <= 1600 and min(image.size) >= 1024, path
+            wanted = tuple(map(int, planned["size"].split("x")))
+            assert (image.width > image.height) == (wanted[0] > wanted[1]), path
+            assert asset.get("set", "seed") == planned["set"], path
             assert not image.getexif(), path
         total_bytes += len(buffer)
-    credits = [{key: asset[key] for key in ("id", "title", "role", "width", "height")} for asset in manifest]
+    credits = [{**{key: asset[key] for key in ("id", "title", "role", "width", "height")},
+                "set": asset.get("set", "seed")} for asset in manifest]
     credits_path = ROOT / "apps/web/src/features/catalog/generated-credits.json"
     if args.write_credits:
         credits_path.write_text(json.dumps(credits, ensure_ascii=False, indent=2) + "\n")

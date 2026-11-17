@@ -15,7 +15,18 @@ import { ApplicationMetadata } from '../metadata.entity.js';
 export interface GeneratedAsset {
   id: string;
   title: string;
-  role: 'flower' | 'arrangement' | 'pot' | 'seedling' | 'garden' | 'stage' | 'scene';
+  role:
+    | 'flower'
+    | 'arrangement'
+    | 'pot'
+    | 'seedling'
+    | 'garden'
+    | 'stage'
+    | 'scene'
+    | 'hands'
+    | 'still'
+    | 'brand';
+  set?: 'seed' | 'brand';
   category: number | null;
   variant: number | null;
   stage: string | null;
@@ -33,10 +44,13 @@ export class DemoImages {
   private readonly cache = new Map<string, { file: UploadedFile; image: ProcessedImage }>();
 
   constructor(private readonly app: INestApplication) {
-    this.assets = JSON.parse(readFileSync(`${DIRECTORY}manifest.json`, 'utf8'));
-    if (this.assets.length !== 128 || new Set(this.assets.map((a) => a.id)).size !== 128) {
-      throw new Error('Cần đủ 128 ảnh Sunburst. Chạy scripts/generate_demo_images.py trước.');
+    const manifest: GeneratedAsset[] = JSON.parse(
+      readFileSync(`${DIRECTORY}manifest.json`, 'utf8'),
+    );
+    if (!manifest.length || new Set(manifest.map((a) => a.id)).size !== manifest.length) {
+      throw new Error('Manifest ảnh rỗng hoặc trùng ID. Chạy scripts/verify_demo_images.py.');
     }
+    this.assets = manifest.filter((asset) => (asset.set ?? 'seed') === 'seed');
     for (const asset of this.assets) {
       if (!/^[a-z0-9-]+\.jpg$/.test(asset.file)) throw new Error('Tên tệp ảnh không hợp lệ.');
       const bytes = readFileSync(DIRECTORY + asset.file);
@@ -50,6 +64,10 @@ export class DemoImages {
     const asset = this.assets.find((a) => a.id === id);
     if (!asset) throw new Error(`Thiếu ảnh demo: ${id}`);
     return asset;
+  }
+
+  optional(id: string): GeneratedAsset | undefined {
+    return this.assets.find((asset) => asset.id === id);
   }
 
   forCategory(category: number, role: GeneratedAsset['role']): GeneratedAsset[] {
@@ -95,7 +113,7 @@ export class DemoImages {
       order: { position: 'ASC' },
     });
     if (current.some((file) => file.uploaderId !== null)) return;
-    const alt = (asset: GeneratedAsset) => `${asset.title} · Minh họa AI Sunburst`.slice(0, 200);
+    const alt = (asset: GeneratedAsset) => `${asset.title}, ảnh minh họa AI Sunburst`.slice(0, 200);
     // Hash dùng để đối chiếu nguồn, không đưa vào alt/chú thích mà khách đọc.
     const marker = {
       key: `ai:${type}:${id}`,
@@ -112,6 +130,16 @@ export class DemoImages {
       previous?.value === marker.value
     )
       return;
+    if (current.length === assets.length && previous?.value === marker.value) {
+      await database.transaction(async (manager) => {
+        for (const [index, file] of current.entries()) {
+          await manager
+            .getRepository(MediaFile)
+            .update({ id: file.id }, { alt: alt(assets[index]!) });
+        }
+      });
+      return;
+    }
     // Nâng bản seed cũ chỉ đổi chú thích: giữ nguyên UUID ảnh đã nạp.
     const legacyAlt = (asset: GeneratedAsset) =>
       `${asset.title} · Minh họa AI Sunburst [${asset.id}:${asset.sha256.slice(0, 12)}]`.slice(

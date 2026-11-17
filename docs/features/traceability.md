@@ -51,3 +51,9 @@ Bộ mở rộng bổ sung mốc cho các lô seed, giữ UUID và mã QR. Lô m
 Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
+
+### Nội dung nhật ký mới (lát 2, 17/11/2026)
+
+[STAGE_NOTES](../../apps/api/src/database/seed/enrichment-content.ts) tách lời mô tả theo công đoạn và loại hoa, thay đoạn CARE_NOTES lặp ở mọi mốc. Cây giống có lời riêng về rễ/bầu/khay, chậu giữ nguyên cây. [Enrich](../../apps/api/src/database/seed/enrich.ts) chỉ nâng nội dung seed một lần bằng marker mới, không đổi UUID/mã QR hoặc mốc có người ghi; ảnh nụ và thu hoạch ưu tiên đúng loài, giữ cảnh thắp đèn riêng cho cúc. Lứa giữ ngày cũ; tên lấy tháng dự kiến thu để đọc tự nhiên hơn. Trang lô chữ ký vẫn chờ lát 3.
+
+Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).

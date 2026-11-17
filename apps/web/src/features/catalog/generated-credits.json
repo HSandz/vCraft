@@ -4,895 +4,1399 @@
     "title": "Cúc pha lê vàng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-flower-02",
     "title": "Cúc pha lê trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-flower-03",
     "title": "Cúc vàng đại đóa",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-flower-04",
     "title": "Cúc mâm xôi",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-flower-05",
     "title": "Cúc chi hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-flower-06",
     "title": "Cúc kim cương",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-flower-07",
     "title": "Cúc cam",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-arrangement",
     "title": "Hoa cúc bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-pot",
     "title": "Hoa cúc trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-seedling",
     "title": "Cây giống hoa cúc",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cuc-garden",
     "title": "Luống hoa cúc tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-01",
     "title": "Hồng đỏ",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-02",
     "title": "Hồng cổ Sapa",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-03",
     "title": "Hồng nhung đỏ",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-04",
     "title": "Hồng kem Juliet",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-05",
     "title": "Hồng phấn",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-06",
     "title": "Hồng vàng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-flower-07",
     "title": "Hồng bạch",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-arrangement",
     "title": "Hoa hồng bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-pot",
     "title": "Hoa hồng trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-seedling",
     "title": "Cây giống hoa hồng",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hong-garden",
     "title": "Luống hoa hồng tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-flower-01",
     "title": "Ly Sorbonne hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-flower-02",
     "title": "Ly Tiber hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-flower-03",
     "title": "Ly vàng Yelloween",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-flower-04",
     "title": "Ly Siberia trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-flower-05",
     "title": "Ly đỏ Red Alert",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-flower-06",
     "title": "Ly cam",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-arrangement",
     "title": "Hoa ly bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-pot",
     "title": "Hoa ly trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-seedling",
     "title": "Cây giống hoa ly",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "ly-garden",
     "title": "Luống hoa ly tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-flower-01",
     "title": "Đồng tiền đỏ",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-flower-02",
     "title": "Đồng tiền cam",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-flower-03",
     "title": "Đồng tiền hồng đậm",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-flower-04",
     "title": "Đồng tiền vàng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-flower-05",
     "title": "Đồng tiền trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-flower-06",
     "title": "Đồng tiền mini",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-arrangement",
     "title": "Hoa đồng tiền bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-pot",
     "title": "Hoa đồng tiền trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-seedling",
     "title": "Cây giống hoa đồng tiền",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "dong-tien-garden",
     "title": "Luống hoa đồng tiền tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-flower-01",
     "title": "Thược dược đỏ cánh nhọn",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-flower-02",
     "title": "Thược dược vàng pompon",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-flower-03",
     "title": "Thược dược cam đại đóa",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-flower-04",
     "title": "Thược dược hồng phấn",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-flower-05",
     "title": "Thược dược trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-arrangement",
     "title": "Thược dược bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-pot",
     "title": "Thược dược trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-seedling",
     "title": "Cây giống thược dược",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "thuoc-duoc-garden",
     "title": "Luống thược dược tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-flower-01",
     "title": "Cát tường trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-flower-02",
     "title": "Cát tường hồng phấn",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-flower-03",
     "title": "Cát tường xanh nhạt",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-flower-04",
     "title": "Cát tường kép hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-flower-05",
     "title": "Cát tường vàng nhạt",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-arrangement",
     "title": "Cát tường bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-pot",
     "title": "Cát tường trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-seedling",
     "title": "Cây giống cát tường",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "cat-tuong-garden",
     "title": "Luống cát tường tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-flower-01",
     "title": "Lay ơn đỏ",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-flower-02",
     "title": "Lay ơn trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-flower-03",
     "title": "Lay ơn vàng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-flower-04",
     "title": "Lay ơn cam",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-flower-05",
     "title": "Lay ơn hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-arrangement",
     "title": "Lay ơn bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-pot",
     "title": "Lay ơn trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-seedling",
     "title": "Cây giống lay ơn",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "lay-on-garden",
     "title": "Luống lay ơn tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-flower-01",
     "title": "Cúc họa mi trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-flower-02",
     "title": "Cúc họa mi cành dài",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-flower-03",
     "title": "Cúc họa mi nhí",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-flower-04",
     "title": "Cúc họa mi nở rộ",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-flower-05",
     "title": "Cúc họa mi đầu mùa",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-arrangement",
     "title": "Cúc họa mi bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-pot",
     "title": "Cúc họa mi trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-seedling",
     "title": "Cây giống cúc họa mi",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-mi-garden",
     "title": "Luống cúc họa mi tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-flower-01",
     "title": "Violet tím",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-flower-02",
     "title": "Violet hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-flower-03",
     "title": "Violet trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-flower-04",
     "title": "Violet tím nhạt",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-arrangement",
     "title": "Violet bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-pot",
     "title": "Violet trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-seedling",
     "title": "Cây giống violet",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "violet-garden",
     "title": "Luống violet tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-flower-01",
     "title": "Loa kèn trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-flower-02",
     "title": "Loa kèn nụ xanh",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-flower-03",
     "title": "Loa kèn đầu mùa",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-flower-04",
     "title": "Loa kèn cánh dài",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-arrangement",
     "title": "Loa kèn bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-pot",
     "title": "Loa kèn trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-seedling",
     "title": "Cây giống loa kèn",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "loa-ken-garden",
     "title": "Luống loa kèn tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-flower-01",
     "title": "Hướng dương",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-flower-02",
     "title": "Mõm sói hồng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-flower-03",
     "title": "Salem tím",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-flower-04",
     "title": "Baby trắng",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-flower-05",
     "title": "Mào gà đỏ",
     "role": "flower",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-arrangement",
     "title": "Hoa khác bó tại vườn",
     "role": "arrangement",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-pot",
     "title": "Hoa khác trồng chậu",
     "role": "pot",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-seedling",
     "title": "Cây giống hoa khác",
     "role": "seedling",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "hoa-khac-garden",
     "title": "Luống hoa khác tại vườn minh họa",
     "role": "garden",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-soil",
     "title": "Làm đất và lên luống",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-planting",
     "title": "Xuống giống",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-watering",
     "title": "Tưới nhỏ giọt",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-weeding",
     "title": "Làm cỏ giữa luống",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-feeding",
     "title": "Bón phân hữu cơ",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-netting",
     "title": "Căng lưới đỡ cành",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-buds",
     "title": "Theo dõi nụ",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-lily-buds",
     "title": "Bọc nụ ly",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-lights",
     "title": "Thắp đèn ruộng cúc",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-pinching",
     "title": "Tỉa nụ phụ",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-inspection",
     "title": "Kiểm tra lá",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-harvest-cuc",
     "title": "Cắt cúc sáng sớm",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-harvest-hong",
     "title": "Cắt hồng sáng sớm",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-harvest-ly",
     "title": "Thu hoạch ly",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-sorting",
     "title": "Phân loại cành",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-bundling",
     "title": "Bó hoa và giữ ẩm",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-packing",
     "title": "Đóng thùng vận chuyển",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "stage-dispatch",
     "title": "Xuất vườn",
     "role": "stage",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-night-lamps",
     "title": "Ruộng cúc thắp đèn",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-night-market",
     "title": "Chợ hoa đêm minh họa",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-dawn",
     "title": "Bình minh trên luống hoa",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-net-house",
     "title": "Nhà lưới trồng hoa",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-wholesale",
     "title": "Chuẩn bị hoa giao sỉ",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-tet",
     "title": "Mùa hoa Tết minh họa",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
   },
   {
     "id": "scene-visit",
     "title": "Lối tham quan nhà vườn",
     "role": "scene",
     "width": 1536,
-    "height": 1024
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "brand-hero-lamps",
+    "title": "Ruộng cúc thắp đèn, khổ ngang",
+    "role": "brand",
+    "width": 1536,
+    "height": 1024,
+    "set": "brand"
+  },
+  {
+    "id": "brand-hero-lamps-tall",
+    "title": "Ruộng cúc thắp đèn, khổ dọc",
+    "role": "brand",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "brand-night-market",
+    "title": "Chợ hoa đêm",
+    "role": "brand",
+    "width": 1536,
+    "height": 1024,
+    "set": "brand"
+  },
+  {
+    "id": "brand-night-market-tall",
+    "title": "Trao bó cúc ở chợ đêm",
+    "role": "brand",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "brand-lamp-buds",
+    "title": "Đèn và nụ cúc",
+    "role": "brand",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "brand-hands-kraft",
+    "title": "Gói cát tường trong giấy kraft",
+    "role": "brand",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "brand-dawn-mist",
+    "title": "Sương sớm trên luống hoa",
+    "role": "brand",
+    "width": 1536,
+    "height": 1024,
+    "set": "brand"
+  },
+  {
+    "id": "brand-dusk-path",
+    "title": "Lối giữa luống lúc chạng vạng",
+    "role": "brand",
+    "width": 1536,
+    "height": 1024,
+    "set": "brand"
+  },
+  {
+    "id": "cuc-hands",
+    "title": "Đôi tay chăm hoa cúc",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hong-hands",
+    "title": "Đôi tay chăm hoa hồng",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "ly-hands",
+    "title": "Đôi tay chăm hoa ly",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "dong-tien-hands",
+    "title": "Đôi tay chăm hoa đồng tiền",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "thuoc-duoc-hands",
+    "title": "Đôi tay chăm thược dược",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "cat-tuong-hands",
+    "title": "Đôi tay chăm cát tường",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "lay-on-hands",
+    "title": "Đôi tay chăm lay ơn",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hoa-mi-hands",
+    "title": "Đôi tay chăm cúc họa mi",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "violet-hands",
+    "title": "Đôi tay chăm violet",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "loa-ken-hands",
+    "title": "Đôi tay chăm loa kèn",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hoa-khac-hands",
+    "title": "Đôi tay chăm hoa khác",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "cuc-still",
+    "title": "Tĩnh vật hoa cúc ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "hong-still",
+    "title": "Tĩnh vật hoa hồng ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "ly-still",
+    "title": "Tĩnh vật hoa ly ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "dong-tien-still",
+    "title": "Tĩnh vật hoa đồng tiền ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "thuoc-duoc-still",
+    "title": "Tĩnh vật thược dược ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "cat-tuong-still",
+    "title": "Tĩnh vật cát tường ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "lay-on-still",
+    "title": "Tĩnh vật lay ơn ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "hoa-mi-still",
+    "title": "Tĩnh vật cúc họa mi ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "violet-still",
+    "title": "Tĩnh vật violet ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "loa-ken-still",
+    "title": "Tĩnh vật loa kèn ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "hoa-khac-still",
+    "title": "Tĩnh vật hoa khác ban đêm",
+    "role": "still",
+    "width": 1024,
+    "height": 1536,
+    "set": "brand"
+  },
+  {
+    "id": "hong-stage-buds",
+    "title": "Nụ hoa hồng",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "dong-tien-stage-buds",
+    "title": "Nụ hoa đồng tiền",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "thuoc-duoc-stage-buds",
+    "title": "Nụ thược dược",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "cat-tuong-stage-buds",
+    "title": "Nụ cát tường",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "lay-on-stage-buds",
+    "title": "Nụ lay ơn",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hoa-mi-stage-buds",
+    "title": "Nụ cúc họa mi",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "violet-stage-buds",
+    "title": "Nụ violet",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "loa-ken-stage-buds",
+    "title": "Nụ loa kèn",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hoa-khac-stage-buds",
+    "title": "Nụ hoa khác",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "dong-tien-stage-harvest",
+    "title": "Thu hoạch hoa đồng tiền",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "thuoc-duoc-stage-harvest",
+    "title": "Thu hoạch thược dược",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "cat-tuong-stage-harvest",
+    "title": "Thu hoạch cát tường",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "lay-on-stage-harvest",
+    "title": "Thu hoạch lay ơn",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hoa-mi-stage-harvest",
+    "title": "Thu hoạch cúc họa mi",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "violet-stage-harvest",
+    "title": "Thu hoạch violet",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "loa-ken-stage-harvest",
+    "title": "Thu hoạch loa kèn",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hoa-khac-stage-harvest",
+    "title": "Thu hoạch hoa khác",
+    "role": "stage",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
   }
 ]

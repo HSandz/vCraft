@@ -172,9 +172,11 @@ export async function seedDemo(
           lng: seed.lng,
           visitEnabled: seed.visit !== 'none',
           visitSchedule:
-            // Vườn "mở cửa" dùng khung giờ cả ngày để kịch bản demo không phụ thuộc giờ chạy.
+            // Lịch minh họa theo giờ ban ngày; trạng thái mở phụ thuộc đồng hồ thật.
             seed.visit === 'open' || seed.visit === 'paused'
-              ? Array.from({ length: 7 }, () => ({ open: '00:00', close: '23:59' }))
+              ? Array.from({ length: 7 }, (_, day) =>
+                  day === 0 ? null : { open: '07:00', close: '17:30' },
+                )
               : seed.visit === 'closed'
                 ? [null, { open: '08:00', close: '09:00' }, null, null, null, null, null]
                 : null,

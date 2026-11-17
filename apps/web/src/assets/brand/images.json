@@ -1,7 +1,7 @@
 {
   "hero-lamps": {
-    "sourceId": "scene-night-lamps",
-    "fallback": true,
+    "sourceId": "brand-hero-lamps",
+    "fallback": false,
     "versions": [
       {
         "file": "hero-lamps-768.webp",
@@ -20,9 +20,25 @@
       }
     ]
   },
+  "hero-lamps-tall": {
+    "sourceId": "brand-hero-lamps-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-lamps-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hero-lamps-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
   "night-market": {
-    "sourceId": "scene-night-market",
-    "fallback": true,
+    "sourceId": "brand-night-market",
+    "fallback": false,
     "versions": [
       {
         "file": "night-market-768.webp",
@@ -41,30 +57,78 @@
       }
     ]
   },
+  "night-market-tall": {
+    "sourceId": "brand-night-market-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "night-market-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "night-market-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "lamp-buds": {
+    "sourceId": "brand-lamp-buds",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "lamp-buds-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "lamp-buds-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
   "hands-kraft": {
-    "sourceId": "stage-bundling",
-    "fallback": true,
+    "sourceId": "brand-hands-kraft",
+    "fallback": false,
     "versions": [
       {
         "file": "hands-kraft-768.webp",
         "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hands-kraft-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "dawn-mist": {
+    "sourceId": "brand-dawn-mist",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "dawn-mist-768.webp",
+        "width": 768,
         "height": 512
       },
       {
-        "file": "hands-kraft-1280.webp",
+        "file": "dawn-mist-1280.webp",
         "width": 1280,
         "height": 853
       },
       {
-        "file": "hands-kraft-1536.webp",
+        "file": "dawn-mist-1536.webp",
         "width": 1536,
         "height": 1024
       }
     ]
   },
   "dusk-path": {
-    "sourceId": "scene-dawn",
-    "fallback": true,
+    "sourceId": "brand-dusk-path",
+    "fallback": false,
     "versions": [
       {
         "file": "dusk-path-768.webp",
@@ -80,6 +144,182 @@
         "file": "dusk-path-1536.webp",
         "width": 1536,
         "height": 1024
+      }
+    ]
+  },
+  "hoa-cuc-still": {
+    "sourceId": "cuc-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hoa-cuc-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hoa-cuc-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hoa-hong-still": {
+    "sourceId": "hong-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hoa-hong-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hoa-hong-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hoa-ly-still": {
+    "sourceId": "ly-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hoa-ly-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hoa-ly-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hoa-dong-tien-still": {
+    "sourceId": "dong-tien-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hoa-dong-tien-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hoa-dong-tien-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "thuoc-duoc-still": {
+    "sourceId": "thuoc-duoc-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "thuoc-duoc-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "thuoc-duoc-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "cat-tuong-still": {
+    "sourceId": "cat-tuong-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "cat-tuong-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "cat-tuong-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "lay-on-still": {
+    "sourceId": "lay-on-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "lay-on-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "lay-on-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "cuc-hoa-mi-still": {
+    "sourceId": "hoa-mi-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "cuc-hoa-mi-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "cuc-hoa-mi-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "violet-still": {
+    "sourceId": "violet-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "violet-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "violet-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "loa-ken-still": {
+    "sourceId": "loa-ken-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "loa-ken-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "loa-ken-still-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hoa-khac-still": {
+    "sourceId": "hoa-khac-still",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hoa-khac-still-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hoa-khac-still-1024.webp",
+        "width": 1024,
+        "height": 1536
       }
     ]
   }

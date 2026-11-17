@@ -41,4 +41,6 @@ Dùng: Chưa làm; Đang làm; Đã triển khai, chưa kiểm tra (đủ); Đã
 
 ## Bằng chứng dữ liệu demo mở rộng
 
-Bộ demo có 128 ảnh Sunburst, 344 sản phẩm đủ 11 phân loại, sáu nhà vườn mới và 20 tin bổ sung. [demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs) đã kiểm nạp trên PostgreSQL riêng, giữ mã QR, đủ sáu trạng thái báo giá bằng service và chạy lại không nhân bản/không đổi UUID ảnh/không sửa sản phẩm hoặc ảnh người dùng. Đây là bằng chứng dữ liệu/công cụ seed, không nâng trạng thái nghiệm thu UI quản lý hoặc KB-03…KB-07. Nguồn, giấy phép và cách tái hiện ở [development](development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Bộ demo có 175 ảnh Sunburst (156 seed, 19 nhận diện/tĩnh vật), 344 sản phẩm đủ 11 phân loại, sáu nhà vườn mới và 20 tin bổ sung. [demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs) đã kiểm nạp trên PostgreSQL riêng, giữ mã QR, đủ sáu trạng thái báo giá bằng service và chạy lại không nhân bản/không đổi UUID ảnh/không sửa sản phẩm hoặc ảnh người dùng. Đây là bằng chứng dữ liệu/công cụ seed, không nâng trạng thái nghiệm thu UI quản lý hoặc KB-03…KB-07. Nguồn, giấy phép và cách tái hiện ở [development](development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+
+Lát 2 thiết kế lại (17/11/2026): verify đủ 175 ảnh và 53 ca tích hợp qua; nạp dev giữ 29 tài khoản, 344 sản phẩm, 342 mã lô, 2.400 mốc, 29 yêu cầu và 13 đơn. Bằng chứng này bổ sung dữ liệu/nguồn ảnh; trạng thái UI-01/UI-02 giữ nguyên, chờ duyệt nhận diện.

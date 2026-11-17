@@ -38,7 +38,7 @@ npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh r
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; footer frontend hiển thị “Dữ liệu demo” từ `/api/health/meta`. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **128 ảnh minh họa AI Sunburst**, tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; footer frontend hiển thị “Dữ liệu demo” từ `/api/health/meta`. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **175 ảnh minh họa AI Sunburst** (156 ảnh seed, 19 ảnh nhận diện/tĩnh vật), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò | Tài khoản (đuôi `@demo.vbloom.example`) |
 | --- | --- |
@@ -60,9 +60,13 @@ Lô mới có bảy mốc với ảnh theo công đoạn; cây giống không d�
 Bộ ảnh đã nằm trong repo; clone, seed và CI **không gọi dịch vụ sinh ảnh**. Chỉ khi cần tạo lại, dùng Python có Pillow và `NINEROUTER_URL` cùng `NINEROUTER_KEY` hoặc `NINEROUTER_API_KEY` trong môi trường riêng:
 
 ```bash
-python scripts/generate_demo_images.py --workers 4
+python scripts/generate_demo_images.py --only brand- --workers 2
+python scripts/generate_demo_images.py --only=-hands --workers 2
+python scripts/generate_demo_images.py --only=-still --workers 2
+python scripts/generate_demo_images.py --only=-stage- --workers 2
 python scripts/verify_demo_images.py --write-credits
 python scripts/verify_demo_images.py
+python scripts/build_brand_images.py
 npm run db:seed -- --enrich-demo
 ```
 
@@ -227,3 +231,19 @@ Nền mới giữ stack và dữ liệu thật; [brief](frontend-redesign.md) l�
 Đã chạy lint, format:check, typecheck, `npm test` (29 ca), `npm run test:e2e` (**35 ca qua**, toàn bộ hồi quy và ảnh), `python scripts/check_repository.py`. E2E bổ sung viewport duyệt 390/1.440, giữ 360/768/1.280 để không mất phạm vi cũ. Ảnh gốc và tờ đối chiếu nền được lưu ngoài Git ở `/tmp/vbloom-redesign/slice1/`; ảnh tự sinh của suite vẫn ở `test-results/`. Các bố cục cũ còn tồn tại chờ lát 3–6; chưa đo Lighthouse hoặc nghiệm thu thẩm mỹ.
 
 Ca menu mới ban đầu phát hiện React autoFocus không giữ thuộc tính autofocus trên dialog đang đóng; đã đặt thuộc tính native trước khi mở, chạy lại qua cả ba dự án. Kiểm tra repo ban đầu báo artifact error-context thiếu newline từ lượt E2E lỗi; đã chuyển toàn bộ artifact sang thư mục bằng chứng ngoài repo rồi chạy lại qua, không sửa/làm yếu công cụ kiểm tra.
+
+## Công cụ và nội dung thiết kế lại (lát 2, 17/11/2026)
+
+Kế hoạch ảnh nối 47 mục sau 128 prompt gốc; mỗi mục có `size` và `set`. Bộ nhận diện gồm tám cảnh và 11 tĩnh vật, không nạp vào CSDL. Bộ seed gồm 128 ảnh cũ, 11 đôi tay và 17 công đoạn theo loài. `--set seed|brand` chọn bộ; `--only` chọn chuỗi ID, dùng `--only=-hands` khi chuỗi bắt đầu bằng dấu trừ. Tối đa hai worker, không chạy hai lệnh sinh đồng thời. Script xác nhận pixel tối thiểu và hướng thật; phản hồi không đạt không được ghi manifest. JPEG mới chất lượng 88, bộ gốc giữ 93. Model/nguồn/hash/CC0 vẫn ghi từ ảnh thật; khóa chỉ đọc môi trường.
+
+`build_brand_images.py` xác minh SHA-256 nguồn và xuất WebP bằng Pillow, không kéo lớn: ảnh ngang có 768/1.280/1.536 px, ảnh dọc native 1.024 có 768/1.024 px. Metadata [images.json](../apps/web/src/assets/brand/images.json) ghi ID nguồn thật và cờ nguồn tạm. Tĩnh vật dùng slug phân loại API. Nếu nguồn mới thiếu, cảnh nhận diện tạm rơi về ảnh cũ như brief, ô tĩnh vật không có nguồn được bỏ qua; không tạo manifest giả. `/nguon-anh` nhóm riêng nhận diện/tĩnh vật và bộ seed, giữ cả Wikimedia.
+
+Nội dung seed được nâng một lần bằng marker `demo-redesign-content-v2`: tên theo tháng dự kiến thu (lấy lô cũ nếu có), câu chuyện có câu trích, mô tả riêng theo công đoạn × loài. Mốc do người dùng ghi có authorId được giữ. Avatar ưu tiên ảnh hands, nụ/thu hoạch theo loài và rơi về ảnh hợp lệ khi nguồn chưa có. Ảnh người dùng tải không bị thay; nhóm ảnh chỉ đổi chú thích giữ UUID khi hash nguồn không đổi. Tài khoản/sản phẩm/lô/đơn/QR không reset.
+
+Lịch demo bỏ 00:00–23:59, dùng 07:00–17:30 và một số vườn nghỉ Chủ nhật. Schema hiện chỉ nhận một khoảng giờ mỗi ngày, nên chưa mô hình hóa hai phiên tách bởi nghỉ trưa; tác vụ không thay hợp đồng lịch. Trước khi nạp đã sao lưu CSDL và uploads ngoài Git tại `/home/san/.local/state/vcraft/backups/redesign-20261117T152944Z/`; `pg_restore --list` đọc được 125 mục trong dump. Contact sheet kiểm 128 ảnh cũ tại `/tmp/vbloom-redesign/images/old-*.jpg`; chưa loại ảnh cũ nào theo checklist.
+
+Đã sinh đủ 47 ảnh mới bằng Sunburst 2.6, giữ nguyên ID/thứ tự/prompt 128 ảnh gốc. Tổng 175 JPEG, 100,2 MiB; 19 nguồn nhận diện xuất WebP, không có fallback. Hero ngang 1.536 px nặng 169.800 byte. Bộ cũ và từng lô brand/hands/still/stage đã xem bằng contact sheet ngoài repo, chưa có ảnh trượt nội dung. Năm ID từng bị từ chối vì pixel/hướng (`brand-hero-lamps`, `brand-night-market-tall`, `brand-lamp-buds`, `brand-hands-kraft`, `brand-dawn-mist`) đã sinh lại đạt; riêng hero từng nhận 1.672×941 và 1.774×887, không được lưu vào manifest. Prompt mới bổ sung tỷ lệ/pixel rõ ràng; prompt gốc giữ nguyên. Khám phá model không liệt kê enum size nên chưa xác nhận được khổ lớn hơn 1.536 px.
+
+Kiểm tra: lint, format:check, typecheck, 29 unit, 53 integration và 14 kiểm thử Python qua. Lần tích hợp đầu bị lỗi vì chạy khi manifest hands chưa ổn định; hai lần nạp đọc hai bộ nguồn khác nhau. Đã chờ sinh xong rồi chạy lại toàn bộ qua, không nới assertion. `--enrich-demo` dev hoàn tất; đối chiếu snapshot giữ 29 tài khoản, 17 hồ sơ, 344 sản phẩm, 342 lô/mã, 2.400 mốc, 29 yêu cầu và 13 đơn. Snapshot trước/sau nằm ngoài repo tại `/tmp/vbloom-redesign/`.
+
+E2E lát 2: `npm run test:e2e -- --workers=4` qua 35 ca; chụp và xem 14 trang ở 390/768/1.280/1.440 px tại `/tmp/vbloom-redesign/slice2/`. Lượt đầu 16 worker có hai timeout khởi tạo và ba ca selector không duy nhất sau đổi tên theo tháng. Selector vẫn kiểm tên truy cập nhưng thêm đúng slug và kiểm duy nhất; không tăng timeout hoặc giảm assertion. Artefact lượt lỗi được giữ ngoài repo; kiểm repo chạy lại sau khi chuyển artefact thiếu newline. Các trang chưa tới lát 3–6 vẫn giữ bố cục cũ, chưa nghiệm thu thẩm mỹ.

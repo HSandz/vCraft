@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Xuất ảnh nhận diện WebP từ nguồn có hash thật; không kéo lớn hoặc tự tạo nguồn."""
+import hashlib
+import json
+from pathlib import Path
+from PIL import Image, ImageOps
+from demo_image_plan import image_plan, CATEGORY_SLUGS
+
+ROOT = Path(__file__).resolve().parents[1]
+FALLBACKS = {"hero-lamps": "scene-night-lamps", "hero-lamps-tall": "scene-night-lamps",
+             "night-market": "scene-night-market", "night-market-tall": "scene-night-market",
+             "hands-kraft": "stage-bundling", "dusk-path": "scene-dawn",
+             "dawn-mist": "scene-dawn", "lamp-buds": "stage-buds"}
+
+
+def variants(source, target, name):
+    """Chiều rộng theo pixel thật; khổ dọc giữ thêm bản native 1.024 px."""
+    result = []
+    with Image.open(source) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+        widths = sorted({min(image.width, 1536), *[w for w in (768, 1280, 1536) if w <= image.width]})
+        for width in widths:
+            height = round(image.height * width / image.width)
+            file = f"{name}-{width}.webp"
+            resized = image.resize((width, height), Image.Resampling.LANCZOS)
+            for quality in (80, 76, 72, 68, 64, 60):
+                resized.save(target / file, "WEBP", quality=quality, method=6)
+                if (target / file).stat().st_size <= 250 * 1024:
+                    break
+            assert (target / file).stat().st_size <= 250 * 1024, f"Vượt ngân sách ảnh: {file}"
+            result.append(dict(file=file, width=width, height=height))
+    return result
+
+
+def main():
+    source = ROOT / "apps/api/seed-assets/generated"
+    target = ROOT / "apps/web/src/assets/brand"
+    target.mkdir(parents=True, exist_ok=True)
+    manifest = {a["id"]: a for a in json.loads((source / "manifest.json").read_text())}
+    metadata = {}
+    for item in [a for a in image_plan() if a["set"] == "brand"]:
+        name = item["id"].removeprefix("brand-") if item["role"] == "brand" else f"{CATEGORY_SLUGS[item['category']]}-still"
+        asset = manifest.get(item["id"])
+        fallback = not asset or not (source / asset["file"]).exists()
+        if fallback:
+            asset = manifest.get(FALLBACKS.get(name, ""))
+        if not asset:
+            print(f"Chưa có ảnh: {item['id']}; bỏ ô chèn")
+            continue
+        path = source / asset["file"]
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == asset["sha256"], path
+        metadata[name] = dict(sourceId=asset["id"], fallback=fallback, versions=variants(path, target, name))
+        print(f"{name}: {asset['id']}" + (" (nguồn tạm)" if fallback else ""))
+    keep = {v["file"] for a in metadata.values() for v in a["versions"]}
+    for stale in target.glob("*.webp"):
+        if stale.name not in keep:
+            stale.unlink()
+    (target / "images.json").write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
+    print(f"Đã xuất {len(metadata)} ảnh nhận diện; {sum(a['fallback'] for a in metadata.values())} nguồn tạm.")
+
+
+if __name__ == "__main__":
+    main()

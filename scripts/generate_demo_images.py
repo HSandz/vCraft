@@ -29,7 +29,8 @@ MODEL = "cx/gpt-image-2.6-sunburst"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--workers", type=int, default=4, choices=range(1, 5))
+    parser.add_argument("--workers", type=int, default=2, choices=(1, 2))
+    parser.add_argument("--set", choices=("seed", "brand"), help="Chỉ sinh bộ được chọn")
     parser.add_argument("--only", help="Chỉ sinh các id có chứa chuỗi này")
     parser.add_argument("--originals", type=Path, default=Path("/tmp/vbloom-sunburst-originals"))
     args = parser.parse_args()
@@ -61,11 +62,12 @@ def main():
             if hashlib.sha256(target.read_bytes()).hexdigest() == record["sha256"]:
                 return "cached"
         request_data = json.dumps(dict(
-            model=MODEL, prompt=item["prompt"], size="1536x1024", quality="high",
+            model=MODEL, prompt=item["prompt"], size=item["size"], quality="high",
             output_format="png", response_format="b64_json",
         )).encode()
         for attempt in range(3):
             started = time.monotonic()
+            native = None
             try:
                 request = urllib.request.Request(
                     base + "/v1/images/generations?response_format=binary",
@@ -76,20 +78,25 @@ def main():
                 with Image.open(io.BytesIO(raw)) as source:
                     source.load()
                     native = source.size
+                    print(f"Pixel nhận: {item['id']} {native[0]}x{native[1]}", flush=True)
                     if min(native) < 1024 or max(native) < 1536:
                         raise ValueError(f"Ảnh quá nhỏ: {native}")
+                    wanted = tuple(map(int, item["size"].split("x")))
+                    if (native[0] > native[1]) != (wanted[0] > wanted[1]):
+                        raise ValueError("Ảnh sai hướng so với yêu cầu")
                     source_format = source.format.lower()
                     image = ImageOps.exif_transpose(source).convert("RGB")
                     # Chỉ thu nhỏ; tuyệt đối không kéo lớn ảnh trả về.
                     image.thumbnail((1600, 1600), Image.Resampling.LANCZOS)
                     temp = target.with_suffix(".jpg.tmp")
-                    image.save(temp, format="JPEG", quality=93, optimize=True, subsampling=0)
+                    image.save(temp, format="JPEG", quality=93 if item in plan[:128] else 88, optimize=True, subsampling=0)
                     dimensions = image.size
                 (args.originals / f"{item['id']}.{source_format}").write_bytes(raw)
                 temp.replace(target)
                 record = dict(
                     **item, model=MODEL, file=target.name, width=dimensions[0], height=dimensions[1],
                     nativeWidth=native[0], nativeHeight=native[1],
+                    jpegQuality=93 if item in plan[:128] else 88,
                     sha256=hashlib.sha256(target.read_bytes()).hexdigest(),
                     nativeSha256=hashlib.sha256(raw).hexdigest(),
                     generatedAt=datetime.now(timezone.utc).isoformat(),
@@ -104,12 +111,15 @@ def main():
             except Exception as error:
                 # Không in request, header, token hoặc nội dung phản hồi riêng tư.
                 detail = f"HTTP {error.code}" if isinstance(error, urllib.error.HTTPError) else type(error).__name__
+                if native is not None:
+                    detail += f"; pixel={native[0]}x{native[1]}"
                 print(f"Thử {attempt + 1}/3: {item['id']} ({detail})", flush=True)
                 if attempt == 2:
                     return item["id"]
                 time.sleep(3 * (attempt + 1))
 
-    selected = [item for item in plan if not args.only or args.only in item["id"]]
+    selected = [item for item in plan if (not args.only or args.only in item["id"])
+                and (not args.set or args.set == item["set"])]
     print(f"Model {MODEL}; kế hoạch {len(selected)} ảnh; tối đa {args.workers} request cùng lúc", flush=True)
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(generate, selected))

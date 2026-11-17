@@ -468,7 +468,7 @@ Mỗi lát cắt kết thúc bằng kiểm tra ở mục 11 và cập nhật doc
 | --- | --- | --- | --- |
 | 0 | Người dùng duyệt TK-01…TK-07; dựng thử token + phông trên một trang tạm ngoài repo | — | Quyết định ghi vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) |
 | 1 | **Đã triển khai và kiểm tra lát 1.** Nền: token, Fraunces tự host, `SiteHeader`, `MobileMenu`, `SiteFooter`, `Button`, `Chip`, `Segmented`, `Sheet`, `StatusDot`, `PriceTag`, `LotStamp`, `Photo` mở rộng | 0 | Mọi trang cũ hiển thị bằng nền mới, không vỡ E2E |
-| 2 | Ảnh: kiểm kê, công cụ 8.5, sinh 47 ảnh theo lô, tạo lại ảnh trượt, `build_brand_images.py`, sửa seed mục 7, nạp lại | 0 (TK-07) | Verify qua; `/nguon-anh` đủ; integration enrich qua |
+| 2 | **Đã triển khai và kiểm tra lát 2.** Ảnh: kiểm kê, công cụ 8.5, sinh 47 ảnh theo lô, tạo lại ảnh trượt, `build_brand_images.py`, sửa seed mục 7, nạp lại | 0 (TK-07) | Verify qua; `/nguon-anh` đủ; integration enrich qua |
 | 3 | Trang chủ (gồm TK-05 backend) và trang lô | 1, 2 | Hai trang chữ ký đạt mục 11 ở 360/768/1.280/1.440 px |
 | 4 | Danh mục và chi tiết sản phẩm | 1, 2 | KB-01 và phần đọc KB-02 vẫn qua |
 | 5 | Nhà vườn và bản đồ | 1, 2 | Kiểm thử bản đồ/tile vẫn qua |
@@ -509,3 +509,5 @@ Tiêu chí “trông có bản sắc” không đo bằng máy: người dùng d
 
 - Lát 1: [token/phông](../apps/web/src/style.css), [khung trang và menu](../apps/web/src/components/chrome.tsx), [thành phần thiết kế](../apps/web/src/components/design.tsx), [Photo](../apps/web/src/components/ui.tsx), [BrandImage](../apps/web/src/components/brand-image.tsx). Chưa đổi bố cục từng trang. Ảnh nhận diện tạm từ bộ cũ trong khi chờ lát 2.
 - Tự rà theo skill frontend-design: giữ nguyên palette/type/layout mục 3–4. Không thêm hướng thiết kế khác; bố cục thẻ/lọc cũ còn lại sẽ xử lý đúng lát 4–6. Chưa đề xuất đổi token/layout so với brief.
+
+- Lát 2: [kế hoạch 175 ảnh](../scripts/demo_image_plan.py), [sinh/kiểm nguồn](../scripts/generate_demo_images.py), [xuất 19 tài sản WebP](../scripts/build_brand_images.py), [nâng nội dung seed](../apps/api/src/database/seed/enrich.ts), [nguồn ảnh đầy đủ](../apps/web/src/features/catalog/credits-page.tsx). Sinh đủ 47 ảnh mới, duyệt từng lô, giữ 128 prompt gốc; verify 100,2 MiB JPEG qua. Tất cả mã lô/UUID cũ còn nguyên sau enrich. Giới hạn: lịch chỉ có một khoảng/ngày, ảnh dọc xuất 768/1.024 theo pixel thật. Chi tiết kiểm tra ở [development](development.md).
