@@ -124,12 +124,21 @@
 }
 .priceTag > span {
   font-weight: 600;
+  white-space: nowrap;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .priceTag small {
   font-size: 14px;
 }
 .stamp {
-  --stamp-size: 176px;
+  --stamp-size: 112px;
   width: var(--stamp-size);
   height: var(--stamp-size);
   min-height: var(--stamp-size);
@@ -152,7 +161,9 @@
   flex-shrink: 0;
   font-size: 14px;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+}
+.stampTail {
+  white-space: nowrap;
 }
 .stamp::before {
   content: '';
@@ -291,6 +302,31 @@
 .stampPlace {
   font-family: 'Fraunces', serif;
   font-size: 17px;
+}
+.sm {
+  --stamp-size: 104px;
+  padding: 10px 6px;
+  outline-offset: -5px;
+  font-size: 10.5px;
+  gap: 2px;
+}
+.sm::before {
+  inset: -4px;
+}
+.sm strong {
+  font-size: 10.5px;
+  line-height: 1.2;
+}
+@media (max-width: 767px) {
+  .sm {
+    --stamp-size: 88px;
+    padding: 8px 4px;
+    outline-offset: -4px;
+    font-size: 9.5px;
+  }
+  .sm strong {
+    font-size: 9.5px;
+  }
 }
 .lg,
 .print {

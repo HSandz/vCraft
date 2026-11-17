@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type Product } from './api';
 import { getArtisan } from '../artisans/api';
 import { getNewsDetail } from '../community/api';
 import { getTrace } from '../traceability/api';
+import { lotPhase } from '../traceability/lot-phase';
 import { ActionLink, Empty, ErrorState, Photo } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag, StatusDot } from '../../components/design';
@@ -72,6 +73,7 @@ export function HomePage() {
 function HomeContent({ home }: { home: Home }) {
   const [featured, ...flowers] = home.seasonal.products;
   const field = home.fieldStatus;
+  const [leadNews, ...otherNews] = home.news;
   return (
     <>
       <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
@@ -80,49 +82,33 @@ function HomeContent({ home }: { home: Home }) {
           <p>Mỗi lứa một nhịp lớn. Xem mùa hoa rồi hẹn một buổi ghé vườn.</p>
         </div>
         <div className={styles.fieldStatus}>
-          <p>
-            <StatusDot state="growing">
-              {field.growing ? (
-                <>
-                  <strong>{field.growing}</strong> lứa đang lớn
-                </>
-              ) : (
-                'Chưa có lứa đang lớn'
-              )}
+          <p className={field.growing ? undefined : styles.fieldZero}>
+            <StatusDot state={field.growing ? 'growing' : 'closed'}>
+              <span className={styles.statText}>
+                <strong>{field.growing}</strong> lứa đang lớn
+              </span>
             </StatusDot>
           </p>
-          <p>
-            <StatusDot state="open">
-              {field.harvestSoon ? (
-                <>
-                  <strong>{field.harvestSoon}</strong> lứa sắp thu hoạch
-                </>
-              ) : (
-                'Chưa có lứa sắp thu hoạch'
-              )}
+          <p className={field.harvestSoon ? undefined : styles.fieldZero}>
+            <StatusDot state={field.harvestSoon ? 'open' : 'closed'}>
+              <span className={styles.statText}>
+                <strong>{field.harvestSoon}</strong> lứa sắp thu hoạch
+              </span>
             </StatusDot>
           </p>
-          <p>
+          <p className={field.harvested ? undefined : styles.fieldZero}>
             <StatusDot state="closed">
-              {field.harvested ? (
-                <>
-                  <strong>{field.harvested}</strong> lứa vừa thu hoạch
-                </>
-              ) : (
-                'Chưa có lứa vừa thu hoạch'
-              )}
+              <span className={styles.statText}>
+                <strong>{field.harvested}</strong> lứa vừa thu hoạch
+              </span>
             </StatusDot>
           </p>
         </div>
-        <nav className={styles.categories} aria-label="Khám phá theo loại hoa">
-          {home.categories.map((c) => (
-            <Link to={`/hoa?phan-loai=${c.slug}`} key={c.slug}>
-              {c.name}
-              <small>{c.productCount}</small>
-            </Link>
-          ))}
-        </nav>
-        <SeasonCalendar calendar={home.seasonCalendar} month={home.seasonal.month} />
+        <SeasonCalendar
+          calendar={home.seasonCalendar}
+          categories={home.categories}
+          month={home.seasonal.month}
+        />
       </section>
       <section className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>
@@ -216,17 +202,27 @@ function HomeContent({ home }: { home: Home }) {
           <h2>Chuyện làng hoa</h2>
           <Link to="/tin-tuc">Đọc tất cả tin</Link>
         </div>
-        {home.news.length ? (
+        {leadNews ? (
           <div className={styles.news}>
-            {home.news.map((post, i) => (
-              <article key={post.slug}>
-                {i === 0 && <NewsPhoto slug={post.slug} title={post.title} />}
-                <time>{date(post.publishedAt)}</time>
-                <h3>
-                  <Link to={`/tin-tuc/${post.slug}`}>{post.title}</Link>
-                </h3>
-              </article>
-            ))}
+            <article key={leadNews.slug}>
+              <NewsPhoto slug={leadNews.slug} title={leadNews.title} />
+              <time>{date(leadNews.publishedAt)}</time>
+              <h3>
+                <Link to={`/tin-tuc/${leadNews.slug}`}>{leadNews.title}</Link>
+              </h3>
+            </article>
+            {otherNews.length > 0 && (
+              <div className={styles.newsList}>
+                {otherNews.map((post) => (
+                  <article key={post.slug}>
+                    <time>{date(post.publishedAt)}</time>
+                    <h3>
+                      <Link to={`/tin-tuc/${post.slug}`}>{post.title}</Link>
+                    </h3>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <Empty title="Chưa có tin mới">Tin công khai của làng hoa sẽ xuất hiện tại đây.</Empty>
@@ -242,68 +238,100 @@ function FlowerInfo({ product: p }: { product: Product }) {
         <Link to={`/hoa/${p.slug}`}>{p.name}</Link>
       </h3>
       <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
-      <PriceTag price={p.referencePrice} unit={unitName[p.unit] ?? p.unit} />
+      <PriceTag price={p.referencePrice} unit={unitName[p.unit] ?? p.unit} compact />
     </div>
   );
 }
 export function SeasonCalendar({
   calendar,
   month,
+  categories = [],
 }: {
   calendar: Home['seasonCalendar'];
   month: number;
+  categories?: Home['categories'];
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const counts = new Map(categories.map((c) => [c.slug, c.productCount]));
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
+    const currentCol = scroller.querySelector<HTMLElement>('th[aria-current="date"]');
+    if (!currentCol) return;
+    const firstCol = scroller.querySelector<HTMLElement>('thead th:first-child');
+    const stickyWidth = firstCol?.offsetWidth ?? 0;
+    const colLeft = currentCol.offsetLeft;
+    const colRight = colLeft + currentCol.offsetWidth;
+    if (
+      colRight > scroller.scrollLeft + scroller.clientWidth ||
+      colLeft < scroller.scrollLeft + stickyWidth
+    ) {
+      scroller.scrollLeft = Math.max(0, colRight - scroller.clientWidth + 16);
+    }
+  }, [month]);
+
   return (
-    <div className={styles.calendarFrame}>
-      <div
-        className={styles.calendarScroll}
-        tabIndex={0}
-        role="region"
-        aria-label="Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng"
-      >
-        <table className={styles.calendar}>
-          <caption>
-            Lịch mùa hoa <span>Chọn loại hoa để xem các lứa đang có tại vườn.</span>
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col">Loại hoa</th>
-              {Array.from({ length: 12 }, (_, i) => (
-                <th scope="col" key={i} aria-current={i + 1 === month ? 'date' : undefined}>
-                  <span className={styles.monthLabel}>Tháng </span>
-                  {i + 1}
-                  {i + 1 === month && <span className={styles.currentLabel}>Hiện tại</span>}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {calendar.map((c) => (
-              <tr key={c.slug}>
-                <th scope="row">
-                  <Link to={`/hoa?phan-loai=${c.slug}`}>{c.name}</Link>
-                </th>
+    <div className={styles.calendarSection}>
+      <div className={styles.calendarHeader}>
+        <h3 id="season-calendar-title">Lịch mùa hoa</h3>
+        <p>Chọn loại hoa để xem các lứa đang có tại vườn.</p>
+      </div>
+      <div className={styles.calendarFrame}>
+        <div
+          ref={scrollRef}
+          className={styles.calendarScroll}
+          tabIndex={0}
+          role="region"
+          aria-label="Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng"
+        >
+          <table className={styles.calendar} aria-labelledby="season-calendar-title">
+            <thead>
+              <tr>
+                <th scope="col">Loại hoa</th>
                 {Array.from({ length: 12 }, (_, i) => (
-                  <td key={i} data-current={i + 1 === month || undefined}>
-                    {c.months.includes(i + 1) ? (
-                      <Link
-                        to={`/hoa?phan-loai=${c.slug}`}
-                        aria-label={`${c.name} có hoa tháng ${i + 1}, xem loại hoa`}
-                        className={styles.inSeason}
-                      >
-                        <span aria-hidden="true" />
-                      </Link>
-                    ) : (
-                      <span aria-label="Ngoài mùa" className={styles.offSeason}>
-                        —
-                      </span>
-                    )}
-                  </td>
+                  <th scope="col" key={i} aria-current={i + 1 === month ? 'date' : undefined}>
+                    <span className={styles.monthLabel}>Tháng </span>
+                    {i + 1}
+                    {i + 1 === month && <span className={styles.currentLabel}>Hiện tại</span>}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {calendar.map((c) => {
+                const count = counts.get(c.slug);
+                return (
+                  <tr key={c.slug}>
+                    <th scope="row">
+                      <Link to={`/hoa?phan-loai=${c.slug}`}>
+                        <span>{c.name}</span>
+                        {count !== undefined && (
+                          <small className={styles.categoryCount}> {count}</small>
+                        )}
+                      </Link>
+                    </th>
+                    {Array.from({ length: 12 }, (_, i) => (
+                      <td key={i} data-current={i + 1 === month || undefined}>
+                        {c.months.includes(i + 1) ? (
+                          <Link
+                            to={`/hoa?phan-loai=${c.slug}`}
+                            aria-label={`${c.name} có hoa tháng ${i + 1}, xem loại hoa`}
+                            className={styles.inSeason}
+                          >
+                            <span aria-hidden="true" />
+                          </Link>
+                        ) : (
+                          <span className={styles.monthLabel}>Ngoài mùa</span>
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );
@@ -351,6 +379,7 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
     queryKey: ['trace', batch.code],
     queryFn: ({ signal }) => getTrace(batch.code, signal),
   });
+  const trace = query.data;
   return (
     <article>
       <Link
@@ -360,20 +389,15 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       >
         <Photo media={batch.cover} alt={batch.productName} />
         <div className={styles.batchStamp}>
-          <LotStamp
-            code={batch.code}
-            startDate={query.data?.startDate}
-            artisan={query.data?.artisan.name}
-          />
+          <LotStamp code={batch.code} startDate={trace?.startDate} size="sm" />
         </div>
       </Link>
       <h3>
         <Link to={`/lo/${batch.code}`}>{batch.name}</Link>
       </h3>
-      <p>
-        {batch.status === 'closed'
-          ? 'Đã đóng lô, nhật ký được lưu giữ'
-          : 'Đã công bố, theo dõi nhật ký tại vườn'}
+      <p className={styles.batchMeta}>
+        <span>{trace ? lotPhase(trace) : 'Đang xem nhật ký tại vườn'}</span>
+        {trace && <span>{trace.artisan.name}</span>}
       </p>
     </article>
   );
@@ -385,7 +409,11 @@ function NewsPhoto({ slug, title }: { slug: string; title: string }) {
   });
   return (
     <Link to={`/tin-tuc/${slug}`} aria-label={`Đọc ${title}`} className={styles.newsPhoto}>
-      <Photo media={query.data?.images[0]} alt={title} />
+      {query.isPending ? (
+        <div className={styles.newsPhotoPending} aria-hidden="true" />
+      ) : (
+        <Photo media={query.data?.images[0]} alt={title} />
+      )}
     </Link>
   );
 }

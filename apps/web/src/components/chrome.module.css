@@ -135,6 +135,13 @@
   font-size: 14px;
 }
 .footer {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.footerInner {
+  max-width: 1392px;
+  margin-inline: auto;
   padding: 72px var(--gutter) 48px;
   display: grid;
   grid-template-columns: 1fr 1.5fr 1fr;
@@ -197,18 +204,13 @@
   .session a {
     padding: 6px 8px;
   }
-  .footer {
+  .footerInner {
     grid-template-columns: 1fr;
     gap: 32px;
     padding-block: 48px;
   }
 }
 
-.footer {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-}
 .footerImage {
   position: absolute;
   inset: 0;

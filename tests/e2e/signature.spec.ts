@@ -52,6 +52,34 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(page.locator('body > #root > header')).not.toBeVisible();
 });
 
+test('trang chủ 390 px hiện ngay tháng hiện tại trong lịch mùa và không hiển thị trạng thái nội bộ', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const home = await (await request.get('/api/home')).json();
+  await page.goto('/');
+  const region = page.getByRole('region', {
+    name: 'Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng',
+  });
+  await expect(region).toBeVisible();
+  const currentCol = page.getByRole('columnheader', {
+    name: new RegExp(`^Tháng ${home.seasonal.month} Hiện tại$`),
+  });
+  const firstCol = page.getByRole('columnheader', { name: 'Loại hoa', exact: true });
+  const [regionBox, currentBox, firstBox] = await Promise.all([
+    region.boundingBox(),
+    currentCol.boundingBox(),
+    firstCol.boundingBox(),
+  ]);
+  expect(regionBox && currentBox && firstBox).toBeTruthy();
+  expect(currentBox!.x).toBeGreaterThanOrEqual(firstBox!.x + firstBox!.width - 1);
+  expect(currentBox!.x + currentBox!.width).toBeLessThanOrEqual(
+    regionBox!.x + regionBox!.width + 1,
+  );
+  await expect(page.locator('main')).not.toContainText('Đã công bố');
+});
+
 test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được dữ liệu thật', async ({ page }) => {
   let blocked = true;
   await page.route('**/api/home', (route) => (blocked ? route.abort() : route.continue()));
