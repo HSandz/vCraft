@@ -22,6 +22,8 @@ export interface ProductDetail extends Product {
   batches: { code: string; name: string; status: string; startDate: string }[];
 }
 export interface Home {
+  fieldStatus: { growing: number; harvestSoon: number; harvested: number };
+  seasonCalendar: { slug: string; name: string; months: number[] }[];
   stats: { artisans: number; products: number; batches: number };
   categories: Category[];
   seasonal: { month: number; inSeason: boolean; products: Product[] };

@@ -1,0 +1,119 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { Batch } from '../../apps/api/dist/modules/traceability/traceability.entities.js';
+import { Product, FlowerCategory } from '../../apps/api/dist/modules/catalog/catalog.entities.js';
+import { ArtisanProfile } from '../../apps/api/dist/modules/artisans/artisan-profile.entity.js';
+import { Account } from '../../apps/api/dist/modules/auth/account.entity.js';
+import { adminClient, boot, Client, day, makeArtisan, uniq } from './helpers.mjs';
+
+describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
+  let ctx, owner, product, batches, publicClient, baseline, previous;
+  beforeAll(async () => {
+    ctx = await boot();
+    ctx.clock.set(new Date('2026-11-16T18:00:00Z')); // Đã là 17/11 tại Việt Nam.
+    product = ctx.database.getRepository(Product);
+    previous = await product.find({ select: { id: true, status: true } });
+    if (previous.length)
+      await product.createQueryBuilder().update().set({ status: 'hidden' }).execute();
+    const category = await ctx.database
+      .getRepository(FlowerCategory)
+      .save({ name: 'Hoa kiểm thử TK-05', slug: uniq('mua'), position: 99 });
+    owner = await makeArtisan(ctx, await adminClient(ctx), { category: category.slug });
+    product = ctx.database.getRepository(Product);
+    batches = ctx.database.getRepository(Batch);
+    publicClient = new Client(ctx.url);
+    baseline = (await publicClient.get('/api/home')).body.fieldStatus;
+  });
+  afterAll(async () => {
+    if (previous) for (const row of previous) await product.update(row.id, { status: row.status });
+    await ctx?.close();
+  });
+
+  it('biên hôm nay, 14/15 ngày, 30/31 ngày; nháp, thu hồi và lứa chưa bắt đầu không góp số', async () => {
+    const add = async (offset, changes = {}) => {
+      const row = await batches.findOneByOrFail({ id: owner.batch.id });
+      const fields = Object.fromEntries(
+        Object.entries(row).filter(([key]) => !['id', 'createdAt', 'updatedAt'].includes(key)),
+      );
+      return batches.save(
+        batches.create({
+          ...fields,
+          code: uniq('TK05-'),
+          startDate: day(ctx.clock, -60),
+          expectedHarvestOn: day(ctx.clock, offset),
+          ...changes,
+        }),
+      );
+    };
+    await add(15);
+    await add(14);
+    await add(0);
+    await add(-1);
+    await add(-30);
+    await add(-31);
+    await add(5, { status: 'draft' });
+    await add(5, { status: 'revoked' });
+    await add(20, { startDate: day(ctx.clock, 2) });
+    await add(-90, {
+      status: 'closed',
+      closedAt: new Date(`${day(ctx.clock, -30)}T00:00:00+07:00`),
+    });
+    await add(5, { status: 'closed', closedAt: new Date(`${day(ctx.clock, -31)}T23:59:59+07:00`) });
+    const result = await publicClient.get('/api/home');
+    expect(result.status).toBe(200);
+    expect(result.body.fieldStatus).toEqual({
+      growing: baseline.growing + 1,
+      harvestSoon: baseline.harvestSoon + 2,
+      harvested: baseline.harvested + 3,
+    });
+    const before = result.body.fieldStatus;
+    ctx.clock.set(new Date('2026-11-17T17:00:00Z')); // Sang ngày 18 ở Việt Nam.
+    const next = (await publicClient.get('/api/home')).body.fieldStatus;
+    expect(next.growing).toBe(before.growing - 1);
+    expect(next.harvestSoon).toBe(before.harvestSoon); // +15 chuyển vào; hôm nay chuyển sang đã thu.
+    expect(next.harvested).toBe(before.harvested - 1); // Hai mốc 30 ngày rời cửa sổ, thêm một lứa.
+    ctx.clock.set(new Date('2026-11-16T18:00:00Z'));
+  });
+
+  it('hợp tháng, bỏ tháng sản phẩm ẩn/nháp; khóa hộ hoặc hồ sơ chưa công khai loại cả tháng và số lô', async () => {
+    const categoryId = owner.product.categoryId;
+    await product.update(owner.product.id, { seasonMonths: [11, 1, 11] });
+    const row = await product.findOneByOrFail({ id: owner.product.id });
+    const fields = Object.fromEntries(
+      Object.entries(row).filter(([key]) => !['id', 'createdAt', 'updatedAt'].includes(key)),
+    );
+    const second = await product.save(
+      product.create({ ...fields, slug: uniq('tk05'), seasonMonths: [2, 11] }),
+    );
+    await product.save(
+      product.create({ ...fields, slug: uniq('tk05'), status: 'hidden', seasonMonths: [4] }),
+    );
+    await product.save(
+      product.create({ ...fields, slug: uniq('tk05'), status: 'draft', seasonMonths: [5] }),
+    );
+    const calendar = async () => (await publicClient.get('/api/home')).body;
+    const name = (await publicClient.get('/api/categories')).body.find((c) => c.id === categoryId);
+    const months = (home) => home.seasonCalendar.find((c) => c.slug === name.slug).months;
+    const initial = await calendar();
+    expect(months(initial)).toEqual([1, 2, 11]);
+    await product.update(second.id, { status: 'hidden' });
+    expect(months(await calendar())).toEqual([1, 11]);
+    await product.update(owner.product.id, { status: 'hidden' });
+    const hidden = await calendar();
+    expect(months(hidden)).toEqual([]);
+    expect(hidden.fieldStatus.growing).toBeLessThan(initial.fieldStatus.growing);
+    await product.update(owner.product.id, { status: 'visible' });
+    await ctx.database
+      .getRepository(ArtisanProfile)
+      .update(owner.profileId, { publicReady: false });
+    expect(await calendar()).toMatchObject({ fieldStatus: hidden.fieldStatus });
+    expect(months(await calendar())).toEqual([]);
+    const profile = await ctx.database
+      .getRepository(ArtisanProfile)
+      .findOneByOrFail({ id: owner.profileId });
+    await ctx.database.getRepository(ArtisanProfile).update(owner.profileId, { publicReady: true });
+    await ctx.database.getRepository(Account).update(profile.accountId, { status: 'suspended' });
+    const suspended = await calendar();
+    expect(suspended.fieldStatus).toEqual(hidden.fieldStatus);
+    expect(months(suspended)).toEqual([]);
+  });
+});

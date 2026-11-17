@@ -45,8 +45,15 @@ function Layout() {
       <a className={styles.skip} href="#main-content">
         Đến nội dung chính
       </a>
-      <SiteHeader user={user} onLogout={() => setLogoutOpen(true)} />
-      <main id="main-content" className={styles.main}>
+      <SiteHeader
+        user={user}
+        onLogout={() => setLogoutOpen(true)}
+        transparent={location.pathname === '/'}
+      />
+      <main
+        id="main-content"
+        className={`${styles.main} ${location.pathname === '/' || location.pathname.startsWith('/lo/') ? styles.fullWidth : ''}`}
+      >
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />
       </main>

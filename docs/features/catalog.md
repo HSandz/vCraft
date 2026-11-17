@@ -16,7 +16,7 @@ Khách bắt đầu ở `/`: đọc câu chuyện ruộng cúc thắp đèn, xem
 
 Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để ảnh chất lượng không đều không phá bố cục. Chi tiết mới tải `large` của ảnh đang chọn; ảnh còn lại dùng thumb. Chọn lô lưu `lo` vào URL và gọi `/api/trace/:code`, nên nhật ký không trộn giữa các lứa. Nút “Yêu cầu báo giá” giữ sẵn định danh sản phẩm/nhà vườn trong query nhưng form mua sỉ sẽ làm sau khi nhận diện được duyệt.
 
-Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 128 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
+Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 175 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
 
 E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Màn hình quản lý sản phẩm/upload ảnh sản phẩm chưa triển khai.
 
@@ -43,7 +43,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng toàn bộ 344 sản phẩm hoặc hiệu năng tải ảnh. Demo có 344 sản phẩm đủ 11 phân loại, 128 ảnh AI mới được chọn theo giống và dạng; ảnh Wikimedia cũ giữ nguồn/giấy phép. Công cụ bổ sung và kiểm tra ảnh ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng toàn bộ 344 sản phẩm hoặc hiệu năng tải ảnh. Demo có 344 sản phẩm đủ 11 phân loại, 156 ảnh AI seed được chọn theo giống và dạng, cùng 19 ảnh nhận diện/tĩnh vật; ảnh Wikimedia cũ giữ nguồn/giấy phép. Công cụ bổ sung và kiểm tra ảnh ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
@@ -56,3 +56,21 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 Seed đổi tên “… đợt n” sang “lứa tháng MM/YYYY”, lấy tháng của lô cũ nếu có; slug/sản phẩm/lô/QR không đổi. Mô tả sản phẩm giải thích quy cách và cách chốt qua chào giá. Ảnh nhận diện/tĩnh vật là tài sản web qua [BrandImage](../../apps/web/src/components/brand-image.tsx); ảnh nghiệp vụ vẫn qua media API. Công cụ xuất dùng slug phân loại API, không dùng khóa nội bộ của kế hoạch. `/nguon-anh` tách nhóm nhận diện/tĩnh vật và bộ seed, giữ kích thước/ID/CC0, model Sunburst 2.6 cùng giấy phép Wikimedia và Fraunces. Bố cục danh mục/chi tiết vẫn chờ lát 4.
 
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
+
+## Trang chủ chữ ký và lịch mùa (lát 3)
+
+Trang `/` mở ngay ảnh ruộng cúc đêm tĩnh, bản dọc trên mobile, trước khi API về. Chữ trên ảnh có lớp phủ tối; đèn sáng dần một lần, tắt hoàn toàn khi giảm chuyển động. Phần dưới chờ `/api/home`: tải dùng khung tĩnh, lỗi vẫn giữ hero và có “Thử lại”; không có sản phẩm/lô/tin thì hiện hướng dẫn rõ ràng. Dấu dữ liệu demo ở footer vẫn lấy từ health, ảnh nhận diện được chú thích minh họa một lần ở hero.
+
+“Tuần này ở Tây Tựu” đọc `fieldStatus`; lịch 12 tháng đọc `seasonCalendar`, cuộn ngang trong khung có focus trên mobile và đánh dấu tháng từ API. Bấm loại hoa hoặc ô đang mùa mở `/hoa?phan-loai=<slug>`. **Giới hạn:** API danh mục chưa có bộ lọc tháng; ô tháng hiện chỉ lọc loại hoa, câu hướng dẫn không hứa lọc tháng. Không thêm query giả hoặc thay hợp đồng để làm giống bản vẽ.
+
+“Sắc hoa tháng…” dùng một tĩnh vật lớn dạng vòm và bốn ảnh thumb nhỏ, giá dạng thẻ kraft. Phần người trồng gọi chi tiết nhà vườn để lấy ảnh đôi tay/lời kể thật; thẻ lứa gọi truy xuất theo từng mã để lấy ngày/tên nhà vườn vào tem. Tin đầu lấy ảnh từ API chi tiết tin, hai tin sau chỉ có chữ. Query phụ lỗi không tự tạo nội dung giả; liên kết đến trang đích vẫn hoạt động. Bộ tĩnh vật là tài sản thiết kế; thông tin sản phẩm, nhà vườn, lô và tin đều từ API.
+
+### Hợp đồng đọc TK-05
+
+Trong [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts), cả hai trường mới tái sử dụng truy vấn danh mục: sản phẩm Đang hiển thị, hồ sơ công khai và tài khoản Hoạt động. `seasonCalendar` trả `{slug, name, months}` cho từng phân loại; tháng được hợp, bỏ trùng và sắp tăng từ toàn bộ sản phẩm phù hợp, không chỉ tám sản phẩm nổi bật.
+
+`fieldStatus` trả ba số nguyên. Lô Đã công bố phải đã bắt đầu: `growing` khi ngày thu dự kiến sau hôm nay hơn 14 ngày; `harvestSoon` gồm hôm nay đến ngày thứ 14; `harvested` gồm ngày thu đã qua trong 30 ngày lịch gần đây hoặc lô Đã đóng có `closedAt` trong cùng cửa sổ đến hiện tại. Lô không có ngày thu không tự suy đoán; nháp/thu hồi không góp số. Ngày lịch theo `Clock` và múi giờ Việt Nam; mốc đóng truyền vào PostgreSQL bằng Date UTC để không mất offset ở cột timestamp. Các ngưỡng phục vụ trình bày, không bổ sung quy tắc nghiệp vụ SRS.
+
+Ví dụ: khách mở trang chủ → API lọc phạm vi công khai → đếm lô và hợp tháng, không ghi CSDL → frontend tô các ô mùa và hiện số → khách bấm “Hoa cúc” → danh mục đọc query cũ và gọi products API. Khóa tài khoản nhà vườn loại cả số lô và tháng của họ ở lần đọc tiếp theo.
+
+[home-season.test.mjs](../../tests/integration/home-season.test.mjs) kiểm HTTP/PostgreSQL thật tại nửa đêm Việt Nam, biên 0/14/15 và 30/31 ngày, lô chưa bắt đầu/nháp/thu hồi, sản phẩm ẩn/nháp, hồ sơ chưa công khai và khóa tài khoản. [signature.spec.ts](../../tests/e2e/signature.spec.ts) kiểm lịch, tháng hiện tại, hero ưu tiên, preload chỉ trang chủ, reduced motion và thử lại API thật sau lỗi mạng. Kết quả đầy đủ và ảnh checkpoint ở [development](../development.md).
