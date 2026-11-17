@@ -329,8 +329,18 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 | TK-03 | Xanh lá chỉ dùng cho trạng thái/ngữ nghĩa | Đã có token `--leaf` |
 | TK-04 | Ảnh nhận diện là tài sản web tĩnh | Đã có BrandImage và 19 nguồn WebP mới, không fallback |
 | TK-05 | Thêm `fieldStatus` và `seasonCalendar` chỉ đọc vào `/api/home` | Đã triển khai chỉ đọc; cùng phạm vi sản phẩm công khai, Clock và kiểm thử biên ngày/khóa hộ |
-| TK-06 | Đổi tên sản phẩm/lô demo theo tháng, giữ slug/UUID/mã/QR | Đã nạp và kiểm giữ toàn bộ 342 mã lô/UUID cũ |
+| TK-06 | Đổi tên sản phẩm/lô demo theo tháng, giữ slug/UUID/mã/QR | Đã nạp và kiểm giữ toàn bộ 342 mã lô/UUID cũ (thay một phần bởi TK-08) |
 | TK-07 | Sinh 47 ảnh mới và tạo lại ảnh trượt bằng Sunburst 2.6 | Đã sinh/duyệt đủ 47 ảnh mới; giữ 128 ảnh gốc |
+
+### Quyết định TK-08…TK-12 (17/11/2026, sửa sau checkpoint lát 3)
+
+| Mã | Quyết định | Lý do | Trạng thái triển khai |
+| --- | --- | --- | --- |
+| TK-08 | Tên sản phẩm demo không mang tháng; tháng chỉ nằm trong tên lứa (`<tên sản phẩm> lứa tháng <m/yyyy>`); giữ slug/UUID/mã lô/QR | Sản phẩm sống qua nhiều lứa; bỏ lặp đuôi tháng và giữ chữ “cây giống”/“chậu” ở tên lô | Đã triển khai và kiểm thử tích hợp (bước 1) |
+| TK-09 | Trải ngày lứa demo quanh hôm nay theo `Clock` bằng băm ổn định của mã lô; lứa đang lớn chỉ có các mốc đã qua | Số `fieldStatus` và thước ngày phản ánh dữ liệu sống | Đã triển khai và kiểm thử tích hợp (bước 1) |
+| TK-10 | Ba lứa ở “Theo một lứa hoa” lấy từ lô `published` của sản phẩm dạng cắt cành/bó, khác sản phẩm và khác nhà vườn | Trang chủ kể câu chuyện hoa cắt cành/bó; lô cây giống/chậu vẫn mở bằng mã và QR | Đã triển khai backend và kiểm thử tích hợp (bước 1) |
+| TK-11 | Một ảnh nguồn chỉ gắn cho một mốc trong cùng lô; mốc không có ảnh riêng hiển thị dạng chữ gọn | Tránh lặp ảnh giả tạo ở cây giống và chậu | Đã triển khai dữ liệu seed (bước 1); UI chương chỉ chữ làm ở bước 3 |
+| TK-12 | Bỏ hàng chip loại hoa trên trang chủ; giữ liên kết và số sản phẩm ở tên loại hoa trong lịch mùa | Tránh trùng lối vào, bỏ hàng lẻ và rút ngắn trang chủ | Dự kiến ở bước 2 |
 
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.
 

@@ -108,7 +108,7 @@ export const EXTRA_NEWS = [
     'Một đêm theo ánh đèn ruộng cúc',
     'thong-bao-chung',
     'public',
-    'scene-night-lamps',
+    'brand-lamp-buds',
     'Khi trời tối, những hàng đèn trên ruộng cúc tạo nên một nhịp sáng rất riêng. Với người trồng, đó là một phần công việc theo dõi sinh trưởng, gắn với giống hoa và lịch dự kiến của từng lứa.\n\nNhật ký trên vBloom giúp kể lại cả thời gian chuẩn bị và chăm sóc trước khi hoa nở. Bạn có thể mở một sản phẩm, chọn lứa hoa rồi đi theo các mốc có ảnh.\n\nNếu đến vườn vào buổi tối, hãy liên hệ trước và đi theo lối được hướng dẫn. Không tự chạm dây điện, bóng đèn hoặc thiết bị tưới.',
   ],
   [

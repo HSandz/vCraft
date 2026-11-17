@@ -116,4 +116,88 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     expect(suspended.fieldStatus).toEqual(hidden.fieldStatus);
     expect(months(suspended)).toEqual([]);
   });
+
+  it('TK-10 (B-1): ba lứa trang chủ chỉ lấy cắt cành/bó công bố, khác sản phẩm và nhà vườn, loại sản phẩm ẩn và hộ bị khóa', async () => {
+    const admin = await adminClient(ctx);
+    const a1 = await makeArtisan(ctx, admin);
+    const a2 = await makeArtisan(ctx, admin);
+    const a3 = await makeArtisan(ctx, admin);
+    const a4 = await makeArtisan(ctx, admin);
+    const t0 = ctx.clock.now().getTime();
+
+    const makeBatch = async (
+      artisan,
+      { form = 'cut', productStatus = 'visible', batchStatus = 'published', publishedAtMs },
+    ) => {
+      const prodRow = await product.findOneByOrFail({ id: artisan.product.id });
+      const pFields = Object.fromEntries(
+        Object.entries(prodRow).filter(([k]) => !['id', 'createdAt', 'updatedAt'].includes(k)),
+      );
+      const p = await product.save(
+        product.create({
+          ...pFields,
+          slug: uniq('b1'),
+          name: `Hoa ${uniq('b1')}`,
+          form,
+          status: productStatus,
+        }),
+      );
+      const batchRow = await batches.findOneByOrFail({ id: artisan.batch.id });
+      const bFields = Object.fromEntries(
+        Object.entries(batchRow).filter(([k]) => !['id', 'createdAt', 'updatedAt'].includes(k)),
+      );
+      return batches.save(
+        batches.create({
+          ...bFields,
+          code: uniq('B1-'),
+          productId: p.id,
+          name: `Lứa ${uniq('b1')}`,
+          status: batchStatus,
+          publishedAt: new Date(publishedAtMs),
+        }),
+      );
+    };
+
+    // Đặt publishedAt của bốn lứa ban đầu thấp hơn.
+    await batches.update(a1.batch.id, { publishedAt: new Date(t0 + 10_000) });
+    await batches.update(a2.batch.id, { publishedAt: new Date(t0 + 5_000) });
+    await batches.update(a3.batch.id, { publishedAt: new Date(t0 + 15_000) });
+    await batches.update(a4.batch.id, { publishedAt: new Date(t0 + 20_000) });
+
+    // a1 có thêm lứa cùng sản phẩm, một lứa cây giống và một lứa chậu mới hơn nhưng phải bị bỏ qua / gộp trùng hộ.
+    const a1SecondSameProduct = await batches.save(
+      batches.create({
+        ...Object.fromEntries(
+          Object.entries(await batches.findOneByOrFail({ id: a1.batch.id })).filter(
+            ([k]) => !['id', 'createdAt', 'updatedAt'].includes(k),
+          ),
+        ),
+        code: uniq('B1-'),
+        name: 'Lứa trùng hộ mới hơn',
+        publishedAt: new Date(t0 + 30_000),
+      }),
+    );
+    await makeBatch(a1, { form: 'seedling', publishedAtMs: t0 + 60_000 });
+    await makeBatch(a1, { form: 'pot', publishedAtMs: t0 + 70_000 });
+    await makeBatch(a1, { form: 'cut', batchStatus: 'closed', publishedAtMs: t0 + 80_000 });
+    const a2Arr = await makeBatch(a2, { form: 'arrangement', publishedAtMs: t0 + 25_000 });
+    // a4 có sản phẩm bị ẩn nên phải bị loại dù lứa mới hơn.
+    await product.update(a4.product.id, { status: 'hidden' });
+
+    const first = await publicClient.get('/api/home');
+    expect(first.status).toBe(200);
+    expect(first.body.batches.map((b) => b.code)).toEqual([
+      a1SecondSameProduct.code,
+      a2Arr.code,
+      a3.batch.code,
+    ]);
+
+    // Khóa nhà vườn a3: danh sách co xuống còn 2 (không nới điều kiện hay lặp lại hộ a1/a2).
+    const a3Profile = await ctx.database
+      .getRepository(ArtisanProfile)
+      .findOneByOrFail({ id: a3.profileId });
+    await ctx.database.getRepository(Account).update(a3Profile.accountId, { status: 'suspended' });
+    const second = await publicClient.get('/api/home');
+    expect(second.body.batches.map((b) => b.code)).toEqual([a1SecondSameProduct.code, a2Arr.code]);
+  });
 });

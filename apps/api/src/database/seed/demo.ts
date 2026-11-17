@@ -27,6 +27,7 @@ import { Batch, Milestone } from '../../modules/traceability/traceability.entiti
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { CATEGORY_NAMES } from './base.js';
 import { ARTISANS, FLOWER_VARIANTS, FORM_PHRASE, MILESTONE_NOTES, NEWS_SEED } from './content.js';
+import { SEASONS } from './enrichment-content.js';
 
 export const DEMO_PASSWORD = 'Demo12345';
 const ASSET_DIR = fileURLToPath(new URL('../../../seed-assets/', import.meta.url));
@@ -322,8 +323,6 @@ export async function seedDemo(
     'arrangement',
     'seedling',
   ];
-  const monthNow = Number(today.slice(5, 7));
-
   const productPlan: {
     owner: { account: Account; profile: ArtisanProfile };
     main: number;
@@ -369,9 +368,7 @@ export async function seedDemo(
         unit = 'chau';
         price = (6 + Math.floor(random() * 20)) * 10000;
       }
-      const startMonth = 1 + Math.floor(random() * 12);
-      const months = [0, 1, 2].map((k) => ((startMonth - 1 + k) % 12) + 1);
-      if (random() < 0.55 && !months.includes(monthNow)) months[2] = monthNow;
+      const months = [...SEASONS[plan.cat]!];
       const status =
         plan.owner === suspended
           ? 'visible'
