@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
@@ -8,7 +8,9 @@ export function Button({
   children,
   tone = 'primary',
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'quiet' | 'danger' }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  tone?: 'primary' | 'secondary' | 'quiet' | 'danger';
+}) {
   return (
     <button {...props} className={`${styles.button} ${styles[tone]} ${props.className ?? ''}`}>
       {children}
@@ -124,32 +126,54 @@ export function Photo({
   large = false,
   eager = false,
   className = '',
+  ratio,
+  sizes,
+  priority = false,
+  caption = false,
 }: {
   media?: Media | null;
   alt: string;
   large?: boolean;
   eager?: boolean;
   className?: string;
+  ratio?: '1/1' | '4/5' | '3/2' | '2/3';
+  sizes?: string;
+  priority?: boolean;
+  caption?: boolean;
 }) {
-  const [failed, setFailed] = useState(false);
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const src = media ? (large ? media.large : media.thumb) : null;
-  if (!src || failed)
+  if (!src || src === failedSrc)
     return (
       <div className={`${styles.photoFallback} ${className}`} role="img" aria-label={alt}>
         ✿<small>Ảnh chưa khả dụng</small>
       </div>
     );
-  return (
+  const photo = (
     <img
+      style={ratio ? { aspectRatio: ratio, height: 'auto' } : undefined}
+      width={media?.width}
+      height={media?.height}
+      sizes={sizes}
+      fetchPriority={priority ? 'high' : undefined}
       className={`${styles.photo} ${className}`}
       src={src}
       alt={media?.alt || alt}
-      loading={eager ? 'eager' : 'lazy'}
+      loading={eager || priority ? 'eager' : 'lazy'}
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
+  return caption ? (
+    <figure className={styles.figure}>
+      {photo}
+      <figcaption>Ảnh minh họa AI</figcaption>
+    </figure>
+  ) : (
+    photo
+  );
 }
+export { Chip, Segmented, Sheet, StatusDot, PriceTag, LotStamp } from './design';
 export const visitSymbols = { open: '●', closed: '◷', paused: 'Ⅱ', none: '−' };
 export function VisitBadge({ visit }: { visit: Visit }) {
   return (
@@ -174,9 +198,12 @@ export function ConfirmDialog({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
-    if (open) ref.current?.showModal();
-    else ref.current?.close();
+    if (open) {
+      ref.current?.querySelector('button')?.setAttribute('autofocus', '');
+      ref.current?.showModal();
+    } else ref.current?.close();
   }, [open]);
   return (
     <dialog
@@ -186,12 +213,12 @@ export function ConfirmDialog({
         if (busy) event.preventDefault();
         else onClose();
       }}
-      aria-labelledby="confirm-title"
+      aria-labelledby={titleId}
     >
-      <h2 id="confirm-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       <div>{children}</div>
       <div className={styles.actions}>
-        <Button tone="quiet" disabled={busy} onClick={onClose}>
+        <Button tone="quiet" autoFocus disabled={busy} onClick={onClose}>
           Quay lại
         </Button>
         <Button disabled={busy} onClick={onConfirm}>

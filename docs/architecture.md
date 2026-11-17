@@ -312,18 +312,27 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 ## Nhận diện frontend vBloom
 
-Kế hoạch nhận diện cho đợt frontend ngày 15/11/2026 lấy **ruộng cúc thắp đèn ban đêm** làm một điểm nhấn. Không kế thừa nền kem, xanh lá hay Georgia của khung. Bảng màu dùng chung cho triển lãm và khu quản lý: tím ruộng đêm `#39285A`, vàng đèn `#F1CA78`, trắng sương `#FAF9FC`, mực `#292238`, xám tím `#716979`, đường chia `#DED9E6`.
+Nhận diện **“Tây Tựu sau hoàng hôn”** đã được người dùng duyệt ngày 17/11/2026 theo [brief](frontend-redesign.md). Lát 1 triển khai nền sương `#F4F6F2`, mực `#251E31`, tím đêm `#39285A`, đêm sâu `#221A38`, vàng đèn `#F1CA78`; xanh lá `#2E5B45` chỉ mang nghĩa trạng thái. Token và thang khoảng cách nằm ở [style.css](../apps/web/src/style.css). Các trang chưa tới lượt thiết kế vẫn giữ bố cục cũ trên nền mới.
 
-Be Vietnam Pro tự host bằng WOFF2 (400 và 600), kèm SIL OFL trong bundle; đã kiểm tra cmap đủ câu “Thược dược Tây Tựu, lứa Tết Đinh Mùi, Nguyễn, ưỡ ặ ệ ỗ”. Tiêu đề 32–56 px, thân bài 14–16 px với dòng thoáng, căn trái và giới hạn chiều dài. Biểu trưng hoa được tự vẽ bằng SVG. Token nằm trong [style.css](../apps/web/src/style.css); CSS Modules giữ phạm vi của mỗi thành phần.
+Fraunces SOFT 100, WONK 0, trục opsz và wght 300–600, tự host cho h1/h2 và biểu trưng; WOFF2 Latin/tiếng Việt **81.560 byte**, kèm [OFL riêng](../apps/web/src/assets/fonts/Fraunces-OFL.txt). Be Vietnam Pro 400/600 giữ vai trò thân bài/tên sản phẩm. Đã kiểm cmap với câu tiếng Việt trong brief. Chỉ trang chủ sẽ preload Fraunces khi triển khai lát 3.
 
-```text
-Desktop: [câu chuyện + lối vào] [ảnh cao | ảnh thấp]
-Mobile:  [câu chuyện] → [cặp ảnh] → [hoa / nhà vườn / lứa hoa]
-Truy xuất: [mã + nhà vườn] → [câu chuyện] → [nhật ký theo ngày]
-```
+[Khung trang](../apps/web/src/components/chrome.tsx) gồm SiteHeader, MobileMenu và SiteFooter. Menu dùng dialog native: nền tối, đóng bằng nút riêng/Escape, focus do trình duyệt quản lý. [Thành phần thiết kế](../apps/web/src/components/design.tsx) chứa Chip, Segmented, Sheet, StatusDot, PriceTag và LotStamp ba cỡ; [Photo](../apps/web/src/components/ui.tsx) giữ thumb mặc định, thêm tỷ lệ/ưu tiên/chú thích. [BrandImage](../apps/web/src/components/brand-image.tsx) đọc tài sản WebP tĩnh qua Vite để có hash/srcset. Nền sáng không có bóng đổ thẻ; bóng chỉ dành cho lớp nổi. Nền ảnh footer có lớp phủ tối bảo đảm chữ đọc được. Menu/sheet có focus rõ, reduced motion tắt hoạt ảnh.
 
-Sau khi tự rà theo brief, bỏ nền tối toàn site và bộ thẻ bo góc đồng loạt: chỉ phần mở đầu mang sắc đêm; màn hình đọc/thao tác dùng nền sáng. Đèn treo chỉ có ở hero, không lặp thành trang trí trong form. Ảnh lặp được trình bày trong khung có tỷ lệ ổn định và gắn tên sản phẩm/nhà vườn; danh sách chỉ dùng thumb tải trễ. Bộ nhận diện cần người dùng duyệt sau triển lãm công khai, trước khi mở rộng màn hình quản lý.
+Ảnh nhận diện tĩnh của lát 1 **tạm dùng ảnh hiện có** (`scene-night-lamps`, `scene-night-market`, `stage-bundling`, `scene-dawn`), ghi nguồn thật trong [images.json](../apps/web/src/assets/brand/images.json); đây chưa phải bộ 47 ảnh mới. Ảnh là tài sản thiết kế, không thay dữ liệu API. Trang chủ và trang lô được làm ở lát 3; cần người dùng duyệt checkpoint trước lát 4–7.
 
+### Quyết định TK-01…TK-07 (17/11/2026, người dùng đã duyệt)
+
+| Mã | Quyết định | Trạng thái triển khai |
+| --- | --- | --- |
+| TK-01 | Fraunces SOFT 100 tự host Latin/tiếng Việt, ≤ 90 kB | Nền đã có, 81.560 byte |
+| TK-02 | Nền đọc sương `#F4F6F2` | Đã dùng token nền |
+| TK-03 | Xanh lá chỉ dùng cho trạng thái/ngữ nghĩa | Đã có token `--leaf` |
+| TK-04 | Ảnh nhận diện là tài sản web tĩnh | Đã có BrandImage, tạm dùng ảnh cũ; bộ mới ở lát 2 |
+| TK-05 | Thêm `fieldStatus` và `seasonCalendar` chỉ đọc vào `/api/home` | Duyệt thiết kế, chưa triển khai (lát 3) |
+| TK-06 | Đổi tên sản phẩm/lô demo theo tháng, giữ slug/UUID/mã/QR | Duyệt thiết kế, chưa triển khai (lát 2) |
+| TK-07 | Sinh 47 ảnh mới và tạo lại ảnh trượt bằng Sunburst 2.6 | Duyệt ngân sách; đã khám phá model, chưa sinh (lát 2) |
+
+Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.
 
 Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](../apps/web/src/app.tsx). Leaflet chỉ nằm ở route bản đồ; các đường dẫn backend đã ghi trong QR/thông báo được giữ nguyên. Những route công việc chưa làm chỉ có thông báo đang chuẩn bị sau kiểm tra vai trò, không giả lập dữ liệu nghiệp vụ. Bản build được khởi tạo với `NODE_ENV=production` bằng script riêng của web trước khi đọc `.env` chung; API và cấu hình môi trường hiện có không bị đổi. Kết quả E2E và giới hạn tải nền OSM ở [development](development.md#ket-qua).
 

@@ -40,3 +40,7 @@ Công cụ kiểm tra repo nằm ở `scripts/tests/`. Chạy riêng bằng `pyt
 ## Kiểm bộ demo mở rộng
 
 [demo-enrichment.test.mjs](integration/demo-enrichment.test.mjs) tạo PostgreSQL tạm có tên riêng kết thúc `_test`, seed đầy đủ, bổ sung hai lần rồi xóa CSDL/thư mục ảnh tạm. Kiểm đủ nhóm/dạng, giữ mã QR, sáu trạng thái qua service, thumb thật và tính lặp không nhân bản/không đụng sản phẩm người dùng. Cần tài khoản CSDL test có quyền tạo CSDL; Compose local/CI đã dùng tài khoản này. Không chạy trên CSDL phát triển. `python scripts/verify_demo_images.py` (cần Pillow) kiểm 128 JPEG/pixel/hash/nguồn; không gọi 9Router trong kiểm thử.
+
+## Nền thiết kế lại frontend
+
+Lát 1 giữ bộ 128 ảnh AI và 29 nguồn Wikimedia; ảnh web tĩnh tạm dùng lại bốn nguồn trong bộ AI, không tính thành ảnh AI mới. `public-review.spec.ts` giữ 14 trang ở 360/768/1.280 px và thêm 390/1.440 px (70 ảnh mỗi lượt). Kiểm thêm Fraunces tiếng Việt và menu native bằng bàn phím/Escape/điều hướng trong [foundation.spec.ts](e2e/foundation.spec.ts). Kết quả triển khai ở [development](../docs/development.md).

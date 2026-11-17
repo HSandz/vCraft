@@ -204,7 +204,7 @@ Backend đã có; thứ tự frontend hiện tại được chốt theo nơi th�
 | --- | --- | --- | --- |
 | 1 | Nền | Token, phông, khung theo vai trò, UI dùng chung, ảnh có tiến trình, phiên và xác thực | Đã tích hợp route, kiểm phiên/validation/upload bằng API thật |
 | 2 | Triển lãm công khai | Trang chủ, hoa, nhà vườn, bản đồ, truy xuất, tra cứu, tin công khai | KB-01 và phần đọc KB-02 |
-| 3 | Duyệt nhận diện | Chụp các trang công khai ở 360, 768, 1.280 px và gửi kế hoạch thiết kế | Dừng chờ người dùng duyệt, chưa nhân rộng |
+| 3 | Duyệt nhận diện | Chụp các trang công khai ở 360, 768, 1.280 px và gửi kế hoạch thiết kế; kế hoạch ngày 17/11/2026 ở [frontend-redesign](frontend-redesign.md) | Dừng chờ người dùng duyệt TK-01…TK-07, chưa nhân rộng |
 | 4 | Nhà vườn | Hồ sơ, vị trí/lịch, sản phẩm, lô/nhật ký/tem, chào giá, phần việc | Sau duyệt nhận diện; KB-02, phần KB-04/05 |
 | 5 | Khách mua | Yêu cầu chung/chỉ định, chào giá/phương án, đơn hàng | KB-03/04 |
 | 6 | BQL và thông báo | Duyệt hộ, tài khoản, loại hoa, điều phối/đơn/tin, thông báo mọi vai trò | KB-03/05/06/07 |
@@ -219,3 +219,11 @@ Yêu cầu frontend hiện tại thay cho giới hạn dừng ở khung: triển
 - Tài khoản demo dùng dữ liệu giả và mật khẩu mẫu công khai trong docs; không dùng cho môi trường công khai. Thêm entity thì sinh migration mới, đăng ký ở `database/options.ts` và `database/entities.ts`.
 - Kiểm thử đơn vị nằm cạnh module; vị trí kiểm thử tích hợp và E2E theo [tests/README.md](../tests/README.md).
 - Cập nhật docs tính năng về frontend, backend và đường đi của dữ liệu ngay trong cùng tác vụ.
+
+## Thiết kế lại frontend: lát 1 (17/11/2026)
+
+Nền mới giữ stack và dữ liệu thật; [brief](frontend-redesign.md) là nguồn thiết kế đã được duyệt. Fraunces WOFF2 81.560 byte (SOFT 100, WONK 0, wght 300–600, opsz giữ lại), tự host kèm OFL; cmap tiếng Việt đạt câu mẫu. Ảnh tĩnh nhận diện hiện tạm chuyển từ bốn JPEG cũ sang WebP 768/1.280/1.536 px, không kéo lớn; metadata ghi `sourceId` thật và `fallback: true`. Công cụ sinh 47 ảnh mới chưa áp dụng ở lát 1.
+
+Đã chạy lint, format:check, typecheck, `npm test` (29 ca), `npm run test:e2e` (**35 ca qua**, toàn bộ hồi quy và ảnh), `python scripts/check_repository.py`. E2E bổ sung viewport duyệt 390/1.440, giữ 360/768/1.280 để không mất phạm vi cũ. Ảnh gốc và tờ đối chiếu nền được lưu ngoài Git ở `/tmp/vbloom-redesign/slice1/`; ảnh tự sinh của suite vẫn ở `test-results/`. Các bố cục cũ còn tồn tại chờ lát 3–6; chưa đo Lighthouse hoặc nghiệm thu thẩm mỹ.
+
+Ca menu mới ban đầu phát hiện React autoFocus không giữ thuộc tính autofocus trên dialog đang đóng; đã đặt thuộc tính native trước khi mở, chạy lại qua cả ba dự án. Kiểm tra repo ban đầu báo artifact error-context thiếu newline từ lượt E2E lỗi; đã chuyển toàn bộ artifact sang thư mục bằng chứng ngoài repo rồi chạy lại qua, không sửa/làm yếu công cụ kiểm tra.

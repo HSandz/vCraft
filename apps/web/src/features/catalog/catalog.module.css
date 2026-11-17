@@ -23,7 +23,7 @@
   display: block;
   aspect-ratio: 1/1.1;
   overflow: hidden;
-  background: var(--soft);
+  background: var(--mist);
   border-radius: 4px 4px 38px 4px;
 }
 .imageLink img {
@@ -62,7 +62,7 @@
   font-size: 0.7rem;
 }
 .filters {
-  background: var(--soft);
+  background: var(--mist);
   padding: 1.3rem;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -115,7 +115,7 @@
   height: 70px;
   padding: 0;
   border: 2px solid transparent;
-  background: var(--soft);
+  background: var(--mist);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -193,7 +193,7 @@
 }
 .notice {
   padding: 1rem 1.2rem;
-  background: var(--soft);
+  background: var(--mist);
   border-radius: var(--radius);
   font-size: 0.85rem;
   margin: 1rem 0;

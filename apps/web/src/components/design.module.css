@@ -1,0 +1,186 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+}
+.chip > span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.selected {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+.segmented {
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  font-size: 14px;
+}
+.segmented legend {
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.segmented > div {
+  display: flex;
+  flex-wrap: wrap;
+}
+.segmented label {
+  position: relative;
+  cursor: pointer;
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+}
+.segmented span {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+}
+.segmented input:checked + span {
+  background: var(--night);
+  color: var(--paper);
+  border-color: var(--night);
+}
+.segmented input:focus-visible + span {
+  outline: 3px solid var(--night);
+  outline-offset: 3px;
+  position: relative;
+  z-index: 1;
+}
+.sheet {
+  margin: auto auto 0;
+  width: min(640px, 100%);
+  max-height: 90dvh;
+  border: 0;
+  border-radius: 2px 2px 0 0;
+  padding: 24px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+}
+.sheet[open] {
+  animation: sheet-in 180ms ease-out;
+}
+.sheetTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+}
+.sheetTitle button {
+  background: transparent;
+  border: 1px solid var(--line);
+  min-width: 44px;
+  font-size: 24px;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(24px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.status {
+  display: inline-flex;
+  gap: 8px;
+  align-items: baseline;
+  font-size: 14px;
+}
+.open,
+.growing {
+  color: var(--leaf);
+}
+.closed,
+.none {
+  color: var(--muted);
+}
+.paused {
+  color: var(--paused);
+}
+.priceTag {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 12px 20px 12px 28px;
+  background: var(--kraft);
+  color: var(--ink);
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%);
+  max-width: 100%;
+}
+.priceTag > span {
+  font-weight: 600;
+}
+.priceTag small {
+  font-size: 14px;
+}
+.stamp {
+  --stamp-size: 148px;
+  width: var(--stamp-size);
+  min-height: var(--stamp-size);
+  border-radius: 50%;
+  border: 2px dashed currentColor;
+  outline: 1px solid currentColor;
+  outline-offset: -8px;
+  background: var(--kraft);
+  color: var(--ink);
+  padding: 22px 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  text-decoration: none;
+  flex-shrink: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.stamp strong {
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 100%;
+}
+.stampPlace {
+  font-family: 'Fraunces', serif;
+  font-size: 17px;
+}
+.lg,
+.print {
+  --stamp-size: 208px;
+  padding: 32px 24px;
+}
+.lg strong,
+.print strong {
+  font-size: 17px;
+}
+.lg .stampPlace,
+.print .stampPlace {
+  font-size: 24px;
+}
+.crossed {
+  text-decoration: line-through;
+  background: transparent;
+  color: var(--on-dusk-muted);
+}
+@media print {
+  .print {
+    break-inside: avoid;
+    print-color-adjust: exact;
+  }
+}

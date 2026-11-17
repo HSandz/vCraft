@@ -73,7 +73,7 @@
 .visit {
   align-self: start;
   padding: 1.5rem;
-  background: var(--soft);
+  background: var(--mist);
   border-radius: 8px;
 }
 .visit h2 {
