@@ -1,0 +1,86 @@
+{
+  "hero-lamps": {
+    "sourceId": "scene-night-lamps",
+    "fallback": true,
+    "versions": [
+      {
+        "file": "hero-lamps-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "hero-lamps-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "hero-lamps-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "night-market": {
+    "sourceId": "scene-night-market",
+    "fallback": true,
+    "versions": [
+      {
+        "file": "night-market-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "night-market-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "night-market-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "hands-kraft": {
+    "sourceId": "stage-bundling",
+    "fallback": true,
+    "versions": [
+      {
+        "file": "hands-kraft-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "hands-kraft-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "hands-kraft-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "dusk-path": {
+    "sourceId": "scene-dawn",
+    "fallback": true,
+    "versions": [
+      {
+        "file": "dusk-path-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "dusk-path-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "dusk-path-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  }
+}

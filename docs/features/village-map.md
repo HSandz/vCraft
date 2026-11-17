@@ -49,3 +49,9 @@ Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và
 ## Dữ liệu demo bổ sung
 
 Bộ mở rộng đưa số nhà vườn hoạt động lên 14, thêm Violet, Loa kèn và Hoa khác. Điểm quanh Tây Tựu, tên, lịch và ảnh đều là minh họa, không dùng để tìm hộ thật. Các trạng thái mở/lịch hẹn/tạm ngưng/chưa đón khách tiếp tục do backend tính; không đổi cơ chế ghim hoặc nguồn nền bản đồ. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+
+## Nền nhận diện mới (lát 1, 17/11/2026)
+
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+
+Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.

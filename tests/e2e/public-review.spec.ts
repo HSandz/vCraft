@@ -71,6 +71,11 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
         ),
       ),
     ).toBe(true);
+    expect(
+      await page.evaluate(() =>
+        document.fonts.check('36px "Fraunces"', 'Thược dược Tây Tựu, Nguyễn, ưỡ ặ ệ ỗ'),
+      ),
+    ).toBe(true);
     await expect(page.locator('main h1')).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'Chưa tải được nội dung', exact: true }),

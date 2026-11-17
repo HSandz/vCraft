@@ -7,25 +7,48 @@
 @font-face {
   font-family: 'Be Vietnam Pro';
   src: url('./assets/fonts/BeVietnamPro-SemiBold.woff2') format('woff2');
-  font-weight: 600 800;
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Fraunces';
+  src: url('./assets/fonts/Fraunces-Soft.woff2') format('woff2');
+  font-weight: 300 600;
   font-display: swap;
 }
 :root {
   font-family: 'Be Vietnam Pro', sans-serif;
   color: var(--ink);
-  background: var(--paper);
+  background: var(--mist);
   font-synthesis: none;
   --night: #39285a;
+  --dusk: #221a38;
   --lamp: #f1ca78;
-  --paper: #faf9fc;
-  --ink: #292238;
-  --muted: #716979;
-  --line: #ded9e6;
-  --white: #fff;
+  --mist: #f4f6f2;
+  --paper: #fff;
+  --ink: #251e31;
+  --muted: #625b6d;
+  --line: #dce0d8;
+  --leaf: #2e5b45;
+  --kraft: #cfa873;
   --error: #a12c40;
-  --soft: #eeeaf4;
-  --success: #24624b;
-  --radius: 6px;
+  --on-dusk-muted: #c9c3d6;
+  --white: var(--paper);
+  --success: var(--leaf);
+  --paused: #98542a;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 112px;
+  --gutter: clamp(16px, 4vw, 56px);
+  --radius: 2px;
+  --float-shadow: 0 12px 32px rgb(34 26 56 / 0.18);
+  font-size: 17px;
   line-height: 1.65;
   font-weight: 400;
   color-scheme: light;
@@ -82,24 +105,29 @@ h1,
 h2,
 h3 {
   line-height: 1.25;
-  font-weight: 600;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 h1 {
-  font-size: clamp(2rem, 4.1vw, 3.5rem);
-  letter-spacing: -0.055em;
+  font-family: 'Fraunces', serif;
+  font-variation-settings:
+    'SOFT' 100,
+    'WONK' 0;
+  font-size: clamp(2.25rem, 4.1vw, 3.5rem);
+  letter-spacing: -0.02em;
   margin-bottom: 1rem;
 }
 h2 {
-  font-size: clamp(1.5rem, 2.5vw, 2.25rem);
-  letter-spacing: -0.04em;
+  font-family: 'Fraunces', serif;
+  font-size: clamp(1.75rem, 2.5vw, 2.25rem);
+  letter-spacing: -0.015em;
 }
 h3 {
   font-size: 1.12rem;
-  letter-spacing: -0.02em;
+  font-weight: 600;
 }
 p {
-  max-width: 74ch;
+  max-width: 68ch;
 }
 input,
 select,
@@ -107,8 +135,8 @@ textarea {
   width: 100%;
   min-width: 0;
   min-height: 46px;
-  border: 1px solid #b5acbf;
-  background: #fff;
+  border: 1px solid var(--muted);
+  background: var(--paper);
   color: var(--ink);
   border-radius: var(--radius);
   padding: 0.65rem 0.8rem;
@@ -127,7 +155,7 @@ input[aria-invalid='true'] {
   border-color: var(--error);
 }
 :focus-visible {
-  outline: 3px solid #8c54bc;
+  outline: 3px solid var(--night);
   outline-offset: 4px;
 }
 ::selection {
@@ -135,7 +163,7 @@ input[aria-invalid='true'] {
   color: var(--night);
 }
 small {
-  font-size: 0.8rem;
+  font-size: max(14px, 0.825rem);
 }
 ul {
   padding-left: 1.25rem;
@@ -146,7 +174,9 @@ hr {
   margin: 2rem 0;
 }
 dialog::backdrop {
-  background: #29223888;
+  background: rgb(34 26 56 / 0.7);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 button,
 select {
@@ -165,5 +195,24 @@ progress {
   *::after {
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+[data-theme='dark'] {
+  color: var(--paper);
+  background-color: var(--dusk);
+}
+[data-theme='dark'] :focus-visible {
+  outline-color: var(--lamp);
+}
+[data-theme='dark'] a:hover {
+  color: var(--lamp);
+}
+@media (max-width: 767px) {
+  :root {
+    font-size: 16px;
   }
 }

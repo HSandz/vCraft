@@ -155,7 +155,7 @@
 }
 .categoryList a:hover {
   border-color: var(--night);
-  background: var(--soft);
+  background: var(--mist);
 }
 .categoryList small {
   margin-left: 0.8rem;

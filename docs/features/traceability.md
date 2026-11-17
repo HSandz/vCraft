@@ -45,3 +45,9 @@ Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và
 ## Nhật ký minh họa có ảnh theo công đoạn
 
 Bộ mở rộng bổ sung mốc cho các lô seed, giữ UUID và mã QR. Lô mới có bảy mốc; ảnh phân biệt đất, cây con, chăm sóc, nụ và đóng gói. Với cây giống, các mốc cuối là tách bầu/xếp khay; chậu giữ nguyên cây. Ảnh AI được ghi rõ trong alt và trang nguồn, không phải bằng chứng truy xuất canh tác thật. Mốc người dùng đã ghi được giữ nguyên. Lệnh/cách xác minh ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+
+## Nền nhận diện mới (lát 1, 17/11/2026)
+
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+
+Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.

@@ -13,6 +13,7 @@ Repo đã có SRS 1.1, stack và khung môi trường chạy được; backend n
 | Stack đã chọn, cách tổ chức và phân lớp, quy ước kỹ thuật (KT-…), điểm còn cần xác nhận | [Kiến trúc](architecture.md) |
 | Cài đặt, chạy, kiểm tra và đóng góp; thứ tự triển khai, luồng làm đầu tiên và cách kiểm chứng | [Hướng dẫn phát triển](development.md) |
 | Hiểu một chức năng từ màn hình đến dữ liệu | [Tài liệu theo tính năng](features/README.md) |
+| Thiết kế lại giao diện và bộ ảnh AI (đã duyệt, đang triển khai) | [Kế hoạch thiết kế lại frontend](frontend-redesign.md) |
 | Viết hoặc cập nhật docs | [Quy ước tài liệu](documentation.md), [mẫu tính năng](templates/feature.md) |
 | Quy tắc dành cho agent | [AGENTS.md](../AGENTS.md) |
 

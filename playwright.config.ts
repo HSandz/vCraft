@@ -17,6 +17,11 @@ export default defineConfig({
       name: 'mobile',
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
     },
+    ...[390, 1440].map((width) => ({
+      name: `review-${width}`,
+      testMatch: /public-review\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width, height: 960 } },
+    })),
   ],
   webServer: {
     command: 'npm start',
