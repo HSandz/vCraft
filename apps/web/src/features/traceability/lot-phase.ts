@@ -25,6 +25,38 @@ function daysBetween(fromIso: string, toIso: string): number {
   );
 }
 
+export interface LotLeadInput extends LotPhaseInput {
+  name: string;
+  product: { name: string; unit: string };
+  artisan: { name: string };
+}
+
+/** Kiểm tra lứa chưa thu và đang có ngày thu dự kiến từ hôm nay trở đi theo giờ Việt Nam. */
+export function isLotOngoing(batch: LotPhaseInput, now: Date = new Date()): boolean {
+  if (batch.status === 'closed' || batch.closedAt) return false;
+  if (!batch.expectedHarvestOn) return false;
+  return batch.expectedHarvestOn.slice(0, 10) >= vnToday(now);
+}
+
+/** Câu dẫn dưới tiêu đề trên trang lô theo trạng thái và dạng sản phẩm (L-1). */
+export function lotLeadSentence(batch: LotLeadInput, now: Date = new Date()): string {
+  const combined = `${batch.product.name} ${batch.name}`.toLocaleLowerCase('vi');
+  if (combined.includes('cây giống')) {
+    return `Lứa cây giống của ${batch.artisan.name}.`;
+  }
+  const today = vnToday(now);
+  const harvest = batch.expectedHarvestOn ? batch.expectedHarvestOn.slice(0, 10) : null;
+  const unharvested =
+    !batch.closedAt && batch.status !== 'closed' && (!harvest || harvest >= today);
+  if (unharvested) {
+    return `Lứa này đang lớn tại vườn của ${batch.artisan.name}.`;
+  }
+  if (batch.product.unit === 'chau') {
+    return `Bạn đang theo dấu một chậu hoa từ vườn ${batch.artisan.name}.`;
+  }
+  return 'Bạn đang cầm một bó hoa từ lứa này.';
+}
+
 /** Câu trạng thái thân thiện với khách cho trang chủ và trang lô (C-2), dùng cùng ngưỡng 14 ngày với fieldStatus. */
 export function lotPhase(batch: LotPhaseInput, now: Date = new Date()): string {
   const today = vnToday(now);
