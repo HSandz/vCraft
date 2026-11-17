@@ -91,3 +91,103 @@ test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được
   await expect(page.getByRole('heading', { name: 'Tuần này ở Tây Tựu' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chưa tải được nội dung' })).toHaveCount(0);
 });
+
+test('trang lô 1.440 px: thước ngày gọn, hết dính sau nhật ký, aria-current cập nhật khi cuộn và có điểm Hôm nay ở lứa đang lớn', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const home = await (await request.get('/api/home')).json();
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+    new Date(),
+  );
+  let growingTrace = null;
+  for (const batch of home.batches) {
+    const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
+    if (
+      trace.status === 'published' &&
+      trace.expectedHarvestOn >= today &&
+      trace.milestones.length >= 4
+    ) {
+      growingTrace = trace;
+      break;
+    }
+  }
+  if (!growingTrace) {
+    const products = await (await request.get('/api/products?pageSize=24')).json();
+    for (const item of products.items) {
+      const detail = await (await request.get(`/api/products/${item.slug}`)).json();
+      for (const batch of detail.batches) {
+        const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
+        if (
+          trace.status === 'published' &&
+          trace.expectedHarvestOn &&
+          trace.expectedHarvestOn >= today &&
+          trace.milestones.length >= 4
+        ) {
+          growingTrace = trace;
+          break;
+        }
+      }
+      if (growingTrace) break;
+    }
+  }
+  expect(growingTrace, 'Cần ít nhất một lứa đang lớn trong dữ liệu demo').toBeTruthy();
+
+  await page.goto(`/lo/${growingTrace.code}`);
+  await expect(page.locator('main')).not.toContainText('Đã công bố');
+
+  const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });
+  await expect(ruler).toBeVisible();
+  await expect(ruler).toContainText('Hôm nay');
+  await expect(ruler).toContainText('Dự kiến thu');
+
+  const rulerBoxInitial = await ruler.boundingBox();
+  expect(rulerBoxInitial).toBeTruthy();
+  expect(rulerBoxInitial!.height).toBeLessThanOrEqual(72);
+
+  // Cuộn qua chương đầu và một chương sau để kiểm tra aria-current="step" cập nhật theo IntersectionObserver.
+  const links = ruler.getByRole('link');
+  await expect(links.first()).toHaveAttribute('aria-current', 'step');
+
+  const targetIndex = Math.min(3, growingTrace.milestones.length - 1);
+  const targetChapter = page.locator(`#moc-${growingTrace.milestones[targetIndex].id}`);
+  await targetChapter.evaluate((el) => {
+    const top = el.getBoundingClientRect().top + window.scrollY - 120;
+    window.scrollTo({ top, behavior: 'auto' });
+  });
+  await expect(links.nth(targetIndex)).toHaveAttribute('aria-current', 'step');
+  await expect(links.first()).not.toHaveAttribute('aria-current', 'step');
+
+  // Khi đang ở trong nhật ký, thước ngày dính ở đầu khung nhìn.
+  const stickyBox = await ruler.boundingBox();
+  expect(stickyBox).toBeTruthy();
+  expect(stickyBox!.y).toBeGreaterThanOrEqual(-1);
+  expect(stickyBox!.y).toBeLessThanOrEqual(2);
+
+  // Khi cuộn tới phần "Giữ lại câu chuyện lứa hoa", thước ngày đã trôi lên trên và không còn dính.
+  const endHeading = page.getByRole('heading', { name: 'Giữ lại câu chuyện lứa hoa' });
+  await endHeading.scrollIntoViewIfNeeded();
+  const afterJournalBox = await ruler.boundingBox();
+  expect(afterJournalBox).toBeTruthy();
+  expect(afterJournalBox!.y).toBeLessThan(0);
+});
+
+test('trang lô 390 px: thước ngày nằm ngay dưới mở đầu và không dính khi cuộn', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const home = await (await request.get('/api/home')).json();
+  const batch = home.batches[0];
+  await page.goto(`/lo/${batch.code}`);
+
+  const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });
+  await expect(ruler).toBeVisible();
+  expect(await ruler.evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
+
+  await page.getByRole('heading', { name: 'Giữ lại câu chuyện lứa hoa' }).scrollIntoViewIfNeeded();
+  const box = await ruler.boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.y).toBeLessThan(0);
+});

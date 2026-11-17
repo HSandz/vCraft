@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { getTrace, type Trace } from './api';
@@ -7,8 +7,26 @@ import { getArtisan } from '../artisans/api';
 import { ActionLink, Button, Empty, ErrorState, Photo } from '../../components/ui';
 import { LotStamp } from '../../components/design';
 import { date, unitName } from '../../lib/format';
+import { isLotOngoing, lotLeadSentence, lotPhase, vnToday } from './lot-phase';
 import { dayLabel, dayNumber } from './timeline';
 import styles from './lot.module.css';
+
+function subscribeDesktopRuler(onStoreChange: () => void) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+  const mq = window.matchMedia('(min-width: 1024px)');
+  mq.addEventListener('change', onStoreChange);
+  return () => mq.removeEventListener('change', onStoreChange);
+}
+
+function getDesktopRulerSnapshot() {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(min-width: 1024px)').matches
+    : true;
+}
+
+function useDesktopRuler() {
+  return useSyncExternalStore(subscribeDesktopRuler, getDesktopRulerSnapshot, () => true);
+}
 
 export function TracePage() {
   const { code = '' } = useParams();
@@ -33,8 +51,54 @@ export function TracePage() {
 }
 function LotContent({ trace: t }: { trace: Trace }) {
   const [qrReady, setQrReady] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(() => t.milestones[0]?.id ?? null);
+  const currentActiveId = t.milestones.some((m) => m.id === activeId)
+    ? activeId
+    : (t.milestones[0]?.id ?? null);
+  const isDesktop = useDesktopRuler();
   const lastPhoto =
     [...t.milestones].reverse().find((m) => m.images.length)?.images[0] ?? t.product.image;
+
+  useEffect(() => {
+    if (!t.milestones.length || typeof IntersectionObserver === 'undefined') return;
+    const elements = t.milestones
+      .map((m) => ({ id: m.id, el: document.getElementById(`moc-${m.id}`) }))
+      .filter((item): item is { id: string; el: HTMLElement } => Boolean(item.el));
+    if (!elements.length) return;
+    const visible = new Set<string>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const id = entry.target.getAttribute('data-milestone-id');
+          if (!id) continue;
+          if (entry.isIntersecting) visible.add(id);
+          else visible.delete(id);
+        }
+        if (visible.size > 0) {
+          const firstVisible = elements.find((item) => visible.has(item.id));
+          if (firstVisible) setActiveId(firstVisible.id);
+        } else if (
+          elements[0] &&
+          elements[0].el.getBoundingClientRect().top > window.innerHeight * 0.55
+        ) {
+          setActiveId(elements[0].id);
+        }
+      },
+      { rootMargin: '-88px 0px -45% 0px', threshold: [0, 0.25] },
+    );
+    for (const item of elements) observer.observe(item.el);
+    const onScroll = () => {
+      if (elements[0] && elements[0].el.getBoundingClientRect().top > window.innerHeight * 0.55) {
+        setActiveId(elements[0].id);
+      }
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, [t.code, t.milestones]);
+
   return (
     <>
       <header className={styles.hero} data-theme="dark">
@@ -49,19 +113,15 @@ function LotContent({ trace: t }: { trace: Trace }) {
               {t.expectedHarvestOn ? ` đến ${date(t.expectedHarvestOn)}` : ''}
             </p>
             <h1>{t.name}</h1>
-            <p>Bạn đang theo dấu một lứa hoa của {t.artisan.name}.</p>
-            <p className={styles.status}>
-              {t.status === 'closed'
-                ? 'Đã đóng lô, nhật ký được lưu giữ'
-                : 'Đã công bố, nhật ký đang được cập nhật'}
-            </p>
+            <p>{lotLeadSentence(t)}</p>
+            <p className={styles.status}>{lotPhase(t)}</p>
           </div>
         </div>
         {lastPhoto?.alt && /minh họa|\bAI\b/i.test(lastPhoto.alt) && (
           <p className={styles.disclaimer}>Ảnh minh họa AI</p>
         )}
       </header>
-      <DayRuler trace={t} />
+      {!isDesktop && <DayRuler trace={t} activeId={currentActiveId} onSelect={setActiveId} />}
       <div className={styles.wrap}>
         {t.artisan.suspended && (
           <p className={styles.warning}>
@@ -116,13 +176,22 @@ function LotContent({ trace: t }: { trace: Trace }) {
         </section>
         <section className={styles.journal} aria-labelledby="journal-title">
           <h2 id="journal-title">Nhật ký từ ngày đầu tiên</h2>
+          {isDesktop && <DayRuler trace={t} activeId={currentActiveId} onSelect={setActiveId} />}
           {t.milestones.length ? (
             <ol className={styles.chapters}>
-              {t.milestones.map((m) => (
-                <li key={m.id} id={`moc-${m.id}`} tabIndex={-1}>
-                  <div className={styles.chapterPhotos}>
-                    {m.images.length ? (
-                      <>
+              {t.milestones.map((m) => {
+                const hasPhotos = m.images.length > 0;
+                return (
+                  <li
+                    key={m.id}
+                    id={`moc-${m.id}`}
+                    data-milestone-id={m.id}
+                    data-photo={hasPhotos ? 'true' : undefined}
+                    className={hasPhotos ? undefined : styles.chapterTextOnly}
+                    tabIndex={-1}
+                  >
+                    {hasPhotos && (
+                      <div className={styles.chapterPhotos}>
                         <a
                           href={m.images[0]!.large}
                           target="_blank"
@@ -147,19 +216,17 @@ function LotContent({ trace: t }: { trace: Trace }) {
                             ))}
                           </div>
                         )}
-                      </>
-                    ) : (
-                      <Photo alt={m.stage} />
+                      </div>
                     )}
-                  </div>
-                  <div className={styles.chapterCopy}>
-                    <p className={styles.day}>{dayLabel(dayNumber(t.startDate, m.doneOn))}</p>
-                    <time dateTime={m.doneOn}>{date(m.doneOn)}</time>
-                    <h3>{m.stage}</h3>
-                    {m.description && <p>{m.description}</p>}
-                  </div>
-                </li>
-              ))}
+                    <div className={styles.chapterCopy}>
+                      <p className={styles.day}>{dayLabel(dayNumber(t.startDate, m.doneOn))}</p>
+                      <time dateTime={m.doneOn}>{date(m.doneOn)}</time>
+                      <h3>{m.stage}</h3>
+                      {m.description && <p>{m.description}</p>}
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           ) : (
             <Empty title="Chưa có mốc nhật ký">Nhà vườn sẽ cập nhật công đoạn tại đây.</Empty>
@@ -216,55 +283,64 @@ function LotContent({ trace: t }: { trace: Trace }) {
     </>
   );
 }
-function DayRuler({ trace: t }: { trace: Trace }) {
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
-    new Date(),
-  );
-  const ongoing =
-    t.status === 'published' &&
-    t.expectedHarvestOn &&
-    today >= t.startDate &&
-    today <= t.expectedHarvestOn;
-  const start = Math.min(1, ...t.milestones.map((m) => dayNumber(t.startDate, m.doneOn)));
-  const end = Math.max(
-    1,
-    ...t.milestones.map((m) => dayNumber(t.startDate, m.doneOn)),
-    t.expectedHarvestOn ? dayNumber(t.startDate, t.expectedHarvestOn) : 1,
-  );
-  const percent = Math.min(
-    100,
-    Math.max(0, ((dayNumber(t.startDate, today) - start) / Math.max(1, end - start)) * 100),
-  );
+function DayRuler({
+  trace: t,
+  activeId,
+  onSelect,
+}: {
+  trace: Trace;
+  activeId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const today = vnToday();
+  const ongoing = isLotOngoing(t);
   return (
     <nav className={styles.ruler} aria-label="Thước ngày của lứa hoa">
       <div className={styles.rulerInner}>
-        <div
-          className={styles.rulerTrack}
-          style={{ '--today': `${percent}%` } as React.CSSProperties}
-          data-ongoing={ongoing || undefined}
-          aria-hidden="true"
-        />
-        {t.milestones.map((m) => (
-          <a
-            href={`#moc-${m.id}`}
-            key={m.id}
-            onClick={(event) => {
-              event.preventDefault();
-              const chapter = document.getElementById(`moc-${m.id}`);
-              chapter?.focus({ preventScroll: true });
-              chapter?.scrollIntoView({ block: 'start' });
-            }}
-          >
-            <span aria-hidden="true">●</span>
-            {dayLabel(dayNumber(t.startDate, m.doneOn))}
-            <small>{m.stage}</small>
-          </a>
-        ))}
+        {t.milestones.map((m) => {
+          const current = m.id === activeId;
+          return (
+            <a
+              href={`#moc-${m.id}`}
+              key={m.id}
+              aria-current={current ? 'step' : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                onSelect(m.id);
+                const chapter = document.getElementById(`moc-${m.id}`);
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                chapter?.focus({ preventScroll: true });
+                chapter?.scrollIntoView({
+                  block: 'start',
+                  behavior: reduced ? 'auto' : 'smooth',
+                });
+              }}
+            >
+              <span className={styles.rulerDay}>
+                <span className={styles.rulerDot} aria-hidden="true" />
+                <span>{dayLabel(dayNumber(t.startDate, m.doneOn))}</span>
+              </span>
+              <small>{m.stage}</small>
+            </a>
+          );
+        })}
         {ongoing && (
-          <span className={styles.today}>
-            Hôm nay, ngày {dayNumber(t.startDate, today)}
-            <small>Dự kiến thu {date(t.expectedHarvestOn)}</small>
-          </span>
+          <>
+            <span className={styles.today}>
+              <span className={styles.rulerDay}>
+                <span className={styles.todayDot} aria-hidden="true" />
+                <span>Hôm nay</span>
+              </span>
+              <small>Ngày {Math.max(1, dayNumber(t.startDate, today))}</small>
+            </span>
+            <span className={styles.forecast}>
+              <span className={styles.rulerDay}>
+                <span className={styles.forecastDot} aria-hidden="true" />
+                <span>Dự kiến thu</span>
+              </span>
+              <small>{date(t.expectedHarvestOn)}</small>
+            </span>
+          </>
         )}
       </div>
     </nav>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lotPhase } from './lot-phase';
+import { isLotOngoing, lotLeadSentence, lotPhase } from './lot-phase';
 
 describe('Trạng thái lứa hoa cho khách (C-2)', () => {
   const noonVn = new Date('2026-11-17T05:00:00Z'); // 12:00 giờ Việt Nam ngày 17/11/2026
@@ -53,5 +53,54 @@ describe('Trạng thái lứa hoa cho khách (C-2)', () => {
     expect(lotPhase({ status: 'published', expectedHarvestOn: null }, noonVn)).toBe(
       'Đang chăm tại vườn',
     );
+  });
+
+  it('tạo đúng câu dẫn và cờ chưa thu cho trang lô (L-1, L-3)', () => {
+    expect(isLotOngoing({ status: 'published', expectedHarvestOn: '2026-11-17' }, noonVn)).toBe(
+      true,
+    );
+    expect(isLotOngoing({ status: 'published', expectedHarvestOn: '2026-11-16' }, noonVn)).toBe(
+      false,
+    );
+    expect(isLotOngoing({ status: 'closed', expectedHarvestOn: '2026-12-01' }, noonVn)).toBe(false);
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'closed',
+          expectedHarvestOn: '2026-11-10',
+          name: 'Cúc pha lê vàng lứa tháng 11/2026',
+          product: { name: 'Cúc pha lê vàng cắt cành', unit: 'bo' },
+          artisan: { name: 'Vườn Minh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Bạn đang cầm một bó hoa từ lứa này.');
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: '2026-12-10',
+          name: 'Cúc pha lê vàng lứa tháng 12/2026',
+          product: { name: 'Cúc pha lê vàng cắt cành', unit: 'canh' },
+          artisan: { name: 'Vườn Minh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Lứa này đang lớn tại vườn của Vườn Minh.');
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: '2026-12-10',
+          name: 'Ly Sorbonne hồng cây giống lứa tháng 12/2026',
+          product: { name: 'Ly Sorbonne hồng cây giống', unit: 'chau' },
+          artisan: { name: 'Vườn Hương' },
+        },
+        noonVn,
+      ),
+    ).toBe('Lứa cây giống của Vườn Hương.');
   });
 });
