@@ -128,27 +128,29 @@ export function SiteFooter({ demo }: { demo?: boolean }) {
   return (
     <footer className={styles.footer} data-theme="dark">
       <BrandImage name="night-market" alt="Chợ hoa lúc đêm" className={styles.footerImage} />
-      <div>
-        <Brand />
-        <p>
-          Tinh hoa làng nghề,
-          <br />
-          muôn phương lan tỏa
-        </p>
-      </div>
-      <div>
-        <h2>Ghé thăm Tây Tựu</h2>
-        <p>
-          Không gian triển lãm số của làng hoa Tây Tựu, Hà Nội.
-          <br />
-          Kết nối nhà vườn và khách mua qua yêu cầu báo giá.
-        </p>
-        <Link to="/ban-do">Tìm đường đến nhà vườn</Link>
-      </div>
-      <div className={styles.footerMeta}>
-        <Link to="/nguon-anh">Nguồn ảnh & giấy phép</Link>
-        {demo && <small className={styles.demo}>Dữ liệu demo</small>}
-        <small>Ban quản lý làng hoa Tây Tựu</small>
+      <div className={styles.footerInner}>
+        <div>
+          <Brand />
+          <p>
+            Tinh hoa làng nghề,
+            <br />
+            muôn phương lan tỏa
+          </p>
+        </div>
+        <div>
+          <h2>Ghé thăm Tây Tựu</h2>
+          <p>
+            Không gian triển lãm số của làng hoa Tây Tựu, Hà Nội.
+            <br />
+            Kết nối nhà vườn và khách mua qua yêu cầu báo giá.
+          </p>
+          <Link to="/ban-do">Tìm đường đến nhà vườn</Link>
+        </div>
+        <div className={styles.footerMeta}>
+          <Link to="/nguon-anh">Nguồn ảnh & giấy phép</Link>
+          {demo && <small className={styles.demo}>Dữ liệu demo</small>}
+          <small>Ban quản lý làng hoa Tây Tựu</small>
+        </div>
       </div>
     </footer>
   );

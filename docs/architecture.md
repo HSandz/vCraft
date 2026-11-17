@@ -340,7 +340,7 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 | TK-09 | Trải ngày lứa demo quanh hôm nay theo `Clock` bằng băm ổn định của mã lô; lứa đang lớn chỉ có các mốc đã qua | Số `fieldStatus` và thước ngày phản ánh dữ liệu sống | Đã triển khai và kiểm thử tích hợp (bước 1) |
 | TK-10 | Ba lứa ở “Theo một lứa hoa” lấy từ lô `published` của sản phẩm dạng cắt cành/bó, khác sản phẩm và khác nhà vườn | Trang chủ kể câu chuyện hoa cắt cành/bó; lô cây giống/chậu vẫn mở bằng mã và QR | Đã triển khai backend và kiểm thử tích hợp (bước 1) |
 | TK-11 | Một ảnh nguồn chỉ gắn cho một mốc trong cùng lô; mốc không có ảnh riêng hiển thị dạng chữ gọn | Tránh lặp ảnh giả tạo ở cây giống và chậu | Đã triển khai dữ liệu seed (bước 1); UI chương chỉ chữ làm ở bước 3 |
-| TK-12 | Bỏ hàng chip loại hoa trên trang chủ; giữ liên kết và số sản phẩm ở tên loại hoa trong lịch mùa | Tránh trùng lối vào, bỏ hàng lẻ và rút ngắn trang chủ | Dự kiến ở bước 2 |
+| TK-12 | Bỏ hàng chip loại hoa trên trang chủ; giữ liên kết và số sản phẩm ở tên loại hoa trong lịch mùa | Tránh trùng lối vào, bỏ hàng lẻ và rút ngắn trang chủ | Đã triển khai và kiểm thử E2E (bước 2) |
 
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.
 

@@ -105,19 +105,49 @@ export function PriceTag({
   price,
   unit,
   updatedAt,
+  compact = false,
 }: {
   price: number | null;
   unit: string;
   updatedAt?: string | null;
+  compact?: boolean;
 }) {
+  const spoken =
+    price === null
+      ? `Giá tham khảo liên hệ theo ${unit}`
+      : `Giá tham khảo ${new Intl.NumberFormat('vi-VN').format(price)} đồng một ${unit}`;
   return (
     <div className={styles.priceTag}>
-      <span>
-        {price === null ? 'Liên hệ' : money(price)} / {unit}
-      </span>
-      <small>Giá tham khảo{updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}</small>
+      {compact ? (
+        <>
+          <span className={styles.srOnly}>{spoken}</span>
+          <span aria-hidden="true">
+            {price === null ? 'Liên hệ' : money(price)} / {unit}
+          </span>
+        </>
+      ) : (
+        <>
+          <span>
+            {price === null ? 'Liên hệ' : money(price)} / {unit}
+          </span>
+          <small>Giá tham khảo{updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}</small>
+        </>
+      )}
     </div>
   );
+}
+function formatStampCode(code?: string) {
+  if (!code) return 'Lứa hoa';
+  if (code.startsWith('TT-DEMO-')) {
+    return (
+      <>
+        TT-DEMO-
+        <wbr />
+        <span className={styles.stampTail}>{code.slice('TT-DEMO-'.length)}</span>
+      </>
+    );
+  }
+  return <span className={styles.stampTail}>{code}</span>;
 }
 export function LotStamp({
   code,
@@ -136,10 +166,10 @@ export function LotStamp({
 }) {
   const content = (
     <>
-      <span className={styles.stampPlace}>Tây Tựu, Hà Nội</span>
-      <strong>{code ?? 'Lứa hoa'}</strong>
+      {size !== 'sm' && <span className={styles.stampPlace}>Tây Tựu, Hà Nội</span>}
+      <strong>{formatStampCode(code)}</strong>
       {startDate && <span>{date(startDate)}</span>}
-      {artisan && <span>{artisan}</span>}
+      {size !== 'sm' && artisan && <span>{artisan}</span>}
     </>
   );
   const className = `${styles.stamp} ${styles[size]} ${crossed ? styles.crossed : ''}`;

@@ -145,7 +145,12 @@ export function Photo({
   const src = media ? (large ? media.large : media.thumb) : null;
   if (!src || src === failedSrc)
     return (
-      <div className={`${styles.photoFallback} ${className}`} role="img" aria-label={alt}>
+      <div
+        className={`${styles.photoFallback} ${className}`}
+        style={ratio ? { aspectRatio: ratio } : undefined}
+        role="img"
+        aria-label={alt}
+      >
         ✿<small>Ảnh chưa khả dụng</small>
       </div>
     );

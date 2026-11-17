@@ -120,6 +120,7 @@ h3 {
   line-height: 1.25;
   font-weight: 400;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 h1 {
   font-family: 'Fraunces', serif;

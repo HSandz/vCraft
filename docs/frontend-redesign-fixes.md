@@ -2,7 +2,7 @@
 
 Kế hoạch sửa sau khi rà checkpoint lát 3 của [kế hoạch thiết kế lại frontend](frontend-redesign.md), ngày 17/11/2026. Bằng chứng là ảnh chụp trang chủ `/` và trang lô `/lo/TT-DEMO-LY-HUON-0332` ở 390, 768, 1.280 và 1.440 px trên nhánh `redesign/frontend` (commit `65277a3`), cùng dữ liệu đọc từ `GET /api/home` và `GET /api/trace/:code`.
 
-Trạng thái: **đang triển khai** (Bước 1: D-1…D-6, B-1 đã triển khai và kiểm thử; Bước 2–3 đang làm tiếp). Làm xong tài liệu này rồi mới chuyển sang lát 4–7 của kế hoạch gốc.
+Trạng thái: **đang triển khai** (Bước 1–2: D-1…D-6, B-1, C-1…C-4, H-1…H-8 đã triển khai và kiểm thử; Bước 3 đang làm tiếp). Làm xong tài liệu này rồi mới chuyển sang lát 4–7 của kế hoạch gốc.
 
 ## Mục lục
 
@@ -108,6 +108,8 @@ Chỉ đổi phần đọc trong [catalog.service.ts](../apps/api/src/modules/ca
 
 ## 5. Thành phần dùng chung
 
+> **Trạng thái bước 2 (C-1…C-4): Đã triển khai.** Thực thi qua [design.tsx](../apps/web/src/components/design.tsx), [design.module.css](../apps/web/src/components/design.module.css), [ui.module.css](../apps/web/src/components/ui.module.css), [chrome.tsx](../apps/web/src/components/chrome.tsx), [style.css](../apps/web/src/style.css) và [lot-phase.ts](../apps/web/src/features/traceability/lot-phase.ts); kiểm chứng unit ở [lot-phase.test.ts](../apps/web/src/features/traceability/lot-phase.test.ts).
+
 Sửa trong [design.tsx](../apps/web/src/components/design.tsx), [ui.tsx](../apps/web/src/components/ui.tsx) và [chrome.tsx](../apps/web/src/components/chrome.tsx).
 
 **C-1. `LotStamp` cỡ nhỏ** dùng trên thẻ:
@@ -136,6 +138,8 @@ Không hiển thị “Đã công bố” ở trang công khai. Thông điệp l
 - Footer dùng cùng container và lề với nội dung trang.
 
 ## 6. Trang chủ
+
+> **Trạng thái bước 2 (H-1…H-8): Đã triển khai.** Thực thi qua [home-page.tsx](../apps/web/src/features/catalog/home-page.tsx) và [home.module.css](../apps/web/src/features/catalog/home.module.css); kiểm chứng E2E ở [signature.spec.ts](../tests/e2e/signature.spec.ts) và ảnh chụp 4 kích thước (`390, 768, 1.280, 1.440 px`).
 
 Sửa trong [home-page.tsx](../apps/web/src/features/catalog/home-page.tsx) và [home.module.css](../apps/web/src/features/catalog/home.module.css).
 
