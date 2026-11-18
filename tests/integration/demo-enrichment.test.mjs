@@ -301,8 +301,10 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     expect(home.seasonCalendar.find((c) => c.slug === 'violet').months).toEqual([1, 2, 3, 11, 12]);
     expect(home.seasonCalendar.find((c) => c.slug === 'loa-ken').months).toEqual([3, 4, 5]);
     expect(home.seasonCalendar.find((c) => c.slug === 'cuc-hoa-mi').months).toEqual([10, 11, 12]);
+    // TK-26: tin ghim đầu tiên (rét đậm) có ảnh bìa riêng, không còn là tin đèn nụ cúc.
     const pinnedNews = await (await fetch(`${url}/api/news/${home.news[0].slug}`)).json();
-    expect(pinnedNews.images[0]?.alt).toContain('Đèn và nụ cúc');
+    expect(pinnedNews.pinned).toBe(true);
+    expect(pinnedNews.images[0]?.alt).toContain('Che phủ luống ngày rét');
 
     const alwaysOpen = await database.query(
       `SELECT id FROM artisan_profiles WHERE "visitSchedule"::text LIKE '%23:59%'`,
@@ -326,7 +328,244 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     expect(codes.has(created.body.code)).toBe(false);
   }, 180_000);
 
-  it('không lộ nhãn seed trong API công khai và có tin mới ở đủ năm chuyên mục', async () => {
+  it('TK-25: địa chỉ cùng kiểu, ghim rải không đều, 8–12 sản phẩm, giá theo loài, ảnh vườn, giờ đón khách', async () => {
+    const { ADDRESS_PATTERN, FIELD_AREA, STEM_PRICE_BANDS, POT_PRICE_BANDS, SEEDLING_PRICE_BANDS } =
+      await import('../../apps/api/dist/database/seed/village.js');
+    const profiles = await database.query(
+      `SELECT a.id, a.slug, a.address, a.lat, a.lng, a.story, a."visitEnabled", a."visitPaused",
+              a."visitSchedule", a."visitActivities", a."publicReady",
+              (a."publicReady" AND acc.status = 'active') AS public
+       FROM artisan_profiles a JOIN accounts acc ON acc.id = a."accountId" ORDER BY a.slug`,
+    );
+    expect(profiles.length).toBeGreaterThanOrEqual(14);
+    for (const profile of profiles) {
+      expect(profile.address, profile.slug).toMatch(ADDRESS_PATTERN);
+      expect(profile.address).not.toMatch(/^Phường Tây Tựu/);
+    }
+
+    // Ghim: trong vùng ruộng, không hai ghim nào gần nhau dưới 40 m, không xếp vòng hay lưới.
+    const pins = profiles.filter((p) => p.lat !== null).map((p) => [Number(p.lat), Number(p.lng)]);
+    expect(pins.length).toBeGreaterThanOrEqual(14);
+    for (const [lat, lng] of pins) {
+      expect(lat).toBeGreaterThanOrEqual(FIELD_AREA.minLat);
+      expect(lat).toBeLessThanOrEqual(FIELD_AREA.maxLat);
+      expect(lng).toBeGreaterThanOrEqual(FIELD_AREA.minLng);
+      expect(lng).toBeLessThanOrEqual(FIELD_AREA.maxLng);
+    }
+    const metres = ([la1, lo1], [la2, lo2]) =>
+      Math.hypot((la2 - la1) * 111_320, (lo2 - lo1) * 111_320 * Math.cos((la1 * Math.PI) / 180));
+    const gaps = [];
+    for (const [i, a] of pins.entries()) for (const b of pins.slice(i + 1)) gaps.push(metres(a, b));
+    expect(Math.min(...gaps)).toBeGreaterThan(40);
+    const centre = [
+      pins.reduce((sum, p) => sum + p[0], 0) / pins.length,
+      pins.reduce((sum, p) => sum + p[1], 0) / pins.length,
+    ];
+    const radii = pins.map((p) => metres(centre, p));
+    const mean = radii.reduce((sum, r) => sum + r, 0) / radii.length;
+    const deviation = Math.sqrt(radii.reduce((sum, r) => sum + (r - mean) ** 2, 0) / radii.length);
+    expect(
+      deviation / mean,
+      'khoảng cách tới tâm phải chênh nhau (không xếp vòng)',
+    ).toBeGreaterThan(0.2);
+
+    // Mỗi vườn công khai 8–12 sản phẩm, có biến thiên.
+    const counts = await database.query(
+      `SELECT a.slug, count(*)::int AS total FROM artisan_profiles a
+       JOIN products p ON p."artisanId" = a.id AND p.status = 'visible'
+       JOIN accounts acc ON acc.id = a."accountId"
+       WHERE a."publicReady" AND acc.status = 'active' GROUP BY a.slug`,
+    );
+    expect(counts.length).toBeGreaterThanOrEqual(14);
+    for (const row of counts) {
+      expect(row.total, row.slug).toBeGreaterThanOrEqual(8);
+      expect(row.total, row.slug).toBeLessThanOrEqual(12);
+    }
+    expect(new Set(counts.map((row) => row.total)).size).toBeGreaterThanOrEqual(4);
+
+    // Giá theo loài: nằm trong khoảng của loại hoa; ly cao hơn hẳn cúc và hồng.
+    const categoryOrder = await database.query('SELECT id, slug FROM flower_categories');
+    const names = [
+      'hoa-cuc',
+      'hoa-hong',
+      'hoa-ly',
+      'hoa-dong-tien',
+      'thuoc-duoc',
+      'cat-tuong',
+      'lay-on',
+      'cuc-hoa-mi',
+      'violet',
+      'loa-ken',
+      'hoa-khac',
+    ];
+    const prices = await database.query(
+      `SELECT c.slug, p.form, p."referencePrice" AS price, p."bundleSize" AS bundle
+       FROM products p JOIN flower_categories c ON c.id = p."categoryId" WHERE p.status = 'visible'`,
+    );
+    expect(categoryOrder.length).toBe(11);
+    const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
+    const stem = {};
+    for (const row of prices) {
+      const index = names.indexOf(row.slug);
+      expect(index, row.slug).toBeGreaterThanOrEqual(0);
+      const price = Number(row.price);
+      if (row.form === 'cut') {
+        expect(price, `${row.slug} cành`).toBeGreaterThanOrEqual(STEM_PRICE_BANDS[index][0] - 250);
+        expect(price, `${row.slug} cành`).toBeLessThanOrEqual(STEM_PRICE_BANDS[index][1] + 250);
+        (stem[row.slug] ??= []).push(price);
+      } else if (row.form === 'pot') {
+        expect(price).toBeGreaterThanOrEqual(POT_PRICE_BANDS[index][0] - 2500);
+        expect(price).toBeLessThanOrEqual(POT_PRICE_BANDS[index][1] + 2500);
+      } else if (row.form === 'seedling') {
+        expect(price).toBeGreaterThanOrEqual(SEEDLING_PRICE_BANDS[index][0] - 250);
+        expect(price).toBeLessThanOrEqual(SEEDLING_PRICE_BANDS[index][1] + 250);
+      }
+    }
+    expect(median(stem['hoa-ly'])).toBeGreaterThan(median(stem['hoa-cuc']) * 3);
+    expect(median(stem['hoa-ly'])).toBeGreaterThan(median(stem['hoa-hong']) * 1.5);
+    expect(median(stem['hoa-hong'])).toBeGreaterThan(median(stem['hoa-cuc']));
+    expect(median(stem['cuc-hoa-mi'])).toBeLessThan(median(stem['hoa-cuc']));
+    // Giá không dồn vào vài mức tròn: nhiều giá trị khác nhau trong cùng dạng cắt cành.
+    expect(
+      new Set(prices.filter((p) => p.form === 'cut').map((p) => p.price)).size,
+    ).toBeGreaterThan(20);
+
+    // Ảnh vườn: ít nhất bốn ảnh, ảnh đầu khác nhau giữa các vườn; câu chuyện 3–5 câu; 1–3 hoạt động.
+    const gardens = await database.query(
+      `SELECT "ownerId", count(*)::int AS photos,
+              (array_agg(alt ORDER BY position))[1] AS first
+       FROM media_files WHERE "ownerType" = 'artisan-garden' GROUP BY "ownerId"`,
+    );
+    const firstByCategory = new Map();
+    for (const profile of profiles.filter((p) => p.public)) {
+      const garden = gardens.find((g) => g.ownerId === profile.id);
+      expect(garden?.photos, profile.slug).toBeGreaterThanOrEqual(4);
+      const key = `${profile.slug.split('-')[0]}`;
+      firstByCategory.set(key, [...(firstByCategory.get(key) ?? []), garden.first]);
+      const sentences = profile.story
+        .split('\n\n')
+        .slice(1)
+        .join(' ')
+        .split(/(?<=[.!?])\s+/u);
+      expect(sentences.length, profile.slug).toBeGreaterThanOrEqual(3);
+      expect(sentences.length, profile.slug).toBeLessThanOrEqual(5);
+    }
+    const firsts = gardens
+      .filter((g) => profiles.some((p) => p.id === g.ownerId && p.public))
+      .map((g) => `${g.ownerId}:${g.first}`);
+    const sameCategory = await database.query(
+      `SELECT a."mainCategoryId", array_agg(g.first) AS firsts
+       FROM artisan_profiles a JOIN (
+         SELECT "ownerId", (array_agg(alt ORDER BY position))[1] AS first
+         FROM media_files WHERE "ownerType" = 'artisan-garden' GROUP BY "ownerId") g ON g."ownerId" = a.id
+       GROUP BY a."mainCategoryId"`,
+    );
+    expect(firsts.length).toBeGreaterThanOrEqual(14);
+    for (const group of sameCategory)
+      expect(new Set(group.firsts).size, 'ảnh đầu của vườn cùng loại').toBe(group.firsts.length);
+    const activities = profiles.filter((p) => p.public && p.visitEnabled);
+    for (const profile of activities) {
+      // Cột lưu dạng simple-array (chuỗi phân tách bằng dấu phẩy).
+      const list = String(profile.visitActivities).split(',').filter(Boolean);
+      expect(list.length, profile.slug).toBeGreaterThanOrEqual(1);
+      expect(list.length, profile.slug).toBeLessThanOrEqual(3);
+    }
+
+    // Giờ đón khách: không vườn nào chỉ mở một ngày; đúng một vườn tạm ngưng và một vườn không đón khách.
+    const ready = profiles.filter((p) => p.public);
+    expect(ready.filter((p) => p.visitPaused)).toHaveLength(1);
+    expect(ready.filter((p) => !p.visitEnabled)).toHaveLength(1);
+    const patterns = new Set();
+    for (const profile of ready.filter((p) => p.visitEnabled)) {
+      // Cột lưu dạng simple-json (chuỗi JSON).
+      const schedule = JSON.parse(profile.visitSchedule);
+      expect(schedule.filter(Boolean).length, profile.slug).toBeGreaterThanOrEqual(4);
+      patterns.add(JSON.stringify(schedule));
+    }
+    expect(patterns.size).toBeGreaterThanOrEqual(8);
+
+    // Sản phẩm có ít nhất hai ảnh.
+    const thin = await database.query(
+      `SELECT p.slug FROM products p LEFT JOIN media_files m ON m."ownerType" = 'product' AND m."ownerId" = p.id
+       WHERE p.status = 'visible' GROUP BY p.id HAVING count(m.id) < 2`,
+    );
+    expect(thin).toEqual([]);
+  }, 60_000);
+
+  it('TK-26: tin trải bốn tháng, đủ chuyên mục, thông báo có cửa sổ hiệu lực và ảnh bìa không lặp', async () => {
+    const all = [];
+    for (let page = 1; ; page++) {
+      const data = await (await fetch(`${url}/api/news?page=${page}&pageSize=12`)).json();
+      all.push(...data.items);
+      if (page * 12 >= data.total) break;
+    }
+    expect(all.length).toBeGreaterThanOrEqual(40);
+    const byCategory = {};
+    for (const post of all) byCategory[post.category] = (byCategory[post.category] ?? 0) + 1;
+    expect(Object.keys(byCategory).sort()).toEqual([
+      'chinh-sach-ho-tro',
+      'gia-vat-tu',
+      'lich-cup-dien-nuoc',
+      'thoi-tiet-sau-benh',
+      'thong-bao-chung',
+    ]);
+    for (const [category, total] of Object.entries(byCategory)) {
+      expect(total, category).toBeGreaterThanOrEqual(6);
+      expect(total / all.length, category).toBeLessThanOrEqual(0.35);
+    }
+    const now = Date.parse(`${FIXED_DATE}T10:00:00Z`);
+    const published = all.map((post) => Date.parse(post.publishedAt));
+    expect(Math.max(...published)).toBeLessThanOrEqual(now);
+    expect((now - Math.min(...published)) / 86_400_000).toBeGreaterThan(100);
+    expect((now - Math.min(...published)) / 86_400_000).toBeLessThan(125);
+
+    // Thông báo giá, điện nước, hỗ trợ, thời tiết dùng cửa sổ hiệu lực; có đã hết, đang áp dụng, sắp diễn ra.
+    const windowed = all.filter((post) => post.effectiveTo);
+    const expired = windowed.filter((post) => post.expired);
+    const upcoming = windowed.filter(
+      (post) => !post.expired && Date.parse(post.effectiveFrom) > now,
+    );
+    const current = windowed.filter(
+      (post) => !post.expired && Date.parse(post.effectiveFrom) <= now,
+    );
+    expect(expired.length).toBeGreaterThanOrEqual(5);
+    expect(current.length).toBeGreaterThanOrEqual(3);
+    expect(upcoming.length).toBeGreaterThanOrEqual(3);
+    for (const post of upcoming)
+      expect((Date.parse(post.effectiveFrom) - now) / 86_400_000, post.slug).toBeLessThan(10);
+    for (const category of [
+      'gia-vat-tu',
+      'lich-cup-dien-nuoc',
+      'chinh-sach-ho-tro',
+      'thoi-tiet-sau-benh',
+    ])
+      expect(
+        windowed.filter((p) => p.category === category).length,
+        category,
+      ).toBeGreaterThanOrEqual(3);
+    // Ghim 2–3 tin đang áp dụng hoặc sắp diễn ra.
+    const pinned = all.filter((post) => post.pinned);
+    expect(pinned.length).toBeGreaterThanOrEqual(2);
+    expect(pinned.length).toBeLessThanOrEqual(3);
+    for (const post of pinned) expect(post.expired, post.slug).toBe(false);
+    expect(all.slice(0, pinned.length).every((post) => post.pinned)).toBe(true);
+
+    // Bài kể chuyện (không cửa sổ) đủ 4–8 đoạn; thông báo ngắn gọn; mọi bài có ảnh bìa.
+    const stories = all.filter((post) => !post.effectiveTo && post.category === 'thong-bao-chung');
+    expect(stories.length).toBeGreaterThanOrEqual(10);
+    for (const post of stories) {
+      const detail = await (await fetch(`${url}/api/news/${post.slug}`)).json();
+      const paragraphs = detail.body.split('\n\n').length;
+      expect(paragraphs, post.slug).toBeGreaterThanOrEqual(4);
+      expect(paragraphs, post.slug).toBeLessThanOrEqual(8);
+    }
+    for (const post of all) expect(post.images, post.slug).toHaveLength(1);
+    const covers = all.map((post) => post.images[0].alt);
+    expect(new Set(covers.slice(0, 24)).size, 'hai trang đầu không lặp ảnh bìa').toBe(24);
+    expect(new Set(covers).size).toBe(covers.length);
+  }, 60_000);
+
+  it('không lộ nhãn seed trong API công khai và có đủ tin ở năm chuyên mục', async () => {
     const read = async (path) => {
       const response = await fetch(url + path);
       expect(response.status, path).toBe(200);
@@ -358,13 +597,13 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
       'thong-bao-chung',
     ]) {
       const data = await read(`/api/news?category=${category}`);
-      expect(data.total, category).toBeGreaterThanOrEqual(2);
+      expect(data.total, category).toBeGreaterThanOrEqual(6);
       for (const item of data.items) {
         const post = await read(`/api/news/${item.slug}`);
         const age =
           (Date.parse(`${FIXED_DATE}T10:00:00Z`) - Date.parse(post.publishedAt)) / 86_400_000;
         expect(age).toBeGreaterThanOrEqual(0);
-        expect(age).toBeLessThan(56);
+        expect(age).toBeLessThan(125); // TK-26: tin trải trên bốn tháng gần nhất.
       }
     }
   }, 60_000);

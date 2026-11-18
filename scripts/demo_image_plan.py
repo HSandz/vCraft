@@ -190,7 +190,7 @@ def image_plan():
     ]
     for key, title, detail in scenes:
         add(f"scene-{key}", title, "scene", detail)
-    return result + redesign_plan()
+    return result + redesign_plan() + news_plan()
 
 
 STYLE_V2 = (
@@ -263,4 +263,71 @@ def redesign_plan():
             continue
         add(f"{key}-stage-harvest", f"Thu hoạch {name.lower()}", "stage", HAND_TASKS[index].replace("Tying", "Harvesting and tying").replace("Gathering", "Harvesting and gathering").replace("Gently pulling", "Harvesting by gently pulling").replace("loosely to a bamboo support stake", "after cutting with secateurs") + ". Correct harvest practice, freshly cut stems, no artificial light, no other species.", category=index, stage="harvest")
     assert len(result) == 47
+    return result
+
+
+def news_plan():
+    """16 ảnh bìa riêng cho tin tức (TK-26); nối sau 175 ảnh trước, không sửa prompt cũ.
+
+    Không có người trong khung, không chữ; đèn chiếu sáng chỉ xuất hiện (và chỉ ở dạng tắt)
+    trên ruộng cúc theo quy tắc §8.2.
+    """
+    result = []
+
+    def add(key, title, light, composition, detail):
+        result.append(dict(
+            id=f"news-{key}", title=title, role="scene", category=None, variant=None, stage=None,
+            size="1536x1024", set="seed",
+            prompt=STYLE_V2 + LIGHTING[light] + COMPOSITION.get(composition, "") + detail +
+            " Output a horizontal 3:2 landscape photograph, 1536 by 1024 pixels, not widescreen 16:9."))
+
+    add("pump", "Máy bơm nước ở đầu ruộng hoa", "mist", "",
+        "A small electric water pump with a black hose lying at the edge of a flat flower field, "
+        "wet dark soil, rows of young green chrysanthemum plants behind, no people, no text on the pump.")
+    add("dark-rows", "Ruộng cúc lúc mất điện", "dusk", "",
+        "Rows of green chrysanthemum plants at dusk with unlit crop-control bulbs hanging on wires, "
+        "a plain wooden pole in the distance, the field dim and quiet, no glowing lights, no people.")
+    add("sacks", "Bao phân và giá thể trong kho", "dusk", "",
+        "Stacked plain unprinted woven sacks of fertilizer and compressed coconut-fibre substrate "
+        "blocks in a simple brick farm shed, a metal scoop on top, soft daylight from the doorway, no labels.")
+    add("cold-covers", "Che phủ luống ngày rét", "mist", "",
+        "Rows of flower beds partly covered with white translucent nylon sheets held by bamboo hoops "
+        "on a cold misty morning, bare earthen path, flat fields, no people.")
+    add("rain-net-house", "Nhà lưới sau cơn mưa", "dusk", "",
+        "Inside a bamboo and galvanized net house after heavy rain, puddles on the aisle, water "
+        "dripping from the translucent roof, rows of flowers inside, no people.")
+    add("shade-seedlings", "Lưới che nắng cho cây giống", "mist", "",
+        "Black propagation trays of small seedlings under a green shade net on bamboo posts, "
+        "strong morning sun filtered through the net, a watering can nearby, no flowers open.")
+    add("leaf-spot", "Lá cúc bị đốm", "mist", "macro",
+        "A chrysanthemum leaf with a few small brown spots beside healthy green leaves, "
+        "shallow depth of field, realistic plant disease symptom, no insects magnified.")
+    add("sticky-traps", "Bẫy dính vàng giữa luống", "mist", "",
+        "Yellow sticky insect traps hanging at canopy height between rows of green chrysanthemum "
+        "plants in a net house, a few small insects stuck on the traps, no text on the traps.")
+    add("sprayer", "Bình phun và đồ bảo hộ", "dusk", "hands",
+        "Gloved hands holding a plain knapsack hand sprayer nozzle over a wooden bench beside a "
+        "folded cloth face mask and rubber boots, no labels, no brand names, no chemicals visible.")
+    add("kraft-rolls", "Cuộn giấy kraft và dây buộc", "mist", "",
+        "Rolls of plain unprinted kraft paper, a ball of natural twine and sharp scissors on a "
+        "wooden packing bench at a flower farm, a few freshly cut stems at the edge, no printing.")
+    add("seed-trays", "Khay ươm xếp chồng", "mist", "",
+        "Stacks of clean black propagation trays beside a bench of tiny green seedlings in a "
+        "modest nursery, bamboo frame and netting overhead, no flowers.")
+    add("village-lane", "Lối nhỏ trong làng sáng sớm", "mist", "",
+        "A narrow concrete village lane at dawn between low brick walls and flower beds, a bicycle "
+        "leaning on a wall with baskets of paper-wrapped flowers, flat countryside, no people, no signs.")
+    add("mesh-repair", "Vá lưới nhà lưới", "mist", "hands",
+        "Gloved hands tying a torn section of white mesh netting to a bamboo frame with plastic "
+        "ties, practical repair work in a net house, no faces, no lettering.")
+    add("weighing", "Cân bó hoa trước khi giao", "mist", "hands",
+        "Hands holding a bundle of paper-wrapped yellow chrysanthemums on a plain hanging spring "
+        "scale with a blank dial, wooden sorting table behind, no readable numbers or text.")
+    add("water-channel", "Rãnh nước giữa các luống", "mist", "",
+        "A narrow earthen irrigation channel with clear water flowing between raised flower beds "
+        "in the early morning, planks as small gates, flat fields to the horizon, no people.")
+    add("soil-test", "Nắm đất sau khi làm luống", "mist", "hands",
+        "A gloved hand holding a handful of dark crumbly soil above a freshly prepared bed with a "
+        "small hand trowel beside, close view, no faces, no packaging.")
+    assert len(result) == 16
     return result

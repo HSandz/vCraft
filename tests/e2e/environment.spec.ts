@@ -287,10 +287,10 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   await expect(
     page.locator('main details').filter({ hasText: 'Ảnh nhận diện và tĩnh vật' }).locator('li'),
   ).toHaveCount(19);
-  await page.getByText('Ảnh dùng trong dữ liệu: 156 ảnh', { exact: true }).click();
+  await page.getByText('Ảnh dùng trong dữ liệu: 172 ảnh', { exact: true }).click();
   await expect(
     page.locator('main details').filter({ hasText: 'Ảnh dùng trong dữ liệu' }).locator('li'),
-  ).toHaveCount(156);
+  ).toHaveCount(172);
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/ban-do');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');

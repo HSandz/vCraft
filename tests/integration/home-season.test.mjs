@@ -261,4 +261,43 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       a2.batch.code,
     ]);
   });
+
+  it('TK-28: lứa nổi bật chỉ gồm lứa đang lớn/sắp thu và lứa đã thu trong 30 ngày gần nhất', async () => {
+    const admin = await adminClient(ctx);
+    ctx.clock.set(new Date('2026-11-16T18:00:00Z'));
+    await ctx.database
+      .getRepository(Product)
+      .createQueryBuilder()
+      .update()
+      .set({ status: 'hidden' })
+      .execute();
+    const [growing, recent, stale, boundary] = [
+      await makeArtisan(ctx, admin),
+      await makeArtisan(ctx, admin),
+      await makeArtisan(ctx, admin),
+      await makeArtisan(ctx, admin),
+    ];
+    const t0 = ctx.clock.now().getTime();
+    const setup = async (artisan, harvestOffset, publishedAt) => {
+      await product.update(artisan.product.id, { status: 'visible', seasonMonths: [1] });
+      await batches.update(artisan.batch.id, {
+        startDate: day(ctx.clock, -120),
+        expectedHarvestOn: day(ctx.clock, harvestOffset),
+        publishedAt: new Date(t0 + publishedAt),
+      });
+    };
+    // Lứa cũ (đã thu 31 ngày trước) mới công bố nhất nhưng phải bị loại.
+    await setup(stale, -31, 40_000);
+    await setup(boundary, -30, 30_000);
+    await setup(recent, -12, 20_000);
+    await setup(growing, 25, 10_000);
+    const codes = (await publicClient.get('/api/home')).body.batches.map((b) => b.code);
+    expect(codes).toEqual([boundary.batch.code, recent.batch.code, growing.batch.code]);
+    expect(codes).not.toContain(stale.batch.code);
+    // Sang ngày hôm sau, lứa biên 30 ngày rời cửa sổ.
+    ctx.clock.set(new Date('2026-11-17T17:00:00Z'));
+    const next = (await publicClient.get('/api/home')).body.batches.map((b) => b.code);
+    expect(next).toEqual([recent.batch.code, growing.batch.code]);
+    ctx.clock.set(new Date('2026-11-16T18:00:00Z'));
+  });
 });

@@ -222,21 +222,32 @@ export class CatalogService {
     };
   }
 
+  /**
+   * TK-10, TK-28: ba lứa nổi bật là cắt cành hoặc bó đã công bố, khác sản phẩm và nhà vườn. Chỉ lấy lứa
+   * đã bắt đầu và còn đang lớn, sắp thu (hoặc chưa có ngày thu), hoặc đã thu trong 30 ngày gần nhất.
+   */
   private async homeBatches(seasonProductIds: string[], now: Date): Promise<Batch[]> {
-    const candidates = await this.batches
-      .createQueryBuilder('b')
-      .innerJoin(Product, 'pr', 'pr.id = b.productId')
-      .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
-      .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
-      .where("b.status = 'published'")
-      .andWhere("pr.form IN ('cut', 'arrangement')")
-      .andWhere("pr.status = 'visible'")
-      .andWhere('pr.artisanId = ap.id')
-      .andWhere("ac.status = 'active'")
-      .andWhere('ap.publicReady = :ready', { ready: true })
-      .orderBy('b.publishedAt', 'DESC', 'NULLS LAST')
-      .addOrderBy('b.code', 'ASC')
-      .getMany();
+    const today = vnDate(now);
+    const oldest = addDays(today, -30);
+    const candidates = (
+      await this.batches
+        .createQueryBuilder('b')
+        .innerJoin(Product, 'pr', 'pr.id = b.productId')
+        .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
+        .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+        .where("b.status = 'published'")
+        .andWhere("pr.form IN ('cut', 'arrangement')")
+        .andWhere("pr.status = 'visible'")
+        .andWhere('pr.artisanId = ap.id')
+        .andWhere("ac.status = 'active'")
+        .andWhere('ap.publicReady = :ready', { ready: true })
+        .orderBy('b.publishedAt', 'DESC', 'NULLS LAST')
+        .addOrderBy('b.code', 'ASC')
+        .getMany()
+    ).filter(
+      (b) =>
+        b.startDate <= today && (b.expectedHarvestOn === null || b.expectedHarvestOn >= oldest),
+    );
     const seasonal = new Set(seasonProductIds);
     // Sort ổn định để giữ thứ tự ngày công bố trong mỗi nhóm ưu tiên.
     candidates.sort(
@@ -252,7 +263,6 @@ export class CatalogService {
       picked.push(batch);
       if (picked.length === 3) break;
     }
-    const today = vnDate(now);
     const ongoing = (b: Batch) =>
       b.startDate <= today && b.expectedHarvestOn !== null && b.expectedHarvestOn >= today;
     if (picked.length > 1 && !picked.some(ongoing)) {
