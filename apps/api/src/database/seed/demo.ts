@@ -426,6 +426,9 @@ export async function seedDemo(
   products[0]!.referencePrice = 4500;
   products[0]!.featured = true;
   const savedProducts = await productRepo.save(products, { chunk: 50 });
+  await dataSource
+    .getRepository(ApplicationMetadata)
+    .save(savedProducts.map(({ id }) => ({ key: `seed:product:${id}`, value: '1' })));
   log(`Đã tạo ${savedProducts.length} sản phẩm hoa`);
 
   await dataSource.transaction(async (manager) => {

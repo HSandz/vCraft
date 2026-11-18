@@ -270,3 +270,7 @@ Kiểm tra lát 3:
 - `python scripts/check_repository.py`: qua; `python scripts/verify_demo_images.py`: qua 175 ảnh/hash/pixel/nguồn/CC0; `python -m unittest discover -s scripts/tests -v`: 14 ca qua. Không sửa công cụ kiểm tra trong lát 3.
 
 Lighthouse mobile/LCP/CLS để lát 7, chưa chạy hoặc tuyên bố đạt ở checkpoint. Font mới dưới 90 kB, hero ngang 169.800 byte dưới 250 kB. Bằng chứng này không hoàn tất UI-01/UI-02 hoặc nghiệm thu tạo → in → quét.
+
+### Cập nhật dữ liệu seed v5
+
+Sao lưu CSDL phát triển và thư mục `uploads/` rồi chạy `npm run db:seed -- --enrich-demo`. Marker `demo-redesign-content-v5` áp dụng nội dung một lần. Trong lượt chuyển đổi, dấu ảnh từ bản trước và dấu bản ghi mới xác định sản phẩm seed thuộc tài khoản có tên miền `@demo.vbloom.example`. Một số slug và mã QR của dữ liệu trình diễn đổi. Lô có ghi chép do người dùng tạo giữ nguyên. Kiểm kê dữ liệu sau khi nạp qua `/api/home`, `/api/products`, `/api/artisans`, `/api/trace/:code` và `/api/news`.

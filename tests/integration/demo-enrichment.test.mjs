@@ -62,7 +62,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     if (directory) await rm(directory, { recursive: true, force: true });
   });
 
-  it('đủ 11 nhóm, 344 sản phẩm, ảnh đúng dạng; giữ QR, ngày D-1, tên D-2/TK-08, ảnh không lặp D-5 và bảo vệ mốc người dùng', async () => {
+  it('đủ 11 nhóm, dữ liệu gọn theo vườn, mã theo tháng bắt đầu, ảnh theo dạng, ngày hợp mùa và bảo vệ mốc người dùng', async () => {
     // Tạo một mốc do người dùng ghi trên lô demo (bảo đảm ngày khớp đồng hồ cố định).
     const guardedCode = before.find((b) => b.code.endsWith('-0002')).code;
     await database.query(
@@ -115,10 +115,26 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
       const result = await (await fetch(`${url}/api/products?category=${category.slug}`)).json();
       expect(result.total, category.name).toBeGreaterThan(0);
     }
-    expect(Number((await database.query('SELECT count(*) FROM products'))[0].count)).toBe(344);
-    expect(Number((await database.query('SELECT count(*) FROM news_posts'))[0].count)).toBe(27);
-    const after = await database.query('SELECT id, code FROM batches');
-    expect(after).toEqual(expect.arrayContaining(before));
+    const stock = await database.query(`
+      SELECT a.slug, count(*)::int AS total,
+        count(*) FILTER (WHERE p."categoryId" = a."mainCategoryId")::int AS main
+      FROM artisan_profiles a JOIN products p ON p."artisanId" = a.id
+      GROUP BY a.id
+    `);
+    expect(stock).toHaveLength(15);
+    for (const garden of stock) {
+      expect(garden.total, garden.slug).toBeGreaterThanOrEqual(8);
+      expect(garden.total, garden.slug).toBeLessThanOrEqual(12);
+      expect(garden.main / garden.total, garden.slug).toBeGreaterThanOrEqual(0.8);
+    }
+    const after = await database.query(
+      `SELECT id, code, to_char("startDate", 'YYMM') AS stamp FROM batches`,
+    );
+    const codes = new Set(after.map((batch) => batch.code));
+    expect(codes.size).toBe(after.length);
+    for (const batch of after.filter((batch) => batch.code !== guardedCode)) {
+      expect(batch.code).toMatch(new RegExp(`^TT-${batch.stamp}-[0-9]{4}$`));
+    }
     const guardedAfter = {
       batch: (
         await database.query(
@@ -222,7 +238,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
 
     const renamed = await database.query(
       `SELECT b.name, extract(month FROM b."expectedHarvestOn")::int || '/' || extract(year FROM b."expectedHarvestOn")::int AS month
-       FROM products p JOIN batches b ON b."productId"=p.id WHERE p.slug='demo-violet-bich-01'`,
+       FROM products p JOIN batches b ON b."productId"=p.id WHERE p.slug LIKE '%-violet-co-bich' AND b.name LIKE '% lứa tháng %' LIMIT 1`,
     );
     expect(renamed[0].name).toMatch(/lứa tháng \d{1,2}\/\d{4}$/);
     expect(renamed[0].name).toContain(renamed[0].month);
@@ -230,7 +246,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     // D-4: câu chuyện lứa dùng ngày Việt Nam, giữ chữ hoa giống hoa.
     const lyStory = (
       await database.query(
-        `SELECT b.story FROM batches b JOIN products p ON p.id = b."productId" WHERE p.slug = 'demo-ly-huong-12'`,
+        `SELECT b.story FROM batches b JOIN products p ON p.id = b."productId" WHERE p.slug LIKE '%-ly-nha-luoi-huong' AND b.story LIKE '%Ly Sorbonne hồng%' LIMIT 1`,
       )
     )[0].story;
     expect(lyStory).toContain('Ly Sorbonne hồng');
@@ -249,18 +265,19 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     );
     expect(dupMilestoneImages).toEqual([]);
 
-    // Kiểm tra một lứa đã thu đầy đủ có 7 mô tả khác nhau; mọi lứa TT-DEMO đều có >= 1 mốc.
+    // Kiểm tra một lứa đã thu đầy đủ có 7 mô tả khác nhau; mọi lứa seed đều có ít nhất một mốc.
     const journal = await database.query(
       `SELECT m.description FROM milestones m JOIN batches b ON b.id=m."batchId"
-       WHERE b.code LIKE 'TT-DEMO-%' AND b."expectedHarvestOn" <= ($1::date - 5)
-         AND b.id = (SELECT id FROM batches WHERE code LIKE 'TT-DEMO-%' AND "expectedHarvestOn" <= ($1::date - 5) ORDER BY code LIMIT 1)
+       WHERE b.id = (SELECT id FROM batches WHERE status = 'published'
+          AND code <> $2 AND "expectedHarvestOn" <= ($1::date - 5)
+          AND "expectedUnit" = 'canh' ORDER BY code LIMIT 1)
        ORDER BY m."doneOn"`,
-      [FIXED_DATE],
+      [FIXED_DATE, guardedCode],
     );
     expect(new Set(journal.map((m) => m.description)).size).toBe(7);
     expect(journal.every((m) => !m.description.includes('phục vụ demo'))).toBe(true);
     const orphan = await database.query(
-      'SELECT b.code FROM batches b LEFT JOIN milestones m ON m."batchId" = b.id WHERE b.code LIKE \'TT-DEMO-%\' GROUP BY b.code HAVING count(m.id) < 1',
+      'SELECT b.code FROM batches b LEFT JOIN milestones m ON m."batchId" = b.id WHERE b.name LIKE \'% lứa tháng %\' GROUP BY b.code HAVING count(m.id) < 1',
     );
     expect(orphan).toEqual([]);
 
@@ -292,12 +309,65 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     );
     expect(alwaysOpen).toEqual([]);
     const media = await database.query(
-      "SELECT id FROM media_files WHERE alt LIKE '%AI Sunburst%' LIMIT 1",
+      "SELECT id FROM media_files WHERE alt LIKE 'Đôi tay chăm%' LIMIT 1",
     );
     const response = await fetch(`${url}/api/media/${media[0].id}/thumb`);
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('image/webp');
+    const created = await farmer.post('/api/my/batches', {
+      productId: (
+        await database.query('SELECT "productId" FROM batches WHERE id = $1', [guardedRow.id])
+      )[0].productId,
+      name: 'Lứa nhập từ vườn',
+      startDate: FIXED_DATE,
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.code).toMatch(/^TT-2611-[0-9]{4}$/);
+    expect(codes.has(created.body.code)).toBe(false);
   }, 180_000);
+
+  it('không lộ nhãn seed trong API công khai và có tin mới ở đủ năm chuyên mục', async () => {
+    const read = async (path) => {
+      const response = await fetch(url + path);
+      expect(response.status, path).toBe(200);
+      const body = await response.json();
+      expect(JSON.stringify(body), path).not.toMatch(/minh họa|demo|ví dụ/i);
+      return body;
+    };
+    const scan = async (resource, detail) => {
+      for (let page = 1; ; page++) {
+        const data = await read(`/api/${resource}?page=${page}&pageSize=10`);
+        for (const item of data.items) await detail(item);
+        if (page * 10 >= data.total) break;
+      }
+    };
+    await read('/api/home');
+    await scan('products', async (item) => {
+      const product = await read(`/api/products/${item.slug}`);
+      for (const batch of product.batches) await read(`/api/trace/${batch.code}`);
+    });
+    await scan('artisans', async (item) => {
+      const artisan = await read(`/api/artisans/${item.slug}`);
+      if (artisan.phone) expect(artisan.phone).toMatch(/^09xx xxx [0-9]{3}$/);
+    });
+    for (const category of [
+      'gia-vat-tu',
+      'lich-cup-dien-nuoc',
+      'chinh-sach-ho-tro',
+      'thoi-tiet-sau-benh',
+      'thong-bao-chung',
+    ]) {
+      const data = await read(`/api/news?category=${category}`);
+      expect(data.total, category).toBeGreaterThanOrEqual(2);
+      for (const item of data.items) {
+        const post = await read(`/api/news/${item.slug}`);
+        const age =
+          (Date.parse(`${FIXED_DATE}T10:00:00Z`) - Date.parse(post.publishedAt)) / 86_400_000;
+        expect(age).toBeGreaterThanOrEqual(0);
+        expect(age).toBeLessThan(56);
+      }
+    }
+  }, 60_000);
 
   it('chạy lại không nhân bản dữ liệu, không đổi UUID ảnh, không chạm sản phẩm người dùng', async () => {
     const owner = (

@@ -95,3 +95,7 @@ Khách nhập mã trong tem trên `/tra-cuu`. API tạo mã thật dạng `TT-YY
 ## Tiêu đề và khoảng đệm tem (lát 7)
 
 Tiêu đề thẻ trình duyệt theo tên lứa hoặc lỗi truy xuất. Tem lớn và tem in bẻ dòng tên nhà vườn trong một khung hẹp để giữ khoảng cách tới mép tròn. Khung tải dành đủ chiều cao cho phần mở đầu, tránh đẩy footer đang hiện khỏi khung nhìn khi API trả nhật ký.
+
+### Mã lô seed vòng sửa 3
+
+Seed v5 dùng mã `TT-YYMM-NNNN` với `YYMM` theo ngày bắt đầu. Seed kiểm tra mã đã dùng trong CSDL trước khi lưu. API tạo lô tiếp tục tự chọn hậu tố số chưa dùng, CSDL giữ ràng buộc duy nhất cho cả hai nguồn. Lô có mốc do người dùng ghi giữ nguyên kể cả khi có mã cũ. Ô tra cứu tiếp tục nhận tiền tố cũ `TT-DEMO-` nếu vẫn có bản ghi tương ứng.
