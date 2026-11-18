@@ -55,3 +55,7 @@ Tin ghim đầu danh sách dùng ảnh 3:2 cạnh tiêu đề lớn. Các tin kh
 Nhãn “Nội dung minh họa” xuất hiện một lần trên danh sách demo và một lần dưới tiêu đề bài demo. Dòng xác định nội dung minh họa vẫn được lưu trong CSDL. Frontend bỏ đúng dòng tiền tố khi trình bày và lấy câu đầu bằng phân đoạn câu tiếng Việt. Khi API danh sách cắt ngay trong câu đầu, frontend dùng endpoint chi tiết hiện có để lấy trọn câu và dùng lại cache nếu khách mở bài. Cả phần xem trước và bài tin vẫn render bằng văn bản.
 
 Tiêu đề thẻ trình duyệt là “Chuyện làng hoa” ở danh sách và tiêu đề bài ở trang chi tiết.
+
+### Tin seed vòng sửa 3
+
+Seed trải ngày đăng trong tám tuần, giữ trạng thái công khai hoặc nội bộ và bổ sung hai tin công khai cho mỗi chuyên mục giá vật tư và điện nước. Bài ghi tên Ban quản lý làng hoa Tây Tựu trên trang chi tiết. Bài về điện, nước và hỗ trợ mô tả việc chuẩn bị của nhà vườn bằng nội dung hư cấu. Seed đổi slug tin cũ lấy tên bài, giữ trường đọc hiện có.

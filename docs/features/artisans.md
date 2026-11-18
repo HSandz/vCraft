@@ -71,3 +71,7 @@ Danh sách dùng chung thanh tìm và chip loại hoa với danh mục. Thẻ d�
 [Chi tiết](../../apps/web/src/features/artisans/pages.tsx) dùng ảnh vườn đầu tiên cho phần mở đầu. Nếu đoạn đầu câu chuyện là một câu trích có dấu ngoặc kép, giao diện tách đoạn đó ra để đọc trước phần còn lại. Khung tham quan hiển thị trạng thái theo giờ Việt Nam, giờ hôm nay, lịch tuần, trải nghiệm, phí, số điện thoại công khai và liên kết tới ghim khi có tọa độ. Lưới hoa dùng `GET /api/products?artisan=…` với phân trang và nhãn mùa theo TK-16. Mục “Lứa đang theo dõi” chưa triển khai vì `GET /api/artisans/:slug` không trả lô.
 
 Tiêu đề thẻ trình duyệt là “Nhà vườn” ở danh sách và tên vườn từ API ở hồ sơ.
+
+### Lịch và liên hệ của hồ sơ seed
+
+Seed v5 cập nhật câu chuyện, lịch theo từng ngày và lý do tạm nghỉ trên các hồ sơ thuộc tài khoản seed. Lịch đọc vẫn dùng một khoảng giờ mỗi ngày. Khách xem số dạng `09xx xxx 123` qua trường `phone` hiện có của API hồ sơ seed. Giao diện hiển thị chuỗi che số dưới dạng chữ, còn số gọi được giữ liên kết điện thoại.

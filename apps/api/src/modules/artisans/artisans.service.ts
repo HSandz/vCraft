@@ -501,7 +501,12 @@ export class ArtisansService {
       story: profile.story,
       foundedYear: profile.foundedYear,
       generations: profile.generations,
-      phone: profile.showPhone ? account.phone : null,
+      phone:
+        profile.showPhone && account.phone
+          ? account.email.endsWith('@demo.vbloom.example')
+            ? `09xx xxx ${account.phone.slice(-3)}`
+            : account.phone
+          : null,
       mainCategory: category ? { slug: category.slug, name: category.name } : null,
       avatar: avatar.get(profile.id)?.[0] ?? null,
       gardenPhotos: garden.get(profile.id) ?? [],

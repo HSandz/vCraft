@@ -8,7 +8,7 @@ import {
 } from 'typeorm';
 
 export type ProductForm = 'cut' | 'pot' | 'seedling' | 'arrangement';
-export type ProductUnit = 'canh' | 'bo' | 'chau' | 'lang';
+export type ProductUnit = 'canh' | 'bo' | 'chau' | 'lang' | 'cay';
 export type ProductStatus = 'draft' | 'visible' | 'hidden';
 
 @Entity('flower_categories')

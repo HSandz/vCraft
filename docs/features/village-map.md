@@ -59,3 +59,7 @@ Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 
 Tiêu đề thẻ trình duyệt là “Bản đồ làng hoa · vBloom”.
+
+### Địa danh và vị trí seed vòng sửa 3
+
+Giữ tên địa danh và tọa độ có sẵn trong seed khi các truy vấn kiểm chứng không thành công. Thôn Tây Tựu, Thôn Thượng, Xóm Hạ, Xóm Giữa và các ghim hiện tại **cần xác minh vị trí** trước khi dùng làm chỉ đường. Đã thử [Nominatim](https://nominatim.openstreetmap.org/ui/search.html?q=T%C3%A2y+T%E1%BB%B1u%2C+H%C3%A0+N%E1%BB%99i), [Overpass](https://overpass-api.de/) và [API OpenStreetMap](https://www.openstreetmap.org/api/0.6/map?bbox=105.72,21.05,105.73,21.06).

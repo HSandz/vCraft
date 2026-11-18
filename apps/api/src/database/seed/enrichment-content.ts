@@ -75,7 +75,7 @@ export const EXTRA_ARTISANS = [
 ] as const;
 
 export const CARE_NOTES = [
-  'Cúc được theo dõi chiều cao và độ đồng đều của nụ; lưới đỡ giúp cành thẳng. Lịch thắp đèn là thông tin minh họa, không thay hướng dẫn kỹ thuật theo giống.',
+  'Cúc được theo dõi chiều cao và độ đồng đều của nụ; lưới đỡ giúp cành thẳng.',
   'Hồng được tỉa cành và kiểm tra lá định kỳ. Hoa cắt lúc sáng sớm, bỏ lá sát gốc và đặt vào nước sạch trước khi vận chuyển.',
   'Ly trồng trong khu thoát nước tốt, có lưới đỡ cành; nụ chưa nở được bảo vệ khi phân loại và đóng thùng.',
   'Đồng tiền được giữ cổ rễ thông thoáng, tưới sát gốc; cuống hoa được chọn theo độ thẳng và độ nở trước khi bó.',
@@ -243,6 +243,34 @@ export const EXTRA_NEWS = [
     'internal',
     'stage-dispatch',
     'Số cành mỗi bó, chiều dài cành và cách giữ ẩm nên được thống nhất ngay khi trao đổi nhu cầu. Khác quy cách có thể dẫn tới chào giá khó so sánh.\n\nKhi lập phương án, BQL đối chiếu số lượng, đơn vị, thời hạn và khả năng của từng hộ, không chỉ nhìn đơn giá.\n\nNội dung minh họa không tạo thêm chức năng thanh toán hay đặt mua vật tư trong ứng dụng.',
+  ],
+  [
+    'So sánh giá giấy gói theo cuộn',
+    'gia-vat-tu',
+    'public',
+    'stage-packing',
+    'Khi hỏi giá giấy gói, ghi khổ giấy và chiều dài cuộn. Các hộ nên tính cả số lớp gói mỗi bó và chi phí giao trước khi so sánh.',
+  ],
+  [
+    'Chọn khay ươm cho lứa mới',
+    'gia-vat-tu',
+    'public',
+    'stage-soil',
+    'Khay dùng lại cần còn nguyên lỗ thoát nước và dễ rửa. Khi hỏi giá, đối chiếu số lỗ, độ sâu mỗi bầu và số khay trong một kiện.',
+  ],
+  [
+    'Kiểm tra đầu tưới trước ca bảo dưỡng',
+    'lich-cup-dien-nuoc',
+    'public',
+    'stage-watering',
+    'Các nhóm dùng chung đường nước nên thử đầu tưới vào đầu buổi, đánh dấu đoạn cần thông rửa và thống nhất giờ bảo dưỡng để bố trí tưới bù.',
+  ],
+  [
+    'Bố trí nước dự phòng cho lứa đang chăm',
+    'lich-cup-dien-nuoc',
+    'public',
+    'stage-netting',
+    'Kiểm tra lượng nước trong bể trước ngày sửa đường ống. Ưu tiên các luống mới xuống giống và lên lịch tưới cho từng dãy.',
   ],
 ] as const;
 

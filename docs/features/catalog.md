@@ -106,3 +106,7 @@ Trên trang chi tiết, giá và đơn vị nằm cùng dòng. Lịch 12 ô đá
 Trang chủ, danh mục, chi tiết và nguồn ảnh có tiêu đề thẻ trình duyệt riêng. Phần `<head>` nạp trước hai phông đọc chính. Thanh chip phân loại dành sẵn chiều cao trong lúc chờ API.
 
 Truy vấn trang chủ giữ ứng viên đã công bố thuộc nhóm cắt cành hoặc bó/lẵng, ưu tiên sản phẩm ngoài dải sắc hoa. Khi các lô đã chọn chưa có lứa đang lớn hoặc sắp thu, truy vấn ưu tiên bổ sung một lứa đã bắt đầu và còn ngày thu theo giờ Việt Nam. Thay lô cùng nhà vườn nếu đã xuất hiện trong dải để giữ các vườn và sản phẩm khác nhau. Ảnh thẻ lấy từ mốc gần nhất có ảnh theo TK-15. API giữ cấu trúc cũ.
+
+### Danh mục seed vòng sửa 3
+
+Seed v5 chọn 8–12 quy cách ở mỗi nhà vườn và ưu tiên loại hoa chính. Mỗi quy cách có giá và đơn vị riêng. Sản phẩm dư được dọn cùng lô và ảnh seed, ngoại trừ bản ghi liên quan đơn hàng, lô do người dùng tạo, lô có ghi chép người dùng hoặc ảnh do người dùng tải. Phản hồi `GET /api/products` giữ cấu trúc hiện có. Đơn vị `cay` dùng cho giá cây giống trong dữ liệu seed.

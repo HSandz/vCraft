@@ -17,3 +17,7 @@ Backend đã có (MED-01); frontend upload chưa triển khai lại. Chủ đố
 ## Ảnh minh họa AI trong demo
 
 128 ảnh Sunburst đi qua chính ImageProcessor/MediaService/ImageStore để tạo thumb/large; không hotlink hoặc thêm nguồn CSP. [Manifest](../../apps/api/seed-assets/generated/manifest.json) ghi prompt, model, kích thước thực và hash; quyền có thể cấp được dành theo [CC0](../../apps/api/seed-assets/generated/LICENSE.txt). Ảnh AI không thay giấy tờ/chứng nhận thật. Công cụ chỉ thay ảnh seed có uploaderId null, giữ ảnh do tài khoản tải lên, xóa file cũ sau commit nhóm ảnh; giới hạn nguyên tử CSDL/ổ đĩa vẫn còn. Xem [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+
+### Văn bản thay thế trên ảnh seed
+
+Trình nạp ảnh dùng tiêu đề mô tả nội dung làm `alt`. Giá trị cũ cùng nguồn được sửa tại chỗ theo dấu băm, giữ UUID ảnh. Thông tin nguồn và quyền ảnh vẫn nằm trong manifest và trên trang nguồn ảnh.

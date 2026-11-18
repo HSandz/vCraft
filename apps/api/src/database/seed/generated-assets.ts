@@ -126,7 +126,8 @@ export class DemoImages {
       order: { position: 'ASC' },
     });
     if (current.some((file) => file.uploaderId !== null)) return;
-    const alt = (asset: GeneratedAsset) => `${asset.title}, ảnh minh họa AI Sunburst`.slice(0, 200);
+    const alt = (asset: GeneratedAsset) =>
+      asset.title.replace(/(?: tại vườn)? minh họa$/iu, '').slice(0, 200);
     // Hash dùng để đối chiếu nguồn, không đưa vào alt/chú thích mà khách đọc.
     const marker = {
       key: `ai:${type}:${id}`,

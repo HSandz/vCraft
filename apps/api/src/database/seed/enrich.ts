@@ -11,13 +11,15 @@ import { slugify } from '../../modules/artisans/profile-rules.js';
 import { FlowerCategory, Product } from '../../modules/catalog/catalog.entities.js';
 import type { ProductForm } from '../../modules/catalog/catalog.entities.js';
 import { NewsPost } from '../../modules/community/news.entity.js';
+import { AllocationBatch } from '../../modules/orders/order.entities.js';
+import { ImageStore } from '../../modules/media/image-store.js';
 import { MediaFile } from '../../modules/media/media.entity.js';
 import { MediaService } from '../../modules/media/media.service.js';
 import { Batch, Milestone } from '../../modules/traceability/traceability.entities.js';
 import type { BatchStatus } from '../../modules/traceability/traceability.entities.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { CATEGORY_NAMES } from './base.js';
-import { ARTISANS } from './content.js';
+import { ARTISANS, NEWS_SEED } from './content.js';
 import {
   CARE_NOTES,
   EXTRA_ARTISANS,
@@ -28,10 +30,17 @@ import {
 } from './enrichment-content.js';
 import { DemoImages } from './generated-assets.js';
 import { uniqueDemoProductSpec } from './product-spec.js';
+import {
+  newsBody,
+  originalNewsTitles,
+  profileStory,
+  scheduleFor,
+  seedSale,
+} from './public-content.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
-const CONTENT_MARKER = 'demo-redesign-content-v4';
+const CONTENT_MARKER = 'demo-redesign-content-v5';
 const STAGE_OFFSETS = [0, 3, 18, 40, 65, 73, 78] as const;
 const CATEGORY_KEYS = [
   'cuc',
@@ -57,6 +66,17 @@ const CUC_SUPPORTING: Record<number, string[]> = {
 
 function hashInt(input: string): number {
   return createHash('sha256').update(input).digest().readUInt32BE(0);
+}
+
+function groupById<T>(rows: T[], key: (row: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = key(row);
+    const group = groups.get(id);
+    if (group) group.push(row);
+    else groups.set(id, [row]);
+  }
+  return groups;
 }
 
 /** D-1 (TK-09): trải ngày thu hoạch quanh hôm nay theo băm ổn định của mã lô. */
@@ -190,12 +210,6 @@ export async function enrichDemo(
   const milestones = database.getRepository(Milestone);
   const updateContent = !(await metadata.existsBy({ key: CONTENT_MARKER }));
   const firstRun = !(await metadata.existsBy({ key: MARKER }));
-  const enrichmentSlugs = new Set(
-    EXTRA_ARTISANS.flatMap((seed) =>
-      Array.from({ length: 24 }, (_, n) => `demo-${seed.key}-${String(n + 1).padStart(2, '0')}`),
-    ),
-  );
-
   for (const [index, seed] of EXTRA_ARTISANS.entries()) {
     const email = `${seed.key}@demo.vbloom.example`;
     let account = await accounts.findOneBy({ email });
@@ -252,9 +266,10 @@ export async function enrichDemo(
         }),
       );
     }
+    if (!firstRun || (await metadata.existsBy({ key: `seed:catalog:${profile.id}` }))) continue;
     const flowers = images.forCategory(seed.main, 'flower');
     const forms: ProductForm[] = ['cut', 'cut', 'arrangement', 'pot', 'cut', 'seedling'];
-    for (let n = 0; n < 24; n++) {
+    for (let n = 0; n < 11; n++) {
       const form = forms[n % forms.length]!;
       const flower = flowers[form === 'cut' ? n % flowers.length : 0]!;
       const formName = {
@@ -265,64 +280,54 @@ export async function enrichDemo(
       }[form];
       const name = `${flower.title} ${formName}`;
       const slug = `demo-${seed.key}-${String(n + 1).padStart(2, '0')}`;
-      if (await products.existsBy({ slug })) continue;
-      await products.save(
-        products.create({
-          artisanId: profile.id,
-          slug,
-          name,
-          categoryId: categories[seed.main]!.id,
-          form,
-          description: `${name} tại ${seed.name}. ${CARE_NOTES[seed.main]}\n\n${
-            form === 'seedling'
-              ? 'Cây con trong khay hoặc bầu đất, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận.'
-              : form === 'pot'
-                ? 'Giao nguyên chậu, có giá thể và bộ rễ; quy cách chậu được xác nhận trong chào giá.'
-                : form === 'arrangement'
-                  ? 'Hoa được bó tại vườn, giấy gói mộc; màu và số cành thống nhất khi chào giá.'
-                  : 'Cắt vào sáng sớm, phân loại theo chiều dài và độ nở; giữ gốc ẩm khi vận chuyển.'
-          }\n\nSản phẩm và hình ảnh minh họa cho demo; giá không phải cam kết bán hoặc chứng nhận chất lượng.`,
-          unit: form === 'cut' ? 'canh' : form === 'arrangement' ? 'bo' : 'chau',
-          bundleSize: form === 'arrangement' ? 20 : null,
-          specNote:
-            form === 'cut'
-              ? 'Cành 55–75 cm; độ nở theo thỏa thuận'
-              : form === 'seedling'
-                ? 'Cây con khỏe; một bầu/cây'
+      const existing = await products.findOneBy({ slug, artisanId: profile.id });
+      const product =
+        existing ??
+        (await products.save(
+          products.create({
+            artisanId: profile.id,
+            slug,
+            name,
+            categoryId: categories[seed.main]!.id,
+            form,
+            description: `${name} tại ${seed.name}. ${CARE_NOTES[seed.main]}\n\n${
+              form === 'seedling'
+                ? 'Cây con trong khay hoặc bầu đất, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận.'
                 : form === 'pot'
-                  ? 'Chậu 18–24 cm; nguyên cây'
-                  : 'Bó 20 cành; giấy gói mộc',
-          referencePrice:
-            form === 'cut'
-              ? 3500 + seed.main * 500 + n * 100
-              : form === 'seedling'
-                ? 8000 + n * 300
-                : form === 'pot'
-                  ? 85000 + n * 2000
-                  : 95000 + n * 3000,
-          priceUpdatedAt: now,
-          minWholesaleQty: form === 'cut' ? 200 : form === 'seedling' ? 50 : 10,
-          seasonMonths: productSeasonMonths(seed.main, slug),
-          status: n === 23 ? 'draft' : n === 22 ? 'hidden' : 'visible',
-          featured: n === 0,
-        }),
-      );
+                  ? 'Giao nguyên chậu, có giá thể và bộ rễ; quy cách chậu được xác nhận trong chào giá.'
+                  : form === 'arrangement'
+                    ? 'Hoa được bó tại vườn, giấy gói mộc; màu và số cành thống nhất khi chào giá.'
+                    : 'Cắt vào sáng sớm, phân loại theo chiều dài và độ nở; giữ gốc ẩm khi vận chuyển.'
+            }\n\nSản phẩm và hình ảnh minh họa cho demo; giá không phải cam kết bán hoặc chứng nhận chất lượng.`,
+            unit: form === 'cut' ? 'canh' : form === 'arrangement' ? 'bo' : 'chau',
+            bundleSize: form === 'arrangement' ? 20 : null,
+            specNote:
+              form === 'cut'
+                ? 'Cành 55–75 cm; độ nở theo thỏa thuận'
+                : form === 'seedling'
+                  ? 'Cây con khỏe; một bầu/cây'
+                  : form === 'pot'
+                    ? 'Chậu 18–24 cm; nguyên cây'
+                    : 'Bó 20 cành; giấy gói mộc',
+            referencePrice:
+              form === 'cut'
+                ? 3500 + seed.main * 500 + n * 100
+                : form === 'seedling'
+                  ? 8000 + n * 300
+                  : form === 'pot'
+                    ? 85000 + n * 2000
+                    : 95000 + n * 3000,
+            priceUpdatedAt: now,
+            minWholesaleQty: form === 'cut' ? 200 : form === 'seedling' ? 50 : 10,
+            seasonMonths: productSeasonMonths(seed.main, slug),
+            status: 'visible',
+            createdAt: new Date(now.getTime() - n * 3_600_000 - index * 60_000),
+            featured: n === 0,
+          }),
+        ));
+      await metadata.save({ key: `seed:product:${product.id}`, value: '1' });
     }
-    log(`Đã bảo đảm hồ sơ và 24 sản phẩm: ${seed.name}`);
-  }
-
-  // Rải ngày tạo giả lập để "hoa mới" không dồn cả trang vào hộ được nạp cuối.
-  const displayOrderKey = 'demo-product-order-v1';
-  if (!(await metadata.existsBy({ key: displayOrderKey }))) {
-    for (const [index, seed] of EXTRA_ARTISANS.entries()) {
-      for (let n = 0; n < 24; n++) {
-        await products.update(
-          { slug: `demo-${seed.key}-${String(n + 1).padStart(2, '0')}` },
-          { createdAt: new Date(now.getTime() - n * 3_600_000 - index * 60_000) },
-        );
-      }
-    }
-    await metadata.save({ key: displayOrderKey, value: '1' });
+    await metadata.save({ key: `seed:catalog:${profile.id}`, value: '1' });
   }
 
   const emails = [
@@ -338,16 +343,33 @@ export async function enrichDemo(
       images.optional(`${CATEGORY_KEYS[cat]}-hands`) ?? images.forCategory(cat, 'flower')[0]!,
     ]);
     if (updateContent) {
-      if (profile.visitSchedule?.some((day) => day?.open === '00:00' || day?.close === '23:59')) {
-        profile.visitSchedule = Array.from({ length: 7 }, (_, day) =>
-          day === 0 && cat % 2 === 0 ? null : { open: '07:00', close: '17:30' },
-        );
+      const base = ARTISANS.find(
+        (a) => a.email === demoAccounts.find((a) => a.id === profile.accountId)?.email,
+      );
+      const extra = EXTRA_ARTISANS.find(
+        (a) =>
+          `${a.key}@demo.vbloom.example` ===
+          demoAccounts.find((a) => a.id === profile.accountId)?.email,
+      );
+      const seed = base ?? extra;
+      if (seed) {
+        profile.address = base?.address ?? 'Phường Tây Tựu, Hà Nội';
+        profile.story = `${GARDEN_QUOTES[cat]}
+
+${profileStory(seed.story)}`;
+        profile.visitSchedule = scheduleFor(seed.visit, cat);
+        profile.visitEnabled = seed.visit !== 'none';
+        profile.visitPaused = seed.visit === 'paused';
+        profile.visitPausedReason = profile.visitPaused
+          ? 'Tạm nghỉ đón khách, đang làm đất vụ mới'
+          : null;
+        profile.visitReopenOn = profile.visitPaused ? addDays(today, 7) : null;
+        profile.visitFee = profile.visitEnabled ? (base?.fee ?? 'Miễn phí theo lịch hẹn') : null;
+        profile.visitNotes = profile.visitEnabled
+          ? 'Xin phép trước khi vào luống hoặc chụp ảnh.'
+          : null;
       }
-      const seedStory =
-        EXTRA_ARTISANS.find((a) => a.name === profile.name)?.story ??
-        ARTISANS.find((a) => a.name === profile.name)?.story;
-      if (seedStory && profile.story === seedStory)
-        profile.story = `${GARDEN_QUOTES[cat]}\n\n${seedStory}`;
+      profile.note = null;
       await profiles.save(profile);
     }
     const flower = images.forCategory(cat, 'flower')[0]!;
@@ -370,172 +392,174 @@ export async function enrichDemo(
     await app.get(ArtisansService).refreshReadiness(profile.id);
   }
 
-  let completedProducts = 0;
-  const demoProducts = await products.find({
+  const candidates = await products.find({
     where: { artisanId: In(demoProfiles.map((p) => p.id)) },
   });
-  const demoProductIds = new Set<string>();
-  const namesByArtisan = new Map(demoProfiles.map((p) => [p.id, new Set<string>()]));
-  const isSeeded = (product: Product) => {
-    // Sản phẩm người dùng tạo trong cùng tài khoản demo vẫn được giữ nguyên.
-    const owner = demoProfiles.find((profile) => profile.id === product.artisanId)!;
-    const seedSuffix = `-${slugify(owner.name).slice(0, 14)}-`;
-    return (
-      enrichmentSlugs.has(product.slug) ||
-      (product.slug.includes(seedSuffix) && /^\d+$/.test(product.slug.split(seedSuffix).at(-1)!)) ||
-      product.slug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam'
-    );
-  };
-  for (const product of demoProducts) {
-    if (!isSeeded(product)) namesByArtisan.get(product.artisanId)!.add(product.name);
-  }
-  const seedPositions = new Map(demoProducts.map((p, index) => [p.id, index]));
-  const signatureSlug = 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam';
-  const orderedProducts = [...demoProducts].sort((a, b) =>
-    a.slug === signatureSlug ? -1 : b.slug === signatureSlug ? 1 : a.slug.localeCompare(b.slug),
-  );
-  for (const product of orderedProducts) {
-    if (!isSeeded(product)) continue;
-    const index = seedPositions.get(product.id)!;
-    demoProductIds.add(product.id);
-    const cat = categoryIndex.get(product.categoryId);
-    if (cat === undefined) continue;
-    if (firstRun && !enrichmentSlugs.has(product.slug)) {
-      product.name = product.name
-        .replace('Hồng đỏ Ecuador', 'Hồng đỏ')
-        .replace('Cúc Đà Lạt cam', 'Cúc cam')
-        .replace('Ly Tiber trắng', 'Ly Siberia trắng')
-        .replace(/Ly Siberia(?! trắng)/, 'Ly Siberia trắng')
-        .replace('Cúc họa mi vàng', 'Cúc họa mi cành dài')
-        .replace('Cúc họa mi kép', 'Cúc họa mi nở rộ')
-        .replace('Cúc họa mi xanh lá', 'Cúc họa mi đầu mùa');
-      if (product.form !== 'cut') {
-        const title = images.forCategory(cat, 'flower')[0]!.title;
-        product.name = `${title} ${product.form === 'pot' ? 'chậu' : product.form === 'seedling' ? 'cây giống' : 'bó tại vườn'} · mẫu ${index + 1}`;
-        if (product.form === 'arrangement') {
-          product.unit = 'bo';
-          product.bundleSize = 20;
-        }
-      }
-      product.description = `${product.name} được giới thiệu trong bộ dữ liệu demo vBloom. ${CARE_NOTES[cat]}\n\n${product.form === 'seedling' ? 'Ảnh cây giống là cây non chưa có hoa. ' : ''}Giá là giá tham khảo; cần gửi yêu cầu báo giá để thống nhất giống, quy cách và ngày giao. Ảnh minh họa AI Sunburst, không phải chứng từ canh tác thực tế.`;
-      await products.save(product);
-    }
-    if (updateContent) {
-      const names = namesByArtisan.get(product.artisanId)!;
-      const cleanName = product.name
-        .replace(/(?: · mẫu \d+| đợt \d+| lứa tháng \d{1,2}\/\d{4})$/u, '')
-        .replace(/ loại (?:[2-9]|[1-9]\d+)$/u, '');
-      const { form } = product;
-      const flower = images.forProduct(cat, 'cut', cleanName)[0]!;
-      const baseName =
-        form === 'cut'
-          ? product.slug === signatureSlug
-            ? 'Cúc pha lê vàng cắt cành'
-            : cleanName
-          : `${flower.title} ${{ arrangement: 'bó', pot: 'chậu', seedling: 'cây giống' }[form]}`;
-      if (form !== 'cut' || names.has(baseName)) {
-        const spec = uniqueDemoProductSpec(
-          baseName,
-          form === 'arrangement' ? { ...product, bundleSize: 15 } : product,
-          names,
-          hashInt(product.slug),
-        );
-        product.name = spec.name;
-        product.specNote = spec.specNote;
-        product.bundleSize = spec.bundleSize;
-        if (form === 'arrangement' || form === 'pot') {
-          const priceBand = hashInt(`${flower.id}:${form}:${spec.size}`);
-          product.referencePrice =
-            (form === 'pot' ? 6 + (priceBand % 20) : 15 + (priceBand % 40)) * 10000;
-          product.priceUpdatedAt = now;
-        }
-      } else {
-        product.name = baseName;
-        names.add(baseName);
-      }
-      product.description =
-        product.form === 'seedling'
-          ? 'Cây con trong bầu hoặc khay, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận. Giống được ươm theo từng lứa để dễ theo dõi rễ và lá non.'
-          : `${CARE_NOTES[cat]}\n\n${product.form === 'pot' ? 'Giao nguyên cây và chậu; quy cách xác nhận trong chào giá.' : 'Quy cách, số cành và thời gian giao được thống nhất trong chào giá.'}`;
-      if (firstRun) product.seasonMonths = productSeasonMonths(cat, product.slug);
-      await products.save(product);
-    }
-    await images.replace(
-      'product',
-      product.id,
-      images.forProduct(cat, product.form, product.name, index),
-    );
-    completedProducts++;
-    if (product.status !== 'draft' && !(await batches.existsBy({ productId: product.id }))) {
-      const code = `TT-DEMO-${product.slug.replace('demo-', '').slice(0, 7).toUpperCase()}-${String(index + 1).padStart(4, '0')}`;
-      const flower = images.forProduct(cat, 'cut', product.name)[0]!;
-      const expectedHarvestOn = seasonalHarvest(
-        today,
-        code,
-        'published',
-        product.seasonMonths ?? [],
-      );
-      const startDate = addDays(expectedHarvestOn, -73);
-      const artisanName = demoProfiles.find((p) => p.id === product.artisanId)!.name;
-      await batches.save(
-        batches.create({
-          code,
-          productId: product.id,
-          artisanId: product.artisanId,
-          name: batchNameFromProduct(product.name, expectedHarvestOn),
-          variety: flower.title,
-          area: `Khu trồng minh họa ${(index % 8) + 1}`,
-          startDate,
-          expectedHarvestOn,
-          expectedQty: 1500 + (index % 7) * 500,
-          expectedUnit: product.unit,
-          story: batchStory(
-            cat,
-            product.form,
-            flower.title,
-            artisanName,
-            startDate,
-            expectedHarvestOn,
-          ),
-          status: 'published',
-          publishedAt: now,
-          contentUpdatedAt: now,
-        }),
-      );
-    }
-  }
-  log(`Đã bổ sung ảnh đúng loại/dạng cho ${completedProducts} sản phẩm demo`);
-
-  const productMap = new Map(demoProducts.map((product) => [product.id, product]));
-  const demoBatches = (await batches.findBy({ productId: In([...demoProductIds]) })).filter(
+  const markers = await metadata.findBy({
+    key: In(candidates.flatMap(({ id }) => [`seed:product:${id}`, `ai:product:${id}`])),
+  });
+  const seededIds = new Set(markers.map(({ key }) => key.split(':').at(-1)));
+  const seeded = candidates.filter(({ id }) => seededIds.has(id));
+  const candidateBatches = await batches.findBy({ productId: In(seeded.map(({ id }) => id)) });
+  const journal = await milestones.findBy({ batchId: In(candidateBatches.map(({ id }) => id)) });
+  const journals = groupById(journal, (item) => item.batchId);
+  const batchMarkers = await metadata.findBy({
+    key: In(candidateBatches.map(({ id }) => `seed:batch:${id}`)),
+  });
+  const markedBatches = new Set(batchMarkers.map(({ key }) => key.split(':').at(-1)));
+  const seededBatches = candidateBatches.filter(
     (batch) =>
-      batch.code.startsWith('TT-DEMO-') ||
+      markedBatches.has(batch.id) ||
       GARDEN_QUOTES.some((quote) => batch.story?.startsWith(quote)) ||
       batch.story?.startsWith('Lứa hoa được trồng từ ngày ') ||
       batch.story?.startsWith('Lứa hoa "') ||
-      batch.name === 'Lứa cúc xuân (đang soạn)',
+      (batch.name === 'Lứa cúc xuân (đang soạn)' && journal.some((m) => m.batchId === batch.id)),
+  );
+  const batchesByProduct = groupById(candidateBatches, (batch) => batch.productId);
+  const seededBatchIds = new Set(seededBatches.map(({ id }) => id));
+  const linked = await database
+    .getRepository(AllocationBatch)
+    .findBy({ batchId: In(candidateBatches.map(({ id }) => id)) });
+  const linkedIds = new Set(linked.map(({ batchId }) => batchId));
+  const userMedia = await mediaFiles.findBy({
+    ownerId: In([...seeded.map(({ id }) => id), ...journal.map(({ id }) => id)]),
+  });
+  const protectedMedia = new Set(
+    userMedia.filter((file) => file.uploaderId !== null).map((file) => file.ownerId),
+  );
+  const hasHumanJournal = (batch: Batch) =>
+    journals.get(batch.id)?.some((m) => m.authorId !== null || protectedMedia.has(m.id)) ?? false;
+  const signature = (batch: Batch) => /-000[1-9]$/.test(batch.code);
+  const retained: Product[] = [];
+  for (const profile of demoProfiles) {
+    const stock = seeded.filter((product) => product.artisanId === profile.id);
+    const keep = new Set(
+      stock.filter(
+        (product) =>
+          protectedMedia.has(product.id) ||
+          batchesByProduct
+            .get(product.id)
+            ?.some(
+              (b) =>
+                signature(b) ||
+                !seededBatchIds.has(b.id) ||
+                hasHumanJournal(b) ||
+                linkedIds.has(b.id),
+            ),
+      ),
+    );
+    if (updateContent) {
+      const ranked = [...stock].sort(
+        (a, b) =>
+          Number(b.status === 'visible') - Number(a.status === 'visible') ||
+          Number(b.featured) - Number(a.featured) ||
+          Number(b.form === 'seedling') - Number(a.form === 'seedling') ||
+          a.slug.localeCompare(b.slug, 'vi'),
+      );
+      for (const product of ranked.filter((p) => p.categoryId === profile.mainCategoryId)) {
+        if ([...keep].filter((p) => p.categoryId === profile.mainCategoryId).length >= 9) break;
+        keep.add(product);
+      }
+      for (const product of ranked) {
+        if (keep.size >= 11) break;
+        if (product.status === 'visible') keep.add(product);
+      }
+      for (const product of stock) {
+        if (keep.has(product)) continue;
+        const doomedBatches = batchesByProduct.get(product.id) ?? [];
+        const doomedMilestones = doomedBatches.flatMap(({ id }) => journals.get(id) ?? []);
+        const owners = [product.id, ...doomedMilestones.map(({ id }) => id)];
+        const files = userMedia.filter((file) => owners.includes(file.ownerId));
+        await database.transaction(async (manager) => {
+          if (files.length) await manager.delete(MediaFile, { id: In(files.map(({ id }) => id)) });
+          await manager.delete(Milestone, { id: In(doomedMilestones.map(({ id }) => id)) });
+          await manager.delete(Batch, { id: In(doomedBatches.map(({ id }) => id)) });
+          await manager.delete(Product, product.id);
+          await manager.delete(ApplicationMetadata, {
+            key: In([
+              `seed:product:${product.id}`,
+              `ai:product:${product.id}`,
+              ...doomedBatches.map(({ id }) => `seed:batch:${id}`),
+              ...doomedMilestones.map(({ id }) => `ai:milestone:${id}`),
+            ]),
+          });
+        });
+        await Promise.all(files.map(({ id }) => app.get(ImageStore).remove(id)));
+      }
+    } else {
+      stock.forEach((product) => keep.add(product));
+    }
+    const usedNames = new Set(
+      candidates
+        .filter((p) => p.artisanId === profile.id && !seededIds.has(p.id))
+        .map((p) => p.name),
+    );
+    for (const [index, product] of [...keep]
+      .sort((a, b) => a.slug.localeCompare(b.slug))
+      .entries()) {
+      const cat = categoryIndex.get(product.categoryId)!;
+      const flower = images.forProduct(cat, 'cut', product.name, index)[0]!;
+      if (updateContent) {
+        const oldSlug = product.slug;
+        const { label, ...sale } = seedSale(product, hashInt(product.id));
+        const base = `${flower.title} ${label}`;
+        const hero = oldSlug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam';
+        const spec = hero
+          ? { name: 'Cúc pha lê vàng cắt cành', specNote: 'Cành dài 60–70 cm', bundleSize: null }
+          : uniqueDemoProductSpec(base, sale, usedNames, hashInt(oldSlug));
+        Object.assign(product, sale, spec);
+        product.description =
+          product.form === 'seedling'
+            ? 'Cây con trong bầu hoặc khay. Giữ ẩm giá thể sau khi nhận cây.'
+            : CARE_NOTES[cat]!;
+        product.seasonMonths = product.seasonMonths?.length
+          ? product.seasonMonths
+          : productSeasonMonths(cat, oldSlug);
+        let slug = hero ? oldSlug : slugify(`${product.name}-${profile.slug}`).slice(0, 132);
+        const prefix = slug;
+        for (let n = 2; slug !== oldSlug && (await products.existsBy({ slug })); n++)
+          slug = `${prefix}-${n}`;
+        product.slug = slug;
+        product.priceUpdatedAt = now;
+        await products.save(product);
+      }
+      await images.replace(
+        'product',
+        product.id,
+        images.forProduct(cat, product.form, product.name, index),
+      );
+      retained.push(product);
+    }
+  }
+
+  const productMap = new Map(retained.map((product) => [product.id, product]));
+  const demoBatches = seededBatches.filter((batch) => productMap.has(batch.productId));
+  for (const product of retained) {
+    if (product.status === 'draft' || batchesByProduct.has(product.id)) continue;
+    const batch = batches.create({
+      productId: product.id,
+      artisanId: product.artisanId,
+      status: 'published',
+      publishedAt: now,
+    });
+    demoBatches.push(batch);
+  }
+  const occupiedCodes = new Set(
+    (await batches.find({ select: { code: true } })).map((b) => b.code),
   );
   const occupiedMonths = new Map<string, Set<string>>();
-  for (const batch of demoBatches.sort((a, b) => a.code.localeCompare(b.code))) {
+  for (const batch of demoBatches.sort((a, b) => (a.code ?? '').localeCompare(b.code ?? ''))) {
     const product = productMap.get(batch.productId)!;
     const cat = categoryIndex.get(product.categoryId)!;
     const flower = images.forProduct(cat, 'cut', product.name)[0]!;
-    const existing = await milestones.findBy({ batchId: batch.id });
-    const existingIds = existing.map((m) => m.id);
-    const existingMedia = existingIds.length
-      ? await mediaFiles.findBy({ ownerType: 'milestone', ownerId: In(existingIds) })
-      : [];
-    const seededOnly =
-      existing.every((m) => m.authorId === null) &&
-      existingMedia.every((file) => file.uploaderId === null);
-    if (!seededOnly) continue;
-
-    if (updateContent) {
+    if (hasHumanJournal(batch)) continue;
+    const existing = journals.get(batch.id) ?? [];
+    if (updateContent || !batch.id) {
       const occupied = occupiedMonths.get(product.id) ?? new Set<string>();
       occupiedMonths.set(product.id, occupied);
       batch.expectedHarvestOn = seasonalHarvest(
         today,
-        batch.code,
+        batch.code ?? product.slug,
         batch.status,
         product.seasonMonths ?? [],
         occupied,
@@ -544,6 +568,9 @@ export async function enrichDemo(
       batch.startDate = addDays(batch.expectedHarvestOn, -73);
       batch.name = batchNameFromProduct(product.name, batch.expectedHarvestOn);
       batch.variety = flower.title;
+      if (!batch.area || /minh họa/i.test(batch.area)) batch.area = 'Luống ngoài đồng';
+      batch.expectedUnit = product.unit;
+      batch.expectedQty ??= product.unit === 'canh' ? 1500 : 100;
       const artisanName = demoProfiles.find((p) => p.id === batch.artisanId)!.name;
       batch.story = batchStory(
         cat,
@@ -554,7 +581,23 @@ export async function enrichDemo(
         batch.expectedHarvestOn,
       );
       batch.contentUpdatedAt = now;
-      await batches.save(batch);
+      const stamp = batch.startDate.slice(2, 7).replace('-', '');
+      const suffix =
+        batch.code && signature(batch)
+          ? Number(batch.code.slice(-4))
+          : 10 + (hashInt(batch.code ?? product.slug) % 9990);
+      occupiedCodes.delete(batch.code);
+      for (let i = 0; i < 10000; i++) {
+        const code = `TT-${stamp}-${String((suffix + i) % 10000).padStart(4, '0')}`;
+        if (occupiedCodes.has(code)) continue;
+        batch.code = code;
+        occupiedCodes.add(code);
+        break;
+      }
+      await database.transaction(async (manager) => {
+        await manager.save(Batch, batch);
+        await manager.save(ApplicationMetadata, { key: `seed:batch:${batch.id}`, value: '1' });
+      });
     }
 
     const hasSpeciesStages = cat !== 10 || flower.title === 'Hướng dương';
@@ -762,48 +805,79 @@ export async function enrichDemo(
       );
     }
   }
-  log(`Đã bổ sung nhật ký và ảnh công đoạn cho ${demoBatches.length} lô; giữ nguyên mã QR`);
+  log(`Đã bổ sung nhật ký và ảnh công đoạn cho ${demoBatches.length} lô`);
 
   const news = database.getRepository(NewsPost);
   const admin = await accounts.findOneByOrFail({ role: 'admin' });
-  for (const [index, [title, category, scope, imageId, body]] of EXTRA_NEWS.entries()) {
-    const slug = `demo-${slugify(title)}`;
-    let post = await news.findOneBy({ slug });
-    if (!post) {
-      post = await news.save(
-        news.create({
+  {
+    const dayMs = 86_400_000;
+    for (const [index, [title, category, scope, imageId, body]] of EXTRA_NEWS.entries()) {
+      const base = slugify(title);
+      const marker = await metadata.findOneBy({ key: `seed:news:${base}` });
+      let post = marker && (await news.findOneBy({ id: marker.value }));
+      post ??= await news.findOneBy({ slug: `demo-${base}`, title, authorId: admin.id });
+      if (!updateContent) {
+        if (post) await images.replace('news', post.id, [images.forNews(imageId)]);
+        continue;
+      }
+      if (!post) {
+        let slug = base;
+        for (let n = 2; await news.existsBy({ slug }); n++) slug = `${base}-${n}`;
+        post = news.create({
           slug,
           title,
           category,
           scope,
-          body: `Nội dung minh họa cho dữ liệu demo vBloom; không phải thông báo đang có hiệu lực.\n\n${body}`,
           status: 'published',
-          pinned: index === 0,
-          publishedAt: new Date(now.getTime() - index * 3_600_000),
           authorId: admin.id,
-        }),
-      );
+        });
+      } else if (post.slug === `demo-${base}` && !(await news.existsBy({ slug: base }))) {
+        post.slug = base;
+      }
+      post.body = newsBody(title, body);
+      post.pinned = index === 0;
+      post.publishedAt = new Date(now.getTime() - index * 2.35 * dayMs);
+      await database.transaction(async (manager) => {
+        await manager.save(NewsPost, post);
+        await manager.save(ApplicationMetadata, { key: `seed:news:${base}`, value: post.id });
+      });
+      await images.replace('news', post.id, [images.forNews(imageId)]);
     }
-    await images.replace('news', post.id, [images.forNews(imageId)]);
+    const originals = [
+      'stage-lights',
+      'stage-feeding',
+      'scene-net-house',
+      'stage-inspection',
+      'scene-night-market',
+      'stage-watering',
+    ];
+    for (const [index, item] of NEWS_SEED.entries()) {
+      const title = originalNewsTitles[item.title] ?? item.title;
+      const post = await news.findOneBy([
+        { slug: slugify(item.title), authorId: admin.id },
+        { slug: slugify(title), authorId: admin.id },
+      ]);
+      if (!post) continue;
+      if (!updateContent) {
+        await images.replace('news', post.id, [images.byId(originals[index]!)]);
+        continue;
+      }
+      if (title !== post.title && !(await news.existsBy({ slug: slugify(title) }))) {
+        post.title = title;
+        post.slug = slugify(title);
+      }
+      post.body = newsBody(item.title, item.body);
+      post.pinned = false;
+      post.publishedAt = new Date(now.getTime() - (50 + index) * dayMs);
+      await news.save(post);
+      await images.replace('news', post.id, [images.byId(originals[index]!)]);
+    }
   }
-  // Bù ảnh cho sáu tin gốc, không đụng bài người dùng tự tạo.
-  const originalNewsPhotos = [
-    ['lich-cup-dien-khu-vuc-thon-thuong-tuan-toi', 'stage-lights'],
-    ['gia-giong-va-phan-bon-thang-nay', 'stage-feeding'],
-    ['chinh-sach-ho-tro-nha-luoi-cho-ho-trong-hoa', 'scene-net-house'],
-    ['canh-bao-sau-benh-tren-cuc-mua-lanh', 'stage-inspection'],
-    ['cho-hoa-dem-tay-tuu-mo-them-khung-gio-cuoi-tuan', 'scene-night-market'],
-    ['lich-cup-dien-da-ket-thuc-tuan-truoc', 'stage-watering'],
-  ];
-  for (const [slug, imageId] of originalNewsPhotos) {
-    const post = await news.findOneBy({ slug });
-    if (post) await images.replace('news', post.id, [images.byId(imageId!)]);
-  }
-  await enrichTransactions(app);
+  if (firstRun) await enrichTransactions(app);
   await metadata.save({ key: CONTENT_MARKER, value: '1' });
   await metadata.save({
     key: MARKER,
-    value: `${images.assets.length} seed images; 6 gardens; 144 products; 20 news; 12 requests`,
+    value: `${images.assets.length} ảnh seed; ${retained.length} sản phẩm`,
   });
   log('Đã hoàn tất demo Sunburst. Chạy lại giữ UUID ảnh và không nhân đôi dữ liệu.');
 }
