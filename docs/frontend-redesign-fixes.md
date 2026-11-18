@@ -391,3 +391,14 @@ Lint, typecheck, 35 unit, 57 integration, 53 Playwright và kiểm tra repo đ�
 ### Tiến độ
 
 - Bước 0 — Đã ghi kết quả rà và TK-23…TK-29.
+- Bước 1 — Đã nén sẵn và cache (TK-24). Kết quả đo Lighthouse 13.6.0 mobile trên bản production cục bộ (`NODE_ENV=production`, cổng 3200), một lượt mỗi trang; điểm LCP dao động khoảng ±0,3 s giữa các lượt:
+
+| Trang | LCP trước → sau | Điểm hiệu năng | CLS | Tổng byte truyền |
+| --- | --- | --- | --- | --- |
+| Trang chủ | 4.7 → 3.2 s | 64 → 90 | 0.000 → 0.000 | 687 → 375 KiB |
+| Danh mục | 5.3 → 2.9 s | 62 → 94 | 0.306 → 0.000 | 971 → 649 KiB |
+| Trang lô | 5.6 → 3.7 s | 76 → 82 | 0.000 → 0.000 | 898 → 564 KiB |
+
+  Gói JS chính: 384.633 B thô, 120.264 B gzip, 103.971 B Brotli (trước đó gửi 376 KB thô). Tổng 28 tệp văn bản build: 752 KB → 205 KB Brotli. Ngoài nén còn ba thay đổi: dữ liệu của `/`, `/hoa`, `/lo/:code` tải ngay khi gói chính chạy ([early-data.ts](../apps/web/src/lib/early-data.ts)); mỗi nhóm route có trang HTML riêng kèm `modulepreload` cho chunk của nó; màn hình tải giữ chỗ 70svh nên chân trang không nhảy (CLS danh mục 0,306 → 0). Gói chính gần như chỉ gồm React DOM, React Router và TanStack Query (mã ứng dụng khoảng 24 KB nguồn), nên không có phần chỉ một route cần để tách ra; chunk theo route đã tách sẵn.
+  **Mục tiêu LCP dưới 2,5 s chưa đạt** ở ba trang (2,9–3,7 s). Mô phỏng mạng của Lighthouse (RTT 150 ms, 1,6 Mbps, CPU chậm 4 lần) cộng chuỗi HTML → gói chính 104 KB → dữ liệu → ảnh; muốn xuống dưới 2,5 s cần giảm chuỗi này (xem đề xuất ở báo cáo cuối). Đo trực tiếp Chrome giả lập CPU chậm 4 lần không giới hạn mạng cho LCP 0,6–1,1 s.
+  F-10 đã có nguyên nhân: Playwright mặc định dùng 16 tiến trình trên máy 32 lõi, một API production phục vụ tất cả nên hàng loạt ca hết hạn (35–37 ca lỗi, tái hiện được); với 4 tiến trình cả 57 ca qua. `playwright.config.ts` đặt `workers` 4 (2 trên CI). Không sửa hay bỏ ca kiểm thử nào.

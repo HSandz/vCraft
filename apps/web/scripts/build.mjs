@@ -1,5 +1,6 @@
 import { build } from 'vite';
-import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { precompress } from './precompress.mjs';
 
 // .env chung dành cho API có NODE_ENV=development. Đặt trước khi Vite đọc config
 // để bản bàn giao luôn dùng React production, không nhúng runtime phát triển.
@@ -10,7 +11,48 @@ const assets = await readdir(new URL('assets/', dist));
 const images = JSON.parse(
   await readFile(new URL('../src/assets/brand/images.json', import.meta.url), 'utf8'),
 );
-const homePreloads = [
+const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist), 'utf8'));
+await rm(new URL('.vite/', dist), { recursive: true });
+
+/**
+ * Trang khởi đầu cho từng nhóm đường dẫn: mã trang (chunk) được tải trước ngay trong `<head>` để
+ * trình duyệt lấy song song với gói chính, thay vì chờ gói chính chạy rồi mới biết cần chunk nào
+ * (TK-24). Bảng này phải khớp các route `lazy` trong src/app.tsx; đường dẫn không có trong bảng vẫn
+ * chạy bình thường với index.html.
+ */
+const routes = [
+  { pattern: '^/$', file: 'home.html', entry: 'src/features/catalog/home-page.tsx' },
+  { pattern: '^/hoa/?$', file: 'hoa.html', entry: 'src/features/catalog/pages.tsx' },
+  { pattern: '^/lo/[^/]+/?$', file: 'lo.html', entry: 'src/features/traceability/pages.tsx' },
+  {
+    pattern: '^/tin-tuc(/[^/]+)?/?$',
+    file: 'tin-tuc.html',
+    entry: 'src/features/community/pages.tsx',
+  },
+  {
+    pattern: '^/nha-vuon(/[^/]+)?/?$',
+    file: 'nha-vuon.html',
+    entry: 'src/features/artisans/pages.tsx',
+  },
+  { pattern: '^/ban-do/?$', file: 'ban-do.html', entry: 'src/features/village-map/page.tsx' },
+];
+
+/** Gom chunk JS và CSS của một điểm vào, đi theo `imports` nhưng bỏ gói chính (đã nạp bằng thẻ script). */
+function routeAssets(entry) {
+  const scripts = new Set();
+  const styles = new Set();
+  const visit = (key) => {
+    const chunk = manifest[key];
+    if (!chunk || chunk.isEntry || scripts.has(chunk.file)) return;
+    scripts.add(chunk.file);
+    (chunk.css ?? []).forEach((css) => styles.add(css));
+    (chunk.imports ?? []).forEach(visit);
+  };
+  visit(entry);
+  return { scripts: [...scripts], styles: [...styles] };
+}
+
+const imagePreloads = [
   ['hero-lamps-tall', '(max-width: 767px)'],
   ['hero-lamps', '(min-width: 768px)'],
 ].map(([name, media]) => {
@@ -21,8 +63,29 @@ const homePreloads = [
   });
   return `<link rel="preload" as="image" media="${media}" imagesrcset="${candidates.join(', ')}" imagesizes="100vw" fetchpriority="high">`;
 });
+
 const html = await readFile(new URL('index.html', dist), 'utf8');
+for (const route of routes) {
+  const { scripts, styles } = routeAssets(route.entry);
+  if (!scripts.length) throw new Error(`Không tìm thấy chunk cho ${route.entry}`);
+  const hints = [
+    ...(route.file === 'home.html' ? imagePreloads : []),
+    ...styles.map((href) => `<link rel="stylesheet" crossorigin href="/${href}">`),
+    ...scripts.map((href) => `<link rel="modulepreload" crossorigin href="/${href}">`),
+  ];
+  await writeFile(
+    new URL(route.file, dist),
+    html.replace('</head>', `${hints.join('\n')}\n  </head>`),
+  );
+}
 await writeFile(
-  new URL('home.html', dist),
-  html.replace('</head>', `${homePreloads.join('\n')}\n  </head>`),
+  new URL('route-pages.json', dist),
+  JSON.stringify(routes.map(({ pattern, file }) => ({ pattern, file }))),
+);
+
+// Nén sẵn sau khi mọi tệp (kể cả các trang theo route) đã có (TK-24); máy chủ chỉ chọn tệp .br/.gz.
+const report = await precompress(dist);
+const total = (key) => report.reduce((sum, item) => sum + item[key], 0);
+console.log(
+  `Đã nén sẵn ${report.length} tệp: ${total('raw')} B → Brotli ${total('br')} B, gzip ${total('gzip')} B.`,
 );

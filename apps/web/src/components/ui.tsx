@@ -36,7 +36,7 @@ export function ActionLink({
 }
 export function Loading({ label = 'Đang tải nội dung…' }: { label?: string }) {
   return (
-    <div className={styles.state} role="status">
+    <div className={`${styles.state} ${styles.stateLoading}`} role="status">
       <span className={styles.loader} />
       {label}
     </div>

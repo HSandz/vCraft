@@ -115,7 +115,17 @@ NODE_ENV=production npm start
 
 Migration chạy tường minh; `synchronize` và tự chạy migration khi API khởi động đều tắt. Migration đầu tạo `application_metadata` và bảng lịch sử `migrations`; [migration thứ hai](../apps/api/src/database/migrations/1794700000000-business-schema.ts) tạo toàn bộ bảng nghiệp vụ (sinh bằng `typeorm migration:generate`, nên là SQL của PostgreSQL; đổi hệ quản trị cần sinh lại migration). [Migration thứ ba](../apps/api/src/database/migrations/1794786400000-incomplete-quotation-drafts.ts) cho phép các trường nghiệp vụ của nháp là null, đồng thời buộc đầy đủ khi `sentAt` có giá trị. Hoàn tác migration này từ chối nếu còn nháp thiếu dữ liệu, không tự xóa nháp. Chạy lại không tạo dữ liệu trùng. `npm run db:revert` hoàn tác migration gần nhất, làm health báo chưa sẵn sàng nếu đảo migration nền tảng; chỉ dùng có chủ đích trên local.
 
-Bản build web ở `apps/web/dist`, API ở `apps/api/dist`. Chế độ production của API phục vụ bản build web cùng địa chỉ gốc và SPA cho URL màn hình; URL `/api` không tồn tại vẫn trả JSON 404. Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hình triển khai công khai/HTTPS. `npm run dev:api` và `npm run dev:web` chạy riêng từng ứng dụng khi cần.
+Bản build web ở `apps/web/dist`, API ở `apps/api/dist`. Chế độ production của API phục vụ bản build web cùng địa chỉ gốc và SPA cho URL màn hình; URL `/api` không tồn tại vẫn trả JSON 404. Bước cuối của `npm run build` ở web ([build.mjs](../apps/web/scripts/build.mjs), TK-24) làm ba việc, không thêm thư viện:
+
+1. Sinh trang khởi đầu theo route (`home.html`, `hoa.html`, `lo.html`, `tin-tuc.html`, `nha-vuon.html`, `ban-do.html`) từ `index.html`, kèm `modulepreload` và CSS của chunk trang đó lấy từ manifest Vite, cùng `route-pages.json` (mẫu đường dẫn → tệp). Trình duyệt tải chunk song song với gói chính. Bảng route trong `build.mjs` phải khớp các route `lazy` trong `app.tsx`; đường dẫn không có trong bảng vẫn dùng `index.html`.
+2. Nén sẵn Brotli (`.br`) và gzip (`.gz`) cạnh mọi tệp văn bản (`.js`, `.css`, `.html`, `.json`, `.svg`, `.txt`) bằng `zlib` của Node ([precompress.mjs](../apps/web/scripts/precompress.mjs)). Ảnh WebP và phông WOFF2 đã nén nên bỏ qua.
+3. In tổng dung lượng trước/sau nén.
+
+Ở production, [web-static.ts](../apps/api/src/infrastructure/web-static.ts) chọn tệp nén theo `Accept-Encoding` (Brotli, rồi gzip, tôn trọng `q=0`) và gửi `Content-Encoding`, `Content-Type` đúng loại gốc và `Vary: Accept-Encoding`. `/assets/*` (tên có hash) gửi `Cache-Control: public, max-age=31536000, immutable`; mọi trang HTML (`index.html`, các trang theo route và dự phòng SPA) gửi `no-cache`; tệp khác ngoài `/assets/` cache một giờ. Đường dẫn có đoạn bắt đầu bằng dấu chấm hoặc thoát khỏi thư mục build bị từ chối. Kiểm tra: [web-static.spec.ts](../apps/api/src/infrastructure/web-static.spec.ts) (đơn vị) và [delivery.spec.ts](../tests/e2e/delivery.spec.ts) (máy chủ production thật).
+
+Ở trình duyệt, [early-data.ts](../apps/web/src/lib/early-data.ts) bắt đầu tải dữ liệu của `/`, `/hoa` và `/lo/:code` ngay khi gói chính chạy, song song với chunk trang; khóa truy vấn trùng khóa trong trang nên React Query dùng lại cùng yêu cầu. Màn hình tải của `Loading` giữ chỗ cao 70svh để chân trang không nhảy khi dữ liệu về.
+
+Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hình triển khai công khai/HTTPS. `npm run dev:api` và `npm run dev:web` chạy riêng từng ứng dụng khi cần.
 
 ## Luồng nền tảng
 
