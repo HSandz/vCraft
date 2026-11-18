@@ -371,27 +371,38 @@
   display: block;
   aspect-ratio: 3/2;
   position: relative;
-  margin-bottom: 104px;
+  margin-bottom: 12px;
 }
 .batchStamp {
   position: absolute;
-  bottom: -88px;
+  bottom: -2px;
   right: 12px;
-  transform: rotate(-7deg);
+  transform: translateY(50%) rotate(-7deg);
+}
+.batches article {
+  --stamp-clearance: 120px;
+  --stamp-below-title: 44px;
+  display: flow-root;
 }
 .batches h3 {
   margin-bottom: 8px;
+}
+.batches h3::before {
+  content: '';
+  float: inline-end;
+  inline-size: var(--stamp-clearance);
+  block-size: var(--stamp-below-title);
 }
 .batches h3 a {
   text-decoration: none;
 }
 .batchMeta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
   margin: 0;
   font-size: 14px;
   color: var(--muted);
+}
+.batchMeta span {
+  display: block;
 }
 .market {
   min-height: 460px;
@@ -592,11 +603,9 @@
     grid-template-columns: 1fr;
     gap: 40px;
   }
-  .batchPhoto {
-    margin-bottom: 90px;
-  }
-  .batchStamp {
-    bottom: -74px;
+  .batches article {
+    --stamp-clearance: 104px;
+    --stamp-below-title: 36px;
   }
   .market {
     min-height: 560px;

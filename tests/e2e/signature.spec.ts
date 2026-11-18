@@ -173,7 +173,7 @@ test('trang lô 1.440 px: thước ngày gọn, hết dính sau nhật ký, aria
   expect(afterJournalBox!.y).toBeLessThan(0);
 });
 
-test('trang lô 390 px: thước ngày nằm ngay dưới mở đầu và không dính khi cuộn', async ({
+test('trang lô 390 px: thước ngày nằm giữa tiêu đề nhật ký và chương đầu, không dính', async ({
   page,
   request,
 }) => {
@@ -185,6 +185,18 @@ test('trang lô 390 px: thước ngày nằm ngay dưới mở đầu và không
   const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });
   await expect(ruler).toBeVisible();
   expect(await ruler.evaluate((el) => getComputedStyle(el).position)).not.toBe('sticky');
+
+  const heading = page.getByRole('heading', { name: 'Nhật ký từ ngày đầu tiên' });
+  const firstChapter = page.locator('[data-milestone-id]').first();
+  const headingBox = await heading.boundingBox();
+  const rulerBox = await ruler.boundingBox();
+  const chapterBox = await firstChapter.boundingBox();
+  expect(headingBox).toBeTruthy();
+  expect(rulerBox).toBeTruthy();
+  expect(chapterBox).toBeTruthy();
+  expect(headingBox!.y + headingBox!.height).toBeLessThanOrEqual(rulerBox!.y);
+  expect(rulerBox!.y + rulerBox!.height).toBeLessThanOrEqual(chapterBox!.y);
+  expect(await ruler.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 
   await page.getByRole('heading', { name: 'Giữ lại câu chuyện lứa hoa' }).scrollIntoViewIfNeeded();
   const box = await ruler.boundingBox();
