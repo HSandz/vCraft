@@ -44,6 +44,11 @@
   border-radius: var(--radius-control);
   margin: 1rem 0;
 }
+.stateLoading {
+  /* Giữ chỗ cao hơn một nửa màn hình để chân trang không nhảy xuống khi nội dung tải xong (CLS). */
+  min-height: 70svh;
+  justify-content: center;
+}
 .state h1,
 .state h2,
 .state p {
