@@ -15,7 +15,7 @@ import { Batch } from '../../modules/traceability/traceability.entities.js';
 const asUser = (account: Account): AuthUser => ({ ...account, sessionId: '' });
 
 /** Tạo tình huống bằng lệnh thật: không INSERT trực tiếp trạng thái báo giá/đơn. */
-export async function enrichTransactions(app: INestApplication) {
+export async function enrichTransactions(app: INestApplication, password: string) {
   const database = app.get(DataSource);
   const accounts = database.getRepository(Account);
   const profiles = database.getRepository(ArtisanProfile);
@@ -38,7 +38,7 @@ export async function enrichTransactions(app: INestApplication) {
           fullName: fullName!,
           organization,
           phone: `090000050${index + 1}`,
-          password: 'Demo12345',
+          password,
           role: 'buyer',
           status: 'active',
         }),

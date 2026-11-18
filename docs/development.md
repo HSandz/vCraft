@@ -129,6 +129,16 @@ Playwright dùng `workers: 2` trong [playwright.config.ts](../playwright.config.
 
 Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hình triển khai công khai/HTTPS. `npm run dev:api` và `npm run dev:web` chạy riêng từng ứng dụng khi cần.
 
+## Triển khai Render và Neon
+
+Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon. Dùng phiên bản Node trong `.nvmrc`, lệnh build `npm ci --include=dev && npm run build`, lệnh start `npm start` và đường dẫn kiểm tra `/api/health`. Render cấp `PORT`. Đặt `HOST=0.0.0.0`, `NODE_ENV=production` và `PUBLIC_BASE_URL=https://vbloom.shop` để API dựng QR và phát cookie bảo mật cho địa chỉ đã chọn.
+
+Đặt `DATABASE_URL` là chuỗi kết nối TLS tới CSDL triển khai. Đặt `MEDIA_S3_BUCKET` là tên bucket riêng tư và khai báo bốn biến `AWS_*` theo [.env.example](../.env.example). Dùng thông tin kết nối của nhánh Neon chứa cả CSDL và bucket. Giữ bí mật trong cấu hình dịch vụ. Khi chạy migration hoặc seed từ máy triển khai, truyền các biến tương ứng qua môi trường và kiểm tra đích trước khi chạy.
+
+Chạy `npm run db:migrate` khi chuẩn bị CSDL hoặc khi bản phát hành có migration mới. Trên CSDL mới, chạy `npm run db:seed` với `ADMIN_EMAIL` và mật khẩu BQL mạnh. Nếu cần dữ liệu minh họa, chạy `npm run db:seed:demo` thay cho seed thường trên CSDL demo và đặt `DEMO_SEED_PASSWORD` riêng, tối thiểu 16 ký tự. Chạy seed demo một lần. Với kho đối tượng, lệnh seed từ chối `--force` để tránh xóa bản ghi mà vẫn để lại ảnh trong bucket.
+
+Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp tới một lô và ảnh trên tên miền HTTPS. Render Free có thể ngủ khi ít truy cập. Phiên đầu sau khi ngủ có thể chậm trong lúc Render và Neon khởi động lại.
+
 ## Luồng nền tảng
 
 [app.tsx](../apps/web/src/app.tsx) khai báo khung/điều hướng theo vai trò và route lazy cho xác thực, triển lãm, hoa, nhà vườn, truy xuất, bản đồ và tin. [Lớp API](../apps/web/src/lib/api.ts) giữ cookie, header ghi, JSON, lỗi từng trường/current và upload multipart có tiến trình; UI dùng chung nằm trong components. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc. Các route công việc chờ giai đoạn sau chỉ có thông báo đang chuẩn bị, chưa phải màn hình nghiệp vụ.

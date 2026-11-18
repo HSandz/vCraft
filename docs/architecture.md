@@ -33,7 +33,7 @@ Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim 
 | Ảnh, bản đồ, QR | Đã chọn 14/11/2026 | sharp ở backend; Leaflet với nền OpenStreetMap; gói `qrcode` |
 | Kiểm thử | Đã chọn 14/11/2026 | Kiểm thử đơn vị và tích hợp trên PostgreSQL thật; Playwright cho E2E ở mức Nên |
 | CI | Đã cấu hình cho repo và ứng dụng | Kiểm tra docs, lint, kiểu, unit, tích hợp PostgreSQL, build, nạp dữ liệu demo và Chromium; chưa có kết quả chạy GitHub |
-| Môi trường triển khai và demo | Chưa chọn | Xem [mục 6](#can-xac-nhan) |
+| Môi trường triển khai và demo | Đã chọn | Render Web Service và Neon PostgreSQL/Object Storage tại Singapore. Tên miền `vbloom.shop` do Spaceship quản lý. Xem [hướng dẫn triển khai](development.md#triển-khai-render-và-neon). |
 
 <a id="stack"></a>
 
@@ -247,7 +247,7 @@ Phương án cho từng điểm đề chưa quy định, cùng trạng thái đ�
 Danh sách đầy đủ và mặc định đang dùng nằm ở cuối [mục 12 của SRS](srs.md#quyet-dinh). Hai điểm liên quan trực tiếp tới kiến trúc:
 
 - **Stack có hợp với nhóm không.** Lựa chọn dựa trên tiêu chí chấm và cấu trúc repo, không dựa trên thông tin về kinh nghiệm của ba thành viên. Từng người phải giải thích được code ở buổi vấn đáp. Nếu nhóm thạo hẳn một stack khác, đổi trước khi scaffold.
-- **Môi trường demo.** Chưa biết buổi vấn đáp chạy trên máy cá nhân hay bản triển khai công khai. Điều này quyết định có HTTPS hay không (QT-TK-09), điện thoại quét QR truy cập bằng địa chỉ nào, và thời điểm in tem demo. Cách đóng gói và nơi triển khai sẽ được ghi ở đây khi có câu trả lời.
+- **Môi trường demo.** Bản trực tuyến dùng HTTPS và `PUBLIC_BASE_URL=https://vbloom.shop`. Khi in tem demo, mở đúng địa chỉ công khai để điện thoại quét được. Máy phát triển tiếp tục dùng PostgreSQL trong Docker và thư mục ảnh cục bộ.
 
 <a id="nhat-ky"></a>
 

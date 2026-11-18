@@ -113,17 +113,12 @@ export class MediaController {
   ) {
     if (!IMAGE_VARIANTS.includes(variant as ImageVariant)) throw notFound('Không tìm thấy ảnh.');
     const file = await this.media.resolveForRead(id, user);
-    const path = await this.media.pathOf(file, variant as ImageVariant).catch((error: unknown) => {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw notFound('Không tìm thấy ảnh.');
-      throw error;
-    });
+    const image = await this.media.read(file, variant as ImageVariant);
+    if (!image) throw notFound('Không tìm thấy ảnh.');
     res.setHeader(
       'Cache-Control',
       file.visibility === 'public' ? 'public, max-age=31536000, immutable' : 'private, no-store',
     );
-    res.type('image/webp');
-    await new Promise<void>((resolve, reject) =>
-      res.sendFile(path, (error) => (error ? reject(notFound('Không tìm thấy ảnh.')) : resolve())),
-    );
+    res.type('image/webp').send(image);
   }
 }

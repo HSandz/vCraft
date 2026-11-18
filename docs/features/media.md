@@ -12,6 +12,8 @@ Backend đã có (MED-01); frontend upload chưa triển khai lại. Chủ đố
 
 ## Kiểm tra và giới hạn
 
+Khi cấu hình `MEDIA_S3_BUCKET`, API lưu WebP trong bucket riêng của Neon qua [S3ImageStore](../../apps/api/src/modules/media/s3-image-store.ts). Trình duyệt vẫn đọc qua `/api/media/:id/:variant`. API tra metadata và kiểm quyền trước khi tải tệp từ Neon, rồi trả ảnh với chính sách cache theo mức công khai. Cách này giữ ảnh qua lần Render khởi động lại, kể cả ảnh minh chứng riêng tư. Máy phát triển vẫn dùng thư mục ảnh khi không đặt bucket. Xem [cấu hình triển khai](../development.md#triển-khai-render-và-neon).
+
 `npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh. Kết quả ở [development](../development.md#ket-qua). Chưa có UI tiến trình/thử lại; tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa lô áp dụng cho ảnh mốc, chưa phải khóa toàn bộ loại ảnh.
 
 ## Ảnh minh họa AI trong demo

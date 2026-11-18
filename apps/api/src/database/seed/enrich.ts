@@ -49,7 +49,6 @@ const CATEGORY_KEYS = [
   'loa-ken',
   'hoa-khac',
 ];
-const PASSWORD = 'Demo12345';
 const CUC_SUPPORTING: Record<number, string[]> = {
   1: ['stage-planting'],
   2: ['stage-weeding', 'stage-feeding'],
@@ -175,6 +174,7 @@ async function deleteSeedMilestones(
 export async function enrichDemo(
   app: INestApplication,
   log: (message: string) => void = () => undefined,
+  password = 'Demo12345',
 ) {
   const database = app.get(DataSource);
   const metadata = database.getRepository(ApplicationMetadata);
@@ -211,7 +211,7 @@ export async function enrichDemo(
       account = await database.transaction((manager) =>
         app.get(AuthService).createAccount(manager, {
           email,
-          password: PASSWORD,
+          password,
           fullName: seed.owner,
           phone: `09000004${String(index + 1).padStart(2, '0')}`,
           role: 'artisan',
@@ -891,7 +891,7 @@ ${profileStory(seed.story)}`;
     const total = await seedNews(app, images, now, today, originalSlugs);
     log(`Đã nạp ${total} tin tức làng hoa`);
   }
-  if (firstRun) await enrichTransactions(app);
+  if (firstRun) await enrichTransactions(app, password);
   if (updateContent) {
     for (const [slug, address] of Object.entries(WORKFLOW_ADDRESSES)) {
       await profiles.update({ slug }, { address });
