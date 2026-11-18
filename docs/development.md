@@ -278,3 +278,7 @@ Sao lưu CSDL phát triển và thư mục `uploads/` rồi chạy `npm run db:s
 ### Bổ sung bản ảnh 960 px
 
 Chạy riêng `npm run db:seed -- --backfill-media` sau khi cập nhật backend. Lệnh đọc ID ảnh trong CSDL, bỏ ảnh đã có bản vừa và sinh WebP tối đa 960 px từ bản lớn. Lệnh báo số ảnh đã bổ sung và số ảnh thiếu tệp lớn. Có thể chạy lại sau khi khôi phục tệp còn thiếu.
+
+### HTML production của trang chủ
+
+`npm run build` xuất HTML trang chủ với hai lựa chọn preload phù hợp nguồn ảnh dọc và ngang từ metadata. API production đọc bản này khi phục vụ `/` và dùng HTML chung cho các route còn lại. `GET /api/home` vẫn dùng hợp đồng dữ liệu cũ. Các kiểm tra lượt tải và ảnh chụp nằm trong [vòng sửa 3](frontend-redesign-fixes.md#vòng-sửa-3-18112026).

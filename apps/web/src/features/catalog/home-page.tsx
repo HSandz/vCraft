@@ -85,7 +85,7 @@ function HomeContent({ home }: { home: Home }) {
                 icon: 'bud',
                 count: field.harvestSoon,
                 label: 'Lứa sắp thu hoạch',
-                hint: 'Dự kiến thu trong 14 ngày tới',
+                hint: 'Thu trong 14 ngày tới',
                 to: '/hoa',
               },
               {
@@ -303,14 +303,14 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       <Link
         to={`/lo/${batch.code}`}
         className={styles.batchPhoto}
-        aria-label={`Theo lứa ${batch.name}, ${batch.code}${trace ? ` ${date(trace.startDate)}` : ''}`}
+        aria-describedby={`ten-lua-${batch.code}`}
       >
         <Photo media={batch.cover} alt={batch.productName} />
         <div className={styles.batchStamp}>
           <LotStamp code={batch.code} startDate={trace?.startDate} size="sm" />
         </div>
       </Link>
-      <h3>
+      <h3 id={`ten-lua-${batch.code}`}>
         <Link to={`/lo/${batch.code}`}>{batch.name}</Link>
       </h3>
       <p className={styles.batchMeta}>

@@ -159,7 +159,9 @@ export function LotStamp({
     <>
       {size !== 'sm' && <span className={styles.stampPlace}>Tây Tựu, Hà Nội</span>}
       {children ?? <strong>{formatStampCode(code)}</strong>}
-      {startDate && <span>{date(startDate)}</span>}
+      {startDate && (
+        <span>{size === 'sm' ? date(startDate).replace(/\/\d{4}$/, '') : date(startDate)}</span>
+      )}
       {size !== 'sm' && artisan && <span className={styles.stampArtisan}>{artisan}</span>}
     </>
   );

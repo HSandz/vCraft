@@ -81,6 +81,7 @@ export async function createApp(config: AppConfig, options: AppOptions = {}) {
   if (config.nodeEnv === 'production') {
     const webRoot = fileURLToPath(new URL('../../web/dist/', import.meta.url));
     const index = `${webRoot}index.html`;
+    const home = `${webRoot}home.html`;
     if (!existsSync(index)) {
       await app.close();
       throw new Error('Thiếu bản build web. Chạy npm run build trước khi khởi động.');
@@ -90,7 +91,7 @@ export async function createApp(config: AppConfig, options: AppOptions = {}) {
       if (req.path === '/api' || req.path.startsWith('/api/')) return next();
       return express.static(webRoot, { index: false })(req, res, () => {
         if (req.method === 'GET' && req.accepts('html') && !req.path.startsWith('/assets/')) {
-          res.sendFile(index);
+          res.sendFile(req.path === '/' && existsSync(home) ? home : index);
         } else {
           next();
         }

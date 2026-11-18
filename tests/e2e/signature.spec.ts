@@ -9,6 +9,9 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await page.goto('/');
   const hero = page.locator('main > section').first();
   await expect(hero.locator('picture img')).toHaveAttribute('fetchpriority', 'high');
+  const heroPreloads = page.locator('head link[rel="preload"][as="image"]');
+  await expect(heroPreloads).toHaveCount(2);
+  await expect(heroPreloads.first()).toHaveAttribute('imagesizes', '100vw');
   const criticalFonts = page.locator('head link[rel="preload"][as="font"][crossorigin]');
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
@@ -33,6 +36,7 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   const batch = home.batches[0];
   const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
   await page.goto(`/lo/${batch.code}`);
+  await expect(heroPreloads).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(trace.name);
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
@@ -81,7 +85,7 @@ test('trang chủ 390 px hiện ngay tháng hiện tại trong lịch mùa và k
   expect(regionBox && rowBox).toBeTruthy();
   expect(rowBox!.x).toBeGreaterThanOrEqual(regionBox!.x);
   expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(regionBox!.x + regionBox!.width + 1);
-  await expect(firstRow).toHaveAccessibleName(/đang mùa$/);
+  await expect(firstRow).toHaveAccessibleDescription(/đang mùa$/);
   await expect(firstRow.locator('[data-current]')).toHaveCount(1);
   await expect(region.getByRole('heading', { name: /^Sắp vào mùa/ })).toBeVisible();
   const harvest = page.getByRole('link', { name: /Lứa sắp thu hoạch/ });

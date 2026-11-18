@@ -318,4 +318,38 @@ Giữ nhận diện “Tây Tựu sau hoàng hôn”, nhịp đêm và sáng, Fr
 - Bước 2 — Đã thêm ảnh 960 px và kiểm tra lựa chọn tệp theo độ phân giải màn hình.
 - Bước 3 — Đã đồng bộ điều khiển, chữ và hình khối. Bộ lọc chi tiết mở trong Sheet. Nhãn demo hiển thị ở chân trang.
 - Bước 4 — Đã làm lại thẻ trạng thái và lịch mùa. Tháng đầu và cuối dải dùng màu biên vì phản hồi trang chủ trả hợp tháng.
-- Bước 5 — Dự kiến rà ảnh chụp, khả năng tiếp cận và hiệu năng trên bản cuối.
+- Bước 5 — Đã rà ảnh chụp, khả năng tiếp cận và hiệu năng trên bản cuối. Chưa đạt mục tiêu LCP dưới 2,5 giây.
+
+### Kết quả kiểm tra và giới hạn
+
+- Bản cuối qua lint, format, TypeScript, build, 35 unit, 57 integration, 53 Playwright và trình kiểm tra repo. Lượt bước 4 có ba ca KB-01 dùng tên đọc và URL lịch cũ. Bước 5 cập nhật cách tìm liên kết lịch và kiểm trạng thái lọc như trước.
+- 64 ảnh toàn trang tại `/tmp/vbloom-redesign/round-3/ban-cuoi/`, gồm 16 màn hình ở 390, 768, 1.280 và 1.440 px. Cuộn qua ảnh tải trễ trước khi chụp. 64 lượt axe WCAG 2.0/2.1 A và AA không báo vi phạm. Mẫu chữ trên nền ảnh đạt ngưỡng tương phản AA. Playwright kiểm focus, Escape, điều khiển gốc, hàng đầu danh mục và giảm chuyển động.
+- Trước và sau khi đổi ảnh, số ảnh thiếu pixel ở 390 px DPR 2 là 39 → 0. Ở 1.440 px là 7 → 0. Đo số pixel thật của tệp `currentSrc`. Cho phép hệ số tối đa 1,15 ở khung dùng `cover`. Không tính ảnh tile bản đồ của OpenStreetMap.
+- Kiểm kê phản hồi API công khai lấy 509 chuỗi khác nhau có marker trước khi nạp lại và 0 sau khi nạp. Trên bản cuối mỗi chân trang có một nhãn “Dữ liệu demo”. Trang nguồn ảnh giữ nội dung ghi công. Seed giữ tám sản phẩm hợp mùa tháng 11 và ba nhóm lứa lần lượt là 52, 27 và 64 tại thời điểm kiểm kê.
+- Số sản phẩm công khai là 308 → 154. Mỗi vườn công khai có 11 sản phẩm. Xem [giới hạn xác minh địa danh và ghim](features/village-map.md#địa-danh-và-vị-trí-seed-vòng-sửa-3).
+- Số tin công khai theo chuyên mục trước → sau là giá vật tư 0 → 2, điện nước 0 → 2, chính sách hỗ trợ 2 → 2, thời tiết và sâu bệnh 2 → 2, thông báo chung 13 → 13.
+
+| Trang | LCP điện thoại trước → sau | Điểm hiệu năng trước → sau |
+| --- | --- | --- |
+| Trang chủ | 4,79 → 5,02 giây | 80 → 80 |
+| Danh mục | 6,99 → 5,78 giây | 74 → 60 |
+| Trang lô | 7,68 → 6,38 giây | 49 → 78 |
+
+Lượt xác nhận dùng Lighthouse 13.6.0 trên build production cục bộ. Báo cáo JSON ở `/tmp/vbloom-redesign/round-3/lighthouse-xac-nhan/`. Điểm hiệu năng gồm nhiều chỉ số ngoài LCP. Dữ liệu và mã lô khác nhau do nạp lại seed.
+
+| Mã nhà vườn | Sản phẩm công khai trước | Sau |
+| --- | --- | --- |
+| `cat-tuong-hoa-mai` | 23 | 11 |
+| `cuc-den-dem-nha-minh` | 22 | 11 |
+| `cuc-hoa-mi-tay-tuu-xanh` | 21 | 11 |
+| `dong-tien-nha-sau` | 20 | 11 |
+| `hong-som-co-lien` | 22 | 11 |
+| `hong-tay-tuu-ba-hanh` | 22 | 11 |
+| `lay-on-gia-bao` | 23 | 11 |
+| `loa-ken-nha-thanh` | 22 | 11 |
+| `ly-nha-luoi-huong` | 22 | 11 |
+| `thuoc-duoc-chu-bay` | 22 | 11 |
+| `violet-co-bich` | 22 | 11 |
+| `vuon-bon-mua-an` | 22 | 11 |
+| `vuon-cuc-ong-lam` | 22 | 11 |
+| `vuon-ly-co-thu` | 23 | 11 |

@@ -16,10 +16,12 @@ export function ProductCard({
   product,
   seasonMonths,
   headingLevel = 2,
+  priority = false,
 }: {
   product: Product;
   seasonMonths?: number[];
   headingLevel?: 2 | 3;
+  priority?: boolean;
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const inSeason = seasonMonths?.includes(Number(vnToday().slice(5, 7)));
@@ -30,7 +32,12 @@ export function ProductCard({
         to={`/hoa/${product.slug}`}
         aria-label={`Xem ${product.name}`}
       >
-        <Photo media={product.cover} alt={product.name} />
+        <Photo
+          media={product.cover}
+          alt={product.name}
+          priority={priority}
+          sizes={priority ? '(max-width: 767px) 46vw, (max-width: 1100px) 30vw, 22vw' : undefined}
+        />
       </Link>
       {inSeason && <span className={styles.inSeason}>Đang mùa</span>}
       <Heading>

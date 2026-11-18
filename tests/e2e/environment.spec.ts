@@ -20,8 +20,11 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await page.goto('/');
   await expect(page).toHaveTitle('Hoa Tây Tựu · vBloom');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đêm thắp đèn.Ngày nở hoa.');
-  await page.getByRole('link', { name: /^Hoa cúc\s*\d/ }).click();
-  await expect(page).toHaveURL(/phan-loai=hoa-cuc/);
+  await page
+    .getByRole('region', { name: 'Lịch mùa hoa', exact: true })
+    .getByRole('link', { name: /^Hoa cúc\s*\d+ sản phẩm/ })
+    .click();
+  await expect(page).toHaveURL(/loai=hoa-cuc/);
   await expect(page.getByRole('button', { name: 'Hoa cúc', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
