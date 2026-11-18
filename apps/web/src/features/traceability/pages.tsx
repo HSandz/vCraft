@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useState } from 'react';
 import { date } from '../../lib/format';
-import { ActionLink, Button, Empty, Field, Loading, Photo } from '../../components/ui';
+import { ActionLink, Button, Empty, Loading, LotStamp, Photo } from '../../components/ui';
 import { getTrace } from './api';
 import { PageIntro } from '../catalog/components';
 import { lotPhase } from './lot-phase';
@@ -15,26 +15,28 @@ export function LookupPage() {
   const navigate = useNavigate();
   return (
     <div className={styles.lookup}>
-      <PageIntro title="Theo dấu một lứa hoa">
-        Nhập mã in trên tem để đọc câu chuyện và nhật ký của đúng lô hoa bạn đang cầm.
-      </PageIntro>
+      <PageIntro title="Theo dấu một lứa hoa">Mã nằm trên tem giấy buộc ở bó hoa.</PageIntro>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           const code = String(new FormData(event.currentTarget).get('code')).trim().toUpperCase();
-          if (!/^TT-\d{4}-\d{4,}$/.test(code)) {
-            setError('Mã lô có dạng TT-2611-0001. Kiểm tra lại mã trên tem.');
+          if (!/^TT-(?:\d{4}-\d{4,}|DEMO-[A-Z0-9-]+-\d{4,})$/.test(code)) {
+            setError('Kiểm tra lại mã trên tem. Ví dụ mã lô là TT-2611-0001.');
             return;
           }
           navigate(`/lo/${encodeURIComponent(code)}`);
         }}
       >
-        <Field
-          name="code"
-          label="Mã lô hoa"
-          hint="Ví dụ: TT-2611-0001. Không cần quét QR nếu bạn đã có mã."
-          error={error ? [error] : undefined}
-        >
+        <svg className={styles.stem} viewBox="0 0 190 56" aria-hidden="true">
+          <path
+            d="M3 8c59 21 129 14 184-6M94 56c4-15 2-30-2-38m0 0c-21-22-28 6 0 0 29 1 15-24 0 0Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+          />
+        </svg>
+        <LotStamp size="lg">
+          <label htmlFor="code">Mã lô hoa</label>
           <input
             id="code"
             name="code"
@@ -42,12 +44,22 @@ export function LookupPage() {
             autoCapitalize="characters"
             autoComplete="off"
             maxLength={40}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'code-error code-hint' : 'code-hint'}
+            onChange={() => setError('')}
             required
           />
-        </Field>
+        </LotStamp>
+        <p className={styles.tip} id="code-hint">
+          Mã gồm năm và tháng tạo lô, theo sau là bốn chữ số.
+        </p>
+        {error && (
+          <p role="alert" id="code-error" className={styles.lookupError}>
+            {error}
+          </p>
+        )}
         <Button>Tra cứu lô hoa</Button>
       </form>
-      <p className={styles.tip}>Các bó hoa thuộc cùng một lứa dùng chung mã lô và nhật ký.</p>
     </div>
   );
 }

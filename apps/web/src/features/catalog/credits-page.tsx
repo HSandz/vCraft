@@ -23,6 +23,7 @@ export function CreditsPage() {
         </a>
         ; không khẳng định quyền độc quyền, nguồn gốc thực tế hoặc giá trị chứng nhận.
       </p>
+      <h2>Ảnh minh họa Sunburst</h2>
       {[
         [
           'Ảnh nhận diện và tĩnh vật',
@@ -51,18 +52,12 @@ export function CreditsPage() {
           </details>
         );
       })}
+      <h2>Ảnh Wikimedia Commons</h2>
       <p>
         29 ảnh Wikimedia gốc và giấy phép được giữ bên dưới. Ảnh được xoay theo hướng chụp, bỏ
         metadata, đổi sang WebP và thu nhỏ tối đa 480 px hoặc 1.600 px. Các bản chỉnh sửa giữ giấy
         phép tương ứng của ảnh gốc.
       </p>
-      <p>
-        Phông Be Vietnam Pro của The Be Vietnam Pro Project Authors, được phân phối theo{' '}
-        <a href="/fonts-license.txt">SIL Open Font License 1.1</a>. Fraunces của Undercase Type, tự
-        host theo <a href={frauncesLicense}>SIL OFL 1.1</a>. Biểu trưng tem lô do nhóm tự vẽ bằng
-        SVG.
-      </p>
-      <h2>Ảnh Wikimedia Commons</h2>
       <ol>
         {credits.map((c) => (
           <li key={c.id}>
@@ -88,6 +83,13 @@ export function CreditsPage() {
           </li>
         ))}
       </ol>
+      <h2>Phông chữ và biểu trưng</h2>
+      <p>
+        Phông Be Vietnam Pro của The Be Vietnam Pro Project Authors, được phân phối theo{' '}
+        <a href="/fonts-license.txt">SIL Open Font License 1.1</a>. Fraunces của Undercase Type, tự
+        host theo <a href={frauncesLicense}>SIL OFL 1.1</a>. Biểu trưng tem lô do nhóm tự vẽ bằng
+        SVG.
+      </p>
     </div>
   );
 }

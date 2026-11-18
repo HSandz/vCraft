@@ -167,6 +167,7 @@ export function LotStamp({
   size = 'sm',
   to,
   crossed = false,
+  children,
 }: {
   code?: string;
   startDate?: string;
@@ -174,11 +175,12 @@ export function LotStamp({
   size?: 'sm' | 'lg' | 'print';
   to?: string;
   crossed?: boolean;
+  children?: ReactNode;
 }) {
   const content = (
     <>
       {size !== 'sm' && <span className={styles.stampPlace}>Tây Tựu, Hà Nội</span>}
-      <strong>{formatStampCode(code)}</strong>
+      {children ?? <strong>{formatStampCode(code)}</strong>}
       {startDate && <span>{date(startDate)}</span>}
       {size !== 'sm' && artisan && <span>{artisan}</span>}
     </>

@@ -83,3 +83,10 @@ CSS print ẩn header/footer, hero và các chương, chỉ giữ tem và QR v�
 ## Xem trước nhật ký trong trang hoa (lát 4)
 
 Chọn tab tem trên `/hoa/:slug` ghi `lo` vào URL. [BatchJournal](../../apps/web/src/features/traceability/pages.tsx) gọi cùng API đọc `GET /api/trace/:code` với trang lô và dùng mã lô làm khóa truy vấn. Câu trạng thái dùng `lotPhase` theo ngày Việt Nam. Dải ngày cho biết các ngày có cập nhật, sau đó là ba mốc mới nhất. Khi cần cả câu chuyện, ảnh và chứng nhận, khách mở “Xem trọn câu chuyện lứa này”. E2E KB-02 kiểm tra dữ liệu riêng của hai tab, điều hướng bằng bàn phím và mở URL QR trực tiếp.
+
+
+## Tra mã và lỗi truy xuất (lát 6)
+
+Khách nhập mã trong tem trên `/tra-cuu`. API tạo mã thật dạng `TT-YYMM-NNNN`, trong đó `YYMM` lấy theo tháng tạo ở Việt Nam và `NNNN` là bốn chữ số. Ví dụ `TT-2611-0001`. Ô nhập cũng nhận mã mẫu có tiền tố `TT-DEMO-`, bỏ khoảng trắng ở đầu/cuối, đổi sang chữ hoa và mở `/lo/:code`.
+
+[TraceError](../../apps/web/src/features/traceability/trace-error.tsx) dùng mã lỗi từ API để chọn tiêu đề riêng cho mã không tồn tại, lô nháp hoặc lô thu hồi. Tem có nét chéo, phần dưới có một câu hướng dẫn hoặc lý do thu hồi từ máy chủ và nút “Tra cứu mã khác”. Lỗi mạng vẫn có “Thử lại”.

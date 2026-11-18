@@ -49,13 +49,14 @@ function Layout() {
         user={user}
         onLogout={() => setLogoutOpen(true)}
         transparent={location.pathname === '/'}
+        hideLogin={/^\/dang-(nhap|ky)(?:\/|$)/.test(location.pathname)}
       />
       <main
         id="main-content"
         className={`${styles.main} ${location.pathname === '/' || location.pathname.startsWith('/lo/') || location.pathname.startsWith('/nha-vuon/') ? styles.fullWidth : ''}`}
       >
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
-        <Outlet />
+        <Outlet context={meta.data?.demo} />
       </main>
       <SiteFooter demo={meta.data?.demo} />
       <ConfirmDialog

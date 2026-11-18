@@ -88,10 +88,12 @@ export function SiteHeader({
   user,
   onLogout,
   transparent = false,
+  hideLogin = false,
 }: {
   user?: User | null;
   onLogout: () => void;
   transparent?: boolean;
+  hideLogin?: boolean;
 }) {
   return (
     <header
@@ -104,11 +106,13 @@ export function SiteHeader({
           <Navigation />
         </nav>
         <MobileMenu />
-        <div className={styles.session}>
-          <Link to={user ? roleHome(user) : '/dang-nhap'}>
-            {user ? roleLabel[user.role] : 'Đăng nhập'}
-          </Link>
-        </div>
+        {(user || !hideLogin) && (
+          <div className={styles.session}>
+            <Link to={user ? roleHome(user) : '/dang-nhap'}>
+              {user ? roleLabel[user.role] : 'Đăng nhập'}
+            </Link>
+          </div>
+        )}
       </div>
       {user && (
         <nav className={styles.roleNav} aria-label="Không gian cá nhân">

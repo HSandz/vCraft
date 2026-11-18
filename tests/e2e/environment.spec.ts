@@ -174,7 +174,13 @@ test('tải, lỗi mạng, thử lại và ba lỗi truy xuất có hướng x�
   await page.unroute('**/api/products?*');
   await page.getByRole('button', { name: 'Thử lại' }).click();
   await expect(page.locator('main').getByRole('status')).toContainText('sản phẩm hoa');
-  await page.goto('/lo/TT-0000-9999');
+  await page.goto('/tra-cuu');
+  await page.getByRole('textbox', { name: 'Mã lô hoa' }).fill('không đúng');
+  await page.getByRole('button', { name: 'Tra cứu lô hoa' }).click();
+  await expect(page.getByRole('alert')).toContainText('Kiểm tra lại mã trên tem');
+  await page.getByRole('textbox', { name: 'Mã lô hoa' }).fill('TT-0000-9999');
+  await page.getByRole('button', { name: 'Tra cứu lô hoa' }).click();
+  await expect(page).toHaveURL('/lo/TT-0000-9999');
   await expect(page.getByRole('heading', { name: 'Không tìm thấy mã lô' })).toBeVisible();
   // Xác định mã nháp/thu hồi qua API chủ hộ, không thay đổi dữ liệu demo.
   for (const [status, title, email] of [
@@ -249,7 +255,7 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
 }) => {
   await page.goto('/khong-ton-tai');
   await expect(
-    page.getByRole('heading', { name: 'Không tìm thấy trang', exact: true }),
+    page.getByRole('heading', { name: 'Lối này chưa có hoa.', exact: true }),
   ).toBeVisible();
   await page.getByRole('link', { name: 'Về trang chủ', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Đêm thắp đèn.');
@@ -258,9 +264,20 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   expect(await missing.json()).toMatchObject({ code: 'NOT_FOUND' });
   const news = await (await request.get('/api/news')).json();
   const detail = await (await request.get(`/api/news/${news.items[0].slug}`)).json();
+  await page.goto('/tin-tuc');
+  await expect(page.getByText(/^Nội dung minh họa\./)).toHaveCount(1);
+  const newsBody = detail.body.replace(
+    /^Nội dung minh họa cho dữ liệu demo vBloom; không phải thông báo đang có hiệu lực\.\s*/,
+    '',
+  );
+  const segments = new Intl.Segmenter('vi', { granularity: 'sentence' }).segment(newsBody);
+  const first = segments[Symbol.iterator]().next().value?.segment.trim();
+  expect(first).toBeTruthy();
+  await expect(page.getByText(first!, { exact: true })).toBeVisible();
   await page.goto(`/tin-tuc/${detail.slug}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.title);
-  await expect(page.locator('main')).toContainText(detail.body);
+  await expect(page.locator('main')).toContainText(newsBody);
+  await expect(page.getByText(/^Nội dung minh họa\./)).toHaveCount(1);
   expect(await page.locator('main script').count()).toBe(0);
   await page.goto('/nguon-anh');
   await expect(page.locator('main ol li')).toHaveCount(29);
