@@ -362,6 +362,18 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 | TK-21 | Bo 8 px cho điều khiển, 12 px cho thẻ và ảnh. Áp dụng ngưỡng chữ và trình bày giá tại [vòng sửa 3](frontend-redesign-fixes.md#vòng-sửa-3-18112026). | Đồng nhất giao diện, giữ tem và thẻ giá sản phẩm làm điểm nhận diện. |
 | TK-22 | Thẻ trạng thái và lịch mùa dùng dữ liệu trang chủ hiện có. Biểu tượng nét 1,5 px trên lưới 24 px dùng SVG nội tuyến chung. | Diễn giải mùa vụ trên các khổ màn hình với cùng hợp đồng đọc. |
 
+### Quyết định TK-23…TK-29 (18/11/2026, người dùng duyệt vòng sửa 4)
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-23 | Hero trang chủ cao `100svh` (dự phòng `100vh`) dưới header trong suốt, không giới hạn chiều cao, có gợi ý cuộn xuống. | Màn hình đầu là một cảnh trọn vẹn, không lộ mục sau. |
+| TK-24 | Nén sẵn Brotli/gzip bằng `zlib` sau build; máy chủ trả tệp nén, cache `immutable` cho `/assets/*`, `no-cache` cho `index.html`. Không thêm thư viện. | Gói JS 376 KB gửi không nén làm LCP điện thoại 5–6 s. |
+| TK-25 | Sửa TK-19: dữ liệu seed bịa nhưng đọc như làng thật, không còn kiểm OpenStreetMap; địa chỉ cùng kiểu có xóm và ngõ; ghim rải không đều trong ~1,5 × 1 km; không dùng tên hay tổ chức thật. | Tin cậy khi xem mà không đòi tồn tại ngoài đời. |
+| TK-26 | Làm lại trang tin; tối đa 16 ảnh mới theo quy trình ảnh §8, dự phòng bằng ảnh sẵn có. | Trang tin là nơi cộng đồng đọc hằng tuần. |
+| TK-27 | Tiêu đề lô là loài và giống; lứa là dòng phụ; quy cách ở danh sách thông tin; số và đơn vị dính nhau. | Tên đọc nhanh, không ngắt “50 / cm”. |
+| TK-28 | Dải “Theo một lứa hoa” chỉ có lô đang lớn/sắp thu và lô đã thu trong 30 ngày. | Nội dung trang chủ phản ánh mùa hiện tại. |
+| TK-29 | Header dính ở mọi trang, hai trạng thái (trong suốt/đặc) và hai chiều cao, đo bằng biến `--header-h` mà thước ngày, cột bản đồ, neo và menu dùng chung. | Điều hướng luôn trong tầm tay, không che nội dung. |
+
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.
 
 Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](../apps/web/src/app.tsx). Leaflet chỉ nằm ở route bản đồ; các đường dẫn backend đã ghi trong QR/thông báo được giữ nguyên. Những route công việc chưa làm chỉ có thông báo đang chuẩn bị sau kiểm tra vai trò, không giả lập dữ liệu nghiệp vụ. Bản build được khởi tạo với `NODE_ENV=production` bằng script riêng của web trước khi đọc `.env` chung; API và cấu hình môi trường hiện có không bị đổi. Kết quả E2E và giới hạn tải nền OSM ở [development](development.md#ket-qua).
