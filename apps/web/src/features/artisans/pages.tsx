@@ -203,8 +203,11 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             {a.visit.notes && <p className={styles.note}>{a.visit.notes}</p>}
             {a.phone && (
               <p>
-                /^\d+$/.test(a.phone) ? (<a href={`tel:${a.phone}`}>Gọi nhà vườn: {a.phone}</a>) : (
-                <span>Điện thoại {a.phone}</span>)
+                {/^\d+$/.test(a.phone) ? (
+                  <a href={`tel:${a.phone}`}>Gọi nhà vườn: {a.phone}</a>
+                ) : (
+                  <span>Điện thoại {a.phone}</span>
+                )}
               </p>
             )}
             <small>Lịch theo giờ Việt Nam. Nên kiểm tra lại trước khi đến.</small>
