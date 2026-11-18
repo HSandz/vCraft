@@ -94,3 +94,8 @@ Trên `/hoa`, chip phân loại và nhóm dạng hoa cập nhật URL ngay. Ô t
 Theo TK-16, `GET /api/products` trả `items[].seasonMonths` là mảng tháng 1–12, hoặc `[]` khi chưa có lịch. [catalog.service.ts](../../apps/api/src/modules/catalog/catalog.service.ts) đọc cột có sẵn. [ProductCard](../../apps/web/src/features/catalog/components.tsx) dùng `vnToday` để so với tháng hiện tại ở Việt Nam và thêm nhãn “Đang mùa”. Lưới hoa trong hồ sơ nhà vườn cũng dùng phản hồi này để hiện nhãn mùa. Hợp đồng hiện tại hỗ trợ sắp xếp theo giá. “Lọc thêm” chứa bộ lọc nhà vườn.
 
 Trên trang chi tiết, giá và đơn vị nằm cùng dòng. Lịch 12 ô đánh dấu tháng có hoa. Tab tem cho phép dùng phím trái/phải hoặc Home/End để tìm lứa, rồi Enter/Space để chọn. Trang chỉ mở phần xem trước cho tab đang chọn. Dải ngày dùng ngày bắt đầu và ngày các mốc, ba mốc gần nhất dùng ảnh thumb đầu tiên của mỗi mốc. “Xem trọn câu chuyện lứa này” mở trang truy xuất tương ứng.
+
+
+## Nguồn ảnh và trang 404 (lát 6)
+
+`/nguon-anh` chia phần Sunburst, Wikimedia Commons và giấy phép phông/biểu trưng. Danh sách Sunburst giữ nhóm nhận diện/tĩnh vật và nhóm ảnh dữ liệu. Trang 404 chung dùng ảnh lối hoa lúc chạng vạng và hai lối trở lại trang chủ hoặc danh mục, kể cả khi API sản phẩm, hồ sơ hoặc tin trả 404.

@@ -343,9 +343,16 @@
   font-size: 22px;
 }
 .crossed {
-  text-decoration: line-through;
   background: transparent;
   color: var(--on-dusk-muted);
+}
+.crossed::after {
+  content: '';
+  position: absolute;
+  inset: 50% 7% auto;
+  border-top: 3px solid var(--lamp);
+  transform: rotate(-38deg);
+  pointer-events: none;
 }
 @media print {
   .print {

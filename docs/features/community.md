@@ -43,6 +43,13 @@ Bộ dữ liệu có 27 bài gồm 26 tin đã đăng và một nháp; 20 bài b
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục tin và nhãn minh họa đã cập nhật ở lát 6.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
+
+
+## Danh sách và bài tin (lát 6)
+
+Tin ghim đầu danh sách dùng ảnh 3:2 cạnh tiêu đề lớn. Các tin khác là hàng ngang với thumb 4:3 bên phải. Chip chuyên mục tiếp tục cập nhật `chuyen-muc` trong URL. Bài chi tiết đặt ảnh bìa trước nội dung và đọc trong khung 68ch.
+
+Nhãn “Nội dung minh họa” xuất hiện một lần trên danh sách demo và một lần dưới tiêu đề bài demo. Dòng xác định nội dung minh họa vẫn được lưu trong CSDL. Frontend bỏ đúng dòng tiền tố khi trình bày và lấy câu đầu bằng phân đoạn câu tiếng Việt. Khi API danh sách cắt ngay trong câu đầu, frontend dùng endpoint chi tiết hiện có để lấy trọn câu và dùng lại cache nếu khách mở bài. Cả phần xem trước và bài tin vẫn render bằng văn bản.

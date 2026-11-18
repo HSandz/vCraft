@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
 import styles from './ui.module.css';
+import { BrandImage } from './brand-image';
 import { StatusDot } from './design';
 
 export function Button({
@@ -57,12 +58,19 @@ export function Empty({
 }
 export function NotFound() {
   return (
-    <div className={styles.state}>
-      <p>404</p>
-      <h1>Không tìm thấy trang</h1>
-      <p>Đường dẫn này không còn khả dụng. Bạn có thể tìm lại trong triển lãm.</p>
-      <ActionLink to="/">Về trang chủ</ActionLink>
-    </div>
+    <section className={styles.notFound} data-theme="dark">
+      <BrandImage name="dusk-path" alt="Lối đi giữa những luống hoa lúc chạng vạng" priority />
+      <div>
+        <p>404</p>
+        <h1>Lối này chưa có hoa.</h1>
+        <div className={styles.notFoundActions}>
+          <ActionLink to="/">Về trang chủ</ActionLink>
+          <ActionLink to="/hoa" quiet>
+            Xem danh mục hoa
+          </ActionLink>
+        </div>
+      </div>
+    </section>
   );
 }
 export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {

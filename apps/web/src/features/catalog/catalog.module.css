@@ -138,6 +138,16 @@
   max-width: 850px;
   margin-bottom: 4rem;
 }
+.credits h2 {
+  margin-top: 2rem;
+}
+.credits summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 44px;
+  padding-block: 0.55rem;
+  border-block-end: 1px solid var(--line);
+}
 .credits li {
   padding: 1rem 0;
   border-bottom: 1px solid var(--line);
