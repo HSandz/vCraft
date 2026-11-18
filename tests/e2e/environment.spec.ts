@@ -270,14 +270,17 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   await page.goto('/tin-tuc');
   await expect(page.locator('main')).not.toContainText(/minh họa|demo|ví dụ/i);
   await expect(page.getByText('Dữ liệu demo', { exact: true })).toHaveCount(1);
-  const newsBody = detail.body;
-  const segments = new Intl.Segmenter('vi', { granularity: 'sentence' }).segment(newsBody);
-  const first = segments[Symbol.iterator]().next().value?.segment.trim();
-  expect(first).toBeTruthy();
-  await expect(page.getByText(first!, { exact: true })).toBeVisible();
+  // TK-26: tin ghim đầu hiện trong dải "Cần biết tuần này" bằng tiêu đề; thân bài dựng thành
+  // đoạn, tiêu đề phụ và danh sách nên đối chiếu từng dòng chữ sau khi bỏ ký hiệu khối.
+  await expect(page.getByRole('link', { name: detail.title, exact: true }).first()).toBeVisible();
   await page.goto(`/tin-tuc/${detail.slug}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.title);
-  await expect(page.locator('main')).toContainText(newsBody);
+  const lines = detail.body
+    .split('\n')
+    .map((line: string) => line.replace(/^(#{2,3} |- |> )/, '').trim())
+    .filter(Boolean);
+  expect(lines.length).toBeGreaterThan(2);
+  for (const line of lines) await expect(page.locator('main')).toContainText(line);
   await expect(page.locator('main')).not.toContainText(/minh họa|demo|ví dụ/i);
   await expect(page.getByText('Dữ liệu demo', { exact: true })).toHaveCount(1);
   expect(await page.locator('main script').count()).toBe(0);

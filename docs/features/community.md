@@ -12,7 +12,7 @@ BQL tạo nháp qua API quản trị rồi đăng. Khách gọi `GET /api/news` 
 
 `/tin-tuc` lọc chuyên mục và trang qua URL; `/tin-tuc/:slug` hiển thị bài, ngày đăng/sửa, thời gian áp dụng, ảnh và nhãn hết hiệu lực. API nhận biết phiên nên nhà vườn/BQL có thể thấy thêm tin nội bộ, với nhãn rõ; khách không đăng nhập chỉ nhận tin công khai. Chưa có màn hình BQL soạn/đăng/gỡ tin.
 
-[Trang tin](../../apps/web/src/features/community/pages.tsx) tách [API và chuyên mục](../../apps/web/src/features/community/api.ts). TanStack Query cache theo query/slug; chọn chuyên mục không tải lại trang. Danh sách dùng thumb tải trễ; bài chi tiết dùng large. Có tải/rỗng/lỗi kèm thử lại; tin không có quyền xem nhận 404 trong khung chung theo API.
+[Trang tin](../../apps/web/src/features/community/pages.tsx) tách [API và chuyên mục](../../apps/web/src/features/community/api.ts). TanStack Query cache theo query/slug; chọn chuyên mục không tải lại trang. Danh sách dùng thumb/medium tải trễ; bài chi tiết dùng medium và large theo khung. Có tải/rỗng/lỗi kèm thử lại; tin không có quyền xem nhận 404 trong khung chung theo API.
 
 `body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E mở tin thật và đối chiếu nội dung API; rà code xác nhận đường render văn bản an toàn. Chưa chạy bộ payload XSS đối kháng riêng và chưa kiểm KB-07 phần soạn tin.
 
@@ -54,13 +54,30 @@ Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 
 
-## Danh sách và bài tin (lát 6)
+## Danh sách và bài tin (vòng sửa 4, TK-26)
 
-Tin ghim đầu danh sách dùng ảnh 3:2 cạnh tiêu đề lớn. Các tin khác là hàng ngang với thumb 4:3 bên phải. Chip chuyên mục tiếp tục cập nhật `chuyen-muc` trong URL. Bài chi tiết đặt ảnh bìa trước nội dung và đọc trong khung 68ch.
+Trang tin dùng API hiện có (`GET /api/news` với `category`, `page`, `pageSize`; `GET /api/news/:slug`) và các trường `pinned`, `effectiveFrom`, `effectiveTo`, `expired`, `excerpt`, `images`; không thêm endpoint hay trường. API sắp ghim trước rồi theo ngày đăng mới nhất, nên mọi tin ghim nằm ở trang 1. Mã nằm ở [community/](../../apps/web/src/features/community/): [pages.tsx](../../apps/web/src/features/community/pages.tsx) (hai trang), [news-parts.tsx](../../apps/web/src/features/community/news-parts.tsx) (thẻ, huy hiệu, phân trang, bộ ảnh, sao chép liên kết), [news-format.ts](../../apps/web/src/features/community/news-format.ts) (ngày tương đối, trạng thái thông báo, dựng thân bài, chọn tin nổi bật; có [kiểm thử đơn vị](../../apps/web/src/features/community/news-format.test.ts)) và [news.module.css](../../apps/web/src/features/community/news.module.css).
 
-Nhãn “Nội dung minh họa” xuất hiện một lần trên danh sách demo và một lần dưới tiêu đề bài demo. Dòng xác định nội dung minh họa vẫn được lưu trong CSDL. Frontend bỏ đúng dòng tiền tố khi trình bày và lấy câu đầu bằng phân đoạn câu tiếng Việt. Khi API danh sách cắt ngay trong câu đầu, frontend dùng endpoint chi tiết hiện có để lấy trọn câu và dùng lại cache nếu khách mở bài. Cả phần xem trước và bài tin vẫn render bằng văn bản.
+### `/tin-tuc`
 
-Tiêu đề thẻ trình duyệt là “Chuyện làng hoa” ở danh sách và tiêu đề bài ở trang chi tiết.
+- Đầu trang: h1 “Chuyện làng hoa”, một dòng giới thiệu và dải chip chuyên mục (cuộn ngang trên điện thoại) đồng bộ tham số `chuyen-muc`.
+- **Cần biết tuần này** (trang 1, tối đa ba thẻ): thông báo đang áp dụng hoặc sắp diễn ra trong 10 ngày, tin ghim trước. Mỗi thẻ có biểu tượng chuyên mục (cùng bộ SVG nét 1,5 px với thẻ trạng thái trang chủ), tiêu đề, trạng thái bằng chữ (Sắp diễn ra, Đang áp dụng) và thời gian áp dụng dạng “Thứ Bảy 21/11 · 7:30–11:30”. Dải ẩn khi không có thẻ nào; khi chọn chuyên mục chỉ lấy thông báo của chuyên mục đó. Dữ liệu lấy từ một truy vấn riêng 50 tin mới nhất (`pageSize=50`, cache 60 giây) để dải không phụ thuộc trang đang xem.
+- **Tin chính** (trang 1, tất cả hoặc “Thông báo chung”): bài kể chuyện mới nhất (không có cửa sổ hiệu lực), ảnh 16:9 và phần trích ba dòng, đặt cạnh nhau từ 900 px.
+- **Lưới**: ba cột từ 1.024 px, hai cột từ 640 px, một cột dưới đó. Thẻ có ảnh 3:2, thẻ chuyên mục có màu, ngày tương đối (“3 ngày trước”; ngày đầy đủ nằm trong `<time datetime>` và chú giải), tiêu đề, huy hiệu thời gian áp dụng với thông báo và phần trích hai dòng. Thông báo đã kết thúc đổi tiêu đề sang màu phụ và ảnh xám, không giảm độ đục của chữ. Bài đã hiện ở dải hoặc tin chính không lặp lại trong lưới.
+- **Phân trang** ([NewsPagination](../../apps/web/src/features/community/news-parts.tsx)): liên kết thật `?chuyen-muc=…&trang=N`, trang hiện tại có `aria-current="page"`, “Trang trước/sau” khi không dùng được là chữ thường (không phải liên kết). Chuyển trang không tải lại tài liệu và đưa tiêu đề danh sách về đầu tầm nhìn.
+- **Trạng thái**: khung chờ cùng bố cục (tin chính + sáu thẻ), trạng thái rỗng theo chuyên mục kèm liên kết “Xem tất cả tin”, lỗi kèm nút thử lại. Danh sách chỉ dùng ảnh `thumb`/`medium`.
+
+### `/tin-tuc/:slug`
+
+Đường dẫn chữ, thẻ chuyên mục, h1, dòng tác giả (Ban quản lý làng hoa Tây Tựu), ngày đăng, ngày cập nhật khi khác ngày đăng và số phút đọc (khoảng 180 từ mỗi phút). Thông báo có hộp “Thời gian áp dụng” với trạng thái và thời gian; thông báo đã kết thúc ghi rõ. Ảnh bìa rộng tối đa 960 px (không phóng lớn). Thân bài rộng khoảng 68 ký tự: đoạn, tiêu đề phụ (`## `, `### `), danh sách (`- `) và trích dẫn (`> `) được dựng từ văn bản thuần bằng text node, nên mã HTML trong bài không được thực thi. Ảnh bổ sung thành bộ ảnh nhỏ, bấm mở bản lớn trong `<dialog>` (Escape đóng và trả focus). Cuối bài: “Sao chép liên kết” dùng `navigator.clipboard` và báo kết quả bằng chữ có `role="status"`; “Tin cùng chuyên mục” lấy ba tin từ `GET /api/news?category=…` loại bài đang đọc; liên kết “Về danh sách tin” và đường dẫn đầu trang mang lại đúng bộ lọc cũ nhờ `state.from` của liên kết từ danh sách (mở thẳng vào bài thì về `/tin-tuc`).
+
+### Trang chủ
+
+Khối “Chuyện làng hoa” hiện một bài kể chuyện nổi bật (ảnh 16:9, thẻ, ngày, tiêu đề) và ba tin gọn có ảnh nhỏ, thẻ chuyên mục và ngày, lấy từ `GET /api/news?pageSize=12` thay vì danh sách ba tiêu đề của `/api/home`.
+
+### Kiểm tra
+
+[news.spec.ts](../../tests/e2e/news.spec.ts) (ba khổ): dải cần biết và trạng thái, tin chính, bộ lọc trong URL không tải lại tài liệu, phân trang và nút lùi/tiến, không tải ảnh `large`, chi tiết (thân bài dựng khối, sao chép liên kết, tin cùng chuyên mục, quay lại giữ bộ lọc, hộp thông báo sắp diễn ra và đã kết thúc), bộ ảnh bằng bàn phím và trạng thái rỗng/lỗi/thử lại. [environment.spec.ts](../../tests/e2e/environment.spec.ts) giữ kiểm tra an toàn nội dung (không có nhãn minh họa/demo ngoài chân trang, không có script trong bài).
 
 ### Tin seed vòng sửa 3
 

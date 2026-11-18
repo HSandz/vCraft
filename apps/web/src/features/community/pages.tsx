@@ -1,41 +1,66 @@
-import { useQueries, useQuery } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useLocation, useParams } from 'react-router';
 import { PageIntro, useFilters } from '../catalog/components';
-import { Chip, Empty, ErrorState, Loading, Pagination, Photo } from '../../components/ui';
+import { Chip, ErrorState, Loading, Photo } from '../../components/ui';
 import { date } from '../../lib/format';
-import { getNews, getNewsDetail, newsCategories, type News } from './api';
-import common from '../catalog/catalog.module.css';
+import { getNews, getNewsDetail, listNews, NEWS_PAGE_SIZE, newsCategories, type News } from './api';
+import { leadStory, noticeState, readingMinutes, weekHighlights } from './news-format';
+import {
+  BodyBlocks,
+  CategoryTag,
+  CopyLink,
+  Gallery,
+  NewsCard,
+  NewsDate,
+  NewsPagination,
+  NoticeBadge,
+  StripCard,
+} from './news-parts';
+import { Icon } from '../../components/icons';
 import styles from './news.module.css';
 
-const sentences = new Intl.Segmenter('vi', { granularity: 'sentence' });
-function firstSentence(text: string) {
-  return sentences.segment(text)[Symbol.iterator]().next().value?.segment.trim() ?? '';
-}
+const AUTHOR = 'Ban quản lý làng hoa Tây Tựu';
 
 export function NewsPage() {
   const { params, update, page } = useFilters();
   const category = params.get('chuyen-muc') ?? '';
+  const search = params.toString() ? `?${params}` : '';
   const query = useQuery({
-    queryKey: ['news', params.toString()],
+    queryKey: ['news', 'list', params.toString()],
     queryFn: ({ signal }) => getNews(params, signal),
   });
-  const items = query.data?.items ?? [];
-  const detailSlugs = items
-    .filter((n) => n.excerpt.endsWith('…') && firstSentence(n.excerpt).endsWith('…'))
-    .map((n) => n.slug);
-  const details = useQueries({
-    queries: detailSlugs.map((slug) => ({
-      queryKey: ['news-detail', slug],
-      queryFn: ({ signal }: { signal: AbortSignal }) => getNewsDetail(slug, signal),
-    })),
+  // Dải "Cần biết tuần này" và tin chính lấy từ toàn bộ tin đang đăng (tối đa 50 bài mới nhất).
+  const all = useQuery({
+    queryKey: ['news', 'all'],
+    queryFn: ({ signal }) => listNews({ pageSize: 50 }, signal),
+    staleTime: 60_000,
   });
-  const bodies = new Map(detailSlugs.map((slug, i) => [slug, details[i].data?.body]));
-  const featured = items[0]?.pinned ? items[0] : undefined;
+  const listTop = useRef<HTMLHeadingElement>(null);
+  const firstRender = useRef(true);
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    // Đổi trang hoặc chuyên mục bằng liên kết không đặt lại cuộn; đưa danh sách về đầu tầm nhìn.
+    listTop.current?.scrollIntoView({ block: 'start' });
+  }, [page, category]);
+
+  const items = query.data?.items ?? [];
+  const showFront = page === 1;
+  const highlights = showFront && all.data ? weekHighlights(all.data.items, category) : [];
+  const lead =
+    showFront && (category === '' || category === 'thong-bao-chung') && all.data
+      ? leadStory(all.data.items)
+      : undefined;
+  const shown = new Set([...highlights, ...(lead ? [lead] : [])].map((news) => news.id));
+  const grid = items.filter((news) => !shown.has(news.id));
   return (
     <>
       <title>Chuyện làng hoa · vBloom</title>
       <PageIntro title="Chuyện làng hoa">
-        Đọc tin từ Ban quản lý và những câu chuyện theo mùa ở Tây Tựu.
+        Tin từ Ban quản lý, lịch điện nước, giá vật tư và những câu chuyện theo mùa ở Tây Tựu.
       </PageIntro>
       <div className={styles.filter} role="group" aria-label="Chuyên mục">
         <Chip selected={!category} onClick={() => update('chuyen-muc', '')}>
@@ -51,29 +76,45 @@ export function NewsPage() {
           </Chip>
         ))}
       </div>
+      {highlights.length > 0 && (
+        <section className={styles.strip} aria-labelledby="week-title">
+          <h2 id="week-title">Cần biết tuần này</h2>
+          <div className={styles.stripGrid}>
+            {highlights.map((news) => (
+              <StripCard key={news.id} news={news} from={search} />
+            ))}
+          </div>
+        </section>
+      )}
       {query.isPending ? (
-        <Loading label="Đang tải tin làng hoa…" />
+        <NewsSkeleton />
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : (
         <>
-          {items.length ? (
-            <div className={styles.newsList}>
-              {featured && <NewsItem news={featured} body={bodies.get(featured.slug)} featured />}
-              {items.slice(featured ? 1 : 0).map((n) => (
-                <NewsItem key={n.slug} news={n} body={bodies.get(n.slug)} />
+          {lead && <LeadStory news={lead} from={search} />}
+          <h2 className={styles.listTitle} id="danh-sach-tin" ref={listTop} tabIndex={-1}>
+            {category ? newsCategories[category as keyof typeof newsCategories] : 'Tin mới đăng'}
+            <span>{query.data.total} bài</span>
+          </h2>
+          {grid.length ? (
+            <div className={styles.grid}>
+              {grid.map((news) => (
+                <NewsCard key={news.id} news={news} from={search} />
               ))}
             </div>
           ) : (
-            <Empty title="Chưa có tin trong chuyên mục này">
-              Thử chọn tất cả chuyên mục để đọc tin khác.
-            </Empty>
+            <div className={styles.empty}>
+              <h3>Chưa có tin trong chuyên mục này</h3>
+              <p>Bài mới sẽ hiện ở đây khi Ban quản lý đăng.</p>
+              <Link to="/tin-tuc">Xem tất cả tin</Link>
+            </div>
           )}
-          <Pagination
-            total={query.data.total}
+          <NewsPagination
             page={page}
-            size={10}
-            onPage={(p) => update('trang', String(p))}
+            total={query.data.total}
+            size={NEWS_PAGE_SIZE}
+            params={params}
           />
         </>
       )}
@@ -81,40 +122,62 @@ export function NewsPage() {
   );
 }
 
-function NewsItem({
-  news: n,
-  body,
-  featured = false,
-}: {
-  news: News;
-  body?: string;
-  featured?: boolean;
-}) {
+function LeadStory({ news, from }: { news: News; from: string }) {
   return (
-    <article className={featured ? styles.featured : styles.newsRow}>
-      <div>
-        <p className={styles.meta}>
-          {n.categoryLabel} · {date(n.publishedAt)}
-          {n.pinned && ' · Tin ghim'}
+    <article className={styles.lead}>
+      <Link
+        to={`/tin-tuc/${news.slug}`}
+        state={{ from }}
+        className={styles.leadImage}
+        tabIndex={-1}
+      >
+        <Photo
+          media={news.images[0]}
+          alt={news.title}
+          large
+          priority
+          ratio="16/9"
+          sizes="(max-width: 899px) 100vw, 55vw"
+        />
+      </Link>
+      <div className={styles.leadText}>
+        <p className={styles.cardMeta}>
+          <CategoryTag news={news} />
+          <NewsDate news={news} />
         </p>
         <h2>
-          <Link to={`/tin-tuc/${n.slug}`}>{n.title}</Link>
+          <Link to={`/tin-tuc/${news.slug}`} state={{ from }}>
+            {news.title}
+          </Link>
         </h2>
-        {n.expired && <span className={styles.expired}>Đã hết hiệu lực</span>}
-        {n.scope === 'internal' && <span className={styles.expired}>Nội bộ làng nghề</span>}
-        <p className={styles.excerpt}>{firstSentence(body ?? n.excerpt)}</p>
+        <p className={styles.leadExcerpt}>{news.excerpt.split(/\n{2,}/)[0]}</p>
       </div>
-      {n.images[0] && (
-        <Link to={`/tin-tuc/${n.slug}`} className={styles.cover} aria-label={`Đọc ${n.title}`}>
-          <Photo media={n.images[0]} alt={n.title} />
-        </Link>
-      )}
     </article>
+  );
+}
+
+/** Khung chờ cùng bố cục với tin chính và lưới để trang không nhảy khi dữ liệu về. */
+function NewsSkeleton() {
+  return (
+    <div role="status" aria-label="Đang tải tin làng hoa" className={styles.skeleton}>
+      <div className={styles.skeletonLead} />
+      <div className={styles.grid}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className={styles.skeletonCard}>
+            <div />
+            <span />
+            <span />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
 export function NewsDetailPage() {
   const { slug = '' } = useParams();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from ?? '';
   const query = useQuery({
     queryKey: ['news-detail', slug],
     queryFn: ({ signal }) => getNewsDetail(slug, signal),
@@ -123,53 +186,89 @@ export function NewsDetailPage() {
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   const n = query.data;
   const body = n.body ?? '';
-  const [cover, ...images] = n.images;
+  const [cover, ...extra] = n.images;
+  const updated = n.updatedAt && date(n.updatedAt) !== date(n.publishedAt);
+  const state = noticeState(n);
   return (
     <>
       <title>{`${n.title} · vBloom`}</title>
-      <nav className={common.breadcrumbs} aria-label="Đường dẫn">
-        <Link to="/tin-tuc">Chuyện làng hoa</Link>
-        <span>/</span>
-        <span>{n.categoryLabel}</span>
+      <nav className={styles.crumbs} aria-label="Đường dẫn">
+        <Link to={`/tin-tuc${from}`}>Chuyện làng hoa</Link>
+        <span aria-hidden="true">/</span>
+        <Link to={`/tin-tuc?chuyen-muc=${n.category}`}>{n.categoryLabel}</Link>
       </nav>
       <article className={styles.article}>
-        <p className={styles.meta}>{n.categoryLabel} · Ban quản lý làng hoa Tây Tựu</p>
-        <h1>{n.title}</h1>
-        <p className={styles.meta}>
-          Đăng {date(n.publishedAt)} · Cập nhật {date(n.updatedAt)}
-        </p>
-        {n.scope === 'internal' && <p className={styles.expired}>Tin nội bộ làng nghề</p>}
-        {n.expired && <p className={styles.expired}>Đã hết hiệu lực</p>}
-        {cover && <NewsFigure image={cover} title={n.title} cover />}
-        {(n.effectiveFrom || n.effectiveTo) && (
-          <p className={common.notice}>
-            Thời gian áp dụng từ {date(n.effectiveFrom)}
-            {n.effectiveTo ? ` đến ${date(n.effectiveTo)}` : '. Chưa xác định ngày kết thúc.'}
+        <header className={styles.articleHead}>
+          <p className={styles.cardMeta}>
+            <CategoryTag news={n} />
+            {n.pinned && <span className={styles.flag}>Tin ghim</span>}
+            {n.scope === 'internal' && <span className={styles.flag}>Nội bộ làng nghề</span>}
           </p>
+          <h1>{n.title}</h1>
+          <p className={styles.byline}>
+            <span>{AUTHOR}</span>
+            <span>
+              Đăng <time dateTime={n.publishedAt ?? undefined}>{date(n.publishedAt)}</time>
+            </span>
+            {updated && (
+              <span>
+                Cập nhật <time dateTime={n.updatedAt}>{date(n.updatedAt)}</time>
+              </span>
+            )}
+            <span>{readingMinutes(body)} phút đọc</span>
+          </p>
+          {state && (
+            <div className={styles.noticeBox} data-state={state}>
+              <h2>Thời gian áp dụng</h2>
+              <NoticeBadge news={n} />
+              {state === 'ended' && <p>Thông báo này đã kết thúc, giữ lại để tham khảo.</p>}
+            </div>
+          )}
+        </header>
+        {cover && (
+          <figure className={styles.cover}>
+            <Photo
+              media={cover}
+              alt={cover.alt || n.title}
+              large
+              priority
+              sizes="(max-width: 1000px) 100vw, 960px"
+            />
+            {cover.alt && <figcaption>{cover.alt}</figcaption>}
+          </figure>
         )}
-        <div className={styles.body}>{body}</div>
-        {images.map((image) => (
-          <NewsFigure key={image.id} image={image} title={n.title} />
-        ))}
-        <Link to="/tin-tuc">Trở lại chuyện làng hoa</Link>
+        <BodyBlocks body={body} />
+        <Gallery images={extra} title={n.title} />
+        <footer className={styles.articleFoot}>
+          <CopyLink />
+          <Link to={`/tin-tuc${from}`} className={styles.back}>
+            <Icon name="arrowLeft" />
+            Về danh sách tin
+          </Link>
+        </footer>
       </article>
+      <Related current={n} from={from} />
     </>
   );
 }
 
-function NewsFigure({
-  image,
-  title,
-  cover = false,
-}: {
-  image: News['images'][number];
-  title: string;
-  cover?: boolean;
-}) {
+/** Ba tin cùng chuyên mục (loại bài đang đọc) từ API danh sách. */
+function Related({ current, from }: { current: News; from: string }) {
+  const query = useQuery({
+    queryKey: ['news', 'related', current.category],
+    queryFn: ({ signal }) => listNews({ category: current.category, pageSize: 6 }, signal),
+    staleTime: 60_000,
+  });
+  const items = (query.data?.items ?? []).filter((news) => news.id !== current.id).slice(0, 3);
+  if (!items.length) return null;
   return (
-    <figure className={cover ? styles.articleCover : undefined}>
-      <Photo media={image} alt={image.alt || title} large priority={cover} />
-      {image.alt && <figcaption>{image.alt}</figcaption>}
-    </figure>
+    <section className={styles.related} aria-labelledby="related-title">
+      <h2 id="related-title">Tin cùng chuyên mục</h2>
+      <div className={styles.grid}>
+        {items.map((news) => (
+          <NewsCard key={news.id} news={news} from={from} />
+        ))}
+      </div>
+    </section>
   );
 }
