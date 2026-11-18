@@ -17,6 +17,7 @@ Trạng thái: **đã hoàn tất bước 1–3 tại checkpoint sau lát 3** (D
 9. [Kiểm tra và tiêu chí hoàn thành](#9-kiểm-tra-và-tiêu-chí-hoàn-thành)
 10. [Không làm trong đợt này](#10-không-làm-trong-đợt-này)
 11. [Vòng sửa 3](#vòng-sửa-3-18112026)
+12. [Vòng sửa 4](#vòng-sửa-4-18112026)
 
 ## 1. Kết quả rà soát
 
@@ -353,3 +354,40 @@ Lượt xác nhận dùng Lighthouse 13.6.0 trên build production cục bộ. B
 | `vuon-bon-mua-an` | 22 | 11 |
 | `vuon-cuc-ong-lam` | 22 | 11 |
 | `vuon-ly-co-thu` | 23 | 11 |
+
+## Vòng sửa 4 (18/11/2026)
+
+Giữ nhận diện “Tây Tựu sau hoàng hôn”, token, Fraunces + Be Vietnam Pro, nhịp đêm/sáng, tem lô và hệ hình khối TK-21. Vòng này cải thiện cái đã có, không đổi hướng. Không thêm endpoint hay trường phản hồi mới; chỉ thêm middleware phục vụ tệp tĩnh cho TK-24.
+
+### Kết quả rà (bản `4ec2f3d`, 18/11/2026)
+
+Lint, typecheck, 35 unit, 57 integration, 53 Playwright và kiểm tra repo đều qua. Không ảnh nào bị phóng lớn. Điều khiển, thẻ trạng thái và lịch mùa mới đã được chấp nhận. Còn lại:
+
+| # | Quan sát | Hướng xử lý |
+| --- | --- | --- |
+| V4-1 | Hero trang chủ cao `88svh`, tối đa 900 px nên lộ 108 px mục sau ở 1.440×900 và 101 px ở 390×844. | TK-23 |
+| V4-2 | Máy chủ production gửi gói JS chính 376 KB không nén; trang không vẽ gì cho tới khi tải xong. LCP điện thoại 5,0 s (trang chủ), 5,8 s (danh mục), 6,4 s (trang lô). | TK-24 |
+| V4-3 | Địa chỉ nhà vườn ở dạng “Phường Tây Tựu, Hà Nội”; ghim bản đồ xếp theo vòng; mọi vườn đúng 11 sản phẩm. | TK-25 |
+| V4-4 | Giá theo dạng bán, không theo loài: ly 5.000 đ/cành bằng cúc, hướng dương 2.000 đ, violet 5.000–15.000 đ. | TK-25 |
+| V4-5 | Vườn dùng để thử “đang đóng cửa” chỉ mở thứ Bảy 06:30–11:00, trông giả. Ảnh vườn và câu chuyện còn ít. | TK-25 |
+| V4-6 | Tin tức: 2–13 bài mỗi chuyên mục, bài thông báo thiếu cửa sổ hiệu lực, trang danh sách thiếu phân cấp, trang chi tiết là một cột chữ, ô “Chuyện làng hoa” ở trang chủ có cột phải trống. | TK-26 |
+| V4-7 | Tiêu đề trang lô là tên lô kèm quy cách; số và đơn vị tách dòng (“50 / cm”). | TK-27 |
+| V4-8 | “Theo một lứa hoa” hiện lô đã thu từ 30/4 và 1/9. | TK-28 |
+| V4-9 | Header cuộn mất; thước ngày, cột bản đồ và neo chương không biết chiều cao header. | TK-29 |
+| V4-10 | Biểu tượng thẻ trạng thái chỉ ~16 px trong ô 44 px; dải 12 chấm lịch mùa trên điện thoại không có nhãn tháng; nhóm “Sắp vào mùa tháng 12” hiện cả khi rỗng; trạng thái tạm ngưng dùng ký tự “II”; “Người giữ mùa hoa” chọn vườn đang tạm ngưng đón khách. | Bước 4 |
+
+### Quyết định được duyệt
+
+| Mã | Quyết định |
+| --- | --- |
+| TK-23 | Hero trang chủ phủ trọn màn hình đầu ở mọi khổ: `100svh` (dự phòng `100vh`) dưới header trong suốt, bỏ `max-height`, chỉ giữ `min-height` cho màn hình ngang rất thấp. Thêm gợi ý “cuộn xuống” ở mép dưới, tĩnh khi giảm chuyển động. Không phóng ảnh; dùng `object-position` giữ đèn và ruộng trong khung. |
+| TK-24 | Nén và cache không thêm thư viện: bước sau build nén sẵn Brotli + gzip bằng `zlib` của Node; máy chủ trả tệp nén theo `Accept-Encoding` với `Content-Encoding`, `Content-Type`, `Vary`; `/assets/*` có hash gửi `public, max-age=31536000, immutable`, `index.html` gửi `no-cache`. Sau đó đưa phần chỉ một route cần ra khỏi chunk vào. Mục tiêu LCP điện thoại dưới 2,5 s ở trang chủ, danh mục và trang lô; báo số đo thật. |
+| TK-25 | Sửa TK-19 và bỏ bước kiểm OpenStreetMap: dữ liệu bịa nhưng đọc như làng thật, không cần tồn tại ngoài đời. Mọi nhà vườn có địa chỉ cùng kiểu (“Ngõ 18, Xóm Giữa, phường Tây Tựu, Hà Nội”), dùng một bộ nhỏ tên xóm và ngõ bịa nhất quán; không viết “Phường Tây Tựu, Hà Nội” trơn. Ghim rải không đều trong vùng ruộng khoảng 1,5 × 1 km quanh trung tâm phường, dồn nhẹ theo xóm; không xếp vòng hay lưới. Không dùng tên doanh nghiệp, người thật hay bắt chước tổ chức thật (điện lực, UBND phường, công ty). |
+| TK-26 | Làm lại trang tin (danh sách, chi tiết, khối trang chủ) và thêm nội dung; tối đa 16 ảnh mới bằng skill `9router-image`, model `cx/gpt-image-2.6-sunburst`, theo §8.3, §8.6, §8.7 của kế hoạch. Mỗi ảnh ghi vào dữ liệu ghi công như trước. Nếu skill hoặc khóa không có, dùng lại ảnh sẵn có, không lặp ảnh bìa trong hai trang đầu của danh sách. |
+| TK-27 | Tiêu đề trang lô là loài và giống (“Ly Sorbonne hồng”); “Lứa tháng 10/2026” đặt trên làm dòng phụ; quy cách (“cắt cành 45 cm”) nằm trong danh sách thông tin. Tiêu đề thẻ theo cùng ý. Số và đơn vị luôn dính nhau bằng khoảng trắng không ngắt (“50 cm”, “20 cành”, “5.000 đ”). Dữ liệu `name` của lô giữ nguyên nếu phần hiển thị xử lý được; cách chọn ghi ở trang tính năng. |
+| TK-28 | “Theo một lứa hoa” ở trang chủ chỉ hiện lô đang lớn hoặc sắp thu (một lô) cộng lô đã thu trong 30 ngày gần nhất; sản phẩm, nhà vườn và ảnh vẫn khác nhau. |
+| TK-29 | Header theo trang: `position: sticky` (hoặc `fixed` trên hero), luôn hiện, không ẩn khi cuộn xuống. Trên hero bắt đầu trong suốt, chữ sáng; qua khoảng 24 px (hoặc hero rời khung, dùng `IntersectionObserver`) chuyển sang nền `--paper`, viền mảnh, chữ tối. Khi cuộn thu từ ~95 px xuống ~64 px, chuyển ngắn, tức thì khi giảm chuyển động. Chiều cao hiện tại nằm trong biến `--header-h`, dùng cho thước ngày trang lô, cột dính bản đồ, `scroll-margin-top` của neo và chương nhật ký, và menu di động (vẫn toàn chiều cao, giữ focus, đóng bằng Escape). In ẩn header. Tương phản AA ở cả hai trạng thái. |
+
+### Tiến độ
+
+- Bước 0 — Đã ghi kết quả rà và TK-23…TK-29.
