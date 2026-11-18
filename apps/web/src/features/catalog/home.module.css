@@ -75,14 +75,7 @@
   display: inline-flex;
   align-items: center;
 }
-.disclaimer {
-  position: absolute;
-  bottom: 20px;
-  right: var(--gutter);
-  font-size: 14px;
-  color: var(--paper);
-  margin: 0;
-}
+
 .brighten {
   position: absolute;
   inset: 0;
@@ -239,7 +232,7 @@
 .currentLabel {
   display: block;
   color: var(--night);
-  font-size: 12px;
+  font-size: 14px;
 }
 .monthLabel {
   position: absolute;
@@ -291,7 +284,7 @@
   display: block;
   aspect-ratio: 4/5;
   overflow: hidden;
-  border-radius: 50% 50% 0 0 / 30% 30% 0 0;
+  border-radius: var(--radius-card);
   background: var(--dusk);
 }
 .featuredPhoto picture {
@@ -312,7 +305,7 @@
   display: block;
   aspect-ratio: 1;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .flowerInfo {
   padding-top: 16px;
@@ -344,7 +337,7 @@
 .hands {
   max-height: 600px;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .hands img {
   object-position: 45% 50%;
@@ -448,7 +441,7 @@
   display: block;
   aspect-ratio: 3/2;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   margin-bottom: 24px;
 }
 .newsPhoto img {
@@ -542,11 +535,7 @@
       rgb(34 26 56 / 0.4) 100%
     );
   }
-  .disclaimer {
-    font-size: 12px;
-    left: var(--gutter);
-    right: auto;
-  }
+
   .actions {
     gap: 12px 24px;
   }
@@ -627,4 +616,13 @@
   .brighten {
     background: transparent;
   }
+}
+
+.cardPrice {
+  margin-block: 4px 0;
+  font-weight: 600;
+}
+.gardenerExtra {
+  margin-block: 16px;
+  max-width: 340px;
 }

@@ -63,3 +63,5 @@ Seed trải ngày đăng trong tám tuần, giữ trạng thái công khai hoặ
 ### Cỡ ảnh tin
 
 Tin mở đầu trang chủ và danh sách tin dùng bản vừa khi độ rộng yêu cầu vượt bản thu nhỏ. Khung lead có giới hạn rộng để ảnh dọc vẫn đủ pixel. Trang chi tiết cân nhắc bản lớn theo khung đọc.
+
+Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật seed. Chân trang hiển thị nhãn “Dữ liệu demo”, cạnh liên kết nguồn ảnh.

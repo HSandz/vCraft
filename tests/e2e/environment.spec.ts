@@ -265,11 +265,9 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   const news = await (await request.get('/api/news')).json();
   const detail = await (await request.get(`/api/news/${news.items[0].slug}`)).json();
   await page.goto('/tin-tuc');
-  await expect(page.getByText(/^Nội dung minh họa\./)).toHaveCount(1);
-  const newsBody = detail.body.replace(
-    /^Nội dung minh họa cho dữ liệu demo vBloom; không phải thông báo đang có hiệu lực\.\s*/,
-    '',
-  );
+  await expect(page.locator('main')).not.toContainText(/minh họa|demo|ví dụ/i);
+  await expect(page.getByText('Dữ liệu demo', { exact: true })).toHaveCount(1);
+  const newsBody = detail.body;
   const segments = new Intl.Segmenter('vi', { granularity: 'sentence' }).segment(newsBody);
   const first = segments[Symbol.iterator]().next().value?.segment.trim();
   expect(first).toBeTruthy();
@@ -277,7 +275,8 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   await page.goto(`/tin-tuc/${detail.slug}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.title);
   await expect(page.locator('main')).toContainText(newsBody);
-  await expect(page.getByText(/^Nội dung minh họa\./)).toHaveCount(1);
+  await expect(page.locator('main')).not.toContainText(/minh họa|demo|ví dụ/i);
+  await expect(page.getByText('Dữ liệu demo', { exact: true })).toHaveCount(1);
   expect(await page.locator('main script').count()).toBe(0);
   await page.goto('/nguon-anh');
   await expect(page.locator('main ol li')).toHaveCount(29);

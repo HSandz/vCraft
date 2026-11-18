@@ -1,5 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { Link, useOutletContext, useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { PageIntro, useFilters } from '../catalog/components';
 import { Chip, Empty, ErrorState, Loading, Pagination, Photo } from '../../components/ui';
 import { date } from '../../lib/format';
@@ -7,20 +7,13 @@ import { getNews, getNewsDetail, newsCategories, type News } from './api';
 import common from '../catalog/catalog.module.css';
 import styles from './news.module.css';
 
-const demoNotice =
-  'Nội dung minh họa cho dữ liệu demo vBloom; không phải thông báo đang có hiệu lực.';
 const sentences = new Intl.Segmenter('vi', { granularity: 'sentence' });
 function firstSentence(text: string) {
-  const content = stripDemoNotice(text);
-  return sentences.segment(content)[Symbol.iterator]().next().value?.segment.trim() ?? '';
-}
-function stripDemoNotice(text: string) {
-  return text.startsWith(demoNotice) ? text.slice(demoNotice.length).trimStart() : text;
+  return sentences.segment(text)[Symbol.iterator]().next().value?.segment.trim() ?? '';
 }
 
 export function NewsPage() {
   const { params, update, page } = useFilters();
-  const demo = useOutletContext<boolean | undefined>();
   const category = params.get('chuyen-muc') ?? '';
   const query = useQuery({
     queryKey: ['news', params.toString()],
@@ -44,7 +37,6 @@ export function NewsPage() {
       <PageIntro title="Chuyện làng hoa">
         Đọc tin từ Ban quản lý và những câu chuyện theo mùa ở Tây Tựu.
       </PageIntro>
-      {(demo || items.some((n) => n.excerpt.startsWith(demoNotice))) && <DemoNotice />}
       <div className={styles.filter} role="group" aria-label="Chuyên mục">
         <Chip selected={!category} onClick={() => update('chuyen-muc', '')}>
           Tất cả chuyên mục
@@ -89,10 +81,6 @@ export function NewsPage() {
   );
 }
 
-function DemoNotice() {
-  return <p className={styles.demoNotice}>Nội dung minh họa. Các thông báo chỉ dùng làm ví dụ.</p>;
-}
-
 function NewsItem({
   news: n,
   body,
@@ -127,7 +115,6 @@ function NewsItem({
 
 export function NewsDetailPage() {
   const { slug = '' } = useParams();
-  const demo = useOutletContext<boolean | undefined>();
   const query = useQuery({
     queryKey: ['news-detail', slug],
     queryFn: ({ signal }) => getNewsDetail(slug, signal),
@@ -148,7 +135,6 @@ export function NewsDetailPage() {
       <article className={styles.article}>
         <p className={styles.meta}>{n.categoryLabel} · Ban quản lý làng hoa Tây Tựu</p>
         <h1>{n.title}</h1>
-        {(demo || body.startsWith(demoNotice)) && <DemoNotice />}
         <p className={styles.meta}>
           Đăng {date(n.publishedAt)} · Cập nhật {date(n.updatedAt)}
         </p>
@@ -161,7 +147,7 @@ export function NewsDetailPage() {
             {n.effectiveTo ? ` đến ${date(n.effectiveTo)}` : '. Chưa xác định ngày kết thúc.'}
           </p>
         )}
-        <div className={styles.body}>{stripDemoNotice(body)}</div>
+        <div className={styles.body}>{body}</div>
         {images.map((image) => (
           <NewsFigure key={image.id} image={image} title={n.title} />
         ))}

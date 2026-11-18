@@ -29,7 +29,7 @@ export function ArtisansPage() {
     <>
       <title>Nhà vườn · vBloom</title>
       <PageIntro title="Những người giữ mùa hoa">
-        Đi qua mỗi khu vườn, gặp một câu chuyện nghề. Tìm người trồng hoa bạn muốn kết nối.
+        Tìm người trồng hoa và xem giờ đón khách.
       </PageIntro>
       <CatalogFilters artisan />
       {query.isPending ? (

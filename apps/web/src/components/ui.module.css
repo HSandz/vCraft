@@ -6,7 +6,7 @@
   min-height: 46px;
   padding: 0.65rem 1.15rem;
   border: 1px solid transparent;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   font-weight: 600;
   font-size: 0.88rem;
   text-decoration: none;
@@ -41,7 +41,7 @@
   text-align: center;
   gap: 0.8rem;
   background: var(--mist);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   margin: 1rem 0;
 }
 .state h1,
@@ -77,15 +77,17 @@
 }
 .fieldError {
   color: var(--error);
-  font-size: 0.84rem;
+  font-size: max(14px, 0.84rem);
 }
 .photo {
+  border-radius: var(--radius-card);
   width: 100%;
   height: 100%;
   object-fit: cover;
   background: var(--line);
 }
 .photoFallback {
+  border-radius: var(--radius-card);
   width: 100%;
   height: 100%;
   min-height: 130px;
@@ -99,7 +101,7 @@
 }
 .dialog {
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   padding: 2rem;
   width: min(480px, calc(100% - 2rem));
   color: var(--ink);
@@ -120,16 +122,16 @@
   margin: 2.5rem 0;
 }
 .pagination span {
-  font-size: 0.85rem;
+  font-size: max(14px, 0.85rem);
 }
 .picker {
   padding: 1.25rem;
   background: var(--mist);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   margin-bottom: 1rem;
 }
 .picker p {
-  font-size: 0.8rem;
+  font-size: max(14px, 0.8rem);
 }
 .picker ul {
   list-style: none;
@@ -144,7 +146,7 @@
 }
 .picker li span {
   overflow-wrap: anywhere;
-  font-size: 0.8rem;
+  font-size: max(14px, 0.8rem);
 }
 
 .secondary {
@@ -166,14 +168,6 @@
 }
 :global([data-theme='dark']) .secondary {
   border-color: var(--on-dusk-muted);
-}
-.figure {
-  margin: 0;
-}
-.figure figcaption {
-  font-size: 14px;
-  color: var(--muted);
-  margin-top: 8px;
 }
 
 .notFound {

@@ -6,10 +6,10 @@ import { getArtisan } from '../artisans/api';
 import { getNewsDetail } from '../community/api';
 import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
-import { ActionLink, Empty, ErrorState, Photo } from '../../components/ui';
+import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { LotStamp, PriceTag, StatusDot } from '../../components/design';
-import { date, unitName } from '../../lib/format';
+import { LotStamp, StatusDot } from '../../components/design';
+import { date, money, unitName } from '../../lib/format';
 import styles from './home.module.css';
 
 export function HomePage() {
@@ -42,7 +42,6 @@ export function HomePage() {
             <Link to="/ban-do">Ghé thăm nhà vườn</Link>
           </div>
         </div>
-        <p className={styles.disclaimer}>Ảnh minh họa AI</p>
       </section>
       {query.isPending ? (
         <div className={styles.loading} role="status">
@@ -228,7 +227,9 @@ function FlowerInfo({ product: p }: { product: Product }) {
         <Link to={`/hoa/${p.slug}`}>{p.name}</Link>
       </h3>
       <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
-      <PriceTag price={p.referencePrice} unit={unitName[p.unit] ?? p.unit} compact />
+      <p className={styles.cardPrice}>
+        {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
+      </p>
     </div>
   );
 }
@@ -359,6 +360,13 @@ function Gardener({ slug }: { slug: string }) {
           <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
         </h3>
         {a.generations && <p>{a.generations} thế hệ giữ nghề</p>}
+        <VisitBadge visit={a.visit.status} />
+        {a.mainCategory && <p>Hoa chính: {a.mainCategory.name}</p>}
+        {a.gardenPhotos[1] && (
+          <div className={styles.gardenerExtra}>
+            <Photo media={a.gardenPhotos[1]} alt={a.gardenPhotos[1].alt ?? a.name} ratio="3/2" />
+          </div>
+        )}
         <Link to={`/nha-vuon/${a.slug}`}>Nghe chuyện của vườn</Link>
       </div>
     </section>

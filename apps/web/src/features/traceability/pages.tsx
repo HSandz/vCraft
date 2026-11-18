@@ -1,3 +1,4 @@
+import { TextField } from '../../components/controls';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { useState } from 'react';
@@ -22,7 +23,7 @@ export function LookupPage() {
           event.preventDefault();
           const code = String(new FormData(event.currentTarget).get('code')).trim().toUpperCase();
           if (!/^TT-(?:\d{4}-\d{4,}|DEMO-[A-Z0-9-]+-\d{4,})$/.test(code)) {
-            setError('Kiểm tra lại mã trên tem. Ví dụ mã lô là TT-2611-0001.');
+            setError('Kiểm tra lại mã trên tem. Mã có dạng TT-2611-0001.');
             return;
           }
           navigate(`/lo/${encodeURIComponent(code)}`);
@@ -38,7 +39,7 @@ export function LookupPage() {
         </svg>
         <LotStamp size="lg">
           <label htmlFor="code">Mã lô hoa</label>
-          <input
+          <TextField
             id="code"
             name="code"
             placeholder="TT-2611-0001"

@@ -56,7 +56,7 @@ function Layout() {
         className={`${styles.main} ${location.pathname === '/' || location.pathname.startsWith('/lo/') || location.pathname.startsWith('/nha-vuon/') ? styles.fullWidth : ''}`}
       >
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
-        <Outlet context={meta.data?.demo} />
+        <Outlet />
       </main>
       <SiteFooter demo={meta.data?.demo} />
       <ConfirmDialog

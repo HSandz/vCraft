@@ -110,9 +110,6 @@ function LotContent({ trace: t }: { trace: Trace }) {
             <p className={styles.status}>{lotPhase(t)}</p>
           </div>
         </div>
-        {lastPhoto?.alt && /minh họa|\bAI\b/i.test(lastPhoto.alt) && (
-          <p className={styles.disclaimer}>Ảnh minh họa AI</p>
-        )}
       </header>
       <div className={styles.wrap}>
         {t.artisan.suspended && (

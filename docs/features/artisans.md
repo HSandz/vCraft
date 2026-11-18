@@ -77,3 +77,5 @@ Tiêu đề thẻ trình duyệt là “Nhà vườn” ở danh sách và tên 
 Seed v5 cập nhật câu chuyện, lịch theo từng ngày và lý do tạm nghỉ trên các hồ sơ thuộc tài khoản seed. Lịch đọc vẫn dùng một khoảng giờ mỗi ngày. Khách xem số dạng `09xx xxx 123` qua trường `phone` hiện có của API hồ sơ seed. Giao diện hiển thị chuỗi che số dưới dạng chữ, còn số gọi được giữ liên kết điện thoại.
 
 Ảnh khu trồng trên hồ sơ chi tiết có thể chọn `medium` hoặc `large` theo khung. Thẻ nhà vườn chỉ chọn bản nhỏ hoặc vừa.
+
+Danh sách nhà vườn dùng ô tìm và nút “Lọc” trên cùng hàng ở điện thoại. Dải loại hoa nằm bên dưới. Sheet cho chọn loại hoa chính và xóa bộ lọc, đồng bộ với tham số `phan-loai`. Ô tìm, lựa chọn và thông báo lỗi dùng kiểu điều khiển chung.

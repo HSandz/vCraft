@@ -1,0 +1,143 @@
+.field {
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-control);
+  font-size: max(1rem, 16px);
+}
+.field:disabled,
+.choice:has(:disabled),
+.dropzone:has(:disabled),
+.fieldAction:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.field[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.withAction,
+.select {
+  position: relative;
+  min-width: 0;
+}
+.withAction input,
+.select select {
+  padding-inline-end: 46px;
+}
+.select select {
+  appearance: none;
+}
+.fieldAction,
+.chevron,
+.searchIcon {
+  display: grid;
+  place-items: center;
+  color: var(--night);
+  position: absolute;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inset-inline-end: 5px;
+}
+.fieldAction {
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.fieldAction:focus-visible {
+  outline-offset: -1px;
+}
+.chevron,
+.searchIcon {
+  pointer-events: none;
+  inset-inline-end: 12px;
+}
+.searchIcon {
+  inset-inline: 12px auto;
+}
+.search input {
+  padding-inline-start: 44px;
+}
+.search input::-webkit-search-cancel-button {
+  appearance: none;
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.choice input {
+  margin: 0;
+  flex-shrink: 0;
+}
+.choice .switch {
+  appearance: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: 16px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.switch:checked {
+  background: var(--night);
+  border-color: var(--night);
+}
+.switch:checked::after {
+  inset-inline: auto 3px;
+  background: var(--paper);
+}
+.dropzone {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  min-height: 80px;
+  padding: 12px;
+  border: 1px dashed var(--muted);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--night);
+  cursor: pointer;
+}
+.dropzone[data-dragging] {
+  border-style: solid;
+  background: var(--lamp);
+}
+.dropzone:has(:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 4px;
+}
+.dropzone:has([aria-invalid='true']) {
+  border-color: var(--error);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  .switch::after {
+    background: ButtonText;
+  }
+  .switch:checked::after {
+    background: Highlight;
+  }
+}

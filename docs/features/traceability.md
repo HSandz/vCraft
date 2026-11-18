@@ -103,3 +103,5 @@ Seed v5 dùng mã `TT-YYMM-NNNN` với `YYMM` theo ngày bắt đầu. Seed ki�
 ### Ảnh đầu trang lô
 
 Trình duyệt ưu tiên ảnh của mốc gần nhất. Trên điện thoại, tệp lớn nhất được chọn là `medium` và chiều cao khung ảnh được giới hạn. Nhật ký dưới ảnh đầu chọn theo khung của từng mốc.
+
+Ô mã lô dùng kiểu chữ, đường viền và vòng focus của ô nhập chung. Ảnh đầu sử dụng văn bản thay thế mô tả hình ảnh. Tem, QR và hướng dẫn khi mã không hợp lệ tiếp tục sử dụng dữ liệu và quy tắc hiện có.
