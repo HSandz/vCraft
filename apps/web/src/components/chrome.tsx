@@ -84,36 +84,49 @@ export function MobileMenu() {
     </>
   );
 }
+/**
+ * Header cố định ở mọi trang (TK-29). Trên trang có ảnh mở đầu (`overHero`) nó trong suốt, chữ sáng; khi
+ * cuộn qua khoảng 24 px (`scrolled`, từ IntersectionObserver ở khung trang) nó chuyển sang nền đặc và
+ * thu gọn. Chiều cao hiện tại nằm ở biến `--header-h` (xem style.css) cho mọi thứ cần bám dưới header.
+ */
 export function SiteHeader({
   user,
   onLogout,
-  transparent = false,
+  overHero = false,
+  scrolled = false,
   hideLogin = false,
 }: {
   user?: User | null;
   onLogout: () => void;
-  transparent?: boolean;
+  overHero?: boolean;
+  scrolled?: boolean;
   hideLogin?: boolean;
 }) {
+  const transparent = overHero && !scrolled;
   return (
-    <header
-      className={`${styles.header} ${transparent ? styles.transparent : ''}`}
-      data-theme={transparent ? 'dark' : undefined}
-    >
-      <div className={styles.headerInner}>
-        <Brand />
-        <nav className={styles.nav} aria-label="Điều hướng chính">
-          <Navigation />
-        </nav>
-        <MobileMenu />
-        {(user || !hideLogin) && (
-          <div className={styles.session}>
-            <Link to={user ? roleHome(user) : '/dang-nhap'}>
-              {user ? roleLabel[user.role] : 'Đăng nhập'}
-            </Link>
-          </div>
-        )}
-      </div>
+    <>
+      <header
+        className={`${styles.header} ${transparent ? styles.transparent : ''}`}
+        data-theme={transparent ? 'dark' : undefined}
+        data-compact={scrolled || undefined}
+      >
+        <div className={styles.headerInner}>
+          <Brand />
+          <nav className={styles.nav} aria-label="Điều hướng chính">
+            <Navigation />
+          </nav>
+          <MobileMenu />
+          {(user || !hideLogin) && (
+            <div className={styles.session}>
+              <Link to={user ? roleHome(user) : '/dang-nhap'}>
+                {user ? roleLabel[user.role] : 'Đăng nhập'}
+              </Link>
+            </div>
+          )}
+        </div>
+      </header>
+      {/* Header cố định không chiếm chỗ; khoảng trống giữ nguyên chiều cao đầy đủ nên thu gọn không làm trang nhảy. */}
+      {!overHero && <div className={styles.spacer} aria-hidden="true" />}
       {user && (
         <nav className={styles.roleNav} aria-label="Không gian cá nhân">
           <span>{user.fullName}</span>
@@ -125,7 +138,7 @@ export function SiteHeader({
           )}
         </nav>
       )}
-    </header>
+    </>
   );
 }
 export function SiteFooter({ demo }: { demo?: boolean }) {

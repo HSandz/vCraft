@@ -8,6 +8,7 @@ import { SearchField, Select } from '../../components/controls';
 import { Icon } from '../../components/icons';
 import { date, money, unitName } from '../../lib/format';
 import { apiFetch } from '../../lib/api';
+import { keepUnits } from '../../lib/text';
 import type { Page } from '../../lib/types';
 import { getCategories, type Product } from './api';
 import styles from './catalog.module.css';
@@ -41,7 +42,7 @@ export function ProductCard({
       </Link>
       {inSeason && <span className={styles.inSeason}>Đang mùa</span>}
       <Heading>
-        <Link to={`/hoa/${product.slug}`}>{product.name}</Link>
+        <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
       </Heading>
       <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
         {product.artisan.name}

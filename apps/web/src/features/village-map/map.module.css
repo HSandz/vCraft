@@ -34,7 +34,7 @@
   display: none;
 }
 .layout {
-  --map-height: max(29rem, calc(100dvh - 86px));
+  --map-height: max(29rem, calc(100dvh - var(--header-h) - 2rem));
   display: grid;
   grid-template-columns: minmax(17rem, 420px) minmax(0, 1fr);
   gap: 1.5rem;
@@ -43,7 +43,7 @@
 }
 .mapSection {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: calc(var(--header-h) + 1rem);
   height: var(--map-height);
   min-width: 0;
   display: flex;
@@ -160,11 +160,15 @@
   stroke: var(--paper);
   stroke-width: 2;
 }
-.marker text {
-  fill: currentColor;
-  font:
-    600 15px 'Be Vietnam Pro',
-    sans-serif;
+.marker .glyph * {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.marker .glyph [data-solid] {
+  fill: var(--paper);
+  stroke: none;
 }
 .popup {
   font-family: 'Be Vietnam Pro', sans-serif;

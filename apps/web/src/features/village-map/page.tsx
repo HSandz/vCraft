@@ -17,7 +17,7 @@ import {
   Segmented,
   StatusDot,
 } from '../../components/ui';
-import { statusSymbols } from '../../components/design';
+import { markerGlyph } from '../../components/design';
 import styles from './map.module.css';
 
 const legend = {
@@ -240,10 +240,10 @@ function MapCanvas({
     const layer = L.layerGroup().addTo(map);
     const localMarkers = new Map<string, L.Marker>();
     for (const pin of items) {
-      const symbol = statusSymbols[pin.visit.state];
+      const glyph = markerGlyph[pin.visit.state];
       const icon = L.divIcon({
         className: styles.markerHost,
-        html: `<svg class="${styles.marker} ${styles[pin.visit.state]}" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42C14 35 2 29 2 18a16 16 0 0 1 32 0c0 11-12 17-16 24Z"/><text x="18" y="21" text-anchor="middle">${symbol}</text></svg>`,
+        html: `<svg class="${styles.marker} ${styles[pin.visit.state]}" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42C14 35 2 29 2 18a16 16 0 0 1 32 0c0 11-12 17-16 24Z"/><g class="${styles.glyph}">${glyph}</g></svg>`,
         iconSize: [36, 44],
         iconAnchor: [18, 44],
         popupAnchor: [0, -38],

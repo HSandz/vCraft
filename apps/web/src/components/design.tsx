@@ -85,23 +85,58 @@ export function Sheet({
     </dialog>
   );
 }
-export const statusSymbols = {
-  open: '●',
-  closed: '◷',
-  paused: 'Ⅱ',
-  none: '○',
-  growing: '●',
+export type StatusState = 'open' | 'closed' | 'paused' | 'none' | 'growing';
+
+/**
+ * Biểu tượng trạng thái vẽ bằng SVG (không dùng ký tự): chấm đặc = mở/đang lớn, đồng hồ = đã đóng,
+ * hai thanh dọc = tạm ngưng, vòng rỗng = không đón khách. Hình khác nhau nên không chỉ dựa vào màu.
+ */
+export function StatusGlyph({ state }: { state: StatusState }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width="16"
+      height="16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {state === 'open' || state === 'growing' ? (
+        <circle cx="8" cy="8" r="4" fill="currentColor" stroke="none" />
+      ) : state === 'closed' ? (
+        <>
+          <circle cx="8" cy="8" r="6" />
+          <path d="M8 4.8V8l2.2 1.4" />
+        </>
+      ) : state === 'paused' ? (
+        <>
+          <circle cx="8" cy="8" r="6.2" />
+          <path d="M6.3 5.6v4.8M9.7 5.6v4.8" />
+        </>
+      ) : (
+        <circle cx="8" cy="8" r="4.6" />
+      )}
+    </svg>
+  );
+}
+
+/** Phần tử SVG (chuỗi) của cùng biểu tượng trong ghim bản đồ, tọa độ theo khung 36 × 44 của ghim. */
+export const markerGlyph: Record<StatusState, string> = {
+  open: '<circle cx="18" cy="18" r="5" data-solid="true"/>',
+  growing: '<circle cx="18" cy="18" r="5" data-solid="true"/>',
+  closed:
+    '<circle cx="18" cy="18" r="7.5"/><line x1="18" y1="13.5" x2="18" y2="18"/><line x1="18" y1="18" x2="21" y2="20"/>',
+  paused:
+    '<line x1="14.7" y1="12.5" x2="14.7" y2="23.5"/><line x1="21.3" y1="12.5" x2="21.3" y2="23.5"/>',
+  none: '<circle cx="18" cy="18" r="5.5"/>',
 };
-export function StatusDot({
-  state,
-  children,
-}: {
-  state: keyof typeof statusSymbols;
-  children: ReactNode;
-}) {
+export function StatusDot({ state, children }: { state: StatusState; children: ReactNode }) {
   return (
     <span className={`${styles.status} ${styles[state]}`}>
-      <span aria-hidden="true">{statusSymbols[state]}</span>
+      <StatusGlyph state={state} />
       {children}
     </span>
   );
