@@ -61,3 +61,5 @@ Trang giữ chỗ dùng nền sương và tem trống. Nội dung nêu phần c�
 Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng ký, tài khoản và từng route giữ chỗ theo vai trò.
 
 Ảnh đôi tay trong khung đăng nhập và đăng ký có khai báo kích cỡ phù hợp khi khung desktop cao, tránh chọn ảnh nguồn thấp hơn vùng hiển thị.
+
+Ô mật khẩu có nút hiện mật khẩu, dùng giá trị và autocomplete đang có. Ô chọn loại hoa là select gốc có chevron riêng. Vùng ảnh minh chứng nhận tệp qua nút chọn hoặc kéo thả, cùng qua bước kiểm loại, kích cỡ và số lượng trước khi gửi. Các lỗi kiểm tra từ API vẫn gắn với trường tương ứng.

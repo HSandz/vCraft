@@ -65,13 +65,7 @@
 .status {
   margin-bottom: 0;
 }
-.disclaimer {
-  position: absolute;
-  right: var(--gutter);
-  bottom: 20px;
-  font-size: 14px;
-  margin: 0;
-}
+
 .ruler {
   position: relative;
   border-bottom: 1px solid var(--line);
@@ -95,7 +89,7 @@
   min-height: 44px;
   padding-block: 4px;
   text-decoration: none;
-  font-size: 13px;
+  font-size: 14px;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -167,7 +161,7 @@
 }
 .rulerInner small {
   display: block;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 16px;
   color: var(--muted);
   font-weight: 400;
@@ -288,7 +282,7 @@
   max-width: 520px;
   aspect-ratio: 3/2;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
 }
 .extraPhotos {
   display: flex;
@@ -464,11 +458,7 @@
   .heroInner > div:last-child > p {
     max-width: 32ch;
   }
-  .disclaimer {
-    font-size: 12px;
-    left: var(--gutter);
-    right: auto;
-  }
+
   .intro {
     grid-template-columns: 1fr;
     gap: 32px;

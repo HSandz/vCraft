@@ -13,7 +13,7 @@
 .filters label {
   display: block;
   margin-bottom: 0.3rem;
-  font-size: 0.85rem;
+  font-size: max(14px, 0.85rem);
   font-weight: 600;
 }
 .filters .checkbox {
@@ -25,7 +25,7 @@
   font-weight: 400;
 }
 .count {
-  font-size: 0.82rem;
+  font-size: max(14px, 0.82rem);
   color: var(--muted);
 }
 .toggle,
@@ -54,7 +54,7 @@
   flex: 1;
   min-height: 18rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: var(--line);
   z-index: 1;
   font-family: inherit;
@@ -69,7 +69,7 @@
 }
 .mapSection > small {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: max(14px, 0.75rem);
 }
 .legend {
   display: flex;
@@ -142,7 +142,7 @@
 .hours,
 .rowAction {
   color: var(--muted);
-  font-size: 0.73rem;
+  font-size: max(14px, 0.73rem);
 }
 .rowAction {
   text-decoration: underline;
@@ -168,7 +168,7 @@
 }
 .popup {
   font-family: 'Be Vietnam Pro', sans-serif;
-  font-size: 0.76rem;
+  font-size: max(14px, 0.76rem);
   line-height: 1.6;
   max-height: 50dvh;
   overflow: auto;
@@ -178,7 +178,7 @@
   width: 100%;
   object-fit: cover;
   margin-bottom: 0.55rem;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
 }
 .popup strong {
   font:
@@ -205,9 +205,9 @@
 }
 .tileError {
   padding: 0.5rem 0.75rem;
-  font-size: 0.8rem;
+  font-size: max(14px, 0.8rem);
   background: color-mix(in srgb, var(--lamp) 40%, var(--paper));
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
 }
 .tileError p {
   margin: 0;
@@ -218,7 +218,7 @@
   gap: 0.25rem 0.75rem;
 }
 .tileActions button {
-  font-size: 0.75rem;
+  font-size: max(14px, 0.75rem);
   padding-inline: 0.3rem;
 }
 @media (max-width: 1023px) {

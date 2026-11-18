@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useId, useState } from 'react';
-import { Chip, PriceTag, Segmented, Sheet } from '../../components/design';
+import { useCallback, useEffect, useState } from 'react';
+import { Chip, Segmented, Sheet } from '../../components/design';
 import { vnToday } from '../traceability/lot-phase';
 import { Link, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { Photo, Button, Field, ErrorState } from '../../components/ui';
-import { date, unitName } from '../../lib/format';
+import { SearchField, Select } from '../../components/controls';
+import { Icon } from '../../components/icons';
+import { date, money, unitName } from '../../lib/format';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { getCategories, type Product } from './api';
@@ -37,12 +39,9 @@ export function ProductCard({
       <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
         {product.artisan.name}
       </Link>
-      <PriceTag
-        price={product.referencePrice}
-        unit={unitName[product.unit]}
-        compact
-        showUnit={false}
-      />
+      <p className={styles.cardPrice}>
+        {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
+      </p>
     </article>
   );
 }
@@ -104,17 +103,14 @@ function FilterSearch({
         submit(clean);
       }}
     >
-      <Field name="tim" label={label}>
-        <input
-          id="tim"
-          name="tim"
-          type="search"
-          maxLength={100}
-          value={draft}
-          onChange={(event) => setSearch({ value, draft: event.target.value })}
-          placeholder={label === 'Tìm hoa' ? 'Tên hoa bạn muốn tìm…' : 'Tên nhà vườn…'}
-        />
-      </Field>
+      <SearchField
+        label={label}
+        name="tim"
+        maxLength={100}
+        value={draft}
+        onValue={(draft) => setSearch({ value, draft })}
+        placeholder={label === 'Tìm hoa' ? 'Tìm tên hoa…' : 'Tìm tên nhà vườn…'}
+      />
     </form>
   );
 }
@@ -122,7 +118,6 @@ function FilterSearch({
 export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
   const { params, update, setParams } = useFilters();
   const [sheet, setSheet] = useState(false);
-  const popover = useId();
   const query = params.get('tim') ?? '';
   const category = params.get('phan-loai') ?? '';
   const grower = params.get('nha-vuon') ?? '';
@@ -133,21 +128,24 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
     queryFn: () => apiFetch<Page<{ slug: string; name: string }>>('/api/artisans?pageSize=48'),
     enabled: !artisan,
   });
-  const growerSelect = (id: string) => (
-    <Field name={id} label="Nhà vườn">
-      <select id={id} value={grower} onChange={(event) => update('nha-vuon', event.target.value)}>
-        <option value="">Tất cả nhà vườn</option>
-        {gardens.data?.items.map((garden) => (
-          <option key={garden.slug} value={garden.slug}>
-            {garden.name}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+  const sort = params.get('sap-xep') ?? 'newest';
+  const form = params.get('dang') ?? '';
+  const count = artisan
+    ? Number(Boolean(category))
+    : [grower, form, sort !== 'newest'].filter(Boolean).length;
   return (
     <div className={styles.filters}>
       <FilterSearch label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'} value={query} submit={search} />
+      <Button
+        type="button"
+        tone="secondary"
+        className={styles.filterButton}
+        aria-haspopup="dialog"
+        onClick={() => setSheet(true)}
+      >
+        <Icon name="filter" />
+        Lọc{count > 0 && ` (${count})`}
+      </Button>
       <div className={styles.categoryChips} role="group" aria-label="Loại hoa">
         <Chip selected={!category} onClick={() => update('phan-loai', '')}>
           Tất cả loại hoa
@@ -162,59 +160,75 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
           </Chip>
         ))}
       </div>
-      <div className={styles.filterActions}>
-        {!artisan && (
-          <>
-            <Segmented
-              label="Dạng hoa"
-              options={forms}
-              value={params.get('dang') ?? ''}
-              onChange={(value) => update('dang', value)}
-            />
-            <Field name="sap-xep" label="Sắp xếp">
-              <select
-                id="sap-xep"
-                value={params.get('sap-xep') ?? 'newest'}
-                onChange={(event) => update('sap-xep', event.target.value)}
+      <Sheet open={sheet} title="Bộ lọc" onClose={() => setSheet(false)}>
+        <div className={styles.filterFields}>
+          {artisan ? (
+            <Field name="loai-hoa-loc" label="Loại hoa chính">
+              <Select
+                id="loai-hoa-loc"
+                name="phan-loai"
+                value={category}
+                onChange={(event) => update('phan-loai', event.target.value)}
               >
-                <option value="newest">Mới nhất</option>
-                <option value="price_asc">Giá tăng dần</option>
-                <option value="price_desc">Giá giảm dần</option>
-              </select>
+                <option value="">Tất cả loại hoa</option>
+                {categories.data?.map((item) => (
+                  <option key={item.slug} value={item.slug}>
+                    {item.name}
+                  </option>
+                ))}
+              </Select>
             </Field>
+          ) : (
+            <>
+              <Segmented
+                label="Dạng hoa"
+                options={forms}
+                value={form}
+                onChange={(value) => update('dang', value)}
+              />
+              <Field name="sap-xep" label="Sắp xếp">
+                <Select
+                  id="sap-xep"
+                  name="sap-xep"
+                  value={sort}
+                  onChange={(event) => update('sap-xep', event.target.value)}
+                >
+                  <option value="newest">Mới nhất</option>
+                  <option value="price_asc">Giá tăng dần</option>
+                  <option value="price_desc">Giá giảm dần</option>
+                </Select>
+              </Field>
+              <Field name="nha-vuon-loc" label="Nhà vườn">
+                <Select
+                  id="nha-vuon-loc"
+                  name="nha-vuon"
+                  value={grower}
+                  onChange={(event) => update('nha-vuon', event.target.value)}
+                >
+                  <option value="">Tất cả nhà vườn</option>
+                  {gardens.data?.items.map((garden) => (
+                    <option key={garden.slug} value={garden.slug}>
+                      {garden.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </>
+          )}
+          <div className={styles.filterFooter}>
             <Button
               type="button"
               tone="quiet"
-              className={styles.desktopFilter}
-              popoverTarget={popover}
+              onClick={() => setParams({}, { preventScrollReset: true })}
             >
-              Lọc thêm{grower && ' (1)'}
+              Xóa bộ lọc
             </Button>
-            <div id={popover} popover="auto" className={styles.filterPopover}>
-              {growerSelect('nha-vuon-loc')}
-            </div>
-            <Button
-              type="button"
-              tone="quiet"
-              className={styles.mobileFilter}
-              aria-haspopup="dialog"
-              onClick={() => setSheet(true)}
-            >
-              Lọc thêm{grower && ' (1)'}
+            <Button type="button" onClick={() => setSheet(false)}>
+              Xem kết quả
             </Button>
-            <Sheet open={sheet} title="Lọc thêm" onClose={() => setSheet(false)}>
-              {growerSelect('nha-vuon-loc-mobile')}
-            </Sheet>
-          </>
-        )}
-        <Button
-          type="button"
-          tone="quiet"
-          onClick={() => setParams({}, { preventScrollReset: true })}
-        >
-          Xóa bộ lọc
-        </Button>
-      </div>
+          </div>
+        </div>
+      </Sheet>
       {categories.isError && (
         <ErrorState error={categories.error} retry={() => void categories.refetch()} />
       )}

@@ -139,7 +139,6 @@ export function Photo({
   ratio,
   sizes,
   priority = false,
-  caption = false,
   mobileMedium = false,
 }: {
   media?: Media | null;
@@ -150,7 +149,6 @@ export function Photo({
   ratio?: '1/1' | '4/5' | '3/2' | '2/3';
   sizes?: string;
   priority?: boolean;
-  caption?: boolean;
   mobileMedium?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -195,22 +193,13 @@ export function Photo({
       onError={() => setFailedSrc(src)}
     />
   );
-  const photo =
-    mobileMedium && large ? (
-      <picture>
-        <source media="(max-width: 767px)" srcSet={listSources} sizes={responsiveSizes} />
-        {img}
-      </picture>
-    ) : (
-      img
-    );
-  return caption ? (
-    <figure className={styles.figure}>
-      {photo}
-      <figcaption>Ảnh minh họa AI</figcaption>
-    </figure>
+  return mobileMedium && large ? (
+    <picture>
+      <source media="(max-width: 767px)" srcSet={listSources} sizes={responsiveSizes} />
+      {img}
+    </picture>
   ) : (
-    photo
+    img
   );
 }
 export { Chip, Segmented, Sheet, StatusDot, PriceTag, LotStamp } from './design';

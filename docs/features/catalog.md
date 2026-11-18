@@ -114,3 +114,7 @@ Seed v5 chọn 8–12 quy cách ở mỗi nhà vườn và ưu tiên loại hoa 
 ### Cỡ ảnh theo khung đọc
 
 Lưới hoa và thẻ trang chủ nhận URL `medium` từ đối tượng ảnh. `Photo` cho trình duyệt chọn giữa bản 480 và 960 px theo bề rộng và mật độ điểm ảnh. Banner cúc lấy vùng bông cao hơn trong ảnh gốc. Ảnh chi tiết có thể chọn bản lớn hơn.
+
+### Lọc gọn và giá trên thẻ (TK-21)
+
+Tìm kiếm có nút xóa từ khóa, chip loại hoa cuộn ngang và nút “Lọc” mở Sheet chứa dạng, thứ tự và nhà vườn. Giá trên thẻ kèm đơn vị và dùng màu mực. Chi tiết sản phẩm giữ thẻ giá kraft. Người dùng có thể đổi bộ lọc từ bàn phím, đóng Sheet bằng Escape và quay lại nút đã mở. Query và API danh mục tiếp tục dùng cùng tham số. Khối “Người giữ mùa hoa” đọc thêm ảnh vườn, loại hoa chính và trạng thái ghé từ phản hồi hồ sơ đang dùng.

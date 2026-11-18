@@ -1,3 +1,4 @@
+import { PasswordField, Select, TextField } from '../../components/controls';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -89,30 +90,33 @@ function AuthForm({ mode }: { mode: string }) {
     autoComplete?: string,
     hint?: string,
     maxLength = 254,
-  ) => (
-    <Field key={name} name={name} label={label} hint={hint} error={errors[name]}>
-      <input
-        id={name}
-        name={name}
-        type={type}
-        autoComplete={autoComplete}
-        maxLength={maxLength}
-        required={name !== 'organization' && name !== 'note'}
-        value={values[name] ?? ''}
-        aria-invalid={!!errors[name]}
-        aria-describedby={
-          [hint && `${name}-hint`, errors[name] && `${name}-error`].filter(Boolean).join(' ') ||
-          undefined
-        }
-        onChange={(e) => {
-          setValues({ ...values, [name]: e.target.value });
-          const next = { ...errors };
-          delete next[name];
-          setErrors(next);
-        }}
-      />
-    </Field>
-  );
+  ) => {
+    const Control = type === 'password' ? PasswordField : TextField;
+    return (
+      <Field key={name} name={name} label={label} hint={hint} error={errors[name]}>
+        <Control
+          id={name}
+          name={name}
+          type={type}
+          autoComplete={autoComplete}
+          maxLength={maxLength}
+          required={name !== 'organization' && name !== 'note'}
+          value={values[name] ?? ''}
+          aria-invalid={!!errors[name]}
+          aria-describedby={
+            [hint && `${name}-hint`, errors[name] && `${name}-error`].filter(Boolean).join(' ') ||
+            undefined
+          }
+          onChange={(e) => {
+            setValues({ ...values, [name]: e.target.value });
+            const next = { ...errors };
+            delete next[name];
+            setErrors(next);
+          }}
+        />
+      </Field>
+    );
+  };
   return (
     <AuthFrame>
       <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
@@ -203,8 +207,11 @@ function AuthForm({ mode }: { mode: string }) {
                 <ErrorState error={categories.error} retry={() => void categories.refetch()} />
               ) : (
                 <Field name="mainCategoryId" label="Loại hoa chính" error={errors.mainCategoryId}>
-                  <select
+                  <Select
                     id="mainCategoryId"
+                    name="mainCategoryId"
+                    aria-invalid={Boolean(errors.mainCategoryId)}
+                    aria-describedby={errors.mainCategoryId ? 'mainCategoryId-error' : undefined}
                     value={values.mainCategoryId ?? ''}
                     onChange={(e) => setValues({ ...values, mainCategoryId: e.target.value })}
                   >
@@ -214,7 +221,7 @@ function AuthForm({ mode }: { mode: string }) {
                         {c.name}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                 </Field>
               )}
               <ImagePicker
@@ -369,10 +376,11 @@ function AccountContent() {
         }}
       >
         <Field name="currentPassword" label="Mật khẩu hiện tại" error={error.currentPassword}>
-          <input
+          <PasswordField
+            aria-invalid={Boolean(error.currentPassword)}
+            aria-describedby={error.currentPassword ? 'currentPassword-error' : undefined}
             id="currentPassword"
             name="currentPassword"
-            type="password"
             autoComplete="current-password"
             required
             maxLength={128}
@@ -384,10 +392,13 @@ function AccountContent() {
           hint="Từ 8–128 ký tự, có chữ và số."
           error={error.newPassword}
         >
-          <input
+          <PasswordField
+            aria-invalid={Boolean(error.newPassword)}
+            aria-describedby={
+              error.newPassword ? 'newPassword-error newPassword-hint' : 'newPassword-hint'
+            }
             id="newPassword"
             name="newPassword"
-            type="password"
             autoComplete="new-password"
             required
             maxLength={128}

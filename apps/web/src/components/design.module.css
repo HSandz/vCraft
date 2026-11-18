@@ -5,15 +5,10 @@
   min-height: 44px;
   padding: 8px 16px;
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: var(--radius-control);
   background: var(--paper);
   color: var(--ink);
   font-size: 14px;
-}
-.chip > span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
 }
 .selected {
   background: var(--night);
@@ -33,6 +28,7 @@
 }
 .segmented > div {
   display: flex;
+  gap: 4px;
   flex-wrap: wrap;
 }
 .segmented label {
@@ -45,6 +41,7 @@
   width: 1px;
 }
 .segmented span {
+  border-radius: var(--radius-control);
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -67,7 +64,7 @@
   width: min(640px, 100%);
   max-height: 90dvh;
   border: 0;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
   padding: 24px;
   background: var(--paper);
   color: var(--ink);
@@ -83,6 +80,7 @@
   gap: 24px;
 }
 .sheetTitle button {
+  border-radius: var(--radius-control);
   background: transparent;
   border: 1px solid var(--line);
   min-width: 44px;
@@ -307,7 +305,7 @@
   --stamp-size: 104px;
   padding: 10px 8px;
   outline-offset: -5px;
-  font-size: 10.5px;
+  font-size: 11px;
   gap: 2px;
 }
 .sm::before {
@@ -344,7 +342,7 @@
 }
 .stampArtisan {
   max-inline-size: 124px;
-  font-size: 0.78rem;
+  font-size: max(14px, 0.78rem);
   line-height: 1.2;
   text-wrap: balance;
   overflow-wrap: anywhere;

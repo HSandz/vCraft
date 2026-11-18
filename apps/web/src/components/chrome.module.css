@@ -63,7 +63,7 @@
   padding: 8px 14px;
   border: 1px solid currentColor;
   text-decoration: none;
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
 }
 .menuButton {
   display: none;
@@ -166,7 +166,7 @@
 }
 .demo {
   border: 1px solid var(--on-dusk-muted);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   padding: 2px 10px;
   color: var(--on-dusk-muted);
 }
@@ -233,4 +233,9 @@
   .footerImage {
     display: none;
   }
+}
+
+header nav a,
+header nav button {
+  font-size: 15px;
 }

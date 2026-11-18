@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { Radio } from './controls';
 import { date, money } from '../lib/format';
 import styles from './design.module.css';
 
 export function Chip({
   children,
   selected,
-  color,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean; color?: string }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean }) {
   return (
     <button
       {...props}
@@ -16,7 +16,6 @@ export function Chip({
       aria-pressed={selected}
       className={`${styles.chip} ${selected ? styles.selected : ''} ${props.className ?? ''}`}
     >
-      <span aria-hidden="true" style={{ backgroundColor: color ?? 'currentColor' }} />
       {children}
     </button>
   );
@@ -39,8 +38,7 @@ export function Segmented({
       <div>
         {options.map((option) => (
           <label key={option.value}>
-            <input
-              type="radio"
+            <Radio
               name={name}
               value={option.value}
               checked={option.value === value}
@@ -112,41 +110,21 @@ export function PriceTag({
   price,
   unit,
   updatedAt,
-  compact = false,
-  showUnit = true,
 }: {
   price: number | null;
   unit: string;
   updatedAt?: string | null;
-  compact?: boolean;
-  showUnit?: boolean;
 }) {
-  const spoken =
-    price === null
-      ? `Giá tham khảo liên hệ theo ${unit}`
-      : `Giá tham khảo ${new Intl.NumberFormat('vi-VN').format(price)} đồng một ${unit}`;
   return (
     <div className={styles.priceTag}>
-      {compact ? (
-        <>
-          <span className={styles.srOnly}>{spoken}</span>
-          <span aria-hidden="true">
-            {price === null ? 'Liên hệ' : money(price)}
-            {showUnit && ` / ${unit}`}
-          </span>
-        </>
-      ) : (
-        <>
-          <span>
-            {price === null ? 'Liên hệ' : money(price)}
-            {showUnit && ` / ${unit}`}
-          </span>
-          <small>Giá tham khảo{updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}</small>
-        </>
-      )}
+      <span>
+        {price === null ? 'Liên hệ' : money(price)} / {unit}
+      </span>
+      <small>Giá tham khảo{updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}</small>
     </div>
   );
 }
+
 function formatStampCode(code?: string) {
   if (!code) return 'Lứa hoa';
   if (code.startsWith('TT-DEMO-')) {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { FileField } from './controls';
 import { Button } from './ui';
 import styles from './ui.module.css';
 export function ImagePicker({
@@ -19,14 +20,14 @@ export function ImagePicker({
     <div className={styles.picker}>
       <label htmlFor="images">Ảnh minh chứng</label>
       <p>Chọn 1–{max} ảnh JPEG, PNG hoặc WebP; mỗi ảnh tối đa 8 MB.</p>
-      <input
+      <FileField
         id="images"
-        type="file"
+        aria-label="Ảnh minh chứng"
+        aria-invalid={Boolean(error)}
         accept="image/jpeg,image/png,image/webp"
         multiple
         disabled={disabled}
-        onChange={(event) => {
-          const incoming = Array.from(event.target.files ?? []);
+        onFiles={(incoming) => {
           if (
             incoming.some(
               (f) =>
@@ -40,7 +41,6 @@ export function ImagePicker({
             setError('');
             onChange([...files, ...incoming]);
           }
-          event.target.value = '';
         }}
       />
       {error && (

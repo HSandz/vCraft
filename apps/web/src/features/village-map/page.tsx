@@ -1,3 +1,4 @@
+import { Select, Switch } from '../../components/controls';
 import { activityNames } from './api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -58,8 +59,9 @@ export function MapPage() {
       <div className={styles.filters}>
         <div>
           <label htmlFor="map-category">Loại hoa chính</label>
-          <select
+          <Select
             id="map-category"
+            name="phan-loai"
             value={category}
             onChange={(e) => update('phan-loai', e.target.value)}
           >
@@ -69,16 +71,15 @@ export function MapPage() {
                 {c.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
-        <label className={styles.checkbox}>
-          <input
-            type="checkbox"
-            checked={openOnly}
-            onChange={(e) => update('dang-mo', e.target.checked ? '1' : '')}
-          />{' '}
-          Chỉ hiện vườn đang mở cửa
-        </label>
+        <Switch
+          className={styles.checkbox}
+          name="dang-mo"
+          label="Chỉ hiện vườn đang mở cửa"
+          checked={openOnly}
+          onChange={(event) => update('dang-mo', event.target.checked ? '1' : '')}
+        />
       </div>
       {categories.isError && (
         <ErrorState error={categories.error} retry={() => void categories.refetch()} />

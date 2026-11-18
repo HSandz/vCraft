@@ -63,3 +63,5 @@ Tiêu đề thẻ trình duyệt là “Bản đồ làng hoa · vBloom”.
 ### Địa danh và vị trí seed vòng sửa 3
 
 Giữ tên địa danh và tọa độ có sẵn trong seed khi các truy vấn kiểm chứng không thành công. Thôn Tây Tựu, Thôn Thượng, Xóm Hạ, Xóm Giữa và các ghim hiện tại **cần xác minh vị trí** trước khi dùng làm chỉ đường. Đã thử [Nominatim](https://nominatim.openstreetmap.org/ui/search.html?q=T%C3%A2y+T%E1%BB%B1u%2C+H%C3%A0+N%E1%BB%99i), [Overpass](https://overpass-api.de/) và [API OpenStreetMap](https://www.openstreetmap.org/api/0.6/map?bbox=105.72,21.05,105.73,21.06).
+
+Điều khiển bản đồ dùng select gốc để chọn loại hoa và checkbox hiển thị kiểu công tắc cho “Chỉ hiện vườn đang mở cửa”. Cả hai cập nhật URL như trước. Công tắc nhận phím Space và được đọc với tên cùng trạng thái.

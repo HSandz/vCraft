@@ -59,7 +59,9 @@
   --space-8: 72px;
   --space-9: 112px;
   --gutter: clamp(16px, 4vw, 56px);
-  --radius: 2px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --focus: var(--night);
   --float-shadow: 0 12px 32px rgb(34 26 56 / 0.18);
   font-size: 17px;
   line-height: 1.65;
@@ -152,7 +154,7 @@ textarea {
   border: 1px solid var(--muted);
   background: var(--paper);
   color: var(--ink);
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   padding: 0.65rem 0.8rem;
 }
 textarea {
@@ -169,7 +171,7 @@ input[aria-invalid='true'] {
   border-color: var(--error);
 }
 :focus-visible {
-  outline: 3px solid var(--night);
+  outline: 3px solid var(--focus);
   outline-offset: 4px;
 }
 ::selection {
@@ -217,6 +219,7 @@ dialog:modal {
   overscroll-behavior: contain;
 }
 [data-theme='dark'] {
+  --focus: var(--lamp);
   color: var(--paper);
   background-color: var(--dusk);
 }

@@ -69,8 +69,8 @@ export function CatalogPage() {
             </div>
           ) : (
             <Empty title="Chưa tìm thấy hoa phù hợp">
-              Thử tên hoa khác hoặc <button onClick={() => setParams({})}>xóa bộ lọc</button> để xem
-              tất cả.
+              Thử tên hoa khác hoặc chọn <button onClick={() => setParams({})}>Xóa bộ lọc</button>{' '}
+              để xem tất cả.
             </Empty>
           )}
           <Pagination

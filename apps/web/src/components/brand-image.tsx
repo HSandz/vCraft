@@ -50,7 +50,7 @@ export function BrandImage({
         sizes={sizes}
         width={largest.width}
         height={largest.height}
-        alt={`${alt} — ảnh minh họa AI`}
+        alt={alt}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : undefined}
         decoding="async"
