@@ -187,6 +187,27 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     );
     expect(Number(productsWithMonth[0].count)).toBe(0);
 
+    const duplicates = await database.query(
+      `SELECT "artisanId", name FROM products GROUP BY "artisanId", name HAVING count(*) > 1`,
+    );
+    expect(duplicates).toEqual([]);
+    expect(
+      await database.query(`SELECT name FROM products WHERE name ~ ' loại ([2-9]|[1-9][0-9]+)$'`),
+    ).toEqual([]);
+    const outOfSeason = await database.query(
+      `SELECT b.code FROM batches b JOIN products p ON p.id = b."productId"
+       WHERE b.code != $1 AND NOT (p."seasonMonths"::jsonb @> jsonb_build_array(extract(month FROM b."expectedHarvestOn")::int))`,
+      [guardedCode],
+    );
+    expect(outOfSeason).toEqual([]);
+    expect(
+      await database.query(
+        `SELECT "artisanId", name FROM batches WHERE code != $1
+         GROUP BY "artisanId", name HAVING count(*) > 1`,
+        [guardedCode],
+      ),
+    ).toEqual([]);
+
     const seedlingBatches = await database.query(
       `SELECT b.name, b.story FROM batches b JOIN products p ON p.id = b."productId" WHERE p.form = 'seedling'`,
     );
@@ -254,6 +275,12 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     expect(home.fieldStatus.harvestSoon).toBeGreaterThan(0);
     expect(home.fieldStatus.harvested).toBeGreaterThan(0);
     expect(home.seasonal.products.length).toBeGreaterThanOrEqual(4);
+    expect(home.batches).toHaveLength(3);
+    const seasonCards = home.seasonal.products.slice(0, 5);
+    for (const item of home.batches) {
+      expect(item.cover?.id).toBeTruthy();
+      expect(seasonCards.map((p) => p.cover?.id)).not.toContain(item.cover.id);
+    }
     expect(home.seasonCalendar.find((c) => c.slug === 'violet').months).toEqual([1, 2, 3, 11, 12]);
     expect(home.seasonCalendar.find((c) => c.slug === 'loa-ken').months).toEqual([3, 4, 5]);
     expect(home.seasonCalendar.find((c) => c.slug === 'cuc-hoa-mi').months).toEqual([10, 11, 12]);

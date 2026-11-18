@@ -278,3 +278,6 @@ Người dùng duyệt hướng “Tây Tựu sau hoàng hôn”, hệ token, Fr
 **L-2 sửa đổi.** Dưới 1.024 px, đặt thước ngày dưới tiêu đề “Nhật ký từ ngày đầu tiên”, ngay trước chương đầu. Thước cuộn ngang và không dính. Từ 1.024 px, giữ thước dính trong phần nhật ký.
 
 Nâng marker lên `demo-redesign-content-v4` và sao lưu CSDL cùng `uploads/` trước khi enrich. Giữ nguyên lô có mốc do người dùng ghi. Ngày mốc không vượt hôm nay. Kiểm lại ba nhóm `fieldStatus` có số dương, ít nhất bốn sản phẩm tháng 11, ảnh không lặp trong từng lô và ba lô nổi bật khác sản phẩm lẫn vườn. Xác minh F-1…F-3 bằng API và kiểm thử tích hợp.
+
+
+**Bước 1 đã triển khai.** Sao lưu PostgreSQL và `uploads/` trước khi nạp v4. Kết quả API trước/sau và điểm tiếp tục nằm ở [theo dõi triển khai](frontend-redesign.md#theo-dõi-triển-khai).

@@ -54,10 +54,10 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 
 ### Nội dung nhật ký mới và dữ liệu sau rà checkpoint (17–18/11/2026)
 
-[STAGE_NOTES](../../apps/api/src/database/seed/enrichment-content.ts) tách lời mô tả theo công đoạn và loại hoa, thay đoạn `CARE_NOTES` lặp ở mọi mốc. [Enrich](../../apps/api/src/database/seed/enrich.ts) nâng cấp dữ liệu seed một lần theo marker `demo-redesign-content-v3` và đồng hồ `Clock`:
+[STAGE_NOTES](../../apps/api/src/database/seed/enrichment-content.ts) tách lời mô tả theo công đoạn và loại hoa, thay đoạn `CARE_NOTES` lặp ở mọi mốc. [Enrich](../../apps/api/src/database/seed/enrich.ts) nâng cấp dữ liệu seed một lần theo marker `demo-redesign-content-v4` và đồng hồ `Clock`:
 
 - **Tên (TK-08):** bỏ đuôi “lứa tháng …” khỏi tên sản phẩm; tên lô ghép `<tên sản phẩm> lứa tháng <m/yyyy>` từ tên sản phẩm nên cây giống và chậu giữ đúng dạng. Giống hoa giữ nguyên chữ hoa; câu chuyện dùng ngày `d/m/yyyy` và tách lời theo dạng sản phẩm (cây giống không nói “phân loại và đóng thùng”).
-- **Trải ngày quanh hôm nay (TK-09):** ngày thu hoạch dự kiến `expectedHarvestOn` được băm ổn định từ mã lô vào bốn nhóm (đang lớn +15…+60 ngày, sắp thu 0…+14, vừa thu −1…−30, thu lâu −31…−120; lô đã đóng giữ trong −1…−30), với `startDate = expectedHarvestOn − 73`. Mốc seed có `doneOn` mới nằm sau hôm nay bị xóa kèm ảnh qua `MediaService.removeAll` để không còn tệp mồ côi.
+- **Trải ngày quanh hôm nay (TK-09):** ngày thu hoạch dự kiến `expectedHarvestOn` được băm ổn định từ mã lô vào bốn nhóm (đang lớn +15…+60 ngày, sắp thu 0…+14, vừa thu −1…−30, thu lâu −31…−120; lô đã đóng giữ trong −1…−30), rồi tìm ngày gần nhất thuộc `seasonMonths` hiện có (TK-14). Tránh hai lứa cùng sản phẩm rơi vào cùng tháng/năm và giữ `startDate = expectedHarvestOn − 73` không sau hôm nay. Lô có mốc người dùng giữ nguyên. Mốc seed có `doneOn` mới nằm sau hôm nay bị xóa kèm ảnh qua `MediaService.removeAll` để không còn tệp mồ côi.
 - **Không lặp ảnh nguồn trong một lô (TK-11):** mỗi ảnh nguồn chỉ gắn tối đa một mốc trong cùng lô; cây giống chỉ có ảnh `stage-soil` (làm đất) và `<key>-seedling` (xuống giống), các mốc sau chỉ có chữ.
 - **Bảo vệ dữ liệu người dùng:** giữ nguyên UUID, slug, mã lô, QR và bỏ qua toàn bộ lô có mốc `authorId` khác null hoặc ảnh có `uploaderId` khác null.
 

@@ -26,6 +26,7 @@ import type { RequestDto } from '../../modules/quotations/quotations.dto.js';
 import { Batch, Milestone } from '../../modules/traceability/traceability.entities.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { CATEGORY_NAMES } from './base.js';
+import { uniqueDemoProductSpec } from './product-spec.js';
 import { ARTISANS, FLOWER_VARIANTS, FORM_PHRASE, MILESTONE_NOTES, NEWS_SEED } from './content.js';
 import { SEASONS } from './enrichment-content.js';
 
@@ -337,17 +338,20 @@ export async function seedDemo(
   }
   productPlan.push({ owner: suspended, main: 1, cat: 1, count: 8 });
 
-  const usedNames = new Set<string>();
+  const usedNames = new Map<string, Set<string>>();
+  // Giữ cách tạo slug cũ để liên kết đã dùng trong dữ liệu demo giữ nguyên.
+  const legacyNames = new Set<string>();
   const productRepo = dataSource.getRepository(Product);
   for (const plan of productPlan) {
     for (let n = 0; n < plan.count; n++) {
       const variants = FLOWER_VARIANTS[plan.cat]!;
       const form = forms[Math.floor(random() * forms.length)]!;
       const phrases = FORM_PHRASE[form];
-      let name = `${variants[(n + Math.floor(random() * 3)) % variants.length]} ${phrases[Math.floor(random() * phrases.length)]}`;
-      const key = `${plan.owner.profile.id}:${name}`;
-      if (usedNames.has(key)) name = `${name} loại ${n + 2}`;
-      usedNames.add(`${plan.owner.profile.id}:${name}`);
+      let legacyName = `${variants[(n + Math.floor(random() * 3)) % variants.length]} ${phrases[Math.floor(random() * phrases.length)]}`;
+      const baseName = legacyName;
+      const key = `${plan.owner.profile.id}:${legacyName}`;
+      if (legacyNames.has(key)) legacyName = `${legacyName} loại ${n + 2}`;
+      legacyNames.add(`${plan.owner.profile.id}:${legacyName}`);
       let unit: ProductUnit;
       let price: number;
       let bundleSize: number | null = null;
@@ -368,6 +372,18 @@ export async function seedDemo(
         unit = 'chau';
         price = (6 + Math.floor(random() * 20)) * 10000;
       }
+      const names = usedNames.get(plan.owner.profile.id) ?? new Set<string>();
+      usedNames.set(plan.owner.profile.id, names);
+      const specification =
+        legacyName === baseName && !names.has(baseName)
+          ? {
+              name: baseName,
+              specNote: form === 'cut' ? 'Cành dài 60–70 cm, nụ vừa hé' : null,
+              bundleSize,
+            }
+          : uniqueDemoProductSpec(baseName, { form, unit, bundleSize }, names, n);
+      const { name, specNote } = specification;
+      names.add(name);
       const months = [...SEASONS[plan.cat]!];
       const status =
         plan.owner === suspended
@@ -380,7 +396,7 @@ export async function seedDemo(
       products.push(
         productRepo.create({
           artisanId: plan.owner.profile.id,
-          slug: `${slugify(name)}-${slugify(plan.owner.profile.name).slice(0, 14)}-${products.length + 1}`.slice(
+          slug: `${slugify(legacyName)}-${slugify(plan.owner.profile.name).slice(0, 14)}-${products.length + 1}`.slice(
             0,
             140,
           ),
@@ -389,8 +405,8 @@ export async function seedDemo(
           form,
           description: `${name} do ${plan.owner.profile.name} trồng tại Tây Tựu. Hoa được cắt vào sáng sớm, phân loại theo chiều dài cành và giữ ẩm khi vận chuyển. Giữ hoa tươi lâu hơn bằng cách cắt chéo gốc cành và thay nước sạch mỗi ngày.`,
           unit,
-          bundleSize,
-          specNote: form === 'cut' ? 'Cành dài 60–70 cm, nụ vừa hé' : null,
+          bundleSize: specification.bundleSize,
+          specNote,
           referencePrice: price,
           priceUpdatedAt: new Date(realNow.getTime() - Math.floor(random() * 20) * 86_400_000),
           minWholesaleQty: random() < 0.5 ? 100 : null,
