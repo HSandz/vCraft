@@ -60,6 +60,7 @@ export function useFilters() {
       const next = new URLSearchParams(params);
       if (value) next.set(key, value);
       else next.delete(key);
+      if (key === 'phan-loai') next.delete('loai');
       if (key !== 'trang') next.delete('trang');
       if (next.toString() !== params.toString())
         setParams(next, { flushSync: true, preventScrollReset: true });
@@ -119,7 +120,7 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
   const { params, update, setParams } = useFilters();
   const [sheet, setSheet] = useState(false);
   const query = params.get('tim') ?? '';
-  const category = params.get('phan-loai') ?? '';
+  const category = params.get('phan-loai') ?? params.get('loai') ?? '';
   const grower = params.get('nha-vuon') ?? '';
   const search = useCallback((value: string) => update('tim', value), [update]);
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });

@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type Product } from './api';
@@ -8,7 +7,9 @@ import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { LotStamp, StatusDot } from '../../components/design';
+import { SeasonCalendar } from './season-calendar';
+import { Icon } from '../../components/icons';
+import { LotStamp } from '../../components/design';
 import { date, money, unitName } from '../../lib/format';
 import styles from './home.module.css';
 
@@ -71,27 +72,40 @@ function HomeContent({ home }: { home: Home }) {
           <p>Mỗi lứa một nhịp lớn. Xem mùa hoa rồi hẹn một buổi ghé vườn.</p>
         </div>
         <div className={styles.fieldStatus}>
-          <p className={field.growing ? undefined : styles.fieldZero}>
-            <StatusDot state={field.growing ? 'growing' : 'closed'}>
-              <span className={styles.statText}>
-                <strong>{field.growing}</strong> lứa đang lớn
+          {(
+            [
+              {
+                icon: 'sprout',
+                count: field.growing,
+                label: 'Lứa đang lớn',
+                hint: 'Đang được chăm tại vườn',
+                to: '/hoa',
+              },
+              {
+                icon: 'bud',
+                count: field.harvestSoon,
+                label: 'Lứa sắp thu hoạch',
+                hint: 'Dự kiến thu trong 14 ngày tới',
+                to: '/hoa',
+              },
+              {
+                icon: 'cutStem',
+                count: field.harvested,
+                label: 'Lứa vừa thu hoạch',
+                hint: 'Đã thu trong 30 ngày qua',
+                to: '/tra-cuu',
+              },
+            ] as const
+          ).map((item) => (
+            <Link key={item.icon} to={item.to} className={styles.fieldCard} data-phase={item.icon}>
+              <span className={styles.fieldIcon}>
+                <Icon name={item.icon} />
               </span>
-            </StatusDot>
-          </p>
-          <p className={field.harvestSoon ? undefined : styles.fieldZero}>
-            <StatusDot state={field.harvestSoon ? 'open' : 'closed'}>
-              <span className={styles.statText}>
-                <strong>{field.harvestSoon}</strong> lứa sắp thu hoạch
-              </span>
-            </StatusDot>
-          </p>
-          <p className={field.harvested ? undefined : styles.fieldZero}>
-            <StatusDot state="closed">
-              <span className={styles.statText}>
-                <strong>{field.harvested}</strong> lứa vừa thu hoạch
-              </span>
-            </StatusDot>
-          </p>
+              <strong>{item.count}</strong>
+              <span>{item.label}</span>
+              <small>{item.hint}</small>
+            </Link>
+          ))}
         </div>
         <SeasonCalendar
           calendar={home.seasonCalendar}
@@ -230,100 +244,6 @@ function FlowerInfo({ product: p }: { product: Product }) {
       <p className={styles.cardPrice}>
         {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
       </p>
-    </div>
-  );
-}
-export function SeasonCalendar({
-  calendar,
-  month,
-  categories = [],
-}: {
-  calendar: Home['seasonCalendar'];
-  month: number;
-  categories?: Home['categories'];
-}) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const counts = new Map(categories.map((c) => [c.slug, c.productCount]));
-
-  useEffect(() => {
-    const scroller = scrollRef.current;
-    if (!scroller || scroller.scrollWidth <= scroller.clientWidth) return;
-    const currentCol = scroller.querySelector<HTMLElement>('th[aria-current="date"]');
-    if (!currentCol) return;
-    const firstCol = scroller.querySelector<HTMLElement>('thead th:first-child');
-    const stickyWidth = firstCol?.offsetWidth ?? 0;
-    const colLeft = currentCol.offsetLeft;
-    const colRight = colLeft + currentCol.offsetWidth;
-    if (
-      colRight > scroller.scrollLeft + scroller.clientWidth ||
-      colLeft < scroller.scrollLeft + stickyWidth
-    ) {
-      scroller.scrollLeft = Math.max(0, colRight - scroller.clientWidth + 16);
-    }
-  }, [month]);
-
-  return (
-    <div className={styles.calendarSection}>
-      <div className={styles.calendarHeader}>
-        <h3 id="season-calendar-title">Lịch mùa hoa</h3>
-        <p>Chọn loại hoa để xem các lứa đang có tại vườn.</p>
-      </div>
-      <div className={styles.calendarFrame}>
-        <div
-          ref={scrollRef}
-          className={styles.calendarScroll}
-          tabIndex={0}
-          role="region"
-          aria-label="Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng"
-        >
-          <table className={styles.calendar} aria-labelledby="season-calendar-title">
-            <thead>
-              <tr>
-                <th scope="col">Loại hoa</th>
-                {Array.from({ length: 12 }, (_, i) => (
-                  <th scope="col" key={i} aria-current={i + 1 === month ? 'date' : undefined}>
-                    <span className={styles.monthLabel}>Tháng </span>
-                    {i + 1}
-                    {i + 1 === month && <span className={styles.currentLabel}>Hiện tại</span>}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {calendar.map((c) => {
-                const count = counts.get(c.slug);
-                return (
-                  <tr key={c.slug}>
-                    <th scope="row">
-                      <Link to={`/hoa?phan-loai=${c.slug}`}>
-                        <span>{c.name}</span>
-                        {count !== undefined && (
-                          <small className={styles.categoryCount}> {count}</small>
-                        )}
-                      </Link>
-                    </th>
-                    {Array.from({ length: 12 }, (_, i) => (
-                      <td key={i} data-current={i + 1 === month || undefined}>
-                        {c.months.includes(i + 1) ? (
-                          <Link
-                            to={`/hoa?phan-loai=${c.slug}`}
-                            aria-label={`${c.name} có hoa tháng ${i + 1}, xem loại hoa`}
-                            className={styles.inSeason}
-                          >
-                            <span aria-hidden="true" />
-                          </Link>
-                        ) : (
-                          <span className={styles.monthLabel}>Ngoài mùa</span>
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
     </div>
   );
 }

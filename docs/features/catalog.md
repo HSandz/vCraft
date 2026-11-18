@@ -118,3 +118,11 @@ Lưới hoa và thẻ trang chủ nhận URL `medium` từ đối tượng ảnh
 ### Lọc gọn và giá trên thẻ (TK-21)
 
 Tìm kiếm có nút xóa từ khóa, chip loại hoa cuộn ngang và nút “Lọc” mở Sheet chứa dạng, thứ tự và nhà vườn. Giá trên thẻ kèm đơn vị và dùng màu mực. Chi tiết sản phẩm giữ thẻ giá kraft. Người dùng có thể đổi bộ lọc từ bàn phím, đóng Sheet bằng Escape và quay lại nút đã mở. Query và API danh mục tiếp tục dùng cùng tham số. Khối “Người giữ mùa hoa” đọc thêm ảnh vườn, loại hoa chính và trạng thái ghé từ phản hồi hồ sơ đang dùng.
+
+### Thẻ trạng thái và lịch mùa (TK-22)
+
+Trang chủ đặt số `fieldStatus` vào ba thẻ liên kết, kèm biểu tượng và ý nghĩa của khoảng 14 hoặc 30 ngày. Số 0 vẫn hiển thị. Các thẻ mở danh mục hoặc tra cứu lô qua đường dẫn hiện có.
+
+[Lịch mùa](../../apps/web/src/features/catalog/season-calendar.tsx) hiển thị từ tháng 9 đến tháng 8 để tháng 12 liền tháng 1. API trang chủ trả hợp các tháng, chưa trả phân bố theo từng sản phẩm. Vì vậy tháng đầu và cuối mỗi dải dùng màu biên. Các tháng ở giữa dùng màu cao điểm. Từ 768 px, cột vàng “Hôm nay” chỉ tháng hiện tại. Trên điện thoại có danh sách đang mùa, dải 12 chấm và nhóm tháng kế tiếp.
+
+Mỗi dòng là một điểm dừng bàn phím và đọc tên hoa cùng khoảng tháng. Liên kết `/hoa?loai=<slug>` dùng cùng bộ lọc API như `phan-loai`. Danh mục vẫn nhận URL `phan-loai` và các tham số đã có.

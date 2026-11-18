@@ -13,15 +13,18 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
   await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
-  await expect(
-    page.getByRole('region', { name: 'Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng' }),
-  ).toBeVisible();
-  await expect(page.getByRole('row')).toHaveCount(home.seasonCalendar.length + 1);
-  await expect(
-    page.getByRole('columnheader', {
-      name: new RegExp(`^Tháng ${home.seasonal.month} Hiện tại$`),
-    }),
-  ).toHaveAttribute('aria-current', 'date');
+  const calendar = page.getByRole('region', { name: 'Lịch mùa hoa', exact: true });
+  await expect(calendar).toBeVisible();
+  if (page.viewportSize()!.width >= 768) {
+    await expect(calendar.getByRole('row')).toHaveCount(home.seasonCalendar.length + 1);
+    await expect(calendar.locator('th[aria-current=date]')).toContainText('Hôm nay');
+    await expect(calendar.locator('th[data-month="12"] + th')).toHaveAttribute('data-month', '1');
+  } else {
+    await expect(calendar.getByRole('table')).toHaveCount(0);
+    await expect(
+      calendar.getByRole('heading', { name: `Đang mùa tháng ${home.seasonal.month}` }),
+    ).toBeVisible();
+  }
   expect(
     await hero.evaluate(
       (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
@@ -64,25 +67,35 @@ test('trang chủ 390 px hiện ngay tháng hiện tại trong lịch mùa và k
   await page.setViewportSize({ width: 390, height: 844 });
   const home = await (await request.get('/api/home')).json();
   await page.goto('/');
-  const region = page.getByRole('region', {
-    name: 'Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng',
-  });
+  const month = home.seasonal.month;
+  const region = page.getByRole('region', { name: 'Lịch mùa hoa', exact: true });
   await expect(region).toBeVisible();
-  const currentCol = page.getByRole('columnheader', {
-    name: new RegExp(`^Tháng ${home.seasonal.month} Hiện tại$`),
-  });
-  const firstCol = page.getByRole('columnheader', { name: 'Loại hoa', exact: true });
-  const [regionBox, currentBox, firstBox] = await Promise.all([
-    region.boundingBox(),
-    currentCol.boundingBox(),
-    firstCol.boundingBox(),
-  ]);
-  expect(regionBox && currentBox && firstBox).toBeTruthy();
-  expect(currentBox!.x).toBeGreaterThanOrEqual(firstBox!.x + firstBox!.width - 1);
-  expect(currentBox!.x + currentBox!.width).toBeLessThanOrEqual(
-    regionBox!.x + regionBox!.width + 1,
+  const group = region.getByRole('region', { name: `Đang mùa tháng ${month}` });
+  const active = home.seasonCalendar.filter((entry: { months: number[] }) =>
+    entry.months.includes(month),
   );
+  const links = group.getByRole('link');
+  await expect(links).toHaveCount(active.length);
+  const firstRow = links.first();
+  const [regionBox, rowBox] = await Promise.all([region.boundingBox(), firstRow.boundingBox()]);
+  expect(regionBox && rowBox).toBeTruthy();
+  expect(rowBox!.x).toBeGreaterThanOrEqual(regionBox!.x);
+  expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(regionBox!.x + regionBox!.width + 1);
+  await expect(firstRow).toHaveAccessibleName(/đang mùa$/);
+  await expect(firstRow.locator('[data-current]')).toHaveCount(1);
+  await expect(region.getByRole('heading', { name: /^Sắp vào mùa/ })).toBeVisible();
+  const harvest = page.getByRole('link', { name: /Lứa sắp thu hoạch/ });
+  await expect(harvest).toContainText(String(home.fieldStatus.harvestSoon));
+  await harvest.focus();
+  await expect(harvest).toBeFocused();
   await expect(page.locator('main')).not.toContainText('Đã công bố');
+  await firstRow.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/hoa?loai=${active[0].slug}`);
+  await expect(page.getByRole('button', { name: active[0].name, exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
 });
 
 test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được dữ liệu thật', async ({ page }) => {
