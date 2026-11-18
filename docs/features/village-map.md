@@ -14,7 +14,9 @@ Nhà vườn gọi API cập nhật vị trí/lịch. Backend kiểm tra tọa �
 
 Popup dựng tên, trạng thái, loại hoa, giờ hôm nay, địa chỉ và liên kết bằng DOM `textContent`; không đưa nội dung API vào HTML. Ảnh popup chỉ dùng thumb tải trễ. Có thể kéo/zoom và chọn bằng bàn phím. Lọc thay lớp ghim, giữ đối tượng bản đồ/nền hiện có để tránh callback hoạt ảnh chạm bản đồ đã bị hủy. Chọn từ danh sách mở đúng popup, kể cả các vườn gần nhau.
 
-Danh sách song song luôn có địa chỉ, hoạt động, lưu ý, giờ/trạng thái, “Xem ghim”, “Xem nhà vườn” và chỉ đường OpenStreetMap. Danh sách vẫn dùng được khi nền OSM lỗi; cảnh báo có thử tải nền lại. Các tile lỗi được theo dõi riêng: một tile tải thành công không che lỗi tile khác; khi tile lỗi đã được thay hoặc tải lại thành công, cảnh báo tự bỏ. Khung bản đồ xếp trước danh sách trên điện thoại. Lọc rỗng gợi ý bỏ lọc; dữ liệu trạng thái được tải lại mỗi phút. Trạng thái/giờ do backend quyết định, không tự tính khác trên client.
+Từ 1.024 px, danh sách bên trái cuộn riêng và bản đồ bên phải dính với khung cao gần bằng cửa sổ. Ở khổ hẹp, chọn “Bản đồ” hoặc “Danh sách”. Hàng vườn có thumb, tên, ký hiệu và chữ trạng thái, giờ hôm nay nếu có. Kích hoạt hàng sẽ đổi `vuon` trong URL, mở bản đồ cùng popup và đưa focus đến liên kết hồ sơ trong popup. Escape đóng popup và trả focus về ghim.
+
+Khi tile OSM lỗi, danh sách vẫn đọc được qua nút “Mở danh sách nhà vườn” trên mobile hoặc cột bên trái trên desktop. Có thể đọc địa chỉ, hoạt động, lưu ý và mở chỉ đường từ popup ngay cả khi nền không tải. Các tile lỗi được theo dõi riêng. Lọc rỗng gợi ý bỏ lọc. Dữ liệu trạng thái được tải lại mỗi phút và do backend tính.
 
 KB-01 kiểm số ghim theo API, lọc vườn mở cửa và mở popup. Ca lỗi mạng chủ động chặn tile xác nhận danh sách vẫn thao tác được. Bán kính trung tâm dùng mặc định backend QĐ-15 (ước lượng 4 km); chưa thêm tọa độ hoặc địa điểm làng ngoài API. Chưa có UI cập nhật vị trí/lịch của nhà vườn.
 
@@ -52,6 +54,6 @@ Bộ mở rộng đưa số nhà vườn hoạt động lên 14, thêm Violet, L
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục bản đồ và danh sách được cập nhật ở lát 5.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.

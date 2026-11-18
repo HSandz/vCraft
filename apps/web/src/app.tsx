@@ -52,7 +52,7 @@ function Layout() {
       />
       <main
         id="main-content"
-        className={`${styles.main} ${location.pathname === '/' || location.pathname.startsWith('/lo/') ? styles.fullWidth : ''}`}
+        className={`${styles.main} ${location.pathname === '/' || location.pathname.startsWith('/lo/') || location.pathname.startsWith('/nha-vuon/') ? styles.fullWidth : ''}`}
       >
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />

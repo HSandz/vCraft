@@ -53,7 +53,12 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   if (!open.length)
     await expect(page.getByRole('heading', { name: 'Chưa có vườn đang mở cửa' })).toBeVisible();
   await page.getByLabel('Chỉ hiện vườn đang mở cửa').uncheck();
-  await page.getByRole('button', { name: 'Xem ghim', exact: true }).first().click();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole('radio', { name: 'Danh sách', exact: true }).check();
+  await page
+    .getByRole('button', { name: /Xem ghim$/ })
+    .first()
+    .click();
   await expect(
     page.locator(`.leaflet-popup-content a[href="/nha-vuon/${mapData.items[0].slug}"]`),
   ).toBeVisible();
@@ -270,7 +275,9 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/ban-do');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');
-  await expect(page.getByRole('button', { name: 'Xem ghim', exact: true }).first()).toBeVisible();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole('button', { name: 'Mở danh sách nhà vườn', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Xem ghim$/ }).first()).toBeVisible();
 });
 
 test('hồ sơ nhà vườn: nhiều ảnh, xác nhận, tiến trình và lỗi thật không mất dữ liệu', async ({
