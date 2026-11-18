@@ -17,16 +17,16 @@ Vite ở http://127.0.0.1:5173 chuyển `/api` tới API. `npm run test:e2e` bui
 
 ## Màn hình và cách dùng
 
-| URL | Nội dung |
-| --- | --- |
-| `/` | Triển lãm, hoa trong tháng, nhà vườn, lứa hoa, tin mới |
-| `/hoa`, `/hoa/:slug` | Bộ lọc trong URL, chi tiết, ảnh, giá tham khảo, chọn lô và nhật ký |
-| `/nha-vuon`, `/nha-vuon/:slug` | Câu chuyện, chứng nhận, lịch/hoạt động tham quan, sản phẩm |
-| `/ban-do` | Leaflet, ghim trạng thái, popup, lọc và danh sách dự phòng |
-| `/lo/:code`, `/tra-cuu` | Truy xuất không đăng nhập và nhập mã trên tem |
-| `/tin-tuc`, `/tin-tuc/:slug` | Tin được phép xem, văn bản an toàn, thời gian áp dụng |
-| `/nguon-anh` | Tác giả, nguồn, giấy phép và thay đổi ảnh demo; giấy phép font |
-| `/dang-nhap`, `/dang-ky`, `/dang-ky/nha-vuon`, `/tai-khoan` | Phiên, đăng ký hai vai trò, minh chứng, đổi mật khẩu |
+| URL                                                         | Nội dung                                                           |
+| ----------------------------------------------------------- | ------------------------------------------------------------------ |
+| `/`                                                         | Triển lãm, hoa trong tháng, nhà vườn, lứa hoa, tin mới             |
+| `/hoa`, `/hoa/:slug`                                        | Bộ lọc trong URL, chi tiết, ảnh, giá tham khảo, chọn lô và nhật ký |
+| `/nha-vuon`, `/nha-vuon/:slug`                              | Câu chuyện, chứng nhận, lịch/hoạt động tham quan, sản phẩm         |
+| `/ban-do`                                                   | Leaflet, ghim trạng thái, popup, lọc và danh sách dự phòng         |
+| `/lo/:code`, `/tra-cuu`                                     | Truy xuất không đăng nhập và nhập mã trên tem                      |
+| `/tin-tuc`, `/tin-tuc/:slug`                                | Tin được phép xem, văn bản an toàn, thời gian áp dụng              |
+| `/nguon-anh`                                                | Tác giả, nguồn, giấy phép và thay đổi ảnh demo; giấy phép font     |
+| `/dang-nhap`, `/dang-ky`, `/dang-ky/nha-vuon`, `/tai-khoan` | Phiên, đăng ký hai vai trò, minh chứng, đổi mật khẩu               |
 
 Các URL backend ghi trong thông báo đã có route bảo vệ theo vai trò. Ngoài xác thực, chúng hiện hiển thị không gian đang chuẩn bị; không được coi là màn hình nghiệp vụ đã triển khai. Nút yêu cầu báo giá từ hoa/vườn giữ tham chiếu trong query để tiếp tục sau duyệt nhận diện.
 

@@ -146,7 +146,7 @@ export function Photo({
   large?: boolean;
   eager?: boolean;
   className?: string;
-  ratio?: '1/1' | '4/5' | '3/2' | '2/3';
+  ratio?: '1/1' | '4/5' | '3/2' | '2/3' | '16/9';
   sizes?: string;
   priority?: boolean;
   mobileMedium?: boolean;

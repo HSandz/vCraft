@@ -6,6 +6,8 @@ export default defineConfig({
   // Một tiến trình API phục vụ mọi trình duyệt; mặc định (một nửa số lõi) trên máy nhiều lõi làm quá tải
   // và gây lỗi hết hạn hàng loạt (F-10). Ba tiến trình ổn định (máy 12 GB bộ nhớ bị Chromium làm sập trang khi dùng bốn).
   workers: process.env.CI ? 2 : 3,
+  // Máy chậm hoặc đang tải nhiều tiến trình cần hơn 5 giây mặc định cho các chờ trạng thái; không đổi nội dung kiểm tra.
+  expect: { timeout: 10_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: 'list',

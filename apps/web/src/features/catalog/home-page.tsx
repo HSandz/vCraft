@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type Product } from './api';
 import { getArtisan } from '../artisans/api';
-import { getNewsDetail } from '../community/api';
+import { listNews } from '../community/api';
+import { leadStory } from '../community/news-format';
+import { CategoryTag, NewsDate } from '../community/news-parts';
 import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
@@ -10,7 +12,7 @@ import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { SeasonCalendar } from './season-calendar';
 import { Icon } from '../../components/icons';
 import { LotStamp } from '../../components/design';
-import { date, money, unitName } from '../../lib/format';
+import { money, unitName } from '../../lib/format';
 import styles from './home.module.css';
 
 export function HomePage() {
@@ -63,7 +65,6 @@ export function HomePage() {
 function HomeContent({ home }: { home: Home }) {
   const [featured, ...flowers] = home.seasonal.products;
   const field = home.fieldStatus;
-  const [leadNews, ...otherNews] = home.news;
   return (
     <>
       <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
@@ -205,31 +206,7 @@ function HomeContent({ home }: { home: Home }) {
           <h2>Chuyện làng hoa</h2>
           <Link to="/tin-tuc">Đọc tất cả tin</Link>
         </div>
-        {leadNews ? (
-          <div className={styles.news}>
-            <article key={leadNews.slug}>
-              <NewsPhoto slug={leadNews.slug} title={leadNews.title} />
-              <time>{date(leadNews.publishedAt)}</time>
-              <h3>
-                <Link to={`/tin-tuc/${leadNews.slug}`}>{leadNews.title}</Link>
-              </h3>
-            </article>
-            {otherNews.length > 0 && (
-              <div className={styles.newsList}>
-                {otherNews.map((post) => (
-                  <article key={post.slug}>
-                    <time>{date(post.publishedAt)}</time>
-                    <h3>
-                      <Link to={`/tin-tuc/${post.slug}`}>{post.title}</Link>
-                    </h3>
-                  </article>
-                ))}
-              </div>
-            )}
-          </div>
-        ) : (
-          <Empty title="Chưa có tin mới">Tin công khai của làng hoa sẽ xuất hiện tại đây.</Empty>
-        )}
+        <HomeNews />
       </section>
     </>
   );
@@ -320,18 +297,79 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
     </article>
   );
 }
-function NewsPhoto({ slug, title }: { slug: string; title: string }) {
+
+/**
+ * "Chuyện làng hoa": một bài kể chuyện nổi bật kèm ba tin gọn, mỗi tin có ảnh nhỏ, thẻ chuyên mục và
+ * ngày. Lấy từ `GET /api/news` (cùng danh sách với trang tin) để có ảnh và phần trích.
+ */
+function HomeNews() {
   const query = useQuery({
-    queryKey: ['news', slug],
-    queryFn: ({ signal }) => getNewsDetail(slug, signal),
+    queryKey: ['news', 'home'],
+    queryFn: ({ signal }) => listNews({ pageSize: 12 }, signal),
+    staleTime: 60_000,
   });
+  if (query.isPending)
+    return <div className={styles.newsPending} role="status" aria-label="Đang tải tin làng hoa" />;
+  const items = query.data?.items ?? [];
+  const lead = leadStory(items);
+  const compact = items.filter((news) => news.id !== lead?.id).slice(0, lead ? 3 : 4);
+  if (query.isError || !items.length)
+    return <Empty title="Chưa có tin mới">Tin công khai của làng hoa sẽ xuất hiện tại đây.</Empty>;
   return (
-    <Link to={`/tin-tuc/${slug}`} aria-label={`Đọc ${title}`} className={styles.newsPhoto}>
-      {query.isPending ? (
-        <div className={styles.newsPhotoPending} aria-hidden="true" />
-      ) : (
-        <Photo media={query.data?.images[0]} alt={title} />
+    <div className={styles.news}>
+      {lead && (
+        <article className={styles.newsLead}>
+          <Link
+            to={`/tin-tuc/${lead.slug}`}
+            className={styles.newsPhoto}
+            aria-label={`Đọc ${lead.title}`}
+          >
+            <Photo
+              media={lead.images[0]}
+              alt={lead.title}
+              large
+              ratio="16/9"
+              sizes="(max-width: 899px) 100vw, 55vw"
+            />
+          </Link>
+          <p className={styles.newsMeta}>
+            <CategoryTag news={lead} />
+            <NewsDate news={lead} />
+          </p>
+          <h3>
+            <Link to={`/tin-tuc/${lead.slug}`}>{lead.title}</Link>
+          </h3>
+        </article>
       )}
-    </Link>
+      <div className={styles.newsList}>
+        {compact.map((post) => (
+          <article key={post.id}>
+            <Link
+              to={`/tin-tuc/${post.slug}`}
+              className={styles.newsThumb}
+              aria-hidden="true"
+              tabIndex={-1}
+            >
+              <Photo
+                media={post.images[0]}
+                alt={post.title}
+                ratio="3/2"
+                mobileMedium
+                sizes="9rem"
+              />
+            </Link>
+            <div>
+              <p className={styles.newsMeta}>
+                <CategoryTag news={post} />
+                <NewsDate news={post} />
+              </p>
+              <h3>
+                <Link to={`/tin-tuc/${post.slug}`}>{post.title}</Link>
+              </h3>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
   );
 }
