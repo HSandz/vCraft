@@ -27,6 +27,7 @@ export function ArtisansPage() {
   });
   return (
     <>
+      <title>Nhà vườn · vBloom</title>
       <PageIntro title="Những người giữ mùa hoa">
         Đi qua mỗi khu vườn, gặp một câu chuyện nghề. Tìm người trồng hoa bạn muốn kết nối.
       </PageIntro>
@@ -110,6 +111,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const quote = /^“[^”]+”$/.test(lead) ? lead.slice(1, -1) : null;
   return (
     <>
+      <title>{`${a.name} · vBloom`}</title>
       <header className={styles.hero}>
         <div className={styles.heroPhoto}>
           <Photo media={a.gardenPhotos[0] ?? a.avatar} alt={a.name} large priority />
@@ -228,7 +230,12 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             <>
               <div className={common.grid}>
                 {products.data.items.map((p) => (
-                  <ProductCard key={p.id} product={p} seasonMonths={p.seasonMonths} />
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    seasonMonths={p.seasonMonths}
+                    headingLevel={3}
+                  />
                 ))}
               </div>
               <Pagination

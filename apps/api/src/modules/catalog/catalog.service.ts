@@ -222,7 +222,7 @@ export class CatalogService {
     };
   }
 
-  private async homeBatches(seasonProductIds: string[]): Promise<Batch[]> {
+  private async homeBatches(seasonProductIds: string[], now: Date): Promise<Batch[]> {
     const candidates = await this.batches
       .createQueryBuilder('b')
       .innerJoin(Product, 'pr', 'pr.id = b.productId')
@@ -251,6 +251,16 @@ export class CatalogService {
       seenArtisans.add(batch.artisanId);
       picked.push(batch);
       if (picked.length === 3) break;
+    }
+    const today = vnDate(now);
+    const ongoing = (b: Batch) =>
+      b.startDate <= today && b.expectedHarvestOn !== null && b.expectedHarvestOn >= today;
+    if (picked.length > 1 && !picked.some(ongoing)) {
+      const next = candidates.find(ongoing);
+      if (next) {
+        const sameArtisan = picked.findIndex((batch) => batch.artisanId === next.artisanId);
+        picked[sameArtisan === -1 ? picked.length - 1 : sameArtisan] = next;
+      }
     }
     return picked;
   }
@@ -292,7 +302,10 @@ export class CatalogService {
         'artisan-garden',
         artisans.map((a) => a.id),
       ),
-      this.homeBatches(products.slice(0, 5).map((p) => p.id)),
+      this.homeBatches(
+        products.slice(0, 5).map((p) => p.id),
+        now,
+      ),
     ]);
     const productIds = newest.map((b) => b.productId);
     const [productNames, productImages, milestones] = await Promise.all([

@@ -32,9 +32,8 @@ export function CatalogPage() {
   );
   return (
     <>
-      <PageIntro title="Những sắc hoa Tây Tựu">
-        Xem hoa đang mùa và tìm theo nhà vườn. Mỗi sản phẩm dẫn bạn đến câu chuyện của một lứa hoa.
-      </PageIntro>
+      <title>Danh mục hoa · vBloom</title>
+      <PageIntro title="Những sắc hoa Tây Tựu">Xem hoa đang mùa và nhật ký từng lứa.</PageIntro>
       <CatalogFilters />
       {query.isPending ? (
         <Loading label="Đang tìm hoa…" />
@@ -122,6 +121,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const quoteParams = new URLSearchParams({ 'san-pham': p.id, 'nha-vuon': p.artisan.slug });
   return (
     <>
+      <title>{`${p.name} · vBloom`}</title>
       <nav className={styles.breadcrumbs} aria-label="Đường dẫn">
         <Link to="/hoa">Danh mục hoa</Link>
         <span>/</span>

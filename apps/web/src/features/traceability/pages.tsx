@@ -15,6 +15,7 @@ export function LookupPage() {
   const navigate = useNavigate();
   return (
     <div className={styles.lookup}>
+      <title>Tra cứu lô hoa · vBloom</title>
       <PageIntro title="Theo dấu một lứa hoa">Mã nằm trên tem giấy buộc ở bó hoa.</PageIntro>
       <form
         onSubmit={(event) => {

@@ -40,9 +40,14 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
     if (/TypeError|ReferenceError|React Router caught/.test(m.text())) errors.push(m.text());
     if (/Content Security Policy|violates.*directive/i.test(m.text())) csp.push(m.text());
   });
+  const titles = new Set<string>();
   for (const [name, url] of routes) {
     await page.goto(url!);
     await expect(page.locator('main h1')).toBeVisible();
+    await expect(page).toHaveTitle(/.+ · vBloom$/);
+    const title = await page.title();
+    expect(titles.has(title), name).toBe(false);
+    titles.add(title);
     await expect(page.getByRole('status').filter({ hasText: /^Đang/ })).toHaveCount(0);
     await page.evaluate(async () => {
       await document.fonts.ready;

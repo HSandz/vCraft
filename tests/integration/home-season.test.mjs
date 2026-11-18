@@ -241,6 +241,15 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       covers[1].id,
     );
 
+    await batches.update(a2Arr.id, { expectedHarvestOn: day(ctx.clock, 9) });
+    const mixed = (await publicClient.get('/api/home')).body;
+    expect(mixed.batches.map((b) => b.code)).toEqual([
+      a1SecondSameProduct.code,
+      a3.batch.code,
+      a2Arr.code,
+    ]);
+    await batches.update(a2Arr.id, { expectedHarvestOn: null });
+
     // Khóa nhà vườn a3: danh sách co xuống còn 2 (không nới điều kiện hay lặp lại hộ a1/a2).
     const a3Profile = await ctx.database
       .getRepository(ArtisanProfile)

@@ -115,6 +115,7 @@ function AuthForm({ mode }: { mode: string }) {
   );
   return (
     <AuthFrame>
+      <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
       <h1>
         {mode === 'login'
           ? 'Chào bạn trở lại'
@@ -347,6 +348,7 @@ function AccountContent() {
   });
   return (
     <AuthFrame>
+      <title>Tài khoản · vBloom</title>
       <h1>Tài khoản của bạn</h1>
       <p>
         {data?.user?.fullName} · {data?.user && roleLabel[data.user.role]}
@@ -403,6 +405,7 @@ function AccountContent() {
 export function StagePage({ role, title }: { role: User['role']; title: string }) {
   return (
     <Protected roles={[role]}>
+      <title>{`${title} · vBloom`}</title>
       <section className={styles.stage}>
         <LotStamp size="lg" />
         <h1>{title}</h1>

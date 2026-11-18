@@ -59,6 +59,7 @@ export function Empty({
 export function NotFound() {
   return (
     <section className={styles.notFound} data-theme="dark">
+      <title>Không tìm thấy trang · vBloom</title>
       <BrandImage name="dusk-path" alt="Lối đi giữa những luống hoa lúc chạng vạng" priority />
       <div>
         <p>404</p>

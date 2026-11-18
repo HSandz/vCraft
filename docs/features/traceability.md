@@ -90,3 +90,8 @@ Chọn tab tem trên `/hoa/:slug` ghi `lo` vào URL. [BatchJournal](../../apps/w
 Khách nhập mã trong tem trên `/tra-cuu`. API tạo mã thật dạng `TT-YYMM-NNNN`, trong đó `YYMM` lấy theo tháng tạo ở Việt Nam và `NNNN` là bốn chữ số. Ví dụ `TT-2611-0001`. Ô nhập cũng nhận mã mẫu có tiền tố `TT-DEMO-`, bỏ khoảng trắng ở đầu/cuối, đổi sang chữ hoa và mở `/lo/:code`.
 
 [TraceError](../../apps/web/src/features/traceability/trace-error.tsx) dùng mã lỗi từ API để chọn tiêu đề riêng cho mã không tồn tại, lô nháp hoặc lô thu hồi. Tem có nét chéo, phần dưới có một câu hướng dẫn hoặc lý do thu hồi từ máy chủ và nút “Tra cứu mã khác”. Lỗi mạng vẫn có “Thử lại”.
+
+
+## Tiêu đề và khoảng đệm tem (lát 7)
+
+Tiêu đề thẻ trình duyệt theo tên lứa hoặc lỗi truy xuất. Tem lớn và tem in bẻ dòng tên nhà vườn trong một khung hẹp để giữ khoảng cách tới mép tròn. Khung tải dành đủ chiều cao cho phần mở đầu, tránh đẩy footer đang hiện khỏi khung nhìn khi API trả nhật ký.

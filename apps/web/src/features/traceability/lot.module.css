@@ -400,6 +400,7 @@
   padding: 72px var(--gutter);
 }
 .loading {
+  min-block-size: 100svh;
   text-align: center;
 }
 .loading > div {

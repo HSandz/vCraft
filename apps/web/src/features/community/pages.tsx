@@ -40,6 +40,7 @@ export function NewsPage() {
   const featured = items[0]?.pinned ? items[0] : undefined;
   return (
     <>
+      <title>Chuyện làng hoa · vBloom</title>
       <PageIntro title="Chuyện làng hoa">
         Đọc tin từ Ban quản lý và những câu chuyện theo mùa ở Tây Tựu.
       </PageIntro>
@@ -138,6 +139,7 @@ export function NewsDetailPage() {
   const [cover, ...images] = n.images;
   return (
     <>
+      <title>{`${n.title} · vBloom`}</title>
       <nav className={common.breadcrumbs} aria-label="Đường dẫn">
         <Link to="/tin-tuc">Chuyện làng hoa</Link>
         <span>/</span>

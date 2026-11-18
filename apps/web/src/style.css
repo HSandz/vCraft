@@ -208,6 +208,7 @@ progress {
   *::before,
   *::after {
     animation: none !important;
+    transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
 }

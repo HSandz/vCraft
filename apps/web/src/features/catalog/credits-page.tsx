@@ -6,6 +6,7 @@ import styles from './catalog.module.css';
 export function CreditsPage() {
   return (
     <div className={styles.credits}>
+      <title>Nguồn ảnh và giấy phép · vBloom</title>
       <PageIntro title="Nguồn ảnh & giấy phép">
         Dữ liệu demo dùng ảnh minh họa AI Sunburst và ảnh có giấy phép từ Wikimedia Commons; không
         phải bằng chứng ảnh chụp tại Tây Tựu hay hồ sơ canh tác thật.

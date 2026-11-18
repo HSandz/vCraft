@@ -13,10 +13,13 @@ import styles from './catalog.module.css';
 export function ProductCard({
   product,
   seasonMonths,
+  headingLevel = 2,
 }: {
   product: Product;
   seasonMonths?: number[];
+  headingLevel?: 2 | 3;
 }) {
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const inSeason = seasonMonths?.includes(Number(vnToday().slice(5, 7)));
   return (
     <article className={styles.productCard}>
@@ -28,9 +31,9 @@ export function ProductCard({
         <Photo media={product.cover} alt={product.name} />
       </Link>
       {inSeason && <span className={styles.inSeason}>Đang mùa</span>}
-      <h3>
+      <Heading>
         <Link to={`/hoa/${product.slug}`}>{product.name}</Link>
-      </h3>
+      </Heading>
       <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
         {product.artisan.name}
       </Link>
