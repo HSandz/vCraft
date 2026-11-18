@@ -10,8 +10,9 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { slugify } from '../artisans/profile-rules.js';
 import { MediaService } from '../media/media.service.js';
+import type { MediaView } from '../media/media.service.js';
 import { visitStatus } from '../village-map/visit-status.js';
-import { Batch } from '../traceability/traceability.entities.js';
+import { Batch, Milestone } from '../traceability/traceability.entities.js';
 import { NewsPost } from '../community/news.entity.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { FlowerCategory, Product } from './catalog.entities.js';
@@ -218,7 +219,7 @@ export class CatalogService {
     };
   }
 
-  private async homeBatches(): Promise<Batch[]> {
+  private async homeBatches(seasonProductIds: string[]): Promise<Batch[]> {
     const candidates = await this.batches
       .createQueryBuilder('b')
       .innerJoin(Product, 'pr', 'pr.id = b.productId')
@@ -233,6 +234,11 @@ export class CatalogService {
       .orderBy('b.publishedAt', 'DESC', 'NULLS LAST')
       .addOrderBy('b.code', 'ASC')
       .getMany();
+    const seasonal = new Set(seasonProductIds);
+    // Sort ổn định để giữ thứ tự ngày công bố trong mỗi nhóm ưu tiên.
+    candidates.sort(
+      (a, b) => Number(seasonal.has(a.productId)) - Number(seasonal.has(b.productId)),
+    );
     const picked: Batch[] = [];
     const seenProducts = new Set<string>();
     const seenArtisans = new Set<string>();
@@ -250,7 +256,7 @@ export class CatalogService {
   async home() {
     const now = this.clock.now();
     const month = Number(vnDate(now).slice(5, 7));
-    const [categories, artisans, inSeason, newest, news, stats, fieldStatus, seasonProducts] =
+    const [categories, artisans, inSeason, news, stats, fieldStatus, seasonProducts] =
       await Promise.all([
         this.listCategories(),
         this.profiles
@@ -263,7 +269,6 @@ export class CatalogService {
           .take(6)
           .getMany(),
         this.visibleProductsQuery().orderBy('p.createdAt', 'DESC').take(60).getMany(),
-        this.homeBatches(),
         this.news.find({
           where: { status: 'published', scope: 'public' },
           order: { pinned: 'DESC', publishedAt: 'DESC' },
@@ -275,7 +280,7 @@ export class CatalogService {
       ]);
     const seasonal = inSeason.filter((p) => p.seasonMonths?.includes(month)).slice(0, 8);
     const products = await this.toListItems(seasonal.length >= 4 ? seasonal : inSeason.slice(0, 8));
-    const [avatars, gardens] = await Promise.all([
+    const [avatars, gardens, newest] = await Promise.all([
       this.media.forOwners(
         'artisan-avatar',
         artisans.map((a) => a.id),
@@ -284,12 +289,28 @@ export class CatalogService {
         'artisan-garden',
         artisans.map((a) => a.id),
       ),
+      this.homeBatches(products.slice(0, 5).map((p) => p.id)),
     ]);
-    const productNames = await this.products.findBy({ id: In(newest.map((b) => b.productId)) });
-    const productImages = await this.media.forOwners(
-      PRODUCT_OWNER,
-      newest.map((b) => b.productId),
+    const productIds = newest.map((b) => b.productId);
+    const [productNames, productImages, milestones] = await Promise.all([
+      this.products.findBy({ id: In(productIds) }),
+      this.media.forOwners(PRODUCT_OWNER, productIds),
+      this.dataSource.getRepository(Milestone).find({
+        where: { batchId: In(newest.map((b) => b.id)) },
+        order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
+      }),
+    ]);
+    const milestoneImages = await this.media.forOwners(
+      'milestone',
+      milestones.map((m) => m.id),
     );
+    const lotCovers = new Map<string, MediaView>();
+    for (const milestone of milestones) {
+      const images = milestoneImages.get(milestone.id);
+      if (images?.length && !lotCovers.has(milestone.batchId)) {
+        lotCovers.set(milestone.batchId, images[0]!);
+      }
+    }
     return {
       stats,
       fieldStatus,
@@ -319,7 +340,7 @@ export class CatalogService {
         name: b.name,
         status: b.status,
         productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
-        cover: productImages.get(b.productId)?.[0] ?? null,
+        cover: lotCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null,
       })),
       news: news.map((n) => ({
         slug: n.slug,

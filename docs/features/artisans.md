@@ -57,3 +57,8 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 Avatar seed ưu tiên ảnh đôi tay đúng loài chính thay ảnh cận hoa trùng sản phẩm. Phần đầu câu chuyện gốc có một câu trích; người đọc sẽ thấy câu này như lời nhà vườn trong demo, không phải trích dẫn người thật. Lịch seed bỏ mở cả ngày, có ngày nghỉ và dùng khoảng 07:00–17:30; schema một khoảng/ngày chưa hỗ trợ tách ca nghỉ trưa. Công cụ giữ ảnh có uploaderId và câu chuyện đã khác nội dung seed gốc. Xem [quy trình ảnh/backup](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
+
+
+### Bìa nhà vườn demo
+
+Hồng Sớm Cô Liên dùng ảnh hoa hồng sẵn có làm bìa thay cho ảnh luống dùng chung với Hồng Tây Tựu Bà Hạnh. Seed cập nhật liên kết `artisan-garden`; API nhà vườn và trang chủ vẫn đọc ảnh đầu theo thứ tự của bộ ảnh. Ảnh người dùng đã tải được giữ nguyên.

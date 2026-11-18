@@ -27,10 +27,11 @@ import {
   GARDEN_QUOTES,
 } from './enrichment-content.js';
 import { DemoImages } from './generated-assets.js';
+import { uniqueDemoProductSpec } from './product-spec.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
-const CONTENT_MARKER = 'demo-redesign-content-v3';
+const CONTENT_MARKER = 'demo-redesign-content-v4';
 const STAGE_OFFSETS = [0, 3, 18, 40, 65, 73, 78] as const;
 const CATEGORY_KEYS = [
   'cuc',
@@ -67,6 +68,31 @@ function batchHarvestOffsetDays(code: string, status: BatchStatus): number {
   if (bucket < 50) return spread % 15;
   if (bucket < 80) return -(1 + (spread % 30));
   return -(31 + (spread % 90));
+}
+
+function seasonalHarvest(
+  today: string,
+  code: string,
+  status: BatchStatus,
+  months: number[],
+  occupiedMonths: ReadonlySet<string> = new Set(),
+): string {
+  const offset = batchHarvestOffsetDays(code, status);
+  const date = addDays(today, offset);
+  if (months.length === 0) return date;
+  const latestOffset = status === 'closed' ? -1 : 73;
+  // Chọn ngày gần lịch rải nhất mà lô đã có thể bắt đầu, tránh trùng tên lứa
+  // của cùng sản phẩm khi hai lứa rơi vào cùng tháng.
+  for (let distance = 0; distance <= 730; distance++) {
+    for (const candidate of [offset - distance, offset + distance]) {
+      if (candidate > latestOffset) continue;
+      const day = addDays(today, candidate);
+      if (months.includes(Number(day.slice(5, 7))) && !occupiedMonths.has(day.slice(0, 7))) {
+        return day;
+      }
+    }
+  }
+  throw new Error(`Không tìm thấy ngày thu hợp mùa cho ${code}`);
 }
 
 /** D-3: lấy mùa theo loại hoa, chỉ bớt tối đa một tháng ở biên để không phình bảng 12 tháng. */
@@ -324,10 +350,14 @@ export async function enrichDemo(
         profile.story = `${GARDEN_QUOTES[cat]}\n\n${seedStory}`;
       await profiles.save(profile);
     }
-    await images.replace('artisan-garden', profile.id, [
-      images.forCategory(cat, 'garden')[0]!,
-      images.forCategory(cat, 'flower')[0]!,
-    ]);
+    const flower = images.forCategory(cat, 'flower')[0]!;
+    await images.replace(
+      'artisan-garden',
+      profile.id,
+      profile.slug === 'hong-som-co-lien'
+        ? [flower]
+        : [images.forCategory(cat, 'garden')[0]!, flower],
+    );
     // Giữ nguyên minh chứng và chứng nhận của hồ sơ cũ; AI không dùng làm bằng chứng.
     if (profile.note?.includes('AI Sunburst')) {
       await images.replace(
@@ -341,17 +371,32 @@ export async function enrichDemo(
   }
 
   let completedProducts = 0;
-  const demoProducts = await products.findBy({ artisanId: In(demoProfiles.map((p) => p.id)) });
+  const demoProducts = await products.find({
+    where: { artisanId: In(demoProfiles.map((p) => p.id)) },
+  });
   const demoProductIds = new Set<string>();
-  for (const [index, product] of demoProducts.entries()) {
+  const namesByArtisan = new Map(demoProfiles.map((p) => [p.id, new Set<string>()]));
+  const isSeeded = (product: Product) => {
     // Sản phẩm người dùng tạo trong cùng tài khoản demo vẫn được giữ nguyên.
     const owner = demoProfiles.find((profile) => profile.id === product.artisanId)!;
     const seedSuffix = `-${slugify(owner.name).slice(0, 14)}-`;
-    const seeded =
+    return (
       enrichmentSlugs.has(product.slug) ||
       (product.slug.includes(seedSuffix) && /^\d+$/.test(product.slug.split(seedSuffix).at(-1)!)) ||
-      product.slug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam';
-    if (!seeded) continue;
+      product.slug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam'
+    );
+  };
+  for (const product of demoProducts) {
+    if (!isSeeded(product)) namesByArtisan.get(product.artisanId)!.add(product.name);
+  }
+  const seedPositions = new Map(demoProducts.map((p, index) => [p.id, index]));
+  const signatureSlug = 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam';
+  const orderedProducts = [...demoProducts].sort((a, b) =>
+    a.slug === signatureSlug ? -1 : b.slug === signatureSlug ? 1 : a.slug.localeCompare(b.slug),
+  );
+  for (const product of orderedProducts) {
+    if (!isSeeded(product)) continue;
+    const index = seedPositions.get(product.id)!;
     demoProductIds.add(product.id);
     const cat = categoryIndex.get(product.categoryId);
     if (cat === undefined) continue;
@@ -376,14 +421,43 @@ export async function enrichDemo(
       await products.save(product);
     }
     if (updateContent) {
-      product.name = product.name
+      const names = namesByArtisan.get(product.artisanId)!;
+      const cleanName = product.name
         .replace(/(?: · mẫu \d+| đợt \d+| lứa tháng \d{1,2}\/\d{4})$/u, '')
-        .slice(0, 120);
+        .replace(/ loại (?:[2-9]|[1-9]\d+)$/u, '');
+      const { form } = product;
+      const flower = images.forProduct(cat, 'cut', cleanName)[0]!;
+      const baseName =
+        form === 'cut'
+          ? product.slug === signatureSlug
+            ? 'Cúc pha lê vàng cắt cành'
+            : cleanName
+          : `${flower.title} ${{ arrangement: 'bó', pot: 'chậu', seedling: 'cây giống' }[form]}`;
+      if (form !== 'cut' || names.has(baseName)) {
+        const spec = uniqueDemoProductSpec(
+          baseName,
+          form === 'arrangement' ? { ...product, bundleSize: 15 } : product,
+          names,
+          hashInt(product.slug),
+        );
+        product.name = spec.name;
+        product.specNote = spec.specNote;
+        product.bundleSize = spec.bundleSize;
+        if (form === 'arrangement' || form === 'pot') {
+          const priceBand = hashInt(`${flower.id}:${form}:${spec.size}`);
+          product.referencePrice =
+            (form === 'pot' ? 6 + (priceBand % 20) : 15 + (priceBand % 40)) * 10000;
+          product.priceUpdatedAt = now;
+        }
+      } else {
+        product.name = baseName;
+        names.add(baseName);
+      }
       product.description =
         product.form === 'seedling'
           ? 'Cây con trong bầu hoặc khay, chưa có hoa; cần tiếp tục chăm sóc sau khi nhận. Giống được ươm theo từng lứa để dễ theo dõi rễ và lá non.'
           : `${CARE_NOTES[cat]}\n\n${product.form === 'pot' ? 'Giao nguyên cây và chậu; quy cách xác nhận trong chào giá.' : 'Quy cách, số cành và thời gian giao được thống nhất trong chào giá.'}`;
-      product.seasonMonths = productSeasonMonths(cat, product.slug);
+      if (firstRun) product.seasonMonths = productSeasonMonths(cat, product.slug);
       await products.save(product);
     }
     await images.replace(
@@ -395,7 +469,12 @@ export async function enrichDemo(
     if (product.status !== 'draft' && !(await batches.existsBy({ productId: product.id }))) {
       const code = `TT-DEMO-${product.slug.replace('demo-', '').slice(0, 7).toUpperCase()}-${String(index + 1).padStart(4, '0')}`;
       const flower = images.forProduct(cat, 'cut', product.name)[0]!;
-      const expectedHarvestOn = addDays(today, batchHarvestOffsetDays(code, 'published'));
+      const expectedHarvestOn = seasonalHarvest(
+        today,
+        code,
+        'published',
+        product.seasonMonths ?? [],
+      );
       const startDate = addDays(expectedHarvestOn, -73);
       const artisanName = demoProfiles.find((p) => p.id === product.artisanId)!.name;
       await batches.save(
@@ -436,7 +515,8 @@ export async function enrichDemo(
       batch.story?.startsWith('Lứa hoa "') ||
       batch.name === 'Lứa cúc xuân (đang soạn)',
   );
-  for (const batch of demoBatches) {
+  const occupiedMonths = new Map<string, Set<string>>();
+  for (const batch of demoBatches.sort((a, b) => a.code.localeCompare(b.code))) {
     const product = productMap.get(batch.productId)!;
     const cat = categoryIndex.get(product.categoryId)!;
     const flower = images.forProduct(cat, 'cut', product.name)[0]!;
@@ -451,8 +531,16 @@ export async function enrichDemo(
     if (!seededOnly) continue;
 
     if (updateContent) {
-      const d = batchHarvestOffsetDays(batch.code, batch.status);
-      batch.expectedHarvestOn = addDays(today, d);
+      const occupied = occupiedMonths.get(product.id) ?? new Set<string>();
+      occupiedMonths.set(product.id, occupied);
+      batch.expectedHarvestOn = seasonalHarvest(
+        today,
+        batch.code,
+        batch.status,
+        product.seasonMonths ?? [],
+        occupied,
+      );
+      occupied.add(batch.expectedHarvestOn.slice(0, 7));
       batch.startDate = addDays(batch.expectedHarvestOn, -73);
       batch.name = batchNameFromProduct(product.name, batch.expectedHarvestOn);
       batch.variety = flower.title;

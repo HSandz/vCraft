@@ -149,13 +149,18 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       return batches.save(
         batches.create({
           ...bFields,
-          code: uniq('B1-'),
+          code: uniq('B1-').toUpperCase(),
           productId: p.id,
           name: `Lứa ${uniq('b1')}`,
           status: batchStatus,
           publishedAt: new Date(publishedAtMs),
         }),
       );
+    };
+
+    const makeSeasonBatch = async (artisan, options) => {
+      const batch = await makeBatch(artisan, options);
+      await product.update(batch.productId, { seasonMonths: [11] });
     };
 
     // Đặt publishedAt của bốn lứa ban đầu thấp hơn.
@@ -172,15 +177,23 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
             ([k]) => !['id', 'createdAt', 'updatedAt'].includes(k),
           ),
         ),
-        code: uniq('B1-'),
+        code: uniq('B1-').toUpperCase(),
         name: 'Lứa trùng hộ mới hơn',
         publishedAt: new Date(t0 + 30_000),
       }),
     );
-    await makeBatch(a1, { form: 'seedling', publishedAtMs: t0 + 60_000 });
-    await makeBatch(a1, { form: 'pot', publishedAtMs: t0 + 70_000 });
-    await makeBatch(a1, { form: 'cut', batchStatus: 'closed', publishedAtMs: t0 + 80_000 });
+    await makeSeasonBatch(a1, { form: 'seedling', publishedAtMs: t0 + 60_000 });
+    await makeSeasonBatch(a1, { form: 'pot', publishedAtMs: t0 + 70_000 });
+    await makeSeasonBatch(a1, { form: 'cut', batchStatus: 'closed', publishedAtMs: t0 + 80_000 });
     const a2Arr = await makeBatch(a2, { form: 'arrangement', publishedAtMs: t0 + 25_000 });
+    // Cả hai sản phẩm a2 có lô đủ điều kiện. Đặt sản phẩm mới hơn vào dải mùa
+    // để kiểm tra ưu tiên TK-15 thay vì phụ thuộc thứ tự tạo của fixture.
+    await product.update(a2Arr.productId, { createdAt: new Date(t0 + 100_000_000_000) });
+    await product.update(a2.product.id, { createdAt: new Date(t0 - 100_000_000_000) });
+    await product.update(a2Arr.productId, { seasonMonths: [11] });
+    await product.update(a1.product.id, { seasonMonths: [1] });
+    await product.update(a2.product.id, { seasonMonths: [1] });
+    await product.update(a3.product.id, { seasonMonths: [1] });
     // a4 có sản phẩm bị ẩn nên phải bị loại dù lứa mới hơn.
     await product.update(a4.product.id, { status: 'hidden' });
 
@@ -188,9 +201,45 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     expect(first.status).toBe(200);
     expect(first.body.batches.map((b) => b.code)).toEqual([
       a1SecondSameProduct.code,
-      a2Arr.code,
       a3.batch.code,
+      a2.batch.code,
     ]);
+
+    expect(first.body.seasonal.products.slice(0, 5).map((p) => p.id)).toContain(a2Arr.productId);
+    expect(first.body.seasonal.products.slice(0, 5).map((p) => p.id)).not.toContain(a2.product.id);
+    // Không có ảnh mốc thì vẫn dùng ảnh sản phẩm. Nếu có, chọn mốc có ảnh
+    // mới nhất kể cả khi nhật ký có thêm mốc chỉ có chữ sau đó.
+    const originalProduct = await publicClient.get(`/api/trace/${a1SecondSameProduct.code}`);
+    expect(first.body.batches[0].cover).toEqual(originalProduct.body.product.image);
+    const { Milestone } =
+      await import('../../apps/api/dist/modules/traceability/traceability.entities.js');
+    const { MediaFile } = await import('../../apps/api/dist/modules/media/media.entity.js');
+    const milestoneRepo = ctx.database.getRepository(Milestone);
+    const mediaRepo = ctx.database.getRepository(MediaFile);
+    const { id: sourceId, ...source } = await mediaRepo.findOneByOrFail({
+      id: originalProduct.body.product.image.id,
+    });
+    const covers = [];
+    for (const offset of [-3, -2, -1]) {
+      const milestone = await milestoneRepo.save({
+        batchId: a1SecondSameProduct.id,
+        stage: 'Theo dõi lứa',
+        description: 'Ghi chú kiểm thử',
+        doneOn: day(ctx.clock, offset),
+        requestKey: uniq('tk15'),
+      });
+      if (offset < -1) {
+        covers.push(
+          await mediaRepo.save({ ...source, ownerType: 'milestone', ownerId: milestone.id }),
+        );
+      }
+    }
+    expect(sourceId).not.toBe(covers[1].id);
+    const withPhotos = (await publicClient.get('/api/home')).body;
+    expect(withPhotos.batches[0].cover.id).toBe(covers[1].id);
+    expect(withPhotos.seasonal.products.slice(0, 5).map((p) => p.cover?.id)).not.toContain(
+      covers[1].id,
+    );
 
     // Khóa nhà vườn a3: danh sách co xuống còn 2 (không nới điều kiện hay lặp lại hộ a1/a2).
     const a3Profile = await ctx.database
@@ -198,6 +247,9 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       .findOneByOrFail({ id: a3.profileId });
     await ctx.database.getRepository(Account).update(a3Profile.accountId, { status: 'suspended' });
     const second = await publicClient.get('/api/home');
-    expect(second.body.batches.map((b) => b.code)).toEqual([a1SecondSameProduct.code, a2Arr.code]);
+    expect(second.body.batches.map((b) => b.code)).toEqual([
+      a1SecondSameProduct.code,
+      a2.batch.code,
+    ]);
   });
 });
