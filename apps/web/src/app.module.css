@@ -20,3 +20,13 @@
   max-width: none;
   padding: 0;
 }
+
+/* Mốc 24 px ở đầu trang cho IntersectionObserver của header (TK-29). */
+.sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 24px;
+  pointer-events: none;
+}

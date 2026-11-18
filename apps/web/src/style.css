@@ -30,6 +30,11 @@
   font-display: swap;
 }
 :root {
+  /* Chiều cao header hiện tại (TK-29): 96 px khi ở đầu trang, 64 px sau khi cuộn; chuyển mượt nhờ @property. */
+  --header-full: 96px;
+  --header-compact: 64px;
+  --header-h: var(--header-full);
+  transition: --header-h 180ms ease;
   font-family: 'Be Vietnam Pro', sans-serif;
   color: var(--ink);
   background: var(--mist);
@@ -67,6 +72,29 @@
   line-height: 1.65;
   font-weight: 400;
   color-scheme: light;
+}
+@property --header-h {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 96px;
+}
+:root[data-header='compact'] {
+  --header-h: var(--header-compact);
+}
+@media (max-width: 1023px) {
+  :root {
+    --header-full: 80px;
+    --header-compact: 60px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    transition: none;
+  }
+}
+/* Neo, chương nhật ký, liên kết bỏ qua và focus bàn phím không bị header che. */
+html {
+  scroll-padding-top: calc(var(--header-h) + 16px);
 }
 * {
   box-sizing: border-box;

@@ -37,7 +37,15 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
   await page.goto(`/lo/${batch.code}`);
   await expect(heroPreloads).toHaveCount(0);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(trace.name);
+  // TK-27: h1 là loài và giống; lứa nằm trên làm dòng phụ, quy cách nằm trong danh sách thông tin.
+  const title = trace.name
+    .replace(/\s+lứa tháng \d{1,2}\/\d{4}$/, '')
+    .replace(/\s+(cắt cành|bó tại vườn|bó|chậu|cây giống)(\s.*)?$/, '');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+  await expect(
+    page.locator('header').filter({ has: page.getByRole('heading', { level: 1 }) }),
+  ).toContainText(/Lứa tháng\s+\d{1,2}\/\d{4}/);
+  await expect(page.getByText('Quy cách', { exact: true })).toBeVisible();
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
   await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
@@ -87,7 +95,16 @@ test('trang chủ 390 px hiện ngay tháng hiện tại trong lịch mùa và k
   expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(regionBox!.x + regionBox!.width + 1);
   await expect(firstRow).toHaveAccessibleDescription(/đang mùa$/);
   await expect(firstRow.locator('[data-current]')).toHaveCount(1);
-  await expect(region.getByRole('heading', { name: /^Sắp vào mùa/ })).toBeVisible();
+  // Nhóm "Sắp vào mùa" chỉ hiện khi có loài sắp vào mùa (bước 4: bỏ câu đệm khi rỗng).
+  const nextMonth = (month % 12) + 1;
+  const coming = home.seasonCalendar.filter(
+    (entry: { months: number[] }) =>
+      !entry.months.includes(month) && entry.months.includes(nextMonth),
+  );
+  await expect(region.getByRole('heading', { name: /^Sắp vào mùa/ })).toHaveCount(
+    coming.length ? 1 : 0,
+  );
+  await expect(region.getByText('Các mùa hoa hiện tại tiếp tục sang tháng sau.')).toHaveCount(0);
   const harvest = page.getByRole('link', { name: /Lứa sắp thu hoạch/ });
   await expect(harvest).toContainText(String(home.fieldStatus.harvestSoon));
   await harvest.focus();
@@ -182,17 +199,19 @@ test('trang lô 1.440 px: thước ngày gọn, hết dính sau nhật ký, aria
   await expect(links.first()).not.toHaveAttribute('aria-current', 'step');
 
   // Khi đang ở trong nhật ký, thước ngày dính ở đầu khung nhìn.
+  await page.waitForTimeout(350); // chờ header thu gọn xong (chuyển 180 ms)
   const stickyBox = await ruler.boundingBox();
   expect(stickyBox).toBeTruthy();
-  expect(stickyBox!.y).toBeGreaterThanOrEqual(-1);
-  expect(stickyBox!.y).toBeLessThanOrEqual(2);
+  // TK-29: thước ngày dính ngay dưới header đã thu gọn (64 px), không còn ở mép trên khung nhìn.
+  const headerBox = await page.locator('body > div#root > header').boundingBox();
+  expect(Math.round(stickyBox!.y)).toBe(Math.round(headerBox!.y + headerBox!.height));
 
   // Khi cuộn tới phần "Giữ lại câu chuyện lứa hoa", thước ngày đã trôi lên trên và không còn dính.
   const endHeading = page.getByRole('heading', { name: 'Giữ lại câu chuyện lứa hoa' });
   await endHeading.scrollIntoViewIfNeeded();
   const afterJournalBox = await ruler.boundingBox();
   expect(afterJournalBox).toBeTruthy();
-  expect(afterJournalBox!.y).toBeLessThan(0);
+  expect(afterJournalBox!.y).toBeLessThan(headerBox!.height);
 });
 
 test('trang lô 390 px: thước ngày nằm giữa tiêu đề nhật ký và chương đầu, không dính', async ({

@@ -125,6 +125,8 @@ Bản build web ở `apps/web/dist`, API ở `apps/api/dist`. Chế độ produc
 
 Ở trình duyệt, [early-data.ts](../apps/web/src/lib/early-data.ts) bắt đầu tải dữ liệu của `/`, `/hoa` và `/lo/:code` ngay khi gói chính chạy, song song với chunk trang; khóa truy vấn trùng khóa trong trang nên React Query dùng lại cùng yêu cầu. Màn hình tải của `Loading` giữ chỗ cao 70svh để chân trang không nhảy khi dữ liệu về.
 
+Playwright dùng `workers: 2` trong [playwright.config.ts](../playwright.config.ts) (và `expect.timeout` 10 giây). Mặc định của Playwright là một nửa số lõi; trên máy 32 lõi, 12 GB bộ nhớ, 16 tiến trình trình duyệt cùng một API production làm hàng loạt ca hết hạn (35–37 ca lỗi) và từ ba tiến trình trở lên Chromium thỉnh thoảng sập trang. Chạy với hai tiến trình ổn định; không có ca kiểm thử nào bị sửa hay bỏ vì lý do này.
+
 Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hình triển khai công khai/HTTPS. `npm run dev:api` và `npm run dev:web` chạy riêng từng ứng dụng khi cần.
 
 ## Luồng nền tảng

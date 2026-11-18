@@ -1,4 +1,4 @@
-export const money = (value: number) => new Intl.NumberFormat('vi-VN').format(value) + ' đ';
+export const money = (value: number) => new Intl.NumberFormat('vi-VN').format(value) + '\u00a0đ';
 export const unitName: Record<string, string> = {
   canh: 'cành',
   cay: 'cây',

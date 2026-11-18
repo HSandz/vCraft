@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type Product } from './api';
 import { getArtisan } from '../artisans/api';
+import { getPins } from '../village-map/api';
 import { listNews } from '../community/api';
 import { leadStory } from '../community/news-format';
 import { CategoryTag, NewsDate } from '../community/news-parts';
@@ -13,9 +14,13 @@ import { SeasonCalendar } from './season-calendar';
 import { Icon } from '../../components/icons';
 import { LotStamp } from '../../components/design';
 import { money, unitName } from '../../lib/format';
+import { keepUnits } from '../../lib/text';
+import { lotNameParts } from '../traceability/lot-name';
+import { useHeroHeader } from '../../lib/header-mode';
 import styles from './home.module.css';
 
 export function HomePage() {
+  useHeroHeader();
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
   return (
     <>
@@ -45,7 +50,14 @@ export function HomePage() {
             <Link to="/ban-do">Ghé thăm nhà vườn</Link>
           </div>
         </div>
+        <div className={styles.scrollCue}>
+          <a href="#tuan-nay">
+            Cuộn xuống
+            <Icon name="scrollDown" />
+          </a>
+        </div>
       </section>
+      <div id="tuan-nay" />
       {query.isPending ? (
         <div className={styles.loading} role="status">
           <div aria-hidden="true" />
@@ -167,7 +179,7 @@ function HomeContent({ home }: { home: Home }) {
           </Empty>
         )}
       </section>
-      {home.artisans[0] && <Gardener slug={home.artisans[0].slug} />}
+      {home.artisans[0] && <FeaturedGardener slugs={home.artisans.map((a) => a.slug)} />}
       <section className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>
           <div>
@@ -215,7 +227,7 @@ function FlowerInfo({ product: p }: { product: Product }) {
   return (
     <div className={styles.flowerInfo}>
       <h3>
-        <Link to={`/hoa/${p.slug}`}>{p.name}</Link>
+        <Link to={`/hoa/${p.slug}`}>{keepUnits(p.name)}</Link>
       </h3>
       <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
       <p className={styles.cardPrice}>
@@ -223,6 +235,29 @@ function FlowerInfo({ product: p }: { product: Product }) {
       </p>
     </div>
   );
+}
+/**
+ * "Người giữ mùa hoa": ưu tiên vườn đang mở cửa đón khách lúc này, rồi vườn có lịch nhưng đang đóng;
+ * không chọn vườn tạm ngưng hay không đón khách. Trạng thái lấy từ cùng API ghim bản đồ.
+ */
+function FeaturedGardener({ slugs }: { slugs: string[] }) {
+  const pins = useQuery({
+    queryKey: ['pins', ''],
+    queryFn: ({ signal }) => getPins('', signal),
+    staleTime: 60_000,
+  });
+  if (pins.isPending)
+    return (
+      <div className={`${styles.wrap} ${styles.loading}`} role="status">
+        Đang mở câu chuyện nhà vườn…
+      </div>
+    );
+  const state = (slug: string) => pins.data?.items.find((pin) => pin.slug === slug)?.visit.state;
+  const pick =
+    slugs.find((slug) => state(slug) === 'open') ??
+    slugs.find((slug) => state(slug) === 'closed') ??
+    slugs[0]!;
+  return <Gardener slug={pick} />;
 }
 function Gardener({ slug }: { slug: string }) {
   const query = useQuery({
@@ -275,6 +310,7 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
     queryFn: ({ signal }) => getTrace(batch.code, signal),
   });
   const trace = query.data;
+  const name = lotNameParts(batch.name);
   return (
     <article>
       <Link
@@ -288,9 +324,10 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
         </div>
       </Link>
       <h3 id={`ten-lua-${batch.code}`}>
-        <Link to={`/lo/${batch.code}`}>{batch.name}</Link>
+        <Link to={`/lo/${batch.code}`}>{name.title}</Link>
       </h3>
       <p className={styles.batchMeta}>
+        {name.cycle && <span>{name.cycle}</span>}
         <span>{trace ? lotPhase(trace) : 'Đang xem nhật ký tại vườn'}</span>
         {trace && <span>{trace.artisan.name}</span>}
       </p>

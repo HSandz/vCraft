@@ -4,8 +4,8 @@ export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
   // Một tiến trình API phục vụ mọi trình duyệt; mặc định (một nửa số lõi) trên máy nhiều lõi làm quá tải
-  // và gây lỗi hết hạn hàng loạt (F-10). Ba tiến trình ổn định (máy 12 GB bộ nhớ bị Chromium làm sập trang khi dùng bốn).
-  workers: process.env.CI ? 2 : 3,
+  // và gây lỗi hết hạn hàng loạt (F-10). Hai tiến trình ổn định (máy 12 GB bộ nhớ làm Chromium sập trang hoặc hết hạn khi dùng ba trở lên).
+  workers: 2,
   // Máy chậm hoặc đang tải nhiều tiến trình cần hơn 5 giây mặc định cho các chờ trạng thái; không đổi nội dung kiểm tra.
   expect: { timeout: 10_000 },
   forbidOnly: Boolean(process.env.CI),

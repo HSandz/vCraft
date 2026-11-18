@@ -13,6 +13,27 @@ function edges(active: number[]) {
   );
 }
 
+/** Các khoảng mùa liên tục của một loại hoa theo thứ tự lịch mùa (tháng 9 → tháng 8). */
+function seasonRuns(flower: FlowerSeason) {
+  const active = new Set(flower.months);
+  const runs: { start: number; end: number }[] = [];
+  for (const start of months) {
+    if (!active.has(start) || active.has(previous(start))) continue;
+    let end = start;
+    while (active.has(next(end))) end = next(end);
+    runs.push({ start, end });
+  }
+  return runs;
+}
+
+/** "Th.10–Th.3": nhãn đầu và cuối mùa cho từng hàng danh sách trên điện thoại. */
+function rangeLabel(flower: FlowerSeason) {
+  if (flower.months.length === 12) return 'Quanh năm';
+  return seasonRuns(flower)
+    .map(({ start, end }) => (start === end ? `Th.${start}` : `Th.${start}–Th.${end}`))
+    .join(', ');
+}
+
 function description(flower: FlowerSeason, today: number) {
   const active = new Set(flower.months);
   const runs = [];
@@ -131,38 +152,43 @@ export function SeasonCalendar({
             title: `Đang mùa tháng ${month}`,
             entries: inSeason,
             empty: 'Chưa có hoa trong lịch tháng này.',
+            hideWhenEmpty: false,
           },
           {
             title: `Sắp vào mùa tháng ${next(month)}`,
             entries: coming,
-            empty: 'Các mùa hoa hiện tại tiếp tục sang tháng sau.',
+            empty: '',
+            hideWhenEmpty: true,
           },
-        ].map(({ title, entries, empty }) => (
-          <section key={title} className={styles.mobileGroup} aria-label={title}>
-            <h4>{title}</h4>
-            {entries.length ? (
-              <ul role="list">
-                {entries.map((entry) => (
-                  <li key={entry.slug} data-flower={entry.slug}>
-                    <Link to={seasonLink(entry)} aria-describedby={`mua-di-dong-${entry.slug}`}>
-                      <span>
-                        {entry.name} <small>{countLabel(entry)}</small>
+        ]
+          .filter(({ entries, hideWhenEmpty }) => entries.length > 0 || !hideWhenEmpty)
+          .map(({ title, entries, empty }) => (
+            <section key={title} className={styles.mobileGroup} aria-label={title}>
+              <h4>{title}</h4>
+              {entries.length ? (
+                <ul role="list">
+                  {entries.map((entry) => (
+                    <li key={entry.slug} data-flower={entry.slug}>
+                      <Link to={seasonLink(entry)} aria-describedby={`mua-di-dong-${entry.slug}`}>
+                        <span>
+                          {entry.name} <small>{countLabel(entry)}</small>
+                        </span>
+                        <span className={styles.stripBox} aria-hidden="true">
+                          <span className={styles.strip}>{bands(entry, month, true)}</span>
+                          <span className={styles.range}>{rangeLabel(entry)}</span>
+                        </span>
+                      </Link>
+                      <span id={`mua-di-dong-${entry.slug}`} hidden>
+                        {description(entry, month)}
                       </span>
-                      <span className={styles.strip} aria-hidden="true">
-                        {bands(entry, month, true)}
-                      </span>
-                    </Link>
-                    <span id={`mua-di-dong-${entry.slug}`} hidden>
-                      {description(entry, month)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>{empty}</p>
-            )}
-          </section>
-        ))}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{empty}</p>
+              )}
+            </section>
+          ))}
       </div>
     </section>
   );

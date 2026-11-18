@@ -97,8 +97,11 @@
 .status {
   display: inline-flex;
   gap: 8px;
-  align-items: baseline;
+  align-items: center;
   font-size: 14px;
+}
+.status svg {
+  flex: none;
 }
 .open,
 .growing {

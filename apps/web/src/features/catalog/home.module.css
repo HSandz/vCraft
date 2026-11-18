@@ -9,12 +9,15 @@
 .hero {
   position: relative;
   isolation: isolate;
-  height: 88svh;
-  min-height: 600px;
-  max-height: 900px;
+  /* TK-23: lấp trọn màn hình đầu dưới header trong suốt, không giới hạn chiều cao. */
+  height: 100vh;
+  height: 100svh;
+  /* Chỉ giữ chiều cao tối thiểu cho màn hình ngang rất thấp để chữ không bị cắt. */
+  min-height: 520px;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
+  background: var(--dusk);
 }
 .heroPhoto,
 .marketPhoto {
@@ -27,6 +30,26 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+/* Giữ đèn và luống cúc trong khung: đèn nằm bên phải ảnh ngang và phía dưới-phải ảnh dọc. */
+.heroPhoto img {
+  object-position: 62% 68%;
+}
+@media (max-aspect-ratio: 1/1) {
+  .heroPhoto img {
+    object-position: 72% 60%;
+  }
+}
+/* Ảnh chỉ rộng 1.536 px và không được phóng lớn: trên màn hình rộng hơn, ảnh nằm giữa, mép mờ dần vào nền đêm. */
+@media (min-width: 1537px) {
+  .heroPhoto {
+    left: 50%;
+    right: auto;
+    width: 1536px;
+    transform: translateX(-50%);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  }
 }
 .hero::after,
 .market::after {
@@ -159,10 +182,14 @@
   color: var(--phase);
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
   border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--phase) 9%, var(--paper));
+}
+.fieldIcon svg {
+  width: 28px;
+  height: 28px;
 }
 .fieldCard strong {
   font:
@@ -575,4 +602,48 @@
 .gardenerExtra {
   margin-block: 16px;
   max-width: 340px;
+}
+
+.scrollCue {
+  position: absolute;
+  inset: auto 0 20px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.scrollCue a {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 4px 16px;
+  color: var(--paper);
+  font-size: 14px;
+  text-decoration: none;
+}
+.scrollCue svg {
+  width: 24px;
+  height: 24px;
+  animation: cue 1.8s ease-in-out infinite;
+}
+@keyframes cue {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scrollCue svg {
+    animation: none;
+  }
+}
+@media (max-height: 560px) {
+  .scrollCue {
+    display: none;
+  }
 }

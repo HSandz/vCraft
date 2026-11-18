@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Fragment, useState, type KeyboardEvent } from 'react';
+import { keepUnits } from '../../lib/text';
+import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag } from '../../components/design';
 import {
@@ -155,7 +157,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         </div>
         <div className={styles.detailInfo}>
           <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
-          <h1>{p.name}</h1>
+          <h1>{keepUnits(p.name)}</h1>
           <p>{p.description}</p>
           <PriceTag price={p.referencePrice} unit={unitName[p.unit]} updatedAt={p.priceUpdatedAt} />
           <dl>
@@ -223,7 +225,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                   onClick={() => selectBatch(batch.code)}
                 >
                   <LotStamp code={batch.code} startDate={batch.startDate} />
-                  <span>{batch.name}</span>
+                  <span>{lotNameParts(batch.name).cycle ?? keepUnits(batch.name)}</span>
                 </button>
               ))}
             </div>

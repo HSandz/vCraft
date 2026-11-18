@@ -1,0 +1,220 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// TK-23 (hero toàn màn hình) và TK-29 (header theo trang). Chạy một lần ở dự án chromium và tự đặt khổ.
+test.beforeEach(() => {
+  test.skip(test.info().project.name !== 'chromium', 'Tự đặt khổ màn hình trong từng ca.');
+});
+
+const HEADER = 'body > div#root > header';
+const header = (page: Page) => page.locator(HEADER).first();
+const box = async (page: Page, selector: string) => {
+  const rect = await page.locator(selector).first().boundingBox();
+  expect(rect, selector).not.toBeNull();
+  return rect!;
+};
+const scrollTo = async (page: Page, y: number) => {
+  await page.evaluate((top) => window.scrollTo({ top, behavior: 'instant' }), y);
+  await page.waitForTimeout(350); // chờ chuyển 180 ms của header
+};
+
+async function lotWithJournal(request: import('@playwright/test').APIRequestContext) {
+  const home = await (await request.get('/api/home')).json();
+  for (const batch of home.batches) {
+    const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
+    if (trace.milestones.length >= 4) return batch.code as string;
+  }
+  throw new Error('Cần một lô công khai có ít nhất bốn mốc.');
+}
+
+for (const [width, height, expanded, compact] of [
+  [1440, 900, 96, 64],
+  [390, 844, 80, 60],
+] as const) {
+  test(`header dính ở ${width} px: còn thấy sau khi cuộn 2.000 px, thu gọn ${expanded} → ${compact} px`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const lot = await lotWithJournal(request);
+    for (const path of ['/', '/hoa', `/lo/${lot}`, '/tin-tuc']) {
+      await page.goto(path);
+      await expect(page.locator('main h1, main h2').first()).toBeVisible();
+      await scrollTo(page, 0);
+      expect((await box(page, HEADER)).height, `${path} đầu trang`).toBeGreaterThanOrEqual(
+        expanded,
+      );
+      expect((await box(page, HEADER)).height).toBeLessThanOrEqual(expanded + 1);
+      await scrollTo(page, 2000);
+      const stuck = await box(page, HEADER);
+      expect(stuck.y, `${path} sau cuộn`).toBe(0);
+      expect(stuck.height).toBeGreaterThanOrEqual(compact);
+      expect(stuck.height).toBeLessThanOrEqual(compact + 1);
+      await expect(header(page)).toBeInViewport({ ratio: 1 });
+      // Luôn có nền đặc sau khi cuộn: chữ tối trên nền trắng.
+      const style = await header(page).evaluate((element) => {
+        const css = getComputedStyle(element);
+        return { background: css.backgroundColor, color: css.color };
+      });
+      expect(style.background).toBe('rgb(255, 255, 255)');
+      expect(style.color).toBe('rgb(37, 30, 49)');
+    }
+  });
+
+  test(`trang chủ ${width} px: header trong suốt trên ảnh, đặc sau 24 px, không ẩn khi cuộn lên xuống`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const background = () => header(page).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(await background()).toBe('rgba(0, 0, 0, 0)');
+    expect(await header(page).evaluate((el) => getComputedStyle(el).color)).toBe(
+      'rgb(255, 255, 255)',
+    );
+    await scrollTo(page, 10);
+    expect(await background(), 'dưới 24 px vẫn trong suốt').toBe('rgba(0, 0, 0, 0)');
+    await scrollTo(page, 60);
+    expect(await background()).toBe('rgb(255, 255, 255)');
+    await scrollTo(page, 1500);
+    await scrollTo(page, 1400); // cuộn lên không làm header biến mất hay đổi trạng thái
+    expect((await box(page, HEADER)).y).toBe(0);
+    await scrollTo(page, 0);
+    expect(await background()).toBe('rgba(0, 0, 0, 0)');
+  });
+}
+
+test('thước ngày trang lô 1.440 px nằm sát đáy header; bấm một ngày để tiêu đề chương không bị che', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lot = await lotWithJournal(request);
+  await page.goto(`/lo/${lot}`);
+  const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });
+  await expect(page.getByRole('heading', { name: 'Nhật ký từ ngày đầu tiên' })).toBeVisible();
+  const rulerTop = await ruler.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  await scrollTo(page, rulerTop + 300);
+  const head = await box(page, 'body > div#root > header');
+  const rulerBox = await ruler.boundingBox();
+  expect(rulerBox).not.toBeNull();
+  expect(Math.round(rulerBox!.y), 'đỉnh thước = đáy header').toBe(Math.round(head.y + head.height));
+
+  const links = ruler.locator('a[href^="#moc-"]');
+  const count = await links.count();
+  expect(count).toBeGreaterThanOrEqual(4);
+  for (const index of [1, 3, count - 1]) {
+    const link = links.nth(index);
+    const id = (await link.getAttribute('href'))!.slice(1);
+    await link.click();
+    await page.waitForTimeout(900);
+    const chapter = page.locator(`#${id}`);
+    const heading = chapter.getByRole('heading').first();
+    const top = (await heading.boundingBox())!.y;
+    const barBottom =
+      (await box(page, '[class*="ruler"]')).y + (await box(page, '[class*="ruler"]')).height;
+    expect(top, `chương ${index} nằm dưới header và thước ngày`).toBeGreaterThanOrEqual(
+      Math.round(barBottom) - 1,
+    );
+    await expect(heading).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('focus bàn phím và liên kết bỏ qua không bị header che; in ẩn header; giảm chuyển động tắt chuyển tiếp', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/tin-tuc');
+  await expect(page.locator('main article').first()).toBeVisible();
+  await scrollTo(page, 300);
+  // Tab từ đầu: mọi phần tử nhận focus phải nằm dưới đáy header.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const bottom = (await box(page, 'body > div#root > header')).height;
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab');
+    const focused = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el.closest('header') || el.getAttribute('href') === '#main-content') return null;
+      return el.getBoundingClientRect().top;
+    });
+    if (focused !== null) expect(focused, `Tab lần ${i + 1}`).toBeGreaterThanOrEqual(bottom - 1);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(
+    await header(page).evaluate((el) => getComputedStyle(el).transitionDuration),
+    'giảm chuyển động',
+  ).toMatch(/^0s(, 0s)*$/);
+  await page.emulateMedia({ media: 'print' });
+  await expect(header(page)).toBeHidden();
+});
+
+test('menu di động 390 px mở đủ chiều cao trên trang đã cuộn, giữ focus trong menu và đóng bằng Escape', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/hoa');
+  await expect(page.locator('main h1')).toBeVisible();
+  await scrollTo(page, 1200);
+  const button = page.getByRole('button', { name: /Menu/ });
+  await button.click();
+  const dialog = page.getByRole('dialog', { name: 'Menu điều hướng' });
+  await expect(dialog).toBeVisible();
+  const rect = (await dialog.boundingBox())!;
+  expect(rect.y).toBe(0);
+  expect(Math.round(rect.height)).toBe(844);
+  for (let i = 0; i < 5; i++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => Boolean(document.activeElement?.closest('dialog')))).toBe(
+      true,
+    );
+  }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(button).toBeFocused();
+});
+
+for (const [width, height] of [
+  [1280, 720],
+  [1440, 900],
+  [1536, 864],
+  [1920, 1080],
+  [390, 844],
+  [360, 740],
+  [768, 1024],
+] as const) {
+  test(`hero trang chủ ${width}×${height}: đáy hero là đáy khung nhìn, mục sau bắt đầu ngay dưới màn hình đầu`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tuần này ở Tây Tựu' })).toBeVisible();
+    await scrollTo(page, 0);
+    const hero = await box(page, 'main > section');
+    expect(Math.round(hero.y)).toBe(0);
+    expect(Math.round(hero.height), 'hero cao đúng bằng khung nhìn').toBe(height);
+    const next = await box(page, 'main > section + div + section, main > section ~ section');
+    expect(Math.round(next.y), 'mục sau bắt đầu ngay đáy hero').toBe(height);
+    // Gợi ý cuộn xuống nằm trong hero và còn bấm được.
+    await expect(page.getByRole('link', { name: 'Cuộn xuống' })).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  });
+}
+
+test('gợi ý cuộn xuống đưa tới mục kế tiếp dưới header, tĩnh khi giảm chuyển động', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const cue = page.getByRole('link', { name: 'Cuộn xuống' });
+  expect(await cue.locator('svg').evaluate((el) => getComputedStyle(el).animationName)).toBe(
+    'none',
+  );
+  await cue.click();
+  await page.waitForTimeout(500);
+  const title = (await page.getByRole('heading', { name: 'Tuần này ở Tây Tựu' }).boundingBox())!;
+  const head = await box(page, 'body > div#root > header');
+  expect(title.y).toBeGreaterThanOrEqual(head.height);
+});

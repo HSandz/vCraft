@@ -107,3 +107,9 @@ Trình duyệt ưu tiên ảnh của mốc gần nhất. Trên điện thoại, 
 Ô mã lô dùng kiểu chữ, đường viền và vòng focus của ô nhập chung. Ảnh đầu sử dụng văn bản thay thế mô tả hình ảnh. Tem, QR và hướng dẫn khi mã không hợp lệ tiếp tục sử dụng dữ liệu và quy tắc hiện có.
 
 Mã tem nhỏ dùng cỡ 11 px. Trên tem nhỏ, ngày dùng dạng ngày/tháng để lọt trong đường viền. Tem ở trang lô và bản in vẫn hiển thị đủ năm. Dải ngày cuộn trong chi tiết sản phẩm có thể nhận focus bàn phím.
+
+## Trang lô vòng sửa 4 (TK-27, TK-29)
+
+Tiêu đề h1 là loài và giống (“Ly Sorbonne hồng”); “Lứa tháng 10/2026” đặt phía trên làm dòng phụ; quy cách (“cắt cành 45 cm”) là một dòng “Quy cách” trong danh sách thông tin cạnh “Giống hoa”. Thẻ trình duyệt ghi “<loài giống>, lứa tháng …”. Tên trong CSDL và API (`name`) không đổi; việc tách tên nằm ở frontend ([lot-name.ts](../../apps/web/src/features/traceability/lot-name.ts)). Các tab lô trong trang sản phẩm hiện tên lứa vì mọi tab cùng một sản phẩm.
+
+Header cố định ở mọi trang. Trang lô có ảnh mở đầu toàn khổ nên header trong suốt trên ảnh cho đến khi cuộn qua 24 px (trang lỗi hoặc đang tải dùng header đặc). Thước ngày dính từ 1.024 px với `top: var(--header-h)`, nên mép trên của thước trùng mép dưới của header ở cả hai chiều cao (96 và 64 px); mỗi chương có `scroll-margin-top` bằng chiều cao thước cộng 8 px và `html` có `scroll-padding-top` theo `--header-h`, nên bấm một ngày trên thước đưa tiêu đề chương xuống ngay dưới thước, không bị che. Kiểm thử [header-hero.spec.ts](../../tests/e2e/header-hero.spec.ts).

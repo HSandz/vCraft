@@ -73,3 +73,7 @@ Ghim đặt rải không đều trong vùng ruộng khoảng 1,5 km × 1 km quan
 Giờ đón khách seed khác nhau theo vườn (vườn chỉ mở buổi chiều tối để xem đèn ruộng cúc, vườn mở từ 05:30, vườn nghỉ thứ Hai, thứ Ba hoặc thứ Tư). Mỗi ngày vẫn một khoảng giờ vì lược đồ chưa hỗ trợ tách ca. Chỉ một vườn tạm ngưng và một vườn không đón khách; trạng thái “đã đóng cửa” ở thời điểm kiểm thử đến từ đồng hồ (giờ đóng cửa 16:00–16:30 và đồng hồ cố định 17:00 giờ Việt Nam), không từ lịch bất thường.
 
 Điều khiển bản đồ dùng select gốc để chọn loại hoa và checkbox hiển thị kiểu công tắc cho “Chỉ hiện vườn đang mở cửa”. Cả hai cập nhật URL như trước. Công tắc nhận phím Space và được đọc với tên cùng trạng thái.
+
+## Bản đồ vòng sửa 4 (TK-29)
+
+Cột bản đồ dính ở màn hình rộng đặt `top` bằng `--header-h + 1rem` và chiều cao bằng khung nhìn trừ header, nên không bị header cố định che. Biểu tượng trạng thái trong ghim và danh sách vẽ bằng SVG, không dùng ký tự: chấm đặc là đang mở, đồng hồ là đã đóng, hai thanh dọc là tạm ngưng, vòng rỗng là không đón khách ([design.tsx](../../apps/web/src/components/design.tsx)). Mỗi hình khác nhau nên trạng thái không phụ thuộc màu.

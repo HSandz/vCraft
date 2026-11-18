@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useHeroHeader } from '../../lib/header-mode';
 import { Link, useParams } from 'react-router';
 import { getTrace, type Trace } from './api';
+import { lotNameParts } from './lot-name';
 import { TraceError } from './trace-error';
 import { getArtisan } from '../artisans/api';
 import { ActionLink, Button, Empty, ErrorState, Photo } from '../../components/ui';
@@ -17,6 +19,8 @@ export function TracePage() {
     queryKey: ['trace', code],
     queryFn: ({ signal }) => getTrace(code, signal),
   });
+  // Trang lô có ảnh mở đầu toàn khổ: header trong suốt đè lên ảnh cho đến khi cuộn (TK-29).
+  useHeroHeader(query.isSuccess);
   if (query.isPending)
     return (
       <div className={styles.loading} role="status">
@@ -33,6 +37,7 @@ export function TracePage() {
   return <LotContent key={query.data.code} trace={query.data} />;
 }
 function LotContent({ trace: t }: { trace: Trace }) {
+  const name = lotNameParts(t.name);
   const [qrReady, setQrReady] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(() => t.milestones[0]?.id ?? null);
   const currentActiveId = t.milestones.some((m) => m.id === activeId)
@@ -83,7 +88,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
 
   return (
     <>
-      <title>{`${t.name} · vBloom`}</title>
+      <title>{`${name.title}${name.cycle ? `, ${name.cycle.toLocaleLowerCase('vi')}` : ''} · vBloom`}</title>
       <header className={styles.hero} data-theme="dark">
         <div
           className={styles.heroPhoto}
@@ -91,7 +96,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
         >
           <Photo
             media={lastPhoto}
-            alt={`Công đoạn gần nhất của ${t.name}`}
+            alt={`Công đoạn gần nhất của ${name.title}`}
             large
             mobileMedium
             priority
@@ -101,11 +106,8 @@ function LotContent({ trace: t }: { trace: Trace }) {
         <div className={styles.heroInner}>
           <LotStamp code={t.code} startDate={t.startDate} artisan={t.artisan.name} size="lg" />
           <div>
-            <p className={styles.dateRange}>
-              {date(t.startDate)}
-              {t.expectedHarvestOn ? ` đến ${date(t.expectedHarvestOn)}` : ''}
-            </p>
-            <h1>{t.name}</h1>
+            {name.cycle && <p className={styles.dateRange}>{name.cycle}</p>}
+            <h1>{name.title}</h1>
             <p>{lotLeadSentence(t)}</p>
             <p className={styles.status}>{lotPhase(t)}</p>
           </div>
@@ -136,6 +138,12 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <>
                 <dt>Giống hoa</dt>
                 <dd>{t.variety}</dd>
+              </>
+            )}
+            {name.spec && (
+              <>
+                <dt>Quy cách</dt>
+                <dd>{name.spec}</dd>
               </>
             )}
             {t.area && (

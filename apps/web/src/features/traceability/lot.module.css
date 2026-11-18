@@ -173,9 +173,13 @@
   color: var(--ink);
 }
 @media (min-width: 1024px) {
+  .chapters > li {
+    scroll-margin-top: calc(var(--ruler-h, 76px) + 8px);
+  }
   .ruler {
     position: sticky;
-    top: 0;
+    /* TK-29: ngay dưới header, theo chiều cao hiện tại của header. */
+    top: var(--header-h);
     z-index: 40;
     border-top: 1px solid var(--line);
     margin-bottom: 40px;
@@ -230,7 +234,8 @@
 }
 .chapters > li {
   margin-bottom: 64px;
-  scroll-margin-top: 96px;
+  /* Cộng với scroll-padding của html (header): chương dừng ngay dưới thước ngày dính. */
+  scroll-margin-top: 8px;
 }
 .chapters > li:last-child {
   margin-bottom: 0;

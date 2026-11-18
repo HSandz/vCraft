@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Outlet,
@@ -13,6 +13,7 @@ import { ConfirmDialog, ErrorState, Loading, NotFound } from './components/ui';
 import { useSession, sessionKey } from './features/auth/api';
 import styles from './app.module.css';
 import { SiteHeader, SiteFooter } from './components/chrome';
+import { useHeroHeaderState } from './lib/header-mode';
 
 function Layout() {
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -40,15 +41,33 @@ function Layout() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [location.pathname]);
+  // TK-29: một phần tử 24 px ở đầu trang; khi nó rời khung nhìn thì header thu gọn và (trên trang có
+  // ảnh mở đầu) chuyển sang nền đặc. Dùng IntersectionObserver thay cho bộ nghe cuộn từng khung hình.
+  const sentinel = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const element = sentinel.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.header = scrolled ? 'compact' : 'top';
+  }, [scrolled]);
+  // Trang chủ luôn có ảnh mở đầu nên biết ngay từ lần vẽ đầu, tránh nháy nền đặc rồi mới trong suốt.
+  const heroPage = useHeroHeaderState() || location.pathname === '/';
   return (
     <>
+      <div ref={sentinel} className={styles.sentinel} aria-hidden="true" />
       <a className={styles.skip} href="#main-content">
         Đến nội dung chính
       </a>
       <SiteHeader
         user={user}
         onLogout={() => setLogoutOpen(true)}
-        transparent={location.pathname === '/'}
+        overHero={heroPage && !user}
+        scrolled={scrolled}
         hideLogin={/^\/dang-(nhap|ky)(?:\/|$)/.test(location.pathname)}
       />
       <main
