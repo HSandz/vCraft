@@ -53,7 +53,7 @@ export function CatalogPage() {
                     : undefined;
                 return (
                   <Fragment key={p.id}>
-                    <ProductCard product={p} seasonMonths={p.seasonMonths} />
+                    <ProductCard product={p} seasonMonths={p.seasonMonths} priority={index === 0} />
                     {strip && (
                       <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
                         <BrandImage

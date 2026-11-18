@@ -80,7 +80,7 @@ export function BatchJournal({ code }: { code: string }) {
       <p className={styles.phase}>{lotPhase(trace)}</p>
       {trace.milestones.length ? (
         <>
-          <ol className={styles.dayStrip} aria-label="Các ngày ghi nhật ký">
+          <ol className={styles.dayStrip} aria-label="Các ngày ghi nhật ký" tabIndex={0}>
             {trace.milestones.map((milestone) => (
               <li key={milestone.id}>{dayLabel(dayNumber(trace.startDate, milestone.doneOn))}</li>
             ))}

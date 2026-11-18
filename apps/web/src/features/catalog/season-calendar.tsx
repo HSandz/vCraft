@@ -28,7 +28,7 @@ function description(flower: FlowerSeason, today: number) {
       : runs.length
         ? `mùa ${runs.join(' và ')}`
         : 'chưa có lịch mùa';
-  return `${flower.name}: ${when}, ${active.has(today) ? 'đang mùa' : 'ngoài mùa'}`;
+  return `${when}, ${active.has(today) ? 'đang mùa' : 'ngoài mùa'}`;
 }
 
 function bands(flower: FlowerSeason, today: number, mobile = false) {
@@ -69,6 +69,7 @@ export function SeasonCalendar({
   categories: Home['categories'];
 }) {
   const counts = new Map(categories.map((entry) => [entry.slug, entry.productCount]));
+  const countLabel = (entry: FlowerSeason) => `${counts.get(entry.slug) ?? 0} sản phẩm`;
   const seasonLink = (entry: FlowerSeason) => `/hoa?loai=${encodeURIComponent(entry.slug)}`;
   const inSeason = calendar.filter((entry) => entry.months.includes(month));
   const coming = calendar.filter(
@@ -100,10 +101,12 @@ export function SeasonCalendar({
             {calendar.map((entry) => (
               <tr key={entry.slug} data-flower={entry.slug}>
                 <th scope="row">
-                  <Link to={seasonLink(entry)} aria-label={description(entry, month)}>
-                    <span>{entry.name}</span>
-                    <small>{counts.get(entry.slug) ?? 0} sản phẩm</small>
+                  <Link to={seasonLink(entry)} aria-describedby={`mua-${entry.slug}`}>
+                    <span>{entry.name}</span> <small>{countLabel(entry)}</small>
                   </Link>
+                  <span id={`mua-${entry.slug}`} hidden>
+                    {description(entry, month)}
+                  </span>
                 </th>
                 {bands(entry, month)}
               </tr>
@@ -138,18 +141,20 @@ export function SeasonCalendar({
           <section key={title} className={styles.mobileGroup} aria-label={title}>
             <h4>{title}</h4>
             {entries.length ? (
-              <ul>
+              <ul role="list">
                 {entries.map((entry) => (
                   <li key={entry.slug} data-flower={entry.slug}>
-                    <Link to={seasonLink(entry)} aria-label={description(entry, month)}>
+                    <Link to={seasonLink(entry)} aria-describedby={`mua-di-dong-${entry.slug}`}>
                       <span>
-                        {entry.name}
-                        <small>{counts.get(entry.slug) ?? 0} sản phẩm</small>
+                        {entry.name} <small>{countLabel(entry)}</small>
                       </span>
                       <span className={styles.strip} aria-hidden="true">
                         {bands(entry, month, true)}
                       </span>
                     </Link>
+                    <span id={`mua-di-dong-${entry.slug}`} hidden>
+                      {description(entry, month)}
+                    </span>
                   </li>
                 ))}
               </ul>
