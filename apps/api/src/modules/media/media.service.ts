@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { access, readFile } from 'node:fs/promises';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -304,21 +303,17 @@ export class MediaService {
     return file;
   }
 
-  async pathOf(file: MediaFile, variant: ImageVariant): Promise<string> {
-    if (variant === 'medium') await this.ensureMedium(file.id);
-    return this.store.pathOf(file.id, variant);
+  async read(file: MediaFile, variant: ImageVariant): Promise<Buffer | undefined> {
+    const image = await this.store.read(file.id, variant);
+    return !image && variant === 'medium' ? this.generateMedium(file.id) : image;
   }
 
-  private async ensureMedium(id: string): Promise<boolean> {
-    try {
-      await access(this.store.pathOf(id, 'medium'));
-      return false;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-    const old = await readFile(this.store.pathOf(id, 'large'));
-    await this.store.save(id, 'medium', await this.processor.medium(old));
-    return true;
+  private async generateMedium(id: string): Promise<Buffer | undefined> {
+    const large = await this.store.read(id, 'large');
+    if (!large) return undefined;
+    const medium = await this.processor.medium(large);
+    await this.store.save(id, 'medium', medium);
+    return medium;
   }
 
   async backfillMedium(): Promise<{ added: number; missing: number }> {
@@ -328,12 +323,8 @@ export class MediaService {
     for (let i = 0; i < files.length; i += 4) {
       const results = await Promise.all(
         files.slice(i, i + 4).map(async ({ id }) => {
-          try {
-            return (await this.ensureMedium(id)) ? 'added' : 'present';
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
-            throw error;
-          }
+          if (await this.store.read(id, 'medium')) return 'present';
+          return (await this.generateMedium(id)) ? 'added' : 'missing';
         }),
       );
       added += results.filter((result) => result === 'added').length;

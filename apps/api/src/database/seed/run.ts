@@ -7,7 +7,7 @@ import { loadConfig } from '../../config.js';
 import { entities } from '../entities.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { seedBase } from './base.js';
-import { seedDemo } from './demo.js';
+import { DEMO_PASSWORD, seedDemo } from './demo.js';
 import { enrichDemo } from './enrich.js';
 
 /**
@@ -25,10 +25,21 @@ if (args.has('--enrich-demo') && args.has('--force')) {
 const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
 const adminEmail = process.env.ADMIN_EMAIL;
 const adminPassword = process.env.ADMIN_PASSWORD;
+const demoPassword = process.env.DEMO_SEED_PASSWORD;
 if (!adminEmail || !adminPassword) {
   throw new Error(
     'Thiếu ADMIN_EMAIL hoặc ADMIN_PASSWORD. Hãy khai báo trong .env theo .env.example.',
   );
+}
+if (args.has('--force') && config.objectStorage) {
+  throw new Error('Không được dùng --force khi kho ảnh đối tượng đang bật.');
+}
+if (
+  (process.env.NODE_ENV === 'production' || config.objectStorage) &&
+  (args.has('--demo') || args.has('--enrich-demo')) &&
+  (!demoPassword || demoPassword.length < 16 || demoPassword === adminPassword)
+) {
+  throw new Error('Đặt DEMO_SEED_PASSWORD riêng, tối thiểu 16 ký tự, cho demo trực tuyến.');
 }
 
 const clock = new FixedClock(new Date());
@@ -57,12 +68,16 @@ try {
       if (await dataSource.getRepository(ApplicationMetadata).existsBy({ key: 'demo' })) {
         throw new Error('Đã có dữ liệu demo. Dùng --force để xóa và dựng lại.');
       }
-      await seedDemo(app, clock, (message) => console.log(message));
-      await enrichDemo(app, (message) => console.log(message));
-      console.log('Hoàn tất dữ liệu demo. Mật khẩu mọi tài khoản demo: Demo12345.');
+      await seedDemo(app, clock, (message) => console.log(message), demoPassword);
+      await enrichDemo(app, (message) => console.log(message), demoPassword);
+      console.log(
+        demoPassword
+          ? 'Hoàn tất dữ liệu demo.'
+          : `Hoàn tất dữ liệu demo. Mật khẩu: ${DEMO_PASSWORD}.`,
+      );
     }
     if (args.has('--enrich-demo') && !args.has('--demo')) {
-      await enrichDemo(app, (message) => console.log(message));
+      await enrichDemo(app, (message) => console.log(message), demoPassword);
     }
   }
 } finally {

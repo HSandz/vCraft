@@ -1,6 +1,14 @@
 import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
 
+export interface ObjectStorageConfig {
+  bucket: string;
+  endpoint: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+}
+
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
 
 export interface AppConfig {
@@ -12,9 +20,26 @@ export interface AppConfig {
   publicBaseUrl: string;
   /** Thư mục lưu ảnh đã xử lý, nằm ngoài Git (KT-10). */
   uploadsDir: string;
+  objectStorage?: ObjectStorageConfig;
 }
 
 const defaultUploads = fileURLToPath(new URL('../../../uploads', import.meta.url));
+
+function loadObjectStorage(env: NodeJS.ProcessEnv): ObjectStorageConfig | undefined {
+  const bucket = env.MEDIA_S3_BUCKET;
+  if (!bucket) return undefined;
+  const endpoint = env.AWS_ENDPOINT_URL_S3;
+  const region = env.AWS_REGION;
+  const accessKeyId = env.AWS_ACCESS_KEY_ID;
+  const secretAccessKey = env.AWS_SECRET_ACCESS_KEY;
+  if (!endpoint || !region || !accessKeyId || !secretAccessKey) {
+    throw new Error('Thiếu cấu hình AWS cho kho ảnh MEDIA_S3_BUCKET.');
+  }
+  if (new URL(endpoint).protocol !== 'https:') {
+    throw new Error('AWS_ENDPOINT_URL_S3 phải dùng HTTPS.');
+  }
+  return { bucket, endpoint, region, accessKeyId, secretAccessKey };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env.PORT || 3000);
@@ -51,5 +76,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databaseUrl,
     publicBaseUrl,
     uploadsDir: env.UPLOADS_DIR || defaultUploads,
+    objectStorage: loadObjectStorage(env),
   };
 }

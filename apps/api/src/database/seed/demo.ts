@@ -61,6 +61,7 @@ export async function seedDemo(
   app: INestApplication,
   clock: FixedClock,
   log: (message: string) => void = () => undefined,
+  password = DEMO_PASSWORD,
 ): Promise<void> {
   const dataSource = app.get(DataSource);
   const auth = app.get(AuthService);
@@ -122,7 +123,7 @@ export async function seedDemo(
     dataSource.transaction((manager) =>
       auth.createAccount(manager, {
         email,
-        password: DEMO_PASSWORD,
+        password,
         role: 'buyer',
         status: 'active',
         fullName,
@@ -150,7 +151,7 @@ export async function seedDemo(
     const { account, profile } = await dataSource.transaction(async (manager) => {
       const account = await auth.createAccount(manager, {
         email: seed.email,
-        password: DEMO_PASSWORD,
+        password,
         role: 'artisan',
         status: 'active',
         fullName: seed.owner,
@@ -241,7 +242,7 @@ export async function seedDemo(
     dataSource.transaction(async (manager) => {
       const account = await auth.createAccount(manager, {
         email,
-        password: DEMO_PASSWORD,
+        password,
         role: 'artisan',
         status,
         fullName: owner,
