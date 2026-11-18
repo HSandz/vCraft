@@ -41,6 +41,12 @@ Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và
 
 Bộ dữ liệu có 27 bài gồm 26 tin đã đăng và một nháp; 20 bài bổ sung kể chuyện nghề, hướng dẫn tham quan, hồ sơ và tình huống nội bộ. Tin mới có ảnh Sunburst và mở đầu bằng nhãn nội dung minh họa, không giới thiệu lịch hoặc chính sách giả như thông báo thật đang hiệu lực. Phân quyền công khai/nội bộ và cách render văn bản an toàn giữ nguyên. Xem [công cụ bổ sung](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
+### Tin seed vòng sửa 4 (TK-25, TK-26)
+
+Bộ [news-stories.ts](../../apps/api/src/database/seed/news-stories.ts) có 46 tin đã đăng trong bốn tháng gần nhất, tác giả là Ban quản lý làng hoa Tây Tựu: giá vật tư 8, lịch cúp điện nước 8, chính sách hỗ trợ 7, thời tiết sâu bệnh 9, thông báo chung 14 (lớn nhất 30%). Thông báo giá, điện nước, hỗ trợ và thời tiết dùng `effectiveFrom/To` tính tương đối theo hôm nay nên luôn có tin đã hết hạn, đang áp dụng và sắp diễn ra trong 10 ngày tới; ba tin ghim (rét đậm, cúp điện Xóm Giữa, giá phân tháng này) đều đang hoặc sắp áp dụng. 12 bài kể chuyện có 4–8 đoạn với tiêu đề phụ và danh sách. Mỗi bài có ảnh bìa riêng, 16 ảnh trong số đó mới tạo cho tin (ảnh `news-*`, theo quy trình ảnh §8 của kế hoạch thiết kế); không bìa nào lặp.
+
+Thân bài vẫn là văn bản thuần. Quy ước nhẹ để dựng cấu trúc: dòng bắt đầu bằng `## ` là tiêu đề phụ, `- ` là mục danh sách, `> ` là trích dẫn; giao diện sẽ dựng chúng thành thẻ an toàn (xem phần giao diện tin sau). Đoạn đầu mỗi bài dưới 175 ký tự vì phần trích của API cắt 180 ký tự đầu. Không dùng tên tổ chức hay người có thật. Hàm [news-seed.ts](../../apps/api/src/database/seed/news-seed.ts) cập nhật bài theo khóa, giữ UUID, xóa bài seed cũ không còn và không động tới bài do quản trị viên tạo.
+
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
 Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục tin và nhãn minh họa đã cập nhật ở lát 6.

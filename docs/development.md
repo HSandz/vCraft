@@ -285,6 +285,12 @@ Lighthouse mobile/LCP/CLS để lát 7, chưa chạy hoặc tuyên bố đạt �
 
 Sao lưu CSDL phát triển và thư mục `uploads/` rồi chạy `npm run db:seed -- --enrich-demo`. Marker `demo-redesign-content-v5` áp dụng nội dung một lần. Trong lượt chuyển đổi, dấu ảnh từ bản trước và dấu bản ghi mới xác định sản phẩm seed thuộc tài khoản có tên miền `@demo.vbloom.example`. Một số slug và mã QR của dữ liệu trình diễn đổi. Lô có ghi chép do người dùng tạo giữ nguyên. Kiểm kê dữ liệu sau khi nạp qua `/api/home`, `/api/products`, `/api/artisans`, `/api/trace/:code` và `/api/news`.
 
+### Cập nhật dữ liệu seed v6 (vòng sửa 4)
+
+Sao lưu CSDL và `uploads/` (`docker exec vcraft-db-1 pg_dump -U vcraft -Fc vcraft > sao-luu.dump`, rồi nén `uploads/`), rồi chạy `npm run db:seed -- --enrich-demo`. Marker `demo-redesign-content-v6` áp dụng một lần: địa chỉ, ghim, giờ đón khách, câu chuyện, ảnh vườn, số sản phẩm mỗi vườn (8–12, bổ sung hoặc dọn theo bảng), giá theo loài và bộ 46 tin tức. Lô có mốc do người dùng ghi, sản phẩm liên quan đơn hàng và ảnh do người dùng tải không bị động tới; không mốc nào sau hôm nay. Muốn nạp lại sau khi sửa bảng nội dung, xóa dòng marker `demo-redesign-content-v6` trong `application_metadata` rồi chạy lại lệnh (cập nhật tại chỗ, giữ UUID).
+
+Ảnh bìa tin mới sinh bằng model `cx/gpt-image-2.6-sunburst` qua 9Router: `python scripts/generate_demo_images.py --only news- --workers 2` (cần Pillow và `NINEROUTER_URL`, `NINEROUTER_API_KEY` trong môi trường), rồi `python scripts/verify_demo_images.py --write-credits`. Bộ ảnh hiện có 191 ảnh (175 trước đó và 16 ảnh tin).
+
 ### Bổ sung bản ảnh 960 px
 
 Chạy riêng `npm run db:seed -- --backfill-media` sau khi cập nhật backend. Lệnh đọc ID ảnh trong CSDL, bỏ ảnh đã có bản vừa và sinh WebP tối đa 960 px từ bản lớn. Lệnh báo số ảnh đã bổ sung và số ảnh thiếu tệp lớn. Có thể chạy lại sau khi khôi phục tệp còn thiếu.

@@ -79,3 +79,9 @@ Seed v5 cập nhật câu chuyện, lịch theo từng ngày và lý do tạm ng
 Ảnh khu trồng trên hồ sơ chi tiết có thể chọn `medium` hoặc `large` theo khung. Thẻ nhà vườn chỉ chọn bản nhỏ hoặc vừa.
 
 Danh sách nhà vườn dùng ô tìm và nút “Lọc” trên cùng hàng ở điện thoại. Dải loại hoa nằm bên dưới. Sheet cho chọn loại hoa chính và xóa bộ lọc, đồng bộ với tham số `phan-loai`. Ô tìm, lựa chọn và thông báo lỗi dùng kiểu điều khiển chung.
+
+### Hồ sơ seed vòng sửa 4 (TK-25)
+
+Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà vườn: địa chỉ, ghim, số sản phẩm cần giữ (8–12), giờ đón khách, hoạt động (1–3 trong năm hoạt động có sẵn), phí và câu chuyện 3–5 câu bằng giọng người trồng kể. Sau câu trích đầu trang, giao diện đọc phần còn lại như trước.
+
+Ảnh vườn có năm ảnh lấy từ chính hoa của vườn (ảnh luống rồi các giống hoa cùng loại). Vườn cùng loại hoa xoay danh sách để ảnh đầu khác nhau, nên không hai vườn dùng chung ảnh bìa. Tổ chức cấp chứng nhận trong dữ liệu bịa đổi sang tên không trùng cơ quan có thật. Kết quả: 14 vườn công khai có 8–12 sản phẩm (8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12), mỗi vườn năm ảnh vườn.

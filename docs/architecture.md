@@ -382,7 +382,7 @@ Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](.
 
 Theo yêu cầu bổ sung demo ngày 15/11/2026, công cụ seed thêm sáu nhà vườn, 144 sản phẩm, 20 tin và 12 tình huống báo giá/đơn, cùng 128 ảnh `cx/gpt-image-2.6-sunburst`. Chỉ công cụ seed/nội dung thay đổi; controller, service nghiệp vụ và schema giữ nguyên. Bộ ảnh được commit dưới dạng JPEG kèm prompt/hash/pixel/CC0; CI chỉ đọc file, không cần 9Router. Khi phục vụ, vẫn qua media API cùng origin và các giới hạn 480/1.600 px. Lệnh bổ sung không reset dữ liệu; chọn đối tượng seed, giữ ảnh do người dùng tải và UUID nguồn đã đúng. Xem [development](development.md#bổ-sung-demo-và-tái-tạo-ảnh) để chạy và hiểu giới hạn giao dịch/ổ đĩa.
 
-Bộ nguồn thiết kế lại hiện có 175 ảnh (100,2 MiB JPEG): 156 seed và 19 nhận diện/tĩnh vật. Avatar dùng đôi tay theo loài, mốc nụ/thu hoạch chọn ảnh đúng loài. Marker nội dung v2 đổi tên theo tháng và mô tả riêng từng mốc; giữ slug, UUID, mã lô và QR. Lịch ghé vườn có giờ ban ngày/ngày nghỉ; không thêm khoảng nghỉ trưa vì hợp đồng chỉ hỗ trợ một khoảng/ngày. Bộ ảnh qua kiểm hash/pixel/nguồn, CC0 và duyệt thủ công; không là bằng chứng canh tác thật.
+Bộ nguồn thiết kế lại hiện có 191 ảnh (108,3 MiB JPEG): 172 seed (gồm 16 ảnh bìa tin `news-*` thêm ở vòng sửa 4) và 19 nhận diện/tĩnh vật. Avatar dùng đôi tay theo loài, mốc nụ/thu hoạch chọn ảnh đúng loài. Marker nội dung v2 đổi tên theo tháng và mô tả riêng từng mốc; giữ slug, UUID, mã lô và QR. Lịch ghé vườn có giờ ban ngày/ngày nghỉ; không thêm khoảng nghỉ trưa vì hợp đồng chỉ hỗ trợ một khoảng/ngày. Bộ ảnh qua kiểm hash/pixel/nguồn, CC0 và duyệt thủ công; không là bằng chứng canh tác thật.
 
 ### Ranh giới dữ liệu hai trang chữ ký
 

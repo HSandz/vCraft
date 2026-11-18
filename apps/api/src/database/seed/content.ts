@@ -50,14 +50,14 @@ export const ARTISANS: ArtisanSeed[] = [
     certificates: [
       {
         name: 'Chứng nhận VietGAP hoa cúc',
-        issuer: 'Chi cục Trồng trọt và Bảo vệ thực vật Hà Nội',
+        issuer: 'Nhóm đánh giá canh tác sạch Tây Tựu',
         daysAgo: 400,
         expiresInDays: 300,
         verified: true,
       },
       {
         name: 'Giấy xác nhận thành viên hợp tác xã',
-        issuer: 'HTX Hoa Tây Tựu',
+        issuer: 'Tổ hợp tác trồng hoa Xóm Giữa',
         daysAgo: 900,
         expiresInDays: null,
         verified: false,
@@ -85,7 +85,7 @@ export const ARTISANS: ArtisanSeed[] = [
     certificates: [
       {
         name: 'Chứng nhận VietGAP hoa hồng',
-        issuer: 'Chi cục Trồng trọt và Bảo vệ thực vật Hà Nội',
+        issuer: 'Nhóm đánh giá canh tác sạch Tây Tựu',
         daysAgo: 700,
         expiresInDays: -20,
         verified: true,

@@ -62,6 +62,14 @@ Tiêu đề thẻ trình duyệt là “Bản đồ làng hoa · vBloom”.
 
 ### Địa danh và vị trí seed vòng sửa 3
 
-Giữ tên địa danh và tọa độ có sẵn trong seed khi các truy vấn kiểm chứng không thành công. Thôn Tây Tựu, Thôn Thượng, Xóm Hạ, Xóm Giữa và các ghim hiện tại **cần xác minh vị trí** trước khi dùng làm chỉ đường. Đã thử [Nominatim](https://nominatim.openstreetmap.org/ui/search.html?q=T%C3%A2y+T%E1%BB%B1u%2C+H%C3%A0+N%E1%BB%99i), [Overpass](https://overpass-api.de/) và [API OpenStreetMap](https://www.openstreetmap.org/api/0.6/map?bbox=105.72,21.05,105.73,21.06).
+Đã thay bằng quyết định TK-25 ở mục dưới; không còn bước đối chiếu OpenStreetMap cho địa danh và ghim.
+
+### Địa chỉ và ghim seed vòng sửa 4 (TK-25)
+
+Dữ liệu bịa nhưng đọc như một ngôi làng thật, không cần tồn tại ngoài đời. Mọi nhà vườn có địa chỉ cùng kiểu “Ngõ 18, Xóm Giữa, phường Tây Tựu, Hà Nội” (có thể thêm “Số …” hoặc “ngách …”), lấy từ bốn xóm bịa là Giữa, Đồng, Bãi, Mới. Không còn dòng “Phường Tây Tựu, Hà Nội” trơn. Bảng nằm ở [village.ts](../../apps/api/src/database/seed/village.ts).
+
+Ghim đặt rải không đều trong vùng ruộng khoảng 1,5 km × 1 km quanh tâm phường (vĩ độ 21,0655–21,0745; kinh độ 105,7228–105,7372), dồn nhẹ theo xóm: khoảng cách gần nhất giữa hai ghim là khoảng 160 m, không xếp vòng hay lưới. Kiểm thử [demo-enrichment.test.mjs](../../tests/integration/demo-enrichment.test.mjs) kiểm kiểu địa chỉ, khung vùng, khoảng cách tối thiểu 40 m và độ lệch bán kính. Tâm bản đồ vẫn là `VILLAGE_CENTER` của API.
+
+Giờ đón khách seed khác nhau theo vườn (vườn chỉ mở buổi chiều tối để xem đèn ruộng cúc, vườn mở từ 05:30, vườn nghỉ thứ Hai, thứ Ba hoặc thứ Tư). Mỗi ngày vẫn một khoảng giờ vì lược đồ chưa hỗ trợ tách ca. Chỉ một vườn tạm ngưng và một vườn không đón khách; trạng thái “đã đóng cửa” ở thời điểm kiểm thử đến từ đồng hồ (giờ đóng cửa 16:00–16:30 và đồng hồ cố định 17:00 giờ Việt Nam), không từ lịch bất thường.
 
 Điều khiển bản đồ dùng select gốc để chọn loại hoa và checkbox hiển thị kiểu công tắc cho “Chỉ hiện vườn đang mở cửa”. Cả hai cập nhật URL như trước. Công tắc nhận phím Space và được đọc với tên cùng trạng thái.

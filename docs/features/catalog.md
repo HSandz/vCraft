@@ -128,3 +128,9 @@ Trang chủ đặt số `fieldStatus` vào ba thẻ liên kết, kèm biểu tư
 Mỗi dòng là một điểm dừng bàn phím và đọc tên hoa cùng khoảng tháng. Liên kết `/hoa?loai=<slug>` dùng cùng bộ lọc API như `phan-loai`. Danh mục vẫn nhận URL `phan-loai` và các tham số đã có.
 
 Bản production ưu tiên ảnh mở đầu và tải trước nguồn phù hợp với độ rộng. Danh mục ưu tiên ảnh sản phẩm đầu tiên trong kết quả. [Kết quả đo](../frontend-redesign-fixes.md#vòng-sửa-3-18112026) dùng Lighthouse cấu hình điện thoại.
+
+### Giá và trang chủ seed vòng sửa 4 (TK-25, TK-28)
+
+Giá tham khảo theo **loài hoa**, không theo dạng bán. [village.ts](../../apps/api/src/database/seed/village.ts) giữ ba bảng khoảng giá (một cành, một chậu, một cây giống) cho mười một loại; mỗi giống nằm ở một vị trí riêng trong khoảng, bó và chậu tính từ giá cành và số cành mỗi bó. Cành ly khoảng 26.000–29.500 đ, cúc 3.500–6.500 đ, hồng 6.500–12.500 đ, họa mi 2.500–3.500 đ; cây giống và chậu có khoảng riêng. Kiểm thử đối chiếu từng giá với bảng và so trung vị giữa các loài.
+
+`GET /api/home` chọn ba lứa nổi bật như TK-10 nhưng chỉ trong số lứa đã bắt đầu và chưa có ngày thu hoặc ngày thu không sớm hơn 30 ngày trước (TK-28), nên dải “Theo một lứa hoa” không còn lô thu từ nhiều tháng trước. Vẫn luôn thay một lứa bằng lứa đang lớn hoặc sắp thu khi bộ ba chưa có lứa nào như vậy. Cấu trúc phản hồi không đổi. Kiểm thử [home-season.test.mjs](../../tests/integration/home-season.test.mjs) đặt lứa thu 31 ngày (loại), 30 ngày (còn) và kiểm khi sang ngày hôm sau.

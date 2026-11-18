@@ -10,7 +10,6 @@ import { ArtisansService } from '../../modules/artisans/artisans.service.js';
 import { slugify } from '../../modules/artisans/profile-rules.js';
 import { FlowerCategory, Product } from '../../modules/catalog/catalog.entities.js';
 import type { ProductForm } from '../../modules/catalog/catalog.entities.js';
-import { NewsPost } from '../../modules/community/news.entity.js';
 import { AllocationBatch } from '../../modules/orders/order.entities.js';
 import { ImageStore } from '../../modules/media/image-store.js';
 import { MediaFile } from '../../modules/media/media.entity.js';
@@ -20,27 +19,22 @@ import type { BatchStatus } from '../../modules/traceability/traceability.entiti
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { CATEGORY_NAMES } from './base.js';
 import { ARTISANS, NEWS_SEED } from './content.js';
+import { seedNews } from './news-seed.js';
+import { growerFor, referencePrice, visitWeek, WORKFLOW_ADDRESSES } from './village.js';
 import {
   CARE_NOTES,
   EXTRA_ARTISANS,
-  EXTRA_NEWS,
   SEASONS,
   STAGE_NOTES,
   GARDEN_QUOTES,
 } from './enrichment-content.js';
 import { DemoImages } from './generated-assets.js';
 import { uniqueDemoProductSpec } from './product-spec.js';
-import {
-  newsBody,
-  originalNewsTitles,
-  profileStory,
-  scheduleFor,
-  seedSale,
-} from './public-content.js';
+import { originalNewsTitles, profileStory, scheduleFor, seedSale } from './public-content.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
-const CONTENT_MARKER = 'demo-redesign-content-v5';
+const CONTENT_MARKER = 'demo-redesign-content-v6';
 const STAGE_OFFSETS = [0, 3, 18, 40, 65, 73, 78] as const;
 const CATEGORY_KEYS = [
   'cuc',
@@ -369,16 +363,36 @@ ${profileStory(seed.story)}`;
           ? 'Xin phép trước khi vào luống hoặc chụp ảnh.'
           : null;
       }
+      // TK-25: địa chỉ, ghim, giờ đón khách và câu chuyện theo bảng làng hoa.
+      const village = growerFor(profile.slug);
+      if (village) {
+        const paused = village.visit === 'paused';
+        profile.address = village.address;
+        profile.lat = village.lat;
+        profile.lng = village.lng;
+        profile.story = `${GARDEN_QUOTES[cat]}\n\n${village.story}`;
+        profile.visitEnabled = village.visit !== 'none';
+        profile.visitPaused = paused;
+        profile.visitSchedule = village.week ? visitWeek(village.week) : null;
+        profile.visitActivities = village.activities;
+        profile.visitFee = village.fee;
+        profile.visitNotes = village.notes;
+        profile.visitPausedReason = paused ? 'Tạm nghỉ đón khách, đang làm đất vụ mới' : null;
+        profile.visitReopenOn = paused ? addDays(today, 7) : null;
+      }
       profile.note = null;
       await profiles.save(profile);
     }
-    const flower = images.forCategory(cat, 'flower')[0]!;
+    // Ảnh vườn: ít nhất bốn ảnh từ chính hoa của vườn, ảnh đầu khác nhau giữa các vườn cùng loại.
+    const sameCategory = demoProfiles
+      .filter((other) => other.mainCategoryId === profile.mainCategoryId)
+      .sort((a, b) => a.slug.localeCompare(b.slug));
+    const pool = [...images.forCategory(cat, 'garden'), ...images.forCategory(cat, 'flower')];
+    const shift = (sameCategory.findIndex((other) => other.id === profile.id) * 3) % pool.length;
     await images.replace(
       'artisan-garden',
       profile.id,
-      profile.slug === 'hong-som-co-lien'
-        ? [flower]
-        : [images.forCategory(cat, 'garden')[0]!, flower],
+      Array.from({ length: Math.min(5, pool.length) }, (_, i) => pool[(shift + i) % pool.length]!),
     );
     // Giữ nguyên minh chứng và chứng nhận của hồ sơ cũ; AI không dùng làm bằng chứng.
     if (profile.note?.includes('AI Sunburst')) {
@@ -392,6 +406,55 @@ ${profileStory(seed.story)}`;
     await app.get(ArtisansService).refreshReadiness(profile.id);
   }
 
+  if (updateContent) {
+    // TK-25: tên cơ quan có thật không được dùng làm đơn vị cấp chứng nhận trong dữ liệu bịa.
+    await database.query(
+      `UPDATE certificates SET issuer = 'Nhóm đánh giá canh tác sạch Tây Tựu' WHERE issuer LIKE 'Chi cục%'`,
+    );
+    await database.query(
+      `UPDATE certificates SET issuer = 'Tổ hợp tác trồng hoa Xóm Giữa' WHERE issuer LIKE 'HTX%'`,
+    );
+    // Mỗi vườn có số sản phẩm riêng (8–12): bổ sung nếu đang ít hơn chỉ tiêu.
+    const forms: ProductForm[] = ['cut', 'arrangement', 'cut', 'pot', 'cut'];
+    for (const profile of demoProfiles) {
+      const target = growerFor(profile.slug)?.products;
+      if (!target) continue;
+      const owned = await products.findBy({ artisanId: profile.id, status: 'visible' });
+      const marked = new Set(
+        (await metadata.findBy({ key: In(owned.map(({ id }) => `seed:product:${id}`)) })).map(
+          ({ key }) => key.split(':').at(-1),
+        ),
+      );
+      const stock = owned.filter(({ id }) => marked.has(id));
+      for (let n = stock.length; n < target; n++) {
+        const form = forms[n % forms.length]!;
+        const slug = `${profile.slug}-bo-sung-${n + 1}`;
+        const product =
+          (await products.findOneBy({ slug })) ??
+          (await products.save(
+            products.create({
+              artisanId: profile.id,
+              slug,
+              name: `${profile.name} bổ sung ${n + 1}`,
+              categoryId: profile.mainCategoryId,
+              form,
+              description: CARE_NOTES[categoryIndex.get(profile.mainCategoryId)!]!,
+              unit: form === 'cut' ? 'canh' : form === 'arrangement' ? 'bo' : 'chau',
+              bundleSize: form === 'arrangement' ? 10 : null,
+              specNote: null,
+              referencePrice: 10000,
+              priceUpdatedAt: now,
+              minWholesaleQty: form === 'cut' ? 200 : 10,
+              seasonMonths: productSeasonMonths(categoryIndex.get(profile.mainCategoryId)!, slug),
+              status: 'visible',
+              createdAt: new Date(now.getTime() - n * 3_600_000),
+              featured: false,
+            }),
+          ));
+        await metadata.save({ key: `seed:product:${product.id}`, value: '1' });
+      }
+    }
+  }
   const candidates = await products.find({
     where: { artisanId: In(demoProfiles.map((p) => p.id)) },
   });
@@ -449,6 +512,8 @@ ${profileStory(seed.story)}`;
       ),
     );
     if (updateContent) {
+      const target = growerFor(profile.slug)?.products ?? 11;
+      const mainWanted = Math.ceil(target * 0.82);
       const ranked = [...stock].sort(
         (a, b) =>
           Number(b.status === 'visible') - Number(a.status === 'visible') ||
@@ -457,11 +522,12 @@ ${profileStory(seed.story)}`;
           a.slug.localeCompare(b.slug, 'vi'),
       );
       for (const product of ranked.filter((p) => p.categoryId === profile.mainCategoryId)) {
-        if ([...keep].filter((p) => p.categoryId === profile.mainCategoryId).length >= 9) break;
+        if ([...keep].filter((p) => p.categoryId === profile.mainCategoryId).length >= mainWanted)
+          break;
         keep.add(product);
       }
       for (const product of ranked) {
-        if (keep.size >= 11) break;
+        if (keep.size >= target) break;
         if (product.status === 'visible') keep.add(product);
       }
       for (const product of stock) {
@@ -508,6 +574,16 @@ ${profileStory(seed.story)}`;
           ? { name: 'Cúc pha lê vàng cắt cành', specNote: 'Cành dài 60–70 cm', bundleSize: null }
           : uniqueDemoProductSpec(base, sale, usedNames, hashInt(oldSlug));
         Object.assign(product, sale, spec);
+        // TK-25: giá theo loài hoa (không theo dạng bán); mỗi giống một vị trí riêng trong khoảng giá.
+        const spread =
+          0.7 * ((hashInt(`price:${flower.title}`) % 1000) / 1000) +
+          0.3 * ((hashInt(`price:${product.id}`) % 1000) / 1000);
+        product.referencePrice = referencePrice({
+          category: cat,
+          form: product.form,
+          bundleSize: product.bundleSize,
+          spread,
+        });
         product.description =
           product.form === 'seedling'
             ? 'Cây con trong bầu hoặc khay. Giữ ẩm giá thể sau khi nhận cây.'
@@ -807,73 +883,20 @@ ${profileStory(seed.story)}`;
   }
   log(`Đã bổ sung nhật ký và ảnh công đoạn cho ${demoBatches.length} lô`);
 
-  const news = database.getRepository(NewsPost);
-  const admin = await accounts.findOneByOrFail({ role: 'admin' });
-  {
-    const dayMs = 86_400_000;
-    for (const [index, [title, category, scope, imageId, body]] of EXTRA_NEWS.entries()) {
-      const base = slugify(title);
-      const marker = await metadata.findOneBy({ key: `seed:news:${base}` });
-      let post = marker && (await news.findOneBy({ id: marker.value }));
-      post ??= await news.findOneBy({ slug: `demo-${base}`, title, authorId: admin.id });
-      if (!updateContent) {
-        if (post) await images.replace('news', post.id, [images.forNews(imageId)]);
-        continue;
-      }
-      if (!post) {
-        let slug = base;
-        for (let n = 2; await news.existsBy({ slug }); n++) slug = `${base}-${n}`;
-        post = news.create({
-          slug,
-          title,
-          category,
-          scope,
-          status: 'published',
-          authorId: admin.id,
-        });
-      } else if (post.slug === `demo-${base}` && !(await news.existsBy({ slug: base }))) {
-        post.slug = base;
-      }
-      post.body = newsBody(title, body);
-      post.pinned = index === 0;
-      post.publishedAt = new Date(now.getTime() - index * 2.35 * dayMs);
-      await database.transaction(async (manager) => {
-        await manager.save(NewsPost, post);
-        await manager.save(ApplicationMetadata, { key: `seed:news:${base}`, value: post.id });
-      });
-      await images.replace('news', post.id, [images.forNews(imageId)]);
-    }
-    const originals = [
-      'stage-lights',
-      'stage-feeding',
-      'scene-net-house',
-      'stage-inspection',
-      'scene-night-market',
-      'stage-watering',
-    ];
-    for (const [index, item] of NEWS_SEED.entries()) {
-      const title = originalNewsTitles[item.title] ?? item.title;
-      const post = await news.findOneBy([
-        { slug: slugify(item.title), authorId: admin.id },
-        { slug: slugify(title), authorId: admin.id },
-      ]);
-      if (!post) continue;
-      if (!updateContent) {
-        await images.replace('news', post.id, [images.byId(originals[index]!)]);
-        continue;
-      }
-      if (title !== post.title && !(await news.existsBy({ slug: slugify(title) }))) {
-        post.title = title;
-        post.slug = slugify(title);
-      }
-      post.body = newsBody(item.title, item.body);
-      post.pinned = false;
-      post.publishedAt = new Date(now.getTime() - (50 + index) * dayMs);
-      await news.save(post);
-      await images.replace('news', post.id, [images.byId(originals[index]!)]);
-    }
+  if (updateContent) {
+    const originalSlugs = NEWS_SEED.flatMap((item) => [
+      slugify(item.title),
+      slugify(originalNewsTitles[item.title] ?? item.title),
+    ]);
+    const total = await seedNews(app, images, now, today, originalSlugs);
+    log(`Đã nạp ${total} tin tức làng hoa`);
   }
   if (firstRun) await enrichTransactions(app);
+  if (updateContent) {
+    for (const [slug, address] of Object.entries(WORKFLOW_ADDRESSES)) {
+      await profiles.update({ slug }, { address });
+    }
+  }
   await metadata.save({ key: CONTENT_MARKER, value: '1' });
   await metadata.save({
     key: MARKER,

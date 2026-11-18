@@ -1398,5 +1398,133 @@
     "width": 1536,
     "height": 1024,
     "set": "seed"
+  },
+  {
+    "id": "news-pump",
+    "title": "Máy bơm nước ở đầu ruộng hoa",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-dark-rows",
+    "title": "Ruộng cúc lúc mất điện",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-sacks",
+    "title": "Bao phân và giá thể trong kho",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-cold-covers",
+    "title": "Che phủ luống ngày rét",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-rain-net-house",
+    "title": "Nhà lưới sau cơn mưa",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-shade-seedlings",
+    "title": "Lưới che nắng cho cây giống",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-leaf-spot",
+    "title": "Lá cúc bị đốm",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-sticky-traps",
+    "title": "Bẫy dính vàng giữa luống",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-sprayer",
+    "title": "Bình phun và đồ bảo hộ",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-kraft-rolls",
+    "title": "Cuộn giấy kraft và dây buộc",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-seed-trays",
+    "title": "Khay ươm xếp chồng",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-village-lane",
+    "title": "Lối nhỏ trong làng sáng sớm",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-mesh-repair",
+    "title": "Vá lưới nhà lưới",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-weighing",
+    "title": "Cân bó hoa trước khi giao",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-water-channel",
+    "title": "Rãnh nước giữa các luống",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "news-soil-test",
+    "title": "Nắm đất sau khi làm luống",
+    "role": "scene",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
   }
 ]
