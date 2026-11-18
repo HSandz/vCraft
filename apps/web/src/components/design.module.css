@@ -305,7 +305,7 @@
 }
 .sm {
   --stamp-size: 104px;
-  padding: 10px 6px;
+  padding: 10px 8px;
   outline-offset: -5px;
   font-size: 10.5px;
   gap: 2px;
@@ -314,18 +314,19 @@
   inset: -4px;
 }
 .sm strong {
-  font-size: 10.5px;
+  font-size: 9px;
+  letter-spacing: -0.025em;
   line-height: 1.2;
 }
 @media (max-width: 767px) {
   .sm {
     --stamp-size: 88px;
-    padding: 8px 4px;
+    padding: 8px 8px;
     outline-offset: -4px;
     font-size: 9.5px;
   }
   .sm strong {
-    font-size: 9.5px;
+    font-size: 8px;
   }
 }
 .lg,

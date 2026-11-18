@@ -27,7 +27,7 @@ REQUIRED = (
     "apps/web/README.md", "apps/api/README.md", "tests/README.md",
     ".github/workflows/ci.yml",
 )
-IGNORED = {".git", "node_modules", ".venv", "venv", "dist", "build", ".next", "__pycache__"}
+IGNORED = {".git", ".history", "node_modules", ".venv", "venv", "dist", "build", ".next", "__pycache__"}
 SOURCE_SUFFIXES = {
     ".py", ".js", ".jsx", ".ts", ".tsx", ".css", ".scss", ".vue", ".svelte",
     ".html", ".sql", ".json", ".yml", ".yaml", ".toml", ".sh", ".java", ".cs",

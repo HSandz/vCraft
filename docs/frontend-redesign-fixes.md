@@ -281,3 +281,6 @@ Nâng marker lên `demo-redesign-content-v4` và sao lưu CSDL cùng `uploads/` 
 
 
 **Bước 1 đã triển khai.** Sao lưu PostgreSQL và `uploads/` trước khi nạp v4. Kết quả API trước/sau và điểm tiếp tục nằm ở [theo dõi triển khai](frontend-redesign.md#theo-dõi-triển-khai).
+
+
+**Bước 2 đã triển khai.** Tem chồng khoảng nửa đường kính lên góc ảnh, tiêu đề cách ảnh 12 px. Trang lô lấy ngày mốc gần nhất và đặt một thước ngày chung trong nhật ký. E2E kiểm thứ tự tiêu đề, thước, chương đầu và chiều cuộn ngang trên mobile. Kiểm tra repo và 14 unittest Python qua, giữ `.history/` trên đĩa. Ba lượt Playwright đầy đủ trên bản cuối đều qua 50/50. F-10 chưa tái hiện nên chưa xác định được nguyên nhân lượt lỗi ban đầu.

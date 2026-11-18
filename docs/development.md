@@ -177,6 +177,8 @@ Docs sau tác vụ là giải thích phiên bản hiện tại cho người đ�
 
 ## Kiểm tra đang chạy được
 
+Git và `python scripts/check_repository.py` bỏ qua `.history/`, thư mục Local History của VS Code. Các bản đã lưu tại đó vẫn ở trên đĩa.
+
 Chạy từ gốc repo:
 
 ```bash

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { getTrace, type Trace } from './api';
@@ -10,23 +10,6 @@ import { date, unitName } from '../../lib/format';
 import { isLotOngoing, lotLeadSentence, lotPhase, vnToday } from './lot-phase';
 import { dayLabel, dayNumber } from './timeline';
 import styles from './lot.module.css';
-
-function subscribeDesktopRuler(onStoreChange: () => void) {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
-  const mq = window.matchMedia('(min-width: 1024px)');
-  mq.addEventListener('change', onStoreChange);
-  return () => mq.removeEventListener('change', onStoreChange);
-}
-
-function getDesktopRulerSnapshot() {
-  return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-    ? window.matchMedia('(min-width: 1024px)').matches
-    : true;
-}
-
-function useDesktopRuler() {
-  return useSyncExternalStore(subscribeDesktopRuler, getDesktopRulerSnapshot, () => true);
-}
 
 export function TracePage() {
   const { code = '' } = useParams();
@@ -55,7 +38,6 @@ function LotContent({ trace: t }: { trace: Trace }) {
   const currentActiveId = t.milestones.some((m) => m.id === activeId)
     ? activeId
     : (t.milestones[0]?.id ?? null);
-  const isDesktop = useDesktopRuler();
   const lastPhoto =
     [...t.milestones].reverse().find((m) => m.images.length)?.images[0] ?? t.product.image;
 
@@ -121,7 +103,6 @@ function LotContent({ trace: t }: { trace: Trace }) {
           <p className={styles.disclaimer}>Ảnh minh họa AI</p>
         )}
       </header>
-      {!isDesktop && <DayRuler trace={t} activeId={currentActiveId} onSelect={setActiveId} />}
       <div className={styles.wrap}>
         {t.artisan.suspended && (
           <p className={styles.warning}>
@@ -164,8 +145,12 @@ function LotContent({ trace: t }: { trace: Trace }) {
                 </dd>
               </>
             )}
-            <dt>Cập nhật gần nhất</dt>
-            <dd>{date(t.updatedAt)}</dd>
+            {t.milestones.length > 0 && (
+              <>
+                <dt>Mốc gần nhất</dt>
+                <dd>{date(t.milestones.at(-1)!.doneOn)}</dd>
+              </>
+            )}
             {t.closedAt && (
               <>
                 <dt>Đóng lô</dt>
@@ -176,7 +161,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
         </section>
         <section className={styles.journal} aria-labelledby="journal-title">
           <h2 id="journal-title">Nhật ký từ ngày đầu tiên</h2>
-          {isDesktop && <DayRuler trace={t} activeId={currentActiveId} onSelect={setActiveId} />}
+          <DayRuler trace={t} activeId={currentActiveId} onSelect={setActiveId} />
           {t.milestones.length ? (
             <ol className={styles.chapters}>
               {t.milestones.map((m) => {
