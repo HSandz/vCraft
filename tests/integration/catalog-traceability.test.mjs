@@ -192,9 +192,14 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect(one.status).toBe(201);
     const view = one.body.saved[0];
     const thumb = await new Client(ctx.url).get(view.thumb);
+    const medium = await new Client(ctx.url).get(view.medium);
     const large = await new Client(ctx.url).get(view.large);
     const thumbMeta = await sharp(thumb.body).metadata();
+    const mediumMeta = await sharp(medium.body).metadata();
     const largeMeta = await sharp(large.body).metadata();
+    expect(medium.status).toBe(200);
+    expect(mediumMeta.format).toBe('webp');
+    expect(Math.max(mediumMeta.width, mediumMeta.height)).toBe(960);
     expect(Math.max(thumbMeta.width, thumbMeta.height)).toBeLessThanOrEqual(480);
     expect(thumb.body.length).toBeLessThanOrEqual(100 * 1024);
     expect(Math.max(largeMeta.width, largeMeta.height)).toBeLessThanOrEqual(1600);

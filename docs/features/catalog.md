@@ -110,3 +110,7 @@ Truy vấn trang chủ giữ ứng viên đã công bố thuộc nhóm cắt cà
 ### Danh mục seed vòng sửa 3
 
 Seed v5 chọn 8–12 quy cách ở mỗi nhà vườn và ưu tiên loại hoa chính. Mỗi quy cách có giá và đơn vị riêng. Sản phẩm dư được dọn cùng lô và ảnh seed, ngoại trừ bản ghi liên quan đơn hàng, lô do người dùng tạo, lô có ghi chép người dùng hoặc ảnh do người dùng tải. Phản hồi `GET /api/products` giữ cấu trúc hiện có. Đơn vị `cay` dùng cho giá cây giống trong dữ liệu seed.
+
+### Cỡ ảnh theo khung đọc
+
+Lưới hoa và thẻ trang chủ nhận URL `medium` từ đối tượng ảnh. `Photo` cho trình duyệt chọn giữa bản 480 và 960 px theo bề rộng và mật độ điểm ảnh. Banner cúc lấy vùng bông cao hơn trong ảnh gốc. Ảnh chi tiết có thể chọn bản lớn hơn.

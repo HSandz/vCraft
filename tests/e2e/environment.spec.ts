@@ -121,7 +121,7 @@ test('KB-02 phần đọc: đổi lô giữ nhật ký riêng và URL QR mở tr
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceA.name);
 });
 
-test('lọc, phân trang và nút lùi không tải lại tài liệu; danh sách chỉ tải thumb', async ({
+test('lọc, phân trang và nút lùi không tải lại tài liệu; danh sách không tải bản large', async ({
   page,
 }) => {
   const large: string[] = [];

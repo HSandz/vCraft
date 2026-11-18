@@ -99,3 +99,7 @@ Tiêu đề thẻ trình duyệt theo tên lứa hoặc lỗi truy xuất. Tem l
 ### Mã lô seed vòng sửa 3
 
 Seed v5 dùng mã `TT-YYMM-NNNN` với `YYMM` theo ngày bắt đầu. Seed kiểm tra mã đã dùng trong CSDL trước khi lưu. API tạo lô tiếp tục tự chọn hậu tố số chưa dùng, CSDL giữ ràng buộc duy nhất cho cả hai nguồn. Lô có mốc do người dùng ghi giữ nguyên kể cả khi có mã cũ. Ô tra cứu tiếp tục nhận tiền tố cũ `TT-DEMO-` nếu vẫn có bản ghi tương ứng.
+
+### Ảnh đầu trang lô
+
+Trình duyệt ưu tiên ảnh của mốc gần nhất. Trên điện thoại, tệp lớn nhất được chọn là `medium` và chiều cao khung ảnh được giới hạn. Nhật ký dưới ảnh đầu chọn theo khung của từng mốc.

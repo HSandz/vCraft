@@ -284,7 +284,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     // Không còn tệp ảnh mồ côi trên đĩa sau khi xóa mốc tương lai.
     const mediaCount = Number((await database.query('SELECT count(*) FROM media_files'))[0].count);
     const diskFiles = await readdir(directory);
-    expect(diskFiles.length).toBe(mediaCount * 2);
+    expect(diskFiles.length).toBe(mediaCount * 3);
 
     // D-3 & B-1: mùa hoa rõ trên /api/home, ba số fieldStatus > 0, tin đèn nụ cúc.
     const home = await (await fetch(`${url}/api/home`)).json();

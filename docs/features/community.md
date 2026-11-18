@@ -59,3 +59,7 @@ Tiêu đề thẻ trình duyệt là “Chuyện làng hoa” ở danh sách và
 ### Tin seed vòng sửa 3
 
 Seed trải ngày đăng trong tám tuần, giữ trạng thái công khai hoặc nội bộ và bổ sung hai tin công khai cho mỗi chuyên mục giá vật tư và điện nước. Bài ghi tên Ban quản lý làng hoa Tây Tựu trên trang chi tiết. Bài về điện, nước và hỗ trợ mô tả việc chuẩn bị của nhà vườn bằng nội dung hư cấu. Seed đổi slug tin cũ lấy tên bài, giữ trường đọc hiện có.
+
+### Cỡ ảnh tin
+
+Tin mở đầu trang chủ và danh sách tin dùng bản vừa khi độ rộng yêu cầu vượt bản thu nhỏ. Khung lead có giới hạn rộng để ảnh dọc vẫn đủ pixel. Trang chi tiết cân nhắc bản lớn theo khung đọc.

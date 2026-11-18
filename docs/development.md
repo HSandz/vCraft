@@ -274,3 +274,7 @@ Lighthouse mobile/LCP/CLS để lát 7, chưa chạy hoặc tuyên bố đạt �
 ### Cập nhật dữ liệu seed v5
 
 Sao lưu CSDL phát triển và thư mục `uploads/` rồi chạy `npm run db:seed -- --enrich-demo`. Marker `demo-redesign-content-v5` áp dụng nội dung một lần. Trong lượt chuyển đổi, dấu ảnh từ bản trước và dấu bản ghi mới xác định sản phẩm seed thuộc tài khoản có tên miền `@demo.vbloom.example`. Một số slug và mã QR của dữ liệu trình diễn đổi. Lô có ghi chép do người dùng tạo giữ nguyên. Kiểm kê dữ liệu sau khi nạp qua `/api/home`, `/api/products`, `/api/artisans`, `/api/trace/:code` và `/api/news`.
+
+### Bổ sung bản ảnh 960 px
+
+Chạy riêng `npm run db:seed -- --backfill-media` sau khi cập nhật backend. Lệnh đọc ID ảnh trong CSDL, bỏ ảnh đã có bản vừa và sinh WebP tối đa 960 px từ bản lớn. Lệnh báo số ảnh đã bổ sung và số ảnh thiếu tệp lớn. Có thể chạy lại sau khi khôi phục tệp còn thiếu.

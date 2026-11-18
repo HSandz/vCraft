@@ -2,6 +2,7 @@ export interface Media {
   id: string;
   alt: string | null;
   thumb: string;
+  medium: string;
   large: string;
   width: number;
   height: number;

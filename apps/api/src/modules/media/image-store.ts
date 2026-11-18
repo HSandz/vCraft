@@ -1,10 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 
-export type ImageVariant = 'thumb' | 'large';
+export const IMAGE_VARIANTS = ['thumb', 'medium', 'large'] as const;
+export type ImageVariant = (typeof IMAGE_VARIANTS)[number];
 
 /** Giao diện nơi lưu ảnh để thay được khi kiểm thử hoặc chuyển sang kho đối tượng (kiến trúc mục 3). */
 export abstract class ImageStore {
@@ -21,7 +23,14 @@ export class DiskImageStore extends ImageStore {
 
   async save(id: string, variant: ImageVariant, data: Buffer): Promise<void> {
     await mkdir(this.config.uploadsDir, { recursive: true });
-    await writeFile(this.pathOf(id, variant), data);
+    const destination = this.pathOf(id, variant);
+    const temporary = `${destination}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temporary, data);
+      await rename(temporary, destination);
+    } finally {
+      await rm(temporary, { force: true });
+    }
   }
 
   /** Tên tệp do hệ thống sinh từ UUID; không bao giờ dùng tên tệp gốc (QT-ANH-08). */
@@ -31,9 +40,8 @@ export class DiskImageStore extends ImageStore {
   }
 
   async remove(id: string): Promise<void> {
-    await Promise.all([
-      rm(this.pathOf(id, 'thumb'), { force: true }),
-      rm(this.pathOf(id, 'large'), { force: true }),
-    ]);
+    await Promise.all(
+      IMAGE_VARIANTS.map((variant) => rm(this.pathOf(id, variant), { force: true })),
+    );
   }
 }

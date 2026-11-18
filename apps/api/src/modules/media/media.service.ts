@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { access, readFile } from 'node:fs/promises';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -7,7 +8,8 @@ import { invalid, notFound } from '../../common/http.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ImageProcessor, ImageRejected } from './image-processor.js';
 import type { ProcessedImage } from './image-processor.js';
-import { ImageStore } from './image-store.js';
+import type { ImageVariant } from './image-store.js';
+import { IMAGE_VARIANTS, ImageStore } from './image-store.js';
 import { MediaFile } from './media.entity.js';
 import type { MediaVisibility } from './media.entity.js';
 
@@ -24,6 +26,7 @@ export interface MediaView {
   width: number;
   height: number;
   thumb: string;
+  medium: string;
   large: string;
 }
 
@@ -53,6 +56,7 @@ export interface MediaOwnerPolicy {
 
 export const mediaUrls = (id: string) => ({
   thumb: `/api/media/${id}/thumb`,
+  medium: `/api/media/${id}/medium`,
   large: `/api/media/${id}/large`,
 });
 
@@ -125,8 +129,7 @@ export class MediaService {
     const saved: MediaFile[] = [];
     for (const { image } of prepared) {
       const id = randomUUID();
-      await this.store.save(id, 'thumb', image.thumb);
-      await this.store.save(id, 'large', image.large);
+      for (const variant of IMAGE_VARIANTS) await this.store.save(id, variant, image[variant]);
       saved.push(
         await repo.save(
           repo.create({
@@ -301,7 +304,41 @@ export class MediaService {
     return file;
   }
 
-  pathOf(file: MediaFile, variant: 'thumb' | 'large'): string {
+  async pathOf(file: MediaFile, variant: ImageVariant): Promise<string> {
+    if (variant === 'medium') await this.ensureMedium(file.id);
     return this.store.pathOf(file.id, variant);
+  }
+
+  private async ensureMedium(id: string): Promise<boolean> {
+    try {
+      await access(this.store.pathOf(id, 'medium'));
+      return false;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    const old = await readFile(this.store.pathOf(id, 'large'));
+    await this.store.save(id, 'medium', await this.processor.medium(old));
+    return true;
+  }
+
+  async backfillMedium(): Promise<{ added: number; missing: number }> {
+    const files = await this.files.find({ select: { id: true } });
+    let added = 0;
+    let missing = 0;
+    for (let i = 0; i < files.length; i += 4) {
+      const results = await Promise.all(
+        files.slice(i, i + 4).map(async ({ id }) => {
+          try {
+            return (await this.ensureMedium(id)) ? 'added' : 'present';
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'missing';
+            throw error;
+          }
+        }),
+      );
+      added += results.filter((result) => result === 'added').length;
+      missing += results.filter((result) => result === 'missing').length;
+    }
+    return { added, missing };
   }
 }

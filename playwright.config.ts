@@ -20,7 +20,11 @@ export default defineConfig({
     ...[390, 1440].map((width) => ({
       name: `review-${width}`,
       testMatch: /public-review\.spec\.ts/,
-      use: { ...devices['Desktop Chrome'], viewport: { width, height: 960 } },
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width, height: width === 390 ? 844 : 960 },
+        deviceScaleFactor: width === 390 ? 2 : 1,
+      },
     })),
   ],
   webServer: {

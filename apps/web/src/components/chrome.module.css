@@ -228,3 +228,9 @@
   background: rgb(34 26 56 / 0.93);
   z-index: -1;
 }
+
+@media (max-width: 767px) {
+  .footerImage {
+    display: none;
+  }
+}
