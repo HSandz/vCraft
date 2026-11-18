@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
 import styles from './ui.module.css';
+import { StatusDot } from './design';
 
 export function Button({
   children,
@@ -179,13 +180,8 @@ export function Photo({
   );
 }
 export { Chip, Segmented, Sheet, StatusDot, PriceTag, LotStamp } from './design';
-export const visitSymbols = { open: '●', closed: '◷', paused: 'Ⅱ', none: '−' };
 export function VisitBadge({ visit }: { visit: Visit }) {
-  return (
-    <span className={`${styles.visit} ${styles[visit.state]}`}>
-      <span aria-hidden="true">{visitSymbols[visit.state]}</span> {visit.label}
-    </span>
-  );
+  return <StatusDot state={visit.state}>{visit.label}</StatusDot>;
 }
 export function ConfirmDialog({
   open,

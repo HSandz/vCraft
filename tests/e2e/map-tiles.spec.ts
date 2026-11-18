@@ -30,7 +30,11 @@ test('tile OSM gửi origin và phục hồi sau lỗi một phần dưới CSP 
   expect(response?.headers()['referrer-policy']).toBe('no-referrer');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');
   await expect(page.locator('.leaflet-tile-loaded').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Xem ghim', exact: true }).first()).toBeVisible();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole('button', { name: 'Mở danh sách nhà vườn', exact: true }).click();
+  await expect(page.getByRole('button', { name: /Xem ghim$/ }).first()).toBeVisible();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole('radio', { name: 'Bản đồ', exact: true }).check();
   await expect(page.locator('.leaflet-tile').first()).toHaveAttribute(
     'referrerpolicy',
     'strict-origin-when-cross-origin',

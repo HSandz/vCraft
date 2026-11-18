@@ -54,7 +54,9 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
       }
       await Promise.all(
         Array.from(document.images)
-          .filter((img) => !img.src.includes('tile.openstreetmap.org'))
+          .filter(
+            (img) => img.getClientRects().length && !img.src.includes('tile.openstreetmap.org'),
+          )
           .map((img) => img.decode().catch(() => undefined)),
       );
       window.scrollTo(0, 0);

@@ -48,7 +48,7 @@ Demo có thêm sáu hộ với câu chuyện riêng, mùa hoa, vị trí và tr�
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục danh sách và hồ sơ được cập nhật ở lát 5.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 
@@ -62,3 +62,10 @@ Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai 
 ### Bìa nhà vườn demo
 
 Hồng Sớm Cô Liên dùng ảnh hoa hồng sẵn có làm bìa thay cho ảnh luống dùng chung với Hồng Tây Tựu Bà Hạnh. Seed cập nhật liên kết `artisan-garden`; API nhà vườn và trang chủ vẫn đọc ảnh đầu theo thứ tự của bộ ảnh. Ảnh người dùng đã tải được giữ nguyên.
+
+
+## Danh sách và hồ sơ nhà vườn (lát 5)
+
+Danh sách dùng chung thanh tìm và chip loại hoa với danh mục. Thẻ dùng ảnh luống và avatar từ hồ sơ, cả hai tải thumb, cùng địa chỉ và trạng thái có biểu tượng và chữ. Bộ lọc tiếp tục ánh xạ `tim/phan-loai/trang` sang `q/category/page` của API nhà vườn.
+
+[Chi tiết](../../apps/web/src/features/artisans/pages.tsx) dùng ảnh vườn đầu tiên cho phần mở đầu. Nếu đoạn đầu câu chuyện là một câu trích có dấu ngoặc kép, giao diện tách đoạn đó ra để đọc trước phần còn lại. Khung tham quan hiển thị trạng thái theo giờ Việt Nam, giờ hôm nay, lịch tuần, trải nghiệm, phí, số điện thoại công khai và liên kết tới ghim khi có tọa độ. Lưới hoa dùng `GET /api/products?artisan=…` với phân trang và nhãn mùa theo TK-16. Mục “Lứa đang theo dõi” chưa triển khai vì `GET /api/artisans/:slug` không trả lô.

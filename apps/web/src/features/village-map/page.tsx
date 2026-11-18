@@ -1,7 +1,7 @@
 import { activityNames } from './api';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { getPins, type MapData, type Pin } from './api';
@@ -13,12 +13,27 @@ import {
   ErrorState,
   Loading,
   Photo,
-  VisitBadge,
-  visitSymbols,
+  Segmented,
+  StatusDot,
 } from '../../components/ui';
+import { statusSymbols } from '../../components/design';
 import styles from './map.module.css';
 
+const legend = {
+  open: 'Đang mở',
+  closed: 'Đã đóng',
+  paused: 'Tạm ngưng',
+  none: 'Không đón khách',
+} as const;
+const views = [
+  { value: 'map', label: 'Bản đồ' },
+  { value: 'list', label: 'Danh sách' },
+];
+
 export function MapPage() {
+  const [view, setView] = useState('map');
+  const [popupRequest, setPopupRequest] = useState<{ slug: string }>();
+  const listRef = useRef<HTMLElement>(null);
   const { params, update } = useFilters();
   const category = params.get('phan-loai') ?? '';
   const openOnly = params.get('dang-mo') === '1';
@@ -76,88 +91,75 @@ export function MapPage() {
           <p className={styles.count} role="status">
             {items.length} nhà vườn trên bản đồ
           </p>
-          <div className={styles.layout}>
+          <div className={styles.toggle}>
+            <Segmented label="Cách xem" value={view} options={views} onChange={setView} />
+          </div>
+          {!items.length && (
+            <Empty title={openOnly ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}>
+              {openOnly ? (
+                <Button tone="quiet" onClick={() => update('dang-mo', '')}>
+                  Xem cả vườn đang đóng cửa
+                </Button>
+              ) : (
+                'Thử chọn tất cả loại hoa để tìm vườn khác.'
+              )}
+            </Empty>
+          )}
+          <div className={styles.layout} data-view={view}>
+            <section ref={listRef} className={styles.list} aria-label="Danh sách nhà vườn">
+              {items.map((pin) => (
+                <article key={pin.slug}>
+                  <button
+                    type="button"
+                    className={styles.row}
+                    aria-pressed={params.get('vuon') === pin.slug}
+                    onClick={() => {
+                      setView('map');
+                      setPopupRequest({ slug: pin.slug });
+                      select(pin.slug);
+                    }}
+                  >
+                    <span className={styles.avatar}>
+                      <Photo media={pin.avatar} alt="" />
+                    </span>
+                    <span className={styles.rowBody}>
+                      <span className={styles.rowName}>{pin.name}</span>
+                      <StatusDot state={pin.visit.state}>{pin.visit.label}</StatusDot>
+                      {pin.visit.todayHours && (
+                        <span className={styles.hours}>Hôm nay {pin.visit.todayHours}</span>
+                      )}
+                    </span>
+                    <span className={styles.rowAction}>Xem ghim</span>
+                  </button>
+                </article>
+              ))}
+            </section>
             <section className={styles.mapSection} aria-label="Bản đồ tương tác Tây Tựu">
               <MapCanvas
                 data={query.data}
                 items={items}
                 selected={params.get('vuon')}
                 onSelect={select}
+                popupRequest={popupRequest}
+                onShowList={() => {
+                  setView('list');
+                  requestAnimationFrame(() => listRef.current?.querySelector('button')?.focus());
+                }}
               />
               <div className={styles.legend}>
-                {Object.entries({
-                  open: 'Đang mở',
-                  closed: 'Đã đóng',
-                  paused: 'Tạm ngưng',
-                  none: 'Không đón khách',
-                }).map(([state, label]) => (
-                  <span key={state}>
-                    <b className={styles[state]} aria-hidden="true">
-                      {visitSymbols[state as keyof typeof visitSymbols]}
-                    </b>{' '}
-                    {label}
-                  </span>
+                {(Object.keys(legend) as (keyof typeof legend)[]).map((state) => (
+                  <StatusDot key={state} state={state}>
+                    {legend[state]}
+                  </StatusDot>
                 ))}
               </div>
-              <small>
-                Kéo để di chuyển, dùng nút + / − để phóng to. Có thể chọn từng vườn trong danh sách
-                bên cạnh.
+              <small className={styles.desktopHint}>
+                Kéo để di chuyển, dùng nút + / − để đổi mức thu phóng. Chọn vườn trong danh sách bên
+                trái.
               </small>
-            </section>
-            <section className={styles.list} aria-label="Danh sách nhà vườn">
-              {items.length ? (
-                items.map((pin) => (
-                  <article
-                    key={pin.slug}
-                    className={params.get('vuon') === pin.slug ? styles.selected : ''}
-                  >
-                    <div className={styles.listTop}>
-                      <div className={styles.avatar}>
-                        <Photo media={pin.avatar} alt={pin.name} />
-                      </div>
-                      <div>
-                        <p>{pin.mainCategory}</p>
-                        <h2>
-                          <Link to={`/nha-vuon/${pin.slug}`}>{pin.name}</Link>
-                        </h2>
-                      </div>
-                    </div>
-                    <VisitBadge visit={pin.visit} />
-                    <p>{pin.address}</p>
-                    {pin.visit.todayHours && <p>Giờ hôm nay: {pin.visit.todayHours}</p>}
-                    {pin.activities.length > 0 && (
-                      <p>{pin.activities.map((a) => activityNames[a] ?? a).join(', ')}</p>
-                    )}
-                    {pin.notes && <small>{pin.notes}</small>}
-                    <div className={styles.actions}>
-                      <Button tone="quiet" onClick={() => select(pin.slug)}>
-                        Xem ghim
-                      </Button>
-                      <Link to={`/nha-vuon/${pin.slug}`}>Xem nhà vườn</Link>
-                      <a
-                        href={`https://www.openstreetmap.org/directions?to=${pin.lat}%2C${pin.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        Chỉ đường
-                      </a>
-                    </div>
-                  </article>
-                ))
-              ) : (
-                <Empty title={openOnly ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}>
-                  {openOnly ? (
-                    <>
-                      <Button tone="quiet" onClick={() => update('dang-mo', '')}>
-                        Xem cả vườn đang đóng cửa
-                      </Button>
-                      <p>Danh sách đầy đủ có giờ mở cửa kế tiếp để bạn lên lịch ghé thăm.</p>
-                    </>
-                  ) : (
-                    'Thử chọn tất cả loại hoa để tìm vườn khác.'
-                  )}
-                </Empty>
-              )}
+              <small className={styles.mobileHint}>
+                Chạm ghim để xem chi tiết. Chuyển sang “Danh sách” để tìm theo tên vườn.
+              </small>
             </section>
           </div>
         </>
@@ -170,11 +172,15 @@ function MapCanvas({
   items,
   selected,
   onSelect,
+  popupRequest,
+  onShowList,
 }: {
   data: MapData;
   items: Pin[];
   selected: string | null;
   onSelect: (slug: string) => void;
+  popupRequest?: { slug: string };
+  onShowList: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -232,10 +238,10 @@ function MapCanvas({
     const layer = L.layerGroup().addTo(map);
     const localMarkers = new Map<string, L.Marker>();
     for (const pin of items) {
-      const symbol = visitSymbols[pin.visit.state];
+      const symbol = statusSymbols[pin.visit.state];
       const icon = L.divIcon({
         className: styles.markerHost,
-        html: `<span class="${styles.marker} ${styles[pin.visit.state]}" aria-hidden="true">${symbol}</span>`,
+        html: `<svg class="${styles.marker} ${styles[pin.visit.state]}" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42C14 35 2 29 2 18a16 16 0 0 1 32 0c0 11-12 17-16 24Z"/><text x="18" y="21" text-anchor="middle">${symbol}</text></svg>`,
         iconSize: [36, 44],
         iconAnchor: [18, 44],
         popupAnchor: [0, -38],
@@ -246,6 +252,8 @@ function MapCanvas({
         alt: `${pin.name}: ${pin.visit.label}`,
         keyboard: true,
       }).addTo(layer);
+      const markerElement = marker.getElement();
+      markerElement?.setAttribute('aria-label', `${pin.name}: ${pin.visit.label}`);
       // Dùng textContent để tên và ghi chú từ API không trở thành HTML.
       const popup = document.createElement('div');
       popup.className = styles.popup;
@@ -264,6 +272,8 @@ function MapCanvas({
         pin.visit.label,
         pin.visit.todayHours ? `Giờ hôm nay: ${pin.visit.todayHours}` : null,
         pin.address,
+        pin.activities.map((activity) => activityNames[activity] ?? activity).join(', '),
+        pin.notes,
       ]) {
         if (value) {
           const line = document.createElement('p');
@@ -278,8 +288,30 @@ function MapCanvas({
         event.preventDefault();
         navigate(link.getAttribute('href')!);
       });
-      popup.append(link);
+      const directions = document.createElement('a');
+      directions.href = `https://www.openstreetmap.org/directions?to=${pin.lat}%2C${pin.lng}`;
+      directions.target = '_blank';
+      directions.rel = 'noreferrer';
+      directions.textContent = 'Chỉ đường';
+      const actions = document.createElement('div');
+      actions.className = styles.popupActions;
+      actions.append(link, directions);
+      popup.append(actions);
       marker.bindPopup(popup, { maxWidth: 260 });
+      markerElement?.addEventListener('keydown', (event) => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        selectRef.current(pin.slug);
+        marker.openPopup();
+        link.focus();
+      });
+      popup.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        marker.closePopup();
+        markerElement?.focus();
+      });
       marker.on('click', () => selectRef.current(pin.slug));
       localMarkers.set(pin.slug, marker);
     }
@@ -302,21 +334,32 @@ function MapCanvas({
       });
       marker.openPopup();
     }
-  }, [selected, items]);
+  }, [selected, items, popupRequest]);
+  useEffect(() => {
+    if (!popupRequest || popupRequest.slug !== selected) return;
+    const marker = markers.current.get(selected);
+    marker?.getPopup()?.getElement()?.querySelector('a')?.focus({ preventScroll: true });
+  }, [popupRequest, selected]);
+
   return (
     <>
       {tileError && (
         <div className={styles.tileError} role="alert">
-          Chưa tải được nền bản đồ. Bạn vẫn có thể chọn vườn trong danh sách.{' '}
-          <Button
-            tone="quiet"
-            onClick={() => {
-              setTileError(false);
-              tilesRef.current?.redraw();
-            }}
-          >
-            Thử tải nền lại
-          </Button>
+          <p>Chưa tải được nền bản đồ. Bạn vẫn có thể chọn vườn trong danh sách.</p>
+          <div className={styles.tileActions}>
+            <Button type="button" className={styles.showList} tone="quiet" onClick={onShowList}>
+              Mở danh sách nhà vườn
+            </Button>
+            <Button
+              tone="quiet"
+              onClick={() => {
+                setTileError(false);
+                tilesRef.current?.redraw();
+              }}
+            >
+              Thử tải nền lại
+            </Button>
+          </div>
         </div>
       )}
       <div ref={container} className={styles.map} aria-label="Bản đồ nhà vườn Tây Tựu" />

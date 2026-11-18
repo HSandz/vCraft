@@ -87,16 +87,23 @@ export function Sheet({
     </dialog>
   );
 }
+export const statusSymbols = {
+  open: '●',
+  closed: '◷',
+  paused: 'Ⅱ',
+  none: '○',
+  growing: '●',
+};
 export function StatusDot({
   state,
   children,
 }: {
-  state: 'open' | 'closed' | 'paused' | 'none' | 'growing';
+  state: keyof typeof statusSymbols;
   children: ReactNode;
 }) {
   return (
     <span className={`${styles.status} ${styles[state]}`}>
-      <span aria-hidden="true">{state === 'paused' ? 'Ⅱ' : state === 'none' ? '−' : '●'}</span>
+      <span aria-hidden="true">{statusSymbols[state]}</span>
       {children}
     </span>
   );

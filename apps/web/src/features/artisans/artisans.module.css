@@ -1,80 +1,132 @@
 .gardens {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2rem;
+  gap: 2.5rem 1.5rem;
   margin-bottom: 4rem;
 }
-.gardens article {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
+.gardenMedia {
+  position: relative;
 }
 .gardenPhoto {
-  height: 230px;
   display: block;
   overflow: hidden;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius);
+}
+.gardenAvatar {
+  position: absolute;
+  right: 0.75rem;
+  bottom: -1rem;
+  border: 3px solid var(--mist);
+  width: clamp(3.1rem, 6vw, 4.5rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
 }
 .gardenBody {
-  padding: 1.3rem;
-}
-.gardenBody > p {
-  color: var(--muted);
-  font-size: 0.78rem;
-  margin-bottom: 0.6rem;
+  padding-top: 1.25rem;
 }
 .gardenBody h2 {
-  font-size: 1.3rem;
+  margin: 0 0 0.4rem;
+  font-size: 1.65rem;
 }
 .gardenBody h2 a {
   text-decoration: none;
 }
-.read {
-  display: block;
-  font-size: 0.8rem;
-  margin-top: 1rem;
+.gardenBody p {
+  color: var(--muted);
+  margin: 0 0 0.45rem;
+  font-size: 0.85rem;
+}
+.shell {
+  max-width: 1392px;
+  padding-inline: var(--gutter);
+  margin-inline: auto;
 }
 .hero {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 3rem;
-  align-items: center;
-  margin: 2rem 0 3rem;
-}
-.hero > div > p {
-  color: var(--muted);
-  font-size: 0.9rem;
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(22rem, 44vw, 37rem);
+  align-items: end;
+  background: var(--dusk);
+  margin-bottom: clamp(2rem, 5vw, 4.5rem);
 }
 .heroPhoto {
-  height: 380px;
-  overflow: hidden;
-  border-radius: 6px 6px 100px 6px;
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    0deg,
+    var(--dusk),
+    color-mix(in srgb, var(--dusk) 80%, transparent) 25%,
+    transparent 80%
+  );
+}
+.heroTitle {
+  width: 100%;
+  padding-block: 3rem 2rem;
+  color: var(--paper);
+}
+.heroTitle h1 {
+  font-size: clamp(2.4rem, 6vw, 4.25rem);
+  margin: 0.25rem 0;
+}
+.heroTitle p {
+  margin: 0;
+}
+.heroNav {
+  font-size: 0.85rem;
 }
 .content {
   display: grid;
-  grid-template-columns: 1.4fr 0.75fr;
-  gap: 4rem;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.8fr);
+  gap: clamp(2rem, 5vw, 4.5rem);
 }
 .story > p {
   white-space: pre-line;
-  font-size: 0.95rem;
+}
+.story blockquote {
+  font:
+    italic clamp(1.4rem, 2.8vw, 2.1rem) / 1.4 'Fraunces',
+    serif;
+  color: var(--night);
+  margin: 1rem 0;
 }
 .photos {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
   gap: 1rem;
   margin: 1.5rem 0;
 }
+.photos:empty {
+  display: none;
+}
 .photos a {
-  height: 210px;
-  border-radius: 4px;
+  aspect-ratio: 4 / 5;
+  border-radius: var(--radius);
   overflow: hidden;
+}
+.photos a + a {
+  border-radius: 50% 50% var(--radius) var(--radius) / 35% 35% var(--radius) var(--radius);
 }
 .visit {
   align-self: start;
-  padding: 1.5rem;
-  background: var(--mist);
-  border-radius: 8px;
+  padding: clamp(1rem, 2.4vw, 2rem);
+  background: var(--paper);
+  border-block-start: 2px solid var(--night);
+}
+.quoteAction {
+  margin-top: 1rem;
+  font-size: 0.82rem;
 }
 .visit h2 {
   font-size: 1.3rem;
@@ -134,54 +186,15 @@
 .products {
   padding: 3rem 0 1rem;
 }
-.hidden {
-  display: none;
-}
-@media (max-width: 950px) {
+
+@media (max-width: 1023px) {
   .gardens {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .content {
-    gap: 2rem;
-  }
-  .hero {
-    gap: 2rem;
-  }
-  .heroPhoto {
-    height: 330px;
-  }
-  .content {
-    grid-template-columns: 1fr 0.8fr;
-  }
 }
-@media (max-width: 600px) {
-  .gardens {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-  }
-  .gardenPhoto {
-    height: 235px;
-  }
-  .hero {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-    margin-top: 1.5rem;
-  }
-  .heroPhoto {
-    height: 270px;
-    border-bottom-right-radius: 70px;
-  }
+@media (max-width: 650px) {
+  .gardens,
   .content {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-  }
-  .photos a {
-    height: 150px;
-  }
-  .visit {
-    padding: 1.25rem;
-  }
-  .products {
-    padding-top: 2rem;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
