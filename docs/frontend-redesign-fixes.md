@@ -16,6 +16,7 @@ Trạng thái: **đã hoàn tất bước 1–3 tại checkpoint sau lát 3** (D
 8. [Thứ tự làm](#8-thứ-tự-làm)
 9. [Kiểm tra và tiêu chí hoàn thành](#9-kiểm-tra-và-tiêu-chí-hoàn-thành)
 10. [Không làm trong đợt này](#10-không-làm-trong-đợt-này)
+11. [Vòng sửa 3](#vòng-sửa-3-18112026)
 
 ## 1. Kết quả rà soát
 
@@ -285,3 +286,36 @@ Nâng marker lên `demo-redesign-content-v4` và sao lưu CSDL cùng `uploads/` 
 
 
 **Bước 2 đã triển khai.** Tem chồng khoảng nửa đường kính lên góc ảnh, tiêu đề cách ảnh 12 px. Trang lô lấy ngày mốc gần nhất và đặt một thước ngày chung trong nhật ký. E2E kiểm thứ tự tiêu đề, thước, chương đầu và chiều cuộn ngang trên mobile. Kiểm tra repo và 14 unittest Python qua, giữ `.history/` trên đĩa. Ba lượt Playwright đầy đủ trên bản cuối đều qua 50/50. F-10 chưa tái hiện nên chưa xác định được nguyên nhân lượt lỗi ban đầu.
+
+## Vòng sửa 3 (18/11/2026)
+
+Giữ nhận diện “Tây Tựu sau hoàng hôn”, nhịp đêm và sáng, Fraunces cho tiêu đề, Be Vietnam Pro cho nội dung và tem truy xuất lô. Lớp ảnh đêm vẫn là điểm nhấn chính. Lịch mùa dùng các dải màu của bảng màu đã có, căn với lưới tháng. Trên điện thoại, danh sách đọc từ trái sang phải theo tên hoa và dải 12 tháng.
+
+### Kết quả rà
+
+| Quan sát | Hướng xử lý |
+| --- | --- |
+| Ảnh tin mở đầu dùng tệp thu nhỏ, ảnh thẻ thiếu pixel trên điện thoại DPR 2, ảnh lô và ảnh chân trang bị phóng lớn. Banner cúc cắt mất bông. | Thêm ảnh 960 px, chọn tệp theo vùng hiển thị và chỉnh khung cắt. Đo ảnh đã giải mã và chạy Lighthouse trên bản production. |
+| Nhãn minh họa lặp trên ảnh, tin và dữ liệu. Tên, giá, lịch, địa chỉ và mã seed chưa giống thông tin người xem thường tra cứu. | Đặt nhãn ở chân trang, giữ trang nguồn ảnh và làm lại nội dung seed có bảo vệ dữ liệu người dùng. |
+| Bộ lọc chiếm không gian đầu trang. Kiểu điều khiển, góc bo, chữ và cách trình bày giá khác nhau giữa các màn hình. | Dùng điều khiển HTML gốc với cùng kiểu. Gom bộ lọc nâng cao vào Sheet và đưa hàng sản phẩm đầu lên trên màn hình 390 × 844. |
+| Dải trạng thái khó quét. Lịch mùa trên điện thoại cần cuộn ngang và các tháng liền nhau chưa thể hiện được một mùa. | Dùng ba thẻ trạng thái và lịch có dải liên tục, cột tháng hiện tại và danh sách riêng theo mùa trên điện thoại. |
+
+### Quyết định được duyệt
+
+| Mã | Quyết định |
+| --- | --- |
+| TK-17 | Ảnh có thêm bản `medium` cạnh dài tối đa 960 px. Ảnh cũ bổ sung từ `large`. Danh sách dùng `thumb` và `medium`, chi tiết ưu tiên `medium` và `large` theo khung ảnh. Kiểm tra danh sách và trang lô trên điện thoại không tải `large`. |
+| TK-18 | Nhãn “Dữ liệu demo” chỉ ở chân trang. Giữ liên kết `/nguon-anh` và dữ liệu ghi công trong repo. Văn bản thay thế mô tả ảnh. |
+| TK-19 | Vườn, người và nội dung tin là hư cấu. Kiểm địa danh và vị trí đất trồng theo OpenStreetMap. Mỗi vườn có 8–12 sản phẩm, tối thiểu 80% thuộc loại chính. Dùng tên, giá, lịch ghé hợp lý, che số điện thoại công khai và có tối thiểu hai tin mỗi chuyên mục từ tám tuần gần nhất. |
+| TK-20 | Bản ghi seed dùng slug tự nhiên và mã lô `TT-YYMM-NNNN` theo tháng bắt đầu. Quy tắc thay slug và mã này thay phần tương ứng của TK-06, TK-08 và TK-13 cho dữ liệu seed. Nhận diện dữ liệu seed bằng tài khoản hoặc marker, giữ lô có mốc người dùng. |
+| TK-21 | Điều khiển, nút và chip bo 8 px. Thẻ và ảnh bo 12 px. Hình tròn dành cho tem, chấm trạng thái và ảnh đại diện. Chữ tối thiểu 14 px, điều hướng 15 px, thân 16 px trên điện thoại và 17 px trên desktop, mã tem nhỏ tối thiểu 11 px. Giá trên thẻ hiển thị bằng chữ kèm đơn vị. |
+| TK-22 | Ba thẻ trạng thái có biểu tượng SVG dùng chung, số và gợi ý. Lịch mùa dùng dải màu liền, phân biệt cao điểm, biên mùa và tháng hiện tại. Dưới 768 px hiển thị hoa đang mùa và sắp vào mùa. |
+
+### Tiến độ
+
+- Bước 0 — Đã ghi kết quả rà và quyết định.
+- Bước 1 — Dự kiến sao lưu, làm gọn dữ liệu seed và kiểm chứng qua API.
+- Bước 2 — Dự kiến bổ sung ảnh 960 px, kiểm độ nét và đo hiệu năng.
+- Bước 3 — Dự kiến đồng bộ điều khiển, chữ, hình khối và nội dung trên giao diện.
+- Bước 4 — Dự kiến làm lại dải trạng thái và lịch mùa.
+- Bước 5 — Dự kiến rà ảnh chụp, khả năng tiếp cận và hiệu năng trên bản cuối.
