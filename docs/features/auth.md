@@ -59,3 +59,5 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 Trang giữ chỗ dùng nền sương và tem trống. Nội dung nêu phần công việc đang chuẩn bị theo URL. `Protected` vẫn kiểm tra phiên và vai trò trước khi hiển thị.
 
 Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng ký, tài khoản và từng route giữ chỗ theo vai trò.
+
+Ảnh đôi tay trong khung đăng nhập và đăng ký có khai báo kích cỡ phù hợp khi khung desktop cao, tránh chọn ảnh nguồn thấp hơn vùng hiển thị.

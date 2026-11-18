@@ -259,7 +259,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: center 55%;
+  object-position: center 38%;
 }
 .still::after {
   content: '';
@@ -382,5 +382,17 @@
   }
   .filterActions button {
     flex: none;
+  }
+}
+
+@media (min-width: 1200px) {
+  .still picture {
+    right: 12%;
+  }
+}
+
+@media (max-width: 767px) {
+  .mainPhoto {
+    aspect-ratio: 1;
   }
 }

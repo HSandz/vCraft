@@ -32,6 +32,8 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
     ['dang-ky-khach-mua', '/dang-ky'],
     ['dang-ky-nha-vuon', '/dang-ky/nha-vuon'],
     ['nguon-anh', '/nguon-anh'],
+    ['lo-khong-ton-tai', '/lo/TT-0000-9999'],
+    ['khong-tim-thay', '/khong-ton-tai'],
   ];
   const errors: string[] = [];
   const csp: string[] = [];
@@ -41,7 +43,19 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
     if (/Content Security Policy|violates.*directive/i.test(m.text())) csp.push(m.text());
   });
   const titles = new Set<string>();
+  const blurry: { page: string; source: string; scale: number }[] = [];
+  const largeDownloads: string[] = [];
+  const listNames = new Set(['trang-chu', 'danh-muc', 'nha-vuon', 'tin-tuc', 'ban-do']);
+  let screen = '';
+  page.on('request', (request) => {
+    if (
+      (listNames.has(screen) || (screen === 'truy-xuat' && page.viewportSize()!.width < 768)) &&
+      /\/api\/media\/[^/]+\/large$/.test(request.url())
+    )
+      largeDownloads.push(request.url());
+  });
   for (const [name, url] of routes) {
+    screen = name!;
     await page.goto(url!);
     await expect(page.locator('main h1')).toBeVisible();
     await expect(page).toHaveTitle(/.+ · vBloom$/);
@@ -66,6 +80,40 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
       );
       window.scrollTo(0, 0);
     });
+    if (testInfo.project.name.startsWith('review-')) {
+      const images = await page.evaluate(async () => {
+        const rendered = Array.from(document.images).filter(
+          (img) => img.getClientRects().length && !img.closest('.leaflet-container'),
+        );
+        const decoded = new Map<string, Promise<HTMLImageElement>>();
+        return Promise.all(
+          rendered.map(async (img) => {
+            // naturalWidth trên ảnh srcset đã hiệu chỉnh theo mật độ. Đọc tệp đã chọn
+            // bằng img độc lập để so sánh số pixel thật.
+            const source = img.currentSrc;
+            if (!source) return { source: img.src, scale: Infinity };
+            let file = decoded.get(source);
+            if (!file) {
+              const original = new Image();
+              original.src = source;
+              file = original.decode().then(() => original);
+              decoded.set(source, file);
+            }
+            const original = await file;
+            const bounds = img.getBoundingClientRect();
+            const scale = Math.max(
+              (bounds.width * devicePixelRatio) / original.naturalWidth,
+              (bounds.height * devicePixelRatio) / original.naturalHeight,
+            );
+            return {
+              source,
+              scale: scale > (getComputedStyle(img).objectFit === 'cover' ? 1.15 : 1) ? scale : 0,
+            };
+          }),
+        );
+      });
+      blurry.push(...images.filter((img) => img.scale > 0).map((img) => ({ ...img, page: name! })));
+    }
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       `${name} không tràn ngang`,
@@ -95,6 +143,8 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
       contentType: 'image/png',
     });
   }
+  expect(largeDownloads).toEqual([]);
+  expect(blurry).toEqual([]);
   expect(errors).toEqual([]);
   expect(csp).toEqual([]);
 });

@@ -141,7 +141,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 ...a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id),
               ].map((image) => (
                 <a key={image.id} href={image.large} target="_blank" rel="noreferrer">
-                  <Photo media={image} alt={`Không gian ${a.name}`} />
+                  <Photo media={image} alt={`Không gian ${a.name}`} large />
                 </a>
               ))}
             </div>

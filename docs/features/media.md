@@ -21,3 +21,9 @@ Backend đã có (MED-01); frontend upload chưa triển khai lại. Chủ đố
 ### Văn bản thay thế trên ảnh seed
 
 Trình nạp ảnh dùng tiêu đề mô tả nội dung làm `alt`. Giá trị cũ cùng nguồn được sửa tại chỗ theo dấu băm, giữ UUID ảnh. Thông tin nguồn và quyền ảnh vẫn nằm trong manifest và trên trang nguồn ảnh.
+
+### Ba kích cỡ ảnh (TK-17)
+
+Upload tạo WebP `thumb` tối đa 480 px, `medium` tối đa 960 px và `large` tối đa 1.600 px theo cạnh dài. API thêm URL `medium` cạnh hai URL cũ. Quyền đọc và bộ nhớ đệm dùng cùng quy tắc cho cả ba bản. Ảnh đã nạp có thể bổ sung từ bản `large` bằng lệnh trong [hướng dẫn phát triển](../development.md#bổ-sung-bản-ảnh-960-px). Lượt đọc bản vừa của ảnh cũ cũng tự sinh tệp khi còn thiếu.
+
+[Photo](../../apps/web/src/components/ui.tsx) dùng bề rộng thực của từng biến thể trong `srcSet`, kể cả ảnh dọc. Danh sách chọn giữa bản nhỏ và bản vừa. Khung chi tiết có thể chọn bản lớn. Trang lô trên điện thoại giới hạn tới bản vừa.

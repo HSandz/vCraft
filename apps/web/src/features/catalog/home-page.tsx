@@ -349,7 +349,7 @@ function Gardener({ slug }: { slug: string }) {
   return (
     <section className={`${styles.wrap} ${styles.gardener}`}>
       <div className={styles.hands}>
-        <Photo media={a.avatar} alt={`Đôi tay của ${a.name}`} large ratio="4/5" />
+        <Photo media={a.avatar} alt={`Đôi tay của ${a.name}`} large ratio="1/1" />
       </div>
       <div>
         <h2>Người giữ mùa hoa</h2>

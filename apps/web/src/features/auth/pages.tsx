@@ -284,9 +284,9 @@ function AuthFrame({ children }: { children: React.ReactNode }) {
       <aside data-theme="dark">
         <BrandImage
           name="hands-kraft"
+          sizes="(max-width: 767px) 100vw, 900px"
           alt="Đôi tay gói hoa vào giấy kraft"
           priority
-          sizes="(max-width: 767px) 100vw, 45vw"
         />
         <p>Một bó hoa qua tay người trồng.</p>
       </aside>

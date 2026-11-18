@@ -424,7 +424,18 @@
 @media (max-width: 767px) {
   .hero {
     padding-block: 48px 64px;
-    min-height: 780px;
+    min-height: 460px;
+    padding-block: 24px 32px;
+  }
+  .heroPhoto {
+    height: min(84vw, 340px);
+  }
+  .heroPhoto img {
+    object-position: center 40%;
+  }
+  .heroPhoto[data-portrait='true'] {
+    max-width: 365px;
+    margin-inline: auto;
   }
   .hero::before {
     background: linear-gradient(
@@ -441,7 +452,7 @@
     align-items: start;
   }
   .heroInner > div:first-child {
-    --stamp-size: 208px;
+    --stamp-size: 144px;
   }
   .heroInner h1 {
     font-size: 36px;

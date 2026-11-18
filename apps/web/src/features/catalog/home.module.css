@@ -444,6 +444,7 @@
   padding-top: 24px;
 }
 .newsPhoto {
+  max-width: 720px;
   display: block;
   aspect-ratio: 3/2;
   overflow: hidden;

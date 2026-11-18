@@ -140,6 +140,7 @@ export function Photo({
   sizes,
   priority = false,
   caption = false,
+  mobileMedium = false,
 }: {
   media?: Media | null;
   alt: string;
@@ -150,9 +151,10 @@ export function Photo({
   sizes?: string;
   priority?: boolean;
   caption?: boolean;
+  mobileMedium?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const src = media ? (large ? media.large : media.thumb) : null;
+  const src = media ? (large ? media.medium : media.thumb) : null;
   if (!src || src === failedSrc)
     return (
       <div
@@ -164,12 +166,26 @@ export function Photo({
         ✿<small>Ảnh chưa khả dụng</small>
       </div>
     );
-  const photo = (
+  const width = (edge: number) =>
+    Math.round(media!.width * Math.min(1, edge / Math.max(media!.width, media!.height)));
+  const thumbWidth = width(480);
+  const mediumWidth = width(960);
+  const listSources =
+    thumbWidth < mediumWidth
+      ? `${media!.thumb} ${thumbWidth}w, ${media!.medium} ${mediumWidth}w`
+      : `${media!.medium} ${mediumWidth}w`;
+  const detailSources =
+    mediumWidth < media!.width
+      ? `${media!.medium} ${mediumWidth}w, ${media!.large} ${media!.width}w`
+      : `${media!.medium} ${mediumWidth}w`;
+  const responsiveSizes = sizes ?? (eager || priority ? '100vw' : 'auto, 100vw');
+  const img = (
     <img
       style={ratio ? { aspectRatio: ratio, height: 'auto' } : undefined}
       width={media?.width}
       height={media?.height}
-      sizes={sizes}
+      sizes={responsiveSizes}
+      srcSet={large ? detailSources : listSources}
       fetchPriority={priority ? 'high' : undefined}
       className={`${styles.photo} ${className}`}
       src={src}
@@ -179,6 +195,15 @@ export function Photo({
       onError={() => setFailedSrc(src)}
     />
   );
+  const photo =
+    mobileMedium && large ? (
+      <picture>
+        <source media="(max-width: 767px)" srcSet={listSources} sizes={responsiveSizes} />
+        {img}
+      </picture>
+    ) : (
+      img
+    );
   return caption ? (
     <figure className={styles.figure}>
       {photo}

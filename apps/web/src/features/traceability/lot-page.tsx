@@ -85,8 +85,18 @@ function LotContent({ trace: t }: { trace: Trace }) {
     <>
       <title>{`${t.name} · vBloom`}</title>
       <header className={styles.hero} data-theme="dark">
-        <div className={styles.heroPhoto}>
-          <Photo media={lastPhoto} alt={`Công đoạn gần nhất của ${t.name}`} large priority />
+        <div
+          className={styles.heroPhoto}
+          data-portrait={lastPhoto && lastPhoto.height > lastPhoto.width}
+        >
+          <Photo
+            media={lastPhoto}
+            alt={`Công đoạn gần nhất của ${t.name}`}
+            large
+            mobileMedium
+            priority
+            sizes="100vw"
+          />
         </div>
         <div className={styles.heroInner}>
           <LotStamp code={t.code} startDate={t.startDate} artisan={t.artisan.name} size="lg" />
@@ -185,7 +195,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
                           aria-label={`Mở ảnh ${m.stage} cỡ lớn`}
                           className={styles.mainPhoto}
                         >
-                          <Photo media={m.images[0]} alt={m.stage} large ratio="3/2" />
+                          <Photo media={m.images[0]} alt={m.stage} large mobileMedium ratio="3/2" />
                         </a>
                         {m.images.length > 1 && (
                           <div className={styles.extraPhotos}>
@@ -346,7 +356,8 @@ function Farmer({ trace: t }: { trace: Trace }) {
           media={query.data?.avatar}
           alt={`Người chăm lứa hoa tại ${t.artisan.name}`}
           large
-          ratio="4/5"
+          mobileMedium
+          ratio="1/1"
         />
       </div>
       <div>

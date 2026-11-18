@@ -3,10 +3,12 @@ import sharp from 'sharp';
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // QT-ANH-02
 export const THUMB_EDGE = 480; // QT-ANH-03
+export const MEDIUM_EDGE = 960;
 export const LARGE_EDGE = 1600;
 
 export interface ProcessedImage {
   thumb: Buffer;
+  medium: Buffer;
   large: Buffer;
   width: number;
   height: number;
@@ -16,7 +18,7 @@ export class ImageRejected extends Error {}
 
 /**
  * Giải mã bằng sharp để xác nhận tệp đúng là ảnh (không tin đuôi tệp hay MIME do trình duyệt gửi),
- * xoay đúng chiều, bỏ metadata gồm vị trí chụp (sharp mặc định không giữ EXIF), rồi sinh hai bản WebP.
+ * xoay đúng chiều, bỏ metadata gồm vị trí chụp (sharp mặc định không giữ EXIF), rồi sinh ba bản WebP.
  */
 @Injectable()
 export class ImageProcessor {
@@ -44,6 +46,7 @@ export class ImageProcessor {
         .toBuffer();
       return {
         thumb,
+        medium: await this.medium(buffer),
         large: large.data,
         width: large.info.width,
         height: large.info.height,
@@ -51,5 +54,13 @@ export class ImageProcessor {
     } catch {
       throw new ImageRejected('Không giải mã được ảnh; tệp có thể bị hỏng.');
     }
+  }
+
+  async medium(buffer: Buffer): Promise<Buffer> {
+    return sharp(buffer, { limitInputPixels: 120_000_000, failOn: 'error' })
+      .rotate()
+      .resize({ width: MEDIUM_EDGE, height: MEDIUM_EDGE, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 76 })
+      .toBuffer();
   }
 }

@@ -315,7 +315,7 @@ Giữ nhận diện “Tây Tựu sau hoàng hôn”, nhịp đêm và sáng, Fr
 
 - Bước 0 — Đã ghi kết quả rà và quyết định.
 - Bước 1 — Đã sao lưu PostgreSQL và uploads, cập nhật seed v5 và kiểm tra qua API cục bộ. Địa danh và ghim cần xác minh vị trí.
-- Bước 2 — Dự kiến bổ sung ảnh 960 px, kiểm độ nét và đo hiệu năng.
+- Bước 2 — Đã thêm ảnh 960 px và kiểm tra lựa chọn tệp theo độ phân giải màn hình.
 - Bước 3 — Dự kiến đồng bộ điều khiển, chữ, hình khối và nội dung trên giao diện.
 - Bước 4 — Dự kiến làm lại dải trạng thái và lịch mùa.
 - Bước 5 — Dự kiến rà ảnh chụp, khả năng tiếp cận và hiệu năng trên bản cuối.
