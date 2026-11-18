@@ -22,7 +22,10 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đêm thắp đèn.Ngày nở hoa.');
   await page.getByRole('link', { name: /^Hoa cúc\s*\d/ }).click();
   await expect(page).toHaveURL(/phan-loai=hoa-cuc/);
-  await expect(page.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
+  await expect(page.getByRole('button', { name: 'Hoa cúc', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.locator('main').getByRole('status')).toContainText(
     `${flowers.total} sản phẩm hoa`,
   );
@@ -32,8 +35,11 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await expect(productLink).toHaveCount(1);
   await productLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.name);
-  await expect(page.getByRole('heading', { name: 'Nhật ký từ ngày đầu tiên' })).toBeVisible();
-  await expect(page.locator('#batch')).toHaveValue(detail.batches[0].code);
+  await expect(page.getByRole('heading', { name: 'Mốc gần nhất' })).toBeVisible();
+  await expect(page.getByRole('tab', { selected: true })).toHaveAttribute(
+    'id',
+    `tab-${detail.batches[0].code}`,
+  );
   await page.getByRole('link', { name: 'Gặp nhà vườn', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.artisan.name);
   await page.getByRole('link', { name: 'Xem trên bản đồ' }).click();
@@ -75,17 +81,34 @@ test('KB-02 phần đọc: đổi lô giữ nhật ký riêng và URL QR mở tr
   const traceA = await (await request.get(`/api/trace/${first.code}`)).json();
   const traceB = await (await request.get(`/api/trace/${second.code}`)).json();
   await page.goto(`/hoa/${selected.slug}`);
-  await expect(page.locator('main')).toContainText(traceA.story);
+  const panel = page.getByRole('tabpanel');
+  const stagesA = traceA.milestones
+    .slice(-3)
+    .reverse()
+    .map((m: { stage: string }) => m.stage);
+  const stagesB = traceB.milestones
+    .slice(-3)
+    .reverse()
+    .map((m: { stage: string }) => m.stage);
+  const titles = panel.getByRole('heading', { level: 4 });
+  await expect(titles).toHaveText(stagesA);
   const documentId = await page.evaluate(() => performance.timeOrigin);
-  await page.getByLabel('Chọn lô để xem đúng nhật ký').selectOption(second.code);
+  await page.getByRole('tab', { selected: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator(`#tab-${second.code}`)).toBeFocused();
+  await expect(titles).toHaveText(stagesA);
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`lo=${second.code}`));
-  await expect(page.locator('main')).toContainText(traceB.story);
-  if (traceA.story !== traceB.story)
-    await expect(page.locator('main')).not.toContainText(traceA.story);
+  await expect(titles).toHaveText(stagesB);
+  const latestA = traceA.milestones.at(-1)?.description;
+  const latestB = traceB.milestones.at(-1)?.description;
+  if (latestB) await expect(panel).toContainText(latestB);
+  if (latestA && latestB !== latestA) await expect(panel).not.toContainText(latestA);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
-  await page.getByRole('link', { name: 'Mở trang truy xuất' }).click();
+  await page.getByRole('link', { name: 'Xem trọn câu chuyện lứa này' }).click();
   await expect(page).toHaveURL(`/lo/${second.code}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceB.name);
+  await expect(page.locator('main')).toContainText(traceB.story);
   await expect(page.locator('ol li')).toHaveCount(traceB.milestones.length);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceB.name);
@@ -106,13 +129,16 @@ test('lọc, phân trang và nút lùi không tải lại tài liệu; danh sác
   await page.getByRole('button', { name: 'Trang sau' }).click();
   await expect(page).toHaveURL(/trang=2/);
   await expect(page.locator('main').getByRole('status')).toContainText('Trang 2');
-  await page.getByLabel('Loại hoa', { exact: true }).selectOption({ label: 'Hoa cúc' });
+  await page.getByRole('button', { name: 'Hoa cúc', exact: true }).click();
   await expect(page).toHaveURL(/phan-loai=hoa-cuc/);
-  await expect(page.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
+  await expect(page.getByRole('button', { name: 'Hoa cúc', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.goBack();
   await expect(page).toHaveURL(/trang=2/);
   await page.getByLabel('Tìm hoa', { exact: true }).fill('khongcotenkieunay');
-  await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click();
+  await page.getByLabel('Tìm hoa', { exact: true }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Chưa tìm thấy hoa phù hợp' })).toBeVisible();
   await page.getByRole('button', { name: 'Xóa bộ lọc', exact: true }).click();
   await expect(page.locator('main').getByRole('status')).toContainText('sản phẩm hoa');

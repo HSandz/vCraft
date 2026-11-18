@@ -16,264 +16,64 @@
   font-size: 0.85rem;
   margin-top: 1.5rem;
 }
-.traceHero {
-  display: grid;
-  grid-template-columns: 1fr 0.85fr;
-  align-items: center;
-  gap: 3rem;
-  margin: 2rem 0 3rem;
+
+.preview {
+  padding-top: 1.5rem;
 }
-.traceHero h1 {
-  font-size: clamp(2.1rem, 4vw, 3.4rem);
-  margin: 1rem 0;
+.phase {
+  font-weight: 600;
+  color: var(--leaf);
 }
-.traceHero > div > p {
-  font-size: 1.15rem;
-}
-.traceHero small {
-  display: block;
-  margin: 0.65rem 0;
-  color: var(--muted);
-}
-.code {
-  display: inline-block;
-  background: var(--night);
-  color: var(--lamp);
-  padding: 0.3rem 0.8rem;
-  font-size: 0.85rem;
-  border-radius: 4px;
-  letter-spacing: 0.04em;
-}
-.status {
-  display: block;
-  font-size: 0.78rem;
-  margin: 1.3rem 0;
-  color: var(--muted);
-}
-.tracePhoto {
-  height: 330px;
-  border-radius: 100px 100px 5px 5px;
-  overflow: hidden;
-}
-.content {
-  display: grid;
-  grid-template-columns: 240px 1fr;
-  gap: 4rem;
-  border-top: 1px solid var(--line);
-  padding-top: 2.5rem;
-  max-width: 1100px;
-  margin: auto;
-}
-.facts h2 {
-  font-size: 1.3rem;
-}
-.facts dl {
-  font-size: 0.85rem;
-}
-.facts dt {
-  color: var(--muted);
-  margin-top: 1rem;
-}
-.facts dd {
-  margin: 0;
-}
-.facts small {
-  display: block;
-  color: var(--muted);
-  font-size: 0.72rem;
-}
-.warning {
-  background: #fff2d4;
-  padding: 1rem;
-  font-size: 0.8rem;
-  border-radius: 4px;
-}
-.story p {
-  white-space: pre-line;
-}
-.journey > h2 {
-  margin-top: 2.5rem;
-}
-.timeline {
+.dayStrip {
+  display: flex;
+  overflow-x: auto;
+  gap: 1.15rem;
   list-style: none;
-  padding: 0 0 0 1.5rem;
-  border-left: 2px solid #c8bad9;
-  margin: 2rem 0;
-}
-.timeline li {
-  position: relative;
-  margin-bottom: 2.5rem;
-}
-.timeline li::before {
-  content: '';
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 3px solid var(--night);
-  border-radius: 50%;
-  background: var(--paper);
-  left: calc(-1.5rem - 7px);
-  top: 0.3rem;
-}
-.timeline time {
-  font-size: 0.78rem;
+  padding: 0.7rem 0;
+  border-block: 1px solid var(--line);
+  margin: 0 0 1.5rem;
   color: var(--muted);
+  font-size: 0.8rem;
 }
-.timeline h3 {
-  font-size: 1.25rem;
-  margin: 0.6rem 0;
+.dayStrip li {
+  flex: none;
 }
-.timeline p {
-  font-size: 0.9rem;
-  white-space: pre-line;
+.dayStrip li::before {
+  content: '';
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  background: var(--leaf);
+  border-radius: 50%;
+  margin-right: 0.4rem;
 }
-.milestonePhotos {
+.recent {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.65rem;
-  margin-top: 1rem;
+  list-style: none;
+  padding: 0;
+  gap: 1.5rem;
 }
-.milestonePhotos a {
-  height: 150px;
-  overflow: hidden;
-  border-radius: 4px;
-}
-.milestonePhotos a:only-child {
-  grid-column: span 2;
-  height: 240px;
-}
-.certificates {
-  padding: 1.5rem;
-  background: var(--mist);
-  border-radius: 8px;
-}
-.certificates article {
-  border-top: 1px solid var(--line);
-  padding-top: 1rem;
-  margin-top: 1rem;
-}
-.certificates p {
-  font-size: 0.8rem;
-  margin-bottom: 0.5rem;
-}
-.certificates small {
-  font-size: 0.75rem;
-}
-.endLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin: 3rem 0 4rem;
-}
-.traceError {
-  padding: 3rem 1rem;
-  text-align: center;
-  max-width: 700px;
-  margin: 2rem auto;
-}
-.traceError > span {
-  font-size: 3rem;
-  color: var(--night);
-}
-.traceError h1 {
-  font-size: 2rem;
-}
-.traceError p {
-  margin-inline: auto;
+.recent time {
   color: var(--muted);
+  font-size: 0.8rem;
 }
-.traceError > a,
-.traceError > button {
-  margin: 0.5rem;
+.recent h4 {
+  margin: 0.4rem 0;
 }
-.compact {
-  margin-top: 2rem;
+.recent p {
+  font-size: 0.88rem;
 }
-.facts {
-  align-self: start;
-}
-@media (max-width: 850px) {
-  .content {
-    grid-template-columns: 180px 1fr;
-    gap: 2rem;
-  }
-  .traceHero {
-    gap: 2rem;
-  }
-  .tracePhoto {
-    height: 280px;
-  }
-  .milestonePhotos {
-    grid-template-columns: 1fr 1fr;
-  }
-  .milestonePhotos a {
-    height: 130px;
-  }
-  .milestonePhotos a:only-child {
-    height: 200px;
-  }
+.previewPhoto {
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  margin-bottom: 0.6rem;
 }
 @media (max-width: 600px) {
-  .traceHero {
+  .recent {
     grid-template-columns: 1fr;
-    gap: 1rem;
-    margin: 1.5rem 0 2rem;
-  }
-  .traceHero h1 {
-    font-size: 2.3rem;
-  }
-  .tracePhoto {
-    height: 255px;
-    border-radius: 75px 75px 5px 5px;
-  }
-  .content {
-    grid-template-columns: 1fr;
-    gap: 1.5rem;
-    padding-top: 1.5rem;
-  }
-  .facts {
-    padding: 1.25rem;
-    background: var(--mist);
-    border-radius: 6px;
-  }
-  .facts dl {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.75rem;
-    margin-top: 0;
-  }
-  .facts dt {
-    margin: 0;
-  }
-  .story h2,
-  .journey > h2 {
-    font-size: 1.5rem;
-  }
-  .story p {
-    font-size: 0.92rem;
-  }
-  .timeline {
-    padding-left: 1.2rem;
-  }
-  .timeline li::before {
-    left: calc(-1.2rem - 7px);
-  }
-  .timeline h3 {
-    font-size: 1.13rem;
-  }
-  .milestonePhotos a:only-child {
-    height: 190px;
   }
   .lookup form {
     padding: 1.3rem;
-  }
-  .certificates {
-    padding: 1rem;
-  }
-  .traceError {
-    padding: 2rem 0;
-  }
-  .traceError h1 {
-    font-size: 1.8rem;
   }
 }

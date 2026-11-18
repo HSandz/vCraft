@@ -261,6 +261,7 @@ Người dùng duyệt hướng “Tây Tựu sau hoàng hôn”, hệ token, Fr
 | TK-13 | Tên sản phẩm duy nhất trong từng nhà vườn. Dùng độ dài cành, quy cách, số cành mỗi bó hoặc dạng bán để phân biệt. Tên không có tháng hay số thứ tự. Giữ slug, UUID, mã lô và QR. |
 | TK-14 | Tháng của ngày dự kiến thu phải thuộc mùa của sản phẩm. Giữ nguyên `seasonMonths` và lịch mùa trang chủ. |
 | TK-15 | Thẻ lô ở trang chủ, chi tiết sản phẩm và nhà vườn lấy ảnh đầu của mốc gần nhất có ảnh. Dùng ảnh bìa sản phẩm khi không có mốc nào có ảnh. |
+| TK-16 | Danh mục đọc `seasonMonths` từ `GET /api/products` để ghi “Đang mùa” theo thời gian Việt Nam. “Lọc thêm” chỉ lọc nhà vườn. Chi tiết nhà vườn bỏ mục “Lứa đang theo dõi” vì API hồ sơ hiện không trả lô. |
 
 | Mã | Quan sát ngày 18/11/2026 | Cách sửa |
 | --- | --- | --- |

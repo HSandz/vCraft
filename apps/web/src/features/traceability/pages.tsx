@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useState } from 'react';
-import { date, unitName } from '../../lib/format';
-import { Button, Empty, Field, Loading, Photo } from '../../components/ui';
-import { getTrace, type Trace } from './api';
+import { date } from '../../lib/format';
+import { ActionLink, Button, Empty, Field, Loading, Photo } from '../../components/ui';
+import { getTrace } from './api';
 import { PageIntro } from '../catalog/components';
-import common from '../catalog/catalog.module.css';
+import { lotPhase } from './lot-phase';
+import { dayLabel, dayNumber } from './timeline';
 import styles from './trace.module.css';
 import { TraceError } from './trace-error';
 
@@ -58,115 +59,38 @@ export function BatchJournal({ code }: { code: string }) {
   });
   if (query.isPending) return <Loading label="Đang tải nhật ký lô đã chọn…" />;
   if (query.isError) return <TraceError error={query.error} retry={() => void query.refetch()} />;
+  const trace = query.data;
+  const recent = trace.milestones.slice(-3).reverse();
   return (
-    <>
-      <div className={common.notice}>
-        {query.data.code} · {query.data.status === 'closed' ? 'Đã đóng lô' : 'Đã công bố'}{' '}
-        <Link to={`/lo/${query.data.code}`}>Mở trang truy xuất</Link>
-      </div>
-      <TraceContent trace={query.data} compact />
-    </>
-  );
-}
-export function TraceContent({ trace, compact = false }: { trace: Trace; compact?: boolean }) {
-  return (
-    <div className={`${styles.content} ${compact ? styles.compact : ''}`}>
-      <aside className={styles.facts}>
-        <h2>Lứa hoa này</h2>
-        <dl>
-          <dt>Bắt đầu</dt>
-          <dd>{date(trace.startDate)}</dd>
-          {trace.expectedHarvestOn && (
-            <>
-              <dt>Dự kiến thu hoạch</dt>
-              <dd>{date(trace.expectedHarvestOn)}</dd>
-            </>
-          )}
-          {trace.variety && (
-            <>
-              <dt>Giống hoa</dt>
-              <dd>{trace.variety}</dd>
-            </>
-          )}
-          {trace.area && (
-            <>
-              <dt>Khu trồng</dt>
-              <dd>{trace.area}</dd>
-            </>
-          )}
-          {trace.expectedQty && (
-            <>
-              <dt>Sản lượng dự kiến</dt>
-              <dd>
-                {trace.expectedQty.toLocaleString('vi-VN')}{' '}
-                {unitName[trace.expectedUnit ?? ''] ?? trace.expectedUnit}
-              </dd>
-            </>
-          )}
-        </dl>
-        {trace.artisan.suspended && (
-          <p className={styles.warning}>
-            Nhà vườn hiện tạm ngưng hoạt động trên triển lãm. Nhật ký đã công bố vẫn được lưu để
-            truy xuất.
-          </p>
-        )}
-        <small>Cập nhật {date(trace.updatedAt)}</small>
-        {trace.closedAt && <small>Đóng lô {date(trace.closedAt)}</small>}
-      </aside>
-      <div className={styles.journey}>
-        <section className={styles.story}>
-          <h2>Câu chuyện lứa hoa</h2>
-          <p>{trace.story}</p>
-        </section>
-        <h2>Nhật ký từ ngày đầu tiên</h2>
-        {trace.milestones.length ? (
-          <ol className={styles.timeline}>
-            {trace.milestones.map((m) => (
-              <li key={m.id}>
-                <time dateTime={m.doneOn}>{date(m.doneOn)}</time>
-                <h3>{m.stage}</h3>
-                {m.description && <p>{m.description}</p>}
-                <div className={styles.milestonePhotos}>
-                  {m.images.map((image) => (
-                    <a
-                      key={image.id}
-                      href={image.large}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`Mở ảnh ${m.stage} cỡ lớn`}
-                    >
-                      <Photo media={image} alt={`${m.stage}, ${date(m.doneOn)}`} />
-                    </a>
-                  ))}
-                </div>
+    <div className={styles.preview}>
+      <p className={styles.phase}>{lotPhase(trace)}</p>
+      {trace.milestones.length ? (
+        <>
+          <ol className={styles.dayStrip} aria-label="Các ngày ghi nhật ký">
+            {trace.milestones.map((milestone) => (
+              <li key={milestone.id}>{dayLabel(dayNumber(trace.startDate, milestone.doneOn))}</li>
+            ))}
+          </ol>
+          <h3>Mốc gần nhất</h3>
+          <ol className={styles.recent}>
+            {recent.map((milestone) => (
+              <li key={milestone.id}>
+                {milestone.images[0] && (
+                  <div className={styles.previewPhoto}>
+                    <Photo media={milestone.images[0]} alt={milestone.stage} />
+                  </div>
+                )}
+                <time dateTime={milestone.doneOn}>{date(milestone.doneOn)}</time>
+                <h4>{milestone.stage}</h4>
+                {milestone.description && <p>{milestone.description}</p>}
               </li>
             ))}
           </ol>
-        ) : (
-          <Empty title="Chưa có mốc nhật ký">Nhà vườn sẽ cập nhật công đoạn tại đây.</Empty>
-        )}
-        {trace.certificates.length > 0 && (
-          <section className={styles.certificates}>
-            <h2>Chứng nhận của nhà vườn</h2>
-            {trace.certificates.map((c) => (
-              <article key={c.id}>
-                <h3>{c.name}</h3>
-                <p>
-                  {c.issuer} · Cấp {date(c.issuedOn)}
-                </p>
-                <small>
-                  {c.verified ? 'BQL đã xác minh' : 'Nhà vườn cung cấp, chưa được BQL xác minh'}
-                  {c.expired
-                    ? ' · Đã hết hạn'
-                    : c.expiresOn
-                      ? ` · Hết hạn ${date(c.expiresOn)}`
-                      : ''}
-                </small>
-              </article>
-            ))}
-          </section>
-        )}
-      </div>
+        </>
+      ) : (
+        <Empty title="Chưa có mốc nhật ký">Nhà vườn sẽ cập nhật công đoạn tại đây.</Empty>
+      )}
+      <ActionLink to={`/lo/${trace.code}`}>Xem trọn câu chuyện lứa này</ActionLink>
     </div>
   );
 }

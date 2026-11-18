@@ -10,11 +10,11 @@ Nhà vườn tạo sản phẩm Nháp qua API, tải ảnh và tạo lô có nh�
 
 ## Frontend
 
-Khách bắt đầu ở `/`: đọc câu chuyện ruộng cúc thắp đèn, xem hoa trong tháng, nhà vườn, lứa hoa mới và tin công khai. `/hoa` lọc theo tên, loại hoa, nhà vườn, dạng và giá; tất cả bộ lọc và trang hiện tại nằm trong query tiếng Việt không dấu. `/hoa/:slug` hiển thị ảnh, mô tả, quy cách, giá tham khảo có ngày cập nhật và nhật ký từng lô. Giá không phải báo giá cam kết; không có giỏ hàng hay thanh toán.
+Khách bắt đầu ở `/`: đọc câu chuyện ruộng cúc thắp đèn, xem hoa trong tháng, nhà vườn, lứa hoa mới và tin công khai. `/hoa` lọc theo tên, loại hoa, nhà vườn và dạng, có sắp xếp theo giá; tất cả bộ lọc và trang hiện tại nằm trong query tiếng Việt không dấu. `/hoa/:slug` hiển thị ảnh, mô tả, quy cách, giá tham khảo có ngày cập nhật và nhật ký từng lô. Giá không phải báo giá cam kết; không có giỏ hàng hay thanh toán.
 
 [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx) gọi `/api/home`; [danh mục và sản phẩm](../../apps/web/src/features/catalog/pages.tsx) gọi API qua [catalog/api.ts](../../apps/web/src/features/catalog/api.ts). Hàm `apiParams` đổi `phan-loai/nha-vuon/dang/sap-xep/trang/tim` trong URL thành `category/artisan/form/sort/page/q`, không gửi trường lạ. Nút lùi/tiến khôi phục bộ lọc; tìm kiếm, phân trang và đổi lô cập nhật phần dữ liệu qua TanStack Query, không tải lại tài liệu.
 
-Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để ảnh chất lượng không đều không phá bố cục. Chi tiết mới tải `large` của ảnh đang chọn; ảnh còn lại dùng thumb. Chọn lô lưu `lo` vào URL và gọi `/api/trace/:code`, nên nhật ký không trộn giữa các lứa. Nút “Yêu cầu báo giá” giữ sẵn định danh sản phẩm/nhà vườn trong query nhưng form mua sỉ sẽ làm sau khi nhận diện được duyệt.
+Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để ảnh chất lượng không đều không phá bố cục. Chi tiết mới tải `large` của ảnh đang chọn; ảnh còn lại dùng thumb. Tab tem lưu `lo` vào URL và gọi `/api/trace/:code`. Mỗi truy vấn dùng mã lô riêng để bản xem trước không trộn dữ liệu giữa các lứa. Nút “Yêu cầu báo giá” giữ sẵn định danh sản phẩm/nhà vườn trong query nhưng form mua sỉ sẽ làm sau khi nhận diện được duyệt.
 
 Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 175 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
 
@@ -53,7 +53,7 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 
 ### Ảnh và tên lứa thiết kế lại (lát 2, 17/11/2026)
 
-Seed đổi tên “… đợt n” sang “lứa tháng MM/YYYY”, lấy tháng của lô cũ nếu có; slug/sản phẩm/lô/QR không đổi. Mô tả sản phẩm giải thích quy cách và cách chốt qua chào giá. Ảnh nhận diện/tĩnh vật là tài sản web qua [BrandImage](../../apps/web/src/components/brand-image.tsx); ảnh nghiệp vụ vẫn qua media API. Công cụ xuất dùng slug phân loại API, không dùng khóa nội bộ của kế hoạch. `/nguon-anh` tách nhóm nhận diện/tĩnh vật và bộ seed, giữ kích thước/ID/CC0, model Sunburst 2.6 cùng giấy phép Wikimedia và Fraunces. Bố cục danh mục/chi tiết vẫn chờ lát 4.
+Seed đổi tên “… đợt n” sang “lứa tháng MM/YYYY”, lấy tháng của lô cũ nếu có; slug/sản phẩm/lô/QR không đổi. Mô tả sản phẩm giải thích quy cách và cách chốt qua chào giá. Ảnh nhận diện/tĩnh vật là tài sản web qua [BrandImage](../../apps/web/src/components/brand-image.tsx); ảnh nghiệp vụ vẫn qua media API. Công cụ xuất dùng slug phân loại API, không dùng khóa nội bộ của kế hoạch. `/nguon-anh` tách nhóm nhận diện/tĩnh vật và bộ seed, giữ kích thước/ID/CC0, model Sunburst 2.6 cùng giấy phép Wikimedia và Fraunces. Bố cục danh mục và chi tiết được cập nhật ở lát 4.
 
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
 
@@ -85,3 +85,12 @@ Ví dụ: khách mở trang chủ → API lọc phạm vi công khai → đếm 
 `batches[].cover` giữ cấu trúc ảnh hiện có. Service đọc các mốc theo ngày giảm dần và chọn ảnh đầu của mốc mới nhất có ảnh. Lô chưa có ảnh mốc dùng bìa sản phẩm. Trang chủ vẫn dùng bản thumb của ảnh này. [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts) xử lý thứ tự chọn lô và ảnh trước khi gửi kết quả.
 
 Seed v4 phân biệt tên trong từng nhà vườn bằng quy cách (chẳng hạn độ dài cành, số cành trong bó hoặc đường kính chậu), giữ slug và UUID cũ. Giá bó và chậu được tính ổn định theo ảnh giống, dạng và kích cỡ từ các khoảng giá của seed nền. Đây là giá tham khảo của dữ liệu demo.
+
+
+## Danh mục và chi tiết (lát 4)
+
+Trên `/hoa`, chip phân loại và nhóm dạng hoa cập nhật URL ngay. Ô tìm cập nhật sau 400 ms ngừng gõ hoặc khi nhấn Enter. “Lọc thêm” dùng popover trên desktop và hộp thoại ở đáy màn hình trên mobile để chọn nhà vườn. “Xóa bộ lọc” về danh mục đầy đủ. Khi xem danh mục chưa lọc, một ảnh tĩnh vật hiện sau mỗi 12 thẻ và dẫn đến phân loại tương ứng.
+
+Theo TK-16, `GET /api/products` trả `items[].seasonMonths` là mảng tháng 1–12, hoặc `[]` khi chưa có lịch. [catalog.service.ts](../../apps/api/src/modules/catalog/catalog.service.ts) đọc cột có sẵn. [ProductCard](../../apps/web/src/features/catalog/components.tsx) dùng `vnToday` để so với tháng hiện tại ở Việt Nam và thêm nhãn “Đang mùa”. Hợp đồng hiện tại hỗ trợ sắp xếp theo giá. “Lọc thêm” chứa bộ lọc nhà vườn.
+
+Trên trang chi tiết, giá và đơn vị nằm cùng dòng. Lịch 12 ô đánh dấu tháng có hoa. Tab tem cho phép dùng phím trái/phải hoặc Home/End để tìm lứa, rồi Enter/Space để chọn. Trang chỉ mở phần xem trước cho tab đang chọn. Dải ngày dùng ngày bắt đầu và ngày các mốc, ba mốc gần nhất dùng ảnh thumb đầu tiên của mỗi mốc. “Xem trọn câu chuyện lứa này” mở trang truy xuất tương ứng.

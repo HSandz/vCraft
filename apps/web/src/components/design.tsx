@@ -106,11 +106,13 @@ export function PriceTag({
   unit,
   updatedAt,
   compact = false,
+  showUnit = true,
 }: {
   price: number | null;
   unit: string;
   updatedAt?: string | null;
   compact?: boolean;
+  showUnit?: boolean;
 }) {
   const spoken =
     price === null
@@ -122,13 +124,15 @@ export function PriceTag({
         <>
           <span className={styles.srOnly}>{spoken}</span>
           <span aria-hidden="true">
-            {price === null ? 'Liên hệ' : money(price)} / {unit}
+            {price === null ? 'Liên hệ' : money(price)}
+            {showUnit && ` / ${unit}`}
           </span>
         </>
       ) : (
         <>
           <span>
-            {price === null ? 'Liên hệ' : money(price)} / {unit}
+            {price === null ? 'Liên hệ' : money(price)}
+            {showUnit && ` / ${unit}`}
           </span>
           <small>Giá tham khảo{updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}</small>
         </>
@@ -178,6 +182,6 @@ export function LotStamp({
       {content}
     </Link>
   ) : (
-    <div className={className}>{content}</div>
+    <span className={className}>{content}</span>
   );
 }

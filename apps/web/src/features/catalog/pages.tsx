@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useState } from 'react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
+import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { LotStamp, PriceTag } from '../../components/design';
 import {
   ActionLink,
   Empty,
@@ -10,8 +12,8 @@ import {
   Photo,
   VisitBadge,
 } from '../../components/ui';
-import { date, money, unitName } from '../../lib/format';
-import { getProducts, getProduct, type ProductDetail } from './api';
+import { unitName } from '../../lib/format';
+import { getCategories, getProducts, getProduct, type ProductDetail } from './api';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from './components';
 import { BatchJournal } from '../traceability/pages';
 import styles from './catalog.module.css';
@@ -22,10 +24,16 @@ export function CatalogPage() {
     queryKey: ['products', params.toString()],
     queryFn: ({ signal }) => getProducts(params, signal),
   });
+  const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
+  const stills =
+    categories.data?.filter((category) => hasBrandImage(`${category.slug}-still`)) ?? [];
+  const filtered = ['tim', 'phan-loai', 'nha-vuon', 'dang', 'sap-xep'].some((key) =>
+    Boolean(params.get(key)),
+  );
   return (
     <>
       <PageIntro title="Những sắc hoa Tây Tựu">
-        Tìm hoa theo mùa, theo người trồng. Mỗi sản phẩm dẫn bạn đến câu chuyện của một lứa hoa.
+        Xem hoa đang mùa và tìm theo nhà vườn. Mỗi sản phẩm dẫn bạn đến câu chuyện của một lứa hoa.
       </PageIntro>
       <CatalogFilters />
       {query.isPending ? (
@@ -39,9 +47,26 @@ export function CatalogPage() {
           </p>
           {query.data.items.length ? (
             <div className={styles.grid}>
-              {query.data.items.map((p) => (
-                <ProductCard key={p.id} product={p} />
-              ))}
+              {query.data.items.map((p, index) => {
+                const strip =
+                  !filtered && (index + 1) % 12 === 0
+                    ? stills[((page - 1) * 2 + Math.floor(index / 12)) % stills.length]
+                    : undefined;
+                return (
+                  <Fragment key={p.id}>
+                    <ProductCard product={p} seasonMonths={p.seasonMonths} />
+                    {strip && (
+                      <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
+                        <BrandImage
+                          name={`${strip.slug}-still`}
+                          alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')}`}
+                        />
+                        <span>{strip.name}</span>
+                      </Link>
+                    )}
+                  </Fragment>
+                );
+              })}
             </div>
           ) : (
             <Empty title="Chưa tìm thấy hoa phù hợp">
@@ -75,6 +100,25 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const [params, setParams] = useSearchParams();
   const requested = params.get('lo');
   const batchCode = p.batches.find((b) => b.code === requested)?.code ?? p.batches[0]?.code;
+  function selectBatch(code: string) {
+    if (batchCode === code) return;
+    const next = new URLSearchParams(params);
+    next.set('lo', code);
+    setParams(next, { preventScrollReset: true });
+  }
+  function moveTab(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const total = p.batches.length;
+    const positions: Record<string, number> = {
+      ArrowLeft: (index + total - 1) % total,
+      ArrowRight: (index + 1) % total,
+      Home: 0,
+      End: total - 1,
+    };
+    const target = positions[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    event.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus();
+  }
   const quoteParams = new URLSearchParams({ 'san-pham': p.id, 'nha-vuon': p.artisan.slug });
   return (
     <>
@@ -113,11 +157,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
           <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
           <h1>{p.name}</h1>
           <p>{p.description}</p>
-          <p className={styles.price}>
-            {money(p.referencePrice)}
-            <small> / {unitName[p.unit]} · giá tham khảo</small>
-          </p>
-          <small className={styles.muted}>Giá cập nhật {date(p.priceUpdatedAt)}</small>
+          <PriceTag price={p.referencePrice} unit={unitName[p.unit]} updatedAt={p.priceUpdatedAt} />
           <dl>
             <dt>Quy cách</dt>
             <dd>
@@ -131,7 +171,27 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 : 'Trao đổi qua yêu cầu báo giá'}
             </dd>
             <dt>Tháng có hoa</dt>
-            <dd>{p.seasonMonths.length ? p.seasonMonths.join(', ') : 'Liên hệ nhà vườn'}</dd>
+            <dd>
+              {p.seasonMonths.length ? (
+                <ul className={styles.months} aria-label="Lịch mùa hoa">
+                  {Array.from({ length: 12 }, (_, i) => {
+                    const month = i + 1;
+                    const inSeason = p.seasonMonths.includes(month);
+                    return (
+                      <li
+                        key={month}
+                        className={inSeason ? styles.activeMonth : undefined}
+                        aria-label={`Tháng ${month}${inSeason ? ', có hoa' : ''}`}
+                      >
+                        {month}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                'Liên hệ nhà vườn'
+              )}
+            </dd>
           </dl>
           {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}
           <div className={styles.actions}>
@@ -146,26 +206,39 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         </div>
       </section>
       <section className={styles.batchSection}>
-        <h2>Nhật ký lứa hoa</h2>
-        {p.batches.length ? (
+        <h2 id="batch-heading">Nhật ký lứa hoa</h2>
+        {batchCode ? (
           <>
-            <label htmlFor="batch">Chọn lô để xem đúng nhật ký</label>
-            <select
-              id="batch"
-              value={batchCode}
-              onChange={(e) => {
-                const next = new URLSearchParams(params);
-                next.set('lo', e.target.value);
-                setParams(next);
-              }}
-            >
-              {p.batches.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {b.name} · {b.code} · {b.status === 'closed' ? 'Đã đóng' : 'Đã công bố'}
-                </option>
+            <div className={styles.batchTabs} role="tablist" aria-labelledby="batch-heading">
+              {p.batches.map((batch, index) => (
+                <button
+                  key={batch.code}
+                  id={`tab-${batch.code}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={batch.code === batchCode}
+                  aria-controls={`panel-${batch.code}`}
+                  tabIndex={batch.code === batchCode ? 0 : -1}
+                  onKeyDown={(event) => moveTab(event, index)}
+                  onClick={() => selectBatch(batch.code)}
+                >
+                  <LotStamp code={batch.code} startDate={batch.startDate} />
+                  <span>{batch.name}</span>
+                </button>
               ))}
-            </select>
-            <BatchJournal key={batchCode} code={batchCode!} />
+            </div>
+            {p.batches.map((batch) => (
+              <div
+                key={batch.code}
+                id={`panel-${batch.code}`}
+                role="tabpanel"
+                aria-labelledby={`tab-${batch.code}`}
+                hidden={batch.code !== batchCode}
+                tabIndex={batch.code === batchCode ? 0 : undefined}
+              >
+                {batch.code === batchCode && <BatchJournal code={batch.code} />}
+              </div>
+            ))}
           </>
         ) : (
           <Empty title="Chưa có lô công khai">Hãy quay lại khi nhà vườn công bố lứa hoa mới.</Empty>

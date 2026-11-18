@@ -39,6 +39,7 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
       description: 'Cúc mâm xôi cắt cành, nụ vừa hé, dài 60 cm.',
       unit: 'canh',
       referencePrice: '3.200',
+      seasonMonths: [10, 11],
     });
     expect(created.status).toBe(201);
     expect(created.body.referencePrice).toBe(3200);
@@ -74,6 +75,9 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect((await a.client.post(`/api/my/batches/${batch.id}/publish`)).status).toBe(200);
     expect((await a.client.post(`/api/my/products/${id}/show`)).status).toBe(200);
     expect((await new Client(ctx.url).get(`/api/products/${created.body.slug}`)).status).toBe(200);
+    const listed = await new Client(ctx.url).get(`/api/products?artisan=${a.slug}`);
+    expect(listed.status).toBe(200);
+    expect(listed.body.items.find((item) => item.id === id).seasonMonths).toEqual([10, 11]);
 
     const bad = await a.client.post('/api/my/products', {
       name: 'Cú',
@@ -508,6 +512,7 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     const byArtisan = await anon.get(`/api/products?artisan=${a.slug}&pageSize=24`);
     expect(byArtisan.body.items.length).toBeGreaterThan(0);
     expect(byArtisan.body.items.every((i) => i.artisan.slug === a.slug)).toBe(true);
+    expect(byArtisan.body.items.find((item) => item.id === a.product.id).seasonMonths).toEqual([]);
     const both = await anon.get(`/api/products?artisan=${a.slug}&category=hoa-hong`);
     expect(both.body.total).toBe(0);
     expect((await anon.get('/api/products?pageSize=100')).status).toBe(422);
