@@ -342,6 +342,14 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 | TK-11 | Một ảnh nguồn chỉ gắn cho một mốc trong cùng lô; mốc không có ảnh riêng hiển thị dạng chữ gọn | Tránh lặp ảnh giả tạo ở cây giống và chậu | Đã triển khai dữ liệu seed (bước 1) và bố cục chương chỉ chữ trang lô (bước 3) |
 | TK-12 | Bỏ hàng chip loại hoa trên trang chủ; giữ liên kết và số sản phẩm ở tên loại hoa trong lịch mùa | Tránh trùng lối vào, bỏ hàng lẻ và rút ngắn trang chủ | Đã triển khai và kiểm thử E2E (bước 2) |
 
+### Quyết định TK-13…TK-15 (18/11/2026, người dùng duyệt sau checkpoint lần 2)
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-13 | Tên sản phẩm demo duy nhất trong từng vườn, phân biệt bằng quy cách thật như độ dài, phẩm cấp, số cành hoặc dạng bán. Giữ slug, UUID, mã lô và QR. | Tên giúp nhận diện quy cách và dùng được qua nhiều lứa. |
+| TK-14 | Ngày dự kiến thu của lô demo phải thuộc `seasonMonths` hiện có của sản phẩm. | Ngày lô nhất quán với lịch mùa đã duyệt. |
+| TK-15 | Thẻ lô dùng ảnh đầu của mốc mới nhất có ảnh, dự phòng bằng bìa sản phẩm. Trang chủ ưu tiên lô ngoài nhóm sản phẩm đang xuất hiện ở dải sắc hoa. | Ảnh giúp nhận diện chính lứa hoa. Trường `cover` của API trang chủ giữ cấu trúc hiện có. |
+
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.
 
 Phần công khai đã tích hợp route lazy và lớp phiên trong [app.tsx](../apps/web/src/app.tsx). Leaflet chỉ nằm ở route bản đồ; các đường dẫn backend đã ghi trong QR/thông báo được giữ nguyên. Những route công việc chưa làm chỉ có thông báo đang chuẩn bị sau kiểm tra vai trò, không giả lập dữ liệu nghiệp vụ. Bản build được khởi tạo với `NODE_ENV=production` bằng script riêng của web trước khi đọc `.env` chung; API và cấu hình môi trường hiện có không bị đổi. Kết quả E2E và giới hạn tải nền OSM ở [development](development.md#ket-qua).

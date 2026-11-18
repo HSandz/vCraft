@@ -251,3 +251,30 @@ Chụp theo từng màn hình, cuộn chậm để ảnh lười tải kịp hi�
 - Không vẽ thước ngày theo tỷ lệ ngày thật.
 - Không sinh thêm ảnh AI. Bộ 175 ảnh hiện có đủ cho các sửa đổi trên; mốc thiếu ảnh hợp lệ thì hiển thị dạng chữ.
 - Không bắt đầu lát 4–7 trước khi người dùng duyệt lại.
+
+## Vòng sửa 2 (18/11/2026)
+
+Người dùng duyệt hướng “Tây Tựu sau hoàng hôn”, hệ token, Fraunces, nhịp đêm/sáng và tem lô. Giữ các quyết định TK-08…TK-12 và quy tắc vòng đầu. Các dòng dưới đây cập nhật C-1, L-2 và cách áp dụng D-1, D-2.
+
+| Mã | Quyết định đã duyệt |
+| --- | --- |
+| TK-13 | Tên sản phẩm duy nhất trong từng nhà vườn. Dùng độ dài cành, quy cách, số cành mỗi bó hoặc dạng bán để phân biệt. Tên không có tháng hay số thứ tự. Giữ slug, UUID, mã lô và QR. |
+| TK-14 | Tháng của ngày dự kiến thu phải thuộc mùa của sản phẩm. Giữ nguyên `seasonMonths` và lịch mùa trang chủ. |
+| TK-15 | Thẻ lô ở trang chủ, chi tiết sản phẩm và nhà vườn lấy ảnh đầu của mốc gần nhất có ảnh. Dùng ảnh bìa sản phẩm khi không có mốc nào có ảnh. |
+
+| Mã | Quan sát ngày 18/11/2026 | Cách sửa |
+| --- | --- | --- |
+| F-1 | 62 nhóm trùng tên trong từng vườn, liên quan 173/308 sản phẩm và 29 nhóm lô trùng tên. Seed nền còn có tên “Cát tường hồng phấn cắt cành loại 1 loại 13”. | Áp dụng TK-13 ở seed nền và enrich. |
+| F-2 | 85/321 lô có ngày dự kiến thu ngoài mùa, gồm `TT-DEMO-LOA-KEN-0225` và `TT-DEMO-LY-HUON-0321`. | Rải ngày theo D-1 trong các tháng hợp lệ theo TK-14. |
+| F-3 | Cả ba thẻ lô nổi bật trùng ID ảnh với ba trong năm thẻ sắc hoa. | Áp dụng TK-15 cho `batches[].cover` của API trang chủ. Ưu tiên sản phẩm ngoài năm thẻ sắc hoa, giữ ba lô khác sản phẩm và khác vườn. |
+| F-4 | Các sản phẩm bó tại vườn cùng giá 101.000 đ, các chậu cùng giá 91.000 đ. | Biến thiên ổn định theo loại hoa, dạng bán và quy cách bó trong các khoảng giá seed nền. |
+| F-5 | Hồng Sớm Cô Liên dùng chung ảnh bìa với Hồng Tây Tựu Bà Hạnh. | Đổi bìa một vườn sang ảnh hoa sẵn có của vườn đó. |
+| F-6 | Tem nhỏ chừa khoảng trống khoảng 70 px, mã chạm viền và tiêu đề giữa hẹp hơn. | Chồng khoảng nửa đường kính lên góc ảnh. Cách ảnh đến tiêu đề tối đa 16 px, phần đệm quanh mã tối thiểu 6 px và các tiêu đề cùng bề rộng. |
+| F-7 | “Cập nhật gần nhất” hiện ngày seed 18/11 dù mốc gần nhất là 5/11. | Hiện “Mốc gần nhất” theo ngày mốc trong phản hồi truy xuất hiện có. |
+| F-8 | Thước ngày mobile nằm trước câu chuyện. | Áp dụng L-2 sửa đổi và cập nhật assertion vị trí. |
+| F-9 | Kiểm tra repo quét lịch sử cục bộ VS Code và báo lỗi liên kết. | Bỏ qua `.history/` trong Git và bộ kiểm tra. Giữ thư mục trên đĩa và chạy bộ unittest của công cụ. |
+| F-10 | Một lượt Playwright lỗi 37 ca, hai lượt sau qua 50/50. | Chạy ba lượt đầy đủ. Nếu tái hiện, tìm nguyên nhân và giữ điều kiện kiểm tra. |
+
+**L-2 sửa đổi.** Dưới 1.024 px, đặt thước ngày dưới tiêu đề “Nhật ký từ ngày đầu tiên”, ngay trước chương đầu. Thước cuộn ngang và không dính. Từ 1.024 px, giữ thước dính trong phần nhật ký.
+
+Nâng marker lên `demo-redesign-content-v4` và sao lưu CSDL cùng `uploads/` trước khi enrich. Giữ nguyên lô có mốc do người dùng ghi. Ngày mốc không vượt hôm nay. Kiểm lại ba nhóm `fieldStatus` có số dương, ít nhất bốn sản phẩm tháng 11, ảnh không lặp trong từng lô và ba lô nổi bật khác sản phẩm lẫn vườn. Xác minh F-1…F-3 bằng API và kiểm thử tích hợp.
