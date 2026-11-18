@@ -126,133 +126,57 @@
 }
 .fieldStatus {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-  padding-block: 12px 24px;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-block: 24px 48px;
 }
-.fieldStatus p {
-  margin: 0;
-}
-.fieldStatus > p > span {
+.fieldCard {
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-}
-.statText {
-  color: var(--ink);
-  font-size: 16px;
-}
-.fieldStatus strong {
-  font-family: 'Fraunces', serif;
-  font-size: 36px;
-  line-height: 1.1;
-  font-weight: 400;
-  color: var(--ink);
-}
-.fieldZero .statText,
-.fieldZero strong {
-  color: var(--muted);
-}
-.calendarSection {
-  padding-top: 16px;
-}
-.calendarHeader {
-  padding-bottom: 12px;
-}
-.calendarHeader h3 {
-  font-family: inherit;
-  font-size: 18px;
-  font-weight: 600;
-  margin: 0;
-}
-.calendarHeader p {
-  font-size: 14px;
-  color: var(--muted);
-  margin: 4px 0 0;
-}
-.calendarFrame {
-  position: relative;
-}
-.calendarScroll {
-  position: relative;
-  overflow-x: auto;
-  padding-bottom: 12px;
-}
-.calendar {
-  width: 100%;
-  border-collapse: collapse;
-  min-width: 850px;
-  table-layout: fixed;
-  font-size: 14px;
-}
-.calendar th:first-child {
-  width: 180px;
-  text-align: left;
-}
-.calendar th {
-  font-weight: 400;
-  padding-block: 6px;
-}
-.calendar tbody tr {
-  height: 35px;
-}
-.calendar tbody th {
-  font-weight: 600;
-  padding: 0;
-}
-.calendar tbody th a {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  min-height: 34px;
-  padding-block: 4px;
-  text-decoration: none;
-  white-space: nowrap;
-}
-.calendar tbody th a:hover span:first-child {
-  text-decoration: underline;
-}
-.categoryCount {
-  color: var(--muted);
-  font-weight: 400;
-  font-size: 14px;
-}
-.calendar td {
-  padding: 0;
-  text-align: center;
-  border-bottom: 1px solid var(--line);
-}
-.calendar thead th {
-  border-bottom: 1px solid var(--line);
-  vertical-align: top;
-}
-.calendar [aria-current],
-.calendar [data-current] {
+  gap: 4px 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   background: var(--paper);
+  text-decoration: none;
+  color: var(--ink);
 }
-.currentLabel {
-  display: block;
-  color: var(--night);
-  font-size: 14px;
+.fieldCard[data-phase='sprout'] {
+  --phase: var(--leaf);
 }
-.monthLabel {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-  overflow: hidden;
+.fieldCard[data-phase='bud'] {
+  --phase: var(--night);
 }
-.inSeason {
-  display: flex;
-  min-height: 34px;
-  height: 34px;
-  align-items: center;
-  justify-content: center;
+.fieldCard[data-phase='cutStem'] {
+  --phase: var(--paused);
 }
-.inSeason span {
-  background: var(--night);
-  width: 75%;
-  height: 12px;
-  border-radius: 2px;
+.fieldCard:hover {
+  border-color: var(--phase);
+  color: var(--ink);
+}
+.fieldIcon {
+  color: var(--phase);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--phase) 9%, var(--paper));
+}
+.fieldCard strong {
+  font:
+    400 clamp(2.4rem, 3.5vw, 3.2rem)/1 'Fraunces',
+    serif;
+  color: var(--phase);
+}
+.fieldCard > span:nth-of-type(2) {
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+.fieldCard small {
+  grid-column: 1 / -1;
+  color: var(--muted);
 }
 .sectionHeading {
   display: flex;
@@ -472,27 +396,6 @@
   background: var(--line);
   margin: 0 auto 24px;
 }
-@media (max-width: 1024px) {
-  .calendarFrame::after {
-    content: '';
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 12px;
-    width: 14px;
-    box-shadow: inset -10px 0 8px -8px rgb(37 30 49 / 0.35);
-    pointer-events: none;
-    z-index: 3;
-  }
-  .calendar th:first-child {
-    position: sticky;
-    left: 0;
-    background: var(--mist);
-    z-index: 2;
-    padding-right: 12px;
-    width: 152px;
-  }
-}
 @media (max-width: 1000px) {
   .fieldIntro {
     display: block;
@@ -553,8 +456,18 @@
     grid-template-columns: 1fr;
     gap: 16px;
   }
-  .fieldStatus strong {
-    font-size: 32px;
+  .fieldCard {
+    grid-template-columns: 44px 56px 1fr;
+    padding: 14px;
+    column-gap: 12px;
+  }
+  .fieldCard > span:nth-of-type(2),
+  .fieldCard small {
+    grid-column: 3;
+  }
+  .fieldIcon,
+  .fieldCard strong {
+    grid-row: span 2;
   }
   .sectionHeading {
     display: block;

@@ -27,7 +27,7 @@ export function CatalogPage() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const stills =
     categories.data?.filter((category) => hasBrandImage(`${category.slug}-still`)) ?? [];
-  const filtered = ['tim', 'phan-loai', 'nha-vuon', 'dang', 'sap-xep'].some((key) =>
+  const filtered = ['tim', 'phan-loai', 'loai', 'nha-vuon', 'dang', 'sap-xep'].some((key) =>
     Boolean(params.get(key)),
   );
   return (

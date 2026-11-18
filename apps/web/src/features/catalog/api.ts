@@ -59,7 +59,7 @@ const filters = {
 export function apiParams(params: URLSearchParams) {
   const result = new URLSearchParams();
   Object.entries(filters).forEach(([url, api]) => {
-    const value = params.get(url);
+    const value = params.get(url) ?? (url === 'phan-loai' ? params.get('loai') : null);
     if (value) result.set(api, value);
   });
   return result;
