@@ -12,12 +12,14 @@ export interface Product {
   artisan: { slug: string; name: string; address?: string; visit?: Visit };
   category: { slug: string; name: string } | null;
 }
-export interface ProductDetail extends Product {
+export interface CatalogProduct extends Product {
+  seasonMonths: number[];
+}
+export interface ProductDetail extends CatalogProduct {
   description: string;
   bundleSize: number | null;
   specNote: string | null;
   minWholesaleQty: number | null;
-  seasonMonths: number[];
   images: Media[];
   batches: { code: string; name: string; status: string; startDate: string }[];
 }
@@ -63,6 +65,6 @@ export function apiParams(params: URLSearchParams) {
   return result;
 }
 export const getProducts = (params: URLSearchParams, signal: AbortSignal) =>
-  apiFetch<Page<Product>>(`/api/products?${apiParams(params)}`, { signal });
+  apiFetch<Page<CatalogProduct>>(`/api/products?${apiParams(params)}`, { signal });
 export const getProduct = (slug: string, signal: AbortSignal) =>
   apiFetch<ProductDetail>(`/api/products/${encodeURIComponent(slug)}`, { signal });

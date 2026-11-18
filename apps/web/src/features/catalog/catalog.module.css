@@ -18,10 +18,11 @@
 }
 .productCard {
   min-width: 0;
+  position: relative;
 }
 .imageLink {
   display: block;
-  aspect-ratio: 1/1.1;
+  aspect-ratio: 1;
   overflow: hidden;
   background: var(--mist);
   border-radius: 4px 4px 38px 4px;
@@ -31,14 +32,6 @@
 }
 .imageLink:hover img {
   transform: scale(1.025);
-}
-.productMeta {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  color: var(--muted);
-  font-size: 0.72rem;
-  margin: 1rem 0 0.5rem;
 }
 .productCard h3 {
   margin: 0 0 0.4rem;
@@ -50,29 +43,6 @@
   font-size: 0.78rem;
   color: var(--muted);
   text-decoration: none;
-}
-.price {
-  font-weight: 600;
-  margin: 0.6rem 0 0;
-  font-size: 0.96rem;
-}
-.price small {
-  font-weight: 400;
-  color: var(--muted);
-  font-size: 0.7rem;
-}
-.filters {
-  background: var(--mist);
-  padding: 1.3rem;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0 1rem;
-  margin-bottom: 2rem;
-  border-radius: 8px;
-}
-.filters > button {
-  align-self: end;
-  margin-bottom: 1rem;
 }
 .count {
   color: var(--muted);
@@ -100,7 +70,7 @@
 }
 .mainPhoto {
   height: auto;
-  aspect-ratio: 1/1.1;
+  aspect-ratio: 4 / 5;
   border-radius: 8px;
   overflow: hidden;
 }
@@ -131,13 +101,6 @@
 .detailInfo > p {
   white-space: pre-line;
 }
-.detailInfo .price {
-  font-size: 1.7rem;
-  margin-bottom: 0.2rem;
-}
-.detailInfo .price small {
-  font-size: 0.85rem;
-}
 .detailInfo dl {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -163,14 +126,6 @@
 .batchSection {
   padding: 2.5rem 0 4rem;
   border-top: 1px solid var(--line);
-}
-.batchSection > label {
-  font-weight: 600;
-  display: block;
-  margin-bottom: 0.5rem;
-}
-.batchSection > select {
-  max-width: 580px;
 }
 .breadcrumbs {
   padding-top: 1.5rem;
@@ -214,20 +169,10 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2rem 1rem;
   }
-  .filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 1rem;
-  }
-  .filters > div:first-child {
-    grid-column: 1/-1;
-  }
   .detail {
     grid-template-columns: 1fr;
     gap: 1rem;
     padding-top: 1.5rem;
-  }
-  .mainPhoto {
-    aspect-ratio: 1/1;
   }
   .pageIntro {
     padding-top: 2.5rem;
@@ -245,15 +190,6 @@
   .batchSection {
     padding-top: 1.5rem;
   }
-  .productCard h3 {
-    font-size: 0.94rem;
-  }
-  .price {
-    font-size: 0.88rem;
-  }
-  .price small {
-    display: block;
-  }
   .imageLink {
     border-bottom-right-radius: 24px;
   }
@@ -263,7 +199,175 @@
   .detailInfo dd {
     margin-bottom: 0.5rem;
   }
-  .filters button {
-    padding-inline: 0.5rem;
+}
+
+.productCard h3 {
+  margin-top: 0.8rem;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: clamp(0.94rem, 1.4vw, 1.15rem);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.artisanLink {
+  display: block;
+  margin-bottom: 0.45rem;
+}
+.inSeason {
+  position: absolute;
+  inset: 0.55rem auto auto 0.55rem;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius);
+  color: var(--leaf);
+  background: var(--paper);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+.still {
+  position: relative;
+  isolation: isolate;
+  grid-column: 1 / -1;
+  display: grid;
+  align-items: end;
+  min-height: clamp(9rem, 20vw, 16rem);
+  padding: 1.25rem;
+  background: var(--dusk);
+  color: var(--paper);
+  font:
+    600 clamp(1.6rem, 3.5vw, 2.5rem) 'Fraunces',
+    serif;
+  overflow: hidden;
+}
+.still picture,
+.still::after {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.still img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 55%;
+}
+.still::after {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(0deg, var(--dusk), transparent 85%);
+}
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-block: 1px solid var(--line);
+  gap: 0.8rem;
+  padding: 1rem 0;
+  background: transparent;
+  border-radius: 0;
+}
+.filters form {
+  max-width: 26rem;
+}
+.filters form > div,
+.filterActions > div {
+  margin: 0;
+}
+.categoryChips {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.5rem;
+  padding: 0.3rem;
+  margin-inline: -0.3rem;
+}
+.categoryChips button {
+  flex: none;
+}
+.filterActions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+}
+.filterActions fieldset {
+  min-width: 0;
+}
+.filterActions select {
+  min-width: 10rem;
+}
+.filterPopover {
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(20rem, 90vw);
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--dusk) 22%, transparent);
+}
+.filterActions .mobileFilter {
+  display: none;
+}
+.detail > div {
+  min-width: 0;
+}
+.detailInfo h1 {
+  overflow-wrap: anywhere;
+}
+.months {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(1.8rem, 2.4rem));
+  gap: 4px;
+  margin: 0;
+}
+.months li {
+  display: grid;
+  place-items: center;
+  min-height: 1.8rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+.months .activeMonth {
+  background: var(--night);
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.batchTabs {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.65rem;
+  padding: 0.35rem;
+  margin-inline: -0.35rem;
+}
+.batchTabs button {
+  flex: 0 0 clamp(9.5rem, 23vw, 13rem);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-block-end: 3px solid transparent;
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.batchTabs button[aria-selected='true'] {
+  border-block-end-color: var(--night);
+  background: var(--mist);
+}
+@media (max-width: 767px) {
+  .filterActions .desktopFilter {
+    display: none;
+  }
+  .filterActions .mobileFilter {
+    display: inline-flex;
+  }
+  .filterActions button {
+    flex: none;
   }
 }

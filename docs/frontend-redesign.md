@@ -213,7 +213,7 @@ lịch mùa cuộn ngang trong khung có bóng mờ cạnh phải.
 └───┘└───┘└───┘└───┘
 ```
 
-- Bộ lọc thành một thanh ngang thay cho hộp form; “Lọc thêm” (nhà vườn, khoảng giá) mở `Sheet` trên mobile, popover trên desktop. Không còn nút “Tìm kiếm” riêng: chip và nút chọn đổi URL ngay; ô tìm gửi khi Enter hoặc sau 400 ms ngừng gõ, giữ cách đọc/ghi query qua `apiParams` hiện có.
+- Bộ lọc thành một thanh ngang thay cho hộp form; “Lọc thêm” (nhà vườn, TK-16) mở `Sheet` trên mobile, popover trên desktop. Không còn nút “Tìm kiếm” riêng: chip và nút chọn đổi URL ngay; ô tìm gửi khi Enter hoặc sau 400 ms ngừng gõ, giữ cách đọc/ghi query qua `apiParams` hiện có.
 - Thẻ sản phẩm chỉ còn: ảnh, tên, nhà vườn, `PriceTag`, nhãn “Đang mùa” khi tháng hiện tại nằm trong `seasonMonths`. Bỏ dòng loại hoa lặp và đơn vị lặp.
 - Khi không lọc, cứ sau 12 thẻ chèn một dải tĩnh vật đêm của một loài (liên kết sang loài đó). Khi đang lọc thì không chèn, để kết quả liền mạch.
 
@@ -283,7 +283,7 @@ Căn giữa: một `LotStamp` lớn để trống, ô nhập mã đặt trong te
 │ đoạn chuyện                   │ trải nghiệm, phí, gọi    │
 │ [ảnh đôi tay 4:5] [ảnh vòm]   │ [Xem trên bản đồ]        │
 ├───────────────────────────────┴──────────────────────────┤
-│ Hoa của nhà vườn (lưới như 6.2), lứa đang theo dõi        │
+│ Hoa của nhà vườn (lưới như 6.2)        │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -470,7 +470,7 @@ Mỗi lát cắt kết thúc bằng kiểm tra ở mục 11 và cập nhật doc
 | 1 | **Đã triển khai và kiểm tra lát 1.** Nền: token, Fraunces tự host, `SiteHeader`, `MobileMenu`, `SiteFooter`, `Button`, `Chip`, `Segmented`, `Sheet`, `StatusDot`, `PriceTag`, `LotStamp`, `Photo` mở rộng | 0 | Mọi trang cũ hiển thị bằng nền mới, không vỡ E2E |
 | 2 | **Đã triển khai và kiểm tra lát 2.** Ảnh: kiểm kê, công cụ 8.5, sinh 47 ảnh theo lô, tạo lại ảnh trượt, `build_brand_images.py`, sửa seed mục 7, nạp lại | 0 (TK-07) | Verify qua; `/nguon-anh` đủ; integration enrich qua |
 | 3 | **Đã duyệt hướng của lát 3, đã sửa dữ liệu, trang chủ và trang lô theo checkpoint lần 2.** [Trang chủ](../apps/web/src/features/catalog/home-page.tsx) (gồm TK-05 backend) và [trang lô](../apps/web/src/features/traceability/lot-page.tsx) | 1, 2 | Hai trang chữ ký đạt mục 11 ở 360/768/1.280/1.440 px |
-| 4 | Danh mục và chi tiết sản phẩm | 1, 2 | KB-01 và phần đọc KB-02 vẫn qua |
+| 4 | **Đã triển khai và kiểm tra.** Thanh lọc, thẻ “Đang mùa” theo TK-16, tab tem và bản xem trước nhật ký | 1, 2 | KB-01 và phần đọc KB-02 vẫn qua |
 | 5 | Nhà vườn và bản đồ | 1, 2 | Kiểm thử bản đồ/tile vẫn qua |
 | 6 | Tin, tra cứu, xác thực, 404, nguồn ảnh, trang đang chuẩn bị | 1 | Luồng phiên/422/upload vẫn qua |
 | 7 | Rà tổng: chụp 14 màn hình × 3 cỡ, tương phản, bàn phím, hiệu năng; cập nhật docs/coverage | 3–6 | Người dùng duyệt nhận diện, mở khóa bước 4 của [thứ tự triển khai](development.md#thứ-tự-triển-khai) |
@@ -520,4 +520,4 @@ Tiêu chí “trông có bản sắc” không đo bằng máy: người dùng d
 - Vòng sửa 2, bước dữ liệu và backend: seed v4 giữ nguyên lịch mùa và định danh. Truy vấn API trên 308 sản phẩm, 321 lô công khai cho thấy nhóm trùng tên sản phẩm 62 → 0, nhóm trùng tên lô 29 → 0, lô ngoài mùa 85 → 0, ảnh bìa dùng lại ở hai dải trang chủ 3 → 0. Ba nhóm nhịp ruộng là 102/53/112, tháng 11 có 8 sản phẩm trong phản hồi. Bước giao diện và tooling tiếp nối bên dưới.
 - Vòng sửa 2, bước giao diện: thước ngày nằm trong phần nhật ký trên mọi khổ, với CSS dính từ 1.024 px. Tem nhỏ chồng góc thẻ trang chủ, tên lô bắt đầu cách mép ảnh 12 px. Thông tin lô lấy “Mốc gần nhất” từ nhật ký. Lint, định dạng, kiểm tra kiểu, 35 unit, 56 tích hợp, ba lượt Playwright 50/50, kiểm tra repo và 14 unittest Python đều qua. Đã đối chiếu ảnh ở 390, 768, 1.280 và 1.440 px tại `/tmp/vbloom-redesign/step2/`.
 
-- **Điểm tiếp tục: lát 4, §6.2–§6.3.** Bắt đầu ở danh mục và chi tiết sản phẩm, rồi làm lát 5, 6 và 7 theo thứ tự. Seed v4 đã nạp và xác minh qua API. Trường `seasonMonths` hiện nằm ở API chi tiết sản phẩm và API danh mục chưa có bộ lọc khoảng giá. Khi triển khai, dùng hợp đồng đọc hiện có và giữ quy tắc ảnh thumb ở danh sách. Kiểm bộ lọc, nút lùi, tab tem, phân trang và nhật ký theo mã lô. Lighthouse và cập nhật coverage theo bằng chứng vẫn thuộc lát 7.
+- Lát 4 triển khai danh mục và chi tiết sản phẩm theo §6.2–§6.3. Thẻ danh mục dùng tháng mùa theo TK-16. Bộ lọc giữ query tiếng Việt và lịch sử điều hướng. Tab tem đổi `lo`, lấy riêng nhật ký của lứa và hiển thị ba mốc mới nhất cùng đường dẫn đọc trọn câu chuyện. Lint, định dạng, kiểm tra kiểu, 35 unit, 56 tích hợp, Playwright 50/50, build và kiểm tra repo đều qua. Đã xem ảnh bốn khổ tại `/tmp/vbloom-redesign/slice-4/`.

@@ -176,7 +176,10 @@ export class CatalogService {
       total,
       page: query.page,
       pageSize: query.pageSize,
-      items: await this.toListItems(rows),
+      items: (await this.toListItems(rows)).map((item, index) => ({
+        ...item,
+        seasonMonths: rows[index].seasonMonths ?? [],
+      })),
     };
   }
 
