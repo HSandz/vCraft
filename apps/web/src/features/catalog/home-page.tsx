@@ -10,23 +10,13 @@ import { ActionLink, Empty, ErrorState, Photo } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag, StatusDot } from '../../components/design';
 import { date, unitName } from '../../lib/format';
-import displayFont from '../../assets/fonts/Fraunces-Soft.woff2?url';
 import styles from './home.module.css';
 
 export function HomePage() {
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
-  useEffect(() => {
-    const preload = document.createElement('link');
-    preload.rel = 'preload';
-    preload.as = 'font';
-    preload.type = 'font/woff2';
-    preload.href = displayFont;
-    preload.crossOrigin = 'anonymous';
-    document.head.append(preload);
-    return () => preload.remove();
-  }, []);
   return (
     <>
+      <title>Hoa Tây Tựu · vBloom</title>
       <section className={styles.hero} data-theme="dark">
         <BrandImage
           name="hero-lamps"
@@ -385,7 +375,7 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       <Link
         to={`/lo/${batch.code}`}
         className={styles.batchPhoto}
-        aria-label={`Theo lứa ${batch.name}`}
+        aria-label={`Theo lứa ${batch.name}, ${batch.code}${trace ? ` ${date(trace.startDate)}` : ''}`}
       >
         <Photo media={batch.cover} alt={batch.productName} />
         <div className={styles.batchStamp}>

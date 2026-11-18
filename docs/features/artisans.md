@@ -69,3 +69,5 @@ Hồng Sớm Cô Liên dùng ảnh hoa hồng sẵn có làm bìa thay cho ảnh
 Danh sách dùng chung thanh tìm và chip loại hoa với danh mục. Thẻ dùng ảnh luống và avatar từ hồ sơ, cả hai tải thumb, cùng địa chỉ và trạng thái có biểu tượng và chữ. Bộ lọc tiếp tục ánh xạ `tim/phan-loai/trang` sang `q/category/page` của API nhà vườn.
 
 [Chi tiết](../../apps/web/src/features/artisans/pages.tsx) dùng ảnh vườn đầu tiên cho phần mở đầu. Nếu đoạn đầu câu chuyện là một câu trích có dấu ngoặc kép, giao diện tách đoạn đó ra để đọc trước phần còn lại. Khung tham quan hiển thị trạng thái theo giờ Việt Nam, giờ hôm nay, lịch tuần, trải nghiệm, phí, số điện thoại công khai và liên kết tới ghim khi có tọa độ. Lưới hoa dùng `GET /api/products?artisan=…` với phân trang và nhãn mùa theo TK-16. Mục “Lứa đang theo dõi” chưa triển khai vì `GET /api/artisans/:slug` không trả lô.
+
+Tiêu đề thẻ trình duyệt là “Nhà vườn” ở danh sách và tên vườn từ API ở hồ sơ.

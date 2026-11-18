@@ -27,7 +27,7 @@ export function TracePage() {
   if (query.isError)
     return (
       <div className={styles.errorWrap}>
-        <TraceError error={query.error} retry={() => void query.refetch()} />
+        <TraceError page error={query.error} retry={() => void query.refetch()} />
       </div>
     );
   return <LotContent key={query.data.code} trace={query.data} />;
@@ -83,6 +83,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
 
   return (
     <>
+      <title>{`${t.name} · vBloom`}</title>
       <header className={styles.hero} data-theme="dark">
         <div className={styles.heroPhoto}>
           <Photo media={lastPhoto} alt={`Công đoạn gần nhất của ${t.name}`} large priority />

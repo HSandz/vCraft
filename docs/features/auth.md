@@ -57,3 +57,5 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 Ảnh đôi tay gói hoa nằm cạnh form đăng nhập, đăng ký và đổi mật khẩu. Trên điện thoại ảnh thành dải 160 px ở trên. Header ẩn lối đăng nhập trên các URL xác thực khi chưa có phiên, để khách dùng form hoặc lối chuyển đăng ký ngay bên dưới. Lỗi 422, dữ liệu đang nhập, xác nhận ảnh, tiến trình upload và chuyển về URL ban đầu vẫn đi qua luồng mô tả ở trên.
 
 Trang giữ chỗ dùng nền sương và tem trống. Nội dung nêu phần công việc đang chuẩn bị theo URL. `Protected` vẫn kiểm tra phiên và vai trò trước khi hiển thị.
+
+Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng ký, tài khoản và từng route giữ chỗ theo vai trò.

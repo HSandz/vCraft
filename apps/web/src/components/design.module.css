@@ -342,6 +342,13 @@
 .print .stampPlace {
   font-size: 22px;
 }
+.stampArtisan {
+  max-inline-size: 124px;
+  font-size: 0.78rem;
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
 .crossed {
   background: transparent;
   color: var(--on-dusk-muted);

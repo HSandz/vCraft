@@ -33,10 +33,10 @@
 .imageLink:hover img {
   transform: scale(1.025);
 }
-.productCard h3 {
+.productCard :is(h2, h3) {
   margin: 0 0 0.4rem;
 }
-.productCard h3 a {
+.productCard :is(h2, h3) a {
   text-decoration: none;
 }
 .artisanLink {
@@ -211,9 +211,11 @@
   }
 }
 
-.productCard h3 {
+.productCard :is(h2, h3) {
   margin-top: 0.8rem;
   font-family: 'Be Vietnam Pro', sans-serif;
+  font-weight: 600;
+  letter-spacing: normal;
   font-size: clamp(0.94rem, 1.4vw, 1.15rem);
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -283,6 +285,7 @@
 .categoryChips {
   display: flex;
   overflow-x: auto;
+  min-block-size: 55px;
   gap: 0.5rem;
   padding: 0.3rem;
   margin-inline: -0.3rem;

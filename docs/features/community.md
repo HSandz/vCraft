@@ -53,3 +53,5 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 Tin ghim đầu danh sách dùng ảnh 3:2 cạnh tiêu đề lớn. Các tin khác là hàng ngang với thumb 4:3 bên phải. Chip chuyên mục tiếp tục cập nhật `chuyen-muc` trong URL. Bài chi tiết đặt ảnh bìa trước nội dung và đọc trong khung 68ch.
 
 Nhãn “Nội dung minh họa” xuất hiện một lần trên danh sách demo và một lần dưới tiêu đề bài demo. Dòng xác định nội dung minh họa vẫn được lưu trong CSDL. Frontend bỏ đúng dòng tiền tố khi trình bày và lấy câu đầu bằng phân đoạn câu tiếng Việt. Khi API danh sách cắt ngay trong câu đầu, frontend dùng endpoint chi tiết hiện có để lấy trọn câu và dùng lại cache nếu khách mở bài. Cả phần xem trước và bài tin vẫn render bằng văn bản.
+
+Tiêu đề thẻ trình duyệt là “Chuyện làng hoa” ở danh sách và tiêu đề bài ở trang chi tiết.

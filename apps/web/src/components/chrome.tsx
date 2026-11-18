@@ -34,7 +34,7 @@ export function Brand() {
         <circle cx="32" cy="32" r="3" fill="currentColor" />
       </svg>
       <span>
-        vBloom<small>Hoa Tây Tựu</small>
+        vBloom <small>Hoa Tây Tựu</small>
       </span>
     </Link>
   );

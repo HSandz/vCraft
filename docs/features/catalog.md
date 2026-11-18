@@ -99,3 +99,10 @@ Trên trang chi tiết, giá và đơn vị nằm cùng dòng. Lịch 12 ô đá
 ## Nguồn ảnh và trang 404 (lát 6)
 
 `/nguon-anh` chia phần Sunburst, Wikimedia Commons và giấy phép phông/biểu trưng. Danh sách Sunburst giữ nhóm nhận diện/tĩnh vật và nhóm ảnh dữ liệu. Trang 404 chung dùng ảnh lối hoa lúc chạng vạng và hai lối trở lại trang chủ hoặc danh mục, kể cả khi API sản phẩm, hồ sơ hoặc tin trả 404.
+
+
+## Tiêu đề, tải lần đầu và lứa nổi bật (lát 7)
+
+Trang chủ, danh mục, chi tiết và nguồn ảnh có tiêu đề thẻ trình duyệt riêng. Phần `<head>` nạp trước hai phông đọc chính. Thanh chip phân loại dành sẵn chiều cao trong lúc chờ API.
+
+Truy vấn trang chủ giữ ứng viên đã công bố thuộc nhóm cắt cành hoặc bó/lẵng, ưu tiên sản phẩm ngoài dải sắc hoa. Khi các lô đã chọn chưa có lứa đang lớn hoặc sắp thu, truy vấn ưu tiên bổ sung một lứa đã bắt đầu và còn ngày thu theo giờ Việt Nam. Thay lô cùng nhà vườn nếu đã xuất hiện trong dải để giữ các vườn và sản phẩm khác nhau. Ảnh thẻ lấy từ mốc gần nhất có ảnh theo TK-15. API giữ cấu trúc cũ.

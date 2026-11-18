@@ -9,7 +9,10 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await page.goto('/');
   const hero = page.locator('main > section').first();
   await expect(hero.locator('picture img')).toHaveAttribute('fetchpriority', 'high');
-  await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(1);
+  const criticalFonts = page.locator('head link[rel="preload"][as="font"][crossorigin]');
+  await expect(criticalFonts).toHaveCount(2);
+  await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
+  await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
   await expect(
     page.getByRole('region', { name: 'Lịch mùa hoa, cuộn ngang để xem đủ 12 tháng' }),
   ).toBeVisible();
@@ -28,7 +31,9 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
   await page.goto(`/lo/${batch.code}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(trace.name);
-  await expect(page.locator('link[rel="preload"][as="font"]')).toHaveCount(0);
+  await expect(criticalFonts).toHaveCount(2);
+  await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
+  await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
   await expect(page.locator('ol > li')).toHaveCount(trace.milestones.length);
   const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });
   const last = ruler.getByRole('link').last();

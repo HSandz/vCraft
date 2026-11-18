@@ -50,6 +50,7 @@ export function MapPage() {
   const select = (slug: string) => update('vuon', slug);
   return (
     <>
+      <title>Bản đồ làng hoa · vBloom</title>
       <PageIntro title="Hẹn gặp giữa làng hoa">
         Tìm một khu vườn, xem giờ mở cửa và chọn trải nghiệm. Trạng thái đón khách được cập nhật
         theo giờ Việt Nam.
