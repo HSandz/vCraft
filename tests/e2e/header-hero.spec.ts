@@ -218,3 +218,104 @@ test('gợi ý cuộn xuống đưa tới mục kế tiếp dưới header, tĩn
   const head = await box(page, 'body > div#root > header');
   expect(title.y).toBeGreaterThanOrEqual(head.height);
 });
+
+for (const [width, height] of [
+  [360, 740],
+  [390, 844],
+  [768, 1024],
+] as const) {
+  test(`S-5: tem lô ở ${width}×${height} nằm hoàn toàn dưới header và không chạm vòng trong ở 390 px`, async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width, height });
+    const lot = await lotWithJournal(request);
+    await page.goto(`/lo/${lot}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await scrollTo(page, 0);
+    const head = await box(page, HEADER);
+    const stamp = await box(page, 'main header span:has(> strong)');
+    expect(stamp.y, `${width} px: tem dưới header`).toBeGreaterThanOrEqual(
+      head.y + head.height - 1,
+    );
+
+    if (width === 390) {
+      await page.goto('/');
+      const smallStamp = page.locator('main a:has(> strong)').first();
+      await expect(smallStamp).toBeVisible();
+      const metrics = await smallStamp.evaluate((el) => {
+        const strong = el.querySelector('strong')!;
+        const s = el.getBoundingClientRect();
+        const t = strong.getBoundingClientRect();
+        const offset = Math.abs(parseFloat(getComputedStyle(el).outlineOffset) || 4);
+        const radius = s.width / 2 - offset - 1;
+        const dx = Math.max(
+          Math.abs(t.left - (s.left + s.width / 2)),
+          Math.abs(t.right - (s.left + s.width / 2)),
+        );
+        const dy = Math.max(
+          Math.abs(t.top - (s.top + s.height / 2)),
+          Math.abs(t.bottom - (s.top + s.height / 2)),
+        );
+        return { outer: s.width, clearance: radius - Math.hypot(dx, dy) };
+      });
+      expect(metrics.outer).toBeGreaterThanOrEqual(104);
+      expect(metrics.clearance, 'chữ mã lô nằm gọn trong vòng nét đứt').toBeGreaterThan(2);
+    }
+  });
+}
+
+test('S-8: hàng nút loại hoa xuống dòng ở 1.280/1.440 px và cuộn ngang có mép mờ ở 390 px trên /hoa và /nha-vuon', async ({
+  page,
+}) => {
+  for (const path of ['/hoa', '/nha-vuon']) {
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      const chips = page.getByRole('group', { name: 'Loại hoa' });
+      await expect(chips.getByRole('button', { name: 'Hoa khác', exact: true })).toBeVisible();
+      const state = await chips.evaluate((el) => {
+        const style = getComputedStyle(el);
+        const last = el.querySelector('button:last-of-type')!.getBoundingClientRect();
+        const wrap = el.getBoundingClientRect();
+        return {
+          flexWrap: style.flexWrap,
+          overflow: el.scrollWidth - el.clientWidth,
+          lastVisibleRight: last.right <= wrap.right + 1,
+        };
+      });
+      expect(state.flexWrap, `${path} ${width}`).toBe('wrap');
+      expect(state.overflow, `${path} ${width}`).toBeLessThanOrEqual(1);
+      expect(state.lastVisibleRight, `${path} ${width}`).toBe(true);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(path);
+    const chips = page.getByRole('group', { name: 'Loại hoa' });
+    await expect(chips.getByRole('button', { name: 'Tất cả loại hoa', exact: true })).toBeVisible();
+    const mobile = await chips.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        scrollDiff: el.scrollWidth - el.clientWidth,
+        mask: style.maskImage || style.webkitMaskImage,
+      };
+    });
+    expect(mobile.scrollDiff, `${path} 390 scroll`).toBeGreaterThan(40);
+    expect(mobile.mask, `${path} 390 fade`).toContain('linear-gradient');
+  }
+});
+
+test('S-12: menu giữa header không dịch chuyển sang phải trên các trang đăng nhập và đăng ký', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/hoa');
+  await expect(page.getByRole('link', { name: 'Đăng nhập' })).toBeVisible();
+  const baseNav = await box(page, `${HEADER} nav`);
+  for (const path of ['/dang-nhap', '/dang-ky', '/dang-ky/nha-vuon']) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const authNav = await box(page, `${HEADER} nav`);
+    expect(Math.abs(authNav.x - baseNav.x), path).toBeLessThanOrEqual(1);
+    expect(Math.abs(authNav.width - baseNav.width), path).toBeLessThanOrEqual(1);
+  }
+});

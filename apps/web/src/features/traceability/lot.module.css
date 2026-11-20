@@ -9,7 +9,7 @@
   isolation: isolate;
   display: flex;
   align-items: flex-end;
-  padding-block: 80px;
+  padding-block: calc(var(--header-h) + 32px) 64px;
 }
 .heroPhoto {
   position: absolute;
@@ -17,10 +17,16 @@
   z-index: -2;
   overflow: hidden;
 }
+.heroPhoto picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .heroPhoto img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 0;
 }
 .hero::before {
   content: '';
@@ -317,6 +323,16 @@
 .farmer p {
   color: var(--muted);
 }
+.farmerLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 0;
+  font-weight: 600;
+  color: var(--night);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .certificates {
   margin-block: 72px;
 }
@@ -422,9 +438,8 @@
 }
 @media (max-width: 767px) {
   .hero {
-    padding-block: 48px 64px;
     min-height: 460px;
-    padding-block: 24px 32px;
+    padding-block: calc(var(--header-h) + 20px) 40px;
   }
   .heroPhoto {
     height: min(84vw, 340px);
@@ -450,6 +465,7 @@
     gap: 32px;
     align-items: start;
   }
+  .heroInner > span:first-child,
   .heroInner > div:first-child {
     --stamp-size: 144px;
   }

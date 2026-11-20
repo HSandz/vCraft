@@ -2,6 +2,7 @@ import { activityNames } from '../village-map/api';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { apiFetch } from '../../lib/api';
+import { useHeroHeader } from '../../lib/header-mode';
 import type { Page } from '../../lib/types';
 import { date } from '../../lib/format';
 import {
@@ -91,6 +92,7 @@ export function ArtisanPage() {
     queryKey: ['artisan', slug],
     queryFn: ({ signal }) => getArtisan(slug, signal),
   });
+  useHeroHeader(query.isSuccess);
   if (query.isPending) return <Loading label="Đang mở cửa nhà vườn…" />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   return <ArtisanContent artisan={query.data} />;
@@ -109,14 +111,25 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   });
   const [lead, ...paragraphs] = a.story.split(/\n\s*\n/);
   const quote = /^“[^”]+”$/.test(lead) ? lead.slice(1, -1) : null;
+  const gallery = [
+    ...(a.avatar && a.avatar.id !== a.gardenPhotos[0]?.id ? [a.avatar] : []),
+    ...a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id),
+  ];
   return (
     <>
       <title>{`${a.name} · vBloom`}</title>
-      <header className={styles.hero}>
+      <header className={styles.hero} data-theme="dark">
         <div className={styles.heroPhoto}>
-          <Photo media={a.gardenPhotos[0] ?? a.avatar} alt={a.name} large priority />
+          <Photo
+            media={a.gardenPhotos[0] ?? a.avatar}
+            alt={a.name}
+            large
+            mobileMedium
+            priority
+            sizes="100vw"
+          />
         </div>
-        <div className={`${styles.shell} ${styles.heroTitle}`} data-theme="dark">
+        <div className={`${styles.shell} ${styles.heroTitle}`}>
           <nav className={styles.heroNav} aria-label="Đường dẫn">
             <Link to="/nha-vuon">Nhà vườn</Link>
           </nav>
@@ -135,11 +148,8 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               {quote && <blockquote>“{quote}”</blockquote>}
               <p>{quote ? paragraphs.join('\n\n') : a.story}</p>
             </section>
-            <div className={styles.photos}>
-              {[
-                ...(a.avatar && a.avatar.id !== a.gardenPhotos[0]?.id ? [a.avatar] : []),
-                ...a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id),
-              ].map((image) => (
+            <div className={styles.photos} data-count={gallery.length}>
+              {gallery.map((image) => (
                 <a key={image.id} href={image.large} target="_blank" rel="noreferrer">
                   <Photo media={image} alt={`Không gian ${a.name}`} large />
                 </a>

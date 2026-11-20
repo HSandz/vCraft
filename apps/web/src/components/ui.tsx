@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
 import styles from './ui.module.css';
+import { Icon } from './icons';
 import { BrandImage } from './brand-image';
 import { StatusDot } from './design';
 
@@ -161,7 +162,8 @@ export function Photo({
         role="img"
         aria-label={alt}
       >
-        ✿<small>Ảnh chưa khả dụng</small>
+        <Icon name="flower" />
+        <small>Ảnh chưa khả dụng</small>
       </div>
     );
   const width = (edge: number) =>

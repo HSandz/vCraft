@@ -321,9 +321,9 @@
 }
 @media (max-width: 767px) {
   .sm {
-    --stamp-size: 96px;
-    padding: 8px 6px;
-    outline-offset: -4px;
+    --stamp-size: 108px;
+    padding: 10px 8px;
+    outline-offset: -5px;
   }
 }
 .lg,
