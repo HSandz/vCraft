@@ -29,3 +29,9 @@ Trình nạp ảnh dùng tiêu đề mô tả nội dung làm `alt`. Giá trị 
 Upload tạo WebP `thumb` tối đa 480 px, `medium` tối đa 960 px và `large` tối đa 1.600 px theo cạnh dài. API thêm URL `medium` cạnh hai URL cũ. Quyền đọc và bộ nhớ đệm dùng cùng quy tắc cho cả ba bản. Ảnh đã nạp có thể bổ sung từ bản `large` bằng lệnh trong [hướng dẫn phát triển](../development.md#bổ-sung-bản-ảnh-960-px). Lượt đọc bản vừa của ảnh cũ cũng tự sinh tệp khi còn thiếu.
 
 [Photo](../../apps/web/src/components/ui.tsx) dùng bề rộng thực của từng biến thể trong `srcSet`, kể cả ảnh dọc. Danh sách chọn giữa bản nhỏ và bản vừa. Khung chi tiết có thể chọn bản lớn. Trang lô trên điện thoại giới hạn tới bản vừa.
+
+### Chống trùng ảnh trang chủ và khớp màu/loài trong seed (S-1, S-2, vòng sửa 5)
+
+- [MediaService](../../apps/api/src/modules/media/media.service.ts) thêm phương thức `thumbDigest` đọc SHA-256 của tệp biến thể `.thumb.webp` (trả `null` nếu tệp chưa tồn tại), giúp [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts) phát hiện và tránh chọn hai sản phẩm có ảnh bìa giống nội dung dù khác ID bản ghi trong khối “Sắc hoa tháng N”.
+- [generated-assets.ts](../../apps/api/src/database/seed/generated-assets.ts) gán nhãn màu `ASSET_COLORS` cho ảnh seed và lọc theo loài cùng màu từ tên sản phẩm (`extractColor` loại tiền tố loài “Hồng …” khỏi tên màu để không nhầm thành màu hồng), đồng thời chia slot không trùng ảnh bìa trong cùng một nhà vườn. Các ảnh và sản phẩm có `uploaderId` khác null tiếp tục được bảo toàn.
+

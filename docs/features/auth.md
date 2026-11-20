@@ -63,3 +63,9 @@ Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng k
 Ảnh đôi tay trong khung đăng nhập và đăng ký có khai báo kích cỡ phù hợp khi khung desktop cao, tránh chọn ảnh nguồn thấp hơn vùng hiển thị.
 
 Ô mật khẩu có nút hiện mật khẩu, dùng giá trị và autocomplete đang có. Ô chọn loại hoa là select gốc có chevron riêng. Vùng ảnh minh chứng nhận tệp qua nút chọn hoặc kéo thả, cùng qua bước kiểm loại, kích cỡ và số lượng trước khi gửi. Các lỗi kiểm tra từ API vẫn gắn với trường tương ứng.
+
+## Vòng sửa 5 (20/11/2026 — S-12, S-14, TK-35)
+
+- **Ổn định thanh điều hướng header (S-12):** [chrome.module.css](../../apps/web/src/components/chrome.module.css) bố trí header desktop theo lưới ba cột cố định (`1fr auto 1fr`) nên khi `SiteHeader` ẩn nút “Đăng nhập” ở `/dang-nhap`, `/dang-ky` và `/dang-ky/nha-vuon`, cụm liên kết chính vẫn giữ nguyên vị trí giữa trang (E2E trong [header-hero.spec.ts](../../tests/e2e/header-hero.spec.ts)).
+- **Cân dòng tiêu đề ảnh và token chữ (S-14, TK-35):** Dòng chữ trên ảnh minh họa của màn hình xác thực dùng `text-wrap: balance` và [pages.module.css](../../apps/web/src/features/auth/pages.module.css) sử dụng các biến cỡ chữ định nghĩa tại [style.css](../../apps/web/src/style.css).
+

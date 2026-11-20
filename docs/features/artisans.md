@@ -85,3 +85,9 @@ Danh sách nhà vườn dùng ô tìm và nút “Lọc” trên cùng hàng ở
 Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà vườn: địa chỉ, ghim, số sản phẩm cần giữ (8–12), giờ đón khách, hoạt động (1–3 trong năm hoạt động có sẵn), phí và câu chuyện 3–5 câu bằng giọng người trồng kể. Sau câu trích đầu trang, giao diện đọc phần còn lại như trước.
 
 Ảnh vườn có năm ảnh lấy từ chính hoa của vườn (ảnh luống rồi các giống hoa cùng loại). Vườn cùng loại hoa xoay danh sách để ảnh đầu khác nhau, nên không hai vườn dùng chung ảnh bìa. Tổ chức cấp chứng nhận trong dữ liệu bịa đổi sang tên không trùng cơ quan có thật. Kết quả: 14 vườn công khai có 8–12 sản phẩm (8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12), mỗi vườn năm ảnh vườn.
+
+## Vòng sửa 5 (20/11/2026 — S-3, S-6, S-8, S-9, S-13, TK-33, TK-35)
+
+- **Giờ tạm ngưng và tiêu đề trang (S-3, TK-33):** `/nha-vuon` đổi tiêu đề sang “Nhà vườn Tây Tựu”; cột phải hồ sơ đổi sang “Giờ đón khách”. Khi `visitPaused` bật, `visitStatus` trả `todayHours: null` nên [pages.tsx](../../apps/web/src/features/artisans/pages.tsx) không in dòng “Giờ hôm nay”.
+- **Hero, lưới ảnh vườn và lọc (S-6, S-8, S-9, S-13, TK-35):** Chuyển `data-theme="dark"` lên `.hero` ở [pages.tsx](../../apps/web/src/features/artisans/pages.tsx) kết hợp `useHeroHeader()` để lớp gradient tối hiện đầy đủ trên ảnh vườn và bỏ khoảng hở 24 px dưới header (S-6). Khối ảnh vườn truyền `data-count` vào [artisans.module.css](../../apps/web/src/features/artisans/artisans.module.css) tạo bố cục khít cho 1, 3 và 5 ảnh (ảnh đầu toàn chiều rộng, không chừa ô trống cuối hàng, S-9). Thanh chip loại hoa xuống dòng từ `1.024 px` và cuộn ngang có mép mờ ở khổ hẹp nhờ [media-query.ts](../../apps/web/src/lib/media-query.ts) (S-8); thẻ hoa dưới `768 px` dùng tên vườn chữ thường (S-13); thang cỡ chữ đồng nhất theo token ở [style.css](../../apps/web/src/style.css) (TK-35).
+
