@@ -116,29 +116,3 @@ function ArtisanNews() {
     </>
   );
 }
-
-export function ArtisanProfileStatus() {
-  return (
-    <Protected roles={['artisan']}>
-      <ProfileStatus />
-    </Protected>
-  );
-}
-
-function ProfileStatus() {
-  const user = useSession().data?.user;
-  return (
-    <Workspace title="Hồ sơ nhà vườn">
-      <section className={styles.panel}>
-        <h2>
-          {user?.status === 'pending'
-            ? 'Đang chờ Ban quản lý duyệt'
-            : user?.status === 'rejected'
-              ? 'Hồ sơ bị từ chối'
-              : 'Hồ sơ đã được duyệt'}
-        </h2>
-        {user?.statusReason && <p>{user.statusReason}</p>}
-      </section>
-    </Workspace>
-  );
-}

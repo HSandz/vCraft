@@ -211,3 +211,28 @@
     width: 100%;
   }
 }
+
+.mediaGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  gap: 10px;
+  margin-block: 12px;
+}
+
+@media print {
+  body:has(.printLabel) * {
+    visibility: hidden;
+  }
+  body:has(.printLabel) .printLabel,
+  body:has(.printLabel) .printLabel * {
+    visibility: visible;
+  }
+  .printLabel {
+    position: absolute;
+    inset: 0 auto auto 0;
+    border: 0;
+  }
+  .printLabel :is(button, a) {
+    display: none;
+  }
+}

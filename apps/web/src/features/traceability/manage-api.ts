@@ -1,0 +1,38 @@
+import type { Media } from '../../lib/types';
+
+export const myBatchesPath = '/api/my/batches';
+export const batchStatuses = {
+  draft: 'Nháp',
+  published: 'Đã công bố',
+  closed: 'Đã đóng',
+  revoked: 'Bị thu hồi',
+};
+export interface BatchSummary {
+  id: string;
+  code: string;
+  name: string;
+  status: keyof typeof batchStatuses;
+  productId: string;
+  productName: string;
+  startDate: string;
+  milestoneCount: number;
+}
+export interface Milestone {
+  id: string;
+  stage: string;
+  doneOn: string;
+  description: string | null;
+  images: Media[];
+}
+export interface BatchDetail extends BatchSummary {
+  variety: string | null;
+  area: string | null;
+  expectedQty: number | null;
+  expectedUnit: string | null;
+  expectedHarvestOn: string | null;
+  story: string | null;
+  revokeReason: string | null;
+  traceUrl: string;
+  qrUrl: string;
+  milestones: Milestone[];
+}

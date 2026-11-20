@@ -1,0 +1,304 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { ActionLink, Button, Photo } from '../../components/ui';
+import { PriceTag } from '../../components/design';
+import { apiFetch } from '../../lib/api';
+import { date, money, unitName } from '../../lib/format';
+import type { Page } from '../../lib/types';
+import { Protected } from '../auth/pages';
+import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { QueryContent, Workspace } from '../workspace/layout';
+import styles from '../workspace/workspace.module.css';
+import { bidStatus, requestStages, type Bid, type RequestDetail, type RequestSummary } from './api';
+
+const route = '/quan-ly/yeu-cau-nhan-duoc';
+const invitationsPath = '/api/my/invitations';
+interface Invitation extends RequestSummary {
+  myBidStatus: string | null;
+  declined: boolean;
+}
+interface Received extends Omit<
+  RequestDetail,
+  'bids' | 'nextStep' | 'referenceProduct' | 'target'
+> {
+  myBid: Bid | null;
+  declined: boolean;
+  declineReason: string | null;
+  today: string;
+}
+
+export function ArtisanInvitationsPage() {
+  return (
+    <Protected roles={['artisan']} active>
+      <Invitations />
+    </Protected>
+  );
+}
+export function ArtisanInvitationPage() {
+  const { id = '' } = useParams();
+  return (
+    <Protected roles={['artisan']} active>
+      <InvitationDetail key={id} id={id} />
+    </Protected>
+  );
+}
+
+function Invitations() {
+  const { params, setParams, page } = useListParams();
+  const status = params.get('trang-thai') ?? '';
+  const filters = new URLSearchParams({ page: String(page) });
+  if (status) filters.set('status', status);
+  const query = useWorkspaceQuery<Page<Invitation>>(`${invitationsPath}?${filters}`);
+  return (
+    <Workspace title="Yêu cầu báo giá nhận được">
+      <section className={styles.panel}>
+        <h2>Yêu cầu và chào giá của tôi</h2>
+        <ListFilters
+          statuses={requestStages}
+          initialStatus={status}
+          onFilter={(values) => {
+            setParams(values.get('status') ? { 'trang-thai': String(values.get('status')) } : {});
+          }}
+        />
+        <QueryContent
+          query={query}
+          empty={(data) => !data.items.length}
+          emptyTitle="Chưa có yêu cầu phù hợp"
+          next="Đổi bộ lọc hoặc quay lại khi có yêu cầu mới."
+        >
+          {({ items }) => (
+            <ul className={styles.list}>
+              {items.map((item) => (
+                <li key={item.id}>
+                  <Link to={`${route}/${item.id}`}>{item.title}</Link>
+                  <p>
+                    {item.code} · {item.quantity?.toLocaleString('vi-VN')}{' '}
+                    {unitName[item.unit ?? '']} · Cần giao {date(item.neededOn)}
+                  </p>
+                  <p>
+                    {requestStages[item.status]}
+                    {item.myBidStatus
+                      ? ' · ' + (bidStatus[item.myBidStatus] ?? item.myBidStatus)
+                      : ''}
+                    {item.declined ? ' · Đã từ chối tham gia' : ''}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryContent>
+        {query.data && (
+          <ListPager
+            page={page}
+            total={query.data.total}
+            onChange={(value) => {
+              const next = new URLSearchParams(params);
+              next.set('trang', String(value));
+              setParams(next);
+            }}
+          />
+        )}
+      </section>
+    </Workspace>
+  );
+}
+
+function InvitationDetail({ id }: { id: string }) {
+  const query = useWorkspaceQuery<Received>(`${invitationsPath}/${id}`);
+  return (
+    <Workspace
+      title={query.data?.title || 'Chi tiết yêu cầu nhận được'}
+      actions={
+        <ActionLink to={route} quiet>
+          Danh sách yêu cầu
+        </ActionLink>
+      }
+    >
+      <QueryContent query={query}>
+        {(request) => <InvitationContent request={request} />}
+      </QueryContent>
+    </Workspace>
+  );
+}
+
+function InvitationContent({ request }: { request: Received }) {
+  const bid = request.myBid;
+  const endpoint = invitationsPath + '/' + request.id;
+  const open = request.phase === 'receiving' && ['sent', 'bidding'].includes(request.status);
+  const unit = unitName[request.unit ?? ''] ?? request.unit ?? '';
+  return (
+    <>
+      <section className={styles.panel}>
+        <h2>Nội dung yêu cầu</h2>
+        <p>
+          {request.code} · {requestStages[request.status]}
+          {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
+        </p>
+        <p>{request.specification}</p>
+        <dl className={styles.stats}>
+          <dt>Số lượng</dt>
+          <dd>
+            {request.quantity?.toLocaleString('vi-VN')} {unit}
+          </dd>
+          <dt>Ngày cần giao</dt>
+          <dd>{date(request.neededOn)}</dd>
+          <dt>Hạn chào giá</dt>
+          <dd>{date(request.bidDeadline)}</dd>
+          <dt>Nhận hàng</dt>
+          <dd>{request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}</dd>
+          <dt>Liên hệ</dt>
+          <dd>
+            {request.contact.name} · {request.contact.phone} · {request.contact.email}
+          </dd>
+          {request.desiredUnitPrice != null && (
+            <>
+              <dt>Đơn giá mong muốn</dt>
+              <dd>{money(request.desiredUnitPrice)}</dd>
+            </>
+          )}
+        </dl>
+        {request.images.length > 0 && (
+          <div className={styles.mediaGrid}>
+            {request.images.map((image, index) => (
+              <a href={image.large} key={image.id}>
+                <Photo media={image} alt={image.alt ?? `Ảnh tham khảo ${index + 1}`} />
+              </a>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className={styles.panel}>
+        <h2>Chào giá của tôi</h2>
+        {bid ? (
+          <>
+            <p>
+              <strong>{bidStatus[bid.status] ?? bid.status}</strong> ·{' '}
+              {bid.quantity.toLocaleString('vi-VN')} {unit} · {money(bid.total)}
+            </p>
+            <PriceTag price={bid.unitPrice} unit={unit} />
+            <p>
+              Giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
+              {bid.lateDelivery ? ' · Giao sau ngày khách cần' : ''}
+            </p>
+          </>
+        ) : (
+          <p>Chưa có chào giá.</p>
+        )}
+        {request.declined && (
+          <p>Đã từ chối tham gia{request.declineReason ? ' · ' + request.declineReason : ''}.</p>
+        )}
+        {open && (
+          <>
+            <BidForm request={request} />
+            {bid?.status === 'submitted' && (
+              <Command endpoint={endpoint + '/withdraw'} label="Rút chào giá" danger />
+            )}
+            {!request.declined && (
+              <Command
+                endpoint={endpoint + '/decline'}
+                label="Từ chối tham gia"
+                reason="optional"
+              />
+            )}
+          </>
+        )}
+        {request.orderId && bid?.status === 'chosen' && (
+          <ActionLink to={`/quan-ly/phan-viec/${request.orderId}`}>
+            Xem phần việc được giao
+          </ActionLink>
+        )}
+      </section>
+    </>
+  );
+}
+
+function BidForm({ request }: { request: Received }) {
+  const bid = request.myBid;
+  const [price, setPrice] = useState(bid?.unitPrice ?? 0);
+  const [quantity, setQuantity] = useState(bid?.quantity ?? 0);
+  const write = useWrite((values: FormData) =>
+    apiFetch(
+      `${invitationsPath}/${request.id}/bid`,
+      json('PUT', {
+        unitPrice: Number(values.get('unitPrice')),
+        quantity: Number(values.get('quantity')),
+        deliverableOn: values.get('deliverableOn'),
+        validUntil: values.get('validUntil'),
+        note: values.get('note'),
+        ...(bid ? { version: bid.version } : {}),
+      }),
+    ),
+  );
+  const input = { errors: write.fields, disabled: write.isPending };
+  return (
+    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      <p>
+        Khách mua của đơn sẽ xem được địa chỉ vườn và số điện thoại tài khoản của bạn sau khi chấp
+        nhận chào giá.
+      </p>
+      <div className={styles.grid}>
+        <Control
+          {...input}
+          type="number"
+          name="unitPrice"
+          label="Đơn giá (đồng)"
+          min={1}
+          max={100_000_000}
+          required
+          defaultValue={bid?.unitPrice}
+          onChange={(event) => setPrice(Number(event.target.value))}
+        />
+        <Control
+          {...input}
+          type="number"
+          name="quantity"
+          label="Số lượng cung ứng"
+          min={1}
+          max={request.quantity ?? undefined}
+          required
+          defaultValue={bid?.quantity}
+          onChange={(event) => setQuantity(Number(event.target.value))}
+        />
+        <Control
+          {...input}
+          type="date"
+          name="deliverableOn"
+          label="Ngày giao được"
+          min={request.today}
+          required
+          defaultValue={bid?.deliverableOn}
+        />
+        <Control
+          {...input}
+          type="date"
+          name="validUntil"
+          label="Ngày hết hiệu lực"
+          required
+          defaultValue={bid?.validUntil}
+        />
+        <div className={styles.full}>
+          <Control
+            {...input}
+            as="textarea"
+            name="note"
+            label="Ghi chú chào giá"
+            maxLength={500}
+            defaultValue={bid?.note}
+          />
+        </div>
+      </div>
+      <p role="status">
+        Thành tiền · <strong>{money(price * quantity)}</strong>
+      </p>
+      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu chào giá.' : undefined} />
+      <Button disabled={write.isPending}>
+        {write.isPending
+          ? 'Đang gửi…'
+          : bid?.status === 'submitted'
+            ? 'Lưu chào giá'
+            : 'Gửi chào giá'}
+      </Button>
+    </form>
+  );
+}

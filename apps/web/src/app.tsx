@@ -177,7 +177,6 @@ export const router = createBrowserRouter([
       ...(
         [
           ['quan-ly', 'ArtisanOverview'],
-          ['quan-ly/ho-so', 'ArtisanProfileStatus'],
           ['quan-tri', 'AdminOverview'],
         ] as const
       ).map(([path, page]) => ({
@@ -203,11 +202,45 @@ export const router = createBrowserRouter([
         path,
         lazy: async () => ({ Component: (await import('./features/orders/pages'))[page] }),
       })),
-      ...[
-        ['quan-ly/lo/:id', 'Quản lý lô hoa'],
-        ['quan-ly/phan-viec', 'Phần việc của nhà vườn'],
-        ['quan-ly/yeu-cau-nhan-duoc/:id', 'Yêu cầu báo giá nhận được'],
-      ].map(([path, title]) => ({ path, lazy: stage('artisan', title!) })),
+      {
+        path: 'quan-ly/ho-so',
+        lazy: async () => ({
+          Component: (await import('./features/artisans/manage')).MyProfilePage,
+        }),
+      },
+      {
+        path: 'quan-ly/san-pham',
+        lazy: async () => ({
+          Component: (await import('./features/catalog/manage')).MyProductsPage,
+        }),
+      },
+      ...(
+        [
+          ['quan-ly/lo', 'MyBatchesPage'],
+          ['quan-ly/lo/:id', 'MyBatchPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/traceability/manage'))[page] }),
+      })),
+      ...(
+        [
+          ['quan-ly/yeu-cau-nhan-duoc', 'ArtisanInvitationsPage'],
+          ['quan-ly/yeu-cau-nhan-duoc/:id', 'ArtisanInvitationPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/quotations/artisan'))[page] }),
+      })),
+      ...(
+        [
+          ['quan-ly/phan-viec', 'ArtisanOrdersPage'],
+          ['quan-ly/phan-viec/:id', 'ArtisanOrderPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/orders/artisan'))[page] }),
+      })),
       ...[
         ['quan-tri/duyet-nha-vuon/:id', 'Duyệt hồ sơ nhà vườn'],
         ['quan-tri/dieu-phoi/:id', 'Điều phối yêu cầu'],

@@ -19,8 +19,8 @@ export const bidStatus: Record<string, string> = {
   accepted: 'Được chọn',
   rejected: 'Không được chọn',
   expired: 'Hết hiệu lực',
-  selected: 'Được chọn',
-  not_selected: 'Không được chọn',
+  chosen: 'Được chọn',
+  not_chosen: 'Không được chọn',
 };
 
 export interface Party {

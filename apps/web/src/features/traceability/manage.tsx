@@ -1,0 +1,527 @@
+import { useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { LotStamp } from '../../components/design';
+import { ActionLink, Button, Empty, Photo } from '../../components/ui';
+import { apiFetch, apiUpload } from '../../lib/api';
+import { date, unitName } from '../../lib/format';
+import type { Page } from '../../lib/types';
+import { Protected } from '../auth/pages';
+import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import { WorkspaceFileInput } from '../workspace/file-input';
+import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { QueryContent, Workspace } from '../workspace/layout';
+import styles from '../workspace/workspace.module.css';
+import {
+  batchStatuses,
+  myBatchesPath,
+  type BatchDetail,
+  type BatchSummary,
+  type Milestone,
+} from './manage-api';
+
+const batchesRoute = '/quan-ly/lo';
+
+export function MyBatchesPage() {
+  return (
+    <Protected roles={['artisan']} active>
+      <BatchList />
+    </Protected>
+  );
+}
+export function MyBatchPage() {
+  const { id = '' } = useParams();
+  return (
+    <Protected roles={['artisan']} active>
+      <BatchLoader key={id} id={id} />
+    </Protected>
+  );
+}
+
+function BatchList() {
+  const { params, setParams, page } = useListParams();
+  const status = params.get('trang-thai') ?? '';
+  const create = params.get('tao') === '1';
+  const query = useWorkspaceQuery<Page<BatchSummary>>(
+    `${myBatchesPath}?page=${page}${status ? '&status=' + encodeURIComponent(status) : ''}`,
+  );
+  return (
+    <Workspace
+      title="Lô hoa và nhật ký"
+      actions={<ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>}
+    >
+      {create && (
+        <section className={styles.panel}>
+          <h2>Thông tin lô mới</h2>
+          <BatchForm />
+        </section>
+      )}
+      <section className={styles.panel}>
+        <h2>Danh sách lô</h2>
+        <ListFilters
+          initialStatus={status}
+          statuses={batchStatuses}
+          onFilter={(values) => {
+            setParams(values.get('status') ? { 'trang-thai': String(values.get('status')) } : {});
+          }}
+        />
+        <QueryContent
+          query={query}
+          empty={({ items }) => !items.length}
+          emptyTitle="Chưa tìm thấy lô"
+          next={<Link to={batchesRoute + '?tao=1'}>Tạo lô để ghi nhật ký</Link>}
+        >
+          {({ items }) => (
+            <ul className={styles.list}>
+              {items.map((batch) => (
+                <li key={batch.id}>
+                  <Link to={`${batchesRoute}/${batch.id}`}>{batch.name}</Link>
+                  <p className={styles.meta}>
+                    {batch.code} · {batch.productName}
+                  </p>
+                  <p>
+                    {batchStatuses[batch.status]} · {batch.milestoneCount} mốc
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </QueryContent>
+        {query.data && (
+          <ListPager
+            page={page}
+            total={query.data.total}
+            onChange={(number) => {
+              const next = new URLSearchParams(params);
+              next.set('trang', String(number));
+              setParams(next);
+            }}
+          />
+        )}
+      </section>
+    </Workspace>
+  );
+}
+
+function BatchForm({ batch }: { batch?: BatchDetail }) {
+  const navigate = useNavigate();
+  const [productPage, setProductPage] = useState(1);
+  const products = useWorkspaceQuery<Page<{ id: string; name: string }>>(
+    `/api/my/products?page=${productPage}`,
+    !batch,
+  );
+  const write = useWrite(
+    (data: FormData) => {
+      const values = Object.fromEntries(data);
+      const body = Object.fromEntries(
+        Object.entries(values).map(([key, value]) => [
+          key,
+          key === 'expectedQty' && value ? Number(value) : value || null,
+        ]),
+      );
+      return apiFetch<BatchDetail>(
+        batch ? `${myBatchesPath}/${batch.id}` : myBatchesPath,
+        json(batch ? 'PUT' : 'POST', body),
+      );
+    },
+    (saved) => {
+      if (!batch) navigate(`${batchesRoute}/${saved.id}`);
+    },
+  );
+  const input = { errors: write.fields, disabled: write.isPending };
+  return (
+    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      <div className={styles.grid}>
+        {batch ? (
+          <p className={styles.full}>Sản phẩm · {batch.productName}</p>
+        ) : (
+          <div className={styles.full}>
+            <QueryContent
+              query={products}
+              empty={(data) => !data.items.length}
+              emptyTitle="Chưa có sản phẩm"
+              next={<Link to="/quan-ly/san-pham">Thêm sản phẩm trước</Link>}
+            >
+              {(data) => (
+                <>
+                  <Control
+                    {...input}
+                    key={productPage}
+                    as="select"
+                    name="productId"
+                    label="Sản phẩm"
+                    required
+                  >
+                    <option value="">Chọn sản phẩm của bạn</option>
+                    {data.items.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.name}
+                      </option>
+                    ))}
+                  </Control>
+                  <ListPager page={productPage} total={data.total} onChange={setProductPage} />
+                </>
+              )}
+            </QueryContent>
+          </div>
+        )}
+        <Control
+          {...input}
+          name="name"
+          label="Tên lứa"
+          required
+          minLength={3}
+          maxLength={120}
+          defaultValue={batch?.name}
+        />
+        <Control
+          {...input}
+          name="variety"
+          label="Giống hoa"
+          maxLength={160}
+          defaultValue={batch?.variety}
+        />
+        <Control
+          {...input}
+          name="area"
+          label="Khu trồng"
+          maxLength={120}
+          defaultValue={batch?.area}
+        />
+        <Control
+          {...input}
+          name="startDate"
+          label="Ngày bắt đầu"
+          type="date"
+          required
+          defaultValue={batch?.startDate}
+        />
+        <Control
+          {...input}
+          name="expectedHarvestOn"
+          label="Ngày dự kiến thu hoạch"
+          type="date"
+          defaultValue={batch?.expectedHarvestOn}
+        />
+        <Control
+          {...input}
+          name="expectedQty"
+          label="Sản lượng dự kiến"
+          type="number"
+          min={1}
+          max={10_000_000}
+          defaultValue={batch?.expectedQty}
+        />
+        <Control
+          {...input}
+          name="expectedUnit"
+          label="Đơn vị"
+          as="select"
+          defaultValue={batch?.expectedUnit ?? ''}
+        >
+          <option value="">Chọn đơn vị</option>
+          {['canh', 'bo', 'chau', 'lang'].map((unit) => (
+            <option value={unit} key={unit}>
+              {unitName[unit]}
+            </option>
+          ))}
+        </Control>
+        <div className={styles.full}>
+          <Control
+            {...input}
+            name="story"
+            label="Câu chuyện của lô"
+            as="textarea"
+            maxLength={5000}
+            defaultValue={batch?.story}
+            hint="Cần ít nhất 20 ký tự trước khi công bố."
+          />
+        </div>
+      </div>
+      <Feedback
+        error={write.error}
+        success={write.isSuccess ? 'Đã lưu thông tin lô.' : undefined}
+      />
+      <Button disabled={write.isPending || (!batch && !products.data?.items.length)}>
+        {write.isPending ? 'Đang lưu…' : batch ? 'Lưu thông tin lô' : 'Tạo lô hoa'}
+      </Button>
+    </form>
+  );
+}
+
+function BatchLoader({ id }: { id: string }) {
+  const query = useWorkspaceQuery<BatchDetail>(`${myBatchesPath}/${id}`);
+  return (
+    <Workspace
+      title={query.data?.name || 'Chi tiết lô hoa'}
+      actions={
+        <ActionLink to={batchesRoute} quiet>
+          Danh sách lô
+        </ActionLink>
+      }
+    >
+      <QueryContent query={query}>{(batch) => <BatchContent batch={batch} />}</QueryContent>
+    </Workspace>
+  );
+}
+
+function BatchContent({ batch }: { batch: BatchDetail }) {
+  const navigate = useNavigate();
+  const endpoint = `${myBatchesPath}/${batch.id}`;
+  const editable = batch.status === 'draft' || batch.status === 'published';
+  const publicLot = batch.status === 'published' || batch.status === 'closed';
+  const [editInfo, setEditInfo] = useState(false);
+  return (
+    <>
+      <section className={styles.panel}>
+        <h2>Thông tin lô</h2>
+        <div className={styles.actions}>
+          <LotStamp
+            code={batch.code}
+            startDate={batch.startDate}
+            crossed={batch.status === 'revoked'}
+          />
+          <div>
+            <strong>{batchStatuses[batch.status]}</strong>
+            <p>
+              {batch.productName} · Bắt đầu {date(batch.startDate)}
+            </p>
+          </div>
+        </div>
+        {batch.revokeReason && <p role="status">{batch.revokeReason}</p>}
+        {editable && (
+          <Button
+            type="button"
+            tone="quiet"
+            aria-expanded={editInfo}
+            onClick={() => setEditInfo(!editInfo)}
+          >
+            {editInfo ? 'Đóng chỉnh sửa' : 'Sửa thông tin lô'}
+          </Button>
+        )}
+        {editable && editInfo && <BatchForm batch={batch} />}
+        {batch.status === 'draft' && (
+          <>
+            <p>Để công bố, thêm câu chuyện của lô và ít nhất một mốc có ảnh.</p>
+            <Command endpoint={endpoint + '/publish'} label="Công bố lô" />
+            <Command
+              endpoint={endpoint}
+              method="DELETE"
+              danger
+              label="Xóa lô nháp"
+              after={() => navigate(batchesRoute)}
+            />
+          </>
+        )}
+        {batch.status === 'published' && <Command endpoint={endpoint + '/close'} label="Đóng lô" />}
+      </section>
+      {editable && (
+        <section className={styles.panel}>
+          <h2>Ghi mốc nhật ký</h2>
+          <MilestoneForm batch={batch} />
+        </section>
+      )}
+      <section className={styles.panel}>
+        <h2>Nhật ký ({batch.milestones.length})</h2>
+        {batch.milestones.length ? (
+          <ol className={styles.list}>
+            {batch.milestones.map((milestone) => (
+              <li key={milestone.id}>
+                <h3>{milestone.stage}</h3>
+                <p>
+                  {date(milestone.doneOn)}
+                  {milestone.description ? ' · ' + milestone.description : ''}
+                </p>
+                <div className={styles.mediaGrid}>
+                  {milestone.images.map((photo, i) => (
+                    <Photo
+                      key={photo.id}
+                      media={photo}
+                      alt={photo.alt ?? `${milestone.stage} · ảnh ${i + 1}`}
+                    />
+                  ))}
+                </div>
+                {editable && (
+                  <details>
+                    <summary>Sửa hoặc xóa mốc {milestone.stage}</summary>
+                    <MilestoneForm batch={batch} milestone={milestone} />
+                  </details>
+                )}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Empty title="Chưa có mốc nhật ký">
+            Ghi công đoạn đầu tiên và chọn ảnh từ điện thoại.
+          </Empty>
+        )}
+      </section>
+      {publicLot && <QrPanel batch={batch} />}
+    </>
+  );
+}
+
+function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: Milestone }) {
+  const suggested = useWorkspaceQuery<string[]>(myBatchesPath + '/stage-suggestions');
+  const [progress, setProgress] = useState<number>();
+  const key = useRef<string | null>(null);
+  const element = useRef<HTMLFormElement>(null);
+  const write = useWrite(
+    async (data: FormData) => {
+      data.delete('stage-preset');
+      if (milestone)
+        return apiFetch(
+          `${myBatchesPath}/${batch.id}/milestones/${milestone.id}`,
+          json('PUT', Object.fromEntries(data)),
+        );
+      key.current ??= crypto.randomUUID();
+      data.set('requestKey', key.current);
+      setProgress(0);
+      try {
+        return await apiUpload(`${myBatchesPath}/${batch.id}/milestones`, data, setProgress);
+      } finally {
+        setProgress(undefined);
+      }
+    },
+    () => {
+      if (!milestone) {
+        element.current?.reset();
+        key.current = null;
+      }
+    },
+  );
+  const input = { errors: write.fields, disabled: write.isPending };
+  const endpoint = `${myBatchesPath}/${batch.id}/milestones/${milestone?.id}`;
+  return (
+    <>
+      <form
+        ref={element}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        <div className={styles.grid}>
+          <Control
+            {...input}
+            as="select"
+            name="stage-preset"
+            label="Chọn công đoạn thường dùng"
+            onChange={(event) => {
+              const stage = element.current?.elements.namedItem('stage');
+              if (stage instanceof HTMLInputElement && event.target.value)
+                stage.value = event.target.value;
+            }}
+          >
+            <option value="">Tự ghi tên công đoạn</option>
+            {suggested.data?.map((stage) => (
+              <option key={stage} value={stage}>
+                {stage}
+              </option>
+            ))}
+          </Control>
+          <Control
+            {...input}
+            name="stage"
+            label="Tên công đoạn"
+            required
+            minLength={2}
+            maxLength={120}
+            defaultValue={milestone?.stage}
+          />
+          <Control
+            {...input}
+            name="doneOn"
+            label="Ngày thực hiện"
+            type="date"
+            min={batch.startDate}
+            required
+            defaultValue={
+              milestone?.doneOn ??
+              new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+            }
+          />
+          <div className={styles.full}>
+            <Control
+              {...input}
+              name="description"
+              label="Ghi chú công đoạn"
+              as="textarea"
+              maxLength={1000}
+              defaultValue={milestone?.description}
+            />
+          </div>
+          {!milestone && (
+            <div className={styles.full}>
+              <WorkspaceFileInput
+                {...input}
+                label="Ảnh công đoạn"
+                required
+                hint="Chọn 1–10 ảnh JPEG, PNG hoặc WebP, tối đa 8 MB mỗi ảnh."
+              />
+            </div>
+          )}
+        </div>
+        {progress !== undefined && (
+          <p role="status">
+            Đang tải ảnh <progress max={100} value={progress} /> {progress}%
+          </p>
+        )}
+        <Feedback
+          error={write.error}
+          success={write.isSuccess ? 'Đã lưu mốc nhật ký.' : undefined}
+        />
+        <Button disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : milestone ? 'Lưu thay đổi mốc' : 'Thêm mốc nhật ký'}
+        </Button>
+      </form>
+      {milestone && <Command endpoint={endpoint} method="DELETE" label="Xóa mốc nhật ký" danger />}
+    </>
+  );
+}
+
+function QrPanel({ batch }: { batch: BatchDetail }) {
+  const [available, setAvailable] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  return (
+    <section className={`${styles.panel} ${styles.printLabel}`}>
+      <h2>Tem QR lô hoa</h2>
+      <div className={styles.actions}>
+        <LotStamp code={batch.code} startDate={batch.startDate} size="print" />
+        {!available && !failed && <p role="status">Đang tải tem QR…</p>}
+        {failed && <p role="alert">Chưa tải được mã QR.</p>}
+        <img
+          src={batch.qrUrl + '?size=512' + (attempt ? '&download=1' : '')}
+          key={attempt}
+          width="160"
+          height="160"
+          alt={`Mã QR lô ${batch.code}`}
+          onLoad={() => {
+            setAvailable(true);
+            setFailed(false);
+          }}
+          onError={() => setFailed(true)}
+          hidden={failed}
+        />
+      </div>
+      {failed && (
+        <Button
+          tone="quiet"
+          onClick={() => {
+            setFailed(false);
+            setAttempt((old) => old + 1);
+          }}
+        >
+          Thử lại
+        </Button>
+      )}
+      <p>{batch.traceUrl}</p>
+      <div className={styles.actions}>
+        <a href={batch.qrUrl + '?download=1'} download>
+          Tải tem QR
+        </a>
+        <Button disabled={!available} onClick={() => window.print()}>
+          In tem lô
+        </Button>
+        <Link to={`/lo/${batch.code}`}>Mở trang truy xuất</Link>
+      </div>
+    </section>
+  );
+}

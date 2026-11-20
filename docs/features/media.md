@@ -4,6 +4,8 @@
 
 Backend đã có (MED-01). Biểu mẫu yêu cầu báo giá tải ảnh khi nháp đã có ID. Khi gặp lỗi ảnh, nháp vẫn được giữ để sửa và gửi lại. [Biểu mẫu yêu cầu](../../apps/web/src/features/quotations/draft.tsx) Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
 
+[Trình quản lý ảnh](../../apps/web/src/features/workspace/media.tsx) dùng chung cho sản phẩm, minh chứng, chân dung, ảnh vườn và chứng nhận. Giao diện báo tiến trình upload, hiển thị kết quả theo từng tệp và tải lại ảnh từ máy chủ. Mốc nhật ký gửi ảnh cùng nội dung bằng API riêng.
+
 ## Backend và dữ liệu
 
 [MediaService](../../apps/api/src/modules/media/media.service.ts) kiểm tra quyền, chuẩn bị ảnh rồi ghi `media_files` qua repository. [ImageProcessor](../../apps/api/src/modules/media/image-processor.ts) giải mã JPEG/PNG/WebP, giới hạn đầu vào, sinh WebP thu nhỏ tối đa 480 px/100 KB và bản lớn tối đa 1.600 px; [ImageStore](../../apps/api/src/modules/media/image-store.ts) lưu ngoài source. `GET /api/media/:id/thumb|large` trả ảnh; minh chứng riêng tư yêu cầu đúng chủ/BQL, người khác nhận 404.

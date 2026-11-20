@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (ART-01, ADM-01; [SRS](../srs.md)). Đăng ký nhà vườn kèm ảnh minh chứng riêng tư, duyệt/từ chối/nộp lại, hồ sơ công khai và chứng nhận. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend và màn hình hồ sơ nhà vườn đã triển khai** (ART-01, ADM-01; [SRS](../srs.md)). Đăng ký nhà vườn kèm ảnh minh chứng riêng tư, duyệt/từ chối/nộp lại, hồ sơ công khai và chứng nhận. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -14,9 +14,11 @@ Nhà vườn gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh tr�
 
 [Trang nhà vườn](../../apps/web/src/features/artisans/pages.tsx) tách [API và kiểu dữ liệu](../../apps/web/src/features/artisans/api.ts). Danh sách gọi `/api/artisans`; chi tiết gọi `/api/artisans/:slug`; danh mục riêng gọi `/api/products?artisan=:slug&page=...`. Bộ lọc và phân trang ở URL, dữ liệu được cache theo slug/query. Hoa của vườn có tải/rỗng/lỗi riêng để lỗi phần này không làm mất câu chuyện và lịch. Danh sách và ảnh phụ chỉ tải thumb trễ; ảnh chính của chi tiết dùng large.
 
-Đăng ký hộ mới ở `/dang-ky/nha-vuon` dùng form trong [auth](auth.md): kiểm tra client, thêm/bỏ nhiều ảnh, gửi multipart `files` và tiến trình thật. Dữ liệu lỗi 422 giữ nguyên; gửi cần xác nhận vì hồ sơ và minh chứng sẽ chuyển đến BQL. Chưa có UI sửa hồ sơ, chứng nhận, nộp lại hoặc quyết định kiểm duyệt; các phần quản lý chờ duyệt nhận diện.
+Đăng ký hộ mới ở `/dang-ky/nha-vuon` dùng form trong [auth](auth.md): kiểm tra client, thêm/bỏ nhiều ảnh, gửi multipart `files` và tiến trình thật. Dữ liệu lỗi 422 giữ nguyên; gửi cần xác nhận vì hồ sơ và minh chứng sẽ chuyển đến BQL. Màn hình quyết định kiểm duyệt của BQL thuộc bước 5.
 
 KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim từ “Xem trên bản đồ”. Kiểm tra ảnh ba kích thước bổ sung cho bằng chứng responsive; chưa thay thế nghiệm thu người dùng hoặc KB-05 đầy đủ.
+
+[Hồ sơ nhà vườn](../../apps/web/src/features/artisans/manage.tsx) lấy trạng thái, lý do duyệt và danh sách mục còn thiếu từ `GET /api/artisans/me`. Hộ chưa duyệt sửa phần đăng ký và minh chứng. Hộ bị từ chối có thể nộp lại sau khi lưu. Khi hoạt động, hộ sửa thông tin công khai, ảnh, chứng nhận, tọa độ và lịch tham quan theo từng biểu mẫu chuyên biệt. Máy chủ tính lại điều kiện mở hồ sơ khi lưu; frontend tải lại từ cùng API.
 
 ## Backend
 
