@@ -27,7 +27,9 @@ export function ProductCard({
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const showArtisanLink = useMinWidth(768);
-  const inSeason = seasonMonths?.includes(Number(vnToday().slice(5, 7)));
+  const outOfSeason = Boolean(
+    seasonMonths?.length && !seasonMonths.includes(Number(vnToday().slice(5, 7))),
+  );
   return (
     <article className={styles.productCard}>
       <Link
@@ -42,7 +44,6 @@ export function ProductCard({
           sizes={priority ? '(max-width: 767px) 46vw, (max-width: 1100px) 30vw, 22vw' : undefined}
         />
       </Link>
-      {inSeason && <span className={styles.inSeason}>Đang mùa</span>}
       <Heading>
         <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
       </Heading>
@@ -56,6 +57,7 @@ export function ProductCard({
       <p className={styles.cardPrice}>
         {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
       </p>
+      {outOfSeason && <p className={styles.outOfSeason}>Ngoài mùa</p>}
     </article>
   );
 }

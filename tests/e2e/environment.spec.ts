@@ -20,8 +20,9 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await page.goto('/');
   await expect(page).toHaveTitle('Hoa Tây Tựu · vBloom');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đêm thắp đèn.Ngày nở hoa.');
+  // TK-30: khối mùa trang chủ là vùng "Mùa hoa tháng N" thay cho bảng "Lịch mùa hoa".
   await page
-    .getByRole('region', { name: 'Lịch mùa hoa', exact: true })
+    .getByRole('region', { name: /^Mùa hoa tháng \d+$/ })
     .getByRole('link', { name: /^Hoa cúc\s*\d+ sản phẩm/ })
     .click();
   await expect(page).toHaveURL(/loai=hoa-cuc/);
@@ -32,12 +33,17 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await expect(page.locator('main').getByRole('status')).toContainText(
     `${flowers.total} sản phẩm hoa`,
   );
+  // TK-31: thẻ danh mục bỏ nhãn "Đang mùa" trên ảnh.
+  await expect(page.locator('main article').getByText('Đang mùa', { exact: true })).toHaveCount(0);
   const productLink = page
     .getByRole('link', { name: `Xem ${product.name}`, exact: true })
     .and(page.locator(`a[href="/hoa/${product.slug}"]`));
   await expect(productLink).toHaveCount(1);
   await productLink.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(detail.name);
+  // TK-31: bỏ lưới 12 ô, thay bằng một dòng "Mùa hoa".
+  await expect(page.getByText('Mùa hoa', { exact: true })).toBeVisible();
+  await expect(page.locator('ul[aria-label="Lịch mùa hoa"]')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Mốc gần nhất' })).toBeVisible();
   await expect(page.getByRole('tab', { selected: true })).toHaveAttribute(
     'id',

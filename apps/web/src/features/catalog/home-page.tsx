@@ -10,7 +10,7 @@ import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { SeasonCalendar } from './season-calendar';
+import { classifySeasons, pickSeasonStill } from './season';
 import { Icon } from '../../components/icons';
 import { LotStamp } from '../../components/design';
 import { money, unitName } from '../../lib/format';
@@ -78,54 +78,59 @@ export function HomePage() {
 function HomeContent({ home }: { home: Home }) {
   const [featured, ...flowers] = home.seasonal.products;
   const field = home.fieldStatus;
+  const seasonColumns = classifySeasons(home.seasonCalendar, home.categories, home.seasonal.month);
+  const seasonStill = pickSeasonStill(seasonColumns, featured?.category?.slug, hasBrandImage);
   return (
     <>
       <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
-        <div className={styles.fieldIntro}>
-          <h2 id="field-title">Tuần này ở Tây Tựu</h2>
-          <p>Mỗi lứa một nhịp lớn. Xem mùa hoa rồi hẹn một buổi ghé vườn.</p>
-        </div>
-        <div className={styles.fieldStatus}>
-          {(
-            [
-              {
-                icon: 'sprout',
-                count: field.growing,
-                label: 'Lứa đang lớn',
-                hint: 'Đang được chăm tại vườn',
-                to: '/hoa',
-              },
-              {
-                icon: 'bud',
-                count: field.harvestSoon,
-                label: 'Lứa sắp thu hoạch',
-                hint: 'Thu trong 14 ngày tới',
-                to: '/hoa',
-              },
-              {
-                icon: 'cutStem',
-                count: field.harvested,
-                label: 'Lứa vừa thu hoạch',
-                hint: 'Đã thu trong 30 ngày qua',
-                to: '/tra-cuu',
-              },
-            ] as const
-          ).map((item) => (
-            <Link key={item.icon} to={item.to} className={styles.fieldCard} data-phase={item.icon}>
-              <span className={styles.fieldIcon}>
-                <Icon name={item.icon} />
-              </span>
-              <strong>{item.count}</strong>
-              <span>{item.label}</span>
-              <small>{item.hint}</small>
-            </Link>
-          ))}
-        </div>
-        <SeasonCalendar
-          calendar={home.seasonCalendar}
-          categories={home.categories}
-          month={home.seasonal.month}
-        />
+        <h2 id="field-title" className={styles.seasonHeading}>
+          Tháng {home.seasonal.month} ở Tây Tựu
+        </h2>
+        <p className={styles.seasonSummary}>
+          Tháng {home.seasonal.month}, <Link to="/hoa">{field.growing} lứa còn trên luống</Link>,{' '}
+          <Link to="/hoa">{field.harvestSoon} lứa sắp cắt trong hai tuần tới</Link> và{' '}
+          <Link to="/tra-cuu">{field.harvested} lứa vừa rời vườn</Link>.
+        </p>
+        {seasonColumns.length > 0 && (
+          <div
+            className={styles.seasonColumns}
+            data-cols={seasonColumns.length + (seasonStill ? 1 : 0)}
+            role="region"
+            aria-label={`Mùa hoa tháng ${home.seasonal.month}`}
+          >
+            {seasonColumns.map((column) => (
+              <div key={column.id} className={styles.seasonColumn}>
+                <h3>{column.label}</h3>
+                <ul className={styles.seasonList}>
+                  {column.items.map((item) => (
+                    <li key={item.slug}>
+                      <Link to={`/hoa?loai=${item.slug}`}>
+                        <span>{item.name}</span>{' '}
+                        <span className={styles.seasonMeta}>
+                          {item.productCount > 0 ? `${item.productCount} sản phẩm · ` : ''}
+                          {item.range}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {seasonStill && (
+              <Link
+                to={`/hoa?loai=${seasonStill.slug}`}
+                className={styles.seasonStill}
+                aria-label={`Xem hoa ${seasonStill.name.toLocaleLowerCase('vi')}`}
+              >
+                <BrandImage
+                  name={`${seasonStill.slug}-still`}
+                  alt={`Tĩnh vật ${seasonStill.name.toLocaleLowerCase('vi')}`}
+                  sizes="(max-width: 767px) 92vw, 24vw"
+                />
+              </Link>
+            )}
+          </div>
+        )}
       </section>
       <section className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>

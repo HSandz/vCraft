@@ -221,15 +221,10 @@
   display: block;
   margin-bottom: 0.45rem;
 }
-.inSeason {
-  position: absolute;
-  inset: 0.55rem auto auto 0.55rem;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--radius-control);
-  color: var(--leaf);
-  background: var(--paper);
-  font-size: max(14px, 0.75rem);
-  pointer-events: none;
+.outOfSeason {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: max(14px, 0.78rem);
 }
 .still {
   border-radius: var(--radius-card);
@@ -334,27 +329,6 @@
 }
 .detailInfo h1 {
   overflow-wrap: anywhere;
-}
-.months {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(6, minmax(1.8rem, 2.4rem));
-  gap: 4px;
-  margin: 0;
-}
-.months li {
-  display: grid;
-  place-items: center;
-  min-height: 1.8rem;
-  color: var(--muted);
-  border: 1px solid var(--line);
-}
-.months .activeMonth {
-  background: var(--night);
-  color: var(--paper);
-  font-weight: 600;
-  text-decoration: underline;
 }
 .batchTabs {
   display: flex;

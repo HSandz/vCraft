@@ -16,6 +16,8 @@ import {
 } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { getCategories, getProducts, getProduct, type ProductDetail } from './api';
+import { formatProductSeason } from './season';
+import { vnToday } from '../traceability/lot-phase';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from './components';
 import { BatchJournal } from '../traceability/pages';
 import styles from './catalog.module.css';
@@ -172,27 +174,11 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 ? `${p.minWholesaleQty.toLocaleString('vi-VN')} ${unitName[p.unit]}`
                 : 'Trao đổi qua yêu cầu báo giá'}
             </dd>
-            <dt>Tháng có hoa</dt>
+            <dt>Mùa hoa</dt>
             <dd>
-              {p.seasonMonths.length ? (
-                <ul className={styles.months} aria-label="Lịch mùa hoa">
-                  {Array.from({ length: 12 }, (_, i) => {
-                    const month = i + 1;
-                    const inSeason = p.seasonMonths.includes(month);
-                    return (
-                      <li
-                        key={month}
-                        className={inSeason ? styles.activeMonth : undefined}
-                        aria-label={`Tháng ${month}${inSeason ? ', có hoa' : ''}`}
-                      >
-                        {month}
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                'Liên hệ nhà vườn'
-              )}
+              {p.seasonMonths.length
+                ? formatProductSeason(p.seasonMonths, Number(vnToday().slice(5, 7)))
+                : 'Liên hệ nhà vườn'}
             </dd>
           </dl>
           {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}

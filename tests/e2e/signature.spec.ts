@@ -16,18 +16,17 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
   await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
-  const calendar = page.getByRole('region', { name: 'Lịch mùa hoa', exact: true });
-  await expect(calendar).toBeVisible();
-  if (page.viewportSize()!.width >= 768) {
-    await expect(calendar.getByRole('row')).toHaveCount(home.seasonCalendar.length + 1);
-    await expect(calendar.locator('th[aria-current=date]')).toContainText('Hôm nay');
-    await expect(calendar.locator('th[data-month="12"] + th')).toHaveAttribute('data-month', '1');
-  } else {
-    await expect(calendar.getByRole('table')).toHaveCount(0);
-    await expect(
-      calendar.getByRole('heading', { name: `Đang mùa tháng ${home.seasonal.month}` }),
-    ).toBeVisible();
-  }
+  // TK-30: bỏ bảng lịch mùa 12 tháng, thay bằng khối chữ "Tháng N ở Tây Tựu" và "Mùa hoa tháng N".
+  const seasonRegion = page.getByRole('region', {
+    name: `Mùa hoa tháng ${home.seasonal.month}`,
+    exact: true,
+  });
+  await expect(
+    page.getByRole('heading', { name: `Tháng ${home.seasonal.month} ở Tây Tựu`, exact: true }),
+  ).toBeVisible();
+  await expect(seasonRegion).toBeVisible();
+  await expect(seasonRegion.getByRole('table')).toHaveCount(0);
+  await expect(seasonRegion).not.toContainText('Hoa khác');
   expect(
     await hero.evaluate(
       (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
@@ -72,7 +71,7 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(page.locator('body > #root > header')).not.toBeVisible();
 });
 
-test('trang chủ 390 px hiện ngay tháng hiện tại trong lịch mùa và không hiển thị trạng thái nội bộ', async ({
+test('TK-30: trang chủ 390 px hiện các cột mùa gọn, liên kết câu số liệu và không hiển thị trạng thái nội bộ', async ({
   page,
   request,
 }) => {
@@ -80,40 +79,45 @@ test('trang chủ 390 px hiện ngay tháng hiện tại trong lịch mùa và k
   const home = await (await request.get('/api/home')).json();
   await page.goto('/');
   const month = home.seasonal.month;
-  const region = page.getByRole('region', { name: 'Lịch mùa hoa', exact: true });
+  const region = page.getByRole('region', { name: `Mùa hoa tháng ${month}`, exact: true });
   await expect(region).toBeVisible();
-  const group = region.getByRole('region', { name: `Đang mùa tháng ${month}` });
-  const active = home.seasonCalendar.filter((entry: { months: number[] }) =>
-    entry.months.includes(month),
+  const nextMonth = (month % 12) + 1;
+  const eligible = home.seasonCalendar.filter(
+    (entry: { slug: string; months: number[] }) =>
+      entry.slug !== 'hoa-khac' && entry.months.length > 0,
   );
-  const links = group.getByRole('link');
-  await expect(links).toHaveCount(active.length);
-  const firstRow = links.first();
+  const peak = eligible.filter(
+    (entry: { months: number[] }) =>
+      entry.months.includes(month) && entry.months.includes(nextMonth),
+  );
+  const coming = eligible.filter(
+    (entry: { months: number[] }) =>
+      !entry.months.includes(month) && entry.months.includes(nextMonth),
+  );
+  await expect(region.getByRole('heading', { name: 'Đang rộ', exact: true })).toHaveCount(
+    peak.length ? 1 : 0,
+  );
+  await expect(region.getByRole('heading', { name: 'Sắp vào mùa', exact: true })).toHaveCount(
+    coming.length ? 1 : 0,
+  );
+  await expect(region).not.toContainText('Hoa khác');
+  const firstRow = region.locator('ul a').first();
   const [regionBox, rowBox] = await Promise.all([region.boundingBox(), firstRow.boundingBox()]);
   expect(regionBox && rowBox).toBeTruthy();
   expect(rowBox!.x).toBeGreaterThanOrEqual(regionBox!.x);
   expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(regionBox!.x + regionBox!.width + 1);
-  await expect(firstRow).toHaveAccessibleDescription(/đang mùa$/);
-  await expect(firstRow.locator('[data-current]')).toHaveCount(1);
-  // Nhóm "Sắp vào mùa" chỉ hiện khi có loài sắp vào mùa (bước 4: bỏ câu đệm khi rỗng).
-  const nextMonth = (month % 12) + 1;
-  const coming = home.seasonCalendar.filter(
-    (entry: { months: number[] }) =>
-      !entry.months.includes(month) && entry.months.includes(nextMonth),
-  );
-  await expect(region.getByRole('heading', { name: /^Sắp vào mùa/ })).toHaveCount(
-    coming.length ? 1 : 0,
-  );
-  await expect(region.getByText('Các mùa hoa hiện tại tiếp tục sang tháng sau.')).toHaveCount(0);
-  const harvest = page.getByRole('link', { name: /Lứa sắp thu hoạch/ });
+  const harvest = page.getByRole('link', { name: /lứa sắp cắt trong hai tuần tới/ });
   await expect(harvest).toContainText(String(home.fieldStatus.harvestSoon));
   await harvest.focus();
   await expect(harvest).toBeFocused();
   await expect(page.locator('main')).not.toContainText('Đã công bố');
+  const firstHref = await firstRow.getAttribute('href');
+  const firstSlug = new URL(firstHref!, 'http://localhost').searchParams.get('loai')!;
+  const expectedName = eligible.find((e: { slug: string }) => e.slug === firstSlug)!.name;
   await firstRow.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/hoa?loai=${active[0].slug}`);
-  await expect(page.getByRole('button', { name: active[0].name, exact: true })).toHaveAttribute(
+  await expect(page).toHaveURL(`/hoa?loai=${firstSlug}`);
+  await expect(page.getByRole('button', { name: expectedName, exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
@@ -127,7 +131,8 @@ test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được
   await expect(page.getByRole('heading', { name: 'Chưa tải được nội dung' })).toBeVisible();
   blocked = false;
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Tuần này ở Tây Tựu' })).toBeVisible();
+  // TK-30: khối mở đầu sau hero là "Tháng N ở Tây Tựu".
+  await expect(page.getByRole('heading', { name: /^Tháng \d+ ở Tây Tựu$/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chưa tải được nội dung' })).toHaveCount(0);
 });
 
