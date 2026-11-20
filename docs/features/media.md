@@ -2,7 +2,7 @@
 
 ## Trạng thái và cách dùng
 
-Backend đã có (MED-01); frontend upload chưa triển khai lại. Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
+Backend đã có (MED-01). Biểu mẫu yêu cầu báo giá tải ảnh khi nháp đã có ID. Khi gặp lỗi ảnh, nháp vẫn được giữ để sửa và gửi lại. [Biểu mẫu yêu cầu](../../apps/web/src/features/quotations/draft.tsx) Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
 
 ## Backend và dữ liệu
 

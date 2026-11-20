@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Nháp yêu cầu chưa đầy đủ, gửi chung/chỉ định, chào giá kín, trạng thái theo thời gian, đóng nhận, điều phối và kiểm soát đồng thời. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend và màn hình khách mua đã triển khai** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Nháp yêu cầu chưa đầy đủ, gửi chung/chỉ định, chào giá kín, trạng thái theo thời gian, đóng nhận, điều phối và kiểm soát đồng thời. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,7 @@ Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đ
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+Khách mở danh sách để lọc theo trạng thái hoặc tiêu đề. Nút từ hồ sơ vườn điền phạm vi chỉ định. Nút từ sản phẩm thêm sản phẩm tham chiếu, phân loại và đơn vị. [Biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lưu qua API trước khi gọi lệnh gửi. Số nhà vườn phù hợp lấy từ API và cập nhật khi đổi phân loại. [Chi tiết](../../apps/web/src/features/quotations/buyer.tsx) đọc bước cùng người thực hiện tiếp theo từ yêu cầu, đọc phương án đã gửi từ API và gửi phiên bản khi chấp nhận chào giá hoặc phương án. Máy chủ trả lỗi 422 theo trường. Xung đột 409 hiện thông báo và tải lại dữ liệu. Phần nhà vườn và BQL thuộc các bước tiếp theo.
 
 ## Backend
 
@@ -41,7 +41,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có gia hạn hạn nhận chào giá (Tùy chọn). Quét hết hạn khi truy cập, không có tác vụ nền; TC-08 chưa có kiểm thử song song riêng. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
+Nghiệm thu liên vai trò hoàn tất sau khi có các màn hình nhà vườn và BQL. HTTPS và môi trường triển khai chưa chốt. Chưa có gia hạn hạn nhận chào giá (Tùy chọn). Quét hết hạn khi truy cập, không có tác vụ nền; TC-08 chưa có kiểm thử song song riêng. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
 
 ## Dữ liệu demo bổ sung
 
