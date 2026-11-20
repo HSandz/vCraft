@@ -91,6 +91,34 @@ export function windowLabel(news: Pick<News, 'effectiveFrom' | 'effectiveTo'>): 
   return '';
 }
 
+/** TK-32: dòng hiệu lực gọn bằng chữ, không pill: "Áp dụng đến 30/11", "Từ 7:30 thứ Bảy 21/11". */
+export function effectiveLine(
+  news: Pick<News, 'effectiveFrom' | 'effectiveTo' | 'expired'>,
+  now: Date = new Date(),
+): string {
+  const state = noticeState(news, now);
+  if (!state) return '';
+  const { effectiveFrom: from, effectiveTo: to } = news;
+  if (state === 'ended') {
+    const window = windowLabel(news);
+    return window ? `Đã kết thúc · ${window}` : 'Đã kết thúc';
+  }
+  if (state === 'upcoming' && from) {
+    const dayText = `${weekday(from).replace(/^T/, 't')} ${shortDate(from)}`;
+    const fromClock = clock(from);
+    if (to && vnDay(from) === vnDay(to)) {
+      return `Từ ${fromClock} ${dayText}–${clock(to)}`;
+    }
+    return fromClock === '0:00' ? `Từ ${dayText}` : `Từ ${fromClock} ${dayText}`;
+  }
+  if (from && to && vnDay(from) === vnDay(to)) {
+    return `Áp dụng ${weekday(from).replace(/^T/, 't')} ${shortDate(from)} · ${clock(from)}–${clock(to)}`;
+  }
+  if (to) return `Áp dụng đến ${shortDate(to)}`;
+  if (from) return `Áp dụng từ ${shortDate(from)}`;
+  return 'Đang áp dụng';
+}
+
 /** Số phút đọc ước tính theo khoảng 180 từ mỗi phút; ít nhất một phút. */
 export function readingMinutes(body: string): number {
   const words = body.split(/\s+/).filter(Boolean).length;

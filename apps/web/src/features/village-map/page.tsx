@@ -52,7 +52,7 @@ export function MapPage() {
   return (
     <>
       <title>Bản đồ làng hoa · vBloom</title>
-      <PageIntro title="Hẹn gặp giữa làng hoa">
+      <PageIntro title="Bản đồ nhà vườn">
         Tìm một khu vườn, xem giờ mở cửa và chọn trải nghiệm. Trạng thái đón khách được cập nhật
         theo giờ Việt Nam.
       </PageIntro>

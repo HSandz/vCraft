@@ -5,26 +5,16 @@ import { Photo } from '../../components/ui';
 import { date } from '../../lib/format';
 import type { News } from './api';
 import {
+  effectiveLine,
   excerptLead,
   isNotice,
   noticeState,
-  noticeStateLabel,
   parseBody,
   relativeDate,
-  windowLabel,
 } from './news-format';
 import styles from './news.module.css';
 
-type IconName = Parameters<typeof Icon>[0]['name'];
-export const categoryIcon: Record<string, IconName> = {
-  'gia-vat-tu': 'priceTag',
-  'lich-cup-dien-nuoc': 'bolt',
-  'chinh-sach-ho-tro': 'shield',
-  'thoi-tiet-sau-benh': 'weather',
-  'thong-bao-chung': 'bell',
-};
-
-/** Thẻ chuyên mục có màu riêng nhưng luôn kèm chữ, không chỉ dựa vào màu. */
+/** Tên chuyên mục bằng chữ màu dịu đặt cạnh ngày đăng (TK-32). */
 export function CategoryTag({ news }: { news: Pick<News, 'category' | 'categoryLabel'> }) {
   return (
     <span className={styles.tag} data-category={news.category}>
@@ -33,14 +23,13 @@ export function CategoryTag({ news }: { news: Pick<News, 'category' | 'categoryL
   );
 }
 
-/** Trạng thái và thời gian áp dụng của một thông báo; không hiện gì với tin kể chuyện. */
+/** TK-32: hiệu lực là một dòng chữ gọn, màu --leaf khi đang áp dụng, không pill. */
 export function NoticeBadge({ news, now }: { news: News; now?: Date }) {
   const state = noticeState(news, now);
   if (!state) return null;
   return (
     <p className={styles.notice} data-state={state}>
-      <span className={styles.state}>{noticeStateLabel[state]}</span>
-      <span>{windowLabel(news)}</span>
+      {effectiveLine(news, now)}
     </p>
   );
 }
@@ -71,6 +60,7 @@ export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
       <div className={styles.cardBody}>
         <p className={styles.cardMeta}>
           <CategoryTag news={news} />
+          <span aria-hidden="true">·</span>
           <NewsDate news={news} />
         </p>
         <h3>
@@ -87,21 +77,16 @@ export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
 
 export const CARD_SIZES = '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 30vw';
 
-/** Thẻ gọn của dải "Cần biết tuần này": biểu tượng chuyên mục, tiêu đề và thời gian áp dụng. */
+/** Mục gọn của dải "Cần biết tuần này": tiêu đề và dòng hiệu lực trên hàng kẻ ngang (TK-32). */
 export function StripCard({ news, from = '' }: { news: News; from?: string }) {
   return (
     <article className={styles.stripCard} data-category={news.category}>
-      <span className={styles.stripIcon} aria-hidden="true">
-        <Icon name={categoryIcon[news.category] ?? 'bell'} />
-      </span>
-      <div>
-        <h3>
-          <Link to={`/tin-tuc/${news.slug}`} state={{ from }}>
-            {news.title}
-          </Link>
-        </h3>
-        <NoticeBadge news={news} />
-      </div>
+      <h3>
+        <Link to={`/tin-tuc/${news.slug}`} state={{ from }}>
+          {news.title}
+        </Link>
+      </h3>
+      <NoticeBadge news={news} />
     </article>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { News } from './api';
 import {
+  effectiveLine,
   leadStory,
   noticeState,
   parseBody,
@@ -56,6 +57,17 @@ describe('Cửa sổ hiệu lực', () => {
     );
     expect(noticeState(post({ ...window, expired: true }), now)).toBe('ended');
     expect(noticeState(post({}), now)).toBeNull();
+  });
+  it('tạo dòng hiệu lực gọn một dòng không pill (TK-32)', () => {
+    expect(effectiveLine(post(window), now)).toBe('Từ 7:30 thứ Bảy 21/11–11:30');
+    expect(
+      effectiveLine(
+        post({ effectiveFrom: '2026-11-01T00:00:00Z', effectiveTo: '2026-11-30T16:59:00Z' }),
+        now,
+      ),
+    ).toBe('Áp dụng đến 30/11');
+    expect(effectiveLine(post({ ...window, expired: true }), now)).toMatch(/^Đã kết thúc · /);
+    expect(effectiveLine(post({}), now)).toBe('');
   });
 });
 

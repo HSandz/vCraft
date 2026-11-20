@@ -248,7 +248,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     expect(renamed[0].name).toMatch(/lứa tháng \d{1,2}\/\d{4}$/);
     expect(renamed[0].name).toContain(renamed[0].month);
 
-    // D-4: câu chuyện lứa dùng ngày Việt Nam, giữ chữ hoa giống hoa.
+    // D-4 & TK-33: câu chuyện lứa giữ chữ hoa giống hoa và không lặp ngày trong mẫu đoạn giới thiệu.
     const lyStory = (
       await database.query(
         `SELECT b.story FROM batches b JOIN products p ON p.id = b."productId" WHERE p.slug LIKE '%-ly-nha-luoi-huong' AND b.story LIKE '%Ly Sorbonne hồng%' LIMIT 1`,
@@ -256,6 +256,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     )[0].story;
     expect(lyStory).toContain('Ly Sorbonne hồng');
     expect(lyStory).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(lyStory).not.toMatch(/\d{1,2}\/\d{1,2}\/\d{4}/);
 
     // D-5: không lứa seed nào gắn cùng một ảnh nguồn cho hai mốc.
     const dupMilestoneImages = await database.query(

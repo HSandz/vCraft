@@ -143,6 +143,7 @@ function LeadStory({ news, from }: { news: News; from: string }) {
       <div className={styles.leadText}>
         <p className={styles.cardMeta}>
           <CategoryTag news={news} />
+          <span aria-hidden="true">·</span>
           <NewsDate news={news} />
         </p>
         <h2>

@@ -382,6 +382,7 @@ function HomeNews() {
           </Link>
           <p className={styles.newsMeta}>
             <CategoryTag news={lead} />
+            <span aria-hidden="true">·</span>
             <NewsDate news={lead} />
           </p>
           <h3>
@@ -409,6 +410,7 @@ function HomeNews() {
             <div>
               <p className={styles.newsMeta}>
                 <CategoryTag news={post} />
+                <span aria-hidden="true">·</span>
                 <NewsDate news={post} />
               </p>
               <h3>

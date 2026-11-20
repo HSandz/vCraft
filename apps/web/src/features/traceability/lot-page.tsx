@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useHeroHeader } from '../../lib/header-mode';
 import { Link, useParams } from 'react-router';
@@ -40,11 +40,24 @@ function LotContent({ trace: t }: { trace: Trace }) {
   const name = lotNameParts(t.name);
   const [qrReady, setQrReady] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(() => t.milestones[0]?.id ?? null);
+  const [rulerHeight, setRulerHeight] = useState<number>(112);
+  const rulerRef = useRef<HTMLElement>(null);
   const currentActiveId = t.milestones.some((m) => m.id === activeId)
     ? activeId
     : (t.milestones[0]?.id ?? null);
   const lastPhoto =
     [...t.milestones].reverse().find((m) => m.images.length)?.images[0] ?? t.product.image;
+
+  useEffect(() => {
+    const el = rulerRef.current;
+    if (!el) return;
+    const sync = () => setRulerHeight(Math.ceil(el.getBoundingClientRect().height));
+    sync();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [t.code, t.milestones.length]);
 
   useEffect(() => {
     if (!t.milestones.length || typeof IntersectionObserver === 'undefined') return;
@@ -122,7 +135,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
         )}
         <section className={styles.intro}>
           <div>
-            <h2>Câu chuyện lứa hoa</h2>
+            <h2>Câu chuyện</h2>
             <p className={styles.story}>{t.story}</p>
           </div>
           <dl>
@@ -175,55 +188,65 @@ function LotContent({ trace: t }: { trace: Trace }) {
             )}
           </dl>
         </section>
-        <section className={styles.journal} aria-labelledby="journal-title">
+        <section
+          className={styles.journal}
+          aria-labelledby="journal-title"
+          style={{ '--ruler-h': `${rulerHeight}px` } as CSSProperties}
+        >
           <h2 id="journal-title">Nhật ký từ ngày đầu tiên</h2>
-          <DayRuler trace={t} activeId={currentActiveId} onSelect={setActiveId} />
+          <DayRuler
+            rulerRef={rulerRef}
+            trace={t}
+            activeId={currentActiveId}
+            onSelect={setActiveId}
+          />
           {t.milestones.length ? (
             <ol className={styles.chapters}>
               {t.milestones.map((m) => {
                 const hasPhotos = m.images.length > 0;
                 return (
-                  <li
-                    key={m.id}
-                    id={`moc-${m.id}`}
-                    data-milestone-id={m.id}
-                    data-photo={hasPhotos ? 'true' : undefined}
-                    className={hasPhotos ? undefined : styles.chapterTextOnly}
-                    tabIndex={-1}
-                  >
-                    {hasPhotos && (
-                      <div className={styles.chapterPhotos}>
-                        <a
-                          href={m.images[0]!.large}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Mở ảnh ${m.stage} cỡ lớn`}
-                          className={styles.mainPhoto}
-                        >
-                          <Photo media={m.images[0]} alt={m.stage} large mobileMedium ratio="3/2" />
-                        </a>
-                        {m.images.length > 1 && (
-                          <div className={styles.extraPhotos}>
-                            {m.images.slice(1).map((image) => (
-                              <a
-                                href={image.large}
-                                target="_blank"
-                                rel="noreferrer"
-                                key={image.id}
-                                aria-label={`Mở ảnh bổ sung ${m.stage} cỡ lớn`}
-                              >
-                                <Photo media={image} alt={m.stage} />
-                              </a>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    <div className={styles.chapterCopy}>
+                  <li key={m.id} id={`moc-${m.id}`} data-milestone-id={m.id} tabIndex={-1}>
+                    <div className={styles.chapterDate}>
                       <p className={styles.day}>{dayLabel(dayNumber(t.startDate, m.doneOn))}</p>
                       <time dateTime={m.doneOn}>{date(m.doneOn)}</time>
+                    </div>
+                    <div className={styles.chapterBody}>
                       <h3>{m.stage}</h3>
                       {m.description && <p>{m.description}</p>}
+                      {hasPhotos && (
+                        <div className={styles.chapterPhotos}>
+                          <a
+                            href={m.images[0]!.large}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Mở ảnh ${m.stage} cỡ lớn`}
+                            className={styles.mainPhoto}
+                          >
+                            <Photo
+                              media={m.images[0]}
+                              alt={m.stage}
+                              large
+                              mobileMedium
+                              ratio="3/2"
+                            />
+                          </a>
+                          {m.images.length > 1 && (
+                            <div className={styles.extraPhotos}>
+                              {m.images.slice(1).map((image) => (
+                                <a
+                                  href={image.large}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  key={image.id}
+                                  aria-label={`Mở ảnh bổ sung ${m.stage} cỡ lớn`}
+                                >
+                                  <Photo media={image} alt={m.stage} />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </li>
                 );
@@ -261,7 +284,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
         )}
         <section className={styles.end}>
           <div>
-            <h2>Giữ lại câu chuyện lứa hoa</h2>
+            <h2>Tem lô và mã QR</h2>
             <p>Mã {t.code} mở lại đúng nhật ký này. Các sản phẩm cùng lô dùng chung mã và QR.</p>
             <div className={styles.actions}>
               <Button disabled={!qrReady} onClick={() => window.print()}>
@@ -285,10 +308,12 @@ function LotContent({ trace: t }: { trace: Trace }) {
   );
 }
 function DayRuler({
+  rulerRef,
   trace: t,
   activeId,
   onSelect,
 }: {
+  rulerRef: RefObject<HTMLElement | null>;
   trace: Trace;
   activeId: string | null;
   onSelect: (id: string) => void;
@@ -296,7 +321,7 @@ function DayRuler({
   const today = vnToday();
   const ongoing = isLotOngoing(t);
   return (
-    <nav className={styles.ruler} aria-label="Thước ngày của lứa hoa">
+    <nav ref={rulerRef} className={styles.ruler} aria-label="Thước ngày của lứa hoa">
       <div className={styles.rulerInner}>
         {t.milestones.map((m) => {
           const current = m.id === activeId;
@@ -366,7 +391,7 @@ function Farmer({ trace: t }: { trace: Trace }) {
         />
       </div>
       <div>
-        <h2>Người trồng lứa hoa này</h2>
+        <h2>Người trồng</h2>
         <h3>{t.artisan.name}</h3>
         <p>{t.artisan.address}</p>
         {query.data?.generations && <p>{query.data.generations} thế hệ giữ nghề</p>}
