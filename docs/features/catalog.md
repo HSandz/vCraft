@@ -20,6 +20,8 @@ Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành c
 
 E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Màn hình quản lý sản phẩm/upload ảnh sản phẩm chưa triển khai.
 
+[Sản phẩm nhà vườn](../../apps/web/src/features/catalog/manage.tsx) dùng `GET /api/my/products`, phân trang và lọc trạng thái. Nhà vườn tạo/sửa sản phẩm, tải ảnh qua API ảnh, xem số lô công khai và yêu cầu hiện/ẩn. Điều kiện hiển thị được máy chủ xác nhận.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

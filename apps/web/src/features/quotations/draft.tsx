@@ -168,7 +168,7 @@ function DraftForm({
   const [localErrors, setLocalErrors] = useState<Errors>({});
   const [savedFiles, setSavedFiles] = useState<File[]>([]);
   const gardeners = useWorkspaceQuery<Page<Artisan>>(
-    '/api/artisans?pageSize=100',
+    '/api/artisans?pageSize=48',
     scope === 'targeted',
   );
   const matching = useWorkspaceQuery<{ count: number }>(

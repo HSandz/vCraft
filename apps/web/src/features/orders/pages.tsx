@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { ActionLink, Empty } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
@@ -114,7 +115,13 @@ export function OrderList({ role }: { role: 'buyer' | 'admin' | 'artisan' }) {
   );
 }
 
-export function OrderLoader({ role }: { role: 'buyer' | 'admin' | 'artisan' }) {
+export function OrderLoader({
+  role,
+  actions,
+}: {
+  role: 'buyer' | 'admin' | 'artisan';
+  actions?: (part: Allocation) => ReactNode;
+}) {
   const { id = '' } = useParams();
   const query = useWorkspaceQuery<OrderDetail>(`/api/orders/${id}`);
   const prefix = { buyer: '/don-hang', admin: '/quan-tri/don-hang', artisan: '/quan-ly/phan-viec' }[
@@ -130,13 +137,21 @@ export function OrderLoader({ role }: { role: 'buyer' | 'admin' | 'artisan' }) {
       }
     >
       <QueryContent query={query}>
-        {(order) => <OrderBody order={order} role={role} />}
+        {(order) => <OrderBody order={order} role={role} actions={actions} />}
       </QueryContent>
     </Workspace>
   );
 }
 
-function OrderBody({ order, role }: { order: OrderDetail; role: 'buyer' | 'admin' | 'artisan' }) {
+function OrderBody({
+  order,
+  role,
+  actions,
+}: {
+  order: OrderDetail;
+  role: 'buyer' | 'admin' | 'artisan';
+  actions?: (part: Allocation) => ReactNode;
+}) {
   const unit = unitName[order.unit] ?? order.unit;
   const open = ['accepted', 'in_production'].includes(order.status);
   return (
@@ -211,6 +226,7 @@ function OrderBody({ order, role }: { order: OrderDetail; role: 'buyer' | 'admin
             {order.allocations.map((part) => (
               <li key={part.id}>
                 <AllocationView part={part} unit={unit} />
+                {actions?.(part)}
                 {role === 'buyer' && part.status === 'delivered' && !part.receivedAt && (
                   <Command
                     endpoint={`/api/allocations/${part.id}/confirm-received`}

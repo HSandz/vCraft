@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (TRC-01, TRC-02; [SRS](../srs.md)). Lô hoa, mốc có ảnh, công bố/đóng, QR PNG và API truy xuất công khai, thu hồi/khôi phục. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend, trang truy xuất và màn hình lô nhà vườn đã triển khai** (TRC-01, TRC-02; [SRS](../srs.md)). Lô hoa, mốc có ảnh, công bố/đóng, QR PNG và API truy xuất công khai, thu hồi/khôi phục. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -16,7 +16,9 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 Ba lỗi 404 có thông điệp riêng: `BATCH_NOT_FOUND` mời kiểm tra mã, `BATCH_NOT_PUBLISHED` mời liên hệ nhà vườn, `BATCH_REVOKED` thông báo quyết định BQL. Cả ba có tra cứu mã khác/kiểm tra lại; lỗi mạng có thử lại. Dữ liệu chứng nhận hiển thị hạn và trạng thái xác minh rõ ràng.
 
-E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chiếu câu chuyện API và số mốc, tải lại/mở URL QR trực tiếp; kiểm ba loại lỗi qua dữ liệu demo thật. Đã có tem CSS print ở trang công khai; chưa triển khai màn hình tạo lô, ghi mốc hoặc tải QR cho nhà vườn; chưa kiểm camera điện thoại thật. Không đánh dấu hoàn thành KB-02.
+E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chiếu câu chuyện API và số mốc, tải lại/mở URL QR trực tiếp; kiểm ba loại lỗi qua dữ liệu demo thật. Đã có tem CSS print ở trang công khai; chưa kiểm camera điện thoại thật.
+
+[Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) cho nhà vườn tạo lô, ghi mốc có 1–10 ảnh qua multipart, sửa hoặc xóa mốc trong lô còn ghi được, công bố và đóng. Khi mạng gián đoạn, biểu mẫu giữ khóa gửi để máy chủ nhận ra thao tác lặp. Tem dùng mã lô và QR PNG máy chủ sinh; có tải tệp, in và mở trang truy xuất. E2E ở 390 px đã tạo lô, thêm hai ảnh, công bố, tải và mở trang lô. Chưa thử quét bằng camera điện thoại thật.
 
 ## Backend
 

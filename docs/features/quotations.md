@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và màn hình khách mua đã triển khai** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Nháp yêu cầu chưa đầy đủ, gửi chung/chỉ định, chào giá kín, trạng thái theo thời gian, đóng nhận, điều phối và kiểm soát đồng thời. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend, màn hình khách mua và chào giá nhà vườn đã triển khai** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Nháp yêu cầu chưa đầy đủ, gửi chung/chỉ định, chào giá kín, trạng thái theo thời gian, đóng nhận, điều phối và kiểm soát đồng thời. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,9 @@ Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đ
 
 ## Frontend
 
-Khách mở danh sách để lọc theo trạng thái hoặc tiêu đề. Nút từ hồ sơ vườn điền phạm vi chỉ định. Nút từ sản phẩm thêm sản phẩm tham chiếu, phân loại và đơn vị. [Biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lưu qua API trước khi gọi lệnh gửi. Số nhà vườn phù hợp lấy từ API và cập nhật khi đổi phân loại. [Chi tiết](../../apps/web/src/features/quotations/buyer.tsx) đọc bước cùng người thực hiện tiếp theo từ yêu cầu, đọc phương án đã gửi từ API và gửi phiên bản khi chấp nhận chào giá hoặc phương án. Máy chủ trả lỗi 422 theo trường. Xung đột 409 hiện thông báo và tải lại dữ liệu. Phần nhà vườn và BQL thuộc các bước tiếp theo.
+Khách mở danh sách để lọc theo trạng thái hoặc tiêu đề. Nút từ hồ sơ vườn điền phạm vi chỉ định. Nút từ sản phẩm thêm sản phẩm tham chiếu, phân loại và đơn vị. [Biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lưu qua API trước khi gọi lệnh gửi. Số nhà vườn phù hợp lấy từ API và cập nhật khi đổi phân loại. [Chi tiết](../../apps/web/src/features/quotations/buyer.tsx) đọc bước cùng người thực hiện tiếp theo từ yêu cầu, đọc phương án đã gửi từ API và gửi phiên bản khi chấp nhận chào giá hoặc phương án. Máy chủ trả lỗi 422 theo trường. Xung đột 409 hiện thông báo và tải lại dữ liệu. Phần BQL thuộc bước 5.
+
+[Yêu cầu nhận được](../../apps/web/src/features/quotations/artisan.tsx) lấy danh sách từ `GET /api/my/invitations` và chỉ hiện chào giá của tài khoản đang xem. Biểu mẫu hiện thành tiền và gửi phiên bản khi sửa; có rút và từ chối trong thời gian nhận. Nếu được chọn, nhà vườn mở phần việc của mình.
 
 ## Backend
 
