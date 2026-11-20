@@ -385,6 +385,17 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 | TK-34 | Nhật ký trang lô dùng một trục dọc (cột trái hẹp ngày hoa và ngày lịch, cột phải nội dung và ảnh ngang ≤ 720 px); giữ thước ngày dính, nhãn trên thước chỉ ghi “Ngày N” và tên công đoạn xuống dòng đầy đủ không cắt “…”. | Bố cục ổn định dễ quét theo thời gian và đọc rõ tên từng công đoạn. |
 | TK-35 | Chuẩn hóa thang cỡ chữ thành token trong `style.css` (`--text-sm`, `--text-base`, `--text-lg`, `--h3`, `--h2`, `--h1`, `--display`) theo §4.2, thay các khai báo rời ở CSS module mà không đổi hiển thị. | Dễ bảo trì và giữ thang chữ nhất quán trên toàn ứng dụng. |
 
+### Quyết định TK-36…TK-39 (20/11/2026, người dùng duyệt vòng 6)
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-36 | Dùng một header cho mọi phiên, trong suốt trên hero và đặc khi cuộn theo TK-29. Bỏ dải tài khoản. Tên người dùng và số thông báo chưa đọc mở menu với không gian, mục theo vai trò, tài khoản và đăng xuất. Trên điện thoại, các mục này nằm dưới năm mục triển lãm. | Giữ hero toàn màn hình và cho phép đi tới công việc từ mọi trang. |
+| TK-37 | Ưu tiên `tiep-tuc`. Nếu thiếu, khách mua trở lại trang công khai nơi bấm đăng nhập hoặc về `/yeu-cau-bao-gia` khi vào thẳng. Nhà vườn về `/quan-ly`, hồ sơ chờ duyệt hoặc bị từ chối về `/quan-ly/ho-so` với trạng thái và lý do. BQL về `/quan-tri`. `/tai-khoan` dành cho thông tin và đổi mật khẩu. | Mỗi vai trò đến được việc đang làm ngay sau khi đăng nhập. |
+| TK-38 | Không gian dùng nền `--mist`, `--paper`, chung header triển lãm. Điều hướng phụ ở trái trên desktop và thành hàng tab cuộn ngang trên điện thoại. Danh sách và bảng có nhãn trạng thái, dùng màu ngữ nghĩa và mật độ phù hợp với công việc. Dùng lại tem lô và thẻ giá kraft. | Dễ tìm màn hình khi xử lý nhiều hồ sơ, lô và đơn. |
+| TK-39 | Giữ câu số liệu trang chủ, bỏ nhãn in hoa và thêm dải chọn 12 tháng với tháng hiện tại được chọn ban đầu. Dùng dữ liệu mùa sẵn có để xếp ô ảnh tĩnh vật theo nhóm “Đang rộ”, “Bắt đầu vào mùa”, “Cuối mùa”. Ẩn nhóm rỗng. Mỗi ô có tên, số sản phẩm, khoảng mùa, liên kết `/hoa?loai=`. | Xem được mùa hoa cả năm và chuyển thẳng đến danh mục của từng loài. |
+
+Thứ tự thực hiện và phạm vi kiểm tra ở [kế hoạch vòng 6](frontend-workspaces.md).
+
 **Khung header (TK-29, đã triển khai).** `SiteHeader` ([chrome.tsx](../apps/web/src/components/chrome.tsx)) là `position: fixed` ở mọi trang kèm một phần tử đệm cao bằng chiều cao đầy đủ, nên thu gọn không làm trang nhảy. Chiều cao hiện tại là thuộc tính tùy biến đã đăng ký `--header-h` ([style.css](../apps/web/src/style.css)): 96 px (80 px dưới 1.024 px) ở đầu trang và 64 px (60 px) sau khi cuộn; chuyển 180 ms và tức thì khi giảm chuyển động. Khung trang ([app.tsx](../apps/web/src/app.tsx)) dùng một `IntersectionObserver` cho phần tử 24 px ở đầu trang, không dùng bộ nghe cuộn, rồi đặt `data-header` trên `<html>`. Trang có ảnh mở đầu gọi `useHeroHeader()` ([header-mode.ts](../apps/web/src/lib/header-mode.ts)) để header trong suốt trên ảnh (có lớp mờ tối bảo đảm tương phản) cho đến khi cuộn; người đã đăng nhập luôn thấy header đặc vì dải “Không gian cá nhân” nằm trong luồng. `--header-h` cung cấp vị trí cho thước ngày, cột bản đồ và `scroll-padding-top` của `<html>` (neo, chương, liên kết bỏ qua, focus bàn phím). In ẩn header.
 
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.

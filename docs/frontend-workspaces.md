@@ -1,6 +1,6 @@
 # Kế hoạch vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm
 
-> **Trạng thái: kế hoạch, chờ người dùng duyệt TK-36…TK-39.** Chưa có thay đổi code. Các mục sửa lỗi P-1…P-8 không cần quyết định mới.
+> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Chưa có thay đổi code.
 
 Ngày lập: 20/11/2026, sau khi vòng sửa 5 ([frontend-redesign-fixes](frontend-redesign-fixes.md#vòng-sửa-5-20112026)) lên `main` và `deploy/vbloom` (commit `9953319`).
 
@@ -117,7 +117,7 @@ Yêu cầu chung cho mọi màn hình: dữ liệu và quyền đến từ API t
 6. **Bước 5** — BQL (KB-05, KB-03 điều phối và đơn, KB-07, KB-06).
 7. **Bước 6** — Rà cuối toàn bộ; cập nhật trang tính năng, [coverage](coverage.md) và [thứ tự triển khai](development.md#thứ-tự-triển-khai). Nạp lại production chỉ khi người dùng đồng ý riêng.
 
-Mỗi bước dừng lại cho người dùng xem ảnh chụp trước khi sang bước sau; bước 3–5 có thể giao từng vai trò.
+Mỗi bước có commit riêng và tiếp tục theo thứ tự. Hỏi người dùng nếu gặp mâu thuẫn nghiệp vụ hoặc thiếu dữ liệu API.
 
 ## 7. Kiểm tra và tiêu chí hoàn thành
 
