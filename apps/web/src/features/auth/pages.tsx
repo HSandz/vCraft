@@ -7,7 +7,6 @@ import { normalizePhone } from '../../lib/format';
 import type { Category } from '../../lib/types';
 import { Button, Field, ErrorState, Loading, ActionLink, ConfirmDialog } from '../../components/ui';
 import { BrandImage } from '../../components/brand-image';
-import { LotStamp } from '../../components/design';
 import { ImagePicker } from '../../components/image-picker';
 import { loginDestination, roleHome, roleLabel, sessionKey, useSession, type User } from './api';
 import { Workspace } from '../workspace/layout';
@@ -436,21 +435,5 @@ function AccountContent() {
         </form>
       </section>
     </Workspace>
-  );
-}
-export function StagePage({ role, title }: { role: User['role']; title: string }) {
-  return (
-    <Protected roles={[role]}>
-      <title>{`${title} · vBloom`}</title>
-      <section className={styles.stage}>
-        <LotStamp size="lg" />
-        <h1>{title}</h1>
-        <p>“{title}” đang được chuẩn bị.</p>
-        <ActionLink to="/tai-khoan">Tài khoản của tôi</ActionLink>{' '}
-        <ActionLink to="/" quiet>
-          Tham quan triển lãm
-        </ActionLink>
-      </section>
-    </Protected>
   );
 }

@@ -1,6 +1,6 @@
 # Kế hoạch vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm
 
-> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Bước 1 đã triển khai và qua kiểm thử tập trung. Bước 2 có header chung, trang đích, tổng quan, thông báo và cài đặt. E2E tập trung bước 2 qua 32 ca Chromium, gồm trang đích, menu tài khoản và hero ở 390/1.440 px. Bước 3 có danh sách, tạo và chi tiết yêu cầu, phương án và đơn hàng khách mua. E2E Chromium đã đi từ hồ sơ vườn qua đăng nhập, lưu nháp, gửi chỉ định, lọc và hủy yêu cầu. Bước 4 có hồ sơ, sản phẩm, lô và nhật ký, chào giá và phần việc. Hai ca Chromium KB-02 (tạo, ảnh, công bố, tải, mở lô) và KB-04 (chỉ định qua xác nhận đã nhận) đều qua. KB-03, KB-05, KB-06 và KB-07 cần bước 5. Rà giao diện toàn bộ ở bước 6.
+> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Bước 1 đã triển khai và qua kiểm thử tập trung. Bước 2 có header chung, trang đích, tổng quan, thông báo và cài đặt. E2E tập trung bước 2 qua 32 ca Chromium, gồm trang đích, menu tài khoản và hero ở 390/1.440 px. Bước 3 có danh sách, tạo và chi tiết yêu cầu, phương án và đơn hàng khách mua. E2E Chromium đã đi từ hồ sơ vườn qua đăng nhập, lưu nháp, gửi chỉ định, lọc và hủy yêu cầu. Bước 4 có hồ sơ, sản phẩm, lô và nhật ký, chào giá và phần việc. Hai ca Chromium KB-02 (tạo, ảnh, công bố, tải, mở lô) và KB-04 (chỉ định qua xác nhận đã nhận) đều qua. Bước 5 có đủ màn hình BQL và đã bỏ StagePage. Năm ca Chromium kiểm KB-03, KB-05, khóa phiên/đặt lại mật khẩu của KB-06, KB-07 và Quản lý lô đều qua. Kiểm đồng thời thuộc bộ tích hợp. Rà giao diện toàn bộ ở bước 6.
 
 Ngày lập: 20/11/2026, sau khi vòng sửa 5 ([frontend-redesign-fixes](frontend-redesign-fixes.md#vòng-sửa-5-20112026)) lên `main` và `deploy/vbloom` (commit `9953319`).
 
@@ -104,8 +104,10 @@ Danh sách màn hình theo [SRS mục 3](srs.md#3-tổng-quan-sản-phẩm), là
 | | Phân loại hoa | `/quan-tri/loai-hoa` (đề xuất) | — |
 | | Yêu cầu cần điều phối: gợi ý phương án, lập, sửa, gửi | `/quan-tri/dieu-phoi`, `/:id` | KB-03 |
 | | Đơn hàng: lọc theo trạng thái và trễ hạn, hủy đơn hoặc phần phân bổ | `/quan-tri/don-hang`, `/:id` | KB-03 |
-| | Lô bị báo cáo: thu hồi, khôi phục | `/quan-tri/lo` (đề xuất) | — |
+| | Quản lý lô: tìm theo mã/tên, lọc trạng thái, xem trang truy xuất, thu hồi có lý do và khôi phục | `/quan-tri/lo` (đề xuất) | — |
 | | Tin cộng đồng: soạn, công bố, ghim, gỡ | `/quan-tri/tin` (đề xuất) | KB-07 |
+
+BQL tra cứu danh sách lô qua API hiện có và thu hồi hoặc khôi phục theo QĐ-13 trong [SRS](srs.md#traceability). Hệ thống không có quy trình báo cáo lô.
 
 Yêu cầu chung cho mọi màn hình: dữ liệu và quyền đến từ API thật (không mock, không state chỉ trên trình duyệt); thao tác ghi khóa nút khi đang gửi và hiển thị lỗi máy chủ theo từng trường; xung đột đồng thời (409) báo rõ và tải lại dữ liệu mới; có kiểm thử E2E cho từng kịch bản KB.
 

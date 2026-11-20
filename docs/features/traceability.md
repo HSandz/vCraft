@@ -20,6 +20,8 @@ E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chi�
 
 [Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) cho nhà vườn tạo lô, ghi mốc có 1–10 ảnh qua multipart, sửa hoặc xóa mốc trong lô còn ghi được, công bố và đóng. Khi mạng gián đoạn, biểu mẫu giữ khóa gửi để máy chủ nhận ra thao tác lặp. Tem dùng mã lô và QR PNG máy chủ sinh; có tải tệp, in và mở trang truy xuất. E2E ở 390 px đã tạo lô, thêm hai ảnh, công bố, tải và mở trang lô. Chưa thử quét bằng camera điện thoại thật.
 
+[Quản lý lô](../../apps/web/src/features/traceability/admin.tsx) tìm theo tên/mã và lọc trạng thái, có liên kết truy xuất từng lô. BQL thu hồi lô đã công bố hoặc đã đóng với lý do, xem lý do và khôi phục lô đã thu hồi. Quyền xử lý theo QĐ-13. E2E dùng lô riêng để không thu hồi lô của trang chủ.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

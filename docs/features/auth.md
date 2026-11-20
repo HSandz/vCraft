@@ -18,6 +18,8 @@ Người dùng mở `/dang-nhap`, `/dang-ky` (khách mua) hoặc `/dang-ky/nha-v
 
 Lớp API giữ `fields` và `current` của server. Bản hiện tại chưa có form chào giá, phương án hoặc duyệt hồ sơ nên chưa có thao tác gửi `version`; phần đó chờ duyệt nhận diện. HTTP 4xx không tự thử lại; lỗi mạng/5xx thử lại tối đa hai lần rồi có nút thử lại. E2E dùng phiên thật, kiểm tra quay lại URL, 403 sai vai trò, đăng xuất, validation và lỗi email trùng 422 không tạo tài khoản mới.
 
+[Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx) lọc theo tên/email, vai trò và trạng thái. BQL khóa kèm lý do, mở khóa hoặc yêu cầu mật khẩu tạm thời. API đóng phiên liên quan. Mật khẩu tạm thời chỉ nằm trong bộ nhớ của màn hình và có nút ẩn.
+
 ## Backend
 
 | Endpoint | Quyền | Mô tả |

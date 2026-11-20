@@ -10,9 +10,11 @@ Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đ
 
 ## Frontend
 
-Khách mở danh sách để lọc theo trạng thái hoặc tiêu đề. Nút từ hồ sơ vườn điền phạm vi chỉ định. Nút từ sản phẩm thêm sản phẩm tham chiếu, phân loại và đơn vị. [Biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lưu qua API trước khi gọi lệnh gửi. Số nhà vườn phù hợp lấy từ API và cập nhật khi đổi phân loại. [Chi tiết](../../apps/web/src/features/quotations/buyer.tsx) đọc bước cùng người thực hiện tiếp theo từ yêu cầu, đọc phương án đã gửi từ API và gửi phiên bản khi chấp nhận chào giá hoặc phương án. Máy chủ trả lỗi 422 theo trường. Xung đột 409 hiện thông báo và tải lại dữ liệu. Phần BQL thuộc bước 5.
+Khách mở danh sách để lọc theo trạng thái hoặc tiêu đề. Nút từ hồ sơ vườn điền phạm vi chỉ định. Nút từ sản phẩm thêm sản phẩm tham chiếu, phân loại và đơn vị. [Biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lưu qua API trước khi gọi lệnh gửi. Số nhà vườn phù hợp lấy từ API và cập nhật khi đổi phân loại. [Chi tiết](../../apps/web/src/features/quotations/buyer.tsx) đọc bước cùng người thực hiện tiếp theo từ yêu cầu, đọc phương án đã gửi từ API và gửi phiên bản khi chấp nhận chào giá hoặc phương án. Máy chủ trả lỗi 422 theo trường. Xung đột 409 hiện thông báo và tải lại dữ liệu.
 
 [Yêu cầu nhận được](../../apps/web/src/features/quotations/artisan.tsx) lấy danh sách từ `GET /api/my/invitations` và chỉ hiện chào giá của tài khoản đang xem. Biểu mẫu hiện thành tiền và gửi phiên bản khi sửa; có rút và từ chối trong thời gian nhận. Nếu được chọn, nhà vườn mở phần việc của mình.
+
+[Điều phối](../../apps/web/src/features/quotations/admin.tsx) lấy danh sách chờ từ `coordination=1`. BQL có thể điền số lượng theo gợi ý API, chỉnh theo từng chào giá, lưu nháp và gửi với phiên bản đang xem. E2E KB-03 đi qua phương án đủ 5.000 cành và ba phần giao.
 
 ## Backend
 

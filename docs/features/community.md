@@ -16,6 +16,8 @@ BQL tạo nháp qua API quản trị rồi đăng. Khách gọi `GET /api/news` 
 
 `body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E mở tin thật và đối chiếu nội dung API; rà code xác nhận đường render văn bản an toàn. Chưa chạy bộ payload XSS đối kháng riêng và chưa kiểm KB-07 phần soạn tin.
 
+[Quản lý tin cộng đồng](../../apps/web/src/features/community/admin.tsx) cho BQL soạn, chọn phạm vi, lưu nháp, tải ảnh, công bố, ghim và gỡ. Danh sách tin và tổng quan nhà vườn dùng dữ liệu đã lọc quyền từ API. E2E KB-07 kiểm khách mua chỉ mở được tin công khai.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

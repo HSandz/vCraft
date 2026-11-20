@@ -22,6 +22,8 @@ E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/r
 
 [Sản phẩm nhà vườn](../../apps/web/src/features/catalog/manage.tsx) dùng `GET /api/my/products`, phân trang và lọc trạng thái. Nhà vườn tạo/sửa sản phẩm, tải ảnh qua API ảnh, xem số lô công khai và yêu cầu hiện/ẩn. Điều kiện hiển thị được máy chủ xác nhận.
 
+[Phân loại hoa](../../apps/web/src/features/catalog/admin-categories.tsx) đọc danh mục hiện có; BQL thêm, đổi tên hoặc xóa. API từ chối xóa nếu phân loại còn được dùng.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

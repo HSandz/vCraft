@@ -100,10 +100,6 @@ function RouteError() {
     />
   );
 }
-const stage = (role: 'buyer' | 'artisan' | 'admin', title: string) => async () => {
-  const { StagePage } = await import('./features/auth/pages');
-  return { Component: () => <StagePage role={role} title={title} /> };
-};
 export const router = createBrowserRouter([
   {
     Component: Layout,
@@ -241,11 +237,57 @@ export const router = createBrowserRouter([
         path,
         lazy: async () => ({ Component: (await import('./features/orders/artisan'))[page] }),
       })),
-      ...[
-        ['quan-tri/duyet-nha-vuon/:id', 'Duyệt hồ sơ nhà vườn'],
-        ['quan-tri/dieu-phoi/:id', 'Điều phối yêu cầu'],
-        ['quan-tri/don-hang/:id', 'Quản lý đơn hàng'],
-      ].map(([path, title]) => ({ path, lazy: stage('admin', title!) })),
+      ...(
+        [
+          ['quan-tri/duyet-nha-vuon', 'AdminArtisansPage'],
+          ['quan-tri/duyet-nha-vuon/:id', 'AdminArtisanPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/artisans/admin'))[page] }),
+      })),
+      ...(
+        [
+          ['quan-tri/dieu-phoi', 'AdminCoordinationPage'],
+          ['quan-tri/dieu-phoi/:id', 'AdminCoordinationDetailPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/quotations/admin'))[page] }),
+      })),
+      ...(
+        [
+          ['quan-tri/don-hang', 'AdminOrdersPage'],
+          ['quan-tri/don-hang/:id', 'AdminOrderPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/orders/admin'))[page] }),
+      })),
+      {
+        path: 'quan-tri/tai-khoan',
+        lazy: async () => ({
+          Component: (await import('./features/auth/admin')).AdminAccountsPage,
+        }),
+      },
+      {
+        path: 'quan-tri/loai-hoa',
+        lazy: async () => ({
+          Component: (await import('./features/catalog/admin-categories')).AdminCategoriesPage,
+        }),
+      },
+      {
+        path: 'quan-tri/lo',
+        lazy: async () => ({
+          Component: (await import('./features/traceability/admin')).AdminBatchesPage,
+        }),
+      },
+      {
+        path: 'quan-tri/tin',
+        lazy: async () => ({
+          Component: (await import('./features/community/admin')).AdminNewsPage,
+        }),
+      },
       { path: '*', Component: NotFound },
     ].map((route) => ({ ...route, errorElement: <RouteError /> })),
   },
