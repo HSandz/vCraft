@@ -1,6 +1,6 @@
 # Kế hoạch vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm
 
-> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Bước 1 đã triển khai và qua kiểm thử tập trung. Bước 2 có header chung, trang đích, tổng quan, thông báo và cài đặt. E2E tập trung bước 2 qua 32 ca Chromium, gồm trang đích, menu tài khoản và hero ở 390/1.440 px. Bước 3 có danh sách, tạo và chi tiết yêu cầu, phương án và đơn hàng khách mua. E2E Chromium đã đi từ hồ sơ vườn qua đăng nhập, lưu nháp, gửi chỉ định, lọc và hủy yêu cầu. Bước 4 có hồ sơ, sản phẩm, lô và nhật ký, chào giá và phần việc. Hai ca Chromium KB-02 (tạo, ảnh, công bố, tải, mở lô) và KB-04 (chỉ định qua xác nhận đã nhận) đều qua. Bước 5 có đủ màn hình BQL và đã bỏ StagePage. Năm ca Chromium kiểm KB-03, KB-05, khóa phiên/đặt lại mật khẩu của KB-06, KB-07 và Quản lý lô đều qua. Kiểm đồng thời thuộc bộ tích hợp. Rà giao diện toàn bộ ở bước 6.
+> **Trạng thái: vòng 6 đã triển khai và kiểm tra.** TK-36…TK-39 đã ghi trong kiến trúc. Phần A sửa P-1…P-7 và thêm lịch mùa. Phần B hoàn tất header, đích đăng nhập, ba không gian, thông báo, cài đặt và trang sai vai trò. Phần C hoàn tất màn hình khách mua, nhà vườn và BQL trên API hiện có; không còn route StagePage. KB-01…KB-07 đã chạy qua E2E. Full-suite có 125 E2E qua và 48 ca được Playwright bỏ qua theo cấu hình dự án; kết quả rà giao diện ghi ở mục 9.
 
 Ngày lập: 20/11/2026, sau khi vòng sửa 5 ([frontend-redesign-fixes](frontend-redesign-fixes.md#vòng-sửa-5-20112026)) lên `main` và `deploy/vbloom` (commit `9953319`).
 
@@ -135,3 +135,28 @@ Mỗi bước có commit riêng và tiếp tục theo thứ tự. Hỏi người
 ## 8. Không làm
 
 Không đổi bảng màu, phông, bo góc TK-21, hero, tem lô; không thêm thư viện giao diện lớn; không thêm hoặc đổi endpoint trừ khi một màn hình thiếu dữ liệu (khi đó nêu rõ và hỏi trước); không đổi nghiệp vụ hay quyền trong SRS; không ghi vào CSDL production.
+
+## 9. Kết quả vòng 6
+
+### Hoàn thành theo thứ tự
+
+- Bước 0: quyết định TK-36…TK-39 đã ghi ở [nhật ký kiến trúc](architecture.md#nhận-diện-frontend-vbloom).
+- Bước 1: P-1…P-7 được sửa trước; khối mùa trang chủ dùng `seasonCalendar` có sẵn, 12 tháng chọn được bằng bàn phím và ảnh theo loài.
+- Bước 2: một header cho hai trạng thái phiên, menu tài khoản ở header và menu điện thoại, điểm đến theo vai trò, khung dùng chung, ba trang tổng quan, thông báo, `/tai-khoan` và trang sai vai trò có liên kết về khu vực của người dùng.
+- Bước 3: khách mua tạo/sửa/gửi yêu cầu, xem và nhận chào giá/phương án, xem đơn và xác nhận nhận hàng.
+- Bước 4: nhà vườn sửa hồ sơ, vị trí/lịch, sản phẩm, lô/nhật ký/tem, lời mời và phần việc; tải nhiều ảnh và thao tác lô dùng được trên màn hình nhỏ.
+- Bước 5: BQL duyệt hộ/chứng nhận, quản lý tài khoản và phân loại, điều phối, đơn, tin cộng đồng và lô. `/quan-tri/lo` tra cứu qua API hiện có; thu hồi cần lý do, lô thu hồi hiện lý do và có thể khôi phục. SRS không yêu cầu hàng đợi “lô bị báo cáo”, nên plan đã sửa từ cách gọi nhầm này trong cùng commit với màn hình.
+- Bước 6: cập nhật docs tính năng, coverage và thứ tự triển khai; mọi màn hình dữ liệu dùng các trạng thái tải, rỗng, lỗi, thành công. Các lỗi máy chủ 422 gắn với trường; khi ghi nút bị khóa; 409 được báo và tải lại dữ liệu mới.
+
+### Kiểm tra và bằng chứng
+
+- `npm run check`: qua lint, format, typecheck, 63 unit, 61 integration và production build.
+- `npm run test:e2e`: 125 ca qua, 48 ca được bỏ qua do mỗi dự án Playwright chỉ chạy nhóm viewport phù hợp; không có ca thất bại. KB-02 kiểm tạo lô, tải nhiều ảnh, công bố và mở truy xuất; KB-03 ba nhà vườn cùng giao một đơn; KB-04 chấp nhận chào giá tới xác nhận nhận; KB-05 duyệt hộ; KB-06 khóa phiên/mở khóa/đặt mật khẩu; KB-07 tin công khai/nội bộ. Có kiểm thử đích đăng nhập và header hai trạng thái.
+- 245 ảnh chụp bao phủ 49 màn hình/URL ở 320, 390, 768, 1.280 và 1.440 px. Đã xem contact sheet ở 390, 768, 1.280 và 1.440 px; phép đo không thấy tràn ngang ở 320 px. Ảnh và dữ liệu chi tiết nằm ngoài Git tại `/tmp/vbloom-round6/visual/`.
+- Lighthouse accessibility đạt 100 trên `/`, `/hoa`, `/lo/TT-2608-1291`, `/yeu-cau-bao-gia`, `/quan-ly/lo` và `/quan-tri/lo`.
+- Design-taste finish gate chạy trên trang chủ và trả `GATE: FAIL 48 (round 1 of 3)`. Đây là phát hiện heuristics ở một trang SPA; có các kiểm tra thực cần rà thêm (ảnh trả 404 trong lượt gate, kích thước ảnh/focus) và các phát hiện trái bố cục/nhận diện đã chốt (hero toàn khung, dải mùa, dấu lô, chia section). Không ghi gate là đạt; các ràng buộc nhận diện TK-36…TK-39 và yêu cầu phần đầu tài liệu vẫn là chuẩn thiết kế.
+- `python scripts/check_repository.py`: qua sau khi cập nhật tài liệu.
+
+### Dữ liệu và giới hạn còn mở
+
+Lệnh bổ sung demo chỉ chạy trên CSDL phát triển sau khi sao lưu CSDL và `uploads/` bên ngoài repo. Không có thao tác ghi hoặc nạp seed production. Việc nạp lại Neon production tiếp tục chờ người dùng phê duyệt riêng. Không có endpoint hay schema backend mới trong vòng này; riêng “Quản lý lô” dùng API hiện có và theo SRS §4, §7.4, QĐ-13.

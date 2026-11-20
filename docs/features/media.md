@@ -2,7 +2,7 @@
 
 ## Trạng thái và cách dùng
 
-Backend đã có (MED-01). Biểu mẫu yêu cầu báo giá tải ảnh khi nháp đã có ID. Khi gặp lỗi ảnh, nháp vẫn được giữ để sửa và gửi lại. [Biểu mẫu yêu cầu](../../apps/web/src/features/quotations/draft.tsx) Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
+Backend và trình tải ảnh giao diện đã triển khai (MED-01). Biểu mẫu yêu cầu báo giá tải ảnh khi nháp đã có ID; trình quản lý dùng chung phục vụ sản phẩm, hồ sơ, chứng nhận, ảnh vườn và bài tin. Khi gặp lỗi ảnh, bản nháp vẫn được giữ để sửa và gửi lại. Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
 
 [Trình quản lý ảnh](../../apps/web/src/features/workspace/media.tsx) dùng chung cho sản phẩm, minh chứng, chân dung, ảnh vườn và chứng nhận. Giao diện báo tiến trình upload, hiển thị kết quả theo từng tệp và tải lại ảnh từ máy chủ. Mốc nhật ký gửi ảnh cùng nội dung bằng API riêng.
 
@@ -16,7 +16,7 @@ Backend đã có (MED-01). Biểu mẫu yêu cầu báo giá tải ảnh khi nh�
 
 Khi cấu hình `MEDIA_S3_BUCKET`, API lưu WebP trong bucket riêng của Neon qua [S3ImageStore](../../apps/api/src/modules/media/s3-image-store.ts). Trình duyệt vẫn đọc qua `/api/media/:id/:variant`. API tra metadata và kiểm quyền trước khi tải tệp từ Neon, rồi trả ảnh với chính sách cache theo mức công khai. Cách này giữ ảnh qua lần Render khởi động lại, kể cả ảnh minh chứng riêng tư. Máy phát triển vẫn dùng thư mục ảnh khi không đặt bucket. Xem [cấu hình triển khai](../development.md#triển-khai-render-và-neon).
 
-`npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh. Kết quả ở [development](../development.md#ket-qua). Chưa có UI tiến trình/thử lại; tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa lô áp dụng cho ảnh mốc, chưa phải khóa toàn bộ loại ảnh.
+`npm run test:integration` chạy [catalog-traceability](../../tests/integration/catalog-traceability.test.mjs) và [auth-artisans](../../tests/integration/auth-artisans.test.mjs): ảnh lớn, giả đuôi, quá dung lượng, định dạng sai, quyền chéo/ảnh riêng, kết quả một phần và cạnh tranh đóng lô/xóa ảnh. E2E KB-02 tải nhiều ảnh mốc trên điện thoại và kiểm tiến trình/kết quả. Kết quả ở [development](../development.md#ket-qua). Tệp vật lý và giao dịch CSDL chưa nguyên tử khi lỗi ổ đĩa/rollback. Khóa lô áp dụng cho ảnh mốc, chưa phải khóa toàn bộ loại ảnh.
 
 ## Ảnh minh họa AI trong demo
 

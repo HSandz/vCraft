@@ -2,11 +2,11 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend, bản đồ công khai và biểu mẫu vị trí/lịch nhà vườn đã triển khai** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn; quyền và xác nhận vùng do máy chủ kiểm tra.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
-Nhà vườn gọi API cập nhật vị trí/lịch. Backend kiểm tra tọa độ, xác nhận khi ngoài khu vực và giờ đóng sau giờ mở, lưu vào hồ sơ. `GET /api/map/artisans` chỉ trả nhà vườn hoạt động, đủ hồ sơ và có tọa độ; trạng thái tham quan tính khi đọc theo UTC+7. Leaflet công khai đã có; màn hình chọn vị trí của chủ vườn chưa có.
+Nhà vườn cập nhật vị trí và lịch tại hồ sơ. Backend kiểm tra tọa độ, xác nhận khi ngoài khu vực và giờ đóng sau giờ mở, lưu vào hồ sơ. `GET /api/map/artisans` chỉ trả nhà vườn hoạt động, đủ hồ sơ và có tọa độ; trạng thái tham quan tính khi đọc theo UTC+7.
 
 ## Frontend
 
@@ -18,7 +18,7 @@ Từ 1.024 px, danh sách bên trái cuộn riêng và bản đồ bên phải d
 
 Khi tile OSM lỗi, danh sách vẫn đọc được qua nút “Mở danh sách nhà vườn” trên mobile hoặc cột bên trái trên desktop. Có thể đọc địa chỉ, hoạt động, lưu ý và mở chỉ đường từ popup ngay cả khi nền không tải. Các tile lỗi được theo dõi riêng. Lọc rỗng gợi ý bỏ lọc. Dữ liệu trạng thái được tải lại mỗi phút và do backend tính.
 
-KB-01 kiểm số ghim theo API, lọc vườn mở cửa và mở popup. Ca lỗi mạng chủ động chặn tile xác nhận danh sách vẫn thao tác được. Bán kính trung tâm dùng mặc định backend QĐ-15 (ước lượng 4 km); chưa thêm tọa độ hoặc địa điểm làng ngoài API. Chưa có UI cập nhật vị trí/lịch của nhà vườn.
+KB-01 kiểm số ghim theo API, lọc vườn mở cửa và mở popup. Hồ sơ nhà vườn lưu vị trí/lịch qua các API hiện có; backend từ chối tọa độ ngoài vùng nếu chưa xác nhận. Ca lỗi mạng chủ động chặn tile xác nhận danh sách vẫn thao tác được. Bán kính trung tâm dùng mặc định backend QĐ-15 (ước lượng 4 km); chưa thêm tọa độ hoặc địa điểm làng ngoài API.
 
 ### Nguồn tile và lỗi kết nối
 
@@ -46,7 +46,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Bán kính khu vực đang dùng là giả định QĐ-15. Có nền bản đồ/popup và danh sách dự phòng; chưa kiểm thiết bị di động thật.
+Bán kính khu vực đang dùng là giả định QĐ-15. Có nền bản đồ/popup và danh sách dự phòng; tile OSM chưa tải được trong môi trường kết nối hiện tại, nhưng E2E kiểm danh sách dự phòng và nút thử lại. Chưa kiểm thiết bị di động vật lý.
 
 ## Dữ liệu demo bổ sung
 

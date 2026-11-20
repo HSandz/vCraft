@@ -1,4 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
+
+async function signatureBatch(request: APIRequestContext) {
+  const catalogue = await (await request.get('/api/products?artisan=vuon-cuc-ong-lam')).json();
+  for (const { slug } of catalogue.items) {
+    const product = await (await request.get('/api/products/' + slug)).json();
+    const batch = product.batches.find(({ code }: { code: string }) => code.endsWith('-0001'));
+    if (batch) return batch as { code: string };
+  }
+  throw new Error('Cần lô demo có tem 0001 và nhật ký đầy đủ để kiểm TK-27/TK-34.');
+}
 
 test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduced motion', async ({
   page,
@@ -32,7 +42,7 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
       (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
     ),
   ).toBe(0);
-  const batch = home.batches[0];
+  const batch = await signatureBatch(request);
   const trace = await (await request.get(`/api/trace/${batch.code}`)).json();
   await page.goto(`/lo/${batch.code}`);
   await expect(heroPreloads).toHaveCount(0);
@@ -248,8 +258,7 @@ test('trang lô 390 px: thước ngày nằm giữa tiêu đề nhật ký và c
   request,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  const home = await (await request.get('/api/home')).json();
-  const batch = home.batches[0];
+  const batch = await signatureBatch(request);
   await page.goto(`/lo/${batch.code}`);
 
   const ruler = page.getByRole('navigation', { name: 'Thước ngày của lứa hoa' });

@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (OVR-01, ART-02, BUY-01, MED-01; [SRS](../srs.md)). API danh mục hoa, lọc/tìm/sắp xếp/phân trang, quản lý sản phẩm và ảnh. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend và giao diện công khai/quản lý sản phẩm đã triển khai** (OVR-01, ART-02, BUY-01, UI-01, UI-02, MED-01; [SRS](../srs.md)). Khách lọc hoa theo API; nhà vườn quản lý sản phẩm/ảnh; BQL quản lý phân loại; trang chủ hiển thị lịch mùa theo TK-39.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -18,7 +18,7 @@ Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để �
 
 Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 175 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
 
-E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Màn hình quản lý sản phẩm/upload ảnh sản phẩm chưa triển khai.
+E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Nhà vườn tạo/sửa/ẩn/hiện/xóa sản phẩm và sắp xếp ảnh tại `/quan-ly/san-pham`; BQL thêm/sửa/ẩn phân loại tại `/quan-tri/loai-hoa`. Màn hình dùng trình quản lý ảnh chung và chỉ hiện trạng thái thành công sau khi API trả lời.
 
 [Sản phẩm nhà vườn](../../apps/web/src/features/catalog/manage.tsx) dùng `GET /api/my/products`, phân trang và lọc trạng thái. Nhà vườn tạo/sửa sản phẩm, tải ảnh qua API ảnh, xem số lô công khai và yêu cầu hiện/ẩn. Điều kiện hiển thị được máy chủ xác nhận.
 
@@ -47,11 +47,11 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa đo mạng toàn bộ 344 sản phẩm hoặc hiệu năng tải ảnh. Demo có 344 sản phẩm đủ 11 phân loại, 156 ảnh AI seed được chọn theo giống và dạng, cùng 19 ảnh nhận diện/tĩnh vật; ảnh Wikimedia cũ giữ nguồn/giấy phép. Công cụ bổ sung và kiểm tra ảnh ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Lighthouse accessibility đạt 100 trên trang chủ và danh mục trong lần rà vòng 6; kiểm tra trình duyệt thực bao phủ 49 URL ở năm kích thước. Chưa đo mạng thật cho toàn bộ sản phẩm. Demo/nguồn ảnh và công cụ bổ sung ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh); nạp lại production chờ phê duyệt của người dùng.
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Trang chủ, lịch mùa, danh mục, chi tiết và màn hình quản lý dùng cùng nhận diện đã duyệt ở [brief](../frontend-redesign.md) và TK-36…TK-39.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 
@@ -127,7 +127,7 @@ Tìm kiếm có nút xóa từ khóa, chip loại hoa cuộn ngang và nút “L
 
 Trang chủ đặt số `fieldStatus` vào ba thẻ liên kết, kèm biểu tượng và ý nghĩa của khoảng 14 hoặc 30 ngày. Số 0 vẫn hiển thị. Các thẻ mở danh mục hoặc tra cứu lô qua đường dẫn hiện có.
 
-Lịch mùa trước TK-30 hiển thị từ tháng 9 đến tháng 8 để tháng 12 liền tháng 1; từ vòng sửa 5 đã thay bằng khối tóm tắt tháng tại [season.ts](../../apps/web/src/features/catalog/season.ts). API trang chủ trả hợp các tháng, chưa trả phân bố theo từng sản phẩm. Vì vậy tháng đầu và cuối mỗi dải dùng màu biên. Các tháng ở giữa dùng màu cao điểm. Từ 768 px, cột vàng “Hôm nay” chỉ tháng hiện tại. Trên điện thoại có danh sách đang mùa, dải 12 chấm và nhóm tháng kế tiếp.
+TK-39 thay danh sách mùa cũ bằng dải chọn 12 tháng và ảnh sản phẩm nhóm theo trạng thái mùa. Thông tin tháng và loài lấy từ `seasonCalendar` hiện có; màn hình không suy đoán mùa mới hay gọi endpoint lọc tháng.
 
 Mỗi dòng là một điểm dừng bàn phím và đọc tên hoa cùng khoảng tháng. Liên kết `/hoa?loai=<slug>` dùng cùng bộ lọc API như `phan-loai`. Danh mục vẫn nhận URL `phan-loai` và các tham số đã có.
 
@@ -149,7 +149,7 @@ Giá tham khảo theo **loài hoa**, không theo dạng bán. [village.ts](../..
 
 ## Vòng sửa 5 (20/11/2026 — S-1, S-2, S-7, S-8, S-10, S-11, S-13, TK-30, TK-31, TK-33, TK-35)
 
-- **Khối “Tháng N ở Tây Tựu” trên trang chủ (TK-30):** [home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx) và [home.module.css](../../apps/web/src/features/catalog/home.module.css) thay ba ô KPI có icon và bảng lịch 12 tháng nhiều màu bằng một câu số liệu `Fraunces` ghép liên kết từ `fieldStatus` và các cột mùa phân loại bởi [season.ts](../../apps/web/src/features/catalog/season.ts) (`Đang rộ`, `Sắp hết mùa`, `Sắp vào mùa`; tự ẩn nhóm rỗng, bỏ `hoa-khac`). Tĩnh vật `BrandImage` chọn loài đầu đang rộ không trùng ảnh đang dùng ở dải trang chủ. Toàn bộ dựa trên `GET /api/home` sẵn có.
+- **Khối mùa trên trang chủ:** TK-30 ban đầu thay ba ô KPI và bảng lịch nhiều màu bằng câu số liệu từ `fieldStatus`. TK-39 thay phần liệt kê cũ bằng dải chọn 12 tháng và ô ảnh loài nhóm theo mùa. [home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx) chỉ dùng `seasonCalendar`, `seasonMonths`, sản phẩm và ảnh tĩnh vật sẵn có; đường dẫn mở bộ lọc phân loại đã có, không thêm API lọc tháng.
 - **Đa dạng sắc hoa và khớp ảnh seed (S-1, S-2):** [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts) (`pickSeasonalProducts`) chia vòng mỗi vườn tối đa một sản phẩm trước khi lấy lượt hai, ưu tiên khác phân loại và loại ảnh bìa trùng nội dung nhờ `MediaService.thumbDigest`. Bộ tạo/nạp seed ([generated-assets.ts](../../apps/api/src/database/seed/generated-assets.ts), [village.ts](../../apps/api/src/database/seed/village.ts)) khớp màu và loài sản phẩm (`extractColor` tách riêng tiền tố loài “Hồng …” khỏi tên màu), gán ảnh không trùng trong từng vườn; kiểm thử tại [home-season.test.mjs](../../tests/integration/home-season.test.mjs), [generated-assets.spec.ts](../../apps/api/src/database/seed/generated-assets.spec.ts) và [demo-enrichment.test.mjs](../../tests/integration/demo-enrichment.test.mjs).
 - **Mùa hoa gọn và bố cục danh mục/sản phẩm (TK-31, TK-33, TK-35, S-7, S-8, S-10, S-11, S-13):** Thẻ hoa ([components.tsx](../../apps/web/src/features/catalog/components.tsx)) bỏ nhãn phủ “Đang mùa”, chỉ hiện dòng chữ dịu “Ngoài mùa” bên dưới giá khi trái mùa; chi tiết `/hoa/:slug` ([pages.tsx](../../apps/web/src/features/catalog/pages.tsx)) thay bảng 12 ô tháng bằng một dòng “Mùa hoa” (`formatProductSeason` trong [season.ts](../../apps/web/src/features/catalog/season.ts), kèm [season.test.ts](../../apps/web/src/features/catalog/season.test.ts)). Mục lô trên `/hoa/:slug` đổi tiêu đề sang “Các lứa gần đây” (TK-33), một lứa đặt tem và mốc nằm ngang (S-10), thông báo vườn căn thẳng lề (S-11). Banner tĩnh vật danh mục phủ kín khung (S-7), chip lọc xuống dòng từ `1.024 px` và cuộn ngang có mép mờ dưới ngưỡng qua [media-query.ts](../../apps/web/src/lib/media-query.ts) (S-8), tên vườn dưới `768 px` trong thẻ hiển thị chữ thường (S-13), thang cỡ chữ dùng token trong [style.css](../../apps/web/src/style.css) (TK-35).
 

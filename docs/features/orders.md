@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và màn hình đơn hàng khách mua, nhà vườn đã triển khai** (ORD-01, OVR-02; [SRS](../srs.md)). Phương án BQL, chấp nhận trực tiếp/phương án, đơn nhiều hộ, tiến độ, giao hàng và hủy. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend và màn hình đơn cho khách mua, nhà vườn và BQL đã triển khai** (ORD-01, OVR-02; [SRS](../srs.md)). Hỗ trợ chấp nhận trực tiếp/phương án, đơn nhiều hộ, tiến độ, giao hàng, xác nhận nhận và hủy có lý do.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -40,8 +40,8 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Nghiệm thu liên vai trò hoàn tất sau khi có các màn hình nhà vườn và BQL. HTTPS và môi trường triển khai chưa chốt. Chưa có điều phối lại sau khi đã chấp nhận (Tùy chọn).
+KB-03 và KB-04 đã đi hết luồng trên giao diện; integration bao phủ khóa, 409, giao lặp và rollback. HTTPS và môi trường triển khai chưa được kiểm trong lượt local. Chưa có điều phối lại sau khi đã chấp nhận (Tùy chọn).
 
 ## Dữ liệu demo bổ sung
 
-Tình huống demo bổ sung có đơn vừa chấp nhận, đang thực hiện và đã giao; có ghi tiến độ, liên kết lô, xác nhận nhận và một lần giao thiếu 40 cành có lý do. Các bước gọi service thật và không sửa đơn cũ. Tính năng giao diện chưa được mở rộng trong đợt bổ sung dữ liệu này. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Tình huống demo bổ sung có đơn vừa chấp nhận, đang thực hiện và đã giao; có ghi tiến độ, liên kết lô, xác nhận nhận và một lần giao thiếu 40 cành có lý do. Các bước gọi service thật và không sửa đơn cũ. Giao diện theo vai trò và KB-03/04 hiện được kiểm bằng E2E. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

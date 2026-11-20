@@ -2,19 +2,19 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nền/công khai đã triển khai, phần quản lý chờ duyệt nhận diện** (ADM-02; [SRS](../srs.md)). API soạn/sửa/đăng/ghim/gỡ tin, chuyên mục, công khai/nội bộ và thời gian áp dụng. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend và giao diện đọc/quản lý tin đã triển khai** (ADM-02; [SRS](../srs.md)). Bao gồm phân quyền công khai/nội bộ, lọc và chi tiết tin; BQL soạn, lưu, công bố, ghim và gỡ.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
-BQL tạo nháp qua API quản trị rồi đăng. Khách gọi `GET /api/news` chỉ nhận tin công khai; nhà vườn hoạt động và BQL thấy thêm tin nội bộ. Quyền lọc tại backend, không dựa vào ẩn giao diện; URL trực tiếp thiếu quyền nhận 404. Nội dung trả dưới dạng chuỗi, frontend sau này phải render an toàn thay vì chèn HTML trực tiếp.
+BQL tạo và chỉnh nháp qua màn hình quản lý rồi đăng. Khách gọi `GET /api/news` chỉ nhận tin công khai; nhà vườn hoạt động và BQL thấy thêm tin nội bộ. Quyền lọc tại backend, không dựa vào ẩn giao diện; URL trực tiếp thiếu quyền nhận 404. Nội dung trả dưới dạng chuỗi và giao diện render an toàn thành text.
 
 ## Frontend
 
-`/tin-tuc` lọc chuyên mục và trang qua URL; `/tin-tuc/:slug` hiển thị bài, ngày đăng/sửa, thời gian áp dụng, ảnh và nhãn hết hiệu lực. API nhận biết phiên nên nhà vườn/BQL có thể thấy thêm tin nội bộ, với nhãn rõ; khách không đăng nhập chỉ nhận tin công khai. Chưa có màn hình BQL soạn/đăng/gỡ tin.
+`/tin-tuc` lọc chuyên mục và trang qua URL; `/tin-tuc/:slug` hiển thị bài, ngày đăng/sửa, thời gian áp dụng, ảnh và nhãn hết hiệu lực. API nhận biết phiên nên nhà vườn/BQL có thể thấy thêm tin nội bộ, với nhãn rõ; khách không đăng nhập chỉ nhận tin công khai. `/quan-tri/tin` cho phép BQL soạn, lưu, chọn phạm vi/thời gian, tải ảnh, công bố, ghim và gỡ.
 
 [Trang tin](../../apps/web/src/features/community/pages.tsx) tách [API và chuyên mục](../../apps/web/src/features/community/api.ts). TanStack Query cache theo query/slug; chọn chuyên mục không tải lại trang. Danh sách dùng thumb/medium tải trễ; bài chi tiết dùng medium và large theo khung. Có tải/rỗng/lỗi kèm thử lại; tin không có quyền xem nhận 404 trong khung chung theo API.
 
-`body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E mở tin thật và đối chiếu nội dung API; rà code xác nhận đường render văn bản an toàn. Chưa chạy bộ payload XSS đối kháng riêng và chưa kiểm KB-07 phần soạn tin.
+`body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E KB-07 kiểm BQL phát hành tin công khai và nội bộ, khách không thể mở tin nội bộ. Chưa chạy bộ payload XSS đối kháng riêng.
 
 [Quản lý tin cộng đồng](../../apps/web/src/features/community/admin.tsx) cho BQL soạn, chọn phạm vi, lưu nháp, tải ảnh, công bố, ghim và gỡ. Danh sách tin và tổng quan nhà vườn dùng dữ liệu đã lọc quyền từ API. E2E KB-07 kiểm khách mua chỉ mở được tin công khai.
 
@@ -37,7 +37,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa gửi thông báo khi đăng tin mới; chưa có trình soạn tin quản trị.
+Chưa gửi thông báo tự động khi đăng tin mới. HTTPS và môi trường triển khai chưa được kiểm trong lượt local.
 
 ## Nội dung demo
 

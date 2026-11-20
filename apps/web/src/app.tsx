@@ -31,11 +31,11 @@ function Layout() {
   });
   const logout = useMutation({
     mutationFn: () => apiFetch('/api/auth/logout', { method: 'POST' }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await navigate('/', { replace: true, flushSync: true });
       client.clear();
       client.setQueryData(sessionKey, { user: null });
       setLogoutOpen(false);
-      navigate('/');
     },
   });
   useEffect(() => {
