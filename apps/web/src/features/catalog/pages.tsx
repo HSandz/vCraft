@@ -194,7 +194,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         </div>
       </section>
       <section className={styles.batchSection}>
-        <h2 id="batch-heading">Nhật ký lứa hoa</h2>
+        <h2 id="batch-heading">Các lứa gần đây</h2>
         {batchCode ? (
           <div className={p.batches.length === 1 ? styles.singleBatch : undefined}>
             <div className={styles.batchTabs} role="tablist" aria-labelledby="batch-heading">

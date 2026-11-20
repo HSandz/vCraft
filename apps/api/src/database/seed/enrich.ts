@@ -34,7 +34,7 @@ import { originalNewsTitles, profileStory, scheduleFor, seedSale } from './publi
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
-const CONTENT_MARKER = 'demo-redesign-content-v7';
+const CONTENT_MARKER = 'demo-redesign-content-v8';
 const STAGE_OFFSETS = [0, 3, 18, 40, 65, 73, 78] as const;
 const CATEGORY_KEYS = [
   'cuc',
@@ -121,35 +121,27 @@ function productSeasonMonths(cat: number, slug: string): number[] {
   return base;
 }
 
-function formatVnDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  return `${Number(d)}/${Number(m)}/${y}`;
-}
-
 function batchNameFromProduct(productName: string, harvestOrStart: string): string {
   const [year, monthStr] = harvestOrStart.slice(0, 7).split('-');
   const suffix = ` lứa tháng ${Number(monthStr)}/${year}`;
   return `${productName.slice(0, 120 - suffix.length)}${suffix}`;
 }
 
+/** TK-33: bỏ ngày bắt đầu và ngày thu khỏi mẫu đoạn câu chuyện (đã có trong bảng thông tin). */
 function batchStory(
   cat: number,
   form: ProductForm,
   flowerTitle: string,
   artisanName: string,
-  startDate: string,
-  expectedHarvestOn: string | null,
 ): string {
-  const startVn = formatVnDate(startDate);
-  const harvestVn = expectedHarvestOn ? formatVnDate(expectedHarvestOn) : 'chưa xác định';
   const body =
     form === 'seedling'
-      ? `Lứa cây giống ${flowerTitle} bắt đầu ngày ${startVn}, dự kiến xuất khay ngày ${harvestVn}, được ươm tại ${artisanName}. Cây con được theo dõi bộ rễ và lá non trong khay hoặc bầu đất trước khi tách bầu giao vườn.`
+      ? `Lứa cây giống ${flowerTitle} được ươm tại ${artisanName}. Cây con được theo dõi bộ rễ và lá non trong khay hoặc bầu đất trước khi tách bầu giao vườn.`
       : form === 'pot'
-        ? `Lứa ${flowerTitle} trồng chậu bắt đầu ngày ${startVn}, dự kiến sẵn sàng ngày ${harvestVn}, được chăm tại ${artisanName}. Cây được theo dõi độ chắc của giá thể và dáng tán nguyên chậu trước khi xuất vườn.`
+        ? `Lứa ${flowerTitle} trồng chậu được chăm tại ${artisanName}. Cây được theo dõi độ chắc của giá thể và dáng tán nguyên chậu trước khi xuất vườn.`
         : form === 'arrangement'
-          ? `Lứa ${flowerTitle} bó tại vườn bắt đầu ngày ${startVn}, dự kiến thu hoạch ngày ${harvestVn}, được chăm tại ${artisanName}. ${CARE_NOTES[cat]}`
-          : `Lứa ${flowerTitle} bắt đầu ngày ${startVn}, dự kiến thu hoạch ngày ${harvestVn}, được chăm tại ${artisanName}. ${CARE_NOTES[cat]}`;
+          ? `Lứa ${flowerTitle} bó tại vườn được chăm tại ${artisanName}. ${CARE_NOTES[cat]}`
+          : `Lứa ${flowerTitle} được chăm tại ${artisanName}. ${CARE_NOTES[cat]}`;
   return `${GARDEN_QUOTES[cat]}\n\n${body}`;
 }
 
@@ -766,14 +758,7 @@ ${profileStory(seed.story)}`;
       batch.expectedUnit = product.unit;
       batch.expectedQty ??= product.unit === 'canh' ? 1500 : 100;
       const artisanName = demoProfiles.find((p) => p.id === batch.artisanId)!.name;
-      batch.story = batchStory(
-        cat,
-        product.form,
-        flower.title,
-        artisanName,
-        batch.startDate,
-        batch.expectedHarvestOn,
-      );
+      batch.story = batchStory(cat, product.form, flower.title, artisanName);
       batch.contentUpdatedAt = now;
       const stamp = batch.startDate.slice(2, 7).replace('-', '');
       const suffix =

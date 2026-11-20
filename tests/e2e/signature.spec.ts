@@ -186,9 +186,20 @@ test('trang lô 1.440 px: thước ngày gọn, hết dính sau nhật ký, aria
   await expect(ruler).toContainText('Hôm nay');
   await expect(ruler).toContainText('Dự kiến thu');
 
+  // TK-34: nhãn tên công đoạn trên thước ngày xuống dòng đầy đủ không cắt "…", chiều cao gọn.
   const rulerBoxInitial = await ruler.boundingBox();
   expect(rulerBoxInitial).toBeTruthy();
-  expect(rulerBoxInitial!.height).toBeLessThanOrEqual(72);
+  expect(rulerBoxInitial!.height).toBeLessThanOrEqual(140);
+  const truncatedLabels = await ruler
+    .locator('small')
+    .evaluateAll(
+      (nodes) =>
+        nodes.filter(
+          (el) =>
+            el.scrollWidth > el.clientWidth + 1 || getComputedStyle(el).textOverflow === 'ellipsis',
+        ).length,
+    );
+  expect(truncatedLabels).toBe(0);
 
   // Cuộn qua chương đầu và một chương sau để kiểm tra aria-current="step" cập nhật theo IntersectionObserver.
   const links = ruler.getByRole('link');
@@ -211,8 +222,8 @@ test('trang lô 1.440 px: thước ngày gọn, hết dính sau nhật ký, aria
   const headerBox = await page.locator('body > div#root > header').boundingBox();
   expect(Math.round(stickyBox!.y)).toBe(Math.round(headerBox!.y + headerBox!.height));
 
-  // Khi cuộn tới phần "Giữ lại câu chuyện lứa hoa", thước ngày đã trôi lên trên và không còn dính.
-  const endHeading = page.getByRole('heading', { name: 'Giữ lại câu chuyện lứa hoa' });
+  // TK-33: "Giữ lại câu chuyện lứa hoa" → "Tem lô và mã QR".
+  const endHeading = page.getByRole('heading', { name: 'Tem lô và mã QR' });
   await endHeading.scrollIntoViewIfNeeded();
   const afterJournalBox = await ruler.boundingBox();
   expect(afterJournalBox).toBeTruthy();
@@ -244,7 +255,8 @@ test('trang lô 390 px: thước ngày nằm giữa tiêu đề nhật ký và c
   expect(rulerBox!.y + rulerBox!.height).toBeLessThanOrEqual(chapterBox!.y);
   expect(await ruler.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
 
-  await page.getByRole('heading', { name: 'Giữ lại câu chuyện lứa hoa' }).scrollIntoViewIfNeeded();
+  // TK-33: "Giữ lại câu chuyện lứa hoa" → "Tem lô và mã QR".
+  await page.getByRole('heading', { name: 'Tem lô và mã QR' }).scrollIntoViewIfNeeded();
   const box = await ruler.boundingBox();
   expect(box).toBeTruthy();
   expect(box!.y).toBeLessThan(0);

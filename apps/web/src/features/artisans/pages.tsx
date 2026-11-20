@@ -29,9 +29,7 @@ export function ArtisansPage() {
   return (
     <>
       <title>Nhà vườn · vBloom</title>
-      <PageIntro title="Những người giữ mùa hoa">
-        Tìm người trồng hoa và xem giờ đón khách.
-      </PageIntro>
+      <PageIntro title="Nhà vườn Tây Tựu">Tìm người trồng hoa và xem giờ đón khách.</PageIntro>
       <CatalogFilters artisan />
       {query.isPending ? (
         <Loading label="Đang tìm nhà vườn…" />
@@ -183,7 +181,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             )}
           </div>
           <aside className={styles.visit}>
-            <h2>Hẹn một buổi ghé vườn</h2>
+            <h2>Giờ đón khách</h2>
             <StatusDot state={a.visit.status.state}>{a.visit.status.label}</StatusDot>
             {a.visit.status.state !== 'paused' && a.visit.status.todayHours && (
               <p>Giờ hôm nay: {a.visit.status.todayHours}</p>

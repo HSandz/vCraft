@@ -29,14 +29,15 @@ test('danh sách tin: dải cần biết, tin chính, lưới, bộ lọc và ph
   await page.goto('/tin-tuc');
   await expect(page.getByRole('heading', { level: 1, name: 'Chuyện làng hoa' })).toBeVisible();
 
-  // Dải "Cần biết tuần này": tối đa ba thông báo, mỗi thẻ có trạng thái bằng chữ và thời gian áp dụng.
+  // TK-32: dải "Cần biết tuần này" là danh sách đường kẻ (không pill, không ô icon), hiệu lực là một dòng chữ.
   const strip = page.getByRole('region', { name: 'Cần biết tuần này' });
   await expect(strip).toBeVisible();
   const cards = strip.locator('article');
   expect(await cards.count()).toBeGreaterThanOrEqual(1);
   expect(await cards.count()).toBeLessThanOrEqual(3);
-  await expect(strip).toContainText(/Đang áp dụng|Sắp diễn ra/);
+  await expect(strip).toContainText(/Áp dụng|Từ/);
   await expect(strip).not.toContainText('Đã kết thúc');
+  await expect(strip.locator('svg')).toHaveCount(0);
 
   // Tin chính là bài kể chuyện mới nhất; lưới còn lại chia ba/hai/một cột theo khổ.
   const lead = items.find((n) => !n.effectiveTo && n.category === 'thong-bao-chung')!;
@@ -142,13 +143,13 @@ test('bài chi tiết: tiêu đề phụ, hộp thông báo, sao chép liên k�
     story.category,
   );
 
-  // Thông báo: hộp thời gian áp dụng kèm trạng thái.
+  // Thông báo: hộp thời gian áp dụng một dòng gọn (TK-32, bỏ pill và viền trái 4 px).
   const upcoming = items.find(
     (n) => n.effectiveFrom && !n.expired && Date.parse(n.effectiveFrom) > Date.now(),
   )!;
   await page.goto(`/tin-tuc/${upcoming.slug}`);
   const box = page.getByRole('heading', { level: 2, name: 'Thời gian áp dụng' }).locator('..');
-  await expect(box).toContainText('Sắp diễn ra');
+  await expect(box).toContainText(/Từ /);
   const ended = items.find((n) => n.expired)!;
   await page.goto(`/tin-tuc/${ended.slug}`);
   await expect(
