@@ -15,6 +15,7 @@ Repo đã có SRS 1.1, stack và khung môi trường chạy được; backend n
 | Hiểu một chức năng từ màn hình đến dữ liệu | [Tài liệu theo tính năng](features/README.md) |
 | Thiết kế lại giao diện và bộ ảnh AI (đã duyệt, đang triển khai) | [Kế hoạch thiết kế lại frontend](frontend-redesign.md) |
 | Sửa trang chủ và trang lô sau checkpoint lát 3; các vòng sửa sau, vòng 5 đã hoàn tất TK-30…TK-35 và S-1…S-14 trên CSDL phát triển (chờ duyệt nạp production) | [Sửa sau checkpoint lát 3](frontend-redesign-fixes.md) |
+| Vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm (kế hoạch, chờ duyệt) | [Kế hoạch vòng 6](frontend-workspaces.md) |
 | Viết hoặc cập nhật docs | [Quy ước tài liệu](documentation.md), [mẫu tính năng](templates/feature.md) |
 | Quy tắc dành cho agent | [AGENTS.md](../AGENTS.md) |
 
