@@ -2,7 +2,7 @@
 
 ## Trạng thái và môi trường
 
-Ngày 15/11/2026: backend nghiệp vụ NestJS/PostgreSQL đã có và được kiểm tra; frontend đã có nền xác thực và triển lãm công khai trên API thật; dừng chờ duyệt nhận diện trước các màn hình nghiệp vụ quản lý. Xem [kết quả](#ket-qua), [coverage](coverage.md) và [docs tính năng](features/README.md).
+Ngày 20/11/2026: backend NestJS/PostgreSQL và giao diện theo vai trò đã triển khai trên API thật qua vòng 6; build/unit/integration/E2E local đã chạy. Trạng thái coverage cùng các giới hạn còn lại ở [coverage](coverage.md) và [docs tính năng](features/README.md).
 
 | Công cụ | Phiên bản / điều kiện |
 | --- | --- |
@@ -49,7 +49,7 @@ Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với 
 
 Nạp mới gồm **344 sản phẩm**, đủ 11 phân loại và bốn dạng (cắt cành, chậu, cây giống, bó hoa); 14 nhà vườn hoạt động và ba hồ sơ chờ duyệt/từ chối/tạm khóa; năm khách mua; **27 tin** gồm 26 tin đã đăng ở hai phạm vi và một nháp. Ngày tạo sản phẩm demo được rải giữa các hộ để danh sách hoa mới không dồn vào hộ nạp cuối; đây là mốc giả lập, không phải lịch kinh doanh thật. Bộ mở rộng thêm 12 yêu cầu qua đủ sáu trạng thái; các yêu cầu, phương án nhiều hộ, đơn trễ hạn/giao thiếu cũ được giữ. Trạng thái báo giá/đơn được tạo bằng lệnh service thật, không chèn trạng thái đích.
 
-Lô mới có bảy mốc với ảnh theo công đoạn; cây giống không dùng ảnh hoa nở làm ảnh chính. Mã cũ `TT-<yyMM>-<nnnn>` và UUID được giữ, lô bổ sung dùng `TT-DEMO-…`. QR tiếp tục mã hóa `/lo/:code`. Lịch canh tác, tên lứa và giá chỉ minh họa, không phải khuyến cáo kỹ thuật hoặc cam kết cung ứng. KB-01/phần đọc KB-02 có màn hình; UI quản lý và KB-03…KB-07 đầy đủ vẫn chờ duyệt nhận diện.
+Lô mới có bảy mốc với ảnh theo công đoạn; cây giống không dùng ảnh hoa nở làm ảnh chính. Mã cũ `TT-<yyMM>-<nnnn>` và UUID được giữ, lô bổ sung dùng `TT-DEMO-…`. QR tiếp tục mã hóa `/lo/:code`. Lịch canh tác, tên lứa và giá chỉ minh họa, không phải khuyến cáo kỹ thuật hoặc cam kết cung ứng. Phần đọc/ghi lô trên UI được kiểm bằng KB-02; KB-03…KB-07 có E2E ở vòng 6.
 
 ### Bổ sung demo và tái tạo ảnh
 
@@ -141,7 +141,7 @@ Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp
 
 ## Luồng nền tảng
 
-[app.tsx](../apps/web/src/app.tsx) khai báo khung/điều hướng theo vai trò và route lazy cho xác thực, triển lãm, hoa, nhà vườn, truy xuất, bản đồ và tin. [Lớp API](../apps/web/src/lib/api.ts) giữ cookie, header ghi, JSON, lỗi từng trường/current và upload multipart có tiến trình; UI dùng chung nằm trong components. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc. Các route công việc chờ giai đoạn sau chỉ có thông báo đang chuẩn bị, chưa phải màn hình nghiệp vụ.
+[app.tsx](../apps/web/src/app.tsx) khai báo khung/điều hướng theo vai trò và route lazy cho xác thực, triển lãm, hoa, nhà vườn, truy xuất, bản đồ, tin và các không gian khách mua/nhà vườn/BQL. [Lớp API](../apps/web/src/lib/api.ts) giữ cookie, header ghi, JSON, lỗi từng trường/current và upload multipart có tiến trình; khung Workspace và UI dùng chung nằm trong features/components. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc. Tất cả route trong bảng [vòng 6](frontend-workspaces.md#5-danh-sách-màn-hình) đã có màn hình.
 
 [Cấu hình API](../apps/api/src/config.ts) đọc `.env`, kiểm tra trước khi chạy. [Khởi tạo API](../apps/api/src/app.ts) lắp TypeORM, Helmet (CSP chỉ mở thêm nguồn ảnh nền OpenStreetMap), tiền tố `/api`, `AuthGuard` toàn cục (mặc định bắt đăng nhập và tài khoản Hoạt động), pipe DTO (từ chối trường lạ bằng 422) và filter lỗi. [Hợp đồng lỗi](../apps/api/src/common/http.ts): `code`, thông báo tiếng Việt, `fields` nếu có, `current` khi xung đột (409); không lộ stack hay chi tiết CSDL. Mỗi tính năng là một module trong `apps/api/src/modules/`; `Clock` được tiêm để kiểm thử đặt được thời gian. `GET /api/health` công khai và `GET /api/health/meta` cho biết đang chạy dữ liệu demo.
 
@@ -167,7 +167,7 @@ Trên Linux mới chưa có thư viện hệ thống của Chromium, dùng `npx 
 | `npm run db:seed`, `npm run db:seed:demo` | Tài khoản BQL, phân loại, dữ liệu demo (xem [mục demo](#dữ-liệu-demo-và-cách-trình-diễn)) |
 | `npm run build` | Biên dịch TypeScript API và tạo bản production web |
 | `npm run check` | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại |
-| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100; Chromium 1.280, 768 và 360 px. Cần CSDL phát triển đã migrate và seed demo. Kiểm KB-01, phần đọc KB-02, phiên/quyền/lỗi, upload minh chứng và 42 ảnh duyệt |
+| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100. Cần CSDL phát triển đã migrate và seed demo. Kiểm KB-01…KB-07, đích đăng nhập, header hai trạng thái, quyền/lỗi, upload và ảnh duyệt |
 
 E2E chỉ đọc health trên CSDL phát triển, không tạo dữ liệu nghiệp vụ. Kiểm thử tích hợp dùng CSDL riêng, có đảo migration trong `environment.test.mjs` và dựng dữ liệu bằng API; không chạy nhiều phiên integration cùng CSDL. Không dùng tài khoản production cho kiểm thử. Xem [tests/README.md](../tests/README.md).
 
@@ -186,7 +186,17 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 - [demo-enrichment.test.mjs](../tests/integration/demo-enrichment.test.mjs): hai ca qua trên CSDL tạm riêng; nạp mới đủ 344 sản phẩm/27 tin/11 nhóm/sáu trạng thái, giữ QR, thumb thật; lần hai giữ số dòng/UUID ảnh và giữ ảnh tải lên/sản phẩm người dùng.
 - Build web dùng [scripts/build.mjs](../apps/web/scripts/build.mjs) đặt `NODE_ENV=production` **trước** khi Vite đọc config: `.env` chung có `NODE_ENV=development` dành cho API, trước đây làm React bản phát triển lọt vào build. Không đổi `.env` hay backend. Chunk nền nay khoảng **366,8 kB / 115,2 kB gzip**, Leaflet tách riêng khoảng **155,8 kB / 46,3 kB gzip**, không còn cảnh báo chunk 500 kB. Đây là kích thước build, chưa phải đo hiệu năng mạng người dùng.
 
-Các kiểm tra backend trước đó vẫn giữ nguyên: migration đã chạy trên CSDL phát triển; seed demo từng được kiểm trên CSDL tạm riêng. Tác vụ dựng giao diện trước đó không nạp lại seed. Đợt bổ sung dữ liệu chỉ thay công cụ seed/nội dung/nguồn ảnh, không đổi controller, service nghiệp vụ, schema hay đề gốc; chưa chạy CI GitHub.
+## Kết quả vòng 6 (20/11/2026)
+
+- `npm run check`: qua lint, format, typecheck, **63 unit / 16 file**, **61 integration / 7 file** và production build.
+- `npm run test:e2e`: **125 ca qua, 48 ca bỏ qua theo cấu hình project/viewport, 0 ca thất bại**. Bộ này gồm KB-01…KB-07, login destinations, hai trạng thái header/menu, quyền, lỗi, upload và hồi quy public.
+- `python scripts/check_repository.py`: qua sau khi cập nhật toàn bộ docs vòng 6.
+- 245 ảnh thuộc 49 URL/screen × 5 khổ (320, 390, 768, 1.280, 1.440 px); không phát hiện tràn ngang. Contact sheet ở 390/768/1.280/1.440 px đã xem. Lighthouse accessibility đạt **100** trên `/`, `/hoa`, `/lo/TT-2608-1291`, `/yeu-cau-bao-gia`, `/quan-ly/lo`, `/quan-tri/lo`. Artifact ở `/tmp/vbloom-round6/visual/`.
+- Design-taste gate trên trang chủ trả `GATE: FAIL 48 (round 1 of 3)`. Không ghi là đạt. Các heuristic về hero/toàn khung, độ dài section, cột nội dung, tem lô và nhóm lịch mùa chưa khớp bố cục/nhận diện đã chốt; báo cáo còn ghi một ảnh API trả 404. Xem chi tiết trong `docs/frontend-workspaces.md` mục 9; ảnh crop gate nằm ở `.taste-skill/` khi chạy skill.
+- Thêm/điều chỉnh E2E theo quyết định: `workspaces.spec.ts` kiểm TK-36/TK-37 (header và đích vai trò), `header-hero.spec.ts` kiểm TK-36 (một header và hero toàn màn hình), `signature.spec.ts` kiểm TK-39 (dải mùa theo tháng). Các điều chỉnh phản ánh hành vi mới được duyệt; không yếu assertion hay bỏ kiểm thử. Integration kiểm quyền và đồng thời; E2E có luồng riêng cho KB-02…KB-07.
+- Seed `--enrich-demo` chỉ chạy trên CSDL phát triển sau khi sao lưu CSDL và thư mục uploads bên ngoài repo. Không có ghi production; nạp lại Neon production vẫn chờ người dùng phê duyệt. CI GitHub chưa chạy trong lượt này.
+
+`npm run check` và E2E dùng cấu hình local đã migrate/seed. Mọi ảnh, log và snapshot vòng 6 nằm ngoài Git; không commit artifact browser tự sinh.
 
 ## Quy trình một tác vụ
 
@@ -230,16 +240,17 @@ Backend đã có; thứ tự frontend hiện tại được chốt theo nơi th�
 
 | Thứ tự | Lát cắt | Phạm vi | Bằng chứng/mốc |
 | --- | --- | --- | --- |
-| 1 | Nền | Token, phông, khung theo vai trò, UI dùng chung, ảnh có tiến trình, phiên và xác thực | Đã tích hợp route, kiểm phiên/validation/upload bằng API thật |
-| 2 | Triển lãm công khai | Trang chủ, hoa, nhà vườn, bản đồ, truy xuất, tra cứu, tin công khai | KB-01 và phần đọc KB-02 |
-| 3 | Duyệt nhận diện | Chụp các trang công khai ở 360, 768, 1.280 px và gửi kế hoạch thiết kế; kế hoạch ngày 17/11/2026 ở [frontend-redesign](frontend-redesign.md) | Dừng chờ người dùng duyệt TK-01…TK-07, chưa nhân rộng |
-| 4 | Nhà vườn | Hồ sơ, vị trí/lịch, sản phẩm, lô/nhật ký/tem, chào giá, phần việc | Sau duyệt nhận diện; KB-02, phần KB-04/05 |
-| 5 | Khách mua | Yêu cầu chung/chỉ định, chào giá/phương án, đơn hàng | KB-03/04 |
-| 6 | BQL và thông báo | Duyệt hộ, tài khoản, loại hoa, điều phối/đơn/tin, thông báo mọi vai trò | KB-03/05/06/07 |
+| 0 | Quyết định vòng 6 | Chốt TK-36…TK-39 trong kiến trúc | Đã ghi trước khi triển khai |
+| 1 | Phần A | P-1…P-7, sau đó lịch mùa TK-39 | Đã triển khai; unit/integration, E2E và ảnh duyệt |
+| 2 | Đăng nhập và không gian | Header, đích theo vai trò, khung chung, tổng quan, thông báo, `/tai-khoan`, sai vai trò | Đã triển khai; E2E đích/header ở mobile và desktop |
+| 3 | Khách mua | Yêu cầu, chào giá/phương án, đơn và nhận hàng | Đã triển khai; KB-03/04 |
+| 4 | Nhà vườn | Hồ sơ/vị trí, sản phẩm, lô/nhật ký/tem, chào giá, phần việc | Đã triển khai; KB-02/04/05, gồm kiểm màn hình điện thoại |
+| 5 | BQL | Duyệt hộ, tài khoản, phân loại, điều phối/đơn/lô/tin | Đã triển khai; KB-03/05/06/07 |
+| 6 | Rà cuối | Screenshots, 320 px overflow, Lighthouse, docs/coverage, full suite | Đã rà; gate heuristic còn mở và được ghi ở [vòng 6](frontend-workspaces.md#9-kết-quả-vòng-6) |
 
 ## Phạm vi tiếp tục
 
-Yêu cầu frontend hiện tại thay cho giới hạn dừng ở khung: triển khai nền và triển lãm công khai, rồi dừng chờ duyệt nhận diện trước màn hình quản lý. Khi tiếp tục, đọc [SRS](srs.md), [kiến trúc](architecture.md) và hợp đồng ở từng [trang tính năng](features/README.md), rồi dựng và kiểm chứng từng luồng. Không thay API bằng dữ liệu mock hoặc state chỉ trong trình duyệt.
+Vòng 6 đã hoàn tất theo các bước trên; không còn màn hình StagePage hoặc công việc nghiệp vụ frontend chưa làm trong bảng. Nếu tiếp tục một tác vụ khác, đọc [SRS](srs.md), [kiến trúc](architecture.md) và hợp đồng ở từng [trang tính năng](features/README.md). Không thay API bằng dữ liệu mock hoặc state chỉ trong trình duyệt.
 
 ### Việc cần nhớ khi thêm ứng dụng
 
@@ -276,7 +287,7 @@ E2E lát 2: `npm run test:e2e -- --workers=4` qua 35 ca; chụp và xem 14 trang
 
 ## Checkpoint thiết kế lại: lát 3
 
-Trang chủ và trang lô chữ ký đã triển khai, dừng chờ người dùng duyệt trước lát 4–7. Luồng API/bàn phím/QR và các giới hạn ở [catalog](features/catalog.md#trang-chủ-chữ-ký-và-lịch-mùa-lát-3) và [traceability](features/traceability.md#trang-lô-chữ-ký-lát-3). Không thay schema hay API ghi; backend runtime chỉ thêm TK-05 ở home.
+Tại checkpoint ngày 17/11, trang chủ và trang lô chữ ký đã triển khai và công việc lát 4–7 tạm dừng để chờ duyệt. Vòng 6 sau đó được duyệt và đã tiếp tục hoàn thiện các trang theo vai trò. Luồng API/bàn phím/QR cùng giới hạn lịch mùa ở [catalog](features/catalog.md#trang-chủ-chữ-ký-và-lịch-mùa-lát-3) và [traceability](features/traceability.md#trang-lô-chữ-ký-lát-3). Vòng 6 không thay schema/API ghi.
 
 Phông Fraunces dùng phương án tĩnh của brief để giữ chữ nghiêng thật trong ngân sách: `Fraunces-Soft.woff2` 20.884 byte (400, opsz 144), `Fraunces-SemiBold.woff2` 21.144 byte (600, opsz 144), `Fraunces-Italic.woff2` 26.444 byte (400 italic, opsz 24); SOFT 100/WONK 0 và Latin/tiếng Việt, tổng 68.472 byte. Nguồn Fraunces chính thức, OFL đi kèm. Dùng fonttools instancer cố định các trục rồi subset Unicode Latin + Vietnamese, WOFF2; kiểm cmap từng tệp với câu dấu trong brief. Không dùng dịch vụ font ngoài. Trang chủ preload riêng bản hiển thị và bỏ link khi rời trang.
 

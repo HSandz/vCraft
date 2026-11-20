@@ -100,6 +100,11 @@ function HomeContent({ home }: { home: Home }) {
                 to={`/hoa/${featured.slug}`}
                 aria-label={`Xem ${featured.name}`}
                 className={styles.featuredPhoto}
+                style={
+                  featured.cover
+                    ? { aspectRatio: `${featured.cover.width} / ${featured.cover.height}` }
+                    : undefined
+                }
               >
                 <Photo media={featured.cover} alt={featured.name} />
               </Link>

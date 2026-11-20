@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và frontend xác thực đã triển khai; màn hình quản trị tài khoản chờ giai đoạn BQL** (SEC-01; [SRS](../srs.md)). Đăng ký khách mua, đăng nhập/đăng xuất, đổi mật khẩu, phiên máy chủ, tạm khóa/mở khóa và phân quyền. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend và luồng tài khoản theo vai trò đã triển khai** (SEC-01; [SRS](../srs.md)). Bao gồm đăng ký, đăng nhập/đăng xuất, đích vào theo vai trò, cài đặt mật khẩu, xử lý sai vai trò và công cụ BQL khóa/mở khóa/đặt mật khẩu.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -14,9 +14,9 @@ Người dùng mở `/dang-nhap`, `/dang-ky` (khách mua) hoặc `/dang-ky/nha-v
 
 [Trang xác thực](../../apps/web/src/features/auth/pages.tsx) tách [validation](../../apps/web/src/features/auth/validation.ts) và [API phiên](../../apps/web/src/features/auth/api.ts). Form giữ nội dung khi lỗi, báo 422 cạnh trường; chuẩn hóa email, số điện thoại +84/84, kiểm tra đầu số, độ dài và mật khẩu chữ/số. Đăng ký nhà vườn gửi multipart trường `files`, giới hạn 1–5 ảnh và có tiến trình XHR, giữ header `X-vCraft-Request`. Cookie HttpOnly do backend quản lý; frontend không lưu token.
 
-[Router và khung trang](../../apps/web/src/app.tsx) dùng phiên để hiển thị điều hướng vai trò. Mở URL riêng tư chưa đăng nhập chuyển tới `/dang-nhap?tiep-tuc=...`, sau đăng nhập quay về cả đường dẫn và query ban đầu. URL quay lại chỉ chấp nhận đường dẫn nội bộ. Sai vai trò hiện 403 trong khung chung. TanStack Query xóa cache riêng tư khi đổi phiên hoặc đăng xuất. Các URL thông báo đã được khai báo đúng nhưng màn hình công việc nhà vườn, khách mua và BQL hiện chỉ có thông báo đang chuẩn bị; đây không phải UI nghiệp vụ hoàn thành.
+[Router và khung trang](../../apps/web/src/app.tsx) dùng phiên để hiển thị điều hướng vai trò. Mở URL riêng tư chưa đăng nhập chuyển tới `/dang-nhap?tiep-tuc=...`, sau đăng nhập quay lại cả đường dẫn và query ban đầu. Lối đăng nhập từ triển lãm giữ trang nguồn qua `tu`; khách mua trở về trang đó, còn nhà vườn/BQL vào tổng quan của mình. URL quay lại chỉ nhận đường dẫn nội bộ. Trang sai vai trò báo rõ và đưa người dùng về `roleHome` của họ. TanStack Query xóa cache riêng tư khi đổi phiên hoặc đăng xuất.
 
-Lớp API giữ `fields` và `current` của server. Bản hiện tại chưa có form chào giá, phương án hoặc duyệt hồ sơ nên chưa có thao tác gửi `version`; phần đó chờ duyệt nhận diện. HTTP 4xx không tự thử lại; lỗi mạng/5xx thử lại tối đa hai lần rồi có nút thử lại. E2E dùng phiên thật, kiểm tra quay lại URL, 403 sai vai trò, đăng xuất, validation và lỗi email trùng 422 không tạo tài khoản mới.
+Lớp API giữ `fields` và `current` của server. Các form nghiệp vụ gửi phiên bản dữ liệu khi API yêu cầu; 409 được báo và dữ liệu tải lại. HTTP 4xx không tự thử lại; lỗi mạng/5xx có nút thử lại. E2E đăng nhập đích bằng phiên thật và kiểm KB-01…KB-07 qua giao diện; các thao tác riêng quyền vẫn được backend kiểm tra.
 
 [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx) lọc theo tên/email, vai trò và trạng thái. BQL khóa kèm lý do, mở khóa hoặc yêu cầu mật khẩu tạm thời. API đóng phiên liên quan. Mật khẩu tạm thời chỉ nằm trong bộ nhớ của màn hình và có nút ẩn.
 
@@ -45,11 +45,11 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa có quên mật khẩu qua email; giới hạn đăng nhập sai theo tài khoản, chưa theo IP.
+Chưa có quên mật khẩu qua email; giới hạn đăng nhập sai theo tài khoản, chưa theo IP. Kiểm thử trên production/HTTPS không thuộc lượt triển khai local này.
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục đăng nhập, đăng ký, tài khoản và trang chờ đã có ở lát 6.
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Đăng nhập, đăng ký, cài đặt tài khoản và trang không gian theo vai trò dùng chung header.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 
@@ -58,7 +58,7 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 
 Ảnh đôi tay gói hoa nằm cạnh form đăng nhập, đăng ký và đổi mật khẩu. Trên điện thoại ảnh thành dải 160 px ở trên. Header ẩn lối đăng nhập trên các URL xác thực khi chưa có phiên, để khách dùng form hoặc lối chuyển đăng ký ngay bên dưới. Lỗi 422, dữ liệu đang nhập, xác nhận ảnh, tiến trình upload và chuyển về URL ban đầu vẫn đi qua luồng mô tả ở trên.
 
-Trang giữ chỗ dùng nền sương và tem trống. Nội dung nêu phần công việc đang chuẩn bị theo URL. `Protected` vẫn kiểm tra phiên và vai trò trước khi hiển thị.
+Các route BQL và nhà vườn được bảo vệ bởi `Protected`; tài khoản chưa hoạt động chỉ được tới trang hồ sơ theo quyền backend. Trang tổng quan và điều hướng hiện dùng cùng khung `Workspace`.
 
 Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng ký, tài khoản và từng route giữ chỗ theo vai trò.
 

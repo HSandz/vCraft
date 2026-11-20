@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend, trang truy xuất và màn hình lô nhà vườn đã triển khai** (TRC-01, TRC-02; [SRS](../srs.md)). Lô hoa, mốc có ảnh, công bố/đóng, QR PNG và API truy xuất công khai, thu hồi/khôi phục. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend và giao diện truy xuất/quản lý lô cho nhà vườn và BQL đã triển khai** (TRC-01, TRC-02; [SRS](../srs.md)). Bao gồm lô, mốc có ảnh, công bố/đóng, QR, trang tra cứu công khai và công cụ BQL thu hồi/khôi phục theo QĐ-13.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -16,11 +16,11 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 Ba lỗi 404 có thông điệp riêng: `BATCH_NOT_FOUND` mời kiểm tra mã, `BATCH_NOT_PUBLISHED` mời liên hệ nhà vườn, `BATCH_REVOKED` thông báo quyết định BQL. Cả ba có tra cứu mã khác/kiểm tra lại; lỗi mạng có thử lại. Dữ liệu chứng nhận hiển thị hạn và trạng thái xác minh rõ ràng.
 
-E2E phần đọc KB-02 đổi qua hai lô của cùng sản phẩm, đối chiếu câu chuyện API và số mốc, tải lại/mở URL QR trực tiếp; kiểm ba loại lỗi qua dữ liệu demo thật. Đã có tem CSS print ở trang công khai; chưa kiểm camera điện thoại thật.
+E2E KB-02 đi từ tạo lô trên điện thoại, thêm nhiều ảnh, công bố, tải tem và mở đúng trang truy xuất. Bài kiểm tra riêng phần đọc đổi qua hai lô của cùng sản phẩm, so câu chuyện API/số mốc và kiểm ba lỗi lô. Tem CSS print đã kiểm trong Chromium; chưa kiểm bản in giấy hoặc camera điện thoại thật.
 
 [Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) cho nhà vườn tạo lô, ghi mốc có 1–10 ảnh qua multipart, sửa hoặc xóa mốc trong lô còn ghi được, công bố và đóng. Khi mạng gián đoạn, biểu mẫu giữ khóa gửi để máy chủ nhận ra thao tác lặp. Tem dùng mã lô và QR PNG máy chủ sinh; có tải tệp, in và mở trang truy xuất. E2E ở 390 px đã tạo lô, thêm hai ảnh, công bố, tải và mở trang lô. Chưa thử quét bằng camera điện thoại thật.
 
-[Quản lý lô](../../apps/web/src/features/traceability/admin.tsx) tìm theo tên/mã và lọc trạng thái, có liên kết truy xuất từng lô. BQL thu hồi lô đã công bố hoặc đã đóng với lý do, xem lý do và khôi phục lô đã thu hồi. Quyền xử lý theo QĐ-13. E2E dùng lô riêng để không thu hồi lô của trang chủ.
+[Quản lý lô](../../apps/web/src/features/traceability/admin.tsx) gọi `GET /api/admin/batches`, tìm theo tên/mã và lọc các trạng thái hiện có, gồm cả lô bị thu hồi. Mỗi dòng liên kết đến `/lo/:code`. BQL thu hồi lô đã công bố/đóng qua `POST /api/admin/batches/:id/revoke` với lý do bắt buộc; lý do do API trả về được hiển thị và lô được khôi phục qua `POST /api/admin/batches/:id/restore`. Dùng API hiện có theo SRS §4, §7.4 và QĐ-13; không có tính năng hay hàng đợi báo cáo lô. E2E dùng lô riêng để không thu hồi lô trên trang chủ.
 
 ## Backend
 
@@ -44,7 +44,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. QR vẫn mã hóa đường dẫn `/lo/:code` theo thiết kế. Frontend đã có trang đó và tra cứu; tem công khai đã có nhưng tạo lô ở UI quản lý còn chờ nên chưa hoàn thành luồng tạo → in → quét. Chưa kiểm tra camera điện thoại thật.
+Chưa kiểm tra bản in giấy hoặc quét QR bằng camera điện thoại thật. Lần rà local không ghi dữ liệu production; việc nạp lại demo production chờ phê duyệt riêng.
 
 ## Nhật ký minh họa có ảnh theo công đoạn
 
@@ -52,7 +52,7 @@ Bộ mở rộng bổ sung mốc cho các lô seed, giữ UUID và mã QR. Lô m
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
-Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục riêng của tính năng vẫn chờ lát thiết kế tương ứng trong [brief](../frontend-redesign.md).
+Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Trang truy xuất và quản lý lô theo nhận diện đã duyệt ở [brief](../frontend-redesign.md), giữ tem tròn và đường dẫn QR theo mã lô.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
 

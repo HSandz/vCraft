@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend, màn hình khách mua và chào giá nhà vườn đã triển khai** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Nháp yêu cầu chưa đầy đủ, gửi chung/chỉ định, chào giá kín, trạng thái theo thời gian, đóng nhận, điều phối và kiểm soát đồng thời. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend và màn hình yêu cầu/chào giá cho ba vai trò đã triển khai** (BUY-02, QUO-01, QUO-02, QUO-03; [SRS](../srs.md)). Bao gồm nháp, gửi chung/chỉ định, chào giá kín, điều phối, sáu trạng thái và kiểm soát đồng thời.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -45,8 +45,8 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Nghiệm thu liên vai trò hoàn tất sau khi có các màn hình nhà vườn và BQL. HTTPS và môi trường triển khai chưa chốt. Chưa có gia hạn hạn nhận chào giá (Tùy chọn). Quét hết hạn khi truy cập, không có tác vụ nền; TC-08 chưa có kiểm thử song song riêng. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
+KB-03 và KB-04 đã đi qua UI giữa khách mua, nhà vườn và BQL; kiểm đồng thời còn được bao phủ bởi bộ integration, không có E2E riêng cho TC-08. HTTPS và môi trường triển khai chưa được kiểm trong lượt local. Chưa có gia hạn hạn nhận chào giá (Tùy chọn); quét hết hạn chạy khi truy cập, không có tác vụ nền. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
 
 ## Dữ liệu demo bổ sung
 
-Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện tình huống theo tiêu đề demo để không tạo trùng; không sửa các yêu cầu đang có. Đây là dữ liệu API, màn hình nghiệp vụ vẫn chờ duyệt nhận diện. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện tình huống theo tiêu đề demo để không tạo trùng; không sửa các yêu cầu đang có. Các màn hình nghiệp vụ hiện đã triển khai; cách nạp dữ liệu phát triển và giới hạn production ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).

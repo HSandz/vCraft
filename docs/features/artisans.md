@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và màn hình hồ sơ nhà vườn đã triển khai** (ART-01, ADM-01; [SRS](../srs.md)). Đăng ký nhà vườn kèm ảnh minh chứng riêng tư, duyệt/từ chối/nộp lại, hồ sơ công khai và chứng nhận. Bằng chứng frontend chỉ dùng bộ kiểm tra hiện tại, không dùng kết quả của giao diện đã reset.
+**Backend và giao diện hồ sơ theo vai trò đã triển khai** (ART-01, ADM-01; [SRS](../srs.md)). Bao gồm đăng ký có minh chứng riêng tư, sửa/nộp lại hồ sơ, thông tin công khai, chứng nhận, vị trí/lịch tham quan và BQL duyệt/từ chối/xác minh.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -16,7 +16,7 @@ Nhà vườn gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh tr�
 
 Đăng ký hộ mới ở `/dang-ky/nha-vuon` dùng form trong [auth](auth.md): kiểm tra client, thêm/bỏ nhiều ảnh, gửi multipart `files` và tiến trình thật. Dữ liệu lỗi 422 giữ nguyên; gửi cần xác nhận vì hồ sơ và minh chứng sẽ chuyển đến BQL.
 
-KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim từ “Xem trên bản đồ”. Kiểm tra ảnh ba kích thước bổ sung cho bằng chứng responsive; chưa thay thế nghiệm thu người dùng hoặc KB-05 đầy đủ.
+KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim từ “Xem trên bản đồ”. KB-05 E2E đi từ đăng ký hộ qua BQL từ chối có lý do, nhà vườn nộp lại, BQL duyệt và mở hồ sơ trên bản đồ. Trạng thái tải/rỗng/lỗi/thành công được trình bày riêng cho các truy vấn hồ sơ và danh sách.
 
 [Hồ sơ nhà vườn](../../apps/web/src/features/artisans/manage.tsx) lấy trạng thái, lý do duyệt và danh sách mục còn thiếu từ `GET /api/artisans/me`. Hộ chưa duyệt sửa phần đăng ký và minh chứng. Hộ bị từ chối có thể nộp lại sau khi lưu. Khi hoạt động, hộ sửa thông tin công khai, ảnh, chứng nhận, tọa độ và lịch tham quan theo từng biểu mẫu chuyên biệt. Máy chủ tính lại điều kiện mở hồ sơ khi lưu; frontend tải lại từ cùng API.
 
@@ -44,7 +44,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend phần công khai/xác thực đã có; nghiệm thu người dùng và các luồng quản lý đầy đủ còn chờ. HTTPS và môi trường triển khai chưa chốt. Chưa có BQL tạo trực tiếp nhà vườn (Nên). Chứng nhận có API xác minh, chưa có giao diện.
+Chưa có BQL tạo trực tiếp nhà vườn (Nên). Kiểm thử production/HTTPS không thuộc lượt này. Backend vẫn là nguồn quyết định hồ sơ đủ điều kiện công khai; UI không tự cấp quyền bằng trạng thái trình duyệt.
 
 ## Hồ sơ minh họa bổ sung
 
@@ -72,7 +72,7 @@ Hồng Sớm Cô Liên dùng ảnh hoa hồng sẵn có làm bìa thay cho ảnh
 
 Danh sách dùng chung thanh tìm và chip loại hoa với danh mục. Thẻ dùng ảnh luống và avatar từ hồ sơ, cả hai tải thumb, cùng địa chỉ và trạng thái có biểu tượng và chữ. Bộ lọc tiếp tục ánh xạ `tim/phan-loai/trang` sang `q/category/page` của API nhà vườn.
 
-[Chi tiết](../../apps/web/src/features/artisans/pages.tsx) dùng ảnh vườn đầu tiên cho phần mở đầu. Nếu đoạn đầu câu chuyện là một câu trích có dấu ngoặc kép, giao diện tách đoạn đó ra để đọc trước phần còn lại. Khung tham quan hiển thị trạng thái theo giờ Việt Nam, giờ hôm nay, lịch tuần, trải nghiệm, phí, số điện thoại công khai và liên kết tới ghim khi có tọa độ. Lưới hoa dùng `GET /api/products?artisan=…` với phân trang và nhãn mùa theo TK-16. Mục “Lứa đang theo dõi” chưa triển khai vì `GET /api/artisans/:slug` không trả lô.
+[Chi tiết](../../apps/web/src/features/artisans/pages.tsx) dùng ảnh vườn đầu tiên cho phần mở đầu. Nếu đoạn đầu câu chuyện là một câu trích có dấu ngoặc kép, giao diện tách đoạn đó ra để đọc trước phần còn lại. Khung tham quan hiển thị trạng thái theo giờ Việt Nam, giờ hôm nay, lịch tuần, trải nghiệm, phí, số điện thoại công khai và liên kết tới ghim khi có tọa độ. Lưới hoa dùng `GET /api/products?artisan=…` với phân trang và nhãn mùa theo TK-16. SRS không yêu cầu danh sách lô đang theo dõi trên hồ sơ công khai; API chi tiết nhà vườn cũng không trả danh sách lô, nên giao diện không tự ghép thêm dữ liệu và vòng này không thay endpoint.
 
 Tiêu đề thẻ trình duyệt là “Nhà vườn” ở danh sách và tên vườn từ API ở hồ sơ.
 
