@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Link, NavLink } from 'react-router';
 import { roleHome, roleLabel, type User } from '../features/auth/api';
+import { Icon } from './icons';
 import styles from './chrome.module.css';
 import { BrandImage } from './brand-image';
 
@@ -56,7 +57,7 @@ export function MobileMenu() {
         aria-controls="mobile-menu"
         onClick={() => dialog.current?.showModal()}
       >
-        Menu <span aria-hidden="true">☰</span>
+        Menu <Icon name="menu" />
       </button>
       <dialog
         ref={dialog}

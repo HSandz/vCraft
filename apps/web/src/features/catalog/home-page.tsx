@@ -17,6 +17,7 @@ import { money, unitName } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { useHeroHeader } from '../../lib/header-mode';
+import { useMinWidth } from '../../lib/media-query';
 import styles from './home.module.css';
 
 export function HomePage() {
@@ -224,12 +225,17 @@ function HomeContent({ home }: { home: Home }) {
   );
 }
 function FlowerInfo({ product: p }: { product: Product }) {
+  const showArtisanLink = useMinWidth(768);
   return (
     <div className={styles.flowerInfo}>
       <h3>
         <Link to={`/hoa/${p.slug}`}>{keepUnits(p.name)}</Link>
       </h3>
-      <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
+      {showArtisanLink ? (
+        <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
+      ) : (
+        <span className={styles.artisanName}>{p.artisan.name}</span>
+      )}
       <p className={styles.cardPrice}>
         {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
       </p>

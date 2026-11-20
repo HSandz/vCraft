@@ -49,6 +49,7 @@
   position: relative;
   isolation: isolate;
   min-height: clamp(22rem, 44vw, 37rem);
+  padding-top: var(--header-h);
   align-items: end;
   background: var(--dusk);
   margin-bottom: clamp(2rem, 5vw, 4.5rem);
@@ -58,6 +59,17 @@
   inset: 0;
   z-index: -2;
 }
+.heroPhoto picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.heroPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+}
 .hero::before {
   content: '';
   position: absolute;
@@ -65,14 +77,15 @@
   z-index: -1;
   background: linear-gradient(
     0deg,
-    var(--dusk),
-    color-mix(in srgb, var(--dusk) 80%, transparent) 25%,
-    transparent 80%
+    var(--dusk) 0%,
+    rgb(34 26 56 / 0.84) 28%,
+    rgb(34 26 56 / 0.36) 68%,
+    rgb(34 26 56 / 0.14) 100%
   );
 }
 .heroTitle {
   width: 100%;
-  padding-block: 3rem 2rem;
+  padding-block: 1.75rem 1.75rem;
   color: var(--paper);
 }
 .heroTitle h1 {
@@ -111,9 +124,19 @@
   display: none;
 }
 .photos a {
+  display: block;
   aspect-ratio: 4 / 5;
   border-radius: var(--radius-card);
   overflow: hidden;
+}
+.photos[data-count='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.photos[data-count='1'] a,
+.photos[data-count='3'] a:first-child,
+.photos[data-count='5'] a:first-child {
+  grid-column: 1 / -1;
+  aspect-ratio: 3 / 2;
 }
 .photos a + a {
   border-radius: var(--radius-card);
@@ -196,5 +219,8 @@
   .gardens,
   .content {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .photos {
+    gap: 0.75rem;
   }
 }

@@ -157,10 +157,10 @@
   overflow-wrap: anywhere;
 }
 .notice {
-  padding: 1rem 1.2rem;
-  background: var(--mist);
-  border-radius: var(--radius-control);
+  padding: 0.85rem 0 0;
+  border-top: 1px solid var(--line);
   font-size: max(14px, 0.85rem);
+  color: var(--muted);
   margin: 1rem 0;
 }
 .noMargin {
@@ -286,14 +286,21 @@
 .categoryChips {
   grid-area: chips;
   display: flex;
-  overflow: auto hidden;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 5px 16px 7px 5px;
-  mask-image: linear-gradient(to right, black 0, black calc(100% - 14px), transparent);
-  scrollbar-width: thin;
+  padding: 4px 0;
 }
-.categoryChips button {
-  flex: none;
+@media (max-width: 1023px) {
+  .categoryChips {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    padding: 5px 28px 7px 5px;
+    mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent);
+    scrollbar-width: thin;
+  }
+  .categoryChips button {
+    flex: none;
+  }
 }
 .filterFields {
   display: grid;
@@ -376,9 +383,24 @@
   border-block-end-color: var(--night);
   background: var(--mist);
 }
-@media (min-width: 1200px) {
-  .still picture {
-    right: 12%;
+@media (min-width: 768px) {
+  .singleBatch {
+    display: grid;
+    grid-template-columns: minmax(10.5rem, 13rem) minmax(0, 1fr);
+    gap: 2rem;
+    align-items: start;
+  }
+  .singleBatch .batchTabs {
+    overflow: visible;
+    padding: 0;
+    margin-inline: 0;
+  }
+  .singleBatch .batchTabs button {
+    flex: 1 1 auto;
+    width: 100%;
+  }
+  .singleBatch [role='tabpanel'] > div {
+    padding-top: 0;
   }
 }
 

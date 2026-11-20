@@ -210,7 +210,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
       <section className={styles.batchSection}>
         <h2 id="batch-heading">Nhật ký lứa hoa</h2>
         {batchCode ? (
-          <>
+          <div className={p.batches.length === 1 ? styles.singleBatch : undefined}>
             <div className={styles.batchTabs} role="tablist" aria-labelledby="batch-heading">
               {p.batches.map((batch, index) => (
                 <button
@@ -241,7 +241,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 {batch.code === batchCode && <BatchJournal code={batch.code} />}
               </div>
             ))}
-          </>
+          </div>
         ) : (
           <Empty title="Chưa có lô công khai">Hãy quay lại khi nhà vườn công bố lứa hoa mới.</Empty>
         )}

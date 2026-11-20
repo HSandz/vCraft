@@ -8,6 +8,7 @@ import { SearchField, Select } from '../../components/controls';
 import { Icon } from '../../components/icons';
 import { date, money, unitName } from '../../lib/format';
 import { apiFetch } from '../../lib/api';
+import { useMinWidth } from '../../lib/media-query';
 import { keepUnits } from '../../lib/text';
 import type { Page } from '../../lib/types';
 import { getCategories, type Product } from './api';
@@ -25,6 +26,7 @@ export function ProductCard({
   priority?: boolean;
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
+  const showArtisanLink = useMinWidth(768);
   const inSeason = seasonMonths?.includes(Number(vnToday().slice(5, 7)));
   return (
     <article className={styles.productCard}>
@@ -44,9 +46,13 @@ export function ProductCard({
       <Heading>
         <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
       </Heading>
-      <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
-        {product.artisan.name}
-      </Link>
+      {showArtisanLink ? (
+        <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
+          {product.artisan.name}
+        </Link>
+      ) : (
+        <span className={styles.artisanLink}>{product.artisan.name}</span>
+      )}
       <p className={styles.cardPrice}>
         {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
       </p>

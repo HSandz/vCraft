@@ -86,7 +86,7 @@ export function BatchJournal({ code }: { code: string }) {
             ))}
           </ol>
           <h3>Mốc gần nhất</h3>
-          <ol className={styles.recent}>
+          <ol className={styles.recent} data-count={recent.length}>
             {recent.map((milestone) => (
               <li key={milestone.id}>
                 {milestone.images[0] && (

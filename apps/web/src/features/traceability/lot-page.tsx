@@ -372,9 +372,9 @@ function Farmer({ trace: t }: { trace: Trace }) {
         {query.data?.generations && <p>{query.data.generations} thế hệ giữ nghề</p>}
         {query.isError && <ErrorState error={query.error} retry={() => void query.refetch()} />}
         {slug && (
-          <ActionLink to={`/nha-vuon/${slug}`} quiet>
+          <Link className={styles.farmerLink} to={`/nha-vuon/${slug}`}>
             Ghé thăm nhà vườn
-          </ActionLink>
+          </Link>
         )}
       </div>
     </section>

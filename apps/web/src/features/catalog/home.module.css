@@ -258,7 +258,7 @@
 .flowerInfo h3 a {
   text-decoration: none;
 }
-.flowerInfo > a {
+.flowerInfo > :is(a, .artisanName) {
   display: block;
   color: var(--muted);
   font-size: 14px;

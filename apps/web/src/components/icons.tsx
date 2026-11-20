@@ -44,6 +44,18 @@ const paths = {
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   arrowLeft: <path d="M19 12H5m6-6-6 6 6 6" />,
   scrollDown: <path d="M12 4v13m-5-5 5 5 5-5" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  flower: (
+    <>
+      <circle cx="12" cy="12" r="2" />
+      <circle cx="12" cy="6.5" r="2.2" />
+      <circle cx="16.8" cy="9.2" r="2.2" />
+      <circle cx="16.8" cy="14.8" r="2.2" />
+      <circle cx="12" cy="17.5" r="2.2" />
+      <circle cx="7.2" cy="14.8" r="2.2" />
+      <circle cx="7.2" cy="9.2" r="2.2" />
+    </>
+  ),
   cutStem: (
     <path d="m5 21 8-11m-4 7c-.5-3-2-4-4-4 0 3 1.5 4.5 4 4Zm1-1c3-1 5-.5 6 1-2 2-4 2-6-1Zm2-5c-2-2-1.5-5 1-6 .7-2 3.5-2 4.6-.5 2 .2 3 2.3 2.1 4-.9 2-3.4 2.8-6.7 1.5m-5 8-2-1m2 1 1 3" />
   ),
