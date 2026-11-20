@@ -18,6 +18,7 @@ Trạng thái: **đã hoàn tất bước 1–3 tại checkpoint sau lát 3** (D
 10. [Không làm trong đợt này](#10-không-làm-trong-đợt-này)
 11. [Vòng sửa 3](#vòng-sửa-3-18112026)
 12. [Vòng sửa 4](#vòng-sửa-4-18112026)
+13. [Vòng sửa 5](#vòng-sửa-5-20112026)
 
 ## 1. Kết quả rà soát
 
@@ -409,3 +410,109 @@ Lint, typecheck, 35 unit, 57 integration, 53 Playwright và kiểm tra repo đ�
   Kiểm thử đổi quy tắc do quyết định TK: `signature.spec` (a) h1 trang lô không còn là tên lô đầy đủ mà là loài và giống, kiểm thêm dòng phụ lứa và dòng “Quy cách” (TK-27); (b) nhóm “Sắp vào mùa” trên điện thoại chỉ hiện khi có loài sắp vào mùa và không còn câu đệm (bước 4); (c) thước ngày dính ngay dưới header đã thu gọn thay vì ở mép trên khung nhìn, và sau nhật ký thước trôi lên dưới đáy header (TK-29).
   Hạn chế: người đã đăng nhập luôn thấy header đặc kèm dải “Không gian cá nhân” trong luồng, nên đáy hero trang chủ của họ nằm dưới đáy khung nhìn một đoạn bằng chiều cao phần đệm và dải đó (TK-23 chỉ được kiểm ở khách chưa đăng nhập); menu di động không đổi.
 - Bước 5 — Rà cuối. Sửa lỗi có từ trước: hồ sơ nhà vườn hiện nguyên đoạn mã `/^\d+$/.test(a.phone) ? …` thay vì số điện thoại (JSX bị dán thành chữ). Ảnh chụp 17 màn hình công khai, đăng nhập, đăng ký, lỗi lô và 404 ở 390, 768, 1.280 và 1.440 px tại `/tmp/vbloom-redesign/round-4/final/`, đã xem. Lighthouse 13.6.0 mobile trên bản cuối (báo cáo JSON ở `/tmp/vbloom-redesign/round-4/lighthouse/`): trang chủ LCP 0,9 s, điểm 81; danh mục LCP 3,5 s, điểm 82; trang lô LCP 3,9 s, điểm 71, CLS 0,097; hỗ trợ tiếp cận 100 cả ba trang. Mục tiêu LCP dưới 2,5 s còn chưa đạt ở danh mục và trang lô. Chưa chạy lượt axe riêng trên 16 trang (không có `axe-core` trong repo); phần hỗ trợ tiếp cận dựa vào điểm Lighthouse 100, kiểm bàn phím, giảm chuyển động và in trong E2E.
+
+## Vòng sửa 5 (20/11/2026)
+
+> **Trạng thái: đã duyệt TK-30…TK-35, đang triển khai.** Các quyết định đã ghi vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom). Không nạp lại dữ liệu production (Neon) khi chưa có đồng ý riêng của người dùng.
+
+Mục tiêu: bỏ những khối trông như bảng điều khiển hoặc mẫu dựng sẵn, sửa lỗi dữ liệu đang làm mất tin cậy trên production và gỡ các lỗi bố cục còn lại. Không đổi hướng nhận diện.
+
+**Giữ nguyên:** “Tây Tựu sau hoàng hôn”, bảng màu, Fraunces + Be Vietnam Pro, hero đêm và hiệu ứng đèn khi tải (§4.6 kế hoạch gốc), tem lô và thẻ giá kraft, bo góc TK-21 (8 px điều khiển, 12 px thẻ và ảnh), header TK-29, khẩu hiệu “Tinh hoa làng nghề, muôn phương lan tỏa” ở footer (bắt buộc theo QT-UI-02 của [SRS](srs.md)). Không thêm hiệu ứng xuất hiện khi cuộn.
+
+### Kết quả rà (bản `1a0ee4c`, 20/11/2026)
+
+Nguồn: hai lượt rà độc lập; ảnh chụp 12 trang công khai ở 1.440 × 900 và 390 × 844 trên `localhost:5173` và `https://vbloom.shop`; đối chiếu `GET /api/home` và `GET /api/map/artisans` ở cả hai nơi. Production và bản cục bộ có giao diện giống nhau nhưng dữ liệu khác (production 140 sản phẩm, 158 lô; cục bộ 142 và 166).
+
+**A. Dữ liệu và câu chữ sai (đã xác minh)**
+
+| # | Quan sát | Nguyên nhân |
+| --- | --- | --- |
+| V5-1 | Production: cả 8 sản phẩm “Sắc hoa tháng 11” đều của Vườn cúc Ông Lâm; 3 ảnh bìa trùng từng byte. Bản cục bộ trông ổn chỉ vì thứ tự `createdAt` của seed khác. | Truy vấn trang chủ ở [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts) lấy 60 sản phẩm mới nhất rồi cắt 8 sản phẩm đúng mùa, không trải theo nhà vườn, loại hoa hay ảnh. |
+| V5-2 | Tên và ảnh không khớp: “Cúc chi hồng bó 15 cành” dùng ảnh bó cúc vàng; thược dược cam, hồng phấn, trắng cùng một ảnh thược dược đỏ; ở `/nha-vuon/lay-on-gia-bao` ba sản phẩm bó dùng chung một ảnh. | Ánh xạ ảnh theo dạng sản phẩm trong seed ([enrich.ts](../apps/api/src/database/seed/enrich.ts), [generated-assets.ts](../apps/api/src/database/seed/generated-assets.ts)), cần lần lại từng loài và màu. |
+| V5-3 | Vườn tạm ngưng hiện “Tạm ngưng đón khách — mở lại 25/11/2026” ngay trên “Hôm nay 06:00–16:00” (bản đồ và trang nhà vườn). | `visitStatus` ở [visit-status.ts](../apps/api/src/modules/village-map/visit-status.ts) vẫn trả `todayHours` khi `visitPaused`. |
+| V5-4 | Hero trang lô nói “Lứa này đang lớn…” ngay trên “Sắp thu hoạch, dự kiến 20/11/2026”. | `lotLeadSentence` ở [lot-phase.ts](../apps/web/src/features/traceability/lot-phase.ts) không dùng ngưỡng 14 ngày như `lotPhase`. |
+
+**B. Lỗi bố cục**
+
+| # | Quan sát | Nguyên nhân |
+| --- | --- | --- |
+| V5-5 | Trang lô ở 390 px: tem nằm dưới header, đè chữ “vBloom”. | [lot.module.css](../apps/web/src/features/traceability/lot.module.css) khai báo `padding-block` hai lần trong `@media (max-width: 767px)`; giá trị sau (24 px) thấp hơn header. |
+| V5-6 | Hero trang nhà vườn: khối tím đặc cắt ngang ảnh, ảnh lộ ra hai bên lề 24 px; một dải nền mảnh giữa header và ảnh. | `data-theme="dark"` đặt ở `.heroTitle` thay vì `.hero` ([artisans/pages.tsx](../apps/web/src/features/artisans/pages.tsx)), nên nhận nền `--dusk` đặc từ [style.css](../apps/web/src/style.css). |
+| V5-7 | Dải ảnh loại hoa ở `/hoa` (≥ 1.200 px) để một vệt tím phẳng bên phải. | `.still picture { right: 12% }` ở [catalog.module.css](../apps/web/src/features/catalog/catalog.module.css). |
+| V5-8 | Hàng nút loại hoa ở `/hoa` và `/nha-vuon` (1.440 px) cắt chữ “La…” sát nút “Lọc”, không có dấu hiệu cuộn được. | Hàng cuộn ngang không có mép mờ hay nút cuộn. |
+| V5-9 | Trang nhà vườn: 5 ảnh trong lưới 2 cột để ảnh thứ năm lẻ cạnh một khoảng trống lớn. | Lưới cố định 2 cột. |
+| V5-10 | Trang sản phẩm, mục nhật ký: một thẻ tem và hai mốc, khoảng 60% bề ngang trống. | Bố cục dành cho nhiều lứa, nhiều mốc. |
+| V5-11 | Lệch lề khoảng 20 px: “Ghé thăm nhà vườn” (trang lô), ghi chú giá (trang sản phẩm). | Liên kết/đoạn có `padding-inline` riêng. |
+| V5-12 | Menu giữa header dịch khoảng 65 px ở `/dang-nhap`, `/dang-ky` vì nút đăng nhập bị ẩn. | Bố cục căn giữa phụ thuộc phần tử bên phải. |
+| V5-13 | Điện thoại: tên nhà vườn trên thẻ sản phẩm là liên kết cao 23 px, sát liên kết thẻ (25 chỗ trên `/hoa`). | Hai đích bấm chồng sát. |
+| V5-14 | Nhỏ: công tắc “Chỉ hiện vườn đang mở cửa” khi tắt trông như bị vô hiệu; “trồng.” lẻ dòng ở trang đăng nhập; “Trang sau →” xuống dòng riêng ở 390 px; ký tự thô “☰” ([chrome.tsx](../apps/web/src/components/chrome.tsx)) và “✿” ([ui.tsx](../apps/web/src/components/ui.tsx)) thay vì bộ icon SVG; tem nhỏ 96 px có thể chạm vòng trong ở 390 px (cần xác minh). | — |
+
+**C. Nét “mẫu dựng sẵn”**
+
+| # | Quan sát |
+| --- | --- |
+| V5-15 | “Tuần này ở Tây Tựu”: ba thẻ viền 1 px, mỗi thẻ một ô icon màu pastel cạnh một số lớn: kiểu thẻ KPI của bảng điều khiển. |
+| V5-16 | “Lịch mùa hoa” trên trang chủ: biểu đồ thanh 11 màu, chú giải màu tím không khớp hàng nào ngoài một hàng, cột tháng ghi “Hôm nay”, trục bắt đầu tháng 9 không giải thích. Tháng 11 có 10/11 hàng đang mùa nên bảng gần một màn hình mà ít thông tin, và trùng ý với “Sắc hoa tháng 11” ngay dưới. |
+| V5-17 | Trang sản phẩm: lưới 12 ô tháng góc vuông 0 px (lệch TK-21), số tháng gạch chân dù không bấm được. Thẻ danh mục: nhãn “Đang mùa” trên khoảng 80% ảnh tháng 11, thành nhiễu. |
+| V5-18 | Tin: “Cần biết tuần này” lặp mẫu thẻ có ô icon; mỗi tin xếp hai lớp pill màu (chuyên mục + trạng thái); hộp thời gian áp dụng ở trang chi tiết có viền trái 4 px kiểu callout. |
+| V5-19 | Câu chữ lặp: “lứa hoa” ở sáu tiêu đề; “Hẹn…” mở đầu ba tiêu đề (“Hẹn gặp giữa làng hoa”, “Hẹn bạn giữa mùa hoa”, “Hẹn một buổi ghé vườn”); “giữ mùa hoa” hai lần. Trang tiện ích (bản đồ, tra cứu) cũng dùng giọng thơ. |
+| V5-20 | Trang lô: nhật ký xếp ảnh trái/phải xen kẽ; nhãn thước ngày cắt “…”; ngày bắt đầu và ngày thu xuất hiện ba lần (hero, đoạn câu chuyện, bảng thông tin). |
+| V5-21 | Khoảng 30 khai báo `font-size` khác nhau, nhiều giá trị `max(14px, 0.7x rem)` cùng ra 14 px; chưa có token cỡ chữ dù §4.2 đã định thang. |
+
+### Quyết định cần duyệt
+
+| Mã | Đề xuất | Thay thế |
+| --- | --- | --- |
+| TK-30 | **Thay “Tuần này ở Tây Tựu” và lịch mùa bằng khối “Tháng 11 ở Tây Tựu”.** (1) Một câu Fraunces cỡ h2 chứa số liệu, mỗi số là liên kết như hiện nay: “Tháng 11, 57 lứa còn trên luống, 21 lứa sắp cắt trong hai tuần tới và 47 lứa vừa rời vườn.” Không thẻ, không ô icon. (2) Ba cột chữ “Đang rộ”, “Sắp hết mùa”, “Sắp vào mùa”: tên loại hoa (liên kết `/hoa?loai=`), số sản phẩm và khoảng mùa (“Th.10–Th.3”); cột rỗng thì ẩn; bỏ “Hoa khác” vì không phải một loài. Một ảnh tĩnh loài (đã có `*-still` trong `assets/brand`) cạnh cột “Đang rộ”. (3) Bỏ bảng 12 tháng khỏi trang chủ. Chỉ dùng `fieldStatus` và `seasonCalendar` sẵn có, không đổi API. | (b) Giữ bảng nhưng một màu, sửa chú giải, đổi “Hôm nay” thành “Tháng 11”, thêm nhãn tháng trên điện thoại. (c) Bỏ cả hai khối. |
+| TK-31 | **Mùa trên trang sản phẩm và thẻ.** Lưới 12 ô thành một dòng “Mùa hoa: tháng 11 – tháng 4, đang vào mùa”. Thẻ danh mục bỏ nhãn “Đang mùa”; sản phẩm ngoài mùa có một dòng chữ nhỏ “Ngoài mùa” dưới giá, không pill. | Giữ nhãn “Đang mùa” nhưng chỉ khi bộ lọc không giới hạn theo mùa. |
+| TK-32 | **Tin và nhãn yên hơn.** Chuyên mục là chữ màu `--muted` cùng dòng ngày, bỏ pill màu. Hiệu lực là một dòng chữ (“Áp dụng đến 30/11”, “Từ 7:30 thứ Bảy 21/11”), màu `--leaf` khi đang áp dụng, không pill. “Cần biết tuần này” thành danh sách có đường kẻ trên nền `--mist`, không thẻ viền, không ô icon. Hộp thời gian ở trang chi tiết bỏ viền trái. | Giữ pill nhưng một tông duy nhất. |
+| TK-33 | **Câu chữ.** Giọng thơ chỉ ở hero, các mục trang chủ, câu chuyện lô và vườn; trang tiện ích gọi đúng tên việc. Đổi: `/ban-do` “Hẹn gặp giữa làng hoa” → “Bản đồ nhà vườn”; `/tra-cuu` “Theo dấu một lứa hoa” → “Tra cứu mã lô”; `/nha-vuon` “Những người giữ mùa hoa” → “Nhà vườn Tây Tựu”; cột phải trang nhà vườn “Hẹn một buổi ghé vườn” → “Giờ đón khách”; trang lô “Câu chuyện lứa hoa” → “Câu chuyện”, “Người trồng lứa hoa này” → “Người trồng”, “Giữ lại câu chuyện lứa hoa” → “Tem lô và mã QR”; trang sản phẩm “Nhật ký lứa hoa” → “Các lứa gần đây”. Bỏ ngày khỏi mẫu đoạn câu chuyện lô trong seed (ngày đã có ở bảng thông tin). | Chỉ đổi ba tiêu đề trang tiện ích. |
+| TK-34 | **Nhật ký trang lô một trục.** Cột trái hẹp “Ngày 19” (Fraunces) và ngày lịch; cột phải tiêu đề mốc, mô tả, ảnh ngang rộng tối đa khoảng 720 px. Giữ thước ngày dính và tem. Nhãn trên thước chỉ “Ngày N”, tên công đoạn ở dòng thứ hai được xuống dòng, không cắt “…”. | Giữ bố cục xen kẽ, chỉ sửa nhãn thước. |
+| TK-35 | **Thang cỡ chữ thành token** theo §4.2: `--text-sm` 14, `--text-base` 17/16, `--text-lg` 19/18, `--h3`, `--h2`, `--h1`, `--display`; thay các khai báo rời. Không đổi cảm nhận, chỉ hợp nhất. | Để nguyên. |
+
+### Sửa lỗi không cần quyết định
+
+Dữ liệu và backend:
+
+- **S-1 (V5-1)** Chọn “Sắc hoa tháng N” theo vòng: mỗi nhà vườn tối đa một sản phẩm, ưu tiên khác loại hoa, không trùng ảnh bìa; chỉ thiếu mới lấy thêm. Kiểm thử tích hợp với dữ liệu có một vườn chiếm đa số sản phẩm mới.
+- **S-2 (V5-2)** Rà ánh xạ ảnh seed theo loài và màu; sản phẩm không có ảnh đúng màu dùng ảnh đúng loài khác màu ít nhất có thể, không dùng ảnh loài khác. Kiểm thử: trong một nhà vườn không hai sản phẩm chung tệp ảnh bìa; từ màu trong tên khớp nhãn màu của ảnh trong `generated-assets`. Nạp lại seed trên CSDL phát triển.
+- **S-3 (V5-3)** `visitStatus` trả `todayHours: null` khi tạm ngưng; frontend không in dòng giờ. Kiểm thử đơn vị.
+- **S-4 (V5-4)** `lotLeadSentence` dùng cùng ngưỡng với `lotPhase`: còn hơn 14 ngày là “đang lớn”, 0–14 ngày là “sắp được cắt”. Kiểm thử đơn vị.
+
+Frontend:
+
+- **S-5 (V5-5)** Đệm trên của hero trang lô tính từ `--header-h`; E2E: tem không giao header ở 360, 390 và 768 px.
+- **S-6 (V5-6)** Chuyển `data-theme="dark"` lên `.hero` (hoặc bỏ nền khỏi `.heroTitle`) để lớp phủ chuyển màu hiện ra; bỏ lề 24 px và dải hở dưới header.
+- **S-7 (V5-7)** Ảnh dải loại hoa phủ hết khung.
+- **S-8 (V5-8)** Từ 1.024 px hàng nút loại hoa xuống dòng; dưới đó cuộn ngang có mép mờ.
+- **S-9 (V5-9)** Bố cục ảnh vườn theo số ảnh: 5 ảnh là một ảnh lớn và bốn ảnh nhỏ; 3 ảnh là một lớn và hai nhỏ.
+- **S-10 (V5-10)** Mục lứa trên trang sản phẩm: khi chỉ một lứa, tem và các mốc cùng một hàng, mốc chiếm phần còn lại.
+- **S-11 (V5-11)** Bỏ `padding-inline` riêng để liên kết và ghi chú thẳng lề cột.
+- **S-12 (V5-12)** Giữ chỗ nút đăng nhập (`visibility: hidden`) hoặc dùng lưới ba cột cố định cho header.
+- **S-13 (V5-13)** Trên điện thoại tên vườn trong thẻ là chữ thường (trang sản phẩm đã có liên kết vườn); từ 768 px giữ liên kết.
+- **S-14 (V5-14)** Công tắc khi tắt có viền và nút rõ; `text-wrap: balance` cho tiêu đề ảnh đăng nhập; “Trang sau” không ngắt dòng riêng; thay “☰”, “✿” bằng icon SVG chung; kiểm tem nhỏ ở 390 px và sửa nếu chạm vòng.
+
+### Thứ tự làm
+
+1. **Bước 0** — Người dùng duyệt TK-30…TK-35; ghi quyết định đã duyệt vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom).
+2. **Bước 1** — S-1…S-4 kèm kiểm thử. Không nạp production.
+3. **Bước 2** — S-5…S-14 kèm E2E cho S-5, S-8, S-12.
+4. **Bước 3** — TK-30 (trang chủ), TK-31 (sản phẩm, danh mục).
+5. **Bước 4** — TK-32 (tin), TK-33 (câu chữ), TK-34 (nhật ký lô).
+6. **Bước 5** — TK-35 sau cùng vì chạm nhiều tệp CSS.
+7. **Bước 6** — Rà cuối và cập nhật trang tính năng ([catalog](features/catalog.md), [traceability](features/traceability.md), [artisans](features/artisans.md), [village-map](features/village-map.md), [community](features/community.md) nếu có), [coverage](coverage.md) khi mức đáp ứng đổi. Nạp lại dữ liệu production chỉ khi người dùng đồng ý riêng (CSDL Neon đang chạy).
+
+### Kiểm tra và tiêu chí hoàn thành
+
+- `npm run check`, `npm run test:e2e`, `python scripts/check_repository.py` đều qua. Kiểm thử phải đổi vì tiêu đề hay bố cục mới (`signature.spec`, `header-hero.spec`, `environment.spec`, `news.spec`) ghi rõ lý do theo mã TK như các vòng trước.
+- Ảnh chụp các trang công khai, đăng nhập, lỗi lô và 404 ở 390, 768, 1.280 và 1.440 px, đã xem.
+- Trên production sau khi nạp lại (nếu được duyệt): “Sắc hoa tháng 11” có ít nhất 5 nhà vườn khác nhau và không ảnh trùng; không vườn tạm ngưng nào hiện giờ hôm nay.
+- Không còn thẻ ô icon, pill màu chuyên mục hay biểu đồ nhiều màu trên trang công khai. Không trang nào tràn ngang ở 320 px. Lighthouse hỗ trợ tiếp cận giữ 100 ở trang chủ, danh mục, trang lô.
+
+### Không làm trong vòng này
+
+Không đổi bảng màu, phông, bo góc, hero hay tem; không thêm thư viện; không thêm endpoint; không đổi nghiệp vụ báo giá, phân bổ hay quyền. Mục tiêu LCP dưới 2,5 s cho danh mục và trang lô (vòng 4) để vòng riêng.
+
+### Tiến độ
+
+- Bước 0 — Tạo nhánh `redesign/round-5` và ghi quyết định đã duyệt TK-30…TK-35 vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom).
