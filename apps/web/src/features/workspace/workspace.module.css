@@ -1,0 +1,121 @@
+.workspace {
+  margin-inline: calc(-1 * var(--gutter));
+  background: var(--mist);
+  padding: clamp(24px, 5vw, 64px) var(--gutter);
+  min-block-size: 60vh;
+  color: var(--ink);
+}
+.inner {
+  max-width: 1240px;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(168px, 0.24fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px clamp(20px, 4vw, 56px);
+}
+.heading {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 14px;
+}
+.heading p {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.heading h1 {
+  font-size: var(--h1);
+  margin: 0;
+}
+.navigation {
+  grid-row: 2;
+  display: grid;
+  gap: 4px;
+}
+.navigation a {
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.navigation a:hover,
+.navigation a[aria-current='page'] {
+  background: var(--paper);
+  color: var(--night);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.navigation a[aria-current='page'] {
+  font-weight: 600;
+}
+.content {
+  grid-column: 2;
+  min-width: 0;
+}
+.panel {
+  padding: clamp(16px, 4vw, 28px);
+  margin-block: 0 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.panel h2 {
+  margin-top: 0;
+}
+.panel form {
+  max-inline-size: 48rem;
+}
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.list > li {
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.list > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.list p {
+  margin-block: 4px;
+}
+.meta {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 12px;
+}
+@media (max-width: 767px) {
+  .inner {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .navigation {
+    display: flex;
+    overflow-x: auto;
+    max-inline-size: 100%;
+    padding: 4px;
+    gap: 6px;
+    border-block-end: 1px solid var(--line);
+  }
+  .navigation a {
+    flex: none;
+    white-space: nowrap;
+  }
+}

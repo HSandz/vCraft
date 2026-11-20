@@ -1,6 +1,6 @@
 # Kế hoạch vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm
 
-> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Bước 1 đã triển khai và qua kiểm thử tập trung. Rà giao diện toàn bộ ở bước 6.
+> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Bước 1 đã triển khai và qua kiểm thử tập trung. Bước 2 có header chung, trang đích, tổng quan, thông báo và cài đặt. E2E tập trung bước 2 qua 32 ca Chromium, gồm trang đích, menu tài khoản và hero ở 390/1.440 px. Rà giao diện toàn bộ ở bước 6.
 
 Ngày lập: 20/11/2026, sau khi vòng sửa 5 ([frontend-redesign-fixes](frontend-redesign-fixes.md#vòng-sửa-5-20112026)) lên `main` và `deploy/vbloom` (commit `9953319`).
 
