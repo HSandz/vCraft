@@ -46,7 +46,7 @@
 /* Dải "Cần biết tuần này": danh sách đường kẻ trên nền --mist, không thẻ viền, không ô icon. */
 .strip {
   margin: 0 0 clamp(2rem, 5vw, 3.5rem);
-  padding: 1.5rem clamp(1rem, 3vw, 2rem);
+  padding-block: 1.5rem;
   background: var(--mist);
   border-block: 1px solid var(--line);
 }

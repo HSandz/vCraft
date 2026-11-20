@@ -466,6 +466,14 @@
   .heroInner > span:first-child,
   .heroInner > div:first-child {
     --stamp-size: 144px;
+    --stamp-place-text: 14px;
+    --stamp-code-text: 13px;
+    --stamp-artisan-text: 11px;
+    --stamp-artisan-width: 92px;
+    font-size: 12px;
+    padding: 16px 10px;
+    gap: 2px;
+    line-height: 1.15;
   }
   .heroInner h1 {
     max-width: 18ch;

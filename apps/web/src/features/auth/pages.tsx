@@ -92,8 +92,9 @@ function AuthForm({ mode }: { mode: string }) {
     maxLength = 254,
   ) => {
     const Control = type === 'password' ? PasswordField : TextField;
+    const visibleHint = name === 'password' && errors[name]?.length ? undefined : hint;
     return (
-      <Field key={name} name={name} label={label} hint={hint} error={errors[name]}>
+      <Field key={name} name={name} label={label} hint={visibleHint} error={errors[name]}>
         <Control
           id={name}
           name={name}
@@ -104,8 +105,9 @@ function AuthForm({ mode }: { mode: string }) {
           value={values[name] ?? ''}
           aria-invalid={!!errors[name]}
           aria-describedby={
-            [hint && `${name}-hint`, errors[name] && `${name}-error`].filter(Boolean).join(' ') ||
-            undefined
+            [visibleHint && `${name}-hint`, errors[name] && `${name}-error`]
+              .filter(Boolean)
+              .join(' ') || undefined
           }
           onChange={(e) => {
             setValues({ ...values, [name]: e.target.value });

@@ -125,115 +125,121 @@
 .season {
   padding-top: 56px;
 }
-.seasonHeading {
-  font:
-    600 var(--text-sm)/1.4 'Be Vietnam Pro',
-    sans-serif;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  margin: 0 0 14px;
-}
 .seasonSummary {
   font:
     400 var(--h2)/1.38 'Fraunces',
     serif;
-  color: var(--ink);
-  max-width: 34ch;
-  margin: 0 0 36px;
+  max-width: 36ch;
+  margin: 12px 0 32px;
 }
 .seasonSummary a {
   color: var(--night);
-  text-decoration: underline;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.16em;
 }
-.seasonColumns {
+.monthPicker {
+  min-inline-size: 0;
+  border: 0;
+  margin: 0 0 28px;
+  padding: 0;
+}
+.monthPicker legend {
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.months {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 0.78fr);
-  gap: 32px 36px;
-  align-items: start;
-  border-top: 1px solid var(--line);
-  padding-top: 28px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
 }
-.seasonColumns[data-cols='2'] {
-  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.7fr);
+.month {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  color: var(--night);
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
-.seasonColumns[data-cols='3'] {
-  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(220px, 0.78fr);
+.month input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
 }
-.seasonColumn h3 {
-  font:
-    600 var(--text-sm)/1.4 'Be Vietnam Pro',
-    sans-serif;
+.month:has(input:checked),
+.month:hover {
+  background: var(--night);
+  color: var(--white);
+}
+.month:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+  z-index: 1;
+}
+.seasonAnnouncement {
+  margin: 0;
   color: var(--muted);
+  font-size: var(--text-sm);
+}
+.seasonGroup {
+  border-top: 1px solid var(--line);
+  margin-block: 12px 24px;
+  padding-top: 16px;
+}
+.seasonGroup h3 {
   margin: 0 0 12px;
 }
 .seasonList {
-  list-style: none;
-  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 20px;
   padding: 0;
+  margin: 0;
+  list-style: none;
 }
-.seasonList li {
-  border-bottom: 1px solid var(--line);
-}
-.seasonList li a {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 6px 14px;
-  min-height: 44px;
-  padding: 10px 0;
+.seasonList a {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-block-size: 44px;
   text-decoration: none;
-  color: var(--ink);
 }
-.seasonList li a:hover {
-  color: var(--night);
+.seasonList a:hover strong {
+  text-decoration: underline;
 }
-.seasonMeta {
-  font-size: var(--text-sm);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.seasonStill {
-  display: block;
-  aspect-ratio: 2 / 3;
-  max-width: 320px;
-  width: 100%;
-  justify-self: end;
-  border-radius: var(--radius-card);
+.seasonList picture {
+  aspect-ratio: 4 / 3;
   overflow: hidden;
-  background: var(--dusk);
+  border-radius: var(--radius-card);
+  margin-bottom: 4px;
 }
-.seasonStill picture {
+.seasonList img {
   display: block;
-  width: 100%;
-  height: 100%;
-}
-.seasonStill img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-@media (max-width: 1099px) {
-  .seasonColumns,
-  .seasonColumns[data-cols='3'] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .seasonStill {
-    justify-self: start;
+.seasonList span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+@media (max-width: 1023px) {
+  .seasonList {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 @media (max-width: 767px) {
-  .seasonColumns,
-  .seasonColumns[data-cols='2'],
-  .seasonColumns[data-cols='3'] {
-    grid-template-columns: 1fr;
-    gap: 24px;
+  .months {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .seasonStill {
-    max-width: 280px;
+  .seasonList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
 }
 .sectionHeading {
@@ -312,7 +318,7 @@
 .gardener {
   display: grid;
   grid-template-columns: 0.8fr 1fr;
-  align-items: center;
+  align-items: start;
   gap: clamp(32px, 8vw, 112px);
   margin-block: var(--space-9);
 }
@@ -628,10 +634,6 @@
 .cardPrice {
   margin-block: 4px 0;
   font-weight: 600;
-}
-.gardenerExtra {
-  margin-block: 16px;
-  max-width: 340px;
 }
 
 .scrollCue {

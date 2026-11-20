@@ -14,7 +14,6 @@ export interface SeasonEntry {
   slug: string;
   name: string;
   productCount: number;
-  months: number[];
   range: string;
 }
 
@@ -57,15 +56,13 @@ export function formatProductSeason(months: number[], currentMonth: number): str
   return `${runs.join(', ')}, ${state}`;
 }
 
-/**
- * TK-30: chia các loại hoa (trừ "hoa-khac") thành tối đa ba nhóm "Đang rộ", "Sắp hết mùa",
- * "Sắp vào mùa" cho tháng hiện tại; ẩn cột rỗng.
- */
+/** TK-39: xếp loài đang có mùa theo đầu, giữa hoặc cuối vụ trong tháng được chọn. */
 export function classifySeasons(
   calendar: Home['seasonCalendar'],
   categories: Category[],
   month: number,
 ): SeasonColumn[] {
+  const previous = prevMonth(month);
   const next = nextMonth(month);
   const counts = new Map(categories.map((cat) => [cat.slug, cat.productCount ?? 0]));
   const peak: SeasonEntry[] = [];
@@ -73,40 +70,23 @@ export function classifySeasons(
   const coming: SeasonEntry[] = [];
 
   for (const entry of calendar) {
-    if (entry.slug === 'hoa-khac' || entry.months.length === 0) continue;
+    if (entry.slug === 'hoa-khac' || !entry.months.includes(month)) continue;
     const item: SeasonEntry = {
       slug: entry.slug,
       name: entry.name,
       productCount: counts.get(entry.slug) ?? 0,
-      months: entry.months,
       range: formatSeasonShort(entry.months),
     };
-    const inNow = entry.months.includes(month);
-    const inNext = entry.months.includes(next);
-    if (inNow && inNext) peak.push(item);
-    else if (inNow) ending.push(item);
-    else if (inNext) coming.push(item);
+    if (!entry.months.includes(next)) ending.push(item);
+    else if (!entry.months.includes(previous)) coming.push(item);
+    else peak.push(item);
   }
 
   return (
     [
       { id: 'peak', label: 'Đang rộ', items: peak },
-      { id: 'ending', label: 'Sắp hết mùa', items: ending },
-      { id: 'coming', label: 'Sắp vào mùa', items: coming },
+      { id: 'coming', label: 'Bắt đầu vào mùa', items: coming },
+      { id: 'ending', label: 'Cuối mùa', items: ending },
     ] as SeasonColumn[]
   ).filter((col) => col.items.length > 0);
-}
-
-/** Chọn một ảnh tĩnh `*-still` cạnh cột Đang rộ, tránh trùng ảnh nổi bật ngay phía dưới. */
-export function pickSeasonStill(
-  columns: SeasonColumn[],
-  excludeSlug: string | undefined | null,
-  hasStill: (name: string) => boolean,
-): SeasonEntry | null {
-  const pool = columns.flatMap((col) => col.items);
-  return (
-    pool.find((item) => item.slug !== excludeSlug && hasStill(`${item.slug}-still`)) ??
-    pool.find((item) => hasStill(`${item.slug}-still`)) ??
-    null
-  );
 }

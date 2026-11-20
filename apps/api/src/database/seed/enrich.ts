@@ -28,7 +28,7 @@ import {
   STAGE_NOTES,
   GARDEN_QUOTES,
 } from './enrichment-content.js';
-import { DemoImages } from './generated-assets.js';
+import { ASSET_COLORS, colorMatchesAsset, DemoImages, extractColor } from './generated-assets.js';
 import { uniqueDemoProductSpec } from './product-spec.js';
 import { originalNewsTitles, profileStory, scheduleFor, seedSale } from './public-content.js';
 import { enrichTransactions } from './enrichment-transactions.js';
@@ -970,10 +970,13 @@ ${profileStory(seed.story)}`;
     await deleteSeedMilestones(database, mediaService, toDeleteIds);
     orderedMilestones.sort((a, b) => a.milestone.doneOn.localeCompare(b.milestone.doneOn));
     const usedImageIds = new Set<string>();
+    const color = extractColor(batch.name) ?? extractColor(product.name);
     for (const { milestone, candidateIds } of orderedMilestones) {
       const picked: string[] = [];
       for (const id of candidateIds) {
-        if (usedImageIds.has(id)) continue;
+        if (usedImageIds.has(id) || !colorMatchesAsset(color, id)) continue;
+        // Ảnh nhiều màu ở công đoạn bó, đóng gói dễ làm bìa sai màu của lô.
+        if (color && (ASSET_COLORS[id]?.length ?? 0) > 1) continue;
         usedImageIds.add(id);
         picked.push(id);
       }

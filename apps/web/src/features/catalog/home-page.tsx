@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type Product } from './api';
@@ -10,7 +11,7 @@ import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { classifySeasons, pickSeasonStill } from './season';
+import { classifySeasons } from './season';
 import { Icon } from '../../components/icons';
 import { LotStamp } from '../../components/design';
 import { money, unitName } from '../../lib/format';
@@ -77,61 +78,9 @@ export function HomePage() {
 
 function HomeContent({ home }: { home: Home }) {
   const [featured, ...flowers] = home.seasonal.products;
-  const field = home.fieldStatus;
-  const seasonColumns = classifySeasons(home.seasonCalendar, home.categories, home.seasonal.month);
-  const seasonStill = pickSeasonStill(seasonColumns, featured?.category?.slug, hasBrandImage);
   return (
     <>
-      <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
-        <h2 id="field-title" className={styles.seasonHeading}>
-          Tháng {home.seasonal.month} ở Tây Tựu
-        </h2>
-        <p className={styles.seasonSummary}>
-          Tháng {home.seasonal.month}, <Link to="/hoa">{field.growing} lứa còn trên luống</Link>,{' '}
-          <Link to="/hoa">{field.harvestSoon} lứa sắp cắt trong hai tuần tới</Link> và{' '}
-          <Link to="/tra-cuu">{field.harvested} lứa vừa rời vườn</Link>.
-        </p>
-        {seasonColumns.length > 0 && (
-          <div
-            className={styles.seasonColumns}
-            data-cols={seasonColumns.length + (seasonStill ? 1 : 0)}
-            role="region"
-            aria-label={`Mùa hoa tháng ${home.seasonal.month}`}
-          >
-            {seasonColumns.map((column) => (
-              <div key={column.id} className={styles.seasonColumn}>
-                <h3>{column.label}</h3>
-                <ul className={styles.seasonList}>
-                  {column.items.map((item) => (
-                    <li key={item.slug}>
-                      <Link to={`/hoa?loai=${item.slug}`}>
-                        <span>{item.name}</span>{' '}
-                        <span className={styles.seasonMeta}>
-                          {item.productCount > 0 ? `${item.productCount} sản phẩm · ` : ''}
-                          {item.range}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-            {seasonStill && (
-              <Link
-                to={`/hoa?loai=${seasonStill.slug}`}
-                className={styles.seasonStill}
-                aria-label={`Xem hoa ${seasonStill.name.toLocaleLowerCase('vi')}`}
-              >
-                <BrandImage
-                  name={`${seasonStill.slug}-still`}
-                  alt={`Tĩnh vật ${seasonStill.name.toLocaleLowerCase('vi')}`}
-                  sizes="(max-width: 767px) 92vw, 24vw"
-                />
-              </Link>
-            )}
-          </div>
-        )}
-      </section>
+      <SeasonCalendar home={home} />
       <section className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>
           <div>
@@ -152,15 +101,7 @@ function HomeContent({ home }: { home: Home }) {
                 aria-label={`Xem ${featured.name}`}
                 className={styles.featuredPhoto}
               >
-                {hasBrandImage(`${featured.category?.slug}-still`) ? (
-                  <BrandImage
-                    name={`${featured.category?.slug}-still`}
-                    alt={`Tĩnh vật ${featured.category?.name}`}
-                    sizes="(max-width: 767px) 100vw, 45vw"
-                  />
-                ) : (
-                  <Photo media={featured.cover} alt={featured.name} />
-                )}
+                <Photo media={featured.cover} alt={featured.name} />
               </Link>
               <FlowerInfo product={featured} />
             </div>
@@ -227,6 +168,71 @@ function HomeContent({ home }: { home: Home }) {
         <HomeNews />
       </section>
     </>
+  );
+}
+function SeasonCalendar({ home }: { home: Home }) {
+  const [month, setMonth] = useState(home.seasonal.month);
+  const field = home.fieldStatus;
+  const groups = classifySeasons(home.seasonCalendar, home.categories, month);
+  return (
+    <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
+      <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
+      <p className={styles.seasonSummary}>
+        <Link to="/hoa">{field.growing} lứa còn trên luống</Link>,{' '}
+        <Link to="/hoa">{field.harvestSoon} lứa sắp cắt trong hai tuần tới</Link> và{' '}
+        <Link to="/tra-cuu">{field.harvested} lứa vừa rời vườn</Link>.
+      </p>
+      <fieldset className={styles.monthPicker}>
+        <legend>Chọn tháng xem mùa hoa</legend>
+        <div className={styles.months}>
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((value) => (
+            <label key={value} className={styles.month}>
+              <input
+                type="radio"
+                name="thang-mua-hoa"
+                aria-label={`Tháng ${value}`}
+                checked={value === month}
+                onChange={() => setMonth(value)}
+              />
+              <span aria-hidden="true">{value}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div role="region" aria-label={`Mùa hoa tháng ${month}`}>
+        <p className={styles.seasonAnnouncement} role="status">
+          Mùa hoa tháng {month} · {groups.reduce((total, group) => total + group.items.length, 0)}{' '}
+          loại hoa
+        </p>
+        {groups.length ? (
+          groups.map((group) => (
+            <section className={styles.seasonGroup} key={group.id}>
+              <h3>{group.label}</h3>
+              <ul className={styles.seasonList}>
+                {group.items.map((item) => {
+                  const still = `${item.slug}-still`;
+                  return (
+                    <li key={item.slug}>
+                      <Link to={`/hoa?loai=${item.slug}`}>
+                        {hasBrandImage(still) && (
+                          <BrandImage name={still} alt="" sizes="(max-width: 767px) 40vw, 20vw" />
+                        )}
+                        <strong>{item.name}</strong>
+                        <span>
+                          {item.productCount} sản phẩm · {item.range}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))
+        ) : (
+          <Empty title={`Chưa có lịch hoa tháng ${month}`}>Chọn tháng khác để xem mùa hoa.</Empty>
+        )}
+      </div>
+    </section>
   );
 }
 function FlowerInfo({ product: p }: { product: Product }) {
@@ -305,11 +311,6 @@ function Gardener({ slug }: { slug: string }) {
         {a.generations && <p>{a.generations} thế hệ giữ nghề</p>}
         <VisitBadge visit={a.visit.status} />
         {a.mainCategory && <p>Hoa chính: {a.mainCategory.name}</p>}
-        {a.gardenPhotos[1] && (
-          <div className={styles.gardenerExtra}>
-            <Photo media={a.gardenPhotos[1]} alt={a.gardenPhotos[1].alt ?? a.name} ratio="3/2" />
-          </div>
-        )}
         <Link to={`/nha-vuon/${a.slug}`}>Nghe chuyện của vườn</Link>
       </div>
     </section>
@@ -361,7 +362,8 @@ function HomeNews() {
   const items = query.data?.items ?? [];
   const lead = leadStory(items);
   const compact = items.filter((news) => news.id !== lead?.id).slice(0, lead ? 3 : 4);
-  if (query.isError || !items.length)
+  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
+  if (!items.length)
     return <Empty title="Chưa có tin mới">Tin công khai của làng hoa sẽ xuất hiện tại đây.</Empty>;
   return (
     <div className={styles.news}>

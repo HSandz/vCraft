@@ -38,8 +38,34 @@ export interface GeneratedAsset {
 
 export type ColorTag = 'vang' | 'trang' | 'do' | 'hong' | 'cam' | 'tim' | 'xanh' | 'kem';
 
-/** S-2: nhãn màu chủ đạo của từng ảnh sản phẩm/vườn trong manifest để đối chiếu với tên sản phẩm. */
+/** Nhãn màu của ảnh sản phẩm, vườn và công đoạn có hoa nhìn thấy. */
 export const ASSET_COLORS: Record<string, readonly ColorTag[]> = {
+  'stage-buds': ['vang'],
+  'stage-bundling': ['vang', 'trang'],
+  'stage-dispatch': ['vang', 'trang', 'hong', 'cam'],
+  'stage-harvest-cuc': ['vang'],
+  'stage-harvest-hong': ['do', 'hong'],
+  'stage-harvest-ly': ['trang', 'hong'],
+  'stage-inspection': ['hong'],
+  'stage-lily-buds': ['hong'],
+  'stage-packing': ['vang', 'trang', 'hong', 'cam'],
+  'stage-sorting': ['vang', 'trang'],
+  'dong-tien-stage-buds': ['do'],
+  'dong-tien-stage-harvest': ['do'],
+  'hong-stage-buds': ['do'],
+  'hoa-khac-stage-buds': ['vang'],
+  'hoa-khac-stage-harvest': ['vang'],
+  'hoa-mi-stage-buds': ['trang'],
+  'hoa-mi-stage-harvest': ['trang'],
+  'lay-on-stage-buds': ['do'],
+  'lay-on-stage-harvest': ['do'],
+  'loa-ken-stage-buds': ['trang', 'xanh'],
+  'loa-ken-stage-harvest': ['trang', 'xanh'],
+  'cat-tuong-stage-harvest': ['trang'],
+  'thuoc-duoc-stage-buds': ['do'],
+  'thuoc-duoc-stage-harvest': ['do'],
+  'violet-stage-buds': ['tim'],
+  'violet-stage-harvest': ['tim'],
   'cuc-flower-01': ['vang'],
   'cuc-flower-02': ['trang'],
   'cuc-flower-03': ['vang'],

@@ -241,6 +241,25 @@ for (const [width, height] of [
       head.y + head.height - 1,
     );
 
+    if (width <= 390) {
+      // P-4: mọi dòng trong tem hero nhỏ phải nằm trong vòng và địa danh không xuống dòng.
+      const dimensions = await page.locator('main header span:has(> strong)').evaluate((el) => {
+        const stamp = el.getBoundingClientRect();
+        const x = stamp.left + stamp.width / 2;
+        const y = stamp.top + stamp.height / 2;
+        const radius = stamp.width / 2 + parseFloat(getComputedStyle(el).outlineOffset);
+        const clearance = [...el.children].map((part) => {
+          const rect = part.getBoundingClientRect();
+          const dx = Math.max(Math.abs(rect.left - x), Math.abs(rect.right - x));
+          const dy = Math.max(Math.abs(rect.top - y), Math.abs(rect.bottom - y));
+          return radius - Math.hypot(dx, dy);
+        });
+        return { clearance, placeHeight: el.firstElementChild!.getBoundingClientRect().height };
+      });
+      expect(dimensions.placeHeight).toBeLessThan(25);
+      expect(Math.min(...dimensions.clearance)).toBeGreaterThan(0);
+    }
+
     if (width === 390) {
       await page.goto('/');
       // Kiểm tra tem nhỏ `.sm` (108 px ở 390 px, S-14) trong dải "Theo một lứa hoa".
