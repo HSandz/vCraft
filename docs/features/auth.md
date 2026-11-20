@@ -72,3 +72,9 @@ Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng k
 ## Gợi ý mật khẩu khi đăng ký (P-7)
 
 [Biểu mẫu đăng ký](../../apps/web/src/features/auth/pages.tsx) hiện gợi ý độ dài và định dạng dưới mật khẩu. Khi trường có lỗi, biểu mẫu thay gợi ý bằng lỗi và cập nhật mô tả truy cập của trường.
+
+## Không gian làm việc và cài đặt (TK-36…TK-38)
+
+Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho khách mua. URL bảo vệ tiếp tục dùng `tiep-tuc` và được ưu tiên sau xác thực. Nếu vào thẳng, khách mua mở danh sách yêu cầu. Nhà vườn hoạt động và BQL mở tổng quan riêng; hồ sơ chờ duyệt hoặc bị từ chối mở màn hình hồ sơ với trạng thái/lý do do phiên API trả về.
+
+[Khung không gian](../../apps/web/src/features/workspace/layout.tsx) dùng điều hướng bên trái hoặc dải liên kết cuộn ngang trên điện thoại. Trang sai vai trò có liên kết về không gian của tài khoản. Màn hình `/tai-khoan` đọc thông tin từ phiên và gửi mật khẩu qua `POST /api/auth/change-password`. Sau khi đổi, biểu mẫu xóa giá trị nhập và làm mới phiên.

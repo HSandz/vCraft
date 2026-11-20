@@ -2,7 +2,7 @@
 
 ## Trạng thái và cách dùng
 
-Backend hiện có; chưa có hộp thông báo frontend. Sau khi đăng nhập, gọi `GET /api/notifications` để nhận danh sách và số chưa đọc. `POST /api/notifications/read` với `{ "ids": ["<uuid>"] }` đánh dấu các thông báo của mình; bỏ `ids` để đánh dấu tất cả. Lệnh ghi cần header CSRF, thành công trả 204. Dùng cho thông báo kiểm duyệt, báo giá và đơn hàng; không gửi email.
+Hộp thông báo ở `/thong-bao` mở từ menu tài khoản trên mọi kích thước màn hình. Số chưa đọc và danh sách dùng cùng truy vấn theo phiên. Có thể đánh dấu từng mục hoặc tất cả; sau khi máy chủ xác nhận, frontend đọc lại danh sách và số chưa đọc. [Hộp thông báo](../../apps/web/src/features/notifications/page.tsx) Sau khi đăng nhập, gọi `GET /api/notifications` để nhận danh sách và số chưa đọc. `POST /api/notifications/read` với `{ "ids": ["<uuid>"] }` đánh dấu các thông báo của mình; bỏ `ids` để đánh dấu tất cả. Lệnh ghi cần header CSRF, thành công trả 204. Dùng cho thông báo kiểm duyệt, báo giá và đơn hàng; không gửi email.
 
 ## Luồng backend và dữ liệu
 

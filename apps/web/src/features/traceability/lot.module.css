@@ -4,7 +4,7 @@
   padding-inline: var(--gutter);
 }
 .hero {
-  min-height: 580px;
+  min-height: 100svh;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -436,7 +436,6 @@
 }
 @media (max-width: 767px) {
   .hero {
-    min-height: 460px;
     padding-block: calc(var(--header-h) + 20px) 40px;
   }
   .heroPhoto {

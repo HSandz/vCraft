@@ -3,13 +3,15 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { apiFetch, apiUpload, ApiError } from '../../lib/api';
-import { normalizePhone, safeReturn } from '../../lib/format';
+import { normalizePhone } from '../../lib/format';
 import type { Category } from '../../lib/types';
 import { Button, Field, ErrorState, Loading, ActionLink, ConfirmDialog } from '../../components/ui';
 import { BrandImage } from '../../components/brand-image';
 import { LotStamp } from '../../components/design';
 import { ImagePicker } from '../../components/image-picker';
-import { roleHome, roleLabel, sessionKey, useSession, type User } from './api';
+import { loginDestination, roleHome, roleLabel, sessionKey, useSession, type User } from './api';
+import { Workspace } from '../workspace/layout';
+import workspace from '../workspace/workspace.module.css';
 import { validateAuth } from './validation';
 import styles from './pages.module.css';
 
@@ -67,7 +69,7 @@ function AuthForm({ mode }: { mode: string }) {
       }
       client.clear();
       client.setQueryData(sessionKey, data);
-      navigate(params.has('tiep-tuc') ? safeReturn(params.get('tiep-tuc')) : roleHome(data.user), {
+      navigate(loginDestination(data.user, params), {
         replace: true,
       });
     },
@@ -306,9 +308,11 @@ function AuthFrame({ children }: { children: React.ReactNode }) {
 
 export function Protected({
   roles,
+  active = false,
   children,
 }: {
   roles?: User['role'][];
+  active?: boolean;
   children: React.ReactNode;
 }) {
   const session = useSession();
@@ -325,15 +329,15 @@ export function Protected({
     );
   if (roles && !roles.includes(session.data.user.role))
     return (
-      <ErrorState
-        error={
-          new ApiError(403, {
-            code: 'FORBIDDEN',
-            message: 'Trang này dành cho vai trò khác. Hãy dùng điều hướng phù hợp tài khoản.',
-          })
-        }
-      />
+      <Workspace title="Bạn không đủ quyền xem nội dung này">
+        <div className={workspace.panel}>
+          <p>Trang này dành cho vai trò khác.</p>
+          <ActionLink to={roleHome(session.data.user)}>Về không gian của tôi</ActionLink>
+        </div>
+      </Workspace>
     );
+  if (active && session.data.user.status !== 'active')
+    return <Navigate to={roleHome(session.data.user)} replace />;
   return children;
 }
 export function AccountPage() {
@@ -352,67 +356,86 @@ function AccountContent() {
       apiFetch('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: () => void client.invalidateQueries({ queryKey: sessionKey }),
     onError: (e) => {
-      if (e instanceof ApiError) setError(e.details.fields ?? {});
+      if (e instanceof ApiError) {
+        setError(e.details.fields ?? {});
+        if (e.status === 409) return client.invalidateQueries({ queryKey: sessionKey });
+      }
     },
   });
   return (
-    <AuthFrame>
-      <title>Tài khoản · vBloom</title>
-      <h1>Tài khoản của bạn</h1>
-      <p>
-        {data?.user?.fullName} · {data?.user && roleLabel[data.user.role]}
-      </p>
-      <h2>Đổi mật khẩu</h2>
-      <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const form = new FormData(e.currentTarget);
-          const body = Object.fromEntries(form) as Record<string, string>;
-          if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
-            setError({ newPassword: ['Từ 8–128 ký tự, có chữ và số.'] });
-            return;
-          }
-          setError({});
-          mutation.mutate(body, { onSuccess: () => (e.target as HTMLFormElement).reset() });
-        }}
-      >
-        <Field name="currentPassword" label="Mật khẩu hiện tại" error={error.currentPassword}>
-          <PasswordField
-            aria-invalid={Boolean(error.currentPassword)}
-            aria-describedby={error.currentPassword ? 'currentPassword-error' : undefined}
-            id="currentPassword"
-            name="currentPassword"
-            autoComplete="current-password"
-            required
-            maxLength={128}
-          />
-        </Field>
-        <Field
-          name="newPassword"
-          label="Mật khẩu mới"
-          hint="Từ 8–128 ký tự, có chữ và số."
-          error={error.newPassword}
-        >
-          <PasswordField
-            aria-invalid={Boolean(error.newPassword)}
-            aria-describedby={
-              error.newPassword ? 'newPassword-error newPassword-hint' : 'newPassword-hint'
+    <Workspace title="Tài khoản của bạn">
+      <section className={workspace.panel}>
+        <h2>Thông tin tài khoản</h2>
+        <dl>
+          <dt>Họ và tên</dt>
+          <dd>{data?.user?.fullName}</dd>
+          <dt>Email</dt>
+          <dd>{data?.user?.email}</dd>
+          <dt>Số điện thoại</dt>
+          <dd>{data?.user?.phone}</dd>
+          {data?.user?.organization && (
+            <>
+              <dt>Tổ chức</dt>
+              <dd>{data.user.organization}</dd>
+            </>
+          )}
+          <dt>Vai trò</dt>
+          <dd>{data?.user && roleLabel[data.user.role]}</dd>
+        </dl>
+      </section>
+      <section className={workspace.panel}>
+        <h2>Đổi mật khẩu</h2>
+        <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            const body = Object.fromEntries(form) as Record<string, string>;
+            if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
+              setError({ newPassword: ['Từ 8–128 ký tự, có chữ và số.'] });
+              return;
             }
-            id="newPassword"
+            setError({});
+            mutation.mutate(body, { onSuccess: () => (e.target as HTMLFormElement).reset() });
+          }}
+        >
+          <Field name="currentPassword" label="Mật khẩu hiện tại" error={error.currentPassword}>
+            <PasswordField
+              aria-invalid={Boolean(error.currentPassword)}
+              aria-describedby={error.currentPassword ? 'currentPassword-error' : undefined}
+              id="currentPassword"
+              name="currentPassword"
+              autoComplete="current-password"
+              required
+              maxLength={128}
+            />
+          </Field>
+          <Field
             name="newPassword"
-            autoComplete="new-password"
-            required
-            maxLength={128}
-          />
-        </Field>
-        {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-        {mutation.isSuccess && <p role="status">Đã đổi mật khẩu.</p>}
-        <Button disabled={mutation.isPending}>
-          {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
-        </Button>
-      </form>
-    </AuthFrame>
+            label="Mật khẩu mới"
+            hint="Từ 8–128 ký tự, có chữ và số."
+            error={error.newPassword}
+          >
+            <PasswordField
+              aria-invalid={Boolean(error.newPassword)}
+              aria-describedby={
+                error.newPassword ? 'newPassword-error newPassword-hint' : 'newPassword-hint'
+              }
+              id="newPassword"
+              name="newPassword"
+              autoComplete="new-password"
+              required
+              maxLength={128}
+            />
+          </Field>
+          {mutation.isError && <p role="alert">{mutation.error.message}</p>}
+          {mutation.isSuccess && <p role="status">Đã đổi mật khẩu.</p>}
+          <Button disabled={mutation.isPending}>
+            {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
+          </Button>
+        </form>
+      </section>
+    </Workspace>
   );
 }
 export function StagePage({ role, title }: { role: User['role']; title: string }) {

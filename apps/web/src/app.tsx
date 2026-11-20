@@ -66,7 +66,7 @@ function Layout() {
       <SiteHeader
         user={user}
         onLogout={() => setLogoutOpen(true)}
-        overHero={heroPage && !user}
+        overHero={heroPage}
         scrolled={scrolled}
         hideLogin={/^\/dang-(nhap|ky)(?:\/|$)/.test(location.pathname)}
       />
@@ -168,20 +168,34 @@ export const router = createBrowserRouter([
         path: 'tai-khoan',
         lazy: async () => ({ Component: (await import('./features/auth/pages')).AccountPage }),
       },
+      {
+        path: 'thong-bao',
+        lazy: async () => ({
+          Component: (await import('./features/notifications/page')).NotificationsPage,
+        }),
+      },
+      ...(
+        [
+          ['yeu-cau-bao-gia', 'BuyerOverview'],
+          ['quan-ly', 'ArtisanOverview'],
+          ['quan-ly/ho-so', 'ArtisanProfileStatus'],
+          ['quan-tri', 'AdminOverview'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/workspace/overview'))[page] }),
+      })),
       ...[
         ['yeu-cau-bao-gia/:id', 'Chi tiết yêu cầu báo giá'],
-        ['yeu-cau-bao-gia', 'Yêu cầu báo giá'],
         ['yeu-cau-bao-gia/tao', 'Tạo yêu cầu báo giá'],
         ['don-hang', 'Đơn hàng của tôi'],
       ].map(([path, title]) => ({ path, lazy: stage('buyer', title!) })),
       ...[
-        ['quan-ly/ho-so', 'Hồ sơ nhà vườn'],
         ['quan-ly/lo/:id', 'Quản lý lô hoa'],
         ['quan-ly/phan-viec', 'Phần việc của nhà vườn'],
         ['quan-ly/yeu-cau-nhan-duoc/:id', 'Yêu cầu báo giá nhận được'],
       ].map(([path, title]) => ({ path, lazy: stage('artisan', title!) })),
       ...[
-        ['quan-tri', 'Không gian Ban quản lý'],
         ['quan-tri/duyet-nha-vuon/:id', 'Duyệt hồ sơ nhà vườn'],
         ['quan-tri/dieu-phoi/:id', 'Điều phối yêu cầu'],
         ['quan-tri/don-hang/:id', 'Quản lý đơn hàng'],

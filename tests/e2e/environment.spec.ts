@@ -225,6 +225,15 @@ test('phiên thật, quay lại URL ban đầu, từ chối sai vai trò và đ�
   await expect(
     page.getByRole('heading', { name: 'Bạn không đủ quyền xem nội dung này' }),
   ).toBeVisible();
+  // TK-36: đăng xuất nằm trong menu tài khoản, còn sai vai trò có đường về không gian riêng.
+  await expect(page.getByRole('link', { name: 'Về không gian của tôi' })).toHaveAttribute(
+    'href',
+    '/yeu-cau-bao-gia',
+  );
+  const header = page.locator('#root > header');
+  const mobileMenu = header.getByRole('button', { name: /^Menu/ });
+  if (await mobileMenu.isVisible()) await mobileMenu.click();
+  else await header.locator('button[popovertarget="account-menu"]').click();
   await page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(page).toHaveURL('/');

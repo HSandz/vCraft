@@ -1,6 +1,8 @@
-import { useRef } from 'react';
-import { Link, NavLink } from 'react-router';
-import { roleHome, roleLabel, type User } from '../features/auth/api';
+import { useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router';
+import { roleHome, type User } from '../features/auth/api';
+import { roleLinks } from '../features/workspace/navigation';
+import { useNotifications } from '../features/notifications/api';
 import { Icon } from './icons';
 import styles from './chrome.module.css';
 import { BrandImage } from './brand-image';
@@ -47,21 +49,79 @@ function Navigation({ close }: { close?: () => void }) {
     </NavLink>
   ));
 }
-export function MobileMenu() {
+function AccountLinks({
+  user,
+  unread,
+  close,
+  onLogout,
+}: {
+  user: User;
+  unread: number;
+  close: () => void;
+  onLogout: () => void;
+}) {
+  return (
+    <nav className={styles.accountLinks} aria-label="Tài khoản và công việc">
+      <Link to={roleHome(user)} onClick={close}>
+        Không gian của tôi
+      </Link>
+      {roleLinks(user)
+        .filter(({ to }) => to !== roleHome(user))
+        .map(({ to, label, end }) => (
+          <NavLink key={to} to={to} end={end} onClick={close}>
+            {label}
+          </NavLink>
+        ))}
+      <Link to="/thong-bao" onClick={close}>
+        Thông báo{unread > 0 ? ` (${unread} chưa đọc)` : ''}
+      </Link>
+      <Link to="/tai-khoan" onClick={close}>
+        Tài khoản
+      </Link>
+      <button
+        type="button"
+        onClick={() => {
+          close();
+          onLogout();
+        }}
+      >
+        Đăng xuất
+      </button>
+    </nav>
+  );
+}
+function MobileMenu({
+  user,
+  unread,
+  login,
+  onLogout,
+}: {
+  user?: User | null;
+  unread: number;
+  login?: string;
+  onLogout: () => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => dialog.current?.close();
   return (
     <>
       <button
         className={styles.menuButton}
         aria-haspopup="dialog"
         aria-controls="mobile-menu"
-        onClick={() => dialog.current?.showModal()}
+        aria-expanded={open}
+        onClick={() => {
+          dialog.current?.showModal();
+          setOpen(true);
+        }}
       >
         Menu <Icon name="menu" />
       </button>
       <dialog
         ref={dialog}
         id="mobile-menu"
+        onClose={() => setOpen(false)}
         className={styles.mobileMenu}
         aria-label="Menu điều hướng"
         data-theme="dark"
@@ -78,9 +138,17 @@ export function MobileMenu() {
           </button>
         </div>
         <nav aria-label="Điều hướng chính">
-          <Navigation close={() => dialog.current?.close()} />
+          <Navigation close={close} />
         </nav>
-        <p>Ghé vườn, gặp người trồng, theo một lứa hoa.</p>
+        {user ? (
+          <AccountLinks user={user} unread={unread} close={close} onLogout={onLogout} />
+        ) : (
+          login && (
+            <Link to={login} className={styles.mobileLogin} onClick={close}>
+              Đăng nhập
+            </Link>
+          )
+        )}
       </dialog>
     </>
   );
@@ -104,6 +172,13 @@ export function SiteHeader({
   hideLogin?: boolean;
 }) {
   const transparent = overHero && !scrolled;
+  const { pathname, search, hash } = useLocation();
+  const unread = useNotifications(user?.id).data?.unread ?? 0;
+  const login = hideLogin
+    ? undefined
+    : `/dang-nhap?tu=${encodeURIComponent(pathname + search + hash)}`;
+  const accountMenu = useRef<HTMLDivElement>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   return (
     <>
       <header
@@ -116,29 +191,47 @@ export function SiteHeader({
           <nav className={styles.nav} aria-label="Điều hướng chính">
             <Navigation />
           </nav>
-          <MobileMenu />
-          {(user || !hideLogin) && (
+          <MobileMenu user={user} unread={unread} login={login} onLogout={onLogout} />
+          {(user || login) && (
             <div className={styles.session}>
-              <Link to={user ? roleHome(user) : '/dang-nhap'}>
-                {user ? roleLabel[user.role] : 'Đăng nhập'}
-              </Link>
+              {user ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.accountButton}
+                    popoverTarget="account-menu"
+                    aria-controls="account-menu"
+                    aria-expanded={accountOpen}
+                  >
+                    <span>{user.fullName}</span>
+                    {unread > 0 && (
+                      <small aria-label={`${unread} thông báo chưa đọc`}>{unread}</small>
+                    )}
+                  </button>
+                  <div
+                    ref={accountMenu}
+                    id="account-menu"
+                    popover="auto"
+                    className={styles.accountMenu}
+                    onToggle={(event) => setAccountOpen(event.newState === 'open')}
+                  >
+                    <AccountLinks
+                      user={user}
+                      unread={unread}
+                      close={() => accountMenu.current?.hidePopover()}
+                      onLogout={onLogout}
+                    />
+                  </div>
+                </>
+              ) : (
+                login && <Link to={login}>{'Đăng nhập'}</Link>
+              )}
             </div>
           )}
         </div>
       </header>
       {/* Header cố định không chiếm chỗ; khoảng trống giữ nguyên chiều cao đầy đủ nên thu gọn không làm trang nhảy. */}
       {!overHero && <div className={styles.spacer} aria-hidden="true" />}
-      {user && (
-        <nav className={styles.roleNav} aria-label="Không gian cá nhân">
-          <span>{user.fullName}</span>
-          <Link to={roleHome(user)}>Không gian {roleLabel[user.role].toLowerCase()}</Link>
-          <Link to="/tai-khoan">Tài khoản</Link>
-          <button onClick={onLogout}>Đăng xuất</button>
-          {user.status !== 'active' && (
-            <span>{user.status === 'pending' ? 'Hồ sơ chờ duyệt' : 'Hồ sơ bị từ chối'}</span>
-          )}
-        </nav>
-      )}
     </>
   );
 }
