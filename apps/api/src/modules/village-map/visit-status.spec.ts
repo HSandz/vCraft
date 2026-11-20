@@ -33,6 +33,11 @@ describe('trạng thái tham quan theo giờ Việt Nam (MAP-02)', () => {
     ).toMatchObject({
       state: 'paused',
       label: 'Tạm ngưng đón khách — mở lại 20/11/2026',
+      todayHours: null,
+    });
+    expect(visitStatus({ ...base, visitPaused: true, visitReopenOn: null }, now)).toMatchObject({
+      state: 'paused',
+      todayHours: null,
     });
     expect(visitStatus({ ...base, visitEnabled: false }, now).state).toBe('none');
     expect(visitStatus({ ...base, visitSchedule: week(null) }, now).state).toBe('none');

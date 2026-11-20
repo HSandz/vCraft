@@ -175,7 +175,9 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
           <aside className={styles.visit}>
             <h2>Hẹn một buổi ghé vườn</h2>
             <StatusDot state={a.visit.status.state}>{a.visit.status.label}</StatusDot>
-            {a.visit.status.todayHours && <p>Giờ hôm nay: {a.visit.status.todayHours}</p>}
+            {a.visit.status.state !== 'paused' && a.visit.status.todayHours && (
+              <p>Giờ hôm nay: {a.visit.status.todayHours}</p>
+            )}
             {a.visit.pausedReason && <p>Lý do tạm ngưng: {a.visit.pausedReason}</p>}
             {a.visit.enabled && (
               <>

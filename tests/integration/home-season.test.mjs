@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Batch } from '../../apps/api/dist/modules/traceability/traceability.entities.js';
 import { Product, FlowerCategory } from '../../apps/api/dist/modules/catalog/catalog.entities.js';
 import { ArtisanProfile } from '../../apps/api/dist/modules/artisans/artisan-profile.entity.js';
 import { Account } from '../../apps/api/dist/modules/auth/account.entity.js';
-import { adminClient, boot, Client, day, makeArtisan, uniq } from './helpers.mjs';
+import { adminClient, boot, Client, day, formWith, jpeg, makeArtisan, uniq } from './helpers.mjs';
 
 describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
   let ctx, owner, product, batches, publicClient, baseline, previous;
@@ -300,4 +301,128 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     expect(next).toEqual([recent.batch.code, growing.batch.code]);
     ctx.clock.set(new Date('2026-11-16T18:00:00Z'));
   });
+
+  it('S-1: một vườn chiếm đa số sản phẩm mới vẫn chọn mỗi vườn một sản phẩm, ưu tiên khác loại hoa và không trùng ảnh bìa', async () => {
+    const admin = await adminClient(ctx);
+    ctx.clock.set(new Date('2026-11-16T18:00:00Z'));
+    await product.createQueryBuilder().update().set({ status: 'hidden' }).execute();
+
+    const catSlugs = ['hoa-cuc', 'hoa-hong', 'hoa-ly', 'hoa-dong-tien'];
+    const catRows = await ctx.database.getRepository(FlowerCategory).find();
+    const catIds = catSlugs.map((slug) => catRows.find((c) => c.slug === slug).id);
+    const sharedPhoto = await jpeg('trung.jpg', { width: 500, height: 400, color: 77 });
+    const gardens = [];
+    for (let i = 0; i < 9; i++) {
+      gardens.push(await makeArtisan(ctx, admin, { category: catSlugs[i % catSlugs.length] }));
+    }
+
+    const baseTime = ctx.clock.now().getTime();
+    for (const [i, g] of gardens.entries()) {
+      await product.update(g.product.id, {
+        seasonMonths: [11],
+        createdAt: new Date(baseTime - 200_000 + i * 1000),
+      });
+    }
+
+    // Vườn cuối (g9) chỉ có một sản phẩm dùng ảnh trùng từng byte với sản phẩm mới nhất của vườn đầu (g1).
+    const replaceCover = async (garden, targetProductId, photo) => {
+      const existing = await publicClient.get(`/api/products/${garden.product.slug}`);
+      const uploaded = await garden.client.request('POST', '/api/media', {
+        form: formWith({ ownerType: 'product', ownerId: targetProductId }, [photo]),
+      });
+      expect(uploaded.status).toBe(201);
+      for (const img of existing.body.images ?? []) {
+        await garden.client.delete(`/api/media/${img.id}`);
+      }
+    };
+
+    const g1 = gardens[0];
+    const g9 = gardens[8];
+    const addVisibleProduct = async (garden, categoryId, createdAtMs, photo) => {
+      const p = (
+        await garden.client.post('/api/my/products', {
+          name: `Hoa S1 ${uniq('s1')}`,
+          categoryId,
+          form: 'cut',
+          description: 'Hoa thử nghiệm chọn vòng S-1 trên trang chủ.',
+          unit: 'canh',
+          referencePrice: 5000,
+          seasonMonths: [11],
+        })
+      ).body;
+      await garden.client.request('POST', '/api/media', {
+        form: formWith({ ownerType: 'product', ownerId: p.id }, [photo]),
+      });
+      const b = (
+        await garden.client.post('/api/my/batches', {
+          productId: p.id,
+          name: `Lứa ${uniq('s1')}`,
+          startDate: day(ctx.clock, -12),
+          story: 'Câu chuyện thử nghiệm S-1 đủ độ dài theo quy định hiện hành.',
+        })
+      ).body;
+      await garden.client.request('POST', `/api/my/batches/${b.id}/milestones`, {
+        form: formWith(
+          { stage: 'Xuống giống', doneOn: day(ctx.clock, -10), requestKey: uniq('s1m') },
+          [await jpeg('m.jpg', { width: 500, height: 400 })],
+        ),
+      });
+      await garden.client.post(`/api/my/batches/${b.id}/publish`);
+      await garden.client.post(`/api/my/products/${p.id}/show`);
+      await product.update(p.id, { seasonMonths: [11], createdAt: new Date(createdAtMs) });
+      return p;
+    };
+
+    // Vườn g1 tạo 9 sản phẩm mới nhất (tổng 10/18 sản phẩm); sản phẩm mới nhất dùng chung ảnh với g9.
+    for (let k = 0; k < 8; k++) {
+      await addVisibleProduct(
+        g1,
+        catIds[k % catIds.length],
+        baseTime + 10_000 + k * 1000,
+        await jpeg(`g1-${k}.jpg`, { width: 500, height: 400 }),
+      );
+    }
+    await addVisibleProduct(g1, catIds[0], baseTime + 90_000, sharedPhoto);
+    await product.update(g9.product.id, { createdAt: new Date(baseTime + 5_000) });
+    await replaceCover(g9, g9.product.id, sharedPhoto);
+
+    const home = (await publicClient.get('/api/home')).body;
+    const picked = home.seasonal.products;
+    expect(picked).toHaveLength(8);
+    // Không vườn nào có quá 1 sản phẩm; vườn trùng ảnh bìa (g9) bị bỏ qua để không lặp ảnh.
+    expect(new Set(picked.map((item) => item.artisan.slug)).size).toBe(8);
+    expect(picked.filter((item) => item.artisan.slug === g1.slug)).toHaveLength(1);
+    expect(picked.map((item) => item.artisan.slug)).not.toContain(g9.slug);
+    expect(new Set(picked.map((item) => item.category.slug)).size).toBeGreaterThanOrEqual(4);
+
+    const thumbHashes = await Promise.all(
+      picked.map(async (item) => {
+        const res = await fetch(`${ctx.url}${item.cover.thumb}`);
+        expect(res.status).toBe(200);
+        return createHash('sha256')
+          .update(Buffer.from(await res.arrayBuffer()))
+          .digest('hex');
+      }),
+    );
+    expect(new Set(thumbHashes).size).toBe(8);
+
+    // Khi chỉ còn 4 vườn khả dụng (< 8), hệ thống lấy thêm từ vườn có nhiều sản phẩm vẫn giữ ảnh không trùng.
+    for (const extra of gardens.slice(4)) {
+      await product.update(extra.product.id, { status: 'hidden' });
+    }
+    const reduced = (await publicClient.get('/api/home')).body.seasonal.products;
+    expect(reduced).toHaveLength(8);
+    const reducedHashes = await Promise.all(
+      reduced.map(async (item) => {
+        const res = await fetch(`${ctx.url}${item.cover.thumb}`);
+        return createHash('sha256')
+          .update(Buffer.from(await res.arrayBuffer()))
+          .digest('hex');
+      }),
+    );
+    expect(new Set(reducedHashes).size).toBe(8);
+    for (const smallGarden of gardens.slice(1, 4)) {
+      expect(reduced.map((item) => item.artisan.slug)).toContain(smallGarden.slug);
+    }
+  }, 60_000);
 });

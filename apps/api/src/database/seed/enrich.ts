@@ -34,7 +34,7 @@ import { originalNewsTitles, profileStory, scheduleFor, seedSale } from './publi
 import { enrichTransactions } from './enrichment-transactions.js';
 
 const MARKER = 'demo-sunburst-v1';
-const CONTENT_MARKER = 'demo-redesign-content-v6';
+const CONTENT_MARKER = 'demo-redesign-content-v7';
 const STAGE_OFFSETS = [0, 3, 18, 40, 65, 73, 78] as const;
 const CATEGORY_KEYS = [
   'cuc',
@@ -513,7 +513,7 @@ ${profileStory(seed.story)}`;
     );
     if (updateContent) {
       const target = growerFor(profile.slug)?.products ?? 11;
-      const mainWanted = Math.ceil(target * 0.82);
+      const mainWanted = Math.ceil(target * 0.8);
       const ranked = [...stock].sort(
         (a, b) =>
           Number(b.status === 'visible') - Number(a.status === 'visible') ||
@@ -525,6 +525,10 @@ ${profileStory(seed.story)}`;
         if ([...keep].filter((p) => p.categoryId === profile.mainCategoryId).length >= mainWanted)
           break;
         keep.add(product);
+      }
+      for (const product of ranked.filter((p) => p.categoryId !== profile.mainCategoryId)) {
+        if (keep.size >= target) break;
+        if (product.status === 'visible') keep.add(product);
       }
       for (const product of ranked) {
         if (keep.size >= target) break;
@@ -560,13 +564,122 @@ ${profileStory(seed.story)}`;
         .filter((p) => p.artisanId === profile.id && !seededIds.has(p.id))
         .map((p) => p.name),
     );
-    for (const [index, product] of [...keep]
-      .sort((a, b) => a.slug.localeCompare(b.slug))
-      .entries()) {
-      const cat = categoryIndex.get(product.categoryId)!;
-      const flower = images.forProduct(cat, 'cut', product.name, index)[0]!;
+    const keepSorted = [...keep].sort((a, b) => a.slug.localeCompare(b.slug));
+    const slotAssignments = new Map<
+      string,
+      {
+        cat: number;
+        form: ProductForm;
+        flowerTitle: string;
+        priceSpreadKey: string;
+      }
+    >();
+    if (updateContent) {
+      const target = growerFor(profile.slug)?.products ?? 11;
+      const mainCat = categoryIndex.get(profile.mainCategoryId)!;
+      const mainWanted = Math.ceil(target * 0.8);
+      const mainSlots = images.productSlots(mainCat).map((s) => ({ cat: mainCat, ...s }));
+      const neighborCats = [1, 2, 3]
+        .map((step) => (mainCat + step) % 10)
+        .filter((c) => c !== mainCat);
+      const neighborSlots = neighborCats.flatMap((c) =>
+        images
+          .productSlots(c)
+          .filter((s) => s.form === 'cut')
+          .map((s) => ({ cat: c, ...s })),
+      );
+      const usedCovers = new Set<string>();
+      const claimSlot = (
+        product: Product,
+        candidatesPool: {
+          cat: number;
+          form: ProductForm;
+          flower: { title: string };
+          cover: { id: string };
+        }[],
+      ) => {
+        const lower = product.name.toLocaleLowerCase('vi');
+        const free = candidatesPool.filter((s) => !usedCovers.has(s.cover.id));
+        const picked =
+          free.find(
+            (s) =>
+              s.form === product.form && lower.includes(s.flower.title.toLocaleLowerCase('vi')),
+          ) ??
+          free.find((s) => lower.includes(s.flower.title.toLocaleLowerCase('vi'))) ??
+          free.find((s) => s.form === product.form) ??
+          free[0];
+        if (!picked) throw new Error(`Không đủ ảnh bìa riêng cho vườn ${profile.slug}`);
+        usedCovers.add(picked.cover.id);
+        slotAssignments.set(product.id, {
+          cat: picked.cat,
+          form: picked.form,
+          flowerTitle: picked.flower.title,
+          priceSpreadKey: picked.flower.title,
+        });
+        return picked;
+      };
+
+      const isProtected = (product: Product) =>
+        product.slug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam' ||
+        protectedMedia.has(product.id) ||
+        (batchesByProduct
+          .get(product.id)
+          ?.some(
+            (b) =>
+              signature(b) ||
+              !seededBatchIds.has(b.id) ||
+              hasHumanJournal(b) ||
+              linkedIds.has(b.id),
+          ) ??
+          false);
+
+      let assignedMain = 0;
+      for (const product of keepSorted.filter(isProtected)) {
+        const pCat = categoryIndex.get(product.categoryId)!;
+        const pool =
+          pCat === mainCat
+            ? mainSlots
+            : [...mainSlots, ...neighborSlots].filter((s) => s.cat === pCat);
+        const slot = claimSlot(product, pool.length ? pool : neighborSlots);
+        if (slot.cat === mainCat) assignedMain++;
+      }
+
+      const unProtected = keepSorted.filter((p) => !isProtected(p));
+      const mainFirst = [
+        ...unProtected.filter((p) => p.categoryId === profile.mainCategoryId),
+        ...unProtected.filter((p) => p.categoryId !== profile.mainCategoryId),
+      ];
+      const neighborQueue: Product[] = [];
+      for (const product of mainFirst) {
+        if (assignedMain < mainWanted && mainSlots.some((s) => !usedCovers.has(s.cover.id))) {
+          claimSlot(product, mainSlots);
+          assignedMain++;
+        } else {
+          neighborQueue.push(product);
+        }
+      }
+      for (const product of neighborQueue) {
+        const existingCat = categoryIndex.get(product.categoryId)!;
+        const preferred = neighborSlots.filter(
+          (s) => s.cat === existingCat && !usedCovers.has(s.cover.id),
+        );
+        claimSlot(product, preferred.length ? preferred : neighborSlots);
+      }
+    }
+
+    for (const [index, product] of keepSorted.entries()) {
+      const assigned = slotAssignments.get(product.id);
+      const cat = assigned ? assigned.cat : categoryIndex.get(product.categoryId)!;
+      const flower = assigned
+        ? { title: assigned.flowerTitle }
+        : images.forProduct(cat, 'cut', product.name, index)[0]!;
       if (updateContent) {
         const oldSlug = product.slug;
+        const prevCat = categoryIndex.get(product.categoryId)!;
+        if (assigned) {
+          product.categoryId = categories[assigned.cat]!.id;
+          product.form = assigned.form;
+        }
         const { label, ...sale } = seedSale(product, hashInt(product.id));
         const base = `${flower.title} ${label}`;
         const hero = oldSlug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam';
@@ -588,7 +701,12 @@ ${profileStory(seed.story)}`;
           product.form === 'seedling'
             ? 'Cây con trong bầu hoặc khay. Giữ ẩm giá thể sau khi nhận cây.'
             : CARE_NOTES[cat]!;
-        product.seasonMonths = product.seasonMonths?.length
+        const validMonths = new Set(SEASONS[cat]!);
+        const keepSeasons =
+          prevCat === cat &&
+          product.seasonMonths?.length &&
+          product.seasonMonths.every((m) => validMonths.has(m));
+        product.seasonMonths = keepSeasons
           ? product.seasonMonths
           : productSeasonMonths(cat, oldSlug);
         let slug = hero ? oldSlug : slugify(`${product.name}-${profile.slug}`).slice(0, 132);

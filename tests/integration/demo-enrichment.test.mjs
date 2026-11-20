@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -12,7 +12,12 @@ import { databaseOptions } from '../../apps/api/dist/database/options.js';
 import { seedBase } from '../../apps/api/dist/database/seed/base.js';
 import { seedDemo } from '../../apps/api/dist/database/seed/demo.js';
 import { enrichDemo } from '../../apps/api/dist/database/seed/enrich.js';
-import { DemoImages } from '../../apps/api/dist/database/seed/generated-assets.js';
+import {
+  ASSET_COLORS,
+  colorMatchesAsset,
+  DemoImages,
+  extractColor,
+} from '../../apps/api/dist/database/seed/generated-assets.js';
 import { Client, formWith, jpeg } from './helpers.mjs';
 
 const FIXED_DATE = '2026-11-17';
@@ -484,12 +489,51 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     }
     expect(patterns.size).toBeGreaterThanOrEqual(8);
 
-    // Sản phẩm có ít nhất hai ảnh.
+    // Sản phẩm có ít nhất hai ảnh; S-2: trong một nhà vườn không hai sản phẩm chung ảnh bìa và màu khớp tên.
     const thin = await database.query(
       `SELECT p.slug FROM products p LEFT JOIN media_files m ON m."ownerType" = 'product' AND m."ownerId" = p.id
        WHERE p.status = 'visible' GROUP BY p.id HAVING count(m.id) < 2`,
     );
     expect(thin).toEqual([]);
+
+    const covers = await database.query(
+      `SELECT a.slug AS artisan_slug, p.slug, p.name, c.slug AS category_slug,
+              (array_agg(m.id ORDER BY m.position))[1] AS cover_id,
+              (array_agg(m.alt ORDER BY m.position))[1] AS cover_alt
+       FROM products p
+       JOIN artisan_profiles a ON a.id = p."artisanId"
+       JOIN flower_categories c ON c.id = p."categoryId"
+       JOIN media_files m ON m."ownerType" = 'product' AND m."ownerId" = p.id
+       WHERE p.status = 'visible'
+       GROUP BY a.slug, p.id, p.slug, p.name, c.slug`,
+    );
+    const byGarden = new Map();
+    const images = new DemoImages(app);
+    const assetByTitle = new Map(
+      images.assets
+        .filter((asset) => ASSET_COLORS[asset.id])
+        .map((asset) => [asset.title.replace(/(?: tại vườn)? minh họa$/iu, ''), asset]),
+    );
+    for (const row of covers) {
+      const thumbBytes = await readFile(join(directory, `${row.cover_id}.thumb.webp`));
+      const thumbSha = createHash('sha256').update(thumbBytes).digest('hex');
+      const list = byGarden.get(row.artisan_slug) ?? [];
+      list.push({ slug: row.slug, alt: row.cover_alt, thumbSha });
+      byGarden.set(row.artisan_slug, list);
+
+      const matchedAsset = assetByTitle.get(row.cover_alt);
+      expect(matchedAsset, `${row.slug}: ${row.cover_alt}`).toBeTruthy();
+      expect(
+        colorMatchesAsset(extractColor(row.name), matchedAsset.id),
+        `${row.name} -> ${matchedAsset.id}`,
+      ).toBe(true);
+    }
+    for (const [gardenSlug, items] of byGarden.entries()) {
+      expect(new Set(items.map((item) => item.alt)).size, `${gardenSlug} alt`).toBe(items.length);
+      expect(new Set(items.map((item) => item.thumbSha)).size, `${gardenSlug} sha`).toBe(
+        items.length,
+      );
+    }
   }, 60_000);
 
   it('TK-26: tin trải bốn tháng, đủ chuyên mục, thông báo có cửa sổ hiệu lực và ảnh bìa không lặp', async () => {

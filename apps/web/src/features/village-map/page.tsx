@@ -127,7 +127,7 @@ export function MapPage() {
                     <span className={styles.rowBody}>
                       <span className={styles.rowName}>{pin.name}</span>
                       <StatusDot state={pin.visit.state}>{pin.visit.label}</StatusDot>
-                      {pin.visit.todayHours && (
+                      {pin.visit.state !== 'paused' && pin.visit.todayHours && (
                         <span className={styles.hours}>Hôm nay {pin.visit.todayHours}</span>
                       )}
                     </span>
@@ -272,7 +272,9 @@ function MapCanvas({
       for (const value of [
         pin.mainCategory,
         pin.visit.label,
-        pin.visit.todayHours ? `Giờ hôm nay: ${pin.visit.todayHours}` : null,
+        pin.visit.state !== 'paused' && pin.visit.todayHours
+          ? `Giờ hôm nay: ${pin.visit.todayHours}`
+          : null,
         pin.address,
         pin.activities.map((activity) => activityNames[activity] ?? activity).join(', '),
         pin.notes,

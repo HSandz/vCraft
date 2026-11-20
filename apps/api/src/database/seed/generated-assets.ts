@@ -36,6 +36,138 @@ export interface GeneratedAsset {
   sha256: string;
 }
 
+export type ColorTag = 'vang' | 'trang' | 'do' | 'hong' | 'cam' | 'tim' | 'xanh' | 'kem';
+
+/** S-2: nhãn màu chủ đạo của từng ảnh sản phẩm/vườn trong manifest để đối chiếu với tên sản phẩm. */
+export const ASSET_COLORS: Record<string, readonly ColorTag[]> = {
+  'cuc-flower-01': ['vang'],
+  'cuc-flower-02': ['trang'],
+  'cuc-flower-03': ['vang'],
+  'cuc-flower-04': ['vang'],
+  'cuc-flower-05': ['hong'],
+  'cuc-flower-06': ['trang'],
+  'cuc-flower-07': ['cam'],
+  'cuc-arrangement': ['vang'],
+  'cuc-pot': ['vang'],
+  'cuc-seedling': ['vang'],
+  'cuc-garden': ['vang'],
+  'hong-flower-01': ['do'],
+  'hong-flower-02': ['hong'],
+  'hong-flower-03': ['do'],
+  'hong-flower-04': ['kem', 'trang'],
+  'hong-flower-05': ['hong'],
+  'hong-flower-06': ['vang'],
+  'hong-flower-07': ['trang'],
+  'hong-arrangement': ['do'],
+  'hong-pot': ['do'],
+  'hong-seedling': ['do'],
+  'hong-garden': ['do'],
+  'ly-flower-01': ['hong'],
+  'ly-flower-02': ['hong'],
+  'ly-flower-03': ['vang'],
+  'ly-flower-04': ['trang'],
+  'ly-flower-05': ['do'],
+  'ly-flower-06': ['cam'],
+  'ly-arrangement': ['hong'],
+  'ly-pot': ['hong'],
+  'ly-seedling': ['hong'],
+  'ly-garden': ['hong'],
+  'dong-tien-flower-01': ['do'],
+  'dong-tien-flower-02': ['cam'],
+  'dong-tien-flower-03': ['hong'],
+  'dong-tien-flower-04': ['vang'],
+  'dong-tien-flower-05': ['trang'],
+  'dong-tien-flower-06': ['hong', 'cam'],
+  'dong-tien-arrangement': ['do'],
+  'dong-tien-pot': ['do'],
+  'dong-tien-seedling': ['do'],
+  'dong-tien-garden': ['do'],
+  'thuoc-duoc-flower-01': ['do'],
+  'thuoc-duoc-flower-02': ['vang'],
+  'thuoc-duoc-flower-03': ['cam'],
+  'thuoc-duoc-flower-04': ['hong'],
+  'thuoc-duoc-flower-05': ['trang'],
+  'thuoc-duoc-arrangement': ['do'],
+  'thuoc-duoc-pot': ['do'],
+  'thuoc-duoc-seedling': ['do'],
+  'thuoc-duoc-garden': ['do'],
+  'cat-tuong-flower-01': ['trang'],
+  'cat-tuong-flower-02': ['hong'],
+  'cat-tuong-flower-03': ['xanh'],
+  'cat-tuong-flower-04': ['hong'],
+  'cat-tuong-flower-05': ['vang'],
+  'cat-tuong-arrangement': ['trang'],
+  'cat-tuong-pot': ['trang'],
+  'cat-tuong-seedling': ['trang'],
+  'cat-tuong-garden': ['trang'],
+  'lay-on-flower-01': ['do'],
+  'lay-on-flower-02': ['trang'],
+  'lay-on-flower-03': ['vang'],
+  'lay-on-flower-04': ['cam'],
+  'lay-on-flower-05': ['hong'],
+  'lay-on-arrangement': ['do'],
+  'lay-on-pot': ['do'],
+  'lay-on-seedling': ['do'],
+  'lay-on-garden': ['do'],
+  'hoa-mi-flower-01': ['trang'],
+  'hoa-mi-flower-02': ['trang'],
+  'hoa-mi-flower-03': ['trang'],
+  'hoa-mi-flower-04': ['trang'],
+  'hoa-mi-flower-05': ['trang'],
+  'hoa-mi-arrangement': ['trang'],
+  'hoa-mi-pot': ['trang'],
+  'hoa-mi-seedling': ['trang'],
+  'hoa-mi-garden': ['trang'],
+  'violet-flower-01': ['tim'],
+  'violet-flower-02': ['hong'],
+  'violet-flower-03': ['trang'],
+  'violet-flower-04': ['tim'],
+  'violet-arrangement': ['tim'],
+  'violet-pot': ['tim'],
+  'violet-seedling': ['tim'],
+  'violet-garden': ['tim'],
+  'loa-ken-flower-01': ['trang'],
+  'loa-ken-flower-02': ['trang', 'xanh'],
+  'loa-ken-flower-03': ['trang'],
+  'loa-ken-flower-04': ['trang'],
+  'loa-ken-arrangement': ['trang'],
+  'loa-ken-pot': ['trang'],
+  'loa-ken-seedling': ['trang'],
+  'loa-ken-garden': ['trang'],
+  'hoa-khac-flower-01': ['vang'],
+  'hoa-khac-flower-02': ['hong'],
+  'hoa-khac-flower-03': ['tim'],
+  'hoa-khac-flower-04': ['trang'],
+  'hoa-khac-flower-05': ['do'],
+  'hoa-khac-arrangement': ['vang'],
+  'hoa-khac-pot': ['vang'],
+  'hoa-khac-seedling': ['vang'],
+  'hoa-khac-garden': ['vang'],
+};
+
+/** Rút từ khóa màu từ tên sản phẩm; bỏ từ "hồng" khi chỉ tên loài hoa hồng. */
+export function extractColor(name: string): ColorTag | null {
+  const lower = name
+    .toLocaleLowerCase('vi')
+    .replace(/\bhoa\s+hồng\b/gu, ' ')
+    .replace(/(?:^|\s)hồng(?=\s+(?:đỏ|nhung|vàng|bạch|kem|cổ|phấn))/gu, ' ');
+  if (/(?:^|\s)(?:đỏ|nhung)(?=$|\s)/u.test(lower)) return 'do';
+  if (/(?:^|\s)(?:trắng|bạch)(?=$|\s)/u.test(lower)) return 'trang';
+  if (/(?:^|\s)vàng(?=$|\s)/u.test(lower)) return 'vang';
+  if (/(?:^|\s)cam(?=$|\s)/u.test(lower)) return 'cam';
+  if (/(?:^|\s)(?:hồng|phấn)(?=$|\s)/u.test(lower)) return 'hong';
+  if (/(?:^|\s)tím(?=$|\s)/u.test(lower)) return 'tim';
+  if (/(?:^|\s)xanh(?=$|\s)/u.test(lower)) return 'xanh';
+  if (/(?:^|\s)kem(?=$|\s)/u.test(lower)) return 'kem';
+  return null;
+}
+
+export function colorMatchesAsset(color: ColorTag | null, assetId: string): boolean {
+  if (color === null) return true;
+  const tags = ASSET_COLORS[assetId];
+  return tags ? tags.includes(color) : true;
+}
+
 const DIRECTORY = fileURLToPath(new URL('../../../seed-assets/generated/', import.meta.url));
 
 /** Chỉ dùng ở CLI seed: kiểm đủ nguồn trước khi ghi, không tải ảnh từ mạng lúc seed. */
@@ -95,9 +227,46 @@ export class DemoImages {
     const exact = [...flowers]
       .sort((a, b) => b.title.length - a.title.length)
       .find((a) => name.toLocaleLowerCase('vi').includes(a.title.toLocaleLowerCase('vi')));
-    const flower = exact ?? flowers[offset % flowers.length]!;
-    if (form === 'cut') return [flower, this.forCategory(category, 'garden')[0]!];
-    return [this.forCategory(category, form)[0]!, flower];
+    const nameColor = extractColor(name);
+    const colorMatched = nameColor ? flowers.filter((a) => colorMatchesAsset(nameColor, a.id)) : [];
+    const flower =
+      exact ??
+      (colorMatched.length ? colorMatched[offset % colorMatched.length]! : undefined) ??
+      flowers[offset % flowers.length]!;
+    const secondary =
+      category === 10 && flower.id !== 'hoa-khac-flower-01'
+        ? this.byId('hoa-khac-hands')
+        : this.forCategory(category, 'garden')[0]!;
+    if (form === 'cut') return [flower, secondary];
+    const formAsset = this.forCategory(category, form)[0]!;
+    const flowerColors = ASSET_COLORS[flower.id] ?? [];
+    const formColors = ASSET_COLORS[formAsset.id] ?? [];
+    const formMatchesSpeciesAndColor =
+      (category !== 10 || flower.id === 'hoa-khac-flower-01') &&
+      colorMatchesAsset(nameColor, formAsset.id) &&
+      formColors.some((c) => flowerColors.includes(c));
+    if (formMatchesSpeciesAndColor) return [formAsset, flower];
+    return [flower, secondary];
+  }
+
+  /** S-2: danh sách vị trí ảnh bìa phân biệt cho một loại hoa (gồm mọi giống cắt cành + ba dạng bó/chậu/giống). */
+  productSlots(
+    category: number,
+  ): { form: ProductForm; flower: GeneratedAsset; cover: GeneratedAsset }[] {
+    const flowers = this.forCategory(category, 'flower');
+    const slots: { form: ProductForm; flower: GeneratedAsset; cover: GeneratedAsset }[] =
+      flowers.map((flower) => ({ form: 'cut' as ProductForm, flower, cover: flower }));
+    for (const form of ['arrangement', 'pot', 'seedling'] as const) {
+      const formAsset = this.forCategory(category, form)[0]!;
+      const formColors = ASSET_COLORS[formAsset.id] ?? [];
+      const matchingFlower =
+        category === 10
+          ? this.byId('hoa-khac-flower-01')
+          : (flowers.find((f) => (ASSET_COLORS[f.id] ?? []).some((c) => formColors.includes(c))) ??
+            flowers[0]!);
+      slots.push({ form, flower: matchingFlower, cover: formAsset });
+    }
+    return slots;
   }
 
   private async prepare(asset: GeneratedAsset) {

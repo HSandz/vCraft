@@ -57,7 +57,7 @@ export function visitStatus(
     const reopen = profile.visitReopenOn
       ? ` — mở lại ${profile.visitReopenOn.split('-').reverse().join('/')}`
       : '';
-    return { state: 'paused', label: `Tạm ngưng đón khách${reopen}`, todayHours };
+    return { state: 'paused', label: `Tạm ngưng đón khách${reopen}`, todayHours: null };
   }
   const minutes = vnMinutes(now);
   if (slot && toMinutes(slot.open) <= minutes && minutes < toMinutes(slot.close)) {
