@@ -102,5 +102,87 @@ describe('Trạng thái lứa hoa cho khách (C-2)', () => {
         noonVn,
       ),
     ).toBe('Lứa cây giống của Vườn Hương.');
+
+    // S-4: dùng cùng ngưỡng 14 ngày với lotPhase.
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: '2026-12-02', // +15 ngày
+          name: 'Cúc pha lê vàng lứa tháng 12/2026',
+          product: { name: 'Cúc pha lê vàng cắt cành', unit: 'canh' },
+          artisan: { name: 'Vườn Minh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Lứa này đang lớn tại vườn của Vườn Minh.');
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: '2026-12-01', // +14 ngày
+          name: 'Cúc pha lê vàng lứa tháng 12/2026',
+          product: { name: 'Cúc pha lê vàng cắt cành', unit: 'canh' },
+          artisan: { name: 'Vườn Minh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Lứa này sắp được cắt tại vườn của Vườn Minh.');
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: '2026-11-17', // +0 ngày
+          name: 'Hồng bạch chậu lứa tháng 11/2026',
+          product: { name: 'Hồng bạch trồng chậu', unit: 'chau' },
+          artisan: { name: 'Vườn Hạnh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Lứa chậu này sắp sẵn sàng tại vườn của Vườn Hạnh.');
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: '2026-11-16', // -1 ngày (đã qua ngày thu)
+          name: 'Cúc pha lê vàng lứa tháng 11/2026',
+          product: { name: 'Cúc pha lê vàng cắt cành', unit: 'canh' },
+          artisan: { name: 'Vườn Minh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Bạn đang cầm một bó hoa từ lứa này.');
+
+    expect(
+      lotLeadSentence(
+        {
+          status: 'published',
+          expectedHarvestOn: null,
+          name: 'Cúc pha lê vàng lứa tháng 12/2026',
+          product: { name: 'Cúc pha lê vàng cắt cành', unit: 'canh' },
+          artisan: { name: 'Vườn Minh' },
+        },
+        noonVn,
+      ),
+    ).toBe('Lứa này đang lớn tại vườn của Vườn Minh.');
+
+    const beforeMidnight = new Date('2026-11-17T16:59:59Z');
+    const atMidnight = new Date('2026-11-17T17:00:00Z');
+    const boundaryBatch = {
+      status: 'published',
+      expectedHarvestOn: '2026-12-02',
+      name: 'Ly vàng lứa tháng 12/2026',
+      product: { name: 'Ly vàng cắt cành', unit: 'canh' },
+      artisan: { name: 'Vườn Thư' },
+    };
+    expect(lotLeadSentence(boundaryBatch, beforeMidnight)).toBe(
+      'Lứa này đang lớn tại vườn của Vườn Thư.',
+    );
+    expect(lotLeadSentence(boundaryBatch, atMidnight)).toBe(
+      'Lứa này sắp được cắt tại vườn của Vườn Thư.',
+    );
   });
 });

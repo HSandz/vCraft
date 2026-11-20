@@ -38,7 +38,7 @@ export function isLotOngoing(batch: LotPhaseInput, now: Date = new Date()): bool
   return batch.expectedHarvestOn.slice(0, 10) >= vnToday(now);
 }
 
-/** Câu dẫn dưới tiêu đề trên trang lô theo trạng thái và dạng sản phẩm (L-1). */
+/** Câu dẫn dưới tiêu đề trên trang lô theo trạng thái và dạng sản phẩm (L-1, S-4). */
 export function lotLeadSentence(batch: LotLeadInput, now: Date = new Date()): string {
   const combined = `${batch.product.name} ${batch.name}`.toLocaleLowerCase('vi');
   if (combined.includes('cây giống')) {
@@ -46,10 +46,20 @@ export function lotLeadSentence(batch: LotLeadInput, now: Date = new Date()): st
   }
   const today = vnToday(now);
   const harvest = batch.expectedHarvestOn ? batch.expectedHarvestOn.slice(0, 10) : null;
-  const unharvested =
-    !batch.closedAt && batch.status !== 'closed' && (!harvest || harvest >= today);
-  if (unharvested) {
+  const open = !batch.closedAt && batch.status !== 'closed';
+  if (open && !harvest) {
     return `Lứa này đang lớn tại vườn của ${batch.artisan.name}.`;
+  }
+  if (open && harvest) {
+    const diff = daysBetween(today, harvest);
+    if (diff > 14) {
+      return `Lứa này đang lớn tại vườn của ${batch.artisan.name}.`;
+    }
+    if (diff >= 0) {
+      return batch.product.unit === 'chau'
+        ? `Lứa chậu này sắp sẵn sàng tại vườn của ${batch.artisan.name}.`
+        : `Lứa này sắp được cắt tại vườn của ${batch.artisan.name}.`;
+    }
   }
   if (batch.product.unit === 'chau') {
     return `Bạn đang theo dấu một chậu hoa từ vườn ${batch.artisan.name}.`;

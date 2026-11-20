@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -86,6 +86,11 @@ export class MediaService {
     const policy = this.policies.get(type);
     if (!policy) throw notFound('Loại ảnh không hợp lệ.');
     return policy;
+  }
+
+  async thumbDigest(id: string): Promise<string | null> {
+    const data = await this.store.read(id, 'thumb');
+    return data ? createHash('sha256').update(data).digest('hex') : null;
   }
 
   /** Xử lý ảnh trước khi ghi bất cứ thứ gì, để đăng ký không tạo tài khoản khi có ảnh lỗi (NT-ADM-01-1). */

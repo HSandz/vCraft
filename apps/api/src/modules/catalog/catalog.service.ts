@@ -275,34 +275,137 @@ export class CatalogService {
     return picked;
   }
 
+  /**
+   * S-1: Chọn tối đa 8 sản phẩm theo vòng từng nhà vườn (mỗi vườn 1 sản phẩm trước khi lấy thêm),
+   * ưu tiên khác loại hoa và không trùng ảnh bìa theo băm nội dung ảnh thu nhỏ.
+   */
+  private async pickSeasonalProducts(pool: Product[], limit = 8): Promise<Product[]> {
+    if (pool.length === 0) return [];
+    const images = await this.media.forOwners(
+      PRODUCT_OWNER,
+      pool.map((p) => p.id),
+    );
+    const coverKeyCache = new Map<string, string>();
+    const coverKeyOf = async (product: Product): Promise<string> => {
+      const cover = images.get(product.id)?.[0];
+      if (!cover) return `none:${product.id}`;
+      const cached = coverKeyCache.get(cover.id);
+      if (cached) return cached;
+      const digest = await this.media.thumbDigest(cover.id);
+      const key = digest
+        ? `sha256:${digest}`
+        : cover.alt
+          ? `alt:${cover.alt}:${cover.width}x${cover.height}`
+          : `id:${cover.id}`;
+      coverKeyCache.set(cover.id, key);
+      return key;
+    };
+
+    const queues = new Map<string, Product[]>();
+    for (const item of pool) {
+      const list = queues.get(item.artisanId);
+      if (list) list.push(item);
+      else queues.set(item.artisanId, [item]);
+    }
+    const gardens = [...queues.entries()].map(([artisanId, items]) => ({ artisanId, items }));
+    const picked: Product[] = [];
+    const usedCovers = new Set<string>();
+    const categoryCounts = new Map<string, number>();
+
+    const take = (
+      garden: { artisanId: string; items: Product[] },
+      index: number,
+      coverKey: string,
+    ) => {
+      const [chosen] = garden.items.splice(index, 1);
+      picked.push(chosen!);
+      usedCovers.add(coverKey);
+      categoryCounts.set(chosen!.categoryId, (categoryCounts.get(chosen!.categoryId) ?? 0) + 1);
+    };
+
+    while (picked.length < limit) {
+      const roundPicked = new Set<string>();
+      for (const garden of gardens) {
+        if (picked.length >= limit) break;
+        if (roundPicked.has(garden.artisanId) || garden.items.length === 0) continue;
+        for (let i = 0; i < garden.items.length; i++) {
+          const item = garden.items[i]!;
+          if ((categoryCounts.get(item.categoryId) ?? 0) > 0) continue;
+          const key = await coverKeyOf(item);
+          if (usedCovers.has(key)) continue;
+          take(garden, i, key);
+          roundPicked.add(garden.artisanId);
+          break;
+        }
+      }
+      for (const garden of gardens) {
+        if (picked.length >= limit) break;
+        if (roundPicked.has(garden.artisanId) || garden.items.length === 0) continue;
+        let best: { index: number; key: string; count: number } | null = null;
+        for (let i = 0; i < garden.items.length; i++) {
+          const item = garden.items[i]!;
+          const key = await coverKeyOf(item);
+          if (usedCovers.has(key)) continue;
+          const count = categoryCounts.get(item.categoryId) ?? 0;
+          if (!best || count < best.count) {
+            best = { index: i, key, count };
+            if (count <= 1) break;
+          }
+        }
+        if (best) {
+          take(garden, best.index, best.key);
+          roundPicked.add(garden.artisanId);
+        }
+      }
+      if (roundPicked.size === 0) break;
+    }
+
+    // Chỉ lấy thêm (kể cả trùng ảnh bìa ở dữ liệu thử nghiệm nhỏ) nếu chưa đủ số lượng.
+    while (picked.length < limit) {
+      let progressed = false;
+      for (const garden of gardens) {
+        if (picked.length >= limit) break;
+        if (garden.items.length === 0) continue;
+        const chosen = garden.items.shift()!;
+        picked.push(chosen);
+        progressed = true;
+      }
+      if (!progressed) break;
+    }
+    return picked;
+  }
+
   /** Trang chủ triển lãm (SRS 7.3, luồng 1): nhà vườn tiêu biểu, hoa vào mùa, lô mới, tin công khai. */
   async home() {
     const now = this.clock.now();
     const month = Number(vnDate(now).slice(5, 7));
-    const [categories, artisans, inSeason, news, stats, fieldStatus, seasonProducts] =
-      await Promise.all([
-        this.listCategories(),
-        this.profiles
-          .createQueryBuilder('p')
-          .innerJoin(Account, 'a', 'a.id = p.accountId')
-          .where("a.status = 'active'")
-          .andWhere('p.publicReady = :ready', { ready: true })
-          .orderBy('p.generations', 'DESC', 'NULLS LAST')
-          .addOrderBy('p.name', 'ASC')
-          .take(6)
-          .getMany(),
-        this.visibleProductsQuery().orderBy('p.createdAt', 'DESC').take(60).getMany(),
-        this.news.find({
-          where: { status: 'published', scope: 'public' },
-          order: { pinned: 'DESC', publishedAt: 'DESC' },
-          take: 3,
-        }),
-        this.homeStats(),
-        this.homeFieldStatus(now),
-        this.visibleProductsQuery().select(['p.categoryId', 'p.seasonMonths']).getMany(),
-      ]);
-    const seasonal = inSeason.filter((p) => p.seasonMonths?.includes(month)).slice(0, 8);
-    const products = await this.toListItems(seasonal.length >= 4 ? seasonal : inSeason.slice(0, 8));
+    const [categories, artisans, allVisible, news, stats, fieldStatus] = await Promise.all([
+      this.listCategories(),
+      this.profiles
+        .createQueryBuilder('p')
+        .innerJoin(Account, 'a', 'a.id = p.accountId')
+        .where("a.status = 'active'")
+        .andWhere('p.publicReady = :ready', { ready: true })
+        .orderBy('p.generations', 'DESC', 'NULLS LAST')
+        .addOrderBy('p.name', 'ASC')
+        .take(6)
+        .getMany(),
+      this.visibleProductsQuery()
+        .orderBy('p.createdAt', 'DESC')
+        .addOrderBy('p.id', 'ASC')
+        .getMany(),
+      this.news.find({
+        where: { status: 'published', scope: 'public' },
+        order: { pinned: 'DESC', publishedAt: 'DESC' },
+        take: 3,
+      }),
+      this.homeStats(),
+      this.homeFieldStatus(now),
+    ]);
+    const seasonalPool = allVisible.filter((p) => p.seasonMonths?.includes(month));
+    const inSeason = seasonalPool.length >= 4;
+    const pickedProducts = await this.pickSeasonalProducts(inSeason ? seasonalPool : allVisible, 8);
+    const products = await this.toListItems(pickedProducts);
     const [avatars, gardens, newest] = await Promise.all([
       this.media.forOwners(
         'artisan-avatar',
@@ -345,14 +448,14 @@ export class CatalogService {
         name: category.name,
         months: [
           ...new Set(
-            seasonProducts
+            allVisible
               .filter((p) => p.categoryId === category.id)
               .flatMap((p) => p.seasonMonths ?? []),
           ),
         ].sort((a, b) => a - b),
       })),
       categories,
-      seasonal: { month, inSeason: seasonal.length >= 4, products },
+      seasonal: { month, inSeason, products },
       artisans: artisans.map((a) => ({
         slug: a.slug,
         name: a.name,
