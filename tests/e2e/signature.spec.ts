@@ -16,7 +16,7 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
   await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
-  // TK-30: bỏ bảng lịch mùa 12 tháng, thay bằng khối chữ "Tháng N ở Tây Tựu" và "Mùa hoa tháng N".
+  // TK-39: vùng mùa hoa có dải chọn tháng bằng bàn phím, giữ câu số liệu và nhóm theo mùa.
   const seasonRegion = page.getByRole('region', {
     name: `Mùa hoa tháng ${home.seasonal.month}`,
     exact: true,
@@ -71,7 +71,7 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(page.locator('body > #root > header')).not.toBeVisible();
 });
 
-test('TK-30: trang chủ 390 px hiện các cột mùa gọn, liên kết câu số liệu và không hiển thị trạng thái nội bộ', async ({
+test('TK-39: trang chủ 390 px có lịch 12 tháng và ảnh loài, liên kết câu số liệu và không hiển thị trạng thái nội bộ', async ({
   page,
   request,
 }) => {
@@ -82,24 +82,37 @@ test('TK-30: trang chủ 390 px hiện các cột mùa gọn, liên kết câu s
   const region = page.getByRole('region', { name: `Mùa hoa tháng ${month}`, exact: true });
   await expect(region).toBeVisible();
   const nextMonth = (month % 12) + 1;
+  const previousMonth = ((month + 10) % 12) + 1;
   const eligible = home.seasonCalendar.filter(
     (entry: { slug: string; months: number[] }) =>
       entry.slug !== 'hoa-khac' && entry.months.length > 0,
   );
-  const peak = eligible.filter(
-    (entry: { months: number[] }) =>
-      entry.months.includes(month) && entry.months.includes(nextMonth),
-  );
-  const coming = eligible.filter(
-    (entry: { months: number[] }) =>
-      !entry.months.includes(month) && entry.months.includes(nextMonth),
-  );
-  await expect(region.getByRole('heading', { name: 'Đang rộ', exact: true })).toHaveCount(
-    peak.length ? 1 : 0,
-  );
-  await expect(region.getByRole('heading', { name: 'Sắp vào mùa', exact: true })).toHaveCount(
-    coming.length ? 1 : 0,
-  );
+  const active = eligible.filter((entry: { months: number[] }) => entry.months.includes(month));
+  const expectedGroups = [
+    ['Đang rộ', (months: number[]) => months.includes(previousMonth) && months.includes(nextMonth)],
+    [
+      'Bắt đầu vào mùa',
+      (months: number[]) => !months.includes(previousMonth) && months.includes(nextMonth),
+    ],
+    ['Cuối mùa', (months: number[]) => !months.includes(nextMonth)],
+  ] as const;
+  for (const [name, matches] of expectedGroups) {
+    await expect(region.getByRole('heading', { name, exact: true })).toHaveCount(
+      active.some(({ months }: { months: number[] }) => matches(months)) ? 1 : 0,
+    );
+  }
+  await expect(region.locator('ul a')).toHaveCount(active.length);
+  await expect(region.locator('ul picture img')).toHaveCount(active.length);
+  await expect(page.getByRole('radio')).toHaveCount(12);
+  const selected = page.getByRole('radio', { name: `Tháng ${month}`, exact: true });
+  await expect(selected).toBeChecked();
+  await selected.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: `Tháng ${nextMonth}`, exact: true })).toBeChecked();
+  await expect(
+    page.getByRole('region', { name: `Mùa hoa tháng ${nextMonth}`, exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('ArrowLeft');
   await expect(region).not.toContainText('Hoa khác');
   const firstRow = region.locator('ul a').first();
   const [regionBox, rowBox] = await Promise.all([region.boundingBox(), firstRow.boundingBox()]);

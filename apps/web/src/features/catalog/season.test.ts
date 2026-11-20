@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { classifySeasons, formatProductSeason, formatSeasonShort, pickSeasonStill } from './season';
+import { classifySeasons, formatProductSeason, formatSeasonShort } from './season';
 
 const categories = [
   { id: '1', slug: 'hoa-cuc', name: 'Hoa cúc', productCount: 18 },
@@ -17,14 +17,14 @@ const calendar = [
   { slug: 'hoa-khac', name: 'Hoa khác', months: [11, 12] },
 ];
 
-describe('TK-30 & TK-31: phân nhóm mùa hoa và định dạng chữ mùa', () => {
+describe('TK-39 & TK-31: phân nhóm mùa hoa và định dạng chữ mùa', () => {
   it('tạo nhãn khoảng mùa vắt qua năm mới và lọc bỏ Hoa khác', () => {
     expect(formatSeasonShort([10, 11, 12, 1, 2, 3])).toBe('Th.10–Th.3');
     expect(formatSeasonShort([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])).toBe('Quanh năm');
     expect(formatSeasonShort([4])).toBe('Th.4');
 
     const nov = classifySeasons(calendar, categories, 11);
-    expect(nov.map((c) => c.label)).toEqual(['Đang rộ', 'Sắp hết mùa']);
+    expect(nov.map((c) => c.label)).toEqual(['Đang rộ', 'Cuối mùa']);
     expect(nov[0]!.items.map((i) => [i.slug, i.range, i.productCount])).toEqual([
       ['hoa-cuc', 'Th.10–Th.3', 18],
       ['hoa-hong', 'Quanh năm', 22],
@@ -32,14 +32,19 @@ describe('TK-30 & TK-31: phân nhóm mùa hoa và định dạng chữ mùa', ()
     expect(nov[1]!.items.map((i) => i.slug)).toEqual(['cuc-hoa-mi']);
     expect(nov.flatMap((c) => c.items).some((i) => i.slug === 'hoa-khac')).toBe(false);
 
-    const feb = classifySeasons(calendar, categories, 2);
+    const feb = classifySeasons(calendar, categories, 3);
     expect(feb.find((c) => c.id === 'coming')?.items.map((i) => i.slug)).toEqual(['loa-ken']);
   });
 
-  it('chọn ảnh tĩnh bên cột mùa không trùng với hoa nổi bật bên dưới', () => {
-    const nov = classifySeasons(calendar, categories, 11);
-    expect(pickSeasonStill(nov, 'hoa-cuc', () => true)?.slug).toBe('hoa-hong');
-    expect(pickSeasonStill(nov, 'hoa-hong', () => true)?.slug).toBe('hoa-cuc');
+  it('xếp mùa bắt đầu trong tháng được chọn và ẩn nhóm rỗng (TK-39)', () => {
+    expect(classifySeasons(calendar, categories, 9).map((group) => group.label)).toEqual([
+      'Đang rộ',
+    ]);
+    const oct = classifySeasons(calendar, categories, 10);
+    expect(oct.find((group) => group.id === 'coming')?.items.map((item) => item.slug)).toEqual([
+      'hoa-cuc',
+      'cuc-hoa-mi',
+    ]);
   });
 
   it('định dạng dòng mùa cho trang sản phẩm theo tháng hiện tại (TK-31)', () => {

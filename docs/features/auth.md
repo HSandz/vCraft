@@ -69,3 +69,6 @@ Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng k
 - **Ổn định thanh điều hướng header (S-12):** [chrome.module.css](../../apps/web/src/components/chrome.module.css) bố trí header desktop theo lưới ba cột cố định (`1fr auto 1fr`) nên khi `SiteHeader` ẩn nút “Đăng nhập” ở `/dang-nhap`, `/dang-ky` và `/dang-ky/nha-vuon`, cụm liên kết chính vẫn giữ nguyên vị trí giữa trang (E2E trong [header-hero.spec.ts](../../tests/e2e/header-hero.spec.ts)).
 - **Cân dòng tiêu đề ảnh và token chữ (S-14, TK-35):** Dòng chữ trên ảnh minh họa của màn hình xác thực dùng `text-wrap: balance` và [pages.module.css](../../apps/web/src/features/auth/pages.module.css) sử dụng các biến cỡ chữ định nghĩa tại [style.css](../../apps/web/src/style.css).
 
+## Gợi ý mật khẩu khi đăng ký (P-7)
+
+[Biểu mẫu đăng ký](../../apps/web/src/features/auth/pages.tsx) hiện gợi ý độ dài và định dạng dưới mật khẩu. Khi trường có lỗi, biểu mẫu thay gợi ý bằng lỗi và cập nhật mô tả truy cập của trường.

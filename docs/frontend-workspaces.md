@@ -1,6 +1,6 @@
 # Kế hoạch vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm
 
-> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Chưa có thay đổi code.
+> **Trạng thái: đã duyệt TK-36…TK-39.** Bước 0 đã ghi quyết định trong kiến trúc. Bước 1 đã triển khai và qua kiểm thử tập trung. Rà giao diện toàn bộ ở bước 6.
 
 Ngày lập: 20/11/2026, sau khi vòng sửa 5 ([frontend-redesign-fixes](frontend-redesign-fixes.md#vòng-sửa-5-20112026)) lên `main` và `deploy/vbloom` (commit `9953319`).
 
@@ -66,7 +66,9 @@ Sửa lỗi không cần quyết định:
 - **P-7** Khi có lỗi mật khẩu thì ẩn gợi ý trùng nội dung.
 - **P-8** Ghi lại để rà khi người dùng cho phép nạp lại production.
 
-TK-39 thuộc phần này.
+TK-39 dùng tháng của `GET /api/home` làm mặc định. Phím mũi tên chọn tháng khác. Với tháng được chọn, ngày đầu hoặc cuối vụ được suy từ hai tháng liền kề; mùa kéo dài một tháng được xếp vào “Cuối mùa”. Số lượng sản phẩm là tổng của loài theo `categories` trong cùng phản hồi. Bộ lọc liên kết chọn loài.
+
+Đã chạy `--enrich-demo` trên CSDL phát triển sau khi sao lưu. P-8 vẫn chờ duyệt nạp lại production. API phát triển trả ảnh “Cúc pha lê trắng” cho mốc có hoa cuối cùng của lô TT-2608-1291. E2E tập trung qua 35 ca; lượt riêng sau chỉnh hình học tem qua 3 ca. Gate trang chủ lượt đầu còn phát hiện cần rà ở bước 6.
 
 ## 4. Phần B: khung đăng nhập và điều hướng
 

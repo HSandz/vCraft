@@ -333,18 +333,27 @@
 }
 .lg strong,
 .print strong {
-  font-size: var(--text-base);
+  font-size: var(--stamp-code-text, var(--text-base));
 }
 .lg .stampPlace,
 .print .stampPlace {
-  font-size: 22px;
+  font-size: var(--stamp-place-text, 22px);
+  white-space: nowrap;
 }
 .stampArtisan {
-  max-inline-size: 124px;
-  font-size: var(--text-sm);
+  max-inline-size: var(--stamp-artisan-width, 124px);
+  font-size: var(--stamp-artisan-text, var(--text-sm));
   line-height: 1.2;
   text-wrap: balance;
   overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .lg .stampArtisan {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
 }
 .crossed {
   background: transparent;
