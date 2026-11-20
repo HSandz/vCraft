@@ -122,7 +122,11 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
     event.preventDefault();
     event.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus();
   }
-  const quoteParams = new URLSearchParams({ 'san-pham': p.id, 'nha-vuon': p.artisan.slug });
+  const quoteParams = new URLSearchParams({
+    'san-pham': p.id,
+    'mat-hang': p.slug,
+    'nha-vuon': p.artisan.slug,
+  });
   return (
     <>
       <title>{`${p.name} · vBloom`}</title>

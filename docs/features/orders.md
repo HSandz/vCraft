@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend đã triển khai; frontend nghiệp vụ chưa triển khai lại** (ORD-01, OVR-02; [SRS](../srs.md)). Phương án BQL, chấp nhận trực tiếp/phương án, đơn nhiều hộ, tiến độ, giao hàng và hủy. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
+**Backend và màn hình đơn hàng khách mua đã triển khai** (ORD-01, OVR-02; [SRS](../srs.md)). Phương án BQL, chấp nhận trực tiếp/phương án, đơn nhiều hộ, tiến độ, giao hàng và hủy. Frontend cũ đã reset theo yêu cầu; không dùng các kết quả E2E cũ làm bằng chứng cho phiên bản hiện tại.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -10,7 +10,7 @@ Khách nhờ BQL điều phối yêu cầu 5.000 cành có ba chào giá. BQL g�
 
 ## Frontend
 
-Hiện chỉ có [khung kiểm tra kết nối](../../apps/web/src/app.tsx), chưa có màn hình của tính năng này. Có thể kiểm chứng API bằng máy khách HTTP hoặc các bài tích hợp. Khi làm frontend mới, giữ hợp đồng API, hiển thị lỗi 422 theo trường và xử lý 401/403/409; cần kiểm tra lại responsive, tải/rỗng/lỗi/thành công và luồng người dùng.
+[Danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) lấy dữ liệu từ `GET /api/orders` và `GET /api/orders/:id`. Mỗi phần hiện số lượng, ngày giao, trạng thái, lý do thiếu hoặc hủy, liên hệ và liên kết lô khi có. Khách xác nhận đã nhận từng phần qua API sau khi nhà vườn giao. Nút khóa khi gửi và dữ liệu được tải lại khi lưu hoặc gặp 409. Giao diện phần việc nhà vườn và điều phối BQL thuộc các bước tiếp theo.
 
 ## Backend
 
@@ -36,7 +36,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Frontend, luồng trình duyệt và nghiệm thu người dùng còn chờ triển khai/kiểm tra. HTTPS và môi trường triển khai chưa chốt. Chưa có điều phối lại sau khi đã chấp nhận (Tùy chọn).
+Nghiệm thu liên vai trò hoàn tất sau khi có các màn hình nhà vườn và BQL. HTTPS và môi trường triển khai chưa chốt. Chưa có điều phối lại sau khi đã chấp nhận (Tùy chọn).
 
 ## Dữ liệu demo bổ sung
 

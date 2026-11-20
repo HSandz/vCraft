@@ -176,7 +176,6 @@ export const router = createBrowserRouter([
       },
       ...(
         [
-          ['yeu-cau-bao-gia', 'BuyerOverview'],
           ['quan-ly', 'ArtisanOverview'],
           ['quan-ly/ho-so', 'ArtisanProfileStatus'],
           ['quan-tri', 'AdminOverview'],
@@ -185,11 +184,25 @@ export const router = createBrowserRouter([
         path,
         lazy: async () => ({ Component: (await import('./features/workspace/overview'))[page] }),
       })),
-      ...[
-        ['yeu-cau-bao-gia/:id', 'Chi tiết yêu cầu báo giá'],
-        ['yeu-cau-bao-gia/tao', 'Tạo yêu cầu báo giá'],
-        ['don-hang', 'Đơn hàng của tôi'],
-      ].map(([path, title]) => ({ path, lazy: stage('buyer', title!) })),
+      ...(
+        [
+          ['yeu-cau-bao-gia', 'BuyerRequestsPage'],
+          ['yeu-cau-bao-gia/tao', 'NewRequestPage'],
+          ['yeu-cau-bao-gia/:id', 'BuyerRequestPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/quotations/buyer'))[page] }),
+      })),
+      ...(
+        [
+          ['don-hang', 'BuyerOrdersPage'],
+          ['don-hang/:id', 'BuyerOrderPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/orders/pages'))[page] }),
+      })),
       ...[
         ['quan-ly/lo/:id', 'Quản lý lô hoa'],
         ['quan-ly/phan-viec', 'Phần việc của nhà vườn'],

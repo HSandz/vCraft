@@ -1,6 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { ActionLink } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { useSession } from '../auth/api';
@@ -9,11 +8,6 @@ import { listNews, type News } from '../community/api';
 import { date } from '../../lib/format';
 import { QueryContent, Workspace } from './layout';
 import styles from './workspace.module.css';
-
-const buyerLinks = [
-  { label: 'Yêu cầu báo giá', to: '/yeu-cau-bao-gia', api: '/api/quotation-requests?pageSize=1' },
-  { label: 'Đơn hàng', to: '/don-hang', api: '/api/orders' },
-];
 
 const adminLinks = [
   {
@@ -57,19 +51,6 @@ function WorkCounts({ links }: { links: typeof adminLinks }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-export function BuyerOverview() {
-  return (
-    <Protected roles={['buyer']}>
-      <Workspace
-        title="Yêu cầu báo giá"
-        actions={<ActionLink to="/yeu-cau-bao-gia/tao">Tạo yêu cầu</ActionLink>}
-      >
-        <WorkCounts links={buyerLinks} />
-      </Workspace>
-    </Protected>
   );
 }
 
