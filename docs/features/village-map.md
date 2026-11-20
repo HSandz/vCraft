@@ -77,3 +77,9 @@ Giờ đón khách seed khác nhau theo vườn (vườn chỉ mở buổi chi�
 ## Bản đồ vòng sửa 4 (TK-29)
 
 Cột bản đồ dính ở màn hình rộng đặt `top` bằng `--header-h + 1rem` và chiều cao bằng khung nhìn trừ header, nên không bị header cố định che. Biểu tượng trạng thái trong ghim và danh sách vẽ bằng SVG, không dùng ký tự: chấm đặc là đang mở, đồng hồ là đã đóng, hai thanh dọc là tạm ngưng, vòng rỗng là không đón khách ([design.tsx](../../apps/web/src/components/design.tsx)). Mỗi hình khác nhau nên trạng thái không phụ thuộc màu.
+
+## Vòng sửa 5 (20/11/2026 — S-3, S-14, TK-33, TK-35)
+
+- **Ẩn giờ hôm nay khi tạm ngưng (S-3):** [visitStatus](../../apps/api/src/modules/village-map/visit-status.ts) trả `todayHours: null` khi `visitPaused` là `true`, bỏ qua khung giờ thứ trong ngày đó (kiểm thử đơn vị tại [visit-status.spec.ts](../../apps/api/src/modules/village-map/visit-status.spec.ts)). [page.tsx](../../apps/web/src/features/village-map/page.tsx) kiểm đồng bộ nên hàng danh sách và popup không hiện dòng “Giờ hôm nay” cho vườn tạm ngưng.
+- **Tiêu đề, công tắc và thang chữ (TK-33, S-14, TK-35):** Đổi tiêu đề `/ban-do` sang “Bản đồ nhà vườn” (TK-33). Công tắc lọc vườn đang mở cửa bổ sung viền và nút nổi rõ ở trạng thái tắt trong [controls.module.css](../../apps/web/src/components/controls.module.css) (S-14); [map.module.css](../../apps/web/src/features/village-map/map.module.css) dùng token cỡ chữ từ [style.css](../../apps/web/src/style.css) (TK-35).
+

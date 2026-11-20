@@ -88,3 +88,9 @@ Seed trải ngày đăng trong tám tuần, giữ trạng thái công khai hoặ
 Tin mở đầu trang chủ và danh sách tin dùng bản vừa khi độ rộng yêu cầu vượt bản thu nhỏ. Khung lead có giới hạn rộng để ảnh dọc vẫn đủ pixel. Trang chi tiết cân nhắc bản lớn theo khung đọc.
 
 Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật seed. Chân trang hiển thị nhãn “Dữ liệu demo”, cạnh liên kết nguồn ảnh.
+
+## Vòng sửa 5 (20/11/2026 — S-8, S-14, TK-32, TK-35)
+
+- **Tin và nhãn yên hơn (TK-32):** [CategoryTag](../../apps/web/src/features/community/news-parts.tsx) bỏ pill màu và biểu tượng chuyên mục, hiển thị chữ màu `--muted` cùng dòng ngày (ngăn cách bằng `·`). Hàm `effectiveLine` trong [news-format.ts](../../apps/web/src/features/community/news-format.ts) (kiểm thử tại [news-format.test.ts](../../apps/web/src/features/community/news-format.test.ts)) rút gọn `NoticeBadge` thành một dòng chữ thường (“Áp dụng đến dd/mm”, “Từ hh:mm thứ …”) dùng màu `--leaf` khi đang áp dụng và `--muted` cho trạng thái khác.
+- **Cần biết tuần này, chi tiết tin, lọc và thang chữ (S-8, S-14, TK-32, TK-35):** Trên `/tin-tuc` ([pages.tsx](../../apps/web/src/features/community/pages.tsx), [news.module.css](../../apps/web/src/features/community/news.module.css)), khối “Cần biết tuần này” chuyển thành danh sách có đường kẻ mảnh trên nền `--mist` (không thẻ viền, không ô icon); hộp “Thời gian áp dụng” ở `/tin-tuc/:slug` giữ viền mảnh bốn cạnh bỏ viền trái dày; phân trang giữ “Trang sau” trên một dòng (`white-space: nowrap`, S-14); chip chuyên mục xuống dòng từ `1.024 px` và cuộn ngang có mép mờ ở khổ hẹp (S-8); cỡ chữ thống nhất theo token (TK-35). Cập nhật khẳng định tương ứng tại [news.spec.ts](../../tests/e2e/news.spec.ts).
+
