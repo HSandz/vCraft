@@ -123,77 +123,118 @@
   }
 }
 .season {
-  padding-top: 48px;
+  padding-top: 56px;
 }
-.fieldIntro {
-  display: flex;
-  align-items: baseline;
-  gap: 48px;
-}
-.fieldIntro h2 {
-  flex-shrink: 0;
-}
-.fieldIntro p {
+.seasonHeading {
+  font:
+    600 14px/1.4 'Be Vietnam Pro',
+    sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
   color: var(--muted);
-  max-width: 44ch;
+  margin: 0 0 14px;
 }
-.fieldStatus {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-  margin-block: 24px 48px;
+.seasonSummary {
+  font:
+    400 clamp(24px, 2.7vw, 36px)/1.38 'Fraunces',
+    serif;
+  color: var(--ink);
+  max-width: 34ch;
+  margin: 0 0 36px;
 }
-.fieldCard {
+.seasonSummary a {
+  color: var(--night);
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.16em;
+}
+.seasonColumns {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--paper);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 0.78fr);
+  gap: 32px 36px;
+  align-items: start;
+  border-top: 1px solid var(--line);
+  padding-top: 28px;
+}
+.seasonColumns[data-cols='2'] {
+  grid-template-columns: minmax(0, 1.3fr) minmax(220px, 0.7fr);
+}
+.seasonColumns[data-cols='3'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(220px, 0.78fr);
+}
+.seasonColumn h3 {
+  font:
+    600 14px/1.4 'Be Vietnam Pro',
+    sans-serif;
+  color: var(--muted);
+  margin: 0 0 12px;
+}
+.seasonList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.seasonList li {
+  border-bottom: 1px solid var(--line);
+}
+.seasonList li a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px 14px;
+  min-height: 44px;
+  padding: 10px 0;
   text-decoration: none;
   color: var(--ink);
 }
-.fieldCard[data-phase='sprout'] {
-  --phase: var(--leaf);
+.seasonList li a:hover {
+  color: var(--night);
 }
-.fieldCard[data-phase='bud'] {
-  --phase: var(--night);
-}
-.fieldCard[data-phase='cutStem'] {
-  --phase: var(--paused);
-}
-.fieldCard:hover {
-  border-color: var(--phase);
-  color: var(--ink);
-}
-.fieldIcon {
-  color: var(--phase);
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: var(--radius-control);
-  background: color-mix(in srgb, var(--phase) 9%, var(--paper));
-}
-.fieldIcon svg {
-  width: 28px;
-  height: 28px;
-}
-.fieldCard strong {
-  font:
-    400 clamp(2.4rem, 3.5vw, 3.2rem)/1 'Fraunces',
-    serif;
-  color: var(--phase);
-}
-.fieldCard > span:nth-of-type(2) {
-  grid-column: 1 / -1;
-  font-weight: 600;
-}
-.fieldCard small {
-  grid-column: 1 / -1;
+.seasonMeta {
+  font-size: 14px;
   color: var(--muted);
+  white-space: nowrap;
+}
+.seasonStill {
+  display: block;
+  aspect-ratio: 2 / 3;
+  max-width: 320px;
+  width: 100%;
+  justify-self: end;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--dusk);
+}
+.seasonStill picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.seasonStill img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 1099px) {
+  .seasonColumns,
+  .seasonColumns[data-cols='3'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .seasonStill {
+    justify-self: start;
+  }
+}
+@media (max-width: 767px) {
+  .seasonColumns,
+  .seasonColumns[data-cols='2'],
+  .seasonColumns[data-cols='3'] {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .seasonStill {
+    max-width: 280px;
+  }
 }
 .sectionHeading {
   display: flex;

@@ -187,7 +187,8 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Tuần này ở Tây Tựu' })).toBeVisible();
+    // TK-30: thay "Tuần này ở Tây Tựu" bằng "Tháng N ở Tây Tựu".
+    await expect(page.getByRole('heading', { name: /^Tháng \d+ ở Tây Tựu$/ })).toBeVisible();
     await scrollTo(page, 0);
     const hero = await box(page, 'main > section');
     expect(Math.round(hero.y)).toBe(0);
@@ -214,7 +215,8 @@ test('gợi ý cuộn xuống đưa tới mục kế tiếp dưới header, tĩn
   );
   await cue.click();
   await page.waitForTimeout(500);
-  const title = (await page.getByRole('heading', { name: 'Tuần này ở Tây Tựu' }).boundingBox())!;
+  // TK-30: neo cuộn xuống tới khối "Tháng N ở Tây Tựu".
+  const title = (await page.getByRole('heading', { name: /^Tháng \d+ ở Tây Tựu$/ }).boundingBox())!;
   const head = await box(page, 'body > div#root > header');
   expect(title.y).toBeGreaterThanOrEqual(head.height);
 });
@@ -241,13 +243,15 @@ for (const [width, height] of [
 
     if (width === 390) {
       await page.goto('/');
-      const smallStamp = page.locator('main a:has(> strong)').first();
+      // Kiểm tra tem nhỏ `.sm` (108 px ở 390 px, S-14) trong dải "Theo một lứa hoa".
+      const smallStamp = page.locator('main a[href^="/lo/"] span:has(> strong)').first();
+      await smallStamp.scrollIntoViewIfNeeded();
       await expect(smallStamp).toBeVisible();
       const metrics = await smallStamp.evaluate((el) => {
         const strong = el.querySelector('strong')!;
         const s = el.getBoundingClientRect();
         const t = strong.getBoundingClientRect();
-        const offset = Math.abs(parseFloat(getComputedStyle(el).outlineOffset) || 4);
+        const offset = Math.abs(parseFloat(getComputedStyle(el).outlineOffset) || 5);
         const radius = s.width / 2 - offset - 1;
         const dx = Math.max(
           Math.abs(t.left - (s.left + s.width / 2)),
