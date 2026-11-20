@@ -66,7 +66,7 @@
   position: relative;
 }
 .heroCopy h1 {
-  font-size: clamp(44px, 6.12vw, 88px);
+  font-size: var(--display);
   line-height: 1.05;
   font-optical-sizing: auto;
   letter-spacing: -0.02em;
@@ -127,7 +127,7 @@
 }
 .seasonHeading {
   font:
-    600 14px/1.4 'Be Vietnam Pro',
+    600 var(--text-sm)/1.4 'Be Vietnam Pro',
     sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -136,7 +136,7 @@
 }
 .seasonSummary {
   font:
-    400 clamp(24px, 2.7vw, 36px)/1.38 'Fraunces',
+    400 var(--h2)/1.38 'Fraunces',
     serif;
   color: var(--ink);
   max-width: 34ch;
@@ -164,7 +164,7 @@
 }
 .seasonColumn h3 {
   font:
-    600 14px/1.4 'Be Vietnam Pro',
+    600 var(--text-sm)/1.4 'Be Vietnam Pro',
     sans-serif;
   color: var(--muted);
   margin: 0 0 12px;
@@ -192,7 +192,7 @@
   color: var(--night);
 }
 .seasonMeta {
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -252,7 +252,7 @@
 }
 .sectionHeading > a {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   min-height: 44px;
   display: inline-flex;
   align-items: center;
@@ -294,7 +294,7 @@
 }
 .flowerInfo h3 {
   margin-bottom: 8px;
-  font-size: 17px;
+  font-size: var(--h3);
 }
 .flowerInfo h3 a {
   text-decoration: none;
@@ -302,12 +302,12 @@
 .flowerInfo > :is(a, .artisanName) {
   display: block;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--text-sm);
   margin-bottom: 12px;
 }
 .flowerInfo > div {
   padding: 8px 12px 8px 20px;
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .gardener {
   display: grid;
@@ -373,7 +373,7 @@
 }
 .batchMeta {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .batchMeta span {
@@ -396,7 +396,7 @@
   padding: 72px var(--gutter);
 }
 .marketCopy h2 {
-  font-size: clamp(36px, 4vw, 56px);
+  font-size: var(--h1);
   max-width: 15ch;
 }
 .marketCopy p {
@@ -461,7 +461,7 @@
   align-items: center;
   gap: 4px 12px;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .news h3 {
@@ -471,7 +471,7 @@
 .newsLead h3 {
   font-family: Fraunces, serif;
   font-weight: 400;
-  font-size: clamp(24px, 3vw, 34px);
+  font-size: var(--h2);
   line-height: 1.15;
 }
 .news h3 a {
@@ -521,7 +521,7 @@
   }
   .heroCopy > p {
     max-width: 32ch;
-    font-size: 16px;
+    font-size: var(--text-base);
     margin-bottom: 24px;
   }
   .hero::after {
@@ -580,7 +580,6 @@
     gap: 32px 16px;
   }
   .flowerInfo h3 {
-    font-size: 17px;
     line-height: 1.4;
   }
   .flowerInfo > div {
@@ -651,7 +650,7 @@
   min-height: 44px;
   padding: 4px 16px;
   color: var(--paper);
-  font-size: 14px;
+  font-size: var(--text-sm);
   text-decoration: none;
 }
 .scrollCue svg {

@@ -4,7 +4,7 @@
 }
 .pageIntro p {
   color: var(--muted);
-  font-size: 1rem;
+  font-size: var(--text-base);
   margin-bottom: 0;
 }
 .pageIntro h1 {
@@ -40,13 +40,13 @@
   text-decoration: none;
 }
 .artisanLink {
-  font-size: max(14px, 0.78rem);
+  font-size: var(--text-sm);
   color: var(--muted);
   text-decoration: none;
 }
 .count {
   color: var(--muted);
-  font-size: max(14px, 0.82rem);
+  font-size: var(--text-sm);
   margin-bottom: 1.5rem;
 }
 .sectionHeading {
@@ -60,7 +60,7 @@
   margin: 0;
 }
 .sectionHeading > a {
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
 }
 .detail {
   display: grid;
@@ -96,7 +96,7 @@
   padding-top: 1rem;
 }
 .detailInfo h1 {
-  font-size: clamp(2rem, 3.2vw, 3rem);
+  font-size: var(--h1);
 }
 .detailInfo > p {
   white-space: pre-line;
@@ -104,7 +104,7 @@
 .detailInfo dl {
   display: grid;
   grid-template-columns: auto 1fr;
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
   gap: 0.5rem 1rem;
   margin: 1.5rem 0;
 }
@@ -129,7 +129,7 @@
 }
 .breadcrumbs {
   padding-top: 1.5rem;
-  font-size: max(14px, 0.78rem);
+  font-size: var(--text-sm);
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -151,7 +151,7 @@
 .credits li {
   padding: 1rem 0;
   border-bottom: 1px solid var(--line);
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
 }
 .credits a {
   overflow-wrap: anywhere;
@@ -159,7 +159,7 @@
 .notice {
   padding: 0.85rem 0 0;
   border-top: 1px solid var(--line);
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
   color: var(--muted);
   margin: 1rem 0;
 }
@@ -192,7 +192,7 @@
   }
   .sectionHeading > a {
     flex-shrink: 0;
-    font-size: max(14px, 0.75rem);
+    font-size: var(--text-sm);
   }
   .detailInfo {
     padding: 0;
@@ -213,7 +213,7 @@
   font-family: 'Be Vietnam Pro', sans-serif;
   font-weight: 600;
   letter-spacing: normal;
-  font-size: clamp(0.94rem, 1.4vw, 1.15rem);
+  font-size: var(--h3);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -224,7 +224,7 @@
 .outOfSeason {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: max(14px, 0.78rem);
+  font-size: var(--text-sm);
 }
 .still {
   border-radius: var(--radius-card);
@@ -238,7 +238,7 @@
   background: var(--dusk);
   color: var(--paper);
   font:
-    600 clamp(1.6rem, 3.5vw, 2.5rem) 'Fraunces',
+    600 var(--h2) 'Fraunces',
     serif;
   overflow: hidden;
 }
@@ -349,7 +349,7 @@
   border: 1px solid var(--line);
   border-block-end: 3px solid transparent;
   border-radius: var(--radius-control);
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }

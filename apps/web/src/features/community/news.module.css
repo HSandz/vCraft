@@ -13,12 +13,12 @@
 
 .tag {
   color: var(--muted);
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
   font-weight: 400;
   line-height: 1.5;
 }
 .flag {
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .cardMeta {
@@ -27,14 +27,14 @@
   align-items: center;
   gap: 0.25rem 0.5rem;
   margin: 0;
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
 /* Trạng thái thông báo: một dòng chữ gọn, dùng màu --leaf khi đang áp dụng. */
 .notice {
   margin: 0.45rem 0 0;
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -55,7 +55,7 @@
 .listTitle {
   font-family: Fraunces, serif;
   font-weight: 400;
-  font-size: clamp(1.4rem, 2.4vw, 1.9rem);
+  font-size: var(--h2);
   margin: 0 0 1rem;
 }
 .stripGrid {
@@ -83,7 +83,7 @@
 }
 .stripCard h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-base);
   line-height: 1.4;
 }
 .stripCard a,
@@ -133,7 +133,7 @@
 .leadText h2 {
   font-family: Fraunces, serif;
   font-weight: 400;
-  font-size: clamp(1.8rem, 3.2vw, 2.7rem);
+  font-size: var(--h2);
   line-height: 1.12;
   margin: 0.6rem 0 0.8rem;
 }
@@ -156,7 +156,7 @@
 }
 .listTitle span {
   font-family: 'Be Vietnam Pro', sans-serif;
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .grid {
@@ -188,7 +188,7 @@
 }
 .cardBody h3 {
   margin: 0.55rem 0 0;
-  font-size: 1.1rem;
+  font-size: var(--h3);
   line-height: 1.35;
 }
 .cardExcerpt {
@@ -198,7 +198,7 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   margin: 0.45rem 0 0;
-  font-size: 0.95rem;
+  font-size: var(--text-base);
   color: var(--muted);
 }
 /* Thông báo đã kết thúc mờ đi bằng màu chữ và ảnh xám, không hạ độ đục của chữ. */
@@ -219,7 +219,7 @@
 .empty h3 {
   font-family: Fraunces, serif;
   font-weight: 400;
-  font-size: 1.5rem;
+  font-size: var(--h2);
   margin: 0 0 0.4rem;
 }
 .empty p {
@@ -235,7 +235,7 @@
   align-items: center;
   gap: 0.75rem 1.25rem;
   margin: 3rem 0 4rem;
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
 }
 .pagination ol {
   display: flex;
@@ -330,7 +330,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   padding-top: 1.5rem;
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
 }
 .crumbs a {
   color: var(--muted);
@@ -349,7 +349,7 @@
 .articleHead h1 {
   font-family: Fraunces, serif;
   font-weight: 400;
-  font-size: clamp(2rem, 4.4vw, 3.2rem);
+  font-size: var(--h1);
   line-height: 1.1;
   margin: 0.9rem 0 1rem;
   text-wrap: balance;
@@ -360,7 +360,7 @@
   gap: 0.2rem 1rem;
   margin: 0;
   color: var(--muted);
-  font-size: max(14px, 0.9rem);
+  font-size: var(--text-sm);
 }
 .noticeBox {
   margin-top: 1.5rem;
@@ -374,7 +374,7 @@
 }
 .noticeBox h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--text-base);
 }
 .noticeBox p {
   margin-bottom: 0;
@@ -392,11 +392,11 @@
 }
 .cover figcaption {
   margin-top: 0.5rem;
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .body {
-  font-size: 1.06rem;
+  font-size: var(--text-base);
   line-height: 1.75;
   overflow-wrap: anywhere;
 }
@@ -412,11 +412,11 @@
   scroll-margin-top: var(--header-h, 96px);
 }
 .body h2 {
-  font-size: 1.65rem;
+  font-size: var(--h2);
   margin: 2.1em 0 0.55em;
 }
 .body h3 {
-  font-size: 1.3rem;
+  font-size: var(--text-lg);
   margin: 1.8em 0 0.5em;
 }
 .body ul {
@@ -436,7 +436,7 @@
   border-left: 4px solid var(--lamp);
   font-family: Fraunces, serif;
   font-style: italic;
-  font-size: 1.35rem;
+  font-size: 24px;
   line-height: 1.45;
 }
 
@@ -496,7 +496,7 @@
   margin: 0 0 0.75rem;
   padding-right: 6rem;
   color: var(--on-dusk-muted);
-  font-size: 0.95rem;
+  font-size: var(--text-sm);
 }
 .lightboxClose {
   position: absolute;
@@ -565,7 +565,7 @@
 }
 .copy [role='status'] {
   color: var(--leaf);
-  font-size: max(14px, 0.9rem);
+  font-size: var(--text-sm);
 }
 .related {
   margin-bottom: 5rem;

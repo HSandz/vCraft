@@ -37,7 +37,7 @@
 }
 .auth aside p {
   font:
-    600 clamp(1.55rem, 3vw, 2.5rem) / 1.2 'Fraunces',
+    600 var(--h2) / 1.2 'Fraunces',
     serif;
   margin: 0;
   text-wrap: balance;
@@ -46,11 +46,11 @@
   padding: clamp(1.25rem, 4vw, 3rem);
 }
 .auth h1 {
-  font-size: clamp(1.9rem, 3vw, 2.8rem);
+  font-size: var(--h1);
 }
 .auth section > p {
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 .auth form > button {
   width: 100%;
@@ -61,7 +61,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 1rem;
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
 }
 .error {
   color: var(--error);

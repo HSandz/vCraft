@@ -29,7 +29,7 @@
 }
 .gardenBody h2 {
   margin: 0 0 0.4rem;
-  font-size: 1.65rem;
+  font-size: var(--h2);
 }
 .gardenBody h2 a {
   text-decoration: none;
@@ -37,7 +37,7 @@
 .gardenBody p {
   color: var(--muted);
   margin: 0 0 0.45rem;
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
 }
 .shell {
   max-width: 1392px;
@@ -89,14 +89,14 @@
   color: var(--paper);
 }
 .heroTitle h1 {
-  font-size: clamp(2.4rem, 6vw, 4.25rem);
+  font-size: var(--h1);
   margin: 0.25rem 0;
 }
 .heroTitle p {
   margin: 0;
 }
 .heroNav {
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
 }
 .content {
   display: grid;
@@ -108,7 +108,7 @@
 }
 .story blockquote {
   font:
-    italic clamp(1.4rem, 2.8vw, 2.1rem) / 1.4 'Fraunces',
+    italic var(--h2) / 1.4 'Fraunces',
     serif;
   color: var(--night);
   margin: 1rem 0;
@@ -149,21 +149,21 @@
 }
 .quoteAction {
   margin-top: 1rem;
-  font-size: max(14px, 0.82rem);
+  font-size: var(--text-sm);
 }
 .visit h2 {
-  font-size: 1.3rem;
+  font-size: var(--text-lg);
 }
 .visit p,
 .visit ul {
-  font-size: max(14px, 0.82rem);
+  font-size: var(--text-sm);
 }
 .visit h3 {
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   margin-top: 1.5rem;
 }
 .visit dl {
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
   margin: 1.5rem 0;
 }
 .visit dl > div {
@@ -177,7 +177,7 @@
   margin: 0;
 }
 .visit small {
-  font-size: max(14px, 0.7rem);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 .note {
@@ -201,10 +201,10 @@
   margin-left: 1rem;
 }
 .certificates p {
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
 }
 .certificates small {
-  font-size: max(14px, 0.72rem);
+  font-size: var(--text-sm);
 }
 .products {
   padding: 3rem 0 1rem;

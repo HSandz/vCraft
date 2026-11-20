@@ -3,7 +3,7 @@
   padding: 10px 12px;
   border: 1px solid var(--muted);
   border-radius: var(--radius-control);
-  font-size: max(1rem, 16px);
+  font-size: var(--text-base);
 }
 .field:disabled,
 .choice:has(:disabled),
