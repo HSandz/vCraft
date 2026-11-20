@@ -8,7 +8,7 @@
   border-radius: var(--radius-control);
   background: var(--paper);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .selected {
   background: var(--night);
@@ -20,7 +20,7 @@
   margin: 0;
   border: 0;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .segmented legend {
   margin-bottom: 8px;
@@ -98,7 +98,7 @@
   display: inline-flex;
   gap: 8px;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .status svg {
   flex: none;
@@ -136,7 +136,7 @@
   white-space: nowrap;
 }
 .priceTag small {
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .stamp {
   --stamp-size: 112px;
@@ -160,7 +160,7 @@
   gap: 4px;
   text-decoration: none;
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--text-sm);
   line-height: 1.25;
 }
 .stampTail {
@@ -296,19 +296,19 @@
   );
 }
 .stamp strong {
-  font-size: 14px;
+  font-size: var(--text-sm);
   font-weight: 600;
   max-width: 100%;
 }
 .stampPlace {
   font-family: 'Fraunces', serif;
-  font-size: 17px;
+  font-size: var(--text-base);
 }
 .sm {
   --stamp-size: 112px;
   padding: 10px 6px;
   outline-offset: -5px;
-  font-size: 14px;
+  font-size: var(--text-sm);
   gap: 2px;
 }
 .sm::before {
@@ -333,7 +333,7 @@
 }
 .lg strong,
 .print strong {
-  font-size: 17px;
+  font-size: var(--text-base);
 }
 .lg .stampPlace,
 .print .stampPlace {
@@ -341,7 +341,7 @@
 }
 .stampArtisan {
   max-inline-size: 124px;
-  font-size: max(14px, 0.78rem);
+  font-size: var(--text-sm);
   line-height: 1.2;
   text-wrap: balance;
   overflow-wrap: anywhere;

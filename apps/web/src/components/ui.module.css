@@ -8,7 +8,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   font-weight: 600;
-  font-size: 0.88rem;
+  font-size: var(--text-sm);
   text-decoration: none;
   text-align: center;
   line-height: 1.5;
@@ -75,14 +75,14 @@
 .field label,
 .picker > label {
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 .field small {
   color: var(--muted);
 }
 .fieldError {
   color: var(--error);
-  font-size: max(14px, 0.84rem);
+  font-size: var(--text-sm);
 }
 .photo {
   border-radius: var(--radius-card);
@@ -103,14 +103,14 @@
   justify-content: center;
   flex-direction: column;
   gap: 0.4rem;
-  font-size: 2rem;
+  font-size: var(--h2);
 }
 .photoFallback svg {
   width: 28px;
   height: 28px;
 }
 .photoFallback small {
-  font-size: 14px;
+  font-size: var(--text-sm);
 }
 .dialog {
   border: 0;
@@ -139,7 +139,7 @@
   white-space: nowrap;
 }
 .pagination span {
-  font-size: max(14px, 0.85rem);
+  font-size: var(--text-sm);
 }
 @media (max-width: 480px) {
   .pagination button {
@@ -153,7 +153,7 @@
   margin-bottom: 1rem;
 }
 .picker p {
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
 }
 .picker ul {
   list-style: none;
@@ -168,7 +168,7 @@
 }
 .picker li span {
   overflow-wrap: anywhere;
-  font-size: max(14px, 0.8rem);
+  font-size: var(--text-sm);
 }
 
 .secondary {

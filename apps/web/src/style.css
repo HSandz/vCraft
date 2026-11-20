@@ -68,7 +68,14 @@
   --radius-card: 12px;
   --focus: var(--night);
   --float-shadow: 0 12px 32px rgb(34 26 56 / 0.18);
-  font-size: 17px;
+  --text-sm: 14px;
+  --text-base: 17px;
+  --text-lg: 19px;
+  --h3: 18px;
+  --h2: clamp(28px, 2.5vw, 36px);
+  --h1: clamp(36px, 4.1vw, 56px);
+  --display: clamp(44px, 6.12vw, 88px);
+  font-size: var(--text-base);
   line-height: 1.65;
   font-weight: 400;
   color-scheme: light;
@@ -157,17 +164,17 @@ h1 {
   font-variation-settings:
     'SOFT' 100,
     'WONK' 0;
-  font-size: clamp(2.25rem, 4.1vw, 3.5rem);
+  font-size: var(--h1);
   letter-spacing: -0.02em;
   margin-bottom: 1rem;
 }
 h2 {
   font-family: 'Fraunces', serif;
-  font-size: clamp(1.75rem, 2.5vw, 2.25rem);
+  font-size: var(--h2);
   letter-spacing: -0.015em;
 }
 h3 {
-  font-size: 1.12rem;
+  font-size: var(--h3);
   font-weight: 600;
 }
 p {
@@ -207,7 +214,7 @@ input[aria-invalid='true'] {
   color: var(--night);
 }
 small {
-  font-size: max(14px, 0.825rem);
+  font-size: var(--text-sm);
 }
 ul {
   padding-left: 1.25rem;
@@ -259,6 +266,9 @@ dialog:modal {
 }
 @media (max-width: 767px) {
   :root {
-    font-size: 16px;
+    --text-base: 16px;
+    --text-lg: 18px;
+    --h3: 17px;
+    font-size: var(--text-base);
   }
 }
