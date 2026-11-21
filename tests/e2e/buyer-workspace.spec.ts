@@ -54,7 +54,7 @@ test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiế
   await expect(page.getByText('Người thực hiện tiếp theo')).toBeVisible();
   await page.getByRole('link', { name: 'Danh sách yêu cầu' }).click();
   await page.getByLabel('Tìm kiếm', { exact: true }).fill(title);
-  await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+  await expect(page).toHaveURL(/tim=/);
   await expect(page.getByRole('link', { name: title })).toHaveCount(1);
   await page.getByRole('link', { name: title }).click();
   await page.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();

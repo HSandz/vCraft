@@ -5,15 +5,21 @@
   border-radius: var(--radius-control);
   font-size: var(--text-base);
 }
-.field:disabled,
+.field:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
+  cursor: not-allowed;
+}
 .choice:has(:disabled),
 .dropzone:has(:disabled),
 .fieldAction:disabled {
-  opacity: 0.62;
+  color: var(--disabled-ink);
   cursor: not-allowed;
 }
-.field[aria-invalid='true'] {
+.field:is(:user-invalid, [aria-invalid='true']) {
   border-color: var(--error);
+  background: var(--tone-danger-bg);
 }
 .withAction,
 .select {
@@ -119,8 +125,9 @@
   background: var(--lamp);
 }
 .dropzone:has(:focus-visible) {
-  outline: 3px solid var(--focus);
-  outline-offset: 4px;
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 .dropzone:has([aria-invalid='true']) {
   border-color: var(--error);
@@ -149,14 +156,17 @@
   background: var(--mist);
 }
 .picker:has(:focus-visible) .pickerButton {
-  outline: 3px solid var(--focus);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 .picker:has([aria-invalid='true']) .pickerButton {
   border-color: var(--error);
 }
 .picker[data-disabled] .pickerButton {
-  opacity: 0.62;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
   cursor: not-allowed;
 }
 .pickerStatus {

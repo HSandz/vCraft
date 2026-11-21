@@ -1,6 +1,6 @@
 import { Link, useSearchParams } from 'react-router';
 import { PriceTag } from '../../components/design';
-import { ActionLink, Button } from '../../components/ui';
+import { ActionLink, Button, ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
 import type { Category, Media, Page } from '../../lib/types';
@@ -90,6 +90,37 @@ function ProductWorkspace() {
             search={q}
             initialStatus={status}
             statuses={productStates}
+            chips={[
+              ...(q
+                ? [
+                    {
+                      key: 'q',
+                      label: `Từ khóa: ${q}`,
+                      onRemove: () => {
+                        const next = new URLSearchParams(params);
+                        next.delete('tim');
+                        next.delete('trang');
+                        setParams(next);
+                      },
+                    },
+                  ]
+                : []),
+              ...(status
+                ? [
+                    {
+                      key: 'status',
+                      label: `Trạng thái: ${productStates[status as keyof typeof productStates] ?? status}`,
+                      onRemove: () => {
+                        const next = new URLSearchParams(params);
+                        next.delete('trang-thai');
+                        next.delete('trang');
+                        setParams(next);
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+            onClear={() => setParams(new URLSearchParams())}
             onFilter={(data) => {
               const next = new URLSearchParams();
               if (data.get('q')) next.set('tim', String(data.get('q')).trim());
@@ -104,16 +135,22 @@ function ProductWorkspace() {
             next={<Link to={route + '?tao=1'}>Thêm sản phẩm</Link>}
           >
             {({ items }) => (
-              <ul className={styles.list}>
+              <ul className={styles.rowList}>
                 {items.map((product) => (
-                  <li key={product.id}>
-                    <Link to={`${route}?id=${product.id}`}>{product.name}</Link>
-                    <p>{productStates[product.status]}</p>
-                    <PriceTag
-                      price={product.referencePrice}
-                      unit={unitName[product.unit] ?? product.unit}
-                    />
-                  </li>
+                  <ListRow
+                    key={product.id}
+                    to={`${route}?id=${product.id}`}
+                    title={product.name}
+                    statuses={
+                      <StatusPill status={product.status} label={productStates[product.status]} />
+                    }
+                    right={
+                      <PriceTag
+                        price={product.referencePrice}
+                        unit={unitName[product.unit] ?? product.unit}
+                      />
+                    }
+                  />
                 ))}
               </ul>
             )}

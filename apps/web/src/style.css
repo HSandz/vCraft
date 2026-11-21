@@ -54,6 +54,28 @@
   --white: var(--paper);
   --success: var(--leaf);
   --paused: #98542a;
+  --tone-success-bg: #e7f2eb;
+  --tone-success-ink: #1e4631;
+  --tone-success-border: #8ab89d;
+  --tone-info-bg: #eef0f7;
+  --tone-info-ink: #2c285e;
+  --tone-info-border: #a5aad0;
+  --tone-warn-bg: #fcf2dc;
+  --tone-warn-ink: #6a3b08;
+  --tone-warn-border: #d9a750;
+  --tone-danger-bg: #fbecee;
+  --tone-danger-ink: #841d30;
+  --tone-danger-border: #d58e9b;
+  --tone-accent-bg: #ece7f5;
+  --tone-accent-ink: var(--night);
+  --tone-accent-border: #b6aad1;
+  --tone-neutral-bg: #eaede8;
+  --tone-neutral-ink: #464050;
+  --tone-neutral-border: #c4c9be;
+  --disabled-bg: #e5e8e1;
+  --disabled-ink: #5a5465;
+  --disabled-border: #c9cec4;
+  --focus-ring: 0 0 0 4px rgb(241 202 120 / 0.65);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -131,8 +153,10 @@ button {
   cursor: pointer;
 }
 button:disabled {
-  cursor: wait;
-  opacity: 0.6;
+  cursor: not-allowed;
+}
+button[aria-busy='true'] {
+  cursor: progress;
 }
 a {
   color: inherit;
@@ -202,12 +226,23 @@ input[type='radio'] {
   min-height: 20px;
   accent-color: var(--night);
 }
-input[aria-invalid='true'] {
+input:not([type='checkbox'], [type='radio']):is(:user-invalid, [aria-invalid='true']),
+select:is(:user-invalid, [aria-invalid='true']),
+textarea:is(:user-invalid, [aria-invalid='true']) {
   border-color: var(--error);
+  background: var(--tone-danger-bg);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--night);
+  box-shadow: var(--focus-ring);
 }
 :focus-visible {
   outline: 3px solid var(--focus);
-  outline-offset: 4px;
+  outline-offset: 3px;
 }
 ::selection {
   background: var(--lamp);

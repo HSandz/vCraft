@@ -1,5 +1,5 @@
-import { Link, useParams } from 'react-router';
-import { ActionLink, Empty, Photo } from '../../components/ui';
+import { useParams } from 'react-router';
+import { ActionLink, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -55,6 +55,26 @@ function ReviewList() {
   const filter = new URLSearchParams({ page: String(page), q: search });
   if (status) filter.set('status', status);
   const query = useWorkspaceQuery<Page<ReviewSummary>>(`${endpoint}?${filter}`);
+  const chips = [
+    ...(search
+      ? [
+          {
+            key: 'q',
+            label: `Từ khóa: ${search}`,
+            onRemove: () => setParams({ 'trang-thai': status }),
+          },
+        ]
+      : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${accountStatuses[status as keyof typeof accountStatuses] ?? status}`,
+            onRemove: () => setParams({ ...(search ? { tim: search } : {}), 'trang-thai': '' }),
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace title="Duyệt nhà vườn">
       <section className={styles.panel}>
@@ -63,6 +83,8 @@ function ReviewList() {
           search={search}
           initialStatus={status}
           statuses={accountStatuses}
+          chips={chips}
+          onClear={() => setParams({ 'trang-thai': '' })}
           onFilter={(values) => {
             setParams({
               tim: String(values.get('q') ?? '').trim(),
@@ -77,18 +99,33 @@ function ReviewList() {
           next="Đổi từ khóa hoặc trạng thái để tìm hồ sơ khác."
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((record) => (
-                <li key={record.id}>
-                  <Link to={`${route}/${record.id}`}>{record.name}</Link>
-                  <p>
-                    {record.ownerName} · {record.email}
-                  </p>
-                  <p className={styles.meta}>
-                    {accountStatuses[record.status]} · Nộp ngày {date(record.submittedAt)}
-                    {record.outsideArea ? ' · Ngoài khu vực Tây Tựu' : ''}
-                  </p>
-                </li>
+                <ListRow
+                  key={record.id}
+                  to={`${route}/${record.id}`}
+                  title={record.name}
+                  meta={
+                    <>
+                      {record.ownerName} · {record.email}
+                    </>
+                  }
+                  statuses={
+                    <>
+                      <StatusPill status={record.status} label={accountStatuses[record.status]} />
+                      {record.outsideArea && (
+                        <StatusPill status="pending" label="Ngoài khu vực Tây Tựu" />
+                      )}
+                    </>
+                  }
+                  right={
+                    <span>
+                      <strong>Nộp hồ sơ</strong>
+                      <br />
+                      {date(record.submittedAt)}
+                    </span>
+                  }
+                />
               ))}
             </ul>
           )}

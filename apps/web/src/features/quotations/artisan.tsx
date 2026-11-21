@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { ActionLink, Button, Photo } from '../../components/ui';
+import { useParams } from 'react-router';
+import { ActionLink, Button, ListRow, Photo, StatusPill } from '../../components/ui';
 import { PriceTag } from '../../components/design';
 import { apiFetch } from '../../lib/api';
 import { date, money, unitName, vnDay } from '../../lib/format';
@@ -54,6 +54,16 @@ function Invitations() {
   const filters = new URLSearchParams({ page: String(page) });
   if (status) filters.set('status', status);
   const query = useWorkspaceQuery<Page<Invitation>>(`${invitationsPath}?${filters}`);
+  const stageMap: Record<string, string> = requestStages;
+  const chips = status
+    ? [
+        {
+          key: 'status',
+          label: `Trạng thái: ${stageMap[status] ?? status}`,
+          onRemove: () => setParams({}),
+        },
+      ]
+    : [];
   return (
     <Workspace title="Yêu cầu báo giá nhận được">
       <section className={styles.panel}>
@@ -61,6 +71,8 @@ function Invitations() {
         <ListFilters
           statuses={requestStages}
           initialStatus={status}
+          chips={chips}
+          onClear={() => setParams({})}
           onFilter={(values) => {
             setParams(values.get('status') ? { 'trang-thai': String(values.get('status')) } : {});
           }}
@@ -72,22 +84,42 @@ function Invitations() {
           next="Đổi bộ lọc hoặc quay lại khi có yêu cầu mới."
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((item) => (
-                <li key={item.id}>
-                  <Link to={`${route}/${item.id}`}>{item.title}</Link>
-                  <p>
-                    {item.code} · {item.quantity?.toLocaleString('vi-VN')}{' '}
-                    {unitName[item.unit ?? '']} · Cần giao {date(item.neededOn)}
-                  </p>
-                  <p>
-                    {requestStages[item.status]}
-                    {item.myBidStatus
-                      ? ' · ' + (bidStatus[item.myBidStatus] ?? item.myBidStatus)
-                      : ''}
-                    {item.declined ? ' · Đã từ chối tham gia' : ''}
-                  </p>
-                </li>
+                <ListRow
+                  key={item.id}
+                  to={`${route}/${item.id}`}
+                  title={item.title || 'Yêu cầu chưa đặt tên'}
+                  meta={
+                    <>
+                      {item.code}
+                      {item.quantity
+                        ? ` · ${item.quantity.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? ''}`
+                        : ''}
+                    </>
+                  }
+                  statuses={
+                    <>
+                      <StatusPill status={item.status} label={requestStages[item.status]} />
+                      {item.myBidStatus && (
+                        <StatusPill
+                          status={item.myBidStatus}
+                          label={bidStatus[item.myBidStatus] ?? item.myBidStatus}
+                        />
+                      )}
+                      {item.declined && (
+                        <StatusPill status="rejected" label="Đã từ chối tham gia" />
+                      )}
+                    </>
+                  }
+                  right={
+                    <span>
+                      <strong>Cần giao</strong>
+                      <br />
+                      {date(item.neededOn)}
+                    </span>
+                  }
+                />
               ))}
             </ul>
           )}

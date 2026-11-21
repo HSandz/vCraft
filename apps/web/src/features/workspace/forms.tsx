@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Select, TextField } from '../../components/controls';
-import { Button, ConfirmDialog, Field } from '../../components/ui';
+import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
 import { apiFetch, ApiError } from '../../lib/api';
 import { isMoneyShape, moneyAmount, moneyText } from '../../lib/format';
 import styles from './workspace.module.css';
@@ -94,6 +94,7 @@ type Input = ControlProps &
     | {
         as: 'select';
         children: ReactNode;
+        value?: string;
         onChange?: ComponentPropsWithoutRef<'select'>['onChange'];
       }
   );
@@ -115,7 +116,11 @@ export function Control(input: Input) {
   return (
     <Field name={id} label={label} hint={hint} liveHint={liveHint} error={error}>
       {as === 'select' ? (
-        <Select {...props} onChange={input.onChange}>
+        <Select
+          {...props}
+          onChange={input.onChange}
+          {...(input.value !== undefined ? { value: input.value, defaultValue: undefined } : {})}
+        >
           {input.children}
         </Select>
       ) : as === 'textarea' ? (
@@ -246,11 +251,9 @@ export function MoneyControl({
 
 export function Feedback({ error, success }: { error: Error | null; success?: string }) {
   return error ? (
-    <p role="alert" className={styles.danger}>
-      {error.message}
-    </p>
+    <Notice tone="error">{error.message}</Notice>
   ) : success ? (
-    <p role="status">{success}</p>
+    <Notice tone="success">{success}</Notice>
   ) : null;
 }
 
@@ -336,7 +339,7 @@ export function Command({
           </label>
         )}
         <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thay đổi.' : undefined} />
-        <Button tone={danger ? 'danger' : 'secondary'} disabled={write.isPending}>
+        <Button tone={danger ? 'danger' : 'secondary'} busy={write.isPending}>
           {write.isPending ? 'Đang gửi…' : label}
         </Button>
       </form>

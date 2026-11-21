@@ -168,6 +168,13 @@ export class ComplaintListQuery {
   @IsInt()
   @Min(1)
   page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
 }
 
 /** BQL lập đề nghị điều phối lại (QT-PB-18): chào giá của nhà vườn nhận, số lượng chuyển và lý do bắt buộc. */

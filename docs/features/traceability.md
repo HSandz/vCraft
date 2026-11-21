@@ -131,3 +131,8 @@ Header cố định ở mọi trang. Trang lô có ảnh mở đầu toàn khổ
 ## Ảnh công đoạn và tem trên điện thoại (P-2, P-4)
 
 [Seed ảnh công đoạn](../../apps/api/src/database/seed/enrich.ts) đối chiếu nhãn ảnh với màu trong tên lô (hoặc tên sản phẩm). Ảnh hợp màu hoặc ảnh công đoạn không lộ màu hoa có thể vào nhật ký; ảnh mới nhất của nhật ký có thể làm ảnh bìa. Tem hero trên điện thoại dùng chữ nhỏ theo kích cỡ tem và giới hạn tên vườn ở hai dòng. Tên đầy đủ vẫn có trong nội dung lô.
+
+## Vòng 10: đồng bộ danh sách lô trong không gian quản lý (22/11/2026)
+
+Danh sách lô của nhà vườn ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx)) và danh sách quản lý lô của BQL ([traceability/admin.tsx](../../apps/web/src/features/traceability/admin.tsx)) dùng `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip + `Xóa bộ lọc` ([workspace.md](workspace.md)).
+

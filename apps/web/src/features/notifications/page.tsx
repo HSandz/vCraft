@@ -1,13 +1,20 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
-import { Button } from '../../components/ui';
-import { apiFetch, ApiError } from '../../lib/api';
+import { Button, Notice, StatusPill } from '../../components/ui';
 import { dateTime, safeReturn } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { QueryContent, Workspace } from '../workspace/layout';
 import style from '../workspace/workspace.module.css';
-import { notificationsKey, useNotifications } from './api';
+import { useMarkNotificationsRead, useNotificationFeed, type NotificationItem } from './api';
+import { groupNotificationsByDay } from './grouping';
+
+type FilterTab = 'all' | 'unread';
+
+const TABS: { key: FilterTab; label: string }[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'unread', label: 'Chưa đọc' },
+];
 
 export function NotificationsPage() {
   return (
@@ -19,69 +26,157 @@ export function NotificationsPage() {
 
 function Inbox() {
   const user = useSession().data?.user;
-  const query = useNotifications(user?.id);
-  const client = useQueryClient();
-  const refresh = () => client.invalidateQueries({ queryKey: notificationsKey });
-  const write = useMutation({
-    mutationFn: (id: string | null) =>
-      apiFetch('/api/notifications/read', {
-        method: 'POST',
-        body: JSON.stringify(id ? { ids: [id] } : {}),
-      }),
-    onSuccess: refresh,
-    onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) return refresh();
-    },
-  });
+  const [tab, setTab] = useState<FilterTab>('all');
+  const feed = useNotificationFeed(user?.id, tab === 'unread');
+  const write = useMarkNotificationsRead();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const pages = useMemo(() => feed.data?.pages ?? [], [feed.data?.pages]);
+  const items = useMemo(() => pages.flatMap((page) => page.items), [pages]);
+  const unread = pages[0]?.unread ?? 0;
+  const groups = useMemo(() => groupNotificationsByDay(items), [items]);
+
+  const handleTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
+    let next: number;
+    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    setTab(TABS[next]!.key);
+    tabRefs.current[next]?.focus();
+  };
+
+  const openItem = (notice: NotificationItem) => {
+    if (!notice.read) write.mutate(notice.id);
+  };
+
   return (
-    <Workspace title="Thông báo">
+    <Workspace
+      title="Thông báo"
+      actions={
+        unread > 0 ? (
+          <Button
+            type="button"
+            tone="quiet"
+            busy={write.isPending}
+            onClick={() => write.mutate(null)}
+          >
+            Đánh dấu tất cả
+          </Button>
+        ) : undefined
+      }
+    >
       <div className={style.panel}>
-        {write.isError && <p role="alert">{write.error.message}</p>}
-        <QueryContent
-          query={query}
-          empty={(data) => !data.items.length}
-          emptyTitle="Chưa có thông báo"
-          next="Thông báo về hồ sơ, báo giá và đơn hàng sẽ xuất hiện tại đây."
-        >
-          {(data) => (
-            <>
-              <div className={style.actions}>
-                <p>{data.unread} chưa đọc</p>
-                <Button
-                  tone="quiet"
-                  disabled={!data.unread || write.isPending}
-                  onClick={() => write.mutate(null)}
+        {write.isError && <Notice tone="error">{write.error.message}</Notice>}
+        <div className={style.notifToolbar}>
+          <div className={style.tabs} role="tablist" aria-label="Lọc thông báo">
+            {TABS.map((item, index) => {
+              const selected = tab === item.key;
+              return (
+                <button
+                  key={item.key}
+                  ref={(el) => {
+                    tabRefs.current[index] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  className={style.tabButton}
+                  onClick={() => setTab(item.key)}
+                  onKeyDown={(event) => handleTabKeyDown(index, event)}
                 >
-                  {write.isPending ? 'Đang lưu…' : 'Đánh dấu tất cả đã đọc'}
-                </Button>
-              </div>
-              <ul className={style.list}>
-                {data.items.map((notice) => (
-                  <li key={notice.id}>
-                    <p>
-                      <strong>{notice.title}</strong>
-                    </p>
-                    <p className={style.meta}>
-                      {dateTime(notice.createdAt)}
-                      {notice.read ? '' : ' · Chưa đọc'}
-                    </p>
-                    {notice.body && <p>{notice.body}</p>}
-                    <div className={style.actions}>
-                      {notice.link && <Link to={safeReturn(notice.link)}>Mở nội dung</Link>}
-                      {!notice.read && (
-                        <Button
-                          tone="quiet"
-                          disabled={write.isPending}
-                          onClick={() => write.mutate(notice.id)}
+                  {item.label}
+                  {item.key === 'unread' && unread > 0 ? ` (${unread})` : ''}
+                </button>
+              );
+            })}
+          </div>
+          <span className={style.meta}>{unread} chưa đọc</span>
+        </div>
+
+        <QueryContent
+          query={feed}
+          empty={() => !items.length}
+          emptyTitle={tab === 'unread' ? 'Không có thông báo chưa đọc' : 'Chưa có thông báo'}
+          next={
+            tab === 'unread' ? (
+              <Button type="button" tone="quiet" onClick={() => setTab('all')}>
+                Xem tất cả thông báo
+              </Button>
+            ) : (
+              'Thông báo về hồ sơ, báo giá và đơn hàng sẽ xuất hiện tại đây.'
+            )
+          }
+        >
+          {() => (
+            <div className={style.notifGroups}>
+              {groups.map((group) => (
+                <section key={group.key} className={style.notifGroup}>
+                  <h2 className={style.notifDayHeading}>{group.label}</h2>
+                  <ul className={style.notifList}>
+                    {group.items.map((notice) => {
+                      const target = notice.link ? safeReturn(notice.link) : null;
+                      return (
+                        <li
+                          key={notice.id}
+                          className={`${style.notifRow} ${notice.read ? '' : style.notifUnread}`.trim()}
                         >
-                          Đánh dấu đã đọc
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </>
+                          <span
+                            className={notice.read ? style.notifDotSpacer : style.notifDot}
+                            aria-hidden="true"
+                          />
+                          <div className={style.notifMain}>
+                            <div className={style.notifTitleRow}>
+                              {target ? (
+                                <Link
+                                  to={target}
+                                  className={style.notifTitleLink}
+                                  onClick={() => openItem(notice)}
+                                >
+                                  {notice.title}
+                                </Link>
+                              ) : (
+                                <span className={style.notifTitleText}>{notice.title}</span>
+                              )}
+                              {!notice.read && <StatusPill status="unread" />}
+                            </div>
+                            <p className={style.meta}>{dateTime(notice.createdAt)}</p>
+                            {notice.body && <p className={style.notifBody}>{notice.body}</p>}
+                          </div>
+                          {!notice.read && (
+                            <div className={style.notifActions}>
+                              <Button
+                                type="button"
+                                tone="quiet"
+                                disabled={write.isPending}
+                                onClick={() => write.mutate(notice.id)}
+                              >
+                                Đánh dấu đã đọc
+                              </Button>
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ))}
+              {feed.hasNextPage && (
+                <div className={style.actions}>
+                  <Button
+                    type="button"
+                    tone="secondary"
+                    busy={feed.isFetchingNextPage}
+                    onClick={() => void feed.fetchNextPage()}
+                  >
+                    {feed.isFetchingNextPage ? 'Đang tải…' : 'Xem thêm'}
+                  </Button>
+                </div>
+              )}
+            </div>
           )}
         </QueryContent>
       </div>

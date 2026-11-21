@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { Icon, type IconName } from '../../components/icons';
+import { ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, dateTime, unitName } from '../../lib/format';
 import { useSession } from '../auth/api';
@@ -54,115 +55,270 @@ interface Work {
   };
 }
 
+export interface OverviewTile {
+  label: string;
+  count: number | null;
+  to: string;
+  icon: IconName;
+  tone?: 'danger' | 'accent';
+}
+
+export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
+  return (
+    <ul className={styles.tileGrid} aria-label="Tóm tắt công việc">
+      {tiles.map((tile) => (
+        <li key={tile.label}>
+          <Link
+            to={tile.to}
+            className={`${styles.tile} ${
+              tile.tone === 'danger' && (tile.count ?? 0) > 0
+                ? styles.tileDanger
+                : tile.tone === 'accent' && (tile.count ?? 0) > 0
+                  ? styles.tileAccent
+                  : ''
+            }`.trim()}
+          >
+            <div className={styles.tileHead}>
+              <span className={styles.tileLabel}>{tile.label}</span>
+              <span className={styles.tileIcon} aria-hidden="true">
+                <Icon name={tile.icon} />
+              </span>
+            </div>
+            <strong className={styles.tileCount}>
+              {tile.count === null ? '—' : tile.count.toLocaleString('vi-VN')}
+            </strong>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const quantity = (value: number | null, unit: string | null) =>
   value === null ? '' : `${value.toLocaleString('vi-VN')} ${unitName[unit ?? ''] ?? ''}`.trim();
 
 /**
- * Bảng "Việc cần làm" ở tổng quan nhà vườn: ba danh sách (yêu cầu chờ chào giá, phần việc cần bắt đầu hoặc
- * giao, lô nháp chưa công bố) từ một lần gọi `GET /api/my/work`. Mỗi danh sách có trạng thái tải, rỗng và
- * lỗi riêng; mỗi mục dẫn tới màn hình xử lý, và "Xem tất cả" khi còn nhiều hơn số mục hiển thị.
+ * Bảng "Việc cần làm" ở tổng quan nhà vườn: thẻ tóm tắt số lượng ở đầu trang, ẩn nhóm rỗng,
+ * và hiện một dòng gọn khi mọi việc đã xong.
  */
 export function ArtisanTodo() {
   const userId = useSession().data?.user?.id;
   const query = useQuery({
     queryKey: ['overview', userId, 'work'],
     queryFn: ({ signal }) => apiFetch<Work>('/api/my/work', { signal }),
+    staleTime: 20_000,
   });
-  const section = <T extends { total: number; items: unknown[] }>(
-    title: string,
-    pick: (data: Work) => T,
-    emptyLine: string,
-    all: { to: string; label: string },
-    render: (item: T['items'][number]) => ReactNode,
-  ) => (
-    <section aria-label={title} className={styles.todo}>
-      <h3>
-        {title}
-        {query.data && <span className={styles.count}> · {pick(query.data).total}</span>}
-      </h3>
-      <QueryContent query={query} empty={(data) => pick(data).total === 0} emptyLine={emptyLine}>
-        {(data) => (
-          <>
-            <ul className={styles.list}>{pick(data).items.map((item) => render(item))}</ul>
-            {pick(data).total > pick(data).items.length && (
-              <p>
-                <Link to={all.to}>
-                  {all.label} ({pick(data).total})
-                </Link>
-              </p>
-            )}
-          </>
-        )}
-      </QueryContent>
-    </section>
-  );
+
+  const data = query.data;
+  const tiles: OverviewTile[] = [
+    {
+      label: 'Chờ chào giá',
+      count: data ? data.awaitingBid.total : null,
+      to: '/quan-ly/yeu-cau-nhan-duoc',
+      icon: 'fileText',
+      tone: 'accent',
+    },
+    {
+      label: 'Cần giao',
+      count: data ? data.allocations.total : null,
+      to: '/quan-ly/phan-viec',
+      icon: 'package',
+    },
+    {
+      label: 'Đề nghị chờ',
+      count: data ? data.reallocations.total : null,
+      to: '/quan-ly/phan-viec#de-nghi',
+      icon: 'bell',
+      tone: 'accent',
+    },
+    {
+      label: 'Lô nháp',
+      count: data ? data.draftBatches.total : null,
+      to: '/quan-ly/lo?trang-thai=draft',
+      icon: 'qrCode',
+    },
+  ];
+
   return (
-    <section className={styles.panel} aria-labelledby="artisan-todo">
-      <h2 id="artisan-todo">Việc cần làm</h2>
-      {section(
-        'Yêu cầu chờ chào giá',
-        (data) => data.awaitingBid,
-        'Không có lời mời đang chờ chào giá.',
-        { to: '/quan-ly/yeu-cau-nhan-duoc', label: 'Xem tất cả yêu cầu' },
-        (item) => (
-          <li key={item.id}>
-            <Link to={`/quan-ly/yeu-cau-nhan-duoc/${item.id}`}>{item.title}</Link>
-            <p className={styles.meta}>
-              {item.code}
-              {item.quantity !== null && ` · ${quantity(item.quantity, item.unit)}`}
-              {' · '}
-              <strong>Hạn chào giá {dateTime(item.bidDeadline)}</strong>
-            </p>
-          </li>
-        ),
-      )}
-      {section(
-        'Phần việc cần bắt đầu hoặc giao',
-        (data) => data.allocations,
-        'Không có phần việc cần bắt đầu hoặc giao.',
-        { to: '/quan-ly/phan-viec', label: 'Xem tất cả phần việc' },
-        (item) => (
-          <li key={item.id}>
-            <Link to={`/quan-ly/phan-viec/${item.orderId}`}>{item.title}</Link>
-            <p className={styles.meta}>
-              {item.code} · {quantity(item.quantity, item.unit)} ·{' '}
-              {item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'}
-              {' · '}
-              <strong>Hạn giao {date(item.committedOn)}</strong>
-              {item.late && <span className={styles.danger}> · Trễ hạn</span>}
-            </p>
-          </li>
-        ),
-      )}
-      {section(
-        'Đề nghị nhận thêm số lượng',
-        (data) => data.reallocations,
-        'Không có đề nghị nhận thêm số lượng đang chờ.',
-        { to: '/quan-ly/phan-viec#de-nghi', label: 'Xem tất cả đề nghị' },
-        (item) => (
-          <li key={item.id}>
-            <Link to="/quan-ly/phan-viec#de-nghi">{item.requestTitle}</Link>
-            <p className={styles.meta}>
-              {item.requestCode} · BQL đề nghị bạn nhận thêm {quantity(item.quantity, item.unit)} ·{' '}
-              <strong>Giao {date(item.committedOn)}</strong>
-            </p>
-          </li>
-        ),
-      )}
-      {section(
-        'Lô nháp chưa công bố',
-        (data) => data.draftBatches,
-        'Không có lô nháp chưa công bố.',
-        { to: '/quan-ly/lo?trang-thai=draft', label: 'Xem tất cả lô nháp' },
-        (item) => (
-          <li key={item.id}>
-            <Link to={`/quan-ly/lo/${item.id}`}>{item.name}</Link>
-            <p className={styles.meta}>
-              {item.code} · {item.productName} · Bắt đầu {date(item.startDate)} · Chưa công bố
-            </p>
-          </li>
-        ),
-      )}
-    </section>
+    <>
+      <OverviewTileRow tiles={tiles} />
+      <section className={styles.panel} aria-labelledby="artisan-todo">
+        <h2 id="artisan-todo">Việc cần làm</h2>
+        <QueryContent query={query}>
+          {(work) => {
+            const totalTodo =
+              work.awaitingBid.total +
+              work.allocations.total +
+              work.reallocations.total +
+              work.draftBatches.total;
+
+            if (totalTodo === 0) {
+              return <p className={styles.allDone}>Mọi việc đã xong.</p>;
+            }
+
+            return (
+              <>
+                {work.awaitingBid.items.length > 0 && (
+                  <section aria-label="Yêu cầu chờ chào giá" className={styles.todo}>
+                    <h3>
+                      Yêu cầu chờ chào giá
+                      <span className={styles.count}> · {work.awaitingBid.total}</span>
+                    </h3>
+                    <ul className={styles.rowList}>
+                      {work.awaitingBid.items.map((item) => (
+                        <ListRow
+                          key={item.id}
+                          to={`/quan-ly/yeu-cau-nhan-duoc/${item.id}`}
+                          title={item.title}
+                          meta={
+                            <>
+                              {item.code}
+                              {item.quantity !== null && ` · ${quantity(item.quantity, item.unit)}`}
+                            </>
+                          }
+                          statuses={<StatusPill status="bidding" label="Chờ chào giá" />}
+                          right={
+                            <span>
+                              <strong>Hạn chào giá</strong> {dateTime(item.bidDeadline)}
+                            </span>
+                          }
+                        />
+                      ))}
+                    </ul>
+                    {work.awaitingBid.total > work.awaitingBid.items.length && (
+                      <p className={styles.todoMore}>
+                        <Link to="/quan-ly/yeu-cau-nhan-duoc">
+                          Xem tất cả yêu cầu ({work.awaitingBid.total})
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {work.allocations.items.length > 0 && (
+                  <section aria-label="Phần việc cần bắt đầu hoặc giao" className={styles.todo}>
+                    <h3>
+                      Phần việc cần bắt đầu hoặc giao
+                      <span className={styles.count}> · {work.allocations.total}</span>
+                    </h3>
+                    <ul className={styles.rowList}>
+                      {work.allocations.items.map((item) => (
+                        <ListRow
+                          key={item.id}
+                          accent={item.late ? 'late' : undefined}
+                          to={`/quan-ly/phan-viec/${item.orderId}`}
+                          title={item.title}
+                          meta={
+                            <>
+                              {item.code} · {quantity(item.quantity, item.unit)}
+                            </>
+                          }
+                          statuses={
+                            <StatusPill
+                              status={item.status}
+                              label={
+                                item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'
+                              }
+                            />
+                          }
+                          right={
+                            <span>
+                              <strong>Hạn giao</strong> {date(item.committedOn)}
+                            </span>
+                          }
+                        />
+                      ))}
+                    </ul>
+                    {work.allocations.total > work.allocations.items.length && (
+                      <p className={styles.todoMore}>
+                        <Link to="/quan-ly/phan-viec">
+                          Xem tất cả phần việc ({work.allocations.total})
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {work.reallocations.items.length > 0 && (
+                  <section aria-label="Đề nghị nhận thêm số lượng" className={styles.todo}>
+                    <h3>
+                      Đề nghị nhận thêm số lượng
+                      <span className={styles.count}> · {work.reallocations.total}</span>
+                    </h3>
+                    <ul className={styles.rowList}>
+                      {work.reallocations.items.map((item) => (
+                        <ListRow
+                          key={item.id}
+                          accent="turn"
+                          to="/quan-ly/phan-viec#de-nghi"
+                          title={item.requestTitle}
+                          meta={
+                            <>
+                              {item.requestCode} · BQL đề nghị bạn nhận thêm{' '}
+                              {quantity(item.quantity, item.unit)}
+                            </>
+                          }
+                          statuses={
+                            <StatusPill status="pending_artisan" label="Chờ bạn xác nhận" />
+                          }
+                          right={
+                            <span>
+                              <strong>Giao</strong> {date(item.committedOn)}
+                            </span>
+                          }
+                        />
+                      ))}
+                    </ul>
+                    {work.reallocations.total > work.reallocations.items.length && (
+                      <p className={styles.todoMore}>
+                        <Link to="/quan-ly/phan-viec#de-nghi">
+                          Xem tất cả đề nghị ({work.reallocations.total})
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {work.draftBatches.items.length > 0 && (
+                  <section aria-label="Lô nháp chưa công bố" className={styles.todo}>
+                    <h3>
+                      Lô nháp chưa công bố
+                      <span className={styles.count}> · {work.draftBatches.total}</span>
+                    </h3>
+                    <ul className={styles.rowList}>
+                      {work.draftBatches.items.map((item) => (
+                        <ListRow
+                          key={item.id}
+                          to={`/quan-ly/lo/${item.id}`}
+                          title={item.name}
+                          meta={
+                            <>
+                              {item.code} · {item.productName}
+                            </>
+                          }
+                          statuses={<StatusPill status="draft" label="Chưa công bố" />}
+                          right={
+                            <span>
+                              <strong>Bắt đầu</strong> {date(item.startDate)}
+                            </span>
+                          }
+                        />
+                      ))}
+                    </ul>
+                    {work.draftBatches.total > work.draftBatches.items.length && (
+                      <p className={styles.todoMore}>
+                        <Link to="/quan-ly/lo?trang-thai=draft">
+                          Xem tất cả lô nháp ({work.draftBatches.total})
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                )}
+              </>
+            );
+          }}
+        </QueryContent>
+      </section>
+    </>
   );
 }

@@ -52,13 +52,28 @@ export class NotificationsService {
     );
   }
 
-  async list(accountId: string, limit = 50) {
-    const [items, unread] = await Promise.all([
-      this.repo.find({ where: { accountId }, order: { createdAt: 'DESC' }, take: limit }),
+  async list(
+    accountId: string,
+    options: { page?: number; pageSize?: number; unreadOnly?: boolean } = {},
+  ) {
+    const page = Math.max(1, options.page ?? 1);
+    const pageSize = Math.min(50, Math.max(1, options.pageSize ?? 20));
+    const where = options.unreadOnly ? { accountId, readAt: IsNull() } : { accountId };
+    const [[items, total], unread] = await Promise.all([
+      this.repo.findAndCount({
+        where,
+        order: { createdAt: 'DESC' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
       this.repo.countBy({ accountId, readAt: IsNull() }),
     ]);
     return {
       unread,
+      total,
+      page,
+      pageSize,
+      hasMore: page * pageSize < total,
       items: items.map((n) => ({
         id: n.id,
         type: n.type,

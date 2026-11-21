@@ -2,9 +2,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   max-width: 1120px;
-  margin: clamp(1rem, 3vw, 3rem) auto 5rem;
+  margin: clamp(1rem, 3vw, 3rem) auto 4rem;
   background: var(--paper);
   border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: clip;
 }
 .auth aside {
   position: relative;
@@ -15,6 +17,12 @@
   background: var(--dusk);
   color: var(--paper);
   padding: clamp(1.1rem, 4vw, 3rem);
+}
+.authArtisan aside {
+  position: sticky;
+  top: calc(var(--header-h) + 1.5rem);
+  align-self: start;
+  height: clamp(29rem, calc(100dvh - var(--header-h) - 3rem), 44rem);
 }
 .auth aside picture,
 .auth aside::before {
@@ -56,6 +64,110 @@
   width: 100%;
   margin-top: 0.5rem;
 }
+
+.authCardWrap {
+  max-width: 480px;
+  margin: clamp(1.25rem, 4vw, 3.5rem) auto 4rem;
+}
+.authCard {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: clamp(1.35rem, 4vw, 2.5rem);
+  display: grid;
+  gap: 0.85rem;
+}
+.authCard h1 {
+  font-size: clamp(28px, 3vw, 38px);
+  margin: 0;
+}
+.authCard h1:focus:not(:focus-visible) {
+  outline: none;
+}
+.cardLead {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: 0;
+}
+.cardBadge {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-ink);
+  border: 1px solid var(--tone-accent-border);
+}
+.cardBadge_success {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+  border-color: var(--tone-success-border);
+}
+.cardBadge_error {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+  border-color: var(--tone-danger-border);
+}
+.cardBadge svg {
+  width: 24px;
+  height: 24px;
+}
+.authCard form {
+  display: grid;
+  gap: 0.25rem;
+}
+.authCard form > button {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+.cardActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 0.35rem;
+}
+.cardActions > a,
+.cardActions > button {
+  flex: 1 1 160px;
+}
+.cardFooter {
+  margin-top: 0.5rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.cardFooter a {
+  color: var(--night);
+  text-decoration: none;
+  font-weight: 600;
+}
+.cardFooter a:hover {
+  text-decoration: underline;
+}
+
+.inlineLink {
+  color: var(--night);
+  font-weight: 600;
+  text-decoration: none;
+}
+.inlineLink:hover {
+  text-decoration: underline;
+}
+.switchLine {
+  margin: 1.35rem 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.switchLine a {
+  color: var(--night);
+  font-weight: 600;
+  text-decoration: none;
+}
+.switchLine a:hover {
+  text-decoration: underline;
+}
 .switches {
   margin-top: 1.5rem;
   display: flex;
@@ -63,12 +175,92 @@
   gap: 1rem;
   font-size: var(--text-sm);
 }
-.error {
-  color: var(--error);
-  background: color-mix(in srgb, var(--error) 7%, var(--paper));
-  padding: 0.8rem;
+.switches a {
+  color: var(--night);
+  text-decoration: none;
+}
+.switches a:hover {
+  text-decoration: underline;
+}
+
+.fieldset {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.25rem 0 0;
+  padding: 1rem 0 0;
+  min-width: 0;
+}
+.fieldset:first-of-type {
+  margin-top: 0.5rem;
+  border-top: 0;
+  padding-top: 0;
+}
+.fieldset legend {
+  padding: 0 0.5rem 0 0;
+  font-family: 'Fraunces', serif;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--night);
+}
+
+.ruleList {
+  list-style: none;
+  padding: 0;
+  margin: 0.25rem 0 1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.ruleItem {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.ruleItem svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.rulePass {
+  color: var(--tone-success-ink);
+  font-weight: 600;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1.5rem;
+  margin: 0;
+}
+.detailItem {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--mist);
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
+.detailItem dt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.detailItem dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
 .stage {
   display: flex;
   align-items: center;
@@ -87,6 +279,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .auth aside {
+    position: relative;
+    top: auto;
+    height: auto;
     min-height: 160px;
+  }
+  .detailGrid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

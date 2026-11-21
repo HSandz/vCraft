@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { LotStamp } from '../../components/design';
-import { ActionLink, Button, Empty, Photo } from '../../components/ui';
+import { ActionLink, Button, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { apiFetch, apiUpload } from '../../lib/api';
 import { date, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
@@ -44,6 +44,16 @@ function BatchList() {
   const query = useWorkspaceQuery<Page<BatchSummary>>(
     `${myBatchesPath}?page=${page}${status ? '&status=' + encodeURIComponent(status) : ''}`,
   );
+  const statusMap: Record<string, string> = batchStatuses;
+  const chips = status
+    ? [
+        {
+          key: 'status',
+          label: `Trạng thái: ${statusMap[status] ?? status}`,
+          onRemove: () => setParams({}),
+        },
+      ]
+    : [];
   return (
     <Workspace
       title="Lô hoa và nhật ký"
@@ -60,6 +70,8 @@ function BatchList() {
         <ListFilters
           initialStatus={status}
           statuses={batchStatuses}
+          chips={chips}
+          onClear={() => setParams({})}
           onFilter={(values) => {
             setParams(values.get('status') ? { 'trang-thai': String(values.get('status')) } : {});
           }}
@@ -71,17 +83,22 @@ function BatchList() {
           next={<Link to={batchesRoute + '?tao=1'}>Tạo lô để ghi nhật ký</Link>}
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((batch) => (
-                <li key={batch.id}>
-                  <Link to={`${batchesRoute}/${batch.id}`}>{batch.name}</Link>
-                  <p className={styles.meta}>
-                    {batch.code} · {batch.productName}
-                  </p>
-                  <p>
-                    {batchStatuses[batch.status]} · {batch.milestoneCount} mốc
-                  </p>
-                </li>
+                <ListRow
+                  key={batch.id}
+                  to={`${batchesRoute}/${batch.id}`}
+                  title={batch.name}
+                  meta={
+                    <>
+                      {batch.code} · {batch.productName}
+                    </>
+                  }
+                  statuses={
+                    <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
+                  }
+                  right={<span>{batch.milestoneCount} mốc nhật ký</span>}
+                />
               ))}
             </ul>
           )}

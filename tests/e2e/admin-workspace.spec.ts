@@ -69,7 +69,7 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
     await login(admin, adminEmail, adminPassword);
     await admin.goto('/quan-tri/dieu-phoi');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(title);
-    await admin.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+    await expect(admin).toHaveURL(/tim=/);
     await admin.getByRole('link', { name: title }).click();
     // Nút Lưu phương án luôn bấm được; tổng không hợp lệ thì báo lỗi tại chỗ, chưa gọi API.
     await expect(admin.getByRole('button', { name: 'Lưu phương án' })).toBeEnabled();
@@ -144,7 +144,7 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     await login(admin, adminEmail, adminPassword);
     await admin.goto('/quan-tri/duyet-nha-vuon');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(name);
-    await admin.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+    await expect(admin).toHaveURL(/tim=/);
     await admin.getByRole('link', { name }).click();
     await admin
       .getByLabel('Lý do · từ chối hồ sơ')
@@ -325,7 +325,7 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await login(admin, adminEmail, adminPassword);
     await admin.goto('/quan-tri/tai-khoan');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(email);
-    await admin.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+    await expect(admin).toHaveURL(/tim=/);
     await admin.getByText('Thao tác với tài khoản ' + name, { exact: true }).click();
     await admin.getByLabel('Lý do · khóa tài khoản').fill('Kiểm tra khóa phiên của tài khoản thử.');
     await admin.getByRole('button', { name: 'Khóa tài khoản', exact: true }).click();
@@ -399,7 +399,7 @@ test('Quản lý lô: tìm theo mã, thu hồi có lý do, xem và khôi phục 
   await login(page, adminEmail, adminPassword);
   await page.goto('/quan-tri/lo');
   await page.getByLabel('Tìm kiếm', { exact: true }).fill(code);
-  await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+  await expect(page).toHaveURL(/tim=/);
   const lot = page
     .getByRole('listitem')
     .filter({ has: page.getByRole('link', { name: 'Xem trang truy xuất ' + code, exact: true }) });
@@ -412,7 +412,7 @@ test('Quản lý lô: tìm theo mã, thu hồi có lý do, xem và khôi phục 
   try {
     await expect(lot.getByText(reason, { exact: false })).toBeVisible();
     await page.getByLabel('Trạng thái', { exact: true }).selectOption('revoked');
-    await page.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+    await expect(page).toHaveURL(/trang-thai=revoked/);
     await expect(lot.getByRole('link')).toHaveAttribute('href', '/lo/' + code);
     const response = await request.get('/api/trace/' + code);
     expect(response.status()).toBe(404);

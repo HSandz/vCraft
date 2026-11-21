@@ -955,9 +955,10 @@ export class OrdersService {
         { today },
       );
     }
+    const pageSize = query.pageSize ?? 20;
     const [rows, total] = await qb
-      .skip((query.page - 1) * 20)
-      .take(20)
+      .skip((query.page - 1) * pageSize)
+      .take(pageSize)
       .getManyAndCount();
     const [requests, allAllocations] = await Promise.all([
       this.requests.findBy({ id: In(rows.map((o) => o.requestId)) }),

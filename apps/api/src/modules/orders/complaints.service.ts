@@ -189,15 +189,16 @@ export class ComplaintsService {
   }
 
   /** Danh sách cho BQL: đang mở (cũ nhất trước) hoặc đã xử lý (mới đóng trước); mỗi dòng dẫn tới đơn. */
-  async listAdmin(query: { status: 'open' | 'closed'; page: number }) {
+  async listAdmin(query: { status: 'open' | 'closed'; page: number; pageSize?: number }) {
+    const pageSize = query.pageSize ?? PAGE_SIZE;
     const qb = this.complaints
       .createQueryBuilder('c')
       .where('c.status = :status', { status: query.status });
     if (query.status === 'open') qb.orderBy('c.createdAt', 'ASC');
     else qb.orderBy('c.closedAt', 'DESC');
     const [rows, total] = await qb
-      .skip((query.page - 1) * PAGE_SIZE)
-      .take(PAGE_SIZE)
+      .skip((query.page - 1) * pageSize)
+      .take(pageSize)
       .getManyAndCount();
     const [orders, allocations, buyers] = await Promise.all([
       this.orders.findBy({ id: In(rows.map((r) => r.orderId)) }),

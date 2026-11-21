@@ -66,7 +66,7 @@ function AccountLinks({
         Không gian của tôi
       </Link>
       {roleLinks(user)
-        .filter(({ to }) => to !== roleHome(user))
+        .filter(({ to }) => to !== roleHome(user) && to !== '/thong-bao' && to !== '/tai-khoan')
         .map(({ to, label, end }) => (
           <NavLink key={to} to={to} end={end} onClick={close}>
             {label}
@@ -98,7 +98,7 @@ function MobileMenu({
 }: {
   user?: User | null;
   unread: number;
-  login?: string;
+  login?: { label: string; to: string } | null;
   onLogout: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -144,8 +144,8 @@ function MobileMenu({
           <AccountLinks user={user} unread={unread} close={close} onLogout={onLogout} />
         ) : (
           login && (
-            <Link to={login} className={styles.mobileLogin} onClick={close}>
-              Đăng nhập
+            <Link to={login.to} className={styles.mobileLogin} onClick={close}>
+              {login.label}
             </Link>
           )
         )}
@@ -164,19 +164,27 @@ export function SiteHeader({
   overHero = false,
   scrolled = false,
   hideLogin = false,
+  authAction,
 }: {
   user?: User | null;
   onLogout: () => void;
   overHero?: boolean;
   scrolled?: boolean;
   hideLogin?: boolean;
+  authAction?: { label: string; to: string } | null;
 }) {
   const transparent = overHero && !scrolled;
   const { pathname, search, hash } = useLocation();
   const unread = useNotifications(user?.id).data?.unread ?? 0;
-  const login = hideLogin
-    ? undefined
-    : `/dang-nhap?tu=${encodeURIComponent(pathname + search + hash)}`;
+  const guestAction =
+    authAction !== undefined
+      ? authAction
+      : hideLogin
+        ? null
+        : {
+            label: 'Đăng nhập',
+            to: `/dang-nhap?tu=${encodeURIComponent(pathname + search + hash)}`,
+          };
   const accountMenu = useRef<HTMLDivElement>(null);
   const [accountOpen, setAccountOpen] = useState(false);
   return (
@@ -191,8 +199,8 @@ export function SiteHeader({
           <nav className={styles.nav} aria-label="Điều hướng chính">
             <Navigation />
           </nav>
-          <MobileMenu user={user} unread={unread} login={login} onLogout={onLogout} />
-          {(user || login) && (
+          <MobileMenu user={user} unread={unread} login={guestAction} onLogout={onLogout} />
+          {(user || guestAction) && (
             <div className={styles.session}>
               {user ? (
                 <>
@@ -224,7 +232,7 @@ export function SiteHeader({
                   </div>
                 </>
               ) : (
-                login && <Link to={login}>{'Đăng nhập'}</Link>
+                guestAction && <Link to={guestAction.to}>{guestAction.label}</Link>
               )}
             </div>
           )}
@@ -235,7 +243,38 @@ export function SiteHeader({
     </>
   );
 }
-export function SiteFooter({ demo }: { demo?: boolean }) {
+export function SiteFooter({
+  demo,
+  variant = 'full',
+}: {
+  demo?: boolean;
+  variant?: 'full' | 'slim' | 'minimal';
+}) {
+  if (variant === 'minimal') {
+    return (
+      <footer className={styles.footerCompact}>
+        <div className={styles.footerCompactInner}>
+          <span>vBloom · Ban quản lý làng hoa Tây Tựu</span>
+          {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
+        </div>
+      </footer>
+    );
+  }
+  if (variant === 'slim') {
+    return (
+      <footer className={styles.footerCompact}>
+        <div className={styles.footerCompactInner}>
+          <span>Ban quản lý làng hoa Tây Tựu · vBloom</span>
+          <div className={styles.footerCompactLinks}>
+            <Link to="/hoa">Khám phá hoa</Link>
+            <Link to="/ban-do">Bản đồ</Link>
+            <Link to="/nguon-anh">Nguồn ảnh & giấy phép</Link>
+            {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
+          </div>
+        </div>
+      </footer>
+    );
+  }
   return (
     <footer className={styles.footer} data-theme="dark">
       <BrandImage name="night-market" alt="Chợ hoa lúc đêm" className={styles.footerImage} />

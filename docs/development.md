@@ -270,6 +270,19 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 
 [SRS](srs.md) ghi luồng điều phối lại đã chốt (QT-PB-18, QT-DT-06, QĐ-18), thư an ninh đặt lại mật khẩu khi có SMTP (QT-TK-08, QĐ-19), và môi trường demo HTTPS cùng nguồn ảnh (§12).
 
+<a id="ket-qua-vong-10"></a>
+
+## Kết quả vòng 10: đồng bộ giao diện, email và không gian làm việc (22/11/2026)
+
+- **Kiểm tra tĩnh, unit, build và repository:** `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build` đều đạt; unit test (`npm test`) qua **88 ca / 23 file** (thêm [mail-templates.spec.ts](../apps/api/src/modules/auth/mail-templates.spec.ts) 3 ca, [validation.test.ts](../apps/web/src/features/auth/validation.test.ts) 2 ca, [grouping.test.ts](../apps/web/src/features/notifications/grouping.test.ts) 3 ca).
+- **Integration (`vitest.integration.config.ts`):** qua **121 ca / 15 file** (thêm [notifications-paging.test.mjs](../tests/integration/notifications-paging.test.mjs) 3 ca kiểm phân trang `page`/`pageSize`/`unread=1` ở `/api/notifications`, cô lập tài khoản, validate 422 và `pageSize` trên `/api/orders` cùng `/api/admin/complaints`).
+- **E2E (`npx playwright test` trên CSDL `vcraft_e2e` và Mailpit):** **210 ca qua, 48 ca bỏ qua theo cấu hình project/viewport, 0 thất bại**. Bổ sung dự án `round10-390` và `round10-1440` trong [playwright.config.ts](../playwright.config.ts) chạy [round10.spec.ts](../tests/e2e/round10.spec.ts) (5 ca × 2 khổ = 10 ca); cập nhật bộ chọn ở [password-reset.spec.ts](../tests/e2e/password-reset.spec.ts), [buyer-workspace.spec.ts](../tests/e2e/buyer-workspace.spec.ts), [admin-workspace.spec.ts](../tests/e2e/admin-workspace.spec.ts), [round9.spec.ts](../tests/e2e/round9.spec.ts) và [tec-03.spec.ts](../tests/e2e/tec-03.spec.ts) theo nút xóa/bộ lọc tự áp dụng mới mà không giảm điều kiện kiểm tra.
+- **Ảnh đối chiếu & kiểm tra seed (D.4):**
+  - Ảnh `before`/`after` (390 và 1.440 px cho luồng auth, tài khoản khách mua/nhà vườn/BQL) và bản render HTML email Mailpit (900 và 390 px) lưu ngoài Git tại `/tmp/vbloom-round10/{before,after,email}/`.
+  - Rà soát seed thực tế (không sửa mã seed): chuỗi có hậu tố hash, `Yêu cầu vòng 9 …`, `Lượt … nháp` phát sinh từ các ca E2E, không đến từ script seed. Các bản ghi thử nghiệm còn trong seed gồm [demo.ts](../apps/api/src/database/seed/demo.ts) (`'Lứa lay ơn thử nghiệm'`, `'Hoa lay ơn thử nghiệm'`, `'Bản nháp chưa đăng'`) và [enrichment-transactions.ts](../apps/api/src/database/seed/enrichment-transactions.ts) (nhãn `(demo)` và tiền tố `Demo mở rộng: …`).
+- **Chưa kiểm:** thiết bị di động thật, Firefox/Safari, gửi mail đặt lại mật khẩu thật tới tài khoản production.
+
+
 ## Quy trình một tác vụ
 
 1. Chọn phạm vi và mã yêu cầu từ [requirements](requirements.md), đọc mục tương ứng của [SRS](srs.md) và docs tính năng.
