@@ -39,9 +39,23 @@ export interface RequestSummary {
   category: string;
   neededOn: string | null;
   bidDeadline: string | null;
+  /** Hạn ban đầu, chỉ có khi yêu cầu từng được gia hạn (QT-BG-20). */
+  originalBidDeadline?: string | null;
   coordinationRequestedAt: string | null;
   liveBids: number;
+  /** Ai làm tiếp theo; API chỉ trả ở danh sách của khách mua và BQL. */
+  nextStep?: { actor: string | null; text: string };
 }
+
+/** Sáu bước của một yêu cầu thành công, theo thứ tự (SRS 7.5); Đã hủy và Không thành là điểm dừng, không phải bước. */
+export const requestFlow = [
+  'draft',
+  'sent',
+  'bidding',
+  'accepted',
+  'in_production',
+  'delivered',
+] as const;
 
 export interface Bid {
   id: string;
@@ -56,6 +70,8 @@ export interface Bid {
   version: number;
   lateDelivery: boolean;
   coversRequest: boolean;
+  /** Còn hiệu lực nhưng ngày hết hiệu lực trước ngày của hạn nhận mới sau khi gia hạn (QT-BG-20). */
+  expiresBeforeDeadline: boolean;
 }
 
 export interface RequestDetail extends RequestSummary {
@@ -63,7 +79,7 @@ export interface RequestDetail extends RequestSummary {
   categoryId: string | null;
   categoryName: string;
   referenceProductId: string | null;
-  referenceProduct: Party | null;
+  referenceProduct: (Party & { bundleSize: number | null }) | null;
   scope: string | null;
   target: Party | null;
   specification: string | null;
@@ -77,6 +93,8 @@ export interface RequestDetail extends RequestSummary {
   orderId: string | null;
   nextStep: { actor: string | null; text: string };
   cancelReason: string | null;
+  /** API trả cho khách mua và BQL; nhà vườn không có. Dùng để biết yêu cầu dừng ở bước nào. */
+  history?: { from: string | null; to: string; reason: string | null; at: string }[];
 }
 
 export interface PlanLine {

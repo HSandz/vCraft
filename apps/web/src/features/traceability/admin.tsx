@@ -68,6 +68,7 @@ function AdminBatches() {
                           label="Xác nhận thu hồi"
                           danger
                           reason="required"
+                          confirm={`Lô chuyển sang trạng thái Đã thu hồi kèm lý do bạn nhập. Có thể đảo lại bằng "Khôi phục lô".`}
                         />
                       </details>
                     </div>

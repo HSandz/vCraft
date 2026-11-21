@@ -142,3 +142,56 @@ export class OrderListQuery {
   @Max(100)
   pageSize?: number;
 }
+
+/** Phản ánh của khách mua gửi BQL (QT-PB-17): bắt buộc, 10–1.000 ký tự sau khi cắt khoảng trắng. */
+export class ComplaintDto {
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập nội dung phản ánh.' })
+  @Length(10, 1000, { message: 'Nội dung phản ánh từ 10 đến 1.000 ký tự.' })
+  content!: string;
+}
+
+export class CloseComplaintDto extends VersionOnlyDto {
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập phản hồi cho khách mua.' })
+  @Length(3, 1000, { message: 'Phản hồi từ 3 đến 1.000 ký tự.' })
+  reply!: string;
+}
+
+export class ComplaintListQuery {
+  @IsOptional()
+  @IsIn(['open', 'closed'])
+  status?: 'open' | 'closed';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+}
+
+/** BQL lập đề nghị điều phối lại (QT-PB-18): chào giá của nhà vườn nhận, số lượng chuyển và lý do bắt buộc. */
+export class ProposeReallocationDto {
+  @IsUUID('all', { message: 'Hãy chọn nhà vườn nhận.' })
+  bidId!: string;
+
+  @ToInt()
+  @IsInt({ message: 'Số lượng chuyển phải là số nguyên.' })
+  @Min(1, { message: 'Số lượng chuyển từ 1.' })
+  @Max(1_000_000)
+  quantity!: number;
+
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập lý do điều phối lại.' })
+  @Length(3, 500, { message: 'Lý do từ 3 đến 500 ký tự.' })
+  reason!: string;
+}
+
+export class DeclineReallocationDto extends VersionOnlyDto {
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500, { message: 'Lý do tối đa 500 ký tự.' })
+  reason?: string | null;
+}

@@ -8,9 +8,10 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { APP_CONFIG } from '../../common/tokens.js';
@@ -19,9 +20,48 @@ import { AllowStatuses, CurrentUser, Public, Roles } from './auth.decorators.js'
 import type { AuthUser } from './auth.types.js';
 import { SESSION_COOKIE } from './auth.types.js';
 import { AuthService, toPublicUser } from './auth.service.js';
-import { ChangePasswordDto, LoginDto, ReasonDto, RegisterBuyerDto } from './auth.dto.js';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  PasswordResetConfirmDto,
+  PasswordResetRequestDto,
+  ReasonDto,
+  RegisterBuyerDto,
+} from './auth.dto.js';
+import { PasswordResetService } from './password-reset.service.js';
 import type { AccountStatus, Role } from './account.entity.js';
 import { Trim } from '../../common/dto.js';
+
+/** Quên mật khẩu qua email (QT-TK-08): công khai vì người dùng chưa đăng nhập được. */
+@Controller('auth/password-reset')
+export class PasswordResetController {
+  constructor(private readonly reset: PasswordResetService) {}
+
+  /** Cho giao diện biết có hiện form email hay chỉ hiện hướng dẫn nhờ BQL cấp mật khẩu tạm. */
+  @Public()
+  @Get('status')
+  status() {
+    return this.reset.status();
+  }
+
+  @Public()
+  @Post('request')
+  @HttpCode(202)
+  async request(@Body() dto: PasswordResetRequestDto, @Req() req: Request) {
+    await this.reset.request(dto.email, req.ip ?? 'unknown');
+    return {
+      message:
+        'Nếu email này có tài khoản, chúng tôi đã gửi liên kết đặt lại mật khẩu. Liên kết dùng được một lần và hết hạn sau 30 phút.',
+    };
+  }
+
+  @Public()
+  @Post('confirm')
+  @HttpCode(204)
+  async confirm(@Body() dto: PasswordResetConfirmDto) {
+    await this.reset.confirm(dto.token, dto.newPassword);
+  }
+}
 
 const ALL_SIGNED_IN = ['pending', 'rejected', 'active'] as const;
 

@@ -52,3 +52,19 @@ export class ReasonDto {
   @Length(3, 500, { message: 'Lý do từ 3 đến 500 ký tự.' })
   reason!: string;
 }
+
+export class PasswordResetRequestDto {
+  @Trim()
+  @IsEmail({}, { message: 'Email không hợp lệ.' })
+  @MaxLength(254, { message: 'Email quá dài.' })
+  email!: string;
+}
+
+export class PasswordResetConfirmDto {
+  @IsString({ message: 'Thiếu mã đặt lại mật khẩu.' })
+  @Length(20, 200, { message: 'Mã đặt lại mật khẩu không hợp lệ.' })
+  token!: string;
+
+  @Matches(PASSWORD_RULE, { message: PASSWORD_MESSAGE })
+  newPassword!: string;
+}

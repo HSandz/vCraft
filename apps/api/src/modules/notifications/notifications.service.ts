@@ -32,8 +32,12 @@ export class NotificationsService {
       unique.map((accountId) => ({
         accountId,
         type: input.type,
-        title: input.title,
-        body: input.body ?? null,
+        // Cột có độ dài tối đa (160, 400): tiêu đề yêu cầu dài không được làm hỏng giao dịch gốc.
+        title: input.title.length > 160 ? `${input.title.slice(0, 157)}…` : input.title,
+        body:
+          input.body && input.body.length > 400
+            ? `${input.body.slice(0, 397)}…`
+            : (input.body ?? null),
         link: input.link ?? null,
       })),
     );

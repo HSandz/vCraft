@@ -1,14 +1,18 @@
 import {
+  useEffect,
   useId,
+  useLayoutEffect,
   useRef,
+  useState,
   type ComponentPropsWithoutRef,
   type FormEvent,
   type ReactNode,
 } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Select, TextField } from '../../components/controls';
-import { Button, Field } from '../../components/ui';
+import { Button, ConfirmDialog, Field } from '../../components/ui';
 import { apiFetch, ApiError } from '../../lib/api';
+import { isMoneyShape, moneyAmount, moneyText } from '../../lib/format';
 import styles from './workspace.module.css';
 
 export type Errors = Record<string, string[]>;
@@ -39,6 +43,12 @@ export function useWrite<T, V>(run: (input: V) => Promise<T>, onSuccess?: (data:
   return {
     ...write,
     fields: write.error instanceof ApiError ? (write.error.details.fields ?? {}) : {},
+    /** Gửi giá trị đã thu từ form; `form` để đưa tiêu điểm tới trường lỗi khi API trả lỗi theo trường. */
+    run(target: HTMLFormElement | null, value: V) {
+      if (write.isPending) return;
+      form.current = target;
+      write.mutate(value);
+    },
     submit(event: FormEvent<HTMLFormElement>, value: V) {
       event.preventDefault();
       if (write.isPending) return;
@@ -57,6 +67,7 @@ interface ControlProps {
   label: string;
   errors?: Errors;
   hint?: string;
+  liveHint?: boolean;
   defaultValue?: string | number | null;
   required?: boolean;
   disabled?: boolean;
@@ -74,6 +85,7 @@ type Input = ControlProps &
         | 'onChange'
         | 'autoComplete'
         | 'inputMode'
+        | 'value'
       >)
     | ({ as: 'textarea' } & Pick<
         ComponentPropsWithoutRef<'textarea'>,
@@ -88,7 +100,7 @@ type Input = ControlProps &
 
 export function Control(input: Input) {
   const id = useId();
-  const { name, label, errors, hint, defaultValue, as, required, disabled } = input;
+  const { name, label, errors, hint, liveHint, defaultValue, as, required, disabled } = input;
   const error = errors?.[name];
   const props = {
     id,
@@ -101,7 +113,7 @@ export function Control(input: Input) {
       [hint && id + '-hint', error?.length && id + '-error'].filter(Boolean).join(' ') || undefined,
   };
   return (
-    <Field name={id} label={label} hint={hint} error={error}>
+    <Field name={id} label={label} hint={hint} liveHint={liveHint} error={error}>
       {as === 'select' ? (
         <Select {...props} onChange={input.onChange}>
           {input.children}
@@ -125,8 +137,109 @@ export function Control(input: Input) {
           onChange={input.onChange}
           autoComplete={input.autoComplete}
           inputMode={input.inputMode}
+          {...(input.value !== undefined ? { value: input.value, defaultValue: undefined } : {})}
         />
       )}
+    </Field>
+  );
+}
+
+/**
+ * Ô nhập tiền đồng (NT-TEC-03-4). Ô nhìn thấy là chữ có bàn phím số trên điện thoại và tự nhóm hàng nghìn
+ * ("3200" → "3.200"; gõ "3.200" cũng ra 3.200, không bị hiểu là 3,2). Giá trị gửi đi nằm trong ô ẩn
+ * cùng `name` dưới dạng số nguyên ("3200"), nên các form dùng `Number(values.get(name))` như trước.
+ * `onAmount` báo số đồng hiện tại (null khi trống hoặc không hợp lệ) để tính thành tiền ngay.
+ */
+export function MoneyControl({
+  name,
+  label,
+  errors,
+  hint,
+  defaultValue,
+  required,
+  disabled,
+  max,
+  onAmount,
+}: {
+  name: string;
+  label: string;
+  errors?: Errors;
+  hint?: string;
+  defaultValue?: number | null;
+  required?: boolean;
+  disabled?: boolean;
+  max?: number;
+  onAmount?: (amount: number | null) => void;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const caret = useRef<number | null>(null);
+  const [text, setText] = useState(defaultValue ? moneyText(String(defaultValue)) : '');
+  const [touched, setTouched] = useState(false);
+  const amount = moneyAmount(text);
+  const local = !text
+    ? undefined
+    : amount === null
+      ? isMoneyShape(text)
+        ? 'Nhập số tiền lớn hơn 0, ví dụ 3.200 hoặc 3200.'
+        : 'Dấu chấm chỉ ngăn cách hàng nghìn và mỗi nhóm có đúng 3 chữ số, ví dụ 3.200 hoặc 3200.'
+      : max && amount > max
+        ? `Tối đa ${max.toLocaleString('vi-VN')} đồng.`
+        : undefined;
+  const shown = [...(errors?.[name] ?? []), ...(touched && local ? [local] : [])];
+  useEffect(() => onAmount?.(local ? null : amount));
+  useEffect(() => input.current?.setCustomValidity(local ?? ''), [local]);
+  useLayoutEffect(() => {
+    if (caret.current === null || !input.current) return;
+    // Đặt lại con trỏ sau khi nhóm lại chữ số, để sửa giữa chừng không nhảy về cuối.
+    let seen = 0;
+    let position = 0;
+    while (position < text.length && seen < caret.current) {
+      if (/\d/.test(text[position]!)) seen += 1;
+      position += 1;
+    }
+    input.current.setSelectionRange(position, position);
+    caret.current = null;
+  }, [text]);
+  return (
+    <Field name={id} label={label} hint={hint} error={shown.length ? shown : undefined}>
+      <TextField
+        id={id}
+        ref={input}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={15}
+        required={required}
+        disabled={disabled}
+        value={text}
+        aria-invalid={shown.length > 0}
+        aria-describedby={
+          [hint && id + '-hint', shown.length && id + '-error'].filter(Boolean).join(' ') ||
+          undefined
+        }
+        onChange={(event) => {
+          const raw = event.currentTarget;
+          const typed = raw.value;
+          const separators = (value: string) => value.replace(/\d/g, '').length;
+          // Đang ở dạng đã nhóm và người dùng chỉ thêm/xóa chữ số: nhóm lại ("3.200" + "0" → "32.000").
+          // Còn lại (gõ hay dán dấu phân cách, hoặc đang giữ chữ sai nhóm) thì chỉ nhận chữ như đã gõ,
+          // và chỉ chuẩn hóa khi đúng dạng, để "3.20" hiện lỗi thay vì lặng lẽ thành 320.
+          const grouped = text === moneyText(text) && separators(typed) <= separators(text);
+          const next = grouped
+            ? moneyText(typed)
+            : isMoneyShape(typed.replace(/[^\d.,\s]/g, ''))
+              ? moneyText(typed)
+              : typed.replace(/[^\d.,\s]/g, '');
+          const before = typed.slice(0, raw.selectionStart ?? typed.length);
+          caret.current =
+            next === typed.replace(/[^\d.,\s]/g, '') ? null : before.replace(/\D/g, '').length;
+          setText(next);
+        }}
+        onBlur={() => setTouched(true)}
+        onInvalid={() => setTouched(true)}
+      />
+      <input type="hidden" name={name} value={local || amount === null ? '' : amount} />
     </Field>
   );
 }
@@ -141,62 +254,108 @@ export function Feedback({ error, success }: { error: Error | null; success?: st
   ) : null;
 }
 
+/**
+ * Nút thao tác gọi API. Thao tác không hoàn tác (QT-CH-06) phải truyền `confirm`: câu nêu hệ quả
+ * hiện trong hộp thoại xác nhận trước khi gọi API. Lý do và hộp "chấp nhận thiếu" vẫn nằm trong form
+ * và được kiểm tra bằng trình duyệt trước khi hộp thoại mở.
+ */
+type CommandProps = {
+  endpoint: string;
+  label: string;
+  body?: Record<string, unknown>;
+  reason?: 'optional' | 'required';
+  /** Đổi tên trường gửi lên API, nhãn và giới hạn độ dài của ô văn bản (mặc định `reason`, 0–500 ký tự). */
+  reasonField?: { key: string; label: string; min?: number; max?: number; hint?: string };
+  /** Ô nhập thêm đặt trong form (ví dụ giờ hạn mới) và hàm đổi giá trị form thành phần thân yêu cầu. */
+  extra?: ReactNode | ((errors: Errors) => ReactNode);
+  collect?: (values: FormData) => Record<string, unknown>;
+  after?: (data: unknown) => void;
+  method?: string;
+  confirmText?: string;
+} & ({ danger: true; confirm: ReactNode } | { danger?: false; confirm?: ReactNode });
+
 export function Command({
   endpoint,
   label,
   body,
   reason,
+  reasonField,
+  extra,
+  collect,
   after,
   method = 'POST',
   danger,
   confirmText,
-}: {
-  endpoint: string;
-  label: string;
-  body?: Record<string, unknown>;
-  reason?: 'optional' | 'required';
-  after?: (data: unknown) => void;
-  method?: string;
-  danger?: boolean;
-  confirmText?: string;
-}) {
+  confirm,
+}: CommandProps) {
+  const form = useRef<HTMLFormElement>(null);
+  const [asking, setAsking] = useState<FormData | null>(null);
+  const reasonKey = reasonField?.key ?? 'reason';
   const write = useWrite(
     (values: FormData) =>
       apiFetch(
         endpoint,
         json(method, {
           ...body,
-          ...(reason ? { reason: String(values.get('reason') ?? '').trim() } : {}),
+          ...collect?.(values),
+          ...(reason ? { [reasonKey]: String(values.get(reasonKey) ?? '').trim() } : {}),
           ...(confirmText ? { confirmPartial: values.get('confirmPartial') === 'on' } : {}),
         }),
       ),
     after,
   );
   return (
-    <form
-      className={styles.command}
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
-    >
-      {reason && (
-        <Control
-          name="reason"
-          label={`Lý do · ${label.toLocaleLowerCase('vi')}`}
-          as="textarea"
-          rows={2}
-          maxLength={500}
-          required={reason === 'required'}
-          errors={write.fields}
-        />
+    <>
+      <form
+        ref={form}
+        className={styles.command}
+        onSubmit={(event) => {
+          const values = new FormData(event.currentTarget);
+          if (!confirm) return write.submit(event, values);
+          event.preventDefault();
+          if (!write.isPending) setAsking(values);
+        }}
+      >
+        {typeof extra === 'function' ? extra(write.fields) : extra}
+        {reason && (
+          <Control
+            name={reasonKey}
+            label={reasonField?.label ?? `Lý do · ${label.toLocaleLowerCase('vi')}`}
+            hint={reasonField?.hint}
+            as="textarea"
+            rows={reasonField ? 3 : 2}
+            minLength={reasonField?.min}
+            maxLength={reasonField?.max ?? 500}
+            required={reason === 'required'}
+            errors={write.fields}
+          />
+        )}
+        {confirmText && (
+          <label className={styles.check}>
+            <input type="checkbox" name="confirmPartial" required /> {confirmText}
+          </label>
+        )}
+        <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thay đổi.' : undefined} />
+        <Button tone={danger ? 'danger' : 'secondary'} disabled={write.isPending}>
+          {write.isPending ? 'Đang gửi…' : label}
+        </Button>
+      </form>
+      {confirm && (
+        <ConfirmDialog
+          open={asking !== null}
+          title={`${label}?`}
+          confirmLabel={label}
+          danger={danger}
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            const values = asking;
+            setAsking(null);
+            if (values) write.run(form.current, values);
+          }}
+        >
+          {typeof confirm === 'string' ? <p>{confirm}</p> : confirm}
+        </ConfirmDialog>
       )}
-      {confirmText && (
-        <label className={styles.check}>
-          <input type="checkbox" name="confirmPartial" required /> {confirmText}
-        </label>
-      )}
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thay đổi.' : undefined} />
-      <Button tone={danger ? 'danger' : 'secondary'} disabled={write.isPending}>
-        {write.isPending ? 'Đang gửi…' : label}
-      </Button>
-    </form>
+    </>
   );
 }

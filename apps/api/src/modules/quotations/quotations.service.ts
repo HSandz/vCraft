@@ -6,7 +6,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
-import { addDays, vnDate, vnEndOfDay } from '../../common/dates.js';
+import { addDays, vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
@@ -23,7 +23,9 @@ import type { RequestStatus } from './quotation.entities.js';
 import { RequestLocker } from './request-locker.js';
 import {
   OPEN_STATUSES,
+  bidDeadlineError,
   biddingPhase,
+  buyerTurnWhere,
   defaultBidDeadline,
   nextStatus,
   nextStep,
@@ -156,12 +158,8 @@ export class QuotationsService {
       : defaultBidDeadline(now, dto.neededOn);
     if (Number.isNaN(deadline.getTime()))
       throw invalid({ bidDeadline: ['Hạn nhận chào giá không hợp lệ.'] });
-    if (deadline.getTime() <= now.getTime()) {
-      throw invalid({ bidDeadline: ['Hạn nhận chào giá phải sau thời điểm hiện tại.'] });
-    }
-    if (deadline.getTime() > vnEndOfDay(dto.neededOn).getTime()) {
-      throw invalid({ bidDeadline: ['Hạn nhận chào giá không được muộn hơn hết ngày cần giao.'] });
-    }
+    const problem = bidDeadlineError(deadline, dto.neededOn, now);
+    if (problem) throw invalid({ bidDeadline: [problem] });
     return deadline;
   }
 
@@ -476,6 +474,77 @@ export class QuotationsService {
     return this.detailForOwner(user, id);
   }
 
+  /**
+   * QT-BG-20: khách mua gia hạn hạn nhận chào giá khi còn "Đang nhận". Chạy dưới khóa dòng yêu cầu (KT-07)
+   * nên một chào giá phút chót và lần gia hạn tuần tự hóa: bên nào ghi trước thì thắng, bên sau đọc lại hạn
+   * đã chốt. Giai đoạn kiểm tra bằng đúng `assertAcceptingBids` (lỗi 409 sẵn có); hạn mới đi qua cùng hàm
+   * kiểm tra `bidDeadlineError` như lúc tạo và phải muộn hơn hạn hiện tại.
+   */
+  async extendBidding(user: AuthUser, id: string, deadlineIso: string) {
+    await this.locker.run(id, async (manager, request) => {
+      this.assertOwner(user, request);
+      this.assertAcceptingBids(request);
+      assertCompleteRequest(request);
+      const next = new Date(deadlineIso);
+      const problem = Number.isNaN(next.getTime())
+        ? 'Hạn nhận chào giá không hợp lệ.'
+        : bidDeadlineError(next, request.neededOn, this.clock.now());
+      if (problem) throw invalid({ bidDeadline: [problem] });
+      if (next.getTime() <= request.bidDeadline.getTime()) {
+        throw invalid({
+          bidDeadline: [
+            `Hạn mới phải muộn hơn hạn hiện tại (${formatDeadline(request.bidDeadline)}).`,
+          ],
+        });
+      }
+      const previous = request.bidDeadline;
+      request.originalBidDeadline ??= previous;
+      request.bidDeadline = next;
+      request.version += 1;
+      await manager.getRepository(QuotationRequest).save(request);
+      await this.history.record(manager, {
+        entityType: 'request',
+        entityId: request.id,
+        from: request.status,
+        to: request.status,
+        actorId: user.id,
+        reason: `Gia hạn nhận chào giá từ ${formatDeadline(previous)} đến ${formatDeadline(next)}`,
+      });
+      // Mọi nhà vườn được mời, kể cả người đã từ chối (QT-BG-12); ai có chào giá hết hiệu lực trước hạn mới
+      // nhận thông báo riêng để cập nhật. Chào giá đã nộp giữ nguyên.
+      const invitations = await manager.getRepository(Invitation).findBy({ requestId: id });
+      const bids = await manager.getRepository(Bid).findBy({ requestId: id, status: 'submitted' });
+      const newDay = vnDate(next);
+      const stale = new Set(bids.filter((b) => b.validUntil < newDay).map((b) => b.artisanId));
+      const link = `/quan-ly/yeu-cau-nhan-duoc/${id}`;
+      const all = invitations.map((i) => i.artisanId);
+      await this.notifications.notify(
+        manager,
+        await this.locker.accountIdsOf(
+          manager,
+          all.filter((a) => !stale.has(a)),
+        ),
+        {
+          type: 'request.bid_extended',
+          title: `Gia hạn nhận chào giá: ${request.title}`,
+          body: `Hạn mới: ${formatDeadline(next)}.`,
+          link,
+        },
+      );
+      await this.notifications.notify(
+        manager,
+        await this.locker.accountIdsOf(manager, [...stale]),
+        {
+          type: 'request.bid_extended_stale',
+          title: `Gia hạn nhận chào giá: ${request.title}`,
+          body: `Hạn mới ${formatDeadline(next)}. Chào giá của bạn hết hiệu lực trước hạn mới; hãy cập nhật nếu còn muốn chào.`,
+          link,
+        },
+      );
+    });
+    return this.detailForOwner(user, id);
+  }
+
   private assertBidding(request: QuotationRequest): void {
     if (request.status !== 'bidding') {
       throw conflict(
@@ -558,16 +627,22 @@ export class QuotationsService {
     // Không phân biệt "không tồn tại" với "không được nhận" để khỏi lộ nội dung (SRS 7.5, Ngoại lệ).
     if (!request || request.status === 'draft' || !invitation) throw forbidden();
     const now = this.clock.now();
-    const [bid, category, images, buyer, order] = await Promise.all([
+    const [bid, category, images, buyer, order, reference] = await Promise.all([
       this.bids.findOneBy({ requestId: id, artisanId: profile.id }),
       request.categoryId ? this.categories.findOneBy({ id: request.categoryId }) : null,
       this.media.forOwners(REQUEST_OWNER, [id]),
       this.accounts.findOneByOrFail({ id: request.buyerId }),
       this.orders.findOneBy({ requestId: id }),
+      request.referenceProductId
+        ? this.products.findOneBy({ id: request.referenceProductId })
+        : null,
     ]);
     return {
       ...this.baseView(request, category?.name ?? '', images.get(id) ?? []),
       phase: biddingPhase(request, now),
+      // Chỉ số cành mỗi bó của sản phẩm tham chiếu, để form chào giá gợi ý quy đổi bó ↔ cành (NT-TEC-03-3);
+      // không lộ tên hay trạng thái của sản phẩm.
+      referenceBundleSize: reference?.bundleSize ?? null,
       contact: {
         name: request.contactName,
         phone: request.contactPhone,
@@ -753,7 +828,7 @@ export class QuotationsService {
   private async listItems(rows: QuotationRequest[]) {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
-    const [cats, counts, buyers] = await Promise.all([
+    const [cats, counts, buyers, awaitingPlans] = await Promise.all([
       this.categories.findBy({ id: In(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : []))) }),
       this.bids
         .createQueryBuilder('b')
@@ -764,9 +839,16 @@ export class QuotationsService {
         .groupBy('b.requestId')
         .getRawMany<{ requestId: string; count: string }>(),
       this.accounts.findBy({ id: In(rows.map((r) => r.buyerId)) }),
+      this.plans.findBy({ requestId: In(ids), status: 'awaiting_buyer' }),
     ]);
     const now = this.clock.now();
     return rows.map((r) => ({
+      // Cùng quy tắc với màn hình chi tiết: danh sách khách mua dùng để gắn nhãn "Đến lượt bạn".
+      nextStep: nextStep(
+        r,
+        now,
+        awaitingPlans.some((plan) => plan.requestId === r.id),
+      ),
       id: r.id,
       code: r.code,
       title: r.title,
@@ -788,11 +870,13 @@ export class QuotationsService {
 
   async listOwn(
     user: AuthUser,
-    query: { status?: string; q?: string; page: number; pageSize?: number },
+    query: { status?: string; q?: string; turn?: boolean; page: number; pageSize?: number },
   ) {
     await this.locker.sweep();
     const qb = this.requests.createQueryBuilder('r').where('r.buyerId = :id', { id: user.id });
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
+    // "Đến lượt bạn": lọc ở CSDL bằng cùng điều kiện với nextStep, nên tổng và phân trang đúng.
+    if (query.turn) qb.andWhere(buyerTurnWhere('r'));
     if (query.q) qb.andWhere('LOWER(r.title) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
     const [rows, total] = await qb
       .orderBy('r.updatedAt', 'DESC')
@@ -844,6 +928,8 @@ export class QuotationsService {
       unit: request.unit,
       neededOn: request.neededOn,
       bidDeadline: request.bidDeadline?.toISOString() ?? null,
+      // Hạn ban đầu nếu yêu cầu từng được gia hạn (QT-BG-20); để hiện "Đã gia hạn từ …" cho cả hai phía.
+      originalBidDeadline: request.originalBidDeadline?.toISOString() ?? null,
       bidsClosedAt: request.bidsClosedAt?.toISOString() ?? null,
       coordinationRequestedAt: request.coordinationRequestedAt?.toISOString() ?? null,
       receiveMethod: request.receiveMethod,
@@ -879,6 +965,11 @@ export class QuotationsService {
       version: bid.version,
       // QT-BG-08: chào giá giao sau ngày cần giao mang nhãn riêng.
       lateDelivery: request.neededOn !== null && bid.deliverableOn > request.neededOn,
+      // QT-BG-20: sau gia hạn, chào giá còn hiệu lực nhưng ngày hết hiệu lực đã trước ngày của hạn mới.
+      expiresBeforeDeadline:
+        bid.status === 'submitted' &&
+        request.bidDeadline !== null &&
+        bid.validUntil < vnDate(request.bidDeadline),
       coversRequest: request.quantity !== null && bid.quantity >= request.quantity,
       submittedAt: bid.submittedAt.toISOString(),
       updatedAt: bid.updatedAt.toISOString(),
@@ -923,7 +1014,9 @@ export class QuotationsService {
         email: request.contactEmail,
       },
       target: target ? { slug: target.slug, name: target.name } : null,
-      referenceProduct: reference ? { slug: reference.slug, name: reference.name } : null,
+      referenceProduct: reference
+        ? { slug: reference.slug, name: reference.name, bundleSize: reference.bundleSize }
+        : null,
       invitedCount: invitations.length,
       declined: invitations
         .filter((i) => i.declinedAt)
@@ -997,5 +1090,11 @@ function pickCopyFields(r: QuotationRequest) {
 
 export const unitName = (unit: string): string =>
   ({ canh: 'cành', bo: 'bó', chau: 'chậu', lang: 'lẵng' })[unit] ?? unit;
+
+/** "HH:mm dd/mm/yyyy" theo giờ Việt Nam, dùng trong lịch sử và thông báo. */
+export const formatDeadline = (at: Date): string => {
+  const shifted = new Date(at.getTime() + 7 * 3600_000).toISOString();
+  return `${shifted.slice(11, 16)} ${formatDay(shifted.slice(0, 10))}`;
+};
 
 export const formatDay = (day: string): string => day.split('-').reverse().join('/');

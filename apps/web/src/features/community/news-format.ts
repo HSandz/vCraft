@@ -1,3 +1,4 @@
+import { date } from '../../lib/format';
 import type { News } from './api';
 
 const TZ = 'Asia/Ho_Chi_Minh';
@@ -46,7 +47,7 @@ export function relativeDate(value: string | null, now: Date = new Date()): stri
   if (days === 1) return 'Hôm qua';
   if (days < 7) return `${days} ngày trước`;
   if (days < 30) return `${Math.floor(days / 7)} tuần trước`;
-  return new Intl.DateTimeFormat('vi-VN', { timeZone: TZ }).format(new Date(value));
+  return date(value);
 }
 
 export type NoticeState = 'upcoming' | 'current' | 'ended';

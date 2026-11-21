@@ -17,9 +17,17 @@
   grid-column: 2;
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
+  /* Chữ của liên kết quay lại thẳng hàng với dòng chữ cuối của tiêu đề, không lơ lửng phía trên. */
+  align-items: last baseline;
   justify-content: space-between;
   gap: 14px;
+}
+/* Liên kết "Danh sách…" không viền, không đệm ngang: chữ nằm sát mép nội dung thay vì thụt vào. */
+.heading > a[data-quiet] {
+  padding-inline: 0;
+  border-color: transparent;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .heading p {
   font-size: var(--text-sm);
@@ -107,16 +115,60 @@
     gap: 16px;
   }
   .navigation {
+    --fade-size: 2.5rem;
     display: flex;
     overflow-x: auto;
     max-inline-size: 100%;
     padding: 4px;
     gap: 6px;
     border-block-end: 1px solid var(--line);
+    scroll-padding-inline: var(--fade-size);
+    /* Gợi ý còn mục ở phía cuộn được: mép mờ dần, chỉ hiện ở đầu có thêm nội dung. */
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to right, black, transparent) 0 0 / var(--fade-start) 100% no-repeat no-clip,
+      linear-gradient(to right, transparent, black) 100% 0 / var(--fade-end) 100% no-repeat no-clip;
+    animation:
+      reveal-fade-start linear both,
+      hide-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range:
+      0 var(--fade-size),
+      calc(100% - var(--fade-size)) 100%;
+    transition:
+      --fade-start 0.2s,
+      --fade-end 0.2s;
   }
   .navigation a {
     flex: none;
     white-space: nowrap;
+  }
+  /* Dự phòng khi trình duyệt chưa có hoạt ảnh theo cuộn: layout.tsx bật hai lớp này bằng IntersectionObserver. */
+  .moreStart {
+    --fade-start: var(--fade-size);
+  }
+  .moreEnd {
+    --fade-end: var(--fade-size);
+  }
+}
+@property --fade-start {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes reveal-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+@keyframes hide-fade-end {
+  from {
+    --fade-end: var(--fade-size);
   }
 }
 
@@ -170,20 +222,122 @@
 }
 .steps {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 0;
   margin-block: 16px;
   list-style: none;
-  flex-wrap: wrap;
-  gap: 6px 12px;
 }
 .steps li {
-  border-bottom: 2px solid var(--line);
-  padding-block: 5px;
+  flex: 1 1 7.5rem;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'mark'
+    'name'
+    'note';
+  justify-items: start;
+  row-gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
 }
-.steps li[aria-current] {
-  border-color: var(--leaf);
+.stepMark {
+  grid-area: mark;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
   font-weight: 600;
+  font-size: var(--text-sm);
+  line-height: 1;
+}
+.stepMark svg {
+  inline-size: 18px;
+  block-size: 18px;
+  stroke-width: 2.5;
+}
+.stepName {
+  grid-area: name;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.stepNote {
+  grid-area: note;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+/* Đã xong: nền nhạt, dấu tích đặc màu lá. */
+.steps li[data-state='done'] {
+  background: var(--mist);
   color: var(--leaf);
+}
+.steps li[data-state='done'] .stepMark {
+  background: var(--leaf);
+  border-color: var(--leaf);
+  color: var(--paper);
+}
+.steps li[data-state='done'] .stepName {
+  color: var(--ink);
+}
+/* Đang ở: viền đậm và số trên nền tối. */
+.steps li[data-state='current'] {
+  border: 2px solid var(--night);
+  padding: 9px 11px;
+  color: var(--night);
+}
+.steps li[data-state='current'] .stepMark {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+.steps li[data-state='current'] .stepNote {
+  color: var(--night);
+  font-weight: 600;
+}
+/* Chưa tới: viền đứt, chữ nhạt. */
+.steps li[data-state='upcoming'] {
+  border-style: dashed;
+  background: transparent;
+  color: var(--muted);
+}
+.steps li[data-state='upcoming'] .stepName {
+  font-weight: 400;
+}
+/* Điểm dừng của yêu cầu Đã hủy / Không thành. */
+.steps li[data-state='stopped'] {
+  border: 2px solid var(--error);
+  padding: 9px 11px;
+  color: var(--error);
+}
+.steps li[data-state='stopped'] .stepMark {
+  background: var(--error);
+  border-color: var(--error);
+  color: var(--paper);
+}
+.steps li[data-state='stopped'] .stepNote {
+  color: var(--error);
+  font-weight: 600;
+}
+@media (max-width: 639px) {
+  .steps {
+    flex-direction: column;
+  }
+  .steps li {
+    flex: none;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      'mark name'
+      'mark note';
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 0;
+  }
 }
 .panel input:not([type='checkbox'], [type='radio'], [type='file']),
 .panel select,
@@ -235,4 +389,104 @@
   .printLabel :is(button, a) {
     display: none;
   }
+}
+
+/* "Đến lượt bạn" (B5): nhãn chữ trên nền sáng có viền, không chỉ dựa vào màu. */
+.turn {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  padding: 2px var(--space-3);
+  border: 1.5px solid var(--night);
+  border-radius: 999px;
+  background: var(--lamp);
+  color: var(--dusk);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: 0.1em;
+}
+/* Lý do hủy hoặc không thành: dải có nhãn đậm, viền trái nhận diện được cả khi in đen trắng. */
+.endReason {
+  margin-block: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-inline-start: 4px solid var(--paused);
+  background: var(--paper);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  overflow-wrap: anywhere;
+}
+
+/* "Việc cần làm" (B4): ba nhóm xếp dọc trong một bảng, mỗi nhóm có tiêu đề cấp 3 và số lượng. */
+.todo + .todo {
+  margin-block-start: var(--space-5);
+}
+.shortline {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.todo h3 {
+  margin-block: 0 var(--space-2);
+}
+.count {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* Phản ánh gửi BQL (QT-PB-17): khối nằm dưới từng phần phân bổ; phản hồi của BQL có dải nhãn đậm bên trái. */
+.complaints {
+  margin-block: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px dashed var(--line);
+}
+.complaints h4 {
+  margin-block: 0 var(--space-2);
+}
+.complaintList,
+.complaints ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.complaint {
+  margin-block-end: var(--space-3);
+}
+.reply {
+  margin-inline-start: var(--space-3);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 4px solid var(--leaf);
+}
+/* Vùng gập có chữ tóm tắt cao tối thiểu 44 px để chạm được trên điện thoại. */
+.fold > summary {
+  min-block-size: 44px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary::before {
+  content: '';
+  flex: 0 0 0.5em;
+  block-size: 0.5em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+}
+.fold[open] > summary::before {
+  rotate: 45deg;
+}
+/* Vùng gập đang mở là một khối có viền, để biểu mẫu bên trong không dính vào thao tác kế bên. */
+.fold {
+  margin-block: var(--space-3);
+}
+.fold[open] {
+  padding: 0 var(--space-4) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
 }

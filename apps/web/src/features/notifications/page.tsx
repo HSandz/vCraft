@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Button } from '../../components/ui';
 import { apiFetch, ApiError } from '../../lib/api';
-import { date, safeReturn } from '../../lib/format';
+import { dateTime, safeReturn } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { QueryContent, Workspace } from '../workspace/layout';
@@ -62,7 +62,7 @@ function Inbox() {
                       <strong>{notice.title}</strong>
                     </p>
                     <p className={style.meta}>
-                      {date(notice.createdAt)}
+                      {dateTime(notice.createdAt)}
                       {notice.read ? '' : ' · Chưa đọc'}
                     </p>
                     {notice.body && <p>{notice.body}</p>}

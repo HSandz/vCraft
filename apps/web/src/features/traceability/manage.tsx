@@ -128,8 +128,28 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
     },
   );
   const input = { errors: write.fields, disabled: write.isPending };
+  const [blocked, setBlocked] = useState<string | null>(null);
+  const blockedRef = useRef<HTMLParagraphElement>(null);
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      onSubmit={(event) => {
+        // Nút tạo lô luôn bấm được; thiếu sản phẩm thì nói rõ vì sao chưa tạo được (nút chỉ khóa lúc đang gọi API).
+        if (!batch && !products.data?.items.length) {
+          event.preventDefault();
+          setBlocked(
+            products.isError
+              ? 'Chưa tải được danh sách sản phẩm nên chưa tạo được lô. Bấm “Thử lại” ở trên rồi tạo lại.'
+              : products.isPending
+                ? 'Danh sách sản phẩm đang tải. Chờ vài giây rồi tạo lại.'
+                : 'Bạn chưa có sản phẩm nào để gắn vào lô. Thêm sản phẩm trước rồi quay lại tạo lô.',
+          );
+          requestAnimationFrame(() => blockedRef.current?.focus());
+          return;
+        }
+        setBlocked(null);
+        write.submit(event, new FormData(event.currentTarget));
+      }}
+    >
       <div className={styles.grid}>
         {batch ? (
           <p className={styles.full}>Sản phẩm · {batch.productName}</p>
@@ -241,7 +261,15 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
         error={write.error}
         success={write.isSuccess ? 'Đã lưu thông tin lô.' : undefined}
       />
-      <Button disabled={write.isPending || (!batch && !products.data?.items.length)}>
+      {blocked && (
+        <p role="alert" tabIndex={-1} ref={blockedRef} className={styles.danger}>
+          {blocked}{' '}
+          {!products.isError && !products.isPending && (
+            <Link to="/quan-ly/san-pham">Đến trang sản phẩm</Link>
+          )}
+        </p>
+      )}
+      <Button disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : batch ? 'Lưu thông tin lô' : 'Tạo lô hoa'}
       </Button>
     </form>
@@ -302,17 +330,28 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
         {batch.status === 'draft' && (
           <>
             <p>Để công bố, thêm câu chuyện của lô và ít nhất một mốc có ảnh.</p>
-            <Command endpoint={endpoint + '/publish'} label="Công bố lô" />
+            <Command
+              endpoint={endpoint + '/publish'}
+              label="Công bố lô"
+              confirm="Lô và nhật ký được hiển thị công khai, mã QR của lô mở được trang truy xuất này. Thao tác này không hoàn tác được."
+            />
             <Command
               endpoint={endpoint}
               method="DELETE"
               danger
               label="Xóa lô nháp"
+              confirm="Lô nháp cùng các mốc nhật ký của nó bị xóa và không khôi phục được."
               after={() => navigate(batchesRoute)}
             />
           </>
         )}
-        {batch.status === 'published' && <Command endpoint={endpoint + '/close'} label="Đóng lô" />}
+        {batch.status === 'published' && (
+          <Command
+            endpoint={endpoint + '/close'}
+            label="Đóng lô"
+            confirm="Lô chuyển sang trạng thái Đã đóng và không mở lại được."
+          />
+        )}
       </section>
       {editable && (
         <section className={styles.panel}>
@@ -471,7 +510,15 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
           {write.isPending ? 'Đang lưu…' : milestone ? 'Lưu thay đổi mốc' : 'Thêm mốc nhật ký'}
         </Button>
       </form>
-      {milestone && <Command endpoint={endpoint} method="DELETE" label="Xóa mốc nhật ký" danger />}
+      {milestone && (
+        <Command
+          endpoint={endpoint}
+          method="DELETE"
+          label="Xóa mốc nhật ký"
+          danger
+          confirm="Mốc và ảnh của mốc bị xóa khỏi nhật ký lô, không khôi phục được."
+        />
+      )}
     </>
   );
 }

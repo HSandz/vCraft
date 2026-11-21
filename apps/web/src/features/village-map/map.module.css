@@ -92,10 +92,12 @@
   color: var(--ink);
   --pin: var(--line);
 }
-.list {
+.listColumn {
   max-height: var(--map-height);
   overflow-y: auto;
   scrollbar-gutter: stable;
+}
+.list {
   border-block: 1px solid var(--line);
 }
 .list article + article {
@@ -237,7 +239,7 @@
   .layout {
     display: block;
   }
-  .list {
+  .listColumn {
     overflow: visible;
     max-height: none;
   }
@@ -249,7 +251,7 @@
     flex: none;
     height: 70dvh;
   }
-  .layout[data-view='map'] .list,
+  .layout[data-view='map'] .listColumn,
   .layout[data-view='list'] .mapSection,
   .mapSection .desktopHint {
     display: none;
@@ -258,4 +260,101 @@
   .tileActions .showList {
     display: inline-flex;
   }
+}
+
+/* Điểm chung của làng (QT-BD-10): ô vuông bo góc có biểu tượng theo loại. */
+.landmarkSvg {
+  display: block;
+  inline-size: 36px;
+  block-size: 36px;
+}
+.landmarkSvg rect,
+.landmarkBadge rect {
+  fill: var(--night);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.landmarkSvg g,
+.landmarkBadge g {
+  fill: none;
+  stroke: var(--paper);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.landmarkLabel {
+  min-block-size: 1lh;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.landmarks {
+  margin-block-start: 1.25rem;
+  border-block-start: 2px solid var(--night);
+}
+.landmarksTitle {
+  margin: 0.75rem 0.65rem 0.25rem;
+  font-size: var(--text-lg);
+}
+.landmarksEmpty {
+  margin: 1rem 0.65rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.landmarkRow {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.65rem;
+  border-inline-start: 3px solid transparent;
+}
+.landmarkRow + .landmarkRow {
+  border-top: 1px solid var(--line);
+}
+.landmarkRow[data-selected] {
+  border-inline-start-color: var(--night);
+  background: var(--paper);
+}
+.landmarkBadge svg {
+  display: block;
+  inline-size: 40px;
+  block-size: 40px;
+}
+.landmarkRow h3 {
+  margin: 0;
+}
+.landmarkPhoto {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 16rem;
+  margin-block: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.demoNote {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-style: italic;
+}
+.landmarkActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+.landmarkActions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--night);
+  font-weight: 600;
+}
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

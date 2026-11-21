@@ -1,4 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
+import { e2eDatabaseUrl, e2eUploadsDir } from './scripts/e2e-database.mjs';
+
+// E2E tạo yêu cầu, đơn, tin, lô... thật qua API, nên chạy trên CSDL và thư mục ảnh riêng (khác CSDL phát triển
+// và CSDL tích hợp). Hàm này ném lỗi, tức từ chối chạy, nếu đích không phải CSDL cục bộ `_e2e`.
+const databaseUrl = e2eDatabaseUrl();
+// Thư đặt lại mật khẩu (QT-TK-08) đi qua Mailpit cục bộ của compose.yaml; E2E đọc liên kết từ API của Mailpit.
+const mailpitSmtpPort = process.env.MAILPIT_SMTP_PORT || '1025';
+const tec03 = /tec-03\.spec\.ts/;
+const round9 = /round9\.spec\.ts/;
+const reset = /password-reset\.spec\.ts/;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -13,14 +23,46 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: 'http://127.0.0.1:3100', trace: 'retain-on-failure' },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: [tec03, round9, reset], use: { ...devices['Desktop Chrome'] } },
     {
       name: 'tablet',
+      testIgnore: [tec03, round9, reset],
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'mobile',
+      testIgnore: [tec03, round9, reset],
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
+    },
+    // Màn hình nhập liệu của vòng 7 (TEC-03, tổng quan nhà vườn): chỉ chạy ở hai khổ điện thoại và máy tính.
+    ...[390, 1440].map((width) => ({
+      name: `tec03-${width}`,
+      testMatch: tec03,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width, height: width === 390 ? 844 : 960 },
+        deviceScaleFactor: width === 390 ? 2 : 1,
+      },
+    })),
+    // Vòng 9: phản ánh, gia hạn nhận chào giá, điểm chung của làng, điều phối lại, đặt lại mật khẩu qua Mailpit.
+    ...[390, 1440].map((width) => ({
+      name: `round9-${width}`,
+      testMatch: /round9\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width, height: width === 390 ? 844 : 960 },
+        deviceScaleFactor: width === 390 ? 2 : 1,
+      },
+    })),
+    // Quên mật khẩu qua Mailpit (B5): chỉ ở khổ điện thoại 390 px.
+    {
+      name: 'reset-390',
+      testMatch: reset,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+      },
     },
     ...[390, 1440].map((width) => ({
       name: `review-${width}`,
@@ -33,10 +75,27 @@ export default defineConfig({
     })),
   ],
   webServer: {
-    command: 'npm start',
+    // Migrate và seed lại CSDL E2E rồi mới khởi động API; seed demo (kèm ảnh) mất vài chục giây.
+    command: 'node scripts/e2e-prepare.mjs && npm start',
     url: 'http://127.0.0.1:3100/api/health',
-    env: { NODE_ENV: 'production', HOST: '127.0.0.1', PORT: '3100' },
+    env: {
+      NODE_ENV: 'production',
+      HOST: '127.0.0.1',
+      PORT: '3100',
+      DATABASE_URL: databaseUrl,
+      UPLOADS_DIR: e2eUploadsDir,
+      // .env có thể bật kho ảnh S3 cho môi trường khác; E2E luôn lưu ảnh trên đĩa riêng.
+      MEDIA_S3_BUCKET: '',
+      // Địa chỉ gốc công khai là chính máy chủ E2E, để liên kết trong thư đặt lại mật khẩu mở được trang thật.
+      PUBLIC_BASE_URL: 'http://127.0.0.1:3100',
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: mailpitSmtpPort,
+      SMTP_SECURE: 'false',
+      SMTP_USER: '',
+      SMTP_PASSWORD: '',
+      SMTP_FROM: 'vBloom <no-reply@vbloom.example>',
+    },
     reuseExistingServer: false,
-    timeout: 30000,
+    timeout: 300_000,
   },
 });

@@ -1,19 +1,54 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { apiFetch } from '../../lib/api';
-import { normalizePhone, unitName } from '../../lib/format';
+import { dayTimeInVietnam, normalizePhone, unitName } from '../../lib/format';
+import { bundleHint } from '../../lib/quantity';
 import type { Category, Page } from '../../lib/types';
-import { ActionLink, Button, ErrorState } from '../../components/ui';
+import { Combobox, type ComboOption } from '../../components/combobox';
+import { ActionLink, Button, ConfirmDialog, ErrorState } from '../../components/ui';
 import { useSession } from '../auth/api';
 import type { Artisan, ArtisanDetail } from '../artisans/api';
 import type { ProductDetail } from '../catalog/api';
 import { useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite, type Errors } from '../workspace/forms';
+import {
+  Command,
+  Control,
+  Feedback,
+  MoneyControl,
+  json,
+  useWrite,
+  type Errors,
+} from '../workspace/forms';
+import { WorkspaceFileInput } from '../workspace/file-input';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { buyerRequests, quotePath, type Party, type RequestDetail } from './api';
 
 const units = ['canh', 'bo', 'chau', 'lang'];
+
+/**
+ * Mọi nhà vườn đang hoạt động cho ô gợi ý "nhà vườn nhận yêu cầu", lấy từ `GET /api/artisans` (tối đa 48 mỗi
+ * trang) theo từng trang. Lọc theo chữ gõ làm ở trình duyệt vì tham số `q` của API phân biệt dấu.
+ */
+function useArtisanOptions(enabled: boolean) {
+  const userId = useSession().data?.user?.id;
+  return useQuery({
+    queryKey: ['workspace', userId, 'artisan-options'],
+    enabled: Boolean(userId) && enabled,
+    queryFn: async ({ signal }) => {
+      const items: Artisan[] = [];
+      for (let page = 1; page <= 10; page += 1) {
+        const data = await apiFetch<Page<Artisan>>(`/api/artisans?page=${page}&pageSize=48`, {
+          signal,
+        });
+        items.push(...data.items);
+        if (!data.items.length || items.length >= data.total) break;
+      }
+      return items;
+    },
+  });
+}
 
 export function NewDraft() {
   const [params] = useSearchParams();
@@ -105,11 +140,6 @@ export function DraftEditor({ draft }: { draft: RequestDetail }) {
   );
 }
 
-function dayTimeInVietnam(value: string | null | undefined) {
-  if (!value) return '';
-  return new Date(Date.parse(value) + 7 * 3_600_000).toISOString().slice(0, 16);
-}
-
 function draftData(values: FormData, referenceProductId: string | undefined) {
   const data: Record<string, string | number | null> = {};
   for (const key of [
@@ -164,13 +194,25 @@ function DraftForm({
       categories.find((item) => item.slug === (product?.category?.slug ?? categorySlug))?.id ??
       '',
   );
+  const [targetSlug, setTargetSlug] = useState(preferred?.slug ?? '');
+  const [quantity, setQuantity] = useState(String(draft?.quantity ?? ''));
+  const [unit, setUnit] = useState(draft?.unit ?? product?.unit ?? 'canh');
   const [created, setCreated] = useState<string>();
   const [localErrors, setLocalErrors] = useState<Errors>({});
   const [savedFiles, setSavedFiles] = useState<File[]>([]);
-  const gardeners = useWorkspaceQuery<Page<Artisan>>(
-    '/api/artisans?pageSize=48',
-    scope === 'targeted',
-  );
+  const formRef = useRef<HTMLFormElement>(null);
+  const [sending, setSending] = useState<FormData | null>(null);
+  const gardeners = useArtisanOptions(scope === 'targeted');
+  const categoryOptions: ComboOption[] = categories.map((item) => ({
+    value: item.id,
+    label: item.name,
+  }));
+  const gardenerOptions: ComboOption[] = [
+    ...(preferred ? [{ value: preferred.slug, label: preferred.name }] : []),
+    ...(gardeners.data ?? [])
+      .filter((item) => item.slug !== preferred?.slug)
+      .map((item) => ({ value: item.slug, label: item.name, detail: item.address })),
+  ];
   const matching = useWorkspaceQuery<{ count: number }>(
     `${quotePath}/suitable-artisans?categoryId=${encodeURIComponent(category)}`,
     scope === 'general' && !!category,
@@ -220,6 +262,7 @@ function DraftForm({
   const errors = { ...write.fields, ...localErrors };
   const fields = { errors, disabled: write.isPending };
   const reference = draft?.referenceProduct ?? product;
+  const bundleSize = product?.bundleSize ?? draft?.referenceProduct?.bundleSize ?? null;
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -256,8 +299,18 @@ function DraftForm({
       const deadline = String(values.get('bidDeadline') ?? '');
       if (deadline && day && deadline.slice(0, 10) > day)
         next.bidDeadline = ['Hạn nhận chào giá không thể sau ngày cần giao.'];
-      if (scope === 'general' && matching.data?.count === 0)
-        next.categoryId = ['Đổi phân loại hoa hoặc gửi chỉ định cho một nhà vườn.'];
+      // Nút gửi luôn bấm được; lý do chưa gửi được hiện ngay ở ô phân loại, kể cả khi số nhà vườn phù hợp
+      // đang tải hoặc tải lỗi (khác với "0 nhà vườn phù hợp").
+      if (scope === 'general' && category && !next.categoryId) {
+        if (matching.isError)
+          next.categoryId = [
+            'Chưa đếm được số nhà vườn phù hợp. Bấm “Thử lại” ở dưới rồi gửi lại.',
+          ];
+        else if (!matching.data)
+          next.categoryId = ['Đang đếm nhà vườn phù hợp. Chờ vài giây rồi gửi lại.'];
+        else if (matching.data.count === 0)
+          next.categoryId = ['Đổi phân loại hoa hoặc gửi chỉ định cho một nhà vườn.'];
+      }
     }
     setLocalErrors(next);
     if (Object.keys(next).length) {
@@ -266,7 +319,9 @@ function DraftForm({
       );
       return;
     }
-    write.submit(event, { values, send });
+    // Gửi yêu cầu không hoàn tác được (QT-CH-06): chỉ gọi API sau khi người dùng xác nhận trong hộp thoại.
+    if (send) setSending(values);
+    else write.submit(event, { values, send });
   };
 
   return (
@@ -282,23 +337,25 @@ function DraftForm({
           {message}
         </p>
       ))}
-      <form onSubmit={submit}>
+      <form ref={formRef} onSubmit={submit}>
         <div className={styles.grid}>
-          <Control
+          <Combobox
             {...fields}
-            as="select"
             name="categoryId"
             label="Phân loại hoa"
-            defaultValue={category}
-            onChange={(event) => setCategory(event.target.value)}
-          >
-            <option value="">Chọn loại hoa</option>
-            {categories.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </Control>
+            hint="Gõ tên loại hoa, có dấu hoặc không đều được, rồi chọn một gợi ý."
+            placeholder="Ví dụ: cuc, hong, lay on"
+            options={categoryOptions}
+            value={category}
+            onValueChange={(value) => {
+              setCategory(value);
+              setLocalErrors((old) => {
+                const next = { ...old };
+                delete next.categoryId;
+                return next;
+              });
+            }}
+          />
           <Control
             {...fields}
             name="title"
@@ -327,13 +384,23 @@ function DraftForm({
             min={1}
             max={1_000_000}
             defaultValue={draft?.quantity}
+            onChange={(event) => setQuantity(event.target.value)}
+            hint={
+              bundleSize
+                ? [bundleHint(Number(quantity), unit, bundleSize), `1 bó = ${bundleSize} cành`]
+                    .filter(Boolean)
+                    .join(' · ')
+                : undefined
+            }
+            liveHint
           />
           <Control
             {...fields}
             as="select"
             name="unit"
             label="Đơn vị tính"
-            defaultValue={draft?.unit ?? product?.unit ?? 'canh'}
+            defaultValue={unit}
+            onChange={(event) => setUnit(event.target.value)}
           >
             {units.map((unit) => (
               <option value={unit} key={unit}>
@@ -376,12 +443,11 @@ function DraftForm({
               defaultValue={draft?.deliveryAddress}
             />
           )}
-          <Control
+          <MoneyControl
             {...fields}
-            type="number"
             name="desiredUnitPrice"
             label="Đơn giá mong muốn (đồng)"
-            min={1}
+            hint="Gõ 3200 hoặc 3.200 đều là 3.200 đồng."
             max={100_000_000}
             defaultValue={draft?.desiredUnitPrice}
           />
@@ -398,23 +464,16 @@ function DraftForm({
           </Control>
           {scope === 'targeted' && (
             <>
-              <Control
+              <Combobox
                 {...fields}
-                as="select"
                 name="targetArtisanSlug"
                 label="Nhà vườn nhận yêu cầu"
-                defaultValue={preferred?.slug}
-              >
-                <option value="">Chọn nhà vườn</option>
-                {preferred && <option value={preferred.slug}>{preferred.name}</option>}
-                {gardeners.data?.items
-                  .filter((item) => item.slug !== preferred?.slug)
-                  .map((item) => (
-                    <option value={item.slug} key={item.slug}>
-                      {item.name}
-                    </option>
-                  ))}
-              </Control>
+                hint="Gõ tên nhà vườn, có dấu hoặc không đều được, rồi chọn một gợi ý."
+                placeholder="Ví dụ: ba, nguyen"
+                options={gardenerOptions}
+                value={targetSlug}
+                onValueChange={setTargetSlug}
+              />
               {gardeners.isPending && <p role="status">Đang tải danh sách nhà vườn…</p>}
               {gardeners.isError && (
                 <ErrorState error={gardeners.error} retry={() => void gardeners.refetch()} />
@@ -459,23 +518,13 @@ function DraftForm({
             autoComplete="email"
             defaultValue={draft?.contact.email ?? user?.email}
           />
-          <label className={styles.full}>
-            Ảnh tham khảo (tối đa 5 ảnh)
-            <input
-              type="file"
-              name="files"
-              accept="image/jpeg,image/png,image/webp"
-              multiple
+          <div className={styles.full}>
+            <WorkspaceFileInput
+              label="Ảnh tham khảo (tối đa 5 ảnh)"
+              errors={errors}
               disabled={write.isPending}
-              aria-invalid={Boolean(errors.files)}
-              aria-describedby={errors.files ? 'draft-files-error' : undefined}
             />
-            {errors.files && (
-              <span id="draft-files-error" role="alert">
-                {errors.files.join(' ')}
-              </span>
-            )}
-          </label>
+          </div>
         </div>
         <Feedback
           error={write.error}
@@ -485,23 +534,36 @@ function DraftForm({
           <Button tone="secondary" value="draft" disabled={write.isPending}>
             {write.isPending ? 'Đang lưu…' : 'Lưu nháp'}
           </Button>
-          <Button
-            value="send"
-            disabled={
-              write.isPending ||
-              (scope === 'general' && (!matching.data?.count || matching.isError))
-            }
-          >
+          <Button value="send" disabled={write.isPending}>
             Gửi yêu cầu báo giá
           </Button>
         </div>
       </form>
+      <ConfirmDialog
+        open={sending !== null}
+        title="Gửi yêu cầu báo giá?"
+        confirmLabel="Gửi yêu cầu"
+        onClose={() => setSending(null)}
+        onConfirm={() => {
+          const values = sending;
+          setSending(null);
+          if (values) write.run(formRef.current, { values, send: true });
+        }}
+      >
+        <p>
+          {scope === 'targeted'
+            ? 'Yêu cầu được gửi tới nhà vườn bạn chọn'
+            : 'Yêu cầu được gửi tới các nhà vườn phù hợp'}{' '}
+          và không sửa được nội dung nữa; bạn chỉ có thể hủy hoặc sao chép thành bản nháp mới.
+        </p>
+      </ConfirmDialog>
       {draft && (
         <Command
           endpoint={`${quotePath}/${draft.id}`}
           method="DELETE"
           label="Xóa bản nháp"
           danger
+          confirm="Bản nháp bị xóa và không khôi phục được."
           after={() => navigate(buyerRequests)}
         />
       )}

@@ -38,7 +38,7 @@ describe('Ngày tương đối', () => {
     expect(relativeDate('2026-11-18T00:10:00Z', now)).toBe('Hôm nay');
     expect(relativeDate('2026-11-15T10:00:00Z', now)).toBe('3 ngày trước');
     expect(relativeDate('2026-11-04T10:00:00Z', now)).toBe('2 tuần trước');
-    expect(relativeDate('2026-09-01T10:00:00Z', now)).toBe('1/9/2026');
+    expect(relativeDate('2026-09-01T10:00:00Z', now)).toBe('01/09/2026');
   });
 });
 

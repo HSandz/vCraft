@@ -13,8 +13,15 @@ import { ReasonDto } from '../auth/auth.dto.js';
 import { CurrentUser, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { OrdersService } from './orders.service.js';
+import { ComplaintsService } from './complaints.service.js';
+import { ReallocationsService } from './reallocations.service.js';
 import {
   AcceptBidDto,
+  CloseComplaintDto,
+  ComplaintDto,
+  ComplaintListQuery,
+  DeclineReallocationDto,
+  ProposeReallocationDto,
   AcceptPlanDto,
   DeliverDto,
   LinkBatchesDto,
@@ -29,7 +36,21 @@ import {
 @Roles('buyer')
 @Controller()
 export class BuyerOrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly complaints: ComplaintsService,
+  ) {}
+
+  /** Phản ánh về một phần phân bổ của đơn mình, gửi BQL (QT-PB-17). */
+  @Post('allocations/:id/complaints')
+  @HttpCode(201)
+  complain(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ComplaintDto,
+  ) {
+    return this.complaints.create(user, id, dto.content);
+  }
 
   @Post('quotation-requests/:id/accept-bid')
   @HttpCode(200)
@@ -185,11 +206,68 @@ export class ArtisanAllocationsController {
   }
 }
 
+/** Tổng hợp "Việc cần làm" của nhà vườn đang đăng nhập cho trang tổng quan (chỉ đọc). */
+@Roles('artisan')
+@Controller('my/work')
+export class ArtisanWorkController {
+  constructor(private readonly orders: OrdersService) {}
+
+  @Get()
+  get(@CurrentUser() user: AuthUser) {
+    return this.orders.artisanWork(user);
+  }
+}
+
 /** BQL hủy đơn hoặc hủy riêng một phần (CT-09, QT-PB-20). */
 @Roles('admin')
 @Controller('admin')
 export class AdminOrdersController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(
+    private readonly orders: OrdersService,
+    private readonly complaints: ComplaintsService,
+    private readonly reallocations: ReallocationsService,
+  ) {}
+
+  /** Nhà vườn đủ điều kiện nhận một phần số lượng của phần này (QT-PB-18). */
+  @Get('allocations/:id/reallocation-candidates')
+  candidates(@Param('id', ParseUUIDPipe) id: string) {
+    return this.reallocations.candidates(id);
+  }
+
+  @Post('allocations/:id/reallocations')
+  @HttpCode(201)
+  propose(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ProposeReallocationDto,
+  ) {
+    return this.reallocations.propose(user, id, dto);
+  }
+
+  @Post('reallocations/:id/withdraw')
+  @HttpCode(200)
+  withdrawReallocation(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VersionOnlyDto,
+  ) {
+    return this.reallocations.withdraw(user, id, dto.version);
+  }
+
+  @Get('complaints')
+  listComplaints(@Query() query: ComplaintListQuery) {
+    return this.complaints.listAdmin({ status: query.status ?? 'open', page: query.page ?? 1 });
+  }
+
+  @Post('complaints/:id/close')
+  @HttpCode(200)
+  closeComplaint(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CloseComplaintDto,
+  ) {
+    return this.complaints.close(user, id, dto.version, dto.reply);
+  }
 
   @Post('orders/:id/cancel')
   @HttpCode(200)
@@ -209,5 +287,44 @@ export class AdminOrdersController {
     @Body() dto: ReasonDto,
   ) {
     return this.orders.cancelAllocation(user, id, dto.reason);
+  }
+}
+
+/** Nhà vườn nhận và khách mua xác nhận hoặc từ chối đề nghị điều phối lại (QT-PB-18); quyền theo từng đề nghị ở service. */
+@Roles('artisan', 'buyer')
+@Controller('reallocations')
+export class ReallocationResponseController {
+  constructor(private readonly reallocations: ReallocationsService) {}
+
+  @Post(':id/accept')
+  @HttpCode(200)
+  accept(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VersionOnlyDto,
+  ) {
+    return this.reallocations.accept(user, id, dto.version);
+  }
+
+  @Post(':id/decline')
+  @HttpCode(200)
+  decline(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: DeclineReallocationDto,
+  ) {
+    return this.reallocations.decline(user, id, dto.version, dto.reason ?? null);
+  }
+}
+
+/** Đề nghị đang chờ nhà vườn đăng nhập xác nhận. */
+@Roles('artisan')
+@Controller('my/reallocations')
+export class ArtisanReallocationsController {
+  constructor(private readonly reallocations: ReallocationsService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthUser) {
+    return this.reallocations.pendingForArtisan(user);
   }
 }

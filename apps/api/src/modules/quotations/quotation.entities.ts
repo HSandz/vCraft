@@ -63,6 +63,10 @@ export class QuotationRequest {
   @Column({ type: 'timestamp', nullable: true })
   bidDeadline!: Date | null;
 
+  /** Hạn nhận chào giá ban đầu, ghi lại ở lần gia hạn đầu tiên (QT-BG-20); null nếu chưa từng gia hạn. */
+  @Column({ type: 'timestamp', nullable: true })
+  originalBidDeadline!: Date | null;
+
   @Column({ type: 'varchar', length: 12, nullable: true })
   receiveMethod!: 'pickup' | 'delivery' | null;
 

@@ -75,6 +75,7 @@ function Accounts() {
                         label="Khóa tài khoản"
                         reason="required"
                         danger
+                        confirm="Người dùng bị đăng xuất và không đăng nhập được cho tới khi bạn mở khóa."
                       />
                     )}
                     {user.status === 'suspended' && (

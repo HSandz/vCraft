@@ -14,13 +14,20 @@ import {
   PlanLine,
   SupplyPlan,
 } from './order.entities.js';
+import { OrderComplaint } from './complaint.entity.js';
+import { ComplaintsService } from './complaints.service.js';
+import { ReallocationProposal } from './reallocation.entity.js';
+import { ReallocationsService } from './reallocations.service.js';
 import { OrdersService } from './orders.service.js';
 import {
   AdminOrdersController,
   ArtisanAllocationsController,
+  ArtisanReallocationsController,
+  ArtisanWorkController,
   BuyerOrdersController,
   OrdersController,
   PlansController,
+  ReallocationResponseController,
 } from './orders.controller.js';
 
 @Module({
@@ -35,6 +42,8 @@ import {
       Allocation,
       AllocationNote,
       AllocationBatch,
+      OrderComplaint,
+      ReallocationProposal,
       ArtisanProfile,
       Account,
       FlowerCategory,
@@ -42,13 +51,16 @@ import {
       Product,
     ]),
   ],
-  providers: [OrdersService],
+  providers: [OrdersService, ComplaintsService, ReallocationsService],
   controllers: [
     BuyerOrdersController,
     OrdersController,
     PlansController,
     ArtisanAllocationsController,
+    ArtisanWorkController,
     AdminOrdersController,
+    ReallocationResponseController,
+    ArtisanReallocationsController,
   ],
   exports: [OrdersService],
 })

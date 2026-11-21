@@ -4,21 +4,40 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import type { AppConfig } from '../config.js';
 import { Clock, SystemClock } from './clock.js';
 import { HistoryService, StatusHistory } from './history.js';
-import { APP_CONFIG } from './tokens.js';
+import { createTransport } from 'nodemailer';
+import { APP_CONFIG, MAIL_TRANSPORT } from './tokens.js';
+import type { MailTransport } from '../modules/auth/mailer.js';
 
 @Global()
 @Module({})
 export class CommonModule {
-  static register(config: AppConfig, clock?: Clock): DynamicModule {
+  static register(config: AppConfig, clock?: Clock, mailTransport?: MailTransport): DynamicModule {
+    // Kiểm thử đưa vào bộ gửi thư giả; còn lại chỉ tạo kết nối SMTP khi đã cấu hình, nếu không là null.
+    const transport: MailTransport | null =
+      mailTransport ??
+      (config.smtp
+        ? createTransport({
+            host: config.smtp.host,
+            port: config.smtp.port,
+            secure: config.smtp.secure,
+            auth: config.smtp.user
+              ? { user: config.smtp.user, pass: config.smtp.password }
+              : undefined,
+            connectionTimeout: 10_000,
+            greetingTimeout: 10_000,
+            socketTimeout: 20_000,
+          })
+        : null);
     return {
       module: CommonModule,
       imports: [TypeOrmModule.forFeature([StatusHistory])],
       providers: [
         { provide: APP_CONFIG, useValue: config },
         { provide: Clock, useValue: clock ?? new SystemClock() },
+        { provide: MAIL_TRANSPORT, useValue: transport },
         HistoryService,
       ],
-      exports: [APP_CONFIG, Clock, HistoryService],
+      exports: [APP_CONFIG, Clock, HistoryService, MAIL_TRANSPORT],
     };
   }
 }

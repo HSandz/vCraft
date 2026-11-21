@@ -5,6 +5,11 @@ import { InitializeEnvironment1794614400000 } from './migrations/1794614400000-i
 import { BusinessSchema1794700000000 } from './migrations/1794700000000-business-schema.js';
 
 import { IncompleteQuotationDrafts1794786400000 } from './migrations/1794786400000-incomplete-quotation-drafts.js';
+import { OrderComplaints1794872800000 } from './migrations/1794872800000-order-complaints.js';
+import { BidDeadlineExtension1794959200000 } from './migrations/1794959200000-bid-deadline-extension.js';
+import { VillageLandmarks1795045600000 } from './migrations/1795045600000-village-landmarks.js';
+import { OrderReallocations1795132000000 } from './migrations/1795132000000-order-reallocations.js';
+import { PasswordReset1795218400000 } from './migrations/1795218400000-password-reset.js';
 
 // Cột `timestamp` không mang múi giờ và luôn là UTC (KT-09). Đọc/ghi Date phải theo UTC
 // bất kể múi giờ của tiến trình, nếu không thời điểm lệch theo máy chạy.
@@ -20,6 +25,11 @@ export function databaseOptions(url: string): DataSourceOptions {
       InitializeEnvironment1794614400000,
       BusinessSchema1794700000000,
       IncompleteQuotationDrafts1794786400000,
+      OrderComplaints1794872800000,
+      BidDeadlineExtension1794959200000,
+      VillageLandmarks1795045600000,
+      OrderReallocations1795132000000,
+      PasswordReset1795218400000,
     ],
     synchronize: false,
     migrationsRun: false,

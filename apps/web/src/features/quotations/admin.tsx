@@ -166,6 +166,7 @@ function Coordination({ request }: { request: RequestDetail }) {
                           <Command
                             endpoint={`/api/admin/plans/${plan.id}/send`}
                             label="Gửi phương án cho khách"
+                            confirm="Phương án được gửi cho khách mua duyệt và không sửa được nữa."
                             body={{ version: plan.version }}
                           />
                         </>
@@ -195,6 +196,7 @@ function Coordination({ request }: { request: RequestDetail }) {
             label="Hủy yêu cầu"
             danger
             reason="required"
+            confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các bên liên quan được báo. Không hoàn tác được."
           />
         </section>
       )}
@@ -225,6 +227,8 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
     0,
   );
   const incomplete = total > 0 && total < (request.quantity ?? 0);
+  const [totalError, setTotalError] = useState<string>();
+  const unit = unitName[request.unit ?? ''];
   const write = useWrite((data: FormData) =>
     apiFetch<Plan>(
       plan ? `/api/admin/plans/${plan.id}` : `${adminRequests}/${request.id}/plans`,
@@ -243,7 +247,24 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
       </Empty>
     );
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      onSubmit={(event) => {
+        // Nút luôn bấm được: tổng không hợp lệ thì nêu lỗi tại chỗ và đưa tiêu điểm về ô số lượng, không vô hiệu nút.
+        const problem =
+          total < 1
+            ? 'Nhập số lượng cho ít nhất một nhà vườn.'
+            : total > (request.quantity ?? 0)
+              ? `Tổng ${total.toLocaleString('vi-VN')} ${unit} vượt số lượng yêu cầu (${request.quantity?.toLocaleString('vi-VN')} ${unit}). Giảm số lượng của một nhà vườn.`
+              : undefined;
+        setTotalError(problem);
+        if (problem) {
+          event.preventDefault();
+          event.currentTarget.querySelector<HTMLElement>('input[name^="lines."]')?.focus();
+          return;
+        }
+        write.submit(event, new FormData(event.currentTarget));
+      }}
+    >
       <Button
         type="button"
         tone="quiet"
@@ -270,6 +291,7 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
                 tone="secondary"
                 disabled={write.isPending}
                 onClick={() => {
+                  setTotalError(undefined);
                   setQuantities(
                     Object.fromEntries(data.lines.map(({ bidId, quantity }) => [bidId, quantity])),
                   );
@@ -297,9 +319,10 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
               min={0}
               max={bid.quantity}
               defaultValue={quantities[bid.id] ?? 0}
-              onChange={(event) =>
-                setQuantities((old) => ({ ...old, [bid.id]: Number(event.target.value) }))
-              }
+              onChange={(event) => {
+                setTotalError(undefined);
+                setQuantities((old) => ({ ...old, [bid.id]: Number(event.target.value) }));
+              }}
             />
           );
         })}
@@ -324,11 +347,13 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
         · {money(value)}
         {incomplete ? ' · Cung ứng một phần' : ''}
       </p>
-      {!!write.fields.lines?.length && <p role="alert">{write.fields.lines.join(' ')}</p>}
+      {(totalError || !!write.fields.lines?.length) && (
+        <p role="alert" className={styles.danger}>
+          {totalError ?? write.fields.lines?.join(' ')}
+        </p>
+      )}
       <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu phương án.' : undefined} />
-      <Button disabled={write.isPending || total < 1 || total > (request.quantity ?? 0)}>
-        {write.isPending ? 'Đang lưu…' : 'Lưu phương án'}
-      </Button>
+      <Button disabled={write.isPending}>{write.isPending ? 'Đang lưu…' : 'Lưu phương án'}</Button>
     </form>
   );
 }

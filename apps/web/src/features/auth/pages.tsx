@@ -278,6 +278,7 @@ function AuthForm({ mode }: { mode: string }) {
       <div className={styles.switches}>
         {mode === 'login' ? (
           <>
+            <Link to="/quen-mat-khau">Quên mật khẩu?</Link>
             <Link to="/dang-ky">Đăng ký khách mua</Link>
             <Link to="/dang-ky/nha-vuon">Đăng ký nhà vườn</Link>
           </>
@@ -288,7 +289,7 @@ function AuthForm({ mode }: { mode: string }) {
     </AuthFrame>
   );
 }
-function AuthFrame({ children }: { children: React.ReactNode }) {
+export function AuthFrame({ children }: { children: React.ReactNode }) {
   return (
     <div className={styles.auth}>
       <aside data-theme="dark">

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { sentValue } from './combobox';
+import { confirmAction } from './confirm';
 import { expect, test, type Page } from '@playwright/test';
 
 async function enter(page: Page, email: string, password = 'Demo12345') {
@@ -41,6 +43,7 @@ test('KB-02: nhà vườn tạo lô, thêm nhiều ảnh trên điện thoại, 
   await expect(page.getByRole('heading', { name: 'Nhật ký (1)' })).toBeVisible();
   await expect(page.getByRole('img', { name: /Lên luống/ })).toHaveCount(2);
   await page.getByRole('button', { name: 'Công bố lô' }).click();
+  await confirmAction(page, 'Công bố lô');
   const qr = page.getByRole('img', { name: /^Mã QR lô/ });
   await expect(qr).toBeVisible();
   await expect(page.getByRole('button', { name: 'In tem lô' })).toBeEnabled();
@@ -74,13 +77,17 @@ test('KB-04: vườn chào đủ, khách chấp nhận trực tiếp, vườn gi
     expect(gardener).toBeTruthy();
     await buyer.goto(`/nha-vuon/${gardener.slug}`);
     await buyer.getByRole('link', { name: 'Yêu cầu báo giá nhà vườn' }).click();
-    await expect(buyer.getByLabel('Nhà vườn nhận yêu cầu')).toHaveValue(gardener.slug);
+    await expect(buyer.getByRole('combobox', { name: 'Nhà vườn nhận yêu cầu' })).toHaveValue(
+      gardener.name,
+    );
+    await expect(sentValue(buyer, 'targetArtisanSlug')).toHaveValue(gardener.slug);
     await buyer.getByLabel('Tiêu đề', { exact: true }).fill(title);
     await buyer.getByLabel('Mô tả quy cách').fill('Bó hồng 10 cành, gói giấy kraft tại vườn.');
     await buyer.getByLabel('Số lượng', { exact: true }).fill('300');
     await buyer.getByLabel('Đơn vị tính').selectOption('bo');
     await buyer.getByLabel('Ngày cần giao').fill(day(10));
     await buyer.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
+    await confirmAction(buyer, 'Gửi yêu cầu');
     await expect(
       buyer.getByRole('status').filter({ hasText: 'Đã gửi yêu cầu báo giá' }),
     ).toBeVisible();
@@ -88,14 +95,20 @@ test('KB-04: vườn chào đủ, khách chấp nhận trực tiếp, vườn gi
     await enter(grower, 'hongbahanh@demo.vbloom.example');
     await grower.goto(`/quan-ly/yeu-cau-nhan-duoc/${id}`);
     await expect(grower.getByRole('heading', { name: title })).toBeVisible();
-    await grower.getByLabel('Đơn giá (đồng)').fill('60000');
+    // Đơn vị của yêu cầu (bó) mang sang form chào giá; ngày hết hiệu lực điền sẵn bằng ngày của hạn nhận chào giá
+    // (mặc định ba ngày sau ngày tạo, QĐ-14/QĐ-23); gõ "60.000" có dấu chấm vẫn là 60.000 đồng.
+    await expect(grower.getByLabel('Số lượng cung ứng (bó)')).toBeVisible();
+    await expect(grower.getByLabel('Ngày hết hiệu lực')).toHaveValue(day(3));
+    await grower.getByLabel('Đơn giá (đồng/bó)').fill('60.000');
     await grower.getByLabel('Số lượng cung ứng').fill('300');
+    await expect(grower.getByText('Thành tiền')).toContainText('18.000.000');
     await grower.getByLabel('Ngày giao được').fill(day(5));
     await grower.getByLabel('Ngày hết hiệu lực').fill(day(4));
     await grower.getByRole('button', { name: 'Gửi chào giá' }).click();
     await expect(grower.getByRole('status').filter({ hasText: 'Đã lưu chào giá' })).toBeVisible();
     await buyer.reload();
     await buyer.getByRole('button', { name: 'Chấp nhận chào giá' }).click();
+    await confirmAction(buyer, 'Chấp nhận chào giá');
     await expect(buyer).toHaveURL(/\/don-hang\//);
     const orderId = new URL(buyer.url()).pathname.split('/').at(-1);
     await grower.goto(`/quan-ly/phan-viec/${orderId}`);
@@ -103,9 +116,11 @@ test('KB-04: vườn chào đủ, khách chấp nhận trực tiếp, vườn gi
     await grower.getByText('Ghi nhận giao hàng', { exact: true }).click();
     await grower.getByLabel('Ngày giao thực tế').fill(todayVN());
     await grower.getByRole('button', { name: 'Xác nhận đã giao' }).click();
+    await confirmAction(grower, 'Ghi nhận đã giao');
     await expect(grower.getByText('Đã giao', { exact: true }).first()).toBeVisible();
     await buyer.reload();
     await buyer.getByRole('button', { name: 'Xác nhận đã nhận hàng' }).click();
+    await confirmAction(buyer, 'Xác nhận đã nhận hàng');
     await expect(buyer.getByText(/Khách đã nhận ngày/)).toBeVisible();
   } finally {
     await Promise.all([buyer.close(), grower.close()]);

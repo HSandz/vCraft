@@ -21,6 +21,7 @@ __pycache__/
 
 # Local media, logs and reports
 uploads/
+.e2e/
 .history/
 *.log
 playwright-report/

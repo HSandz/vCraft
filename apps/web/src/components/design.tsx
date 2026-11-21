@@ -145,17 +145,23 @@ export function PriceTag({
   price,
   unit,
   updatedAt,
+  caption = 'Giá tham khảo',
 }: {
   price: number | null;
   unit: string;
   updatedAt?: string | null;
+  /** Chú thích dưới giá: mặc định "Giá tham khảo" của sản phẩm; chào giá của nhà vườn dùng "Giá bạn đã chào". */
+  caption?: string;
 }) {
   return (
     <div className={styles.priceTag}>
       <span>
         {price === null ? 'Liên hệ' : money(price)} / {unit}
       </span>
-      <small>Giá tham khảo{updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}</small>
+      <small>
+        {caption}
+        {updatedAt ? `, cập nhật ${date(updatedAt)}` : ''}
+      </small>
     </div>
   );
 }

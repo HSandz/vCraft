@@ -7,7 +7,9 @@ import { vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
 import { notFound } from '../../common/http.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { PlanLine, SupplyPlan } from '../orders/order.entities.js';
+import { Allocation, Order, PlanLine, SupplyPlan } from '../orders/order.entities.js';
+import { ReallocationProposal } from '../orders/reallocation.entity.js';
+import { aggregateStatus } from '../orders/plan-rules.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { assertCompleteRequest, Bid, Invitation, QuotationRequest } from './quotation.entities.js';
 import type { RequestStatus } from './quotation.entities.js';
@@ -188,6 +190,15 @@ export class RequestLocker {
       actorId: info.actorId ?? null,
       reason: info.reason,
     });
+    // Đơn bị hủy: các đề nghị điều phối lại đang chờ hết hiệu lực (QT-PB-18).
+    const proposals = manager.getRepository(ReallocationProposal);
+    for (const proposal of await proposals.findBy({ requestId: request.id, status: 'pending' })) {
+      proposal.status = 'expired';
+      proposal.expiredReason = 'Đơn hàng đã bị hủy.';
+      proposal.decidedAt = this.clock.now();
+      proposal.version += 1;
+      await proposals.save(proposal);
+    }
     const invitations = await manager.getRepository(Invitation).findBy({ requestId: request.id });
     const bidders = await manager.getRepository(Bid).findBy({ requestId: request.id });
     const label = to === 'cancelled' ? 'đã bị hủy' : 'không thành';
@@ -201,6 +212,34 @@ export class RequestLocker {
       body: info.reason,
       link: `/yeu-cau-bao-gia/${request.id}`,
     });
+  }
+
+  /**
+   * Tổng hợp trạng thái luồng của đơn từ các phần chưa bị hủy (QT-PB-11) và ghi lịch sử, báo khách khi Delivered.
+   * Gọi khi đã giữ khóa của yêu cầu, sau mỗi thay đổi phần phân bổ (bắt đầu, giao, hủy, điều phối lại).
+   */
+  async resyncOrder(manager: EntityManager, request: QuotationRequest): Promise<void> {
+    const order = await manager.getRepository(Order).findOneByOrFail({ requestId: request.id });
+    const all = await manager.getRepository(Allocation).findBy({ orderId: order.id });
+    const next = aggregateStatus(all, request.status);
+    if (next === request.status) return;
+    const from = request.status;
+    request.status = next;
+    request.version += 1;
+    await manager.getRepository(QuotationRequest).save(request);
+    await this.history.record(manager, {
+      entityType: 'request',
+      entityId: request.id,
+      from,
+      to: next,
+    });
+    if (next === 'delivered') {
+      await this.notifications.notify(manager, [request.buyerId], {
+        type: 'order.delivered',
+        title: `Đơn hàng "${request.title}" đã giao đủ`,
+        link: `/don-hang`,
+      });
+    }
   }
 
   async accountIdsOf(manager: EntityManager, artisanIds: string[]): Promise<string[]> {

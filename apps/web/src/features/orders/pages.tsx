@@ -9,6 +9,8 @@ import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../wor
 import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
+import { PartComplaints } from './complaints';
+import { ProposeReallocation, ReallocationHistory } from './reallocation';
 import {
   allocationStatuses,
   orderStatuses,
@@ -32,7 +34,13 @@ export function BuyerOrderPage() {
   );
 }
 
-export function OrderList({ role }: { role: 'buyer' | 'admin' | 'artisan' }) {
+export function OrderList({
+  role,
+  before,
+}: {
+  role: 'buyer' | 'admin' | 'artisan';
+  before?: ReactNode;
+}) {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
   const late = params.get('tre-han') === '1';
@@ -50,6 +58,7 @@ export function OrderList({ role }: { role: 'buyer' | 'admin' | 'artisan' }) {
   }[role];
   return (
     <Workspace title={title}>
+      {before}
       <section className={styles.panel} aria-label={title}>
         <ListFilters
           key={`${status}-${late}`}
@@ -83,6 +92,14 @@ export function OrderList({ role }: { role: 'buyer' | 'admin' | 'artisan' }) {
               {data.items.map((order) => (
                 <li key={order.id}>
                   <Link to={`${prefix}/${order.id}`}>{order.title}</Link>
+                  {order.awaitingBuyer && (
+                    <span
+                      className={styles.turn}
+                      title="Có đề nghị điều phối lại cần bạn xác nhận vì tổng giá trị đơn tăng."
+                    >
+                      Đến lượt bạn
+                    </span>
+                  )}
                   <p className={styles.meta}>
                     {order.code} · Cần giao {date(order.neededOn)}
                   </p>
@@ -190,11 +207,11 @@ function OrderBody({
               <dd>{money(order.totalValue)}</dd>
             </>
           )}
-          {Boolean(order.shortfallQty) && (
+          {Boolean(order.missingQty) && (
             <>
               <dt>Số lượng thiếu</dt>
               <dd>
-                {order.shortfallQty?.toLocaleString('vi-VN')} {unit}
+                {order.missingQty?.toLocaleString('vi-VN')} {unit}
               </dd>
             </>
           )}
@@ -216,9 +233,11 @@ function OrderBody({
               reason="required"
               label="Hủy đơn"
               endpoint={`/api/admin/orders/${order.id}/cancel`}
+              confirm="Đơn và mọi phần phân bổ chưa giao bị hủy theo lý do bạn nhập; khách mua và các nhà vườn liên quan được báo. Không hoàn tác được."
             />
           )}
       </section>
+      {role !== 'artisan' && <ReallocationHistory order={order} role={role} />}
       <section className={styles.panel}>
         <h2>{role === 'artisan' ? 'Phần việc được giao' : 'Các phần phân bổ'}</h2>
         {order.allocations.length ? (
@@ -227,12 +246,21 @@ function OrderBody({
               <li key={part.id}>
                 <AllocationView part={part} unit={unit} />
                 {actions?.(part)}
+                {role !== 'artisan' && (
+                  <PartComplaints
+                    part={part}
+                    role={role}
+                    canSend={role === 'buyer' && order.status !== 'cancelled'}
+                  />
+                )}
                 {role === 'buyer' && part.status === 'delivered' && !part.receivedAt && (
                   <Command
                     endpoint={`/api/allocations/${part.id}/confirm-received`}
                     label="Xác nhận đã nhận hàng"
+                    confirm="Bạn xác nhận đã nhận phần hàng này. Không thể đổi lại sau khi xác nhận."
                   />
                 )}
+                {role === 'admin' && <ProposeReallocation part={part} order={order} />}
                 {role === 'admin' &&
                   open &&
                   part.status !== 'delivered' &&
@@ -243,6 +271,7 @@ function OrderBody({
                       reason="required"
                       endpoint={`/api/admin/allocations/${part.id}/cancel`}
                       label="Hủy phần phân bổ"
+                      confirm="Phần phân bổ này bị hủy theo lý do bạn nhập; khách mua và nhà vườn liên quan được báo. Không hoàn tác được."
                     />
                   )}
               </li>

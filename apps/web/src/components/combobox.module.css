@@ -1,0 +1,65 @@
+.combo {
+  position: relative;
+  min-width: 0;
+}
+.popup {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 4px);
+  z-index: 20;
+  max-block-size: min(18rem, 50svh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--paper);
+  border: 1px solid var(--muted);
+  border-radius: var(--radius-control);
+  box-shadow: var(--float-shadow);
+}
+.popup ul {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+}
+.popup li {
+  display: grid;
+  gap: 0;
+  min-block-size: 44px;
+  align-content: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.popup li small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.popup li[data-active] {
+  background: var(--mist);
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.popup li[aria-selected='true'] span {
+  font-weight: 600;
+}
+.popup li[aria-selected='true'] span::after {
+  content: ' ✓';
+  color: var(--success);
+}
+@media (hover: hover) {
+  .popup li:hover {
+    background: var(--mist);
+  }
+}
+.none {
+  margin: 0;
+  padding: var(--space-3);
+  color: var(--muted);
+}
+.count {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

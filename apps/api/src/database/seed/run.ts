@@ -1,5 +1,5 @@
 import { rm } from 'node:fs/promises';
-import { DataSource } from 'typeorm';
+import { DataSource, Not } from 'typeorm';
 import { createApp } from '../../app.js';
 import { FixedClock } from '../../common/clock.js';
 import { MediaService } from '../../modules/media/media.service.js';
@@ -9,6 +9,7 @@ import { ApplicationMetadata } from '../metadata.entity.js';
 import { seedBase } from './base.js';
 import { DEMO_PASSWORD, seedDemo } from './demo.js';
 import { enrichDemo } from './enrich.js';
+import { seedLandmarks } from './landmarks.js';
 
 /**
  * Lệnh khởi tạo dữ liệu (QT-TK-07).
@@ -56,7 +57,9 @@ try {
       for (const entity of entities) {
         if (entity !== ApplicationMetadata) await dataSource.getRepository(entity).clear();
       }
-      await dataSource.getRepository(ApplicationMetadata).delete({ key: 'demo' });
+      // Xóa mọi marker demo/enrich (`demo`, `demo-*`, `seed:*`, `ai:*`), chỉ giữ marker schema; nếu không,
+      // các bước bổ sung coi như đã chạy và bỏ qua, để lại bộ demo thiếu (ít tin, ít tài khoản).
+      await dataSource.getRepository(ApplicationMetadata).delete({ key: Not('schema') });
       await rm(config.uploadsDir, { recursive: true, force: true });
       console.log('Đã xóa dữ liệu nghiệp vụ và ảnh.');
     }
@@ -70,6 +73,7 @@ try {
       }
       await seedDemo(app, clock, (message) => console.log(message), demoPassword);
       await enrichDemo(app, (message) => console.log(message), demoPassword);
+      await seedLandmarks(dataSource, (message) => console.log(message));
       console.log(
         demoPassword
           ? 'Hoàn tất dữ liệu demo.'
@@ -78,6 +82,7 @@ try {
     }
     if (args.has('--enrich-demo') && !args.has('--demo')) {
       await enrichDemo(app, (message) => console.log(message), demoPassword);
+      await seedLandmarks(dataSource, (message) => console.log(message));
     }
   }
 } finally {
