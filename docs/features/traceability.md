@@ -20,6 +20,10 @@ E2E KB-02 đi từ tạo lô trên điện thoại, thêm nhiều ảnh, công b
 
 [Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) cho nhà vườn tạo lô, ghi mốc có 1–10 ảnh qua multipart, sửa hoặc xóa mốc trong lô còn ghi được, công bố và đóng. Khi mạng gián đoạn, biểu mẫu giữ khóa gửi để máy chủ nhận ra thao tác lặp. Tem dùng mã lô và QR PNG máy chủ sinh; có tải tệp, in và mở trang truy xuất. E2E ở 390 px đã tạo lô, thêm hai ảnh, công bố, tải và mở trang lô. Chưa thử quét bằng camera điện thoại thật.
 
+Sau rà soát vòng 6, công bố lô, đóng lô, xóa lô nháp, xóa mốc và BQL thu hồi lô đều mở hộp thoại xác nhận nêu hệ quả (QT-CH-06) trước khi gọi API; lý do thu hồi vẫn bắt buộc trong form. E2E KB-02 và ca thu hồi đi qua hộp thoại.
+
+**Vòng 7.** “Tạo lô hoa” ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx)) không còn khóa khi nhà vườn chưa có sản phẩm: nút chỉ khóa lúc đang gọi API; bấm khi chưa chọn được sản phẩm hiện thông báo riêng (chưa có sản phẩm, danh sách đang tải, hoặc tải lỗi) kèm liên kết tới trang sản phẩm và không gọi API. E2E [tec-03.spec.ts](../../tests/e2e/tec-03.spec.ts) dùng một nhà vườn mới đăng ký và được duyệt qua API (chưa có sản phẩm). Nút “Thử lại” trong khung lỗi dùng chung nay có `type="button"`: trước đó nằm trong form thì bấm sẽ gửi form (lỗi có sẵn, phát hiện khi viết E2E ở form yêu cầu báo giá).
+
 [Quản lý lô](../../apps/web/src/features/traceability/admin.tsx) gọi `GET /api/admin/batches`, tìm theo tên/mã và lọc các trạng thái hiện có, gồm cả lô bị thu hồi. Mỗi dòng liên kết đến `/lo/:code`. BQL thu hồi lô đã công bố/đóng qua `POST /api/admin/batches/:id/revoke` với lý do bắt buộc; lý do do API trả về được hiển thị và lô được khôi phục qua `POST /api/admin/batches/:id/restore`. Dùng API hiện có theo SRS §4, §7.4 và QĐ-13; không có tính năng hay hàng đợi báo cáo lô. E2E dùng lô riêng để không thu hồi lô trên trang chủ.
 
 ## Backend

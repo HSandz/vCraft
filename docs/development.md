@@ -2,7 +2,7 @@
 
 ## Trạng thái và môi trường
 
-Ngày 20/11/2026: backend NestJS/PostgreSQL và giao diện theo vai trò đã triển khai trên API thật qua vòng 6; build/unit/integration/E2E local đã chạy. Trạng thái coverage cùng các giới hạn còn lại ở [coverage](coverage.md) và [docs tính năng](features/README.md).
+Ngày 21/11/2026: backend NestJS/PostgreSQL và giao diện theo vai trò đã triển khai trên API thật qua vòng 6 đến vòng 9 ([kết quả vòng 9](#ket-qua-vong-9)); build/unit/integration/E2E local đã chạy. Trạng thái coverage cùng các giới hạn còn lại ở [coverage](coverage.md) và [docs tính năng](features/README.md).
 
 | Công cụ | Phiên bản / điều kiện |
 | --- | --- |
@@ -25,6 +25,12 @@ npm run dev
 ```
 
 Máy này đã có dependency, `.env` riêng, migration và dữ liệu demo. Mở **http://127.0.0.1:5173** (Vite chuyển `/api` sang API ở cổng 3000). Dừng web/API bằng Ctrl+C; `npm run db:down` dừng hai CSDL nhưng giữ volume phát triển.
+
+<a id="cau-hinh-email"></a>
+
+### Cấu hình email và Mailpit (QT-TK-08)
+
+`compose.yaml` có thêm dịch vụ `mailpit` (image ghim digest) cùng `npm run db:up`: máy chủ SMTP thật ở `127.0.0.1:1025`, giao diện đọc thư ở http://127.0.0.1:8025, thư chỉ nằm trong bộ nhớ container. [.env.example](../.env.example) đã có biến SMTP trỏ vào Mailpit; sao chép chúng vào `.env` để `npm run dev` hiện form email ở `/quen-mat-khau` (mở thư ở giao diện Mailpit). Không đặt biến SMTP thì trang chỉ hiện hướng dẫn nhờ BQL cấp mật khẩu tạm. E2E luôn đặt SMTP trỏ vào Mailpit và `PUBLIC_BASE_URL=http://127.0.0.1:3100` ở [playwright.config.ts](../playwright.config.ts), rồi đọc liên kết từ `GET /api/v1/search` và `/api/v1/message/:id` của Mailpit. Kiểm thử tích hợp không cần Mailpit: bộ gửi thư được tiêm qua `AppOptions.mailTransport`. Trên máy chủ thật dùng nhà cung cấp SMTP riêng; không đưa khóa vào repo.
 
 <a id="demo"></a>
 
@@ -97,13 +103,18 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 | `HOST`, `PORT` | Địa chỉ API; mặc định chỉ nghe `127.0.0.1:3000` |
 | `WEB_PORT` | Cổng Vite, mặc định 5173; proxy `/api` tới `PORT` |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Container phát triển, cổng mặc định 5433 |
-| `POSTGRES_TEST_PORT` | Container kiểm thử riêng, cổng mặc định 5434 |
+| `POSTGRES_TEST_PORT` | Container kiểm thử (integration) riêng, cổng mặc định 5434 |
+| `POSTGRES_E2E_PORT` | Container E2E riêng, cổng mặc định 5435 |
 | `DATABASE_URL` | Kết nối ứng dụng và CLI migration tới CSDL phát triển |
 | `TEST_DATABASE_URL` | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu (QT-TK-08); bỏ trống `SMTP_HOST` thì tính năng tắt. Xem [cấu hình email](#cau-hinh-email) |
+| `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` | Cổng SMTP (mặc định 1025) và giao diện/API (8025) của Mailpit trong Compose |
+| `TRUST_PROXY_HOPS` | Số lớp proxy tin cậy phía trước API, để giới hạn tần suất theo IP lấy đúng địa chỉ khách; mặc định 0 |
+| `E2E_DATABASE_URL` | CSDL riêng của E2E (Playwright); tùy chọn, mặc định `…@127.0.0.1:5435/vcraft_e2e`. Bắt buộc là máy cục bộ, tên kết thúc `_e2e`, khác `DATABASE_URL` và `TEST_DATABASE_URL` |
 
-Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Container kiểm thử dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
+Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Hai container kiểm thử (`db-test` cho integration, `db-e2e` cho E2E) dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
 
-Cả hai container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam được triển khai ở các module.
+Cả ba container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam được triển khai ở các module.
 
 ### Migration và build
 
@@ -135,7 +146,7 @@ Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon
 
 Đặt `DATABASE_URL` là chuỗi kết nối TLS tới CSDL triển khai. Đặt `MEDIA_S3_BUCKET` là tên bucket riêng tư và khai báo bốn biến `AWS_*` theo [.env.example](../.env.example). Dùng thông tin kết nối của nhánh Neon chứa cả CSDL và bucket. Giữ bí mật trong cấu hình dịch vụ. Khi chạy migration hoặc seed từ máy triển khai, truyền các biến tương ứng qua môi trường và kiểm tra đích trước khi chạy.
 
-Chạy `npm run db:migrate` khi chuẩn bị CSDL hoặc khi bản phát hành có migration mới. Trên CSDL mới, chạy `npm run db:seed` với `ADMIN_EMAIL` và mật khẩu BQL mạnh. Nếu cần dữ liệu minh họa, chạy `npm run db:seed:demo` thay cho seed thường trên CSDL demo và đặt `DEMO_SEED_PASSWORD` riêng, tối thiểu 16 ký tự. Chạy seed demo một lần. Với kho đối tượng, lệnh seed từ chối `--force` để tránh xóa bản ghi mà vẫn để lại ảnh trong bucket.
+Chạy `npm run db:migrate` khi chuẩn bị CSDL hoặc khi bản phát hành có migration mới. **Migration không tự chạy khi deploy hay khi API khởi động**: lệnh build chỉ biên dịch. Vòng 9 có năm migration mới, chỉ thêm bảng/cột nên tương thích ngược với mã cũ; chạy `db:migrate` trên CSDL đích **trước** khi deploy bản mới, vì thực thể yêu cầu báo giá có thêm cột `originalBidDeadline` và mọi truy vấn yêu cầu sẽ lỗi nếu mã mới chạy trên schema cũ. Biến môi trường mới cho quên mật khẩu qua email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (đã có `PUBLIC_BASE_URL`), và `TRUST_PROXY_HOPS` cho giới hạn tần suất theo IP; thiếu `SMTP_HOST` thì trang Quên mật khẩu giữ hướng dẫn nhờ BQL. Trên CSDL mới, chạy `npm run db:seed` với `ADMIN_EMAIL` và mật khẩu BQL mạnh. Nếu cần dữ liệu minh họa, chạy `npm run db:seed:demo` thay cho seed thường trên CSDL demo và đặt `DEMO_SEED_PASSWORD` riêng, tối thiểu 16 ký tự. Chạy seed demo một lần. Với kho đối tượng, lệnh seed từ chối `--force` để tránh xóa bản ghi mà vẫn để lại ảnh trong bucket.
 
 Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp tới một lô và ảnh trên tên miền HTTPS. Render Free có thể ngủ khi ít truy cập. Phiên đầu sau khi ngủ có thể chậm trong lúc Render và Neon khởi động lại.
 
@@ -167,9 +178,11 @@ Trên Linux mới chưa có thư viện hệ thống của Chromium, dùng `npx 
 | `npm run db:seed`, `npm run db:seed:demo` | Tài khoản BQL, phân loại, dữ liệu demo (xem [mục demo](#dữ-liệu-demo-và-cách-trình-diễn)) |
 | `npm run build` | Biên dịch TypeScript API và tạo bản production web |
 | `npm run check` | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại |
-| `npm run test:e2e` | Build rồi tự chạy API production trên cổng 3100. Cần CSDL phát triển đã migrate và seed demo. Kiểm KB-01…KB-07, đích đăng nhập, header hai trạng thái, quyền/lỗi, upload và ảnh duyệt |
+| `npm run test:e2e` | Build, chuẩn bị CSDL E2E riêng (migrate + seed demo từ đầu), rồi tự chạy API production trên cổng 3100. Cần `npm run db:up` (có `db-e2e`). Kiểm KB-01…KB-07, hộp xác nhận thao tác không hoàn tác, ô tiền, tiến trình yêu cầu, NT-ADM-02-5, đích đăng nhập, header, quyền/lỗi, upload và ảnh duyệt; vòng 7 thêm [tec-03.spec.ts](../tests/e2e/tec-03.spec.ts) (nhập liệu, bản đồ chọn vị trí, gợi ý, quy đổi, Việc cần làm) ở 390 và 1.440 px |
 
-E2E chỉ đọc health trên CSDL phát triển, không tạo dữ liệu nghiệp vụ. Kiểm thử tích hợp dùng CSDL riêng, có đảo migration trong `environment.test.mjs` và dựng dữ liệu bằng API; không chạy nhiều phiên integration cùng CSDL. Không dùng tài khoản production cho kiểm thử. Xem [tests/README.md](../tests/README.md).
+**E2E ghi dữ liệu thật nhưng chỉ vào CSDL riêng.** Các ca E2E tạo yêu cầu, chào giá, đơn, tin, lô đã công bố, tài khoản và hàng trăm thông báo qua API thật. Vì vậy [playwright.config.ts](../playwright.config.ts) không dùng `.env` của môi trường phát triển mà trỏ API tới `E2E_DATABASE_URL` (container `db-e2e`, dữ liệu tạm) và thư mục ảnh riêng `.e2e/uploads/` (ngoài Git). Trước khi khởi động API, [e2e-prepare.mjs](../scripts/e2e-prepare.mjs) chạy migration rồi `db:seed --demo --force` trên CSDL đó, nên mỗi lần chạy bắt đầu từ cùng bộ demo (mất khoảng 50 giây). [e2e-database.mjs](../scripts/e2e-database.mjs) từ chối chạy nếu máy chủ không phải `127.0.0.1`/`localhost`/`::1`, tên CSDL không kết thúc `_e2e`, hoặc URL trùng `DATABASE_URL`/`TEST_DATABASE_URL`; nó cũng bỏ qua `MEDIA_S3_BUCKET` của `.env` để không ghi lên kho ảnh ngoài. Kiểm thử tích hợp có CSDL `_test` riêng, đảo migration trong `environment.test.mjs` và dựng dữ liệu bằng API; không chạy nhiều phiên integration cùng CSDL, và E2E không dùng CSDL đó. Không dùng tài khoản production cho kiểm thử. Xem [tests/README.md](../tests/README.md).
+
+Nếu CSDL phát triển đã lẫn dữ liệu kiểm thử (từ trước khi E2E tách riêng), dựng lại bằng `npm run db:seed -- --demo --force`. Lệnh này xóa dữ liệu nghiệp vụ, ảnh trong `uploads/` và mọi marker demo/enrich của `application_metadata` (trừ `schema`); trước đây marker cũ được giữ nên phần bổ sung (`--enrich-demo`) bị coi là đã chạy và bỏ qua, để lại bộ demo thiếu tin và tài khoản.
 
 Dependency phát triển có override hẹp `@typescript-eslint/typescript-estree → minimatch 11.0.8` trong manifest gốc để tránh advisory [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) của bản 10.x mà parser đang khai báo. Kiểm tra lại lint và audit khi nâng parser để có thể bỏ override. npm cho phép script cài đặt đúng bản `argon2@0.45.2` trong `allowScripts`; không mở toàn bộ script dependency.
 
@@ -196,7 +209,60 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 - Thêm/điều chỉnh E2E theo quyết định: `workspaces.spec.ts` kiểm TK-36/TK-37 (header và đích vai trò), `header-hero.spec.ts` kiểm TK-36 (một header và hero toàn màn hình), `signature.spec.ts` kiểm TK-39 (dải mùa theo tháng). Các điều chỉnh phản ánh hành vi mới được duyệt; không yếu assertion hay bỏ kiểm thử. Integration kiểm quyền và đồng thời; E2E có luồng riêng cho KB-02…KB-07.
 - Seed `--enrich-demo` chỉ chạy trên CSDL phát triển sau khi sao lưu CSDL và thư mục uploads bên ngoài repo. Không có ghi production; nạp lại Neon production vẫn chờ người dùng phê duyệt. CI GitHub chưa chạy trong lượt này.
 
+<a id="ket-qua-sua-vong-6"></a>
+
+## Kết quả sửa sau rà soát vòng 6 (20/11/2026)
+
+- `npm run check`: qua lint, format, typecheck, unit, **61 integration / 7 file** và build.
+- `npm run test:e2e` trên CSDL `vcraft_e2e` riêng: **137 ca qua, 48 ca bỏ qua theo project, 0 thất bại**. Có thêm ca hộp xác nhận (thoát không gọi API), ô tiền, mặc định chào giá, tiến trình sáu bước và điểm dừng, NT-ADM-02-5, “Lưu phương án” báo lỗi tại chỗ và menu điện thoại có mép mờ. Một lượt trước đó có một ca `header-hero` (nền header đang chuyển màu giữa chừng) lỗi chập chờn; lặp 4 lần qua 80/80, không liên quan thay đổi này.
+- Hai ca có sẵn sai với DB seed sạch được sửa cho đúng ý định, không bỏ kiểm tra: KB-02 ở [environment.spec.ts](../tests/e2e/environment.spec.ts) (h1 là tiêu đề đã tách theo TK-27; mô tả mốc có thể trùng giữa hai lô) và kỳ vọng ngày trong [news-format.test.ts](../apps/web/src/features/community/news-format.test.ts) (`01/09/2026` thay `1/9/2026` theo định dạng ngày thống nhất).
+- CSDL phát triển đã nạp lại bằng `db:seed -- --demo --force` sau khi `--force` được sửa xóa cả marker demo; số dòng khớp một lần seed sạch (23 yêu cầu, 9 đơn, 47 tin, 154 lô, 23 tài khoản).
+- Đã xem ảnh chụp ở 390 và 1.440 px: chi tiết yêu cầu khách mua (đang chào giá, đã hủy), danh sách, tạo yêu cầu, chào giá nhà vườn, điều phối BQL. Chưa kiểm điện thoại thật, Safari hay Firefox.
+
 `npm run check` và E2E dùng cấu hình local đã migrate/seed. Mọi ảnh, log và snapshot vòng 6 nằm ngoài Git; không commit artifact browser tự sinh.
+
+<a id="ket-qua-vong-7"></a>
+
+## Kết quả vòng 7: nhập liệu và việc cần làm (20/11/2026)
+
+- `npm run check` (đọc `.env` local): qua lint, format, typecheck, **75 unit / 19 file**, **67 integration / 8 file** và build. Thêm [artisan-work.test.mjs](../tests/integration/artisan-work.test.mjs) (6 ca) và 10 ca unit ([text.test.ts](../apps/web/src/lib/text.test.ts), [quantity.test.ts](../apps/web/src/lib/quantity.test.ts), [location-point.test.ts](../apps/web/src/features/artisans/location-point.test.ts), mở rộng [format.test.ts](../apps/web/src/lib/format.test.ts)). Ca integration mới xóa nháp thiếu trường của chính nó vì migration hoàn tác ở `environment.test.mjs` từ chối chạy khi còn nháp như vậy.
+- `npm run test:e2e` trên CSDL `vcraft_e2e` riêng: **175 ca qua, 48 ca bỏ qua theo project, 0 thất bại**. Thêm [tec-03.spec.ts](../tests/e2e/tec-03.spec.ts): 19 ca, chạy ở project `tec03-390` và `tec03-1440` (cấu hình ở [playwright.config.ts](../playwright.config.ts); ba project cũ bỏ qua file này). Đặt `E2E_SHOTS=<thư mục>` để file lưu ảnh chụp từng màn hình khi xem lại thủ công.
+- Ba bước có sẵn phải đổi vì giao diện đổi theo yêu cầu (không bỏ hay yếu kiểm tra): chọn phân loại và nhà vườn nay là ô gợi ý thay cho `<select>`, nên [admin-workspace.spec.ts](../tests/e2e/admin-workspace.spec.ts) chọn bằng gõ rồi bấm gợi ý ([combobox.ts](../tests/e2e/combobox.ts)), và hai kiểm tra “nhà vườn nhận yêu cầu có giá trị slug” ở [buyer-workspace.spec.ts](../tests/e2e/buyer-workspace.spec.ts), [artisan-workspace.spec.ts](../tests/e2e/artisan-workspace.spec.ts) nay kiểm chữ hiển thị là tên vườn **và** ô ẩn gửi API là slug.
+- Lỗi thật phát hiện khi viết E2E và đã sửa: nút “Thử lại” trong khung lỗi dùng chung có kiểu mặc định `submit`, nên nằm trong form (đếm nhà vườn phù hợp, danh sách sản phẩm của form tạo lô) thì bấm sẽ gửi form (lưu nháp). Nay có `type="button"`.
+- CSDL phát triển (`vcraft`, cổng 5433) **không đổi**: số dòng của toàn bộ 23 bảng và băm nội dung hai bảng (`artisan_profiles`, `quotation_requests`) trước và sau khi chạy `check` và E2E trùng nhau. E2E chỉ ghi vào `vcraft_e2e`, integration vào `vcraft_test`; không có kết nối tới CSDL production.
+- Đã xem ảnh chụp ở 390 và 1.440 px: tạo yêu cầu (đang đếm, đếm lỗi, gợi ý, tự điền, quy đổi), hộp xác nhận chấp nhận chào giá và phương án, chào giá của nhà vườn, lý do hủy ở ba vai trò, danh sách khách (hạn nhận và “Đến lượt bạn”), ô tiền lỗi, chọn vị trí trên bản đồ (bấm, bàn phím, nền lỗi), tổng quan nhà vườn (có dữ liệu, rỗng, lỗi) và tạo lô khi chưa có sản phẩm. Sau khi xem sửa hai điểm: danh sách gợi ý không tự mở khi tiêu điểm được chuyển bằng mã (che mất lỗi), và ô nhập không bị kéo cao khi ô bên cạnh có gợi ý (`align-content: start` ở `Field`).
+- **Chưa kiểm:** điện thoại thật và camera, Safari/Firefox, tile OSM thật (E2E dùng ảnh tile kiểm thử), liên kết lô vượt 20 và nhãn “Lý do” của yêu cầu Không thành bằng E2E.
+
+<a id="ket-qua-vong-9"></a>
+
+## Kết quả vòng 9: sửa còn sót và các mục còn lại của SRS (21/11/2026)
+
+- `npm run check`: qua lint, định dạng, kiểm kiểu, **80 unit / 20 file**, **118 integration / 14 file** và build. Có thêm 5 ca unit ([reallocation-rules.spec.ts](../apps/api/src/modules/orders/reallocation-rules.spec.ts)) và 6 file integration mới: complaints (8 ca), bid-extension (7), landmarks (8), reallocation (15), password-reset (11), buyer-turn (2). `environment.test.mjs` đảo và dựng lại cả năm migration mới (có `down()` chạy được).
+- `npm run test:e2e` trên CSDL `vcraft_e2e` riêng: **200 ca qua, 48 ca bỏ qua theo cấu hình project/viewport (bằng số ca bỏ qua của vòng trước, không thêm ca nào bị bỏ), 0 thất bại**. Lượt đầu hết thời gian ở hai ca mobile KB-03 và KB-05. Chạy lại đầy đủ sau khi integration kết thúc thì cả hai ca qua với cấu hình cũ. Mới: [round9.spec.ts](../tests/e2e/round9.spec.ts) (10 ca × hai khổ 390 và 1.440 px) và [password-reset.spec.ts](../tests/e2e/password-reset.spec.ts) (3 ca ở 390 px, luồng đầy đủ qua Mailpit thật). Ba chỗ phải đổi cho khớp thiết kế mới, không yếu đi kiểm tra: [tec-03.spec.ts](../tests/e2e/tec-03.spec.ts) (bảng “Việc cần làm” nay có bốn nhóm, mỗi nhóm rỗng là một dòng chữ), [environment.spec.ts](../tests/e2e/environment.spec.ts) (đếm ghim vườn loại ghim điểm chung bằng `:not(.landmark-marker)`) và [artisan-work.test.mjs](../tests/integration/artisan-work.test.mjs) (thêm khóa `reallocations`).
+- `python scripts/check_repository.py`: qua.
+- **CSDL phát triển**: số dòng của cả 23 bảng trùng trước và sau `npm run check` và E2E. Sau đó chạy `npm run db:migrate` riêng ở `127.0.0.1:5433`: áp dụng năm migration vòng 9, giữ nguyên số dòng của 22 bảng sẵn có ngoài lịch sử migration, thêm năm bản ghi lịch sử và năm bảng rỗng. `/api/health` cục bộ trả `ok`. Integration ghi vào `vcraft_test`, E2E vào `vcraft_e2e`.
+- Đã xem ảnh chụp ở 390 và 1.440 px: danh sách yêu cầu có bộ lọc “Đến lượt bạn”, phản ánh (form, đã gửi, danh sách BQL, phản hồi), gia hạn nhận chào giá (khách, nhà vườn), điểm chung (quản lý, form hai bản đồ, bản đồ công khai, danh sách, popup), điều phối lại (lập đề nghị, chờ xác nhận ở BQL và khách mua, bảng việc cần làm, mục của nhà vườn nhận, đã áp dụng), quên mật khẩu (form, đã gửi, đặt mới, liên kết đã dùng, hướng dẫn khi chưa có SMTP). Bàn giao vòng 9 kiểm lại tên điểm chung đầy đủ nằm ngoài khung bản đồ khi rê chuột hoặc đặt tiêu điểm, tên trong danh sách và popup, và vùng gập phản ánh có mũi tên đổi hướng, viền tiêu điểm, vùng chạm tối thiểu 44 px và mở được bằng Enter. Integration bổ sung ca CT-09 kiểm hết hiệu lực và thông báo ngay cho khách mua và nhà vườn nhận. Ảnh nằm ngoài Git ở `/tmp/vbloom-round9/`. **Chưa kiểm** điện thoại thật, Safari, Firefox.
+
+### Bằng chứng production (chỉ GET ẩn danh, 21/11/2026)
+
+- **Bản đồ (MAP-01).** Chromium headless mở https://vbloom.shop/ban-do: 16 yêu cầu tile OSM đều HTTP 200 (Referer `https://vbloom.shop/`), 16/16 `<img>` tile giải mã được, 14 ghim nhà vườn, không thông điệp CSP hay `Refused to…`, không yêu cầu thất bại. Nên không có lỗi cần sửa ở `img-src`, URL tile hay chính sách referrer: CSP cho phép `https://tile.openstreetmap.org` và lớp tile đặt `referrerPolicy: 'strict-origin-when-cross-origin'` riêng dù trang là `no-referrer`. Ảnh: `/tmp/vbloom-round9/prod-map-1440.png`.
+- **Header HTTPS (SEC-01)** từ `curl -D -` tới `/ban-do` và `/api/health` (cùng bộ header; chạy qua Cloudflare, HTTP/2):
+
+| Header | Giá trị |
+| --- | --- |
+| `strict-transport-security` | `max-age=31536000; includeSubDomains` |
+| `content-security-policy` | `default-src 'self'; base-uri 'self'; font-src 'self' https: data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https: 'unsafe-inline'; upgrade-insecure-requests` |
+| `x-content-type-options` | `nosniff` |
+| `x-frame-options` | `SAMEORIGIN` |
+| `referrer-policy` | `no-referrer` |
+| `cross-origin-opener-policy` / `cross-origin-resource-policy` | `same-origin` / `same-origin` |
+| `origin-agent-cluster` | `?1` |
+| `x-dns-prefetch-control`, `x-download-options`, `x-permitted-cross-domain-policies`, `x-xss-protection` | `off`, `noopen`, `none`, `0` |
+| `cache-control` (HTML) | `no-cache` |
+
+### SRS sau vòng 9
+
+[SRS](srs.md) ghi luồng điều phối lại đã chốt (QT-PB-18, QT-DT-06, QĐ-18), thư an ninh đặt lại mật khẩu khi có SMTP (QT-TK-08, QĐ-19), và môi trường demo HTTPS cùng nguồn ảnh (§12).
 
 ## Quy trình một tác vụ
 

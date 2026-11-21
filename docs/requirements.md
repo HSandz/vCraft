@@ -6,7 +6,7 @@ Nguồn: [đề gốc](assignment/original.md), đã đối chiếu ngày 01/11/
 
 Trang này là **danh mục mã yêu cầu**. Nhóm đã chọn làng hoa Tây Tựu; [SRS](srs.md) chi tiết hóa từng mã theo bối cảnh đó: vai trò, quyền, luồng, trạng thái, quy tắc, ngoại lệ và tiêu chí nghiệm thu (mã NT-…). Khi thêm, bỏ hoặc đổi nghĩa một mã ở đây, cập nhật SRS và coverage cùng lúc. Nếu SRS và đề gốc mâu thuẫn, đề gốc quyết định.
 
-Backend nghiệp vụ đã có; frontend nền/công khai đã có, màn hình quản lý chờ duyệt nhận diện. Mức hoàn thành và bằng chứng nằm riêng ở [coverage](coverage.md). Các điểm đề chưa quy định có phương án và trạng thái (đã chốt, giả định nghiệp vụ, cần xác nhận) tại mục 12 của SRS (QĐ-xx); triển khai theo phương án ghi ở đó và không tự đổi phương án khi ảnh hưởng mô hình dữ liệu hoặc hợp đồng API.
+Backend nghiệp vụ và giao diện theo vai trò (khách tham quan, khách mua, nhà vườn, BQL) đã triển khai trên API thật qua vòng 6 đến vòng 9; nhận diện đã được duyệt (TK-01…TK-39). Còn chờ duyệt riêng: nạp lại dữ liệu demo lên CSDL production. Mức hoàn thành và bằng chứng nằm riêng ở [coverage](coverage.md). Các điểm đề chưa quy định có phương án và trạng thái (đã chốt, giả định nghiệp vụ, cần xác nhận) tại mục 12 của SRS (QĐ-xx); triển khai theo phương án ghi ở đó và không tự đổi phương án khi ảnh hưởng mô hình dữ liệu hoặc hợp đồng API.
 
 ## Danh sách yêu cầu
 

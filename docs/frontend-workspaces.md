@@ -81,6 +81,7 @@ Theo TK-36…TK-38:
 - Thông báo trong ứng dụng (`GET /api/notifications`, `POST /api/notifications/read`): số chưa đọc trên nút tài khoản và một danh sách.
 - Trang không đủ quyền có liên kết về không gian của người đang đăng nhập (L-6).
 - `/tai-khoan`: thông tin tài khoản và đổi mật khẩu, bố cục không gian làm việc, không dùng ảnh trang đăng nhập.
+- **Sửa sau rà soát vòng 6 (khung chung):** thao tác không hoàn tác dùng chung `Command` với `confirm` và `ConfirmDialog` (QT-CH-06; chi tiết ở [quotations](features/quotations.md#sửa-sau-rà-soát-vòng-6-qt-ch-06-nt-tec-03-3-4)); liên kết “Danh sách…” trong tiêu đề không còn đệm ngang, thẳng hàng với dòng chữ cuối của tiêu đề; menu không gian trên điện thoại (≤ 767 px) cuộn ngang có mép mờ ở phía còn mục (mặt nạ CSS theo hoạt ảnh cuộn, dự phòng `IntersectionObserver` ở [layout.tsx](../apps/web/src/features/workspace/layout.tsx) khi trình duyệt chưa hỗ trợ). Giữ nguyên nhận diện TK-xx; các dạng ngày rút gọn của TK-32 (“Áp dụng đến 30/11”) và tem lô nhỏ không có năm là quyết định thiết kế được giữ, không đổi sang `dd/mm/yyyy`.
 
 ## 5. Phần C: màn hình theo vai trò
 
@@ -160,3 +161,44 @@ Không đổi bảng màu, phông, bo góc TK-21, hero, tem lô; không thêm th
 ### Dữ liệu và giới hạn còn mở
 
 Lệnh bổ sung demo chỉ chạy trên CSDL phát triển sau khi sao lưu CSDL và `uploads/` bên ngoài repo. Không có thao tác ghi hoặc nạp seed production. Việc nạp lại Neon production tiếp tục chờ người dùng phê duyệt riêng. Không có endpoint hay schema backend mới trong vòng này; riêng “Quản lý lô” dùng API hiện có và theo SRS §4, §7.4, QĐ-13.
+
+## 10. Vòng 7: nhập liệu và việc cần làm
+
+Vòng này sửa các điểm nhập liệu còn sót và thêm phần TEC-03 còn thiếu. Chi tiết và bằng chứng ở từng trang tính năng; bản tóm tắt:
+
+| Hạng mục | Nội dung | Trang chi tiết |
+| --- | --- | --- |
+| A1 | Không khóa nút để chặn kiểm tra: “Gửi yêu cầu báo giá”, “Tạo lô hoa”, “Lưu liên kết lô” chỉ khóa lúc đang gọi API; lý do hiện ở trường hoặc cạnh nút | [quotations](features/quotations.md), [traceability](features/traceability.md), [orders](features/orders.md) |
+| A2–A5 | Hộp xác nhận nêu rõ chào giá/phương án đang chấp nhận; nhãn giá “Giá bạn đã chào”; “Lý do hủy”/“Lý do” có nhãn; hạn nhận chỉ hiện khi còn nhận | [quotations](features/quotations.md) |
+| A6 | Ô tiền báo lỗi cho nhóm dấu chấm sai (“3.20”, “3,5”) thay vì đổi lặng lẽ | [quotations](features/quotations.md) |
+| B1 | Chọn vị trí vườn trên bản đồ (QT-BD-07) | [artisans](features/artisans.md), [village-map](features/village-map.md) |
+| B2, B3 | Gợi ý khi gõ (phân loại hoa, nhà vườn) và quy đổi bó↔cành (NT-TEC-03-3) | [quotations](features/quotations.md) |
+| B4 | Bảng “Việc cần làm” ở tổng quan nhà vườn, từ endpoint chỉ đọc `GET /api/my/work` | [orders](features/orders.md) |
+| B5 | Nhãn “Đến lượt bạn” ở danh sách yêu cầu của khách (cần `nextStep` trong danh sách) | [quotations](features/quotations.md) |
+
+Thay đổi hợp đồng API: một endpoint đọc mới (`GET /api/my/work`), và các trường đọc thêm vào phản hồi có sẵn (`nextStep` trong danh sách yêu cầu của khách/BQL, `referenceProduct.bundleSize` ở chi tiết khách/BQL, `referenceBundleSize` ở chi tiết nhà vườn). Không đổi schema CSDL, không migration. Mọi dữ liệu hiển thị đến từ API thật.
+
+## 11. Vòng 9: sửa còn sót và các mục còn lại của SRS
+
+Vòng này sửa các điểm còn sót của vòng 8 và làm nốt mục “Nên” cuối cùng cùng mọi mục “Tùy chọn” của SRS. Nhóm quyết định QĐ-18 đổi sang “Làm” và QT-TK-08 làm bằng email (QĐ-19 giữ nguyên); chi tiết ở [kiến trúc](architecture.md#nhat-ky). Chi tiết và ca nghiệm thu nằm ở từng trang tính năng.
+
+| Hạng mục | Nội dung | Trang chi tiết |
+| --- | --- | --- |
+| A1 | Nhóm rỗng trong bảng “Việc cần làm” của nhà vườn chỉ còn một dòng chữ (ví dụ “Không có lời mời đang chờ chào giá.”), giữ trạng thái tải, lỗi và tiêu đề từng nhóm | [orders](features/orders.md) |
+| A2 | Combobox chỉ đặt `aria-controls` khi danh sách có trên trang; `aria-expanded` đi cùng điều kiện đó | [quotations](features/quotations.md) |
+| A3 | Bản đồ chọn vị trí dùng `useId()` cho id hướng dẫn, hai ô chọn trên một trang không trùng id | [village-map](features/village-map.md#diem-chung) |
+| A4 | Bộ lọc “Đến lượt bạn” cho danh sách yêu cầu của khách mua, lọc ở CSDL, giữ trên URL | [quotations](features/quotations.md) |
+| A5–A7 | Sửa câu trạng thái ở [requirements](requirements.md); bằng chứng production (bản đồ, header) ở [coverage](coverage.md) và [development](development.md#ket-qua-vong-9); mục “Đổi hệ quản trị CSDL” ở [kiến trúc](architecture.md#doi-he-quan-tri-csdl) | |
+| B1 | Phản ánh của khách mua gửi BQL (QT-PB-17) | [orders](features/orders.md#phan-anh) |
+| B2 | Gia hạn nhận chào giá (QT-BG-20) | [quotations](features/quotations.md) |
+| B3 | Điểm chung của làng do BQL quản lý (QT-BD-10) | [village-map](features/village-map.md#diem-chung) |
+| B4 | Điều phối lại số lượng giữa các nhà vườn (QT-PB-18, QĐ-18) | [orders](features/orders.md#dieu-phoi-lai) |
+| B5 | Quên mật khẩu qua email (QT-TK-08); trang “Quên mật khẩu?” là trang **mới** (trước đó chưa có trang này) | [auth](features/auth.md#quen-mat-khau) |
+
+**Thay đổi giao diện đáng chú ý.** Hai mục mới ở menu BQL: “Phản ánh” (`/quan-tri/phan-anh`) và “Điểm chung của làng” (`/quan-tri/diem-chung`); trang công khai `/quen-mat-khau` và `/dat-lai-mat-khau`. `Command` (nút thao tác có hộp xác nhận) nhận thêm `reasonField` (đổi tên trường, nhãn, giới hạn độ dài), `extra` (ô nhập thêm đặt **trước** ô lý do) và `collect` (đổi giá trị form thành thân yêu cầu), dùng cho gia hạn hạn nhận, phản ánh và điều phối lại. Vùng gập (`details`) có mũi tên đổi hướng khi mở, vùng chạm tối thiểu 44 px và viền bao quanh biểu mẫu khi mở. Bản đồ công khai thêm công tắc “Điểm chung của làng”, ghim riêng và mục điểm chung trong danh sách văn bản. Tên đầy đủ hiện ngoài khung bản đồ khi rê chuột hoặc đặt tiêu điểm lên ghim.
+
+**Thay đổi hợp đồng API.** Bảng mới `order_complaints`, `village_landmarks`, `reallocation_proposals`, `password_reset_tokens`, `rate_limit_buckets` và cột `quotation_requests.originalBidDeadline`, qua năm migration chỉ thêm. Endpoint mới ghi ở từng trang tính năng; `GET /api/my/work` thêm nhóm `reallocations`; danh sách yêu cầu khách mua nhận `turn=1`; danh sách đơn của khách mua có `awaitingBuyer`; chi tiết đơn của khách mua và BQL có `reallocations` và `complaints` (nhà vườn không có hai khóa này); chào giá có `expiresBeforeDeadline`.
+
+### Kết quả vòng 9
+
+`npm run check` qua (80 unit, 118 integration, build); `npm run test:e2e` **200 ca qua, 48 bỏ qua theo cấu hình project (như trước, không thêm), 0 thất bại**; `python scripts/check_repository.py` qua. Đối chiếu 23 bảng phát triển trước và sau kiểm thử cho cùng số dòng. Sau khi migrate local, dữ liệu cũ giữ nguyên số dòng và năm bảng mới rỗng. Đã xem ảnh chụp ở 390 và 1.440 px cho mọi màn hình đổi. Production (chỉ GET ẩn danh): tile OSM tải đủ, không vi phạm CSP; header HTTPS đã ghi. Chi tiết, cập nhật SRS và hạn chế còn lại ở [development](development.md#ket-qua-vong-9). Còn mở: chưa gửi thư thật qua nhà cung cấp SMTP; `TRUST_PROXY_HOPS` trên Render chưa đo số lớp proxy thật; chưa kiểm điện thoại thật, Safari, Firefox; production chưa chạy năm migration mới.

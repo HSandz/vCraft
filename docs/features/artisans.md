@@ -20,7 +20,16 @@ KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim
 
 [Hồ sơ nhà vườn](../../apps/web/src/features/artisans/manage.tsx) lấy trạng thái, lý do duyệt và danh sách mục còn thiếu từ `GET /api/artisans/me`. Hộ chưa duyệt sửa phần đăng ký và minh chứng. Hộ bị từ chối có thể nộp lại sau khi lưu. Khi hoạt động, hộ sửa thông tin công khai, ảnh, chứng nhận, tọa độ và lịch tham quan theo từng biểu mẫu chuyên biệt. Máy chủ tính lại điều kiện mở hồ sơ khi lưu; frontend tải lại từ cùng API.
 
-[BQL duyệt nhà vườn](../../apps/web/src/features/artisans/admin.tsx) xem minh chứng riêng tư và lịch sử xét duyệt. Nút duyệt và từ chối gửi phiên bản hồ sơ; từ chối cần lý do. BQL xác minh chứng nhận qua API riêng.
+### Chọn vị trí vườn trên bản đồ (vòng 7, QT-BD-07)
+
+Ở “Vị trí vườn” của hồ sơ ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx), `LocationForm`), nhà vườn bấm hoặc chạm vào bản đồ để điền **vĩ độ và kinh độ**; ghim hiện đúng điểm đã chọn và kéo được. Gõ tay vào hai ô vẫn dùng được và ghim di chuyển theo (tọa độ rỗng, không phải số hoặc ngoài khoảng −90…90 / −180…180 thì không có ghim; khoảng này vẫn do ô nhập và API kiểm tra, form không gửi được). Hai ô nhập là nguồn dữ liệu duy nhất: bản đồ chỉ ghi vào chúng, nên giá trị gửi `PUT /api/artisans/me/location` vẫn là hai ô đó, không đổi API và không đổi quy tắc “ngoài khu làng hoa cần xác nhận”.
+
+- **Bàn phím:** chọn bản đồ rồi dùng mũi tên và `+`/`−` của Leaflet để di chuyển, **Enter** hoặc nút “Đặt ghim ở giữa bản đồ” đặt ghim tại dấu thập ở giữa. **Cảm ứng:** chạm để đặt, kéo ghim để chỉnh.
+- **Nền bản đồ lỗi:** dùng lại đúng cấu hình tile OSM, chính sách Referer và cách theo dõi tile lỗi của [bản đồ công khai](village-map.md#nguồn-tile-và-lỗi-kết-nối); khi lỗi hiện thông báo kèm “Thử tải nền lại”, hai ô tọa độ vẫn nhập và lưu được.
+- **Mã:** [location-map.tsx](../../apps/web/src/features/artisans/location-map.tsx) (Leaflet có sẵn, tải lười bằng `React.lazy` nên không vào bó của trang hồ sơ), [location-point.ts](../../apps/web/src/features/artisans/location-point.ts) (`parsePoint`, `formatCoordinate` thuần; unit [location-point.test.ts](../../apps/web/src/features/artisans/location-point.test.ts)). Tâm bản đồ lấy từ `center` của `GET /api/map/artisans` khi vườn chưa có tọa độ (dự phòng Tây Tựu nếu API chưa tải).
+- **Kiểm tra:** E2E [tec-03.spec.ts](../../tests/e2e/tec-03.spec.ts) ở 390 và 1.440 px: bấm điền tọa độ và chân ghim trùng điểm bấm (sai số ≤ 3 px), gõ tay làm ghim di chuyển rồi lưu và đọc lại từ API, bàn phím (Enter và nút) đặt ghim ở dấu thập, chạm bằng cảm ứng, tọa độ ngoài khoảng bị chặn và không gọi API, nền lỗi vẫn lưu được rồi thử lại. Nền trong E2E là ảnh tile kiểm thử (như [map-tiles.spec.ts](../../tests/e2e/map-tiles.spec.ts)) nên không chứng minh OSM ngoài Internet đã tải được. **Chưa kiểm** trên điện thoại thật.
+
+[BQL duyệt nhà vườn](../../apps/web/src/features/artisans/admin.tsx) xem minh chứng riêng tư và lịch sử xét duyệt. Nút duyệt và từ chối gửi phiên bản hồ sơ; từ chối cần lý do. BQL xác minh chứng nhận qua API riêng. Từ chối hồ sơ mở hộp thoại xác nhận nêu hệ quả trước khi gọi API (QT-CH-06); lý do vẫn bắt buộc trong form, và E2E KB-05 đi qua hộp thoại.
 
 ## Backend
 

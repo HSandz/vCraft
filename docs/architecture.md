@@ -15,6 +15,7 @@ Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim 
 5. [Quyết định nghiệp vụ](#nghiep-vu)
 6. [Điểm còn cần xác nhận](#can-xac-nhan)
 7. [Nhật ký quyết định](#nhat-ky)
+8. [Đổi hệ quản trị CSDL](#doi-he-quan-tri-csdl)
 
 <a id="tong-quan"></a>
 
@@ -54,6 +55,7 @@ Stack giữ nguyên lựa chọn đã chốt. Phiên bản thực được ghim 
 | Truy cập dữ liệu | TypeORM, kiểu Data Mapper với repository | Thực thể là lớp, thao tác qua repository; đổi hệ quản trị bằng cấu hình; có sẵn khóa bi quan và khóa lạc quan cần cho QUO-03 mà không phải viết SQL thô | G09, TEC-05, QUO-03 |
 | CSDL | PostgreSQL | Giao dịch và khóa dòng đáng tin cậy cho luồng báo giá; chạy bằng Docker khi phát triển | QUO-03 |
 | Xác thực | Phiên ở máy chủ, mật khẩu băm bằng argon2id | SRS yêu cầu hủy phiên ngay khi đăng xuất, tạm khóa, đổi mật khẩu (QT-TK-04), điều mà token tự chứa không làm được nếu thiếu danh sách thu hồi | G07, SEC-01 |
+| Email | `nodemailer` 10.6.1 (SMTP), chỉ cho thư đặt lại mật khẩu; Mailpit làm máy chủ SMTP cục bộ ở phát triển và E2E | QT-TK-08 cần gửi thư an ninh của tài khoản. `nodemailer` là thư viện gửi thư SMTP tiêu chuẩn của Node, không phụ thuộc dịch vụ nào; bộ gửi được tiêm qua token `MAIL_TRANSPORT` nên kiểm thử thay bằng bộ ghi trong bộ nhớ. Mailpit (image ghim digest trong `compose.yaml`) nhận thư thật qua SMTP và có API HTTP để E2E đọc liên kết. Khi chưa đặt `SMTP_HOST` tính năng tắt | SEC-01 |
 | Ảnh | Nhận tệp bằng cơ chế multipart của NestJS, xử lý bằng sharp | Giải mã để xác nhận tệp đúng là ảnh, xoay đúng chiều, bỏ metadata, sinh bản thu nhỏ ở backend | MED-01 |
 | Bản đồ | Leaflet dùng trực tiếp, nền OpenStreetMap | Đề nêu đích danh Leaflet; không cần khóa API; chỉ hai màn hình dùng nên không thêm lớp bọc cho React | MAP-01 |
 | QR | Gói `qrcode`, sinh ở backend theo yêu cầu | QR là hàm của địa chỉ trang truy xuất nên không cần lưu ảnh; tem in là một trang in bằng CSS | TRC-02 |
@@ -413,3 +415,45 @@ Bộ nguồn thiết kế lại hiện có 191 ảnh (108,3 MiB JPEG): 172 seed 
 TK-05 chỉ bổ sung hai trường đọc, không thay schema hoặc quyền ghi. `fieldStatus` dùng ngày Việt Nam từ Clock và cửa sổ 14/30 ngày; `seasonCalendar` hợp tháng từ mọi sản phẩm công khai. Quy tắc chi tiết ở [catalog](features/catalog.md). Lịch mùa mở loại hoa qua query cũ `phan-loai`; API hiện không có lọc theo tháng, nên ô tháng chưa lọc riêng tháng. Đây là giới hạn được nêu tại checkpoint, không thêm query hoặc API ngoài phạm vi.
 
 Tem in công khai dùng `qrcode` 1.5.4 nạp trễ ở trình duyệt, mã hóa origin đang mở + `/lo/:code`; QR nhà vườn do backend sinh vẫn dùng `PUBLIC_BASE_URL`. Khi in tem phát hành cần mở đúng origin công khai, không dùng địa chỉ loopback. Chưa kiểm máy in hoặc camera điện thoại thật; xem [traceability](features/traceability.md).
+
+
+### Quyết định vòng 9 (21/11/2026, người giao việc xác nhận)
+
+- **QĐ-18 đổi từ “Không làm” sang “Làm”**: điều phối lại số lượng giữa các nhà vườn sau khi khách đã chấp nhận (QT-PB-18), theo luồng ở [orders](features/orders.md#dieu-phoi-lai): BQL lập đề nghị, nhà vườn nhận xác nhận, khách mua xác nhận khi tổng giá trị tăng, áp dụng trong một giao dịch dưới khóa yêu cầu. Quyết định và luồng đã ghi trong [SRS](srs.md#quyet-dinh).
+- **QT-TK-08 làm bằng email** ([auth](features/auth.md#quen-mat-khau)). Đây là thư an ninh của tài khoản, không phải thông báo, nên **QĐ-19 giữ nguyên** (không gửi email thông báo). Thanh toán, đặt cọc, vận chuyển bên thứ ba và mọi mục khác ở §11 của SRS vẫn ngoài phạm vi.
+- **Phản ánh (QT-PB-17)** gửi BQL, nhà vườn không thấy; **gia hạn nhận chào giá (QT-BG-20)** và **điểm chung của làng (QT-BD-10)** làm theo các trang tính năng tương ứng.
+- **Dependency mới**: `nodemailer` 10.6.1 và `@types/nodemailer` 8.0.2 ở `apps/api` (lý do ở bảng stack). Dịch vụ mới ở `compose.yaml`: `mailpit` (chỉ phát triển và E2E).
+
+<a id="doi-he-quan-tri-csdl"></a>
+
+## 8. Đổi hệ quản trị CSDL (NT-TEC-05-3)
+
+Tầng nghiệp vụ dùng TypeORM qua repository và query builder, không có SQL thô viết cho một hệ quản trị trong luồng nghiệp vụ (NT-TEC-05-1, KT-12), nhưng **repo vẫn có một số điểm gắn với PostgreSQL**. Mục này liệt kê chúng và các bước chuyển sang hệ thứ hai (ví dụ MySQL 8). **Chưa chuyển hay chạy thử trên hệ thứ hai nào**; đây là bản rà mã, không phải kết quả nghiệm thu.
+
+### Mã và cấu hình gắn với PostgreSQL
+
+| Nhóm | Nơi trong mã | Điều gắn với PostgreSQL |
+| --- | --- | --- |
+| Driver và cấu hình kết nối | [options.ts](../apps/api/src/database/options.ts), [config.ts](../apps/api/src/config.ts) | `type: 'postgres'`; trình phân tích kiểu `pg.types` cho `timestamp` (OID 1114) và `pg.defaults.parseInputDatesAsUTC` để đọc/ghi thời điểm không múi giờ theo UTC; tùy chọn `-c timezone=UTC` của PostgreSQL; `loadConfig` chỉ nhận URL `postgres://`. Script [e2e-prepare.mjs](../scripts/e2e-prepare.mjs) và [kiểm thử bổ sung demo](../tests/integration/demo-enrichment.test.mjs) import trực tiếp `pg` |
+| Giá trị mặc định khóa chính | [migration nghiệp vụ](../apps/api/src/database/migrations/1794700000000-business-schema.ts) (sinh bằng `typeorm migration:generate`) | Cột `uuid` với mặc định `uuid_generate_v4()` của tiện ích `uuid-ossp`; mọi câu `CREATE TABLE`, tên chỉ mục và kiểu `character varying` là cú pháp PostgreSQL |
+| Chỉ mục duy nhất từng phần | [phản ánh](../apps/api/src/database/migrations/1794872800000-order-complaints.ts) (`WHERE status = 'open'`), [điều phối lại](../apps/api/src/database/migrations/1795132000000-order-reallocations.ts) (`WHERE status = 'pending'`) | Chỉ mục có điều kiện; MySQL không có. Đây là chốt chặn cuối cho “một phản ánh mở / một đề nghị chờ mỗi phần”, kiểm tra chính vẫn nằm trong khóa yêu cầu |
+| Ràng buộc và sửa cột bằng SQL thô | [migration nháp](../apps/api/src/database/migrations/1794786400000-incomplete-quotation-drafts.ts) | `ALTER COLUMN … DROP/SET NOT NULL` và `ADD CONSTRAINT … CHECK`; MySQL dùng `MODIFY` cho cột, và `CHECK` chỉ có từ 8.0.16 |
+| SQL thô trong mã nghiệp vụ | [request-rules.ts](../apps/api/src/modules/quotations/request-rules.ts) (`buyerTurnWhere`), [enrich.ts](../apps/api/src/database/seed/enrich.ts) (hai câu `UPDATE … LIKE` của seed) | `buyerTurnWhere` viết tên bảng và cột trong dấu nháy kép (cú pháp PostgreSQL; MySQL dùng dấu huyền, trừ khi bật `ANSI_QUOTES`) |
+| Mệnh đề sắp xếp riêng | [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts) dòng 244 và 389 | `NULLS LAST`; MySQL không có, cần `ORDER BY cột IS NULL, cột DESC` |
+| Mã lỗi vi phạm duy nhất | [auth.service.ts](../apps/api/src/modules/auth/auth.service.ts) dòng 92, [complaints.service.ts](../apps/api/src/modules/orders/complaints.service.ts) dòng 122 | So sánh `error.code === '23505'` (SQLSTATE của PostgreSQL); MySQL báo `ER_DUP_ENTRY` (1062) |
+| Khóa dòng | Mọi nơi dùng `lock: { mode: 'pessimistic_write' }`: [request-locker.ts](../apps/api/src/modules/quotations/request-locker.ts), [quotations.service.ts](../apps/api/src/modules/quotations/quotations.service.ts), [reallocations.service.ts](../apps/api/src/modules/orders/reallocations.service.ts), [complaints.service.ts](../apps/api/src/modules/orders/complaints.service.ts), [landmarks.service.ts](../apps/api/src/modules/village-map/landmarks.service.ts), [password-reset.service.ts](../apps/api/src/modules/auth/password-reset.service.ts), [auth.service.ts](../apps/api/src/modules/auth/auth.service.ts), [artisans.service.ts](../apps/api/src/modules/artisans/artisans.service.ts), [traceability.service.ts](../apps/api/src/modules/traceability/traceability.service.ts) | TypeORM dịch thành `SELECT … FOR UPDATE`, cùng nghĩa trên MySQL/InnoDB; **không** dùng được với SQLite. Thứ tự khóa (yêu cầu gốc trước) giữ nguyên |
+| Kiểu cột | [common/columns.ts](../apps/api/src/common/columns.ts) và các entity | `uuid` (MySQL không có kiểu riêng: `char(36)`); `timestamp` không múi giờ theo quy ước UTC (MySQL: `datetime`); `decimal` đọc về chuỗi ở PostgreSQL nên có bộ chuyển `numeric`; cột `date` đọc về chuỗi nhờ driver; `simple-json` và `boolean` thì tương thích |
+| So sánh chữ | Các truy vấn `LOWER(x) LIKE :q` ở service danh sách | Cú pháp chuẩn, nhưng kết quả theo collation của CSDL (đang dùng cho tìm không phân biệt hoa thường) |
+| Hạ tầng | [compose.yaml](../compose.yaml), [CI](../.github/workflows/ci.yml) | Hình ảnh `postgres:18`, kiểm tra `pg_isready` |
+
+Những chỗ **đã độc lập**: toàn bộ truy cập dữ liệu thông thường (repository, `createQueryBuilder` với alias), `orIgnore()` của TypeORM (dịch thành `ON CONFLICT DO NOTHING` hay `INSERT IGNORE` tùy driver), `repository.clear()` của seed, các migration từ vòng 9 trở đi dùng API `Table`/`TableIndex` của TypeORM (trừ chỉ mục từng phần ở trên).
+
+### Các bước chuyển sang một hệ quản trị thứ hai
+
+1. Thêm driver (ví dụ `mysql2`), đổi `type` và các tùy chọn múi giờ trong `options.ts`, nới kiểm tra URL ở `config.ts`; bỏ phần cấu hình `pg` hoặc đặt sau điều kiện theo loại CSDL.
+2. Viết lại migration nền cho hệ đích: sinh lại bằng `typeorm migration:generate` trên CSDL đích hoặc chuyển tay (kiểu `uuid` thành `char(36)`, bỏ `uuid_generate_v4()` vì TypeORM tự sinh UUID ở ứng dụng, bỏ `uuid-ossp`). Các migration sau chuyển phần `ALTER` và `CHECK` sang cú pháp đích.
+3. Thay hai chỉ mục từng phần: cột sinh (ví dụ `open_key = IF(status = 'open', allocationId, NULL)`) kèm chỉ mục duy nhất, hoặc chỉ dựa vào khóa yêu cầu như kiểm tra chính.
+4. Sửa các điểm SQL: viết lại `buyerTurnWhere` bằng truy vấn con của query builder (như `RequestLocker.sweep`) để không phụ thuộc cách đặt dấu nháy; thay `NULLS LAST`; gom việc nhận biết lỗi vi phạm duy nhất vào **một** hàm `isUniqueViolation(error)` thay cho hai chỗ so `23505` rồi hỗ trợ cả mã của hệ đích.
+5. Kiểm tra bộ chuyển kiểu: `decimal` và `date` đọc về đúng kiểu; thời điểm `timestamp` vẫn là UTC.
+6. Chạy bộ integration trên hệ đích bằng `TEST_DATABASE_URL` mới (các ca khóa, 409 và đồng thời là phần dễ lộ khác biệt nhất), rồi bộ E2E với `E2E_DATABASE_URL` tương ứng; đổi `compose.yaml` và CI sang image của hệ đích.
+7. Chuyển dữ liệu hiện có (xuất/nhập, đối chiếu số dòng) là việc vận hành riêng, không nằm trong mã.
