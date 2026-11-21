@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Segmented } from '../../components/ui';
+import { ListRow, Segmented, StatusPill } from '../../components/ui';
 import { date, dateTime, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -16,7 +16,8 @@ function ComplaintItem({ complaint }: { complaint: Complaint }) {
   return (
     <li className={styles.complaint}>
       <p>
-        <strong>{stateLabel[complaint.status]}</strong> · gửi {dateTime(complaint.createdAt)}
+        <StatusPill status={complaint.status} label={stateLabel[complaint.status]} /> · gửi{' '}
+        {dateTime(complaint.createdAt)}
       </p>
       <p>{complaint.content}</p>
       {complaint.reply && (
@@ -124,42 +125,61 @@ function ComplaintList() {
           }
         >
           {(data) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {data.items.map((item) => (
-                <li key={item.id}>
-                  <h3>
-                    <Link to={`/quan-tri/don-hang/${item.orderId}`}>
-                      {item.orderCode} · {item.orderTitle}
-                    </Link>
-                  </h3>
-                  <p className={styles.meta}>
-                    Khách mua {item.buyerName}
-                    {item.buyerPhone && ` · ${item.buyerPhone}`} · Phần của {item.artisanName} ·{' '}
-                    {item.allocationQuantity.toLocaleString('vi-VN')} {unitName[item.unit ?? '']} ·{' '}
-                    {allocationStatuses[item.allocationStatus ?? ''] ?? ''}
-                  </p>
-                  <ul className={styles.complaintList}>
-                    <ComplaintItem complaint={item} />
-                  </ul>
-                  {item.status === 'open' ? (
-                    <Command
-                      endpoint={`/api/admin/complaints/${item.id}/close`}
-                      label="Đóng phản ánh"
-                      reason="required"
-                      reasonField={{
-                        key: 'reply',
-                        label: 'Phản hồi cho khách mua',
-                        min: 3,
-                        max: 1000,
-                        hint: 'Khách mua đọc được phản hồi này.',
-                      }}
-                      body={{ version: item.version }}
-                      confirm="Phản ánh được đóng kèm phản hồi bạn nhập; khách mua được báo. Không mở lại được."
-                    />
-                  ) : (
-                    <p className={styles.meta}>Đã đóng ngày {date(item.closedAt)}</p>
-                  )}
-                </li>
+                <ListRow
+                  key={item.id}
+                  to={`/quan-tri/don-hang/${item.orderId}`}
+                  title={`${item.orderCode} · ${item.orderTitle}`}
+                  meta={
+                    <>
+                      Khách mua {item.buyerName}
+                      {item.buyerPhone && ` · ${item.buyerPhone}`} · Phần của {item.artisanName} ·{' '}
+                      {item.allocationQuantity.toLocaleString('vi-VN')} {unitName[item.unit ?? '']}{' '}
+                      · {allocationStatuses[item.allocationStatus ?? ''] ?? ''}
+                    </>
+                  }
+                  statuses={<StatusPill status={item.status} label={stateLabel[item.status]} />}
+                  right={
+                    item.status === 'closed' ? (
+                      <span>
+                        <strong>Đã đóng</strong>
+                        <br />
+                        {date(item.closedAt)}
+                      </span>
+                    ) : (
+                      <span>Gửi {dateTime(item.createdAt)}</span>
+                    )
+                  }
+                  note={
+                    <>
+                      <p>{item.content}</p>
+                      {item.reply && (
+                        <p className={styles.reply}>
+                          <strong>Phản hồi của BQL</strong> · {dateTime(item.closedAt)}
+                          <br />
+                          {item.reply}
+                        </p>
+                      )}
+                      {item.status === 'open' && (
+                        <Command
+                          endpoint={`/api/admin/complaints/${item.id}/close`}
+                          label="Đóng phản ánh"
+                          reason="required"
+                          reasonField={{
+                            key: 'reply',
+                            label: 'Phản hồi cho khách mua',
+                            min: 3,
+                            max: 1000,
+                            hint: 'Khách mua đọc được phản hồi này.',
+                          }}
+                          body={{ version: item.version }}
+                          confirm="Phản ánh được đóng kèm phản hồi bạn nhập; khách mua được báo. Không mở lại được."
+                        />
+                      )}
+                    </>
+                  }
+                />
               ))}
             </ul>
           )}

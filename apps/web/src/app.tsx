@@ -9,11 +9,19 @@ import {
   useRouteError,
 } from 'react-router';
 import { apiFetch } from './lib/api';
-import { ConfirmDialog, ErrorState, Loading, NotFound } from './components/ui';
+import { ConfirmDialog, ErrorState, Loading, NotFound, Notice } from './components/ui';
 import { useSession, sessionKey } from './features/auth/api';
 import styles from './app.module.css';
 import { SiteHeader, SiteFooter } from './components/chrome';
 import { useHeroHeaderState } from './lib/header-mode';
+
+const AUTH_ROUTES = new Set([
+  '/dang-nhap',
+  '/dang-ky',
+  '/dang-ky/nha-vuon',
+  '/quen-mat-khau',
+  '/dat-lai-mat-khau',
+]);
 
 function Layout() {
   const [logoutOpen, setLogoutOpen] = useState(false);
@@ -57,6 +65,16 @@ function Layout() {
   }, [scrolled]);
   // Trang chủ luôn có ảnh mở đầu nên biết ngay từ lần vẽ đầu, tránh nháy nền đặc rồi mới trong suốt.
   const heroPage = useHeroHeaderState() || location.pathname === '/';
+  const isAuthRoute = AUTH_ROUTES.has(location.pathname);
+  const isWorkspaceRoute =
+    /^\/(?:tai-khoan|thong-bao|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri)(?:\/|$)/.test(
+      location.pathname,
+    );
+  const authAction = isAuthRoute
+    ? location.pathname === '/dang-nhap'
+      ? { label: 'Đăng ký', to: '/dang-ky' }
+      : { label: 'Đăng nhập', to: '/dang-nhap' }
+    : undefined;
   return (
     <>
       <div ref={sentinel} className={styles.sentinel} aria-hidden="true" />
@@ -68,7 +86,7 @@ function Layout() {
         onLogout={() => setLogoutOpen(true)}
         overHero={heroPage}
         scrolled={scrolled}
-        hideLogin={/^\/dang-(nhap|ky)(?:\/|$)/.test(location.pathname)}
+        authAction={authAction}
       />
       <main
         id="main-content"
@@ -77,7 +95,10 @@ function Layout() {
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />
       </main>
-      <SiteFooter demo={meta.data?.demo} />
+      <SiteFooter
+        demo={meta.data?.demo}
+        variant={isAuthRoute ? 'minimal' : isWorkspaceRoute ? 'slim' : 'full'}
+      />
       <ConfirmDialog
         open={logoutOpen}
         title="Đăng xuất khỏi vBloom?"
@@ -86,7 +107,7 @@ function Layout() {
         onConfirm={() => logout.mutate()}
       >
         <p>Phiên làm việc trên thiết bị này sẽ được đóng.</p>
-        {logout.isError && <p role="alert">{logout.error.message}</p>}
+        {logout.isError && <Notice tone="error">{logout.error.message}</Notice>}
       </ConfirmDialog>
     </>
   );

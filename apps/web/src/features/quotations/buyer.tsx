@@ -1,13 +1,20 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
-import { ActionLink, Empty } from '../../components/ui';
+import { ActionLink, Empty, ListRow, Notice, StatusPill } from '../../components/ui';
 import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { Command, Control } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { BuyerOverviewTiles } from '../workspace/overview';
 import styles from '../workspace/workspace.module.css';
 import {
   bidStatus,
@@ -34,22 +41,70 @@ function RequestList() {
   const q = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
   const turn = params.get('den-luot') === '1';
+  const [turnChecked, setTurnChecked] = useSyncedState(turn);
   const filters = new URLSearchParams({ page: String(page) });
   if (q) filters.set('q', q);
   if (status) filters.set('status', status);
   if (turn) filters.set('turn', '1');
   const query = useWorkspaceQuery<Page<RequestSummary>>(`${quotePath}?${filters}`);
+  const stageMap: Record<string, string> = requestStages;
+  const chips = [
+    ...(q
+      ? [
+          {
+            key: 'q',
+            label: `Từ khóa: ${q}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tim');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${stageMap[status] ?? status}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('trang-thai');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(turn
+      ? [
+          {
+            key: 'turn',
+            label: 'Chỉ yêu cầu đến lượt bạn',
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('den-luot');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace
       title="Yêu cầu báo giá"
       actions={<ActionLink to={buyerRequests + '/tao'}>Tạo yêu cầu</ActionLink>}
     >
+      <BuyerOverviewTiles />
       <section className={styles.panel} aria-label="Yêu cầu báo giá của tôi">
         <ListFilters
-          key={q + status + turn}
           search={q}
           statuses={requestStages}
           initialStatus={status}
+          chips={chips}
+          onClear={() => setParams(new URLSearchParams())}
           onFilter={(values) => {
             const next = new URLSearchParams();
             const search = String(values.get('q') ?? '').trim();
@@ -60,7 +115,13 @@ function RequestList() {
             setParams(next);
           }}
         >
-          <Checkbox name="turn" value="1" label="Chỉ yêu cầu đến lượt bạn" defaultChecked={turn} />
+          <Checkbox
+            name="turn"
+            value="1"
+            label="Chỉ yêu cầu đến lượt bạn"
+            checked={turnChecked}
+            onChange={(event) => setTurnChecked(event.target.checked)}
+          />
         </ListFilters>
         <QueryContent
           query={query}
@@ -69,41 +130,42 @@ function RequestList() {
           next={<Link to={buyerRequests + '/tao'}>Tạo yêu cầu báo giá mới</Link>}
         >
           {(data) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {data.items.map((request) => (
-                <li key={request.id}>
-                  <Link to={`${buyerRequests}/${request.id}`}>
-                    {request.title || 'Yêu cầu chưa đặt tên'}
-                  </Link>
-                  {request.nextStep?.actor === 'buyer' && (
-                    <span className={styles.turn} title={request.nextStep.text}>
-                      Đến lượt bạn
-                    </span>
-                  )}
-                  <p className={styles.meta}>
-                    {request.code} · {request.category || 'Chưa chọn loại hoa'}
-                  </p>
-                  <p>
-                    <strong>{requestStages[request.status]}</strong>
-                    {request.quantity
-                      ? ` · ${request.quantity.toLocaleString('vi-VN')} ${unitName[request.unit ?? ''] ?? ''}`
-                      : ''}
-                    {request.liveBids ? ` · ${request.liveBids} chào giá` : ''}
-                  </p>
-                  {(request.neededOn || (request.phase === 'receiving' && request.bidDeadline)) && (
-                    <p className={styles.meta}>
-                      {[
-                        request.neededOn && `Cần giao ${date(request.neededOn)}`,
-                        // Hạn chỉ có nghĩa khi yêu cầu còn nhận chào giá; sau đó (đã đóng, đã chọn, đã hủy) bỏ đi.
-                        request.phase === 'receiving' &&
-                          request.bidDeadline &&
-                          `Hạn nhận chào giá ${dateTime(request.bidDeadline)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </p>
-                  )}
-                </li>
+                <ListRow
+                  key={request.id}
+                  accent={request.nextStep?.actor === 'buyer' ? 'turn' : undefined}
+                  to={`${buyerRequests}/${request.id}`}
+                  title={request.title || 'Yêu cầu chưa đặt tên'}
+                  meta={
+                    <>
+                      {request.code} · {request.category || 'Chưa chọn loại hoa'}
+                      {request.quantity
+                        ? ` · ${request.quantity.toLocaleString('vi-VN')} ${unitName[request.unit ?? ''] ?? ''}`
+                        : ''}
+                      {request.liveBids ? ` · ${request.liveBids} chào giá` : ''}
+                    </>
+                  }
+                  statuses={
+                    <StatusPill status={request.status} label={requestStages[request.status]} />
+                  }
+                  right={
+                    request.neededOn || (request.phase === 'receiving' && request.bidDeadline) ? (
+                      <>
+                        {request.neededOn && (
+                          <span>
+                            <strong>Cần giao</strong>
+                            <br />
+                            {date(request.neededOn)}
+                          </span>
+                        )}
+                        {request.phase === 'receiving' && request.bidDeadline && (
+                          <span>Hạn nhận chào giá {dateTime(request.bidDeadline)}</span>
+                        )}
+                      </>
+                    ) : undefined
+                  }
+                />
               ))}
             </ul>
           )}
@@ -169,7 +231,7 @@ function RequestLoader({ id }: { id: string }) {
               <ActionLink to={`/don-hang/${request.orderId}`}>Xem đơn hàng</ActionLink>
             )}
             {params.get('da-gui') === '1' && request.status !== 'draft' && (
-              <p role="status">Đã gửi yêu cầu báo giá.</p>
+              <Notice tone="success">Đã gửi yêu cầu báo giá.</Notice>
             )}
           </>
         )}
@@ -190,7 +252,8 @@ export function RequestProgress({ request }: { request: RequestDetail }) {
     <section className={styles.panel}>
       <h2>Tiến trình</h2>
       <p>
-        {request.code} · <strong>{requestStages[request.status]}</strong>
+        {request.code} ·{' '}
+        <StatusPill status={request.status} label={requestStages[request.status]} />
         {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
       </p>
       <RequestSteps

@@ -1,11 +1,21 @@
 import { PasswordField, Select, TextField } from '../../components/controls';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { apiFetch, apiUpload, ApiError } from '../../lib/api';
 import { normalizePhone } from '../../lib/format';
 import type { Category } from '../../lib/types';
-import { Button, Field, ErrorState, Loading, ActionLink, ConfirmDialog } from '../../components/ui';
+import {
+  Button,
+  Field,
+  ErrorState,
+  Loading,
+  ActionLink,
+  ConfirmDialog,
+  Notice,
+  StatusPill,
+} from '../../components/ui';
+import { Icon, type IconName } from '../../components/icons';
 import { BrandImage } from '../../components/brand-image';
 import { ImagePicker } from '../../components/image-picker';
 import { loginDestination, roleHome, roleLabel, sessionKey, useSession, type User } from './api';
@@ -14,26 +24,81 @@ import workspace from '../workspace/workspace.module.css';
 import { validateAuth } from './validation';
 import styles from './pages.module.css';
 
+const CAPTIONS: Record<'login' | 'buyer' | 'artisan', string> = {
+  login: 'Kết nối trực tiếp với nhà vườn Tây Tựu.',
+  buyer: 'Đặt sỉ hoa Tây Tựu minh bạch từ gốc.',
+  artisan: 'Hồ sơ minh bạch giúp khách sỉ tìm đúng vườn.',
+};
+
+const ACCOUNT_STATUS_LABEL: Record<string, string> = {
+  active: 'Đang hoạt động',
+  pending: 'Chờ duyệt',
+  rejected: 'Cần bổ sung',
+  suspended: 'Tạm khóa',
+};
+
+export function AuthCard({
+  icon,
+  tone = 'accent',
+  children,
+}: {
+  icon: IconName;
+  tone?: 'accent' | 'success' | 'error';
+  children: ReactNode;
+}) {
+  const badgeClass =
+    tone === 'success'
+      ? `${styles.cardBadge} ${styles.cardBadge_success}`
+      : tone === 'error'
+        ? `${styles.cardBadge} ${styles.cardBadge_error}`
+        : styles.cardBadge;
+  return (
+    <div className={styles.authCardWrap}>
+      <section className={styles.authCard}>
+        <div className={badgeClass} aria-hidden="true">
+          <Icon name={icon} />
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+
 export function AuthPage() {
   const location = useLocation();
-  const mode =
+  const mode: 'login' | 'artisan' | 'buyer' =
     location.pathname === '/dang-nhap'
       ? 'login'
       : location.pathname === '/dang-ky/nha-vuon'
         ? 'artisan'
         : 'buyer';
-  return <AuthForm key={mode} mode={mode} />;
+  const prefillEmail = (location.state as { email?: string } | null)?.email;
+  return (
+    <AuthForm key={mode} mode={mode} initialEmail={mode === 'login' ? prefillEmail : undefined} />
+  );
 }
-function AuthForm({ mode }: { mode: string }) {
+
+function AuthForm({
+  mode,
+  initialEmail,
+}: {
+  mode: 'login' | 'artisan' | 'buyer';
+  initialEmail?: string;
+}) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>((): Record<string, string> =>
+    initialEmail ? { email: initialEmail } : {},
+  );
   const [files, setFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [progress, setProgress] = useState<number>();
   const [confirm, setConfirm] = useState(false);
   const [registered, setRegistered] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
+  const successHeadingRef = useRef<HTMLHeadingElement>(null);
+
   const categories = useQuery({
     queryKey: ['categories'],
     queryFn: () => apiFetch<Category[]>('/api/categories'),
@@ -84,6 +149,37 @@ function AuthForm({ mode }: { mode: string }) {
       setConfirm(false);
     },
   });
+
+  useEffect(() => {
+    if (mutation.isError) errorRef.current?.focus();
+  }, [mutation.isError, mutation.error]);
+
+  useEffect(() => {
+    if (registered) successHeadingRef.current?.focus();
+  }, [registered]);
+
+  if (registered) {
+    return (
+      <AuthCard icon="check" tone="success">
+        <title>Đã gửi hồ sơ đăng ký · vBloom</title>
+        <h1 ref={successHeadingRef} tabIndex={-1}>
+          Đã gửi hồ sơ đăng ký
+        </h1>
+        <p className={styles.cardLead}>
+          Bạn có thể đăng nhập để theo dõi hồ sơ trong khi chờ Ban quản lý duyệt.
+        </p>
+        <div className={styles.cardActions}>
+          <ActionLink to="/dang-nhap" state={values.email ? { email: values.email } : undefined}>
+            Đăng nhập
+          </ActionLink>
+          <ActionLink to="/" quiet>
+            Về trang chủ
+          </ActionLink>
+        </div>
+      </AuthCard>
+    );
+  }
+
   const field = (
     name: string,
     label: string,
@@ -91,11 +187,19 @@ function AuthForm({ mode }: { mode: string }) {
     autoComplete?: string,
     hint?: string,
     maxLength = 254,
+    labelAction?: ReactNode,
   ) => {
     const Control = type === 'password' ? PasswordField : TextField;
     const visibleHint = name === 'password' && errors[name]?.length ? undefined : hint;
     return (
-      <Field key={name} name={name} label={label} hint={visibleHint} error={errors[name]}>
+      <Field
+        key={name}
+        name={name}
+        label={label}
+        labelAction={labelAction}
+        hint={visibleHint}
+        error={errors[name]}
+      >
         <Control
           id={name}
           name={name}
@@ -104,7 +208,7 @@ function AuthForm({ mode }: { mode: string }) {
           maxLength={maxLength}
           required={name !== 'organization' && name !== 'note'}
           value={values[name] ?? ''}
-          aria-invalid={!!errors[name]}
+          aria-invalid={Boolean(errors[name]) || false}
           aria-describedby={
             [visibleHint && `${name}-hint`, errors[name] && `${name}-error`]
               .filter(Boolean)
@@ -120,8 +224,26 @@ function AuthForm({ mode }: { mode: string }) {
       </Field>
     );
   };
+
+  const passwordFieldEl = field(
+    'password',
+    'Mật khẩu',
+    'password',
+    mode === 'login' ? 'current-password' : 'new-password',
+    mode === 'login' ? undefined : 'Từ 8–128 ký tự, có chữ và số.',
+    128,
+    mode === 'login' ? (
+      <Link to="/quen-mat-khau" className={styles.inlineLink}>
+        Quên mật khẩu?
+      </Link>
+    ) : undefined,
+  );
+
+  const showForgotInLoginError =
+    mode === 'login' && mutation.error instanceof ApiError && mutation.error.status === 401;
+
   return (
-    <AuthFrame>
+    <AuthFrame caption={CAPTIONS[mode]} stickyAside={mode === 'artisan'}>
       <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
       <h1>
         {mode === 'login'
@@ -137,44 +259,25 @@ function AuthForm({ mode }: { mode: string }) {
             ? 'Kết nối trực tiếp với nhà vườn cho những đơn hoa sỉ.'
             : 'Đăng nhập để tiếp tục công việc của bạn.'}
       </p>
-      {registered ? (
-        <div role="status">
-          <h2>Đã gửi hồ sơ đăng ký</h2>
-          <p>Bạn có thể đăng nhập để theo dõi hồ sơ trong khi chờ Ban quản lý duyệt.</p>
-          <ActionLink to="/dang-nhap">Đăng nhập</ActionLink>
-        </div>
-      ) : (
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            const found = validateAuth(values, mode, files);
-            setErrors(found);
-            if (!Object.keys(found).length) {
-              if (mode === 'artisan') setConfirm(true);
-              else mutation.mutate();
-            }
-          }}
-        >
-          {field('email', 'Email', 'email', 'email')}
-          {field(
-            'password',
-            'Mật khẩu',
-            'password',
-            mode === 'login' ? 'current-password' : 'new-password',
-            mode === 'login' ? undefined : 'Từ 8–128 ký tự, có chữ và số.',
-            128,
-          )}
-          {mode !== 'login' && (
-            <>
-              {field(
-                mode === 'artisan' ? 'ownerName' : 'fullName',
-                mode === 'artisan' ? 'Họ tên chủ hộ' : 'Họ và tên',
-                'text',
-                'name',
-                undefined,
-                120,
-              )}
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          const found = validateAuth(values, mode, files);
+          setErrors(found);
+          if (!Object.keys(found).length) {
+            if (mode === 'artisan') setConfirm(true);
+            else mutation.mutate();
+          }
+        }}
+      >
+        {mode === 'artisan' ? (
+          <>
+            <fieldset className={styles.fieldset}>
+              <legend>Tài khoản</legend>
+              {field('email', 'Email', 'email', 'email')}
+              {passwordFieldEl}
+              {field('ownerName', 'Họ tên chủ hộ', 'text', 'name', undefined, 120)}
               {field(
                 'phone',
                 'Số điện thoại',
@@ -182,19 +285,9 @@ function AuthForm({ mode }: { mode: string }) {
                 'tel',
                 'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
               )}
-              {mode === 'buyer' &&
-                field(
-                  'organization',
-                  'Tên đơn vị (không bắt buộc)',
-                  'text',
-                  'organization',
-                  undefined,
-                  160,
-                )}
-            </>
-          )}
-          {mode === 'artisan' && (
-            <>
+            </fieldset>
+            <fieldset className={styles.fieldset}>
+              <legend>Nhà vườn</legend>
               {field('name', 'Tên nhà vườn', 'text', 'organization', undefined, 80)}
               {field(
                 'address',
@@ -213,10 +306,15 @@ function AuthForm({ mode }: { mode: string }) {
                   <Select
                     id="mainCategoryId"
                     name="mainCategoryId"
-                    aria-invalid={Boolean(errors.mainCategoryId)}
+                    aria-invalid={Boolean(errors.mainCategoryId) || false}
                     aria-describedby={errors.mainCategoryId ? 'mainCategoryId-error' : undefined}
                     value={values.mainCategoryId ?? ''}
-                    onChange={(e) => setValues({ ...values, mainCategoryId: e.target.value })}
+                    onChange={(e) => {
+                      setValues({ ...values, mainCategoryId: e.target.value });
+                      const next = { ...errors };
+                      delete next.mainCategoryId;
+                      setErrors(next);
+                    }}
                   >
                     <option value="">Chọn loại hoa</option>
                     {categories.data.map((c) => (
@@ -227,36 +325,79 @@ function AuthForm({ mode }: { mode: string }) {
                   </Select>
                 </Field>
               )}
+              {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000)}
+            </fieldset>
+            <fieldset className={styles.fieldset}>
+              <legend>Minh chứng</legend>
               <ImagePicker
                 files={files}
-                onChange={setFiles}
+                onChange={(nextFiles) => {
+                  setFiles(nextFiles);
+                  const next = { ...errors };
+                  delete next.images;
+                  setErrors(next);
+                }}
                 max={5}
                 disabled={mutation.isPending}
                 progress={progress}
               />
-              {errors.images && <p role="alert">{errors.images.join(' ')}</p>}
-              {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000)}
-            </>
-          )}
-          {mutation.isError && (
-            <p className={styles.error} role="alert">
-              {mutation.error.message}
-            </p>
-          )}
-          <Button
-            type="submit"
-            disabled={mutation.isPending || (mode === 'artisan' && !categories.data)}
+              {errors.images?.length ? (
+                <Notice tone="error">{errors.images.join(' ')}</Notice>
+              ) : null}
+            </fieldset>
+          </>
+        ) : (
+          <>
+            {field('email', 'Email', 'email', 'email')}
+            {passwordFieldEl}
+            {mode === 'buyer' && (
+              <>
+                {field('fullName', 'Họ và tên', 'text', 'name', undefined, 120)}
+                {field(
+                  'phone',
+                  'Số điện thoại',
+                  'tel',
+                  'tel',
+                  'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
+                )}
+                {field(
+                  'organization',
+                  'Tên đơn vị (không bắt buộc)',
+                  'text',
+                  'organization',
+                  undefined,
+                  160,
+                )}
+              </>
+            )}
+          </>
+        )}
+        {mutation.isError && (
+          <Notice
+            tone="error"
+            focusRef={errorRef}
+            tabIndex={-1}
+            action={
+              showForgotInLoginError ? <Link to="/quen-mat-khau">Quên mật khẩu?</Link> : undefined
+            }
           >
-            {mutation.isPending
-              ? 'Đang gửi…'
-              : mode === 'login'
-                ? 'Đăng nhập'
-                : mode === 'artisan'
-                  ? 'Gửi hồ sơ đăng ký'
-                  : 'Tạo tài khoản'}
-          </Button>
-        </form>
-      )}
+            {mutation.error.message}
+          </Notice>
+        )}
+        <Button
+          type="submit"
+          busy={mutation.isPending}
+          disabled={mode === 'artisan' && !categories.data}
+        >
+          {mutation.isPending
+            ? 'Đang gửi…'
+            : mode === 'login'
+              ? 'Đăng nhập'
+              : mode === 'artisan'
+                ? 'Gửi hồ sơ đăng ký'
+                : 'Tạo tài khoản'}
+        </Button>
+      </form>
       <ConfirmDialog
         open={confirm}
         title="Gửi hồ sơ đăng ký nhà vườn?"
@@ -275,23 +416,31 @@ function AuthForm({ mode }: { mode: string }) {
           </div>
         )}
       </ConfirmDialog>
-      <div className={styles.switches}>
-        {mode === 'login' ? (
-          <>
-            <Link to="/quen-mat-khau">Quên mật khẩu?</Link>
-            <Link to="/dang-ky">Đăng ký khách mua</Link>
-            <Link to="/dang-ky/nha-vuon">Đăng ký nhà vườn</Link>
-          </>
-        ) : (
-          <Link to="/dang-nhap">Đã có tài khoản? Đăng nhập</Link>
-        )}
-      </div>
+      {mode === 'login' ? (
+        <p className={styles.switchLine}>
+          Chưa có tài khoản? <Link to="/dang-ky">Đăng ký khách mua</Link> ·{' '}
+          <Link to="/dang-ky/nha-vuon">Đăng ký nhà vườn</Link>
+        </p>
+      ) : (
+        <p className={styles.switchLine}>
+          Đã có tài khoản? <Link to="/dang-nhap">Đăng nhập</Link>
+        </p>
+      )}
     </AuthFrame>
   );
 }
-export function AuthFrame({ children }: { children: React.ReactNode }) {
+
+export function AuthFrame({
+  caption = 'Kết nối trực tiếp với nhà vườn Tây Tựu.',
+  stickyAside = false,
+  children,
+}: {
+  caption?: string;
+  stickyAside?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className={styles.auth}>
+    <div className={`${styles.auth} ${stickyAside ? styles.authArtisan : ''}`.trim()}>
       <aside data-theme="dark">
         <BrandImage
           name="hands-kraft"
@@ -299,7 +448,7 @@ export function AuthFrame({ children }: { children: React.ReactNode }) {
           alt="Đôi tay gói hoa vào giấy kraft"
           priority
         />
-        <p>Một bó hoa qua tay người trồng.</p>
+        <p>{caption}</p>
       </aside>
       <section>{children}</section>
     </div>
@@ -340,6 +489,7 @@ export function Protected({
     return <Navigate to={roleHome(session.data.user)} replace />;
   return children;
 }
+
 export function AccountPage() {
   return (
     <Protected>
@@ -347,6 +497,7 @@ export function AccountPage() {
     </Protected>
   );
 }
+
 function AccountContent() {
   const { data } = useSession();
   const client = useQueryClient();
@@ -366,21 +517,40 @@ function AccountContent() {
     <Workspace title="Tài khoản của bạn">
       <section className={workspace.panel}>
         <h2>Thông tin tài khoản</h2>
-        <dl>
-          <dt>Họ và tên</dt>
-          <dd>{data?.user?.fullName}</dd>
-          <dt>Email</dt>
-          <dd>{data?.user?.email}</dd>
-          <dt>Số điện thoại</dt>
-          <dd>{data?.user?.phone}</dd>
+        <dl className={styles.detailGrid}>
+          <div className={styles.detailItem}>
+            <dt>Họ và tên</dt>
+            <dd>{data?.user?.fullName}</dd>
+          </div>
+          <div className={styles.detailItem}>
+            <dt>Email</dt>
+            <dd>{data?.user?.email}</dd>
+          </div>
+          <div className={styles.detailItem}>
+            <dt>Số điện thoại</dt>
+            <dd>{data?.user?.phone}</dd>
+          </div>
           {data?.user?.organization && (
-            <>
+            <div className={styles.detailItem}>
               <dt>Tổ chức</dt>
               <dd>{data.user.organization}</dd>
-            </>
+            </div>
           )}
-          <dt>Vai trò</dt>
-          <dd>{data?.user && roleLabel[data.user.role]}</dd>
+          <div className={styles.detailItem}>
+            <dt>Vai trò</dt>
+            <dd>{data?.user && roleLabel[data.user.role]}</dd>
+          </div>
+          {data?.user?.status && (
+            <div className={styles.detailItem}>
+              <dt>Trạng thái</dt>
+              <dd>
+                <StatusPill
+                  status={data.user.status}
+                  label={ACCOUNT_STATUS_LABEL[data.user.status] ?? data.user.status}
+                />
+              </dd>
+            </div>
+          )}
         </dl>
       </section>
       <section className={workspace.panel}>
@@ -401,7 +571,7 @@ function AccountContent() {
         >
           <Field name="currentPassword" label="Mật khẩu hiện tại" error={error.currentPassword}>
             <PasswordField
-              aria-invalid={Boolean(error.currentPassword)}
+              aria-invalid={Boolean(error.currentPassword) || false}
               aria-describedby={error.currentPassword ? 'currentPassword-error' : undefined}
               id="currentPassword"
               name="currentPassword"
@@ -417,7 +587,7 @@ function AccountContent() {
             error={error.newPassword}
           >
             <PasswordField
-              aria-invalid={Boolean(error.newPassword)}
+              aria-invalid={Boolean(error.newPassword) || false}
               aria-describedby={
                 error.newPassword ? 'newPassword-error newPassword-hint' : 'newPassword-hint'
               }
@@ -428,9 +598,9 @@ function AccountContent() {
               maxLength={128}
             />
           </Field>
-          {mutation.isError && <p role="alert">{mutation.error.message}</p>}
-          {mutation.isSuccess && <p role="status">Đã đổi mật khẩu.</p>}
-          <Button disabled={mutation.isPending}>
+          {mutation.isError && <Notice tone="error">{mutation.error.message}</Notice>}
+          {mutation.isSuccess && <Notice tone="success">Đã đổi mật khẩu.</Notice>}
+          <Button type="submit" busy={mutation.isPending}>
             {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
           </Button>
         </form>

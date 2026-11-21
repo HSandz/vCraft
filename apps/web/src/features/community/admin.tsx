@@ -1,10 +1,16 @@
 import { Link, useSearchParams } from 'react-router';
-import { ActionLink, Button } from '../../components/ui';
+import { ActionLink, Button, ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
@@ -31,6 +37,7 @@ function NewsWorkspace() {
   const status = params.get('trang-thai') ?? '';
   const search = params.get('tim') ?? '';
   const category = params.get('chuyen-muc') ?? '';
+  const [categoryDraft, setCategoryDraft] = useSyncedState(category);
   const filter = new URLSearchParams({ page: String(page) });
   if (status) filter.set('status', status);
   if (search) filter.set('q', search);
@@ -68,6 +75,51 @@ function NewsWorkspace() {
             statuses={statuses}
             initialStatus={status}
             search={search}
+            chips={[
+              ...(search
+                ? [
+                    {
+                      key: 'q',
+                      label: `Từ khóa: ${search}`,
+                      onRemove: () => {
+                        const next = new URLSearchParams(params);
+                        next.delete('tim');
+                        next.delete('trang');
+                        setParams(next);
+                      },
+                    },
+                  ]
+                : []),
+              ...(status
+                ? [
+                    {
+                      key: 'status',
+                      label: `Trạng thái: ${statuses[status as keyof typeof statuses] ?? status}`,
+                      onRemove: () => {
+                        const next = new URLSearchParams(params);
+                        next.delete('trang-thai');
+                        next.delete('trang');
+                        setParams(next);
+                      },
+                    },
+                  ]
+                : []),
+              ...(category
+                ? [
+                    {
+                      key: 'category',
+                      label: `Chuyên mục: ${newsCategories[category as keyof typeof newsCategories] ?? category}`,
+                      onRemove: () => {
+                        const next = new URLSearchParams(params);
+                        next.delete('chuyen-muc');
+                        next.delete('trang');
+                        setParams(next);
+                      },
+                    },
+                  ]
+                : []),
+            ]}
+            onClear={() => setParams(new URLSearchParams())}
             onFilter={(values) => {
               const next = new URLSearchParams();
               if (values.get('status')) next.set('trang-thai', String(values.get('status')));
@@ -76,7 +128,13 @@ function NewsWorkspace() {
               setParams(next);
             }}
           >
-            <Control name="category" label="Chuyên mục" as="select" defaultValue={category}>
+            <Control
+              name="category"
+              label="Chuyên mục"
+              as="select"
+              value={categoryDraft}
+              onChange={(event) => setCategoryDraft(event.target.value)}
+            >
               <option value="">Tất cả chuyên mục</option>
               {Object.entries(newsCategories).map(([value, label]) => (
                 <option key={value} value={value}>
@@ -92,17 +150,25 @@ function NewsWorkspace() {
             next={<Link to={route + '?tao=1'}>Soạn bản tin mới</Link>}
           >
             {({ items }) => (
-              <ul className={styles.list}>
+              <ul className={styles.rowList}>
                 {items.map((news) => (
-                  <li key={news.id}>
-                    <Link to={`${route}?id=${news.id}`}>{news.title}</Link>
-                    <p>
-                      {news.categoryLabel} ·{' '}
-                      {news.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'} ·{' '}
-                      <strong>{statuses[news.status]}</strong>
-                      {news.pinned ? ' · Đã ghim' : ''}
-                    </p>
-                  </li>
+                  <ListRow
+                    key={news.id}
+                    to={`${route}?id=${news.id}`}
+                    title={news.title}
+                    meta={
+                      <>
+                        {news.categoryLabel} ·{' '}
+                        {news.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
+                      </>
+                    }
+                    statuses={
+                      <>
+                        <StatusPill status={news.status} label={statuses[news.status]} />
+                        {news.pinned && <StatusPill status="your_turn" label="Đã ghim" />}
+                      </>
+                    }
+                  />
                 ))}
               </ul>
             )}

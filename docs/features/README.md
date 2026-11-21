@@ -14,3 +14,5 @@ Backend và các luồng giao diện theo vai trò đã triển khai trên API t
 | [Tin tức cộng đồng](community.md) | ADM-02 | Đọc tin theo quyền và quản lý tin đã triển khai |
 | [Ảnh dùng chung](media.md) | MED-01 | API và trình tải ảnh dùng chung đã triển khai |
 | [Thông báo trong ứng dụng](notifications.md) | SEC-01, QUO-01, ORD-01 | Header, menu tài khoản và hộp thông báo đã triển khai |
+| [Khung không gian làm việc và thành phần dùng chung](workspace.md) | UI-01, UI-02, TEC-01 | Side nav sticky, footer gọn, `StatusPill`, `ListRow`, `Notice`, bộ lọc chip và thẻ đếm đã triển khai |
+

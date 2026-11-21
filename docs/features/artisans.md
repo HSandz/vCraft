@@ -104,3 +104,8 @@ Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà
 - **Giờ tạm ngưng và tiêu đề trang (S-3, TK-33):** `/nha-vuon` đổi tiêu đề sang “Nhà vườn Tây Tựu”; cột phải hồ sơ đổi sang “Giờ đón khách”. Khi `visitPaused` bật, `visitStatus` trả `todayHours: null` nên [pages.tsx](../../apps/web/src/features/artisans/pages.tsx) không in dòng “Giờ hôm nay”.
 - **Hero, lưới ảnh vườn và lọc (S-6, S-8, S-9, S-13, TK-35):** Chuyển `data-theme="dark"` lên `.hero` ở [pages.tsx](../../apps/web/src/features/artisans/pages.tsx) kết hợp `useHeroHeader()` để lớp gradient tối hiện đầy đủ trên ảnh vườn và bỏ khoảng hở 24 px dưới header (S-6). Khối ảnh vườn truyền `data-count` vào [artisans.module.css](../../apps/web/src/features/artisans/artisans.module.css) tạo bố cục khít cho 1, 3 và 5 ảnh (ảnh đầu toàn chiều rộng, không chừa ô trống cuối hàng, S-9). Thanh chip loại hoa xuống dòng từ `1.024 px` và cuộn ngang có mép mờ ở khổ hẹp nhờ [media-query.ts](../../apps/web/src/lib/media-query.ts) (S-8); thẻ hoa dưới `768 px` dùng tên vườn chữ thường (S-13); thang cỡ chữ đồng nhất theo token ở [style.css](../../apps/web/src/style.css) (TK-35).
 
+## Vòng 10: đồng bộ danh sách duyệt hộ của BQL (22/11/2026)
+
+Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/src/features/artisans/admin.tsx)) chuyển danh sách hồ sơ sang `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip (`Xóa bộ lọc`), dùng khung [workspace.md](workspace.md). Tài khoản nhà vườn ở mọi trạng thái (kể cả `Chờ duyệt` / `Bị từ chối`) có lối vào `Thông báo` và `Tài khoản` trên điều hướng phụ.
+
+

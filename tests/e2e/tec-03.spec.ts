@@ -412,7 +412,7 @@ test.describe('A2, A3, A4, A5: xác nhận, nhãn giá, lý do hủy, hạn nh�
       const search = async () => {
         await buyer.goto('/yeu-cau-bao-gia');
         await buyer.getByLabel('Tìm kiếm', { exact: true }).fill(request.title);
-        await buyer.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+        await expect(buyer).toHaveURL(/tim=/);
         return buyer.getByRole('listitem').filter({ hasText: request.title });
       };
       // A5: còn nhận chào giá thì có hạn; có cả ngày cần giao.
@@ -904,8 +904,7 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
       });
       await grower.goto('/quan-ly');
       await expect(grower.getByRole('heading', { name: 'Việc cần làm', level: 2 })).toBeVisible();
-      // Bốn nhóm: yêu cầu chờ chào giá, phần việc, đề nghị nhận thêm số lượng (vòng 9) và lô nháp.
-      await expect(grower.getByText('Đang tải dữ liệu…')).toHaveCount(4);
+      await expect(grower.getByText('Đang tải dữ liệu…')).toHaveCount(1);
       release();
 
       const panel = grower.getByRole('region', { name: 'Việc cần làm' });
@@ -957,10 +956,10 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
         }),
       );
       await grower.reload();
-      await expect(grower.getByRole('button', { name: 'Thử lại' })).toHaveCount(4);
+      await expect(grower.getByRole('button', { name: 'Thử lại' })).toHaveCount(1);
       await shot(grower, 'b4-todo-error');
       await grower.unroute('**/api/my/work');
-      await grower.getByRole('button', { name: 'Thử lại' }).first().click();
+      await grower.getByRole('button', { name: 'Thử lại' }).click();
       await expect(
         grower
           .getByRole('region', { name: 'Yêu cầu chờ chào giá' })
@@ -1001,13 +1000,12 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
     await admin.close();
     await page.goto('/quan-ly');
     const panel = page.getByRole('region', { name: 'Việc cần làm' });
-    // Mỗi nhóm rỗng chỉ là một dòng chữ dưới tiêu đề nhóm, không phải khung trạng thái rỗng đầy đủ.
-    await expect(panel.getByText('Không có lời mời đang chờ chào giá.')).toBeVisible();
-    await expect(panel.getByText('Không có phần việc cần bắt đầu hoặc giao.')).toBeVisible();
-    await expect(panel.getByText('Không có lô nháp chưa công bố.')).toBeVisible();
-    await expect(panel.getByText('Không có đề nghị nhận thêm số lượng đang chờ.')).toBeVisible();
-    await expect(panel.getByRole('heading', { level: 3 })).toHaveCount(4);
-    await expect(panel.locator('p', { hasText: 'Việc mới sẽ hiện ở đây khi có.' })).toHaveCount(0);
+    // Khi mọi việc đã xong: ẩn nhóm rỗng và hiện một dòng gọn; hàng thẻ đếm vẫn hiện đủ.
+    await expect(
+      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
+    ).toHaveCount(4);
+    await expect(panel.getByText('Mọi việc đã xong.')).toBeVisible();
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveCount(0);
     await shot(page, 'b4-todo-empty');
     await noOverflow(page);
   });
@@ -1028,7 +1026,7 @@ test.describe('B5: Đến lượt bạn', () => {
       await buyer.goto('/yeu-cau-bao-gia');
       const rowOf = async (title: string) => {
         await buyer.getByLabel('Tìm kiếm', { exact: true }).fill(title);
-        await buyer.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+        await expect(buyer).toHaveURL(/tim=/);
         const row = buyer.getByRole('listitem').filter({ hasText: title });
         await expect(row).toHaveCount(1);
         return row;

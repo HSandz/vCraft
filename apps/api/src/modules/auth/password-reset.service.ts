@@ -9,6 +9,7 @@ import type { AppConfig } from '../../config.js';
 import { Account } from './account.entity.js';
 import { AuthService } from './auth.service.js';
 import { Mailer } from './mailer.js';
+import { formatVietnamClock, renderEmail } from './mail-templates.js';
 import { PasswordResetToken, RateLimitBucket } from './password-reset.entity.js';
 import { hashPassword, hashToken } from './password.js';
 
@@ -99,7 +100,7 @@ export class PasswordResetService {
     }
     const email = rawEmail.trim().toLowerCase();
     const now = this.clock.now();
-    let mail: { to: string; fullName: string; token: string } | null = null;
+    let mail: { to: string; fullName: string; token: string; expiresAt: Date } | null = null;
     await this.dataSource.transaction(async (manager) => {
       await this.hit(manager, hashToken(`email:${email}`), RESET_LIMITS.emailPerHour, now);
       await this.hit(manager, hashToken(`ip:${ip}`), RESET_LIMITS.ipPerHour, now);
@@ -110,41 +111,32 @@ export class PasswordResetService {
       await tokens.delete({ accountId: account.id });
       await tokens.delete({ expiresAt: LessThan(new Date(now.getTime() - 24 * 3600_000)) });
       const token = randomBytes(32).toString('base64url');
+      const expiresAt = new Date(now.getTime() + RESET_TOKEN_TTL_MS);
       await tokens.insert({
         accountId: account.id,
         tokenHash: hashToken(token),
-        expiresAt: new Date(now.getTime() + RESET_TOKEN_TTL_MS),
+        expiresAt,
       });
-      mail = { to: account.email, fullName: account.fullName, token };
+      mail = { to: account.email, fullName: account.fullName, token, expiresAt };
     });
     if (mail) this.deliver(mail);
   }
 
   /** Gửi thư sau khi giao dịch đã ghi mã, không chờ kết quả: phản hồi không phụ thuộc việc có thư hay không. */
-  private deliver(mail: { to: string; fullName: string; token: string }): void {
+  private deliver(mail: { to: string; fullName: string; token: string; expiresAt: Date }): void {
     const link = `${this.config.publicBaseUrl}/dat-lai-mat-khau?token=${mail.token}`;
-    const text = [
-      `Xin chào ${mail.fullName},`,
-      '',
-      'Bạn (hoặc ai đó) đã yêu cầu đặt lại mật khẩu tài khoản vBloom. Mở liên kết dưới đây để chọn mật khẩu mới.',
-      'Liên kết dùng được một lần và hết hạn sau 30 phút.',
-      '',
-      link,
-      '',
-      'Nếu bạn không yêu cầu, hãy bỏ qua thư này: mật khẩu của bạn không thay đổi.',
-      'Ban quản lý làng hoa Tây Tựu',
-    ].join('\n');
-    const escaped = (value: string) =>
-      value.replace(
-        /[&<>"']/g,
-        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
-      );
-    const html =
-      `<p>Xin chào ${escaped(mail.fullName)},</p>` +
-      '<p>Bạn (hoặc ai đó) đã yêu cầu đặt lại mật khẩu tài khoản vBloom. Mở liên kết dưới đây để chọn mật khẩu mới. Liên kết dùng được một lần và hết hạn sau 30 phút.</p>' +
-      `<p><a href="${escaped(link)}">Đặt lại mật khẩu</a></p>` +
-      '<p>Nếu bạn không yêu cầu, hãy bỏ qua thư này: mật khẩu của bạn không thay đổi.</p>' +
-      '<p>Ban quản lý làng hoa Tây Tựu</p>';
+    const expiresLabel = formatVietnamClock(mail.expiresAt);
+    const { html, text } = renderEmail({
+      preheader: `Liên kết đặt lại mật khẩu có hiệu lực trong 30 phút (hết hạn lúc ${expiresLabel}).`,
+      heading: 'Đặt lại mật khẩu vBloom',
+      paragraphs: [
+        `Xin chào ${mail.fullName},`,
+        `Bạn (hoặc ai đó) đã yêu cầu đặt lại mật khẩu tài khoản vBloom. Liên kết dùng được một lần trong 30 phút, hết hạn lúc ${expiresLabel}.`,
+        'Nếu bạn không gửi yêu cầu này, hãy bỏ qua thư này: mật khẩu hiện tại không thay đổi.',
+      ],
+      action: { label: 'Đặt lại mật khẩu', url: link },
+      footnote: 'Bạn nhận thư này vì có yêu cầu đặt lại mật khẩu cho tài khoản vBloom.',
+    });
     void this.mailer.send({ to: mail.to, subject: 'Đặt lại mật khẩu vBloom', text, html });
   }
 

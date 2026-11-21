@@ -271,7 +271,6 @@ test.describe('A4: lọc "Đến lượt bạn" ở danh sách yêu cầu của 
       await expect(list.getByRole('link', { name: `Lượt ${tag} nháp` })).toBeVisible();
       await expect(list.getByRole('link', { name: `Lượt ${tag} đã gửi` })).toBeVisible();
       await buyer.getByRole('checkbox', { name: 'Chỉ yêu cầu đến lượt bạn' }).check();
-      await buyer.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
       await expect(buyer).toHaveURL(/den-luot=1/);
       await expect(list.getByRole('link', { name: `Lượt ${tag} nháp` })).toBeVisible();
       await expect(list.getByRole('link', { name: `Lượt ${tag} đã gửi` })).toHaveCount(0);
@@ -284,11 +283,10 @@ test.describe('A4: lọc "Đến lượt bạn" ở danh sách yêu cầu của 
       await expect(list.getByRole('link', { name: `Lượt ${tag} đã gửi` })).toHaveCount(0);
       // Bộ lọc kết hợp trạng thái: nháp là Nháp, nên chọn "Đã gửi tới nhà vườn" thì không còn gì.
       await buyer.getByLabel('Trạng thái').selectOption('sent');
-      await buyer.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
+      await expect(buyer).toHaveURL(/trang-thai=sent/);
       await expect(buyer.getByRole('heading', { name: 'Không tìm thấy yêu cầu' })).toBeVisible();
       await buyer.getByRole('checkbox', { name: 'Chỉ yêu cầu đến lượt bạn' }).uncheck();
       await buyer.getByLabel('Trạng thái').selectOption('');
-      await buyer.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
       await expect(list.getByRole('link', { name: `Lượt ${tag} đã gửi` })).toBeVisible();
       void draft;
       void waiting;

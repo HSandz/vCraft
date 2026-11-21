@@ -86,22 +86,28 @@ test('quên mật khẩu qua Mailpit: gửi liên kết, đặt mật khẩu m�
   const unknown = `khong-co-${tag}@test.example`;
   await field.fill(unknown);
   await page.getByRole('button', { name: 'Gửi liên kết đặt lại' }).click();
-  const generic = page.getByRole('status').filter({ hasText: 'Hãy kiểm tra hộp thư của bạn' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Kiểm tra hộp thư' })).toBeVisible();
+  const generic = page.getByRole('status').filter({ hasText: 'Nếu email này có tài khoản' });
   await expect(generic).toContainText('Nếu email này có tài khoản');
-  const unknownText = await generic.innerText();
+  await expect(generic).toContainText(`k•••@test.example`);
+  await expect(page.getByRole('button', { name: /^Gửi lại \(\d+s\)$/ })).toBeDisabled();
+  await page.getByRole('button', { name: 'Dùng email khác' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Quên mật khẩu?' })).toBeVisible();
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(unknown);
   await page.waitForTimeout(500);
   const none = await (
     await page.request.get(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${unknown}`)}`)
   ).json();
   expect(none.messages ?? []).toHaveLength(0);
 
-  // Email thật: cùng thông báo, và có đúng một thư với liên kết trỏ về địa chỉ cấu hình của máy chủ.
+  // Email thật: cùng thông báo máy chủ chung, hiển thị địa chỉ che cục bộ, và có đúng một thư với liên kết.
   await page.goto('/quen-mat-khau');
   await page.getByLabel('Email', { exact: true }).fill(email.toUpperCase());
   await page.getByRole('button', { name: 'Gửi liên kết đặt lại' }).click();
-  const sent = page.getByRole('status').filter({ hasText: 'Hãy kiểm tra hộp thư của bạn' });
+  await expect(page.getByRole('heading', { level: 1, name: 'Kiểm tra hộp thư' })).toBeVisible();
+  const sent = page.getByRole('status').filter({ hasText: 'Nếu email này có tài khoản' });
   await expect(sent).toBeVisible();
-  expect(await sent.innerText()).toBe(unknownText);
+  await expect(sent).toContainText(`q•••@test.example`);
   await shot(page, 'b5-sent');
   const message = await mailTo(page.request, email);
   expect(message.Subject).toMatch(/Đặt lại mật khẩu/);
@@ -109,34 +115,39 @@ test('quên mật khẩu qua Mailpit: gửi liên kết, đặt mật khẩu m�
   const link = message.Text.match(/http\S+/)![0];
   expect(link.startsWith('http://127.0.0.1:3100/dat-lai-mat-khau?token=')).toBe(true);
 
-  // Mở liên kết: mã bị gỡ khỏi thanh địa chỉ; mật khẩu yếu và không khớp bị báo; đặt đúng thì thành công.
+  // Mở liên kết: mã bị gỡ khỏi thanh địa chỉ; danh sách quy tắc cập nhật sống; đặt đúng thì thành công.
   await page.goto(link);
-  await expect(page.getByRole('heading', { level: 1, name: 'Đặt mật khẩu mới' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Đặt lại mật khẩu' })).toBeVisible();
   await expect(page).toHaveURL(/\/dat-lai-mat-khau$/);
   await shot(page, 'b5-reset');
   const first = page.getByLabel('Mật khẩu mới', { exact: true });
   const second = page.getByLabel('Nhập lại mật khẩu mới', { exact: true });
   await first.fill('ngan1');
   await second.fill('ngan1');
+  await expect(page.locator('#password-rules')).toContainText('Từ 8–128 ký tự — Chưa đạt');
   await page.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
-  await expect(page.getByText('Từ 8–128 ký tự, có chữ và số.').first()).toBeVisible();
+  await expect(page.getByText('Từ 8–128 ký tự, có chữ và số.')).toBeVisible();
   await first.fill(newPassword);
   await second.fill(newPassword + 'x');
+  await expect(page.locator('#password-rules')).toContainText('Từ 8–128 ký tự — Đạt');
+  await expect(page.locator('#password-rules')).toContainText('Hai mật khẩu khớp nhau — Chưa đạt');
   await page.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
   await expect(page.getByText('Hai mật khẩu chưa giống nhau.')).toBeVisible();
   await second.fill(newPassword);
+  await expect(page.locator('#password-rules')).toContainText('Hai mật khẩu khớp nhau — Đạt');
   await page.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Đã đặt lại mật khẩu' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Đã đổi mật khẩu' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
   await shot(page, 'b5-done');
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(0);
 
-  // Mọi phiên cũ đã đóng; mật khẩu cũ hết dùng; mật khẩu mới đăng nhập được.
+  // Mọi phiên cũ đã đóng; nút Đăng nhập điền sẵn email đã đặt lại; mật khẩu cũ hết dùng, mới dùng được.
   await other.goto('/yeu-cau-bao-gia');
   await expect(other).toHaveURL(/dang-nhap/);
   await page.getByRole('link', { name: 'Đăng nhập' }).last().click();
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await expect(page.getByLabel('Email', { exact: true })).toHaveValue(email);
   await page.getByLabel('Mật khẩu', { exact: true }).fill(oldPassword);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page.getByText('Email hoặc mật khẩu không đúng.')).toBeVisible();
@@ -150,11 +161,13 @@ test('quên mật khẩu qua Mailpit: gửi liên kết, đặt mật khẩu m�
   await first.fill('LanHai12345');
   await second.fill('LanHai12345');
   await page.getByRole('button', { name: 'Đặt mật khẩu mới' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Liên kết đã hết hạn' })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('không hợp lệ hoặc đã hết hạn');
   await expect(page.getByRole('link', { name: 'Yêu cầu liên kết mới' })).toBeVisible();
   await shot(page, 'b5-reused');
   // Trang đặt lại không có mã: cùng trạng thái lỗi.
   await page.goto('/dat-lai-mat-khau');
+  await expect(page.getByRole('heading', { level: 1, name: 'Liên kết đã hết hạn' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Yêu cầu liên kết mới' })).toBeVisible();
   await other.close();
 });

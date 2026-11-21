@@ -122,3 +122,8 @@ Mọi lệnh ghi khóa dòng điểm (`pessimistic_write`) trong giao dịch r�
 | AC-BD10-5 | Ảnh: chỉ BQL tải, tối đa một, đã resize, hiện ở API công khai, xóa điểm xóa ảnh | integration, E2E |
 | AC-BD10-6 | Bản đồ: ghim riêng có nhãn chữ, công tắc bật/tắt chỉ ảnh hưởng điểm chung, bộ lọc “đang mở cửa” không ẩn điểm chung, danh sách văn bản có “Chỉ đường”, lỗi tải điểm chung không mất ghim vườn | E2E |
 | AC-BD10-7 | Dữ liệu demo thêm đúng ba điểm minh họa, chạy lại không trùng, BQL bỏ cờ minh họa khi kiểm chứng | integration |
+
+## Vòng 10: đồng bộ danh sách điểm chung của BQL (22/11/2026)
+
+Danh sách quản trị điểm chung ([village-map/admin.tsx](../../apps/web/src/features/village-map/admin.tsx)) giữ tiêu đề mục `<h2>Danh sách điểm chung</h2>` và hiển thị từng điểm bằng `<ListRow heading="h3">` kèm `StatusPill` (`Đang hiển thị`/`Đang ẩn`, `Ngoài khu vực`) và `Notice` cảnh báo vị trí, giữ các nút thao tác trực tiếp trên vùng `rowNote` ([workspace.md](workspace.md)).
+

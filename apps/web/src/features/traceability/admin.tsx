@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ListRow, StatusPill } from '../../components/ui';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
@@ -25,6 +26,37 @@ function AdminBatches() {
   if (status) filter.set('status', status);
   if (search) filter.set('q', search);
   const query = useWorkspaceQuery<Page<AdminBatch>>(`${root}?${filter}`);
+  const statusMap: Record<string, string> = batchStatuses;
+  const chips = [
+    ...(search
+      ? [
+          {
+            key: 'q',
+            label: `Từ khóa: ${search}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tim');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${statusMap[status] ?? status}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('trang-thai');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace title="Quản lý lô">
       <section className={styles.panel}>
@@ -33,6 +65,8 @@ function AdminBatches() {
           search={search}
           initialStatus={status}
           statuses={batchStatuses}
+          chips={chips}
+          onClear={() => setParams(new URLSearchParams())}
           onFilter={(values) => {
             setParams({
               tim: String(values.get('q') ?? '')
@@ -49,34 +83,39 @@ function AdminBatches() {
           next="Thử tìm theo tên hoặc mã lô, hoặc đổi trạng thái."
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((item) => (
-                <li key={item.id}>
-                  <h3>{item.name}</h3>
-                  <p>
-                    {item.artisanName} · {item.productName} ·{' '}
-                    <strong>{batchStatuses[item.status]}</strong>
-                  </p>
-                  <Link to={`/lo/${item.code}`}>Xem trang truy xuất {item.code}</Link>
-                  {item.status === 'revoked' && <p>Lý do thu hồi: {item.revokeReason}</p>}
-                  {['published', 'closed'].includes(item.status) && (
-                    <div className={styles.actions}>
-                      <details>
-                        <summary>Thu hồi lô</summary>
-                        <Command
-                          endpoint={`${root}/${item.id}/revoke`}
-                          label="Xác nhận thu hồi"
-                          danger
-                          reason="required"
-                          confirm={`Lô chuyển sang trạng thái Đã thu hồi kèm lý do bạn nhập. Có thể đảo lại bằng "Khôi phục lô".`}
-                        />
-                      </details>
-                    </div>
-                  )}
-                  {item.status === 'revoked' && (
-                    <Command endpoint={`${root}/${item.id}/restore`} label="Khôi phục lô" />
-                  )}
-                </li>
+                <ListRow
+                  key={item.id}
+                  title={item.name}
+                  meta={
+                    <>
+                      {item.artisanName} · {item.productName}
+                    </>
+                  }
+                  statuses={<StatusPill status={item.status} label={batchStatuses[item.status]} />}
+                  action={<Link to={`/lo/${item.code}`}>Xem trang truy xuất {item.code}</Link>}
+                  note={
+                    <>
+                      {item.status === 'revoked' && <p>Lý do thu hồi: {item.revokeReason}</p>}
+                      {['published', 'closed'].includes(item.status) && (
+                        <details className={styles.fold}>
+                          <summary>Thu hồi lô</summary>
+                          <Command
+                            endpoint={`${root}/${item.id}/revoke`}
+                            label="Xác nhận thu hồi"
+                            danger
+                            reason="required"
+                            confirm={`Lô chuyển sang trạng thái Đã thu hồi kèm lý do bạn nhập. Có thể đảo lại bằng "Khôi phục lô".`}
+                          />
+                        </details>
+                      )}
+                      {item.status === 'revoked' && (
+                        <Command endpoint={`${root}/${item.id}/restore`} label="Khôi phục lô" />
+                      )}
+                    </>
+                  }
+                />
               ))}
             </ul>
           )}

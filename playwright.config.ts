@@ -8,6 +8,7 @@ const databaseUrl = e2eDatabaseUrl();
 const mailpitSmtpPort = process.env.MAILPIT_SMTP_PORT || '1025';
 const tec03 = /tec-03\.spec\.ts/;
 const round9 = /round9\.spec\.ts/;
+const round10 = /round10\.spec\.ts/;
 const reset = /password-reset\.spec\.ts/;
 
 export default defineConfig({
@@ -23,15 +24,19 @@ export default defineConfig({
   reporter: 'list',
   use: { baseURL: 'http://127.0.0.1:3100', trace: 'retain-on-failure' },
   projects: [
-    { name: 'chromium', testIgnore: [tec03, round9, reset], use: { ...devices['Desktop Chrome'] } },
+    {
+      name: 'chromium',
+      testIgnore: [tec03, round9, round10, reset],
+      use: { ...devices['Desktop Chrome'] },
+    },
     {
       name: 'tablet',
-      testIgnore: [tec03, round9, reset],
+      testIgnore: [tec03, round9, round10, reset],
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'mobile',
-      testIgnore: [tec03, round9, reset],
+      testIgnore: [tec03, round9, round10, reset],
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
     },
     // Màn hình nhập liệu của vòng 7 (TEC-03, tổng quan nhà vườn): chỉ chạy ở hai khổ điện thoại và máy tính.
@@ -48,6 +53,15 @@ export default defineConfig({
     ...[390, 1440].map((width) => ({
       name: `round9-${width}`,
       testMatch: /round9\.spec\.ts/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width, height: width === 390 ? 844 : 960 },
+        deviceScaleFactor: width === 390 ? 2 : 1,
+      },
+    })),
+    ...[390, 1440].map((width) => ({
+      name: `round10-${width}`,
+      testMatch: round10,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width, height: width === 390 ? 844 : 960 },

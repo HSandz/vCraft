@@ -106,6 +106,7 @@ export class OrdersController {
       status: query.status,
       late: query.late === '1',
       page: query.page ?? 1,
+      pageSize: query.pageSize,
     });
   }
 
@@ -256,7 +257,11 @@ export class AdminOrdersController {
 
   @Get('complaints')
   listComplaints(@Query() query: ComplaintListQuery) {
-    return this.complaints.listAdmin({ status: query.status ?? 'open', page: query.page ?? 1 });
+    return this.complaints.listAdmin({
+      status: query.status ?? 'open',
+      page: query.page ?? 1,
+      pageSize: query.pageSize,
+    });
   }
 
   @Post('complaints/:id/close')

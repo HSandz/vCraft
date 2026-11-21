@@ -1,11 +1,18 @@
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { ActionLink, Empty } from '../../components/ui';
+import { Checkbox } from '../../components/controls';
+import { ActionLink, Empty, ListRow, StatusPill } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { requestStages } from '../quotations/api';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
@@ -44,6 +51,7 @@ export function OrderList({
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
   const late = params.get('tre-han') === '1';
+  const [lateChecked, setLateChecked] = useSyncedState(late);
   const filter = new URLSearchParams({ page: String(page) });
   if (status) filter.set('status', status);
   if (late) filter.set('late', '1');
@@ -56,14 +64,45 @@ export function OrderList({
     admin: 'Quản lý đơn hàng',
     artisan: 'Phần việc của nhà vườn',
   }[role];
+  const chips = [
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${orderStatuses[status as keyof typeof orderStatuses] ?? status}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('trang-thai');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(late
+      ? [
+          {
+            key: 'late',
+            label: 'Chỉ đơn trễ hạn',
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tre-han');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace title={title}>
       {before}
       <section className={styles.panel} aria-label={title}>
         <ListFilters
-          key={`${status}-${late}`}
           statuses={orderStatuses}
           initialStatus={status}
+          chips={chips}
+          onClear={() => setParams(new URLSearchParams())}
           onFilter={(values) => {
             const next = new URLSearchParams();
             if (values.get('status')) next.set('trang-thai', String(values.get('status')));
@@ -71,9 +110,13 @@ export function OrderList({
             setParams(next);
           }}
         >
-          <label className={styles.check}>
-            <input type="checkbox" name="late" defaultChecked={late} /> Chỉ hiện đơn trễ hạn
-          </label>
+          <Checkbox
+            name="late"
+            value="1"
+            label="Chỉ hiện đơn trễ hạn"
+            checked={lateChecked}
+            onChange={(event) => setLateChecked(event.target.checked)}
+          />
         </ListFilters>
         <QueryContent
           query={query}
@@ -88,28 +131,33 @@ export function OrderList({
           }
         >
           {(data) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {data.items.map((order) => (
-                <li key={order.id}>
-                  <Link to={`${prefix}/${order.id}`}>{order.title}</Link>
-                  {order.awaitingBuyer && (
-                    <span
-                      className={styles.turn}
-                      title="Có đề nghị điều phối lại cần bạn xác nhận vì tổng giá trị đơn tăng."
-                    >
-                      Đến lượt bạn
+                <ListRow
+                  key={order.id}
+                  accent={order.late ? 'late' : order.awaitingBuyer ? 'turn' : undefined}
+                  to={`${prefix}/${order.id}`}
+                  title={order.title}
+                  meta={
+                    <>
+                      {order.code} · {order.partsDelivered}/{order.partsTotal} phần đã giao ·{' '}
+                      {order.quantity.toLocaleString('vi-VN')} {unitName[order.unit]}
+                    </>
+                  }
+                  statuses={
+                    <>
+                      <StatusPill status={order.status} label={requestStages[order.status]} />
+                      {order.late && order.awaitingBuyer && <StatusPill status="your_turn" />}
+                    </>
+                  }
+                  right={
+                    <span>
+                      <strong>Cần giao</strong>
+                      <br />
+                      {date(order.neededOn)}
                     </span>
-                  )}
-                  <p className={styles.meta}>
-                    {order.code} · Cần giao {date(order.neededOn)}
-                  </p>
-                  <p>
-                    {order.partsDelivered}/{order.partsTotal} phần đã giao ·{' '}
-                    {order.quantity.toLocaleString('vi-VN')} {unitName[order.unit]}
-                  </p>
-                  <strong className={styles.status}>{requestStages[order.status]}</strong>
-                  {order.late && <p className={styles.danger}>Trễ hạn</p>}
-                </li>
+                  }
+                />
               ))}
             </ul>
           )}
@@ -176,7 +224,7 @@ function OrderBody({
       <section className={styles.panel}>
         <h2>Thông tin đơn</h2>
         <p>
-          {order.code} · <strong>{requestStages[order.status]}</strong>
+          {order.code} · <StatusPill status={order.status} label={requestStages[order.status]} />
         </p>
         <p>{order.specification}</p>
         <dl className={styles.stats}>

@@ -1,21 +1,31 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
 import styles from './ui.module.css';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { BrandImage } from './brand-image';
 import { StatusDot } from './design';
 
 export function Button({
   children,
   tone = 'primary',
+  busy = false,
+  disabled,
+  className = '',
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: 'primary' | 'secondary' | 'quiet' | 'danger';
+  busy?: boolean;
 }) {
   return (
-    <button {...props} className={`${styles.button} ${styles[tone]} ${props.className ?? ''}`}>
+    <button
+      {...props}
+      disabled={Boolean(disabled || busy)}
+      aria-busy={busy || undefined}
+      className={`${styles.button} ${styles[tone]} ${busy ? styles.busy : ''} ${className}`.trim()}
+    >
+      {busy && <span className={styles.spinner} aria-hidden="true" />}
       {children}
     </button>
   );
@@ -24,19 +34,194 @@ export function ActionLink({
   to,
   children,
   quiet = false,
+  tone,
+  state,
+  className = '',
 }: {
   to: string;
   children: ReactNode;
   quiet?: boolean;
+  tone?: 'primary' | 'secondary' | 'quiet';
+  state?: unknown;
+  className?: string;
 }) {
+  const resolvedTone = tone ?? (quiet ? 'quiet' : 'primary');
   return (
     <Link
-      className={`${styles.button} ${quiet ? styles.quiet : styles.primary}`}
-      data-quiet={quiet || undefined}
+      className={`${styles.button} ${styles[resolvedTone]} ${className}`.trim()}
+      data-quiet={resolvedTone === 'quiet' || undefined}
+      state={state}
       to={to}
     >
       {children}
     </Link>
+  );
+}
+
+export type NoticeTone = 'success' | 'info' | 'warning' | 'error';
+
+const NOTICE_ICONS: Record<NoticeTone, IconName> = {
+  success: 'checkCircle',
+  info: 'info',
+  warning: 'alertTriangle',
+  error: 'xCircle',
+};
+
+export function Notice({
+  tone = 'info',
+  title,
+  children,
+  action,
+  focusRef,
+  tabIndex,
+  className = '',
+}: {
+  tone?: NoticeTone;
+  title?: string;
+  children: ReactNode;
+  action?: ReactNode;
+  focusRef?: Ref<HTMLDivElement>;
+  tabIndex?: number;
+  className?: string;
+}) {
+  const isAlert = tone === 'warning' || tone === 'error';
+  return (
+    <div
+      ref={focusRef}
+      tabIndex={tabIndex}
+      role={isAlert ? 'alert' : 'status'}
+      className={`${styles.notice} ${styles[`notice_${tone}`]} ${className}`.trim()}
+    >
+      <span className={styles.noticeIcon} aria-hidden="true">
+        <Icon name={NOTICE_ICONS[tone]} />
+      </span>
+      <div className={styles.noticeBody}>
+        {title && <strong className={styles.noticeTitle}>{title}</strong>}
+        <div className={styles.noticeText}>{children}</div>
+        {action && <div className={styles.noticeAction}>{action}</div>}
+      </div>
+    </div>
+  );
+}
+
+export type PillTone = 'success' | 'info' | 'warn' | 'danger' | 'accent' | 'neutral';
+
+const STATUS_PILL_MAP: Record<string, { tone: PillTone; label: string }> = {
+  draft: { tone: 'neutral', label: 'Nháp' },
+  sent: { tone: 'info', label: 'Đã gửi' },
+  bidding: { tone: 'info', label: 'Đang nhận chào giá' },
+  submitted: { tone: 'info', label: 'Đã nộp' },
+  pending: { tone: 'warn', label: 'Chờ xử lý' },
+  pending_buyer: { tone: 'accent', label: 'Chờ khách mua' },
+  awaiting_buyer: { tone: 'accent', label: 'Chờ khách mua' },
+  pending_artisan: { tone: 'warn', label: 'Chờ nhà vườn' },
+  pending_confirmation: { tone: 'accent', label: 'Chờ xác nhận' },
+  awaiting_confirmation: { tone: 'accent', label: 'Chờ xác nhận' },
+  coordination_requested: { tone: 'accent', label: 'Chờ BQL điều phối' },
+  open: { tone: 'info', label: 'Đang mở' },
+  accepted: { tone: 'success', label: 'Đã chấp nhận' },
+  in_production: { tone: 'info', label: 'Đang sản xuất' },
+  delivered: { tone: 'success', label: 'Đã giao' },
+  completed: { tone: 'success', label: 'Hoàn tất' },
+  published: { tone: 'success', label: 'Đã công bố' },
+  active: { tone: 'success', label: 'Hoạt động' },
+  visible: { tone: 'success', label: 'Đang hiển thị' },
+  verified: { tone: 'success', label: 'Đã xác minh' },
+  closed: { tone: 'neutral', label: 'Đã đóng' },
+  hidden: { tone: 'neutral', label: 'Đang ẩn' },
+  expired: { tone: 'neutral', label: 'Hết hạn' },
+  superseded: { tone: 'neutral', label: 'Đã thay thế' },
+  cancelled: { tone: 'danger', label: 'Đã hủy' },
+  rejected: { tone: 'danger', label: 'Bị từ chối' },
+  revoked: { tone: 'danger', label: 'Bị thu hồi' },
+  suspended: { tone: 'danger', label: 'Tạm khóa' },
+  removed: { tone: 'danger', label: 'Đã gỡ' },
+  unfulfilled: { tone: 'danger', label: 'Không thành' },
+  failed: { tone: 'danger', label: 'Không thành' },
+  late: { tone: 'danger', label: 'Trễ hạn' },
+  your_turn: { tone: 'accent', label: 'Đến lượt bạn' },
+  unread: { tone: 'accent', label: 'Chưa đọc' },
+};
+
+export function StatusPill({
+  status,
+  label,
+  className = '',
+}: {
+  status: string;
+  label?: string;
+  className?: string;
+}) {
+  const mapped = STATUS_PILL_MAP[status] ?? { tone: 'neutral' as PillTone, label: status };
+  return (
+    <span className={`${styles.pill} ${styles[`pill_${mapped.tone}`]} ${className}`.trim()}>
+      {label ?? mapped.label}
+    </span>
+  );
+}
+
+export function ListRow({
+  to,
+  title,
+  heading,
+  meta,
+  statuses,
+  right,
+  note,
+  accent,
+  action,
+  className = '',
+}: {
+  to?: string;
+  title: string;
+  heading?: 'h2' | 'h3';
+  meta?: ReactNode;
+  statuses?: ReactNode;
+  right?: ReactNode;
+  note?: ReactNode;
+  accent?: 'turn' | 'late';
+  action?: ReactNode;
+  className?: string;
+}) {
+  const accentClass = accent === 'turn' ? styles.rowTurn : accent === 'late' ? styles.rowLate : '';
+  const headline = to ? (
+    <Link to={to} className={styles.rowLink}>
+      {title}
+    </Link>
+  ) : (
+    title
+  );
+  return (
+    <li className={`${styles.listRow} ${accentClass} ${className}`.trim()}>
+      <div className={styles.rowMain}>
+        <div className={styles.rowHeader}>
+          {heading === 'h2' ? (
+            <h2 className={styles.rowTitle}>{headline}</h2>
+          ) : heading === 'h3' ? (
+            <h3 className={styles.rowTitle}>{headline}</h3>
+          ) : to ? (
+            headline
+          ) : (
+            <span className={styles.rowTitle}>{title}</span>
+          )}
+        </div>
+        {meta && <div className={styles.rowMeta}>{meta}</div>}
+        {(accent || statuses) && (
+          <div className={styles.rowBadges}>
+            {accent === 'turn' && <StatusPill status="your_turn" />}
+            {accent === 'late' && <StatusPill status="late" />}
+            {statuses}
+          </div>
+        )}
+        {note && <div className={styles.rowNote}>{note}</div>}
+      </div>
+      {(right || action) && (
+        <div className={styles.rowAside}>
+          {right && <div className={styles.rowRight}>{right}</div>}
+          {action && <div className={styles.rowAction}>{action}</div>}
+        </div>
+      )}
+    </li>
   );
 }
 export function Loading({ label = 'Đang tải nội dung…' }: { label?: string }) {
@@ -117,6 +302,7 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
 export function Field({
   name,
   label,
+  labelAction,
   error,
   hint,
   liveHint,
@@ -124,6 +310,7 @@ export function Field({
 }: {
   name: string;
   label: string;
+  labelAction?: ReactNode;
   error?: string[];
   hint?: string;
   /** Gợi ý đổi theo giá trị đang nhập (ví dụ quy đổi bó ↔ cành): được đọc lại cho trình đọc màn hình. */
@@ -132,7 +319,14 @@ export function Field({
 }) {
   return (
     <div className={styles.field}>
-      <label htmlFor={name}>{label}</label>
+      {labelAction ? (
+        <div className={styles.labelRow}>
+          <label htmlFor={name}>{label}</label>
+          <span className={styles.labelAction}>{labelAction}</span>
+        </div>
+      ) : (
+        <label htmlFor={name}>{label}</label>
+      )}
       {children}
       {hint && (
         <small id={`${name}-hint`} role={liveHint ? 'status' : undefined}>
@@ -268,12 +462,7 @@ export function ConfirmDialog({
         <Button type="button" tone="quiet" data-safe-action disabled={busy} onClick={onClose}>
           Quay lại
         </Button>
-        <Button
-          type="button"
-          tone={danger ? 'danger' : 'primary'}
-          disabled={busy}
-          onClick={onConfirm}
-        >
+        <Button type="button" tone={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
           {busy ? 'Đang xử lý…' : confirmLabel}
         </Button>
       </div>

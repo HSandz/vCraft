@@ -1,9 +1,15 @@
 import { useState } from 'react';
-import { Button } from '../../components/ui';
+import { Button, ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { accountStatuses } from '../artisans/admin';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
@@ -24,11 +30,56 @@ function Accounts() {
   const search = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
   const role = params.get('vai-tro') ?? '';
+  const [roleDraft, setRoleDraft] = useSyncedState(role);
   const filters = new URLSearchParams({ page: String(page) });
   if (search) filters.set('q', search);
   if (status) filters.set('status', status);
   if (role) filters.set('role', role);
   const query = useWorkspaceQuery<Page<User>>(`${endpoint}?${filters}`);
+  const chips = [
+    ...(search
+      ? [
+          {
+            key: 'q',
+            label: `Từ khóa: ${search}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tim');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${accountStatuses[status as keyof typeof accountStatuses] ?? status}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('trang-thai');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(role
+      ? [
+          {
+            key: 'role',
+            label: `Vai trò: ${roleLabel[role as keyof typeof roleLabel] ?? role}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('vai-tro');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace title="Quản lý tài khoản">
       <section className={styles.panel}>
@@ -37,6 +88,8 @@ function Accounts() {
           search={search}
           statuses={accountStatuses}
           initialStatus={status}
+          chips={chips}
+          onClear={() => setParams(new URLSearchParams())}
           onFilter={(data) => {
             const next = new URLSearchParams();
             if (data.get('q')) next.set('tim', String(data.get('q')).trim());
@@ -45,7 +98,13 @@ function Accounts() {
             setParams(next);
           }}
         >
-          <Control name="role" label="Vai trò" as="select" defaultValue={role}>
+          <Control
+            name="role"
+            label="Vai trò"
+            as="select"
+            value={roleDraft}
+            onChange={(event) => setRoleDraft(event.target.value)}
+          >
             <option value="">Tất cả vai trò</option>
             <option value="buyer">Khách mua</option>
             <option value="artisan">Nhà vườn</option>
@@ -58,35 +117,44 @@ function Accounts() {
           next="Đổi từ khóa, trạng thái hoặc vai trò để tìm lại."
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((user) => (
-                <li key={user.id}>
-                  <h3>{user.fullName}</h3>
-                  <p>
-                    {user.email} · {roleLabel[user.role]} ·{' '}
-                    <strong>{accountStatuses[user.status]}</strong>
-                  </p>
-                  {user.statusReason && <p>{user.statusReason}</p>}
-                  <details>
-                    <summary>Thao tác với tài khoản {user.fullName}</summary>
-                    {user.status === 'active' && (
-                      <Command
-                        endpoint={`${endpoint}/${user.id}/suspend`}
-                        label="Khóa tài khoản"
-                        reason="required"
-                        danger
-                        confirm="Người dùng bị đăng xuất và không đăng nhập được cho tới khi bạn mở khóa."
-                      />
-                    )}
-                    {user.status === 'suspended' && (
-                      <Command
-                        endpoint={`${endpoint}/${user.id}/unsuspend`}
-                        label="Mở khóa tài khoản"
-                      />
-                    )}
-                    <ResetPassword id={user.id} />
-                  </details>
-                </li>
+                <ListRow
+                  key={user.id}
+                  title={user.fullName}
+                  meta={
+                    <>
+                      {user.email} · {roleLabel[user.role]}
+                    </>
+                  }
+                  statuses={
+                    <StatusPill status={user.status} label={accountStatuses[user.status]} />
+                  }
+                  note={
+                    <>
+                      {user.statusReason && <p>{user.statusReason}</p>}
+                      <details className={styles.fold}>
+                        <summary>Thao tác với tài khoản {user.fullName}</summary>
+                        {user.status === 'active' && (
+                          <Command
+                            endpoint={`${endpoint}/${user.id}/suspend`}
+                            label="Khóa tài khoản"
+                            reason="required"
+                            danger
+                            confirm="Người dùng bị đăng xuất và không đăng nhập được cho tới khi bạn mở khóa."
+                          />
+                        )}
+                        {user.status === 'suspended' && (
+                          <Command
+                            endpoint={`${endpoint}/${user.id}/unsuspend`}
+                            label="Mở khóa tài khoản"
+                          />
+                        )}
+                        <ResetPassword id={user.id} />
+                      </details>
+                    </>
+                  }
+                />
               ))}
             </ul>
           )}

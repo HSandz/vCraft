@@ -156,3 +156,8 @@ Giá tham khảo theo **loài hoa**, không theo dạng bán. [village.ts](../..
 ## Lịch mùa và ảnh sản phẩm (TK-39, P-1 và P-5)
 
 Chọn tháng bằng dải 12 ô hoặc phím mũi tên. [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx) dùng `seasonCalendar` để phân nhóm mùa và dùng số sản phẩm từ `categories` của cùng phản hồi `GET /api/home`. Ô loài mở danh mục qua `/hoa?loai=`. Sản phẩm nổi bật dùng ảnh bìa từ API. Ảnh tay người trồng nằm đầu cột, cùng hàng tiêu đề “Người giữ mùa hoa”.
+
+## Vòng 10: đồng bộ danh sách sản phẩm và phân loại quản trị (22/11/2026)
+
+Danh sách sản phẩm của nhà vườn ([catalog/manage.tsx](../../apps/web/src/features/catalog/manage.tsx)) và màn hình phân loại hoa của BQL ([admin-categories.tsx](../../apps/web/src/features/catalog/admin-categories.tsx)) dùng `ListRow`, `StatusPill`, `Notice` và bộ lọc tự áp dụng kèm chip + `Xóa bộ lọc` ([workspace.md](workspace.md)).
+

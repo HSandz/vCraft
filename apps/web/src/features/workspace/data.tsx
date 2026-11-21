@@ -1,11 +1,18 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
+import { Icon } from '../../components/icons';
+import { Button } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { useSession } from '../auth/api';
-import { Button } from '../../components/ui';
 import { Control } from './forms';
 import styles from './workspace.module.css';
+
+export interface FilterChip {
+  key: string;
+  label: string;
+  onRemove: () => void;
+}
 
 export function useWorkspaceQuery<T>(path: string, enabled = true) {
   const userId = useSession().data?.user?.id;
@@ -23,43 +30,132 @@ export function useListParams() {
   return { params, setParams, page };
 }
 
+/** Đồng bộ trạng thái điều khiển lọc cục bộ với tham số URL (cập nhật ngay khi đổi, tự đặt lại khi xóa lọc). */
+export function useSyncedState<T>(incoming: T): [T, (next: T) => void] {
+  const [prev, setPrev] = useState(incoming);
+  const [value, setValue] = useState(incoming);
+  if (incoming !== prev) {
+    setPrev(incoming);
+    setValue(incoming);
+  }
+  return [value, setValue];
+}
+
 export function ListFilters({
   children,
   search,
   statuses,
   initialStatus,
   onFilter,
+  chips,
+  onClear,
 }: {
   children?: ReactNode;
   search?: string;
   statuses?: Record<string, string>;
   initialStatus?: string;
   onFilter: (values: FormData) => void;
+  chips?: FilterChip[];
+  onClear?: () => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+  const [draftSearch, setDraftSearch] = useSyncedState(search ?? '');
+  const [draftStatus, setDraftStatus] = useSyncedState(initialStatus ?? '');
+
+  useEffect(
+    () => () => {
+      if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
+    },
+    [],
+  );
+
+  const flush = () => {
+    if (timerRef.current !== undefined) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+    }
+    if (!formRef.current) return;
+    onFilter(new FormData(formRef.current));
+  };
+
+  const handleFormChange = (event: FormEvent<HTMLFormElement>) => {
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement &&
+      (target.type === 'search' || target.type === 'text')
+    ) {
+      setDraftSearch(target.value);
+      if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(flush, 300);
+      return;
+    }
+    flush();
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    flush();
+  };
+
   return (
-    <form
-      className={styles.filters}
-      onSubmit={(event) => {
-        event.preventDefault();
-        onFilter(new FormData(event.currentTarget));
-      }}
-    >
-      {search !== undefined && (
-        <Control type="search" name="q" label="Tìm kiếm" defaultValue={search} maxLength={80} />
-      )}
-      {statuses && (
-        <Control name="status" label="Trạng thái" as="select" defaultValue={initialStatus}>
-          <option value="">Tất cả trạng thái</option>
-          {Object.entries(statuses).map(([value, label]) => (
-            <option value={value} key={value}>
-              {label}
-            </option>
+    <search aria-label="Bộ lọc danh sách">
+      <form
+        ref={formRef}
+        className={styles.filters}
+        onChange={handleFormChange}
+        onSubmit={handleSubmit}
+      >
+        {search !== undefined && (
+          <Control
+            type="search"
+            name="q"
+            label="Tìm kiếm"
+            value={draftSearch}
+            onChange={(event) => setDraftSearch(event.target.value)}
+            maxLength={80}
+          />
+        )}
+        {statuses && (
+          <Control
+            name="status"
+            label="Trạng thái"
+            as="select"
+            value={draftStatus}
+            onChange={(event) => setDraftStatus(event.target.value)}
+          >
+            <option value="">Tất cả trạng thái</option>
+            {Object.entries(statuses).map(([value, label]) => (
+              <option value={value} key={value}>
+                {label}
+              </option>
+            ))}
+          </Control>
+        )}
+        {children}
+      </form>
+      {chips && chips.length > 0 && (
+        <div className={styles.filterChips} aria-label="Bộ lọc đang bật">
+          {chips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              className={styles.filterChip}
+              onClick={chip.onRemove}
+            >
+              <span className={styles.srOnly}>Bỏ lọc </span>
+              <span>{chip.label}</span>
+              <Icon name="x" />
+            </button>
           ))}
-        </Control>
+          {onClear && (
+            <Button type="button" tone="quiet" onClick={onClear}>
+              Xóa bộ lọc
+            </Button>
+          )}
+        </div>
       )}
-      {children}
-      <Button tone="secondary">Áp dụng bộ lọc</Button>
-    </form>
+    </search>
   );
 }
 

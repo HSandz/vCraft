@@ -1,4 +1,4 @@
-import { Button } from '../../components/ui';
+import { Button, ListRow } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Category } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -33,23 +33,28 @@ function Categories() {
           next="Thêm phân loại để nhà vườn sử dụng khi khai báo sản phẩm."
         >
           {(items) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((item) => (
-                <li key={item.id}>
-                  <h3>{item.name}</h3>
-                  <p>{item.productCount} sản phẩm công khai</p>
-                  <details>
-                    <summary>Đổi tên {item.name}</summary>
-                    <CategoryForm category={item} />
-                  </details>
-                  <Command
-                    endpoint={`${endpoint}/${item.id}`}
-                    method="DELETE"
-                    label="Xóa phân loại"
-                    danger
-                    confirm="Phân loại bị xóa và không khôi phục được."
-                  />
-                </li>
+                <ListRow
+                  key={item.id}
+                  title={item.name}
+                  right={<span>{item.productCount} sản phẩm công khai</span>}
+                  note={
+                    <>
+                      <details className={styles.fold}>
+                        <summary>Đổi tên {item.name}</summary>
+                        <CategoryForm category={item} />
+                      </details>
+                      <Command
+                        endpoint={`${endpoint}/${item.id}`}
+                        method="DELETE"
+                        label="Xóa phân loại"
+                        danger
+                        confirm="Phân loại bị xóa và không khôi phục được."
+                      />
+                    </>
+                  }
+                />
               ))}
             </ul>
           )}
@@ -79,7 +84,7 @@ function CategoryForm({ category }: { category?: Category }) {
         defaultValue={category?.name}
       />
       <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu phân loại.' : undefined} />
-      <Button disabled={write.isPending}>
+      <Button busy={write.isPending}>
         {write.isPending ? 'Đang lưu…' : category ? 'Lưu tên phân loại' : 'Thêm phân loại'}
       </Button>
     </form>

@@ -99,3 +99,8 @@ Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật see
 ## Khối tin cần biết (P-6)
 
 “Cần biết tuần này” thẳng với lề danh sách tin. Trên trang chủ, lỗi tải tin có nút “Thử lại”, còn khi API trả danh sách rỗng thì hiển thị thông báo chưa có tin. [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx)
+
+## Vòng 10: quản lý tin BQL và khử trùng lặp trên tổng quan nhà vườn (22/11/2026)
+
+Màn hình quản lý tin của BQL ([community/admin.tsx](../../apps/web/src/features/community/admin.tsx)) dùng `ListRow`, `StatusPill` và bộ lọc tự áp dụng đồng bộ URL qua `useSyncedState` kèm chip + `Xóa bộ lọc`. Trên tổng quan nhà vườn ([artisan-todo.tsx](../../apps/web/src/features/workspace/artisan-todo.tsx)), khối `Tin ghim & lịch điện, nước` loại bỏ các bản tin đã xuất hiện ở cột `Tin ghim` khỏi cột `Lịch cúp điện, nước` để không lặp nội dung (kiểm E2E tại [round10.spec.ts](../../tests/e2e/round10.spec.ts)).
+

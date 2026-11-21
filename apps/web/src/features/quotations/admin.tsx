@@ -1,11 +1,18 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router';
-import { ActionLink, Button, Empty } from '../../components/ui';
+import { useParams } from 'react-router';
+import { Checkbox } from '../../components/controls';
+import { ActionLink, Button, Empty, ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
@@ -41,16 +48,49 @@ function CoordinationList() {
   const { params, setParams, page } = useListParams();
   const search = params.get('tim') ?? '';
   const all = params.get('tat-ca') === '1';
+  const [allChecked, setAllChecked] = useSyncedState(all);
   const filter = new URLSearchParams({ page: String(page) });
   if (search) filter.set('q', search);
   if (!all) filter.set('coordination', '1');
   const query = useWorkspaceQuery<Page<RequestSummary>>(`${adminRequests}?${filter}`);
+  const chips = [
+    ...(search
+      ? [
+          {
+            key: 'q',
+            label: `Từ khóa: ${search}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tim');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+    ...(all
+      ? [
+          {
+            key: 'all',
+            label: 'Mọi yêu cầu đã gửi',
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tat-ca');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace title="Điều phối yêu cầu báo giá">
       <section className={styles.panel}>
         <h2>{all ? 'Tất cả yêu cầu đã gửi' : 'Yêu cầu cần điều phối'}</h2>
         <ListFilters
           search={search}
+          chips={chips}
+          onClear={() => setParams(new URLSearchParams())}
           onFilter={(data) => {
             const next = new URLSearchParams();
             if (data.get('q')) next.set('tim', String(data.get('q')).trim());
@@ -58,9 +98,13 @@ function CoordinationList() {
             setParams(next);
           }}
         >
-          <label className={styles.check}>
-            <input type="checkbox" name="all" defaultChecked={all} /> Xem mọi yêu cầu đã gửi
-          </label>
+          <Checkbox
+            name="all"
+            value="1"
+            label="Xem mọi yêu cầu đã gửi"
+            checked={allChecked}
+            onChange={(event) => setAllChecked(event.target.checked)}
+          />
         </ListFilters>
         <QueryContent
           query={query}
@@ -69,18 +113,27 @@ function CoordinationList() {
           next="Đổi từ khóa hoặc chọn xem mọi yêu cầu đã gửi."
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={styles.rowList}>
               {items.map((item) => (
-                <li key={item.id}>
-                  <Link to={`${route}/${item.id}`}>{item.title}</Link>
-                  <p>
-                    {item.code} · {item.quantity?.toLocaleString('vi-VN')}{' '}
-                    {unitName[item.unit ?? '']} · Cần giao {date(item.neededOn)}
-                  </p>
-                  <p>
-                    {requestStages[item.status]} · {item.liveBids} chào giá còn hiệu lực
-                  </p>
-                </li>
+                <ListRow
+                  key={item.id}
+                  to={`${route}/${item.id}`}
+                  title={item.title || 'Yêu cầu chưa đặt tên'}
+                  meta={
+                    <>
+                      {item.code} · {item.quantity?.toLocaleString('vi-VN')}{' '}
+                      {unitName[item.unit ?? '']} · {item.liveBids} chào giá còn hiệu lực
+                    </>
+                  }
+                  statuses={<StatusPill status={item.status} label={requestStages[item.status]} />}
+                  right={
+                    <span>
+                      <strong>Cần giao</strong>
+                      <br />
+                      {date(item.neededOn)}
+                    </span>
+                  }
+                />
               ))}
             </ul>
           )}

@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
-import { apiFetch } from '../../lib/api';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiFetch, ApiError } from '../../lib/api';
 
-interface Notification {
+export interface NotificationItem {
   id: string;
+  type?: string;
   title: string;
   body: string | null;
   link: string | null;
@@ -10,14 +11,54 @@ interface Notification {
   createdAt: string;
 }
 
-export const notificationsKey = ['notifications'];
+export interface NotificationPage {
+  unread: number;
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+  items: NotificationItem[];
+}
+
+export const notificationsKey = ['notifications'] as const;
+
 export function useNotifications(userId?: string) {
   return useQuery({
-    queryKey: [...notificationsKey, userId],
+    queryKey: [...notificationsKey, 'summary', userId],
     queryFn: ({ signal }) =>
-      apiFetch<{ items: Notification[]; unread: number }>('/api/notifications', { signal }),
+      apiFetch<NotificationPage>('/api/notifications?page=1&pageSize=1', { signal }),
     enabled: Boolean(userId),
     staleTime: 20_000,
-    refetchInterval: 60_000,
+  });
+}
+
+export function useNotificationFeed(userId?: string, unreadOnly = false) {
+  return useInfiniteQuery({
+    queryKey: [...notificationsKey, 'feed', userId, unreadOnly ? 'unread' : 'all'],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) =>
+      apiFetch<NotificationPage>(
+        `/api/notifications?page=${pageParam}&pageSize=20${unreadOnly ? '&unread=1' : ''}`,
+        { signal },
+      ),
+    getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
+    enabled: Boolean(userId),
+    staleTime: 20_000,
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: notificationsKey });
+  return useMutation({
+    mutationFn: (id: string | null) =>
+      apiFetch('/api/notifications/read', {
+        method: 'POST',
+        body: JSON.stringify(id ? { ids: [id] } : {}),
+      }),
+    onSuccess: refresh,
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) return refresh();
+    },
   });
 }
