@@ -161,6 +161,18 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./features/auth/pages')).AuthPage }),
       })),
       {
+        path: 'quen-mat-khau',
+        lazy: async () => ({
+          Component: (await import('./features/auth/password-reset')).ForgotPasswordPage,
+        }),
+      },
+      {
+        path: 'dat-lai-mat-khau',
+        lazy: async () => ({
+          Component: (await import('./features/auth/password-reset')).ResetPasswordPage,
+        }),
+      },
+      {
         path: 'tai-khoan',
         lazy: async () => ({ Component: (await import('./features/auth/pages')).AccountPage }),
       },
@@ -264,6 +276,18 @@ export const router = createBrowserRouter([
         path,
         lazy: async () => ({ Component: (await import('./features/orders/admin'))[page] }),
       })),
+      {
+        path: 'quan-tri/diem-chung',
+        lazy: async () => ({
+          Component: (await import('./features/village-map/admin')).AdminLandmarksPage,
+        }),
+      },
+      {
+        path: 'quan-tri/phan-anh',
+        lazy: async () => ({
+          Component: (await import('./features/orders/complaints')).AdminComplaintsPage,
+        }),
+      },
       {
         path: 'quan-tri/tai-khoan',
         lazy: async () => ({

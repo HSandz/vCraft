@@ -4,15 +4,19 @@ import {
   IsArray,
   IsBoolean,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   Max,
   MaxLength,
+  Length,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EmptyToNull, IsDay, Trim } from '../../common/dto.js';
+import { LANDMARK_KINDS } from './landmark.entity.js';
+import type { LandmarkKind } from './landmark.entity.js';
 
 export const VISIT_ACTIVITIES = [
   'tham-quan-vuon',
@@ -84,4 +88,63 @@ export class VisitDto {
   @IsOptional()
   @IsDay({ message: 'Ngày mở lại không hợp lệ.' })
   reopenOn?: string | null;
+}
+
+/** Điểm chung của làng (QT-BD-10). Tọa độ cùng quy tắc với vị trí vườn (QT-BD-02). */
+export class LandmarkDto {
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập tên điểm.' })
+  @Length(2, 120, { message: 'Tên điểm từ 2 đến 120 ký tự.' })
+  name!: string;
+
+  @IsIn(LANDMARK_KINDS, { message: 'Loại điểm không hợp lệ.' })
+  kind!: LandmarkKind;
+
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập mô tả ngắn.' })
+  @Length(5, 500, { message: 'Mô tả từ 5 đến 500 ký tự.' })
+  description!: string;
+
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Vĩ độ phải là số.' })
+  @Min(-90, { message: 'Vĩ độ nằm trong khoảng −90 đến 90.' })
+  @Max(90, { message: 'Vĩ độ nằm trong khoảng −90 đến 90.' })
+  lat!: number;
+
+  @Type(() => Number)
+  @IsNumber({}, { message: 'Kinh độ phải là số.' })
+  @Min(-180, { message: 'Kinh độ nằm trong khoảng −180 đến 180.' })
+  @Max(180, { message: 'Kinh độ nằm trong khoảng −180 đến 180.' })
+  lng!: number;
+
+  /** Xác nhận lại khi vị trí nằm ngoài khu vực làng hoa (QT-BD-02). */
+  @IsOptional()
+  @IsBoolean()
+  confirmOutside?: boolean;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(200, { message: 'Giờ hoạt động tối đa 200 ký tự.' })
+  hours?: string | null;
+}
+
+export class UpdateLandmarkDto extends LandmarkDto {
+  /** BQL đã kiểm chứng điểm minh họa với thực tế: bỏ nhãn "dữ liệu minh họa" (QĐ-15). */
+  @IsOptional()
+  @IsBoolean()
+  verified?: boolean;
+
+  @Type(() => Number)
+  @IsInt({ message: 'Thiếu phiên bản.' })
+  @Min(1)
+  version!: number;
+}
+
+export class LandmarkVersionDto {
+  @Type(() => Number)
+  @IsInt({ message: 'Thiếu phiên bản.' })
+  @Min(1)
+  version!: number;
 }

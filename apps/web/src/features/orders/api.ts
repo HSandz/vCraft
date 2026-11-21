@@ -13,6 +13,93 @@ export const allocationStatuses: Record<string, string> = {
   delivered: 'Đã giao',
   cancelled: 'Đã hủy',
 };
+/** Phản ánh của khách mua về một phần phân bổ (QT-PB-17); chỉ khách mua và BQL nhận được. */
+export interface Complaint {
+  id: string;
+  orderId: string;
+  allocationId: string;
+  content: string;
+  status: 'open' | 'closed';
+  version: number;
+  reply: string | null;
+  createdAt: string;
+  closedAt: string | null;
+}
+export interface AdminComplaint extends Complaint {
+  orderCode: string;
+  orderTitle: string;
+  unit: string | null;
+  buyerName: string;
+  buyerPhone: string;
+  artisanName: string;
+  allocationQuantity: number;
+  allocationStatus: string | null;
+}
+/** Đề nghị điều phối lại (QT-PB-18): Chờ xác nhận → Đã áp dụng, Bị từ chối, Đã rút hoặc Hết hiệu lực. */
+export const reallocationStatuses: Record<string, string> = {
+  pending: 'Chờ xác nhận',
+  applied: 'Đã áp dụng',
+  declined: 'Bị từ chối',
+  withdrawn: 'Đã rút',
+  expired: 'Hết hiệu lực',
+};
+/** Dạng khách mua và BQL thấy; nhà vườn nhận dùng {@link ReallocationForReceiver}. */
+export interface Reallocation {
+  id: string;
+  orderId: string;
+  status: 'pending' | 'applied' | 'declined' | 'withdrawn' | 'expired';
+  version: number;
+  quantity: number;
+  /** Đơn giá của phần mới, lấy từ chào giá của nhà vườn nhận. */
+  unitPrice: number;
+  committedOn: string;
+  unit: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  receiverConfirmedAt: string | null;
+  buyerConfirmedAt: string | null;
+  sourceAllocationId: string;
+  source: { slug: string; name: string } | null;
+  receiver: { slug: string; name: string } | null;
+  reason: string;
+  buyerRequired: boolean;
+  valueDelta: number;
+  declinedBy: 'receiver' | 'buyer' | null;
+  declineReason: string | null;
+  expiredReason: string | null;
+  appliedAllocationId: string | null;
+}
+/** Nhà vườn nhận chỉ thấy phần của mình: không có nhà vườn nguồn, lý do hay chênh lệch giá trị. */
+export interface ReallocationForReceiver {
+  id: string;
+  orderId: string;
+  status: Reallocation['status'];
+  version: number;
+  quantity: number;
+  unitPrice: number;
+  committedOn: string;
+  unit: string | null;
+  requestCode: string;
+  requestTitle: string;
+  createdAt: string;
+}
+export interface ReallocationCandidates {
+  allocationId: string;
+  quantity: number;
+  unitPrice: number;
+  eligible: boolean;
+  reason: string | null;
+  items: {
+    bidId: string;
+    artisan: { slug: string; name: string };
+    unitPrice: number;
+    deliverableOn: string;
+    validUntil: string;
+    bidQuantity: number;
+    held: number;
+    maxQuantity: number;
+  }[];
+}
 export interface BatchLink {
   id: string;
   code: string;
@@ -35,6 +122,8 @@ export interface Allocation {
   shortfallReason: string | null;
   cancelReason: string | null;
   receivedAt: string | null;
+  /** Không có ở phản hồi cho nhà vườn. */
+  complaints?: Complaint[];
   notes: { id: string; note: string; at: string }[];
   batches: BatchLink[];
 }
@@ -51,6 +140,8 @@ export interface OrderSummary {
   partsDelivered: number;
   late: boolean;
   totalValue?: number;
+  /** Khách mua: có đề nghị điều phối lại đang chờ chính khách xác nhận. */
+  awaitingBuyer?: boolean;
 }
 export interface OrderDetail {
   id: string;
@@ -68,9 +159,12 @@ export interface OrderDetail {
   cancelReason: string | null;
   buyer: { name: string; email: string; phone: string; organization: string | null };
   allocations: Allocation[];
+  /** Chỉ khách mua và BQL nhận được (QT-PB-18). */
+  reallocations?: Reallocation[];
   totalValue?: number;
   partsTotal?: number;
   partsDelivered?: number;
   deliveredQty?: number;
-  shortfallQty?: number;
+  /** Số lượng thiếu: phần bị hủy cộng phần giao thiếu (QT-PB-12). */
+  missingQty?: number;
 }

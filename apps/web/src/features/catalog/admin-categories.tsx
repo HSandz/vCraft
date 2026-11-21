@@ -47,6 +47,7 @@ function Categories() {
                     method="DELETE"
                     label="Xóa phân loại"
                     danger
+                    confirm="Phân loại bị xóa và không khôi phục được."
                   />
                 </li>
               ))}

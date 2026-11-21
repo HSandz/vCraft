@@ -215,6 +215,12 @@ export class BidDto {
   version?: number;
 }
 
+/** Hạn nhận chào giá mới khi gia hạn (QT-BG-20): thời điểm ISO 8601 bắt buộc. */
+export class ExtendBiddingDto {
+  @IsISO8601({ strict: true }, { message: 'Hạn nhận chào giá không hợp lệ.' })
+  bidDeadline!: string;
+}
+
 export class DeclineDto {
   @EmptyToNull()
   @Trim()
@@ -250,6 +256,11 @@ export class RequestListQuery {
   @IsOptional()
   @IsIn(['1'])
   coordination?: string;
+
+  /** Chỉ các yêu cầu đang đến lượt khách mua quyết định (khách mua). */
+  @IsOptional()
+  @IsIn(['1'])
+  turn?: string;
 
   @IsOptional()
   @Trim()

@@ -15,6 +15,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { HealthController } from './infrastructure/health.controller.js';
 import { CommonModule } from './common/common.module.js';
 import type { Clock } from './common/clock.js';
+import type { MailTransport } from './modules/auth/mailer.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { AuthGuard } from './modules/auth/auth.guard.js';
 import { MediaModule } from './modules/media/media.module.js';
@@ -30,6 +31,8 @@ import { CommunityModule } from './modules/community/community.module.js';
 export interface AppOptions {
   /** Đồng hồ thay thế, dùng trong kiểm thử trạng thái phụ thuộc thời gian (KT-08). */
   clock?: Clock;
+  /** Bộ gửi thư thay thế, dùng trong kiểm thử để đọc thư đặt lại mật khẩu mà không cần máy chủ SMTP. */
+  mailTransport?: MailTransport;
 }
 
 @Module({})
@@ -40,7 +43,7 @@ class AppModule {
       imports: [
         TypeOrmModule.forRoot({ ...databaseOptions(config.databaseUrl), retryAttempts: 1 }),
         TypeOrmModule.forFeature([ApplicationMetadata]),
-        CommonModule.register(config, options.clock),
+        CommonModule.register(config, options.clock, options.mailTransport),
         AuthModule,
         MediaModule,
         NotificationsModule,
@@ -64,6 +67,10 @@ export async function createApp(config: AppConfig, options: AppOptions = {}) {
     logger: config.nodeEnv === 'test' ? false : ['log', 'warn', 'error'],
   });
   app.setGlobalPrefix('api');
+  // Phía sau proxy (Render, Cloudflare) `req.ip` chỉ đúng khi biết số lớp proxy tin cậy; không đoán mặc định.
+  if (config.trustProxyHops > 0) {
+    app.getHttpAdapter().getInstance().set('trust proxy', config.trustProxyHops);
+  }
   // CSP mặc định của Helmet, chỉ mở thêm nguồn ảnh nền bản đồ OpenStreetMap (MAP-01).
   app.use(
     helmet({

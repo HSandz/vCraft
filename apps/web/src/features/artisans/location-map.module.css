@@ -1,0 +1,83 @@
+.picker {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+.frame {
+  position: relative;
+  isolation: isolate;
+}
+.map {
+  block-size: clamp(18rem, 55svh, 26rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--line);
+  font-family: inherit;
+  cursor: crosshair;
+}
+.map:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.map :global(.leaflet-popup-content-wrapper),
+.map :global(.leaflet-popup-tip) {
+  color: var(--ink);
+  background: var(--paper);
+}
+/* Dấu thập ở giữa: điểm Enter hoặc nút "Đặt ghim ở giữa bản đồ" sẽ chọn. */
+.crosshair {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: 20px;
+  block-size: 20px;
+  translate: -50% -50%;
+  pointer-events: none;
+  z-index: 1000;
+  background:
+    linear-gradient(var(--dusk), var(--dusk)) center / 2px 100% no-repeat,
+    linear-gradient(var(--dusk), var(--dusk)) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 1px var(--paper)) drop-shadow(0 0 1px var(--paper));
+  opacity: 0.7;
+}
+.pinHost {
+  background: none;
+  border: 0;
+}
+.pin {
+  inline-size: 36px;
+  block-size: 44px;
+  fill: var(--night);
+  stroke: var(--paper);
+  stroke-width: 2;
+  filter: drop-shadow(0 2px 3px rgb(34 26 56 / 0.4));
+}
+.pin circle {
+  fill: var(--lamp);
+  stroke: none;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.chosen {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.picker > small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.tileError {
+  padding: 0.5rem 0.75rem;
+  font-size: var(--text-sm);
+  background: color-mix(in srgb, var(--lamp) 40%, var(--paper));
+  border-radius: var(--radius-control);
+}
+.tileError p {
+  margin: 0;
+}

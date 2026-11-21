@@ -1,3 +1,4 @@
+import { lotNameParts } from '../../apps/web/src/features/traceability/lot-name';
 import { expect, test } from '@playwright/test';
 
 // Dữ liệu nghiệp vụ lấy từ API thật; chỉ chặn mạng trong các ca kiểm thử lỗi có chủ đích.
@@ -54,11 +55,13 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await page.getByRole('link', { name: 'Xem trên bản đồ' }).click();
   await expect(page.locator('.leaflet-popup-content')).toContainText(detail.artisan.name);
   const mapData = await (await request.get('/api/map/artisans')).json();
-  await expect(page.locator('.leaflet-marker-icon')).toHaveCount(mapData.items.length);
+  // Điểm chung của làng (QT-BD-10) có ghim riêng; phép đếm này chỉ đếm ghim nhà vườn như trước.
+  const gardenPins = page.locator('.leaflet-marker-icon:not(.landmark-marker)');
+  await expect(gardenPins).toHaveCount(mapData.items.length);
   await page.getByLabel('Chỉ hiện vườn đang mở cửa').check();
   await expect(page).toHaveURL(/dang-mo=1/);
   const open = mapData.items.filter((p: { visit: { state: string } }) => p.visit.state === 'open');
-  await expect(page.locator('.leaflet-marker-icon')).toHaveCount(open.length);
+  await expect(gardenPins).toHaveCount(open.length);
   if (!open.length)
     await expect(page.getByRole('heading', { name: 'Chưa có vườn đang mở cửa' })).toBeVisible();
   await page.getByLabel('Chỉ hiện vườn đang mở cửa').uncheck();
@@ -117,17 +120,19 @@ test('KB-02 phần đọc: đổi lô giữ nhật ký riêng và URL QR mở tr
   const latestA = traceA.milestones.at(-1)?.description;
   const latestB = traceB.milestones.at(-1)?.description;
   if (latestB) await expect(panel).toContainText(latestB);
-  if (latestA && latestB !== latestA) await expect(panel).not.toContainText(latestA);
+  // Dữ liệu demo có thể dùng chung một mô tả mốc ở hai lô; chỉ đòi lô A không rò sang lô B khi B không có mô tả đó.
+  const shownB = traceB.milestones.slice(-3).map((m: { description: string }) => m.description);
+  if (latestA && !shownB.includes(latestA)) await expect(panel).not.toContainText(latestA);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentId);
   await page.getByRole('link', { name: 'Xem trọn câu chuyện lứa này' }).click();
   await expect(page).toHaveURL(`/lo/${second.code}`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceB.name);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(lotNameParts(traceB.name).title);
   await expect(page.locator('main')).toContainText(traceB.story);
   await expect(page.locator('ol li')).toHaveCount(traceB.milestones.length);
   await page.reload();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceB.name);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(lotNameParts(traceB.name).title);
   await page.goto(`/lo/${first.code}`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(traceA.name);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(lotNameParts(traceA.name).title);
 });
 
 test('lọc, phân trang và nút lùi không tải lại tài liệu; danh sách không tải bản large', async ({

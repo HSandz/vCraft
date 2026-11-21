@@ -1,10 +1,12 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Checkbox } from '../../components/controls';
 import { ActionLink, Empty } from '../../components/ui';
-import { date, money, unitName } from '../../lib/format';
+import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
+import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
-import { Command } from '../workspace/forms';
+import { Command, Control } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import {
@@ -17,6 +19,7 @@ import {
   type RequestSummary,
 } from './api';
 import { DraftEditor, NewDraft } from './draft';
+import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
 
 export function BuyerRequestsPage() {
   return (
@@ -30,9 +33,11 @@ function RequestList() {
   const { params, setParams, page } = useListParams();
   const q = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
+  const turn = params.get('den-luot') === '1';
   const filters = new URLSearchParams({ page: String(page) });
   if (q) filters.set('q', q);
   if (status) filters.set('status', status);
+  if (turn) filters.set('turn', '1');
   const query = useWorkspaceQuery<Page<RequestSummary>>(`${quotePath}?${filters}`);
   return (
     <Workspace
@@ -41,7 +46,7 @@ function RequestList() {
     >
       <section className={styles.panel} aria-label="Yêu cầu báo giá của tôi">
         <ListFilters
-          key={q + status}
+          key={q + status + turn}
           search={q}
           statuses={requestStages}
           initialStatus={status}
@@ -51,9 +56,12 @@ function RequestList() {
             const state = String(values.get('status') ?? '');
             if (search) next.set('tim', search);
             if (state) next.set('trang-thai', state);
+            if (values.get('turn') === '1') next.set('den-luot', '1');
             setParams(next);
           }}
-        />
+        >
+          <Checkbox name="turn" value="1" label="Chỉ yêu cầu đến lượt bạn" defaultChecked={turn} />
+        </ListFilters>
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}
@@ -67,6 +75,11 @@ function RequestList() {
                   <Link to={`${buyerRequests}/${request.id}`}>
                     {request.title || 'Yêu cầu chưa đặt tên'}
                   </Link>
+                  {request.nextStep?.actor === 'buyer' && (
+                    <span className={styles.turn} title={request.nextStep.text}>
+                      Đến lượt bạn
+                    </span>
+                  )}
                   <p className={styles.meta}>
                     {request.code} · {request.category || 'Chưa chọn loại hoa'}
                   </p>
@@ -77,6 +90,19 @@ function RequestList() {
                       : ''}
                     {request.liveBids ? ` · ${request.liveBids} chào giá` : ''}
                   </p>
+                  {(request.neededOn || (request.phase === 'receiving' && request.bidDeadline)) && (
+                    <p className={styles.meta}>
+                      {[
+                        request.neededOn && `Cần giao ${date(request.neededOn)}`,
+                        // Hạn chỉ có nghĩa khi yêu cầu còn nhận chào giá; sau đó (đã đóng, đã chọn, đã hủy) bỏ đi.
+                        request.phase === 'receiving' &&
+                          request.bidDeadline &&
+                          `Hạn nhận chào giá ${dateTime(request.bidDeadline)}`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -153,7 +179,6 @@ function RequestLoader({ id }: { id: string }) {
 }
 
 export function RequestProgress({ request }: { request: RequestDetail }) {
-  const stages = Object.entries(requestStages).slice(0, 6);
   const actor = { buyer: 'Khách mua', artisan: 'Nhà vườn', admin: 'Ban quản lý' }[
     request.nextStep.actor ?? ''
   ];
@@ -168,20 +193,21 @@ export function RequestProgress({ request }: { request: RequestDetail }) {
         {request.code} · <strong>{requestStages[request.status]}</strong>
         {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
       </p>
-      <ol className={styles.steps}>
-        {stages.map(([key, title], i) => (
-          <li key={key} aria-current={key === request.status ? 'step' : undefined}>
-            {i + 1}. {title}
-          </li>
-        ))}
-      </ol>
+      <RequestSteps
+        status={request.status}
+        stoppedAt={stoppedStep(
+          request.status,
+          request.history,
+          request.bids.length ? 'bidding' : 'sent',
+        )}
+      />
       {actor && (
         <p>
           <strong>Người thực hiện tiếp theo</strong> · {actor}
         </p>
       )}
       <p>{afterBid}</p>
-      {request.cancelReason && <p>{request.cancelReason}</p>}
+      <EndReason status={request.status} reason={request.cancelReason} />
     </section>
   );
 }
@@ -196,19 +222,23 @@ export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
         <dd>{request.categoryName}</dd>
         <dt>Số lượng</dt>
         <dd>
-          {request.quantity?.toLocaleString('vi-VN')} {unitName[request.unit ?? '']}
+          {(request.quantity &&
+            bundleHint(
+              request.quantity,
+              request.unit ?? '',
+              request.referenceProduct?.bundleSize,
+            )) ||
+            `${request.quantity?.toLocaleString('vi-VN')} ${unitName[request.unit ?? '']}`}
         </dd>
         <dt>Ngày cần giao</dt>
         <dd>{date(request.neededOn)}</dd>
         <dt>Hạn nhận chào giá</dt>
         <dd>
-          {request.bidDeadline
-            ? new Intl.DateTimeFormat('vi-VN', {
-                dateStyle: 'short',
-                timeStyle: 'short',
-                timeZone: 'Asia/Ho_Chi_Minh',
-              }).format(new Date(request.bidDeadline))
-            : 'Chưa đặt'}
+          <DeadlineValue
+            deadline={request.bidDeadline}
+            original={request.originalBidDeadline}
+            empty="Chưa đặt"
+          />
         </dd>
         <dt>Nhận hoa</dt>
         <dd>{request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}</dd>
@@ -282,11 +312,41 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
                   Ngày giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
                 </p>
                 {bid.lateDelivery && <p className={styles.danger}>Giao sau ngày khách cần</p>}
+                {bid.expiresBeforeDeadline && (
+                  <p className={styles.danger}>
+                    <strong>Giá hết hiệu lực trước hạn mới</strong> · nhà vườn đã được báo để cập
+                    nhật; bạn vẫn chấp nhận được đến hết ngày hiệu lực của chào giá.
+                  </p>
+                )}
                 {bid.note && <p>{bid.note}</p>}
                 {canDecide && bid.status === 'submitted' && bid.coversRequest && (
                   <Command
                     endpoint={endpoint + '/accept-bid'}
                     label="Chấp nhận chào giá"
+                    confirm={
+                      <>
+                        <p>
+                          Bạn chấp nhận chào giá của{' '}
+                          <strong>{bid.artisan?.name ?? 'nhà vườn'}</strong>:
+                        </p>
+                        <ul>
+                          <li>
+                            Số lượng: {bid.quantity.toLocaleString('vi-VN')}{' '}
+                            {unitName[request.unit ?? '']}
+                          </li>
+                          <li>
+                            Đơn giá: {money(bid.unitPrice)} / {unitName[request.unit ?? '']}
+                          </li>
+                          <li>
+                            Thành tiền: <strong>{money(bid.total)}</strong>
+                          </li>
+                        </ul>
+                        <p>
+                          Chào giá này được chọn và hệ thống tạo đơn hàng với nhà vườn này. Không
+                          hoàn tác được.
+                        </p>
+                      </>
+                    }
                     body={{ bidId: bid.id, bidVersion: bid.version }}
                     after={openOrder}
                   />
@@ -295,11 +355,22 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
             ))}
           </ul>
         )}
+        {['sent', 'bidding'].includes(request.status) && request.phase === 'receiving' && (
+          <ExtendBidding request={request} />
+        )}
         {canDecide && live && request.phase === 'receiving' && (
-          <Command endpoint={endpoint + '/close-bidding'} label="Đóng nhận chào giá" />
+          <Command
+            endpoint={endpoint + '/close-bidding'}
+            label="Đóng nhận chào giá"
+            confirm="Yêu cầu không nhận thêm chào giá mới và không mở lại được."
+          />
         )}
         {canDecide && live && request.scope === 'general' && !request.coordinationRequestedAt && (
-          <Command endpoint={endpoint + '/request-coordination'} label="Nhờ BQL điều phối" />
+          <Command
+            endpoint={endpoint + '/request-coordination'}
+            label="Nhờ BQL điều phối"
+            confirm="Yêu cầu được chuyển cho Ban quản lý lập phương án cung ứng để bạn duyệt. Không rút lại được."
+          />
         )}
       </section>
       {(request.coordinationRequestedAt || request.awaitingPlanId) && (
@@ -308,7 +379,13 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
       <section className={styles.panel}>
         <h2>Thao tác với yêu cầu</h2>
         {['sent', 'bidding'].includes(request.status) && (
-          <Command endpoint={endpoint + '/cancel'} label="Hủy yêu cầu" reason="optional" danger />
+          <Command
+            endpoint={endpoint + '/cancel'}
+            label="Hủy yêu cầu"
+            reason="optional"
+            danger
+            confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các nhà vườn liên quan được báo. Không hoàn tác được."
+          />
         )}
         <Command
           endpoint={endpoint + '/duplicate'}
@@ -320,6 +397,42 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
         />
       </section>
     </>
+  );
+}
+
+/**
+ * QT-BG-20: gia hạn hạn nhận chào giá khi còn "Đang nhận". Ô giờ giới hạn trong khoảng (hạn hiện tại, hết ngày
+ * cần giao]; máy chủ kiểm tra lại cùng quy tắc với lúc tạo yêu cầu và từ chối khi đã hết nhận.
+ */
+function ExtendBidding({ request }: { request: RequestDetail }) {
+  const current = request.bidDeadline;
+  if (!current) return null;
+  const min = dayTimeInVietnam(new Date(Date.parse(current) + 60_000).toISOString());
+  const max = request.neededOn ? `${request.neededOn}T23:59` : undefined;
+  return (
+    <details className={styles.fold}>
+      <summary>Gia hạn nhận chào giá</summary>
+      <Command
+        endpoint={`${quotePath}/${request.id}/extend-bidding`}
+        label="Gia hạn nhận chào giá"
+        extra={(errors) => (
+          <Control
+            type="datetime-local"
+            name="bidDeadline"
+            label="Hạn nhận mới"
+            hint={`Giờ Việt Nam. Hạn hiện tại ${dateTime(current)}; chọn muộn hơn, không quá hết ngày cần giao.`}
+            min={min}
+            max={max}
+            required
+            errors={errors}
+          />
+        )}
+        collect={(values) => ({
+          bidDeadline: new Date(`${String(values.get('bidDeadline'))}:00+07:00`).toISOString(),
+        })}
+        confirm="Hạn nhận chào giá được dời muộn hơn và không rút ngắn lại được. Mọi nhà vườn được mời, kể cả người đã từ chối, được báo hạn mới."
+      />
+    </details>
   );
 }
 
@@ -350,6 +463,36 @@ function BuyerPlans({
                     <Command
                       endpoint={`${quotePath}/${request.id}/accept-plan`}
                       label="Chấp nhận phương án"
+                      confirm={
+                        <>
+                          <p>Bạn chấp nhận phương án cung ứng:</p>
+                          <ul>
+                            <li>
+                              Số nhà vườn:{' '}
+                              {
+                                new Set(plan.lines.map((line) => line.artisan?.slug ?? line.id))
+                                  .size
+                              }
+                            </li>
+                            <li>
+                              Tổng số lượng: {plan.totalQuantity.toLocaleString('vi-VN')}{' '}
+                              {unitName[plan.unit]}
+                            </li>
+                            <li>
+                              {plan.partial
+                                ? `Thiếu ${plan.shortfall.toLocaleString('vi-VN')} ${unitName[plan.unit]} so với yêu cầu`
+                                : 'Đủ số lượng yêu cầu'}
+                            </li>
+                            <li>
+                              Tổng giá trị: <strong>{money(plan.totalValue)}</strong>
+                            </li>
+                          </ul>
+                          <p>
+                            Phương án được chốt: hệ thống tạo đơn hàng và giao phần việc cho các nhà
+                            vườn trong phương án. Không hoàn tác được.
+                          </p>
+                        </>
+                      }
                       confirmText={
                         plan.partial
                           ? `Tôi chấp nhận thiếu ${plan.shortfall.toLocaleString('vi-VN')} ${unitName[plan.unit]}.`
@@ -362,6 +505,7 @@ function BuyerPlans({
                       endpoint={`/api/plans/${plan.id}/reject`}
                       label="Từ chối phương án"
                       reason="required"
+                      confirm="Phương án bị từ chối kèm lý do bạn nhập; Ban quản lý được báo để lập lại."
                       body={{ version: plan.version }}
                     />
                   </>

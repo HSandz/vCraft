@@ -1,3 +1,5 @@
+import { lazy, Suspense, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Button, Empty } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
@@ -9,6 +11,8 @@ import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
+import { getPins } from '../village-map/api';
+import { formatCoordinate } from './location-point';
 import { ownerProfilePath, type OwnerProfile, type VisitSettings } from './manage-api';
 
 export function MyProfilePage() {
@@ -143,6 +147,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
                       method="DELETE"
                       label="Xóa chứng nhận"
                       danger
+                      confirm="Chứng nhận bị xóa khỏi hồ sơ vườn và không khôi phục được."
                     />
                   </li>
                 ))}
@@ -306,6 +311,10 @@ function ProfileForm({ profile, categories }: { profile: OwnerProfile; categorie
   );
 }
 
+const LocationMap = lazy(() => import('./location-map').then((m) => ({ default: m.LocationMap })));
+/** Tâm bản đồ khi vườn chưa có tọa độ và API tâm làng chưa tải được: Tây Tựu (khớp tâm khu vực của API). */
+const FALLBACK_CENTER = { lat: 21.07, lng: 105.73 };
+
 function LocationForm({ profile }: { profile: OwnerProfile }) {
   const write = useWrite((values: FormData) =>
     apiFetch(
@@ -318,6 +327,14 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
     ),
   );
   const input = { errors: write.fields, disabled: write.isPending };
+  // Hai ô nhập và bản đồ dùng chung một nguồn: gõ tay làm ghim di chuyển, bấm bản đồ làm hai ô đổi theo.
+  const [lat, setLat] = useState(profile.public.lat?.toString() ?? '');
+  const [lng, setLng] = useState(profile.public.lng?.toString() ?? '');
+  const center = useQuery({
+    queryKey: ['map', ''],
+    queryFn: ({ signal }) => getPins('', signal),
+    staleTime: 5 * 60_000,
+  });
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
       <div className={styles.grid}>
@@ -330,7 +347,8 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
           min={-90}
           max={90}
           required
-          defaultValue={profile.public.lat}
+          value={lat}
+          onChange={(event) => setLat(event.target.value)}
         />
         <Control
           {...input}
@@ -341,9 +359,21 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
           min={-180}
           max={180}
           required
-          defaultValue={profile.public.lng}
+          value={lng}
+          onChange={(event) => setLng(event.target.value)}
         />
       </div>
+      <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
+        <LocationMap
+          lat={lat}
+          lng={lng}
+          center={center.data?.center ?? FALLBACK_CENTER}
+          onPick={(nextLat, nextLng) => {
+            setLat(formatCoordinate(nextLat));
+            setLng(formatCoordinate(nextLng));
+          }}
+        />
+      </Suspense>
       <label className={styles.check}>
         <input type="checkbox" name="confirmOutside" defaultChecked={profile.public.outsideArea} />{' '}
         Xác nhận vị trí nếu nằm ngoài khu làng hoa

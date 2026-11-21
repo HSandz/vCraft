@@ -11,6 +11,17 @@ export interface ObjectStorageConfig {
 
 config({ path: fileURLToPath(new URL('../../../.env', import.meta.url)), quiet: true });
 
+/** Cấu hình gửi email (QT-TK-08). Chỉ có khi khai báo `SMTP_HOST`; không có thì tính năng quên mật khẩu qua email tắt. */
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  /** TLS ngay khi kết nối (cổng 465); các cổng khác dùng STARTTLS khi máy chủ hỗ trợ. */
+  secure: boolean;
+  user?: string;
+  password?: string;
+  from: string;
+}
+
 export interface AppConfig {
   nodeEnv: string;
   host: string;
@@ -21,6 +32,9 @@ export interface AppConfig {
   /** Thư mục lưu ảnh đã xử lý, nằm ngoài Git (KT-10). */
   uploadsDir: string;
   objectStorage?: ObjectStorageConfig;
+  smtp?: SmtpConfig;
+  /** Số lớp proxy tin cậy phía trước ứng dụng, để lấy đúng IP khách khi giới hạn tần suất; 0 là dùng địa chỉ kết nối. */
+  trustProxyHops: number;
 }
 
 const defaultUploads = fileURLToPath(new URL('../../../uploads', import.meta.url));
@@ -39,6 +53,24 @@ function loadObjectStorage(env: NodeJS.ProcessEnv): ObjectStorageConfig | undefi
     throw new Error('AWS_ENDPOINT_URL_S3 phải dùng HTTPS.');
   }
   return { bucket, endpoint, region, accessKeyId, secretAccessKey };
+}
+
+function loadSmtp(env: NodeJS.ProcessEnv): SmtpConfig | undefined {
+  const host = env.SMTP_HOST?.trim();
+  if (!host) return undefined;
+  const port = Number(env.SMTP_PORT || 587);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SMTP_PORT phải là số nguyên từ 1 đến 65535.');
+  }
+  const from = env.SMTP_FROM?.trim();
+  if (!from) throw new Error('Thiếu SMTP_FROM (địa chỉ người gửi) khi đã khai báo SMTP_HOST.');
+  const user = env.SMTP_USER?.trim() || undefined;
+  const password = env.SMTP_PASSWORD || undefined;
+  if (Boolean(user) !== Boolean(password)) {
+    throw new Error('SMTP_USER và SMTP_PASSWORD phải khai báo cùng nhau hoặc cùng bỏ trống.');
+  }
+  const secure = env.SMTP_SECURE ? env.SMTP_SECURE.toLowerCase() === 'true' : port === 465;
+  return { host, port, secure, user, password, from };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -77,5 +109,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     publicBaseUrl,
     uploadsDir: env.UPLOADS_DIR || defaultUploads,
     objectStorage: loadObjectStorage(env),
+    smtp: loadSmtp(env),
+    trustProxyHops: Number.isInteger(Number(env.TRUST_PROXY_HOPS))
+      ? Number(env.TRUST_PROXY_HOPS)
+      : 0,
   };
 }

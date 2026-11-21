@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { chooseSuggestion } from './combobox';
+import { confirmAction } from './confirm';
 import { expect, test, type Page } from '@playwright/test';
 
 const demoPassword = 'Demo12345';
@@ -34,7 +36,7 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
   try {
     await login(buyer, buyerEmail);
     await buyer.goto('/yeu-cau-bao-gia/tao');
-    await buyer.getByLabel('Phân loại hoa').selectOption({ label: 'Hoa cúc' });
+    await chooseSuggestion(buyer, 'Phân loại hoa', 'hoa cuc', 'Hoa cúc');
     await buyer.getByLabel('Tiêu đề', { exact: true }).fill(title);
     await buyer
       .getByLabel('Mô tả quy cách')
@@ -43,6 +45,7 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
     await buyer.getByLabel('Ngày cần giao').fill(vnDay(10));
     await expect(buyer.getByRole('status').filter({ hasText: /nhà vườn phù hợp/ })).toBeVisible();
     await buyer.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
+    await confirmAction(buyer, 'Gửi yêu cầu');
     await expect(
       buyer.getByRole('status').filter({ hasText: 'Đã gửi yêu cầu báo giá' }),
     ).toBeVisible();
@@ -51,7 +54,7 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
       await login(grower, emails[index]!);
       await grower.goto(`/quan-ly/yeu-cau-nhan-duoc/${id}`);
       await expect(grower.getByRole('heading', { name: title, level: 1 })).toBeVisible();
-      await grower.getByLabel('Đơn giá (đồng)').fill(String(2100 + index * 100));
+      await grower.getByLabel(/^Đơn giá \(đồng/).fill(String(2100 + index * 100));
       await grower.getByLabel('Số lượng cung ứng').fill(String(quantities[index]));
       await grower.getByLabel('Ngày giao được').fill(vnDay(5));
       await grower.getByLabel('Ngày hết hiệu lực').fill(vnDay(4));
@@ -61,21 +64,30 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
 
     await buyer.reload();
     await buyer.getByRole('button', { name: 'Nhờ BQL điều phối' }).click();
+    await confirmAction(buyer, 'Nhờ BQL điều phối');
     await expect(buyer.getByText('BQL lập phương án cung ứng từ các chào giá.')).toBeVisible();
     await login(admin, adminEmail, adminPassword);
     await admin.goto('/quan-tri/dieu-phoi');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(title);
     await admin.getByRole('button', { name: 'Áp dụng bộ lọc' }).click();
     await admin.getByRole('link', { name: title }).click();
+    // Nút Lưu phương án luôn bấm được; tổng không hợp lệ thì báo lỗi tại chỗ, chưa gọi API.
+    await expect(admin.getByRole('button', { name: 'Lưu phương án' })).toBeEnabled();
+    await admin.getByRole('button', { name: 'Lưu phương án' }).click();
+    await expect(
+      admin.getByRole('alert').filter({ hasText: 'Nhập số lượng cho ít nhất một nhà vườn.' }),
+    ).toBeVisible();
     await admin.getByRole('button', { name: 'Xem gợi ý phân bổ' }).click();
     await admin.getByRole('button', { name: 'Điền số lượng gợi ý' }).click();
     await expect(admin.getByRole('status').filter({ hasText: /5\.000 \/ 5\.000/ })).toBeVisible();
     await admin.getByRole('button', { name: 'Lưu phương án' }).click();
     await admin.getByRole('button', { name: 'Gửi phương án cho khách' }).click();
+    await confirmAction(admin, 'Gửi phương án cho khách');
     await expect(admin.getByText(/Chờ khách duyệt/)).toBeVisible();
 
     await buyer.reload();
     await buyer.getByRole('button', { name: 'Chấp nhận phương án' }).click();
+    await confirmAction(buyer, 'Chấp nhận phương án');
     await expect(buyer).toHaveURL(/\/don-hang\//);
     const orderId = new URL(buyer.url()).pathname.split('/').at(-1);
     for (const grower of growers) {
@@ -94,6 +106,7 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
       await grower.getByText('Ghi nhận giao hàng', { exact: true }).click();
       await grower.getByLabel('Ngày giao thực tế').fill(vnDay());
       await grower.getByRole('button', { name: 'Xác nhận đã giao' }).click();
+      await confirmAction(grower, 'Ghi nhận đã giao');
       await expect(grower.getByText('Đã giao', { exact: true }).last()).toBeVisible();
     }
     await buyer.reload();
@@ -137,6 +150,7 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
       .getByLabel('Lý do · từ chối hồ sơ')
       .fill('Bổ sung số thửa vườn trong phần địa chỉ.');
     await admin.getByRole('button', { name: 'Từ chối hồ sơ', exact: true }).click();
+    await confirmAction(admin, 'Từ chối hồ sơ');
     await expect(admin.getByText(/Lý do xét duyệt/)).toContainText('Bổ sung số thửa');
 
     await login(owner, email);
@@ -204,6 +218,7 @@ test('KB-07: BQL phát hành tin nội bộ và công khai, đúng đối tượ
         .fill('Thông báo thử cho lịch hoạt động của làng hoa Tây Tựu.');
       await admin.getByRole('button', { name: 'Lưu nháp', exact: true }).click();
       await admin.getByRole('button', { name: 'Công bố tin' }).click();
+      await confirmAction(admin, 'Công bố tin');
       const article = admin.getByRole('link', { name: 'Mở bài đã công bố' });
       await expect(article).toBeVisible();
       if (scope === 'internal') {
@@ -227,6 +242,60 @@ test('KB-07: BQL phát hành tin nội bộ và công khai, đúng đối tượ
     await expect(buyer.getByRole('heading', { name: publicTitle, exact: true })).toBeVisible();
   } finally {
     await Promise.all([admin.close(), buyer.close(), grower.close()]);
+  }
+});
+
+test('NT-ADM-02-5: tin chứa thẻ script hiển thị như chữ thường và không chạy', async ({
+  browser,
+}) => {
+  const admin = await browser.newPage();
+  const reader = await browser.newPage();
+  const token = randomUUID().slice(0, 8);
+  const title = 'Tin thử mã ' + token;
+  const script = "<script>window.__xss='script'</script>";
+  const image = `<img src=x onerror="window.__xss='img'">`;
+  const dialogs: string[] = [];
+  reader.on('dialog', (dialog) => {
+    dialogs.push(dialog.message());
+    void dialog.dismiss();
+  });
+  try {
+    await login(admin, adminEmail, adminPassword);
+    await admin.goto('/quan-tri/tin?tao=1');
+    await admin.getByLabel('Tiêu đề tin').fill(title);
+    await admin.getByLabel('Chuyên mục').selectOption('lich-cup-dien-nuoc');
+    await admin.getByLabel('Phạm vi xem').selectOption('public');
+    await admin
+      .getByLabel('Nội dung', { exact: true })
+      .fill(`Nội dung thử ${token}. ${script} ${image} Hết tin.`);
+    await admin.getByRole('button', { name: 'Lưu nháp', exact: true }).click();
+    await admin.getByRole('button', { name: 'Công bố tin' }).click();
+    await confirmAction(admin, 'Công bố tin');
+    const path = (await admin
+      .getByRole('link', { name: 'Mở bài đã công bố' })
+      .getAttribute('href'))!;
+    await reader.goto(path);
+    await expect(reader.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    // Mã hiện nguyên văn như chữ; không có thẻ script/img được dựng, không biến nào bị gán, không hộp thoại.
+    // Các project chạy song song nên trang có thể liệt kê tin của project khác: chỉ xét đoạn mang mã của lượt này.
+    const body = reader.getByText(`Nội dung thử ${token}.`, { exact: false }).first();
+    await expect(body).toBeVisible();
+    await expect(body).toContainText(script);
+    await expect(body).toContainText(image);
+    await expect(body).toContainText('Hết tin.');
+    expect(await reader.locator('main script').count()).toBe(0);
+    expect(await reader.locator('main img[src="x"]').count()).toBe(0);
+    expect(
+      await reader.evaluate(() => (window as unknown as { __xss?: string }).__xss),
+    ).toBeUndefined();
+    expect(dialogs).toEqual([]);
+    // Trang danh sách tin (có phần trích) cũng không chạy mã.
+    await reader.goto('/tin-tuc');
+    expect(
+      await reader.evaluate(() => (window as unknown as { __xss?: string }).__xss),
+    ).toBeUndefined();
+  } finally {
+    await Promise.all([admin.close(), reader.close()]);
   }
 });
 
@@ -260,6 +329,7 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await admin.getByText('Thao tác với tài khoản ' + name, { exact: true }).click();
     await admin.getByLabel('Lý do · khóa tài khoản').fill('Kiểm tra khóa phiên của tài khoản thử.');
     await admin.getByRole('button', { name: 'Khóa tài khoản', exact: true }).click();
+    await confirmAction(admin, 'Khóa tài khoản');
     await expect(
       admin.getByRole('button', { name: 'Mở khóa tài khoản', exact: true }),
     ).toBeVisible();
@@ -338,6 +408,7 @@ test('Quản lý lô: tìm theo mã, thu hồi có lý do, xem và khôi phục 
   const reason = 'Kiểm tra luồng thu hồi lô trong môi trường phát triển.';
   await lot.getByLabel('Lý do · xác nhận thu hồi').fill(reason);
   await lot.getByRole('button', { name: 'Xác nhận thu hồi', exact: true }).click();
+  await confirmAction(page, 'Xác nhận thu hồi');
   try {
     await expect(lot.getByText(reason, { exact: false })).toBeVisible();
     await page.getByLabel('Trạng thái', { exact: true }).selectOption('revoked');

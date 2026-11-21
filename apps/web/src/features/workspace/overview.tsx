@@ -6,6 +6,7 @@ import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { date } from '../../lib/format';
+import { ArtisanTodo } from './artisan-todo';
 import { QueryContent, Workspace } from './layout';
 import styles from './workspace.module.css';
 
@@ -68,6 +69,7 @@ export function ArtisanOverview() {
   return (
     <Protected roles={['artisan']} active>
       <Workspace title="Tổng quan nhà vườn">
+        <ArtisanTodo />
         <ArtisanNews />
       </Workspace>
     </Protected>

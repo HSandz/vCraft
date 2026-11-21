@@ -62,6 +62,8 @@ export function MediaEditor({
                 endpoint={`/api/media/${image.id}`}
                 method="DELETE"
                 label={`Xóa ảnh ${i + 1}`}
+                danger
+                confirm="Ảnh bị xóa và không khôi phục được."
               />
             </li>
           ))}

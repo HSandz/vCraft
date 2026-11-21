@@ -14,7 +14,7 @@ import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Batch } from '../traceability/traceability.entities.js';
-import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
+import { Bid, Invitation, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { nextStatus } from '../quotations/request-rules.js';
 import {
@@ -25,14 +25,19 @@ import {
   PlanLine,
   SupplyPlan,
 } from './order.entities.js';
+import { ComplaintsService } from './complaints.service.js';
+import { ReallocationsService } from './reallocations.service.js';
 import type { PlanDto, DeliverDto } from './orders.dto.js';
-import { aggregateStatus, isLate, suggestPlan, validateLines } from './plan-rules.js';
+import { isLate, suggestPlan, validateLines } from './plan-rules.js';
 import type { LineInput } from './plan-rules.js';
 
 interface AcceptedLine {
   bid: Bid;
   quantity: number;
 }
+
+/** Số mục tối đa mỗi nhóm trong "Việc cần làm" của nhà vườn. */
+const WORK_LIMIT = 5;
 
 @Injectable()
 export class OrdersService {
@@ -55,6 +60,8 @@ export class OrdersService {
     private readonly history: HistoryService,
     private readonly notifications: NotificationsService,
     private readonly media: MediaService,
+    private readonly complaints: ComplaintsService,
+    private readonly reallocations: ReallocationsService,
     private readonly clock: Clock,
   ) {}
 
@@ -561,30 +568,9 @@ export class OrdersService {
     });
   }
 
-  private async resync(manager: EntityManager, request: QuotationRequest): Promise<void> {
-    const all = await manager.getRepository(Allocation).findBy({
-      orderId: (await manager.getRepository(Order).findOneByOrFail({ requestId: request.id })).id,
-    });
-    const next = aggregateStatus(all, request.status);
-    if (next !== request.status) {
-      const from = request.status;
-      request.status = next;
-      request.version += 1;
-      await manager.getRepository(QuotationRequest).save(request);
-      await this.history.record(manager, {
-        entityType: 'request',
-        entityId: request.id,
-        from,
-        to: next,
-      });
-      if (next === 'delivered') {
-        await this.notifications.notify(manager, [request.buyerId], {
-          type: 'order.delivered',
-          title: `Đơn hàng "${request.title}" đã giao đủ`,
-          link: `/don-hang`,
-        });
-      }
-    }
+  /** Tổng hợp trạng thái đơn sau khi một phần đổi (QT-PB-11); logic nằm ở khóa yêu cầu để dùng chung. */
+  private resync(manager: EntityManager, request: QuotationRequest): Promise<void> {
+    return this.locker.resyncOrder(manager, request);
   }
 
   async startAllocation(user: AuthUser, allocationId: string) {
@@ -703,6 +689,8 @@ export class OrdersService {
         to: 'delivered',
         actorId: user.id,
       });
+      // QT-PB-18: đề nghị điều phối lại đang chờ của phần đã giao hết hiệu lực ngay trong khóa này.
+      await this.reallocations.expireForAllocation(manager, current.id, 'Phần nguồn đã được giao.');
       await this.resync(manager, request);
       await this.notifications.notify(manager, [request.buyerId], {
         type: 'allocation.delivered',
@@ -760,6 +748,7 @@ export class OrdersService {
         a.cancelReason = reason;
         await manager.getRepository(Allocation).save(a);
       }
+      await this.reallocations.expireForOrder(manager, orderId, request.buyerId);
       await this.locker.end(manager, request, 'cancelled', {
         reason,
         actorId: admin.id,
@@ -798,6 +787,7 @@ export class OrdersService {
         actorId: admin.id,
         reason,
       });
+      await this.reallocations.expireForAllocation(manager, current.id, 'Phần nguồn đã bị hủy.');
       await this.resync(manager, request);
       const artisanAccounts = await this.locker.accountIdsOf(manager, [current.artisanId]);
       await this.notifications.notify(manager, [request.buyerId, ...artisanAccounts], {
@@ -823,6 +813,111 @@ export class OrdersService {
         { slug: p.slug, name: p.name, avatar: avatars.get(p.id)?.[0] ?? null },
       ]),
     );
+  }
+
+  /**
+   * "Việc cần làm" của nhà vườn đang đăng nhập (tổng quan nhà vườn): yêu cầu chưa có chào giá còn hiệu lực
+   * và còn nhận chào giá, phần việc chờ bắt đầu hoặc đang làm (sắp theo ngày cam kết), lô còn nháp. Mỗi nhóm
+   * trả tổng số và tối đa `WORK_LIMIT` mục gần hạn nhất. Chỉ đọc dữ liệu của chính nhà vườn này (theo hồ sơ
+   * gắn với tài khoản); không nhận tham số định danh nên không thể xem việc của người khác.
+   */
+  async artisanWork(user: AuthUser) {
+    await this.locker.sweep();
+    const profile = await this.profiles.findOneBy({ accountId: user.id });
+    if (!profile) throw forbidden();
+    const now = this.clock.now();
+    const today = vnDate(now);
+    const [awaiting, parts, drafts] = await Promise.all([
+      this.requests
+        .createQueryBuilder('r')
+        .innerJoin(
+          Invitation,
+          'i',
+          'i.requestId = r.id AND i.artisanId = :aid AND i.declinedAt IS NULL',
+          { aid: profile.id },
+        )
+        .where("r.status IN ('sent', 'bidding')")
+        .andWhere('r.bidsClosedAt IS NULL')
+        .andWhere('r.bidDeadline > :now', { now })
+        .andWhere((sub) => {
+          const live = sub
+            .subQuery()
+            .select('1')
+            .from(Bid, 'b')
+            .where('b.requestId = r.id')
+            .andWhere('b.artisanId = :aid')
+            .andWhere("b.status = 'submitted'")
+            .getQuery();
+          return `NOT EXISTS ${live}`;
+        })
+        .orderBy('r.bidDeadline', 'ASC')
+        .take(WORK_LIMIT)
+        .getManyAndCount(),
+      this.allocations
+        .createQueryBuilder('a')
+        .where('a.artisanId = :aid', { aid: profile.id })
+        .andWhere("a.status IN ('pending', 'in_production')")
+        .orderBy('a.committedOn', 'ASC')
+        .addOrderBy('a.createdAt', 'ASC')
+        .take(WORK_LIMIT)
+        .getManyAndCount(),
+      this.batches.findAndCount({
+        where: { artisanId: profile.id, status: 'draft' },
+        order: { createdAt: 'DESC' },
+        take: WORK_LIMIT,
+      }),
+    ]);
+    const pendingReallocations = await this.reallocations.pendingForArtisan(user, WORK_LIMIT);
+    const [orders, productRows] = await Promise.all([
+      this.orders.findBy({ id: In(parts[0].map((a) => a.orderId)) }),
+      this.products.findBy({ id: In(drafts[0].map((b) => b.productId)) }),
+    ]);
+    const requests = await this.requests.findBy({ id: In(orders.map((o) => o.requestId)) });
+    return {
+      today,
+      awaitingBid: {
+        total: awaiting[1],
+        items: awaiting[0].map((r) => ({
+          id: r.id,
+          code: r.code,
+          title: r.title,
+          quantity: r.quantity,
+          unit: r.unit,
+          neededOn: r.neededOn,
+          bidDeadline: r.bidDeadline?.toISOString() ?? null,
+        })),
+      },
+      allocations: {
+        total: parts[1],
+        items: parts[0].map((a) => {
+          const order = orders.find((o) => o.id === a.orderId);
+          const request = requests.find((r) => r.id === order?.requestId);
+          return {
+            id: a.id,
+            orderId: a.orderId,
+            code: request?.code ?? '',
+            title: request?.title ?? '',
+            status: a.status,
+            quantity: a.quantity,
+            unit: request?.unit ?? null,
+            committedOn: a.committedOn,
+            late: isLate(a, today),
+          };
+        }),
+      },
+      // QT-PB-18: đề nghị nhận thêm số lượng đang chờ chính nhà vườn này xác nhận.
+      reallocations: pendingReallocations,
+      draftBatches: {
+        total: drafts[1],
+        items: drafts[0].map((b) => ({
+          id: b.id,
+          code: b.code,
+          name: b.name,
+          productName: productRows.find((p) => p.id === b.productId)?.name ?? '',
+          startDate: b.startDate,
+        })),
+      },
+    };
   }
 
   async list(
@@ -868,6 +963,11 @@ export class OrdersService {
       this.requests.findBy({ id: In(rows.map((o) => o.requestId)) }),
       this.allocations.findBy({ orderId: In(rows.map((o) => o.id)) }),
     ]);
+    // Nhãn "Đến lượt bạn" cho khách mua: đơn có đề nghị điều phối lại đang chờ chính khách xác nhận (QT-PB-18).
+    const waitingForBuyer =
+      user.role === 'buyer'
+        ? await this.reallocations.awaitingBuyer(rows.map((o) => o.id))
+        : new Set<string>();
     return {
       total,
       items: rows.map((o) => {
@@ -892,6 +992,7 @@ export class OrdersService {
           partsTotal: mine.length,
           partsDelivered: mine.filter((a) => a.status === 'delivered').length,
           late: mine.some((a) => isLate(a, today)),
+          ...(user.role === 'buyer' ? { awaitingBuyer: waitingForBuyer.has(o.id) } : {}),
           createdAt: o.createdAt.toISOString(),
         };
       }),
@@ -926,6 +1027,9 @@ export class OrdersService {
       this.profiles.findBy({ id: In(artisanIds) }),
     ]);
     const accounts = await this.accounts.findBy({ id: In(profiles.map((p) => p.accountId)) });
+    // QT-PB-17: phản ánh chỉ gửi tới khách mua và BQL; nhà vườn không nhận khóa `complaints` trong phản hồi.
+    const complaints =
+      audience === 'artisan' ? null : await this.complaints.byAllocation(shown.map((a) => a.id));
     return shown.map((a) => {
       const profile = profiles.find((p) => p.id === a.artisanId);
       const account = accounts.find((x) => x.id === profile?.accountId);
@@ -949,6 +1053,7 @@ export class OrdersService {
         shortfallReason: a.shortfallReason,
         cancelReason: a.cancelReason,
         receivedAt: a.receivedAt?.toISOString() ?? null,
+        ...(complaints ? { complaints: complaints.get(a.id) ?? [] } : {}),
         notes: notes
           .filter((n) => n.allocationId === a.id)
           .map((n) => ({ id: n.id, note: n.note, at: n.createdAt.toISOString() })),
@@ -1035,6 +1140,8 @@ export class OrdersService {
     if (audience === 'artisan') return view;
     return {
       ...view,
+      // QT-PB-18: lịch sử điều phối lại kèm lý do và việc cần khách xác nhận; nhà vườn không nhận khóa này.
+      reallocations: await this.reallocations.forOrder(orderId, audience),
       totalValue: order.totalValue,
       fromPlan: order.planId !== null,
       partsTotal: active.length,

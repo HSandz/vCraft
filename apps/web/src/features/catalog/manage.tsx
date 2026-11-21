@@ -6,7 +6,7 @@ import { unitName } from '../../lib/format';
 import type { Category, Media, Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
@@ -297,13 +297,11 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
           max={1000}
           defaultValue={product?.bundleSize}
         />
-        <Control
+        <MoneyControl
           {...input}
           label="Giá tham khảo (đồng)"
           name="referencePrice"
           required
-          type="number"
-          min={1}
           max={100_000_000}
           defaultValue={product?.referencePrice}
         />

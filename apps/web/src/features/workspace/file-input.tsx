@@ -1,4 +1,5 @@
 import { useId, type ChangeEventHandler } from 'react';
+import { FilePicker } from '../../components/controls';
 import { Field } from '../../components/ui';
 
 export function WorkspaceFileInput({
@@ -24,9 +25,8 @@ export function WorkspaceFileInput({
   const error = errors?.[name];
   return (
     <Field name={id} label={label} error={error} hint={hint}>
-      <input
+      <FilePicker
         id={id}
-        type="file"
         name={name}
         accept="image/jpeg,image/png,image/webp"
         multiple={multiple}

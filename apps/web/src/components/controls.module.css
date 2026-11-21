@@ -125,6 +125,46 @@
 .dropzone:has([aria-invalid='true']) {
   border-color: var(--error);
 }
+.picker {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+.pickerButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--night);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--night);
+  font-weight: 600;
+  cursor: pointer;
+}
+.pickerButton:hover {
+  background: var(--mist);
+}
+.picker:has(:focus-visible) .pickerButton {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.picker:has([aria-invalid='true']) .pickerButton {
+  border-color: var(--error);
+}
+.picker[data-disabled] .pickerButton {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+.pickerStatus {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
 .srOnly {
   position: absolute;
   width: 1px;

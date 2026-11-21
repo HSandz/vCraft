@@ -69,6 +69,8 @@
 }
 .field {
   display: grid;
+  /* Không kéo giãn ô nhập khi ô bên cạnh có gợi ý hoặc lỗi làm hàng lưới cao hơn. */
+  align-content: start;
   gap: 0.4rem;
   margin-bottom: 1rem;
 }
@@ -119,6 +121,13 @@
   width: min(480px, calc(100% - 2rem));
   color: var(--ink);
   box-shadow: var(--float-shadow);
+}
+.dialog:modal {
+  overscroll-behavior: contain;
+}
+.dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .actions {
   display: flex;

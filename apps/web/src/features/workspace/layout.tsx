@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { NavLink } from 'react-router';
 import { Empty, ErrorState, Loading } from '../../components/ui';
@@ -18,6 +18,29 @@ export function Workspace({
   const { data } = useSession();
   const user = data?.user;
   const titleId = useId();
+  const nav = useRef<HTMLElement>(null);
+  const role = user?.role;
+  useEffect(() => {
+    // Mép mờ chỉ báo còn mục cuộn được dùng hoạt ảnh theo cuộn; trình duyệt chưa có thì đánh dấu bằng observer.
+    const list = nav.current;
+    if (!list || !role || CSS.supports('animation-timeline', 'scroll()')) return;
+    const first = list.firstElementChild;
+    const last = list.lastElementChild;
+    if (!first || !last) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const { target, intersectionRatio } of entries)
+          list.classList.toggle(
+            target === first ? styles.moreStart : styles.moreEnd,
+            intersectionRatio < 1,
+          );
+      },
+      { root: list, threshold: 1, rootMargin: '1px' },
+    );
+    observer.observe(first);
+    observer.observe(last);
+    return () => observer.disconnect();
+  }, [role]);
   return (
     <div className={styles.workspace}>
       <title>{title + ' · vBloom'}</title>
@@ -30,7 +53,7 @@ export function Workspace({
           {actions}
         </header>
         {user && (
-          <nav className={styles.navigation} aria-label="Không gian làm việc">
+          <nav ref={nav} className={styles.navigation} aria-label="Không gian làm việc">
             {roleLinks(user).map(({ to, label, end }) => (
               <NavLink key={to} to={to} end={end}>
                 {label}
@@ -48,17 +71,26 @@ export function QueryContent<T>({
   query,
   empty,
   emptyTitle = 'Chưa có dữ liệu',
+  emptyLine,
   next,
   children,
 }: {
   query: UseQueryResult<T>;
   empty?: (data: T) => boolean;
   emptyTitle?: string;
+  /** Khi có, trạng thái rỗng chỉ là một dòng chữ thay vì khung đầy đủ (danh sách nhỏ nằm trong một nhóm). */
+  emptyLine?: string;
   next?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
   if (query.isPending) return <Loading label="Đang tải dữ liệu…" />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
-  if (empty?.(query.data)) return <Empty title={emptyTitle}>{next}</Empty>;
+  if (empty?.(query.data)) {
+    return emptyLine ? (
+      <p className={styles.shortline}>{emptyLine}</p>
+    ) : (
+      <Empty title={emptyTitle}>{next}</Empty>
+    );
+  }
   return children(query.data);
 }

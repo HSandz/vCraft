@@ -19,6 +19,7 @@ import {
   CancelDto,
   DeclineDto,
   DraftRequestDto,
+  ExtendBiddingDto,
   RequestListQuery,
 } from './quotations.dto.js';
 
@@ -43,6 +44,7 @@ export class BuyerRequestsController {
     return this.quotations.listOwn(user, {
       status: query.status,
       q: query.q,
+      turn: query.turn === '1',
       page: query.page ?? 1,
       pageSize: query.pageSize,
     });
@@ -93,6 +95,16 @@ export class BuyerRequestsController {
   @HttpCode(200)
   closeBidding(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.quotations.closeBidding(user, id);
+  }
+
+  @Post(':id/extend-bidding')
+  @HttpCode(200)
+  extend(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ExtendBiddingDto,
+  ) {
+    return this.quotations.extendBidding(user, id, dto.bidDeadline);
   }
 
   @Post(':id/request-coordination')

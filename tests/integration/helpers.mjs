@@ -14,7 +14,7 @@ export const PASSWORD = 'Matkhau123';
 export const ADMIN = { email: 'quantri-test@vbloom.example', password: 'Admin12345' };
 
 /** Khởi động API thật trên PostgreSQL kiểm thử, với đồng hồ chỉnh được và thư mục ảnh tạm. */
-export async function boot() {
+export async function boot({ mail = true } = {}) {
   const databaseUrl = process.env.TEST_DATABASE_URL;
   if (!databaseUrl || !new URL(databaseUrl).pathname.slice(1).endsWith('_test')) {
     throw new Error('TEST_DATABASE_URL phải dùng CSDL riêng có tên kết thúc bằng _test.');
@@ -24,6 +24,16 @@ export async function boot() {
   await seedBase(database, ADMIN);
   const clock = new FixedClock(new Date());
   const uploads = mkdtempSync(join(tmpdir(), 'vbloom-test-'));
+  // Bộ gửi thư giả ghi thư vào bộ nhớ (thư đặt lại mật khẩu); `mail: false` mô phỏng chưa cấu hình SMTP như production hiện nay.
+  const sent = [];
+  const mailControl = { fail: false };
+  const mailTransport = {
+    async sendMail(message) {
+      if (mailControl.fail) throw new Error('SMTP không phản hồi');
+      sent.push(message);
+      return {};
+    },
+  };
   const app = await createApp(
     loadConfig({
       NODE_ENV: 'test',
@@ -31,8 +41,11 @@ export async function boot() {
       PORT: '3000',
       UPLOADS_DIR: uploads,
       PUBLIC_BASE_URL: 'https://vbloom.example',
+      ...(mail
+        ? { SMTP_HOST: 'smtp.test.invalid', SMTP_FROM: 'vBloom <no-reply@vbloom.example>' }
+        : {}),
     }),
-    { clock },
+    { clock, ...(mail ? { mailTransport } : {}) },
   );
   await app.listen(0, '127.0.0.1');
   const url = await app.getUrl();
@@ -41,6 +54,8 @@ export async function boot() {
     database,
     clock,
     uploads,
+    mail: sent,
+    mailControl,
     url: url.replace('[::1]', '127.0.0.1'),
     close: async () => {
       await app.close();
@@ -238,4 +253,87 @@ export async function adminClient(ctx) {
   const client = new Client(ctx.url);
   await client.login(ADMIN.email, ADMIN.password);
   return client;
+}
+
+/** Nội dung nháp yêu cầu báo giá hợp lệ; `overrides` ghi đè từng trường. */
+export const draftBody = (ctx, categoryId, overrides = {}) => ({
+  categoryId,
+  title: 'Hoa cúc cho lễ 20/11',
+  specification: 'Cúc vàng cắt cành, dài 60–70 cm, nụ vừa hé, bó 20 cành.',
+  quantity: 5000,
+  unit: 'canh',
+  neededOn: day(ctx.clock, 30),
+  receiveMethod: 'pickup',
+  scope: 'general',
+  contactName: 'Khách mua thử',
+  contactPhone: '0987654321',
+  contactEmail: 'khach@test.example',
+  ...overrides,
+});
+
+/** Tạo nháp rồi gửi; trả về chi tiết yêu cầu đã gửi. */
+export async function openRequest(ctx, buyer, categoryId, overrides = {}) {
+  const draft = await buyer.client.post(
+    '/api/quotation-requests',
+    draftBody(ctx, categoryId, overrides),
+  );
+  if (draft.status !== 201) throw new Error(JSON.stringify(draft.body));
+  const sent = await buyer.client.post(`/api/quotation-requests/${draft.body.id}/send`);
+  if (sent.status !== 200) throw new Error(JSON.stringify(sent.body));
+  return sent.body;
+}
+
+/** Nộp (hoặc sửa) chào giá; tự lấy phiên bản hiện tại nếu đã có chào giá. */
+export async function placeBid(ctx, artisan, requestId, overrides = {}) {
+  const current = await artisan.client.get(`/api/my/invitations/${requestId}`);
+  return artisan.client.put(`/api/my/invitations/${requestId}/bid`, {
+    unitPrice: 3200,
+    quantity: 2000,
+    deliverableOn: day(ctx.clock, 20),
+    validUntil: day(ctx.clock, 25),
+    note: 'Giá đã gồm bó',
+    version: current.body.myBid?.version,
+    ...overrides,
+  });
+}
+
+/**
+ * Dựng một đơn nhiều hộ qua đúng các API nghiệp vụ: khách mở yêu cầu chung, mỗi nhà vườn trong `bids`
+ * chào giá, khách nhờ BQL điều phối, BQL gửi phương án theo `lines` (số lượng theo chỉ số trong `bids`),
+ * khách chấp nhận. `quantity` là số lượng yêu cầu; phương án thiếu thì khách xác nhận chấp nhận thiếu.
+ */
+export async function makeOrder(ctx, { admin, buyer, categoryId, quantity = 1000, bids, lines }) {
+  const request = await openRequest(ctx, buyer, categoryId, { quantity });
+  for (const b of bids) {
+    const result = await placeBid(ctx, b.artisan, request.id, {
+      unitPrice: b.unitPrice,
+      quantity: b.quantity,
+      ...(b.deliverableOn ? { deliverableOn: b.deliverableOn } : {}),
+      ...(b.validUntil ? { validUntil: b.validUntil } : {}),
+    });
+    if (result.status !== 200) throw new Error(`Chào giá lỗi ${JSON.stringify(result.body)}`);
+  }
+  const coordination = await buyer.client.post(
+    `/api/quotation-requests/${request.id}/request-coordination`,
+  );
+  if (coordination.status !== 200) throw new Error(JSON.stringify(coordination.body));
+  const detail = (await buyer.client.get(`/api/quotation-requests/${request.id}`)).body;
+  const bidOf = (artisan) => detail.bids.find((x) => x.artisan.slug === artisan.slug);
+  const plan = await admin.post(`/api/admin/quotation-requests/${request.id}/plans`, {
+    lines: lines.map((l) => ({ bidId: bidOf(bids[l.bid].artisan).id, quantity: l.quantity })),
+    note: 'Phương án thử nghiệm',
+  });
+  if (plan.status !== 201) throw new Error(JSON.stringify(plan.body));
+  const sent = await admin.post(`/api/admin/plans/${plan.body.id}/send`, {
+    version: plan.body.version,
+  });
+  if (sent.status !== 200) throw new Error(JSON.stringify(sent.body));
+  const total = lines.reduce((s, l) => s + l.quantity, 0);
+  const accepted = await buyer.client.post(`/api/quotation-requests/${request.id}/accept-plan`, {
+    planId: sent.body.id,
+    planVersion: sent.body.version,
+    confirmPartial: total < quantity,
+  });
+  if (accepted.status !== 200) throw new Error(JSON.stringify(accepted.body));
+  return { request, order: accepted.body, bidOf };
 }

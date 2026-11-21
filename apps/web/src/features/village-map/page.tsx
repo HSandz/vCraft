@@ -5,7 +5,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { getPins, type MapData, type Pin } from './api';
+import { directionsUrl, getLandmarks, getPins, type Landmark, type MapData, type Pin } from './api';
+import { LandmarkList, landmarkPopup, landmarkSvg } from './landmarks';
 import { PageIntro, useFilters } from '../catalog/components';
 import { getCategories } from '../catalog/api';
 import {
@@ -44,6 +45,18 @@ export function MapPage() {
     refetchInterval: 60_000,
   });
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
+  // Điểm chung của làng (QT-BD-10) là nguồn riêng: lỗi ở đây không làm mất ghim vườn. Bộ lọc "đang mở cửa" và
+  // phân loại hoa chỉ áp cho vườn; điểm chung chỉ ẩn khi người dùng tắt công tắc của chính chúng.
+  const showLandmarks = params.get('diem-chung') !== '0';
+  const landmarkQuery = useQuery({
+    queryKey: ['map-landmarks'],
+    queryFn: ({ signal }) => getLandmarks(signal),
+    refetchInterval: 60_000,
+  });
+  const landmarks = useMemo(
+    () => (showLandmarks ? (landmarkQuery.data?.items ?? []) : []),
+    [showLandmarks, landmarkQuery.data],
+  );
   const items = useMemo(
     () => query.data?.items.filter((p) => !openOnly || p.visit.state === 'open') ?? [],
     [query.data, openOnly],
@@ -80,7 +93,22 @@ export function MapPage() {
           checked={openOnly}
           onChange={(event) => update('dang-mo', event.target.checked ? '1' : '')}
         />
+        <Switch
+          className={styles.checkbox}
+          name="diem-chung"
+          label="Điểm chung của làng"
+          checked={showLandmarks}
+          onChange={(event) => update('diem-chung', event.target.checked ? '' : '0')}
+        />
       </div>
+      {showLandmarks && landmarkQuery.isError && (
+        <div role="alert" className={styles.tileError}>
+          <p>Chưa tải được các điểm chung của làng. Ghim nhà vườn vẫn dùng được.</p>
+          <Button tone="quiet" onClick={() => void landmarkQuery.refetch()}>
+            Thử tải lại điểm chung
+          </Button>
+        </div>
+      )}
       {categories.isError && (
         <ErrorState error={categories.error} retry={() => void categories.refetch()} />
       )}
@@ -108,38 +136,52 @@ export function MapPage() {
             </Empty>
           )}
           <div className={styles.layout} data-view={view}>
-            <section ref={listRef} className={styles.list} aria-label="Danh sách nhà vườn">
-              {items.map((pin) => (
-                <article key={pin.slug}>
-                  <button
-                    type="button"
-                    className={styles.row}
-                    aria-pressed={params.get('vuon') === pin.slug}
-                    onClick={() => {
-                      setView('map');
-                      setPopupRequest({ slug: pin.slug });
-                      select(pin.slug);
-                    }}
-                  >
-                    <span className={styles.avatar}>
-                      <Photo media={pin.avatar} alt="" />
-                    </span>
-                    <span className={styles.rowBody}>
-                      <span className={styles.rowName}>{pin.name}</span>
-                      <StatusDot state={pin.visit.state}>{pin.visit.label}</StatusDot>
-                      {pin.visit.state !== 'paused' && pin.visit.todayHours && (
-                        <span className={styles.hours}>Hôm nay {pin.visit.todayHours}</span>
-                      )}
-                    </span>
-                    <span className={styles.rowAction}>Xem ghim</span>
-                  </button>
-                </article>
-              ))}
-            </section>
+            <div className={styles.listColumn}>
+              <section ref={listRef} className={styles.list} aria-label="Danh sách nhà vườn">
+                {items.map((pin) => (
+                  <article key={pin.slug}>
+                    <button
+                      type="button"
+                      className={styles.row}
+                      aria-pressed={params.get('vuon') === pin.slug}
+                      onClick={() => {
+                        setView('map');
+                        setPopupRequest({ slug: pin.slug });
+                        select(pin.slug);
+                      }}
+                    >
+                      <span className={styles.avatar}>
+                        <Photo media={pin.avatar} alt="" />
+                      </span>
+                      <span className={styles.rowBody}>
+                        <span className={styles.rowName}>{pin.name}</span>
+                        <StatusDot state={pin.visit.state}>{pin.visit.label}</StatusDot>
+                        {pin.visit.state !== 'paused' && pin.visit.todayHours && (
+                          <span className={styles.hours}>Hôm nay {pin.visit.todayHours}</span>
+                        )}
+                      </span>
+                      <span className={styles.rowAction}>Xem ghim</span>
+                    </button>
+                  </article>
+                ))}
+              </section>
+              {showLandmarks && landmarkQuery.isSuccess && (
+                <LandmarkSection
+                  landmarks={landmarks}
+                  selected={params.get('diem')}
+                  onSelect={(landmark) => {
+                    setView('map');
+                    update('diem', landmark.id);
+                  }}
+                />
+              )}
+            </div>
             <section className={styles.mapSection} aria-label="Bản đồ tương tác Tây Tựu">
               <MapCanvas
                 data={query.data}
                 items={items}
+                landmarks={landmarks}
+                selectedLandmark={params.get('diem')}
                 selected={params.get('vuon')}
                 onSelect={select}
                 popupRequest={popupRequest}
@@ -169,9 +211,28 @@ export function MapPage() {
     </>
   );
 }
+/** Danh sách điểm chung, hoặc dòng "chưa có điểm nào" khi BQL chưa hiển thị điểm nào. */
+function LandmarkSection({
+  landmarks,
+  selected,
+  onSelect,
+}: {
+  landmarks: Landmark[];
+  selected: string | null;
+  onSelect: (landmark: Landmark) => void;
+}) {
+  return landmarks.length ? (
+    <LandmarkList landmarks={landmarks} selected={selected} onSelect={onSelect} />
+  ) : (
+    <p className={styles.landmarksEmpty}>Chưa có điểm chung nào của làng được hiển thị.</p>
+  );
+}
+
 function MapCanvas({
   data,
   items,
+  landmarks,
+  selectedLandmark,
   selected,
   onSelect,
   popupRequest,
@@ -179,6 +240,8 @@ function MapCanvas({
 }: {
   data: MapData;
   items: Pin[];
+  landmarks: Landmark[];
+  selectedLandmark: string | null;
   selected: string | null;
   onSelect: (slug: string) => void;
   popupRequest?: { slug: string };
@@ -189,6 +252,10 @@ function MapCanvas({
   const markers = useRef<Map<string, L.Marker>>(new Map());
   const tilesRef = useRef<L.TileLayer | null>(null);
   const [tileError, setTileError] = useState(false);
+  const [hoveredLandmark, setHoveredLandmark] = useState<string | null>(null);
+  const [focusedLandmark, setFocusedLandmark] = useState<string | null>(null);
+  const landmarkLabel = landmarks.find(({ id }) => id === (hoveredLandmark ?? focusedLandmark));
+  const landmarkMarkers = useRef<Map<string, L.Marker>>(new Map());
   const navigate = useNavigate();
   const selectRef = useRef(onSelect);
   useEffect(() => {
@@ -293,7 +360,7 @@ function MapCanvas({
         navigate(link.getAttribute('href')!);
       });
       const directions = document.createElement('a');
-      directions.href = `https://www.openstreetmap.org/directions?to=${pin.lat}%2C${pin.lng}`;
+      directions.href = directionsUrl(pin.lat, pin.lng);
       directions.target = '_blank';
       directions.rel = 'noreferrer';
       directions.textContent = 'Chỉ đường';
@@ -330,6 +397,70 @@ function MapCanvas({
       layer.remove();
     };
   }, [items, navigate, data.center.lat, data.center.lng]);
+  // Lớp điểm chung tách khỏi lớp ghim vườn: bật tắt công tắc không vẽ lại ghim, và ngược lại.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const layer = L.layerGroup().addTo(map);
+    const local = new Map<string, L.Marker>();
+    for (const landmark of landmarks) {
+      const marker = L.marker([landmark.lat, landmark.lng], {
+        icon: L.divIcon({
+          // "landmark-marker" là tên ổn định để kiểm thử phân biệt với ghim vườn.
+          className: `${styles.markerHost} landmark-marker`,
+          html: landmarkSvg(landmark.kind),
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+          popupAnchor: [0, -18],
+        }),
+        keyboard: true,
+        // Điểm chung nằm trên ghim vườn khi hai loại chồng nhau.
+        zIndexOffset: 1000,
+      }).addTo(layer);
+      const element = marker.getElement();
+      element?.setAttribute('aria-label', `${landmark.name}: ${landmark.kindLabel}`);
+      element?.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
+          setHoveredLandmark(landmark.id);
+        }
+      });
+      element?.addEventListener('pointerleave', () => setHoveredLandmark(null));
+      element?.addEventListener('focus', () => setFocusedLandmark(landmark.id));
+      element?.addEventListener('blur', () => setFocusedLandmark(null));
+      const popup = landmarkPopup(landmark);
+      marker.bindPopup(popup, { maxWidth: 260 });
+      element?.addEventListener('keydown', (event) => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        marker.openPopup();
+        popup.querySelector('a')?.focus();
+      });
+      popup.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        marker.closePopup();
+        element?.focus();
+      });
+      local.set(landmark.id, marker);
+    }
+    landmarkMarkers.current = local;
+    return () => {
+      landmarkMarkers.current.clear();
+      if (mapRef.current !== map) return;
+      layer.clearLayers();
+      layer.remove();
+    };
+  }, [landmarks, data.center.lat, data.center.lng]);
+  useEffect(() => {
+    const marker = selectedLandmark ? landmarkMarkers.current.get(selectedLandmark) : undefined;
+    if (marker) {
+      mapRef.current?.setView(marker.getLatLng(), Math.max(16, mapRef.current.getZoom()), {
+        animate: false,
+      });
+      marker.openPopup();
+    }
+  }, [selectedLandmark, landmarks]);
   useEffect(() => {
     const marker = selected ? markers.current.get(selected) : undefined;
     if (marker) {
@@ -367,6 +498,11 @@ function MapCanvas({
         </div>
       )}
       <div ref={container} className={styles.map} aria-label="Bản đồ nhà vườn Tây Tựu" />
+      {landmarks.length > 0 && (
+        <small className={styles.landmarkLabel} aria-hidden="true">
+          {landmarkLabel?.name}
+        </small>
+      )}
     </>
   );
 }

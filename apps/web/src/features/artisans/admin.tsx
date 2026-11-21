@@ -176,6 +176,7 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
               label="Từ chối hồ sơ"
               danger
               reason="required"
+              confirm="Hồ sơ nhà vườn bị từ chối kèm lý do bạn nhập; chủ vườn được báo kết quả."
               body={{ version: profile.version }}
             />
           </>

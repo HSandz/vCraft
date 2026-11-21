@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button } from '../../components/ui';
+import { useRef, useState } from 'react';
+import { Button, ConfirmDialog } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -10,11 +10,12 @@ import { QueryContent } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import type { Allocation } from './api';
 import { OrderList, OrderLoader } from './pages';
+import { ArtisanProposals } from './reallocation';
 
 export function ArtisanOrdersPage() {
   return (
     <Protected roles={['artisan']} active>
-      <OrderList role="artisan" />
+      <OrderList role="artisan" before={<ArtisanProposals />} />
     </Protected>
   );
 }
@@ -25,6 +26,8 @@ export function ArtisanOrderPage() {
     </Protected>
   );
 }
+
+const MAX_LINKED_LOTS = 20;
 
 function AllocationActions({ part }: { part: Allocation }) {
   const endpoint = `/api/allocations/${part.id}`;
@@ -74,54 +77,85 @@ function AllocationForm({
     ),
   );
   const input = { errors: write.fields, disabled: write.isPending };
+  const form = useRef<HTMLFormElement>(null);
+  const [asking, setAsking] = useState<FormData | null>(null);
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-      {mode === 'progress' ? (
-        <Control
-          {...input}
-          as="textarea"
-          name="note"
-          label="Ghi chú tiến độ"
-          required
-          minLength={3}
-          maxLength={1000}
-        />
-      ) : (
-        <div className={styles.grid}>
+    <>
+      <form
+        ref={form}
+        onSubmit={(event) => {
+          const values = new FormData(event.currentTarget);
+          // Ghi nhận giao hàng không hoàn tác được (QT-CH-06): hỏi xác nhận trước khi gọi API.
+          if (mode === 'progress') return write.submit(event, values);
+          event.preventDefault();
+          if (!write.isPending) setAsking(values);
+        }}
+      >
+        {mode === 'progress' ? (
           <Control
             {...input}
-            type="date"
-            name="deliveredOn"
-            label="Ngày giao thực tế"
-            min={part.startedOn ?? undefined}
+            as="textarea"
+            name="note"
+            label="Ghi chú tiến độ"
             required
+            minLength={3}
+            maxLength={1000}
           />
-          <Control
-            {...input}
-            type="number"
-            name="deliveredQty"
-            label="Số lượng thực giao"
-            min={1}
-            max={part.quantity}
-            required
-            defaultValue={part.quantity}
-          />
-          <div className={styles.full}>
+        ) : (
+          <div className={styles.grid}>
             <Control
               {...input}
-              as="textarea"
-              name="shortfallReason"
-              label="Lý do giao thiếu"
-              maxLength={500}
+              type="date"
+              name="deliveredOn"
+              label="Ngày giao thực tế"
+              min={part.startedOn ?? undefined}
+              required
             />
+            <Control
+              {...input}
+              type="number"
+              name="deliveredQty"
+              label="Số lượng thực giao"
+              min={1}
+              max={part.quantity}
+              required
+              defaultValue={part.quantity}
+            />
+            <div className={styles.full}>
+              <Control
+                {...input}
+                as="textarea"
+                name="shortfallReason"
+                label="Lý do giao thiếu"
+                maxLength={500}
+              />
+            </div>
           </div>
-        </div>
+        )}
+        <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thông tin.' : undefined} />
+        <Button disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : mode === 'progress' ? 'Lưu tiến độ' : 'Xác nhận đã giao'}
+        </Button>
+      </form>
+      {mode === 'deliver' && (
+        <ConfirmDialog
+          open={asking !== null}
+          title="Ghi nhận đã giao phần việc?"
+          confirmLabel="Ghi nhận đã giao"
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            const values = asking;
+            setAsking(null);
+            if (values) write.run(form.current, values);
+          }}
+        >
+          <p>
+            Phần việc chuyển sang Đã giao với số lượng và ngày bạn nhập; khách mua được báo. Không
+            sửa lại được.
+          </p>
+        </ConfirmDialog>
       )}
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thông tin.' : undefined} />
-      <Button disabled={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : mode === 'progress' ? 'Lưu tiến độ' : 'Xác nhận đã giao'}
-      </Button>
-    </form>
+    </>
   );
 }
 
@@ -136,8 +170,22 @@ function LinkLots({ part }: { part: Allocation }) {
   const write = useWrite((batchIds: string[]) =>
     apiFetch(`/api/allocations/${part.id}/batches`, json('PUT', { batchIds })),
   );
+  // Nút lưu luôn bấm được; chọn quá giới hạn thì báo lỗi khi gửi (nút chỉ khóa lúc đang gọi API).
+  const [submitted, setSubmitted] = useState(false);
+  const limitError = submitted && selection.size > MAX_LINKED_LOTS;
+  const limitRef = useRef<HTMLParagraphElement>(null);
   return (
-    <form onSubmit={(event) => write.submit(event, [...selection])}>
+    <form
+      onSubmit={(event) => {
+        setSubmitted(true);
+        if (selection.size > MAX_LINKED_LOTS) {
+          event.preventDefault();
+          requestAnimationFrame(() => limitRef.current?.focus());
+          return;
+        }
+        write.submit(event, [...selection]);
+      }}
+    >
       <QueryContent
         query={query}
         empty={(data) => !data.items.length}
@@ -170,9 +218,15 @@ function LinkLots({ part }: { part: Allocation }) {
       </QueryContent>
       {query.data && <ListPager page={page} total={query.data.total} onChange={setPage} />}
       <p>Đã chọn {selection.size} lô.</p>
+      {limitError && (
+        <p role="alert" tabIndex={-1} ref={limitRef} className={styles.danger}>
+          Chỉ liên kết tối đa {MAX_LINKED_LOTS} lô cho một phần việc. Bỏ chọn bớt{' '}
+          {selection.size - MAX_LINKED_LOTS} lô rồi lưu lại.
+        </p>
+      )}
       {write.fields.batchIds && <p role="alert">{write.fields.batchIds.join(' ')}</p>}
       <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu liên kết lô.' : undefined} />
-      <Button disabled={write.isPending || selection.size > 20}>
+      <Button disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : 'Lưu liên kết lô'}
       </Button>
     </form>

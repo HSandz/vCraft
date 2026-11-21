@@ -160,3 +160,48 @@ export function FileField({
     </label>
   );
 }
+
+/**
+ * Ô chọn tệp có chữ tiếng Việt. Vẫn là `<input type="file">` gốc (bàn phím, `FormData`, kiểm tra của
+ * trình duyệt), chỉ ẩn bằng cách thị giác để không hiện chữ "Choose Files / No file chosen" của trình duyệt.
+ * Nút và dòng trạng thái do component vẽ; dòng trạng thái được gắn `aria-describedby` cho đọc màn hình.
+ */
+export function FilePicker({
+  onChange,
+  buttonLabel = 'Chọn ảnh',
+  emptyLabel = 'Chưa chọn ảnh nào',
+  ...props
+}: Omit<InputProps, 'type' | 'ref'> & { buttonLabel?: string; emptyLabel?: string }) {
+  const input = useRef<HTMLInputElement>(null);
+  const status = useId();
+  const [names, setNames] = useState<string[]>([]);
+  return (
+    <span className={styles.picker} data-disabled={props.disabled || undefined}>
+      <input
+        {...props}
+        ref={input}
+        type="file"
+        className={styles.srOnly}
+        aria-describedby={[props['aria-describedby'], status].filter(Boolean).join(' ')}
+        onChange={(event) => {
+          setNames(Array.from(event.currentTarget.files ?? [], (file) => file.name));
+          onChange?.(event);
+        }}
+      />
+      <span
+        className={styles.pickerButton}
+        aria-hidden="true"
+        onClick={() => !props.disabled && input.current?.click()}
+      >
+        {buttonLabel}
+      </span>
+      <span id={status} className={styles.pickerStatus}>
+        {names.length === 0
+          ? emptyLabel
+          : names.length === 1
+            ? names[0]
+            : `Đã chọn ${names.length} ảnh: ${names.join(', ')}`}
+      </span>
+    </span>
+  );
+}

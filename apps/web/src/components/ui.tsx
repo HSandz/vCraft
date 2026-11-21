@@ -30,7 +30,11 @@ export function ActionLink({
   quiet?: boolean;
 }) {
   return (
-    <Link className={`${styles.button} ${quiet ? styles.quiet : styles.primary}`} to={to}>
+    <Link
+      className={`${styles.button} ${quiet ? styles.quiet : styles.primary}`}
+      data-quiet={quiet || undefined}
+      to={to}
+    >
       {children}
     </Link>
   );
@@ -100,7 +104,12 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
           Đăng nhập để tiếp tục
         </ActionLink>
       ) : (
-        retry && <Button onClick={retry}>Thử lại</Button>
+        // type="button": ErrorState có thể nằm trong <form> (đếm nhà vườn, danh sách sản phẩm); "Thử lại" không được gửi form.
+        retry && (
+          <Button type="button" onClick={retry}>
+            Thử lại
+          </Button>
+        )
       )}
     </div>
   );
@@ -110,19 +119,26 @@ export function Field({
   label,
   error,
   hint,
+  liveHint,
   children,
 }: {
   name: string;
   label: string;
   error?: string[];
   hint?: string;
+  /** Gợi ý đổi theo giá trị đang nhập (ví dụ quy đổi bó ↔ cành): được đọc lại cho trình đọc màn hình. */
+  liveHint?: boolean;
   children: ReactNode;
 }) {
   return (
     <div className={styles.field}>
       <label htmlFor={name}>{label}</label>
       {children}
-      {hint && <small id={`${name}-hint`}>{hint}</small>}
+      {hint && (
+        <small id={`${name}-hint`} role={liveHint ? 'status' : undefined}>
+          {hint}
+        </small>
+      )}
       {error && (
         <span id={`${name}-error`} className={styles.fieldError} role="alert">
           {error.join(' ')}
@@ -213,6 +229,8 @@ export function ConfirmDialog({
   title,
   children,
   busy,
+  confirmLabel = 'Xác nhận',
+  danger,
   onConfirm,
   onClose,
 }: {
@@ -220,6 +238,8 @@ export function ConfirmDialog({
   title: string;
   children: ReactNode;
   busy?: boolean;
+  confirmLabel?: string;
+  danger?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -227,9 +247,10 @@ export function ConfirmDialog({
   const titleId = useId();
   useEffect(() => {
     if (open) {
-      ref.current?.querySelector('button')?.setAttribute('autofocus', '');
-      ref.current?.showModal();
-    } else ref.current?.close();
+      // Tiêu điểm đầu tiên rơi vào hành động an toàn ("Quay lại"), không phải nút gây hệ quả.
+      ref.current?.querySelector('[data-safe-action]')?.setAttribute('autofocus', '');
+      if (!ref.current?.open) ref.current?.showModal();
+    } else if (ref.current?.open) ref.current.close();
   }, [open]);
   return (
     <dialog
@@ -244,11 +265,16 @@ export function ConfirmDialog({
       <h2 id={titleId}>{title}</h2>
       <div>{children}</div>
       <div className={styles.actions}>
-        <Button tone="quiet" autoFocus disabled={busy} onClick={onClose}>
+        <Button type="button" tone="quiet" data-safe-action disabled={busy} onClick={onClose}>
           Quay lại
         </Button>
-        <Button disabled={busy} onClick={onConfirm}>
-          {busy ? 'Đang xử lý…' : 'Xác nhận'}
+        <Button
+          type="button"
+          tone={danger ? 'danger' : 'primary'}
+          disabled={busy}
+          onClick={onConfirm}
+        >
+          {busy ? 'Đang xử lý…' : confirmLabel}
         </Button>
       </div>
     </dialog>

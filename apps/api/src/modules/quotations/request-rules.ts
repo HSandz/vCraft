@@ -83,6 +83,37 @@ export function defaultBidDeadline(now: Date, neededOn: string): Date {
   return candidate.getTime() > limit.getTime() ? limit : candidate;
 }
 
+/**
+ * Đến lượt khách mua quyết định: nháp chờ gửi, hoặc đang chào giá mà chưa nhờ BQL điều phối, hoặc có
+ * phương án đang chờ khách duyệt. Đây là cùng điều kiện `nextStep` trả `actor: 'buyer'`; bản SQL
+ * `buyerTurnWhere` (danh sách lọc “Đến lượt bạn”) phải khớp hàm này. Kiểm thử tích hợp so hai kết quả.
+ */
+export function isBuyerTurn(
+  request: Pick<QuotationRequest, 'status' | 'coordinationRequestedAt'>,
+  planAwaitingBuyer: boolean,
+): boolean {
+  if (request.status === 'draft') return true;
+  if (request.status !== 'bidding') return false;
+  return planAwaitingBuyer || !request.coordinationRequestedAt;
+}
+
+/** Điều kiện SQL tương ứng `isBuyerTurn` trên bí danh bảng yêu cầu `alias` và bảng phương án chờ duyệt. */
+export function buyerTurnWhere(alias: string): string {
+  return `(${alias}.status = 'draft' OR (${alias}.status = 'bidding' AND (${alias}.coordinationRequestedAt IS NULL OR EXISTS (SELECT 1 FROM supply_plans "sp" WHERE "sp"."requestId" = ${alias}.id AND "sp"."status" = 'awaiting_buyer'))))`;
+}
+
+/**
+ * Quy tắc của hạn nhận chào giá (SRS 8.3), dùng chung cho lúc tạo yêu cầu và lúc gia hạn (QT-BG-20): phải sau
+ * thời điểm hiện tại và không muộn hơn hết ngày cần giao. Trả thông báo lỗi, hoặc null khi hợp lệ.
+ */
+export function bidDeadlineError(deadline: Date, neededOn: string, now: Date): string | null {
+  if (deadline.getTime() <= now.getTime()) return 'Hạn nhận chào giá phải sau thời điểm hiện tại.';
+  if (deadline.getTime() > vnEndOfDay(neededOn).getTime()) {
+    return 'Hạn nhận chào giá không được muộn hơn hết ngày cần giao.';
+  }
+  return null;
+}
+
 export interface NextStep {
   actor: Actor | null;
   text: string;

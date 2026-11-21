@@ -151,7 +151,11 @@ function ArticleAdmin({ news }: { news: AdminNews }) {
         <section className={styles.panel}>
           <h2>Phát hành</h2>
           {news.status === 'draft' ? (
-            <Command endpoint={path + '/publish'} label="Công bố tin" />
+            <Command
+              endpoint={path + '/publish'}
+              label="Công bố tin"
+              confirm="Tin được hiển thị công khai cho mọi người ngay sau khi công bố."
+            />
           ) : (
             <>
               <Link to={`/tin-tuc/${news.slug}`}>Mở bài đã công bố</Link>
@@ -160,7 +164,12 @@ function ArticleAdmin({ news }: { news: AdminNews }) {
                 label={news.pinned ? 'Bỏ ghim tin' : 'Ghim tin'}
                 body={{ pinned: !news.pinned }}
               />
-              <Command endpoint={path + '/remove'} label="Gỡ tin" danger />
+              <Command
+                endpoint={path + '/remove'}
+                label="Gỡ tin"
+                danger
+                confirm="Tin bị gỡ khỏi trang công khai. Thao tác này không hoàn tác được."
+              />
             </>
           )}
         </section>

@@ -3,14 +3,16 @@ import { Link, useParams } from 'react-router';
 import { ActionLink, Button, Photo } from '../../components/ui';
 import { PriceTag } from '../../components/design';
 import { apiFetch } from '../../lib/api';
-import { date, money, unitName } from '../../lib/format';
+import { date, money, unitName, vnDay } from '../../lib/format';
+import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { bidStatus, requestStages, type Bid, type RequestDetail, type RequestSummary } from './api';
+import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
 
 const route = '/quan-ly/yeu-cau-nhan-duoc';
 const invitationsPath = '/api/my/invitations';
@@ -23,6 +25,8 @@ interface Received extends Omit<
   'bids' | 'nextStep' | 'referenceProduct' | 'target'
 > {
   myBid: Bid | null;
+  /** Số cành mỗi bó của sản phẩm tham chiếu (null nếu không có); chỉ để gợi ý quy đổi bó ↔ cành. */
+  referenceBundleSize: number | null;
   declined: boolean;
   declineReason: string | null;
   today: string;
@@ -127,8 +131,25 @@ function InvitationContent({ request }: { request: Received }) {
   const endpoint = invitationsPath + '/' + request.id;
   const open = request.phase === 'receiving' && ['sent', 'bidding'].includes(request.status);
   const unit = unitName[request.unit ?? ''] ?? request.unit ?? '';
+  const ended = request.status === 'cancelled' || request.status === 'unfulfilled';
   return (
     <>
+      <section className={styles.panel}>
+        <h2>Tiến trình</h2>
+        <p>
+          {request.code} · <strong>{requestStages[request.status]}</strong>
+        </p>
+        <RequestSteps
+          status={request.status}
+          stoppedAt={stoppedStep(request.status, undefined, bid ? 'bidding' : 'sent')}
+        />
+        <EndReason status={request.status} reason={request.cancelReason} />
+        {ended && (
+          <p className={styles.meta}>
+            Bước dừng được suy từ dữ liệu bạn xem được; nhà vườn không xem được lịch sử đầy đủ.
+          </p>
+        )}
+      </section>
       <section className={styles.panel}>
         <h2>Nội dung yêu cầu</h2>
         <p>
@@ -139,12 +160,16 @@ function InvitationContent({ request }: { request: Received }) {
         <dl className={styles.stats}>
           <dt>Số lượng</dt>
           <dd>
-            {request.quantity?.toLocaleString('vi-VN')} {unit}
+            {(request.quantity &&
+              bundleHint(request.quantity, request.unit ?? '', request.referenceBundleSize)) ||
+              `${request.quantity?.toLocaleString('vi-VN')} ${unit}`}
           </dd>
           <dt>Ngày cần giao</dt>
           <dd>{date(request.neededOn)}</dd>
           <dt>Hạn chào giá</dt>
-          <dd>{date(request.bidDeadline)}</dd>
+          <dd>
+            <DeadlineValue deadline={request.bidDeadline} original={request.originalBidDeadline} />
+          </dd>
           <dt>Nhận hàng</dt>
           <dd>{request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}</dd>
           <dt>Liên hệ</dt>
@@ -176,11 +201,17 @@ function InvitationContent({ request }: { request: Received }) {
               <strong>{bidStatus[bid.status] ?? bid.status}</strong> ·{' '}
               {bid.quantity.toLocaleString('vi-VN')} {unit} · {money(bid.total)}
             </p>
-            <PriceTag price={bid.unitPrice} unit={unit} />
+            <PriceTag price={bid.unitPrice} unit={unit} caption="Giá bạn đã chào" />
             <p>
               Giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
               {bid.lateDelivery ? ' · Giao sau ngày khách cần' : ''}
             </p>
+            {bid.expiresBeforeDeadline && (
+              <p className={styles.danger} role="status">
+                <strong>Giá hết hiệu lực trước hạn mới</strong> · hạn nhận chào giá đã được gia hạn.
+                Hãy lưu lại chào giá với ngày hết hiệu lực muộn hơn nếu bạn còn muốn chào.
+              </p>
+            )}
           </>
         ) : (
           <p>Chưa có chào giá.</p>
@@ -192,13 +223,19 @@ function InvitationContent({ request }: { request: Received }) {
           <>
             <BidForm request={request} />
             {bid?.status === 'submitted' && (
-              <Command endpoint={endpoint + '/withdraw'} label="Rút chào giá" danger />
+              <Command
+                endpoint={endpoint + '/withdraw'}
+                label="Rút chào giá"
+                danger
+                confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
+              />
             )}
             {!request.declined && (
               <Command
                 endpoint={endpoint + '/decline'}
                 label="Từ chối tham gia"
                 reason="optional"
+                confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
               />
             )}
           </>
@@ -215,6 +252,7 @@ function InvitationContent({ request }: { request: Received }) {
 
 function BidForm({ request }: { request: Received }) {
   const bid = request.myBid;
+  const unit = unitName[request.unit ?? ''] ?? request.unit ?? 'đơn vị';
   const [price, setPrice] = useState(bid?.unitPrice ?? 0);
   const [quantity, setQuantity] = useState(bid?.quantity ?? 0);
   const write = useWrite((values: FormData) =>
@@ -238,22 +276,34 @@ function BidForm({ request }: { request: Received }) {
         nhận chào giá.
       </p>
       <div className={styles.grid}>
-        <Control
+        <MoneyControl
           {...input}
-          type="number"
           name="unitPrice"
-          label="Đơn giá (đồng)"
-          min={1}
+          label={`Đơn giá (đồng/${unit})`}
+          hint="Gõ 3200 hoặc 3.200 đều là 3.200 đồng."
           max={100_000_000}
           required
           defaultValue={bid?.unitPrice}
-          onChange={(event) => setPrice(Number(event.target.value))}
+          onAmount={(amount) => setPrice(amount ?? 0)}
         />
         <Control
           {...input}
           type="number"
           name="quantity"
-          label="Số lượng cung ứng"
+          label={`Số lượng cung ứng (${unit})`}
+          hint={
+            [
+              request.quantity
+                ? `Tối đa ${request.quantity.toLocaleString('vi-VN')} ${unit}`
+                : null,
+              // Chỉ hiển thị: số lượng gửi đi vẫn tính theo đơn vị của yêu cầu.
+              bundleHint(quantity, request.unit ?? '', request.referenceBundleSize),
+              request.referenceBundleSize ? `1 bó = ${request.referenceBundleSize} cành` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          }
+          liveHint
           min={1}
           max={request.quantity ?? undefined}
           required
@@ -274,8 +324,17 @@ function BidForm({ request }: { request: Received }) {
           type="date"
           name="validUntil"
           label="Ngày hết hiệu lực"
+          hint={`Mặc định là hết ngày hạn nhận chào giá${
+            request.bidDeadline ? ` (${date(vnDay(request.bidDeadline))})` : ''
+          }; chọn ngày muộn hơn để khách có thêm thời gian quyết định.`}
           required
-          defaultValue={bid?.validUntil}
+          defaultValue={
+            bid && !bid.expiresBeforeDeadline
+              ? bid.validUntil
+              : request.bidDeadline
+                ? vnDay(request.bidDeadline)
+                : ''
+          }
         />
         <div className={styles.full}>
           <Control
