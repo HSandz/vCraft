@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend, bản đồ công khai và biểu mẫu vị trí/lịch nhà vườn đã triển khai** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn; quyền và xác nhận vùng do máy chủ kiểm tra.
+**Backend, bản đồ công khai và biểu mẫu vị trí/lịch nhà vườn đã triển khai** (MAP-01, MAP-02; [SRS](../srs.md)). API tọa độ, lịch tham quan, trạng thái theo giờ Việt Nam và lọc nhà vườn; quyền và xác nhận vùng do máy chủ kiểm tra. **Vòng 9** thêm điểm chung của làng do BQL quản lý (QT-BD-10, [mục dưới](#diem-chung)).
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -27,6 +27,8 @@ Nền lấy trực tiếp từ `https://tile.openstreetmap.org/{z}/{x}/{y}.png`,
 Nếu báo lỗi nền, xem request tile trong Network của trình duyệt. `ERR_CONNECTION_REFUSED` cần kiểm DNS/kết nối; lỗi CSP hoặc HTTP 403 cần kiểm nguồn ảnh và chính sách máy chủ tương ứng. Ngày 15/11/2026, máy local và Windows đều phân giải tên miền tile về loopback (`127.0.0.1`, `::1`). Hỏi trực tiếp DNS router `192.168.0.1` cũng trả loopback, trong khi DNS công khai trả IP Fastly. Dùng đúng IP để chẩn đoán vẫn gặp reset HTTPS. Đây là bằng chứng lỗi DNS/đường mạng, chưa xác định thành phần chặn và chưa chứng minh Tailscale là nguyên nhân. Không thay DNS/hosts/Tailscale của máy trong repo.
 
 Để kiểm tra trên Windows, chạy `Resolve-DnsName tile.openstreetmap.org -Type A`, rồi so với `Resolve-DnsName tile.openstreetmap.org -Type A -Server 1.1.1.1`. Nếu DNS hiện tại trả loopback, kiểm DNS/bộ lọc của router hoặc nhà cung cấp mạng. Thử một mạng khác (ví dụ hotspot điện thoại) giúp phân biệt lỗi mạng local; cho phép `tile.openstreetmap.org` và `www.openstreetmap.org` trong bộ lọc nếu có. Sau khi đường mạng hoạt động, bấm “Thử tải nền lại”. Chỉ đổi DNS có thể chưa đủ nếu HTTPS vẫn bị reset; chưa có bằng chứng nền thật đã tải được trên mạng đang dùng.
+
+Cấu hình Leaflet, tile OSM, Referer riêng và theo dõi tile lỗi trên được dùng lại cho ô chọn vị trí trong hồ sơ nhà vườn ([artisans](artisans.md#chọn-vị-trí-vườn-trên-bản-đồ-vòng-7-qt-bd-07)); `center` của `GET /api/map/artisans` đặt tâm khi vườn chưa có tọa độ.
 
 ## Backend
 
@@ -83,3 +85,40 @@ Cột bản đồ dính ở màn hình rộng đặt `top` bằng `--header-h + 
 - **Ẩn giờ hôm nay khi tạm ngưng (S-3):** [visitStatus](../../apps/api/src/modules/village-map/visit-status.ts) trả `todayHours: null` khi `visitPaused` là `true`, bỏ qua khung giờ thứ trong ngày đó (kiểm thử đơn vị tại [visit-status.spec.ts](../../apps/api/src/modules/village-map/visit-status.spec.ts)). [page.tsx](../../apps/web/src/features/village-map/page.tsx) kiểm đồng bộ nên hàng danh sách và popup không hiện dòng “Giờ hôm nay” cho vườn tạm ngưng.
 - **Tiêu đề, công tắc và thang chữ (TK-33, S-14, TK-35):** Đổi tiêu đề `/ban-do` sang “Bản đồ nhà vườn” (TK-33). Công tắc lọc vườn đang mở cửa bổ sung viền và nút nổi rõ ở trạng thái tắt trong [controls.module.css](../../apps/web/src/components/controls.module.css) (S-14); [map.module.css](../../apps/web/src/features/village-map/map.module.css) dùng token cỡ chữ từ [style.css](../../apps/web/src/style.css) (TK-35).
 
+
+<a id="diem-chung"></a>
+
+## Điểm chung của làng (QT-BD-10, vòng 9 B3)
+
+**Trạng thái: đã triển khai và kiểm tra** (integration [landmarks.test.mjs](../../tests/integration/landmarks.test.mjs), 8 ca; E2E [round9.spec.ts](../../tests/e2e/round9.spec.ts) ở 390 và 1440 px). BQL quản lý các điểm chung như chợ hoa đêm, đình làng, bãi đỗ xe; khách thấy chúng trên bản đồ công khai.
+
+**Dữ liệu** (`village_landmarks`, migration [1795045600000-village-landmarks.ts](../../apps/api/src/database/migrations/1795045600000-village-landmarks.ts), entity [landmark.entity.ts](../../apps/api/src/modules/village-map/landmark.entity.ts)): tên (2–120), loại (chợ hoa, đình/chùa, bãi đỗ xe, điểm khác), mô tả ngắn (5–500), vĩ độ/kinh độ, giờ hoạt động (tùy chọn, ≤ 200 ký tự), ảnh (tùy chọn, tối đa một, qua dịch vụ ảnh với loại chủ sở hữu `village-landmark`: resize và bỏ metadata ở máy chủ, xem [media](media.md)), trạng thái Hiển thị / Ẩn, `version`, cờ `isDemo`. Tọa độ theo đúng luật QT-BD-02: vĩ độ −90…90, kinh độ −180…180; **ngoài khu vực làng hoa thì 409 `LOCATION_OUTSIDE_AREA` cho tới khi BQL gửi `confirmOutside: true`**, khi đó điểm được đánh dấu `outsideArea` để kiểm tra.
+
+| Endpoint | Quyền | Ghi chú |
+| --- | --- | --- |
+| `GET /api/map/landmarks` | công khai | Chỉ điểm Hiển thị, chỉ trường công khai (không có `version`, trạng thái) |
+| `GET /api/admin/landmarks` | BQL | Mọi điểm kèm trạng thái, phiên bản |
+| `POST /api/admin/landmarks` | BQL | 201; 422 theo trường; 409 ngoài khu vực |
+| `PUT /api/admin/landmarks/:id` `{…, version, verified?}` | BQL | 409 `LANDMARK_CHANGED` kèm dữ liệu mới khi lệch phiên bản; `verified: true` bỏ cờ minh họa |
+| `POST /api/admin/landmarks/:id/hide|show` `{ version }` | BQL | 409 khi đã ở trạng thái đó hoặc lệch phiên bản |
+| `DELETE /api/admin/landmarks/:id` `{ version }` | BQL | 204, xóa luôn ảnh; 409 khi lệch phiên bản |
+
+Mọi lệnh ghi khóa dòng điểm (`pessimistic_write`) trong giao dịch rồi mới kiểm tra phiên bản: hai BQL sửa, ẩn hay xóa cùng một điểm thì một thắng và một nhận 409.
+
+**Bản đồ công khai** ([page.tsx](../../apps/web/src/features/village-map/page.tsx), [landmarks.tsx](../../apps/web/src/features/village-map/landmarks.tsx)). Điểm chung có **ghim riêng**: ô vuông bo góc có biểu tượng theo loại, phân biệt bằng hình dáng với ghim giọt nước của vườn (QT-BD-04). Khi rê chuột hoặc đặt tiêu điểm lên ghim, tên đầy đủ hiện bên dưới khung bản đồ để ghim vườn vẫn nhìn thấy và chọn được. Bấm hoặc chạm ghim để xem tên đầy đủ trong popup. Danh sách cũng hiển thị đầy đủ tên. Công tắc “Điểm chung của làng” (mặc định bật, giữ trên URL bằng `?diem-chung=0` khi tắt). Bộ lọc “Chỉ hiện vườn đang mở cửa” và bộ lọc loại hoa **không** ẩn điểm chung; chỉ công tắc của chúng ẩn chúng. Điểm chung là nguồn dữ liệu riêng: lỗi tải không làm mất ghim vườn, hiện khung lỗi nhỏ với “Thử tải lại điểm chung”. **Danh sách văn bản** (QT-BD-08) có mục “Điểm chung của làng” bên dưới danh sách vườn, mỗi dòng có loại, giờ, mô tả, ảnh nếu có, “Xem điểm trên bản đồ” và **“Chỉ đường”** (QT-BD-09, mở OpenStreetMap), dùng được khi nền bản đồ lỗi và ở chế độ “Danh sách” trên điện thoại. Điểm minh họa ghi “Dữ liệu minh họa, vị trí và giờ cần kiểm chứng với thực tế”. Phép đếm ghim vườn trong E2E cũ dùng `.leaflet-marker-icon:not(.landmark-marker)` vì ghim điểm chung cũng là marker Leaflet; ý nghĩa phép kiểm giữ nguyên.
+
+**Quản lý của BQL** ([admin.tsx](../../apps/web/src/features/village-map/admin.tsx), mục “Điểm chung của làng” ở menu BQL, `/quan-tri/diem-chung`): danh sách (tải/rỗng/lỗi), thêm, sửa, tải ảnh bằng `MediaEditor`, ẩn/hiện, xóa có xác nhận (`Command` với `confirm`, gợi ý “Ẩn khỏi bản đồ” khi chỉ muốn tạm gỡ). Form dùng lại bản đồ chọn vị trí của vòng 8 (`LocationMap`, QT-BD-07); form thêm và form sửa mở được cùng lúc, mỗi form có bản đồ riêng.
+
+**Sửa A3.** `LocationMap` dùng `useId()` cho id của đoạn hướng dẫn (trước là chuỗi cố định `location-map-help`), nên hai ô chọn vị trí trên một trang không trùng id; E2E mở form thêm và form sửa cùng lúc và kiểm không có id trùng.
+
+**Dữ liệu demo.** [landmarks.ts](../../apps/api/src/database/seed/landmarks.ts) thêm ba điểm (chợ hoa đêm, đình làng, bãi đỗ xe) với tọa độ và giờ **ước lượng, không khảo sát** (QĐ-15), cờ `isDemo`; chạy lại không tạo trùng. Chạy trong `db:seed -- --demo` và `--enrich-demo`; lệnh seed không chạy trên CSDL dùng chung nào trong lượt này, E2E nhận chúng qua `scripts/e2e-prepare.mjs`.
+
+| Mã ca (nhóm đặt) | Điều kiện nghiệm thu | Bằng chứng |
+| --- | --- | --- |
+| AC-BD10-1 | Chỉ BQL ghi được; khách, nhà vườn 403, chưa đăng nhập 401; dữ liệu không đổi | integration |
+| AC-BD10-2 | Kiểm tra tên, loại, mô tả, vĩ/kinh độ (95, −91, thiếu, chữ), giờ, trường lạ; ngoài khu vực 409 rồi lưu khi xác nhận và đánh dấu | integration, E2E |
+| AC-BD10-3 | Sửa theo phiên bản; hai BQL sửa/ẩn cùng lúc một thắng một 409 | integration |
+| AC-BD10-4 | Điểm Ẩn không có ở API công khai; hiện lại thì có; API công khai không lộ `version` hay trạng thái | integration, E2E |
+| AC-BD10-5 | Ảnh: chỉ BQL tải, tối đa một, đã resize, hiện ở API công khai, xóa điểm xóa ảnh | integration, E2E |
+| AC-BD10-6 | Bản đồ: ghim riêng có nhãn chữ, công tắc bật/tắt chỉ ảnh hưởng điểm chung, bộ lọc “đang mở cửa” không ẩn điểm chung, danh sách văn bản có “Chỉ đường”, lỗi tải điểm chung không mất ghim vườn | E2E |
+| AC-BD10-7 | Dữ liệu demo thêm đúng ba điểm minh họa, chạy lại không trùng, BQL bỏ cờ minh họa khi kiểm chứng | integration |

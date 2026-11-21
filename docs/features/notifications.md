@@ -15,3 +15,20 @@ Thông báo về kiểm duyệt, báo giá và đơn hàng được tạo cùng 
 ## Kiểm tra và giới hạn
 
 [community-map.test.mjs](../../tests/integration/community-map.test.mjs) kiểm quyền đọc/đánh dấu; [quotations-orders.test.mjs](../../tests/integration/quotations-orders.test.mjs) kiểm thông báo trong luồng đơn. E2E không gian kiểm header/trang đích và KB-03…KB-07. Chạy bằng `npm run test:integration` và `npm run test:e2e`; kết quả cuối ở [development](../development.md#ket-qua). Chưa có realtime hoặc email.
+
+## Loại thông báo thêm ở vòng 9
+
+| Loại | Người nhận | Khi nào |
+| --- | --- | --- |
+| `complaint.created` | BQL | Khách mua gửi phản ánh (QT-PB-17) |
+| `complaint.closed` | khách mua | BQL đóng phản ánh kèm phản hồi |
+| `request.bid_extended` | mọi nhà vườn được mời, kể cả người đã từ chối | Khách gia hạn nhận chào giá (QT-BG-20) |
+| `request.bid_extended_stale` | nhà vườn có chào giá hết hiệu lực trước hạn mới | Như trên; thay cho thông báo chung |
+| `reallocation.proposed` | nhà vườn nhận | BQL lập đề nghị điều phối lại (QT-PB-18) |
+| `reallocation.needs_buyer` | khách mua | Đề nghị làm tăng tổng giá trị đơn nên cần khách xác nhận |
+| `reallocation.declined`, `reallocation.expired` | BQL | Đề nghị bị từ chối hoặc hết hiệu lực |
+| `reallocation.expired` khi hủy cả đơn | khách mua và nhà vườn nhận | CT-09 ghi thông báo cùng giao dịch hủy đơn, dẫn đến chi tiết đơn của khách và danh sách Phần việc của nhà vườn |
+| `reallocation.withdrawn` | nhà vườn nhận (và khách mua nếu cần xác nhận) | BQL rút đề nghị |
+| `reallocation.applied`, `reallocation.source`, `reallocation.receiver` | khách mua, nhà vườn nguồn, nhà vườn nhận | Đề nghị đã áp dụng |
+
+Tiêu đề và nội dung được cắt theo độ dài cột (160 và 400 ký tự) khi ghi. **Không có email thông báo** (QĐ-19 giữ nguyên); thư đặt lại mật khẩu ([auth](auth.md#quen-mat-khau)) là thư an ninh của tài khoản, không phải thông báo.

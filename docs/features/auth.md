@@ -45,7 +45,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Chưa có quên mật khẩu qua email; giới hạn đăng nhập sai theo tài khoản, chưa theo IP. Kiểm thử trên production/HTTPS không thuộc lượt triển khai local này.
+Quên mật khẩu qua email đã làm ở vòng 9 ([mục dưới](#quen-mat-khau)); giới hạn đăng nhập sai vẫn theo tài khoản, chưa theo IP. Kiểm thử trên production/HTTPS không thuộc lượt triển khai local này.
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
@@ -80,3 +80,40 @@ Tiêu đề thẻ trình duyệt phân biệt đăng nhập, hai loại đăng k
 Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho khách mua. URL bảo vệ tiếp tục dùng `tiep-tuc` và được ưu tiên sau xác thực. Nếu vào thẳng, khách mua mở danh sách yêu cầu. Nhà vườn hoạt động và BQL mở tổng quan riêng; hồ sơ chờ duyệt hoặc bị từ chối mở màn hình hồ sơ với trạng thái/lý do do phiên API trả về.
 
 [Khung không gian](../../apps/web/src/features/workspace/layout.tsx) dùng điều hướng bên trái hoặc dải liên kết cuộn ngang trên điện thoại. Trang sai vai trò có liên kết về không gian của tài khoản. Màn hình `/tai-khoan` đọc thông tin từ phiên và gửi mật khẩu qua `POST /api/auth/change-password`. Sau khi đổi, biểu mẫu xóa giá trị nhập và làm mới phiên.
+
+<a id="quen-mat-khau"></a>
+
+## Quên mật khẩu qua email (QT-TK-08, vòng 9 B5)
+
+**Trạng thái: đã triển khai và kiểm tra ở local** (integration [password-reset.test.mjs](../../tests/integration/password-reset.test.mjs), 11 ca; E2E [password-reset.spec.ts](../../tests/e2e/password-reset.spec.ts) qua Mailpit ở 390 px). Chưa gửi thư thật tới nhà cung cấp SMTP nào; production hiện **chưa cấu hình SMTP** nên vẫn hiện hướng dẫn nhờ BQL. Đây là thư an ninh của tài khoản, không phải thông báo, nên QĐ-19 (không gửi email thông báo) giữ nguyên. Lưu ý: trước vòng 9 **không có** trang “Quên mật khẩu?” nào trong giao diện (chỉ BQL đặt mật khẩu tạm ở màn tài khoản); vòng này thêm trang và lối vào từ trang đăng nhập.
+
+**Cách dùng.** Ở `/dang-nhap` bấm “Quên mật khẩu?” → `/quen-mat-khau`. Nếu máy chủ có SMTP (`GET /api/auth/password-reset/status` trả `emailEnabled: true`) trang hiện form email; gửi xong luôn hiện cùng một thông báo “Nếu email này có tài khoản…”. Người dùng mở liên kết trong thư → `/dat-lai-mat-khau`, nhập mật khẩu mới hai lần → đăng nhập lại. **Nếu chưa cấu hình SMTP**, trang chỉ hiện hướng dẫn liên hệ BQL để được cấp mật khẩu tạm và không có form (phía máy chủ: yêu cầu bị 503 `EMAIL_NOT_CONFIGURED`, không ghi gì).
+
+| Endpoint (công khai) | Ghi chú |
+| --- | --- |
+| `GET /api/auth/password-reset/status` | `{ emailEnabled }` |
+| `POST /api/auth/password-reset/request` `{ email }` | 202 cùng một nội dung dù email có tồn tại hay không; 429 khi vượt giới hạn; 503 khi chưa cấu hình |
+| `POST /api/auth/password-reset/confirm` `{ token, newPassword }` | 204; 400 `RESET_TOKEN_INVALID` (hết hạn, đã dùng, bị thay, sai, tài khoản bị khóa: cùng một lỗi); 422 mật khẩu yếu |
+
+**Bảo mật** ([password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):
+
+- **Không lộ email nào tồn tại.** Mọi nhánh (có, không, tạm khóa, BQL) trả cùng phản hồi. Chỉ tài khoản không tạm khóa và không phải BQL nhận thư (BQL do bộ cài đặt tạo; mật khẩu BQL không đặt lại qua email, như `resetPassword` của BQL cũng loại BQL). Thư gửi **sau** khi giao dịch ghi mã, không chờ kết quả, để thời gian phản hồi ít lộ việc có thư hay không; lỗi SMTP chỉ được ghi log, không kèm địa chỉ.
+- **Mã**: 32 byte ngẫu nhiên (`base64url`, 43 ký tự), CSDL chỉ giữ SHA-256; sống 30 phút (đúng 30 phút là hết hạn), dùng một lần, mỗi tài khoản một mã đang dùng (yêu cầu mới xóa mã cũ). Khóa dòng mã khi dùng: hai lần dùng đồng thời chỉ một thành công. Mã nằm trong `?token=` của liên kết; trang đọc rồi xóa khỏi thanh địa chỉ ngay, và `Referrer-Policy: no-referrer` của trang giữ mã khỏi bên ngoài.
+- **Giới hạn tần suất lưu trong CSDL** (bảng `rate_limit_buckets`, khóa là SHA-256 của `email:…` hoặc `ip:…`, không lưu email hay IP rõ): theo email 3 lần mỗi giờ, theo IP 20 lần mỗi giờ, cửa sổ cố định. Tính theo chuỗi email dù có tài khoản hay không nên 429 không tiết lộ gì. Lần bị từ chối không ghi gì, nên kẻ gửi hàng loạt không kéo dài thời gian chặn quá một cửa sổ; đổi lại một người có thể làm cạn hạn mức email của người khác trong một giờ (BQL cấp mật khẩu tạm vẫn là đường dự phòng). Khóa dòng bộ đếm nên yêu cầu đồng thời không lọt qua giới hạn; còn nguyên sau khi API khởi động lại. IP lấy từ `req.ip`; sau proxy phải đặt `TRUST_PROXY_HOPS` đúng số lớp, nếu không mọi người dùng chung một IP.
+- **Đặt lại thành công**: đổi mật khẩu theo luật QĐ-14 (8–128 ký tự, có chữ và số; mật khẩu yếu bị 422 và mã còn dùng được), **đóng mọi phiên** của tài khoản (QT-TK-04), gỡ khóa đăng nhập sai nhiều lần, ghi dấu mã đã dùng.
+- **Liên kết lấy từ `PUBLIC_BASE_URL`**, không bao giờ từ header `Host` hay `X-Forwarded-*` (có ca kiểm thử gửi `X-Forwarded-Host: evil.example`).
+
+**Cấu hình** (xem [development](../development.md#cau-hinh-email)): `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`/`SMTP_PASSWORD`, `SMTP_FROM`, `PUBLIC_BASE_URL`, `TRUST_PROXY_HOPS`. Gửi bằng `nodemailer` ([mailer.ts](../../apps/api/src/modules/auth/mailer.ts)); phát triển và E2E dùng Mailpit trong `compose.yaml`. Bộ gửi thư được tiêm qua token `MAIL_TRANSPORT`, nên kiểm thử tích hợp đọc thư từ bộ ghi trong bộ nhớ, còn E2E đọc từ API của Mailpit.
+
+**Dữ liệu**: `password_reset_tokens` (băm mã, hạn, dấu đã dùng) và `rate_limit_buckets`, migration [1795218400000-password-reset.ts](../../apps/api/src/database/migrations/1795218400000-password-reset.ts).
+
+| Mã ca (nhóm đặt) | Điều kiện nghiệm thu | Bằng chứng |
+| --- | --- | --- |
+| AC-TK08-1 | Email không tồn tại, tồn tại, tạm khóa, BQL: cùng phản hồi; chỉ tài khoản hợp lệ có thư và mã; email viết hoa/khoảng trắng vẫn khớp | integration, E2E |
+| AC-TK08-2 | Mã 43 ký tự, CSDL chỉ có SHA-256, hạn 30 phút, liên kết dùng địa chỉ cấu hình dù có header Host/Forwarded giả | integration |
+| AC-TK08-3 | Đặt lại: mật khẩu mới đăng nhập được, cũ không, mọi phiên cũ bị đóng, khóa đăng nhập sai được gỡ | integration, E2E |
+| AC-TK08-4 | Mật khẩu yếu bị 422 và mã còn dùng | integration, E2E |
+| AC-TK08-5 | Mã hết hạn (đúng ranh 30 phút), đã dùng, bị thay, sai, tài khoản bị khóa sau khi xin mã: cùng lỗi, mật khẩu không đổi; hai lần dùng đồng thời một thành công | integration, E2E |
+| AC-TK08-6 | Giới hạn email 3/giờ kể cả email lạ và dạng viết khác, hết cửa sổ dùng lại được; IP 20/giờ; 8 yêu cầu đồng thời cùng email chỉ 3 qua | integration |
+| AC-TK08-7 | Giới hạn nằm trong CSDL, không lưu email/IP rõ, còn nguyên khi một tiến trình API khác khởi động | integration |
+| AC-TK08-8 | Chưa cấu hình SMTP: `emailEnabled:false`, yêu cầu 503 không ghi gì, trang chỉ hiện hướng dẫn nhờ BQL; SMTP lỗi vẫn trả 202 | integration, E2E (nhánh giao diện kiểm bằng cách đổi phản hồi trạng thái) |

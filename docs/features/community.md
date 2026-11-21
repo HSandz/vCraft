@@ -14,7 +14,7 @@ BQL tạo và chỉnh nháp qua màn hình quản lý rồi đăng. Khách gọi
 
 [Trang tin](../../apps/web/src/features/community/pages.tsx) tách [API và chuyên mục](../../apps/web/src/features/community/api.ts). TanStack Query cache theo query/slug; chọn chuyên mục không tải lại trang. Danh sách dùng thumb/medium tải trễ; bài chi tiết dùng medium và large theo khung. Có tải/rỗng/lỗi kèm thử lại; tin không có quyền xem nhận 404 trong khung chung theo API.
 
-`body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E KB-07 kiểm BQL phát hành tin công khai và nội bộ, khách không thể mở tin nội bộ. Chưa chạy bộ payload XSS đối kháng riêng.
+`body` và `excerpt` được render bằng text node React với `white-space: pre-wrap`; không dùng `dangerouslySetInnerHTML`. Xuống dòng được giữ, mã HTML trong nội dung không được thực thi. E2E KB-07 kiểm BQL phát hành tin công khai và nội bộ, khách không thể mở tin nội bộ; công bố và gỡ tin hỏi xác nhận trước khi gọi API. E2E NT-ADM-02-5 ([admin-workspace.spec.ts](../../tests/e2e/admin-workspace.spec.ts)) đăng tin có `<script>` và `<img onerror>` trong nội dung, rồi mở trang tin và danh sách: mã hiện nguyên văn như chữ, không có thẻ `script`/`img` được dựng, biến toàn cục do mã gán vẫn `undefined` và không có hộp thoại. Đây là một payload kiểm thử, chưa phải bộ payload XSS đối kháng đầy đủ.
 
 [Quản lý tin cộng đồng](../../apps/web/src/features/community/admin.tsx) cho BQL soạn, chọn phạm vi, lưu nháp, tải ảnh, công bố, ghim và gỡ. Danh sách tin và tổng quan nhà vườn dùng dữ liệu đã lọc quyền từ API. E2E KB-07 kiểm khách mua chỉ mở được tin công khai.
 
@@ -33,7 +33,7 @@ BQL tạo và chỉnh nháp qua màn hình quản lý rồi đăng. Khách gọi
 
 ## Cách kiểm tra và kết quả
 
-Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Quyền đọc tin nội bộ/nháp/đã gỡ, quyền quản trị, chuyên mục, ghim và khoảng thời gian áp dụng. Nội dung được render dạng văn bản; chưa có bộ payload XSS đối kháng riêng. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
+Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [community-map.test.mjs](../../tests/integration/community-map.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Quyền đọc tin nội bộ/nháp/đã gỡ, quyền quản trị, chuyên mục, ghim và khoảng thời gian áp dụng. Nội dung được render dạng văn bản; NT-ADM-02-5 có E2E với script và `onerror`, chưa có bộ payload XSS đối kháng đầy đủ. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
 
 ## Hạn chế và phần tiếp theo
 

@@ -4,6 +4,8 @@
 
 Backend và trình tải ảnh giao diện đã triển khai (MED-01). Biểu mẫu yêu cầu báo giá tải ảnh khi nháp đã có ID; trình quản lý dùng chung phục vụ sản phẩm, hồ sơ, chứng nhận, ảnh vườn và bài tin. Khi gặp lỗi ảnh, bản nháp vẫn được giữ để sửa và gửi lại. Chủ đối tượng gửi multipart `POST /api/media` với `ownerType`, `ownerId` và `files`, cookie phiên và header CSRF. Kết quả có `saved` và `failed` theo từng tệp; ảnh sai không thay ảnh hợp lệ bằng dữ liệu giả. Các loại sở hữu đăng ký chính sách riêng cho sản phẩm, hồ sơ, minh chứng, chứng nhận, mốc và tin.
 
+Ô chọn ảnh trong form ([FilePicker](../../apps/web/src/components/controls.tsx), dùng qua [file-input.tsx](../../apps/web/src/features/workspace/file-input.tsx)) vẫn là `<input type="file">` gốc nhưng ẩn bằng kỹ thuật chỉ ẩn thị giác để không hiện chữ tiếng Anh “Choose Files / No file chosen” của trình duyệt. Nút “Chọn ảnh” và dòng trạng thái tiếng Việt (“Chưa chọn ảnh nào”, tên tệp hoặc “Đã chọn N ảnh…”) do component vẽ, dòng trạng thái được liên kết `aria-describedby`; bàn phím, `FormData`, `required`/`aria-invalid` và vòng tiêu điểm hoạt động như trước. Nút xóa ảnh hỏi xác nhận (QT-CH-06). Hạn chế: hộp thoại chọn tệp của hệ điều hành vẫn theo ngôn ngữ trình duyệt/hệ điều hành.
+
 [Trình quản lý ảnh](../../apps/web/src/features/workspace/media.tsx) dùng chung cho sản phẩm, minh chứng, chân dung, ảnh vườn và chứng nhận. Giao diện báo tiến trình upload, hiển thị kết quả theo từng tệp và tải lại ảnh từ máy chủ. Mốc nhật ký gửi ảnh cùng nội dung bằng API riêng.
 
 ## Backend và dữ liệu
@@ -37,3 +39,7 @@ Upload tạo WebP `thumb` tối đa 480 px, `medium` tối đa 960 px và `large
 - [MediaService](../../apps/api/src/modules/media/media.service.ts) thêm phương thức `thumbDigest` đọc SHA-256 của tệp biến thể `.thumb.webp` (trả `null` nếu tệp chưa tồn tại), giúp [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts) phát hiện và tránh chọn hai sản phẩm có ảnh bìa giống nội dung dù khác ID bản ghi trong khối “Sắc hoa tháng N”.
 - [generated-assets.ts](../../apps/api/src/database/seed/generated-assets.ts) gán nhãn màu `ASSET_COLORS` cho ảnh seed và lọc theo loài cùng màu từ tên sản phẩm (`extractColor` loại tiền tố loài “Hồng …” khỏi tên màu để không nhầm thành màu hồng), đồng thời chia slot không trùng ảnh bìa trong cùng một nhà vườn. Các ảnh và sản phẩm có `uploaderId` khác null tiếp tục được bảo toàn.
 
+
+## Ảnh điểm chung của làng (vòng 9)
+
+Loại chủ sở hữu `village-landmark` (QT-BD-10): công khai, tối đa một ảnh, chỉ BQL tải và xóa (`assertManage` kiểm vai trò và điểm có tồn tại). Đi qua đúng đường xử lý chung (kiểm tra đầu vào, resize và bỏ metadata ở máy chủ). Xóa điểm xóa luôn ảnh trong cùng giao dịch. Chi tiết ở [village-map](village-map.md#diem-chung).
