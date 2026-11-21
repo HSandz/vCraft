@@ -148,6 +148,12 @@ Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon
 
 Chạy `npm run db:migrate` khi chuẩn bị CSDL hoặc khi bản phát hành có migration mới. **Migration không tự chạy khi deploy hay khi API khởi động**: lệnh build chỉ biên dịch. Vòng 9 có năm migration mới, chỉ thêm bảng/cột nên tương thích ngược với mã cũ; chạy `db:migrate` trên CSDL đích **trước** khi deploy bản mới, vì thực thể yêu cầu báo giá có thêm cột `originalBidDeadline` và mọi truy vấn yêu cầu sẽ lỗi nếu mã mới chạy trên schema cũ. Biến môi trường mới cho quên mật khẩu qua email: `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` (đã có `PUBLIC_BASE_URL`), và `TRUST_PROXY_HOPS` cho giới hạn tần suất theo IP; thiếu `SMTP_HOST` thì trang Quên mật khẩu giữ hướng dẫn nhờ BQL. Trên CSDL mới, chạy `npm run db:seed` với `ADMIN_EMAIL` và mật khẩu BQL mạnh. Nếu cần dữ liệu minh họa, chạy `npm run db:seed:demo` thay cho seed thường trên CSDL demo và đặt `DEMO_SEED_PASSWORD` riêng, tối thiểu 16 ký tự. Chạy seed demo một lần. Với kho đối tượng, lệnh seed từ chối `--force` để tránh xóa bản ghi mà vẫn để lại ảnh trong bucket.
 
+### Email quên mật khẩu trên production
+
+Production gửi thư đặt lại mật khẩu qua SMTP của Resend, từ miền `send.vbloom.shop`. Dịch vụ API trên Render có các biến `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` và `PUBLIC_BASE_URL`; hiện SMTP dùng `smtp.resend.com`, cổng 2465 với TLS ngầm định, còn URL gốc là `https://vbloom.shop`. Khóa Resend chỉ cấp quyền gửi thư cho miền này; tạo khóa mới trong Resend khi luân chuyển, thay giá trị `SMTP_PASSWORD` trong Render rồi đợi deploy thành công trước khi thu hồi khóa cũ. Không sao chép giá trị khóa vào repo hoặc tài liệu. Để tắt email và trở về hướng dẫn nhờ BQL, bỏ biến `SMTP_HOST` trong Render rồi đợi dịch vụ khởi động lại.
+
+Triển khai production ngày 21/11/2026: trạng thái gửi thư bật, trang `/quen-mat-khau` hiện biểu mẫu, `/api/health` trả `ok` và một yêu cầu ẩn danh hợp lệ với header `X-vCraft-Request: 1` trả 202 cùng thông báo chung. Resend xác nhận thư thử nghiệm tới hộp thử của mình đã được giao; yêu cầu email không tồn tại không tạo thư. Không thử đặt lại mật khẩu của tài khoản thật.
+
 Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp tới một lô và ảnh trên tên miền HTTPS. Render Free có thể ngủ khi ít truy cập. Phiên đầu sau khi ngủ có thể chậm trong lúc Render và Neon khởi động lại.
 
 ## Luồng nền tảng
