@@ -302,8 +302,14 @@ export async function placeBid(ctx, artisan, requestId, overrides = {}) {
  * chào giá, khách nhờ BQL điều phối, BQL gửi phương án theo `lines` (số lượng theo chỉ số trong `bids`),
  * khách chấp nhận. `quantity` là số lượng yêu cầu; phương án thiếu thì khách xác nhận chấp nhận thiếu.
  */
-export async function makeOrder(ctx, { admin, buyer, categoryId, quantity = 1000, bids, lines }) {
-  const request = await openRequest(ctx, buyer, categoryId, { quantity });
+export async function makeOrder(
+  ctx,
+  { admin, buyer, categoryId, quantity = 1000, neededOn, bids, lines },
+) {
+  const request = await openRequest(ctx, buyer, categoryId, {
+    quantity,
+    ...(neededOn ? { neededOn } : {}),
+  });
   for (const b of bids) {
     const result = await placeBid(ctx, b.artisan, request.id, {
       unitPrice: b.unitPrice,

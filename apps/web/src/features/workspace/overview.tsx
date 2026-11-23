@@ -109,7 +109,7 @@ function AdminDashboard() {
     },
   ];
 
-  // Danh sách hiển thị mục chờ lâu nhất / đơn trễ hạn gần nhất từ dữ liệu đã có (không lặp số thẻ đếm).
+  // Danh sách hiển thị mục chờ lâu nhất / đơn trễ hạn lâu nhất (theo ngày cần giao sớm nhất) từ dữ liệu đã có.
   const items = [
     ...(counts.adminPendingArtisans > 0 && adminHeads.pendingArtisan
       ? [
@@ -151,7 +151,7 @@ function AdminDashboard() {
             key: `late-${adminHeads.lateOrder.id}`,
             to: `/quan-tri/don-hang/${adminHeads.lateOrder.id}`,
             title: adminHeads.lateOrder.title,
-            meta: `Đơn trễ hạn · ${adminHeads.lateOrder.code} · ${adminHeads.lateOrder.partsDelivered}/${adminHeads.lateOrder.partsTotal} phần đã giao`,
+            meta: `Đơn trễ hạn lâu nhất · ${adminHeads.lateOrder.code} · ${adminHeads.lateOrder.partsDelivered}/${adminHeads.lateOrder.partsTotal} phần đã giao`,
             status: 'late' as const,
             statusLabel: 'Trễ hạn',
             accent: 'late' as const,
