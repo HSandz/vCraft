@@ -515,8 +515,47 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await buyer.keyboard.press('ArrowLeft');
       await expect(tabAll).toBeFocused();
 
-      // Đánh dấu 1 mục bằng nút icon kiểm (còn 2 chưa đọc).
+      // Đánh dấu 1 mục bằng nút icon kiểm (còn 2 chưa đọc): giữ trạng thái bận rõ ràng chỉ trên dòng đang gửi,
+      // giữ focus và chặn gửi lặp khi bấm thêm lần nữa trong lúc request đang chờ.
+      const secondMarkBtn = buyer.getByRole('button', { name: /^Đánh dấu đã đọc: / }).nth(1);
+      const markAllBtn = buyer.getByRole('button', { name: 'Đánh dấu tất cả' });
+      const idleBg = await firstMarkBtn.evaluate((el) => getComputedStyle(el).backgroundColor);
+      let markRequests = 0;
+      let releaseMark!: () => void;
+      const markGate = new Promise<void>((resolve) => {
+        releaseMark = resolve;
+      });
+      const markHandler = async (route: Route) => {
+        markRequests += 1;
+        await markGate;
+        await route.continue();
+      };
+      await buyer.route('**/api/notifications/read', markHandler);
+
       await firstMarkBtn.click();
+      await expect(firstMarkBtn).toHaveAttribute('aria-disabled', 'true');
+      await expect(firstMarkBtn).toHaveAttribute('aria-busy', 'true');
+      await expect(firstMarkBtn).not.toHaveAttribute('disabled', '');
+      await expect(firstMarkBtn).toBeFocused();
+      await expect(firstMarkBtn.locator('[class*="notifSpinner"]')).toBeVisible();
+      const busyBg = await firstMarkBtn.evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(busyBg).not.toBe(idleBg);
+      await expect(secondMarkBtn).not.toHaveAttribute('aria-disabled', 'true');
+      await expect(secondMarkBtn).not.toHaveAttribute('aria-busy', 'true');
+      await expect(secondMarkBtn.locator('svg')).toBeVisible();
+      expect(await secondMarkBtn.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+        idleBg,
+      );
+      await expect(markAllBtn).not.toHaveAttribute('aria-busy', 'true');
+
+      await firstMarkBtn.click({ force: true });
+      await buyer.keyboard.press('Enter');
+      expect(markRequests).toBe(1);
+
+      const markResponse = buyer.waitForResponse('**/api/notifications/read');
+      releaseMark();
+      await markResponse;
+      await buyer.unroute('**/api/notifications/read', markHandler);
       await expect(buyer.locator('main').getByText('2 chưa đọc', { exact: true })).toBeVisible();
 
       // Mở thông báo đầu tiên -> điều hướng và tự đánh dấu đã đọc (còn 1 chưa đọc)

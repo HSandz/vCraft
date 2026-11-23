@@ -874,11 +874,16 @@
     background-color 140ms ease,
     border-color 140ms ease;
 }
-.notifMarkButton:hover:not([aria-disabled='true']) {
+.notifMarkButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+.notifMarkButton:hover:not([aria-disabled='true']):not([aria-busy='true']) {
   background: var(--mist);
   border-color: var(--night);
 }
-.notifMarkButton[aria-disabled='true'] {
+.notifMarkButton:is([aria-disabled='true'], [aria-busy='true']) {
   color: var(--disabled-ink);
   background: var(--disabled-bg);
   border-color: var(--disabled-border);
@@ -888,10 +893,34 @@
   width: 18px;
   height: 18px;
 }
+.notifSpinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: notif-spin 0.75s linear infinite;
+}
+@keyframes notif-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+@media (forced-colors: active) {
+  .notifSpinner {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    border-right-color: transparent;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .tile,
   .notifMarkButton {
     transition: none;
+  }
+  .notifSpinner {
+    animation: none;
+    border-style: dotted;
   }
 }

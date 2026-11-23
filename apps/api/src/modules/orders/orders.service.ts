@@ -927,9 +927,14 @@ export class OrdersService {
     const today = vnDate(this.clock.now());
     const qb = this.orders
       .createQueryBuilder('o')
-      .innerJoin(QuotationRequest, 'r', 'r.id = o.requestId')
-      .orderBy('o.createdAt', 'DESC')
-      .addOrderBy('o.id', 'DESC');
+      .innerJoin(QuotationRequest, 'r', 'r.id = o.requestId');
+    if (query.late) {
+      // TypeORM phân trang (`skip`/`take`) qua join dùng `SELECT DISTINCT distinctAlias.*`:
+      // phải `addSelect('r.neededOn')` để giữ cột sắp xếp trong truy vấn bao ngoài.
+      qb.addSelect('r.neededOn').orderBy('r.neededOn', 'ASC').addOrderBy('o.id', 'ASC');
+    } else {
+      qb.orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC');
+    }
     if (user.role === 'buyer') qb.andWhere('r.buyerId = :uid', { uid: user.id });
     const profile =
       user.role === 'artisan' ? await this.profiles.findOneBy({ accountId: user.id }) : null;

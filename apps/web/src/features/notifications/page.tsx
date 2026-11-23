@@ -52,6 +52,7 @@ function Inbox() {
   const openItem = (notice: NotificationItem) => {
     if (!notice.read) write.mutate(notice.id);
   };
+  const isMarkingAll = write.isPending && write.variables === null;
 
   return (
     <Workspace
@@ -61,8 +62,10 @@ function Inbox() {
           <Button
             type="button"
             tone="quiet"
-            busy={write.isPending}
-            onClick={() => write.mutate(null)}
+            busy={isMarkingAll}
+            onClick={() => {
+              if (!write.isPending) write.mutate(null);
+            }}
           >
             Đánh dấu tất cả
           </Button>
@@ -149,22 +152,35 @@ function Inbox() {
                             <p className={style.meta}>{dateTime(notice.createdAt)}</p>
                             {notice.body && <p className={style.notifBody}>{notice.body}</p>}
                           </div>
-                          {!notice.read && (
-                            <div className={style.notifActions}>
-                              <button
-                                type="button"
-                                className={style.notifMarkButton}
-                                aria-label={`Đánh dấu đã đọc: ${notice.title}`}
-                                title="Đánh dấu đã đọc"
-                                aria-disabled={write.isPending || undefined}
-                                onClick={() => {
-                                  if (!write.isPending) write.mutate(notice.id);
-                                }}
-                              >
-                                <Icon name="check" />
-                              </button>
-                            </div>
-                          )}
+                          {!notice.read &&
+                            (() => {
+                              const isRowBusy = write.isPending && write.variables === notice.id;
+                              return (
+                                <div className={style.notifActions}>
+                                  <button
+                                    type="button"
+                                    className={style.notifMarkButton}
+                                    aria-label={`Đánh dấu đã đọc: ${notice.title}`}
+                                    title="Đánh dấu đã đọc"
+                                    aria-busy={isRowBusy || undefined}
+                                    aria-disabled={isRowBusy || undefined}
+                                    onClick={(event) => {
+                                      if (isRowBusy || write.isPending) {
+                                        event.preventDefault();
+                                        return;
+                                      }
+                                      write.mutate(notice.id);
+                                    }}
+                                  >
+                                    {isRowBusy ? (
+                                      <span className={style.notifSpinner} aria-hidden="true" />
+                                    ) : (
+                                      <Icon name="check" />
+                                    )}
+                                  </button>
+                                </div>
+                              );
+                            })()}
                         </li>
                       );
                     })}

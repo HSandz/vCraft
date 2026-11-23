@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Client, adminClient, boot, makeArtisan, makeBuyer, makeOrder } from './helpers.mjs';
+import { Client, adminClient, boot, day, makeArtisan, makeBuyer, makeOrder } from './helpers.mjs';
 import { Notification } from '../../apps/api/dist/modules/notifications/notification.entity.js';
 import { OrderComplaint } from '../../apps/api/dist/modules/orders/complaint.entity.js';
 
@@ -202,5 +202,149 @@ describe('Phân trang thông báo và pageSize đơn hàng / phản ánh', () =>
     expect(new Set(allIds).size).toBe(45);
     expect(new Set(allIds)).toEqual(new Set(insertedIds));
     expect(allIds).toEqual([...insertedIds].sort().reverse());
+  });
+});
+
+describe('Sắp xếp đơn trễ hạn theo ngày cần giao sớm nhất', () => {
+  let ctx;
+  let admin;
+  let buyer;
+  let artisan;
+  let o1;
+  let o2;
+  let o3;
+
+  beforeAll(async () => {
+    ctx = await boot();
+    admin = await adminClient(ctx);
+    const categoryId = (await new Client(ctx.url).get('/api/categories')).body.find(
+      (c) => c.slug === 'hoa-cuc',
+    ).id;
+    buyer = await makeBuyer(ctx, 'lateBuyer');
+    artisan = await makeArtisan(ctx, admin, { name: 'Vườn Trễ Hạn' });
+
+    // Tạo đơn 1 trước nhưng ngày cần giao muộn hơn (+25 ngày).
+    o1 = await makeOrder(ctx, {
+      admin,
+      buyer,
+      categoryId,
+      quantity: 300,
+      neededOn: day(ctx.clock, 25),
+      bids: [
+        {
+          artisan,
+          unitPrice: 3000,
+          quantity: 300,
+          deliverableOn: day(ctx.clock, 10),
+          validUntil: day(ctx.clock, 25),
+        },
+      ],
+      lines: [{ bid: 0, quantity: 300 }],
+    });
+
+    ctx.clock.advance(60_000);
+    // Tạo đơn 2 sau nhưng ngày cần giao sớm hơn (+15 ngày).
+    o2 = await makeOrder(ctx, {
+      admin,
+      buyer,
+      categoryId,
+      quantity: 300,
+      neededOn: day(ctx.clock, 15),
+      bids: [
+        {
+          artisan,
+          unitPrice: 3100,
+          quantity: 300,
+          deliverableOn: day(ctx.clock, 11),
+          validUntil: day(ctx.clock, 15),
+        },
+      ],
+      lines: [{ bid: 0, quantity: 300 }],
+    });
+
+    ctx.clock.advance(60_000);
+    // Tạo đơn 3 cùng ngày cần giao (+15 ngày) để kiểm tra tie-breaker theo id ASC và phân trang ổn định.
+    o3 = await makeOrder(ctx, {
+      admin,
+      buyer,
+      categoryId,
+      quantity: 300,
+      neededOn: day(ctx.clock, 15),
+      bids: [
+        {
+          artisan,
+          unitPrice: 3200,
+          quantity: 300,
+          deliverableOn: day(ctx.clock, 12),
+          validUntil: day(ctx.clock, 15),
+        },
+      ],
+      lines: [{ bid: 0, quantity: 300 }],
+    });
+
+    // Đẩy đồng hồ quá cả ba ngày cam kết giao để cả 3 đơn đều trễ hạn, rồi đăng nhập lại sau khi phiên cũ hết hạn.
+    ctx.clock.advance(30 * 86_400_000);
+    await buyer.client.login(buyer.email);
+    await artisan.client.login(artisan.email);
+    admin = await adminClient(ctx);
+  });
+
+  afterAll(async () => ctx?.close());
+
+  it('GET /api/orders?late=1 trả ngày cần giao sớm nhất trước, ổn định khi phân trang; danh sách thường giữ mới nhất trước', async () => {
+    const tiedIds = [o2.order.id, o3.order.id].sort();
+    const expectedLateIds = [...tiedIds, o1.order.id];
+
+    // Khách mua: cả danh sách lẫn phân trang pageSize=1 đều giữ đúng thứ tự (neededOn ASC, id ASC).
+    const buyerLate = await buyer.client.get('/api/orders?late=1&pageSize=10');
+    expect(buyerLate.status).toBe(200);
+    expect(buyerLate.body.total).toBe(3);
+    expect(buyerLate.body.items.map((x) => x.id)).toEqual(expectedLateIds);
+    expect(buyerLate.body.items[0].neededOn <= buyerLate.body.items[2].neededOn).toBe(true);
+
+    const buyerPages = await Promise.all([
+      buyer.client.get('/api/orders?late=1&page=1&pageSize=1'),
+      buyer.client.get('/api/orders?late=1&page=2&pageSize=1'),
+      buyer.client.get('/api/orders?late=1&page=3&pageSize=1'),
+    ]);
+    for (const res of buyerPages) {
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(3);
+      expect(res.body.items).toHaveLength(1);
+    }
+    expect(buyerPages.map((res) => res.body.items[0].id)).toEqual(expectedLateIds);
+
+    // Nhà vườn: join Allocation + DISTINCT vẫn sắp đúng (neededOn ASC, id ASC).
+    const artisanLate = await artisan.client.get('/api/orders?late=1&pageSize=10');
+    expect(artisanLate.status).toBe(200);
+    expect(artisanLate.body.items.map((x) => x.id)).toEqual(expectedLateIds);
+
+    // BQL: thứ tự tổng thể không giảm theo (neededOn, id), pageSize=1 lấy đúng phần tử đầu, và nhóm 3 đơn giữ thứ tự chuẩn.
+    const adminHead = await admin.get('/api/orders?late=1&pageSize=1');
+    const adminLate = await admin.get('/api/orders?late=1&pageSize=100');
+    expect(adminHead.status).toBe(200);
+    expect(adminLate.status).toBe(200);
+    expect(adminHead.body.items[0].id).toBe(adminLate.body.items[0].id);
+
+    const items = adminLate.body.items;
+    for (let i = 1; i < items.length; i += 1) {
+      const prev = items[i - 1];
+      const curr = items[i];
+      expect(
+        prev.neededOn < curr.neededOn || (prev.neededOn === curr.neededOn && prev.id <= curr.id),
+      ).toBe(true);
+    }
+    expect(items.filter((x) => expectedLateIds.includes(x.id)).map((x) => x.id)).toEqual(
+      expectedLateIds,
+    );
+
+    // Danh sách thường (không late=1) vẫn giữ mới nhất trước (createdAt DESC, id DESC).
+    const buyerNormal = await buyer.client.get('/api/orders?pageSize=10');
+    expect(buyerNormal.status).toBe(200);
+    expect(buyerNormal.body.items.map((x) => x.id)).toEqual([
+      o3.order.id,
+      o2.order.id,
+      o1.order.id,
+    ]);
   });
 });

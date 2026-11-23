@@ -81,7 +81,7 @@ Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm 59 ảnh 
 
 ### Dựng lại sau khi clone
 
-Cài Node 26.13.1 (công cụ quản lý Node có thể đọc `.nvmrc`), Docker có Compose và Python; kiểm tra `node --version`, `npm --version`, `docker version`, `docker compose version`. Sau đó:
+Cài Node 26.13.1 (công cụ quản lý Node có thể đọc `.nvmrc`), Docker có Compose và Python (3.10+, CI dùng 3.12); kiểm tra `node --version`, `npm --version`, `docker version`, `docker compose version`. Với bộ test Python cho ảnh minh họa (`scripts/tests/test_demo_images.py`), cài thêm Pillow theo [scripts/requirements-dev.txt](../scripts/requirements-dev.txt) (`python -m pip install -r scripts/requirements-dev.txt`); riêng `scripts/check_repository.py` chỉ dùng thư viện chuẩn. Sau đó:
 
 ```bash
 cp .env.example .env
@@ -155,6 +155,10 @@ Production gửi thư đặt lại mật khẩu qua SMTP của Resend, từ mi�
 Triển khai production ngày 21/11/2026: trạng thái gửi thư bật, trang `/quen-mat-khau` hiện biểu mẫu, `/api/health` trả `ok` và một yêu cầu ẩn danh hợp lệ với header `X-vCraft-Request: 1` trả 202 cùng thông báo chung. Resend xác nhận thư thử nghiệm tới hộp thử của mình đã được giao; yêu cầu email không tồn tại không tạo thư. Không thử đặt lại mật khẩu của tài khoản thật.
 
 Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp tới một lô và ảnh trên tên miền HTTPS. Render Free có thể ngủ khi ít truy cập. Phiên đầu sau khi ngủ có thể chậm trong lúc Render và Neon khởi động lại.
+
+### Triển khai
+
+Production triển khai tự động từ nhánh `deploy/vbloom` trên GitHub. Sau khi đẩy thay đổi lên `main`, chỉ đẩy fast-forward sang `deploy/vbloom` khi người dùng đã duyệt phát hành (`git merge-base --is-ancestor origin/deploy/vbloom origin/main && git push origin main:deploy/vbloom`, tuyệt đối không force-push).
 
 ## Luồng nền tảng
 
@@ -287,6 +291,11 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 - **Sửa lỗi hồi quy & dữ liệu seed:** khắc phục 5 lỗi sau rà soát (xóa khóa lỗi mảng rỗng và giữ hiện `Notice` 429/500 ở form đặt lại mật khẩu; giữ khoảng trắng ở ô tìm kiếm `ListFilters`; `replace: true` khi debounce tìm kiếm để không làm rác lịch sử; thêm khóa phụ `id` cho các truy vấn phân trang `skip`/`take`; hiển thị trạng thái lỗi từng thẻ đếm `–` kèm nhãn `Không tải được` và nút thử lại thay cho `0`). Hoàn thiện 9 mục UX (nút icon đánh dấu đã đọc 44 px, danh sách việc cần xử lý BQL hiển thị mục chờ lâu nhất thay vì lặp số thẻ đếm, tách `Tổng quan` khỏi nhóm điều phối, nhãn `n đơn trễ hạn` tông `danger` ở khách mua, chân trang bám đáy `100dvh` trên `#root`, nút phân trang đồng nhất, mép mờ + tự cuộn tab đang chọn trên mobile, đường ngăn mục `Tài khoản`, ưu tiên cột lịch điện nước) và 4 mục trợ năng (`aria-live` gọn cho tổng hợp quy tắc mật khẩu, văn bản ẩn trong liên kết thay `aria-label` trên `<span>`, từng nhóm `<ul aria-labelledby>`, `Button` busy giữ focus bằng `aria-disabled="true"`). Đổi 3 tên bản ghi trong [demo.ts](../apps/api/src/database/seed/demo.ts) sang tên Tây Tựu tự nhiên (`Lứa lay ơn đỏ vụ thu`, `Hoa lay ơn cho tiệc cuối tuần`, nháp `Dự kiến lịch họp các hộ trồng hoa đầu vụ`); không nạp lại hay chỉnh dữ liệu trên production.
 - **Kiểm tra sau sửa:** `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm run build` đạt; unit test (`npm test`) qua **90 ca / 24 file** (thêm [wait-time.test.ts](../apps/web/src/features/workspace/wait-time.test.ts)); integration (`npm run test:integration`) qua **122 ca / 15 file** (thêm ca phân trang 45 thông báo trùng `createdAt` trong [notifications-paging.test.mjs](../tests/integration/notifications-paging.test.mjs)); Playwright E2E (`npm run test:e2e`) qua **218 ca, 48 ca bỏ qua theo project, 0 thất bại** (thêm các ca hồi quy A1–A5, UX và trợ năng trong [round10.spec.ts](../tests/e2e/round10.spec.ts), không có lỗi console); `python scripts/check_repository.py` đạt. Ảnh đối chiếu trước/sau 390 và 1.440 px lưu ngoài Git tại `/tmp/vbloom-round10-1/{before,after}/` và đã xem kiểm tra trực quan.
 
+### Vòng 10.2: sửa sót rà soát, trạng thái bận thông báo và ổn định CI (23/11/2026)
+
+- **Thay đổi:** triển khai `06e832e` (vòng 10.1) lên `deploy/vbloom` và kiểm tra ẩn danh trên production; sửa `GET /api/orders?late=1` sắp xếp theo `(r.neededOn ASC, o.id ASC)` để tổng quan BQL (`Đơn trễ hạn lâu nhất`) và danh sách trễ hạn đưa đơn có ngày cần giao sớm nhất lên đầu; bổ sung trạng thái bận trực quan theo từng dòng (spinner + token `--disabled-*`, `aria-busy`/`aria-disabled`, giữ focus và chặn gửi lặp) cho nút đánh dấu đã đọc ở `/thong-bao`; tách CI thành ba job song song (`repository`, `application`, `e2e`), thêm [scripts/requirements-dev.txt](../scripts/requirements-dev.txt) (`Pillow==12.2.0`), cache trình duyệt Playwright và tải lên report/trace khi E2E lỗi.
+- **Kiểm tra:** `npm run check` đạt (`lint`, `format:check`, `typecheck`, **90 unit / 24 file**, **123 integration / 15 file** — thêm ca sắp xếp `late=1` cho cả 3 vai trò trong [notifications-paging.test.mjs](../tests/integration/notifications-paging.test.mjs), và build); `npm run test:e2e` qua **218 ca, 48 ca bỏ qua theo project/viewport, 0 thất bại** (cùng kiểm tra bận/chặn gửi lặp nút đánh dấu đã đọc trong [round10.spec.ts](../tests/e2e/round10.spec.ts)); `python scripts/check_repository.py` và `python -m unittest discover -s scripts/tests -v` (**14 ca**) đạt. Ảnh chụp tổng quan BQL và hộp thông báo lúc đang xử lý ở 390 và 1.440 px lưu ngoài Git tại `/tmp/vbloom-round10-2/` và đã kiểm tra trực quan.
+
 
 ## Quy trình một tác vụ
 
@@ -318,7 +327,13 @@ Thay `<commit-sha>` bằng commit gốc thực tế của tác vụ. Công cụ 
 
 ## CI hoạt động thế nào
 
-Workflow [Repository checks](../.github/workflows/ci.yml) chạy khi push và pull request. Job `repository` chuẩn bị Python, kiểm tra repo và công cụ kiểm tra. Job `application` dùng Node đã ghim, `npm ci`, Compose cho hai CSDL, migration, seed demo, `npm run check` và kiểm thử Chromium; luôn dừng container sau khi chạy. CI trên GitHub chưa được chạy trong tác vụ local này. Với diff có base hợp lệ, thay đổi code phải đi kèm docs tính năng, kiến trúc hoặc hướng dẫn phát triển. Thay đổi trong module đã đặt tên yêu cầu cập nhật đúng trang tính năng.
+Workflow [Repository checks](../.github/workflows/ci.yml) chạy khi push và pull request với ba job song song (ghim commit SHA cho các action và bật `persist-credentials: false`):
+
+- **`repository` (`timeout-minutes: 10`):** chuẩn bị Python 3.12 (cache pip theo [scripts/requirements-dev.txt](../scripts/requirements-dev.txt)), cài Pillow==12.2.0 cho `test_demo_images.py`, chạy `scripts/check_repository.py` (kèm `--base` khi có base hợp lệ) và `python -m unittest discover -s scripts/tests -v`.
+- **`application` (`timeout-minutes: 15`):** chuẩn bị Node theo `.nvmrc`, `npm ci`, khởi động container `db` và `db-test`, chạy `db:migrate`, `db:seed:demo` và `npm run check` (lint, format, typecheck, unit, integration và build); luôn dừng container sau khi chạy.
+- **`e2e` (`timeout-minutes: 20`):** chạy song song với `application` để tách thời lượng chuẩn bị/kiểm thử trình duyệt (266 ca trên 2 worker cùng bước migrate/seed demo thường mất ~11–13 phút trên runner chuẩn, nên đặt giới hạn 20 phút thay vì 15 phút chung như trước); cache `~/.cache/ms-playwright` theo phiên bản `@playwright/test`, chỉ khởi động `db-e2e` và `mailpit`, chạy `npm run test:e2e` (build một lần trong job rồi chạy toàn bộ Playwright suite), tải lên artifact `playwright-report` (`playwright-report/` và `test-results/`) khi thất bại (`if: failure()`), và luôn dọn Compose cuối job.
+
+Với diff có base hợp lệ, thay đổi code phải đi kèm docs tính năng, kiến trúc hoặc hướng dẫn phát triển. Thay đổi trong module đã đặt tên yêu cầu cập nhật đúng trang tính năng.
 
 `scripts/check_repository.py` kiểm tra file nền tảng, liên kết Markdown nội bộ đến file, metadata cơ bản của hai skill, mã yêu cầu/coverage và hệ số chấm điểm. Không truy cập web để kiểm tra link ngoài; không xác minh anchor heading, chất lượng giải thích hoặc hành vi ứng dụng. Review của người/agent vẫn cần kiểm tra độ đúng và đủ của nội dung.
 
