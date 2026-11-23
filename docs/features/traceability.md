@@ -134,5 +134,5 @@ Header cố định ở mọi trang. Trang lô có ảnh mở đầu toàn khổ
 
 ## Vòng 10: đồng bộ danh sách lô trong không gian quản lý (22/11/2026)
 
-Danh sách lô của nhà vườn ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx)) và danh sách quản lý lô của BQL ([traceability/admin.tsx](../../apps/web/src/features/traceability/admin.tsx)) dùng `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip + `Xóa bộ lọc` ([workspace.md](workspace.md)).
+Danh sách lô của nhà vườn ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx)) và danh sách quản lý lô của BQL ([traceability/admin.tsx](../../apps/web/src/features/traceability/admin.tsx)) dùng `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip + `Xóa bộ lọc` ([workspace.md](workspace.md)). Vòng 10.1 cập nhật `ListFilters` giữ dấu cách và thay thế lịch sử khi gõ tìm kiếm, đồng thời bổ sung khóa phụ `id DESC` cho truy vấn phân trang lô ([traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts)).
 

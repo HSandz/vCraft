@@ -194,8 +194,8 @@ export class ComplaintsService {
     const qb = this.complaints
       .createQueryBuilder('c')
       .where('c.status = :status', { status: query.status });
-    if (query.status === 'open') qb.orderBy('c.createdAt', 'ASC');
-    else qb.orderBy('c.closedAt', 'DESC');
+    if (query.status === 'open') qb.orderBy('c.createdAt', 'ASC').addOrderBy('c.id', 'ASC');
+    else qb.orderBy('c.closedAt', 'DESC').addOrderBy('c.id', 'DESC');
     const [rows, total] = await qb
       .skip((query.page - 1) * pageSize)
       .take(pageSize)

@@ -536,7 +536,7 @@ export async function seedDemo(
     {
       code: '0009',
       key: 'a6',
-      name: 'Lứa lay ơn thử nghiệm',
+      name: 'Lứa lay ơn đỏ vụ thu',
       status: 'revoked',
       milestones: 4,
       reason: 'Ảnh nhật ký không thuộc lô này',
@@ -776,7 +776,7 @@ export async function seedDemo(
   await quotations.requestCoordination(b1, thuoc);
 
   const cancelled = await sendRequest(b1, {
-    title: 'Hoa lay ơn thử nghiệm',
+    title: 'Hoa lay ơn cho tiệc cuối tuần',
     categoryId: category(6).id,
     quantity: 400,
     neededOn: day(20),
@@ -829,10 +829,10 @@ export async function seedDemo(
   }
   await news.save(
     news.create({
-      slug: 'ban-nhap-chua-dang',
-      title: 'Bản nháp chưa đăng',
+      slug: 'du-kien-lich-hop-cac-ho-trong-hoa-dau-vu',
+      title: 'Dự kiến lịch họp các hộ trồng hoa đầu vụ',
       category: 'thong-bao-chung',
-      body: 'Tin nháp chỉ BQL nhìn thấy trong khu quản trị.',
+      body: 'Ban quản lý làng hoa dự kiến tổ chức buổi họp phổ biến kế hoạch xuống giống và điều tiết nước tưới đầu vụ; thời gian cụ thể sẽ công bố sau khi chốt hội trường.',
       scope: 'public',
       status: 'draft',
       authorId: adminAccount.id,

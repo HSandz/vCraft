@@ -189,7 +189,7 @@ export class TraceabilityService {
     if (query.status) where.status = query.status;
     const [rows, total] = await this.batches.findAndCount({
       where,
-      order: { createdAt: 'DESC' },
+      order: { createdAt: 'DESC', id: 'DESC' },
       skip: (query.page - 1) * 20,
       take: 20,
     });
@@ -580,7 +580,10 @@ export class TraceabilityService {
   // ---------- BQL thu hồi lô (QT-TX, QĐ-13) ----------
 
   async listForAdmin(query: { status?: string; q?: string; page: number }) {
-    const qb = this.batches.createQueryBuilder('b').orderBy('b.contentUpdatedAt', 'DESC');
+    const qb = this.batches
+      .createQueryBuilder('b')
+      .orderBy('b.contentUpdatedAt', 'DESC')
+      .addOrderBy('b.id', 'DESC');
     if (query.status) qb.andWhere('b.status = :status', { status: query.status });
     if (query.q)
       qb.andWhere('(LOWER(b.code) LIKE :q OR LOWER(b.name) LIKE :q)', {

@@ -121,11 +121,11 @@ function ProductWorkspace() {
                 : []),
             ]}
             onClear={() => setParams(new URLSearchParams())}
-            onFilter={(data) => {
+            onFilter={(data, options) => {
               const next = new URLSearchParams();
               if (data.get('q')) next.set('tim', String(data.get('q')).trim());
               if (data.get('status')) next.set('trang-thai', String(data.get('status')));
-              setParams(next);
+              setParams(next, options);
             }}
           />
           <QueryContent

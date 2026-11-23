@@ -1,7 +1,9 @@
 .main {
+  flex: 1 0 auto;
+  width: 100%;
   max-width: 1392px;
   padding: 0 var(--gutter);
-  margin: auto;
+  margin-inline: auto;
 }
 .skip {
   position: fixed;

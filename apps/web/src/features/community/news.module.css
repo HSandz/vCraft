@@ -264,6 +264,12 @@
   color: var(--night);
   white-space: nowrap;
 }
+.pagination a[rel='prev'],
+.pagination a[rel='next'],
+.pageOff {
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
 .pagination a:hover {
   background: #e9e5f1;
 }
@@ -273,8 +279,10 @@
   font-weight: 600;
 }
 .pageOff {
-  color: var(--muted);
-  cursor: default;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
+  cursor: not-allowed;
 }
 .gap {
   color: var(--muted);

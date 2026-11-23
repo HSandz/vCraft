@@ -191,9 +191,7 @@
   min-width: 0;
 }
 .fieldset:first-of-type {
-  margin-top: 0.5rem;
-  border-top: 0;
-  padding-top: 0;
+  margin-top: 0.75rem;
 }
 .fieldset legend {
   padding: 0 0.5rem 0 0;

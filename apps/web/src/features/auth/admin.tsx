@@ -90,12 +90,12 @@ function Accounts() {
           initialStatus={status}
           chips={chips}
           onClear={() => setParams(new URLSearchParams())}
-          onFilter={(data) => {
+          onFilter={(data, options) => {
             const next = new URLSearchParams();
             if (data.get('q')) next.set('tim', String(data.get('q')).trim());
             if (data.get('status')) next.set('trang-thai', String(data.get('status')));
             if (data.get('role')) next.set('vai-tro', String(data.get('role')));
-            setParams(next);
+            setParams(next, options);
           }}
         >
           <Control

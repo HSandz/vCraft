@@ -11,6 +11,56 @@ interface ArtisanWorkSummary {
   reallocations: { total: number };
 }
 
+export interface PendingArtisanHead {
+  id: string;
+  name: string;
+  ownerName: string;
+  submittedAt: string;
+  updatedAt: string;
+  outsideArea: boolean;
+}
+
+export interface CoordinationHead {
+  id: string;
+  code: string;
+  title: string;
+  neededOn: string | null;
+  coordinationRequestedAt: string | null;
+  liveBids: number;
+  createdAt: string;
+}
+
+export interface LateOrderHead {
+  id: string;
+  code: string;
+  title: string;
+  neededOn: string;
+  partsDelivered: number;
+  partsTotal: number;
+  createdAt: string;
+}
+
+export interface OpenComplaintHead {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  orderTitle: string;
+  buyerName: string;
+  createdAt: string;
+}
+
+export interface BadgeMetric {
+  count: number | null;
+  pending: boolean;
+  error: boolean;
+}
+
+export interface NavBadgeInfo {
+  count: number;
+  tone: 'accent' | 'danger';
+  label: string;
+}
+
 export interface WorkspaceBadges {
   unread: number;
   buyerTurn: number;
@@ -26,11 +76,37 @@ export interface WorkspaceBadges {
   adminOpenComplaints: number;
 }
 
-/** Tổng hợp huy hiệu số lượng từ các endpoint sẵn có, không polling nền. */
+function metricOf<T>(
+  query: { isPending: boolean; isError: boolean; data: T | undefined },
+  pick: (data: T) => number | undefined,
+): BadgeMetric {
+  if (query.isPending) return { count: null, pending: true, error: false };
+  if (query.isError) return { count: null, pending: false, error: true };
+  return { count: pick(query.data as T) ?? 0, pending: false, error: false };
+}
+
+/** Tổng hợp huy hiệu số lượng và trạng thái từng thẻ từ các endpoint sẵn có, không polling nền. */
 export function useWorkspaceBadges(user?: User | null): {
   counts: WorkspaceBadges;
-  byRoute: Record<string, number>;
+  metrics: {
+    buyerTurn: BadgeMetric;
+    buyerOrdersInProduction: BadgeMetric;
+    buyerOrdersLate: BadgeMetric;
+    adminPendingArtisans: BadgeMetric;
+    adminCoordination: BadgeMetric;
+    adminLateOrders: BadgeMetric;
+    adminOpenComplaints: BadgeMetric;
+  };
+  adminHeads: {
+    pendingArtisan: PendingArtisanHead | null;
+    coordination: CoordinationHead | null;
+    lateOrder: LateOrderHead | null;
+    openComplaint: OpenComplaintHead | null;
+  };
+  byRoute: Record<string, NavBadgeInfo>;
   pending: { buyer: boolean; admin: boolean };
+  buyerError: Error | null;
+  retryBuyer: () => void;
   adminError: Error | null;
   retryAdmin: () => void;
 } {
@@ -71,14 +147,16 @@ export function useWorkspaceBadges(user?: User | null): {
   const adminArtisans = useQuery({
     queryKey: ['overview', userId, '/api/admin/artisans?status=pending&pageSize=1'],
     queryFn: ({ signal }) =>
-      apiFetch<Page<unknown>>('/api/admin/artisans?status=pending&pageSize=1', { signal }),
+      apiFetch<Page<PendingArtisanHead>>('/api/admin/artisans?status=pending&pageSize=1', {
+        signal,
+      }),
     enabled: role === 'admin',
     staleTime: 20_000,
   });
   const adminCoord = useQuery({
     queryKey: ['overview', userId, '/api/admin/quotation-requests?coordination=1&pageSize=1'],
     queryFn: ({ signal }) =>
-      apiFetch<Page<unknown>>('/api/admin/quotation-requests?coordination=1&pageSize=1', {
+      apiFetch<Page<CoordinationHead>>('/api/admin/quotation-requests?coordination=1&pageSize=1', {
         signal,
       }),
     enabled: role === 'admin',
@@ -86,19 +164,22 @@ export function useWorkspaceBadges(user?: User | null): {
   });
   const adminLate = useQuery({
     queryKey: ['overview', userId, '/api/orders?late=1&pageSize=1'],
-    queryFn: ({ signal }) => apiFetch<Page<unknown>>('/api/orders?late=1&pageSize=1', { signal }),
+    queryFn: ({ signal }) =>
+      apiFetch<Page<LateOrderHead>>('/api/orders?late=1&pageSize=1', { signal }),
     enabled: role === 'admin',
     staleTime: 20_000,
   });
   const adminComplaints = useQuery({
     queryKey: ['overview', userId, '/api/admin/complaints?status=open&pageSize=1'],
     queryFn: ({ signal }) =>
-      apiFetch<Page<unknown>>('/api/admin/complaints?status=open&pageSize=1', { signal }),
+      apiFetch<Page<OpenComplaintHead>>('/api/admin/complaints?status=open&pageSize=1', {
+        signal,
+      }),
     enabled: role === 'admin',
     staleTime: 20_000,
   });
 
-  const unread = notif.data?.unread ?? 0;
+  const unread = notif.isError ? 0 : (notif.data?.unread ?? 0);
   const counts: WorkspaceBadges = {
     unread,
     buyerTurn: buyerTurn.data?.total ?? 0,
@@ -114,21 +195,98 @@ export function useWorkspaceBadges(user?: User | null): {
     adminOpenComplaints: adminComplaints.data?.total ?? 0,
   };
 
-  const byRoute: Record<string, number> = {
-    '/thong-bao': unread,
+  const metrics = {
+    buyerTurn: metricOf(buyerTurn, (d) => d.total),
+    buyerOrdersInProduction: metricOf(buyerProd, (d) => d.total),
+    buyerOrdersLate: metricOf(buyerLate, (d) => d.total),
+    adminPendingArtisans: metricOf(adminArtisans, (d) => d.total),
+    adminCoordination: metricOf(adminCoord, (d) => d.total),
+    adminLateOrders: metricOf(adminLate, (d) => d.total),
+    adminOpenComplaints: metricOf(adminComplaints, (d) => d.total),
   };
+
+  const adminHeads = {
+    pendingArtisan: adminArtisans.data?.items[0] ?? null,
+    coordination: adminCoord.data?.items[0] ?? null,
+    lateOrder: adminLate.data?.items[0] ?? null,
+    openComplaint: adminComplaints.data?.items[0] ?? null,
+  };
+
+  const byRoute: Record<string, NavBadgeInfo> = {};
+  const putBadge = (
+    route: string,
+    failed: boolean,
+    count: number,
+    tone: 'accent' | 'danger',
+    label: string,
+  ) => {
+    if (!failed && count > 0) byRoute[route] = { count, tone, label };
+  };
+
+  putBadge('/thong-bao', notif.isError, unread, 'accent', `${unread} thông báo chưa đọc`);
+
   if (role === 'buyer') {
-    byRoute['/yeu-cau-bao-gia'] = counts.buyerTurn;
-    byRoute['/don-hang'] = counts.buyerOrdersLate;
+    putBadge(
+      '/yeu-cau-bao-gia',
+      buyerTurn.isError,
+      counts.buyerTurn,
+      'accent',
+      `${counts.buyerTurn} mục cần xử lý`,
+    );
+    putBadge(
+      '/don-hang',
+      buyerLate.isError,
+      counts.buyerOrdersLate,
+      'danger',
+      `${counts.buyerOrdersLate} đơn trễ hạn`,
+    );
   } else if (role === 'artisan') {
-    byRoute['/quan-ly/yeu-cau-nhan-duoc'] = counts.artisanBids;
-    byRoute['/quan-ly/phan-viec'] = counts.artisanAllocations + counts.artisanReallocations;
-    byRoute['/quan-ly/lo'] = counts.artisanDraftBatches;
+    const workFailed = artisanWork.isError;
+    const partCount = counts.artisanAllocations + counts.artisanReallocations;
+    putBadge(
+      '/quan-ly/yeu-cau-nhan-duoc',
+      workFailed,
+      counts.artisanBids,
+      'accent',
+      `${counts.artisanBids} mục cần xử lý`,
+    );
+    putBadge('/quan-ly/phan-viec', workFailed, partCount, 'accent', `${partCount} mục cần xử lý`);
+    putBadge(
+      '/quan-ly/lo',
+      workFailed,
+      counts.artisanDraftBatches,
+      'accent',
+      `${counts.artisanDraftBatches} mục cần xử lý`,
+    );
   } else if (role === 'admin') {
-    byRoute['/quan-tri/duyet-nha-vuon'] = counts.adminPendingArtisans;
-    byRoute['/quan-tri/dieu-phoi'] = counts.adminCoordination;
-    byRoute['/quan-tri/don-hang'] = counts.adminLateOrders;
-    byRoute['/quan-tri/phan-anh'] = counts.adminOpenComplaints;
+    putBadge(
+      '/quan-tri/duyet-nha-vuon',
+      adminArtisans.isError,
+      counts.adminPendingArtisans,
+      'accent',
+      `${counts.adminPendingArtisans} mục cần xử lý`,
+    );
+    putBadge(
+      '/quan-tri/dieu-phoi',
+      adminCoord.isError,
+      counts.adminCoordination,
+      'accent',
+      `${counts.adminCoordination} mục cần xử lý`,
+    );
+    putBadge(
+      '/quan-tri/don-hang',
+      adminLate.isError,
+      counts.adminLateOrders,
+      'danger',
+      `${counts.adminLateOrders} đơn trễ hạn`,
+    );
+    putBadge(
+      '/quan-tri/phan-anh',
+      adminComplaints.isError,
+      counts.adminOpenComplaints,
+      'accent',
+      `${counts.adminOpenComplaints} mục cần xử lý`,
+    );
   }
 
   const pending = {
@@ -139,6 +297,12 @@ export function useWorkspaceBadges(user?: User | null): {
       adminLate.isPending ||
       adminComplaints.isPending,
   };
+  const buyerError = buyerTurn.error ?? buyerProd.error ?? buyerLate.error ?? null;
+  const retryBuyer = () => {
+    void buyerTurn.refetch();
+    void buyerProd.refetch();
+    void buyerLate.refetch();
+  };
   const adminError =
     adminArtisans.error ?? adminCoord.error ?? adminLate.error ?? adminComplaints.error ?? null;
   const retryAdmin = () => {
@@ -148,5 +312,15 @@ export function useWorkspaceBadges(user?: User | null): {
     void adminComplaints.refetch();
   };
 
-  return { counts, byRoute, pending, adminError, retryAdmin };
+  return {
+    counts,
+    metrics,
+    adminHeads,
+    byRoute,
+    pending,
+    buyerError,
+    retryBuyer,
+    adminError,
+    retryAdmin,
+  };
 }

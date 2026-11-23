@@ -22,7 +22,7 @@
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
-.button:active:not(:disabled) {
+.button:active:not(:disabled):not([aria-disabled='true']) {
   transform: translateY(1px);
 }
 .button:disabled {
@@ -48,7 +48,7 @@
   .button {
     transition: none;
   }
-  .button:active:not(:disabled) {
+  .button:active:not(:disabled):not([aria-disabled='true']) {
     transform: none;
   }
   .spinner {
@@ -60,7 +60,7 @@
   background: var(--night);
   color: var(--paper);
 }
-.primary:hover:not(:disabled) {
+.primary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--dusk);
   color: var(--paper);
 }
@@ -69,7 +69,7 @@
   border-color: var(--line);
   color: var(--night);
 }
-.quiet:hover:not(:disabled) {
+.quiet:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--mist);
   border-color: var(--muted);
 }
@@ -77,7 +77,7 @@
   background: var(--error);
   color: var(--paper);
 }
-.danger:hover:not(:disabled) {
+.danger:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--tone-danger-ink);
   color: var(--paper);
 }
@@ -243,12 +243,28 @@
   background: transparent;
   color: var(--night);
 }
-.secondary:hover:not(:disabled) {
+.secondary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--mist);
 }
 .quiet {
   border-color: transparent;
   text-decoration: underline;
+}
+.pagerButton {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--night);
+  text-decoration: none;
+}
+.pagerButton:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--mist);
+  border-color: var(--night);
+}
+.pagerButton:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  border-color: var(--disabled-border);
+  text-decoration: none;
 }
 :global([data-theme='dark']) .primary {
   background: var(--lamp);

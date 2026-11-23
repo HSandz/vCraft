@@ -277,6 +277,7 @@ export class AuthService {
     }
     const [items, total] = await query
       .orderBy('a.createdAt', 'DESC')
+      .addOrderBy('a.id', 'DESC')
       .skip((filter.page - 1) * filter.pageSize)
       .take(filter.pageSize)
       .getManyAndCount();

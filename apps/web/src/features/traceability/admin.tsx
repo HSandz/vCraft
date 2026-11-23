@@ -67,13 +67,16 @@ function AdminBatches() {
           statuses={batchStatuses}
           chips={chips}
           onClear={() => setParams(new URLSearchParams())}
-          onFilter={(values) => {
-            setParams({
-              tim: String(values.get('q') ?? '')
-                .trim()
-                .slice(0, 60),
-              'trang-thai': String(values.get('status') ?? ''),
-            });
+          onFilter={(values, options) => {
+            setParams(
+              {
+                tim: String(values.get('q') ?? '')
+                  .trim()
+                  .slice(0, 60),
+                'trang-thai': String(values.get('status') ?? ''),
+              },
+              options,
+            );
           }}
         />
         <QueryContent

@@ -72,8 +72,11 @@ function BatchList() {
           statuses={batchStatuses}
           chips={chips}
           onClear={() => setParams({})}
-          onFilter={(values) => {
-            setParams(values.get('status') ? { 'trang-thai': String(values.get('status')) } : {});
+          onFilter={(values, options) => {
+            setParams(
+              values.get('status') ? { 'trang-thai': String(values.get('status')) } : {},
+              options,
+            );
           }}
         />
         <QueryContent

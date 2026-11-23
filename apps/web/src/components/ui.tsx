@@ -13,19 +13,31 @@ export function Button({
   busy = false,
   disabled,
   className = '',
+  onClick,
   ...props
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
   tone?: 'primary' | 'secondary' | 'quiet' | 'danger';
   busy?: boolean;
 }) {
+  const isBusy = Boolean(busy);
+  const isTrulyDisabled = Boolean(disabled) && !isBusy;
   return (
     <button
       {...props}
-      disabled={Boolean(disabled || busy)}
-      aria-busy={busy || undefined}
-      className={`${styles.button} ${styles[tone]} ${busy ? styles.busy : ''} ${className}`.trim()}
+      disabled={isTrulyDisabled}
+      aria-disabled={isBusy ? 'true' : props['aria-disabled']}
+      aria-busy={isBusy || undefined}
+      onClick={(event) => {
+        if (isBusy) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
+        onClick?.(event);
+      }}
+      className={`${styles.button} ${styles[tone]} ${isBusy ? styles.busy : ''} ${className}`.trim()}
     >
-      {busy && <span className={styles.spinner} aria-hidden="true" />}
+      {isBusy && <span className={styles.spinner} aria-hidden="true" />}
       {children}
     </button>
   );
@@ -333,11 +345,11 @@ export function Field({
           {hint}
         </small>
       )}
-      {error && (
+      {error?.length ? (
         <span id={`${name}-error`} className={styles.fieldError} role="alert">
           {error.join(' ')}
         </span>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -483,13 +495,25 @@ export function Pagination({
   if (total <= size && page === 1) return null;
   return (
     <nav className={styles.pagination} aria-label="Phân trang">
-      <Button tone="quiet" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+      <Button
+        type="button"
+        tone="secondary"
+        className={styles.pagerButton}
+        disabled={page <= 1}
+        onClick={() => onPage(page - 1)}
+      >
         Trang trước
       </Button>
       <span>
         Trang {page} / {Math.max(1, Math.ceil(total / size))}
       </span>
-      <Button tone="quiet" disabled={page * size >= total} onClick={() => onPage(page + 1)}>
+      <Button
+        type="button"
+        tone="secondary"
+        className={styles.pagerButton}
+        disabled={page * size >= total}
+        onClick={() => onPage(page + 1)}
+      >
         Trang sau
       </Button>
     </nav>

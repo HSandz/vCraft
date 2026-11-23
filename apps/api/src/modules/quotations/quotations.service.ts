@@ -587,6 +587,7 @@ export class QuotationsService {
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     const [rows, total] = await qb
       .orderBy('r.sentAt', 'DESC')
+      .addOrderBy('r.id', 'DESC')
       .skip((query.page - 1) * 20)
       .take(20)
       .getManyAndCount();
@@ -880,6 +881,7 @@ export class QuotationsService {
     if (query.q) qb.andWhere('LOWER(r.title) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
     const [rows, total] = await qb
       .orderBy('r.updatedAt', 'DESC')
+      .addOrderBy('r.id', 'DESC')
       .skip((query.page - 1) * (query.pageSize ?? 20))
       .take(query.pageSize ?? 20)
       .getManyAndCount();
@@ -905,11 +907,10 @@ export class QuotationsService {
         q: `%${query.q.toLowerCase()}%`,
       });
     }
+    const dir = query.coordination ? 'ASC' : 'DESC';
     const [rows, total] = await qb
-      .orderBy(
-        query.coordination ? 'r.coordinationRequestedAt' : 'r.updatedAt',
-        query.coordination ? 'ASC' : 'DESC',
-      )
+      .orderBy(query.coordination ? 'r.coordinationRequestedAt' : 'r.updatedAt', dir)
+      .addOrderBy('r.id', dir)
       .skip((query.page - 1) * (query.pageSize ?? 20))
       .take(query.pageSize ?? 20)
       .getManyAndCount();

@@ -47,16 +47,26 @@
   display: grid;
   gap: 4px;
 }
-.navGroupLabel {
+.navGroup {
+  display: grid;
+  gap: 4px;
+}
+.navGroup + .navGroup {
   margin-top: 0.75rem;
+}
+.navGroupList {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+.navGroupLabel {
   margin-bottom: 0.15rem;
   padding-inline: 12px;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
-}
-.navGroupLabel:first-child {
-  margin-top: 0;
 }
 .navigation a {
   min-block-size: 44px;
@@ -94,6 +104,11 @@
   background: var(--tone-accent-bg);
   color: var(--tone-accent-ink);
   border: 1px solid var(--tone-accent-border);
+}
+.navBadgeDanger {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+  border-color: var(--tone-danger-border);
 }
 .navigation a:hover {
   background: var(--paper);
@@ -167,7 +182,7 @@
     position: relative;
     top: auto;
     align-self: stretch;
-    --fade-size: 2.5rem;
+    --fade-size: 3rem;
     display: flex;
     overflow-x: auto;
     max-inline-size: 100%;
@@ -185,14 +200,36 @@
       hide-fade-end linear both;
     animation-timeline: scroll(self inline);
     animation-range:
-      0 var(--fade-size),
+      0px var(--fade-size),
       calc(100% - var(--fade-size)) 100%;
     transition:
       --fade-start 0.2s,
       --fade-end 0.2s;
   }
+  .navGroup {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+  .navGroup + .navGroup {
+    margin-top: 0;
+  }
+  .navGroupList {
+    display: flex;
+    flex: none;
+    gap: 6px;
+  }
   .navGroupLabel {
-    display: none;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .navigation a {
     flex: none;
@@ -618,6 +655,9 @@
 .tileAccent {
   border-color: var(--tone-accent-border);
 }
+.tileError {
+  border-color: var(--tone-danger-border);
+}
 .tileHead {
   display: flex;
   align-items: center;
@@ -820,9 +860,38 @@
 .notifActions {
   flex: none;
 }
+.notifMarkButton {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--night);
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+.notifMarkButton:hover:not([aria-disabled='true']) {
+  background: var(--mist);
+  border-color: var(--night);
+}
+.notifMarkButton[aria-disabled='true'] {
+  color: var(--disabled-ink);
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  cursor: progress;
+}
+.notifMarkButton svg {
+  width: 18px;
+  height: 18px;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .tile {
+  .tile,
+  .notifMarkButton {
     transition: none;
   }
 }

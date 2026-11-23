@@ -34,7 +34,6 @@ export const workspaceLinks: Record<User['role'], WorkspaceLink[]> = {
       to: '/quan-tri',
       label: 'Tổng quan',
       icon: 'layoutGrid',
-      group: 'Duyệt & điều phối',
       end: true,
     },
     {

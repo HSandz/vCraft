@@ -138,11 +138,16 @@ function AuthForm({
       });
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.details.fields)
-        setErrors({
-          ...error.details.fields,
-          images: error.details.fields.files ?? error.details.fields.images ?? [],
-        });
+      if (error instanceof ApiError && error.details.fields) {
+        const next: Record<string, string[]> = {};
+        for (const [key, list] of Object.entries(error.details.fields)) {
+          if (key === 'files') continue;
+          if (list.length > 0) next[key] = list;
+        }
+        const imageErrors = error.details.fields.files ?? error.details.fields.images;
+        if (imageErrors?.length) next.images = imageErrors;
+        setErrors(next);
+      }
     },
     onSettled: () => {
       setProgress(undefined);
@@ -208,9 +213,9 @@ function AuthForm({
           maxLength={maxLength}
           required={name !== 'organization' && name !== 'note'}
           value={values[name] ?? ''}
-          aria-invalid={Boolean(errors[name]) || false}
+          aria-invalid={Boolean(errors[name]?.length)}
           aria-describedby={
-            [visibleHint && `${name}-hint`, errors[name] && `${name}-error`]
+            [visibleHint && `${name}-hint`, errors[name]?.length && `${name}-error`]
               .filter(Boolean)
               .join(' ') || undefined
           }
@@ -263,6 +268,7 @@ function AuthForm({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          if (mutation.isPending) return;
           const found = validateAuth(values, mode, files);
           setErrors(found);
           if (!Object.keys(found).length) {
@@ -306,8 +312,10 @@ function AuthForm({
                   <Select
                     id="mainCategoryId"
                     name="mainCategoryId"
-                    aria-invalid={Boolean(errors.mainCategoryId) || false}
-                    aria-describedby={errors.mainCategoryId ? 'mainCategoryId-error' : undefined}
+                    aria-invalid={Boolean(errors.mainCategoryId?.length)}
+                    aria-describedby={
+                      errors.mainCategoryId?.length ? 'mainCategoryId-error' : undefined
+                    }
                     value={values.mainCategoryId ?? ''}
                     onChange={(e) => {
                       setValues({ ...values, mainCategoryId: e.target.value });
@@ -508,11 +516,23 @@ function AccountContent() {
     onSuccess: () => void client.invalidateQueries({ queryKey: sessionKey }),
     onError: (e) => {
       if (e instanceof ApiError) {
-        setError(e.details.fields ?? {});
+        const next = e.details.fields
+          ? Object.fromEntries(
+              Object.entries(e.details.fields).filter(([, list]) => list.length > 0),
+            )
+          : {};
+        setError(next);
         if (e.status === 409) return client.invalidateQueries({ queryKey: sessionKey });
       }
     },
   });
+  const clearPasswordError = (key: string) =>
+    setError((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   return (
     <Workspace title="Tài khoản của bạn">
       <section className={workspace.panel}>
@@ -559,6 +579,7 @@ function AccountContent() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (mutation.isPending) return;
             const form = new FormData(e.currentTarget);
             const body = Object.fromEntries(form) as Record<string, string>;
             if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
@@ -571,13 +592,14 @@ function AccountContent() {
         >
           <Field name="currentPassword" label="Mật khẩu hiện tại" error={error.currentPassword}>
             <PasswordField
-              aria-invalid={Boolean(error.currentPassword) || false}
-              aria-describedby={error.currentPassword ? 'currentPassword-error' : undefined}
+              aria-invalid={Boolean(error.currentPassword?.length)}
+              aria-describedby={error.currentPassword?.length ? 'currentPassword-error' : undefined}
               id="currentPassword"
               name="currentPassword"
               autoComplete="current-password"
               required
               maxLength={128}
+              onChange={() => clearPasswordError('currentPassword')}
             />
           </Field>
           <Field
@@ -587,15 +609,18 @@ function AccountContent() {
             error={error.newPassword}
           >
             <PasswordField
-              aria-invalid={Boolean(error.newPassword) || false}
+              aria-invalid={Boolean(error.newPassword?.length)}
               aria-describedby={
-                error.newPassword ? 'newPassword-error newPassword-hint' : 'newPassword-hint'
+                error.newPassword?.length
+                  ? 'newPassword-error newPassword-hint'
+                  : 'newPassword-hint'
               }
               id="newPassword"
               name="newPassword"
               autoComplete="new-password"
               required
               maxLength={128}
+              onChange={() => clearPasswordError('newPassword')}
             />
           </Field>
           {mutation.isError && <Notice tone="error">{mutation.error.message}</Notice>}

@@ -1,6 +1,6 @@
-import { Fragment, useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Empty, ErrorState, Loading } from '../../components/ui';
 import { roleLabel, useSession } from '../auth/api';
@@ -20,14 +20,58 @@ export function Workspace({
   const { data } = useSession();
   const user = data?.user;
   const titleId = useId();
+  const navBaseId = useId();
   const nav = useRef<HTMLElement>(null);
+  const manualScroll = useRef(false);
+  const { pathname } = useLocation();
   const role = user?.role;
   const { byRoute } = useWorkspaceBadges(user);
+  const groups = user ? roleLinkGroups(user) : [];
+  const badgeKey = groups
+    .flatMap((group) => group.items.map((item) => `${item.to}:${byRoute[item.to]?.count ?? ''}`))
+    .join('|');
 
   useEffect(() => {
-    // Mép mờ chỉ báo còn mục cuộn được dùng hoạt ảnh theo cuộn; trình duyệt chưa có thì đánh dấu bằng observer.
+    manualScroll.current = false;
+  }, [pathname]);
+
+  useEffect(() => {
     const list = nav.current;
-    if (!list || !role || CSS.supports('animation-timeline', 'scroll()')) return;
+    if (!list || !role) return;
+    const align = () => {
+      if (manualScroll.current) return;
+      const active = list.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!active || list.scrollWidth <= list.clientWidth) return;
+      // Đưa tab đang chọn vào giữa dải cuộn ngang ở mobile mà không cuộn dọc toàn trang.
+      const listRect = list.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      const targetLeft =
+        list.scrollLeft +
+        (activeRect.left - listRect.left) -
+        (list.clientWidth - activeRect.width) / 2;
+      const maxScroll = list.scrollWidth - list.clientWidth;
+      list.scrollTo({ left: Math.max(0, Math.min(targetLeft, maxScroll)), behavior: 'auto' });
+    };
+    align();
+    let mounted = true;
+    void document.fonts?.ready.then(() => {
+      if (mounted) align();
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [pathname, role, badgeKey]);
+
+  useEffect(() => {
+    // Mép mờ chỉ báo còn mục cuộn được dùng hoạt ảnh theo cuộn; khi trình duyệt không hỗ trợ hoặc
+    // đang bật prefers-reduced-motion thì cập nhật qua IntersectionObserver.
+    const list = nav.current;
+    if (!list || !role) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (CSS.supports('animation-timeline', 'scroll()') && !reduced) {
+      list.classList.remove(styles.moreStart, styles.moreEnd);
+      return;
+    }
     const anchors = list.querySelectorAll('a');
     const first = anchors[0];
     const last = anchors[anchors.length - 1];
@@ -45,9 +89,7 @@ export function Workspace({
     observer.observe(first);
     observer.observe(last);
     return () => observer.disconnect();
-  }, [role]);
-
-  const groups = user ? roleLinkGroups(user) : [];
+  }, [pathname, role]);
 
   return (
     <div className={styles.workspace}>
@@ -61,32 +103,63 @@ export function Workspace({
           {actions}
         </header>
         {user && (
-          <nav ref={nav} className={styles.navigation} aria-label="Không gian làm việc">
-            {groups.map((group, groupIndex) => (
-              <Fragment key={group.label ?? `group-${groupIndex}`}>
-                {group.label && (
-                  <span className={styles.navGroupLabel} aria-hidden="true">
-                    {group.label}
-                  </span>
-                )}
-                {group.items.map(({ to, label, icon, end }) => {
-                  const badge = byRoute[to] ?? 0;
-                  return (
-                    <NavLink key={to} to={to} end={end}>
-                      <span className={styles.navIcon} aria-hidden="true">
-                        <Icon name={icon} />
-                      </span>
-                      <span className={styles.navLabel}>{label}</span>
-                      {badge > 0 && (
-                        <span className={styles.navBadge} aria-label={`${badge} mục`}>
-                          {badge > 99 ? '99+' : badge}
-                        </span>
-                      )}
-                    </NavLink>
-                  );
-                })}
-              </Fragment>
-            ))}
+          <nav
+            ref={nav}
+            className={styles.navigation}
+            aria-label="Không gian làm việc"
+            onPointerDown={() => {
+              manualScroll.current = true;
+            }}
+            onTouchStart={() => {
+              manualScroll.current = true;
+            }}
+            onWheel={() => {
+              manualScroll.current = true;
+            }}
+            onKeyDown={() => {
+              manualScroll.current = true;
+            }}
+          >
+            {groups.map((group, groupIndex) => {
+              const groupId = group.label ? `${navBaseId}-g${groupIndex}` : undefined;
+              return (
+                <div key={group.label ?? `group-${groupIndex}`} className={styles.navGroup}>
+                  {group.label && (
+                    <span id={groupId} className={styles.navGroupLabel}>
+                      {group.label}
+                    </span>
+                  )}
+                  <ul className={styles.navGroupList} aria-labelledby={groupId}>
+                    {group.items.map(({ to, label, icon, end }) => {
+                      const badge = byRoute[to];
+                      return (
+                        <li key={to}>
+                          <NavLink to={to} end={end}>
+                            <span className={styles.navIcon} aria-hidden="true">
+                              <Icon name={icon} />
+                            </span>
+                            <span className={styles.navLabel}>{label}</span>
+                            {badge && (
+                              <>
+                                <span
+                                  className={`${styles.navBadge} ${
+                                    badge.tone === 'danger' ? styles.navBadgeDanger : ''
+                                  }`.trim()}
+                                  aria-hidden="true"
+                                >
+                                  {badge.count > 99 ? '99+' : badge.count}
+                                </span>
+                                <span className={styles.srOnly}> {badge.label}</span>
+                              </>
+                            )}
+                          </NavLink>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
           </nav>
         )}
         <div className={styles.content}>{children}</div>

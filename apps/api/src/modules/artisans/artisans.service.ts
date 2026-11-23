@@ -452,6 +452,7 @@ export class ArtisansService {
     }
     const [rows, total] = await qb
       .orderBy('p.name', 'ASC')
+      .addOrderBy('p.id', 'ASC')
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
@@ -534,6 +535,7 @@ export class ArtisansService {
     }
     // Hồ sơ chờ duyệt lâu nhất lên đầu để xử lý theo thứ tự.
     qb.orderBy('p.updatedAt', 'ASC')
+      .addOrderBy('p.id', 'ASC')
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize);
     const [rows, total] = await qb.getManyAndCount();

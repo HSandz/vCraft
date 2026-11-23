@@ -928,7 +928,8 @@ export class OrdersService {
     const qb = this.orders
       .createQueryBuilder('o')
       .innerJoin(QuotationRequest, 'r', 'r.id = o.requestId')
-      .orderBy('o.createdAt', 'DESC');
+      .orderBy('o.createdAt', 'DESC')
+      .addOrderBy('o.id', 'DESC');
     if (user.role === 'buyer') qb.andWhere('r.buyerId = :uid', { uid: user.id });
     const profile =
       user.role === 'artisan' ? await this.profiles.findOneBy({ accountId: user.id }) : null;

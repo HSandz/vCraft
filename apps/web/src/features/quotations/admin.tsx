@@ -91,11 +91,11 @@ function CoordinationList() {
           search={search}
           chips={chips}
           onClear={() => setParams(new URLSearchParams())}
-          onFilter={(data) => {
+          onFilter={(data, options) => {
             const next = new URLSearchParams();
             if (data.get('q')) next.set('tim', String(data.get('q')).trim());
             if (data.get('all')) next.set('tat-ca', '1');
-            setParams(next);
+            setParams(next, options);
           }}
         >
           <Checkbox

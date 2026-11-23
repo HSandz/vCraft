@@ -104,7 +104,8 @@ function RequestFlow() {
       setCountdown(60);
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.details.fields?.email) setError(e.details.fields.email);
+      if (e instanceof ApiError && e.details.fields?.email?.length)
+        setError(e.details.fields.email);
     },
   });
 
@@ -173,6 +174,7 @@ function RequestFlow() {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (send.isPending) return;
     const normalized = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
       setError(['Nhập email hợp lệ.']);
@@ -202,15 +204,15 @@ function RequestFlow() {
             maxLength={254}
             required
             value={email}
-            aria-invalid={Boolean(error) || false}
-            aria-describedby={error ? 'email-error' : undefined}
+            aria-invalid={Boolean(error?.length)}
+            aria-describedby={error?.length ? 'email-error' : undefined}
             onChange={(event) => {
               setEmail(event.target.value);
               setError(undefined);
             }}
           />
         </Field>
-        {send.isError && !error && <Notice tone="error">{send.error.message}</Notice>}
+        {send.isError && !error?.length && <Notice tone="error">{send.error.message}</Notice>}
         <Button type="submit" busy={send.isPending}>
           {send.isPending ? 'Đang gửi…' : 'Gửi liên kết đặt lại'}
         </Button>
@@ -253,7 +255,13 @@ export function ResetPasswordPage() {
       writeStoredResetEmail('');
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.details.fields) setErrors(e.details.fields);
+      if (e instanceof ApiError && e.details.fields) {
+        setErrors(
+          Object.fromEntries(
+            Object.entries(e.details.fields).filter(([, list]) => list.length > 0),
+          ),
+        );
+      }
     },
   });
 
@@ -314,6 +322,22 @@ export function ResetPasswordPage() {
     { key: 'number', ok: rules.hasNumber, label: 'Có ít nhất 1 chữ số' },
     { key: 'match', ok: rules.matches, label: 'Hai mật khẩu khớp nhau' },
   ];
+  const remainingRules = ruleItems.filter((rule) => !rule.ok).length;
+  const hasPasswordInput = newPassword.length > 0 || confirm.length > 0;
+  const ruleAnnouncement = !hasPasswordInput
+    ? ''
+    : remainingRules === 0
+      ? 'Mật khẩu đã đạt yêu cầu'
+      : `Còn ${remainingRules} điều kiện chưa đạt`;
+  const hasFieldErrors = Object.values(errors).some((list) => list.length > 0);
+  const clearFieldError = (field: string) => {
+    setErrors((prev) => {
+      if (!(field in prev)) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
 
   return (
     <AuthCard icon="key">
@@ -326,6 +350,7 @@ export function ResetPasswordPage() {
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
+          if (reset.isPending) return;
           const found: Record<string, string[]> = {};
           if (!PASSWORD_RULE.test(newPassword)) {
             found.newPassword = ['Từ 8–128 ký tự, có chữ và số.'];
@@ -345,11 +370,14 @@ export function ResetPasswordPage() {
             maxLength={128}
             required
             value={newPassword}
-            aria-invalid={Boolean(errors.newPassword) || false}
-            aria-describedby="password-rules newPassword-error"
+            aria-invalid={Boolean(errors.newPassword?.length)}
+            aria-describedby={
+              errors.newPassword?.length ? 'newPassword-error password-rules' : 'password-rules'
+            }
             onChange={(event) => {
               setNewPassword(event.target.value);
-              if (errors.newPassword) setErrors({ ...errors, newPassword: [] });
+              clearFieldError('newPassword');
+              if (reset.error instanceof ApiError && reset.error.details.fields) reset.reset();
             }}
           />
         </Field>
@@ -361,15 +389,18 @@ export function ResetPasswordPage() {
             maxLength={128}
             required
             value={confirm}
-            aria-invalid={Boolean(errors.confirm) || false}
-            aria-describedby={errors.confirm ? 'confirm-error password-rules' : 'password-rules'}
+            aria-invalid={Boolean(errors.confirm?.length)}
+            aria-describedby={
+              errors.confirm?.length ? 'confirm-error password-rules' : 'password-rules'
+            }
             onChange={(event) => {
               setConfirm(event.target.value);
-              if (errors.confirm) setErrors({ ...errors, confirm: [] });
+              clearFieldError('confirm');
+              if (reset.error instanceof ApiError && reset.error.details.fields) reset.reset();
             }}
           />
         </Field>
-        <ul id="password-rules" className={styles.ruleList} aria-live="polite">
+        <ul id="password-rules" className={styles.ruleList}>
           {ruleItems.map((rule) => (
             <li
               key={rule.key}
@@ -383,9 +414,10 @@ export function ResetPasswordPage() {
             </li>
           ))}
         </ul>
-        {reset.isError && !Object.keys(errors).length && (
-          <Notice tone="error">{reset.error.message}</Notice>
-        )}
+        <p className={styles.srOnly} aria-live="polite" aria-atomic="true">
+          {ruleAnnouncement}
+        </p>
+        {reset.isError && !hasFieldErrors && <Notice tone="error">{reset.error.message}</Notice>}
         <Button type="submit" busy={reset.isPending}>
           {reset.isPending ? 'Đang lưu…' : 'Đặt mật khẩu mới'}
         </Button>

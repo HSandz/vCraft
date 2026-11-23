@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
-import { Button, Notice, StatusPill } from '../../components/ui';
+import { Icon } from '../../components/icons';
+import { Button, Notice } from '../../components/ui';
 import { dateTime, safeReturn } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -128,6 +129,9 @@ function Inbox() {
                             className={notice.read ? style.notifDotSpacer : style.notifDot}
                             aria-hidden="true"
                           />
+                          {!notice.read && (
+                            <span className={style.srOnly}>Thông báo chưa đọc: </span>
+                          )}
                           <div className={style.notifMain}>
                             <div className={style.notifTitleRow}>
                               {target ? (
@@ -141,21 +145,24 @@ function Inbox() {
                               ) : (
                                 <span className={style.notifTitleText}>{notice.title}</span>
                               )}
-                              {!notice.read && <StatusPill status="unread" />}
                             </div>
                             <p className={style.meta}>{dateTime(notice.createdAt)}</p>
                             {notice.body && <p className={style.notifBody}>{notice.body}</p>}
                           </div>
                           {!notice.read && (
                             <div className={style.notifActions}>
-                              <Button
+                              <button
                                 type="button"
-                                tone="quiet"
-                                disabled={write.isPending}
-                                onClick={() => write.mutate(notice.id)}
+                                className={style.notifMarkButton}
+                                aria-label={`Đánh dấu đã đọc: ${notice.title}`}
+                                title="Đánh dấu đã đọc"
+                                aria-disabled={write.isPending || undefined}
+                                onClick={() => {
+                                  if (!write.isPending) write.mutate(notice.id);
+                                }}
                               >
-                                Đánh dấu đã đọc
-                              </Button>
+                                <Icon name="check" />
+                              </button>
                             </div>
                           )}
                         </li>

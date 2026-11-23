@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { ErrorState, ListRow, Loading, StatusPill } from '../../components/ui';
+import { Button, ErrorState, ListRow, Loading, Notice, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -8,34 +8,54 @@ import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow, type OverviewTile } from './artisan-todo';
 import { useWorkspaceBadges } from './badges';
 import { Workspace } from './layout';
+import { formatOverdue, formatWaitTime } from './wait-time';
 import styles from './workspace.module.css';
 
 function BuyerOverviewTilesImpl() {
   const user = useSession().data?.user;
-  const { counts, pending } = useWorkspaceBadges(user);
+  const { metrics, buyerError, retryBuyer } = useWorkspaceBadges(user);
   const tiles: OverviewTile[] = [
     {
       label: 'Đến lượt bạn',
-      count: pending.buyer ? null : counts.buyerTurn,
+      count: metrics.buyerTurn.count,
+      error: metrics.buyerTurn.error,
       to: '/yeu-cau-bao-gia?den-luot=1',
       icon: 'bell',
       tone: 'accent',
     },
     {
       label: 'Đang sản xuất',
-      count: pending.buyer ? null : counts.buyerOrdersInProduction,
+      count: metrics.buyerOrdersInProduction.count,
+      error: metrics.buyerOrdersInProduction.error,
       to: '/don-hang?trang-thai=in_production',
       icon: 'package',
     },
     {
       label: 'Trễ hạn',
-      count: pending.buyer ? null : counts.buyerOrdersLate,
+      count: metrics.buyerOrdersLate.count,
+      error: metrics.buyerOrdersLate.error,
       to: '/don-hang?tre-han=1',
       icon: 'flag',
       tone: 'danger',
     },
   ];
-  return <OverviewTileRow tiles={tiles} />;
+  return (
+    <>
+      <OverviewTileRow tiles={tiles} />
+      {buyerError && (
+        <Notice
+          tone="error"
+          action={
+            <Button type="button" tone="quiet" onClick={retryBuyer}>
+              Thử lại
+            </Button>
+          }
+        >
+          Không tải được một số số liệu tổng quan.
+        </Notice>
+      )}
+    </>
+  );
 }
 
 export function BuyerOverviewTiles() {
@@ -52,69 +72,110 @@ export function AdminOverview() {
 
 function AdminDashboard() {
   const user = useSession().data?.user;
-  const { counts, pending, adminError, retryAdmin } = useWorkspaceBadges(user);
+  const { counts, metrics, adminHeads, pending, adminError, retryAdmin } = useWorkspaceBadges(user);
 
   const tiles: OverviewTile[] = [
     {
       label: 'Hồ sơ chờ duyệt',
-      count: pending.admin ? null : counts.adminPendingArtisans,
+      count: metrics.adminPendingArtisans.count,
+      error: metrics.adminPendingArtisans.error,
       to: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
       icon: 'shieldCheck',
       tone: 'accent',
     },
     {
       label: 'Cần điều phối',
-      count: pending.admin ? null : counts.adminCoordination,
+      count: metrics.adminCoordination.count,
+      error: metrics.adminCoordination.error,
       to: '/quan-tri/dieu-phoi',
       icon: 'fileText',
       tone: 'accent',
     },
     {
       label: 'Trễ hạn',
-      count: pending.admin ? null : counts.adminLateOrders,
+      count: metrics.adminLateOrders.count,
+      error: metrics.adminLateOrders.error,
       to: '/quan-tri/don-hang?tre-han=1',
       icon: 'package',
       tone: 'danger',
     },
     {
       label: 'Phản ánh mở',
-      count: pending.admin ? null : counts.adminOpenComplaints,
+      count: metrics.adminOpenComplaints.count,
+      error: metrics.adminOpenComplaints.error,
       to: '/quan-tri/phan-anh',
       icon: 'flag',
       tone: 'danger',
     },
   ];
 
+  // Danh sách hiển thị mục chờ lâu nhất / đơn trễ hạn gần nhất từ dữ liệu đã có (không lặp số thẻ đếm).
   const items = [
-    {
-      label: 'Duyệt hồ sơ nhà vườn mới',
-      count: counts.adminPendingArtisans,
-      to: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
-      status: 'pending',
-      statusLabel: 'Chờ duyệt',
-    },
-    {
-      label: 'Lập phương án điều phối yêu cầu',
-      count: counts.adminCoordination,
-      to: '/quan-tri/dieu-phoi',
-      status: 'coordination_requested',
-      statusLabel: 'Cần điều phối',
-    },
-    {
-      label: 'Theo dõi đơn hàng có phần trễ hạn',
-      count: counts.adminLateOrders,
-      to: '/quan-tri/don-hang?tre-han=1',
-      status: 'late',
-      statusLabel: 'Trễ hạn',
-    },
-    {
-      label: 'Phản hồi phản ánh của khách mua',
-      count: counts.adminOpenComplaints,
-      to: '/quan-tri/phan-anh',
-      status: 'open',
-      statusLabel: 'Đang mở',
-    },
-  ].filter((item) => item.count > 0);
+    ...(counts.adminPendingArtisans > 0 && adminHeads.pendingArtisan
+      ? [
+          {
+            key: `artisan-${adminHeads.pendingArtisan.id}`,
+            to: `/quan-tri/duyet-nha-vuon/${adminHeads.pendingArtisan.id}`,
+            title: adminHeads.pendingArtisan.name,
+            meta: `Hồ sơ chờ duyệt lâu nhất · ${adminHeads.pendingArtisan.ownerName}`,
+            status: 'pending' as const,
+            statusLabel: 'Chờ duyệt',
+            accent: undefined,
+            rightTop: formatWaitTime(
+              adminHeads.pendingArtisan.updatedAt || adminHeads.pendingArtisan.submittedAt,
+            ),
+            rightBottom: `Nộp ${date(adminHeads.pendingArtisan.submittedAt)}`,
+          },
+        ]
+      : []),
+    ...(counts.adminCoordination > 0 && adminHeads.coordination
+      ? [
+          {
+            key: `coord-${adminHeads.coordination.id}`,
+            to: `/quan-tri/dieu-phoi/${adminHeads.coordination.id}`,
+            title: adminHeads.coordination.title,
+            meta: `Chờ điều phối lâu nhất · ${adminHeads.coordination.code} · ${adminHeads.coordination.liveBids} chào giá`,
+            status: 'coordination_requested' as const,
+            statusLabel: 'Cần điều phối',
+            accent: undefined,
+            rightTop: formatWaitTime(
+              adminHeads.coordination.coordinationRequestedAt ?? adminHeads.coordination.createdAt,
+            ),
+            rightBottom: `Cần giao ${date(adminHeads.coordination.neededOn)}`,
+          },
+        ]
+      : []),
+    ...(counts.adminLateOrders > 0 && adminHeads.lateOrder
+      ? [
+          {
+            key: `late-${adminHeads.lateOrder.id}`,
+            to: `/quan-tri/don-hang/${adminHeads.lateOrder.id}`,
+            title: adminHeads.lateOrder.title,
+            meta: `Đơn trễ hạn · ${adminHeads.lateOrder.code} · ${adminHeads.lateOrder.partsDelivered}/${adminHeads.lateOrder.partsTotal} phần đã giao`,
+            status: 'late' as const,
+            statusLabel: 'Trễ hạn',
+            accent: 'late' as const,
+            rightTop: formatOverdue(adminHeads.lateOrder.neededOn) ?? 'Có phần trễ hạn',
+            rightBottom: `Cần giao ${date(adminHeads.lateOrder.neededOn)}`,
+          },
+        ]
+      : []),
+    ...(counts.adminOpenComplaints > 0 && adminHeads.openComplaint
+      ? [
+          {
+            key: `complaint-${adminHeads.openComplaint.id}`,
+            to: `/quan-tri/don-hang/${adminHeads.openComplaint.orderId}`,
+            title: adminHeads.openComplaint.orderTitle || adminHeads.openComplaint.orderCode,
+            meta: `Phản ánh mở lâu nhất · ${adminHeads.openComplaint.orderCode} · ${adminHeads.openComplaint.buyerName}`,
+            status: 'open' as const,
+            statusLabel: 'Đang mở',
+            accent: undefined,
+            rightTop: formatWaitTime(adminHeads.openComplaint.createdAt),
+            rightBottom: `Gửi ${date(adminHeads.openComplaint.createdAt)}`,
+          },
+        ]
+      : []),
+  ];
 
   return (
     <Workspace title="Tổng quan Ban quản lý">
@@ -131,16 +192,23 @@ function AdminDashboard() {
           <ul className={styles.rowList}>
             {items.map((item) => (
               <ListRow
-                key={item.to}
-                accent={item.status === 'late' ? 'late' : undefined}
+                key={item.key}
+                accent={item.accent}
                 to={item.to}
-                title={item.label}
+                title={item.title}
+                meta={item.meta}
                 statuses={
                   item.status === 'late' ? undefined : (
                     <StatusPill status={item.status} label={item.statusLabel} />
                   )
                 }
-                right={<strong>{item.count.toLocaleString('vi-VN')} mục</strong>}
+                right={
+                  <span>
+                    <strong>{item.rightTop}</strong>
+                    <br />
+                    {item.rightBottom}
+                  </span>
+                }
               />
             ))}
           </ul>
@@ -197,9 +265,12 @@ function ArtisanNews() {
     );
   }
 
-  const pinnedItems: News[] = (pinned.data?.items ?? []).filter((item) => item.pinned);
-  const seen = new Set(pinnedItems.map((item) => item.id));
-  const utilityItems: News[] = (utility.data?.items ?? []).filter((item) => !seen.has(item.id));
+  // Nếu một tin vừa ghim vừa thuộc lịch cúp điện, nước thì ưu tiên hiển thị bên cột Lịch cúp điện, nước.
+  const utilityItems: News[] = utility.data?.items ?? [];
+  const utilityIds = new Set(utilityItems.map((item) => item.id));
+  const pinnedItems: News[] = (pinned.data?.items ?? []).filter(
+    (item) => item.pinned && item.category !== 'lich-cup-dien-nuoc' && !utilityIds.has(item.id),
+  );
 
   const renderCompactList = (title: string, items: News[]) => {
     if (!items.length) return null;
