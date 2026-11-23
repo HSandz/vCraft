@@ -39,12 +39,18 @@ for (const [width, height, expanded, compact] of [
     for (const path of ['/', '/hoa', `/lo/${lot}`, '/tin-tuc']) {
       await page.goto(path);
       await expect(page.locator('main h1, main h2').first()).toBeVisible();
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+        .toBeGreaterThan(height + 200);
       await scrollTo(page, 0);
       expect((await box(page, HEADER)).height, `${path} đầu trang`).toBeGreaterThanOrEqual(
         expanded,
       );
       expect((await box(page, HEADER)).height).toBeLessThanOrEqual(expanded + 1);
       await scrollTo(page, 2000);
+      await expect
+        .poll(async () => (await box(page, HEADER)).height)
+        .toBeLessThanOrEqual(compact + 1);
       const stuck = await box(page, HEADER);
       expect(stuck.y, `${path} sau cuộn`).toBe(0);
       expect(stuck.height).toBeGreaterThanOrEqual(compact);
