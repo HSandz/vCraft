@@ -120,12 +120,12 @@ function NewsWorkspace() {
                 : []),
             ]}
             onClear={() => setParams(new URLSearchParams())}
-            onFilter={(values) => {
+            onFilter={(values, options) => {
               const next = new URLSearchParams();
               if (values.get('status')) next.set('trang-thai', String(values.get('status')));
               if (values.get('q')) next.set('tim', String(values.get('q')).trim());
               if (values.get('category')) next.set('chuyen-muc', String(values.get('category')));
-              setParams(next);
+              setParams(next, options);
             }}
           >
             <Control

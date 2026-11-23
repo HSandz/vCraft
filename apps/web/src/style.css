@@ -132,6 +132,12 @@ body {
   margin: 0;
   min-width: 320px;
 }
+#root {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+}
 button,
 input,
 textarea,
@@ -269,7 +275,7 @@ select {
   min-height: 44px;
 }
 main {
-  min-height: 60vh;
+  min-height: 0;
 }
 progress {
   accent-color: var(--night);

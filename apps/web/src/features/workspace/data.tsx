@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Button } from '../../components/ui';
+import uiStyles from '../../components/ui.module.css';
 import { apiFetch } from '../../lib/api';
 import { useSession } from '../auth/api';
 import { Control } from './forms';
@@ -12,6 +13,10 @@ export interface FilterChip {
   key: string;
   label: string;
   onRemove: () => void;
+}
+
+export interface FilterOptions {
+  replace?: boolean;
 }
 
 export function useWorkspaceQuery<T>(path: string, enabled = true) {
@@ -54,29 +59,55 @@ export function ListFilters({
   search?: string;
   statuses?: Record<string, string>;
   initialStatus?: string;
-  onFilter: (values: FormData) => void;
+  onFilter: (values: FormData, options?: FilterOptions) => void;
   chips?: FilterChip[];
   onClear?: () => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
   const timerRef = useRef<number | undefined>(undefined);
-  const [draftSearch, setDraftSearch] = useSyncedState(search ?? '');
+  const incomingSearch = search ?? '';
+  const [draftSearch, setDraftSearch] = useState(incomingSearch);
+  const [prevIncomingSearch, setPrevIncomingSearch] = useState(incomingSearch);
+  const [lastSentSearch, setLastSentSearch] = useState<string | null>(null);
+
+  if (incomingSearch !== prevIncomingSearch) {
+    setPrevIncomingSearch(incomingSearch);
+    const fromThisInput =
+      incomingSearch === draftSearch.trim() ||
+      (lastSentSearch !== null &&
+        (incomingSearch === lastSentSearch ||
+          (lastSentSearch.startsWith(incomingSearch) && incomingSearch.length >= 60)));
+    if (fromThisInput) {
+      if (incomingSearch === lastSentSearch) setLastSentSearch(null);
+    } else {
+      setLastSentSearch(null);
+      setDraftSearch(incomingSearch);
+    }
+  }
+
   const [draftStatus, setDraftStatus] = useSyncedState(initialStatus ?? '');
 
-  useEffect(
-    () => () => {
-      if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
-    },
-    [],
-  );
-
-  const flush = () => {
+  const cancelTimer = () => {
     if (timerRef.current !== undefined) {
       window.clearTimeout(timerRef.current);
       timerRef.current = undefined;
     }
+  };
+
+  useEffect(() => {
+    window.addEventListener('popstate', cancelTimer);
+    return () => {
+      window.removeEventListener('popstate', cancelTimer);
+      cancelTimer();
+    };
+  }, []);
+
+  const flush = (replace: boolean) => {
+    cancelTimer();
     if (!formRef.current) return;
-    onFilter(new FormData(formRef.current));
+    const values = new FormData(formRef.current);
+    if (search !== undefined) setLastSentSearch(String(values.get('q') ?? '').trim());
+    onFilter(values, replace ? { replace: true } : undefined);
   };
 
   const handleFormChange = (event: FormEvent<HTMLFormElement>) => {
@@ -85,17 +116,16 @@ export function ListFilters({
       target instanceof HTMLInputElement &&
       (target.type === 'search' || target.type === 'text')
     ) {
-      setDraftSearch(target.value);
-      if (timerRef.current !== undefined) window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(flush, 300);
+      cancelTimer();
+      timerRef.current = window.setTimeout(() => flush(true), 300);
       return;
     }
-    flush();
+    flush(false);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    flush();
+    flush(true);
   };
 
   return (
@@ -141,7 +171,14 @@ export function ListFilters({
               key={chip.key}
               type="button"
               className={styles.filterChip}
-              onClick={chip.onRemove}
+              onClick={() => {
+                cancelTimer();
+                if (chip.key === 'q') {
+                  setLastSentSearch(null);
+                  setDraftSearch('');
+                }
+                chip.onRemove();
+              }}
             >
               <span className={styles.srOnly}>Bỏ lọc </span>
               <span>{chip.label}</span>
@@ -149,7 +186,17 @@ export function ListFilters({
             </button>
           ))}
           {onClear && (
-            <Button type="button" tone="quiet" onClick={onClear}>
+            <Button
+              type="button"
+              tone="quiet"
+              onClick={() => {
+                cancelTimer();
+                setLastSentSearch(null);
+                setDraftSearch('');
+                setDraftStatus('');
+                onClear();
+              }}
+            >
               Xóa bộ lọc
             </Button>
           )}
@@ -174,13 +221,25 @@ export function ListPager({
   if (page === 1 && last === 1) return null;
   return (
     <nav aria-label="Trang kết quả" className={styles.actions}>
-      <Button tone="quiet" disabled={page <= 1} onClick={() => onChange(page - 1)}>
+      <Button
+        type="button"
+        tone="secondary"
+        className={uiStyles.pagerButton}
+        disabled={page <= 1}
+        onClick={() => onChange(page - 1)}
+      >
         Trang trước
       </Button>
       <span>
         Trang {page} / {last}
       </span>
-      <Button tone="quiet" disabled={page >= last} onClick={() => onChange(page + 1)}>
+      <Button
+        type="button"
+        tone="secondary"
+        className={uiStyles.pagerButton}
+        disabled={page >= last}
+        onClick={() => onChange(page + 1)}
+      >
         Trang sau
       </Button>
     </nav>

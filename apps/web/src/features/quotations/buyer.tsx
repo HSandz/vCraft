@@ -105,14 +105,14 @@ function RequestList() {
           initialStatus={status}
           chips={chips}
           onClear={() => setParams(new URLSearchParams())}
-          onFilter={(values) => {
+          onFilter={(values, options) => {
             const next = new URLSearchParams();
             const search = String(values.get('q') ?? '').trim();
             const state = String(values.get('status') ?? '');
             if (search) next.set('tim', search);
             if (state) next.set('trang-thai', state);
             if (values.get('turn') === '1') next.set('den-luot', '1');
-            setParams(next);
+            setParams(next, options);
           }}
         >
           <Checkbox

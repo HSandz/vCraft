@@ -213,7 +213,10 @@ export function SiteHeader({
                   >
                     <span>{user.fullName}</span>
                     {unread > 0 && (
-                      <small aria-label={`${unread} thông báo chưa đọc`}>{unread}</small>
+                      <>
+                        <small aria-hidden="true">{unread}</small>
+                        <span className={styles.srOnly}> {unread} thông báo chưa đọc</span>
+                      </>
                     )}
                   </button>
                   <div

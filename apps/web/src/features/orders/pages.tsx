@@ -103,11 +103,11 @@ export function OrderList({
           initialStatus={status}
           chips={chips}
           onClear={() => setParams(new URLSearchParams())}
-          onFilter={(values) => {
+          onFilter={(values, options) => {
             const next = new URLSearchParams();
             if (values.get('status')) next.set('trang-thai', String(values.get('status')));
             if (values.get('late')) next.set('tre-han', '1');
-            setParams(next);
+            setParams(next, options);
           }}
         >
           <Checkbox

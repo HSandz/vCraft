@@ -58,6 +58,7 @@ interface Work {
 export interface OverviewTile {
   label: string;
   count: number | null;
+  error?: boolean;
   to: string;
   icon: IconName;
   tone?: 'danger' | 'accent';
@@ -66,30 +67,40 @@ export interface OverviewTile {
 export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
   return (
     <ul className={styles.tileGrid} aria-label="Tóm tắt công việc">
-      {tiles.map((tile) => (
-        <li key={tile.label}>
-          <Link
-            to={tile.to}
-            className={`${styles.tile} ${
-              tile.tone === 'danger' && (tile.count ?? 0) > 0
-                ? styles.tileDanger
-                : tile.tone === 'accent' && (tile.count ?? 0) > 0
-                  ? styles.tileAccent
-                  : ''
-            }`.trim()}
-          >
-            <div className={styles.tileHead}>
-              <span className={styles.tileLabel}>{tile.label}</span>
-              <span className={styles.tileIcon} aria-hidden="true">
-                <Icon name={tile.icon} />
-              </span>
-            </div>
-            <strong className={styles.tileCount}>
-              {tile.count === null ? '—' : tile.count.toLocaleString('vi-VN')}
-            </strong>
-          </Link>
-        </li>
-      ))}
+      {tiles.map((tile) => {
+        const hasCount = !tile.error && (tile.count ?? 0) > 0;
+        const toneClass = tile.error
+          ? styles.tileError
+          : tile.tone === 'danger' && hasCount
+            ? styles.tileDanger
+            : tile.tone === 'accent' && hasCount
+              ? styles.tileAccent
+              : '';
+        return (
+          <li key={tile.label}>
+            <Link to={tile.to} className={`${styles.tile} ${toneClass}`.trim()}>
+              <div className={styles.tileHead}>
+                <span className={styles.tileLabel}>{tile.label}</span>
+                <span className={styles.tileIcon} aria-hidden="true">
+                  <Icon name={tile.icon} />
+                </span>
+              </div>
+              <strong className={styles.tileCount}>
+                {tile.error ? (
+                  <>
+                    <span aria-hidden="true">–</span>
+                    <span className={styles.srOnly}>Không tải được</span>
+                  </>
+                ) : tile.count === null ? (
+                  <span aria-hidden="true">—</span>
+                ) : (
+                  tile.count.toLocaleString('vi-VN')
+                )}
+              </strong>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -110,30 +121,35 @@ export function ArtisanTodo() {
   });
 
   const data = query.data;
+  const isError = query.isError;
   const tiles: OverviewTile[] = [
     {
       label: 'Chờ chào giá',
-      count: data ? data.awaitingBid.total : null,
+      count: !isError && data ? data.awaitingBid.total : null,
+      error: isError,
       to: '/quan-ly/yeu-cau-nhan-duoc',
       icon: 'fileText',
       tone: 'accent',
     },
     {
       label: 'Cần giao',
-      count: data ? data.allocations.total : null,
+      count: !isError && data ? data.allocations.total : null,
+      error: isError,
       to: '/quan-ly/phan-viec',
       icon: 'package',
     },
     {
       label: 'Đề nghị chờ',
-      count: data ? data.reallocations.total : null,
+      count: !isError && data ? data.reallocations.total : null,
+      error: isError,
       to: '/quan-ly/phan-viec#de-nghi',
       icon: 'bell',
       tone: 'accent',
     },
     {
       label: 'Lô nháp',
-      count: data ? data.draftBatches.total : null,
+      count: !isError && data ? data.draftBatches.total : null,
+      error: isError,
       to: '/quan-ly/lo?trang-thai=draft',
       icon: 'qrCode',
     },

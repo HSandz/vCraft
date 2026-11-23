@@ -573,6 +573,7 @@ export class CatalogService {
     if (query.q) qb.andWhere('LOWER(p.name) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
     const [rows, total] = await qb
       .orderBy('p.updatedAt', 'DESC')
+      .addOrderBy('p.id', 'DESC')
       .skip((query.page - 1) * 20)
       .take(20)
       .getManyAndCount();

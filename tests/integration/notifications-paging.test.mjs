@@ -157,4 +157,50 @@ describe('Phân trang thông báo và pageSize đơn hàng / phản ánh', () =>
     );
     expect((await admin.get('/api/admin/complaints?status=open&pageSize=101')).status).toBe(422);
   });
+
+  it('GET /api/notifications phân trang ổn định khi 45 thông báo trùng createdAt', async () => {
+    const buyerC = await makeBuyer(ctx, 'nbC');
+    const sameCreatedAt = new Date(Date.UTC(2026, 10, 22, 5, 0, 0));
+    const insertedIds = [];
+
+    await ctx.database.transaction(async (manager) => {
+      const repo = manager.getRepository(Notification);
+      const rows = Array.from({ length: 45 }, (_, index) =>
+        repo.create({
+          accountId: buyerC.id,
+          type: 'test_notice',
+          title: `Thông báo trùng giờ ${index + 1}`,
+          body: `Nội dung ${index + 1}`,
+          link: '/tai-khoan',
+          createdAt: sameCreatedAt,
+        }),
+      );
+      const saved = await repo.save(rows);
+      for (const row of saved) insertedIds.push(row.id);
+    });
+
+    const pages = await Promise.all([
+      buyerC.client.get('/api/notifications?page=1&pageSize=20'),
+      buyerC.client.get('/api/notifications?page=2&pageSize=20'),
+      buyerC.client.get('/api/notifications?page=3&pageSize=20'),
+    ]);
+
+    expect(pages[0].status).toBe(200);
+    expect(pages[1].status).toBe(200);
+    expect(pages[2].status).toBe(200);
+
+    expect(pages[0].body).toMatchObject({ total: 45, page: 1, pageSize: 20, hasMore: true });
+    expect(pages[1].body).toMatchObject({ total: 45, page: 2, pageSize: 20, hasMore: true });
+    expect(pages[2].body).toMatchObject({ total: 45, page: 3, pageSize: 20, hasMore: false });
+
+    expect(pages[0].body.items).toHaveLength(20);
+    expect(pages[1].body.items).toHaveLength(20);
+    expect(pages[2].body.items).toHaveLength(5);
+
+    const allIds = pages.flatMap((res) => res.body.items.map((item) => item.id));
+    expect(allIds).toHaveLength(45);
+    expect(new Set(allIds).size).toBe(45);
+    expect(new Set(allIds)).toEqual(new Set(insertedIds));
+    expect(allIds).toEqual([...insertedIds].sort().reverse());
+  });
 });

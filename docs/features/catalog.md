@@ -159,5 +159,5 @@ Chọn tháng bằng dải 12 ô hoặc phím mũi tên. [Trang chủ](../../app
 
 ## Vòng 10: đồng bộ danh sách sản phẩm và phân loại quản trị (22/11/2026)
 
-Danh sách sản phẩm của nhà vườn ([catalog/manage.tsx](../../apps/web/src/features/catalog/manage.tsx)) và màn hình phân loại hoa của BQL ([admin-categories.tsx](../../apps/web/src/features/catalog/admin-categories.tsx)) dùng `ListRow`, `StatusPill`, `Notice` và bộ lọc tự áp dụng kèm chip + `Xóa bộ lọc` ([workspace.md](workspace.md)).
+Danh sách sản phẩm của nhà vườn ([catalog/manage.tsx](../../apps/web/src/features/catalog/manage.tsx)) và màn hình phân loại hoa của BQL ([admin-categories.tsx](../../apps/web/src/features/catalog/admin-categories.tsx)) dùng `ListRow`, `StatusPill`, `Notice` và bộ lọc tự áp dụng kèm chip + `Xóa bộ lọc` ([workspace.md](workspace.md)). Vòng 10.1 thống nhất kiểu nút phân trang ở `/hoa` ([pages.tsx](../../apps/web/src/features/catalog/pages.tsx)) qua `Pagination`, giữ bản nháp tìm kiếm + `replace: true` ở `ListFilters`, và bổ sung khóa phụ `id DESC` trong phân trang `listMyProducts` ([catalog.service.ts](../../apps/api/src/modules/catalog/catalog.service.ts)).
 

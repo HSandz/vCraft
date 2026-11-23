@@ -85,11 +85,14 @@ function ReviewList() {
           statuses={accountStatuses}
           chips={chips}
           onClear={() => setParams({ 'trang-thai': '' })}
-          onFilter={(values) => {
-            setParams({
-              tim: String(values.get('q') ?? '').trim(),
-              'trang-thai': String(values.get('status') ?? ''),
-            });
+          onFilter={(values, options) => {
+            setParams(
+              {
+                tim: String(values.get('q') ?? '').trim(),
+                'trang-thai': String(values.get('status') ?? ''),
+              },
+              options,
+            );
           }}
         />
         <QueryContent

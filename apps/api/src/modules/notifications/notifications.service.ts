@@ -62,7 +62,7 @@ export class NotificationsService {
     const [[items, total], unread] = await Promise.all([
       this.repo.findAndCount({
         where,
-        order: { createdAt: 'DESC' },
+        order: { createdAt: 'DESC', id: 'DESC' },
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),

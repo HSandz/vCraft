@@ -85,6 +85,7 @@ export class CommunityService {
     const [rows, total] = await qb
       .orderBy('n.pinned', 'DESC')
       .addOrderBy('n.publishedAt', 'DESC')
+      .addOrderBy('n.id', 'DESC')
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
@@ -133,6 +134,7 @@ export class CommunityService {
     if (query.q) qb.andWhere('LOWER(n.title) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
     const [rows, total] = await qb
       .orderBy('n.updatedAt', 'DESC')
+      .addOrderBy('n.id', 'DESC')
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
