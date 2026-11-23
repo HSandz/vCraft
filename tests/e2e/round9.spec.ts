@@ -580,7 +580,8 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       await item.getByRole('button', { name: 'Sửa', exact: true }).click();
       await item.getByLabel('Mô tả ngắn').fill('Chợ họp ban đêm, đã sửa mô tả.');
       await item.getByRole('button', { name: 'Lưu thay đổi' }).click();
-      await expect(item.getByText('Chợ họp ban đêm, đã sửa mô tả.')).toBeVisible();
+      await expect(item.getByRole('button', { name: 'Sửa', exact: true })).toBeVisible();
+      await expect(item.locator('p', { hasText: 'Chợ họp ban đêm, đã sửa mô tả.' })).toBeVisible();
       await item.getByRole('button', { name: 'Sửa', exact: true }).click();
       await item.getByLabel('Ảnh điểm chung', { exact: true }).setInputFiles({
         name: 'cho-hoa.jpg',
@@ -675,6 +676,23 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       await expect(admin.getByRole('heading', { name, level: 3 })).toHaveCount(0);
       await noOverflow(admin);
     } finally {
+      try {
+        const res = await admin.request.get('/api/admin/landmarks');
+        if (res.ok()) {
+          const data = (await res.json()) as {
+            items: { id: string; name: string; version: number }[];
+          };
+          const leftover = data.items.find((x) => x.name === name);
+          if (leftover) {
+            await admin.request.delete(`/api/admin/landmarks/${leftover.id}`, {
+              headers: { 'X-vCraft-Request': '1' },
+              data: { version: leftover.version },
+            });
+          }
+        }
+      } catch {
+        // Bỏ qua lỗi dọn dữ liệu nếu phiên đã đóng.
+      }
       await Promise.all([admin.close(), visitor.close()]);
     }
   });
