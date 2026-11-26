@@ -4,6 +4,7 @@ import type {
   RequestStatus,
 } from '../quotations/quotation.entities.js';
 import type { Allocation } from './order.entities.js';
+import { summarizeOrderFulfillment } from './fulfillment.js';
 
 /** Quy tắc thuần của phương án cung ứng và đơn hàng (KT-06). Không phụ thuộc framework hay ORM. */
 
@@ -95,11 +96,10 @@ export function aggregateStatus(
   allocations: Pick<Allocation, 'status'>[],
   current: RequestStatus,
 ): RequestStatus {
-  const active = allocations.filter((a) => a.status !== 'cancelled');
-  if (active.length > 0 && active.every((a) => a.status === 'delivered')) return 'delivered';
-  const started = active.some((a) => a.status === 'in_production' || a.status === 'delivered');
-  if (started || current === 'in_production') return 'in_production';
-  return 'accepted';
+  return summarizeOrderFulfillment(
+    allocations.map((a) => ({ status: a.status, quantity: 0, deliveredQty: null })),
+    current,
+  ).status;
 }
 
 /** QT-PB-14: nhãn Trễ hạn là giá trị tính toán, không phải trạng thái. */

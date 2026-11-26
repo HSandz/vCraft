@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { roleHome, type User } from '../features/auth/api';
-import { roleLinks } from '../features/workspace/navigation';
+import { roleLinkGroups } from '../features/workspace/navigation';
+import { useWorkspaceNavBadges } from '../features/workspace/work-items';
 import { useNotifications } from '../features/notifications/api';
 import { Icon } from './icons';
 import styles from './chrome.module.css';
@@ -14,9 +15,14 @@ const navigation = [
   ['/tin-tuc', 'Chuyện làng hoa'],
   ['/tra-cuu', 'Tra cứu lô'],
 ];
-export function Brand() {
+export function Brand({ onClick }: { onClick?: () => void }) {
   return (
-    <Link to="/" className={styles.brand} aria-label="vBloom Hoa Tây Tựu, trang chủ">
+    <Link
+      to="/"
+      onClick={onClick}
+      className={styles.brand}
+      aria-label="vBloom Hoa Tây Tựu, trang chủ"
+    >
       <svg viewBox="0 0 64 64" aria-hidden="true">
         <circle
           cx="32"
@@ -60,24 +66,59 @@ function AccountLinks({
   close: () => void;
   onLogout: () => void;
 }) {
+  const { byRoute } = useWorkspaceNavBadges(user);
+  const home = roleHome(user);
+  const groups = roleLinkGroups(user)
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        ({ to }) => to !== home && to !== '/thong-bao' && to !== '/tai-khoan',
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+  const showGroupLabels = groups.length > 1;
   return (
     <nav className={styles.accountLinks} aria-label="Tài khoản và công việc">
-      <Link to={roleHome(user)} onClick={close}>
-        Không gian của tôi
-      </Link>
-      {roleLinks(user)
-        .filter(({ to }) => to !== roleHome(user) && to !== '/thong-bao' && to !== '/tai-khoan')
-        .map(({ to, label, end }) => (
-          <NavLink key={to} to={to} end={end} onClick={close}>
-            {label}
-          </NavLink>
-        ))}
-      <Link to="/thong-bao" onClick={close}>
-        Thông báo{unread > 0 ? ` (${unread} chưa đọc)` : ''}
-      </Link>
-      <Link to="/tai-khoan" onClick={close}>
-        Tài khoản
-      </Link>
+      <NavLink to={home} end onClick={close}>
+        <span>Không gian của tôi</span>
+      </NavLink>
+      {groups.map((group, index) => (
+        <div key={group.label ?? `g-${index}`} className={styles.accountGroup}>
+          {showGroupLabels && group.label && (
+            <span className={styles.accountGroupLabel}>{group.label}</span>
+          )}
+          {group.items.map(({ to, label, end }) => {
+            const badge = byRoute[to];
+            return (
+              <NavLink key={to} to={to} end={end} onClick={close}>
+                <span>{label}</span>
+                {badge && (
+                  <>
+                    <small
+                      className={`${styles.accountBadge} ${
+                        badge.tone === 'danger' ? styles.accountBadgeDanger : ''
+                      }`.trim()}
+                      aria-hidden="true"
+                    >
+                      {badge.count > 99 ? '99+' : badge.count}
+                    </small>
+                    <span className={styles.srOnly}> ({badge.label})</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </div>
+      ))}
+      <div className={styles.accountGroup}>
+        {showGroupLabels && <span className={styles.accountGroupLabel}>Cá nhân</span>}
+        <NavLink to="/thong-bao" onClick={close}>
+          <span>Thông báo{unread > 0 ? ` (${unread} chưa đọc)` : ''}</span>
+        </NavLink>
+        <NavLink to="/tai-khoan" onClick={close}>
+          <span>Tài khoản</span>
+        </NavLink>
+      </div>
       <button
         type="button"
         onClick={() => {
@@ -127,7 +168,7 @@ function MobileMenu({
         data-theme="dark"
       >
         <div className={styles.mobileTop}>
-          <Brand />
+          <Brand onClick={close} />
           <button
             type="button"
             ref={(element) => element?.setAttribute('autofocus', '')}

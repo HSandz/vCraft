@@ -127,3 +127,8 @@ Mọi lệnh ghi khóa dòng điểm (`pessimistic_write`) trong giao dịch r�
 
 Danh sách quản trị điểm chung ([village-map/admin.tsx](../../apps/web/src/features/village-map/admin.tsx)) giữ tiêu đề mục `<h2>Danh sách điểm chung</h2>` và hiển thị từng điểm bằng `<ListRow heading="h3">` kèm `StatusPill` (`Đang hiển thị`/`Đang ẩn`, `Ngoài khu vực`) và `Notice` cảnh báo vị trí, giữ các nút thao tác trực tiếp trên vùng `rowNote` ([workspace.md](workspace.md)).
 
+## Đồng bộ lựa chọn ghim vườn và điểm chung
+
+- **Tham số URL loại trừ lẫn nhau và chọn trực tiếp trên bản đồ ([village-map/page.tsx](../../apps/web/src/features/village-map/page.tsx)):** Chọn một ghim vườn (`?vuon=`) xóa tham số điểm chung (`?diem=`) và trang; ngược lại chọn một điểm chung từ danh sách hoặc bấm/Enter trực tiếp vào ghim điểm chung trên `MapCanvas` đặt `?diem=` và xóa `?vuon=` để popup và trạng thái chọn trên URL luôn nhất quán.
+- **Dọn ảnh sau commit:** Xóa điểm chung trong [landmarks.service.ts](../../apps/api/src/modules/village-map/landmarks.service.ts) xóa bản ghi ảnh trong giao dịch rồi xóa tệp vật lý sau commit qua `MediaService.purgeFiles`.
+

@@ -151,15 +151,18 @@ async function deleteSeedMilestones(
   ids: string[],
 ): Promise<void> {
   if (ids.length === 0) return;
-  await database.transaction(async (manager) => {
+  const removedIds = await database.transaction(async (manager) => {
+    const allIds: string[] = [];
     for (const id of ids) {
-      await media.removeAll(manager, 'milestone', id);
+      allIds.push(...(await media.removeAll(manager, 'milestone', id)));
     }
     await manager.getRepository(Milestone).delete({ id: In(ids) });
     await manager
       .getRepository(ApplicationMetadata)
       .delete({ key: In(ids.map((id) => `ai:milestone:${id}`)) });
+    return allIds;
   });
+  await media.purgeFiles(removedIds);
 }
 
 /** Chỉ bổ sung dữ liệu demo và ảnh seed; không reset, không đổi API/luồng nghiệp vụ. */

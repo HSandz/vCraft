@@ -2,10 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { escapeLike } from '../../common/dto.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { slugify } from '../artisans/profile-rules.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
+import type { MediaView } from '../media/media.service.js';
 import { NewsPost } from './news.entity.js';
 import type { NewsDto } from './community.dto.js';
 
@@ -51,9 +53,7 @@ export class CommunityService {
     return qb;
   }
 
-  private async view(post: NewsPost, withBody: boolean) {
-    const now = this.clock.now();
-    const images = (await this.media.forOwners(NEWS_OWNER, [post.id])).get(post.id) ?? [];
+  private formatView(post: NewsPost, images: MediaView[], withBody: boolean, now: Date) {
     return {
       id: post.id,
       slug: post.slug,
@@ -75,6 +75,21 @@ export class CommunityService {
     };
   }
 
+  private async view(post: NewsPost, withBody: boolean) {
+    const images = (await this.media.forOwners(NEWS_OWNER, [post.id])).get(post.id) ?? [];
+    return this.formatView(post, images, withBody, this.clock.now());
+  }
+
+  private async viewList(rows: NewsPost[]) {
+    if (rows.length === 0) return [];
+    const now = this.clock.now();
+    const images = await this.media.forOwners(
+      NEWS_OWNER,
+      rows.map((r) => r.id),
+    );
+    return rows.map((r) => this.formatView(r, images.get(r.id) ?? [], false, now));
+  }
+
   async list(
     user: AuthUser | undefined,
     query: { category?: string; page: number; pageSize: number },
@@ -89,7 +104,7 @@ export class CommunityService {
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
-    return { total, items: await Promise.all(rows.map((r) => this.view(r, false))) };
+    return { total, items: await this.viewList(rows) };
   }
 
   async get(user: AuthUser | undefined, slug: string) {
@@ -131,14 +146,18 @@ export class CommunityService {
     const qb = this.posts.createQueryBuilder('n');
     if (query.status) qb.andWhere('n.status = :status', { status: query.status });
     if (query.category) qb.andWhere('n.category = :category', { category: query.category });
-    if (query.q) qb.andWhere('LOWER(n.title) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    if (query.q) {
+      qb.andWhere("LOWER(n.title) LIKE :q ESCAPE '\\'", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      });
+    }
     const [rows, total] = await qb
       .orderBy('n.updatedAt', 'DESC')
       .addOrderBy('n.id', 'DESC')
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
-    return { total, items: await Promise.all(rows.map((r) => this.view(r, false))) };
+    return { total, items: await this.viewList(rows) };
   }
 
   async getAdmin(id: string) {

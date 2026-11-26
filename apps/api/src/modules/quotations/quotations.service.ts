@@ -7,6 +7,7 @@ import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { addDays, vnDate } from '../../common/dates.js';
+import { escapeLike } from '../../common/dto.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
@@ -34,6 +35,7 @@ import { RequestDto } from './quotations.dto.js';
 import type { BidDto, DraftRequestDto } from './quotations.dto.js';
 import { assertCompleteRequest } from './quotation.entities.js';
 import { StatusHistory } from '../../common/history.js';
+import { lineTotal } from '../orders/valuation.js';
 
 export const REQUEST_OWNER = 'quotation-request';
 
@@ -271,16 +273,18 @@ export class QuotationsService {
   }
 
   async deleteDraft(user: AuthUser, id: string): Promise<void> {
-    await this.locker.run(id, async (manager, request) => {
+    const removedIds = await this.locker.run(id, async (manager, request) => {
       this.assertOwner(user, request);
       if (request.status !== 'draft') {
         throw conflict('Chỉ xóa được yêu cầu còn là bản nháp.', 'REQUEST_LOCKED', {
           status: request.status,
         });
       }
-      await this.media.removeAll(manager, REQUEST_OWNER, id);
+      const ids = await this.media.removeAll(manager, REQUEST_OWNER, id);
       await manager.getRepository(QuotationRequest).delete({ id });
+      return ids;
     });
+    await this.media.purgeFiles(removedIds);
   }
 
   private assertOwner(user: AuthUser, request: QuotationRequest): void {
@@ -576,8 +580,8 @@ export class QuotationsService {
   }
 
   async listReceived(user: AuthUser, query: { status?: string; page: number }) {
-    await this.locker.sweep();
     const profile = await this.artisanProfile(user);
+    await this.locker.sweep({ artisanId: profile.id });
     const qb = this.requests
       .createQueryBuilder('r')
       .innerJoin(Invitation, 'i', 'i.requestId = r.id AND i.artisanId = :artisanId', {
@@ -873,12 +877,16 @@ export class QuotationsService {
     user: AuthUser,
     query: { status?: string; q?: string; turn?: boolean; page: number; pageSize?: number },
   ) {
-    await this.locker.sweep();
+    await this.locker.sweep({ buyerId: user.id });
     const qb = this.requests.createQueryBuilder('r').where('r.buyerId = :id', { id: user.id });
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     // "Đến lượt bạn": lọc ở CSDL bằng cùng điều kiện với nextStep, nên tổng và phân trang đúng.
     if (query.turn) qb.andWhere(buyerTurnWhere('r'));
-    if (query.q) qb.andWhere('LOWER(r.title) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    if (query.q) {
+      qb.andWhere("LOWER(r.title) LIKE :q ESCAPE '\\'", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      });
+    }
     const [rows, total] = await qb
       .orderBy('r.updatedAt', 'DESC')
       .addOrderBy('r.id', 'DESC')
@@ -903,8 +911,8 @@ export class QuotationsService {
     }
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     if (query.q) {
-      qb.andWhere('(LOWER(r.title) LIKE :q OR LOWER(r.code) LIKE :q)', {
-        q: `%${query.q.toLowerCase()}%`,
+      qb.andWhere("(LOWER(r.title) LIKE :q ESCAPE '\\' OR LOWER(r.code) LIKE :q ESCAPE '\\')", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
       });
     }
     const dir = query.coordination ? 'ASC' : 'DESC';
@@ -958,7 +966,7 @@ export class QuotationsService {
       artisan,
       unitPrice: bid.unitPrice,
       quantity: bid.quantity,
-      total: bid.unitPrice * bid.quantity,
+      total: lineTotal(bid.quantity, bid.unitPrice),
       deliverableOn: bid.deliverableOn,
       validUntil: bid.validUntil,
       note: bid.note,

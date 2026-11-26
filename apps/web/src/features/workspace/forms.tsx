@@ -13,6 +13,7 @@ import { Select, TextField } from '../../components/controls';
 import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
 import { apiFetch, ApiError } from '../../lib/api';
 import { isMoneyShape, moneyAmount, moneyText } from '../../lib/format';
+import { invalidateWorkspaceQueries } from './work-items';
 import styles from './workspace.module.css';
 
 export type Errors = Record<string, string[]>;
@@ -27,12 +28,13 @@ export function useWrite<T, V>(run: (input: V) => Promise<T>, onSuccess?: (data:
   const write = useMutation({
     mutationFn: run,
     onSuccess: async (data) => {
-      await client.invalidateQueries({ predicate: ({ queryKey }) => workspaceQuery(queryKey) });
+      await invalidateWorkspaceQueries(client);
       onSuccess?.(data);
     },
     onError: async (error) => {
-      if (error instanceof ApiError && error.status === 409)
-        await client.invalidateQueries({ predicate: ({ queryKey }) => workspaceQuery(queryKey) });
+      if (error instanceof ApiError && error.status === 409) {
+        await invalidateWorkspaceQueries(client);
+      }
       if (error instanceof ApiError && error.details.fields) {
         requestAnimationFrame(() =>
           form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
@@ -56,10 +58,6 @@ export function useWrite<T, V>(run: (input: V) => Promise<T>, onSuccess?: (data:
       write.mutate(value);
     },
   };
-}
-
-function workspaceQuery(keys: readonly unknown[]) {
-  return ['workspace', 'overview', 'notifications'].includes(String(keys[0]));
 }
 
 interface ControlProps {
@@ -192,7 +190,11 @@ export function MoneyControl({
         ? `Tối đa ${max.toLocaleString('vi-VN')} đồng.`
         : undefined;
   const shown = [...(errors?.[name] ?? []), ...(touched && local ? [local] : [])];
-  useEffect(() => onAmount?.(local ? null : amount));
+  const onAmountRef = useRef(onAmount);
+  useEffect(() => {
+    onAmountRef.current = onAmount;
+  }, [onAmount]);
+  useEffect(() => onAmountRef.current?.(local ? null : amount), [local, amount]);
   useEffect(() => input.current?.setCustomValidity(local ?? ''), [local]);
   useLayoutEffect(() => {
     if (caret.current === null || !input.current) return;

@@ -93,23 +93,25 @@ export function NewsPage() {
       ) : (
         <>
           {lead && <LeadStory news={lead} from={search} />}
-          <h2 className={styles.listTitle} id="danh-sach-tin" ref={listTop} tabIndex={-1}>
-            {category ? newsCategories[category as keyof typeof newsCategories] : 'Tin mới đăng'}
-            <span>{query.data.total} bài</span>
-          </h2>
-          {grid.length ? (
+          {(query.data.total === 0 || grid.length > 0) && (
+            <h2 className={styles.listTitle} id="danh-sach-tin" ref={listTop} tabIndex={-1}>
+              {category ? newsCategories[category as keyof typeof newsCategories] : 'Tin mới đăng'}
+              <span>{query.data.total} bài</span>
+            </h2>
+          )}
+          {grid.length > 0 ? (
             <div className={styles.grid}>
               {grid.map((news) => (
                 <NewsCard key={news.id} news={news} from={search} />
               ))}
             </div>
-          ) : (
+          ) : query.data.total === 0 ? (
             <div className={styles.empty}>
               <h3>Chưa có tin trong chuyên mục này</h3>
               <p>Bài mới sẽ hiện ở đây khi Ban quản lý đăng.</p>
               <Link to="/tin-tuc">Xem tất cả tin</Link>
             </div>
-          )}
+          ) : null}
           <NewsPagination
             page={page}
             total={query.data.total}

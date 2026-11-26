@@ -134,30 +134,72 @@
   background: var(--lamp);
 }
 .accountMenu {
-  inset: calc(var(--header-h) + 8px) max(var(--gutter), calc((100vw - 1392px) / 2 + var(--gutter)))
+  inset: calc(var(--header-h) + 8px) max(var(--gutter), calc((100% - 1392px) / 2 + var(--gutter)))
     auto auto;
   margin: 0;
   max-block-size: calc(100dvh - var(--header-h) - 16px);
-  width: min(280px, calc(100vw - 2 * var(--gutter)));
+  width: min(300px, calc(100vw - 2 * var(--gutter)));
   padding: 8px;
   color: var(--ink);
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
 }
+.accountLinks {
+  display: grid;
+  gap: 2px;
+}
+.accountGroup {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.accountGroupLabel {
+  padding: 4px 12px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
 .accountLinks a,
 .accountLinks button {
   min-block-size: 44px;
   text-align: start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .accountMenu .accountLinks a,
 .accountMenu .accountLinks button {
-  display: flex;
-  align-items: center;
   padding: 8px 12px;
   width: 100%;
   text-decoration: none;
   border-radius: var(--radius-control);
+}
+.accountMenu .accountLinks a[aria-current='page'] {
+  background: var(--mist);
+  color: var(--night);
+  font-weight: 600;
+}
+.accountBadge {
+  flex: none;
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-ink);
+  border: 1px solid var(--tone-accent-border);
+}
+.accountBadgeDanger {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+  border-color: var(--tone-danger-border);
 }
 .accountLinks button {
   color: inherit;
@@ -208,6 +250,17 @@
   border-top: 1px solid var(--on-dusk-muted);
   padding-top: 16px;
   gap: 0;
+}
+.mobileMenu .accountGroup {
+  border-top-color: rgb(201 195 214 / 0.25);
+}
+.mobileMenu .accountGroupLabel {
+  color: var(--on-dusk-muted);
+  padding-inline: 0;
+}
+.mobileMenu .accountLinks a[aria-current='page'] {
+  color: var(--lamp);
+  font-weight: 600;
 }
 .mobileMenu .accountLinks a,
 .mobileMenu .accountLinks button,

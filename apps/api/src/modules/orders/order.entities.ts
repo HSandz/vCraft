@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { vndBigInt } from './valuation.js';
 
 export type PlanStatus =
   'draft' | 'awaiting_buyer' | 'accepted' | 'rejected' | 'superseded' | 'expired';
@@ -90,7 +91,7 @@ export class Order {
   @Column({ type: 'int' })
   quantity!: number;
 
-  @Column({ type: 'int' })
+  @Column({ type: 'bigint', transformer: vndBigInt })
   totalValue!: number;
 
   @CreateDateColumn({ type: 'timestamp' })

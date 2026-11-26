@@ -10,6 +10,7 @@ import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../wor
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import {
   batchStatuses,
@@ -531,13 +532,25 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
         </Button>
       </form>
       {milestone && (
-        <Command
-          endpoint={endpoint}
-          method="DELETE"
-          label="Xóa mốc nhật ký"
-          danger
-          confirm="Mốc và ảnh của mốc bị xóa khỏi nhật ký lô, không khôi phục được."
-        />
+        <>
+          <div>
+            <h4>Ảnh công đoạn</h4>
+            <MediaEditor
+              label="Ảnh công đoạn"
+              ownerType="milestone"
+              ownerId={milestone.id}
+              images={milestone.images}
+              maximum={10}
+            />
+          </div>
+          <Command
+            endpoint={endpoint}
+            method="DELETE"
+            label="Xóa mốc nhật ký"
+            danger
+            confirm="Mốc và ảnh của mốc bị xóa khỏi nhật ký lô, không khôi phục được."
+          />
+        </>
       )}
     </>
   );
@@ -555,7 +568,7 @@ function QrPanel({ batch }: { batch: BatchDetail }) {
         {!available && !failed && <p role="status">Đang tải tem QR…</p>}
         {failed && <p role="alert">Chưa tải được mã QR.</p>}
         <img
-          src={batch.qrUrl + '?size=512' + (attempt ? '&download=1' : '')}
+          src={batch.qrUrl + '?size=512' + (attempt ? `&t=${attempt}` : '')}
           key={attempt}
           width="160"
           height="160"

@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { escapeLike } from '../../common/dto.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../auth/account.entity.js';
@@ -156,7 +157,11 @@ export class CatalogService {
     pageSize: number;
   }) {
     const qb = this.visibleProductsQuery();
-    if (query.q) qb.andWhere('LOWER(p.name) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    if (query.q) {
+      qb.andWhere("LOWER(p.name) LIKE :q ESCAPE '\\'", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      });
+    }
     if (query.category) {
       qb.innerJoin(FlowerCategory, 'fc', 'fc.id = p.categoryId').andWhere('fc.slug = :cat', {
         cat: query.category,
@@ -229,25 +234,22 @@ export class CatalogService {
   private async homeBatches(seasonProductIds: string[], now: Date): Promise<Batch[]> {
     const today = vnDate(now);
     const oldest = addDays(today, -30);
-    const candidates = (
-      await this.batches
-        .createQueryBuilder('b')
-        .innerJoin(Product, 'pr', 'pr.id = b.productId')
-        .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
-        .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
-        .where("b.status = 'published'")
-        .andWhere("pr.form IN ('cut', 'arrangement')")
-        .andWhere("pr.status = 'visible'")
-        .andWhere('pr.artisanId = ap.id')
-        .andWhere("ac.status = 'active'")
-        .andWhere('ap.publicReady = :ready', { ready: true })
-        .orderBy('b.publishedAt', 'DESC', 'NULLS LAST')
-        .addOrderBy('b.code', 'ASC')
-        .getMany()
-    ).filter(
-      (b) =>
-        b.startDate <= today && (b.expectedHarvestOn === null || b.expectedHarvestOn >= oldest),
-    );
+    const candidates = await this.batches
+      .createQueryBuilder('b')
+      .innerJoin(Product, 'pr', 'pr.id = b.productId')
+      .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
+      .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+      .where("b.status = 'published'")
+      .andWhere("pr.form IN ('cut', 'arrangement')")
+      .andWhere("pr.status = 'visible'")
+      .andWhere('pr.artisanId = ap.id')
+      .andWhere("ac.status = 'active'")
+      .andWhere('ap.publicReady = :ready', { ready: true })
+      .andWhere('b.startDate <= :today', { today })
+      .andWhere('(b.expectedHarvestOn IS NULL OR b.expectedHarvestOn >= :oldest)', { oldest })
+      .orderBy('b.publishedAt', 'DESC', 'NULLS LAST')
+      .addOrderBy('b.code', 'ASC')
+      .getMany();
     const seasonal = new Set(seasonProductIds);
     // Sort ổn định để giữ thứ tự ngày công bố trong mỗi nhóm ưu tiên.
     candidates.sort(
@@ -391,6 +393,20 @@ export class CatalogService {
         .take(6)
         .getMany(),
       this.visibleProductsQuery()
+        .select([
+          'p.id',
+          'p.slug',
+          'p.name',
+          'p.form',
+          'p.unit',
+          'p.referencePrice',
+          'p.priceUpdatedAt',
+          'p.featured',
+          'p.artisanId',
+          'p.categoryId',
+          'p.seasonMonths',
+          'p.createdAt',
+        ])
         .orderBy('p.createdAt', 'DESC')
         .addOrderBy('p.id', 'ASC')
         .getMany(),
@@ -421,13 +437,17 @@ export class CatalogService {
       ),
     ]);
     const productIds = newest.map((b) => b.productId);
-    const [productNames, productImages, milestones] = await Promise.all([
-      this.products.findBy({ id: In(productIds) }),
-      this.media.forOwners(PRODUCT_OWNER, productIds),
-      this.dataSource.getRepository(Milestone).find({
-        where: { batchId: In(newest.map((b) => b.id)) },
-        order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
-      }),
+    const batchArtisanIds = [...new Set(newest.map((b) => b.artisanId))];
+    const [productNames, productImages, milestones, batchArtisans] = await Promise.all([
+      productIds.length ? this.products.findBy({ id: In(productIds) }) : [],
+      productIds.length ? this.media.forOwners(PRODUCT_OWNER, productIds) : new Map(),
+      newest.length
+        ? this.dataSource.getRepository(Milestone).find({
+            where: { batchId: In(newest.map((b) => b.id)) },
+            order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
+          })
+        : [],
+      batchArtisanIds.length ? this.profiles.findBy({ id: In(batchArtisanIds) }) : [],
     ]);
     const milestoneImages = await this.media.forOwners(
       'milestone',
@@ -440,6 +460,14 @@ export class CatalogService {
         lotCovers.set(milestone.batchId, images[0]!);
       }
     }
+    const featuredProfile =
+      artisans.find((a) => visitStatus(a, now).state === 'open') ??
+      artisans.find((a) => visitStatus(a, now).state === 'closed') ??
+      artisans[0] ??
+      null;
+    const featuredCategory = featuredProfile
+      ? categories.find((c) => c.id === featuredProfile.mainCategoryId)
+      : null;
     return {
       stats,
       fieldStatus,
@@ -464,13 +492,34 @@ export class CatalogService {
         avatar: avatars.get(a.id)?.[0] ?? null,
         cover: gardens.get(a.id)?.[0] ?? avatars.get(a.id)?.[0] ?? null,
       })),
-      batches: newest.map((b) => ({
-        code: b.code,
-        name: b.name,
-        status: b.status,
-        productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
-        cover: lotCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null,
-      })),
+      featuredArtisan: featuredProfile
+        ? {
+            slug: featuredProfile.slug,
+            name: featuredProfile.name,
+            address: featuredProfile.address,
+            story: featuredProfile.story ?? '',
+            generations: featuredProfile.generations,
+            avatar: avatars.get(featuredProfile.id)?.[0] ?? null,
+            mainCategory: featuredCategory
+              ? { slug: featuredCategory.slug, name: featuredCategory.name }
+              : null,
+            visit: { status: visitStatus(featuredProfile, now) },
+          }
+        : null,
+      batches: newest.map((b) => {
+        const batchArtisan = batchArtisans.find((a) => a.id === b.artisanId);
+        return {
+          code: b.code,
+          name: b.name,
+          status: b.status,
+          startDate: b.startDate,
+          expectedHarvestOn: b.expectedHarvestOn,
+          closedAt: b.closedAt?.toISOString() ?? null,
+          productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
+          artisan: batchArtisan ? { slug: batchArtisan.slug, name: batchArtisan.name } : null,
+          cover: lotCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null,
+        };
+      }),
       news: news.map((n) => ({
         slug: n.slug,
         title: n.title,
@@ -486,20 +535,20 @@ export class CatalogService {
     const counts = await this.visibleProductsQuery()
       .innerJoin(Batch, 'b', 'b.productId = p.id AND b.artisanId = ap.id')
       .select(
-        `COUNT(*) FILTER (WHERE b.status = 'published' AND b.startDate <= :today
-        AND b.expectedHarvestOn > :soon)`,
+        `COALESCE(SUM(CASE WHEN b.status = 'published' AND b.startDate <= :today
+        AND b.expectedHarvestOn > :soon THEN 1 ELSE 0 END), 0)`,
         'growing',
       )
       .addSelect(
-        `COUNT(*) FILTER (WHERE b.status = 'published' AND b.startDate <= :today
-        AND b.expectedHarvestOn BETWEEN :today AND :soon)`,
+        `COALESCE(SUM(CASE WHEN b.status = 'published' AND b.startDate <= :today
+        AND b.expectedHarvestOn BETWEEN :today AND :soon THEN 1 ELSE 0 END), 0)`,
         'harvestSoon',
       )
       .addSelect(
-        `COUNT(*) FILTER (WHERE
+        `COALESCE(SUM(CASE WHEN
         (b.status = 'published' AND b.startDate <= :today
           AND b.expectedHarvestOn >= :recent AND b.expectedHarvestOn < :today)
-        OR (b.status = 'closed' AND b.closedAt BETWEEN :recentStart AND :now))`,
+        OR (b.status = 'closed' AND b.closedAt BETWEEN :recentStart AND :now) THEN 1 ELSE 0 END), 0)`,
         'harvested',
       )
       .setParameters({
@@ -570,7 +619,11 @@ export class CatalogService {
     const profile = await this.artisanProfile(user);
     const qb = this.products.createQueryBuilder('p').where('p.artisanId = :id', { id: profile.id });
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
-    if (query.q) qb.andWhere('LOWER(p.name) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    if (query.q) {
+      qb.andWhere("LOWER(p.name) LIKE :q ESCAPE '\\'", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      });
+    }
     const [rows, total] = await qb
       .orderBy('p.updatedAt', 'DESC')
       .addOrderBy('p.id', 'DESC')
@@ -712,10 +765,12 @@ export class CatalogService {
         'PRODUCT_HAS_BATCHES',
       );
     }
-    await this.dataSource.transaction(async (manager) => {
-      await this.media.removeAll(manager, PRODUCT_OWNER, id);
+    const removedIds = await this.dataSource.transaction(async (manager) => {
+      const ids = await this.media.removeAll(manager, PRODUCT_OWNER, id);
       await manager.getRepository(Product).delete({ id });
+      return ids;
     });
+    await this.media.purgeFiles(removedIds);
   }
 
   /** Khi lô công khai cuối cùng của sản phẩm bị thu hồi, sản phẩm tự Tạm ẩn (SRS 7.3, Ngoại lệ). */

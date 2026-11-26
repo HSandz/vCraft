@@ -173,6 +173,7 @@ function ProductWorkspace() {
 }
 
 function ProductEditor({ product }: { product?: ProductDetail }) {
+  const [, setParams] = useSearchParams();
   const categories = useWorkspaceQuery<Category[]>('/api/categories');
   return (
     <>
@@ -212,7 +213,24 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
             ) : (
               <>
                 <p>Cần có ảnh và ít nhất một lô đã công bố hoặc đã đóng.</p>
-                <Command endpoint={`${endpoint}/${product.id}/show`} label="Hiển thị sản phẩm" />
+                {product.publicBatches === 0 && (
+                  <p>
+                    <Link to="/quan-ly/lo?tao=1">Tạo lô hoa mới</Link>
+                  </p>
+                )}
+                <div className={styles.actions}>
+                  <Command endpoint={`${endpoint}/${product.id}/show`} label="Hiển thị sản phẩm" />
+                  {product.publicBatches === 0 && (
+                    <Command
+                      endpoint={`${endpoint}/${product.id}`}
+                      method="DELETE"
+                      label="Xóa sản phẩm"
+                      danger
+                      confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
+                      after={() => setParams({}, { preventScrollReset: true })}
+                    />
+                  )}
+                </div>
               </>
             )}
           </section>

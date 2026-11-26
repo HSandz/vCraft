@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { escapeLike } from '../../common/dto.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { vnDate } from '../../common/dates.js';
@@ -75,6 +76,21 @@ export class ArtisansService {
         if (!['pending', 'rejected'].includes(user.status)) throw forbidden();
         await this.ownedProfile(user, ownerId, false);
       },
+      lock: async (manager, user, ownerId) => {
+        const profile = await manager.getRepository(ArtisanProfile).findOne({
+          where: { id: ownerId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!profile || user.role !== 'artisan' || profile.accountId !== user.id) {
+          throw forbidden();
+        }
+        const account = await manager.getRepository(Account).findOneBy({ id: user.id });
+        if (!account || !['pending', 'rejected'].includes(account.status)) {
+          throw forbidden();
+        }
+        profile.version += 1;
+        await manager.getRepository(ArtisanProfile).save(profile);
+      },
       assertView: async (user, ownerId) => {
         if (!user) throw forbidden();
         if (user.role === 'admin') return;
@@ -84,9 +100,6 @@ export class ArtisansService {
         if (remaining < 1) {
           throw invalid({ files: ['Cần giữ ít nhất 1 ảnh minh chứng.'] });
         }
-      },
-      afterChange: async (ownerId) => {
-        await this.profiles.increment({ id: ownerId }, 'version', 1);
       },
     });
     this.media.register({
@@ -426,10 +439,12 @@ export class ArtisansService {
 
   async removeCertificate(user: AuthUser, id: string): Promise<void> {
     const cert = await this.ownCertificate(user, id);
-    await this.dataSource.transaction(async (manager) => {
-      await this.media.removeAll(manager, OWNER.certificate, id);
+    const removedIds = await this.dataSource.transaction(async (manager) => {
+      const ids = await this.media.removeAll(manager, OWNER.certificate, id);
       await manager.getRepository(Certificate).delete({ id: cert.id });
+      return ids;
     });
+    await this.media.purgeFiles(removedIds);
   }
 
   // ---------- công khai ----------
@@ -444,7 +459,11 @@ export class ArtisansService {
 
   async listPublic(query: { q?: string; category?: string; page: number; pageSize: number }) {
     const qb = this.publicQuery();
-    if (query.q) qb.andWhere('LOWER(p.name) LIKE :q', { q: `%${query.q.toLowerCase()}%` });
+    if (query.q) {
+      qb.andWhere("LOWER(p.name) LIKE :q ESCAPE '\\'", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      });
+    }
     if (query.category) {
       qb.innerJoin(FlowerCategory, 'c', 'c.id = p.mainCategoryId').andWhere('c.slug = :category', {
         category: query.category,
@@ -529,8 +548,8 @@ export class ArtisansService {
       .addSelect('a.email', 'accountEmail');
     if (query.status) qb.andWhere('a.status = :status', { status: query.status });
     if (query.q) {
-      qb.andWhere('(LOWER(p.name) LIKE :q OR LOWER(p.ownerName) LIKE :q)', {
-        q: `%${query.q.toLowerCase()}%`,
+      qb.andWhere("(LOWER(p.name) LIKE :q ESCAPE '\\' OR LOWER(p.ownerName) LIKE :q ESCAPE '\\')", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
       });
     }
     // Hồ sơ chờ duyệt lâu nhất lên đầu để xử lý theo thứ tự.

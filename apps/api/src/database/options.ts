@@ -10,6 +10,7 @@ import { BidDeadlineExtension1794959200000 } from './migrations/1794959200000-bi
 import { VillageLandmarks1795045600000 } from './migrations/1795045600000-village-landmarks.js';
 import { OrderReallocations1795132000000 } from './migrations/1795132000000-order-reallocations.js';
 import { PasswordReset1795218400000 } from './migrations/1795218400000-password-reset.js';
+import { WidenOrderValuationBigint1795304800000 } from './migrations/1795304800000-widen-order-valuation-bigint.js';
 
 // Cột `timestamp` không mang múi giờ và luôn là UTC (KT-09). Đọc/ghi Date phải theo UTC
 // bất kể múi giờ của tiến trình, nếu không thời điểm lệch theo máy chạy.
@@ -30,6 +31,7 @@ export function databaseOptions(url: string): DataSourceOptions {
       VillageLandmarks1795045600000,
       OrderReallocations1795132000000,
       PasswordReset1795218400000,
+      WidenOrderValuationBigint1795304800000,
     ],
     synchronize: false,
     migrationsRun: false,

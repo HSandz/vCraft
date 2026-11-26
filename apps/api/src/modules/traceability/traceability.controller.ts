@@ -43,6 +43,11 @@ class QrQuery {
   @IsOptional()
   @IsIn(['1'])
   download?: string;
+
+  @IsOptional()
+  @Trim()
+  @MaxLength(16)
+  t?: string;
 }
 
 class AdminBatchQuery {

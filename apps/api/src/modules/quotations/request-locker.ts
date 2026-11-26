@@ -9,11 +9,18 @@ import { notFound } from '../../common/http.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Allocation, Order, PlanLine, SupplyPlan } from '../orders/order.entities.js';
 import { ReallocationProposal } from '../orders/reallocation.entity.js';
-import { aggregateStatus } from '../orders/plan-rules.js';
+import { buildDeliveredNotification, summarizeOrderFulfillment } from '../orders/fulfillment.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { assertCompleteRequest, Bid, Invitation, QuotationRequest } from './quotation.entities.js';
 import type { RequestStatus } from './quotation.entities.js';
-import { OPEN_STATUSES, bidIsExpired } from './request-rules.js';
+import {
+  OPEN_STATUSES,
+  SWEEP_BATCH_SIZE,
+  findDueRequestIds,
+  isPastBidDeadline,
+  type SweepScope,
+} from './bid-deadline.js';
+import { bidIsExpired } from './request-rules.js';
 
 /**
  * Điểm vào duy nhất để ghi vào cụm yêu cầu báo giá (KT-07).
@@ -65,31 +72,26 @@ export class RequestLocker {
     });
   }
 
-  /** Quét các yêu cầu đang mở có mốc đã đến hạn; gọi trước khi đọc danh sách để trạng thái luôn đúng (QT-BG-15). */
-  async sweep(): Promise<void> {
+  /**
+   * Quét các yêu cầu đang mở thực sự có chuyển tiếp đã đến hạn; gọi trước khi đọc danh sách để
+   * trạng thái luôn đúng (QT-BG-15, KT-08). Rút hết theo lô `SWEEP_BATCH_SIZE` trong phạm vi gọi
+   * và bỏ qua yêu cầu đã đóng nhận nhưng vẫn còn chào giá hợp lệ.
+   */
+  async sweep(scope?: SweepScope): Promise<void> {
     const now = this.clock.now();
     const today = vnDate(now);
-    const due = await this.dataSource
-      .getRepository(QuotationRequest)
-      .createQueryBuilder('r')
-      .select('r.id', 'id')
-      .where('r.status IN (:...open)', { open: OPEN_STATUSES })
-      .andWhere(
-        (qb) => {
-          const stale = qb
-            .subQuery()
-            .select('b.requestId')
-            .from(Bid, 'b')
-            .where("b.status = 'submitted'")
-            .andWhere('(b.validUntil < :today OR b.deliverableOn < :today)')
-            .getQuery();
-          return `(r.bidDeadline < :now OR r.bidsClosedAt IS NOT NULL OR r.id IN ${stale})`;
-        },
-        { now, today },
-      )
-      .limit(200)
-      .getRawMany<{ id: string }>();
-    for (const { id } of due) await this.settleOne(id);
+    const repo = this.dataSource.getRepository(QuotationRequest);
+    const seen = new Set<string>();
+    while (true) {
+      const due = await findDueRequestIds(repo, now, today, scope, SWEEP_BATCH_SIZE);
+      const fresh = due.filter((id) => !seen.has(id));
+      if (fresh.length === 0) break;
+      for (const id of fresh) {
+        seen.add(id);
+        await this.settleOne(id);
+      }
+      if (due.length < SWEEP_BATCH_SIZE) break;
+    }
   }
 
   /**
@@ -111,7 +113,7 @@ export class RequestLocker {
     }
     await this.expireStalePlans(manager, request, bids);
 
-    const closed = request.bidsClosedAt !== null || now.getTime() > request.bidDeadline.getTime();
+    const closed = request.bidsClosedAt !== null || isPastBidDeadline(request.bidDeadline, now);
     const live = bids.filter((b) => b.status === 'submitted').length;
     const invitations = await manager.getRepository(Invitation).findBy({ requestId: request.id });
     const allDeclined = invitations.length > 0 && invitations.every((i) => i.declinedAt !== null);
@@ -206,11 +208,17 @@ export class RequestLocker {
     const accountIds = await this.accountIdsOf(manager, [
       ...new Set([...invitations.map((i) => i.artisanId), ...bidders.map((b) => b.artisanId)]),
     ]);
-    await this.notifications.notify(manager, [request.buyerId, ...accountIds], {
+    await this.notifications.notify(manager, [request.buyerId], {
       type: `request.${to}`,
       title: `Yêu cầu ${request.code} ${label}`,
       body: info.reason,
       link: `/yeu-cau-bao-gia/${request.id}`,
+    });
+    await this.notifications.notify(manager, accountIds, {
+      type: `request.${to}`,
+      title: `Yêu cầu ${request.code} ${label}`,
+      body: info.reason,
+      link: `/quan-ly/yeu-cau-nhan-duoc/${request.id}`,
     });
   }
 
@@ -221,24 +229,30 @@ export class RequestLocker {
   async resyncOrder(manager: EntityManager, request: QuotationRequest): Promise<void> {
     const order = await manager.getRepository(Order).findOneByOrFail({ requestId: request.id });
     const all = await manager.getRepository(Allocation).findBy({ orderId: order.id });
-    const next = aggregateStatus(all, request.status);
-    if (next === request.status) return;
+    const summary = summarizeOrderFulfillment(all, request.status);
+    if (summary.status === request.status) return;
     const from = request.status;
-    request.status = next;
+    request.status = summary.status;
     request.version += 1;
     await manager.getRepository(QuotationRequest).save(request);
     await this.history.record(manager, {
       entityType: 'request',
       entityId: request.id,
       from,
-      to: next,
+      to: summary.status,
     });
-    if (next === 'delivered') {
-      await this.notifications.notify(manager, [request.buyerId], {
-        type: 'order.delivered',
-        title: `Đơn hàng "${request.title}" đã giao đủ`,
-        link: `/don-hang`,
-      });
+    if (summary.status === 'delivered') {
+      await this.notifications.notify(
+        manager,
+        [request.buyerId],
+        buildDeliveredNotification({
+          orderId: order.id,
+          title: request.title ?? request.code,
+          unit: request.unit,
+          orderQuantity: order.quantity,
+          summary,
+        }),
+      );
     }
   }
 

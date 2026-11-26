@@ -5,48 +5,22 @@ import { date } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
-import { ArtisanTodo, OverviewTileRow, type OverviewTile } from './artisan-todo';
-import { useWorkspaceBadges } from './badges';
+import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
 import { Workspace } from './layout';
-import { formatOverdue, formatWaitTime } from './wait-time';
+import { useAdminWorkOverview, useBuyerWorkOverview } from './work-items';
 import styles from './workspace.module.css';
 
 function BuyerOverviewTilesImpl() {
   const user = useSession().data?.user;
-  const { metrics, buyerError, retryBuyer } = useWorkspaceBadges(user);
-  const tiles: OverviewTile[] = [
-    {
-      label: 'Đến lượt bạn',
-      count: metrics.buyerTurn.count,
-      error: metrics.buyerTurn.error,
-      to: '/yeu-cau-bao-gia?den-luot=1',
-      icon: 'bell',
-      tone: 'accent',
-    },
-    {
-      label: 'Đang sản xuất',
-      count: metrics.buyerOrdersInProduction.count,
-      error: metrics.buyerOrdersInProduction.error,
-      to: '/don-hang?trang-thai=in_production',
-      icon: 'package',
-    },
-    {
-      label: 'Trễ hạn',
-      count: metrics.buyerOrdersLate.count,
-      error: metrics.buyerOrdersLate.error,
-      to: '/don-hang?tre-han=1',
-      icon: 'flag',
-      tone: 'danger',
-    },
-  ];
+  const { tiles, error, retry } = useBuyerWorkOverview(user);
   return (
     <>
       <OverviewTileRow tiles={tiles} />
-      {buyerError && (
+      {error && (
         <Notice
           tone="error"
           action={
-            <Button type="button" tone="quiet" onClick={retryBuyer}>
+            <Button type="button" tone="quiet" onClick={retry}>
               Thử lại
             </Button>
           }
@@ -72,146 +46,59 @@ export function AdminOverview() {
 
 function AdminDashboard() {
   const user = useSession().data?.user;
-  const { counts, metrics, adminHeads, pending, adminError, retryAdmin } = useWorkspaceBadges(user);
-
-  const tiles: OverviewTile[] = [
-    {
-      label: 'Hồ sơ chờ duyệt',
-      count: metrics.adminPendingArtisans.count,
-      error: metrics.adminPendingArtisans.error,
-      to: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
-      icon: 'shieldCheck',
-      tone: 'accent',
-    },
-    {
-      label: 'Cần điều phối',
-      count: metrics.adminCoordination.count,
-      error: metrics.adminCoordination.error,
-      to: '/quan-tri/dieu-phoi',
-      icon: 'fileText',
-      tone: 'accent',
-    },
-    {
-      label: 'Trễ hạn',
-      count: metrics.adminLateOrders.count,
-      error: metrics.adminLateOrders.error,
-      to: '/quan-tri/don-hang?tre-han=1',
-      icon: 'package',
-      tone: 'danger',
-    },
-    {
-      label: 'Phản ánh mở',
-      count: metrics.adminOpenComplaints.count,
-      error: metrics.adminOpenComplaints.error,
-      to: '/quan-tri/phan-anh',
-      icon: 'flag',
-      tone: 'danger',
-    },
-  ];
-
-  // Danh sách hiển thị mục chờ lâu nhất / đơn trễ hạn lâu nhất (theo ngày cần giao sớm nhất) từ dữ liệu đã có.
-  const items = [
-    ...(counts.adminPendingArtisans > 0 && adminHeads.pendingArtisan
-      ? [
-          {
-            key: `artisan-${adminHeads.pendingArtisan.id}`,
-            to: `/quan-tri/duyet-nha-vuon/${adminHeads.pendingArtisan.id}`,
-            title: adminHeads.pendingArtisan.name,
-            meta: `Hồ sơ chờ duyệt lâu nhất · ${adminHeads.pendingArtisan.ownerName}`,
-            status: 'pending' as const,
-            statusLabel: 'Chờ duyệt',
-            accent: undefined,
-            rightTop: formatWaitTime(
-              adminHeads.pendingArtisan.updatedAt || adminHeads.pendingArtisan.submittedAt,
-            ),
-            rightBottom: `Nộp ${date(adminHeads.pendingArtisan.submittedAt)}`,
-          },
-        ]
-      : []),
-    ...(counts.adminCoordination > 0 && adminHeads.coordination
-      ? [
-          {
-            key: `coord-${adminHeads.coordination.id}`,
-            to: `/quan-tri/dieu-phoi/${adminHeads.coordination.id}`,
-            title: adminHeads.coordination.title,
-            meta: `Chờ điều phối lâu nhất · ${adminHeads.coordination.code} · ${adminHeads.coordination.liveBids} chào giá`,
-            status: 'coordination_requested' as const,
-            statusLabel: 'Cần điều phối',
-            accent: undefined,
-            rightTop: formatWaitTime(
-              adminHeads.coordination.coordinationRequestedAt ?? adminHeads.coordination.createdAt,
-            ),
-            rightBottom: `Cần giao ${date(adminHeads.coordination.neededOn)}`,
-          },
-        ]
-      : []),
-    ...(counts.adminLateOrders > 0 && adminHeads.lateOrder
-      ? [
-          {
-            key: `late-${adminHeads.lateOrder.id}`,
-            to: `/quan-tri/don-hang/${adminHeads.lateOrder.id}`,
-            title: adminHeads.lateOrder.title,
-            meta: `Đơn trễ hạn lâu nhất · ${adminHeads.lateOrder.code} · ${adminHeads.lateOrder.partsDelivered}/${adminHeads.lateOrder.partsTotal} phần đã giao`,
-            status: 'late' as const,
-            statusLabel: 'Trễ hạn',
-            accent: 'late' as const,
-            rightTop: formatOverdue(adminHeads.lateOrder.neededOn) ?? 'Có phần trễ hạn',
-            rightBottom: `Cần giao ${date(adminHeads.lateOrder.neededOn)}`,
-          },
-        ]
-      : []),
-    ...(counts.adminOpenComplaints > 0 && adminHeads.openComplaint
-      ? [
-          {
-            key: `complaint-${adminHeads.openComplaint.id}`,
-            to: `/quan-tri/don-hang/${adminHeads.openComplaint.orderId}`,
-            title: adminHeads.openComplaint.orderTitle || adminHeads.openComplaint.orderCode,
-            meta: `Phản ánh mở lâu nhất · ${adminHeads.openComplaint.orderCode} · ${adminHeads.openComplaint.buyerName}`,
-            status: 'open' as const,
-            statusLabel: 'Đang mở',
-            accent: undefined,
-            rightTop: formatWaitTime(adminHeads.openComplaint.createdAt),
-            rightBottom: `Gửi ${date(adminHeads.openComplaint.createdAt)}`,
-          },
-        ]
-      : []),
-  ];
+  const { tiles, items, pending, allFailed, error, retry } = useAdminWorkOverview(user);
 
   return (
     <Workspace title="Tổng quan Ban quản lý">
       <OverviewTileRow tiles={tiles} />
       <section className={styles.panel} aria-labelledby="admin-todo">
         <h2 id="admin-todo">Việc cần xử lý</h2>
-        {pending.admin ? (
+        {pending ? (
           <Loading label="Đang tải công việc…" />
-        ) : adminError ? (
-          <ErrorState error={adminError} retry={retryAdmin} />
-        ) : items.length === 0 ? (
-          <p className={styles.allDone}>Mọi việc đã xong.</p>
+        ) : allFailed && error ? (
+          <ErrorState error={error} retry={retry} />
         ) : (
-          <ul className={styles.rowList}>
-            {items.map((item) => (
-              <ListRow
-                key={item.key}
-                accent={item.accent}
-                to={item.to}
-                title={item.title}
-                meta={item.meta}
-                statuses={
-                  item.status === 'late' ? undefined : (
-                    <StatusPill status={item.status} label={item.statusLabel} />
-                  )
+          <>
+            {error && (
+              <Notice
+                tone="error"
+                action={
+                  <Button type="button" tone="quiet" onClick={retry}>
+                    Thử lại
+                  </Button>
                 }
-                right={
-                  <span>
-                    <strong>{item.rightTop}</strong>
-                    <br />
-                    {item.rightBottom}
-                  </span>
-                }
-              />
-            ))}
-          </ul>
+              >
+                Không tải được một số dữ liệu việc cần xử lý.
+              </Notice>
+            )}
+            {items.length === 0 ? (
+              !error && <p className={styles.allDone}>Mọi việc đã xong.</p>
+            ) : (
+              <ul className={styles.rowList}>
+                {items.map((item) => (
+                  <ListRow
+                    key={item.key}
+                    accent={item.accent}
+                    to={item.to}
+                    title={item.title}
+                    meta={item.meta}
+                    statuses={
+                      item.status === 'late' ? undefined : (
+                        <StatusPill status={item.status} label={item.statusLabel} />
+                      )
+                    }
+                    right={
+                      <span>
+                        <strong>{item.rightTop}</strong>
+                        <br />
+                        {item.rightBottom}
+                      </span>
+                    }
+                  />
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </section>
     </Workspace>

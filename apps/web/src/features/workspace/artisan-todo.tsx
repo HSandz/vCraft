@@ -1,68 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Icon, type IconName } from '../../components/icons';
+import { Icon } from '../../components/icons';
 import { ListRow, StatusPill } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date, dateTime, unitName } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { QueryContent } from './layout';
+import { useArtisanWorkOverview, type OverviewTile } from './work-items';
 import styles from './workspace.module.css';
 
-/** Phản hồi của `GET /api/my/work`: tổng số và vài mục gần hạn nhất của từng nhóm việc. */
-interface Work {
-  awaitingBid: {
-    total: number;
-    items: {
-      id: string;
-      code: string;
-      title: string;
-      quantity: number | null;
-      unit: string | null;
-      neededOn: string | null;
-      bidDeadline: string | null;
-    }[];
-  };
-  allocations: {
-    total: number;
-    items: {
-      id: string;
-      orderId: string;
-      code: string;
-      title: string;
-      status: 'pending' | 'in_production';
-      quantity: number;
-      unit: string | null;
-      committedOn: string;
-      late: boolean;
-    }[];
-  };
-  draftBatches: {
-    total: number;
-    items: { id: string; code: string; name: string; productName: string; startDate: string }[];
-  };
-  /** Đề nghị nhận thêm số lượng đang chờ nhà vườn xác nhận (QT-PB-18). */
-  reallocations: {
-    total: number;
-    items: {
-      id: string;
-      requestCode: string;
-      requestTitle: string;
-      quantity: number;
-      unit: string | null;
-      unitPrice: number;
-      committedOn: string;
-    }[];
-  };
-}
-
-export interface OverviewTile {
-  label: string;
-  count: number | null;
-  error?: boolean;
-  to: string;
-  icon: IconName;
-  tone?: 'danger' | 'accent';
-}
+export type { OverviewTile };
 
 export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
   return (
@@ -113,47 +58,8 @@ const quantity = (value: number | null, unit: string | null) =>
  * và hiện một dòng gọn khi mọi việc đã xong.
  */
 export function ArtisanTodo() {
-  const userId = useSession().data?.user?.id;
-  const query = useQuery({
-    queryKey: ['overview', userId, 'work'],
-    queryFn: ({ signal }) => apiFetch<Work>('/api/my/work', { signal }),
-    staleTime: 20_000,
-  });
-
-  const data = query.data;
-  const isError = query.isError;
-  const tiles: OverviewTile[] = [
-    {
-      label: 'Chờ chào giá',
-      count: !isError && data ? data.awaitingBid.total : null,
-      error: isError,
-      to: '/quan-ly/yeu-cau-nhan-duoc',
-      icon: 'fileText',
-      tone: 'accent',
-    },
-    {
-      label: 'Cần giao',
-      count: !isError && data ? data.allocations.total : null,
-      error: isError,
-      to: '/quan-ly/phan-viec',
-      icon: 'package',
-    },
-    {
-      label: 'Đề nghị chờ',
-      count: !isError && data ? data.reallocations.total : null,
-      error: isError,
-      to: '/quan-ly/phan-viec#de-nghi',
-      icon: 'bell',
-      tone: 'accent',
-    },
-    {
-      label: 'Lô nháp',
-      count: !isError && data ? data.draftBatches.total : null,
-      error: isError,
-      to: '/quan-ly/lo?trang-thai=draft',
-      icon: 'qrCode',
-    },
-  ];
+  const user = useSession().data?.user;
+  const { query, tiles } = useArtisanWorkOverview(user);
 
   return (
     <>

@@ -185,9 +185,11 @@ export class LandmarksService {
   }
 
   async remove(id: string, version: number): Promise<void> {
-    await this.withLandmark(id, version, async (row, manager) => {
-      await this.media.removeAll(manager, LANDMARK_OWNER, row.id);
+    const removedIds = await this.withLandmark(id, version, async (row, manager) => {
+      const ids = await this.media.removeAll(manager, LANDMARK_OWNER, row.id);
       await manager.getRepository(VillageLandmark).delete({ id: row.id });
+      return ids;
     });
+    await this.media.purgeFiles(removedIds);
   }
 }

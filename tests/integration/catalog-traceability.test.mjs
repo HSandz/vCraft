@@ -541,4 +541,26 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect((await a.client.delete(`/api/my/products/${a.product.id}`)).status).toBe(409);
     expect((await anon.get(`/api/products/${a.product.slug}`)).status).toBe(404);
   });
+
+  it('lọc /api/my/batches?status=public trả cả lô đã đóng và qr.png hỗ trợ tham số thử lại ?t=', async () => {
+    const extraDraft = (
+      await b.client.post('/api/my/batches', {
+        productId: b.product.id,
+        name: 'Lứa nháp ẩn khỏi public',
+        startDate: day(ctx.clock, -1),
+      })
+    ).body;
+    const publicRes = await b.client.get('/api/my/batches?status=public');
+    expect(publicRes.status).toBe(200);
+    const ids = publicRes.body.items.map((item) => item.id);
+    expect(ids).toContain(b.batch.id);
+    expect(ids).not.toContain(extraDraft.id);
+
+    const qrRes = await a.client.request(
+      'GET',
+      `/api/my/batches/${a.batch.id}/qr.png?size=512&t=1`,
+    );
+    expect(qrRes.status).toBe(200);
+    expect(qrRes.headers.get('content-type')).toContain('image/png');
+  });
 });

@@ -91,7 +91,7 @@ Seed v5 cập nhật câu chuyện, lịch theo từng ngày và lý do tạm ng
 
 Ảnh khu trồng trên hồ sơ chi tiết có thể chọn `medium` hoặc `large` theo khung. Thẻ nhà vườn chỉ chọn bản nhỏ hoặc vừa.
 
-Danh sách nhà vườn dùng ô tìm và nút “Lọc” trên cùng hàng ở điện thoại. Dải loại hoa nằm bên dưới. Sheet cho chọn loại hoa chính và xóa bộ lọc, đồng bộ với tham số `phan-loai`. Ô tìm, lựa chọn và thông báo lỗi dùng kiểu điều khiển chung.
+Danh sách nhà vườn dùng ô tìm và dải chip phân loại hoa cùng hàng (từ 768 px xếp lưới 2 cột `search chips` không hiện nút “Lọc” thừa vì toàn bộ tiêu chí lọc của danh bạ đã nằm trên thanh chính); khi có nhu cầu gửi báo giá trực tiếp, nút “Yêu cầu báo giá nhà vườn” trên chi tiết `/nha-vuon/:slug` chỉ hiển thị cho khách chưa đăng nhập hoặc khách mua (`!role || role === 'buyer'`). Ô tìm, lựa chọn và thông báo lỗi dùng kiểu điều khiển chung.
 
 ### Hồ sơ seed vòng sửa 4 (TK-25)
 
@@ -107,5 +107,10 @@ Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà
 ## Vòng 10: đồng bộ danh sách duyệt hộ của BQL (22/11/2026)
 
 Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/src/features/artisans/admin.tsx)) chuyển danh sách hồ sơ sang `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip (`Xóa bộ lọc`), dùng khung [workspace.md](workspace.md). Tài khoản nhà vườn ở mọi trạng thái (kể cả `Chờ duyệt` / `Bị từ chối`) có lối vào `Thông báo` và `Tài khoản` trên điều hướng phụ. Vòng 10.1 bổ sung khóa phụ `id DESC` trong phân trang `listPending`/`listPublic` ([artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts)) và đồng bộ hành vi giữ dấu cách / thay thế lịch sử của `ListFilters` khi gõ tìm kiếm.
+
+## Khóa phiên bản minh chứng và lọc an toàn
+
+- **Tăng `version` có khóa khi sửa minh chứng ([artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts)):** Chính sách ảnh `artisan-evidence` chạy bên trong giao dịch có khóa bi quan `pessimistic_write` trên `ArtisanProfile`, kiểm tra hồ sơ chưa ở trạng thái `active` và tăng `profile.version` cùng lúc với ghi/xóa tệp ảnh (xóa vật lý chạy sau commit qua `purgeFiles`). Nhờ đó thao tác duyệt/từ chối của BQL dựa trên phiên bản cũ luôn nhận `409 PROFILE_CHANGED` (kiểm tra trong [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs)).
+- **Thoát ký tự đại diện `LIKE`:** `listPublic` và `listForAdmin` dùng `escapeLike` cho từ khóa `q` trước truy vấn `LIKE ... ESCAPE '\\'`.
 
 

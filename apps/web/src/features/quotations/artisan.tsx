@@ -221,7 +221,7 @@ function InvitationContent({ request }: { request: Received }) {
         {request.images.length > 0 && (
           <div className={styles.mediaGrid}>
             {request.images.map((image, index) => (
-              <a href={image.large} key={image.id}>
+              <a href={image.large} target="_blank" rel="noreferrer" key={image.id}>
                 <Photo media={image} alt={image.alt ?? `Ảnh tham khảo ${index + 1}`} />
               </a>
             ))}

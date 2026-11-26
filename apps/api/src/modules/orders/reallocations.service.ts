@@ -22,6 +22,7 @@ import {
   valueDelta,
 } from './reallocation-rules.js';
 import type { ReallocationProblem, ReallocationSnapshot } from './reallocation-rules.js';
+import { applyReallocationDelta } from './valuation.js';
 
 /** Lý do ghi ở phần nguồn khi toàn bộ số lượng đã chuyển đi (QT-PB-18): phần Đã hủy, số lượng 0, không tính là thiếu. */
 export const FULL_MOVE_REASON = 'Đã điều phối sang nhà vườn khác';
@@ -103,15 +104,56 @@ export class ReallocationsService {
 
   // ---------- BQL: ứng viên, lập, rút ----------
 
-  /** Nhà vườn đủ điều kiện nhận phần này kèm số lượng tối đa chuyển được (bước 1 của QT-PB-18). */
+  /** Nhà vườn đủ điều kiện nhận một phần số lượng của phần này (bước 1 của QT-PB-18). */
   async candidates(allocationId: string) {
     const source = await this.allocations.findOneBy({ id: allocationId });
     if (!source) throw notFound('Không tìm thấy phần việc.');
     const order = await this.orders.findOneByOrFail({ id: source.orderId });
     const request = await this.requests.findOneByOrFail({ id: order.requestId });
     const now = this.clock.now();
+    const baseProblem = checkReallocation(
+      {
+        requestStatus: request.status,
+        source: { artisanId: source.artisanId, status: source.status, quantity: source.quantity },
+        receiver: { artisanId: '', accountActive: true, profilePublic: true, bid: null, held: 0 },
+      },
+      1,
+      now,
+    );
+    const stateProblem =
+      baseProblem && (baseProblem.kind === 'order' || baseProblem.kind === 'source')
+        ? baseProblem.message
+        : null;
+    if (stateProblem) {
+      return {
+        allocationId,
+        quantity: source.quantity,
+        unitPrice: source.unitPrice,
+        eligible: false,
+        reason: stateProblem,
+        items: [],
+      };
+    }
     const bids = await this.bids.findBy({ requestId: request.id });
-    const manager = this.dataSource.manager;
+    const nonSourceBids = bids.filter((b) => b.artisanId !== source.artisanId);
+    const candidateIds = [...new Set(nonSourceBids.map((b) => b.artisanId))];
+    const [profiles, orderAllocations] = await Promise.all([
+      candidateIds.length ? this.profiles.findBy({ id: In(candidateIds) }) : [],
+      this.allocations.findBy({ orderId: source.orderId, status: Not('cancelled') }),
+    ]);
+    const accountIds = [...new Set(profiles.map((p) => p.accountId))];
+    const accounts = accountIds.length
+      ? await this.dataSource.getRepository(Account).findBy({ id: In(accountIds) })
+      : [];
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const accountMap = new Map(accounts.map((a) => [a.id, a]));
+    const heldMap = new Map<string, number>();
+    for (const allocation of orderAllocations) {
+      heldMap.set(
+        allocation.artisanId,
+        (heldMap.get(allocation.artisanId) ?? 0) + allocation.quantity,
+      );
+    }
     const items: {
       bidId: string;
       artisan: { slug: string; name: string };
@@ -122,17 +164,21 @@ export class ReallocationsService {
       held: number;
       maxQuantity: number;
     }[] = [];
-    let stateProblem: string | null = null;
-    for (const bid of bids) {
-      if (bid.artisanId === source.artisanId) continue;
-      const snap = await this.snapshot(manager, request, source, bid, bid.artisanId);
-      const problem = checkReallocation(snap, 1, now);
-      if (problem && (problem.kind === 'order' || problem.kind === 'source')) {
-        stateProblem = problem.message;
-        break;
-      }
-      if (problem) continue;
-      const profile = await this.profiles.findOneByOrFail({ id: bid.artisanId });
+    for (const bid of nonSourceBids) {
+      const profile = profileMap.get(bid.artisanId);
+      const account = profile ? accountMap.get(profile.accountId) : null;
+      const snap: ReallocationSnapshot = {
+        requestStatus: request.status,
+        source: { artisanId: source.artisanId, status: source.status, quantity: source.quantity },
+        receiver: {
+          artisanId: bid.artisanId,
+          accountActive: account?.status === 'active',
+          profilePublic: profile?.publicReady === true,
+          bid: { ...bid },
+          held: heldMap.get(bid.artisanId) ?? 0,
+        },
+      };
+      if (checkReallocation(snap, 1, now) || !profile) continue;
       items.push({
         bidId: bid.id,
         artisan: { slug: profile.slug, name: profile.name },
@@ -148,9 +194,9 @@ export class ReallocationsService {
       allocationId,
       quantity: source.quantity,
       unitPrice: source.unitPrice,
-      eligible: stateProblem === null,
-      reason: stateProblem,
-      items: stateProblem ? [] : items,
+      eligible: true,
+      reason: null,
+      items,
     };
   }
 
@@ -162,31 +208,33 @@ export class ReallocationsService {
     const pre = await this.allocations.findOneBy({ id: allocationId });
     if (!pre) throw notFound('Không tìm thấy phần việc.');
     const order = await this.orders.findOneByOrFail({ id: pre.orderId });
-    const id = await this.locker.run(order.requestId, async (manager, request) => {
+    const result = await this.locker.run(order.requestId, async (manager, request) => {
       const source = await manager
         .getRepository(Allocation)
         .findOne({ where: { id: allocationId }, lock: { mode: 'pessimistic_write' } });
       if (!source) throw notFound('Không tìm thấy phần việc.');
+      await this.settlePendingInTransaction(manager, request);
+      // Trả lỗi nghiệp vụ sau khi giao dịch đã ghi nhận các đề nghị hết hiệu lực.
       const bid = await manager
         .getRepository(Bid)
         .findOneBy({ id: dto.bidId, requestId: request.id });
-      if (!bid) throw invalid({ bidId: ['Chào giá không thuộc yêu cầu của đơn này.'] });
+      if (!bid) return invalid({ bidId: ['Chào giá không thuộc yêu cầu của đơn này.'] });
       const snap = await this.snapshot(manager, request, source, bid, bid.artisanId);
       const now = this.clock.now();
       const problem = checkReallocation(snap, dto.quantity, now);
       if (problem && (problem.kind === 'order' || problem.kind === 'source'))
-        throw this.reject(problem);
+        return this.reject(problem);
       const open = await manager
         .getRepository(ReallocationProposal)
         .findOneBy({ sourceAllocationId: source.id, status: 'pending' });
       if (open) {
-        throw conflict(
+        return conflict(
           'Phần này đã có một đề nghị điều phối lại đang chờ xác nhận. Hãy rút đề nghị đó trước khi lập đề nghị mới.',
           'REALLOCATION_OPEN',
           { id: open.id },
         );
       }
-      if (problem) throw this.reject(problem);
+      if (problem) return this.reject(problem);
       const delta = valueDelta(dto.quantity, source.unitPrice, bid.unitPrice);
       const created = await manager.getRepository(ReallocationProposal).save(
         manager.getRepository(ReallocationProposal).create({
@@ -234,13 +282,18 @@ export class ReallocationsService {
       }
       return created.id;
     });
-    return this.viewOne(id, 'admin');
+    if (typeof result !== 'string') throw result;
+    return this.viewOne(result, 'admin');
   }
 
   async withdraw(admin: AuthUser, id: string, version: number) {
     const pre = await this.loadOr404(id);
-    await this.locker.run(pre.requestId, async (manager, request) => {
+    const lapse = await this.locker.run(pre.requestId, async (manager, request) => {
       const proposal = await this.lockProposal(manager, id);
+      if (proposal.status === 'pending') {
+        const evaluation = await this.evaluateOrExpire(manager, request, proposal, true);
+        if (!evaluation.ok) return evaluation.reason;
+      }
       await this.assertPending(proposal, version, 'admin');
       proposal.status = 'withdrawn';
       proposal.decidedAt = this.clock.now();
@@ -254,16 +307,23 @@ export class ReallocationsService {
         actorId: admin.id,
       });
       const receiver = await this.locker.accountIdsOf(manager, [proposal.receiverArtisanId]);
-      await this.notifications.notify(
-        manager,
-        [...receiver, ...(proposal.buyerRequired ? [request.buyerId] : [])],
-        {
+      await this.notifications.notify(manager, receiver, {
+        type: 'reallocation.withdrawn',
+        title: `BQL đã rút đề nghị điều phối lại của đơn ${request.code}`,
+        link: '/quan-ly/phan-viec',
+      });
+      if (proposal.buyerRequired) {
+        await this.notifications.notify(manager, [request.buyerId], {
           type: 'reallocation.withdrawn',
           title: `BQL đã rút đề nghị điều phối lại của đơn ${request.code}`,
-          link: proposal.buyerRequired ? `/don-hang/${proposal.orderId}` : '/quan-ly/phan-viec',
-        },
-      );
+          link: `/don-hang/${proposal.orderId}`,
+        });
+      }
+      return null;
     });
+    if (lapse !== null) {
+      throw conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, 'admin'));
+    }
     return this.viewOne(id, 'admin');
   }
 
@@ -298,18 +358,12 @@ export class ReallocationsService {
           await this.viewOne(id, 'buyer'),
         );
       }
-      const source = await manager.getRepository(Allocation).findOne({
-        where: { id: proposal.sourceAllocationId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      const bid = await manager.getRepository(Bid).findOneBy({ id: proposal.receiverBidId });
-      const snap = await this.snapshot(manager, request, source!, bid, proposal.receiverArtisanId);
-      const problem = checkReallocation(snap, proposal.quantity, this.clock.now());
-      if (problem) {
-        await this.expire(manager, proposal, problem.message);
-        lapse = problem.message;
+      const evaluation = await this.evaluateOrExpire(manager, request, proposal, true);
+      if (!evaluation.ok) {
+        lapse = evaluation.reason;
         return;
       }
+      const { source, bid } = evaluation;
       const now = this.clock.now();
       if (who === 'receiver') proposal.receiverConfirmedAt = now;
       else proposal.buyerConfirmedAt = now;
@@ -323,7 +377,7 @@ export class ReallocationsService {
         reason: who === 'receiver' ? 'Nhà vườn nhận đã xác nhận' : 'Khách mua đã xác nhận',
       });
       if (fullyConfirmed(proposal)) {
-        await this.apply(manager, request, proposal, source!, bid!);
+        await this.apply(manager, request, proposal, source, bid);
       }
       await manager.getRepository(ReallocationProposal).save(proposal);
     });
@@ -336,6 +390,7 @@ export class ReallocationsService {
   async decline(user: AuthUser, id: string, version: number, reason: string | null) {
     const pre = await this.loadOr404(id);
     const who = await this.who(user, pre);
+    let lapse: string | null = null;
     await this.locker.run(pre.requestId, async (manager, request) => {
       const proposal = await this.lockProposal(manager, id);
       await this.assertPending(proposal, version, audienceOf(who));
@@ -344,6 +399,11 @@ export class ReallocationsService {
           'Đề nghị này không làm tăng tổng giá trị đơn nên khách mua không cần xác nhận hay từ chối.',
           'BUYER_NOT_REQUIRED',
         );
+      }
+      const evaluation = await this.evaluateOrExpire(manager, request, proposal, true);
+      if (!evaluation.ok) {
+        lapse = evaluation.reason;
+        return;
       }
       proposal.status = 'declined';
       proposal.declinedBy = who;
@@ -366,6 +426,9 @@ export class ReallocationsService {
         link: `/quan-tri/don-hang/${proposal.orderId}`,
       });
     });
+    if (lapse) {
+      throw conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, audienceOf(who)));
+    }
     return this.viewOne(id, who === 'receiver' ? 'receiver' : 'buyer');
   }
 
@@ -431,7 +494,7 @@ export class ReallocationsService {
       await manager.getRepository(Bid).save(bid);
     }
     const order = await manager.getRepository(Order).findOneByOrFail({ id: proposal.orderId });
-    order.totalValue += delta;
+    order.totalValue = applyReallocationDelta(order.totalValue, delta);
     await manager.getRepository(Order).save(order);
     proposal.status = 'applied';
     proposal.appliedAllocationId = created.id;
@@ -492,6 +555,7 @@ export class ReallocationsService {
     proposal: ReallocationProposal,
     reason: string,
   ): Promise<void> {
+    if (proposal.status !== 'pending') return;
     proposal.status = 'expired';
     proposal.expiredReason = reason.slice(0, 300);
     proposal.decidedAt = this.clock.now();
@@ -510,6 +574,72 @@ export class ReallocationsService {
       body: reason,
       link: `/quan-tri/don-hang/${proposal.orderId}`,
     });
+  }
+
+  /**
+   * Đánh giá điều kiện hiệu lực của đề nghị dưới khóa YCBG gốc (dùng chung cho danh sách, chi tiết,
+   * việc cần làm và lệnh xác nhận/từ chối). Nếu không còn hợp lệ, chuyển sang Hết hiệu lực tại một nơi.
+   */
+  private async evaluateOrExpire(
+    manager: EntityManager,
+    request: QuotationRequest,
+    proposal: ReallocationProposal,
+    lockSource = false,
+  ): Promise<
+    { ok: true; source: Allocation; bid: Bid } | { ok: false; expiredNow: boolean; reason: string }
+  > {
+    if (proposal.status !== 'pending') {
+      return {
+        ok: false,
+        expiredNow: false,
+        reason: proposal.expiredReason ?? 'Đề nghị điều phối lại này đã kết thúc.',
+      };
+    }
+    const source = await manager.getRepository(Allocation).findOne({
+      where: { id: proposal.sourceAllocationId },
+      ...(lockSource ? { lock: { mode: 'pessimistic_write' } } : {}),
+    });
+    const bid = await manager.getRepository(Bid).findOneBy({ id: proposal.receiverBidId });
+    if (!source) {
+      const reason = 'Không tìm thấy phần nguồn để điều phối lại.';
+      await this.expire(manager, proposal, reason);
+      return { ok: false, expiredNow: true, reason };
+    }
+    const snap = await this.snapshot(manager, request, source, bid, proposal.receiverArtisanId);
+    const problem = checkReallocation(snap, proposal.quantity, this.clock.now());
+    if (problem) {
+      await this.expire(manager, proposal, problem.message);
+      return { ok: false, expiredNow: true, reason: problem.message };
+    }
+    return { ok: true, source, bid: bid! };
+  }
+
+  private async settlePendingInTransaction(
+    manager: EntityManager,
+    request: QuotationRequest,
+  ): Promise<void> {
+    const pending = await manager.getRepository(ReallocationProposal).find({
+      where: { requestId: request.id, status: 'pending' },
+      order: { id: 'ASC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    for (const proposal of pending) {
+      await this.evaluateOrExpire(manager, request, proposal, true);
+    }
+  }
+
+  /**
+   * Đưa các đề nghị đang chờ không còn hợp lệ về Hết hiệu lực trước khi đọc hoặc kiểm tra trạng thái
+   * chờ (KT-08). Chạy dưới khóa yêu cầu gốc (KT-07) nên đọc lặp hoặc đọc đồng thời chỉ ghi một lần.
+   */
+  private async settleRequests(requestIds: Iterable<string>): Promise<void> {
+    const uniqueSorted = [...new Set(requestIds)].sort();
+    for (const requestId of uniqueSorted) {
+      if (!(await this.proposals.existsBy({ requestId, status: 'pending' }))) continue;
+      await this.locker.run(requestId, (manager, request) =>
+        this.settlePendingInTransaction(manager, request),
+      );
+    }
   }
 
   /** Gọi trong khóa của yêu cầu khi phần nguồn đã giao hoặc bị hủy: đề nghị đang chờ của phần đó hết hiệu lực. */
@@ -547,28 +677,6 @@ export class ReallocationsService {
         { ...notice, link: '/quan-ly/phan-viec' },
       );
     }
-  }
-
-  /**
-   * Đưa các đề nghị đang chờ không còn hợp lệ về Hết hiệu lực (phần nguồn đã đổi, chào giá của nhà vườn nhận
-   * quá hạn...) trước khi đọc, để màn hình không hiện đề nghị đã chết là còn chờ (KT-08).
-   */
-  private async settleOrder(requestId: string): Promise<void> {
-    if (!(await this.proposals.existsBy({ requestId, status: 'pending' }))) return;
-    await this.locker.run(requestId, async (manager, request) => {
-      const pending = await manager
-        .getRepository(ReallocationProposal)
-        .findBy({ requestId, status: 'pending' });
-      for (const proposal of pending) {
-        const source = await manager
-          .getRepository(Allocation)
-          .findOneByOrFail({ id: proposal.sourceAllocationId });
-        const bid = await manager.getRepository(Bid).findOneBy({ id: proposal.receiverBidId });
-        const snap = await this.snapshot(manager, request, source, bid, proposal.receiverArtisanId);
-        const problem = checkReallocation(snap, proposal.quantity, this.clock.now());
-        if (problem) await this.expire(manager, proposal, problem.message);
-      }
-    });
   }
 
   // ---------- đọc ----------
@@ -672,7 +780,7 @@ export class ReallocationsService {
   async forOrder(orderId: string, audience: 'admin' | 'buyer') {
     const order = await this.orders.findOneBy({ id: orderId });
     if (!order) return [];
-    await this.settleOrder(order.requestId);
+    await this.settleRequests([order.requestId]);
     const rows = await this.proposals.find({ where: { orderId }, order: { createdAt: 'DESC' } });
     return this.views(rows, audience);
   }
@@ -680,6 +788,13 @@ export class ReallocationsService {
   /** Đơn nào của khách mua có đề nghị đang chờ chính khách xác nhận (nhãn "Đến lượt bạn" ở danh sách đơn). */
   async awaitingBuyer(orderIds: string[]): Promise<Set<string>> {
     if (orderIds.length === 0) return new Set();
+    const pending = await this.proposals.find({
+      where: { orderId: In(orderIds), status: 'pending' },
+      select: { id: true, requestId: true },
+    });
+    if (pending.length > 0) {
+      await this.settleRequests(pending.map((p) => p.requestId));
+    }
     const rows = await this.proposals.find({
       where: { orderId: In(orderIds), status: 'pending', buyerRequired: true },
     });
@@ -692,9 +807,11 @@ export class ReallocationsService {
     if (!profile) throw forbidden();
     const first = await this.proposals.find({
       where: { receiverArtisanId: profile.id, status: 'pending' },
+      select: { id: true, requestId: true },
     });
-    for (const requestId of new Set(first.map((p) => p.requestId)))
-      await this.settleOrder(requestId);
+    if (first.length > 0) {
+      await this.settleRequests(first.map((p) => p.requestId));
+    }
     const rows = await this.proposals.find({
       where: { receiverArtisanId: profile.id, status: 'pending' },
       order: { createdAt: 'ASC' },
