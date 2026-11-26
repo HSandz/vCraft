@@ -1,12 +1,15 @@
 import { vnDate, vnEndOfDay } from '../../common/dates.js';
 import type { Bid, QuotationRequest, RequestStatus } from './quotation.entities.js';
+import { OPEN_STATUSES, biddingPhase } from './bid-deadline.js';
+
+export { OPEN_STATUSES, biddingPhase };
+export type { Phase } from './bid-deadline.js';
 
 /**
  * Quy tắc thuần của yêu cầu báo giá (KT-06, KT-08): không phụ thuộc framework hay ORM.
  * Mọi trạng thái suy ra từ đồng hồ đều là hàm của các mốc đã lưu và thời điểm hiện tại.
  */
 
-export const OPEN_STATUSES: RequestStatus[] = ['sent', 'bidding'];
 export const FINAL_STATUSES: RequestStatus[] = ['delivered', 'cancelled', 'unfulfilled'];
 
 export type Actor = 'buyer' | 'artisan' | 'admin' | 'system';
@@ -51,19 +54,6 @@ export function nextStatus(
 ): RequestStatus | null {
   const rule = TRANSITIONS[command];
   return rule.from.includes(from) && rule.actors.includes(actor) ? rule.to : null;
-}
-
-export type Phase = 'receiving' | 'closed';
-
-/** Giai đoạn nhận chào giá: tính từ hạn nhận và thời điểm đóng sớm, không phải trạng thái lưu (SRS 7.5). */
-export function biddingPhase(
-  request: Pick<QuotationRequest, 'status' | 'bidDeadline' | 'bidsClosedAt'>,
-  now: Date,
-): Phase | null {
-  if (!OPEN_STATUSES.includes(request.status)) return null;
-  if (!request.bidDeadline || request.bidsClosedAt || now.getTime() > request.bidDeadline.getTime())
-    return 'closed';
-  return 'receiving';
 }
 
 /** QT-BG-08: hết hiệu lực khi quá ngày hết hiệu lực hoặc quá ngày giao được. */

@@ -6,6 +6,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { vndBigInt } from './valuation.js';
 
 /** Chờ xác nhận → Đã áp dụng, Bị từ chối, Đã rút (BQL) hoặc Hết hiệu lực (QT-PB-18, QĐ-18). */
 export type ReallocationStatus = 'pending' | 'applied' | 'declined' | 'withdrawn' | 'expired';
@@ -62,7 +63,7 @@ export class ReallocationProposal {
   buyerRequired!: boolean;
 
   /** Thay đổi tổng giá trị đơn nếu áp dụng: số lượng × (giá nhận − giá phần nguồn). */
-  @Column({ type: 'int', default: 0 })
+  @Column({ type: 'bigint', default: 0, transformer: vndBigInt })
   valueDelta!: number;
 
   @Column({ type: 'timestamp', nullable: true })

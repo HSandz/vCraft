@@ -6,6 +6,7 @@ import type { DataSource, EntityManager, Repository } from 'typeorm';
 import QRCode from 'qrcode';
 import { Clock } from '../../common/clock.js';
 import { vnDate } from '../../common/dates.js';
+import { escapeLike } from '../../common/dto.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Inject } from '@nestjs/common';
@@ -186,7 +187,8 @@ export class TraceabilityService {
     const profile = await this.artisanProfile(user);
     const where: Record<string, unknown> = { artisanId: profile.id };
     if (query.productId) where.productId = query.productId;
-    if (query.status) where.status = query.status;
+    if (query.status === 'public') where.status = In(['published', 'closed']);
+    else if (query.status) where.status = query.status;
     const [rows, total] = await this.batches.findAndCount({
       where,
       order: { createdAt: 'DESC', id: 'DESC' },
@@ -365,7 +367,7 @@ export class TraceabilityService {
 
   /** QT-TX-11: lô đã công bố không xóa được vì tem có thể đã in. */
   async remove(user: AuthUser, id: string): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    const removedIds = await this.dataSource.transaction(async (manager) => {
       const batch = await this.lockEditableBatch(manager, user, id);
       if (batch.status !== 'draft') {
         throw conflict(
@@ -374,10 +376,14 @@ export class TraceabilityService {
         );
       }
       const mids = await manager.getRepository(Milestone).findBy({ batchId: id });
-      for (const m of mids) await this.media.removeAll(manager, MILESTONE_OWNER, m.id);
+      const ids: string[] = [];
+      for (const m of mids)
+        ids.push(...(await this.media.removeAll(manager, MILESTONE_OWNER, m.id)));
       await manager.getRepository(Milestone).delete({ batchId: id });
       await manager.getRepository(Batch).delete({ id });
+      return ids;
     });
+    await this.media.purgeFiles(removedIds);
   }
 
   // ---------- mốc nhật ký (TRC-01) ----------
@@ -473,7 +479,7 @@ export class TraceabilityService {
   }
 
   async removeMilestone(user: AuthUser, batchId: string, id: string): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
+    const removedIds = await this.dataSource.transaction(async (manager) => {
       const batch = await this.lockEditableBatch(manager, user, batchId);
       if (!(await manager.getRepository(Milestone).existsBy({ id, batchId }))) {
         throw notFound('Không tìm thấy mốc nhật ký.');
@@ -484,12 +490,14 @@ export class TraceabilityService {
       ) {
         throw conflict('Lô đã công bố cần giữ ít nhất một mốc nhật ký.', 'BATCH_NEEDS_MILESTONE');
       }
-      await this.media.removeAll(manager, MILESTONE_OWNER, id);
+      const ids = await this.media.removeAll(manager, MILESTONE_OWNER, id);
       await manager.getRepository(Milestone).delete({ id });
       await manager
         .getRepository(Batch)
         .update({ id: batchId }, { contentUpdatedAt: this.clock.now() });
+      return ids;
     });
+    await this.media.purgeFiles(removedIds);
   }
 
   // ---------- QR (TRC-02) ----------
@@ -586,8 +594,8 @@ export class TraceabilityService {
       .addOrderBy('b.id', 'DESC');
     if (query.status) qb.andWhere('b.status = :status', { status: query.status });
     if (query.q)
-      qb.andWhere('(LOWER(b.code) LIKE :q OR LOWER(b.name) LIKE :q)', {
-        q: `%${query.q.toLowerCase()}%`,
+      qb.andWhere("(LOWER(b.code) LIKE :q ESCAPE '\\' OR LOWER(b.name) LIKE :q ESCAPE '\\')", {
+        q: `%${escapeLike(query.q.toLowerCase())}%`,
       });
     const [rows, total] = await qb
       .skip((query.page - 1) * 20)

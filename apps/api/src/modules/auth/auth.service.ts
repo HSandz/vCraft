@@ -3,6 +3,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Not } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { escapeLike } from '../../common/dto.js';
 import { conflict, forbidden, invalid, notFound, unauthorized } from '../../common/http.js';
 import { HistoryService } from '../../common/history.js';
 import { Account } from './account.entity.js';
@@ -123,7 +124,7 @@ export class AuthService {
       );
     }
     if (!(await verifyPassword(account.passwordHash, password))) {
-      await this.recordFailure(account, now);
+      await this.recordFailure(account.id, now);
       throw genericError();
     }
     if (account.status === 'suspended') {
@@ -146,18 +147,27 @@ export class AuthService {
     return { token, user: toPublicUser(account) };
   }
 
-  private async recordFailure(account: Account, now: Date): Promise<void> {
-    const inWindow =
-      account.failedWindowStart && now.getTime() - account.failedWindowStart.getTime() < WINDOW_MS;
-    const failed = (inWindow ? account.failedLogins : 0) + 1;
-    await this.accounts.update(
-      { id: account.id },
-      {
-        failedLogins: failed >= MAX_FAILED ? 0 : failed,
-        failedWindowStart: inWindow ? account.failedWindowStart : now,
-        lockedUntil: failed >= MAX_FAILED ? new Date(now.getTime() + WINDOW_MS) : null,
-      },
-    );
+  private async recordFailure(accountId: string, now: Date): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Account);
+      const account = await repo.findOne({
+        where: { id: accountId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!account) return;
+      const inWindow =
+        account.failedWindowStart &&
+        now.getTime() - account.failedWindowStart.getTime() < WINDOW_MS;
+      const failed = (inWindow ? account.failedLogins : 0) + 1;
+      await repo.update(
+        { id: account.id },
+        {
+          failedLogins: failed >= MAX_FAILED ? 0 : failed,
+          failedWindowStart: inWindow ? account.failedWindowStart : now,
+          lockedUntil: failed >= MAX_FAILED ? new Date(now.getTime() + WINDOW_MS) : null,
+        },
+      );
+    });
   }
 
   async logout(sessionId: string): Promise<void> {
@@ -174,17 +184,25 @@ export class AuthService {
     else await repo.delete({ accountId });
   }
 
-  async changePassword(user: AuthUser, current: string, next: string): Promise<void> {
+  async changePassword(user: AuthUser, current: string, next: string): Promise<string> {
     const account = await this.accounts.findOneByOrFail({ id: user.id });
     if (!(await verifyPassword(account.passwordHash, current))) {
       throw invalid({ currentPassword: ['Mật khẩu hiện tại không đúng.'] });
     }
     const passwordHash = await hashPassword(next);
-    // Đổi mật khẩu hủy mọi phiên khác, giữ phiên của thiết bị đang dùng (KT-03).
+    const token = newSessionToken();
+    const now = this.clock.now();
+    // Đổi mật khẩu hủy mọi phiên cũ và cấp phiên mới cho thiết bị đang dùng (KT-03).
     await this.dataSource.transaction(async (manager) => {
       await manager.getRepository(Account).update({ id: account.id }, { passwordHash });
-      await this.revokeSessions(manager, account.id, user.sessionId);
+      await this.revokeSessions(manager, account.id);
+      await manager.getRepository(Session).save({
+        tokenHash: hashToken(token),
+        accountId: account.id,
+        lastActiveAt: now,
+      });
     });
+    return token;
   }
 
   /** BQL đặt lại mật khẩu tạm khi người dùng quên (QT-TK-08). Mật khẩu chỉ trả một lần. */
@@ -271,9 +289,12 @@ export class AuthService {
     if (filter.role) query.andWhere('a.role = :role', { role: filter.role });
     if (filter.status) query.andWhere('a.status = :status', { status: filter.status });
     if (filter.q) {
-      query.andWhere('(LOWER(a.email) LIKE :q OR LOWER(a.fullName) LIKE :q)', {
-        q: `%${filter.q.toLowerCase()}%`,
-      });
+      query.andWhere(
+        "(LOWER(a.email) LIKE :q ESCAPE '\\' OR LOWER(a.fullName) LIKE :q ESCAPE '\\')",
+        {
+          q: `%${escapeLike(filter.q.toLowerCase())}%`,
+        },
+      );
     }
     const [items, total] = await query
       .orderBy('a.createdAt', 'DESC')

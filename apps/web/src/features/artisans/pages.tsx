@@ -16,6 +16,7 @@ import {
 } from '../../components/ui';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from '../catalog/components';
 import type { CatalogProduct } from '../catalog/api';
+import { useSession } from '../auth/api';
 import { getArtisan, getArtisans, type ArtisanDetail } from './api';
 import common from '../catalog/catalog.module.css';
 import styles from './artisans.module.css';
@@ -97,6 +98,8 @@ export function ArtisanPage() {
 }
 function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const { page, update } = useFilters();
+  const role = useSession().data?.user?.role;
+  const canQuote = !role || role === 'buyer';
   const products = useQuery({
     queryKey: ['artisan-products', a.slug, page],
     queryFn: ({ signal }) =>
@@ -226,9 +229,11 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 <ActionLink to={`/ban-do?vuon=${a.slug}`}>Xem trên bản đồ</ActionLink>
               </div>
             )}
-            <div className={styles.quoteAction}>
-              <Link to={`/yeu-cau-bao-gia/tao?nha-vuon=${a.slug}`}>Yêu cầu báo giá nhà vườn</Link>
-            </div>
+            {canQuote && (
+              <div className={styles.quoteAction}>
+                <Link to={`/yeu-cau-bao-gia/tao?nha-vuon=${a.slug}`}>Yêu cầu báo giá nhà vườn</Link>
+              </div>
+            )}
           </aside>
         </div>
         <section className={styles.products}>

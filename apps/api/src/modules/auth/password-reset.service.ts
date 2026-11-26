@@ -102,6 +102,9 @@ export class PasswordResetService {
     const now = this.clock.now();
     let mail: { to: string; fullName: string; token: string; expiresAt: Date } | null = null;
     await this.dataSource.transaction(async (manager) => {
+      await manager
+        .getRepository(RateLimitBucket)
+        .delete({ windowStart: LessThan(new Date(now.getTime() - 24 * 3600_000)) });
       await this.hit(manager, hashToken(`email:${email}`), RESET_LIMITS.emailPerHour, now);
       await this.hit(manager, hashToken(`ip:${ip}`), RESET_LIMITS.ipPerHour, now);
       const account = await manager.getRepository(Account).findOneBy({ email });

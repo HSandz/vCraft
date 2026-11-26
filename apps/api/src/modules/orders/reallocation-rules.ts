@@ -1,6 +1,7 @@
 import type { Bid, RequestStatus } from '../quotations/quotation.entities.js';
 import { bidIsExpired } from '../quotations/request-rules.js';
 import type { AllocationStatus } from './order.entities.js';
+import { reallocationDelta } from './valuation.js';
 
 /**
  * Quy tắc thuần của điều phối lại (QT-PB-18, QĐ-18): dùng cả khi BQL lập đề nghị lẫn khi áp dụng, nên điều
@@ -97,7 +98,7 @@ export function checkReallocation(
 
 /** Thay đổi tổng giá trị đơn khi chuyển `quantity` từ giá nguồn sang giá nhận; khách mua chỉ phải xác nhận khi dương. */
 export function valueDelta(quantity: number, sourcePrice: number, receiverPrice: number): number {
-  return quantity * (receiverPrice - sourcePrice);
+  return reallocationDelta(quantity, sourcePrice, receiverPrice);
 }
 export const buyerMustConfirm = (delta: number): boolean => delta > 0;
 

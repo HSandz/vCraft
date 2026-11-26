@@ -312,7 +312,7 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
         setTotalError(problem);
         if (problem) {
           event.preventDefault();
-          event.currentTarget.querySelector<HTMLElement>('input[name^="lines."]')?.focus();
+          event.currentTarget.querySelector<HTMLElement>('input[type="number"]')?.focus();
           return;
         }
         write.submit(event, new FormData(event.currentTarget));
@@ -360,7 +360,7 @@ function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
       <div className={styles.grid}>
         {bids.map((bid) => {
           const line = activeLines.findIndex((row) => row.id === bid.id);
-          const field = `lines.${line}.quantity`;
+          const field = line >= 0 ? `lines.${line}.quantity` : `unused.${bid.id}`;
           return (
             <Control
               key={`${bid.id}-${suggest ? 'preview' : 'edit'}`}

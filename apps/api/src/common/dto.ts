@@ -6,6 +6,9 @@ import { Transform } from 'class-transformer';
 export const Trim = () =>
   Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value));
 
+/** Thoát ký tự đại diện `LIKE` (`\`, `%`, `_`) để tìm đúng chuỗi người dùng nhập. */
+export const escapeLike = (value: string): string => value.replace(/[\\%_]/g, '\\$&');
+
 /** Chuẩn hóa số điện thoại Việt Nam về dạng 0xxxxxxxxx: bỏ khoảng trắng/dấu, +84 hoặc 84 thành 0. */
 export function normalizePhone(value: string): string {
   const compact = value.replace(/[\s.\-()]/g, '');

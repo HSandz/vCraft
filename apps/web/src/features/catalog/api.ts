@@ -23,6 +23,16 @@ export interface ProductDetail extends CatalogProduct {
   images: Media[];
   batches: { code: string; name: string; status: string; startDate: string }[];
 }
+export interface HomeFeaturedArtisan {
+  slug: string;
+  name: string;
+  address: string;
+  story: string;
+  generations: number | null;
+  avatar: Media | null;
+  mainCategory: { slug: string; name: string } | null;
+  visit: { status: Visit };
+}
 export interface Home {
   fieldStatus: { growing: number; harvestSoon: number; harvested: number };
   seasonCalendar: { slug: string; name: string; months: number[] }[];
@@ -36,11 +46,16 @@ export interface Home {
     generations: number | null;
     cover: Media | null;
   }[];
+  featuredArtisan?: HomeFeaturedArtisan | null;
   batches: {
     code: string;
     name: string;
     productName: string;
     status: string;
+    startDate?: string;
+    expectedHarvestOn?: string | null;
+    closedAt?: string | null;
+    artisan?: { slug: string; name: string } | null;
     cover: Media | null;
   }[];
   news: { slug: string; title: string; category: string; publishedAt: string | null }[];

@@ -3,7 +3,7 @@ import { Button, ConfirmDialog } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
-import { myBatchesPath, type BatchSummary } from '../traceability/manage-api';
+import { batchStatuses, myBatchesPath, type BatchSummary } from '../traceability/manage-api';
 import { ListPager, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { QueryContent } from '../workspace/layout';
@@ -165,7 +165,7 @@ function LinkLots({ part }: { part: Allocation }) {
     () => new Set(part.batches.map((batch) => batch.id)),
   );
   const query = useWorkspaceQuery<Page<BatchSummary>>(
-    `${myBatchesPath}?status=published&page=${page}`,
+    `${myBatchesPath}?status=public&page=${page}`,
   );
   const write = useWrite((batchIds: string[]) =>
     apiFetch(`/api/allocations/${part.id}/batches`, json('PUT', { batchIds })),
@@ -189,7 +189,7 @@ function LinkLots({ part }: { part: Allocation }) {
       <QueryContent
         query={query}
         empty={(data) => !data.items.length}
-        emptyTitle="Chưa có lô đã công bố"
+        emptyTitle="Chưa có lô công khai"
         next="Công bố ít nhất một lô để gắn vào phần việc."
       >
         {({ items }) => (
@@ -210,7 +210,7 @@ function LinkLots({ part }: { part: Allocation }) {
                     })
                   }
                 />
-                {batch.name} · {batch.code}
+                {batch.name} · {batch.code} · {batchStatuses[batch.status]}
               </label>
             ))}
           </fieldset>

@@ -10,7 +10,9 @@ import {
   Post,
   Put,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CatalogService } from './catalog.service.js';
@@ -22,7 +24,8 @@ export class CatalogPublicController {
 
   @Public()
   @Get('home')
-  home() {
+  home(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
     return this.catalog.home();
   }
 

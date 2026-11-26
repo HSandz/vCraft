@@ -14,6 +14,8 @@ import { Allocation, Order } from '../../apps/api/dist/modules/orders/order.enti
 import { Bid } from '../../apps/api/dist/modules/quotations/quotation.entities.js';
 import { ReallocationProposal } from '../../apps/api/dist/modules/orders/reallocation.entity.js';
 import { Notification } from '../../apps/api/dist/modules/notifications/notification.entity.js';
+import { StatusHistory } from '../../apps/api/dist/common/history.js';
+import { Account } from '../../apps/api/dist/modules/auth/account.entity.js';
 
 /**
  * QT-PB-18 (Tùy chọn, QĐ-18): BQL chuyển số lượng giữa các nhà vườn của một đơn sau khi khách đã chấp nhận.
@@ -910,5 +912,229 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     expect(held).toBe(200);
     expect(held).toBeLessThanOrEqual(300);
     await invariant(s.order.id);
+  });
+
+  it('vòng đời hết hiệu lực: đọc danh sách đơn trước chi tiết xóa nhãn "Đến lượt bạn" ngay, lệnh muộn bị 409, lịch sử/thông báo chỉ ghi một lần', async () => {
+    const s = await scenario();
+    // Đề nghị tăng giá (B: 3.200 > A: 3.000) nên khách mua phải xác nhận (buyerRequired: true).
+    const created = await propose(s.a.id, s.bidB.id, 50);
+    expect(created.status).toBe(201);
+    expect(created.body.buyerRequired).toBe(true);
+
+    const beforeList = (await x.client.get('/api/orders?pageSize=50')).body.items.find(
+      (o) => o.id === s.order.id,
+    );
+    expect(beforeList.awaitingBuyer).toBe(true);
+
+    const adminAccounts = await ctx.database.getRepository(Account).findBy({ role: 'admin' });
+    const countAdminExpired = async () =>
+      ctx.database.getRepository(Notification).countBy({
+        type: 'reallocation.expired',
+        link: `/quan-tri/don-hang/${s.order.id}`,
+      });
+    const beforeAdminNotices = await countAdminExpired();
+
+    // Quá ngày hết hiệu lực của chào giá B (validUntil = +25 ngày) -> đề nghị hết hiệu lực.
+    await warp(new Date(ctx.clock.now().getTime() + 26 * 24 * HOUR));
+    try {
+      // Đọc danh sách đơn TRƯỚC khi mở chi tiết: nhãn "Đến lượt bạn" phải biến mất ngay từ lượt đọc này.
+      const firstListRead = (await x.client.get('/api/orders?pageSize=50')).body.items.find(
+        (o) => o.id === s.order.id,
+      );
+      expect(firstListRead.awaitingBuyer).toBe(false);
+
+      // Đọc lặp danh sách, việc nhà vườn và chi tiết đơn không ghi lại lịch sử hay thông báo hết hiệu lực.
+      const secondListRead = (await x.client.get('/api/orders?pageSize=50')).body.items.find(
+        (o) => o.id === s.order.id,
+      );
+      expect(secondListRead.awaitingBuyer).toBe(false);
+      expect(
+        (await B.client.get('/api/my/reallocations')).body.items.some(
+          (i) => i.id === created.body.id,
+        ),
+      ).toBe(false);
+      expect(
+        (await B.client.get('/api/my/work')).body.reallocations.items.some(
+          (i) => i.id === created.body.id,
+        ),
+      ).toBe(false);
+      const detailAfter = (await orderOf(x, s.order.id)).reallocations.find(
+        (r) => r.id === created.body.id,
+      );
+      expect(detailAfter.status).toBe('expired');
+
+      // Lệnh xác nhận và từ chối đến muộn đều bị 409 và không lộ thông tin vượt quyền.
+      const lateBuyer = await accept(x, created.body.id, created.body.version);
+      expect(lateBuyer.status).toBe(409);
+      expect(lateBuyer.body.current.status).toBe('expired');
+      const lateReceiver = await accept(B, created.body.id, created.body.version);
+      expect(lateReceiver.status).toBe(409);
+      expect(lateReceiver.body.current.status).toBe('expired');
+      expect(Object.keys(lateReceiver.body.current)).not.toContain('reason');
+      expect((await decline(x, created.body.id, created.body.version, 'Muộn')).status).toBe(409);
+
+      const history = await ctx.database.getRepository(StatusHistory).findBy({
+        entityType: 'reallocation',
+        entityId: created.body.id,
+        toStatus: 'expired',
+      });
+      expect(history).toHaveLength(1);
+      expect(await countAdminExpired()).toBe(beforeAdminNotices + adminAccounts.length);
+    } finally {
+      await warp(new Date(ctx.clock.now().getTime() - 26 * 24 * HOUR));
+    }
+  });
+
+  it('đọc lặp và đọc đồng thời cùng lệnh muộn sau khi đề nghị hết hạn chỉ chuyển trạng thái và báo đúng một lần', async () => {
+    const s = await scenario();
+    const created = await propose(s.a.id, s.bidB.id, 60);
+    expect(created.status).toBe(201);
+    const adminAccounts = await ctx.database.getRepository(Account).findBy({ role: 'admin' });
+    const countAdminExpired = () =>
+      ctx.database.getRepository(Notification).countBy({
+        type: 'reallocation.expired',
+        link: `/quan-tri/don-hang/${s.order.id}`,
+      });
+    const beforeNotices = await countAdminExpired();
+
+    await warp(new Date(ctx.clock.now().getTime() + 26 * 24 * HOUR));
+    try {
+      const [listRes, detailRes, workRes, myReallocRes, lateAccept, lateDecline] =
+        await Promise.all([
+          x.client.get('/api/orders?pageSize=50'),
+          x.client.get(`/api/orders/${s.order.id}`),
+          B.client.get('/api/my/work'),
+          B.client.get('/api/my/reallocations'),
+          accept(x, created.body.id, created.body.version),
+          decline(B, created.body.id, created.body.version, 'Từ chối muộn'),
+        ]);
+      expect(listRes.status).toBe(200);
+      expect(listRes.body.items.find((o) => o.id === s.order.id).awaitingBuyer).toBe(false);
+      expect(detailRes.status).toBe(200);
+      expect(detailRes.body.reallocations.find((r) => r.id === created.body.id).status).toBe(
+        'expired',
+      );
+      expect(workRes.body.reallocations.items.some((i) => i.id === created.body.id)).toBe(false);
+      expect(myReallocRes.body.items.some((i) => i.id === created.body.id)).toBe(false);
+      expect(lateAccept.status).toBe(409);
+      expect(lateDecline.status).toBe(409);
+
+      const history = await ctx.database.getRepository(StatusHistory).findBy({
+        entityType: 'reallocation',
+        entityId: created.body.id,
+        toStatus: 'expired',
+      });
+      expect(history).toHaveLength(1);
+      expect(await countAdminExpired()).toBe(beforeNotices + adminAccounts.length);
+    } finally {
+      await warp(new Date(ctx.clock.now().getTime() - 26 * 24 * HOUR));
+    }
+  });
+
+  it('hai lệnh rút muộn của BQL chỉ ghi Hết hiệu lực một lần, dù chưa mở lại chi tiết đơn', async () => {
+    const s = await scenario();
+    const created = await propose(s.a.id, s.bidB.id, 50);
+    expect(created.status).toBe(201);
+    const { id, version } = created.body;
+    const path = `/api/admin/reallocations/${id}/withdraw`;
+    const now = ctx.clock.now();
+
+    await warp(new Date(now.getTime() + 26 * 24 * HOUR));
+    try {
+      const results = await Promise.all([
+        admin.post(path, { version }),
+        admin2.post(path, { version }),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([409, 409]);
+      expect(results.map((result) => result.body.code).sort()).toEqual([
+        'REALLOCATION_CHANGED',
+        'REALLOCATION_LAPSED',
+      ]);
+      for (const result of results) {
+        expect(result.body.current).toMatchObject({ id, status: 'expired', version: version + 1 });
+      }
+      const history = await ctx.database.getRepository(StatusHistory).findBy({
+        entityType: 'reallocation',
+        entityId: id,
+      });
+      expect(history.map((entry) => entry.toStatus).sort()).toEqual(['expired', 'pending']);
+      const notices = await ctx.database.getRepository(Notification).countBy({
+        type: 'reallocation.expired',
+        link: `/quan-tri/don-hang/${s.order.id}`,
+      });
+      expect(notices).toBe(await ctx.database.getRepository(Account).countBy({ role: 'admin' }));
+    } finally {
+      await warp(now);
+    }
+  });
+
+  it('từ chối đề nghị thay thế vẫn ghi Hết hiệu lực cho đề nghị cũ ngay trong lượt thao tác', async () => {
+    const now = ctx.clock.now();
+    const s = await scenario({
+      c: { deliverableOn: day(ctx.clock, 29), validUntil: day(ctx.clock, 28) },
+    });
+    const created = await propose(s.a.id, s.bidB.id, 50);
+    expect(created.status).toBe(201);
+    const { id, version } = created.body;
+    const proposals = ctx.database.getRepository(ReallocationProposal);
+
+    await warp(new Date(now.getTime() + 26 * 24 * HOUR));
+    try {
+      const rejected = await propose(s.a.id, s.bidB.id, 50);
+      expect(rejected.status).toBe(422);
+      expect(rejected.body.fields.bidId).toBeDefined();
+      expect(await proposals.findBy({ orderId: s.order.id })).toMatchObject([
+        { id, status: 'expired', version: version + 1 },
+      ]);
+
+      const next = await propose(s.a.id, s.bidC.id, 50);
+      expect(next.status).toBe(201);
+      expect(next.body).toMatchObject({ status: 'pending' });
+      expect(next.body.id).not.toBe(id);
+      expect(
+        await ctx.database.getRepository(StatusHistory).countBy({
+          entityType: 'reallocation',
+          entityId: id,
+          toStatus: 'expired',
+        }),
+      ).toBe(1);
+      const notices = await ctx.database.getRepository(Notification).countBy({
+        type: 'reallocation.expired',
+        link: `/quan-tri/don-hang/${s.order.id}`,
+      });
+      expect(notices).toBe(await ctx.database.getRepository(Account).countBy({ role: 'admin' }));
+      await invariant(s.order.id);
+    } finally {
+      await warp(now);
+    }
+  });
+
+  it('rút đề nghị điều phối gửi thông báo đúng tuyến cho nhà vườn nhận và khách mua', async () => {
+    const s = await scenario();
+    const created = await propose(s.a.id, s.bidB.id, 100);
+    expect(created.status).toBe(201);
+    expect(created.body.buyerRequired).toBe(true);
+
+    const withdrawn = await admin.post(`/api/admin/reallocations/${created.body.id}/withdraw`, {
+      version: created.body.version,
+    });
+    expect(withdrawn.status).toBe(200);
+
+    const bAccountId = (await B.client.get('/api/auth/me')).body.user.id;
+    const noticeRepo = ctx.database.getRepository(Notification);
+    expect(
+      await noticeRepo.countBy({
+        accountId: bAccountId,
+        type: 'reallocation.withdrawn',
+        link: '/quan-ly/phan-viec',
+      }),
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      await noticeRepo.countBy({
+        accountId: x.id,
+        type: 'reallocation.withdrawn',
+        link: `/don-hang/${s.order.id}`,
+      }),
+    ).toBeGreaterThanOrEqual(1);
   });
 });

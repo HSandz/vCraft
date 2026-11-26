@@ -47,8 +47,15 @@ function Layout() {
     },
   });
   useEffect(() => {
+    if (location.hash) {
+      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (target) {
+        requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+        return;
+      }
+    }
     window.scrollTo(0, 0);
-  }, [location.pathname]);
+  }, [location.pathname, location.hash]);
   // TK-29: một phần tử 24 px ở đầu trang; khi nó rời khung nhìn thì header thu gọn và (trên trang có
   // ảnh mở đầu) chuyển sang nền đặc. Dùng IntersectionObserver thay cho bộ nghe cuộn từng khung hình.
   const sentinel = useRef<HTMLDivElement>(null);

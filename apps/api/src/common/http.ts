@@ -82,15 +82,21 @@ export class ApiExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(ApiExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
-    const response = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const request = http.getRequest<{ method?: string; url?: string }>();
+    const response = http.getResponse<Response>();
     const status = exception instanceof HttpException ? exception.getStatus() : 500;
     const [code, message] = errors[status] || ['INTERNAL_ERROR', 'Đã xảy ra lỗi hệ thống.'];
     const raw = exception instanceof HttpException ? exception.getResponse() : undefined;
     // Phản hồi dựng sẵn của Nest (có statusCode) chứa văn bản tiếng Anh nội bộ nên bị bỏ qua.
     const details: ErrorPayload =
       typeof raw === 'object' && raw && !('statusCode' in raw) ? (raw as ErrorPayload) : {};
-    if (status >= 500)
-      this.logger.error(exception instanceof Error ? exception.name : 'UnknownError');
+    if (status >= 500) {
+      this.logger.error(
+        `${request?.method ?? '?'} ${request?.url ?? '?'}: ${exception instanceof Error ? exception.message : String(exception)}`,
+        exception instanceof Error ? exception.stack : undefined,
+      );
+    }
     response.status(status).json({
       code: details.code || code,
       message: details.message || message,

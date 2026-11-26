@@ -531,7 +531,7 @@ function DraftForm({
           success={write.isSuccess && draft ? 'Đã lưu nháp.' : undefined}
         />
         <div className={styles.actions}>
-          <Button tone="secondary" value="draft" disabled={write.isPending}>
+          <Button tone="secondary" value="draft" formNoValidate disabled={write.isPending}>
             {write.isPending ? 'Đang lưu…' : 'Lưu nháp'}
           </Button>
           <Button value="send" disabled={write.isPending}>

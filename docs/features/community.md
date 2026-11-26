@@ -104,3 +104,8 @@ Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật see
 
 Màn hình quản lý tin của BQL ([community/admin.tsx](../../apps/web/src/features/community/admin.tsx)) dùng `ListRow`, `StatusPill` và bộ lọc tự áp dụng đồng bộ URL qua `useSyncedState` kèm chip + `Xóa bộ lọc`. Trên tổng quan nhà vườn ([artisan-todo.tsx](../../apps/web/src/features/workspace/artisan-todo.tsx)), khối `Tin ghim & lịch điện, nước` ưu tiên tin cúp điện/nước đã ghim chỉ hiển thị ở cột `Lịch cúp điện, nước` để không lặp nội dung (kiểm E2E tại [round10.spec.ts](../../tests/e2e/round10.spec.ts)). Vòng 10.1 cập nhật kiểu phân trang dùng token disabled ([news.module.css](../../apps/web/src/features/community/news.module.css)), giữ dấu cách khi gõ tìm kiếm ở `ListFilters`, và bổ sung khóa phụ `id DESC` cho phân trang tin ([community.service.ts](../../apps/api/src/modules/community/community.service.ts)).
 
+## Tối ưu truy vấn ảnh danh sách tin và chuyên mục một bài
+
+- **Nạp gộp ảnh & tìm kiếm an toàn ([community.service.ts](../../apps/api/src/modules/community/community.service.ts)):** Cả `list` và `listAdmin` dùng hàm `viewList` nạp gộp ảnh `news` một lần theo danh sách ID bài thay cho vòng lặp gọi từng bài; `listAdmin` thoát ký tự `LIKE` qua `escapeLike`.
+- **Trạng thái chuyên mục có đúng một bài ([community/pages.tsx](../../apps/web/src/features/community/pages.tsx)):** Khối rỗng “Chưa có tin trong chuyên mục này” và tiêu đề lưới chỉ hiển thị phù hợp theo `query.data.total`: khi chuyên mục chỉ có 1 bài đã hiện ở `LeadStory`, trang không hiện nhầm khối thông báo rỗng bên dưới.
+

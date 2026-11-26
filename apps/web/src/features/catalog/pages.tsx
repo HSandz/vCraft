@@ -16,6 +16,7 @@ import {
 } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { getCategories, getProducts, getProduct, type ProductDetail } from './api';
+import { useSession } from '../auth/api';
 import { formatProductSeason } from './season';
 import { vnToday } from '../traceability/lot-phase';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from './components';
@@ -101,6 +102,8 @@ export function ProductPage() {
 function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [params, setParams] = useSearchParams();
+  const role = useSession().data?.user?.role;
+  const canQuote = !role || role === 'buyer';
   const requested = params.get('lo');
   const batchCode = p.batches.find((b) => b.code === requested)?.code ?? p.batches[0]?.code;
   function selectBatch(code: string) {
@@ -132,8 +135,14 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
       <title>{`${p.name} · vBloom`}</title>
       <nav className={styles.breadcrumbs} aria-label="Đường dẫn">
         <Link to="/hoa">Danh mục hoa</Link>
-        <span>/</span>
-        <span>{p.category?.name}</span>
+        {p.category && (
+          <>
+            <span>/</span>
+            <Link to={`/hoa?phan-loai=${encodeURIComponent(p.category.slug)}`}>
+              {p.category.name}
+            </Link>
+          </>
+        )}
       </nav>
       <section className={styles.detail}>
         <div>
@@ -187,8 +196,10 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
           </dl>
           {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}
           <div className={styles.actions}>
-            <ActionLink to={`/yeu-cau-bao-gia/tao?${quoteParams}`}>Yêu cầu báo giá</ActionLink>
-            <ActionLink to={`/nha-vuon/${p.artisan.slug}`} quiet>
+            {canQuote && (
+              <ActionLink to={`/yeu-cau-bao-gia/tao?${quoteParams}`}>Yêu cầu báo giá</ActionLink>
+            )}
+            <ActionLink to={`/nha-vuon/${p.artisan.slug}`} quiet={canQuote}>
               Gặp nhà vườn
             </ActionLink>
           </div>

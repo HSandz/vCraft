@@ -67,9 +67,12 @@ export const toMediaView = (file: MediaFile): MediaView => ({
   ...mediaUrls(file.id),
 });
 
+const MAX_DIGEST_CACHE = 2000;
+
 @Injectable()
 export class MediaService {
   private readonly policies = new Map<string, MediaOwnerPolicy>();
+  private readonly digests = new Map<string, string>();
 
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -77,6 +80,14 @@ export class MediaService {
     private readonly processor: ImageProcessor,
     private readonly store: ImageStore,
   ) {}
+
+  private cacheDigest(id: string, digest: string): void {
+    if (!this.digests.has(id) && this.digests.size >= MAX_DIGEST_CACHE) {
+      const oldest = this.digests.keys().next().value;
+      if (oldest) this.digests.delete(oldest);
+    }
+    this.digests.set(id, digest);
+  }
 
   register(policy: MediaOwnerPolicy): void {
     this.policies.set(policy.type, policy);
@@ -89,8 +100,20 @@ export class MediaService {
   }
 
   async thumbDigest(id: string): Promise<string | null> {
+    const cached = this.digests.get(id);
+    if (cached) return cached;
     const data = await this.store.read(id, 'thumb');
-    return data ? createHash('sha256').update(data).digest('hex') : null;
+    if (!data) return null;
+    const digest = createHash('sha256').update(data).digest('hex');
+    this.cacheDigest(id, digest);
+    return digest;
+  }
+
+  /** Xóa tệp vật lý sau khi giao dịch CSDL đã commit, tránh mất ảnh cũ nếu giao dịch hoàn tác. */
+  async purgeFiles(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    for (const id of ids) this.digests.delete(id);
+    await Promise.all(ids.map((id) => this.store.remove(id)));
   }
 
   /** Xử lý ảnh trước khi ghi bất cứ thứ gì, để đăng ký không tạo tài khoản khi có ảnh lỗi (NT-ADM-01-1). */
@@ -134,6 +157,7 @@ export class MediaService {
     for (const { image } of prepared) {
       const id = randomUUID();
       for (const variant of IMAGE_VARIANTS) await this.store.save(id, variant, image[variant]);
+      this.cacheDigest(id, createHash('sha256').update(image.thumb).digest('hex'));
       saved.push(
         await repo.save(
           repo.create({
@@ -166,7 +190,7 @@ export class MediaService {
     if (files.length === 0) throw invalid({ files: ['Vui lòng chọn ít nhất một ảnh.'] });
 
     const { ok, failed } = await this.prepare(files);
-    const saved = await this.dataSource.transaction(async (manager) => {
+    const { saved, removedIds } = await this.dataSource.transaction(async (manager) => {
       await policy.lock?.(manager, user, ownerId);
       const existing = policy.replace
         ? 0
@@ -186,8 +210,8 @@ export class MediaService {
           { failed },
         );
       }
-      if (policy.replace) await this.removeAll(manager, ownerType, ownerId);
-      return this.attach(
+      const removedIds = policy.replace ? await this.removeAll(manager, ownerType, ownerId) : [];
+      const saved = await this.attach(
         manager,
         { type: ownerType, id: ownerId },
         accepted.slice(0, policy.replace ? 1 : undefined),
@@ -197,7 +221,9 @@ export class MediaService {
           alt,
         },
       );
+      return { saved, removedIds };
     });
+    await this.purgeFiles(removedIds);
     await policy.afterChange?.(ownerId);
     return { saved: saved.map(toMediaView), failed };
   }
@@ -263,17 +289,18 @@ export class MediaService {
       await policy.beforeRemove?.(file.ownerId, count - 1);
       await repo.delete({ id });
     });
-    await this.store.remove(id);
+    await this.purgeFiles([id]);
     await policy.afterChange?.(file.ownerId);
   }
 
-  /** Xóa mọi ảnh của một đối tượng (khi đối tượng bị xóa hoặc ảnh được thay). */
-  async removeAll(manager: EntityManager, ownerType: string, ownerId: string): Promise<void> {
+  /** Xóa bản ghi ảnh của một đối tượng trong giao dịch; trả danh sách ID để xóa tệp vật lý sau commit. */
+  async removeAll(manager: EntityManager, ownerType: string, ownerId: string): Promise<string[]> {
     const repo = manager.getRepository(MediaFile);
     const existing = await repo.findBy({ ownerType, ownerId });
-    if (existing.length === 0) return;
-    await repo.delete({ id: In(existing.map((f) => f.id)) });
-    await Promise.all(existing.map((f) => this.store.remove(f.id)));
+    if (existing.length === 0) return [];
+    const ids = existing.map((f) => f.id);
+    await repo.delete({ id: In(ids) });
+    return ids;
   }
 
   async forOwners(ownerType: string, ownerIds: string[]): Promise<Map<string, MediaView[]>> {

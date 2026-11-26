@@ -109,8 +109,13 @@ export class AuthController {
   @AllowStatuses(...ALL_SIGNED_IN)
   @Post('change-password')
   @HttpCode(204)
-  async changePassword(@CurrentUser() user: AuthUser, @Body() dto: ChangePasswordDto) {
-    await this.auth.changePassword(user, dto.currentPassword, dto.newPassword);
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const token = await this.auth.changePassword(user, dto.currentPassword, dto.newPassword);
+    this.setCookie(res, token);
   }
 
   private setCookie(res: Response, token: string): void {

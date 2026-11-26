@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { getHome, type Home, type Product } from './api';
+import { getHome, type Home, type HomeFeaturedArtisan, type Product } from './api';
+import { useSession } from '../auth/api';
 import { getArtisan } from '../artisans/api';
 import { getPins } from '../village-map/api';
 import { listNews } from '../community/api';
@@ -78,6 +79,8 @@ export function HomePage() {
 
 function HomeContent({ home }: { home: Home }) {
   const [featured, ...flowers] = home.seasonal.products;
+  const role = useSession().data?.user?.role;
+  const canQuote = !role || role === 'buyer';
   return (
     <>
       <SeasonCalendar home={home} />
@@ -89,7 +92,16 @@ function HomeContent({ home }: { home: Home }) {
                 ? `Sắc hoa tháng ${home.seasonal.month}`
                 : 'Hoa từ các nhà vườn'}
             </h2>
-            <p>Giá tham khảo tại vườn. Gửi yêu cầu báo giá để trao đổi đơn sỉ.</p>
+            <p>
+              Giá tham khảo tại vườn.{' '}
+              {canQuote ? (
+                <>
+                  <Link to="/yeu-cau-bao-gia/tao">Gửi yêu cầu báo giá</Link> để trao đổi đơn sỉ.
+                </>
+              ) : (
+                'Gửi yêu cầu báo giá để trao đổi đơn sỉ.'
+              )}
+            </p>
           </div>
           <Link to="/hoa">Xem tất cả hoa</Link>
         </div>
@@ -131,8 +143,12 @@ function HomeContent({ home }: { home: Home }) {
           </Empty>
         )}
       </section>
-      {home.artisans[0] && <FeaturedGardener slugs={home.artisans.map((a) => a.slug)} />}
-      <section className={`${styles.wrap} ${styles.section}`}>
+      {home.featuredArtisan ? (
+        <GardenerCard artisan={home.featuredArtisan} />
+      ) : (
+        home.artisans[0] && <FeaturedGardener slugs={home.artisans.map((a) => a.slug)} />
+      )}
+      <section id="theo-mot-lua-hoa" className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>
           <div>
             <h2>Theo một lứa hoa</h2>
@@ -183,9 +199,12 @@ function SeasonCalendar({ home }: { home: Home }) {
     <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
       <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
       <p className={styles.seasonSummary}>
-        <Link to="/hoa">{field.growing} lứa còn trên luống</Link>,{' '}
-        <Link to="/hoa">{field.harvestSoon} lứa sắp cắt trong hai tuần tới</Link> và{' '}
-        <Link to="/tra-cuu">{field.harvested} lứa vừa rời vườn</Link>.
+        <Link to="/hoa?dang=cut">{field.growing} lứa còn trên luống</Link>,{' '}
+        <Link to="/hoa?dang=cut">{field.harvestSoon} lứa sắp cắt trong hai tuần tới</Link> và{' '}
+        <Link to={home.batches.length ? '#theo-mot-lua-hoa' : '/tra-cuu'}>
+          {field.harvested} lứa vừa rời vườn
+        </Link>
+        .
       </p>
       <fieldset className={styles.monthPicker}>
         <legend>Chọn tháng xem mùa hoa</legend>
@@ -298,7 +317,9 @@ function Gardener({ slug }: { slug: string }) {
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       </div>
     );
-  const a = query.data;
+  return <GardenerCard artisan={query.data} />;
+}
+function GardenerCard({ artisan: a }: { artisan: HomeFeaturedArtisan }) {
   const paragraphs = a.story.split(/\n\s*\n/);
   const quote = paragraphs[0]?.startsWith('“') ? paragraphs.shift() : null;
   return (
@@ -322,11 +343,23 @@ function Gardener({ slug }: { slug: string }) {
   );
 }
 function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
+  const needsTrace = !batch.startDate || !batch.artisan;
   const query = useQuery({
     queryKey: ['trace', batch.code],
     queryFn: ({ signal }) => getTrace(batch.code, signal),
+    enabled: needsTrace,
   });
-  const trace = query.data;
+  const startDate = batch.startDate ?? query.data?.startDate;
+  const phase = !needsTrace
+    ? lotPhase({
+        status: batch.status,
+        expectedHarvestOn: batch.expectedHarvestOn,
+        closedAt: batch.closedAt,
+      })
+    : query.data
+      ? lotPhase(query.data)
+      : 'Đang xem nhật ký tại vườn';
+  const artisanName = batch.artisan?.name ?? query.data?.artisan.name;
   const name = lotNameParts(batch.name);
   return (
     <article>
@@ -337,7 +370,7 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       >
         <Photo media={batch.cover} alt={batch.productName} />
         <div className={styles.batchStamp}>
-          <LotStamp code={batch.code} startDate={trace?.startDate} size="sm" />
+          <LotStamp code={batch.code} startDate={startDate} size="sm" />
         </div>
       </Link>
       <h3 id={`ten-lua-${batch.code}`}>
@@ -345,8 +378,8 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       </h3>
       <p className={styles.batchMeta}>
         {name.cycle && <span>{name.cycle}</span>}
-        <span>{trace ? lotPhase(trace) : 'Đang xem nhật ký tại vườn'}</span>
-        {trace && <span>{trace.artisan.name}</span>}
+        <span>{phase}</span>
+        {artisanName && <span>{artisanName}</span>}
       </p>
     </article>
   );

@@ -36,7 +36,7 @@ export function MapPage() {
   const [view, setView] = useState('map');
   const [popupRequest, setPopupRequest] = useState<{ slug: string }>();
   const listRef = useRef<HTMLElement>(null);
-  const { params, update } = useFilters();
+  const { params, update, setParams } = useFilters();
   const category = params.get('phan-loai') ?? '';
   const openOnly = params.get('dang-mo') === '1';
   const query = useQuery({
@@ -61,7 +61,18 @@ export function MapPage() {
     () => query.data?.items.filter((p) => !openOnly || p.visit.state === 'open') ?? [],
     [query.data, openOnly],
   );
-  const select = (slug: string) => update('vuon', slug);
+  const selectParam = (key: 'vuon' | 'diem', value: string) => {
+    const next = new URLSearchParams(params);
+    next.delete('vuon');
+    next.delete('diem');
+    next.delete('trang');
+    if (value) next.set(key, value);
+    if (next.toString() !== params.toString()) {
+      setParams(next, { flushSync: true, preventScrollReset: true });
+    }
+  };
+  const select = (slug: string) => selectParam('vuon', slug);
+  const selectLandmark = (id: string) => selectParam('diem', id);
   return (
     <>
       <title>Bản đồ làng hoa · vBloom</title>
@@ -171,7 +182,7 @@ export function MapPage() {
                   selected={params.get('diem')}
                   onSelect={(landmark) => {
                     setView('map');
-                    update('diem', landmark.id);
+                    selectLandmark(landmark.id);
                   }}
                 />
               )}
@@ -184,6 +195,7 @@ export function MapPage() {
                 selectedLandmark={params.get('diem')}
                 selected={params.get('vuon')}
                 onSelect={select}
+                onSelectLandmark={selectLandmark}
                 popupRequest={popupRequest}
                 onShowList={() => {
                   setView('list');
@@ -235,6 +247,7 @@ function MapCanvas({
   selectedLandmark,
   selected,
   onSelect,
+  onSelectLandmark,
   popupRequest,
   onShowList,
 }: {
@@ -244,6 +257,7 @@ function MapCanvas({
   selectedLandmark: string | null;
   selected: string | null;
   onSelect: (slug: string) => void;
+  onSelectLandmark: (id: string) => void;
   popupRequest?: { slug: string };
   onShowList: () => void;
 }) {
@@ -261,6 +275,10 @@ function MapCanvas({
   useEffect(() => {
     selectRef.current = onSelect;
   }, [onSelect]);
+  const selectLandmarkRef = useRef(onSelectLandmark);
+  useEffect(() => {
+    selectLandmarkRef.current = onSelectLandmark;
+  }, [onSelectLandmark]);
   useEffect(() => {
     if (!container.current) return;
     const map = L.map(container.current, {
@@ -429,10 +447,12 @@ function MapCanvas({
       element?.addEventListener('blur', () => setFocusedLandmark(null));
       const popup = landmarkPopup(landmark);
       marker.bindPopup(popup, { maxWidth: 260 });
+      marker.on('click', () => selectLandmarkRef.current(landmark.id));
       element?.addEventListener('keydown', (event) => {
         if (!['Enter', ' '].includes(event.key)) return;
         event.preventDefault();
         event.stopPropagation();
+        selectLandmarkRef.current(landmark.id);
         marker.openPopup();
         popup.querySelector('a')?.focus();
       });

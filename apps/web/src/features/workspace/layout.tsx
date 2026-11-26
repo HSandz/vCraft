@@ -4,7 +4,7 @@ import { NavLink, useLocation } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Empty, ErrorState, Loading } from '../../components/ui';
 import { roleLabel, useSession } from '../auth/api';
-import { useWorkspaceBadges } from './badges';
+import { useWorkspaceNavBadges } from './work-items';
 import { roleLinkGroups } from './navigation';
 import styles from './workspace.module.css';
 
@@ -25,7 +25,7 @@ export function Workspace({
   const manualScroll = useRef(false);
   const { pathname } = useLocation();
   const role = user?.role;
-  const { byRoute } = useWorkspaceBadges(user);
+  const { byRoute } = useWorkspaceNavBadges(user);
   const groups = user ? roleLinkGroups(user) : [];
   const badgeKey = groups
     .flatMap((group) => group.items.map((item) => `${item.to}:${byRoute[item.to]?.count ?? ''}`))

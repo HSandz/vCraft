@@ -268,6 +268,42 @@
   border-block: 1px solid var(--line);
   padding-block: 12px;
 }
+.filtersNoSheet {
+  grid-template-columns: minmax(210px, 24%) minmax(0, 1fr);
+  grid-template-areas: 'search chips';
+}
+.activeFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px 2px;
+}
+.activeChip,
+.clearFilters {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  line-height: 1.2;
+}
+.activeChip {
+  border: 1px solid var(--night);
+  background: var(--night);
+  color: var(--paper);
+}
+.clearFilters {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+}
+.clearFilters:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
 .filters form {
   grid-area: search;
 }
@@ -322,6 +358,10 @@
     grid-template-areas: 'search filter' 'chips chips';
     gap: 4px 8px;
     padding-block: 8px;
+  }
+  .filtersNoSheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'search' 'chips';
   }
 }
 .detail > div {

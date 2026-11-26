@@ -108,7 +108,7 @@ export class MyBatchQuery {
   productId?: string;
 
   @IsOptional()
-  @IsIn(['draft', 'published', 'closed', 'revoked'])
+  @IsIn(['draft', 'published', 'closed', 'revoked', 'public'])
   status?: string;
 
   @IsOptional()

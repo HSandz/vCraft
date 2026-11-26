@@ -42,4 +42,10 @@ Upload tạo WebP `thumb` tối đa 480 px, `medium` tối đa 960 px và `large
 
 ## Ảnh điểm chung của làng (vòng 9)
 
-Loại chủ sở hữu `village-landmark` (QT-BD-10): công khai, tối đa một ảnh, chỉ BQL tải và xóa (`assertManage` kiểm vai trò và điểm có tồn tại). Đi qua đúng đường xử lý chung (kiểm tra đầu vào, resize và bỏ metadata ở máy chủ). Xóa điểm xóa luôn ảnh trong cùng giao dịch. Chi tiết ở [village-map](village-map.md#diem-chung).
+Loại chủ sở hữu `village-landmark` (QT-BD-10): công khai, tối đa một ảnh, chỉ BQL tải và xóa (`assertManage` kiểm vai trò và điểm có tồn tại). Đi qua đúng đường xử lý chung (kiểm tra đầu vào, resize và bỏ metadata ở máy chủ). Xóa điểm xóa luôn ảnh theo cơ chế dọn tệp sau commit. Chi tiết ở [village-map](village-map.md#diem-chung).
+
+## Dọn tệp sau commit và bộ nhớ đệm mã băm ảnh
+
+- **Xóa tệp vật lý sau commit (`purgeFiles`) ([media.service.ts](../../apps/api/src/modules/media/media.service.ts)):** `removeAll(manager, ownerType, ownerId)` chỉ xóa bản ghi trong `media_files` ngay trong giao dịch và trả về danh sách ID đã xóa; mọi điểm gọi (`upload` thay ảnh cũ, `remove`, xóa chứng nhận, sản phẩm, lô, mốc, nháp báo giá, điểm chung và `deleteSeedMilestones` trong [enrich.ts](../../apps/api/src/database/seed/enrich.ts)) gọi `purgeFiles(ids)` sau khi giao dịch thành công để rollback không bao giờ làm mất tệp của bản ghi còn hiệu lực.
+- **Cache `thumbDigest` giới hạn dung lượng:** `MediaService` giữ map `digests` (tối đa `2.000` mục) được điền khi đọc hoặc `attach`, và xóa ngay mục tương ứng khi `purgeFiles` chạy.
+- **Khóa hồ sơ khi sửa minh chứng:** Chính sách `OWNER.evidence` khóa dòng `ArtisanProfile` (`pessimistic_write`), chặn sửa khi hồ sơ đã hoạt động và tăng `version` hồ sơ trong cùng giao dịch.

@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
-import { ActionLink, Empty, ListRow, Notice, StatusPill } from '../../components/ui';
+import { ActionLink, Empty, ListRow, Notice, Photo, StatusPill } from '../../components/ui';
 import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
@@ -220,6 +220,9 @@ function RequestLoader({ id }: { id: string }) {
       <QueryContent query={query}>
         {(request) => (
           <>
+            {params.get('da-gui') === '1' && request.status !== 'draft' && (
+              <Notice tone="success">Đã gửi yêu cầu báo giá.</Notice>
+            )}
             <RequestProgress request={request} />
             {request.status === 'draft' ? (
               <DraftEditor draft={request} />
@@ -229,9 +232,6 @@ function RequestLoader({ id }: { id: string }) {
             {request.status !== 'draft' && <RequestDecisions request={request} />}
             {request.orderId && (
               <ActionLink to={`/don-hang/${request.orderId}`}>Xem đơn hàng</ActionLink>
-            )}
-            {params.get('da-gui') === '1' && request.status !== 'draft' && (
-              <Notice tone="success">Đã gửi yêu cầu báo giá.</Notice>
             )}
           </>
         )}
@@ -331,13 +331,13 @@ export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
         </dd>
       </dl>
       {request.images.length > 0 && (
-        <ul className={styles.list}>
+        <div className={styles.mediaGrid}>
           {request.images.map((img, i) => (
-            <li key={img.id}>
-              <a href={img.large}>Ảnh tham khảo {i + 1}</a>
-            </li>
+            <a href={img.large} target="_blank" rel="noreferrer" key={img.id}>
+              <Photo media={img} alt={img.alt ?? `Ảnh tham khảo ${i + 1}`} />
+            </a>
           ))}
-        </ul>
+        </div>
       )}
     </section>
   );
@@ -413,6 +413,14 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
                     body={{ bidId: bid.id, bidVersion: bid.version }}
                     after={openOrder}
                   />
+                )}
+                {canDecide && bid.status === 'submitted' && !bid.coversRequest && (
+                  <p>
+                    Chào giá này chỉ đáp ứng một phần số lượng nên chưa chấp nhận trực tiếp.{' '}
+                    {request.scope === 'general'
+                      ? 'Bạn có thể nhờ BQL điều phối để gộp nhiều nhà vườn.'
+                      : 'Với yêu cầu gửi trực tiếp, bạn có thể hủy yêu cầu hoặc tạo yêu cầu mới với số lượng phù hợp.'}
+                  </p>
                 )}
               </li>
             ))}
@@ -490,9 +498,10 @@ function ExtendBidding({ request }: { request: RequestDetail }) {
             errors={errors}
           />
         )}
-        collect={(values) => ({
-          bidDeadline: new Date(`${String(values.get('bidDeadline'))}:00+07:00`).toISOString(),
-        })}
+        collect={(values) => {
+          const raw = String(values.get('bidDeadline') ?? '').trim();
+          return raw ? { bidDeadline: new Date(`${raw}:00+07:00`).toISOString() } : {};
+        }}
         confirm="Hạn nhận chào giá được dời muộn hơn và không rút ngắn lại được. Mọi nhà vườn được mời, kể cả người đã từ chối, được báo hạn mới."
       />
     </details>

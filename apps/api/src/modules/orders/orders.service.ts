@@ -16,6 +16,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { Batch } from '../traceability/traceability.entities.js';
 import { Bid, Invitation, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
+import { acceptingBidsWhere } from '../quotations/bid-deadline.js';
 import { nextStatus } from '../quotations/request-rules.js';
 import {
   Allocation,
@@ -28,8 +29,10 @@ import {
 import { ComplaintsService } from './complaints.service.js';
 import { ReallocationsService } from './reallocations.service.js';
 import type { PlanDto, DeliverDto } from './orders.dto.js';
+import { summarizeOrderFulfillment } from './fulfillment.js';
 import { isLate, suggestPlan, validateLines } from './plan-rules.js';
 import type { LineInput } from './plan-rules.js';
+import { averageUnitPrice, lineTotal, sumLineTotals } from './valuation.js';
 
 interface AcceptedLine {
   bid: Bid;
@@ -248,7 +251,24 @@ export class OrdersService {
     const rows = await this.plans.find({ where: { requestId }, order: { createdAt: 'DESC' } });
     // Khách mua không thấy bản nháp của BQL.
     const visible = user.role === 'admin' ? rows : rows.filter((p) => p.sentAt !== null);
-    return Promise.all(visible.map((p) => this.planView(p.id)));
+    if (visible.length === 0) return [];
+    assertCompleteRequest(request);
+    const lines = await this.planLines.findBy({ planId: In(visible.map((p) => p.id)) });
+    const bidIds = [...new Set(lines.map((l) => l.bidId))];
+    const artisanIds = [...new Set(lines.map((l) => l.artisanId))];
+    const [bids, artisans] = await Promise.all([
+      bidIds.length ? this.bids.findBy({ id: In(bidIds) }) : [],
+      artisanIds.length ? this.cards(artisanIds) : new Map(),
+    ]);
+    return visible.map((plan) =>
+      this.formatPlanView(
+        plan,
+        request,
+        lines.filter((l) => l.planId === plan.id),
+        bids,
+        artisans,
+      ),
+    );
   }
 
   async getPlan(user: AuthUser, planId: string) {
@@ -266,10 +286,24 @@ export class OrdersService {
     const request = await this.requests.findOneByOrFail({ id: plan.requestId });
     assertCompleteRequest(request);
     const lines = await this.planLines.findBy({ planId });
-    const bids = await this.bids.findBy({ id: In(lines.map((l) => l.bidId)) });
-    const artisans = await this.cards(lines.map((l) => l.artisanId));
+    const bidIds = [...new Set(lines.map((l) => l.bidId))];
+    const artisanIds = [...new Set(lines.map((l) => l.artisanId))];
+    const [bids, artisans] = await Promise.all([
+      bidIds.length ? this.bids.findBy({ id: In(bidIds) }) : [],
+      artisanIds.length ? this.cards(artisanIds) : new Map(),
+    ]);
+    return this.formatPlanView(plan, request, lines, bids, artisans);
+  }
+
+  private formatPlanView(
+    plan: SupplyPlan,
+    request: Pick<QuotationRequest, 'quantity' | 'unit' | 'neededOn'>,
+    lines: PlanLine[],
+    bids: Bid[],
+    artisans: Map<string, { slug: string; name: string; avatar: unknown }>,
+  ) {
     const total = lines.reduce((s, l) => s + l.quantity, 0);
-    const value = lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0);
+    const value = sumLineTotals(lines);
     return {
       id: plan.id,
       requestId: plan.requestId,
@@ -278,13 +312,13 @@ export class OrdersService {
       note: plan.note,
       rejectReason: plan.rejectReason,
       sentAt: plan.sentAt?.toISOString() ?? null,
-      partial: total < request.quantity,
-      shortfall: Math.max(0, request.quantity - total),
+      partial: total < request.quantity!,
+      shortfall: Math.max(0, request.quantity! - total),
       totalQuantity: total,
       totalValue: value,
-      averageUnitPrice: total > 0 ? Math.round(value / total) : 0,
-      requestQuantity: request.quantity,
-      unit: request.unit,
+      averageUnitPrice: averageUnitPrice(value, total),
+      requestQuantity: request.quantity!,
+      unit: request.unit!,
       lines: lines.map((l) => ({
         id: l.id,
         bidId: l.bidId,
@@ -292,9 +326,9 @@ export class OrdersService {
         quantity: l.quantity,
         bidQuantity: bids.find((b) => b.id === l.bidId)?.quantity ?? 0,
         unitPrice: l.unitPrice,
-        total: l.quantity * l.unitPrice,
+        total: lineTotal(l.quantity, l.unitPrice),
         deliverableOn: l.deliverableOn,
-        late: l.deliverableOn > request.neededOn,
+        late: l.deliverableOn > request.neededOn!,
       })),
     };
   }
@@ -450,7 +484,9 @@ export class OrdersService {
   ): Promise<string> {
     const now = this.clock.now();
     const quantity = lines.reduce((s, l) => s + l.quantity, 0);
-    const totalValue = lines.reduce((s, l) => s + l.quantity * l.bid.unitPrice, 0);
+    const totalValue = sumLineTotals(
+      lines.map((l) => ({ quantity: l.quantity, unitPrice: l.bid.unitPrice })),
+    );
     const order = await manager
       .getRepository(Order)
       .save(
@@ -516,7 +552,7 @@ export class OrdersService {
     await this.notifications.notify(manager, chosenAccounts, {
       type: 'bid.chosen',
       title: `Chào giá của bạn được chọn: "${request.title}"`,
-      link: `/quan-ly/phan-viec`,
+      link: `/quan-ly/phan-viec/${order.id}`,
     });
     await this.notifications.notify(manager, lostAccounts, {
       type: 'bid.not_chosen',
@@ -595,7 +631,7 @@ export class OrdersService {
       await this.notifications.notify(manager, [request.buyerId], {
         type: 'allocation.started',
         title: `Một nhà vườn đã bắt đầu thực hiện đơn "${request.title}"`,
-        link: `/don-hang`,
+        link: `/don-hang/${current.orderId}`,
       });
     });
     void allocation;
@@ -695,7 +731,7 @@ export class OrdersService {
       await this.notifications.notify(manager, [request.buyerId], {
         type: 'allocation.delivered',
         title: `Một phần đơn "${request.title}" đã được giao`,
-        link: `/don-hang`,
+        link: `/don-hang/${current.orderId}`,
       });
     });
     return this.allocationForArtisan(user, allocationId);
@@ -790,11 +826,17 @@ export class OrdersService {
       await this.reallocations.expireForAllocation(manager, current.id, 'Phần nguồn đã bị hủy.');
       await this.resync(manager, request);
       const artisanAccounts = await this.locker.accountIdsOf(manager, [current.artisanId]);
-      await this.notifications.notify(manager, [request.buyerId, ...artisanAccounts], {
+      await this.notifications.notify(manager, [request.buyerId], {
         type: 'allocation.cancelled',
         title: `BQL đã hủy một phần của đơn "${request.title}"`,
         body: reason,
-        link: `/don-hang`,
+        link: `/don-hang/${order.id}`,
+      });
+      await this.notifications.notify(manager, artisanAccounts, {
+        type: 'allocation.cancelled',
+        title: `BQL đã hủy một phần của đơn "${request.title}"`,
+        body: reason,
+        link: `/quan-ly/phan-viec/${order.id}`,
       });
     });
     return this.orderDetail(admin, order.id);
@@ -822,9 +864,9 @@ export class OrdersService {
    * gắn với tài khoản); không nhận tham số định danh nên không thể xem việc của người khác.
    */
   async artisanWork(user: AuthUser) {
-    await this.locker.sweep();
     const profile = await this.profiles.findOneBy({ accountId: user.id });
     if (!profile) throw forbidden();
+    await this.locker.sweep({ artisanId: profile.id });
     const now = this.clock.now();
     const today = vnDate(now);
     const [awaiting, parts, drafts] = await Promise.all([
@@ -837,8 +879,7 @@ export class OrdersService {
           { aid: profile.id },
         )
         .where("r.status IN ('sent', 'bidding')")
-        .andWhere('r.bidsClosedAt IS NULL')
-        .andWhere('r.bidDeadline > :now', { now })
+        .andWhere(acceptingBidsWhere('r', 'now'), { now })
         .andWhere((sub) => {
           const live = sub
             .subQuery()
@@ -1050,7 +1091,7 @@ export class OrdersService {
             : { address: profile?.address ?? '', phone: account?.phone ?? '' },
         quantity: a.quantity,
         unitPrice: a.unitPrice,
-        total: a.quantity * a.unitPrice,
+        total: lineTotal(a.quantity, a.unitPrice),
         committedOn: a.committedOn,
         status: a.status,
         late: isLate(a, today),
@@ -1109,16 +1150,9 @@ export class OrdersService {
       audience,
     );
     const all = await this.allocations.findBy({ orderId });
-    const active = all.filter((a) => a.status !== 'cancelled');
+    const summary = summarizeOrderFulfillment(all, request.status);
     const category = await this.categories.findOneBy({ id: request.categoryId });
     const buyer = await this.accounts.findOneByOrFail({ id: request.buyerId });
-    const deliveredQty = all.reduce(
-      (s, a) => s + (a.status === 'delivered' ? (a.deliveredQty ?? 0) : 0),
-      0,
-    );
-    const cancelledQty = all
-      .filter((a) => a.status === 'cancelled')
-      .reduce((s, a) => s + a.quantity, 0);
     const view = {
       id: order.id,
       requestId: request.id,
@@ -1151,16 +1185,12 @@ export class OrdersService {
       reallocations: await this.reallocations.forOrder(orderId, audience),
       totalValue: order.totalValue,
       fromPlan: order.planId !== null,
-      partsTotal: active.length,
-      partsDelivered: active.filter((a) => a.status === 'delivered').length,
-      deliveredQty,
+      partsTotal: summary.partsTotal,
+      partsDelivered: summary.partsDelivered,
+      deliveredQty: summary.deliveredQty,
       // QT-PB-12: số lượng thiếu = phần bị hủy + phần giao thiếu.
-      missingQty:
-        cancelledQty +
-        all
-          .filter((a) => a.status === 'delivered')
-          .reduce((s, a) => s + (a.quantity - (a.deliveredQty ?? 0)), 0),
-      cancelledParts: all.filter((a) => a.status === 'cancelled').length,
+      missingQty: summary.missingQty,
+      cancelledParts: summary.cancelledParts,
       late: all.some((a) => isLate(a, vnDate(this.clock.now()))),
     };
   }

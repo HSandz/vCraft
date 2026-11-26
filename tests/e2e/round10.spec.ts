@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
 const adminEmail = process.env.ADMIN_EMAIL || 'quantri@vbloom.example';
@@ -34,6 +35,14 @@ async function noHorizontalOverflow(page: Page) {
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(diff).toBeLessThanOrEqual(1);
+}
+
+async function maybeShot(page: Page, name: string) {
+  const dir = process.env.E2E_SHOTS;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  const width = page.viewportSize()?.width ?? 1440;
+  await page.screenshot({ path: join(dir, `${name}-${width}.png`), fullPage: true });
 }
 
 async function login(page: Page, email: string, password = demoPassword) {
@@ -754,6 +763,432 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await retryAdminBtn.click();
     await expect(complaintTile).not.toContainText('Không tải được');
     await expect(complaintTile).toContainText(/\d+/);
+
+    expect(errors).toEqual([]);
+  });
+
+  test('Cải tiến workspace: nguồn khỏe vẫn hiện, retry chỉ gọi nguồn lỗi, mục lâu nhất khớp danh sách đích, ghi làm mới huy hiệu và giảm request', async ({
+    browser,
+    page,
+  }) => {
+    const errors = trackErrors(page, ['status of 500']);
+
+    // 1. BQL: một nguồn lỗi nhưng các nguồn khỏe mạnh (thẻ & mục lâu nhất) vẫn hiện; bấm Thử lại chỉ gọi lại nguồn lỗi
+    await login(page, adminEmail, adminPassword);
+    let failComplaints = true;
+    const adminRequests: string[] = [];
+    page.on('request', (req) => {
+      const url = new URL(req.url());
+      if (url.pathname.startsWith('/api/')) adminRequests.push(url.pathname + url.search);
+    });
+    await page.route('**/api/admin/complaints?status=open&pageSize=1', (route) =>
+      failComplaints
+        ? route.fulfill({
+            status: 500,
+            contentType: 'application/json',
+            body: JSON.stringify({ code: 'INTERNAL_ERROR', message: 'Lỗi phản ánh thử nghiệm.' }),
+          })
+        : route.continue(),
+    );
+
+    await page.goto('/quan-tri');
+    const summary = page.getByRole('list', { name: 'Tóm tắt công việc' });
+    const complaintTile = summary.getByRole('listitem').filter({ hasText: 'Phản ánh mở' });
+    await expect(complaintTile).toContainText('Không tải được', { timeout: 15_000 });
+    await expect(complaintTile).toContainText('–');
+
+    const adminTodoPanel = page.getByRole('region', { name: 'Việc cần xử lý' });
+    // Các thẻ và mục lâu nhất của nguồn khỏe vẫn hiện, không bị ErrorState che mất toàn bộ vùng
+    await expect(summary.getByRole('listitem').filter({ hasText: 'Trễ hạn' })).toContainText(/\d+/);
+    const healthyItemsCount = await adminTodoPanel.locator('ul li').count();
+    expect(healthyItemsCount).toBeGreaterThan(0);
+
+    const beforeRetryCount = adminRequests.length;
+    failComplaints = false;
+    await adminTodoPanel.getByRole('button', { name: 'Thử lại' }).click();
+    await expect(complaintTile).not.toContainText('Không tải được');
+    await expect(complaintTile).toContainText(/\d+/);
+
+    const retryCalls = adminRequests.slice(beforeRetryCount);
+    expect(retryCalls).toContain('/api/admin/complaints?status=open&pageSize=1');
+    expect(retryCalls).not.toContain('/api/admin/artisans?status=pending&pageSize=1');
+    expect(retryCalls).not.toContain('/api/admin/quotation-requests?coordination=1&pageSize=1');
+    expect(retryCalls).not.toContain('/api/orders?late=1&pageSize=1');
+    await maybeShot(page, 'admin-overview');
+
+    // Mục lâu nhất trên tổng quan BQL khớp mục đầu tiên trên từng danh sách đích
+    const overviewTargets = await adminTodoPanel
+      .locator('ul li a')
+      .evaluateAll((els) =>
+        els.map((el) => ({ href: el.getAttribute('href')!, text: el.textContent ?? '' })),
+      );
+    expect(overviewTargets.length).toBeGreaterThan(0);
+    const listMap: Array<[RegExp, string, string]> = [
+      [
+        /^\/quan-tri\/duyet-nha-vuon\//,
+        '/quan-tri/duyet-nha-vuon?trang-thai=pending',
+        'a[href^="/quan-tri/duyet-nha-vuon/"]',
+      ],
+      [/^\/quan-tri\/dieu-phoi\//, '/quan-tri/dieu-phoi', 'a[href^="/quan-tri/dieu-phoi/"]'],
+    ];
+    for (const [pattern, dest, itemSelector] of listMap) {
+      const head = overviewTargets.find((t) => pattern.test(t.href));
+      if (!head) continue;
+      await page.goto(dest);
+      await expect(page.locator(itemSelector).first()).toHaveAttribute('href', head.href);
+    }
+    const lateHead = overviewTargets.find((t) => /^\/quan-tri\/don-hang\//.test(t.href));
+    if (lateHead) {
+      await page.goto('/quan-tri/don-hang?tre-han=1');
+      await expect(page.locator('a[href^="/quan-tri/don-hang/"]').first()).toHaveAttribute(
+        'href',
+        lateHead.href,
+      );
+    }
+
+    // 2. Khách mua riêng biệt: giảm request dư trên /don-hang, dedupe giữa nav và tiles, thao tác ghi làm mới cả huy hiệu lẫn tổng quan
+    const tag = unique();
+    const freshEmail = `ws-${tag}@test.example`;
+    const buyerCtx = await browser.newContext({ viewport: test.info().project.use.viewport });
+    const buyerPage = await buyerCtx.newPage();
+    const buyerErrors = trackErrors(buyerPage);
+    try {
+      expect(
+        (
+          await buyerPage.request.post('/api/auth/register', {
+            headers: { 'X-vCraft-Request': '1' },
+            data: {
+              email: freshEmail,
+              password: 'Matkhau123',
+              fullName: `Khách Workspace ${tag}`,
+              phone: '0987654321',
+            },
+          })
+        ).status(),
+      ).toBe(201);
+      const buyerSession = await buyerPage.request.post('/api/auth/login', {
+        headers: { 'X-vCraft-Request': '1' },
+        data: { email: freshEmail, password: 'Matkhau123' },
+      });
+      expect(buyerSession.status()).toBe(200);
+
+      const buyerCalls: string[] = [];
+      buyerPage.on('request', (req) => {
+        const u = new URL(req.url());
+        if (u.pathname.startsWith('/api/')) buyerCalls.push(u.pathname + u.search);
+      });
+
+      // Mở /don-hang: chỉ có nav badges, KHÔNG gọi /api/orders?status=in_production&pageSize=1
+      const [turnResponse, lateResponse] = await Promise.all([
+        buyerPage.waitForResponse('**/api/quotation-requests?turn=1&pageSize=1'),
+        buyerPage.waitForResponse('**/api/orders?late=1&pageSize=1'),
+        buyerPage.goto('/don-hang'),
+      ]);
+      expect(turnResponse.status()).toBe(200);
+      expect(lateResponse.status()).toBe(200);
+      await expect(
+        buyerPage.getByRole('heading', { level: 1, name: 'Đơn hàng của tôi' }),
+      ).toBeVisible();
+      expect(
+        buyerCalls.filter((c) => c === '/api/orders?status=in_production&pageSize=1'),
+      ).toHaveLength(0);
+      expect(
+        buyerCalls.filter((c) => c === '/api/quotation-requests?turn=1&pageSize=1'),
+      ).toHaveLength(1);
+      expect(buyerCalls.filter((c) => c === '/api/orders?late=1&pageSize=1')).toHaveLength(1);
+
+      // Tạo 1 bản nháp -> reload /yeu-cau-bao-gia (chỉ 1 request mỗi metric dù cả nav và tổng quan cùng dùng)
+      const cats = (await (await buyerPage.request.get('/api/categories')).json()) as {
+        id: string;
+        slug: string;
+      }[];
+      const hoaCucId = cats.find((c) => c.slug === 'hoa-cuc')!.id;
+      const draftRes = await buyerPage.request.post('/api/quotation-requests', {
+        headers: { 'X-vCraft-Request': '1' },
+        data: {
+          categoryId: hoaCucId,
+          title: `Yêu cầu thử badge ${tag}`,
+          specification: 'Hoa cúc vàng cắt cành thử làm mới huy hiệu và tổng quan.',
+          quantity: 100,
+          unit: 'canh',
+          neededOn: vnDay(15),
+          receiveMethod: 'pickup',
+          scope: 'general',
+          contactName: 'Khách Workspace',
+          contactPhone: '0987654321',
+          contactEmail: freshEmail,
+        },
+      });
+      expect(draftRes.status()).toBe(201);
+      const draftId = (await draftRes.json()).id as string;
+      expect(
+        (
+          await buyerPage.request.post(`/api/quotation-requests/${draftId}/send`, {
+            headers: { 'X-vCraft-Request': '1' },
+          })
+        ).status(),
+      ).toBe(200);
+
+      // Mở chi tiết và hủy bằng nút Command để dùng useWrite -> invalidateWorkspaceQueries
+      // Trước hết gửi một chào giá thật để yêu cầu thành 'bidding' (Đến lượt bạn = 1)
+      const growerCtx = await browser.newContext();
+      const growerPage = await growerCtx.newPage();
+      try {
+        await login(growerPage, artisanEmail);
+        expect(
+          (
+            await growerPage.request.put(`/api/my/invitations/${draftId}/bid`, {
+              headers: { 'X-vCraft-Request': '1' },
+              data: {
+                unitPrice: 3500,
+                quantity: 100,
+                deliverableOn: vnDay(10),
+                validUntil: vnDay(12),
+              },
+            })
+          ).status(),
+        ).toBe(200);
+      } finally {
+        await growerCtx.close();
+      }
+
+      buyerCalls.length = 0;
+      await buyerPage.goto('/yeu-cau-bao-gia');
+      const buyerNav = buyerPage.getByRole('navigation', { name: 'Không gian làm việc' });
+      const turnTile = buyerPage
+        .getByRole('list', { name: 'Tóm tắt công việc' })
+        .getByRole('listitem')
+        .filter({ hasText: 'Đến lượt bạn' });
+      await expect(turnTile).toContainText('1');
+      await expect(
+        buyerNav.getByRole('link', { name: /Yêu cầu báo giá 1 mục cần xử lý/ }),
+      ).toBeVisible();
+      expect(
+        buyerCalls.filter((c) => c === '/api/quotation-requests?turn=1&pageSize=1'),
+      ).toHaveLength(1);
+      expect(
+        buyerCalls.filter((c) => c === '/api/orders?status=in_production&pageSize=1'),
+      ).toHaveLength(1);
+
+      // Hủy yêu cầu trên giao diện: làm mới cả huy hiệu nav lẫn thẻ tổng quan về 0
+      await buyerPage.goto(`/yeu-cau-bao-gia/${draftId}`);
+      await buyerPage.getByRole('button', { name: 'Hủy yêu cầu' }).click();
+      await buyerPage.getByRole('dialog').getByRole('button', { name: 'Hủy yêu cầu' }).click();
+      await expect(buyerPage.locator('main')).toContainText('Đã hủy');
+      await expect(buyerNav.getByRole('link', { name: 'Yêu cầu báo giá', exact: true })).toHaveText(
+        'Yêu cầu báo giá',
+      );
+      await buyerNav.getByRole('link', { name: 'Yêu cầu báo giá', exact: true }).click();
+      await expect(turnTile).toContainText('0');
+      expect(buyerErrors).toEqual([]);
+    } finally {
+      await buyerCtx.close();
+    }
+
+    // 3. Nhà vườn: /api/my/work chỉ gọi 1 lần cho cả nav, 4 thẻ và bảng Việc cần làm
+    await page.context().clearCookies();
+    const artisanCalls: string[] = [];
+    page.on('request', (req) => {
+      const u = new URL(req.url());
+      if (u.pathname === '/api/my/work') artisanCalls.push(u.pathname);
+    });
+    const [workResponse] = await Promise.all([
+      page.waitForResponse('**/api/my/work'),
+      login(page, artisanEmail),
+    ]);
+    expect(workResponse.status()).toBe(200);
+    await expect(page).toHaveURL('/quan-ly');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan nhà vườn' })).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
+    ).toHaveCount(4);
+    expect(artisanCalls).toHaveLength(1);
+    await maybeShot(page, 'artisan-overview');
+
+    await noHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('Định giá 2.400.000.000 đ và thông báo giao thiếu 400/1.000 cành khớp chi tiết đơn trên UI', async ({
+    browser,
+    page,
+  }) => {
+    const errors = trackErrors(page);
+    const tag = unique();
+    const freshEmail = `ord-${tag}@test.example`;
+    const headers = { 'X-vCraft-Request': '1' };
+
+    expect(
+      (
+        await page.request.post('/api/auth/register', {
+          headers,
+          data: {
+            email: freshEmail,
+            password: 'Matkhau123',
+            fullName: `Khách Đơn Lớn ${tag}`,
+            phone: '0987654321',
+          },
+        })
+      ).status(),
+    ).toBe(201);
+    await login(page, freshEmail, 'Matkhau123');
+
+    const cats = (await (await page.request.get('/api/categories')).json()) as {
+      id: string;
+      slug: string;
+    }[];
+    const hoaCucId = cats.find((c) => c.slug === 'hoa-cuc')!.id;
+
+    const growerCtx = await browser.newContext();
+    const growerPage = await growerCtx.newPage();
+    try {
+      await login(growerPage, artisanEmail);
+      const artisanSlug = (
+        (await (await growerPage.request.get('/api/artisans/me')).json()) as { slug: string }
+      ).slug;
+
+      // Tạo yêu cầu chỉ định 30.000 bó cho nhà vườn, giá chào 80.000 đ/bó = 2.400.000.000 đ
+      const bigReqRes = await page.request.post('/api/quotation-requests', {
+        headers,
+        data: {
+          categoryId: hoaCucId,
+          title: `Đơn sỉ 2,4 tỷ ${tag}`,
+          specification: 'Hoa cúc vàng bó lớn 30.000 bó cho sự kiện lớn.',
+          quantity: 30_000,
+          unit: 'bo',
+          neededOn: vnDay(20),
+          receiveMethod: 'pickup',
+          scope: 'targeted',
+          targetArtisanSlug: artisanSlug,
+          contactName: 'Khách Đơn Lớn',
+          contactPhone: '0987654321',
+          contactEmail: freshEmail,
+        },
+      });
+      expect(bigReqRes.status()).toBe(201);
+      const bigReqId = (await bigReqRes.json()).id as string;
+      expect(
+        (await page.request.post(`/api/quotation-requests/${bigReqId}/send`, { headers })).status(),
+      ).toBe(200);
+
+      // Tạo yêu cầu chỉ định 1.000 cành cho kiểm tra giao thiếu 400/1.000 cành
+      const shortReqRes = await page.request.post('/api/quotation-requests', {
+        headers,
+        data: {
+          categoryId: hoaCucId,
+          title: `Đơn giao thiếu ${tag}`,
+          specification: 'Hoa cúc vàng cắt cành kiểm tra thông báo giao thiếu 400/1.000.',
+          quantity: 1000,
+          unit: 'canh',
+          neededOn: vnDay(20),
+          receiveMethod: 'pickup',
+          scope: 'targeted',
+          targetArtisanSlug: artisanSlug,
+          contactName: 'Khách Đơn Lớn',
+          contactPhone: '0987654321',
+          contactEmail: freshEmail,
+        },
+      });
+      expect(shortReqRes.status()).toBe(201);
+      const shortReqId = (await shortReqRes.json()).id as string;
+      expect(
+        (
+          await page.request.post(`/api/quotation-requests/${shortReqId}/send`, { headers })
+        ).status(),
+      ).toBe(200);
+
+      expect(
+        (
+          await growerPage.request.put(`/api/my/invitations/${bigReqId}/bid`, {
+            headers,
+            data: {
+              unitPrice: 80_000,
+              quantity: 30_000,
+              deliverableOn: vnDay(10),
+              validUntil: vnDay(15),
+            },
+          })
+        ).status(),
+      ).toBe(200);
+      expect(
+        (
+          await growerPage.request.put(`/api/my/invitations/${shortReqId}/bid`, {
+            headers,
+            data: {
+              unitPrice: 4000,
+              quantity: 1000,
+              deliverableOn: vnDay(10),
+              validUntil: vnDay(15),
+            },
+          })
+        ).status(),
+      ).toBe(200);
+
+      // Chấp nhận trực tiếp đơn 2,4 tỷ qua UI của khách mua
+      await page.goto(`/yeu-cau-bao-gia/${bigReqId}`);
+      await expect(page.locator('main')).toContainText('2.400.000.000');
+      await page.getByRole('button', { name: 'Chấp nhận chào giá' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Chấp nhận chào giá' }).click();
+      await expect(page).toHaveURL(/\/don-hang\/[0-9a-f-]+$/);
+      await expect(page.locator('main')).toContainText('2.400.000.000');
+      await noHorizontalOverflow(page);
+      await maybeShot(page, 'order-2400m');
+
+      // Chấp nhận và giao thiếu 400/1.000 cành cho đơn thứ hai
+      const shortDetail = (await (
+        await page.request.get(`/api/quotation-requests/${shortReqId}`)
+      ).json()) as {
+        bids: { id: string; version: number }[];
+      };
+      const shortAccept = await page.request.post(
+        `/api/quotation-requests/${shortReqId}/accept-bid`,
+        {
+          headers,
+          data: { bidId: shortDetail.bids[0]!.id, bidVersion: shortDetail.bids[0]!.version },
+        },
+      );
+      expect(shortAccept.status()).toBe(200);
+      const shortOrder = (await shortAccept.json()) as {
+        id: string;
+        allocations: { id: string }[];
+      };
+      const allocId = shortOrder.allocations[0]!.id;
+      expect(
+        (await growerPage.request.post(`/api/allocations/${allocId}/start`, { headers })).status(),
+      ).toBe(200);
+      expect(
+        (
+          await growerPage.request.post(`/api/allocations/${allocId}/deliver`, {
+            headers,
+            data: {
+              deliveredOn: vnDay(0),
+              deliveredQty: 600,
+              shortfallReason: 'Mưa dập 400 cành ngoài ruộng.',
+            },
+          })
+        ).status(),
+      ).toBe(200);
+
+      await page.goto('/thong-bao');
+      const noticeLink = page
+        .locator(`a[href="/don-hang/${shortOrder.id}"]`)
+        .filter({ hasText: /^Đơn hàng / })
+        .first();
+      await expect(noticeLink).toBeVisible();
+      await expect(noticeLink).toContainText('thiếu 400 cành');
+      await expect(noticeLink).not.toContainText('đã giao đủ');
+      await expect(page.locator('li', { has: noticeLink }).first()).toContainText(
+        'Đã giao 600/1.000 cành, thiếu 400 cành',
+      );
+      await maybeShot(page, 'notif-shortfall');
+      await noticeLink.click();
+      await expect(page).toHaveURL(`/don-hang/${shortOrder.id}`);
+      await expect(page.locator('main')).toContainText('600/1.000 cành');
+      await expect(page.locator('main')).toContainText('400 cành');
+      await noHorizontalOverflow(page);
+    } finally {
+      await growerCtx.close();
+    }
 
     expect(errors).toEqual([]);
   });

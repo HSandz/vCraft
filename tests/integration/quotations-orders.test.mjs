@@ -11,6 +11,7 @@ import {
 } from '../../apps/api/dist/modules/quotations/quotation.entities.js';
 import { OrdersService } from '../../apps/api/dist/modules/orders/orders.service.js';
 import { HistoryService, StatusHistory } from '../../apps/api/dist/common/history.js';
+import { Notification } from '../../apps/api/dist/modules/notifications/notification.entity.js';
 
 /** BUY-02, QUO-01/02/03, ORD-01, OVR-02: luồng báo giá, phương án, đơn nhiều hộ và xử lý đồng thời. */
 describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () => {
@@ -1222,5 +1223,259 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     expect(
       (await ctx.database.getRepository(QuotationRequest).findOneByOrFail({ id: other.id })).status,
     ).toBe('cancelled');
+  });
+
+  it('kết quả giao đơn hàng: giao đủ, giao thiếu 400/1.000 cành, hủy một phần và thao tác lặp khớp chi tiết và thông báo', async () => {
+    const today = day(ctx.clock, 0);
+    const noticeRepo = ctx.database.getRepository(Notification);
+    const historyRepo = ctx.database.getRepository(StatusHistory);
+
+    // 1. Giao đủ 1.000/1.000 cành
+    const fullReq = await openRequest(x, {
+      scope: 'targeted',
+      targetArtisanSlug: A.slug,
+      quantity: 1000,
+    });
+    await bid(A, fullReq.id, { quantity: 1000 });
+    const fullBid = (await bidIds(fullReq.id)).A;
+    const fullOrder = (
+      await x.client.post(`/api/quotation-requests/${fullReq.id}/accept-bid`, {
+        bidId: fullBid.id,
+        bidVersion: fullBid.version,
+      })
+    ).body;
+    await A.client.post(`/api/allocations/${fullOrder.allocations[0].id}/start`);
+    await A.client.post(`/api/allocations/${fullOrder.allocations[0].id}/deliver`, {
+      deliveredOn: today,
+      deliveredQty: 1000,
+    });
+    const fullDetail = (await x.client.get(`/api/orders/${fullOrder.id}`)).body;
+    expect(fullDetail).toMatchObject({ status: 'delivered', deliveredQty: 1000, missingQty: 0 });
+    const fullNotices = await noticeRepo.findBy({
+      accountId: x.id,
+      type: 'order.delivered',
+      link: `/don-hang/${fullOrder.id}`,
+    });
+    expect(fullNotices).toHaveLength(1);
+    expect(fullNotices[0].title).toContain('đã giao đủ');
+    expect(fullNotices[0].body).toContain('1.000/1.000 cành');
+
+    // 2. Giao thiếu 400/1.000 cành (giao 600): thông báo phải khớp chi tiết đơn, không nói "đã giao đủ"
+    const shortReq = await openRequest(x, {
+      scope: 'targeted',
+      targetArtisanSlug: B.slug,
+      quantity: 1000,
+    });
+    await bid(B, shortReq.id, { quantity: 1000 });
+    const shortBid = (await bidIds(shortReq.id)).B;
+    const shortOrder = (
+      await x.client.post(`/api/quotation-requests/${shortReq.id}/accept-bid`, {
+        bidId: shortBid.id,
+        bidVersion: shortBid.version,
+      })
+    ).body;
+    await B.client.post(`/api/allocations/${shortOrder.allocations[0].id}/start`);
+    const [d1, d2] = await Promise.all([
+      B.client.post(`/api/allocations/${shortOrder.allocations[0].id}/deliver`, {
+        deliveredOn: today,
+        deliveredQty: 600,
+        shortfallReason: 'Mưa lớn làm rụng nụ 400 cành.',
+      }),
+      B.client.post(`/api/allocations/${shortOrder.allocations[0].id}/deliver`, {
+        deliveredOn: today,
+        deliveredQty: 600,
+        shortfallReason: 'Mưa lớn làm rụng nụ 400 cành.',
+      }),
+    ]);
+    expect([d1.status, d2.status].sort()).toEqual([200, 409]);
+    const shortDetail = (await x.client.get(`/api/orders/${shortOrder.id}`)).body;
+    expect(shortDetail).toMatchObject({
+      status: 'delivered',
+      orderQuantity: 1000,
+      deliveredQty: 600,
+      missingQty: 400,
+    });
+    const shortNotices = await noticeRepo.findBy({
+      accountId: x.id,
+      type: 'order.delivered',
+      link: `/don-hang/${shortOrder.id}`,
+    });
+    expect(shortNotices).toHaveLength(1);
+    expect(shortNotices[0].title).not.toContain('đã giao đủ');
+    expect(shortNotices[0].title).toContain('thiếu 400 cành');
+    expect(shortNotices[0].body).toBe('Đã giao 600/1.000 cành, thiếu 400 cành.');
+    expect(
+      await historyRepo.countBy({
+        entityType: 'request',
+        entityId: shortReq.id,
+        toStatus: 'delivered',
+      }),
+    ).toBe(1);
+
+    // 3. Hủy một phần 400/1.000 cành sau khi phần 600 đã giao (QĐ-21): hủy lặp/đồng thời chỉ tạo 1 Delivered
+    const partialCancelReq = await openRequest(x, { quantity: 1000 });
+    await bid(A, partialCancelReq.id, { quantity: 600 });
+    await bid(B, partialCancelReq.id, { quantity: 400 });
+    await x.client.post(`/api/quotation-requests/${partialCancelReq.id}/request-coordination`);
+    const pIds = await bidIds(partialCancelReq.id);
+    const pPlan = await admin.post(`/api/admin/quotation-requests/${partialCancelReq.id}/plans`, {
+      lines: [
+        { bidId: pIds.A.id, quantity: 600 },
+        { bidId: pIds.B.id, quantity: 400 },
+      ],
+    });
+    const pSent = await admin.post(`/api/admin/plans/${pPlan.body.id}/send`, {
+      version: pPlan.body.version,
+    });
+    const pOrder = (
+      await x.client.post(`/api/quotation-requests/${partialCancelReq.id}/accept-plan`, {
+        planId: pSent.body.id,
+        planVersion: pSent.body.version,
+      })
+    ).body;
+    const partA = pOrder.allocations.find((a) => a.artisan.slug === A.slug);
+    const partB = pOrder.allocations.find((a) => a.artisan.slug === B.slug);
+    await A.client.post(`/api/allocations/${partA.id}/start`);
+    await A.client.post(`/api/allocations/${partA.id}/deliver`, {
+      deliveredOn: today,
+      deliveredQty: 600,
+    });
+    const [c1, c2] = await Promise.all([
+      admin.post(`/api/admin/allocations/${partB.id}/cancel`, {
+        reason: 'Vườn B hỏng giàn hoa, không giao được 400 cành.',
+      }),
+      admin.post(`/api/admin/allocations/${partB.id}/cancel`, {
+        reason: 'Vườn B hỏng giàn hoa, không giao được 400 cành.',
+      }),
+    ]);
+    expect([c1.status, c2.status].sort()).toEqual([200, 409]);
+    const pDetail = (await x.client.get(`/api/orders/${pOrder.id}`)).body;
+    expect(pDetail).toMatchObject({
+      status: 'delivered',
+      orderQuantity: 1000,
+      deliveredQty: 600,
+      missingQty: 400,
+      cancelledParts: 1,
+    });
+    const pNotices = await noticeRepo.findBy({
+      accountId: x.id,
+      type: 'order.delivered',
+      link: `/don-hang/${pOrder.id}`,
+    });
+    expect(pNotices).toHaveLength(1);
+    expect(pNotices[0].title).not.toContain('đã giao đủ');
+    expect(pNotices[0].title).toContain('thiếu 400 cành');
+    expect(pNotices[0].body).toBe('Đã giao 600/1.000 cành, thiếu 400 cành.');
+    expect(
+      await historyRepo.countBy({
+        entityType: 'request',
+        entityId: partialCancelReq.id,
+        toStatus: 'delivered',
+      }),
+    ).toBe(1);
+  });
+
+  it('liên kết thông báo phân tách đúng tuyến của khách mua và nhà vườn ở mọi chuyển tiếp', async () => {
+    const noticeRepo = ctx.database.getRepository(Notification);
+    const today = day(ctx.clock, 0);
+    const aAccountId = (await A.client.get('/api/auth/me')).body.user.id;
+    const bAccountId = (await B.client.get('/api/auth/me')).body.user.id;
+    const cAccountId = (await C.client.get('/api/auth/me')).body.user.id;
+
+    const cancelReq = await openRequest(x, { quantity: 500, title: 'Đơn hủy kiểm tra liên kết' });
+    await bid(A, cancelReq.id, { quantity: 500 });
+    expect((await x.client.post(`/api/quotation-requests/${cancelReq.id}/cancel`, {})).status).toBe(
+      200,
+    );
+    const aCancelNotes = await noticeRepo.findBy({
+      accountId: aAccountId,
+      type: 'request.cancelled',
+      link: `/quan-ly/yeu-cau-nhan-duoc/${cancelReq.id}`,
+    });
+    expect(aCancelNotes.length).toBeGreaterThanOrEqual(1);
+    const xCancelNotes = await noticeRepo.findBy({
+      accountId: x.id,
+      type: 'request.cancelled',
+      link: `/yeu-cau-bao-gia/${cancelReq.id}`,
+    });
+    expect(xCancelNotes.length).toBeGreaterThanOrEqual(1);
+
+    const req = await openRequest(x, { quantity: 500, title: 'Đơn hai phần kiểm tra liên kết' });
+    await bid(A, req.id, { quantity: 300 });
+    await bid(B, req.id, { quantity: 300 });
+    await bid(C, req.id, { quantity: 200 });
+    await x.client.post(`/api/quotation-requests/${req.id}/request-coordination`);
+    const ids = await bidIds(req.id);
+    const plan = await admin.post(`/api/admin/quotation-requests/${req.id}/plans`, {
+      lines: [
+        { bidId: ids.A.id, quantity: 300 },
+        { bidId: ids.B.id, quantity: 200 },
+      ],
+    });
+    const sent = await admin.post(`/api/admin/plans/${plan.body.id}/send`, {
+      version: plan.body.version,
+    });
+    const order = (
+      await x.client.post(`/api/quotation-requests/${req.id}/accept-plan`, {
+        planId: sent.body.id,
+        planVersion: sent.body.version,
+      })
+    ).body;
+    const partA = order.allocations.find((item) => item.artisan.slug === A.slug);
+    const partB = order.allocations.find((item) => item.artisan.slug === B.slug);
+
+    expect(
+      await noticeRepo.countBy({
+        accountId: aAccountId,
+        type: 'bid.chosen',
+        link: `/quan-ly/phan-viec/${order.id}`,
+      }),
+    ).toBe(1);
+    expect(
+      await noticeRepo.countBy({
+        accountId: cAccountId,
+        type: 'bid.not_chosen',
+        link: `/quan-ly/yeu-cau-nhan-duoc/${req.id}`,
+      }),
+    ).toBe(1);
+
+    await A.client.post(`/api/allocations/${partA.id}/start`);
+    expect(
+      await noticeRepo.countBy({
+        accountId: x.id,
+        type: 'allocation.started',
+        link: `/don-hang/${order.id}`,
+      }),
+    ).toBe(1);
+
+    await A.client.post(`/api/allocations/${partA.id}/deliver`, {
+      deliveredOn: today,
+      deliveredQty: 300,
+    });
+    expect(
+      await noticeRepo.countBy({
+        accountId: x.id,
+        type: 'allocation.delivered',
+        link: `/don-hang/${order.id}`,
+      }),
+    ).toBe(1);
+
+    await admin.post(`/api/admin/allocations/${partB.id}/cancel`, {
+      reason: 'Kiểm tra liên kết hủy phần việc.',
+    });
+    expect(
+      await noticeRepo.countBy({
+        accountId: x.id,
+        type: 'allocation.cancelled',
+        link: `/don-hang/${order.id}`,
+      }),
+    ).toBe(1);
+    expect(
+      await noticeRepo.countBy({
+        accountId: bAccountId,
+        type: 'allocation.cancelled',
+        link: `/quan-ly/phan-viec/${order.id}`,
+      }),
+    ).toBe(1);
   });
 });

@@ -132,6 +132,12 @@ function FilterSearch({
   );
 }
 
+const sortLabels: Record<string, string> = {
+  newest: 'Mới nhất',
+  price_asc: 'Giá tăng dần',
+  price_desc: 'Giá giảm dần',
+};
+
 export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
   const { params, update, setParams } = useFilters();
   const [sheet, setSheet] = useState(false);
@@ -142,61 +148,74 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const gardens = useQuery({
     queryKey: ['artisan-options'],
-    queryFn: () => apiFetch<Page<{ slug: string; name: string }>>('/api/artisans?pageSize=48'),
+    queryFn: async () => {
+      const items: { slug: string; name: string }[] = [];
+      for (let current = 1; current <= 10; current += 1) {
+        const result = await apiFetch<Page<{ slug: string; name: string }>>(
+          `/api/artisans?pageSize=48&page=${current}`,
+        );
+        items.push(...result.items);
+        if (items.length >= result.total || !result.items.length) break;
+      }
+      return { items };
+    },
     enabled: !artisan,
   });
   const sort = params.get('sap-xep') ?? 'newest';
   const form = params.get('dang') ?? '';
-  const count = artisan
-    ? Number(Boolean(category))
-    : [grower, form, sort !== 'newest'].filter(Boolean).length;
+  const count = artisan ? 0 : [grower, form, sort !== 'newest'].filter(Boolean).length;
+  const activeFilters = artisan
+    ? []
+    : [
+        form
+          ? {
+              key: 'dang',
+              label: `Dạng: ${forms.find((item) => item.value === form)?.label ?? form}`,
+            }
+          : null,
+        grower
+          ? {
+              key: 'nha-vuon',
+              label: `Nhà vườn: ${gardens.data?.items.find((item) => item.slug === grower)?.name ?? grower}`,
+            }
+          : null,
+        sort !== 'newest'
+          ? { key: 'sap-xep', label: `Sắp xếp: ${sortLabels[sort] ?? sort}` }
+          : null,
+      ].filter((item): item is { key: string; label: string } => item !== null);
   return (
-    <div className={styles.filters}>
-      <FilterSearch label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'} value={query} submit={search} />
-      <Button
-        type="button"
-        tone="secondary"
-        className={styles.filterButton}
-        aria-haspopup="dialog"
-        onClick={() => setSheet(true)}
-      >
-        <Icon name="filter" />
-        Lọc{count > 0 && ` (${count})`}
-      </Button>
-      <div className={styles.categoryChips} role="group" aria-label="Loại hoa">
-        <Chip selected={!category} onClick={() => update('phan-loai', '')}>
-          Tất cả loại hoa
-        </Chip>
-        {categories.data?.map((item) => (
-          <Chip
-            key={item.slug}
-            selected={category === item.slug}
-            onClick={() => update('phan-loai', item.slug)}
+    <>
+      <div className={artisan ? `${styles.filters} ${styles.filtersNoSheet}` : styles.filters}>
+        <FilterSearch label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'} value={query} submit={search} />
+        {!artisan && (
+          <Button
+            type="button"
+            tone="secondary"
+            className={styles.filterButton}
+            aria-haspopup="dialog"
+            onClick={() => setSheet(true)}
           >
-            {item.name}
+            <Icon name="filter" />
+            Lọc{count > 0 && ` (${count})`}
+          </Button>
+        )}
+        <div className={styles.categoryChips} role="group" aria-label="Loại hoa">
+          <Chip selected={!category} onClick={() => update('phan-loai', '')}>
+            Tất cả loại hoa
           </Chip>
-        ))}
-      </div>
-      <Sheet open={sheet} title="Bộ lọc" onClose={() => setSheet(false)}>
-        <div className={styles.filterFields}>
-          {artisan ? (
-            <Field name="loai-hoa-loc" label="Loại hoa chính">
-              <Select
-                id="loai-hoa-loc"
-                name="phan-loai"
-                value={category}
-                onChange={(event) => update('phan-loai', event.target.value)}
-              >
-                <option value="">Tất cả loại hoa</option>
-                {categories.data?.map((item) => (
-                  <option key={item.slug} value={item.slug}>
-                    {item.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          ) : (
-            <>
+          {categories.data?.map((item) => (
+            <Chip
+              key={item.slug}
+              selected={category === item.slug}
+              onClick={() => update('phan-loai', item.slug)}
+            >
+              {item.name}
+            </Chip>
+          ))}
+        </div>
+        {!artisan && (
+          <Sheet open={sheet} title="Bộ lọc" onClose={() => setSheet(false)}>
+            <div className={styles.filterFields}>
               <Segmented
                 label="Dạng hoa"
                 options={forms}
@@ -230,29 +249,52 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
                   ))}
                 </Select>
               </Field>
-            </>
-          )}
-          <div className={styles.filterFooter}>
-            <Button
+              <div className={styles.filterFooter}>
+                <Button
+                  type="button"
+                  tone="quiet"
+                  onClick={() => setParams({}, { preventScrollReset: true })}
+                >
+                  Xóa bộ lọc
+                </Button>
+                <Button type="button" onClick={() => setSheet(false)}>
+                  Xem kết quả
+                </Button>
+              </div>
+            </div>
+          </Sheet>
+        )}
+        {categories.isError && (
+          <ErrorState error={categories.error} retry={() => void categories.refetch()} />
+        )}
+        {gardens.isError && !artisan && (
+          <ErrorState error={gardens.error} retry={() => void gardens.refetch()} />
+        )}
+      </div>
+      {activeFilters.length > 0 && (
+        <div className={styles.activeFilters} aria-label="Bộ lọc đang áp dụng">
+          {activeFilters.map((item) => (
+            <button
+              key={item.key}
               type="button"
-              tone="quiet"
-              onClick={() => setParams({}, { preventScrollReset: true })}
+              className={styles.activeChip}
+              onClick={() => update(item.key, '')}
+              aria-label={`Bỏ ${item.label}`}
             >
-              Xóa bộ lọc
-            </Button>
-            <Button type="button" onClick={() => setSheet(false)}>
-              Xem kết quả
-            </Button>
-          </div>
+              <span>{item.label}</span>
+              <span aria-hidden="true">×</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className={styles.clearFilters}
+            onClick={() => setParams({}, { preventScrollReset: true })}
+          >
+            Xóa bộ lọc
+          </button>
         </div>
-      </Sheet>
-      {categories.isError && (
-        <ErrorState error={categories.error} retry={() => void categories.refetch()} />
       )}
-      {gardens.isError && !artisan && (
-        <ErrorState error={gardens.error} retry={() => void gardens.refetch()} />
-      )}
-    </div>
+    </>
   );
 }
 export function Updated({ value }: { value: string }) {
