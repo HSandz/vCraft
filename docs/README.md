@@ -9,6 +9,7 @@ Repo có SRS 1.1, stack và khung môi trường chạy được; backend và gi
 | Đề nói gì, ghi chú bổ sung gì | [Đề gốc](assignment/original.md), [ghi chú](assignment/notes.md) |
 | Phải làm gì và nghiệm thu thế nào (danh mục mã yêu cầu) | [Yêu cầu](requirements.md) |
 | Đặc tả chi tiết cho làng hoa Tây Tựu: vai trò, quyền, luồng, trạng thái, quy tắc, ngoại lệ, tiêu chí nghiệm thu; quyết định đã chốt, giả định nghiệp vụ và điểm cần xác nhận | [SRS](srs.md) |
+| Đặc tả sản phẩm thương mại đầy đủ (v2.0, tiếng Anh): mở rộng từ SRS v1.1 với thanh toán/ký quỹ, giỏ hàng & hộp mẫu, logistics/PoD, đánh giá xác thực, nhắn tin, khiếu nại 3 bên, đặt lịch tham quan và vận hành production | [SRS Thương mại 2.0 (English)](srs-commercial.md) |
 | Chấm điểm và chứng minh kết quả | [Tiêu chí](grading.md), [mức hoàn thành](coverage.md) |
 | Stack đã chọn, cách tổ chức và phân lớp, quy ước kỹ thuật (KT-…), điểm còn cần xác nhận | [Kiến trúc](architecture.md) |
 | Cài đặt, chạy, kiểm tra và đóng góp; thứ tự triển khai, luồng làm đầu tiên và cách kiểm chứng | [Hướng dẫn phát triển](development.md) |
