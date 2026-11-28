@@ -1,0 +1,168 @@
+import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
+import { Clock } from '../../common/clock.js';
+import { HistoryService } from '../../common/history.js';
+import { conflict, forbidden, notFound } from '../../common/http.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { ShipmentsService } from '../logistics/shipments.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { PaymentsService } from '../payments/payments.service.js';
+import type { QuotationRequest } from '../quotations/quotation.entities.js';
+import { RequestLocker } from '../quotations/request-locker.js';
+import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { lockBatchesOrdered, releaseBatchLinks } from './batch-capacity.js';
+import { Allocation, Order } from './order.entities.js';
+
+@Injectable()
+export class FulfillmentService {
+  constructor(
+    @InjectDataSource() private readonly database: DataSource,
+    private readonly clock: Clock,
+    private readonly locker: RequestLocker,
+    private readonly payments: PaymentsService,
+    private readonly shipments: ShipmentsService,
+    private readonly metrics: FarmMetricsService,
+    private readonly history: HistoryService,
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  async confirm(user: AuthUser, orderId: string, allocationId: string) {
+    return this.payments.withOrder(orderId, async (manager, order, request) => {
+      if (request.buyerId !== user.id) throw forbidden();
+      const part = await manager.findOneBy(Allocation, { id: allocationId, orderId });
+      if (!part) throw notFound('Không tìm thấy phần hàng.');
+      if (part.status !== 'confirmed')
+        await this.confirmLocked(manager, order, request, part, user.id);
+      return { id: part.id, status: part.status, orderStatus: order.status };
+    });
+  }
+
+  private async confirmLocked(
+    manager: EntityManager,
+    order: Order,
+    request: QuotationRequest,
+    part: Allocation,
+    actorId: string | null,
+  ) {
+    if (part.status !== 'delivered' || !part.inspectionEndsAt || !order.status)
+      throw conflict('Phần hàng chưa ở giai đoạn kiểm nhận.', 'INSPECTION_NOT_OPEN');
+    const [open] = await manager.query(
+      `SELECT id FROM disputes WHERE "allocationId" = $1 AND status IN ('awaiting_vendor_response','under_mediation','resolved') LIMIT 1`,
+      [part.id],
+    );
+    if (open) throw conflict('Ký quỹ đang bị đóng băng do khiếu nại.', 'ESCROW_FROZEN');
+    await this.settle(manager, order, request, part, 0n, actorId);
+  }
+
+  async settle(
+    manager: EntityManager,
+    order: Order,
+    request: QuotationRequest,
+    part: Allocation,
+    refund: bigint,
+    actorId: string | null,
+  ) {
+    await this.payments.escrow.release(manager, order, part, refund, actorId);
+    part.receivedAt = this.clock.now();
+    await this.shipments.allocationStatus(manager, part, 'confirmed', actorId);
+    await this.metrics.recalculateOperations(manager, part.artisanId);
+    await this.shipments.refreshOrder(manager, order, request, actorId);
+    await this.notifications.notify(
+      manager,
+      [request.buyerId, ...(await this.locker.accountIdsOf(manager, [part.artisanId]))],
+      {
+        type: 'allocation.confirmed',
+        title: `Đã hoàn tất kiểm nhận đơn ${request.code}`,
+        link: `/don-hang/${order.id}`,
+      },
+    );
+  }
+
+  refreshOrder(manager: EntityManager, order: Order, request: QuotationRequest, actorId?: string) {
+    return this.shipments.refreshOrder(manager, order, request, actorId);
+  }
+
+  async cancelUnfunded(
+    manager: EntityManager,
+    order: Order,
+    request: QuotationRequest,
+    reason: string,
+    user?: AuthUser,
+  ) {
+    if (order.status !== 'awaiting_deposit') throw conflict('Chỉ hủy được đơn đang chờ đặt cọc.');
+    const parts = await this.payments.activeAllocations(manager, order.id);
+    const partIds = parts.map((p) => p.id);
+    if (partIds.length) {
+      const batchIds = await manager.query<{ batchId: string }[]>(
+        'SELECT DISTINCT "batchId" FROM allocation_batches WHERE "allocationId" = ANY($1)',
+        [partIds],
+      );
+      await lockBatchesOrdered(
+        manager,
+        batchIds.map((b) => b.batchId),
+      );
+    }
+    for (const p of parts) {
+      await releaseBatchLinks(manager, p.id);
+      p.cancelReason = reason;
+      await this.shipments.allocationStatus(manager, p, 'cancelled', user?.id);
+    }
+    await this.payments.orderStatus(manager, order, 'cancelled', user?.id, reason);
+    await this.locker.end(manager, request, 'cancelled', {
+      reason,
+      actorId: user?.id,
+      cancelledBy: user?.role === 'buyer' ? 'buyer' : user ? 'admin' : undefined,
+    });
+    await this.history.record(manager, {
+      entityType: 'order_expiry',
+      entityId: order.id,
+      from: 'awaiting_deposit',
+      to: 'cancelled',
+      actorId: user?.id,
+      reason,
+    });
+  }
+
+  async cancelBuyer(user: AuthUser, orderId: string) {
+    return this.payments.withOrder(orderId, async (manager, order, request) => {
+      if (request.buyerId !== user.id) throw forbidden();
+      if (order.status !== 'cancelled')
+        await this.cancelUnfunded(manager, order, request, 'Khách mua hủy đơn chờ đặt cọc.', user);
+      return { status: order.status };
+    });
+  }
+
+  async sweep() {
+    const now = this.clock.now();
+    const expired = await this.database.query<{ id: string }[]>(
+      `SELECT id FROM orders WHERE status = 'awaiting_deposit' AND "depositDueAt" <= $1 ORDER BY "depositDueAt", id LIMIT 100`,
+      [now],
+    );
+    for (const { id } of expired) {
+      await this.payments.withOrder(id, async (manager, order, request) => {
+        if (order.status === 'awaiting_deposit' && order.depositDueAt! <= now) {
+          await this.cancelUnfunded(
+            manager,
+            order,
+            request,
+            'Quá 24 giờ chưa nhận được tiền đặt cọc.',
+          );
+        }
+      });
+    }
+    const inspections = await this.database.query<{ id: string; orderId: string }[]>(
+      `SELECT a.id, a."orderId" FROM allocations a WHERE a.status = 'delivered' AND a."inspectionEndsAt" <= $1
+        AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d."allocationId" = a.id AND d.status IN ('awaiting_vendor_response','under_mediation','resolved'))
+        ORDER BY a."inspectionEndsAt", a.id LIMIT 100`,
+      [now],
+    );
+    for (const { id, orderId } of inspections) {
+      await this.payments.withOrder(orderId, async (manager, order, request) => {
+        const part = await manager.findOneByOrFail(Allocation, { id });
+        if (part.status === 'delivered' && part.inspectionEndsAt && part.inspectionEndsAt <= now)
+          await this.confirmLocked(manager, order, request, part, null);
+      });
+    }
+  }
+}

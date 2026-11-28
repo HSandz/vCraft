@@ -1,3 +1,4 @@
+import { transactionRepository } from '../operations/idempotency.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -73,6 +74,8 @@ export class ComplaintsService {
       return await this.locker.run(order.requestId, async (manager, request) => {
         // Chủ sở hữu kiểm tra lại dưới khóa; người khác nhận 403 như mọi thao tác của đơn.
         if (request.buyerId !== buyer.id) throw forbidden();
+        if (order.status)
+          throw conflict('Đơn thương mại dùng khiếu nại theo phần hàng.', 'DISPUTE_REQUIRED');
         const current = await manager
           .getRepository(Allocation)
           .findOneByOrFail({ id: allocationId });
@@ -176,7 +179,7 @@ export class ComplaintsService {
   /** Phản ánh của các phần phân bổ cho chi tiết đơn của khách mua (đơn của mình) và BQL. */
   async byAllocation(allocationIds: string[]): Promise<Map<string, ComplaintView[]>> {
     const rows = allocationIds.length
-      ? await this.complaints.find({
+      ? await transactionRepository(this.complaints).find({
           where: { allocationId: In(allocationIds) },
           order: { createdAt: 'DESC' },
         })
@@ -191,7 +194,7 @@ export class ComplaintsService {
   /** Danh sách cho BQL: đang mở (cũ nhất trước) hoặc đã xử lý (mới đóng trước); mỗi dòng dẫn tới đơn. */
   async listAdmin(query: { status: 'open' | 'closed'; page: number; pageSize?: number }) {
     const pageSize = query.pageSize ?? PAGE_SIZE;
-    const qb = this.complaints
+    const qb = transactionRepository(this.complaints)
       .createQueryBuilder('c')
       .where('c.status = :status', { status: query.status });
     if (query.status === 'open') qb.orderBy('c.createdAt', 'ASC').addOrderBy('c.id', 'ASC');

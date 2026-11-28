@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { resetRfqLimit } from './helpers.mjs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   Client,
   adminClient,
@@ -48,6 +49,7 @@ describe('Gia hạn hạn nhận chào giá (QT-BG-20)', () => {
     ).map((n) => n.type);
   const warp = async (target) => {
     ctx.clock.set(target);
+    await ctx.sweep();
     for (const who of [x, y, A, B, C]) await who.client.login(who.email);
     await admin.login('quantri-test@vbloom.example', 'Admin12345');
   };
@@ -64,6 +66,8 @@ describe('Gia hạn hạn nhận chào giá (QT-BG-20)', () => {
     B = await makeArtisan(ctx, admin, { name: 'Vườn B' });
     C = await makeArtisan(ctx, admin, { name: 'Vườn C' });
   });
+  beforeEach(() => resetRfqLimit(ctx, x, y));
+
   afterAll(async () => ctx?.close());
 
   it('quyền: chỉ khách mua sở hữu; người khác, nhà vườn, BQL bị từ chối, chưa đăng nhập 401', async () => {

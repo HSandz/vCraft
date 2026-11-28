@@ -1,0 +1,581 @@
+import { codAllowed, groupBy } from './retail-rules.js';
+import { createHmac, randomBytes, randomInt } from 'node:crypto';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
+import { Clock } from '../../common/clock.js';
+import { HistoryService } from '../../common/history.js';
+import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
+import { APP_CONFIG } from '../../common/tokens.js';
+import type { AppConfig } from '../../config.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { open, safeEqual, seal } from '../auth/factor-crypto.js';
+import { SavedAddress } from '../auth/profile.entity.js';
+import { MediaService } from '../media/media.service.js';
+import { commitSideEffect, writeManager } from '../operations/idempotency.js';
+import { lockBatchesOrdered } from '../orders/batch-capacity.js';
+import { PaymentsService } from '../payments/payments.service.js';
+import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { CartService, groupCart, shippingFeeVnd } from './cart.service.js';
+import type { CheckoutDto, RetailDeliveryDto } from './retail.dto.js';
+import { RetailSettlementService, type RetailOrderRow } from './retail-settlement.service.js';
+
+const POD_OWNER = 'retail-pod';
+const MINUTE = 60_000;
+const INSPECTION = 24 * 60 * MINUTE;
+
+interface OrderItem {
+  productId: string;
+  variantId: string;
+  batchId: string | null;
+  titleSnapshot: string;
+  unitSnapshot: string;
+  quantity: number;
+  lineTotalVnd: string;
+  unitPriceVnd: string;
+  isSample: boolean;
+}
+
+@Injectable()
+export class RetailService {
+  constructor(
+    @InjectDataSource() private readonly database: DataSource,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    private readonly clock: Clock,
+    private readonly cart: CartService,
+    private readonly payments: PaymentsService,
+    private readonly accounting: RetailSettlementService,
+    private readonly media: MediaService,
+    private readonly history: HistoryService,
+    private readonly metrics: FarmMetricsService,
+  ) {
+    media.register({
+      type: POD_OWNER,
+      visibility: 'private',
+      maxImages: 5,
+      assertView: async (user, id) => {
+        if (!user || user.status !== 'active') throw notFound();
+        await this.authorize(
+          this.database.manager,
+          user,
+          await this.order(this.database.manager, id),
+        );
+      },
+      assertManage: async (user, id) => {
+        await this.assertPod(this.database.manager, user, id);
+      },
+      lock: (manager, user, id) => this.assertPod(manager, user, id, true),
+    });
+  }
+
+  private tx<T>(command: (manager: EntityManager) => Promise<T>) {
+    const manager = writeManager();
+    return manager ? command(manager) : this.database.transaction(command);
+  }
+
+  private async order(manager: EntityManager, id: string, lock = false) {
+    const [order] = await manager.query<RetailOrderRow[]>(
+      'SELECT * FROM retail_orders WHERE id = $1' + (lock ? ' FOR UPDATE' : ''),
+      [id],
+    );
+    if (!order) throw notFound('Không tìm thấy đơn bán lẻ.');
+    return order;
+  }
+
+  private async authorize(
+    manager: EntityManager,
+    user: AuthUser,
+    order: RetailOrderRow,
+    farmOnly = false,
+  ) {
+    if (user.status !== 'active') throw forbidden();
+    if (!farmOnly && user.role === 'buyer' && order.buyerId === user.id) return;
+    if (
+      ['artisan', 'artisan_staff'].includes(user.role) &&
+      (await resolveFarmProfile(manager, user)).profile.id === order.artisanId
+    )
+      return;
+    throw notFound('Không tìm thấy đơn bán lẻ.');
+  }
+
+  private async assertPod(manager: EntityManager, user: AuthUser, id: string, lock = false) {
+    const order = await this.order(manager, id, lock);
+    await this.authorize(manager, user, order, true);
+    if (order.status !== 'in_transit') throw conflict('Chỉ bổ sung ảnh khi đơn đang giao.');
+  }
+
+  async checkout(user: AuthUser, dto: CheckoutDto, ip: string) {
+    if (!user.emailVerifiedAt)
+      throw forbidden('Vui lòng xác minh email trước khi thanh toán.', 'EMAIL_NOT_VERIFIED');
+    return this.tx(async (manager) => {
+      const address = await manager.findOneBy(SavedAddress, {
+        id: dto.addressId,
+        accountId: user.id,
+      });
+      if (!address) throw invalid({ addressId: ['Chọn địa chỉ giao hàng đã lưu.'] });
+      const cartId = await this.cart.lock(manager, { accountId: user.id }, false);
+      if (!cartId) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
+      const initial = await this.cart.rows(manager, cartId);
+      if (!initial.length) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
+      await this.lockStock(manager, initial);
+      const rows = await this.cart.rows(manager, cartId);
+      const batchTotals = groupBy(
+        rows.filter((row) => row.batchId),
+        (row) => row.batchId!,
+      );
+      for (const row of rows) {
+        const batchQuantity = row.batchId
+          ? batchTotals.get(row.batchId)!.reduce((sum, line) => sum + line.quantity, 0)
+          : 0;
+        if (
+          !row.available ||
+          row.stockQty < row.quantity ||
+          (row.batchAvailable !== null && batchQuantity > row.batchAvailable)
+        )
+          throw conflict(
+            'Một mặt hàng không đủ tồn kho. Hãy điều chỉnh giỏ hàng.',
+            'INSUFFICIENT_STOCK',
+            {
+              variantId: row.variantId,
+              availableQty: Math.min(row.stockQty, row.batchAvailable ?? row.stockQty),
+            },
+          );
+      }
+      const groups = groupCart(rows);
+      const total = groups.reduce(
+        (sum, group) => sum + BigInt(group.subtotalVnd) + shippingFeeVnd,
+        0n,
+      );
+      const cod = dto.paymentMethod === 'cod';
+      if (
+        cod &&
+        !codAllowed(
+          total,
+          groups.map((group) => group.codEnabled),
+        )
+      )
+        throw conflict(
+          'Đơn thu hộ tối đa 2.000.000 đồng và cần tất cả nhà vườn hỗ trợ.',
+          'COD_NOT_ALLOWED',
+        );
+      const now = this.clock.now();
+      const expiry = cod ? null : new Date(now.getTime() + 30 * MINUTE);
+      const [checkout] = await manager.query<{ id: string }[]>(
+        'INSERT INTO retail_checkout_groups ("buyerId") VALUES ($1) RETURNING id',
+        [user.id],
+      );
+      const orders: RetailOrderRow[] = [];
+      for (const group of groups) {
+        const [order] = await manager.query<RetailOrderRow[]>(
+          `INSERT INTO retail_orders ("buyerId","artisanId","checkoutGroupId",status,"paymentMethod","deliveryAddressSnapshot",
+           "timeSlot","subtotalVnd","shippingFeeVnd","totalVnd","isSampleOrder","paymentExpiresAt","createdAt")
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+          [
+            user.id,
+            group.artisanId,
+            checkout!.id,
+            cod ? 'confirmed' : 'pending_payment',
+            dto.paymentMethod,
+            address,
+            dto.timeSlot,
+            group.subtotalVnd,
+            shippingFeeVnd.toString(),
+            (BigInt(group.subtotalVnd) + shippingFeeVnd).toString(),
+            group.items.some((item) => item.isSampleBox),
+            expiry,
+            now,
+          ],
+        );
+        orders.push(order!);
+        await this.history.record(manager, {
+          entityType: 'retail_order',
+          entityId: order!.id,
+          from: null,
+          to: order!.status,
+          actorId: user.id,
+        });
+        for (const item of group.items) {
+          const linePrice = BigInt(item.currentPrice!);
+          await manager.query(
+            `INSERT INTO retail_order_items ("retailOrderId","productId","variantId","batchId","titleSnapshot","unitSnapshot","unitPriceVnd",quantity,"lineTotalVnd","isSample")
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+            [
+              order!.id,
+              item.productId,
+              item.variantId,
+              item.batchId,
+              item.productName + ' · ' + item.label,
+              item.unit,
+              linePrice.toString(),
+              item.quantity,
+              (linePrice * BigInt(item.quantity)).toString(),
+              item.isSampleBox,
+            ],
+          );
+        }
+      }
+      for (const row of rows) {
+        await manager.query(
+          'UPDATE product_variants SET "stockQty" = "stockQty" - $2 WHERE id = $1',
+          [row.variantId, row.quantity],
+        );
+        if (row.batchId)
+          await manager.query(
+            'UPDATE batches SET "reservedQty" = "reservedQty" + $2 WHERE id = $1',
+            [row.batchId, row.quantity],
+          );
+      }
+      let payment = null;
+      if (dto.paymentMethod !== 'cod') {
+        const reference = 'VBLOOM-BL-' + randomBytes(9).toString('hex').toUpperCase();
+        const redirect = await this.payments.checkout(
+          dto.paymentMethod,
+          reference,
+          total.toString(),
+          '/don-mua',
+          now,
+          expiry!,
+          ip,
+        );
+        const [intent] = await manager.query(
+          `INSERT INTO payment_transactions ("retailCheckoutGroupId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId","checkoutJson")
+            VALUES ($1,$2,'full','initiated',$3,$4,$5,$6,$7) RETURNING id,provider,"amountVnd","paymentRef","expiresAt"`,
+          [checkout!.id, dto.paymentMethod, total.toString(), reference, expiry, user.id, redirect],
+        );
+        payment = { ...intent, ...redirect };
+      }
+      await manager.query('DELETE FROM cart_items WHERE "cartId" = $1', [cartId]);
+      await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [cartId, now]);
+      return {
+        checkoutGroupId: checkout!.id,
+        payment,
+        orders: orders.map(({ id, code, artisanId, status, totalVnd }) => ({
+          id,
+          code,
+          artisanId,
+          status,
+          totalVnd,
+        })),
+      };
+    });
+  }
+
+  private async lockStock(
+    manager: EntityManager,
+    items: { variantId: string; batchId: string | null }[],
+  ) {
+    await manager.query(
+      'SELECT id FROM product_variants WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+      [items.map((item) => item.variantId)],
+    );
+    await lockBatchesOrdered(
+      manager,
+      items.flatMap((item) => (item.batchId ? [item.batchId] : [])),
+    );
+  }
+
+  async list(user: AuthUser, farm: boolean) {
+    const manager = this.database.manager;
+    const column = farm ? '"artisanId"' : '"buyerId"';
+    const owner = farm ? (await resolveFarmProfile(manager, user)).profile.id : user.id;
+    const items = await manager.query(
+      `SELECT r.id,r.code,r.status,r.version,r."totalVnd",r."isSampleOrder",r."createdAt",r."timeSlot",f.name AS "farmName"
+       FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
+       WHERE r.${column} = $1 ORDER BY r."createdAt" DESC,r.id LIMIT 100`,
+      [owner],
+    );
+    return { items };
+  }
+
+  private items(manager: EntityManager, id: string) {
+    return manager.query<OrderItem[]>(
+      'SELECT * FROM retail_order_items WHERE "retailOrderId" = $1 ORDER BY id',
+      [id],
+    );
+  }
+
+  async detail(user: AuthUser, id: string) {
+    const manager = writeManager() ?? this.database.manager;
+    const order = await this.order(manager, id);
+    await this.authorize(manager, user, order);
+    const buyer = user.role === 'buyer';
+    const otp =
+      buyer && order.status === 'in_transit' && order.otpEncrypted
+        ? open(this.otpKey(), order.otpEncrypted, 'retail:' + id).toString()
+        : undefined;
+    const items = await this.items(manager, id);
+    const images = (await this.media.forOwners(POD_OWNER, [id])).get(id) ?? [];
+    const [{ name: farmName }] = await manager.query(
+      'SELECT name FROM artisan_profiles WHERE id = $1',
+      [order.artisanId],
+    );
+    const [dispute] = await manager.query(
+      'SELECT id FROM disputes WHERE "retailOrderId" = $1 ORDER BY "createdAt" DESC LIMIT 1',
+      [id],
+    );
+    const [review] = await manager.query('SELECT id FROM reviews WHERE "retailOrderId" = $1', [id]);
+    let payment = null;
+    if (buyer && order.status === 'pending_payment') {
+      const [intent] = await manager.query(
+        `SELECT id,provider,"amountVnd","paymentRef","expiresAt","checkoutJson" FROM payment_transactions
+         WHERE "retailCheckoutGroupId" = $1 AND status = 'initiated'`,
+        [order.checkoutGroupId],
+      );
+      if (intent) {
+        const { checkoutJson, ...fields } = intent;
+        payment = {
+          ...fields,
+          ...(checkoutJson ?? {}),
+          sandbox: this.config.paymentSandbox === true,
+        };
+      }
+    }
+    return {
+      id: order.id,
+      code: order.code,
+      status: order.status,
+      version: order.version,
+      artisanId: order.artisanId,
+      checkoutGroupId: order.checkoutGroupId,
+      paymentMethod: order.paymentMethod,
+      deliveryAddressSnapshot: order.deliveryAddressSnapshot,
+      timeSlot: order.timeSlot,
+      subtotalVnd: order.subtotalVnd,
+      shippingFeeVnd: order.shippingFeeVnd,
+      totalVnd: order.totalVnd,
+      commissionBps: order.commissionBps,
+      isSampleOrder: order.isSampleOrder,
+      paymentExpiresAt: order.paymentExpiresAt,
+      inspectionEndsAt: order.inspectionEndsAt,
+      deliveredAt: order.deliveredAt,
+      completedAt: order.completedAt,
+      recipientName: order.recipientName,
+      farmName,
+      items,
+      images,
+      otp,
+      payment,
+      reviewId: review?.id ?? null,
+      disputeId: dispute?.id ?? null,
+    };
+  }
+
+  private otpKey() {
+    const key = Buffer.from(this.config.twoFactorKey ?? '', 'base64');
+    if (key.length !== 32)
+      throw new HttpException(
+        { code: 'LOGISTICS_UNAVAILABLE', message: 'Chưa cấu hình mã giao hàng.' },
+        503,
+      );
+    return key;
+  }
+
+  private otpHash(id: string, code: string) {
+    return createHmac('sha256', this.otpKey()).update(`retail:${id}:${code}`).digest('hex');
+  }
+
+  private assertVersion(order: RetailOrderRow, version: number, status: string) {
+    if (order.version !== version || order.status !== status)
+      throw conflict('Đơn đã đổi trạng thái. Vui lòng mở lại đơn.', 'RETAIL_ORDER_CHANGED', {
+        version: order.version,
+        status: order.status,
+      });
+  }
+
+  async advance(user: AuthUser, id: string, version: number, to: 'preparing' | 'in_transit') {
+    await this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      await this.authorize(manager, user, order, true);
+      this.assertVersion(order, version, to === 'preparing' ? 'confirmed' : 'preparing');
+      if (to === 'in_transit') {
+        const code = String(randomInt(10_000)).padStart(4, '0');
+        await manager.query(
+          'UPDATE retail_orders SET "otpHash" = $2, "otpEncrypted" = $3 WHERE id = $1',
+          [id, this.otpHash(id, code), seal(this.otpKey(), Buffer.from(code), 'retail:' + id)],
+        );
+      }
+      await this.accounting.transition(manager, order, to, user.id);
+    });
+    return this.detail(user, id);
+  }
+
+  async deliver(user: AuthUser, id: string, dto: RetailDeliveryDto) {
+    await this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      await this.authorize(manager, user, order, true);
+      this.assertVersion(order, dto.version, 'in_transit');
+      if (order.otpAttempts >= 5) throw conflict('Đã vượt số lần thử mã giao hàng.', 'OTP_LOCKED');
+      if (!order.otpHash || !safeEqual(order.otpHash, this.otpHash(id, dto.otp))) {
+        await manager.query(
+          'UPDATE retail_orders SET "otpAttempts" = "otpAttempts" + 1 WHERE id = $1',
+          [id],
+        );
+        throw commitSideEffect(invalid({ otp: ['Mã giao hàng không đúng.'] }));
+      }
+      const count = await this.media.countFor(POD_OWNER, id);
+      if (!count || count > 5) throw invalid({ photos: ['Cần từ 1 đến 5 ảnh bàn giao riêng tư.'] });
+      const items = await this.items(manager, id);
+      const batches = groupBy(
+        items.filter((item) => item.batchId),
+        (item) => item.batchId!,
+      );
+      await lockBatchesOrdered(manager, [...batches.keys()]);
+      for (const [batch, lines] of batches) {
+        await manager.query(
+          'UPDATE batches SET "deliveredQty" = "deliveredQty" + $2 WHERE id = $1',
+          [batch, lines.reduce((sum, line) => sum + line.quantity, 0)],
+        );
+      }
+      const now = this.clock.now();
+      await manager.query(
+        `UPDATE retail_orders SET "deliveredAt" = $2, "inspectionEndsAt" = $3, "recipientName" = $4,
+         "otpHash" = NULL, "otpEncrypted" = NULL WHERE id = $1`,
+        [id, now, new Date(now.getTime() + INSPECTION), dto.recipientName],
+      );
+      if (order.paymentMethod === 'cod') await this.accounting.captureCod(manager, order, user.id);
+      await this.accounting.transition(manager, order, 'delivered', user.id);
+    });
+    return this.detail(user, id);
+  }
+
+  async complete(manager: EntityManager, order: RetailOrderRow, actor: string | null, refund = 0n) {
+    await this.accounting.complete(manager, order, actor, refund);
+    if (refund === BigInt(order.totalVnd)) return;
+    const items = groupBy(await this.items(manager, order.id), (item) => item.productId);
+    for (const productId of [...items.keys()].sort()) {
+      await manager.query('UPDATE products SET "totalSold" = "totalSold" + $2 WHERE id = $1', [
+        productId,
+        items.get(productId)!.reduce((sum, item) => sum + item.quantity, 0),
+      ]);
+    }
+    await this.metrics.recalculateOperations(manager, order.artisanId);
+  }
+
+  async confirm(user: AuthUser, id: string, version: number) {
+    await this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      await this.authorize(manager, user, order);
+      this.assertVersion(order, version, 'delivered');
+      await this.complete(manager, order, user.id);
+    });
+    return this.detail(user, id);
+  }
+
+  async sweep() {
+    const now = this.clock.now();
+    const due = await this.database.query<{ checkoutGroupId: string }[]>(
+      `SELECT DISTINCT "checkoutGroupId" FROM retail_orders WHERE status = 'pending_payment' AND "paymentExpiresAt" <= $1 LIMIT 100`,
+      [now],
+    );
+    for (const { checkoutGroupId } of due) {
+      await this.database.transaction(async (manager) => {
+        await this.accounting.lockGroup(manager, checkoutGroupId);
+        const rows = await manager.query<RetailOrderRow[]>(
+          `SELECT * FROM retail_orders WHERE "checkoutGroupId" = $1 AND status = 'pending_payment'
+           AND "paymentExpiresAt" <= $2 ORDER BY "artisanId" FOR UPDATE`,
+          [checkoutGroupId, now],
+        );
+        const items: OrderItem[] = [];
+        for (const row of rows) items.push(...(await this.items(manager, row.id)));
+        await this.lockStock(manager, items);
+        for (const item of items) {
+          await manager.query(
+            'UPDATE product_variants SET "stockQty" = "stockQty" + $2 WHERE id = $1',
+            [item.variantId, item.quantity],
+          );
+          if (item.batchId)
+            await manager.query(
+              'UPDATE batches SET "reservedQty" = "reservedQty" - $2 WHERE id = $1',
+              [item.batchId, item.quantity],
+            );
+        }
+        for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
+      });
+    }
+    const waiting = await this.database.query<{ id: string }[]>(
+      `SELECT id FROM retail_orders WHERE status = 'delivered' AND "inspectionEndsAt" <= $1 ORDER BY "inspectionEndsAt",id LIMIT 100`,
+      [now],
+    );
+    for (const { id } of waiting) {
+      await this.database.transaction(async (manager) => {
+        const order = await this.order(manager, id, true);
+        if (order.status === 'delivered' && order.inspectionEndsAt! <= now)
+          await this.complete(manager, order, null);
+      });
+    }
+  }
+
+  async sample(user: AuthUser, id: string) {
+    const manager = this.database.manager;
+    const order = await this.order(manager, id);
+    if (order.buyerId !== user.id || order.status !== 'completed' || !order.isSampleOrder)
+      throw notFound();
+    const [item] = await manager.query(
+      `SELECT f.slug AS "farmSlug",f.name AS "farmName",p.slug AS "productSlug",p.id AS "productId",
+       p."categoryId",i."variantId",i."unitSnapshot" AS unit,i."titleSnapshot" AS title
+       FROM retail_order_items i JOIN products p ON p.id = i."productId"
+       JOIN artisan_profiles f ON f.id = p."artisanId" WHERE i."retailOrderId" = $1 AND i."isSample"
+       ORDER BY i.id LIMIT 1`,
+      [id],
+    );
+    if (!item) throw notFound();
+    return item;
+  }
+
+  async dashboard(user: AuthUser) {
+    const [rfqs, wholesale, retailDeliveries, spend] = await Promise.all([
+      this.database.query(
+        `SELECT q.id,q.code,q.title FROM quotation_requests q WHERE q."buyerId" = $1
+         AND q.status = 'bidding' AND EXISTS (SELECT 1 FROM bids b WHERE b."requestId" = q.id
+           AND b.status = 'submitted' AND b."validUntil" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
+         ORDER BY q."neededOn",q.id LIMIT 8`,
+        [user.id],
+      ),
+      this.database.query<{ id: string; status: string; code: string; title: string }[]>(
+        `SELECT o.id,o.status,q.code,q.title FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
+         WHERE q."buyerId" = $1 AND o.status IN ('awaiting_deposit','delivered')
+         ORDER BY o."createdAt" DESC LIMIT 16`,
+        [user.id],
+      ),
+      this.database.query(
+        `SELECT r.id,r.code,r.status,r."totalVnd",r."isSampleOrder",f.name AS "farmName"
+         FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
+         WHERE r."buyerId" = $1 AND r.status = 'delivered' ORDER BY r."inspectionEndsAt" LIMIT 8`,
+        [user.id],
+      ),
+      this.database.query<{ amount: string }[]>(
+        `SELECT (COALESCE(sum(t."amountVnd"),0) +
+          (SELECT COALESCE(sum(r."totalVnd"),0) FROM retail_orders r WHERE r."buyerId" = $1 AND
+             r."paymentMethod" = 'cod' AND r.status = 'completed'))::text AS amount
+         FROM payment_transactions t
+         LEFT JOIN orders o ON o.id = t."orderId" LEFT JOIN quotation_requests q ON q.id = o."requestId"
+         LEFT JOIN retail_checkout_groups g ON g.id = t."retailCheckoutGroupId"
+         WHERE t.status = 'settled' AND COALESCE(q."buyerId",g."buyerId") = $1`,
+        [user.id],
+      ),
+    ]);
+    return {
+      rfqs,
+      retailDeliveries,
+      spendVnd: spend[0]?.amount ?? '0',
+      deposits: wholesale.filter((order) => order.status === 'awaiting_deposit'),
+      wholesaleDeliveries: wholesale.filter((order) => order.status === 'delivered'),
+    };
+  }
+
+  async codPreference(user: AuthUser, enabled?: boolean) {
+    const manager = writeManager() ?? this.database.manager;
+    const { profile, isOwner } = await resolveFarmProfile(manager, user);
+    if (!isOwner) throw forbidden();
+    if (enabled !== undefined)
+      await manager.query('UPDATE artisan_profiles SET "codEnabled" = $2 WHERE id = $1', [
+        profile.id,
+        enabled,
+      ]);
+    const [row] = await manager.query('SELECT "codEnabled" FROM artisan_profiles WHERE id = $1', [
+      profile.id,
+    ]);
+    return row;
+  }
+}

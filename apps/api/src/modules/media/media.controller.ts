@@ -1,3 +1,4 @@
+import { MINUTE, RateLimited } from '../auth/rate-limit.js';
 import { IMAGE_VARIANTS, type ImageVariant } from './image-store.js';
 import {
   Body,
@@ -73,6 +74,7 @@ export const imageUpload = (field = 'files') =>
 export class MediaController {
   constructor(private readonly media: MediaService) {}
 
+  @RateLimited({ scope: 'media', limit: 30, windowMs: 10 * MINUTE, by: 'account' })
   @Post()
   @UseInterceptors(imageUpload())
   upload(
@@ -111,6 +113,7 @@ export class MediaController {
     @Res() res: Response,
     @CurrentUser() user?: AuthUser,
   ) {
+    res.setHeader('Cache-Control', 'private, no-store');
     if (!IMAGE_VARIANTS.includes(variant as ImageVariant)) throw notFound('Không tìm thấy ảnh.');
     const file = await this.media.resolveForRead(id, user);
     const image = await this.media.read(file, variant as ImageVariant);

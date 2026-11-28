@@ -16,7 +16,7 @@ describe('Đặt lại mật khẩu qua email (QT-TK-08)', () => {
   let ctx;
   let admin;
   const sha = (value) => createHash('sha256').update(value).digest('hex');
-  const anon = () => new Client(ctx.url);
+  const anon = () => new Client(ctx.url, '192.0.2.42');
   const request = (email, client = anon(), options) =>
     client.post('/api/auth/password-reset/request', { email }, options);
   const confirm = (token, newPassword = 'MatKhauMoi123', client = anon()) =>
@@ -167,9 +167,14 @@ describe('Đặt lại mật khẩu qua email (QT-TK-08)', () => {
     expect(await ctx.database.getRepository(Session).countBy({ accountId: account.id })).toBe(0);
     expect(account.lockedUntil).toBeNull();
     expect(
-      (await anon().post('/api/auth/login', { email: buyer.email, password: PASSWORD })).status,
+      (
+        await new Client(ctx.url).post('/api/auth/login', {
+          email: buyer.email,
+          password: PASSWORD,
+        })
+      ).status,
     ).toBe(401);
-    const login = await anon().post('/api/auth/login', {
+    const login = await new Client(ctx.url).post('/api/auth/login', {
       email: buyer.email,
       password: 'MatKhauMoi123',
     });

@@ -1,6 +1,8 @@
+import { TwoFactorService } from '../auth/two-factor.service.js';
+import { MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { escapeLike } from '../../common/dto.js';
@@ -14,17 +16,28 @@ import { MediaFile } from '../media/media.entity.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView, UploadedFile } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { FlowerCategory } from '../catalog/catalog.entities.js';
+import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
+import { Batch, Milestone } from '../traceability/traceability.entities.js';
+import { batchCapacity } from '../traceability/batch-rules.js';
+import { EMPTY_FARM_METRICS, FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { deriveFarmBadges } from '../reviews/review-rules.js';
 import { visitStatus } from '../village-map/visit-status.js';
 import { ArtisanProfile } from './artisan-profile.entity.js';
 import { Certificate } from './certificate.entity.js';
+import { FarmChangeRequest } from './farm-change-request.entity.js';
+import type { FarmChangePayload } from './farm-change-request.entity.js';
+import { FarmStaff } from './farm-staff.entity.js';
 import type {
   CertificateDto,
+  CreateFarmStaffDto,
   RegisterArtisanDto,
+  UpdateBankDto,
   UpdatePublicProfileDto,
   UpdateRegistrationDto,
 } from './artisans.dto.js';
 import { missingPublicFields, slugify } from './profile-rules.js';
+
+const MAX_FARM_STAFF = 10;
 
 export const OWNER = {
   evidence: 'artisan-evidence',
@@ -39,13 +52,21 @@ export class ArtisansService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @InjectRepository(ArtisanProfile) private readonly profiles: Repository<ArtisanProfile>,
     @InjectRepository(Certificate) private readonly certificates: Repository<Certificate>,
+    @InjectRepository(FarmChangeRequest)
+    private readonly changeRequests: Repository<FarmChangeRequest>,
+    @InjectRepository(FarmStaff) private readonly staffRepo: Repository<FarmStaff>,
     @InjectRepository(Account) private readonly accounts: Repository<Account>,
     @InjectRepository(FlowerCategory) private readonly categories: Repository<FlowerCategory>,
+    @InjectRepository(Product) private readonly products: Repository<Product>,
+    @InjectRepository(Batch) private readonly batches: Repository<Batch>,
+    @InjectRepository(Milestone) private readonly milestones: Repository<Milestone>,
     @InjectRepository(MediaFile) private readonly files: Repository<MediaFile>,
     private readonly auth: AuthService,
+    private readonly factor: TwoFactorService,
     private readonly media: MediaService,
     private readonly history: HistoryService,
     private readonly notifications: NotificationsService,
+    private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
   ) {
     this.registerMediaPolicies();
@@ -93,7 +114,7 @@ export class ArtisansService {
       },
       assertView: async (user, ownerId) => {
         if (!user) throw forbidden();
-        if (user.role === 'admin') return;
+        if (hasRole(user.role, MODERATOR_ROLES)) return;
         await this.ownedProfile(user, ownerId, false);
       },
       beforeRemove: async (_ownerId, remaining) => {
@@ -200,8 +221,12 @@ export class ArtisansService {
           address: dto.address,
           mainCategoryId: dto.mainCategoryId,
           note: dto.note ?? null,
+          bankCode: dto.bankCode ?? null,
+          bankAccountNumber: dto.bankAccountNumber ?? null,
+          bankAccountHolder: dto.bankAccountHolder ?? null,
         }),
       );
+      await this.farmMetrics.ensureRow(manager, profile.id);
       await this.media.attach(manager, { type: OWNER.evidence, id: profile.id }, ok, {
         visibility: 'private',
         uploaderId: account.id,
@@ -214,11 +239,15 @@ export class ArtisansService {
         to: 'pending',
         actorId: account.id,
       });
-      await this.notifications.notifyAdmins(manager, {
-        type: 'artisan.submitted',
-        title: `Hồ sơ nhà vườn mới: ${dto.name}`,
-        link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
-      });
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'artisan.submitted',
+          title: `Hồ sơ nhà vườn mới: ${dto.name}`,
+          link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
+        },
+        MODERATOR_ROLES,
+      );
       return { account, profile };
     });
     return { accountId: account.id, profileId: profile.id };
@@ -239,12 +268,17 @@ export class ArtisansService {
 
   private async ownerView(user: AuthUser, profile: ArtisanProfile) {
     const ids = [profile.id];
-    const [evidence, avatar, garden, certs, category] = await Promise.all([
+    const [evidence, avatar, garden, certs, category, changes] = await Promise.all([
       this.media.forOwners(OWNER.evidence, ids),
       this.media.forOwners(OWNER.avatar, ids),
       this.media.forOwners(OWNER.garden, ids),
       this.certificates.find({ where: { artisanId: profile.id }, order: { issuedOn: 'DESC' } }),
       this.categories.findOneBy({ id: profile.mainCategoryId }),
+      this.changeRequests.find({
+        where: { artisanId: profile.id },
+        order: { createdAt: 'DESC' },
+        take: 5,
+      }),
     ]);
     const certImages = await this.media.forOwners(
       OWNER.certificate,
@@ -256,6 +290,7 @@ export class ArtisansService {
       gardenPhotos: (garden.get(profile.id) ?? []).length,
     });
     const today = vnDate(this.clock.now());
+    const pendingChange = changes.find((c) => c.status === 'pending') ?? null;
     return {
       id: profile.id,
       slug: profile.slug,
@@ -270,6 +305,13 @@ export class ArtisansService {
         mainCategoryId: profile.mainCategoryId,
         note: profile.note,
       },
+      bank: {
+        bankCode: profile.bankCode,
+        bankAccountNumber: profile.bankAccountNumber,
+        bankAccountHolder: profile.bankAccountHolder,
+      },
+      pendingChangeRequest: pendingChange ? this.changeRequestView(pendingChange, profile) : null,
+      changeRequests: changes.map((c) => this.changeRequestView(c, profile)),
       evidence: evidence.get(profile.id) ?? [],
       review: {
         reason: profile.reviewReason,
@@ -326,6 +368,79 @@ export class ArtisansService {
     };
   }
 
+  private changeRequestView(req: FarmChangeRequest, profile?: ArtisanProfile) {
+    return {
+      id: req.id,
+      artisanId: req.artisanId,
+      artisanName: profile?.name ?? null,
+      artisanSlug: profile?.slug ?? null,
+      status: req.status,
+      version: req.version,
+      payload: req.payloadJson,
+      current: profile
+        ? {
+            name: profile.name,
+            address: profile.address,
+            lat: profile.lat,
+            lng: profile.lng,
+            outsideArea: profile.outsideArea,
+            bankCode: profile.bankCode,
+            bankAccountNumber: profile.bankAccountNumber,
+            bankAccountHolder: profile.bankAccountHolder,
+          }
+        : null,
+      reviewReason: req.reviewReason,
+      createdAt: req.createdAt.toISOString(),
+      reviewedAt: req.reviewedAt?.toISOString() ?? null,
+    };
+  }
+
+  private async queueSensitiveChange(
+    manager: EntityManager,
+    profile: ArtisanProfile,
+    actorId: string,
+    patch: FarmChangePayload,
+  ): Promise<FarmChangeRequest> {
+    const repo = manager.getRepository(FarmChangeRequest);
+    let pending = await repo.findOne({
+      where: { artisanId: profile.id, status: 'pending' },
+      order: { createdAt: 'DESC' },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (pending) {
+      pending.payloadJson = { ...pending.payloadJson, ...patch };
+      pending.version += 1;
+      pending = await repo.save(pending);
+    } else {
+      pending = await repo.save(
+        repo.create({
+          artisanId: profile.id,
+          submittedById: actorId,
+          payloadJson: patch,
+          status: 'pending',
+          version: 1,
+        }),
+      );
+      await this.history.record(manager, {
+        entityType: 'farm_change_request',
+        entityId: pending.id,
+        from: null,
+        to: 'pending',
+        actorId,
+      });
+    }
+    await this.notifications.notifyAdmins(
+      manager,
+      {
+        type: 'artisan.change_requested',
+        title: `${profile.name} đề nghị cập nhật thông tin định danh / thanh toán`,
+        link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
+      },
+      MODERATOR_ROLES,
+    );
+    return pending;
+  }
+
   async updateRegistration(user: AuthUser, dto: UpdateRegistrationDto) {
     await this.requireCategory(dto.mainCategoryId);
     await this.dataSource.transaction(async (manager) => {
@@ -338,6 +453,13 @@ export class ArtisansService {
         address: dto.address,
         mainCategoryId: dto.mainCategoryId,
         note: dto.note ?? null,
+        ...(dto.bankCode !== undefined ? { bankCode: dto.bankCode } : {}),
+        ...(dto.bankAccountNumber !== undefined
+          ? { bankAccountNumber: dto.bankAccountNumber }
+          : {}),
+        ...(dto.bankAccountHolder !== undefined
+          ? { bankAccountHolder: dto.bankAccountHolder }
+          : {}),
         version: profile.version + 1,
       });
       await manager.getRepository(ArtisanProfile).save(profile);
@@ -373,11 +495,15 @@ export class ArtisansService {
         to: 'pending',
         actorId: user.id,
       });
-      await this.notifications.notifyAdmins(manager, {
-        type: 'artisan.resubmitted',
-        title: `Hồ sơ nộp lại: ${profile.name}`,
-        link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
-      });
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'artisan.resubmitted',
+          title: `Hồ sơ nộp lại: ${profile.name}`,
+          link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
+        },
+        MODERATOR_ROLES,
+      );
     });
     const account = await this.accounts.findOneByOrFail({ id: user.id });
     return this.getMine({ ...user, status: account.status, statusReason: account.statusReason });
@@ -385,19 +511,194 @@ export class ArtisansService {
 
   async updatePublic(user: AuthUser, dto: UpdatePublicProfileDto) {
     await this.requireCategory(dto.mainCategoryId);
-    const profile = await this.mineOrThrow(user);
-    Object.assign(profile, {
-      name: dto.name,
-      address: dto.address,
-      mainCategoryId: dto.mainCategoryId,
-      story: dto.story ?? null,
-      foundedYear: dto.foundedYear ?? null,
-      generations: dto.generations ?? null,
-      showPhone: dto.showPhone,
+    const queued = await this.dataSource.transaction(async (manager) => {
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw notFound('Không tìm thấy hồ sơ nhà vườn.');
+      Object.assign(profile, {
+        mainCategoryId: dto.mainCategoryId,
+        story: dto.story ?? null,
+        foundedYear: dto.foundedYear ?? null,
+        generations: dto.generations ?? null,
+        showPhone: dto.showPhone,
+      });
+      await manager.getRepository(ArtisanProfile).save(profile);
+
+      // FR-FARM-04: trường định danh/thanh toán trên nhà vườn Hoạt động phải chờ BQL duyệt mới cập nhật bản công khai.
+      const patch: FarmChangePayload = {};
+      if (dto.name !== profile.name) patch.name = dto.name;
+      if (dto.address !== profile.address) patch.address = dto.address;
+      if (
+        dto.bankCode !== undefined ||
+        dto.bankAccountNumber !== undefined ||
+        dto.bankAccountHolder !== undefined
+      ) {
+        await this.factor.requireStepUp(user, manager);
+      }
+      if (dto.bankCode !== undefined && dto.bankCode !== profile.bankCode) {
+        patch.bankCode = dto.bankCode;
+      }
+      if (
+        dto.bankAccountNumber !== undefined &&
+        dto.bankAccountNumber !== profile.bankAccountNumber
+      ) {
+        patch.bankAccountNumber = dto.bankAccountNumber;
+      }
+      if (
+        dto.bankAccountHolder !== undefined &&
+        dto.bankAccountHolder !== profile.bankAccountHolder
+      ) {
+        patch.bankAccountHolder = dto.bankAccountHolder;
+      }
+      if (Object.keys(patch).length > 0) {
+        return this.queueSensitiveChange(manager, profile, user.id, patch);
+      }
+      return null;
     });
-    await this.profiles.save(profile);
-    await this.refreshReadiness(profile.id);
-    return this.getMine(user);
+    const mine = await this.getMine(user);
+    await this.refreshReadiness(mine.id);
+    const refreshed = await this.getMine(user);
+    return {
+      ...refreshed,
+      queuedChangeRequest: queued !== null,
+    };
+  }
+
+  async updateBank(user: AuthUser, dto: UpdateBankDto) {
+    const queued = await this.dataSource.transaction(async (manager) => {
+      await this.factor.requireStepUp(user, manager);
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw notFound('Không tìm thấy hồ sơ nhà vườn.');
+      if (
+        profile.bankCode === dto.bankCode &&
+        profile.bankAccountNumber === dto.bankAccountNumber &&
+        profile.bankAccountHolder === dto.bankAccountHolder
+      ) {
+        return false;
+      }
+      await this.queueSensitiveChange(manager, profile, user.id, {
+        bankCode: dto.bankCode,
+        bankAccountNumber: dto.bankAccountNumber,
+        bankAccountHolder: dto.bankAccountHolder,
+      });
+      return true;
+    });
+    const refreshed = await this.getMine(user);
+    return { ...refreshed, queuedChangeRequest: queued };
+  }
+
+  async queueLocationChange(user: AuthUser, lat: number, lng: number, outsideArea: boolean) {
+    await this.dataSource.transaction(async (manager) => {
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw forbidden();
+      if (profile.lat === lat && profile.lng === lng) return;
+      await this.queueSensitiveChange(manager, profile, user.id, { lat, lng, outsideArea });
+    });
+    const refreshed = await this.getMine(user);
+    return { ...refreshed, queuedChangeRequest: true };
+  }
+
+  // ---------- nhân viên nhà vườn (FR-AUTH-07) ----------
+
+  async listStaff(user: AuthUser) {
+    const profile = await this.mineOrThrow(user);
+    const rows = await this.staffRepo.find({
+      where: { artisanId: profile.id },
+      order: { createdAt: 'DESC' },
+    });
+    if (rows.length === 0) return [];
+    const accounts = await this.accounts.findBy({ id: In(rows.map((r) => r.accountId)) });
+    return rows.map((s) => {
+      const acc = accounts.find((a) => a.id === s.accountId);
+      return {
+        id: s.id,
+        accountId: s.accountId,
+        fullName: acc?.fullName ?? '',
+        email: acc?.email ?? '',
+        phone: acc?.phone ?? '',
+        title: s.title,
+        active: s.revokedAt === null && acc?.status === 'active',
+        revokedAt: s.revokedAt?.toISOString() ?? null,
+        createdAt: s.createdAt.toISOString(),
+      };
+    });
+  }
+
+  async addStaff(user: AuthUser, dto: CreateFarmStaffDto) {
+    const created = await this.dataSource.transaction(async (manager) => {
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw forbidden();
+      const activeCount = await manager
+        .getRepository(FarmStaff)
+        .countBy({ artisanId: profile.id, revokedAt: IsNull() });
+      if (activeCount >= MAX_FARM_STAFF) {
+        throw conflict(
+          `Mỗi nhà vườn chỉ được tạo tối đa ${MAX_FARM_STAFF} tài khoản nhân viên đang hoạt động.`,
+          'STAFF_LIMIT_REACHED',
+        );
+      }
+      const account = await this.auth.createAccount(manager, {
+        email: dto.email,
+        password: dto.password,
+        role: 'artisan_staff',
+        status: 'active',
+        fullName: dto.fullName,
+        phone: dto.phone,
+        organization: profile.name,
+      });
+      const staff = await manager.getRepository(FarmStaff).save(
+        manager.getRepository(FarmStaff).create({
+          accountId: account.id,
+          artisanId: profile.id,
+          title: dto.title ?? null,
+          invitedById: user.id,
+        }),
+      );
+      return { staff, account };
+    });
+    return {
+      id: created.staff.id,
+      accountId: created.account.id,
+      fullName: created.account.fullName,
+      email: created.account.email,
+      phone: created.account.phone,
+      title: created.staff.title,
+      active: true,
+      revokedAt: null,
+      createdAt: created.staff.createdAt.toISOString(),
+    };
+  }
+
+  async revokeStaff(user: AuthUser, staffId: string): Promise<void> {
+    await this.dataSource.transaction(async (manager) => {
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw forbidden();
+      const staff = await manager.getRepository(FarmStaff).findOne({
+        where: { id: staffId, artisanId: profile.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!staff) throw notFound('Không tìm thấy tài khoản nhân viên.');
+      if (!staff.revokedAt) {
+        staff.revokedAt = this.clock.now();
+        await manager.getRepository(FarmStaff).save(staff);
+      }
+      await manager
+        .getRepository(Account)
+        .update(
+          { id: staff.accountId },
+          { status: 'suspended', statusReason: 'Chủ nhà vườn đã thu hồi quyền nhân viên.' },
+        );
+      await this.auth.revokeSessions(manager, staff.accountId);
+    });
   }
 
   // ---------- chứng nhận ----------
@@ -457,11 +758,21 @@ export class ArtisansService {
       .andWhere('p.publicReady = :ready', { ready: true });
   }
 
+  async options(q?: string): Promise<{ slug: string; name: string }[]> {
+    const qb = this.publicQuery().select(['p.slug AS slug', 'p.name AS name']);
+    if (q) {
+      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+        q: `%${escapeLike(q)}%`,
+      });
+    }
+    return qb.orderBy('p.name', 'ASC').addOrderBy('p.id', 'ASC').limit(20).getRawMany();
+  }
+
   async listPublic(query: { q?: string; category?: string; page: number; pageSize: number }) {
     const qb = this.publicQuery();
     if (query.q) {
-      qb.andWhere("LOWER(p.name) LIKE :q ESCAPE '\\'", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+        q: `%${escapeLike(query.q)}%`,
       });
     }
     if (query.category) {
@@ -476,43 +787,95 @@ export class ArtisansService {
       .take(query.pageSize)
       .getManyAndCount();
     const ids = rows.map((r) => r.id);
-    const [avatars, gardens, cats] = await Promise.all([
+    const [avatars, gardens, cats, metricsMap] = await Promise.all([
       this.media.forOwners(OWNER.avatar, ids),
       this.media.forOwners(OWNER.garden, ids),
       this.categories.findBy({ id: In(rows.map((r) => r.mainCategoryId)) }),
+      this.farmMetrics.forArtisans(ids),
     ]);
     const now = this.clock.now();
     return {
       total,
-      items: rows.map((p) => ({
-        slug: p.slug,
-        name: p.name,
-        address: p.address,
-        avatar: avatars.get(p.id)?.[0] ?? null,
-        cover: gardens.get(p.id)?.[0] ?? avatars.get(p.id)?.[0] ?? null,
-        mainCategory: cats.find((c) => c.id === p.mainCategoryId)?.name ?? null,
-        generations: p.generations,
-        foundedYear: p.foundedYear,
-        visit: visitStatus(p, now),
-      })),
+      items: rows.map((p) => {
+        const m = metricsMap.get(p.id) ?? EMPTY_FARM_METRICS;
+        return {
+          slug: p.slug,
+          name: p.name,
+          address: p.address,
+          avatar: avatars.get(p.id)?.[0] ?? null,
+          cover: gardens.get(p.id)?.[0] ?? avatars.get(p.id)?.[0] ?? null,
+          mainCategory: cats.find((c) => c.id === p.mainCategoryId)?.name ?? null,
+          generations: p.generations,
+          foundedYear: p.foundedYear,
+          visit: visitStatus(p, now),
+          metrics: {
+            averageRating: m.averageRating,
+            reviewCount: m.reviewCount,
+            completedOrdersCount: m.completedOrdersCount,
+          },
+        };
+      }),
     };
   }
 
   async detailPublic(slug: string) {
     const profile = await this.publicQuery().andWhere('p.slug = :slug', { slug }).getOne();
     if (!profile) throw notFound('Không tìm thấy nhà vườn.', 'ARTISAN_NOT_FOUND');
-    const [account, avatar, garden, certs, category] = await Promise.all([
-      this.accounts.findOneByOrFail({ id: profile.accountId }),
-      this.media.forOwners(OWNER.avatar, [profile.id]),
-      this.media.forOwners(OWNER.garden, [profile.id]),
-      this.certificates.find({ where: { artisanId: profile.id }, order: { issuedOn: 'DESC' } }),
-      this.categories.findOneBy({ id: profile.mainCategoryId }),
-    ]);
-    const certImages = await this.media.forOwners(
-      OWNER.certificate,
-      certs.map((c) => c.id),
-    );
+    const [account, avatar, garden, certs, category, metricsMap, featuredRows, activeBatchRows] =
+      await Promise.all([
+        this.accounts.findOneByOrFail({ id: profile.accountId }),
+        this.media.forOwners(OWNER.avatar, [profile.id]),
+        this.media.forOwners(OWNER.garden, [profile.id]),
+        this.certificates.find({ where: { artisanId: profile.id }, order: { issuedOn: 'DESC' } }),
+        this.categories.findOneBy({ id: profile.mainCategoryId }),
+        this.farmMetrics.forArtisans([profile.id]),
+        this.products.find({
+          where: { artisanId: profile.id, status: 'visible', featured: true },
+          order: { totalSold: 'DESC', createdAt: 'DESC', id: 'ASC' },
+          take: 6,
+        }),
+        this.batches.find({
+          where: { artisanId: profile.id, status: 'published' },
+          order: { publishedAt: 'DESC', createdAt: 'DESC' },
+          take: 6,
+        }),
+      ]);
+    const featuredIds = featuredRows.map((p) => p.id);
+    const batchIds = activeBatchRows.map((b) => b.id);
+    const batchProductIds = [...new Set(activeBatchRows.map((b) => b.productId))];
+    const [certImages, productImages, productCats, batchProducts, batchMilestones] =
+      await Promise.all([
+        this.media.forOwners(
+          OWNER.certificate,
+          certs.map((c) => c.id),
+        ),
+        this.media.forOwners('product', [...new Set([...featuredIds, ...batchProductIds])]),
+        featuredRows.length
+          ? this.categories.findBy({ id: In([...new Set(featuredRows.map((p) => p.categoryId))]) })
+          : Promise.resolve([]),
+        batchProductIds.length
+          ? this.products.findBy({ id: In(batchProductIds) })
+          : Promise.resolve([]),
+        batchIds.length
+          ? this.milestones.find({
+              where: { batchId: In(batchIds) },
+              order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
+            })
+          : Promise.resolve([]),
+      ]);
+    const milestoneImages = batchMilestones.length
+      ? await this.media.forOwners(
+          'milestone',
+          batchMilestones.map((m) => m.id),
+        )
+      : new Map<string, MediaView[]>();
+    const batchCovers = new Map<string, MediaView>();
+    for (const m of batchMilestones) {
+      const imgs = milestoneImages.get(m.id);
+      if (imgs?.length && !batchCovers.has(m.batchId)) batchCovers.set(m.batchId, imgs[0]!);
+    }
     const today = vnDate(this.clock.now());
+    const metrics = metricsMap.get(profile.id) ?? EMPTY_FARM_METRICS;
     return {
       id: profile.id,
       slug: profile.slug,
@@ -535,6 +898,45 @@ export class ArtisansService {
       ),
       location: { lat: profile.lat, lng: profile.lng },
       visit: this.visitView(profile),
+      metrics,
+      badges: deriveFarmBadges(metrics),
+      featuredProducts: featuredRows.map((p) => {
+        const cat = productCats.find((c) => c.id === p.categoryId);
+        return {
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          form: p.form,
+          unit: p.unit,
+          referencePrice: p.referencePrice,
+          priceUpdatedAt: p.priceUpdatedAt.toISOString(),
+          wholesaleEnabled: p.wholesaleEnabled,
+          retailEnabled: p.retailEnabled,
+          retailPrice: p.retailPrice,
+          isSampleBox: p.isSampleBox,
+          totalSold: p.totalSold,
+          seasonMonths: p.seasonMonths ?? [],
+          cover: productImages.get(p.id)?.[0] ?? null,
+          artisan: {
+            slug: profile.slug,
+            name: profile.name,
+            averageRating: metrics.averageRating,
+            reviewCount: metrics.reviewCount,
+          },
+          category: cat ? { slug: cat.slug, name: cat.name } : null,
+        };
+      }),
+      activeBatches: activeBatchRows.map((b) => ({
+        code: b.code,
+        name: b.name,
+        status: b.status,
+        startDate: b.startDate,
+        expectedHarvestOn: b.expectedHarvestOn,
+        expectedUnit: b.expectedUnit,
+        ...batchCapacity(b),
+        productName: batchProducts.find((p) => p.id === b.productId)?.name ?? '',
+        cover: batchCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null,
+      })),
     };
   }
 
@@ -548,9 +950,12 @@ export class ArtisansService {
       .addSelect('a.email', 'accountEmail');
     if (query.status) qb.andWhere('a.status = :status', { status: query.status });
     if (query.q) {
-      qb.andWhere("(LOWER(p.name) LIKE :q ESCAPE '\\' OR LOWER(p.ownerName) LIKE :q ESCAPE '\\')", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
-      });
+      qb.andWhere(
+        "(vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(p.ownerName) LIKE vbloom_search(:q) ESCAPE '\\')",
+        {
+          q: `%${escapeLike(query.q)}%`,
+        },
+      );
     }
     // Hồ sơ chờ duyệt lâu nhất lên đầu để xử lý theo thứ tự.
     qb.orderBy('p.updatedAt', 'ASC')
@@ -588,6 +993,7 @@ export class ArtisansService {
         role: account.role,
         status: account.status,
         email: account.email,
+        emailVerifiedAt: account.emailVerifiedAt,
         fullName: account.fullName,
         phone: account.phone,
         organization: account.organization,
@@ -675,6 +1081,102 @@ export class ArtisansService {
     cert.verified = verified;
     await this.certificates.save(cert);
     return { id: cert.id, verified };
+  }
+
+  async listChangeRequests(query: { status: 'pending' | 'approved' | 'rejected'; page: number }) {
+    const [rows, total] = await this.changeRequests.findAndCount({
+      where: { status: query.status },
+      order: { createdAt: query.status === 'pending' ? 'ASC' : 'DESC', id: 'ASC' },
+      skip: (query.page - 1) * 20,
+      take: 20,
+    });
+    const profiles = rows.length
+      ? await this.profiles.findBy({ id: In([...new Set(rows.map((r) => r.artisanId))]) })
+      : [];
+    return {
+      total,
+      items: rows.map((r) =>
+        this.changeRequestView(
+          r,
+          profiles.find((p) => p.id === r.artisanId),
+        ),
+      ),
+    };
+  }
+
+  async decideChangeRequest(
+    id: string,
+    adminId: string,
+    version: number,
+    decision: { approve: true } | { reason: string },
+  ) {
+    const artisanId = await this.dataSource.transaction(async (manager) => {
+      const req = await manager
+        .getRepository(FarmChangeRequest)
+        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!req) throw notFound('Không tìm thấy yêu cầu thay đổi.');
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOneOrFail({ where: { id: req.artisanId }, lock: { mode: 'pessimistic_write' } });
+      if (req.status !== 'pending') {
+        throw conflict(
+          'Yêu cầu thay đổi này đã được xử lý.',
+          'ALREADY_DECIDED',
+          this.changeRequestView(req, profile),
+        );
+      }
+      if (req.version !== version) {
+        throw conflict(
+          'Nhà vườn vừa cập nhật yêu cầu thay đổi. Vui lòng xem lại bản mới nhất.',
+          'CHANGE_REQUEST_CHANGED',
+          this.changeRequestView(req, profile),
+        );
+      }
+      const approve = 'approve' in decision;
+      const now = this.clock.now();
+      req.status = approve ? 'approved' : 'rejected';
+      req.reviewedById = adminId;
+      req.reviewedAt = now;
+      req.reviewReason = approve ? null : decision.reason;
+      req.version += 1;
+      await manager.getRepository(FarmChangeRequest).save(req);
+
+      if (approve) {
+        const p = req.payloadJson;
+        if (p.name !== undefined) profile.name = p.name;
+        if (p.address !== undefined) profile.address = p.address;
+        if (p.lat !== undefined) profile.lat = p.lat;
+        if (p.lng !== undefined) profile.lng = p.lng;
+        if (p.outsideArea !== undefined) profile.outsideArea = p.outsideArea;
+        if (p.bankCode !== undefined) profile.bankCode = p.bankCode;
+        if (p.bankAccountNumber !== undefined) profile.bankAccountNumber = p.bankAccountNumber;
+        if (p.bankAccountHolder !== undefined) profile.bankAccountHolder = p.bankAccountHolder;
+        profile.version += 1;
+        await manager.getRepository(ArtisanProfile).save(profile);
+      }
+
+      await this.history.record(manager, {
+        entityType: 'farm_change_request',
+        entityId: req.id,
+        from: 'pending',
+        to: req.status,
+        actorId: adminId,
+        reason: approve ? null : decision.reason,
+      });
+      await this.notifications.notify(manager, [profile.accountId], {
+        type: approve ? 'artisan.change_approved' : 'artisan.change_rejected',
+        title: approve
+          ? 'Yêu cầu cập nhật thông tin nhà vườn đã được duyệt'
+          : 'Yêu cầu cập nhật thông tin nhà vườn chưa được duyệt',
+        body: approve ? 'Thông tin mới đã được áp dụng lên hồ sơ.' : decision.reason,
+        link: '/quan-ly/ho-so',
+      });
+      return profile.id;
+    });
+    await this.refreshReadiness(artisanId);
+    const updated = await this.changeRequests.findOneByOrFail({ id });
+    const profile = await this.profiles.findOneByOrFail({ id: artisanId });
+    return this.changeRequestView(updated, profile);
   }
 
   /** Tên và định danh công khai của các nhà vườn, dùng ghép vào danh sách ở module khác. */

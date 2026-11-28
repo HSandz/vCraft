@@ -1,11 +1,16 @@
+import { ThreadAction } from '../messaging/thread-action';
+import { OpenDispute } from '../disputes/pages';
+import { ManifestForm, OrderShipments } from '../logistics/pages';
+import { BuyerPaymentPanel } from '../payments/pages';
+import { COORDINATOR_ROLES, useSession } from '../auth/api';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { ActionLink, Empty, ListRow, StatusPill } from '../../components/ui';
-import { date, money, unitName } from '../../lib/format';
+import { date, dateTime, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
-import { requestStages } from '../quotations/api';
+import { ReviewForm } from '../reviews/components';
 import {
   ListFilters,
   ListPager,
@@ -146,7 +151,10 @@ export function OrderList({
                   }
                   statuses={
                     <>
-                      <StatusPill status={order.status} label={requestStages[order.status]} />
+                      <StatusPill
+                        status={order.status}
+                        label={orderStatuses[order.status] ?? order.status}
+                      />
                       {order.late && order.awaitingBuyer && <StatusPill status="your_turn" />}
                     </>
                   }
@@ -185,7 +193,7 @@ export function OrderLoader({
   actions,
 }: {
   role: 'buyer' | 'admin' | 'artisan';
-  actions?: (part: Allocation) => ReactNode;
+  actions?: (part: Allocation, order: OrderDetail) => ReactNode;
 }) {
   const { id = '' } = useParams();
   const query = useWorkspaceQuery<OrderDetail>(`/api/orders/${id}`);
@@ -215,16 +223,35 @@ function OrderBody({
 }: {
   order: OrderDetail;
   role: 'buyer' | 'admin' | 'artisan';
-  actions?: (part: Allocation) => ReactNode;
+  actions?: (part: Allocation, order: OrderDetail) => ReactNode;
 }) {
   const unit = unitName[order.unit] ?? order.unit;
-  const open = ['accepted', 'in_production'].includes(order.status);
+  const actor = useSession().data?.user?.role;
+  const superAdmin = actor === 'admin' || actor === 'super_admin';
+  const coordinator = !!actor && (COORDINATOR_ROLES as readonly string[]).includes(actor);
+  const open = ['accepted', 'in_production', 'awaiting_deposit'].includes(order.status);
   return (
     <>
       <section className={styles.panel}>
         <h2>Thông tin đơn</h2>
+        {order.allocations
+          .filter((part) => part.artisan)
+          .map((part) => (
+            <ThreadAction
+              key={part.id}
+              label={
+                role === 'artisan' ? 'Nhắn tin với khách mua' : `Nhắn tin với ${part.artisan!.name}`
+              }
+              context={{
+                contextType: 'order_thread',
+                contextId: order.id,
+                artisanId: part.artisanId,
+              }}
+            />
+          ))}
         <p>
-          {order.code} · <StatusPill status={order.status} label={requestStages[order.status]} />
+          {order.code} ·{' '}
+          <StatusPill status={order.status} label={orderStatuses[order.status] ?? order.status} />
         </p>
         <p>{order.specification}</p>
         <dl className={styles.stats}>
@@ -274,6 +301,7 @@ function OrderBody({
           <Link to={`/yeu-cau-bao-gia/${order.requestId}`}>Xem yêu cầu báo giá</Link>
         )}
         {role === 'admin' &&
+          superAdmin &&
           open &&
           !order.allocations.some((part) => part.status === 'delivered') && (
             <Command
@@ -286,6 +314,18 @@ function OrderBody({
           )}
       </section>
       {role !== 'artisan' && <ReallocationHistory order={order} role={role} />}
+      {order.commercial && role === 'buyer' && <BuyerPaymentPanel orderId={order.id} />}
+      {order.commercial && (role !== 'admin' || coordinator) && (
+        <OrderShipments orderId={order.id} />
+      )}
+      {order.commercial && role === 'admin' && coordinator && <ManifestForm order={order} />}
+      {role === 'buyer' && order.status === 'awaiting_deposit' && (
+        <Command
+          endpoint={`/api/orders/${order.id}/cancel`}
+          label="Hủy đơn chờ đặt cọc"
+          confirm="Hủy đơn và trả lại phần sản lượng đã giữ chỗ."
+        />
+      )}
       <section className={styles.panel}>
         <h2>{role === 'artisan' ? 'Phần việc được giao' : 'Các phần phân bổ'}</h2>
         {order.allocations.length ? (
@@ -293,23 +333,54 @@ function OrderBody({
             {order.allocations.map((part) => (
               <li key={part.id}>
                 <AllocationView part={part} unit={unit} />
-                {actions?.(part)}
-                {role !== 'artisan' && (
+                {actions?.(part, order)}
+                {!order.commercial && role !== 'artisan' && (
                   <PartComplaints
                     part={part}
                     role={role}
                     canSend={role === 'buyer' && order.status !== 'cancelled'}
                   />
                 )}
-                {role === 'buyer' && part.status === 'delivered' && !part.receivedAt && (
-                  <Command
-                    endpoint={`/api/allocations/${part.id}/confirm-received`}
-                    label="Xác nhận đã nhận hàng"
-                    confirm="Bạn xác nhận đã nhận phần hàng này. Không thể đổi lại sau khi xác nhận."
+                {order.commercial && role === 'buyer' && part.status === 'delivered' && (
+                  <>
+                    <p>Kiểm nhận đến {dateTime(part.inspectionEndsAt)}.</p>
+                    <Command
+                      endpoint={`/api/orders/${order.id}/allocations/${part.id}/confirm`}
+                      label="Xác nhận đã nhận đủ & đạt chất lượng"
+                      confirm="Xác nhận hoàn tất kiểm nhận và chuyển ký quỹ cho nhà vườn theo giá trị phần hàng."
+                    />
+                    <OpenDispute orderId={order.id} allocationId={part.id} />
+                  </>
+                )}
+                {order.commercial && role === 'buyer' && part.status === 'disputed' && (
+                  <Link to="/khieu-nai">Theo dõi khiếu nại</Link>
+                )}
+                {!order.commercial &&
+                  role === 'buyer' &&
+                  part.status === 'delivered' &&
+                  !part.receivedAt && (
+                    <Command
+                      endpoint={`/api/allocations/${part.id}/confirm-received`}
+                      label="Xác nhận đã nhận hàng"
+                      confirm="Bạn xác nhận đã nhận phần hàng này. Không thể đổi lại sau khi xác nhận."
+                    />
+                  )}
+                {role === 'buyer' && part.canReview && (
+                  <ReviewForm
+                    allocationId={part.id}
+                    artisanName={part.artisan?.name ?? 'Nhà vườn'}
                   />
                 )}
-                {role === 'admin' && <ProposeReallocation part={part} order={order} />}
+                {role === 'buyer' && part.review && (
+                  <p>
+                    Đã đánh giá {part.review.overallRating}★ ngày {date(part.review.createdAt)}.
+                  </p>
+                )}
+                {role === 'admin' && coordinator && (
+                  <ProposeReallocation part={part} order={order} />
+                )}
                 {role === 'admin' &&
+                  superAdmin &&
                   open &&
                   part.status !== 'delivered' &&
                   part.status !== 'cancelled' &&
@@ -337,6 +408,16 @@ export function AllocationView({ part, unit }: { part: Allocation; unit: string 
   return (
     <>
       <h3>{part.artisan?.name ?? 'Nhà vườn'}</h3>
+      {part.contractSnapshot?.lines?.length ? (
+        <ul>
+          {part.contractSnapshot.lines.map((line) => (
+            <li key={line.rfqLineItemId}>
+              {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ·{' '}
+              {money(Number(line.unitPriceVnd))}/{unitName[line.unit]}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p>
         <strong>{allocationStatuses[part.status] ?? part.status}</strong> ·{' '}
         {part.quantity.toLocaleString('vi-VN')} {unit} · {money(part.total)}
@@ -374,6 +455,9 @@ export function AllocationView({ part, unit }: { part: Allocation; unit: string 
               <Link to={`/lo/${batch.code}`}>
                 {batch.name} · {batch.code}
               </Link>
+              {batch.allocatedQty
+                ? ` · Giữ ${batch.allocatedQty.toLocaleString('vi-VN')} ${unit}`
+                : ''}
             </li>
           ))}
         </ul>

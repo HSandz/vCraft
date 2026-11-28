@@ -1,0 +1,45 @@
+# Khiếu nại ba bên
+
+## Trạng thái và phạm vi
+
+Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01…04 và SM-07. Phản ánh cũ của đơn lịch sử vẫn hiển thị cho khách mua và BQL theo quy trình cũ.
+
+## Mục đích và cách sử dụng
+
+- Khách mở phần hàng đã giao trong chi tiết đơn trước hạn kiểm nhận 48 giờ, chọn lý do và yêu cầu xử lý, viết mô tả và tải 1–6 ảnh. Có thể mở lại bản nháp sau lần tải ảnh bị gián đoạn. Đơn đã kiểm nhận không mở được khiếu nại mới.
+- Chủ nhà vườn mở `/quan-ly/khieu-nai` để xem hồ sơ và phản hồi trong 24 giờ. Có thể chấp nhận yêu cầu hoặc gửi văn bản kèm ảnh đối chứng. Nếu đã bật xác thực hai bước, chủ vườn cần xác thực phiên trước khi chấp nhận. Khi quyết toán thành công, hệ thống lưu nội dung chấp nhận vào `vendorResponse` cùng giao dịch với kết quả xử lý.
+- Điều phối mở `/quan-tri/phan-anh/:id` để xem ảnh của hai bên, lịch giao và lịch sử xử lý, rồi quyết định hoàn toàn bộ, hoàn một phần, giao bù hoặc bác yêu cầu. Tài chính xác thực hai bước để ghi quyết toán theo quyết định.
+
+## Luồng hoạt động đầu cuối
+
+`draft → awaiting_vendor_response → under_mediation → resolved → closed`. Khi khách gửi bản nháp đủ ảnh, giao dịch chuyển phần hàng sang `disputed`, ghi bút toán đóng băng và báo vườn, điều phối. Chủ vườn chấp nhận có thể đi thẳng từ chờ phản hồi sang quyết toán. Khi có đối chứng hoặc quá 24 giờ, hệ thống chuyển sang hòa giải. Quyết toán hoàn tiền tách phần khách được hoàn và phần được giải ngân cho vườn sau phí. Với giao bù, quyết định tạo chuyến riêng. Cửa sổ kiểm nhận mở lại sau khi có PoD của chuyến đó.
+
+## Frontend
+
+[Màn hình khiếu nại](../../apps/web/src/features/disputes/pages.tsx) dùng chung trạng thái theo quyền ở danh sách của khách, nhà vườn và BQL. Ảnh riêng tư được tải trước khi gửi bản nháp hoặc đối chứng. Trang đơn chỉ hiện thao tác khi phần hàng còn ở bước kiểm nhận. Tài chính thấy quyết định và thao tác quyết toán.
+
+## Backend
+
+[DisputesService](../../apps/api/src/modules/disputes/disputes.service.ts) kiểm tra quyền theo người mua, nhà vườn sở hữu hoặc vai trò BQL. Các API ghi nhận `version` của hồ sơ và trả `409` cùng trạng thái mới khi xung đột.
+
+| API | Quyền |
+| --- | --- |
+| `POST /api/orders/:orderId/allocations/:allocationId/disputes` và `POST /api/disputes/:id/submit` | Khách mua tạo bản nháp và gửi sau khi đính kèm ảnh. |
+| `POST /api/disputes/:id/respond` | Chủ nhà vườn phản hồi khi còn hạn. |
+| `POST /api/disputes/:id/verdict` | Điều phối hoặc quản trị hệ thống ra quyết định. |
+| `POST /api/disputes/:id/settle` | Tài chính hoặc quản trị hệ thống có xác thực hai bước ghi quyết toán. |
+| `GET /api/disputes`, `GET /api/disputes/:id` | Các bên truy cập hồ sơ thuộc quyền. |
+
+## Dữ liệu và ràng buộc
+
+Trạng thái phần hàng, khiếu nại, bút toán ký quỹ, lịch sử và thông báo ghi trong cùng giao dịch dưới khóa của yêu cầu báo giá. Mỗi phần có tối đa một hồ sơ chưa đóng. Ảnh của từng bên không sửa được sau khi gửi. Khiếu nại đã gửi ngăn tác vụ xác nhận tự động. Sau khi quyết toán, tiền hoàn được lưu dưới dạng bản ghi chờ chi qua ngân hàng.
+
+## Cách kiểm tra và kết quả
+
+[Bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs) kiểm tra quyền đọc ảnh, ảnh bắt buộc, đối chứng hoặc quá hạn SLA, đóng băng sau 48 giờ và quyết toán 10.000.000 đồng với hoàn tiền 3.000.000 đồng. Nhà vườn nhận 6.790.000 đồng, phí nền tảng 210.000 đồng. [Playwright Phase 2](../../tests/e2e/commercial-phase2.spec.ts) kiểm tra khách gửi ảnh, vườn phản hồi, điều phối ra quyết định và tài chính thực hiện.
+
+## Khiếu nại đơn bán lẻ
+
+Trong 24 giờ kiểm nhận, khách tạo hồ sơ từ [chi tiết đơn bán lẻ](retail.md) và tải ảnh riêng tư. Khi gửi hồ sơ, API khóa đơn, đóng băng ký quỹ và chuyển sang đang xử lý khiếu nại. Nhà vườn chấp nhận hoặc gửi ảnh đối chứng trong 24 giờ. Hồ sơ có đối chứng hoặc quá hạn đi đến điều phối để hòa giải, sau đó tài chính xác thực hai bước để quyết toán. Kết quả hoàn toàn bộ hoặc hoàn một phần được ghi vào sổ tiền và hàng chờ đối soát.
+
+Hồ sơ bán lẻ dùng cùng bảng `disputes` với khóa ngoại riêng đến đơn lẻ và dùng đường dẫn `/khieu-nai/ban-le/:id`. Khiếu nại lẻ hỗ trợ hoàn toàn bộ, hoàn một phần và bác yêu cầu. Luồng giao bù của đơn sỉ vẫn nằm ở nhánh hậu cần sỉ.

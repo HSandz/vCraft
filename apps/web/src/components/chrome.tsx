@@ -1,3 +1,4 @@
+import { inboxRoles } from '../features/messaging/api';
 import { useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
 import { roleHome, type User } from '../features/auth/api';
@@ -58,11 +59,13 @@ function Navigation({ close }: { close?: () => void }) {
 function AccountLinks({
   user,
   unread,
+  inboxUnread,
   close,
   onLogout,
 }: {
   user: User;
   unread: number;
+  inboxUnread: number;
   close: () => void;
   onLogout: () => void;
 }) {
@@ -115,6 +118,11 @@ function AccountLinks({
         <NavLink to="/thong-bao" onClick={close}>
           <span>Thông báo{unread > 0 ? ` (${unread} chưa đọc)` : ''}</span>
         </NavLink>
+        {user.status === 'active' && inboxRoles.some((role) => role === user.role) && (
+          <NavLink to="/hop-thu" onClick={close}>
+            <span>Hộp thư{inboxUnread > 0 ? ` (${inboxUnread} chưa đọc)` : ''}</span>
+          </NavLink>
+        )}
         <NavLink to="/tai-khoan" onClick={close}>
           <span>Tài khoản</span>
         </NavLink>
@@ -134,11 +142,13 @@ function AccountLinks({
 function MobileMenu({
   user,
   unread,
+  inboxUnread,
   login,
   onLogout,
 }: {
   user?: User | null;
   unread: number;
+  inboxUnread: number;
   login?: { label: string; to: string } | null;
   onLogout: () => void;
 }) {
@@ -182,7 +192,13 @@ function MobileMenu({
           <Navigation close={close} />
         </nav>
         {user ? (
-          <AccountLinks user={user} unread={unread} close={close} onLogout={onLogout} />
+          <AccountLinks
+            user={user}
+            unread={unread}
+            inboxUnread={inboxUnread}
+            close={close}
+            onLogout={onLogout}
+          />
         ) : (
           login && (
             <Link to={login.to} className={styles.mobileLogin} onClick={close}>
@@ -202,12 +218,16 @@ function MobileMenu({
 export function SiteHeader({
   user,
   onLogout,
+  inboxUnread = 0,
+  cartCount = 0,
   overHero = false,
   scrolled = false,
   hideLogin = false,
   authAction,
 }: {
   user?: User | null;
+  inboxUnread?: number;
+  cartCount?: number;
   onLogout: () => void;
   overHero?: boolean;
   scrolled?: boolean;
@@ -240,46 +260,67 @@ export function SiteHeader({
           <nav className={styles.nav} aria-label="Điều hướng chính">
             <Navigation />
           </nav>
-          <MobileMenu user={user} unread={unread} login={guestAction} onLogout={onLogout} />
-          {(user || guestAction) && (
-            <div className={styles.session}>
-              {user ? (
-                <>
-                  <button
-                    type="button"
-                    className={styles.accountButton}
-                    popoverTarget="account-menu"
-                    aria-controls="account-menu"
-                    aria-expanded={accountOpen}
-                  >
-                    <span>{user.fullName}</span>
-                    {unread > 0 && (
-                      <>
-                        <small aria-hidden="true">{unread}</small>
-                        <span className={styles.srOnly}> {unread} thông báo chưa đọc</span>
-                      </>
-                    )}
-                  </button>
-                  <div
-                    ref={accountMenu}
-                    id="account-menu"
-                    popover="auto"
-                    className={styles.accountMenu}
-                    onToggle={(event) => setAccountOpen(event.newState === 'open')}
-                  >
-                    <AccountLinks
-                      user={user}
-                      unread={unread}
-                      close={() => accountMenu.current?.hidePopover()}
-                      onLogout={onLogout}
-                    />
-                  </div>
-                </>
-              ) : (
-                guestAction && <Link to={guestAction.to}>{guestAction.label}</Link>
-              )}
-            </div>
-          )}
+          <div className={styles.headerTools}>
+            {(!user || user.role === 'buyer') && (
+              <Link
+                to="/gio-hang"
+                className={styles.cartLink}
+                aria-label={cartCount ? `Giỏ hàng, ${cartCount} sản phẩm` : 'Giỏ hàng'}
+              >
+                <Icon name="package" />
+                {cartCount > 0 && (
+                  <small aria-hidden="true">{cartCount > 99 ? '99+' : cartCount}</small>
+                )}
+              </Link>
+            )}
+            <MobileMenu
+              user={user}
+              unread={unread}
+              inboxUnread={inboxUnread}
+              login={guestAction}
+              onLogout={onLogout}
+            />
+            {(user || guestAction) && (
+              <div className={styles.session}>
+                {user ? (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.accountButton}
+                      popoverTarget="account-menu"
+                      aria-controls="account-menu"
+                      aria-expanded={accountOpen}
+                    >
+                      <span>{user.fullName}</span>
+                      {unread > 0 && (
+                        <>
+                          <small aria-hidden="true">{unread}</small>
+                          <span className={styles.srOnly}> {unread} thông báo chưa đọc</span>
+                        </>
+                      )}
+                    </button>
+                    <div
+                      ref={accountMenu}
+                      id="account-menu"
+                      popover="auto"
+                      className={styles.accountMenu}
+                      onToggle={(event) => setAccountOpen(event.newState === 'open')}
+                    >
+                      <AccountLinks
+                        user={user}
+                        unread={unread}
+                        inboxUnread={inboxUnread}
+                        close={() => accountMenu.current?.hidePopover()}
+                        onLogout={onLogout}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  guestAction && <Link to={guestAction.to}>{guestAction.label}</Link>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </header>
       {/* Header cố định không chiếm chỗ; khoảng trống giữ nguyên chiều cao đầy đủ nên thu gọn không làm trang nhảy. */}

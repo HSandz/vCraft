@@ -1,6 +1,10 @@
 import type { Party, RequestStatus } from '../quotations/api';
 
-export const orderStatuses = {
+export type OrderStatus = RequestStatus | 'awaiting_deposit' | 'disputed' | 'completed';
+export const orderStatuses: Record<string, string> = {
+  awaiting_deposit: 'Chờ đặt cọc',
+  disputed: 'Đang xử lý khiếu nại',
+  completed: 'Hoàn tất',
   accepted: 'Khách đã chấp nhận',
   in_production: 'Đang sản xuất',
   delivered: 'Đã giao',
@@ -9,6 +13,11 @@ export const orderStatuses = {
 export const allocationStatuses: Record<string, string> = {
   pending: 'Chờ bắt đầu',
   assigned: 'Chờ bắt đầu',
+  packed: 'Đã đóng gói',
+  in_transit: 'Đang giao',
+  confirmed: 'Đã kiểm nhận',
+  disputed: 'Đang khiếu nại',
+  reallocated: 'Đã điều phối lại',
   in_production: 'Đang sản xuất',
   delivered: 'Đã giao',
   cancelled: 'Đã hủy',
@@ -105,9 +114,20 @@ export interface BatchLink {
   code: string;
   name: string;
   productName: string;
+  allocatedQty?: number;
 }
 export interface Allocation {
   id: string;
+  artisanId?: string;
+  contractSnapshot?: {
+    lines?: {
+      rfqLineItemId: string;
+      title: string;
+      unit: string;
+      quantity: number;
+      unitPriceVnd: string;
+    }[];
+  };
   artisan: Party | null;
   contact: { address: string; phone: string } | null;
   status: string;
@@ -122,6 +142,9 @@ export interface Allocation {
   shortfallReason: string | null;
   cancelReason: string | null;
   receivedAt: string | null;
+  inspectionEndsAt?: string | null;
+  canReview?: boolean;
+  review?: { id: string; overallRating: number; createdAt: string } | null;
   /** Không có ở phản hồi cho nhà vườn. */
   complaints?: Complaint[];
   notes: { id: string; note: string; at: string }[];
@@ -132,7 +155,7 @@ export interface OrderSummary {
   requestId: string;
   code: string;
   title: string;
-  status: RequestStatus;
+  status: OrderStatus;
   quantity: number;
   unit: string;
   neededOn: string;
@@ -148,11 +171,13 @@ export interface OrderDetail {
   requestId: string;
   code: string;
   title: string;
-  status: RequestStatus;
+  status: OrderStatus;
   specification: string;
   unit: string;
   orderQuantity: number;
   requestQuantity: number;
+  commercial?: boolean;
+  depositDueAt?: string | null;
   neededOn: string;
   receiveMethod: string;
   deliveryAddress: string | null;

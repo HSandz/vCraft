@@ -1526,5 +1526,149 @@
     "width": 1536,
     "height": 1024,
     "set": "seed"
+  },
+  {
+    "id": "sample-box-cuc",
+    "title": "Hộp mẫu cúc Tây Tựu nhiều giống",
+    "role": "sample",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "sample-box-hong",
+    "title": "Hộp mẫu hoa hồng sỉ đóng thùng",
+    "role": "sample",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "sample-box-ly",
+    "title": "Hộp mẫu hoa ly cắt cành chọn nụ",
+    "role": "sample",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "sample-box-mixed",
+    "title": "Hộp mẫu tổng hợp 4 loài hoa làng nghề",
+    "role": "sample",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "retail-bouquet-cattuong",
+    "title": "Bó cát tường bán lẻ giấy kraft",
+    "role": "sample",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "retail-bouquet-hoami",
+    "title": "Bó cúc họa mi bán lẻ đầu mùa",
+    "role": "sample",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-crate-cuc",
+    "title": "Ảnh nhận hàng thùng cúc pha lê tươi",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-buckets-hong",
+    "title": "Ảnh nhận hàng hoa hồng cắm xô dưỡng ẩm",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-event-ly",
+    "title": "Ảnh hoa ly trang trí sảnh sự kiện",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-shop-dongtien",
+    "title": "Ảnh bó đồng tiền tại tiệm hoa",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-unpack-cattuong",
+    "title": "Ảnh mở hộp cát tường kép còn đọng sương",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-vase-hoami",
+    "title": "Ảnh cúc họa mi cắm bình gốm tại quán",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-wedding-arch",
+    "title": "Ảnh cổng hoa hồng và cát tường tiệc cưới",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "review-morning-delivery",
+    "title": "Ảnh giao bó hoa sáng sớm tại cửa hàng",
+    "role": "review",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "storefront-cuc-dawn",
+    "title": "Vườn cúc bình minh hàng luống thẳng tắp",
+    "role": "storefront",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "storefront-hong-greenhouse",
+    "title": "Nhà lưới hoa hồng cổ và hồng đỏ",
+    "role": "storefront",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "storefront-ly-mist",
+    "title": "Luống hoa ly dưới giàn che sương sớm",
+    "role": "storefront",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "storefront-mixed-terrace",
+    "title": "Khu vườn trồng nhiều loài hoa cắt cành",
+    "role": "storefront",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
   }
 ]

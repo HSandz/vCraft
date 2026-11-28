@@ -1,8 +1,8 @@
+import { BQL_ROLES, hasRole } from './admin-roles.js';
 import { randomBytes } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { LessThan } from 'typeorm';
-import type { DataSource, EntityManager } from 'typeorm';
+import type { DataSource } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
@@ -10,7 +10,8 @@ import { Account } from './account.entity.js';
 import { AuthService } from './auth.service.js';
 import { Mailer } from './mailer.js';
 import { formatVietnamClock, renderEmail } from './mail-templates.js';
-import { PasswordResetToken, RateLimitBucket } from './password-reset.entity.js';
+import { PasswordResetToken } from './password-reset.entity.js';
+import { RateLimiter } from './rate-limit.js';
 import { hashPassword, hashToken } from './password.js';
 
 /** Mã đặt lại sống 30 phút và dùng một lần (QT-TK-08). */
@@ -26,15 +27,6 @@ const invalidToken = () =>
     },
     400,
   );
-const tooMany = () =>
-  new HttpException(
-    {
-      code: 'TOO_MANY_REQUESTS',
-      message: 'Bạn đã yêu cầu quá nhiều lần. Vui lòng thử lại sau.',
-    },
-    429,
-  );
-
 /**
  * Quên mật khẩu qua email (QT-TK-08, Tùy chọn; B5 vòng 9). Đây là thư an ninh của tài khoản, không phải thông
  * báo nên không trái QĐ-19.
@@ -52,36 +44,11 @@ export class PasswordResetService {
     private readonly clock: Clock,
     private readonly mailer: Mailer,
     private readonly auth: AuthService,
+    private readonly rateLimiter: RateLimiter,
   ) {}
 
   status(): { emailEnabled: boolean } {
     return { emailEnabled: this.mailer.enabled };
-  }
-
-  /**
-   * Tăng bộ đếm một khóa dưới khóa dòng (hai yêu cầu đồng thời không cùng lọt qua giới hạn). Ném 429 khi đã đủ;
-   * vì chạy trong giao dịch của yêu cầu nên lần bị từ chối không ghi gì, và kẻ gửi hàng loạt không kéo dài được
-   * thời gian chặn của người khác quá một cửa sổ.
-   */
-  private async hit(manager: EntityManager, key: string, limit: number, now: Date): Promise<void> {
-    const repo = manager.getRepository(RateLimitBucket);
-    let bucket = await repo.findOne({ where: { key }, lock: { mode: 'pessimistic_write' } });
-    if (!bucket) {
-      await repo
-        .createQueryBuilder()
-        .insert()
-        .values({ key, windowStart: now, count: 0 })
-        .orIgnore()
-        .execute();
-      bucket = await repo.findOneOrFail({ where: { key }, lock: { mode: 'pessimistic_write' } });
-    }
-    if (now.getTime() - bucket.windowStart.getTime() >= RESET_LIMITS.windowMs) {
-      bucket.windowStart = now;
-      bucket.count = 0;
-    }
-    if (bucket.count >= limit) throw tooMany();
-    bucket.count += 1;
-    await repo.save(bucket);
   }
 
   /**
@@ -102,17 +69,25 @@ export class PasswordResetService {
     const now = this.clock.now();
     let mail: { to: string; fullName: string; token: string; expiresAt: Date } | null = null;
     await this.dataSource.transaction(async (manager) => {
-      await manager
-        .getRepository(RateLimitBucket)
-        .delete({ windowStart: LessThan(new Date(now.getTime() - 24 * 3600_000)) });
-      await this.hit(manager, hashToken(`email:${email}`), RESET_LIMITS.emailPerHour, now);
-      await this.hit(manager, hashToken(`ip:${ip}`), RESET_LIMITS.ipPerHour, now);
+      await this.rateLimiter.hit(
+        manager,
+        `ip:${ip}`,
+        RESET_LIMITS.ipPerHour,
+        RESET_LIMITS.windowMs,
+        now,
+      );
+      await this.rateLimiter.hit(
+        manager,
+        `email:${email}`,
+        RESET_LIMITS.emailPerHour,
+        RESET_LIMITS.windowMs,
+        now,
+      );
       const account = await manager.getRepository(Account).findOneBy({ email });
-      if (!account || account.status === 'suspended' || account.role === 'admin') return;
+      if (!account || account.status === 'suspended' || hasRole(account.role, BQL_ROLES)) return;
       const tokens = manager.getRepository(PasswordResetToken);
       // Yêu cầu mới thay mã cũ: xóa mọi mã còn lại của tài khoản trước khi cấp mã mới.
       await tokens.delete({ accountId: account.id });
-      await tokens.delete({ expiresAt: LessThan(new Date(now.getTime() - 24 * 3600_000)) });
       const token = randomBytes(32).toString('base64url');
       const expiresAt = new Date(now.getTime() + RESET_TOKEN_TTL_MS);
       await tokens.insert({
@@ -164,7 +139,7 @@ export class PasswordResetService {
         where: { id: row.accountId },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!account || account.status === 'suspended' || account.role === 'admin') {
+      if (!account || account.status === 'suspended' || hasRole(account.role, BQL_ROLES)) {
         throw invalidToken();
       }
       account.passwordHash = passwordHash;

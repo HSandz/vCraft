@@ -1,3 +1,9 @@
+import { CartModule } from '../retail/cart.module.js';
+import { TwoFactorController } from './two-factor.controller.js';
+import { TwoFactorService } from './two-factor.service.js';
+import { EmailVerificationService } from './email-verification.service.js';
+import { ProfileController } from './profile.controller.js';
+import { ProfileService } from './profile.service.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from './account.entity.js';
@@ -13,9 +19,23 @@ import { Mailer } from './mailer.js';
 import { PasswordResetService } from './password-reset.service.js';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Account, Session])],
-  providers: [AuthService, AccountEvents, Mailer, PasswordResetService],
-  controllers: [AuthController, PasswordResetController, AccountsAdminController],
-  exports: [AuthService, AccountEvents, TypeOrmModule],
+  imports: [CartModule, TypeOrmModule.forFeature([Account, Session])],
+  providers: [
+    AuthService,
+    AccountEvents,
+    Mailer,
+    PasswordResetService,
+    EmailVerificationService,
+    ProfileService,
+    TwoFactorService,
+  ],
+  controllers: [
+    AuthController,
+    PasswordResetController,
+    AccountsAdminController,
+    ProfileController,
+    TwoFactorController,
+  ],
+  exports: [TwoFactorService, AuthService, AccountEvents, TypeOrmModule],
 })
 export class AuthModule {}

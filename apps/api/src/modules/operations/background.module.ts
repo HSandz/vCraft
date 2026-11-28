@@ -1,0 +1,123 @@
+import { RetailDisputeService } from '../retail/retail-disputes.service.js';
+import { RetailService } from '../retail/retail.service.js';
+import { RetailModule } from '../retail/retail.module.js';
+import { DisputesModule } from '../disputes/disputes.module.js';
+import { DisputesService } from '../disputes/disputes.service.js';
+import { LogisticsModule } from '../logistics/logistics.module.js';
+import { FulfillmentService } from '../orders/fulfillment.service.js';
+import { Inject, Injectable, Logger, Module } from '@nestjs/common';
+import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { LessThan, type DataSource } from 'typeorm';
+import { BACKGROUND_AUTOSTART } from '../../common/tokens.js';
+import { Clock } from '../../common/clock.js';
+import { SESSION_IDLE_MS } from '../auth/auth.types.js';
+import { PasswordResetToken, RateLimitBucket } from '../auth/password-reset.entity.js';
+import { HOUR, MINUTE } from '../auth/rate-limit.js';
+import { Session } from '../auth/session.entity.js';
+import { MediaModule } from '../media/media.module.js';
+import { MediaService } from '../media/media.service.js';
+import { OrdersModule } from '../orders/orders.module.js';
+import { ReallocationsService } from '../orders/reallocations.service.js';
+import { QuotationsModule } from '../quotations/quotations.module.js';
+import { RequestLocker } from '../quotations/request-locker.js';
+
+@Injectable()
+export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger(BackgroundJobs.name);
+  private timer?: ReturnType<typeof setInterval>;
+  private active?: Promise<void>;
+  private lastMaintenance: number | null = null;
+
+  constructor(
+    @InjectDataSource() private readonly database: DataSource,
+    private readonly clock: Clock,
+    private readonly requests: RequestLocker,
+    private readonly reallocations: ReallocationsService,
+    private readonly media: MediaService,
+    private readonly disputes: DisputesService,
+    private readonly fulfillment: FulfillmentService,
+    private readonly retail: RetailService,
+    private readonly retailDisputes: RetailDisputeService,
+    @Inject(BACKGROUND_AUTOSTART) private readonly autostart: boolean,
+  ) {}
+
+  onApplicationBootstrap(): void {
+    if (!this.autostart) return;
+    this.timer = setInterval(() => {
+      this.active ??= this.runOnce()
+        .catch((error: unknown) => {
+          this.logger.error('Tác vụ nền thất bại.', error);
+        })
+        .finally(() => {
+          this.active = undefined;
+        });
+    }, 5_000);
+    this.timer.unref();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    clearInterval(this.timer);
+    await this.active;
+  }
+
+  async runOnce({ maintenance = false } = {}): Promise<void> {
+    const runner = this.database.createQueryRunner();
+    await runner.connect();
+    try {
+      await runner.startTransaction();
+      const [{ acquired }] = await runner.query(
+        'SELECT pg_try_advisory_xact_lock(1651272813, 1) AS acquired',
+      );
+      if (acquired) {
+        await this.requests.sweep();
+        await this.reallocations.sweep();
+        await this.disputes.sweep();
+        await this.fulfillment.sweep();
+        await this.retail.sweep();
+        await this.retailDisputes.sweep();
+        const now = this.clock.now();
+        if (
+          maintenance ||
+          this.lastMaintenance === null ||
+          now.getTime() - this.lastMaintenance >= MINUTE
+        ) {
+          await this.prune(now);
+          await this.media.collectGarbage();
+          this.lastMaintenance = now.getTime();
+        }
+      }
+    } finally {
+      if (runner.isTransactionActive) await runner.rollbackTransaction();
+      await runner.release();
+    }
+  }
+
+  private async prune(now: Date): Promise<void> {
+    await this.database.transaction(async (manager) => {
+      await manager.delete(Session, {
+        lastActiveAt: LessThan(new Date(now.getTime() - SESSION_IDLE_MS)),
+      });
+      await manager.delete(PasswordResetToken, { expiresAt: LessThan(now) });
+      await manager.delete(RateLimitBucket, {
+        windowStart: LessThan(new Date(now.getTime() - 24 * HOUR)),
+      });
+      await manager.query('DELETE FROM email_verification_tokens WHERE "expiresAt" <= $1', [now]);
+      await manager.query('DELETE FROM idempotency_keys WHERE "expiresAt" <= $1', [now]);
+    });
+  }
+}
+
+@Module({
+  imports: [
+    QuotationsModule,
+    OrdersModule,
+    MediaModule,
+    LogisticsModule,
+    DisputesModule,
+    RetailModule,
+  ],
+  providers: [BackgroundJobs],
+  exports: [BackgroundJobs],
+})
+export class BackgroundModule {}

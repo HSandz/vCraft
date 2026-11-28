@@ -1,8 +1,9 @@
+import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { sentValue } from './combobox';
 
 /**
@@ -56,7 +57,7 @@ async function api<T = unknown>(
   const response = await page.request.fetch(path, {
     method,
     data,
-    headers: { 'X-vCraft-Request': '1' },
+    headers: { 'X-vCraft-Request': '1', 'Idempotency-Key': randomUUID() },
   });
   const text = await response.text();
   expect(response.ok(), `${method} ${path} → ${response.status()} ${text}`).toBeTruthy();
@@ -497,16 +498,16 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
     expect(moved.x + moved.width).toBeLessThanOrEqual(frame.x + frame.width);
     expect(moved.y + moved.height).toBeLessThanOrEqual(frame.y + frame.height);
 
-    // Lưu qua API thật và đọc lại.
+    // Lưu qua API thật và đọc lại đề nghị chờ BQL duyệt (QT-BD-07 / FR-FARM-04).
     await page.getByRole('button', { name: 'Lưu vị trí' }).click();
-    await expect(page.getByText('Đã lưu vị trí vườn.')).toBeVisible();
-    const saved = await api<{ public: { lat: number; lng: number } }>(
-      page,
-      'GET',
-      '/api/artisans/me',
-    );
-    expect(saved.public.lat).toBeCloseTo(next.lat, 6);
-    expect(saved.public.lng).toBeCloseTo(next.lng, 6);
+    await expect(
+      page.getByText('Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'),
+    ).toBeVisible();
+    const saved = await api<{
+      pendingChangeRequest: { payload: { lat: number; lng: number } } | null;
+    }>(page, 'GET', '/api/artisans/me');
+    expect(saved.pendingChangeRequest?.payload.lat).toBeCloseTo(next.lat, 6);
+    expect(saved.pendingChangeRequest?.payload.lng).toBeCloseTo(next.lng, 6);
     await noOverflow(page);
   });
 
@@ -592,7 +593,9 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
     await page.getByLabel('Kinh độ').fill('105.731');
     await expect(page.locator('.leaflet-marker-icon')).toHaveCount(1);
     await page.getByRole('button', { name: 'Lưu vị trí' }).click();
-    await expect(page.getByText('Đã lưu vị trí vườn.')).toBeVisible();
+    await expect(
+      page.getByText('Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'),
+    ).toBeVisible();
     await shot(page, 'b1-tile-error', locationPanel(page));
     fail = false;
     await page.getByRole('button', { name: 'Thử tải nền lại' }).click();
@@ -887,6 +890,7 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
           bidVersion: detail.bids[0]!.version,
         },
       );
+      await markHistoricalOrder(order.id);
       const mine = await api<{ items: { id: string }[] }>(grower, 'GET', '/api/my/products');
       const lotName = 'Lô nháp việc ' + unique();
       const lot = await api<{ id: string }>(grower, 'POST', '/api/my/batches', {

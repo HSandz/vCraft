@@ -1,3 +1,4 @@
+import { SavedAddress, BusinessProfile } from '../modules/auth/profile.entity.js';
 import { ApplicationMetadata } from './metadata.entity.js';
 import { StatusHistory } from '../common/history.js';
 import { Account } from '../modules/auth/account.entity.js';
@@ -6,7 +7,10 @@ import { PasswordResetToken, RateLimitBucket } from '../modules/auth/password-re
 import { MediaFile } from '../modules/media/media.entity.js';
 import { ArtisanProfile } from '../modules/artisans/artisan-profile.entity.js';
 import { Certificate } from '../modules/artisans/certificate.entity.js';
-import { FlowerCategory, Product } from '../modules/catalog/catalog.entities.js';
+import { FarmChangeRequest } from '../modules/artisans/farm-change-request.entity.js';
+import { FarmStaff } from '../modules/artisans/farm-staff.entity.js';
+import { FlowerCategory, Product, ProductVariant } from '../modules/catalog/catalog.entities.js';
+import { FarmMetrics, Review } from '../modules/reviews/review.entities.js';
 import { Batch, Milestone } from '../modules/traceability/traceability.entities.js';
 import { Bid, Invitation, QuotationRequest } from '../modules/quotations/quotation.entities.js';
 import {
@@ -28,13 +32,20 @@ export const entities = [
   StatusHistory,
   Account,
   Session,
+  SavedAddress,
+  BusinessProfile,
   PasswordResetToken,
   RateLimitBucket,
   MediaFile,
   ArtisanProfile,
   Certificate,
+  FarmChangeRequest,
+  FarmStaff,
+  FarmMetrics,
+  Review,
   FlowerCategory,
   Product,
+  ProductVariant,
   Batch,
   Milestone,
   QuotationRequest,

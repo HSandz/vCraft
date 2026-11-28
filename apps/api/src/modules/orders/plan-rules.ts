@@ -104,5 +104,7 @@ export function aggregateStatus(
 
 /** QT-PB-14: nhãn Trễ hạn là giá trị tính toán, không phải trạng thái. */
 export function isLate(a: Pick<Allocation, 'status' | 'committedOn'>, today: string): boolean {
-  return (a.status === 'pending' || a.status === 'in_production') && a.committedOn < today;
+  return (
+    ['pending', 'in_production', 'packed', 'in_transit'].includes(a.status) && a.committedOn < today
+  );
 }

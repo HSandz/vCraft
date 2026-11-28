@@ -85,7 +85,13 @@ export class ApiExceptionFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<{ method?: string; url?: string }>();
     const response = http.getResponse<Response>();
-    const status = exception instanceof HttpException ? exception.getStatus() : 500;
+    const databaseCode = (exception as { code?: string } | null)?.code;
+    const status =
+      exception instanceof HttpException
+        ? exception.getStatus()
+        : databaseCode === '23503' || databaseCode === '23001'
+          ? 409
+          : 500;
     const [code, message] = errors[status] || ['INTERNAL_ERROR', 'Đã xảy ra lỗi hệ thống.'];
     const raw = exception instanceof HttpException ? exception.getResponse() : undefined;
     // Phản hồi dựng sẵn của Nest (có statusCode) chứa văn bản tiếng Anh nội bộ nên bị bỏ qua.
@@ -105,3 +111,6 @@ export class ApiExceptionFilter implements ExceptionFilter {
     });
   }
 }
+
+export const unprocessable = (message: string, code: string): HttpException =>
+  new HttpException({ code, message } satisfies ErrorPayload, 422);

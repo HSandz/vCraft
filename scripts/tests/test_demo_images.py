@@ -18,7 +18,7 @@ class DemoImageTests(unittest.TestCase):
         manifest = json.loads((ROOT / "apps/api/seed-assets/generated/manifest.json").read_text())
         self.assertEqual([(a["id"], a["prompt"]) for a in plan[:128]],
                          [(a["id"], a["prompt"]) for a in manifest[:128]])
-        self.assertEqual(len({a["id"] for a in plan}), 191)
+        self.assertEqual(len({a["id"] for a in plan}), 209)
         self.assertEqual(sum(a["set"] == "brand" for a in plan), 19)
 
     def test_portrait_is_never_upscaled(self):

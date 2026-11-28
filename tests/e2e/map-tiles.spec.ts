@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { test } from './fixtures';
+import { expect } from '@playwright/test';
 
 // Ảnh PNG dùng riêng để kiểm hợp đồng tải tile/lỗi/phục hồi, không giả API nhà vườn.
 const tilePng = Buffer.from(

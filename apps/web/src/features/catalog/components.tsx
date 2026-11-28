@@ -7,10 +7,10 @@ import { Photo, Button, Field, ErrorState } from '../../components/ui';
 import { SearchField, Select } from '../../components/controls';
 import { Icon } from '../../components/icons';
 import { date, money, unitName } from '../../lib/format';
-import { apiFetch } from '../../lib/api';
-import { useMinWidth } from '../../lib/media-query';
 import { keepUnits } from '../../lib/text';
-import type { Page } from '../../lib/types';
+import { Combobox } from '../../components/combobox';
+import { useArtisanOptions } from '../artisans/options';
+import { getArtisan } from '../artisans/api';
 import { getCategories, type Product } from './api';
 import styles from './catalog.module.css';
 
@@ -26,7 +26,6 @@ export function ProductCard({
   priority?: boolean;
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
-  const showArtisanLink = useMinWidth(768);
   const outOfSeason = Boolean(
     seasonMonths?.length && !seasonMonths.includes(Number(vnToday().slice(5, 7))),
   );
@@ -47,16 +46,30 @@ export function ProductCard({
       <Heading>
         <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
       </Heading>
-      {showArtisanLink ? (
-        <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
-          {product.artisan.name}
-        </Link>
-      ) : (
-        <span className={styles.artisanLink}>{product.artisan.name}</span>
-      )}
+      <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
+        {product.artisan.name}
+      </Link>
       <p className={styles.cardPrice}>
         {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
       </p>
+      {(Boolean(product.artisan.reviewCount) ||
+        product.isSampleBox ||
+        product.retailEnabled ||
+        (product.variantCount ?? 0) > 0) && (
+        <div className={styles.cardMeta}>
+          {Boolean(product.artisan.reviewCount) && (
+            <span>
+              ★ {Number(product.artisan.averageRating ?? 0).toFixed(1)} (
+              {product.artisan.reviewCount})
+            </span>
+          )}
+          {product.isSampleBox && <span className={styles.channelTag}>Hộp mẫu</span>}
+          {product.retailEnabled && product.retailPrice && (
+            <span className={styles.channelTag}>Bán lẻ {money(product.retailPrice)}</span>
+          )}
+          {(product.variantCount ?? 0) > 1 && <span>{product.variantCount} phân loại</span>}
+        </div>
+      )}
       {outOfSeason && <p className={styles.outOfSeason}>Ngoài mùa</p>}
     </article>
   );
@@ -92,6 +105,12 @@ const forms = [
   { value: 'pot', label: 'Chậu' },
   { value: 'seedling', label: 'Cây giống' },
   { value: 'arrangement', label: 'Bó, lẵng' },
+];
+const channels = [
+  { value: '', label: 'Tất cả' },
+  { value: 'wholesale', label: 'Bán sỉ' },
+  { value: 'retail', label: 'Bán lẻ' },
+  { value: 'sample', label: 'Hộp mẫu' },
 ];
 
 function FilterSearch({
@@ -134,6 +153,8 @@ function FilterSearch({
 
 const sortLabels: Record<string, string> = {
   newest: 'Mới nhất',
+  best_selling: 'Bán chạy',
+  top_rated: 'Đánh giá cao',
   price_asc: 'Giá tăng dần',
   price_desc: 'Giá giảm dần',
 };
@@ -146,37 +167,53 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
   const grower = params.get('nha-vuon') ?? '';
   const search = useCallback((value: string) => update('tim', value), [update]);
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
-  const gardens = useQuery({
-    queryKey: ['artisan-options'],
-    queryFn: async () => {
-      const items: { slug: string; name: string }[] = [];
-      for (let current = 1; current <= 10; current += 1) {
-        const result = await apiFetch<Page<{ slug: string; name: string }>>(
-          `/api/artisans?pageSize=48&page=${current}`,
-        );
-        items.push(...result.items);
-        if (items.length >= result.total || !result.items.length) break;
-      }
-      return { items };
-    },
-    enabled: !artisan,
+  const gardens = useArtisanOptions(!artisan && sheet);
+  const selectedGarden = useQuery({
+    queryKey: ['artisan', grower],
+    queryFn: ({ signal }) => getArtisan(grower, signal),
+    enabled: !artisan && Boolean(grower),
   });
+  const gardenOptions = [...gardens.options];
+  if (grower && !gardenOptions.some(({ value }) => value === grower)) {
+    gardenOptions.unshift({ value: grower, label: selectedGarden.data?.name ?? grower });
+  }
+  const month = params.get('thang');
+  const harvest = params.get('thu-hoach');
   const sort = params.get('sap-xep') ?? 'newest';
   const form = params.get('dang') ?? '';
-  const count = artisan ? 0 : [grower, form, sort !== 'newest'].filter(Boolean).length;
+  const channel = params.get('kenh') ?? '';
+  const minRating = params.get('danh-gia') ?? '';
+  const inStockOnly = params.get('con-hang') === '1';
+  const count = artisan
+    ? 0
+    : [grower, form, channel, minRating, inStockOnly, month, harvest, sort !== 'newest'].filter(
+        Boolean,
+      ).length;
   const activeFilters = artisan
     ? []
     : [
+        month ? { key: 'thang', label: `Mùa hoa tháng ${month}` } : null,
+        harvest
+          ? { key: 'thu-hoach', label: harvest === 'growing' ? 'Còn trên luống' : 'Sắp thu hoạch' }
+          : null,
         form
           ? {
               key: 'dang',
               label: `Dạng: ${forms.find((item) => item.value === form)?.label ?? form}`,
             }
           : null,
+        channel
+          ? {
+              key: 'kenh',
+              label: `Kênh: ${channels.find((item) => item.value === channel)?.label ?? channel}`,
+            }
+          : null,
+        minRating ? { key: 'danh-gia', label: `Từ ${minRating}★ trở lên` } : null,
+        inStockOnly ? { key: 'con-hang', label: 'Chỉ còn hàng' } : null,
         grower
           ? {
               key: 'nha-vuon',
-              label: `Nhà vườn: ${gardens.data?.items.find((item) => item.slug === grower)?.name ?? grower}`,
+              label: `Nhà vườn: ${gardenOptions.find((item) => item.value === grower)?.label ?? grower}`,
             }
           : null,
         sort !== 'newest'
@@ -222,6 +259,12 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
                 value={form}
                 onChange={(value) => update('dang', value)}
               />
+              <Segmented
+                label="Kênh mua"
+                options={channels}
+                value={channel}
+                onChange={(value) => update('kenh', value)}
+              />
               <Field name="sap-xep" label="Sắp xếp">
                 <Select
                   id="sap-xep"
@@ -232,23 +275,42 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
                   <option value="newest">Mới nhất</option>
                   <option value="price_asc">Giá tăng dần</option>
                   <option value="price_desc">Giá giảm dần</option>
+                  <option value="best_selling">Bán chạy</option>
+                  <option value="top_rated">Đánh giá cao</option>
                 </Select>
               </Field>
-              <Field name="nha-vuon-loc" label="Nhà vườn">
+              <Field name="danh-gia" label="Đánh giá nhà vườn">
                 <Select
-                  id="nha-vuon-loc"
-                  name="nha-vuon"
-                  value={grower}
-                  onChange={(event) => update('nha-vuon', event.target.value)}
+                  id="danh-gia"
+                  name="danh-gia"
+                  value={minRating}
+                  onChange={(event) => update('danh-gia', event.target.value)}
                 >
-                  <option value="">Tất cả nhà vườn</option>
-                  {gardens.data?.items.map((garden) => (
-                    <option key={garden.slug} value={garden.slug}>
-                      {garden.name}
-                    </option>
-                  ))}
+                  <option value="">Mọi mức đánh giá</option>
+                  <option value="4">Từ 4★ trở lên</option>
+                  <option value="4.5">Từ 4.5★ trở lên</option>
                 </Select>
               </Field>
+              <label className={styles.checkRow}>
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(event) => update('con-hang', event.target.checked ? '1' : '')}
+                />
+                Chỉ hiển thị sản phẩm đang còn hàng / tồn lô
+              </label>
+              <Combobox
+                name="nha-vuon"
+                label="Nhà vườn"
+                options={gardenOptions}
+                value={grower}
+                onValueChange={(value) => update('nha-vuon', value)}
+                onSearchChange={gardens.setText}
+                placeholder="Tất cả nhà vườn"
+                status={
+                  gardens.isFetching ? <span role="status">Đang tìm nhà vườn…</span> : undefined
+                }
+              />
               <div className={styles.filterFooter}>
                 <Button
                   type="button"

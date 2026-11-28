@@ -1,22 +1,26 @@
+import { ThreadAction } from '../messaging/thread-action';
 import { activityNames } from '../village-map/api';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { apiFetch } from '../../lib/api';
 import { useHeroHeader } from '../../lib/header-mode';
 import type { Page } from '../../lib/types';
-import { date } from '../../lib/format';
+import { date, unitName } from '../../lib/format';
 import {
   ActionLink,
   Empty,
   ErrorState,
+  Field,
   Loading,
   Pagination,
   Photo,
   StatusDot,
 } from '../../components/ui';
+import { SearchField, Select } from '../../components/controls';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from '../catalog/components';
-import type { CatalogProduct } from '../catalog/api';
+import { getCategories, type CatalogProduct } from '../catalog/api';
 import { useSession } from '../auth/api';
+import { StorefrontReviews } from '../reviews/components';
 import { getArtisan, getArtisans, type ArtisanDetail } from './api';
 import common from '../catalog/catalog.module.css';
 import styles from './artisans.module.css';
@@ -64,6 +68,17 @@ export function ArtisansPage() {
                       <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
                     </h2>
                     <p>{a.address}</p>
+                    {a.metrics &&
+                      (a.metrics.reviewCount > 0 || a.metrics.completedOrdersCount > 0) && (
+                        <p className={common.muted}>
+                          {a.metrics.reviewCount > 0
+                            ? `★ ${a.metrics.averageRating.toFixed(1)} (${a.metrics.reviewCount} đánh giá)`
+                            : 'Chưa có đánh giá'}
+                          {a.metrics.completedOrdersCount > 0
+                            ? ` · ${a.metrics.completedOrdersCount} đơn hoàn tất`
+                            : ''}
+                        </p>
+                      )}
                     <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
                   </div>
                 </article>
@@ -97,18 +112,35 @@ export function ArtisanPage() {
   return <ArtisanContent artisan={query.data} />;
 }
 function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
-  const { page, update } = useFilters();
+  const { params, page, update } = useFilters();
+  const storeQuery = params.get('q') ?? '';
+  const storeCategory = params.get('loai') ?? '';
+  const storeForm = params.get('hinh-thuc') ?? '';
+  const storeChannel = params.get('kenh') ?? '';
+  const storeSort = params.get('sap-xep') ?? 'newest';
+  const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const role = useSession().data?.user?.role;
   const canQuote = !role || role === 'buyer';
   const products = useQuery({
-    queryKey: ['artisan-products', a.slug, page],
-    queryFn: ({ signal }) =>
-      apiFetch<Page<CatalogProduct>>(
-        `/api/products?artisan=${encodeURIComponent(a.slug)}&page=${page}`,
-        {
-          signal,
-        },
-      ),
+    queryKey: [
+      'artisan-products',
+      a.slug,
+      page,
+      storeQuery,
+      storeCategory,
+      storeForm,
+      storeChannel,
+      storeSort,
+    ],
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams({ artisan: a.slug, page: String(page) });
+      if (storeQuery.trim()) qs.set('q', storeQuery.trim());
+      if (storeCategory) qs.set('category', storeCategory);
+      if (storeForm) qs.set('form', storeForm);
+      if (storeChannel) qs.set('channel', storeChannel);
+      if (storeSort && storeSort !== 'newest') qs.set('sort', storeSort);
+      return apiFetch<Page<CatalogProduct>>(`/api/products?${qs}`, { signal });
+    },
   });
   const [lead, ...paragraphs] = a.story.split(/\n\s*\n/);
   const quote = /^“[^”]+”$/.test(lead) ? lead.slice(1, -1) : null;
@@ -116,6 +148,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
     ...(a.avatar && a.avatar.id !== a.gardenPhotos[0]?.id ? [a.avatar] : []),
     ...a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id),
   ];
+  const metrics = a.metrics;
   return (
     <>
       <title>{`${a.name} · vBloom`}</title>
@@ -136,9 +169,68 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
           </nav>
           <h1>{a.name}</h1>
           <p>{a.address}</p>
+          <ThreadAction context={{ contextType: 'farm_inquiry', contextId: a.id }} />
+          {a.badges && (
+            <div className={styles.badges}>
+              {a.badges.verified && <span className={styles.badge}>BQL đã xác minh</span>}
+              {a.badges.onTime && <span className={styles.badge}>Đúng hạn ≥ 95%</span>}
+              {a.badges.topRated && <span className={styles.badge}>Đánh giá cao</span>}
+            </div>
+          )}
         </div>
       </header>
       <div className={styles.shell}>
+        {metrics && (
+          <section className={styles.metricsStrip} aria-label="Chỉ số uy tín và giao dịch">
+            <div className={styles.metricItem}>
+              <strong>
+                {metrics.reviewCount > 0 ? `${metrics.averageRating.toFixed(1)}★` : 'Chưa có'}
+              </strong>
+              <span>{metrics.reviewCount} đánh giá xác minh</span>
+            </div>
+            <div className={styles.metricItem}>
+              <strong>{metrics.completedOrdersCount.toLocaleString('vi-VN')}</strong>
+              <span>Đơn hoàn tất</span>
+            </div>
+            <div className={styles.metricItem}>
+              <strong>{metrics.totalUnitsSold.toLocaleString('vi-VN')}</strong>
+              <span>Sản lượng đã giao</span>
+            </div>
+            <div className={styles.metricItem}>
+              <strong>
+                {metrics.onTimeDeliveryRate !== null ? `${metrics.onTimeDeliveryRate}%` : '—'}
+              </strong>
+              <span>Tỷ lệ giao đúng hẹn</span>
+            </div>
+            <div className={styles.metricItem}>
+              <strong>
+                {metrics.medianResponseMinutes !== null
+                  ? metrics.medianResponseMinutes >= 60
+                    ? `${Math.round(metrics.medianResponseMinutes / 60)} giờ`
+                    : `${metrics.medianResponseMinutes} phút`
+                  : '—'}
+              </strong>
+              <span>Trung vị phản hồi báo giá</span>
+            </div>
+          </section>
+        )}
+        {a.featuredProducts && a.featuredProducts.length > 0 && (
+          <section className={styles.showcase} aria-labelledby="featured-heading">
+            <div className={common.sectionHeading}>
+              <h2 id="featured-heading">Hoa nổi bật tại vườn</h2>
+            </div>
+            <div className={common.grid}>
+              {a.featuredProducts.map((p) => (
+                <ProductCard
+                  key={p.id}
+                  product={p}
+                  seasonMonths={p.seasonMonths}
+                  headingLevel={3}
+                />
+              ))}
+            </div>
+          </section>
+        )}
         <div className={styles.content}>
           <div>
             <section className={styles.story}>
@@ -241,6 +333,68 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             <h2>Hoa của nhà vườn</h2>
             <Link to={`/hoa?nha-vuon=${a.slug}`}>Xem trong danh mục</Link>
           </div>
+          <div className={styles.storeToolbar}>
+            <SearchField
+              label="Tìm trong gian hàng"
+              name="tim-gian-hang"
+              value={storeQuery}
+              onValue={(value) => update('q', value)}
+              placeholder="Tìm tên hoa trong vườn…"
+            />
+            <Field name="store-category" label="Loại hoa">
+              <Select
+                id="store-category"
+                value={storeCategory}
+                onChange={(e) => update('loai', e.target.value)}
+              >
+                <option value="">Tất cả loại hoa</option>
+                {categories?.map((category) => (
+                  <option key={category.slug} value={category.slug}>
+                    {category.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field name="store-form" label="Dạng sản phẩm">
+              <Select
+                id="store-form"
+                value={storeForm}
+                onChange={(e) => update('hinh-thuc', e.target.value)}
+              >
+                <option value="">Tất cả dạng</option>
+                <option value="cut">Cắt cành</option>
+                <option value="pot">Chậu</option>
+                <option value="seedling">Cây giống</option>
+                <option value="arrangement">Bó, lẵng</option>
+              </Select>
+            </Field>
+            <Field name="store-channel" label="Kênh mua">
+              <Select
+                id="store-channel"
+                value={storeChannel}
+                onChange={(e) => update('kenh', e.target.value)}
+              >
+                <option value="">Tất cả kênh</option>
+                <option value="wholesale">Bán sỉ</option>
+                <option value="retail">Bán lẻ</option>
+                <option value="sample">Hộp mẫu</option>
+              </Select>
+            </Field>
+            <Field name="store-sort" label="Sắp xếp">
+              <Select
+                id="store-sort"
+                value={storeSort}
+                onChange={(e) =>
+                  update('sap-xep', e.target.value === 'newest' ? '' : e.target.value)
+                }
+              >
+                <option value="newest">Mới nhất</option>
+                <option value="best_selling">Bán chạy</option>
+                <option value="price_asc">Giá tăng dần</option>
+                <option value="price_desc">Giá giảm dần</option>
+              </Select>
+            </Field>
+          </div>
           {products.isPending ? (
             <Loading />
           ) : products.isError ? (
@@ -265,11 +419,40 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               />
             </>
           ) : (
-            <Empty title="Vườn đang chuẩn bị lứa hoa mới">
-              Hãy ghé lại để xem các sản phẩm mới công bố.
+            <Empty title="Chưa có sản phẩm phù hợp">
+              Thử đổi từ khóa hoặc kênh mua để xem thêm hoa của nhà vườn.
             </Empty>
           )}
         </section>
+        {a.activeBatches && a.activeBatches.length > 0 && (
+          <section className={styles.products} aria-labelledby="batches-heading">
+            <h2 id="batches-heading">Các lứa hoa đang mở truy xuất</h2>
+            <div className={styles.batchGrid}>
+              {a.activeBatches.map((batch) => (
+                <article key={batch.code} className={styles.batchCard}>
+                  <Link to={`/lo/${batch.code}`}>
+                    <Photo media={batch.cover} alt={batch.name} />
+                  </Link>
+                  <h3>
+                    <Link to={`/lo/${batch.code}`}>{batch.name}</Link>
+                  </h3>
+                  <p>
+                    {batch.code} · {batch.productName}
+                  </p>
+                  <p>
+                    {batch.availableQty !== null
+                      ? `Còn lại ${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`
+                      : 'Đang theo dõi nhật ký'}
+                    {batch.expectedHarvestOn
+                      ? ` · Dự kiến thu ${date(batch.expectedHarvestOn)}`
+                      : ''}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+        <StorefrontReviews slug={a.slug} />
       </div>
     </>
   );

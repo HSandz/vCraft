@@ -1,0 +1,116 @@
+.reviewsSection {
+  margin-top: 2.5rem;
+  display: grid;
+  gap: 1.5rem;
+}
+.summaryGrid {
+  display: grid;
+  grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+}
+.scoreBig {
+  display: grid;
+  gap: 4px;
+  align-content: center;
+}
+.scoreValue {
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+.histogram {
+  display: grid;
+  gap: 6px;
+}
+.histRow {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr) 2.5rem;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--text-sm);
+}
+.histBar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--mist);
+  overflow: hidden;
+}
+.histFill {
+  display: block;
+  height: 100%;
+  background: var(--night);
+  border-radius: 999px;
+}
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.reviewList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.reviewCard {
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  display: grid;
+  gap: 0.75rem;
+}
+.reviewHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+.subRatings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.photoRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 8.5rem));
+  gap: 8px;
+}
+.vendorReply {
+  padding: 0.85rem 1rem;
+  border-left: 3px solid var(--night);
+  background: var(--mist);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  display: grid;
+  gap: 4px;
+  font-size: var(--text-sm);
+}
+.formBox {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  display: grid;
+  gap: 0.85rem;
+}
+.ratingGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 10px;
+}
+@media (max-width: 700px) {
+  .summaryGrid {
+    grid-template-columns: 1fr;
+  }
+}

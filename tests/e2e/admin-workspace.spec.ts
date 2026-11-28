@@ -1,8 +1,9 @@
+import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { chooseSuggestion } from './combobox';
 import { confirmAction } from './confirm';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 const demoPassword = 'Demo12345';
 const adminEmail = 'quantri@vbloom.example';
@@ -90,15 +91,45 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
     await confirmAction(buyer, 'Chấp nhận phương án');
     await expect(buyer).toHaveURL(/\/don-hang\//);
     const orderId = new URL(buyer.url()).pathname.split('/').at(-1);
+    await markHistoricalOrder(orderId!);
     for (const grower of growers) {
+      const ownOrder = await (await grower.request.get(`/api/orders/${orderId}`)).json();
+      const quantity = ownOrder.allocations[0].quantity as number;
+      const products = await (await grower.request.get('/api/my/products')).json();
+      const headers = { 'X-vCraft-Request': '1' };
+      const created = await grower.request.post('/api/my/batches', {
+        headers,
+        data: {
+          productId: products.items[0].id,
+          name: `Lô dùng cho KB-03 ${randomUUID().slice(0, 8)}`,
+          startDate: vnDay(),
+          expectedQty: quantity,
+          expectedUnit: 'canh',
+          story: 'Lô hoa tại Tây Tựu dùng để kiểm tra việc giữ chỗ và giao theo phương án.',
+        },
+      });
+      expect(created.status()).toBe(201);
+      const lot = await created.json();
+      const progress = await grower.request.post(`/api/my/batches/${lot.id}/milestones`, {
+        headers,
+        multipart: {
+          stage: 'Đóng gói',
+          doneOn: vnDay(),
+          requestKey: randomUUID(),
+          files: {
+            name: 'hoa.jpg',
+            mimeType: 'image/jpeg',
+            buffer: await readFile('apps/api/seed-assets/photos/f61103982.jpg'),
+          },
+        },
+      });
+      expect(progress.status()).toBe(201);
+      const published = await grower.request.post(`/api/my/batches/${lot.id}/publish`, { headers });
+      expect(published.ok(), await published.text()).toBe(true);
       await grower.goto(`/quan-ly/phan-viec/${orderId}`);
       await grower.getByRole('button', { name: 'Bắt đầu phần việc' }).click();
       await grower.getByText('Liên kết lô hoa', { exact: true }).click();
-      const lotChoice = grower
-        .getByRole('group', { name: 'Chọn lô truy xuất' })
-        .getByRole('checkbox')
-        .first();
-      await lotChoice.check();
+      await grower.getByRole('checkbox', { name: new RegExp(lot.code) }).check();
       await grower.getByRole('button', { name: 'Lưu liên kết lô' }).click();
       await expect(
         grower.getByRole('status').filter({ hasText: 'Đã lưu liên kết lô' }),

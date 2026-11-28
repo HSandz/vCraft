@@ -9,6 +9,7 @@ import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { slugify } from '../artisans/profile-rules.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
@@ -16,8 +17,11 @@ import { visitStatus } from '../village-map/visit-status.js';
 import { Batch, Milestone } from '../traceability/traceability.entities.js';
 import { NewsPost } from '../community/news.entity.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
-import { FlowerCategory, Product } from './catalog.entities.js';
-import type { ProductDto } from './catalog.dto.js';
+import { EMPTY_FARM_METRICS, FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { FarmMetrics } from '../reviews/review.entities.js';
+import { FlowerCategory, Product, ProductVariant } from './catalog.entities.js';
+import type { ProductDto, ProductVariantDto } from './catalog.dto.js';
+import { normalizeWholesaleTiers } from './catalog-rules.js';
 
 export const PRODUCT_OWNER = 'product';
 export const PUBLIC_BATCH_STATUSES = ['published', 'closed'];
@@ -27,12 +31,14 @@ export class CatalogService {
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     @InjectRepository(Product) private readonly products: Repository<Product>,
+    @InjectRepository(ProductVariant) private readonly variants: Repository<ProductVariant>,
     @InjectRepository(FlowerCategory) private readonly categories: Repository<FlowerCategory>,
     @InjectRepository(ArtisanProfile) private readonly profiles: Repository<ArtisanProfile>,
     @InjectRepository(Batch) private readonly batches: Repository<Batch>,
     @InjectRepository(NewsPost) private readonly news: Repository<NewsPost>,
     @InjectRepository(QuotationRequest) private readonly requests: Repository<QuotationRequest>,
     private readonly media: MediaService,
+    private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
   ) {
     this.media.register({
@@ -40,7 +46,12 @@ export class CatalogService {
       maxImages: 10,
       visibility: 'public',
       assertManage: async (user, ownerId) => {
-        if (user.role !== 'artisan' || user.status !== 'active') throw forbidden();
+        if (
+          (user.role !== 'artisan' && user.role !== 'artisan_staff') ||
+          user.status !== 'active'
+        ) {
+          throw forbidden();
+        }
         await this.ownProduct(user, ownerId);
       },
       beforeRemove: async (ownerId, remaining) => {
@@ -119,17 +130,31 @@ export class CatalogService {
   }
 
   private async toListItems(rows: Product[]) {
-    const images = await this.media.forOwners(
-      PRODUCT_OWNER,
-      rows.map((r) => r.id),
-    );
-    const [profiles, categories] = await Promise.all([
-      this.profiles.findBy({ id: In([...new Set(rows.map((r) => r.artisanId))]) }),
+    if (rows.length === 0) return [];
+    const productIds = rows.map((r) => r.id);
+    const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
+    const [images, profiles, categories, metricsMap, variantCounts] = await Promise.all([
+      this.media.forOwners(PRODUCT_OWNER, productIds),
+      this.profiles.findBy({ id: In(artisanIds) }),
       this.categories.findBy({ id: In([...new Set(rows.map((r) => r.categoryId))]) }),
+      this.farmMetrics.forArtisans(artisanIds),
+      this.variants.query<{ productId: string; count: number }[]>(
+        `
+        SELECT "productId", COUNT(*)::int AS count
+        FROM product_variants
+        WHERE "productId" = ANY($1) AND "isActive" = true
+        GROUP BY "productId"
+        `,
+        [productIds],
+      ),
     ]);
+    const variantCountMap = new Map(variantCounts.map((v) => [v.productId, v.count]));
     return rows.map((p) => {
       const artisan = profiles.find((x) => x.id === p.artisanId);
       const category = categories.find((x) => x.id === p.categoryId);
+      const metrics = artisan
+        ? (metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS)
+        : EMPTY_FARM_METRICS;
       return {
         id: p.id,
         slug: p.slug,
@@ -139,9 +164,22 @@ export class CatalogService {
         referencePrice: p.referencePrice,
         priceUpdatedAt: p.priceUpdatedAt.toISOString(),
         featured: p.featured,
+        wholesaleEnabled: p.wholesaleEnabled,
+        retailEnabled: p.retailEnabled,
+        retailPrice: p.retailPrice,
+        isSampleBox: p.isSampleBox,
+        totalSold: p.totalSold,
+        variantCount: variantCountMap.get(p.id) ?? 0,
         // QT-ANH-04: danh sách chỉ nhận ảnh thu nhỏ; giao diện không dùng bản lớn ở đây.
         cover: images.get(p.id)?.[0] ?? null,
-        artisan: artisan ? { slug: artisan.slug, name: artisan.name } : null,
+        artisan: artisan
+          ? {
+              slug: artisan.slug,
+              name: artisan.name,
+              averageRating: metrics.averageRating,
+              reviewCount: metrics.reviewCount,
+            }
+          : null,
         category: category ? { slug: category.slug, name: category.name } : null,
       };
     });
@@ -152,14 +190,19 @@ export class CatalogService {
     category?: string;
     artisan?: string;
     form?: string;
+    channel?: 'wholesale' | 'retail' | 'sample';
+    minRating?: number;
+    inStockOnly?: boolean;
+    month?: number;
+    harvest?: 'growing' | 'harvest-soon';
     sort?: string;
     page: number;
     pageSize: number;
   }) {
     const qb = this.visibleProductsQuery();
     if (query.q) {
-      qb.andWhere("LOWER(p.name) LIKE :q ESCAPE '\\'", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+        q: `%${escapeLike(query.q)}%`,
       });
     }
     if (query.category) {
@@ -169,9 +212,69 @@ export class CatalogService {
     }
     if (query.artisan) qb.andWhere('ap.slug = :artisan', { artisan: query.artisan });
     if (query.form) qb.andWhere('p.form = :form', { form: query.form });
+    if (query.channel === 'wholesale') qb.andWhere('p.wholesaleEnabled = true');
+    else if (query.channel === 'retail') qb.andWhere('p.retailEnabled = true');
+    else if (query.channel === 'sample') qb.andWhere('p.isSampleBox = true');
+
+    if (query.minRating || query.sort === 'top_rated') {
+      qb.leftJoin(FarmMetrics, 'fm', 'fm.artisanId = ap.id');
+    }
+    if (query.minRating) {
+      qb.andWhere('fm.reviewCount > 0 AND fm.averageRating >= :minRating', {
+        minRating: query.minRating,
+      });
+    }
+    if (query.inStockOnly) {
+      qb.andWhere(
+        `(
+          EXISTS (
+            SELECT 1 FROM product_variants pv
+            WHERE pv."productId" = p.id AND pv."isActive" = true AND pv."stockQty" > 0
+          )
+          OR EXISTS (
+            SELECT 1 FROM batches b_stock
+            WHERE b_stock."productId" = p.id
+              AND b_stock."artisanId" = ap.id
+              AND b_stock.status = 'published'
+              AND (
+                COALESCE(b_stock."harvestedQty", b_stock."expectedQty") IS NULL
+                OR COALESCE(b_stock."harvestedQty", b_stock."expectedQty") - b_stock."reservedQty" > 0
+              )
+          )
+        )`,
+      );
+    }
+    if (query.month) {
+      qb.andWhere('CAST(p.seasonMonths AS jsonb) @> jsonb_build_array(CAST(:month AS integer))', {
+        month: query.month,
+      });
+    }
+    if (query.harvest) {
+      const today = vnDate(this.clock.now());
+      const harvestDates =
+        query.harvest === 'growing'
+          ? 'b.expectedHarvestOn > :soon'
+          : 'b.expectedHarvestOn BETWEEN :today AND :soon';
+      const batches = qb
+        .subQuery()
+        .select('1')
+        .from(Batch, 'b')
+        .where('b.productId = p.id AND b.artisanId = ap.id')
+        .andWhere("b.status = 'published' AND b.startDate <= :today")
+        .andWhere(harvestDates);
+      qb.andWhere(`EXISTS ${batches.getQuery()}`, { today, soon: addDays(today, 14) });
+    }
     if (query.sort === 'price_asc') qb.orderBy('p.referencePrice', 'ASC');
     else if (query.sort === 'price_desc') qb.orderBy('p.referencePrice', 'DESC');
-    else qb.orderBy('p.createdAt', 'DESC');
+    else if (query.sort === 'best_selling') {
+      qb.orderBy('p.totalSold', 'DESC').addOrderBy('p.createdAt', 'DESC');
+    } else if (query.sort === 'top_rated') {
+      qb.addSelect('fm.averageRating')
+        .addSelect('fm.reviewCount')
+        .orderBy('fm.averageRating', 'DESC', 'NULLS LAST')
+        .addOrderBy('fm.reviewCount', 'DESC', 'NULLS LAST')
+        .addOrderBy('p.createdAt', 'DESC');
+    } else qb.orderBy('p.createdAt', 'DESC');
     qb.addOrderBy('p.id', 'ASC');
     const [rows, total] = await qb
       .skip((query.page - 1) * query.pageSize)
@@ -188,34 +291,58 @@ export class CatalogService {
     };
   }
 
+  private variantView(v: ProductVariant) {
+    return {
+      id: v.id,
+      sku: v.sku,
+      label: v.label,
+      unit: v.unit,
+      bundleSize: v.bundleSize,
+      wholesalePrice: v.wholesalePrice,
+      retailPrice: v.retailPrice,
+      stockQty: v.stockQty,
+      isActive: v.isActive,
+      position: v.position,
+    };
+  }
+
   async detailPublic(slug: string) {
     const product = await this.visibleProductsQuery().andWhere('p.slug = :slug', { slug }).getOne();
     if (!product) throw notFound('Không tìm thấy sản phẩm.', 'PRODUCT_NOT_FOUND');
     const [item] = await this.toListItems([product]);
-    const [images, artisan, batches] = await Promise.all([
+    const [images, artisan, batches, variants, metricsMap] = await Promise.all([
       this.media.forOwners(PRODUCT_OWNER, [product.id]),
       this.profiles.findOneByOrFail({ id: product.artisanId }),
       this.batches.find({
         where: { productId: product.id, status: In(PUBLIC_BATCH_STATUSES) },
         order: { publishedAt: 'DESC' },
       }),
+      this.variants.find({
+        where: { productId: product.id, isActive: true },
+        order: { position: 'ASC', createdAt: 'ASC' },
+      }),
+      this.farmMetrics.forArtisans([product.artisanId]),
     ]);
     const avatar =
       (await this.media.forOwners('artisan-avatar', [artisan.id])).get(artisan.id)?.[0] ?? null;
+    const metrics = metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS;
     return {
       ...item,
       description: product.description,
       bundleSize: product.bundleSize,
       specNote: product.specNote,
       minWholesaleQty: product.minWholesaleQty,
+      wholesaleTiers: product.wholesaleTiers ?? [],
       seasonMonths: product.seasonMonths ?? [],
       images: images.get(product.id) ?? [],
+      variants: variants.map((v) => this.variantView(v)),
       artisan: {
         slug: artisan.slug,
         name: artisan.name,
         address: artisan.address,
         avatar,
         visit: visitStatus(artisan, this.clock.now()),
+        metrics,
       },
       batches: batches.map((b) => ({
         code: b.code,
@@ -583,8 +710,7 @@ export class CatalogService {
   // ---------- nhà vườn quản lý sản phẩm (ART-02) ----------
 
   private async artisanProfile(user: AuthUser): Promise<ArtisanProfile> {
-    const profile = await this.profiles.findOneBy({ accountId: user.id });
-    if (!profile) throw forbidden();
+    const { profile } = await resolveFarmProfile(this.dataSource.manager, user);
     return profile;
   }
 
@@ -606,12 +732,20 @@ export class CatalogService {
     return `${base}-${Date.now().toString(36)}`;
   }
 
-  private async validate(dto: ProductDto): Promise<void> {
+  private async validate(dto: ProductDto) {
     if (!(await this.categories.existsBy({ id: dto.categoryId }))) {
       throw invalid({ categoryId: ['Phân loại hoa không tồn tại.'] });
     }
     if (dto.unit === 'bo' && !dto.bundleSize) {
       throw invalid({ bundleSize: ['Đơn vị là bó thì cần nhập số cành mỗi bó.'] });
+    }
+    if (dto.retailEnabled && !dto.retailPrice) {
+      throw invalid({ retailPrice: ['Vui lòng nhập giá bán lẻ khi bật kênh bán lẻ.'] });
+    }
+    try {
+      return normalizeWholesaleTiers(dto.wholesaleTiers);
+    } catch {
+      throw invalid({ wholesaleTiers: ['Các bậc số lượng giá sỉ không được trùng nhau.'] });
     }
   }
 
@@ -620,8 +754,8 @@ export class CatalogService {
     const qb = this.products.createQueryBuilder('p').where('p.artisanId = :id', { id: profile.id });
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.q) {
-      qb.andWhere("LOWER(p.name) LIKE :q ESCAPE '\\'", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+        q: `%${escapeLike(query.q)}%`,
       });
     }
     const [rows, total] = await qb
@@ -636,14 +770,19 @@ export class CatalogService {
 
   async getMine(user: AuthUser, id: string) {
     const product = await this.ownProduct(user, id);
-    const [images, batches] = await Promise.all([
+    const [images, batches, variants] = await Promise.all([
       this.media.forOwners(PRODUCT_OWNER, [id]),
       this.batches.findBy({ productId: id }),
+      this.variants.find({
+        where: { productId: id },
+        order: { position: 'ASC', createdAt: 'ASC' },
+      }),
     ]);
     return {
       ...this.mineView(product),
       images: images.get(id) ?? [],
       publicBatches: batches.filter((b) => PUBLIC_BATCH_STATUSES.includes(b.status)).length,
+      variants: variants.map((v) => this.variantView(v)),
     };
   }
 
@@ -661,6 +800,12 @@ export class CatalogService {
       referencePrice: p.referencePrice,
       priceUpdatedAt: p.priceUpdatedAt.toISOString(),
       minWholesaleQty: p.minWholesaleQty,
+      wholesaleEnabled: p.wholesaleEnabled,
+      retailEnabled: p.retailEnabled,
+      retailPrice: p.retailPrice,
+      isSampleBox: p.isSampleBox,
+      wholesaleTiers: p.wholesaleTiers ?? [],
+      totalSold: p.totalSold,
       seasonMonths: p.seasonMonths ?? [],
       status: p.status,
       featured: p.featured,
@@ -669,7 +814,7 @@ export class CatalogService {
 
   async create(user: AuthUser, dto: ProductDto) {
     const profile = await this.artisanProfile(user);
-    await this.validate(dto);
+    const wholesaleTiers = await this.validate(dto);
     const product = await this.products.save(
       this.products.create({
         artisanId: profile.id,
@@ -684,17 +829,22 @@ export class CatalogService {
         referencePrice: dto.referencePrice,
         priceUpdatedAt: this.clock.now(),
         minWholesaleQty: dto.minWholesaleQty ?? null,
+        wholesaleEnabled: dto.wholesaleEnabled ?? true,
+        retailEnabled: dto.retailEnabled ?? false,
+        retailPrice: dto.retailPrice ?? null,
+        isSampleBox: dto.isSampleBox ?? false,
+        wholesaleTiers,
         seasonMonths: dto.seasonMonths ?? null,
         featured: dto.featured ?? false,
         status: 'draft',
       }),
     );
-    return { ...this.mineView(product), images: [], publicBatches: 0 };
+    return { ...this.mineView(product), images: [], publicBatches: 0, variants: [] };
   }
 
   async update(user: AuthUser, id: string, dto: ProductDto) {
     const product = await this.ownProduct(user, id);
-    await this.validate(dto);
+    const wholesaleTiers = await this.validate(dto);
     const priceChanged = product.referencePrice !== dto.referencePrice;
     Object.assign(product, {
       name: dto.name,
@@ -706,12 +856,99 @@ export class CatalogService {
       specNote: dto.specNote ?? null,
       referencePrice: dto.referencePrice,
       minWholesaleQty: dto.minWholesaleQty ?? null,
+      wholesaleEnabled: dto.wholesaleEnabled ?? product.wholesaleEnabled,
+      retailEnabled: dto.retailEnabled ?? product.retailEnabled,
+      retailPrice: dto.retailPrice === undefined ? product.retailPrice : dto.retailPrice,
+      isSampleBox: dto.isSampleBox ?? product.isSampleBox,
+      wholesaleTiers: dto.wholesaleTiers === undefined ? product.wholesaleTiers : wholesaleTiers,
       seasonMonths: dto.seasonMonths ?? null,
       featured: dto.featured ?? product.featured,
       ...(priceChanged ? { priceUpdatedAt: this.clock.now() } : {}),
     });
     await this.products.save(product);
     return this.getMine(user, id);
+  }
+
+  // ---------- biến thể sản phẩm (FR-CAT-02) ----------
+
+  async listVariants(user: AuthUser, productId: string) {
+    await this.ownProduct(user, productId);
+    const rows = await this.variants.find({
+      where: { productId },
+      order: { position: 'ASC', createdAt: 'ASC' },
+    });
+    return rows.map((v) => this.variantView(v));
+  }
+
+  private validateVariant(dto: ProductVariantDto): void {
+    if (dto.unit === 'bo' && !dto.bundleSize) {
+      throw invalid({ bundleSize: ['Đơn vị là bó thì cần nhập số cành mỗi bó.'] });
+    }
+  }
+
+  async createVariant(user: AuthUser, productId: string, dto: ProductVariantDto) {
+    await this.ownProduct(user, productId);
+    this.validateVariant(dto);
+    const count = await this.variants.countBy({ productId });
+    try {
+      const saved = await this.variants.save(
+        this.variants.create({
+          productId,
+          sku: dto.sku,
+          label: dto.label,
+          unit: dto.unit,
+          bundleSize: dto.unit === 'bo' ? (dto.bundleSize ?? null) : null,
+          wholesalePrice: dto.wholesalePrice ?? null,
+          retailPrice: dto.retailPrice ?? null,
+          stockQty: dto.stockQty,
+          isActive: dto.isActive ?? true,
+          position: dto.position ?? count,
+        }),
+      );
+      return this.variantView(saved);
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw invalid({ sku: ['Mã SKU này đã tồn tại trong sản phẩm.'] });
+      }
+      throw error;
+    }
+  }
+
+  async updateVariant(
+    user: AuthUser,
+    productId: string,
+    variantId: string,
+    dto: ProductVariantDto,
+  ) {
+    await this.ownProduct(user, productId);
+    this.validateVariant(dto);
+    const variant = await this.variants.findOneBy({ id: variantId, productId });
+    if (!variant) throw notFound('Không tìm thấy quy cách biến thể.');
+    Object.assign(variant, {
+      sku: dto.sku,
+      label: dto.label,
+      unit: dto.unit,
+      bundleSize: dto.unit === 'bo' ? (dto.bundleSize ?? null) : null,
+      wholesalePrice: dto.wholesalePrice ?? null,
+      retailPrice: dto.retailPrice ?? null,
+      stockQty: dto.stockQty,
+      isActive: dto.isActive ?? variant.isActive,
+      position: dto.position ?? variant.position,
+    });
+    try {
+      return this.variantView(await this.variants.save(variant));
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw invalid({ sku: ['Mã SKU này đã tồn tại trong sản phẩm.'] });
+      }
+      throw error;
+    }
+  }
+
+  async removeVariant(user: AuthUser, productId: string, variantId: string): Promise<void> {
+    await this.ownProduct(user, productId);
+    const result = await this.variants.delete({ id: variantId, productId });
+    if (!result.affected) throw notFound('Không tìm thấy quy cách biến thể.');
   }
 
   /**

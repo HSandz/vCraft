@@ -2,6 +2,7 @@ export const money = (value: number) => new Intl.NumberFormat('vi-VN').format(va
 export const unitName: Record<string, string> = {
   canh: 'cành',
   cay: 'cây',
+  hop: 'hộp',
   bo: 'bó',
   chau: 'chậu',
   lang: 'lẵng',

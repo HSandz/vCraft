@@ -1,7 +1,8 @@
+import { test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 /**
  * QT-TK-08 (vòng 9, B5): quên mật khẩu qua email, chạy toàn bộ luồng qua Mailpit ở khổ 390 px. Mailpit là máy chủ
@@ -30,7 +31,10 @@ async function mailTo(request: Page['request'], email: string, expected = 1) {
         const response = await request.get(
           `${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`,
         );
-        found = ((await response.json()) as { messages: { ID: string }[] }).messages ?? [];
+        found =
+          (
+            (await response.json()) as { messages: { ID: string; Subject: string }[] }
+          ).messages?.filter(({ Subject }) => !Subject.startsWith('Xác minh email')) ?? [];
         return found.length;
       },
       { timeout: 15_000 },

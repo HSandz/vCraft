@@ -114,3 +114,19 @@ Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/s
 - **Thoát ký tự đại diện `LIKE`:** `listPublic` và `listForAdmin` dùng `escapeLike` cho từ khóa `q` trước truy vấn `LIKE ... ESCAPE '\\'`.
 
 
+
+## Gợi ý nhà vườn và quota đăng ký
+
+`GET /api/artisans/options?q=...` trả tối đa 20 cặp `{ slug, name }` cho tài khoản Hoạt động có hồ sơ sẵn sàng công khai. Truy vấn không dấu áp dụng cả với `đ/Đ`. Danh mục và form báo giá dùng chung ô gợi ý trên nguồn dữ liệu này. Endpoint đăng ký nhà vườn kiểm tra quota 5 lần/giờ/IP từ guard, trước khi nhận multipart, xử lý ảnh bằng sharp hoặc băm mật khẩu bằng Argon2id. Xem [ArtisansController](../../apps/api/src/modules/artisans/artisans.controller.ts).
+
+## Gian hàng thương mại, hậu kiểm, ngân hàng KYC và nhân viên (Phase 1)
+
+- **Gian hàng `/nha-vuon/:slug` ([artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx), `ArtisansService.detailPublic`):** Bổ sung dải chỉ số uy tín (`farm_metrics`: điểm đánh giá, số đánh giá, đơn hoàn tất, sản lượng đã giao, tỷ lệ đúng hẹn, trung vị phản hồi báo giá) kèm huy hiệu (`BQL đã xác minh`, `Đúng hạn >= 95%`, `Đánh giá cao`), khu **Hoa nổi bật tại vườn** (`featuredProducts`, tối đa 6 sản phẩm `featured`), thanh tìm kiếm/lọc kênh/sắp xếp trong gian hàng, danh sách **Lứa hoa đang mở truy xuất** (`activeBatches` có `availableQty`) và khối đánh giá đã xác minh ([reviews](reviews.md)). Danh bạ `/nha-vuon` cũng hiển thị điểm đánh giá và số đơn hoàn tất.
+- **Hậu kiểm thông tin nhạy cảm (`FR-FARM-04`, `SC-02`):** Sau khi nhà vườn ở trạng thái Hoạt động, chỉnh sửa **tên nhà vườn, địa chỉ, tọa độ đã ghim hoặc thông tin ngân hàng** không áp dụng trực tiếp lên bản công khai mà tạo/cập nhật bản ghi chờ duyệt `farm_change_requests` (`version` lạc quan). BQL xem chênh lệch trường cũ/mới và duyệt/từ chối tại `/quan-tri/duyet-nha-vuon` ([admin.tsx](../../apps/web/src/features/artisans/admin.tsx)).
+- **Tài khoản ngân hàng KYC & nhân viên vườn (`artisan_staff`):** `PUT /api/artisans/me/bank` chỉ mở cho chủ hộ (`@Roles('artisan')`), ghi nhận thông qua `farm_change_requests` và **không bao giờ** trả `bankAccountNumber` trên endpoint công khai `/api/artisans*`. Chủ hộ quản lý tối đa 10 tài khoản nhân viên (`GET/POST/DELETE /api/artisans/me/staff`) qua bảng `farm_staff` và trợ giúp phân quyền [resolveFarmProfile](../../apps/api/src/modules/artisans/farm-access.ts).
+
+## Bộ lọc gian hàng, quyền nhân viên và thông tin chi trả
+
+Gian hàng đọc từ khóa `q`, loại hoa `loai`, dạng sản phẩm `hinh-thuc`, kênh `kenh` và sắp xếp `sap-xep` từ URL. Khi đổi tiêu chí, trình duyệt giữ vị trí cuộn và các tham số khác, đưa phân trang về trang đầu và tải lại danh mục chỉ của nhà vườn hiện tại. Có thể sao chép URL để mở đúng bộ lọc. [Màn hình gian hàng](../../apps/web/src/features/artisans/pages.tsx).
+
+Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiếu nại. Nhân viên có thể đóng gói và thực hiện chuyến giao do vườn phụ trách theo quyền. Nếu chủ vườn bị tạm khóa, phiên của nhân viên đang hoạt động bị thu hồi ngay. Chủ vườn đã bật xác thực hai bước cần xác thực phiên khi gửi thay đổi tài khoản ngân hàng; yêu cầu này vẫn đi qua hàng đợi kiểm duyệt.

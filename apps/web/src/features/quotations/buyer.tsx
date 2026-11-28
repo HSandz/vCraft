@@ -1,3 +1,5 @@
+import { BuyerSplitMatrix, QuotedFlowers, RequestedFlowers, RevisionPanel } from './rfq-lines';
+import { ThreadAction } from '../messaging/thread-action';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { ActionLink, Empty, ListRow, Notice, Photo, StatusPill } from '../../components/ui';
@@ -279,6 +281,7 @@ export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
   return (
     <section className={styles.panel}>
       <h2>Nội dung yêu cầu</h2>
+      <RequestedFlowers lines={request.lineItems} />
       <p>{request.specification}</p>
       <dl className={styles.stats}>
         <dt>Phân loại</dt>
@@ -323,6 +326,12 @@ export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
             <dd>{money(request.desiredUnitPrice)}</dd>
           </>
         )}
+        {request.deliveryTimeSlot && (
+          <>
+            <dt>Khung giờ nhận ưu tiên</dt>
+            <dd>{request.deliveryTimeSlot}</dd>
+          </>
+        )}
         <dt>Liên hệ</dt>
         <dd>
           {[request.contact.name, request.contact.phone, request.contact.email]
@@ -355,6 +364,13 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
     <>
       <section className={styles.panel}>
         <h2>Chào giá</h2>
+        {request.invitedFarms?.map((farm) => (
+          <ThreadAction
+            key={farm.id}
+            label={`Nhắn tin với ${farm.name}`}
+            context={{ contextType: 'rfq_thread', contextId: request.id, artisanId: farm.id }}
+          />
+        ))}
         {!request.bids.length ? (
           <Empty title="Chưa có chào giá">
             Khi nhà vườn gửi chào giá, bạn có thể xem quy cách cung ứng và đơn giá tại đây.
@@ -382,10 +398,21 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
                   </p>
                 )}
                 {bid.note && <p>{bid.note}</p>}
+                {(request.lineItems?.length ?? 0) > 1 && (
+                  <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
+                )}
+                <RevisionPanel request={request} bid={bid} />
                 {canDecide && bid.status === 'submitted' && bid.coversRequest && (
                   <Command
                     endpoint={endpoint + '/accept-bid'}
                     label="Chấp nhận chào giá"
+                    extra={
+                      <label className={styles.check}>
+                        <input type="checkbox" name="payUpfront" /> Thanh toán toàn bộ ngay sau khi
+                        chấp nhận
+                      </label>
+                    }
+                    collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
                     confirm={
                       <>
                         <p>
@@ -447,6 +474,7 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
       {(request.coordinationRequestedAt || request.awaitingPlanId) && (
         <BuyerPlans request={request} afterAccept={openOrder} />
       )}
+      <BuyerSplitMatrix request={request} onOrder={openOrder} />
       <section className={styles.panel}>
         <h2>Thao tác với yêu cầu</h2>
         {['sent', 'bidding'].includes(request.status) && (
@@ -535,6 +563,13 @@ function BuyerPlans({
                     <Command
                       endpoint={`${quotePath}/${request.id}/accept-plan`}
                       label="Chấp nhận phương án"
+                      extra={
+                        <label className={styles.check}>
+                          <input type="checkbox" name="payUpfront" /> Thanh toán toàn bộ ngay sau
+                          khi chấp nhận
+                        </label>
+                      }
+                      collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
                       confirm={
                         <>
                           <p>Bạn chấp nhận phương án cung ứng:</p>
@@ -605,15 +640,18 @@ export function PlanView({ plan }: { plan: Plan }) {
       <h3>{plan.partial ? 'Cung ứng một phần' : 'Cung ứng đủ số lượng'}</h3>
       <p>
         {statuses[plan.status] ?? plan.status} · {plan.totalQuantity.toLocaleString('vi-VN')}{' '}
-        {unitName[plan.unit]} · <strong>{money(plan.totalValue)}</strong>
+        {plan.lines.some((line) => line.rfqLineItemId) ? 'đơn vị theo dòng' : unitName[plan.unit]} ·{' '}
+        <strong>{money(plan.totalValue)}</strong>
       </p>
       {plan.note && <p>{plan.note}</p>}
       {plan.rejectReason && <p>{plan.rejectReason}</p>}
       <ul className={styles.list}>
         {plan.lines.map((line) => (
           <li key={line.id}>
-            {line.artisan?.name} · {line.quantity.toLocaleString('vi-VN')} {unitName[plan.unit]} ×{' '}
-            {money(line.unitPrice)} = {money(line.total)} · Giao {date(line.deliverableOn)}
+            {line.artisan?.name}
+            {line.title && ' · ' + line.title} · {line.quantity.toLocaleString('vi-VN')}{' '}
+            {unitName[line.unit ?? plan.unit]} × {money(line.unitPrice)} = {money(line.total)} ·
+            Giao {date(line.deliverableOn)}
             {line.late ? ' · Giao sau ngày khách cần' : ''}
           </li>
         ))}

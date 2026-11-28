@@ -36,17 +36,14 @@ export function summarizeOrderFulfillment(
   allocations: readonly Pick<Allocation, 'status' | 'quantity' | 'deliveredQty'>[],
   currentStatus: RequestStatus,
 ): OrderFulfillment {
-  const active = allocations.filter((a) => a.status !== 'cancelled');
-  const delivered = allocations.filter((a) => a.status === 'delivered');
+  const active = allocations.filter((a) => !['cancelled', 'reallocated'].includes(a.status));
+  const delivered = active.filter((a) => ['delivered', 'confirmed', 'disputed'].includes(a.status));
   const cancelled = allocations.filter((a) => a.status === 'cancelled');
 
   let status: RequestStatus;
-  if (active.length > 0 && active.every((a) => a.status === 'delivered')) {
+  if (active.length > 0 && active.length === delivered.length) {
     status = 'delivered';
-  } else if (
-    active.some((a) => a.status === 'in_production' || a.status === 'delivered') ||
-    currentStatus === 'in_production'
-  ) {
+  } else if (active.some((a) => a.status !== 'pending') || currentStatus === 'in_production') {
     status = 'in_production';
   } else {
     status = 'accepted';

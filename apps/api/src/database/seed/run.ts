@@ -1,3 +1,6 @@
+import { seedCommercialPhase3 } from './commercial-phase3.js';
+import { randomBytes } from 'node:crypto';
+import { seedCommercialPhase2 } from './commercial-phase2.js';
 import { rm } from 'node:fs/promises';
 import { DataSource, Not } from 'typeorm';
 import { createApp } from '../../app.js';
@@ -44,7 +47,18 @@ if (
 }
 
 const clock = new FixedClock(new Date());
-const app = await createApp(config, { clock });
+const app = await createApp(
+  {
+    ...config,
+    ...(args.has('--demo')
+      ? {
+          paymentSandbox: true,
+          twoFactorKey: config.twoFactorKey || randomBytes(32).toString('base64'),
+        }
+      : {}),
+  },
+  { clock },
+);
 try {
   if (args.has('--backfill-media')) {
     if (args.size !== 1) throw new Error('--backfill-media phải chạy riêng.');
@@ -54,9 +68,12 @@ try {
   } else {
     const dataSource = app.get(DataSource);
     if (args.has('--force')) {
-      for (const entity of entities) {
-        if (entity !== ApplicationMetadata) await dataSource.getRepository(entity).clear();
-      }
+      const tables = entities
+        .filter((entity) => entity !== ApplicationMetadata)
+        .map((entity) => `"${dataSource.getMetadata(entity).tableName}"`);
+      await dataSource.query(
+        `TRUNCATE ${tables.join(', ')}, idempotency_keys, pending_uploads, email_verification_tokens, account_factors, payment_transactions, farm_wallets, escrow_ledger, payouts, payout_events, invoices, shipments, shipment_manifests, disputes, conversations, messages, message_revisions, conversation_reads, bid_revision_prices, bid_revision_requests, bid_line_items, rfq_line_items, cart_items, carts, retail_order_items, retail_orders, retail_checkout_groups, rfq_target_farms RESTART IDENTITY`,
+      );
       // Xóa mọi marker demo/enrich (`demo`, `demo-*`, `seed:*`, `ai:*`), chỉ giữ marker schema; nếu không,
       // các bước bổ sung coi như đã chạy và bỏ qua, để lại bộ demo thiếu (ít tin, ít tài khoản).
       await dataSource.getRepository(ApplicationMetadata).delete({ key: Not('schema') });
@@ -74,6 +91,8 @@ try {
       await seedDemo(app, clock, (message) => console.log(message), demoPassword);
       await enrichDemo(app, (message) => console.log(message), demoPassword);
       await seedLandmarks(dataSource, (message) => console.log(message));
+      await seedCommercialPhase2(app, demoPassword ?? DEMO_PASSWORD);
+      await seedCommercialPhase3(app);
       console.log(
         demoPassword
           ? 'Hoàn tất dữ liệu demo.'

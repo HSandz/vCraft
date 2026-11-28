@@ -35,6 +35,9 @@ export interface AppConfig {
   smtp?: SmtpConfig;
   /** Số lớp proxy tin cậy phía trước ứng dụng, để lấy đúng IP khách khi giới hạn tần suất; 0 là dùng địa chỉ kết nối. */
   trustProxyHops: number;
+  twoFactorKey?: string;
+  paymentSandbox?: boolean;
+  defaultDepositBps?: number;
 }
 
 const defaultUploads = fileURLToPath(new URL('../../../uploads', import.meta.url));
@@ -110,6 +113,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     uploadsDir: env.UPLOADS_DIR || defaultUploads,
     objectStorage: loadObjectStorage(env),
     smtp: loadSmtp(env),
+    twoFactorKey: env.TWO_FACTOR_KEY,
+    paymentSandbox:
+      env.PAYMENT_SANDBOX === 'true' &&
+      (nodeEnv !== 'production' ||
+        (['127.0.0.1', 'localhost'].includes(url.hostname) &&
+          url.pathname.endsWith('_e2e') &&
+          ['127.0.0.1', 'localhost'].includes(new URL(publicBaseUrl).hostname) &&
+          env.HOST === '127.0.0.1')),
+    defaultDepositBps: env.WHOLESALE_DEPOSIT_PERCENT === '100' ? 10000 : 3000,
     trustProxyHops: Number.isInteger(Number(env.TRUST_PROXY_HOPS))
       ? Number(env.TRUST_PROXY_HOPS)
       : 0,

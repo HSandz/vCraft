@@ -1,9 +1,17 @@
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PriceTag } from '../../components/design';
 import { ActionLink, Button, ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
-import { unitName } from '../../lib/format';
+import { money, unitName } from '../../lib/format';
 import type { Category, Media, Page } from '../../lib/types';
+import {
+  createProductVariant,
+  deleteProductVariant,
+  updateProductVariant,
+  type ProductVariant,
+  type WholesaleTier,
+} from './api';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
@@ -31,6 +39,12 @@ interface ProductDetail extends ProductSummary {
   bundleSize: number | null;
   specNote: string | null;
   minWholesaleQty: number | null;
+  wholesaleEnabled?: boolean;
+  retailEnabled?: boolean;
+  retailPrice?: number | null;
+  isSampleBox?: boolean;
+  wholesaleTiers?: WholesaleTier[];
+  variants?: ProductVariant[];
   seasonMonths: number[];
   featured: boolean;
   images: Media[];
@@ -39,7 +53,7 @@ interface ProductDetail extends ProductSummary {
 
 export function MyProductsPage() {
   return (
-    <Protected roles={['artisan']} active>
+    <Protected roles={['artisan', 'artisan_staff']} active>
       <ProductWorkspace />
     </Protected>
   );
@@ -201,6 +215,10 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
             />
           </section>
           <section className={styles.panel}>
+            <h2>Quy cách &amp; biến thể sản phẩm</h2>
+            <ProductVariantsPanel product={product} />
+          </section>
+          <section className={styles.panel}>
             <h2>Hiển thị trên triển lãm</h2>
             <p>
               {productStates[product.status]} · {product.publicBatches} lô công khai
@@ -242,6 +260,9 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
 
 function ProductForm({ categories, product }: { categories: Category[]; product?: ProductDetail }) {
   const [, setParams] = useSearchParams();
+  const [tiers, setTiers] = useState<WholesaleTier[]>(() => product?.wholesaleTiers ?? []);
+  const [wholesaleEnabled, setWholesaleEnabled] = useState(product?.wholesaleEnabled ?? true);
+  const [retailEnabled, setRetailEnabled] = useState(product?.retailEnabled ?? false);
   const write = useWrite(
     (values: FormData) => {
       const data = Object.fromEntries(
@@ -250,6 +271,10 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
           String(values.get(key) ?? '').trim() || null,
         ]),
       );
+      const rawRetailPrice = values.get('retailPrice');
+      const cleanedTiers = tiers
+        .filter((t) => Number(t.minQty) >= 1 && Number(t.unitPrice) >= 1)
+        .map((t) => ({ minQty: Number(t.minQty), unitPrice: Number(t.unitPrice) }));
       return apiFetch<ProductDetail>(
         product ? `${endpoint}/${product.id}` : endpoint,
         json(product ? 'PUT' : 'POST', {
@@ -259,6 +284,11 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
           minWholesaleQty: values.get('minWholesaleQty')
             ? Number(values.get('minWholesaleQty'))
             : null,
+          wholesaleEnabled,
+          retailEnabled,
+          retailPrice: retailEnabled && rawRetailPrice ? Number(rawRetailPrice) : null,
+          isSampleBox: values.has('isSampleBox'),
+          wholesaleTiers: cleanedTiers.length ? cleanedTiers : null,
           seasonMonths: values.getAll('seasonMonths').map(Number),
           featured: values.has('featured'),
         }),
@@ -318,7 +348,7 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
           required
           defaultValue={product?.unit ?? 'canh'}
         >
-          {['canh', 'bo', 'chau', 'lang'].map((unit) => (
+          {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
             <option key={unit} value={unit}>
               {unitName[unit]}
             </option>
@@ -354,7 +384,7 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
         />
         <MoneyControl
           {...input}
-          label="Giá tham khảo (đồng)"
+          label="Giá tham khảo sỉ (đồng)"
           name="referencePrice"
           required
           max={100_000_000}
@@ -369,7 +399,105 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
           max={1_000_000}
           defaultValue={product?.minWholesaleQty}
         />
+        {retailEnabled && (
+          <MoneyControl
+            {...input}
+            label="Giá bán lẻ (đồng)"
+            name="retailPrice"
+            required={retailEnabled}
+            max={100_000_000}
+            defaultValue={product?.retailPrice}
+          />
+        )}
       </div>
+      <fieldset>
+        <legend>Kênh phân phối &amp; hộp mẫu</legend>
+        <div className={styles.actions}>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              name="wholesaleEnabled"
+              checked={wholesaleEnabled}
+              onChange={(event) => setWholesaleEnabled(event.target.checked)}
+            />
+            Nhận đơn bán sỉ
+          </label>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              name="retailEnabled"
+              checked={retailEnabled}
+              onChange={(event) => setRetailEnabled(event.target.checked)}
+            />
+            Hiển thị giá bán lẻ / đặt thử
+          </label>
+          <label className={styles.check}>
+            <input type="checkbox" name="isSampleBox" defaultChecked={product?.isSampleBox} />
+            Đánh dấu là hộp mẫu (Sample Box)
+          </label>
+        </div>
+        {write.fields.wholesaleEnabled && (
+          <p role="alert">{write.fields.wholesaleEnabled.join(' ')}</p>
+        )}
+      </fieldset>
+      <fieldset>
+        <legend>Bảng giá sỉ theo bậc số lượng</legend>
+        {tiers.map((tier, idx) => (
+          <div key={idx} className={styles.grid}>
+            <label>
+              <span>Từ số lượng</span>
+              <input
+                type="number"
+                min={1}
+                value={tier.minQty}
+                disabled={write.isPending}
+                onChange={(e) => {
+                  const minQty = Number(e.target.value) || 1;
+                  setTiers((old) => old.map((row, i) => (i === idx ? { ...row, minQty } : row)));
+                }}
+              />
+            </label>
+            <label>
+              <span>Đơn giá (đồng)</span>
+              <input
+                type="number"
+                min={1}
+                value={tier.unitPrice}
+                disabled={write.isPending}
+                onChange={(e) => {
+                  const unitPrice = Number(e.target.value) || 1;
+                  setTiers((old) => old.map((row, i) => (i === idx ? { ...row, unitPrice } : row)));
+                }}
+              />
+            </label>
+            <Button
+              type="button"
+              tone="quiet"
+              disabled={write.isPending}
+              onClick={() => setTiers((old) => old.filter((_, i) => i !== idx))}
+            >
+              Xóa bậc
+            </Button>
+          </div>
+        ))}
+        <Button
+          type="button"
+          tone="quiet"
+          disabled={write.isPending}
+          onClick={() =>
+            setTiers((old) => [
+              ...old,
+              {
+                minQty: old.length ? old.at(-1)!.minQty + 20 : 20,
+                unitPrice: product?.referencePrice ?? 50000,
+              },
+            ])
+          }
+        >
+          Thêm bậc giá sỉ
+        </Button>
+        {write.fields.wholesaleTiers && <p role="alert">{write.fields.wholesaleTiers.join(' ')}</p>}
+      </fieldset>
       <fieldset>
         <legend>Tháng có hoa</legend>
         <div className={styles.actions}>
@@ -396,5 +524,230 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
         {write.isPending ? 'Đang lưu…' : product ? 'Lưu sản phẩm' : 'Tạo sản phẩm'}
       </Button>
     </form>
+  );
+}
+
+function ProductVariantsPanel({ product }: { product: ProductDetail }) {
+  const variants = product.variants ?? [];
+  const createWrite = useWrite((values: FormData) =>
+    createProductVariant(product.id, {
+      sku: String(values.get('sku') ?? '').trim(),
+      label: String(values.get('label') ?? '').trim(),
+      unit: String(values.get('unit') ?? product.unit),
+      bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
+      wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
+      retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
+      stockQty: Number(values.get('stockQty') || 0),
+      isActive: values.has('isActive'),
+      position: variants.length,
+    }),
+  );
+  const [editing, setEditing] = useState<string | null>(null);
+  const editWrite = useWrite(
+    ({ variantId, values }: { variantId: string; values: FormData }) =>
+      updateProductVariant(product.id, variantId, {
+        sku: String(values.get('sku') ?? '').trim(),
+        label: String(values.get('label') ?? '').trim(),
+        unit: String(values.get('unit') ?? product.unit),
+        bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
+        wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
+        retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
+        stockQty: Number(values.get('stockQty') || 0),
+        isActive: values.has('isActive'),
+        position: Number(values.get('position') || 0),
+      }),
+    () => setEditing(null),
+  );
+  const deleteWrite = useWrite((variantId: string) => deleteProductVariant(product.id, variantId));
+
+  return (
+    <>
+      {variants.length > 0 ? (
+        <ul className={styles.list}>
+          {variants.map((variant) => (
+            <li key={variant.id}>
+              <div>
+                <strong>{variant.label}</strong> · SKU {variant.sku} ·{' '}
+                {variant.wholesalePrice
+                  ? money(variant.wholesalePrice)
+                  : money(product.referencePrice)}{' '}
+                / {unitName[variant.unit] ?? variant.unit} · Tồn{' '}
+                {variant.stockQty.toLocaleString('vi-VN')}
+                {!variant.isActive && ' · Đang ẩn'}
+              </div>
+              <div className={styles.actions}>
+                <Button
+                  type="button"
+                  tone="quiet"
+                  onClick={() => setEditing(editing === variant.id ? null : variant.id)}
+                >
+                  {editing === variant.id ? 'Đóng' : 'Sửa biến thể'}
+                </Button>
+                <Button
+                  type="button"
+                  tone="danger"
+                  disabled={deleteWrite.isPending}
+                  onClick={() => deleteWrite.run(null, variant.id)}
+                >
+                  Xóa
+                </Button>
+              </div>
+              {editing === variant.id && (
+                <form
+                  onSubmit={(e) =>
+                    editWrite.submit(e, {
+                      variantId: variant.id,
+                      values: new FormData(e.currentTarget),
+                    })
+                  }
+                >
+                  <input type="hidden" name="position" value={variant.position} />
+                  <div className={styles.grid}>
+                    <Control
+                      errors={editWrite.fields}
+                      disabled={editWrite.isPending}
+                      name="sku"
+                      label="SKU"
+                      required
+                      defaultValue={variant.sku}
+                    />
+                    <Control
+                      errors={editWrite.fields}
+                      disabled={editWrite.isPending}
+                      name="label"
+                      label="Nhãn phân loại"
+                      required
+                      defaultValue={variant.label}
+                    />
+                    <Control
+                      errors={editWrite.fields}
+                      disabled={editWrite.isPending}
+                      name="unit"
+                      label="Đơn vị"
+                      as="select"
+                      defaultValue={variant.unit}
+                    >
+                      {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((u) => (
+                        <option key={u} value={u}>
+                          {unitName[u]}
+                        </option>
+                      ))}
+                    </Control>
+                    <Control
+                      errors={editWrite.fields}
+                      disabled={editWrite.isPending}
+                      name="stockQty"
+                      label="Tồn kho"
+                      type="number"
+                      min={0}
+                      defaultValue={variant.stockQty}
+                    />
+                    <MoneyControl
+                      errors={editWrite.fields}
+                      disabled={editWrite.isPending}
+                      name="wholesalePrice"
+                      label="Giá sỉ"
+                      defaultValue={variant.wholesalePrice}
+                    />
+                    <MoneyControl
+                      errors={editWrite.fields}
+                      disabled={editWrite.isPending}
+                      name="retailPrice"
+                      label="Giá lẻ"
+                      defaultValue={variant.retailPrice}
+                    />
+                    <label className={styles.check}>
+                      <input type="checkbox" name="isActive" defaultChecked={variant.isActive} />
+                      Đang mở bán
+                    </label>
+                  </div>
+                  <Feedback error={editWrite.error} />
+                  <Button disabled={editWrite.isPending}>Lưu biến thể</Button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Chưa có biến thể nào. Thêm phân loại như Loại 1, Loại 2 hoặc Hộp mẫu bên dưới.</p>
+      )}
+      <details>
+        <summary>Thêm biến thể mới</summary>
+        <form onSubmit={(e) => createWrite.submit(e, new FormData(e.currentTarget))}>
+          <div className={styles.grid}>
+            <Control
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="sku"
+              label="Mã SKU"
+              required
+              placeholder="VD: L1-60"
+            />
+            <Control
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="label"
+              label="Nhãn quy cách"
+              required
+              placeholder="VD: Loại 1 · 60 cm · Bó 20 cành"
+            />
+            <Control
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="unit"
+              label="Đơn vị"
+              as="select"
+              defaultValue={product.unit}
+            >
+              {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((u) => (
+                <option key={u} value={u}>
+                  {unitName[u]}
+                </option>
+              ))}
+            </Control>
+            <Control
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="bundleSize"
+              label="Số cành / bó"
+              type="number"
+              min={1}
+            />
+            <MoneyControl
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="wholesalePrice"
+              label="Giá sỉ (đồng)"
+            />
+            <MoneyControl
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="retailPrice"
+              label="Giá lẻ (đồng)"
+            />
+            <Control
+              errors={createWrite.fields}
+              disabled={createWrite.isPending}
+              name="stockQty"
+              label="Số lượng tồn"
+              type="number"
+              min={0}
+              defaultValue={50}
+            />
+            <label className={styles.check}>
+              <input type="checkbox" name="isActive" defaultChecked />
+              Mở bán ngay
+            </label>
+          </div>
+          <Feedback
+            error={createWrite.error}
+            success={createWrite.isSuccess ? 'Đã thêm biến thể.' : undefined}
+          />
+          <Button disabled={createWrite.isPending}>
+            {createWrite.isPending ? 'Đang thêm…' : 'Thêm biến thể'}
+          </Button>
+        </form>
+      </details>
+    </>
   );
 }

@@ -82,8 +82,14 @@ export class VillageMapService {
         { lat: dto.lat, lng: dto.lng },
       );
     }
-    profile.lat = Math.round(dto.lat * 1e6) / 1e6;
-    profile.lng = Math.round(dto.lng * 1e6) / 1e6;
+    const lat = Math.round(dto.lat * 1e6) / 1e6;
+    const lng = Math.round(dto.lng * 1e6) / 1e6;
+    // Lần đầu ghim vị trí để hoàn thiện hồ sơ công khai thì lưu ngay; sửa tọa độ khi đã có ghim thì gửi BQL duyệt (FR-FARM-04).
+    if (profile.lat !== null || profile.lng !== null) {
+      return this.artisans.queueLocationChange(user, lat, lng, outside);
+    }
+    profile.lat = lat;
+    profile.lng = lng;
     // Vị trí ngoài khu vực được đánh dấu để BQL kiểm tra (QT-BD-02).
     profile.outsideArea = outside;
     await this.profiles.save(profile);

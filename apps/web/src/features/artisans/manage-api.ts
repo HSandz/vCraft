@@ -21,6 +21,43 @@ export interface VisitSettings {
   status: Visit;
 }
 
+export interface FarmChangePayload {
+  name?: string;
+  address?: string;
+  lat?: number;
+  lng?: number;
+  outsideArea?: boolean;
+  bankCode?: string;
+  bankAccountNumber?: string;
+  bankAccountHolder?: string;
+}
+
+export interface FarmChangeRequest {
+  id: string;
+  artisanId: string;
+  artisanName: string | null;
+  artisanSlug: string | null;
+  status: 'pending' | 'approved' | 'rejected';
+  version: number;
+  payload: FarmChangePayload;
+  current: FarmChangePayload | null;
+  reviewReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+}
+
+export interface FarmStaffMember {
+  id: string;
+  accountId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  title: string | null;
+  active: boolean;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
 export interface OwnerProfile {
   id: string;
   slug: string;
@@ -28,6 +65,13 @@ export interface OwnerProfile {
   statusReason: string | null;
   version: number;
   registration: Registration;
+  bank?: {
+    bankCode: string | null;
+    bankAccountNumber: string | null;
+    bankAccountHolder: string | null;
+  };
+  pendingChangeRequest?: FarmChangeRequest | null;
+  changeRequests?: FarmChangeRequest[];
   evidence: Media[];
   review: { reason: string | null; reviewedAt: string | null };
   public: {
@@ -45,6 +89,7 @@ export interface OwnerProfile {
   visit: VisitSettings;
   publicReady: boolean;
   missingFields: string[];
+  queuedChangeRequest?: boolean;
 }
 
 export const ownerProfilePath = '/api/artisans/me';

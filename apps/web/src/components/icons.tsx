@@ -149,6 +149,7 @@ const paths = {
   arrowLeft: <path d="M19 12H5m6-6-6 6 6 6" />,
   scrollDown: <path d="M12 4v13m-5-5 5 5 5-5" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  star: <path d="m12 3.5 2.7 5.5 6 .9-4.3 4.2 1 6-5.4-2.8-5.4 2.8 1-6-4.3-4.2 6-.9L12 3.5Z" />,
   flower: (
     <>
       <circle cx="12" cy="12" r="2" />

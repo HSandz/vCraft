@@ -15,6 +15,12 @@ export interface BatchSummary {
   productId: string;
   productName: string;
   startDate: string;
+  expectedUnit: string | null;
+  expectedQty: number | null;
+  harvestedQty: number | null;
+  reservedQty: number;
+  deliveredQty: number;
+  availableQty: number | null;
   milestoneCount: number;
 }
 export interface Milestone {
@@ -27,8 +33,6 @@ export interface Milestone {
 export interface BatchDetail extends BatchSummary {
   variety: string | null;
   area: string | null;
-  expectedQty: number | null;
-  expectedUnit: string | null;
   expectedHarvestOn: string | null;
   story: string | null;
   revokeReason: string | null;

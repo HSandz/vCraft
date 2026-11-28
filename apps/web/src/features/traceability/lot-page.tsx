@@ -1,3 +1,4 @@
+import { BuyFromBatch } from '../retail/add-to-cart';
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useHeroHeader } from '../../lib/header-mode';
@@ -174,6 +175,25 @@ function LotContent({ trace: t }: { trace: Trace }) {
                 </dd>
               </>
             )}
+            {t.harvestedQty !== null && (
+              <>
+                <dt>Sản lượng thực thu</dt>
+                <dd>
+                  {t.harvestedQty.toLocaleString('vi-VN')}{' '}
+                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
+                </dd>
+              </>
+            )}
+            {t.availableQty !== null && (
+              <>
+                <dt>Tồn khả dụng</dt>
+                <dd>
+                  Còn lại {t.availableQty.toLocaleString('vi-VN')}{' '}
+                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
+                  {t.reservedQty > 0 ? ` (đã giữ ${t.reservedQty.toLocaleString('vi-VN')})` : ''}
+                </dd>
+              </>
+            )}
             {t.milestones.length > 0 && (
               <>
                 <dt>Mốc gần nhất</dt>
@@ -290,6 +310,13 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <Button disabled={!qrReady} onClick={() => window.print()}>
                 In tem lô
               </Button>
+              {t.id && t.product.slug && (t.availableQty ?? 0) > 0 && (
+                <BuyFromBatch
+                  slug={t.product.slug}
+                  batchId={t.id}
+                  unit={t.expectedUnit ?? t.product.unit}
+                />
+              )}
               {t.product.slug && (
                 <ActionLink to={`/hoa/${t.product.slug}`} quiet>
                   Xem sản phẩm hoa
@@ -394,6 +421,12 @@ function Farmer({ trace: t }: { trace: Trace }) {
         <h2>Người trồng</h2>
         <h3>{t.artisan.name}</h3>
         <p>{t.artisan.address}</p>
+        {Boolean(t.artisan.reviewCount) && (
+          <p>
+            ★ {Number(t.artisan.averageRating ?? 0).toFixed(1)} ({t.artisan.reviewCount} đánh giá đã
+            xác minh)
+          </p>
+        )}
         {query.data?.generations && <p>{query.data.generations} thế hệ giữ nghề</p>}
         {query.isError && <ErrorState error={query.error} retry={() => void query.refetch()} />}
         {slug && (

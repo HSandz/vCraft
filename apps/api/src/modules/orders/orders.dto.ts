@@ -21,6 +21,15 @@ export class PlanLineDto {
   @IsUUID('all', { message: 'Chào giá không hợp lệ.' })
   bidId!: string;
 
+  @IsOptional()
+  @IsUUID()
+  rfqLineItemId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  bidVersion?: number;
+
   @ToInt()
   @IsInt({ message: 'Số lượng phải là số nguyên.' })
   quantity!: number;
@@ -69,6 +78,10 @@ export class AcceptPlanDto {
   @IsOptional()
   @IsBoolean()
   confirmPartial?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  payUpfront?: boolean;
 }
 
 export class AcceptBidDto {
@@ -79,6 +92,10 @@ export class AcceptBidDto {
   @IsInt()
   @Min(1)
   bidVersion!: number;
+
+  @IsOptional()
+  @IsBoolean()
+  payUpfront?: boolean;
 }
 
 export class RejectPlanDto extends VersionOnlyDto {
@@ -95,11 +112,30 @@ export class ProgressDto {
   note!: string;
 }
 
+export class LinkBatchItemDto {
+  @IsUUID('all', { message: 'Lô hoa không hợp lệ.' })
+  batchId!: string;
+
+  @ToInt()
+  @IsInt({ message: 'Số lượng giữ chỗ phải là số nguyên.' })
+  @Min(0, { message: 'Số lượng giữ chỗ không được âm.' })
+  @Max(1_000_000)
+  allocatedQty!: number;
+}
+
 export class LinkBatchesDto {
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(20)
   @IsUUID('all', { each: true, message: 'Lô hoa không hợp lệ.' })
-  batchIds!: string[];
+  batchIds?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => LinkBatchItemDto)
+  items?: LinkBatchItemDto[];
 }
 
 export class DeliverDto {
@@ -122,7 +158,15 @@ export class DeliverDto {
 
 export class OrderListQuery {
   @IsOptional()
-  @IsIn(['accepted', 'in_production', 'delivered', 'cancelled'])
+  @IsIn([
+    'accepted',
+    'awaiting_deposit',
+    'in_production',
+    'delivered',
+    'disputed',
+    'completed',
+    'cancelled',
+  ])
   status?: string;
 
   @IsOptional()

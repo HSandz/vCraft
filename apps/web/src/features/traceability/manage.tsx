@@ -24,7 +24,7 @@ const batchesRoute = '/quan-ly/lo';
 
 export function MyBatchesPage() {
   return (
-    <Protected roles={['artisan']} active>
+    <Protected roles={['artisan', 'artisan_staff']} active>
       <BatchList />
     </Protected>
   );
@@ -32,7 +32,7 @@ export function MyBatchesPage() {
 export function MyBatchPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['artisan']} active>
+    <Protected roles={['artisan', 'artisan_staff']} active>
       <BatchLoader key={id} id={id} />
     </Protected>
   );
@@ -96,6 +96,16 @@ function BatchList() {
                   meta={
                     <>
                       {batch.code} · {batch.productName}
+                      {batch.availableQty !== null && (
+                        <>
+                          {' '}
+                          · Còn lại {batch.availableQty.toLocaleString('vi-VN')}{' '}
+                          {unitName[batch.expectedUnit ?? ''] ?? ''}
+                          {batch.reservedQty > 0
+                            ? ` (đang giữ ${batch.reservedQty.toLocaleString('vi-VN')})`
+                            : ''}
+                        </>
+                      )}
                     </>
                   }
                   statuses={
@@ -136,7 +146,9 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
       const body = Object.fromEntries(
         Object.entries(values).map(([key, value]) => [
           key,
-          key === 'expectedQty' && value ? Number(value) : value || null,
+          (key === 'expectedQty' || key === 'harvestedQty') && value
+            ? Number(value)
+            : value || null,
         ]),
       );
       return apiFetch<BatchDetail>(
@@ -254,13 +266,23 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
         />
         <Control
           {...input}
+          name="harvestedQty"
+          label="Sản lượng thực thu"
+          type="number"
+          min={0}
+          max={10_000_000}
+          defaultValue={batch?.harvestedQty}
+          hint="Khi đã nhập thực thu, tồn kho khả dụng sẽ tính theo sản lượng thực thu."
+        />
+        <Control
+          {...input}
           name="expectedUnit"
           label="Đơn vị"
           as="select"
           defaultValue={batch?.expectedUnit ?? ''}
         >
           <option value="">Chọn đơn vị</option>
-          {['canh', 'bo', 'chau', 'lang'].map((unit) => (
+          {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
             <option value={unit} key={unit}>
               {unitName[unit]}
             </option>
@@ -334,6 +356,21 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
             <p>
               {batch.productName} · Bắt đầu {date(batch.startDate)}
             </p>
+            {(batch.expectedQty !== null ||
+              batch.harvestedQty !== null ||
+              batch.reservedQty > 0 ||
+              batch.deliveredQty > 0) && (
+              <p>
+                {batch.expectedQty !== null &&
+                  `Dự kiến ${batch.expectedQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`}
+                {batch.harvestedQty !== null &&
+                  ` · Thực thu ${batch.harvestedQty.toLocaleString('vi-VN')}`}
+                {` · Đã giữ chỗ ${batch.reservedQty.toLocaleString('vi-VN')}`}
+                {` · Đã giao ${batch.deliveredQty.toLocaleString('vi-VN')}`}
+                {batch.availableQty !== null &&
+                  ` · Còn lại ${batch.availableQty.toLocaleString('vi-VN')}`}
+              </p>
+            )}
           </div>
         </div>
         {batch.revokeReason && <p role="status">{batch.revokeReason}</p>}

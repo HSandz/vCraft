@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/api';
 import { Button, ListRow } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Category } from '../../lib/types';
@@ -11,7 +12,7 @@ const endpoint = '/api/admin/categories';
 
 export function AdminCategoriesPage() {
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...MODERATOR_ROLES]}>
       <Categories />
     </Protected>
   );

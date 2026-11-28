@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
+import { test } from './fixtures';
+import { expect, type Page } from '@playwright/test';
 
 // TK-23 (hero toàn màn hình) và TK-29 (header theo trang). Chạy một lần ở dự án chromium và tự đặt khổ.
 test.beforeEach(() => {

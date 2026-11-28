@@ -1,0 +1,46 @@
+import { useMutation } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router';
+import { Button } from '../../components/ui';
+import { useSession } from '../auth/api';
+import { inboxRoles, openThread, type ThreadContext } from './api';
+
+export function ThreadAction({
+  context,
+  label = 'Nhắn tin với nhà vườn',
+}: {
+  context: ThreadContext;
+  label?: string;
+}) {
+  const user = useSession().data?.user;
+  const navigate = useNavigate();
+  const open = useMutation({
+    mutationFn: () => openThread(context),
+    onSuccess: (thread) => navigate('/hop-thu/' + thread.id),
+  });
+  if (!user) {
+    return (
+      <Link to={'/dang-nhap?tiep-tuc=' + encodeURIComponent(location.pathname + location.search)}>
+        {label}
+      </Link>
+    );
+  }
+  if (
+    user.status !== 'active' ||
+    !inboxRoles.some((role) => role === user.role) ||
+    (context.contextType === 'farm_inquiry' && user.role !== 'buyer')
+  )
+    return null;
+  return (
+    <>
+      <Button
+        type="button"
+        tone="secondary"
+        disabled={open.isPending}
+        onClick={() => open.mutate()}
+      >
+        {open.isPending ? 'Đang mở hội thoại…' : label}
+      </Button>
+      {open.error && <p role="alert">{open.error.message}</p>}
+    </>
+  );
+}

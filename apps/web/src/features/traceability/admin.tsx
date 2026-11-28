@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/api';
 import { Link } from 'react-router';
 import { ListRow, StatusPill } from '../../components/ui';
 import type { Page } from '../../lib/types';
@@ -13,7 +14,7 @@ type AdminBatch = BatchSummary & { artisanName: string; revokeReason: string | n
 
 export function AdminBatchesPage() {
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...MODERATOR_ROLES]}>
       <AdminBatches />
     </Protected>
   );

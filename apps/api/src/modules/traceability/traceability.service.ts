@@ -16,11 +16,13 @@ import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { Certificate } from '../artisans/certificate.entity.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { CatalogService, PRODUCT_OWNER } from '../catalog/catalog.service.js';
 import { Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import type { UploadedFile } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { EMPTY_FARM_METRICS, FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { Batch, Milestone } from './traceability.entities.js';
 import type { BatchStatus } from './traceability.entities.js';
 import type {
@@ -29,7 +31,7 @@ import type {
   CreateMilestoneDto,
   MilestoneDto,
 } from './traceability.dto.js';
-import { canTransition } from './batch-rules.js';
+import { batchCapacity, canTransition } from './batch-rules.js';
 
 export const MILESTONE_OWNER = 'milestone';
 
@@ -47,6 +49,7 @@ export class TraceabilityService {
     private readonly catalog: CatalogService,
     private readonly history: HistoryService,
     private readonly notifications: NotificationsService,
+    private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {
@@ -89,9 +92,8 @@ export class TraceabilityService {
     await this.batches.update({ id: batchId }, { contentUpdatedAt: this.clock.now() });
   }
 
-  private async artisanProfile(user: AuthUser): Promise<ArtisanProfile> {
-    const profile = await this.profiles.findOneBy({ accountId: user.id });
-    if (!profile) throw forbidden();
+  private async artisanProfile(user: AuthUser, manager?: EntityManager): Promise<ArtisanProfile> {
+    const { profile } = await resolveFarmProfile(manager ?? this.dataSource.manager, user);
     return profile;
   }
 
@@ -109,7 +111,7 @@ export class TraceabilityService {
     user: AuthUser,
     id: string,
   ): Promise<Batch> {
-    const profile = await this.artisanProfile(user);
+    const profile = await this.artisanProfile(user, manager);
     const batch = await manager.getRepository(Batch).findOne({
       where: { id },
       lock: { mode: 'pessimistic_write' },
@@ -151,8 +153,8 @@ export class TraceabilityService {
         expectedHarvestOn: ['Ngày thu hoạch dự kiến không được trước ngày bắt đầu.'],
       });
     }
-    if (dto.expectedQty && !dto.expectedUnit) {
-      throw invalid({ expectedUnit: ['Vui lòng chọn đơn vị cho sản lượng dự kiến.'] });
+    if ((dto.expectedQty || dto.harvestedQty != null) && !dto.expectedUnit) {
+      throw invalid({ expectedUnit: ['Vui lòng chọn đơn vị cho sản lượng lô hoa.'] });
     }
   }
 
@@ -178,6 +180,8 @@ export class TraceabilityService {
       productId: b.productId,
       productName: products.find((p) => p.id === b.productId)?.name ?? '',
       startDate: b.startDate,
+      expectedUnit: b.expectedUnit,
+      ...batchCapacity(b),
       milestoneCount: Number(counts.find((c) => c.batchId === b.id)?.count ?? 0),
       updatedAt: b.contentUpdatedAt.toISOString(),
     }));
@@ -256,7 +260,9 @@ export class TraceabilityService {
           area: dto.area ?? null,
           startDate: dto.startDate,
           expectedQty: dto.expectedQty ?? null,
-          expectedUnit: dto.expectedQty ? (dto.expectedUnit ?? null) : null,
+          harvestedQty: dto.harvestedQty ?? null,
+          expectedUnit:
+            dto.expectedQty || dto.harvestedQty != null ? (dto.expectedUnit ?? null) : null,
           expectedHarvestOn: dto.expectedHarvestOn ?? null,
           story: dto.story ?? null,
           status: 'draft',
@@ -290,13 +296,25 @@ export class TraceabilityService {
           startDate: [`Ngày bắt đầu không được sau mốc sớm nhất (${earliest.min}).`],
         });
       }
+      const nextExpected = dto.expectedQty ?? null;
+      const nextHarvested = dto.harvestedQty === undefined ? batch.harvestedQty : dto.harvestedQty;
+      const nextCapacity = nextHarvested ?? nextExpected;
+      if (batch.reservedQty > 0 && (nextCapacity === null || nextCapacity < batch.reservedQty)) {
+        throw conflict(
+          `Không thể giảm sản lượng lô xuống dưới số lượng đang giữ chỗ (${batch.reservedQty.toLocaleString('vi-VN')}).`,
+          'BATCH_CAPACITY_BELOW_RESERVED',
+          batchCapacity(batch),
+        );
+      }
       Object.assign(batch, {
         name: dto.name,
         variety: dto.variety ?? null,
         area: dto.area ?? null,
         startDate: dto.startDate,
-        expectedQty: dto.expectedQty ?? null,
-        expectedUnit: dto.expectedQty ? (dto.expectedUnit ?? null) : null,
+        expectedQty: nextExpected,
+        harvestedQty: nextHarvested,
+        expectedUnit:
+          nextExpected || nextHarvested != null ? (dto.expectedUnit ?? batch.expectedUnit) : null,
         expectedHarvestOn: dto.expectedHarvestOn ?? null,
         story: dto.story ?? null,
         contentUpdatedAt: this.clock.now(),
@@ -339,7 +357,7 @@ export class TraceabilityService {
     apply: (batch: Batch) => void | Promise<void>,
   ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
-      const profile = await this.artisanProfile(user);
+      const profile = await this.artisanProfile(user, manager);
       const batch = await manager
         .getRepository(Batch)
         .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
@@ -536,14 +554,17 @@ export class TraceabilityService {
       this.profiles.findOneByOrFail({ id: batch.artisanId }),
     ]);
     const account = await this.accounts.findOneByOrFail({ id: artisan.accountId });
-    const [productImages, avatars, certs] = await Promise.all([
+    const [productImages, avatars, certs, metricsMap] = await Promise.all([
       this.media.forOwners(PRODUCT_OWNER, [product.id]),
       this.media.forOwners('artisan-avatar', [artisan.id]),
       this.certificates.find({ where: { artisanId: artisan.id }, order: { issuedOn: 'DESC' } }),
+      this.farmMetrics.forArtisans([artisan.id]),
     ]);
     const today = vnDate(this.clock.now());
     const suspended = account.status !== 'active';
+    const metrics = metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS;
     return {
+      id: batch.id,
       code: batch.code,
       status: batch.status,
       name: batch.name,
@@ -551,7 +572,7 @@ export class TraceabilityService {
       area: batch.area,
       startDate: batch.startDate,
       expectedHarvestOn: batch.expectedHarvestOn,
-      expectedQty: batch.expectedQty,
+      ...batchCapacity(batch),
       expectedUnit: batch.expectedUnit,
       story: batch.story,
       publishedAt: batch.publishedAt?.toISOString() ?? null,
@@ -560,6 +581,9 @@ export class TraceabilityService {
       product: {
         name: product.name,
         unit: product.unit,
+        retailEnabled: product.retailEnabled,
+        retailPrice: product.retailPrice,
+        isSampleBox: product.isSampleBox,
         image: productImages.get(product.id)?.[0] ?? null,
         // Chỉ liên kết khi trang sản phẩm thực sự mở được.
         slug:
@@ -571,6 +595,8 @@ export class TraceabilityService {
         slug: !suspended && artisan.publicReady ? artisan.slug : null,
         avatar: avatars.get(artisan.id)?.[0] ?? null,
         suspended,
+        averageRating: metrics.averageRating,
+        reviewCount: metrics.reviewCount,
       },
       certificates: certs.map((c) => ({
         id: c.id,
@@ -594,9 +620,12 @@ export class TraceabilityService {
       .addOrderBy('b.id', 'DESC');
     if (query.status) qb.andWhere('b.status = :status', { status: query.status });
     if (query.q)
-      qb.andWhere("(LOWER(b.code) LIKE :q ESCAPE '\\' OR LOWER(b.name) LIKE :q ESCAPE '\\')", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
-      });
+      qb.andWhere(
+        "(vbloom_search(b.code) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(b.name) LIKE vbloom_search(:q) ESCAPE '\\')",
+        {
+          q: `%${escapeLike(query.q)}%`,
+        },
+      );
     const [rows, total] = await qb
       .skip((query.page - 1) * 20)
       .take(20)

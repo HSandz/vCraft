@@ -45,3 +45,23 @@ describe('Lớp gọi API', () => {
     await expect(apiFetch('/api/example')).resolves.toBeUndefined();
   });
 });
+
+it('gửi UUID v4 và giữ cùng khóa khi thử lại sau lỗi vận chuyển', async () => {
+  const fetchMock = vi
+    .fn()
+    .mockRejectedValueOnce(new TypeError('Network error'))
+    .mockResolvedValueOnce(new Response('{"sent":true}'))
+    .mockResolvedValueOnce(new Response('{"sent":true}'));
+  vi.stubGlobal('fetch', fetchMock);
+  const path = '/api/quotation-requests/abc/send';
+  const options = { method: 'POST' };
+  await expect(apiFetch(path, options)).rejects.toThrow('Network error');
+  await apiFetch(path, options);
+  await apiFetch(path, options);
+  const keys = fetchMock.mock.calls.map(([, request]) =>
+    new Headers(request.headers).get('Idempotency-Key'),
+  );
+  expect(keys[0]).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/);
+  expect(keys[1]).toBe(keys[0]);
+  expect(keys[2]).not.toBe(keys[0]);
+});

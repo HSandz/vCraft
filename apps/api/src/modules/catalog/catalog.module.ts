@@ -4,7 +4,8 @@ import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import { NewsPost } from '../community/news.entity.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
-import { FlowerCategory, Product } from './catalog.entities.js';
+import { FlowerCategory, Product, ProductVariant } from './catalog.entities.js';
+import { ReviewsModule } from '../reviews/reviews.module.js';
 import { CatalogService } from './catalog.service.js';
 import {
   CatalogPublicController,
@@ -14,8 +15,10 @@ import {
 
 @Module({
   imports: [
+    ReviewsModule,
     TypeOrmModule.forFeature([
       Product,
+      ProductVariant,
       FlowerCategory,
       ArtisanProfile,
       Batch,

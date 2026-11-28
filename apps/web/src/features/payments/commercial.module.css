@@ -1,0 +1,50 @@
+.stack {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4, 1rem);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+.card {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 0.5rem);
+  overflow-wrap: anywhere;
+}
+.card h3 {
+  margin-top: 0;
+}
+.qr {
+  display: block;
+  width: min(15rem, 100%);
+  height: auto;
+  margin: 0.75rem auto;
+}
+.otp {
+  font-size: var(--text-xl, 1.5rem);
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+.evidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block: 0.75rem;
+}
+.evidence img {
+  display: block;
+  width: 5rem;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 0.35rem;
+}

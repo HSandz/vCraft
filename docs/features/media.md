@@ -49,3 +49,11 @@ Loại chủ sở hữu `village-landmark` (QT-BD-10): công khai, tối đa m�
 - **Xóa tệp vật lý sau commit (`purgeFiles`) ([media.service.ts](../../apps/api/src/modules/media/media.service.ts)):** `removeAll(manager, ownerType, ownerId)` chỉ xóa bản ghi trong `media_files` ngay trong giao dịch và trả về danh sách ID đã xóa; mọi điểm gọi (`upload` thay ảnh cũ, `remove`, xóa chứng nhận, sản phẩm, lô, mốc, nháp báo giá, điểm chung và `deleteSeedMilestones` trong [enrich.ts](../../apps/api/src/database/seed/enrich.ts)) gọi `purgeFiles(ids)` sau khi giao dịch thành công để rollback không bao giờ làm mất tệp của bản ghi còn hiệu lực.
 - **Cache `thumbDigest` giới hạn dung lượng:** `MediaService` giữ map `digests` (tối đa `2.000` mục) được điền khi đọc hoặc `attach`, và xóa ngay mục tương ứng khi `purgeFiles` chạy.
 - **Khóa hồ sơ khi sửa minh chứng:** Chính sách `OWNER.evidence` khóa dòng `ArtisanProfile` (`pessimistic_write`), chặn sửa khi hồ sơ đã hoạt động và tăng `version` hồ sơ trong cùng giao dịch.
+
+## Ảnh tham khảo báo giá và thu gom tệp
+
+Ảnh có chủ thể `quotation-request` dùng quyền riêng tư ở cả metadata và khi phục vụ. Người không có phiên phù hợp nhận 404 cho mọi kích thước. Phản hồi thành công của ảnh riêng tư dùng `Cache-Control: private, no-store`. Metadata hiện hữu được cập nhật qua migration. Bản sao đã lưu từ trước khi chuyển quyền có thể tồn tại ngoài máy chủ.
+
+`POST /api/media` có quota 30 lần/10 phút/tài khoản. Ảnh đã xử lý có dấu `pending_uploads` trước giao dịch ghi metadata. Nếu giao dịch hoàn tác, dấu vẫn còn để worker dọn blob. Xóa ảnh ghi dấu dọn trong giao dịch rồi mới xóa tệp sau commit. Worker cũng dọn metadata mất chủ sở hữu ở các loại đã biết (gồm cả ảnh đánh giá `ownerType = 'review'`, tối đa 5 ảnh công khai) và tệp đĩa cũ không có metadata, với thời gian chờ 24 giờ tính hoàn toàn qua `Clock` được tiêm thay vì `Date.now()` / `now()` của hệ thống. Xem [MediaService](../../apps/api/src/modules/media/media.service.ts).
+
+Ảnh tin nhắn, ảnh bàn giao đơn lẻ và minh chứng khiếu nại lẻ dùng chính sách riêng tư theo quyền sở hữu hội thoại hoặc giao dịch. Người tham gia không mở được ảnh của tin nhắn đã thu hồi. Điều phối và kiểm duyệt xem ảnh theo quyền hòa giải của hội thoại. [Hộp thư](messaging.md) · [Bán lẻ](retail.md)

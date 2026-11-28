@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { test } from './fixtures';
+import { expect } from '@playwright/test';
 
 test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực ở kích thước hiện tại', async ({
   page,

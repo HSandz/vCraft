@@ -1,5 +1,16 @@
 import { apiFetch } from '../../lib/api';
 import type { Certificate, Media, Page, Visit } from '../../lib/types';
+import type { CatalogProduct } from '../catalog/api';
+
+export interface FarmMetricsSummary {
+  averageRating: number;
+  reviewCount: number;
+  completedOrdersCount: number;
+  totalUnitsSold: number;
+  onTimeDeliveryRate: number | null;
+  medianResponseMinutes: number | null;
+}
+
 export interface Artisan {
   slug: string;
   name: string;
@@ -10,6 +21,11 @@ export interface Artisan {
   generations: number | null;
   foundedYear: number | null;
   visit: Visit;
+  metrics?: {
+    averageRating: number;
+    reviewCount: number;
+    completedOrdersCount: number;
+  };
 }
 export interface ArtisanDetail {
   id: string;
@@ -36,6 +52,24 @@ export interface ArtisanDetail {
     reopenOn: string | null;
     status: Visit;
   };
+  metrics?: FarmMetricsSummary;
+  badges?: { verified: boolean; onTime: boolean; topRated: boolean };
+  featuredProducts?: CatalogProduct[];
+  activeBatches?: {
+    code: string;
+    name: string;
+    status: string;
+    startDate: string;
+    expectedHarvestOn: string | null;
+    expectedUnit: string | null;
+    expectedQty: number | null;
+    harvestedQty: number | null;
+    reservedQty: number;
+    deliveredQty: number;
+    availableQty: number | null;
+    productName: string;
+    cover: Media | null;
+  }[];
 }
 export function getArtisans(params: URLSearchParams, signal: AbortSignal) {
   const query = new URLSearchParams();

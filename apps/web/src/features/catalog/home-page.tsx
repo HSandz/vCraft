@@ -19,7 +19,6 @@ import { money, unitName } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { useHeroHeader } from '../../lib/header-mode';
-import { useMinWidth } from '../../lib/media-query';
 import styles from './home.module.css';
 
 export function HomePage() {
@@ -199,8 +198,11 @@ function SeasonCalendar({ home }: { home: Home }) {
     <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
       <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
       <p className={styles.seasonSummary}>
-        <Link to="/hoa?dang=cut">{field.growing} lứa còn trên luống</Link>,{' '}
-        <Link to="/hoa?dang=cut">{field.harvestSoon} lứa sắp cắt trong hai tuần tới</Link> và{' '}
+        <Link to="/hoa?thu-hoach=growing">{field.growing} lứa còn trên luống</Link>,{' '}
+        <Link to="/hoa?thu-hoach=harvest-soon">
+          {field.harvestSoon} lứa sắp cắt trong hai tuần tới
+        </Link>{' '}
+        và{' '}
         <Link to={home.batches.length ? '#theo-mot-lua-hoa' : '/tra-cuu'}>
           {field.harvested} lứa vừa rời vườn
         </Link>
@@ -237,7 +239,7 @@ function SeasonCalendar({ home }: { home: Home }) {
                   const still = `${item.slug}-still`;
                   return (
                     <li key={item.slug}>
-                      <Link to={`/hoa?loai=${item.slug}`}>
+                      <Link to={`/hoa?phan-loai=${encodeURIComponent(item.slug)}&thang=${month}`}>
                         {hasBrandImage(still) && (
                           <BrandImage name={still} alt="" sizes="(max-width: 767px) 40vw, 20vw" />
                         )}
@@ -260,17 +262,12 @@ function SeasonCalendar({ home }: { home: Home }) {
   );
 }
 function FlowerInfo({ product: p }: { product: Product }) {
-  const showArtisanLink = useMinWidth(768);
   return (
     <div className={styles.flowerInfo}>
       <h3>
         <Link to={`/hoa/${p.slug}`}>{keepUnits(p.name)}</Link>
       </h3>
-      {showArtisanLink ? (
-        <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
-      ) : (
-        <span className={styles.artisanName}>{p.artisan.name}</span>
-      )}
+      <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
       <p className={styles.cardPrice}>
         {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
       </p>

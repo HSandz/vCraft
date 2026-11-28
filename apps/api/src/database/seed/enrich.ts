@@ -30,6 +30,11 @@ import {
 } from './enrichment-content.js';
 import { ASSET_COLORS, colorMatchesAsset, DemoImages, extractColor } from './generated-assets.js';
 import { uniqueDemoProductSpec } from './product-spec.js';
+import {
+  extraAssetForDemoProduct,
+  seedCommercialPhase1,
+  STOREFRONT_HEROES,
+} from './commercial-phase1.js';
 import { originalNewsTitles, profileStory, scheduleFor, seedSale } from './public-content.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
@@ -384,10 +389,16 @@ ${profileStory(seed.story)}`;
       .sort((a, b) => a.slug.localeCompare(b.slug));
     const pool = [...images.forCategory(cat, 'garden'), ...images.forCategory(cat, 'flower')];
     const shift = (sameCategory.findIndex((other) => other.id === profile.id) * 3) % pool.length;
+    const heroId = STOREFRONT_HEROES[profile.slug];
+    const heroAsset = heroId ? images.optional(heroId) : undefined;
+    const baseGarden = Array.from(
+      { length: Math.min(heroAsset ? 4 : 5, pool.length) },
+      (_, i) => pool[(shift + i) % pool.length]!,
+    );
     await images.replace(
       'artisan-garden',
       profile.id,
-      Array.from({ length: Math.min(5, pool.length) }, (_, i) => pool[(shift + i) % pool.length]!),
+      heroAsset ? [heroAsset, ...baseGarden] : baseGarden,
     );
     // Giữ nguyên minh chứng và chứng nhận của hồ sơ cũ; AI không dùng làm bằng chứng.
     if (profile.note?.includes('AI Sunburst')) {
@@ -560,6 +571,9 @@ ${profileStory(seed.story)}`;
         .map((p) => p.name),
     );
     const keepSorted = [...keep].sort((a, b) => a.slug.localeCompare(b.slug));
+    const stableIndex = new Map(
+      [...keep].sort((a, b) => a.id.localeCompare(b.id)).map((p, i) => [p.id, i]),
+    );
     const slotAssignments = new Map<
       string,
       {
@@ -712,10 +726,13 @@ ${profileStory(seed.story)}`;
         product.priceUpdatedAt = now;
         await products.save(product);
       }
+      const stable = stableIndex.get(product.id) ?? index;
+      const baseAssets = images.forProduct(cat, product.form, product.name, stable);
+      const extraAsset = extraAssetForDemoProduct(cat, stable, images);
       await images.replace(
         'product',
         product.id,
-        images.forProduct(cat, product.form, product.name, index),
+        extraAsset ? [...baseAssets, extraAsset] : baseAssets,
       );
       retained.push(product);
     }
@@ -1006,6 +1023,7 @@ ${profileStory(seed.story)}`;
       await profiles.update({ slug }, { address });
     }
   }
+  await seedCommercialPhase1(app, images, log);
   await metadata.save({ key: CONTENT_MARKER, value: '1' });
   await metadata.save({
     key: MARKER,

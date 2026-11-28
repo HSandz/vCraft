@@ -1,4 +1,5 @@
-import { expect, test, type APIRequestContext } from '@playwright/test';
+import { test } from './fixtures';
+import { expect, type APIRequestContext } from '@playwright/test';
 
 async function signatureBatch(request: APIRequestContext) {
   const catalogue = await (await request.get('/api/products?artisan=vuon-cuc-ong-lam')).json();
@@ -135,11 +136,12 @@ test('TK-39: trang chủ 390 px có lịch 12 tháng và ảnh loài, liên kế
   await expect(harvest).toBeFocused();
   await expect(page.locator('main')).not.toContainText('Đã công bố');
   const firstHref = await firstRow.getAttribute('href');
-  const firstSlug = new URL(firstHref!, 'http://localhost').searchParams.get('loai')!;
+  const links = new URL(firstHref!, 'http://localhost').searchParams;
+  const firstSlug = links.get('phan-loai')!;
   const expectedName = eligible.find((e: { slug: string }) => e.slug === firstSlug)!.name;
   await firstRow.focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/hoa?loai=${firstSlug}`);
+  await expect(page).toHaveURL(`/hoa?phan-loai=${firstSlug}&thang=${links.get('thang')}`);
   await expect(page.getByRole('button', { name: expectedName, exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',

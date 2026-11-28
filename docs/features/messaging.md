@@ -1,0 +1,36 @@
+# Hộp thư và hội thoại theo giao dịch
+
+## Trạng thái và phạm vi
+
+Hộp thư triển khai các yêu cầu nhắn tin của [đặc tả thương mại](../srs-commercial.md#511-in-app-messaging--negotiation-threads-messaging). Mỗi hội thoại gắn với nhà vườn, yêu cầu báo giá, đơn sỉ, đơn lẻ hoặc khiếu nại. Khách và từng vườn nhận yêu cầu có luồng riêng.
+
+## Mục đích và cách sử dụng
+
+Mở hội thoại từ hồ sơ vườn, yêu cầu báo giá, đơn hàng hoặc hồ sơ khiếu nại. **Hộp thư** liệt kê các cuộc trò chuyện và số tin chưa đọc. Người gửi có thể bổ sung ảnh, đính kèm thẻ sản phẩm, lô hoặc chào giá, sửa trong năm phút và thu hồi tin. Điều phối hoặc kiểm duyệt có thể đọc nội dung gốc và lịch sử sửa trong các luồng đơn và khiếu nại thuộc phạm vi hòa giải.
+
+## Luồng hoạt động đầu cuối
+
+Khi khách mở hội thoại từ yêu cầu báo giá, API kiểm tra khách sở hữu yêu cầu và vườn có lời mời. Khi vườn trả lời, API kiểm tra chủ vườn hoặc nhân viên còn hoạt động của đúng vườn. Bản ghi tin nhắn được lưu và giao dịch phát tín hiệu PostgreSQL. Các thẻ nhận SSE, kiểm tra phiên và quyền của người dùng, rồi tải lại dữ liệu hội thoại và số tin chưa đọc.
+
+## Frontend
+
+[Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính và các vùng xếp dọc trên điện thoại. Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt. Khi đính kèm thẻ, hộp thư chỉ đưa ra sản phẩm, lô hoặc chào giá thuộc nhà vườn và ngữ cảnh hiện tại. API chụp tiêu đề, liên kết cùng dữ liệu được phép xem.
+
+## Backend và dữ liệu
+
+| API | Hành vi |
+| --- | --- |
+| `GET /api/inbox`, `GET /api/inbox/:id` | Danh sách theo người dùng và chi tiết phân trang. |
+| `GET /api/inbox/:id/cards` | Danh sách nội dung người dùng có thể đính kèm trong hội thoại. |
+| `POST /api/inbox` | Mở hoặc lấy lại luồng theo ngữ cảnh và các bên. |
+| `POST /api/inbox/:id/messages`, `/read` | Gửi tin hoặc cập nhật mốc đọc. |
+| `POST /api/inbox/:id/messages/:messageId/edit`, `/recall` | Chỉ người gửi có quyền. Lệnh mang `version` và khóa chống lặp. |
+| `GET /api/inbox/stream` | SSE dùng cookie phiên, nhịp duy trì 25 giây và `X-Accel-Buffering: no`. |
+
+[MessagingService](../../apps/api/src/modules/messaging/messaging.service.ts) kiểm tra bên tham gia trước khi đọc hay ghi, và ràng buộc quyền tải ảnh riêng tư với luồng chứa tin. Tối đa năm ảnh trên mỗi tin. Khi thu hồi, người tham gia thấy **Tin nhắn đã thu hồi** và ảnh bị ẩn. Phiên bản trước khi sửa được lưu trong `message_revisions`. Các liên kết đến tài khoản, nhà vườn và ngữ cảnh được ràng buộc bằng khóa ngoại PostgreSQL.
+
+[InboxStreamService](../../apps/api/src/modules/messaging/inbox-stream.service.ts) dùng một kết nối `LISTEN` riêng trên mỗi tiến trình API. Sự kiện chỉ mang định danh hội thoại, được phát sau commit và lọc theo quyền. Khi máy chủ kết nối lại, tín hiệu đồng bộ giúp trình duyệt lấy trạng thái hiện tại. Proxy cần chuyển dữ liệu SSE theo luồng để giữ độ trễ thấp. Địa chỉ PostgreSQL của API cần hỗ trợ kết nối theo phiên để chạy `LISTEN`.
+
+## Cách kiểm tra
+
+[Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) đo SSE, kiểm tra hai vườn trên cùng yêu cầu, hạn chỉnh sửa, ảnh riêng tư và quyền sau thu hồi. [Ca Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) có hai phiên trình duyệt và đợi tin xuất hiện trong hai giây.

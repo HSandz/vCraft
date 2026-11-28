@@ -1,7 +1,8 @@
+import { test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { sentValue } from './combobox';
 import { confirmAction } from './confirm';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiến trình và lọc danh sách', async ({
   page,

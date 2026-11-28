@@ -129,7 +129,7 @@ Trang chủ đặt số `fieldStatus` vào ba thẻ liên kết, kèm biểu tư
 
 TK-39 thay danh sách mùa cũ bằng dải chọn 12 tháng và ảnh sản phẩm nhóm theo trạng thái mùa. Thông tin tháng và loài lấy từ `seasonCalendar` hiện có; màn hình không suy đoán mùa mới hay gọi endpoint lọc tháng.
 
-Mỗi dòng là một điểm dừng bàn phím và đọc tên hoa cùng khoảng tháng. Liên kết `/hoa?loai=<slug>` dùng cùng bộ lọc API như `phan-loai`. Danh mục vẫn nhận URL `phan-loai` và các tham số đã có.
+Mỗi dòng là một điểm dừng bàn phím và đọc tên hoa cùng khoảng tháng. Liên kết dùng `/hoa?phan-loai=<slug>&thang=<tháng>`. Danh mục vẫn nhận URL cũ dùng `loai`.
 
 Bản production ưu tiên ảnh mở đầu và tải trước nguồn phù hợp với độ rộng. Danh mục ưu tiên ảnh sản phẩm đầu tiên trong kết quả. [Kết quả đo](../frontend-redesign-fixes.md#vòng-sửa-3-18112026) dùng Lighthouse cấu hình điện thoại.
 
@@ -155,7 +155,7 @@ Giá tham khảo theo **loài hoa**, không theo dạng bán. [village.ts](../..
 
 ## Lịch mùa và ảnh sản phẩm (TK-39, P-1 và P-5)
 
-Chọn tháng bằng dải 12 ô hoặc phím mũi tên. [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx) dùng `seasonCalendar` để phân nhóm mùa và dùng số sản phẩm từ `categories` của cùng phản hồi `GET /api/home`. Ô loài mở danh mục qua `/hoa?loai=`. Sản phẩm nổi bật dùng ảnh bìa từ API. Ảnh tay người trồng nằm đầu cột, cùng hàng tiêu đề “Người giữ mùa hoa”.
+Chọn tháng bằng dải 12 ô hoặc phím mũi tên. [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx) dùng `seasonCalendar` để phân nhóm mùa và dùng số sản phẩm từ `categories` của cùng phản hồi `GET /api/home`. Ô loài mở danh mục với `phan-loai` và tháng đã chọn. Sản phẩm nổi bật dùng ảnh bìa từ API. Ảnh tay người trồng nằm đầu cột, cùng hàng tiêu đề “Người giữ mùa hoa”.
 
 ## Vòng 10: đồng bộ danh sách sản phẩm và phân loại quản trị (22/11/2026)
 
@@ -167,3 +167,17 @@ Danh sách sản phẩm của nhà vườn ([catalog/manage.tsx](../../apps/web/
 - **Liên kết và bộ lọc `/hoa` ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx), [components.tsx](../../apps/web/src/features/catalog/components.tsx), [pages.tsx](../../apps/web/src/features/catalog/pages.tsx)):** Trên trang chủ, phụ đề “Gửi yêu cầu báo giá” ở khối “Sắc hoa tháng N” và CTA “Yêu cầu báo giá” trên trang chi tiết `/hoa/:slug` chỉ mở liên kết cho khách mua / khách chưa đăng nhập; hai thẻ trạng thái lô đang trồng/sắp cắt dẫn về `/hoa?dang=cut`, còn thẻ đã thu dẫn tới `#theo-mot-lua-hoa` (hoặc `/tra-cuu` khi không có lô nổi bật). Thanh lọc `/hoa` nạp đủ mọi trang danh sách nhà vườn (`pageSize=48`, tối đa 10 trang) thay vì chỉ 48 vườn đầu, đồng thời hiển thị hàng chip bộ lọc đang bật (`Dạng`, `Nhà vườn`, `Sắp xếp`) có nút gỡ từng tiêu chí và “Xóa bộ lọc”. Đường dẫn breadcrumb phân loại trên `/hoa/:slug` bấm mở `/hoa?phan-loai=...`.
 - **Quản lý sản phẩm nháp/tạm ẩn ([catalog/manage.tsx](../../apps/web/src/features/catalog/manage.tsx), [catalog.service.ts](../../apps/api/src/modules/catalog/catalog.service.ts)):** Sản phẩm chưa hiển thị và có `publicBatches === 0` hiển thị lối tắt “Tạo lô hoa mới” (`/quan-ly/lo?tao=1`) và nút `Xóa sản phẩm` (`DELETE /api/my/products/:id` có hộp thoại xác nhận). Khi xóa sản phẩm, service gỡ bản ghi ảnh trong giao dịch rồi xóa tệp vật lý sau commit qua `purgeFiles`. Tìm kiếm công khai/riêng tư thoát ký tự `LIKE` bằng `escapeLike`. Kiểm tra qua [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs) và [review-fixes.spec.ts](../../tests/e2e/review-fixes.spec.ts).
 
+
+## Bộ lọc mùa và tìm kiếm tiếng Việt
+
+Chọn tháng trên trang chủ rồi bấm loại hoa để mở `/hoa?phan-loai=<slug>&thang=<tháng>`. Danh mục gửi `category` và `month` tới `GET /api/products`. API lọc đúng tháng trong `seasonMonths` và nhận cả `thang` hoặc tham số cũ `loai` khi gọi trực tiếp. Liên kết **lứa còn trên luống** và **lứa sắp cắt** lọc sản phẩm theo lô công bố và mốc 14 ngày từ ngày Việt Nam. Tên nhà vườn trên thẻ hoa mở trang cửa hàng ở mọi kích thước màn hình.
+
+Từ khóa có dấu và không dấu dùng cùng hàm PostgreSQL. Trong bộ lọc **Nhà vườn**, gõ để gọi `GET /api/artisans/options?q=...`. Giao diện chờ ngắn sau khi gõ rồi hiện dữ liệu từ máy chủ. Xem [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts).
+
+## Danh mục hai kênh, bậc giá sỉ và biến thể sản phẩm (Phase 1)
+
+- **Hai kênh & hộp mẫu (`FR-CAT-01..03`):** Thực thể `Product` ([catalog.entities.ts](../../apps/api/src/modules/catalog/catalog.entities.ts)) hỗ trợ `wholesaleEnabled`, `retailEnabled`, `retailPrice`, `isSampleBox`, bảng bậc giá sỉ `wholesaleTiers` (`{ minQty, unitPrice }[]`, chuẩn hóa và chặn trùng bậc qua [catalog-rules.ts](../../apps/api/src/modules/catalog/catalog-rules.ts)), cùng `totalSold` và đơn vị `cay`, `hop`.
+- **Biến thể SKU (`product_variants`):** Nhà vườn (`artisan` hoặc `artisan_staff`) quản lý quy cách/biến thể qua `/api/my/products/:id/variants` (`GET/POST/PUT/DELETE`) tại `/quan-ly/san-pham` ([catalog/manage.tsx](../../apps/web/src/features/catalog/manage.tsx)). Trang chi tiết `/hoa/:slug` ([catalog/pages.tsx](../../apps/web/src/features/catalog/pages.tsx)) cho phép chọn biến thể (cập nhật giá, SKU, quy cách, tồn kho), xem bảng giá sỉ theo bậc số lượng, nhãn kênh bán lẻ/hộp mẫu và điểm đánh giá nhà vườn.
+- **Lọc và sắp xếp mở rộng trên `/hoa` (`GET /api/products`):** Hỗ trợ `channel=wholesale|retail|sample` (`?kenh=`), `minRating` (`?danh-gia=`), `inStockOnly=1` (`?con-hang=1`), và sắp xếp `best_selling` (`Bán chạy`), `top_rated` (`Đánh giá cao`, nối `farm_metrics`) trong [components.tsx](../../apps/web/src/features/catalog/components.tsx).
+
+Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạt động, số lượng và thêm vào giỏ. Giá và tồn trong giỏ được tính từ dữ liệu hiện hành khi đọc hoặc đặt mua. [Luồng mua lẻ](retail.md)

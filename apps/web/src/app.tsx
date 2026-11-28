@@ -1,3 +1,4 @@
+import { useCart } from './features/retail/api';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -13,6 +14,7 @@ import { ConfirmDialog, ErrorState, Loading, NotFound, Notice } from './componen
 import { useSession, sessionKey } from './features/auth/api';
 import styles from './app.module.css';
 import { SiteHeader, SiteFooter } from './components/chrome';
+import { useInbox } from './features/messaging/api';
 import { useHeroHeaderState } from './lib/header-mode';
 
 const AUTH_ROUTES = new Set([
@@ -21,12 +23,15 @@ const AUTH_ROUTES = new Set([
   '/dang-ky/nha-vuon',
   '/quen-mat-khau',
   '/dat-lai-mat-khau',
+  '/xac-minh-email',
 ]);
 
 function Layout() {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const session = useSession();
   const user = session.data?.user;
+  const inboxUnread = useInbox(user);
+  const cartCount = useCart().data?.count ?? 0;
   const client = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
@@ -74,7 +79,7 @@ function Layout() {
   const heroPage = useHeroHeaderState() || location.pathname === '/';
   const isAuthRoute = AUTH_ROUTES.has(location.pathname);
   const isWorkspaceRoute =
-    /^\/(?:tai-khoan|thong-bao|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri)(?:\/|$)/.test(
+    /^\/(?:tai-khoan|thong-bao|hop-thu|gio-hang|thanh-toan|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai)(?:\/|$)/.test(
       location.pathname,
     );
   const authAction = isAuthRoute
@@ -90,6 +95,8 @@ function Layout() {
       </a>
       <SiteHeader
         user={user}
+        inboxUnread={inboxUnread}
+        cartCount={cartCount}
         onLogout={() => setLogoutOpen(true)}
         overHero={heroPage}
         scrolled={scrolled}
@@ -201,6 +208,30 @@ export const router = createBrowserRouter([
         }),
       },
       {
+        path: 'xac-minh-email',
+        lazy: async () => ({
+          Component: (await import('./features/auth/email-verification')).EmailVerificationPage,
+        }),
+      },
+      ...(
+        [
+          ['gio-hang', 'CartPage'],
+          ['thanh-toan', 'CheckoutPage'],
+          ['don-mua', 'RetailOrdersPage'],
+          ['don-mua/:id', 'RetailOrderPage'],
+          ['quan-ly/don-ban-le', 'FarmRetailPage'],
+          ['quan-ly/don-ban-le/:id', 'FarmRetailPage'],
+          ['khach-hang', 'BuyerDashboardPage'],
+        ] as const
+      ).map(([path, page]) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/retail/pages'))[page] }),
+      })),
+      ...['hop-thu', 'hop-thu/:id'].map((path) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/messaging/pages')).InboxPage }),
+      })),
+      {
         path: 'tai-khoan',
         lazy: async () => ({ Component: (await import('./features/auth/pages')).AccountPage }),
       },
@@ -277,6 +308,12 @@ export const router = createBrowserRouter([
         path,
         lazy: async () => ({ Component: (await import('./features/orders/artisan'))[page] }),
       })),
+      {
+        path: 'quan-ly/danh-gia',
+        lazy: async () => ({
+          Component: (await import('./features/reviews/manage')).ArtisanReviewsPage,
+        }),
+      },
       ...(
         [
           ['quan-tri/duyet-nha-vuon', 'AdminArtisansPage'],
@@ -286,6 +323,12 @@ export const router = createBrowserRouter([
         path,
         lazy: async () => ({ Component: (await import('./features/artisans/admin'))[page] }),
       })),
+      {
+        path: 'quan-tri/danh-gia',
+        lazy: async () => ({
+          Component: (await import('./features/reviews/admin')).AdminReviewsPage,
+        }),
+      },
       ...(
         [
           ['quan-tri/dieu-phoi', 'AdminCoordinationPage'],
@@ -310,6 +353,38 @@ export const router = createBrowserRouter([
           Component: (await import('./features/village-map/admin')).AdminLandmarksPage,
         }),
       },
+      {
+        path: 'quan-ly/vi-tien',
+        lazy: async () => ({ Component: (await import('./features/payments/pages')).WalletPage }),
+      },
+      {
+        path: 'quan-tri/tai-chinh',
+        lazy: async () => ({ Component: (await import('./features/payments/pages')).FinancePage }),
+      },
+      {
+        path: 'giao-hang',
+        lazy: async () => ({
+          Component: (await import('./features/logistics/pages')).DeliveryPage,
+        }),
+      },
+      ...['khieu-nai/ban-le', 'khieu-nai/ban-le/:id'].map((path) => ({
+        path,
+        lazy: async () => ({
+          Component: (await import('./features/retail/disputes')).RetailDisputePage,
+        }),
+      })),
+      ...(['khieu-nai', 'quan-ly/khieu-nai'] as const).map((path) => ({
+        path,
+        lazy: async () => ({ Component: (await import('./features/disputes/pages')).DisputesPage }),
+      })),
+      ...(['khieu-nai/:id', 'quan-ly/khieu-nai/:id', 'quan-tri/phan-anh/:id'] as const).map(
+        (path) => ({
+          path,
+          lazy: async () => ({
+            Component: (await import('./features/disputes/pages')).DisputePage,
+          }),
+        }),
+      ),
       {
         path: 'quan-tri/phan-anh',
         lazy: async () => ({

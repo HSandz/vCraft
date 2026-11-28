@@ -1,3 +1,5 @@
+import { QuotedFlowers, RequestedFlowers, RevisionPanel } from './rfq-lines';
+import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { ActionLink, Button, ListRow, Photo, StatusPill } from '../../components/ui';
@@ -34,7 +36,7 @@ interface Received extends Omit<
 
 export function ArtisanInvitationsPage() {
   return (
-    <Protected roles={['artisan']} active>
+    <Protected roles={['artisan', 'artisan_staff']} active>
       <Invitations />
     </Protected>
   );
@@ -42,7 +44,7 @@ export function ArtisanInvitationsPage() {
 export function ArtisanInvitationPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['artisan']} active>
+    <Protected roles={['artisan', 'artisan_staff']} active>
       <InvitationDetail key={id} id={id} />
     </Protected>
   );
@@ -187,6 +189,13 @@ function InvitationContent({ request }: { request: Received }) {
       </section>
       <section className={styles.panel}>
         <h2>Nội dung yêu cầu</h2>
+        <RequestedFlowers lines={request.lineItems} />
+        {!request.declined && (
+          <ThreadAction
+            label="Nhắn tin với khách mua"
+            context={{ contextType: 'rfq_thread', contextId: request.id }}
+          />
+        )}
         <p>
           {request.code} · {requestStages[request.status]}
           {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
@@ -206,7 +215,10 @@ function InvitationContent({ request }: { request: Received }) {
             <DeadlineValue deadline={request.bidDeadline} original={request.originalBidDeadline} />
           </dd>
           <dt>Nhận hàng</dt>
-          <dd>{request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}</dd>
+          <dd>
+            {request.deliveryTimeSlot && request.deliveryTimeSlot + ' · '}
+            {request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}
+          </dd>
           <dt>Liên hệ</dt>
           <dd>
             {request.contact.name} · {request.contact.phone} · {request.contact.email}
@@ -236,7 +248,12 @@ function InvitationContent({ request }: { request: Received }) {
               <strong>{bidStatus[bid.status] ?? bid.status}</strong> ·{' '}
               {bid.quantity.toLocaleString('vi-VN')} {unit} · {money(bid.total)}
             </p>
-            <PriceTag price={bid.unitPrice} unit={unit} caption="Giá bạn đã chào" />
+            {(request.lineItems?.length ?? 0) > 1 ? (
+              <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
+            ) : (
+              <PriceTag price={bid.unitPrice} unit={unit} caption="Giá bạn đã chào" />
+            )}
+            <RevisionPanel request={request} bid={bid} farm />
             <p>
               Giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
               {bid.lateDelivery ? ' · Giao sau ngày khách cần' : ''}
@@ -256,7 +273,11 @@ function InvitationContent({ request }: { request: Received }) {
         )}
         {open && (
           <>
-            <BidForm request={request} />
+            {(request.lineItems?.length ?? 0) > 1 ? (
+              <MultiLineBidForm request={request} />
+            ) : (
+              <BidForm request={request} />
+            )}
             {bid?.status === 'submitted' && (
               <Command
                 endpoint={endpoint + '/withdraw'}
@@ -392,6 +413,81 @@ function BidForm({ request }: { request: Received }) {
           : bid?.status === 'submitted'
             ? 'Lưu chào giá'
             : 'Gửi chào giá'}
+      </Button>
+    </form>
+  );
+}
+
+function MultiLineBidForm({ request }: { request: Received }) {
+  const bid = request.myBid;
+  const write = useWrite((values: FormData) =>
+    apiFetch(
+      `${invitationsPath}/${request.id}/bid`,
+      json('PUT', {
+        lineItems: (request.lineItems ?? []).flatMap((line) => {
+          const maxQuantity = Number(values.get('quantity-' + line.id));
+          const unitPrice = Number(values.get('price-' + line.id));
+          return maxQuantity || unitPrice
+            ? [{ rfqLineItemId: line.id, maxQuantity, unitPrice }]
+            : [];
+        }),
+        deliverableOn: values.get('deliverableOn'),
+        validUntil: values.get('validUntil'),
+        note: values.get('note'),
+        ...(bid ? { version: bid.version } : {}),
+      }),
+    ),
+  );
+  return (
+    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      <p>Điền đơn giá và số lượng cho các dòng hoa vườn có thể cung ứng.</p>
+      {request.lineItems?.map((line) => {
+        const quote = bid?.lineItems?.find((entry) => entry.rfqLineItemId === line.id);
+        return (
+          <fieldset key={line.id} className={styles.grid}>
+            <legend>
+              {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+            </legend>
+            <Control
+              type="number"
+              name={'price-' + line.id}
+              label="Đơn giá (đồng)"
+              min={1}
+              max={100_000_000}
+              defaultValue={quote?.unitPrice}
+            />
+            <Control
+              type="number"
+              name={'quantity-' + line.id}
+              label="Số lượng cung ứng"
+              min={1}
+              max={line.quantity}
+              defaultValue={quote?.maxQuantity}
+            />
+          </fieldset>
+        );
+      })}
+      <Control
+        type="date"
+        name="deliverableOn"
+        label="Ngày giao được"
+        min={request.today}
+        required
+        defaultValue={bid?.deliverableOn}
+      />
+      <Control
+        type="date"
+        name="validUntil"
+        label="Ngày hết hiệu lực"
+        required
+        defaultValue={
+          bid?.validUntil ?? (request.bidDeadline ? vnDay(request.bidDeadline) : request.today)
+        }
+      />
+      <Control name="note" label="Ghi chú" defaultValue={bid?.note} maxLength={500} />
+      <Feedback error={write.error} />
+      <Button type="submit" busy={write.isPending}>
+        Gửi chào giá theo dòng hoa
       </Button>
     </form>
   );

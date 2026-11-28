@@ -1,3 +1,5 @@
+import { MODERATOR_ROLES } from '../auth/admin-roles.js';
+import { HOUR, RateLimited } from '../auth/rate-limit.js';
 import {
   Body,
   Controller,
@@ -19,11 +21,15 @@ import { imageUpload } from '../media/media.controller.js';
 import type { UploadedFile } from '../media/media.service.js';
 import { ArtisansService } from './artisans.service.js';
 import {
+  AdminChangeRequestQuery,
   AdminListQuery,
   CertificateDto,
+  CreateFarmStaffDto,
   PublicListQuery,
+  ArtisanOptionsQuery,
   RegisterArtisanDto,
   RejectDto,
+  UpdateBankDto,
   UpdatePublicProfileDto,
   UpdateRegistrationDto,
   VersionDto,
@@ -35,6 +41,7 @@ export class ArtisansController {
 
   /** Đăng ký nhà vườn kèm 1–5 ảnh minh chứng trong một lần (QĐ-09). */
   @Public()
+  @RateLimited({ scope: 'artisan-register', limit: 5, windowMs: HOUR, by: 'ip' })
   @Post('register')
   @UseInterceptors(imageUpload())
   register(@Body() dto: RegisterArtisanDto, @UploadedFiles() files: UploadedFile[] = []) {
@@ -50,6 +57,12 @@ export class ArtisansController {
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 12,
     });
+  }
+
+  @Public()
+  @Get('options')
+  options(@Query() query: ArtisanOptionsQuery) {
+    return this.artisans.options(query.q);
   }
 
   // Nhóm endpoint "phần đăng ký" mở cho Chờ duyệt và Bị từ chối (KT-04).
@@ -75,11 +88,39 @@ export class ArtisansController {
     return this.artisans.resubmit(user);
   }
 
-  // Phần công khai: chỉ tài khoản Hoạt động.
+  // Phần công khai & nhạy cảm: chỉ chủ hộ (artisan) đang Hoạt động; nhân viên vườn bị chặn 403.
   @Roles('artisan')
   @Put('me/public')
   updatePublic(@CurrentUser() user: AuthUser, @Body() dto: UpdatePublicProfileDto) {
     return this.artisans.updatePublic(user, dto);
+  }
+
+  @Roles('artisan')
+  @Put('me/bank')
+  updateBank(@CurrentUser() user: AuthUser, @Body() dto: UpdateBankDto) {
+    return this.artisans.updateBank(user, dto);
+  }
+
+  @Roles('artisan')
+  @Get('me/staff')
+  listStaff(@CurrentUser() user: AuthUser) {
+    return this.artisans.listStaff(user);
+  }
+
+  @Roles('artisan')
+  @Post('me/staff')
+  addStaff(@CurrentUser() user: AuthUser, @Body() dto: CreateFarmStaffDto) {
+    return this.artisans.addStaff(user, dto);
+  }
+
+  @Roles('artisan')
+  @Delete('me/staff/:staffId')
+  @HttpCode(204)
+  async revokeStaff(
+    @CurrentUser() user: AuthUser,
+    @Param('staffId', ParseUUIDPipe) staffId: string,
+  ) {
+    await this.artisans.revokeStaff(user, staffId);
   }
 
   @Roles('artisan')
@@ -112,7 +153,7 @@ export class ArtisansController {
   }
 }
 
-@Roles('admin')
+@Roles(...MODERATOR_ROLES)
 @Controller('admin/artisans')
 export class ArtisansAdminController {
   constructor(private readonly artisans: ArtisansService) {}
@@ -125,6 +166,34 @@ export class ArtisansAdminController {
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
     });
+  }
+
+  @Get('change-requests')
+  listChangeRequests(@Query() query: AdminChangeRequestQuery) {
+    return this.artisans.listChangeRequests({
+      status: query.status ?? 'pending',
+      page: query.page ?? 1,
+    });
+  }
+
+  @Post('change-requests/:id/approve')
+  @HttpCode(200)
+  approveChangeRequest(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: VersionDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.artisans.decideChangeRequest(id, admin.id, dto.version, { approve: true });
+  }
+
+  @Post('change-requests/:id/reject')
+  @HttpCode(200)
+  rejectChangeRequest(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RejectDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.artisans.decideChangeRequest(id, admin.id, dto.version, { reason: dto.reason });
   }
 
   @Get(':id')

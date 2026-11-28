@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/admin-roles.js';
 import {
   Body,
   Controller,
@@ -79,7 +80,7 @@ export class TracePublicController {
   }
 }
 
-@Roles('artisan')
+@Roles('artisan', 'artisan_staff')
 @Controller('my/batches')
 export class MyBatchesController {
   constructor(private readonly trace: TraceabilityService) {}
@@ -178,7 +179,7 @@ export class MyBatchesController {
   }
 }
 
-@Roles('admin')
+@Roles(...MODERATOR_ROLES)
 @Controller('admin/batches')
 export class AdminBatchesController {
   constructor(private readonly trace: TraceabilityService) {}

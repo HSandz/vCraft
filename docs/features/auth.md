@@ -10,7 +10,7 @@ Máy khách gọi `POST /api/auth/login`, nhận cookie HttpOnly rồi dùng coo
 
 ## Frontend
 
-Người dùng mở `/dang-nhap`, `/dang-ky` (khách mua) hoặc `/dang-ky/nha-vuon`. Đăng ký khách mua tạo phiên ngay; đăng ký nhà vườn gửi hồ sơ và minh chứng sau xác nhận, sau đó mời đăng nhập để theo dõi. `/tai-khoan` cho đổi mật khẩu; đăng xuất cần xác nhận và hủy phiên máy chủ.
+Người dùng mở `/dang-nhap`, `/dang-ky` (khách mua) hoặc `/dang-ky/nha-vuon`. Đăng ký khách mua tạo phiên ngay; đăng ký nhà vườn gửi hồ sơ và minh chứng sau xác nhận, sau đó mời đăng nhập để theo dõi. `/tai-khoan` cho chỉnh hồ sơ, quản lý phiên và đổi mật khẩu; đăng xuất cần xác nhận và hủy phiên máy chủ.
 
 [Trang xác thực](../../apps/web/src/features/auth/pages.tsx) tách [validation](../../apps/web/src/features/auth/validation.ts) và [API phiên](../../apps/web/src/features/auth/api.ts). Form giữ nội dung khi lỗi, báo 422 cạnh trường; chuẩn hóa email, số điện thoại +84/84, kiểm tra đầu số, độ dài và mật khẩu chữ/số. Đăng ký nhà vườn gửi multipart trường `files`, giới hạn 1–5 ảnh và có tiến trình XHR, giữ header `X-vCraft-Request`. Cookie HttpOnly do backend quản lý; frontend không lưu token.
 
@@ -134,6 +134,32 @@ Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho kh�
 ## Củng cố phiên, tìm kiếm và khóa đăng nhập sai
 
 - **Cookie phiên và xoay vòng phiên khi đổi mật khẩu ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts), [auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts), [auth.controller.ts](../../apps/api/src/modules/auth/auth.controller.ts)):** Hàm `readCookie` bọc `decodeURIComponent` trong `try/catch` và trả `null` khi gặp chuỗi percent-encoding hỏng thay vì ném lỗi 500. Lệnh `POST /api/auth/change-password` thu hồi toàn bộ phiên cũ, tạo phiên mới trong cùng giao dịch và ghi cookie phiên mới ngay trên phản hồi `204` để người dùng đang đăng nhập tiếp tục thao tác liền mạch.
-- **Đếm lần đăng nhập sai nguyên tử & dọn bucket giới hạn tần suất ([auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts), [password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):** `recordFailure` chạy trong giao dịch với khóa bi quan `pessimistic_write` trên dòng tài khoản trước khi tăng bộ đếm và áp ngưỡng khóa tạm. Mỗi giao dịch `POST /api/auth/password-reset/request` dọn các bản ghi `rate_limit_buckets` cũ hơn 24 giờ.
+- **Đếm lần đăng nhập sai nguyên tử & dọn bucket giới hạn tần suất ([auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts), [password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):** `recordFailure` chạy trong giao dịch với khóa bi quan `pessimistic_write` trên dòng tài khoản trước khi tăng bộ đếm và áp ngưỡng khóa tạm. Phase 0 chuyển dọn các bản ghi `rate_limit_buckets` cũ hơn 24 giờ sang worker.
 - **Thoát ký tự đại diện tìm kiếm:** Truy vấn tìm kiếm tài khoản BQL `GET /api/admin/accounts?q=` thoát ký tự `\`, `%`, `_` bằng `escapeLike` ([dto.ts](../../apps/api/src/common/dto.ts)) để tìm chuỗi chứa ký tự đặc biệt không khớp nhầm toàn bộ bảng. Kiểm thử tại [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs).
 
+
+## Xác minh email, hồ sơ và phiên
+
+Khách mua mới vào được `/tai-khoan` ngay sau khi đăng ký. Trong email vBloom, mở liên kết `/xac-minh-email` rồi bấm **Xác minh địa chỉ email**. `POST /api/auth/verify-email/confirm` khóa tài khoản, kiểm mã băm còn hạn và tiêu thụ mã cùng lúc ghi `emailVerifiedAt`. Mã dùng một lần trong 24 giờ. **Gửi lại thư xác minh** gọi `POST /api/auth/verify-email/resend` bằng phiên của khách mua, thay mã cũ, giới hạn 3 lần/giờ. Khách vẫn lưu nháp bình thường. Gửi RFQ trước khi xác minh nhận 403 `EMAIL_NOT_VERIFIED`.
+
+Tại **Tài khoản**, phần thông tin cá nhân lưu họ tên, số điện thoại chuẩn hóa và tổ chức qua `PUT /api/auth/profile`. Sổ địa chỉ dùng `GET/POST /api/auth/addresses` và `PUT/DELETE /api/auth/addresses/:id` với quyền chủ sở hữu. Địa chỉ mặc định có thể điền sẵn khi tạo RFQ chọn giao tới địa chỉ. Khách mua lưu hoặc xóa thông tin xuất hóa đơn qua `GET/PUT/DELETE /api/auth/business-profile`. Mã số thuế là chuỗi 10 hoặc 13 chữ số để giữ số 0 đầu.
+
+**Phiên đăng nhập** lấy các phiên còn hiệu lực từ `GET /api/auth/sessions` và đánh dấu thiết bị hiện tại. **Đăng xuất các thiết bị khác** gọi `DELETE /api/auth/sessions/others` để thu hồi mọi phiên khác của cùng tài khoản. Cookie dùng cùng cửa sổ 24 giờ với phiên máy chủ.
+
+[Guard](../../apps/api/src/modules/auth/auth.guard.ts) áp quota 5 lần/giờ/IP cho từng loại đăng ký và 30 lần/15 phút/IP cho đăng nhập, ngoài khóa đăng nhập sai 5 lần theo tài khoản. Bộ đếm lưu trong PostgreSQL và được worker dọn định kỳ. Đăng ký khách mua (`POST /api/auth/register`) cấp phiên trực tiếp trong giao dịch tạo tài khoản thông qua `issueSession`, tránh băm `argon2id` hai lần.
+
+## Vai trò nhân viên nhà vườn (`artisan_staff`, FR-AUTH-07)
+
+- Tài khoản `artisan_staff` được chủ nhà vườn (`artisan`) tạo và thu hồi tại `/quan-ly/ho-so` (tối đa 10 nhân viên đang hoạt động mỗi vườn).
+- Trong giao diện ([auth/api.ts](../../apps/web/src/features/auth/api.ts), [navigation.ts](../../apps/web/src/features/workspace/navigation.ts)), `artisan_staff` đăng nhập vào `/quan-ly`, truy cập sản phẩm, lô hoa, yêu cầu báo giá, phần việc, đọc đánh giá và đọc tin nội bộ; không truy cập `/quan-ly/ho-so`, ngân hàng KYC, danh sách nhân viên hay phản hồi đánh giá (`403`).
+- Khi chủ hộ thu hồi nhân viên (`DELETE /api/artisans/me/staff/:staffId`), hệ thống đặt `revokedAt`, tạm khóa tài khoản và xóa toàn bộ phiên hiện hành (`revokeSessions`), khiến cookie cũ mất hiệu lực ngay ở yêu cầu tiếp theo. Xem thêm [artisans](artisans.md) và [ProfileController](../../apps/api/src/modules/auth/profile.controller.ts).
+
+## Vai trò BQL và xác thực hai bước
+
+Kiểm duyệt viên quản lý hồ sơ nhà vườn, lô, nội dung và đánh giá. Điều phối viên xử lý phương án cung ứng, chuyển phân bổ, bảng kê xe lạnh và hòa giải. Tài chính xử lý đối soát, chứng từ, duyệt/chi rút tiền và quyết toán khiếu nại. Quản trị hệ thống kế thừa các quyền BQL. Vai trò `admin` hiện có tương đương quản trị hệ thống. Người giao chỉ xử lý chuyến được phân công.
+
+Chủ vườn, tài chính và quản trị hệ thống mở `/tai-khoan`, nhập mật khẩu để tạo cấu hình TOTP, quét QR bằng ứng dụng xác thực rồi nhập mã 6 số. Sau khi bật, có thể dùng mã một lần gửi tới email đã xác minh nếu có cấu hình SMTP. Mã email hết hạn sau 5 phút. Phiên xác thực thêm có hiệu lực 10 phút và mã TOTP đã dùng không dùng lại được. Tài chính và quản trị hệ thống bắt buộc bật xác thực trước khi duyệt hoặc ghi chi. Khi chủ vườn đã bật xác thực thì thao tác đổi thông tin ngân hàng và yêu cầu rút cũng cần xác thực phiên.
+
+[TwoFactorService](../../apps/api/src/modules/auth/two-factor.service.ts) lưu khóa TOTP mã hóa AES-256-GCM theo ID tài khoản. Cấu hình, bật, kiểm tra, gửi mã email và tắt dùng `/api/auth/2fa/*`. Khi tạm khóa chủ vườn, giao dịch xóa phiên của chủ và nhân viên còn hiệu lực. Đăng nhập nhân viên kiểm tra tài khoản chủ dưới khóa giao dịch, và các API nhà vườn còn kiểm tra lại quyền tại thời điểm sử dụng.
+
+Khi đăng nhập hoặc đăng ký tài khoản khách mua, API kiểm tra cookie giỏ khách và gộp giỏ trong giao dịch trước khi trả phiên. Trình duyệt nhận giỏ tài khoản sau khi đổi phiên. [Chi tiết giỏ hàng](retail.md)

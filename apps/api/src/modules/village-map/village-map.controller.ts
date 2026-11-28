@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/admin-roles.js';
 import {
   Body,
   Controller,
@@ -51,19 +52,19 @@ export class VillageMapController {
     return this.landmarks.publicList();
   }
 
-  @Roles('admin')
+  @Roles(...MODERATOR_ROLES)
   @Get('admin/landmarks')
   adminLandmarks() {
     return this.landmarks.adminList();
   }
 
-  @Roles('admin')
+  @Roles(...MODERATOR_ROLES)
   @Post('admin/landmarks')
   createLandmark(@CurrentUser() user: AuthUser, @Body() dto: LandmarkDto) {
     return this.landmarks.create(user, dto);
   }
 
-  @Roles('admin')
+  @Roles(...MODERATOR_ROLES)
   @Put('admin/landmarks/:id')
   updateLandmark(
     @CurrentUser() user: AuthUser,
@@ -73,7 +74,7 @@ export class VillageMapController {
     return this.landmarks.update(user, id, dto);
   }
 
-  @Roles('admin')
+  @Roles(...MODERATOR_ROLES)
   @Post('admin/landmarks/:id/hide')
   @HttpCode(200)
   hideLandmark(
@@ -84,7 +85,7 @@ export class VillageMapController {
     return this.landmarks.setStatus(user, id, dto.version, 'hidden');
   }
 
-  @Roles('admin')
+  @Roles(...MODERATOR_ROLES)
   @Post('admin/landmarks/:id/show')
   @HttpCode(200)
   showLandmark(
@@ -95,7 +96,7 @@ export class VillageMapController {
     return this.landmarks.setStatus(user, id, dto.version, 'visible');
   }
 
-  @Roles('admin')
+  @Roles(...MODERATOR_ROLES)
   @Delete('admin/landmarks/:id')
   @HttpCode(204)
   async removeLandmark(@Param('id', ParseUUIDPipe) id: string, @Body() dto: LandmarkVersionDto) {

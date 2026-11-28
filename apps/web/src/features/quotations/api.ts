@@ -57,7 +57,31 @@ export const requestFlow = [
   'delivered',
 ] as const;
 
+export interface RfqLine {
+  id: string;
+  categoryId: string;
+  productId: string | null;
+  variantId: string | null;
+  title: string;
+  quantity: number;
+  unit: string;
+  specNote: string | null;
+}
 export interface Bid {
+  lineItems?: {
+    rfqLineItemId: string;
+    unitPrice: string;
+    maxQuantity: number;
+    batchId: string | null;
+  }[];
+  revision?: {
+    status: string;
+    bidVersion: number;
+    note: string | null;
+    reason: string | null;
+    targetDeliverableOn: string | null;
+    prices: { rfqLineItemId: string; targetUnitPrice: string }[];
+  } | null;
   id: string;
   artisan: Party | null;
   unitPrice: number;
@@ -82,8 +106,12 @@ export interface RequestDetail extends RequestSummary {
   referenceProduct: (Party & { bundleSize: number | null }) | null;
   scope: string | null;
   target: Party | null;
+  targetFarms?: (Party & { id: string })[];
+  invitedFarms?: (Party & { id: string })[];
   specification: string | null;
   receiveMethod: string | null;
+  deliveryTimeSlot?: string | null;
+  lineItems?: RfqLine[];
   deliveryAddress: string | null;
   desiredUnitPrice: number | null;
   contact: { name: string | null; phone: string | null; email: string | null };
@@ -98,6 +126,9 @@ export interface RequestDetail extends RequestSummary {
 }
 
 export interface PlanLine {
+  rfqLineItemId?: string | null;
+  title?: string;
+  unit?: string;
   id: string;
   bidId: string;
   artisan: Party | null;

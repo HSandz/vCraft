@@ -5,20 +5,17 @@ import { loadConfig } from '../../apps/api/dist/config.js';
 import { databaseOptions } from '../../apps/api/dist/database/options.js';
 import { ApplicationMetadata } from '../../apps/api/dist/database/metadata.entity.js';
 
-const databaseUrl = process.env.TEST_DATABASE_URL;
-if (!databaseUrl || !new URL(databaseUrl).pathname.slice(1).endsWith('_test')) {
-  throw new Error('TEST_DATABASE_URL phải dùng CSDL riêng có tên kết thúc bằng _test.');
-}
-if (databaseUrl === process.env.DATABASE_URL) {
-  throw new Error('Không được dùng chung CSDL phát triển cho kiểm thử tích hợp.');
-}
+import { isolatedTestDatabase } from './helpers.mjs';
 
 describe('NestJS ESM + TypeORM + PostgreSQL thật', () => {
   let database;
   let app;
   let url;
+  let isolated;
 
   beforeAll(async () => {
+    isolated = await isolatedTestDatabase();
+    const databaseUrl = isolated.url;
     database = await new DataSource(databaseOptions(databaseUrl)).initialize();
     await database.runMigrations();
     app = await createApp(
@@ -35,6 +32,7 @@ describe('NestJS ESM + TypeORM + PostgreSQL thật', () => {
   afterAll(async () => {
     await app?.close();
     if (database?.isInitialized) await database.destroy();
+    await isolated?.close();
   });
 
   it('đọc schema qua repository và trả HTTP JSON', async () => {

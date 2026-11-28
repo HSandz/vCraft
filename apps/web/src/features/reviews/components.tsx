@@ -1,0 +1,309 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Button, Empty, ErrorState, Loading, Pagination, Photo } from '../../components/ui';
+import { Chip } from '../../components/design';
+import { apiUpload } from '../../lib/api';
+import { date } from '../../lib/format';
+import { WorkspaceFileInput } from '../workspace/file-input';
+import { Control, Feedback, useWrite } from '../workspace/forms';
+import { createVerifiedReview, getArtisanReviews } from './api';
+import styles from './reviews.module.css';
+
+const STAR_OPTIONS = [5, 4, 3, 2, 1];
+
+export function ReviewForm({
+  allocationId,
+  retailOrderId,
+  artisanName,
+}: {
+  allocationId?: string;
+  retailOrderId?: string;
+  artisanName: string;
+}) {
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [uploadWarning, setUploadWarning] = useState<string | null>(null);
+  const write = useWrite(
+    async (values: FormData) => {
+      setUploadWarning(null);
+      const created = await createVerifiedReview({
+        allocationId,
+        retailOrderId,
+        overallRating: Number(values.get('overallRating') || 5),
+        freshnessRating: Number(values.get('freshnessRating') || 5),
+        packagingRating: Number(values.get('packagingRating') || 5),
+        timelinessRating: Number(values.get('timelinessRating') || 5),
+        comment: String(values.get('comment') ?? '').trim() || null,
+      });
+      const files = values
+        .getAll('files')
+        .filter((f): f is File => f instanceof File && f.size > 0);
+      if (files.length > 0) {
+        const mediaForm = new FormData();
+        mediaForm.set('ownerType', 'review');
+        mediaForm.set('ownerId', created.id);
+        for (const f of files.slice(0, 5)) mediaForm.append('files', f);
+        try {
+          await apiUpload('/api/media', mediaForm, () => undefined);
+        } catch {
+          setUploadWarning('Đánh giá đã được lưu nhưng một số ảnh chưa tải lên được.');
+        }
+      }
+      return created;
+    },
+    () => {
+      void client.invalidateQueries({ queryKey: ['artisan-reviews'] });
+      void client.invalidateQueries({ queryKey: ['artisan'] });
+    },
+  );
+
+  if (write.isSuccess) {
+    return (
+      <div className={styles.formBox} role="status">
+        <strong>
+          Cảm ơn bạn đã gửi đánh giá {write.data.overallRating}★ cho {artisanName}.
+        </strong>
+        {uploadWarning && <p>{uploadWarning}</p>}
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.formBox}>
+      {!open ? (
+        <div>
+          <Button type="button" tone="secondary" onClick={() => setOpen(true)}>
+            Đánh giá nhà vườn
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+          <h3>Đánh giá thực tế từ đơn đã giao · {artisanName}</h3>
+          <div className={styles.ratingGrid}>
+            <Control
+              errors={write.fields}
+              disabled={write.isPending}
+              as="select"
+              name="overallRating"
+              label="Đánh giá chung"
+              defaultValue="5"
+              required
+            >
+              {STAR_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}★
+                </option>
+              ))}
+            </Control>
+            <Control
+              errors={write.fields}
+              disabled={write.isPending}
+              as="select"
+              name="freshnessRating"
+              label="Độ tươi hoa"
+              defaultValue="5"
+              required
+            >
+              {STAR_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}★
+                </option>
+              ))}
+            </Control>
+            <Control
+              errors={write.fields}
+              disabled={write.isPending}
+              as="select"
+              name="packagingRating"
+              label="Đóng gói"
+              defaultValue="5"
+              required
+            >
+              {STAR_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}★
+                </option>
+              ))}
+            </Control>
+            <Control
+              errors={write.fields}
+              disabled={write.isPending}
+              as="select"
+              name="timelinessRating"
+              label="Đúng hẹn"
+              defaultValue="5"
+              required
+            >
+              {STAR_OPTIONS.map((n) => (
+                <option key={n} value={n}>
+                  {n}★
+                </option>
+              ))}
+            </Control>
+          </div>
+          <Control
+            errors={write.fields}
+            disabled={write.isPending}
+            as="textarea"
+            name="comment"
+            label="Nhận xét về chất lượng hoa và giao nhận"
+            maxLength={1500}
+            placeholder="Ví dụ: Hoa tươi đúng nụ, bó gọn gàng, giao đúng giờ hẹn..."
+          />
+          <WorkspaceFileInput
+            label="Ảnh thực tế khi nhận hàng (tối đa 5 ảnh, tùy chọn)"
+            errors={write.fields}
+            disabled={write.isPending}
+            multiple
+            hint="JPEG, PNG hoặc WebP."
+          />
+          <Feedback error={write.error} />
+          <div className={styles.filterBar}>
+            <Button disabled={write.isPending}>
+              {write.isPending ? 'Đang gửi…' : 'Gửi đánh giá'}
+            </Button>
+            <Button
+              type="button"
+              tone="quiet"
+              disabled={write.isPending}
+              onClick={() => setOpen(false)}
+            >
+              Hủy
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function StorefrontReviews({ slug }: { slug: string }) {
+  const [rating, setRating] = useState<number | null>(null);
+  const [withPhotos, setWithPhotos] = useState(false);
+  const [page, setPage] = useState(1);
+  const query = useQuery({
+    queryKey: ['artisan-reviews', slug, rating, withPhotos, page],
+    queryFn: ({ signal }) => getArtisanReviews(slug, { rating, withPhotos, page }, signal),
+  });
+
+  return (
+    <section className={styles.reviewsSection} aria-labelledby="reviews-heading">
+      <h2 id="reviews-heading">Đánh giá từ khách mua đã giao</h2>
+      {query.isPending ? (
+        <Loading label="Đang tải đánh giá…" />
+      ) : query.isError ? (
+        <ErrorState error={query.error} retry={() => void query.refetch()} />
+      ) : (
+        <>
+          <div className={styles.summaryGrid}>
+            <div className={styles.scoreBig}>
+              <span className={styles.scoreValue}>
+                {query.data.reviewCount > 0 ? `${query.data.averageRating.toFixed(1)}★` : 'Chưa có'}
+              </span>
+              <span>{query.data.reviewCount} đánh giá đã xác minh</span>
+            </div>
+            <div className={styles.histogram} aria-label="Phân bổ số sao">
+              {(['5', '4', '3', '2', '1'] as const).map((star) => {
+                const count = query.data.distribution[star] ?? 0;
+                const pct =
+                  query.data.reviewCount > 0
+                    ? Math.round((count / query.data.reviewCount) * 100)
+                    : 0;
+                return (
+                  <div key={star} className={styles.histRow}>
+                    <span>{star}★</span>
+                    <span className={styles.histBar}>
+                      <span className={styles.histFill} style={{ width: `${pct}%` }} />
+                    </span>
+                    <span>{count}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className={styles.filterBar} role="group" aria-label="Lọc đánh giá">
+            <Chip
+              selected={rating === null}
+              onClick={() => {
+                setRating(null);
+                setPage(1);
+              }}
+            >
+              Tất cả
+            </Chip>
+            {[5, 4, 3, 2, 1].map((s) => (
+              <Chip
+                key={s}
+                selected={rating === s}
+                onClick={() => {
+                  setRating(rating === s ? null : s);
+                  setPage(1);
+                }}
+              >
+                {s}★
+              </Chip>
+            ))}
+            <Chip
+              selected={withPhotos}
+              onClick={() => {
+                setWithPhotos(!withPhotos);
+                setPage(1);
+              }}
+            >
+              Có ảnh thực tế
+            </Chip>
+          </div>
+          {query.data.items.length ? (
+            <ul className={styles.reviewList}>
+              {query.data.items.map((item) => (
+                <li key={item.id} className={styles.reviewCard}>
+                  <div className={styles.reviewHead}>
+                    <strong>
+                      {item.buyerName} · {item.overallRating}★
+                    </strong>
+                    <small>{date(item.createdAt)}</small>
+                  </div>
+                  {item.contextLabel && <small>{item.contextLabel}</small>}
+                  <div className={styles.subRatings}>
+                    <span>Độ tươi {item.freshnessRating}★</span>
+                    <span>Đóng gói {item.packagingRating}★</span>
+                    <span>Đúng hẹn {item.timelinessRating}★</span>
+                  </div>
+                  {item.comment && <p>{item.comment}</p>}
+                  {item.photos.length > 0 && (
+                    <div className={styles.photoRow}>
+                      {item.photos.map((photo, idx) => (
+                        <a key={photo.id} href={photo.large} target="_blank" rel="noreferrer">
+                          <Photo media={photo} alt={`Ảnh đánh giá ${idx + 1}`} />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {item.vendorReply && (
+                    <div className={styles.vendorReply}>
+                      <strong>
+                        Phản hồi từ nhà vườn{' '}
+                        {item.vendorRepliedAt ? `· ${date(item.vendorRepliedAt)}` : ''}
+                      </strong>
+                      <p>{item.vendorReply}</p>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <Empty title="Chưa có đánh giá phù hợp">
+              Đánh giá mới sẽ hiển thị sau khi khách nhận đơn hàng thành công.
+            </Empty>
+          )}
+          <Pagination
+            total={query.data.total}
+            size={query.data.pageSize}
+            page={page}
+            onPage={setPage}
+          />
+        </>
+      )}
+    </section>
+  );
+}

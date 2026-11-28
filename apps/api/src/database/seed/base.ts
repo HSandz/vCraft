@@ -34,6 +34,7 @@ export async function seedBase(
     await accounts.save(
       accounts.create({
         email,
+        emailVerifiedAt: new Date(),
         passwordHash: await hashPassword(admin.password),
         role: 'admin',
         status: 'active',

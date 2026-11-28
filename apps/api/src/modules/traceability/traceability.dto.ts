@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EmptyToNull, IsDay, ToInt, Trim } from '../../common/dto.js';
+import { PRODUCT_UNITS } from '../catalog/catalog.entities.js';
 
 export const STAGE_SUGGESTIONS = [
   'Làm đất, lên luống',
@@ -57,7 +58,15 @@ export class BatchDto {
 
   @EmptyToNull()
   @IsOptional()
-  @IsIn(['canh', 'bo', 'chau', 'lang'], { message: 'Đơn vị không hợp lệ.' })
+  @ToInt()
+  @IsInt({ message: 'Sản lượng thu hoạch thực tế phải là số nguyên.' })
+  @Min(0, { message: 'Sản lượng thu hoạch không được âm.' })
+  @Max(10_000_000)
+  harvestedQty?: number | null;
+
+  @EmptyToNull()
+  @IsOptional()
+  @IsIn(PRODUCT_UNITS, { message: 'Đơn vị không hợp lệ.' })
   expectedUnit?: string | null;
 
   @EmptyToNull()

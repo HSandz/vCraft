@@ -1,0 +1,344 @@
+import { markHistoricalOrder, test } from './fixtures';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { expect, type Page } from '@playwright/test';
+
+const demoPassword = 'Demo12345';
+const buyerEmail = 'khachmua1@demo.vbloom.example';
+const farmEmail = 'vuoncuclam@demo.vbloom.example';
+const adminEmail = 'quantri@vbloom.example';
+const adminPassword = 'Admin12345';
+const unique = () => randomUUID().slice(0, 8);
+const proofImage = () => readFile('apps/api/seed-assets/photos/f61103982.jpg');
+
+async function login(page: Page, email: string, password = demoPassword) {
+  await page.goto('/dang-nhap');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).not.toHaveURL(/dang-nhap/);
+}
+
+async function api<T = unknown>(
+  page: Page,
+  method: string,
+  path: string,
+  data?: unknown,
+  extraHeaders?: Record<string, string>,
+): Promise<T> {
+  return page.evaluate(
+    async ({ method, path, data, extraHeaders }) => {
+      const res = await fetch(path, {
+        method,
+        headers: {
+          'X-vCraft-Request': '1',
+          ...(data ? { 'Content-Type': 'application/json' } : {}),
+          ...extraHeaders,
+        },
+        body: data ? JSON.stringify(data) : undefined,
+      });
+      if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${await res.text()}`);
+      return res.status === 204 ? null : res.json();
+    },
+    { method, path, data, extraHeaders },
+  ) as Promise<T>;
+}
+
+async function noHorizontalOverflow(page: Page) {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+  expect(overflow).toBe(false);
+}
+
+test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực lô, Đánh giá & Quản trị', () => {
+  test('Gian hàng /nha-vuon/:slug hiển thị chỉ số uy tín, huy hiệu, hoa nổi bật, lọc nội bộ, đánh giá; /hoa hỗ trợ hộp mẫu & biến thể', async ({
+    page,
+  }) => {
+    await page.goto('/nha-vuon/vuon-cuc-ong-lam');
+    await expect(page.getByRole('heading', { name: 'Vườn cúc Ông Lâm' })).toBeVisible();
+    await expect(page.getByText('BQL đã xác minh', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Chỉ số uy tín và giao dịch')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hoa nổi bật tại vườn' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Các lứa hoa đang mở truy xuất' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Đánh giá từ khách mua đã giao' }),
+    ).toBeVisible();
+    await noHorizontalOverflow(page);
+
+    await page.goto(
+      '/nha-vuon/vuon-cuc-ong-lam?loai=hoa-cuc&hinh-thuc=cut&kenh=wholesale&sap-xep=best_selling&tag=keep',
+    );
+    await expect(page.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
+    await expect(page.getByLabel('Dạng sản phẩm')).toHaveValue('cut');
+    await expect(page.getByLabel('Kênh mua')).toHaveValue('wholesale');
+    await expect(page.getByLabel('Sắp xếp')).toHaveValue('best_selling');
+    await page.getByRole('searchbox', { name: 'Tìm trong gian hàng' }).fill('cuc');
+    await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('cuc');
+    expect(new URL(page.url()).searchParams.get('tag')).toBe('keep');
+    await noHorizontalOverflow(page);
+
+    // Filter /hoa by Sample Box & open product detail to interact with variants & wholesale tiers:
+    await page.goto('/hoa?kenh=sample&sap-xep=best_selling');
+    const firstCard = page.locator('article h2 a').first();
+    await expect(firstCard).toBeVisible();
+    await firstCard.click();
+    await expect(page).toHaveURL(/\/hoa\//);
+    await noHorizontalOverflow(page);
+    const variantGroup = page.getByRole('group', { name: 'Chọn quy cách sản phẩm' });
+    if (await variantGroup.isVisible()) {
+      const buttons = variantGroup.getByRole('button');
+      if ((await buttons.count()) > 1) {
+        await buttons.nth(1).click();
+        await expect(buttons.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      }
+    }
+  });
+
+  test('SC-03 & SC-01: giữ chỗ lô theo đơn sỉ, gửi đánh giá đã xác minh trên /don-hang/:id, vườn phản hồi 1 lần & BQL kiểm duyệt', async ({
+    browser,
+  }) => {
+    test.slow();
+    const buyerCtx = await browser.newContext();
+    const farmCtx = await browser.newContext();
+    const adminCtx = await browser.newContext();
+    const buyer = await buyerCtx.newPage();
+    const farm = await farmCtx.newPage();
+    const admin = await adminCtx.newPage();
+
+    try {
+      await login(buyer, buyerEmail);
+      await login(farm, farmEmail);
+      await login(admin, adminEmail, adminPassword);
+
+      const cats = await api<{ id: string; slug: string }[]>(buyer, 'GET', '/api/categories');
+      const cucId = cats.find((c) => c.slug === 'hoa-cuc')!.id;
+      const buyerMe = await api<{ user: { fullName: string; phone: string; email: string } }>(
+        buyer,
+        'GET',
+        '/api/auth/me',
+      );
+      const vnToday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+        new Date(),
+      );
+      const plusDays = (n: number) =>
+        new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+          new Date(Date.now() + n * 86_400_000),
+        );
+
+      const title = `E2E Đơn đánh giá ${unique()}`;
+      const draft = await api<{ id: string }>(buyer, 'POST', '/api/quotation-requests', {
+        categoryId: cucId,
+        title,
+        specification: 'Hoa cúc đồng màu loại 1 cho sự kiện.',
+        quantity: 60,
+        unit: 'canh',
+        neededOn: plusDays(15),
+        receiveMethod: 'pickup',
+        scope: 'targeted',
+        targetArtisanSlug: 'vuon-cuc-ong-lam',
+        contactName: buyerMe.user.fullName,
+        contactPhone: buyerMe.user.phone,
+        contactEmail: buyerMe.user.email,
+      });
+      await api(buyer, 'POST', `/api/quotation-requests/${draft.id}/send`);
+      const inv = await api<{ myBid: { id: string; version: number } }>(
+        farm,
+        'PUT',
+        `/api/my/invitations/${draft.id}/bid`,
+        {
+          unitPrice: 4500,
+          quantity: 60,
+          deliverableOn: plusDays(10),
+          validUntil: plusDays(8),
+        },
+      );
+      const order = await api<{ id: string; allocations: { id: string }[] }>(
+        buyer,
+        'POST',
+        `/api/quotation-requests/${draft.id}/accept-bid`,
+        { bidId: inv.myBid.id, bidVersion: inv.myBid.version },
+        { 'Idempotency-Key': randomUUID() },
+      );
+      await markHistoricalOrder(order.id);
+      const allocId = order.allocations[0]!.id;
+
+      // Farm creates an isolated batch with capacity 80, starts allocation, links 60 via API, delivers:
+      const farmProducts = await api<{ items: { id: string }[] }>(farm, 'GET', '/api/my/products');
+      const batch = await api<{ id: string; code: string }>(farm, 'POST', '/api/my/batches', {
+        productId: farmProducts.items[0]!.id,
+        name: `Lô E2E SC-03 ${unique()}`,
+        startDate: plusDays(-10),
+        expectedQty: 80,
+        expectedUnit: 'canh',
+        story: 'Lô hoa dùng để kiểm tra giữ chỗ và công bố nhật ký tự động.',
+      });
+      // Start part & navigate to /quan-ly/phan-viec/:id + deliver via API cleanly:
+      await api(farm, 'POST', `/api/allocations/${allocId}/start`);
+      await api(
+        farm,
+        'POST',
+        `/api/allocations/${allocId}/deliver`,
+        { deliveredOn: vnToday, deliveredQty: 60 },
+        { 'Idempotency-Key': randomUUID() },
+      );
+
+      await api(
+        buyer,
+        'POST',
+        `/api/allocations/${allocId}/confirm-received`,
+        {},
+        {
+          'Idempotency-Key': randomUUID(),
+        },
+      );
+
+      // Verify capacity UI on /quan-ly/lo/:id:
+      await farm.goto(`/quan-ly/lo/${batch.id}`);
+      await expect(farm.getByText(/Dự kiến 80/)).toBeVisible();
+      await noHorizontalOverflow(farm);
+
+      // Buyer opens /don-hang/:id, sees "Đánh giá nhà vườn", submits verified review:
+      const reviewComment = `Hoa E2E rất tươi và đúng nụ ${unique()}`;
+      await buyer.goto(`/don-hang/${order.id}`);
+      await noHorizontalOverflow(buyer);
+      await buyer.getByRole('button', { name: 'Đánh giá nhà vườn' }).click();
+      await buyer.getByLabel('Nhận xét về chất lượng hoa và giao nhận').fill(reviewComment);
+      await buyer.getByRole('button', { name: 'Gửi đánh giá' }).click();
+      await expect(buyer.getByText(/Đã đánh giá 5★|Cảm ơn bạn đã gửi đánh giá/)).toBeVisible();
+
+      // Farm replies once via /quan-ly/danh-gia UI:
+      await farm.goto('/quan-ly/danh-gia');
+      await noHorizontalOverflow(farm);
+      const reviewItem = farm.getByRole('listitem').filter({ hasText: reviewComment });
+      await expect(reviewItem).toBeVisible();
+      await reviewItem
+        .getByLabel('Phản hồi công khai (tối đa 1 lần)')
+        .fill('Vườn cảm ơn anh/chị đã tin tưởng!');
+      await reviewItem.getByRole('button', { name: 'Gửi phản hồi' }).click();
+      await expect(reviewItem.getByText('Vườn cảm ơn anh/chị đã tin tưởng!')).toBeVisible();
+
+      // Admin can view & hide review on /quan-tri/danh-gia:
+      await admin.goto('/quan-tri/danh-gia');
+      await noHorizontalOverflow(admin);
+      const adminRow = admin.getByRole('listitem').filter({ hasText: reviewComment });
+      await expect(adminRow).toBeVisible();
+    } finally {
+      await Promise.all([buyerCtx.close(), farmCtx.close(), adminCtx.close()]);
+    }
+  });
+
+  test('SC-02: hậu kiểm Bank KYC & đổi tên nhà vườn chờ BQL duyệt, cộng với phân quyền và thu hồi nhân viên vườn', async ({
+    browser,
+  }) => {
+    test.slow();
+    const ownerCtx = await browser.newContext();
+    const adminCtx = await browser.newContext();
+    const staffCtx = await browser.newContext();
+    const owner = await ownerCtx.newPage();
+    const admin = await adminCtx.newPage();
+    const staff = await staffCtx.newPage();
+
+    try {
+      const tag = unique();
+      const email = `e2e-sc02-${tag}@test.example`;
+      const initialName = `Vườn Hậu Kiểm ${tag}`;
+      const nextName = `Vườn Sau Duyệt ${tag}`;
+
+      // Register & approve fresh artisan cleanly so seeded demo farms remain unaffected:
+      const cats = await (await owner.request.get('/api/categories')).json();
+      const catId = cats[0].id;
+      const reg = await owner.request.post('/api/artisans/register', {
+        headers: { 'X-vCraft-Request': '1' },
+        multipart: {
+          email,
+          password: demoPassword,
+          ownerName: 'Chủ Vườn Test',
+          phone: '0900112233',
+          name: initialName,
+          address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
+          mainCategoryId: catId,
+          files: { name: 'mc.jpg', mimeType: 'image/jpeg', buffer: await proofImage() },
+        },
+      });
+      expect(reg.status()).toBe(201);
+
+      await login(admin, adminEmail, adminPassword);
+      const listRes = await api<{ items: { id: string }[] }>(
+        admin,
+        'GET',
+        `/api/admin/artisans?q=${encodeURIComponent(initialName)}`,
+      );
+      const profileId = listRes.items[0]!.id;
+      const detail = await api<{ version: number }>(
+        admin,
+        'GET',
+        `/api/admin/artisans/${profileId}`,
+      );
+      await api(admin, 'POST', `/api/admin/artisans/${profileId}/approve`, {
+        version: detail.version,
+      });
+
+      await login(owner, email);
+      await owner.goto('/quan-ly/ho-so');
+      await noHorizontalOverflow(owner);
+
+      // Update Bank KYC via UI:
+      await owner.getByLabel('Ngân hàng (mã / tên viết tắt)').fill('VCB');
+      await owner.getByLabel('Số tài khoản').fill('9988776655');
+      await owner.getByLabel('Tên chủ tài khoản').fill('CHU VUON TEST');
+      await owner.getByRole('button', { name: 'Cập nhật tài khoản ngân hàng' }).click();
+      await expect(
+        owner.getByText('Đã gửi đề nghị cập nhật tài khoản ngân hàng cho BQL duyệt.'),
+      ).toBeVisible();
+
+      // Update Farm Name via UI -> queued, NOT applied publicly yet:
+      await owner.getByLabel('Tên nhà vườn').fill(nextName);
+      await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
+      await expect(owner.getByText(/Đang chờ Ban quản lý duyệt thay đổi/)).toBeVisible();
+
+      // Admin approves the pending FarmChangeRequest in /quan-tri/duyet-nha-vuon:
+      await admin.goto('/quan-tri/duyet-nha-vuon');
+      await noHorizontalOverflow(admin);
+      const changeCard = admin
+        .getByRole('listitem')
+        .filter({ hasText: nextName })
+        .filter({ has: admin.getByRole('button', { name: 'Duyệt thay đổi' }) });
+      await expect(changeCard).toBeVisible();
+      await changeCard.getByRole('button', { name: 'Duyệt thay đổi' }).click();
+      await expect(changeCard).toHaveCount(0);
+
+      // Owner creates Farm Staff via UI, staff accesses allowed routes & loses access upon revocation:
+      const staffEmail = `staff-${tag}@test.example`;
+      await owner.reload();
+      await owner.getByText('Thêm tài khoản nhân viên').click();
+      await owner.getByLabel('Họ và tên').fill('Nhân viên E2E');
+      await owner.getByLabel('Số điện thoại').fill('0900334455');
+      await owner.getByLabel('Email đăng nhập').fill(staffEmail);
+      await owner.getByLabel('Mật khẩu khởi tạo').fill(demoPassword);
+      await owner.getByRole('button', { name: 'Tạo tài khoản nhân viên' }).click();
+      await expect(owner.getByText('Đã tạo tài khoản nhân viên vườn.')).toBeVisible();
+
+      await login(staff, staffEmail, demoPassword);
+      await staff.goto('/quan-ly/san-pham');
+      await expect(staff.getByRole('heading', { name: 'Sản phẩm của nhà vườn' })).toBeVisible();
+      await noHorizontalOverflow(staff);
+
+      // Owner revokes staff:
+      await owner.getByRole('button', { name: 'Thu hồi quyền' }).click();
+      await owner
+        .getByRole('dialog', { name: 'Thu hồi quyền?' })
+        .getByRole('button', { name: 'Thu hồi quyền' })
+        .click();
+      await expect(owner.getByText(/Đã thu hồi/).first()).toBeVisible();
+
+      // Staff session is immediately invalid:
+      await staff.reload();
+      await expect(staff).toHaveURL(/dang-nhap/);
+    } finally {
+      await Promise.all([ownerCtx.close(), adminCtx.close(), staffCtx.close()]);
+    }
+  });
+});

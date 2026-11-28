@@ -1,3 +1,4 @@
+import type { Role } from '../auth/account.entity.js';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull } from 'typeorm';
@@ -43,8 +44,14 @@ export class NotificationsService {
     );
   }
 
-  async notifyAdmins(manager: EntityManager, input: NotificationInput): Promise<void> {
-    const admins = await manager.getRepository(Account).find({ where: { role: 'admin' } });
+  async notifyAdmins(
+    manager: EntityManager,
+    input: NotificationInput,
+    roles: readonly Role[] = ['admin', 'super_admin'],
+  ): Promise<void> {
+    const admins = await manager
+      .getRepository(Account)
+      .find({ where: { role: In([...roles]), status: 'active' } });
     await this.notify(
       manager,
       admins.map((a) => a.id),

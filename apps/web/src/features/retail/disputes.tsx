@@ -1,0 +1,303 @@
+import { ThreadAction } from '../messaging/thread-action';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Button } from '../../components/ui';
+import { COORDINATOR_ROLES, FINANCE_ROLES, useSession } from '../auth/api';
+import { Protected } from '../auth/pages';
+import { TwoFactor } from '../auth/two-factor';
+import {
+  EvidenceField,
+  EvidencePhotos,
+  evidenceFiles,
+  post,
+  uploadEvidence,
+  vnd,
+} from '../payments/commercial';
+import type { Media } from '../../lib/types';
+import { useWorkspaceQuery } from '../workspace/data';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
+import { QueryContent, Workspace } from '../workspace/layout';
+import styles from './retail.module.css';
+
+const roles = ['buyer', 'artisan', ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
+const states: Record<string, string> = {
+  draft: 'Bản nháp',
+  awaiting_vendor_response: 'Chờ nhà vườn phản hồi',
+  under_mediation: 'Đang hòa giải',
+  resolved: 'Chờ quyết toán',
+  closed: 'Đã xử lý',
+};
+const reasons = {
+  damaged_in_transit: 'Hư hỏng khi vận chuyển',
+  wilted_or_poor_quality: 'Hoa héo hoặc chất lượng kém',
+  wrong_variety_or_spec: 'Sai giống hoặc quy cách',
+  short_quantity: 'Thiếu số lượng',
+  never_arrived: 'Chưa nhận được hàng',
+};
+const verdicts = {
+  full_refund: 'Hoàn toàn bộ',
+  partial_refund: 'Hoàn một phần',
+  rejected: 'Bác khiếu nại',
+};
+interface Claim {
+  id: string;
+  status: string;
+  description: string;
+  code: string;
+  version: number;
+  totalVnd: string;
+  requestedRemedy: keyof typeof verdicts;
+  requestedRefundVnd: string | null;
+  refundVnd: string | null;
+  vendorResponse: string | null;
+  verdictNote: string | null;
+  buyerPhotos: Media[];
+  vendorPhotos: Media[];
+}
+const route = '/khieu-nai/ban-le';
+const api = '/api/retail-disputes';
+
+export function OpenRetailDispute({ orderId }: { orderId: string }) {
+  const navigate = useNavigate();
+  const [partial, setPartial] = useState(false);
+  const write = useWrite(
+    (values: FormData) =>
+      post<Claim>(`/api/retail-orders/${orderId}/disputes`, {
+        reason: values.get('reason'),
+        description: values.get('description'),
+        requestedRemedy: partial ? 'partial_refund' : 'full_refund',
+        ...(partial ? { requestedRefundVnd: values.get('requestedRefundVnd') } : {}),
+      }),
+    (claim) => navigate(route + '/' + claim.id),
+  );
+  return (
+    <details>
+      <summary>Khiếu nại đơn bán lẻ</summary>
+      <form
+        className={styles.stack}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        <Control as="select" name="reason" label="Vấn đề gặp phải">
+          {Object.entries(reasons).map(([key, label]) => (
+            <option value={key} key={key}>
+              {label}
+            </option>
+          ))}
+        </Control>
+        <Control
+          as="textarea"
+          name="description"
+          label="Mô tả vấn đề"
+          required
+          minLength={10}
+          maxLength={2000}
+        />
+        <label>
+          <input
+            type="checkbox"
+            checked={partial}
+            onChange={(event) => setPartial(event.target.checked)}
+          />{' '}
+          Chỉ yêu cầu hoàn một phần
+        </label>
+        {partial && (
+          <Control
+            type="number"
+            name="requestedRefundVnd"
+            label="Số tiền đề nghị hoàn (đồng)"
+            required
+            min={1}
+          />
+        )}
+        <Feedback error={write.error} />
+        <Button type="submit" busy={write.isPending}>
+          Tạo hồ sơ khiếu nại
+        </Button>
+      </form>
+    </details>
+  );
+}
+
+export function RetailDisputeList() {
+  const query = useWorkspaceQuery<{ items: Claim[] }>(api);
+  return (
+    <section className={styles.panel}>
+      <h2>Khiếu nại bán lẻ</h2>
+      <QueryContent
+        query={query}
+        empty={(data) => !data.items.length}
+        emptyTitle="Chưa có khiếu nại bán lẻ"
+      >
+        {({ items }) => (
+          <ul className={styles.items}>
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link to={route + '/' + item.id}>
+                  {item.code} · {states[item.status]}
+                </Link>
+                <p>{item.description}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </QueryContent>
+    </section>
+  );
+}
+
+export function RetailDisputePage() {
+  const { id = '' } = useParams();
+  return (
+    <Protected roles={[...roles]} active>
+      <Workspace title="Khiếu nại bán lẻ">
+        {id ? <RetailClaim key={id} id={id} /> : <RetailDisputeList />}
+      </Workspace>
+    </Protected>
+  );
+}
+function RetailClaim({ id }: { id: string }) {
+  const query = useWorkspaceQuery<Claim>(api + '/' + id);
+  return <QueryContent query={query}>{(claim) => <ClaimPanel claim={claim} />}</QueryContent>;
+}
+function ClaimPanel({ claim }: { claim: Claim }) {
+  const user = useSession().data!.user!;
+  const path = api + '/' + claim.id;
+  const version = { version: claim.version };
+  const coordinate = COORDINATOR_ROLES.some((role) => user.role === role);
+  const finance = FINANCE_ROLES.some((role) => user.role === role);
+  const submit = useWrite(async (values: FormData) => {
+    await uploadEvidence('retail-dispute-buyer', claim.id, evidenceFiles(values, 'evidence'));
+    return post(path + '/submit', version);
+  });
+  const respond = useWrite(async (values: FormData) => {
+    if (values.get('action') === 'contest')
+      await uploadEvidence('retail-dispute-farm', claim.id, evidenceFiles(values, 'evidence'));
+    return post(path + '/respond', {
+      ...version,
+      action: values.get('action'),
+      response: values.get('response'),
+    });
+  });
+  const decide = useWrite((values: FormData) =>
+    post(path + '/verdict', {
+      ...version,
+      verdict: values.get('verdict'),
+      note: values.get('note'),
+      ...(values.get('verdict') === 'partial_refund' ? { refundVnd: values.get('refundVnd') } : {}),
+    }),
+  );
+  const [contesting, setContesting] = useState(false);
+  const [partial, setPartial] = useState(false);
+  return (
+    <section className={styles.panel}>
+      <h2>
+        {claim.code} · {states[claim.status]}
+      </h2>
+      <p>{claim.description}</p>
+      {claim.status !== 'draft' && user.role !== 'finance_admin' && (
+        <ThreadAction
+          context={{ contextType: 'dispute_thread', contextId: claim.id }}
+          label="Mở hội thoại khiếu nại"
+        />
+      )}
+      <p>
+        {verdicts[claim.requestedRemedy]}
+        {claim.requestedRefundVnd && ' · ' + vnd(claim.requestedRefundVnd)}
+      </p>
+      <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh của khách mua" />
+      <EvidencePhotos photos={claim.vendorPhotos} label="Ảnh của nhà vườn" />
+      {claim.vendorResponse && <p>Nhà vườn phản hồi · {claim.vendorResponse}</p>}
+      {claim.verdictNote && <p>Giải quyết · {claim.verdictNote}</p>}
+      {claim.refundVnd && <p>Khoản hoàn theo quyết định · {vnd(claim.refundVnd)}</p>}
+      {user.role === 'buyer' && claim.status === 'draft' && (
+        <form
+          className={styles.stack}
+          onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
+        >
+          <EvidenceField
+            name="evidence"
+            label="Ảnh minh chứng riêng tư"
+            required={!claim.buyerPhotos.length}
+            max={5}
+          />
+          <Feedback error={submit.error} />
+          <Button type="submit" busy={submit.isPending}>
+            Gửi khiếu nại
+          </Button>
+        </form>
+      )}
+      {user.role === 'artisan' && claim.status === 'awaiting_vendor_response' && (
+        <>
+          <form
+            className={styles.stack}
+            onSubmit={(event) => respond.submit(event, new FormData(event.currentTarget))}
+          >
+            <Control
+              as="select"
+              name="action"
+              label="Cách phản hồi"
+              onChange={(event) => setContesting(event.target.value === 'contest')}
+            >
+              <option value="accept">Chấp nhận hoàn tiền</option>
+              <option value="contest">Gửi đối chứng</option>
+            </Control>
+            <Control
+              as="textarea"
+              name="response"
+              label="Nội dung phản hồi"
+              required
+              minLength={3}
+              maxLength={1000}
+            />
+            {contesting && (
+              <EvidenceField
+                name="evidence"
+                label="Ảnh đối chứng"
+                required={!claim.vendorPhotos.length}
+                max={5}
+              />
+            )}
+            <Feedback error={respond.error} />
+            <Button type="submit" busy={respond.isPending}>
+              Gửi phản hồi
+            </Button>
+          </form>
+          {!contesting && <TwoFactor />}
+        </>
+      )}
+      {coordinate && claim.status === 'under_mediation' && (
+        <form
+          className={styles.stack}
+          onSubmit={(event) => decide.submit(event, new FormData(event.currentTarget))}
+        >
+          <Control
+            as="select"
+            name="verdict"
+            label="Quyết định"
+            onChange={(event) => setPartial(event.target.value === 'partial_refund')}
+          >
+            {Object.entries(verdicts).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </Control>
+          {partial && (
+            <Control type="number" min={1} required name="refundVnd" label="Số tiền hoàn (đồng)" />
+          )}
+          <Control name="note" label="Ghi chú quyết định" required minLength={3} maxLength={1000} />
+          <Feedback error={decide.error} />
+          <Button type="submit" busy={decide.isPending}>
+            Ghi quyết định
+          </Button>
+        </form>
+      )}
+      {finance && claim.status === 'resolved' && (
+        <>
+          <TwoFactor />
+          <Command endpoint={path + '/settle'} body={version} label="Quyết toán khiếu nại" />
+        </>
+      )}
+    </section>
+  );
+}

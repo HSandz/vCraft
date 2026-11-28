@@ -1,3 +1,15 @@
+import { Phase3Integrity1795737200000 } from './migrations/1795737200000-phase3-integrity.js';
+import { RetailDisputes1795737100000 } from './migrations/1795737100000-retail-disputes.js';
+import { CommercialRetail1795737000000 } from './migrations/1795737000000-commercial-retail.js';
+import { CommercialRfqLines1795736900000 } from './migrations/1795736900000-commercial-rfq-lines.js';
+import { CommercialMessaging1795736800000 } from './migrations/1795736800000-commercial-messaging.js';
+import { CommercialWalletProvision1795650600000 } from './migrations/1795650600000-commercial-wallet-provision.js';
+import { CommercialOrderSnapshots1795650500000 } from './migrations/1795650500000-commercial-order-snapshots.js';
+import { CommercialPhase21795650400000 } from './migrations/1795650400000-commercial-phase2.js';
+import { BatchDeliveryIntegrity1795564100000 } from './migrations/1795564100000-batch-delivery-integrity.js';
+import { CommercialAccounts1795477600000 } from './migrations/1795477600000-commercial-accounts.js';
+import { Phase1Commercial1795564000000 } from './migrations/1795564000000-phase1-commercial.js';
+import { CommercialIntegrity1795391200000 } from './migrations/1795391200000-commercial-integrity.js';
 import pg from 'pg';
 import type { DataSourceOptions } from 'typeorm';
 import { entities } from './entities.js';
@@ -32,6 +44,18 @@ export function databaseOptions(url: string): DataSourceOptions {
       OrderReallocations1795132000000,
       PasswordReset1795218400000,
       WidenOrderValuationBigint1795304800000,
+      CommercialIntegrity1795391200000,
+      CommercialAccounts1795477600000,
+      Phase1Commercial1795564000000,
+      BatchDeliveryIntegrity1795564100000,
+      CommercialPhase21795650400000,
+      CommercialOrderSnapshots1795650500000,
+      CommercialWalletProvision1795650600000,
+      CommercialMessaging1795736800000,
+      CommercialRfqLines1795736900000,
+      CommercialRetail1795737000000,
+      RetailDisputes1795737100000,
+      Phase3Integrity1795737200000,
     ],
     synchronize: false,
     migrationsRun: false,

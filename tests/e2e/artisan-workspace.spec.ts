@@ -1,7 +1,8 @@
+import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { sentValue } from './combobox';
 import { confirmAction } from './confirm';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 async function enter(page: Page, email: string, password = 'Demo12345') {
   await page.goto('/dang-nhap');
@@ -111,6 +112,7 @@ test('KB-04: vườn chào đủ, khách chấp nhận trực tiếp, vườn gi
     await confirmAction(buyer, 'Chấp nhận chào giá');
     await expect(buyer).toHaveURL(/\/don-hang\//);
     const orderId = new URL(buyer.url()).pathname.split('/').at(-1);
+    await markHistoricalOrder(orderId!);
     await grower.goto(`/quan-ly/phan-viec/${orderId}`);
     await grower.getByRole('button', { name: 'Bắt đầu phần việc' }).click();
     await grower.getByText('Ghi nhận giao hàng', { exact: true }).click();
