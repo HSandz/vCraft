@@ -30,6 +30,7 @@ describe('Quy tắc hạn nhận chào giá và quét vượt 200 bản ghi (TC-
 
   const warp = async (target) => {
     ctx.clock.set(target);
+    await ctx.sweep();
     for (const who of [buyer, bulkBuyer, A, B]) await who.client.login(who.email);
     await admin.login('quantri-test@vbloom.example', 'Admin12345');
   };
@@ -223,6 +224,8 @@ describe('Quy tắc hạn nhận chào giá và quét vượt 200 bản ghi (TC-
         submittedAt: new Date(now.getTime() - 5000 * 60_000),
       })),
     );
+
+    await ctx.sweep();
 
     // Kiểm tra danh sách khách mua lọc theo từng trạng thái + phân trang không trùng/sót
     const unfulfilledP1 = await bulkBuyer.client.get(

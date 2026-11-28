@@ -1,3 +1,4 @@
+import { apiParams } from './api';
 import { describe, expect, it } from 'vitest';
 import { classifySeasons, formatProductSeason, formatSeasonShort } from './season';
 
@@ -54,4 +55,13 @@ describe('TK-39 & TK-31: phân nhóm mùa hoa và định dạng chữ mùa', ()
       'quanh năm, đang vào mùa',
     );
   });
+});
+
+it('chuyển bộ lọc tháng cùng phân loại sang API và nhận URL loai cũ', () => {
+  expect(apiParams(new URLSearchParams('phan-loai=hoa-cuc&thang=2')).toString()).toBe(
+    'category=hoa-cuc&month=2',
+  );
+  expect(apiParams(new URLSearchParams('loai=hoa-cuc&thu-hoach=growing')).toString()).toBe(
+    'category=hoa-cuc&harvest=growing',
+  );
 });

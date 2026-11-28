@@ -1,5 +1,18 @@
 import {
+  BidLineDto,
+  deliveryTimeSlots,
+  receiveMethods,
+  RfqLineDto,
+  type DeliveryTimeSlot,
+  type ReceiveMethod,
+} from './rfq-lines.dto.js';
+import { PRODUCT_UNITS, type ProductUnit } from '../catalog/catalog.entities.js';
+import {
   IsIn,
+  IsArray,
+  ArrayMinSize,
+  ArrayMaxSize,
+  ValidateNested,
   IsInt,
   IsISO8601,
   IsOptional,
@@ -16,6 +29,10 @@ import { Type } from 'class-transformer';
 import { EmptyToNull, IsDay, ToInt, Trim, VnPhone } from '../../common/dto.js';
 
 export class RequestDto {
+  @IsOptional()
+  @IsIn(deliveryTimeSlots)
+  deliveryTimeSlot?: DeliveryTimeSlot | null;
+
   @IsUUID('all', { message: 'Vui lòng chọn phân loại hoa.' })
   categoryId!: string;
 
@@ -40,8 +57,8 @@ export class RequestDto {
   @Max(1_000_000, { message: 'Số lượng tối đa 1.000.000.' })
   quantity!: number;
 
-  @IsIn(['canh', 'bo', 'chau', 'lang'], { message: 'Đơn vị tính không hợp lệ.' })
-  unit!: 'canh' | 'bo' | 'chau' | 'lang';
+  @IsIn(PRODUCT_UNITS, { message: 'Đơn vị tính không hợp lệ.' })
+  unit!: ProductUnit;
 
   @IsDay({ message: 'Ngày cần giao không hợp lệ.' })
   neededOn!: string;
@@ -52,10 +69,10 @@ export class RequestDto {
   @IsISO8601({ strict: true }, { message: 'Hạn nhận chào giá không hợp lệ.' })
   bidDeadline?: string | null;
 
-  @IsIn(['pickup', 'delivery'], { message: 'Hình thức nhận hàng không hợp lệ.' })
-  receiveMethod!: 'pickup' | 'delivery';
+  @IsIn(receiveMethods, { message: 'Hình thức nhận hàng không hợp lệ.' })
+  receiveMethod!: ReceiveMethod;
 
-  @ValidateIf((o: RequestDto) => o.receiveMethod === 'delivery')
+  @ValidateIf((o: RequestDto) => o.receiveMethod !== 'pickup')
   @Trim()
   @IsString({ message: 'Vui lòng nhập địa chỉ nhận hàng.' })
   @Length(5, 255, { message: 'Địa chỉ nhận hàng từ 5 đến 255 ký tự.' })
@@ -95,6 +112,26 @@ export class RequestDto {
 /** Nháp nhận trường tùy chọn; khi gửi dùng RequestDto để kiểm tra đầy đủ. */
 export class DraftRequestDto {
   @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  @Length(1, 100, { each: true })
+  targetArtisanSlugs?: string[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => RfqLineDto)
+  lineItems?: RfqLineDto[];
+
+  @IsOptional()
+  @IsIn(deliveryTimeSlots)
+  deliveryTimeSlot?: DeliveryTimeSlot | null;
+
+  @IsOptional()
   @IsUUID('all', { message: 'Vui lòng chọn phân loại hoa.' })
   categoryId?: string | null;
 
@@ -123,8 +160,8 @@ export class DraftRequestDto {
   quantity?: number | null;
 
   @IsOptional()
-  @IsIn(['canh', 'bo', 'chau', 'lang'], { message: 'Đơn vị tính không hợp lệ.' })
-  unit?: 'canh' | 'bo' | 'chau' | 'lang' | null;
+  @IsIn(PRODUCT_UNITS, { message: 'Đơn vị tính không hợp lệ.' })
+  unit?: ProductUnit | null;
 
   @IsOptional()
   @IsDay({ message: 'Ngày cần giao không hợp lệ.' })
@@ -137,8 +174,8 @@ export class DraftRequestDto {
   bidDeadline?: string | null;
 
   @IsOptional()
-  @IsIn(['pickup', 'delivery'], { message: 'Hình thức nhận hàng không hợp lệ.' })
-  receiveMethod?: 'pickup' | 'delivery' | null;
+  @IsIn(receiveMethods, { message: 'Hình thức nhận hàng không hợp lệ.' })
+  receiveMethod?: ReceiveMethod | null;
 
   @IsOptional()
   @Trim()
@@ -183,12 +220,22 @@ export class DraftRequestDto {
 }
 
 export class BidDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => BidLineDto)
+  lineItems?: BidLineDto[];
+
+  @ValidateIf((dto: BidDto) => !dto.lineItems || dto.unitPrice !== undefined)
   @ToInt()
   @IsInt({ message: 'Đơn giá phải là số nguyên (đồng).' })
   @Min(1, { message: 'Đơn giá phải lớn hơn 0.' })
   @Max(100_000_000, { message: 'Đơn giá tối đa 100.000.000 đồng.' })
   unitPrice!: number;
 
+  @ValidateIf((dto: BidDto) => !dto.lineItems || dto.quantity !== undefined)
   @ToInt()
   @IsInt({ message: 'Số lượng phải là số nguyên.' })
   @Min(1, { message: 'Số lượng từ 1.' })

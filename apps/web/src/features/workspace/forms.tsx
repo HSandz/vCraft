@@ -84,10 +84,11 @@ type Input = ControlProps &
         | 'autoComplete'
         | 'inputMode'
         | 'value'
+        | 'placeholder'
       >)
     | ({ as: 'textarea' } & Pick<
         ComponentPropsWithoutRef<'textarea'>,
-        'rows' | 'maxLength' | 'minLength'
+        'rows' | 'maxLength' | 'minLength' | 'placeholder'
       >)
     | {
         as: 'select';

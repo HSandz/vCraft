@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/admin-roles.js';
 import {
   Body,
   Controller,
@@ -35,7 +36,7 @@ export class NewsController {
   }
 }
 
-@Roles('admin')
+@Roles(...MODERATOR_ROLES)
 @Controller('admin/news')
 export class AdminNewsController {
   constructor(private readonly community: CommunityService) {}

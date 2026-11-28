@@ -7,7 +7,16 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type Role = 'buyer' | 'artisan' | 'admin';
+export type Role =
+  | 'buyer'
+  | 'artisan'
+  | 'artisan_staff'
+  | 'admin'
+  | 'moderator'
+  | 'coordinator'
+  | 'finance_admin'
+  | 'super_admin'
+  | 'shipper';
 /** pending/rejected chỉ dùng cho nhà vườn (SRS 7.1). */
 export type AccountStatus = 'pending' | 'rejected' | 'active' | 'suspended';
 
@@ -38,6 +47,9 @@ export class Account {
 
   @Column({ type: 'varchar', length: 160, nullable: true })
   organization!: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  emailVerifiedAt!: Date | null;
 
   @Column({ type: 'text', nullable: true })
   statusReason!: string | null;

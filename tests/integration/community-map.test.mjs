@@ -147,13 +147,41 @@ describe('Tin cộng đồng, bản đồ làng hoa và thông báo', () => {
       lng: 105.9,
       confirmOutside: true,
     });
-    expect(confirmed.body.public.outsideArea).toBe(true);
-    await artisan.client.put('/api/artisans/me/location', { lat: 21.072, lng: 105.731 });
+    expect(confirmed.body.queuedChangeRequest).toBe(true);
+    expect((await pins()).find((p) => p.slug === artisan.slug)).toMatchObject({
+      lat: 21.07,
+      lng: 105.73,
+    });
+    const req1 = confirmed.body.pendingChangeRequest;
+    expect(
+      (
+        await admin.post(`/api/admin/artisans/change-requests/${req1.id}/approve`, {
+          version: req1.version,
+        })
+      ).status,
+    ).toBe(200);
+    expect((await artisan.client.get('/api/artisans/me')).body.public.outsideArea).toBe(true);
+
+    const moved = await artisan.client.put('/api/artisans/me/location', {
+      lat: 21.072,
+      lng: 105.731,
+    });
+    expect(moved.body.queuedChangeRequest).toBe(true);
+    const req2 = moved.body.pendingChangeRequest;
+    expect(
+      (
+        await admin.post(`/api/admin/artisans/change-requests/${req2.id}/approve`, {
+          version: req2.version,
+        })
+      ).status,
+    ).toBe(200);
     expect((await pins()).find((p) => p.slug === artisan.slug)).toMatchObject({
       lat: 21.072,
       lng: 105.731,
     });
 
+    const at = ctx.clock.now();
+    ctx.clock.set(new Date(`${at.toISOString().slice(0, 10)}T05:00:00Z`));
     const everyDay = Array.from({ length: 7 }, () => ({ open: '00:00', close: '23:59' }));
     const visit = (overrides = {}) => ({
       enabled: true,
@@ -181,6 +209,7 @@ describe('Tin cộng đồng, bản đồ làng hoa và thông báo', () => {
     const open = (await pins()).find((p) => p.slug === artisan.slug);
     expect(open.visit).toMatchObject({ state: 'open', label: 'Đang mở cửa đón khách' });
     expect(open.activities).toEqual(['chup-anh', 'tham-quan-vuon']);
+    ctx.clock.set(at);
     await artisan.client.put(
       '/api/artisans/me/visit',
       visit({ paused: true, pausedReason: 'Thu hoạch lớn' }),

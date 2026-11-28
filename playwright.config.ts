@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 import { e2eDatabaseUrl, e2eUploadsDir } from './scripts/e2e-database.mjs';
 
@@ -9,6 +10,8 @@ const mailpitSmtpPort = process.env.MAILPIT_SMTP_PORT || '1025';
 const tec03 = /tec-03\.spec\.ts/;
 const round9 = /round9\.spec\.ts/;
 const round10 = /round10\.spec\.ts/;
+const phase2 = /commercial-phase2\.spec\.ts/;
+const phase3 = /commercial-phase3\.spec\.ts/;
 const reset = /password-reset\.spec\.ts/;
 
 export default defineConfig({
@@ -28,19 +31,29 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: [tec03, round9, round10, reset],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'tablet',
-      testIgnore: [tec03, round9, round10, reset],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3],
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'mobile',
-      testIgnore: [tec03, round9, round10, reset],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3],
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
     },
+    ...[360, 1280].map((width) => ({
+      name: `phase2-${width}`,
+      testMatch: phase2,
+      use: { ...devices['Desktop Chrome'], viewport: { width, height: 900 } },
+    })),
+    ...[360, 1280].map((width) => ({
+      name: `phase3-${width}`,
+      testMatch: phase3,
+      use: { ...devices['Desktop Chrome'], viewport: { width, height: 900 } },
+    })),
     // Màn hình nhập liệu của vòng 7 (TEC-03, tổng quan nhà vườn): chỉ chạy ở hai khổ điện thoại và máy tính.
     ...[390, 1440].map((width) => ({
       name: `tec03-${width}`,
@@ -96,8 +109,11 @@ export default defineConfig({
     url: 'http://127.0.0.1:3100/api/health',
     env: {
       NODE_ENV: 'production',
+      PAYMENT_SANDBOX: 'true',
+      TWO_FACTOR_KEY: randomBytes(32).toString('base64'),
       HOST: '127.0.0.1',
       PORT: '3100',
+      TRUST_PROXY_HOPS: '1',
       DATABASE_URL: databaseUrl,
       UPLOADS_DIR: e2eUploadsDir,
       // .env có thể bật kho ảnh S3 cho môi trường khác; E2E luôn lưu ảnh trên đĩa riêng.

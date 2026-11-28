@@ -1,0 +1,102 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { AllowStatuses, CurrentUser, Public, Roles } from './auth.decorators.js';
+import type { AuthUser } from './auth.types.js';
+import { EmailVerificationService } from './email-verification.service.js';
+import { AddressDto, BusinessProfileDto, ProfileDto, VerifyEmailDto } from './profile.dto.js';
+import { ProfileService } from './profile.service.js';
+import { HOUR, RateLimited } from './rate-limit.js';
+
+@Controller('auth')
+@AllowStatuses('pending', 'rejected', 'active')
+export class ProfileController {
+  constructor(
+    private readonly profile: ProfileService,
+    private readonly verification: EmailVerificationService,
+  ) {}
+
+  @Put('profile')
+  update(@CurrentUser() user: AuthUser, @Body() dto: ProfileDto) {
+    return this.profile.update(user, dto);
+  }
+
+  @Get('addresses')
+  addresses(@CurrentUser() user: AuthUser) {
+    return this.profile.addresses(user.id);
+  }
+
+  @Post('addresses')
+  saveAddress(@CurrentUser() user: AuthUser, @Body() dto: AddressDto) {
+    return this.profile.saveAddress(user.id, dto);
+  }
+
+  @Put('addresses/:id')
+  updateAddress(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddressDto,
+  ) {
+    return this.profile.saveAddress(user.id, dto, id);
+  }
+
+  @Delete('addresses/:id')
+  @HttpCode(204)
+  deleteAddress(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.profile.deleteAddress(user.id, id);
+  }
+
+  @Roles('buyer')
+  @Get('business-profile')
+  business(@CurrentUser() user: AuthUser) {
+    return this.profile.business(user.id).then((profile) => ({ profile }));
+  }
+
+  @Roles('buyer')
+  @Put('business-profile')
+  saveBusiness(@CurrentUser() user: AuthUser, @Body() dto: BusinessProfileDto) {
+    return this.profile.saveBusiness(user.id, dto);
+  }
+
+  @Roles('buyer')
+  @Delete('business-profile')
+  @HttpCode(204)
+  deleteBusiness(@CurrentUser() user: AuthUser) {
+    return this.profile.deleteBusiness(user.id);
+  }
+
+  @Get('sessions')
+  sessions(@CurrentUser() user: AuthUser) {
+    return this.profile.sessions(user);
+  }
+
+  @Delete('sessions/others')
+  @HttpCode(204)
+  revokeOthers(@CurrentUser() user: AuthUser) {
+    return this.profile.revokeOthers(user);
+  }
+
+  @Roles('buyer')
+  @RateLimited({ scope: 'verify-resend', by: 'account', limit: 3, windowMs: HOUR })
+  @Post('verify-email/resend')
+  @HttpCode(204)
+  resend(@CurrentUser() user: AuthUser) {
+    return this.verification.resend(user.id);
+  }
+
+  @Public()
+  @RateLimited({ scope: 'verify-confirm', by: 'ip', limit: 20, windowMs: HOUR })
+  @Post('verify-email/confirm')
+  @HttpCode(204)
+  confirm(@Body() dto: VerifyEmailDto) {
+    return this.verification.confirm(dto.token);
+  }
+}

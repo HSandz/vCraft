@@ -109,3 +109,5 @@ Màn hình quản lý tin của BQL ([community/admin.tsx](../../apps/web/src/fe
 - **Nạp gộp ảnh & tìm kiếm an toàn ([community.service.ts](../../apps/api/src/modules/community/community.service.ts)):** Cả `list` và `listAdmin` dùng hàm `viewList` nạp gộp ảnh `news` một lần theo danh sách ID bài thay cho vòng lặp gọi từng bài; `listAdmin` thoát ký tự `LIKE` qua `escapeLike`.
 - **Trạng thái chuyên mục có đúng một bài ([community/pages.tsx](../../apps/web/src/features/community/pages.tsx)):** Khối rỗng “Chưa có tin trong chuyên mục này” và tiêu đề lưới chỉ hiển thị phù hợp theo `query.data.total`: khi chuyên mục chỉ có 1 bài đã hiện ở `LeadStory`, trang không hiện nhầm khối thông báo rỗng bên dưới.
 
+
+Tìm tin theo tiêu đề dùng chuỗi con đã bỏ dấu trong PostgreSQL, ví dụ `tay tuu` khớp `Tây Tựu`. API công khai và API quản trị dùng cùng quy tắc trong [CommunityService](../../apps/api/src/modules/community/community.service.ts). Trong Phase 1, tài khoản `artisan_staff` đang hoạt động (thuộc nhà vườn Hoạt động) cũng được đọc tin nội bộ (`internal`) giống chủ nhà vườn.

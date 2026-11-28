@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
@@ -18,6 +18,9 @@ export abstract class ImageStore {
   abstract save(id: string, variant: ImageVariant, data: Buffer): Promise<void>;
   abstract read(id: string, variant: ImageVariant): Promise<Buffer | undefined>;
   abstract remove(id: string): Promise<void>;
+
+  /** Tệp cũ trên đĩa có thể có từ trước khi hệ thống theo dõi ảnh đang tải. */
+  legacyCandidates?(before: Date): AsyncIterable<string>;
 }
 
 @Injectable()
@@ -36,6 +39,34 @@ export class DiskImageStore extends ImageStore {
     } finally {
       await rm(temporary, { force: true });
     }
+  }
+
+  override async *legacyCandidates(before: Date): AsyncIterable<string> {
+    const entries = await readdir(this.config.uploadsDir, { withFileTypes: true }).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      },
+    );
+    const old = new Set<string>();
+    const recent = new Set<string>();
+    for (const entry of entries) {
+      if (!entry.isFile()) continue;
+      const match = entry.name.match(
+        /^([0-9a-f-]{36})\.(thumb|medium|large)\.webp(?:\.[0-9a-f-]{36}\.tmp)?$/,
+      );
+      if (!match) continue;
+      const path = join(this.config.uploadsDir, entry.name);
+      const info = await stat(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      });
+      if (!info) continue;
+      if (info.mtime >= before) recent.add(match[1]);
+      else if (entry.name.endsWith('.tmp')) await rm(path, { force: true });
+      else old.add(match[1]);
+    }
+    for (const id of old) if (!recent.has(id)) yield id;
   }
 
   /** Tên tệp do hệ thống sinh từ UUID; không bao giờ dùng tên tệp gốc (QT-ANH-08). */

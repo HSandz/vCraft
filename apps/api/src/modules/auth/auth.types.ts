@@ -6,6 +6,7 @@ export interface AuthUser {
   role: Role;
   status: AccountStatus;
   email: string;
+  emailVerifiedAt: Date | null;
   fullName: string;
   phone: string;
   organization: string | null;

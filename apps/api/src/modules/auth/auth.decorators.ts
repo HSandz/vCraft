@@ -4,6 +4,9 @@ import type { Request } from 'express';
 import type { AccountStatus, Role } from './account.entity.js';
 import type { AuthUser } from './auth.types.js';
 
+export const EXTERNAL_WEBHOOK_KEY = 'auth:external-webhook';
+export const ExternalWebhook = () => SetMetadata(EXTERNAL_WEBHOOK_KEY, true);
+
 export const PUBLIC_KEY = 'auth:public';
 export const ROLES_KEY = 'auth:roles';
 export const STATUSES_KEY = 'auth:statuses';

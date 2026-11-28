@@ -14,5 +14,13 @@ Backend và các luồng giao diện theo vai trò đã triển khai trên API t
 | [Tin tức cộng đồng](community.md) | ADM-02 | Đọc tin theo quyền và quản lý tin đã triển khai |
 | [Ảnh dùng chung](media.md) | MED-01 | API và trình tải ảnh dùng chung đã triển khai |
 | [Thông báo trong ứng dụng](notifications.md) | SEC-01, QUO-01, ORD-01 | Header, menu tài khoản và hộp thông báo đã triển khai |
+| [Đánh giá đã xác minh và chỉ số uy tín](reviews.md) | FR-REV-01…04, FR-FARM-02, SC-01 | Đánh giá gắn đơn đã giao, phản hồi vườn, kiểm duyệt BQL và `farm_metrics` đã triển khai |
+| [Vận hành an toàn và Idempotency](operations.md) | QT-KT, Phase 0/1 | Savepoint idempotency, tác vụ nền định kỳ và giới hạn tần suất đã triển khai |
 | [Khung không gian làm việc và thành phần dùng chung](workspace.md) | UI-01, UI-02, TEC-01 | Side nav sticky, footer gọn, `StatusPill`, `ListRow`, `Notice`, bộ lọc chip và thẻ đếm đã triển khai |
 
+
+- [Thanh toán, ký quỹ và ví nhà vườn](payments.md)
+- [Chuyến giao, xe lạnh và xác nhận bàn giao](logistics.md)
+- [Khiếu nại ba bên](disputes.md)
+- [Giỏ hàng, đơn bán lẻ và hộp mẫu](retail.md)
+- [Hộp thư và hội thoại theo giao dịch](messaging.md)

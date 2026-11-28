@@ -43,6 +43,15 @@ export class Batch {
   @Column({ type: 'int', nullable: true })
   expectedQty!: number | null;
 
+  @Column({ type: 'int', nullable: true })
+  harvestedQty!: number | null;
+
+  @Column({ type: 'int', default: 0 })
+  reservedQty!: number;
+
+  @Column({ type: 'int', default: 0 })
+  deliveredQty!: number;
+
   @Column({ type: 'varchar', length: 8, nullable: true })
   expectedUnit!: string | null;
 

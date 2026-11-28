@@ -1,3 +1,4 @@
+import { Order } from '../../modules/orders/order.entities.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { INestApplication } from '@nestjs/common';
@@ -19,6 +20,7 @@ import { ImageProcessor } from '../../modules/media/image-processor.js';
 import type { ProcessedImage } from '../../modules/media/image-processor.js';
 import { MediaService } from '../../modules/media/media.service.js';
 import type { UploadedFile } from '../../modules/media/media.service.js';
+import { SupplyPlanService } from '../../modules/orders/supply-plan.service.js';
 import { OrdersService } from '../../modules/orders/orders.service.js';
 import { Bid } from '../../modules/quotations/quotation.entities.js';
 import { QuotationsService } from '../../modules/quotations/quotations.service.js';
@@ -70,6 +72,7 @@ export async function seedDemo(
   const artisansService = app.get(ArtisansService);
   const quotations = app.get(QuotationsService);
   const orders = app.get(OrdersService);
+  const supplyPlans = app.get(SupplyPlanService);
   const random = rng(20261114);
   const realNow = new Date();
   const today = vnDate(realNow);
@@ -111,6 +114,7 @@ export async function seedDemo(
     role: account.role,
     status: account.status,
     email: account.email,
+    emailVerifiedAt: account.emailVerifiedAt,
     fullName: account.fullName,
     phone: account.phone,
     organization: account.organization,
@@ -677,7 +681,8 @@ export async function seedDemo(
     neededOn: day(9),
   });
   await placeBid('a0', lateReq, 4200, 600, 8, 9);
-  await orders.acceptBid(b1, lateReq, (await bidOf(lateReq, 'a0')).id, 1);
+  const lateOrder = await orders.acceptBid(b1, lateReq, (await bidOf(lateReq, 'a0')).id, 1);
+  await dataSource.getRepository(Order).update(lateOrder.id, { status: null, depositDueAt: null });
   const doneReq = await sendRequest(b1, {
     title: '300 bó hồng cho khách sạn',
     categoryId: category(1).id,
@@ -689,12 +694,14 @@ export async function seedDemo(
   });
   await placeBid('a1', doneReq, 46000, 300, 9, 10);
   const doneOrder = await orders.acceptBid(b1, doneReq, (await bidOf(doneReq, 'a1')).id, 1);
+  await dataSource.getRepository(Order).update(doneOrder.id, { status: null, depositDueAt: null });
   await orders.startAllocation(user('a1'), doneOrder.allocations[0]!.id);
   clock.set(new Date(realNow.getTime() - 7 * 86_400_000));
   await orders.deliver(user('a1'), doneOrder.allocations[0]!.id, {
     deliveredOn: day(0),
     deliveredQty: 300,
   });
+  await orders.confirmReceived(b1, doneOrder.allocations[0]!.id);
   log('Đã tạo yêu cầu Không thành, đơn trễ hạn, đơn đã giao');
 
   // 2 ngày trước: đơn lớn nhiều hộ (KB-03 đã chạy một phần).
@@ -709,7 +716,7 @@ export async function seedDemo(
   await placeBid('a1', lyReq, 4300, 800, 8);
   await placeBid('a0', lyReq, 4800, 700, 9);
   await quotations.requestCoordination(b2, lyReq);
-  const lyPlan = await orders.createPlan(admin, lyReq, {
+  const lyPlan = await supplyPlans.createPlan(admin, lyReq, {
     lines: [
       { bidId: (await bidOf(lyReq, 'a2')).id, quantity: 1000 },
       { bidId: (await bidOf(lyReq, 'a1')).id, quantity: 800 },
@@ -717,8 +724,9 @@ export async function seedDemo(
     ],
     note: 'Ưu tiên hộ có giá thấp và giao sớm.',
   });
-  const lySent = await orders.sendPlan(admin, lyPlan.id, lyPlan.version);
+  const lySent = await supplyPlans.sendPlan(admin, lyPlan.id, lyPlan.version);
   const lyOrder = await orders.acceptPlan(b2, lyReq, lySent.id, lySent.version, false);
+  await dataSource.getRepository(Order).update(lyOrder.id, { status: null, depositDueAt: null });
   for (const key of ['a2', 'a1']) {
     const allocation = lyOrder.allocations.find(
       (a) => a.artisan?.slug === artisanAccounts.get(key)!.profile.slug,
@@ -756,14 +764,14 @@ export async function seedDemo(
   await placeBid('a2', dongTien, 3000, 1700, 18);
   await placeBid('a1', dongTien, 3100, 1000, 20);
   await quotations.requestCoordination(b2, dongTien);
-  const partial = await orders.createPlan(admin, dongTien, {
+  const partial = await supplyPlans.createPlan(admin, dongTien, {
     lines: [
       { bidId: (await bidOf(dongTien, 'a3')).id, quantity: 1800 },
       { bidId: (await bidOf(dongTien, 'a2')).id, quantity: 1700 },
     ],
     note: 'Hộ thứ ba giao muộn hơn ngày khách cần nên chưa đưa vào; cung ứng thiếu 500 cành.',
   });
-  await orders.sendPlan(admin, partial.id, partial.version);
+  await supplyPlans.sendPlan(admin, partial.id, partial.version);
 
   const thuoc = await sendRequest(b1, {
     title: 'Thược dược cho khu du lịch',

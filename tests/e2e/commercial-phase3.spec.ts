@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { confirmAction } from './confirm';
+import { sentValue } from './combobox';
+import { test } from './fixtures';
+
+const password = 'Demo12345';
+const buyer = 'khachmua1';
+const farm = 'hongbahanh';
+const garden = 'hong-tay-tuu-ba-hanh';
+
+async function request<T>(api: APIRequestContext, path: string, data?: object): Promise<T> {
+  const response = await api.fetch(path, {
+    method: data === undefined ? 'GET' : 'POST',
+    data,
+    headers: { 'X-vCraft-Request': '1', 'Idempotency-Key': randomUUID() },
+  });
+  expect(response.ok(), path + ' · ' + response.status() + ' · ' + (await response.text())).toBe(
+    true,
+  );
+  return response.json() as Promise<T>;
+}
+async function login(page: Page, name: string, alreadyThere = false) {
+  if (!alreadyThere) await page.goto('/dang-nhap');
+  await page.getByLabel('Email', { exact: true }).fill(name + '@demo.vbloom.example');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).not.toHaveURL(/dang-nhap/);
+}
+async function fits(page: Page) {
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ),
+  ).toBe(0);
+}
+const day = (offset: number) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+    new Date(Date.now() + offset * 86400000),
+  );
+
+test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xem tổng quan', async ({
+  page,
+  request: api,
+}) => {
+  const products = await request<{ items: { slug: string }[] }>(
+    api,
+    '/api/products?artisan=' + garden + '&channel=retail',
+  );
+  let found = '';
+  for (const product of products.items) {
+    const detail = await request<{ variants?: { isActive: boolean; stockQty: number }[] }>(
+      api,
+      '/api/products/' + product.slug,
+    );
+    if (detail.variants?.some((variant) => variant.isActive && variant.stockQty > 3)) {
+      found = product.slug;
+      break;
+    }
+  }
+  expect(found).toBeTruthy();
+  await page.goto('/hoa/' + found);
+  await page.getByRole('button', { name: 'Thêm vào giỏ', exact: true }).click();
+  await page.getByRole('link', { name: 'Xem giỏ hàng' }).click();
+  await expect(page.getByRole('heading', { name: 'Giỏ hàng', exact: true })).toBeVisible();
+  await fits(page);
+  await page.getByRole('link', { name: 'Tiếp tục thanh toán' }).click();
+  await login(page, buyer, true);
+  await expect(page).toHaveURL(/thanh-toan/);
+  await expect(page.getByLabel('Địa chỉ đã lưu')).toBeVisible();
+  await fits(page);
+  await page.getByLabel('Phương thức thanh toán').selectOption('vietqr');
+  await page.getByRole('button', { name: /^Đặt mua ·/ }).click();
+  await expect(page.getByRole('img', { name: 'Mã VietQR thanh toán nhóm đơn' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mô phỏng thanh toán' }).click();
+  await expect(page.getByText('Đã ghi nhận thanh toán.')).toBeVisible();
+  const orders = await request<{ items: { id: string; status: string; isSampleOrder: boolean }[] }>(
+    page.request,
+    '/api/retail-orders',
+  );
+  const sample = orders.items.find((item) => item.isSampleOrder && item.status === 'completed');
+  expect(sample).toBeDefined();
+  await page.goto('/don-mua/' + sample!.id);
+  await page.getByRole('link', { name: 'Đặt sỉ giống hoa này' }).click();
+  await expect(page).toHaveURL(/tu-don-mau=/);
+  await expect(sentValue(page, 'targetArtisanSlug')).not.toHaveValue('');
+  await expect(page.getByLabel('Đơn vị tính').first()).toHaveValue('hop');
+  await fits(page);
+  await page.goto('/khach-hang');
+  await expect(page.getByRole('heading', { name: 'Chi tiêu đã thanh toán' })).toBeVisible();
+  await fits(page);
+});
+
+test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chia', async ({
+  page,
+  browser,
+}, info) => {
+  const seller = await browser.newPage({
+    baseURL: info.project.use.baseURL,
+    viewport: info.project.use.viewport,
+  });
+  try {
+    await Promise.all([login(page, 'khachmua2'), login(seller, farm)]);
+    await page.goto('/yeu-cau-bao-gia/tao?nha-vuon=' + garden);
+    await page
+      .getByLabel('Tiêu đề', { exact: true })
+      .fill('Chào giá thử theo dòng ' + randomUUID().slice(0, 6));
+    await page.getByLabel('Mô tả quy cách').fill('Cành giữ ẩm, bầu gắn thẻ giống.');
+    await page.getByLabel('Số lượng', { exact: true }).fill('20');
+    await page.getByLabel('Ngày cần giao').fill(day(12));
+    await page.getByRole('button', { name: 'Thêm dòng hoa' }).click();
+    const row = page.getByRole('group', { name: 'Dòng hoa 2' });
+    const category = await sentValue(page, 'categoryId').inputValue();
+    await row.getByLabel('Phân loại hoa').selectOption(category);
+    await row.getByLabel('Tên hoa').fill('Hồng giống có bầu');
+    await row.getByLabel('Số lượng').fill('5');
+    await row.getByLabel('Đơn vị tính').selectOption('cay');
+    await fits(page);
+    await page.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
+    await confirmAction(page, 'Gửi yêu cầu');
+    await expect(page).toHaveURL(/yeu-cau-bao-gia\/[\w-]+\?da-gui/);
+    const id = new URL(page.url()).pathname.split('/').at(-1)!;
+    await seller.goto('/quan-ly/yeu-cau-nhan-duoc/' + id);
+    await seller.getByLabel('Đơn giá (đồng)', { exact: true }).nth(0).fill('4000');
+    await seller.getByLabel('Đơn giá (đồng)', { exact: true }).nth(1).fill('17500');
+    await seller.getByLabel('Số lượng cung ứng', { exact: true }).nth(0).fill('20');
+    await seller.getByLabel('Số lượng cung ứng', { exact: true }).nth(1).fill('5');
+    await seller.getByLabel('Ngày giao được').fill(day(10));
+    await seller.getByLabel('Ngày hết hiệu lực').fill(day(5));
+    await seller.getByRole('button', { name: 'Gửi chào giá theo dòng hoa' }).click();
+    await expect(seller.getByText('Đang có hiệu lực', { exact: true })).toBeVisible();
+    await fits(seller);
+
+    await page.reload();
+    const matrix = page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'Tự chia đơn cho các nhà vườn' }) });
+    await matrix.getByRole('spinbutton').nth(0).fill('20');
+    await matrix.getByRole('spinbutton').nth(1).fill('5');
+    await matrix.getByRole('button', { name: 'Chấp nhận phân bổ và tạo đơn' }).click();
+    await expect(page).toHaveURL(/don-hang\/[\w-]+/);
+    await expect(page.getByText(/Hồng giống có bầu · 5 cây/)).toBeVisible();
+    await fits(page);
+  } finally {
+    await seller.close();
+  }
+});
+
+test('AC-MSG-02: tin nhắn hiện ở hai phiên trình duyệt trong 2 giây', async ({
+  page,
+  browser,
+}, info) => {
+  const seller = await browser.newPage({
+    baseURL: info.project.use.baseURL,
+    viewport: info.project.use.viewport,
+  });
+  try {
+    await Promise.all([login(page, buyer), login(seller, farm)]);
+    const profile = await request<{ id: string }>(page.request, '/api/artisans/' + garden);
+    const thread = await request<{ id: string }>(page.request, '/api/inbox', {
+      contextType: 'farm_inquiry',
+      contextId: profile.id,
+    });
+    await Promise.all([page.goto('/hop-thu/' + thread.id), seller.goto('/hop-thu/' + thread.id)]);
+    await expect(seller.getByRole('button', { name: 'Gửi tin nhắn' })).toBeVisible();
+    await fits(page);
+    await fits(seller);
+    const message = 'Tin nhắn Tây Tựu ' + randomUUID().slice(0, 6);
+    await page.getByRole('textbox', { name: 'Tin nhắn', exact: true }).fill(message);
+    await page.getByRole('button', { name: 'Gửi tin nhắn' }).click();
+    await expect(seller.getByText(message, { exact: true })).toBeVisible({ timeout: 2000 });
+  } finally {
+    await seller.close();
+  }
+});

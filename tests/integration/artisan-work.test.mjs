@@ -1,3 +1,4 @@
+import { markHistoricalOrder } from './helpers.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client, adminClient, boot, day, makeArtisan, makeBuyer } from './helpers.mjs';
 
@@ -152,6 +153,7 @@ describe('Việc cần làm của nhà vườn, nextStep của khách mua và s�
       bidVersion: detail.bids[0].version,
     });
     expect(accepted.status).toBe(200);
+    await markHistoricalOrder(ctx, accepted.body.id);
     const part = (await work(A)).allocations.items.find(
       (item) => item.orderId === accepted.body.id,
     );

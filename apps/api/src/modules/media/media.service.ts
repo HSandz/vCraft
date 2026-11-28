@@ -1,8 +1,10 @@
+import { transactionRepository } from '../operations/idempotency.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
+import { Clock } from '../../common/clock.js';
 import { invalid, notFound } from '../../common/http.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ImageProcessor, ImageRejected } from './image-processor.js';
@@ -17,6 +19,12 @@ export interface UploadedFile {
   mimetype: string;
   size: number;
   buffer: Buffer;
+}
+
+interface PreparedUpload {
+  id?: string;
+  file: UploadedFile;
+  image: ProcessedImage;
 }
 
 export interface MediaView {
@@ -71,6 +79,7 @@ const MAX_DIGEST_CACHE = 2000;
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private readonly policies = new Map<string, MediaOwnerPolicy>();
   private readonly digests = new Map<string, string>();
 
@@ -79,6 +88,7 @@ export class MediaService {
     @InjectRepository(MediaFile) private readonly files: Repository<MediaFile>,
     private readonly processor: ImageProcessor,
     private readonly store: ImageStore,
+    private readonly clock: Clock,
   ) {}
 
   private cacheDigest(id: string, digest: string): void {
@@ -113,17 +123,22 @@ export class MediaService {
   async purgeFiles(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     for (const id of ids) this.digests.delete(id);
-    await Promise.all(ids.map((id) => this.store.remove(id)));
+    for (const id of ids) {
+      try {
+        await this.store.remove(id);
+        await this.dataSource.query('DELETE FROM pending_uploads WHERE id = $1', [id]);
+      } catch {
+        this.logger.warn(`Sẽ thử dọn lại tệp ảnh ${id} qua tác vụ nền.`);
+      }
+    }
   }
 
   /** Xử lý ảnh trước khi ghi bất cứ thứ gì, để đăng ký không tạo tài khoản khi có ảnh lỗi (NT-ADM-01-1). */
-  async prepare(
-    files: UploadedFile[],
-  ): Promise<{ ok: { file: UploadedFile; image: ProcessedImage }[]; failed: FailedUpload[] }> {
+  async prepare(files: UploadedFile[]): Promise<{ ok: PreparedUpload[]; failed: FailedUpload[] }> {
     const results = await Promise.all(
       files.map(async (file) => {
         try {
-          return { file, image: await this.processor.process(file.buffer) };
+          return { id: randomUUID(), file, image: await this.processor.process(file.buffer) };
         } catch (error) {
           const reason =
             error instanceof ImageRejected ? error.message : 'Không xử lý được tệp ảnh này.';
@@ -131,10 +146,14 @@ export class MediaService {
         }
       }),
     );
+    const ok = results.flatMap((r) => (r.image ? [r] : []));
+    if (ok.length) {
+      await this.dataSource.query('INSERT INTO pending_uploads (id) SELECT unnest($1::uuid[])', [
+        ok.map(({ id }) => id),
+      ]);
+    }
     return {
-      ok: results.flatMap((r) =>
-        'image' in r && r.image ? [{ file: r.file, image: r.image }] : [],
-      ),
+      ok,
       failed: results.flatMap((r) => ('failed' in r && r.failed ? [r.failed] : [])),
     };
   }
@@ -143,7 +162,7 @@ export class MediaService {
   async attach(
     manager: EntityManager,
     owner: { type: string; id: string },
-    prepared: { file: UploadedFile; image: ProcessedImage }[],
+    prepared: PreparedUpload[],
     options: { visibility: MediaVisibility; uploaderId: string | null; alt?: string },
   ): Promise<MediaFile[]> {
     const repo = manager.getRepository(MediaFile);
@@ -154,8 +173,16 @@ export class MediaService {
       .getRawOne<{ max: number | null }>();
     let position = (last?.max ?? -1) + 1;
     const saved: MediaFile[] = [];
-    for (const { image } of prepared) {
-      const id = randomUUID();
+    for (const { image, id: stagedId } of prepared) {
+      const id = stagedId ?? randomUUID();
+      // Xóa dấu pending trong cùng giao dịch với metadata. Rollback giữ lại dấu để worker dọn.
+      if (stagedId) {
+        const [[pending]] = await manager.query(
+          'DELETE FROM pending_uploads WHERE id = $1 RETURNING id',
+          [id],
+        );
+        if (!pending) throw invalid({ files: ['Ảnh tải lên đã hết hạn. Vui lòng tải lại.'] });
+      }
       for (const variant of IMAGE_VARIANTS) await this.store.save(id, variant, image[variant]);
       this.cacheDigest(id, createHash('sha256').update(image.thumb).digest('hex'));
       saved.push(
@@ -256,12 +283,15 @@ export class MediaService {
     });
     await policy.afterChange?.(ownerId);
     return (
-      await this.files.find({ where: { ownerType, ownerId }, order: { position: 'ASC' } })
+      await transactionRepository(this.files).find({
+        where: { ownerType, ownerId },
+        order: { position: 'ASC' },
+      })
     ).map(toMediaView);
   }
 
   async updateAlt(user: AuthUser, id: string, alt: string): Promise<MediaView> {
-    const file = await this.files.findOneBy({ id });
+    const file = await transactionRepository(this.files).findOneBy({ id });
     if (!file) throw notFound('Không tìm thấy ảnh.');
     const policy = this.policy(file.ownerType);
     await policy.assertManage(user, file.ownerId);
@@ -277,7 +307,7 @@ export class MediaService {
   }
 
   async remove(user: AuthUser, id: string): Promise<void> {
-    const file = await this.files.findOneBy({ id });
+    const file = await transactionRepository(this.files).findOneBy({ id });
     if (!file) throw notFound('Không tìm thấy ảnh.');
     const policy = this.policy(file.ownerType);
     await policy.assertManage(user, file.ownerId);
@@ -288,6 +318,7 @@ export class MediaService {
       const count = await repo.countBy({ ownerType: file.ownerType, ownerId: file.ownerId });
       await policy.beforeRemove?.(file.ownerId, count - 1);
       await repo.delete({ id });
+      await this.queueRemoval(manager, [id]);
     });
     await this.purgeFiles([id]);
     await policy.afterChange?.(file.ownerId);
@@ -300,13 +331,89 @@ export class MediaService {
     if (existing.length === 0) return [];
     const ids = existing.map((f) => f.id);
     await repo.delete({ id: In(ids) });
+    await this.queueRemoval(manager, ids);
     return ids;
+  }
+
+  private async queueRemoval(manager: EntityManager, ids: string[]): Promise<void> {
+    await manager.query(
+      'INSERT INTO pending_uploads (id) SELECT unnest($1::uuid[]) ON CONFLICT (id) DO NOTHING',
+      [ids],
+    );
+  }
+
+  async collectGarbage(): Promise<void> {
+    const now = this.clock.now();
+    const before = new Date(now.getTime() - 24 * 60 * 60_000);
+    // Các loại owner đa hình không thể đặt FK trực tiếp. Chỉ dọn những loại đã biết.
+    const owners = [
+      ['artisan_profiles', ['artisan-avatar', 'artisan-garden', 'artisan-evidence']],
+      ['certificates', ['certificate']],
+      ['products', ['product']],
+      ['milestones', ['milestone']],
+      ['quotation_requests', ['quotation-request']],
+      ['news_posts', ['news']],
+      ['village_landmarks', ['village-landmark']],
+      ['reviews', ['review']],
+      ['retail_orders', ['retail-pod']],
+      ['disputes', ['retail-dispute-buyer', 'retail-dispute-farm']],
+      ['messages', ['message-image']],
+    ] as const;
+    await this.dataSource.transaction(async (manager) => {
+      for (const [table, types] of owners) {
+        await manager.query(
+          `
+          WITH removed AS (
+            DELETE FROM media_files m WHERE m."ownerType" = ANY($1)
+              AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.id = m."ownerId")
+            RETURNING id
+          )
+          INSERT INTO pending_uploads (id, "createdAt")
+            SELECT id, $2 FROM removed ON CONFLICT (id) DO NOTHING
+        `,
+          [types, before],
+        );
+      }
+    });
+    const candidates: string[] = [];
+    for await (const id of this.store.legacyCandidates?.(before) ?? []) candidates.push(id);
+    if (candidates.length) {
+      await this.dataSource.query(
+        `
+        INSERT INTO pending_uploads (id, "createdAt")
+        SELECT id, $2 FROM unnest($1::uuid[]) AS candidate(id)
+        WHERE NOT EXISTS (SELECT 1 FROM media_files m WHERE m.id = candidate.id)
+        ON CONFLICT (id) DO NOTHING
+      `,
+        [candidates, before],
+      );
+    }
+    for (;;) {
+      const count = await this.dataSource.transaction(async (manager) => {
+        const rows: { id: string }[] = await manager.query(
+          `
+          SELECT id FROM pending_uploads WHERE "createdAt" <= $1
+          ORDER BY "createdAt", id LIMIT 50 FOR UPDATE SKIP LOCKED
+        `,
+          [before],
+        );
+        for (const { id } of rows) {
+          if (!(await manager.existsBy(MediaFile, { id }))) {
+            await this.store.remove(id);
+            this.digests.delete(id);
+          }
+          await manager.query('DELETE FROM pending_uploads WHERE id = $1', [id]);
+        }
+        return rows.length;
+      });
+      if (count < 50) return;
+    }
   }
 
   async forOwners(ownerType: string, ownerIds: string[]): Promise<Map<string, MediaView[]>> {
     const result = new Map<string, MediaView[]>(ownerIds.map((id) => [id, []]));
     if (ownerIds.length === 0) return result;
-    const rows = await this.files.find({
+    const rows = await transactionRepository(this.files).find({
       where: { ownerType, ownerId: In(ownerIds) },
       order: { position: 'ASC', createdAt: 'ASC' },
     });
@@ -315,16 +422,17 @@ export class MediaService {
   }
 
   async countFor(ownerType: string, ownerId: string): Promise<number> {
-    return this.files.countBy({ ownerType, ownerId });
+    return transactionRepository(this.files).countBy({ ownerType, ownerId });
   }
 
   /** Mở ảnh để phục vụ: công khai thì ai cũng xem; riêng tư (minh chứng) phải qua chính sách (NT-ART-01-5). */
   async resolveForRead(id: string, user: AuthUser | undefined): Promise<MediaFile> {
-    const file = await this.files.findOneBy({ id });
+    const file = await transactionRepository(this.files).findOneBy({ id });
     if (!file) throw notFound('Không tìm thấy ảnh.');
-    if (file.visibility === 'private') {
-      const policy = this.policy(file.ownerType);
-      if (!user || !policy.assertView) throw notFound('Không tìm thấy ảnh.');
+    const policy = this.policies.get(file.ownerType);
+    if (file.visibility === 'private' || policy?.visibility === 'private') {
+      file.visibility = 'private';
+      if (!user || !policy?.assertView) throw notFound('Không tìm thấy ảnh.');
       try {
         await policy.assertView(user, file.ownerId);
       } catch {
@@ -349,7 +457,7 @@ export class MediaService {
   }
 
   async backfillMedium(): Promise<{ added: number; missing: number }> {
-    const files = await this.files.find({ select: { id: true } });
+    const files = await transactionRepository(this.files).find({ select: { id: true } });
     let added = 0;
     let missing = 0;
     for (let i = 0; i < files.length; i += 4) {

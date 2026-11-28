@@ -142,3 +142,14 @@ Danh sách lô của nhà vườn ([manage.tsx](../../apps/web/src/features/trac
 - **Lọc `status=public` & tham số thử lại QR ([traceability.dto.ts](../../apps/api/src/modules/traceability/traceability.dto.ts), [traceability.controller.ts](../../apps/api/src/modules/traceability/traceability.controller.ts), [traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts)):** `GET /api/my/batches` chấp nhận thêm `status=public` để trả đồng thời cả lô `published` lẫn `closed` của nhà vườn (dùng khi gắn lô vào phần việc đơn hàng). `QrPanel` khi tải lại tem lỗi dùng tham số cache-bust `&t=<attempt>` (DTO `QrQuery` cho phép `t?: string`) thay cho `&download=1` để ảnh vẫn hiển thị inline.
 - **Dọn tệp sau commit & tìm kiếm an toàn:** Xóa lô nháp hoặc xóa mốc nhật ký xóa tệp vật lý sau commit qua `MediaService.purgeFiles`; `listForAdmin` thoát ký tự `LIKE` qua `escapeLike`. Kiểm thử tại [catalog-traceability.test.mjs](../../tests/integration/catalog-traceability.test.mjs) và [review-fixes.spec.ts](../../tests/e2e/review-fixes.spec.ts).
 
+
+Tìm lô theo tên hoặc mã ở danh sách quản lý dùng hàm PostgreSQL chuẩn hóa dấu, gồm `đ/Đ`. Quan hệ lô → sản phẩm và nhật ký → lô có khóa ngoại. Xem [TraceabilityService](../../apps/api/src/modules/traceability/traceability.service.ts) và [kiến trúc Phase 0](../architecture.md#nền-tảng-thương-mại-phase-0).
+
+## Sổ cái tồn kho lô hoa theo thời gian thực (Phase 1, `FR-TRC-02`, `SC-03`)
+
+- Thực thể `Batch` bổ sung `harvestedQty`, `reservedQty` (`>= 0`), `deliveredQty` (`>= 0`) kèm ràng buộc `CHECK` trong PostgreSQL bảo đảm `reservedQty <= COALESCE(harvestedQty, expectedQty)` ([1795564000000-phase1-commercial.ts](../../apps/api/src/database/migrations/1795564000000-phase1-commercial.ts)).
+- Hàm thuần `batchCapacity` trong [batch-rules.ts](../../apps/api/src/modules/traceability/batch-rules.ts) (unit test tại [batch-capacity.spec.ts](../../apps/api/src/modules/traceability/batch-capacity.spec.ts)) tính `availableQty = COALESCE(harvestedQty, expectedQty) - reservedQty` và trả đồng nhất trên `/api/my/batches`, `/api/trace/:code` và danh sách lô công khai của gian hàng. Trang `/lo/:code` ([lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx)) hiển thị tồn khả dụng và điểm đánh giá nhà vườn.
+- Khi nhà vườn cập nhật `expectedQty` hoặc `harvestedQty` nhỏ hơn `reservedQty` hiện đang giữ cho đơn sỉ, [TraceabilityService](../../apps/api/src/modules/traceability/traceability.service.ts) khóa dòng lô và từ chối bằng `409 BATCH_CAPACITY_BELOW_RESERVED`. Cả `artisan` và `artisan_staff` đang hoạt động đều quản lý được lô của vườn.
+
+
+Lô có tồn khả dụng và sản phẩm có biến thể bán lẻ cùng đơn vị hiển thị **Đặt mua từ lứa hoa này**. API giỏ kiểm tra lô thuộc sản phẩm và giữ số lượng trên lô trong giao dịch thanh toán. [Luồng mua lẻ](retail.md)

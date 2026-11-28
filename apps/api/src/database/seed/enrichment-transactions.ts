@@ -1,3 +1,4 @@
+import { Order } from '../../modules/orders/order.entities.js';
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../common/clock.js';
@@ -98,6 +99,7 @@ export async function enrichTransactions(app: INestApplication, password: string
       .getRepository(Bid)
       .findOneByOrFail({ requestId: draft.id, artisanId: sellerProfile.id });
     const order = await orders.acceptBid(buyer, draft.id, bid.id, bid.version);
+    await database.getRepository(Order).update(order.id, { status: null, depositDueAt: null });
     if (phase === 3) continue;
     const allocation = order.allocations[0]!;
     await orders.startAllocation(seller, allocation.id);
@@ -106,17 +108,27 @@ export async function enrichTransactions(app: INestApplication, password: string
       allocation.id,
       'Đã kiểm tra quy cách cành và chuẩn bị khu phân loại; đây là tiến độ demo.',
     );
-    const batch = await database
-      .getRepository(Batch)
-      .findOneBy({ artisanId: sellerProfile.id, status: 'published' });
-    if (batch) await orders.linkBatches(seller, allocation.id, [batch.id]);
+    const publishedBatches = await database.getRepository(Batch).find({
+      where: { artisanId: sellerProfile.id, status: 'published' },
+      order: { createdAt: 'ASC' },
+    });
+    const deliveryQty = n === 11 ? quantity - 40 : quantity;
+    const batch = publishedBatches.find((item) => {
+      const cap = item.harvestedQty ?? item.expectedQty;
+      return cap !== null && cap - item.reservedQty >= deliveryQty;
+    });
+    if (batch) {
+      await orders.linkBatches(seller, allocation.id, {
+        items: [{ batchId: batch.id, allocatedQty: deliveryQty }],
+      });
+    }
     if (phase === 4) continue;
     await orders.deliver(seller, allocation.id, {
       deliveredOn: today,
-      deliveredQty: n === 11 ? quantity - 40 : quantity,
+      deliveredQty: deliveryQty,
       shortfallReason:
         n === 11 ? 'Loại bỏ 40 cành xây xước khi phân loại; tình huống giao thiếu minh họa.' : null,
     });
-    if (n === 5) await orders.confirmReceived(buyer, allocation.id);
+    await orders.confirmReceived(buyer, allocation.id);
   }
 }

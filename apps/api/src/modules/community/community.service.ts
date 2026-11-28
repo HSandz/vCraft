@@ -48,7 +48,9 @@ export class CommunityService {
   ): SelectQueryBuilder<NewsPost> {
     qb.where("n.status = 'published'");
     const internalAllowed =
-      user && (user.role === 'admin' || (user.role === 'artisan' && user.status === 'active'));
+      user &&
+      (user.role === 'admin' ||
+        ((user.role === 'artisan' || user.role === 'artisan_staff') && user.status === 'active'));
     if (!internalAllowed) qb.andWhere("n.scope = 'public'");
     return qb;
   }
@@ -147,8 +149,8 @@ export class CommunityService {
     if (query.status) qb.andWhere('n.status = :status', { status: query.status });
     if (query.category) qb.andWhere('n.category = :category', { category: query.category });
     if (query.q) {
-      qb.andWhere("LOWER(n.title) LIKE :q ESCAPE '\\'", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      qb.andWhere("vbloom_search(n.title) LIKE vbloom_search(:q) ESCAPE '\\'", {
+        q: `%${escapeLike(query.q)}%`,
       });
     }
     const [rows, total] = await qb

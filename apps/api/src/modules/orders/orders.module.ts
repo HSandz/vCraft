@@ -1,11 +1,17 @@
+import { SelfSplitService } from './self-split.service.js';
+import { LogisticsModule } from '../logistics/logistics.module.js';
+import { SupplyPlanService } from './supply-plan.service.js';
+import { PaymentsModule } from '../payments/payments.module.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from '../auth/account.entity.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { FarmStaff } from '../artisans/farm-staff.entity.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { QuotationsModule } from '../quotations/quotations.module.js';
+import { ReviewsModule } from '../reviews/reviews.module.js';
 import {
   Allocation,
   AllocationBatch,
@@ -33,6 +39,9 @@ import {
 @Module({
   imports: [
     QuotationsModule,
+    PaymentsModule,
+    LogisticsModule,
+    ReviewsModule,
     TypeOrmModule.forFeature([
       QuotationRequest,
       Bid,
@@ -45,13 +54,20 @@ import {
       OrderComplaint,
       ReallocationProposal,
       ArtisanProfile,
+      FarmStaff,
       Account,
       FlowerCategory,
       Batch,
       Product,
     ]),
   ],
-  providers: [OrdersService, ComplaintsService, ReallocationsService],
+  providers: [
+    SelfSplitService,
+    SupplyPlanService,
+    OrdersService,
+    ComplaintsService,
+    ReallocationsService,
+  ],
   controllers: [
     BuyerOrdersController,
     OrdersController,
@@ -62,6 +78,6 @@ import {
     ReallocationResponseController,
     ArtisanReallocationsController,
   ],
-  exports: [OrdersService],
+  exports: [OrdersService, ReallocationsService],
 })
 export class OrdersModule {}

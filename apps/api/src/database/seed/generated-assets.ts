@@ -25,7 +25,10 @@ export interface GeneratedAsset {
     | 'scene'
     | 'hands'
     | 'still'
-    | 'brand';
+    | 'brand'
+    | 'sample'
+    | 'review'
+    | 'storefront';
   set?: 'seed' | 'brand';
   category: number | null;
   variant: number | null;

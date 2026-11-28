@@ -1,5 +1,24 @@
 import { apiFetch } from '../../lib/api';
 import type { Category, Media, Page, Visit } from '../../lib/types';
+
+export interface WholesaleTier {
+  minQty: number;
+  unitPrice: number;
+}
+
+export interface ProductVariant {
+  id: string;
+  sku: string;
+  label: string;
+  unit: string;
+  bundleSize: number | null;
+  wholesalePrice: number | null;
+  retailPrice: number | null;
+  stockQty: number;
+  isActive: boolean;
+  position: number;
+}
+
 export interface Product {
   id: string;
   slug: string;
@@ -8,8 +27,30 @@ export interface Product {
   unit: string;
   referencePrice: number;
   priceUpdatedAt: string;
+  featured?: boolean;
+  wholesaleEnabled?: boolean;
+  retailEnabled?: boolean;
+  retailPrice?: number | null;
+  isSampleBox?: boolean;
+  totalSold?: number;
+  variantCount?: number;
   cover: Media | null;
-  artisan: { slug: string; name: string; address?: string; visit?: Visit };
+  artisan: {
+    slug: string;
+    name: string;
+    address?: string;
+    visit?: Visit;
+    averageRating?: number;
+    reviewCount?: number;
+    metrics?: {
+      averageRating: number;
+      reviewCount: number;
+      completedOrdersCount: number;
+      totalUnitsSold: number;
+      onTimeDeliveryRate: number | null;
+      medianResponseMinutes: number | null;
+    };
+  };
   category: { slug: string; name: string } | null;
 }
 export interface CatalogProduct extends Product {
@@ -20,6 +61,8 @@ export interface ProductDetail extends CatalogProduct {
   bundleSize: number | null;
   specNote: string | null;
   minWholesaleQty: number | null;
+  wholesaleTiers?: WholesaleTier[];
+  variants?: ProductVariant[];
   images: Media[];
   batches: { code: string; name: string; status: string; startDate: string }[];
 }
@@ -67,6 +110,11 @@ const filters = {
   'phan-loai': 'category',
   'nha-vuon': 'artisan',
   dang: 'form',
+  kenh: 'channel',
+  'danh-gia': 'minRating',
+  'con-hang': 'inStockOnly',
+  thang: 'month',
+  'thu-hoach': 'harvest',
   'sap-xep': 'sort',
   trang: 'page',
 };
@@ -83,3 +131,30 @@ export const getProducts = (params: URLSearchParams, signal: AbortSignal) =>
   apiFetch<Page<CatalogProduct>>(`/api/products?${apiParams(params)}`, { signal });
 export const getProduct = (slug: string, signal: AbortSignal) =>
   apiFetch<ProductDetail>(`/api/products/${encodeURIComponent(slug)}`, { signal });
+
+export interface VariantPayload {
+  sku: string;
+  label: string;
+  unit: string;
+  bundleSize: number | null;
+  wholesalePrice: number | null;
+  retailPrice: number | null;
+  stockQty: number;
+  isActive: boolean;
+  position: number;
+}
+
+export const createProductVariant = (productId: string, body: VariantPayload) =>
+  apiFetch<ProductVariant>(`/api/my/products/${productId}/variants`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const updateProductVariant = (productId: string, variantId: string, body: VariantPayload) =>
+  apiFetch<ProductVariant>(`/api/my/products/${productId}/variants/${variantId}`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+
+export const deleteProductVariant = (productId: string, variantId: string) =>
+  apiFetch<void>(`/api/my/products/${productId}/variants/${variantId}`, { method: 'DELETE' });

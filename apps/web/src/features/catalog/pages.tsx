@@ -1,3 +1,4 @@
+import { AddToCart } from '../retail/add-to-cart';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Fragment, useState, type KeyboardEvent } from 'react';
@@ -14,7 +15,7 @@ import {
   Photo,
   VisitBadge,
 } from '../../components/ui';
-import { unitName } from '../../lib/format';
+import { money, unitName } from '../../lib/format';
 import { getCategories, getProducts, getProduct, type ProductDetail } from './api';
 import { useSession } from '../auth/api';
 import { formatProductSeason } from './season';
@@ -32,9 +33,19 @@ export function CatalogPage() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const stills =
     categories.data?.filter((category) => hasBrandImage(`${category.slug}-still`)) ?? [];
-  const filtered = ['tim', 'phan-loai', 'loai', 'nha-vuon', 'dang', 'sap-xep'].some((key) =>
-    Boolean(params.get(key)),
-  );
+  const filtered = [
+    'tim',
+    'phan-loai',
+    'loai',
+    'nha-vuon',
+    'dang',
+    'kenh',
+    'danh-gia',
+    'con-hang',
+    'thang',
+    'thu-hoach',
+    'sap-xep',
+  ].some((key) => Boolean(params.get(key)));
   return (
     <>
       <title>Danh mục hoa · vBloom</title>
@@ -101,11 +112,18 @@ export function ProductPage() {
 }
 function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
+    () => p.variants?.[0]?.id ?? null,
+  );
   const [params, setParams] = useSearchParams();
   const role = useSession().data?.user?.role;
   const canQuote = !role || role === 'buyer';
   const requested = params.get('lo');
   const batchCode = p.batches.find((b) => b.code === requested)?.code ?? p.batches[0]?.code;
+  const activeVariant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
+  const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
+  const displayedUnit = activeVariant?.unit ?? p.unit;
+  const displayedRetailPrice = activeVariant?.retailPrice ?? p.retailPrice;
   function selectBatch(code: string) {
     if (batchCode === code) return;
     const next = new URLSearchParams(params);
@@ -171,14 +189,82 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
           )}
         </div>
         <div className={styles.detailInfo}>
-          <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
+          <Link to={`/nha-vuon/${p.artisan.slug}`}>
+            {p.artisan.name}
+            {p.artisan.metrics && p.artisan.metrics.reviewCount > 0
+              ? ` · ★ ${p.artisan.metrics.averageRating.toFixed(1)} (${p.artisan.metrics.reviewCount})`
+              : ''}
+          </Link>
           <h1>{keepUnits(p.name)}</h1>
+          {(p.isSampleBox || p.retailEnabled || p.wholesaleEnabled !== false) && (
+            <div className={styles.cardMeta}>
+              {p.wholesaleEnabled !== false && <span className={styles.channelTag}>Bán sỉ</span>}
+              {p.retailEnabled && displayedRetailPrice && (
+                <span className={styles.channelTag}>
+                  Bán lẻ: {money(displayedRetailPrice)} / {unitName[displayedUnit] ?? displayedUnit}
+                </span>
+              )}
+              {p.isSampleBox && <span className={styles.channelTag}>Có hộp mẫu thử</span>}
+            </div>
+          )}
           <p>{p.description}</p>
-          <PriceTag price={p.referencePrice} unit={unitName[p.unit]} updatedAt={p.priceUpdatedAt} />
+          <PriceTag
+            price={displayedPrice}
+            unit={unitName[displayedUnit] ?? displayedUnit}
+            updatedAt={p.priceUpdatedAt}
+          />
+          {p.variants && p.variants.length > 0 && (
+            <div>
+              <h2>Phân loại &amp; quy cách</h2>
+              <div className={styles.variantGrid} role="group" aria-label="Chọn quy cách sản phẩm">
+                {p.variants.map((variant) => (
+                  <button
+                    key={variant.id}
+                    type="button"
+                    className={styles.variantBtn}
+                    aria-pressed={activeVariant?.id === variant.id}
+                    onClick={() => setSelectedVariantId(variant.id)}
+                  >
+                    <strong>{variant.label}</strong>
+                    <span>
+                      SKU {variant.sku} · {money(variant.wholesalePrice ?? p.referencePrice)} /{' '}
+                      {unitName[variant.unit] ?? variant.unit}
+                    </span>
+                    <small>Còn {variant.stockQty.toLocaleString('vi-VN')}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {p.wholesaleTiers && p.wholesaleTiers.length > 0 && (
+            <div>
+              <h2>Bảng giá sỉ theo bậc số lượng</h2>
+              <table className={styles.tierTable}>
+                <thead>
+                  <tr>
+                    <th>Số lượng từ</th>
+                    <th>Đơn giá tham khảo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.wholesaleTiers.map((tier) => (
+                    <tr key={tier.minQty}>
+                      <td>
+                        {tier.minQty.toLocaleString('vi-VN')} {unitName[p.unit] ?? p.unit}
+                      </td>
+                      <td>{money(tier.unitPrice)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <dl>
             <dt>Quy cách</dt>
             <dd>
-              {p.bundleSize ? `${p.bundleSize} cành / bó. ` : ''}
+              {(activeVariant?.bundleSize ?? p.bundleSize)
+                ? `${activeVariant?.bundleSize ?? p.bundleSize} cành / bó. `
+                : ''}
               {p.specNote || 'Liên hệ nhà vườn khi yêu cầu báo giá.'}
             </dd>
             <dt>Đặt sỉ tối thiểu</dt>
@@ -203,6 +289,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               Gặp nhà vườn
             </ActionLink>
           </div>
+          <AddToCart product={p} />
           <p className={styles.notice}>
             Giá thực tế được nhà vườn xác nhận trong chào giá theo số lượng và ngày giao bạn cần.
           </p>

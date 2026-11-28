@@ -64,3 +64,36 @@ Lát 3 thiết kế lại: trang chủ và trang lô có bố cục chữ ký, n
 ## Rà giao diện lát 7
 
 Ảnh và báo cáo Lighthouse mobile vòng sửa 7 trên bản production là bằng chứng lịch sử tại `/tmp/vbloom-redesign/slice-7/`. Vòng 6 chụp 49 URL ở năm khổ và chạy Lighthouse accessibility 100 trên trang chủ, danh mục, lô cùng một trang mỗi vai trò; taste gate heuristic trên trang chủ còn 48 FAIL được ghi ở [kế hoạch vòng 6](frontend-workspaces.md#9-kết-quả-vòng-6). Không xem các ảnh cũ là bằng chứng cho màn hình quản lý mới.
+
+## Phạm vi thương mại Phase 0
+
+Các thay đổi nền tảng và phạm vi kiểm thử hiện có được liên kết tại [kiến trúc Phase 0](architecture.md#nền-tảng-thương-mại-phase-0) và [hướng dẫn kiểm tra](development.md#chạy-và-kiểm-tra-phase-0). RFQ tiếp tục dùng một dòng theo luồng v1.1.
+
+## Phạm vi thương mại Phase 1
+
+Theo [đặc tả thương mại](srs-commercial.md), đợt triển khai này hoàn thành các điểm rà soát Phase 0 (cơ chế savepoint an toàn với cập nhật phụ trong [idempotency.ts](../apps/api/src/modules/operations/idempotency.ts), nới ngưỡng đăng nhập theo IP vẫn giữ khóa theo tài khoản, ảnh tham chiếu cho vườn đã từ chối không lộ bản nháp, và `Clock` trong `MediaService.collectGarbage`) cùng bốn nhóm nghiệp vụ Phase 1:
+
+- **Sổ năng lực lô (`FR-TRC-02`, `BR-TRC-01`, `SC-03`):** khóa bi quan theo thứ tự `id ASC`, kiểm tra giữ chỗ nguyên tử (`409 INSUFFICIENT_BATCH_CAPACITY`), chặn giảm sản lượng dưới mức đã giữ và cộng sản lượng đã giao (`deliveredQty`).
+- **Biến thể và danh mục hai kênh (`FR-CAT-01..03`):** CRUD biến thể ở `/api/my/products/:id/variants`, bậc giá sỉ, nhãn bán lẻ/hộp mẫu, lọc `kenh` / `danh-gia` / `con-hang` và sắp xếp `best_selling` / `top_rated` trên `/hoa` và `/hoa/:slug`.
+- **Đánh giá xác minh & chỉ số uy tín (`FR-REV-01..04`, `FR-FARM-02`, `SC-01`):** chỉ khách mua sở hữu phần phân bổ đã giao (trong cửa sổ 14 ngày) mới được đánh giá 1 lần kèm tối đa 5 ảnh; nhà vườn phản hồi tối đa 1 lần; BQL ẩn/khôi phục kèm lý do và cập nhật tự động `farm_metrics`.
+- **Gian hàng thương mại, hậu kiểm & nhân viên vườn (`FR-FARM-03..04`, `FR-AUTH-07`, `SM-01`, `SC-02`):** nâng cấp `/nha-vuon/:slug` (huy hiệu, chỉ số uy tín, hoa nổi bật), hàng đợi `FarmChangeRequest` khi sửa tên/địa chỉ/tọa độ/ngân hàng sau duyệt, tách Bank KYC khỏi API công khai và quản lý tối đa 10 `artisan_staff` kèm thu hồi phiên tức thì.
+
+Bằng chứng kiểm thử Phase 1 tập trung tại [commercial-phase1.test.mjs](../tests/integration/commercial-phase1.test.mjs), [commercial-phase1.spec.ts](../tests/e2e/commercial-phase1.spec.ts) và kết quả chạy tại [development](development.md#chạy-và-kiểm-tra-phase-1). Giới hạn còn lại: chưa kiểm thiết bị di động thật và chưa triển khai luồng thanh toán trực tuyến Phase 2.
+
+## Phase 2 thương mại
+
+| Nhóm | Bằng chứng |
+| --- | --- |
+| FR-FARM-03, FR-REV-01, FR-AUTH-07 | URL bộ lọc, chặn ảnh đánh giá theo trạng thái/hạn và thu hồi phiên nhân viên. [Ca tích hợp Phase 1](../tests/integration/commercial-phase1.test.mjs). |
+| SC-06, SC-07, SC-08, SC-10 | Tiền cọc và phần còn lại, chứng từ, giữ và giải ngân, PoD hai chuyến, bảng kê ba vườn, hòa giải và xác nhận theo hạn. [Ca tích hợp](../tests/integration/commercial-phase2.test.mjs), [Playwright](../tests/e2e/commercial-phase2.spec.ts). |
+| FR-AUTH-05, BR-CON-04, BR-DATA-02 | TOTP theo RFC, mã email, RBAC tài chính, đối soát lặp và trigger append-only. [Kiểm thử quy tắc](../apps/api/src/modules/payments/commercial-rules.spec.ts). |
+
+Tích hợp chuyển tiền thực qua ngân hàng, hồ sơ hóa đơn điện tử với cơ quan thuế và theo dõi vận đơn của nhà vận chuyển cần kết nối dịch vụ tương ứng.
+
+## Phạm vi thương mại Phase 3
+
+| Kịch bản | Bằng chứng trong repo | Giới hạn |
+| --- | --- | --- |
+| `SC-04` | Kiểm thử Phase 3 thực hiện gộp giỏ hai vườn, thanh toán sandbox, bàn giao, hết hạn giữ tồn, xác nhận và đổi hộp mẫu thành yêu cầu sỉ. | Phí giao hàng cố định. Chưa tích hợp khuyến mãi, đối soát COD và năng lực giao theo vùng. |
+| `SC-05` | Kiểm thử Phase 3 gửi yêu cầu nhiều dòng, ảnh riêng tư, thương lượng giá và tự chia thành phần việc, chứng từ. | Còn phần điều phối lại theo từng dòng và các thao tác ghi số lượng bàn giao hỗn hợp. |
+| `SC-10` | Kiểm thử Phase 3 gửi lặp cùng khóa, thử mua đồng thời một biến thể chỉ còn một sản phẩm, kiểm tra cách ly hội thoại, ảnh và SSE. | Kiểm tra trên môi trường cục bộ. |

@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { test } from './fixtures';
+import { expect } from '@playwright/test';
 
 test('menu mobile: bàn phím, Escape và chuyển trang giữ focus native', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

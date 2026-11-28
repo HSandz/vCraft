@@ -1,8 +1,9 @@
+import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
+import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { chooseSuggestion } from './combobox';
 import { confirmAction } from './confirm';
 
@@ -61,7 +62,7 @@ async function api<T = unknown>(
   const response = await page.request.fetch(path, {
     method,
     data,
-    headers: { 'X-vCraft-Request': '1' },
+    headers: { 'X-vCraft-Request': '1', 'Idempotency-Key': randomUUID() },
   });
   const text = await response.text();
   expect(response.ok(), `${method} ${path} → ${response.status()} ${text}`).toBeTruthy();
@@ -167,6 +168,7 @@ async function buildOrder(buyer: Page, admin: Page, growers: [Page, Page, Page])
     `/api/quotation-requests/${request.id}/accept-plan`,
     { planId: sent.id, planVersion: sent.version, confirmPartial: false },
   );
+  await markHistoricalOrder(order.id);
   return { request, orderId: order.id };
 }
 
@@ -324,6 +326,7 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
         `/api/quotation-requests/${request.id}/accept-bid`,
         { bidId: sentDetail.bids[0]!.id, bidVersion: sentDetail.bids[0]!.version },
       );
+      await markHistoricalOrder(order.id);
       const content = `Hoa giao đến bị dập nhiều, nhiều cành gãy nụ (${unique()}).`;
 
       await buyer.goto(`/don-hang/${order.id}`);

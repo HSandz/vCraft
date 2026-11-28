@@ -293,7 +293,7 @@ export function buildNavBadges(
       'danger',
       `${lateCount} đơn trễ hạn`,
     );
-  } else if (role === 'artisan') {
+  } else if (role === 'artisan' || role === 'artisan_staff') {
     const failed = Boolean(sources.artisanWork?.isError);
     const work = sources.artisanWork?.data;
     const bids = work?.awaitingBid.total ?? 0;
@@ -302,7 +302,7 @@ export function buildNavBadges(
     putBadge('/quan-ly/yeu-cau-nhan-duoc', failed, bids, 'accent', `${bids} mục cần xử lý`);
     putBadge('/quan-ly/phan-viec', failed, parts, 'accent', `${parts} mục cần xử lý`);
     putBadge('/quan-ly/lo', failed, drafts, 'accent', `${drafts} mục cần xử lý`);
-  } else if (role === 'admin') {
+  } else if (role === 'admin' || role === 'super_admin') {
     const pendingArtisans = sources.adminArtisans?.data?.total ?? 0;
     const coord = sources.adminCoord?.data?.total ?? 0;
     const late = sources.adminLate?.data?.total ?? 0;
@@ -560,16 +560,25 @@ export function useWorkspaceNavBadges(user?: User | null): {
 } {
   const userId = user?.id;
   const role = user?.role;
-  const activeArtisan = role === 'artisan' && user?.status === 'active';
+  const activeArtisan =
+    (role === 'artisan' || role === 'artisan_staff') && user?.status === 'active';
 
   const notif = useNotifications(userId);
   const buyerTurn = useQuery(buyerTurnQueryOptions(userId, role === 'buyer'));
   const buyerLate = useQuery(buyerLateOrdersQueryOptions(userId, role === 'buyer'));
   const artisanWork = useQuery(artisanWorkQueryOptions(userId, activeArtisan));
-  const adminArtisans = useQuery(adminPendingArtisansQueryOptions(userId, role === 'admin'));
-  const adminCoord = useQuery(adminCoordinationQueryOptions(userId, role === 'admin'));
-  const adminLate = useQuery(adminLateOrdersQueryOptions(userId, role === 'admin'));
-  const adminComplaints = useQuery(adminOpenComplaintsQueryOptions(userId, role === 'admin'));
+  const adminArtisans = useQuery(
+    adminPendingArtisansQueryOptions(userId, role === 'admin' || role === 'super_admin'),
+  );
+  const adminCoord = useQuery(
+    adminCoordinationQueryOptions(userId, role === 'admin' || role === 'super_admin'),
+  );
+  const adminLate = useQuery(
+    adminLateOrdersQueryOptions(userId, role === 'admin' || role === 'super_admin'),
+  );
+  const adminComplaints = useQuery(
+    adminOpenComplaintsQueryOptions(userId, role === 'admin' || role === 'super_admin'),
+  );
 
   return {
     byRoute: buildNavBadges(role, {
@@ -602,7 +611,8 @@ export function useBuyerWorkOverview(user?: User | null) {
 /** Dữ liệu "Việc cần làm" và 4 thẻ tóm tắt của nhà vườn, dùng chung một query `/api/my/work`. */
 export function useArtisanWorkOverview(user?: User | null) {
   const userId = user?.id;
-  const enabled = user?.role === 'artisan' && user?.status === 'active';
+  const enabled =
+    (user?.role === 'artisan' || user?.role === 'artisan_staff') && user?.status === 'active';
   const query = useQuery(artisanWorkQueryOptions(userId, enabled));
   return {
     query,
@@ -613,7 +623,7 @@ export function useArtisanWorkOverview(user?: User | null) {
 /** Thẻ tóm tắt và hàng chờ lâu nhất của BQL, dùng chung query cache với huy hiệu điều hướng. */
 export function useAdminWorkOverview(user?: User | null) {
   const userId = user?.id;
-  const enabled = user?.role === 'admin';
+  const enabled = user?.role === 'admin' || user?.role === 'super_admin';
   const artisans = useQuery(adminPendingArtisansQueryOptions(userId, enabled));
   const coordination = useQuery(adminCoordinationQueryOptions(userId, enabled));
   const lateOrders = useQuery(adminLateOrdersQueryOptions(userId, enabled));

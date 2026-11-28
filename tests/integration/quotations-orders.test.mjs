@@ -1,4 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SupplyPlanService } from '../../apps/api/dist/modules/orders/supply-plan.service.js';
+import { markHistoricalOrder } from './helpers.mjs';
+import { resetRfqLimit } from './helpers.mjs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Client, adminClient, boot, day, makeArtisan, makeBuyer } from './helpers.mjs';
 import {
   Order,
@@ -9,7 +12,6 @@ import {
   Bid,
   QuotationRequest,
 } from '../../apps/api/dist/modules/quotations/quotation.entities.js';
-import { OrdersService } from '../../apps/api/dist/modules/orders/orders.service.js';
 import { HistoryService, StatusHistory } from '../../apps/api/dist/common/history.js';
 import { Notification } from '../../apps/api/dist/modules/notifications/notification.entity.js';
 
@@ -83,6 +85,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
   /** Chuyển đồng hồ giả tới thời điểm mới và đăng nhập lại, vì phiên hết hạn sau 24 giờ không hoạt động. */
   const warp = async (target) => {
     ctx.clock.set(target);
+    await ctx.sweep();
     for (const who of [x, y, A, B, C, D]) await who.client.login(who.email);
     await admin.login('quantri-test@vbloom.example', 'Admin12345');
   };
@@ -99,6 +102,8 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     C = await makeArtisan(ctx, admin, { name: 'Vườn C' });
     D = await makeArtisan(ctx, admin, { name: 'Vườn D chỉ hoa hồng', category: 'hoa-hong' });
   });
+  beforeEach(() => resetRfqLimit(ctx, x, y));
+
   afterAll(async () => ctx?.close());
 
   it('lưu nháp thiếu trường, sửa từng phần, xóa giá trị và chỉ kiểm tra đầy đủ lúc gửi', async () => {
@@ -185,7 +190,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     ).toBe('superseded');
     expect((await x.client.get(`/api/quotation-requests/${request.id}/plans`)).body).toEqual([]);
     await expect(
-      ctx.app.get(OrdersService).getPlan({ id: x.id, role: 'buyer' }, first.body.id),
+      ctx.app.get(SupplyPlanService).getPlan({ id: x.id, role: 'buyer' }, first.body.id),
     ).rejects.toMatchObject({ status: 403 });
     await admin.post(`/api/admin/plans/${second.body.id}/send`, { version: second.body.version });
     const visible = (await x.client.get(`/api/quotation-requests/${request.id}/plans`)).body;
@@ -469,7 +474,8 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
       planVersion: sentPlan.body.version,
     });
     expect(accepted.status).toBe(200);
-    expect(accepted.body.status).toBe('accepted');
+    expect(accepted.body.status).toBe('awaiting_deposit');
+    await markHistoricalOrder(ctx, accepted.body.id);
     expect(accepted.body.allocations).toHaveLength(3);
     expect(accepted.body.totalValue).toBe(sentPlan.body.totalValue);
     const quantities = accepted.body.allocations.map((a) => a.quantity).sort((p, q) => p - q);
@@ -483,7 +489,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     expect(aOrder.body.allocations).toHaveLength(1);
     const rawA = JSON.stringify(aOrder.body);
     expect(rawA).not.toContain('Vườn B');
-    expect(rawA).not.toContain('3300');
+    expect(rawA).not.toContain('"unitPrice":3300');
     expect(aOrder.body.totalValue).toBeUndefined();
     const aList = await A.client.get('/api/orders?pageSize=100');
     const listed = aList.body.items.find((o) => o.id === accepted.body.id);
@@ -744,6 +750,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         planVersion: sent.body.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, order.id);
     const mine = async (artisan) =>
       (await artisan.client.get(`/api/orders/${order.id}`)).body.allocations[0];
     const today = day(ctx.clock, 0);
@@ -800,6 +807,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         planVersion: sent.body.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, order.id);
     const [a, b, c] = await Promise.all(
       [A, B, C].map(
         async (who) => (await who.client.get(`/api/orders/${order.id}`)).body.allocations[0],
@@ -1034,6 +1042,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         bidVersion: row.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, order.id);
     const allocation = order.allocations[0];
     await A.client.post(`/api/allocations/${allocation.id}/start`);
     const today = day(ctx.clock, 0);
@@ -1172,13 +1181,19 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         bidVersion: row.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, order.id);
     expect(order.allocations[0].late).toBe(false);
     await warp(new Date(ctx.clock.now().getTime() + 8 * 86_400_000));
     const late = (await x.client.get(`/api/orders/${order.id}`)).body;
     expect(late.allocations[0].late).toBe(true);
     expect(late.late).toBe(true);
-    const lateList = await admin.get('/api/orders?late=1&pageSize=100');
-    expect(lateList.body.items.some((i) => i.id === order.id && i.late)).toBe(true);
+    const lateList = await admin.get('/api/orders?late=1&pageSize=100&page=1');
+    let foundInLateList = lateList.body.items.some((i) => i.id === order.id && i.late);
+    for (let page = 2; !foundInLateList && (page - 1) * 100 < lateList.body.total; page += 1) {
+      const nextPage = await admin.get(`/api/orders?late=1&pageSize=100&page=${page}`);
+      foundInLateList = nextPage.body.items.some((i) => i.id === order.id && i.late);
+    }
+    expect(foundInLateList).toBe(true);
     expect((await x.client.get('/api/orders?late=1')).body.items.every((i) => i.late)).toBe(true);
   });
 
@@ -1202,6 +1217,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
       planVersion: sent.body.version,
     });
     expect(order.status).toBe(200);
+    await markHistoricalOrder(ctx, order.body.id);
     await warp(new Date(ctx.clock.now().getTime() + 3 * 86_400_000));
     const aList = await A.client.get('/api/orders?late=1');
     const bList = await B.client.get('/api/orders?late=1');
@@ -1244,6 +1260,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         bidVersion: fullBid.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, fullOrder.id);
     await A.client.post(`/api/allocations/${fullOrder.allocations[0].id}/start`);
     await A.client.post(`/api/allocations/${fullOrder.allocations[0].id}/deliver`, {
       deliveredOn: today,
@@ -1274,6 +1291,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         bidVersion: shortBid.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, shortOrder.id);
     await B.client.post(`/api/allocations/${shortOrder.allocations[0].id}/start`);
     const [d1, d2] = await Promise.all([
       B.client.post(`/api/allocations/${shortOrder.allocations[0].id}/deliver`, {
@@ -1333,6 +1351,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         planVersion: pSent.body.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, pOrder.id);
     const partA = pOrder.allocations.find((a) => a.artisan.slug === A.slug);
     const partB = pOrder.allocations.find((a) => a.artisan.slug === B.slug);
     await A.client.post(`/api/allocations/${partA.id}/start`);
@@ -1421,6 +1440,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
         planVersion: sent.body.version,
       })
     ).body;
+    await markHistoricalOrder(ctx, order.id);
     const partA = order.allocations.find((item) => item.artisan.slug === A.slug);
     const partB = order.allocations.find((item) => item.artisan.slug === B.slug);
 

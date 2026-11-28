@@ -62,6 +62,12 @@ export class PlanLine {
   @Column({ type: 'uuid' })
   bidId!: string;
 
+  @Column({ type: 'uuid', nullable: true })
+  rfqLineItemId!: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  bidVersion!: number | null;
+
   @Column({ type: 'uuid' })
   artisanId!: string;
 
@@ -94,11 +100,39 @@ export class Order {
   @Column({ type: 'bigint', transformer: vndBigInt })
   totalValue!: number;
 
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  status!:
+    | 'awaiting_deposit'
+    | 'in_production'
+    | 'delivered'
+    | 'disputed'
+    | 'completed'
+    | 'cancelled'
+    | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  depositDueAt!: Date | null;
+
+  @Column({ type: 'int', default: 3000 })
+  depositBps!: number;
+
+  @Column({ type: 'int', default: 300 })
+  commissionBps!: number;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt!: Date;
 }
 
-export type AllocationStatus = 'pending' | 'in_production' | 'delivered' | 'cancelled';
+export type AllocationStatus =
+  | 'pending'
+  | 'in_production'
+  | 'packed'
+  | 'in_transit'
+  | 'delivered'
+  | 'confirmed'
+  | 'disputed'
+  | 'reallocated'
+  | 'cancelled';
 
 @Entity('allocations')
 export class Allocation {
@@ -147,6 +181,33 @@ export class Allocation {
   @Column({ type: 'timestamp', nullable: true })
   receivedAt!: Date | null;
 
+  @Column({ type: 'bigint', nullable: true })
+  valuationVnd!: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  contractSnapshot!: {
+    farmName: string;
+    productName: string | null;
+    bundleSize: number | null;
+    unit: string | null;
+    lines?: {
+      rfqLineItemId: string;
+      title: string;
+      productId: string | null;
+      variantId: string | null;
+      unit: string;
+      quantity: number;
+      unitPriceVnd: string;
+      batchId: string | null;
+    }[];
+  } | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  deliveredAt!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  inspectionEndsAt!: Date | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt!: Date;
 
@@ -170,7 +231,7 @@ export class AllocationNote {
   createdAt!: Date;
 }
 
-/** Lô hoa dùng để giao một phần phân bổ (QT-PB-16). */
+/** Lô hoa dùng để giao một phần phân bổ (QT-PB-16) kèm số lượng giữ chỗ. */
 @Entity('allocation_batches')
 export class AllocationBatch {
   @PrimaryColumn({ type: 'uuid' })
@@ -178,4 +239,7 @@ export class AllocationBatch {
 
   @PrimaryColumn({ type: 'uuid' })
   batchId!: string;
+
+  @Column({ type: 'int', default: 0 })
+  allocatedQty!: number;
 }

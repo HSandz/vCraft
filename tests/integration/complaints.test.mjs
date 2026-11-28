@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Client, adminClient, boot, makeArtisan, makeBuyer, makeOrder } from './helpers.mjs';
+import {
+  Client,
+  adminClient,
+  boot,
+  makeArtisan,
+  makeBuyer,
+  makeHistoricalOrder,
+} from './helpers.mjs';
 import { Allocation } from '../../apps/api/dist/modules/orders/order.entities.js';
 import { QuotationRequest } from '../../apps/api/dist/modules/quotations/quotation.entities.js';
 import { OrderComplaint } from '../../apps/api/dist/modules/orders/complaint.entity.js';
@@ -43,7 +50,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
   afterAll(async () => ctx?.close());
 
   const build = async () => {
-    const made = await makeOrder(ctx, {
+    const made = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,
@@ -162,7 +169,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
   });
 
   it('hai yêu cầu gửi đồng thời cho cùng một phần: đúng một phản ánh được tạo', async () => {
-    const made = await makeOrder(ctx, {
+    const made = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,
@@ -273,7 +280,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
   });
 
   it('hai phiên BQL đóng cùng một phản ánh: một thành công, một 409', async () => {
-    const made = await makeOrder(ctx, {
+    const made = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,
@@ -304,7 +311,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
   });
 
   it('đơn đã giao vẫn phản ánh được và Delivered không bị chặn; đơn hoặc phần đã hủy thì 409', async () => {
-    const made = await makeOrder(ctx, {
+    const made = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,
@@ -339,7 +346,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
     expect((await orderOf(x.client, made.order.id)).status).toBe('delivered');
     expect((await complain(x, pb.id, 'Phản ánh sau khi đơn đã giao đủ hàng.')).status).toBe(201);
     // Đơn đã hủy: không gửi được.
-    const cancelled = await makeOrder(ctx, {
+    const cancelled = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,
@@ -359,7 +366,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('COMPLAINT_NOT_ALLOWED');
     // Phần đã hủy trong đơn còn hiệu lực.
-    const partial = await makeOrder(ctx, {
+    const partial = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,

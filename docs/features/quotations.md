@@ -74,7 +74,7 @@ Chạy `npm run test` và `npm run test:integration` theo [hướng dẫn phát 
 
 ## Hạn chế và phần tiếp theo
 
-KB-03 và KB-04 đã đi qua UI giữa khách mua, nhà vườn và BQL; kiểm đồng thời còn được bao phủ bởi bộ integration, không có E2E riêng cho TC-08. HTTPS và môi trường triển khai chưa được kiểm trong lượt local. Gia hạn hạn nhận chào giá (QT-BG-20) đã làm ở vòng 9, xem mục dưới; quét hết hạn chạy khi truy cập, không có tác vụ nền. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
+KB-03 và KB-04 đã đi qua UI giữa khách mua, nhà vườn và BQL; kiểm đồng thời còn được bao phủ bởi bộ integration, không có E2E riêng cho TC-08. HTTPS và môi trường triển khai chưa được kiểm trong lượt local. Gia hạn hạn nhận chào giá (QT-BG-20) đã làm ở vòng 9, xem mục dưới; Phase 0 chuyển quét hết hạn sang tác vụ nền định kỳ. Nháp có cột nullable; ràng buộc CSDL buộc dữ liệu đầy đủ khi `sentAt` có giá trị. Migration hoàn tác từ chối nếu còn nháp thiếu trường để tránh mất dữ liệu.
 
 ## Dữ liệu demo bổ sung
 
@@ -117,3 +117,24 @@ Các danh sách yêu cầu của khách mua ([buyer.tsx](../../apps/web/src/feat
 - **Lập phương án điều phối BQL ([admin.tsx](../../apps/web/src/features/quotations/admin.tsx)):** Các ô số lượng chưa gán (`0`) dùng tên trường `unused.<bidId>` thay vì `lines.-1.quantity` và khi tổng bằng `0` hoặc vượt yêu cầu, form chuyển tiêu điểm về `input[type="number"]` đầu tiên.
 - **Liên kết thông báo theo vai trò, dọn tệp và tìm kiếm ([request-locker.ts](../../apps/api/src/modules/quotations/request-locker.ts), [quotations.service.ts](../../apps/api/src/modules/quotations/quotations.service.ts)):** `RequestLocker.end` tách thông báo `request.cancelled` / `request.unfulfilled` với `link: /yeu-cau-bao-gia/:id` cho khách mua và `/quan-ly/yeu-cau-nhan-duoc/:id` cho nhà vườn. Xóa bản nháp dọn tệp ảnh sau commit qua `purgeFiles`; tìm kiếm thoát ký tự `LIKE` qua `escapeLike`. Kiểm thử trong [quotations-orders.test.mjs](../../tests/integration/quotations-orders.test.mjs) và [review-fixes.spec.ts](../../tests/e2e/review-fixes.spec.ts).
 
+
+## Đơn vị, ảnh và gửi lệnh trong Phase 0
+
+Từ chi tiết sản phẩm, **Yêu cầu báo giá** điền sẵn một trong sáu đơn vị `canh`, `bo`, `chau`, `lang`, `cay` và `hop`. Ô chọn nhà vườn nhận dữ liệu tìm không dấu từ API gợi ý. Ảnh tham khảo chỉ mở được với khách sở hữu, nhà vườn đang hoạt động có lời mời chưa từ chối và BQL. Xem [chính sách ảnh](media.md).
+
+Frontend gắn UUID v4 vào `Idempotency-Key` khi gửi RFQ, nộp chào giá, chấp nhận chào giá/phương án, xác nhận nhận hàng hoặc chấp nhận điều phối lại. API yêu cầu header với các lệnh chấp nhận và xác nhận. Gửi RFQ và nộp chào giá hỗ trợ header cho các trình gọi cũ. Lặp cùng khóa và nội dung trả lại phản hồi thành công trong 24 giờ. Cùng khóa khác nội dung trả 409 `IDEMPOTENCY_KEY_REUSED`. Quota gửi RFQ là 10 lần/giờ/khách mua. Phát lại một phản hồi đã lưu không tính thêm quota.
+
+## Cập nhật Phase 0 & Phase 1
+
+- **Quyền xem ảnh RFQ của nhà vườn đã từ chối (`QT-BG-12`):** Chính sách đọc ảnh `quotation-request` trong [QuotationsService](../../apps/api/src/modules/quotations/quotations.service.ts) giữ quyền xem ảnh mẫu khi nhà vườn được mời xem lại yêu cầu dù đã chọn từ chối lời mời (`declinedAt IS NOT NULL`), nhưng vẫn chặn khi yêu cầu còn ở trạng thái `draft`.
+- **Nhân viên vườn & thời gian phản hồi:** Nhân viên vườn (`artisan_staff`) được mời xử lý báo giá cho nhà vườn mình qua `resolveFarmProfile`. Khi nộp chào giá (`submitBid`), hệ thống tính lại `medianResponseMinutes` trên `farm_metrics` ([reviews](reviews.md)).
+
+## Yêu cầu nhiều dòng và thương lượng trong Phase 3
+
+Khách thêm đến 20 dòng hoa trong bản nháp và chọn khung giờ nhận. Cả sáu đơn vị đều được dùng theo [đặc tả thương mại](../srs-commercial.md#55-b2b-wholesale-multi-line-rfq--bidding-rfq). Với yêu cầu gửi chung, hệ thống mời các nhà vườn đủ điều kiện theo phân loại của từng dòng. Khách có thể gửi chỉ định từ một đến năm vườn. Mỗi vườn báo giá các dòng có thể đáp ứng và chỉ đọc giá của chính mình. Yêu cầu nhận tối đa mười ảnh tham khảo riêng tư.
+
+[Chuyển đổi dữ liệu RFQ](../../apps/api/src/database/migrations/1795736900000-commercial-rfq-lines.ts) tạo dòng cho yêu cầu và báo giá cũ đủ trường. Các trường tóm tắt tiếp tục phục vụ API một dòng và danh sách hiện có. Các dòng mới giữ phân loại, số lượng, biến thể tham chiếu nếu có và quy cách. Bên mua có thể đề nghị sửa giá theo dòng hoặc ngày giao một lần trong hạn. Khi vườn chấp nhận, phiên bản chào giá tăng. Cả hai thao tác lưu lịch sử và gửi thông báo.
+
+Trong **Tự chia đơn cho các nhà vườn**, khách nhập số lượng theo từng dòng và vườn. Thiếu hàng ở bất kỳ dòng nào cần khách xác nhận rõ. Yêu cầu `POST /api/quotation-requests/:id/accept-split` cần khóa chống lặp và kiểm tra lại phiên bản chào giá trong giao dịch tạo đơn. Xem [xử lý phần việc](orders.md) và [hộp thư theo yêu cầu](messaging.md).
+
+Khách có thể nhờ BQL điều phối yêu cầu gửi chung. BQL nhập số lượng từng dòng theo nhà vườn và gửi phương án có phiên bản chào giá. Nếu thiếu một dòng, khách xác nhận chấp nhận thiếu trước khi tạo đơn. Việc chấp nhận vẫn dùng khóa yêu cầu và cơ chế giữ lô chung với tự chia.

@@ -190,7 +190,7 @@ def image_plan():
     ]
     for key, title, detail in scenes:
         add(f"scene-{key}", title, "scene", detail)
-    return result + redesign_plan() + news_plan()
+    return result + redesign_plan() + news_plan() + commercial_phase1_plan()
 
 
 STYLE_V2 = (
@@ -330,4 +330,95 @@ def news_plan():
         "A gloved hand holding a handful of dark crumbly soil above a freshly prepared bed with a "
         "small hand trowel beside, close view, no faces, no packaging.")
     assert len(result) == 16
+    return result
+
+
+def commercial_phase1_plan():
+    """18 ảnh thương mại Phase 1 (hộp mẫu, bó bán lẻ, ảnh đánh giá thực tế, ảnh bìa gian hàng)."""
+    result = []
+
+    def add(key, title, role, light, detail, category=None):
+        result.append(dict(
+            id=key, title=title, role=role, category=category, variant=None, stage=None,
+            size="1536x1024", set="seed",
+            prompt=STYLE_V2 + LIGHTING[light] + detail +
+            " Output a horizontal 3:2 landscape photograph, 1536 by 1024 pixels, not widescreen 16:9."))
+
+    # 6 Wholesale Sample Boxes & Retail Bouquets
+    add("sample-box-cuc", "Hộp mẫu cúc Tây Tựu nhiều giống", "sample", "mist",
+        "An open unprinted brown kraft cardboard sample box on a clean wooden farm table, neatly packed "
+        "with three distinct varieties of freshly cut spray chrysanthemums (yellow, white, and pink) "
+        "tied with natural twine, damp cotton stem wraps visible, no printed text or logos.", category=0)
+    add("sample-box-hong", "Hộp mẫu hoa hồng sỉ đóng thùng", "sample", "mist",
+        "An open plain kraft wholesale sample box containing neatly graded red, peach-cream, and soft "
+        "pink long-stem garden roses wrapped in breathable tissue paper on a wooden sorting bench, "
+        "fresh morning dew on petals, no printed labels.", category=1)
+    add("sample-box-ly", "Hộp mẫu hoa ly cắt cành chọn nụ", "sample", "mist",
+        "An open sturdy plain corrugated flower sample crate holding tall Oriental lily stems with closed "
+        "and half-open pink Sorbonne and white Siberia buds in protective mesh sleeves, wood shavings "
+        "and twine, realistic wholesale packing, no text.", category=2)
+    add("sample-box-mixed", "Hộp mẫu tổng hợp 4 loài hoa làng nghề", "sample", "mist",
+        "An open unprinted kraft trial box showcasing small sample bunches of yellow spray chrysanthemums, "
+        "pink lisianthus, red gerbera daisies, and white baby's breath arranged side by side on a wooden "
+        "farm table, natural daylight, no branding.", category=10)
+    add("retail-bouquet-cattuong", "Bó cát tường bán lẻ giấy kraft", "sample", "mist",
+        "A finished retail hand-tied bouquet of blush pink and white double lisianthus wrapped neatly in "
+        "folded plain kraft paper with a natural linen ribbon resting on a wooden bench, soft morning "
+        "light, clean natural styling without printed tags.", category=5)
+    add("retail-bouquet-hoami", "Bó cúc họa mi bán lẻ đầu mùa", "sample", "mist",
+        "A lush round retail bouquet of fresh small white daisies with bright yellow centers wrapped in "
+        "creamy unbleached craft paper and twine on a rustic wooden stool beside a flower bed, gentle "
+        "sunlight, no logos or text.", category=7)
+
+    # 8 Verified Buyer Review Photos
+    add("review-crate-cuc", "Ảnh nhận hàng thùng cúc pha lê tươi", "review", "mist",
+        "Customer-perspective photo looking down into a freshly opened cardboard wholesale shipping crate "
+        "packed tight with crisp yellow crystal chrysanthemums wrapped in kraft sleeves at a florist "
+        "shop floor, fresh green leaves, realistic indoor morning light, no text.", category=0)
+    add("review-buckets-hong", "Ảnh nhận hàng hoa hồng cắm xô dưỡng ẩm", "review", "mist",
+        "Three clean plastic florist buckets filled with freshly unpacked red and peach roses hydrating "
+        "in clear water on a tiled flower shop corner, stems neatly trimmed, natural daylight from a "
+        "doorway, realistic customer check-in photo, no text.", category=1)
+    add("review-event-ly", "Ảnh hoa ly trang trí sảnh sự kiện", "review", "dusk",
+        "Two tall ceramic floor vases arranged with blooming pink Oriental lilies and white Siberia lilies "
+        "in a warm bright hotel lobby reception corner, crisp petals and healthy dark green leaves, "
+        "natural interior lighting, no people or signs.", category=2)
+    add("review-shop-dongtien", "Ảnh bó đồng tiền tại tiệm hoa", "review", "mist",
+        "Freshly delivered bunches of red, orange, and yellow gerbera daisies arranged in rows of dark "
+        "buckets inside a clean neighborhood flower shop, bright healthy petals, realistic candid view, "
+        "no price signs or text.", category=3)
+    add("review-unpack-cattuong", "Ảnh mở hộp cát tường kép còn đọng sương", "review", "mist",
+        "Unpacked bunches of pale green and blush pink double lisianthus resting on a clean florist "
+        "preparation table beside opened kraft wrapping paper and pruning shears, fresh crisp blooms, "
+        "no text or labels.", category=5)
+    add("review-vase-hoami", "Ảnh cúc họa mi cắm bình gốm tại quán", "review", "mist",
+        "A handmade stoneware vase overflowing with fresh white daisies and yellow centers on a sunlit "
+        "wooden cafe table by a window, authentic customer review snapshot, soft natural shadows, no text.", category=7)
+    add("review-wedding-arch", "Ảnh cổng hoa hồng và cát tường tiệc cưới", "review", "dusk",
+        "A fresh outdoor garden ceremony floral arch decorated generously with peach roses, white double "
+        "lisianthus, and airy white gypsophila on a green lawn in late afternoon warm light, no people, "
+        "no text.", category=1)
+    add("review-morning-delivery", "Ảnh giao bó hoa sáng sớm tại cửa hàng", "review", "mist",
+        "Neatly stacked kraft-wrapped flower bundles of yellow chrysanthemums and pink snapdragons on a "
+        "clean concrete porch at a flower shop entrance in early morning light, crisp stems, no vehicle "
+        "plates or signs.", category=6)
+
+    # 4 Distinct Storefront Hero / Garden Photos
+    add("storefront-cuc-dawn", "Vườn cúc bình minh hàng luống thẳng tắp", "storefront", "mist",
+        "Expansive orderly rows of golden yellow and white disbud chrysanthemums in full bloom inside a "
+        "bright bamboo-and-mesh Tay Tuu flower garden at sunrise, misty flat horizon, narrow dry footpath, "
+        "no people, no text.", category=0)
+    add("storefront-hong-greenhouse", "Nhà lưới hoa hồng cổ và hồng đỏ", "storefront", "mist",
+        "Inside a tidy airy flower greenhouse with raised beds of blooming crimson and heritage pink roses, "
+        "bamboo trellises and drip irrigation lines, soft morning light filtering through white mesh, "
+        "no people.", category=1)
+    add("storefront-ly-mist", "Luống hoa ly dưới giàn che sương sớm", "storefront", "mist",
+        "Long healthy rows of Oriental lily plants with heavy pink and white buds supported by green nylon "
+        "trellis netting under a high translucent roof at dawn, quiet Tay Tuu farm view, no people.", category=2)
+    add("storefront-mixed-terrace", "Khu vườn trồng nhiều loài hoa cắt cành", "storefront", "dusk",
+        "Warm golden afternoon sunlight across adjacent flower beds of orange gerberas, red dahlias, "
+        "and purple stock flowers separated by neat earthen walkways and a small brick tool shed, "
+        "flat countryside, no people.", category=3)
+
+    assert len(result) == 18
     return result

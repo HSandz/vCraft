@@ -61,6 +61,16 @@ export class ArtisanProfile {
   @Column({ type: 'timestamp', nullable: true })
   reviewedAt!: Date | null;
 
+  // --- tài khoản ngân hàng nhận thanh toán (riêng tư, KYC) ---
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  bankCode!: string | null;
+
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  bankAccountNumber!: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  bankAccountHolder!: string | null;
+
   // --- phần công khai ---
   @Column({ type: 'text', nullable: true })
   story!: string | null;

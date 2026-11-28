@@ -107,7 +107,7 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 | `POSTGRES_E2E_PORT` | Container E2E riêng, cổng mặc định 5435 |
 | `DATABASE_URL` | Kết nối ứng dụng và CLI migration tới CSDL phát triển |
 | `TEST_DATABASE_URL` | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu (QT-TK-08); bỏ trống `SMTP_HOST` thì tính năng tắt. Xem [cấu hình email](#cau-hinh-email) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu và xác minh email; bỏ trống `SMTP_HOST` thì không gửi thư. Xem [cấu hình email](#cau-hinh-email) |
 | `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` | Cổng SMTP (mặc định 1025) và giao diện/API (8025) của Mailpit trong Compose |
 | `TRUST_PROXY_HOPS` | Số lớp proxy tin cậy phía trước API, để giới hạn tần suất theo IP lấy đúng địa chỉ khách; mặc định 0 |
 | `E2E_DATABASE_URL` | CSDL riêng của E2E (Playwright); tùy chọn, mặc định `…@127.0.0.1:5435/vcraft_e2e`. Bắt buộc là máy cục bộ, tên kết thúc `_e2e`, khác `DATABASE_URL` và `TEST_DATABASE_URL` |
@@ -454,3 +454,67 @@ Chạy riêng `npm run db:seed -- --backfill-media` sau khi cập nhật backend
 ### HTML production của trang chủ
 
 `npm run build` xuất HTML trang chủ với hai lựa chọn preload phù hợp nguồn ảnh dọc và ngang từ metadata. API production đọc bản này khi phục vụ `/` và dùng HTML chung cho các route còn lại. `GET /api/home` vẫn dùng hợp đồng dữ liệu cũ. Các kiểm tra lượt tải và ảnh chụp nằm trong [vòng sửa 3](frontend-redesign-fixes.md#vòng-sửa-3-18112026).
+
+## Chạy và kiểm tra Phase 0
+
+1. Chạy `npm run db:migrate` trước khi khởi động API mới. Tài khoản hiện hữu và dữ liệu demo có dấu đã xác minh. CSDL cần cài được `unaccent`. Khi thiếu quyền cài `pg_trgm`, tìm không dấu chạy bằng hàm chuẩn hóa và quét truy vấn.
+2. Khi phát triển xác minh email, bật Mailpit cục bộ bằng `docker compose up -d mailpit`, đặt `SMTP_HOST=127.0.0.1`, `SMTP_PORT=1025`, `SMTP_SECURE=false`, `SMTP_FROM` và `PUBLIC_BASE_URL` trỏ tới frontend đang chạy. Mở hộp thư ở `http://127.0.0.1:8025`. Khi thiếu `SMTP_HOST`, đăng ký và đăng nhập vẫn hoạt động, tài khoản mới vẫn chờ xác minh và thao tác gửi lại báo 503. Có thể dùng tài khoản demo đã xác minh để đi luồng báo giá trong môi trường này.
+3. Đặt `TRUST_PROXY_HOPS` theo số lớp proxy tin cậy thực tế. Quota IP lấy từ `req.ip`. Kiểm thử dùng IP nguồn riêng hoặc cố định theo ca trên CSDL cục bộ, trong khi các yêu cầu vẫn qua guard thật.
+4. Kiểm qua `npm run check`, `npm run test:e2e` và `python scripts/check_repository.py`. Bộ [PostgreSQL Phase 0](../tests/integration/commercial-foundation.test.mjs) kiểm đồng thời, khóa ngoại, quyền ảnh, hạn xác minh, quota, worker và dữ liệu hồ sơ. Bộ [Playwright Phase 0](../tests/e2e/commercial-foundation.spec.ts) chạy qua Mailpit và mở bằng Chromium ở ba kích thước.
+
+Lượt kiểm tra Phase 0 trên CSDL cục bộ đã qua 106 ca unit và 150 ca PostgreSQL integration, gồm đảo và chạy lại migration. Playwright qua 243 ca, bỏ qua 48 ca theo cấu hình project và có 0 lỗi. Chạy Playwright sau khi `npm run check` kết thúc vì cả hai lệnh ghi cùng thư mục build mà máy chủ E2E đang phục vụ.
+
+## Chạy và kiểm tra Phase 1
+
+1. Chạy `npm run db:migrate` trước khi khởi động API để áp dụng [migration Phase 1](../apps/api/src/database/migrations/1795564000000-phase1-commercial.ts): sổ năng lực lô (`harvestedQty`, `reservedQty`, `deliveredQty`, `allocatedQty` kèm `CHECK`), biến thể và kênh bán sỉ/lẻ/hộp mẫu (`product_variants` và cột mở rộng trên `products`), bảng `reviews` / `farm_metrics`, hàng đợi `farm_change_requests`, thông tin Bank KYC riêng tư trên `artisan_profiles` và bảng nhân viên vườn `farm_staff_members`.
+2. Bộ ảnh minh họa AI Sunburst nay có **209 ảnh** (`19` ảnh nhận diện/tĩnh vật + `190` ảnh dữ liệu, bổ sung `18` ảnh Phase 1 gồm hero gian hàng, hộp mẫu, bó bán lẻ và ảnh đánh giá thực tế). [seedCommercialPhase1](../apps/api/src/database/seed/commercial-phase1.ts) tự động nạp sản phẩm nổi bật, biến thể, bậc giá sỉ, đánh giá đã xác minh và đồng bộ `farm_metrics` trong chuỗi `--demo` / `--enrich-demo` một cách idempotent.
+3. Kết quả kiểm tra Phase 1 quan sát trực tiếp trên máy cục bộ:
+   - `npm run check`: qua `lint` (`0` cảnh báo), `format:check`, `typecheck`, **114 ca unit / 31 file**, **155 ca PostgreSQL integration / 20 file** (gồm [commercial-phase1.test.mjs](../tests/integration/commercial-phase1.test.mjs) và kiểm tra giữ nguyên UUID ảnh khi chạy lại `enrichDemo`), và production build của cả hai workspace.
+   - `npm run test:e2e`: chạy tuần tự sau `npm run check` trên `vcraft_e2e` qua **252 ca**, bỏ qua **48 ca** theo cấu hình project/viewport, **0 thất bại** (gồm [commercial-phase1.spec.ts](../tests/e2e/commercial-phase1.spec.ts) cho `SC-01`–`SC-03` ở Chromium desktop, tablet và mobile).
+   - `python3 scripts/verify_demo_images.py`, `python3 -m unittest discover -s scripts/tests -v` và `python3 scripts/check_repository.py`: kiểm tra toàn bộ **209/209** ảnh, 14 test Python và quy tắc tài liệu repo.
+
+<a id="thanh-toan-phase-2"></a>
+
+## Chạy và kiểm tra Phase 2
+
+Chạy migration trước khi nạp demo. Đặt `PAYMENT_SANDBOX=true` cho máy phát triển để mô phỏng VietQR, VNPay và MoMo. Sinh `TWO_FACTOR_KEY` bằng `openssl rand -base64 32` và giữ trong cấu hình riêng của môi trường. Khóa này dùng để đọc TOTP và PIN đang hoạt động. Playwright tự dùng khóa riêng trên máy chủ và CSDL E2E. SMTP cục bộ dùng Mailpit cho mã email 2FA.
+
+| Cấu hình | Mục đích |
+| --- | --- |
+| `WHOLESALE_DEPOSIT_PERCENT` | Mặc định 30. Đặt 100 để áp dụng trả toàn bộ cho đơn mới. |
+| `VIETQR_BANK_BIN`, `VIETQR_BANK_ACCOUNT`, `VIETQR_WEBHOOK_SECRET` | Tài khoản thụ hưởng và khóa HMAC của nguồn đối soát. |
+| `VNPAY_CHECKOUT_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | Cổng merchant VNPay. Đăng ký IPN tại `/api/payments/ipn/vnpay`. |
+| `MOMO_CHECKOUT_URL`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | API tạo phiên MoMo và khóa kiểm tra IPN. |
+| `VNPAY_WEBHOOK_SECRET`, `MOMO_WEBHOOK_SECRET` | Khóa riêng nếu dùng nguồn đối soát chuẩn hóa thay IPN gốc. |
+
+`npm run db:seed:demo` tạo các đơn minh họa chờ cọc, đang sản xuất, đã giao, đã quyết toán và đang khiếu nại. Tên bắt đầu bằng **Minh họa ·**. Trong CSDL demo có bảng kê xe lạnh, ảnh bàn giao riêng tư, ví, yêu cầu rút đang chờ và chứng từ tải được.
+
+| Vai trò demo | Email |
+| --- | --- |
+| Kiểm duyệt | `moderator@demo.vbloom.example` |
+| Điều phối | `coordinator@demo.vbloom.example` |
+| Tài chính | `finance-admin@demo.vbloom.example` |
+| Quản trị hệ thống | `super-admin@demo.vbloom.example` |
+| Người giao | `shipper@demo.vbloom.example` |
+
+Mật khẩu mặc định trên máy cục bộ là `Demo12345`. Bản demo trực tuyến dùng `DEMO_SEED_PASSWORD` theo quy định seed ở trên. Tài chính và quản trị hệ thống thiết lập TOTP bằng mật khẩu demo tại **Tài khoản** trước khi thử duyệt chi. Khách mua số 1 có đơn chờ cọc, đang kiểm nhận, đã hoàn tất và có khiếu nại. Khách mua số 2 có đơn xe lạnh liên kết ba nhà vườn.
+
+- `npm run test:integration -- tests/integration/commercial-phase2.test.mjs` chạy ký quỹ, phân quyền, ảnh, quyết toán và tác vụ nền trên CSDL kiểm thử.
+- `npm run test:e2e -- tests/e2e/commercial-phase2.spec.ts` chạy trình duyệt tại 360 và 1.280 px với CSDL demo riêng.
+
+### Kết quả kiểm tra Phase 2
+
+- `npm run lint`, `npm run format:check` và `npm run typecheck` đạt. `npm test` qua 119 ca trong 33 file.
+- `npm run test:integration` qua 161 ca trong 21 file trên PostgreSQL kiểm thử riêng.
+- `npm run test:e2e` qua 254 ca, với 48 ca bỏ qua theo cấu hình project. Hai ca thương mại Phase 2 chạy ở 360 px và 1.280 px, kiểm tra cả chiều rộng trang, tải PDF, bàn giao, rút tiền và hòa giải.
+- `python scripts/verify_demo_images.py` xác minh 209 ảnh. `python scripts/check_repository.py` đạt kiểm tra cấu trúc và liên kết.
+
+## Chạy và kiểm tra Phase 3
+
+Chạy `npm run db:migrate` trước khi khởi động API. Seed demo đầy đủ thêm yêu cầu cúc cắt cành và cây giống, chào giá hai vườn, hội thoại đi kèm, một hộp mẫu hoàn tất và một đơn đang chuẩn bị. Dùng khách mua `khachmua1@demo.vbloom.example` để mở hộp mẫu và thử điền trước yêu cầu sỉ, sau đó xem **Hộp thư** hoặc **Tổng quan mua hàng**. Bản build API dùng phông Be Vietnam Pro trong `apps/api/assets/fonts` để tạo PDF.
+
+- `npm run test:integration -- tests/integration/commercial-phase3.test.mjs` chạy luồng với PostgreSQL kiểm thử.
+- `npm run test:e2e -- tests/e2e/commercial-phase3.spec.ts` kiểm tra giao diện ở 360 và 1.280 px.
+- Sandbox thanh toán phát sự kiện đối soát test. Triển khai thực tế cần biến cấu hình cổng tương ứng và proxy hỗ trợ SSE. Xem [bán lẻ](features/retail.md), [hộp thư](features/messaging.md) và [thanh toán](features/payments.md).
+
+Các ca đảo migration và kiểm tra thu hẹp cột định giá dựng CSDL tạm dưới cùng máy chủ PostgreSQL kiểm thử. Dữ liệu bán lẻ và bút toán của ca nghiệp vụ được giữ riêng khỏi ca đảo migration. Ca hạ schema chạy trên CSDL tách riêng để kiểm chứng migration đảo được khi không có dữ liệu vượt phạm vi schema cũ.

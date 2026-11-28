@@ -1,3 +1,5 @@
+import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
+import { outerWriteManager, writeManager } from '../operations/idempotency.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -47,6 +49,13 @@ export class RequestLocker {
     requestId: string,
     command: (manager: EntityManager, request: QuotationRequest) => Promise<T>,
   ): Promise<T> {
+    const active = writeManager();
+    if (active) {
+      const settleManager = outerWriteManager() ?? active;
+      const request = await this.lock(settleManager, requestId);
+      await this.settle(settleManager, request);
+      return active.transaction((manager) => command(manager, request));
+    }
     await this.settleOne(requestId);
     return this.dataSource.transaction(async (manager) => {
       const request = await this.lock(manager, requestId);
@@ -73,8 +82,7 @@ export class RequestLocker {
   }
 
   /**
-   * Quét các yêu cầu đang mở thực sự có chuyển tiếp đã đến hạn; gọi trước khi đọc danh sách để
-   * trạng thái luôn đúng (QT-BG-15, KT-08). Rút hết theo lô `SWEEP_BATCH_SIZE` trong phạm vi gọi
+   * Worker quét các yêu cầu đang mở có chuyển tiếp đã đến hạn (QT-BG-15, KT-08). Rút hết theo lô `SWEEP_BATCH_SIZE` trong phạm vi gọi
    * và bỏ qua yêu cầu đã đóng nhận nhưng vẫn còn chào giá hợp lệ.
    */
   async sweep(scope?: SweepScope): Promise<void> {
@@ -140,19 +148,27 @@ export class RequestLocker {
       const lines = await manager.getRepository(PlanLine).findBy({ planId: plan.id });
       const stale = lines.some((l) => {
         const bid = bids.find((b) => b.id === l.bidId);
-        return !bid || bid.status !== 'submitted';
+        return (
+          !bid ||
+          bid.status !== 'submitted' ||
+          (l.bidVersion != null && l.bidVersion !== bid.version)
+        );
       });
       if (!stale) continue;
       plan.status = 'expired';
       plan.version += 1;
       await manager.getRepository(SupplyPlan).save(plan);
       if (plan.sentAt) {
-        await this.notifications.notifyAdmins(manager, {
-          type: 'plan.expired',
-          title: `Phương án của yêu cầu ${request.code} đã hết hiệu lực`,
-          body: 'Một chào giá trong phương án không còn hiệu lực. Hãy lập phương án mới.',
-          link: `/quan-tri/dieu-phoi/${request.id}`,
-        });
+        await this.notifications.notifyAdmins(
+          manager,
+          {
+            type: 'plan.expired',
+            title: `Phương án của yêu cầu ${request.code} đã hết hiệu lực`,
+            body: 'Một chào giá trong phương án không còn hiệu lực. Hãy lập phương án mới.',
+            link: `/quan-tri/dieu-phoi/${request.id}`,
+          },
+          COORDINATOR_ROLES,
+        );
       }
     }
   }

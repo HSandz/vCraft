@@ -140,7 +140,7 @@ Mẫu thiết kế sẽ thực sự có trong code, để giải thích ở tiê
 
 ## 4. Quy ước kỹ thuật
 
-Đây là thiết kế đã chốt và **đã được triển khai** ở KT-01…KT-13; mỗi trang tính năng ghi endpoint, schema và cách kiểm tra thực tế. Các điều chỉnh khi triển khai (không đổi stack) được ghi ở [nhật ký quyết định](#nhat-ky): đường dẫn ảnh, cách tổ chức CSS Modules, không dùng khóa ngoại, CSP và nguồn dữ liệu demo.
+Đây là thiết kế đã chốt và **đã được triển khai** ở KT-01…KT-13; mỗi trang tính năng ghi endpoint, schema và cách kiểm tra thực tế. Các điều chỉnh khi triển khai (không đổi stack) được ghi ở [nhật ký quyết định](#nhat-ky): đường dẫn ảnh, CSS Modules, CSP và nguồn dữ liệu demo. [Phase 0](#nền-tảng-thương-mại-phase-0) bổ sung khóa ngoại cho các bảng lõi.
 
 ### KT-01. Một địa chỉ gốc, hai ứng dụng
 
@@ -204,7 +204,7 @@ Kiểm thử đồng thời gửi hai yêu cầu HTTP song song vào API chạy 
 
 Những thứ suy ra được từ đồng hồ thì không lưu: giai đoạn nhận chào giá, chào giá hết hiệu lực, nhãn Trễ hạn, trạng thái tham quan của vườn. Chúng được tính bằng hàm thuần từ các mốc thời gian đã lưu và thời điểm hiện tại; đồng hồ được tiêm vào để kiểm thử đặt được thời gian.
 
-Chuyển tiếp do hệ thống thực hiện khi đến hạn (yêu cầu sang Không thành, phương án Hết hiệu lực) được ghi lại ở lần truy cập kế tiếp: mỗi lần đọc chi tiết hoặc ghi vào một yêu cầu, dưới khóa, hệ thống áp các chuyển tiếp đã đến hạn trước khi xử lý. Danh sách hiển thị trạng thái đúng bằng cùng hàm tính đó. Nhờ vậy QT-BG-15 đúng mà không phụ thuộc tác vụ nền; một tác vụ quét định kỳ là mức Nên.
+Worker đánh giá chuyển tiếp đã đến hạn dưới khóa yêu cầu gốc. Danh sách và chi tiết đọc trạng thái đã ghi. Lệnh ghi tiếp tục kiểm hạn dưới khóa để bảo đảm đúng tại thời điểm thao tác.
 
 ### KT-09. Ngày giờ
 
@@ -461,3 +461,31 @@ Những chỗ **đã độc lập**: toàn bộ truy cập dữ liệu thông th
 5. Kiểm tra bộ chuyển kiểu: `decimal` và `date` đọc về đúng kiểu; thời điểm `timestamp` vẫn là UTC.
 6. Chạy bộ integration trên hệ đích bằng `TEST_DATABASE_URL` mới (các ca khóa, 409 và đồng thời là phần dễ lộ khác biệt nhất), rồi bộ E2E với `E2E_DATABASE_URL` tương ứng; đổi `compose.yaml` và CI sang image của hệ đích.
 7. Chuyển dữ liệu hiện có (xuất/nhập, đối chiếu số dòng) là việc vận hành riêng, không nằm trong mã.
+
+## Nền tảng thương mại Phase 0
+
+- [Migration toàn vẹn](../apps/api/src/database/migrations/1795391200000-commercial-integrity.ts) xác thực khóa ngoại trên 19 bảng lõi. Quan hệ đơn, phần phân bổ và lô dùng `RESTRICT`. Phiên, mã đặt lại và các hàng chỉ có ý nghĩa khi còn cha có thể dùng `CASCADE`. Hai liên kết tra cứu tùy chọn tới sản phẩm tham chiếu và nháp gốc dùng `SET NULL` để giữ hành vi xóa của v1.1. Migration dọn phiên, mã đặt lại và thông báo mồ côi. Nếu còn mồ côi ở dữ liệu nghiệp vụ bắt buộc, PostgreSQL từ chối migration để có thể đối soát dữ liệu trước khi thử lại.
+- `vbloom_search(text)` chuẩn hóa NFC, bỏ dấu bằng `unaccent`, chuẩn hóa `đ/Đ` và chuyển về chữ thường. API giữ tìm kiếm theo chuỗi con. Nếu cài được `pg_trgm`, PostgreSQL có chỉ mục GIN trên tên sản phẩm, loại hoa, nhà vườn và tiêu đề tin.
+- [BackgroundJobs](../apps/api/src/modules/operations/background.module.ts) lấy advisory lock theo giao dịch trên PostgreSQL rồi chạy quét hạn yêu cầu và điều phối lại mỗi 5 giây. Việc dọn phiên, mã, quota, khóa idempotency và ảnh chạy tối đa một lần mỗi phút trên tiến trình giữ khóa. Giao dịch của mỗi yêu cầu vẫn khóa bản ghi gốc để xử lý các lệnh đến sát hạn.
+- [Interceptor idempotency](../apps/api/src/modules/operations/idempotency.ts) tuần tự hóa theo tài khoản, phương thức, đường dẫn tài nguyên và UUID v4. Hash tính trên JSON có thứ tự khóa ổn định. Lệnh qua `RequestLocker` ghi nghiệp vụ, thông báo và phản hồi thành công trong cùng giao dịch với khóa 24 giờ. Cùng khóa khác nội dung nhận 409. Quyền và trạng thái tài khoản vẫn được kiểm tra trước khi trả kết quả đã lưu.
+- [Migration tài khoản](../apps/api/src/database/migrations/1795477600000-commercial-accounts.ts) tách địa chỉ, thông tin xuất hóa đơn và mã xác minh khỏi tài khoản. Chỉ lưu SHA-256 của mã. Chỉ mục riêng phần bảo đảm mỗi tài khoản có tối đa một địa chỉ mặc định dù nhiều thiết bị cùng lưu.
+
+## Nâng cấp thương mại Phase 1
+
+- **Migration [1795564000000-phase1-commercial.ts](../apps/api/src/database/migrations/1795564000000-phase1-commercial.ts) (có khóa ngoại chuẩn và `down()` hoàn tác đầy đủ):** bổ sung `harvestedQty`, `reservedQty`, `deliveredQty` (kèm các ràng buộc `CHECK`) trên `batches`; `allocatedQty` trên `allocation_batches`; kênh sỉ/lẻ/hộp mẫu, `wholesaleTiers`, `totalSold` và bảng `product_variants` trên danh mục; bảng `farm_metrics` (backfill tự động trong migration) và `reviews` (`ReviewsModule`); thông tin ngân hàng trên `artisan_profiles`, hàng đợi hậu kiểm `farm_change_requests` và bảng `farm_staff` cho vai trò `artisan_staff`.
+- **Khóa bi quan giữ chỗ & tránh deadlock:** Mọi thao tác giữ/trả chỗ lô trong [batch-capacity.ts](../apps/api/src/modules/orders/batch-capacity.ts) khóa các dòng `Batch` theo thứ tự `id ASC` (`SELECT ... FOR UPDATE`), từ chối bán vượt bằng `409 INSUFFICIENT_BATCH_CAPACITY` và ngăn hạ sản lượng dưới `reservedQty` (`409 BATCH_CAPACITY_BELOW_RESERVED`).
+- **Tài sản hình ảnh demo:** Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) bổ sung 18 ảnh thương mại (`sample-*`, `retail-*`, `review-*`, `storefront-*`), tổng 209 JPEG trong `apps/api/seed-assets/generated/`; [commercial-phase1.ts](../apps/api/src/database/seed/commercial-phase1.ts) làm giàu dữ liệu demo Phase 1 không trùng lặp và không động chạm tệp/nội dung người dùng.
+
+
+## Nâng cấp thương mại Phase 2
+
+- Khóa gốc của cụm đơn vẫn nằm ở dòng yêu cầu báo giá. Phương án cung ứng tách khỏi xử lý đơn. Thanh toán, chuyến giao, kiểm nhận, khiếu nại và điều phối lại dùng khóa gốc trước khi đọc lại trạng thái. Lô và ví khóa theo thứ tự ID khi một thao tác đụng nhiều dòng.
+- Tiền mới lưu `BIGINT`, truyền chuỗi trong JSON và phân chia bằng phép half-up trên số nguyên. Lịch sử giao dịch, ký quỹ, yêu cầu/sự kiện chi và chứng từ là bảng append-only có FK hạn chế xóa. Snapshot phí/trả trước gắn với đơn. Hoàn tiền qua sổ ký quỹ tạo bản ghi chờ chi.
+- RBAC nhóm theo năng lực BQL. Hai vai trò tài chính và quản trị hệ thống (gồm `admin` lịch sử) dùng TOTP hoặc mã email để xác thực phiên trước các thao tác chi. AES-GCM bảo vệ khóa TOTP và mã nhận hàng. Ảnh biên lai, ảnh bàn giao và ảnh khiếu nại áp dụng quyền tại API ảnh.
+- Worker dùng PostgreSQL advisory lock cho hạn cọc 24 giờ, kiểm nhận 48 giờ và hạn phản hồi khiếu nại 24 giờ. Giao hàng theo đơn lịch sử giữ khả năng tương thích; đơn mới áp dụng mốc thanh toán và chuyến có chứng từ. Đối chiếu chi tiết ở [thanh toán](features/payments.md), [logistics](features/logistics.md) và [khiếu nại](features/disputes.md).
+
+## Nâng cấp thương mại Phase 3
+
+- [Báo giá](features/quotations.md) thêm dòng yêu cầu, dòng chào giá và đề nghị chỉnh sửa. Các tổng tiền theo phần việc được chụp tại giao dịch chấp nhận. Phần việc hỗn hợp giữ giá trị riêng, làm căn cứ thanh toán và chứng từ thay cho phép nhân số lượng tổng với một đơn giá đại diện.
+- [Bán lẻ](features/retail.md) giữ giỏ và đơn độc lập trong module `retail`. Thanh toán, bút toán và đánh giá tái sử dụng sổ hiện hành với khóa ngoại riêng. Khóa biến thể theo ID rồi khóa lô theo ID. Tác vụ nền dùng cùng khóa điều phối chung để trả tồn hoặc tự quyết toán đơn.
+- [Hộp thư](features/messaging.md) dùng PostgreSQL LISTEN/NOTIFY và SSE để truyền cập nhật sau commit, với xác thực cookie và kiểm tra lại phạm vi hội thoại. Một kết nối lắng nghe trên mỗi tiến trình API phục vụ các thẻ đang mở.

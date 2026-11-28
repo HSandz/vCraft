@@ -1,4 +1,6 @@
-import { randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { BackgroundJobs } from '../../apps/api/dist/modules/operations/background.module.js';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,9 +15,39 @@ import { seedBase } from '../../apps/api/dist/database/seed/base.js';
 export const PASSWORD = 'Matkhau123';
 export const ADMIN = { email: 'quantri-test@vbloom.example', password: 'Admin12345' };
 
+/** CSDL tạm cho các ca đảo migration, tách khỏi dữ liệu của các bộ ca khác. */
+export async function isolatedTestDatabase() {
+  const source = new URL(process.env.TEST_DATABASE_URL);
+  if (!source.pathname.endsWith('_test') || source.href === process.env.DATABASE_URL)
+    throw new Error('Cần TEST_DATABASE_URL riêng, tên kết thúc bằng _test.');
+  const name = 'vbloom_migration_' + randomBytes(8).toString('hex') + '_test';
+  const control = new pg.Client({ connectionString: source.href });
+  await control.connect();
+  try {
+    await control.query(`CREATE DATABASE "${name}"`);
+  } catch (error) {
+    await control.end();
+    throw error;
+  }
+  source.pathname = '/' + name;
+  return {
+    url: source.href,
+    async close() {
+      try {
+        await control.query(`DROP DATABASE "${name}" WITH (FORCE)`);
+      } finally {
+        await control.end();
+      }
+    },
+  };
+}
+
 /** Khởi động API thật trên PostgreSQL kiểm thử, với đồng hồ chỉnh được và thư mục ảnh tạm. */
-export async function boot({ mail = true } = {}) {
-  const databaseUrl = process.env.TEST_DATABASE_URL;
+export async function boot({
+  mail = true,
+  depositPercent = '30',
+  databaseUrl = process.env.TEST_DATABASE_URL,
+} = {}) {
   if (!databaseUrl || !new URL(databaseUrl).pathname.slice(1).endsWith('_test')) {
     throw new Error('TEST_DATABASE_URL phải dùng CSDL riêng có tên kết thúc bằng _test.');
   }
@@ -37,6 +69,10 @@ export async function boot({ mail = true } = {}) {
   const app = await createApp(
     loadConfig({
       NODE_ENV: 'test',
+      PAYMENT_SANDBOX: 'true',
+      TWO_FACTOR_KEY: randomBytes(32).toString('base64'),
+      WHOLESALE_DEPOSIT_PERCENT: depositPercent,
+      TRUST_PROXY_HOPS: '1',
       DATABASE_URL: databaseUrl,
       PORT: '3000',
       UPLOADS_DIR: uploads,
@@ -54,6 +90,7 @@ export async function boot({ mail = true } = {}) {
     database,
     clock,
     uploads,
+    sweep: (options) => app.get(BackgroundJobs).runOnce(options),
     mail: sent,
     mailControl,
     url: url.replace('[::1]', '127.0.0.1'),
@@ -67,12 +104,25 @@ export async function boot({ mail = true } = {}) {
 /** Máy khách HTTP có giữ cookie, gắn header chống giả mạo như lớp fetch của web. */
 export class Client {
   cookie = '';
-  constructor(base) {
+  constructor(base, ip) {
     this.base = base;
+    const [a, b, c] = randomBytes(3);
+    this.ip = ip ?? `10.${a}.${b}.${c}`;
   }
 
   async request(method, path, { json, form, headers = {}, csrf = true } = {}) {
-    const init = { method, headers: { ...headers } };
+    const init = { method, headers: { 'X-Forwarded-For': this.ip, ...headers } };
+    if (
+      (/^\/api\/(quotation-requests\/[^/]+\/accept-(bid|plan)|reallocations\/[^/]+\/accept|allocations\/[^/]+\/(confirm-received|deliver)|admin\/plans\/[^/]+\/send|reviews)$/.test(
+        path,
+      ) &&
+        method === 'POST') ||
+      (method === 'PUT' && /^\/api\/my\/invitations\/[^/]+\/bid$/.test(path) && json?.lineItems)
+    ) {
+      if (!Object.keys(headers).some((key) => key.toLowerCase() === 'idempotency-key')) {
+        init.headers['Idempotency-Key'] = randomUUID();
+      }
+    }
     if (csrf && method !== 'GET') init.headers['X-vCraft-Request'] = '1';
     if (this.cookie) init.headers.Cookie = this.cookie;
     if (json !== undefined) {
@@ -246,6 +296,15 @@ export async function makeBuyer(ctx, label = 'buyer') {
   });
   if (result.status !== 201)
     throw new Error(`Đăng ký khách mua lỗi ${JSON.stringify(result.body)}`);
+  const message = ctx.mail.findLast(
+    (mail) => mail.to === email.toLowerCase() && mail.subject.includes('Xác minh'),
+  );
+  if (message) {
+    const url = new URL(message.text.match(/https?:\/\/\S+/)[0]);
+    const token = new URLSearchParams(url.hash.slice(1)).get('token');
+    const verified = await client.post('/api/auth/verify-email/confirm', { token });
+    if (verified.status !== 204) throw new Error(`Xác minh lỗi ${JSON.stringify(verified.body)}`);
+  }
   return { client, email, id: result.body.user.id };
 }
 
@@ -302,7 +361,7 @@ export async function placeBid(ctx, artisan, requestId, overrides = {}) {
  * chào giá, khách nhờ BQL điều phối, BQL gửi phương án theo `lines` (số lượng theo chỉ số trong `bids`),
  * khách chấp nhận. `quantity` là số lượng yêu cầu; phương án thiếu thì khách xác nhận chấp nhận thiếu.
  */
-export async function makeOrder(
+export async function makeHistoricalOrder(
   ctx,
   { admin, buyer, categoryId, quantity = 1000, neededOn, bids, lines },
 ) {
@@ -341,5 +400,20 @@ export async function makeOrder(
     confirmPartial: total < quantity,
   });
   if (accepted.status !== 200) throw new Error(JSON.stringify(accepted.body));
-  return { request, order: accepted.body, bidOf };
+  await markHistoricalOrder(ctx, accepted.body.id);
+  const order = (await buyer.client.get(`/api/orders/${accepted.body.id}`)).body;
+  return { request, order, bidOf };
+}
+
+/** Đưa fixture về dấu trạng thái của đơn được lưu trước migration thương mại. */
+export async function markHistoricalOrder(ctx, id) {
+  await ctx.database.query('UPDATE orders SET status = NULL, "depositDueAt" = NULL WHERE id = $1', [
+    id,
+  ]);
+}
+
+/** Các ca độc lập dùng chung khách mẫu và đồng hồ cố định. Chỉ đặt lại quota RFQ của khách mẫu. */
+export async function resetRfqLimit(ctx, ...buyers) {
+  const keys = buyers.map(({ id }) => createHash('sha256').update(`rfq-send:${id}`).digest('hex'));
+  await ctx.database.query('DELETE FROM rate_limit_buckets WHERE key = ANY($1)', [keys]);
 }

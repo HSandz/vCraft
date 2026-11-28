@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { test } from './fixtures';
+import { expect } from '@playwright/test';
 
 // TK-24: máy chủ production phải nén sẵn và cache đúng loại tệp. Chỉ chạy một lần (dự án chromium).
 test.describe('Phân phối bản build', () => {

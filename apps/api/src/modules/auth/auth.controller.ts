@@ -1,3 +1,7 @@
+import { CartService, GUEST_CART_COOKIE } from '../retail/cart.service.js';
+import { readCookie } from './auth.guard.js';
+import { setSessionCookie } from './session-cookie.js';
+import { HOUR, MINUTE, RateLimited } from './rate-limit.js';
 import {
   Body,
   Controller,
@@ -31,6 +35,7 @@ import {
 import { PasswordResetService } from './password-reset.service.js';
 import type { AccountStatus, Role } from './account.entity.js';
 import { Trim } from '../../common/dto.js';
+import { COORDINATOR_ROLES, MODERATOR_ROLES } from './admin-roles.js';
 
 /** Quên mật khẩu qua email (QT-TK-08): công khai vì người dùng chưa đăng nhập được. */
 @Controller('auth/password-reset')
@@ -69,25 +74,45 @@ const ALL_SIGNED_IN = ['pending', 'rejected', 'active'] as const;
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly cart: CartService,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   /** Khách mua tự đăng ký, Hoạt động ngay (QĐ-10) và đăng nhập luôn. */
   @Public()
+  @RateLimited({ scope: 'register', limit: 5, windowMs: HOUR, by: 'ip' })
   @Post('register')
-  async register(@Body() dto: RegisterBuyerDto, @Res({ passthrough: true }) res: Response) {
-    const user = await this.auth.registerBuyer(dto);
-    const session = await this.auth.login(dto.email, dto.password);
-    this.setCookie(res, session.token);
+  async register(
+    @Body() dto: RegisterBuyerDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { token, user } = await this.auth.registerBuyer(dto);
+    const cartToken = readCookie(req.headers.cookie, GUEST_CART_COOKIE);
+    if (cartToken && user.role === 'buyer') {
+      await this.cart.merge(user.id, cartToken);
+      res.clearCookie(GUEST_CART_COOKIE, { path: '/' });
+    }
+    setSessionCookie(res, token, this.config.publicBaseUrl);
     return { user };
   }
 
   @Public()
+  @RateLimited({ scope: 'login', limit: 30, windowMs: 15 * MINUTE, by: 'ip' })
   @Post('login')
   @HttpCode(200)
-  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) res: Response) {
+  async login(
+    @Body() dto: LoginDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
     const { token, user } = await this.auth.login(dto.email, dto.password);
-    this.setCookie(res, token);
+    const cartToken = readCookie(req.headers.cookie, GUEST_CART_COOKIE);
+    if (cartToken && user.role === 'buyer') {
+      await this.cart.merge(user.id, cartToken);
+      res.clearCookie(GUEST_CART_COOKIE, { path: '/' });
+    }
+    setSessionCookie(res, token, this.config.publicBaseUrl);
     return { user };
   }
 
@@ -115,23 +140,13 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const token = await this.auth.changePassword(user, dto.currentPassword, dto.newPassword);
-    this.setCookie(res, token);
-  }
-
-  private setCookie(res: Response, token: string): void {
-    res.cookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: this.config.publicBaseUrl.startsWith('https://'),
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    setSessionCookie(res, token, this.config.publicBaseUrl);
   }
 }
 
 class AccountQuery {
   @IsOptional()
-  @IsIn(['buyer', 'artisan'])
+  @IsIn(['buyer', 'artisan', 'artisan_staff'])
   role?: Role;
 
   @IsOptional()
@@ -156,6 +171,11 @@ class AccountQuery {
   pageSize?: number;
 }
 
+class ProvisionDto extends RegisterBuyerDto {
+  @IsIn(['moderator', 'coordinator', 'finance_admin', 'super_admin', 'shipper'])
+  role!: 'moderator' | 'coordinator' | 'finance_admin' | 'super_admin' | 'shipper';
+}
+
 @Roles('admin')
 @Controller('admin/accounts')
 export class AccountsAdminController {
@@ -172,6 +192,13 @@ export class AccountsAdminController {
     });
   }
 
+  @Post('provision')
+  @Roles(...COORDINATOR_ROLES)
+  provision(@CurrentUser() user: AuthUser, @Body() dto: ProvisionDto) {
+    return this.auth.provision(user, dto);
+  }
+
+  @Roles(...MODERATOR_ROLES)
   @Post(':id/suspend')
   @HttpCode(200)
   suspend(
@@ -179,13 +206,14 @@ export class AccountsAdminController {
     @Body() dto: ReasonDto,
     @CurrentUser() admin: AuthUser,
   ) {
-    return this.auth.suspend(id, admin.id, dto.reason);
+    return this.auth.suspend(id, admin.id, dto.reason, admin.role === 'moderator');
   }
 
+  @Roles(...MODERATOR_ROLES)
   @Post(':id/unsuspend')
   @HttpCode(200)
   unsuspend(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: AuthUser) {
-    return this.auth.unsuspend(id, admin.id);
+    return this.auth.unsuspend(id, admin.id, admin.role === 'moderator');
   }
 
   @Post(':id/reset-password')

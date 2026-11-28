@@ -44,6 +44,26 @@ export class ApiError extends Error {
   }
 }
 
+const retryKeys = new Map<string, { key: string; expiry: number }>();
+
+function criticalWrite(method: string, path: string): boolean {
+  return (
+    (method === 'POST' && path === '/api/quotation-requests') ||
+    (method === 'PUT' && /^\/api\/quotation-requests\/[^/]+$/.test(path)) ||
+    (method === 'POST' &&
+      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|disputes)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod)$/.test(
+        path,
+      )) ||
+    (method === 'POST' &&
+      /^\/api\/inbox(?:\/[^/]+\/(?:read|messages(?:\/[^/]+\/(?:edit|recall))?))?$/.test(path)) ||
+    (method === 'POST' &&
+      /^\/api\/(?:quotation-requests\/[^/]+\/(?:send|accept-bid|accept-plan|accept-split|bids\/[^/]+\/revision)|my\/invitations\/[^/]+\/bids\/[^/]+\/revision\/respond|reallocations\/[^/]+\/accept|allocations\/[^/]+\/(?:confirm-received|deliver|shipments)|admin\/plans\/[^/]+\/send|reviews|orders\/[^/]+\/(?:payments|cancel|manifests|invoices\/vat-request|allocations\/[^/]+\/(?:confirm|disputes))|shipments\/[^/]+\/(?:deliver|dispatch)|disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/wallet\/payouts|admin\/payments\/[^/]+\/verify|admin\/payouts\/[^/]+\/transition)$/.test(
+        path,
+      )) ||
+    (method === 'PUT' && /^\/api\/my\/invitations\/[^/]+\/bid$/.test(path))
+  );
+}
+
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!path.startsWith('/api/')) throw new Error('Đường dẫn API phải bắt đầu bằng /api/.');
   const headers = new Headers(options.headers);
@@ -53,7 +73,21 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   if (options.body && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
+  let retryId: string | undefined;
+  if (criticalWrite(method, path) && !headers.has('Idempotency-Key')) {
+    retryId = JSON.stringify([method, path, options.body]);
+    const now = Date.now();
+    const saved = retryKeys.get(retryId);
+    const key = saved && saved.expiry > now ? saved.key : crypto.randomUUID();
+    if (retryKeys.size >= 100) {
+      const oldest = retryKeys.keys().next().value;
+      if (oldest) retryKeys.delete(oldest);
+    }
+    retryKeys.set(retryId, { key, expiry: now + 24 * 60 * 60_000 });
+    headers.set('Idempotency-Key', key);
+  }
   const response = await fetch(path, { ...options, headers, credentials: 'same-origin' });
+  if (retryId && response.status < 500) retryKeys.delete(retryId);
   if (!response.ok) {
     const fallback = { code: 'HTTP_ERROR', message: 'Không thể tải dữ liệu. Vui lòng thử lại.' };
     const details = (await response.json().catch(() => fallback)) as ApiErrorBody;

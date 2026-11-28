@@ -305,7 +305,10 @@
 .flowerInfo h3 a {
   text-decoration: none;
 }
-.flowerInfo > :is(a, .artisanName) {
+.flowerInfo > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
   display: block;
   color: var(--muted);
   font-size: var(--text-sm);

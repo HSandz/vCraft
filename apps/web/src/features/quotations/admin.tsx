@@ -1,3 +1,4 @@
+import { COORDINATOR_ROLES } from '../auth/api';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
@@ -31,7 +32,7 @@ const adminRequests = '/api/admin/quotation-requests';
 
 export function AdminCoordinationPage() {
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...COORDINATOR_ROLES]}>
       <CoordinationList />
     </Protected>
   );
@@ -39,7 +40,7 @@ export function AdminCoordinationPage() {
 export function AdminCoordinationDetailPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...COORDINATOR_ROLES]}>
       <CoordinationDetail key={id} id={id} />
     </Protected>
   );
@@ -263,7 +264,88 @@ interface SuggestedPlan {
   quantity: number;
 }
 
-function PlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
+function PlanForm(props: { request: RequestDetail; plan?: Plan }) {
+  return (props.request.lineItems?.length ?? 0) > 1 ? (
+    <MultiLinePlanForm {...props} />
+  ) : (
+    <LegacyPlanForm {...props} />
+  );
+}
+
+function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
+  const lines = request.lineItems ?? [];
+  const bids = request.bids.filter((bid) => bid.status === 'submitted' && bid.artisan);
+  const write = useWrite((data: FormData) =>
+    apiFetch<Plan>(
+      plan ? `/api/admin/plans/${plan.id}` : `${adminRequests}/${request.id}/plans`,
+      json(plan ? 'PUT' : 'POST', {
+        note: data.get('note') || null,
+        lines: bids.flatMap((bid) =>
+          (bid.lineItems ?? []).flatMap((quote) => {
+            const quantity = Number(data.get(bid.id + ':' + quote.rfqLineItemId));
+            return quantity > 0
+              ? [
+                  {
+                    bidId: bid.id,
+                    bidVersion: bid.version,
+                    rfqLineItemId: quote.rfqLineItemId,
+                    quantity,
+                  },
+                ]
+              : [];
+          }),
+        ),
+        ...(plan ? { version: plan.version } : {}),
+      }),
+    ),
+  );
+  return (
+    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      {lines.map((line) => (
+        <fieldset className={styles.grid} key={line.id}>
+          <legend>
+            {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+          </legend>
+          {bids.flatMap((bid) => {
+            const quote = bid.lineItems?.find((row) => row.rfqLineItemId === line.id);
+            return quote ? (
+              <Control
+                key={bid.id}
+                type="number"
+                name={bid.id + ':' + line.id}
+                label={bid.artisan!.name}
+                min={0}
+                max={quote.maxQuantity}
+                defaultValue={
+                  plan?.lines.find(
+                    (item) => item.bidId === bid.id && item.rfqLineItemId === line.id,
+                  )?.quantity
+                }
+                hint={`Tối đa ${quote.maxQuantity} · ${money(Number(quote.unitPrice))} / ${unitName[line.unit]}`}
+              />
+            ) : (
+              []
+            );
+          })}
+        </fieldset>
+      ))}
+      <Control
+        as="textarea"
+        name="note"
+        label="Ghi chú phương án"
+        maxLength={1000}
+        defaultValue={plan?.note}
+        hint="Giải thích khi phương án còn thiếu số lượng."
+      />
+      <Feedback error={write.error} />
+      <Button type="submit" busy={write.isPending}>
+        Lưu phương án
+      </Button>
+    </form>
+  );
+}
+
+function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
   const [suggest, setSuggest] = useState(false);
   const [quantities, setQuantities] = useState(() =>
     Object.fromEntries(plan?.lines.map(({ bidId, quantity }) => [bidId, quantity]) ?? []),

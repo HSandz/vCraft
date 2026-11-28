@@ -1,3 +1,7 @@
+import { RetailModule } from './modules/retail/retail.module.js';
+import { MessagingModule } from './modules/messaging/messaging.module.js';
+import { BackgroundModule } from './modules/operations/background.module.js';
+import { IdempotencyInterceptor } from './modules/operations/idempotency.js';
 import 'reflect-metadata';
 import { Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
@@ -11,7 +15,7 @@ import type { AppConfig } from './config.js';
 import { ApiExceptionFilter, validationPipe } from './common/http.js';
 import { ApplicationMetadata } from './database/metadata.entity.js';
 import { databaseOptions } from './database/options.js';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { HealthController } from './infrastructure/health.controller.js';
 import { CommonModule } from './common/common.module.js';
 import type { Clock } from './common/clock.js';
@@ -27,6 +31,7 @@ import { QuotationsModule } from './modules/quotations/quotations.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 import { VillageMapModule } from './modules/village-map/village-map.module.js';
 import { CommunityModule } from './modules/community/community.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
 
 export interface AppOptions {
   /** Đồng hồ thay thế, dùng trong kiểm thử trạng thái phụ thuộc thời gian (KT-08). */
@@ -54,10 +59,17 @@ class AppModule {
         OrdersModule,
         VillageMapModule,
         CommunityModule,
+        ReviewsModule,
+        MessagingModule,
+        RetailModule,
+        BackgroundModule,
       ],
       controllers: [HealthController],
       // Mọi endpoint yêu cầu đăng nhập trừ khi đánh dấu @Public() (KT-04).
-      providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+      providers: [
+        { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+      ],
     };
   }
 }

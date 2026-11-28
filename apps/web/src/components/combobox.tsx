@@ -25,6 +25,7 @@ export function Combobox({
   options,
   value,
   onValueChange,
+  onSearchChange,
   errors,
   hint,
   disabled,
@@ -37,6 +38,7 @@ export function Combobox({
   options: readonly ComboOption[];
   value: string;
   onValueChange: (value: string) => void;
+  onSearchChange?: (value: string) => void;
   errors?: Record<string, string[]>;
   hint?: string;
   disabled?: boolean;
@@ -71,6 +73,7 @@ export function Combobox({
     setOpen(false);
     setActive(-1);
     onValueChange(option.value);
+    onSearchChange?.('');
   };
   const listId = id + '-list';
   // Danh sách (listbox) chỉ có trên trang khi đang mở, không bị khóa và có gợi ý. aria-expanded và
@@ -88,7 +91,7 @@ export function Combobox({
           aria-expanded={listShown}
           aria-controls={listShown ? listId : undefined}
           aria-autocomplete="list"
-          aria-activedescendant={listShown && active >= 0 ? optionId(active) : undefined}
+          aria-activedescendant={listShown && matches[active] ? optionId(active) : undefined}
           aria-invalid={shown.length > 0}
           aria-describedby={
             [hint && id + '-hint', shown.length && id + '-error', id + '-count']
@@ -108,6 +111,7 @@ export function Combobox({
           onInvalid={() => setTouched(true)}
           onChange={(event) => {
             setText(event.target.value);
+            onSearchChange?.(event.target.value);
             setTyped(true);
             setOpen(true);
             setActive(-1);

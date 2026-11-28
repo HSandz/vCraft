@@ -1,7 +1,9 @@
+import { verifyBuyer } from './verification';
+import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route } from '@playwright/test';
 
 const adminEmail = process.env.ADMIN_EMAIL || 'quantri@vbloom.example';
 const adminPassword = process.env.ADMIN_PASSWORD || 'Admin12345';
@@ -412,6 +414,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
         },
       });
       expect(reg.status()).toBe(201);
+      await verifyBuyer(buyer.request, freshBuyerEmail);
       await login(buyer, freshBuyerEmail, 'Matkhau123');
 
       const cats = (await (await buyer.request.get('/api/categories')).json()) as {
@@ -866,6 +869,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
           })
         ).status(),
       ).toBe(201);
+      await verifyBuyer(buyerPage.request, freshEmail);
       const buyerSession = await buyerPage.request.post('/api/auth/login', {
         headers: { 'X-vCraft-Request': '1' },
         data: { email: freshEmail, password: 'Matkhau123' },
@@ -1031,6 +1035,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
         })
       ).status(),
     ).toBe(201);
+    await verifyBuyer(page.request, freshEmail);
     await login(page, freshEmail, 'Matkhau123');
 
     const cats = (await (await page.request.get('/api/categories')).json()) as {
@@ -1143,7 +1148,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       const shortAccept = await page.request.post(
         `/api/quotation-requests/${shortReqId}/accept-bid`,
         {
-          headers,
+          headers: { ...headers, 'Idempotency-Key': randomUUID() },
           data: { bidId: shortDetail.bids[0]!.id, bidVersion: shortDetail.bids[0]!.version },
         },
       );
@@ -1152,6 +1157,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
         id: string;
         allocations: { id: string }[];
       };
+      await markHistoricalOrder(shortOrder.id);
       const allocId = shortOrder.allocations[0]!.id;
       expect(
         (await growerPage.request.post(`/api/allocations/${allocId}/start`, { headers })).status(),

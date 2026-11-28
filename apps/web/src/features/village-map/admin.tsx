@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/api';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, ListRow, Notice, StatusPill } from '../../components/ui';
@@ -34,7 +35,7 @@ const endpoint = '/api/admin/landmarks';
 
 export function AdminLandmarksPage() {
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...MODERATOR_ROLES]}>
       <LandmarkAdmin />
     </Protected>
   );

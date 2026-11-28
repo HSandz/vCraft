@@ -209,6 +209,79 @@
 .products {
   padding: 3rem 0 1rem;
 }
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 0.75rem;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  color: inherit;
+}
+.metricsStrip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0 2rem;
+  padding: 1.15rem 1.25rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.metricItem {
+  display: grid;
+  gap: 2px;
+}
+.metricItem strong {
+  font-size: 1.2rem;
+  color: var(--ink);
+}
+.metricItem span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.showcase {
+  padding: 1rem 0 2rem;
+  border-bottom: 1px solid var(--line);
+}
+.storeToolbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-block: 1rem 1.25rem;
+}
+.batchGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.batchCard {
+  display: grid;
+  gap: 0.65rem;
+  padding: 1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.batchCard h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.batchCard p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
 
 @media (max-width: 1023px) {
   .gardens {
@@ -217,7 +290,8 @@
 }
 @media (max-width: 650px) {
   .gardens,
-  .content {
+  .content,
+  .storeToolbar {
     grid-template-columns: minmax(0, 1fr);
   }
   .photos {

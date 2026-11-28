@@ -1,3 +1,5 @@
+import { DisputesList, DisputesPage } from '../disputes/pages';
+import { useSession } from '../auth/api';
 import { Link } from 'react-router';
 import { ListRow, Segmented, StatusPill } from '../../components/ui';
 import { date, dateTime, unitName } from '../../lib/format';
@@ -87,6 +89,8 @@ export function PartComplaints({
 }
 
 export function AdminComplaintsPage() {
+  const role = useSession().data?.user?.role;
+  if (role === 'coordinator' || role === 'finance_admin') return <DisputesPage />;
   return (
     <Protected roles={['admin']}>
       <ComplaintList />
@@ -107,6 +111,7 @@ function ComplaintList() {
   );
   return (
     <Workspace title="Phản ánh của khách mua">
+      <DisputesList />
       <section className={styles.panel} aria-label="Phản ánh của khách mua">
         <Segmented
           label="Hiển thị"

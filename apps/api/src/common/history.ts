@@ -27,13 +27,19 @@ export class StatusHistory {
   @Column({ type: 'text', nullable: true })
   reason!: string | null;
 
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  actorRole!: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  metadataJson!: Record<string, unknown> | null;
+
   @CreateDateColumn({ type: 'timestamp' })
   createdAt!: Date;
 }
 
 @Injectable()
 export class HistoryService {
-  record(
+  async record(
     manager: EntityManager,
     entry: {
       entityType: string;
@@ -42,6 +48,8 @@ export class HistoryService {
       to: string;
       actorId?: string | null;
       reason?: string | null;
+      actorRole?: string | null;
+      metadata?: Record<string, unknown>;
     },
   ): Promise<StatusHistory> {
     return manager.getRepository(StatusHistory).save({
@@ -51,6 +59,16 @@ export class HistoryService {
       toStatus: entry.to,
       actorId: entry.actorId ?? null,
       reason: entry.reason ?? null,
+      actorRole:
+        entry.actorRole ??
+        (entry.actorId
+          ? ((
+              await manager.query<{ role: string }[]>('SELECT role FROM accounts WHERE id = $1', [
+                entry.actorId,
+              ])
+            )[0]?.role ?? null)
+          : null),
+      metadataJson: entry.metadata ?? null,
     });
   }
 

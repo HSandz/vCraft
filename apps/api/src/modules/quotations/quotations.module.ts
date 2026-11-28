@@ -1,3 +1,4 @@
+import { BidRevisionService } from './bid-revision.service.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module.js';
@@ -5,6 +6,7 @@ import { Account } from '../auth/account.entity.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { Order, SupplyPlan } from '../orders/order.entities.js';
+import { ReviewsModule } from '../reviews/reviews.module.js';
 import { Bid, Invitation, QuotationRequest } from './quotation.entities.js';
 import { RequestLocker } from './request-locker.js';
 import { QuotationsService } from './quotations.service.js';
@@ -17,6 +19,7 @@ import {
 @Module({
   imports: [
     AuthModule,
+    ReviewsModule,
     TypeOrmModule.forFeature([
       QuotationRequest,
       Invitation,
@@ -29,7 +32,7 @@ import {
       Order,
     ]),
   ],
-  providers: [RequestLocker, QuotationsService],
+  providers: [RequestLocker, QuotationsService, BidRevisionService],
   controllers: [BuyerRequestsController, ArtisanRequestsController, AdminRequestsController],
   exports: [RequestLocker, TypeOrmModule],
 })

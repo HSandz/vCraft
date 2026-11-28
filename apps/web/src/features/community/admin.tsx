@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useSearchParams } from 'react-router';
 import { ActionLink, Button, ListRow, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
@@ -24,7 +25,7 @@ type AdminNews = News & { status: keyof typeof statuses };
 
 export function AdminNewsPage() {
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...MODERATOR_ROLES]}>
       <NewsWorkspace />
     </Protected>
   );

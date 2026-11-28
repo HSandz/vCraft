@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/api';
 import { useParams } from 'react-router';
 import { ActionLink, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
@@ -7,7 +8,7 @@ import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../wor
 import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import type { OwnerProfile } from './manage-api';
+import type { FarmChangeRequest, OwnerProfile } from './manage-api';
 
 const route = '/quan-tri/duyet-nha-vuon';
 const endpoint = '/api/admin/artisans';
@@ -34,7 +35,7 @@ interface ReviewDetail extends OwnerProfile {
 
 export function AdminArtisansPage() {
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...MODERATOR_ROLES]}>
       <ReviewList />
     </Protected>
   );
@@ -42,7 +43,7 @@ export function AdminArtisansPage() {
 export function AdminArtisanPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['admin']}>
+    <Protected roles={[...MODERATOR_ROLES]}>
       <ReviewLoader key={id} id={id} />
     </Protected>
   );
@@ -145,7 +146,107 @@ function ReviewList() {
           />
         )}
       </section>
+      <PendingChangeRequestsSection />
     </Workspace>
+  );
+}
+
+function ChangeRequestDiff({ req }: { req: FarmChangeRequest }) {
+  const rows: { label: string; before: string; after: string }[] = [];
+  if (req.payload.name !== undefined) {
+    rows.push({ label: 'Tên nhà vườn', before: req.current?.name ?? '—', after: req.payload.name });
+  }
+  if (req.payload.address !== undefined) {
+    rows.push({
+      label: 'Địa chỉ',
+      before: req.current?.address ?? '—',
+      after: req.payload.address,
+    });
+  }
+  if (req.payload.lat !== undefined && req.payload.lng !== undefined) {
+    rows.push({
+      label: 'Tọa độ vườn',
+      before:
+        req.current?.lat !== undefined && req.current?.lng !== undefined
+          ? `${req.current.lat}, ${req.current.lng}`
+          : '—',
+      after: `${req.payload.lat}, ${req.payload.lng}`,
+    });
+  }
+  if (req.payload.bankCode !== undefined) {
+    rows.push({
+      label: 'Ngân hàng',
+      before: req.current?.bankCode ?? '—',
+      after: req.payload.bankCode,
+    });
+  }
+  if (req.payload.bankAccountNumber !== undefined) {
+    rows.push({
+      label: 'Số tài khoản',
+      before: req.current?.bankAccountNumber ?? '—',
+      after: req.payload.bankAccountNumber,
+    });
+  }
+  if (req.payload.bankAccountHolder !== undefined) {
+    rows.push({
+      label: 'Chủ tài khoản',
+      before: req.current?.bankAccountHolder ?? '—',
+      after: req.payload.bankAccountHolder,
+    });
+  }
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row.label}>
+          <strong>{row.label}:</strong> {row.before} → <strong>{row.after}</strong>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PendingChangeRequestsSection() {
+  const query = useWorkspaceQuery<Page<FarmChangeRequest>>(
+    `${endpoint}/change-requests?status=pending`,
+  );
+  return (
+    <section className={styles.panel}>
+      <h2>Đề nghị cập nhật thông tin định danh / thanh toán</h2>
+      <QueryContent
+        query={query}
+        empty={(data) => !data.items.length}
+        emptyTitle="Chưa có đề nghị chờ duyệt"
+        next="Khi nhà vườn Hoạt động đổi tên, địa chỉ, vị trí hoặc tài khoản ngân hàng, yêu cầu sẽ hiển thị tại đây."
+      >
+        {({ items }) => (
+          <ul className={styles.list}>
+            {items.map((req) => (
+              <li key={req.id}>
+                <h3>
+                  {req.artisanName ?? 'Nhà vườn'} · v{req.version} · {date(req.createdAt)}
+                </h3>
+                <ChangeRequestDiff req={req} />
+                <div className={styles.actions}>
+                  <Command
+                    endpoint={`${endpoint}/change-requests/${req.id}/approve`}
+                    body={{ version: req.version }}
+                    label="Duyệt thay đổi"
+                  />
+                  <Command
+                    endpoint={`${endpoint}/change-requests/${req.id}/reject`}
+                    body={{ version: req.version }}
+                    reason="required"
+                    danger
+                    label="Từ chối thay đổi"
+                    confirm="Từ chối đề nghị thay đổi của nhà vườn kèm lý do đã nhập."
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </QueryContent>
+    </section>
   );
 }
 
@@ -184,6 +285,15 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           <dd>{registration.phone}</dd>
           <dt>Địa chỉ vườn</dt>
           <dd>{registration.address}</dd>
+          {profile.bank?.bankAccountNumber && (
+            <>
+              <dt>Tài khoản ngân hàng</dt>
+              <dd>
+                {profile.bank.bankCode} · {profile.bank.bankAccountNumber} (
+                {profile.bank.bankAccountHolder})
+              </dd>
+            </>
+          )}
           {registration.note && (
             <>
               <dt>Ghi chú</dt>
@@ -222,6 +332,27 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           </>
         )}
       </section>
+      {profile.pendingChangeRequest && (
+        <section className={styles.panel}>
+          <h2>Đề nghị cập nhật chờ duyệt (v{profile.pendingChangeRequest.version})</h2>
+          <ChangeRequestDiff req={profile.pendingChangeRequest} />
+          <div className={styles.actions}>
+            <Command
+              endpoint={`${endpoint}/change-requests/${profile.pendingChangeRequest.id}/approve`}
+              body={{ version: profile.pendingChangeRequest.version }}
+              label="Duyệt thay đổi"
+            />
+            <Command
+              endpoint={`${endpoint}/change-requests/${profile.pendingChangeRequest.id}/reject`}
+              body={{ version: profile.pendingChangeRequest.version }}
+              reason="required"
+              danger
+              label="Từ chối thay đổi"
+              confirm="Từ chối đề nghị thay đổi của nhà vườn kèm lý do đã nhập."
+            />
+          </div>
+        </section>
+      )}
       <section className={styles.panel}>
         <h2>Chứng nhận</h2>
         {profile.public.certificates.length ? (

@@ -1,4 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { In } from 'typeorm';
+import { COORDINATOR_ROLES } from '../../apps/api/dist/modules/auth/admin-roles.js';
+import { resetRfqLimit } from './helpers.mjs';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   Client,
   adminClient,
@@ -6,7 +9,7 @@ import {
   day,
   makeArtisan,
   makeBuyer,
-  makeOrder,
+  makeHistoricalOrder,
   openRequest,
   placeBid,
 } from './helpers.mjs';
@@ -38,7 +41,7 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
 
   /** Đơn 1.000 cành: A 600 @3.000, B 400 @3.200 (B chào 500, nên còn nhận thêm 100), C chào 300 @2.800 nhưng không có phần. */
   const scenario = async (overrides = {}) => {
-    const made = await makeOrder(ctx, {
+    const made = await makeHistoricalOrder(ctx, {
       admin,
       buyer: x,
       categoryId,
@@ -96,9 +99,12 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
   };
   const warp = async (target) => {
     ctx.clock.set(target);
-    for (const who of [x, y, A, B, C, D]) await who.client.login(who.email);
-    await admin.login('quantri-test@vbloom.example', 'Admin12345');
-    await admin2.login('quantri-test@vbloom.example', 'Admin12345');
+    for (const who of [x, y, A, B, C, D]) {
+      who.client = new Client(ctx.url);
+      await who.client.login(who.email);
+    }
+    admin = await adminClient(ctx);
+    admin2 = await adminClient(ctx);
   };
 
   beforeAll(async () => {
@@ -115,6 +121,8 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     C = await makeArtisan(ctx, admin, { name: 'Vườn C' });
     D = await makeArtisan(ctx, admin, { name: 'Vườn D' });
   });
+  beforeEach(() => resetRfqLimit(ctx, x, y));
+
   afterAll(async () => ctx?.close());
 
   it('quyền: chỉ BQL lập và rút; chỉ nhà vườn nhận và khách mua của đơn xác nhận hoặc từ chối', async () => {
@@ -689,7 +697,8 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     });
     expect(Object.keys(lapsed.body.current)).not.toContain('reason');
     expect((await state(d.order.id)).parts.find((p) => p.id === d.a.id).quantity).toBe(600);
-    // Chỉ đọc cũng đưa đề nghị đã quá hạn về Hết hiệu lực, không hiện là còn chờ.
+    // Đề nghị còn lại chỉ hết hiệu lực khi worker chạy, dù chưa có lệnh nào trên đơn.
+    await ctx.sweep();
     const seen = (await orderOf(admin, p5orders.order.id)).reallocations.find(
       (r) => r.id === p5.body.id,
     );
@@ -746,7 +755,7 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
   it('TC: xác nhận tranh với nhà vườn nguồn ghi nhận đã giao, bên nào ghi trước thắng và bên sau đọc lại phần đã đổi', async () => {
     const outcomes = new Set();
     for (let round = 0; round < 6; round++) {
-      const made = await makeOrder(ctx, {
+      const made = await makeHistoricalOrder(ctx, {
         admin,
         buyer: x,
         categoryId,
@@ -796,7 +805,7 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
 
   it('hai thứ tự xác định của cuộc đua xác nhận và giao: mỗi thứ tự cho đúng một kết quả, nhất quán', async () => {
     const build = async () => {
-      const made = await makeOrder(ctx, {
+      const made = await makeHistoricalOrder(ctx, {
         admin,
         buyer: x,
         categoryId,
@@ -914,7 +923,7 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     await invariant(s.order.id);
   });
 
-  it('vòng đời hết hiệu lực: đọc danh sách đơn trước chi tiết xóa nhãn "Đến lượt bạn" ngay, lệnh muộn bị 409, lịch sử/thông báo chỉ ghi một lần', async () => {
+  it('vòng đời hết hiệu lực: worker xóa nhãn "Đến lượt bạn" trước khi đọc danh sách, lệnh muộn bị 409, lịch sử/thông báo chỉ ghi một lần', async () => {
     const s = await scenario();
     // Đề nghị tăng giá (B: 3.200 > A: 3.000) nên khách mua phải xác nhận (buyerRequired: true).
     const created = await propose(s.a.id, s.bidB.id, 50);
@@ -926,7 +935,9 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     );
     expect(beforeList.awaitingBuyer).toBe(true);
 
-    const adminAccounts = await ctx.database.getRepository(Account).findBy({ role: 'admin' });
+    const adminAccounts = await ctx.database
+      .getRepository(Account)
+      .findBy({ role: In(COORDINATOR_ROLES), status: 'active' });
     const countAdminExpired = async () =>
       ctx.database.getRepository(Notification).countBy({
         type: 'reallocation.expired',
@@ -937,7 +948,8 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     // Quá ngày hết hiệu lực của chào giá B (validUntil = +25 ngày) -> đề nghị hết hiệu lực.
     await warp(new Date(ctx.clock.now().getTime() + 26 * 24 * HOUR));
     try {
-      // Đọc danh sách đơn TRƯỚC khi mở chi tiết: nhãn "Đến lượt bạn" phải biến mất ngay từ lượt đọc này.
+      await ctx.sweep();
+      // Worker đã chạy nên danh sách bỏ nhãn trước khi người mua mở chi tiết.
       const firstListRead = (await x.client.get('/api/orders?pageSize=50')).body.items.find(
         (o) => o.id === s.order.id,
       );
@@ -989,7 +1001,9 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
     const s = await scenario();
     const created = await propose(s.a.id, s.bidB.id, 60);
     expect(created.status).toBe(201);
-    const adminAccounts = await ctx.database.getRepository(Account).findBy({ role: 'admin' });
+    const adminAccounts = await ctx.database
+      .getRepository(Account)
+      .findBy({ role: In(COORDINATOR_ROLES), status: 'active' });
     const countAdminExpired = () =>
       ctx.database.getRepository(Notification).countBy({
         type: 'reallocation.expired',
@@ -999,6 +1013,7 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
 
     await warp(new Date(ctx.clock.now().getTime() + 26 * 24 * HOUR));
     try {
+      await Promise.all([ctx.sweep(), ctx.sweep()]);
       const [listRes, detailRes, workRes, myReallocRes, lateAccept, lateDecline] =
         await Promise.all([
           x.client.get('/api/orders?pageSize=50'),
@@ -1062,7 +1077,11 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
         type: 'reallocation.expired',
         link: `/quan-tri/don-hang/${s.order.id}`,
       });
-      expect(notices).toBe(await ctx.database.getRepository(Account).countBy({ role: 'admin' }));
+      expect(notices).toBe(
+        await ctx.database
+          .getRepository(Account)
+          .countBy({ role: In(COORDINATOR_ROLES), status: 'active' }),
+      );
     } finally {
       await warp(now);
     }
@@ -1102,7 +1121,11 @@ describe('Điều phối lại số lượng giữa các nhà vườn (QT-PB-18)
         type: 'reallocation.expired',
         link: `/quan-tri/don-hang/${s.order.id}`,
       });
-      expect(notices).toBe(await ctx.database.getRepository(Account).countBy({ role: 'admin' }));
+      expect(notices).toBe(
+        await ctx.database
+          .getRepository(Account)
+          .countBy({ role: In(COORDINATOR_ROLES), status: 'active' }),
+      );
       await invariant(s.order.id);
     } finally {
       await warp(now);

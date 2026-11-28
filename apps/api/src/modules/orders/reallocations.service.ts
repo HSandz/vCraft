@@ -1,3 +1,6 @@
+import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
+import { EscrowService } from '../payments/escrow.service.js';
+import { commitSideEffect, transactionRepository } from '../operations/idempotency.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Not } from 'typeorm';
@@ -8,10 +11,12 @@ import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { unitName } from '../quotations/quotations.service.js';
+import { trimBatchLinksToQuantity } from './batch-capacity.js';
 import { Allocation, Order } from './order.entities.js';
 import { ReallocationProposal } from './reallocation.entity.js';
 import {
@@ -56,6 +61,7 @@ export class ReallocationsService {
     private readonly notifications: NotificationsService,
     private readonly history: HistoryService,
     private readonly clock: Clock,
+    private readonly escrow: EscrowService,
   ) {}
 
   // ---------- đọc dữ liệu hiện tại để kiểm tra điều kiện ----------
@@ -106,10 +112,12 @@ export class ReallocationsService {
 
   /** Nhà vườn đủ điều kiện nhận một phần số lượng của phần này (bước 1 của QT-PB-18). */
   async candidates(allocationId: string) {
-    const source = await this.allocations.findOneBy({ id: allocationId });
+    const source = await transactionRepository(this.allocations).findOneBy({ id: allocationId });
     if (!source) throw notFound('Không tìm thấy phần việc.');
-    const order = await this.orders.findOneByOrFail({ id: source.orderId });
-    const request = await this.requests.findOneByOrFail({ id: order.requestId });
+    const order = await transactionRepository(this.orders).findOneByOrFail({ id: source.orderId });
+    const request = await transactionRepository(this.requests).findOneByOrFail({
+      id: order.requestId,
+    });
     const now = this.clock.now();
     const baseProblem = checkReallocation(
       {
@@ -134,12 +142,17 @@ export class ReallocationsService {
         items: [],
       };
     }
-    const bids = await this.bids.findBy({ requestId: request.id });
+    const bids = await transactionRepository(this.bids).findBy({ requestId: request.id });
     const nonSourceBids = bids.filter((b) => b.artisanId !== source.artisanId);
     const candidateIds = [...new Set(nonSourceBids.map((b) => b.artisanId))];
     const [profiles, orderAllocations] = await Promise.all([
-      candidateIds.length ? this.profiles.findBy({ id: In(candidateIds) }) : [],
-      this.allocations.findBy({ orderId: source.orderId, status: Not('cancelled') }),
+      candidateIds.length
+        ? transactionRepository(this.profiles).findBy({ id: In(candidateIds) })
+        : [],
+      transactionRepository(this.allocations).findBy({
+        orderId: source.orderId,
+        status: Not('cancelled'),
+      }),
     ]);
     const accountIds = [...new Set(profiles.map((p) => p.accountId))];
     const accounts = accountIds.length
@@ -205,14 +218,16 @@ export class ReallocationsService {
     allocationId: string,
     dto: { bidId: string; quantity: number; reason: string },
   ) {
-    const pre = await this.allocations.findOneBy({ id: allocationId });
+    const pre = await transactionRepository(this.allocations).findOneBy({ id: allocationId });
     if (!pre) throw notFound('Không tìm thấy phần việc.');
-    const order = await this.orders.findOneByOrFail({ id: pre.orderId });
+    const order = await transactionRepository(this.orders).findOneByOrFail({ id: pre.orderId });
     const result = await this.locker.run(order.requestId, async (manager, request) => {
       const source = await manager
         .getRepository(Allocation)
         .findOne({ where: { id: allocationId }, lock: { mode: 'pessimistic_write' } });
       if (!source) throw notFound('Không tìm thấy phần việc.');
+      if (source.valuationVnd !== null)
+        throw conflict('Phần việc này cần điều phối theo từng dòng hoa.', 'MULTI_LINE_REQUIRED');
       await this.settlePendingInTransaction(manager, request);
       // Trả lỗi nghiệp vụ sau khi giao dịch đã ghi nhận các đề nghị hết hiệu lực.
       const bid = await manager
@@ -322,7 +337,9 @@ export class ReallocationsService {
       return null;
     });
     if (lapse !== null) {
-      throw conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, 'admin'));
+      throw commitSideEffect(
+        conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, 'admin')),
+      );
     }
     return this.viewOne(id, 'admin');
   }
@@ -331,13 +348,18 @@ export class ReallocationsService {
 
   /** Người gọi là nhà vườn nhận hay khách mua của đơn; người khác bị từ chối (kiểm tra chủ sở hữu ở backend). */
   private async who(user: AuthUser, proposal: ReallocationProposal): Promise<Who> {
-    if (user.role === 'artisan') {
-      const profile = await this.profiles.findOneBy({ accountId: user.id });
-      if (!profile || profile.id !== proposal.receiverArtisanId) throw forbidden();
+    if (user.role === 'artisan' || user.role === 'artisan_staff') {
+      const { profile } = await resolveFarmProfile(
+        transactionRepository(this.profiles).manager,
+        user,
+      );
+      if (profile.id !== proposal.receiverArtisanId) throw forbidden();
       return 'receiver';
     }
     if (user.role === 'buyer') {
-      const request = await this.requests.findOneByOrFail({ id: proposal.requestId });
+      const request = await transactionRepository(this.requests).findOneByOrFail({
+        id: proposal.requestId,
+      });
       if (request.buyerId !== user.id) throw forbidden();
       return 'buyer';
     }
@@ -382,7 +404,9 @@ export class ReallocationsService {
       await manager.getRepository(ReallocationProposal).save(proposal);
     });
     if (lapse) {
-      throw conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, audienceOf(who)));
+      throw commitSideEffect(
+        conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, audienceOf(who))),
+      );
     }
     return this.viewOne(id, who === 'receiver' ? 'receiver' : 'buyer');
   }
@@ -419,15 +443,21 @@ export class ReallocationsService {
         actorId: user.id,
         reason,
       });
-      await this.notifications.notifyAdmins(manager, {
-        type: 'reallocation.declined',
-        title: `${who === 'receiver' ? 'Nhà vườn nhận' : 'Khách mua'} từ chối đề nghị điều phối lại đơn ${request.code}`,
-        body: reason ?? undefined,
-        link: `/quan-tri/don-hang/${proposal.orderId}`,
-      });
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'reallocation.declined',
+          title: `${who === 'receiver' ? 'Nhà vườn nhận' : 'Khách mua'} từ chối đề nghị điều phối lại đơn ${request.code}`,
+          body: reason ?? undefined,
+          link: `/quan-tri/don-hang/${proposal.orderId}`,
+        },
+        COORDINATOR_ROLES,
+      );
     });
     if (lapse) {
-      throw conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, audienceOf(who)));
+      throw commitSideEffect(
+        conflict(lapse, 'REALLOCATION_LAPSED', await this.viewOne(id, audienceOf(who))),
+      );
     }
     return this.viewOne(id, who === 'receiver' ? 'receiver' : 'buyer');
   }
@@ -446,28 +476,34 @@ export class ReallocationsService {
     source: Allocation,
     bid: Bid,
   ): Promise<void> {
+    const order = await manager.getRepository(Order).findOneByOrFail({ id: proposal.orderId });
     const now = this.clock.now();
     const allocationRepo = manager.getRepository(Allocation);
     const quantity = proposal.quantity;
     const delta = valueDelta(quantity, source.unitPrice, bid.unitPrice);
+    const originalQty = source.quantity;
     source.quantity -= quantity;
     const emptied = source.quantity === 0;
     const sourceFrom = source.status;
     if (emptied) {
-      source.status = 'cancelled';
+      source.status = order.status ? 'reallocated' : 'cancelled';
       source.cancelReason = FULL_MOVE_REASON;
     }
     await allocationRepo.save(source);
+    await trimBatchLinksToQuantity(manager, source.id, source.quantity);
     if (emptied) {
       await this.history.record(manager, {
         entityType: 'allocation',
         entityId: source.id,
         from: sourceFrom,
-        to: 'cancelled',
+        to: source.status,
         actorId: proposal.createdById,
         reason: FULL_MOVE_REASON,
       });
     }
+    const receiver = await manager.findOneByOrFail(ArtisanProfile, {
+      id: proposal.receiverArtisanId,
+    });
     const created = await allocationRepo.save(
       allocationRepo.create({
         orderId: proposal.orderId,
@@ -477,6 +513,9 @@ export class ReallocationsService {
         unitPrice: bid.unitPrice,
         committedOn: bid.deliverableOn,
         status: 'pending',
+        contractSnapshot: source.contractSnapshot
+          ? { ...source.contractSnapshot, farmName: receiver.name }
+          : null,
       }),
     );
     await this.history.record(manager, {
@@ -493,7 +532,16 @@ export class ReallocationsService {
       bid.version += 1;
       await manager.getRepository(Bid).save(bid);
     }
-    const order = await manager.getRepository(Order).findOneByOrFail({ id: proposal.orderId });
+    if (order.status) {
+      await this.escrow.reallocate(
+        manager,
+        source,
+        created,
+        quantity,
+        originalQty,
+        proposal.createdById,
+      );
+    }
     order.totalValue = applyReallocationDelta(order.totalValue, delta);
     await manager.getRepository(Order).save(order);
     proposal.status = 'applied';
@@ -568,12 +616,16 @@ export class ReallocationsService {
       to: 'expired',
       reason,
     });
-    await this.notifications.notifyAdmins(manager, {
-      type: 'reallocation.expired',
-      title: 'Một đề nghị điều phối lại đã hết hiệu lực',
-      body: reason,
-      link: `/quan-tri/don-hang/${proposal.orderId}`,
-    });
+    await this.notifications.notifyAdmins(
+      manager,
+      {
+        type: 'reallocation.expired',
+        title: 'Một đề nghị điều phối lại đã hết hiệu lực',
+        body: reason,
+        link: `/quan-tri/don-hang/${proposal.orderId}`,
+      },
+      COORDINATOR_ROLES,
+    );
   }
 
   /**
@@ -629,13 +681,23 @@ export class ReallocationsService {
   }
 
   /**
-   * Đưa các đề nghị đang chờ không còn hợp lệ về Hết hiệu lực trước khi đọc hoặc kiểm tra trạng thái
-   * chờ (KT-08). Chạy dưới khóa yêu cầu gốc (KT-07) nên đọc lặp hoặc đọc đồng thời chỉ ghi một lần.
+   * Worker đưa các đề nghị đang chờ không còn hợp lệ về Hết hiệu lực.
+   * Khóa yêu cầu gốc (KT-07) bảo đảm chỉ chuyển trạng thái và thông báo một lần.
    */
+  async sweep(): Promise<void> {
+    const pending = await this.proposals
+      .createQueryBuilder('r')
+      .select('DISTINCT r.requestId', 'requestId')
+      .where("r.status = 'pending'")
+      .getRawMany<{ requestId: string }>();
+    await this.settleRequests(pending.map(({ requestId }) => requestId));
+  }
+
   private async settleRequests(requestIds: Iterable<string>): Promise<void> {
     const uniqueSorted = [...new Set(requestIds)].sort();
     for (const requestId of uniqueSorted) {
-      if (!(await this.proposals.existsBy({ requestId, status: 'pending' }))) continue;
+      if (!(await transactionRepository(this.proposals).existsBy({ requestId, status: 'pending' })))
+        continue;
       await this.locker.run(requestId, (manager, request) =>
         this.settlePendingInTransaction(manager, request),
       );
@@ -682,7 +744,7 @@ export class ReallocationsService {
   // ---------- đọc ----------
 
   private async loadOr404(id: string): Promise<ReallocationProposal> {
-    const proposal = await this.proposals.findOneBy({ id });
+    const proposal = await transactionRepository(this.proposals).findOneBy({ id });
     if (!proposal) throw notFound('Không tìm thấy đề nghị điều phối lại.');
     return proposal;
   }
@@ -713,17 +775,21 @@ export class ReallocationsService {
   }
 
   private async cards(artisanIds: string[]) {
-    const profiles = await this.profiles.findBy({ id: In(artisanIds) });
+    const profiles = await transactionRepository(this.profiles).findBy({ id: In(artisanIds) });
     return new Map(profiles.map((p) => [p.id, { slug: p.slug, name: p.name }]));
   }
 
   private async views(rows: ReallocationProposal[], audience: ReallocationAudience) {
     if (rows.length === 0) return [];
     const [allocations, orders] = await Promise.all([
-      this.allocations.findBy({ id: In(rows.map((r) => r.sourceAllocationId)) }),
-      this.orders.findBy({ id: In(rows.map((r) => r.orderId)) }),
+      transactionRepository(this.allocations).findBy({
+        id: In(rows.map((r) => r.sourceAllocationId)),
+      }),
+      transactionRepository(this.orders).findBy({ id: In(rows.map((r) => r.orderId)) }),
     ]);
-    const requests = await this.requests.findBy({ id: In(orders.map((o) => o.requestId)) });
+    const requests = await transactionRepository(this.requests).findBy({
+      id: In(orders.map((o) => o.requestId)),
+    });
     const cards = await this.cards([
       ...rows.map((r) => r.receiverArtisanId),
       ...allocations.map((a) => a.artisanId),
@@ -778,24 +844,19 @@ export class ReallocationsService {
 
   /** Đề nghị của một đơn cho khách mua và BQL (lịch sử và việc cần xác nhận), mới nhất trước. */
   async forOrder(orderId: string, audience: 'admin' | 'buyer') {
-    const order = await this.orders.findOneBy({ id: orderId });
+    const order = await transactionRepository(this.orders).findOneBy({ id: orderId });
     if (!order) return [];
-    await this.settleRequests([order.requestId]);
-    const rows = await this.proposals.find({ where: { orderId }, order: { createdAt: 'DESC' } });
+    const rows = await transactionRepository(this.proposals).find({
+      where: { orderId },
+      order: { createdAt: 'DESC' },
+    });
     return this.views(rows, audience);
   }
 
   /** Đơn nào của khách mua có đề nghị đang chờ chính khách xác nhận (nhãn "Đến lượt bạn" ở danh sách đơn). */
   async awaitingBuyer(orderIds: string[]): Promise<Set<string>> {
     if (orderIds.length === 0) return new Set();
-    const pending = await this.proposals.find({
-      where: { orderId: In(orderIds), status: 'pending' },
-      select: { id: true, requestId: true },
-    });
-    if (pending.length > 0) {
-      await this.settleRequests(pending.map((p) => p.requestId));
-    }
-    const rows = await this.proposals.find({
+    const rows = await transactionRepository(this.proposals).find({
       where: { orderId: In(orderIds), status: 'pending', buyerRequired: true },
     });
     return new Set(rows.filter((r) => r.buyerConfirmedAt === null).map((r) => r.orderId));
@@ -803,16 +864,11 @@ export class ReallocationsService {
 
   /** Đề nghị đang chờ nhà vườn đăng nhập xác nhận, cho màn Phần việc và bảng "Việc cần làm". */
   async pendingForArtisan(user: AuthUser, limit?: number) {
-    const profile = await this.profiles.findOneBy({ accountId: user.id });
-    if (!profile) throw forbidden();
-    const first = await this.proposals.find({
-      where: { receiverArtisanId: profile.id, status: 'pending' },
-      select: { id: true, requestId: true },
-    });
-    if (first.length > 0) {
-      await this.settleRequests(first.map((p) => p.requestId));
-    }
-    const rows = await this.proposals.find({
+    const { profile } = await resolveFarmProfile(
+      transactionRepository(this.profiles).manager,
+      user,
+    );
+    const rows = await transactionRepository(this.proposals).find({
       where: { receiverArtisanId: profile.id, status: 'pending' },
       order: { createdAt: 'ASC' },
     });

@@ -1,6 +1,7 @@
+import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { confirmAction } from './confirm';
 
 const demoPassword = 'Demo12345';
@@ -226,11 +227,12 @@ test('Nhà vườn thấy cả lô Đã đóng khi gắn lô cho phần việc',
     const bidData = await bidRes.json();
 
     const orderRes = await buyer.request.post(`/api/quotation-requests/${draft.id}/accept-bid`, {
-      headers: csrf,
+      headers: { ...csrf, 'Idempotency-Key': randomUUID() },
       data: { bidId: bidData.myBid.id, bidVersion: bidData.myBid.version },
     });
     expect(orderRes.ok()).toBe(true);
     const order = await orderRes.json();
+    await markHistoricalOrder(order.id);
 
     await grower.goto(`/quan-ly/phan-viec/${order.id}`);
     await grower.getByRole('button', { name: 'Bắt đầu phần việc' }).click();

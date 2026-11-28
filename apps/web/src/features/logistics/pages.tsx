@@ -1,0 +1,307 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Button, Empty } from '../../components/ui';
+import { dateTime } from '../../lib/format';
+import type { Media } from '../../lib/types';
+import { COORDINATOR_ROLES, useSession, type User } from '../auth/api';
+import { Protected } from '../auth/pages';
+import type { Allocation, OrderDetail } from '../orders/api';
+import {
+  EvidenceField,
+  EvidencePhotos,
+  evidenceFiles,
+  post,
+  uploadEvidence,
+} from '../payments/commercial';
+import styles from '../payments/commercial.module.css';
+import { useWorkspaceQuery } from '../workspace/data';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
+import { QueryContent, Workspace } from '../workspace/layout';
+import workspace from '../workspace/workspace.module.css';
+
+const slots = ['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'];
+const modes: Record<string, string> = {
+  pickup: 'Nhận tại vườn',
+  farm_delivery: 'Nhà vườn giao',
+  cooperative_cold_truck: 'Xe lạnh hợp tác xã',
+  '3pl': 'Đơn vị giao hàng',
+};
+const status: Record<string, string> = {
+  planned: 'Chờ bàn giao',
+  in_transit: 'Đang giao',
+  delivered: 'Đã bàn giao',
+  cancelled: 'Đã hủy',
+};
+
+interface Shipment {
+  id: string;
+  orderId: string;
+  orderCode: string;
+  farmName: string;
+  mode: string;
+  status: string;
+  manifestCode: string | null;
+  replacementDisputeId: string | null;
+  timeSlot: string;
+  plannedQty: number;
+  deliveredQty: number;
+  deliveryAddress: string | null;
+  recipientName: string | null;
+  deliveredAt: string | null;
+  otp?: string;
+  photos: Media[];
+}
+
+export function DeliveryPage() {
+  return (
+    <Protected roles={['shipper', 'artisan', 'artisan_staff', ...COORDINATOR_ROLES]} active>
+      <DeliveryBoard />
+    </Protected>
+  );
+}
+function DeliveryBoard() {
+  const query = useWorkspaceQuery<Shipment[]>('/api/my/shipments');
+  const role = useSession().data?.user?.role;
+  return (
+    <Workspace title="Chuyến giao hàng">
+      <QueryContent query={query}>
+        {(rows) =>
+          rows.length ? (
+            <ShipmentCards rows={rows} role={role} />
+          ) : (
+            <Empty title="Chưa có chuyến được phân công">{null}</Empty>
+          )
+        }
+      </QueryContent>
+    </Workspace>
+  );
+}
+
+export function OrderShipments({ orderId }: { orderId: string }) {
+  const query = useWorkspaceQuery<Shipment[]>(`/api/orders/${orderId}/shipments`);
+  return (
+    <section className={workspace.panel}>
+      <h2>Lịch giao và ảnh bàn giao</h2>
+      <QueryContent query={query}>
+        {(rows) =>
+          rows.length ? (
+            <ShipmentCards rows={rows} />
+          ) : (
+            <Empty title="Chưa lập chuyến giao">{null}</Empty>
+          )
+        }
+      </QueryContent>
+    </section>
+  );
+}
+
+function ShipmentCards({ rows, role }: { rows: Shipment[]; role?: User['role'] }) {
+  const groups = new Map<string, Shipment[]>();
+  for (const row of rows) {
+    const key = row.manifestCode ?? row.id;
+    const group = groups.get(key) ?? [];
+    group.push(row);
+    groups.set(key, group);
+  }
+  return (
+    <div className={styles.stack}>
+      {[...groups].map(([key, group]) => (
+        <section className={workspace.panel} key={key}>
+          {group[0]?.manifestCode && <h3>Bảng kê xe lạnh · {key.slice(0, 8).toUpperCase()}</h3>}
+          <div className={styles.cards}>
+            {group.map((item) => (
+              <ShipmentCard key={item.id} item={item} role={role} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
+  const canDeliver =
+    role === 'shipper' ||
+    ((role === 'artisan' || role === 'artisan_staff') &&
+      ['pickup', 'farm_delivery'].includes(item.mode));
+  return (
+    <article className={styles.card}>
+      <h3>
+        {item.orderCode} · {item.farmName}
+      </h3>
+      <p>
+        {item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode]} · {item.timeSlot} ·{' '}
+        {status[item.status]}
+      </p>
+      <p>
+        {item.plannedQty.toLocaleString('vi-VN')} đơn vị ·{' '}
+        {item.deliveryAddress || 'Bàn giao tại vườn'}
+      </p>
+      {item.otp && (
+        <p>
+          Mã nhận hàng <strong className={styles.otp}>{item.otp}</strong>
+        </p>
+      )}
+      {item.deliveredAt && (
+        <p>
+          {item.recipientName} đã nhận lúc {dateTime(item.deliveredAt)}.
+        </p>
+      )}
+      <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
+      {canDeliver && item.status === 'planned' && (
+        <Command
+          endpoint={`/api/shipments/${item.id}/dispatch`}
+          label="Nhận hàng và bắt đầu giao"
+        />
+      )}
+      {canDeliver && item.status === 'in_transit' && <ProofForm item={item} />}
+    </article>
+  );
+}
+function ProofForm({ item }: { item: Shipment }) {
+  const [uploadCount, setUploadCount] = useState(0);
+  const write = useWrite(async (values: FormData) => {
+    const files = evidenceFiles(values, 'photos');
+    if (files.length > 0) {
+      await uploadEvidence('shipment-pod', item.id, files);
+      setUploadCount((count) => count + 1);
+    }
+    return post(`/api/shipments/${item.id}/deliver`, {
+      recipientName: String(values.get('recipientName')).trim(),
+      otp: values.get('otp'),
+      podNotes: String(values.get('podNotes')).trim(),
+    });
+  });
+  return (
+    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      <EvidenceField
+        name="photos"
+        label="Ảnh bàn giao"
+        key={uploadCount}
+        required={!item.photos.length && uploadCount === 0}
+        max={5}
+      />
+      <Control
+        name="recipientName"
+        label="Tên người nhận"
+        autoComplete="name"
+        errors={write.fields}
+        required
+      />
+      <Control
+        name="otp"
+        label="Mã nhận hàng (4 số)"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        minLength={4}
+        maxLength={4}
+        errors={write.fields}
+        required
+      />
+      <Control name="podNotes" label="Ghi chú bàn giao" as="textarea" rows={2} maxLength={1000} />
+      <Feedback error={write.error} />
+      <Button disabled={write.isPending}>Xác nhận bàn giao</Button>
+    </form>
+  );
+}
+
+function SlotControl() {
+  return (
+    <Control name="timeSlot" label="Khung giờ giao" as="select" defaultValue="08:00-11:00">
+      {slots.map((slot) => (
+        <option key={slot}>{slot}</option>
+      ))}
+    </Control>
+  );
+}
+
+export function DropForm({ part }: { part: Allocation }) {
+  const write = useWrite((values: FormData) =>
+    post(`/api/allocations/${part.id}/shipments`, {
+      timeSlot: values.get('timeSlot'),
+      mode: values.get('mode'),
+      plannedQty: Number(values.get('plannedQty')),
+    }),
+  );
+  return (
+    <details>
+      <summary>Lập chuyến giao</summary>
+      <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+        <Control name="mode" label="Hình thức giao" as="select">
+          <option value="farm_delivery">Nhà vườn giao</option>
+          <option value="pickup">Khách nhận tại vườn</option>
+        </Control>
+        <SlotControl />
+        <Control
+          name="plannedQty"
+          label="Số lượng chuyến giao"
+          type="number"
+          min={1}
+          max={part.quantity}
+          defaultValue={part.quantity}
+          required
+        />
+        <Feedback
+          error={write.error}
+          success={write.isSuccess ? 'Đã lập chuyến giao.' : undefined}
+        />
+        <div className={styles.row}>
+          <Button disabled={write.isPending}>Lưu chuyến giao</Button>
+          <Link to="/giao-hang">Mở chuyến giao</Link>
+        </div>
+      </form>
+    </details>
+  );
+}
+
+export function ManifestForm({ order }: { order: OrderDetail }) {
+  const user = useSession().data?.user;
+  const enabled = !!user && (COORDINATOR_ROLES as readonly string[]).includes(user.role);
+  const eligible = order.allocations.filter((part) => part.status === 'packed');
+  const shippers = useWorkspaceQuery<{ id: string; fullName: string }[]>(
+    '/api/admin/shippers',
+    enabled && eligible.length > 0,
+  );
+  const write = useWrite((values: FormData) =>
+    post(`/api/orders/${order.id}/manifests`, {
+      timeSlot: values.get('timeSlot'),
+      shipperId: values.get('shipperId'),
+      allocationIds: values.getAll('allocationIds'),
+    }),
+  );
+  if (!enabled || eligible.length < 2) return null;
+  return (
+    <section className={workspace.panel}>
+      <h2>Bảng kê xe lạnh</h2>
+      <QueryContent query={shippers}>
+        {(rows) => (
+          <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+            <fieldset>
+              <legend>Chọn phần hàng đã đóng gói từ ít nhất hai nhà vườn</legend>
+              {eligible.map((part) => (
+                <label key={part.id} className={styles.row}>
+                  <input type="checkbox" name="allocationIds" value={part.id} />
+                  {part.artisan?.name} · {part.quantity.toLocaleString('vi-VN')}
+                </label>
+              ))}
+            </fieldset>
+            <SlotControl />
+            <Control name="shipperId" label="Người giao hàng" as="select" required>
+              <option value="">Chọn người giao</option>
+              {rows.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.fullName}
+                </option>
+              ))}
+            </Control>
+            <Feedback
+              error={write.error}
+              success={write.isSuccess ? 'Đã lập bảng kê và báo cho người giao.' : undefined}
+            />
+            <Button disabled={write.isPending || rows.length === 0}>Gộp chuyến xe lạnh</Button>
+          </form>
+        )}
+      </QueryContent>
+    </section>
+  );
+}

@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -60,6 +61,26 @@ export class RegisterArtisanDto {
   @IsString()
   @MaxLength(1000, { message: 'Ghi chú tối đa 1.000 ký tự.' })
   note?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(32, { message: 'Mã ngân hàng tối đa 32 ký tự.' })
+  bankCode?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9]{4,40}$/, { message: 'Số tài khoản từ 4 đến 40 ký tự chữ/số.' })
+  bankAccountNumber?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120, { message: 'Tên chủ tài khoản tối đa 120 ký tự.' })
+  bankAccountHolder?: string | null;
 }
 
 /** Sửa phần đăng ký khi tài khoản Chờ duyệt hoặc Bị từ chối (QĐ-22). */
@@ -91,6 +112,26 @@ export class UpdateRegistrationDto {
   @IsString()
   @MaxLength(1000, { message: 'Ghi chú tối đa 1.000 ký tự.' })
   note?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  bankCode?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9]{4,40}$/, { message: 'Số tài khoản từ 4 đến 40 ký tự chữ/số.' })
+  bankAccountNumber?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankAccountHolder?: string | null;
 }
 
 export class UpdatePublicProfileDto {
@@ -132,6 +173,79 @@ export class UpdatePublicProfileDto {
 
   @IsBoolean({ message: 'Giá trị không hợp lệ.' })
   showPhone!: boolean;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  bankCode?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @Matches(/^[A-Za-z0-9]{4,40}$/, { message: 'Số tài khoản từ 4 đến 40 ký tự chữ/số.' })
+  bankAccountNumber?: string | null;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankAccountHolder?: string | null;
+}
+
+export class UpdateBankDto {
+  @Trim()
+  @IsString({ message: 'Vui lòng chọn hoặc nhập mã ngân hàng.' })
+  @Length(2, 32, { message: 'Mã ngân hàng từ 2 đến 32 ký tự.' })
+  bankCode!: string;
+
+  @Trim()
+  @Matches(/^[A-Za-z0-9]{4,40}$/, { message: 'Số tài khoản từ 4 đến 40 ký tự chữ/số.' })
+  bankAccountNumber!: string;
+
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập tên chủ tài khoản.' })
+  @Length(2, 120, { message: 'Tên chủ tài khoản từ 2 đến 120 ký tự.' })
+  bankAccountHolder!: string;
+}
+
+export class CreateFarmStaffDto {
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập họ tên nhân viên.' })
+  @name('Họ tên nhân viên', 2, 120)
+  fullName!: string;
+
+  @Trim()
+  @IsEmail({}, { message: 'Email không hợp lệ.' })
+  @MaxLength(254)
+  email!: string;
+
+  @VnPhone()
+  phone!: string;
+
+  @Matches(PASSWORD_RULE, { message: PASSWORD_MESSAGE })
+  password!: string;
+
+  @EmptyToNull()
+  @Trim()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80, { message: 'Chức danh tối đa 80 ký tự.' })
+  title?: string | null;
+}
+
+export class AdminChangeRequestQuery {
+  @IsOptional()
+  @IsIn(['pending', 'approved', 'rejected'])
+  status?: 'pending' | 'approved' | 'rejected';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
 }
 
 export class VersionDto {
@@ -216,4 +330,12 @@ export class AdminListQuery {
   @Min(1)
   @Max(100)
   pageSize?: number;
+}
+
+export class ArtisanOptionsQuery {
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(120)
+  q?: string;
 }

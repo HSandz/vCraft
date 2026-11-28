@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES } from '../auth/admin-roles.js';
 import {
   Body,
   Controller,
@@ -16,7 +17,13 @@ import type { Response } from 'express';
 import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CatalogService } from './catalog.service.js';
-import { CategoryDto, MyProductQuery, ProductDto, ProductQuery } from './catalog.dto.js';
+import {
+  CategoryDto,
+  MyProductQuery,
+  ProductDto,
+  ProductQuery,
+  ProductVariantDto,
+} from './catalog.dto.js';
 
 @Controller()
 export class CatalogPublicController {
@@ -40,9 +47,14 @@ export class CatalogPublicController {
   list(@Query() query: ProductQuery) {
     return this.catalog.listPublic({
       q: query.q,
-      category: query.category,
+      category: query.category ?? query.loai,
+      month: query.month ?? query.thang,
+      harvest: query.harvest,
       artisan: query.artisan,
       form: query.form,
+      channel: query.channel,
+      minRating: query.minRating,
+      inStockOnly: query.inStockOnly === '1',
       sort: query.sort,
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 24,
@@ -56,7 +68,7 @@ export class CatalogPublicController {
   }
 }
 
-@Roles('artisan')
+@Roles('artisan', 'artisan_staff')
 @Controller('my/products')
 export class MyProductsController {
   constructor(private readonly catalog: CatalogService) {}
@@ -102,9 +114,43 @@ export class MyProductsController {
   async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     await this.catalog.remove(user, id);
   }
+
+  @Get(':id/variants')
+  listVariants(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.catalog.listVariants(user, id);
+  }
+
+  @Post(':id/variants')
+  createVariant(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ProductVariantDto,
+  ) {
+    return this.catalog.createVariant(user, id, dto);
+  }
+
+  @Put(':id/variants/:variantId')
+  updateVariant(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+    @Body() dto: ProductVariantDto,
+  ) {
+    return this.catalog.updateVariant(user, id, variantId, dto);
+  }
+
+  @Delete(':id/variants/:variantId')
+  @HttpCode(204)
+  async removeVariant(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('variantId', ParseUUIDPipe) variantId: string,
+  ) {
+    await this.catalog.removeVariant(user, id, variantId);
+  }
 }
 
-@Roles('admin')
+@Roles(...MODERATOR_ROLES)
 @Controller('admin/categories')
 export class CategoriesAdminController {
   constructor(private readonly catalog: CatalogService) {}

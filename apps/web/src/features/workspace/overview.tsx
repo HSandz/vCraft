@@ -107,7 +107,7 @@ function AdminDashboard() {
 
 export function ArtisanOverview() {
   return (
-    <Protected roles={['artisan']} active>
+    <Protected roles={['artisan', 'artisan_staff']} active>
       <Workspace title="Tổng quan nhà vườn">
         <ArtisanTodo />
         <ArtisanNews />

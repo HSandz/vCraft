@@ -1,3 +1,6 @@
+import { TwoFactor } from './two-factor';
+import { FINANCE_ROLES } from './api';
+import { AddressBook, BusinessDetails, Devices, ProfileForm } from './account-profile';
 import { PasswordField, Select, TextField } from '../../components/controls';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -484,7 +487,13 @@ export function Protected({
         replace
       />
     );
-  if (roles && !roles.includes(session.data.user.role))
+  if (
+    roles &&
+    !(
+      roles.includes(session.data.user.role) ||
+      (session.data.user.role === 'super_admin' && roles.includes('admin'))
+    )
+  )
     return (
       <Workspace title="Bạn không đủ quyền xem nội dung này">
         <div className={workspace.panel}>
@@ -539,23 +548,9 @@ function AccountContent() {
         <h2>Thông tin tài khoản</h2>
         <dl className={styles.detailGrid}>
           <div className={styles.detailItem}>
-            <dt>Họ và tên</dt>
-            <dd>{data?.user?.fullName}</dd>
-          </div>
-          <div className={styles.detailItem}>
             <dt>Email</dt>
             <dd>{data?.user?.email}</dd>
           </div>
-          <div className={styles.detailItem}>
-            <dt>Số điện thoại</dt>
-            <dd>{data?.user?.phone}</dd>
-          </div>
-          {data?.user?.organization && (
-            <div className={styles.detailItem}>
-              <dt>Tổ chức</dt>
-              <dd>{data.user.organization}</dd>
-            </div>
-          )}
           <div className={styles.detailItem}>
             <dt>Vai trò</dt>
             <dd>{data?.user && roleLabel[data.user.role]}</dd>
@@ -572,7 +567,14 @@ function AccountContent() {
             </div>
           )}
         </dl>
+        {data?.user && <ProfileForm user={data.user} />}
       </section>
+      {data?.user && <AddressBook user={data.user} />}
+      {data?.user?.role === 'buyer' && <BusinessDetails user={data.user} />}
+      {data?.user && <Devices user={data.user} />}
+      {data?.user?.status === 'active' &&
+        (data.user.role === 'artisan' ||
+          FINANCE_ROLES.some((role) => role === data.user?.role)) && <TwoFactor />}
       <section className={workspace.panel}>
         <h2>Đổi mật khẩu</h2>
         <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>

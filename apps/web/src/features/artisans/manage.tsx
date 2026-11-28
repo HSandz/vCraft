@@ -13,7 +13,13 @@ import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import { getPins } from '../village-map/api';
 import { formatCoordinate } from './location-point';
-import { ownerProfilePath, type OwnerProfile, type VisitSettings } from './manage-api';
+import {
+  ownerProfilePath,
+  type FarmChangeRequest,
+  type FarmStaffMember,
+  type OwnerProfile,
+  type VisitSettings,
+} from './manage-api';
 
 export function MyProfilePage() {
   return (
@@ -30,6 +36,21 @@ function ProfileLoader() {
       <QueryContent query={profile}>{(value) => <ProfileContent profile={value} />}</QueryContent>
     </Workspace>
   );
+}
+
+function changeRequestItems(req: FarmChangeRequest): string[] {
+  const items: string[] = [];
+  if (req.payload.name !== undefined) items.push(`Tên vườn: ${req.payload.name}`);
+  if (req.payload.address !== undefined) items.push(`Địa chỉ: ${req.payload.address}`);
+  if (req.payload.lat !== undefined && req.payload.lng !== undefined) {
+    items.push(`Tọa độ: ${req.payload.lat}, ${req.payload.lng}`);
+  }
+  if (req.payload.bankCode !== undefined || req.payload.bankAccountNumber !== undefined) {
+    items.push(
+      `Ngân hàng: ${req.payload.bankCode ?? req.current?.bankCode ?? ''} · ${req.payload.bankAccountNumber ?? req.current?.bankAccountNumber ?? ''}`,
+    );
+  }
+  return items;
 }
 
 function ProfileContent({ profile }: { profile: OwnerProfile }) {
@@ -62,6 +83,18 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
               </ul>
             </>
           ))}
+        {profile.pendingChangeRequest && (
+          <div role="status">
+            <strong>
+              Đang chờ Ban quản lý duyệt thay đổi (v{profile.pendingChangeRequest.version}):
+            </strong>
+            <ul>
+              {changeRequestItems(profile.pendingChangeRequest).map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
       <section className={styles.panel}>
         <h2>{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
@@ -115,6 +148,15 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
           <section className={styles.panel}>
             <h2>Vị trí vườn</h2>
             <LocationForm profile={profile} />
+          </section>
+          <section className={styles.panel}>
+            <h2>Tài khoản ngân hàng nhận thanh toán (KYC)</h2>
+            <p>Chỉ chủ hộ và Ban quản lý nhìn thấy thông tin tài khoản này.</p>
+            <BankForm profile={profile} />
+          </section>
+          <section className={styles.panel}>
+            <h2>Nhân viên nhà vườn</h2>
+            <StaffSection />
           </section>
           <section className={styles.panel}>
             <h2>Lịch tham quan</h2>
@@ -176,13 +218,13 @@ function optionalNumber(data: FormData, name: string) {
 function ProfileForm({ profile, categories }: { profile: OwnerProfile; categories: Category[] }) {
   const active = profile.accountStatus === 'active';
   const draft = profile.registration;
-  const write = useWrite((values: FormData) => {
+  const write = useWrite<OwnerProfile, FormData>((values: FormData) => {
     const base = {
       name: text(values, 'name'),
       address: text(values, 'address'),
       mainCategoryId: text(values, 'mainCategoryId'),
     };
-    return apiFetch(
+    return apiFetch<OwnerProfile>(
       ownerProfilePath + (active ? '/public' : '/registration'),
       json('PUT', {
         ...base,
@@ -305,7 +347,16 @@ function ProfileForm({ profile, categories }: { profile: OwnerProfile; categorie
           </>
         )}
       </div>
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu hồ sơ.' : undefined} />
+      <Feedback
+        error={write.error}
+        success={
+          write.isSuccess
+            ? write.data?.queuedChangeRequest
+              ? 'Đã lưu thông tin mô tả; thay đổi tên hoặc địa chỉ đã gửi BQL duyệt.'
+              : 'Đã lưu hồ sơ.'
+            : undefined
+        }
+      />
       <Button disabled={write.isPending}>{write.isPending ? 'Đang lưu…' : 'Lưu hồ sơ'}</Button>
     </form>
   );
@@ -316,15 +367,16 @@ const LocationMap = lazy(() => import('./location-map').then((m) => ({ default: 
 const FALLBACK_CENTER = { lat: 21.07, lng: 105.73 };
 
 function LocationForm({ profile }: { profile: OwnerProfile }) {
-  const write = useWrite((values: FormData) =>
-    apiFetch(
-      ownerProfilePath + '/location',
-      json('PUT', {
-        lat: Number(values.get('lat')),
-        lng: Number(values.get('lng')),
-        confirmOutside: values.has('confirmOutside'),
-      }),
-    ),
+  const write = useWrite<OwnerProfile & { queuedChangeRequest?: boolean }, FormData>(
+    (values: FormData) =>
+      apiFetch<OwnerProfile & { queuedChangeRequest?: boolean }>(
+        ownerProfilePath + '/location',
+        json('PUT', {
+          lat: Number(values.get('lat')),
+          lng: Number(values.get('lng')),
+          confirmOutside: values.has('confirmOutside'),
+        }),
+      ),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   // Hai ô nhập và bản đồ dùng chung một nguồn: gõ tay làm ghim di chuyển, bấm bản đồ làm hai ô đổi theo.
@@ -379,9 +431,175 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
         Xác nhận vị trí nếu nằm ngoài khu làng hoa
       </label>
       {write.fields.confirmOutside && <p role="alert">{write.fields.confirmOutside.join(' ')}</p>}
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu vị trí vườn.' : undefined} />
+      <Feedback
+        error={write.error}
+        success={
+          write.isSuccess
+            ? write.data?.queuedChangeRequest
+              ? 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'
+              : 'Đã lưu vị trí vườn.'
+            : undefined
+        }
+      />
       <Button disabled={write.isPending}>{write.isPending ? 'Đang lưu…' : 'Lưu vị trí'}</Button>
     </form>
+  );
+}
+
+function BankForm({ profile }: { profile: OwnerProfile }) {
+  const write = useWrite<OwnerProfile, FormData>((values: FormData) =>
+    apiFetch<OwnerProfile>(
+      ownerProfilePath + '/bank',
+      json('PUT', {
+        bankCode: text(values, 'bankCode'),
+        bankAccountNumber: text(values, 'bankAccountNumber'),
+        bankAccountHolder: text(values, 'bankAccountHolder'),
+      }),
+    ),
+  );
+  const input = { errors: write.fields, disabled: write.isPending };
+  return (
+    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      <div className={styles.grid}>
+        <Control
+          {...input}
+          name="bankCode"
+          label="Ngân hàng (mã / tên viết tắt)"
+          required
+          minLength={2}
+          maxLength={32}
+          placeholder="VD: VCB, BIDV, Techcombank"
+          defaultValue={profile.bank?.bankCode}
+        />
+        <Control
+          {...input}
+          name="bankAccountNumber"
+          label="Số tài khoản"
+          required
+          minLength={4}
+          maxLength={40}
+          defaultValue={profile.bank?.bankAccountNumber}
+        />
+        <Control
+          {...input}
+          name="bankAccountHolder"
+          label="Tên chủ tài khoản"
+          required
+          minLength={2}
+          maxLength={120}
+          defaultValue={profile.bank?.bankAccountHolder}
+        />
+      </div>
+      <Feedback
+        error={write.error}
+        success={
+          write.isSuccess
+            ? write.data?.queuedChangeRequest
+              ? 'Đã gửi đề nghị cập nhật tài khoản ngân hàng cho BQL duyệt.'
+              : 'Không có thay đổi so với thông tin hiện tại.'
+            : undefined
+        }
+      />
+      <Button disabled={write.isPending}>
+        {write.isPending ? 'Đang gửi…' : 'Cập nhật tài khoản ngân hàng'}
+      </Button>
+    </form>
+  );
+}
+
+function StaffSection() {
+  const query = useWorkspaceQuery<FarmStaffMember[]>(ownerProfilePath + '/staff');
+  const write = useWrite((values: FormData) =>
+    apiFetch<FarmStaffMember>(
+      ownerProfilePath + '/staff',
+      json('POST', {
+        fullName: text(values, 'fullName'),
+        phone: normalizePhone(text(values, 'phone')),
+        email: text(values, 'email'),
+        password: String(values.get('password') ?? ''),
+        title: text(values, 'title') || null,
+      }),
+    ),
+  );
+  const input = { errors: write.fields, disabled: write.isPending };
+  return (
+    <>
+      <QueryContent
+        query={query}
+        empty={(items) => !items.length}
+        emptyTitle="Chưa có tài khoản nhân viên"
+        next="Tối đa 10 tài khoản nhân viên đang hoạt động để phụ trách sản phẩm, lô hoa và giao nhận."
+      >
+        {(items) => {
+          const activeCount = items.filter((s) => s.active).length;
+          return (
+            <>
+              <p>Đang hoạt động: {activeCount}/10 tài khoản.</p>
+              <ul className={styles.list}>
+                {items.map((member) => (
+                  <li key={member.id}>
+                    <div>
+                      <strong>{member.fullName}</strong>
+                      {member.title ? ` · ${member.title}` : ''} · {member.email} · {member.phone} ·{' '}
+                      {member.active ? 'Hoạt động' : 'Đã thu hồi'}
+                    </div>
+                    {member.active && (
+                      <Command
+                        endpoint={`${ownerProfilePath}/staff/${member.id}`}
+                        method="DELETE"
+                        danger
+                        label="Thu hồi quyền"
+                        confirm={`Thu hồi quyền nhân viên ${member.fullName}? Mọi phiên đăng nhập của tài khoản này sẽ bị đóng ngay lập tức.`}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          );
+        }}
+      </QueryContent>
+      <details>
+        <summary>Thêm tài khoản nhân viên</summary>
+        <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+          <div className={styles.grid}>
+            <Control
+              {...input}
+              name="fullName"
+              label="Họ và tên"
+              required
+              minLength={2}
+              maxLength={120}
+            />
+            <Control
+              {...input}
+              name="title"
+              label="Vai trò tại vườn"
+              maxLength={80}
+              placeholder="VD: Quản lý đóng gói"
+            />
+            <Control {...input} name="phone" label="Số điện thoại" required type="tel" />
+            <Control {...input} name="email" label="Email đăng nhập" required type="email" />
+            <Control
+              {...input}
+              name="password"
+              label="Mật khẩu khởi tạo"
+              required
+              type="password"
+              minLength={8}
+              maxLength={128}
+            />
+          </div>
+          <Feedback
+            error={write.error}
+            success={write.isSuccess ? 'Đã tạo tài khoản nhân viên vườn.' : undefined}
+          />
+          <Button disabled={write.isPending}>
+            {write.isPending ? 'Đang tạo…' : 'Tạo tài khoản nhân viên'}
+          </Button>
+        </form>
+      </details>
+    </>
   );
 }
 

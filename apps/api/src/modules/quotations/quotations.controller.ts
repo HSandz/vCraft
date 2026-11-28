@@ -1,3 +1,8 @@
+import { BidRevisionService } from './bid-revision.service.js';
+import { BidRevisionDto, BidRevisionResponseDto } from './rfq-lines.dto.js';
+import { ORDER_ADMIN_ROLES } from '../auth/admin-roles.js';
+import { Idempotent } from '../operations/idempotency.js';
+import { HOUR, RateLimited } from '../auth/rate-limit.js';
 import {
   Body,
   Controller,
@@ -32,7 +37,10 @@ class SuitableQuery {
 @Roles('buyer')
 @Controller('quotation-requests')
 export class BuyerRequestsController {
-  constructor(private readonly quotations: QuotationsService) {}
+  constructor(
+    private readonly quotations: QuotationsService,
+    private readonly revisions: BidRevisionService,
+  ) {}
 
   @Get('suitable-artisans')
   suitable(@Query() query: SuitableQuery) {
@@ -50,6 +58,7 @@ export class BuyerRequestsController {
     });
   }
 
+  @Idempotent(false, ['lineItems', 'targetArtisanSlugs'])
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: DraftRequestDto) {
     return this.quotations.createDraft(user, dto);
@@ -60,6 +69,7 @@ export class BuyerRequestsController {
     return this.quotations.detailForOwner(user, id);
   }
 
+  @Idempotent(false, ['lineItems', 'targetArtisanSlugs'])
   @Put(':id')
   update(
     @CurrentUser() user: AuthUser,
@@ -75,6 +85,8 @@ export class BuyerRequestsController {
     await this.quotations.deleteDraft(user, id);
   }
 
+  @Idempotent()
+  @RateLimited({ scope: 'rfq-send', limit: 10, windowMs: HOUR, by: 'account' })
   @Post(':id/send')
   @HttpCode(200)
   send(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
@@ -113,6 +125,17 @@ export class BuyerRequestsController {
     return this.quotations.requestCoordination(user, id);
   }
 
+  @Idempotent(true)
+  @Post(':id/bids/:bidId/revision')
+  revise(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('bidId', ParseUUIDPipe) bidId: string,
+    @Body() dto: BidRevisionDto,
+  ) {
+    return this.revisions.propose(user, id, bidId, dto);
+  }
+
   @Post(':id/duplicate')
   duplicate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.quotations.duplicate(user, id);
@@ -120,10 +143,13 @@ export class BuyerRequestsController {
 }
 
 /** Nhà vườn xem yêu cầu được nhận và chào giá (QUO-01). */
-@Roles('artisan')
+@Roles('artisan', 'artisan_staff')
 @Controller('my/invitations')
 export class ArtisanRequestsController {
-  constructor(private readonly quotations: QuotationsService) {}
+  constructor(
+    private readonly quotations: QuotationsService,
+    private readonly revisions: BidRevisionService,
+  ) {}
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: RequestListQuery) {
@@ -135,9 +161,21 @@ export class ArtisanRequestsController {
     return this.quotations.getReceived(user, id);
   }
 
+  @Idempotent(false, ['lineItems'])
   @Put(':id/bid')
   bid(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: BidDto) {
     return this.quotations.submitBid(user, id, dto);
+  }
+
+  @Idempotent(true)
+  @Post(':id/bids/:bidId/revision/respond')
+  respond(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('bidId', ParseUUIDPipe) bidId: string,
+    @Body() dto: BidRevisionResponseDto,
+  ) {
+    return this.revisions.respond(user, id, bidId, dto);
   }
 
   @Post(':id/withdraw')
@@ -157,7 +195,7 @@ export class ArtisanRequestsController {
   }
 }
 
-@Roles('admin')
+@Roles(...ORDER_ADMIN_ROLES)
 @Controller('admin/quotation-requests')
 export class AdminRequestsController {
   constructor(private readonly quotations: QuotationsService) {}
@@ -178,6 +216,7 @@ export class AdminRequestsController {
     return this.quotations.detailForAdmin(id);
   }
 
+  @Roles('admin')
   @Post(':id/cancel')
   @HttpCode(200)
   cancel(

@@ -1,3 +1,16 @@
+import {
+  legacyRequestSummary,
+  listRfqLines,
+  listBidLines,
+  storeRfqLines,
+  validateBidLines,
+  saveBidLines,
+  type BidLine,
+  type RfqLine,
+} from './rfq-lines.js';
+import { listRevisions } from './bid-revision.service.js';
+import { COORDINATOR_ROLES, ORDER_ADMIN_ROLES, hasRole } from '../auth/admin-roles.js';
+import { transactionRepository, writeManager } from '../operations/idempotency.js';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { randomInt } from 'node:crypto';
@@ -14,11 +27,13 @@ import { Account } from '../auth/account.entity.js';
 import { AccountEvents } from '../auth/account-events.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Order, SupplyPlan } from '../orders/order.entities.js';
+import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { Bid, Invitation, QuotationRequest } from './quotation.entities.js';
 import type { RequestStatus } from './quotation.entities.js';
 import { RequestLocker } from './request-locker.js';
@@ -56,23 +71,61 @@ export class QuotationsService {
     private readonly media: MediaService,
     private readonly history: HistoryService,
     private readonly notifications: NotificationsService,
+    private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
     events: AccountEvents,
   ) {
     this.media.register({
       type: REQUEST_OWNER,
-      maxImages: 5,
-      visibility: 'public',
-      assertManage: async (user, ownerId) => {
-        const request = await this.requests.findOneBy({ id: ownerId });
-        if (!request) throw notFound('Không tìm thấy yêu cầu báo giá.');
-        if (request.buyerId !== user.id) throw forbidden();
-        if (request.status !== 'draft') {
-          throw conflict('Yêu cầu đã gửi nên không thêm hoặc xóa ảnh được.', 'REQUEST_LOCKED');
+      maxImages: 10,
+      visibility: 'private',
+      assertView: async (user, ownerId) => {
+        const request = await transactionRepository(this.requests).findOneBy({ id: ownerId });
+        if (request && user?.status === 'active') {
+          if (hasRole(user.role, COORDINATOR_ROLES) || request.buyerId === user.id) return;
+          if (
+            (user.role === 'artisan' || user.role === 'artisan_staff') &&
+            request.status !== 'draft'
+          ) {
+            try {
+              const { profile } = await resolveFarmProfile(
+                transactionRepository(this.profiles).manager,
+                user,
+              );
+              const invited = await transactionRepository(this.invitations).existsBy({
+                requestId: ownerId,
+                artisanId: profile.id,
+              });
+              if (invited) return;
+            } catch {
+              // Không lộ chi tiết hồ sơ hoặc nhân viên vườn bị thu hồi.
+            }
+          }
         }
+        throw notFound('Không tìm thấy ảnh.');
+      },
+      assertManage: async (user, ownerId) => {
+        this.assertCanEditImages(user, await this.requests.findOneBy({ id: ownerId }));
+      },
+      lock: async (manager, user, ownerId) => {
+        this.assertCanEditImages(
+          user,
+          await manager.findOne(QuotationRequest, {
+            where: { id: ownerId },
+            lock: { mode: 'pessimistic_write' },
+          }),
+        );
       },
     });
     events.onSuspended((manager, account) => this.onAccountSuspended(manager, account));
+  }
+
+  private assertCanEditImages(user: AuthUser, request: QuotationRequest | null): void {
+    if (!request) throw notFound('Không tìm thấy yêu cầu báo giá.');
+    this.assertOwner(user, request);
+    if (request.status !== 'draft') {
+      throw conflict('Yêu cầu đã gửi nên không thêm hoặc xóa ảnh được.', 'REQUEST_LOCKED');
+    }
   }
 
   // ---------- phản ứng khi tài khoản bị tạm khóa (SRS 7.5, Ngoại lệ) ----------
@@ -143,7 +196,7 @@ export class QuotationsService {
     const stamp = vnDate(this.clock.now()).slice(2, 7).replace('-', '');
     for (let i = 0; i < 20; i++) {
       const code = `YC-${stamp}-${String(randomInt(0, 10000)).padStart(4, '0')}`;
-      if (!(await this.requests.existsBy({ code }))) return code;
+      if (!(await transactionRepository(this.requests).existsBy({ code }))) return code;
     }
     throw new Error('Không sinh được mã yêu cầu.');
   }
@@ -170,16 +223,22 @@ export class QuotationsService {
     scope: string,
   ): Promise<string | null> {
     if (scope !== 'targeted') return null;
-    const profile = slug ? await this.profiles.findOneBy({ slug }) : null;
+    const profile = slug ? await transactionRepository(this.profiles).findOneBy({ slug }) : null;
     if (!profile) throw invalid({ targetArtisanSlug: ['Không tìm thấy nhà vườn này.'] });
     return profile.id;
   }
 
   private async fieldsFrom(dto: DraftRequestDto) {
-    if (dto.categoryId && !(await this.categories.existsBy({ id: dto.categoryId }))) {
+    if (
+      dto.categoryId &&
+      !(await transactionRepository(this.categories).existsBy({ id: dto.categoryId }))
+    ) {
       throw invalid({ categoryId: ['Phân loại hoa không tồn tại.'] });
     }
-    if (dto.referenceProductId && !(await this.products.existsBy({ id: dto.referenceProductId }))) {
+    if (
+      dto.referenceProductId &&
+      !(await transactionRepository(this.products).existsBy({ id: dto.referenceProductId }))
+    ) {
       throw invalid({ referenceProductId: ['Sản phẩm tham chiếu không tồn tại.'] });
     }
     const bidDeadline = dto.neededOn
@@ -190,9 +249,8 @@ export class QuotationsService {
     if (bidDeadline && bidDeadline <= this.clock.now()) {
       throw invalid({ bidDeadline: ['Hạn nhận chào giá phải sau thời điểm hiện tại.'] });
     }
-    const targetArtisanId = dto.targetArtisanSlug
-      ? await this.resolveTarget(dto.targetArtisanSlug, 'targeted')
-      : null;
+    const firstTarget = dto.targetArtisanSlugs?.[0] ?? dto.targetArtisanSlug;
+    const targetArtisanId = firstTarget ? await this.resolveTarget(firstTarget, 'targeted') : null;
     return {
       categoryId: dto.categoryId ?? null,
       referenceProductId: dto.referenceProductId ?? null,
@@ -203,6 +261,7 @@ export class QuotationsService {
       neededOn: dto.neededOn ?? null,
       bidDeadline,
       receiveMethod: dto.receiveMethod ?? null,
+      deliveryTimeSlot: dto.deliveryTimeSlot ?? null,
       deliveryAddress: dto.receiveMethod === 'pickup' ? null : (dto.deliveryAddress ?? null),
       desiredUnitPrice: dto.desiredUnitPrice ?? null,
       scope: dto.scope ?? null,
@@ -213,19 +272,60 @@ export class QuotationsService {
     };
   }
 
+  private async saveTargets(
+    manager: EntityManager,
+    request: QuotationRequest,
+    dto: DraftRequestDto,
+  ) {
+    if (
+      request.scope === 'targeted' &&
+      dto.targetArtisanSlugs === undefined &&
+      dto.targetArtisanSlug === undefined
+    )
+      return;
+    const slugs =
+      request.scope === 'targeted'
+        ? (dto.targetArtisanSlugs ?? (dto.targetArtisanSlug ? [dto.targetArtisanSlug] : []))
+        : [];
+    const unique = [...new Set(slugs)];
+    if (unique.length !== slugs.length)
+      throw invalid({ targetArtisanSlugs: ['Mỗi nhà vườn chỉ được chọn một lần.'] });
+    await manager.query('DELETE FROM rfq_target_farms WHERE "requestId" = $1', [request.id]);
+    for (const [position, slug] of unique.entries()) {
+      const profile = await manager.findOneBy(ArtisanProfile, { slug });
+      if (!profile) throw invalid({ targetArtisanSlugs: ['Không tìm thấy nhà vườn được chọn.'] });
+      await manager.query(
+        'INSERT INTO rfq_target_farms ("requestId","artisanId",position) VALUES ($1,$2,$3)',
+        [request.id, profile.id, position],
+      );
+    }
+  }
+
+  private targets(manager: EntityManager, id: string) {
+    return manager.query<
+      { id: string; name: string; slug: string; publicReady: boolean; status: string }[]
+    >(
+      `SELECT f.id,f.slug,f.name,f."publicReady",a.status FROM rfq_target_farms t
+       JOIN artisan_profiles f ON f.id = t."artisanId" JOIN accounts a ON a.id = f."accountId"
+       WHERE t."requestId" = $1 ORDER BY t.position`,
+      [id],
+    );
+  }
+
   private async draftInput(request: QuotationRequest): Promise<DraftRequestDto> {
     return {
       ...request,
       bidDeadline: request.bidDeadline?.toISOString() ?? null,
       targetArtisanSlug: request.targetArtisanId
-        ? ((await this.profiles.findOneBy({ id: request.targetArtisanId }))?.slug ?? null)
+        ? ((await transactionRepository(this.profiles).findOneBy({ id: request.targetArtisanId }))
+            ?.slug ?? null)
         : null,
     };
   }
 
   async createDraft(user: AuthUser, dto: DraftRequestDto) {
-    const fields = await this.fieldsFrom(dto);
-    const created = await this.dataSource.transaction(async (manager) => {
+    const fields = await this.fieldsFrom(legacyRequestSummary(dto));
+    const write = async (manager: EntityManager) => {
       const request = await manager.getRepository(QuotationRequest).save(
         manager.getRepository(QuotationRequest).create({
           ...fields,
@@ -234,6 +334,8 @@ export class QuotationsService {
           status: 'draft',
         }),
       );
+      if (dto.lineItems) await storeRfqLines(manager, request.id, dto.lineItems);
+      await this.saveTargets(manager, request, dto);
       await this.history.record(manager, {
         entityType: 'request',
         entityId: request.id,
@@ -242,7 +344,9 @@ export class QuotationsService {
         actorId: user.id,
       });
       return request;
-    });
+    };
+    const manager = writeManager();
+    const created = manager ? await write(manager) : await this.dataSource.transaction(write);
     return this.detailForOwner(user, created.id);
   }
 
@@ -263,11 +367,15 @@ export class QuotationsService {
         request,
         await this.fieldsFrom({
           ...(await this.draftInput(request)),
-          ...Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined)),
+          ...Object.fromEntries(
+            Object.entries(legacyRequestSummary(dto)).filter(([, value]) => value !== undefined),
+          ),
         }),
       );
       request.version += 1;
       await manager.getRepository(QuotationRequest).save(request);
+      if (dto.lineItems) await storeRfqLines(manager, id, dto.lineItems);
+      await this.saveTargets(manager, request, dto);
     });
     return this.detailForOwner(user, id);
   }
@@ -295,6 +403,12 @@ export class QuotationsService {
   async send(user: AuthUser, id: string) {
     await this.locker.run(id, async (manager, request) => {
       this.assertOwner(user, request);
+      if (!user.emailVerifiedAt) {
+        throw forbidden(
+          'Vui lòng xác minh email trước khi gửi yêu cầu báo giá.',
+          'EMAIL_NOT_VERIFIED',
+        );
+      }
       if (nextStatus(request.status, 'send', 'buyer') === null) {
         throw conflict('Yêu cầu không còn là bản nháp nên không gửi được.', 'CONFLICT', {
           status: request.status,
@@ -309,9 +423,20 @@ export class QuotationsService {
         );
       Object.assign(request, await this.fieldsFrom(input));
       assertCompleteRequest(request);
+      const lines = await listRfqLines(manager, id);
       let recipients: string[];
       if (request.scope === 'general') {
-        recipients = await this.suitableArtisanIds(manager, request.categoryId);
+        recipients = [
+          ...new Set(
+            (
+              await Promise.all(
+                [...new Set([request.categoryId, ...lines.map((line) => line.categoryId)])].map(
+                  (id) => this.suitableArtisanIds(manager, id),
+                ),
+              )
+            ).flat(),
+          ),
+        ];
         if (recipients.length === 0) {
           throw invalid({
             categoryId: [
@@ -320,18 +445,22 @@ export class QuotationsService {
           });
         }
       } else {
-        const target = await manager
-          .getRepository(ArtisanProfile)
-          .findOneBy({ id: request.targetArtisanId! });
-        const account = target
-          ? await manager.getRepository(Account).findOneBy({ id: target.accountId })
-          : null;
-        if (!target || !account || account.status !== 'active' || !target.publicReady) {
-          throw invalid({
-            targetArtisanSlug: ['Nhà vườn này hiện không nhận yêu cầu. Hãy chọn nhà vườn khác.'],
-          });
+        const targets = await this.targets(manager, id);
+        if (!targets.length && request.targetArtisanId) {
+          const target = await manager.findOneBy(ArtisanProfile, { id: request.targetArtisanId });
+          const account = target
+            ? await manager.findOneBy(Account, { id: target.accountId })
+            : null;
+          if (target && account) targets.push({ ...target, status: account.status });
         }
-        recipients = [target.id];
+        if (
+          !targets.length ||
+          targets.some((target) => target.status !== 'active' || !target.publicReady)
+        )
+          throw invalid({
+            targetArtisanSlug: ['Một nhà vườn hiện không nhận yêu cầu. Hãy chọn lại.'],
+          });
+        recipients = targets.map((target) => target.id);
       }
       await manager
         .getRepository(Invitation)
@@ -364,7 +493,7 @@ export class QuotationsService {
   /** CT-07: hủy trước khi có chấp nhận. Khách mua hủy của mình; BQL hủy kèm lý do. */
   async cancel(user: AuthUser, id: string, reason: string | null) {
     await this.locker.run(id, async (manager, request) => {
-      const admin = user.role === 'admin';
+      const admin = hasRole(user.role, ORDER_ADMIN_ROLES);
       if (!admin) this.assertOwner(user, request);
       if (nextStatus(request.status, 'cancel_before_accept', admin ? 'admin' : 'buyer') === null) {
         throw conflict(
@@ -384,11 +513,13 @@ export class QuotationsService {
         cancelledBy: admin ? 'admin' : 'buyer',
       });
     });
-    return user.role === 'admin' ? this.detailForAdmin(id) : this.detailForOwner(user, id);
+    return hasRole(user.role, ORDER_ADMIN_ROLES)
+      ? this.detailForAdmin(id)
+      : this.detailForOwner(user, id);
   }
 
   async duplicate(user: AuthUser, id: string) {
-    const source = await this.requests.findOneBy({ id });
+    const source = await transactionRepository(this.requests).findOneBy({ id });
     if (!source) throw notFound('Không tìm thấy yêu cầu báo giá.');
     this.assertOwner(user, source);
     const now = this.clock.now();
@@ -409,6 +540,13 @@ export class QuotationsService {
           status: 'draft',
           copiedFromId: source.id,
         }),
+      );
+      const lines = await listRfqLines(manager, source.id);
+      if (lines.length) await storeRfqLines(manager, created.id, lines);
+      await manager.query(
+        `INSERT INTO rfq_target_farms ("requestId","artisanId",position)
+          SELECT $1,"artisanId",position FROM rfq_target_farms WHERE "requestId" = $2`,
+        [created.id, source.id],
       );
       await this.history.record(manager, {
         entityType: 'request',
@@ -469,11 +607,15 @@ export class QuotationsService {
         actorId: user.id,
         reason: 'Nhờ BQL điều phối',
       });
-      await this.notifications.notifyAdmins(manager, {
-        type: 'request.coordination',
-        title: `Yêu cầu cần điều phối: ${request.title}`,
-        link: `/quan-tri/dieu-phoi/${request.id}`,
-      });
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'request.coordination',
+          title: `Yêu cầu cần điều phối: ${request.title}`,
+          link: `/quan-tri/dieu-phoi/${request.id}`,
+        },
+        COORDINATOR_ROLES,
+      );
     });
     return this.detailForOwner(user, id);
   }
@@ -573,16 +715,17 @@ export class QuotationsService {
 
   // ---------- nhà vườn: nhận yêu cầu, chào giá (QUO-01) ----------
 
-  private async artisanProfile(user: AuthUser): Promise<ArtisanProfile> {
-    const profile = await this.profiles.findOneBy({ accountId: user.id });
-    if (!profile) throw forbidden();
+  private async artisanProfile(user: AuthUser, manager?: EntityManager): Promise<ArtisanProfile> {
+    const { profile } = await resolveFarmProfile(
+      manager ?? transactionRepository(this.profiles).manager,
+      user,
+    );
     return profile;
   }
 
   async listReceived(user: AuthUser, query: { status?: string; page: number }) {
     const profile = await this.artisanProfile(user);
-    await this.locker.sweep({ artisanId: profile.id });
-    const qb = this.requests
+    const qb = transactionRepository(this.requests)
       .createQueryBuilder('r')
       .innerJoin(Invitation, 'i', 'i.requestId = r.id AND i.artisanId = :artisanId', {
         artisanId: profile.id,
@@ -596,9 +739,17 @@ export class QuotationsService {
       .take(20)
       .getManyAndCount();
     const [bids, invites, cats] = await Promise.all([
-      this.bids.findBy({ artisanId: profile.id, requestId: In(rows.map((r) => r.id)) }),
-      this.invitations.findBy({ artisanId: profile.id, requestId: In(rows.map((r) => r.id)) }),
-      this.categories.findBy({ id: In(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : []))) }),
+      transactionRepository(this.bids).findBy({
+        artisanId: profile.id,
+        requestId: In(rows.map((r) => r.id)),
+      }),
+      transactionRepository(this.invitations).findBy({
+        artisanId: profile.id,
+        requestId: In(rows.map((r) => r.id)),
+      }),
+      transactionRepository(this.categories).findBy({
+        id: In(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : []))),
+      }),
     ]);
     const now = this.clock.now();
     return {
@@ -623,27 +774,38 @@ export class QuotationsService {
 
   /** Chi tiết yêu cầu cho nhà vườn được nhận; không lộ chào giá của nhà vườn khác (QT-BG-11). */
   async getReceived(user: AuthUser, id: string) {
-    await this.locker.settleOne(id);
     const profile = await this.artisanProfile(user);
-    const request = await this.requests.findOneBy({ id });
+    const request = await transactionRepository(this.requests).findOneBy({ id });
     const invitation = request
-      ? await this.invitations.findOneBy({ requestId: id, artisanId: profile.id })
+      ? await transactionRepository(this.invitations).findOneBy({
+          requestId: id,
+          artisanId: profile.id,
+        })
       : null;
     // Không phân biệt "không tồn tại" với "không được nhận" để khỏi lộ nội dung (SRS 7.5, Ngoại lệ).
     if (!request || request.status === 'draft' || !invitation) throw forbidden();
     const now = this.clock.now();
     const [bid, category, images, buyer, order, reference] = await Promise.all([
-      this.bids.findOneBy({ requestId: id, artisanId: profile.id }),
-      request.categoryId ? this.categories.findOneBy({ id: request.categoryId }) : null,
-      this.media.forOwners(REQUEST_OWNER, [id]),
-      this.accounts.findOneByOrFail({ id: request.buyerId }),
-      this.orders.findOneBy({ requestId: id }),
-      request.referenceProductId
-        ? this.products.findOneBy({ id: request.referenceProductId })
+      transactionRepository(this.bids).findOneBy({ requestId: id, artisanId: profile.id }),
+      request.categoryId
+        ? transactionRepository(this.categories).findOneBy({ id: request.categoryId })
         : null,
+      this.media.forOwners(REQUEST_OWNER, [id]),
+      transactionRepository(this.accounts).findOneByOrFail({ id: request.buyerId }),
+      transactionRepository(this.orders).findOneBy({ requestId: id }),
+      request.referenceProductId
+        ? transactionRepository(this.products).findOneBy({ id: request.referenceProductId })
+        : null,
+    ]);
+    const manager = writeManager() ?? this.dataSource.manager;
+    const [requestLines, bidLines, revisions] = await Promise.all([
+      listRfqLines(manager, id),
+      bid ? listBidLines(manager, [bid.id]) : [],
+      bid ? listRevisions(manager, [bid.id]) : [],
     ]);
     return {
       ...this.baseView(request, category?.name ?? '', images.get(id) ?? []),
+      lineItems: requestLines,
       phase: biddingPhase(request, now),
       // Chỉ số cành mỗi bó của sản phẩm tham chiếu, để form chào giá gợi ý quy đổi bó ↔ cành (NT-TEC-03-3);
       // không lộ tên hay trạng thái của sản phẩm.
@@ -654,7 +816,7 @@ export class QuotationsService {
         email: request.contactEmail,
         organization: buyer.organization,
       },
-      myBid: bid ? this.bidView(bid, request, null) : null,
+      myBid: bid ? this.bidView(bid, request, null, bidLines, requestLines, revisions[0]) : null,
       declined: invitation.declinedAt !== null,
       declineReason: invitation.declineReason,
       orderId: order?.id ?? null,
@@ -674,6 +836,15 @@ export class QuotationsService {
         .findOneBy({ requestId, artisanId: profile.id });
       if (!invitation || request.status === 'draft') throw forbidden();
       this.assertAcceptingBids(request);
+      const lines = await listRfqLines(manager, requestId);
+      if (dto.lineItems) {
+        await validateBidLines(manager, lines, dto.lineItems, profile.id);
+        const first =
+          dto.lineItems.find((line) => line.rfqLineItemId === lines[0]?.id) ?? dto.lineItems[0]!;
+        dto = { ...dto, quantity: first.maxQuantity, unitPrice: first.unitPrice };
+      } else if (lines.length > 1) {
+        throw invalid({ lineItems: ['Hãy chào giá theo từng dòng của yêu cầu.'] });
+      }
       this.validateBid(dto, request);
       const repo = manager.getRepository(Bid);
       let bid = await repo.findOneBy({ requestId, artisanId: profile.id });
@@ -700,6 +871,8 @@ export class QuotationsService {
         });
       }
       await repo.save(bid);
+      if (dto.lineItems) await saveBidLines(manager, bid.id, dto.lineItems);
+      await this.farmMetrics.recalculateOperations(manager, profile.id);
       invitation.declinedAt = null;
       invitation.declineReason = null;
       await manager.getRepository(Invitation).save(invitation);
@@ -759,7 +932,7 @@ export class QuotationsService {
     assertCompleteRequest(request);
     const now = this.clock.now();
     const today = vnDate(now);
-    if (dto.quantity > request.quantity) {
+    if (!dto.lineItems && dto.quantity > request.quantity) {
       throw invalid({
         quantity: [
           `Số lượng chào không được vượt quá số lượng yêu cầu (${request.quantity.toLocaleString('vi-VN')}).`,
@@ -834,8 +1007,10 @@ export class QuotationsService {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
     const [cats, counts, buyers, awaitingPlans] = await Promise.all([
-      this.categories.findBy({ id: In(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : []))) }),
-      this.bids
+      transactionRepository(this.categories).findBy({
+        id: In(rows.flatMap((r) => (r.categoryId ? [r.categoryId] : []))),
+      }),
+      transactionRepository(this.bids)
         .createQueryBuilder('b')
         .select('b.requestId', 'requestId')
         .addSelect('COUNT(*)', 'count')
@@ -843,8 +1018,8 @@ export class QuotationsService {
         .andWhere('b.requestId IN (:...ids)', { ids })
         .groupBy('b.requestId')
         .getRawMany<{ requestId: string; count: string }>(),
-      this.accounts.findBy({ id: In(rows.map((r) => r.buyerId)) }),
-      this.plans.findBy({ requestId: In(ids), status: 'awaiting_buyer' }),
+      transactionRepository(this.accounts).findBy({ id: In(rows.map((r) => r.buyerId)) }),
+      transactionRepository(this.plans).findBy({ requestId: In(ids), status: 'awaiting_buyer' }),
     ]);
     const now = this.clock.now();
     return rows.map((r) => ({
@@ -877,14 +1052,15 @@ export class QuotationsService {
     user: AuthUser,
     query: { status?: string; q?: string; turn?: boolean; page: number; pageSize?: number },
   ) {
-    await this.locker.sweep({ buyerId: user.id });
-    const qb = this.requests.createQueryBuilder('r').where('r.buyerId = :id', { id: user.id });
+    const qb = transactionRepository(this.requests)
+      .createQueryBuilder('r')
+      .where('r.buyerId = :id', { id: user.id });
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     // "Đến lượt bạn": lọc ở CSDL bằng cùng điều kiện với nextStep, nên tổng và phân trang đúng.
     if (query.turn) qb.andWhere(buyerTurnWhere('r'));
     if (query.q) {
-      qb.andWhere("LOWER(r.title) LIKE :q ESCAPE '\\'", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
+      qb.andWhere("vbloom_search(r.title) LIKE vbloom_search(:q) ESCAPE '\\'", {
+        q: `%${escapeLike(query.q)}%`,
       });
     }
     const [rows, total] = await qb
@@ -903,17 +1079,21 @@ export class QuotationsService {
     page: number;
     pageSize?: number;
   }) {
-    await this.locker.sweep();
-    const qb = this.requests.createQueryBuilder('r').where("r.status <> 'draft'");
+    const qb = transactionRepository(this.requests)
+      .createQueryBuilder('r')
+      .where("r.status <> 'draft'");
     if (query.coordination) {
       // "Yêu cầu cần điều phối": khách đã nhờ BQL và chưa có lựa chọn nào được chấp nhận (QT-BG-13).
       qb.andWhere('r.coordinationRequestedAt IS NOT NULL').andWhere("r.status = 'bidding'");
     }
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     if (query.q) {
-      qb.andWhere("(LOWER(r.title) LIKE :q ESCAPE '\\' OR LOWER(r.code) LIKE :q ESCAPE '\\')", {
-        q: `%${escapeLike(query.q.toLowerCase())}%`,
-      });
+      qb.andWhere(
+        "(vbloom_search(r.title) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(r.code) LIKE vbloom_search(:q) ESCAPE '\\')",
+        {
+          q: `%${escapeLike(query.q)}%`,
+        },
+      );
     }
     const dir = query.coordination ? 'ASC' : 'DESC';
     const [rows, total] = await qb
@@ -942,6 +1122,7 @@ export class QuotationsService {
       bidsClosedAt: request.bidsClosedAt?.toISOString() ?? null,
       coordinationRequestedAt: request.coordinationRequestedAt?.toISOString() ?? null,
       receiveMethod: request.receiveMethod,
+      deliveryTimeSlot: request.deliveryTimeSlot,
       deliveryAddress: request.deliveryAddress,
       desiredUnitPrice: request.desiredUnitPrice,
       scope: request.scope,
@@ -960,13 +1141,23 @@ export class QuotationsService {
     bid: Bid,
     request: QuotationRequest,
     artisan: { slug: string; name: string; avatar: MediaView | null } | null,
+    quoteLines?: BidLine[],
+    requestLines?: RfqLine[],
+    revision?: Awaited<ReturnType<typeof listRevisions>>[number],
   ) {
     return {
       id: bid.id,
       artisan,
       unitPrice: bid.unitPrice,
       quantity: bid.quantity,
-      total: lineTotal(bid.quantity, bid.unitPrice),
+      total: quoteLines
+        ? quoteLines.reduce(
+            (value, line) => value + lineTotal(line.maxQuantity, Number(line.unitPrice)),
+            0,
+          )
+        : lineTotal(bid.quantity, bid.unitPrice),
+      lineItems: quoteLines ?? [],
+      revision: revision ?? null,
       deliverableOn: bid.deliverableOn,
       validUntil: bid.validUntil,
       note: bid.note,
@@ -979,7 +1170,14 @@ export class QuotationsService {
         bid.status === 'submitted' &&
         request.bidDeadline !== null &&
         bid.validUntil < vnDate(request.bidDeadline),
-      coversRequest: request.quantity !== null && bid.quantity >= request.quantity,
+      coversRequest:
+        requestLines?.length && quoteLines
+          ? requestLines.every((line) =>
+              quoteLines.some(
+                (quote) => quote.rfqLineItemId === line.id && quote.maxQuantity >= line.quantity,
+              ),
+            )
+          : request.quantity !== null && bid.quantity >= request.quantity,
       submittedAt: bid.submittedAt.toISOString(),
       updatedAt: bid.updatedAt.toISOString(),
     };
@@ -989,22 +1187,29 @@ export class QuotationsService {
     const now = this.clock.now();
     const [category, images, bids, invitations, plans, order, history, target, reference] =
       await Promise.all([
-        request.categoryId ? this.categories.findOneBy({ id: request.categoryId }) : null,
+        request.categoryId
+          ? transactionRepository(this.categories).findOneBy({ id: request.categoryId })
+          : null,
         this.media.forOwners(REQUEST_OWNER, [request.id]),
-        this.bids.find({
+        transactionRepository(this.bids).find({
           where: { requestId: request.id },
           order: { unitPrice: 'ASC', submittedAt: 'ASC' },
         }),
-        this.invitations.findBy({ requestId: request.id }),
-        this.plans.find({ where: { requestId: request.id }, order: { createdAt: 'DESC' } }),
-        this.orders.findOneBy({ requestId: request.id }),
-        this.dataSource.manager.getRepository(StatusHistory).find({
+        transactionRepository(this.invitations).findBy({ requestId: request.id }),
+        transactionRepository(this.plans).find({
+          where: { requestId: request.id },
+          order: { createdAt: 'DESC' },
+        }),
+        transactionRepository(this.orders).findOneBy({ requestId: request.id }),
+        (writeManager() ?? this.dataSource.manager).getRepository(StatusHistory).find({
           where: { entityType: 'request', entityId: request.id },
           order: { createdAt: 'ASC' },
         }),
-        request.targetArtisanId ? this.profiles.findOneBy({ id: request.targetArtisanId }) : null,
+        request.targetArtisanId
+          ? transactionRepository(this.profiles).findOneBy({ id: request.targetArtisanId })
+          : null,
         request.referenceProductId
-          ? this.products.findOneBy({ id: request.referenceProductId })
+          ? transactionRepository(this.products).findOneBy({ id: request.referenceProductId })
           : null,
       ]);
     const artisanIds = [
@@ -1012,9 +1217,19 @@ export class QuotationsService {
     ];
     const cards = await this.cardsFor(artisanIds);
     const awaiting = plans.find((p) => p.status === 'awaiting_buyer');
-    const buyer = await this.accounts.findOneByOrFail({ id: request.buyerId });
+    const buyer = await transactionRepository(this.accounts).findOneByOrFail({
+      id: request.buyerId,
+    });
+    const manager = writeManager() ?? this.dataSource.manager;
+    const bidIds = bids.map((bid) => bid.id);
+    const [requestLines, bidLines, revisions] = await Promise.all([
+      listRfqLines(manager, request.id),
+      listBidLines(manager, bidIds),
+      listRevisions(manager, bidIds),
+    ]);
     return {
       ...this.baseView(request, category?.name ?? '', images.get(request.id) ?? []),
+      lineItems: requestLines,
       phase: biddingPhase(request, now),
       buyer: { name: buyer.fullName, organization: buyer.organization },
       contact: {
@@ -1023,10 +1238,21 @@ export class QuotationsService {
         email: request.contactEmail,
       },
       target: target ? { slug: target.slug, name: target.name } : null,
+      targetFarms: (await this.targets(manager, request.id)).map(({ id, slug, name }) => ({
+        id,
+        slug,
+        name,
+      })),
       referenceProduct: reference
         ? { slug: reference.slug, name: reference.name, bundleSize: reference.bundleSize }
         : null,
       invitedCount: invitations.length,
+      invitedFarms: invitations.flatMap((invite) => {
+        const farm = cards.get(invite.artisanId);
+        return farm && !invite.declinedAt
+          ? [{ id: invite.artisanId, name: farm.name, slug: farm.slug }]
+          : [];
+      }),
       declined: invitations
         .filter((i) => i.declinedAt)
         .map((i) => ({
@@ -1036,7 +1262,16 @@ export class QuotationsService {
         })),
       bids: bids
         .filter((b) => b.status !== 'withdrawn' || mode === 'admin')
-        .map((b) => this.bidView(b, request, cards.get(b.artisanId) ?? null)),
+        .map((b) =>
+          this.bidView(
+            b,
+            request,
+            cards.get(b.artisanId) ?? null,
+            bidLines.filter((line) => line.bidId === b.id),
+            requestLines,
+            revisions.find((revision) => revision.bidId === b.id),
+          ),
+        ),
       awaitingPlanId: awaiting?.id ?? null,
       planCount: plans.length,
       orderId: order?.id ?? null,
@@ -1051,7 +1286,7 @@ export class QuotationsService {
   }
 
   private async cardsFor(artisanIds: string[]) {
-    const profiles = await this.profiles.findBy({ id: In(artisanIds) });
+    const profiles = await transactionRepository(this.profiles).findBy({ id: In(artisanIds) });
     const avatars = await this.media.forOwners('artisan-avatar', artisanIds);
     return new Map(
       profiles.map((p) => [
@@ -1062,8 +1297,7 @@ export class QuotationsService {
   }
 
   async detailForOwner(user: AuthUser, id: string) {
-    await this.locker.settleOne(id);
-    const request = await this.requests.findOneBy({ id });
+    const request = await transactionRepository(this.requests).findOneBy({ id });
     if (!request) throw notFound('Không tìm thấy yêu cầu báo giá.');
     // NT-SEC-01-6: khách mua X mở yêu cầu của khách mua Y bị từ chối, không lộ nội dung.
     this.assertOwner(user, request);
@@ -1071,8 +1305,7 @@ export class QuotationsService {
   }
 
   async detailForAdmin(id: string) {
-    await this.locker.settleOne(id);
-    const request = await this.requests.findOneBy({ id });
+    const request = await transactionRepository(this.requests).findOneBy({ id });
     if (!request || request.status === 'draft') throw notFound('Không tìm thấy yêu cầu báo giá.');
     return this.detail(request, 'admin');
   }
@@ -1087,6 +1320,7 @@ function pickCopyFields(r: QuotationRequest) {
     quantity: r.quantity,
     unit: r.unit,
     receiveMethod: r.receiveMethod,
+    deliveryTimeSlot: r.deliveryTimeSlot,
     deliveryAddress: r.deliveryAddress,
     desiredUnitPrice: r.desiredUnitPrice,
     scope: r.scope,
@@ -1098,7 +1332,7 @@ function pickCopyFields(r: QuotationRequest) {
 }
 
 export const unitName = (unit: string): string =>
-  ({ canh: 'cành', bo: 'bó', chau: 'chậu', lang: 'lẵng' })[unit] ?? unit;
+  ({ canh: 'cành', bo: 'bó', chau: 'chậu', lang: 'lẵng', cay: 'cây', hop: 'hộp' })[unit] ?? unit;
 
 /** "HH:mm dd/mm/yyyy" theo giờ Việt Nam, dùng trong lịch sử và thông báo. */
 export const formatDeadline = (at: Date): string => {

@@ -1,3 +1,7 @@
+import { AcceptSplitDto } from './self-split.dto.js';
+import { SupplyPlanService } from './supply-plan.service.js';
+import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
+import { Idempotent } from '../operations/idempotency.js';
 import {
   Body,
   Controller,
@@ -38,6 +42,7 @@ import {
 export class BuyerOrdersController {
   constructor(
     private readonly orders: OrdersService,
+    private readonly supplyPlans: SupplyPlanService,
     private readonly complaints: ComplaintsService,
   ) {}
 
@@ -52,6 +57,7 @@ export class BuyerOrdersController {
     return this.complaints.create(user, id, dto.content);
   }
 
+  @Idempotent(true)
   @Post('quotation-requests/:id/accept-bid')
   @HttpCode(200)
   acceptBid(
@@ -59,9 +65,21 @@ export class BuyerOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AcceptBidDto,
   ) {
-    return this.orders.acceptBid(user, id, dto.bidId, dto.bidVersion);
+    return this.orders.acceptBid(user, id, dto.bidId, dto.bidVersion, dto.payUpfront);
   }
 
+  @Idempotent(true)
+  @Post('quotation-requests/:id/accept-split')
+  @HttpCode(200)
+  acceptSplit(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AcceptSplitDto,
+  ) {
+    return this.orders.acceptSplit(user, id, dto);
+  }
+
+  @Idempotent(true)
   @Post('quotation-requests/:id/accept-plan')
   @HttpCode(200)
   acceptPlan(
@@ -75,6 +93,7 @@ export class BuyerOrdersController {
       dto.planId,
       dto.planVersion,
       dto.confirmPartial === true,
+      dto.payUpfront,
     );
   }
 
@@ -85,9 +104,10 @@ export class BuyerOrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RejectPlanDto,
   ) {
-    return this.orders.rejectPlan(user, id, dto.version, dto.reason);
+    return this.supplyPlans.rejectPlan(user, id, dto.version, dto.reason);
   }
 
+  @Idempotent(true)
   @Post('allocations/:id/confirm-received')
   @HttpCode(200)
   confirm(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
@@ -119,15 +139,15 @@ export class OrdersController {
 /** Phương án: BQL lập và gửi; khách mua xem (SRS 7.6). */
 @Controller()
 export class PlansController {
-  constructor(private readonly orders: OrdersService) {}
+  constructor(private readonly orders: SupplyPlanService) {}
 
-  @Roles('admin')
+  @Roles(...COORDINATOR_ROLES)
   @Get('admin/quotation-requests/:id/plan-suggestion')
   suggestion(@Param('id', ParseUUIDPipe) id: string) {
     return this.orders.suggestion(id);
   }
 
-  @Roles('admin')
+  @Roles(...COORDINATOR_ROLES)
   @Post('admin/quotation-requests/:id/plans')
   create(
     @CurrentUser() user: AuthUser,
@@ -137,7 +157,7 @@ export class PlansController {
     return this.orders.createPlan(user, id, dto);
   }
 
-  @Roles('admin')
+  @Roles(...COORDINATOR_ROLES)
   @Put('admin/plans/:id')
   update(
     @CurrentUser() user: AuthUser,
@@ -147,7 +167,8 @@ export class PlansController {
     return this.orders.updatePlan(user, id, dto);
   }
 
-  @Roles('admin')
+  @Idempotent()
+  @Roles(...COORDINATOR_ROLES)
   @Post('admin/plans/:id/send')
   @HttpCode(200)
   send(
@@ -158,7 +179,7 @@ export class PlansController {
     return this.orders.sendPlan(user, id, dto.version);
   }
 
-  @Roles('admin', 'buyer')
+  @Roles(...COORDINATOR_ROLES, 'buyer')
   @Get('quotation-requests/:id/plans')
   list(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.orders.listPlans(user, id);
@@ -166,7 +187,7 @@ export class PlansController {
 }
 
 /** Nhà vườn thực hiện phần việc của mình (QT-PB-10). */
-@Roles('artisan')
+@Roles('artisan', 'artisan_staff')
 @Controller('allocations')
 export class ArtisanAllocationsController {
   constructor(private readonly orders: OrdersService) {}
@@ -193,9 +214,10 @@ export class ArtisanAllocationsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: LinkBatchesDto,
   ) {
-    return this.orders.linkBatches(user, id, dto.batchIds);
+    return this.orders.linkBatches(user, id, dto);
   }
 
+  @Idempotent()
   @Post(':id/deliver')
   @HttpCode(200)
   deliver(
@@ -208,7 +230,7 @@ export class ArtisanAllocationsController {
 }
 
 /** Tổng hợp "Việc cần làm" của nhà vườn đang đăng nhập cho trang tổng quan (chỉ đọc). */
-@Roles('artisan')
+@Roles('artisan', 'artisan_staff')
 @Controller('my/work')
 export class ArtisanWorkController {
   constructor(private readonly orders: OrdersService) {}
@@ -230,11 +252,13 @@ export class AdminOrdersController {
   ) {}
 
   /** Nhà vườn đủ điều kiện nhận một phần số lượng của phần này (QT-PB-18). */
+  @Roles(...COORDINATOR_ROLES)
   @Get('allocations/:id/reallocation-candidates')
   candidates(@Param('id', ParseUUIDPipe) id: string) {
     return this.reallocations.candidates(id);
   }
 
+  @Roles(...COORDINATOR_ROLES)
   @Post('allocations/:id/reallocations')
   @HttpCode(201)
   propose(
@@ -245,6 +269,7 @@ export class AdminOrdersController {
     return this.reallocations.propose(user, id, dto);
   }
 
+  @Roles(...COORDINATOR_ROLES)
   @Post('reallocations/:id/withdraw')
   @HttpCode(200)
   withdrawReallocation(
@@ -296,11 +321,12 @@ export class AdminOrdersController {
 }
 
 /** Nhà vườn nhận và khách mua xác nhận hoặc từ chối đề nghị điều phối lại (QT-PB-18); quyền theo từng đề nghị ở service. */
-@Roles('artisan', 'buyer')
+@Roles('artisan', 'artisan_staff', 'buyer')
 @Controller('reallocations')
 export class ReallocationResponseController {
   constructor(private readonly reallocations: ReallocationsService) {}
 
+  @Idempotent(true)
   @Post(':id/accept')
   @HttpCode(200)
   accept(
@@ -323,7 +349,7 @@ export class ReallocationResponseController {
 }
 
 /** Đề nghị đang chờ nhà vườn đăng nhập xác nhận. */
-@Roles('artisan')
+@Roles('artisan', 'artisan_staff')
 @Controller('my/reallocations')
 export class ArtisanReallocationsController {
   constructor(private readonly reallocations: ReallocationsService) {}

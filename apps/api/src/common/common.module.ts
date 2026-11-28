@@ -1,3 +1,4 @@
+import { RateLimiter } from '../modules/auth/rate-limit.js';
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -5,7 +6,7 @@ import type { AppConfig } from '../config.js';
 import { Clock, SystemClock } from './clock.js';
 import { HistoryService, StatusHistory } from './history.js';
 import { createTransport } from 'nodemailer';
-import { APP_CONFIG, MAIL_TRANSPORT } from './tokens.js';
+import { APP_CONFIG, BACKGROUND_AUTOSTART, MAIL_TRANSPORT } from './tokens.js';
 import type { MailTransport } from '../modules/auth/mailer.js';
 
 @Global()
@@ -32,12 +33,21 @@ export class CommonModule {
       module: CommonModule,
       imports: [TypeOrmModule.forFeature([StatusHistory])],
       providers: [
+        { provide: BACKGROUND_AUTOSTART, useValue: !clock && config.nodeEnv !== 'test' },
         { provide: APP_CONFIG, useValue: config },
         { provide: Clock, useValue: clock ?? new SystemClock() },
         { provide: MAIL_TRANSPORT, useValue: transport },
         HistoryService,
+        RateLimiter,
       ],
-      exports: [APP_CONFIG, Clock, HistoryService, MAIL_TRANSPORT],
+      exports: [
+        APP_CONFIG,
+        BACKGROUND_AUTOSTART,
+        Clock,
+        HistoryService,
+        MAIL_TRANSPORT,
+        RateLimiter,
+      ],
     };
   }
 }

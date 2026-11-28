@@ -1,5 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Client, adminClient, boot, day, makeArtisan, makeBuyer, makeOrder } from './helpers.mjs';
+import {
+  Client,
+  adminClient,
+  boot,
+  day,
+  makeArtisan,
+  makeBuyer,
+  makeHistoricalOrder,
+} from './helpers.mjs';
 import { Notification } from '../../apps/api/dist/modules/notifications/notification.entity.js';
 import { OrderComplaint } from '../../apps/api/dist/modules/orders/complaint.entity.js';
 
@@ -24,7 +32,7 @@ describe('Phân trang thông báo và pageSize đơn hàng / phản ánh', () =>
     buyerB = await makeBuyer(ctx, 'nbB');
     artisanA = await makeArtisan(ctx, admin, { name: 'Vườn Phân Trang' });
 
-    const o1 = await makeOrder(ctx, {
+    const o1 = await makeHistoricalOrder(ctx, {
       admin,
       buyer: buyerA,
       categoryId,
@@ -32,7 +40,7 @@ describe('Phân trang thông báo và pageSize đơn hàng / phản ánh', () =>
       bids: [{ artisan: artisanA, unitPrice: 3000, quantity: 500 }],
       lines: [{ bid: 0, quantity: 500 }],
     });
-    const o2 = await makeOrder(ctx, {
+    const o2 = await makeHistoricalOrder(ctx, {
       admin,
       buyer: buyerA,
       categoryId,
@@ -224,7 +232,7 @@ describe('Sắp xếp đơn trễ hạn theo ngày cần giao sớm nhất', () 
     artisan = await makeArtisan(ctx, admin, { name: 'Vườn Trễ Hạn' });
 
     // Tạo đơn 1 trước nhưng ngày cần giao muộn hơn (+25 ngày).
-    o1 = await makeOrder(ctx, {
+    o1 = await makeHistoricalOrder(ctx, {
       admin,
       buyer,
       categoryId,
@@ -244,7 +252,7 @@ describe('Sắp xếp đơn trễ hạn theo ngày cần giao sớm nhất', () 
 
     ctx.clock.advance(60_000);
     // Tạo đơn 2 sau nhưng ngày cần giao sớm hơn (+15 ngày).
-    o2 = await makeOrder(ctx, {
+    o2 = await makeHistoricalOrder(ctx, {
       admin,
       buyer,
       categoryId,
@@ -264,7 +272,7 @@ describe('Sắp xếp đơn trễ hạn theo ngày cần giao sớm nhất', () 
 
     ctx.clock.advance(60_000);
     // Tạo đơn 3 cùng ngày cần giao (+15 ngày) để kiểm tra tie-breaker theo id ASC và phân trang ổn định.
-    o3 = await makeOrder(ctx, {
+    o3 = await makeHistoricalOrder(ctx, {
       admin,
       buyer,
       categoryId,

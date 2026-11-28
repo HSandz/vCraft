@@ -1,0 +1,63 @@
+# Đánh giá đã xác minh và chỉ số uy tín nhà vườn
+
+## Trạng thái và phạm vi
+
+**Backend và giao diện đánh giá gắn giao dịch đã triển khai** (`FR-REV-01`…`04`, `FR-FARM-02`, `SC-01`; [SRS thương mại](../srs-commercial.md)). Bao gồm bảng tổng hợp uy tín nhà vườn `farm_metrics`, gửi đánh giá gắn phần phân bổ đã kiểm nhận trong cửa sổ 14 ngày kèm 1–5 ảnh thực tế, một phản hồi công khai của chủ hộ, kiểm duyệt ẩn/khôi phục của BQL và hiển thị trên gian hàng `/nha-vuon/:slug`.
+
+## Mục đích và cách sử dụng
+
+- **Khách mua (`/don-hang/:id`):** Khi một phần phân bổ của đơn đã được kiểm nhận (`confirmed`) và còn trong thời hạn **14 ngày**, khối “Đánh giá nhà vườn” xuất hiện để gửi điểm chung cùng ba tiêu chí thành phần (`Độ tươi hoa`, `Đóng gói`, `Đúng hẹn`, 1–5★), nhận xét và tối đa 5 ảnh thực tế.
+- **Khách xem gian hàng (`/nha-vuon/:slug`):** Xem điểm trung bình, số đánh giá, phân bổ sao 5★…1★, lọc theo mức sao hoặc “Có ảnh thực tế”, kèm phản hồi từ nhà vườn.
+- **Nhà vườn (`/quan-ly/danh-gia`):** Chủ hộ và nhân viên vườn xem danh sách đánh giá đã xác minh (lọc `Chưa phản hồi` / `Đã phản hồi`); **chỉ chủ hộ (`artisan`)** mới gửi được một phản hồi công khai cho mỗi đánh giá.
+- **BQL (`/quan-tri/danh-gia`):** Lọc theo trạng thái (`Đang hiển thị` / `Đã ẩn`), ẩn đánh giá vi phạm hoặc khôi phục lại kèm lý do bắt buộc; `farm_metrics` tự động tính lại sau kiểm duyệt.
+
+## Luồng hoạt động đầu cuối
+
+1. Khách mua mở chi tiết đơn → điền điểm, nhận xét và ảnh thực tế → trình duyệt gọi `POST /api/reviews` kèm `Idempotency-Key` UUID v4.
+2. [ReviewsService](../../apps/api/src/modules/reviews/reviews.service.ts) khóa dòng `allocations` (`pessimistic_write`), kiểm tra quyền sở hữu yêu cầu, trạng thái đã kiểm nhận, cửa sổ 14 ngày qua [review-rules.ts](../../apps/api/src/modules/reviews/review-rules.ts) (`deliveryReferenceDate`, `isWithinReviewWindow`) và tính duy nhất mỗi phân bổ.
+3. Sau khi lưu `reviews`, service gọi `FarmMetricsService.recalculateRatings` cập nhật `averageRating` / `reviewCount` trên `farm_metrics` và gửi thông báo `review.created` cho chủ nhà vườn.
+4. Nếu người dùng đính kèm ảnh, frontend tải lên `POST /api/media` với `ownerType = 'review'` và `ownerId = review.id` theo chính sách tối đa 5 ảnh công khai.
+
+## Frontend
+
+- [api.ts](../../apps/web/src/features/reviews/api.ts), [components.tsx](../../apps/web/src/features/reviews/components.tsx) (`ReviewForm`, `StorefrontReviews`), [manage.tsx](../../apps/web/src/features/reviews/manage.tsx) (`ArtisanReviewsPage`), [admin.tsx](../../apps/web/src/features/reviews/admin.tsx) (`AdminReviewsPage`) và [reviews.module.css](../../apps/web/src/features/reviews/reviews.module.css).
+- Tích hợp vào [chi tiết đơn hàng](../../apps/web/src/features/orders/pages.tsx), [gian hàng nhà vườn](../../apps/web/src/features/artisans/pages.tsx), [thẻ hoa và chi tiết hoa](../../apps/web/src/features/catalog/components.tsx) và [điều hướng không gian làm việc](../../apps/web/src/features/workspace/navigation.ts).
+
+## Backend
+
+### API và quyền
+
+| Endpoint | Quyền | Ghi chú |
+| --- | --- | --- |
+| `POST /api/reviews` | Khách mua (`@Idempotent(true)`) | Kiểm tra mua hàng thật (`403 VERIFIED_PURCHASE_REQUIRED`), hạn 14 ngày (`403 REVIEW_WINDOW_EXPIRED`), 1 đánh giá/phân bổ (`409 REVIEW_ALREADY_EXISTS`) |
+| `GET /api/artisans/:slug/reviews` | Công khai | Phân trang, `rating=1..5`, `withPhotos=1`, trả thêm `averageRating`, `reviewCount`, histogram `distribution` |
+| `GET /api/my/reviews` | Chủ hộ (`artisan`) hoặc nhân viên (`artisan_staff`) | Lọc `reply=unreplied\|replied`, kèm tổng hợp `metrics` |
+| `POST /api/my/reviews/:id/reply` | Chỉ chủ hộ (`artisan`) | Tối đa 1 phản hồi (`409 REVIEW_ALREADY_REPLIED`) |
+| `GET /api/admin/reviews`, `POST /api/admin/reviews/:id/moderate` | Kiểm duyệt và quản trị hệ thống | Ẩn/khôi phục với lý do bắt buộc, ghi `status_history` và tính lại `farm_metrics` |
+
+### Xử lý nghiệp vụ
+
+- [FarmMetricsService](../../apps/api/src/modules/reviews/farm-metrics.service.ts) duy trì số liệu sống cho từng nhà vườn: `recalculateRatings` chạy khi tạo đánh giá hoặc BQL ẩn/khôi phục đánh giá; `recalculateOperations` cập nhật `completedOrdersCount`, `totalUnitsSold`, `onTimeDeliveryRate` và `medianResponseMinutes` mỗi khi kiểm nhận hoặc nộp chào giá.
+- Hàm thuần [deriveFarmBadges](../../apps/api/src/modules/reviews/review-rules.ts) tính huy hiệu `verified` (đã duyệt), `onTime` (`onTimeDeliveryRate >= 95` với ít nhất 1 đơn hoàn tất) và `topRated` (`reviewCount > 0 && averageRating >= 4.5`).
+
+## Dữ liệu và ràng buộc
+
+- Bảng `farm_metrics` (`artisanId` PK + FK `artisan_profiles(id) ON DELETE CASCADE`) và `reviews` (`artisanId`, `buyerId`, `orderId`, `allocationId` có FK chuẩn; `uq_reviews_allocation` chỉ mục duy nhất từng phần bảo đảm tối đa một đánh giá mỗi phân bổ; các cột điểm 1–5 có ràng buộc `CHECK`), tạo trong [migration Phase 1](../../apps/api/src/database/migrations/1795564000000-phase1-commercial.ts).
+- Chính sách ảnh `review` trong [ReviewsService](../../apps/api/src/modules/reviews/reviews.service.ts): `maxImages: 5`, `visibility: 'public'`, chủ sở hữu là `buyerId`, và đã đăng ký dọn rác định kỳ trong [MediaService.collectGarbage](../../apps/api/src/modules/media/media.service.ts).
+
+## Cách kiểm tra và kết quả
+
+- Unit test: [review-rules.spec.ts](../../apps/api/src/modules/reviews/review-rules.spec.ts).
+- Integration test trên PostgreSQL thật: [commercial-phase1.test.mjs](../../tests/integration/commercial-phase1.test.mjs).
+- E2E Playwright 390/1.440 px: [commercial-phase1.spec.ts](../../tests/e2e/commercial-phase1.spec.ts).
+- Kết quả chạy tổng hợp sau cùng được ghi tại [development](../development.md#chay-va-kiem-tra-phase-1).
+
+## Kiểm nhận và thời hạn cập nhật ảnh
+
+Đơn thương mại mở quyền đánh giá sau khi phần hàng ở `confirmed` do khách kiểm nhận hoặc hệ thống chốt sau thời hạn. Số đơn hoàn tất, sản lượng và tỷ lệ đúng hẹn của nhà vườn cũng dùng trạng thái này. Kết quả giao và ảnh bàn giao vẫn theo dõi được ngay khi ở `delivered`.
+
+Chỉ khách mua của đánh giá đang công bố có thể tải, xóa, sắp xếp hoặc đổi chú thích ảnh trong 14 ngày kể từ thời điểm tham chiếu của phần hàng. Đánh giá bị kiểm duyệt ẩn trả `403`. Hết cửa sổ trả `409 REVIEW_WINDOW_EXPIRED`. Backend kiểm tra lại dưới khóa đánh giá khi ghi ảnh để xử lý yêu cầu kiểm duyệt và tải ảnh đồng thời. Xem [ReviewsService](../../apps/api/src/modules/reviews/reviews.service.ts) và [ca hồi quy Phase 1](../../tests/integration/commercial-phase1.test.mjs).
+
+## Đánh giá đơn bán lẻ và hộp mẫu
+
+Khách gửi từ chi tiết [đơn bán lẻ](retail.md) đã hoàn tất trong 14 ngày kể từ bàn giao. `POST /api/reviews` nhận `retailOrderId` thay cho định danh phân bổ sỉ. Máy chủ khóa đơn, kiểm tra chủ sở hữu và trạng thái, rồi dùng chỉ mục duy nhất để giữ một đánh giá mỗi đơn. Đánh giá hiện nhãn **Đơn bán lẻ** hoặc **Hộp mẫu** và được tính vào điểm trung bình của vườn. Chỉ số số đơn và sản lượng hoàn tất có thêm đơn lẻ.

@@ -1,5 +1,17 @@
+import { listRfqLines, listBidLines } from '../quotations/rfq-lines.js';
+import { SelfSplitService, type AcceptedLine } from './self-split.service.js';
+import type { AcceptSplitDto } from './self-split.dto.js';
+import { allocationSubtotal } from '../payments/money.js';
+import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
+import { FulfillmentService } from './fulfillment.service.js';
+import { APP_CONFIG } from '../../common/tokens.js';
+import type { AppConfig } from '../../config.js';
+import { PaymentsService } from '../payments/payments.service.js';
+import { SupplyPlanService } from './supply-plan.service.js';
+import { ORDER_ADMIN_ROLES, hasRole } from '../auth/admin-roles.js';
+import { transactionRepository } from '../operations/idempotency.js';
 import { assertCompleteRequest } from '../quotations/quotation.entities.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { EntityManager, Repository } from 'typeorm';
@@ -10,14 +22,19 @@ import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { Review } from '../reviews/review.entities.js';
+import { deliveryReferenceDate, isWithinReviewWindow } from '../reviews/review-rules.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import { Bid, Invitation, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { acceptingBidsWhere } from '../quotations/bid-deadline.js';
 import { nextStatus } from '../quotations/request-rules.js';
+import { applyBatchLinks, recordBatchDelivery, releaseBatchLinks } from './batch-capacity.js';
 import {
   Allocation,
   AllocationBatch,
@@ -28,16 +45,9 @@ import {
 } from './order.entities.js';
 import { ComplaintsService } from './complaints.service.js';
 import { ReallocationsService } from './reallocations.service.js';
-import type { PlanDto, DeliverDto } from './orders.dto.js';
+import type { DeliverDto, LinkBatchesDto } from './orders.dto.js';
 import { summarizeOrderFulfillment } from './fulfillment.js';
-import { isLate, suggestPlan, validateLines } from './plan-rules.js';
-import type { LineInput } from './plan-rules.js';
-import { averageUnitPrice, lineTotal, sumLineTotals } from './valuation.js';
-
-interface AcceptedLine {
-  bid: Bid;
-  quantity: number;
-}
+import { isLate } from './plan-rules.js';
 
 /** Số mục tối đa mỗi nhóm trong "Việc cần làm" của nhà vườn. */
 const WORK_LIMIT = 5;
@@ -46,9 +56,6 @@ const WORK_LIMIT = 5;
 export class OrdersService {
   constructor(
     @InjectRepository(QuotationRequest) private readonly requests: Repository<QuotationRequest>,
-    @InjectRepository(Bid) private readonly bids: Repository<Bid>,
-    @InjectRepository(SupplyPlan) private readonly plans: Repository<SupplyPlan>,
-    @InjectRepository(PlanLine) private readonly planLines: Repository<PlanLine>,
     @InjectRepository(Order) private readonly orders: Repository<Order>,
     @InjectRepository(Allocation) private readonly allocations: Repository<Allocation>,
     @InjectRepository(AllocationNote) private readonly notes: Repository<AllocationNote>,
@@ -59,320 +66,21 @@ export class OrdersService {
     @InjectRepository(FlowerCategory) private readonly categories: Repository<FlowerCategory>,
     @InjectRepository(Batch) private readonly batches: Repository<Batch>,
     @InjectRepository(Product) private readonly products: Repository<Product>,
+    @InjectRepository(Review) private readonly reviews: Repository<Review>,
     private readonly locker: RequestLocker,
+    private readonly supplyPlans: SupplyPlanService,
+    private readonly selfSplit: SelfSplitService,
+    private readonly payments: PaymentsService,
+    private readonly fulfillment: FulfillmentService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly history: HistoryService,
     private readonly notifications: NotificationsService,
     private readonly media: MediaService,
     private readonly complaints: ComplaintsService,
     private readonly reallocations: ReallocationsService,
+    private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
   ) {}
-
-  // =====================================================================
-  // Phương án cung ứng do BQL lập (QĐ-01, QĐ-20)
-  // =====================================================================
-
-  private async coordinationContext(manager: EntityManager, request: QuotationRequest) {
-    assertCompleteRequest(request);
-    // QT-PB-01: chỉ lập được khi yêu cầu chung đang ở Artisans Bidding và khách đã nhờ điều phối.
-    if (
-      request.scope !== 'general' ||
-      request.status !== 'bidding' ||
-      !request.coordinationRequestedAt
-    ) {
-      throw conflict(
-        'Khách mua chưa nhờ BQL điều phối yêu cầu này nên chưa lập được phương án.',
-        'COORDINATION_NOT_REQUESTED',
-        { status: request.status },
-      );
-    }
-    const bids = await manager.getRepository(Bid).findBy({ requestId: request.id });
-    if (!bids.some((b) => b.status === 'submitted')) {
-      throw conflict('Chưa có chào giá nào còn hiệu lực để lập phương án.', 'NO_LIVE_BID');
-    }
-    return bids;
-  }
-
-  async suggestion(requestId: string) {
-    return this.locker.run(requestId, async (manager, request) => {
-      assertCompleteRequest(request);
-      const bids = await this.coordinationContext(manager, request);
-      const { lines, shortfall } = suggestPlan(request, bids);
-      return { lines, shortfall, quantity: request.quantity };
-    });
-  }
-
-  private async savePlanLines(
-    manager: EntityManager,
-    plan: SupplyPlan,
-    lines: LineInput[],
-    bids: Bid[],
-  ): Promise<void> {
-    await manager.getRepository(PlanLine).delete({ planId: plan.id });
-    await manager.getRepository(PlanLine).insert(
-      lines.map((line) => {
-        const bid = bids.find((b) => b.id === line.bidId)!;
-        // Đơn giá và ngày giao là bản chụp từ chào giá; BQL không sửa hai giá trị này (QT-PB-03).
-        return {
-          planId: plan.id,
-          bidId: bid.id,
-          artisanId: bid.artisanId,
-          quantity: line.quantity,
-          unitPrice: bid.unitPrice,
-          deliverableOn: bid.deliverableOn,
-        };
-      }),
-    );
-  }
-
-  async createPlan(admin: AuthUser, requestId: string, dto: PlanDto) {
-    const planId = await this.locker.run(requestId, async (manager, request) => {
-      assertCompleteRequest(request);
-      const bids = await this.coordinationContext(manager, request);
-      this.assertLines(dto.lines, bids, request);
-      // Mỗi yêu cầu chỉ giữ một bản nháp: lập bản mới thay bản nháp cũ.
-      await manager
-        .getRepository(SupplyPlan)
-        .update({ requestId, status: 'draft' }, { status: 'superseded' });
-      const plan = await manager.getRepository(SupplyPlan).save(
-        manager.getRepository(SupplyPlan).create({
-          requestId,
-          status: 'draft',
-          note: dto.note ?? null,
-          createdById: admin.id,
-        }),
-      );
-      await this.savePlanLines(manager, plan, dto.lines, bids);
-      return plan.id;
-    });
-    return this.planView(planId);
-  }
-
-  private assertLines(lines: LineInput[], bids: Bid[], request: QuotationRequest): void {
-    assertCompleteRequest(request);
-    const errors = validateLines(lines, bids, request);
-    if (Object.keys(errors).length > 0) throw invalid(errors);
-  }
-
-  private async loadPlan(planId: string): Promise<SupplyPlan> {
-    const plan = await this.plans.findOneBy({ id: planId });
-    if (!plan) throw notFound('Không tìm thấy phương án cung ứng.');
-    return plan;
-  }
-
-  async updatePlan(admin: AuthUser, planId: string, dto: PlanDto) {
-    const { requestId } = await this.loadPlan(planId);
-    await this.locker.run(requestId, async (manager, request) => {
-      assertCompleteRequest(request);
-      const plan = await manager.getRepository(SupplyPlan).findOneByOrFail({ id: planId });
-      this.assertPlanVersion(plan, dto.version);
-      if (plan.status !== 'draft') {
-        throw conflict(
-          'Phương án đã gửi hoặc đã đóng nên không sửa được.',
-          'PLAN_LOCKED',
-          await this.planCurrent(plan),
-        );
-      }
-      const bids = await this.coordinationContext(manager, request);
-      this.assertLines(dto.lines, bids, request);
-      await this.savePlanLines(manager, plan, dto.lines, bids);
-      plan.note = dto.note ?? null;
-      plan.version += 1;
-      await manager.getRepository(SupplyPlan).save(plan);
-      void admin;
-    });
-    return this.planView(planId);
-  }
-
-  /** QT-DT-03: thao tác dựa trên phiên bản cũ bị từ chối kèm dữ liệu mới nhất, không ghi đè âm thầm. */
-  private assertPlanVersion(plan: SupplyPlan, version: number | undefined): void {
-    if (version === undefined || version !== plan.version) {
-      throw conflict('Phương án đã thay đổi. Vui lòng xem lại bản mới nhất.', 'PLAN_CHANGED', {
-        id: plan.id,
-        status: plan.status,
-        version: plan.version,
-      });
-    }
-  }
-
-  private async planCurrent(plan: SupplyPlan) {
-    return { id: plan.id, status: plan.status, version: plan.version };
-  }
-
-  async sendPlan(admin: AuthUser, planId: string, version: number) {
-    const { requestId } = await this.loadPlan(planId);
-    await this.locker.run(requestId, async (manager, request) => {
-      assertCompleteRequest(request);
-      const plan = await manager.getRepository(SupplyPlan).findOneByOrFail({ id: planId });
-      this.assertPlanVersion(plan, version);
-      if (plan.status !== 'draft') {
-        throw conflict(
-          'Chỉ gửi được phương án đang là bản nháp.',
-          'PLAN_LOCKED',
-          await this.planCurrent(plan),
-        );
-      }
-      const bids = await this.coordinationContext(manager, request);
-      const lines = await manager.getRepository(PlanLine).findBy({ planId });
-      this.assertLines(lines, bids, request);
-      const total = lines.reduce((sum, l) => sum + l.quantity, 0);
-      if (total < request.quantity && !(plan.note && plan.note.trim().length >= 3)) {
-        throw invalid({ note: ['Phương án cung ứng một phần cần ghi chú lý do thiếu số lượng.'] });
-      }
-      // QT-PB-06: tối đa một phương án Chờ khách duyệt; bản mới làm bản cũ thành Bị thay thế.
-      await manager
-        .getRepository(SupplyPlan)
-        .update({ requestId, status: 'awaiting_buyer' }, { status: 'superseded' });
-      plan.status = 'awaiting_buyer';
-      plan.sentAt = this.clock.now();
-      plan.version += 1;
-      await manager.getRepository(SupplyPlan).save(plan);
-      await this.history.record(manager, {
-        entityType: 'plan',
-        entityId: plan.id,
-        from: 'draft',
-        to: 'awaiting_buyer',
-        actorId: admin.id,
-      });
-      await this.notifications.notify(manager, [request.buyerId], {
-        type: 'plan.sent',
-        title: `BQL gửi phương án cung ứng cho "${request.title}"`,
-        link: `/yeu-cau-bao-gia/${request.id}`,
-      });
-    });
-    return this.planView(planId);
-  }
-
-  async listPlans(user: AuthUser, requestId: string) {
-    const request = await this.requests.findOneBy({ id: requestId });
-    if (!request) throw notFound('Không tìm thấy yêu cầu báo giá.');
-    if (user.role === 'buyer' && request.buyerId !== user.id) throw forbidden();
-    if (user.role !== 'buyer' && user.role !== 'admin') throw forbidden();
-    const rows = await this.plans.find({ where: { requestId }, order: { createdAt: 'DESC' } });
-    // Khách mua không thấy bản nháp của BQL.
-    const visible = user.role === 'admin' ? rows : rows.filter((p) => p.sentAt !== null);
-    if (visible.length === 0) return [];
-    assertCompleteRequest(request);
-    const lines = await this.planLines.findBy({ planId: In(visible.map((p) => p.id)) });
-    const bidIds = [...new Set(lines.map((l) => l.bidId))];
-    const artisanIds = [...new Set(lines.map((l) => l.artisanId))];
-    const [bids, artisans] = await Promise.all([
-      bidIds.length ? this.bids.findBy({ id: In(bidIds) }) : [],
-      artisanIds.length ? this.cards(artisanIds) : new Map(),
-    ]);
-    return visible.map((plan) =>
-      this.formatPlanView(
-        plan,
-        request,
-        lines.filter((l) => l.planId === plan.id),
-        bids,
-        artisans,
-      ),
-    );
-  }
-
-  async getPlan(user: AuthUser, planId: string) {
-    const plan = await this.loadPlan(planId);
-    const request = await this.requests.findOneByOrFail({ id: plan.requestId });
-    assertCompleteRequest(request);
-    if (user.role === 'buyer') {
-      if (request.buyerId !== user.id || plan.sentAt === null) throw forbidden();
-    } else if (user.role !== 'admin') throw forbidden();
-    return this.planView(planId);
-  }
-
-  private async planView(planId: string) {
-    const plan = await this.plans.findOneByOrFail({ id: planId });
-    const request = await this.requests.findOneByOrFail({ id: plan.requestId });
-    assertCompleteRequest(request);
-    const lines = await this.planLines.findBy({ planId });
-    const bidIds = [...new Set(lines.map((l) => l.bidId))];
-    const artisanIds = [...new Set(lines.map((l) => l.artisanId))];
-    const [bids, artisans] = await Promise.all([
-      bidIds.length ? this.bids.findBy({ id: In(bidIds) }) : [],
-      artisanIds.length ? this.cards(artisanIds) : new Map(),
-    ]);
-    return this.formatPlanView(plan, request, lines, bids, artisans);
-  }
-
-  private formatPlanView(
-    plan: SupplyPlan,
-    request: Pick<QuotationRequest, 'quantity' | 'unit' | 'neededOn'>,
-    lines: PlanLine[],
-    bids: Bid[],
-    artisans: Map<string, { slug: string; name: string; avatar: unknown }>,
-  ) {
-    const total = lines.reduce((s, l) => s + l.quantity, 0);
-    const value = sumLineTotals(lines);
-    return {
-      id: plan.id,
-      requestId: plan.requestId,
-      status: plan.status,
-      version: plan.version,
-      note: plan.note,
-      rejectReason: plan.rejectReason,
-      sentAt: plan.sentAt?.toISOString() ?? null,
-      partial: total < request.quantity!,
-      shortfall: Math.max(0, request.quantity! - total),
-      totalQuantity: total,
-      totalValue: value,
-      averageUnitPrice: averageUnitPrice(value, total),
-      requestQuantity: request.quantity!,
-      unit: request.unit!,
-      lines: lines.map((l) => ({
-        id: l.id,
-        bidId: l.bidId,
-        artisan: artisans.get(l.artisanId) ?? null,
-        quantity: l.quantity,
-        bidQuantity: bids.find((b) => b.id === l.bidId)?.quantity ?? 0,
-        unitPrice: l.unitPrice,
-        total: lineTotal(l.quantity, l.unitPrice),
-        deliverableOn: l.deliverableOn,
-        late: l.deliverableOn > request.neededOn!,
-      })),
-    };
-  }
-
-  async rejectPlan(buyer: AuthUser, planId: string, version: number, reason: string) {
-    const { requestId } = await this.loadPlan(planId);
-    await this.locker.run(requestId, async (manager, request) => {
-      assertCompleteRequest(request);
-      if (request.buyerId !== buyer.id) throw forbidden();
-      const plan = await manager.getRepository(SupplyPlan).findOneByOrFail({ id: planId });
-      this.assertPlanVersion(plan, version);
-      if (plan.status !== 'awaiting_buyer' || request.status !== 'bidding') {
-        throw conflict(
-          'Phương án này không còn chờ bạn duyệt.',
-          'PLAN_LOCKED',
-          await this.planCurrent(plan),
-        );
-      }
-      plan.status = 'rejected';
-      plan.rejectReason = reason;
-      plan.decidedAt = this.clock.now();
-      plan.version += 1;
-      await manager.getRepository(SupplyPlan).save(plan);
-      await this.history.record(manager, {
-        entityType: 'plan',
-        entityId: plan.id,
-        from: 'awaiting_buyer',
-        to: 'rejected',
-        actorId: buyer.id,
-        reason,
-      });
-      await this.notifications.notifyAdmins(manager, {
-        type: 'plan.rejected',
-        title: `Khách từ chối phương án của "${request.title}"`,
-        body: reason,
-        link: `/quan-tri/dieu-phoi/${request.id}`,
-      });
-    });
-    return this.planView(planId);
-  }
-
-  // =====================================================================
-  // Chấp nhận và tạo đơn hàng (CT-04): TC-01, TC-02, TC-03, TC-04, TC-09
-  // =====================================================================
 
   private async ownRequestForAccept(
     manager: EntityManager,
@@ -392,7 +100,13 @@ export class OrdersService {
     }
   }
 
-  async acceptBid(buyer: AuthUser, requestId: string, bidId: string, bidVersion: number) {
+  async acceptBid(
+    buyer: AuthUser,
+    requestId: string,
+    bidId: string,
+    bidVersion: number,
+    payUpfront = false,
+  ) {
     const orderId = await this.locker.run(requestId, async (manager, request) => {
       assertCompleteRequest(request);
       await this.ownRequestForAccept(manager, buyer, request);
@@ -412,6 +126,19 @@ export class OrdersService {
           },
         );
       }
+      const requestLines = await listRfqLines(manager, request.id);
+      const quoteLines = await listBidLines(manager, [bid.id]);
+      if (requestLines.length > 1 || quoteLines.some((line) => line.batchId)) {
+        const split = await this.selfSplit.prepare(manager, request, {
+          allocations: requestLines.map((line) => ({
+            bidId,
+            bidVersion,
+            rfqLineItemId: line.id,
+            quantity: line.quantity,
+          })),
+        });
+        return this.createOrder(manager, request, split, null, buyer.id, payUpfront);
+      }
       if (bid.quantity < request.quantity) {
         throw conflict(
           request.scope === 'general'
@@ -426,6 +153,28 @@ export class OrdersService {
         [{ bid, quantity: request.quantity }],
         null,
         buyer.id,
+        payUpfront,
+      );
+    });
+    return this.orderDetail(buyer, orderId);
+  }
+
+  async acceptSplit(buyer: AuthUser, id: string, dto: AcceptSplitDto) {
+    if (!buyer.emailVerifiedAt)
+      throw forbidden(
+        'Vui lòng xác minh email trước khi chấp nhận chào giá.',
+        'EMAIL_NOT_VERIFIED',
+      );
+    const orderId = await this.locker.run(id, async (manager, request) => {
+      await this.ownRequestForAccept(manager, buyer, request);
+      const selections = await this.selfSplit.prepare(manager, request, dto);
+      return this.createOrder(
+        manager,
+        request,
+        selections,
+        null,
+        buyer.id,
+        dto.payUpfront === true,
       );
     });
     return this.orderDetail(buyer, orderId);
@@ -437,6 +186,7 @@ export class OrdersService {
     planId: string,
     planVersion: number,
     confirmPartial: boolean,
+    payUpfront = false,
   ) {
     const orderId = await this.locker.run(requestId, async (manager, request) => {
       assertCompleteRequest(request);
@@ -448,12 +198,20 @@ export class OrdersService {
         throw conflict(
           'Phương án đã bị thay đổi hoặc không còn chờ duyệt. Vui lòng xem lại phương án mới nhất.',
           'PLAN_CHANGED',
-          await this.planCurrent(plan),
+          await this.supplyPlans.planCurrent(plan),
         );
       }
       const lines = await manager.getRepository(PlanLine).findBy({ planId });
+      const selections = await this.supplyPlans.commercialSelections(
+        manager,
+        request,
+        lines,
+        confirmPartial,
+      );
+      if (selections)
+        return this.createOrder(manager, request, selections, plan, buyer.id, payUpfront);
       const bids = await manager.getRepository(Bid).findBy({ requestId });
-      this.assertLines(lines, bids, request);
+      this.supplyPlans.assertLines(lines, bids, request);
       const total = lines.reduce((s, l) => s + l.quantity, 0);
       if (total < request.quantity && !confirmPartial) {
         throw invalid({
@@ -466,7 +224,7 @@ export class OrdersService {
         bid: bids.find((b) => b.id === l.bidId)!,
         quantity: l.quantity,
       }));
-      return this.createOrder(manager, request, accepted, plan, buyer.id);
+      return this.createOrder(manager, request, accepted, plan, buyer.id, payUpfront);
     });
     return this.orderDetail(buyer, orderId);
   }
@@ -481,31 +239,70 @@ export class OrdersService {
     lines: AcceptedLine[],
     plan: SupplyPlan | null,
     actorId: string,
+    payUpfront: boolean,
   ): Promise<string> {
     const now = this.clock.now();
     const quantity = lines.reduce((s, l) => s + l.quantity, 0);
-    const totalValue = sumLineTotals(
-      lines.map((l) => ({ quantity: l.quantity, unitPrice: l.bid.unitPrice })),
+    const totalValue = Number(
+      lines.reduce(
+        (sum, line) =>
+          sum + (line.valuationVnd ?? BigInt(line.quantity) * BigInt(line.bid.unitPrice)),
+        0n,
+      ),
     );
-    const order = await manager
-      .getRepository(Order)
-      .save(
-        manager
-          .getRepository(Order)
-          .create({ requestId: request.id, planId: plan?.id ?? null, quantity, totalValue }),
-      );
+    const order = await manager.getRepository(Order).save(
+      manager.getRepository(Order).create({
+        requestId: request.id,
+        planId: plan?.id ?? null,
+        quantity,
+        totalValue,
+        status: 'awaiting_deposit',
+        depositDueAt: new Date(now.getTime() + 24 * 60 * 60_000),
+        depositBps: payUpfront ? 10000 : (this.config.defaultDepositBps ?? 3000),
+        commissionBps: 300,
+      }),
+    );
+    const farms = await manager.findBy(ArtisanProfile, {
+      id: In(lines.map(({ bid }) => bid.artisanId)),
+    });
+    const product = request.referenceProductId
+      ? await manager.findOneBy(Product, { id: request.referenceProductId })
+      : null;
     const allocations = await manager.getRepository(Allocation).save(
-      lines.map(({ bid, quantity: q }) =>
+      lines.map(({ bid, quantity: q, breakdown, valuationVnd }) =>
         manager.getRepository(Allocation).create({
           orderId: order.id,
           artisanId: bid.artisanId,
           bidId: bid.id,
           quantity: q,
           unitPrice: bid.unitPrice,
+          valuationVnd: valuationVnd?.toString() ?? null,
           committedOn: bid.deliverableOn,
           status: 'pending',
+          contractSnapshot: {
+            farmName: farms.find((farm) => farm.id === bid.artisanId)!.name,
+            productName: product?.name ?? null,
+            bundleSize: product?.bundleSize ?? null,
+            unit: breakdown && breakdown.length > 1 ? null : (breakdown?.[0]?.unit ?? request.unit),
+            ...(breakdown ? { lines: breakdown } : {}),
+          },
         }),
       ),
+    );
+    await this.selfSplit.reserve(manager, lines, allocations);
+    await this.history.record(manager, {
+      entityType: 'order',
+      entityId: order.id,
+      from: null,
+      to: 'awaiting_deposit',
+      actorId,
+    });
+    await this.payments.invoices.issue(
+      manager,
+      order,
+      request,
+      'pro_forma',
+      BigInt(order.totalValue),
     );
     const chosen = new Set(lines.map((l) => l.bid.id));
     const bidRepo = manager.getRepository(Bid);
@@ -559,11 +356,15 @@ export class OrdersService {
       title: `Yêu cầu "${request.title}" đã chọn chào giá khác`,
       link: `/quan-ly/yeu-cau-nhan-duoc/${request.id}`,
     });
-    await this.notifications.notifyAdmins(manager, {
-      type: 'order.created',
-      title: `Đơn hàng mới từ yêu cầu ${request.code}`,
-      link: `/quan-tri/don-hang/${order.id}`,
-    });
+    await this.notifications.notifyAdmins(
+      manager,
+      {
+        type: 'order.created',
+        title: `Đơn hàng mới từ yêu cầu ${request.code}`,
+        link: `/quan-tri/don-hang/${order.id}`,
+      },
+      COORDINATOR_ROLES,
+    );
     return order.id;
   }
 
@@ -572,11 +373,18 @@ export class OrdersService {
   // =====================================================================
 
   private async ownAllocation(user: AuthUser, allocationId: string) {
-    const profile = await this.profiles.findOneBy({ accountId: user.id });
-    const allocation = await this.allocations.findOneBy({ id: allocationId });
+    const { profile } = await resolveFarmProfile(
+      transactionRepository(this.profiles).manager,
+      user,
+    );
+    const allocation = await transactionRepository(this.allocations).findOneBy({
+      id: allocationId,
+    });
     if (!allocation) throw notFound('Không tìm thấy phần việc.');
-    if (!profile || allocation.artisanId !== profile.id) throw forbidden();
-    const order = await this.orders.findOneByOrFail({ id: allocation.orderId });
+    if (allocation.artisanId !== profile.id) throw forbidden();
+    const order = await transactionRepository(this.orders).findOneByOrFail({
+      id: allocation.orderId,
+    });
     return { profile, allocation, requestId: order.requestId };
   }
 
@@ -612,6 +420,9 @@ export class OrdersService {
   async startAllocation(user: AuthUser, allocationId: string) {
     const { allocation, requestId } = await this.ownAllocation(user, allocationId);
     await this.withAllocation(requestId, allocationId, async (manager, request, current) => {
+      const order = await manager.findOneByOrFail(Order, { id: current.orderId });
+      if (order.status && !['in_production', 'disputed'].includes(order.status))
+        throw conflict('Cần thanh toán đặt cọc trước khi bắt đầu.', 'DEPOSIT_REQUIRED');
       if (current.status !== 'pending') {
         throw conflict('Phần việc này đã được bắt đầu hoặc không còn chờ bắt đầu.', 'CONFLICT', {
           status: current.status,
@@ -641,7 +452,7 @@ export class OrdersService {
   async addProgress(user: AuthUser, allocationId: string, note: string) {
     const { requestId } = await this.ownAllocation(user, allocationId);
     await this.withAllocation(requestId, allocationId, async (manager, _request, current) => {
-      if (current.status === 'delivered' || current.status === 'cancelled') {
+      if (!['pending', 'in_production'].includes(current.status)) {
         throw conflict('Phần việc đã kết thúc nên không thêm ghi chú được.', 'CONFLICT', {
           status: current.status,
         });
@@ -651,29 +462,38 @@ export class OrdersService {
     return this.allocationForArtisan(user, allocationId);
   }
 
-  async linkBatches(user: AuthUser, allocationId: string, batchIds: string[]) {
+  async linkBatches(user: AuthUser, allocationId: string, dto: LinkBatchesDto) {
     const { profile, requestId } = await this.ownAllocation(user, allocationId);
-    const unique = [...new Set(batchIds)];
+    if (dto.items === undefined && dto.batchIds === undefined) {
+      throw invalid({ batchIds: ['Vui lòng chọn lô hoa hoặc nhập số lượng giữ chỗ.'] });
+    }
+    if (dto.items) {
+      const seen = new Set<string>();
+      for (const item of dto.items) {
+        if (seen.has(item.batchId)) {
+          throw invalid({ items: ['Không chọn trùng một lô hoa nhiều lần.'] });
+        }
+        seen.add(item.batchId);
+      }
+    }
     await this.withAllocation(requestId, allocationId, async (manager, _request, current) => {
-      if (current.status === 'delivered' || current.status === 'cancelled') {
+      if (!['pending', 'in_production'].includes(current.status)) {
         throw conflict('Phần việc đã kết thúc nên không đổi lô liên kết được.', 'CONFLICT', {
           status: current.status,
         });
       }
-      const batches = unique.length
-        ? await manager
-            .getRepository(Batch)
-            .findBy({ id: In(unique), artisanId: profile.id, status: In(['published', 'closed']) })
-        : [];
-      if (batches.length !== unique.length) {
-        throw invalid({ batchIds: ['Chỉ liên kết được lô đã công bố của chính bạn.'] });
+      let items = dto.items;
+      if (!items) {
+        const unique = [...new Set(dto.batchIds ?? [])];
+        if (unique.length === 1) {
+          const single = await manager.getRepository(Batch).findOneBy({ id: unique[0] });
+          const tracked = single && (single.harvestedQty !== null || single.expectedQty !== null);
+          items = [{ batchId: unique[0]!, allocatedQty: tracked ? current.quantity : 0 }];
+        } else {
+          items = unique.map((batchId) => ({ batchId, allocatedQty: 0 }));
+        }
       }
-      await manager.getRepository(AllocationBatch).delete({ allocationId });
-      if (unique.length) {
-        await manager
-          .getRepository(AllocationBatch)
-          .insert(unique.map((batchId) => ({ allocationId, batchId })));
-      }
+      await applyBatchLinks(manager, current, profile.id, items);
     });
     return this.allocationForArtisan(user, allocationId);
   }
@@ -681,6 +501,9 @@ export class OrdersService {
   async deliver(user: AuthUser, allocationId: string, dto: DeliverDto) {
     const { requestId } = await this.ownAllocation(user, allocationId);
     await this.withAllocation(requestId, allocationId, async (manager, request, current) => {
+      const order = await manager.findOneByOrFail(Order, { id: current.orderId });
+      if (order.status !== null)
+        throw conflict('Hãy ghi nhận giao hàng qua chuyến giao.', 'SHIPMENT_REQUIRED');
       // Dưới khóa: lần ghi thứ hai thấy phần đã giao và bị từ chối, nên đơn sang Delivered tối đa một lần (TC-10).
       if (current.status !== 'in_production') {
         throw conflict(
@@ -718,6 +541,14 @@ export class OrdersService {
       current.shortfallReason =
         dto.deliveredQty < current.quantity ? (dto.shortfallReason ?? null) : null;
       await manager.getRepository(Allocation).save(current);
+      await recordBatchDelivery(
+        manager,
+        current.id,
+        dto.deliveredQty,
+        request.referenceProductId ?? null,
+        current,
+      );
+      await this.farmMetrics.recalculateOperations(manager, current.artisanId);
       await this.history.record(manager, {
         entityType: 'allocation',
         entityId: current.id,
@@ -739,21 +570,37 @@ export class OrdersService {
 
   /** QT-PB-17: khách xác nhận đã nhận hàng; không chặn trạng thái Delivered. */
   async confirmReceived(buyer: AuthUser, allocationId: string) {
-    const allocation = await this.allocations.findOneBy({ id: allocationId });
+    const allocation = await transactionRepository(this.allocations).findOneBy({
+      id: allocationId,
+    });
     if (!allocation) throw notFound('Không tìm thấy phần việc.');
-    const order = await this.orders.findOneByOrFail({ id: allocation.orderId });
-    const request = await this.requests.findOneByOrFail({ id: order.requestId });
-    assertCompleteRequest(request);
-    if (request.buyerId !== buyer.id) throw forbidden();
-    if (allocation.status !== 'delivered') {
-      throw conflict('Phần việc này chưa được nhà vườn ghi nhận đã giao.', 'CONFLICT', {
-        status: allocation.status,
-      });
-    }
-    if (!allocation.receivedAt) {
-      allocation.receivedAt = this.clock.now();
-      await this.allocations.save(allocation);
-    }
+    const order = await transactionRepository(this.orders).findOneByOrFail({
+      id: allocation.orderId,
+    });
+    if (order.status !== null) return this.fulfillment.confirm(buyer, order.id, allocationId);
+    await this.locker.run(order.requestId, async (manager, request) => {
+      if (request.buyerId !== buyer.id) throw forbidden();
+      const current = await manager.findOneByOrFail(Allocation, { id: allocationId });
+      if (!['delivered', 'confirmed'].includes(current.status)) {
+        throw conflict('Phần việc này chưa được nhà vườn ghi nhận đã giao.', 'CONFLICT', {
+          status: current.status,
+        });
+      }
+      if (!current.receivedAt) {
+        await manager.update(Allocation, allocationId, {
+          receivedAt: this.clock.now(),
+          status: 'confirmed',
+        });
+        await this.history.record(manager, {
+          entityType: 'allocation',
+          entityId: allocationId,
+          from: 'delivered',
+          to: 'confirmed',
+          actorId: buyer.id,
+        });
+        await this.farmMetrics.recalculateOperations(manager, current.artisanId);
+      }
+    });
     return this.orderDetail(buyer, order.id);
   }
 
@@ -762,28 +609,51 @@ export class OrdersService {
   // =====================================================================
 
   async cancelOrder(admin: AuthUser, orderId: string, reason: string) {
-    const order = await this.orders.findOneBy({ id: orderId });
+    const order = await transactionRepository(this.orders).findOneBy({ id: orderId });
     if (!order) throw notFound('Không tìm thấy đơn hàng.');
     await this.locker.run(order.requestId, async (manager, request) => {
       assertCompleteRequest(request);
+      const lockedOrder = await manager.findOneByOrFail(Order, { id: orderId });
+      if (lockedOrder.status === 'awaiting_deposit') {
+        await this.fulfillment.cancelUnfunded(manager, lockedOrder, request, reason, admin);
+        return;
+      }
       if (nextStatus(request.status, 'cancel_after_accept', 'admin') === null) {
         throw conflict('Đơn hàng không còn ở trạng thái cho phép hủy.', 'CONFLICT', {
           status: request.status,
         });
       }
       const all = await manager.getRepository(Allocation).findBy({ orderId });
-      if (all.some((a) => a.status === 'delivered')) {
+      if (
+        all.some((a) => ['in_transit', 'delivered', 'disputed', 'confirmed'].includes(a.status))
+      ) {
         throw conflict(
           'Đã có phần được giao nên không hủy cả đơn được. Hãy hủy riêng phần chưa giao.',
           'HAS_DELIVERED_PART',
         );
       }
-      for (const a of all) {
-        if (a.status === 'cancelled') continue;
+      for (const a of all.toSorted((a, b) => a.artisanId.localeCompare(b.artisanId))) {
+        if (a.status === 'cancelled' || a.status === 'reallocated') continue;
+        await this.payments.escrow.refundCancelled(manager, a, admin.id);
+        await manager.query(
+          "UPDATE shipments SET status = 'cancelled' WHERE \"allocationId\" = $1 AND status = 'planned'",
+          [a.id],
+        );
+        await this.history.record(manager, {
+          entityType: 'allocation',
+          entityId: a.id,
+          from: a.status,
+          to: 'cancelled',
+          actorId: admin.id,
+          reason,
+        });
         a.status = 'cancelled';
         a.cancelReason = reason;
         await manager.getRepository(Allocation).save(a);
+        await releaseBatchLinks(manager, a.id);
       }
+      if (lockedOrder.status)
+        await this.payments.orderStatus(manager, lockedOrder, 'cancelled', admin.id, reason);
       await this.reallocations.expireForOrder(manager, orderId, request.buyerId);
       await this.locker.end(manager, request, 'cancelled', {
         reason,
@@ -795,9 +665,13 @@ export class OrdersService {
   }
 
   async cancelAllocation(admin: AuthUser, allocationId: string, reason: string) {
-    const allocation = await this.allocations.findOneBy({ id: allocationId });
+    const allocation = await transactionRepository(this.allocations).findOneBy({
+      id: allocationId,
+    });
     if (!allocation) throw notFound('Không tìm thấy phần việc.');
-    const order = await this.orders.findOneByOrFail({ id: allocation.orderId });
+    const order = await transactionRepository(this.orders).findOneByOrFail({
+      id: allocation.orderId,
+    });
     await this.withAllocation(order.requestId, allocationId, async (manager, request, current) => {
       if (!['pending', 'in_production'].includes(current.status)) {
         throw conflict('Chỉ hủy được phần đang chờ bắt đầu hoặc đang sản xuất.', 'CONFLICT', {
@@ -805,16 +679,22 @@ export class OrdersService {
         });
       }
       const others = await manager.getRepository(Allocation).findBy({ orderId: order.id });
-      if (!others.some((a) => a.id !== current.id && a.status !== 'cancelled')) {
+      if (
+        !others.some(
+          (a) => a.id !== current.id && a.status !== 'cancelled' && a.status !== 'reallocated',
+        )
+      ) {
         throw conflict(
           'Đây là phần cuối cùng của đơn. Hãy dùng chức năng hủy đơn.',
           'LAST_ALLOCATION',
         );
       }
       const from = current.status;
+      await this.payments.escrow.refundCancelled(manager, current, admin.id);
       current.status = 'cancelled';
       current.cancelReason = reason;
       await manager.getRepository(Allocation).save(current);
+      await releaseBatchLinks(manager, current.id);
       await this.history.record(manager, {
         entityType: 'allocation',
         entityId: current.id,
@@ -823,8 +703,17 @@ export class OrdersService {
         actorId: admin.id,
         reason,
       });
+      const lockedOrder = await manager.findOneByOrFail(Order, { id: order.id });
+      if (lockedOrder.status) {
+        lockedOrder.totalValue -= Number(allocationSubtotal(current));
+        await manager.save(Order, lockedOrder);
+      }
       await this.reallocations.expireForAllocation(manager, current.id, 'Phần nguồn đã bị hủy.');
-      await this.resync(manager, request);
+      if (lockedOrder.status && lockedOrder.status !== 'awaiting_deposit') {
+        await this.fulfillment.refreshOrder(manager, lockedOrder, request, admin.id);
+      } else {
+        await this.resync(manager, request);
+      }
       const artisanAccounts = await this.locker.accountIdsOf(manager, [current.artisanId]);
       await this.notifications.notify(manager, [request.buyerId], {
         type: 'allocation.cancelled',
@@ -847,7 +736,7 @@ export class OrdersService {
   // =====================================================================
 
   private async cards(artisanIds: string[]) {
-    const rows = await this.profiles.findBy({ id: In(artisanIds) });
+    const rows = await transactionRepository(this.profiles).findBy({ id: In(artisanIds) });
     const avatars = await this.media.forOwners('artisan-avatar', artisanIds);
     return new Map(
       rows.map((p) => [
@@ -864,13 +753,14 @@ export class OrdersService {
    * gắn với tài khoản); không nhận tham số định danh nên không thể xem việc của người khác.
    */
   async artisanWork(user: AuthUser) {
-    const profile = await this.profiles.findOneBy({ accountId: user.id });
-    if (!profile) throw forbidden();
-    await this.locker.sweep({ artisanId: profile.id });
+    const { profile } = await resolveFarmProfile(
+      transactionRepository(this.profiles).manager,
+      user,
+    );
     const now = this.clock.now();
     const today = vnDate(now);
     const [awaiting, parts, drafts] = await Promise.all([
-      this.requests
+      transactionRepository(this.requests)
         .createQueryBuilder('r')
         .innerJoin(
           Invitation,
@@ -894,7 +784,7 @@ export class OrdersService {
         .orderBy('r.bidDeadline', 'ASC')
         .take(WORK_LIMIT)
         .getManyAndCount(),
-      this.allocations
+      transactionRepository(this.allocations)
         .createQueryBuilder('a')
         .where('a.artisanId = :aid', { aid: profile.id })
         .andWhere("a.status IN ('pending', 'in_production')")
@@ -902,7 +792,7 @@ export class OrdersService {
         .addOrderBy('a.createdAt', 'ASC')
         .take(WORK_LIMIT)
         .getManyAndCount(),
-      this.batches.findAndCount({
+      transactionRepository(this.batches).findAndCount({
         where: { artisanId: profile.id, status: 'draft' },
         order: { createdAt: 'DESC' },
         take: WORK_LIMIT,
@@ -910,10 +800,12 @@ export class OrdersService {
     ]);
     const pendingReallocations = await this.reallocations.pendingForArtisan(user, WORK_LIMIT);
     const [orders, productRows] = await Promise.all([
-      this.orders.findBy({ id: In(parts[0].map((a) => a.orderId)) }),
-      this.products.findBy({ id: In(drafts[0].map((b) => b.productId)) }),
+      transactionRepository(this.orders).findBy({ id: In(parts[0].map((a) => a.orderId)) }),
+      transactionRepository(this.products).findBy({ id: In(drafts[0].map((b) => b.productId)) }),
     ]);
-    const requests = await this.requests.findBy({ id: In(orders.map((o) => o.requestId)) });
+    const requests = await transactionRepository(this.requests).findBy({
+      id: In(orders.map((o) => o.requestId)),
+    });
     return {
       today,
       awaitingBid: {
@@ -939,6 +831,7 @@ export class OrdersService {
             code: request?.code ?? '',
             title: request?.title ?? '',
             status: a.status,
+            inspectionEndsAt: a.inspectionEndsAt,
             quantity: a.quantity,
             unit: request?.unit ?? null,
             committedOn: a.committedOn,
@@ -965,8 +858,13 @@ export class OrdersService {
     user: AuthUser,
     query: { status?: string; late?: boolean; page: number; pageSize?: number },
   ) {
+    if (
+      !['buyer', 'artisan', 'artisan_staff'].includes(user.role) &&
+      !hasRole(user.role, ORDER_ADMIN_ROLES)
+    )
+      throw forbidden();
     const today = vnDate(this.clock.now());
-    const qb = this.orders
+    const qb = transactionRepository(this.orders)
       .createQueryBuilder('o')
       .innerJoin(QuotationRequest, 'r', 'r.id = o.requestId');
     if (query.late) {
@@ -977,14 +875,17 @@ export class OrdersService {
       qb.orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC');
     }
     if (user.role === 'buyer') qb.andWhere('r.buyerId = :uid', { uid: user.id });
-    const profile =
-      user.role === 'artisan' ? await this.profiles.findOneBy({ accountId: user.id }) : null;
-    if (user.role === 'artisan') {
+    const isFarm = user.role === 'artisan' || user.role === 'artisan_staff';
+    const profile = isFarm
+      ? (await resolveFarmProfile(transactionRepository(this.profiles).manager, user)).profile
+      : null;
+    if (isFarm) {
       qb.innerJoin(Allocation, 'a', 'a.orderId = o.id AND a.artisanId = :aid', {
         aid: profile?.id ?? '',
       });
     }
-    if (query.status) qb.andWhere('r.status = :status', { status: query.status });
+    if (query.status)
+      qb.andWhere('COALESCE(o.status, r.status) = :status', { status: query.status });
     if (query.late) {
       qb.andWhere(
         (sub) => {
@@ -992,10 +893,9 @@ export class OrdersService {
             .subQuery()
             .select('x.orderId')
             .from(Allocation, 'x')
-            .where("x.status IN ('pending', 'in_production')")
+            .where("x.status IN ('pending', 'in_production', 'packed', 'in_transit')")
             .andWhere('x.committedOn < :today');
-          if (user.role === 'artisan')
-            late.andWhere('x.artisanId = :lateArtisanId', { lateArtisanId: profile?.id });
+          if (isFarm) late.andWhere('x.artisanId = :lateArtisanId', { lateArtisanId: profile?.id });
           const lateQuery = late.getQuery();
           return `o.id IN ${lateQuery}`;
         },
@@ -1008,8 +908,8 @@ export class OrdersService {
       .take(pageSize)
       .getManyAndCount();
     const [requests, allAllocations] = await Promise.all([
-      this.requests.findBy({ id: In(rows.map((o) => o.requestId)) }),
-      this.allocations.findBy({ orderId: In(rows.map((o) => o.id)) }),
+      transactionRepository(this.requests).findBy({ id: In(rows.map((o) => o.requestId)) }),
+      transactionRepository(this.allocations).findBy({ orderId: In(rows.map((o) => o.id)) }),
     ]);
     // Nhãn "Đến lượt bạn" cho khách mua: đơn có đề nghị điều phối lại đang chờ chính khách xác nhận (QT-PB-18).
     const waitingForBuyer =
@@ -1020,25 +920,27 @@ export class OrdersService {
       total,
       items: rows.map((o) => {
         const r = requests.find((x) => x.id === o.requestId)!;
-        const parts = allAllocations.filter((a) => a.orderId === o.id && a.status !== 'cancelled');
-        const mine =
-          user.role === 'artisan'
-            ? allAllocations.filter((a) => a.orderId === o.id && a.artisanId === profile?.id)
-            : parts;
+        const parts = allAllocations.filter(
+          (a) => a.orderId === o.id && a.status !== 'cancelled' && a.status !== 'reallocated',
+        );
+        const mine = isFarm
+          ? allAllocations.filter((a) => a.orderId === o.id && a.artisanId === profile?.id)
+          : parts;
         return {
           id: o.id,
           requestId: r.id,
           code: r.code,
           title: r.title,
-          status: r.status,
-          quantity:
-            user.role === 'artisan' ? mine.reduce((sum, a) => sum + a.quantity, 0) : o.quantity,
+          status: o.status ?? r.status,
+          quantity: isFarm ? mine.reduce((sum, a) => sum + a.quantity, 0) : o.quantity,
           requestQuantity: r.quantity,
           unit: r.unit,
-          ...(user.role === 'artisan' ? {} : { totalValue: o.totalValue }),
+          ...(isFarm ? {} : { totalValue: o.totalValue }),
           neededOn: r.neededOn,
           partsTotal: mine.length,
-          partsDelivered: mine.filter((a) => a.status === 'delivered').length,
+          partsDelivered: mine.filter((a) =>
+            ['delivered', 'confirmed', 'disputed'].includes(a.status),
+          ).length,
           late: mine.some((a) => isLate(a, today)),
           ...(user.role === 'buyer' ? { awaitingBuyer: waitingForBuyer.has(o.id) } : {}),
           createdAt: o.createdAt.toISOString(),
@@ -1048,16 +950,25 @@ export class OrdersService {
   }
 
   private async allocationRows(orderId: string) {
-    const rows = await this.allocations.find({ where: { orderId }, order: { createdAt: 'ASC' } });
+    const rows = await transactionRepository(this.allocations).find({
+      where: { orderId },
+      order: { createdAt: 'ASC' },
+    });
     const [notes, links] = await Promise.all([
-      this.notes.find({
+      transactionRepository(this.notes).find({
         where: { allocationId: In(rows.map((r) => r.id)) },
         order: { createdAt: 'ASC' },
       }),
-      this.allocationBatches.findBy({ allocationId: In(rows.map((r) => r.id)) }),
+      transactionRepository(this.allocationBatches).findBy({
+        allocationId: In(rows.map((r) => r.id)),
+      }),
     ]);
-    const batches = await this.batches.findBy({ id: In(links.map((l) => l.batchId)) });
-    const products = await this.products.findBy({ id: In(batches.map((b) => b.productId)) });
+    const batches = await transactionRepository(this.batches).findBy({
+      id: In(links.map((l) => l.batchId)),
+    });
+    const products = await transactionRepository(this.products).findBy({
+      id: In(batches.map((b) => b.productId)),
+    });
     return { rows, notes, links, batches, products };
   }
 
@@ -1066,24 +977,44 @@ export class OrdersService {
     filter: (a: Allocation) => boolean,
     audience: 'buyer' | 'artisan' | 'admin',
   ) {
-    const today = vnDate(this.clock.now());
+    const now = this.clock.now();
+    const today = vnDate(now);
     const { rows, notes, links, batches, products } = await this.allocationRows(orderId);
     const shown = rows.filter(filter);
     const artisanIds = shown.map((a) => a.artisanId);
-    const [cards, profiles] = await Promise.all([
+    const [cards, profiles, reviews] = await Promise.all([
       this.cards(artisanIds),
-      this.profiles.findBy({ id: In(artisanIds) }),
+      transactionRepository(this.profiles).findBy({ id: In(artisanIds) }),
+      audience === 'buyer' && shown.length > 0
+        ? transactionRepository(this.reviews).findBy({
+            allocationId: In(shown.map((a) => a.id)),
+          })
+        : Promise.resolve([]),
     ]);
-    const accounts = await this.accounts.findBy({ id: In(profiles.map((p) => p.accountId)) });
+    const accounts = await transactionRepository(this.accounts).findBy({
+      id: In(profiles.map((p) => p.accountId)),
+    });
     // QT-PB-17: phản ánh chỉ gửi tới khách mua và BQL; nhà vườn không nhận khóa `complaints` trong phản hồi.
     const complaints =
       audience === 'artisan' ? null : await this.complaints.byAllocation(shown.map((a) => a.id));
     return shown.map((a) => {
       const profile = profiles.find((p) => p.id === a.artisanId);
       const account = accounts.find((x) => x.id === profile?.accountId);
+      const card = cards.get(a.artisanId);
+      const review = reviews.find((r) => r.allocationId === a.id) ?? null;
+      const canReview =
+        audience === 'buyer' &&
+        a.status === 'confirmed' &&
+        !review &&
+        isWithinReviewWindow(deliveryReferenceDate(a), now);
       return {
         id: a.id,
-        artisan: cards.get(a.artisanId) ?? null,
+        artisanId: a.artisanId,
+        artisan:
+          card && a.contractSnapshot
+            ? { ...card, name: a.contractSnapshot.farmName }
+            : (card ?? null),
+        contractSnapshot: a.contractSnapshot,
         // QT-BG-21, QĐ-24: khách mua của đơn thấy địa chỉ vườn và số điện thoại của nhà vườn có phần phân bổ.
         contact:
           audience === 'artisan'
@@ -1091,9 +1022,10 @@ export class OrdersService {
             : { address: profile?.address ?? '', phone: account?.phone ?? '' },
         quantity: a.quantity,
         unitPrice: a.unitPrice,
-        total: lineTotal(a.quantity, a.unitPrice),
+        total: Number(allocationSubtotal(a)),
         committedOn: a.committedOn,
         status: a.status,
+        inspectionEndsAt: a.inspectionEndsAt,
         late: isLate(a, today),
         startedOn: a.startedOn,
         deliveredOn: a.deliveredOn,
@@ -1101,6 +1033,18 @@ export class OrdersService {
         shortfallReason: a.shortfallReason,
         cancelReason: a.cancelReason,
         receivedAt: a.receivedAt?.toISOString() ?? null,
+        ...(audience === 'buyer'
+          ? {
+              canReview,
+              review: review
+                ? {
+                    id: review.id,
+                    overallRating: review.overallRating,
+                    createdAt: review.createdAt.toISOString(),
+                  }
+                : null,
+            }
+          : {}),
         ...(complaints ? { complaints: complaints.get(a.id) ?? [] } : {}),
         notes: notes
           .filter((n) => n.allocationId === a.id)
@@ -1115,6 +1059,7 @@ export class OrdersService {
                   code: b.code,
                   name: b.name,
                   productName: products.find((p) => p.id === b.productId)?.name ?? '',
+                  allocatedQty: l.allocatedQty,
                 }
               : null;
           })
@@ -1124,22 +1069,28 @@ export class OrdersService {
   }
 
   async orderDetail(user: AuthUser, orderId: string) {
-    const order = await this.orders.findOneBy({ id: orderId });
+    const order = await transactionRepository(this.orders).findOneBy({ id: orderId });
     if (!order) throw notFound('Không tìm thấy đơn hàng.');
-    const request = await this.requests.findOneByOrFail({ id: order.requestId });
+    const request = await transactionRepository(this.requests).findOneByOrFail({
+      id: order.requestId,
+    });
     assertCompleteRequest(request);
     let audience: 'buyer' | 'artisan' | 'admin';
     let myArtisanId: string | null = null;
-    if (user.role === 'admin') audience = 'admin';
+    if (hasRole(user.role, ORDER_ADMIN_ROLES)) audience = 'admin';
     else if (user.role === 'buyer') {
       if (request.buyerId !== user.id) throw forbidden();
       audience = 'buyer';
     } else {
-      const profile = await this.profiles.findOneBy({ accountId: user.id });
-      const mine = profile
-        ? await this.allocations.existsBy({ orderId, artisanId: profile.id })
-        : false;
-      if (!profile || !mine) throw forbidden();
+      const { profile } = await resolveFarmProfile(
+        transactionRepository(this.profiles).manager,
+        user,
+      );
+      const mine = await transactionRepository(this.allocations).existsBy({
+        orderId,
+        artisanId: profile.id,
+      });
+      if (!mine) throw forbidden();
       audience = 'artisan';
       myArtisanId = profile.id;
     }
@@ -1149,16 +1100,22 @@ export class OrdersService {
       (a) => audience !== 'artisan' || a.artisanId === myArtisanId,
       audience,
     );
-    const all = await this.allocations.findBy({ orderId });
+    const all = await transactionRepository(this.allocations).findBy({ orderId });
     const summary = summarizeOrderFulfillment(all, request.status);
-    const category = await this.categories.findOneBy({ id: request.categoryId });
-    const buyer = await this.accounts.findOneByOrFail({ id: request.buyerId });
+    const category = await transactionRepository(this.categories).findOneBy({
+      id: request.categoryId,
+    });
+    const buyer = await transactionRepository(this.accounts).findOneByOrFail({
+      id: request.buyerId,
+    });
     const view = {
       id: order.id,
       requestId: request.id,
       code: request.code,
       title: request.title,
-      status: request.status,
+      status: order.status ?? request.status,
+      commercial: order.status !== null,
+      depositDueAt: order.depositDueAt,
       categoryName: category?.name ?? '',
       specification: request.specification,
       unit: request.unit,
@@ -1196,7 +1153,9 @@ export class OrdersService {
   }
 
   async allocationForArtisan(user: AuthUser, allocationId: string) {
-    const allocation = await this.allocations.findOneBy({ id: allocationId });
+    const allocation = await transactionRepository(this.allocations).findOneBy({
+      id: allocationId,
+    });
     if (!allocation) throw notFound('Không tìm thấy phần việc.');
     return this.orderDetail(user, allocation.orderId);
   }

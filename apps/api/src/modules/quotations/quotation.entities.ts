@@ -1,3 +1,4 @@
+import type { DeliveryTimeSlot, ReceiveMethod } from './rfq-lines.dto.js';
 import { conflict } from '../../common/http.js';
 import {
   Column,
@@ -23,7 +24,9 @@ export type RequestStatus =
   | 'cancelled'
   | 'unfulfilled';
 
-export type RequestUnit = 'canh' | 'bo' | 'chau' | 'lang';
+import type { ProductUnit } from '../catalog/catalog.entities.js';
+
+export type RequestUnit = ProductUnit;
 
 @Entity('quotation_requests')
 export class QuotationRequest {
@@ -67,8 +70,11 @@ export class QuotationRequest {
   @Column({ type: 'timestamp', nullable: true })
   originalBidDeadline!: Date | null;
 
-  @Column({ type: 'varchar', length: 12, nullable: true })
-  receiveMethod!: 'pickup' | 'delivery' | null;
+  @Column({ type: 'varchar', length: 24, nullable: true })
+  receiveMethod!: ReceiveMethod | null;
+
+  @Column({ type: 'varchar', length: 11, nullable: true })
+  deliveryTimeSlot!: DeliveryTimeSlot | null;
 
   @Column({ type: 'varchar', length: 255, nullable: true })
   deliveryAddress!: string | null;

@@ -1,14 +1,16 @@
-import { useRef, useState } from 'react';
+import type { SamplePrefill } from '../retail/api';
 import { useQuery } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { apiFetch } from '../../lib/api';
 import { dayTimeInVietnam, normalizePhone, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
-import type { Category, Page } from '../../lib/types';
+import type { Category } from '../../lib/types';
 import { Combobox, type ComboOption } from '../../components/combobox';
-import { ActionLink, Button, ConfirmDialog, ErrorState } from '../../components/ui';
-import { useSession } from '../auth/api';
-import type { Artisan, ArtisanDetail } from '../artisans/api';
+import { ActionLink, Button, ConfirmDialog, ErrorState, Notice } from '../../components/ui';
+import { addressKey, getAddresses, useSession } from '../auth/api';
+import type { ArtisanDetail } from '../artisans/api';
+import { useArtisanOptions } from '../artisans/options';
 import type { ProductDetail } from '../catalog/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import {
@@ -23,38 +25,20 @@ import {
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import { buyerRequests, quotePath, type Party, type RequestDetail } from './api';
+import { buyerRequests, quotePath, type Party, type RequestDetail, type RfqLine } from './api';
 
-const units = ['canh', 'bo', 'chau', 'lang'];
-
-/**
- * Mọi nhà vườn đang hoạt động cho ô gợi ý "nhà vườn nhận yêu cầu", lấy từ `GET /api/artisans` (tối đa 48 mỗi
- * trang) theo từng trang. Lọc theo chữ gõ làm ở trình duyệt vì tham số `q` của API phân biệt dấu.
- */
-function useArtisanOptions(enabled: boolean) {
-  const userId = useSession().data?.user?.id;
-  return useQuery({
-    queryKey: ['workspace', userId, 'artisan-options'],
-    enabled: Boolean(userId) && enabled,
-    queryFn: async ({ signal }) => {
-      const items: Artisan[] = [];
-      for (let page = 1; page <= 10; page += 1) {
-        const data = await apiFetch<Page<Artisan>>(`/api/artisans?page=${page}&pageSize=48`, {
-          signal,
-        });
-        items.push(...data.items);
-        if (!data.items.length || items.length >= data.total) break;
-      }
-      return items;
-    },
-  });
-}
+const units = ['canh', 'bo', 'chau', 'lang', 'cay', 'hop'];
 
 export function NewDraft() {
   const [params] = useSearchParams();
   const gardener = params.get('nha-vuon') ?? '';
   const productSlug = params.get('mat-hang') ?? '';
   const referenceId = params.get('san-pham') ?? '';
+  const sampleId = params.get('tu-don-mau') ?? '';
+  const sample = useWorkspaceQuery<SamplePrefill>(
+    `/api/retail-orders/${encodeURIComponent(sampleId)}/sample-rfq`,
+    !!sampleId,
+  );
   const query = useWorkspaceQuery<Category[]>('/api/categories');
   return (
     <Workspace
@@ -71,15 +55,29 @@ export function NewDraft() {
         emptyTitle="Chưa có phân loại hoa"
         next="Quay lại khi danh mục đã được cập nhật."
       >
-        {(categories) => (
-          <PrefilledDraft
-            key={params.toString()}
-            categories={categories}
-            gardener={gardener}
-            productSlug={productSlug}
-            referenceId={referenceId}
-          />
-        )}
+        {(categories) =>
+          sampleId ? (
+            <QueryContent query={sample}>
+              {(data) => (
+                <DraftForm
+                  key={sampleId}
+                  categories={categories}
+                  sample={data}
+                  target={{ slug: data.farmSlug, name: data.farmName }}
+                  referenceId={data.productId}
+                />
+              )}
+            </QueryContent>
+          ) : (
+            <PrefilledDraft
+              key={params.toString()}
+              categories={categories}
+              gardener={gardener}
+              productSlug={productSlug}
+              referenceId={referenceId}
+            />
+          )
+        }
       </QueryContent>
     </Workspace>
   );
@@ -149,6 +147,7 @@ function draftData(values: FormData, referenceProductId: string | undefined) {
     'unit',
     'neededOn',
     'receiveMethod',
+    'deliveryTimeSlot',
     'deliveryAddress',
     'scope',
     'targetArtisanSlug',
@@ -176,8 +175,10 @@ function DraftForm({
   target,
   categorySlug,
   referenceId,
+  sample,
 }: {
   categories: Category[];
+  sample?: SamplePrefill;
   draft?: RequestDetail;
   product?: ProductDetail;
   target?: Party;
@@ -186,17 +187,35 @@ function DraftForm({
 }) {
   const user = useSession().data?.user;
   const navigate = useNavigate();
+  const addresses = useQuery({
+    queryKey: addressKey(user?.id),
+    queryFn: getAddresses,
+    enabled: Boolean(user) && !draft,
+  });
+  const defaultAddress = addresses.data?.find((address) => address.isDefault);
+  const addressText = defaultAddress
+    ? [defaultAddress.address, defaultAddress.ward, defaultAddress.district]
+        .join(', ')
+        .slice(0, 255)
+    : undefined;
   const preferred = draft?.target ?? target;
   const [scope, setScope] = useState(draft?.scope ?? (preferred ? 'targeted' : 'general'));
   const [receiveMethod, setReceiveMethod] = useState(draft?.receiveMethod ?? 'pickup');
   const [category, setCategory] = useState(
     draft?.categoryId ??
+      sample?.categoryId ??
       categories.find((item) => item.slug === (product?.category?.slug ?? categorySlug))?.id ??
       '',
   );
   const [targetSlug, setTargetSlug] = useState(preferred?.slug ?? '');
+  const [additionalFarms, setAdditionalFarms] = useState<ComboOption[]>(
+    () =>
+      draft?.targetFarms?.slice(1).map((farm) => ({ value: farm.slug, label: farm.name })) ?? [],
+  );
+  const [additionalFarm, selectAdditionalFarm] = useState('');
   const [quantity, setQuantity] = useState(String(draft?.quantity ?? ''));
-  const [unit, setUnit] = useState(draft?.unit ?? product?.unit ?? 'canh');
+  const [unit, setUnit] = useState(draft?.unit ?? sample?.unit ?? product?.unit ?? 'canh');
+  const [extras, setExtras] = useState<Partial<RfqLine>[]>(() => draft?.lineItems?.slice(1) ?? []);
   const [created, setCreated] = useState<string>();
   const [localErrors, setLocalErrors] = useState<Errors>({});
   const [savedFiles, setSavedFiles] = useState<File[]>([]);
@@ -209,9 +228,7 @@ function DraftForm({
   }));
   const gardenerOptions: ComboOption[] = [
     ...(preferred ? [{ value: preferred.slug, label: preferred.name }] : []),
-    ...(gardeners.data ?? [])
-      .filter((item) => item.slug !== preferred?.slug)
-      .map((item) => ({ value: item.slug, label: item.name, detail: item.address })),
+    ...gardeners.options.filter((item) => item.value !== preferred?.slug),
   ];
   const matching = useWorkspaceQuery<{ count: number }>(
     `${quotePath}/suitable-artisans?categoryId=${encodeURIComponent(category)}`,
@@ -221,9 +238,43 @@ function DraftForm({
   const write = useWrite(
     async ({ values, send }: { values: FormData; send: boolean }) => {
       const data = draftData(values, draft?.referenceProductId ?? product?.id ?? referenceId);
+      const lineItems =
+        extras.length ||
+        (draft?.lineItems?.length ?? 0) > 1 ||
+        draft?.lineItems?.[0]?.variantId ||
+        sample?.variantId
+          ? [
+              {
+                categoryId: data.categoryId,
+                productId: data.referenceProductId ?? null,
+                variantId: draft?.lineItems?.[0]?.variantId ?? sample?.variantId ?? null,
+                title: data.title,
+                quantity: data.quantity,
+                unit: data.unit,
+                specNote: data.specification,
+              },
+              ...extras.map((line, index) => ({
+                categoryId: values.get(`category-${index}`),
+                title: values.get(`title-${index}`),
+                quantity: Number(values.get(`quantity-${index}`)),
+                unit: values.get(`unit-${index}`),
+                specNote: values.get(`spec-${index}`),
+                productId: line.productId ?? null,
+                variantId: line.variantId ?? null,
+              })),
+            ]
+          : undefined;
+      const targetArtisanSlugs =
+        scope === 'targeted' && targetSlug && additionalFarms.length
+          ? [targetSlug, ...additionalFarms.map((farm) => farm.value)]
+          : undefined;
       const item = await apiFetch<RequestDetail>(
         saved ? `${quotePath}/${saved}` : quotePath,
-        json(saved ? 'PUT' : 'POST', data),
+        json(saved ? 'PUT' : 'POST', {
+          ...data,
+          ...(lineItems ? { lineItems } : {}),
+          ...(targetArtisanSlugs ? { targetArtisanSlugs } : {}),
+        }),
       );
       setCreated(item.id);
       const files = values
@@ -272,8 +323,8 @@ function DraftForm({
     const files = values
       .getAll('files')
       .filter((entry): entry is File => entry instanceof File && !!entry.size);
-    if (files.length + (draft?.images.length ?? 0) > 5)
-      next.files = ['Chọn tối đa 5 ảnh cho mỗi yêu cầu.'];
+    if (files.length + (draft?.images.length ?? 0) > 10)
+      next.files = ['Chọn tối đa 10 ảnh cho mỗi yêu cầu.'];
     if (send) {
       const needed: Record<string, string> = {
         categoryId: 'Chọn phân loại hoa.',
@@ -288,7 +339,7 @@ function DraftForm({
         contactEmail: 'Nhập email.',
       };
       if (scope === 'targeted') needed.targetArtisanSlug = 'Chọn nhà vườn nhận yêu cầu.';
-      if (receiveMethod === 'delivery') needed.deliveryAddress = 'Nhập địa chỉ nhận hoa.';
+      if (receiveMethod !== 'pickup') needed.deliveryAddress = 'Nhập địa chỉ nhận hoa.';
       for (const [key, msg] of Object.entries(needed))
         if (!String(values.get(key) ?? '').trim()) next[key] = [msg];
       const day = String(values.get('neededOn') ?? '');
@@ -362,7 +413,7 @@ function DraftForm({
             label="Tiêu đề"
             minLength={5}
             maxLength={150}
-            defaultValue={draft?.title ?? product?.name}
+            defaultValue={draft?.title ?? sample?.title ?? product?.name}
           />
           <div className={styles.full}>
             <Control
@@ -433,16 +484,106 @@ function DraftForm({
           >
             <option value="pickup">Nhận tại vườn</option>
             <option value="delivery">Giao tới địa chỉ</option>
+            <option value="farm_delivery">Nhà vườn giao</option>
+            <option value="cooperative_cold_truck">Xe lạnh hợp tác xã</option>
+            <option value="3pl">Đơn vị vận chuyển</option>
           </Control>
-          {receiveMethod === 'delivery' && (
+          {receiveMethod !== 'pickup' && !addresses.isLoading && (
             <Control
               {...fields}
               name="deliveryAddress"
               label="Địa chỉ nhận hàng"
               maxLength={255}
-              defaultValue={draft?.deliveryAddress}
+              defaultValue={draft?.deliveryAddress ?? addressText}
             />
           )}
+          <Control
+            {...fields}
+            as="select"
+            name="deliveryTimeSlot"
+            label="Khung giờ nhận ưu tiên"
+            defaultValue={draft?.deliveryTimeSlot}
+          >
+            <option value="">Chưa chọn</option>
+            {['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'].map((slot) => (
+              <option key={slot}>{slot}</option>
+            ))}
+          </Control>
+          {extras.map((line, i) => (
+            <fieldset className={styles.full} key={line.id || i}>
+              <legend>Dòng hoa {i + 2}</legend>
+              <Control
+                {...fields}
+                as="select"
+                name={`category-${i}`}
+                required
+                label="Phân loại hoa"
+                defaultValue={line.categoryId}
+              >
+                <option value="">Chọn phân loại</option>
+                {categories.map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
+                ))}
+              </Control>
+              <Control
+                {...fields}
+                name={`title-${i}`}
+                label="Tên hoa"
+                required
+                maxLength={150}
+                defaultValue={line.title}
+              />
+              <Control
+                {...fields}
+                type="number"
+                name={`quantity-${i}`}
+                label="Số lượng"
+                required
+                min={1}
+                max={1_000_000}
+                defaultValue={line.quantity}
+              />
+              <Control
+                {...fields}
+                as="select"
+                name={`unit-${i}`}
+                label="Đơn vị tính"
+                defaultValue={line.unit ?? 'canh'}
+              >
+                {units.map((key) => (
+                  <option key={key} value={key}>
+                    {unitName[key]}
+                  </option>
+                ))}
+              </Control>
+              <Control
+                {...fields}
+                name={`spec-${i}`}
+                label="Quy cách dòng hoa"
+                maxLength={2000}
+                defaultValue={line.specNote}
+              />
+              <Button
+                type="button"
+                tone="secondary"
+                onClick={() => setExtras((items) => items.filter((_, index) => index !== i))}
+              >
+                Bỏ dòng hoa này
+              </Button>
+            </fieldset>
+          ))}
+          <div className={styles.full}>
+            <Button
+              type="button"
+              tone="secondary"
+              disabled={extras.length >= 19 || write.isPending}
+              onClick={() => setExtras((items) => [...items, { id: crypto.randomUUID() }])}
+            >
+              Thêm dòng hoa
+            </Button>
+          </div>
           <MoneyControl
             {...fields}
             name="desiredUnitPrice"
@@ -473,8 +614,62 @@ function DraftForm({
                 options={gardenerOptions}
                 value={targetSlug}
                 onValueChange={setTargetSlug}
+                onSearchChange={gardeners.setText}
               />
-              {gardeners.isPending && <p role="status">Đang tải danh sách nhà vườn…</p>}
+              {additionalFarms.length > 0 && (
+                <ul>
+                  {additionalFarms.map((farm) => (
+                    <li key={farm.value}>
+                      {farm.label}{' '}
+                      <Button
+                        type="button"
+                        tone="quiet"
+                        onClick={() =>
+                          setAdditionalFarms((items) =>
+                            items.filter((item) => item.value !== farm.value),
+                          )
+                        }
+                      >
+                        Bỏ {farm.label}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {targetSlug && additionalFarms.length < 4 && (
+                <div className={styles.actions}>
+                  <Combobox
+                    name="additionalFarm"
+                    label="Chọn thêm nhà vườn"
+                    options={gardeners.options.filter(
+                      (farm) =>
+                        farm.value !== targetSlug &&
+                        additionalFarms.every((entry) => entry.value !== farm.value),
+                    )}
+                    value={additionalFarm}
+                    onValueChange={selectAdditionalFarm}
+                    onSearchChange={gardeners.setText}
+                  />
+                  <Button
+                    type="button"
+                    tone="secondary"
+                    disabled={!additionalFarm}
+                    onClick={() => {
+                      const match = gardeners.options.find((farm) => farm.value === additionalFarm);
+                      if (
+                        match &&
+                        match.value !== targetSlug &&
+                        !additionalFarms.some((farm) => farm.value === match.value)
+                      )
+                        setAdditionalFarms((items) => [...items, match]);
+                      selectAdditionalFarm('');
+                    }}
+                  >
+                    Thêm nhà vườn
+                  </Button>
+                </div>
+              )}
+              {gardeners.isFetching && <p role="status">Đang tải danh sách nhà vườn…</p>}
               {gardeners.isError && (
                 <ErrorState error={gardeners.error} retry={() => void gardeners.refetch()} />
               )}
@@ -520,12 +715,17 @@ function DraftForm({
           />
           <div className={styles.full}>
             <WorkspaceFileInput
-              label="Ảnh tham khảo (tối đa 5 ảnh)"
+              label="Ảnh tham khảo (tối đa 10 ảnh)"
               errors={errors}
               disabled={write.isPending}
             />
           </div>
         </div>
+        {user?.role === 'buyer' && !user.emailVerifiedAt && (
+          <Notice tone="info">
+            Bạn có thể lưu nháp. Hãy <Link to="/xac-minh-email">xác minh email</Link> trước khi gửi.
+          </Notice>
+        )}
         <Feedback
           error={write.error}
           success={write.isSuccess && draft ? 'Đã lưu nháp.' : undefined}
