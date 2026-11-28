@@ -13,13 +13,20 @@ import { Type } from 'class-transformer';
 import { EmptyToNull, Trim } from '../../common/dto.js';
 
 export class CreateReviewDto {
-  @ValidateIf((dto: CreateReviewDto) => !dto.retailOrderId || dto.allocationId !== undefined)
+  @ValidateIf(
+    (dto: CreateReviewDto) =>
+      (!dto.retailOrderId && !dto.tourBookingId) || dto.allocationId !== undefined,
+  )
   @IsUUID('all', { message: 'Phần phân bổ không hợp lệ.' })
   allocationId?: string;
 
   @IsOptional()
   @IsUUID()
   retailOrderId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  tourBookingId?: string;
 
   @Type(() => Number)
   @IsInt({ message: 'Điểm đánh giá chung phải là số nguyên từ 1 đến 5.' })

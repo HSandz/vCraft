@@ -66,6 +66,7 @@ describe('hỗ trợ nhập liệu và đường quay lại', () => {
       password: 'MậtKhẩu123',
       fullName: 'Nguyễn Ánh',
       phone: '+84 912 345 678',
+      privacyConsent: 'true',
     };
     expect(validateAuth(values, 'buyer', [])).toEqual({});
     expect(validateAuth({ ...values, phone: '0123456789' }, 'buyer', [])).toHaveProperty('phone');
@@ -92,6 +93,7 @@ describe('hỗ trợ nhập liệu và đường quay lại', () => {
       'ownerName',
       'password',
       'phone',
+      'privacyConsent',
     ]);
   });
 });

@@ -5,6 +5,7 @@ import { In, IsNull } from 'typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { Notification } from './notification.entity.js';
+import { NotificationOutboxService } from './notification-outbox.service.js';
 import { Account } from '../auth/account.entity.js';
 
 export interface NotificationInput {
@@ -20,6 +21,7 @@ export class NotificationsService {
   constructor(
     @InjectRepository(Notification) private readonly repo: Repository<Notification>,
     private readonly clock: Clock,
+    private readonly outbox: NotificationOutboxService,
   ) {}
 
   async notify(
@@ -42,6 +44,7 @@ export class NotificationsService {
         link: input.link ?? null,
       })),
     );
+    await this.outbox.enqueue(manager, unique, input);
   }
 
   async notifyAdmins(

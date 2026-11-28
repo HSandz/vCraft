@@ -79,7 +79,7 @@ function Layout() {
   const heroPage = useHeroHeaderState() || location.pathname === '/';
   const isAuthRoute = AUTH_ROUTES.has(location.pathname);
   const isWorkspaceRoute =
-    /^\/(?:tai-khoan|thong-bao|hop-thu|gio-hang|thanh-toan|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai)(?:\/|$)/.test(
+    /^\/(?:tai-khoan|thong-bao|hop-thu|gio-hang|thanh-toan|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan)(?:\/|$)/.test(
       location.pathname,
     );
   const authAction = isAuthRoute
@@ -413,6 +413,54 @@ export const router = createBrowserRouter([
         path: 'quan-tri/tin',
         lazy: async () => ({
           Component: (await import('./features/community/admin')).AdminNewsPage,
+        }),
+      },
+      {
+        path: 'trai-nghiem/:id',
+        lazy: async () => ({
+          Component: (await import('./features/tourism/pages')).TourExperiencePage,
+        }),
+      },
+      {
+        path: 've-tham-quan',
+        lazy: async () => ({
+          Component: (await import('./features/tourism/pages')).TourBookingsPage,
+        }),
+      },
+      {
+        path: 've-tham-quan/:code',
+        lazy: async () => ({
+          Component: (await import('./features/tourism/pages')).TourBookingDetailPage,
+        }),
+      },
+      {
+        path: 'quan-ly/tham-quan',
+        lazy: async () => ({
+          Component: (await import('./features/tourism/manage')).FarmTourismPage,
+        }),
+      },
+      {
+        path: 'gia-hoa',
+        lazy: async () => ({
+          Component: (await import('./features/community/price-board')).PriceBoardPage,
+        }),
+      },
+      {
+        path: 'quan-tri/gia-hoa',
+        lazy: async () => ({
+          Component: (await import('./features/community/admin-price-board')).AdminPriceBoardPage,
+        }),
+      },
+      {
+        path: 'quan-ly/thong-ke',
+        lazy: async () => ({
+          Component: (await import('./features/analytics/pages')).FarmAnalyticsPage,
+        }),
+      },
+      {
+        path: 'quan-tri/thong-ke',
+        lazy: async () => ({
+          Component: (await import('./features/analytics/pages')).AdminAnalyticsPage,
         }),
       },
       { path: '*', Component: NotFound },

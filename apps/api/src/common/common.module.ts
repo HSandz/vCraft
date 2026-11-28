@@ -1,3 +1,5 @@
+import { Mailer } from '../modules/auth/mailer.js';
+import { ObservabilityService } from '../infrastructure/observability.service.js';
 import { RateLimiter } from '../modules/auth/rate-limit.js';
 import { Global, Module } from '@nestjs/common';
 import type { DynamicModule } from '@nestjs/common';
@@ -38,6 +40,8 @@ export class CommonModule {
         { provide: Clock, useValue: clock ?? new SystemClock() },
         { provide: MAIL_TRANSPORT, useValue: transport },
         HistoryService,
+        Mailer,
+        ObservabilityService,
         RateLimiter,
       ],
       exports: [
@@ -46,6 +50,8 @@ export class CommonModule {
         Clock,
         HistoryService,
         MAIL_TRANSPORT,
+        Mailer,
+        ObservabilityService,
         RateLimiter,
       ],
     };

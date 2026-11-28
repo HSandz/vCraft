@@ -24,3 +24,5 @@ Backend và các luồng giao diện theo vai trò đã triển khai trên API t
 - [Khiếu nại ba bên](disputes.md)
 - [Giỏ hàng, đơn bán lẻ và hộp mẫu](retail.md)
 - [Hộp thư và hội thoại theo giao dịch](messaging.md)
+- [Trải nghiệm nông nghiệp và đặt lịch tham quan vườn](tourism.md)
+- [Phân tích kinh doanh, đối soát ví và xuất CSV](analytics.md)

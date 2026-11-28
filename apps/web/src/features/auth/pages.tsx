@@ -1,6 +1,13 @@
 import { TwoFactor } from './two-factor';
 import { FINANCE_ROLES } from './api';
-import { AddressBook, BusinessDetails, Devices, ProfileForm } from './account-profile';
+import {
+  AddressBook,
+  BusinessDetails,
+  Devices,
+  NotificationPrefsPanel,
+  PrivacyPanel,
+  ProfileForm,
+} from './account-profile';
 import { PasswordField, Select, TextField } from '../../components/controls';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -112,12 +119,17 @@ function AuthForm({
       const data = {
         ...values,
         email: values.email?.trim().toLowerCase(),
-        ...(mode !== 'login' ? { phone: normalizePhone(values.phone ?? '') } : {}),
+        ...(mode !== 'login'
+          ? {
+              phone: normalizePhone(values.phone ?? ''),
+              privacyConsent: values.privacyConsent === 'true',
+            }
+          : {}),
       };
       if (mode === 'artisan') {
         const body = new FormData();
         Object.entries(data).forEach(([key, value]) => {
-          if (value) body.append(key, value);
+          if (value !== undefined && value !== '') body.append(key, String(value));
         });
         files.forEach((file) => body.append('files', file));
         setProgress(0);
@@ -383,6 +395,28 @@ function AuthForm({
             )}
           </>
         )}
+        {mode !== 'login' && (
+          <div className={styles.consentBlock}>
+            <label className={styles.accountCheckbox}>
+              <input
+                type="checkbox"
+                name="privacyConsent"
+                checked={values.privacyConsent === 'true'}
+                onChange={(e) => {
+                  setValues({ ...values, privacyConsent: e.target.checked ? 'true' : '' });
+                  const next = { ...errors };
+                  delete next.privacyConsent;
+                  setErrors(next);
+                }}
+              />{' '}
+              Tôi đồng ý xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP và điều khoản vận hành
+              của vBloom.
+            </label>
+            {errors.privacyConsent?.length ? (
+              <Notice tone="error">{errors.privacyConsent.join(' ')}</Notice>
+            ) : null}
+          </div>
+        )}
         {mutation.isError && (
           <Notice
             tone="error"
@@ -575,6 +609,8 @@ function AccountContent() {
       {data?.user?.status === 'active' &&
         (data.user.role === 'artisan' ||
           FINANCE_ROLES.some((role) => role === data.user?.role)) && <TwoFactor />}
+      {data?.user && <NotificationPrefsPanel user={data.user} />}
+      {data?.user && <PrivacyPanel />}
       <section className={workspace.panel}>
         <h2>Đổi mật khẩu</h2>
         <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>

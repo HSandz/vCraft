@@ -1,3 +1,5 @@
+import { Phase4CommunityNotificationsPrivacy1795820100000 } from './migrations/1795820100000-phase4-community-notifications-privacy.js';
+import { Phase4CheckoutAndTourism1795820000000 } from './migrations/1795820000000-phase4-checkout-and-tourism.js';
 import { Phase3Integrity1795737200000 } from './migrations/1795737200000-phase3-integrity.js';
 import { RetailDisputes1795737100000 } from './migrations/1795737100000-retail-disputes.js';
 import { CommercialRetail1795737000000 } from './migrations/1795737000000-commercial-retail.js';
@@ -56,6 +58,8 @@ export function databaseOptions(url: string): DataSourceOptions {
       CommercialRetail1795737000000,
       RetailDisputes1795737100000,
       Phase3Integrity1795737200000,
+      Phase4CheckoutAndTourism1795820000000,
+      Phase4CommunityNotificationsPrivacy1795820100000,
     ],
     synchronize: false,
     migrationsRun: false,

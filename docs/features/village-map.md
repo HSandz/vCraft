@@ -133,3 +133,7 @@ Danh sách quản trị điểm chung ([village-map/admin.tsx](../../apps/web/sr
 - **Dọn ảnh sau commit:** Xóa điểm chung trong [landmarks.service.ts](../../apps/api/src/modules/village-map/landmarks.service.ts) xóa bản ghi ảnh trong giao dịch rồi xóa tệp vật lý sau commit qua `MediaService.purgeFiles`.
 - **Hậu kiểm đổi vị trí vườn (`FR-FARM-04`, Phase 1):** Trong [VillageMapService.setLocation](../../apps/api/src/modules/village-map/village-map.service.ts), nhà vườn chưa từng ghim tọa độ (`lat IS NULL && lng IS NULL`) được lưu thẳng vị trí đầu tiên để hoàn thiện điều kiện công khai; khi vườn đã có ghim mà thay đổi tọa độ, thay đổi được xếp vào `farm_change_requests` để BQL duyệt trước khi cập nhật bản đồ công khai ([artisans](artisans.md)).
 
+
+## Thẻ trải nghiệm tham quan trên bản đồ (Phase 4)
+
+- `VillageMapService` ([village-map.service.ts](../../apps/api/src/modules/village-map/village-map.service.ts)) nạp kèm tối đa danh sách trải nghiệm `tour_experiences` đang mở có suất còn chỗ cho từng ghim nhà vườn; popup trên `/ban-do` ([village-map/page.tsx](../../apps/web/src/features/village-map/page.tsx)) gắn nút `"Đặt lịch tham quan"` dẫn thẳng tới `/trai-nghiem/:slug`. Xem thêm [tourism.md](tourism.md).

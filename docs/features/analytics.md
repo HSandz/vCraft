@@ -1,0 +1,38 @@
+# Phân tích kinh doanh, đối soát ví và xuất CSV (`ANALYTICS`)
+
+> Mô tả phần đã triển khai cho Phase 4 (`FR-ANA-01`, `FR-ANA-02`, `AC-ANA-01`). Xem [SRS thương mại](../srs-commercial.md) và [thanh toán ký quỹ](payments.md).
+
+## Trạng thái và phạm vi
+
+- Đã triển khai backend tại `apps/api/src/modules/analytics/` (`analytics-rules.ts`, `csv.ts`, `analytics.service.ts`, `analytics.controller.ts`, `analytics.module.ts`).
+- Đã triển khai frontend tại `apps/web/src/features/analytics/pages.tsx` (`/quan-ly/thong-ke` cho `artisan` và `/quan-tri/thong-ke` cho `BQL_ROLES`).
+
+## Mục đích và cách sử dụng
+
+- Chủ nhà vườn theo dõi doanh thu và GMV tách 3 kênh (Bán sỉ B2B, Bán lẻ & hộp mẫu, Tham quan vườn) đối chiếu trực tiếp 1:1 với `escrow_ledger` và `farm_wallets`, tỷ lệ thắng báo giá RFQ, thời gian phản hồi trung vị, tỷ lệ giao đúng hẹn, sản phẩm bán chạy, lô hàng sắp hết và tải file CSV đối soát.
+- Ban quản lý xem tổng quan số lượng nhà vườn, khách mua, đơn hàng, khiếu nại, tỷ trọng theo loại hoa và khối **sức khỏe vận hành `FR-ANA-02`** (phễu báo giá sỉ RFQ đã gửi / chuyển thành đơn / không thành, cảnh báo SLA phần việc trễ hạn theo ngày `Asia/Ho_Chi_Minh` và khiếu nại mở quá 24 giờ, phễu duyệt nhà vườn KYC theo 4 trạng thái); riêng vai trò tài chính (`admin`, `super_admin`, `finance_admin`) xem đầy đủ GMV, đối soát escrow (`mismatchVnd`), bảng xếp hạng nhà vườn và tải CSV toàn sàn.
+
+## Frontend
+
+- `apps/web/src/features/analytics/pages.tsx` và `analytics.module.css`: thanh chọn kỳ (`7d | 30d | 90d | 12m`), thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), bảng đối soát 3 kênh, biểu đồ thanh CSS thuần không thư viện nặng, danh sách cảnh báo tồn lô và nút tải CSV.
+
+## Backend
+
+### API và quyền
+
+- `GET /api/my/analytics?period=7d|30d|90d|12m` (`artisan`): báo cáo nhà vườn khớp sổ cái.
+- `GET /api/my/analytics/export.csv?period=...` (`artisan`): xuất CSV UTF-8 BOM (`\uFEFF`) chuẩn RFC 4180 có tiền tố `'` chặn CSV injection cho các ô bắt đầu bằng `=`, `+`, `-`, `@`, `\t`, `\r`.
+- `GET /api/admin/analytics?period=...` (`BQL_ROLES`): trả `overview`, `operations` (`rfqFunnel`, `slaAlerts`, `kycFunnel`) và `categories` cho toàn bộ `BQL_ROLES`; ẩn trường `finance` (`financeRestricted: true`) với `moderator` và `coordinator`.
+- `GET /api/admin/analytics/export.csv?period=...` (`FINANCE_ROLES`): xuất báo cáo CSV toàn sàn và bảng xếp hạng nhà vườn.
+
+### Xử lý nghiệp vụ
+
+- `AnalyticsService` tổng hợp `release_farm` (thực nhận nhà vườn) và `commission` (phí sàn) từ `escrow_ledger` theo từng kênh qua CTE tách biệt để tránh nhân chéo (Cartesian product), kiểm chứng bất biến `GMV = thực nhận + phí sàn` và `availableBalanceVnd + pendingPayoutVnd + totalWithdrawnVnd === lifetimeReleasedVnd` (đối soát cả các lệnh rút tiền đang chờ duyệt/chi), đồng thời kiểm tra chênh lệch giữa `farm_wallets.pendingEscrowVnd` với số dư đang giữ mới nhất trên `escrow_ledger`.
+- Khi tổng hợp GMV bán lẻ theo loại hoa (`categories`), truy vấn dùng `SUM(roi."lineTotalVnd") FILTER (WHERE ro.id IS NOT NULL)` sau `LEFT JOIN retail_orders` đã lọc trạng thái đã xác nhận/đang xử lý/hoàn tất trong kỳ, bảo đảm đơn hủy, chưa thanh toán, đã hoàn hoặc ngoài kỳ không làm sai lệch doanh số loại hoa.
+- `slaAlerts.lateAllocations` đếm các phần việc đang hoạt động (`pending`, `in_production`, `packed`, `in_transit`) có `committedOn < vnDate(now)` theo múi giờ `Asia/Ho_Chi_Minh`; `slaAlerts.openDisputesOver24h` đếm các khiếu nại ở trạng thái `awaiting_vendor_response` hoặc `under_mediation` quá 24 giờ.
+
+## Cách kiểm tra và kết quả
+
+- Unit test: `apps/api/src/modules/analytics/analytics-rules.spec.ts` và `apps/api/src/modules/analytics/csv.spec.ts`.
+- Integration test: `tests/integration/commercial-phase4.test.mjs` (đối soát 1:1 ví, phân quyền ẩn tài chính với `moderator`, kiểm tra CSV BOM, hồi quy loại trừ đơn chưa thanh toán/đã hủy khỏi `retailGmvVnd` và kiểm đếm chính xác `operations`).
+- E2E Playwright: `tests/e2e/commercial-phase4.spec.ts`.

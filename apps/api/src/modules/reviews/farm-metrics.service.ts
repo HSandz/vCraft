@@ -59,7 +59,8 @@ export class FarmMetricsService {
       `
       SELECT
         (COUNT(DISTINCT a."orderId") FILTER (WHERE a.status = 'confirmed') +
-          (SELECT count(*) FROM retail_orders r WHERE r."artisanId" = $1 AND r.status = 'completed'))::text AS completed_orders,
+          (SELECT count(*) FROM retail_orders r WHERE r."artisanId" = $1 AND r.status = 'completed') +
+          (SELECT count(*) FROM tour_bookings tb WHERE tb."artisanId" = $1 AND tb.status = 'completed'))::text AS completed_orders,
         (COALESCE(SUM(COALESCE(a."deliveredQty", a.quantity)) FILTER (WHERE a.status = 'confirmed'), 0) +
           (SELECT COALESCE(sum(i.quantity),0) FROM retail_order_items i JOIN retail_orders r ON r.id = i."retailOrderId"
            WHERE r."artisanId" = $1 AND r.status = 'completed'))::text AS units_sold,

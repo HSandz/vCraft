@@ -34,3 +34,8 @@ Khi khách mở hội thoại từ yêu cầu báo giá, API kiểm tra khách s
 ## Cách kiểm tra
 
 [Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) đo SSE, kiểm tra hai vườn trên cùng yêu cầu, hạn chỉnh sửa, ảnh riêng tư và quyền sau thu hồi. [Ca Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) có hai phiên trình duyệt và đợi tin xuất hiện trong hai giây.
+
+## Định tuyến SSE theo người nhận hội thoại (Phase 3 fix)
+
+- [InboxStreamService](../../apps/api/src/modules/messaging/inbox-stream.service.ts) không còn phát tán sự kiện `pg_notify('vbloom_inbox', threadId)` tới mọi kết nối SSE đang mở (`O(N)` fan-out).
+- Khi nhận `pg_notify`, service gọi `MessagingService.recipientAccountIds(threadId)` ([messaging.service.ts](../../apps/api/src/modules/messaging/messaging.service.ts)) để lấy đúng danh sách tài khoản tham gia (`buyerId`, chủ hộ + `farm_staff` chưa thu hồi, và điều phối/admin chỉ khi `contextType IN ('order_thread','dispute_thread')`), kiểm tra lại hiệu lực phiên và chỉ đẩy khung SSE tới đúng các kết nối thuộc tập này. Kiểm chứng cách ly tại [inbox-stream.spec.ts](../../apps/api/src/modules/messaging/inbox-stream.spec.ts).

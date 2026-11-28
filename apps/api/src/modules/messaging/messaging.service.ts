@@ -368,6 +368,36 @@ export class MessagingService {
     await manager.query('SELECT pg_notify($1,$2)', [INBOX_CHANNEL, threadId]);
   }
 
+  async recipientAccountIds(threadId: string): Promise<string[]> {
+    const [row] = await this.database.query<
+      { contextType: ContextType; buyerId: string; artisanId: string }[]
+    >('SELECT "contextType","buyerId","artisanId" FROM conversations WHERE id = $1', [threadId]);
+    if (!row) return [];
+    const recipients = new Set<string>();
+    const [buyer] = await this.database.query<{ id: string }[]>(
+      "SELECT id FROM accounts WHERE id = $1 AND status = 'active'",
+      [row.buyerId],
+    );
+    if (buyer) recipients.add(buyer.id);
+    const farmAccounts = await this.database.query<{ accountId: string }[]>(
+      `SELECT f."accountId" FROM artisan_profiles f JOIN accounts a ON a.id = f."accountId"
+       WHERE f.id = $1 AND a.status = 'active'
+       UNION
+       SELECT fs."accountId" FROM farm_staff fs JOIN accounts a ON a.id = fs."accountId"
+       WHERE fs."artisanId" = $1 AND fs."revokedAt" IS NULL AND a.status = 'active'`,
+      [row.artisanId],
+    );
+    for (const member of farmAccounts) recipients.add(member.accountId);
+    if (mediatorContext(row.contextType)) {
+      const mediators = await this.database.query<{ id: string }[]>(
+        "SELECT id FROM accounts WHERE role = ANY($1::text[]) AND status = 'active'",
+        [MEDIATORS],
+      );
+      for (const mediator of mediators) recipients.add(mediator.id);
+    }
+    return [...recipients];
+  }
+
   async streamSession(user: AuthUser) {
     const [account] = await this.database.query<{ role: AuthUser['role'] }[]>(
       `SELECT a.role FROM sessions s JOIN accounts a ON a.id = s."accountId"

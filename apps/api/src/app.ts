@@ -1,3 +1,5 @@
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
+import { TourismModule } from './modules/tourism/tourism.module.js';
 import { RetailModule } from './modules/retail/retail.module.js';
 import { MessagingModule } from './modules/messaging/messaging.module.js';
 import { BackgroundModule } from './modules/operations/background.module.js';
@@ -17,6 +19,10 @@ import { ApplicationMetadata } from './database/metadata.entity.js';
 import { databaseOptions } from './database/options.js';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { HealthController } from './infrastructure/health.controller.js';
+import { MetricsController } from './infrastructure/metrics.controller.js';
+import { ObservabilityService } from './infrastructure/observability.service.js';
+import { OpenApiController } from './infrastructure/openapi.js';
+import { createRequestContextMiddleware } from './infrastructure/request-context.middleware.js';
 import { CommonModule } from './common/common.module.js';
 import type { Clock } from './common/clock.js';
 import type { MailTransport } from './modules/auth/mailer.js';
@@ -62,9 +68,11 @@ class AppModule {
         ReviewsModule,
         MessagingModule,
         RetailModule,
+        TourismModule,
+        AnalyticsModule,
         BackgroundModule,
       ],
-      controllers: [HealthController],
+      controllers: [HealthController, MetricsController, OpenApiController],
       // Mọi endpoint yêu cầu đăng nhập trừ khi đánh dấu @Public() (KT-04).
       providers: [
         { provide: APP_GUARD, useClass: AuthGuard },
@@ -78,6 +86,7 @@ export async function createApp(config: AppConfig, options: AppOptions = {}) {
   const app = await NestFactory.create(AppModule.register(config, options), {
     logger: config.nodeEnv === 'test' ? false : ['log', 'warn', 'error'],
   });
+  app.use(createRequestContextMiddleware(config, app.get(ObservabilityService)));
   app.setGlobalPrefix('api');
   // Phía sau proxy (Render, Cloudflare) `req.ip` chỉ đúng khi biết số lớp proxy tin cậy; không đoán mặc định.
   if (config.trustProxyHops > 0) {

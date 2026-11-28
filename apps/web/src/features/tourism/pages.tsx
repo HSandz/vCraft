@@ -1,0 +1,391 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router';
+import { ActionLink, Button, Empty, ErrorState, Loading, Photo } from '../../components/ui';
+import { apiFetch } from '../../lib/api';
+import { date, dateTime } from '../../lib/format';
+import { useSession } from '../auth/api';
+import { Protected } from '../auth/pages';
+import { post, vnd } from '../payments/commercial';
+import { ReviewForm } from '../reviews/components';
+import { useWorkspaceQuery } from '../workspace/data';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
+import { QueryContent, Workspace } from '../workspace/layout';
+import {
+  TOUR_BOOKING_STATUS_LABELS,
+  TOUR_TYPE_LABELS,
+  type TourBookingDetail,
+  type TourBookingSummary,
+  type TourExperienceDetail,
+} from './api';
+import styles from './tourism.module.css';
+
+const PAYMENT_LABELS = {
+  vietqr: 'VietQR chuyển khoản nhanh',
+  vnpay: 'VNPay',
+  momo: 'MoMo',
+} as const;
+
+function calculatePreview(
+  unitPriceStr: string,
+  guests: number,
+  minGuests: number | null,
+  discountBps: number,
+) {
+  const unit = BigInt(unitPriceStr || '0');
+  const count = BigInt(Math.max(1, guests));
+  const gross = unit * count;
+  const eligible = minGuests !== null && guests >= minGuests && discountBps > 0;
+  const discount = eligible ? (2n * gross * BigInt(discountBps) + 10_000n) / 20_000n : 0n;
+  return { gross, discount, total: gross - discount, eligible };
+}
+
+export function TourExperiencePage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const user = useSession().data?.user;
+  const query = useQuery({
+    queryKey: ['tour-experience', id],
+    queryFn: ({ signal }) =>
+      apiFetch<TourExperienceDetail>(`/api/tour-experiences/${encodeURIComponent(id)}`, { signal }),
+    enabled: Boolean(id),
+  });
+  const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [guests, setGuests] = useState(2);
+  const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'vnpay' | 'momo'>('vietqr');
+
+  const slots = query.data?.slots ?? [];
+  const activeSlot =
+    slots.find((s) => s.id === selectedSlotId) ?? slots.find((s) => s.spotsLeft > 0) ?? slots[0];
+
+  const book = useWrite(
+    async () => {
+      if (!activeSlot) throw new Error('Vui lòng chọn khung giờ tham quan.');
+      return post<{ booking: { code: string } }>(`/api/tour-slots/${activeSlot.id}/bookings`, {
+        guests,
+        paymentMethod,
+      });
+    },
+    (res) => {
+      void navigate(`/ve-tham-quan/${res.booking.code}`);
+    },
+  );
+
+  if (query.isPending) return <Loading label="Đang mở lịch trải nghiệm tại vườn…" />;
+  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
+  const exp = query.data;
+  const unitPrice = activeSlot?.effectivePriceVnd ?? exp.pricePerGuestVnd;
+  const preview = calculatePreview(
+    unitPrice,
+    guests,
+    exp.groupDiscountMinGuests,
+    exp.groupDiscountBps,
+  );
+
+  return (
+    <div className={styles.page}>
+      <title>{`${exp.title} · vBloom`}</title>
+      <header className={styles.panel}>
+        <p className={styles.metaMuted}>
+          <Link to={`/nha-vuon/${exp.farmSlug}`}>{exp.farmName}</Link> · {exp.farmAddress}
+        </p>
+        <h1>{exp.title}</h1>
+        <p className={styles.metaMuted}>
+          {TOUR_TYPE_LABELS[exp.type]} · {exp.durationMinutes} phút · Hủy miễn phí trước{' '}
+          {exp.freeCancelHours} giờ
+        </p>
+        <p>{exp.description}</p>
+        {exp.photos.length > 0 && (
+          <div className={styles.gallery}>
+            {exp.photos.map((photo, idx) => (
+              <a key={photo.id} href={photo.large} target="_blank" rel="noreferrer">
+                <Photo media={photo} alt={`${exp.title} ảnh ${idx + 1}`} large />
+              </a>
+            ))}
+          </div>
+        )}
+      </header>
+
+      <div className={styles.layout}>
+        <section className={styles.panel} aria-labelledby="slots-heading">
+          <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
+          {!slots.length ? (
+            <Empty title="Chưa có khung giờ mở đặt">
+              Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
+            </Empty>
+          ) : (
+            <ul className={styles.slotList}>
+              {slots.map((slot) => (
+                <li key={slot.id}>
+                  <label className={styles.slotOption}>
+                    <span className={styles.slotMeta}>
+                      <input
+                        type="radio"
+                        name="slotId"
+                        value={slot.id}
+                        checked={activeSlot?.id === slot.id}
+                        disabled={slot.spotsLeft <= 0}
+                        onChange={() => setSelectedSlotId(slot.id)}
+                      />
+                      <span>
+                        <strong>
+                          {date(slot.visitDate)} · {slot.startTime}–{slot.endTime}
+                        </strong>
+                        <br />
+                        <small className={styles.metaMuted}>
+                          Còn {slot.spotsLeft}/{slot.maxGuests} chỗ
+                        </small>
+                      </span>
+                    </span>
+                    <span>{vnd(slot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className={styles.panel} aria-labelledby="booking-heading">
+          <h2 id="booking-heading">Đặt vé tham quan</h2>
+          <p className={styles.metaMuted}>
+            Giá cơ bản: {vnd(exp.pricePerGuestVnd)}/khách
+            {exp.groupDiscountMinGuests
+              ? ` · Giảm ${(exp.groupDiscountBps / 100).toFixed(0)}% cho nhóm từ ${exp.groupDiscountMinGuests} khách`
+              : ''}
+          </p>
+          {!user ? (
+            <div>
+              <p>Đăng nhập tài khoản khách mua để giữ chỗ và nhận mã QR qua cổng vườn.</p>
+              <ActionLink
+                to={`/dang-nhap?tiep-tuc=${encodeURIComponent(`/trai-nghiem/${exp.slug}`)}`}
+              >
+                Đăng nhập để đặt lịch
+              </ActionLink>
+            </div>
+          ) : user.role !== 'buyer' ? (
+            <p className={styles.metaMuted}>Chỉ tài khoản khách mua mới có thể đặt vé tham quan.</p>
+          ) : !activeSlot ? (
+            <p className={styles.metaMuted}>Chưa có khung giờ khả dụng để đặt.</p>
+          ) : (
+            <form
+              className={styles.page}
+              onSubmit={(event) => {
+                event.preventDefault();
+                book.submit(event, undefined);
+              }}
+            >
+              <Control
+                name="guests"
+                label="Số lượng khách"
+                type="number"
+                min={1}
+                max={Math.max(1, activeSlot.spotsLeft)}
+                value={String(guests)}
+                required
+                onChange={(e) => setGuests(Math.max(1, Number(e.target.value) || 1))}
+              />
+              <Control
+                as="select"
+                name="paymentMethod"
+                label="Phương thức thanh toán"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as 'vietqr' | 'vnpay' | 'momo')}
+              >
+                {Object.entries(PAYMENT_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </Control>
+              <div className={styles.summary}>
+                <span>Tạm tính: {vnd(preview.gross.toString())}</span>
+                {preview.discount > 0n && (
+                  <span>Ưu đãi nhóm: −{vnd(preview.discount.toString())}</span>
+                )}
+                <strong>Tổng thanh toán: {vnd(preview.total.toString())}</strong>
+              </div>
+              {!user.emailVerifiedAt && (
+                <p className={styles.metaMuted}>
+                  Vui lòng <Link to="/xac-minh-email">xác minh email</Link> trước khi đặt vé.
+                </p>
+              )}
+              <Feedback error={book.error} />
+              <Button
+                type="submit"
+                busy={book.isPending}
+                disabled={!user.emailVerifiedAt || activeSlot.spotsLeft < guests}
+              >
+                Đặt giữ chỗ &amp; thanh toán
+              </Button>
+            </form>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
+
+export function TourBookingsPage() {
+  return (
+    <Protected roles={['buyer']} active>
+      <Workspace title="Vé tham quan vườn">
+        <BookingsList />
+      </Workspace>
+    </Protected>
+  );
+}
+
+function BookingsList() {
+  const query = useWorkspaceQuery<{ items: TourBookingSummary[] }>('/api/tour-bookings');
+  return (
+    <QueryContent
+      query={query}
+      empty={(data) => !data.items.length}
+      emptyTitle="Bạn chưa đặt lịch tham quan nào"
+      next={<ActionLink to="/ban-do">Khám phá bản đồ nhà vườn</ActionLink>}
+    >
+      {({ items }) => (
+        <ul className={styles.cards}>
+          {items.map((item) => (
+            <li key={item.id} className={styles.card}>
+              <div className={styles.row}>
+                <strong>
+                  <Link to={`/ve-tham-quan/${item.code}`}>
+                    {item.code} · {item.experienceTitle}
+                  </Link>
+                </strong>
+                <span>{TOUR_BOOKING_STATUS_LABELS[item.status] ?? item.status}</span>
+              </div>
+              <p className={styles.metaMuted}>
+                {item.farmName} · {date(item.visitDate)} ({item.startTime}–{item.endTime}) ·{' '}
+                {item.guests} khách · {vnd(item.totalVnd)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </QueryContent>
+  );
+}
+
+export function TourBookingDetailPage() {
+  const { code = '' } = useParams();
+  return (
+    <Protected roles={['buyer']} active>
+      <Workspace title={`Vé tham quan ${code.toUpperCase()}`}>
+        <BookingDetail code={code.toUpperCase()} />
+      </Workspace>
+    </Protected>
+  );
+}
+
+function BookingDetail({ code }: { code: string }) {
+  const client = useQueryClient();
+  const query = useWorkspaceQuery<TourBookingDetail>(
+    `/api/tour-bookings/${encodeURIComponent(code)}`,
+  );
+  const simulate = useWrite(
+    (paymentId: string) => post(`/api/payments/${paymentId}/simulate`),
+    () => {
+      void client.invalidateQueries({ queryKey: ['workspace'] });
+    },
+  );
+  return (
+    <QueryContent query={query}>
+      {(booking) => (
+        <div className={styles.page}>
+          <section className={styles.panel}>
+            <h2>
+              {booking.code} · {booking.experienceTitle}
+            </h2>
+            <p>
+              Trạng thái:{' '}
+              <strong>{TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status}</strong>
+            </p>
+            <p>
+              Nhà vườn: <Link to={`/nha-vuon/${booking.farmSlug}`}>{booking.farmName}</Link> (
+              {booking.farmAddress})
+            </p>
+            <p>
+              Thời gian: {date(booking.visitDate)} · {booking.startTime}–{booking.endTime} ·{' '}
+              {booking.guests} khách
+            </p>
+            <p>
+              Tổng tiền: {vnd(booking.totalVnd)}
+              {BigInt(booking.discountVnd) > 0n ? ` (đã giảm ${vnd(booking.discountVnd)})` : ''}
+            </p>
+            {booking.cancelReason && (
+              <p className={styles.metaMuted}>Lý do hủy: {booking.cancelReason}</p>
+            )}
+          </section>
+
+          {booking.payment && booking.status === 'pending_payment' && (
+            <section className={styles.panel}>
+              <h3>Thanh toán giữ chỗ (hết hạn {dateTime(booking.payment.expiresAt)})</h3>
+              <p>
+                Mã giao dịch: <strong>{booking.payment.paymentRef}</strong> ·{' '}
+                {vnd(booking.payment.amountVnd)}
+              </p>
+              {booking.payment.qrImage && (
+                <img
+                  src={booking.payment.qrImage}
+                  alt="Mã VietQR thanh toán vé tham quan"
+                  width={180}
+                  height={180}
+                />
+              )}
+              {booking.payment.checkoutUrl && (
+                <a href={booking.payment.checkoutUrl}>Mở cổng thanh toán</a>
+              )}
+              {booking.payment.sandbox && (
+                <Button
+                  type="button"
+                  busy={simulate.isPending}
+                  onClick={() => simulate.mutate(booking.payment!.id)}
+                >
+                  Mô phỏng thanh toán
+                </Button>
+              )}
+              <Feedback error={simulate.error} />
+            </section>
+          )}
+
+          {booking.qrImage && (
+            <section className={styles.passBox} aria-label="Thẻ QR vào cổng vườn">
+              <h3>Thẻ QR vào cổng vườn</h3>
+              <span className={styles.passCode}>{booking.code}</span>
+              <img
+                src={booking.qrImage}
+                alt={`Mã QR vé ${booking.code}`}
+                width={220}
+                height={220}
+              />
+              <small className={styles.metaMuted}>
+                Xuất trình mã này cho chủ vườn hoặc nhân viên khi tới tham quan.
+              </small>
+            </section>
+          )}
+
+          {booking.canCancel && (
+            <section className={styles.panel}>
+              <Command
+                endpoint={`/api/tour-bookings/${booking.code}/cancel`}
+                label="Hủy vé tham quan"
+                body={{ version: booking.version }}
+                reason="optional"
+                danger
+                confirm="Hủy vé sẽ trả lại chỗ trống cho khung giờ này và ghi nhận hoàn tiền (nếu đã thanh toán)."
+              />
+            </section>
+          )}
+
+          {booking.status === 'completed' && !booking.reviewId && (
+            <section className={styles.panel}>
+              <ReviewForm tourBookingId={booking.id} artisanName={booking.farmName} />
+            </section>
+          )}
+        </div>
+      )}
+    </QueryContent>
+  );
+}

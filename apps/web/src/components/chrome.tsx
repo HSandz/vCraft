@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router';
 import { roleHome, type User } from '../features/auth/api';
 import { roleLinkGroups } from '../features/workspace/navigation';
 import { useWorkspaceNavBadges } from '../features/workspace/work-items';
-import { useNotifications } from '../features/notifications/api';
+import { useNotifications, useNotificationStream } from '../features/notifications/api';
 import { Icon } from './icons';
 import styles from './chrome.module.css';
 import { BrandImage } from './brand-image';
@@ -236,6 +236,7 @@ export function SiteHeader({
 }) {
   const transparent = overHero && !scrolled;
   const { pathname, search, hash } = useLocation();
+  useNotificationStream(user?.id);
   const unread = useNotifications(user?.id).data?.unread ?? 0;
   const guestAction =
     authAction !== undefined
@@ -352,6 +353,7 @@ export function SiteFooter({
           <span>Ban quản lý làng hoa Tây Tựu · vBloom</span>
           <div className={styles.footerCompactLinks}>
             <Link to="/hoa">Khám phá hoa</Link>
+            <Link to="/gia-hoa">Bảng giá sỉ</Link>
             <Link to="/ban-do">Bản đồ</Link>
             <Link to="/nguon-anh">Nguồn ảnh & giấy phép</Link>
             {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
@@ -382,6 +384,7 @@ export function SiteFooter({
           <Link to="/ban-do">Tìm đường đến nhà vườn</Link>
         </div>
         <div className={styles.footerMeta}>
+          <Link to="/gia-hoa">Bảng giá hoa sỉ</Link>
           <Link to="/nguon-anh">Nguồn ảnh & giấy phép</Link>
           {demo && <small className={styles.demo}>Dữ liệu demo</small>}
           <small>Ban quản lý làng hoa Tây Tựu</small>

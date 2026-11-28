@@ -38,6 +38,9 @@ export interface AppConfig {
   twoFactorKey?: string;
   paymentSandbox?: boolean;
   defaultDepositBps?: number;
+  metricsToken?: string;
+  zaloWebhookUrl?: string;
+  zaloWebhookToken?: string;
 }
 
 const defaultUploads = fileURLToPath(new URL('../../../uploads', import.meta.url));
@@ -125,5 +128,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     trustProxyHops: Number.isInteger(Number(env.TRUST_PROXY_HOPS))
       ? Number(env.TRUST_PROXY_HOPS)
       : 0,
+    metricsToken: env.METRICS_TOKEN?.trim() || undefined,
+    zaloWebhookUrl: env.ZALO_WEBHOOK_URL?.trim() || undefined,
+    zaloWebhookToken: env.ZALO_WEBHOOK_TOKEN?.trim() || undefined,
   };
 }

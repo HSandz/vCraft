@@ -1,5 +1,6 @@
 import { apiFetch } from '../../lib/api';
 import type { Media, Visit } from '../../lib/types';
+import type { TourExperienceSummary } from '../tourism/api';
 export interface Pin {
   slug: string;
   name: string;
@@ -11,6 +12,7 @@ export interface Pin {
   activities: string[];
   notes: string | null;
   visit: Visit;
+  experiences?: TourExperienceSummary[];
 }
 export interface MapData {
   center: { lat: number; lng: number };

@@ -3,16 +3,22 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
+import { Idempotent } from '../operations/idempotency.js';
 import { AllowStatuses, CurrentUser, Public, Roles } from './auth.decorators.js';
-import type { AuthUser } from './auth.types.js';
+import { AnonymizeAccountDto } from './auth.dto.js';
+import { SESSION_COOKIE, type AuthUser } from './auth.types.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { AddressDto, BusinessProfileDto, ProfileDto, VerifyEmailDto } from './profile.dto.js';
+import { PrivacyService } from './privacy.service.js';
 import { ProfileService } from './profile.service.js';
 import { HOUR, RateLimited } from './rate-limit.js';
 
@@ -22,6 +28,7 @@ export class ProfileController {
   constructor(
     private readonly profile: ProfileService,
     private readonly verification: EmailVerificationService,
+    private readonly privacy: PrivacyService,
   ) {}
 
   @Put('profile')
@@ -98,5 +105,24 @@ export class ProfileController {
   @HttpCode(204)
   confirm(@Body() dto: VerifyEmailDto) {
     return this.verification.confirm(dto.token);
+  }
+
+  @Get('me/privacy-export')
+  @Header('Cache-Control', 'private, no-store')
+  privacyExport(@CurrentUser() user: AuthUser) {
+    return this.privacy.exportPersonalData(user.id);
+  }
+
+  @Idempotent(true)
+  @Post('me/anonymize')
+  @HttpCode(200)
+  async anonymize(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: AnonymizeAccountDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.privacy.anonymizeAccount(user, dto);
+    res.clearCookie(SESSION_COOKIE, { path: '/' });
+    return result;
   }
 }

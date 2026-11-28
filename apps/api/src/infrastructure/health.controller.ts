@@ -1,6 +1,10 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { mkdir, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import type { DataSource, Repository } from 'typeorm';
+import { APP_CONFIG } from '../common/tokens.js';
+import type { AppConfig } from '../config.js';
 import { Public } from '../modules/auth/auth.decorators.js';
 import { ApplicationMetadata } from '../database/metadata.entity.js';
 
@@ -10,6 +14,8 @@ export class HealthController {
   constructor(
     @InjectRepository(ApplicationMetadata)
     private readonly metadata: Repository<ApplicationMetadata>,
+    @InjectDataSource() private readonly db: DataSource,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   /** Cho giao diện biết đang chạy dữ liệu demo để hiển thị ghi chú rõ ràng (QT-CH-08). */
@@ -26,6 +32,26 @@ export class HealthController {
       return { status: 'ok', database: 'ready' };
     } catch {
       throw new ServiceUnavailableException();
+    }
+  }
+
+  @Get('ready')
+  async ready(): Promise<{ status: string; database: string; storage: string }> {
+    try {
+      await this.db.query('SELECT 1');
+      if (!this.config.objectStorage) {
+        await mkdir(this.config.uploadsDir, { recursive: true });
+        const probe = join(this.config.uploadsDir, `.ready-${process.pid}-${Date.now()}`);
+        await writeFile(probe, 'ok', 'utf8');
+        await unlink(probe);
+      }
+      return {
+        status: 'ok',
+        database: 'ready',
+        storage: this.config.objectStorage ? 'object' : 'ready',
+      };
+    } catch {
+      throw new ServiceUnavailableException({ status: 'degraded', database: 'unavailable' });
     }
   }
 }

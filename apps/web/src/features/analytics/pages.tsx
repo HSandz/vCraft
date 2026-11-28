@@ -1,0 +1,687 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { apiFetch } from '../../lib/api';
+import { unitName } from '../../lib/format';
+import { Protected } from '../auth/pages';
+import { vnd } from '../payments/commercial';
+import { QueryContent, Workspace } from '../workspace/layout';
+import styles from './analytics.module.css';
+
+type Period = '7d' | '30d' | '90d' | '12m';
+
+const PERIODS: { id: Period; label: string }[] = [
+  { id: '7d', label: '7 ngày' },
+  { id: '30d', label: '30 ngày' },
+  { id: '90d', label: '90 ngày' },
+  { id: '12m', label: '12 tháng' },
+];
+
+const BQL = ['admin', 'super_admin', 'moderator', 'coordinator', 'finance_admin'] as const;
+
+interface ChannelBreakdown {
+  gmvVnd: string;
+  netEarningsVnd: string;
+  commissionVnd: string;
+}
+
+interface FarmAnalyticsResponse {
+  period: Period;
+  from: string;
+  to: string;
+  farm: { id: string; name: string; slug: string };
+  channels: {
+    wholesale: ChannelBreakdown;
+    retail: ChannelBreakdown;
+    tourism: ChannelBreakdown;
+    total: ChannelBreakdown & { reconciled: boolean };
+  };
+  wallet: {
+    pendingEscrowVnd: string;
+    availableBalanceVnd: string;
+    totalWithdrawnVnd: string;
+    paidInPeriodVnd: string;
+    lifetimeReleasedVnd: string;
+    walletMatchesLedger: boolean;
+  };
+  operations: {
+    bidsSubmitted: number;
+    bidsChosen: number;
+    winRateBps: number;
+    medianResponseMinutes: number | null;
+    deliveriesCount: number;
+    onTimeDeliveriesCount: number;
+    onTimeRateBps: number;
+    ratingAverage: number;
+    ratingCount: number;
+    completedOrdersCount: number;
+  };
+  dailySeries: (ChannelBreakdown & { day: string })[];
+  topProducts: {
+    productId: string;
+    productName: string;
+    unitsSold: number;
+    revenueVnd: string;
+  }[];
+  lowStockBatches: {
+    id: string;
+    code: string;
+    batchName: string;
+    productName: string;
+    capacityQty: number;
+    availableQty: number;
+    unit: string;
+  }[];
+}
+
+interface AdminAnalyticsResponse {
+  period: Period;
+  from: string;
+  to: string;
+  financeRestricted: boolean;
+  overview: {
+    activeFarms: number;
+    activeBuyers: number;
+    wholesaleOrders: number;
+    retailOrders: number;
+    tourBookings: number;
+    disputesOpened: number;
+    disputesResolved: number;
+    disputeResolveRateBps: number;
+  };
+  operations: {
+    rfqFunnel: {
+      sent: number;
+      converted: number;
+      unfulfilled: number;
+      conversionRateBps: number;
+      unfulfilledRateBps: number;
+    };
+    slaAlerts: {
+      lateAllocations: number;
+      openDisputesOver24h: number;
+    };
+    kycFunnel: {
+      pending: number;
+      active: number;
+      rejected: number;
+      suspended: number;
+    };
+  };
+  categories: {
+    categoryName: string;
+    visibleProducts: number;
+    retailGmvVnd: string;
+  }[];
+  finance: {
+    channels: {
+      wholesale: ChannelBreakdown;
+      retail: ChannelBreakdown;
+      tourism: ChannelBreakdown;
+      total: ChannelBreakdown & { reconciled: boolean };
+    };
+    escrow: {
+      pendingEscrowVnd: string;
+      availableBalanceVnd: string;
+      totalWithdrawnVnd: string;
+      mismatchVnd: string;
+    };
+    dailySeries: (ChannelBreakdown & { day: string })[];
+    farmLeaderboard: {
+      artisanId: string;
+      farmName: string;
+      slug: string;
+      gmvVnd: string;
+      netEarningsVnd: string;
+      commissionVnd: string;
+      ratingAverage: number;
+      tourBookingsCount: number;
+    }[];
+  } | null;
+}
+
+const pct = (bps: number) => `${(bps / 100).toFixed(1)}%`;
+
+function PeriodToolbar({
+  period,
+  onChange,
+  csvHref,
+}: {
+  period: Period;
+  onChange: (p: Period) => void;
+  csvHref?: string;
+}) {
+  return (
+    <div className={styles.toolbar}>
+      <div className={styles.periods} role="group" aria-label="Chọn kỳ thống kê">
+        {PERIODS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={period === p.id ? styles.periodActive : styles.periodBtn}
+            aria-pressed={period === p.id}
+            onClick={() => onChange(p.id)}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      {csvHref && (
+        <a className={styles.csvLink} href={csvHref} download>
+          Tải CSV đối soát
+        </a>
+      )}
+    </div>
+  );
+}
+
+function RevenueBars({
+  title,
+  items,
+}: {
+  title: string;
+  items: { label: string; amountVnd: string; hint?: string }[];
+}) {
+  const max = items.reduce((m, item) => {
+    const val = BigInt(item.amountVnd);
+    return val > m ? val : m;
+  }, 0n);
+
+  return (
+    <section className={styles.panel}>
+      <div className={styles.panelHeader}>
+        <h2>{title}</h2>
+      </div>
+      {items.length === 0 ? (
+        <p className={styles.notice}>Chưa có giao dịch giải ngân trong kỳ đã chọn.</p>
+      ) : (
+        <div className={styles.bars}>
+          {items.map((item) => {
+            const val = BigInt(item.amountVnd);
+            const widthPct = max > 0n ? Number((val * 100n) / max) : 0;
+            return (
+              <div className={styles.barRow} key={item.label}>
+                <div className={styles.barMeta}>
+                  <span>{item.label}</span>
+                  <strong>
+                    {vnd(item.amountVnd)}
+                    {item.hint ? ` (${item.hint})` : ''}
+                  </strong>
+                </div>
+                <div className={styles.barTrack} aria-hidden="true">
+                  <div
+                    className={styles.barFill}
+                    style={{ width: `${Math.max(widthPct, val > 0n ? 3 : 0)}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function FarmAnalyticsPage() {
+  return (
+    <Protected roles={['artisan']}>
+      <Workspace title="Thống kê nhà vườn">
+        <FarmAnalyticsContent />
+      </Workspace>
+    </Protected>
+  );
+}
+
+function FarmAnalyticsContent() {
+  const [period, setPeriod] = useState<Period>('30d');
+  const query = useQuery({
+    queryKey: ['farm-analytics', period],
+    queryFn: ({ signal }) =>
+      apiFetch<FarmAnalyticsResponse>(`/api/my/analytics?period=${period}`, { signal }),
+  });
+
+  return (
+    <div className={styles.page}>
+      <PeriodToolbar
+        period={period}
+        onChange={setPeriod}
+        csvHref={`/api/my/analytics/export.csv?period=${period}`}
+      />
+      <QueryContent query={query}>
+        {(data) => (
+          <>
+            <div className={styles.stats}>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Tổng GMV đã tất toán</span>
+                <strong className={styles.statValue}>{vnd(data.channels.total.gmvVnd)}</strong>
+                <span className={styles.statSub}>
+                  Thực nhận {vnd(data.channels.total.netEarningsVnd)} · Phí sàn{' '}
+                  {vnd(data.channels.total.commissionVnd)}
+                </span>
+              </article>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Số dư khả dụng</span>
+                <strong className={styles.statValue}>{vnd(data.wallet.availableBalanceVnd)}</strong>
+                <span className={styles.statSub}>
+                  Chờ giải ngân: {vnd(data.wallet.pendingEscrowVnd)}
+                </span>
+              </article>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Tỷ lệ trúng thầu RFQ</span>
+                <strong className={styles.statValue}>{pct(data.operations.winRateBps)}</strong>
+                <span className={styles.statSub}>
+                  {data.operations.bidsChosen}/{data.operations.bidsSubmitted} chào giá · TB phản
+                  hồi{' '}
+                  {data.operations.medianResponseMinutes === null
+                    ? '—'
+                    : `${data.operations.medianResponseMinutes} phút`}
+                </span>
+              </article>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Giao đúng hẹn & đánh giá</span>
+                <strong className={styles.statValue}>{pct(data.operations.onTimeRateBps)}</strong>
+                <span className={styles.statSub}>
+                  {data.operations.ratingAverage.toFixed(1)}★ ({data.operations.ratingCount} đánh
+                  giá)
+                </span>
+              </article>
+            </div>
+
+            <div className={styles.grid}>
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Doanh thu theo 3 kênh (khớp sổ cái)</h2>
+                  <span
+                    className={
+                      data.channels.total.reconciled && data.wallet.walletMatchesLedger
+                        ? styles.badgeOk
+                        : styles.badgeWarn
+                    }
+                  >
+                    {data.channels.total.reconciled && data.wallet.walletMatchesLedger
+                      ? 'Khớp ví 1:1'
+                      : 'Đang đối soát'}
+                  </span>
+                </div>
+                <div className={styles.tableWrap}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Kênh</th>
+                        <th className={styles.num}>GMV</th>
+                        <th className={styles.num}>Thực nhận</th>
+                        <th className={styles.num}>Phí sàn</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        ['Bán sỉ B2B', data.channels.wholesale],
+                        ['Bán lẻ & hộp mẫu', data.channels.retail],
+                        ['Tham quan vườn', data.channels.tourism],
+                        ['Tổng cộng', data.channels.total],
+                      ].map(([label, row]) => (
+                        <tr key={label as string}>
+                          <td>{label as string}</td>
+                          <td className={styles.num}>{vnd((row as ChannelBreakdown).gmvVnd)}</td>
+                          <td className={styles.num}>
+                            {vnd((row as ChannelBreakdown).netEarningsVnd)}
+                          </td>
+                          <td className={styles.num}>
+                            {vnd((row as ChannelBreakdown).commissionVnd)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className={styles.statSub}>
+                  Đã rút lũy kế: {vnd(data.wallet.totalWithdrawnVnd)} · Đã chi trả trong kỳ:{' '}
+                  {vnd(data.wallet.paidInPeriodVnd)}
+                </p>
+              </section>
+
+              <RevenueBars
+                title="Biểu đồ doanh thu theo ngày"
+                items={data.dailySeries.slice(-10).map((d) => ({
+                  label: d.day,
+                  amountVnd: d.gmvVnd,
+                  hint: `Thực nhận ${vnd(d.netEarningsVnd)}`,
+                }))}
+              />
+            </div>
+
+            <div className={styles.grid}>
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Sản phẩm bán chạy</h2>
+                </div>
+                {data.topProducts.length === 0 ? (
+                  <p className={styles.notice}>Chưa có đơn bán lẻ hoàn tất trong kỳ.</p>
+                ) : (
+                  <ul className={styles.list}>
+                    {data.topProducts.map((p) => (
+                      <li className={styles.listItem} key={p.productId}>
+                        <span>{p.productName}</span>
+                        <strong>
+                          {p.unitsSold} đv · {vnd(p.revenueVnd)}
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Lô hoa sắp hết hàng</h2>
+                  <Link to="/quan-ly/lo">Xem tất cả lô</Link>
+                </div>
+                {data.lowStockBatches.length === 0 ? (
+                  <p className={styles.notice}>Chưa có lô đang mở bán dưới ngưỡng tồn 20%.</p>
+                ) : (
+                  <ul className={styles.list}>
+                    {data.lowStockBatches.map((b) => (
+                      <li className={styles.listItem} key={b.id}>
+                        <span>
+                          {b.productName} — {b.batchName} ({b.code})
+                        </span>
+                        <strong>
+                          Còn {b.availableQty}/{b.capacityQty} {unitName[b.unit] ?? b.unit}
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </div>
+          </>
+        )}
+      </QueryContent>
+    </div>
+  );
+}
+
+export function AdminAnalyticsPage() {
+  return (
+    <Protected roles={[...BQL]}>
+      <Workspace title="Thống kê vận hành làng hoa">
+        <AdminAnalyticsContent />
+      </Workspace>
+    </Protected>
+  );
+}
+
+function AdminAnalyticsContent() {
+  const [period, setPeriod] = useState<Period>('30d');
+  const query = useQuery({
+    queryKey: ['admin-analytics', period],
+    queryFn: ({ signal }) =>
+      apiFetch<AdminAnalyticsResponse>(`/api/admin/analytics?period=${period}`, { signal }),
+  });
+
+  return (
+    <div className={styles.page}>
+      <PeriodToolbar
+        period={period}
+        onChange={setPeriod}
+        csvHref={
+          query.data && !query.data.financeRestricted
+            ? `/api/admin/analytics/export.csv?period=${period}`
+            : undefined
+        }
+      />
+      <QueryContent query={query}>
+        {(data) => (
+          <>
+            <div className={styles.stats}>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Nhà vườn đang hoạt động</span>
+                <strong className={styles.statValue}>{data.overview.activeFarms}</strong>
+                <span className={styles.statSub}>{data.overview.activeBuyers} người mua</span>
+              </article>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Đơn sỉ & bán lẻ</span>
+                <strong className={styles.statValue}>
+                  {data.overview.wholesaleOrders + data.overview.retailOrders}
+                </strong>
+                <span className={styles.statSub}>
+                  {data.overview.wholesaleOrders} sỉ · {data.overview.retailOrders} lẻ
+                </span>
+              </article>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Lượt đặt tham quan</span>
+                <strong className={styles.statValue}>{data.overview.tourBookings}</strong>
+                <span className={styles.statSub}>Trong kỳ {data.period}</span>
+              </article>
+              <article className={styles.statCard}>
+                <span className={styles.statLabel}>Khiếu nại đã xử lý</span>
+                <strong className={styles.statValue}>
+                  {pct(data.overview.disputeResolveRateBps)}
+                </strong>
+                <span className={styles.statSub}>
+                  {data.overview.disputesResolved}/{data.overview.disputesOpened} vụ
+                </span>
+              </article>
+            </div>
+
+            <div className={styles.grid}>
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Phễu báo giá sỉ (RFQ)</h2>
+                </div>
+                <ul className={styles.list}>
+                  <li className={styles.listItem}>
+                    <span>Yêu cầu đã gửi trong kỳ</span>
+                    <strong>{data.operations.rfqFunnel.sent}</strong>
+                  </li>
+                  <li className={styles.listItem}>
+                    <span>Chuyển thành đơn hàng</span>
+                    <strong>
+                      {data.operations.rfqFunnel.converted} (
+                      {pct(data.operations.rfqFunnel.conversionRateBps)})
+                    </strong>
+                  </li>
+                  <li className={styles.listItem}>
+                    <span>Không thành (hết hạn / thiếu chào giá)</span>
+                    <strong>
+                      {data.operations.rfqFunnel.unfulfilled} (
+                      {pct(data.operations.rfqFunnel.unfulfilledRateBps)})
+                    </strong>
+                  </li>
+                </ul>
+              </section>
+
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Cảnh báo SLA vận hành</h2>
+                  <span
+                    className={
+                      data.operations.slaAlerts.lateAllocations +
+                        data.operations.slaAlerts.openDisputesOver24h ===
+                      0
+                        ? styles.badgeOk
+                        : styles.badgeWarn
+                    }
+                  >
+                    {data.operations.slaAlerts.lateAllocations +
+                      data.operations.slaAlerts.openDisputesOver24h ===
+                    0
+                      ? 'Ổn định'
+                      : 'Cần xử lý'}
+                  </span>
+                </div>
+                <ul className={styles.list}>
+                  <li className={styles.listItem}>
+                    <Link to="/quan-tri/don-hang">Phần việc trễ hạn giao</Link>
+                    <strong>{data.operations.slaAlerts.lateAllocations}</strong>
+                  </li>
+                  <li className={styles.listItem}>
+                    <Link to="/quan-tri/phan-anh">Khiếu nại mở quá 24 giờ</Link>
+                    <strong>{data.operations.slaAlerts.openDisputesOver24h}</strong>
+                  </li>
+                </ul>
+              </section>
+
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Phễu duyệt nhà vườn (KYC)</h2>
+                  <Link to="/quan-tri/duyet-nha-vuon">Xem hồ sơ</Link>
+                </div>
+                <ul className={styles.list}>
+                  <li className={styles.listItem}>
+                    <span>Chờ duyệt</span>
+                    <strong>{data.operations.kycFunnel.pending}</strong>
+                  </li>
+                  <li className={styles.listItem}>
+                    <span>Đang hoạt động</span>
+                    <strong>{data.operations.kycFunnel.active}</strong>
+                  </li>
+                  <li className={styles.listItem}>
+                    <span>Bị từ chối</span>
+                    <strong>{data.operations.kycFunnel.rejected}</strong>
+                  </li>
+                  <li className={styles.listItem}>
+                    <span>Tạm khóa</span>
+                    <strong>{data.operations.kycFunnel.suspended}</strong>
+                  </li>
+                </ul>
+              </section>
+            </div>
+
+            {data.finance ? (
+              <>
+                <div className={styles.grid}>
+                  <section className={styles.panel}>
+                    <div className={styles.panelHeader}>
+                      <h2>GMV toàn sàn & đối soát ký quỹ</h2>
+                      <span
+                        className={
+                          data.finance.escrow.mismatchVnd === '0'
+                            ? styles.badgeOk
+                            : styles.badgeWarn
+                        }
+                      >
+                        Chênh lệch escrow: {vnd(data.finance.escrow.mismatchVnd)}
+                      </span>
+                    </div>
+                    <div className={styles.tableWrap}>
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>Kênh</th>
+                            <th className={styles.num}>GMV</th>
+                            <th className={styles.num}>Nhà vườn nhận</th>
+                            <th className={styles.num}>Phí sàn</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {[
+                            ['Sỉ B2B', data.finance.channels.wholesale],
+                            ['Bán lẻ', data.finance.channels.retail],
+                            ['Tham quan', data.finance.channels.tourism],
+                            ['Tổng toàn sàn', data.finance.channels.total],
+                          ].map(([label, row]) => (
+                            <tr key={label as string}>
+                              <td>{label as string}</td>
+                              <td className={styles.num}>
+                                {vnd((row as ChannelBreakdown).gmvVnd)}
+                              </td>
+                              <td className={styles.num}>
+                                {vnd((row as ChannelBreakdown).netEarningsVnd)}
+                              </td>
+                              <td className={styles.num}>
+                                {vnd((row as ChannelBreakdown).commissionVnd)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className={styles.statSub}>
+                      Đang ký quỹ: {vnd(data.finance.escrow.pendingEscrowVnd)} · Khả dụng ví:{' '}
+                      {vnd(data.finance.escrow.availableBalanceVnd)} · Đã chi:{' '}
+                      {vnd(data.finance.escrow.totalWithdrawnVnd)}
+                    </p>
+                  </section>
+
+                  <RevenueBars
+                    title="Doanh thu toàn sàn theo ngày"
+                    items={data.finance.dailySeries.slice(-10).map((d) => ({
+                      label: d.day,
+                      amountVnd: d.gmvVnd,
+                      hint: `Phí ${vnd(d.commissionVnd)}`,
+                    }))}
+                  />
+                </div>
+
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Bảng xếp hạng nhà vườn trong kỳ</h2>
+                  </div>
+                  <div className={styles.tableWrap}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>Nhà vườn</th>
+                          <th className={styles.num}>GMV</th>
+                          <th className={styles.num}>Thực nhận</th>
+                          <th className={styles.num}>Vé tham quan</th>
+                          <th className={styles.num}>Đánh giá</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.finance.farmLeaderboard.map((farm) => (
+                          <tr key={farm.artisanId}>
+                            <td>
+                              <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
+                            </td>
+                            <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
+                            <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
+                            <td className={styles.num}>{farm.tourBookingsCount}</td>
+                            <td className={styles.num}>{farm.ratingAverage.toFixed(1)}★</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </>
+            ) : (
+              <p className={styles.notice}>
+                Số liệu tài chính chi tiết và xuất CSV chỉ hiển thị cho Quản trị tài chính hoặc Quản
+                trị viên cao cấp.
+              </p>
+            )}
+
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <h2>Theo loại hoa</h2>
+              </div>
+              <div className={styles.tableWrap}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Loại hoa</th>
+                      <th className={styles.num}>Sản phẩm đang bán</th>
+                      <th className={styles.num}>GMV bán lẻ trong kỳ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.categories.map((cat) => (
+                      <tr key={cat.categoryName}>
+                        <td>{cat.categoryName}</td>
+                        <td className={styles.num}>{cat.visibleProducts}</td>
+                        <td className={styles.num}>{vnd(cat.retailGmvVnd)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </>
+        )}
+      </QueryContent>
+    </div>
+  );
+}

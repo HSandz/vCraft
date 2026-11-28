@@ -1,3 +1,4 @@
+import { seedCommercialPhase4 } from './commercial-phase4.js';
 import { seedCommercialPhase3 } from './commercial-phase3.js';
 import { randomBytes } from 'node:crypto';
 import { seedCommercialPhase2 } from './commercial-phase2.js';
@@ -72,7 +73,7 @@ try {
         .filter((entity) => entity !== ApplicationMetadata)
         .map((entity) => `"${dataSource.getMetadata(entity).tableName}"`);
       await dataSource.query(
-        `TRUNCATE ${tables.join(', ')}, idempotency_keys, pending_uploads, email_verification_tokens, account_factors, payment_transactions, farm_wallets, escrow_ledger, payouts, payout_events, invoices, shipments, shipment_manifests, disputes, conversations, messages, message_revisions, conversation_reads, bid_revision_prices, bid_revision_requests, bid_line_items, rfq_line_items, cart_items, carts, retail_order_items, retail_orders, retail_checkout_groups, rfq_target_farms RESTART IDENTITY`,
+        `TRUNCATE ${tables.join(', ')}, idempotency_keys, pending_uploads, email_verification_tokens, account_factors, payment_checkout_sessions, payment_transactions, farm_wallets, escrow_ledger, payouts, payout_events, invoices, shipments, shipment_manifests, disputes, conversations, messages, message_revisions, conversation_reads, bid_revision_prices, bid_revision_requests, bid_line_items, rfq_line_items, cart_items, carts, retail_order_items, retail_orders, retail_checkout_groups, rfq_target_farms, tour_bookings, tour_slots, tour_experiences, wholesale_price_entries, notification_preferences, notification_outbox RESTART IDENTITY`,
       );
       // Xóa mọi marker demo/enrich (`demo`, `demo-*`, `seed:*`, `ai:*`), chỉ giữ marker schema; nếu không,
       // các bước bổ sung coi như đã chạy và bỏ qua, để lại bộ demo thiếu (ít tin, ít tài khoản).
@@ -93,6 +94,7 @@ try {
       await seedLandmarks(dataSource, (message) => console.log(message));
       await seedCommercialPhase2(app, demoPassword ?? DEMO_PASSWORD);
       await seedCommercialPhase3(app);
+      await seedCommercialPhase4(app);
       console.log(
         demoPassword
           ? 'Hoàn tất dữ liệu demo.'

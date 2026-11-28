@@ -61,3 +61,9 @@ Chỉ khách mua của đánh giá đang công bố có thể tải, xóa, sắp
 ## Đánh giá đơn bán lẻ và hộp mẫu
 
 Khách gửi từ chi tiết [đơn bán lẻ](retail.md) đã hoàn tất trong 14 ngày kể từ bàn giao. `POST /api/reviews` nhận `retailOrderId` thay cho định danh phân bổ sỉ. Máy chủ khóa đơn, kiểm tra chủ sở hữu và trạng thái, rồi dùng chỉ mục duy nhất để giữ một đánh giá mỗi đơn. Đánh giá hiện nhãn **Đơn bán lẻ** hoặc **Hộp mẫu** và được tính vào điểm trung bình của vườn. Chỉ số số đơn và sản lượng hoàn tất có thêm đơn lẻ.
+
+## Đánh giá xác minh cho chuyến tham quan vườn (Phase 4)
+
+- Bảng `reviews` mở rộng cột khóa ngoại `tourBookingId` (duy nhất một đánh giá cho mỗi vé đã hoàn tất) qua migration `1795820000000`.
+- Khách mua sau khi vé chuyển sang `completed` gửi đánh giá tại `/ve-tham-quan/:code` qua [ReviewForm](../../apps/web/src/features/reviews/components.tsx) và [ReviewsService](../../apps/api/src/modules/reviews/reviews.service.ts); đánh giá hiển thị nhãn `"Tham quan vườn"` thay vì ngữ cảnh đơn hàng.
+- [FarmMetricsService](../../apps/api/src/modules/reviews/farm-metrics.service.ts) gộp số chuyến tham quan đã `completed` vào `completedOrdersCount` của nhà vườn.

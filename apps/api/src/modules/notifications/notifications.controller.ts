@@ -1,8 +1,21 @@
-import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Put, Query, Res } from '@nestjs/common';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
+import type { Response } from 'express';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsUUID,
+  Max,
+  Min,
+} from 'class-validator';
 import { AllowStatuses, CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
+import { NotificationOutboxService } from './notification-outbox.service.js';
+import { NotificationStreamService } from './notification-stream.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 class NotificationListQuery {
@@ -32,10 +45,55 @@ class MarkReadDto {
   ids?: string[];
 }
 
+class NotificationPreferencesDto {
+  @IsOptional()
+  @IsBoolean()
+  emailOrders?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  emailDisputes?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  emailPayouts?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  emailMarketing?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  zaloOrders?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  zaloUrgent?: boolean;
+}
+
 @AllowStatuses('pending', 'rejected', 'active')
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly outbox: NotificationOutboxService,
+    private readonly streamService: NotificationStreamService,
+  ) {}
+
+  @Get('stream')
+  stream(@CurrentUser() user: AuthUser, @Res() response: Response) {
+    this.streamService.open(user, response);
+  }
+
+  @Get('preferences')
+  preferences(@CurrentUser() user: AuthUser) {
+    return this.outbox.getPreferences(user.id);
+  }
+
+  @Put('preferences')
+  updatePreferences(@CurrentUser() user: AuthUser, @Body() dto: NotificationPreferencesDto) {
+    return this.outbox.updatePreferences(user.id, dto);
+  }
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: NotificationListQuery) {

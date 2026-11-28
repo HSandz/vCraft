@@ -111,3 +111,9 @@ Màn hình quản lý tin của BQL ([community/admin.tsx](../../apps/web/src/fe
 
 
 Tìm tin theo tiêu đề dùng chuỗi con đã bỏ dấu trong PostgreSQL, ví dụ `tay tuu` khớp `Tây Tựu`. API công khai và API quản trị dùng cùng quy tắc trong [CommunityService](../../apps/api/src/modules/community/community.service.ts). Trong Phase 1, tài khoản `artisan_staff` đang hoạt động (thuộc nhà vườn Hoạt động) cũng được đọc tin nội bộ (`internal`) giống chủ nhà vườn.
+
+## Bảng giá sỉ tham khảo làng hoa Tây Tựu (`FR-COM-02`, Phase 4)
+
+- Bảng `wholesale_price_entries` (migration `1795820100000`) lưu tên hoa, phân hạng, đơn vị, khoảng giá `minPriceVnd`–`maxPriceVnd` (`BIGINT`), xu hướng (`up | down | flat`), tuần áp dụng (`effectiveWeek`) và ghi chú BQL.
+- Backend: [PriceBoardService](../../apps/api/src/modules/community/price-board.service.ts) và [PriceBoardController](../../apps/api/src/modules/community/price-board.controller.ts) cung cấp `GET /api/price-board` (lọc theo `category`, `week`) cùng CRUD `MODERATOR_ROLES` tại `/api/admin/price-board`.
+- Frontend: `/gia-hoa` ([price-board.tsx](../../apps/web/src/features/community/price-board.tsx)) hiển thị bảng giá responsive kèm biểu tượng `▲`/`▼`/`—`; `/quan-tri/gia-hoa` ([admin-price-board.tsx](../../apps/web/src/features/community/admin-price-board.tsx)) phục vụ cập nhật tuần giá; trang chủ gắn thẻ tóm tắt `HomePriceSnapshot`. Kiểm thử tại [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs) và [commercial-phase4.spec.ts](../../tests/e2e/commercial-phase4.spec.ts).

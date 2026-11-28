@@ -6,6 +6,7 @@ import { useSession } from '../auth/api';
 import { getArtisan } from '../artisans/api';
 import { getPins } from '../village-map/api';
 import { listNews } from '../community/api';
+import { HomePriceSnapshot } from '../community/price-board';
 import { leadStory } from '../community/news-format';
 import { CategoryTag, NewsDate } from '../community/news-parts';
 import { getTrace } from '../traceability/api';
@@ -186,6 +187,7 @@ function HomeContent({ home }: { home: Home }) {
           <Link to="/tin-tuc">Đọc tất cả tin</Link>
         </div>
         <HomeNews />
+        <HomePriceSnapshot />
       </section>
     </>
   );

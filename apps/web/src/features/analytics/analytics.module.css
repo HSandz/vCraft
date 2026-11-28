@@ -1,0 +1,226 @@
+.page {
+  display: grid;
+  gap: 1.5rem;
+  min-inline-size: 0;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.periodBtn,
+.periodActive {
+  padding: 0.45rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.periodActive {
+  background: var(--leaf);
+  border-color: var(--leaf);
+  color: #fff;
+}
+
+.csvLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--leaf);
+  background: var(--mist);
+  color: var(--leaf);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  gap: 0.9rem;
+}
+
+.statCard {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 1rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.statLabel {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.statValue {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.statSub {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1.25rem;
+  min-inline-size: 0;
+}
+
+.panel {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 1.15rem;
+  display: grid;
+  gap: 0.9rem;
+  min-inline-size: 0;
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.panelHeader h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.badgeOk {
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: var(--mist);
+  color: var(--leaf);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.badgeWarn {
+  padding: 0.22rem 0.65rem;
+  border-radius: 999px;
+  background: #fff5e6;
+  color: #9a5200;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.bars {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.barRow {
+  display: grid;
+  gap: 0.28rem;
+}
+
+.barMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+}
+
+.barTrack {
+  block-size: 0.6rem;
+  border-radius: 999px;
+  background: var(--mist);
+  overflow: hidden;
+}
+
+.barFill {
+  block-size: 100%;
+  border-radius: 999px;
+  background: var(--leaf);
+  min-inline-size: 2px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.table th,
+.table td {
+  text-align: start;
+  padding: 0.65rem 0.85rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.table thead th {
+  background: var(--mist);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notice {
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 1rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.listItem {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-block-end: 0.6rem;
+  border-block-end: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.listItem:last-child {
+  border-block-end: 0;
+  padding-block-end: 0;
+}

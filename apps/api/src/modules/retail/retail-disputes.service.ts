@@ -276,6 +276,15 @@ export class RetailDisputeService {
         title: 'Có khiếu nại đơn bán lẻ',
         link: '/khieu-nai/ban-le/' + id,
       });
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'retail_dispute.opened',
+          title: 'Có khiếu nại đơn bán lẻ mới cần theo dõi',
+          link: '/khieu-nai/ban-le/' + id,
+        },
+        COORDINATOR_ROLES,
+      );
     });
     return this.view(user, id);
   }
@@ -337,6 +346,15 @@ export class RetailDisputeService {
         [id, dto.verdict, refund.toString(), dto.note, user.id],
       );
       await this.audit(manager, claim, 'resolved', user.id);
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'retail_dispute.verdict',
+          title: 'Có quyết định khiếu nại bán lẻ cần quyết toán',
+          link: '/khieu-nai/ban-le/' + id,
+        },
+        FINANCE_ROLES,
+      );
     });
     return this.view(user, id);
   }

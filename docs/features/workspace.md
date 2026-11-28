@@ -72,3 +72,8 @@ Số lượng trên huy hiệu và thẻ đếm cập nhật khi điều hướn
 - **Mở rộng điều hướng Phase 1 ([navigation.ts](../../apps/web/src/features/workspace/navigation.ts), [work-items.ts](../../apps/web/src/features/workspace/work-items.ts), [icons.tsx](../../apps/web/src/components/icons.tsx)):** Bổ sung biểu tượng `star`, mục điều hướng `/quan-ly/danh-gia` (nhà vườn) và `/quan-tri/danh-gia` (BQL), và bảng liên kết riêng cho vai trò `artisan_staff` (truy cập tổng quan, sản phẩm, lô hoa, yêu cầu, phần việc, đánh giá và thông báo/tài khoản, ẩn `/quan-ly/ho-so` chỉ dành cho chủ hộ).
 
 Khách có thêm **Tổng quan mua hàng** và **Đơn mua**. Thành viên nhà vườn có **Đơn bán lẻ**. Menu tài khoản mở hộp thư và hiển thị số chưa đọc từ SSE. [Tổng quan và đơn lẻ](retail.md) · [Hộp thư](messaging.md)
+
+## Điều hướng và trang không gian làm việc Phase 4
+
+- Bổ sung nhóm route `ve-tham-quan` vào khung không gian làm việc tại [app.tsx](../../apps/web/src/app.tsx) cùng các màn hình `/trai-nghiem/:id`, `/ve-tham-quan`, `/ve-tham-quan/:code`, `/quan-ly/tham-quan`, `/quan-ly/thong-ke`, `/gia-hoa`, `/quan-tri/gia-hoa` và `/quan-tri/thong-ke`.
+- Cập nhật bảng liên kết theo vai trò tại [navigation.ts](../../apps/web/src/features/workspace/navigation.ts) (`buyer` thêm `/ve-tham-quan`; `artisan` và `artisan_staff` thêm `/quan-ly/tham-quan`; `artisan` thêm `/quan-ly/thong-ke`; `moderator` thêm `/quan-tri/gia-hoa`; `BQL_ROLES` thêm `/quan-tri/thong-ke`) và liên kết chân trang + `useNotificationStream` tại [chrome.tsx](../../apps/web/src/components/chrome.tsx).

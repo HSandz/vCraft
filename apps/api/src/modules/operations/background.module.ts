@@ -1,3 +1,6 @@
+import { NotificationOutboxService } from '../notifications/notification-outbox.service.js';
+import { TourismModule } from '../tourism/tourism.module.js';
+import { TourismService } from '../tourism/tourism.service.js';
 import { RetailDisputeService } from '../retail/retail-disputes.service.js';
 import { RetailService } from '../retail/retail.service.js';
 import { RetailModule } from '../retail/retail.module.js';
@@ -11,6 +14,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { LessThan, type DataSource } from 'typeorm';
 import { BACKGROUND_AUTOSTART } from '../../common/tokens.js';
 import { Clock } from '../../common/clock.js';
+import { ObservabilityService } from '../../infrastructure/observability.service.js';
 import { SESSION_IDLE_MS } from '../auth/auth.types.js';
 import { PasswordResetToken, RateLimitBucket } from '../auth/password-reset.entity.js';
 import { HOUR, MINUTE } from '../auth/rate-limit.js';
@@ -39,8 +43,20 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly fulfillment: FulfillmentService,
     private readonly retail: RetailService,
     private readonly retailDisputes: RetailDisputeService,
+    private readonly tourism: TourismService,
+    private readonly outbox: NotificationOutboxService,
+    private readonly observability: ObservabilityService,
     @Inject(BACKGROUND_AUTOSTART) private readonly autostart: boolean,
   ) {}
+
+  private async trackJob(job: string, task: () => Promise<unknown>): Promise<void> {
+    try {
+      await task();
+    } catch (error) {
+      this.observability.recordJobFailure(job);
+      this.logger.error(`Tác vụ nền "${job}" thất bại.`, error);
+    }
+  }
 
   onApplicationBootstrap(): void {
     if (!this.autostart) return;
@@ -70,20 +86,22 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
         'SELECT pg_try_advisory_xact_lock(1651272813, 1) AS acquired',
       );
       if (acquired) {
-        await this.requests.sweep();
-        await this.reallocations.sweep();
-        await this.disputes.sweep();
-        await this.fulfillment.sweep();
-        await this.retail.sweep();
-        await this.retailDisputes.sweep();
+        await this.trackJob('requests', () => this.requests.sweep());
+        await this.trackJob('reallocations', () => this.reallocations.sweep());
+        await this.trackJob('disputes', () => this.disputes.sweep());
+        await this.trackJob('fulfillment', () => this.fulfillment.sweep());
+        await this.trackJob('retail', () => this.retail.sweep());
+        await this.trackJob('retail_disputes', () => this.retailDisputes.sweep());
+        await this.trackJob('tourism', () => this.tourism.sweep());
+        await this.trackJob('outbox', () => this.outbox.processDue());
         const now = this.clock.now();
         if (
           maintenance ||
           this.lastMaintenance === null ||
           now.getTime() - this.lastMaintenance >= MINUTE
         ) {
-          await this.prune(now);
-          await this.media.collectGarbage();
+          await this.trackJob('prune', () => this.prune(now));
+          await this.trackJob('media_gc', () => this.media.collectGarbage());
           this.lastMaintenance = now.getTime();
         }
       }
@@ -116,6 +134,7 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
     LogisticsModule,
     DisputesModule,
     RetailModule,
+    TourismModule,
   ],
   providers: [BackgroundJobs],
   exports: [BackgroundJobs],

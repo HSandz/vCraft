@@ -44,9 +44,27 @@ export class VillageMapService {
     }
     const rows = await qb.orderBy('p.name', 'ASC').getMany();
     const ids = rows.map((r) => r.id);
-    const [avatars, cats] = await Promise.all([
+    const [avatars, cats, experiences] = await Promise.all([
       this.media.forOwners('artisan-avatar', ids),
       this.categories.findBy({ id: In(rows.map((r) => r.mainCategoryId)) }),
+      ids.length
+        ? this.profiles.query<
+            {
+              id: string;
+              artisanId: string;
+              slug: string;
+              title: string;
+              type: string;
+              pricePerGuestVnd: string;
+            }[]
+          >(
+            `SELECT e.id, e."artisanId", e.slug, e.title, e.type, e."pricePerGuestVnd"
+             FROM tour_experiences e
+             WHERE e."artisanId" = ANY($1::uuid[]) AND e.status = 'active'
+             ORDER BY e."createdAt" DESC, e.id`,
+            [ids],
+          )
+        : Promise.resolve([]),
     ]);
     const now = this.clock.now();
     return {
@@ -62,6 +80,15 @@ export class VillageMapService {
         activities: p.visitActivities ?? [],
         notes: p.visitNotes,
         visit: visitStatus(p, now),
+        experiences: experiences
+          .filter((e) => e.artisanId === p.id)
+          .map(({ id, slug, title, type, pricePerGuestVnd }) => ({
+            id,
+            slug,
+            title,
+            type,
+            pricePerGuestVnd,
+          })),
       })),
     };
   }

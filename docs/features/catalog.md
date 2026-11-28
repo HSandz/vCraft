@@ -181,3 +181,7 @@ Từ khóa có dấu và không dấu dùng cùng hàm PostgreSQL. Trong bộ l�
 - **Lọc và sắp xếp mở rộng trên `/hoa` (`GET /api/products`):** Hỗ trợ `channel=wholesale|retail|sample` (`?kenh=`), `minRating` (`?danh-gia=`), `inStockOnly=1` (`?con-hang=1`), và sắp xếp `best_selling` (`Bán chạy`), `top_rated` (`Đánh giá cao`, nối `farm_metrics`) trong [components.tsx](../../apps/web/src/features/catalog/components.tsx).
 
 Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạt động, số lượng và thêm vào giỏ. Giá và tồn trong giỏ được tính từ dữ liệu hiện hành khi đọc hoặc đặt mua. [Luồng mua lẻ](retail.md)
+
+## Tóm tắt bảng giá sỉ trên trang chủ (Phase 4)
+
+- Trang chủ ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)) hiển thị khối `HomePriceSnapshot` trích tuần giá mới nhất từ `GET /api/price-board` kèm liên kết tới `/gia-hoa`. Dữ liệu mẫu mở rộng tại `seed/commercial-phase4.ts`. Xem [community.md](community.md).

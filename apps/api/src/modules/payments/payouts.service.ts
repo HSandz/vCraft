@@ -9,6 +9,7 @@ import { resolveFarmProfile } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { writeManager } from '../operations/idempotency.js';
 import { EscrowService } from './escrow.service.js';
 import { BANK_PROOF } from './payments.service.js';
@@ -35,6 +36,7 @@ export class PayoutsService {
     private readonly history: HistoryService,
     private readonly media: MediaService,
     private readonly clock: Clock,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private tx<T>(fn: (manager: EntityManager) => Promise<T>) {
@@ -54,9 +56,11 @@ export class PayoutsService {
       [profile.id],
     );
     const ledger = await manager.query(
-      `SELECT l.id,l."entryType",l."amountVnd",l."orderId",l."retailOrderId",l."createdAt" FROM escrow_ledger l
-       LEFT JOIN allocations a ON a.id = l."allocationId" LEFT JOIN retail_orders r ON r.id = l."retailOrderId"
-       WHERE COALESCE(a."artisanId",r."artisanId") = $1 ORDER BY l.sequence DESC LIMIT 100`,
+      `SELECT l.id,l."entryType",l."amountVnd",l."orderId",l."retailOrderId",l."tourBookingId",l."createdAt" FROM escrow_ledger l
+       LEFT JOIN allocations a ON a.id = l."allocationId"
+       LEFT JOIN retail_orders r ON r.id = l."retailOrderId"
+       LEFT JOIN tour_bookings tb ON tb.id = l."tourBookingId"
+       WHERE COALESCE(a."artisanId",r."artisanId",tb."artisanId") = $1 ORDER BY l.sequence DESC LIMIT 100`,
       [profile.id],
     );
     return {
@@ -164,6 +168,18 @@ export class PayoutsService {
           'UPDATE farm_wallets SET "totalWithdrawnVnd" = "totalWithdrawnVnd" + $2, version = version + 1 WHERE "artisanId" = $1',
           [payout.artisanId, payout.amountVnd],
         );
+        const [farm] = await manager.query<{ accountId: string }[]>(
+          'SELECT "accountId" FROM artisan_profiles WHERE id = $1',
+          [payout.artisanId],
+        );
+        if (farm) {
+          await this.notifications.notify(manager, [farm.accountId], {
+            type: 'payout.paid',
+            title: `Đã giải ngân ${BigInt(payout.amountVnd).toLocaleString('vi-VN')} ₫ về tài khoản`,
+            body: `Mã tham chiếu ngân hàng: ${bankRef}`,
+            link: '/quan-ly/vi-tien',
+          });
+        }
       }
       if (next === 'rejected') {
         await manager.query(

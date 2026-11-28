@@ -51,7 +51,7 @@ function criticalWrite(method: string, path: string): boolean {
     (method === 'POST' && path === '/api/quotation-requests') ||
     (method === 'PUT' && /^\/api\/quotation-requests\/[^/]+$/.test(path)) ||
     (method === 'POST' &&
-      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|disputes)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod)$/.test(
+      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|disputes)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod|tour-slots\/[^/]+\/bookings|tour-bookings\/[^/]+\/(?:cancel|check-in)|auth\/me\/anonymize)$/.test(
         path,
       )) ||
     (method === 'POST' &&

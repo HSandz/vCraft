@@ -5,7 +5,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
-import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
+import { conflict, forbidden, invalid, notFound, unprocessable } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { resolveFarmProfile } from '../artisans/farm-access.js';
@@ -13,7 +13,8 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { open, safeEqual, seal } from '../auth/factor-crypto.js';
 import { SavedAddress } from '../auth/profile.entity.js';
 import { MediaService } from '../media/media.service.js';
-import { commitSideEffect, writeManager } from '../operations/idempotency.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
+import { commitSideEffect, registerAfterCommit, writeManager } from '../operations/idempotency.js';
 import { lockBatchesOrdered } from '../orders/batch-capacity.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
@@ -49,6 +50,7 @@ export class RetailService {
     private readonly media: MediaService,
     private readonly history: HistoryService,
     private readonly metrics: FarmMetricsService,
+    private readonly notifications: NotificationsService,
   ) {
     media.register({
       type: POD_OWNER,
@@ -108,7 +110,14 @@ export class RetailService {
   async checkout(user: AuthUser, dto: CheckoutDto, ip: string) {
     if (!user.emailVerifiedAt)
       throw forbidden('Vui lòng xác minh email trước khi thanh toán.', 'EMAIL_NOT_VERIFIED');
-    return this.tx(async (manager) => {
+    let remoteMeta: {
+      checkoutGroupId: string;
+      paymentTransactionId: string;
+      provider: Exclude<CheckoutDto['paymentMethod'], 'cod'>;
+      reference: string;
+      amount: string;
+    } | null = null;
+    const result = await this.tx(async (manager) => {
       const address = await manager.findOneBy(SavedAddress, {
         id: dto.addressId,
         accountId: user.id,
@@ -229,7 +238,7 @@ export class RetailService {
       let payment = null;
       if (dto.paymentMethod !== 'cod') {
         const reference = 'VBLOOM-BL-' + randomBytes(9).toString('hex').toUpperCase();
-        const redirect = await this.payments.checkout(
+        const redirect = await this.payments.prepareLocalCheckout(
           dto.paymentMethod,
           reference,
           total.toString(),
@@ -238,11 +247,36 @@ export class RetailService {
           expiry!,
           ip,
         );
-        const [intent] = await manager.query(
+        const [intent] = await manager.query<
+          {
+            id: string;
+            provider: string;
+            amountVnd: string;
+            paymentRef: string;
+            expiresAt: Date;
+          }[]
+        >(
           `INSERT INTO payment_transactions ("retailCheckoutGroupId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId","checkoutJson")
             VALUES ($1,$2,'full','initiated',$3,$4,$5,$6,$7) RETURNING id,provider,"amountVnd","paymentRef","expiresAt"`,
-          [checkout!.id, dto.paymentMethod, total.toString(), reference, expiry, user.id, redirect],
+          [
+            checkout!.id,
+            dto.paymentMethod,
+            total.toString(),
+            reference,
+            expiry,
+            user.id,
+            redirect.pendingRemoteCheckout ? null : redirect,
+          ],
         );
+        if (redirect.pendingRemoteCheckout) {
+          remoteMeta = {
+            checkoutGroupId: checkout!.id,
+            paymentTransactionId: intent!.id,
+            provider: dto.paymentMethod,
+            reference,
+            amount: total.toString(),
+          };
+        }
         payment = { ...intent, ...redirect };
       }
       await manager.query('DELETE FROM cart_items WHERE "cartId" = $1', [cartId]);
@@ -258,6 +292,65 @@ export class RetailService {
           totalVnd,
         })),
       };
+    });
+    if (remoteMeta) {
+      const meta = remoteMeta as {
+        checkoutGroupId: string;
+        paymentTransactionId: string;
+        provider: Exclude<CheckoutDto['paymentMethod'], 'cod'>;
+        reference: string;
+        amount: string;
+      };
+      const finalize = async (committed: typeof result) => {
+        try {
+          const remote = await this.payments.completeRemoteCheckout(
+            meta.paymentTransactionId,
+            meta.provider,
+            meta.reference,
+            meta.amount,
+            '/don-mua',
+          );
+          const paymentRest = { ...committed.payment! };
+          delete paymentRest.pendingRemoteCheckout;
+          return { ...committed, payment: { ...paymentRest, ...remote } };
+        } catch (error) {
+          await this.compensateCheckoutFailure(meta.checkoutGroupId);
+          throw error;
+        }
+      };
+      if (writeManager()) {
+        registerAfterCommit(finalize);
+        return result;
+      }
+      return finalize(result);
+    }
+    return result;
+  }
+
+  private async compensateCheckoutFailure(checkoutGroupId: string) {
+    await this.database.transaction(async (manager) => {
+      await this.accounting.lockGroup(manager, checkoutGroupId);
+      const rows = await manager.query<RetailOrderRow[]>(
+        `SELECT * FROM retail_orders WHERE "checkoutGroupId" = $1 AND status = 'pending_payment'
+         ORDER BY "artisanId" FOR UPDATE`,
+        [checkoutGroupId],
+      );
+      if (!rows.length) return;
+      const items: OrderItem[] = [];
+      for (const row of rows) items.push(...(await this.items(manager, row.id)));
+      await this.lockStock(manager, items);
+      for (const item of items) {
+        await manager.query(
+          'UPDATE product_variants SET "stockQty" = "stockQty" + $2 WHERE id = $1',
+          [item.variantId, item.quantity],
+        );
+        if (item.batchId)
+          await manager.query(
+            'UPDATE batches SET "reservedQty" = "reservedQty" - $2 WHERE id = $1',
+            [item.batchId, item.quantity],
+          );
+      }
+      for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
     });
   }
 
@@ -318,8 +411,11 @@ export class RetailService {
     let payment = null;
     if (buyer && order.status === 'pending_payment') {
       const [intent] = await manager.query(
-        `SELECT id,provider,"amountVnd","paymentRef","expiresAt","checkoutJson" FROM payment_transactions
-         WHERE "retailCheckoutGroupId" = $1 AND status = 'initiated'`,
+        `SELECT pt.id,pt.provider,pt."amountVnd",pt."paymentRef",pt."expiresAt",
+                COALESCE(pcs."checkoutJson", pt."checkoutJson") AS "checkoutJson"
+         FROM payment_transactions pt
+         LEFT JOIN payment_checkout_sessions pcs ON pcs."paymentTransactionId" = pt.id
+         WHERE pt."retailCheckoutGroupId" = $1 AND pt.status = 'initiated'`,
         [order.checkoutGroupId],
       );
       if (intent) {
@@ -413,8 +509,12 @@ export class RetailService {
         );
         throw commitSideEffect(invalid({ otp: ['Mã giao hàng không đúng.'] }));
       }
-      const count = await this.media.countFor(POD_OWNER, id);
-      if (!count || count > 5) throw invalid({ photos: ['Cần từ 1 đến 5 ảnh bàn giao riêng tư.'] });
+      const [{ count }] = await manager.query<[{ count: string }]>(
+        `SELECT count(*) FROM media_files WHERE "ownerType" = $1 AND "ownerId" = $2 AND visibility = 'private'`,
+        [POD_OWNER, id],
+      );
+      if (Number(count) < 1 || Number(count) > 5)
+        throw unprocessable('Cần từ 1 đến 5 ảnh bàn giao.', 'POD_PHOTO_REQUIRED');
       const items = await this.items(manager, id);
       const batches = groupBy(
         items.filter((item) => item.batchId),
@@ -435,6 +535,11 @@ export class RetailService {
       );
       if (order.paymentMethod === 'cod') await this.accounting.captureCod(manager, order, user.id);
       await this.accounting.transition(manager, order, 'delivered', user.id);
+      await this.notifications.notify(manager, [order.buyerId], {
+        type: 'retail_order.delivered',
+        title: `Đơn ${order.code} đã giao, mời bạn kiểm nhận trong 24 giờ`,
+        link: `/don-mua/${order.id}`,
+      });
     });
     return this.detail(user, id);
   }
@@ -524,7 +629,7 @@ export class RetailService {
   }
 
   async dashboard(user: AuthUser) {
-    const [rfqs, wholesale, retailDeliveries, spend] = await Promise.all([
+    const [rfqs, wholesale, retailDeliveries, upcomingTours, spend] = await Promise.all([
       this.database.query(
         `SELECT q.id,q.code,q.title FROM quotation_requests q WHERE q."buyerId" = $1
          AND q.status = 'bidding' AND EXISTS (SELECT 1 FROM bids b WHERE b."requestId" = q.id
@@ -544,6 +649,18 @@ export class RetailService {
          WHERE r."buyerId" = $1 AND r.status = 'delivered' ORDER BY r."inspectionEndsAt" LIMIT 8`,
         [user.id],
       ),
+      this.database.query(
+        `SELECT b.id,b.code,b.status,b.guests,b."totalVnd",e.title AS "experienceTitle",
+                f.name AS "farmName",s."visitDate"::text AS "visitDate",s."startTime",s."endTime"
+         FROM tour_bookings b
+         JOIN tour_experiences e ON e.id = b."experienceId"
+         JOIN tour_slots s ON s.id = b."slotId"
+         JOIN artisan_profiles f ON f.id = b."artisanId"
+         WHERE b."buyerId" = $1 AND b.status IN ('confirmed','checked_in')
+           AND s."visitDate" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+         ORDER BY s."visitDate" ASC, s."startTime" ASC LIMIT 6`,
+        [user.id],
+      ),
       this.database.query<{ amount: string }[]>(
         `SELECT (COALESCE(sum(t."amountVnd"),0) +
           (SELECT COALESCE(sum(r."totalVnd"),0) FROM retail_orders r WHERE r."buyerId" = $1 AND
@@ -551,13 +668,15 @@ export class RetailService {
          FROM payment_transactions t
          LEFT JOIN orders o ON o.id = t."orderId" LEFT JOIN quotation_requests q ON q.id = o."requestId"
          LEFT JOIN retail_checkout_groups g ON g.id = t."retailCheckoutGroupId"
-         WHERE t.status = 'settled' AND COALESCE(q."buyerId",g."buyerId") = $1`,
+         LEFT JOIN tour_bookings tb ON tb.id = t."tourBookingId"
+         WHERE t.status = 'settled' AND COALESCE(q."buyerId",g."buyerId",tb."buyerId") = $1`,
         [user.id],
       ),
     ]);
     return {
       rfqs,
       retailDeliveries,
+      upcomingTours,
       spendVnd: spend[0]?.amount ?? '0',
       deposits: wholesale.filter((order) => order.status === 'awaiting_deposit'),
       wholesaleDeliveries: wholesale.filter((order) => order.status === 'delivered'),
