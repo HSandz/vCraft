@@ -14,10 +14,12 @@ const STAR_OPTIONS = [5, 4, 3, 2, 1];
 export function ReviewForm({
   allocationId,
   retailOrderId,
+  tourBookingId,
   artisanName,
 }: {
   allocationId?: string;
   retailOrderId?: string;
+  tourBookingId?: string;
   artisanName: string;
 }) {
   const client = useQueryClient();
@@ -29,6 +31,7 @@ export function ReviewForm({
       const created = await createVerifiedReview({
         allocationId,
         retailOrderId,
+        tourBookingId,
         overallRating: Number(values.get('overallRating') || 5),
         freshnessRating: Number(values.get('freshnessRating') || 5),
         packagingRating: Number(values.get('packagingRating') || 5),

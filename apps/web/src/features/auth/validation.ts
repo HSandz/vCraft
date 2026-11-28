@@ -57,6 +57,11 @@ export function validateAuth(values: Record<string, string>, mode: string, files
       check('mainCategoryId', Boolean(values.mainCategoryId), 'Chọn loại hoa chính.');
       check('images', files.length >= 1 && files.length <= 5, 'Chọn từ 1–5 ảnh minh chứng.');
     }
+    check(
+      'privacyConsent',
+      values.privacyConsent === 'true',
+      'Vui lòng đồng ý chính sách bảo vệ dữ liệu cá nhân.',
+    );
   }
   return errors;
 }

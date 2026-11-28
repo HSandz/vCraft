@@ -35,6 +35,7 @@ export interface ArtisanReviewFeed {
 export interface CreateReviewPayload {
   allocationId?: string;
   retailOrderId?: string;
+  tourBookingId?: string;
   overallRating: number;
   freshnessRating: number;
   packagingRating: number;

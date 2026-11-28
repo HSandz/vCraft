@@ -262,6 +262,7 @@ test('đăng ký: validation trước gửi; lỗi email 422 giữ nội dung v�
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
   await page.getByLabel('Họ và tên', { exact: true }).fill('Nguyễn Thử Nghiệm');
   await page.getByLabel('Số điện thoại', { exact: true }).fill('+84 912 345 678');
+  await page.getByRole('checkbox', { name: /Nghị định 13/ }).check();
   const command = page.waitForRequest((r) => r.url().endsWith('/api/auth/register'));
   await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
   expect((await command).postDataJSON()).toMatchObject({
@@ -345,6 +346,7 @@ test('hồ sơ nhà vườn: nhiều ảnh, xác nhận, tiến trình và lỗi
       'apps/api/seed-assets/photos/f61104286.jpg',
     ]);
   await expect(page.getByRole('button', { name: 'Bỏ ảnh 2', exact: true })).toBeVisible();
+  await page.getByRole('checkbox', { name: /Nghị định 13/ }).check();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;

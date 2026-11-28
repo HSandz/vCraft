@@ -1,0 +1,383 @@
+import { Controller, Get, Inject, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { forbidden } from '../common/http.js';
+import { APP_CONFIG } from '../common/tokens.js';
+import type { AppConfig } from '../config.js';
+import { BQL_ROLES, hasRole } from '../modules/auth/admin-roles.js';
+import { Public } from '../modules/auth/auth.decorators.js';
+import type { AuthUser } from '../modules/auth/auth.types.js';
+
+export function buildOpenApiDocument() {
+  const idParam = (name: string, description: string) => ({
+    name,
+    in: 'path',
+    required: true,
+    description,
+    schema: { type: 'string' },
+  });
+  const idempotentHeader = {
+    name: 'Idempotency-Key',
+    in: 'header',
+    required: true,
+    description: 'Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).',
+    schema: { type: 'string', minLength: 8, maxLength: 160 },
+  };
+  const errRef = { $ref: '#/components/schemas/ErrorResponse' };
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'vBloom Commercial Platform API',
+      version: '4.0.0',
+      summary:
+        'Nền tảng thương mại B2B/B2C, ký quỹ, truy xuất QR và du lịch sinh thái làng hoa Tây Tựu.',
+    },
+    servers: [{ url: '/api', description: 'API gốc' }],
+    tags: [
+      {
+        name: 'Auth & Privacy',
+        description: 'Đăng nhập, đăng ký, 2FA và quyền riêng tư NĐ 13/2023.',
+      },
+      { name: 'Catalog & Map', description: 'Danh mục hoa, biến thể, bản đồ làng hoa Tây Tựu.' },
+      {
+        name: 'Wholesale',
+        description: 'Yêu cầu báo giá (RFQ), báo giá, đơn sỉ, ký quỹ và giải ngân.',
+      },
+      { name: 'Retail', description: 'Giỏ hàng, đặt lẻ/hộp mẫu, vận đơn PoD và khiếu nại bán lẻ.' },
+      { name: 'Tourism', description: 'Trải nghiệm vườn, suất tham quan, đặt vé QR và check-in.' },
+      {
+        name: 'Community & Notifications',
+        description: 'Tin tức, bảng giá sỉ tham khảo, tùy chọn thông báo & SSE.',
+      },
+      { name: 'Analytics', description: 'Báo cáo doanh thu 3 kênh, đối soát ví 1:1 và xuất CSV.' },
+      {
+        name: 'Operations',
+        description: 'Kiểm tra sức khỏe, sẵn sàng, Prometheus metrics và OpenAPI.',
+      },
+    ],
+    components: {
+      securitySchemes: {
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'vbloom_session',
+        },
+        bearerMetrics: {
+          type: 'http',
+          scheme: 'bearer',
+        },
+      },
+      schemas: {
+        ErrorResponse: {
+          type: 'object',
+          required: ['code', 'message'],
+          properties: {
+            code: { type: 'string' },
+            message: { type: 'string' },
+            fields: {
+              type: 'object',
+              additionalProperties: { type: 'array', items: { type: 'string' } },
+            },
+          },
+        },
+        VndAmount: {
+          type: 'string',
+          pattern: '^[0-9]+$',
+          description: 'Số tiền VND nguyên (BIGINT chuỗi hóa).',
+        },
+        TourBookingSummary: {
+          type: 'object',
+          required: ['id', 'code', 'status', 'guests', 'totalVnd'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            code: { type: 'string', examples: ['TTV-2611-1042'] },
+            status: {
+              type: 'string',
+              enum: [
+                'pending_payment',
+                'confirmed',
+                'checked_in',
+                'completed',
+                'cancelled',
+                'no_show',
+              ],
+            },
+            guests: { type: 'integer', minimum: 1 },
+            totalVnd: { $ref: '#/components/schemas/VndAmount' },
+          },
+        },
+        PriceBoardEntry: {
+          type: 'object',
+          required: [
+            'id',
+            'flowerLabel',
+            'grade',
+            'unit',
+            'minPriceVnd',
+            'maxPriceVnd',
+            'trend',
+            'effectiveWeek',
+          ],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            categoryId: { type: 'string', format: 'uuid' },
+            flowerLabel: { type: 'string' },
+            grade: { type: 'string' },
+            unit: { type: 'string' },
+            minPriceVnd: { $ref: '#/components/schemas/VndAmount' },
+            maxPriceVnd: { $ref: '#/components/schemas/VndAmount' },
+            trend: { type: 'string', enum: ['up', 'down', 'flat'] },
+            effectiveWeek: { type: 'string' },
+            note: { type: ['string', 'null'] },
+          },
+        },
+      },
+    },
+    paths: {
+      '/health': {
+        get: {
+          tags: ['Operations'],
+          summary: 'Kiểm tra trạng thái cơ bản',
+          responses: { 200: { description: 'OK' }, 503: { description: 'CSDL chưa sẵn sàng' } },
+        },
+      },
+      '/health/ready': {
+        get: {
+          tags: ['Operations'],
+          summary: 'Kiểm tra sẵn sàng PostgreSQL & kho lưu trữ ảnh',
+          responses: { 200: { description: 'Sẵn sàng' }, 503: { description: 'Không sẵn sàng' } },
+        },
+      },
+      '/metrics': {
+        get: {
+          tags: ['Operations'],
+          summary: 'Chỉ số Prometheus (yêu cầu admin session hoặc METRICS_TOKEN)',
+          security: [{ cookieAuth: [] }, { bearerMetrics: [] }],
+          responses: {
+            200: { description: 'Prometheus text/plain' },
+            401: { description: 'Unauthorized' },
+            403: { description: 'Forbidden' },
+          },
+        },
+      },
+      '/openapi.json': {
+        get: {
+          tags: ['Operations'],
+          summary: 'Tài liệu OpenAPI 3.1.0',
+          responses: { 200: { description: 'JSON schema' } },
+        },
+      },
+      '/auth/register': {
+        post: {
+          tags: ['Auth & Privacy'],
+          summary: 'Đăng ký tài khoản khách mua (kèm đồng ý NĐ 13/2023)',
+          responses: {
+            201: { description: 'Tạo thành công' },
+            422: {
+              description: 'Lỗi dữ liệu',
+              content: { 'application/json': { schema: errRef } },
+            },
+          },
+        },
+      },
+      '/auth/me/privacy-export': {
+        get: {
+          tags: ['Auth & Privacy'],
+          summary: 'Xuất toàn bộ dữ liệu cá nhân của tài khoản (NĐ 13/2023)',
+          security: [{ cookieAuth: [] }],
+          responses: {
+            200: { description: 'JSON dữ liệu cá nhân' },
+            401: { description: 'Chưa đăng nhập' },
+          },
+        },
+      },
+      '/auth/me/anonymize': {
+        post: {
+          tags: ['Auth & Privacy'],
+          summary: 'Ẩn danh hóa tài khoản khi không còn nghĩa vụ mở',
+          security: [{ cookieAuth: [] }],
+          parameters: [idempotentHeader],
+          responses: {
+            200: { description: 'Đã ẩn danh hóa' },
+            409: {
+              description: 'Còn đơn/ví/khiếu nại chưa tất toán',
+              content: { 'application/json': { schema: errRef } },
+            },
+          },
+        },
+      },
+      '/requests': {
+        post: {
+          tags: ['Wholesale'],
+          summary: 'Tạo/gửi yêu cầu báo giá sỉ (RFQ)',
+          security: [{ cookieAuth: [] }],
+          responses: { 201: { description: 'Đã tạo RFQ' } },
+        },
+      },
+      '/payments/{provider}/webhook': {
+        post: {
+          tags: ['Wholesale'],
+          summary: 'Webhook thanh toán đã ký xác thực từ cổng VietQR / VNPay / MoMo',
+          parameters: [idParam('provider', 'Mã cổng thanh toán (vietqr, vnpay, momo)')],
+          responses: {
+            200: { description: 'Đã ghi nhận giao dịch' },
+            409: { description: 'Xung đột' },
+          },
+        },
+      },
+      '/cart/checkout': {
+        post: {
+          tags: ['Retail'],
+          summary: 'Thanh toán giỏ hàng bán lẻ & hộp mẫu (tách đơn theo nhà vườn)',
+          security: [{ cookieAuth: [] }],
+          parameters: [idempotentHeader],
+          responses: {
+            201: { description: 'Đã tạo nhóm đơn bán lẻ' },
+            409: { description: 'Hết tồn hoặc biến động giá' },
+          },
+        },
+      },
+      '/retail-orders/{id}/deliver': {
+        post: {
+          tags: ['Retail'],
+          summary: 'Xác nhận giao đơn bán lẻ bằng OTP + tối thiểu 1 ảnh PoD',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('id', 'UUID đơn bán lẻ'), idempotentHeader],
+          responses: {
+            200: { description: 'Đã giao' },
+            422: { description: 'Thiếu OTP hoặc ảnh PoD (POD_PHOTO_REQUIRED)' },
+          },
+        },
+      },
+      '/tours/experiences': {
+        get: {
+          tags: ['Tourism'],
+          summary: 'Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở',
+          responses: { 200: { description: 'Danh sách trải nghiệm' } },
+        },
+      },
+      '/tour-slots/{slotId}/bookings': {
+        post: {
+          tags: ['Tourism'],
+          summary: 'Đặt suất tham quan vườn với khóa bi quan & tạo giao dịch thanh toán',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('slotId', 'UUID suất tham quan'), idempotentHeader],
+          responses: {
+            201: { description: 'Đã giữ chỗ và tạo vé pending_payment' },
+            409: { description: 'Suất đã hết chỗ (SLOT_FULL)' },
+          },
+        },
+      },
+      '/tour-bookings/{code}/check-in': {
+        post: {
+          tags: ['Tourism'],
+          summary: 'Soát vé QR cổng vườn (chuyển confirmed → checked_in)',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('code', 'Mã vé QR TTV-YYMM-XXXX'), idempotentHeader],
+          responses: {
+            200: { description: 'Check-in thành công' },
+            409: { description: 'Vé đã check-in (ALREADY_CHECKED_IN)' },
+          },
+        },
+      },
+      '/tour-bookings/{code}/cancel': {
+        post: {
+          tags: ['Tourism'],
+          summary: 'Hủy vé miễn phí trước hạn freeCancelHours và hoàn tiền',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('code', 'Mã vé QR TTV-YYMM-XXXX'), idempotentHeader],
+          responses: {
+            200: { description: 'Đã hủy & ghi nhận hoàn tiền' },
+            409: { description: 'Quá hạn hủy miễn phí' },
+          },
+        },
+      },
+      '/price-board': {
+        get: {
+          tags: ['Community & Notifications'],
+          summary: 'Bảng giá sỉ tham khảo tuần của làng hoa Tây Tựu',
+          responses: { 200: { description: 'Danh sách giá tham khảo' } },
+        },
+      },
+      '/admin/price-board': {
+        post: {
+          tags: ['Community & Notifications'],
+          summary: 'Thêm mục giá sỉ tham khảo (Moderator/Admin)',
+          security: [{ cookieAuth: [] }],
+          responses: { 201: { description: 'Đã tạo mục giá' } },
+        },
+      },
+      '/notifications/preferences': {
+        get: {
+          tags: ['Community & Notifications'],
+          summary: 'Đọc tùy chọn kênh nhận thông báo (Email & Zalo/SMS)',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'Tùy chọn hiện tại' } },
+        },
+        put: {
+          tags: ['Community & Notifications'],
+          summary: 'Cập nhật tùy chọn kênh thông báo',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'Đã cập nhật' } },
+        },
+      },
+      '/notifications/stream': {
+        get: {
+          tags: ['Community & Notifications'],
+          summary: 'Luồng SSE thông báo thời gian thực theo tài khoản',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'text/event-stream' } },
+        },
+      },
+      '/my/analytics': {
+        get: {
+          tags: ['Analytics'],
+          summary: 'Thống kê nhà vườn theo 3 kênh khớp sổ cái escrow 1:1',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'Báo cáo nhà vườn' } },
+        },
+      },
+      '/my/analytics/export.csv': {
+        get: {
+          tags: ['Analytics'],
+          summary: 'Xuất CSV thống kê nhà vườn UTF-8 BOM chống CSV injection',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'text/csv' } },
+        },
+      },
+      '/admin/analytics': {
+        get: {
+          tags: ['Analytics'],
+          summary: 'Thống kê vận hành toàn sàn (số liệu tài chính giới hạn theo vai trò)',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'Báo cáo toàn sàn' } },
+        },
+      },
+      '/admin/analytics/export.csv': {
+        get: {
+          tags: ['Analytics'],
+          summary: 'Xuất CSV tài chính toàn sàn (Finance/Admin)',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'text/csv' } },
+        },
+      },
+    },
+  };
+}
+
+@Public()
+@Controller('openapi.json')
+export class OpenApiController {
+  constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
+
+  @Get()
+  spec(@Req() req: Request & { user?: AuthUser }) {
+    if (this.config.nodeEnv === 'production') {
+      const user = req.user;
+      if (!user || user.status !== 'active' || !hasRole(user.role, BQL_ROLES)) {
+        throw forbidden('Tài liệu OpenAPI chỉ mở cho Ban quản lý trên môi trường vận hành.');
+      }
+    }
+    return buildOpenApiDocument();
+  }
+}

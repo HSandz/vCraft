@@ -36,7 +36,11 @@ export class InboxStreamService implements OnModuleDestroy {
       connectionTimeoutMillis: 5000,
     });
     listener.on('notification', (event) => {
-      if (event.channel === INBOX_CHANNEL && event.payload) this.broadcast(event.payload);
+      if (event.channel === INBOX_CHANNEL && event.payload) {
+        void this.dispatchThread(event.payload).catch((error) => {
+          this.logger.warn('Không thể phân phối thông báo hộp thư.', error);
+        });
+      }
     });
     listener.on('error', () => {
       if (this.listener === listener) {
@@ -62,6 +66,16 @@ export class InboxStreamService implements OnModuleDestroy {
 
   private broadcast(id?: string) {
     for (const streams of this.subscriptions.values()) for (const refresh of streams) refresh(id);
+  }
+
+  async dispatchThread(threadId: string) {
+    if (!this.subscriptions.size) return;
+    const recipients = await this.messages.recipientAccountIds(threadId);
+    for (const accountId of recipients) {
+      const streams = this.subscriptions.get(accountId);
+      if (!streams) continue;
+      for (const refresh of streams) refresh(threadId);
+    }
   }
 
   private retry() {

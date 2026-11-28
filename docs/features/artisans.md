@@ -130,3 +130,7 @@ Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/s
 Gian hàng đọc từ khóa `q`, loại hoa `loai`, dạng sản phẩm `hinh-thuc`, kênh `kenh` và sắp xếp `sap-xep` từ URL. Khi đổi tiêu chí, trình duyệt giữ vị trí cuộn và các tham số khác, đưa phân trang về trang đầu và tải lại danh mục chỉ của nhà vườn hiện tại. Có thể sao chép URL để mở đúng bộ lọc. [Màn hình gian hàng](../../apps/web/src/features/artisans/pages.tsx).
 
 Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiếu nại. Nhân viên có thể đóng gói và thực hiện chuyến giao do vườn phụ trách theo quyền. Nếu chủ vườn bị tạm khóa, phiên của nhân viên đang hoạt động bị thu hồi ngay. Chủ vườn đã bật xác thực hai bước cần xác thực phiên khi gửi thay đổi tài khoản ngân hàng; yêu cầu này vẫn đi qua hàng đợi kiểm duyệt.
+
+## Tích hợp trải nghiệm tham quan trên gian hàng (Phase 4)
+
+- `ArtisansService.detailPublic` truy vấn thêm danh sách `tour_experiences` đang hoạt động (kèm số khung giờ mở và ảnh bìa công khai) và hiển thị mục **Trải nghiệm tham quan** cùng liên kết `"Đặt lịch tham quan"` tới `/trai-nghiem/:slug` trên [artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx). Xem thêm [tourism.md](tourism.md).

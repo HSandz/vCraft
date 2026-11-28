@@ -13,13 +13,26 @@ import type { AuthedRequest } from '../auth/auth.decorators.js';
 import { HOUR, RATE_LIMIT, RateLimiter, type RateLimitRule } from '../auth/rate-limit.js';
 
 export const IDEMPOTENCY = Symbol('idempotency');
-type WriteManagers = { inner: EntityManager; outer: EntityManager };
+type AfterCommitHandler<T = unknown> = (body: T) => Promise<T>;
+type WriteManagers = {
+  inner: EntityManager;
+  outer: EntityManager;
+  afterCommit?: AfterCommitHandler;
+};
 const scope = new AsyncLocalStorage<WriteManagers>();
 const committedSideEffects = new WeakSet<HttpException>();
 export const Idempotent = (required = false, requireForFields: string[] = []) =>
   SetMetadata(IDEMPOTENCY, { required, requireForFields });
 export const writeManager = () => scope.getStore()?.inner;
 export const outerWriteManager = () => scope.getStore()?.outer;
+export function registerAfterCommit<T>(fn: AfterCommitHandler<T>): void {
+  const store = scope.getStore();
+  if (!store) throw new Error('registerAfterCommit phải chạy trong phạm vi idempotency.');
+  const previous = store.afterCommit;
+  store.afterCommit = previous
+    ? async (body) => fn((await previous(body)) as T)
+    : (fn as AfterCommitHandler);
+}
 export function commitSideEffect<T extends HttpException>(error: T): T {
   committedSideEffects.add(error);
   return error;
@@ -100,12 +113,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
         }
         let body: unknown;
         let committedError: HttpException | undefined;
+        let afterCommit: AfterCommitHandler | undefined;
+        const store: WriteManagers = { inner: manager, outer: manager };
         try {
           body = await manager.transaction(async (innerManager) => {
+            store.inner = innerManager;
             try {
-              return await scope.run({ inner: innerManager, outer: manager }, () =>
-                lastValueFrom(next.handle()),
-              );
+              return await scope.run(store, () => lastValueFrom(next.handle()));
             } catch (error) {
               if (error instanceof HttpException && committedSideEffects.has(error)) {
                 committedError = error;
@@ -114,6 +128,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
               throw error;
             }
           });
+          afterCommit = store.afterCommit;
         } catch (error) {
           // Savepoint hoàn tác lệnh lỗi của bất kỳ handler nào; cập nhật hạn và giới hạn
           // đã thực hiện bên ngoài savepoint vẫn được commit trước khi trả lỗi nghiệp vụ.
@@ -137,10 +152,24 @@ export class IdempotencyInterceptor implements NestInterceptor {
             new Date(this.clock.now().getTime() + 24 * HOUR),
           ],
         );
-        return { body };
+        return { body, afterCommit };
       });
       if (result.error) throw result.error;
-      return result.body;
+      if (!result.afterCommit) return result.body;
+      try {
+        const finalized = await result.afterCommit(result.body);
+        await this.database.query(
+          `UPDATE idempotency_keys SET "responseBody" = $4 WHERE "accountId" = $1 AND route = $2 AND key = $3`,
+          [accountId, route, key, JSON.stringify(finalized ?? null)],
+        );
+        return finalized;
+      } catch (error) {
+        await this.database.query(
+          `DELETE FROM idempotency_keys WHERE "accountId" = $1 AND route = $2 AND key = $3`,
+          [accountId, route, key],
+        );
+        throw error;
+      }
     });
   }
 }

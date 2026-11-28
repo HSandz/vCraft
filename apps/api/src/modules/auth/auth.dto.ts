@@ -1,4 +1,12 @@
-import { IsEmail, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { EmptyToNull, PASSWORD_MESSAGE, PASSWORD_RULE, Trim, VnPhone } from '../../common/dto.js';
 
 export class RegisterBuyerDto {
@@ -24,6 +32,10 @@ export class RegisterBuyerDto {
   @IsString()
   @MaxLength(160, { message: 'Tên đơn vị tối đa 160 ký tự.' })
   organization?: string | null;
+
+  @IsOptional()
+  @IsBoolean({ message: 'Giá trị đồng ý chính sách bảo mật không hợp lệ.' })
+  privacyConsent?: boolean;
 }
 
 export class LoginDto {
@@ -67,4 +79,13 @@ export class PasswordResetConfirmDto {
 
   @Matches(PASSWORD_RULE, { message: PASSWORD_MESSAGE })
   newPassword!: string;
+}
+
+export class AnonymizeAccountDto {
+  @IsString({ message: 'Vui lòng nhập mật khẩu hiện tại.' })
+  @Length(1, 128, { message: 'Vui lòng nhập mật khẩu hiện tại.' })
+  currentPassword!: string;
+
+  @IsBoolean({ message: 'Vui lòng xác nhận ẩn danh tài khoản.' })
+  confirm!: boolean;
 }

@@ -12,6 +12,7 @@ const round9 = /round9\.spec\.ts/;
 const round10 = /round10\.spec\.ts/;
 const phase2 = /commercial-phase2\.spec\.ts/;
 const phase3 = /commercial-phase3\.spec\.ts/;
+const phase4 = /commercial-phase4\.spec\.ts/;
 const reset = /password-reset\.spec\.ts/;
 
 export default defineConfig({
@@ -31,17 +32,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'tablet',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4],
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'mobile',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4],
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
     },
     ...[360, 1280].map((width) => ({
@@ -52,6 +53,11 @@ export default defineConfig({
     ...[360, 1280].map((width) => ({
       name: `phase3-${width}`,
       testMatch: phase3,
+      use: { ...devices['Desktop Chrome'], viewport: { width, height: 900 } },
+    })),
+    ...[360, 1280].map((width) => ({
+      name: `phase4-${width}`,
+      testMatch: phase4,
       use: { ...devices['Desktop Chrome'], viewport: { width, height: 900 } },
     })),
     // Màn hình nhập liệu của vòng 7 (TEC-03, tổng quan nhà vườn): chỉ chạy ở hai khổ điện thoại và máy tính.

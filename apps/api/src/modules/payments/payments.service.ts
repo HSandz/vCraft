@@ -1,3 +1,4 @@
+import { TourismSettlementService } from '../tourism/tourism-settlement.service.js';
 import { RetailSettlementService } from '../retail/retail-settlement.service.js';
 import { allocationSubtotal } from './money.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
@@ -16,7 +17,7 @@ import { FINANCE_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
-import { writeManager } from '../operations/idempotency.js';
+import { registerAfterCommit, writeManager } from '../operations/idempotency.js';
 import { Allocation, Order } from '../orders/order.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
@@ -53,6 +54,7 @@ interface Transaction {
   orderId: string;
   intentId: string | null;
   retailCheckoutGroupId: string | null;
+  tourBookingId: string | null;
   provider: PaymentProvider;
   type: Milestone | 'refund';
   status: 'initiated' | 'settled' | 'refund_pending';
@@ -75,6 +77,7 @@ export class PaymentsService {
     private readonly history: HistoryService,
     readonly escrow: EscrowService,
     private readonly retail: RetailSettlementService,
+    private readonly tourism: TourismSettlementService,
     readonly invoices: InvoicesService,
     private readonly factor: TwoFactorService,
   ) {
@@ -195,7 +198,10 @@ export class PaymentsService {
       ? await this.due(manager, order)
       : null;
     const history = await manager.query<Transaction[]>(
-      'SELECT * FROM payment_transactions WHERE "orderId" = $1 ORDER BY "createdAt" DESC, id',
+      `SELECT pt.*, COALESCE(pcs."checkoutJson", pt."checkoutJson") AS "checkoutJson"
+       FROM payment_transactions pt
+       LEFT JOIN payment_checkout_sessions pcs ON pcs."paymentTransactionId" = pt.id
+       WHERE pt."orderId" = $1 ORDER BY pt."createdAt" DESC, pt.id`,
       [order.id],
     );
     const documents = await manager.query(
@@ -223,7 +229,12 @@ export class PaymentsService {
     provider: Exclude<PaymentProvider, 'cod'>,
     ip = '127.0.0.1',
   ) {
-    return this.withOrder(orderId, async (manager, order, request) => {
+    let remoteMeta: {
+      paymentTransactionId: string;
+      reference: string;
+      amount: string;
+    } | null = null;
+    const result = await this.withOrder(orderId, async (manager, order, request) => {
       if (request.buyerId !== user.id || !user.emailVerifiedAt) throw forbidden();
       if (!['awaiting_deposit', 'in_production', 'disputed'].includes(order.status ?? ''))
         throw conflict('Đơn hàng chưa có khoản cần thanh toán.');
@@ -236,7 +247,7 @@ export class PaymentsService {
       const { type, amount } = await this.due(manager, order);
       if (amount === 0n) throw conflict('Đơn hàng đã được thanh toán.');
       const reference = `VBLOOM-${request.code}-${randomBytes(4).toString('hex').toUpperCase()}`;
-      const checkout = await this.checkout(
+      const checkout = await this.prepareLocalCheckout(
         provider,
         reference,
         amount.toString(),
@@ -246,15 +257,56 @@ export class PaymentsService {
         ip,
       );
       const [intent] = await manager.query<Transaction[]>(
-        `INSERT INTO payment_transactions ("orderId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId")
-        VALUES ($1,$2,$3,'initiated',$4,$5,$6,$7) RETURNING *`,
-        [order.id, provider, type, amount.toString(), reference, expiry, user.id],
+        `INSERT INTO payment_transactions ("orderId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId","checkoutJson")
+        VALUES ($1,$2,$3,'initiated',$4,$5,$6,$7,$8) RETURNING *`,
+        [
+          order.id,
+          provider,
+          type,
+          amount.toString(),
+          reference,
+          expiry,
+          user.id,
+          checkout.pendingRemoteCheckout ? null : checkout,
+        ],
       );
+      if (checkout.pendingRemoteCheckout) {
+        remoteMeta = {
+          paymentTransactionId: intent!.id,
+          reference,
+          amount: amount.toString(),
+        };
+      }
       return { ...intent!, ...checkout };
     });
+    if (remoteMeta) {
+      const meta = remoteMeta as {
+        paymentTransactionId: string;
+        reference: string;
+        amount: string;
+      };
+      const finalize = async (committed: typeof result) => {
+        const remote = await this.completeRemoteCheckout(
+          meta.paymentTransactionId,
+          provider,
+          meta.reference,
+          meta.amount,
+          `/don-hang/${orderId}`,
+        );
+        const rest = { ...committed } as typeof result & { pendingRemoteCheckout?: boolean };
+        delete rest.pendingRemoteCheckout;
+        return { ...rest, ...remote };
+      };
+      if (writeManager()) {
+        registerAfterCommit(finalize);
+        return result;
+      }
+      return finalize(result);
+    }
+    return result;
   }
 
-  async checkout(
+  async prepareLocalCheckout(
     provider: Exclude<PaymentProvider, 'cod'>,
     reference: string,
     amount: string,
@@ -262,7 +314,14 @@ export class PaymentsService {
     now: Date,
     expiry: Date,
     ip: string,
-  ) {
+  ): Promise<{
+    sandbox: boolean;
+    bank?: { code: string; account: string };
+    qrImage?: string;
+    qrPayload?: string;
+    checkoutUrl?: string;
+    pendingRemoteCheckout?: boolean;
+  }> {
     if (provider === 'manual_bank') {
       const bank = process.env.VIETQR_BANK_BIN;
       const account = process.env.VIETQR_BANK_ACCOUNT;
@@ -282,8 +341,8 @@ export class PaymentsService {
     }
     if (this.config.paymentSandbox) return { sandbox: true };
     const returnUrl = this.config.publicBaseUrl + returnPath;
-    try {
-      if (provider === 'vnpay') {
+    if (provider === 'vnpay') {
+      try {
         const {
           VNPAY_CHECKOUT_URL: endpoint,
           VNPAY_TMN_CODE: merchant,
@@ -304,28 +363,63 @@ export class PaymentsService {
             ip,
           }),
         };
+      } catch {
+        throw this.unavailable();
       }
-      const {
-        MOMO_CHECKOUT_URL: endpoint,
-        MOMO_PARTNER_CODE: merchant,
-        MOMO_ACCESS_KEY: accessKey,
-        MOMO_SECRET_KEY: key,
-      } = process.env;
-      if (!endpoint || !merchant || !accessKey || !key) throw this.unavailable();
-      return {
-        sandbox: false,
-        checkoutUrl: await momoCheckout({
-          endpoint,
-          merchant,
-          key,
-          accessKey,
-          reference,
-          amount,
-          returnUrl,
-          ipnUrl: `${this.config.publicBaseUrl}/api/payments/ipn/momo`,
-        }),
-      };
+    }
+    const {
+      MOMO_CHECKOUT_URL: endpoint,
+      MOMO_PARTNER_CODE: merchant,
+      MOMO_ACCESS_KEY: accessKey,
+      MOMO_SECRET_KEY: key,
+    } = process.env;
+    if (!endpoint || !merchant || !accessKey || !key) throw this.unavailable();
+    return { sandbox: false, pendingRemoteCheckout: true };
+  }
+
+  async completeRemoteCheckout(
+    paymentTransactionId: string,
+    provider: Exclude<PaymentProvider, 'cod'>,
+    reference: string,
+    amount: string,
+    returnPath: string,
+  ): Promise<{ sandbox: boolean; checkoutUrl: string }> {
+    if (provider !== 'momo' || this.config.paymentSandbox) {
+      return { sandbox: this.config.paymentSandbox === true, checkoutUrl: '' };
+    }
+    const returnUrl = this.config.publicBaseUrl + returnPath;
+    const {
+      MOMO_CHECKOUT_URL: endpoint,
+      MOMO_PARTNER_CODE: merchant,
+      MOMO_ACCESS_KEY: accessKey,
+      MOMO_SECRET_KEY: key,
+    } = process.env;
+    if (!endpoint || !merchant || !accessKey || !key) throw this.unavailable();
+    try {
+      const checkoutUrl = await momoCheckout({
+        endpoint,
+        merchant,
+        key,
+        accessKey,
+        reference,
+        amount,
+        returnUrl,
+        ipnUrl: `${this.config.publicBaseUrl}/api/payments/ipn/momo`,
+      });
+      await this.database.query(
+        `INSERT INTO payment_checkout_sessions ("paymentTransactionId", status, "checkoutJson")
+         VALUES ($1, 'ready', $2) ON CONFLICT DO NOTHING`,
+        [paymentTransactionId, { sandbox: false, checkoutUrl }],
+      );
+      return { sandbox: false, checkoutUrl };
     } catch {
+      await this.database
+        .query(
+          `INSERT INTO payment_checkout_sessions ("paymentTransactionId", status, "errorCode")
+           VALUES ($1, 'failed', 'GATEWAY_UNAVAILABLE') ON CONFLICT DO NOTHING`,
+          [paymentTransactionId],
+        )
+        .catch(() => undefined);
       throw this.unavailable();
     }
   }
@@ -568,6 +662,15 @@ export class PaymentsService {
         expiresAt: intent.expiresAt!,
         retailCheckoutGroupId: intent.retailCheckoutGroupId,
       });
+    if (intent.tourBookingId)
+      return this.tourism.receive(provider, event, {
+        id: intent.id,
+        provider,
+        paymentRef: intent.paymentRef,
+        amountVnd: intent.amountVnd,
+        expiresAt: intent.expiresAt!,
+        tourBookingId: intent.tourBookingId,
+      });
     return this.withOrder(intent.orderId, (manager, order, request) =>
       this.settle(
         manager,
@@ -591,6 +694,12 @@ export class PaymentsService {
         [intent.retailCheckoutGroupId],
       );
       if (group?.buyerId !== user.id) throw forbidden();
+    } else if (intent.tourBookingId) {
+      const [booking] = await this.database.query<{ buyerId: string }[]>(
+        'SELECT "buyerId" FROM tour_bookings WHERE id = $1',
+        [intent.tourBookingId],
+      );
+      if (booking?.buyerId !== user.id) throw forbidden();
     } else {
       const order = await this.database.manager.findOneByOrFail(Order, { id: intent.orderId });
       const request = await this.database.manager.findOneByOrFail(QuotationRequest, {

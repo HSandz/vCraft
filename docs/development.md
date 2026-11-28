@@ -518,3 +518,24 @@ Chạy `npm run db:migrate` trước khi khởi động API. Seed demo đầy đ
 - Sandbox thanh toán phát sự kiện đối soát test. Triển khai thực tế cần biến cấu hình cổng tương ứng và proxy hỗ trợ SSE. Xem [bán lẻ](features/retail.md), [hộp thư](features/messaging.md) và [thanh toán](features/payments.md).
 
 Các ca đảo migration và kiểm tra thu hẹp cột định giá dựng CSDL tạm dưới cùng máy chủ PostgreSQL kiểm thử. Dữ liệu bán lẻ và bút toán của ca nghiệp vụ được giữ riêng khỏi ca đảo migration. Ca hạ schema chạy trên CSDL tách riêng để kiểm chứng migration đảo được khi không có dữ liệu vượt phạm vi schema cũ.
+
+## Chạy và kiểm tra Phase 4
+
+1. Chạy `npm run db:migrate` trước khi khởi động API để áp dụng [1795820000000-phase4-checkout-and-tourism.ts](../apps/api/src/database/migrations/1795820000000-phase4-checkout-and-tourism.ts) và [1795820100000-phase4-community-notifications-privacy.ts](../apps/api/src/database/migrations/1795820100000-phase4-community-notifications-privacy.ts).
+2. Sinh lại tài liệu OpenAPI 3.1.0 bất kỳ lúc nào qua `npm run openapi:generate` (xuất ra `docs/openapi.json`).
+3. Biến môi trường tùy chọn mới (xem `.env.example`):
+
+| Cấu hình | Mục đích |
+| --- | --- |
+| `METRICS_TOKEN` | Bearer token cho Prometheus khi thu thập `/api/metrics` không dùng cookie admin. |
+| `ZALO_WEBHOOK_URL`, `ZALO_WEBHOOK_TOKEN` | Endpoint HTTPS và khóa xác thực cho kênh gửi thông báo Zalo/SMS (để trống để chạy sandbox cục bộ). |
+
+4. Dữ liệu demo (`npm run db:seed:demo`): [commercial-phase4.ts](../apps/api/src/database/seed/commercial-phase4.ts) nạp 4 trải nghiệm tham quan (tái sử dụng ảnh Sunburst đã duyệt), lịch suất mở, 1 vé `confirmed`, 1 vé `completed` kèm đánh giá `"Tham quan vườn"` và bảng giá sỉ tuần hiện tại với `vbloom_escrow_balance_mismatch == 0`.
+5. Bộ kiểm thử Phase 4 gồm unit (`analytics/csv.spec.ts`, `analytics/analytics-rules.spec.ts`, `tourism/tourism-rules.spec.ts`, `notifications/outbox-rules.spec.ts`, `notifications/notification-outbox.service.spec.ts`, `messaging/inbox-stream.spec.ts`, `payments/momo-checkout.spec.ts`), PostgreSQL integration ([commercial-phase4.test.mjs](../tests/integration/commercial-phase4.test.mjs)) và Playwright E2E ở 360/1.280 px ([commercial-phase4.spec.ts](../tests/e2e/commercial-phase4.spec.ts)).
+   - Kết quả chạy kiểm tra toàn bộ sau khi hoàn thiện bản phát hành Phase 4 (28/11/2026) trên Docker/PostgreSQL & Mailpit:
+     - `npm run openapi:generate`: sinh OpenAPI 3.1.0 tại `docs/openapi.json`.
+     - `python3 scripts/verify_demo_images.py`: đạt 209/209 ảnh Sunburst (117,2 MiB JPEG).
+     - `npm run lint && npm run format:check && npm run typecheck && npm test`: đạt `0` cảnh báo, `42` file / `135` unit tests qua (0 thất bại; gồm `notification-outbox.service.spec.ts` kiểm chứng tách I/O khỏi giao dịch nhận lô).
+     - `npm run test:integration`: đạt `23` file / `174` PostgreSQL integration tests qua (0 thất bại; gồm đảo migration về 0 và chạy lại trong `environment.test.mjs`, cùng `5` ca toàn trình & hồi quy tại [commercial-phase4.test.mjs](../tests/integration/commercial-phase4.test.mjs)).
+     - `npm run test:e2e`: đạt `264` Playwright E2E tests qua (`48` ca bỏ qua theo cấu hình project/viewport), `0` thất bại, gồm `phase4-360` và `phase4-1280` tại [commercial-phase4.spec.ts](../tests/e2e/commercial-phase4.spec.ts) kiểm ví tham quan và các khối vận hành `FR-ANA-02`.
+     - `python3 scripts/check_repository.py`: đạt.

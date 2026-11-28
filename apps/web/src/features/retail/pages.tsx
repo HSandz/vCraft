@@ -508,6 +508,18 @@ interface Dashboard {
   deposits: { id: string; title: string; code: string }[];
   wholesaleDeliveries: { id: string; title: string; code: string }[];
   retailDeliveries: RetailOrder[];
+  upcomingTours?: {
+    id: string;
+    code: string;
+    status: string;
+    guests: number;
+    totalVnd: string;
+    experienceTitle: string;
+    farmName: string;
+    visitDate: string;
+    startTime: string;
+    endTime: string;
+  }[];
   spendVnd: string;
 }
 export function BuyerDashboardPage() {
@@ -529,6 +541,7 @@ function BuyerDashboard() {
           '/gio-hang': 'Giỏ hàng',
           '/don-hang': 'Đơn sỉ',
           '/don-mua': 'Đơn mua',
+          '/ve-tham-quan': 'Vé tham quan',
           '/khieu-nai': 'Khiếu nại',
           '/hop-thu': 'Hộp thư',
         }).map(([to, label]) => (
@@ -584,6 +597,26 @@ function BuyerDashboard() {
                 </ul>
               ) : (
                 <p>Chưa có đơn cần kiểm nhận.</p>
+              )}
+            </section>
+            <section className={styles.panel}>
+              <h2>Vé tham quan sắp tới</h2>
+              {data.upcomingTours?.length ? (
+                <ul>
+                  {data.upcomingTours.map((tour) => (
+                    <li key={tour.id}>
+                      <Link to={'/ve-tham-quan/' + tour.code}>
+                        {tour.code} · {tour.experienceTitle}
+                      </Link>
+                      <p>
+                        {tour.farmName} · {tour.visitDate} ({tour.startTime}–{tour.endTime}) ·{' '}
+                        {tour.guests} khách
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Chưa có lịch tham quan sắp tới.</p>
               )}
             </section>
           </div>

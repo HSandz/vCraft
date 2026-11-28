@@ -1,5 +1,15 @@
+import { useEffect } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, ApiError } from '../../lib/api';
+
+export interface NotificationPreferences {
+  emailOrders: boolean;
+  emailDisputes: boolean;
+  emailPayouts: boolean;
+  emailMarketing: boolean;
+  zaloOrders: boolean;
+  zaloUrgent: boolean;
+}
 
 export interface NotificationItem {
   id: string;
@@ -29,6 +39,28 @@ export function useNotifications(userId?: string) {
       apiFetch<NotificationPage>('/api/notifications?page=1&pageSize=1', { signal }),
     enabled: Boolean(userId),
     staleTime: 20_000,
+  });
+}
+
+export function useNotificationStream(userId?: string) {
+  const client = useQueryClient();
+  useEffect(() => {
+    if (!userId) return;
+    const events = new EventSource('/api/notifications/stream');
+    const refresh = () => {
+      void client.invalidateQueries({ queryKey: notificationsKey });
+    };
+    events.addEventListener('notifications', refresh);
+    return () => events.close();
+  }, [userId, client]);
+}
+
+export function useNotificationPreferences(userId?: string) {
+  return useQuery({
+    queryKey: [...notificationsKey, 'preferences', userId],
+    queryFn: ({ signal }) =>
+      apiFetch<NotificationPreferences>('/api/notifications/preferences', { signal }),
+    enabled: Boolean(userId),
   });
 }
 

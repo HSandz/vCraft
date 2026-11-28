@@ -61,6 +61,9 @@ export class Review {
   @Column({ type: 'uuid', nullable: true })
   retailOrderId!: string | null;
 
+  @Column({ type: 'uuid', nullable: true })
+  tourBookingId!: string | null;
+
   @Column({ type: 'smallint' })
   overallRating!: number;
 

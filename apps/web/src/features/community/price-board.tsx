@@ -1,0 +1,203 @@
+import type { CSSProperties } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { Select } from '../../components/controls';
+import { Empty, ErrorState, Field, Loading } from '../../components/ui';
+import { apiFetch } from '../../lib/api';
+import { date, unitName } from '../../lib/format';
+import { getCategories } from '../catalog/api';
+import { PageIntro, useFilters } from '../catalog/components';
+import styles from './price-board.module.css';
+
+export interface PriceBoardItem {
+  id: string;
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  flowerLabel: string;
+  grade: string;
+  unit: string;
+  minPriceVnd: string;
+  maxPriceVnd: string;
+  trend: 'up' | 'down' | 'flat';
+  effectiveWeek: string;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface PriceBoardResponse {
+  effectiveWeek: string | null;
+  weeks: string[];
+  items: PriceBoardItem[];
+}
+
+export const TREND_VIEW = {
+  up: { symbol: '▲', label: 'Tăng', className: styles.trendUp },
+  down: { symbol: '▼', label: 'Giảm', className: styles.trendDown },
+  flat: { symbol: '—', label: 'Ổn định', className: styles.trendFlat },
+} as const;
+
+const vndRange = (min: string, max: string) =>
+  `${BigInt(min).toLocaleString('vi-VN')}–${BigInt(max).toLocaleString('vi-VN')} ₫`;
+
+export function PriceBoardPage() {
+  const { params, update } = useFilters();
+  const category = params.get('phan-loai') ?? '';
+  const week = params.get('tuan') ?? '';
+  const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
+  const query = useQuery({
+    queryKey: ['price-board', category, week],
+    queryFn: ({ signal }) => {
+      const qs = new URLSearchParams();
+      if (category) qs.set('category', category);
+      if (week) qs.set('week', week);
+      const suffix = qs.toString() ? `?${qs}` : '';
+      return apiFetch<PriceBoardResponse>(`/api/price-board${suffix}`, { signal });
+    },
+  });
+
+  const tableStyle = {
+    '--col-2': '"Loại hoa"',
+    '--col-3': '"Phân hạng"',
+    '--col-4': '"Khoảng giá sỉ"',
+    '--col-5': '"Xu hướng"',
+    '--col-6': '"Ghi chú"',
+  } as CSSProperties;
+
+  return (
+    <div className={styles.page}>
+      <title>Bảng giá hoa sỉ Tây Tựu · vBloom</title>
+      <PageIntro title="Bảng giá hoa sỉ tham khảo Tây Tựu">
+        Tổng hợp khung giá tại vườn theo tuần do Ban quản lý làng hoa cập nhật để khách mua và nhà
+        vườn tham chiếu trước khi gửi yêu cầu báo giá.
+      </PageIntro>
+
+      <div className={styles.filters}>
+        <Field name="price-category" label="Loại hoa">
+          <Select
+            id="price-category"
+            name="phan-loai"
+            value={category}
+            onChange={(e) => update('phan-loai', e.target.value)}
+          >
+            <option value="">Tất cả loại hoa</option>
+            {categories.data?.map((cat) => (
+              <option key={cat.slug} value={cat.slug}>
+                {cat.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {query.data && query.data.weeks.length > 0 && (
+          <Field name="price-week" label="Tuần áp dụng">
+            <Select
+              id="price-week"
+              name="tuan"
+              value={week || (query.data.effectiveWeek ?? '')}
+              onChange={(e) => update('tuan', e.target.value)}
+            >
+              {query.data.weeks.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+      </div>
+
+      {query.isPending ? (
+        <Loading label="Đang tải bảng giá hoa sỉ…" />
+      ) : query.isError ? (
+        <ErrorState error={query.error} retry={() => void query.refetch()} />
+      ) : !query.data.items.length ? (
+        <Empty title="Chưa có dữ liệu bảng giá">
+          Ban quản lý sẽ cập nhật khung giá tham khảo cho tuần này sớm nhất.
+        </Empty>
+      ) : (
+        <div
+          tabIndex={0}
+          role="region"
+          aria-labelledby="price-board-caption"
+          className={styles.tableWrap}
+        >
+          <table className={styles.table} style={tableStyle}>
+            <caption id="price-board-caption">
+              Bảng giá sỉ tham khảo · Tuần {query.data.effectiveWeek}
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Sản phẩm hoa</th>
+                <th scope="col">Loại hoa</th>
+                <th scope="col">Phân hạng</th>
+                <th scope="col">Khoảng giá sỉ</th>
+                <th scope="col">Xu hướng</th>
+                <th scope="col">Ghi chú</th>
+              </tr>
+            </thead>
+            <tbody>
+              {query.data.items.map((item) => {
+                const trend = TREND_VIEW[item.trend];
+                return (
+                  <tr key={item.id}>
+                    <th scope="row">{item.flowerLabel}</th>
+                    <td>{item.categoryName}</td>
+                    <td>{item.grade}</td>
+                    <td>
+                      {vndRange(item.minPriceVnd, item.maxPriceVnd)} /{' '}
+                      {unitName[item.unit] ?? item.unit}
+                    </td>
+                    <td>
+                      <span className={trend.className}>
+                        <span aria-hidden="true">{trend.symbol}</span> {trend.label}
+                      </span>
+                    </td>
+                    <td>{item.note || `Cập nhật ${date(item.updatedAt)}`}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function HomePriceSnapshot() {
+  const query = useQuery({
+    queryKey: ['price-board', 'home'],
+    queryFn: ({ signal }) => apiFetch<PriceBoardResponse>('/api/price-board', { signal }),
+    staleTime: 60_000,
+  });
+  if (query.isPending || query.isError || !query.data.items.length) return null;
+  return (
+    <aside className={styles.snapshot} aria-labelledby="home-price-heading">
+      <div className={styles.row} style={{ justifyContent: 'space-between' }}>
+        <div>
+          <h3 id="home-price-heading">Bảng giá hoa sỉ tuần {query.data.effectiveWeek}</h3>
+          <p className={styles.muted}>Khung giá tham khảo tại vườn Tây Tựu trước khi đặt sỉ.</p>
+        </div>
+        <Link to="/gia-hoa">Xem toàn bộ bảng giá</Link>
+      </div>
+      <ul className={styles.snapshotGrid}>
+        {query.data.items.slice(0, 4).map((item) => {
+          const trend = TREND_VIEW[item.trend];
+          return (
+            <li key={item.id}>
+              <strong>
+                {item.flowerLabel} ({item.grade})
+              </strong>
+              <span>
+                {vndRange(item.minPriceVnd, item.maxPriceVnd)} / {unitName[item.unit] ?? item.unit}{' '}
+                <span className={trend.className}>
+                  <span aria-hidden="true">{trend.symbol}</span> {trend.label}
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}

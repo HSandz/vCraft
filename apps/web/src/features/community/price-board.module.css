@@ -1,0 +1,183 @@
+.page {
+  display: grid;
+  gap: 1.5rem;
+  min-inline-size: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+}
+
+.tableWrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(560px, 75dvh);
+  container-type: inline-size;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+}
+
+.table caption {
+  padding: 0.9rem 1rem 0.5rem;
+  text-align: start;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--mist);
+  color: var(--ink);
+  text-align: start;
+  padding: 0.75rem 1rem;
+  border-block: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.table tbody th,
+.table tbody td {
+  padding: 0.75rem 1rem;
+  border-block-end: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--paper);
+  text-align: start;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trendUp {
+  color: var(--leaf);
+  font-weight: 600;
+}
+
+.trendDown {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.trendFlat {
+  color: var(--muted);
+}
+
+.panel {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.snapshot {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.snapshotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.snapshotGrid li {
+  display: grid;
+  gap: 0.2rem;
+  padding-block: 0.45rem;
+  border-block-end: 1px solid var(--line);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@container (width < 600px) {
+  .table,
+  .table thead,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+
+  .table thead {
+    display: none;
+  }
+
+  .table tr {
+    margin: 0.75rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--paper);
+  }
+
+  .table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background: var(--mist);
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+  }
+
+  .table tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .table tbody td::before {
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .table tbody td:nth-child(2)::before {
+    content: var(--col-2);
+  }
+  .table tbody td:nth-child(3)::before {
+    content: var(--col-3);
+  }
+  .table tbody td:nth-child(4)::before {
+    content: var(--col-4);
+  }
+  .table tbody td:nth-child(5)::before {
+    content: var(--col-5);
+  }
+  .table tbody td:nth-child(6)::before {
+    content: var(--col-6);
+  }
+}

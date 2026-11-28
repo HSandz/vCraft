@@ -81,6 +81,17 @@ export class RegisterArtisanDto {
   @IsString()
   @MaxLength(120, { message: 'Tên chủ tài khoản tối đa 120 ký tự.' })
   bankAccountHolder?: string | null;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === true || value === 'true'
+      ? true
+      : value === false || value === 'false'
+        ? false
+        : value,
+  )
+  @IsBoolean({ message: 'Giá trị đồng ý chính sách bảo mật không hợp lệ.' })
+  privacyConsent?: boolean;
 }
 
 /** Sửa phần đăng ký khi tài khoản Chờ duyệt hoặc Bị từ chối (QĐ-22). */

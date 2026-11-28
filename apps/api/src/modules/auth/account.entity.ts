@@ -51,6 +51,12 @@ export class Account {
   @Column({ type: 'timestamptz', nullable: true })
   emailVerifiedAt!: Date | null;
 
+  @Column({ type: 'timestamptz', nullable: true })
+  privacyConsentAt!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  anonymizedAt!: Date | null;
+
   @Column({ type: 'text', nullable: true })
   statusReason!: string | null;
 

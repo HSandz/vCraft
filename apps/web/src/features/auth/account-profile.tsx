@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
-import { Button, Notice } from '../../components/ui';
+import { Link, useNavigate } from 'react-router';
+import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
+import { TextField } from '../../components/controls';
 import { apiFetch } from '../../lib/api';
 import { dateTime } from '../../lib/format';
 import { QueryContent } from '../workspace/layout';
 import { Control, Feedback, json, useWrite } from '../workspace/forms';
+import { useNotificationPreferences, type NotificationPreferences } from '../notifications/api';
 import workspace from '../workspace/workspace.module.css';
 import { addressKey, getAddresses, sessionKey, type SavedAddress, type User } from './api';
 import styles from './pages.module.css';
@@ -413,6 +415,139 @@ export function Devices({ user }: { user: User }) {
           </>
         )}
       </QueryContent>
+    </section>
+  );
+}
+
+const PREF_LABELS: [keyof NotificationPreferences, string][] = [
+  ['emailOrders', 'Email về đơn hàng, báo giá và lịch tham quan'],
+  ['emailDisputes', 'Email về khiếu nại và hòa giải'],
+  ['emailPayouts', 'Email về giải ngân ví nhà vườn'],
+  ['emailMarketing', 'Email bản tin mùa hoa và sự kiện làng nghề'],
+  ['zaloOrders', 'Zalo / SMS cho cập nhật đơn hàng'],
+  ['zaloUrgent', 'Zalo / SMS khẩn (lời mời báo giá, hạn giao, khiếu nại)'],
+];
+
+export function NotificationPrefsPanel({ user }: { user: User }) {
+  const client = useQueryClient();
+  const query = useNotificationPreferences(user.id);
+  const save = useWrite(
+    (form: FormData) =>
+      apiFetch<NotificationPreferences>(
+        '/api/notifications/preferences',
+        json('PUT', Object.fromEntries(PREF_LABELS.map(([key]) => [key, form.has(key)]))),
+      ),
+    (saved) => {
+      client.setQueryData(['notifications', 'preferences', user.id], saved);
+    },
+  );
+
+  return (
+    <section className={workspace.panel}>
+      <h2>Tùy chọn nhận thông báo</h2>
+      <p>
+        Thư bảo mật tài khoản (xác minh email, đặt lại mật khẩu, 2FA) luôn được gửi và không thể
+        tắt.
+      </p>
+      <QueryContent query={query}>
+        {(prefs) => (
+          <form
+            key={JSON.stringify(prefs)}
+            className={styles.accountForm}
+            onSubmit={(event) => save.submit(event, new FormData(event.currentTarget))}
+          >
+            {PREF_LABELS.map(([key, label]) => (
+              <label key={key} className={styles.accountCheckbox}>
+                <input type="checkbox" name={key} defaultChecked={prefs[key]} /> {label}
+              </label>
+            ))}
+            <Feedback
+              error={save.error}
+              success={save.isSuccess ? 'Đã lưu tùy chọn thông báo.' : undefined}
+            />
+            <Button type="submit" busy={save.isPending}>
+              Lưu tùy chọn thông báo
+            </Button>
+          </form>
+        )}
+      </QueryContent>
+    </section>
+  );
+}
+
+export function PrivacyPanel() {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [exportStatus, setExportStatus] = useState<string>();
+
+  const downloadExport = async () => {
+    setExportStatus(undefined);
+    const data = await apiFetch<Record<string, unknown>>('/api/auth/me/privacy-export');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'vbloom-du-lieu-ca-nhan.json';
+    link.click();
+    URL.revokeObjectURL(url);
+    setExportStatus('Đã tải xuống bản sao dữ liệu cá nhân của bạn.');
+  };
+
+  const anonymize = useWrite(
+    () =>
+      apiFetch('/api/auth/me/anonymize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
+        body: JSON.stringify({ currentPassword: password, confirm: true }),
+      }),
+    () => {
+      setConfirmOpen(false);
+      client.clear();
+      navigate('/dang-nhap', { replace: true });
+    },
+  );
+
+  return (
+    <section className={workspace.panel}>
+      <h2>Quyền riêng tư & Dữ liệu cá nhân (NĐ 13/2023)</h2>
+      <p>
+        Bạn có thể tải xuống toàn bộ dữ liệu cá nhân đang lưu trên vBloom hoặc yêu cầu ẩn danh tài
+        khoản khi mọi đơn hàng, ví tiền và khiếu nại đã tất toán xong.
+      </p>
+      <div className={styles.actions}>
+        <Button type="button" tone="secondary" onClick={() => void downloadExport()}>
+          Tải dữ liệu cá nhân (JSON)
+        </Button>
+        <Button type="button" tone="danger" onClick={() => setConfirmOpen(true)}>
+          Yêu cầu ẩn danh tài khoản
+        </Button>
+      </div>
+      {exportStatus && <Notice tone="success">{exportStatus}</Notice>}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Xác nhận ẩn danh tài khoản?"
+        confirmLabel="Ẩn danh vĩnh viễn"
+        danger
+        busy={anonymize.isPending}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => anonymize.run(null, undefined)}
+      >
+        <p>
+          Email, số điện thoại, địa chỉ lưu và các phiên đăng nhập sẽ bị xóa/ẩn danh vĩnh viễn.
+          Chứng từ kế toán bắt buộc vẫn được giữ ở dạng ẩn danh.
+        </p>
+        <Field name="anonymize-password" label="Nhập mật khẩu hiện tại để xác nhận">
+          <TextField
+            id="anonymize-password"
+            type="password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Field>
+        <Feedback error={anonymize.error} />
+      </ConfirmDialog>
     </section>
   );
 }

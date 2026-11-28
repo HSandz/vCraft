@@ -285,6 +285,7 @@ interface WalletData {
     id: string;
     orderId: string | null;
     retailOrderId: string | null;
+    tourBookingId?: string | null;
     entryType: string;
     amountVnd: string;
     createdAt: string;
@@ -369,20 +370,23 @@ function Wallet() {
               <h2>Lịch sử ký quỹ và phí</h2>
               {ledger.length ? (
                 <ul>
-                  {ledger.map((item) => (
-                    <li key={item.id}>
-                      <Link
-                        to={
-                          item.retailOrderId
-                            ? `/quan-ly/don-ban-le/${item.retailOrderId}`
-                            : `/quan-ly/phan-viec/${item.orderId}`
-                        }
-                      >
-                        {entries[item.entryType]}
-                      </Link>{' '}
-                      · {vnd(item.amountVnd)} · {dateTime(item.createdAt)}
-                    </li>
-                  ))}
+                  {ledger.map((item) => {
+                    const label = entries[item.entryType] ?? item.entryType;
+                    return (
+                      <li key={item.id}>
+                        {item.retailOrderId ? (
+                          <Link to={`/quan-ly/don-ban-le/${item.retailOrderId}`}>{label}</Link>
+                        ) : item.tourBookingId ? (
+                          <Link to="/quan-ly/tham-quan">{label} (Tham quan vườn)</Link>
+                        ) : item.orderId ? (
+                          <Link to={`/quan-ly/phan-viec/${item.orderId}`}>{label}</Link>
+                        ) : (
+                          <span>{label}</span>
+                        )}{' '}
+                        · {vnd(item.amountVnd)} · {dateTime(item.createdAt)}
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
                 <Empty title="Chưa có giao dịch">{null}</Empty>

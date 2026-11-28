@@ -211,6 +211,7 @@ export class ArtisansService {
         status: 'pending',
         fullName: dto.ownerName,
         phone: dto.phone,
+        privacyConsent: dto.privacyConsent,
       });
       const profile = await manager.getRepository(ArtisanProfile).save(
         manager.getRepository(ArtisanProfile).create({
@@ -843,7 +844,7 @@ export class ArtisansService {
     const featuredIds = featuredRows.map((p) => p.id);
     const batchIds = activeBatchRows.map((b) => b.id);
     const batchProductIds = [...new Set(activeBatchRows.map((b) => b.productId))];
-    const [certImages, productImages, productCats, batchProducts, batchMilestones] =
+    const [certImages, productImages, productCats, batchProducts, batchMilestones, experiences] =
       await Promise.all([
         this.media.forOwners(
           OWNER.certificate,
@@ -862,6 +863,22 @@ export class ArtisansService {
               order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
             })
           : Promise.resolve([]),
+        this.profiles.query<
+          {
+            id: string;
+            slug: string;
+            title: string;
+            type: string;
+            durationMinutes: number;
+            pricePerGuestVnd: string;
+          }[]
+        >(
+          `SELECT id, slug, title, type, "durationMinutes", "pricePerGuestVnd"
+           FROM tour_experiences
+           WHERE "artisanId" = $1 AND status = 'active'
+           ORDER BY "createdAt" DESC, id LIMIT 6`,
+          [profile.id],
+        ),
       ]);
     const milestoneImages = batchMilestones.length
       ? await this.media.forOwners(
@@ -937,6 +954,7 @@ export class ArtisansService {
         productName: batchProducts.find((p) => p.id === b.productId)?.name ?? '',
         cover: batchCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null,
       })),
+      experiences,
     };
   }
 

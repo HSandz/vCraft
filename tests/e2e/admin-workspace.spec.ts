@@ -168,6 +168,7 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     await owner.getByLabel('Địa chỉ vườn tại Tây Tựu').fill('Phường Tây Tựu, Hà Nội');
     await owner.getByLabel('Loại hoa chính').selectOption({ label: 'Hoa cúc' });
     await owner.getByLabel('Ảnh minh chứng', { exact: true }).setInputFiles(photo);
+    await owner.getByRole('checkbox', { name: /Nghị định 13/ }).check();
     await owner.getByRole('button', { name: 'Gửi hồ sơ' }).click();
     await owner.getByRole('button', { name: 'Xác nhận', exact: true }).click();
     await expect(owner.getByText(/Bạn có thể đăng nhập để theo dõi hồ sơ/)).toBeVisible();
@@ -342,6 +343,7 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await buyer.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword);
     await buyer.getByLabel('Họ và tên', { exact: true }).fill(name);
     await buyer.getByLabel('Số điện thoại', { exact: true }).fill('0912345678');
+    await buyer.getByRole('checkbox', { name: /Nghị định 13/ }).check();
     await buyer.getByRole('button', { name: 'Tạo tài khoản' }).click();
     await expect(buyer).toHaveURL('/yeu-cau-bao-gia');
     await buyer.goto('/quan-tri/tin');

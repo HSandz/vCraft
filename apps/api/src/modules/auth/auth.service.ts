@@ -107,13 +107,20 @@ export class AuthService {
       phone: string;
       organization?: string | null;
       unverified?: boolean;
+      privacyConsent?: boolean;
     },
   ): Promise<Account> {
+    if (data.privacyConsent === false) {
+      throw invalid({
+        privacyConsent: ['Bạn cần đồng ý chính sách bảo vệ dữ liệu cá nhân.'],
+      });
+    }
     const repo = manager.getRepository(Account);
     const email = data.email.trim().toLowerCase();
     if (await repo.existsBy({ email })) {
       throw invalid({ email: ['Email này đã được đăng ký.'] });
     }
+    const now = this.clock.now();
     try {
       return await repo.save(
         repo.create({
@@ -124,7 +131,8 @@ export class AuthService {
           fullName: data.fullName,
           phone: data.phone,
           organization: data.organization ?? null,
-          emailVerifiedAt: data.unverified ? null : this.clock.now(),
+          emailVerifiedAt: data.unverified ? null : now,
+          privacyConsentAt: now,
         }),
       );
     } catch (error) {

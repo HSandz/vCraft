@@ -1,0 +1,135 @@
+import type { Media } from '../../lib/types';
+
+export type TourType = 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
+
+export const TOUR_TYPE_LABELS: Record<TourType, string> = {
+  photo_pass: 'Vé chụp ảnh vườn hoa',
+  self_cut: 'Tự tay cắt hoa',
+  workshop: 'Workshop bó & cắm hoa',
+  group_tour: 'Tham quan theo đoàn',
+};
+
+export const TOUR_BOOKING_STATUS_LABELS: Record<string, string> = {
+  pending_payment: 'Chờ thanh toán',
+  confirmed: 'Đã xác nhận · Có mã QR',
+  checked_in: 'Đã check-in tại vườn',
+  completed: 'Đã hoàn tất',
+  cancelled: 'Đã hủy',
+  no_show: 'Không đến tham quan',
+};
+
+export interface TourExperienceSummary {
+  id: string;
+  slug: string;
+  title: string;
+  type: TourType;
+  durationMinutes?: number;
+  pricePerGuestVnd: string;
+}
+
+export interface TourSlot {
+  id: string;
+  experienceId: string;
+  visitDate: string;
+  startTime: string;
+  endTime: string;
+  maxGuests: number;
+  bookedGuests: number;
+  spotsLeft: number;
+  priceOverrideVnd: string | null;
+  effectivePriceVnd?: string;
+  status: 'open' | 'closed';
+  version: number;
+}
+
+export interface TourExperienceDetail extends TourExperienceSummary {
+  artisanId: string;
+  farmId: string;
+  farmSlug: string;
+  farmName: string;
+  farmAddress: string;
+  description: string;
+  durationMinutes: number;
+  groupDiscountMinGuests: number | null;
+  groupDiscountBps: number;
+  freeCancelHours: number;
+  status: 'active' | 'paused';
+  version: number;
+  photos: Media[];
+  slots: TourSlot[];
+}
+
+export interface TourBookingSummary {
+  id: string;
+  code: string;
+  experienceId: string;
+  slotId: string;
+  artisanId: string;
+  guests: number;
+  unitPriceVnd: string;
+  discountVnd: string;
+  totalVnd: string;
+  status: string;
+  visitDate: string;
+  startTime: string;
+  endTime: string;
+  experienceTitle: string;
+  experienceType: TourType;
+  farmName: string;
+  farmSlug: string;
+  createdAt: string;
+}
+
+export interface TourBookingDetail extends TourBookingSummary {
+  durationMinutes: number;
+  freeCancelHours: number;
+  farmAddress: string;
+  buyerName: string;
+  paymentExpiresAt: string;
+  checkedInAt: string | null;
+  completedAt: string | null;
+  cancelReason: string | null;
+  version: number;
+  gatePassUrl: string;
+  qrImage: string | null;
+  reviewId: string | null;
+  canCancel: boolean;
+  payment: {
+    id: string;
+    provider: 'vietqr' | 'vnpay' | 'momo';
+    amountVnd: string;
+    paymentRef: string;
+    expiresAt: string;
+    qrImage?: string;
+    checkoutUrl?: string;
+    sandbox?: boolean;
+  } | null;
+}
+
+export interface FarmTourManageData {
+  experiences: (TourExperienceSummary & {
+    description: string;
+    durationMinutes: number;
+    groupDiscountMinGuests: number | null;
+    groupDiscountBps: number;
+    freeCancelHours: number;
+    status: 'active' | 'paused';
+    version: number;
+    photos: Media[];
+    slots: TourSlot[];
+  })[];
+  bookings: {
+    id: string;
+    code: string;
+    status: string;
+    guests: number;
+    totalVnd: string;
+    experienceTitle: string;
+    buyerName: string;
+    visitDate: string;
+    startTime: string;
+    endTime: string;
+    checkedInAt: string | null;
+    version: number;
+  }[];
+}

@@ -1,0 +1,51 @@
+# Trải nghiệm nông nghiệp và đặt lịch tham quan vườn (`TOURISM`)
+
+> Mô tả phần đã triển khai cho Phase 4 (`FR-TOU-01…05`, `SC-09`, `SM-06`). Xem [SRS thương mại](../srs-commercial.md) và [kiến trúc](../architecture.md).
+
+## Trạng thái và phạm vi
+
+- Đã triển khai backend tại `apps/api/src/modules/tourism/` và tích hợp với [thanh toán & ký quỹ](payments.md), [bản đồ làng nghề](village-map.md), [đánh giá](reviews.md) và tác vụ nền.
+- Đã triển khai giao diện tại `apps/web/src/features/tourism/` (trang chi tiết trải nghiệm `/trai-nghiem/:id`, ví vé `/ve-tham-quan`, chi tiết vé & thẻ QR `/ve-tham-quan/:code`, quản lý trải nghiệm & soát vé QR `/quan-ly/tham-quan`).
+
+## Mục đích và cách sử dụng
+
+- Nhà vườn đang hoạt động (`artisan`) tạo trải nghiệm (`photo_pass`, `self_cut`, `workshop`, `group_tour`), tải 1–5 ảnh bìa công khai, khai báo giá mỗi khách, ưu đãi nhóm và thời hạn hủy miễn phí (`freeCancelHours`), sau đó mở các khung giờ (`tour_slots`) theo ngày giờ Việt Nam (`Asia/Ho_Chi_Minh`).
+- Khách mua đã xác minh email xem các trải nghiệm từ `/ban-do` hoặc `/nha-vuon/:slug`, chọn khung giờ tại `/trai-nghiem/:id`, đặt chỗ và thanh toán qua VietQR / VNPay / MoMo.
+- Khi tới vườn, chủ vườn hoặc nhân viên (`artisan_staff`) mở `/quan-ly/tham-quan` quét mã QR trên camera (`BarcodeDetector`) hoặc nhập mã `TTV-YYMM-XXXX` để check-in.
+
+## Luồng hoạt động đầu cuối
+
+1. Khách gửi `POST /api/tour-slots/:slotId/bookings` kèm `Idempotency-Key`.
+2. Backend khóa hàng `tour_slots` bằng `SELECT ... FOR UPDATE`, kiểm tra `bookedGuests + guests <= maxGuests` (nếu thiếu chỗ trả `409 SLOT_FULL`), tính `BigInt` VND kèm chiết khấu nhóm nửa-làm-tròn lên, tăng `bookedGuests`, tạo `tour_bookings` ở trạng thái `pending_payment` (giữ chỗ 15 phút) và sinh giao dịch `payment_transactions`.
+3. Khi nhận webhook/sandbox thanh toán thành công, `TourismSettlementService.receive()` ghi `hold` vào `escrow_ledger`, cộng `farm_wallets.pendingEscrowVnd` và chuyển vé sang `confirmed`, mở thẻ QR vào cổng.
+4. Nếu khách hủy trước `slotStart - freeCancelHours`, vé chuyển `cancelled`, hoàn lại `bookedGuests` vào suất và ghi `refund_buyer`/`refund_pending`.
+5. Tại cổng vườn, `POST /api/tour-bookings/:code/check-in` chuyển `confirmed -> checked_in`; quét lặp lại trả `409 ALREADY_CHECKED_IN`.
+6. Sau khi quá giờ kết thúc khung giờ (`Asia/Ho_Chi_Minh`), worker `TourismService.sweep()` giải ngân `checked_in -> completed` (trừ 5% hoa hồng sàn vào `farm_wallets.availableBalanceVnd`, mở đánh giá `"Tham quan vườn"`), hoặc chuyển `confirmed -> no_show`.
+
+## Frontend
+
+- `apps/web/src/features/tourism/pages.tsx`: `TourExperiencePage`, `TourBookingsPage`, `TourBookingDetailPage` (hiện QR, thanh toán/mô phỏng thanh toán, hủy miễn phí, form đánh giá sau tham quan).
+- `apps/web/src/features/tourism/manage.tsx`: `FarmTourismPage` (form tạo trải nghiệm, mở suất mới, bảng vé, công cụ soát QR qua camera + nhập mã thủ công).
+- Tích hợp CTA đặt lịch vào `apps/web/src/features/village-map/page.tsx`, `apps/web/src/features/artisans/pages.tsx` và lịch vé sắp tới trên `/khach-hang` (`apps/web/src/features/retail/pages.tsx`).
+
+## Backend
+
+### API và quyền
+
+- `GET /api/tour-experiences` và `GET /api/tour-experiences/:id` (`@Public()`): danh sách và chi tiết trải nghiệm đang mở kèm ảnh công khai và suất còn chỗ.
+- `GET /api/my/tour-experiences` (`artisan`, `artisan_staff`): quản lý trải nghiệm, suất và danh sách vé của nhà vườn.
+- `POST /api/my/tour-experiences`, `PUT /api/my/tour-experiences/:id`, `POST /api/my/tour-experiences/:id/slots`, `PUT /api/my/tour-slots/:slotId` (`artisan`): quản lý lịch tham quan theo chủ sở hữu.
+- `POST /api/tour-slots/:slotId/bookings` (`buyer`, `@Idempotent(true)`): giữ chỗ có khóa bi quan và thanh toán.
+- `GET /api/tour-bookings`, `GET /api/tour-bookings/:code`, `POST /api/tour-bookings/:code/cancel` (`buyer`, `@Idempotent(true)`): xem ví vé, thẻ QR và hủy miễn phí trước hạn.
+- `POST /api/tour-bookings/:code/check-in` (`artisan`, `artisan_staff`, `@Idempotent(true)`): soát vé cổng vườn.
+
+## Dữ liệu và ràng buộc
+
+- Bảng `tour_experiences`, `tour_slots` (`CHECK ("bookedGuests" >= 0 AND "bookedGuests" <= "maxGuests")`), `tour_bookings` (`TTV-YYMM-XXXX` duy nhất) tại migration `1795820000000-phase4-checkout-and-tourism.ts`.
+- Bổ sung cột khóa ngoại tùy chọn `"tourBookingId"` vào `payment_transactions`, `escrow_ledger` và `reviews` để giữ một ngữ cảnh cho mỗi giao dịch/đánh giá.
+
+## Cách kiểm tra và kết quả
+
+- Unit test: `apps/api/src/modules/tourism/tourism-rules.spec.ts` (tính giá nhóm, hạn hủy miễn phí, mốc giờ `Asia/Ho_Chi_Minh`).
+- Integration test: `tests/integration/commercial-phase4.test.mjs` (`409 SLOT_FULL`, `409 ALREADY_CHECKED_IN`, hủy miễn phí, sweep hoàn tất, đánh giá `"Tham quan vườn"`).
+- E2E Playwright: `tests/e2e/commercial-phase4.spec.ts` (`360px` và `1280px`).

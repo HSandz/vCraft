@@ -326,6 +326,22 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 <Link to={`/yeu-cau-bao-gia/tao?nha-vuon=${a.slug}`}>Yêu cầu báo giá nhà vườn</Link>
               </div>
             )}
+            {a.experiences && a.experiences.length > 0 && (
+              <div className={styles.quoteAction}>
+                <h3>Đặt lịch tham quan vườn</h3>
+                <ul>
+                  {a.experiences.map((exp) => (
+                    <li key={exp.id}>
+                      <Link to={`/trai-nghiem/${exp.slug}`}>{exp.title}</Link> ·{' '}
+                      {Number(exp.pricePerGuestVnd).toLocaleString('vi-VN')} ₫/khách
+                    </li>
+                  ))}
+                </ul>
+                <ActionLink to={`/trai-nghiem/${a.experiences[0]!.slug}`}>
+                  Đặt lịch tham quan
+                </ActionLink>
+              </div>
+            )}
           </aside>
         </div>
         <section className={styles.products}>

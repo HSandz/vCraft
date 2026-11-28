@@ -76,19 +76,26 @@ export class ReviewsService {
     if (
       review.buyerId !== user.id ||
       review.status !== 'published' ||
-      (!review.allocationId && !review.retailOrderId)
+      (!review.allocationId && !review.retailOrderId && !review.tourBookingId)
     )
       throw forbidden();
     const date = review.allocationId
       ? deliveryReferenceDate(
           await manager.findOneByOrFail(Allocation, { id: review.allocationId }),
         )
-      : (
-          await manager.query<{ deliveredAt: Date }[]>(
-            'SELECT "deliveredAt" FROM retail_orders WHERE id = $1',
-            [review.retailOrderId],
-          )
-        )[0]?.deliveredAt;
+      : review.retailOrderId
+        ? (
+            await manager.query<{ deliveredAt: Date }[]>(
+              'SELECT "deliveredAt" FROM retail_orders WHERE id = $1',
+              [review.retailOrderId],
+            )
+          )[0]?.deliveredAt
+        : (
+            await manager.query<{ completedAt: Date }[]>(
+              'SELECT "completedAt" FROM tour_bookings WHERE id = $1',
+              [review.tourBookingId],
+            )
+          )[0]?.completedAt;
     if (!date || !isWithinReviewWindow(date, this.clock.now())) {
       throw conflict('Đã quá thời hạn 14 ngày để thay đổi ảnh đánh giá.', 'REVIEW_WINDOW_EXPIRED');
     }
@@ -121,6 +128,7 @@ export class ReviewsService {
         allocationId: r.allocationId,
         orderId: r.orderId,
         retailOrderId: r.retailOrderId,
+        tourBookingId: r.tourBookingId,
         overallRating: r.overallRating,
         freshnessRating: r.freshnessRating,
         packagingRating: r.packagingRating,
@@ -138,6 +146,11 @@ export class ReviewsService {
   }
 
   async create(buyer: AuthUser, dto: CreateReviewDto) {
+    if (dto.tourBookingId) {
+      if (dto.allocationId || dto.retailOrderId)
+        throw conflict('Chỉ chọn một giao dịch để đánh giá.');
+      return this.createTour(buyer, dto.tourBookingId, dto);
+    }
     if (dto.retailOrderId) {
       if (dto.allocationId) throw conflict('Chỉ chọn một đơn để đánh giá.');
       return this.createRetail(buyer, dto.retailOrderId, dto);
@@ -257,6 +270,66 @@ export class ReviewsService {
       await this.notifications.notify(manager, [farm.accountId], {
         type: 'review.created',
         title: `Đánh giá ${dto.overallRating}★ mới từ khách mua`,
+        body: contextLabel,
+        link: '/quan-ly/danh-gia',
+      });
+      return review;
+    });
+    return (await this.formatReviews([saved]))[0]!;
+  }
+
+  private async createTour(buyer: AuthUser, id: string, dto: CreateReviewDto) {
+    const saved = await this.runTx(async (manager) => {
+      const [booking] = await manager.query<
+        {
+          id: string;
+          buyerId: string;
+          artisanId: string;
+          status: string;
+          completedAt: Date | null;
+          experienceId: string;
+        }[]
+      >(
+        'SELECT id,"buyerId","artisanId",status,"completedAt","experienceId" FROM tour_bookings WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (!booking || booking.buyerId !== buyer.id || booking.status !== 'completed') {
+        throw forbidden(
+          'Chỉ khách đã tham quan hoàn tất mới được gửi đánh giá.',
+          'VERIFIED_PURCHASE_REQUIRED',
+        );
+      }
+      if (!booking.completedAt || !isWithinReviewWindow(booking.completedAt, this.clock.now())) {
+        throw forbidden('Đã quá thời hạn 14 ngày để gửi đánh giá.', 'REVIEW_WINDOW_EXPIRED');
+      }
+      const repo = manager.getRepository(Review);
+      if (await repo.existsBy({ tourBookingId: id })) {
+        throw conflict('Bạn đã đánh giá chuyến tham quan này rồi.', 'REVIEW_ALREADY_EXISTS');
+      }
+      const [exp] = await manager.query<{ title: string }[]>(
+        'SELECT title FROM tour_experiences WHERE id = $1',
+        [booking.experienceId],
+      );
+      const contextLabel = `Tham quan vườn${exp ? ` · ${exp.title}` : ''}`.slice(0, 160);
+      const review = await repo.save(
+        repo.create({
+          artisanId: booking.artisanId,
+          buyerId: buyer.id,
+          tourBookingId: id,
+          contextLabel,
+          overallRating: dto.overallRating,
+          freshnessRating: dto.freshnessRating,
+          packagingRating: dto.packagingRating,
+          timelinessRating: dto.timelinessRating,
+          comment: dto.comment ?? null,
+          status: 'published',
+        }),
+      );
+      await this.farmMetrics.recalculateRatings(manager, booking.artisanId);
+      const farm = await manager.findOneByOrFail(ArtisanProfile, { id: booking.artisanId });
+      await this.notifications.notify(manager, [farm.accountId], {
+        type: 'review.created',
+        title: `Đánh giá ${dto.overallRating}★ mới từ khách tham quan`,
         body: contextLabel,
         link: '/quan-ly/danh-gia',
       });

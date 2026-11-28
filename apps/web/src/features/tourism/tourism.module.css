@@ -1,0 +1,141 @@
+.page {
+  display: grid;
+  gap: 1.5rem;
+  min-inline-size: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.panel {
+  display: grid;
+  gap: 0.9rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.gallery a {
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+
+.slotList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.slotOption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  cursor: pointer;
+}
+
+.slotOption:has(input:checked) {
+  border-color: var(--night);
+  background: color-mix(in srgb, var(--lamp) 24%, var(--paper));
+}
+
+.slotMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.summary {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.85rem;
+  background: var(--mist);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+}
+
+.summary strong {
+  font-size: var(--text-lg);
+  color: var(--ink);
+}
+
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+}
+
+.passBox {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  padding: 1rem;
+  border: 1px dashed var(--night);
+  border-radius: var(--radius-card);
+  background: var(--mist);
+}
+
+.passCode {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.scannerVideo {
+  inline-size: 100%;
+  max-inline-size: 24rem;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: #141022;
+}
+
+.metaMuted {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

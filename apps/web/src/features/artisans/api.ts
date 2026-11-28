@@ -1,6 +1,7 @@
 import { apiFetch } from '../../lib/api';
 import type { Certificate, Media, Page, Visit } from '../../lib/types';
 import type { CatalogProduct } from '../catalog/api';
+import type { TourExperienceSummary } from '../tourism/api';
 
 export interface FarmMetricsSummary {
   averageRating: number;
@@ -70,6 +71,7 @@ export interface ArtisanDetail {
     productName: string;
     cover: Media | null;
   }[];
+  experiences?: TourExperienceSummary[];
 }
 export function getArtisans(params: URLSearchParams, signal: AbortSignal) {
   const query = new URLSearchParams();

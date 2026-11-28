@@ -377,14 +377,26 @@ function MapCanvas({
         event.preventDefault();
         navigate(link.getAttribute('href')!);
       });
+      const actions = document.createElement('div');
+      actions.className = styles.popupActions;
+      actions.append(link);
+      const firstTour = pin.experiences?.[0];
+      if (firstTour) {
+        const bookLink = document.createElement('a');
+        bookLink.href = `/trai-nghiem/${firstTour.slug}`;
+        bookLink.textContent = 'Đặt lịch tham quan';
+        bookLink.addEventListener('click', (event) => {
+          event.preventDefault();
+          navigate(bookLink.getAttribute('href')!);
+        });
+        actions.append(bookLink);
+      }
       const directions = document.createElement('a');
       directions.href = directionsUrl(pin.lat, pin.lng);
       directions.target = '_blank';
       directions.rel = 'noreferrer';
       directions.textContent = 'Chỉ đường';
-      const actions = document.createElement('div');
-      actions.className = styles.popupActions;
-      actions.append(link, directions);
+      actions.append(directions);
       popup.append(actions);
       marker.bindPopup(popup, { maxWidth: 260 });
       markerElement?.addEventListener('keydown', (event) => {

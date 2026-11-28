@@ -4,6 +4,7 @@ import { TwoFactorService } from './two-factor.service.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { ProfileController } from './profile.controller.js';
 import { ProfileService } from './profile.service.js';
+import { PrivacyService } from './privacy.service.js';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Account } from './account.entity.js';
@@ -15,7 +16,6 @@ import {
   AuthController,
   PasswordResetController,
 } from './auth.controller.js';
-import { Mailer } from './mailer.js';
 import { PasswordResetService } from './password-reset.service.js';
 
 @Module({
@@ -23,10 +23,10 @@ import { PasswordResetService } from './password-reset.service.js';
   providers: [
     AuthService,
     AccountEvents,
-    Mailer,
     PasswordResetService,
     EmailVerificationService,
     ProfileService,
+    PrivacyService,
     TwoFactorService,
   ],
   controllers: [
@@ -36,6 +36,6 @@ import { PasswordResetService } from './password-reset.service.js';
     ProfileController,
     TwoFactorController,
   ],
-  exports: [TwoFactorService, AuthService, AccountEvents, TypeOrmModule],
+  exports: [TwoFactorService, AuthService, AccountEvents, PrivacyService, TypeOrmModule],
 })
 export class AuthModule {}
