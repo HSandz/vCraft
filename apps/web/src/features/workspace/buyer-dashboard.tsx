@@ -88,7 +88,7 @@ function BuyerDashboard() {
               )}
               <Todo data={data} />
               <InTransit data={data} />
-              {data.upcomingTours[0] && <NextTicket tour={data.upcomingTours[0]} />}
+              {data.upcomingTours.length > 0 && <NextTicket tours={data.upcomingTours} />}
               <RecentOrders orders={data.recentOrders} />
             </>
           );
@@ -168,7 +168,8 @@ function InTransit({ data }: { data: BuyerDashboardData }) {
   );
 }
 
-function NextTicket({ tour }: { tour: BuyerDashboardData['upcomingTours'][number] }) {
+function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
+  const [tour, ...moreTours] = tours;
   // Mã QR chỉ có ở chi tiết vé; máy chủ kiểm tra vé thuộc về người đang đăng nhập.
   const ticket = useWorkspaceQuery<{ qrImage: string | null }>('/api/tour-bookings/' + tour.code);
   return (
@@ -205,6 +206,24 @@ function NextTicket({ tour }: { tour: BuyerDashboardData['upcomingTours'][number
           </ActionLink>
         }
       />
+      {moreTours.length > 0 && (
+        <ul className={workspaceStyles.rowList}>
+          {moreTours.map((item) => (
+            <ListRow
+              key={item.id}
+              to={'/ve-tham-quan/' + item.code}
+              title={item.experienceTitle}
+              meta={`${item.code} · ${item.farmName} · ${date(item.visitDate)} (${item.startTime}–${item.endTime})`}
+              statuses={<StatusPill status={item.status} label="Đã xác nhận" />}
+              action={
+                <ActionLink to={'/ve-tham-quan/' + item.code} tone="secondary">
+                  Mở vé
+                </ActionLink>
+              }
+            />
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
