@@ -34,7 +34,9 @@ export interface Product {
   isSampleBox?: boolean;
   totalSold?: number;
   variantCount?: number;
+  hasBatch?: boolean;
   cover: Media | null;
+  hoverCover?: Media | null;
   artisan: {
     slug: string;
     name: string;
@@ -76,8 +78,55 @@ export interface HomeFeaturedArtisan {
   mainCategory: { slug: string; name: string } | null;
   visit: { status: Visit };
 }
+export interface HomeExperienceSummary {
+  slug: string;
+  title: string;
+  category: 'tour' | 'workshop' | 'photo';
+  description: string;
+  durationMinutes: number;
+  priceVnd: number;
+  maxGuests: number;
+  cover: Media | null;
+  artisan: { slug: string; name: string };
+  nextSlot: {
+    id: string;
+    visitDate: string;
+    startTime: string;
+    endTime: string;
+    spotsLeft: number;
+    effectivePriceVnd: number;
+  } | null;
+}
+
+export interface HomeMomentSummary {
+  id: string;
+  batchCode: string;
+  batchName: string;
+  productName: string;
+  headline: string;
+  notes: string;
+  recordedAt: string;
+  artisan: { slug: string; name: string };
+  image: Media;
+}
+
+export interface HomeReviewSummary {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  reviewerName: string;
+  product: { slug: string; name: string };
+  artisan: { slug: string; name: string };
+}
+
 export interface Home {
-  fieldStatus: { growing: number; harvestSoon: number; harvested: number };
+  fieldStatus: {
+    growing: number;
+    harvestSoon: number;
+    harvested: number;
+    openFarms?: number;
+  };
   seasonCalendar: { slug: string; name: string; months: number[] }[];
   stats: { artisans: number; products: number; batches: number };
   categories: Category[];
@@ -86,10 +135,17 @@ export interface Home {
     slug: string;
     name: string;
     address: string;
+    story?: string;
     generations: number | null;
     cover: Media | null;
+    mainCategory?: { slug: string; name: string } | null;
+    visit?: { status: Visit };
+    verified?: boolean;
   }[];
   featuredArtisan?: HomeFeaturedArtisan | null;
+  experiences?: HomeExperienceSummary[];
+  moments?: HomeMomentSummary[];
+  reviews?: HomeReviewSummary[];
   batches: {
     code: string;
     name: string;
