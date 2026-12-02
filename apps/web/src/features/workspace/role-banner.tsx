@@ -63,7 +63,7 @@ export function RoleBanner({
       <div className={styles.body}>
         <div className={styles.topRow}>
           <p className={styles.kicker}>{kicker}</p>
-          {badge}
+          {badge && <span className={styles.badgeWrap}>{badge}</span>}
         </div>
         <p className={styles.greeting}>{timeOfDayGreeting(now, userName)}</p>
         {subtitle && <p className={styles.subtitle}>{subtitle}</p>}

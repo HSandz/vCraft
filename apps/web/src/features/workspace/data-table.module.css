@@ -1,14 +1,8 @@
 .wrapper {
   container-type: inline-size;
-  overflow-x: auto;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
-}
-.wrapper:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
 }
 .table {
   inline-size: 100%;
