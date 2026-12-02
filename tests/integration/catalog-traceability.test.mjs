@@ -77,7 +77,10 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect((await new Client(ctx.url).get(`/api/products/${created.body.slug}`)).status).toBe(200);
     const listed = await new Client(ctx.url).get(`/api/products?artisan=${a.slug}`);
     expect(listed.status).toBe(200);
-    expect(listed.body.items.find((item) => item.id === id).seasonMonths).toEqual([10, 11]);
+    const listedItem = listed.body.items.find((item) => item.id === id);
+    expect(listedItem.seasonMonths).toEqual([10, 11]);
+    expect(listedItem.hasBatch).toBe(true);
+    expect(listedItem.hoverCover).not.toBeNull();
 
     const bad = await a.client.post('/api/my/products', {
       name: 'Cú',

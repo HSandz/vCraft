@@ -4,7 +4,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import QRCode from 'qrcode';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
-import { vnDate } from '../../common/dates.js';
+import { addDays, vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
@@ -131,7 +131,10 @@ export class TourismService {
 
   async listPublic(query: TourExperienceQuery) {
     const manager = this.database.manager;
-    const args: unknown[] = [vnDate(this.clock.now())];
+    const now = this.clock.now();
+    const today = vnDate(now);
+    const horizon = addDays(today, 14);
+    const args: unknown[] = [today];
     const where = ["e.status = 'active'", "a.status = 'active'", 'f."publicReady" = true'];
     if (query.artisan) {
       where.push(`f.slug = $${args.push(query.artisan)}`);
@@ -158,15 +161,64 @@ export class TourismService {
        ORDER BY "upcomingSlots" DESC, e."createdAt" DESC, e.id`,
       args,
     );
-    const photos = await this.media.forOwners(
-      TOUR_EXPERIENCE_PHOTO,
-      rows.map((r) => r.id),
-    );
+    const expIds = rows.map((r) => r.id);
+    const [photos, rawSlots] = await Promise.all([
+      this.media.forOwners(TOUR_EXPERIENCE_PHOTO, expIds),
+      expIds.length
+        ? manager.query<TourSlotRow[]>(
+            `SELECT id, "experienceId", CAST("visitDate" AS varchar(10)) AS "visitDate", "startTime", "endTime",
+                    "maxGuests", "bookedGuests", "priceOverrideVnd", status, version
+             FROM tour_slots
+             WHERE "experienceId" = ANY($1::uuid[])
+               AND status = 'open'
+               AND "visitDate" >= $2::date
+               AND "visitDate" <= $3::date
+               AND "bookedGuests" < "maxGuests"
+             ORDER BY "visitDate" ASC, "startTime" ASC, id ASC`,
+            [expIds, today, horizon],
+          )
+        : Promise.resolve([]),
+    ]);
+    const slotsByExp = new Map<
+      string,
+      {
+        id: string;
+        visitDate: string;
+        startTime: string;
+        endTime: string;
+        maxGuests: number;
+        bookedGuests: number;
+        spotsLeft: number;
+        effectivePriceVnd: string;
+      }[]
+    >();
+    const basePriceByExp = new Map(rows.map((r) => [r.id, r.pricePerGuestVnd]));
+    for (const slot of rawSlots) {
+      const visitDate = normalizeVisitDate(slot.visitDate);
+      if (vnSlotTimestamp(visitDate, slot.startTime) <= now) continue;
+      const list = slotsByExp.get(slot.experienceId) ?? [];
+      list.push({
+        id: slot.id,
+        visitDate,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        maxGuests: slot.maxGuests,
+        bookedGuests: slot.bookedGuests,
+        spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
+        effectivePriceVnd: slot.priceOverrideVnd ?? basePriceByExp.get(slot.experienceId) ?? '0',
+      });
+      slotsByExp.set(slot.experienceId, list);
+    }
     return {
-      items: rows.map((row) => ({
-        ...row,
-        photos: photos.get(row.id) ?? [],
-      })),
+      items: rows.map((row) => {
+        const expSlots = slotsByExp.get(row.id) ?? [];
+        return {
+          ...row,
+          photos: photos.get(row.id) ?? [],
+          nextSlot: expSlots[0] ?? null,
+          slots: expSlots,
+        };
+      }),
     };
   }
 

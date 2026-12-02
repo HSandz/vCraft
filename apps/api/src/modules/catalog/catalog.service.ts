@@ -18,7 +18,8 @@ import { Batch, Milestone } from '../traceability/traceability.entities.js';
 import { NewsPost } from '../community/news.entity.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { EMPTY_FARM_METRICS, FarmMetricsService } from '../reviews/farm-metrics.service.js';
-import { FarmMetrics } from '../reviews/review.entities.js';
+import { FarmMetrics, Review } from '../reviews/review.entities.js';
+import { normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
 import { FlowerCategory, Product, ProductVariant } from './catalog.entities.js';
 import type { ProductDto, ProductVariantDto } from './catalog.dto.js';
 import { normalizeWholesaleTiers } from './catalog-rules.js';
@@ -133,7 +134,7 @@ export class CatalogService {
     if (rows.length === 0) return [];
     const productIds = rows.map((r) => r.id);
     const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
-    const [images, profiles, categories, metricsMap, variantCounts] = await Promise.all([
+    const [images, profiles, categories, metricsMap, variantCounts, batchRows] = await Promise.all([
       this.media.forOwners(PRODUCT_OWNER, productIds),
       this.profiles.findBy({ id: In(artisanIds) }),
       this.categories.findBy({ id: In([...new Set(rows.map((r) => r.categoryId))]) }),
@@ -147,14 +148,20 @@ export class CatalogService {
         `,
         [productIds],
       ),
+      this.batches.find({
+        select: { productId: true },
+        where: { productId: In(productIds), status: In(PUBLIC_BATCH_STATUSES) },
+      }),
     ]);
     const variantCountMap = new Map(variantCounts.map((v) => [v.productId, v.count]));
+    const batchProductIds = new Set(batchRows.map((b) => b.productId));
     return rows.map((p) => {
       const artisan = profiles.find((x) => x.id === p.artisanId);
       const category = categories.find((x) => x.id === p.categoryId);
       const metrics = artisan
         ? (metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS)
         : EMPTY_FARM_METRICS;
+      const productImages = images.get(p.id) ?? [];
       return {
         id: p.id,
         slug: p.slug,
@@ -170,8 +177,10 @@ export class CatalogService {
         isSampleBox: p.isSampleBox,
         totalSold: p.totalSold,
         variantCount: variantCountMap.get(p.id) ?? 0,
+        hasBatch: batchProductIds.has(p.id),
         // QT-ANH-04: danh sách chỉ nhận ảnh thu nhỏ; giao diện không dùng bản lớn ở đây.
-        cover: images.get(p.id)?.[0] ?? null,
+        cover: productImages[0] ?? null,
+        hoverCover: productImages[1] ?? null,
         artisan: artisan
           ? {
               slug: artisan.slug,
@@ -595,6 +604,28 @@ export class CatalogService {
     const featuredCategory = featuredProfile
       ? categories.find((c) => c.id === featuredProfile.mainCategoryId)
       : null;
+    const batchCoverIds = new Set<string>();
+    const mappedBatches = newest.map((b) => {
+      const batchArtisan = batchArtisans.find((a) => a.id === b.artisanId);
+      const cover = lotCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null;
+      if (cover?.id) batchCoverIds.add(cover.id);
+      return {
+        code: b.code,
+        name: b.name,
+        status: b.status,
+        startDate: b.startDate,
+        expectedHarvestOn: b.expectedHarvestOn,
+        closedAt: b.closedAt?.toISOString() ?? null,
+        productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
+        artisan: batchArtisan ? { slug: batchArtisan.slug, name: batchArtisan.name } : null,
+        cover,
+      };
+    });
+    const [experiences, moments, reviews] = await Promise.all([
+      this.homeExperiences(now),
+      this.homeMoments(now, batchCoverIds),
+      this.homeReviews(),
+    ]);
     return {
       stats,
       fieldStatus,
@@ -611,14 +642,21 @@ export class CatalogService {
       })),
       categories,
       seasonal: { month, inSeason, products },
-      artisans: artisans.map((a) => ({
-        slug: a.slug,
-        name: a.name,
-        address: a.address,
-        generations: a.generations,
-        avatar: avatars.get(a.id)?.[0] ?? null,
-        cover: gardens.get(a.id)?.[0] ?? avatars.get(a.id)?.[0] ?? null,
-      })),
+      artisans: artisans.map((a) => {
+        const mainCat = categories.find((c) => c.id === a.mainCategoryId);
+        return {
+          slug: a.slug,
+          name: a.name,
+          address: a.address,
+          story: a.story ?? '',
+          generations: a.generations,
+          verified: true,
+          mainCategory: mainCat ? { slug: mainCat.slug, name: mainCat.name } : null,
+          visit: { status: visitStatus(a, now) },
+          avatar: avatars.get(a.id)?.[0] ?? null,
+          cover: gardens.get(a.id)?.[0] ?? avatars.get(a.id)?.[0] ?? null,
+        };
+      }),
       featuredArtisan: featuredProfile
         ? {
             slug: featuredProfile.slug,
@@ -633,20 +671,10 @@ export class CatalogService {
             visit: { status: visitStatus(featuredProfile, now) },
           }
         : null,
-      batches: newest.map((b) => {
-        const batchArtisan = batchArtisans.find((a) => a.id === b.artisanId);
-        return {
-          code: b.code,
-          name: b.name,
-          status: b.status,
-          startDate: b.startDate,
-          expectedHarvestOn: b.expectedHarvestOn,
-          closedAt: b.closedAt?.toISOString() ?? null,
-          productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
-          artisan: batchArtisan ? { slug: batchArtisan.slug, name: batchArtisan.name } : null,
-          cover: lotCovers.get(b.id) ?? productImages.get(b.productId)?.[0] ?? null,
-        };
-      }),
+      batches: mappedBatches,
+      experiences,
+      moments,
+      reviews,
       news: news.map((n) => ({
         slug: n.slug,
         title: n.title,
@@ -656,40 +684,244 @@ export class CatalogService {
     };
   }
 
+  private async homeExperiences(now: Date) {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        slug: string;
+        title: string;
+        type: string;
+        durationMinutes: number;
+        pricePerGuestVnd: string;
+        artisanId: string;
+        farmName: string;
+        farmSlug: string;
+      }[]
+    >(
+      `SELECT e.id, e.slug, e.title, e.type, e."durationMinutes", e."pricePerGuestVnd",
+              e."artisanId", f.name AS "farmName", f.slug AS "farmSlug"
+       FROM tour_experiences e
+       JOIN artisan_profiles f ON f.id = e."artisanId"
+       JOIN accounts a ON a.id = f."accountId"
+       WHERE e.status = 'active' AND a.status = 'active' AND f."publicReady" = true
+       ORDER BY e."createdAt" DESC, e.id
+       LIMIT 4`,
+    );
+    if (!rows.length) return [];
+    const expIds = rows.map((r) => r.id);
+    const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
+    const today = vnDate(now);
+    const [tourPhotos, gardenPhotos, rawSlots] = await Promise.all([
+      this.media.forOwners('tour-experience', expIds),
+      this.media.forOwners('artisan-garden', artisanIds),
+      this.dataSource.query<
+        {
+          id: string;
+          experienceId: string;
+          visitDate: string | Date;
+          startTime: string;
+          endTime: string;
+          maxGuests: number;
+          bookedGuests: number;
+        }[]
+      >(
+        `SELECT id, "experienceId", CAST("visitDate" AS varchar(10)) AS "visitDate", "startTime", "endTime", "maxGuests", "bookedGuests"
+         FROM tour_slots
+         WHERE "experienceId" = ANY($1::uuid[])
+           AND status = 'open'
+           AND "visitDate" >= $2::date
+           AND "bookedGuests" < "maxGuests"
+         ORDER BY "visitDate" ASC, "startTime" ASC, id ASC`,
+        [expIds, today],
+      ),
+    ]);
+    const nextSlotByExp = new Map<
+      string,
+      { visitDate: string; startTime: string; endTime: string; spotsLeft: number }
+    >();
+    for (const slot of rawSlots) {
+      if (nextSlotByExp.has(slot.experienceId)) continue;
+      const visitDate = normalizeVisitDate(slot.visitDate);
+      if (vnSlotTimestamp(visitDate, slot.startTime) <= now) continue;
+      nextSlotByExp.set(slot.experienceId, {
+        visitDate,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
+      });
+    }
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      type: row.type,
+      durationMinutes: row.durationMinutes,
+      pricePerGuestVnd: row.pricePerGuestVnd,
+      farmName: row.farmName,
+      farmSlug: row.farmSlug,
+      cover: tourPhotos.get(row.id)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
+      nextSlot: nextSlotByExp.get(row.id) ?? null,
+    }));
+  }
+
+  private async homeMoments(now: Date, excludeMediaIds: Set<string>) {
+    const today = vnDate(now);
+    const milestones = await this.dataSource
+      .getRepository(Milestone)
+      .createQueryBuilder('m')
+      .innerJoin(Batch, 'b', 'b.id = m.batchId')
+      .innerJoin(Product, 'pr', 'pr.id = b.productId')
+      .innerJoin(ArtisanProfile, 'ap', 'ap.id = b.artisanId')
+      .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
+      .where('b.status IN (:...statuses)', { statuses: PUBLIC_BATCH_STATUSES })
+      .andWhere("pr.status = 'visible'")
+      .andWhere("ac.status = 'active'")
+      .andWhere('ap.publicReady = :ready', { ready: true })
+      .andWhere('b.startDate <= :today', { today })
+      .select([
+        'm.id AS id',
+        'm.stage AS stage',
+        'm.doneOn AS "doneOn"',
+        'b.code AS "batchCode"',
+        'ap.name AS "artisanName"',
+        'ap.slug AS "artisanSlug"',
+      ])
+      .orderBy('m.doneOn', 'DESC')
+      .addOrderBy('m.createdAt', 'DESC')
+      .take(40)
+      .getRawMany<{
+        id: string;
+        stage: string;
+        doneOn: string;
+        batchCode: string;
+        artisanName: string;
+        artisanSlug: string;
+      }>();
+    if (!milestones.length) return [];
+    const milestoneImages = await this.media.forOwners(
+      'milestone',
+      milestones.map((m) => m.id),
+    );
+    const picked: {
+      id: string;
+      caption: string;
+      stage: string;
+      batchCode: string;
+      artisanName: string;
+      artisanSlug: string;
+      media: MediaView;
+    }[] = [];
+    const seenBatches = new Set<string>();
+    const seenImages = new Set<string>(excludeMediaIds);
+    for (const m of milestones) {
+      if (picked.length >= 8) break;
+      if (seenBatches.has(m.batchCode)) continue;
+      const imgs = milestoneImages.get(m.id);
+      const img = imgs?.find((item) => !seenImages.has(item.id));
+      if (!img) continue;
+      seenBatches.add(m.batchCode);
+      seenImages.add(img.id);
+      picked.push({
+        id: img.id,
+        caption: `${m.stage} · ${m.artisanName}`,
+        stage: m.stage,
+        batchCode: m.batchCode,
+        artisanName: m.artisanName,
+        artisanSlug: m.artisanSlug,
+        media: img,
+      });
+    }
+    return picked;
+  }
+
+  private async homeReviews() {
+    const rows = await this.dataSource
+      .getRepository(Review)
+      .createQueryBuilder('r')
+      .innerJoin(ArtisanProfile, 'ap', 'ap.id = r.artisanId')
+      .innerJoin(Account, 'fa', 'fa.id = ap.accountId')
+      .innerJoin(Account, 'ba', 'ba.id = r.buyerId')
+      .where("r.status = 'published'")
+      .andWhere("fa.status = 'active'")
+      .andWhere('ap.publicReady = :ready', { ready: true })
+      .andWhere('r.comment IS NOT NULL AND LENGTH(TRIM(r.comment)) > 0')
+      .select([
+        'r.id AS id',
+        'r.overallRating AS "overallRating"',
+        'r.comment AS comment',
+        'r.contextLabel AS "contextLabel"',
+        'r.createdAt AS "createdAt"',
+        'ap.slug AS "artisanSlug"',
+        'ap.name AS "artisanName"',
+        'ba.fullName AS "buyerName"',
+      ])
+      .orderBy('r.createdAt', 'DESC')
+      .take(3)
+      .getRawMany<{
+        id: string;
+        overallRating: number | string;
+        comment: string;
+        contextLabel: string | null;
+        createdAt: Date | string;
+        artisanSlug: string;
+        artisanName: string;
+        buyerName: string;
+      }>();
+    return rows.map((r) => ({
+      id: r.id,
+      overallRating: Number(r.overallRating),
+      comment: r.comment,
+      contextLabel: r.contextLabel,
+      buyerName: r.buyerName,
+      artisan: { slug: r.artisanSlug, name: r.artisanName },
+      createdAt: new Date(r.createdAt).toISOString(),
+    }));
+  }
+
   /** TK-05: chỉ tổng hợp lô thuộc cùng phạm vi sản phẩm công khai; ngày theo Clock. */
   private async homeFieldStatus(now: Date) {
     const today = vnDate(now);
-    const counts = await this.visibleProductsQuery()
-      .innerJoin(Batch, 'b', 'b.productId = p.id AND b.artisanId = ap.id')
-      .select(
-        `COALESCE(SUM(CASE WHEN b.status = 'published' AND b.startDate <= :today
+    const [counts, publicProfiles] = await Promise.all([
+      this.visibleProductsQuery()
+        .innerJoin(Batch, 'b', 'b.productId = p.id AND b.artisanId = ap.id')
+        .select(
+          `COALESCE(SUM(CASE WHEN b.status = 'published' AND b.startDate <= :today
         AND b.expectedHarvestOn > :soon THEN 1 ELSE 0 END), 0)`,
-        'growing',
-      )
-      .addSelect(
-        `COALESCE(SUM(CASE WHEN b.status = 'published' AND b.startDate <= :today
+          'growing',
+        )
+        .addSelect(
+          `COALESCE(SUM(CASE WHEN b.status = 'published' AND b.startDate <= :today
         AND b.expectedHarvestOn BETWEEN :today AND :soon THEN 1 ELSE 0 END), 0)`,
-        'harvestSoon',
-      )
-      .addSelect(
-        `COALESCE(SUM(CASE WHEN
+          'harvestSoon',
+        )
+        .addSelect(
+          `COALESCE(SUM(CASE WHEN
         (b.status = 'published' AND b.startDate <= :today
           AND b.expectedHarvestOn >= :recent AND b.expectedHarvestOn < :today)
         OR (b.status = 'closed' AND b.closedAt BETWEEN :recentStart AND :now) THEN 1 ELSE 0 END), 0)`,
-        'harvested',
-      )
-      .setParameters({
-        today,
-        soon: addDays(today, 14),
-        recent: addDays(today, -30),
-        recentStart: new Date(`${addDays(today, -30)}T00:00:00+07:00`),
-        now,
-      })
-      .getRawOne<{ growing: string; harvestSoon: string; harvested: string }>();
+          'harvested',
+        )
+        .setParameters({
+          today,
+          soon: addDays(today, 14),
+          recent: addDays(today, -30),
+          recentStart: new Date(`${addDays(today, -30)}T00:00:00+07:00`),
+          now,
+        })
+        .getRawOne<{ growing: string; harvestSoon: string; harvested: string }>(),
+      this.profiles
+        .createQueryBuilder('p')
+        .innerJoin(Account, 'a', 'a.id = p.accountId')
+        .where("a.status = 'active'")
+        .andWhere('p.publicReady = :ready', { ready: true })
+        .getMany(),
+    ]);
+    const openFarms = publicProfiles.filter((p) => visitStatus(p, now).state === 'open').length;
     return {
       growing: Number(counts?.growing ?? 0),
       harvestSoon: Number(counts?.harvestSoon ?? 0),
       harvested: Number(counts?.harvested ?? 0),
+      openFarms,
     };
   }
 

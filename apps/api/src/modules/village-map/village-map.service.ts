@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { vnDate } from '../../common/dates.js';
 import { conflict, forbidden, invalid } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -12,6 +13,7 @@ import { ArtisansService } from '../artisans/artisans.service.js';
 import { isOutsideVillage, VILLAGE_CENTER } from '../artisans/profile-rules.js';
 import { FlowerCategory } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
+import { normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
 import type { LocationDto, VisitDto } from './village-map.dto.js';
 import { isValidTime, visitStatus } from './visit-status.js';
 
@@ -44,8 +46,15 @@ export class VillageMapService {
     }
     const rows = await qb.orderBy('p.name', 'ASC').getMany();
     const ids = rows.map((r) => r.id);
-    const [avatars, cats, experiences] = await Promise.all([
+    const accountIds = [...new Set(rows.map((r) => r.accountId))];
+    const now = this.clock.now();
+    const today = vnDate(now);
+    const [avatars, gardens, accounts, cats, experiences] = await Promise.all([
       this.media.forOwners('artisan-avatar', ids),
+      this.media.forOwners('artisan-garden', ids),
+      accountIds.length
+        ? this.profiles.manager.getRepository(Account).findBy({ id: In(accountIds) })
+        : Promise.resolve([]),
       this.categories.findBy({ id: In(rows.map((r) => r.mainCategoryId)) }),
       ids.length
         ? this.profiles.query<
@@ -55,10 +64,11 @@ export class VillageMapService {
               slug: string;
               title: string;
               type: string;
+              durationMinutes: number;
               pricePerGuestVnd: string;
             }[]
           >(
-            `SELECT e.id, e."artisanId", e.slug, e.title, e.type, e."pricePerGuestVnd"
+            `SELECT e.id, e."artisanId", e.slug, e.title, e.type, e."durationMinutes", e."pricePerGuestVnd"
              FROM tour_experiences e
              WHERE e."artisanId" = ANY($1::uuid[]) AND e.status = 'active'
              ORDER BY e."createdAt" DESC, e.id`,
@@ -66,30 +76,80 @@ export class VillageMapService {
           )
         : Promise.resolve([]),
     ]);
-    const now = this.clock.now();
+    const expIds = experiences.map((e) => e.id);
+    const rawSlots = expIds.length
+      ? await this.profiles.query<
+          {
+            experienceId: string;
+            visitDate: string | Date;
+            startTime: string;
+            endTime: string;
+            maxGuests: number;
+            bookedGuests: number;
+          }[]
+        >(
+          `SELECT "experienceId", CAST("visitDate" AS varchar(10)) AS "visitDate", "startTime", "endTime", "maxGuests", "bookedGuests"
+           FROM tour_slots
+           WHERE "experienceId" = ANY($1::uuid[])
+             AND status = 'open'
+             AND "visitDate" >= $2::date
+             AND "bookedGuests" < "maxGuests"
+           ORDER BY "visitDate" ASC, "startTime" ASC, id ASC`,
+          [expIds, today],
+        )
+      : [];
+    const nextSlotByExp = new Map<
+      string,
+      { visitDate: string; startTime: string; endTime: string; spotsLeft: number }
+    >();
+    for (const slot of rawSlots) {
+      if (nextSlotByExp.has(slot.experienceId)) continue;
+      const visitDate = normalizeVisitDate(slot.visitDate);
+      if (vnSlotTimestamp(visitDate, slot.startTime) <= now) continue;
+      nextSlotByExp.set(slot.experienceId, {
+        visitDate,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+        spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
+      });
+    }
+    const accountById = new Map(accounts.map((a) => [a.id, a]));
     return {
       center: VILLAGE_CENTER,
-      items: rows.map((p) => ({
-        slug: p.slug,
-        name: p.name,
-        address: p.address,
-        lat: p.lat,
-        lng: p.lng,
-        avatar: avatars.get(p.id)?.[0] ?? null,
-        mainCategory: cats.find((c) => c.id === p.mainCategoryId)?.name ?? null,
-        activities: p.visitActivities ?? [],
-        notes: p.visitNotes,
-        visit: visitStatus(p, now),
-        experiences: experiences
-          .filter((e) => e.artisanId === p.id)
-          .map(({ id, slug, title, type, pricePerGuestVnd }) => ({
-            id,
-            slug,
-            title,
-            type,
-            pricePerGuestVnd,
-          })),
-      })),
+      items: rows.map((p) => {
+        const account = accountById.get(p.accountId);
+        const phone =
+          p.showPhone && account?.phone
+            ? account.email.endsWith('@demo.vbloom.example')
+              ? `09xx xxx ${account.phone.slice(-3)}`
+              : account.phone
+            : null;
+        return {
+          slug: p.slug,
+          name: p.name,
+          address: p.address,
+          lat: p.lat,
+          lng: p.lng,
+          avatar: avatars.get(p.id)?.[0] ?? null,
+          cover: gardens.get(p.id)?.[0] ?? avatars.get(p.id)?.[0] ?? null,
+          phone,
+          mainCategory: cats.find((c) => c.id === p.mainCategoryId)?.name ?? null,
+          activities: p.visitActivities ?? [],
+          notes: p.visitNotes,
+          visit: visitStatus(p, now),
+          experiences: experiences
+            .filter((e) => e.artisanId === p.id)
+            .map(({ id, slug, title, type, durationMinutes, pricePerGuestVnd }) => ({
+              id,
+              slug,
+              title,
+              type,
+              durationMinutes,
+              pricePerGuestVnd,
+              nextSlot: nextSlotByExp.get(id) ?? null,
+            })),
+        };
+      }),
     };
   }
 

@@ -101,12 +101,23 @@ function Layout() {
         overHero={heroPage}
         scrolled={scrolled}
         authAction={authAction}
+        authOnly={isAuthRoute}
         hideCart={isAuthRoute}
         workspace={isWorkspaceRoute && usesWorkspaceHeader(user)}
       />
       <main
         id="main-content"
-        className={`${styles.main} ${location.pathname === '/' || location.pathname.startsWith('/lo/') || location.pathname.startsWith('/nha-vuon/') ? styles.fullWidth : ''}`}
+        className={`${styles.main} ${
+          location.pathname === '/' ||
+          location.pathname === '/ban-do' ||
+          location.pathname === '/lang-hoa' ||
+          location.pathname === '/trai-nghiem' ||
+          location.pathname.startsWith('/lo/') ||
+          location.pathname.startsWith('/nha-vuon/') ||
+          isAuthRoute
+            ? styles.fullWidth
+            : ''
+        }`}
       >
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />
@@ -164,6 +175,14 @@ export const router = createBrowserRouter([
       {
         path: 'ban-do',
         lazy: async () => ({ Component: (await import('./features/village-map/page')).MapPage }),
+      },
+      {
+        path: 'lang-hoa',
+        lazy: async () => ({ Component: (await import('./features/village/village-page')).VillagePage }),
+      },
+      {
+        path: 'trai-nghiem',
+        lazy: async () => ({ Component: (await import('./features/tourism/list-page')).TourListPage }),
       },
       {
         path: 'lo/:code',

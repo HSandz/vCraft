@@ -439,6 +439,8 @@ function buildRoleConfigs(samples) {
         item('pub-artisans', 'Danh sách nhà vườn', '/nha-vuon'),
         item('pub-artisan-store', 'Gian hàng nhà vườn', `/nha-vuon/${samples.primaryFarmSlug}`),
         item('pub-map', 'Bản đồ làng hoa & trải nghiệm', '/ban-do'),
+        item('pub-village', 'Làng hoa Tây Tựu', '/lang-hoa'),
+        item('pub-tours', 'Danh sách trải nghiệm', '/trai-nghiem'),
         ...(samples.sampleTourSlug
           ? [
               item(
@@ -965,6 +967,13 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
     timezoneId: 'Asia/Ho_Chi_Minh',
   });
   await context.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: FAKE_TILE_SVG,
+    }),
+  );
+  await context.route('https://*.basemaps.cartocdn.com/**', (route) =>
     route.fulfill({
       status: 200,
       contentType: 'image/svg+xml',

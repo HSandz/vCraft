@@ -181,6 +181,237 @@
             ]
           }
         }
+      },
+      "MediaView": {
+        "type": "object",
+        "required": [
+          "id",
+          "thumb",
+          "medium",
+          "large",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "thumb": {
+            "type": "string"
+          },
+          "medium": {
+            "type": "string"
+          },
+          "large": {
+            "type": "string"
+          },
+          "width": {
+            "type": "integer"
+          },
+          "height": {
+            "type": "integer"
+          },
+          "alt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "HomeFieldStatus": {
+        "type": "object",
+        "required": [
+          "growing",
+          "harvestSoon",
+          "harvested",
+          "openFarms"
+        ],
+        "properties": {
+          "growing": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "harvestSoon": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "harvested": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "openFarms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "HomeExperienceSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "title",
+          "type",
+          "durationMinutes",
+          "pricePerGuestVnd",
+          "farmName",
+          "farmSlug"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "photo_pass",
+              "self_cut",
+              "workshop",
+              "group_tour"
+            ]
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "pricePerGuestVnd": {
+            "$ref": "#/components/schemas/VndAmount"
+          },
+          "farmName": {
+            "type": "string"
+          },
+          "farmSlug": {
+            "type": "string"
+          },
+          "cover": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MediaView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextSlot": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "visitDate": {
+                "type": "string",
+                "format": "date"
+              },
+              "startTime": {
+                "type": "string"
+              },
+              "endTime": {
+                "type": "string"
+              },
+              "spotsLeft": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "HomeMomentSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "caption",
+          "stage",
+          "batchCode",
+          "artisanName",
+          "artisanSlug",
+          "media"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "caption": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "batchCode": {
+            "type": "string"
+          },
+          "artisanName": {
+            "type": "string"
+          },
+          "artisanSlug": {
+            "type": "string"
+          },
+          "media": {
+            "$ref": "#/components/schemas/MediaView"
+          }
+        }
+      },
+      "HomeReviewSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "overallRating",
+          "comment",
+          "buyerName",
+          "artisan",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "overallRating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "comment": {
+            "type": "string"
+          },
+          "contextLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buyerName": {
+            "type": "string"
+          },
+          "artisan": {
+            "type": "object",
+            "required": [
+              "slug",
+              "name"
+            ],
+            "properties": {
+              "slug": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
       }
     }
   },
@@ -464,12 +695,94 @@
         }
       }
     },
+    "/home": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Dữ liệu trang chủ công khai (chỉ đọc): nhịp ruộng/openFarms, mùa hoa, vườn tiêu biểu, lô, trải nghiệm, khoảnh khắc và đánh giá",
+        "responses": {
+          "200": {
+            "description": "Dữ liệu trang chủ công khai",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fieldStatus": {
+                      "$ref": "#/components/schemas/HomeFieldStatus"
+                    },
+                    "experiences": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HomeExperienceSummary"
+                      }
+                    },
+                    "moments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HomeMomentSummary"
+                      }
+                    },
+                    "reviews": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/HomeReviewSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Danh sách sản phẩm công khai (kèm hoverCover, hasBatch, seasonMonths)",
+        "responses": {
+          "200": {
+            "description": "Danh sách sản phẩm phân trang"
+          }
+        }
+      }
+    },
+    "/map/artisans": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Danh sách ghim nhà vườn công khai (kèm ảnh vườn cover, điện thoại công khai, trạng thái mở cửa và trải nghiệm)",
+        "responses": {
+          "200": {
+            "description": "Tọa độ trung tâm và danh sách ghim vườn"
+          }
+        }
+      }
+    },
+    "/tour-experiences": {
+      "get": {
+        "tags": [
+          "Tourism"
+        ],
+        "summary": "Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (kèm nextSlot và danh sách slots 14 ngày)",
+        "responses": {
+          "200": {
+            "description": "Danh sách trải nghiệm"
+          }
+        }
+      }
+    },
     "/tours/experiences": {
       "get": {
         "tags": [
           "Tourism"
         ],
-        "summary": "Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở",
+        "summary": "Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (tên gọi cũ giữ tương thích)",
         "responses": {
           "200": {
             "description": "Danh sách trải nghiệm"
