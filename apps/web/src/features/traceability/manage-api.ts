@@ -22,6 +22,10 @@ export interface BatchSummary {
   deliveredQty: number;
   availableQty: number | null;
   milestoneCount: number;
+  expectedHarvestOn?: string | null;
+  latestStage?: string | null;
+  latestMilestoneOn?: string | null;
+  latestPhoto?: Media | null;
 }
 export interface Milestone {
   id: string;

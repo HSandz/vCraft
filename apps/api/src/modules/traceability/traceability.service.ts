@@ -162,29 +162,57 @@ export class TraceabilityService {
 
   private async batchSummaries(rows: Batch[]) {
     if (rows.length === 0) return [];
-    const products = await this.products.findBy({
-      id: In([...new Set(rows.map((r) => r.productId))]),
+    const batchIds = rows.map((r) => r.id);
+    const [products, milestoneMeta] = await Promise.all([
+      this.products.findBy({
+        id: In([...new Set(rows.map((r) => r.productId))]),
+      }),
+      this.dataSource.query<
+        {
+          batchId: string;
+          count: number;
+          latestId: string | null;
+          latestStage: string | null;
+          latestMilestoneOn: string | null;
+        }[]
+      >(
+        `SELECT m."batchId" AS "batchId",
+                COUNT(*)::int AS count,
+                (ARRAY_AGG(m.id ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestId",
+                (ARRAY_AGG(m.stage ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestStage",
+                (ARRAY_AGG(m."doneOn"::text ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestMilestoneOn"
+         FROM milestones m
+         WHERE m."batchId" = ANY($1::uuid[])
+         GROUP BY m."batchId"`,
+        [batchIds],
+      ),
+    ]);
+    const latestIds = milestoneMeta
+      .map((row) => row.latestId)
+      .filter((id): id is string => Boolean(id));
+    const latestPhotos =
+      latestIds.length > 0 ? await this.media.forOwners(MILESTONE_OWNER, latestIds) : new Map();
+    const metaByBatch = new Map(milestoneMeta.map((row) => [row.batchId, row]));
+    return rows.map((b) => {
+      const meta = metaByBatch.get(b.id);
+      return {
+        id: b.id,
+        code: b.code,
+        name: b.name,
+        status: b.status,
+        productId: b.productId,
+        productName: products.find((p) => p.id === b.productId)?.name ?? '',
+        startDate: b.startDate,
+        expectedHarvestOn: b.expectedHarvestOn ?? null,
+        expectedUnit: b.expectedUnit,
+        ...batchCapacity(b),
+        milestoneCount: Number(meta?.count ?? 0),
+        latestStage: meta?.latestStage ?? null,
+        latestMilestoneOn: meta?.latestMilestoneOn ?? null,
+        latestPhoto: meta?.latestId ? (latestPhotos.get(meta.latestId)?.[0] ?? null) : null,
+        updatedAt: b.contentUpdatedAt.toISOString(),
+      };
     });
-    const counts = await this.milestones
-      .createQueryBuilder('m')
-      .select('m.batchId', 'batchId')
-      .addSelect('COUNT(*)', 'count')
-      .where('m.batchId IN (:...ids)', { ids: rows.map((r) => r.id) })
-      .groupBy('m.batchId')
-      .getRawMany<{ batchId: string; count: string }>();
-    return rows.map((b) => ({
-      id: b.id,
-      code: b.code,
-      name: b.name,
-      status: b.status,
-      productId: b.productId,
-      productName: products.find((p) => p.id === b.productId)?.name ?? '',
-      startDate: b.startDate,
-      expectedUnit: b.expectedUnit,
-      ...batchCapacity(b),
-      milestoneCount: Number(counts.find((c) => c.batchId === b.id)?.count ?? 0),
-      updatedAt: b.contentUpdatedAt.toISOString(),
-    }));
   }
 
   async listMine(user: AuthUser, query: { productId?: string; status?: string; page: number }) {

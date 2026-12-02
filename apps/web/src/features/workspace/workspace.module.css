@@ -440,52 +440,202 @@
   font-weight: 600;
   border: 1px solid var(--line);
 }
-.artisanBanner {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  align-items: flex-end;
-  min-height: 136px;
-  margin-bottom: 16px;
-  padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-card);
+.farmCard {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.farmCardThumb {
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-control);
   overflow: hidden;
-  background: var(--dusk);
-  color: var(--paper);
+  border: 1px solid var(--line);
+  background: var(--mist);
 }
-.artisanBanner::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, var(--backdrop-strong), var(--backdrop-soft));
-}
-.artisanBannerPhoto {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-}
-.artisanBannerPhoto img {
+.farmCardThumb img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
 }
-.artisanBannerBody {
+.farmCardBody {
   display: grid;
-  gap: 4px;
+  gap: 8px;
+  min-width: 0;
 }
-.artisanBannerKicker {
+.farmCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.farmCardHead h2 {
+  margin: 0;
+  font-size: var(--h3);
+}
+.farmCardMeta {
   margin: 0;
   font-size: var(--text-sm);
-  color: var(--lamp);
+  color: var(--muted);
+}
+.farmCardActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.secondaryAction {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 38px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper-warm);
+  color: var(--night);
+  text-decoration: none;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
-.artisanBannerGreeting {
+.secondaryAction:hover {
+  background: var(--mist);
+}
+.inlineError {
   margin: 0;
-  font-family: 'Fraunces', serif;
-  font-size: clamp(20px, 2.2vw, 26px);
-  line-height: 1.25;
+  font-size: var(--text-sm);
+  color: var(--tone-danger-ink);
+}
+.activeBatchGrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+  gap: 12px;
+}
+.activeBatchCard {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper-warm);
+}
+.activeBatchPhoto {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--mist);
+}
+.activeBatchPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.activeBatchPlaceholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--muted);
+}
+.activeBatchInfo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.activeBatchTitle {
+  font-weight: 600;
+  color: var(--night);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.activeBatchMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.activeBatchCta {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--night);
+  background: var(--night);
   color: var(--paper);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.artisanBottomGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.lunarList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.lunarItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.lunarItem:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.lunarItem > div {
+  display: grid;
+  gap: 2px;
+}
+.lunarCountdown {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--lamp-tint);
+  color: var(--tone-warn-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.deadlineHint,
+.deadlineUrgent {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.deadlineHint {
+  color: var(--muted);
+}
+.deadlineUrgent {
+  color: var(--tone-danger-ink);
+}
+@media (max-width: 640px) {
+  .farmCard {
+    grid-template-columns: 1fr;
+  }
+  .farmCardThumb {
+    max-width: 14rem;
+  }
 }
 .content {
   grid-column: 2;

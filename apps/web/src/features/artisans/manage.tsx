@@ -21,6 +21,8 @@ import {
   type OwnerProfile,
   type VisitSettings,
 } from './manage-api';
+import { PublicProfilePreview, type ProfilePreviewDraft } from './profile-preview';
+import previewStyles from './profile-preview.module.css';
 
 export function MyProfilePage() {
   return (
@@ -56,6 +58,7 @@ function changeRequestItems(req: FarmChangeRequest): string[] {
 
 function ProfileContent({ profile }: { profile: OwnerProfile }) {
   const categories = useWorkspaceQuery<Category[]>('/api/categories');
+  const [previewDraft, setPreviewDraft] = useState<ProfilePreviewDraft>();
   const active = profile.accountStatus === 'active';
   const status = {
     active: 'Hồ sơ đã được duyệt',
@@ -106,7 +109,28 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
           next="Liên hệ Ban quản lý để bổ sung."
         >
           {(items) => (
-            <ProfileForm key={profile.accountStatus} profile={profile} categories={items} />
+            <div className={previewStyles.splitLayout}>
+              <div>
+                <ProfileForm
+                  key={profile.accountStatus}
+                  profile={profile}
+                  categories={items}
+                  onDraftChange={setPreviewDraft}
+                />
+                <div className={previewStyles.mobilePreview}>
+                  <Disclosure summary="Xem trước trang hồ sơ công khai">
+                    <PublicProfilePreview
+                      profile={profile}
+                      categories={items}
+                      draft={previewDraft}
+                    />
+                  </Disclosure>
+                </div>
+              </div>
+              <div className={previewStyles.desktopPreview}>
+                <PublicProfilePreview profile={profile} categories={items} draft={previewDraft} />
+              </div>
+            </div>
           )}
         </QueryContent>
       </section>
@@ -214,9 +238,30 @@ function optionalNumber(data: FormData, name: string) {
   return text(data, name) ? Number(data.get(name)) : null;
 }
 
-function ProfileForm({ profile, categories }: { profile: OwnerProfile; categories: Category[] }) {
+function ProfileForm({
+  profile,
+  categories,
+  onDraftChange,
+}: {
+  profile: OwnerProfile;
+  categories: Category[];
+  onDraftChange?: (draft: ProfilePreviewDraft) => void;
+}) {
   const active = profile.accountStatus === 'active';
   const draft = profile.registration;
+  const syncPreview = (form: HTMLFormElement) => {
+    if (!onDraftChange) return;
+    const values = new FormData(form);
+    onDraftChange({
+      name: text(values, 'name'),
+      address: text(values, 'address'),
+      mainCategoryId: text(values, 'mainCategoryId'),
+      story: active ? text(values, 'story') || null : profile.public.story,
+      foundedYear: active ? optionalNumber(values, 'foundedYear') : profile.public.foundedYear,
+      generations: active ? optionalNumber(values, 'generations') : profile.public.generations,
+      showPhone: active ? values.has('showPhone') : profile.public.showPhone,
+    });
+  };
   const write = useWrite<OwnerProfile, FormData>((values: FormData) => {
     const base = {
       name: text(values, 'name'),
@@ -244,7 +289,11 @@ function ProfileForm({ profile, categories }: { profile: OwnerProfile; categorie
   });
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      onInput={(event) => syncPreview(event.currentTarget)}
+      onChange={(event) => syncPreview(event.currentTarget)}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
       <div className={styles.grid}>
         <Control
           {...input}

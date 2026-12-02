@@ -1,6 +1,15 @@
 import { markHistoricalOrder } from './helpers.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { Client, adminClient, boot, day, makeArtisan, makeBuyer } from './helpers.mjs';
+import {
+  Client,
+  PASSWORD,
+  adminClient,
+  boot,
+  day,
+  makeArtisan,
+  makeBuyer,
+  uniq,
+} from './helpers.mjs';
 
 /**
  * TEC-03 và tổng quan nhà vườn: `GET /api/my/work` chỉ trả việc của chính nhà vườn đăng nhập; danh sách
@@ -75,15 +84,43 @@ describe('Việc cần làm của nhà vườn, nextStep của khách mua và s�
     expect((await admin.get('/api/my/work')).status).toBe(403);
     const mine = await work(A);
     expect(Object.keys(mine).sort()).toEqual([
+      'activeBatches',
       'allocations',
       'awaitingBid',
       'draftBatches',
+      'farm',
       // Nhóm thêm ở vòng 9 (QT-PB-18): đề nghị nhận thêm số lượng đang chờ nhà vườn xác nhận.
       'reallocations',
       'today',
+      'todayToursCount',
     ]);
+    expect(mine.farm).toMatchObject({
+      slug: A.slug,
+      name: 'Vườn việc A',
+      canToggleVisit: true,
+    });
+    expect(mine.farm.visitSettings).toBeTruthy();
+    expect(mine.todayToursCount).toBe(0);
+    expect(Array.isArray(mine.activeBatches)).toBe(true);
     for (const group of [mine.awaitingBid, mine.allocations, mine.draftBatches, mine.reallocations])
       expect(group).toEqual({ total: expect.any(Number), items: expect.any(Array) });
+
+    // Nhân viên vườn đọc được /api/my/work của nhà vườn nhưng không được bật/tắt tham quan (canToggleVisit = false).
+    const staffEmail = `${uniq('staff-w')}@test.example`;
+    const createdStaff = await A.client.post('/api/artisans/me/staff', {
+      fullName: 'Nhân viên vườn thử',
+      email: staffEmail,
+      phone: '0911223399',
+      password: PASSWORD,
+      title: 'Ghi nhật ký lô',
+    });
+    expect(createdStaff.status).toBe(201);
+    const staffClient = new Client(ctx.url);
+    await staffClient.login(staffEmail, PASSWORD);
+    const staffWork = (await staffClient.get('/api/my/work')).body;
+    expect(staffWork.farm.slug).toBe(A.slug);
+    expect(staffWork.farm.canToggleVisit).toBe(false);
+    expect(staffWork.farm.visitSettings).toBeNull();
   });
 
   it('yêu cầu chờ chào giá: chỉ hiện cho nhà vườn được nhận, mất đi khi đã chào giá, từ chối hoặc hết nhận', async () => {

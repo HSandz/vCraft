@@ -21,6 +21,8 @@ import {
   type BatchSummary,
   type Milestone,
 } from './manage-api';
+import { groupBatchesByStage, QUICK_STAGE_CHIPS } from './stage-board';
+import boardStyles from './stage-board.module.css';
 import { ActionMenu } from '../workspace/action-menu';
 
 const batchesRoute = '/quan-ly/lo';
@@ -45,6 +47,7 @@ function BatchList() {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
   const create = params.get('tao') === '1';
+  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
   const query = useWorkspaceQuery<Page<BatchSummary>>(
     `${myBatchesPath}?page=${page}${status ? '&status=' + encodeURIComponent(status) : ''}`,
   );
@@ -70,7 +73,27 @@ function BatchList() {
         </section>
       )}
       <section className={styles.panel}>
-        <h2>Danh sách lô</h2>
+        <div className={boardStyles.toolbar}>
+          <h2>{viewMode === 'board' ? 'Bảng giai đoạn canh tác' : 'Danh sách lô'}</h2>
+          <div className={boardStyles.modeSwitch} role="group" aria-label="Chế độ xem lô hoa">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'board'}
+              className={viewMode === 'board' ? boardStyles.modeBtnActive : boardStyles.modeBtn}
+              onClick={() => setViewMode('board')}
+            >
+              Bảng giai đoạn
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'list'}
+              className={viewMode === 'list' ? boardStyles.modeBtnActive : boardStyles.modeBtn}
+              onClick={() => setViewMode('list')}
+            >
+              Danh sách
+            </button>
+          </div>
+        </div>
         <ListFilters
           initialStatus={status}
           statuses={batchStatuses}
@@ -89,36 +112,96 @@ function BatchList() {
           emptyTitle="Chưa tìm thấy lô"
           next={<Link to={batchesRoute + '?tao=1'}>Tạo lô để ghi nhật ký</Link>}
         >
-          {({ items }) => (
-            <ul className={styles.rowList}>
-              {items.map((batch) => (
-                <ListRow
-                  key={batch.id}
-                  to={`${batchesRoute}/${batch.id}`}
-                  title={batch.name}
-                  meta={
-                    <>
-                      {batch.code} · {batch.productName}
-                      {batch.availableQty !== null && (
-                        <>
-                          {' '}
-                          · Còn lại {batch.availableQty.toLocaleString('vi-VN')}{' '}
-                          {unitName[batch.expectedUnit ?? ''] ?? ''}
-                          {batch.reservedQty > 0
-                            ? ` (đang giữ ${batch.reservedQty.toLocaleString('vi-VN')})`
-                            : ''}
-                        </>
+          {({ items }) =>
+            viewMode === 'board' ? (
+              <div className={boardStyles.boardScroll}>
+                <div className={boardStyles.board}>
+                  {groupBatchesByStage(items).map((col) => (
+                    <section key={col.key} className={boardStyles.column} aria-label={col.label}>
+                      <header className={boardStyles.columnHead}>
+                        <h3>{col.label}</h3>
+                        <span className={boardStyles.columnCount}>{col.items.length}</span>
+                      </header>
+                      {col.items.length === 0 ? (
+                        <p className={boardStyles.columnEmpty}>Chưa có lô</p>
+                      ) : (
+                        <ul className={boardStyles.columnList}>
+                          {col.items.map((batch) => (
+                            <li key={batch.id} className={boardStyles.card}>
+                              {batch.latestPhoto && (
+                                <Link
+                                  to={`${batchesRoute}/${batch.id}`}
+                                  className={boardStyles.cardPhoto}
+                                >
+                                  <img
+                                    src={batch.latestPhoto.thumb || batch.latestPhoto.medium}
+                                    alt={batch.latestStage ?? batch.name}
+                                    loading="lazy"
+                                  />
+                                </Link>
+                              )}
+                              <Link
+                                to={`${batchesRoute}/${batch.id}`}
+                                className={boardStyles.cardTitle}
+                              >
+                                {batch.name}
+                              </Link>
+                              <p className={boardStyles.cardMeta}>
+                                {batch.code} · {batch.productName}
+                              </p>
+                              <div className={boardStyles.cardFoot}>
+                                <StatusPill
+                                  status={batch.status}
+                                  label={batchStatuses[batch.status]}
+                                />
+                                <span className={boardStyles.cardMeta}>
+                                  {batch.milestoneCount} mốc
+                                </span>
+                              </div>
+                              {batch.expectedHarvestOn && (
+                                <p className={boardStyles.cardMeta}>
+                                  Dự kiến thu: {date(batch.expectedHarvestOn)}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                    </>
-                  }
-                  statuses={
-                    <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
-                  }
-                  right={<span>{batch.milestoneCount} mốc nhật ký</span>}
-                />
-              ))}
-            </ul>
-          )}
+                    </section>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <ul className={styles.rowList}>
+                {items.map((batch) => (
+                  <ListRow
+                    key={batch.id}
+                    to={`${batchesRoute}/${batch.id}`}
+                    title={batch.name}
+                    meta={
+                      <>
+                        {batch.code} · {batch.productName}
+                        {batch.availableQty !== null && (
+                          <>
+                            {' '}
+                            · Còn lại {batch.availableQty.toLocaleString('vi-VN')}{' '}
+                            {unitName[batch.expectedUnit ?? ''] ?? ''}
+                            {batch.reservedQty > 0
+                              ? ` (đang giữ ${batch.reservedQty.toLocaleString('vi-VN')})`
+                              : ''}
+                          </>
+                        )}
+                      </>
+                    }
+                    statuses={
+                      <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
+                    }
+                    right={<span>{batch.milestoneCount} mốc nhật ký</span>}
+                  />
+                ))}
+              </ul>
+            )
+          }
         </QueryContent>
         {query.data && (
           <ListPager
@@ -445,7 +528,7 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
         {editable && editInfo && <BatchForm batch={batch} />}
       </section>
       {editable && (
-        <section className={styles.panel}>
+        <section className={styles.panel} id="ghi-moc">
           <h2>Ghi mốc nhật ký</h2>
           <MilestoneForm batch={batch} />
         </section>
@@ -518,12 +601,35 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
   );
   const input = { errors: write.fields, disabled: write.isPending };
   const endpoint = `${myBatchesPath}/${batch.id}/milestones/${milestone?.id}`;
+  const chipStages = [...new Set([...QUICK_STAGE_CHIPS, ...(suggested.data ?? [])])].slice(0, 8);
+  const fillStage = (value: string) => {
+    const stageInput = element.current?.elements.namedItem('stage');
+    if (stageInput instanceof HTMLInputElement) {
+      stageInput.value = value;
+      stageInput.focus();
+    }
+  };
   return (
     <>
       <form
         ref={element}
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
+        {!milestone && chipStages.length > 0 && (
+          <div className={boardStyles.chipBar} role="group" aria-label="Chọn nhanh công đoạn">
+            {chipStages.map((stage) => (
+              <button
+                key={stage}
+                type="button"
+                className={boardStyles.chipBtn}
+                disabled={write.isPending}
+                onClick={() => fillStage(stage)}
+              >
+                {stage}
+              </button>
+            ))}
+          </div>
+        )}
         <div className={styles.grid}>
           <Control
             {...input}
@@ -579,6 +685,7 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
               <WorkspaceFileInput
                 {...input}
                 label="Ảnh công đoạn"
+                cameraCapture
                 required
                 hint="Chọn 1–10 ảnh JPEG, PNG hoặc WebP, tối đa 8 MB mỗi ảnh."
               />
