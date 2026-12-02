@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
+import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { InkIllustration, PaperTexture, type InkName } from '../../components/ornament';
 import {
   ActionLink,
   Button,
@@ -35,6 +37,80 @@ const PAYMENT_LABELS = {
   vnpay: 'VNPay',
   momo: 'MoMo',
 } as const;
+
+const TOUR_STEPS: Record<
+  TourExperienceDetail['type'],
+  { title: string; detail: string; ink: InkName }[]
+> = {
+  photo_pass: [
+    {
+      title: 'Check-in đầu ngõ vườn',
+      detail: 'Quét mã QR xác nhận giờ vào luống và nghe hướng dẫn lối đi giữ cành hoa.',
+      ink: 'greenhouse',
+    },
+    {
+      title: 'Dạo và chụp ảnh theo mùa',
+      detail: 'Tác nghiệp dọc các luống hoa đang độ rộ hoặc dưới giàn đèn vàng.',
+      ink: 'lamp-post',
+    },
+    {
+      title: 'Chọn cành hoa tươi (nếu có)',
+      detail: 'Trao đổi trực tiếp với chủ vườn khi muốn cắt thêm hoa mang về.',
+      ink: 'chrysanthemum-8',
+    },
+  ],
+  self_cut: [
+    {
+      title: 'Nhận kéo và giỏ tại sân vườn',
+      detail: 'Nhà vườn hướng dẫn cách nhận biết độ nở chuẩn để giữ hoa tươi lâu.',
+      ink: 'shears',
+    },
+    {
+      title: 'Tự tay cắt hoa ngoài luống',
+      detail: 'Chọn cành đạt cỡ, cắt gọn đúng đốt thân theo chỉ dẫn của người trồng.',
+      ink: 'chrysanthemum-8',
+    },
+    {
+      title: 'Bó giấy kraft mang về',
+      detail: 'Bọc ẩm chân cành bằng giấy kraft tại bàn soạn của vườn.',
+      ink: 'kraft-bunch',
+    },
+  ],
+  workshop: [
+    {
+      title: 'Chọn hoa theo sắc mùa',
+      detail: 'Làm quen các giống hoa đang cắt trong ngày và cách xử lý gốc.',
+      ink: 'seedling-tray',
+    },
+    {
+      title: 'Thực hành phối và bó giấy kraft',
+      detail: 'Người trồng hướng dẫn tỉa lá, căn dáng bó tròn và gói giấy giữ ẩm.',
+      ink: 'kraft-bunch',
+    },
+    {
+      title: 'Hoàn thiện bó hoa kèm tem vườn',
+      detail: 'Mang thành phẩm về kèm ghi chú chăm hoa tại nhà.',
+      ink: 'chrysanthemum-8',
+    },
+  ],
+  group_tour: [
+    {
+      title: 'Đón đoàn & nghe chuyện nghề',
+      detail: 'Chủ vườn giới thiệu lịch mùa vụ và kỹ thuật thắp đèn giữ nụ tại Tây Tựu.',
+      ink: 'lamp-post',
+    },
+    {
+      title: 'Tham quan khu nhà lưới & luống hoa',
+      detail: 'Quan sát trực tiếp các công đoạn tưới tiêu, tỉa nụ và ghi nhật ký lô.',
+      ink: 'greenhouse',
+    },
+    {
+      title: 'Giao lưu & chụp ảnh kỷ niệm',
+      detail: 'Mua hoa tại gốc hoặc đặt lịch gửi hàng về theo nhu cầu của đoàn.',
+      ink: 'carry-pole',
+    },
+  ],
+};
 
 function calculatePreview(
   unitPriceStr: string,
@@ -95,7 +171,24 @@ export function TourExperiencePage() {
   return (
     <div className={styles.page}>
       <title>{`${exp.title} · vBloom`}</title>
-      <header className={styles.panel}>
+      <header className={styles.heroPanel}>
+        <div className={styles.heroBanner}>
+          {exp.photos[0] ? (
+            <Photo
+              media={exp.photos[0]}
+              alt={exp.title}
+              large
+              eager
+              ratio="16/9"
+              sizes="(max-width: 767px) 92vw, 1100px"
+            />
+          ) : (
+            <BrandImage
+              name={hasBrandImage('page-experience') ? 'page-experience' : 'dusk-path'}
+              alt={`${exp.title} tại ${exp.farmName} (Ảnh minh họa AI)`}
+            />
+          )}
+        </div>
         <p className={styles.metaMuted}>
           <Link to={`/nha-vuon/${exp.farmSlug}`}>{exp.farmName}</Link> · {exp.farmAddress}
         </p>
@@ -105,11 +198,11 @@ export function TourExperiencePage() {
           {exp.freeCancelHours} giờ
         </p>
         <p>{exp.description}</p>
-        {exp.photos.length > 0 && (
+        {exp.photos.length > 1 && (
           <div className={styles.gallery}>
-            {exp.photos.map((photo, idx) => (
+            {exp.photos.slice(1).map((photo, idx) => (
               <a key={photo.id} href={photo.large} target="_blank" rel="noreferrer">
-                <Photo media={photo} alt={`${exp.title} ảnh ${idx + 1}`} large />
+                <Photo media={photo} alt={`${exp.title} ảnh ${idx + 2}`} large />
               </a>
             ))}
           </div>
@@ -117,45 +210,78 @@ export function TourExperiencePage() {
       </header>
 
       <div className={styles.layout}>
-        <section className={styles.panel} aria-labelledby="slots-heading">
-          <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
-          {!slots.length ? (
-            <Empty title="Chưa có khung giờ mở đặt">
-              Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
-            </Empty>
-          ) : (
-            <ul className={styles.slotList}>
-              {slots.map((slot) => (
-                <li key={slot.id}>
-                  <label className={styles.slotOption}>
-                    <span className={styles.slotMeta}>
-                      <input
-                        type="radio"
-                        name="slotId"
-                        value={slot.id}
-                        checked={activeSlot?.id === slot.id}
-                        disabled={slot.spotsLeft <= 0}
-                        onChange={() => setSelectedSlotId(slot.id)}
-                      />
-                      <span>
-                        <strong>
-                          {date(slot.visitDate)} · {slot.startTime}–{slot.endTime}
-                        </strong>
-                        <br />
-                        <small className={styles.metaMuted}>
-                          Còn {slot.spotsLeft}/{slot.maxGuests} chỗ
-                        </small>
-                      </span>
-                    </span>
-                    <span>{vnd(slot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách</span>
-                  </label>
+        <div className={styles.mainCol}>
+          <PaperTexture variant="giay-do" as="section" className={styles.stepsPanel}>
+            <h2>Bạn sẽ làm gì</h2>
+            <ol className={styles.stepGuide}>
+              {TOUR_STEPS[exp.type].map((step) => (
+                <li key={step.title} className={styles.stepGuideItem}>
+                  <InkIllustration name={step.ink} size={52} className={styles.stepInk} />
+                  <div>
+                    <strong>{step.title}</strong>
+                    <p>{step.detail}</p>
+                  </div>
                 </li>
               ))}
-            </ul>
-          )}
-        </section>
+            </ol>
+          </PaperTexture>
 
-        <section className={styles.panel} aria-labelledby="booking-heading">
+          <section className={styles.panel} aria-labelledby="slots-heading">
+            <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
+            {!slots.length ? (
+              <Empty title="Chưa có khung giờ mở đặt">
+                Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
+              </Empty>
+            ) : (
+              <ul className={styles.slotList}>
+                {slots.map((slot) => (
+                  <li key={slot.id}>
+                    <label className={styles.slotOption}>
+                      <span className={styles.slotMeta}>
+                        <input
+                          type="radio"
+                          name="slotId"
+                          value={slot.id}
+                          checked={activeSlot?.id === slot.id}
+                          disabled={slot.spotsLeft <= 0}
+                          onChange={() => setSelectedSlotId(slot.id)}
+                        />
+                        <span>
+                          <strong>
+                            {date(slot.visitDate)} · {slot.startTime}–{slot.endTime}
+                          </strong>
+                          <br />
+                          <small className={styles.metaMuted}>
+                            Còn {slot.spotsLeft}/{slot.maxGuests} chỗ
+                          </small>
+                        </span>
+                      </span>
+                      <span>{vnd(slot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách</span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className={styles.panel} aria-label="Thông tin vườn tổ chức">
+            <h2>Vườn tổ chức: {exp.farmName}</h2>
+            <p className={styles.metaMuted}>{exp.farmAddress}</p>
+            <div className={styles.ticketLinks}>
+              <ActionLink to={`/nha-vuon/${exp.farmSlug}`} tone="secondary">
+                Xem hồ sơ nhà vườn
+              </ActionLink>
+              <ActionLink to={`/ban-do?vuon=${exp.farmSlug}`} tone="quiet">
+                Xem vị trí trên bản đồ
+              </ActionLink>
+            </div>
+          </section>
+        </div>
+
+        <section
+          className={`${styles.panel} ${styles.stickyBooking}`}
+          aria-labelledby="booking-heading"
+        >
           <h2 id="booking-heading">Đặt vé tham quan</h2>
           <p className={styles.metaMuted}>
             Giá cơ bản: {vnd(exp.pricePerGuestVnd)}/khách

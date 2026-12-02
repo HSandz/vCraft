@@ -1,3 +1,4 @@
+import { apiFetch } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export type TourType = 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
@@ -58,6 +59,40 @@ export interface TourExperienceDetail extends TourExperienceSummary {
   photos: Media[];
   slots: TourSlot[];
 }
+
+export interface TourSlotSummary {
+  id: string;
+  visitDate: string;
+  startTime: string;
+  endTime: string;
+  maxGuests: number;
+  bookedGuests: number;
+  spotsLeft: number;
+  effectivePriceVnd: string;
+}
+
+export interface PublicTourExperience {
+  id: string;
+  slug: string;
+  title: string;
+  type: TourType;
+  description: string;
+  durationMinutes: number;
+  pricePerGuestVnd: string;
+  groupDiscountMinGuests: number | null;
+  groupDiscountBps: number;
+  freeCancelHours: number;
+  farmName: string;
+  farmSlug: string;
+  farmAddress: string;
+  upcomingSlots: number;
+  photos: Media[];
+  nextSlot: TourSlotSummary | null;
+  slots: TourSlotSummary[];
+}
+
+export const listTourExperiences = (signal?: AbortSignal) =>
+  apiFetch<{ items: PublicTourExperience[] }>('/api/tour-experiences', { signal });
 
 export interface TourBookingSummary {
   id: string;
