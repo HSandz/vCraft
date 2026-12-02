@@ -1,0 +1,162 @@
+.canvas {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 460px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--paper-warm-line);
+  overflow: hidden;
+  padding: 20px;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+}
+
+.topRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.cartouche {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  background: rgb(255 255 255 / 0.88);
+  border: 1px solid var(--paper-warm-line);
+  color: var(--night);
+}
+
+.cartouche strong {
+  display: block;
+  font-family: 'Fraunces', serif;
+  font-size: 16px;
+}
+
+.cartouche span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.compass {
+  color: var(--night);
+  opacity: 0.85;
+}
+
+.stage {
+  position: relative;
+  min-height: 320px;
+  border-radius: var(--radius-card);
+  border: 1px dashed var(--paper-warm-line);
+  background: rgb(255 255 255 / 0.35);
+}
+
+.sketchDecor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: var(--night);
+  opacity: 0.28;
+}
+
+.decorTopLeft {
+  position: absolute;
+  top: 10%;
+  left: 10%;
+}
+
+.decorBottomRight {
+  position: absolute;
+  right: 10%;
+  bottom: 12%;
+}
+
+.decorCenter {
+  position: absolute;
+  top: 42%;
+  left: 44%;
+}
+
+.riverBand {
+  position: absolute;
+  inset: auto 0 18% 0;
+  height: 22px;
+  background: linear-gradient(90deg, transparent, rgb(57 40 90 / 0.08), transparent);
+  transform: rotate(-6deg);
+  pointer-events: none;
+}
+
+.pinBtn {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--paper-warm-line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgb(34 26 56 / 0.12);
+  cursor: pointer;
+}
+
+.pinBtn[aria-pressed='true'] {
+  border-color: var(--night);
+  background: var(--night);
+  color: var(--paper);
+}
+
+.pinDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pinOpen {
+  background: var(--leaf);
+  box-shadow: 0 0 0 4px var(--lamp-glow);
+}
+
+.pinClosed {
+  background: var(--muted);
+}
+
+.pinPaused {
+  background: var(--paused);
+}
+
+.pinNone {
+  background: var(--line);
+}
+
+.landmarkTag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 9px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--night);
+  background: var(--dusk);
+  color: var(--lamp);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.footnote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
