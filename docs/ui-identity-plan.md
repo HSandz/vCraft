@@ -317,7 +317,7 @@ generous white margin, simple enough to trace into a vector drawing.
 
 ### 7.4 Danh mục ảnh
 
-Khổ: `3:2` = `1536x1024`, `2:3` = `1024x1536`, `1:1` = `1024x1024`. `<key>` là khóa loại hoa trong `CATEGORIES` (11 loại). Bộ `brand` đóng gói cùng web, bộ `seed` nạp vào CSDL làm dữ liệu demo, bộ `ink` chỉ là bản nháp để vector hóa.
+Khổ: `3:2` = `1536x1024`, `2:3` = `1024x1536`, `1:1` = `1024x1024`. `<key>` là khóa loại hoa trong `CATEGORIES` (11 loại). Bộ `brand` đóng gói cùng web, bộ `seed` nạp vào CSDL làm dữ liệu demo, bộ `ink` chỉ là bản nháp để vector hóa. *(Ghi chú Việc 2 — 02/12/2026: không phát sinh thêm ảnh AI ngoài bảng dưới; toàn bộ ID 1B của các khối công khai đã nối sẵn qua `hasBrandImage()`/`hasInkIllustration()` và tự động kích hoạt khi gộp nhánh 1B.)*
 
 | Bộ | ID | Số | Khổ | Preset | Nội dung | Dùng ở |
 | --- | --- | --: | --- | --- | --- | --- |
@@ -398,6 +398,8 @@ Thứ tự:
   - Người dùng đã duyệt tờ liên hệ cuối.
 
 ### Việc 2: Trải nghiệm công khai (làng hoa cho khách)
+
+> **Tiến độ (02/12/2026):** Đã hoàn thành toàn bộ phạm vi mục 5 trên nhánh `ui/identity-2-public`: header/footer TK-12 kèm route `/lang-hoa` (có nguồn `[1]..[8]`, TK-13) và `/trai-nghiem`; trang chủ 12 khối + `ProductQuickView` + mở rộng trường chỉ đọc `GET /api/home`; bản đồ toàn khung nhìn CARTO Voyager (`https://*.basemaps.cartocdn.com` trong Helmet CSP), gom cụm `zoom <= 13`, ngăn chi tiết + phím `Escape` và **Bản đồ minh họa** (TK-11); bố cục chia đôi trang xác thực + `InkIllustration` cho 404/rỗng/lỗi; danh mục, sản phẩm, nhà vườn (đã sửa lỗi dính chữ giờ đón khách), thanh giai đoạn 5 chặng ở trang lô và Tin làng. Kiểm tra tự động, `ui:report` 1.440/390 px, tải tile CARTO trực tiếp trên Chromium có giao diện (`xvfb-run`), bàn phím và `prefers-reduced-motion` đều đạt; chờ gộp bộ ảnh 1B để thay ảnh fallback sang bộ `brand-*/ink-*` đầy đủ.
 
 - **Phạm vi:** toàn bộ [mục 5](#5-trang-công-khai).
   - Header, footer, trang chủ theo mạch “Một ngày ở Tây Tựu”.

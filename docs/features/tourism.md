@@ -24,9 +24,10 @@
 
 ## Frontend
 
-- `apps/web/src/features/tourism/pages.tsx`: `TourExperiencePage`, `TourBookingsPage`, `TourBookingDetailPage` (hiện QR, thanh toán/mô phỏng thanh toán, hủy miễn phí, form đánh giá sau tham quan).
+- `apps/web/src/features/tourism/list-page.tsx` ([list.module.css](../../apps/web/src/features/tourism/list.module.css)): trang công khai `/trai-nghiem` (đặt trong menu chính TK-12) với hero `BrandImage` (`page-experience`), bộ lọc theo loại trải nghiệm, ngày tham quan, thời lượng, mức giá/người và số chỗ tối thiểu, cùng chế độ chuyển đổi **Danh sách vé** (dùng thành phần `Ticket` với ảnh `aspect-ratio: 4/5` phủ kín khung, không truyền `ratio="3/2"` ghi đè chiều cao) và **Lịch tuần** nhóm 7 ngày tiếp theo có khung giờ mở.
+- `apps/web/src/features/tourism/pages.tsx`: `TourExperiencePage` (`/trai-nghiem/:id`, bổ sung mục **"Bạn sẽ làm gì"** kèm minh họa và cột đặt vé dính cạnh danh sách khung giờ), `TourBookingsPage` (`/ve-tham-quan`), `TourBookingDetailPage` (`/ve-tham-quan/:code`, hiện QR, thanh toán/mô phỏng thanh toán, hủy miễn phí, form đánh giá sau tham quan).
 - `apps/web/src/features/tourism/manage.tsx`: `FarmTourismPage` (form tạo trải nghiệm, mở suất mới, bảng vé, công cụ soát QR qua camera + nhập mã thủ công).
-- Tích hợp CTA đặt lịch vào `apps/web/src/features/village-map/page.tsx`, `apps/web/src/features/artisans/pages.tsx` và lịch vé sắp tới trên `/khach-hang` (`apps/web/src/features/retail/pages.tsx`).
+- Tích hợp CTA đặt lịch vào `apps/web/src/features/village-map/page.tsx`, `apps/web/src/features/artisans/pages.tsx`, trang chủ `/`, `/lang-hoa` và lịch vé sắp tới trên `/khach-hang` (`apps/web/src/features/retail/pages.tsx`).
 
 ### Vé tham quan
 
@@ -36,7 +37,7 @@
 
 ### API và quyền
 
-- `GET /api/tour-experiences` và `GET /api/tour-experiences/:id` (`@Public()`): danh sách và chi tiết trải nghiệm đang mở kèm ảnh công khai và suất còn chỗ.
+- `GET /api/tour-experiences` và `GET /api/tour-experiences/:id` (`@Public()`): danh sách và chi tiết trải nghiệm đang mở kèm ảnh công khai và danh sách suất còn chỗ (`nextSlot` và mảng `slots` phục vụ lọc và lịch tuần ở `/trai-nghiem`; giữ tương thích trường hiện có trong `apps/api/src/modules/tourism/tourism.service.ts` và `docs/openapi.json`).
 - `GET /api/my/tour-experiences` (`artisan`, `artisan_staff`): quản lý trải nghiệm, suất và danh sách vé của nhà vườn.
 - `POST /api/my/tour-experiences`, `PUT /api/my/tour-experiences/:id`, `POST /api/my/tour-experiences/:id/slots`, `PUT /api/my/tour-slots/:slotId` (`artisan`): quản lý lịch tham quan theo chủ sở hữu.
 - `POST /api/tour-slots/:slotId/bookings` (`buyer`, `@Idempotent(true)`): giữ chỗ có khóa bi quan và thanh toán.
