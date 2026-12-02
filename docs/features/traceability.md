@@ -159,3 +159,8 @@ Tìm lô theo tên hoặc mã ở danh sách quản lý dùng hàm PostgreSQL ch
 
 
 Lô có tồn khả dụng và sản phẩm có biến thể bán lẻ cùng đơn vị hiển thị **Đặt mua từ lứa hoa này**. API giỏ kiểm tra lô thuộc sản phẩm và giữ số lượng trên lô trong giao dịch thanh toán. [Luồng mua lẻ](retail.md)
+
+## Bảng 6 giai đoạn và ghi mốc ưu tiên điện thoại (Việc 3)
+
+- **Chế độ bảng 6 giai đoạn ([stage-board.ts](../../apps/web/src/features/traceability/stage-board.ts), [stage-board.module.css](../../apps/web/src/features/traceability/stage-board.module.css), [manage.tsx](../../apps/web/src/features/traceability/manage.tsx)):** Trên `/quan-ly/lo`, nhà vườn và nhân viên có thể chuyển giữa danh sách chuẩn và bảng 6 giai đoạn sinh trưởng kèm ảnh mốc gần nhất. Dữ liệu bổ sung chỉ đọc từ `batchSummaries` trong [traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts) trả `expectedHarvestOn`, `latestStage`, `latestMilestoneOn` và `latestPhoto` trên `/api/my/batches`; logic gom nhóm được kiểm chứng qua [stage-board.test.ts](../../apps/web/src/features/traceability/stage-board.test.ts).
+- **Form ghi mốc tối ưu thao tác di động ([file-input.tsx](../../apps/web/src/features/workspace/file-input.tsx), [manage.tsx](../../apps/web/src/features/traceability/manage.tsx)):** Hỗ trợ chọn nhanh giai đoạn theo chip trên màn hình hẹp và bật `cameraCapture` (`capture="environment"`) ở ô tải ảnh mốc để chụp ảnh trực tiếp tại luống hoa. Kiểm E2E tại [artisan-workspace.spec.ts](../../tests/e2e/artisan-workspace.spec.ts).
