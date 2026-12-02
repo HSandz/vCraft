@@ -35,6 +35,8 @@ const routes = [
     entry: 'src/features/artisans/pages.tsx',
   },
   { pattern: '^/ban-do/?$', file: 'ban-do.html', entry: 'src/features/village-map/page.tsx' },
+  { pattern: '^/lang-hoa/?$', file: 'lang-hoa.html', entry: 'src/features/village/village-page.tsx' },
+  { pattern: '^/trai-nghiem/?$', file: 'trai-nghiem.html', entry: 'src/features/tourism/list-page.tsx' },
 ];
 
 /** Gom chunk JS và CSS của một điểm vào, đi theo `imports` nhưng bỏ gói chính (đã nạp bằng thẻ script). */

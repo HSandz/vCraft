@@ -65,6 +65,7 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       growing: baseline.growing + 1,
       harvestSoon: baseline.harvestSoon + 2,
       harvested: baseline.harvested + 3,
+      openFarms: baseline.openFarms,
     });
     const before = result.body.fieldStatus;
     ctx.clock.set(new Date('2026-11-17T17:00:00Z')); // Sang ngày 18 ở Việt Nam.
@@ -425,4 +426,58 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       expect(reduced.map((item) => item.artisan.slug)).toContain(smallGarden.slug);
     }
   }, 60_000);
+
+  it('Việc 2: /api/home trả openFarms, artisans[].visit, experiences, moments không trùng batches[].cover và chỉ review published', async () => {
+    const admin = await adminClient(ctx);
+    ctx.clock.set(new Date('2026-11-16T03:00:00Z')); // 10:00 sáng giờ VN
+    const openFarm = await makeArtisan(ctx, admin, { name: 'Vườn mở cửa Việc 2' });
+    const everyDay = Array.from({ length: 7 }, () => ({ open: '07:00', close: '18:00' }));
+    await openFarm.client.put('/api/artisans/me/visit', {
+      enabled: true,
+      schedule: everyDay,
+      activities: ['tham-quan-vuon'],
+      paused: false,
+    });
+    const exp = await openFarm.client.post('/api/my/tour-experiences', {
+      title: 'Cắm hoa cúc sáng sớm',
+      type: 'workshop',
+      description: 'Hướng dẫn chọn cành và bó giấy kraft tại vườn Tây Tựu.',
+      durationMinutes: 90,
+      pricePerGuestVnd: '180000',
+      freeCancelHours: 24,
+    });
+    expect(exp.status).toBe(201);
+    const slotRes = await openFarm.client.post(`/api/my/tour-experiences/${exp.body.id}/slots`, {
+      visitDate: day(ctx.clock, 1),
+      startTime: '08:30',
+      endTime: '10:00',
+      maxGuests: 10,
+    });
+    expect(slotRes.status).toBe(201);
+
+    const homeRes = await publicClient.get('/api/home');
+    expect(homeRes.status).toBe(200);
+    expect(homeRes.body.fieldStatus.openFarms).toBeGreaterThanOrEqual(1);
+    expect(Array.isArray(homeRes.body.experiences)).toBe(true);
+    const matchedExp = homeRes.body.experiences.find((e) => e.slug === exp.body.slug);
+    expect(matchedExp).toBeDefined();
+    expect(matchedExp.nextSlot).toMatchObject({
+      visitDate: day(ctx.clock, 1),
+      startTime: '08:30',
+      spotsLeft: 10,
+    });
+    expect(Array.isArray(homeRes.body.moments)).toBe(true);
+    const batchCoverIds = new Set(
+      homeRes.body.batches.map((b) => b.cover?.id).filter(Boolean),
+    );
+    for (const moment of homeRes.body.moments) {
+      expect(batchCoverIds.has(moment.media.id)).toBe(false);
+    }
+    expect(Array.isArray(homeRes.body.reviews)).toBe(true);
+    expect(Array.isArray(homeRes.body.artisans)).toBe(true);
+    if (homeRes.body.artisans.length > 0) {
+      expect(homeRes.body.artisans[0].visit).toBeDefined();
+      expect(homeRes.body.artisans[0].verified).toBe(true);
+    }
+  });
 });

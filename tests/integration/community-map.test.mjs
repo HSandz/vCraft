@@ -209,6 +209,8 @@ describe('Tin cộng đồng, bản đồ làng hoa và thông báo', () => {
     const open = (await pins()).find((p) => p.slug === artisan.slug);
     expect(open.visit).toMatchObject({ state: 'open', label: 'Đang mở cửa đón khách' });
     expect(open.activities).toEqual(['chup-anh', 'tham-quan-vuon']);
+    expect(open.cover).not.toBeUndefined();
+    expect(open.phone).toBe('0912345678');
     ctx.clock.set(at);
     await artisan.client.put(
       '/api/artisans/me/visit',

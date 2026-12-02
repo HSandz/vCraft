@@ -228,6 +228,13 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     const mapRes = await new Client(ctx.url).get('/api/map/artisans');
     const pin = mapRes.body.items.find((f) => f.slug === farm.slug);
     expect(pin.experiences.length).toBeGreaterThanOrEqual(1);
+    const tourList = await new Client(ctx.url).get('/api/tour-experiences');
+    expect(tourList.status).toBe(200);
+    const listedTour = tourList.body.items.find((e) => e.id === expId);
+    expect(listedTour).toBeDefined();
+    expect(listedTour.nextSlot).toBeDefined();
+    expect(Array.isArray(listedTour.slots)).toBe(true);
+    expect(listedTour.slots.length).toBeGreaterThanOrEqual(1);
 
     // Check-in tại cổng + chặn check-in lần 2
     const checkIn1 = await write(farm.client, `/api/tour-bookings/${booking.code}/check-in`, {});
