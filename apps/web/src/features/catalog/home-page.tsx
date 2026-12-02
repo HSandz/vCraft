@@ -420,7 +420,9 @@ function HomeContent({ home }: { home: Home }) {
           <Link to="/tin-tuc">Đọc tất cả tin</Link>
         </div>
         <HomeNews />
-        <HomePriceSnapshot />
+        <div className={styles.priceSnapshotWrap}>
+          <HomePriceSnapshot />
+        </div>
       </section>
 
       <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />

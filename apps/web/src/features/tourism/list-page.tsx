@@ -268,8 +268,7 @@ export function TourListPage() {
                       <Photo
                         media={exp.photos[0]}
                         alt={exp.title}
-                        ratio="3/2"
-                        sizes="(max-width: 767px) 92vw, 240px"
+                        sizes="(max-width: 767px) 92vw, 120px"
                       />
                     </div>
                   }
