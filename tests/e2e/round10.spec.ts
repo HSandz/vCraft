@@ -121,7 +121,7 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     await expect(alert).toBeFocused();
     await expect(alert.getByRole('link', { name: 'Quên mật khẩu?' })).toBeVisible();
 
-    // Các route auth còn lại đều hiển thị Đăng nhập ở góc phải header + footer tối giản; trang quên/đặt lại dùng thẻ hẹp
+    // Các route auth còn lại đều hiển thị Đăng nhập ở góc phải header + footer tối giản + bố cục chia đôi (§5.7)
     await page.goto('/dang-ky');
     await expect(page.locator('main aside img')).toHaveCount(1);
     if (isDesktop) {
@@ -157,7 +157,7 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     await noHorizontalOverflow(page);
 
     await page.goto('/quen-mat-khau');
-    await expect(page.locator('main aside')).toHaveCount(0);
+    await expect(page.locator('main aside img')).toHaveCount(1);
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
     const forgotFooterBox = await page.locator('footer').boundingBox();
     expect(forgotFooterBox!.y + forgotFooterBox!.height).toBeGreaterThanOrEqual(
@@ -171,7 +171,7 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     await noHorizontalOverflow(page);
 
     await page.goto('/dat-lai-mat-khau?token=khong-hop-le');
-    await expect(page.locator('main aside')).toHaveCount(0);
+    await expect(page.locator('main aside img')).toHaveCount(1);
 
     expect(errors).toEqual([]);
   });
