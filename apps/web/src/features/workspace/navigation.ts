@@ -1,6 +1,6 @@
 import { matchPath } from 'react-router';
 import type { IconName } from '../../components/icons';
-import type { User } from '../auth/api';
+import { roleHome, type User } from '../auth/api';
 
 export interface WorkspaceLink {
   to: string;
@@ -207,4 +207,45 @@ export function currentLink(groups: WorkspaceNavGroup[], pathname: string) {
     .flatMap((group) => group.items)
     .filter((item) => matchPath({ path: item.to, end: Boolean(item.end) }, pathname))
     .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+export interface BreadcrumbItem {
+  label: string;
+  to?: string;
+}
+
+/** Tạo danh sách breadcrumb chuẩn hóa cho thanh trên khu làm việc. */
+export function workspaceBreadcrumbs(
+  user: User | null | undefined,
+  pathname: string,
+  currentTitle: string,
+): BreadcrumbItem[] {
+  const cleanTitle = currentTitle.replace(/^Minh họa ·\s*/, '');
+  if (!user) return [{ label: cleanTitle }];
+  const homePath = roleHome(user);
+  const groups = roleLinkGroups(user);
+  const homeItem = groups.flatMap((g) => g.items).find((item) => item.to === homePath);
+  const matched = currentLink(groups, pathname);
+
+  const crumbs: BreadcrumbItem[] = [
+    {
+      label: homeItem?.label ?? 'Không gian làm việc',
+      to: pathname === homePath ? undefined : homePath,
+    },
+  ];
+
+  if (matched && matched.to !== homePath) {
+    const isExact = Boolean(matchPath({ path: matched.to, end: true }, pathname));
+    crumbs.push({
+      label: matched.label,
+      to: isExact ? undefined : matched.to,
+    });
+    if (!isExact && cleanTitle !== matched.label) {
+      crumbs.push({ label: cleanTitle });
+    }
+  } else if (pathname !== homePath && cleanTitle !== crumbs[0]?.label) {
+    crumbs.push({ label: cleanTitle });
+  }
+
+  return crumbs;
 }

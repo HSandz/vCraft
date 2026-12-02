@@ -34,11 +34,13 @@ export function EvidenceField({
   label,
   required = false,
   max = 1,
+  cameraCapture = false,
 }: {
   name: string;
   label: string;
   required?: boolean;
   max?: number;
+  cameraCapture?: boolean;
 }) {
   const id = useId();
   return (
@@ -52,6 +54,7 @@ export function EvidenceField({
         name={name}
         accept="image/jpeg,image/png,image/webp"
         multiple={max > 1}
+        cameraCapture={cameraCapture}
         required={required}
         aria-describedby={id + '-hint'}
       />

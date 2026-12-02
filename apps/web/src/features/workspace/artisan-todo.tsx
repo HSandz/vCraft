@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { Icon } from '../../components/icons';
+import { Sparkline } from '../../components/sparkline';
 import { ListRow, StatusPill } from '../../components/ui';
 import { date, dateTime, unitName } from '../../lib/format';
 import { useSession } from '../auth/api';
@@ -29,21 +30,25 @@ export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
                 <Icon name={tile.icon} />
               </span>
             </div>
-            <strong className={tile.value ? styles.tileValue : styles.tileCount}>
-              {tile.error ? (
-                <>
-                  <span aria-hidden="true">–</span>
-                  <span className={styles.srOnly}>Không tải được</span>
-                </>
-              ) : tile.value ? (
-                tile.value
-              ) : tile.count === null ? (
-                <span aria-hidden="true">—</span>
-              ) : (
-                tile.count.toLocaleString('vi-VN')
-              )}
-            </strong>
+            <div className={styles.tileValueRow}>
+              <strong className={tile.value ? styles.tileValue : styles.tileCount}>
+                {tile.error ? (
+                  <>
+                    <span aria-hidden="true">–</span>
+                    <span className={styles.srOnly}>Không tải được</span>
+                  </>
+                ) : tile.value ? (
+                  tile.value
+                ) : tile.count === null ? (
+                  <span aria-hidden="true">—</span>
+                ) : (
+                  tile.count.toLocaleString('vi-VN')
+                )}
+              </strong>
+              {tile.delta && <span className={styles.tileDelta}>{tile.delta.text}</span>}
+            </div>
             {tile.hint && <span className={styles.tileHint}>{tile.hint}</span>}
+            {tile.sparkline && !tile.error && <Sparkline values={tile.sparkline} />}
           </>
         );
         const className = `${styles.tile} ${toneClass}`.trim();
