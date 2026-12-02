@@ -265,11 +265,14 @@ export function ArtisanOverview() {
                         }
                       />
                       <span className={styles.meta}>{batch.milestoneCount} mốc</span>
+                      <Link
+                        to={`/quan-ly/lo/${batch.id}#ghi-moc`}
+                        className={styles.activeBatchCta}
+                      >
+                        Ghi mốc
+                      </Link>
                     </div>
                   </div>
-                  <Link to={`/quan-ly/lo/${batch.id}#ghi-moc`} className={styles.activeBatchCta}>
-                    Ghi mốc
-                  </Link>
                 </li>
               ))}
             </ul>

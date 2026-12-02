@@ -61,7 +61,7 @@ export function DataTable<T>({
       </EmptyState>
     );
   return (
-    <div className={styles.wrapper} tabIndex={0} role="region" aria-label={label}>
+    <div className={styles.wrapper} role="region" aria-label={label}>
       <table className={styles.table} role="table" aria-label={label}>
         <thead role="rowgroup">
           <tr role="row">
