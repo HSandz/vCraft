@@ -520,7 +520,7 @@ export function PrivacyPanel() {
         <Button type="button" tone="secondary" onClick={() => void downloadExport()}>
           Tải dữ liệu cá nhân (JSON)
         </Button>
-        <Button type="button" tone="danger" onClick={() => setConfirmOpen(true)}>
+        <Button type="button" tone="dangerQuiet" onClick={() => setConfirmOpen(true)}>
           Yêu cầu ẩn danh tài khoản
         </Button>
       </div>

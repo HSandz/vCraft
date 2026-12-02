@@ -182,11 +182,14 @@ export class ShipmentsService {
         farmName: string;
         orderCode: string;
         deliveryAddress: string | null;
+        contactName: string | null;
+        contactPhone: string | null;
       })[]
     >(
       `SELECT s.id, s."allocationId", s.mode, s."timeSlot", s."shipperId", s."manifestCode",
          s."plannedQty", s."deliveredQty", s."recipientName", s."otpVerifiedAt", s."podNotes", s."deliveredAt",
-         s."replacementDisputeId", s.status, s."deliveryOtpSecret", o.id AS "orderId", p.name AS "farmName", q.code AS "orderCode", q."deliveryAddress"
+         s."replacementDisputeId", s.status, s."deliveryOtpSecret", o.id AS "orderId", p.name AS "farmName", q.code AS "orderCode", q."deliveryAddress",
+         q."contactName", q."contactPhone"
        FROM shipments s JOIN allocations a ON a.id = s."allocationId"
        JOIN orders o ON o.id = a."orderId" JOIN quotation_requests q ON q.id = o."requestId"
        JOIN artisan_profiles p ON p.id = a."artisanId"
@@ -198,7 +201,14 @@ export class ShipmentsService {
       POD_OWNER,
       rows.map((row) => row.id),
     );
-    return rows.map((row) => this.view(row, user.role === 'buyer', photos.get(row.id) ?? []));
+    return rows.map((row) => ({
+      ...this.view(row, user.role === 'buyer', photos.get(row.id) ?? []),
+      ...(user.role === 'shipper' &&
+      row.shipperId === user.id &&
+      ['planned', 'in_transit'].includes(row.status)
+        ? { contactName: row.contactName, contactPhone: row.contactPhone }
+        : {}),
+    }));
   }
 
   async pack(user: AuthUser, allocationId: string) {

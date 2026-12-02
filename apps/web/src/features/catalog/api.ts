@@ -155,6 +155,3 @@ export const updateProductVariant = (productId: string, variantId: string, body:
     method: 'PUT',
     body: JSON.stringify(body),
   });
-
-export const deleteProductVariant = (productId: string, variantId: string) =>
-  apiFetch<void>(`/api/my/products/${productId}/variants/${variantId}`, { method: 'DELETE' });

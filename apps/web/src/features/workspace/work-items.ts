@@ -5,6 +5,7 @@ import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import type { User } from '../auth/api';
 import { useNotifications, type NotificationPage } from '../notifications/api';
+import { buildBuyerDashboardTiles, type BuyerDashboardData } from './buyer-work';
 import { formatOverdue, formatWaitTime } from './wait-time';
 
 export interface ArtisanWork {
@@ -108,7 +109,11 @@ export interface OverviewTile {
   label: string;
   count: number | null;
   error?: boolean;
-  to: string;
+  /** Không có thì thẻ chỉ là số liệu, không dẫn đi đâu. Bắt đầu bằng `#` là mốc trong trang. */
+  to?: string;
+  /** Giá trị đã định dạng (ví dụ tiền), thay cho `count`. */
+  value?: string;
+  hint?: string;
   icon: IconName;
   tone?: 'danger' | 'accent';
 }
@@ -355,7 +360,7 @@ export function buildBuyerOverview(sources: {
         count: turn.count,
         error: turn.error,
         to: '/yeu-cau-bao-gia?den-luot=1',
-        icon: 'bell',
+        icon: 'fileText',
         tone: 'accent',
       },
       {
@@ -370,7 +375,7 @@ export function buildBuyerOverview(sources: {
         count: late.count,
         error: late.error,
         to: '/don-hang?tre-han=1',
-        icon: 'flag',
+        icon: 'clock',
         tone: 'danger',
       },
     ],
@@ -397,14 +402,14 @@ export function buildArtisanOverviewTiles(
       count: !isError && data ? data.allocations.total : null,
       error: isError,
       to: '/quan-ly/phan-viec',
-      icon: 'package',
+      icon: 'truck',
     },
     {
       label: 'Đề nghị chờ',
       count: !isError && data ? data.reallocations.total : null,
       error: isError,
       to: '/quan-ly/phan-viec#de-nghi',
-      icon: 'bell',
+      icon: 'split',
       tone: 'accent',
     },
     {
@@ -451,7 +456,7 @@ export function buildAdminOverview(
       count: coord.count,
       error: coord.error,
       to: '/quan-tri/dieu-phoi',
-      icon: 'fileText',
+      icon: 'split',
       tone: 'accent',
     },
     {
@@ -459,7 +464,7 @@ export function buildAdminOverview(
       count: late.count,
       error: late.error,
       to: '/quan-tri/don-hang?tre-han=1',
-      icon: 'package',
+      icon: 'clock',
       tone: 'danger',
     },
     {
@@ -595,15 +600,32 @@ export function useWorkspaceNavBadges(user?: User | null): {
 }
 
 /** Dải thẻ tổng quan của khách mua, dùng chung query cache với huy hiệu điều hướng. */
-export function useBuyerWorkOverview(user?: User | null) {
+export function useBuyerWorkOverview(
+  user?: User | null,
+  view: 'requests' | 'dashboard' = 'requests',
+) {
   const userId = user?.id;
-  const enabled = user?.role === 'buyer';
+  const enabled = user?.role === 'buyer' && view === 'requests';
+  const dashboard = useQuery({
+    queryKey: ['workspace', userId, '/api/my/buyer-dashboard'],
+    enabled: user?.role === 'buyer' && view === 'dashboard',
+    queryFn: ({ signal }) => apiFetch<BuyerDashboardData>('/api/my/buyer-dashboard', { signal }),
+  });
   const turn = useQuery(buyerTurnQueryOptions(userId, enabled));
   const inProduction = useQuery(buyerInProductionQueryOptions(userId, enabled));
   const late = useQuery(buyerLateOrdersQueryOptions(userId, enabled));
+  if (view === 'dashboard') {
+    return {
+      dashboard,
+      tiles: dashboard.data ? buildBuyerDashboardTiles(dashboard.data) : [],
+      error: dashboard.error,
+      retry: () => void dashboard.refetch(),
+    };
+  }
   const summary = buildBuyerOverview({ turn, inProduction, late });
   return {
     ...summary,
+    dashboard,
     retry: () => retryFailed([turn, inProduction, late]),
   };
 }

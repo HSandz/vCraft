@@ -143,6 +143,9 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
     await buyer.reload();
     await expect(buyer.getByText('3/3', { exact: true })).toBeVisible();
     await expect(buyer.getByRole('link', { name: /TT-/ })).toHaveCount(3);
+    await buyer.goto('/khach-hang');
+    const recent = buyer.getByRole('table', { name: 'Đơn gần đây' });
+    await expect(recent.getByRole('row').filter({ hasText: title })).toContainText('Đã giao');
     await admin.goto(`/quan-tri/don-hang/${orderId}`);
     await expect(admin.getByText('3/3', { exact: true })).toBeVisible();
   } finally {
@@ -178,11 +181,10 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(name);
     await expect(admin).toHaveURL(/tim=/);
     await admin.getByRole('link', { name }).click();
-    await admin
-      .getByLabel('Lý do · từ chối hồ sơ')
-      .fill('Bổ sung số thửa vườn trong phần địa chỉ.');
     await admin.getByRole('button', { name: 'Từ chối hồ sơ', exact: true }).click();
-    await confirmAction(admin, 'Từ chối hồ sơ');
+    await confirmAction(admin, 'Từ chối hồ sơ', (dialog) =>
+      dialog.getByLabel('Lý do từ chối hồ sơ').fill('Bổ sung số thửa vườn trong phần địa chỉ.'),
+    );
     await expect(admin.getByText(/Lý do xét duyệt/)).toContainText('Bổ sung số thửa');
 
     await login(owner, email);
@@ -345,30 +347,34 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await buyer.getByLabel('Số điện thoại', { exact: true }).fill('0912345678');
     await buyer.getByRole('checkbox', { name: /Nghị định 13/ }).check();
     await buyer.getByRole('button', { name: 'Tạo tài khoản' }).click();
-    await expect(buyer).toHaveURL('/yeu-cau-bao-gia');
+    await expect(buyer).toHaveURL('/khach-hang');
     await buyer.goto('/quan-tri/tin');
     await expect(
       buyer.getByRole('heading', { name: 'Bạn không đủ quyền xem nội dung này' }),
     ).toBeVisible();
     await expect(buyer.getByRole('link', { name: 'Về không gian của tôi' })).toHaveAttribute(
       'href',
-      '/yeu-cau-bao-gia',
+      '/khach-hang',
     );
 
     await login(admin, adminEmail, adminPassword);
     await admin.goto('/quan-tri/tai-khoan');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(email);
     await expect(admin).toHaveURL(/tim=/);
-    await admin.getByText('Thao tác với tài khoản ' + name, { exact: true }).click();
-    await admin.getByLabel('Lý do · khóa tài khoản').fill('Kiểm tra khóa phiên của tài khoản thử.');
+    const accountActions = admin.getByRole('button', {
+      name: 'Thao tác với tài khoản ' + name,
+      exact: true,
+    });
+    await accountActions.click();
     await admin.getByRole('button', { name: 'Khóa tài khoản', exact: true }).click();
-    await confirmAction(admin, 'Khóa tài khoản');
-    await expect(
-      admin.getByRole('button', { name: 'Mở khóa tài khoản', exact: true }),
-    ).toBeVisible();
+    await confirmAction(admin, 'Khóa tài khoản', (dialog) =>
+      dialog.getByLabel('Lý do khóa tài khoản').fill('Kiểm tra khóa phiên của tài khoản thử.'),
+    );
+    await expect(admin.getByRole('row').filter({ hasText: name })).toContainText('Tạm khóa');
     await buyer.goto('/yeu-cau-bao-gia');
     await expect(buyer).toHaveURL(/dang-nhap\?tiep-tuc=/);
 
+    await accountActions.click();
     await admin.getByRole('button', { name: 'Mở khóa tài khoản', exact: true }).click();
     await expect(admin.getByRole('button', { name: 'Khóa tài khoản', exact: true })).toBeVisible();
     await admin.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
@@ -382,7 +388,7 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await admin.getByRole('button', { name: 'Ẩn mật khẩu tạm thời' }).click();
     await expect(temporary).toHaveCount(0);
     await login(buyer, email, password);
-    await expect(buyer).toHaveURL('/yeu-cau-bao-gia');
+    await expect(buyer).toHaveURL('/khach-hang');
   } finally {
     await Promise.all([buyer.close(), admin.close()]);
   }
@@ -434,14 +440,17 @@ test('Quản lý lô: tìm theo mã, thu hồi có lý do, xem và khôi phục 
   await page.getByLabel('Tìm kiếm', { exact: true }).fill(code);
   await expect(page).toHaveURL(/tim=/);
   const lot = page
-    .getByRole('listitem')
-    .filter({ has: page.getByRole('link', { name: 'Xem trang truy xuất ' + code, exact: true }) });
+    .getByRole('row')
+    .filter({ has: page.getByRole('link', { name: new RegExp('Xem trang truy xuất ' + code) }) });
   await expect(lot).toHaveCount(1);
-  await lot.getByText('Thu hồi lô', { exact: true }).click();
+  const lotActions = lot.getByRole('button', { name: 'Thao tác với ' + code, exact: true });
+  await lotActions.click();
+  await lot.getByRole('button', { name: 'Thu hồi lô', exact: true }).click();
   const reason = 'Kiểm tra luồng thu hồi lô trong môi trường phát triển.';
-  await lot.getByLabel('Lý do · xác nhận thu hồi').fill(reason);
-  await lot.getByRole('button', { name: 'Xác nhận thu hồi', exact: true }).click();
-  await confirmAction(page, 'Xác nhận thu hồi');
+  // Hộp thoại nằm ngoài dòng danh sách (gắn vào body).
+  await confirmAction(page, 'Thu hồi lô', (dialog) =>
+    dialog.getByLabel('Lý do thu hồi lô').fill(reason),
+  );
   try {
     await expect(lot.getByText(reason, { exact: false })).toBeVisible();
     await page.getByLabel('Trạng thái', { exact: true }).selectOption('revoked');
@@ -451,6 +460,7 @@ test('Quản lý lô: tìm theo mã, thu hồi có lý do, xem và khôi phục 
     expect(response.status()).toBe(404);
     expect((await response.json()).code).toBe('BATCH_REVOKED');
   } finally {
+    await lotActions.click();
     await lot.getByRole('button', { name: 'Khôi phục lô', exact: true }).click();
   }
   await expect.poll(async () => (await request.get('/api/trace/' + code)).status()).toBe(200);

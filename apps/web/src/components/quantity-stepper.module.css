@@ -1,0 +1,53 @@
+.stepper {
+  display: inline-grid;
+  grid-template-columns: 44px minmax(3.5rem, 5.5rem) 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  overflow: hidden;
+}
+.stepper:focus-within {
+  border-color: var(--night);
+}
+.stepper button {
+  display: grid;
+  place-items: center;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--night);
+  cursor: pointer;
+}
+.stepper button:hover:not(:disabled) {
+  background: var(--mist);
+}
+.stepper button:disabled {
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+.stepper button:focus-visible,
+.stepper input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+.stepper button svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+.stepper input {
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-inline: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  appearance: textfield;
+}
+.stepper input::-webkit-inner-spin-button,
+.stepper input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}

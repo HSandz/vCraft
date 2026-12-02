@@ -94,6 +94,8 @@ export interface Bid {
   version: number;
   lateDelivery: boolean;
   coversRequest: boolean;
+  /** Điểm đánh giá công khai của nhà vườn; chỉ có ở chi tiết cho khách mua và BQL. */
+  rating?: { average: number; count: number } | null;
   /** Còn hiệu lực nhưng ngày hết hiệu lực trước ngày của hạn nhận mới sau khi gia hạn (QT-BG-20). */
   expiresBeforeDeadline: boolean;
 }

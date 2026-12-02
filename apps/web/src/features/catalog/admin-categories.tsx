@@ -1,10 +1,13 @@
 import { MODERATOR_ROLES } from '../auth/api';
-import { Button, ListRow } from '../../components/ui';
+import { Disclosure } from '../../components/disclosure';
+import { Button } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Category } from '../../lib/types';
 import { Protected } from '../auth/pages';
+import { ActionMenu } from '../workspace/action-menu';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 
@@ -34,30 +37,34 @@ function Categories() {
           next="Thêm phân loại để nhà vườn sử dụng khi khai báo sản phẩm."
         >
           {(items) => (
-            <ul className={styles.rowList}>
-              {items.map((item) => (
-                <ListRow
-                  key={item.id}
-                  title={item.name}
-                  right={<span>{item.productCount} sản phẩm công khai</span>}
-                  note={
-                    <>
-                      <details className={styles.fold}>
-                        <summary>Đổi tên {item.name}</summary>
-                        <CategoryForm category={item} />
-                      </details>
-                      <Command
-                        endpoint={`${endpoint}/${item.id}`}
-                        method="DELETE"
-                        label="Xóa phân loại"
-                        danger
-                        confirm="Phân loại bị xóa và không khôi phục được."
-                      />
-                    </>
-                  }
-                />
-              ))}
-            </ul>
+            <DataTable
+              label="Danh sách phân loại"
+              rows={items}
+              rowKey={(item) => item.id}
+              columns={[
+                { key: 'name', header: 'Tên phân loại', title: true, cell: (item) => item.name },
+                {
+                  key: 'products',
+                  header: 'Sản phẩm công khai',
+                  numeric: true,
+                  cell: (item) => item.productCount,
+                },
+              ]}
+              rowActions={(item) => (
+                <ActionMenu compact context={item.name}>
+                  <Disclosure summary={`Đổi tên ${item.name}`}>
+                    <CategoryForm category={item} />
+                  </Disclosure>
+                  <Command
+                    endpoint={`${endpoint}/${item.id}`}
+                    method="DELETE"
+                    label="Xóa phân loại"
+                    danger
+                    confirm="Phân loại bị xóa và không khôi phục được."
+                  />
+                </ActionMenu>
+              )}
+            />
           )}
         </QueryContent>
       </section>

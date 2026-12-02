@@ -1,12 +1,14 @@
+import { Disclosure } from '../../components/disclosure';
 import { DisputesList, DisputesPage } from '../disputes/pages';
 import { useSession } from '../auth/api';
 import { Link } from 'react-router';
-import { ListRow, Segmented, StatusPill } from '../../components/ui';
-import { date, dateTime, unitName } from '../../lib/format';
+import { Segmented, StatusPill } from '../../components/ui';
+import { dateTime, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { allocationStatuses, type AdminComplaint, type Allocation, type Complaint } from './api';
@@ -67,8 +69,7 @@ export function PartComplaints({
       )}
       {role === 'admin' && hasOpen && <Link to="/quan-tri/phan-anh">Xử lý ở màn Phản ánh</Link>}
       {sendable && (
-        <details className={styles.fold}>
-          <summary>Gửi phản ánh về phần này</summary>
+        <Disclosure summary="Gửi phản ánh về phần này">
           <Command
             endpoint={`/api/allocations/${part.id}/complaints`}
             label="Gửi phản ánh"
@@ -82,7 +83,7 @@ export function PartComplaints({
             }}
             confirm="Phản ánh được gửi tới Ban quản lý và không rút lại được. Phản ánh không đổi trạng thái đơn hay phần này."
           />
-        </details>
+        </Disclosure>
       )}
     </section>
   );
@@ -129,39 +130,73 @@ function ComplaintList() {
               : 'Phản ánh đã phản hồi sẽ được lưu ở đây.'
           }
         >
-          {(data) => (
-            <ul className={styles.rowList}>
-              {data.items.map((item) => (
-                <ListRow
-                  key={item.id}
-                  to={`/quan-tri/don-hang/${item.orderId}`}
-                  title={`${item.orderCode} · ${item.orderTitle}`}
-                  meta={
+          {({ items }) => (
+            <DataTable
+              label="Phản ánh của khách mua"
+              rows={items}
+              rowKey={(item) => item.id}
+              rowHref={(item) => `/quan-tri/don-hang/${item.orderId}`}
+              columns={[
+                {
+                  key: 'order',
+                  header: 'Đơn',
+                  title: true,
+                  cell: (item) => (
                     <>
-                      Khách mua {item.buyerName}
-                      {item.buyerPhone && ` · ${item.buyerPhone}`} · Phần của {item.artisanName} ·{' '}
-                      {item.allocationQuantity.toLocaleString('vi-VN')} {unitName[item.unit ?? '']}{' '}
-                      · {allocationStatuses[item.allocationStatus ?? ''] ?? ''}
+                      {item.orderCode}
+                      <span className={styles.tableMeta}>{item.orderTitle}</span>
                     </>
-                  }
-                  statuses={<StatusPill status={item.status} label={stateLabel[item.status]} />}
-                  right={
-                    item.status === 'closed' ? (
-                      <span>
-                        <strong>Đã đóng</strong>
-                        <br />
-                        {date(item.closedAt)}
-                      </span>
-                    ) : (
-                      <span>Gửi {dateTime(item.createdAt)}</span>
-                    )
-                  }
-                  note={
+                  ),
+                },
+                {
+                  key: 'buyer',
+                  header: 'Khách mua',
+                  cell: (item) => (
                     <>
+                      {item.buyerName}
+                      {item.buyerPhone && (
+                        <span className={styles.tableMeta}>{item.buyerPhone}</span>
+                      )}
+                    </>
+                  ),
+                },
+                {
+                  key: 'farm',
+                  header: 'Phần hàng',
+                  cell: (item) => (
+                    <>
+                      {item.artisanName}
+                      <span className={styles.tableMeta}>
+                        {item.allocationQuantity.toLocaleString('vi-VN')}{' '}
+                        {unitName[item.unit ?? '']}
+                      </span>
+                      <span className={styles.tableMeta}>
+                        {allocationStatuses[item.allocationStatus ?? '']}
+                      </span>
+                    </>
+                  ),
+                },
+                {
+                  key: 'state',
+                  header: 'Trạng thái',
+                  cell: (item) => (
+                    <>
+                      <StatusPill status={item.status} label={stateLabel[item.status]} />
+                      <span className={styles.tableMeta}>
+                        {dateTime(item.closedAt ?? item.createdAt)}
+                      </span>
+                    </>
+                  ),
+                },
+                {
+                  key: 'content',
+                  header: 'Nội dung',
+                  cell: (item) => (
+                    <div>
                       <p>{item.content}</p>
                       {item.reply && (
                         <p className={styles.reply}>
-                          <strong>Phản hồi của BQL</strong> · {dateTime(item.closedAt)}
+                          <strong>Phản hồi của BQL</strong>
                           <br />
                           {item.reply}
                         </p>
@@ -179,14 +214,14 @@ function ComplaintList() {
                             hint: 'Khách mua đọc được phản hồi này.',
                           }}
                           body={{ version: item.version }}
-                          confirm="Phản ánh được đóng kèm phản hồi bạn nhập; khách mua được báo. Không mở lại được."
+                          confirm="Phản ánh được đóng kèm phản hồi bạn nhập, khách mua sẽ được báo. Không mở lại được."
                         />
                       )}
-                    </>
-                  }
-                />
-              ))}
-            </ul>
+                    </div>
+                  ),
+                },
+              ]}
+            />
           )}
         </QueryContent>
         {query.data && (

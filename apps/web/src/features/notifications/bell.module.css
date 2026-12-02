@@ -1,0 +1,112 @@
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+}
+.bell:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+.bell svg {
+  inline-size: 22px;
+  block-size: 22px;
+}
+.badge {
+  composes: headerBadge from '../../components/chrome.module.css';
+}
+.panel {
+  position: fixed;
+  inset: calc(var(--header-h) + 8px) max(var(--gutter), calc((100% - 1392px) / 2 + var(--gutter)))
+    auto auto;
+  inline-size: min(360px, calc(100vw - 2 * var(--gutter)));
+  max-block-size: calc(100dvh - var(--header-h) - 16px);
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+}
+.markAll {
+  min-height: 40px;
+  padding-inline: 8px;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  border-block-start: 1px solid var(--line);
+}
+.list a {
+  display: grid;
+  gap: 2px;
+  padding: 10px 8px 10px 20px;
+  border-radius: var(--radius-control);
+  text-decoration: none;
+  color: inherit;
+  position: relative;
+}
+.list a:hover {
+  background: var(--mist);
+}
+.title {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.unread .title {
+  font-weight: 600;
+}
+.unread a::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 17px;
+  inset-inline-start: 6px;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--night);
+}
+.list time {
+  color: var(--muted);
+  font-size: 13px;
+}
+.none {
+  padding: 8px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 44px;
+  margin-block-start: 4px;
+  border-block-start: 1px solid var(--line);
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}

@@ -28,6 +28,10 @@
 - `apps/web/src/features/tourism/manage.tsx`: `FarmTourismPage` (form tạo trải nghiệm, mở suất mới, bảng vé, công cụ soát QR qua camera + nhập mã thủ công).
 - Tích hợp CTA đặt lịch vào `apps/web/src/features/village-map/page.tsx`, `apps/web/src/features/artisans/pages.tsx` và lịch vé sắp tới trên `/khach-hang` (`apps/web/src/features/retail/pages.tsx`).
 
+### Vé tham quan
+
+[Chi tiết vé](../../apps/web/src/features/tourism/pages.tsx) đặt mã, ngày, giờ và số khách trong dải trạng thái. Vé giữ chỗ dẫn tới phần thanh toán. Vé đã xác nhận có mã QR, liên kết chỉ đường theo địa chỉ vườn và tệp lịch `.ics` được trình duyệt tạo từ giờ Việt Nam. Menu hủy hiển thị cửa sổ hủy miễn phí của trải nghiệm. API kiểm tra chủ vé, phiên bản và hạn hủy trước khi ghi hoàn tiền.
+
 ## Backend
 
 ### API và quyền

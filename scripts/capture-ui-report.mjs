@@ -1,0 +1,1431 @@
+/**
+ * Chụp ảnh toàn bộ màn hình công khai, xác thực và mọi vai trò trên bản build production
+ * kèm dữ liệu demo thực (CSDL `_e2e` cô lập), thu thập chỉ số UI/UX và tạo HTML report
+ * tự chứa tại `reports/ui-review/index.html`.
+ */
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import { e2eDatabaseUrl, e2eUploadsDir } from './e2e-database.mjs';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const OUT_DIR = join(ROOT, 'reports', 'ui-review');
+const SHOTS_DIR = join(OUT_DIR, 'screenshots');
+const MANIFEST_PATH = join(OUT_DIR, 'manifest.json');
+const HTML_PATH = join(OUT_DIR, 'index.html');
+const DEMO_PASSWORD = process.env.DEMO_SEED_PASSWORD || 'Demo12345';
+
+const FAKE_TILE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ebe7dc"/><path d="M0 128h256M128 0v256" stroke="#dcd6c6" stroke-width="1"/><path d="M0 64h256M0 192h256M64 0v256M192 0v256" stroke="#e4dfd1" stroke-width="1"/></svg>`;
+
+function parseArgs(argv) {
+  const opts = {
+    only: '',
+    build: true,
+    seed: true,
+    port: 3105,
+    url: '',
+    concurrency: 5,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === '--no-build') opts.build = false;
+    else if (arg === '--no-seed') opts.seed = false;
+    else if (arg === '--only' && argv[i + 1]) opts.only = argv[++i];
+    else if (arg.startsWith('--only=')) opts.only = arg.slice(7);
+    else if (arg === '--port' && argv[i + 1]) opts.port = Number(argv[++i]);
+    else if (arg.startsWith('--port=')) opts.port = Number(arg.slice(7));
+    else if (arg === '--url' && argv[i + 1]) opts.url = argv[++i];
+    else if (arg.startsWith('--url=')) opts.url = arg.slice(6);
+    else if (arg === '--concurrency' && argv[i + 1]) opts.concurrency = Number(argv[++i]);
+    else if (arg.startsWith('--concurrency=')) opts.concurrency = Number(arg.slice(14));
+  }
+  opts.concurrency = Math.max(1, Math.floor(opts.concurrency) || 1);
+  return opts;
+}
+
+function runSync(cmd, args, env = process.env) {
+  const res = spawnSync(cmd, args, { cwd: ROOT, env, stdio: 'inherit' });
+  if (res.status !== 0) {
+    throw new Error(`Command failed: ${cmd} ${args.join(' ')}`);
+  }
+}
+
+async function waitForHealth(baseUrl, timeoutMs = 45_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(`${baseUrl}/api/health`);
+      if (res.ok) return;
+    } catch {
+      // ignore until server listens
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new Error(`API server at ${baseUrl} did not become healthy within ${timeoutMs}ms`);
+}
+
+function startServer(port) {
+  const databaseUrl = e2eDatabaseUrl(process.env, { compareEnv: false });
+  const mailpitSmtpPort = process.env.MAILPIT_SMTP_PORT || '1025';
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const env = {
+    ...process.env,
+    NODE_ENV: 'production',
+    PAYMENT_SANDBOX: 'true',
+    TWO_FACTOR_KEY: randomBytes(32).toString('base64'),
+    HOST: '127.0.0.1',
+    PORT: String(port),
+    TRUST_PROXY_HOPS: '1',
+    DATABASE_URL: databaseUrl,
+    UPLOADS_DIR: e2eUploadsDir,
+    MEDIA_S3_BUCKET: '',
+    PUBLIC_BASE_URL: baseUrl,
+    SMTP_HOST: '127.0.0.1',
+    SMTP_PORT: mailpitSmtpPort,
+    SMTP_SECURE: 'false',
+    SMTP_FROM: 'vBloom <no-reply@vbloom.example>',
+  };
+  const entry = join(ROOT, 'apps', 'api', 'dist', 'main.js');
+  const child = spawn(process.execPath, [entry], {
+    cwd: join(ROOT, 'apps', 'api'),
+    env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  child.stdout?.on('data', (chunk) => {
+    const line = chunk.toString().trim();
+    if (line.includes('ERROR') || line.includes('Listening')) {
+      console.log(`[api] ${line}`);
+    }
+  });
+  child.stderr?.on('data', (chunk) => {
+    const line = chunk.toString().trim();
+    if (line) console.error(`[api:err] ${line}`);
+  });
+  return { child, baseUrl };
+}
+
+class ApiClient {
+  constructor(baseUrl) {
+    this.baseUrl = baseUrl;
+    this.cookies = new Map();
+    // Như tests/e2e/fixtures.ts: mỗi client một IP giả qua proxy tin cậy (TRUST_PROXY_HOPS=1), để chạy
+    // báo cáo nhiều lần liên tiếp không chạm giới hạn đăng nhập 30 lần/15 phút/IP lưu trong CSDL.
+    const [a, b, c] = randomBytes(3);
+    this.forwardedFor = `10.${a}.${b}.${c}`;
+  }
+
+  _cookieHeader() {
+    return [...this.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+  }
+
+  _storeCookies(headers) {
+    const raw = headers.getSetCookie ? headers.getSetCookie() : [];
+    for (const entry of raw) {
+      const pair = entry.split(';')[0];
+      const idx = pair.indexOf('=');
+      if (idx > 0) {
+        const name = pair.slice(0, idx).trim();
+        const val = pair.slice(idx + 1).trim();
+        if (val) this.cookies.set(name, val);
+        else this.cookies.delete(name);
+      }
+    }
+  }
+
+  async req(method, path, body) {
+    const headers = { Accept: 'application/json', 'X-Forwarded-For': this.forwardedFor };
+    if (method !== 'GET' && method !== 'HEAD') {
+      headers['X-vCraft-Request'] = '1';
+      headers['Idempotency-Key'] = randomBytes(16).toString('hex');
+    }
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const cookie = this._cookieHeader();
+    if (cookie) headers.Cookie = cookie;
+    const res = await fetch(`${this.baseUrl}${path}`, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+    this._storeCookies(res.headers);
+    const text = await res.text();
+    let json;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = text;
+    }
+    return { ok: res.ok, status: res.status, body: json };
+  }
+
+  get(path) {
+    return this.req('GET', path);
+  }
+
+  post(path, body) {
+    return this.req('POST', path, body);
+  }
+
+  put(path, body) {
+    return this.req('PUT', path, body);
+  }
+
+  async login(email, password) {
+    const res = await this.post('/api/auth/login', { email, password });
+    if (!res.ok) {
+      throw new Error(`Login failed for ${email}: HTTP ${res.status} ${JSON.stringify(res.body)}`);
+    }
+    return res.body;
+  }
+}
+
+async function resolveSampleData(baseUrl) {
+  const guest = new ApiClient(baseUrl);
+  const [productsRes, retailProdsRes, artisansRes, toursRes, newsRes] = await Promise.all([
+    guest.get('/api/products?pageSize=20'),
+    guest.get('/api/products?channel=retail&pageSize=20'),
+    guest.get('/api/artisans?pageSize=20'),
+    guest.get('/api/tour-experiences'),
+    guest.get('/api/news?pageSize=10'),
+  ]);
+
+  const products = productsRes.body?.items ?? [];
+  const retailProds = retailProdsRes.body?.items ?? [];
+  const primaryProductSlug =
+    retailProds[0]?.slug ||
+    products.find((p) => p.slug === 'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam')?.slug ||
+    products[0]?.slug ||
+    'cuc-pha-le-vang-cat-canh-vuon-cuc-ong-lam';
+
+  const artisanItems = artisansRes.body?.items ?? [];
+  const primaryFarmSlug =
+    artisanItems.find((a) => a.slug === 'vuon-cuc-ong-lam')?.slug ||
+    artisanItems[0]?.slug ||
+    'vuon-cuc-ong-lam';
+
+  // Fetch 2 retail variants from 2 different farms to populate carts cleanly
+  const sampleCartItems = [];
+  const seenFarms = new Set();
+  for (const item of [...retailProds, ...products].slice(0, 15)) {
+    const detail = await guest.get(`/api/products/${item.slug}`);
+    const prod = detail.body;
+    if (!prod || !Array.isArray(prod.variants)) continue;
+    const farmSlug = prod.artisan?.slug || item.artisanSlug || '';
+    const v = prod.variants.find((x) => x.isActive && Number(x.retailPrice) > 0 && x.stockQty > 0);
+    if (v && (!farmSlug || !seenFarms.has(farmSlug))) {
+      seenFarms.add(farmSlug);
+      sampleCartItems.push({ variantId: v.id, quantity: 1 });
+      if (sampleCartItems.length >= 2) break;
+    }
+  }
+
+  // Fallback batch code from product detail or farm detail
+  const prodDetail = await guest.get(`/api/products/${primaryProductSlug}`);
+  const sampleBatchCode = prodDetail.body?.batches?.[0]?.code || null;
+
+  const tourItems = toursRes.body?.items ?? [];
+  const sampleTourSlug = tourItems[0]?.slug || tourItems[0]?.id || null;
+
+  const newsItems = newsRes.body?.items ?? [];
+  const sampleNewsSlug = newsItems[0]?.slug || null;
+
+  // Buyer resolution & cart seeding
+  const buyer = new ApiClient(baseUrl);
+  await buyer.login('khachmua1@demo.vbloom.example', DEMO_PASSWORD);
+  for (const ci of sampleCartItems) {
+    await buyer.put('/api/cart/items', ci);
+  }
+  const [
+    buyerRfqs,
+    buyerOrders,
+    buyerRetail,
+    buyerTours,
+    buyerDisputes,
+    buyerRetailDisputes,
+    buyerInbox,
+  ] = await Promise.all([
+    buyer.get('/api/quotation-requests?pageSize=20'),
+    buyer.get('/api/orders?pageSize=20'),
+    buyer.get('/api/retail-orders'),
+    buyer.get('/api/tour-bookings'),
+    buyer.get('/api/disputes'),
+    buyer.get('/api/retail-disputes'),
+    buyer.get('/api/inbox'),
+  ]);
+
+  const rfqList = buyerRfqs.body?.items ?? [];
+  const preferredRfq = rfqList.find((r) => r.status === 'bidding') || rfqList[0];
+  const sampleRfqId = preferredRfq?.id || null;
+
+  const orderList = buyerOrders.body?.items ?? [];
+  const sampleBuyerOrderId =
+    orderList.find((o) => o.status === 'delivered' || o.status === 'awaiting_deposit')?.id ||
+    orderList[0]?.id ||
+    null;
+
+  const retailList = buyerRetail.body?.items ?? [];
+  const sampleRetailOrderId =
+    retailList.find((o) => o.isSampleOrder && o.status === 'completed')?.id ||
+    retailList[0]?.id ||
+    null;
+
+  const tourBookings = buyerTours.body?.items ?? [];
+  const sampleTourCode =
+    tourBookings.find((b) => b.status === 'confirmed')?.code || tourBookings[0]?.code || null;
+
+  const disputesList = Array.isArray(buyerDisputes.body)
+    ? buyerDisputes.body
+    : (buyerDisputes.body?.items ?? []);
+  const sampleDisputeId = disputesList[0]?.id || null;
+
+  const retailDisputesList = buyerRetailDisputes.body?.items ?? [];
+  const sampleRetailDisputeId = retailDisputesList[0]?.id || null;
+
+  const buyerInboxItems = buyerInbox.body?.items ?? [];
+  const sampleBuyerThreadId = buyerInboxItems[0]?.id || null;
+
+  // Farm Owner resolution + Staff creation
+  const farmOwner = new ApiClient(baseUrl);
+  await farmOwner.login('vuoncuclam@demo.vbloom.example', DEMO_PASSWORD);
+  const staffCreate = await farmOwner.post('/api/artisans/me/staff', {
+    fullName: 'Nguyễn Thị Lan (Nhân viên vườn)',
+    email: 'nhanvien-ui@demo.vbloom.example',
+    phone: '0912000456',
+    title: 'Nhân viên đóng gói & quét vé',
+    password: DEMO_PASSWORD,
+  });
+  // Chạy lại với `--no-seed`: tài khoản đã có sẵn nên API trả 422 trường email, không phải lỗi.
+  const staffExists = staffCreate.status === 409 || Boolean(staffCreate.body?.fields?.email);
+  if (!staffCreate.ok && !staffExists) {
+    console.warn(`Warning creating UI staff account: ${staffCreate.status}`);
+  }
+  const [farmBatches, farmInvitations, farmOrders, farmRetail, farmDisputes, farmInbox] =
+    await Promise.all([
+      farmOwner.get('/api/my/batches?page=1'),
+      farmOwner.get('/api/my/invitations?page=1'),
+      farmOwner.get('/api/orders?pageSize=20'),
+      farmOwner.get('/api/my/retail-orders'),
+      farmOwner.get('/api/disputes'),
+      farmOwner.get('/api/inbox'),
+    ]);
+  const farmBatchList = farmBatches.body?.items ?? [];
+  const sampleFarmBatchId = farmBatchList[0]?.id || null;
+  const fallbackTraceCode = sampleBatchCode || farmBatchList[0]?.code || null;
+
+  const farmInvList = farmInvitations.body?.items ?? [];
+  const sampleInvitationId = farmInvList[0]?.id || null;
+
+  const farmOrderList = farmOrders.body?.items ?? [];
+  const sampleFarmOrderId = farmOrderList[0]?.id || null;
+
+  const farmRetailList = farmRetail.body?.items ?? [];
+  const sampleFarmRetailId = farmRetailList[0]?.id || null;
+
+  const farmDisputeList = Array.isArray(farmDisputes.body)
+    ? farmDisputes.body
+    : (farmDisputes.body?.items ?? []);
+  const sampleFarmDisputeId = farmDisputeList[0]?.id || null;
+
+  const farmInboxList = farmInbox.body?.items ?? [];
+  const sampleFarmThreadId = farmInboxList[0]?.id || null;
+
+  // Vườn cúc Ông Lâm không có đơn bán lẻ/khiếu nại trong dữ liệu demo: lấy mẫu từ vườn khác để vẫn
+  // chụp được màn chi tiết có dữ liệu thật.
+  const retailFarm = new ApiClient(baseUrl);
+  await retailFarm.login('hongbahanh@demo.vbloom.example', DEMO_PASSWORD);
+  const retailFarmOrders = await retailFarm.get('/api/my/retail-orders');
+  const sampleAltRetailId = retailFarmOrders.body?.items?.[0]?.id || null;
+  const disputeFarm = new ApiClient(baseUrl);
+  await disputeFarm.login('vuonlycothu@demo.vbloom.example', DEMO_PASSWORD);
+  const disputeFarmList = await disputeFarm.get('/api/disputes');
+  const sampleAltDisputeId =
+    (Array.isArray(disputeFarmList.body) ? disputeFarmList.body : disputeFarmList.body?.items)?.[0]
+      ?.id || null;
+
+  // Moderator & Coordinator sample IDs
+  const moderator = new ApiClient(baseUrl);
+  await moderator.login('moderator@demo.vbloom.example', DEMO_PASSWORD);
+  const modArtisans = await moderator.get('/api/admin/artisans?pageSize=20');
+  const sampleAdminArtisanId =
+    modArtisans.body?.items?.find((a) => a.status === 'pending')?.id ||
+    modArtisans.body?.items?.[0]?.id ||
+    null;
+
+  const coordinator = new ApiClient(baseUrl);
+  await coordinator.login('coordinator@demo.vbloom.example', DEMO_PASSWORD);
+  const [coordReqs, coordOrders, coordDisputes, coordInbox] = await Promise.all([
+    coordinator.get('/api/admin/quotation-requests?coordination=1&pageSize=20'),
+    coordinator.get('/api/orders?pageSize=20'),
+    coordinator.get('/api/disputes'),
+    coordinator.get('/api/inbox'),
+  ]);
+  const sampleCoordReqId = coordReqs.body?.items?.[0]?.id || sampleRfqId;
+  const sampleAdminOrderId = coordOrders.body?.items?.[0]?.id || sampleBuyerOrderId;
+  const coordDisputesList = Array.isArray(coordDisputes.body)
+    ? coordDisputes.body
+    : (coordDisputes.body?.items ?? []);
+  const sampleAdminDisputeId = coordDisputesList[0]?.id || sampleDisputeId;
+  const sampleCoordThreadId = coordInbox.body?.items?.[0]?.id || null;
+
+  const roleClients = new Map([
+    ['khachmua1@demo.vbloom.example', buyer],
+    ['vuoncuclam@demo.vbloom.example', farmOwner],
+    ['moderator@demo.vbloom.example', moderator],
+    ['coordinator@demo.vbloom.example', coordinator],
+    ['hongbahanh@demo.vbloom.example', retailFarm],
+    ['vuonlycothu@demo.vbloom.example', disputeFarm],
+  ]);
+
+  if (sampleCartItems.length > 0) {
+    for (const ci of sampleCartItems) {
+      await guest.put('/api/cart/items', ci);
+    }
+  }
+
+  return {
+    guestCookies: [...guest.cookies.entries()],
+    roleClients,
+    sampleCartItems,
+    primaryProductSlug,
+    primaryFarmSlug,
+    sampleBatchCode: fallbackTraceCode,
+    sampleTourSlug,
+    sampleNewsSlug,
+    sampleRfqId,
+    sampleBuyerOrderId,
+    sampleRetailOrderId,
+    sampleTourCode,
+    sampleDisputeId,
+    sampleRetailDisputeId,
+    sampleBuyerThreadId,
+    sampleFarmBatchId,
+    sampleInvitationId,
+    sampleFarmOrderId,
+    sampleFarmRetailId,
+    sampleFarmDisputeId,
+    sampleFarmThreadId,
+    sampleAltRetailId,
+    sampleAltDisputeId,
+    sampleAdminArtisanId,
+    sampleCoordReqId,
+    sampleAdminOrderId,
+    sampleAdminDisputeId,
+    sampleCoordThreadId,
+  };
+}
+
+function buildRoleConfigs(samples) {
+  // `email` riêng cho một màn hình ghi đè tài khoản của vai trò (dùng khi dữ liệu mẫu nằm ở vườn khác).
+  const item = (id, title, path, note = '', email = undefined) => ({
+    id,
+    title,
+    path,
+    note,
+    email,
+  });
+
+  const roles = [
+    {
+      roleId: 'public',
+      roleLabel: 'Public / Guest',
+      email: null,
+      seedGuestCart: true,
+      screens: [
+        item('pub-home', 'Trang chủ', '/'),
+        item('pub-catalog', 'Danh mục hoa', '/hoa'),
+        item('pub-product', 'Chi tiết sản phẩm', `/hoa/${samples.primaryProductSlug}`),
+        item('pub-artisans', 'Danh sách nhà vườn', '/nha-vuon'),
+        item('pub-artisan-store', 'Gian hàng nhà vườn', `/nha-vuon/${samples.primaryFarmSlug}`),
+        item('pub-map', 'Bản đồ làng hoa & trải nghiệm', '/ban-do'),
+        ...(samples.sampleTourSlug
+          ? [
+              item(
+                'pub-tour',
+                'Chi tiết trải nghiệm tham quan',
+                `/trai-nghiem/${samples.sampleTourSlug}`,
+              ),
+            ]
+          : []),
+        item('pub-lookup', 'Tra cứu lô hoa', '/tra-cuu'),
+        ...(samples.sampleBatchCode
+          ? [item('pub-trace', 'Trang truy xuất lô QR', `/lo/${samples.sampleBatchCode}`)]
+          : []),
+        item('pub-prices', 'Bảng giá sỉ tham khảo', '/gia-hoa'),
+        item('pub-news', 'Tin tức làng hoa', '/tin-tuc'),
+        ...(samples.sampleNewsSlug
+          ? [item('pub-news-detail', 'Chi tiết tin tức', `/tin-tuc/${samples.sampleNewsSlug}`)]
+          : []),
+        item('pub-credits', 'Nguồn ảnh', '/nguon-anh'),
+        item('pub-cart', 'Giỏ hàng khách vãng lai', '/gio-hang', '2 nhà vườn demo'),
+        item('pub-404', 'Trang không tồn tại (404)', '/duong-dan-khong-ton-tai'),
+      ],
+    },
+    {
+      roleId: 'auth',
+      roleLabel: 'Auth (Khách chưa đăng nhập)',
+      email: null,
+      screens: [
+        item('auth-login', 'Đăng nhập', '/dang-nhap'),
+        item('auth-register', 'Đăng ký khách mua', '/dang-ky'),
+        item('auth-artisan-reg', 'Đăng ký nhà vườn (KYC)', '/dang-ky/nha-vuon'),
+        item('auth-forgot', 'Quên mật khẩu', '/quen-mat-khau'),
+        item('auth-reset', 'Đặt lại mật khẩu', '/dat-lai-mat-khau'),
+        item('auth-verify', 'Xác minh email', '/xac-minh-email'),
+      ],
+    },
+    {
+      roleId: 'buyer',
+      roleLabel: 'Buyer (Khách mua)',
+      email: 'khachmua1@demo.vbloom.example',
+      screens: [
+        item('buyer-dash', 'Bảng điều khiển khách mua', '/khach-hang'),
+        item('buyer-cart', 'Giỏ hàng đã đăng nhập', '/gio-hang'),
+        item('buyer-checkout', 'Thanh toán nhiều nhà vườn', '/thanh-toan'),
+        item('buyer-rfqs', 'Danh sách YCBG sỉ', '/yeu-cau-bao-gia'),
+        item('buyer-rfq-new', 'Tạo YCBG sỉ mới', '/yeu-cau-bao-gia/tao'),
+        ...(samples.sampleRfqId
+          ? [
+              item(
+                'buyer-rfq-detail',
+                'Chi tiết YCBG & tự chia đơn',
+                `/yeu-cau-bao-gia/${samples.sampleRfqId}`,
+              ),
+            ]
+          : []),
+        item('buyer-orders', 'Danh sách đơn sỉ', '/don-hang'),
+        ...(samples.sampleBuyerOrderId
+          ? [
+              item(
+                'buyer-order-detail',
+                'Chi tiết đơn sỉ & ký quỹ',
+                `/don-hang/${samples.sampleBuyerOrderId}`,
+              ),
+            ]
+          : []),
+        item('buyer-retail', 'Danh sách đơn bán lẻ / mẫu', '/don-mua'),
+        ...(samples.sampleRetailOrderId
+          ? [
+              item(
+                'buyer-retail-detail',
+                'Chi tiết đơn bán lẻ / mẫu',
+                `/don-mua/${samples.sampleRetailOrderId}`,
+              ),
+            ]
+          : []),
+        item('buyer-tours', 'Vé tham quan của tôi', '/ve-tham-quan'),
+        ...(samples.sampleTourCode
+          ? [
+              item(
+                'buyer-tour-detail',
+                'Chi tiết vé QR tham quan',
+                `/ve-tham-quan/${samples.sampleTourCode}`,
+              ),
+            ]
+          : []),
+        item('buyer-disputes', 'Khiếu nại đơn sỉ', '/khieu-nai'),
+        ...(samples.sampleDisputeId
+          ? [
+              item(
+                'buyer-dispute-detail',
+                'Chi tiết khiếu nại đơn sỉ',
+                `/khieu-nai/${samples.sampleDisputeId}`,
+              ),
+            ]
+          : []),
+        item('buyer-retail-disputes', 'Khiếu nại đơn bán lẻ', '/khieu-nai/ban-le'),
+        ...(samples.sampleRetailDisputeId
+          ? [
+              item(
+                'buyer-retail-dispute-detail',
+                'Chi tiết khiếu nại bán lẻ',
+                `/khieu-nai/ban-le/${samples.sampleRetailDisputeId}`,
+              ),
+            ]
+          : []),
+        item('buyer-inbox', 'Hộp thư', '/hop-thu'),
+        ...(samples.sampleBuyerThreadId
+          ? [item('buyer-thread', 'Chi tiết hội thoại', `/hop-thu/${samples.sampleBuyerThreadId}`)]
+          : []),
+        item('buyer-notif', 'Thông báo', '/thong-bao'),
+        item('buyer-account', 'Tài khoản, 2FA & NĐ 13', '/tai-khoan'),
+      ],
+    },
+    {
+      roleId: 'artisan',
+      roleLabel: 'Farm Owner (Chủ nhà vườn)',
+      email: 'vuoncuclam@demo.vbloom.example',
+      screens: [
+        item('farm-overview', 'Tổng quan nhà vườn', '/quan-ly'),
+        item('farm-analytics', 'Thống kê doanh thu & vận hành', '/quan-ly/thong-ke'),
+        item('farm-profile', 'Hồ sơ gian hàng, ngân hàng & nhân viên', '/quan-ly/ho-so'),
+        item('farm-products', 'Quản lý sản phẩm & biến thể', '/quan-ly/san-pham'),
+        item('farm-batches', 'Danh sách lô trồng & sản lượng', '/quan-ly/lo'),
+        ...(samples.sampleFarmBatchId
+          ? [
+              item(
+                'farm-batch-detail',
+                'Chi tiết lô & nhật ký QR',
+                `/quan-ly/lo/${samples.sampleFarmBatchId}`,
+              ),
+            ]
+          : []),
+        item('farm-invitations', 'Yêu cầu báo giá nhận được', '/quan-ly/yeu-cau-nhan-duoc'),
+        ...(samples.sampleInvitationId
+          ? [
+              item(
+                'farm-inv-detail',
+                'Báo giá & phản hồi chỉnh sửa',
+                `/quan-ly/yeu-cau-nhan-duoc/${samples.sampleInvitationId}`,
+              ),
+            ]
+          : []),
+        item('farm-orders', 'Phần việc đơn sỉ', '/quan-ly/phan-viec'),
+        ...(samples.sampleFarmOrderId
+          ? [
+              item(
+                'farm-order-detail',
+                'Chi tiết phần việc & lập chuyến',
+                `/quan-ly/phan-viec/${samples.sampleFarmOrderId}`,
+              ),
+            ]
+          : []),
+        item('farm-retail', 'Quản lý đơn bán lẻ & mẫu', '/quan-ly/don-ban-le'),
+        ...(samples.sampleFarmRetailId
+          ? [
+              item(
+                'farm-retail-detail',
+                'Chi tiết đơn bán lẻ (nhà vườn)',
+                `/quan-ly/don-ban-le/${samples.sampleFarmRetailId}`,
+              ),
+            ]
+          : []),
+        item('farm-wallet', 'Ví nhà vườn & rút tiền', '/quan-ly/vi-tien'),
+        item('farm-tourism', 'Quản lý tham quan & quét vé QR', '/quan-ly/tham-quan'),
+        item('farm-reviews', 'Đánh giá từ khách hàng', '/quan-ly/danh-gia'),
+        item('farm-disputes', 'Khiếu nại của nhà vườn', '/quan-ly/khieu-nai'),
+        ...(samples.sampleFarmDisputeId
+          ? [
+              item(
+                'farm-dispute-detail',
+                'Chi tiết khiếu nại (nhà vườn)',
+                `/quan-ly/khieu-nai/${samples.sampleFarmDisputeId}`,
+              ),
+            ]
+          : []),
+        item('farm-shipments', 'Chuyến giao của nhà vườn', '/giao-hang'),
+        item('farm-inbox', 'Hộp thư nhà vườn', '/hop-thu'),
+        ...(samples.sampleFarmThreadId
+          ? [
+              item(
+                'farm-thread',
+                'Chi tiết hội thoại (nhà vườn)',
+                `/hop-thu/${samples.sampleFarmThreadId}`,
+              ),
+            ]
+          : []),
+        item('farm-notif', 'Thông báo nhà vườn', '/thong-bao'),
+        item('farm-account', 'Tài khoản & bảo mật', '/tai-khoan'),
+      ],
+    },
+    {
+      roleId: 'artisan_alt',
+      roleLabel: 'Farm Owner (vườn khác: đơn lẻ & khiếu nại)',
+      email: null,
+      screens: [
+        ...(samples.sampleAltRetailId
+          ? [
+              item(
+                'alt-retail',
+                'Đơn bán lẻ có dữ liệu',
+                '/quan-ly/don-ban-le',
+                'hongbahanh@demo',
+                'hongbahanh@demo.vbloom.example',
+              ),
+              item(
+                'alt-retail-detail',
+                'Chi tiết đơn bán lẻ (nhà vườn)',
+                `/quan-ly/don-ban-le/${samples.sampleAltRetailId}`,
+                'hongbahanh@demo',
+                'hongbahanh@demo.vbloom.example',
+              ),
+            ]
+          : []),
+        ...(samples.sampleAltDisputeId
+          ? [
+              item(
+                'alt-disputes',
+                'Khiếu nại có dữ liệu',
+                '/quan-ly/khieu-nai',
+                'vuonlycothu@demo',
+                'vuonlycothu@demo.vbloom.example',
+              ),
+              item(
+                'alt-dispute-detail',
+                'Chi tiết khiếu nại (nhà vườn)',
+                `/quan-ly/khieu-nai/${samples.sampleAltDisputeId}`,
+                'vuonlycothu@demo',
+                'vuonlycothu@demo.vbloom.example',
+              ),
+            ]
+          : []),
+      ],
+    },
+    {
+      roleId: 'artisan_staff',
+      roleLabel: 'Farm Staff (Nhân viên vườn)',
+      email: 'nhanvien-ui@demo.vbloom.example',
+      screens: [
+        item('staff-overview', 'Tổng quan nhân viên vườn', '/quan-ly'),
+        item('staff-products', 'Sản phẩm & biến thể', '/quan-ly/san-pham'),
+        item('staff-batches', 'Lô trồng & nhật ký', '/quan-ly/lo'),
+        item('staff-retail', 'Đơn bán lẻ', '/quan-ly/don-ban-le'),
+        item('staff-tourism', 'Quét vé tham quan', '/quan-ly/tham-quan'),
+        item('staff-account', 'Tài khoản nhân viên', '/tai-khoan'),
+      ],
+    },
+    {
+      roleId: 'shipper',
+      roleLabel: 'Shipper (Người giao hàng)',
+      email: 'shipper@demo.vbloom.example',
+      screens: [
+        item('shipper-board', 'Bảng kê & chuyến giao hàng', '/giao-hang'),
+        item('shipper-notif', 'Thông báo giao hàng', '/thong-bao'),
+        item('shipper-account', 'Tài khoản shipper', '/tai-khoan'),
+      ],
+    },
+    {
+      roleId: 'moderator',
+      roleLabel: 'BQL Moderator (Kiểm duyệt)',
+      email: 'moderator@demo.vbloom.example',
+      screens: [
+        item('mod-overview', 'Tổng quan BQL (Kiểm duyệt)', '/quan-tri'),
+        item('mod-artisans', 'Duyệt nhà vườn & hồ sơ chỉnh sửa', '/quan-tri/duyet-nha-vuon'),
+        ...(samples.sampleAdminArtisanId
+          ? [
+              item(
+                'mod-artisan-detail',
+                'Chi tiết hồ sơ nhà vườn',
+                `/quan-tri/duyet-nha-vuon/${samples.sampleAdminArtisanId}`,
+              ),
+            ]
+          : []),
+        item('mod-reviews', 'Kiểm duyệt đánh giá', '/quan-tri/danh-gia'),
+        item('mod-prices', 'Quản lý bảng giá sỉ', '/quan-tri/gia-hoa'),
+        item('mod-categories', 'Quản lý loại hoa', '/quan-tri/loai-hoa'),
+        item('mod-landmarks', 'Quản lý điểm chung làng', '/quan-tri/diem-chung'),
+        item('mod-batches', 'Quản lý lô & thu hồi QR', '/quan-tri/lo'),
+        item('mod-news', 'Quản lý tin tức', '/quan-tri/tin'),
+      ],
+    },
+    {
+      roleId: 'coordinator',
+      roleLabel: 'BQL Coordinator (Điều phối)',
+      email: 'coordinator@demo.vbloom.example',
+      screens: [
+        item('coord-overview', 'Tổng quan BQL (Điều phối)', '/quan-tri'),
+        item('coord-plans', 'Danh sách điều phối YCBG', '/quan-tri/dieu-phoi'),
+        ...(samples.sampleCoordReqId
+          ? [
+              item(
+                'coord-plan-detail',
+                'Chi tiết lập phương án cung ứng',
+                `/quan-tri/dieu-phoi/${samples.sampleCoordReqId}`,
+              ),
+            ]
+          : []),
+        item('coord-orders', 'Giám sát đơn hàng & xe lạnh', '/quan-tri/don-hang'),
+        ...(samples.sampleAdminOrderId
+          ? [
+              item(
+                'coord-order-detail',
+                'Chi tiết đơn & bảng kê xe lạnh',
+                `/quan-tri/don-hang/${samples.sampleAdminOrderId}`,
+              ),
+            ]
+          : []),
+        item('coord-disputes', 'Hòa giải khiếu nại & phản ánh', '/quan-tri/phan-anh'),
+        ...(samples.sampleAdminDisputeId
+          ? [
+              item(
+                'coord-dispute-detail',
+                'Chi tiết hòa giải khiếu nại',
+                `/quan-tri/phan-anh/${samples.sampleAdminDisputeId}`,
+              ),
+            ]
+          : []),
+        item('coord-inbox', 'Hộp thư hòa giải', '/hop-thu'),
+        ...(samples.sampleCoordThreadId
+          ? [
+              item(
+                'coord-thread',
+                'Chi tiết hội thoại hòa giải',
+                `/hop-thu/${samples.sampleCoordThreadId}`,
+              ),
+            ]
+          : []),
+      ],
+    },
+    {
+      roleId: 'finance_admin',
+      roleLabel: 'BQL Finance Admin (Tài chính)',
+      email: 'finance-admin@demo.vbloom.example',
+      screens: [
+        item('fin-overview', 'Tổng quan BQL (Tài chính)', '/quan-tri'),
+        item('fin-console', 'Đối soát thanh toán, chi trả & GTGT', '/quan-tri/tai-chinh'),
+        item('fin-analytics', 'Thống kê tài chính toàn sàn', '/quan-tri/thong-ke'),
+        item('fin-disputes', 'Khiếu nại chờ quyết toán', '/quan-tri/phan-anh'),
+      ],
+    },
+    {
+      roleId: 'super_admin',
+      roleLabel: 'BQL Super Admin (Quản trị hệ thống)',
+      email: 'super-admin@demo.vbloom.example',
+      screens: [
+        item('sa-overview', 'Tổng quan BQL (Super Admin)', '/quan-tri'),
+        item('sa-accounts', 'Quản lý tài khoản hệ thống', '/quan-tri/tai-khoan'),
+        item('sa-analytics', 'Thống kê toàn sàn', '/quan-tri/thong-ke'),
+        item('sa-finance', 'Tài chính toàn sàn', '/quan-tri/tai-chinh'),
+        item('sa-disputes', 'Phản ánh & khiếu nại', '/quan-tri/phan-anh'),
+      ],
+    },
+  ];
+  return roles;
+}
+
+async function waitForPageSettle(page) {
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
+  await page
+    .waitForFunction(
+      () => {
+        const text = document.body?.innerText || '';
+        return !text.includes('Đang mở trang…') && !text.includes('Đang tải');
+      },
+      null,
+      { timeout: 8_000 },
+    )
+    .catch(() => undefined);
+  // Ảnh lazy ngoài khung nhìn không được vẽ trong ảnh toàn trang: cuộn qua từng màn hình để trình duyệt
+  // tải và giải mã chúng, rồi quay về đầu trang trước khi chụp.
+  await page.evaluate(async () => {
+    const step = Math.max(200, Math.floor(window.innerHeight * 0.8));
+    for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
+      window.scrollTo(0, y);
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    window.scrollTo(0, 0);
+  });
+  await page.evaluate(async () => {
+    const imgs = [...document.querySelectorAll('img')];
+    for (const img of imgs) {
+      if (img.loading === 'lazy') img.loading = 'eager';
+    }
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              img.addEventListener('load', resolve, { once: true });
+              img.addEventListener('error', resolve, { once: true });
+              setTimeout(resolve, 10_000);
+            }),
+      ),
+    );
+    // Khi chụp toàn trang, Chromium đổi kích thước khung nhìn nên `srcset`/`sizes="auto"` có thể chọn
+    // ảnh khác và để ô trống. Ghim mỗi ảnh vào nguồn đã tải, đồng bộ giải mã rồi mới chụp.
+    for (const img of imgs) {
+      if (!img.currentSrc || img.naturalWidth === 0) continue;
+      const source = img.currentSrc;
+      img.parentElement?.querySelectorAll('source').forEach((s) => s.remove());
+      img.removeAttribute('srcset');
+      img.removeAttribute('sizes');
+      img.decoding = 'sync';
+      img.src = source;
+    }
+    await Promise.all(
+      imgs.map((img) =>
+        img.naturalWidth > 0
+          ? Promise.race([
+              img.decode().catch(() => undefined),
+              new Promise((r) => setTimeout(r, 2000)),
+            ])
+          : undefined,
+      ),
+    );
+  });
+  await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
+  await page.waitForTimeout(600);
+}
+
+async function collectTelemetry(page, runtimeErrors) {
+  const dom = await page.evaluate(() => {
+    const winW = window.innerWidth;
+    const scrollW = document.documentElement.scrollWidth;
+    const isVisible = (el) => {
+      const style = window.getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)
+        return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    const imgs = [...document.querySelectorAll('img')].filter(isVisible);
+    const brokenImages = imgs.filter((img) => !img.complete || img.naturalWidth === 0).length;
+
+    const interactive = [...document.querySelectorAll('a, button, input, select, summary')].filter(
+      isVisible,
+    );
+    const smallTapTargets = [];
+    for (const el of interactive) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width < 40 || rect.height < 40) {
+        const label = (
+          el.textContent ||
+          el.getAttribute('aria-label') ||
+          el.getAttribute('name') ||
+          el.tagName
+        )
+          .trim()
+          .replace(/\s+/g, ' ')
+          .slice(0, 40);
+        smallTapTargets.push(`${label} (${Math.round(rect.width)}x${Math.round(rect.height)})`);
+      }
+    }
+
+    const buttons = [...document.querySelectorAll('button, [role="button"], a')].filter(isVisible);
+    const labelCounts = new Map();
+    for (const btn of buttons) {
+      const text = (btn.textContent || btn.getAttribute('aria-label') || '')
+        .trim()
+        .replace(/\s+/g, ' ');
+      if (text && text.length > 1 && text.length <= 45) {
+        labelCounts.set(text, (labelCounts.get(text) || 0) + 1);
+      }
+    }
+    const duplicateButtonLabels = [...labelCounts.entries()]
+      .filter(([, count]) => count >= 2)
+      .map(([label, count]) => `${label} (×${count})`)
+      .slice(0, 8);
+
+    const h1 = document.querySelector('h1');
+    const bodyText = (document.body?.innerText || '').trim();
+    const words = bodyText ? bodyText.split(/\s+/).length : 0;
+
+    return {
+      horizontalOverflow: scrollW > winW + 1,
+      scrollWidth: scrollW,
+      innerWidth: winW,
+      pageHeightPx: document.documentElement.scrollHeight,
+      brokenImages,
+      imageCount: imgs.length,
+      svgCount: document.querySelectorAll('svg').length,
+      smallTapTargets: smallTapTargets.slice(0, 12),
+      smallTapCount: smallTapTargets.length,
+      buttonCount: document.querySelectorAll('button').length,
+      duplicateButtonLabels,
+      h1Text: h1 ? h1.textContent.trim().replace(/\s+/g, ' ').slice(0, 120) : '',
+      headingCount: document.querySelectorAll('h1,h2,h3').length,
+      wordCount: words,
+    };
+  });
+
+  return {
+    ...dom,
+    consoleErrors: [...runtimeErrors.consoleErrors],
+    pageErrors: [...runtimeErrors.pageErrors],
+    failedRequests: [...runtimeErrors.failedRequests],
+  };
+}
+
+async function getRoleCookies(baseUrl, roleConfig, samples, screen) {
+  const email = screen?.email || roleConfig.email;
+  if (email) {
+    // Lưu promise để các màn chụp song song của cùng vai trò chỉ đăng nhập một lần.
+    let pending = samples.roleClients.get(email);
+    if (!pending) {
+      const client = new ApiClient(baseUrl);
+      pending = client.login(email, DEMO_PASSWORD).then(() => client);
+      samples.roleClients.set(email, pending);
+    }
+    const client = await pending;
+    return [...client.cookies.entries()];
+  }
+  if (roleConfig.seedGuestCart && samples.guestCookies?.length) {
+    return samples.guestCookies;
+  }
+  return [];
+}
+
+async function captureViewport(browser, baseUrl, roleConfig, screen, width, height, samples) {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: width < 500 ? 2 : 1,
+    // Chụp như người dùng Việt Nam: ô ngày dd/mm/yyyy và nhãn điều khiển gốc theo tiếng Việt.
+    locale: 'vi-VN',
+    timezoneId: 'Asia/Ho_Chi_Minh',
+  });
+  await context.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'image/svg+xml',
+      body: FAKE_TILE_SVG,
+    }),
+  );
+
+  const cookies = await getRoleCookies(baseUrl, roleConfig, samples, screen);
+  if (cookies.length > 0) {
+    const parsedUrl = new URL(baseUrl);
+    await context.addCookies(
+      cookies.map(([name, value]) => ({
+        name,
+        value,
+        domain: parsedUrl.hostname,
+        path: '/',
+        httpOnly: true,
+        sameSite: 'Lax',
+      })),
+    );
+  }
+
+  const page = await context.newPage();
+  const runtimeErrors = {
+    consoleErrors: [],
+    pageErrors: [],
+    failedRequests: [],
+  };
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') runtimeErrors.consoleErrors.push(msg.text().slice(0, 240));
+  });
+  page.on('pageerror', (err) => {
+    runtimeErrors.pageErrors.push(err.message.slice(0, 240));
+  });
+  page.on('response', (res) => {
+    const status = res.status();
+    const url = res.url();
+    if (status >= 400 && !url.includes('duong-dan-khong-ton-tai')) {
+      runtimeErrors.failedRequests.push(`${status} ${new URL(url).pathname}`);
+    }
+  });
+
+  const tag = width < 500 ? 'mobile' : 'desktop';
+  const relFile = `screenshots/${screen.id}-${tag}.png`;
+  const absFile = join(OUT_DIR, relFile);
+
+  await page.goto(`${baseUrl}${screen.path}`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+  await waitForPageSettle(page);
+  const telemetry = await collectTelemetry(page, runtimeErrors);
+  await page.screenshot({ path: absFile, fullPage: true });
+  await context.close();
+  return { file: relFile, telemetry };
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function summarizeIssues(entry) {
+  const issues = [];
+  for (const [vpName, vp] of [
+    ['Desktop', entry.desktop?.telemetry],
+    ['Mobile', entry.mobile?.telemetry],
+  ]) {
+    if (!vp) continue;
+    if (vp.pageErrors?.length) issues.push(`${vpName} JS error: ${vp.pageErrors[0]}`);
+    if (vp.consoleErrors?.length) issues.push(`${vpName} console error: ${vp.consoleErrors[0]}`);
+    if (vp.failedRequests?.length)
+      issues.push(`${vpName} HTTP errors: ${vp.failedRequests.join(', ')}`);
+    if (vp.horizontalOverflow)
+      issues.push(`${vpName} horizontal overflow (${vp.scrollWidth}px > ${vp.innerWidth}px)`);
+    if (vp.brokenImages > 0) issues.push(`${vpName} broken images: ${vp.brokenImages}`);
+  }
+  return issues;
+}
+
+function generateHtml(manifest) {
+  const entries = manifest.entries;
+  const roleGroups = [];
+  const seen = new Set();
+  for (const entry of entries) {
+    if (!seen.has(entry.roleId)) {
+      seen.add(entry.roleId);
+      roleGroups.push({ roleId: entry.roleId, roleLabel: entry.roleLabel });
+    }
+  }
+  const issueCount = entries.filter((e) => summarizeIssues(e).length > 0).length;
+  const overflowCount = entries.filter(
+    (e) => e.desktop?.telemetry?.horizontalOverflow || e.mobile?.telemetry?.horizontalOverflow,
+  ).length;
+  const httpErrCount = entries.filter(
+    (e) =>
+      (e.desktop?.telemetry?.failedRequests?.length || 0) > 0 ||
+      (e.mobile?.telemetry?.failedRequests?.length || 0) > 0,
+  ).length;
+
+  const cardsHtml = entries
+    .map((entry, idx) => {
+      const issues = summarizeIssues(entry);
+      const d = entry.desktop?.telemetry;
+      const m = entry.mobile?.telemetry;
+      const dupes = [...new Set([...(d?.duplicateButtonLabels ?? [])])];
+      return `
+      <article class="card" data-role="${escapeHtml(entry.roleId)}" data-has-issues="${issues.length > 0 ? '1' : '0'}" data-search="${escapeHtml(`${entry.roleLabel} ${entry.title} ${entry.path} ${d?.h1Text || ''}`.toLowerCase())}">
+        <header class="card-head">
+          <div>
+            <span class="role-badge role-${escapeHtml(entry.roleId)}">${escapeHtml(entry.roleLabel)}</span>
+            <h3>${escapeHtml(entry.title)}</h3>
+            <div class="meta">
+              <code>${escapeHtml(entry.path)}</code>
+              ${entry.note ? `<span>· ${escapeHtml(entry.note)}</span>` : ''}
+              ${d?.h1Text ? `<span>· H1: “${escapeHtml(d.h1Text)}”</span>` : ''}
+            </div>
+          </div>
+          <div class="badges">
+            ${issues.length === 0 ? '<span class="pill ok">OK</span>' : `<span class="pill err">${issues.length} lỗi</span>`}
+            ${d ? `<span class="pill info">${d.wordCount} từ · ${d.buttonCount} nút · ${d.svgCount} SVG · ${d.pageHeightPx}px</span>` : ''}
+            ${m && m.smallTapCount > 0 ? `<span class="pill warn">Mobile tap &lt;40px: ${m.smallTapCount}</span>` : ''}
+            ${dupes.length > 0 ? `<span class="pill warn">Nút lặp: ${escapeHtml(dupes.slice(0, 3).join(', '))}</span>` : ''}
+          </div>
+        </header>
+        ${
+          issues.length > 0
+            ? `<ul class="issue-list">${issues.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>`
+            : ''
+        }
+        ${
+          m && m.smallTapCount > 0
+            ? `<details class="tap-details"><summary>Vùng chạm nhỏ trên mobile (${m.smallTapCount})</summary><p>${escapeHtml(m.smallTapTargets.join(' · '))}</p></details>`
+            : ''
+        }
+        <div class="shots">
+          ${
+            entry.desktop?.file
+              ? `<figure class="shot shot-desktop" data-idx="${idx}" data-mode="desktop">
+                   <figcaption>Desktop 1440×900 (${d?.pageHeightPx ?? 0}px)</figcaption>
+                   <img src="${escapeHtml(entry.desktop.file)}" alt="${escapeHtml(entry.title)} desktop" loading="lazy" />
+                 </figure>`
+              : ''
+          }
+          ${
+            entry.mobile?.file
+              ? `<figure class="shot shot-mobile" data-idx="${idx}" data-mode="mobile">
+                   <figcaption>Mobile 390×844 (${m?.pageHeightPx ?? 0}px)</figcaption>
+                   <img src="${escapeHtml(entry.mobile.file)}" alt="${escapeHtml(entry.title)} mobile" loading="lazy" />
+                 </figure>`
+              : ''
+          }
+        </div>
+      </article>`;
+    })
+    .join('\n');
+
+  const html = `<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>vBloom UI/UX Visual Audit Report (${entries.length} màn hình)</title>
+  <style>
+    :root { --bg:#121512; --surface:#1b201c; --card:#222823; --line:#323b33; --ink:#eef0ea; --muted:#a6b0a4; --accent:#8fb987; --err:#e26d5c; --warn:#e3b341; --ok:#62b578; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    .topbar { position: sticky; top: 0; z-index: 20; background: rgba(18,21,18,.95); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); padding: 14px 20px; display: grid; gap: 12px; }
+    .summary { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .summary h1 { margin: 0; font-size: 1.25rem; }
+    .stats { display: flex; flex-wrap: wrap; gap: 10px; font-size: .875rem; color: var(--muted); }
+    .stats strong { color: var(--ink); }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+    button, select, input { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+    button { cursor: pointer; }
+    button.active { background: var(--accent); color: #102013; border-color: var(--accent); font-weight: 600; }
+    input[type="search"] { min-width: 240px; }
+    main { padding: 20px; display: grid; gap: 18px; max-width: 1680px; margin: 0 auto; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+    .card.hidden { display: none; }
+    .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .card-head h3 { margin: 6px 0 4px; font-size: 1.1rem; }
+    .meta { display: flex; flex-wrap: wrap; gap: 8px; font-size: .85rem; color: var(--muted); }
+    .meta code { background: #141814; padding: 2px 6px; border-radius: 4px; color: var(--accent); }
+    .role-badge { display: inline-block; font-size: .75rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #2c382e; color: #c7e2c1; }
+    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill { font-size: .78rem; padding: 3px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+    .pill.ok { color: var(--ok); border-color: rgba(98,181,120,.4); }
+    .pill.err { color: var(--err); border-color: rgba(226,109,92,.5); font-weight: 600; }
+    .pill.warn { color: var(--warn); border-color: rgba(227,179,65,.4); }
+    .pill.info { color: var(--muted); }
+    .issue-list { margin: 0; padding: 10px 14px 10px 28px; background: rgba(226,109,92,.1); border: 1px solid rgba(226,109,92,.35); border-radius: 8px; color: #ffb5a8; font-size: .875rem; }
+    .tap-details { font-size: .82rem; color: var(--muted); }
+    .shots { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+    body.view-desktop .shots { grid-template-columns: 1fr; }
+    body.view-desktop .shot-mobile { display: none; }
+    body.view-mobile .shots { grid-template-columns: minmax(0, 420px); }
+    body.view-mobile .shot-desktop { display: none; }
+    .shot { margin: 0; background: #111311; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: zoom-in; }
+    .shot figcaption { padding: 6px 10px; font-size: .78rem; color: var(--muted); border-bottom: 1px solid var(--line); background: #161916; }
+    .shot img { display: block; width: 100%; max-height: 520px; object-fit: cover; object-position: top; }
+    dialog#lightbox { width: min(96vw, 1500px); max-height: 94vh; background: #111411; color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 0; }
+    dialog#lightbox::backdrop { background: rgba(0,0,0,.85); }
+    .lb-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: #161a16; border-bottom: 1px solid var(--line); }
+    .lb-body { padding: 16px; overflow: auto; max-height: calc(94vh - 56px); text-align: center; }
+    .lb-body img { max-width: 100%; height: auto; border: 1px solid var(--line); }
+    @media (max-width: 900px) { .shots { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="summary">
+      <h1>vBloom UI/UX Visual Audit Report</h1>
+      <div class="stats">
+        <span>Tổng màn hình: <strong>${entries.length}</strong></span>
+        <span>Có lỗi/overflow: <strong style="color:${issueCount ? 'var(--err)' : 'var(--ok)'}">${issueCount}</strong></span>
+        <span>Tràn ngang: <strong>${overflowCount}</strong></span>
+        <span>HTTP >= 400: <strong>${httpErrCount}</strong></span>
+        <span>Cập nhật: <strong>${escapeHtml(manifest.generatedAt)}</strong></span>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="tabs" id="roleTabs">
+        <button type="button" class="active" data-role="all">Tất cả (${entries.length})</button>
+        ${roleGroups
+          .map((g) => {
+            const count = entries.filter((e) => e.roleId === g.roleId).length;
+            return `<button type="button" data-role="${escapeHtml(g.roleId)}">${escapeHtml(g.roleLabel)} (${count})</button>`;
+          })
+          .join('')}
+      </div>
+      <input type="search" id="searchInput" placeholder="Lọc theo route, tiêu đề, H1…" />
+      <select id="issueFilter" aria-label="Lọc trạng thái">
+        <option value="all">Mọi trạng thái</option>
+        <option value="issues">Chỉ màn có lỗi / overflow</option>
+      </select>
+      <select id="viewMode" aria-label="Chế độ xem">
+        <option value="both">Desktop + Mobile</option>
+        <option value="desktop">Chỉ Desktop</option>
+        <option value="mobile">Chỉ Mobile</option>
+      </select>
+    </div>
+  </header>
+  <main id="grid">${cardsHtml}</main>
+  <dialog id="lightbox">
+    <div class="lb-head">
+      <strong id="lbTitle">Xem ảnh</strong>
+      <div style="display:flex;gap:8px;">
+        <button type="button" id="lbPrev">← Trước</button>
+        <button type="button" id="lbNext">Sau →</button>
+        <button type="button" id="lbClose">Đóng (Esc)</button>
+      </div>
+    </div>
+    <div class="lb-body"><img id="lbImg" alt="" /></div>
+  </dialog>
+  <script>
+    const tabs = document.getElementById('roleTabs');
+    const search = document.getElementById('searchInput');
+    const issueFilter = document.getElementById('issueFilter');
+    const viewMode = document.getElementById('viewMode');
+    const cards = [...document.querySelectorAll('.card')];
+    let currentRole = 'all';
+
+    function applyFilter() {
+      const q = search.value.trim().toLowerCase();
+      const onlyIssues = issueFilter.value === 'issues';
+      for (const card of cards) {
+        const matchRole = currentRole === 'all' || card.dataset.role === currentRole;
+        const matchIssue = !onlyIssues || card.dataset.hasIssues === '1';
+        const matchQuery = !q || card.dataset.search.includes(q);
+        card.classList.toggle('hidden', !(matchRole && matchIssue && matchQuery));
+      }
+    }
+    tabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-role]');
+      if (!btn) return;
+      currentRole = btn.dataset.role;
+      for (const b of tabs.querySelectorAll('button')) b.classList.toggle('active', b === btn);
+      applyFilter();
+    });
+    search.addEventListener('input', applyFilter);
+    issueFilter.addEventListener('change', applyFilter);
+    viewMode.addEventListener('change', () => {
+      document.body.classList.remove('view-desktop', 'view-mobile');
+      if (viewMode.value === 'desktop') document.body.classList.add('view-desktop');
+      if (viewMode.value === 'mobile') document.body.classList.add('view-mobile');
+    });
+
+    const dialog = document.getElementById('lightbox');
+    const lbImg = document.getElementById('lbImg');
+    const lbTitle = document.getElementById('lbTitle');
+    const shots = [...document.querySelectorAll('.shot')];
+    let shotIndex = -1;
+    function showShot(index) {
+      if (index < 0 || index >= shots.length) return;
+      shotIndex = index;
+      const fig = shots[index];
+      const img = fig.querySelector('img');
+      const card = fig.closest('.card');
+      lbImg.src = img.getAttribute('src');
+      lbTitle.textContent = card.querySelector('h3').textContent + ' — ' + fig.querySelector('figcaption').textContent;
+      if (!dialog.open) dialog.showModal();
+    }
+    document.getElementById('grid').addEventListener('click', (e) => {
+      const fig = e.target.closest('.shot');
+      if (fig) showShot(shots.indexOf(fig));
+    });
+    document.getElementById('lbClose').addEventListener('click', () => dialog.close());
+    document.getElementById('lbPrev').addEventListener('click', () => showShot((shotIndex - 1 + shots.length) % shots.length));
+    document.getElementById('lbNext').addEventListener('click', () => showShot((shotIndex + 1) % shots.length));
+    document.addEventListener('keydown', (e) => {
+      if (!dialog.open) return;
+      if (e.key === 'ArrowLeft') showShot((shotIndex - 1 + shots.length) % shots.length);
+      if (e.key === 'ArrowRight') showShot((shotIndex + 1) % shots.length);
+    });
+  </script>
+</body>
+</html>
+`;
+  writeFileSync(HTML_PATH, html, 'utf8');
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  mkdirSync(SHOTS_DIR, { recursive: true });
+
+  let serverChild = null;
+  let baseUrl = opts.url.replace(/\/$/, '');
+
+  try {
+    if (!baseUrl) {
+      if (opts.build) {
+        console.log('1/4 Building production API and Web...');
+        runSync('npm', ['run', 'build']);
+      }
+      if (opts.seed) {
+        console.log('2/4 Preparing isolated _e2e demo database...');
+        runSync('node', ['scripts/e2e-prepare.mjs']);
+      }
+      console.log(`3/4 Starting temporary server on 127.0.0.1:${opts.port}...`);
+      const started = startServer(opts.port);
+      serverChild = started.child;
+      baseUrl = started.baseUrl;
+      await waitForHealth(baseUrl);
+    }
+
+    console.log('4/4 Resolving demo entities & capturing screenshots...');
+    const samples = await resolveSampleData(baseUrl);
+    const roles = buildRoleConfigs(samples);
+
+    let existingEntries = [];
+    if (opts.only && existsSync(MANIFEST_PATH)) {
+      try {
+        existingEntries = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8')).entries ?? [];
+      } catch {
+        existingEntries = [];
+      }
+    }
+    const merged = new Map(existingEntries.map((entry) => [entry.id, entry]));
+
+    const filter = opts.only.trim().toLowerCase();
+    const browser = await chromium.launch({
+      headless: true,
+      args: ['--lang=vi-VN'],
+      env: { ...process.env, LANG: 'vi_VN.UTF-8', LANGUAGE: 'vi' },
+    });
+    let capturedCount = 0;
+    const failures = [];
+
+    const jobs = roles.flatMap((role) =>
+      role.screens
+        .filter(
+          (screen) =>
+            !filter ||
+            `${role.roleId} ${role.roleLabel} ${screen.id} ${screen.title} ${screen.path}`
+              .toLowerCase()
+              .includes(filter),
+        )
+        .map((screen) => ({ role, screen })),
+    );
+    console.log(`  ${jobs.length} screens, ${opts.concurrency} at a time`);
+
+    // Một màn = ảnh máy tính + điện thoại. Chạy song song theo nhóm worker; một màn lỗi không làm mất
+    // cả lượt chụp: ghi lại, chụp tiếp, báo lỗi ở cuối.
+    async function captureScreen({ role, screen }) {
+      const label = `[${role.roleId}] ${screen.path}`;
+      try {
+        const desktop = await captureViewport(browser, baseUrl, role, screen, 1440, 900, samples);
+        const mobile = await captureViewport(browser, baseUrl, role, screen, 390, 844, samples);
+        const entry = {
+          id: screen.id,
+          roleId: role.roleId,
+          roleLabel: role.roleLabel,
+          title: screen.title,
+          path: screen.path,
+          note: screen.note,
+          desktop,
+          mobile,
+        };
+        merged.set(entry.id, entry);
+        capturedCount += 1;
+        const issues = summarizeIssues(entry);
+        console.log(`  ${label} ... ${issues.length ? `ISSUES (${issues.length})` : 'OK'}`);
+      } catch (error) {
+        failures.push(`${label}: ${error.message}`);
+        console.log(`  ${label} ... FAILED: ${error.message}`);
+      }
+    }
+
+    try {
+      let next = 0;
+      const workers = Array.from({ length: Math.min(opts.concurrency, jobs.length) }, async () => {
+        while (next < jobs.length) {
+          const job = jobs[next];
+          next += 1;
+          await captureScreen(job);
+        }
+      });
+      await Promise.all(workers);
+    } finally {
+      await browser.close();
+    }
+
+    const orderedIds = roles.flatMap((r) => r.screens.map((s) => s.id));
+    const finalEntries = [];
+    for (const id of orderedIds) {
+      if (merged.has(id)) {
+        finalEntries.push(merged.get(id));
+        merged.delete(id);
+      }
+    }
+    for (const leftover of merged.values()) finalEntries.push(leftover);
+
+    const manifest = {
+      generatedAt: new Date().toISOString(),
+      baseUrl,
+      capturedThisRun: capturedCount,
+      totalScreens: finalEntries.length,
+      entries: finalEntries,
+    };
+    writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2), 'utf8');
+    generateHtml(manifest);
+
+    console.log(`\nCaptured ${capturedCount} screens (${finalEntries.length} total in report).`);
+    console.log(`HTML report: ${HTML_PATH}`);
+    console.log(`Manifest:    ${MANIFEST_PATH}`);
+    if (failures.length) {
+      console.error(`\n${failures.length} screen(s) failed:\n  ${failures.join('\n  ')}`);
+      process.exitCode = 1;
+    }
+  } finally {
+    if (serverChild && serverChild.exitCode === null && !serverChild.killed) {
+      serverChild.kill('SIGTERM');
+      await Promise.race([
+        new Promise((r) => serverChild.once('exit', r)),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
+      if (serverChild.exitCode === null) serverChild.kill('SIGKILL');
+    }
+  }
+}
+
+await main();

@@ -1,5 +1,6 @@
 import credits from './image-credits.json';
 import generated from './generated-credits.json';
+import { Disclosure } from '../../components/disclosure';
 import frauncesLicense from '../../assets/fonts/Fraunces-OFL.txt?url';
 import { PageIntro } from './components';
 import styles from './catalog.module.css';
@@ -37,10 +38,14 @@ export function CreditsPage() {
       ].map(([title, list]) => {
         const images = list as typeof generated;
         return (
-          <details key={title as string}>
-            <summary>
-              {title as string}: {images.length} ảnh
-            </summary>
+          <Disclosure
+            key={title as string}
+            summary={
+              <>
+                {title as string}: {images.length} ảnh
+              </>
+            }
+          >
             <ul>
               {images.map((image) => (
                 <li key={image.id}>
@@ -50,7 +55,7 @@ export function CreditsPage() {
                 </li>
               ))}
             </ul>
-          </details>
+          </Disclosure>
         );
       })}
       <h2>Ảnh Wikimedia Commons</h2>

@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { ActionLink, Button, Empty, ErrorState, Loading, Photo } from '../../components/ui';
+import {
+  ActionLink,
+  Button,
+  Empty,
+  ErrorState,
+  Loading,
+  Photo,
+  StatusPill,
+} from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, dateTime } from '../../lib/format';
 import { useSession } from '../auth/api';
@@ -19,6 +27,8 @@ import {
   type TourExperienceDetail,
 } from './api';
 import styles from './tourism.module.css';
+import { PageStatusHeader } from '../workspace/page-status';
+import { ActionMenu } from '../workspace/action-menu';
 
 const PAYMENT_LABELS = {
   vietqr: 'VietQR chuyển khoản nhanh',
@@ -279,6 +289,37 @@ export function TourBookingDetailPage() {
   );
 }
 
+function calendarFile(booking: TourBookingDetail) {
+  const escape = (text: string) =>
+    text
+      .replace(/\\/g, '\\\\')
+      .replace(/\r?\n/g, '\\n')
+      .replace(/[,;]/g, (match) => '\\' + match);
+  const timestamp = (value: Date) => value.toISOString().replace(/[-:]|\.\d{3}/g, '');
+  const slot = (time: string) =>
+    timestamp(new Date(`${booking.visitDate}T${time.slice(0, 5)}:00+07:00`));
+  return (
+    'data:text/calendar;charset=utf-8,' +
+    encodeURIComponent(
+      [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//vBloom//Tham quan vuon//VI',
+        'BEGIN:VEVENT',
+        `UID:${booking.id}@vbloom.example`,
+        `DTSTAMP:${timestamp(new Date())}`,
+        `DTSTART:${slot(booking.startTime)}`,
+        `DTEND:${slot(booking.endTime)}`,
+        `SUMMARY:${escape(booking.experienceTitle)}`,
+        `LOCATION:${escape(booking.farmAddress)}`,
+        'END:VEVENT',
+        'END:VCALENDAR',
+        '',
+      ].join('\r\n'),
+    )
+  );
+}
+
 function BookingDetail({ code }: { code: string }) {
   const client = useQueryClient();
   const query = useWorkspaceQuery<TourBookingDetail>(
@@ -294,33 +335,88 @@ function BookingDetail({ code }: { code: string }) {
     <QueryContent query={query}>
       {(booking) => (
         <div className={styles.page}>
-          <section className={styles.panel}>
-            <h2>
-              {booking.code} · {booking.experienceTitle}
-            </h2>
-            <p>
-              Trạng thái:{' '}
-              <strong>{TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status}</strong>
-            </p>
-            <p>
-              Nhà vườn: <Link to={`/nha-vuon/${booking.farmSlug}`}>{booking.farmName}</Link> (
-              {booking.farmAddress})
-            </p>
-            <p>
-              Thời gian: {date(booking.visitDate)} · {booking.startTime}–{booking.endTime} ·{' '}
-              {booking.guests} khách
-            </p>
-            <p>
-              Tổng tiền: {vnd(booking.totalVnd)}
-              {BigInt(booking.discountVnd) > 0n ? ` (đã giảm ${vnd(booking.discountVnd)})` : ''}
-            </p>
-            {booking.cancelReason && (
-              <p className={styles.metaMuted}>Lý do hủy: {booking.cancelReason}</p>
+          <PageStatusHeader
+            status={
+              <StatusPill
+                status={booking.status}
+                label={TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status}
+              />
+            }
+            deadline={
+              booking.status === 'pending_payment'
+                ? { label: 'Hạn giữ chỗ', at: booking.paymentExpiresAt }
+                : undefined
+            }
+            facts={[
+              { label: 'Mã vé', value: booking.code },
+              { label: 'Ngày tham quan', value: date(booking.visitDate) },
+              { label: 'Khung giờ', value: `${booking.startTime}–${booking.endTime}` },
+              { label: 'Khách', value: booking.guests },
+            ]}
+            action={
+              booking.status === 'pending_payment' && booking.payment ? (
+                <ActionLink to="#thanh-toan-ve">Thanh toán giữ chỗ</ActionLink>
+              ) : undefined
+            }
+            menu={
+              booking.canCancel && (
+                <ActionMenu>
+                  <Command
+                    endpoint={`/api/tour-bookings/${booking.code}/cancel`}
+                    label="Hủy vé tham quan"
+                    body={{ version: booking.version }}
+                    reason="optional"
+                    danger
+                    confirm={`Vé đã thanh toán được hủy miễn phí trước giờ tham quan ít nhất ${booking.freeCancelHours} giờ. Hủy vé sẽ trả lại chỗ trống và ghi nhận khoản hoàn nếu đã thanh toán.`}
+                  />
+                </ActionMenu>
+              )
+            }
+          />
+          <section className={`${styles.panel} ${styles.ticket}`}>
+            <div>
+              <h2>{booking.experienceTitle}</h2>
+              <p>
+                <Link to={`/nha-vuon/${booking.farmSlug}`}>{booking.farmName}</Link>
+              </p>
+              <p>{booking.farmAddress}</p>
+              <p>
+                Tổng tiền <strong>{vnd(booking.totalVnd)}</strong>
+                {BigInt(booking.discountVnd) > 0n && ` (đã giảm ${vnd(booking.discountVnd)})`}
+              </p>
+              <div className={styles.ticketLinks}>
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.farmAddress)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Tìm đường đến nhà vườn
+                </a>
+                {booking.status === 'confirmed' && (
+                  <a download={`${booking.code}.ics`} href={calendarFile(booking)}>
+                    Thêm vào lịch
+                  </a>
+                )}
+              </div>
+              {booking.cancelReason && (
+                <p className={styles.metaMuted}>Lý do hủy {booking.cancelReason}</p>
+              )}
+            </div>
+            {booking.qrImage && (
+              <div className={styles.ticketPass} aria-label="Thẻ QR vào cổng vườn">
+                <img
+                  src={booking.qrImage}
+                  alt={`Mã QR vé ${booking.code}`}
+                  width={220}
+                  height={220}
+                />
+                <p className={styles.metaMuted}>Xuất trình mã tại cổng vườn.</p>
+              </div>
             )}
           </section>
 
           {booking.payment && booking.status === 'pending_payment' && (
-            <section className={styles.panel}>
+            <section className={styles.panel} id="thanh-toan-ve">
               <h3>Thanh toán giữ chỗ (hết hạn {dateTime(booking.payment.expiresAt)})</h3>
               <p>
                 Mã giao dịch: <strong>{booking.payment.paymentRef}</strong> ·{' '}
@@ -347,35 +443,6 @@ function BookingDetail({ code }: { code: string }) {
                 </Button>
               )}
               <Feedback error={simulate.error} />
-            </section>
-          )}
-
-          {booking.qrImage && (
-            <section className={styles.passBox} aria-label="Thẻ QR vào cổng vườn">
-              <h3>Thẻ QR vào cổng vườn</h3>
-              <span className={styles.passCode}>{booking.code}</span>
-              <img
-                src={booking.qrImage}
-                alt={`Mã QR vé ${booking.code}`}
-                width={220}
-                height={220}
-              />
-              <small className={styles.metaMuted}>
-                Xuất trình mã này cho chủ vườn hoặc nhân viên khi tới tham quan.
-              </small>
-            </section>
-          )}
-
-          {booking.canCancel && (
-            <section className={styles.panel}>
-              <Command
-                endpoint={`/api/tour-bookings/${booking.code}/cancel`}
-                label="Hủy vé tham quan"
-                body={{ version: booking.version }}
-                reason="optional"
-                danger
-                confirm="Hủy vé sẽ trả lại chỗ trống cho khung giờ này và ghi nhận hoàn tiền (nếu đã thanh toán)."
-              />
             </section>
           )}
 

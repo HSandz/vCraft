@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, useEffect, type RefObject } from 'react';
 import type { ComponentPropsWithRef } from 'react';
 import { Icon } from './icons';
 import styles from './controls.module.css';
@@ -170,11 +170,25 @@ export function FilePicker({
   onChange,
   buttonLabel = 'Chọn ảnh',
   emptyLabel = 'Chưa chọn ảnh nào',
+  inputRef,
   ...props
-}: Omit<InputProps, 'type' | 'ref'> & { buttonLabel?: string; emptyLabel?: string }) {
-  const input = useRef<HTMLInputElement>(null);
+}: Omit<InputProps, 'type' | 'ref'> & {
+  buttonLabel?: string;
+  emptyLabel?: string;
+  /** Khi cần xóa lựa chọn sau khi gửi: `inputRef.current.form.reset()` cũng xóa tên tệp đang hiện. */
+  inputRef?: RefObject<HTMLInputElement | null>;
+}) {
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
   const status = useId();
   const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    const form = input.current?.form;
+    if (!form) return;
+    const clear = () => setNames([]);
+    form.addEventListener('reset', clear);
+    return () => form.removeEventListener('reset', clear);
+  }, [input]);
   return (
     <span className={styles.picker} data-disabled={props.disabled || undefined}>
       <input

@@ -1,0 +1,51 @@
+.disclosure > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  border-radius: var(--radius-control);
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.disclosure > summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+.disclosure > summary svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  rotate: -90deg;
+  transition: rotate 140ms ease;
+}
+.disclosure[open] > summary svg {
+  rotate: 0deg;
+}
+/* Phần đang mở là một khối có viền, để biểu mẫu bên trong không dính vào thao tác kế bên. */
+.body {
+  margin-block: 4px 12px;
+  padding: 4px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.body > :first-child {
+  margin-block-start: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .disclosure > summary svg {
+    transition: none;
+  }
+}

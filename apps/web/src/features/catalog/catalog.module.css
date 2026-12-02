@@ -141,13 +141,6 @@
 .credits h2 {
   margin-top: 2rem;
 }
-.credits summary {
-  cursor: pointer;
-  font-weight: 600;
-  min-height: 44px;
-  padding-block: 0.55rem;
-  border-block-end: 1px solid var(--line);
-}
 .credits li {
   padding: 1rem 0;
   border-bottom: 1px solid var(--line);
@@ -155,13 +148,6 @@
 }
 .credits a {
   overflow-wrap: anywhere;
-}
-.notice {
-  padding: 0.85rem 0 0;
-  border-top: 1px solid var(--line);
-  font-size: var(--text-sm);
-  color: var(--muted);
-  margin: 1rem 0;
 }
 .noMargin {
   margin: 0;
@@ -401,8 +387,54 @@
 .tierTable {
   width: 100%;
   border-collapse: collapse;
-  margin-block: 10px 16px;
+  margin-block: 12px;
   font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.tierTable caption {
+  padding-block-end: 4px;
+  text-align: left;
+  font-weight: 600;
+}
+/* Hai đường mua tách thành hai khung, cùng đọc quy cách đã chọn ở trên. */
+.buyPanel {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+  margin-block-start: 16px;
+  padding: clamp(14px, 2.5vw, 20px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.buyPanel > p,
+.buyPanel .tierTable {
+  margin: 0;
+}
+.buyPanel > p {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.buyPanel > a {
+  justify-self: start;
+}
+.buyPanel > .retailPrice {
+  color: var(--ink);
+  font-size: var(--text-base);
+}
+.retailPrice strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.detailInfo h2 {
+  margin-block: 0;
+  font:
+    600 var(--text-base) / 1.4 'Be Vietnam Pro',
+    sans-serif;
+  letter-spacing: 0;
+}
+.detailInfo .buyPanel h2 {
+  font-size: 1.125rem;
 }
 .tierTable th,
 .tierTable td {

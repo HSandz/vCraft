@@ -394,7 +394,7 @@ export class AuthService {
     q?: string;
     page: number;
     pageSize: number;
-  }): Promise<{ items: PublicUser[]; total: number }> {
+  }): Promise<{ items: (PublicUser & { createdAt: string })[]; total: number }> {
     const query = this.accounts
       .createQueryBuilder('a')
       .where('a.role NOT IN (:...roles)', { roles: BQL_ROLES });
@@ -414,6 +414,12 @@ export class AuthService {
       .skip((filter.page - 1) * filter.pageSize)
       .take(filter.pageSize)
       .getManyAndCount();
-    return { items: items.map(toPublicUser), total };
+    return {
+      items: items.map((item) => ({
+        ...toPublicUser(item),
+        createdAt: item.createdAt.toISOString(),
+      })),
+      total,
+    };
   }
 }

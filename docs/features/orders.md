@@ -20,6 +20,16 @@ Sau rà soát vòng 6, các thao tác không hoàn tác ở màn đơn đều h�
 
 **Vòng 7.** “Lưu liên kết lô” không còn khóa khi chọn quá 20 lô: nút chỉ khóa lúc đang gọi API; bấm khi vượt giới hạn hiện lỗi “Chỉ liên kết tối đa 20 lô… Bỏ chọn bớt n lô” (tiêu điểm chuyển tới thông báo) và không gọi API. Phần này **chưa có E2E** (cần nhà vườn có hơn 20 lô đã công bố và một phần việc đang làm; bộ demo không có); chỉ kiểm bằng typecheck và đọc mã. Tổng quan nhà vườn thêm bảng “Việc cần làm” từ `GET /api/my/work` (bên dưới).
 
+### Bước tiếp theo trên chi tiết đơn sỉ
+
+[Dải trạng thái](../../apps/web/src/features/orders/pages.tsx) đặt hạn đặt cọc hoặc kiểm nhận ngay dưới tiêu đề. Khi đến lượt khách, nút chính dẫn tới bảng thanh toán hoặc mở xác nhận nhận đủ cho phần giao tương ứng. Khách kiểm nhận nhiều phần từ danh sách các phần giao. Các chứng từ xuất hiện theo từng dòng có biểu tượng tệp. Có thể mở ảnh bàn giao cỡ lớn ngay trên trang.
+
+API chi tiết đơn và các lệnh đặt cọc, xác nhận nhận đủ vẫn kiểm tra vai trò, chủ sở hữu và trạng thái. Sau khi lệnh thành công, giao diện tải lại đơn và các khoản thanh toán liên quan để hiển thị bước tiếp theo.
+
+### Danh sách giám sát và phản ánh của BQL
+
+[Bảng đơn sỉ quản trị](../../apps/web/src/features/orders/pages.tsx) hiển thị mã, số lượng, số phần đã giao, ngày cần giao và trạng thái. Dòng trễ hạn dùng dấu hiệu nổi bật. Bộ lọc và thứ tự đến từ API đơn hàng. [Bảng phản ánh](../../apps/web/src/features/orders/complaints.tsx) liên kết sang đơn và giữ nội dung, lịch sử phản hồi cùng thao tác đóng trong từng dòng. Khi gửi phản hồi, API kiểm tra vai trò, phiên bản và trạng thái phản ánh rồi ghi lịch sử và thông báo cho khách.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

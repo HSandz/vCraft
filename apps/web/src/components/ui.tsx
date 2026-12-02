@@ -15,8 +15,9 @@ export function Button({
   className = '',
   onClick,
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  tone?: 'primary' | 'secondary' | 'quiet' | 'danger';
+}: React.ComponentPropsWithRef<'button'> & {
+  /** `dangerQuiet` cho thao tác hủy/xóa/từ chối ngoài hộp thoại; nút đỏ đặc `danger` chỉ dùng trong hộp thoại. */
+  tone?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'dangerQuiet';
   busy?: boolean;
 }) {
   const isBusy = Boolean(busy);
@@ -151,6 +152,13 @@ const STATUS_PILL_MAP: Record<string, { tone: PillTone; label: string }> = {
   unfulfilled: { tone: 'danger', label: 'Không thành' },
   failed: { tone: 'danger', label: 'Không thành' },
   late: { tone: 'danger', label: 'Trễ hạn' },
+  pending_payment: { tone: 'warn', label: 'Chờ thanh toán' },
+  awaiting_deposit: { tone: 'warn', label: 'Chờ đặt cọc' },
+  confirmed: { tone: 'info', label: 'Đã xác nhận' },
+  preparing: { tone: 'info', label: 'Đang chuẩn bị' },
+  in_transit: { tone: 'info', label: 'Đang giao' },
+  disputed: { tone: 'danger', label: 'Đang khiếu nại' },
+  refunded: { tone: 'neutral', label: 'Đã hoàn tiền' },
   your_turn: { tone: 'accent', label: 'Đến lượt bạn' },
   unread: { tone: 'accent', label: 'Chưa đọc' },
 };

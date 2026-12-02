@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -8,11 +9,14 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Select, TextField } from '../../components/controls';
 import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
 import { apiFetch, ApiError } from '../../lib/api';
 import { isMoneyShape, moneyAmount, moneyText } from '../../lib/format';
+import { MenuContext } from './action-menu-context';
+import { AnnounceContext } from './announce-context';
 import { invalidateWorkspaceQueries } from './work-items';
 import styles from './workspace.module.css';
 
@@ -261,9 +265,10 @@ export function Feedback({ error, success }: { error: Error | null; success?: st
 }
 
 /**
- * Nút thao tác gọi API. Thao tác không hoàn tác (QT-CH-06) phải truyền `confirm`: câu nêu hệ quả
- * hiện trong hộp thoại xác nhận trước khi gọi API. Lý do và hộp "chấp nhận thiếu" vẫn nằm trong form
- * và được kiểm tra bằng trình duyệt trước khi hộp thoại mở.
+ * Nút thao tác gọi API. Thao tác không hoàn tác (QT-CH-06) phải truyền `confirm`: ngoài trang chỉ có
+ * một nút; câu nêu hệ quả, lý do, ô nhập thêm và hộp "chấp nhận thiếu" nằm trong hộp thoại, được trình
+ * duyệt kiểm tra khi bấm nút xác nhận. Nút đỏ đặc chỉ xuất hiện trong hộp thoại (thao tác `danger`).
+ * Thao tác không cần xác nhận vẫn gửi thẳng từ form tại chỗ.
  */
 type CommandProps = {
   endpoint: string;
@@ -275,9 +280,14 @@ type CommandProps = {
   /** Ô nhập thêm đặt trong form (ví dụ giờ hạn mới) và hàm đổi giá trị form thành phần thân yêu cầu. */
   extra?: ReactNode | ((errors: Errors) => ReactNode);
   collect?: (values: FormData) => Record<string, unknown>;
-  after?: (data: unknown) => void;
+  /** `notice` là lời báo kết quả; thao tác chuyển trang đưa nó vào `state` để trang đích hiện. */
+  after?: (data: unknown, notice: string) => void;
   method?: string;
   confirmText?: string;
+  /** Nút chính của bước tiếp theo (chỉ một nút chính trên mỗi trang). */
+  primary?: boolean;
+  /** Đưa cả ô nhập vào hộp thoại dù không phải thao tác phá hủy (ví dụ nút nằm trong bảng). */
+  dialogFields?: boolean;
 } & ({ danger: true; confirm: ReactNode } | { danger?: false; confirm?: ReactNode });
 
 export function Command({
@@ -293,9 +303,18 @@ export function Command({
   danger,
   confirmText,
   confirm,
+  primary,
+  dialogFields,
 }: CommandProps) {
   const form = useRef<HTMLFormElement>(null);
-  const [asking, setAsking] = useState<FormData | null>(null);
+  const menu = useContext(MenuContext);
+  const announce = useContext(AnnounceContext);
+  // Thao tác phá hủy chỉ hiện một nút; lý do được điền trong hộp thoại. Thao tác khác điền tại chỗ rồi mới xác nhận,
+  // trừ khi nơi gọi chỉ đủ chỗ cho một nút (`dialogFields`).
+  const fieldsInDialog = Boolean(confirm && (danger || dialogFields));
+  // Hộp thoại chỉ được dựng từ lần mở đầu và giữ lại sau đó, để lý do đã gõ không mất khi bấm "Quay lại".
+  const [dialog, setDialog] = useState<'unused' | 'open' | 'closed'>('unused');
+  const pending = useRef<FormData | null>(null);
   const reasonKey = reasonField?.key ?? 'reason';
   const write = useWrite(
     (values: FormData) =>
@@ -308,8 +327,90 @@ export function Command({
           ...(confirmText ? { confirmPartial: values.get('confirmPartial') === 'on' } : {}),
         }),
       ),
-    after,
+    (data) => {
+      setDialog((state) => (state === 'open' ? 'closed' : state));
+      const notice = `Đã thực hiện: ${label.toLocaleLowerCase('vi')}.`;
+      if (fieldsInDialog) announce?.(notice);
+      after?.(data, notice);
+    },
   );
+  const fields = (
+    <>
+      {typeof extra === 'function' ? extra(write.fields) : extra}
+      {reason && (
+        <Control
+          name={reasonKey}
+          label={reasonField?.label ?? `Lý do ${label.toLocaleLowerCase('vi')}`}
+          hint={reasonField?.hint ?? (reason === 'optional' ? 'Không bắt buộc.' : undefined)}
+          as="textarea"
+          rows={reasonField ? 3 : 2}
+          minLength={reasonField?.min}
+          maxLength={reasonField?.max ?? 500}
+          required={reason === 'required'}
+          errors={write.fields}
+        />
+      )}
+      {confirmText && (
+        <label className={styles.check}>
+          <input type="checkbox" name="confirmPartial" required /> {confirmText}
+        </label>
+      )}
+    </>
+  );
+  const tone = danger ? 'dangerQuiet' : primary ? 'primary' : 'secondary';
+  const openDialog = () => {
+    // Lỗi của lần gửi trước không còn đúng cho lần mở mới; lý do đã gõ vẫn giữ.
+    write.reset();
+    menu?.dismiss();
+    setDialog('open');
+  };
+  const confirmDialog =
+    confirm &&
+    dialog !== 'unused' &&
+    createPortal(
+      <ConfirmDialog
+        open={dialog === 'open'}
+        title={`${label}?`}
+        confirmLabel={label}
+        danger={danger}
+        busy={write.isPending}
+        onClose={() => setDialog('closed')}
+        onConfirm={() => {
+          if (fieldsInDialog) return form.current?.requestSubmit();
+          setDialog('closed');
+          if (pending.current) write.run(form.current, pending.current);
+        }}
+      >
+        {typeof confirm === 'string' ? <p>{confirm}</p> : confirm}
+        {fieldsInDialog && (
+          <form
+            ref={form}
+            className={styles.dialogFields}
+            onSubmit={(event) => {
+              // Sự kiện trong portal vẫn nổi bọt theo cây React: không để form bên ngoài nhận nhầm.
+              event.stopPropagation();
+              write.submit(event, new FormData(event.currentTarget));
+            }}
+          >
+            {fields}
+            <Feedback error={write.error} />
+          </form>
+        )}
+      </ConfirmDialog>,
+      document.body,
+    );
+
+  if (fieldsInDialog)
+    return (
+      <div className={styles.command}>
+        <Button type="button" tone={tone} busy={write.isPending} onClick={openDialog}>
+          {label}
+        </Button>
+        {!announce && write.isSuccess && <Notice tone="success">Đã lưu thay đổi.</Notice>}
+        {confirmDialog}
+      </div>
+    );
+
   return (
     <>
       <form
@@ -319,49 +420,18 @@ export function Command({
           const values = new FormData(event.currentTarget);
           if (!confirm) return write.submit(event, values);
           event.preventDefault();
-          if (!write.isPending) setAsking(values);
+          if (write.isPending) return;
+          pending.current = values;
+          openDialog();
         }}
       >
-        {typeof extra === 'function' ? extra(write.fields) : extra}
-        {reason && (
-          <Control
-            name={reasonKey}
-            label={reasonField?.label ?? `Lý do · ${label.toLocaleLowerCase('vi')}`}
-            hint={reasonField?.hint}
-            as="textarea"
-            rows={reasonField ? 3 : 2}
-            minLength={reasonField?.min}
-            maxLength={reasonField?.max ?? 500}
-            required={reason === 'required'}
-            errors={write.fields}
-          />
-        )}
-        {confirmText && (
-          <label className={styles.check}>
-            <input type="checkbox" name="confirmPartial" required /> {confirmText}
-          </label>
-        )}
+        {fields}
         <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thay đổi.' : undefined} />
-        <Button tone={danger ? 'danger' : 'secondary'} busy={write.isPending}>
+        <Button tone={tone} busy={write.isPending}>
           {write.isPending ? 'Đang gửi…' : label}
         </Button>
       </form>
-      {confirm && (
-        <ConfirmDialog
-          open={asking !== null}
-          title={`${label}?`}
-          confirmLabel={label}
-          danger={danger}
-          onClose={() => setAsking(null)}
-          onConfirm={() => {
-            const values = asking;
-            setAsking(null);
-            if (values) write.run(form.current, values);
-          }}
-        >
-          {typeof confirm === 'string' ? <p>{confirm}</p> : confirm}
-        </ConfirmDialog>
-      )}
+      {confirmDialog}
     </>
   );
 }

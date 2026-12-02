@@ -1,0 +1,195 @@
+.wrapper {
+  container-type: inline-size;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.table th,
+.table td {
+  padding: 10px 12px;
+  text-align: start;
+  vertical-align: middle;
+  border-block-end: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.table tbody tr:last-child > * {
+  border-block-end: 0;
+}
+.table thead th {
+  position: sticky;
+  inset-block-start: var(--header-h);
+  z-index: 1;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table thead th:first-child {
+  border-start-start-radius: var(--radius-card);
+}
+.table thead th:last-child {
+  border-start-end-radius: var(--radius-card);
+}
+.table tbody tr:hover > * {
+  background: var(--mist);
+}
+.table .numeric {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.titleCell {
+  font-weight: 600;
+  min-inline-size: 12rem;
+}
+.rowLink {
+  display: grid;
+  align-content: center;
+  min-block-size: 40px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.rowLink:hover {
+  color: var(--night);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.turn > :first-child {
+  box-shadow: inset 3px 0 0 var(--night);
+}
+.late > :first-child {
+  box-shadow: inset 3px 0 0 var(--error);
+}
+.actionHead,
+.actionCell {
+  inline-size: 1%;
+  white-space: nowrap;
+  text-align: end;
+}
+.actionStack > div {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-inline-size: 9rem;
+}
+.actionStack button {
+  inline-size: 100%;
+}
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}
+
+/* Vùng chứa hẹp: mỗi dòng thành một thẻ, nhãn cột lấy từ data-label. */
+@container (width < 640px) {
+  .table,
+  .table tbody,
+  .table tr,
+  .table th,
+  .table td {
+    display: block;
+  }
+  .table thead {
+    display: none;
+  }
+  .table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px;
+    border-block-end: 1px solid var(--line);
+  }
+  .table tbody tr:last-child {
+    border-block-end: 0;
+  }
+  .table th,
+  .table td {
+    padding: 0;
+    border: 0;
+  }
+  .table .titleCell {
+    min-inline-size: 0;
+    font-size: var(--text-base);
+  }
+  .table .numeric {
+    text-align: start;
+    white-space: normal;
+  }
+  .table td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+  }
+  .table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .table td[data-label] > * {
+    text-align: end;
+  }
+  .table td.actionCell {
+    position: absolute;
+    inset-block-start: 8px;
+    inset-inline-end: 8px;
+    inline-size: auto;
+  }
+  .table tr:has(.actionCell) .titleCell {
+    padding-inline-end: 52px;
+  }
+  .table td.actionStack {
+    padding-block-start: 8px;
+  }
+  .actionStack > div {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .actionStack > div > * {
+    flex: 1 1 9rem;
+  }
+  .turn {
+    box-shadow: inset 3px 0 0 var(--night);
+  }
+  .late {
+    box-shadow: inset 3px 0 0 var(--error);
+  }
+  .turn > :first-child,
+  .late > :first-child {
+    box-shadow: none;
+  }
+}
+
+.skeleton {
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.skeleton > div {
+  display: flex;
+  gap: 24px;
+  padding: 16px 12px;
+  background: var(--paper);
+}
+.skeleton > div > span {
+  flex: 1;
+  block-size: 12px;
+  border-radius: 6px;
+  background: var(--tone-neutral-bg);
+}
+.skeleton > div > span:first-of-type {
+  flex: 2;
+}

@@ -1,3 +1,4 @@
+import { matchPath } from 'react-router';
 import type { IconName } from '../../components/icons';
 import type { User } from '../auth/api';
 
@@ -9,50 +10,62 @@ export interface WorkspaceLink {
   end?: boolean;
 }
 
+const PERSONAL = 'Cá nhân';
+const INBOX: WorkspaceLink = { to: '/hop-thu', label: 'Hộp thư', icon: 'message', group: PERSONAL };
 const SHARED_PERSONAL_LINKS: WorkspaceLink[] = [
-  { to: '/thong-bao', label: 'Thông báo', icon: 'bell', group: 'Cá nhân' },
-  { to: '/tai-khoan', label: 'Tài khoản', icon: 'user', group: 'Cá nhân' },
+  { to: '/thong-bao', label: 'Thông báo', icon: 'bell', group: PERSONAL },
+  { to: '/tai-khoan', label: 'Tài khoản', icon: 'user', group: PERSONAL },
 ];
+
+/** Việc bán hàng của nhà vườn; chủ vườn và nhân viên dùng chung nhóm này. */
+const SELLING: WorkspaceLink[] = [
+  { to: '/quan-ly/san-pham', label: 'Sản phẩm', icon: 'flower', group: 'Bán hàng' },
+  { to: '/quan-ly/yeu-cau-nhan-duoc', label: 'Báo giá', icon: 'fileText', group: 'Bán hàng' },
+  { to: '/quan-ly/phan-viec', label: 'Phần việc', icon: 'clipboardCheck', group: 'Bán hàng' },
+  { to: '/quan-ly/don-ban-le', label: 'Đơn lẻ', icon: 'receipt', group: 'Bán hàng' },
+  { to: '/giao-hang', label: 'Giao hàng', icon: 'truck', group: 'Bán hàng' },
+];
+const OVERVIEW: WorkspaceLink = {
+  to: '/quan-ly',
+  label: 'Tổng quan',
+  icon: 'layoutGrid',
+  end: true,
+};
 
 export const workspaceLinks: Record<
   'buyer' | 'artisan' | 'artisan_staff' | 'admin',
   WorkspaceLink[]
 > = {
   buyer: [
-    { to: '/khach-hang', label: 'Tổng quan mua hàng', icon: 'layoutGrid', end: true },
-    { to: '/don-mua', label: 'Đơn mua', icon: 'package' },
+    { to: '/khach-hang', label: 'Tổng quan', icon: 'layoutGrid', end: true },
+    { to: '/don-mua', label: 'Đơn mua lẻ', icon: 'receipt' },
     { to: '/yeu-cau-bao-gia', label: 'Yêu cầu báo giá', icon: 'fileText' },
-    { to: '/don-hang', label: 'Đơn hàng', icon: 'package' },
-    { to: '/ve-tham-quan', label: 'Vé tham quan', icon: 'mapPin' },
+    { to: '/don-hang', label: 'Đơn sỉ', icon: 'package' },
+    { to: '/ve-tham-quan', label: 'Vé tham quan', icon: 'ticket' },
     { to: '/khieu-nai', label: 'Khiếu nại', icon: 'flag' },
+    INBOX,
     ...SHARED_PERSONAL_LINKS,
   ],
   artisan: [
-    { to: '/quan-ly', label: 'Tổng quan', icon: 'layoutGrid', end: true },
-    { to: '/quan-ly/ho-so', label: 'Hồ sơ', icon: 'sprout' },
-    { to: '/quan-ly/san-pham', label: 'Sản phẩm', icon: 'flower' },
-    { to: '/quan-ly/lo', label: 'Lô hoa và nhật ký', icon: 'qrCode' },
-    { to: '/quan-ly/yeu-cau-nhan-duoc', label: 'Yêu cầu nhận được', icon: 'fileText' },
-    { to: '/quan-ly/phan-viec', label: 'Phần việc', icon: 'package' },
-    { to: '/quan-ly/don-ban-le', label: 'Đơn bán lẻ', icon: 'package' },
-    { to: '/quan-ly/tham-quan', label: 'Tham quan vườn', icon: 'mapPin' },
-    { to: '/quan-ly/thong-ke', label: 'Thống kê', icon: 'layoutGrid' },
-    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star' },
-    { to: '/quan-ly/vi-tien', label: 'Ví nhà vườn', icon: 'fileText' },
-    { to: '/quan-ly/khieu-nai', label: 'Khiếu nại', icon: 'flag' },
-    { to: '/giao-hang', label: 'Chuyến giao', icon: 'package' },
+    OVERVIEW,
+    ...SELLING,
+    { to: '/quan-ly/ho-so', label: 'Hồ sơ vườn', icon: 'sprout', group: 'Vườn' },
+    { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
+    { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
+    { to: '/quan-ly/vi-tien', label: 'Ví', icon: 'wallet', group: 'Tiền' },
+    { to: '/quan-ly/thong-ke', label: 'Thống kê', icon: 'chart', group: 'Tiền' },
+    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
+    { to: '/quan-ly/khieu-nai', label: 'Khiếu nại', icon: 'flag', group: 'Phản hồi' },
+    INBOX,
     ...SHARED_PERSONAL_LINKS,
   ],
   artisan_staff: [
-    { to: '/quan-ly', label: 'Tổng quan', icon: 'layoutGrid', end: true },
-    { to: '/quan-ly/san-pham', label: 'Sản phẩm', icon: 'flower' },
-    { to: '/quan-ly/lo', label: 'Lô hoa và nhật ký', icon: 'qrCode' },
-    { to: '/quan-ly/yeu-cau-nhan-duoc', label: 'Yêu cầu nhận được', icon: 'fileText' },
-    { to: '/quan-ly/phan-viec', label: 'Phần việc', icon: 'package' },
-    { to: '/quan-ly/don-ban-le', label: 'Đơn bán lẻ', icon: 'package' },
-    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star' },
-    { to: '/quan-ly/tham-quan', label: 'Tham quan vườn', icon: 'mapPin' },
-    { to: '/giao-hang', label: 'Chuyến giao', icon: 'package' },
+    OVERVIEW,
+    ...SELLING,
+    { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
+    { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
+    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
+    INBOX,
     ...SHARED_PERSONAL_LINKS,
   ],
   admin: [
@@ -68,8 +81,8 @@ export const workspaceLinks: Record<
       icon: 'shieldCheck',
       group: 'Duyệt & điều phối',
     },
-    { to: '/quan-tri/dieu-phoi', label: 'Điều phối', icon: 'fileText', group: 'Duyệt & điều phối' },
-    { to: '/quan-tri/don-hang', label: 'Đơn hàng', icon: 'package', group: 'Đơn hàng & phản ánh' },
+    { to: '/quan-tri/dieu-phoi', label: 'Điều phối', icon: 'split', group: 'Duyệt & điều phối' },
+    { to: '/quan-tri/don-hang', label: 'Đơn sỉ', icon: 'package', group: 'Đơn hàng & phản ánh' },
     { to: '/quan-tri/phan-anh', label: 'Phản ánh', icon: 'flag', group: 'Đơn hàng & phản ánh' },
     {
       to: '/khieu-nai/ban-le',
@@ -86,7 +99,7 @@ export const workspaceLinks: Record<
     {
       to: '/quan-tri/loai-hoa',
       label: 'Phân loại hoa',
-      icon: 'flower',
+      icon: 'layers',
       group: 'Danh mục & nội dung',
     },
     {
@@ -111,12 +124,13 @@ export const workspaceLinks: Record<
     {
       to: '/quan-tri/gia-hoa',
       label: 'Bảng giá sỉ',
-      icon: 'fileText',
+      icon: 'tag',
       group: 'Danh mục & nội dung',
     },
-    { to: '/quan-tri/tai-chinh', label: 'Tài chính', icon: 'fileText' },
-    { to: '/quan-tri/thong-ke', label: 'Thống kê toàn sàn', icon: 'layoutGrid' },
-    { to: '/giao-hang', label: 'Chuyến giao', icon: 'package' },
+    { to: '/quan-tri/tai-chinh', label: 'Tài chính', icon: 'banknote' },
+    { to: '/quan-tri/thong-ke', label: 'Thống kê toàn sàn', icon: 'chart' },
+    { to: '/giao-hang', label: 'Giao hàng', icon: 'truck' },
+    INBOX,
     ...SHARED_PERSONAL_LINKS,
   ],
 };
@@ -132,7 +146,10 @@ export function roleLinks(user: User): WorkspaceLink[] {
   if (role === 'artisan')
     return status === 'active'
       ? workspaceLinks.artisan
-      : [workspaceLinks.artisan[1]!, ...SHARED_PERSONAL_LINKS];
+      : [
+          ...workspaceLinks.artisan.filter((link) => link.to === '/quan-ly/ho-so'),
+          ...SHARED_PERSONAL_LINKS,
+        ];
   if (role === 'admin' || role === 'super_admin') return workspaceLinks.admin;
   const routes = {
     moderator: [
@@ -144,6 +161,7 @@ export function roleLinks(user: User): WorkspaceLink[] {
       '/quan-tri/tin',
       '/quan-tri/gia-hoa',
       '/quan-tri/thong-ke',
+      '/hop-thu',
     ],
     coordinator: [
       '/quan-tri/dieu-phoi',
@@ -152,6 +170,7 @@ export function roleLinks(user: User): WorkspaceLink[] {
       '/khieu-nai/ban-le',
       '/giao-hang',
       '/quan-tri/thong-ke',
+      '/hop-thu',
     ],
     finance_admin: [
       '/quan-tri/tai-chinh',
@@ -180,4 +199,12 @@ export function roleLinkGroups(user: User): WorkspaceNavGroup[] {
     }
   }
   return groups;
+}
+
+/** Mục ứng với đường dẫn hiện tại: khớp tiền tố dài nhất, giữ đúng `end` như NavLink. */
+export function currentLink(groups: WorkspaceNavGroup[], pathname: string) {
+  return groups
+    .flatMap((group) => group.items)
+    .filter((item) => matchPath({ path: item.to, end: Boolean(item.end) }, pathname))
+    .sort((a, b) => b.to.length - a.to.length)[0];
 }

@@ -7,6 +7,8 @@ import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { hashToken } from '../auth/password.js';
+import { PRODUCT_OWNER } from '../catalog/catalog.service.js';
+import { MediaService } from '../media/media.service.js';
 import type { CartItemDto } from './retail.dto.js';
 
 export const GUEST_CART_COOKIE = 'vbloom_cart';
@@ -47,6 +49,7 @@ export class CartService {
   constructor(
     @InjectDataSource() private readonly database: DataSource,
     private readonly clock: Clock,
+    private readonly media: MediaService,
   ) {}
 
   async lock(manager: EntityManager, identifier: CartIdentity, create: boolean) {
@@ -183,7 +186,13 @@ export class CartService {
       [identifier.accountId ?? null, identifier.token ? hashToken(identifier.token) : null],
     );
     const rows = cart ? await this.rows(manager, cart.id) : [];
-    const groups = groupCart(rows);
+    // Ảnh đại diện chỉ cần cho màn giỏ hàng; thanh toán dùng `rows` nên không phải đọc ảnh.
+    const photos = await this.media.forOwners(PRODUCT_OWNER, [
+      ...new Set(rows.map((row) => row.productId)),
+    ]);
+    const groups = groupCart(
+      rows.map((row) => ({ ...row, image: photos.get(row.productId)?.[0] ?? null })),
+    );
     return {
       count: rows.reduce((quantity, row) => quantity + row.quantity, 0),
       totalVnd: groups
@@ -194,7 +203,7 @@ export class CartService {
   }
 }
 
-export function groupCart(rows: CartRow[]) {
+export function groupCart<T extends CartRow>(rows: T[]) {
   return [...groupBy(rows, (row) => row.artisanId)].map(([artisanId, items]) => ({
     artisanId,
     farmName: items[0]!.farmName,

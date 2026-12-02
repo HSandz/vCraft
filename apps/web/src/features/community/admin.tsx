@@ -1,6 +1,6 @@
 import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useSearchParams } from 'react-router';
-import { ActionLink, Button, ListRow, StatusPill } from '../../components/ui';
+import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
@@ -13,10 +13,12 @@ import {
   useWorkspaceQuery,
 } from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import { newsCategories, type News } from './api';
+import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-tri/tin';
 const endpoint = '/api/admin/news';
@@ -54,11 +56,8 @@ function NewsWorkspace() {
             ? (item.data?.title ?? 'Chi tiết tin')
             : 'Quản lý tin cộng đồng'
       }
-      actions={
-        <ActionLink to={id || create ? route : route + '?tao=1'} quiet={!!(id || create)}>
-          {id || create ? 'Danh sách tin' : 'Soạn tin'}
-        </ActionLink>
-      }
+      back={id || create ? { to: route, label: 'Danh sách tin' } : undefined}
+      actions={id || create ? undefined : <ActionLink to={route + '?tao=1'}>Soạn tin</ActionLink>}
     >
       {create ? (
         <section className={styles.panel}>
@@ -151,27 +150,29 @@ function NewsWorkspace() {
             next={<Link to={route + '?tao=1'}>Soạn bản tin mới</Link>}
           >
             {({ items }) => (
-              <ul className={styles.rowList}>
-                {items.map((news) => (
-                  <ListRow
-                    key={news.id}
-                    to={`${route}?id=${news.id}`}
-                    title={news.title}
-                    meta={
-                      <>
-                        {news.categoryLabel} ·{' '}
-                        {news.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
-                      </>
-                    }
-                    statuses={
-                      <>
-                        <StatusPill status={news.status} label={statuses[news.status]} />
-                        {news.pinned && <StatusPill status="your_turn" label="Đã ghim" />}
-                      </>
-                    }
-                  />
-                ))}
-              </ul>
+              <DataTable
+                label="Danh sách tin cộng đồng"
+                rows={items}
+                rowKey={(item) => item.id}
+                rowHref={(item) => `${route}?id=${item.id}`}
+                columns={[
+                  { key: 'title', header: 'Tiêu đề', title: true, cell: (item) => item.title },
+                  { key: 'category', header: 'Chuyên mục', cell: (item) => item.categoryLabel },
+                  {
+                    key: 'scope',
+                    header: 'Phạm vi',
+                    cell: (item) => (item.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'),
+                  },
+                  {
+                    key: 'status',
+                    header: 'Trạng thái',
+                    cell: (item) => (
+                      <StatusPill status={item.status} label={statuses[item.status]} />
+                    ),
+                  },
+                  { key: 'pin', header: 'Ghim', cell: (item) => (item.pinned ? 'Đã ghim' : '—') },
+                ]}
+              />
             )}
           </QueryContent>
           {list.data && (
@@ -226,17 +227,21 @@ function ArticleAdmin({ news }: { news: AdminNews }) {
           ) : (
             <>
               <Link to={`/tin-tuc/${news.slug}`}>Mở bài đã công bố</Link>
-              <Command
-                endpoint={path + '/pin'}
-                label={news.pinned ? 'Bỏ ghim tin' : 'Ghim tin'}
-                body={{ pinned: !news.pinned }}
-              />
-              <Command
-                endpoint={path + '/remove'}
-                label="Gỡ tin"
-                danger
-                confirm="Tin bị gỡ khỏi trang công khai. Thao tác này không hoàn tác được."
-              />
+              <div className={styles.actionRow}>
+                <Command
+                  endpoint={path + '/pin'}
+                  label={news.pinned ? 'Bỏ ghim tin' : 'Ghim tin'}
+                  body={{ pinned: !news.pinned }}
+                />
+                <ActionMenu>
+                  <Command
+                    endpoint={path + '/remove'}
+                    label="Gỡ tin"
+                    danger
+                    confirm="Tin bị gỡ khỏi trang công khai. Thao tác này không hoàn tác được."
+                  />
+                </ActionMenu>
+              </div>
             </>
           )}
         </section>

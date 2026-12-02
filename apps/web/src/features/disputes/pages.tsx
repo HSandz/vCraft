@@ -2,7 +2,8 @@ import { RetailDisputeList } from '../retail/disputes';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ActionLink, Button, Empty } from '../../components/ui';
+import { Disclosure } from '../../components/disclosure';
+import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { dateTime } from '../../lib/format';
 import type { Media } from '../../lib/types';
@@ -21,7 +22,9 @@ import {
 import styles from '../payments/commercial.module.css';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
 
 const reasons: Record<string, string> = {
@@ -107,8 +110,7 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
     return post<Claim>(`/api/disputes/${claim.id}/submit`, { version: 1 });
   });
   return (
-    <details>
-      <summary>Gửi khiếu nại trong thời hạn kiểm nhận</summary>
+    <Disclosure summary="Gửi khiếu nại trong thời hạn kiểm nhận">
       {submit.isSuccess && draftId ? (
         <ActionLink to={`/khieu-nai/${draftId}`}>Theo dõi khiếu nại</ActionLink>
       ) : (
@@ -157,7 +159,7 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
           {draftId && <Link to={`/khieu-nai/${draftId}`}>Mở bản nháp</Link>}
         </form>
       )}
-    </details>
+    </Disclosure>
   );
 }
 
@@ -185,26 +187,23 @@ export function DisputesList() {
     <section className={workspace.panel}>
       <h2>Khiếu nại theo phần hàng</h2>
       <QueryContent query={query}>
-        {(claims) =>
-          claims.length ? (
-            <div className={styles.cards}>
-              {claims.map((claim) => (
-                <article key={claim.id} className={styles.card}>
-                  <h3>
-                    <Link to={`${prefix}/${claim.id}`}>
-                      {claim.orderCode} · {claim.farmName}
-                    </Link>
-                  </h3>
-                  <p>
-                    {reasons[claim.reason]} · {states[claim.status]}
-                  </p>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <Empty title="Chưa có khiếu nại">{null}</Empty>
-          )
-        }
+        {(claims) => (
+          <DataTable
+            label="Khiếu nại theo phần hàng"
+            rows={claims}
+            rowKey={(item) => item.id}
+            rowHref={(item) => `${prefix}/${item.id}`}
+            emptyTitle="Chưa có khiếu nại"
+            emptyIcon="flag"
+            emptyText="Khiếu nại được tạo từ phần hàng cần kiểm nhận trong chi tiết đơn."
+            columns={[
+              { key: 'code', header: 'Mã đơn', title: true, cell: (item) => item.orderCode },
+              { key: 'farm', header: 'Nhà vườn', cell: (item) => item.farmName },
+              { key: 'reason', header: 'Vấn đề', cell: (item) => reasons[item.reason] },
+              { key: 'state', header: 'Trạng thái', cell: (item) => states[item.status] },
+            ]}
+          />
+        )}
       </QueryContent>
     </section>
   );
@@ -238,8 +237,34 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
       : role === 'artisan'
         ? '/quan-ly/phan-viec'
         : '/quan-tri/don-hang';
+  const canSubmit = role === 'buyer' && claim.status === 'draft';
+  const canRespond = role === 'artisan' && claim.status === 'awaiting_vendor_response';
+  const canDecide = coordinator && claim.status === 'under_mediation';
+  const canSettle = finance && claim.status === 'resolved';
+  const action = canSubmit
+    ? { target: 'gui-khieu-nai', label: 'Thêm minh chứng' }
+    : canRespond
+      ? { target: 'phan-hoi', label: 'Phản hồi khiếu nại' }
+      : canDecide
+        ? { target: 'quyet-dinh', label: 'Ghi quyết định' }
+        : canSettle
+          ? { target: 'quyet-toan', label: 'Quyết toán khiếu nại' }
+          : undefined;
   return (
     <div className={styles.stack}>
+      <PageStatusHeader
+        status={<StatusPill status={claim.status} label={states[claim.status]} />}
+        facts={[
+          { label: 'Nhà vườn', value: claim.farmName },
+          { label: 'Giá trị phần hàng', value: vnd(claim.subtotalVnd) },
+        ]}
+        deadline={
+          claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response'
+            ? { label: 'Hạn phản hồi', at: claim.vendorResponseDueAt }
+            : undefined
+        }
+        action={action && <ActionLink to={`#${action.target}`}>{action.label}</ActionLink>}
+      />
       <section className={workspace.panel}>
         <h2>{reasons[claim.reason]}</h2>
         {claim.status !== 'draft' && (
@@ -248,9 +273,6 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
             context={{ contextType: 'dispute_thread', contextId: claim.id }}
           />
         )}
-        <p>
-          {states[claim.status]} · {claim.farmName} · {vnd(claim.subtotalVnd)}
-        </p>
         <p>{claim.description}</p>
         <p>
           Yêu cầu {remedies[claim.requestedRemedy]}
@@ -258,9 +280,6 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         </p>
         <Link to={`${orderLink}/${claim.orderId}`}>Xem đơn hàng</Link>
         <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh minh chứng của khách mua" />
-        {claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response' && (
-          <p>Hạn nhà vườn phản hồi {dateTime(claim.vendorResponseDueAt)}.</p>
-        )}
         {claim.vendorResponse && <p>{claim.vendorResponse}</p>}
         <EvidencePhotos photos={claim.vendorPhotos} label="Ảnh đối chứng của nhà vườn" />
         {claim.verdict && (
@@ -271,13 +290,15 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         )}
       </section>
       {coordinator && <OrderShipments orderId={claim.orderId} />}
-      {role === 'buyer' && claim.status === 'draft' && <ReviewDraft claim={claim} />}
-      {role === 'artisan' && claim.status === 'awaiting_vendor_response' && (
-        <Respond claim={claim} />
-      )}
-      {coordinator && claim.status === 'under_mediation' && <Verdict claim={claim} />}
-      {finance && claim.status === 'resolved' && (
-        <section className={workspace.panel}>
+      {canSubmit && <ReviewDraft claim={claim} />}
+      {canRespond && <Respond claim={claim} />}
+      {canDecide && <Verdict claim={claim} />}
+      {canSettle && (
+        <section
+          id="quyet-toan"
+          className={`${workspace.panel} ${workspace.announce}`}
+          tabIndex={-1}
+        >
           <TwoFactor inline />
           <Command
             endpoint={dispute + '/settle'}
@@ -290,13 +311,15 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
       {!!claim.history.length && (
         <section className={workspace.panel}>
           <h2>Lịch sử xử lý</h2>
-          <ul>
+          <ol className={workspace.timeline}>
             {claim.history.map((event) => (
               <li key={event.id}>
-                {dateTime(event.createdAt)} · {states[event.toStatus]} {event.reason}
+                <strong>{states[event.toStatus] ?? event.toStatus}</strong>
+                <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
+                {event.reason && <div>{event.reason}</div>}
               </li>
             ))}
-          </ul>
+          </ol>
         </section>
       )}
     </div>
@@ -309,7 +332,9 @@ function ReviewDraft({ claim }: { claim: ClaimDetail }) {
   });
   return (
     <form
-      className={workspace.panel}
+      id="gui-khieu-nai"
+      tabIndex={-1}
+      className={`${workspace.panel} ${workspace.announce}`}
       onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
     >
       <EvidenceField
@@ -335,7 +360,7 @@ function Respond({ claim }: { claim: ClaimDetail }) {
     });
   });
   return (
-    <section className={workspace.panel}>
+    <section id="phan-hoi" className={`${workspace.panel} ${workspace.announce}`} tabIndex={-1}>
       <h2>Phản hồi của nhà vườn</h2>
       <form onSubmit={(event) => send.submit(event, new FormData(event.currentTarget))}>
         <Control
@@ -383,7 +408,7 @@ function Verdict({ claim }: { claim: ClaimDetail }) {
     }),
   );
   return (
-    <section className={workspace.panel}>
+    <section id="quyet-dinh" className={`${workspace.panel} ${workspace.announce}`} tabIndex={-1}>
       <h2>Quyết định hòa giải</h2>
       <form onSubmit={(event) => issue.submit(event, new FormData(event.currentTarget))}>
         <Control

@@ -182,42 +182,82 @@ function RevenueBars({
   title: string;
   items: { label: string; amountVnd: string; hint?: string }[];
 }) {
-  const max = items.reduce((m, item) => {
-    const val = BigInt(item.amountVnd);
-    return val > m ? val : m;
-  }, 0n);
+  const values = items.map((item) => BigInt(item.amountVnd));
+  const max = values.reduce((m, val) => (val > m ? val : m), 0n);
+  const observedDays = values.filter((value) => value > 0n).length;
+  const points = values.map((value, index) => ({
+    x: 48 + (items.length < 2 ? 0 : (index * 624) / (items.length - 1)),
+    y: 210 - (max > 0n ? Number((value * 160n) / max) : 0),
+  }));
+  const line = points
+    .map((point, index) => (index ? 'L' : 'M') + ' ' + point.x + ' ' + point.y)
+    .join(' ');
 
   return (
     <section className={styles.panel}>
       <div className={styles.panelHeader}>
         <h2>{title}</h2>
       </div>
-      {items.length === 0 ? (
-        <p className={styles.notice}>Chưa có giao dịch giải ngân trong kỳ đã chọn.</p>
+      {observedDays < 3 ? (
+        <p className={styles.notice}>
+          {observedDays === 0
+            ? 'Chưa có giao dịch giải ngân trong kỳ đã chọn.'
+            : 'Chưa đủ 3 ngày có giao dịch để vẽ biểu đồ.'}
+        </p>
       ) : (
-        <div className={styles.bars}>
-          {items.map((item) => {
-            const val = BigInt(item.amountVnd);
-            const widthPct = max > 0n ? Number((val * 100n) / max) : 0;
-            return (
-              <div className={styles.barRow} key={item.label}>
-                <div className={styles.barMeta}>
-                  <span>{item.label}</span>
-                  <strong>
-                    {vnd(item.amountVnd)}
-                    {item.hint ? ` (${item.hint})` : ''}
-                  </strong>
-                </div>
-                <div className={styles.barTrack} aria-hidden="true">
-                  <div
-                    className={styles.barFill}
-                    style={{ width: `${Math.max(widthPct, val > 0n ? 3 : 0)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <>
+          <div className={styles.chartScroll}>
+            <svg className={styles.chart} viewBox="0 0 700 260" role="img" aria-label={title}>
+              {[50, 100, 150, 210].map((y) => (
+                <line key={y} x1="48" x2="672" y1={y} y2={y} className={styles.gridLine} />
+              ))}
+              <line x1="48" x2="48" y1="40" y2="210" className={styles.axisLine} />
+              <line x1="48" x2="672" y1="210" y2="210" className={styles.axisLine} />
+              <text x="42" y="54" textAnchor="end" className={styles.axisText}>
+                {vnd(max.toString())}
+              </text>
+              <text x="42" y="214" textAnchor="end" className={styles.axisText}>
+                0 đ
+              </text>
+              <path d={line} className={styles.chartLine} />
+              {points.map((point, index) => (
+                <g key={items[index]!.label}>
+                  <circle cx={point.x} cy={point.y} r="5" className={styles.chartPoint}>
+                    <title>
+                      {items[index]!.label}: {vnd(items[index]!.amountVnd)}
+                    </title>
+                  </circle>
+                  {(index === 0 || index === items.length - 1 || index % 2 === 0) && (
+                    <text x={point.x} y="235" textAnchor="middle" className={styles.axisText}>
+                      {items[index]!.label.slice(5)}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </svg>
+          </div>
+          <div className={styles.tableWrap}>
+            <table className={styles.table}>
+              <caption className={styles.srOnly}>{title}</caption>
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th className={styles.num}>GMV</th>
+                  {items.some((item) => item.hint) && <th>Chi tiết</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((item) => (
+                  <tr key={item.label}>
+                    <td>{item.label}</td>
+                    <td className={styles.num}>{vnd(item.amountVnd)}</td>
+                    {items.some((row) => row.hint) && <td>{item.hint || '—'}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
   );
@@ -269,21 +309,25 @@ function FarmAnalyticsContent() {
               </article>
               <article className={styles.statCard}>
                 <span className={styles.statLabel}>Tỷ lệ trúng thầu RFQ</span>
-                <strong className={styles.statValue}>{pct(data.operations.winRateBps)}</strong>
+                <strong className={styles.statValue}>
+                  {data.operations.bidsSubmitted ? pct(data.operations.winRateBps) : '—'}
+                </strong>
                 <span className={styles.statSub}>
-                  {data.operations.bidsChosen}/{data.operations.bidsSubmitted} chào giá · TB phản
-                  hồi{' '}
+                  {data.operations.bidsChosen}/{data.operations.bidsSubmitted} chào giá · Phản hồi{' '}
                   {data.operations.medianResponseMinutes === null
-                    ? '—'
+                    ? 'Chưa có dữ liệu'
                     : `${data.operations.medianResponseMinutes} phút`}
                 </span>
               </article>
               <article className={styles.statCard}>
                 <span className={styles.statLabel}>Giao đúng hẹn & đánh giá</span>
-                <strong className={styles.statValue}>{pct(data.operations.onTimeRateBps)}</strong>
+                <strong className={styles.statValue}>
+                  {data.operations.deliveriesCount > 0 ? pct(data.operations.onTimeRateBps) : '—'}
+                </strong>
                 <span className={styles.statSub}>
-                  {data.operations.ratingAverage.toFixed(1)}★ ({data.operations.ratingCount} đánh
-                  giá)
+                  {data.operations.ratingCount > 0
+                    ? `${data.operations.ratingAverage.toFixed(1)}★ (${data.operations.ratingCount} đánh giá)`
+                    : 'Chưa có đánh giá'}
                 </span>
               </article>
             </div>
@@ -452,12 +496,14 @@ function AdminAnalyticsContent() {
               <article className={styles.statCard}>
                 <span className={styles.statLabel}>Lượt đặt tham quan</span>
                 <strong className={styles.statValue}>{data.overview.tourBookings}</strong>
-                <span className={styles.statSub}>Trong kỳ {data.period}</span>
+                <span className={styles.statSub}>
+                  Trong kỳ {PERIODS.find((item) => item.id === data.period)?.label}
+                </span>
               </article>
               <article className={styles.statCard}>
                 <span className={styles.statLabel}>Khiếu nại đã xử lý</span>
                 <strong className={styles.statValue}>
-                  {pct(data.overview.disputeResolveRateBps)}
+                  {data.overview.disputesOpened ? pct(data.overview.disputeResolveRateBps) : '—'}
                 </strong>
                 <span className={styles.statSub}>
                   {data.overview.disputesResolved}/{data.overview.disputesOpened} vụ
@@ -631,20 +677,27 @@ function AdminAnalyticsContent() {
                         </tr>
                       </thead>
                       <tbody>
-                        {data.finance.farmLeaderboard.map((farm) => (
-                          <tr key={farm.artisanId}>
-                            <td>
-                              <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
-                            </td>
-                            <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
-                            <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
-                            <td className={styles.num}>{farm.tourBookingsCount}</td>
-                            <td className={styles.num}>{farm.ratingAverage.toFixed(1)}★</td>
-                          </tr>
-                        ))}
+                        {data.finance.farmLeaderboard
+                          .filter((farm) => BigInt(farm.gmvVnd) > 0n)
+                          .map((farm) => (
+                            <tr key={farm.artisanId}>
+                              <td>
+                                <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
+                              </td>
+                              <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
+                              <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
+                              <td className={styles.num}>{farm.tourBookingsCount}</td>
+                              <td className={styles.num}>
+                                {farm.ratingAverage > 0 ? `${farm.ratingAverage.toFixed(1)}★` : '—'}
+                              </td>
+                            </tr>
+                          ))}
                       </tbody>
                     </table>
                   </div>
+                  {data.finance.farmLeaderboard.every((farm) => BigInt(farm.gmvVnd) === 0n) && (
+                    <p className={styles.notice}>Chưa có giao dịch hoàn tất trong kỳ.</p>
+                  )}
                 </section>
               </>
             ) : (
@@ -668,16 +721,27 @@ function AdminAnalyticsContent() {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.categories.map((cat) => (
-                      <tr key={cat.categoryName}>
-                        <td>{cat.categoryName}</td>
-                        <td className={styles.num}>{cat.visibleProducts}</td>
-                        <td className={styles.num}>{vnd(cat.retailGmvVnd)}</td>
-                      </tr>
-                    ))}
+                    {data.categories
+                      .filter((cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n)
+                      .map((cat) => (
+                        <tr key={cat.categoryName}>
+                          <td>{cat.categoryName}</td>
+                          <td className={styles.num}>{cat.visibleProducts}</td>
+                          <td className={styles.num}>
+                            {BigInt(cat.retailGmvVnd) > 0n ? vnd(cat.retailGmvVnd) : '—'}
+                          </td>
+                        </tr>
+                      ))}
                   </tbody>
                 </table>
               </div>
+              {data.categories.every(
+                (cat) => cat.visibleProducts === 0 && BigInt(cat.retailGmvVnd) === 0n,
+              ) && (
+                <p className={styles.notice}>
+                  Chưa có sản phẩm bán hoặc doanh thu bán lẻ trong kỳ.
+                </p>
+              )}
             </section>
           </>
         )}

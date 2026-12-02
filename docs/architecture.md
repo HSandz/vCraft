@@ -400,6 +400,17 @@ Lát 2 đã thay nguồn tạm của lát 1 bằng bộ ảnh Sunburst mới: 8 
 
 Thứ tự thực hiện và phạm vi kiểm tra ở [kế hoạch vòng 6](frontend-workspaces.md).
 
+### Quyết định TK-42…TK-45 (28/11/2026, thiết kế lại trang đăng nhập theo [rà soát UI/UX](ui-ux-review.md))
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-42 | Thay một phần TK-36: chuông thông báo là nút riêng có popover; nút tên chỉ mở menu tài khoản; giỏ và chuông luôn hiện trên điện thoại. Ban quản lý và người giao hàng ở khu làm việc dùng header gọn không có điều hướng triển lãm; trang công khai vẫn dùng header chung. | Số chưa đọc trong nút tên trông như điểm số; người mua không thấy giỏ trên điện thoại; năm mục triển lãm không phục vụ việc quản trị và giao hàng. |
+| TK-43 | Thay một phần TK-38: dưới 768 px, dải tab cuộn ngang đổi thành nút chuyển mục mở bảng dưới đáy. Nhà vườn chia nhóm Bán hàng, Vườn, Tiền, Phản hồi với nhãn ngắn. Khách mua có Giỏ hàng và Hộp thư trong điều hướng; “Đơn mua” đổi thành “Đơn mua lẻ”, “Đơn hàng” (sỉ) thành “Đơn sỉ”. | Dải 15 tab chỉ thấy 2–3 mục; hai tên “đơn” cùng biểu tượng hộp không phân biệt được. Thanh đáy không chọn vì vẫn phải có mục “Thêm” cho 10–15 mục. |
+| TK-44 | Thang chữ và thành phần khu làm việc theo [§6.11](frontend-redesign.md): `DataTable`, `PageStatusHeader`, `ActionMenu`, `EmptyState`, `Disclosure`, `QuantityStepper`, một đường quay lại; không thêm thư viện giao diện. | Trang đăng nhập dùng cỡ chữ trang công khai và mỗi trang tự viết kiểu riêng. |
+| TK-45 | Thao tác phá hủy chỉ có một nút ngoài trang; lý do chuyển vào `ConfirmDialog` và nút đỏ đặc chỉ nằm trong đó. Thao tác xác nhận khác giữ biểu mẫu tại chỗ rồi mới xác nhận. Quy tắc đặt chỗ ở §6.11. API, quyền và trạng thái không đổi. | Khung lý do và nút đỏ luôn mở là phần nổi nhất trang và che mất bước chính. |
+
+**Trang đích theo vai trò (TK-46).** [`roleHome`](../apps/web/src/features/auth/api.ts) đưa khách mua tới `/khach-hang`. Tổng quan ở đây hiển thị việc đến lượt khách, đơn và vé. Yêu cầu báo giá vẫn có đường dẫn riêng. Kiểm duyệt viên, điều phối viên và tài chính mở `/quan-tri` được chuyển sang hàng chờ hiện có theo quyền. `Protected` vẫn kiểm tra phiên và vai trò ở route đích. Cơ chế tiếp tục từ liên kết đăng nhập giữ ưu tiên.
+
 **Khung header (TK-29, đã triển khai).** `SiteHeader` ([chrome.tsx](../apps/web/src/components/chrome.tsx)) là `position: fixed` ở mọi trang kèm một phần tử đệm cao bằng chiều cao đầy đủ, nên thu gọn không làm trang nhảy. Chiều cao hiện tại là thuộc tính tùy biến đã đăng ký `--header-h` ([style.css](../apps/web/src/style.css)): 96 px (80 px dưới 1.024 px) ở đầu trang và 64 px (60 px) sau khi cuộn; chuyển 180 ms và tức thì khi giảm chuyển động. Khung trang ([app.tsx](../apps/web/src/app.tsx)) dùng một `IntersectionObserver` cho phần tử 24 px ở đầu trang, không dùng bộ nghe cuộn, rồi đặt `data-header` trên `<html>`. Trang có ảnh mở đầu gọi `useHeroHeader()` ([header-mode.ts](../apps/web/src/lib/header-mode.ts)) để header trong suốt trên ảnh (có lớp mờ tối bảo đảm tương phản) cho đến khi cuộn; TK-36 áp dụng cùng chế độ cho mọi phiên. Menu tài khoản nằm trong popover trên desktop và trong hộp điều hướng trên điện thoại. `--header-h` cung cấp vị trí cho thước ngày, cột bản đồ và `scroll-padding-top` của `<html>` (neo, chương, liên kết bỏ qua, focus bàn phím). In ẩn header.
 
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.

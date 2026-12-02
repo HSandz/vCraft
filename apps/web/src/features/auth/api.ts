@@ -41,6 +41,10 @@ export const FINANCE_ROLES = ['admin', 'super_admin', 'finance_admin'] as const;
 export const COORDINATOR_ROLES = ['admin', 'super_admin', 'coordinator'] as const;
 export const MODERATOR_ROLES = ['admin', 'super_admin', 'moderator'] as const;
 export const ORDER_ADMIN_ROLES = ['admin', 'super_admin', 'coordinator', 'finance_admin'] as const;
+/** Người giao hàng và Ban quản lý chỉ làm việc trong khu quản trị nên dùng header gọn. */
+export const WORKSPACE_ONLY_ROLES: readonly string[] = [
+  ...new Set([...MODERATOR_ROLES, ...ORDER_ADMIN_ROLES, 'shipper']),
+];
 export const roleHome = (user: User) => {
   if (user.role === 'artisan') return user.status === 'active' ? '/quan-ly' : '/quan-ly/ho-so';
   if (user.role === 'artisan_staff') return '/quan-ly';
@@ -48,7 +52,7 @@ export const roleHome = (user: User) => {
   if (user.role === 'coordinator') return '/quan-tri/dieu-phoi';
   if (user.role === 'moderator') return '/quan-tri/duyet-nha-vuon';
   if (user.role === 'finance_admin') return '/quan-tri/tai-chinh';
-  return user.role === 'admin' || user.role === 'super_admin' ? '/quan-tri' : '/yeu-cau-bao-gia';
+  return user.role === 'admin' || user.role === 'super_admin' ? '/quan-tri' : '/khach-hang';
 };
 
 export function loginDestination(user: User, params: URLSearchParams) {

@@ -7,7 +7,7 @@ import { dayTimeInVietnam, normalizePhone, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
 import type { Category } from '../../lib/types';
 import { Combobox, type ComboOption } from '../../components/combobox';
-import { ActionLink, Button, ConfirmDialog, ErrorState, Notice } from '../../components/ui';
+import { Button, ConfirmDialog, ErrorState, Notice } from '../../components/ui';
 import { addressKey, getAddresses, useSession } from '../auth/api';
 import type { ArtisanDetail } from '../artisans/api';
 import { useArtisanOptions } from '../artisans/options';
@@ -41,14 +41,7 @@ export function NewDraft() {
   );
   const query = useWorkspaceQuery<Category[]>('/api/categories');
   return (
-    <Workspace
-      title="Tạo yêu cầu báo giá"
-      actions={
-        <ActionLink to={buyerRequests} quiet>
-          Danh sách yêu cầu
-        </ActionLink>
-      }
-    >
+    <Workspace title="Tạo yêu cầu báo giá" back={{ to: buyerRequests, label: 'Danh sách yêu cầu' }}>
       <QueryContent
         query={query}
         empty={(items) => !items.length}
@@ -764,7 +757,7 @@ function DraftForm({
           label="Xóa bản nháp"
           danger
           confirm="Bản nháp bị xóa và không khôi phục được."
-          after={() => navigate(buyerRequests)}
+          after={(_, notice) => navigate(buyerRequests, { state: { notice } })}
         />
       )}
     </section>

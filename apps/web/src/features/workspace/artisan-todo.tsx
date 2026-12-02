@@ -21,28 +21,46 @@ export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
             : tile.tone === 'accent' && hasCount
               ? styles.tileAccent
               : '';
+        const body = (
+          <>
+            <div className={styles.tileHead}>
+              <span className={styles.tileLabel}>{tile.label}</span>
+              <span className={styles.tileIcon} aria-hidden="true">
+                <Icon name={tile.icon} />
+              </span>
+            </div>
+            <strong className={tile.value ? styles.tileValue : styles.tileCount}>
+              {tile.error ? (
+                <>
+                  <span aria-hidden="true">–</span>
+                  <span className={styles.srOnly}>Không tải được</span>
+                </>
+              ) : tile.value ? (
+                tile.value
+              ) : tile.count === null ? (
+                <span aria-hidden="true">—</span>
+              ) : (
+                tile.count.toLocaleString('vi-VN')
+              )}
+            </strong>
+            {tile.hint && <span className={styles.tileHint}>{tile.hint}</span>}
+          </>
+        );
+        const className = `${styles.tile} ${toneClass}`.trim();
         return (
           <li key={tile.label}>
-            <Link to={tile.to} className={`${styles.tile} ${toneClass}`.trim()}>
-              <div className={styles.tileHead}>
-                <span className={styles.tileLabel}>{tile.label}</span>
-                <span className={styles.tileIcon} aria-hidden="true">
-                  <Icon name={tile.icon} />
-                </span>
-              </div>
-              <strong className={styles.tileCount}>
-                {tile.error ? (
-                  <>
-                    <span aria-hidden="true">–</span>
-                    <span className={styles.srOnly}>Không tải được</span>
-                  </>
-                ) : tile.count === null ? (
-                  <span aria-hidden="true">—</span>
-                ) : (
-                  tile.count.toLocaleString('vi-VN')
-                )}
-              </strong>
-            </Link>
+            {!tile.to ? (
+              <div className={className}>{body}</div>
+            ) : tile.to.startsWith('#') ? (
+              // Mốc trong trang dùng liên kết thường để trình duyệt tự cuộn và đặt điểm đọc.
+              <a href={tile.to} className={className}>
+                {body}
+              </a>
+            ) : (
+              <Link to={tile.to} className={className}>
+                {body}
+              </Link>
+            )}
           </li>
         );
       })}

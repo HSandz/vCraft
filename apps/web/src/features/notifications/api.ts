@@ -64,6 +64,17 @@ export function useNotificationPreferences(userId?: string) {
   });
 }
 
+/** Vài thông báo mới nhất cho chuông trên header; chỉ tải khi chuông đang mở. */
+export function useLatestNotifications(userId: string, pageSize: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...notificationsKey, 'latest', userId, pageSize],
+    queryFn: ({ signal }) =>
+      apiFetch<NotificationPage>(`/api/notifications?page=1&pageSize=${pageSize}`, { signal }),
+    enabled,
+    staleTime: 20_000,
+  });
+}
+
 export function useNotificationFeed(userId?: string, unreadOnly = false) {
   return useInfiniteQuery({
     queryKey: [...notificationsKey, 'feed', userId, unreadOnly ? 'unread' : 'all'],

@@ -180,40 +180,49 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
         </div>
       </header>
       <div className={styles.shell}>
-        {metrics && (
-          <section className={styles.metricsStrip} aria-label="Chỉ số uy tín và giao dịch">
-            <div className={styles.metricItem}>
-              <strong>
-                {metrics.reviewCount > 0 ? `${metrics.averageRating.toFixed(1)}★` : 'Chưa có'}
-              </strong>
-              <span>{metrics.reviewCount} đánh giá xác minh</span>
-            </div>
-            <div className={styles.metricItem}>
-              <strong>{metrics.completedOrdersCount.toLocaleString('vi-VN')}</strong>
-              <span>Đơn hoàn tất</span>
-            </div>
-            <div className={styles.metricItem}>
-              <strong>{metrics.totalUnitsSold.toLocaleString('vi-VN')}</strong>
-              <span>Sản lượng đã giao</span>
-            </div>
-            <div className={styles.metricItem}>
-              <strong>
-                {metrics.onTimeDeliveryRate !== null ? `${metrics.onTimeDeliveryRate}%` : '—'}
-              </strong>
-              <span>Tỷ lệ giao đúng hẹn</span>
-            </div>
-            <div className={styles.metricItem}>
-              <strong>
-                {metrics.medianResponseMinutes !== null
-                  ? metrics.medianResponseMinutes >= 60
-                    ? `${Math.round(metrics.medianResponseMinutes / 60)} giờ`
-                    : `${metrics.medianResponseMinutes} phút`
-                  : '—'}
-              </strong>
-              <span>Trung vị phản hồi báo giá</span>
-            </div>
-          </section>
-        )}
+        {metrics &&
+          (metrics.reviewCount > 0 ||
+            metrics.completedOrdersCount > 0 ||
+            metrics.totalUnitsSold > 0 ||
+            metrics.onTimeDeliveryRate !== null ||
+            metrics.medianResponseMinutes !== null) && (
+            <section className={styles.metricsStrip} aria-label="Chỉ số uy tín và giao dịch">
+              {metrics.reviewCount > 0 && (
+                <div className={styles.metricItem}>
+                  <strong>{metrics.averageRating.toFixed(1)}★</strong>
+                  <span>{metrics.reviewCount} đánh giá xác minh</span>
+                </div>
+              )}
+              {metrics.completedOrdersCount > 0 && (
+                <div className={styles.metricItem}>
+                  <strong>{metrics.completedOrdersCount.toLocaleString('vi-VN')}</strong>
+                  <span>Đơn hoàn tất</span>
+                </div>
+              )}
+              {metrics.totalUnitsSold > 0 && (
+                <div className={styles.metricItem}>
+                  <strong>{metrics.totalUnitsSold.toLocaleString('vi-VN')}</strong>
+                  <span>Sản lượng đã giao</span>
+                </div>
+              )}
+              {metrics.onTimeDeliveryRate !== null && (
+                <div className={styles.metricItem}>
+                  <strong>{metrics.onTimeDeliveryRate}%</strong>
+                  <span>Tỷ lệ giao đúng hẹn</span>
+                </div>
+              )}
+              {metrics.medianResponseMinutes !== null && (
+                <div className={styles.metricItem}>
+                  <strong>
+                    {metrics.medianResponseMinutes >= 60
+                      ? `${Math.round(metrics.medianResponseMinutes / 60)} giờ`
+                      : `${metrics.medianResponseMinutes} phút`}
+                  </strong>
+                  <span>Trung vị phản hồi báo giá</span>
+                </div>
+              )}
+            </section>
+          )}
         {a.featuredProducts && a.featuredProducts.length > 0 && (
           <section className={styles.showcase} aria-labelledby="featured-heading">
             <div className={common.sectionHeading}>

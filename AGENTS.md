@@ -36,6 +36,7 @@
 - Ưu tiên kiểm thử có ý nghĩa cho trạng thái, quyền, dữ liệu và xử lý đồng thời; thay đổi trình bày nhỏ có thể kiểm tra trực quan.
 - Không bỏ qua hoặc làm yếu kiểm tra để báo thành công. Không nói đã chạy kiểm tra nếu chỉ mới viết hướng dẫn.
 - Với UI, kiểm tra responsive, khả năng thao tác và trạng thái tải/rỗng/lỗi/thành công liên quan.
+- Khi rà soát UI/UX hoặc sau khi cập nhật bất kỳ trang giao diện nào, chạy `npm run ui:report` (hoặc `npm run ui:report -- --only <vai-tro-hoac-duong-dan>`) để cập nhật báo cáo ảnh toàn bộ trang theo vai trò tại `reports/ui-review/index.html` và kiểm tra trực quan ở cả máy tính và điện thoại; thêm route mới vào danh sách màn hình của `scripts/capture-ui-report.mjs`.
 - Chạy `python scripts/check_repository.py`. Khi sửa công cụ kiểm tra, chạy thêm `python -m unittest discover -s scripts/tests -v`.
 - Khi dựng khung ứng dụng, thêm kiểm tra ứng dụng thực vào CI. CI khung repo hiện chưa kiểm tra runtime, ảnh hay an ninh ứng dụng.
 

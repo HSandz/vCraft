@@ -146,6 +146,102 @@ const paths = {
       <path d="m9 12 2 2 4-4" />
     </>
   ),
+  // Biểu tượng khu làm việc: mỗi hình một nghĩa (xem bảng ở docs/frontend-redesign.md §6.11).
+  shoppingBag: (
+    <>
+      <path d="M5.5 8.5h13l-.9 10.6a1.5 1.5 0 0 1-1.5 1.4H7.9a1.5 1.5 0 0 1-1.5-1.4L5.5 8.5Z" />
+      <path d="M9 10.5V7a3 3 0 0 1 6 0v3.5" />
+    </>
+  ),
+  receipt: (
+    <>
+      <path d="M6 3.5h12v17l-2-1.4-2 1.4-2-1.4-2 1.4-2-1.4-2 1.4v-17Z" />
+      <path d="M9 8h6M9 11.5h6M9 15h3.5" />
+    </>
+  ),
+  wallet: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H17v3" />
+      <path d="M4 7.5v10A1.5 1.5 0 0 0 5.5 19h13a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 18.5 8h-12A2.5 2.5 0 0 1 4 7.5Z" />
+      <path d="M16.5 13.5h.01" />
+    </>
+  ),
+  banknote: (
+    <>
+      <rect x="3" y="6.5" width="18" height="11" rx="1.5" />
+      <circle cx="12" cy="12" r="2.8" />
+      <path d="M6.5 10v.01M17.5 14v.01" />
+    </>
+  ),
+  truck: (
+    <>
+      <path d="M3 6.5h11v10H3zM14 10h3.5l3.5 3.5v3h-7" />
+      <circle cx="7" cy="17.5" r="1.8" />
+      <circle cx="17" cy="17.5" r="1.8" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M4 4v16h16" />
+      <path d="M8 16v-4M12 16V8M16 16v-6" />
+    </>
+  ),
+  clipboardCheck: (
+    <>
+      <path d="M9 5H7a1 1 0 0 0-1 1v13.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2" />
+      <rect x="9" y="3.5" width="6" height="3.5" rx="1" />
+      <path d="m9 13.5 2 2 4-4" />
+    </>
+  ),
+  ticket: (
+    <>
+      <path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4V7Z" />
+      <path d="M14.5 7v2M14.5 11.5v1M14.5 15v2" />
+    </>
+  ),
+  message: (
+    <>
+      <path d="M4 5.5h16v11H11l-4.5 3.5v-3.5H4v-11Z" />
+      <path d="M8 9.5h8M8 12.5h5" />
+    </>
+  ),
+  inbox: (
+    <>
+      <path d="M4.5 13 7 5.5h10L19.5 13v5.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1V13Z" />
+      <path d="M4.5 13H9a3 3 0 0 0 6 0h4.5" />
+    </>
+  ),
+  tag: (
+    <>
+      <path d="M3.5 4.5v7.8l8.2 8.2 8.8-8.8-8.2-8.2H4.5a1 1 0 0 0-1 1Z" />
+      <circle cx="8" cy="9" r="1.4" />
+    </>
+  ),
+  split: (
+    <>
+      <path d="M12 20v-6M12 14 6 8V4.5M12 14l6-6V4.5" />
+      <path d="m3.5 7 2.5-2.5L8.5 7M15.5 7 18 4.5 20.5 7" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="m12 4 8.5 4.5L12 13 3.5 8.5 12 4Z" />
+      <path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" />
+    </>
+  ),
+  more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />,
+  plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  phone: (
+    <path d="M6.5 4h3l1.5 4.5-2 1.5a11 11 0 0 0 5 5l1.5-2L20 14.5v3a2 2 0 0 1-2 2C10 19.5 4.5 14 4.5 6a2 2 0 0 1 2-2Z" />
+  ),
+  navigate: <path d="M20 4 3.5 11l7 2.5L13 20.5 20 4Z" />,
   arrowLeft: <path d="M19 12H5m6-6-6 6 6 6" />,
   scrollDown: <path d="M12 4v13m-5-5 5 5 5-5" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,

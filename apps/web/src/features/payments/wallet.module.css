@@ -1,0 +1,58 @@
+.top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: 0 16px;
+}
+.balance h2 {
+  margin-block-end: 4px;
+  color: var(--muted);
+  font:
+    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
+    sans-serif;
+  letter-spacing: 0;
+}
+.available {
+  margin: 0;
+  font-size: clamp(1.75rem, 6vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+.balance dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin-block: 16px 0;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.balance dt,
+.bank dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.balance dd {
+  margin: 0;
+  font-weight: 600;
+}
+.bank {
+  margin-block: 0 12px;
+}
+.bank dd {
+  margin: 0;
+  font-weight: 600;
+}
+.source {
+  display: inline-block;
+  padding-block: 10px;
+  margin-block: -10px;
+}
+.in {
+  color: var(--leaf);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.out {
+  font-weight: 600;
+  white-space: nowrap;
+}

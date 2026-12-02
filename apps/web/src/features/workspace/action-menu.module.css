@@ -1,0 +1,76 @@
+.menu {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: 8px 16px;
+}
+.menu:has(> .compact) {
+  margin: 0;
+}
+.trigger svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+.compact {
+  min-inline-size: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-color: var(--line);
+}
+.panel {
+  inline-size: max-content;
+  min-inline-size: 14rem;
+  max-inline-size: min(22rem, calc(100vw - 24px));
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+}
+.panel ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.panel li > * {
+  margin: 0;
+}
+.panel li:empty {
+  display: none;
+}
+/* Mỗi mục là một nút đầy chiều ngang, chữ căn trái; màu chữ giữ nghĩa nguy hiểm. */
+.panel li :global(button),
+.panel li > a {
+  inline-size: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  border-color: transparent;
+  text-align: start;
+  text-decoration: none;
+}
+.panel li form {
+  display: grid;
+  gap: 8px;
+}
+@supports (position-area: block-end) {
+  .panel:popover-open {
+    inset: auto;
+    margin: 4px 0;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+  }
+}
+@supports not (position-area: block-end) {
+  .panel:popover-open {
+    position: fixed;
+    inset: auto 8px 8px;
+    inline-size: auto;
+    max-inline-size: none;
+    margin: 0;
+  }
+}

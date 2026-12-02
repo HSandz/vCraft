@@ -24,7 +24,9 @@ interface Payout {
   bankRefCode: string | null;
 }
 
-const payoutView = `SELECT p.*, e.status, e."approvedById", e."bankRefCode", e."paidAt" FROM payouts p
+const payoutView = `SELECT p.*, e.status, e."approvedById", e."bankRefCode", e."paidAt",
+ (SELECT h.reason FROM status_history h WHERE h."entityType" = 'payout' AND h."entityId" = p.id
+   AND h."toStatus" = 'rejected' LIMIT 1) AS "rejectReason" FROM payouts p
  JOIN LATERAL (SELECT * FROM payout_events WHERE "payoutId" = p.id ORDER BY id DESC LIMIT 1) e ON true`;
 
 @Injectable()
@@ -63,7 +65,48 @@ export class PayoutsService {
        WHERE COALESCE(a."artisanId",r."artisanId",tb."artisanId") = $1 ORDER BY l.sequence DESC LIMIT 100`,
       [profile.id],
     );
+    // Số dư khả dụng chỉ đổi khi tiền hàng chuyển vào ví, khi tạo yêu cầu rút và khi yêu cầu bị từ chối.
+    // Số dư sau từng dòng tính trên toàn bộ biến động rồi mới cắt 100 dòng mới nhất.
+    const movements = await manager.query(
+      `WITH moves AS (
+         SELECT l.id::text AS id,'release' AS kind,l."amountVnd" AS delta,l."createdAt" AS at,
+                l.sequence AS tie,l."orderId",l."retailOrderId",l."tourBookingId",
+                COALESCE(r.code,tb.code,q.code) AS code
+         FROM escrow_ledger l
+         LEFT JOIN allocations a ON a.id = l."allocationId"
+         LEFT JOIN retail_orders r ON r.id = l."retailOrderId"
+         LEFT JOIN tour_bookings tb ON tb.id = l."tourBookingId"
+         LEFT JOIN orders o ON o.id = l."orderId"
+         LEFT JOIN quotation_requests q ON q.id = o."requestId"
+         WHERE COALESCE(a."artisanId",r."artisanId",tb."artisanId") = $1
+           AND l."entryType" = 'release_farm' AND l."amountVnd" > 0
+         UNION ALL
+         SELECT 'payout-' || e.id,
+                CASE e.status WHEN 'requested' THEN 'withdraw' ELSE 'withdraw_rejected' END,
+                CASE e.status WHEN 'requested' THEN -p."amountVnd" ELSE p."amountVnd" END,
+                e."createdAt",e.id,NULL,NULL,NULL,NULL
+         FROM payout_events e JOIN payouts p ON p.id = e."payoutId"
+         WHERE p."artisanId" = $1 AND e.status IN ('requested','rejected')
+       )
+       SELECT id,kind,delta::text AS "amountVnd",at AS "createdAt","orderId","retailOrderId","tourBookingId",code,
+              (sum(delta) OVER (ORDER BY at,kind,tie ROWS UNBOUNDED PRECEDING))::text AS "balanceVnd"
+       FROM moves ORDER BY at DESC,kind DESC,tie DESC LIMIT 100`,
+      [profile.id],
+    );
+    // Chỉ trả 4 số cuối: đủ để nhà vườn nhận ra tài khoản đã được duyệt.
+    const [bank] = await manager.query<
+      { code: string | null; number: string | null; holder: string | null }[]
+    >(
+      `SELECT "bankCode" AS code,"bankAccountNumber" AS number,"bankAccountHolder" AS holder
+       FROM artisan_profiles WHERE id = $1`,
+      [profile.id],
+    );
     return {
+      movements,
+      bank:
+        bank?.code && bank.number && bank.holder
+          ? { code: bank.code, accountLast4: bank.number.slice(-4), holder: bank.holder }
+          : null,
       wallet: wallet ?? {
         pendingEscrowVnd: '0',
         availableBalanceVnd: '0',
@@ -114,6 +157,7 @@ export class PayoutsService {
     payout: Payout,
     next: PayoutStatus,
     bankRef?: string,
+    reason?: string,
   ) {
     const approvedBy = next === 'approved' ? user.id : (payout.approvedById ?? null);
     const paidAt = next === 'paid' ? this.clock.now() : null;
@@ -131,6 +175,7 @@ export class PayoutsService {
       to: next,
       actorId: user.id,
       actorRole: user.role,
+      reason,
     });
   }
 
@@ -139,6 +184,7 @@ export class PayoutsService {
     id: string,
     next: Exclude<PayoutStatus, 'requested'>,
     bankRef?: string,
+    reason?: string,
   ) {
     return this.tx(async (manager) => {
       await this.factor.requireStepUp(user, manager, true);
@@ -162,7 +208,15 @@ export class PayoutsService {
       )
         throw conflict('Yêu cầu rút tiền đã đổi trạng thái.');
       if (next === 'paid' && !bankRef) throw forbidden('Cần mã giao dịch ngân hàng.');
-      await this.event(manager, user, payout, next, bankRef);
+      // Lý do chỉ có nghĩa khi từ chối; nhà vườn đọc lại trong ví.
+      await this.event(
+        manager,
+        user,
+        payout,
+        next,
+        bankRef,
+        next === 'rejected' ? reason?.trim() || undefined : undefined,
+      );
       if (next === 'paid') {
         await manager.query(
           'UPDATE farm_wallets SET "totalWithdrawnVnd" = "totalWithdrawnVnd" + $2, version = version + 1 WHERE "artisanId" = $1',
@@ -201,8 +255,11 @@ export class PayoutsService {
       BANK_PROOF,
       manual.map((item) => item.id),
     );
+    // Việc đang chờ đứng trước để không bị đẩy khỏi 100 dòng bởi yêu cầu đã xử lý.
     const payouts = await this.database.query(
-      `${payoutView} ORDER BY p."createdAt" DESC LIMIT 100`,
+      `SELECT v.*, f.name AS "farmName" FROM (${payoutView}) v
+       JOIN artisan_profiles f ON f.id = v."artisanId"
+       ORDER BY (v.status IN ('requested','approved')) DESC, v."createdAt" DESC LIMIT 100`,
     );
     const invoices = await this.database.query(
       `SELECT id,"invoiceNumber","amountVnd","orderId" FROM invoices WHERE type = 'vat_request' ORDER BY "invoiceNumber" DESC LIMIT 100`,

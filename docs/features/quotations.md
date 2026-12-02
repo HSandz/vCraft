@@ -45,6 +45,18 @@ Phần frontend là chính; backend chỉ thêm hai trường đọc vào phản
 
 **Trạng thái NT-TEC-03-3.** Tự động điền, gợi ý và quy đổi đều có ít nhất hai ví dụ chạy được trong E2E: tự điền (liên hệ từ tài khoản, nhà vườn và phân loại từ hồ sơ vườn/sản phẩm, ngày hết hiệu lực chào giá), gợi ý (“CUC”, “lay on”; hai tên nhà vườn gõ bỏ dấu), quy đổi (hai sản phẩm bó 15 và bó 10 cành, thêm chiều cành → bó). Xem [coverage](../coverage.md) cho kết luận và giới hạn.
 
+### So sánh chào giá của khách mua
+
+Trên chi tiết yêu cầu, dải trạng thái dẫn tới bước có thể làm, chẳng hạn mở bảng chào giá hoặc sang đơn đã chốt. [Bảng so sánh](../../apps/web/src/features/quotations/bid-comparison.tsx) hiển thị giá, số lượng, ngày giao, hạn giá và điểm đánh giá của nhà vườn. Dùng **Nhắn tin** ở dòng tương ứng. Yêu cầu hủy nằm trong **Thao tác khác**.
+
+API chi tiết yêu cầu trả tóm tắt đánh giá của nhà vườn cho bên mua và BQL được phép đọc hồ sơ. Nhà vườn chưa có đánh giá hiển thị nhãn tương ứng. Khi khách chấp nhận chào giá đủ số lượng, hộp thoại gửi ID, phiên bản chào giá và lựa chọn thanh toán. Backend kiểm tra chủ sở hữu yêu cầu, số lượng, phiên bản và trạng thái trong giao dịch trước khi tạo đơn.
+
+### Danh sách yêu cầu và bàn điều phối
+
+[Bảng yêu cầu](../../apps/web/src/features/quotations/request-table.tsx) dùng chung cho khách mua và điều phối viên. Các cột tách mã, số lượng, số chào giá còn hiệu lực, ngày cần giao, hạn nhận chào và trạng thái. Dòng đến lượt khách được đánh dấu từ `nextStep.actor` do API cung cấp. Các bộ lọc giữ trên URL.
+
+[Chi tiết điều phối](../../apps/web/src/features/quotations/admin.tsx) dùng cùng bảng so sánh với khách mua. Bước chính dẫn tới biểu mẫu lập phương án đang có hoặc đơn đã tạo. Hủy yêu cầu nằm trong menu và yêu cầu lý do. Gửi phương án vẫn dùng phiên bản và kiểm tra trạng thái ở API.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

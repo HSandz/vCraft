@@ -35,16 +35,37 @@
   letter-spacing: 0.22em;
   font-variant-numeric: tabular-nums;
 }
-.evidence {
+/* Chứng từ tải về trình bày như dòng tệp: biểu tượng, tên là liên kết, số tiền ở cuối. */
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.file {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-  margin-block: 0.75rem;
+  align-items: center;
+  gap: 4px 12px;
+  border-block-start: 1px solid var(--line);
+  font-size: var(--text-sm);
 }
-.evidence img {
-  display: block;
-  width: 5rem;
-  aspect-ratio: 1;
-  object-fit: cover;
-  border-radius: 0.35rem;
+.file svg {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  color: var(--muted);
+}
+.file a {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+  padding-block: 12px;
+  font-weight: 600;
+}
+.file a + span + a {
+  flex: none;
+}
+.file span {
+  margin-inline-start: auto;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }

@@ -14,7 +14,7 @@
 
 ## Frontend
 
-- `apps/web/src/features/analytics/pages.tsx` và `analytics.module.css`: thanh chọn kỳ (`7d | 30d | 90d | 12m`), thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), bảng đối soát 3 kênh, biểu đồ thanh CSS thuần không thư viện nặng, danh sách cảnh báo tồn lô và nút tải CSV.
+- [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) và [analytics.module.css](../../apps/web/src/features/analytics/analytics.module.css): kỳ báo cáo hiển thị bằng ngày/tuần/tháng tiếng Việt, thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), bảng đối soát 3 kênh, biểu đồ đường SVG kèm trục và bảng dữ liệu hỗ trợ trình đọc màn hình, danh sách cảnh báo tồn lô và nút tải CSV. Biểu đồ chỉ hiện khi có ít nhất 3 ngày có doanh thu dương; dữ liệu rỗng hoặc thưa được giải thích bằng câu trạng thái. Tỷ lệ không có mẫu số dùng `—`, đánh giá và hàng xếp hạng không có số liệu không hiện như điểm 0; chuyên mục chưa có giao dịch dùng `—` ở cột GMV. Nút và nhãn dùng token workspace `--night`.
 
 ## Backend
 

@@ -1,10 +1,10 @@
 import { useId } from 'react';
-import { Field, Photo } from '../../components/ui';
-import { TextField } from '../../components/controls';
+import { Field } from '../../components/ui';
+import { FilePicker } from '../../components/controls';
+import { PhotoLightbox } from '../../components/photo-lightbox';
 import { apiFetch } from '../../lib/api';
 import type { Media } from '../../lib/types';
 import { json } from '../workspace/forms';
-import styles from './commercial.module.css';
 
 export const post = <T,>(path: string, body?: unknown) => apiFetch<T>(path, json('POST', body));
 export const vnd = (amount: string) => `${BigInt(amount).toLocaleString('vi-VN')} ₫`;
@@ -47,10 +47,9 @@ export function EvidenceField({
       label={label}
       hint={max > 1 ? `Tối đa ${max} ảnh JPG, PNG hoặc WebP.` : 'Chọn một ảnh JPG, PNG hoặc WebP.'}
     >
-      <TextField
+      <FilePicker
         id={id}
         name={name}
-        type="file"
         accept="image/jpeg,image/png,image/webp"
         multiple={max > 1}
         required={required}
@@ -61,15 +60,5 @@ export function EvidenceField({
 }
 
 export function EvidencePhotos({ photos, label }: { photos: Media[]; label: string }) {
-  return (
-    photos.length > 0 && (
-      <div className={styles.evidence}>
-        {photos.map((photo, index) => (
-          <a href={photo.large} key={photo.id} target="_blank" rel="noreferrer">
-            <Photo media={photo} alt={`${label} ${index + 1}`} />
-          </a>
-        ))}
-      </div>
-    )
-  );
+  return <PhotoLightbox photos={photos} label={label} />;
 }

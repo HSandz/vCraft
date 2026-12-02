@@ -223,7 +223,7 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       // Admin can view & hide review on /quan-tri/danh-gia:
       await admin.goto('/quan-tri/danh-gia');
       await noHorizontalOverflow(admin);
-      const adminRow = admin.getByRole('listitem').filter({ hasText: reviewComment });
+      const adminRow = admin.getByRole('row').filter({ hasText: reviewComment });
       await expect(adminRow).toBeVisible();
     } finally {
       await Promise.all([buyerCtx.close(), farmCtx.close(), adminCtx.close()]);

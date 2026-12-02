@@ -300,6 +300,16 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
       unitPrice: 3100,
       total: 3100 * 2100,
     });
+    // Điểm đánh giá để so sánh: chưa có đánh giá thì trống, có thì lấy đúng số đã tổng hợp.
+    expect(buyerView.bids.map((b) => b.rating)).toEqual([null, null]);
+    await ctx.database.query(
+      `INSERT INTO farm_metrics ("artisanId","averageRating","reviewCount") VALUES ($1,4.5,2)
+       ON CONFLICT ("artisanId") DO UPDATE SET "averageRating" = 4.5, "reviewCount" = 2`,
+      [A.profileId],
+    );
+    expect(
+      (await detail(x, request.id)).bids.find((b) => b.artisan.name === 'Vườn A').rating,
+    ).toEqual({ average: 4.5, count: 2 });
     // Nhà vườn A không thấy tên, giá hay số lượng của B, kể cả trong dữ liệu phản hồi.
     const aView = await A.client.get(`/api/my/invitations/${request.id}`);
     const raw = JSON.stringify(aView.body);

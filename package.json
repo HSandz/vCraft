@@ -32,7 +32,8 @@
     "check": "npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:integration && npm run build",
     "db:seed": "npm run seed --workspace @vcraft/api --",
     "db:seed:demo": "npm run seed --workspace @vcraft/api -- --demo",
-    "openapi:generate": "npm run build --workspace @vcraft/api && node scripts/generate-openapi.mjs"
+    "openapi:generate": "npm run build --workspace @vcraft/api && node scripts/generate-openapi.mjs",
+    "ui:report": "node scripts/capture-ui-report.mjs"
   },
   "devDependencies": {
     "typescript": "6.0.3",

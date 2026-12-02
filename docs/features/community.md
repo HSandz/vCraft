@@ -18,6 +18,10 @@ BQL tạo và chỉnh nháp qua màn hình quản lý rồi đăng. Khách gọi
 
 [Quản lý tin cộng đồng](../../apps/web/src/features/community/admin.tsx) cho BQL soạn, chọn phạm vi, lưu nháp, tải ảnh, công bố, ghim và gỡ. Danh sách tin và tổng quan nhà vườn dùng dữ liệu đã lọc quyền từ API. E2E KB-07 kiểm khách mua chỉ mở được tin công khai.
 
+### Danh sách quản trị tin và bảng giá
+
+[Bảng tin quản trị](../../apps/web/src/features/community/admin.tsx) giữ bộ lọc URL và đặt chuyên mục, phạm vi, trạng thái công bố và ghim vào các cột riêng. Mở tiêu đề để tới trang chỉnh sửa. [Bảng giá quản trị](../../apps/web/src/features/community/admin-price-board.tsx) hiển thị quy cách, tuần áp dụng, khoảng giá và xu hướng. Menu dòng mở sửa hoặc xóa. Sau khi ghi, giao diện tải lại bảng quản trị và bảng giá công khai. Các API hiện có vẫn kiểm tra vai trò và dữ liệu từng dòng giá.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

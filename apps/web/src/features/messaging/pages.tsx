@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, useParams } from 'react-router';
-import { Button, Empty } from '../../components/ui';
+import { Disclosure } from '../../components/disclosure';
+import { Icon } from '../../components/icons';
+import { FilePicker } from '../../components/controls';
+import { Button, Empty, Field } from '../../components/ui';
 import { apiFetch, apiUpload } from '../../lib/api';
-import { dateTime } from '../../lib/format';
+import { date, dayTimeInVietnam } from '../../lib/format';
 import type { Media } from '../../lib/types';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -46,7 +49,10 @@ export function InboxPage() {
   const { id } = useParams();
   return (
     <Protected roles={[...inboxRoles]} active>
-      <Workspace title="Hộp thư">
+      <Workspace
+        title="Hộp thư"
+        back={id ? { to: '/hop-thu', label: 'Danh sách hội thoại' } : undefined}
+      >
         <Inbox id={id} />
       </Workspace>
     </Protected>
@@ -57,7 +63,7 @@ function Inbox({ id }: { id?: string }) {
   const user = useSession().data!.user!;
   const query = useWorkspaceQuery<{ items: Thread[] }>(inboxPath);
   return (
-    <div className={styles.inbox}>
+    <div className={styles.inbox} data-thread={id ? true : undefined}>
       <aside className={styles.threads} aria-label="Danh sách hội thoại">
         <QueryContent
           query={query}
@@ -110,6 +116,7 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
   const [edit, setEdit] = useState<Message>();
   const [pendingImagesFor, setPendingImagesFor] = useState<string>();
   const textId = useId();
+  const imagesId = useId();
   const lastMessage = query.data?.messages.at(-1);
   const lastId = lastMessage?.id;
   const lastSeen = query.data?.reads.find((read) => read.accountId === userId)?.lastReadAt;
@@ -165,7 +172,8 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
     onSuccess: () => {
       setDraft('');
       setImages([]);
-      if (imageInput.current) imageInput.current.value = '';
+      // Ô chọn ảnh là phần duy nhất của form không do React điều khiển; reset xóa cả tên tệp đang hiện.
+      imageInput.current?.form?.reset();
       setEdit(undefined);
       setPendingImagesFor(undefined);
       setCardId('');
@@ -223,86 +231,111 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                 <h2>{thread.buyerId === userId ? thread.farmName : thread.buyerName}</h2>
                 <p>{contextLabel[thread.contextType]}</p>
               </header>
-              {cursor && (
-                <Button
-                  type="button"
-                  tone="secondary"
-                  disabled={more.isPending}
-                  onClick={() => more.mutate(cursor)}
-                >
-                  Xem tin nhắn trước đó
-                </Button>
-              )}
-              {!all.length && <p>Hãy gửi tin nhắn đầu tiên.</p>}
-              <ol className={styles.messages} aria-label="Tin nhắn" aria-live="polite">
-                {all.map((message) => (
-                  <li
-                    key={message.id}
-                    className={message.senderId === userId ? styles.mine : undefined}
+              <div
+                className={styles.transcript}
+                role="region"
+                aria-label="Nội dung hội thoại"
+                tabIndex={0}
+              >
+                {cursor && (
+                  <Button
+                    type="button"
+                    tone="secondary"
+                    disabled={more.isPending}
+                    onClick={() => more.mutate(cursor)}
                   >
-                    <small>
-                      {message.senderName} · {dateTime(message.createdAt)}
-                      {message.editedAt && ' · Đã sửa'}
-                    </small>
-                    <p>{message.body}</p>
-                    {message.cardJson && (
-                      <Link
-                        className={styles.card}
-                        to={
-                          message.cardJson.type === 'bid' && thread.buyerId !== userId
-                            ? '/quan-ly/yeu-cau-nhan-duoc/' + thread.contextId
-                            : message.cardJson.link
-                        }
-                      >
-                        {message.cardJson.title}
-                        {message.cardJson.note && ` · ${message.cardJson.note}`}
-                      </Link>
-                    )}
-                    {!!message.images.length && (
-                      <div className={styles.photos}>
-                        {message.images.map((image) => (
-                          <a key={image.id} href={image.large} target="_blank" rel="noreferrer">
-                            <img src={image.thumb} alt={image.alt || 'Ảnh đính kèm'} />
-                          </a>
-                        ))}
-                      </div>
-                    )}
-                    {!!message.revisions?.length && (
-                      <details>
-                        <summary>Lịch sử chỉnh sửa</summary>
-                        {message.revisions.map((revision) => (
-                          <p key={revision.version}>{revision.body}</p>
-                        ))}
-                      </details>
-                    )}
-                    <div className={styles.actions}>
-                      {message.canEdit && (
-                        <Button
-                          type="button"
-                          tone="secondary"
-                          onClick={() => {
-                            setEdit(message);
-                            setDraft(message.body);
-                          }}
+                    Xem tin nhắn trước đó
+                  </Button>
+                )}
+                {!all.length && <p>Hãy gửi tin nhắn đầu tiên.</p>}
+                <ol className={styles.messages} aria-label="Tin nhắn" aria-live="polite">
+                  {all.map((message, index) => {
+                    const time = dayTimeInVietnam(message.createdAt);
+                    const day = time.slice(0, 10);
+                    const previousDay = dayTimeInVietnam(all[index - 1]?.createdAt).slice(0, 10);
+                    return (
+                      <Fragment key={message.id}>
+                        {day !== previousDay && (
+                          <li className={styles.day}>
+                            <time dateTime={day}>{date(day)}</time>
+                          </li>
+                        )}
+                        <li
+                          className={`${styles.bubble} ${message.senderId === userId ? styles.mine : ''}`.trim()}
                         >
-                          Sửa
-                        </Button>
-                      )}
-                      {message.canRecall && (
-                        <Button
-                          type="button"
-                          tone="secondary"
-                          disabled={recall.isPending}
-                          onClick={() => recall.mutate(message)}
-                        >
-                          Thu hồi
-                        </Button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ol>
-              {lastMessage?.senderId === userId && otherRead && <p>Đã xem</p>}
+                          <div className={styles.messageMeta}>
+                            <span>{message.senderName}</span>
+                            <time dateTime={message.createdAt}>{time.slice(11)}</time>
+                            {message.editedAt && <span>Đã sửa</span>}
+                          </div>
+                          <p>{message.body}</p>
+                          {message.cardJson && (
+                            <Link
+                              className={styles.card}
+                              to={
+                                message.cardJson.type === 'bid' && thread.buyerId !== userId
+                                  ? '/quan-ly/yeu-cau-nhan-duoc/' + thread.contextId
+                                  : message.cardJson.link
+                              }
+                            >
+                              {message.cardJson.title}
+                              {message.cardJson.note && ` · ${message.cardJson.note}`}
+                            </Link>
+                          )}
+                          {!!message.images.length && (
+                            <div className={styles.photos}>
+                              {message.images.map((image) => (
+                                <a
+                                  key={image.id}
+                                  href={image.large}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <img src={image.thumb} alt={image.alt || 'Ảnh đính kèm'} />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                          {!!message.revisions?.length && (
+                            <Disclosure summary="Lịch sử chỉnh sửa">
+                              {message.revisions.map((revision) => (
+                                <p key={revision.version}>{revision.body}</p>
+                              ))}
+                            </Disclosure>
+                          )}
+                          <div className={styles.actions}>
+                            {message.canEdit && (
+                              <Button
+                                type="button"
+                                tone="secondary"
+                                onClick={() => {
+                                  setEdit(message);
+                                  setDraft(message.body);
+                                  // Ô chọn ảnh bị gỡ khi sửa và dựng lại ở trạng thái trống.
+                                  setImages([]);
+                                }}
+                              >
+                                Sửa
+                              </Button>
+                            )}
+                            {message.canRecall && (
+                              <Button
+                                type="button"
+                                tone="secondary"
+                                disabled={recall.isPending}
+                                onClick={() => recall.mutate(message)}
+                              >
+                                Thu hồi
+                              </Button>
+                            )}
+                          </div>
+                        </li>
+                      </Fragment>
+                    );
+                  })}
+                </ol>
+                {lastMessage?.senderId === userId && otherRead && <p>Đã xem</p>}
+              </div>
               <form
                 className={styles.composer}
                 method="post"
@@ -323,14 +356,13 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                 />
                 {!edit && (
                   <>
-                    <label>
-                      Ảnh đính kèm (tối đa 5)
-                      <input
+                    <Field name={imagesId} label="Ảnh đính kèm (tối đa 5)">
+                      <FilePicker
+                        id={imagesId}
                         name="images"
-                        type="file"
                         accept="image/*"
                         multiple
-                        ref={imageInput}
+                        inputRef={imageInput}
                         onChange={(event) => {
                           const files = Array.from(event.target.files ?? []);
                           event.target.setCustomValidity(
@@ -339,9 +371,14 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                           setImages(files.slice(0, 5));
                         }}
                       />
-                    </label>
-                    <details>
-                      <summary>Đính kèm thẻ</summary>
+                    </Field>
+                    <Disclosure
+                      summary={
+                        <>
+                          <Icon name="tag" /> Đính kèm thẻ
+                        </>
+                      }
+                    >
                       <label>
                         Loại thẻ{' '}
                         <select
@@ -386,7 +423,7 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                           )}
                         </QueryContent>
                       )}
-                    </details>
+                    </Disclosure>
                   </>
                 )}
                 <div className={styles.actions}>

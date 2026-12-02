@@ -1,3 +1,4 @@
+import { Disclosure } from '../../components/disclosure';
 import { Button } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
@@ -183,6 +184,8 @@ export function RevisionPanel({
               endpoint={endpoint + '/respond'}
               body={{ bidVersion: bid.version, action: 'decline' }}
               label="Từ chối chỉnh sửa"
+              danger
+              confirm="Đề nghị chỉnh sửa bị từ chối kèm lý do; chào giá giữ nguyên."
               reason="required"
             />
           </>
@@ -192,8 +195,7 @@ export function RevisionPanel({
   }
   if (farm || request.phase !== 'receiving' || bid.status !== 'submitted') return null;
   return (
-    <details>
-      <summary>Đề nghị chỉnh sửa chào giá</summary>
+    <Disclosure summary="Đề nghị chỉnh sửa chào giá">
       <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
         {(bid.lineItems ?? []).map((line) => (
           <Control
@@ -212,6 +214,6 @@ export function RevisionPanel({
           Gửi đề nghị
         </Button>
       </form>
-    </details>
+    </Disclosure>
   );
 }

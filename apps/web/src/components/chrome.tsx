@@ -1,10 +1,9 @@
 import { inboxRoles } from '../features/messaging/api';
 import { useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
-import { roleHome, type User } from '../features/auth/api';
-import { roleLinkGroups } from '../features/workspace/navigation';
-import { useWorkspaceNavBadges } from '../features/workspace/work-items';
-import { useNotifications, useNotificationStream } from '../features/notifications/api';
+import { roleHome, roleLabel, type User, WORKSPACE_ONLY_ROLES } from '../features/auth/api';
+import { useNotificationStream } from '../features/notifications/api';
+import { NotificationBell } from '../features/notifications/bell';
 import { Icon } from './icons';
 import styles from './chrome.module.css';
 import { BrandImage } from './brand-image';
@@ -56,77 +55,46 @@ function Navigation({ close }: { close?: () => void }) {
     </NavLink>
   ));
 }
+
+/** Ban quản lý và người giao hàng dùng header gọn ở khu làm việc, không có điều hướng công khai. */
+export const usesWorkspaceHeader = (user?: User | null) =>
+  Boolean(user && WORKSPACE_ONLY_ROLES.includes(user.role));
+
 function AccountLinks({
   user,
-  unread,
   inboxUnread,
+  workspace,
   close,
   onLogout,
 }: {
   user: User;
-  unread: number;
   inboxUnread: number;
+  workspace: boolean;
   close: () => void;
   onLogout: () => void;
 }) {
-  const { byRoute } = useWorkspaceNavBadges(user);
-  const home = roleHome(user);
-  const groups = roleLinkGroups(user)
-    .map((group) => ({
-      ...group,
-      items: group.items.filter(
-        ({ to }) => to !== home && to !== '/thong-bao' && to !== '/tai-khoan',
-      ),
-    }))
-    .filter((group) => group.items.length > 0);
-  const showGroupLabels = groups.length > 1;
   return (
     <nav className={styles.accountLinks} aria-label="Tài khoản và công việc">
-      <NavLink to={home} end onClick={close}>
+      <p className={styles.accountWho}>
+        <strong>{user.fullName}</strong>
+        <span>{roleLabel[user.role]}</span>
+      </p>
+      <NavLink to={roleHome(user)} end onClick={close}>
         <span>Không gian của tôi</span>
       </NavLink>
-      {groups.map((group, index) => (
-        <div key={group.label ?? `g-${index}`} className={styles.accountGroup}>
-          {showGroupLabels && group.label && (
-            <span className={styles.accountGroupLabel}>{group.label}</span>
-          )}
-          {group.items.map(({ to, label, end }) => {
-            const badge = byRoute[to];
-            return (
-              <NavLink key={to} to={to} end={end} onClick={close}>
-                <span>{label}</span>
-                {badge && (
-                  <>
-                    <small
-                      className={`${styles.accountBadge} ${
-                        badge.tone === 'danger' ? styles.accountBadgeDanger : ''
-                      }`.trim()}
-                      aria-hidden="true"
-                    >
-                      {badge.count > 99 ? '99+' : badge.count}
-                    </small>
-                    <span className={styles.srOnly}> ({badge.label})</span>
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
-        </div>
-      ))}
-      <div className={styles.accountGroup}>
-        {showGroupLabels && <span className={styles.accountGroupLabel}>Cá nhân</span>}
-        <NavLink to="/thong-bao" onClick={close}>
-          <span>Thông báo{unread > 0 ? ` (${unread} chưa đọc)` : ''}</span>
+      {user.status === 'active' && inboxRoles.some((role) => role === user.role) && (
+        <NavLink to="/hop-thu" onClick={close}>
+          <span>Hộp thư{inboxUnread > 0 ? ` (${inboxUnread} chưa đọc)` : ''}</span>
         </NavLink>
-        {user.status === 'active' && inboxRoles.some((role) => role === user.role) && (
-          <NavLink to="/hop-thu" onClick={close}>
-            <span>Hộp thư{inboxUnread > 0 ? ` (${inboxUnread} chưa đọc)` : ''}</span>
-          </NavLink>
-        )}
-        <NavLink to="/tai-khoan" onClick={close}>
-          <span>Tài khoản</span>
+      )}
+      <NavLink to="/tai-khoan" onClick={close}>
+        <span>Tài khoản</span>
+      </NavLink>
+      {workspace && (
+        <NavLink to="/" end onClick={close}>
+          <span>Xem trang công khai</span>
         </NavLink>
-      </div>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -141,15 +109,15 @@ function AccountLinks({
 }
 function MobileMenu({
   user,
-  unread,
   inboxUnread,
   login,
+  workspace,
   onLogout,
 }: {
   user?: User | null;
-  unread: number;
   inboxUnread: number;
   login?: { label: string; to: string } | null;
+  workspace: boolean;
   onLogout: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -188,14 +156,16 @@ function MobileMenu({
             ×
           </button>
         </div>
-        <nav aria-label="Điều hướng chính">
-          <Navigation close={close} />
-        </nav>
+        {!workspace && (
+          <nav aria-label="Điều hướng chính">
+            <Navigation close={close} />
+          </nav>
+        )}
         {user ? (
           <AccountLinks
             user={user}
-            unread={unread}
             inboxUnread={inboxUnread}
+            workspace={workspace}
             close={close}
             onLogout={onLogout}
           />
@@ -223,6 +193,8 @@ export function SiteHeader({
   overHero = false,
   scrolled = false,
   hideLogin = false,
+  hideCart = false,
+  workspace = false,
   authAction,
 }: {
   user?: User | null;
@@ -232,12 +204,14 @@ export function SiteHeader({
   overHero?: boolean;
   scrolled?: boolean;
   hideLogin?: boolean;
+  hideCart?: boolean;
+  /** Header gọn của khu làm việc cho ban quản lý và người giao hàng. */
+  workspace?: boolean;
   authAction?: { label: string; to: string } | null;
 }) {
   const transparent = overHero && !scrolled;
   const { pathname, search, hash } = useLocation();
   useNotificationStream(user?.id);
-  const unread = useNotifications(user?.id).data?.unread ?? 0;
   const guestAction =
     authAction !== undefined
       ? authAction
@@ -252,33 +226,42 @@ export function SiteHeader({
   return (
     <>
       <header
-        className={`${styles.header} ${transparent ? styles.transparent : ''}`}
+        className={`${styles.header} ${transparent ? styles.transparent : ''} ${workspace ? styles.workspaceHeader : ''}`.trim()}
         data-theme={transparent ? 'dark' : undefined}
         data-compact={scrolled || undefined}
       >
         <div className={styles.headerInner}>
           <Brand />
-          <nav className={styles.nav} aria-label="Điều hướng chính">
-            <Navigation />
-          </nav>
+          {workspace ? (
+            <span className={styles.workspaceName}>
+              {user?.role === 'shipper' ? 'Giao hàng' : 'Ban quản lý làng hoa'}
+            </span>
+          ) : (
+            <nav className={styles.nav} aria-label="Điều hướng chính">
+              <Navigation />
+            </nav>
+          )}
           <div className={styles.headerTools}>
-            {(!user || user.role === 'buyer') && (
+            {!hideCart && (!user || user.role === 'buyer') && (
               <Link
                 to="/gio-hang"
                 className={styles.cartLink}
                 aria-label={cartCount ? `Giỏ hàng, ${cartCount} sản phẩm` : 'Giỏ hàng'}
               >
-                <Icon name="package" />
+                <Icon name="shoppingBag" />
                 {cartCount > 0 && (
-                  <small aria-hidden="true">{cartCount > 99 ? '99+' : cartCount}</small>
+                  <small className={styles.headerBadge} aria-hidden="true">
+                    {cartCount > 99 ? '99+' : cartCount}
+                  </small>
                 )}
               </Link>
             )}
+            {user && <NotificationBell userId={user.id} />}
             <MobileMenu
               user={user}
-              unread={unread}
               inboxUnread={inboxUnread}
               login={guestAction}
+              workspace={workspace}
               onLogout={onLogout}
             />
             {(user || guestAction) && (
@@ -293,12 +276,7 @@ export function SiteHeader({
                       aria-expanded={accountOpen}
                     >
                       <span>{user.fullName}</span>
-                      {unread > 0 && (
-                        <>
-                          <small aria-hidden="true">{unread}</small>
-                          <span className={styles.srOnly}> {unread} thông báo chưa đọc</span>
-                        </>
-                      )}
+                      <Icon name="chevron" />
                     </button>
                     <div
                       ref={accountMenu}
@@ -309,8 +287,8 @@ export function SiteHeader({
                     >
                       <AccountLinks
                         user={user}
-                        unread={unread}
                         inboxUnread={inboxUnread}
+                        workspace={workspace}
                         close={() => accountMenu.current?.hidePopover()}
                         onLogout={onLogout}
                       />

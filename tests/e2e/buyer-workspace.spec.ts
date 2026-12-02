@@ -1,7 +1,7 @@
 import { test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { sentValue } from './combobox';
-import { confirmAction } from './confirm';
+import { chooseMenuAction, confirmAction } from './confirm';
 import { expect } from '@playwright/test';
 
 test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiến trình và lọc danh sách', async ({
@@ -58,9 +58,13 @@ test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiế
   await expect(page).toHaveURL(/tim=/);
   await expect(page.getByRole('link', { name: title })).toHaveCount(1);
   await page.getByRole('link', { name: title }).click();
-  await page.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();
+  await chooseMenuAction(page, 'Hủy yêu cầu');
   await confirmAction(page, 'Hủy yêu cầu');
   await expect(page.locator('main').getByText('Đã hủy', { exact: true })).toBeVisible();
+  // Lời báo vẫn hiện dù nút hủy không còn trong menu sau thao tác.
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Đã thực hiện: hủy yêu cầu.' }),
+  ).toBeVisible();
   // Yêu cầu bị hủy khi mới gửi: bước "Đã gửi tới nhà vườn" được đánh dấu là nơi dừng.
   const stopped = page.getByRole('listitem').filter({ hasText: 'Dừng tại đây' });
   await expect(stopped).toHaveCount(1);
@@ -86,21 +90,23 @@ test('hủy yêu cầu: thoát khỏi hộp xác nhận không gọi API và kh�
     if (call.method() !== 'GET') writes.push(call.url());
   });
   await page.goto(`/yeu-cau-bao-gia/${target.id}`);
-  await page.getByLabel('Lý do · hủy yêu cầu').fill('Chỉ thử hộp xác nhận.');
-  await page.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();
+  await chooseMenuAction(page, 'Hủy yêu cầu');
   const dialog = page.getByRole('dialog', { name: 'Hủy yêu cầu?' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Không hoàn tác được');
   await expect(dialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+  await dialog.getByLabel('Lý do hủy yêu cầu').fill('Chỉ thử hộp xác nhận.');
   // Quay lại, rồi mở lại và thoát bằng Esc: cả hai đường đều không gửi gì.
   await dialog.getByRole('button', { name: 'Quay lại' }).click();
   await expect(dialog).toBeHidden();
-  await page.getByRole('button', { name: 'Hủy yêu cầu', exact: true }).click();
+  // Tiêu điểm trở về nút mở menu.
+  await expect(page.getByRole('button', { name: 'Thao tác khác', exact: true })).toBeFocused();
+  await chooseMenuAction(page, 'Hủy yêu cầu');
   await expect(dialog).toBeVisible();
+  // Lý do đã nhập vẫn còn khi mở lại.
+  await expect(dialog.getByLabel('Lý do hủy yêu cầu')).toHaveValue('Chỉ thử hộp xác nhận.');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  // Lý do đã nhập vẫn còn trong form.
-  await expect(page.getByLabel('Lý do · hủy yêu cầu')).toHaveValue('Chỉ thử hộp xác nhận.');
   expect(writes).toEqual([]);
   const after = await (await request.get('/api/health')).json();
   expect(after.status).toBe('ok');
@@ -140,7 +146,7 @@ test('ô tiền: gõ "3.200" hay "3200" đều là 3.200 đồng, bàn phím s�
   await expect(price).toHaveAttribute('aria-invalid', 'true');
 });
 
-test('menu không gian làm việc trên điện thoại cuộn ngang và có mép mờ gợi ý còn mục', async ({
+test('điện thoại: bảng "Chuyển mục" liệt kê đủ mục theo nhóm, đóng sau khi chọn', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -150,23 +156,40 @@ test('menu không gian làm việc trên điện thoại cuộn ngang và có m�
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).not.toHaveURL(/dang-nhap/);
   const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
-  await expect(nav).toBeVisible();
-  const state = () =>
-    nav.evaluate((element) => ({
-      overflows: element.scrollWidth > element.clientWidth,
-      mask: getComputedStyle(element).maskImage,
-      atEnd: element.scrollLeft + element.clientWidth >= element.scrollWidth - 1,
-    }));
-  expect(await state()).toMatchObject({ overflows: true, atEnd: false });
-  expect((await state()).mask).toContain('linear-gradient');
-  // Mép mờ chỉ hiện ở phía còn mục: ở đầu có mép cuối, cuộn hết thì mép cuối biến mất.
-  const fade = (side: 'start' | 'end') =>
-    nav.evaluate(
-      (element, name) => parseFloat(getComputedStyle(element).getPropertyValue(`--fade-${name}`)),
-      side,
-    );
-  await expect.poll(() => fade('end')).toBeGreaterThan(0);
-  await nav.evaluate((element) => element.scrollTo({ left: element.scrollWidth }));
-  await expect.poll(() => fade('end')).toBe(0);
-  await expect.poll(() => fade('start')).toBeGreaterThan(0);
+  const toggle = nav.getByRole('button', { name: /^Chuyển mục, đang ở Tổng quan/ });
+  await expect(toggle).toBeVisible();
+  expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Khi đóng, không liên kết nào chiếm chỗ trên trang.
+  await expect(nav.getByRole('link')).toHaveCount(0);
+
+  await toggle.click();
+  for (const group of ['Bán hàng', 'Vườn', 'Tiền', 'Phản hồi', 'Cá nhân'])
+    await expect(nav.getByRole('list', { name: group })).toBeAttached();
+  await expect(nav.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  const last = nav.getByRole('link', { name: 'Tài khoản' });
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+
+  // Chọn mục khác: sang trang mới và bảng đóng.
+  await nav.getByRole('link', { name: /^Sản phẩm/ }).click();
+  await expect(page).toHaveURL(/\/quan-ly\/san-pham$/);
+  await expect(nav.getByRole('link')).toHaveCount(0);
+
+  // Chọn lại đúng mục đang mở cũng đóng bảng.
+  await nav.getByRole('button', { name: /^Chuyển mục, đang ở Sản phẩm/ }).click();
+  await nav.getByRole('link', { name: /^Sản phẩm/ }).click();
+  await expect(nav.getByRole('link')).toHaveCount(0);
+
+  // Esc đóng bảng và trả tiêu điểm về nút mở.
+  const opener = nav.getByRole('button', { name: /^Chuyển mục/ });
+  await opener.click();
+  await page.keyboard.press('Escape');
+  await expect(nav.getByRole('link')).toHaveCount(0);
+  await expect(opener).toBeFocused();
 });
