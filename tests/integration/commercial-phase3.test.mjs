@@ -343,6 +343,7 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     ).toHaveLength(2);
     await guest.login(buyer.email);
     const merged = (await guest.get('/api/cart')).body;
+    expect(merged.groups.every((g) => 'farmAvatar' in g)).toBe(true);
     expect(merged.groups).toHaveLength(2);
     // Mỗi dòng giỏ có ảnh đại diện của sản phẩm, hoặc null khi sản phẩm chưa có ảnh.
     const [line] = merged.groups[0].items;
@@ -428,6 +429,7 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     expect((await stranger.client.get('/api/my/buyer-dashboard')).body).toMatchObject({
       recentOrders: [],
       inTransit: [],
+      latestWholesale: null,
       counts: { action: 0, inTransit: 0, tours: 0 },
       spendMonthVnd: '0',
     });

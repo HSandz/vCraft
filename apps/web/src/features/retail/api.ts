@@ -26,6 +26,7 @@ export interface Cart {
     artisanId: string;
     farmName: string;
     farmSlug: string;
+    farmAvatar?: Media | null;
     codEnabled: boolean;
     shippingFeeVnd: string;
     subtotalVnd: string;
@@ -33,6 +34,11 @@ export interface Cart {
     items: CartItem[];
   }[];
 }
+export const RETAIL_CHECKOUT_STEPS = [
+  { key: 'cart', label: 'Giỏ hàng' },
+  { key: 'checkout', label: 'Giao nhận & thanh toán' },
+  { key: 'done', label: 'Hoàn tất' },
+] as const;
 export const cartKey = ['cart'];
 /** Mọi lần ghi giỏ dùng chung khóa để trang thanh toán biết giỏ còn đang lưu. */
 export const cartSaveKey = ['cart-save'];

@@ -1,3 +1,4 @@
+import type { Media } from '../../lib/types';
 import { date, dateTime } from '../../lib/format';
 import type { OverviewTile } from './work-items';
 
@@ -22,7 +23,15 @@ export interface BuyerDashboardData {
     visitDate: string;
     startTime: string;
     endTime: string;
+    photo?: Media | null;
   }[];
+  latestWholesale?: {
+    id: string;
+    orderId: string | null;
+    code: string;
+    title: string;
+    status: string;
+  } | null;
   inTransit: (Entry & { kind: OrderKind })[];
   recentOrders: (Entry & {
     kind: OrderKind;

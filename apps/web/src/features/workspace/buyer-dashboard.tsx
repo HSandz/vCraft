@@ -1,3 +1,7 @@
+import { Link } from 'react-router';
+import { Stepper } from '../../components/stepper';
+import { QUOTATION_STEPS } from '../../components/stepper-model';
+import { Ticket } from '../../components/ticket';
 import { ActionLink, ListRow, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
 import { remaining } from '../../lib/deadline';
@@ -11,6 +15,7 @@ import { buildBuyerTodo, orderKinds, orderPath, type BuyerDashboardData } from '
 import { useWorkspaceQuery } from './data';
 import { DataTable, type Column } from './data-table';
 import { BuyerOverviewTiles } from './overview';
+import { RoleBanner } from './role-banner';
 import { useBuyerWorkOverview } from './work-items';
 import { QueryContent, Workspace } from './layout';
 import workspaceStyles from './workspace.module.css';
@@ -28,21 +33,68 @@ export function BuyerDashboardPage() {
   );
 }
 
+function wholesaleStepKey(status: string): string {
+  if (status === 'awaiting_deposit') return 'accepted';
+  if (status === 'completed' || status === 'delivered') return 'delivered';
+  if (['draft', 'sent', 'bidding', 'accepted', 'in_production'].includes(status)) return status;
+  return 'bidding';
+}
+
 function BuyerDashboard() {
   const user = useSession().data?.user;
   const overview = useBuyerWorkOverview(user, 'dashboard');
   return (
-    <QueryContent query={overview.dashboard}>
-      {(data) => (
-        <>
-          <BuyerOverviewTiles {...overview} />
-          <Todo data={data} />
-          <InTransit data={data} />
-          {data.upcomingTours[0] && <NextTicket tour={data.upcomingTours[0]} />}
-          <RecentOrders orders={data.recentOrders} />
-        </>
-      )}
-    </QueryContent>
+    <>
+      <RoleBanner
+        role="buyer"
+        kicker="Sổ đặt hoa · Khách mua"
+        userName={user?.fullName}
+        subtitle="Theo dõi chào giá sỉ, tiến trình giao nhận và vé tham quan vườn Tây Tựu."
+      />
+      <QueryContent query={overview.dashboard}>
+        {(data) => {
+          const activeWholesale =
+            data.latestWholesale &&
+            !['cancelled', 'unfulfilled'].includes(data.latestWholesale.status)
+              ? data.latestWholesale
+              : null;
+          return (
+            <>
+              <BuyerOverviewTiles {...overview} />
+              {activeWholesale && (
+                <section className={workspaceStyles.panel} aria-labelledby="buyer-wholesale-flow">
+                  <div className={workspaceStyles.panelHead}>
+                    <h2 id="buyer-wholesale-flow">Đơn sỉ gần nhất · {activeWholesale.code}</h2>
+                    <Link
+                      to={
+                        activeWholesale.orderId
+                          ? `/don-hang/${activeWholesale.orderId}`
+                          : `/yeu-cau-bao-gia/${activeWholesale.id}`
+                      }
+                    >
+                      {activeWholesale.title || 'Xem chi tiết'}
+                    </Link>
+                  </div>
+                  <Stepper
+                    steps={QUOTATION_STEPS}
+                    current={wholesaleStepKey(activeWholesale.status)}
+                    finished={
+                      activeWholesale.status === 'completed' ||
+                      activeWholesale.status === 'delivered'
+                    }
+                    label="Tiến trình yêu cầu và đơn sỉ"
+                  />
+                </section>
+              )}
+              <Todo data={data} />
+              <InTransit data={data} />
+              {data.upcomingTours[0] && <NextTicket tour={data.upcomingTours[0]} />}
+              <RecentOrders orders={data.recentOrders} />
+            </>
+          );
+        }}
+      </QueryContent>
+    </>
   );
 }
 
@@ -121,29 +173,38 @@ function NextTicket({ tour }: { tour: BuyerDashboardData['upcomingTours'][number
   const ticket = useWorkspaceQuery<{ qrImage: string | null }>('/api/tour-bookings/' + tour.code);
   return (
     <section className={workspaceStyles.panel} aria-labelledby="buyer-ticket">
-      <h2 id="buyer-ticket">Vé tham quan tiếp theo</h2>
-      <div className={styles.ticket}>
-        {ticket.data?.qrImage ? (
-          <img src={ticket.data.qrImage} alt={`Mã QR vé ${tour.code}`} width={136} height={136} />
-        ) : (
-          <span className={styles.qrPlaceholder}>
-            {ticket.isPending ? 'Đang tải mã QR…' : 'Mở vé để xem mã QR'}
-          </span>
-        )}
-        <div>
-          <p>
-            <strong>{tour.experienceTitle}</strong>
-          </p>
-          <p>{tour.farmName}</p>
-          <p>
-            {date(tour.visitDate)}, {tour.startTime}–{tour.endTime} · {tour.guests} khách
-          </p>
-          <p>Mã vé {tour.code}</p>
+      <div className={workspaceStyles.panelHead}>
+        <h2 id="buyer-ticket">Vé tham quan tiếp theo</h2>
+        <Link to="/ve-tham-quan">Tất cả vé của bạn</Link>
+      </div>
+      <Ticket
+        code={tour.code}
+        title={tour.experienceTitle}
+        farmName={tour.farmName}
+        dateLabel={date(tour.visitDate)}
+        timeLabel={`${tour.startTime}–${tour.endTime}`}
+        guestsLabel={`${tour.guests} khách`}
+        status={<StatusPill status={tour.status} label="Đã xác nhận" />}
+        media={
+          tour.photo ? (
+            <img src={tour.photo.medium || tour.photo.thumb} alt={tour.farmName} loading="lazy" />
+          ) : undefined
+        }
+        qr={
+          ticket.data?.qrImage ? (
+            <img src={ticket.data.qrImage} alt={`Mã QR vé ${tour.code}`} width={136} height={136} />
+          ) : (
+            <span className={styles.qrPlaceholder}>
+              {ticket.isPending ? 'Đang tải mã QR…' : 'Mở vé để xem mã QR'}
+            </span>
+          )
+        }
+        actions={
           <ActionLink to={'/ve-tham-quan/' + tour.code} tone="secondary">
             Mở vé
           </ActionLink>
-        </div>
-      </div>
+        }
+      />
     </section>
   );
 }
