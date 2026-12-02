@@ -611,8 +611,22 @@ export class TourismService {
        ORDER BY b."createdAt" DESC, b.id LIMIT 100`,
       [user.id],
     );
+    const expIds = [...new Set(rows.map((r) => r.experienceId))];
+    const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
+    const [expPhotos, gardenPhotos] = await Promise.all([
+      expIds.length > 0
+        ? this.media.forOwners(TOUR_EXPERIENCE_PHOTO, expIds)
+        : Promise.resolve(new Map()),
+      artisanIds.length > 0
+        ? this.media.forOwners('artisan-garden', artisanIds)
+        : Promise.resolve(new Map()),
+    ]);
     return {
-      items: rows.map((row) => ({ ...row, visitDate: normalizeVisitDate(row.visitDate) })),
+      items: rows.map((row) => ({
+        ...row,
+        visitDate: normalizeVisitDate(row.visitDate),
+        photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
+      })),
     };
   }
 
@@ -674,10 +688,13 @@ export class TourismService {
         };
       }
     }
-    const [review] = await manager.query<{ id: string }[]>(
-      'SELECT id FROM reviews WHERE "tourBookingId" = $1',
-      [row.id],
-    );
+    const [review, expPhotos, gardenPhotos] = await Promise.all([
+      manager.query<{ id: string }[]>('SELECT id FROM reviews WHERE "tourBookingId" = $1', [
+        row.id,
+      ]),
+      this.media.forOwners(TOUR_EXPERIENCE_PHOTO, [row.experienceId]),
+      this.media.forOwners('artisan-garden', [row.artisanId]),
+    ]);
     const gatePassUrl = `${this.config.publicBaseUrl}/ve-tham-quan/${row.code}`;
     const qrImage = ['confirmed', 'checked_in', 'completed'].includes(row.status)
       ? await QRCode.toDataURL(row.code, { margin: 1, width: 220 })
@@ -693,8 +710,9 @@ export class TourismService {
       visitDate,
       gatePassUrl,
       qrImage,
+      photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
       payment,
-      reviewId: review?.id ?? null,
+      reviewId: review[0]?.id ?? null,
       canCancel,
     };
   }

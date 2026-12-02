@@ -2,8 +2,11 @@
   padding-block: 24px 56px;
 }
 .page > h1 {
-  margin-block: 0 16px;
+  margin-block: 0 12px;
   font-size: var(--h2);
+}
+.stepper {
+  margin-bottom: 16px;
 }
 .layout {
   display: grid;

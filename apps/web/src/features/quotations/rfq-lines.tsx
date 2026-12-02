@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
 import { Button } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import styles from '../workspace/workspace.module.css';
+import compStyles from './bid-comparison.module.css';
 import { quotePath, type Bid, type RequestDetail, type RfqLine } from './api';
 
 export function RequestedFlowers({ lines }: { lines?: RfqLine[] }) {
@@ -48,6 +50,18 @@ export function BuyerSplitMatrix({
 }) {
   const bids = request.bids.filter((bid) => bid.status === 'submitted');
   const lines = request.lineItems ?? [];
+  const [entered, setEntered] = useState<Record<string, number>>({});
+  const syncEntered = (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    const next: Record<string, number> = {};
+    for (const [k, v] of data.entries()) {
+      if (k.includes(':')) {
+        const num = Number(v);
+        if (Number.isFinite(num) && num > 0) next[k] = num;
+      }
+    }
+    setEntered(next);
+  };
   const write = useWrite(
     (values: FormData) =>
       apiFetch<{ id: string }>(
@@ -77,30 +91,63 @@ export function BuyerSplitMatrix({
   return (
     <section className={styles.panel}>
       <h2>Tự chia đơn cho các nhà vườn</h2>
-      <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-        {lines.map((line) => (
-          <fieldset key={line.id} className={styles.grid}>
-            <legend>
-              {line.title} · Cần {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
-            </legend>
-            {bids.flatMap((bid) => {
-              const quote = bid.lineItems?.find((item) => item.rfqLineItemId === line.id);
-              return quote ? (
-                <Control
-                  key={bid.id}
-                  type="number"
-                  min={0}
-                  max={quote.maxQuantity}
-                  name={bid.id + ':' + line.id}
-                  label={bid.artisan?.name ?? 'Nhà vườn'}
-                  hint={`Tối đa ${quote.maxQuantity.toLocaleString('vi-VN')} ${unitName[line.unit]} · ${money(Number(quote.unitPrice))}/${unitName[line.unit]}`}
-                />
-              ) : (
-                []
-              );
-            })}
-          </fieldset>
-        ))}
+      <form
+        onInput={(event) => syncEntered(event.currentTarget)}
+        onChange={(event) => syncEntered(event.currentTarget)}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        {lines.map((line) => {
+          const totalAllocated = bids.reduce(
+            (sum, bid) => sum + (entered[`${bid.id}:${line.id}`] ?? 0),
+            0,
+          );
+          const ratio =
+            line.quantity > 0
+              ? Math.min(100, Math.round((totalAllocated / line.quantity) * 100))
+              : 0;
+          const overLine = totalAllocated > line.quantity;
+          return (
+            <fieldset key={line.id} className={styles.grid}>
+              <legend>
+                {line.title} · Cần {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+              </legend>
+              <div className={styles.full}>
+                <div className={compStyles.qtyTrack}>
+                  <span
+                    className={compStyles.qtyFill}
+                    style={{
+                      width: `${ratio}%`,
+                      background: overLine ? 'var(--error)' : undefined,
+                    }}
+                  />
+                </div>
+                <p className={overLine ? compStyles.warning : compStyles.sub} role="status">
+                  Đã phân bổ: {totalAllocated.toLocaleString('vi-VN')} /{' '}
+                  {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ({ratio}%)
+                  {overLine ? ' · Vượt nhu cầu dòng hoa (hệ thống kiểm tra khi lưu).' : ''}
+                </p>
+              </div>
+              {bids.flatMap((bid) => {
+                const quote = bid.lineItems?.find((item) => item.rfqLineItemId === line.id);
+                const val = entered[`${bid.id}:${line.id}`] ?? 0;
+                const overCap = quote ? val > quote.maxQuantity : false;
+                return quote ? (
+                  <Control
+                    key={bid.id}
+                    type="number"
+                    min={0}
+                    max={quote.maxQuantity}
+                    name={bid.id + ':' + line.id}
+                    label={bid.artisan?.name ?? 'Nhà vườn'}
+                    hint={`Tối đa ${quote.maxQuantity.toLocaleString('vi-VN')} ${unitName[line.unit]} · ${money(Number(quote.unitPrice))}/${unitName[line.unit]}${overCap ? ' · Đang vượt mức chào tối đa' : ''}`}
+                  />
+                ) : (
+                  []
+                );
+              })}
+            </fieldset>
+          );
+        })}
         <label className={styles.check}>
           <input type="checkbox" name="confirmPartial" /> Tôi đồng ý nếu có dòng hoa chưa đủ số
           lượng.
