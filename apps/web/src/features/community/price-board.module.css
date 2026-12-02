@@ -181,3 +181,35 @@
     content: var(--col-6);
   }
 }
+
+.previewCard {
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  border: 1px dashed var(--kraft);
+  background: var(--paper-warm);
+  display: grid;
+  gap: 8px;
+}
+
+.previewHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.previewBody {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  font-size: var(--text-sm);
+}
+
+.previewNote {
+  color: var(--muted);
+}

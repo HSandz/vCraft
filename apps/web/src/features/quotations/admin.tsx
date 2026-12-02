@@ -18,9 +18,11 @@ import {
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { RequestTable } from './request-table';
 import { QuoteComparisonTable } from './bid-comparison';
+import { BqlRoleHeader } from '../workspace/bql-role-header';
 import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
+import capStyles from './allocation-capacity.module.css';
 import {
   quotePath,
   requestStages,
@@ -90,6 +92,7 @@ function CoordinationList() {
   ];
   return (
     <Workspace title="Điều phối yêu cầu báo giá">
+      <BqlRoleHeader />
       <section className={styles.panel}>
         <h2>{all ? 'Tất cả yêu cầu đã gửi' : 'Yêu cầu cần điều phối'}</h2>
         <ListFilters
@@ -243,6 +246,22 @@ function PlanForm(props: { request: RequestDetail; plan?: Plan }) {
 function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
   const lines = request.lineItems ?? [];
   const bids = request.bids.filter((bid) => bid.status === 'submitted' && bid.artisan);
+  const [entered, setEntered] = useState<Record<string, number>>(() =>
+    Object.fromEntries(
+      (plan?.lines ?? []).map((item) => [`${item.bidId}:${item.rfqLineItemId}`, item.quantity]),
+    ),
+  );
+  const syncEntered = (form: HTMLFormElement) => {
+    const fd = new FormData(form);
+    const next: Record<string, number> = {};
+    for (const [key, value] of fd.entries()) {
+      if (key.includes(':')) {
+        const qty = Number(value);
+        if (Number.isFinite(qty) && qty > 0) next[key] = qty;
+      }
+    }
+    setEntered(next);
+  };
   const write = useWrite((data: FormData) =>
     apiFetch<Plan>(
       plan ? `/api/admin/plans/${plan.id}` : `${adminRequests}/${request.id}/plans`,
@@ -268,35 +287,84 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
     ),
   );
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-      {lines.map((line) => (
-        <fieldset className={styles.grid} key={line.id}>
-          <legend>
-            {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
-          </legend>
-          {bids.flatMap((bid) => {
-            const quote = bid.lineItems?.find((row) => row.rfqLineItemId === line.id);
-            return quote ? (
-              <Control
-                key={bid.id}
-                type="number"
-                name={bid.id + ':' + line.id}
-                label={bid.artisan!.name}
-                min={0}
-                max={quote.maxQuantity}
-                defaultValue={
-                  plan?.lines.find(
-                    (item) => item.bidId === bid.id && item.rfqLineItemId === line.id,
-                  )?.quantity
-                }
-                hint={`Tối đa ${quote.maxQuantity} · ${money(Number(quote.unitPrice))} / ${unitName[line.unit]}`}
-              />
-            ) : (
-              []
-            );
-          })}
-        </fieldset>
-      ))}
+    <form
+      onInput={(event) => syncEntered(event.currentTarget)}
+      onChange={(event) => syncEntered(event.currentTarget)}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
+      {lines.map((line) => {
+        const allocatedLine = bids.reduce(
+          (sum, bid) => sum + (entered[`${bid.id}:${line.id}`] ?? 0),
+          0,
+        );
+        const linePct =
+          line.quantity > 0 ? Math.min(100, Math.round((allocatedLine / line.quantity) * 100)) : 0;
+        const overDemand = allocatedLine > line.quantity;
+        return (
+          <fieldset className={styles.grid} key={line.id}>
+            <legend>
+              {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+            </legend>
+            <div className={`${styles.full} ${capStyles.capRow}`}>
+              <div className={capStyles.track}>
+                <span
+                  className={overDemand ? capStyles.fillOver : capStyles.fill}
+                  style={{ width: `${linePct}%` }}
+                />
+              </div>
+              <p className={overDemand ? capStyles.warn : capStyles.meta}>
+                Đã phân bổ: {allocatedLine.toLocaleString('vi-VN')} /{' '}
+                {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ({linePct}%)
+                {overDemand ? ' · Cảnh báo vượt nhu cầu dòng hoa' : ''}
+              </p>
+            </div>
+            {bids.flatMap((bid) => {
+              const quote = bid.lineItems?.find((row) => row.rfqLineItemId === line.id);
+              if (!quote) return [];
+              const val = entered[`${bid.id}:${line.id}`] ?? 0;
+              const capPct =
+                quote.maxQuantity > 0
+                  ? Math.min(100, Math.round((val / quote.maxQuantity) * 100))
+                  : 0;
+              const overBid = val > quote.maxQuantity;
+              return (
+                <div key={bid.id} className={capStyles.capRow}>
+                  <Control
+                    type="number"
+                    name={bid.id + ':' + line.id}
+                    label={bid.artisan!.name}
+                    min={0}
+                    max={quote.maxQuantity}
+                    defaultValue={
+                      plan?.lines.find(
+                        (item) => item.bidId === bid.id && item.rfqLineItemId === line.id,
+                      )?.quantity
+                    }
+                    hint={`Tối đa ${quote.maxQuantity} · ${money(Number(quote.unitPrice))} / ${unitName[line.unit]}`}
+                  />
+                  <div className={capStyles.track}>
+                    <span
+                      className={
+                        overBid
+                          ? capStyles.fillOver
+                          : capPct > 85
+                            ? capStyles.fillWarn
+                            : capStyles.fill
+                      }
+                      style={{ width: `${capPct}%` }}
+                    />
+                  </div>
+                  <p className={overBid ? capStyles.warn : capStyles.meta}>
+                    Năng lực chào: {val.toLocaleString('vi-VN')} /{' '}
+                    {quote.maxQuantity.toLocaleString('vi-VN')} ({capPct}%)
+                    {overBid ? ' · Vượt mức chào tối đa' : ''}
+                  </p>
+                </div>
+              );
+            })}
+          </fieldset>
+        );
+      })}
       <Control
         as="textarea"
         name="note"
@@ -411,22 +479,40 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
         {bids.map((bid) => {
           const line = activeLines.findIndex((row) => row.id === bid.id);
           const field = line >= 0 ? `lines.${line}.quantity` : `unused.${bid.id}`;
+          const val = quantities[bid.id] ?? 0;
+          const capPct =
+            bid.quantity > 0 ? Math.min(100, Math.round((val / bid.quantity) * 100)) : 0;
+          const overBid = val > bid.quantity;
           return (
-            <Control
-              key={`${bid.id}-${suggest ? 'preview' : 'edit'}`}
-              {...input}
-              label={`Số lượng · ${bid.artisan!.name}`}
-              name={field}
-              hint={`Tối đa ${bid.quantity.toLocaleString('vi-VN')} · ${money(bid.unitPrice)} / ${unitName[request.unit ?? '']}`}
-              type="number"
-              min={0}
-              max={bid.quantity}
-              defaultValue={quantities[bid.id] ?? 0}
-              onChange={(event) => {
-                setTotalError(undefined);
-                setQuantities((old) => ({ ...old, [bid.id]: Number(event.target.value) }));
-              }}
-            />
+            <div key={`${bid.id}-${suggest ? 'preview' : 'edit'}`} className={capStyles.capRow}>
+              <Control
+                {...input}
+                label={`Số lượng · ${bid.artisan!.name}`}
+                name={field}
+                hint={`Tối đa ${bid.quantity.toLocaleString('vi-VN')} · ${money(bid.unitPrice)} / ${unitName[request.unit ?? '']}`}
+                type="number"
+                min={0}
+                max={bid.quantity}
+                defaultValue={quantities[bid.id] ?? 0}
+                onChange={(event) => {
+                  setTotalError(undefined);
+                  setQuantities((old) => ({ ...old, [bid.id]: Number(event.target.value) }));
+                }}
+              />
+              <div className={capStyles.track}>
+                <span
+                  className={
+                    overBid ? capStyles.fillOver : capPct > 85 ? capStyles.fillWarn : capStyles.fill
+                  }
+                  style={{ width: `${capPct}%` }}
+                />
+              </div>
+              <p className={overBid ? capStyles.warn : capStyles.meta}>
+                Năng lực vườn: {val.toLocaleString('vi-VN')} /{' '}
+                {bid.quantity.toLocaleString('vi-VN')} ({capPct}%)
+                {overBid ? ' · Vượt mức chào của vườn' : ''}
+              </p>
+            </div>
           );
         })}
         <div className={styles.full}>
@@ -442,14 +528,29 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
           />
         </div>
       </div>
-      <p role="status">
-        <strong>
-          {total.toLocaleString('vi-VN')} / {request.quantity?.toLocaleString('vi-VN')}{' '}
-          {unitName[request.unit ?? '']}
-        </strong>{' '}
-        · {money(value)}
-        {incomplete ? ' · Cung ứng một phần' : ''}
-      </p>
+      <div className={capStyles.summaryBox}>
+        {(() => {
+          const reqQty = request.quantity ?? 0;
+          const reqPct = reqQty > 0 ? Math.min(100, Math.round((total / reqQty) * 100)) : 0;
+          const overReq = reqQty > 0 && total > reqQty;
+          return (
+            <div className={capStyles.track}>
+              <span
+                className={overReq ? capStyles.fillOver : capStyles.fill}
+                style={{ width: `${reqPct}%` }}
+              />
+            </div>
+          );
+        })()}
+        <p role="status">
+          <strong>
+            {total.toLocaleString('vi-VN')} / {request.quantity?.toLocaleString('vi-VN')}{' '}
+            {unitName[request.unit ?? '']}
+          </strong>{' '}
+          · {money(value)}
+          {incomplete ? ' · Cung ứng một phần' : ''}
+        </p>
+      </div>
       {(totalError || !!write.fields.lines?.length) && (
         <p role="alert" className={styles.danger}>
           {totalError ?? write.fields.lines?.join(' ')}

@@ -513,275 +513,295 @@ function AdminAnalyticsContent() {
         }
       />
       <QueryContent query={query}>
-        {(data) => (
-          <>
-            <div className={styles.stats}>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Nhà vườn đang hoạt động</span>
-                <strong className={styles.statValue}>{data.overview.activeFarms}</strong>
-                <span className={styles.statSub}>{data.overview.activeBuyers} người mua</span>
-              </article>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Đơn sỉ & bán lẻ</span>
-                <strong className={styles.statValue}>
-                  {data.overview.wholesaleOrders + data.overview.retailOrders}
-                </strong>
-                <span className={styles.statSub}>
-                  {data.overview.wholesaleOrders} sỉ · {data.overview.retailOrders} lẻ
-                </span>
-              </article>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Lượt đặt tham quan</span>
-                <strong className={styles.statValue}>{data.overview.tourBookings}</strong>
-                <span className={styles.statSub}>
-                  Trong kỳ {PERIODS.find((item) => item.id === data.period)?.label}
-                </span>
-              </article>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Khiếu nại đã xử lý</span>
-                <strong className={styles.statValue}>
-                  {data.overview.disputesOpened ? pct(data.overview.disputeResolveRateBps) : '—'}
-                </strong>
-                <span className={styles.statSub}>
-                  {data.overview.disputesResolved}/{data.overview.disputesOpened} vụ
-                </span>
-              </article>
-            </div>
+        {(data) => {
+          const gmvSeries = data.finance
+            ? data.finance.dailySeries.slice(-14).map((d) => Number(d.gmvVnd))
+            : [];
+          const commissionSeries = data.finance
+            ? data.finance.dailySeries.slice(-14).map((d) => Number(d.commissionVnd))
+            : [];
+          return (
+            <>
+              <div className={styles.stats}>
+                <StatCard
+                  label="Nhà vườn đang hoạt động"
+                  value={data.overview.activeFarms}
+                  icon="flowerBed"
+                  to="/quan-tri/duyet-nha-vuon"
+                  hint={`${data.overview.activeBuyers} người mua`}
+                />
+                <StatCard
+                  label="Đơn sỉ & bán lẻ"
+                  value={data.overview.wholesaleOrders + data.overview.retailOrders}
+                  icon="chart"
+                  to="/quan-tri/don-hang"
+                  hint={`${data.overview.wholesaleOrders} sỉ · ${data.overview.retailOrders} lẻ`}
+                  sparkline={
+                    gmvSeries.length >= 2 ? (
+                      <Sparkline values={gmvSeries} tone="night" />
+                    ) : undefined
+                  }
+                />
+                <StatCard
+                  label="Lượt đặt tham quan"
+                  value={data.overview.tourBookings}
+                  icon="ticket"
+                  hint={`Trong kỳ ${PERIODS.find((item) => item.id === data.period)?.label}`}
+                  sparkline={
+                    commissionSeries.length >= 2 ? (
+                      <Sparkline values={commissionSeries} tone="leaf" />
+                    ) : undefined
+                  }
+                />
+                <StatCard
+                  label="Khiếu nại đã xử lý"
+                  value={
+                    data.overview.disputesOpened ? pct(data.overview.disputeResolveRateBps) : '—'
+                  }
+                  icon="clipboardCheck"
+                  to="/quan-tri/phan-anh"
+                  tone={data.operations.slaAlerts.openDisputesOver24h > 0 ? 'warn' : 'default'}
+                  hint={`${data.overview.disputesResolved}/${data.overview.disputesOpened} vụ`}
+                />
+              </div>
 
-            <div className={styles.grid}>
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Phễu báo giá sỉ (RFQ)</h2>
-                </div>
-                <ul className={styles.list}>
-                  <li className={styles.listItem}>
-                    <span>Yêu cầu đã gửi trong kỳ</span>
-                    <strong>{data.operations.rfqFunnel.sent}</strong>
-                  </li>
-                  <li className={styles.listItem}>
-                    <span>Chuyển thành đơn hàng</span>
-                    <strong>
-                      {data.operations.rfqFunnel.converted} (
-                      {pct(data.operations.rfqFunnel.conversionRateBps)})
-                    </strong>
-                  </li>
-                  <li className={styles.listItem}>
-                    <span>Không thành (hết hạn / thiếu chào giá)</span>
-                    <strong>
-                      {data.operations.rfqFunnel.unfulfilled} (
-                      {pct(data.operations.rfqFunnel.unfulfilledRateBps)})
-                    </strong>
-                  </li>
-                </ul>
-              </section>
+              <div className={styles.grid}>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Phễu báo giá sỉ (RFQ)</h2>
+                  </div>
+                  <ul className={styles.list}>
+                    <li className={styles.listItem}>
+                      <span>Yêu cầu đã gửi trong kỳ</span>
+                      <strong>{data.operations.rfqFunnel.sent}</strong>
+                    </li>
+                    <li className={styles.listItem}>
+                      <span>Chuyển thành đơn hàng</span>
+                      <strong>
+                        {data.operations.rfqFunnel.converted} (
+                        {pct(data.operations.rfqFunnel.conversionRateBps)})
+                      </strong>
+                    </li>
+                    <li className={styles.listItem}>
+                      <span>Không thành (hết hạn / thiếu chào giá)</span>
+                      <strong>
+                        {data.operations.rfqFunnel.unfulfilled} (
+                        {pct(data.operations.rfqFunnel.unfulfilledRateBps)})
+                      </strong>
+                    </li>
+                  </ul>
+                </section>
 
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Cảnh báo SLA vận hành</h2>
-                  <span
-                    className={
-                      data.operations.slaAlerts.lateAllocations +
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Cảnh báo SLA vận hành</h2>
+                    <span
+                      className={
+                        data.operations.slaAlerts.lateAllocations +
+                          data.operations.slaAlerts.openDisputesOver24h ===
+                        0
+                          ? styles.badgeOk
+                          : styles.badgeWarn
+                      }
+                    >
+                      {data.operations.slaAlerts.lateAllocations +
                         data.operations.slaAlerts.openDisputesOver24h ===
                       0
-                        ? styles.badgeOk
-                        : styles.badgeWarn
-                    }
-                  >
-                    {data.operations.slaAlerts.lateAllocations +
-                      data.operations.slaAlerts.openDisputesOver24h ===
-                    0
-                      ? 'Ổn định'
-                      : 'Cần xử lý'}
-                  </span>
-                </div>
-                <ul className={styles.list}>
-                  <li className={styles.listItem}>
-                    <Link to="/quan-tri/don-hang">Phần việc trễ hạn giao</Link>
-                    <strong>{data.operations.slaAlerts.lateAllocations}</strong>
-                  </li>
-                  <li className={styles.listItem}>
-                    <Link to="/quan-tri/phan-anh">Khiếu nại mở quá 24 giờ</Link>
-                    <strong>{data.operations.slaAlerts.openDisputesOver24h}</strong>
-                  </li>
-                </ul>
-              </section>
+                        ? 'Ổn định'
+                        : 'Cần xử lý'}
+                    </span>
+                  </div>
+                  <ul className={styles.list}>
+                    <li className={styles.listItem}>
+                      <Link to="/quan-tri/don-hang">Phần việc trễ hạn giao</Link>
+                      <strong>{data.operations.slaAlerts.lateAllocations}</strong>
+                    </li>
+                    <li className={styles.listItem}>
+                      <Link to="/quan-tri/phan-anh">Khiếu nại mở quá 24 giờ</Link>
+                      <strong>{data.operations.slaAlerts.openDisputesOver24h}</strong>
+                    </li>
+                  </ul>
+                </section>
 
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Phễu duyệt nhà vườn (KYC)</h2>
-                  <Link to="/quan-tri/duyet-nha-vuon">Xem hồ sơ</Link>
-                </div>
-                <ul className={styles.list}>
-                  <li className={styles.listItem}>
-                    <span>Chờ duyệt</span>
-                    <strong>{data.operations.kycFunnel.pending}</strong>
-                  </li>
-                  <li className={styles.listItem}>
-                    <span>Đang hoạt động</span>
-                    <strong>{data.operations.kycFunnel.active}</strong>
-                  </li>
-                  <li className={styles.listItem}>
-                    <span>Bị từ chối</span>
-                    <strong>{data.operations.kycFunnel.rejected}</strong>
-                  </li>
-                  <li className={styles.listItem}>
-                    <span>Tạm khóa</span>
-                    <strong>{data.operations.kycFunnel.suspended}</strong>
-                  </li>
-                </ul>
-              </section>
-            </div>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Phễu duyệt nhà vườn (KYC)</h2>
+                    <Link to="/quan-tri/duyet-nha-vuon">Xem hồ sơ</Link>
+                  </div>
+                  <ul className={styles.list}>
+                    <li className={styles.listItem}>
+                      <span>Chờ duyệt</span>
+                      <strong>{data.operations.kycFunnel.pending}</strong>
+                    </li>
+                    <li className={styles.listItem}>
+                      <span>Đang hoạt động</span>
+                      <strong>{data.operations.kycFunnel.active}</strong>
+                    </li>
+                    <li className={styles.listItem}>
+                      <span>Bị từ chối</span>
+                      <strong>{data.operations.kycFunnel.rejected}</strong>
+                    </li>
+                    <li className={styles.listItem}>
+                      <span>Tạm khóa</span>
+                      <strong>{data.operations.kycFunnel.suspended}</strong>
+                    </li>
+                  </ul>
+                </section>
+              </div>
 
-            {data.finance ? (
-              <>
-                <div className={styles.grid}>
+              {data.finance ? (
+                <>
+                  <div className={styles.grid}>
+                    <section className={styles.panel}>
+                      <div className={styles.panelHeader}>
+                        <h2>GMV toàn sàn & đối soát ký quỹ</h2>
+                        <span
+                          className={
+                            data.finance.escrow.mismatchVnd === '0'
+                              ? styles.badgeOk
+                              : styles.badgeWarn
+                          }
+                        >
+                          Chênh lệch escrow: {vnd(data.finance.escrow.mismatchVnd)}
+                        </span>
+                      </div>
+                      <div className={styles.tableWrap}>
+                        <table className={styles.table}>
+                          <thead>
+                            <tr>
+                              <th>Kênh</th>
+                              <th className={styles.num}>GMV</th>
+                              <th className={styles.num}>Nhà vườn nhận</th>
+                              <th className={styles.num}>Phí sàn</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {[
+                              ['Sỉ B2B', data.finance.channels.wholesale],
+                              ['Bán lẻ', data.finance.channels.retail],
+                              ['Tham quan', data.finance.channels.tourism],
+                              ['Tổng toàn sàn', data.finance.channels.total],
+                            ].map(([label, row]) => (
+                              <tr key={label as string}>
+                                <td>{label as string}</td>
+                                <td className={styles.num}>
+                                  {vnd((row as ChannelBreakdown).gmvVnd)}
+                                </td>
+                                <td className={styles.num}>
+                                  {vnd((row as ChannelBreakdown).netEarningsVnd)}
+                                </td>
+                                <td className={styles.num}>
+                                  {vnd((row as ChannelBreakdown).commissionVnd)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <p className={styles.statSub}>
+                        Đang ký quỹ: {vnd(data.finance.escrow.pendingEscrowVnd)} · Khả dụng ví:{' '}
+                        {vnd(data.finance.escrow.availableBalanceVnd)} · Đã chi:{' '}
+                        {vnd(data.finance.escrow.totalWithdrawnVnd)}
+                      </p>
+                    </section>
+
+                    <RevenueBars
+                      title="Doanh thu toàn sàn theo ngày"
+                      items={data.finance.dailySeries.slice(-10).map((d) => ({
+                        label: d.day,
+                        amountVnd: d.gmvVnd,
+                        hint: `Phí ${vnd(d.commissionVnd)}`,
+                      }))}
+                    />
+                  </div>
+
                   <section className={styles.panel}>
                     <div className={styles.panelHeader}>
-                      <h2>GMV toàn sàn & đối soát ký quỹ</h2>
-                      <span
-                        className={
-                          data.finance.escrow.mismatchVnd === '0'
-                            ? styles.badgeOk
-                            : styles.badgeWarn
-                        }
-                      >
-                        Chênh lệch escrow: {vnd(data.finance.escrow.mismatchVnd)}
-                      </span>
+                      <h2>Bảng xếp hạng nhà vườn trong kỳ</h2>
                     </div>
                     <div className={styles.tableWrap}>
                       <table className={styles.table}>
                         <thead>
                           <tr>
-                            <th>Kênh</th>
+                            <th>Nhà vườn</th>
                             <th className={styles.num}>GMV</th>
-                            <th className={styles.num}>Nhà vườn nhận</th>
-                            <th className={styles.num}>Phí sàn</th>
+                            <th className={styles.num}>Thực nhận</th>
+                            <th className={styles.num}>Vé tham quan</th>
+                            <th className={styles.num}>Đánh giá</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {[
-                            ['Sỉ B2B', data.finance.channels.wholesale],
-                            ['Bán lẻ', data.finance.channels.retail],
-                            ['Tham quan', data.finance.channels.tourism],
-                            ['Tổng toàn sàn', data.finance.channels.total],
-                          ].map(([label, row]) => (
-                            <tr key={label as string}>
-                              <td>{label as string}</td>
-                              <td className={styles.num}>
-                                {vnd((row as ChannelBreakdown).gmvVnd)}
-                              </td>
-                              <td className={styles.num}>
-                                {vnd((row as ChannelBreakdown).netEarningsVnd)}
-                              </td>
-                              <td className={styles.num}>
-                                {vnd((row as ChannelBreakdown).commissionVnd)}
-                              </td>
-                            </tr>
-                          ))}
+                          {data.finance.farmLeaderboard
+                            .filter((farm) => BigInt(farm.gmvVnd) > 0n)
+                            .map((farm) => (
+                              <tr key={farm.artisanId}>
+                                <td>
+                                  <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
+                                </td>
+                                <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
+                                <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
+                                <td className={styles.num}>{farm.tourBookingsCount}</td>
+                                <td className={styles.num}>
+                                  {farm.ratingAverage > 0
+                                    ? `${farm.ratingAverage.toFixed(1)}★`
+                                    : '—'}
+                                </td>
+                              </tr>
+                            ))}
                         </tbody>
                       </table>
                     </div>
-                    <p className={styles.statSub}>
-                      Đang ký quỹ: {vnd(data.finance.escrow.pendingEscrowVnd)} · Khả dụng ví:{' '}
-                      {vnd(data.finance.escrow.availableBalanceVnd)} · Đã chi:{' '}
-                      {vnd(data.finance.escrow.totalWithdrawnVnd)}
-                    </p>
+                    {data.finance.farmLeaderboard.every((farm) => BigInt(farm.gmvVnd) === 0n) && (
+                      <p className={styles.notice}>Chưa có giao dịch hoàn tất trong kỳ.</p>
+                    )}
                   </section>
-
-                  <RevenueBars
-                    title="Doanh thu toàn sàn theo ngày"
-                    items={data.finance.dailySeries.slice(-10).map((d) => ({
-                      label: d.day,
-                      amountVnd: d.gmvVnd,
-                      hint: `Phí ${vnd(d.commissionVnd)}`,
-                    }))}
-                  />
-                </div>
-
-                <section className={styles.panel}>
-                  <div className={styles.panelHeader}>
-                    <h2>Bảng xếp hạng nhà vườn trong kỳ</h2>
-                  </div>
-                  <div className={styles.tableWrap}>
-                    <table className={styles.table}>
-                      <thead>
-                        <tr>
-                          <th>Nhà vườn</th>
-                          <th className={styles.num}>GMV</th>
-                          <th className={styles.num}>Thực nhận</th>
-                          <th className={styles.num}>Vé tham quan</th>
-                          <th className={styles.num}>Đánh giá</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.finance.farmLeaderboard
-                          .filter((farm) => BigInt(farm.gmvVnd) > 0n)
-                          .map((farm) => (
-                            <tr key={farm.artisanId}>
-                              <td>
-                                <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
-                              </td>
-                              <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
-                              <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
-                              <td className={styles.num}>{farm.tourBookingsCount}</td>
-                              <td className={styles.num}>
-                                {farm.ratingAverage > 0 ? `${farm.ratingAverage.toFixed(1)}★` : '—'}
-                              </td>
-                            </tr>
-                          ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  {data.finance.farmLeaderboard.every((farm) => BigInt(farm.gmvVnd) === 0n) && (
-                    <p className={styles.notice}>Chưa có giao dịch hoàn tất trong kỳ.</p>
-                  )}
-                </section>
-              </>
-            ) : (
-              <p className={styles.notice}>
-                Số liệu tài chính chi tiết và xuất CSV chỉ hiển thị cho Quản trị tài chính hoặc Quản
-                trị viên cao cấp.
-              </p>
-            )}
-
-            <section className={styles.panel}>
-              <div className={styles.panelHeader}>
-                <h2>Theo loại hoa</h2>
-              </div>
-              <div className={styles.tableWrap}>
-                <table className={styles.table}>
-                  <thead>
-                    <tr>
-                      <th>Loại hoa</th>
-                      <th className={styles.num}>Sản phẩm đang bán</th>
-                      <th className={styles.num}>GMV bán lẻ trong kỳ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.categories
-                      .filter((cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n)
-                      .map((cat) => (
-                        <tr key={cat.categoryName}>
-                          <td>{cat.categoryName}</td>
-                          <td className={styles.num}>{cat.visibleProducts}</td>
-                          <td className={styles.num}>
-                            {BigInt(cat.retailGmvVnd) > 0n ? vnd(cat.retailGmvVnd) : '—'}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-              {data.categories.every(
-                (cat) => cat.visibleProducts === 0 && BigInt(cat.retailGmvVnd) === 0n,
-              ) && (
+                </>
+              ) : (
                 <p className={styles.notice}>
-                  Chưa có sản phẩm bán hoặc doanh thu bán lẻ trong kỳ.
+                  Số liệu tài chính chi tiết và xuất CSV chỉ hiển thị cho Quản trị tài chính hoặc
+                  Quản trị viên cao cấp.
                 </p>
               )}
-            </section>
-          </>
-        )}
+
+              <section className={styles.panel}>
+                <div className={styles.panelHeader}>
+                  <h2>Theo loại hoa</h2>
+                </div>
+                <div className={styles.tableWrap}>
+                  <table className={styles.table}>
+                    <thead>
+                      <tr>
+                        <th>Loại hoa</th>
+                        <th className={styles.num}>Sản phẩm đang bán</th>
+                        <th className={styles.num}>GMV bán lẻ trong kỳ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.categories
+                        .filter((cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n)
+                        .map((cat) => (
+                          <tr key={cat.categoryName}>
+                            <td>{cat.categoryName}</td>
+                            <td className={styles.num}>{cat.visibleProducts}</td>
+                            <td className={styles.num}>
+                              {BigInt(cat.retailGmvVnd) > 0n ? vnd(cat.retailGmvVnd) : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+                {data.categories.every(
+                  (cat) => cat.visibleProducts === 0 && BigInt(cat.retailGmvVnd) === 0n,
+                ) && (
+                  <p className={styles.notice}>
+                    Chưa có sản phẩm bán hoặc doanh thu bán lẻ trong kỳ.
+                  </p>
+                )}
+              </section>
+            </>
+          );
+        }}
       </QueryContent>
     </div>
   );

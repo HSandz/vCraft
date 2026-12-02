@@ -185,6 +185,21 @@ function LandmarkForm({
   const input = { errors: write.fields, disabled: write.isPending };
   const [lat, setLat] = useState(landmark?.lat.toString() ?? '');
   const [lng, setLng] = useState(landmark?.lng.toString() ?? '');
+  const [preview, setPreview] = useState({
+    name: landmark?.name ?? '',
+    kind: (landmark?.kind ?? 'market') as keyof typeof kinds,
+    hours: landmark?.hours ?? '',
+    description: landmark?.description ?? '',
+  });
+  const syncPreview = (form: HTMLFormElement) => {
+    const values = new FormData(form);
+    setPreview({
+      name: String(values.get('name') ?? '').trim(),
+      kind: (String(values.get('kind') ?? 'market') || 'market') as keyof typeof kinds,
+      hours: String(values.get('hours') ?? '').trim(),
+      description: String(values.get('description') ?? '').trim(),
+    });
+  };
   const center = useQuery({
     queryKey: ['map', ''],
     queryFn: ({ signal }) => getPins('', signal),
@@ -192,7 +207,11 @@ function LandmarkForm({
   });
   return (
     <>
-      <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      <form
+        onInput={(event) => syncPreview(event.currentTarget)}
+        onChange={(event) => syncPreview(event.currentTarget)}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
         <div className={styles.grid}>
           <Control
             {...input}
@@ -286,6 +305,15 @@ function LandmarkForm({
           </label>
         )}
         <Feedback error={write.error} />
+        <aside className={styles.panel} aria-label="Xem trước điểm chung trên bản đồ">
+          <p className={styles.meta}>
+            Xem trước điểm chung · {kinds[preview.kind] ?? preview.kind}
+            {preview.hours ? ` · ${preview.hours}` : ''}
+            {lat && lng ? ` · (${lat}, ${lng})` : ''}
+          </p>
+          <h3>{preview.name || 'Tên điểm chung'}</h3>
+          <p>{preview.description || 'Mô tả ngắn hiển thị cho khách tham quan trên bản đồ.'}</p>
+        </aside>
         <div className={styles.actions}>
           <Button disabled={write.isPending}>
             {write.isPending ? 'Đang lưu…' : landmark ? 'Lưu thay đổi' : 'Tạo điểm'}

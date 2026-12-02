@@ -8,6 +8,7 @@ import { dateTime } from '../../lib/format';
 import { FINANCE_ROLES } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor, useFactorStatus } from '../auth/two-factor';
+import { BqlRoleHeader } from '../workspace/bql-role-header';
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
 import { Command, Control } from '../workspace/forms';
@@ -48,6 +49,7 @@ function Finance() {
   const view: View = views.includes(requested) ? requested : 'bien-lai';
   return (
     <Workspace title="Tài chính">
+      <BqlRoleHeader />
       <FactorBanner />
       <QueryContent query={query}>
         {(data) => {
