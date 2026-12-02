@@ -46,7 +46,8 @@ export function NewsDate({ news }: { news: Pick<News, 'publishedAt'> }) {
 /** Thẻ trong lưới: ảnh 3:2, thẻ chuyên mục, ngày tương đối, tiêu đề và hai dòng trích. */
 export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
   const ended = noticeState(news) === 'ended';
-  const calendarDate = news.category === 'lich-cup-dien-nuoc' ? news.effectiveFrom ?? news.publishedAt : null;
+  const calendarDate =
+    news.category === 'lich-cup-dien-nuoc' ? (news.effectiveFrom ?? news.publishedAt) : null;
   const parsedDay = calendarDate ? new Date(calendarDate) : null;
   const validCal = parsedDay && !Number.isNaN(parsedDay.getTime());
   return (

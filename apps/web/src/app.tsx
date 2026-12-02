@@ -178,11 +178,15 @@ export const router = createBrowserRouter([
       },
       {
         path: 'lang-hoa',
-        lazy: async () => ({ Component: (await import('./features/village/village-page')).VillagePage }),
+        lazy: async () => ({
+          Component: (await import('./features/village/village-page')).VillagePage,
+        }),
       },
       {
         path: 'trai-nghiem',
-        lazy: async () => ({ Component: (await import('./features/tourism/list-page')).TourListPage }),
+        lazy: async () => ({
+          Component: (await import('./features/tourism/list-page')).TourListPage,
+        }),
       },
       {
         path: 'lo/:code',

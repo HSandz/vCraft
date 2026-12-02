@@ -55,7 +55,13 @@ export function Brand({ onClick }: { onClick?: () => void }) {
   );
 }
 
-function Navigation({ close, includeExtra = false }: { close?: () => void; includeExtra?: boolean }) {
+function Navigation({
+  close,
+  includeExtra = false,
+}: {
+  close?: () => void;
+  includeExtra?: boolean;
+}) {
   return (
     <>
       {navigation.map(([to, label]) => (

@@ -54,8 +54,8 @@ export function VillagePage() {
             <h2>Một trong những vùng hoa chuyên canh lớn của Thủ đô</h2>
             <p>
               Nằm ở phía Tây Hà Nội, Tây Tựu hình thành nghề trồng hoa từ thập niên 1930 [1] và
-              chuyển sang sản xuất hoa cắt cành quy mô lớn từ đầu những năm 1990 [2]. Năm 2017,
-              làng được công nhận danh hiệu Làng nghề truyền thống Hà Nội [1].
+              chuyển sang sản xuất hoa cắt cành quy mô lớn từ đầu những năm 1990 [2]. Năm 2017, làng
+              được công nhận danh hiệu Làng nghề truyền thống Hà Nội [1].
             </p>
             <p>
               Vụ hoa lớn nhất diễn ra từ thu sang xuân phục vụ dịp Tết Nguyên đán, nổi bật với hình

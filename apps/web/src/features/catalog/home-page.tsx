@@ -307,7 +307,9 @@ function HomeContent({ home }: { home: Home }) {
             <div>
               <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
               <h2>Một ngày ở Tây Tựu</h2>
-              <p>Năm khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn đêm ngoài ruộng.</p>
+              <p>
+                Năm khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn đêm ngoài ruộng.
+              </p>
             </div>
             <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
           </div>
@@ -318,7 +320,9 @@ function HomeContent({ home }: { home: Home }) {
                 : stop.fallbackBrandId && hasBrandImage(stop.fallbackBrandId)
                   ? stop.fallbackBrandId
                   : null;
-              const fallbackBatchPhoto = !imgName ? home.batches[idx % Math.max(1, home.batches.length)]?.cover : null;
+              const fallbackBatchPhoto = !imgName
+                ? home.batches[idx % Math.max(1, home.batches.length)]?.cover
+                : null;
               return (
                 <article key={stop.time} className={styles.dayCard}>
                   <div className={styles.dayPhoto}>
@@ -511,11 +515,7 @@ function FlowerInfo({
             <span className={styles.tag}>Bán lẻ {money(p.retailPrice)}</span>
           )}
         </div>
-        <button
-          type="button"
-          className={styles.quickViewBtn}
-          onClick={() => onQuickView(p.slug)}
-        >
+        <button type="button" className={styles.quickViewBtn} onClick={() => onQuickView(p.slug)}>
           Xem nhanh
         </button>
       </div>
@@ -624,7 +624,9 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
       <div className={styles.sectionHeading}>
         <div>
           <h2>Trải nghiệm &amp; workshop</h2>
-          <p>Theo lịch mở cửa thật của nhà vườn: đi ruộng hoa, cắm hoa kraft hoặc chụp ảnh mùa vụ.</p>
+          <p>
+            Theo lịch mở cửa thật của nhà vườn: đi ruộng hoa, cắm hoa kraft hoặc chụp ảnh mùa vụ.
+          </p>
         </div>
         <Link to="/trai-nghiem">Xem tất cả trải nghiệm</Link>
       </div>

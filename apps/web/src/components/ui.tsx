@@ -263,7 +263,9 @@ export function Empty({
 }) {
   return (
     <div className={styles.state}>
-      {illustration && <InkIllustration name={illustration} size={76} className={styles.stateInk} />}
+      {illustration && (
+        <InkIllustration name={illustration} size={76} className={styles.stateInk} />
+      )}
       <h2>{title}</h2>
       <p>{children}</p>
     </div>

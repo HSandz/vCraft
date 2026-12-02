@@ -5,7 +5,15 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Select, Switch } from '../../components/controls';
 import { markerGlyph } from '../../components/design';
-import { Button, Empty, ErrorState, Loading, Photo, Segmented, StatusDot } from '../../components/ui';
+import {
+  Button,
+  Empty,
+  ErrorState,
+  Loading,
+  Photo,
+  Segmented,
+  StatusDot,
+} from '../../components/ui';
 import { date, money } from '../../lib/format';
 import { getCategories } from '../catalog/api';
 import { useFilters } from '../catalog/components';
