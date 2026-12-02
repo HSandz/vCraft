@@ -333,7 +333,7 @@ dialog:modal {
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
     @keyframes vbloom-reveal {
       from {
-        opacity: 0;
+        opacity: 0.94;
         transform: translateY(14px);
       }
       to {
