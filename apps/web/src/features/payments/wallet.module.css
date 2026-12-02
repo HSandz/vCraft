@@ -4,16 +4,38 @@
   align-items: start;
   gap: 0 16px;
 }
-.balance h2 {
+.balance {
+  border-top: 3px solid var(--kraft);
+}
+.balanceHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-block-end: 4px;
+}
+.balance h2 {
+  margin-block-end: 0;
   color: var(--muted);
   font:
     600 var(--text-sm) / 1.4 'Be Vietnam Pro',
     sans-serif;
   letter-spacing: 0;
 }
+.analyticsLink {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--night);
+  text-decoration: none;
+}
+.analyticsLink:hover {
+  text-decoration: underline;
+}
 .available {
   margin: 0;
+  color: var(--night);
+  font-variant-numeric: tabular-nums;
   font-size: clamp(1.75rem, 6vw, 2.25rem);
   font-weight: 700;
   line-height: 1.2;

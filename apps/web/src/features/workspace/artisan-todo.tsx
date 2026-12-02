@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Sparkline } from '../../components/sparkline';
 import { ListRow, StatusPill } from '../../components/ui';
-import { date, dateTime, unitName } from '../../lib/format';
+import { date, dateTime, unitName, vnDay } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { QueryContent } from './layout';
 import { useArtisanWorkOverview, type OverviewTile } from './work-items';
@@ -76,6 +76,29 @@ export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
 const quantity = (value: number | null, unit: string | null) =>
   value === null ? '' : `${value.toLocaleString('vi-VN')} ${unitName[unit ?? ''] ?? ''}`.trim();
 
+function deadlineCountdown(
+  target: string | null | undefined,
+): { label: string; urgent: boolean } | null {
+  if (!target) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(target)) {
+    const todayIso = vnDay(new Date());
+    const diffDays = Math.round(
+      (Date.parse(target + 'T00:00:00Z') - Date.parse(todayIso + 'T00:00:00Z')) / 86_400_000,
+    );
+    if (diffDays < 0) return { label: `Quá hạn ${Math.abs(diffDays)} ngày`, urgent: true };
+    if (diffDays === 0) return { label: 'Hạn hôm nay', urgent: true };
+    if (diffDays <= 2) return { label: `Còn ${diffDays} ngày`, urgent: true };
+    return { label: `Còn ${diffDays} ngày`, urgent: false };
+  }
+  const diffMs = Date.parse(target) - Date.now();
+  if (Number.isNaN(diffMs)) return null;
+  if (diffMs <= 0) return { label: 'Đã hết hạn', urgent: true };
+  const hours = Math.floor(diffMs / 3_600_000);
+  if (hours < 24) return { label: hours < 1 ? 'Còn dưới 1 giờ' : `Còn ${hours} giờ`, urgent: true };
+  const days = Math.ceil(hours / 24);
+  return { label: `Còn ${days} ngày`, urgent: days <= 2 };
+}
+
 /**
  * Bảng "Việc cần làm" ở tổng quan nhà vườn: thẻ tóm tắt số lượng ở đầu trang, ẩn nhóm rỗng,
  * và hiện một dòng gọn khi mọi việc đã xong.
@@ -110,25 +133,38 @@ export function ArtisanTodo() {
                       <span className={styles.count}> · {work.awaitingBid.total}</span>
                     </h3>
                     <ul className={styles.rowList}>
-                      {work.awaitingBid.items.map((item) => (
-                        <ListRow
-                          key={item.id}
-                          to={`/quan-ly/yeu-cau-nhan-duoc/${item.id}`}
-                          title={item.title}
-                          meta={
-                            <>
-                              {item.code}
-                              {item.quantity !== null && ` · ${quantity(item.quantity, item.unit)}`}
-                            </>
-                          }
-                          statuses={<StatusPill status="bidding" label="Chờ chào giá" />}
-                          right={
-                            <span>
-                              <strong>Hạn chào giá</strong> {dateTime(item.bidDeadline)}
-                            </span>
-                          }
-                        />
-                      ))}
+                      {work.awaitingBid.items.map((item) => {
+                        const countdown = deadlineCountdown(item.bidDeadline);
+                        return (
+                          <ListRow
+                            key={item.id}
+                            to={`/quan-ly/yeu-cau-nhan-duoc/${item.id}`}
+                            title={item.title}
+                            meta={
+                              <>
+                                {item.code}
+                                {item.quantity !== null &&
+                                  ` · ${quantity(item.quantity, item.unit)}`}
+                              </>
+                            }
+                            statuses={<StatusPill status="bidding" label="Chờ chào giá" />}
+                            right={
+                              <span>
+                                <strong>Hạn chào giá</strong> {dateTime(item.bidDeadline)}
+                                {countdown && (
+                                  <span
+                                    className={
+                                      countdown.urgent ? styles.deadlineUrgent : styles.deadlineHint
+                                    }
+                                  >
+                                    {countdown.label}
+                                  </span>
+                                )}
+                              </span>
+                            }
+                          />
+                        );
+                      })}
                     </ul>
                     {work.awaitingBid.total > work.awaitingBid.items.length && (
                       <p className={styles.todoMore}>
@@ -147,32 +183,44 @@ export function ArtisanTodo() {
                       <span className={styles.count}> · {work.allocations.total}</span>
                     </h3>
                     <ul className={styles.rowList}>
-                      {work.allocations.items.map((item) => (
-                        <ListRow
-                          key={item.id}
-                          accent={item.late ? 'late' : undefined}
-                          to={`/quan-ly/phan-viec/${item.orderId}`}
-                          title={item.title}
-                          meta={
-                            <>
-                              {item.code} · {quantity(item.quantity, item.unit)}
-                            </>
-                          }
-                          statuses={
-                            <StatusPill
-                              status={item.status}
-                              label={
-                                item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'
-                              }
-                            />
-                          }
-                          right={
-                            <span>
-                              <strong>Hạn giao</strong> {date(item.committedOn)}
-                            </span>
-                          }
-                        />
-                      ))}
+                      {work.allocations.items.map((item) => {
+                        const countdown = deadlineCountdown(item.committedOn);
+                        return (
+                          <ListRow
+                            key={item.id}
+                            accent={item.late ? 'late' : undefined}
+                            to={`/quan-ly/phan-viec/${item.orderId}`}
+                            title={item.title}
+                            meta={
+                              <>
+                                {item.code} · {quantity(item.quantity, item.unit)}
+                              </>
+                            }
+                            statuses={
+                              <StatusPill
+                                status={item.status}
+                                label={
+                                  item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'
+                                }
+                              />
+                            }
+                            right={
+                              <span>
+                                <strong>Hạn giao</strong> {date(item.committedOn)}
+                                {countdown && (
+                                  <span
+                                    className={
+                                      countdown.urgent ? styles.deadlineUrgent : styles.deadlineHint
+                                    }
+                                  >
+                                    {countdown.label}
+                                  </span>
+                                )}
+                              </span>
+                            }
+                          />
+                        );
+                      })}
                     </ul>
                     {work.allocations.total > work.allocations.items.length && (
                       <p className={styles.todoMore}>

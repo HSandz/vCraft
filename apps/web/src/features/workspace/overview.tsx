@@ -1,14 +1,27 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router';
-import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { Button, ErrorState, ListRow, Loading, Notice, StatusPill } from '../../components/ui';
+import { BrandImage } from '../../components/brand-image';
+import { Icon } from '../../components/icons';
+import {
+  Button,
+  ErrorState,
+  ListRow,
+  Loading,
+  Notice,
+  StatusPill,
+  VisitBadge,
+} from '../../components/ui';
+import { apiFetch } from '../../lib/api';
 import { date } from '../../lib/format';
+import { occasionCountdownText, upcomingFlowerOccasions } from '../../lib/lunar';
 import { MODERATOR_ROLES, ORDER_ADMIN_ROLES, roleHome, roleLabel, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
+import { json } from './forms';
 import { Workspace } from './layout';
-import { useAdminWorkOverview, type OverviewTile } from './work-items';
+import { RoleBanner } from './role-banner';
+import { useAdminWorkOverview, useArtisanWorkOverview, type OverviewTile } from './work-items';
 import styles from './workspace.module.css';
 
 export function BuyerOverviewTiles({
@@ -115,30 +128,182 @@ function AdminDashboard() {
 
 export function ArtisanOverview() {
   const user = useSession().data?.user;
-  const banner = hasBrandImage('ws-artisan') ? 'ws-artisan' : 'dawn-mist';
+  const queryClient = useQueryClient();
+  const { query } = useArtisanWorkOverview(user);
+  const work = query.data;
+  const farm = work?.farm;
+  const toggleVisit = useMutation({
+    mutationFn: () => {
+      if (!farm?.visitSettings) return Promise.resolve(null);
+      return apiFetch(
+        '/api/artisans/me/visit',
+        json('PUT', {
+          ...farm.visitSettings,
+          paused: !farm.visitSettings.paused,
+        }),
+      );
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['artisan-work'] });
+    },
+  });
+
   return (
     <Protected roles={['artisan', 'artisan_staff']} active>
       <Workspace title="Tổng quan nhà vườn">
-        <div className={styles.artisanBanner} data-theme="dark">
-          <BrandImage
-            name={banner}
-            alt=""
-            sizes="(max-width: 767px) 100vw, 960px"
-            className={styles.artisanBannerPhoto}
-          />
-          <div className={styles.artisanBannerBody}>
-            <p className={styles.artisanBannerKicker}>
-              {user ? roleLabel[user.role] : 'Nhà vườn'} · Tây Tựu
-            </p>
-            <p className={styles.artisanBannerGreeting}>
-              {user ? `Chào ${user.fullName}, chúc một ngày mùa bội thu.` : 'Vườn của tôi'}
-            </p>
-          </div>
-        </div>
+        <RoleBanner
+          role="artisan"
+          kicker={
+            farm?.name
+              ? `${farm.name} · Tây Tựu`
+              : `${user ? roleLabel[user.role] : 'Nhà vườn'} · Tây Tựu`
+          }
+          userName={user?.fullName}
+          subtitle="Theo dõi lô hoa, chào giá sỉ và lịch đón khách tại vườn trong ngày."
+          badge={farm ? <VisitBadge visit={farm.visitStatus} /> : undefined}
+        />
+
+        {farm && (
+          <section className={`${styles.panel} ${styles.farmCard}`} aria-label="Vườn của tôi">
+            <div className={styles.farmCardThumb}>
+              {farm.coverPhoto ? (
+                <img
+                  src={farm.coverPhoto.medium || farm.coverPhoto.thumb}
+                  alt={farm.name}
+                  loading="lazy"
+                />
+              ) : (
+                <BrandImage name="artisan-keeper" alt="" />
+              )}
+            </div>
+            <div className={styles.farmCardBody}>
+              <div className={styles.farmCardHead}>
+                <h2>{farm.name}</h2>
+                <VisitBadge visit={farm.visitStatus} />
+              </div>
+              <p className={styles.farmCardMeta}>
+                Lượt đặt tham quan hôm nay: <strong>{work?.todayToursCount ?? 0}</strong> lượt
+                {farm.publicReady ? ' · Đã hiển thị công khai' : ' · Chưa đủ mục công khai'}
+              </p>
+              <div className={styles.farmCardActions}>
+                <Link to="/quan-ly/ho-so" className={styles.secondaryAction}>
+                  Cập nhật hồ sơ vườn
+                </Link>
+                <Link to="/quan-ly/tham-quan" className={styles.secondaryAction}>
+                  Lịch đón khách
+                </Link>
+                {farm.publicReady && (
+                  <Link to={`/nha-vuon/${farm.slug}`} className={styles.secondaryAction}>
+                    Xem trang công khai
+                  </Link>
+                )}
+                {farm.canToggleVisit && farm.visitSettings?.enabled && (
+                  <Button
+                    type="button"
+                    tone="quiet"
+                    disabled={toggleVisit.isPending}
+                    onClick={() => toggleVisit.mutate()}
+                  >
+                    {toggleVisit.isPending
+                      ? 'Đang cập nhật…'
+                      : farm.visitSettings.paused
+                        ? 'Mở lại đón khách'
+                        : 'Tạm ngưng đón khách'}
+                  </Button>
+                )}
+              </div>
+              {toggleVisit.isError && (
+                <p role="alert" className={styles.inlineError}>
+                  Không đổi được trạng thái đón khách. Vui lòng thử lại trong phần Hồ sơ.
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+
         <ArtisanTodo />
-        <ArtisanNews />
+
+        {work?.activeBatches && work.activeBatches.length > 0 && (
+          <section className={styles.panel} aria-labelledby="active-batches-heading">
+            <div className={styles.panelHead}>
+              <h2 id="active-batches-heading">Lô hoa đang theo dõi</h2>
+              <Link to="/quan-ly/lo">Mở bảng giai đoạn</Link>
+            </div>
+            <ul className={styles.activeBatchGrid}>
+              {work.activeBatches.map((batch) => (
+                <li key={batch.id} className={styles.activeBatchCard}>
+                  <Link to={`/quan-ly/lo/${batch.id}`} className={styles.activeBatchPhoto}>
+                    {batch.latestPhoto ? (
+                      <img
+                        src={batch.latestPhoto.thumb || batch.latestPhoto.medium}
+                        alt={batch.name}
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className={styles.activeBatchPlaceholder} aria-hidden="true">
+                        <Icon name="flowerBed" />
+                      </span>
+                    )}
+                  </Link>
+                  <div className={styles.activeBatchInfo}>
+                    <Link to={`/quan-ly/lo/${batch.id}`} className={styles.activeBatchTitle}>
+                      {batch.name}
+                    </Link>
+                    <p className={styles.meta}>
+                      {batch.code} · {batch.productName}
+                    </p>
+                    <div className={styles.activeBatchMetaRow}>
+                      <StatusPill
+                        status={batch.status}
+                        label={
+                          batch.latestStage ??
+                          (batch.status === 'published' ? 'Đang canh tác' : 'Nháp')
+                        }
+                      />
+                      <span className={styles.meta}>{batch.milestoneCount} mốc</span>
+                    </div>
+                  </div>
+                  <Link to={`/quan-ly/lo/${batch.id}#ghi-moc`} className={styles.activeBatchCta}>
+                    Ghi mốc
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <div className={styles.artisanBottomGrid}>
+          <ArtisanNews />
+          <ArtisanLunarCalendar />
+        </div>
       </Workspace>
     </Protected>
+  );
+}
+
+function ArtisanLunarCalendar() {
+  const occasions = upcomingFlowerOccasions(new Date(), 4);
+  return (
+    <section className={styles.panel} aria-labelledby="artisan-lunar">
+      <div className={styles.panelHead}>
+        <h2 id="artisan-lunar">Lịch hoa &amp; dịp sắp tới</h2>
+        <Link to="/quan-ly/thong-ke">Xem thống kê</Link>
+      </div>
+      <ul className={styles.lunarList}>
+        {occasions.map((occ) => (
+          <li key={`${occ.isoDate}-${occ.shortLabel}`} className={styles.lunarItem}>
+            <div>
+              <strong>{occ.name}</strong>
+              <span className={styles.meta}>
+                {date(occ.isoDate)}
+                {occ.isLunar ? ` · ${occ.dateLabel}` : ''}
+              </span>
+            </div>
+            <span className={styles.lunarCountdown}>{occasionCountdownText(occ)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

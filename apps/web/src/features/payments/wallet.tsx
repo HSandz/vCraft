@@ -117,7 +117,12 @@ function Wallet() {
           <>
             <div className={styles.top}>
               <section className={`${workspace.panel} ${styles.balance}`} aria-labelledby="balance">
-                <h2 id="balance">Có thể rút</h2>
+                <div className={styles.balanceHead}>
+                  <h2 id="balance">Có thể rút</h2>
+                  <Link to="/quan-ly/thong-ke" className={styles.analyticsLink}>
+                    Xem thống kê doanh thu
+                  </Link>
+                </div>
                 <p className={styles.available}>{vnd(data.wallet.availableBalanceVnd)}</p>
                 <dl>
                   <div>

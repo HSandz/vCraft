@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { Sparkline } from '../../components/sparkline';
+import { StatCard } from '../../components/stat-card';
 import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
+import { occasionsInDateRange } from '../../lib/lunar';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
 import { QueryContent, Workspace } from '../workspace/layout';
@@ -192,6 +195,23 @@ function RevenueBars({
   const line = points
     .map((point, index) => (index ? 'L' : 'M') + ' ' + point.x + ' ' + point.y)
     .join(' ');
+  const isDailyIso =
+    items.length >= 2 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(items[0]!.label) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(items[items.length - 1]!.label);
+  const holidays = isDailyIso
+    ? (() => {
+        const startMs = Date.parse(items[0]!.label + 'T00:00:00Z');
+        const endMs = Date.parse(items[items.length - 1]!.label + 'T00:00:00Z');
+        const span = endMs - startMs;
+        if (span <= 0) return [];
+        return occasionsInDateRange(items[0]!.label, items[items.length - 1]!.label).map((occ) => {
+          const posMs = Date.parse(occ.isoDate + 'T00:00:00Z');
+          const x = 48 + ((posMs - startMs) / span) * 624;
+          return { ...occ, x };
+        });
+      })()
+    : [];
 
   return (
     <section className={styles.panel}>
@@ -210,6 +230,14 @@ function RevenueBars({
             <svg className={styles.chart} viewBox="0 0 700 260" role="img" aria-label={title}>
               {[50, 100, 150, 210].map((y) => (
                 <line key={y} x1="48" x2="672" y1={y} y2={y} className={styles.gridLine} />
+              ))}
+              {holidays.map((h) => (
+                <g key={`${h.isoDate}-${h.shortLabel}`}>
+                  <line x1={h.x} x2={h.x} y1="38" y2="210" className={styles.holidayLine} />
+                  <text x={h.x} y="30" textAnchor="middle" className={styles.holidayLabel}>
+                    {h.shortLabel}
+                  </text>
+                </g>
               ))}
               <line x1="48" x2="48" y1="40" y2="210" className={styles.axisLine} />
               <line x1="48" x2="672" y1="210" y2="210" className={styles.axisLine} />
@@ -236,6 +264,12 @@ function RevenueBars({
               ))}
             </svg>
           </div>
+          {holidays.length > 0 && (
+            <p className={styles.holidayLegend} aria-label="Dịp lễ hoa trong kỳ">
+              <strong>Mốc dịp lễ hoa:</strong>{' '}
+              {holidays.map((h) => `${h.name} (${h.isoDate.slice(5)})`).join(' · ')}
+            </p>
+          )}
           <div className={styles.tableWrap}>
             <table className={styles.table}>
               <caption className={styles.srOnly}>{title}</caption>
@@ -289,158 +323,161 @@ function FarmAnalyticsContent() {
         csvHref={`/api/my/analytics/export.csv?period=${period}`}
       />
       <QueryContent query={query}>
-        {(data) => (
-          <>
-            <div className={styles.stats}>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Tổng GMV đã tất toán</span>
-                <strong className={styles.statValue}>{vnd(data.channels.total.gmvVnd)}</strong>
-                <span className={styles.statSub}>
-                  Thực nhận {vnd(data.channels.total.netEarningsVnd)} · Phí sàn{' '}
-                  {vnd(data.channels.total.commissionVnd)}
-                </span>
-              </article>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Số dư khả dụng</span>
-                <strong className={styles.statValue}>{vnd(data.wallet.availableBalanceVnd)}</strong>
-                <span className={styles.statSub}>
-                  Chờ giải ngân: {vnd(data.wallet.pendingEscrowVnd)}
-                </span>
-              </article>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Tỷ lệ trúng thầu RFQ</span>
-                <strong className={styles.statValue}>
-                  {data.operations.bidsSubmitted ? pct(data.operations.winRateBps) : '—'}
-                </strong>
-                <span className={styles.statSub}>
-                  {data.operations.bidsChosen}/{data.operations.bidsSubmitted} chào giá · Phản hồi{' '}
-                  {data.operations.medianResponseMinutes === null
-                    ? 'Chưa có dữ liệu'
-                    : `${data.operations.medianResponseMinutes} phút`}
-                </span>
-              </article>
-              <article className={styles.statCard}>
-                <span className={styles.statLabel}>Giao đúng hẹn & đánh giá</span>
-                <strong className={styles.statValue}>
-                  {data.operations.deliveriesCount > 0 ? pct(data.operations.onTimeRateBps) : '—'}
-                </strong>
-                <span className={styles.statSub}>
-                  {data.operations.ratingCount > 0
-                    ? `${data.operations.ratingAverage.toFixed(1)}★ (${data.operations.ratingCount} đánh giá)`
-                    : 'Chưa có đánh giá'}
-                </span>
-              </article>
-            </div>
+        {(data) => {
+          const gmvSeries = data.dailySeries.slice(-14).map((d) => Number(d.gmvVnd));
+          const netSeries = data.dailySeries.slice(-14).map((d) => Number(d.netEarningsVnd));
+          return (
+            <>
+              <div className={styles.stats}>
+                <StatCard
+                  label="Tổng GMV đã tất toán"
+                  value={vnd(data.channels.total.gmvVnd)}
+                  icon="chart"
+                  hint={`Thực nhận ${vnd(data.channels.total.netEarningsVnd)} · Phí sàn ${vnd(data.channels.total.commissionVnd)}`}
+                  sparkline={<Sparkline values={gmvSeries} tone="night" />}
+                />
+                <StatCard
+                  label="Số dư khả dụng"
+                  value={vnd(data.wallet.availableBalanceVnd)}
+                  icon="wallet"
+                  to="/quan-ly/vi-tien"
+                  hint={`Chờ giải ngân: ${vnd(data.wallet.pendingEscrowVnd)}`}
+                  sparkline={<Sparkline values={netSeries} tone="leaf" />}
+                />
+                <StatCard
+                  label="Tỷ lệ trúng thầu RFQ"
+                  value={data.operations.bidsSubmitted ? pct(data.operations.winRateBps) : '—'}
+                  icon="clipboardCheck"
+                  hint={`${data.operations.bidsChosen}/${data.operations.bidsSubmitted} chào giá · Phản hồi ${
+                    data.operations.medianResponseMinutes === null
+                      ? 'Chưa có dữ liệu'
+                      : `${data.operations.medianResponseMinutes} phút`
+                  }`}
+                />
+                <StatCard
+                  label="Giao đúng hẹn & đánh giá"
+                  value={
+                    data.operations.deliveriesCount > 0 ? pct(data.operations.onTimeRateBps) : '—'
+                  }
+                  icon="flowerBed"
+                  hint={
+                    data.operations.ratingCount > 0
+                      ? `${data.operations.ratingAverage.toFixed(1)}★ (${data.operations.ratingCount} đánh giá)`
+                      : 'Chưa có đánh giá'
+                  }
+                />
+              </div>
 
-            <div className={styles.grid}>
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Doanh thu theo 3 kênh (khớp sổ cái)</h2>
-                  <span
-                    className={
-                      data.channels.total.reconciled && data.wallet.walletMatchesLedger
-                        ? styles.badgeOk
-                        : styles.badgeWarn
-                    }
-                  >
-                    {data.channels.total.reconciled && data.wallet.walletMatchesLedger
-                      ? 'Khớp ví 1:1'
-                      : 'Đang đối soát'}
-                  </span>
-                </div>
-                <div className={styles.tableWrap}>
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>Kênh</th>
-                        <th className={styles.num}>GMV</th>
-                        <th className={styles.num}>Thực nhận</th>
-                        <th className={styles.num}>Phí sàn</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[
-                        ['Bán sỉ B2B', data.channels.wholesale],
-                        ['Bán lẻ & hộp mẫu', data.channels.retail],
-                        ['Tham quan vườn', data.channels.tourism],
-                        ['Tổng cộng', data.channels.total],
-                      ].map(([label, row]) => (
-                        <tr key={label as string}>
-                          <td>{label as string}</td>
-                          <td className={styles.num}>{vnd((row as ChannelBreakdown).gmvVnd)}</td>
-                          <td className={styles.num}>
-                            {vnd((row as ChannelBreakdown).netEarningsVnd)}
-                          </td>
-                          <td className={styles.num}>
-                            {vnd((row as ChannelBreakdown).commissionVnd)}
-                          </td>
+              <div className={styles.grid}>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Doanh thu theo 3 kênh (khớp sổ cái)</h2>
+                    <span
+                      className={
+                        data.channels.total.reconciled && data.wallet.walletMatchesLedger
+                          ? styles.badgeOk
+                          : styles.badgeWarn
+                      }
+                    >
+                      {data.channels.total.reconciled && data.wallet.walletMatchesLedger
+                        ? 'Khớp ví 1:1'
+                        : 'Đang đối soát'}
+                    </span>
+                  </div>
+                  <div className={styles.tableWrap}>
+                    <table className={styles.table}>
+                      <thead>
+                        <tr>
+                          <th>Kênh</th>
+                          <th className={styles.num}>GMV</th>
+                          <th className={styles.num}>Thực nhận</th>
+                          <th className={styles.num}>Phí sàn</th>
                         </tr>
+                      </thead>
+                      <tbody>
+                        {[
+                          ['Bán sỉ B2B', data.channels.wholesale],
+                          ['Bán lẻ & hộp mẫu', data.channels.retail],
+                          ['Tham quan vườn', data.channels.tourism],
+                          ['Tổng cộng', data.channels.total],
+                        ].map(([label, row]) => (
+                          <tr key={label as string}>
+                            <td>{label as string}</td>
+                            <td className={styles.num}>{vnd((row as ChannelBreakdown).gmvVnd)}</td>
+                            <td className={styles.num}>
+                              {vnd((row as ChannelBreakdown).netEarningsVnd)}
+                            </td>
+                            <td className={styles.num}>
+                              {vnd((row as ChannelBreakdown).commissionVnd)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className={styles.statSub}>
+                    Đã rút lũy kế: {vnd(data.wallet.totalWithdrawnVnd)} · Đã chi trả trong kỳ:{' '}
+                    {vnd(data.wallet.paidInPeriodVnd)}
+                  </p>
+                </section>
+
+                <RevenueBars
+                  title="Biểu đồ doanh thu theo ngày"
+                  items={data.dailySeries.slice(-10).map((d) => ({
+                    label: d.day,
+                    amountVnd: d.gmvVnd,
+                    hint: `Thực nhận ${vnd(d.netEarningsVnd)}`,
+                  }))}
+                />
+              </div>
+
+              <div className={styles.grid}>
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Sản phẩm bán chạy</h2>
+                  </div>
+                  {data.topProducts.length === 0 ? (
+                    <p className={styles.notice}>Chưa có đơn bán lẻ hoàn tất trong kỳ.</p>
+                  ) : (
+                    <ul className={styles.list}>
+                      {data.topProducts.map((p) => (
+                        <li className={styles.listItem} key={p.productId}>
+                          <span>{p.productName}</span>
+                          <strong>
+                            {p.unitsSold} đv · {vnd(p.revenueVnd)}
+                          </strong>
+                        </li>
                       ))}
-                    </tbody>
-                  </table>
-                </div>
-                <p className={styles.statSub}>
-                  Đã rút lũy kế: {vnd(data.wallet.totalWithdrawnVnd)} · Đã chi trả trong kỳ:{' '}
-                  {vnd(data.wallet.paidInPeriodVnd)}
-                </p>
-              </section>
+                    </ul>
+                  )}
+                </section>
 
-              <RevenueBars
-                title="Biểu đồ doanh thu theo ngày"
-                items={data.dailySeries.slice(-10).map((d) => ({
-                  label: d.day,
-                  amountVnd: d.gmvVnd,
-                  hint: `Thực nhận ${vnd(d.netEarningsVnd)}`,
-                }))}
-              />
-            </div>
-
-            <div className={styles.grid}>
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Sản phẩm bán chạy</h2>
-                </div>
-                {data.topProducts.length === 0 ? (
-                  <p className={styles.notice}>Chưa có đơn bán lẻ hoàn tất trong kỳ.</p>
-                ) : (
-                  <ul className={styles.list}>
-                    {data.topProducts.map((p) => (
-                      <li className={styles.listItem} key={p.productId}>
-                        <span>{p.productName}</span>
-                        <strong>
-                          {p.unitsSold} đv · {vnd(p.revenueVnd)}
-                        </strong>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Lô hoa sắp hết hàng</h2>
-                  <Link to="/quan-ly/lo">Xem tất cả lô</Link>
-                </div>
-                {data.lowStockBatches.length === 0 ? (
-                  <p className={styles.notice}>Chưa có lô đang mở bán dưới ngưỡng tồn 20%.</p>
-                ) : (
-                  <ul className={styles.list}>
-                    {data.lowStockBatches.map((b) => (
-                      <li className={styles.listItem} key={b.id}>
-                        <span>
-                          {b.productName} — {b.batchName} ({b.code})
-                        </span>
-                        <strong>
-                          Còn {b.availableQty}/{b.capacityQty} {unitName[b.unit] ?? b.unit}
-                        </strong>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </div>
-          </>
-        )}
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Lô hoa sắp hết hàng</h2>
+                    <Link to="/quan-ly/lo">Xem tất cả lô</Link>
+                  </div>
+                  {data.lowStockBatches.length === 0 ? (
+                    <p className={styles.notice}>Chưa có lô đang mở bán dưới ngưỡng tồn 20%.</p>
+                  ) : (
+                    <ul className={styles.list}>
+                      {data.lowStockBatches.map((b) => (
+                        <li className={styles.listItem} key={b.id}>
+                          <span>
+                            {b.productName} — {b.batchName} ({b.code})
+                          </span>
+                          <strong>
+                            Còn {b.availableQty}/{b.capacityQty} {unitName[b.unit] ?? b.unit}
+                          </strong>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              </div>
+            </>
+          );
+        }}
       </QueryContent>
     </div>
   );
