@@ -334,18 +334,14 @@ test('S-8: hàng nút loại hoa xuống dòng ở 1.280/1.440 px và cuộn nga
   }
 });
 
-test('S-12: menu giữa header không dịch chuyển sang phải trên các trang đăng nhập và đăng ký', async ({
+test('S-12: trang xác thực ẩn menu chính, chỉ giữ thương hiệu, Về trang chủ và hành động xác thực', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/hoa');
-  await expect(page.getByRole('link', { name: 'Đăng nhập' })).toBeVisible();
-  const baseNav = await box(page, `${HEADER} nav`);
   for (const path of ['/dang-nhap', '/dang-ky', '/dang-ky/nha-vuon']) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    const authNav = await box(page, `${HEADER} nav`);
-    expect(Math.abs(authNav.x - baseNav.x), path).toBeLessThanOrEqual(1);
-    expect(Math.abs(authNav.width - baseNav.width), path).toBeLessThanOrEqual(1);
+    await expect(page.locator(`${HEADER} nav`)).toHaveCount(0);
+    await expect(page.locator(HEADER).getByRole('link', { name: 'Về trang chủ' })).toBeVisible();
   }
 });

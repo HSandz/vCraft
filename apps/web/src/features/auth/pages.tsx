@@ -27,7 +27,9 @@ import {
 } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icons';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { PaperTexture, PatternBand } from '../../components/ornament';
+import { InkIllustration, PaperTexture, PatternBand } from '../../components/ornament';
+import { Stepper } from '../../components/stepper';
+import type { StepItem } from '../../components/stepper-model';
 import { ImagePicker } from '../../components/image-picker';
 import { loginDestination, roleHome, roleLabel, sessionKey, useSession, type User } from './api';
 import { Workspace } from '../workspace/layout';
@@ -40,6 +42,13 @@ const CAPTIONS: Record<'login' | 'buyer' | 'artisan', string> = {
   buyer: 'Đặt sỉ hoa Tây Tựu minh bạch từ gốc.',
   artisan: 'Hồ sơ minh bạch giúp khách sỉ tìm đúng vườn.',
 };
+
+const ARTISAN_REG_STEPS: StepItem[] = [
+  { key: 'account', label: 'Tài khoản', note: 'Email, mật khẩu & liên hệ' },
+  { key: 'farm', label: 'Nhà vườn', note: 'Tên vườn & hoa chủ lực' },
+  { key: 'evidence', label: 'Minh chứng', note: 'Ảnh thực tế ruộng hoa' },
+  { key: 'review', label: 'BQL duyệt', note: 'Kiểm tra và công khai' },
+];
 
 const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   active: 'Đang hoạt động',
@@ -64,14 +73,17 @@ export function AuthCard({
         ? `${styles.cardBadge} ${styles.cardBadge_error}`
         : styles.cardBadge;
   return (
-    <div className={styles.authCardWrap}>
-      <section className={styles.authCard}>
+    <AuthFrame
+      splitIdentity
+      caption="Gìn giữ nghề hoa Tây Tựu, minh bạch từ vườn tới tay người mua."
+    >
+      <div className={styles.authCardInner}>
         <div className={badgeClass} aria-hidden="true">
           <Icon name={icon} />
         </div>
         {children}
-      </section>
-    </div>
+      </div>
+    </AuthFrame>
   );
 }
 
@@ -263,13 +275,44 @@ function AuthForm({
   const showForgotInLoginError =
     mode === 'login' && mutation.error instanceof ApiError && mutation.error.status === 401;
 
+  const artisanStep =
+    files.length > 0
+      ? 'review'
+      : values.name && values.address && values.mainCategoryId
+        ? 'evidence'
+        : values.email && values.password && values.ownerName && values.phone
+          ? 'farm'
+          : 'account';
+
   return (
-    <AuthFrame
-      caption={CAPTIONS[mode]}
-      stickyAside={mode === 'artisan'}
-      splitIdentity={mode === 'login'}
-    >
+    <AuthFrame caption={CAPTIONS[mode]} stickyAside={mode === 'artisan'} splitIdentity>
       <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
+      {mode !== 'login' && (
+        <div className={styles.roleCards} role="navigation" aria-label="Chọn vai trò đăng ký">
+          <Link
+            to="/dang-ky"
+            className={`${styles.roleCard} ${mode === 'buyer' ? styles.roleCardActive : ''}`}
+            aria-current={mode === 'buyer' ? 'page' : undefined}
+          >
+            <InkIllustration name="kraft-bunch" size={44} className={styles.roleCardInk} />
+            <span>
+              <strong>Tôi đến mua hoa</strong>
+              <small>Đặt lẻ, đặt sỉ và gửi yêu cầu báo giá tới nhiều vườn.</small>
+            </span>
+          </Link>
+          <Link
+            to="/dang-ky/nha-vuon"
+            className={`${styles.roleCard} ${mode === 'artisan' ? styles.roleCardActive : ''}`}
+            aria-current={mode === 'artisan' ? 'page' : undefined}
+          >
+            <InkIllustration name="greenhouse" size={44} className={styles.roleCardInk} />
+            <span>
+              <strong>Tôi là nhà vườn Tây Tựu</strong>
+              <small>Đăng ký gian hàng, nhật ký lô và đón khách tham quan.</small>
+            </span>
+          </Link>
+        </div>
+      )}
       <h1>
         {mode === 'login'
           ? 'Chào bạn trở lại'
@@ -279,11 +322,20 @@ function AuthForm({
       </h1>
       <p>
         {mode === 'artisan'
-          ? 'Dành cho hộ trồng hoa tại Tây Tựu. Ban quản lý sẽ xem minh chứng trước khi duyệt.'
+          ? 'Dành cho hộ trồng hoa tại Tây Tựu. Ban quản lý sẽ xem minh chứng thực tế trước khi duyệt gian hàng.'
           : mode === 'buyer'
-            ? 'Kết nối trực tiếp với nhà vườn cho những đơn hoa sỉ.'
+            ? 'Kết nối trực tiếp với nhà vườn cho những đơn hoa sỉ và đơn lẻ tại vườn.'
             : 'Đăng nhập để tiếp tục công việc của bạn.'}
       </p>
+      {mode === 'artisan' && (
+        <div className={styles.artisanStepperBox}>
+          <Stepper
+            steps={ARTISAN_REG_STEPS}
+            current={artisanStep}
+            label="Quy trình đăng ký và duyệt nhà vườn"
+          />
+        </div>
+      )}
       <form
         noValidate
         onSubmit={(e) => {
@@ -483,7 +535,7 @@ function AuthForm({
 export function AuthFrame({
   caption = 'Kết nối trực tiếp với nhà vườn Tây Tựu.',
   stickyAside = false,
-  splitIdentity = false,
+  splitIdentity = true,
   children,
 }: {
   caption?: string;
@@ -491,11 +543,10 @@ export function AuthFrame({
   splitIdentity?: boolean;
   children: React.ReactNode;
 }) {
-  const asideImage =
-    splitIdentity && hasBrandImage('auth-login-tall') ? 'auth-login-tall' : 'hands-kraft';
+  const asideImage = hasBrandImage('auth-login-tall') ? 'auth-login-tall' : 'hero-lamps-tall';
   const formContent = splitIdentity ? (
     <PaperTexture variant="giay-do" as="section" className={styles.authPaper}>
-      {children}
+      <div className={styles.authFormInner}>{children}</div>
     </PaperTexture>
   ) : (
     <section>{children}</section>
@@ -509,17 +560,14 @@ export function AuthFrame({
         {splitIdentity && <PatternBand tone="dark" className={styles.authBand} />}
         <BrandImage
           name={asideImage}
-          sizes="(max-width: 767px) 100vw, 900px"
-          alt={
-            asideImage === 'auth-login-tall'
-              ? 'Người trồng hoa giữa ruộng cúc thắp đèn Tây Tựu'
-              : 'Đôi tay gói hoa vào giấy kraft'
-          }
+          sizes="(max-width: 767px) 100vw, 50vw"
+          alt="Người trồng hoa giữa ruộng cúc thắp đèn Tây Tựu (Ảnh minh họa AI)"
           priority
         />
         <div className={styles.authAsideBody}>
           {splitIdentity && <span className={styles.authVillageTag}>Tây Tựu · Hà Nội</span>}
           <p>{caption}</p>
+          <small className={styles.authAiNote}>Ảnh minh họa AI</small>
         </div>
       </aside>
       {formContent}

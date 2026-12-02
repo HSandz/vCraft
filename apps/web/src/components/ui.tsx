@@ -4,8 +4,8 @@ import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
 import styles from './ui.module.css';
 import { Icon, type IconName } from './icons';
-import { BrandImage } from './brand-image';
 import { StatusDot } from './design';
+import { InkIllustration, PaperTexture, type InkName } from './ornament';
 
 export function Button({
   children,
@@ -254,13 +254,16 @@ export function Loading({ label = 'Đang tải nội dung…' }: { label?: strin
 }
 export function Empty({
   title = 'Chưa có nội dung',
+  illustration = 'chrysanthemum-8',
   children,
 }: {
   title?: string;
+  illustration?: InkName | null;
   children: ReactNode;
 }) {
   return (
     <div className={styles.state}>
+      {illustration && <InkIllustration name={illustration} size={76} className={styles.stateInk} />}
       <h2>{title}</h2>
       <p>{children}</p>
     </div>
@@ -268,20 +271,29 @@ export function Empty({
 }
 export function NotFound() {
   return (
-    <section className={styles.notFound} data-theme="dark">
+    <PaperTexture variant="giay-do" as="section" className={styles.notFound}>
       <title>Không tìm thấy trang · vBloom</title>
-      <BrandImage name="dusk-path" alt="Lối đi giữa những luống hoa lúc chạng vạng" priority />
-      <div>
-        <p>404</p>
-        <h1>Lối này chưa có hoa.</h1>
-        <div className={styles.notFoundActions}>
-          <ActionLink to="/">Về trang chủ</ActionLink>
-          <ActionLink to="/hoa" quiet>
-            Xem danh mục hoa
-          </ActionLink>
+      <div className={styles.notFoundInner}>
+        <InkIllustration name="bicycle" size={148} className={styles.notFoundInk} />
+        <div>
+          <p className={styles.notFoundCode}>404</p>
+          <h1>Lối này chưa có hoa.</h1>
+          <p className={styles.notFoundLead}>
+            Xe đạp chở hoa lạc vào con ngõ chưa mở. Bạn có thể quay về trang chủ, mở bản đồ làng hoa
+            hoặc xem các lứa hoa đang mùa.
+          </p>
+          <div className={styles.notFoundActions}>
+            <ActionLink to="/">Về trang chủ</ActionLink>
+            <ActionLink to="/ban-do" tone="secondary">
+              Mở bản đồ làng hoa
+            </ActionLink>
+            <ActionLink to="/hoa" quiet>
+              Xem danh mục hoa
+            </ActionLink>
+          </div>
         </div>
       </div>
-    </section>
+    </PaperTexture>
   );
 }
 export function ErrorState({ error, retry }: { error: Error; retry?: () => void }) {
@@ -290,6 +302,7 @@ export function ErrorState({ error, retry }: { error: Error; retry?: () => void 
   const unauthorized = error instanceof ApiError && error.status === 401;
   return (
     <div className={styles.state} role="alert">
+      <InkIllustration name="lamp-post" size={76} className={styles.stateInk} />
       <h2>
         {unauthorized
           ? 'Mời bạn đăng nhập'
