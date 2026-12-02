@@ -79,45 +79,40 @@ export interface HomeFeaturedArtisan {
   visit: { status: Visit };
 }
 export interface HomeExperienceSummary {
+  id: string;
   slug: string;
   title: string;
-  category: 'tour' | 'workshop' | 'photo';
-  description: string;
+  type: 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
   durationMinutes: number;
-  priceVnd: number;
-  maxGuests: number;
+  pricePerGuestVnd: string;
+  farmName: string;
+  farmSlug: string;
   cover: Media | null;
-  artisan: { slug: string; name: string };
   nextSlot: {
-    id: string;
     visitDate: string;
     startTime: string;
     endTime: string;
     spotsLeft: number;
-    effectivePriceVnd: number;
   } | null;
 }
 
 export interface HomeMomentSummary {
   id: string;
+  caption: string;
+  stage: string;
   batchCode: string;
-  batchName: string;
-  productName: string;
-  headline: string;
-  notes: string;
-  recordedAt: string;
-  artisan: { slug: string; name: string };
-  image: Media;
+  artisanName: string;
+  artisanSlug: string;
+  media: Media;
 }
 
 export interface HomeReviewSummary {
   id: string;
-  rating: number;
+  overallRating: number;
   comment: string;
-  createdAt: string;
-  reviewerName: string;
-  product: { slug: string; name: string };
+  buyerName: string;
   artisan: { slug: string; name: string };
+  createdAt: string;
 }
 
 export interface Home {

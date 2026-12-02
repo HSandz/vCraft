@@ -383,12 +383,6 @@
           "comment": {
             "type": "string"
           },
-          "contextLabel": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "buyerName": {
             "type": "string"
           },
