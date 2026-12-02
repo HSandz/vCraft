@@ -1,0 +1,145 @@
+.body {
+  display: grid;
+  gap: 20px;
+}
+
+.media {
+  display: grid;
+  gap: 10px;
+}
+
+.mainPhoto {
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--line);
+}
+
+.mainPhoto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.thumbs button {
+  flex: 0 0 60px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--line);
+  cursor: pointer;
+}
+
+.thumbs button[aria-pressed='true'] {
+  border-color: var(--night);
+}
+
+.thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.meta a {
+  font-weight: 600;
+  color: var(--night);
+  text-decoration: none;
+}
+
+.meta a:hover {
+  text-decoration: underline;
+}
+
+.title {
+  margin: 0;
+  font-size: var(--h2);
+  line-height: 1.25;
+}
+
+.desc {
+  margin: 0;
+  color: var(--muted);
+}
+
+.variants {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.variantBtn {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.variantBtn strong,
+.variantBtn small {
+  display: block;
+}
+
+.variantBtn small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.variantBtn[aria-pressed='true'] {
+  border-color: var(--night);
+  background: var(--tone-accent-bg);
+}
+
+.buyBox {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--paper-warm-line);
+  border-radius: var(--radius-card);
+  background: var(--paper-warm);
+}
+
+.retailPrice {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.footerLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.detailLink {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+  color: var(--night);
+}
