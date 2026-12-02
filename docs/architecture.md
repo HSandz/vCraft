@@ -411,6 +411,22 @@ Thứ tự thực hiện và phạm vi kiểm tra ở [kế hoạch vòng 6](fro
 
 **Trang đích theo vai trò (TK-46).** [`roleHome`](../apps/web/src/features/auth/api.ts) đưa khách mua tới `/khach-hang`. Tổng quan ở đây hiển thị việc đến lượt khách, đơn và vé. Yêu cầu báo giá vẫn có đường dẫn riêng. Kiểm duyệt viên, điều phối viên và tài chính mở `/quan-tri` được chuyển sang hàng chờ hiện có theo quyền. `Protected` vẫn kiểm tra phiên và vai trò ở route đích. Cơ chế tiếp tục từ liên kết đăng nhập giữ ưu tiên.
 
+### Quyết định TK-47…TK-57 (02/12/2026, người dùng duyệt [kế hoạch bản sắc làng hoa](ui-identity-plan.md))
+
+| Mã | Mã trong kế hoạch | Quyết định đã duyệt | Lý do / ghi chú |
+| --- | --- | --- | --- |
+| TK-47 | TK-08 | Thêm màu **Son** `#A3362B` (`--son`) chỉ dùng cho triện BQL và tối đa một điểm nhấn mỗi trang | Chữ trắng trên `--son` đạt tương phản 6,73:1; `--son` trên `--mist` 6,19:1, trên `--paper-warm` 5,82:1 |
+| TK-48 | TK-09 | Nền **giấy dó** `#F3EEE4` (`--paper-warm`) kèm kết cấu nhẹ, chỉ ở khối câu chuyện/làng; nền đọc chính giữ `--mist` `#F4F6F2` | Nới một phần TK-02 cho lớp thủ công; tương phản `--ink` trên `--paper-warm` đạt 13,88:1 |
+| TK-49 | TK-10 | Đổi sang lớp nền bản đồ tiết chế có ghi công (ví dụ CARTO Positron/Voyager) và tô lại bằng CSS filter theo tông thương hiệu; vẫn dùng Leaflet | Tránh phụ thuộc `tile.openstreetmap.org` ở production và giữ nguyên stack Leaflet |
+| TK-50 | TK-11 | Thêm lớp **bản đồ minh họa** Tây Tựu (SVG/ảnh có ghim tọa độ thật), bật/tắt cạnh bản đồ thật (gồm 6 nét mực `ink-map-*`) | Tăng bản sắc làng nghề và vẫn dùng được khi lớp tile ngoài lỗi |
+| TK-51 | TK-12 | Cấu trúc menu mới: **Hoa · Nhà vườn · Trải nghiệm · Bản đồ · Làng Tây Tựu**; đổi “Chuyện làng hoa” thành “Tin làng” đặt trong “Làng Tây Tựu”; “Tra cứu lô” làm nút tem ở header; thêm route `/lang-hoa` và `/trai-nghiem` | Đưa du lịch làng nghề và câu chuyện làng ra lối vào chính |
+| TK-52 | TK-13 | Nội dung trang `/lang-hoa` tĩnh do nhóm biên soạn, có nguồn; số liệu chưa có nguồn thì không hiển thị | Không bịa số hộ, diện tích hay niên đại |
+| TK-53 | TK-14 | Lịch âm trong khu làm việc: linh hoạt kết hợp hàm tự viết (thuật toán Hồ Ngọc Đức) và/hoặc thư viện phù hợp nhất, kèm unit test đối chiếu bảng ngày đã biết | Tính toán thật theo âm lịch Việt Nam cho các dịp cao điểm hoa |
+| TK-54 | TK-15 | Sửa §6.11 frontend-redesign: sidebar khu làm việc dùng nền **tối** (`--dusk`), có tem logo và thẻ “vườn của tôi”/“làng” ở đầu; bỏ dòng “Dữ liệu minh họa” lặp dưới mỗi `h1`, thay bằng một dải demo chung | Tạo ngữ cảnh không gian làm việc rõ rệt cho từng vai trò |
+| TK-55 | TK-16 | Cho phép **một** kiểu eyebrow (chữ thường, có hoa văn nhỏ phía trước) ở mục lớn trang công khai | Giữ quy tắc cấm chữ in hoa giãn rộng, dùng có liều lượng |
+| TK-56 | TK-17 | Hoãn đăng ký nhận tin ở footer cho tới khi có backend lưu email, xác nhận và hủy đăng ký | Không làm form giả chỉ lưu trên trình duyệt |
+| TK-57 | TK-18 | Ngân sách bộ ảnh mới khoảng **193 ảnh** (61 `brand`, 16 `ink`, khoảng 116 `seed`); lưu trong Git như bộ hiện có; JPEG chất lượng 88 cho ảnh mới, bộ nhận diện xuất WebP | Đủ phủ các khối mới không lặp ảnh trong cùng trang |
+
 **Khung header (TK-29, đã triển khai).** `SiteHeader` ([chrome.tsx](../apps/web/src/components/chrome.tsx)) là `position: fixed` ở mọi trang kèm một phần tử đệm cao bằng chiều cao đầy đủ, nên thu gọn không làm trang nhảy. Chiều cao hiện tại là thuộc tính tùy biến đã đăng ký `--header-h` ([style.css](../apps/web/src/style.css)): 96 px (80 px dưới 1.024 px) ở đầu trang và 64 px (60 px) sau khi cuộn; chuyển 180 ms và tức thì khi giảm chuyển động. Khung trang ([app.tsx](../apps/web/src/app.tsx)) dùng một `IntersectionObserver` cho phần tử 24 px ở đầu trang, không dùng bộ nghe cuộn, rồi đặt `data-header` trên `<html>`. Trang có ảnh mở đầu gọi `useHeroHeader()` ([header-mode.ts](../apps/web/src/lib/header-mode.ts)) để header trong suốt trên ảnh (có lớp mờ tối bảo đảm tương phản) cho đến khi cuộn; TK-36 áp dụng cùng chế độ cho mọi phiên. Menu tài khoản nằm trong popover trên desktop và trong hộp điều hướng trên điện thoại. `--header-h` cung cấp vị trí cho thước ngày, cột bản đồ và `scroll-padding-top` của `<html>` (neo, chương, liên kết bỏ qua, focus bàn phím). In ẩn header.
 
 Khám phá 9Router xác nhận model `cx/gpt-image-2.6-sunburst` và tham số `size`, nhưng **không công bố enum khổ**; chưa có bằng chứng khổ lớn hơn 1.536 px. Giữ hai khổ trong brief, không kéo lớn ảnh.
