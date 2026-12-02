@@ -134,3 +134,9 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 ## Tích hợp trải nghiệm tham quan trên gian hàng (Phase 4)
 
 - `ArtisansService.detailPublic` truy vấn thêm danh sách `tour_experiences` đang hoạt động (kèm số khung giờ mở và ảnh bìa công khai) và hiển thị mục **Trải nghiệm tham quan** cùng liên kết `"Đặt lịch tham quan"` tới `/trai-nghiem/:slug` trên [artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx). Xem thêm [tourism.md](tourism.md).
+
+## Hoàn thiện bản sắc danh bạ `/nha-vuon` và trang gian hàng `/nha-vuon/:slug` (Việc 2, 02/12/2026)
+
+- **Danh bạ `/nha-vuon` ([artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx), [artisans.module.css](../../apps/web/src/features/artisans/artisans.module.css)):** Thẻ nhà vườn dùng khung vòm và tỷ lệ ảnh ngang 3:2 cho ảnh bìa vườn kèm ảnh đại diện/chân dung `keeper`, triện `Seal` BQL, đánh giá xác thực và liên kết **Xem trên bản đồ** (`/ban-do?vuon=<slug>`).
+- **Trang gian hàng `/nha-vuon/:slug`:** Hero bo vòm kèm `CornerFrame` và `Seal`; câu chuyện nhà vườn đặt trên `PaperTexture variant="giay-do"`; sửa lỗi A9 dính chữ ở khối **Giờ đón khách** bằng lưới `<dt>`/`<dd>` tách rõ từng ngày trong tuần, bổ sung nút **Chỉ đường (Google Maps)** cạnh nút **Xem trên bản đồ** và khối đặt lịch tham quan ngay dưới giờ đón khách.
+- **Tương thích dữ liệu:** `GET /api/artisans` và `GET /api/artisans/:slug` giữ nguyên luồng ghi; khi bộ ảnh 1B (`farm-*`, `*-keeper`) được gộp và seed lại, giao diện tự nhận ảnh mới từ trường `cover`/`photos`/`avatar` hiện có.

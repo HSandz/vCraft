@@ -157,5 +157,9 @@ Tìm lô theo tên hoặc mã ở danh sách quản lý dùng hàm PostgreSQL ch
 - Hàm thuần `batchCapacity` trong [batch-rules.ts](../../apps/api/src/modules/traceability/batch-rules.ts) (unit test tại [batch-capacity.spec.ts](../../apps/api/src/modules/traceability/batch-capacity.spec.ts)) tính `availableQty = COALESCE(harvestedQty, expectedQty) - reservedQty` và trả đồng nhất trên `/api/my/batches`, `/api/trace/:code` và danh sách lô công khai của gian hàng. Trang `/lo/:code` ([lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx)) hiển thị tồn khả dụng và điểm đánh giá nhà vườn.
 - Khi nhà vườn cập nhật `expectedQty` hoặc `harvestedQty` nhỏ hơn `reservedQty` hiện đang giữ cho đơn sỉ, [TraceabilityService](../../apps/api/src/modules/traceability/traceability.service.ts) khóa dòng lô và từ chối bằng `409 BATCH_CAPACITY_BELOW_RESERVED`. Cả `artisan` và `artisan_staff` đang hoạt động đều quản lý được lô của vườn.
 
+## Thanh giai đoạn 5 chặng và nút chia sẻ trên `/lo/:code` (Việc 2, 02/12/2026)
+
+- [lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx) và [lot.module.css](../../apps/web/src/features/traceability/lot.module.css) bổ sung thanh 5 giai đoạn ngay dưới hero trang lô (`Làm đất & trồng → Đóng nụ & thắp đèn → Nở hoa → Cắt cành → Đóng bó & rời vườn`), suy diễn tiến độ từ trạng thái lô và các mốc `milestones` thực tế, đánh dấu giai đoạn hiện tại và đặt bằng thẻ `<ul>` (không làm lệch cấu trúc `<ol> > li` của nhật ký chính).
+- Khối **Tem lô và mã QR** ở cuối `/lo/:code` bổ sung nút **Chia sẻ nhật ký** sao chép liên kết truy xuất công khai vào clipboard (hoặc mở Web Share API khi trình duyệt hỗ trợ) kèm phản hồi trạng thái tại chỗ.
 
 Lô có tồn khả dụng và sản phẩm có biến thể bán lẻ cùng đơn vị hiển thị **Đặt mua từ lứa hoa này**. API giỏ kiểm tra lô thuộc sản phẩm và giữ số lượng trên lô trong giao dịch thanh toán. [Luồng mua lẻ](retail.md)
