@@ -1,5 +1,38 @@
+.catalogBanner {
+  position: relative;
+  isolation: isolate;
+  margin-block: 1rem 0.5rem;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--dusk);
+  color: var(--paper);
+}
+.catalogBanner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(27 20 46 / 0.86), rgb(27 20 46 / 0.55));
+}
+.bannerBg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.bannerBg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.catalogBanner .pageIntro {
+  padding: clamp(1rem, 2.5vw, 1.8rem) clamp(1.1rem, 3vw, 2rem);
+}
+.catalogBanner .pageIntro p {
+  color: var(--on-dusk-muted);
+}
 .pageIntro {
-  padding: 3.5rem 0 1.8rem;
+  padding: 2rem 0 1.2rem;
   max-width: 800px;
 }
 .pageIntro p {
@@ -8,7 +41,7 @@
   margin-bottom: 0;
 }
 .pageIntro h1 {
-  margin-bottom: 1rem;
+  margin: 0 0 0.5rem;
 }
 .grid {
   display: grid;
@@ -21,6 +54,7 @@
   position: relative;
 }
 .imageLink {
+  position: relative;
   display: block;
   aspect-ratio: 1;
   overflow: hidden;
@@ -30,8 +64,23 @@
 .imageLink img {
   transition: transform 0.25s;
 }
+.hoverCover {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.productCard:hover .hoverCover,
+.imageLink:focus-visible .hoverCover {
+  opacity: 1;
+}
 .imageLink:hover img {
   transform: scale(1.025);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hoverCover {
+    transition: none;
+  }
 }
 .productCard :is(h2, h3) {
   margin: 0 0 0.4rem;
@@ -94,6 +143,45 @@
 }
 .detailInfo {
   padding-top: 1rem;
+}
+@media (min-width: 1001px) {
+  .detailInfo {
+    position: sticky;
+    top: calc(var(--header-h) + 1rem);
+    align-self: start;
+  }
+}
+.fromFarmCard {
+  margin-top: 1.5rem;
+  padding: 1rem 1.2rem;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--paper-warm-line);
+  display: grid;
+  gap: 0.65rem;
+}
+.fromFarmTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.quickViewBtn {
+  margin-top: 0.65rem;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.quickViewBtn:hover {
+  border-color: var(--night);
+  background: var(--tone-accent-bg);
 }
 .detailInfo h1 {
   font-size: var(--h1);
@@ -171,7 +259,17 @@
     padding-top: 1.5rem;
   }
   .pageIntro {
-    padding-top: 2.5rem;
+    padding-top: 1.2rem;
+  }
+  .catalogBanner .pageIntro {
+    padding: 0.85rem 1rem;
+  }
+  .catalogBanner h1 {
+    font-size: clamp(22px, 5.5vw, 28px);
+    margin-bottom: 0.25rem;
+  }
+  .catalogBanner p {
+    font-size: 13px;
   }
   .sectionHeading {
     align-items: flex-start;
@@ -306,21 +404,15 @@
 .categoryChips {
   grid-area: chips;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow: auto hidden;
   gap: 8px;
-  padding: 4px 0;
+  padding: 5px 28px 7px 4px;
+  mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent);
+  scrollbar-width: thin;
 }
-@media (max-width: 1023px) {
-  .categoryChips {
-    flex-wrap: nowrap;
-    overflow: auto hidden;
-    padding: 5px 28px 7px 5px;
-    mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent);
-    scrollbar-width: thin;
-  }
-  .categoryChips button {
-    flex: none;
-  }
+.categoryChips button {
+  flex: none;
 }
 .filterFields {
   display: grid;

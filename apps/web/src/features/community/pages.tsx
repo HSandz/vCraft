@@ -58,8 +58,8 @@ export function NewsPage() {
   const grid = items.filter((news) => !shown.has(news.id));
   return (
     <>
-      <title>Chuyện làng hoa · vBloom</title>
-      <PageIntro title="Chuyện làng hoa">
+      <title>Tin làng · vBloom</title>
+      <PageIntro title="Tin làng">
         Tin từ Ban quản lý, lịch điện nước, giá vật tư và những câu chuyện theo mùa ở Tây Tựu.
       </PageIntro>
       <div className={styles.filter} role="group" aria-label="Chuyên mục">

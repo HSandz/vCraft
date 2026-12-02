@@ -12,10 +12,59 @@
 }
 
 .tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
   color: var(--muted);
-  font-size: var(--text-sm);
-  font-weight: 400;
-  line-height: 1.5;
+  background: var(--tone-neutral-bg);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.tag[data-category='gia-vat-tu'] {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+.tag[data-category='lich-cup-dien-nuoc'] {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+}
+.tag[data-category='chinh-sach-ho-tro'] {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+}
+.tag[data-category='thoi-tiet-sau-benh'] {
+  background: var(--tone-info-bg);
+  color: var(--tone-info-ink);
+}
+.tag[data-category='thong-bao-chung'] {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-ink);
+}
+.calendarBadge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  min-width: 52px;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  border: 1px solid var(--paper-warm-line);
+  border-top: 4px solid var(--son);
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+  box-shadow: 0 4px 12px rgb(34 26 56 / 0.16);
+}
+.calendarBadge span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.calendarBadge strong {
+  font-family: 'Fraunces', serif;
+  font-size: 18px;
+  color: var(--night);
 }
 .flag {
   font-size: var(--text-sm);
@@ -176,6 +225,7 @@
   outline-offset: 4px;
 }
 .cardImage {
+  position: relative;
   border-radius: var(--radius-card);
   overflow: hidden;
   aspect-ratio: 3 / 2;

@@ -1,3 +1,50 @@
+.stageSection {
+  margin-block: 1.75rem 0.5rem;
+}
+.stageBar {
+  list-style: none;
+  margin: 0;
+  padding: 12px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--paper-warm-line);
+  background: var(--paper-warm);
+}
+.stageItem {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: var(--radius-control);
+  font-size: 13px;
+  color: var(--muted);
+}
+.stageInk {
+  color: currentColor;
+}
+.stage_done {
+  color: var(--leaf);
+  background: var(--tone-success-bg);
+}
+.stage_current {
+  color: var(--night);
+  background: var(--paper);
+  border: 1.5px solid var(--night);
+  font-weight: 600;
+}
+.shareStatus {
+  font-size: var(--text-sm);
+  color: var(--leaf);
+  font-weight: 600;
+}
+@media (max-width: 767px) {
+  .stageBar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .wrap {
   max-width: 1392px;
   margin-inline: auto;
