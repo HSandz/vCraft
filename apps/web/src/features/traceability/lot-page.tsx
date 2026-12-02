@@ -9,10 +9,29 @@ import { TraceError } from './trace-error';
 import { getArtisan } from '../artisans/api';
 import { ActionLink, Button, Empty, ErrorState, Photo } from '../../components/ui';
 import { LotStamp } from '../../components/design';
+import { InkIllustration, type InkName } from '../../components/ornament';
 import { date, unitName } from '../../lib/format';
 import { isLotOngoing, lotLeadSentence, lotPhase, vnToday } from './lot-phase';
 import { dayLabel, dayNumber } from './timeline';
 import styles from './lot.module.css';
+
+const LOT_STAGES: { key: string; label: string; ink: InkName }[] = [
+  { key: 'soil', label: 'Làm đất & trồng', ink: 'seedling-tray' },
+  { key: 'bud', label: 'Đóng nụ & thắp đèn', ink: 'lamp-post' },
+  { key: 'bloom', label: 'Nở hoa', ink: 'chrysanthemum-8' },
+  { key: 'cut', label: 'Cắt cành', ink: 'shears' },
+  { key: 'pack', label: 'Đóng bó & rời vườn', ink: 'kraft-bunch' },
+];
+
+function resolveLotStageIndex(trace: Trace): number {
+  if (trace.closedAt || trace.status === 'closed') return 4;
+  const text = trace.milestones.map((m) => m.stage.toLocaleLowerCase('vi')).join(' ');
+  if (/(bó|đóng gói|giao|rời vườn)/.test(text)) return 4;
+  if (/(cắt|thu hoạch)/.test(text)) return 3;
+  if (/(nở|rộ|bung cánh)/.test(text)) return 2;
+  if (/(nụ|thắp đèn|chăm|tỉa|bón)/.test(text)) return 1;
+  return 0;
+}
 
 export function TracePage() {
   const { code = '' } = useParams();
@@ -40,9 +59,31 @@ export function TracePage() {
 function LotContent({ trace: t }: { trace: Trace }) {
   const name = lotNameParts(t.name);
   const [qrReady, setQrReady] = useState(false);
+  const [shareNote, setShareNote] = useState('');
   const [activeId, setActiveId] = useState<string | null>(() => t.milestones[0]?.id ?? null);
   const [rulerHeight, setRulerHeight] = useState<number>(112);
   const rulerRef = useRef<HTMLElement>(null);
+  const stageIndex = resolveLotStageIndex(t);
+
+  async function handleShare() {
+    const url = window.location.href;
+    const shareTitle = `${name.title} (${t.code}) · vBloom`;
+    if (typeof navigator !== 'undefined' && navigator.share) {
+      try {
+        await navigator.share({ title: shareTitle, url });
+        setShareNote('Đã mở bảng chia sẻ.');
+        return;
+      } catch (err) {
+        if ((err as Error)?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard?.writeText(url);
+      setShareNote('Đã chép liên kết nhật ký lô.');
+    } catch {
+      setShareNote(`Liên kết lô: ${url}`);
+    }
+  }
   const currentActiveId = t.milestones.some((m) => m.id === activeId)
     ? activeId
     : (t.milestones[0]?.id ?? null);
@@ -134,6 +175,19 @@ function LotContent({ trace: t }: { trace: Trace }) {
             truy xuất.
           </p>
         )}
+        <section className={styles.stageSection} aria-label="Giai đoạn hiện tại của lứa hoa">
+          <ul className={styles.stageBar}>
+            {LOT_STAGES.map((stage, idx) => {
+              const state = idx < stageIndex ? 'done' : idx === stageIndex ? 'current' : 'upcoming';
+              return (
+                <li key={stage.key} className={`${styles.stageItem} ${styles[`stage_${state}`]}`}>
+                  <InkIllustration name={stage.ink} size={36} className={styles.stageInk} />
+                  <span>{stage.label}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
         <section className={styles.intro}>
           <div>
             <h2>Câu chuyện</h2>
@@ -310,6 +364,14 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <Button disabled={!qrReady} onClick={() => window.print()}>
                 In tem lô
               </Button>
+              <Button type="button" tone="secondary" onClick={() => void handleShare()}>
+                Chia sẻ nhật ký
+              </Button>
+              {shareNote && (
+                <span role="status" className={styles.shareStatus}>
+                  {shareNote}
+                </span>
+              )}
               {t.id && t.product.slug && (t.availableQty ?? 0) > 0 && (
                 <BuyFromBatch
                   slug={t.product.slug}

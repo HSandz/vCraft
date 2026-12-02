@@ -6,6 +6,8 @@ import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag } from '../../components/design';
+import { PaperTexture, Seal, seasonKeyForMonth, seasonLabel } from '../../components/ornament';
+import { ProductQuickView } from './quick-view';
 import {
   ActionLink,
   Empty,
@@ -26,6 +28,7 @@ import styles from './catalog.module.css';
 
 export function CatalogPage() {
   const { params, page, update, setParams } = useFilters();
+  const [quickViewSlug, setQuickViewSlug] = useState<string | null>(null);
   const query = useQuery({
     queryKey: ['products', params.toString()],
     queryFn: ({ signal }) => getProducts(params, signal),
@@ -33,6 +36,9 @@ export function CatalogPage() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const stills =
     categories.data?.filter((category) => hasBrandImage(`${category.slug}-still`)) ?? [];
+  const month = Number(params.get('thang')) || Number(vnToday().slice(5, 7));
+  const season = seasonKeyForMonth(month);
+  const seasonHeroId = hasBrandImage(`hero-season-${season}`) ? `hero-season-${season}` : 'dawn-mist';
   const filtered = [
     'tim',
     'phan-loai',
@@ -49,7 +55,16 @@ export function CatalogPage() {
   return (
     <>
       <title>Danh mục hoa · vBloom</title>
-      <PageIntro title="Những sắc hoa Tây Tựu">Xem hoa đang mùa và nhật ký từng lứa.</PageIntro>
+      <div className={styles.catalogBanner} data-theme="dark">
+        <BrandImage
+          name={seasonHeroId}
+          alt={`Mùa hoa ${seasonLabel(season)} ở Tây Tựu (Ảnh minh họa AI)`}
+          className={styles.bannerBg}
+        />
+        <PageIntro title="Những sắc hoa Tây Tựu">
+          Sắc {seasonLabel(season).toLocaleLowerCase('vi')} · Xem hoa đang mùa và nhật ký từng lứa.
+        </PageIntro>
+      </div>
       <CatalogFilters />
       {query.isPending ? (
         <Loading label="Đang tìm hoa…" />
@@ -69,7 +84,12 @@ export function CatalogPage() {
                     : undefined;
                 return (
                   <Fragment key={p.id}>
-                    <ProductCard product={p} seasonMonths={p.seasonMonths} priority={index === 0} />
+                    <ProductCard
+                      product={p}
+                      seasonMonths={p.seasonMonths}
+                      priority={index === 0}
+                      onQuickView={setQuickViewSlug}
+                    />
                     {strip && (
                       <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
                         <BrandImage
@@ -95,6 +115,7 @@ export function CatalogPage() {
             page={page}
             onPage={(p) => update('trang', String(p))}
           />
+          <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
         </>
       )}
     </>
@@ -304,12 +325,22 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               )}
             </section>
           )}
-          {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}
-          <div className={styles.actions}>
-            <ActionLink to={`/nha-vuon/${p.artisan.slug}`} tone="quiet">
-              Gặp nhà vườn
-            </ActionLink>
-          </div>
+          <PaperTexture variant="giay-do" className={styles.fromFarmCard}>
+            <div className={styles.fromFarmTop}>
+              <span>Từ vườn Tây Tựu</span>
+              <Seal size="sm" />
+            </div>
+            <strong>{p.artisan.name}</strong>
+            {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}
+            <div className={styles.actions}>
+              <ActionLink to={`/nha-vuon/${p.artisan.slug}`} tone="quiet">
+                Gặp nhà vườn
+              </ActionLink>
+              <ActionLink to={`/ban-do?vuon=${p.artisan.slug}`} tone="secondary">
+                Xem vị trí vườn
+              </ActionLink>
+            </div>
+          </PaperTexture>
         </div>
       </section>
       <section className={styles.batchSection}>

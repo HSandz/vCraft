@@ -1,5 +1,6 @@
 import { ThreadAction } from '../messaging/thread-action';
-import { activityNames } from '../village-map/api';
+import { activityNames, googleMapsDirectionsUrl } from '../village-map/api';
+import { CornerFrame, PaperTexture, Seal } from '../../components/ornament';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { apiFetch } from '../../lib/api';
@@ -64,9 +65,12 @@ export function ArtisansPage() {
                     )}
                   </div>
                   <div className={styles.gardenBody}>
-                    <h2>
-                      <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
-                    </h2>
+                    <div className={styles.gardenTitleRow}>
+                      <h2>
+                        <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
+                      </h2>
+                      <Seal size="sm" />
+                    </div>
                     <p>{a.address}</p>
                     {a.metrics &&
                       (a.metrics.reviewCount > 0 || a.metrics.completedOrdersCount > 0) && (
@@ -79,7 +83,12 @@ export function ArtisansPage() {
                             : ''}
                         </p>
                       )}
-                    <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
+                    <div className={styles.gardenFoot}>
+                      <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
+                      <Link className={styles.cardMapLink} to={`/ban-do?vuon=${a.slug}`}>
+                        Xem trên bản đồ
+                      </Link>
+                    </div>
                   </div>
                 </article>
               ))}
@@ -164,19 +173,38 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
           />
         </div>
         <div className={`${styles.shell} ${styles.heroTitle}`}>
-          <nav className={styles.heroNav} aria-label="Đường dẫn">
-            <Link to="/nha-vuon">Nhà vườn</Link>
-          </nav>
-          <h1>{a.name}</h1>
-          <p>{a.address}</p>
-          <ThreadAction context={{ contextType: 'farm_inquiry', contextId: a.id }} />
-          {a.badges && (
-            <div className={styles.badges}>
-              {a.badges.verified && <span className={styles.badge}>BQL đã xác minh</span>}
-              {a.badges.onTime && <span className={styles.badge}>Đúng hạn ≥ 95%</span>}
-              {a.badges.topRated && <span className={styles.badge}>Đánh giá cao</span>}
+          <div className={styles.heroTitleGrid}>
+            {a.avatar && (
+              <CornerFrame tone="lamp" className={styles.heroArchFrame}>
+                <div className={styles.heroArch}>
+                  <Photo
+                    media={a.avatar}
+                    alt={`Chân dung chủ vườn ${a.name}`}
+                    ratio="4/5"
+                    sizes="180px"
+                  />
+                </div>
+              </CornerFrame>
+            )}
+            <div>
+              <nav className={styles.heroNav} aria-label="Đường dẫn">
+                <Link to="/nha-vuon">Nhà vườn</Link>
+              </nav>
+              <h1>{a.name}</h1>
+              <p>{a.address}</p>
+              <div className={styles.heroActionRow}>
+                <ThreadAction context={{ contextType: 'farm_inquiry', contextId: a.id }} />
+                {a.badges?.verified && <Seal size="sm" />}
+              </div>
+              {a.badges && (
+                <div className={styles.badges}>
+                  {a.badges.verified && <span className={styles.badge}>BQL đã xác minh</span>}
+                  {a.badges.onTime && <span className={styles.badge}>Đúng hạn ≥ 95%</span>}
+                  {a.badges.topRated && <span className={styles.badge}>Đánh giá cao</span>}
+                </div>
+              )}
             </div>
-          )}
+          </div>
         </div>
       </header>
       <div className={styles.shell}>
@@ -242,14 +270,14 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
         )}
         <div className={styles.content}>
           <div>
-            <section className={styles.story}>
+            <PaperTexture variant="giay-do" as="section" className={styles.story}>
               <h2>Chuyện của vườn</h2>
               {a.foundedYear && (
                 <p className={common.muted}>Gắn bó với nghề từ năm {a.foundedYear}</p>
               )}
               {quote && <blockquote>“{quote}”</blockquote>}
               <p>{quote ? paragraphs.join('\n\n') : a.story}</p>
-            </section>
+            </PaperTexture>
             <div className={styles.photos} data-count={gallery.length}>
               {gallery.map((image) => (
                 <a key={image.id} href={image.large} target="_blank" rel="noreferrer">
@@ -326,8 +354,18 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             )}
             <small>Lịch theo giờ Việt Nam. Nên kiểm tra lại trước khi đến.</small>
             {a.location.lat !== null && (
-              <div className={common.actions}>
+              <div className={styles.visitActions}>
                 <ActionLink to={`/ban-do?vuon=${a.slug}`}>Xem trên bản đồ</ActionLink>
+                {a.location.lng !== null && (
+                  <a
+                    className={styles.directionsBtn}
+                    href={googleMapsDirectionsUrl(a.location.lat, a.location.lng)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Chỉ đường (Google Maps)
+                  </a>
+                )}
               </div>
             )}
             {canQuote && (

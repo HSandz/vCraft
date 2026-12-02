@@ -19,11 +19,13 @@ export function ProductCard({
   seasonMonths,
   headingLevel = 2,
   priority = false,
+  onQuickView,
 }: {
   product: Product;
   seasonMonths?: number[];
   headingLevel?: 2 | 3;
   priority?: boolean;
+  onQuickView?: (slug: string) => void;
 }) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const outOfSeason = Boolean(
@@ -42,6 +44,15 @@ export function ProductCard({
           priority={priority}
           sizes={priority ? '(max-width: 767px) 46vw, (max-width: 1100px) 30vw, 22vw' : undefined}
         />
+        {product.hoverCover && (
+          <span className={styles.hoverCover} aria-hidden="true">
+            <Photo
+              media={product.hoverCover}
+              alt=""
+              sizes="(max-width: 767px) 46vw, (max-width: 1100px) 30vw, 22vw"
+            />
+          </span>
+        )}
       </Link>
       <Heading>
         <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
@@ -53,6 +64,7 @@ export function ProductCard({
         {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
       </p>
       {(Boolean(product.artisan.reviewCount) ||
+        product.hasBatch ||
         product.isSampleBox ||
         product.retailEnabled ||
         (product.variantCount ?? 0) > 0) && (
@@ -63,6 +75,7 @@ export function ProductCard({
               {product.artisan.reviewCount})
             </span>
           )}
+          {product.hasBatch && <span className={styles.channelTag}>Có nhật ký lô</span>}
           {product.isSampleBox && <span className={styles.channelTag}>Hộp mẫu</span>}
           {product.retailEnabled && product.retailPrice && (
             <span className={styles.channelTag}>Bán lẻ {money(product.retailPrice)}</span>
@@ -71,6 +84,15 @@ export function ProductCard({
         </div>
       )}
       {outOfSeason && <p className={styles.outOfSeason}>Ngoài mùa</p>}
+      {onQuickView && (
+        <button
+          type="button"
+          className={styles.quickViewBtn}
+          onClick={() => onQuickView(product.slug)}
+        >
+          Xem nhanh
+        </button>
+      )}
     </article>
   );
 }

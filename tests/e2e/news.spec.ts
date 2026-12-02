@@ -28,7 +28,7 @@ test('danh sách tin: dải cần biết, tin chính, lưới, bộ lọc và ph
   });
   const items = await allNews(request);
   await page.goto('/tin-tuc');
-  await expect(page.getByRole('heading', { level: 1, name: 'Chuyện làng hoa' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tin làng' })).toBeVisible();
 
   // TK-32: dải "Cần biết tuần này" là danh sách đường kẻ (không pill, không ô icon), hiệu lực là một dòng chữ.
   const strip = page.getByRole('region', { name: 'Cần biết tuần này' });
