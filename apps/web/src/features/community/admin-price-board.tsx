@@ -6,7 +6,9 @@ import { unitName } from '../../lib/format';
 import { Protected } from '../auth/pages';
 import { getCategories } from '../catalog/api';
 import { post } from '../payments/commercial';
-import { Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
+import { ActionMenu } from '../workspace/action-menu';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { TREND_VIEW, type PriceBoardItem, type PriceBoardResponse } from './price-board';
 import styles from './price-board.module.css';
@@ -58,11 +60,6 @@ function AdminPriceBoardContent() {
       setEditing(null);
       refresh();
     },
-  );
-
-  const remove = useWrite(
-    (id: string) => apiFetch(`/api/admin/price-board/${id}`, { method: 'DELETE' }),
-    refresh,
   );
 
   return (
@@ -157,7 +154,7 @@ function AdminPriceBoardContent() {
           </div>
           <Control name="note" label="Ghi chú" defaultValue={editing?.note} errors={save.fields} />
           <Feedback
-            error={save.error ?? remove.error}
+            error={save.error}
             success={save.isSuccess ? 'Đã cập nhật bảng giá.' : undefined}
           />
           <div className={styles.row}>
@@ -181,39 +178,63 @@ function AdminPriceBoardContent() {
           emptyTitle="Chưa có dòng bảng giá"
         >
           {({ items }) => (
-            <ul className={styles.snapshotGrid}>
-              {items.map((item) => {
-                const trend = TREND_VIEW[item.trend];
-                return (
-                  <li key={item.id}>
-                    <strong>
-                      {item.flowerLabel} · {item.grade} ({item.effectiveWeek})
-                    </strong>
-                    <span>
+            <DataTable
+              label="Danh sách giá đang áp dụng"
+              rows={items}
+              rowKey={(item) => item.id}
+              columns={[
+                {
+                  key: 'flower',
+                  header: 'Loại hoa',
+                  title: true,
+                  cell: (item) => item.flowerLabel,
+                },
+                { key: 'grade', header: 'Quy cách', cell: (item) => item.grade },
+                { key: 'week', header: 'Tuần áp dụng', cell: (item) => item.effectiveWeek },
+                {
+                  key: 'range',
+                  header: 'Đơn giá',
+                  numeric: true,
+                  cell: (item) => (
+                    <>
                       {BigInt(item.minPriceVnd).toLocaleString('vi-VN')}–
                       {BigInt(item.maxPriceVnd).toLocaleString('vi-VN')} ₫ /{' '}
-                      {unitName[item.unit] ?? item.unit} ·{' '}
+                      {unitName[item.unit] ?? item.unit}
+                    </>
+                  ),
+                },
+                {
+                  key: 'trend',
+                  header: 'Xu hướng',
+                  cell: (item) => {
+                    const trend = TREND_VIEW[item.trend];
+                    return (
                       <span className={trend.className}>
                         {trend.symbol} {trend.label}
                       </span>
-                    </span>
-                    <div className={styles.row}>
-                      <Button type="button" tone="quiet" onClick={() => setEditing(item)}>
-                        Sửa
-                      </Button>
-                      <Button
-                        type="button"
-                        tone="danger"
-                        busy={remove.isPending}
-                        onClick={() => remove.mutate(item.id)}
-                      >
-                        Xóa
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                    );
+                  },
+                },
+              ]}
+              rowActions={(item) => (
+                <ActionMenu compact context={`${item.flowerLabel}, ${item.grade}`}>
+                  <Button type="button" tone="quiet" onClick={() => setEditing(item)}>
+                    Sửa
+                  </Button>
+                  <Command
+                    endpoint={`/api/admin/price-board/${item.id}`}
+                    method="DELETE"
+                    danger
+                    label="Xóa mục giá"
+                    confirm={`Mục giá ${item.flowerLabel} loại ${item.grade}, tuần ${item.effectiveWeek}, bị gỡ khỏi bảng giá công khai.`}
+                    after={() => {
+                      if (editing?.id === item.id) setEditing(null);
+                      refresh();
+                    }}
+                  />
+                </ActionMenu>
+              )}
+            />
           )}
         </QueryContent>
       </section>

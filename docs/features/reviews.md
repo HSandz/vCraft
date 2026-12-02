@@ -23,17 +23,21 @@
 - [api.ts](../../apps/web/src/features/reviews/api.ts), [components.tsx](../../apps/web/src/features/reviews/components.tsx) (`ReviewForm`, `StorefrontReviews`), [manage.tsx](../../apps/web/src/features/reviews/manage.tsx) (`ArtisanReviewsPage`), [admin.tsx](../../apps/web/src/features/reviews/admin.tsx) (`AdminReviewsPage`) và [reviews.module.css](../../apps/web/src/features/reviews/reviews.module.css).
 - Tích hợp vào [chi tiết đơn hàng](../../apps/web/src/features/orders/pages.tsx), [gian hàng nhà vườn](../../apps/web/src/features/artisans/pages.tsx), [thẻ hoa và chi tiết hoa](../../apps/web/src/features/catalog/components.tsx) và [điều hướng không gian làm việc](../../apps/web/src/features/workspace/navigation.ts).
 
+### Hàng chờ kiểm duyệt
+
+[Bảng đánh giá](../../apps/web/src/features/reviews/admin.tsx) mở ở bộ lọc **Đang hiển thị**. Đổi bộ lọc để tìm đánh giá đã ẩn. Mỗi dòng có điểm, nguồn, ảnh mở lớn và menu ẩn hoặc khôi phục. API kiểm tra quyền kiểm duyệt, lưu lý do và cập nhật điểm tổng hợp sau khi trạng thái đổi.
+
 ## Backend
 
 ### API và quyền
 
-| Endpoint | Quyền | Ghi chú |
-| --- | --- | --- |
-| `POST /api/reviews` | Khách mua (`@Idempotent(true)`) | Kiểm tra mua hàng thật (`403 VERIFIED_PURCHASE_REQUIRED`), hạn 14 ngày (`403 REVIEW_WINDOW_EXPIRED`), 1 đánh giá/phân bổ (`409 REVIEW_ALREADY_EXISTS`) |
-| `GET /api/artisans/:slug/reviews` | Công khai | Phân trang, `rating=1..5`, `withPhotos=1`, trả thêm `averageRating`, `reviewCount`, histogram `distribution` |
-| `GET /api/my/reviews` | Chủ hộ (`artisan`) hoặc nhân viên (`artisan_staff`) | Lọc `reply=unreplied\|replied`, kèm tổng hợp `metrics` |
-| `POST /api/my/reviews/:id/reply` | Chỉ chủ hộ (`artisan`) | Tối đa 1 phản hồi (`409 REVIEW_ALREADY_REPLIED`) |
-| `GET /api/admin/reviews`, `POST /api/admin/reviews/:id/moderate` | Kiểm duyệt và quản trị hệ thống | Ẩn/khôi phục với lý do bắt buộc, ghi `status_history` và tính lại `farm_metrics` |
+| Endpoint                                                         | Quyền                                               | Ghi chú                                                                                                                                                |
+| ---------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /api/reviews`                                              | Khách mua (`@Idempotent(true)`)                     | Kiểm tra mua hàng thật (`403 VERIFIED_PURCHASE_REQUIRED`), hạn 14 ngày (`403 REVIEW_WINDOW_EXPIRED`), 1 đánh giá/phân bổ (`409 REVIEW_ALREADY_EXISTS`) |
+| `GET /api/artisans/:slug/reviews`                                | Công khai                                           | Phân trang, `rating=1..5`, `withPhotos=1`, trả thêm `averageRating`, `reviewCount`, histogram `distribution`                                           |
+| `GET /api/my/reviews`                                            | Chủ hộ (`artisan`) hoặc nhân viên (`artisan_staff`) | Lọc `reply=unreplied\|replied`, kèm tổng hợp `metrics`                                                                                                 |
+| `POST /api/my/reviews/:id/reply`                                 | Chỉ chủ hộ (`artisan`)                              | Tối đa 1 phản hồi (`409 REVIEW_ALREADY_REPLIED`)                                                                                                       |
+| `GET /api/admin/reviews`, `POST /api/admin/reviews/:id/moderate` | Kiểm duyệt và quản trị hệ thống                     | Ẩn/khôi phục với lý do bắt buộc, ghi `status_history` và tính lại `farm_metrics`                                                                       |
 
 ### Xử lý nghiệp vụ
 
@@ -61,6 +65,8 @@ Chỉ khách mua của đánh giá đang công bố có thể tải, xóa, sắp
 ## Đánh giá đơn bán lẻ và hộp mẫu
 
 Khách gửi từ chi tiết [đơn bán lẻ](retail.md) đã hoàn tất trong 14 ngày kể từ bàn giao. `POST /api/reviews` nhận `retailOrderId` thay cho định danh phân bổ sỉ. Máy chủ khóa đơn, kiểm tra chủ sở hữu và trạng thái, rồi dùng chỉ mục duy nhất để giữ một đánh giá mỗi đơn. Đánh giá hiện nhãn **Đơn bán lẻ** hoặc **Hộp mẫu** và được tính vào điểm trung bình của vườn. Chỉ số số đơn và sản lượng hoàn tất có thêm đơn lẻ.
+
+Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằng COD rồi gửi đánh giá xác minh qua `ReviewsService`. Trang đánh giá nhà vườn và dải uy tín công khai đọc cùng `farm_metrics`; khi chưa có mẫu, các KPI tương ứng được ẩn thay vì hiển thị số 0.
 
 ## Đánh giá xác minh cho chuyến tham quan vườn (Phase 4)
 

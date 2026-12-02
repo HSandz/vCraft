@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { Disclosure } from '../../components/disclosure';
 import { Button, Empty } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import type { Media } from '../../lib/types';
@@ -18,6 +19,7 @@ import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
+import runSheetStyles from './run-sheet.module.css';
 
 const slots = ['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'];
 const modes: Record<string, string> = {
@@ -50,6 +52,8 @@ interface Shipment {
   deliveredAt: string | null;
   otp?: string;
   photos: Media[];
+  contactName?: string | null;
+  contactPhone?: string | null;
 }
 
 export function DeliveryPage() {
@@ -67,13 +71,117 @@ function DeliveryBoard() {
       <QueryContent query={query}>
         {(rows) =>
           rows.length ? (
-            <ShipmentCards rows={rows} role={role} />
+            role === 'shipper' ? (
+              <ShipperRunSheet rows={rows} />
+            ) : (
+              <ShipmentCards rows={rows} role={role} />
+            )
           ) : (
             <Empty title="Chưa có chuyến được phân công">{null}</Empty>
           )
         }
       </QueryContent>
     </Workspace>
+  );
+}
+
+function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
+  const stops = [...rows].sort((a, b) => {
+    const stateOrder = (shipment: Shipment) =>
+      shipment.status === 'planned' ? 0 : shipment.status === 'in_transit' ? 1 : 2;
+    return (
+      stateOrder(a) - stateOrder(b) ||
+      a.timeSlot.localeCompare(b.timeSlot) ||
+      a.orderCode.localeCompare(b.orderCode)
+    );
+  });
+  const active = stops.filter((stop) => ['planned', 'in_transit'].includes(stop.status)).length;
+  const completed = stops.length - active;
+  return (
+    <section className={runSheetStyles.run}>
+      <header className={runSheetStyles.progress}>
+        <div>
+          <strong>{active ? active + ' điểm còn lại' : 'Đã hoàn tất chuyến'}</strong>
+          <span>
+            {completed} / {stops.length} đã bàn giao
+          </span>
+        </div>
+        <progress value={completed} max={stops.length} aria-label="Tiến độ bàn giao" />
+      </header>
+      <ol className={runSheetStyles.stops} aria-label="Các điểm giao theo thứ tự">
+        {stops.map((item, index) => {
+          const actionable = ['planned', 'in_transit'].includes(item.status);
+          const address = item.deliveryAddress || 'Bàn giao tại vườn';
+          const mapHref =
+            'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
+          return (
+            <li key={item.id} className={runSheetStyles.stop}>
+              <div className={runSheetStyles.stopHead}>
+                <span className={runSheetStyles.stopNumber}>{index + 1}</span>
+                <div>
+                  <h2>{item.farmName}</h2>
+                  <p>
+                    {item.orderCode} · {item.timeSlot}
+                  </p>
+                </div>
+                <span className={runSheetStyles.state}>{status[item.status]}</span>
+              </div>
+              <dl className={runSheetStyles.facts}>
+                <div>
+                  <dt>Địa chỉ</dt>
+                  <dd>{address}</dd>
+                </div>
+                <div>
+                  <dt>Số lượng</dt>
+                  <dd>{item.plannedQty.toLocaleString('vi-VN')} đơn vị</dd>
+                </div>
+                {item.contactName && (
+                  <div>
+                    <dt>Người nhận</dt>
+                    <dd>{item.contactName}</dd>
+                  </div>
+                )}
+              </dl>
+              {actionable && (
+                <div className={runSheetStyles.actions}>
+                  {item.contactPhone && (
+                    <a className={runSheetStyles.secondary} href={'tel:' + item.contactPhone}>
+                      Gọi người nhận
+                    </a>
+                  )}
+                  <a
+                    className={runSheetStyles.secondary}
+                    href={mapHref}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Mở bản đồ
+                  </a>
+                </div>
+              )}
+              {item.otp && (
+                <p className={runSheetStyles.otp}>
+                  Mã bàn giao <strong>{item.otp}</strong>
+                </p>
+              )}
+              {item.deliveredAt && (
+                <p>
+                  {item.recipientName} đã nhận lúc {dateTime(item.deliveredAt)}.
+                </p>
+              )}
+              <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
+              {item.status === 'planned' && (
+                <Command
+                  endpoint={'/api/shipments/' + item.id + '/dispatch'}
+                  label="Nhận hàng và bắt đầu giao"
+                />
+              )}
+              {item.status === 'in_transit' && <ProofForm item={item} />}
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -106,7 +214,8 @@ function ShipmentCards({ rows, role }: { rows: Shipment[]; role?: User['role'] }
   return (
     <div className={styles.stack}>
       {[...groups].map(([key, group]) => (
-        <section className={workspace.panel} key={key}>
+        // Chỉ bảng kê xe lạnh là một nhóm có khung; chuyến lẻ không cần thêm lớp hộp.
+        <section className={group[0]?.manifestCode ? workspace.panel : undefined} key={key}>
           {group[0]?.manifestCode && <h3>Bảng kê xe lạnh · {key.slice(0, 8).toUpperCase()}</h3>}
           <div className={styles.cards}>
             {group.map((item) => (
@@ -224,8 +333,7 @@ export function DropForm({ part }: { part: Allocation }) {
     }),
   );
   return (
-    <details>
-      <summary>Lập chuyến giao</summary>
+    <Disclosure summary="Lập chuyến giao">
       <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
         <Control name="mode" label="Hình thức giao" as="select">
           <option value="farm_delivery">Nhà vườn giao</option>
@@ -250,7 +358,7 @@ export function DropForm({ part }: { part: Allocation }) {
           <Link to="/giao-hang">Mở chuyến giao</Link>
         </div>
       </form>
-    </details>
+    </Disclosure>
   );
 }
 

@@ -1,0 +1,38 @@
+.farm {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+}
+.farm a {
+  color: var(--ink);
+}
+.sub,
+.warning {
+  font-size: 13px;
+  font-weight: 400;
+}
+.sub {
+  color: var(--muted);
+}
+.warning {
+  color: var(--error);
+}
+.note {
+  margin-block: 12px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.waiting {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.waiting li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 6px;
+  border-block-start: 1px solid var(--line);
+}

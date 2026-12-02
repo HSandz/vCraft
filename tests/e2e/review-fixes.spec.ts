@@ -2,7 +2,7 @@ import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
-import { confirmAction } from './confirm';
+import { chooseMenuAction, confirmAction } from './confirm';
 
 const demoPassword = 'Demo12345';
 const buyerEmail = 'khachmua1@demo.vbloom.example';
@@ -83,9 +83,13 @@ test('Nhà vườn xóa sản phẩm nháp chưa dùng bằng nút Xóa sản ph
 
   await page.goto(`/quan-ly/san-pham?id=${product.id}`);
   await expect(page.getByRole('link', { name: 'Tạo lô hoa mới' })).toBeVisible();
-  await page.getByRole('button', { name: 'Xóa sản phẩm', exact: true }).click();
+  await chooseMenuAction(page, 'Xóa sản phẩm');
   await confirmAction(page, 'Xóa sản phẩm');
   await expect(page).toHaveURL(/\/quan-ly\/san-pham$/);
+  // Lời báo theo sang trang đích của lần chuyển.
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Đã thực hiện: xóa sản phẩm.' }),
+  ).toBeVisible();
   const after = await page.request.get(`/api/my/products/${product.id}`);
   expect(after.status()).toBe(404);
 });

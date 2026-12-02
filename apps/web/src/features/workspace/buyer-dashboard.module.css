@@ -1,0 +1,39 @@
+/* Vé sắp tới: mã QR đứng cạnh thông tin, xếp dọc khi vùng chứa hẹp. */
+.ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 24px;
+}
+.ticket img {
+  display: block;
+  inline-size: 136px;
+  block-size: 136px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.ticket > div {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  flex: 1 1 14rem;
+}
+.ticket p {
+  margin: 0;
+}
+.ticket a {
+  margin-block-start: 8px;
+}
+.qrPlaceholder {
+  display: grid;
+  place-items: center;
+  inline-size: 136px;
+  block-size: 136px;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-control);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
+}

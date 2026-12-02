@@ -1,11 +1,15 @@
-import { BuyerSplitMatrix, QuotedFlowers, RequestedFlowers, RevisionPanel } from './rfq-lines';
-import { ThreadAction } from '../messaging/thread-action';
+import { Disclosure } from '../../components/disclosure';
+import { BidComparison, WaitingFarms } from './bid-comparison';
+import { BuyerSplitMatrix, RequestedFlowers } from './rfq-lines';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
-import { ActionLink, Empty, ListRow, Notice, Photo, StatusPill } from '../../components/ui';
+import { PhotoLightbox } from '../../components/photo-lightbox';
+import { ActionLink, Empty, Notice, StatusPill } from '../../components/ui';
+import controls from '../../components/ui.module.css';
 import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
+import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import {
   ListFilters,
@@ -15,11 +19,12 @@ import {
   useWorkspaceQuery,
 } from '../workspace/data';
 import { Command, Control } from '../workspace/forms';
+import { RequestTable } from './request-table';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { useBuyerWorkOverview } from '../workspace/work-items';
 import { BuyerOverviewTiles } from '../workspace/overview';
 import styles from '../workspace/workspace.module.css';
 import {
-  bidStatus,
   buyerRequests,
   quotePath,
   requestStages,
@@ -29,6 +34,8 @@ import {
 } from './api';
 import { DraftEditor, NewDraft } from './draft';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
+import { ActionMenu } from '../workspace/action-menu';
+import { PageStatusHeader } from '../workspace/page-status';
 
 export function BuyerRequestsPage() {
   return (
@@ -39,6 +46,7 @@ export function BuyerRequestsPage() {
 }
 
 function RequestList() {
+  const overview = useBuyerWorkOverview(useSession().data?.user);
   const { params, setParams, page } = useListParams();
   const q = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
@@ -99,7 +107,7 @@ function RequestList() {
       title="Yêu cầu báo giá"
       actions={<ActionLink to={buyerRequests + '/tao'}>Tạo yêu cầu</ActionLink>}
     >
-      <BuyerOverviewTiles />
+      <BuyerOverviewTiles {...overview} />
       <section className={styles.panel} aria-label="Yêu cầu báo giá của tôi">
         <ListFilters
           search={q}
@@ -131,45 +139,13 @@ function RequestList() {
           emptyTitle="Không tìm thấy yêu cầu"
           next={<Link to={buyerRequests + '/tao'}>Tạo yêu cầu báo giá mới</Link>}
         >
-          {(data) => (
-            <ul className={styles.rowList}>
-              {data.items.map((request) => (
-                <ListRow
-                  key={request.id}
-                  accent={request.nextStep?.actor === 'buyer' ? 'turn' : undefined}
-                  to={`${buyerRequests}/${request.id}`}
-                  title={request.title || 'Yêu cầu chưa đặt tên'}
-                  meta={
-                    <>
-                      {request.code} · {request.category || 'Chưa chọn loại hoa'}
-                      {request.quantity
-                        ? ` · ${request.quantity.toLocaleString('vi-VN')} ${unitName[request.unit ?? ''] ?? ''}`
-                        : ''}
-                      {request.liveBids ? ` · ${request.liveBids} chào giá` : ''}
-                    </>
-                  }
-                  statuses={
-                    <StatusPill status={request.status} label={requestStages[request.status]} />
-                  }
-                  right={
-                    request.neededOn || (request.phase === 'receiving' && request.bidDeadline) ? (
-                      <>
-                        {request.neededOn && (
-                          <span>
-                            <strong>Cần giao</strong>
-                            <br />
-                            {date(request.neededOn)}
-                          </span>
-                        )}
-                        {request.phase === 'receiving' && request.bidDeadline && (
-                          <span>Hạn nhận chào giá {dateTime(request.bidDeadline)}</span>
-                        )}
-                      </>
-                    ) : undefined
-                  }
-                />
-              ))}
-            </ul>
+          {({ items }) => (
+            <RequestTable
+              label="Danh sách yêu cầu báo giá"
+              route={buyerRequests}
+              items={items}
+              highlightBuyerTurn
+            />
           )}
         </QueryContent>
         {query.data && (
@@ -213,11 +189,7 @@ function RequestLoader({ id }: { id: string }) {
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết yêu cầu báo giá'}
-      actions={
-        <ActionLink to={buyerRequests} quiet>
-          Danh sách yêu cầu
-        </ActionLink>
-      }
+      back={{ to: buyerRequests, label: 'Danh sách yêu cầu' }}
     >
       <QueryContent query={query}>
         {(request) => (
@@ -225,15 +197,21 @@ function RequestLoader({ id }: { id: string }) {
             {params.get('da-gui') === '1' && request.status !== 'draft' && (
               <Notice tone="success">Đã gửi yêu cầu báo giá.</Notice>
             )}
-            <RequestProgress request={request} />
             {request.status === 'draft' ? (
-              <DraftEditor draft={request} />
+              <>
+                <RequestProgress request={request} />
+                <DraftEditor draft={request} />
+              </>
             ) : (
-              <RequestSummaryPanel request={request} />
-            )}
-            {request.status !== 'draft' && <RequestDecisions request={request} />}
-            {request.orderId && (
-              <ActionLink to={`/don-hang/${request.orderId}`}>Xem đơn hàng</ActionLink>
+              <>
+                <BuyerRequestHeader request={request} />
+                <section className={styles.panel} aria-labelledby="request-steps">
+                  <h2 id="request-steps">Tiến trình</h2>
+                  <Steps request={request} />
+                </section>
+                <RequestDecisions request={request} />
+                <RequestSummaryPanel request={request} />
+              </>
             )}
           </>
         )}
@@ -242,22 +220,33 @@ function RequestLoader({ id }: { id: string }) {
   );
 }
 
-export function RequestProgress({ request }: { request: RequestDetail }) {
-  const actor = { buyer: 'Khách mua', artisan: 'Nhà vườn', admin: 'Ban quản lý' }[
-    request.nextStep.actor ?? ''
-  ];
-  const afterBid =
+const nextActors: Record<string, string> = {
+  buyer: 'Khách mua',
+  artisan: 'Nhà vườn',
+  admin: 'Ban quản lý',
+};
+
+function NextStep({ request }: { request: RequestDetail }) {
+  const actor = nextActors[request.nextStep.actor ?? ''];
+  const text =
     request.scope === 'targeted' && request.status === 'bidding'
       ? 'Khách mua xem chào giá và có thể chấp nhận một chào giá đủ số lượng.'
       : request.nextStep.text;
   return (
-    <section className={styles.panel}>
-      <h2>Tiến trình</h2>
-      <p>
-        {request.code} ·{' '}
-        <StatusPill status={request.status} label={requestStages[request.status]} />
-        {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
-      </p>
+    <>
+      {actor && (
+        <p>
+          <strong>Người thực hiện tiếp theo</strong> · {actor}
+        </p>
+      )}
+      <p>{text}</p>
+    </>
+  );
+}
+
+function Steps({ request }: { request: RequestDetail }) {
+  return (
+    <>
       <RequestSteps
         status={request.status}
         stoppedAt={stoppedStep(
@@ -266,13 +255,92 @@ export function RequestProgress({ request }: { request: RequestDetail }) {
           request.bids.length ? 'bidding' : 'sent',
         )}
       />
-      {actor && (
-        <p>
-          <strong>Người thực hiện tiếp theo</strong> · {actor}
-        </p>
-      )}
-      <p>{afterBid}</p>
       <EndReason status={request.status} reason={request.cancelReason} />
+    </>
+  );
+}
+
+function BuyerRequestHeader({ request }: { request: RequestDetail }) {
+  const navigate = useNavigate();
+  const endpoint = `${quotePath}/${request.id}`;
+  const open = ['sent', 'bidding'].includes(request.status);
+  const live = request.bids.filter((bid) => bid.status === 'submitted').length;
+  const jump = (to: string, label: string) => (
+    <a href={to} className={`${controls.button} ${controls.primary}`}>
+      {label}
+    </a>
+  );
+  return (
+    <PageStatusHeader
+      status={
+        <>
+          <StatusPill status={request.status} label={requestStages[request.status]} />
+          {request.phase === 'closed' && (
+            <StatusPill status="closed" label="Đã đóng nhận chào giá" />
+          )}
+        </>
+      }
+      deadline={
+        request.bidDeadline
+          ? {
+              label: 'Hạn nhận chào giá',
+              at: request.bidDeadline,
+              done: !open || request.phase !== 'receiving',
+            }
+          : undefined
+      }
+      facts={[
+        { label: 'Mã yêu cầu', value: request.code },
+        { label: 'Cần giao', value: date(request.neededOn) },
+        { label: 'Chào giá đang hiệu lực', value: live },
+      ]}
+      action={
+        request.orderId ? (
+          <ActionLink to={`/don-hang/${request.orderId}`}>Xem đơn hàng</ActionLink>
+        ) : request.awaitingPlanId ? (
+          jump('#phuong-an', 'Xem phương án chờ duyệt')
+        ) : request.status === 'bidding' && live > 0 ? (
+          jump('#chao-gia', `So sánh ${live} chào giá`)
+        ) : undefined
+      }
+      menu={
+        <ActionMenu>
+          <Command
+            endpoint={endpoint + '/duplicate'}
+            label="Sao chép thành bản nháp"
+            after={(data) => {
+              if (data && typeof data === 'object' && 'id' in data)
+                navigate(`${buyerRequests}/${data.id}`);
+            }}
+          />
+          {open && (
+            <Command
+              endpoint={endpoint + '/cancel'}
+              label="Hủy yêu cầu"
+              reason="optional"
+              danger
+              confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các nhà vườn liên quan được báo. Không hoàn tác được."
+            />
+          )}
+        </ActionMenu>
+      }
+    >
+      <NextStep request={request} />
+    </PageStatusHeader>
+  );
+}
+
+export function RequestProgress({ request }: { request: RequestDetail }) {
+  return (
+    <section className={styles.panel}>
+      <h2>Tiến trình</h2>
+      <p>
+        {request.code} ·{' '}
+        <StatusPill status={request.status} label={requestStages[request.status]} />
+        {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
+      </p>
+      <NextStep request={request} />
+      <Steps request={request} />
     </section>
   );
 }
@@ -339,15 +407,7 @@ export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
             .join(' · ')}
         </dd>
       </dl>
-      {request.images.length > 0 && (
-        <div className={styles.mediaGrid}>
-          {request.images.map((img, i) => (
-            <a href={img.large} target="_blank" rel="noreferrer" key={img.id}>
-              <Photo media={img} alt={img.alt ?? `Ảnh tham khảo ${i + 1}`} />
-            </a>
-          ))}
-        </div>
-      )}
+      <PhotoLightbox photos={request.images} label="Ảnh tham khảo" />
     </section>
   );
 }
@@ -362,97 +422,16 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
   };
   return (
     <>
-      <section className={styles.panel}>
+      <section className={styles.panel} id="chao-gia">
         <h2>Chào giá</h2>
-        {request.invitedFarms?.map((farm) => (
-          <ThreadAction
-            key={farm.id}
-            label={`Nhắn tin với ${farm.name}`}
-            context={{ contextType: 'rfq_thread', contextId: request.id, artisanId: farm.id }}
-          />
-        ))}
         {!request.bids.length ? (
           <Empty title="Chưa có chào giá">
             Khi nhà vườn gửi chào giá, bạn có thể xem quy cách cung ứng và đơn giá tại đây.
           </Empty>
         ) : (
-          <ul className={styles.list}>
-            {request.bids.map((bid) => (
-              <li key={bid.id}>
-                <h3>{bid.artisan?.name ?? 'Nhà vườn'}</h3>
-                <p>
-                  {bid.quantity.toLocaleString('vi-VN')} {unitName[request.unit ?? '']} ·{' '}
-                  {money(bid.unitPrice)} / {unitName[request.unit ?? '']}
-                </p>
-                <p>
-                  <strong>{money(bid.total)}</strong> · {bidStatus[bid.status] ?? bid.status}
-                </p>
-                <p>
-                  Ngày giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
-                </p>
-                {bid.lateDelivery && <p className={styles.danger}>Giao sau ngày khách cần</p>}
-                {bid.expiresBeforeDeadline && (
-                  <p className={styles.danger}>
-                    <strong>Giá hết hiệu lực trước hạn mới</strong> · nhà vườn đã được báo để cập
-                    nhật; bạn vẫn chấp nhận được đến hết ngày hiệu lực của chào giá.
-                  </p>
-                )}
-                {bid.note && <p>{bid.note}</p>}
-                {(request.lineItems?.length ?? 0) > 1 && (
-                  <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
-                )}
-                <RevisionPanel request={request} bid={bid} />
-                {canDecide && bid.status === 'submitted' && bid.coversRequest && (
-                  <Command
-                    endpoint={endpoint + '/accept-bid'}
-                    label="Chấp nhận chào giá"
-                    extra={
-                      <label className={styles.check}>
-                        <input type="checkbox" name="payUpfront" /> Thanh toán toàn bộ ngay sau khi
-                        chấp nhận
-                      </label>
-                    }
-                    collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
-                    confirm={
-                      <>
-                        <p>
-                          Bạn chấp nhận chào giá của{' '}
-                          <strong>{bid.artisan?.name ?? 'nhà vườn'}</strong>:
-                        </p>
-                        <ul>
-                          <li>
-                            Số lượng: {bid.quantity.toLocaleString('vi-VN')}{' '}
-                            {unitName[request.unit ?? '']}
-                          </li>
-                          <li>
-                            Đơn giá: {money(bid.unitPrice)} / {unitName[request.unit ?? '']}
-                          </li>
-                          <li>
-                            Thành tiền: <strong>{money(bid.total)}</strong>
-                          </li>
-                        </ul>
-                        <p>
-                          Chào giá này được chọn và hệ thống tạo đơn hàng với nhà vườn này. Không
-                          hoàn tác được.
-                        </p>
-                      </>
-                    }
-                    body={{ bidId: bid.id, bidVersion: bid.version }}
-                    after={openOrder}
-                  />
-                )}
-                {canDecide && bid.status === 'submitted' && !bid.coversRequest && (
-                  <p>
-                    Chào giá này chỉ đáp ứng một phần số lượng nên chưa chấp nhận trực tiếp.{' '}
-                    {request.scope === 'general'
-                      ? 'Bạn có thể nhờ BQL điều phối để gộp nhiều nhà vườn.'
-                      : 'Với yêu cầu gửi trực tiếp, bạn có thể hủy yêu cầu hoặc tạo yêu cầu mới với số lượng phù hợp.'}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
+          <BidComparison request={request} onOrder={openOrder} />
         )}
+        <WaitingFarms request={request} />
         {['sent', 'bidding'].includes(request.status) && request.phase === 'receiving' && (
           <ExtendBidding request={request} />
         )}
@@ -472,29 +451,11 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
         )}
       </section>
       {(request.coordinationRequestedAt || request.awaitingPlanId) && (
-        <BuyerPlans request={request} afterAccept={openOrder} />
+        <div id="phuong-an">
+          <BuyerPlans request={request} afterAccept={openOrder} />
+        </div>
       )}
       <BuyerSplitMatrix request={request} onOrder={openOrder} />
-      <section className={styles.panel}>
-        <h2>Thao tác với yêu cầu</h2>
-        {['sent', 'bidding'].includes(request.status) && (
-          <Command
-            endpoint={endpoint + '/cancel'}
-            label="Hủy yêu cầu"
-            reason="optional"
-            danger
-            confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các nhà vườn liên quan được báo. Không hoàn tác được."
-          />
-        )}
-        <Command
-          endpoint={endpoint + '/duplicate'}
-          label="Sao chép thành bản nháp"
-          after={(data) => {
-            if (data && typeof data === 'object' && 'id' in data)
-              navigate(`${buyerRequests}/${data.id}`);
-          }}
-        />
-      </section>
     </>
   );
 }
@@ -509,8 +470,7 @@ function ExtendBidding({ request }: { request: RequestDetail }) {
   const min = dayTimeInVietnam(new Date(Date.parse(current) + 60_000).toISOString());
   const max = request.neededOn ? `${request.neededOn}T23:59` : undefined;
   return (
-    <details className={styles.fold}>
-      <summary>Gia hạn nhận chào giá</summary>
+    <Disclosure summary="Gia hạn nhận chào giá">
       <Command
         endpoint={`${quotePath}/${request.id}/extend-bidding`}
         label="Gia hạn nhận chào giá"
@@ -532,7 +492,7 @@ function ExtendBidding({ request }: { request: RequestDetail }) {
         }}
         confirm="Hạn nhận chào giá được dời muộn hơn và không rút ngắn lại được. Mọi nhà vườn được mời, kể cả người đã từ chối, được báo hạn mới."
       />
-    </details>
+    </Disclosure>
   );
 }
 
@@ -611,6 +571,7 @@ function BuyerPlans({
                     <Command
                       endpoint={`/api/plans/${plan.id}/reject`}
                       label="Từ chối phương án"
+                      danger
                       reason="required"
                       confirm="Phương án bị từ chối kèm lý do bạn nhập; Ban quản lý được báo để lập lại."
                       body={{ version: plan.version }}

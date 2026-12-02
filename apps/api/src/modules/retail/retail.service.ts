@@ -26,6 +26,9 @@ const POD_OWNER = 'retail-pod';
 const MINUTE = 60_000;
 const INSPECTION = 24 * 60 * MINUTE;
 
+/** Một dòng ở tổng quan khách mua; `total` là số dòng khớp trước khi cắt LIMIT. */
+type DashboardRow = Record<string, unknown> & { id: string; total: number };
+
 interface OrderItem {
   productId: string;
   variantId: string;
@@ -629,29 +632,38 @@ export class RetailService {
   }
 
   async dashboard(user: AuthUser) {
-    const [rfqs, wholesale, retailDeliveries, upcomingTours, spend] = await Promise.all([
-      this.database.query(
-        `SELECT q.id,q.code,q.title FROM quotation_requests q WHERE q."buyerId" = $1
-         AND q.status = 'bidding' AND EXISTS (SELECT 1 FROM bids b WHERE b."requestId" = q.id
-           AND b.status = 'submitted' AND b."validUntil" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)
-         ORDER BY q."neededOn",q.id LIMIT 8`,
+    // `total` đếm đủ trước LIMIT để thẻ tổng quan không bị chặn ở số dòng hiển thị.
+    const [rfqs, wholesale, retail, tours, inTransit, recentOrders, spend] = await Promise.all([
+      this.database.query<DashboardRow[]>(
+        `SELECT q.id,q.code,q.title,min(b."validUntil")::text AS "dueOn",(count(*) OVER())::int AS total
+         FROM quotation_requests q JOIN bids b ON b."requestId" = q.id AND b.status = 'submitted'
+           AND b."validUntil" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+         WHERE q."buyerId" = $1 AND q.status = 'bidding'
+         GROUP BY q.id ORDER BY min(b."validUntil"),q.id LIMIT 8`,
         [user.id],
       ),
-      this.database.query<{ id: string; status: string; code: string; title: string }[]>(
-        `SELECT o.id,o.status,q.code,q.title FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
+      this.database.query<(DashboardRow & { status: string })[]>(
+        `SELECT o.id,o.status,q.code,q.title,
+           CASE WHEN o.status = 'awaiting_deposit' THEN o."depositDueAt" ELSE
+             (SELECT min(a."inspectionEndsAt") FROM allocations a
+              WHERE a."orderId" = o.id AND a.status = 'delivered') END AS "dueAt",
+           (count(*) OVER())::int AS total
+         FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
          WHERE q."buyerId" = $1 AND o.status IN ('awaiting_deposit','delivered')
-         ORDER BY o."createdAt" DESC LIMIT 16`,
+         ORDER BY "dueAt" NULLS LAST,o.id LIMIT 16`,
         [user.id],
       ),
-      this.database.query(
-        `SELECT r.id,r.code,r.status,r."totalVnd",r."isSampleOrder",f.name AS "farmName"
+      this.database.query<DashboardRow[]>(
+        `SELECT r.id,r.code,r.status,r."totalVnd",r."isSampleOrder",f.name AS "farmName",
+           r."inspectionEndsAt" AS "dueAt",(count(*) OVER())::int AS total
          FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
-         WHERE r."buyerId" = $1 AND r.status = 'delivered' ORDER BY r."inspectionEndsAt" LIMIT 8`,
+         WHERE r."buyerId" = $1 AND r.status = 'delivered' ORDER BY r."inspectionEndsAt",r.id LIMIT 8`,
         [user.id],
       ),
-      this.database.query(
+      this.database.query<DashboardRow[]>(
         `SELECT b.id,b.code,b.status,b.guests,b."totalVnd",e.title AS "experienceTitle",
-                f.name AS "farmName",s."visitDate"::text AS "visitDate",s."startTime",s."endTime"
+                f.name AS "farmName",s."visitDate"::text AS "visitDate",s."startTime",s."endTime",
+                (count(*) OVER())::int AS total
          FROM tour_bookings b
          JOIN tour_experiences e ON e.id = b."experienceId"
          JOIN tour_slots s ON s.id = b."slotId"
@@ -661,23 +673,66 @@ export class RetailService {
          ORDER BY s."visitDate" ASC, s."startTime" ASC LIMIT 6`,
         [user.id],
       ),
-      this.database.query<{ amount: string }[]>(
-        `SELECT (COALESCE(sum(t."amountVnd"),0) +
-          (SELECT COALESCE(sum(r."totalVnd"),0) FROM retail_orders r WHERE r."buyerId" = $1 AND
-             r."paymentMethod" = 'cod' AND r.status = 'completed'))::text AS amount
-         FROM payment_transactions t
-         LEFT JOIN orders o ON o.id = t."orderId" LEFT JOIN quotation_requests q ON q.id = o."requestId"
-         LEFT JOIN retail_checkout_groups g ON g.id = t."retailCheckoutGroupId"
-         LEFT JOIN tour_bookings tb ON tb.id = t."tourBookingId"
-         WHERE t.status = 'settled' AND COALESCE(q."buyerId",g."buyerId",tb."buyerId") = $1`,
+      this.database.query<DashboardRow[]>(
+        `SELECT *,(count(*) OVER())::int AS total FROM (
+           SELECT r.id,'retail' AS kind,r.code,f.name AS title
+           FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
+           WHERE r."buyerId" = $1 AND r.status = 'in_transit'
+           UNION ALL
+           SELECT o.id,'wholesale',q.code,q.title
+           FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
+           WHERE q."buyerId" = $1 AND EXISTS (SELECT 1 FROM allocations a
+             JOIN shipments s ON s."allocationId" = a.id AND s.status = 'in_transit'
+             WHERE a."orderId" = o.id)
+         ) moving ORDER BY code LIMIT 8`,
+        [user.id],
+      ),
+      this.database.query(
+        `SELECT * FROM (
+           SELECT r.id,'retail' AS kind,r.code,f.name AS title,r.status,
+                  r."totalVnd"::text AS "totalVnd",r."createdAt"
+           FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
+           WHERE r."buyerId" = $1
+           UNION ALL
+           SELECT o.id,'wholesale',q.code,q.title,COALESCE(o.status,q.status),o."totalValue"::text,o."createdAt"
+           FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
+           WHERE q."buyerId" = $1
+         ) recent ORDER BY "createdAt" DESC,id LIMIT 6`,
+        [user.id],
+      ),
+      // Tiền đã đối soát cộng đơn COD đã hoàn tất; tháng tính theo giờ Việt Nam.
+      this.database.query<{ amount: string; month: string }[]>(
+        `SELECT COALESCE(sum(paid.amount),0)::text AS amount,
+           COALESCE(sum(paid.amount) FILTER (WHERE paid.at >=
+             date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'),0)::text AS month
+         FROM (
+           SELECT t."amountVnd" AS amount,t."createdAt" AS at
+           FROM payment_transactions t
+           LEFT JOIN orders o ON o.id = t."orderId" LEFT JOIN quotation_requests q ON q.id = o."requestId"
+           LEFT JOIN retail_checkout_groups g ON g.id = t."retailCheckoutGroupId"
+           LEFT JOIN tour_bookings tb ON tb.id = t."tourBookingId"
+           WHERE t.status = 'settled' AND COALESCE(q."buyerId",g."buyerId",tb."buyerId") = $1
+           UNION ALL
+           SELECT r."totalVnd",r."completedAt" FROM retail_orders r
+           WHERE r."buyerId" = $1 AND r."paymentMethod" = 'cod' AND r.status = 'completed'
+         ) paid`,
         [user.id],
       ),
     ]);
+    const total = (rows: DashboardRow[]) => rows[0]?.total ?? 0;
     return {
       rfqs,
-      retailDeliveries,
-      upcomingTours,
+      retailDeliveries: retail,
+      upcomingTours: tours,
+      inTransit,
+      recentOrders,
+      counts: {
+        action: total(rfqs) + total(wholesale) + total(retail),
+        inTransit: total(inTransit),
+        tours: total(tours),
+      },
       spendVnd: spend[0]?.amount ?? '0',
+      spendMonthVnd: spend[0]?.month ?? '0',
       deposits: wholesale.filter((order) => order.status === 'awaiting_deposit'),
       wholesaleDeliveries: wholesale.filter((order) => order.status === 'delivered'),
     };

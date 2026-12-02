@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { Button, ListRow, StatusPill } from '../../components/ui';
+import { Button, StatusPill } from '../../components/ui';
+import { dateTime } from '../../lib/format';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
+import { ActionMenu } from '../workspace/action-menu';
 import { accountStatuses } from '../artisans/admin';
 import {
   ListFilters,
@@ -11,10 +13,13 @@ import {
   useWorkspaceQuery,
 } from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { roleLabel, type User } from './api';
 import { Protected } from './pages';
+
+type ManagedAccount = User & { createdAt: string };
 
 const endpoint = '/api/admin/accounts';
 
@@ -35,7 +40,7 @@ function Accounts() {
   if (search) filters.set('q', search);
   if (status) filters.set('status', status);
   if (role) filters.set('role', role);
-  const query = useWorkspaceQuery<Page<User>>(`${endpoint}?${filters}`);
+  const query = useWorkspaceQuery<Page<ManagedAccount>>(`${endpoint}?${filters}`);
   const chips = [
     ...(search
       ? [
@@ -117,46 +122,49 @@ function Accounts() {
           next="Đổi từ khóa, trạng thái hoặc vai trò để tìm lại."
         >
           {({ items }) => (
-            <ul className={styles.rowList}>
-              {items.map((user) => (
-                <ListRow
-                  key={user.id}
-                  title={user.fullName}
-                  meta={
+            <DataTable
+              label="Danh sách tài khoản"
+              rows={items}
+              rowKey={(user) => user.id}
+              columns={[
+                { key: 'name', header: 'Họ và tên', title: true, cell: (user) => user.fullName },
+                { key: 'email', header: 'Email', cell: (user) => user.email },
+                { key: 'role', header: 'Vai trò', cell: (user) => roleLabel[user.role] },
+                {
+                  key: 'status',
+                  header: 'Trạng thái',
+                  cell: (user) => (
                     <>
-                      {user.email} · {roleLabel[user.role]}
+                      <StatusPill status={user.status} label={accountStatuses[user.status]} />
+                      {user.statusReason && (
+                        <span className={styles.tableMeta}>{user.statusReason}</span>
+                      )}
                     </>
-                  }
-                  statuses={
-                    <StatusPill status={user.status} label={accountStatuses[user.status]} />
-                  }
-                  note={
-                    <>
-                      {user.statusReason && <p>{user.statusReason}</p>}
-                      <details className={styles.fold}>
-                        <summary>Thao tác với tài khoản {user.fullName}</summary>
-                        {user.status === 'active' && (
-                          <Command
-                            endpoint={`${endpoint}/${user.id}/suspend`}
-                            label="Khóa tài khoản"
-                            reason="required"
-                            danger
-                            confirm="Người dùng bị đăng xuất và không đăng nhập được cho tới khi bạn mở khóa."
-                          />
-                        )}
-                        {user.status === 'suspended' && (
-                          <Command
-                            endpoint={`${endpoint}/${user.id}/unsuspend`}
-                            label="Mở khóa tài khoản"
-                          />
-                        )}
-                        <ResetPassword id={user.id} />
-                      </details>
-                    </>
-                  }
-                />
-              ))}
-            </ul>
+                  ),
+                },
+                { key: 'created', header: 'Ngày tạo', cell: (user) => dateTime(user.createdAt) },
+              ]}
+              rowActions={(user) => (
+                <ActionMenu compact context={`tài khoản ${user.fullName}`}>
+                  {user.status === 'active' && (
+                    <Command
+                      endpoint={`${endpoint}/${user.id}/suspend`}
+                      label="Khóa tài khoản"
+                      reason="required"
+                      danger
+                      confirm="Người dùng bị đăng xuất và không đăng nhập được cho tới khi bạn mở khóa."
+                    />
+                  )}
+                  {user.status === 'suspended' && (
+                    <Command
+                      endpoint={`${endpoint}/${user.id}/unsuspend`}
+                      label="Mở khóa tài khoản"
+                    />
+                  )}
+                  <ResetPassword id={user.id} />
+                </ActionMenu>
+              )}
+            />
           )}
         </QueryContent>
         {query.data && (

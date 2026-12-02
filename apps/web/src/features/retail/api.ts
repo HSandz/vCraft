@@ -17,6 +17,7 @@ export interface CartItem {
   batchAvailable: number | null;
   available: boolean;
   isSampleBox: boolean;
+  image: Media | null;
 }
 export interface Cart {
   count: number;
@@ -33,6 +34,17 @@ export interface Cart {
   }[];
 }
 export const cartKey = ['cart'];
+/** Mọi lần ghi giỏ dùng chung khóa để trang thanh toán biết giỏ còn đang lưu. */
+export const cartSaveKey = ['cart-save'];
+export const paymentMethods = {
+  vietqr: { label: 'VietQR', note: 'Quét mã bằng ứng dụng ngân hàng để chuyển khoản.' },
+  vnpay: { label: 'VNPay', note: 'Trả qua cổng VNPay bằng thẻ hoặc tài khoản ngân hàng.' },
+  momo: { label: 'MoMo', note: 'Trả bằng ví MoMo.' },
+  cod: { label: 'Thanh toán khi nhận (COD)', note: 'Trả tiền cho người giao khi nhận hoa.' },
+};
+export type PaymentMethod = keyof typeof paymentMethods;
+export const COD_LIMIT_VND = 2_000_000n;
+export const deliverySlots = ['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'];
 export function useCart() {
   const user = useSession().data?.user;
   return useQuery({

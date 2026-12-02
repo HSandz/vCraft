@@ -97,21 +97,25 @@
   background: var(--paper);
 }
 
-.passBox {
+.ticket {
   display: grid;
-  gap: 0.75rem;
-  justify-items: start;
-  padding: 1rem;
-  border: 1px dashed var(--night);
-  border-radius: var(--radius-card);
-  background: var(--mist);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 16px 24px;
 }
 
-.passCode {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 1.25rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+.ticketPass {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  padding: 12px;
+  background: var(--mist);
+  border-radius: var(--radius-control);
+}
+
+.ticketPass img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
 }
 
 .row {
@@ -138,4 +142,17 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.ticketLinks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.ticketLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
 }

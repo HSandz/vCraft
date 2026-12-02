@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Control } from '../workspace/forms';
+import { Disclosure } from '../../components/disclosure';
 import { date, dateTime, money, unitName } from '../../lib/format';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command } from '../workspace/forms';
@@ -93,6 +94,7 @@ function ReallocationLine({ item, role }: { item: Reallocation; role: 'buyer' | 
           <Command
             endpoint={`${endpoint}/decline`}
             label="Từ chối điều phối lại"
+            danger
             reason="optional"
             body={{ version: item.version }}
             confirm="Đề nghị bị từ chối và không áp dụng; đơn giữ nguyên như hiện tại. Không hoàn tác được."
@@ -128,10 +130,9 @@ export function ProposeReallocation({ part, order }: { part: Allocation; order: 
     return <p className={styles.meta}>Phần này đang có một đề nghị điều phối lại chờ xác nhận.</p>;
   }
   return (
-    <details className={styles.fold} onToggle={(event) => setOpened(event.currentTarget.open)}>
-      <summary>Điều phối lại sang nhà vườn khác</summary>
+    <Disclosure summary="Điều phối lại sang nhà vườn khác" onToggle={setOpened}>
       {opened && <ProposeBody part={part} unit={unitName[order.unit] ?? order.unit} />}
-    </details>
+    </Disclosure>
   );
 }
 
@@ -269,6 +270,7 @@ export function ArtisanProposals() {
                   <Command
                     endpoint={`/api/reallocations/${item.id}/decline`}
                     label="Từ chối"
+                    danger
                     reason="optional"
                     body={{ version: item.version }}
                     confirm="Đề nghị bị từ chối và BQL được báo. Không hoàn tác được."

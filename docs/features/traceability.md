@@ -26,6 +26,12 @@ Sau rà soát vòng 6, công bố lô, đóng lô, xóa lô nháp, xóa mốc v�
 
 [Quản lý lô](../../apps/web/src/features/traceability/admin.tsx) gọi `GET /api/admin/batches`, tìm theo tên/mã và lọc các trạng thái hiện có, gồm cả lô bị thu hồi. Mỗi dòng liên kết đến `/lo/:code`. BQL thu hồi lô đã công bố/đóng qua `POST /api/admin/batches/:id/revoke` với lý do bắt buộc; lý do do API trả về được hiển thị và lô được khôi phục qua `POST /api/admin/batches/:id/restore`. Dùng API hiện có theo SRS §4, §7.4 và QĐ-13; không có tính năng hay hàng đợi báo cáo lô. E2E dùng lô riêng để không thu hồi lô trên trang chủ.
 
+### Quản lý lô theo trạng thái và nhật ký
+
+[Chi tiết lô của nhà vườn](../../apps/web/src/features/traceability/manage.tsx) hiển thị trạng thái, mã lô và điều kiện công bố ngay đầu trang. Danh sách điều kiện đọc câu chuyện và mốc có ảnh từ API chi tiết. Khi bấm **Công bố lô**, API vẫn kiểm tra quyền, trạng thái và điều kiện công bố trước khi ghi. Thao tác xóa nháp hoặc đóng lô nằm trong menu. Nhật ký giữ ảnh và nút chỉnh mỗi mốc theo dòng thời gian.
+
+BQL mở [bảng lô](../../apps/web/src/features/traceability/admin.tsx) để lọc theo tên, mã hoặc trạng thái. Tên lô dẫn tới trang truy xuất và menu dòng điều khiển thu hồi, khôi phục. Hộp thoại thu hồi yêu cầu lý do. API lưu lý do với trạng thái và giao diện tải lại bảng sau khi thành công.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

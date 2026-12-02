@@ -81,6 +81,15 @@
   background: var(--tone-danger-ink);
   color: var(--paper);
 }
+.dangerQuiet {
+  background: transparent;
+  border-color: var(--tone-danger-border);
+  color: var(--tone-danger-ink);
+}
+.dangerQuiet:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--tone-danger-bg);
+  border-color: var(--error);
+}
 .state {
   padding: 3rem 1.5rem;
   display: flex;
@@ -175,10 +184,18 @@
 .dialog {
   border: 0;
   border-radius: var(--radius-control);
-  padding: 2rem;
+  padding: clamp(1.25rem, 5vw, 2rem);
   width: min(480px, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
   color: var(--ink);
   box-shadow: var(--float-shadow);
+}
+.dialog h2 {
+  margin-top: 0;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
 }
 .dialog:modal {
   overscroll-behavior: contain;

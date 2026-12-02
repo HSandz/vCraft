@@ -17,7 +17,11 @@ Khách chấp nhận chào giá hoặc phương án. API khóa dòng yêu cầu,
 
 ## Frontend
 
-[Bảng thanh toán và ví](../../apps/web/src/features/payments/pages.tsx) nạp dữ liệu theo phiên. Cửa sổ thanh toán hiện QR, mã tham chiếu hoặc chọn ảnh biên lai. Thao tác ghi làm mới đơn, chuyến giao và ví. Cổng mô phỏng hiện tùy theo cấu hình API. Bảng tài chính dùng trạng thái đã ghi của yêu cầu rút, mã tham chiếu ngân hàng và ảnh riêng tư.
+[Bảng thanh toán đơn](../../apps/web/src/features/payments/pages.tsx) hiển thị giao dịch và chứng từ. Cửa sổ thanh toán hiện QR, mã tham chiếu hoặc chọn ảnh biên lai. Cổng mô phỏng hiện tùy theo cấu hình API.
+
+[Ví nhà vườn](../../apps/web/src/features/payments/wallet.tsx) đặt số dư có thể rút cạnh khoản đang ký quỹ và đã rút. Bảng biến động ghi số tiền có dấu, số dư sau giao dịch và nguồn tiền. Mở mục **Rút tiền** để kiểm tra thông tin tài khoản nhận đã duyệt và hạn mức. API ví tính số dư theo toàn bộ lịch sử biến động rồi mới lấy 100 dòng gần nhất. Thông tin định danh tài khoản nhận trong ví dùng bốn số cuối.
+
+[Tài chính](../../apps/web/src/features/payments/finance.tsx) có các mục biên lai, rút tiền, hóa đơn và sổ giao dịch. Chọn một biên lai để xem ảnh riêng tư và số tiền đối chiếu. Nút duyệt yêu cầu rút tiền đứng cạnh nút từ chối. Nếu từ chối, biểu mẫu gửi lý do lên API chuyển trạng thái. Máy chủ kiểm tra vai trò, xác thực hai bước và trạng thái trong giao dịch, ghi lý do vào lịch sử trạng thái rồi làm mới hàng chờ. Nhà vườn đọc lại lý do trong ví.
 
 ## Backend
 

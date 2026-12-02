@@ -24,6 +24,16 @@ E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/r
 
 [Phân loại hoa](../../apps/web/src/features/catalog/admin-categories.tsx) đọc danh mục hiện có; BQL thêm, đổi tên hoặc xóa. API từ chối xóa nếu phân loại còn được dùng.
 
+### Chọn hoa để mua lẻ hoặc yêu cầu báo giá
+
+Trên [chi tiết sản phẩm](../../apps/web/src/features/catalog/pages.tsx), chọn một biến thể để xem thông tin của cả hai kênh. Khu **Mua lẻ** hiển thị giá, tồn và số lượng để thêm vào giỏ. Khu **Mua sỉ** hiển thị bậc giá có sẵn và dẫn đến yêu cầu báo giá. Máy chủ kiểm tồn và điều kiện bán khi nhận lệnh thêm vào giỏ.
+
+### Sản phẩm và phân loại trong khu quản lý
+
+[Danh sách sản phẩm của nhà vườn](../../apps/web/src/features/catalog/manage.tsx) hiển thị ảnh thu nhỏ, dạng hoa, số biến thể, tồn theo từng đơn vị, giá tham khảo của hai kênh và trạng thái. Mở tên sản phẩm để sửa, hoặc mở menu dòng để ẩn sản phẩm đang hiển thị. `GET /api/my/products` tổng hợp tồn của các biến thể đang hoạt động theo từng sản phẩm và đơn vị trong trang hiện tại. Backend xác định nhà vườn của người dùng trước khi đọc dữ liệu và kiểm tra chủ sở hữu trước khi ẩn.
+
+[Quản lý phân loại](../../apps/web/src/features/catalog/admin-categories.tsx) dùng bảng tên và số sản phẩm công khai. Mở menu dòng để đổi tên hoặc xóa. Khi phân loại còn được sử dụng, API trả lỗi xung đột để giao diện giữ dữ liệu và báo lý do.
+
 ## Backend
 
 | Endpoint | Quyền | Ghi chú |

@@ -8,6 +8,7 @@ import { SavedAddress } from '../../modules/auth/profile.entity.js';
 import { MessagingService } from '../../modules/messaging/messaging.service.js';
 import { QuotationsService } from '../../modules/quotations/quotations.service.js';
 import { ReviewsService } from '../../modules/reviews/reviews.service.js';
+import { RetailDisputeService } from '../../modules/retail/retail-disputes.service.js';
 import { CartService } from '../../modules/retail/cart.service.js';
 import {
   RetailSettlementService,
@@ -47,6 +48,7 @@ export async function seedCommercialPhase3(app: INestApplication) {
 
   const cart = app.get(CartService);
   const retail = app.get(RetailService);
+  const retailDisputes = app.get(RetailDisputeService);
   const accounting = app.get(RetailSettlementService);
   const reviews = app.get(ReviewsService);
   const images = new DemoImages(app);
@@ -108,7 +110,7 @@ export async function seedCommercialPhase3(app: INestApplication) {
   const [first, second] = farms as [(typeof farms)[number], (typeof farms)[number]];
   const quotes = app.get(QuotationsService);
   const draft = await quotes.createDraft(buyer, {
-    title: 'Minh họa · Cúc cắt cành và cây hồng giống',
+    title: 'Cúc cắt cành và cây hồng giống',
     lineItems: [
       {
         categoryId: first.profile.mainCategoryId,
@@ -175,5 +177,94 @@ export async function seedCommercialPhase3(app: INestApplication) {
     body: 'Vườn có thể giữ 2.000 cành cho chuyến sáng. Đây là chào giá của vườn.',
     card: { type: 'bid', id: bid.myBid!.id },
   });
+
+  const [cucVariant] = await db.query<{ id: string }[]>(
+    'SELECT v.id FROM product_variants v JOIN products p ON p.id=v."productId" ' +
+      'JOIN artisan_profiles f ON f.id=p."artisanId" ' +
+      'WHERE f.slug=$1 AND p.status=$2 AND (p."retailEnabled" OR p."isSampleBox") ' +
+      'AND v."isActive" AND COALESCE(v."retailPrice",p."retailPrice")>0 AND v."stockQty">0 ' +
+      'ORDER BY v."stockQty" DESC,v.id LIMIT 1',
+    ['vuon-cuc-ong-lam', 'visible'],
+  );
+  if (cucVariant) {
+    await cart.update(buyer, { accountId: buyer.id }, { variantId: cucVariant.id, quantity: 1 });
+    const checkout = await retail.checkout(
+      buyer,
+      { addressId: address.id, timeSlot: '08:00-11:00', paymentMethod: 'cod' },
+      '127.0.0.1',
+    );
+    const [order] = await db.query<RetailOrderRow[]>(
+      'SELECT * FROM retail_orders WHERE "checkoutGroupId"=$1 AND "artisanId"=$2 ORDER BY id LIMIT 1',
+      [checkout.checkoutGroupId, first.profile.id],
+    );
+    if (order) {
+      await db.transaction(async (manager) => {
+        await accounting.transition(manager, order, 'preparing', null);
+        await accounting.transition(manager, { ...order, status: 'preparing' }, 'in_transit', null);
+        await manager.query(
+          'UPDATE retail_orders SET "deliveredAt"=$2,"inspectionEndsAt"=$3,"recipientName"=$4 WHERE id=$1',
+          [order.id, now, new Date(now.getTime() + 24 * 60 * 60_000), buyer.fullName],
+        );
+        await accounting.captureCod(manager, order, buyer.id);
+        await accounting.transition(manager, { ...order, status: 'in_transit' }, 'delivered', null);
+        await retail.complete(manager, { ...order, status: 'delivered' }, buyer.id);
+      });
+      await reviews.create(buyer, {
+        retailOrderId: order.id,
+        overallRating: 5,
+        freshnessRating: 5,
+        packagingRating: 5,
+        timelinessRating: 5,
+        comment: 'Cúc tươi, bó chắc và giao đúng khung giờ.',
+      });
+
+      // Giữ một đơn ở bước kiểm nhận để các trang khiếu nại bán lẻ có dữ liệu minh họa thật.
+      await cart.update(buyer, { accountId: buyer.id }, { variantId: cucVariant.id, quantity: 1 });
+      const disputeCheckout = await retail.checkout(
+        buyer,
+        { addressId: address.id, timeSlot: '08:00-11:00', paymentMethod: 'cod' },
+        '127.0.0.1',
+      );
+      const [disputeOrder] = await db.query<RetailOrderRow[]>(
+        'SELECT * FROM retail_orders WHERE "checkoutGroupId"=$1 AND "artisanId"=$2 ORDER BY id LIMIT 1',
+        [disputeCheckout.checkoutGroupId, first.profile.id],
+      );
+      if (disputeOrder) {
+        await db.transaction(async (manager) => {
+          await accounting.transition(manager, disputeOrder, 'preparing', null);
+          await accounting.transition(
+            manager,
+            { ...disputeOrder, status: 'preparing' },
+            'in_transit',
+            null,
+          );
+          await manager.query(
+            'UPDATE retail_orders SET "deliveredAt"=$2,"inspectionEndsAt"=$3,"recipientName"=$4 WHERE id=$1',
+            [disputeOrder.id, now, new Date(now.getTime() + 24 * 60 * 60_000), buyer.fullName],
+          );
+          await accounting.captureCod(manager, disputeOrder, buyer.id);
+          await accounting.transition(
+            manager,
+            { ...disputeOrder, status: 'in_transit' },
+            'delivered',
+            null,
+          );
+        });
+        const dispute = await retailDisputes.draft(buyer, disputeOrder.id, {
+          reason: 'wilted_or_poor_quality',
+          requestedRemedy: 'partial_refund',
+          requestedRefundVnd: '30000',
+          description: 'Tình huống minh họa: một số cành cúc bị dập khi nhận hàng.',
+        });
+        await images.replace(
+          'retail-dispute-buyer',
+          dispute.id,
+          [images.byId('review-crate-cuc')],
+          'private',
+        );
+        await retailDisputes.submit(buyer, dispute.id, dispute.version);
+      }
+    }
+  }
   await meta.save({ key, value: now.toISOString() });
 }

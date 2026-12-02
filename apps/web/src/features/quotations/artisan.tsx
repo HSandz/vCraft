@@ -15,6 +15,7 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { bidStatus, requestStages, type Bid, type RequestDetail, type RequestSummary } from './api';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
+import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-ly/yeu-cau-nhan-duoc';
 const invitationsPath = '/api/my/invitations';
@@ -150,11 +151,7 @@ function InvitationDetail({ id }: { id: string }) {
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết yêu cầu nhận được'}
-      actions={
-        <ActionLink to={route} quiet>
-          Danh sách yêu cầu
-        </ActionLink>
-      }
+      back={{ to: route, label: 'Danh sách yêu cầu' }}
     >
       <QueryContent query={query}>
         {(request) => <InvitationContent request={request} />}
@@ -278,22 +275,25 @@ function InvitationContent({ request }: { request: Received }) {
             ) : (
               <BidForm request={request} />
             )}
-            {bid?.status === 'submitted' && (
-              <Command
-                endpoint={endpoint + '/withdraw'}
-                label="Rút chào giá"
-                danger
-                confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
-              />
-            )}
-            {!request.declined && (
-              <Command
-                endpoint={endpoint + '/decline'}
-                label="Từ chối tham gia"
-                reason="optional"
-                confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
-              />
-            )}
+            <ActionMenu>
+              {bid?.status === 'submitted' && (
+                <Command
+                  endpoint={endpoint + '/withdraw'}
+                  label="Rút chào giá"
+                  danger
+                  confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
+                />
+              )}
+              {!request.declined && (
+                <Command
+                  endpoint={endpoint + '/decline'}
+                  label="Từ chối tham gia"
+                  danger
+                  reason="optional"
+                  confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
+                />
+              )}
+            </ActionMenu>
           </>
         )}
         {request.orderId && bid?.status === 'chosen' && (

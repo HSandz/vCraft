@@ -4,13 +4,13 @@
 
 Ngày 21/11/2026: backend NestJS/PostgreSQL và giao diện theo vai trò đã triển khai trên API thật qua vòng 6 đến vòng 9 ([kết quả vòng 9](#ket-qua-vong-9)); build/unit/integration/E2E local đã chạy. Trạng thái coverage cùng các giới hạn còn lại ở [coverage](coverage.md) và [docs tính năng](features/README.md).
 
-| Công cụ | Phiên bản / điều kiện |
-| --- | --- |
-| Node.js | 26.13.1 LTS, ghim trong [.nvmrc](../.nvmrc) và [.node-version](../.node-version) |
-| npm | 11.20.0 kèm Node trên; npm workspaces, một [lockfile](../package-lock.json) |
-| Docker + Compose | Docker daemon hoạt động; đã chạy trên Docker 29.7.2, Compose 5.4.0 |
-| PostgreSQL | 18.7, image dòng 18 ghim digest trong [compose.yaml](../compose.yaml) |
-| Python | 3.10+ cho kiểm tra repo; CI dùng 3.12 |
+| Công cụ          | Phiên bản / điều kiện                                                            |
+| ---------------- | -------------------------------------------------------------------------------- |
+| Node.js          | 26.13.1 LTS, ghim trong [.nvmrc](../.nvmrc) và [.node-version](../.node-version) |
+| npm              | 11.20.0 kèm Node trên; npm workspaces, một [lockfile](../package-lock.json)      |
+| Docker + Compose | Docker daemon hoạt động; đã chạy trên Docker 29.7.2, Compose 5.4.0               |
+| PostgreSQL       | 18.7, image dòng 18 ghim digest trong [compose.yaml](../compose.yaml)            |
+| Python           | 3.10+ cho kiểm tra repo; CI dùng 3.12                                            |
 
 ### Chạy trên máy hiện tại
 
@@ -44,14 +44,14 @@ npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh r
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata` ; footer frontend hiển thị “Dữ liệu demo” từ `/api/health/meta`. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **175 ảnh minh họa AI Sunburst** (156 ảnh seed, 19 ảnh nhận diện/tĩnh vật), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, còn tiêu đề Workspace có nhãn “Dữ liệu minh họa”. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **175 ảnh minh họa AI Sunburst** (156 ảnh seed, 19 ảnh nhận diện/tĩnh vật), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
-| Vai trò | Tài khoản (đuôi `@demo.vbloom.example`) |
-| --- | --- |
-| Khách mua | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi` |
-| Nhà vườn Hoạt động | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
-| Nhà vườn Hoạt động bổ sung | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong` |
-| Nhà vườn Chờ duyệt / Bị từ chối / Tạm khóa | `vuonhoamoi`, `hoavuonpho`, `vuonhongxua` |
+| Vai trò                                    | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                               |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Khách mua                                  | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi`                                                                             |
+| Nhà vườn Hoạt động                         | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
+| Nhà vườn Hoạt động bổ sung                 | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong`                                                     |
+| Nhà vườn Chờ duyệt / Bị từ chối / Tạm khóa | `vuonhoamoi`, `hoavuonpho`, `vuonhongxua`                                                                                             |
 
 Nạp mới gồm **344 sản phẩm**, đủ 11 phân loại và bốn dạng (cắt cành, chậu, cây giống, bó hoa); 14 nhà vườn hoạt động và ba hồ sơ chờ duyệt/từ chối/tạm khóa; năm khách mua; **27 tin** gồm 26 tin đã đăng ở hai phạm vi và một nháp. Ngày tạo sản phẩm demo được rải giữa các hộ để danh sách hoa mới không dồn vào hộ nạp cuối; đây là mốc giả lập, không phải lịch kinh doanh thật. Bộ mở rộng thêm 12 yêu cầu qua đủ sáu trạng thái; các yêu cầu, phương án nhiều hộ, đơn trễ hạn/giao thiếu cũ được giữ. Trạng thái báo giá/đơn được tạo bằng lệnh service thật, không chèn trạng thái đích.
 
@@ -78,7 +78,6 @@ npm run db:seed -- --enrich-demo
 
 Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm 59 ảnh giống hoa, 33 ảnh dạng sản phẩm, 11 vườn, 18 công đoạn và bảy cảnh sinh hoạt. Model là `cx/gpt-image-2.6-sunburst`, yêu cầu và kích thước thực ghi ở [manifest](../apps/api/seed-assets/generated/manifest.json). Script chỉ thu nhỏ, không kéo lớn; giữ PNG gốc tại `/tmp/vbloom-sunburst-originals`, lưu JPEG tối đa 1.600 px trong repo, API sinh thumb/large WebP theo quy ước hiện có. Manifest giữ prompt/model/ngày/pixel/hash, không giữ khóa dịch vụ. [Giấy phép](../apps/api/seed-assets/generated/LICENSE.txt) dành các quyền nhóm có thể cấp theo CC0 1.0, không thay giấy phép Wikimedia.
 
-
 ### Dựng lại sau khi clone
 
 Cài Node 26.13.1 (công cụ quản lý Node có thể đọc `.nvmrc`), Docker có Compose và Python (3.10+, CI dùng 3.12); kiểm tra `node --version`, `npm --version`, `docker version`, `docker compose version`. Với bộ test Python cho ảnh minh họa (`scripts/tests/test_demo_images.py`), cài thêm Pillow theo [scripts/requirements-dev.txt](../scripts/requirements-dev.txt) (`python -m pip install -r scripts/requirements-dev.txt`); riêng `scripts/check_repository.py` chỉ dùng thư viện chuẩn. Sau đó:
@@ -97,20 +96,20 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 
 [.env.example](../.env.example) chỉ chứa thông tin giả cho local. `.env` thật nằm ngoài Git, không đưa token hay dữ liệu cá nhân vào đây. Biến mới cho nghiệp vụ: tài khoản BQL, địa chỉ gốc công khai dùng ghép địa chỉ QR, thư mục ảnh.
 
-| Biến | Vai trò |
-| --- | --- |
-| `NODE_ENV` | `development`, `test` hoặc `production` |
-| `HOST`, `PORT` | Địa chỉ API; mặc định chỉ nghe `127.0.0.1:3000` |
-| `WEB_PORT` | Cổng Vite, mặc định 5173; proxy `/api` tới `PORT` |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT` | Container phát triển, cổng mặc định 5433 |
-| `POSTGRES_TEST_PORT` | Container kiểm thử (integration) riêng, cổng mặc định 5434 |
-| `POSTGRES_E2E_PORT` | Container E2E riêng, cổng mặc định 5435 |
-| `DATABASE_URL` | Kết nối ứng dụng và CLI migration tới CSDL phát triển |
-| `TEST_DATABASE_URL` | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu và xác minh email; bỏ trống `SMTP_HOST` thì không gửi thư. Xem [cấu hình email](#cau-hinh-email) |
-| `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT` | Cổng SMTP (mặc định 1025) và giao diện/API (8025) của Mailpit trong Compose |
-| `TRUST_PROXY_HOPS` | Số lớp proxy tin cậy phía trước API, để giới hạn tần suất theo IP lấy đúng địa chỉ khách; mặc định 0 |
-| `E2E_DATABASE_URL` | CSDL riêng của E2E (Playwright); tùy chọn, mặc định `…@127.0.0.1:5435/vcraft_e2e`. Bắt buộc là máy cục bộ, tên kết thúc `_e2e`, khác `DATABASE_URL` và `TEST_DATABASE_URL` |
+| Biến                                                                               | Vai trò                                                                                                                                                                    |
+| ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`                                                                         | `development`, `test` hoặc `production`                                                                                                                                    |
+| `HOST`, `PORT`                                                                     | Địa chỉ API; mặc định chỉ nghe `127.0.0.1:3000`                                                                                                                            |
+| `WEB_PORT`                                                                         | Cổng Vite, mặc định 5173; proxy `/api` tới `PORT`                                                                                                                          |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `POSTGRES_PORT`               | Container phát triển, cổng mặc định 5433                                                                                                                                   |
+| `POSTGRES_TEST_PORT`                                                               | Container kiểm thử (integration) riêng, cổng mặc định 5434                                                                                                                 |
+| `POSTGRES_E2E_PORT`                                                                | Container E2E riêng, cổng mặc định 5435                                                                                                                                    |
+| `DATABASE_URL`                                                                     | Kết nối ứng dụng và CLI migration tới CSDL phát triển                                                                                                                      |
+| `TEST_DATABASE_URL`                                                                | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển                                                                                           |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu và xác minh email; bỏ trống `SMTP_HOST` thì không gửi thư. Xem [cấu hình email](#cau-hinh-email)                                                  |
+| `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT`                                           | Cổng SMTP (mặc định 1025) và giao diện/API (8025) của Mailpit trong Compose                                                                                                |
+| `TRUST_PROXY_HOPS`                                                                 | Số lớp proxy tin cậy phía trước API, để giới hạn tần suất theo IP lấy đúng địa chỉ khách; mặc định 0                                                                       |
+| `E2E_DATABASE_URL`                                                                 | CSDL riêng của E2E (Playwright); tùy chọn, mặc định `…@127.0.0.1:5435/vcraft_e2e`. Bắt buộc là máy cục bộ, tên kết thúc `_e2e`, khác `DATABASE_URL` và `TEST_DATABASE_URL` |
 
 Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Hai container kiểm thử (`db-test` cho integration, `db-e2e` cho E2E) dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
 
@@ -179,16 +178,16 @@ npm audit
 
 Trên Linux mới chưa có thư viện hệ thống của Chromium, dùng `npx playwright install --with-deps chromium` (có thể cần quyền cài gói hệ thống) thay cho lệnh tải browser trên. Máy hiện tại đã cài Chromium dùng cho kiểm thử.
 
-| Lệnh | Nội dung |
-| --- | --- |
-| `npm run lint` / `npm run format:check` | ESLint và Prettier; `npm run format` định dạng code/cấu hình ứng dụng |
-| `npm run typecheck` | Kiểu TypeScript của hai workspace |
-| `npm test` | Vitest: quy tắc thuần của từng module, cấu hình, lỗi HTTP/DTO, lớp fetch, chuyển đổi dữ liệu nhập, argon2id, sharp và QR |
-| `npm run test:integration` | Biên dịch API rồi gọi HTTP trên PostgreSQL kiểm thử thật: quyền, kiểm duyệt, ảnh, truy xuất, báo giá/đơn/đồng thời, bản đồ, tin, migration |
-| `npm run db:seed`, `npm run db:seed:demo` | Tài khoản BQL, phân loại, dữ liệu demo (xem [mục demo](#dữ-liệu-demo-và-cách-trình-diễn)) |
-| `npm run build` | Biên dịch TypeScript API và tạo bản production web |
-| `npm run check` | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại |
-| `npm run test:e2e` | Build, chuẩn bị CSDL E2E riêng (migrate + seed demo từ đầu), rồi tự chạy API production trên cổng 3100. Cần `npm run db:up` (có `db-e2e`). Kiểm KB-01…KB-07, hộp xác nhận thao tác không hoàn tác, ô tiền, tiến trình yêu cầu, NT-ADM-02-5, đích đăng nhập, header, quyền/lỗi, upload và ảnh duyệt; vòng 7 thêm [tec-03.spec.ts](../tests/e2e/tec-03.spec.ts) (nhập liệu, bản đồ chọn vị trí, gợi ý, quy đổi, Việc cần làm) ở 390 và 1.440 px |
+| Lệnh                                      | Nội dung                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run lint` / `npm run format:check`   | ESLint và Prettier; `npm run format` định dạng code/cấu hình ứng dụng                                                                                                                                                                                                                                                                                                                                                                         |
+| `npm run typecheck`                       | Kiểu TypeScript của hai workspace                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `npm test`                                | Vitest: quy tắc thuần của từng module, cấu hình, lỗi HTTP/DTO, lớp fetch, chuyển đổi dữ liệu nhập, argon2id, sharp và QR                                                                                                                                                                                                                                                                                                                      |
+| `npm run test:integration`                | Biên dịch API rồi gọi HTTP trên PostgreSQL kiểm thử thật: quyền, kiểm duyệt, ảnh, truy xuất, báo giá/đơn/đồng thời, bản đồ, tin, migration                                                                                                                                                                                                                                                                                                    |
+| `npm run db:seed`, `npm run db:seed:demo` | Tài khoản BQL, phân loại, dữ liệu demo (xem [mục demo](#dữ-liệu-demo-và-cách-trình-diễn))                                                                                                                                                                                                                                                                                                                                                     |
+| `npm run build`                           | Biên dịch TypeScript API và tạo bản production web                                                                                                                                                                                                                                                                                                                                                                                            |
+| `npm run check`                           | Lint, định dạng, kiểu, unit, tích hợp và build; dừng khi bước nào thất bại                                                                                                                                                                                                                                                                                                                                                                    |
+| `npm run test:e2e`                        | Build, chuẩn bị CSDL E2E riêng (migrate + seed demo từ đầu), rồi tự chạy API production trên cổng 3100. Cần `npm run db:up` (có `db-e2e`). Kiểm KB-01…KB-07, hộp xác nhận thao tác không hoàn tác, ô tiền, tiến trình yêu cầu, NT-ADM-02-5, đích đăng nhập, header, quyền/lỗi, upload và ảnh duyệt; vòng 7 thêm [tec-03.spec.ts](../tests/e2e/tec-03.spec.ts) (nhập liệu, bản đồ chọn vị trí, gợi ý, quy đổi, Việc cần làm) ở 390 và 1.440 px |
 
 **E2E ghi dữ liệu thật nhưng chỉ vào CSDL riêng.** Các ca E2E tạo yêu cầu, chào giá, đơn, tin, lô đã công bố, tài khoản và hàng trăm thông báo qua API thật. Vì vậy [playwright.config.ts](../playwright.config.ts) không dùng `.env` của môi trường phát triển mà trỏ API tới `E2E_DATABASE_URL` (container `db-e2e`, dữ liệu tạm) và thư mục ảnh riêng `.e2e/uploads/` (ngoài Git). Trước khi khởi động API, [e2e-prepare.mjs](../scripts/e2e-prepare.mjs) chạy migration rồi `db:seed --demo --force` trên CSDL đó, nên mỗi lần chạy bắt đầu từ cùng bộ demo (mất khoảng 50 giây). [e2e-database.mjs](../scripts/e2e-database.mjs) từ chối chạy nếu máy chủ không phải `127.0.0.1`/`localhost`/`::1`, tên CSDL không kết thúc `_e2e`, hoặc URL trùng `DATABASE_URL`/`TEST_DATABASE_URL`; nó cũng bỏ qua `MEDIA_S3_BUCKET` của `.env` để không ghi lên kho ảnh ngoài. Kiểm thử tích hợp có CSDL `_test` riêng, đảo migration trong `environment.test.mjs` và dựng dữ liệu bằng API; không chạy nhiều phiên integration cùng CSDL, và E2E không dùng CSDL đó. Không dùng tài khoản production cho kiểm thử. Xem [tests/README.md](../tests/README.md).
 
@@ -258,17 +257,17 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 - **Bản đồ (MAP-01).** Chromium headless mở https://vbloom.shop/ban-do: 16 yêu cầu tile OSM đều HTTP 200 (Referer `https://vbloom.shop/`), 16/16 `<img>` tile giải mã được, 14 ghim nhà vườn, không thông điệp CSP hay `Refused to…`, không yêu cầu thất bại. Nên không có lỗi cần sửa ở `img-src`, URL tile hay chính sách referrer: CSP cho phép `https://tile.openstreetmap.org` và lớp tile đặt `referrerPolicy: 'strict-origin-when-cross-origin'` riêng dù trang là `no-referrer`. Ảnh: `/tmp/vbloom-round9/prod-map-1440.png`.
 - **Header HTTPS (SEC-01)** từ `curl -D -` tới `/ban-do` và `/api/health` (cùng bộ header; chạy qua Cloudflare, HTTP/2):
 
-| Header | Giá trị |
-| --- | --- |
-| `strict-transport-security` | `max-age=31536000; includeSubDomains` |
-| `content-security-policy` | `default-src 'self'; base-uri 'self'; font-src 'self' https: data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https: 'unsafe-inline'; upgrade-insecure-requests` |
-| `x-content-type-options` | `nosniff` |
-| `x-frame-options` | `SAMEORIGIN` |
-| `referrer-policy` | `no-referrer` |
-| `cross-origin-opener-policy` / `cross-origin-resource-policy` | `same-origin` / `same-origin` |
-| `origin-agent-cluster` | `?1` |
-| `x-dns-prefetch-control`, `x-download-options`, `x-permitted-cross-domain-policies`, `x-xss-protection` | `off`, `noopen`, `none`, `0` |
-| `cache-control` (HTML) | `no-cache` |
+| Header                                                                                                  | Giá trị                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `strict-transport-security`                                                                             | `max-age=31536000; includeSubDomains`                                                                                                                                                                                                                                                                        |
+| `content-security-policy`                                                                               | `default-src 'self'; base-uri 'self'; font-src 'self' https: data:; form-action 'self'; frame-ancestors 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; object-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self' https: 'unsafe-inline'; upgrade-insecure-requests` |
+| `x-content-type-options`                                                                                | `nosniff`                                                                                                                                                                                                                                                                                                    |
+| `x-frame-options`                                                                                       | `SAMEORIGIN`                                                                                                                                                                                                                                                                                                 |
+| `referrer-policy`                                                                                       | `no-referrer`                                                                                                                                                                                                                                                                                                |
+| `cross-origin-opener-policy` / `cross-origin-resource-policy`                                           | `same-origin` / `same-origin`                                                                                                                                                                                                                                                                                |
+| `origin-agent-cluster`                                                                                  | `?1`                                                                                                                                                                                                                                                                                                         |
+| `x-dns-prefetch-control`, `x-download-options`, `x-permitted-cross-domain-policies`, `x-xss-protection` | `off`, `noopen`, `none`, `0`                                                                                                                                                                                                                                                                                 |
+| `cache-control` (HTML)                                                                                  | `no-cache`                                                                                                                                                                                                                                                                                                   |
 
 ### SRS sau vòng 9
 
@@ -324,7 +323,6 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 - **Kiểm tra cấu trúc repo:** `python scripts/check_repository.py` đạt.
 - **Giới hạn:** chưa chạy lại toàn bộ `npm run test:e2e` sau một sửa đổi bộ chọn ở `round10.spec.ts`; thiết bị di động thật, Firefox, Safari và triển khai production không nằm trong lượt chạy local này.
 
-
 ## Quy trình một tác vụ
 
 1. Chọn phạm vi và mã yêu cầu từ [requirements](requirements.md), đọc mục tương ứng của [SRS](srs.md) và docs tính năng.
@@ -371,15 +369,15 @@ Kiểm thử công cụ dùng repo tạm để kiểm tra cả trường hợp �
 
 Backend đã có; thứ tự frontend hiện tại được chốt theo nơi thương hiệu xuất hiện trước. Không coi endpoint có kiểm thử là màn hình đã hoàn thành.
 
-| Thứ tự | Lát cắt | Phạm vi | Bằng chứng/mốc |
-| --- | --- | --- | --- |
-| 0 | Quyết định vòng 6 | Chốt TK-36…TK-39 trong kiến trúc | Đã ghi trước khi triển khai |
-| 1 | Phần A | P-1…P-7, sau đó lịch mùa TK-39 | Đã triển khai; unit/integration, E2E và ảnh duyệt |
-| 2 | Đăng nhập và không gian | Header, đích theo vai trò, khung chung, tổng quan, thông báo, `/tai-khoan`, sai vai trò | Đã triển khai; E2E đích/header ở mobile và desktop |
-| 3 | Khách mua | Yêu cầu, chào giá/phương án, đơn và nhận hàng | Đã triển khai; KB-03/04 |
-| 4 | Nhà vườn | Hồ sơ/vị trí, sản phẩm, lô/nhật ký/tem, chào giá, phần việc | Đã triển khai; KB-02/04/05, gồm kiểm màn hình điện thoại |
-| 5 | BQL | Duyệt hộ, tài khoản, phân loại, điều phối/đơn/lô/tin | Đã triển khai; KB-03/05/06/07 |
-| 6 | Rà cuối | Screenshots, 320 px overflow, Lighthouse, docs/coverage, full suite | Đã rà; gate heuristic còn mở và được ghi ở [vòng 6](frontend-workspaces.md#9-kết-quả-vòng-6) |
+| Thứ tự | Lát cắt                 | Phạm vi                                                                                 | Bằng chứng/mốc                                                                               |
+| ------ | ----------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 0      | Quyết định vòng 6       | Chốt TK-36…TK-39 trong kiến trúc                                                        | Đã ghi trước khi triển khai                                                                  |
+| 1      | Phần A                  | P-1…P-7, sau đó lịch mùa TK-39                                                          | Đã triển khai; unit/integration, E2E và ảnh duyệt                                            |
+| 2      | Đăng nhập và không gian | Header, đích theo vai trò, khung chung, tổng quan, thông báo, `/tai-khoan`, sai vai trò | Đã triển khai; E2E đích/header ở mobile và desktop                                           |
+| 3      | Khách mua               | Yêu cầu, chào giá/phương án, đơn và nhận hàng                                           | Đã triển khai; KB-03/04                                                                      |
+| 4      | Nhà vườn                | Hồ sơ/vị trí, sản phẩm, lô/nhật ký/tem, chào giá, phần việc                             | Đã triển khai; KB-02/04/05, gồm kiểm màn hình điện thoại                                     |
+| 5      | BQL                     | Duyệt hộ, tài khoản, phân loại, điều phối/đơn/lô/tin                                    | Đã triển khai; KB-03/05/06/07                                                                |
+| 6      | Rà cuối                 | Screenshots, 320 px overflow, Lighthouse, docs/coverage, full suite                     | Đã rà; gate heuristic còn mở và được ghi ở [vòng 6](frontend-workspaces.md#9-kết-quả-vòng-6) |
 
 ## Phạm vi tiếp tục
 
@@ -479,23 +477,23 @@ Lượt kiểm tra Phase 0 trên CSDL cục bộ đã qua 106 ca unit và 150 ca
 
 Chạy migration trước khi nạp demo. Đặt `PAYMENT_SANDBOX=true` cho máy phát triển để mô phỏng VietQR, VNPay và MoMo. Sinh `TWO_FACTOR_KEY` bằng `openssl rand -base64 32` và giữ trong cấu hình riêng của môi trường. Khóa này dùng để đọc TOTP và PIN đang hoạt động. Playwright tự dùng khóa riêng trên máy chủ và CSDL E2E. SMTP cục bộ dùng Mailpit cho mã email 2FA.
 
-| Cấu hình | Mục đích |
-| --- | --- |
-| `WHOLESALE_DEPOSIT_PERCENT` | Mặc định 30. Đặt 100 để áp dụng trả toàn bộ cho đơn mới. |
-| `VIETQR_BANK_BIN`, `VIETQR_BANK_ACCOUNT`, `VIETQR_WEBHOOK_SECRET` | Tài khoản thụ hưởng và khóa HMAC của nguồn đối soát. |
-| `VNPAY_CHECKOUT_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET` | Cổng merchant VNPay. Đăng ký IPN tại `/api/payments/ipn/vnpay`. |
-| `MOMO_CHECKOUT_URL`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | API tạo phiên MoMo và khóa kiểm tra IPN. |
-| `VNPAY_WEBHOOK_SECRET`, `MOMO_WEBHOOK_SECRET` | Khóa riêng nếu dùng nguồn đối soát chuẩn hóa thay IPN gốc. |
+| Cấu hình                                                                       | Mục đích                                                        |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `WHOLESALE_DEPOSIT_PERCENT`                                                    | Mặc định 30. Đặt 100 để áp dụng trả toàn bộ cho đơn mới.        |
+| `VIETQR_BANK_BIN`, `VIETQR_BANK_ACCOUNT`, `VIETQR_WEBHOOK_SECRET`              | Tài khoản thụ hưởng và khóa HMAC của nguồn đối soát.            |
+| `VNPAY_CHECKOUT_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`                    | Cổng merchant VNPay. Đăng ký IPN tại `/api/payments/ipn/vnpay`. |
+| `MOMO_CHECKOUT_URL`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | API tạo phiên MoMo và khóa kiểm tra IPN.                        |
+| `VNPAY_WEBHOOK_SECRET`, `MOMO_WEBHOOK_SECRET`                                  | Khóa riêng nếu dùng nguồn đối soát chuẩn hóa thay IPN gốc.      |
 
 `npm run db:seed:demo` tạo các đơn minh họa chờ cọc, đang sản xuất, đã giao, đã quyết toán và đang khiếu nại. Tên bắt đầu bằng **Minh họa ·**. Trong CSDL demo có bảng kê xe lạnh, ảnh bàn giao riêng tư, ví, yêu cầu rút đang chờ và chứng từ tải được.
 
-| Vai trò demo | Email |
-| --- | --- |
-| Kiểm duyệt | `moderator@demo.vbloom.example` |
-| Điều phối | `coordinator@demo.vbloom.example` |
-| Tài chính | `finance-admin@demo.vbloom.example` |
-| Quản trị hệ thống | `super-admin@demo.vbloom.example` |
-| Người giao | `shipper@demo.vbloom.example` |
+| Vai trò demo      | Email                               |
+| ----------------- | ----------------------------------- |
+| Kiểm duyệt        | `moderator@demo.vbloom.example`     |
+| Điều phối         | `coordinator@demo.vbloom.example`   |
+| Tài chính         | `finance-admin@demo.vbloom.example` |
+| Quản trị hệ thống | `super-admin@demo.vbloom.example`   |
+| Người giao        | `shipper@demo.vbloom.example`       |
 
 Mật khẩu mặc định trên máy cục bộ là `Demo12345`. Bản demo trực tuyến dùng `DEMO_SEED_PASSWORD` theo quy định seed ở trên. Tài chính và quản trị hệ thống thiết lập TOTP bằng mật khẩu demo tại **Tài khoản** trước khi thử duyệt chi. Khách mua số 1 có đơn chờ cọc, đang kiểm nhận, đã hoàn tất và có khiếu nại. Khách mua số 2 có đơn xe lạnh liên kết ba nhà vườn.
 
@@ -525,9 +523,9 @@ Các ca đảo migration và kiểm tra thu hẹp cột định giá dựng CSDL
 2. Sinh lại tài liệu OpenAPI 3.1.0 bất kỳ lúc nào qua `npm run openapi:generate` (xuất ra `docs/openapi.json`).
 3. Biến môi trường tùy chọn mới (xem `.env.example`):
 
-| Cấu hình | Mục đích |
-| --- | --- |
-| `METRICS_TOKEN` | Bearer token cho Prometheus khi thu thập `/api/metrics` không dùng cookie admin. |
+| Cấu hình                                 | Mục đích                                                                                           |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `METRICS_TOKEN`                          | Bearer token cho Prometheus khi thu thập `/api/metrics` không dùng cookie admin.                   |
 | `ZALO_WEBHOOK_URL`, `ZALO_WEBHOOK_TOKEN` | Endpoint HTTPS và khóa xác thực cho kênh gửi thông báo Zalo/SMS (để trống để chạy sandbox cục bộ). |
 
 4. Dữ liệu demo (`npm run db:seed:demo`): [commercial-phase4.ts](../apps/api/src/database/seed/commercial-phase4.ts) nạp 4 trải nghiệm tham quan (tái sử dụng ảnh Sunburst đã duyệt), lịch suất mở, 1 vé `confirmed`, 1 vé `completed` kèm đánh giá `"Tham quan vườn"` và bảng giá sỉ tuần hiện tại với `vbloom_escrow_balance_mismatch == 0`.
@@ -539,3 +537,23 @@ Các ca đảo migration và kiểm tra thu hẹp cột định giá dựng CSDL
      - `npm run test:integration`: đạt `23` file / `174` PostgreSQL integration tests qua (0 thất bại; gồm đảo migration về 0 và chạy lại trong `environment.test.mjs`, cùng `5` ca toàn trình & hồi quy tại [commercial-phase4.test.mjs](../tests/integration/commercial-phase4.test.mjs)).
      - `npm run test:e2e`: đạt `264` Playwright E2E tests qua (`48` ca bỏ qua theo cấu hình project/viewport), `0` thất bại, gồm `phase4-360` và `phase4-1280` tại [commercial-phase4.spec.ts](../tests/e2e/commercial-phase4.spec.ts) kiểm ví tham quan và các khối vận hành `FR-ANA-02`.
      - `python3 scripts/check_repository.py`: đạt.
+
+### Bổ sung UI workspace Phase 4 (29/11/2026)
+
+- `npm test`: 139 unit tests qua. Ba bộ integration thương mại Phase 2–4: 19 tests qua trên PostgreSQL. Typecheck, lint, format, build và `python scripts/check_repository.py` đều đạt.
+- [commercial-phase4.spec.ts](../tests/e2e/commercial-phase4.spec.ts): 4/4 E2E qua ở 360 và 1.280 px, gồm biểu đồ ít dữ liệu và thống kê toàn sàn. [commercial-phase2.spec.ts](../tests/e2e/commercial-phase2.spec.ts) — luồng run sheet/PoD và phần xác nhận đơn — qua khi chạy riêng ở mỗi viewport. Chạy hai viewport Phase 2 song song trong cùng lần Playwright gây tranh chấp đơn demo dùng chung và timeout; không tính lần chạy gộp đó là đạt.
+- `npm run ui:report` chụp 98 màn hình. Sau lần chụp đầy đủ, `farm-analytics`, `fin-analytics`, `sa-analytics` và `shipper-board` được chụp lại ở cả máy tính/điện thoại. Không có lỗi console/trang, request thất bại, ảnh hỏng hoặc tràn ngang ở các màn đã rà. Toàn bộ Playwright suite chưa chạy lại trong phần bổ sung này; kết quả suite trước đó ở mục Phase 3 là 260 qua, 48 bỏ qua, 7 lỗi.
+
+### Báo cáo rà soát giao diện toàn trang (`npm run ui:report`)
+
+```bash
+npm run ui:report
+npm run ui:report -- --only buyer --no-build --no-seed
+```
+
+- [capture-ui-report.mjs](../scripts/capture-ui-report.mjs) build bản production, nạp lại dữ liệu demo đầy đủ trên CSDL E2E cô lập (`vcraft_e2e`, không đụng CSDL phát triển), chạy máy chủ tạm trên cổng `3105` và chụp toàn bộ route công khai, xác thực và từng vai trò (`buyer`, `artisan`, `artisan_staff`, `shipper`, `moderator`, `coordinator`, `finance_admin`, `super_admin`) ở cả `1440×900` và `390×844`. Seed hiện có dữ liệu bán lẻ và khiếu nại cho vườn cúc Ông Lâm; `artisan_alt` vẫn dùng cho một số trang chi tiết minh họa cần đơn thuộc vườn khác.
+- Trước khi chụp, script cuộn hết trang, ghim mỗi ảnh vào nguồn đã tải (tránh Chromium chọn lại `srcset`/`sizes="auto"` khi chụp toàn trang và để ô xám) và giải mã ảnh; Chromium chạy tiếng Việt (`--lang=vi-VN`, locale `vi-VN`, múi giờ `Asia/Ho_Chi_Minh`) nên ô ngày và điều khiển gốc hiển thị như người dùng thật. Nhóm `artisan_alt` mượn vườn `hongbahanh` và `vuonlycothu` để có màn chi tiết đơn bán lẻ và khiếu nại vì vườn demo chính chưa có dữ liệu này. Dùng `--url http://127.0.0.1:<cổng>` để chụp trên máy chủ đang chạy sẵn (bỏ build, seed và khởi động). Mặc định chụp 5 màn song song (`--concurrency <n>`); toàn bộ lượt chạy kể cả build và seed mất khoảng 2–3 phút. Một màn lỗi không làm mất cả lượt: danh sách màn lỗi in ở cuối và lệnh thoát mã 1. Client API của script gửi `X-Forwarded-For` riêng như fixture E2E để chạy lại liên tiếp không chạm giới hạn 30 lần đăng nhập/15 phút/IP.
+- Kết quả rà soát và thứ tự sửa nằm ở [ui-ux-review.md](ui-ux-review.md).
+- Rà soát UI Phase 4 ngày 29/11/2026: báo cáo 98 màn hình tại `reports/ui-review/index.html`; trang giao hàng, thống kê nhà vườn và thống kê toàn sàn được chụp lại sau chỉnh sửa. Các màn này ở cả desktop/điện thoại không có lỗi console/trang, request thất bại, ảnh hỏng hoặc tràn ngang.
+- Ảnh chi tiết điều phối lấy yêu cầu từ hàng chờ `GET /api/admin/quotation-requests?coordination=1` để thấy bước **Lập phương án**. Có thể chụp riêng bằng `npm run ui:report -- --only coord-plan-detail`.
+- Kết quả xuất ra `reports/ui-review/index.html` và `reports/ui-review/manifest.json` (đã loại khỏi Git qua `.gitignore`), kèm chỉ số lỗi console/HTTP, tràn ngang, ảnh lỗi, vùng chạm nhỏ và nhãn nút trùng. Dùng `--only <tu-khoa>` để chụp cập nhật nhanh các trang vừa sửa và gộp lại vào báo cáo chung.

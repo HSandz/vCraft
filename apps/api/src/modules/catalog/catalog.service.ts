@@ -764,8 +764,31 @@ export class CatalogService {
       .skip((query.page - 1) * 20)
       .take(20)
       .getManyAndCount();
-    const items = await this.toListItems(rows);
-    return { total, items: items.map((item, i) => ({ ...item, status: rows[i]!.status })) };
+    if (!rows.length) return { total, items: [] };
+    const [items, variantStock] = await Promise.all([
+      this.toListItems(rows),
+      this.variants.query<{ productId: string; unit: string; quantity: string }[]>(
+        `SELECT "productId", unit, SUM("stockQty")::text AS quantity
+         FROM product_variants
+         WHERE "productId" = ANY($1) AND "isActive" = true
+         GROUP BY "productId", unit ORDER BY unit`,
+        [rows.map((row) => row.id)],
+      ),
+    ]);
+    const byProduct = new Map<string, { unit: string; quantity: string }[]>();
+    for (const { productId, unit, quantity } of variantStock) {
+      const stock = byProduct.get(productId) ?? [];
+      stock.push({ unit, quantity });
+      byProduct.set(productId, stock);
+    }
+    return {
+      total,
+      items: items.map((item, i) => ({
+        ...item,
+        status: rows[i]!.status,
+        stock: byProduct.get(item.id) ?? [],
+      })),
+    };
   }
 
   async getMine(user: AuthUser, id: string) {

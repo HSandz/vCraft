@@ -284,6 +284,38 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       availableBalanceVnd: '9200000',
       totalWithdrawnVnd: '500000',
     });
+    // Sổ số dư khả dụng: mới nhất trước, số dư sau từng dòng khớp ví, từ chối thì trả lại tiền.
+    const refused = await write(farm.client, '/api/my/wallet/payouts', { amountVnd: '200000' });
+    expect(
+      (
+        await write(finance.client, `/api/admin/payouts/${refused.body.id}/transition`, {
+          status: 'rejected',
+          reason: 'x'.repeat(501),
+        })
+      ).status,
+    ).toBe(422);
+    await write(finance.client, `/api/admin/payouts/${refused.body.id}/transition`, {
+      status: 'rejected',
+      reason: 'Sai tên chủ tài khoản.',
+    });
+    const book = (await farm.client.get('/api/my/wallet')).body;
+    expect(book.movements.map((m) => [m.kind, m.amountVnd, m.balanceVnd])).toEqual([
+      ['withdraw_rejected', '200000', '9200000'],
+      ['withdraw', '-200000', '9000000'],
+      ['withdraw', '-500000', '9200000'],
+      ['release', '9700000', '9700000'],
+    ]);
+    expect(book.movements[3]).toMatchObject({ orderId: sale.id, code: expect.any(String) });
+    expect(book.payouts.map((p) => p.rejectReason)).toEqual(['Sai tên chủ tài khoản.', null]);
+    const queue = (await finance.client.get('/api/admin/finance')).body.payouts;
+    expect(queue.find((p) => p.id === refused.body.id)).toMatchObject({
+      farmName: expect.any(String),
+      rejectReason: 'Sai tên chủ tài khoản.',
+    });
+    expect(book.bank).toEqual({ code: 'VCB', accountLast4: '0000', holder: 'MINH HOA' });
+    expect(JSON.stringify(book.bank)).not.toContain('0000000000');
+    const stranger = (await otherFarm.client.get('/api/my/wallet')).body;
+    expect(stranger).toMatchObject({ movements: [], bank: null });
   });
 
   it('lưu phản hồi chấp nhận khiếu nại và yêu cầu xác thực hai bước nếu chủ vườn đã bật', async () => {

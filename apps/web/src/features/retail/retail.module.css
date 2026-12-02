@@ -40,6 +40,41 @@
   max-inline-size: 100%;
   block-size: auto;
 }
-.add {
-  padding-block: 0.75rem;
+.buyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.buyRow > button {
+  flex: 1 1 12rem;
+}
+.quantity {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.deliveryFacts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: baseline;
+}
+
+.deliveryFacts dt {
+  color: var(--muted);
+}
+
+.deliveryFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.deliveryFacts a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
 }

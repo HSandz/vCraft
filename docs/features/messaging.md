@@ -14,7 +14,11 @@ Khi khách mở hội thoại từ yêu cầu báo giá, API kiểm tra khách s
 
 ## Frontend
 
-[Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính và các vùng xếp dọc trên điện thoại. Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt. Khi đính kèm thẻ, hộp thư chỉ đưa ra sản phẩm, lô hoặc chào giá thuộc nhà vườn và ngữ cảnh hiện tại. API chụp tiêu đề, liên kết cùng dữ liệu được phép xem.
+[Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính và các vùng xếp dọc trên điện thoại. Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt. Ảnh đính kèm dùng ô chọn ảnh chung (`FilePicker`); sau khi gửi, form được `reset()` để xóa tệp đã chọn. Khi đính kèm thẻ, hộp thư chỉ đưa ra sản phẩm, lô hoặc chào giá thuộc nhà vườn và ngữ cảnh hiện tại. API chụp tiêu đề, liên kết cùng dữ liệu được phép xem.
+
+### Đọc hội thoại trên điện thoại
+
+[Hội thoại](../../apps/web/src/features/messaging/pages.tsx) nhóm tin theo ngày tại Việt Nam. Tin do người đang xem gửi nằm bên phải và tin đến nằm bên trái. Trên điện thoại, dùng đường **Danh sách hội thoại** để quay lại. Ô soạn nằm sát đáy khung, có lựa chọn ảnh và thẻ sản phẩm. Khi gửi, API kiểm tra quyền trong hội thoại trước khi ghi tin và nhận ảnh. Trình duyệt cập nhật tin nhắn và danh sách chưa đọc qua tải lại và sự kiện máy chủ.
 
 ## Backend và dữ liệu
 

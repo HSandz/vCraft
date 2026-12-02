@@ -1222,6 +1222,17 @@ export class QuotationsService {
     });
     const manager = writeManager() ?? this.dataSource.manager;
     const bidIds = bids.map((bid) => bid.id);
+    // Điểm đánh giá công khai của nhà vườn, để khách so sánh chào giá; chưa có đánh giá thì để trống.
+    const ratings = await this.farmMetrics.forArtisans(
+      bids.map((bid) => bid.artisanId),
+      manager,
+    );
+    const rating = (artisanId: string) => {
+      const metrics = ratings.get(artisanId);
+      return metrics?.reviewCount
+        ? { average: metrics.averageRating, count: metrics.reviewCount }
+        : null;
+    };
     const [requestLines, bidLines, revisions] = await Promise.all([
       listRfqLines(manager, request.id),
       listBidLines(manager, bidIds),
@@ -1262,8 +1273,8 @@ export class QuotationsService {
         })),
       bids: bids
         .filter((b) => b.status !== 'withdrawn' || mode === 'admin')
-        .map((b) =>
-          this.bidView(
+        .map((b) => ({
+          ...this.bidView(
             b,
             request,
             cards.get(b.artisanId) ?? null,
@@ -1271,7 +1282,8 @@ export class QuotationsService {
             requestLines,
             revisions.find((revision) => revision.bidId === b.id),
           ),
-        ),
+          rating: rating(b.artisanId),
+        })),
       awaitingPlanId: awaiting?.id ?? null,
       planCount: plans.length,
       orderId: order?.id ?? null,

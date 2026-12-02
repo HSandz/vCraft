@@ -141,7 +141,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
     const intent = await payments.initiate(customer, orderId, provider);
     await payments.simulate(customer, intent.id);
   }
-  const awaiting = await create('Minh họa · Cúc pha lê chờ đặt cọc', buyer, [0]);
+  const awaiting = await create('Cúc pha lê chờ đặt cọc', buyer, [0]);
   const proof = await payments.initiate(buyer, awaiting.id, 'manual_bank');
   const receipt = await sharp(
     Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="480">
@@ -173,7 +173,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
     'Biên lai chuyển khoản minh họa',
   );
 
-  const cold = await create('Minh họa · Xe lạnh gom hoa ba nhà vườn', buyer2, [3, 1, 2]);
+  const cold = await create('Xe lạnh gom hoa ba nhà vườn', buyer2, [3, 1, 2]);
   await fund(buyer2, cold.id, 'momo');
   for (const part of cold.allocations) {
     const grower = farms[profiles.findIndex((profile) => profile.slug === part.artisan?.slug)]!;
@@ -190,9 +190,9 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
   );
 
   for (const [title, index, state] of [
-    ['Minh họa · Hoa hồng đang kiểm nhận', 1, 'delivered'],
-    ['Minh họa · Cúc giao đủ và đã quyết toán', 0, 'completed'],
-    ['Minh họa · Khiếu nại chất lượng hoa ly', 2, 'disputed'],
+    ['Hoa hồng đang kiểm nhận', 1, 'delivered'],
+    ['Cúc giao đủ và đã quyết toán', 0, 'completed'],
+    ['Khiếu nại chất lượng hoa cúc', 0, 'disputed'],
   ] as const) {
     const order = await create(title, buyer, [index]);
     const farm = farms[index]!;

@@ -234,7 +234,7 @@ test('phiên thật, quay lại URL ban đầu, từ chối sai vai trò và đ�
   // TK-36: đăng xuất nằm trong menu tài khoản, còn sai vai trò có đường về không gian riêng.
   await expect(page.getByRole('link', { name: 'Về không gian của tôi' })).toHaveAttribute(
     'href',
-    '/yeu-cau-bao-gia',
+    '/khach-hang',
   );
   const header = page.locator('#root > header');
   const mobileMenu = header.getByRole('button', { name: /^Menu/ });

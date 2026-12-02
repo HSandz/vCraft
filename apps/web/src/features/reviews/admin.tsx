@@ -1,10 +1,13 @@
 import { MODERATOR_ROLES } from '../auth/api';
-import { Photo, StatusPill } from '../../components/ui';
+import { StatusPill } from '../../components/ui';
+import { PhotoLightbox } from '../../components/photo-lightbox';
+import { ActionMenu } from '../workspace/action-menu';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import type { VerifiedReview } from './api';
@@ -21,9 +24,9 @@ export function AdminReviewsPage() {
 
 function ReviewModeration() {
   const { params, setParams, page } = useListParams();
-  const status = params.get('trang-thai') ?? '';
+  const status = params.get('trang-thai') ?? 'published';
   const filter = new URLSearchParams({ page: String(page) });
-  if (status) filter.set('status', status);
+  if (status && status !== 'tat-ca') filter.set('status', status);
   const query = useWorkspaceQuery<Page<VerifiedReview>>(`/api/admin/reviews?${filter}`);
 
   return (
@@ -31,23 +34,23 @@ function ReviewModeration() {
       <section className={styles.panel}>
         <h2>Danh sách đánh giá</h2>
         <ListFilters
-          initialStatus={status}
+          initialStatus={status === 'tat-ca' ? '' : status}
           statuses={reviewStates}
           chips={
-            status
+            status !== 'tat-ca'
               ? [
                   {
                     key: 'status',
                     label: reviewStates[status as keyof typeof reviewStates] ?? status,
-                    onRemove: () => setParams({}),
+                    onRemove: () => setParams({ 'trang-thai': 'tat-ca' }),
                   },
                 ]
               : []
           }
-          onClear={() => setParams({})}
+          onClear={() => setParams({ 'trang-thai': 'tat-ca' })}
           onFilter={(data, options) => {
             const next = new URLSearchParams();
-            if (data.get('status')) next.set('trang-thai', String(data.get('status')));
+            next.set('trang-thai', String(data.get('status') || 'tat-ca'));
             setParams(next, options);
           }}
         />
@@ -57,34 +60,63 @@ function ReviewModeration() {
           emptyTitle="Không có đánh giá"
         >
           {({ items }) => (
-            <ul className={styles.list}>
-              {items.map((review) => (
-                <li key={review.id}>
-                  <div>
-                    <strong>
-                      {review.artisan?.name ?? 'Nhà vườn'} · {review.buyerName} ·{' '}
-                      {review.overallRating}★
-                    </strong>{' '}
-                    <StatusPill status={review.status} label={reviewStates[review.status]} /> ·{' '}
-                    {date(review.createdAt)}
-                  </div>
-                  {review.contextLabel && <p>{review.contextLabel}</p>}
-                  {review.comment && <p>{review.comment}</p>}
-                  {review.photos.length > 0 && (
-                    <div className={styles.mediaGrid}>
-                      {review.photos.map((photo, idx) => (
-                        <Photo key={photo.id} media={photo} alt={`Ảnh đánh giá ${idx + 1}`} />
-                      ))}
+            <DataTable
+              label="Danh sách đánh giá"
+              rows={items}
+              rowKey={(item) => item.id}
+              columns={[
+                {
+                  key: 'farm',
+                  header: 'Nhà vườn',
+                  title: true,
+                  cell: (item) => item.artisan?.name ?? 'Nhà vườn',
+                },
+                { key: 'buyer', header: 'Khách mua', cell: (item) => item.buyerName },
+                {
+                  key: 'rating',
+                  header: 'Điểm',
+                  numeric: true,
+                  cell: (item) => `${item.overallRating}/5`,
+                },
+                {
+                  key: 'content',
+                  header: 'Nội dung',
+                  cell: (item) => (
+                    <div>
+                      {item.contextLabel && (
+                        <span className={styles.tableMeta}>{item.contextLabel}</span>
+                      )}
+                      {item.comment && <span>{item.comment}</span>}
+                      {item.photos.length > 0 && (
+                        <PhotoLightbox photos={item.photos} label="Ảnh đánh giá" />
+                      )}
+                      {item.moderationReason && (
+                        <span className={styles.tableMeta}>
+                          Lý do kiểm duyệt {item.moderationReason}
+                        </span>
+                      )}
                     </div>
-                  )}
-                  {review.moderationReason && (
-                    <p>
-                      <strong>Lý do kiểm duyệt gần nhất:</strong> {review.moderationReason}
-                    </p>
-                  )}
-                  {review.status === 'published' ? (
+                  ),
+                },
+                {
+                  key: 'created',
+                  header: 'Ngày gửi',
+                  numeric: true,
+                  cell: (item) => date(item.createdAt),
+                },
+                {
+                  key: 'status',
+                  header: 'Trạng thái',
+                  cell: (item) => (
+                    <StatusPill status={item.status} label={reviewStates[item.status]} />
+                  ),
+                },
+              ]}
+              rowActions={(item) => (
+                <ActionMenu compact context={`đánh giá của ${item.buyerName}`}>
+                  {item.status === 'published' ? (
                     <Command
-                      endpoint={`/api/admin/reviews/${review.id}/moderate`}
+                      endpoint={`/api/admin/reviews/${item.id}/moderate`}
                       body={{ status: 'hidden' }}
                       reason="required"
                       danger
@@ -93,16 +125,17 @@ function ReviewModeration() {
                     />
                   ) : (
                     <Command
-                      endpoint={`/api/admin/reviews/${review.id}/moderate`}
+                      endpoint={`/api/admin/reviews/${item.id}/moderate`}
                       body={{ status: 'published' }}
                       reason="required"
+                      dialogFields
                       label="Khôi phục đánh giá"
                       confirm="Đánh giá sẽ hiển thị lại công khai và tính vào điểm trung bình."
                     />
                   )}
-                </li>
-              ))}
-            </ul>
+                </ActionMenu>
+              )}
+            />
           )}
         </QueryContent>
         {query.data && (

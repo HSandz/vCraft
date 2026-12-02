@@ -1,0 +1,106 @@
+import type { Media } from '../../lib/types';
+
+export const providers = {
+  vietqr: 'VietQR',
+  vnpay: 'VNPay',
+  momo: 'MoMo',
+  manual_bank: 'Chuyển khoản kèm biên lai',
+} as const;
+export const milestones: Record<string, string> = {
+  deposit: 'Đặt cọc',
+  balance: 'Thanh toán phần còn lại',
+  full: 'Thanh toán toàn bộ',
+  top_up: 'Thanh toán bổ sung',
+  refund: 'Hoàn tiền',
+};
+export const documents: Record<string, string> = {
+  pro_forma: 'Hóa đơn chiếu lệ',
+  payment_receipt: 'Biên nhận thanh toán',
+  vat_request: 'Bản xuất hóa đơn GTGT',
+};
+export const ledgerEntries: Record<string, string> = {
+  hold: 'Nhận ký quỹ',
+  freeze: 'Đóng băng ký quỹ',
+  unfreeze: 'Gỡ đóng băng',
+  release_farm: 'Chuyển thu nhập vào ví',
+  commission: 'Phí nền tảng',
+  refund_buyer: 'Ghi nhận hoàn tiền',
+  adjustment: 'Điều chuyển ký quỹ',
+};
+export const payoutStates: Record<string, string> = {
+  requested: 'Chờ duyệt',
+  approved: 'Đã duyệt',
+  paid: 'Đã chuyển tiền',
+  rejected: 'Đã từ chối',
+};
+export const payoutTone: Record<string, string> = {
+  requested: 'pending',
+  approved: 'confirmed',
+  paid: 'completed',
+  rejected: 'rejected',
+};
+export const transactionStates: Record<string, string> = {
+  initiated: 'Chờ đối soát',
+  settled: 'Đã đối soát',
+  refund_pending: 'Chờ hoàn qua ngân hàng',
+};
+export const transactionTone = (status: string) => (status === 'settled' ? 'completed' : 'pending');
+
+export interface Transaction {
+  id: string;
+  amountVnd: string;
+  provider: keyof typeof providers;
+  type: string;
+  status: string;
+  paymentRef: string;
+  intentId: string | null;
+  expiresAt: string | null;
+  createdAt: string;
+}
+export interface Invoice {
+  id: string;
+  invoiceNumber: string;
+  type: string;
+  amountVnd: string;
+}
+export interface Payout {
+  id: string;
+  amountVnd: string;
+  status: string;
+  createdAt: string;
+  bankRefCode: string | null;
+  rejectReason: string | null;
+  bankSnapshot?: { bankCode: string; bankAccountNumber: string; bankAccountHolder: string };
+}
+/** Nơi một dòng tiền phát sinh; mọi mã đều trống với dòng rút tiền. */
+export interface MoneySource {
+  orderId: string | null;
+  retailOrderId: string | null;
+  tourBookingId?: string | null;
+}
+export interface WalletData {
+  wallet: { pendingEscrowVnd: string; availableBalanceVnd: string; totalWithdrawnVnd: string };
+  bank: { code: string; accountLast4: string; holder: string } | null;
+  payouts: Payout[];
+  /** Biến động số dư khả dụng, mới nhất trước; số tiền có dấu. */
+  movements: (MoneySource & {
+    id: string;
+    kind: 'release' | 'withdraw' | 'withdraw_rejected';
+    amountVnd: string;
+    balanceVnd: string;
+    createdAt: string;
+    code: string | null;
+  })[];
+  ledger: (MoneySource & {
+    id: string;
+    entryType: string;
+    amountVnd: string;
+    createdAt: string;
+  })[];
+}
+export interface FinanceData {
+  payments: Transaction[];
+  manual: (Transaction & { proof: Media | null })[];
+  payouts: (Payout & { farmName: string })[];
+  invoices: Invoice[];
+}

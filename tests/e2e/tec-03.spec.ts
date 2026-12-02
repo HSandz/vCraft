@@ -414,17 +414,19 @@ test.describe('A2, A3, A4, A5: xác nhận, nhãn giá, lý do hủy, hạn nh�
         await buyer.goto('/yeu-cau-bao-gia');
         await buyer.getByLabel('Tìm kiếm', { exact: true }).fill(request.title);
         await expect(buyer).toHaveURL(/tim=/);
-        return buyer.getByRole('listitem').filter({ hasText: request.title });
+        return buyer.getByRole('row').filter({ hasText: request.title });
       };
       // A5: còn nhận chào giá thì có hạn; có cả ngày cần giao.
       let row = await search();
-      await expect(row).toContainText('Cần giao');
-      await expect(row).toContainText('Hạn nhận chào giá');
+      await expect(row.locator('td[data-label="Cần giao"]')).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+      await expect(row.locator('td[data-label="Hạn chào giá"]')).toContainText(
+        /\d{2}\/\d{2}\/\d{4}/,
+      );
       const reason = 'Khách đổi kế hoạch sự kiện ' + unique();
       await api(buyer, 'POST', `/api/quotation-requests/${request.id}/cancel`, { reason });
       row = await search();
-      await expect(row).toContainText('Cần giao');
-      await expect(row).not.toContainText('Hạn nhận chào giá');
+      await expect(row.locator('td[data-label="Cần giao"]')).toContainText(/\d{2}\/\d{2}\/\d{4}/);
+      await expect(row.locator('td[data-label="Hạn chào giá"]')).toHaveText('—');
       await shot(buyer, 'a5-list-cancelled');
 
       for (const [page, url] of [
@@ -1031,7 +1033,7 @@ test.describe('B5: Đến lượt bạn', () => {
       const rowOf = async (title: string) => {
         await buyer.getByLabel('Tìm kiếm', { exact: true }).fill(title);
         await expect(buyer).toHaveURL(/tim=/);
-        const row = buyer.getByRole('listitem').filter({ hasText: title });
+        const row = buyer.getByRole('row').filter({ hasText: title });
         await expect(row).toHaveCount(1);
         return row;
       };

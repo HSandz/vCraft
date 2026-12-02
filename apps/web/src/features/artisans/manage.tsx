@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { Disclosure } from '../../components/disclosure';
 import { Button, Empty } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, normalizePhone } from '../../lib/format';
@@ -173,10 +174,9 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
                       {item.issuer} · {item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
                       {item.expired ? ' · Hết hạn' : ''}
                     </p>
-                    <details>
-                      <summary>Sửa chứng nhận {item.name}</summary>
+                    <Disclosure summary={<>Sửa chứng nhận {item.name}</>}>
                       <CertificateForm certificate={item} />
-                    </details>
+                    </Disclosure>
                     <MediaEditor
                       ownerType="certificate"
                       ownerId={item.id}
@@ -197,10 +197,9 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
             ) : (
               <Empty title="Chưa có chứng nhận">Thêm chứng nhận nếu vườn đã được cấp.</Empty>
             )}
-            <details>
-              <summary>Thêm chứng nhận</summary>
+            <Disclosure summary="Thêm chứng nhận">
               <CertificateForm />
-            </details>
+            </Disclosure>
           </section>
         </>
       )}
@@ -559,8 +558,7 @@ function StaffSection() {
           );
         }}
       </QueryContent>
-      <details>
-        <summary>Thêm tài khoản nhân viên</summary>
+      <Disclosure summary="Thêm tài khoản nhân viên">
         <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
           <div className={styles.grid}>
             <Control
@@ -598,7 +596,7 @@ function StaffSection() {
             {write.isPending ? 'Đang tạo…' : 'Tạo tài khoản nhân viên'}
           </Button>
         </form>
-      </details>
+      </Disclosure>
     </>
   );
 }

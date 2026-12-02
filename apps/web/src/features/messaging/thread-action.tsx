@@ -7,9 +7,12 @@ import { inboxRoles, openThread, type ThreadContext } from './api';
 export function ThreadAction({
   context,
   label = 'Nhắn tin với nhà vườn',
+  ariaLabel,
 }: {
   context: ThreadContext;
   label?: string;
+  /** Tên đầy đủ khi chữ trên nút được rút gọn (ví dụ trong bảng, mỗi dòng một nút). */
+  ariaLabel?: string;
 }) {
   const user = useSession().data?.user;
   const navigate = useNavigate();
@@ -36,6 +39,7 @@ export function ThreadAction({
         type="button"
         tone="secondary"
         disabled={open.isPending}
+        aria-label={ariaLabel}
         onClick={() => open.mutate()}
       >
         {open.isPending ? 'Đang mở hội thoại…' : label}

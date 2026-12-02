@@ -1,6 +1,7 @@
 import { DropForm } from '../logistics/pages';
 import { Link } from 'react-router';
 import { useRef, useState } from 'react';
+import { Disclosure } from '../../components/disclosure';
 import { Button, ConfirmDialog } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
@@ -46,21 +47,18 @@ function AllocationActions({ part, order }: { part: Allocation; order: OrderDeta
   if (part.status !== 'in_production') return null;
   return (
     <>
-      <details>
-        <summary>Cập nhật tiến độ</summary>
+      <Disclosure summary="Cập nhật tiến độ">
         <AllocationForm endpoint={endpoint} mode="progress" part={part} />
-      </details>
-      <details>
-        <summary>Liên kết lô hoa</summary>
+      </Disclosure>
+      <Disclosure summary="Liên kết lô hoa">
         <LinkLots part={part} />
-      </details>
+      </Disclosure>
       {order.commercial ? (
         <Command endpoint={endpoint + '/pack'} label="Hoàn tất đóng gói" />
       ) : (
-        <details>
-          <summary>Ghi nhận giao hàng</summary>
+        <Disclosure summary="Ghi nhận giao hàng">
           <AllocationForm endpoint={endpoint} mode="deliver" part={part} />
-        </details>
+        </Disclosure>
       )}
     </>
   );

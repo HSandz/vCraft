@@ -18,6 +18,14 @@ Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01�
 
 [Màn hình khiếu nại](../../apps/web/src/features/disputes/pages.tsx) dùng chung trạng thái theo quyền ở danh sách của khách, nhà vườn và BQL. Ảnh riêng tư được tải trước khi gửi bản nháp hoặc đối chứng. Trang đơn chỉ hiện thao tác khi phần hàng còn ở bước kiểm nhận. Tài chính thấy quyết định và thao tác quyết toán.
 
+### Danh sách khiếu nại theo phần hàng
+
+Danh sách dùng bảng có mã đơn, nhà vườn, vấn đề và trạng thái. Mã đơn mở hồ sơ theo vai trò hiện tại. Khi chưa có hồ sơ, trang chỉ dẫn tạo khiếu nại từ phần hàng cần kiểm nhận. Các hồ sơ và quyền xem tiếp tục đến từ API hiện có. [Giao diện khiếu nại](../../apps/web/src/features/disputes/pages.tsx).
+
+### Chi tiết khiếu nại đơn sỉ
+
+Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:id` và đếm ngược khi hồ sơ đang chờ nhà vườn phản hồi. Nút chính đưa khách mua đến phần gửi bản nháp, nhà vườn đến phần phản hồi, điều phối đến phần ra quyết định, hoặc tài chính đến phần quyết toán tùy vào bước của hồ sơ. Ảnh minh chứng mở trong khung xem ảnh, phần lịch sử đọc từ API và hiện trạng thái, thời điểm cùng lý do nếu có. Khi gửi biểu mẫu, máy chủ tiếp tục kiểm tra quyền và phiên bản hồ sơ trước khi lưu.
+
 ## Backend
 
 [DisputesService](../../apps/api/src/modules/disputes/disputes.service.ts) kiểm tra quyền theo người mua, nhà vườn sở hữu hoặc vai trò BQL. Các API ghi nhận `version` của hồ sơ và trả `409` cùng trạng thái mới khi xung đột.

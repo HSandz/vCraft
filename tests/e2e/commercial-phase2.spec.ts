@@ -171,7 +171,15 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       (row) => row.allocationId === assigned.id,
     )!;
     await courier.goto('/giao-hang');
-    const card = courier.getByRole('article').filter({ hasText: drop.farmName });
+    const card = courier.locator('li').filter({ hasText: drop.farmName });
+    await expect(card.getByRole('link', { name: 'Gọi người nhận' })).toHaveAttribute(
+      'href',
+      /^tel:/,
+    );
+    await expect(card.getByRole('link', { name: 'Mở bản đồ' })).toHaveAttribute(
+      'href',
+      /google\.com\/maps\/search/,
+    );
     await card.getByRole('button', { name: 'Nhận hàng và bắt đầu giao' }).click();
     await expect(card.getByLabel('Tên người nhận')).toBeVisible();
     const pin = (await call<Shipment[]>(buyer.request, `/api/orders/${cold.id}/shipments`)).find(
@@ -185,10 +193,15 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await noOverflow(courier);
 
     await buyer.goto(`/don-hang/${cold.id}`);
-    const deliveredPart = buyer
-      .getByRole('listitem')
-      .filter({ has: buyer.getByRole('heading', { name: assigned.artisan.name, exact: true }) });
-    await confirm(buyer, 'Xác nhận đã nhận đủ & đạt chất lượng', deliveredPart);
+    // Chỉ một phần đã giao nên nút xác nhận nằm ở dải trạng thái đầu trang.
+    await expect(
+      buyer.getByRole('heading', { name: assigned.artisan.name, exact: true }),
+    ).toBeVisible();
+    await confirm(
+      buyer,
+      'Xác nhận đã nhận đủ & đạt chất lượng',
+      buyer.getByRole('region', { name: 'Trạng thái và bước tiếp theo' }),
+    );
     await expect(buyer.getByText('Đã kiểm nhận', { exact: true }).first()).toBeVisible();
     await noOverflow(buyer);
     await seller.goto('/quan-ly/vi-tien');
@@ -208,17 +221,19 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await mfa.getByRole('button', { name: 'Bật xác thực hai bước' }).click();
     await expect(mfa.getByText('Phiên này đã được xác thực trong 10 phút.')).toBeVisible();
     await finance.goto('/quan-tri/tai-chinh');
+    await finance.getByRole('tab', { name: /Rút tiền chờ duyệt/ }).click();
     const withdrawal = finance
-      .getByRole('article')
+      .getByRole('row')
       .filter({ hasText: width === 360 ? '220.001' : '220.002' });
     await withdrawal.getByRole('button', { name: 'Duyệt rút tiền', exact: true }).click();
     await finance
       .getByRole('dialog')
       .getByRole('button', { name: 'Duyệt rút tiền', exact: true })
       .click();
-    await expect(withdrawal.getByLabel('Mã giao dịch ngân hàng')).toBeVisible();
-    await withdrawal.getByLabel('Mã giao dịch ngân hàng').fill(`E2E-${randomUUID()}`);
     await withdrawal.getByRole('button', { name: 'Ghi nhận đã chuyển tiền' }).click();
+    const paid = finance.getByRole('dialog', { name: /Ghi nhận đã chuyển tiền/ });
+    await paid.getByLabel('Mã giao dịch ngân hàng').fill(`E2E-${randomUUID()}`);
+    await paid.getByRole('button', { name: 'Ghi nhận đã chuyển tiền', exact: true }).click();
     await expect(withdrawal.getByText(/Đã chuyển tiền/)).toBeVisible();
     await noOverflow(finance);
 
@@ -264,6 +279,10 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     )!;
     expect(claim.status).toBe('awaiting_vendor_response');
     await seller.goto(`/quan-ly/khieu-nai/${claim.id}`);
+    const sellerStatus = seller.getByRole('region', { name: 'Trạng thái và bước tiếp theo' });
+    await expect(sellerStatus.getByText('Hạn phản hồi', { exact: false })).toBeVisible();
+    await sellerStatus.getByRole('link', { name: 'Phản hồi khiếu nại' }).click();
+    await expect(seller).toHaveURL(/#phan-hoi$/);
     await seller
       .getByLabel('Nội dung phản hồi')
       .fill('Đã đóng gói và kiểm tra trước khi bàn giao.');
@@ -271,6 +290,8 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await seller.getByRole('button', { name: 'Gửi phản hồi' }).click();
     await expect(seller.getByText(/Đang hòa giải/).first()).toBeVisible();
     await coordinator.goto(`/quan-tri/phan-anh/${claim.id}`);
+    await coordinator.getByRole('link', { name: 'Ghi quyết định' }).click();
+    await expect(coordinator).toHaveURL(/#quyet-dinh$/);
     await coordinator
       .getByLabel('Lý do quyết định')
       .fill('Hoàn một phần theo đối chiếu ảnh của hai bên.');

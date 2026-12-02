@@ -1,22 +1,28 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { Button, ErrorState, ListRow, Loading, Notice, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
-import { useSession } from '../auth/api';
+import { MODERATOR_ROLES, ORDER_ADMIN_ROLES, roleHome, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
 import { Workspace } from './layout';
-import { useAdminWorkOverview, useBuyerWorkOverview } from './work-items';
+import { useAdminWorkOverview, type OverviewTile } from './work-items';
 import styles from './workspace.module.css';
 
-function BuyerOverviewTilesImpl() {
-  const user = useSession().data?.user;
-  const { tiles, error, retry } = useBuyerWorkOverview(user);
+export function BuyerOverviewTiles({
+  tiles,
+  error,
+  retry,
+}: {
+  tiles: OverviewTile[];
+  error: unknown;
+  retry: () => void;
+}) {
   return (
     <>
       <OverviewTileRow tiles={tiles} />
-      {error && (
+      {Boolean(error) && (
         <Notice
           tone="error"
           action={
@@ -32,14 +38,15 @@ function BuyerOverviewTilesImpl() {
   );
 }
 
-export function BuyerOverviewTiles() {
-  return <BuyerOverviewTilesImpl />;
-}
-
 export function AdminOverview() {
+  const user = useSession().data?.user;
   return (
-    <Protected roles={['admin']}>
-      <AdminDashboard />
+    <Protected roles={[...new Set([...MODERATOR_ROLES, ...ORDER_ADMIN_ROLES])]}>
+      {user && roleHome(user) !== '/quan-tri' ? (
+        <Navigate to={roleHome(user)} replace />
+      ) : (
+        <AdminDashboard />
+      )}
     </Protected>
   );
 }

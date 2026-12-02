@@ -332,17 +332,17 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
       await buyer.goto(`/don-hang/${order.id}`);
       const part = buyer.getByRole('region', { name: /Phản ánh về phần của/ });
       await expect(part.getByRole('heading', { name: 'Phản ánh gửi BQL' })).toHaveCount(0);
-      const summary = part.getByText('Gửi phản ánh về phần này');
+      const summary = part.locator('summary', { hasText: 'Gửi phản ánh về phần này' });
       await summary.focus();
       expect(
         await summary.evaluate((element) => element.getBoundingClientRect().height),
       ).toBeGreaterThanOrEqual(44);
       await expect(summary).toHaveCSS('outline-style', 'solid');
       const rotation = () =>
-        summary.evaluate((element) => getComputedStyle(element, '::before').rotate);
-      await expect.poll(rotation).toBe('-45deg');
+        summary.evaluate((element) => getComputedStyle(element.querySelector('svg')!).rotate);
+      await expect.poll(rotation).toBe('-90deg');
       await summary.press('Enter');
-      await expect.poll(rotation).toBe('45deg');
+      await expect.poll(rotation).toBe('0deg');
       const box = part.getByLabel('Nội dung phản ánh');
       // Ít hơn 10 ký tự: trình duyệt chặn ngay ở ô, chưa mở hộp xác nhận.
       await box.fill('ngắn quá');
@@ -369,7 +369,7 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
       await expect(
         admin.getByRole('heading', { level: 1, name: 'Phản ánh của khách mua' }),
       ).toBeVisible();
-      const item = admin.getByRole('listitem').filter({ hasText: content }).first();
+      const item = admin.getByRole('row').filter({ hasText: content }).first();
       await expect(item).toBeVisible();
       await expect(item.getByRole('link', { name: new RegExp(request.code) })).toHaveAttribute(
         'href',
@@ -382,12 +382,12 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
       await item.getByLabel('Phản hồi cho khách mua').fill(reply);
       await item.getByRole('button', { name: 'Đóng phản ánh', exact: true }).click();
       await confirmAction(admin, 'Đóng phản ánh');
-      await expect(admin.getByRole('listitem').filter({ hasText: content })).toHaveCount(0);
+      await expect(admin.getByRole('row').filter({ hasText: content })).toHaveCount(0);
       // Nút chọn lấy trạng thái từ địa chỉ trang nên chuyển trang trước khi đổi dấu chọn: bấm rồi chờ địa chỉ đổi.
       await admin.getByRole('radio', { name: 'Đã xử lý' }).click();
       await expect(admin).toHaveURL(/trang-thai=closed/);
       await expect(admin.getByRole('radio', { name: 'Đã xử lý' })).toBeChecked();
-      const done = admin.getByRole('listitem').filter({ hasText: content }).first();
+      const done = admin.getByRole('row').filter({ hasText: content }).first();
       await expect(done).toContainText(reply);
       await shot(admin, 'b1-admin-closed');
       await noOverflow(admin);

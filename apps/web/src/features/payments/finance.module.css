@@ -1,0 +1,116 @@
+.banner {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--night);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+}
+
+.banner p,
+.verified {
+  margin: 0;
+}
+
+.verified,
+.sub,
+.count {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.sheet {
+  inset: 0 0 0 auto;
+  inline-size: min(32rem, 100%);
+  max-inline-size: 100%;
+  block-size: 100dvh;
+  max-block-size: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.sheet::backdrop {
+  background: rgb(34 26 56 / 0.45);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: baseline;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  text-align: end;
+}
+
+.amount {
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.proof {
+  display: grid;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.proof span {
+  min-block-size: 40px;
+  padding-block: 10px;
+}
+
+.sheetActions,
+.downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sheetActions {
+  justify-content: end;
+  margin-block-start: 12px;
+}
+
+.state,
+.ledger {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.ledger {
+  gap: 12px;
+  justify-items: stretch;
+}
+
+.sub {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 8px 12px;
+  align-items: end;
+}
+
+.link,
+.downloads a {
+  display: inline-flex;
+  min-block-size: 40px;
+  align-items: center;
+}
+
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}

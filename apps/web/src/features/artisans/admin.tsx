@@ -1,6 +1,6 @@
 import { MODERATOR_ROLES } from '../auth/api';
 import { useParams } from 'react-router';
-import { ActionLink, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
+import { Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -255,11 +255,7 @@ function ReviewLoader({ id }: { id: string }) {
   return (
     <Workspace
       title={query.data?.registration.name || 'Duyệt hồ sơ nhà vườn'}
-      actions={
-        <ActionLink to={route} quiet>
-          Danh sách hồ sơ
-        </ActionLink>
-      }
+      back={{ to: route, label: 'Danh sách hồ sơ' }}
     >
       <QueryContent query={query}>{(profile) => <ReviewContent profile={profile} />}</QueryContent>
     </Workspace>

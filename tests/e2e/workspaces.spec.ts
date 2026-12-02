@@ -8,7 +8,7 @@ async function login(page: Page, email: string, password = 'Demo12345') {
 }
 
 const roles = [
-  ['khachmua1@demo.vbloom.example', 'Demo12345', '/yeu-cau-bao-gia', 'Yêu cầu báo giá'],
+  ['khachmua1@demo.vbloom.example', 'Demo12345', '/khach-hang', 'Tổng quan mua hàng'],
   ['vuoncuclam@demo.vbloom.example', 'Demo12345', '/quan-ly', 'Tổng quan nhà vườn'],
   ['quantri@vbloom.example', 'Admin12345', '/quan-tri', 'Tổng quan Ban quản lý'],
 ] as const;
@@ -46,7 +46,8 @@ for (const [email, password, target, heading] of roles) {
         'href',
         '/tai-khoan',
       );
-      await expect(menu.getByRole('link', { name: /^Thông báo/ })).toBeVisible();
+      // Thông báo có nút chuông riêng trên header, không nằm trong menu tài khoản.
+      await expect(header.getByRole('button', { name: /^Thông báo/ })).toBeVisible();
       await menu.getByRole('button', { name: 'Đăng xuất' }).click();
       await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
       await expect(page).toHaveURL('/');
@@ -74,4 +75,22 @@ test('TK-37: khách mua quay lại trang công khai và hồ sơ chờ duyệt v
   await login(page, 'vuonhoamoi@demo.vbloom.example');
   await expect(page).toHaveURL('/quan-ly/ho-so');
   await expect(page.getByRole('heading', { name: 'Đang chờ Ban quản lý duyệt' })).toBeVisible();
+});
+
+test('Các vai trò BQL chuyên trách mở tổng quan và chuyển tới hàng chờ được cấp quyền', async ({
+  page,
+}) => {
+  for (const [account, target, heading] of [
+    ['moderator', '/quan-tri/duyet-nha-vuon', 'Duyệt nhà vườn'],
+    ['coordinator', '/quan-tri/dieu-phoi', 'Điều phối yêu cầu'],
+    ['finance-admin', '/quan-tri/tai-chinh', 'Tài chính'],
+  ]) {
+    await page.context().clearCookies();
+    await page.goto('/dang-nhap');
+    await login(page, account + '@demo.vbloom.example', 'Demo12345');
+    await expect(page).toHaveURL(target!);
+    await page.goto('/quan-tri');
+    await expect(page).toHaveURL(target!);
+    await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+  }
 });

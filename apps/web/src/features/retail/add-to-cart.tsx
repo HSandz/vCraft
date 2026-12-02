@@ -1,55 +1,41 @@
-import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { QuantityStepper } from '../../components/quantity-stepper';
 import { Button } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
-import { useQuery } from '@tanstack/react-query';
 import { useSession } from '../auth/api';
-import type { ProductDetail } from '../catalog/api';
+import type { ProductDetail, ProductVariant } from '../catalog/api';
 import { vnd } from '../payments/commercial';
 import { Control, Feedback } from '../workspace/forms';
 import { cartKey, saveCartItem } from './api';
 import styles from './retail.module.css';
 
-export function AddToCart({
-  product,
-  batchId,
-  batchUnit,
-}: {
-  product: ProductDetail;
-  batchId?: string;
-  batchUnit?: string;
-}) {
-  const eligible = (product.variants ?? []).filter(
-    (variant) =>
-      variant.isActive &&
-      (variant.retailPrice ?? product.retailPrice ?? 0) > 0 &&
-      (!batchUnit || variant.unit === batchUnit),
-  );
-  if ((!product.retailEnabled && !product.isSampleBox) || !eligible.length) return null;
-  return <CartForm product={product} variants={eligible} batchId={batchId} />;
+/** Giá bán lẻ của một quy cách; `null` khi quy cách đó không bán lẻ. */
+export function retailPriceOf(product: ProductDetail, variant: ProductVariant): number | null {
+  if (!product.retailEnabled && !product.isSampleBox) return null;
+  const price = variant.retailPrice ?? product.retailPrice ?? 0;
+  return variant.isActive && price > 0 ? price : null;
 }
 
-function CartForm({
-  product,
-  variants,
-  batchId,
-}: {
-  product: ProductDetail;
-  variants: NonNullable<ProductDetail['variants']>;
-  batchId?: string;
-}) {
+function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: string }) {
   const client = useQueryClient();
   const user = useSession().data?.user;
-  const [variantId, select] = useState(variants[0]!.id);
-  const variant = variants.find((item) => item.id === variantId) ?? variants[0]!;
+  const id = useId();
+  const [quantity, setQuantity] = useState<number | ''>(1);
   const write = useMutation({
-    mutationFn: (quantity: number) =>
-      saveCartItem({ variantId: variant.id, quantity, add: true, ...(batchId ? { batchId } : {}) }),
+    mutationFn: (amount: number) =>
+      saveCartItem({
+        variantId: variant.id,
+        quantity: amount,
+        add: true,
+        ...(batchId ? { batchId } : {}),
+      }),
     onSuccess: (cart) => client.setQueryData([...cartKey, user?.id ?? 'guest'], cart),
   });
   if (user && user.role !== 'buyer') return null;
+  const soldOut = variant.stockQty <= 0;
   return (
     <form
       className={styles.add}
@@ -57,9 +43,57 @@ function CartForm({
       method="post"
       onSubmit={(event) => {
         event.preventDefault();
-        write.mutate(Number(new FormData(event.currentTarget).get('quantity')));
+        write.mutate(Number(quantity));
       }}
     >
+      <div className={styles.buyRow}>
+        <div className={styles.quantity}>
+          <label htmlFor={id}>Số lượng mua ({unitName[variant.unit] ?? variant.unit})</label>
+          <QuantityStepper
+            id={id}
+            label={variant.label}
+            value={quantity}
+            onChange={setQuantity}
+            max={Math.max(1, variant.stockQty)}
+            disabled={soldOut}
+          />
+        </div>
+        <Button type="submit" busy={write.isPending} disabled={soldOut}>
+          {soldOut ? 'Đã hết hàng' : batchId ? 'Đặt mua từ lứa hoa này' : 'Thêm vào giỏ'}
+        </Button>
+      </div>
+      <Feedback error={write.error} />
+      {write.isSuccess && (
+        <p role="status">
+          Đã thêm vào giỏ. <Link to="/gio-hang">Xem giỏ hàng</Link>
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** Mua lẻ đúng quy cách đã chọn ở bộ chọn của trang. */
+export function AddToCart({ variant }: { variant: ProductVariant }) {
+  // Đổi quy cách thì số lượng và lời báo của quy cách trước không còn đúng.
+  return <CartForm key={variant.id} variant={variant} />;
+}
+
+/** Trang truy xuất không có bộ chọn quy cách nên form tự chọn trong các quy cách cùng đơn vị với lô. */
+function BatchCart({
+  product,
+  batchId,
+  variants,
+}: {
+  product: ProductDetail;
+  batchId: string;
+  variants: ProductVariant[];
+}) {
+  const [variantId, select] = useState(variants[0]!.id);
+  const variant = variants.find((item) => item.id === variantId) ?? variants[0]!;
+  const user = useSession().data?.user;
+  if (user && user.role !== 'buyer') return null;
+  return (
+    <>
       <Control
         as="select"
         name="variantId"
@@ -69,34 +103,12 @@ function CartForm({
       >
         {variants.map((item) => (
           <option key={item.id} value={item.id}>
-            {item.label} · {vnd(String(item.retailPrice ?? product.retailPrice))}/
-            {unitName[item.unit]}
+            {item.label} · {vnd(String(retailPriceOf(product, item)))}/{unitName[item.unit]}
           </option>
         ))}
       </Control>
-      <Control
-        type="number"
-        name="quantity"
-        label="Số lượng mua"
-        min={1}
-        max={variant.stockQty || 1}
-        required
-        defaultValue={1}
-      />
-      <Button type="submit" busy={write.isPending} disabled={variant.stockQty <= 0}>
-        {variant.stockQty <= 0
-          ? 'Đã hết hàng'
-          : batchId
-            ? 'Đặt mua từ lứa hoa này'
-            : 'Thêm vào giỏ'}
-      </Button>
-      <Feedback error={write.error} />
-      {write.isSuccess && (
-        <p role="status">
-          Đã thêm vào giỏ. <Link to="/gio-hang">Xem giỏ hàng</Link>
-        </p>
-      )}
-    </form>
+      <CartForm key={variant.id} variant={variant} batchId={batchId} />
+    </>
   );
 }
 
@@ -114,5 +126,12 @@ export function BuyFromBatch({
     queryFn: ({ signal }) =>
       apiFetch<ProductDetail>('/api/products/' + encodeURIComponent(slug), { signal }),
   });
-  return query.data ? <AddToCart product={query.data} batchId={batchId} batchUnit={unit} /> : null;
+  if (!query.data) return null;
+  const product = query.data;
+  const variants = (product.variants ?? []).filter(
+    (variant) => variant.unit === unit && retailPriceOf(product, variant) !== null,
+  );
+  return variants.length ? (
+    <BatchCart product={product} batchId={batchId} variants={variants} />
+  ) : null;
 }

@@ -6,9 +6,15 @@
 
 ## Mục đích và cách sử dụng
 
-- **Khung làm việc theo vai trò:** khách mua, nhà vườn (gồm hồ sơ chờ duyệt/bị từ chối) và Ban quản lý (BQL) đều có điều hướng phụ kèm biểu tượng, huy hiệu số lượng chờ xử lý và hai mục cá nhân (`Thông báo`, `Tài khoản`). BQL chia ba nhóm tác vụ (`Duyệt & điều phối`, `Đơn hàng & phản ánh`, `Danh mục & nội dung`) và nhóm `Cá nhân`.
+- **Khung làm việc theo vai trò:** mỗi vai trò có điều hướng phụ kèm biểu tượng, huy hiệu số việc chờ xử lý và nhóm `Cá nhân` (`Hộp thư` với vai trò dùng hộp thư, `Thông báo`, `Tài khoản`).
+  - Khách mua: Tổng quan, Đơn mua lẻ, Yêu cầu báo giá, Đơn sỉ, Vé tham quan, Khiếu nại. Mở Giỏ hàng từ biểu tượng túi mua hàng trên header.
+  - Chủ vườn: _Bán hàng_ (Sản phẩm, Báo giá, Phần việc, Đơn lẻ, Giao hàng), _Vườn_ (Hồ sơ vườn, Lô và nhật ký, Tham quan), _Tiền_ (Ví, Thống kê), _Phản hồi_ (Đánh giá, Khiếu nại). Nhân viên vườn không có Hồ sơ vườn và nhóm Tiền.
+  - BQL: `Duyệt & điều phối`, `Đơn hàng & phản ánh`, `Danh mục & nội dung`.
+- **Trên điện thoại** (dưới 768 px), điều hướng là một nút ghi mục đang mở và số mục khác đang có việc. Bấm nút mở bảng dưới đáy liệt kê đủ nhóm; bấm một mục thì bảng đóng.
+- **Trang chi tiết** có một đường quay lại ngay trên tiêu đề (ví dụ “Danh sách lô”). Thao tác hủy, xóa hoặc gỡ nằm trong **Thao tác khác**. Khi bấm, hộp thoại nêu hệ quả, hỏi lý do nếu cần rồi mới gửi; bấm “Quay lại” không gửi gì và giữ lý do đã gõ. Quy tắc đầy đủ ở [§6.11](../frontend-redesign.md).
+- **Chuông trên header** cho xem 5 thông báo mới nhất và đánh dấu đã đọc. Khách mua thấy giỏ hàng và chuông ngay trên điện thoại. Ban quản lý và người giao hàng có header gọn, mở trang công khai bằng “Xem trang công khai” trong menu tài khoản.
 - **Tổng quan mở đầu bằng 3–4 thẻ đếm:**
-  - Khách mua ([overview.tsx](../../apps/web/src/features/workspace/overview.tsx)): `Đến lượt bạn`, `Đang sản xuất`, `Trễ hạn` dẫn tới danh sách đã lọc sẵn.
+  - Khách mua dùng [tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) tại `/khach-hang`. Trang hiển thị việc cần làm, đơn đang giao, vé kế tiếp và đơn gần đây. Danh sách yêu cầu giữ các thẻ lọc công việc ([overview.tsx](../../apps/web/src/features/workspace/overview.tsx)): `Đến lượt bạn`, `Đang sản xuất`, `Trễ hạn` dẫn tới danh sách đã lọc sẵn.
   - Nhà vườn ([artisan-todo.tsx](../../apps/web/src/features/workspace/artisan-todo.tsx)): `Chờ chào giá`, `Cần giao`, `Đề nghị chờ`, `Lô nháp`; nhóm rỗng được ẩn và hiện `Mọi việc đã xong.` khi tổng bằng 0. Khối tin ghim và lịch điện/nước loại trùng giữa hai cột.
   - BQL ([overview.tsx](../../apps/web/src/features/workspace/overview.tsx)): `Hồ sơ chờ duyệt`, `Cần điều phối`, `Trễ hạn`, `Phản ánh mở`; ẩn nhóm rỗng và hiện `Mọi việc đã xong.` khi hết việc.
 - **Bộ lọc tự áp dụng:** đổi ô chọn hoặc checkbox cập nhật URL ngay; ô tìm kiếm trễ `300 ms`; các tiêu chí đang bật hiện thành chip có nút bỏ từng mục và `Xóa bộ lọc`.
@@ -24,7 +30,10 @@
 ### Màn hình và thành phần chính
 
 - [chrome.tsx](../../apps/web/src/components/chrome.tsx): `SiteFooter` hỗ trợ 3 chế độ `full` (công khai), `slim` (không gian làm việc), `minimal` (các trang xác thực).
-- [layout.tsx](../../apps/web/src/features/workspace/layout.tsx) & [workspace.module.css](../../apps/web/src/features/workspace/workspace.module.css): điều hướng dính (`position: sticky` theo `--header-h`) trên desktop, dải cuộn ngang có mép mờ ở mobile ([media-query.ts](../../apps/web/src/lib/media-query.ts)), biểu tượng từ [icons.tsx](../../apps/web/src/components/icons.tsx).
+- [layout.tsx](../../apps/web/src/features/workspace/layout.tsx) & [workspace.module.css](../../apps/web/src/features/workspace/workspace.module.css): thang chữ §6.11, một ô đường quay lại (`back`), thanh bên dính (`position: sticky` theo `--header-h`) trên máy tính. Dưới 768 px ([media-query.ts](../../apps/web/src/lib/media-query.ts)), `WorkspaceNav` đổi sang nút chuyển mục và bảng `popover`. `currentLink` trong [navigation.ts](../../apps/web/src/features/workspace/navigation.ts) chọn mục khớp tiền tố dài nhất.
+- Thành phần dùng chung (bảng đầy đủ ở [§6.11](../frontend-redesign.md)): [data-table.tsx](../../apps/web/src/features/workspace/data-table.tsx), [page-status.tsx](../../apps/web/src/features/workspace/page-status.tsx), [action-menu.tsx](../../apps/web/src/features/workspace/action-menu.tsx), [disclosure.tsx](../../apps/web/src/components/disclosure.tsx), [empty-state.tsx](../../apps/web/src/components/empty-state.tsx), [quantity-stepper.tsx](../../apps/web/src/components/quantity-stepper.tsx). `PageStatusHeader`, `DataTable` và `QuantityStepper` dùng trong các luồng mua hàng và tài chính. Xem phạm vi áp dụng theo màn hình trong [rà soát UI/UX](../ui-ux-review.md).
+- Khi `/api/health/meta` đánh dấu môi trường demo, tiêu đề trong [Workspace](../../apps/web/src/features/workspace/layout.tsx) có nhãn “Dữ liệu minh họa”. Tiền tố “Minh họa ·” cũ trong tiêu đề seed được bỏ khỏi tiêu đề trang và thẻ `<title>`; dữ liệu mẫu vẫn được nhận diện bằng nhãn chung.
+- `Command` ([forms.tsx](../../apps/web/src/features/workspace/forms.tsx)): với `danger` kèm `confirm`, ngoài trang chỉ có nút mở; lý do nằm trong `ConfirmDialog`, gắn vào `document.body` bằng portal; nút xác nhận gọi `requestSubmit()` nên trình duyệt kiểm tra trường bắt buộc trước khi gọi API. Với `confirm` không phá hủy, biểu mẫu nằm tại chỗ và hộp thoại chỉ xác nhận hệ quả sau khi biểu mẫu hợp lệ. Với thao tác phá hủy, hộp thoại chỉ đóng khi API thành công; lỗi hiện ngay trong hộp thoại. Nút trong `ActionMenu` đóng popover và đưa tiêu điểm về nút “Thao tác khác” trước khi mở hộp thoại, nên khi hộp thoại đóng, tiêu điểm trở về đúng nút. Lời báo thành công của thao tác phá hủy do `Workspace` giữ ([announce-context.ts](../../apps/web/src/features/workspace/announce-context.ts)), hiện ở đầu nội dung trang, nên vẫn còn khi nút hay cả menu biến mất sau thao tác. Lời báo gắn với đúng mục lịch sử (đổi bản ghi hay bộ lọc là mất); thao tác chuyển trang, như xóa sản phẩm hoặc lô nháp, gửi lời báo qua `state` của lần chuyển để trang đích hiện.
 - [ui.tsx](../../apps/web/src/components/ui.tsx) & [ui.module.css](../../apps/web/src/components/ui.module.css):
   - `Notice`: `success` / `info` / `warning` / `error`, kèm biểu tượng và `role="status"` hoặc `role="alert"`.
   - `StatusPill`: một bảng màu cố định cho mọi trạng thái (`draft`, `sent`, `bidding`, `pending*`, `in_production`, `accepted`, `delivered`, `published`, `active`, `visible`, `late`, `your_turn`, `unread`, v.v.), chữ luôn hiện rõ với độ tương phản tối thiểu 4,5:1.
@@ -49,7 +58,9 @@ Không thay đổi luồng nghiệp vụ; [orders.controller.ts](../../apps/api/
 
 ## Hạn chế và phần tiếp theo
 
-Số lượng trên huy hiệu và thẻ đếm cập nhật khi điều hướng hoặc sau thao tác ghi thành công theo cache React Query, chưa đẩy realtime qua WebSocket/SSE.
+Số lượng trên huy hiệu và thẻ đếm cập nhật khi điều hướng hoặc sau thao tác ghi thành công theo cache React Query, chưa đẩy realtime qua WebSocket/SSE. Danh sách quản trị, sản phẩm và yêu cầu báo giá dùng `DataTable`; tổng quan việc cần làm giữ `ListRow`; trạng thái việc theo từng mục ghi trong [rà soát UI/UX](../ui-ux-review.md).
+
+> Các mục “Vòng …” bên dưới là lịch sử. Mô tả header và dải tab cuộn ngang trong đó đã được thay bằng TK-42 và TK-43.
 
 ## Vòng 10.1: sửa lỗi bộ lọc, trạng thái lỗi thẻ đếm và hoàn thiện UX/trợ năng (23/11/2026)
 
@@ -64,6 +75,7 @@ Số lượng trên huy hiệu và thẻ đếm cập nhật khi điều hướn
   - Mục `Tổng quan` của BQL đứng riêng trên đầu trước nhóm `Duyệt & điều phối`; mỗi nhóm điều hướng là một `<ul aria-labelledby>` riêng trỏ vào nhãn nhóm nhìn thấy (`navigation.ts`, `layout.tsx`). Huy hiệu `Đơn hàng` của khách mua dùng tông `danger` kèm văn bản ẩn `n đơn trễ hạn` trong liên kết (cùng cơ chế cho nút tài khoản ở [chrome.tsx](../../apps/web/src/components/chrome.tsx), bỏ `aria-label` trên thẻ `<span>`/`<small>`).
   - Khung gốc `#root` dùng cột flex `min-block-size: 100dvh` ([style.css](../../apps/web/src/style.css)) để `SiteFooter` luôn bám đáy khung nhìn trên các trang ngắn như đăng nhập, quên mật khẩu và không gian làm việc.
   - Trên mobile (`≤ 767 px`), dải tab điều hướng cuộn ngang có mép mờ ở đầu còn nội dung (scroll-driven animation kèm dự phòng `IntersectionObserver` khi bật `prefers-reduced-motion`) và tự cuộn tab `aria-current="page"` vào khung nhìn sau khi tải xong huy hiệu và phông (tắt tự căn khi người dùng cuộn thủ công); tổng quan nhà vườn ([artisan-todo.tsx](../../apps/web/src/features/workspace/artisan-todo.tsx), `overview.tsx`) ưu tiên đưa tin cúp điện/nước đã ghim sang riêng cột `Lịch cúp điện, nước`.
+
   ## Vòng 10.2: điều hướng tài khoản đồng bộ, cuộn theo hash và ổn định `MoneyControl`
 
 - **Menu tài khoản đồng bộ theo nhóm vai trò ([chrome.tsx](../../apps/web/src/components/chrome.tsx), [chrome.module.css](../../apps/web/src/components/chrome.module.css)):** `AccountLinks` trong popover header và ngăn điều hướng mobile dùng chung `roleLinkGroups(user)` và `useWorkspaceNavBadges(user)` để hiển thị đầy đủ nhóm liên kết, trạng thái trang hiện tại (`aria-current="page"`) và huy hiệu số việc/cảnh báo; sửa vị trí menu tài khoản desktop (`right: 100%` thay `100vw`) và bấm logo `<Brand />` trong `MobileMenu` đóng ngăn điều hướng trước khi về `/`.
@@ -71,7 +83,7 @@ Số lượng trên huy hiệu và thẻ đếm cập nhật khi điều hướn
 - **Ổn định hiệu ứng `MoneyControl` ([forms.tsx](../../apps/web/src/features/workspace/forms.tsx)):** `MoneyControl` giữ ref đồng bộ cho `onAmount` và chỉ báo giá trị mới khi `[local, amount]` thay đổi, tránh gọi callback thừa ở mọi lần render. Kiểm chứng qua E2E tại [review-fixes.spec.ts](../../tests/e2e/review-fixes.spec.ts).
 - **Mở rộng điều hướng Phase 1 ([navigation.ts](../../apps/web/src/features/workspace/navigation.ts), [work-items.ts](../../apps/web/src/features/workspace/work-items.ts), [icons.tsx](../../apps/web/src/components/icons.tsx)):** Bổ sung biểu tượng `star`, mục điều hướng `/quan-ly/danh-gia` (nhà vườn) và `/quan-tri/danh-gia` (BQL), và bảng liên kết riêng cho vai trò `artisan_staff` (truy cập tổng quan, sản phẩm, lô hoa, yêu cầu, phần việc, đánh giá và thông báo/tài khoản, ẩn `/quan-ly/ho-so` chỉ dành cho chủ hộ).
 
-Khách có thêm **Tổng quan mua hàng** và **Đơn mua**. Thành viên nhà vườn có **Đơn bán lẻ**. Menu tài khoản mở hộp thư và hiển thị số chưa đọc từ SSE. [Tổng quan và đơn lẻ](retail.md) · [Hộp thư](messaging.md)
+Khách có thêm **Tổng quan mua hàng** và **Đơn mua lẻ**. Thành viên nhà vườn có **Đơn lẻ**. Menu tài khoản mở hộp thư và hiển thị số chưa đọc từ SSE. [Tổng quan và đơn lẻ](retail.md) · [Hộp thư](messaging.md)
 
 ## Điều hướng và trang không gian làm việc Phase 4
 

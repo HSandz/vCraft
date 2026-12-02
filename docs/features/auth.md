@@ -20,6 +20,12 @@ Lớp API giữ `fields` và `current` của server. Các form nghiệp vụ g�
 
 [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx) lọc theo tên/email, vai trò và trạng thái. BQL khóa kèm lý do, mở khóa hoặc yêu cầu mật khẩu tạm thời. API đóng phiên liên quan. Mật khẩu tạm thời chỉ nằm trong bộ nhớ của màn hình và có nút ẩn.
 
+### Trang đích sau đăng nhập và bảng tài khoản
+
+Khách mua vào [tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) tại `/khach-hang`. Liên kết yêu cầu đăng nhập để tiếp tục vẫn đưa về trang đã yêu cầu. Khi mở `/quan-tri`, kiểm duyệt viên, điều phối viên và quản trị tài chính đi thẳng tới hàng chờ theo vai trò. Quản trị hệ thống vẫn dùng tổng quan BQL.
+
+Trong [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx), lọc bảng theo trạng thái, tên, email hoặc vai trò. Menu từng dòng mở chức năng khóa, mở khóa và đặt lại mật khẩu đã có. API tài khoản quản trị trả thêm ngày tạo từ bản ghi tài khoản. Phiên đăng nhập bị xóa khi người dùng đăng xuất hoặc bị thu hồi, nên bảng chưa có mốc đăng nhập gần nhất đáng tin cậy. Đổi vai trò và đặt lại 2FA từ danh sách tài khoản chưa được triển khai.
+
 ## Backend
 
 | Endpoint | Quyền | Mô tả |

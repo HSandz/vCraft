@@ -1,8 +1,9 @@
 import { COORDINATOR_ROLES } from '../auth/api';
 import { useState } from 'react';
 import { useParams } from 'react-router';
+import { Disclosure } from '../../components/disclosure';
 import { Checkbox } from '../../components/controls';
-import { ActionLink, Button, Empty, ListRow, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Empty, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
@@ -15,10 +16,12 @@ import {
   useWorkspaceQuery,
 } from '../workspace/data';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { RequestTable } from './request-table';
+import { QuoteComparisonTable } from './bid-comparison';
+import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import {
-  bidStatus,
   quotePath,
   requestStages,
   type Plan,
@@ -26,6 +29,7 @@ import {
   type RequestSummary,
 } from './api';
 import { PlanView, RequestProgress, RequestSummaryPanel } from './buyer';
+import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-tri/dieu-phoi';
 const adminRequests = '/api/admin/quotation-requests';
@@ -113,31 +117,7 @@ function CoordinationList() {
           emptyTitle="Chưa có yêu cầu phù hợp"
           next="Đổi từ khóa hoặc chọn xem mọi yêu cầu đã gửi."
         >
-          {({ items }) => (
-            <ul className={styles.rowList}>
-              {items.map((item) => (
-                <ListRow
-                  key={item.id}
-                  to={`${route}/${item.id}`}
-                  title={item.title || 'Yêu cầu chưa đặt tên'}
-                  meta={
-                    <>
-                      {item.code} · {item.quantity?.toLocaleString('vi-VN')}{' '}
-                      {unitName[item.unit ?? '']} · {item.liveBids} chào giá còn hiệu lực
-                    </>
-                  }
-                  statuses={<StatusPill status={item.status} label={requestStages[item.status]} />}
-                  right={
-                    <span>
-                      <strong>Cần giao</strong>
-                      <br />
-                      {date(item.neededOn)}
-                    </span>
-                  }
-                />
-              ))}
-            </ul>
-          )}
+          {({ items }) => <RequestTable label="Danh sách điều phối" route={route} items={items} />}
         </QueryContent>
         {query.data && (
           <ListPager
@@ -159,11 +139,7 @@ function CoordinationDetail({ id }: { id: string }) {
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết điều phối'}
-      actions={
-        <ActionLink to={route} quiet>
-          Danh sách điều phối
-        </ActionLink>
-      }
+      back={{ to: route, label: 'Danh sách điều phối' }}
     >
       <QueryContent query={query}>{(request) => <Coordination request={request} />}</QueryContent>
     </Workspace>
@@ -172,40 +148,46 @@ function CoordinationDetail({ id }: { id: string }) {
 function Coordination({ request }: { request: RequestDetail }) {
   const plans = useWorkspaceQuery<Plan[]>(`${quotePath}/${request.id}/plans`);
   const active = Boolean(request.coordinationRequestedAt) && request.status === 'bidding';
-  const openPlans = () => plans.data?.filter((plan) => plan.status === 'draft') ?? [];
+  const hasDraft = plans.data?.some((plan) => plan.status === 'draft');
   return (
     <>
-      <RequestProgress request={request} />
-      <RequestSummaryPanel request={request} />
+      <PageStatusHeader
+        status={<StatusPill status={request.status} label={requestStages[request.status]} />}
+        facts={[
+          { label: 'Mã yêu cầu', value: request.code },
+          { label: 'Cần giao', value: date(request.neededOn) },
+        ]}
+        action={
+          request.orderId ? (
+            <ActionLink to={`/quan-tri/don-hang/${request.orderId}`}>Mở đơn hàng</ActionLink>
+          ) : active ? (
+            <ActionLink to="#phuong-an">Lập phương án</ActionLink>
+          ) : undefined
+        }
+        menu={
+          ['sent', 'bidding'].includes(request.status) && (
+            <ActionMenu>
+              <Command
+                endpoint={`${adminRequests}/${request.id}/cancel`}
+                label="Hủy yêu cầu"
+                danger
+                reason="required"
+                confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các bên liên quan được báo. Không hoàn tác được."
+              />
+            </ActionMenu>
+          )
+        }
+      />
       <section className={styles.panel}>
         <h2>Các chào giá</h2>
-        {request.bids.length ? (
-          <ul className={styles.list}>
-            {request.bids.map((bid) => (
-              <li key={bid.id}>
-                <h3>{bid.artisan?.name ?? 'Nhà vườn'}</h3>
-                <p>
-                  {bid.quantity.toLocaleString('vi-VN')} {unitName[request.unit ?? '']} ·{' '}
-                  {money(bid.unitPrice)} / {unitName[request.unit ?? '']} ·{' '}
-                  {bidStatus[bid.status] ?? bid.status}
-                </p>
-                <p>
-                  Giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
-                  {bid.lateDelivery ? ' · Giao sau ngày khách cần' : ''}
-                </p>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <Empty title="Chưa có chào giá">Chào giá của nhà vườn sẽ xuất hiện ở đây.</Empty>
-        )}
+        <QuoteComparisonTable request={request} />
       </section>
-      <section className={styles.panel}>
+      <section className={styles.panel} id="phuong-an">
         <h2>Phương án cung ứng</h2>
         <QueryContent query={plans}>
           {(items) => (
             <>
-              {active && openPlans().length === 0 && <PlanForm request={request} />}
+              {active && !hasDraft && <PlanForm request={request} />}
               {items.length ? (
                 <ul className={styles.list}>
                   {items.map((plan) => (
@@ -213,10 +195,9 @@ function Coordination({ request }: { request: RequestDetail }) {
                       <PlanView plan={plan} />
                       {active && plan.status === 'draft' && (
                         <>
-                          <details>
-                            <summary>Sửa phương án</summary>
+                          <Disclosure summary="Sửa phương án">
                             <PlanForm request={request} plan={plan} />
-                          </details>
+                          </Disclosure>
                           <Command
                             endpoint={`/api/admin/plans/${plan.id}/send`}
                             label="Gửi phương án cho khách"
@@ -239,21 +220,8 @@ function Coordination({ request }: { request: RequestDetail }) {
           )}
         </QueryContent>
       </section>
-      {request.orderId && (
-        <ActionLink to={`/quan-tri/don-hang/${request.orderId}`}>Mở đơn hàng</ActionLink>
-      )}
-      {['sent', 'bidding'].includes(request.status) && (
-        <section className={styles.panel}>
-          <h2>Xử lý yêu cầu</h2>
-          <Command
-            endpoint={`${adminRequests}/${request.id}/cancel`}
-            label="Hủy yêu cầu"
-            danger
-            reason="required"
-            confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các bên liên quan được báo. Không hoàn tác được."
-          />
-        </section>
-      )}
+      <RequestProgress request={request} />
+      <RequestSummaryPanel request={request} />
     </>
   );
 }

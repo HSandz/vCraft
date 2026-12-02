@@ -8,7 +8,7 @@ Luồng đơn sỉ hỗ trợ nhiều chuyến trên một phần phân bổ the
 
 Nhà vườn bắt đầu phần việc sau khi đơn đủ cọc, gắn lô hoa cần giữ chỗ và chọn **Hoàn tất đóng gói**. Tạo một hoặc nhiều chuyến nhận tại vườn hoặc do vườn giao. BQL điều phối có thể chọn các phần đã đóng gói từ nhiều vườn trong cùng đơn để lập bảng kê xe lạnh và chỉ định người giao.
 
-Người giao mở `/giao-hang`, tìm bảng kê được giao và bắt đầu chuyến. Khách mở chi tiết đơn để lấy mã nhận hàng 4 số và đưa người giao khi nhận. Người giao tải 1–5 ảnh bàn giao, nhập tên người nhận và mã nhận hàng. Khách có 48 giờ kể từ chuyến cuối để kiểm nhận hoặc khiếu nại.
+Người giao mở `/giao-hang` để xem danh sách điểm theo trạng thái, khung giờ và mã đơn. Mỗi điểm có địa chỉ, nút gọi người nhận và chỉ đường; tiến độ cho biết số điểm còn lại. Người giao bắt đầu chuyến tại đúng điểm, sau đó tải 1–5 ảnh bàn giao, nhập tên người nhận và mã nhận hàng. Khi lưu thành công, điểm hiện tên người nhận và giờ bàn giao. Khách mở chi tiết đơn để lấy mã nhận hàng 4 số. Khách có 48 giờ kể từ chuyến cuối để kiểm nhận hoặc khiếu nại.
 
 ## Luồng đầu cuối
 
@@ -16,19 +16,19 @@ Người giao mở `/giao-hang`, tìm bảng kê được giao và bắt đầu 
 
 ## Frontend
 
-[Màn hình chuyến giao](../../apps/web/src/features/logistics/pages.tsx) hiển thị theo bảng kê và phần phân bổ. Ở chiều rộng nhỏ, các thẻ và form xếp dọc. Biểu mẫu giữ mã nhận như chuỗi để giữ số 0 đầu. Khách thấy mã của từng chuyến khi đang giao; ảnh và dấu thời gian bàn giao hiện trong chi tiết đơn.
+[Màn hình chuyến giao](../../apps/web/src/features/logistics/pages.tsx) giữ dạng thẻ theo bảng kê cho nhà vườn và BQL. Người giao nhận một run sheet xếp theo trạng thái, khung giờ và mã đơn; [run-sheet.module.css](../../apps/web/src/features/logistics/run-sheet.module.css) đặt các điểm, hành động gọi/bản đồ, tiến độ và biểu mẫu theo chiều dọc trên điện thoại. Biểu mẫu giữ mã nhận như chuỗi để giữ số 0 đầu. Sau khi bàn giao, thẻ vẫn nêu người nhận và thời gian.
 
 ## Backend
 
-| API | Hành vi |
-| --- | --- |
-| `POST /api/allocations/:id/pack`, `POST /api/allocations/:id/shipments` | Nhà vườn đóng gói và lên chuyến của mình. Điều phối có thể chỉ định người giao bên thứ ba. |
-| `POST /api/orders/:id/manifests` | Điều phối gộp các phần đã đóng gói của ít nhất hai vườn cùng một đơn; lưu một mã bảng kê cho các chuyến. |
-| `POST /api/shipments/:id/dispatch`, `POST /api/shipments/:id/deliver` | Người giao được phân công hoặc nhà vườn có quyền bàn giao. Giao thiếu ảnh trả `422 POD_PHOTO_REQUIRED`. |
-| `GET /api/orders/:id/shipments`, `GET /api/my/shipments` | Các bên thấy phần thuộc quyền mình; mã nhận chỉ có trong phản hồi dành cho khách mua của đơn. |
-| `POST /api/orders/:id/allocations/:allocationId/confirm` | Khách mua xác nhận với khóa idempotency và phần chưa vướng khiếu nại. |
+| API                                                                     | Hành vi                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/allocations/:id/pack`, `POST /api/allocations/:id/shipments` | Nhà vườn đóng gói và lên chuyến của mình. Điều phối có thể chỉ định người giao bên thứ ba.                                                                                                                                                                                                    |
+| `POST /api/orders/:id/manifests`                                        | Điều phối gộp các phần đã đóng gói của ít nhất hai vườn cùng một đơn; lưu một mã bảng kê cho các chuyến.                                                                                                                                                                                      |
+| `POST /api/shipments/:id/dispatch`, `POST /api/shipments/:id/deliver`   | Người giao được phân công hoặc nhà vườn có quyền bàn giao. Giao thiếu ảnh trả `422 POD_PHOTO_REQUIRED`.                                                                                                                                                                                       |
+| `GET /api/orders/:id/shipments`, `GET /api/my/shipments`                | Các bên chỉ thấy chuyến thuộc phạm vi của mình; mã nhận dành cho khách mua. `/api/my/shipments` bổ sung tên và số điện thoại người nhận cho người giao được chỉ định khi chuyến đang `planned` hoặc `in_transit`. Thông tin liên hệ không được trả sau khi giao hoặc cho tài khoản giao khác. |
+| `POST /api/orders/:id/allocations/:allocationId/confirm`                | Khách mua xác nhận với khóa idempotency và phần chưa vướng khiếu nại.                                                                                                                                                                                                                         |
 
-[ShipmentsService](../../apps/api/src/modules/logistics/shipments.service.ts) khóa yêu cầu báo giá đầu tiên. Phân quyền ảnh dùng cùng khóa khi thêm hoặc xóa, nên không thể bỏ ảnh giữa lúc kiểm tra và lúc ghi bàn giao. PIN được lưu bản băm HMAC và bản mã phục vụ khách mua, giới hạn số lần thử và xóa khi giao thành công. [FulfillmentService](../../apps/api/src/modules/orders/fulfillment.service.ts) thực hiện xác nhận, hết hạn và cập nhật ví, trạng thái, chỉ số trong một giao dịch. [BackgroundJobs](../../apps/api/src/modules/operations/background.module.ts) chạy dưới advisory lock để chỉ một tiến trình điều phối tác vụ đến hạn.
+[ShipmentsService](../../apps/api/src/modules/logistics/shipments.service.ts) khóa yêu cầu báo giá đầu tiên. Thông tin liên hệ lấy từ yêu cầu báo giá và chỉ được nối vào phản hồi người giao sau khi kiểm tra đúng người được phân công và trạng thái còn hoạt động. Phân quyền ảnh dùng cùng khóa khi thêm hoặc xóa, nên không thể bỏ ảnh giữa lúc kiểm tra và lúc ghi bàn giao. PIN được lưu bản băm HMAC và bản mã phục vụ khách mua, giới hạn số lần thử và xóa khi giao thành công. [FulfillmentService](../../apps/api/src/modules/orders/fulfillment.service.ts) thực hiện xác nhận, hết hạn và cập nhật ví, trạng thái, chỉ số trong một giao dịch. [BackgroundJobs](../../apps/api/src/modules/operations/background.module.ts) chạy dưới advisory lock để chỉ một tiến trình điều phối tác vụ đến hạn.
 
 ## Dữ liệu và ràng buộc
 

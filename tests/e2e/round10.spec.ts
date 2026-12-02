@@ -1,3 +1,5 @@
+import { chooseMenuAction, confirmAction } from './confirm';
+import { closeWorkspaceNav, openWorkspaceNav } from './workspace-nav';
 import { verifyBuyer } from './verification';
 import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
@@ -269,13 +271,17 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     const width = page.viewportSize()!.width;
     const isDesktop = width >= 768;
 
-    // Khách mua: footer gọn, nav có Thông báo & Tài khoản, huy hiệu Đơn hàng kiểu danger ("n đơn trễ hạn"), hàng 3 thẻ đếm, bộ lọc chip + Xóa bộ lọc
+    // Khách mua: tổng quan có bốn thẻ, danh sách đơn sỉ giữ bộ lọc chip và Xóa bộ lọc.
     await login(page, buyerEmail);
-    const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
+    await expect(page).toHaveURL(/\/khach-hang$/);
+    await expect(
+      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
+    ).toHaveCount(4);
+    const nav = await openWorkspaceNav(page);
     await expect(nav.getByRole('link', { name: /^Thông báo/ })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Tài khoản' })).toBeVisible();
-    // B4 & C2: Đơn hàng dùng nhãn "n đơn trễ hạn" tông danger; span số không mang aria-label.
-    const buyerOrdersLink = nav.getByRole('link', { name: /Đơn hàng \d+ đơn trễ hạn/ });
+    // B4 & C2: Đơn sỉ dùng nhãn "n đơn trễ hạn" tông danger; span số không mang aria-label.
+    const buyerOrdersLink = nav.getByRole('link', { name: /Đơn sỉ \d+ đơn trễ hạn/ });
     await expect(buyerOrdersLink).toBeVisible();
     await expect(buyerOrdersLink.locator('span[aria-hidden="true"]').last()).not.toHaveAttribute(
       'aria-label',
@@ -291,14 +297,13 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       .last()
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(ordersBadgeBg).not.toBe(reqBadgeBg);
+    await closeWorkspaceNav(page);
 
     await expect(
       page.locator('footer').getByRole('heading', { name: 'Ghé thăm Tây Tựu' }),
     ).toHaveCount(0);
     await expect(page.locator('footer')).toContainText('Ban quản lý làng hoa Tây Tựu');
-    await expect(
-      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
-    ).toHaveCount(3);
+    await page.goto('/don-hang');
     await page.getByLabel('Trạng thái').selectOption('in_production');
     await expect(page).toHaveURL(/trang-thai=in_production/);
     await expect(page.getByRole('button', { name: /Bỏ lọc Trạng thái/ })).toBeVisible();
@@ -344,6 +349,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     const adminTodo = page.getByRole('region', { name: 'Việc cần xử lý' });
     await expect(adminTodo).toContainText(/Chờ|Quá hạn|Có phần trễ hạn/);
     await expect(adminTodo).not.toContainText(/\d+ mục/);
+    await openWorkspaceNav(page);
     // B3 & C3: Tổng quan không nằm trong nhóm "Duyệt & điều phối"
     const approvalGroupList = nav.getByRole('list', { name: 'Duyệt & điều phối' });
     await expect(approvalGroupList).toHaveCount(1);
@@ -357,25 +363,16 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await expect(nav).toContainText('Danh mục & nội dung');
       expect(await nav.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
     } else {
-      // B7: trên mobile, điều hướng tới tab cuối vẫn tự cuộn tab hiện tại vào khung nhìn.
+      // B7: trên điện thoại, nút chuyển mục nêu mục đang mở (kể cả mục cuối) và bảng đánh dấu đúng mục đó.
       await page.goto('/quan-tri/tin');
-      const activeTab = nav.getByRole('link', { name: 'Tin cộng đồng' });
-      await expect(activeTab).toHaveAttribute('aria-current', 'page');
-      await expect
-        .poll(async () =>
-          nav.evaluate((el) => {
-            const current = el.querySelector('a[aria-current="page"]');
-            if (!current) return false;
-            const navRect = el.getBoundingClientRect();
-            const curRect = current.getBoundingClientRect();
-            return (
-              el.scrollLeft > 0 &&
-              curRect.left >= navRect.left - 1 &&
-              curRect.right <= navRect.right + 1
-            );
-          }),
-        )
-        .toBe(true);
+      await expect(
+        nav.getByRole('button', { name: /^Chuyển mục, đang ở Tin cộng đồng/ }),
+      ).toBeVisible();
+      await openWorkspaceNav(page);
+      await expect(nav.getByRole('link', { name: 'Tin cộng đồng' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
     }
 
     // B6: phân trang ở /hoa dùng cùng một kiểu nút viền rõ cho cả Trang trước (tắt) và Trang sau.
@@ -632,8 +629,8 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     expect(pending.status()).toBe(201);
     await page.context().clearCookies();
     await login(page, `cho-${tag}@test.example`, 'Matkhau123');
-    const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
-    await expect(nav.getByRole('link', { name: 'Hồ sơ' })).toBeVisible();
+    const nav = await openWorkspaceNav(page);
+    await expect(nav.getByRole('link', { name: 'Hồ sơ vườn' })).toBeVisible();
     await expect(nav.getByRole('link', { name: /^Thông báo/ })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Tài khoản' })).toBeVisible();
 
@@ -663,10 +660,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     const errors = trackErrors(page);
     await login(page, buyerEmail);
     await page.goto('/tai-khoan');
-    await page
-      .getByRole('navigation', { name: 'Không gian làm việc' })
-      .getByRole('link', { name: /^Yêu cầu báo giá/ })
-      .click();
+    await (await openWorkspaceNav(page)).getByRole('link', { name: /^Yêu cầu báo giá/ }).click();
     await expect(page).toHaveURL(/\/yeu-cau-bao-gia$/);
 
     const beforeLen = await page.evaluate(() => history.length);
@@ -686,10 +680,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await expect(page).toHaveURL(/\/tai-khoan$/);
 
     // Đổi bộ lọc select vẫn thêm mục lịch sử như trước.
-    await page
-      .getByRole('navigation', { name: 'Không gian làm việc' })
-      .getByRole('link', { name: /^Yêu cầu báo giá/ })
-      .click();
+    await (await openWorkspaceNav(page)).getByRole('link', { name: /^Yêu cầu báo giá/ }).click();
     await expect(page).toHaveURL(/\/yeu-cau-bao-gia$/);
     const beforeSelectLen = await page.evaluate(() => history.length);
     await page.getByLabel('Trạng thái').selectOption('bidding');
@@ -724,9 +715,10 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await expect(lateTile).toContainText('–');
     await expect(lateTile).not.toContainText('0');
 
-    const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
-    const ordersLink = nav.getByRole('link', { name: /^Đơn hàng/ });
-    await expect(ordersLink).toHaveText('Đơn hàng');
+    const nav = await openWorkspaceNav(page);
+    const ordersLink = nav.getByRole('link', { name: /^Đơn sỉ/ });
+    await expect(ordersLink).toHaveText('Đơn sỉ');
+    await closeWorkspaceNav(page);
 
     const retryBuyerBtn = page.getByRole('button', { name: 'Thử lại' });
     await expect(retryBuyerBtn).toBeVisible();
@@ -756,8 +748,10 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     const pendingTile = summary.getByRole('listitem').filter({ hasText: 'Hồ sơ chờ duyệt' });
     await expect(pendingTile).toContainText(/\d+/);
 
+    await openWorkspaceNav(page);
     const complaintsLink = nav.getByRole('link', { name: /^Phản ánh/ });
     await expect(complaintsLink).toHaveText('Phản ánh');
+    await closeWorkspaceNav(page);
 
     const adminTodoPanel = page.getByRole('region', { name: 'Việc cần xử lý' });
     const retryAdminBtn = adminTodoPanel.getByRole('button', { name: 'Thử lại' });
@@ -891,7 +885,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       expect(turnResponse.status()).toBe(200);
       expect(lateResponse.status()).toBe(200);
       await expect(
-        buyerPage.getByRole('heading', { level: 1, name: 'Đơn hàng của tôi' }),
+        buyerPage.getByRole('heading', { level: 1, name: 'Đơn sỉ của tôi' }),
       ).toBeVisible();
       expect(
         buyerCalls.filter((c) => c === '/api/orders?status=in_production&pageSize=1'),
@@ -964,9 +958,11 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
         .getByRole('listitem')
         .filter({ hasText: 'Đến lượt bạn' });
       await expect(turnTile).toContainText('1');
+      await openWorkspaceNav(buyerPage);
       await expect(
         buyerNav.getByRole('link', { name: /Yêu cầu báo giá 1 mục cần xử lý/ }),
       ).toBeVisible();
+      await closeWorkspaceNav(buyerPage);
       expect(
         buyerCalls.filter((c) => c === '/api/quotation-requests?turn=1&pageSize=1'),
       ).toHaveLength(1);
@@ -976,9 +972,10 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
 
       // Hủy yêu cầu trên giao diện: làm mới cả huy hiệu nav lẫn thẻ tổng quan về 0
       await buyerPage.goto(`/yeu-cau-bao-gia/${draftId}`);
-      await buyerPage.getByRole('button', { name: 'Hủy yêu cầu' }).click();
-      await buyerPage.getByRole('dialog').getByRole('button', { name: 'Hủy yêu cầu' }).click();
+      await chooseMenuAction(buyerPage, 'Hủy yêu cầu');
+      await confirmAction(buyerPage, 'Hủy yêu cầu');
       await expect(buyerPage.locator('main')).toContainText('Đã hủy');
+      await openWorkspaceNav(buyerPage);
       await expect(buyerNav.getByRole('link', { name: 'Yêu cầu báo giá', exact: true })).toHaveText(
         'Yêu cầu báo giá',
       );

@@ -9,7 +9,7 @@ Luồng mua lẻ và hộp mẫu triển khai theo [đặc tả thương mại](
 - Trên trang hoa, chọn phiên bản bán lẻ và số lượng rồi bấm **Thêm vào giỏ**. Trên trang lứa còn hàng, chọn **Đặt mua từ lứa hoa này** để giữ đúng lô khi thanh toán.
 - Mở **Giỏ hàng**, rà từng nhóm nhà vườn và sửa số lượng. Sau khi đăng nhập hoặc đăng ký tài khoản khách mua, giỏ khách được gộp vào giỏ tài khoản. Xác minh email và thêm địa chỉ trong **Tài khoản** để đặt mua.
 - Trong **Thanh toán**, chọn địa chỉ, khung giờ giao và phương thức. Một lần thanh toán trực tuyến trả tiền cho tất cả nhóm đã đặt. COD chỉ mở khi tổng không quá 2.000.000 đồng và mọi vườn trong giỏ hỗ trợ.
-- Nhà vườn mở **Đơn bán lẻ** để chuẩn bị và bắt đầu giao. Khách xem mã bàn giao bốn số trong **Đơn mua** và đưa mã cho người giao lúc nhận hoa. Nhà vườn ghi tên người nhận, mã và ảnh bàn giao.
+- Nhà vườn mở **Đơn lẻ** để chuẩn bị và bắt đầu giao. Khách xem mã bàn giao bốn số trong **Đơn mua lẻ** và đưa mã cho người giao lúc nhận hoa. Nhà vườn ghi tên người nhận, mã và ảnh bàn giao.
 - Khách kiểm nhận trong 24 giờ. Sau khi hoàn tất, khách có thể đánh giá hoặc chọn **Đặt sỉ giống hoa này** với đơn có hộp mẫu. **Tổng quan mua hàng** hiển thị yêu cầu cần quyết định, tiền đã thanh toán, các đơn đến hạn đặt cọc và hàng đang chờ kiểm nhận.
 
 ## Luồng hoạt động đầu cuối
@@ -20,19 +20,25 @@ Khi vườn ghi bàn giao, ảnh riêng tư và mã khách được kiểm tra t
 
 ## Frontend
 
-[Trang bán lẻ](../../apps/web/src/features/retail/pages.tsx) dùng dữ liệu giỏ từ máy chủ và địa chỉ đã lưu. Các lệnh cập nhật số lượng và tạo đơn làm mới dữ liệu giỏ. Đơn đã tạo liên kết sang chi tiết, nơi tải ảnh riêng tư, nhận mã hoặc gửi thao tác theo trạng thái. Đường dẫn từ hộp mẫu đã hoàn tất lấy dữ liệu điền trước từ máy chủ và điền nhà vườn, phân loại, sản phẩm, biến thể cùng đơn vị vào bản nháp RFQ. [Bộ thêm vào giỏ](../../apps/web/src/features/retail/add-to-cart.tsx) dùng chung cho trang sản phẩm và lứa hoa.
+[Giỏ hàng](../../apps/web/src/features/retail/cart.tsx) dùng bố cục công khai cho cả khách vãng lai và người đã đăng nhập. API trả ảnh đại diện theo sản phẩm, giá, tồn kho, hạn chốt và phí cho từng vườn. Dùng nút cộng/trừ hoặc nhập số lượng. Mỗi thay đổi hợp lệ tự lưu sau 500 ms và các lệnh ghi được gửi tuần tự. Phản hồi làm mới giỏ và tổng tiền. [Thanh toán](../../apps/web/src/features/retail/checkout.tsx) dùng thẻ chọn địa chỉ, khung giờ và phương thức trả tiền. Bảng tóm tắt cho biết tiền hoa và phí theo từng vườn. Đơn đã tạo liên kết sang chi tiết, nơi tải ảnh riêng tư, nhận mã hoặc gửi thao tác theo trạng thái. Đường dẫn từ hộp mẫu đã hoàn tất lấy dữ liệu điền trước từ máy chủ và điền nhà vườn, phân loại, sản phẩm, biến thể cùng đơn vị vào bản nháp RFQ. [Bộ thêm vào giỏ](../../apps/web/src/features/retail/add-to-cart.tsx) dùng chung cho trang sản phẩm và lứa hoa.
+
+### Chi tiết giao và khiếu nại lẻ
+
+[Chi tiết đơn](../../apps/web/src/features/retail/pages.tsx) mở bằng mã đơn, trạng thái, tổng tiền và bước hiện tại. Bảng hàng và khối giao cho biết số lượng, thành tiền, giờ, địa chỉ và liên hệ. Tùy trạng thái, nhà vườn chuẩn bị, bắt đầu giao hoặc mở biểu mẫu bàn giao. Khách thấy hạn kiểm nhận và nút xác nhận. Các lệnh gửi `version` và giữ kiểm tra trạng thái ở API.
+
+[Chi tiết khiếu nại](../../apps/web/src/features/retail/disputes.tsx) dùng hạn phản hồi và lịch sử có sẵn trong API chi tiết. Mục bước tiếp theo dẫn tới biểu mẫu của vai trò đang xử lý. Ảnh hai bên mở được trong khung xem lớn. API tiếp tục điều khiển quyền xem ảnh, chuyển trạng thái và quyết toán.
 
 ## Backend
 
-| API | Quyền và đầu vào |
-| --- | --- |
-| `GET /api/cart`, `PUT /api/cart/items` | Giỏ của khách vãng lai hoặc tài khoản khách mua. Đặt số lượng bằng 0 để bỏ dòng. |
-| `POST /api/cart/checkout` | Khách mua đã xác minh email. Gửi `addressId`, `timeSlot`, `paymentMethod` và `Idempotency-Key`. |
-| `GET /api/retail-orders`, `GET /api/my/retail-orders` | Danh sách đơn bên mua hoặc phía nhà vườn. |
-| `GET /api/retail-orders/:id` | Chi tiết cho bên mua hoặc nhà vườn của đơn. |
-| `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh. |
-| `GET /api/retail-orders/:id/sample-rfq` | Khách mua của hộp mẫu hoàn tất. |
-| `GET /api/my/buyer-dashboard` | Tổng hợp dữ liệu của chính khách mua. |
+| API                                                                        | Quyền và đầu vào                                                                                |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `GET /api/cart`, `PUT /api/cart/items`                                     | Giỏ của khách vãng lai hoặc tài khoản khách mua. Đặt số lượng bằng 0 để bỏ dòng.                |
+| `POST /api/cart/checkout`                                                  | Khách mua đã xác minh email. Gửi `addressId`, `timeSlot`, `paymentMethod` và `Idempotency-Key`. |
+| `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Danh sách đơn bên mua hoặc phía nhà vườn.                                                       |
+| `GET /api/retail-orders/:id`                                               | Chi tiết cho bên mua hoặc nhà vườn của đơn.                                                     |
+| `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh.                         |
+| `GET /api/retail-orders/:id/sample-rfq`                                    | Khách mua của hộp mẫu hoàn tất.                                                                 |
+| `GET /api/my/buyer-dashboard`                                              | Tổng hợp dữ liệu của chính khách mua.                                                           |
 
 [CartService](../../apps/api/src/modules/retail/cart.service.ts) lưu giá trị băm của mã cookie giỏ khách. Cookie dùng `HttpOnly`, `SameSite=Lax`, và `Secure` trên HTTPS. Khi chuyển giỏ vào tài khoản, hai giỏ được khóa trước khi gộp dòng trùng biến thể. Hai dòng trùng biến thể nhưng khác lô được gộp số lượng và bỏ lựa chọn lô.
 
@@ -46,6 +52,8 @@ Khi vườn ghi bàn giao, ảnh riêng tư và mã khách được kiểm tra t
 
 [Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) tạo giỏ hai vườn, dùng sandbox thanh toán, kiểm ảnh, mã bàn giao, giỏ hết hạn trả tồn, tự hoàn tất và đánh giá. [Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) mở luồng trên trình duyệt. Dữ liệu minh họa đến từ seed demo và các ảnh đã có trong kho seed.
 
+Seed thương mại bổ sung cho vườn cúc Ông Lâm một đơn lẻ đã hoàn tất và đánh giá xác minh, cùng một đơn đang trong hạn kiểm nhận có khiếu nại bán lẻ đã gửi. Các luồng này đi qua service giỏ hàng, thanh toán COD, quyết toán, đánh giá, ảnh minh chứng và khiếu nại để trang nhà vườn và khách mua có dữ liệu trình diễn thật; không tạo bản ghi UI giả.
+
 ## Giới hạn
 
 Phí vận chuyển đang cố định 30.000 đồng mỗi vườn, giỏ hiển thị mốc chốt 16 giờ cho chuyến hôm sau. Điều phối vùng giao, lịch giao theo năng lực, khuyến mãi và bộ đối soát COD với đơn vị thu hộ chưa có. Khoản hoàn được ghi vào hàng chờ đối soát, tiền về thực tế phụ thuộc nhà cung cấp và quy trình tài chính. Các ca tự động dùng sandbox và CSDL riêng.
@@ -55,4 +63,4 @@ Phí vận chuyển đang cố định 30.000 đồng mỗi vườn, giỏ hiể
 - **Chặt chẽ ảnh bàn giao PoD (`AC-LOG-01`):** `RetailService.deliver()` ([retail.service.ts](../../apps/api/src/modules/retail/retail.service.ts)) truy vấn số lượng ảnh riêng tư `retail-pod` ngay trong transaction `manager` và trả `422 POD_PHOTO_REQUIRED` nếu chưa có ảnh. Khi giao thành công, gửi thông báo `retail_order.delivered` cho khách mua.
 - **MoMo ngoài khóa tồn kho:** `RetailService.checkout()` chạy `completeRemoteCheckout()` sau commit; nếu cổng thanh toán thất bại, `compensateCheckoutFailure()` tự động hủy `retail_orders` ở trạng thái `pending_payment` và hoàn trả tồn `product_variants` + `batches.reservedQty`.
 - **Thông báo khiếu nại bán lẻ đầy đủ (`FR-DIS-02`):** `RetailDisputeService.submit()` ([retail-disputes.service.ts](../../apps/api/src/modules/retail/retail-disputes.service.ts)) gửi thông báo cho cả **Chủ nhà vườn** và **Điều phối viên** (`COORDINATOR_ROLES`); `verdict()` thông báo **Quản trị tài chính** (`FINANCE_ROLES`) kèm liên kết `/khieu-nai/ban-le/:id`.
-- **Tổng quan khách mua `/khach-hang`:** `GET /api/my/buyer-dashboard` và [retail/pages.tsx](../../apps/web/src/features/retail/pages.tsx) hiển thị thêm thẻ **Vé tham quan vườn sắp tới** (`upcomingTours`) và tổng chi tiêu bao gồm vé tham quan đã tất toán.
+- **Tổng quan khách mua `/khach-hang`:** `GET /api/my/buyer-dashboard` đọc yêu cầu có chào giá, đơn chờ đặt cọc hoặc kiểm nhận, đơn đang giao, vé sắp tới và đơn gần đây của đúng người mua. [Tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) xếp việc theo hạn và tải QR từ chi tiết vé của khách. Khoản chi trong tháng lấy theo giờ Việt Nam, gồm giao dịch đã đối soát và đơn COD đã hoàn tất.

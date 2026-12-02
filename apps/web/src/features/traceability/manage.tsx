@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { Disclosure } from '../../components/disclosure';
 import { LotStamp } from '../../components/design';
 import { ActionLink, Button, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { apiFetch, apiUpload } from '../../lib/api';
@@ -9,6 +10,7 @@ import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
@@ -19,6 +21,7 @@ import {
   type BatchSummary,
   type Milestone,
 } from './manage-api';
+import { ActionMenu } from '../workspace/action-menu';
 
 const batchesRoute = '/quan-ly/lo';
 
@@ -324,11 +327,7 @@ function BatchLoader({ id }: { id: string }) {
   return (
     <Workspace
       title={query.data?.name || 'Chi tiết lô hoa'}
-      actions={
-        <ActionLink to={batchesRoute} quiet>
-          Danh sách lô
-        </ActionLink>
-      }
+      back={{ to: batchesRoute, label: 'Danh sách lô' }}
     >
       <QueryContent query={query}>{(batch) => <BatchContent batch={batch} />}</QueryContent>
     </Workspace>
@@ -341,8 +340,71 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
   const editable = batch.status === 'draft' || batch.status === 'published';
   const publicLot = batch.status === 'published' || batch.status === 'closed';
   const [editInfo, setEditInfo] = useState(false);
+  const draft = batch.status === 'draft';
+  const checklist = [
+    {
+      label: 'Câu chuyện của lô có ít nhất 20 ký tự',
+      done: (batch.story?.trim().length ?? 0) >= 20,
+    },
+    {
+      label: 'Có mốc nhật ký kèm ảnh',
+      done: batch.milestones.some((milestone) => milestone.images.length),
+    },
+  ];
   return (
     <>
+      <PageStatusHeader
+        status={<StatusPill status={batch.status} label={batchStatuses[batch.status]} />}
+        facts={[
+          { label: 'Mã lô', value: batch.code },
+          { label: 'Sản phẩm', value: batch.productName },
+          { label: 'Ngày bắt đầu', value: date(batch.startDate) },
+        ]}
+        action={
+          draft ? (
+            <Command
+              endpoint={endpoint + '/publish'}
+              label="Công bố lô"
+              primary
+              confirm="Lô và nhật ký được hiển thị công khai, mã QR của lô mở được trang truy xuất này. Thao tác này không hoàn tác được."
+            />
+          ) : undefined
+        }
+        menu={
+          (draft || batch.status === 'published') && (
+            <ActionMenu>
+              {draft ? (
+                <Command
+                  endpoint={endpoint}
+                  method="DELETE"
+                  danger
+                  label="Xóa lô nháp"
+                  confirm="Lô nháp cùng các mốc nhật ký của nó bị xóa và không khôi phục được."
+                  after={(_, notice) => navigate(batchesRoute, { state: { notice } })}
+                />
+              ) : (
+                <Command
+                  endpoint={endpoint + '/close'}
+                  label="Đóng lô"
+                  confirm="Lô chuyển sang trạng thái Đã đóng và không mở lại được."
+                />
+              )}
+            </ActionMenu>
+          )
+        }
+      />
+      {draft && (
+        <section className={styles.panel}>
+          <h2>Trước khi công bố</h2>
+          <ul>
+            {checklist.map((item) => (
+              <li key={item.label}>
+                <strong>{item.done ? 'Đã đủ' : 'Còn thiếu'}</strong> {item.label}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <section className={styles.panel}>
         <h2>Thông tin lô</h2>
         <div className={styles.actions}>
@@ -352,10 +414,6 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
             crossed={batch.status === 'revoked'}
           />
           <div>
-            <strong>{batchStatuses[batch.status]}</strong>
-            <p>
-              {batch.productName} · Bắt đầu {date(batch.startDate)}
-            </p>
             {(batch.expectedQty !== null ||
               batch.harvestedQty !== null ||
               batch.reservedQty > 0 ||
@@ -385,31 +443,6 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
           </Button>
         )}
         {editable && editInfo && <BatchForm batch={batch} />}
-        {batch.status === 'draft' && (
-          <>
-            <p>Để công bố, thêm câu chuyện của lô và ít nhất một mốc có ảnh.</p>
-            <Command
-              endpoint={endpoint + '/publish'}
-              label="Công bố lô"
-              confirm="Lô và nhật ký được hiển thị công khai, mã QR của lô mở được trang truy xuất này. Thao tác này không hoàn tác được."
-            />
-            <Command
-              endpoint={endpoint}
-              method="DELETE"
-              danger
-              label="Xóa lô nháp"
-              confirm="Lô nháp cùng các mốc nhật ký của nó bị xóa và không khôi phục được."
-              after={() => navigate(batchesRoute)}
-            />
-          </>
-        )}
-        {batch.status === 'published' && (
-          <Command
-            endpoint={endpoint + '/close'}
-            label="Đóng lô"
-            confirm="Lô chuyển sang trạng thái Đã đóng và không mở lại được."
-          />
-        )}
       </section>
       {editable && (
         <section className={styles.panel}>
@@ -420,14 +453,12 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
       <section className={styles.panel}>
         <h2>Nhật ký ({batch.milestones.length})</h2>
         {batch.milestones.length ? (
-          <ol className={styles.list}>
+          <ol className={styles.workspaceTimeline}>
             {batch.milestones.map((milestone) => (
               <li key={milestone.id}>
                 <h3>{milestone.stage}</h3>
-                <p>
-                  {date(milestone.doneOn)}
-                  {milestone.description ? ' · ' + milestone.description : ''}
-                </p>
+                <time dateTime={milestone.doneOn}>{date(milestone.doneOn)}</time>
+                {milestone.description && <p>{milestone.description}</p>}
                 <div className={styles.mediaGrid}>
                   {milestone.images.map((photo, i) => (
                     <Photo
@@ -438,10 +469,9 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
                   ))}
                 </div>
                 {editable && (
-                  <details>
-                    <summary>Sửa hoặc xóa mốc {milestone.stage}</summary>
+                  <Disclosure summary={<>Sửa hoặc xóa mốc {milestone.stage}</>}>
                     <MilestoneForm batch={batch} milestone={milestone} />
-                  </details>
+                  </Disclosure>
                 )}
               </li>
             ))}

@@ -1,4 +1,4 @@
-import { AddToCart } from '../retail/add-to-cart';
+import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Fragment, useState, type KeyboardEvent } from 'react';
@@ -113,7 +113,7 @@ export function ProductPage() {
 function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    () => p.variants?.[0]?.id ?? null,
+    () => (p.variants?.find((v) => retailPriceOf(p, v) !== null) ?? p.variants?.[0])?.id ?? null,
   );
   const [params, setParams] = useSearchParams();
   const role = useSession().data?.user?.role;
@@ -123,7 +123,9 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const activeVariant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
   const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
   const displayedUnit = activeVariant?.unit ?? p.unit;
-  const displayedRetailPrice = activeVariant?.retailPrice ?? p.retailPrice;
+  const retailPrice = activeVariant ? retailPriceOf(p, activeVariant) : null;
+  const sellsRetail = Boolean(p.variants?.some((v) => retailPriceOf(p, v) !== null));
+  const sellsWholesale = p.wholesaleEnabled !== false;
   function selectBatch(code: string) {
     if (batchCode === code) return;
     const next = new URLSearchParams(params);
@@ -196,23 +198,12 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               : ''}
           </Link>
           <h1>{keepUnits(p.name)}</h1>
-          {(p.isSampleBox || p.retailEnabled || p.wholesaleEnabled !== false) && (
+          {p.isSampleBox && (
             <div className={styles.cardMeta}>
-              {p.wholesaleEnabled !== false && <span className={styles.channelTag}>Bán sỉ</span>}
-              {p.retailEnabled && displayedRetailPrice && (
-                <span className={styles.channelTag}>
-                  Bán lẻ: {money(displayedRetailPrice)} / {unitName[displayedUnit] ?? displayedUnit}
-                </span>
-              )}
-              {p.isSampleBox && <span className={styles.channelTag}>Có hộp mẫu thử</span>}
+              <span className={styles.channelTag}>Có hộp mẫu thử</span>
             </div>
           )}
           <p>{p.description}</p>
-          <PriceTag
-            price={displayedPrice}
-            unit={unitName[displayedUnit] ?? displayedUnit}
-            updatedAt={p.priceUpdatedAt}
-          />
           {p.variants && p.variants.length > 0 && (
             <div>
               <h2>Phân loại &amp; quy cách</h2>
@@ -226,37 +217,14 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                     onClick={() => setSelectedVariantId(variant.id)}
                   >
                     <strong>{variant.label}</strong>
-                    <span>
-                      SKU {variant.sku} · {money(variant.wholesalePrice ?? p.referencePrice)} /{' '}
-                      {unitName[variant.unit] ?? variant.unit}
-                    </span>
-                    <small>Còn {variant.stockQty.toLocaleString('vi-VN')}</small>
+                    <small>
+                      {variant.stockQty > 0
+                        ? `Còn ${variant.stockQty.toLocaleString('vi-VN')} ${unitName[variant.unit] ?? variant.unit}`
+                        : 'Tạm hết'}
+                    </small>
                   </button>
                 ))}
               </div>
-            </div>
-          )}
-          {p.wholesaleTiers && p.wholesaleTiers.length > 0 && (
-            <div>
-              <h2>Bảng giá sỉ theo bậc số lượng</h2>
-              <table className={styles.tierTable}>
-                <thead>
-                  <tr>
-                    <th>Số lượng từ</th>
-                    <th>Đơn giá tham khảo</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.wholesaleTiers.map((tier) => (
-                    <tr key={tier.minQty}>
-                      <td>
-                        {tier.minQty.toLocaleString('vi-VN')} {unitName[p.unit] ?? p.unit}
-                      </td>
-                      <td>{money(tier.unitPrice)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           )}
           <dl>
@@ -267,12 +235,6 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 : ''}
               {p.specNote || 'Liên hệ nhà vườn khi yêu cầu báo giá.'}
             </dd>
-            <dt>Đặt sỉ tối thiểu</dt>
-            <dd>
-              {p.minWholesaleQty
-                ? `${p.minWholesaleQty.toLocaleString('vi-VN')} ${unitName[p.unit]}`
-                : 'Trao đổi qua yêu cầu báo giá'}
-            </dd>
             <dt>Mùa hoa</dt>
             <dd>
               {p.seasonMonths.length
@@ -280,19 +242,74 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 : 'Liên hệ nhà vườn'}
             </dd>
           </dl>
+          {sellsRetail && activeVariant && (
+            <section className={styles.buyPanel} aria-labelledby="buy-retail">
+              <h2 id="buy-retail">Mua lẻ</h2>
+              {retailPrice === null ? (
+                <p>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
+              ) : (
+                <>
+                  <p className={styles.retailPrice}>
+                    <strong>{money(retailPrice)}</strong> /{' '}
+                    {unitName[activeVariant.unit] ?? activeVariant.unit}
+                  </p>
+                  <AddToCart variant={activeVariant} />
+                </>
+              )}
+            </section>
+          )}
+          {sellsWholesale && (
+            <section className={styles.buyPanel} aria-labelledby="buy-wholesale">
+              <h2 id="buy-wholesale">Mua sỉ</h2>
+              <PriceTag
+                price={displayedPrice}
+                unit={unitName[displayedUnit] ?? displayedUnit}
+                updatedAt={p.priceUpdatedAt}
+              />
+              {p.wholesaleTiers && p.wholesaleTiers.length > 0 && (
+                <table className={styles.tierTable}>
+                  <caption>Giá sỉ theo bậc số lượng</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Số lượng từ</th>
+                      <th scope="col">Đơn giá tham khảo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {p.wholesaleTiers.map((tier) => (
+                      <tr key={tier.minQty}>
+                        <td>
+                          {tier.minQty.toLocaleString('vi-VN')} {unitName[p.unit] ?? p.unit}
+                        </td>
+                        <td>{money(tier.unitPrice)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <p>
+                {p.minWholesaleQty
+                  ? `Đặt sỉ tối thiểu ${p.minWholesaleQty.toLocaleString('vi-VN')} ${unitName[p.unit]}. `
+                  : ''}
+                Giá thực tế được nhà vườn xác nhận trong chào giá theo số lượng và ngày giao bạn
+                cần.
+              </p>
+              {canQuote && (
+                <ActionLink
+                  to={`/yeu-cau-bao-gia/tao?${quoteParams}`}
+                  tone={sellsRetail ? 'secondary' : 'primary'}
+                >
+                  Yêu cầu báo giá
+                </ActionLink>
+              )}
+            </section>
+          )}
           {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}
           <div className={styles.actions}>
-            {canQuote && (
-              <ActionLink to={`/yeu-cau-bao-gia/tao?${quoteParams}`}>Yêu cầu báo giá</ActionLink>
-            )}
-            <ActionLink to={`/nha-vuon/${p.artisan.slug}`} quiet={canQuote}>
+            <ActionLink to={`/nha-vuon/${p.artisan.slug}`} tone="quiet">
               Gặp nhà vườn
             </ActionLink>
           </div>
-          <AddToCart product={p} />
-          <p className={styles.notice}>
-            Giá thực tế được nhà vườn xác nhận trong chào giá theo số lượng và ngày giao bạn cần.
-          </p>
         </div>
       </section>
       <section className={styles.batchSection}>

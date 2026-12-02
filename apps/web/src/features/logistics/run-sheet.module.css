@@ -1,0 +1,160 @@
+.run {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 52rem;
+}
+
+.progress,
+.stop {
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.progress {
+  display: grid;
+  gap: 12px;
+}
+
+.progress > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.progress span,
+.stopHead p,
+.facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.progress progress {
+  inline-size: 100%;
+  block-size: 10px;
+  accent-color: var(--night);
+}
+
+.stops {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stop {
+  display: grid;
+  gap: 14px;
+}
+
+.stopHead {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.stopNumber {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  background: var(--mist);
+  color: var(--night);
+  font-weight: 700;
+}
+
+.stopHead h2,
+.stopHead p {
+  margin: 0;
+}
+
+.stopHead h2 {
+  font-size: 1.05rem;
+}
+
+.stopHead p {
+  margin-block-start: 3px;
+}
+
+.state {
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  font-size: 12px;
+}
+
+.facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 12px;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.actions a {
+  display: inline-flex;
+  min-block-size: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--night);
+  font-weight: 600;
+}
+
+.otp {
+  margin: 0;
+}
+
+.otp strong {
+  font-size: 1.35rem;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 639px) {
+  .stop {
+    padding: 14px;
+  }
+
+  .stopHead {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .state {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .facts > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .actions > a {
+    flex: 1 1 9rem;
+  }
+}

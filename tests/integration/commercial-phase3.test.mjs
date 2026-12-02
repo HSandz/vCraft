@@ -342,7 +342,12 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
       (await guest.put('/api/cart/items', { variantId: v2, quantity: 1 })).body.groups,
     ).toHaveLength(2);
     await guest.login(buyer.email);
-    expect((await guest.get('/api/cart')).body.groups).toHaveLength(2);
+    const merged = (await guest.get('/api/cart')).body;
+    expect(merged.groups).toHaveLength(2);
+    // Mỗi dòng giỏ có ảnh đại diện của sản phẩm, hoặc null khi sản phẩm chưa có ảnh.
+    const [line] = merged.groups[0].items;
+    const detail = (await guest.get('/api/products/' + line.productSlug)).body;
+    expect(line.image?.thumb ?? null).toBe(detail.images[0]?.thumb ?? null);
     const order = await write(guest, '/api/cart/checkout', {
       addressId: await address(buyer),
       timeSlot: '08:00-11:00',
@@ -368,6 +373,9 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
         version: prepared.body.version,
       });
       expect(dispatched.body.status).toBe('in_transit');
+      expect((await guest.get('/api/my/buyer-dashboard')).body.inTransit).toContainEqual(
+        expect.objectContaining({ id: row.id, kind: 'retail' }),
+      );
       const otp = (await guest.get(path)).body.otp;
       expect(otp).toMatch(/^\d{4}$/);
       expect(dispatched.body.otp).toBeUndefined();
@@ -384,6 +392,11 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
         recipientName: 'Nguyễn Thị Hương',
       });
       expect(delivered.body.status).toBe('delivered');
+      const waiting = (await guest.get('/api/my/buyer-dashboard')).body;
+      expect(waiting.counts.action).toBeGreaterThanOrEqual(1);
+      expect(waiting.retailDeliveries).toContainEqual(
+        expect.objectContaining({ id: row.id, dueAt: expect.any(String) }),
+      );
       if (seller === other) {
         const completed = await write(guest, path + '/confirm', {
           version: delivered.body.version,
@@ -405,6 +418,19 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
         });
       }
     }
+    // Tổng quan chỉ gồm đơn và tiền của chính khách mua.
+    const mine = (await guest.get('/api/my/buyer-dashboard')).body;
+    expect(mine.recentOrders.map((item) => item.id)).toEqual(
+      expect.arrayContaining(order.body.orders.map((item) => item.id)),
+    );
+    expect(BigInt(mine.spendMonthVnd)).toBeGreaterThanOrEqual(260_000n);
+    const stranger = await makeBuyer(ctx, 'tong-quan-nguoi-khac');
+    expect((await stranger.client.get('/api/my/buyer-dashboard')).body).toMatchObject({
+      recentOrders: [],
+      inTransit: [],
+      counts: { action: 0, inTransit: 0, tours: 0 },
+      spendMonthVnd: '0',
+    });
     const unpaid = await write(guest, '/api/cart/checkout', {
       addressId: await address(buyer),
       timeSlot: '08:00-11:00',

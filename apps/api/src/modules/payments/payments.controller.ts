@@ -73,6 +73,11 @@ class TransitionDto {
   @IsOptional()
   @Matches(/^[a-z0-9][a-z0-9 ._/-]{0,119}$/i)
   bankRefCode?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 @Controller()
@@ -203,6 +208,6 @@ export class PaymentsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: TransitionDto,
   ) {
-    return this.payouts.transition(user, id, dto.status, dto.bankRefCode);
+    return this.payouts.transition(user, id, dto.status, dto.bankRefCode, dto.reason);
   }
 }

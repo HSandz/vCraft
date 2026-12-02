@@ -1,23 +1,25 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { PriceTag } from '../../components/design';
-import { ActionLink, Button, ListRow, StatusPill } from '../../components/ui';
+import { Disclosure } from '../../components/disclosure';
+import { ActionLink, Button, Photo, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { money, unitName } from '../../lib/format';
 import type { Category, Media, Page } from '../../lib/types';
 import {
   createProductVariant,
-  deleteProductVariant,
   updateProductVariant,
+  type Product,
   type ProductVariant,
   type WholesaleTier,
 } from './api';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
+import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
+import { ActionMenu } from '../workspace/action-menu';
 
 const endpoint = '/api/my/products';
 const route = '/quan-ly/san-pham';
@@ -32,6 +34,14 @@ interface ProductSummary {
   unit: string;
   referencePrice: number;
 }
+type ManagedProductRow = ProductSummary &
+  Pick<
+    Product,
+    'form' | 'cover' | 'variantCount' | 'retailEnabled' | 'retailPrice' | 'wholesaleEnabled'
+  > & {
+    stock: { unit: string; quantity: string }[];
+  };
+
 interface ProductDetail extends ProductSummary {
   categoryId: string;
   form: string;
@@ -68,7 +78,7 @@ function ProductWorkspace() {
   const filter = new URLSearchParams({ page: String(page) });
   if (status) filter.set('status', status);
   if (q) filter.set('q', q);
-  const list = useWorkspaceQuery<Page<ProductSummary>>(
+  const list = useWorkspaceQuery<Page<ManagedProductRow>>(
     `${endpoint}?${filter}`,
     !create && !selected,
   );
@@ -82,13 +92,9 @@ function ProductWorkspace() {
             ? item.data?.name || 'Chi tiết sản phẩm'
             : 'Sản phẩm của nhà vườn'
       }
+      back={create || selected ? { to: route, label: 'Danh sách sản phẩm' } : undefined}
       actions={
-        <ActionLink
-          to={create || selected ? route : route + '?tao=1'}
-          quiet={!!(create || selected)}
-        >
-          {create || selected ? 'Danh sách sản phẩm' : 'Tạo sản phẩm'}
-        </ActionLink>
+        create || selected ? undefined : <ActionLink to={route + '?tao=1'}>Tạo sản phẩm</ActionLink>
       }
     >
       {create ? (
@@ -149,24 +155,83 @@ function ProductWorkspace() {
             next={<Link to={route + '?tao=1'}>Thêm sản phẩm</Link>}
           >
             {({ items }) => (
-              <ul className={styles.rowList}>
-                {items.map((product) => (
-                  <ListRow
-                    key={product.id}
-                    to={`${route}?id=${product.id}`}
-                    title={product.name}
-                    statuses={
-                      <StatusPill status={product.status} label={productStates[product.status]} />
-                    }
-                    right={
-                      <PriceTag
-                        price={product.referencePrice}
-                        unit={unitName[product.unit] ?? product.unit}
-                      />
-                    }
-                  />
-                ))}
-              </ul>
+              <DataTable
+                label="Danh sách sản phẩm"
+                rows={items}
+                rowKey={(item) => item.id}
+                rowHref={(item) => `${route}?id=${item.id}`}
+                columns={[
+                  {
+                    key: 'name',
+                    header: 'Sản phẩm',
+                    title: true,
+                    cell: (item) => (
+                      <span className={styles.tableProduct}>
+                        {item.cover && (
+                          <span className={styles.tableThumb}>
+                            <Photo media={item.cover} alt="" ratio="1/1" sizes="44px" />
+                          </span>
+                        )}
+                        {item.name}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'form',
+                    header: 'Dạng',
+                    cell: (item) => forms[item.form as keyof typeof forms] ?? item.form,
+                  },
+                  {
+                    key: 'variants',
+                    header: 'Biến thể',
+                    numeric: true,
+                    cell: (item) => item.variantCount ?? 0,
+                  },
+                  {
+                    key: 'stock',
+                    header: 'Tồn theo đơn vị',
+                    cell: (item) =>
+                      item.stock.length
+                        ? item.stock.map(({ unit, quantity }) => (
+                            <span key={unit} className={styles.tableMeta}>
+                              {BigInt(quantity).toLocaleString('vi-VN')} {unitName[unit] ?? unit}
+                            </span>
+                          ))
+                        : '—',
+                  },
+                  {
+                    key: 'wholesale',
+                    header: 'Giá sỉ',
+                    numeric: true,
+                    cell: (item) =>
+                      item.wholesaleEnabled === false ? '—' : money(item.referencePrice),
+                  },
+                  {
+                    key: 'retail',
+                    header: 'Giá lẻ',
+                    numeric: true,
+                    cell: (item) =>
+                      !item.retailEnabled || item.retailPrice == null
+                        ? '—'
+                        : money(item.retailPrice),
+                  },
+                  {
+                    key: 'status',
+                    header: 'Trạng thái',
+                    cell: (item) => (
+                      <StatusPill status={item.status} label={productStates[item.status]} />
+                    ),
+                  },
+                ]}
+                rowActions={(item) => (
+                  <ActionMenu compact context={item.name}>
+                    <Link to={`${route}?id=${item.id}`}>Sửa sản phẩm</Link>
+                    {item.status === 'visible' && (
+                      <Command endpoint={`${endpoint}/${item.id}/hide`} label="Ẩn sản phẩm" />
+                    )}
+                  </ActionMenu>
+                )}
+              />
             )}
           </QueryContent>
           {list.data && (
@@ -239,14 +304,18 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
                 <div className={styles.actions}>
                   <Command endpoint={`${endpoint}/${product.id}/show`} label="Hiển thị sản phẩm" />
                   {product.publicBatches === 0 && (
-                    <Command
-                      endpoint={`${endpoint}/${product.id}`}
-                      method="DELETE"
-                      label="Xóa sản phẩm"
-                      danger
-                      confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
-                      after={() => setParams({}, { preventScrollReset: true })}
-                    />
+                    <ActionMenu>
+                      <Command
+                        endpoint={`${endpoint}/${product.id}`}
+                        method="DELETE"
+                        label="Xóa sản phẩm"
+                        danger
+                        confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
+                        after={(_, notice) =>
+                          setParams({}, { preventScrollReset: true, state: { notice } })
+                        }
+                      />
+                    </ActionMenu>
                   )}
                 </div>
               </>
@@ -558,7 +627,6 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
       }),
     () => setEditing(null),
   );
-  const deleteWrite = useWrite((variantId: string) => deleteProductVariant(product.id, variantId));
 
   return (
     <>
@@ -583,14 +651,13 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
                 >
                   {editing === variant.id ? 'Đóng' : 'Sửa biến thể'}
                 </Button>
-                <Button
-                  type="button"
-                  tone="danger"
-                  disabled={deleteWrite.isPending}
-                  onClick={() => deleteWrite.run(null, variant.id)}
-                >
-                  Xóa
-                </Button>
+                <Command
+                  endpoint={`${endpoint}/${product.id}/variants/${variant.id}`}
+                  method="DELETE"
+                  danger
+                  label="Xóa biến thể"
+                  confirm={`Biến thể "${variant.label}" bị xóa khỏi sản phẩm.`}
+                />
               </div>
               {editing === variant.id && (
                 <form
@@ -671,8 +738,7 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
       ) : (
         <p>Chưa có biến thể nào. Thêm phân loại như Loại 1, Loại 2 hoặc Hộp mẫu bên dưới.</p>
       )}
-      <details>
-        <summary>Thêm biến thể mới</summary>
+      <Disclosure summary="Thêm biến thể mới">
         <form onSubmit={(e) => createWrite.submit(e, new FormData(e.currentTarget))}>
           <div className={styles.grid}>
             <Control
@@ -747,7 +813,7 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
             {createWrite.isPending ? 'Đang thêm…' : 'Thêm biến thể'}
           </Button>
         </form>
-      </details>
+      </Disclosure>
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router';
-import { Icon } from '../../components/icons';
+import { Icon, type IconName } from '../../components/icons';
 import { Button, Notice } from '../../components/ui';
 import { dateTime, safeReturn } from '../../lib/format';
 import { useSession } from '../auth/api';
@@ -16,6 +16,24 @@ const TABS: { key: FilterTab; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
   { key: 'unread', label: 'Chưa đọc' },
 ];
+
+const notificationIcons: Readonly<Record<string, IconName>> = {
+  request: 'fileText',
+  bid: 'fileText',
+  plan: 'split',
+  order: 'package',
+  allocation: 'clipboardCheck',
+  reallocation: 'split',
+  retail_order: 'shoppingBag',
+  tour: 'ticket',
+  payment: 'banknote',
+  payout: 'wallet',
+  shipment: 'truck',
+  dispute: 'flag',
+  retail_dispute: 'flag',
+  complaint: 'flag',
+  message: 'message',
+};
 
 export function NotificationsPage() {
   return (
@@ -128,10 +146,12 @@ function Inbox() {
                           key={notice.id}
                           className={`${style.notifRow} ${notice.read ? '' : style.notifUnread}`.trim()}
                         >
-                          <span
-                            className={notice.read ? style.notifDotSpacer : style.notifDot}
-                            aria-hidden="true"
-                          />
+                          <div className={style.notifIcon}>
+                            <Icon
+                              name={notificationIcons[notice.type?.split('.')[0] ?? ''] ?? 'bell'}
+                            />
+                            {!notice.read && <span className={style.notifDot} />}
+                          </div>
                           {!notice.read && (
                             <span className={style.srOnly}>Thông báo chưa đọc: </span>
                           )}

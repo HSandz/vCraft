@@ -13,7 +13,7 @@ import { apiFetch } from './lib/api';
 import { ConfirmDialog, ErrorState, Loading, NotFound, Notice } from './components/ui';
 import { useSession, sessionKey } from './features/auth/api';
 import styles from './app.module.css';
-import { SiteHeader, SiteFooter } from './components/chrome';
+import { SiteHeader, SiteFooter, usesWorkspaceHeader } from './components/chrome';
 import { useInbox } from './features/messaging/api';
 import { useHeroHeaderState } from './lib/header-mode';
 
@@ -79,7 +79,7 @@ function Layout() {
   const heroPage = useHeroHeaderState() || location.pathname === '/';
   const isAuthRoute = AUTH_ROUTES.has(location.pathname);
   const isWorkspaceRoute =
-    /^\/(?:tai-khoan|thong-bao|hop-thu|gio-hang|thanh-toan|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan)(?:\/|$)/.test(
+    /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan)(?:\/|$)/.test(
       location.pathname,
     );
   const authAction = isAuthRoute
@@ -101,6 +101,8 @@ function Layout() {
         overHero={heroPage}
         scrolled={scrolled}
         authAction={authAction}
+        hideCart={isAuthRoute}
+        workspace={isWorkspaceRoute && usesWorkspaceHeader(user)}
       />
       <main
         id="main-content"
@@ -213,15 +215,28 @@ export const router = createBrowserRouter([
           Component: (await import('./features/auth/email-verification')).EmailVerificationPage,
         }),
       },
+      {
+        path: 'gio-hang',
+        lazy: async () => ({ Component: (await import('./features/retail/cart')).CartPage }),
+      },
+      {
+        path: 'thanh-toan',
+        lazy: async () => ({
+          Component: (await import('./features/retail/checkout')).CheckoutPage,
+        }),
+      },
+      {
+        path: 'khach-hang',
+        lazy: async () => ({
+          Component: (await import('./features/workspace/buyer-dashboard')).BuyerDashboardPage,
+        }),
+      },
       ...(
         [
-          ['gio-hang', 'CartPage'],
-          ['thanh-toan', 'CheckoutPage'],
           ['don-mua', 'RetailOrdersPage'],
           ['don-mua/:id', 'RetailOrderPage'],
           ['quan-ly/don-ban-le', 'FarmRetailPage'],
           ['quan-ly/don-ban-le/:id', 'FarmRetailPage'],
-          ['khach-hang', 'BuyerDashboardPage'],
         ] as const
       ).map(([path, page]) => ({
         path,
@@ -355,11 +370,13 @@ export const router = createBrowserRouter([
       },
       {
         path: 'quan-ly/vi-tien',
-        lazy: async () => ({ Component: (await import('./features/payments/pages')).WalletPage }),
+        lazy: async () => ({ Component: (await import('./features/payments/wallet')).WalletPage }),
       },
       {
         path: 'quan-tri/tai-chinh',
-        lazy: async () => ({ Component: (await import('./features/payments/pages')).FinancePage }),
+        lazy: async () => ({
+          Component: (await import('./features/payments/finance')).FinancePage,
+        }),
       },
       {
         path: 'giao-hang',

@@ -64,12 +64,48 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
   await page.getByRole('link', { name: 'Xem giỏ hàng' }).click();
   await expect(page.getByRole('heading', { name: 'Giỏ hàng', exact: true })).toBeVisible();
   await fits(page);
+  const increase = page.getByRole('button', { name: /^Thêm / });
+  const decrease = page.getByRole('button', { name: /^Bớt / });
+  const plus = await increase.boundingBox();
+  const minus = await decrease.boundingBox();
+  expect(plus?.y).toBe(minus?.y);
+  expect(plus?.width).toBeGreaterThanOrEqual(40);
+  // Đổi lại số lượng ban đầu trong khi lần lưu trước còn chờ phản hồi.
+  let releaseSave!: () => void;
+  const held = new Promise<void>((resolve) => {
+    releaseSave = resolve;
+  });
+  await page.route('**/api/cart/items', async (route) => {
+    if (route.request().postDataJSON().quantity === 2) await held;
+    await route.continue();
+  });
+  const firstSave = page.waitForRequest(
+    (req) => req.url().endsWith('/api/cart/items') && req.postDataJSON()?.quantity === 2,
+  );
+  await increase.click();
+  await firstSave;
+  const latestSave = page.waitForResponse(
+    (res) =>
+      res.url().endsWith('/api/cart/items') &&
+      res.request().postDataJSON()?.quantity === 1 &&
+      res.ok(),
+  );
+  try {
+    await decrease.click();
+    await expect(page.getByRole('spinbutton', { name: /^Số lượng / })).toHaveValue('1');
+  } finally {
+    releaseSave();
+  }
+  await latestSave;
+  await expect(page.getByText('Đang cập nhật giỏ…')).toHaveCount(0);
   await page.getByRole('link', { name: 'Tiếp tục thanh toán' }).click();
   await login(page, buyer, true);
   await expect(page).toHaveURL(/thanh-toan/);
-  await expect(page.getByLabel('Địa chỉ đã lưu')).toBeVisible();
+  await expect(
+    page.getByRole('group', { name: 'Địa chỉ giao hàng' }).getByRole('radio').first(),
+  ).toBeChecked();
   await fits(page);
-  await page.getByLabel('Phương thức thanh toán').selectOption('vietqr');
+  await page.getByRole('radio', { name: /VietQR/ }).check();
   await page.getByRole('button', { name: /^Đặt mua ·/ }).click();
   await expect(page.getByRole('img', { name: 'Mã VietQR thanh toán nhóm đơn' })).toBeVisible();
   await page.getByRole('button', { name: 'Mô phỏng thanh toán' }).click();
@@ -87,7 +123,8 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
   await expect(page.getByLabel('Đơn vị tính').first()).toHaveValue('hop');
   await fits(page);
   await page.goto('/khach-hang');
-  await expect(page.getByRole('heading', { name: 'Chi tiêu đã thanh toán' })).toBeVisible();
+  await expect(page.getByText('Chi tiêu tháng này', { exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Đơn gần đây' })).toBeVisible();
   await fits(page);
 });
 
