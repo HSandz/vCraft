@@ -75,7 +75,10 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
       await Promise.all(
         Array.from(document.images)
           .filter(
-            (img) => img.getClientRects().length && !img.src.includes('tile.openstreetmap.org'),
+            (img) =>
+              img.getClientRects().length &&
+              !img.src.includes('tile.openstreetmap.org') &&
+              !img.src.includes('basemaps.cartocdn.com'),
           )
           .map((img) => img.decode().catch(() => undefined)),
       );

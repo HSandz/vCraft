@@ -7,7 +7,7 @@ const tilePng = Buffer.from(
   'base64',
 );
 
-test('tile OSM gửi origin và phục hồi sau lỗi một phần dưới CSP production', async ({
+test('tile bản đồ nền gửi origin và phục hồi sau lỗi một phần dưới CSP production', async ({
   page,
   baseURL,
 }) => {
@@ -20,7 +20,7 @@ test('tile OSM gửi origin và phục hồi sau lỗi một phần dưới CSP 
       cspErrors.push(message.text());
     }
   });
-  await page.route('https://tile.openstreetmap.org/**', async (route) => {
+  await page.route('https://*.basemaps.cartocdn.com/**', async (route) => {
     referers.push((await route.request().allHeaders()).referer);
     failedUrl ??= route.request().url();
     if (fail && route.request().url() === failedUrl) return route.abort();
