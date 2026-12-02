@@ -110,6 +110,22 @@ export function MapPage() {
   const selectLandmark = (id: string) => selectParam('diem', id);
   const clearSelection = () => selectParam('vuon', '');
 
+  useEffect(() => {
+    if (!selectedSlug && !selectedLandmarkId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const next = new URLSearchParams(params);
+      next.delete('vuon');
+      next.delete('diem');
+      next.delete('trang');
+      if (next.toString() !== params.toString()) {
+        setParams(next, { flushSync: true, preventScrollReset: true });
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [selectedSlug, selectedLandmarkId, params, setParams]);
+
   return (
     <div className={styles.pageShell}>
       <title>Bản đồ làng hoa · vBloom</title>
