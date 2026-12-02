@@ -849,7 +849,6 @@ export class CatalogService {
         'r.id AS id',
         'r.overallRating AS "overallRating"',
         'r.comment AS comment',
-        'r.contextLabel AS "contextLabel"',
         'r.createdAt AS "createdAt"',
         'ap.slug AS "artisanSlug"',
         'ap.name AS "artisanName"',
@@ -861,7 +860,6 @@ export class CatalogService {
         id: string;
         overallRating: number | string;
         comment: string;
-        contextLabel: string | null;
         createdAt: Date | string;
         artisanSlug: string;
         artisanName: string;
@@ -871,7 +869,6 @@ export class CatalogService {
       id: r.id,
       overallRating: Number(r.overallRating),
       comment: r.comment,
-      contextLabel: r.contextLabel,
       buyerName: r.buyerName,
       artisan: { slug: r.artisanSlug, name: r.artisanName },
       createdAt: new Date(r.createdAt).toISOString(),

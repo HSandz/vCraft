@@ -207,7 +207,6 @@ export function buildOpenApiDocument() {
             id: { type: 'string', format: 'uuid' },
             overallRating: { type: 'integer', minimum: 1, maximum: 5 },
             comment: { type: 'string' },
-            contextLabel: { type: ['string', 'null'] },
             buyerName: { type: 'string' },
             artisan: {
               type: 'object',

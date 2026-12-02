@@ -5,7 +5,6 @@ import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { FlowerRule, PaperTexture, SeasonWheel } from '../../components/ornament';
 import { Timeline } from '../../components/timeline';
 import { ActionLink, Empty, ErrorState, Photo } from '../../components/ui';
-import { date } from '../../lib/format';
 import { useHeroHeader } from '../../lib/header-mode';
 import { getHome } from '../catalog/api';
 import {
@@ -157,17 +156,11 @@ export function VillagePage() {
             {moments.slice(0, 4).map((m) => (
               <figure key={m.id} className={styles.galleryCard}>
                 <Link to={`/lo/${m.batchCode}`} className={styles.galleryThumb}>
-                  <Photo
-                    media={m.image}
-                    alt={`${m.headline} — ${m.artisan.name}`}
-                    sizes="(max-width: 767px) 92vw, 24vw"
-                  />
+                  <Photo media={m.media} alt={m.caption} sizes="(max-width: 767px) 92vw, 24vw" />
                 </Link>
                 <figcaption>
-                  <strong>{m.headline}</strong>
-                  <small>
-                    {m.artisan.name} · {date(m.recordedAt)}
-                  </small>
+                  <strong>{m.stage}</strong>
+                  <small>{m.artisanName}</small>
                 </figcaption>
               </figure>
             ))}

@@ -7,6 +7,7 @@ import { listNews } from '../community/api';
 import { HomePriceSnapshot } from '../community/price-board';
 import { leadStory } from '../community/news-format';
 import { CategoryTag, NewsDate } from '../community/news-parts';
+import { TOUR_TYPE_LABELS } from '../tourism/api';
 import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ProductQuickView } from './quick-view';
@@ -35,12 +36,6 @@ import styles from './home.module.css';
 function currentVnMonth() {
   return new Date(Date.now() + 7 * 3600_000).getUTCMonth() + 1;
 }
-
-const EXPERIENCE_CATEGORY_LABEL: Record<HomeExperienceSummary['category'], string> = {
-  tour: 'Tham quan vườn',
-  workshop: 'Workshop cắm hoa',
-  photo: 'Chụp ảnh mùa hoa',
-};
 
 const DAY_TIMELINE: {
   time: string;
@@ -641,12 +636,10 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
                   ratio="3/2"
                   sizes="(max-width: 767px) 92vw, 24vw"
                 />
-                <span className={styles.experienceTag}>
-                  {EXPERIENCE_CATEGORY_LABEL[exp.category]}
-                </span>
+                <span className={styles.experienceTag}>{TOUR_TYPE_LABELS[exp.type]}</span>
               </Link>
               <div className={styles.experienceBody}>
-                <p className={styles.experienceArtisan}>{exp.artisan.name}</p>
+                <p className={styles.experienceArtisan}>{exp.farmName}</p>
                 <h3>
                   <Link to={`/trai-nghiem/${exp.slug}`}>{exp.title}</Link>
                 </h3>
@@ -657,7 +650,7 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
                   </div>
                   <div>
                     <dt>Chi phí</dt>
-                    <dd>{money(exp.nextSlot?.effectivePriceVnd ?? exp.priceVnd)} / người</dd>
+                    <dd>{money(Number(exp.pricePerGuestVnd))} / người</dd>
                   </div>
                   <div>
                     <dt>Khung giờ gần nhất</dt>
@@ -704,17 +697,11 @@ function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) 
             className={`${styles.momentCard} ${idx % 3 === 0 ? styles.momentTall : ''}`}
           >
             <Link to={`/lo/${m.batchCode}`} className={styles.momentPhoto}>
-              <Photo
-                media={m.image}
-                alt={`${m.headline} — ${m.artisan.name}`}
-                sizes="(max-width: 767px) 46vw, 30vw"
-              />
+              <Photo media={m.media} alt={m.caption} sizes="(max-width: 767px) 46vw, 30vw" />
             </Link>
             <figcaption>
-              <em>{m.headline}</em>
-              <span>
-                {m.artisan.name} · {date(m.recordedAt)}
-              </span>
+              <em>{m.stage}</em>
+              <span>{m.artisanName}</span>
             </figcaption>
           </figure>
         ))}
@@ -754,16 +741,19 @@ function ReviewsSection({ reviews }: { reviews: NonNullable<Home['reviews']> }) 
             <article>
               <div className={styles.reviewTop}>
                 <Seal label="Đánh giá đã xác thực" size="sm" />
-                <span className={styles.reviewStars} aria-label={`${review.rating} trên 5 sao`}>
-                  {'★'.repeat(Math.max(1, Math.min(5, Math.round(review.rating))))}
+                <span
+                  className={styles.reviewStars}
+                  aria-label={`${review.overallRating} trên 5 sao`}
+                >
+                  {'★'.repeat(Math.max(1, Math.min(5, Math.round(review.overallRating))))}
                 </span>
               </div>
               <blockquote className={styles.reviewQuote}>“{review.comment}”</blockquote>
               <footer className={styles.reviewFooter}>
-                <strong>{review.reviewerName}</strong>
+                <strong>{review.buyerName}</strong>
                 <span>
-                  <Link to={`/hoa/${review.product.slug}`}>{review.product.name}</Link> ·{' '}
-                  <Link to={`/nha-vuon/${review.artisan.slug}`}>{review.artisan.name}</Link>
+                  <Link to={`/nha-vuon/${review.artisan.slug}`}>{review.artisan.name}</Link> ·{' '}
+                  {date(review.createdAt)}
                 </span>
               </footer>
             </article>
