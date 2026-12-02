@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp giao diện: bản sắc làng hoa Tây Tựu
 
-> **Trạng thái: đề xuất, chưa duyệt, chưa triển khai.** Ngày lập: 02/12/2026. Trang này nối tiếp [kế hoạch thiết kế lại frontend](frontend-redesign.md) (TK-01…TK-07, đã duyệt) và [rà soát UI/UX ngày 28/11](ui-ux-review.md). Nó không thay hai trang đó. Các quyết định mới mang mã TK-08 trở đi ở [mục 3](#3-quyết-định-cần-duyệt). Khi chưa được duyệt, các quyết định ở hai trang trên vẫn có hiệu lực. Không dùng trang này làm bằng chứng nghiệm thu.
+> **Trạng thái: TK-47…TK-57 (TK-08…TK-18) đã được người dùng duyệt ngày 02/12/2026; đang triển khai Bước 0, Việc 1 và Việc 1B.** Trang này nối tiếp [kế hoạch thiết kế lại frontend](frontend-redesign.md) (TK-01…TK-07, đã duyệt) và [rà soát UI/UX ngày 28/11](ui-ux-review.md). Nó không thay hai trang đó. Các quyết định mới mang mã TK-08…TK-18 ở [mục 3](#3-quyết-định-cần-duyệt) đã được ghi nhận tại [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) với mã TK-47…TK-57 (để tránh trùng với TK-08…TK-46 của các vòng trước). Không dùng trang này làm bằng chứng nghiệm thu.
 
 ## Mục lục
 
@@ -88,21 +88,21 @@ Giữ hạt nhân đã duyệt (đêm thắp đèn, sáng sớm, tem lô) và th
 
 ## 3. Quyết định cần duyệt
 
-Nhóm đã duyệt TK-01…TK-07. Một số mục dưới đây nới hoặc đảo các nguyên tắc cũ, nên cần duyệt rồi ghi vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) trước khi làm.
+Nhóm đã duyệt TK-01…TK-46 ở các vòng trước. Mười một quyết định dưới đây đã được người dùng duyệt ngày 02/12/2026 và ghi vào [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) theo mã TK-47…TK-57 (tránh trùng dãy TK-08…TK-46 hiện có).
 
-| Mã | Câu hỏi | Đề xuất | Thay thế | Ghi chú |
-| --- | --- | --- | --- | --- |
-| TK-08 | Thêm màu truyền thống | **Son** `#A3362B` (đỏ triện) chỉ dùng cho triện BQL và một điểm nhấn mỗi trang | Không thêm màu | Kiểm tương phản: chữ trắng trên son cần ≥ 4,5:1 |
-| TK-09 | Nền giấy cho khối câu chuyện | Nền **giấy dó** `#F3EEE4` kèm kết cấu nhẹ, **chỉ** ở khối câu chuyện/làng | Giữ toàn bộ nền sương `#F4F6F2` | Nới một phần TK-02 (đã loại nền kem làm nền mặc định). Nền trang đọc vẫn là sương |
-| TK-10 | Lớp nền bản đồ | Đổi sang lớp nền tiết chế có ghi công (ví dụ CARTO Positron/Voyager) và tô lại bằng CSS filter theo tông thương hiệu; vẫn dùng Leaflet | MapLibre GL cùng vector tiles và style tự thiết kế (đẹp nhất nhưng thêm thư viện và cần nhà cung cấp tile/khóa) | Cần đọc điều khoản nhà cung cấp tile. Không phụ thuộc `tile.openstreetmap.org` cho production |
-| TK-11 | Bản đồ minh họa vẽ tay | Thêm lớp **bản đồ minh họa** Tây Tựu (SVG/ảnh, ghim tọa độ thật), bật/tắt cạnh bản đồ thật | Không làm | Tốn công vẽ. Đây là chi tiết “đáng nhớ” nhất khi demo |
-| TK-12 | Cấu trúc menu | Menu: **Hoa · Nhà vườn · Trải nghiệm · Bản đồ · Làng Tây Tựu**; đổi “Chuyện làng hoa” thành “Tin làng”, đặt trong “Làng Tây Tựu”; “Tra cứu lô” làm nút tem ở header | Giữ menu hiện tại | Thêm route `/lang-hoa` và `/trai-nghiem` |
-| TK-13 | Nội dung trang làng | Nội dung tĩnh do nhóm biên soạn, có nguồn. Số liệu chưa có nguồn thì không hiển thị | BQL sửa được qua khu quản trị (cần backend) | Không bịa số hộ, diện tích hay niên đại |
-| TK-14 | Lịch âm trong khu làm việc | Tự viết hàm đổi âm lịch (thuật toán Hồ Ngọc Đức, khoảng 150 dòng) và kiểm thử theo bảng ngày đã biết | Dùng thư viện âm lịch có sẵn | Đây là tính toán thật, không phải dữ liệu giả |
-| TK-15 | Khu làm việc | Sidebar **tối** (`--dusk`), có tem logo và thẻ “vườn của tôi”/“làng” ở đầu; bỏ dòng “Dữ liệu minh họa” dưới mỗi h1, thay bằng một dải demo chung | Giữ sidebar sáng | Sửa §6.11 frontend-redesign |
-| TK-16 | Nhãn nhỏ trên tiêu đề (eyebrow) | Cho phép **một** kiểu eyebrow (chữ thường, có hoa văn nhỏ phía trước) ở mục lớn trang công khai | Giữ quy tắc cấm | Nguyên tắc 6 cũ cấm “chữ in hoa giãn rộng”; đề xuất này không dùng in hoa |
-| TK-17 | Đăng ký nhận tin ở footer | Hoãn: chỉ làm khi có backend lưu email, xác nhận và hủy đăng ký | Làm ngay | Không làm form giả lưu trên trình duyệt |
-| TK-18 | Ngân sách bộ ảnh mới ([mục 7](#7-bộ-ảnh-tạo-thêm)) | **Khoảng 190 ảnh** (61 nhận diện, 16 nét mực, khoảng 116 dữ liệu demo); lưu trong Git như bộ hiện có; JPEG chất lượng 88 cho ảnh mới; ảnh nhận diện xuất WebP | Ít hơn: chỉ nhận diện và nét mực (77 ảnh), không thêm ảnh dữ liệu demo | Ước tính thêm khoảng 85–110 MiB vào repo (bộ hiện có là 118 MiB). Nếu repo quá nặng, cân nhắc Git LFS; đó là quyết định riêng vì ảnh hưởng CI và triển khai |
+| Mã | Mã kiến trúc & trạng thái | Câu hỏi | Phương án đã duyệt | Thay thế | Ghi chú |
+| --- | --- | --- | --- | --- | --- |
+| TK-08 | **TK-47 (Đã duyệt)** | Thêm màu truyền thống | **Son** `#A3362B` (đỏ triện) chỉ dùng cho triện BQL và một điểm nhấn mỗi trang | Không thêm màu | Kiểm tương phản: chữ trắng trên son đạt 6,73:1 (≥ 4,5:1) |
+| TK-09 | **TK-48 (Đã duyệt)** | Nền giấy cho khối câu chuyện | Nền **giấy dó** `#F3EEE4` kèm kết cấu nhẹ, **chỉ** ở khối câu chuyện/làng | Giữ toàn bộ nền sương `#F4F6F2` | Nới một phần TK-02 (đã loại nền kem làm nền mặc định). Nền trang đọc vẫn là sương |
+| TK-10 | **TK-49 (Đã duyệt)** | Lớp nền bản đồ | Đổi sang lớp nền tiết chế có ghi công (ví dụ CARTO Positron/Voyager) và tô lại bằng CSS filter theo tông thương hiệu; vẫn dùng Leaflet | MapLibre GL cùng vector tiles và style tự thiết kế (đẹp nhất nhưng thêm thư viện và cần nhà cung cấp tile/khóa) | Cần đọc điều khoản nhà cung cấp tile. Không phụ thuộc `tile.openstreetmap.org` cho production |
+| TK-11 | **TK-50 (Đã duyệt)** | Bản đồ minh họa vẽ tay | Thêm lớp **bản đồ minh họa** Tây Tựu (SVG/ảnh, ghim tọa độ thật), bật/tắt cạnh bản đồ thật | Không làm | Tốn công vẽ. Đây là chi tiết “đáng nhớ” nhất khi demo |
+| TK-12 | **TK-51 (Đã duyệt)** | Cấu trúc menu | Menu: **Hoa · Nhà vườn · Trải nghiệm · Bản đồ · Làng Tây Tựu**; đổi “Chuyện làng hoa” thành “Tin làng”, đặt trong “Làng Tây Tựu”; “Tra cứu lô” làm nút tem ở header | Giữ menu hiện tại | Thêm route `/lang-hoa` và `/trai-nghiem` |
+| TK-13 | **TK-52 (Đã duyệt)** | Nội dung trang làng | Nội dung tĩnh do nhóm biên soạn, có nguồn. Số liệu chưa có nguồn thì không hiển thị | BQL sửa được qua khu quản trị (cần backend) | Không bịa số hộ, diện tích hay niên đại |
+| TK-14 | **TK-53 (Đã duyệt)** | Lịch âm trong khu làm việc | Linh hoạt kết hợp giữa hàm tự viết (thuật toán Hồ Ngọc Đức) và/hoặc thư viện có sẵn phù hợp nhất, kèm unit test theo bảng ngày đã biết | Chỉ tự viết hoặc chỉ dùng thư viện | Đây là tính toán thật, không phải dữ liệu giả |
+| TK-15 | **TK-54 (Đã duyệt)** | Khu làm việc | Sidebar **tối** (`--dusk`), có tem logo và thẻ “vườn của tôi”/“làng” ở đầu; bỏ dòng “Dữ liệu minh họa” dưới mỗi h1, thay bằng một dải demo chung | Giữ sidebar sáng | Sửa §6.11 frontend-redesign |
+| TK-16 | **TK-55 (Đã duyệt)** | Nhãn nhỏ trên tiêu đề (eyebrow) | Cho phép **một** kiểu eyebrow (chữ thường, có hoa văn nhỏ phía trước) ở mục lớn trang công khai | Giữ quy tắc cấm | Nguyên tắc 6 cũ cấm “chữ in hoa giãn rộng”; đề xuất này không dùng in hoa |
+| TK-17 | **TK-56 (Đã duyệt)** | Đăng ký nhận tin ở footer | Hoãn: chỉ làm khi có backend lưu email, xác nhận và hủy đăng ký | Làm ngay | Không làm form giả lưu trên trình duyệt |
+| TK-18 | **TK-57 (Đã duyệt)** | Ngân sách bộ ảnh mới ([mục 7](#7-bộ-ảnh-tạo-thêm)) | **Khoảng 190 ảnh** (61 nhận diện, 16 nét mực, khoảng 116 dữ liệu demo); lưu trong Git như bộ hiện có; JPEG chất lượng 88 cho ảnh mới; ảnh nhận diện xuất WebP | Ít hơn: chỉ nhận diện và nét mực (77 ảnh), không thêm ảnh dữ liệu demo | Ước tính thêm khoảng 85–110 MiB vào repo (bộ hiện có là 118 MiB). Nếu repo quá nặng, cân nhắc Git LFS; đó là quyết định riêng vì ảnh hưởng CI và triển khai |
 
 ---
 
