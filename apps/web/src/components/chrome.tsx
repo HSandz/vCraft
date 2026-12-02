@@ -183,17 +183,18 @@ function MobileMenu({
             ×
           </button>
         </div>
-        {!workspace && (
-          <nav aria-label="Điều hướng chính">
-            {authOnly ? (
+        {!workspace &&
+          (authOnly ? (
+            <div className={styles.mobileNavLinks}>
               <NavLink to="/" end onClick={close}>
                 Về trang chủ
               </NavLink>
-            ) : (
+            </div>
+          ) : (
+            <nav aria-label="Điều hướng chính">
               <Navigation close={close} includeExtra />
-            )}
-          </nav>
-        )}
+            </nav>
+          ))}
         {user ? (
           <AccountLinks
             user={user}
@@ -230,7 +231,7 @@ function HeaderSearchPopover() {
         type="button"
         className={styles.iconTool}
         popoverTarget="header-search-popover"
-        aria-label="Tìm hoa"
+        aria-label="Mở tìm kiếm nhanh hoa"
       >
         <Icon name="search" />
       </button>

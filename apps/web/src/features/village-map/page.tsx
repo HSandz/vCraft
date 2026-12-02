@@ -559,7 +559,8 @@ function MapCanvas({
     };
   }, [data.center.lat, data.center.lng]);
 
-  const clustered = useMemo(() => clusterPins(items, zoom), [items, zoom]);
+  const clusterZoom = zoom >= 14 ? 14 : zoom;
+  const clustered = useMemo(() => clusterPins(items, clusterZoom), [items, clusterZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -689,7 +690,6 @@ function MapCanvas({
       markers.current.clear();
       if (mapRef.current !== map) return;
       map.stop();
-      map.closePopup();
       layer.clearLayers();
       layer.remove();
     };

@@ -404,15 +404,21 @@
 .categoryChips {
   grid-area: chips;
   display: flex;
-  flex-wrap: nowrap;
-  overflow: auto hidden;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 5px 28px 7px 4px;
-  mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent);
-  scrollbar-width: thin;
+  padding: 4px 0;
 }
-.categoryChips button {
-  flex: none;
+@media (max-width: 1023px) {
+  .categoryChips {
+    flex-wrap: nowrap;
+    overflow: auto hidden;
+    padding: 5px 28px 7px 5px;
+    mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent);
+    scrollbar-width: thin;
+  }
+  .categoryChips button {
+    flex: none;
+  }
 }
 .filterFields {
   display: grid;

@@ -238,7 +238,7 @@
 
 .archImage {
   display: block;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: var(--radius-arch);
   border: 1px solid var(--paper-warm-line);
@@ -422,7 +422,7 @@
 
 .featuredPhoto {
   display: block;
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--dusk);
@@ -449,7 +449,7 @@
 
 .smallPhoto {
   display: block;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--line);
@@ -610,7 +610,7 @@
 }
 
 .keeperPhoto {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: var(--radius-control);
   background: var(--line);
@@ -851,17 +851,28 @@
   box-shadow: var(--float-shadow);
 }
 
+.miniMapGrid > *,
+.introGrid > * {
+  min-width: 0;
+}
+
 .miniMapSketch {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-around;
-  gap: 12px;
-  min-height: 160px;
-  padding: 20px;
+  gap: 10px;
+  min-height: 150px;
+  padding: 14px;
   border-radius: var(--radius-control);
   background: var(--paper-warm);
   border: 1px dashed var(--paper-warm-line);
   color: var(--night);
+}
+
+.miniMapSketch svg {
+  max-width: 28%;
+  height: auto;
 }
 
 .miniMapBadge {
@@ -892,7 +903,7 @@
 }
 
 .momentTall .momentPhoto {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 3 / 2;
 }
 
 .momentPhoto img {
@@ -1075,7 +1086,7 @@
   }
   .introGrid,
   .miniMapGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .seasonList {
     grid-template-columns: repeat(4, minmax(0, 1fr));
