@@ -21,7 +21,7 @@ Khách chấp nhận chào giá hoặc phương án. API khóa dòng yêu cầu,
 
 [Ví nhà vườn](../../apps/web/src/features/payments/wallet.tsx) đặt số dư có thể rút cạnh khoản đang ký quỹ và đã rút. Bảng biến động ghi số tiền có dấu, số dư sau giao dịch và nguồn tiền. Mở mục **Rút tiền** để kiểm tra thông tin tài khoản nhận đã duyệt và hạn mức. API ví tính số dư theo toàn bộ lịch sử biến động rồi mới lấy 100 dòng gần nhất. Thông tin định danh tài khoản nhận trong ví dùng bốn số cuối.
 
-[Tài chính](../../apps/web/src/features/payments/finance.tsx) có các mục biên lai, rút tiền, hóa đơn và sổ giao dịch. Chọn một biên lai để xem ảnh riêng tư và số tiền đối chiếu. Nút duyệt yêu cầu rút tiền đứng cạnh nút từ chối. Nếu từ chối, biểu mẫu gửi lý do lên API chuyển trạng thái. Máy chủ kiểm tra vai trò, xác thực hai bước và trạng thái trong giao dịch, ghi lý do vào lịch sử trạng thái rồi làm mới hàng chờ. Nhà vườn đọc lại lý do trong ví.
+[Tài chính](../../apps/web/src/features/payments/finance.tsx) có các mục biên lai, rút tiền, hóa đơn và sổ giao dịch, kèm `BqlRoleHeader` ([bql-role-header.tsx](../../apps/web/src/features/workspace/bql-role-header.tsx)) cho ngữ cảnh tài chính BQL. Chọn một biên lai để xem ảnh riêng tư và số tiền đối chiếu. Nút duyệt yêu cầu rút tiền đứng cạnh nút từ chối. Nếu từ chối, biểu mẫu gửi lý do lên API chuyển trạng thái. Máy chủ kiểm tra vai trò, xác thực hai bước và trạng thái trong giao dịch, ghi lý do vào lịch sử trạng thái rồi làm mới hàng chờ. Nhà vườn đọc lại lý do trong ví; từ ví nhà vườn có lối dẫn trực tiếp sang `/quan-ly/thong-ke` để đối soát kênh doanh thu.
 
 ## Backend
 

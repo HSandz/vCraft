@@ -134,3 +134,8 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 ## Tích hợp trải nghiệm tham quan trên gian hàng (Phase 4)
 
 - `ArtisansService.detailPublic` truy vấn thêm danh sách `tour_experiences` đang hoạt động (kèm số khung giờ mở và ảnh bìa công khai) và hiển thị mục **Trải nghiệm tham quan** cùng liên kết `"Đặt lịch tham quan"` tới `/trai-nghiem/:slug` trên [artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx). Xem thêm [tourism.md](tourism.md).
+
+## Xem trước hồ sơ và duyệt nhà vườn kèm triện (Việc 3)
+
+- **Xem trước hồ sơ tại vườn ([profile-preview.tsx](../../apps/web/src/features/artisans/profile-preview.tsx), [manage.tsx](../../apps/web/src/features/artisans/manage.tsx)):** Khi chỉnh sửa thông tin tại `/quan-ly/ho-so`, chủ hộ xem trực tiếp bản xem trước thẻ vườn. Triện xác minh `<Seal>` chỉ xuất hiện trên hồ sơ có `accountStatus === 'active'`.
+- **Duyệt nhà vườn ưu tiên ảnh và triện BQL ([artisans/admin.tsx](../../apps/web/src/features/artisans/admin.tsx)):** Màn hình `/quan-tri/duyet-nha-vuon` và chi tiết hồ sơ đưa ảnh vườn, ảnh minh chứng lên đầu để người duyệt đối chiếu nhanh cùng bản đồ vị trí tải lười ở chế độ chỉ đọc; trạng thái đã duyệt (`active`) hiển thị `<Seal>` nhất quán với trang công khai (E2E tại [admin-workspace.spec.ts](../../tests/e2e/admin-workspace.spec.ts)).

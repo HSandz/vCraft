@@ -423,6 +423,7 @@ Thứ tự:
   - Có unit test cho hàm âm lịch.
   - E2E báo giá, điều phối và tài chính vẫn đạt.
   - Báo cáo ảnh của mọi vai trò không có lỗi console, ảnh hỏng hay tràn ngang.
+- **Trạng thái (nhánh `ui/identity-3-workspace`):** Đã hoàn thành toàn bộ phạm vi mục 6 trên cả năm nhóm (khung chung, nhà vườn, khách mua, BQL, người giao hàng) mà không thêm ảnh sinh mới (bảng §7.4 giữ nguyên); `npm run check` (47 file unit / 154 test gồm `lunar.test.ts` và `stage-board.test.ts`, 23 file tích hợp / 174 test, lint, format, typecheck, build), Playwright (`17/17` luồng không gian làm việc trên Chromium và `28/28` ở `round10` + `phase2/3/4`) và `npm run ui:report` (`100` màn hình ở `1440×900` & `390×844`, `0` lỗi console/ảnh hỏng/tràn ngang) đều đạt.
 
 ### Việc 4: Hoàn thiện và kiểm chứng
 
