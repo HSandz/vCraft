@@ -25,6 +25,8 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
     ['nha-vuon', '/nha-vuon'],
     ['chi-tiet-nha-vuon', `/nha-vuon/${product.artisan.slug}`],
     ['ban-do', `/ban-do?vuon=${product.artisan.slug}`],
+    ['lang-hoa', '/lang-hoa'],
+    ['trai-nghiem', '/trai-nghiem'],
     ['truy-xuat', `/lo/${batch.code}`],
     ['tra-cuu', '/tra-cuu'],
     ['tin-tuc', '/tin-tuc'],
@@ -46,7 +48,15 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
   const titles = new Set<string>();
   const blurry: { page: string; source: string; scale: number }[] = [];
   const largeDownloads: string[] = [];
-  const listNames = new Set(['trang-chu', 'danh-muc', 'nha-vuon', 'tin-tuc', 'ban-do']);
+  const listNames = new Set([
+    'trang-chu',
+    'danh-muc',
+    'nha-vuon',
+    'tin-tuc',
+    'ban-do',
+    'lang-hoa',
+    'trai-nghiem',
+  ]);
   let screen = '';
   page.on('request', (request) => {
     if (

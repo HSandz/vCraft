@@ -1,12 +1,298 @@
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
+import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { Select, TextField } from '../../components/controls';
+import { Segmented } from '../../components/design';
+import { Ticket } from '../../components/ticket';
+import {
+  ActionLink,
+  Button,
+  Empty,
+  ErrorState,
+  Loading,
+  Photo,
+} from '../../components/ui';
+import { date, money } from '../../lib/format';
+import { useHeroHeader } from '../../lib/header-mode';
+import {
+  listTourExperiences,
+  TOUR_TYPE_LABELS,
+  type PublicTourExperience,
+  type TourType,
+} from './api';
+import styles from './list.module.css';
+
+const VIEW_MODES = [
+  { value: 'tickets', label: 'Danh sách vé' },
+  { value: 'weekly', label: 'Lịch tuần' },
+];
+
 export function TourListPage() {
+  useHeroHeader();
+  const [view, setView] = useState('tickets');
+  const [params, setParams] = useSearchParams();
+  const query = useQuery({
+    queryKey: ['tour-experiences'],
+    queryFn: ({ signal }) => listTourExperiences(signal),
+  });
+
+  const typeFilter = params.get('loai') ?? '';
+  const dateFilter = params.get('ngay') ?? '';
+  const durationFilter = params.get('thoi-luong') ?? '';
+  const priceFilter = params.get('gia') ?? '';
+  const minSeats = Number(params.get('cho') || 0);
+
+  const update = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { preventScrollReset: true });
+  };
+
+  const hasFilters = Boolean(typeFilter || dateFilter || durationFilter || priceFilter || minSeats > 0);
+
+  const filtered = useMemo(() => {
+    const list = query.data?.items ?? [];
+    return list.filter((exp) => {
+      if (typeFilter && exp.type !== typeFilter) return false;
+
+      if (durationFilter === 'short' && exp.durationMinutes > 60) return false;
+      if (durationFilter === 'medium' && (exp.durationMinutes <= 60 || exp.durationMinutes > 120))
+        return false;
+      if (durationFilter === 'long' && exp.durationMinutes <= 120) return false;
+
+      const basePrice = Number(exp.nextSlot?.effectivePriceVnd ?? exp.pricePerGuestVnd);
+      if (priceFilter === 'budget' && basePrice > 100_000) return false;
+      if (priceFilter === 'mid' && (basePrice <= 100_000 || basePrice > 200_000)) return false;
+      if (priceFilter === 'premium' && basePrice <= 200_000) return false;
+
+      const matchingSlots = exp.slots.filter((slot) => {
+        if (dateFilter && slot.visitDate !== dateFilter) return false;
+        if (minSeats > 0 && slot.spotsLeft < minSeats) return false;
+        return true;
+      });
+      if ((dateFilter || minSeats > 0) && matchingSlots.length === 0) return false;
+
+      return true;
+    });
+  }, [query.data, typeFilter, dateFilter, durationFilter, priceFilter, minSeats]);
+
+  const weeklyGroups = useMemo(() => {
+    const byDate = new Map<
+      string,
+      { exp: PublicTourExperience; slot: PublicTourExperience['slots'][number] }[]
+    >();
+    for (const exp of filtered) {
+      for (const slot of exp.slots) {
+        if (dateFilter && slot.visitDate !== dateFilter) continue;
+        if (minSeats > 0 && slot.spotsLeft < minSeats) continue;
+        const arr = byDate.get(slot.visitDate) ?? [];
+        arr.push({ exp, slot });
+        byDate.set(slot.visitDate, arr);
+      }
+    }
+    return Array.from(byDate.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(0, 7);
+  }, [filtered, dateFilter, minSeats]);
+
+  const heroId = hasBrandImage('page-experience') ? 'page-experience' : 'dusk-path';
+
   return (
-    <main>
-      <section className="section">
-        <div className="wrap">
+    <>
+      <title>Trải nghiệm làng hoa · vBloom</title>
+
+      <section className={styles.hero} data-theme="dark">
+        <BrandImage
+          name={heroId}
+          priority
+          alt="Khách tham quan vườn hoa Tây Tựu vào sáng sớm (Ảnh minh họa AI)"
+          className={styles.heroBg}
+        />
+        <div className={`${styles.wrap} ${styles.heroInner}`}>
+          <p className={styles.heroEyebrow}>ghé thăm nhà vườn · đặt lịch trước</p>
           <h1>Trải nghiệm làng hoa Tây Tựu</h1>
-          <p>Đang hoàn thiện danh sách và lịch tham quan hàng tuần.</p>
+          <p className={styles.heroLead}>
+            Tham quan luống cúc, tự tay cắt hoa mang về hoặc dự workshop bó giấy kraft ngay tại
+            vườn có lịch mở cửa xác nhận.
+          </p>
+          <span className={styles.aiNote}>Ảnh minh họa AI</span>
         </div>
       </section>
-    </main>
+
+      <section className={`${styles.wrap} ${styles.content}`}>
+        <div className={styles.toolbar} role="search" aria-label="Lọc trải nghiệm">
+          <div className={styles.filterGrid}>
+            <div className={styles.filterField}>
+              <label htmlFor="tour-type">Loại trải nghiệm</label>
+              <Select
+                id="tour-type"
+                value={typeFilter}
+                onChange={(e) => update('loai', e.target.value)}
+              >
+                <option value="">Tất cả loại hình</option>
+                {(Object.entries(TOUR_TYPE_LABELS) as [TourType, string][]).map(([k, label]) => (
+                  <option key={k} value={k}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className={styles.filterField}>
+              <label htmlFor="tour-date">Ngày tham quan</label>
+              <TextField
+                id="tour-date"
+                type="date"
+                value={dateFilter}
+                onChange={(e) => update('ngay', e.target.value)}
+              />
+            </div>
+            <div className={styles.filterField}>
+              <label htmlFor="tour-duration">Thời lượng</label>
+              <Select
+                id="tour-duration"
+                value={durationFilter}
+                onChange={(e) => update('thoi-luong', e.target.value)}
+              >
+                <option value="">Mọi thời lượng</option>
+                <option value="short">Đến 60 phút</option>
+                <option value="medium">Từ 60 – 120 phút</option>
+                <option value="long">Trên 120 phút</option>
+              </Select>
+            </div>
+            <div className={styles.filterField}>
+              <label htmlFor="tour-price">Mức giá / người</label>
+              <Select
+                id="tour-price"
+                value={priceFilter}
+                onChange={(e) => update('gia', e.target.value)}
+              >
+                <option value="">Mọi mức giá</option>
+                <option value="budget">Từ 100.000đ trở xuống</option>
+                <option value="mid">100.000đ – 200.000đ</option>
+                <option value="premium">Trên 200.000đ</option>
+              </Select>
+            </div>
+            <div className={styles.filterField}>
+              <label htmlFor="tour-seats">Số chỗ còn</label>
+              <Select
+                id="tour-seats"
+                value={minSeats ? String(minSeats) : ''}
+                onChange={(e) => update('cho', e.target.value)}
+              >
+                <option value="">Từ 1 chỗ trở lên</option>
+                <option value="2">Từ 2 chỗ</option>
+                <option value="4">Từ 4 chỗ</option>
+                <option value="6">Từ 6 chỗ (nhóm)</option>
+              </Select>
+            </div>
+          </div>
+
+          <div className={styles.toolbarBottom}>
+            <p className={styles.resultCount} role="status">
+              {filtered.length} trải nghiệm phù hợp
+            </p>
+            <div className={styles.toolbarActions}>
+              {hasFilters && (
+                <Button tone="quiet" type="button" onClick={() => setParams({})}>
+                  Xóa bộ lọc
+                </Button>
+              )}
+              <Segmented label="Chế độ xem" value={view} options={VIEW_MODES} onChange={setView} />
+            </div>
+          </div>
+        </div>
+
+        {query.isPending ? (
+          <Loading label="Đang tải danh sách trải nghiệm tại vườn…" />
+        ) : query.isError ? (
+          <ErrorState error={query.error} retry={() => void query.refetch()} />
+        ) : !filtered.length ? (
+          <Empty title="Chưa có trải nghiệm khớp bộ lọc">
+            {hasFilters
+              ? 'Thử xóa bớt bộ lọc ngày hoặc mức giá để xem thêm lịch đón khách.'
+              : 'Các nhà vườn đang cập nhật khung giờ mở cửa mới.'}
+          </Empty>
+        ) : view === 'weekly' ? (
+          weeklyGroups.length ? (
+            <div className={styles.weekGrid} role="region" aria-label="Lịch trải nghiệm theo tuần">
+              {weeklyGroups.map(([day, entries]) => (
+                <section key={day} className={styles.dayColumn}>
+                  <h2>{date(day)}</h2>
+                  {entries.map(({ exp, slot }) => (
+                    <a
+                      key={slot.id}
+                      href={`/trai-nghiem/${exp.slug}`}
+                      className={styles.slotCard}
+                    >
+                      <span className={styles.slotTime}>
+                        {slot.startTime} – {slot.endTime}
+                      </span>
+                      <strong>{exp.title}</strong>
+                      <span className={styles.slotMeta}>
+                        {exp.farmName} · Còn {slot.spotsLeft} chỗ ·{' '}
+                        {money(Number(slot.effectivePriceVnd))}
+                      </span>
+                    </a>
+                  ))}
+                </section>
+              ))}
+            </div>
+          ) : (
+            <Empty title="Chưa có khung giờ mở trong 7 ngày tới">
+              Chọn trải nghiệm để xem thêm lịch ở các ngày tiếp theo.
+            </Empty>
+          )
+        ) : (
+          <div className={styles.ticketList}>
+            {filtered.map((exp) => {
+              const displaySlot =
+                exp.slots.find((slot) => {
+                  if (dateFilter && slot.visitDate !== dateFilter) return false;
+                  if (minSeats > 0 && slot.spotsLeft < minSeats) return false;
+                  return true;
+                }) ?? exp.nextSlot;
+              const price = Number(displaySlot?.effectivePriceVnd ?? exp.pricePerGuestVnd);
+              return (
+                <Ticket
+                  key={exp.id}
+                  code={`${exp.durationMinutes} PHÚT`}
+                  title={exp.title}
+                  farmName={exp.farmName}
+                  dateLabel={displaySlot ? date(displaySlot.visitDate) : 'Xem lịch mở'}
+                  timeLabel={
+                    displaySlot ? `${displaySlot.startTime} – ${displaySlot.endTime}` : 'Theo lịch vườn'
+                  }
+                  guestsLabel={
+                    displaySlot ? `Còn ${displaySlot.spotsLeft}/${displaySlot.maxGuests} chỗ` : undefined
+                  }
+                  status={<span className={styles.typePill}>{TOUR_TYPE_LABELS[exp.type]}</span>}
+                  media={
+                    <div className={styles.ticketPhoto}>
+                      <Photo
+                        media={exp.photos[0]}
+                        alt={exp.title}
+                        ratio="3/2"
+                        sizes="(max-width: 767px) 92vw, 240px"
+                      />
+                    </div>
+                  }
+                  actions={
+                    <>
+                      <span className={styles.priceNote}>{money(price)} / người</span>
+                      <ActionLink to={`/trai-nghiem/${exp.slug}`}>Đặt giữ chỗ</ActionLink>
+                      <ActionLink to={`/nha-vuon/${exp.farmSlug}`} tone="quiet">
+                        Xem vườn
+                      </ActionLink>
+                    </>
+                  }
+                />
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </>
   );
 }

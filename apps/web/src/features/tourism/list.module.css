@@ -1,0 +1,223 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  min-height: clamp(19rem, 42dvh, 28rem);
+  display: flex;
+  align-items: flex-end;
+  background: var(--dusk);
+  overflow: hidden;
+}
+
+.heroBg {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.heroBg img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    rgb(27 20 46 / 0.45) 0%,
+    rgb(27 20 46 / 0.85) 100%
+  );
+}
+
+.wrap {
+  max-width: 1392px;
+  width: 100%;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.heroInner {
+  padding-block: 112px 40px;
+  display: grid;
+  gap: 10px;
+}
+
+.heroEyebrow {
+  margin: 0;
+  color: var(--lamp);
+  font-size: var(--text-sm);
+}
+
+.heroInner h1 {
+  margin: 0;
+  font-size: var(--h1);
+}
+
+.heroLead {
+  margin: 0;
+  max-width: 54ch;
+  color: var(--paper-warm);
+}
+
+.aiNote {
+  font-size: 12px;
+  color: var(--on-dusk-muted);
+}
+
+.content {
+  padding-block: var(--space-6) var(--space-8);
+  display: grid;
+  gap: 24px;
+}
+
+.toolbar {
+  display: grid;
+  gap: 16px;
+  padding: 18px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--paper-warm-line);
+  background: var(--paper-warm);
+}
+
+.filterGrid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.filterField {
+  display: grid;
+  gap: 4px;
+}
+
+.filterField label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.toolbarBottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--paper-warm-line);
+}
+
+.resultCount {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.toolbarActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.ticketList {
+  display: grid;
+  gap: 20px;
+}
+
+.ticketPhoto {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+}
+
+.ticketPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.priceNote {
+  font-weight: 600;
+  color: var(--night);
+}
+
+.typePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--tone-info-bg);
+  color: var(--tone-info-ink);
+  border: 1px solid var(--tone-info-border);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.weekGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.dayColumn {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.dayColumn h2 {
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--h3);
+}
+
+.slotCard {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--paper-warm-line);
+  background: var(--paper-warm);
+  text-decoration: none;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.slotCard:hover {
+  border-color: var(--night);
+}
+
+.slotTime {
+  font-weight: 600;
+  color: var(--night);
+}
+
+.slotMeta {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+@media (max-width: 1023px) {
+  .filterGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .filterGrid {
+    grid-template-columns: 1fr;
+  }
+  .heroInner {
+    padding-block: 96px 32px;
+  }
+}
