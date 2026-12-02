@@ -8,6 +8,10 @@
   border-radius: var(--radius-card);
   overflow: clip;
 }
+.authSplit {
+  max-width: 1240px;
+  min-height: clamp(34rem, 74dvh, 48rem);
+}
 .auth aside {
   position: relative;
   isolation: isolate;
@@ -17,6 +21,29 @@
   background: var(--dusk);
   color: var(--paper);
   padding: clamp(1.1rem, 4vw, 3rem);
+}
+.authBand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+}
+.authAsideBody {
+  display: grid;
+  gap: var(--space-2);
+}
+.authVillageTag {
+  justify-self: start;
+  padding: 4px 10px;
+  border: 1px dashed var(--lamp);
+  border-radius: 999px;
+  color: var(--lamp);
+  font-size: 12px;
+  font-weight: 600;
+}
+.authPaper {
+  height: 100%;
 }
 .authArtisan aside {
   position: sticky;
@@ -281,6 +308,10 @@
     top: auto;
     height: auto;
     min-height: 160px;
+  }
+  .authSplit aside {
+    min-height: 210px;
+    max-height: 30dvh;
   }
   .detailGrid {
     grid-template-columns: minmax(0, 1fr);

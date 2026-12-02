@@ -235,7 +235,13 @@ const paths = {
       <path d="M12 7v5l3.5 2" />
     </>
   ),
-  more: <path d="M6 12h.01M12 12h.01M18 12h.01" strokeWidth="3" />,
+  more: (
+    <>
+      <circle cx="6" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
   plus: <path d="M12 5v14M5 12h14" />,
   minus: <path d="M5 12h14" />,
   phone: (
@@ -255,6 +261,37 @@ const paths = {
       <circle cx="12" cy="17.5" r="2.2" />
       <circle cx="7.2" cy="14.8" r="2.2" />
       <circle cx="7.2" cy="9.2" r="2.2" />
+    </>
+  ),
+  bouquet: (
+    <>
+      <path d="M7.5 11 12 20.5 16.5 11H7.5Z" />
+      <path d="M9.5 15h5" />
+      <circle cx="12" cy="7.5" r="2.2" />
+      <circle cx="8.5" cy="8.8" r="1.8" />
+      <circle cx="15.5" cy="8.8" r="1.8" />
+    </>
+  ),
+  flowerBed: (
+    <>
+      <path d="M3.5 18.5h17l-1.5-4.5H5l-1.5 4.5Z" />
+      <path d="M8 14V9.5M12 14V8M16 14V9.5" />
+      <circle cx="8" cy="7.5" r="1.5" />
+      <circle cx="12" cy="6" r="1.5" />
+      <circle cx="16" cy="7.5" r="1.5" />
+    </>
+  ),
+  greenhouse: (
+    <>
+      <path d="M4 19.5V11a8 8 0 0 1 16 0v8.5H4Z" />
+      <path d="M12 3v16.5M4.5 11.5h15M9 19.5V15a3 3 0 0 1 6 0v4.5" />
+    </>
+  ),
+  stamp: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="5.5" strokeDasharray="2 2" />
+      <path d="M9.5 12h5M12 9.5v5" />
     </>
   ),
 };

@@ -16,22 +16,30 @@ import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { classifySeasons } from './season';
 import { Icon } from '../../components/icons';
 import { LotStamp } from '../../components/design';
+import { FlowerRule, SeasonWheel, seasonKeyForMonth } from '../../components/ornament';
 import { money, unitName } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { useHeroHeader } from '../../lib/header-mode';
 import styles from './home.module.css';
 
+function currentVnMonth() {
+  return new Date(Date.now() + 7 * 3600_000).getUTCMonth() + 1;
+}
+
 export function HomePage() {
   useHeroHeader();
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
+  const season = seasonKeyForMonth(query.data?.seasonal.month ?? currentVnMonth());
+  const heroWide = `hero-season-${season}`;
+  const heroTall = `hero-season-${season}-tall`;
   return (
     <>
       <title>Hoa Tây Tựu · vBloom</title>
       <section className={styles.hero} data-theme="dark">
         <BrandImage
-          name="hero-lamps"
-          mobile="hero-lamps-tall"
+          name={hasBrandImage(heroWide) ? heroWide : 'hero-lamps'}
+          mobile={hasBrandImage(heroTall) ? heroTall : 'hero-lamps-tall'}
           priority
           alt="Những luống cúc dưới dãy đèn ở Tây Tựu"
           className={styles.heroPhoto}
@@ -148,6 +156,9 @@ function HomeContent({ home }: { home: Home }) {
       ) : (
         home.artisans[0] && <FeaturedGardener slugs={home.artisans.map((a) => a.slug)} />
       )}
+      <div className={styles.wrap}>
+        <FlowerRule />
+      </div>
       <section id="theo-mot-lua-hoa" className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>
           <div>
@@ -198,6 +209,7 @@ function SeasonCalendar({ home }: { home: Home }) {
   const groups = classifySeasons(home.seasonCalendar, home.categories, month);
   return (
     <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
+      <FlowerRule align="start" eyebrow="nhịp mùa trong năm" />
       <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
       <p className={styles.seasonSummary}>
         <Link to="/hoa?thu-hoach=growing">{field.growing} lứa còn trên luống</Link>,{' '}
@@ -210,23 +222,12 @@ function SeasonCalendar({ home }: { home: Home }) {
         </Link>
         .
       </p>
-      <fieldset className={styles.monthPicker}>
-        <legend>Chọn tháng xem mùa hoa</legend>
-        <div className={styles.months}>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((value) => (
-            <label key={value} className={styles.month}>
-              <input
-                type="radio"
-                name="thang-mua-hoa"
-                aria-label={`Tháng ${value}`}
-                checked={value === month}
-                onChange={() => setMonth(value)}
-              />
-              <span aria-hidden="true">{value}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <SeasonWheel
+        entries={home.seasonCalendar}
+        month={month}
+        currentMonth={home.seasonal.month}
+        onChange={setMonth}
+      />
       <div role="region" aria-label={`Mùa hoa tháng ${month}`}>
         <p className={styles.seasonAnnouncement} role="status">
           Mùa hoa tháng {month} · {groups.reduce((total, group) => total + group.items.length, 0)}{' '}

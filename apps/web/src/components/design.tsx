@@ -191,19 +191,20 @@ export function LotStamp({
   code?: string;
   startDate?: string;
   artisan?: string;
-  size?: 'sm' | 'lg' | 'print';
+  size?: 'xs' | 'sm' | 'lg' | 'print';
   to?: string;
   crossed?: boolean;
   children?: ReactNode;
 }) {
+  const compact = size === 'xs' || size === 'sm';
   const content = (
     <>
-      {size !== 'sm' && <span className={styles.stampPlace}>Tây Tựu, Hà Nội</span>}
+      {!compact && <span className={styles.stampPlace}>Tây Tựu, Hà Nội</span>}
       {children ?? <strong>{formatStampCode(code)}</strong>}
       {startDate && (
-        <span>{size === 'sm' ? date(startDate).replace(/\/\d{4}$/, '') : date(startDate)}</span>
+        <span>{compact ? date(startDate).replace(/\/\d{4}$/, '') : date(startDate)}</span>
       )}
-      {size !== 'sm' && artisan && <span className={styles.stampArtisan}>{artisan}</span>}
+      {!compact && artisan && <span className={styles.stampArtisan}>{artisan}</span>}
     </>
   );
   const className = `${styles.stamp} ${styles[size]} ${crossed ? styles.crossed : ''}`;

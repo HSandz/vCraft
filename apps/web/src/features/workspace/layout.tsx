@@ -3,10 +3,11 @@ import { AnnounceContext } from './announce-context';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Link, NavLink, useLocation } from 'react-router';
 import { Icon } from '../../components/icons';
+import { ChrysanthemumMark, PatternBand, Seal } from '../../components/ornament';
 import { EmptyState } from '../../components/empty-state';
 import { ErrorState, Loading, Notice } from '../../components/ui';
 import { useMinWidth } from '../../lib/media-query';
-import { useSession, type User } from '../auth/api';
+import { roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
 import { useWorkspaceNavBadges } from './work-items';
 import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
@@ -55,6 +56,14 @@ export function Workspace({
   return (
     <div className={styles.workspace}>
       <title>{title.replace(/^Minh họa ·\s*/, '') + ' · vBloom'}</title>
+      {meta.data?.demo && (
+        <div className={styles.demoStrip} role="note">
+          <div className={styles.demoStripInner}>
+            <span className={styles.demoBadge}>Dữ liệu minh họa</span>
+            <span>Nội dung vườn, lô hoa và đơn hàng thuộc bộ trình diễn làng hoa Tây Tựu.</span>
+          </div>
+        </div>
+      )}
       <div className={styles.inner}>
         <header className={styles.heading}>
           <div>
@@ -66,7 +75,6 @@ export function Workspace({
             )}
             <div className={styles.pageTitle}>
               <h1>{title.replace(/^Minh họa ·\s*/, '')}</h1>
-              {meta.data?.demo && <span className={styles.demoBadge}>Dữ liệu minh họa</span>}
             </div>
           </div>
           {actions}
@@ -139,10 +147,28 @@ function WorkspaceNav({ user, wide }: { user: User; wide: boolean }) {
     );
   });
 
+  const isBoard = user.role !== 'shipper' && WORKSPACE_ONLY_ROLES.includes(user.role);
+
   if (wide)
     return (
-      <nav className={styles.navigation} aria-label="Không gian làm việc">
-        {list}
+      <nav className={styles.navigation} data-theme="dark" aria-label="Không gian làm việc">
+        <PatternBand tone="dark" className={styles.sidebarBand} />
+        <div className={styles.sidebarHead}>
+          <div className={styles.sidebarBrand}>
+            <span className={styles.sidebarLogo} aria-hidden="true">
+              <ChrysanthemumMark size={18} />
+            </span>
+            <span>vBloom · Tây Tựu</span>
+          </div>
+          <div className={styles.sidebarContext}>
+            <div className={styles.sidebarContextText}>
+              <strong>{user.fullName}</strong>
+              <span>{roleLabel[user.role]}</span>
+            </div>
+            {isBoard && <Seal size="sm" label="BQL" />}
+          </div>
+        </div>
+        <div className={styles.sidebarLinks}>{list}</div>
       </nav>
     );
 

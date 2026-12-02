@@ -368,16 +368,20 @@ Thứ tự:
 
 ### Việc 1: Hệ thiết kế bản sắc (nền móng)
 
+> **Tiến độ (02/12/2026):** Đã hoàn tất Bước 0 (`TK-47…TK-57`), dựng toàn bộ token v2, thư mục `ornament/`, các thành phần tương tác (`Drawer`/`BottomSheet`, `Carousel`, `StatCard`, `Stepper`, `Ticket`, `Timeline`, `SeasonWheel`), 4 icon mới và áp thử lên ba màn hình mẫu trên nhánh `ui/identity-1-foundation`. Đang chờ gộp bộ ảnh từ việc 1B để thay ảnh thật (`brand-hero-season-*`, `brand-auth-login-tall`, `brand-ws-artisan`, `brand-texture-*`, `ink/*.svg`) và duyệt cuối ba màn hình mẫu.
+
 - **Phạm vi:** chốt TK-08…TK-17 ([mục 3](#3-quyết-định-cần-duyệt)), rồi dựng toàn bộ [mục 4](#4-nền-tảng-hệ-thiết-kế-v2). Gồm token v2, bộ hoa văn và triện, minh họa nét mực, thành phần tương tác (`Drawer`/`BottomSheet`, `Carousel`, `StatCard`, `Stepper`, `Ticket`, `Timeline`, `SeasonWheel`), bộ icon và quy ước chuyển động.
 - **Áp thử** lên ba màn hình mẫu (trang chủ, đăng nhập, trang chủ nhà vườn) để duyệt liều lượng hoa văn trước khi dùng rộng. Ba màn hình này dùng ảnh và minh họa nét mực thật từ việc 1B.
 - **Xong khi:**
-  - Quyết định đã ghi vào [architecture.md](architecture.md#nhận-diện-frontend-vbloom).
-  - Màu mới đạt tương phản AA.
-  - Thành phần mới dùng được bằng bàn phím và tôn trọng giảm chuyển động.
-  - Việc 1B đã gộp.
-  - Người dùng đã duyệt ba màn hình mẫu.
+  - Quyết định đã ghi vào [architecture.md](architecture.md#nhận-diện-frontend-vbloom). *(Đã xong)*
+  - Màu mới đạt tương phản AA. *(Đã kiểm tra: son 6,73:1, giấy dó 13,88:1, sidebar tối 15,17:1 / active 9,21:1)*
+  - Thành phần mới dùng được bằng bàn phím và tôn trọng giảm chuyển động. *(Đã kiểm tra)*
+  - Việc 1B đã gộp. *(Chờ hoàn thành việc 1B)*
+  - Người dùng đã duyệt ba màn hình mẫu. *(Chờ duyệt)*
 
 ### Việc 1B: Bộ ảnh bản sắc
+
+> **Tiến độ (02/12/2026):** Đã mở rộng kế hoạch 193 ảnh và công cụ (`scripts/demo_image_plan.py`, `generate_demo_images.py`, `verify_demo_images.py`, `build_brand_images.py`, 16/16 unit test Python đạt) trên nhánh `ui/identity-1b-images`. Khi gọi 9Router hiệu chỉnh preset, ảnh `brand-hero-season-xuan` đạt yêu cầu trực quan, nhưng các yêu cầu kế tiếp gặp lỗi upstream `HTTP 502` / `403` từ `[codex/gpt-image-2.6-sunburst]` nên đã tạm dừng sinh lô đầu theo quy trình để chờ dịch vụ ổn định.
 
 - **Phạm vi:** toàn bộ [mục 7](#7-bộ-ảnh-tạo-thêm), khoảng 193 ảnh sinh bằng Sunburst 2.6 qua 9Router.
   - Mở rộng công cụ ảnh: kế hoạch, preset, bộ `ink`, xuất WebP.
