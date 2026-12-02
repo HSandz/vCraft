@@ -156,7 +156,16 @@ export function buildOpenApiDocument() {
         },
         HomeExperienceSummary: {
           type: 'object',
-          required: ['id', 'slug', 'title', 'type', 'durationMinutes', 'pricePerGuestVnd', 'farmName', 'farmSlug'],
+          required: [
+            'id',
+            'slug',
+            'title',
+            'type',
+            'durationMinutes',
+            'pricePerGuestVnd',
+            'farmName',
+            'farmSlug',
+          ],
           properties: {
             id: { type: 'string', format: 'uuid' },
             slug: { type: 'string' },
@@ -332,7 +341,8 @@ export function buildOpenApiDocument() {
       '/home': {
         get: {
           tags: ['Catalog & Map'],
-          summary: 'Dữ liệu trang chủ công khai (chỉ đọc): nhịp ruộng/openFarms, mùa hoa, vườn tiêu biểu, lô, trải nghiệm, khoảnh khắc và đánh giá',
+          summary:
+            'Dữ liệu trang chủ công khai (chỉ đọc): nhịp ruộng/openFarms, mùa hoa, vườn tiêu biểu, lô, trải nghiệm, khoảnh khắc và đánh giá',
           responses: {
             200: {
               description: 'Dữ liệu trang chủ công khai',
@@ -372,21 +382,24 @@ export function buildOpenApiDocument() {
       '/map/artisans': {
         get: {
           tags: ['Catalog & Map'],
-          summary: 'Danh sách ghim nhà vườn công khai (kèm ảnh vườn cover, điện thoại công khai, trạng thái mở cửa và trải nghiệm)',
+          summary:
+            'Danh sách ghim nhà vườn công khai (kèm ảnh vườn cover, điện thoại công khai, trạng thái mở cửa và trải nghiệm)',
           responses: { 200: { description: 'Tọa độ trung tâm và danh sách ghim vườn' } },
         },
       },
       '/tour-experiences': {
         get: {
           tags: ['Tourism'],
-          summary: 'Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (kèm nextSlot và danh sách slots 14 ngày)',
+          summary:
+            'Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (kèm nextSlot và danh sách slots 14 ngày)',
           responses: { 200: { description: 'Danh sách trải nghiệm' } },
         },
       },
       '/tours/experiences': {
         get: {
           tags: ['Tourism'],
-          summary: 'Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (tên gọi cũ giữ tương thích)',
+          summary:
+            'Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (tên gọi cũ giữ tương thích)',
           responses: { 200: { description: 'Danh sách trải nghiệm' } },
         },
       },

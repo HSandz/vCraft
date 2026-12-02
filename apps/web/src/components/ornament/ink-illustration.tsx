@@ -157,7 +157,9 @@ const FALLBACK_INK: Record<Exclude<InkName, 'chrysanthemum-8'>, () => ReactNode>
 };
 
 export function hasInkIllustration(name: InkName): boolean {
-  return Boolean(INK_FILES[`./ink/${name}.svg`]) || name === 'chrysanthemum-8' || name in FALLBACK_INK;
+  return (
+    Boolean(INK_FILES[`./ink/${name}.svg`]) || name === 'chrysanthemum-8' || name in FALLBACK_INK
+  );
 }
 
 /**

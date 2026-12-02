@@ -117,7 +117,10 @@ export function IllustratedMap({
               aria-label={`${pin.name}: ${pin.visit.label}`}
               onClick={() => onSelectPin(pin.slug)}
             >
-              <span className={`${styles.pinDot} ${dotClass[pin.visit.state]}`} aria-hidden="true" />
+              <span
+                className={`${styles.pinDot} ${dotClass[pin.visit.state]}`}
+                aria-hidden="true"
+              />
               <span>{pin.name}</span>
             </button>
           );
@@ -125,8 +128,8 @@ export function IllustratedMap({
       </div>
 
       <p className={styles.footnote}>
-        Bản đồ minh họa bố trí theo tọa độ thật nhưng không thay thế chỉ đường chi tiết. Bấm ghim
-        để mở ngăn thông tin vườn và liên kết Google Maps.
+        Bản đồ minh họa bố trí theo tọa độ thật nhưng không thay thế chỉ đường chi tiết. Bấm ghim để
+        mở ngăn thông tin vườn và liên kết Google Maps.
       </p>
     </PaperTexture>
   );

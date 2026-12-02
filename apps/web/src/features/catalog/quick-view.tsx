@@ -11,13 +11,7 @@ import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
 import { getProduct, type ProductDetail } from './api';
 import styles from './quick-view.module.css';
 
-export function ProductQuickView({
-  slug,
-  onClose,
-}: {
-  slug: string | null;
-  onClose: () => void;
-}) {
+export function ProductQuickView({ slug, onClose }: { slug: string | null; onClose: () => void }) {
   const query = useQuery({
     queryKey: ['product', 'quick-view', slug],
     queryFn: ({ signal }) => getProduct(slug!, signal),

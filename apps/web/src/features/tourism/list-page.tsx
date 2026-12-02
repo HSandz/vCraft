@@ -5,14 +5,7 @@ import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { Select, TextField } from '../../components/controls';
 import { Segmented } from '../../components/design';
 import { Ticket } from '../../components/ticket';
-import {
-  ActionLink,
-  Button,
-  Empty,
-  ErrorState,
-  Loading,
-  Photo,
-} from '../../components/ui';
+import { ActionLink, Button, Empty, ErrorState, Loading, Photo } from '../../components/ui';
 import { date, money } from '../../lib/format';
 import { useHeroHeader } from '../../lib/header-mode';
 import {
@@ -50,7 +43,9 @@ export function TourListPage() {
     setParams(next, { preventScrollReset: true });
   };
 
-  const hasFilters = Boolean(typeFilter || dateFilter || durationFilter || priceFilter || minSeats > 0);
+  const hasFilters = Boolean(
+    typeFilter || dateFilter || durationFilter || priceFilter || minSeats > 0,
+  );
 
   const filtered = useMemo(() => {
     const list = query.data?.items ?? [];
@@ -114,8 +109,8 @@ export function TourListPage() {
           <p className={styles.heroEyebrow}>ghé thăm nhà vườn · đặt lịch trước</p>
           <h1>Trải nghiệm làng hoa Tây Tựu</h1>
           <p className={styles.heroLead}>
-            Tham quan luống cúc, tự tay cắt hoa mang về hoặc dự workshop bó giấy kraft ngay tại
-            vườn có lịch mở cửa xác nhận.
+            Tham quan luống cúc, tự tay cắt hoa mang về hoặc dự workshop bó giấy kraft ngay tại vườn
+            có lịch mở cửa xác nhận.
           </p>
           <span className={styles.aiNote}>Ảnh minh họa AI</span>
         </div>
@@ -221,11 +216,7 @@ export function TourListPage() {
                 <section key={day} className={styles.dayColumn}>
                   <h2>{date(day)}</h2>
                   {entries.map(({ exp, slot }) => (
-                    <a
-                      key={slot.id}
-                      href={`/trai-nghiem/${exp.slug}`}
-                      className={styles.slotCard}
-                    >
+                    <a key={slot.id} href={`/trai-nghiem/${exp.slug}`} className={styles.slotCard}>
                       <span className={styles.slotTime}>
                         {slot.startTime} – {slot.endTime}
                       </span>
@@ -262,10 +253,14 @@ export function TourListPage() {
                   farmName={exp.farmName}
                   dateLabel={displaySlot ? date(displaySlot.visitDate) : 'Xem lịch mở'}
                   timeLabel={
-                    displaySlot ? `${displaySlot.startTime} – ${displaySlot.endTime}` : 'Theo lịch vườn'
+                    displaySlot
+                      ? `${displaySlot.startTime} – ${displaySlot.endTime}`
+                      : 'Theo lịch vườn'
                   }
                   guestsLabel={
-                    displaySlot ? `Còn ${displaySlot.spotsLeft}/${displaySlot.maxGuests} chỗ` : undefined
+                    displaySlot
+                      ? `Còn ${displaySlot.spotsLeft}/${displaySlot.maxGuests} chỗ`
+                      : undefined
                   }
                   status={<span className={styles.typePill}>{TOUR_TYPE_LABELS[exp.type]}</span>}
                   media={

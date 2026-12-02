@@ -26,11 +26,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(
-    180deg,
-    rgb(27 20 46 / 0.45) 0%,
-    rgb(27 20 46 / 0.82) 100%
-  );
+  background: linear-gradient(180deg, rgb(27 20 46 / 0.45) 0%, rgb(27 20 46 / 0.82) 100%);
 }
 
 .wrap {

@@ -467,9 +467,7 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       spotsLeft: 10,
     });
     expect(Array.isArray(homeRes.body.moments)).toBe(true);
-    const batchCoverIds = new Set(
-      homeRes.body.batches.map((b) => b.cover?.id).filter(Boolean),
-    );
+    const batchCoverIds = new Set(homeRes.body.batches.map((b) => b.cover?.id).filter(Boolean));
     for (const moment of homeRes.body.moments) {
       expect(batchCoverIds.has(moment.media.id)).toBe(false);
     }

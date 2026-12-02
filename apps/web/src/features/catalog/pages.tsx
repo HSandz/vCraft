@@ -38,7 +38,9 @@ export function CatalogPage() {
     categories.data?.filter((category) => hasBrandImage(`${category.slug}-still`)) ?? [];
   const month = Number(params.get('thang')) || Number(vnToday().slice(5, 7));
   const season = seasonKeyForMonth(month);
-  const seasonHeroId = hasBrandImage(`hero-season-${season}`) ? `hero-season-${season}` : 'dawn-mist';
+  const seasonHeroId = hasBrandImage(`hero-season-${season}`)
+    ? `hero-season-${season}`
+    : 'dawn-mist';
   const filtered = [
     'tim',
     'phan-loai',
