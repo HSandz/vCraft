@@ -180,6 +180,9 @@ export class ShipmentsService {
       (Omit<Shipment, 'deliveryOtpHash'> & {
         orderId: string;
         farmName: string;
+        farmAddress: string | null;
+        farmLat: number | null;
+        farmLng: number | null;
         orderCode: string;
         deliveryAddress: string | null;
         contactName: string | null;
@@ -188,8 +191,9 @@ export class ShipmentsService {
     >(
       `SELECT s.id, s."allocationId", s.mode, s."timeSlot", s."shipperId", s."manifestCode",
          s."plannedQty", s."deliveredQty", s."recipientName", s."otpVerifiedAt", s."podNotes", s."deliveredAt",
-         s."replacementDisputeId", s.status, s."deliveryOtpSecret", o.id AS "orderId", p.name AS "farmName", q.code AS "orderCode", q."deliveryAddress",
-         q."contactName", q."contactPhone"
+         s."replacementDisputeId", s.status, s."deliveryOtpSecret", o.id AS "orderId",
+         p.name AS "farmName", p.address AS "farmAddress", p.lat AS "farmLat", p.lng AS "farmLng",
+         q.code AS "orderCode", q."deliveryAddress", q."contactName", q."contactPhone"
        FROM shipments s JOIN allocations a ON a.id = s."allocationId"
        JOIN orders o ON o.id = a."orderId" JOIN quotation_requests q ON q.id = o."requestId"
        JOIN artisan_profiles p ON p.id = a."artisanId"
@@ -203,6 +207,9 @@ export class ShipmentsService {
     );
     return rows.map((row) => ({
       ...this.view(row, user.role === 'buyer', photos.get(row.id) ?? []),
+      farmAddress: row.farmAddress ?? null,
+      farmLat: row.farmLat == null ? null : Number(row.farmLat),
+      farmLng: row.farmLng == null ? null : Number(row.farmLng),
       ...(user.role === 'shipper' &&
       row.shipperId === user.id &&
       ['planned', 'in_transit'].includes(row.status)

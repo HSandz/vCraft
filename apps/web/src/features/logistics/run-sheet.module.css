@@ -114,15 +114,29 @@
 
 .actions a {
   display: inline-flex;
-  min-block-size: 44px;
+  min-block-size: 46px;
   align-items: center;
   justify-content: center;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 10px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--paper);
   color: var(--night);
   font-weight: 600;
+  text-decoration: none;
+}
+
+.actions a svg {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+}
+
+.actions .callAction {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
 }
 
 .otp {

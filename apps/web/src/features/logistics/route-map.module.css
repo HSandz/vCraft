@@ -1,0 +1,44 @@
+.wrap {
+  padding: 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  display: grid;
+  gap: 10px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.mapBox {
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--mist);
+}
+
+.canvas {
+  inline-size: 100%;
+  block-size: clamp(220px, 34vw, 300px);
+}
+
+.tileError {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}

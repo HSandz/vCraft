@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
+import { Icon } from '../../components/icons';
 import { Button, Empty } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import type { Media } from '../../lib/types';
@@ -18,7 +19,9 @@ import styles from '../payments/commercial.module.css';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { RoleBanner } from '../workspace/role-banner';
 import workspace from '../workspace/workspace.module.css';
+import { ShipperRouteMap } from './route-map';
 import runSheetStyles from './run-sheet.module.css';
 
 const slots = ['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'];
@@ -40,6 +43,9 @@ interface Shipment {
   orderId: string;
   orderCode: string;
   farmName: string;
+  farmAddress?: string | null;
+  farmLat?: number | null;
+  farmLng?: number | null;
   mode: string;
   status: string;
   manifestCode: string | null;
@@ -65,9 +71,18 @@ export function DeliveryPage() {
 }
 function DeliveryBoard() {
   const query = useWorkspaceQuery<Shipment[]>('/api/my/shipments');
-  const role = useSession().data?.user?.role;
+  const user = useSession().data?.user;
+  const role = user?.role;
   return (
     <Workspace title="Chuyến giao hàng">
+      {role === 'shipper' && (
+        <RoleBanner
+          role="shipper"
+          kicker="Điều vận · Người giao hàng"
+          userName={user?.fullName}
+          subtitle="Theo dõi tuyến lấy hoa tại vườn, liên hệ người nhận và chụp ảnh bằng chứng bàn giao."
+        />
+      )}
       <QueryContent query={query}>
         {(rows) =>
           rows.length ? (
@@ -97,6 +112,22 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
   });
   const active = stops.filter((stop) => ['planned', 'in_transit'].includes(stop.status)).length;
   const completed = stops.length - active;
+  const routePoints = stops.flatMap((stop, idx) =>
+    stop.farmLat != null && stop.farmLng != null
+      ? [
+          {
+            id: stop.id,
+            order: idx + 1,
+            farmName: stop.farmName,
+            orderCode: stop.orderCode,
+            timeSlot: stop.timeSlot,
+            status: stop.status,
+            lat: stop.farmLat,
+            lng: stop.farmLng,
+          },
+        ]
+      : [],
+  );
   return (
     <section className={runSheetStyles.run}>
       <header className={runSheetStyles.progress}>
@@ -108,12 +139,19 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
         </div>
         <progress value={completed} max={stops.length} aria-label="Tiến độ bàn giao" />
       </header>
+      <ShipperRouteMap stops={routePoints} />
       <ol className={runSheetStyles.stops} aria-label="Các điểm giao theo thứ tự">
         {stops.map((item, index) => {
           const actionable = ['planned', 'in_transit'].includes(item.status);
           const address = item.deliveryAddress || 'Bàn giao tại vườn';
           const mapHref =
             'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
+          const pickupHref =
+            item.farmLat != null && item.farmLng != null
+              ? `https://www.google.com/maps/search/?api=1&query=${item.farmLat},${item.farmLng}`
+              : item.farmAddress
+                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.farmAddress)}`
+                : null;
           return (
             <li key={item.id} className={runSheetStyles.stop}>
               <div className={runSheetStyles.stopHead}>
@@ -127,8 +165,14 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                 <span className={runSheetStyles.state}>{status[item.status]}</span>
               </div>
               <dl className={runSheetStyles.facts}>
+                {item.farmAddress && (
+                  <div>
+                    <dt>Điểm lấy vườn</dt>
+                    <dd>{item.farmAddress}</dd>
+                  </div>
+                )}
                 <div>
-                  <dt>Địa chỉ</dt>
+                  <dt>Địa chỉ giao</dt>
                   <dd>{address}</dd>
                 </div>
                 <div>
@@ -145,8 +189,18 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
               {actionable && (
                 <div className={runSheetStyles.actions}>
                   {item.contactPhone && (
-                    <a className={runSheetStyles.secondary} href={'tel:' + item.contactPhone}>
-                      Gọi người nhận
+                    <a className={runSheetStyles.callAction} href={'tel:' + item.contactPhone}>
+                      <Icon name="phone" /> Gọi người nhận
+                    </a>
+                  )}
+                  {pickupHref && (
+                    <a
+                      className={runSheetStyles.secondary}
+                      href={pickupHref}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Icon name="mapPin" /> Chỉ đường lấy hoa
                     </a>
                   )}
                   <a
@@ -155,7 +209,7 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    Mở bản đồ
+                    <Icon name="navigate" /> Mở bản đồ giao
                   </a>
                 </div>
               )}
@@ -287,6 +341,7 @@ function ProofForm({ item }: { item: Shipment }) {
         name="photos"
         label="Ảnh bàn giao"
         key={uploadCount}
+        cameraCapture
         required={!item.photos.length && uploadCount === 0}
         max={5}
       />
