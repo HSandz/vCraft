@@ -304,6 +304,22 @@
   font-family: 'Fraunces', serif;
   font-size: var(--text-base);
 }
+.xs {
+  --stamp-size: 72px;
+  padding: 6px 4px;
+  outline-offset: -4px;
+  font-size: 10px;
+  gap: 1px;
+  border-width: 1.5px;
+}
+.xs::before {
+  inset: -3px;
+}
+.xs strong {
+  font-size: 9px;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
 .sm {
   --stamp-size: 112px;
   padding: 10px 6px;

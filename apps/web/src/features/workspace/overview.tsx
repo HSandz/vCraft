@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router';
+import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { Button, ErrorState, ListRow, Loading, Notice, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
-import { MODERATOR_ROLES, ORDER_ADMIN_ROLES, roleHome, useSession } from '../auth/api';
+import { MODERATOR_ROLES, ORDER_ADMIN_ROLES, roleHome, roleLabel, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
@@ -113,9 +114,27 @@ function AdminDashboard() {
 }
 
 export function ArtisanOverview() {
+  const user = useSession().data?.user;
+  const banner = hasBrandImage('ws-artisan') ? 'ws-artisan' : 'dawn-mist';
   return (
     <Protected roles={['artisan', 'artisan_staff']} active>
       <Workspace title="Tổng quan nhà vườn">
+        <div className={styles.artisanBanner} data-theme="dark">
+          <BrandImage
+            name={banner}
+            alt=""
+            sizes="(max-width: 767px) 100vw, 960px"
+            className={styles.artisanBannerPhoto}
+          />
+          <div className={styles.artisanBannerBody}>
+            <p className={styles.artisanBannerKicker}>
+              {user ? roleLabel[user.role] : 'Nhà vườn'} · Tây Tựu
+            </p>
+            <p className={styles.artisanBannerGreeting}>
+              {user ? `Chào ${user.fullName}, chúc một ngày mùa bội thu.` : 'Vườn của tôi'}
+            </p>
+          </div>
+        </div>
         <ArtisanTodo />
         <ArtisanNews />
       </Workspace>

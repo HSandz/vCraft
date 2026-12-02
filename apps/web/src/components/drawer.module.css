@@ -1,0 +1,125 @@
+.panel {
+  border: 0;
+  padding: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+  overscroll-behavior: contain;
+}
+.panel::backdrop {
+  background: var(--backdrop-strong);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.drawerRight {
+  margin: 0 0 0 auto;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+.drawerLeft {
+  margin: 0 auto 0 0;
+  width: min(440px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+}
+.bottomSheet {
+  margin: auto auto 0;
+  width: min(640px, 100vw);
+  max-width: 100vw;
+  max-height: 90dvh;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.panel[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .drawerRight[open] {
+    animation: slide-from-right var(--dur-2) var(--ease-out-soft);
+  }
+  .drawerLeft[open] {
+    animation: slide-from-left var(--dur-2) var(--ease-out-soft);
+  }
+  .bottomSheet[open] {
+    animation: slide-from-bottom var(--dur-2) var(--ease-out-soft);
+  }
+}
+
+@keyframes slide-from-right {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes slide-from-left {
+  from {
+    transform: translateX(-28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+@keyframes slide-from-bottom {
+  from {
+    transform: translateY(28px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.header h2 {
+  margin: 0;
+  font-size: var(--h3);
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-weight: 600;
+}
+
+.closeButton {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+}
+.closeButton:hover {
+  border-color: var(--night);
+  color: var(--night);
+}
+
+.body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-5);
+  padding-bottom: calc(var(--space-5) + env(safe-area-inset-bottom));
+}

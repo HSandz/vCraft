@@ -1,0 +1,112 @@
+.carousel {
+  position: relative;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.controls {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.navButton {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  touch-action: manipulation;
+}
+.navButton:hover:not(:disabled) {
+  border-color: var(--night);
+  color: var(--night);
+}
+.navButton:disabled {
+  color: var(--disabled-ink);
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+}
+.navButtonNext svg {
+  transform: rotate(180deg);
+}
+
+.track {
+  display: flex;
+  gap: var(--space-4);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  padding-bottom: var(--space-1);
+  scrollbar-width: thin;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .track {
+    scroll-behavior: smooth;
+  }
+}
+
+.slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+}
+.peek .slide {
+  flex: 0 0 min(82%, 340px);
+  scroll-snap-align: start;
+}
+
+.markers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-1);
+}
+
+.marker {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 9px 6px;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.markerDot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1px solid var(--night);
+  background: var(--paper);
+  transition:
+    width var(--dur-1) var(--ease-out-soft),
+    background-color var(--dur-1) var(--ease-out-soft);
+}
+.marker[aria-current='true'] .markerDot {
+  width: 24px;
+  background: var(--night);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markerDot {
+    transition: none;
+  }
+}

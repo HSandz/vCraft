@@ -26,7 +26,8 @@ import {
   StatusPill,
 } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icons';
-import { BrandImage } from '../../components/brand-image';
+import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { PaperTexture, PatternBand } from '../../components/ornament';
 import { ImagePicker } from '../../components/image-picker';
 import { loginDestination, roleHome, roleLabel, sessionKey, useSession, type User } from './api';
 import { Workspace } from '../workspace/layout';
@@ -263,7 +264,11 @@ function AuthForm({
     mode === 'login' && mutation.error instanceof ApiError && mutation.error.status === 401;
 
   return (
-    <AuthFrame caption={CAPTIONS[mode]} stickyAside={mode === 'artisan'}>
+    <AuthFrame
+      caption={CAPTIONS[mode]}
+      stickyAside={mode === 'artisan'}
+      splitIdentity={mode === 'login'}
+    >
       <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
       <h1>
         {mode === 'login'
@@ -478,24 +483,46 @@ function AuthForm({
 export function AuthFrame({
   caption = 'Kết nối trực tiếp với nhà vườn Tây Tựu.',
   stickyAside = false,
+  splitIdentity = false,
   children,
 }: {
   caption?: string;
   stickyAside?: boolean;
+  splitIdentity?: boolean;
   children: React.ReactNode;
 }) {
+  const asideImage =
+    splitIdentity && hasBrandImage('auth-login-tall') ? 'auth-login-tall' : 'hands-kraft';
+  const formContent = splitIdentity ? (
+    <PaperTexture variant="giay-do" as="section" className={styles.authPaper}>
+      {children}
+    </PaperTexture>
+  ) : (
+    <section>{children}</section>
+  );
+
   return (
-    <div className={`${styles.auth} ${stickyAside ? styles.authArtisan : ''}`.trim()}>
+    <div
+      className={`${styles.auth} ${stickyAside ? styles.authArtisan : ''} ${splitIdentity ? styles.authSplit : ''}`.trim()}
+    >
       <aside data-theme="dark">
+        {splitIdentity && <PatternBand tone="dark" className={styles.authBand} />}
         <BrandImage
-          name="hands-kraft"
+          name={asideImage}
           sizes="(max-width: 767px) 100vw, 900px"
-          alt="Đôi tay gói hoa vào giấy kraft"
+          alt={
+            asideImage === 'auth-login-tall'
+              ? 'Người trồng hoa giữa ruộng cúc thắp đèn Tây Tựu'
+              : 'Đôi tay gói hoa vào giấy kraft'
+          }
           priority
         />
-        <p>{caption}</p>
+        <div className={styles.authAsideBody}>
+          {splitIdentity && <span className={styles.authVillageTag}>Tây Tựu · Hà Nội</span>}
+          <p>{caption}</p>
+        </div>
       </aside>
-      <section>{children}</section>
+      {formContent}
     </div>
   );
 }

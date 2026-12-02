@@ -1,0 +1,80 @@
+.card {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-5);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  color: var(--ink);
+  text-decoration: none;
+  min-width: 0;
+}
+.accent {
+  border-color: var(--tone-accent-border);
+}
+.warn {
+  border-color: var(--tone-warn-border);
+}
+.linkCard:hover {
+  border-color: var(--night);
+}
+.linkCard:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.iconBox {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--night);
+  flex: none;
+}
+.iconBox svg {
+  width: 18px;
+  height: 18px;
+}
+
+.valueRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.value {
+  font-family: 'Fraunces', serif;
+  font-size: clamp(24px, 2.4vw, 32px);
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.delta {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.deltaUp {
+  color: var(--tone-success-ink);
+}
+.deltaDown {
+  color: var(--tone-danger-ink);
+}
+
+.sparkline {
+  min-height: 32px;
+  display: flex;
+  align-items: flex-end;
+}

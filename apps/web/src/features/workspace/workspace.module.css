@@ -5,11 +5,37 @@
   min-block-size: 60vh;
   color: var(--ink);
 }
+.demoStrip {
+  max-width: 1240px;
+  margin: 0 auto 20px;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--paper-warm-line);
+  background: var(--paper-warm);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+.demoStripInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.demoBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--kraft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
 .inner {
   max-width: 1240px;
   margin-inline: auto;
   display: grid;
-  grid-template-columns: minmax(168px, 0.24fr) minmax(0, 1fr);
+  grid-template-columns: minmax(220px, 0.27fr) minmax(0, 1fr);
   /* Hàng tiêu đề chỉ cao bằng nội dung; thanh bên dài không kéo giãn khoảng trống dưới tiêu đề. */
   grid-template-rows: auto 1fr;
   align-items: start;
@@ -75,7 +101,66 @@
   top: calc(var(--header-h) + 1.25rem);
   align-self: start;
   display: grid;
+  gap: 0;
+  background: var(--ws-sidebar-bg);
+  color: var(--ws-sidebar-ink);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  border: 1px solid var(--ws-sidebar-line);
+}
+.sidebarBand {
+  flex: none;
+}
+.sidebarHead {
+  display: grid;
+  gap: 12px;
+  padding: 14px 14px 12px;
+  background: var(--ws-sidebar-surface);
+  border-bottom: 1px solid var(--ws-sidebar-line);
+}
+.sidebarBrand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Fraunces', serif;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ws-sidebar-accent);
+}
+.sidebarLogo {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px dashed var(--ws-sidebar-accent);
+  color: var(--ws-sidebar-accent);
+  flex: none;
+}
+.sidebarContext {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sidebarContextText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.sidebarContextText strong {
+  font-size: var(--text-sm);
+  color: var(--ws-sidebar-ink);
+  overflow-wrap: anywhere;
+}
+.sidebarContextText span {
+  font-size: 12px;
+  color: var(--ws-sidebar-muted);
+}
+.sidebarLinks {
+  display: grid;
   gap: 4px;
+  padding: 10px 8px 14px;
 }
 .navGroup {
   display: grid;
@@ -96,7 +181,7 @@
   padding-inline: 12px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted);
+  color: var(--ws-sidebar-muted);
 }
 :is(.navigation, .sheetList) a {
   min-block-size: 44px;
@@ -109,10 +194,17 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+.navigation a {
+  color: var(--ws-sidebar-ink);
+  border-left: 3px solid transparent;
+}
 .navIcon {
   flex: none;
   display: inline-flex;
   color: var(--muted);
+}
+.navigation .navIcon {
+  color: var(--ws-sidebar-muted);
 }
 .navIcon svg {
   width: 18px;
@@ -140,19 +232,80 @@
   color: var(--tone-danger-ink);
   border-color: var(--tone-danger-border);
 }
-:is(.navigation, .sheetList) a:hover {
+.navigation a:hover {
+  background: var(--ws-sidebar-hover);
+  color: var(--ws-sidebar-accent);
+}
+.sheetList a:hover {
   background: var(--paper);
   color: var(--night);
 }
-:is(.navigation, .sheetList) a:hover .navIcon,
-:is(.navigation, .sheetList) a[aria-current='page'] .navIcon {
+.navigation a:hover .navIcon,
+.navigation a[aria-current='page'] .navIcon {
+  color: var(--ws-sidebar-accent);
+}
+.sheetList a:hover .navIcon,
+.sheetList a[aria-current='page'] .navIcon {
   color: var(--night);
 }
-:is(.navigation, .sheetList) a[aria-current='page'] {
+.navigation a[aria-current='page'] {
+  background: var(--ws-sidebar-active);
+  color: var(--ws-sidebar-accent);
+  font-weight: 600;
+  border-left-color: var(--ws-sidebar-accent);
+}
+.sheetList a[aria-current='page'] {
   background: var(--paper);
   color: var(--night);
   font-weight: 600;
   border: 1px solid var(--line);
+}
+.artisanBanner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: flex-end;
+  min-height: 136px;
+  margin-bottom: 16px;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--dusk);
+  color: var(--paper);
+}
+.artisanBanner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, var(--backdrop-strong), var(--backdrop-soft));
+}
+.artisanBannerPhoto {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+.artisanBannerPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.artisanBannerBody {
+  display: grid;
+  gap: 4px;
+}
+.artisanBannerKicker {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--lamp);
+  font-weight: 600;
+}
+.artisanBannerGreeting {
+  margin: 0;
+  font-family: 'Fraunces', serif;
+  font-size: clamp(20px, 2.2vw, 26px);
+  line-height: 1.25;
+  color: var(--paper);
 }
 .content {
   grid-column: 2;

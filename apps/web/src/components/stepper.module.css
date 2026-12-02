@@ -1,0 +1,90 @@
+.stepper {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: var(--space-3);
+}
+
+.step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.done {
+  border-color: var(--tone-success-border);
+  background: var(--tone-success-bg);
+}
+.current {
+  border-color: var(--night);
+  background: var(--tone-accent-bg);
+}
+.completed {
+  border-color: var(--tone-success-border);
+  background: var(--tone-success-bg);
+}
+.upcoming {
+  opacity: 0.72;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.badge {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  flex: none;
+  border: 1px solid var(--line);
+  background: var(--mist);
+  color: var(--ink);
+}
+.done .badge,
+.completed .badge {
+  background: var(--leaf);
+  border-color: var(--leaf);
+  color: var(--paper);
+}
+.current .badge {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+
+.badge svg {
+  width: 14px;
+  height: 14px;
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.statusText {
+  font-size: 12px;
+  color: var(--muted);
+}
+.done .statusText,
+.completed .statusText {
+  color: var(--tone-success-ink);
+}
+.current .statusText {
+  color: var(--night);
+  font-weight: 600;
+}

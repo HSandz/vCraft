@@ -51,6 +51,24 @@
   --kraft: #cfa873;
   --error: #a12c40;
   --on-dusk-muted: #c9c3d6;
+  --son: #a3362b;
+  --son-ink: #ffffff;
+  --son-soft: rgb(163 54 43 / 0.14);
+  --paper-warm: #f3eee4;
+  --paper-warm-line: #e2d9c8;
+  --dusk-2: #1b142e;
+  --lamp-glow: rgb(241 202 120 / 0.28);
+  --lamp-tint: rgb(241 202 120 / 0.18);
+  --backdrop-soft: rgb(34 26 56 / 0.45);
+  --backdrop-strong: rgb(34 26 56 / 0.72);
+  --ws-sidebar-bg: var(--dusk);
+  --ws-sidebar-surface: var(--dusk-2);
+  --ws-sidebar-ink: var(--mist);
+  --ws-sidebar-muted: var(--on-dusk-muted);
+  --ws-sidebar-active: #2e2448;
+  --ws-sidebar-accent: var(--lamp);
+  --ws-sidebar-line: rgb(241 202 120 / 0.18);
+  --ws-sidebar-hover: rgb(255 255 255 / 0.08);
   --white: var(--paper);
   --success: var(--leaf);
   --paused: #98542a;
@@ -88,6 +106,12 @@
   --gutter: clamp(16px, 4vw, 56px);
   --radius-control: 8px;
   --radius-card: 12px;
+  --radius-arch: 50% 50% 0 0 / 30% 30% 0 0;
+  --frame-corner: 16px;
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 160ms;
+  --dur-2: 280ms;
+  --dur-3: 480ms;
   --focus: var(--night);
   --float-shadow: 0 12px 32px rgb(34 26 56 / 0.18);
   --text-sm: 14px;
@@ -304,6 +328,25 @@ dialog:modal {
 }
 [data-theme='dark'] a:hover {
   color: var(--lamp);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports ((animation-timeline: view()) and (animation-range: entry)) {
+    @keyframes vbloom-reveal {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .reveal {
+      animation: vbloom-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 30%;
+    }
+  }
 }
 @media (max-width: 767px) {
   :root {
