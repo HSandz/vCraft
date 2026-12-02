@@ -16,6 +16,27 @@
 .warn {
   border-color: var(--tone-warn-border);
 }
+.danger {
+  border-color: var(--tone-danger-border);
+  background: var(--tone-danger-bg);
+}
+.danger .top {
+  color: var(--tone-danger-ink);
+}
+.danger .iconBox {
+  background: var(--paper);
+  color: var(--tone-danger-ink);
+}
+.danger .value {
+  color: var(--tone-danger-ink);
+}
+.error {
+  border-color: var(--tone-danger-border);
+}
+.hint {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
 .linkCard:hover {
   border-color: var(--night);
 }

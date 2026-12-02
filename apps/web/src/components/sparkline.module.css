@@ -1,0 +1,32 @@
+.sparkline {
+  display: block;
+  inline-size: 100%;
+  block-size: 32px;
+  overflow: visible;
+}
+.night {
+  --spark-color: var(--night);
+  --spark-fill: var(--tone-accent-bg);
+}
+.leaf {
+  --spark-color: var(--leaf);
+  --spark-fill: var(--tone-success-bg);
+}
+.son {
+  --spark-color: var(--son);
+  --spark-fill: var(--son-soft);
+}
+.area {
+  fill: var(--spark-fill);
+}
+.line {
+  fill: none;
+  stroke: var(--spark-color);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.dot {
+  fill: var(--spark-color);
+}
