@@ -672,7 +672,7 @@ export class RetailService {
            JOIN artisan_profiles f ON f.id = b."artisanId"
            WHERE b."buyerId" = $1 AND b.status IN ('confirmed','checked_in')
              AND s."visitDate" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-           ORDER BY s."visitDate" ASC, s."startTime" ASC LIMIT 6`,
+           ORDER BY s."visitDate" ASC, s."startTime" ASC, b."createdAt" DESC, b.id DESC LIMIT 6`,
           [user.id],
         ),
         this.database.query<DashboardRow[]>(
