@@ -56,27 +56,6 @@
   gap: 0.9rem;
 }
 
-.statCard {
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  padding: 1rem;
-  display: grid;
-  gap: 0.35rem;
-}
-
-.statLabel {
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-.statValue {
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
 .statSub {
   font-size: var(--text-xs);
   color: var(--muted);

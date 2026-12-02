@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useSearchParams } from 'react-router';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
@@ -259,6 +260,22 @@ function displayLocal(value?: string | null) {
 
 function NewsForm({ news }: { news?: AdminNews }) {
   const [, setParams] = useSearchParams();
+  const [preview, setPreview] = useState({
+    title: news?.title ?? '',
+    category: (news?.category ?? 'thong-bao-chung') as keyof typeof newsCategories,
+    scope: news?.scope ?? 'public',
+    body: news?.body ?? '',
+  });
+  const syncPreview = (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    setPreview({
+      title: String(data.get('title') ?? '').trim(),
+      category: (String(data.get('category') ?? 'thong-bao-chung') ||
+        'thong-bao-chung') as keyof typeof newsCategories,
+      scope: String(data.get('scope') ?? 'public') as 'public' | 'internal',
+      body: String(data.get('body') ?? '').trim(),
+    });
+  };
   const write = useWrite(
     (data: FormData) =>
       apiFetch<AdminNews>(
@@ -278,7 +295,11 @@ function NewsForm({ news }: { news?: AdminNews }) {
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      onInput={(event) => syncPreview(event.currentTarget)}
+      onChange={(event) => syncPreview(event.currentTarget)}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
       <div className={styles.grid}>
         <div className={styles.full}>
           <Control
@@ -346,6 +367,18 @@ function NewsForm({ news }: { news?: AdminNews }) {
         </div>
       </div>
       <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu bản tin.' : undefined} />
+      <aside className={styles.panel} aria-label="Xem trước thẻ tin cộng đồng">
+        <p className={styles.meta}>
+          Xem trước · {newsCategories[preview.category] ?? preview.category} ·{' '}
+          {preview.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
+        </p>
+        <h3>{preview.title || 'Tiêu đề bản tin'}</h3>
+        <p>
+          {preview.body
+            ? preview.body.slice(0, 220) + (preview.body.length > 220 ? '…' : '')
+            : 'Nhập nội dung để xem trước đoạn trích bài viết.'}
+        </p>
+      </aside>
       <Button disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : news ? 'Lưu bản tin' : 'Lưu nháp'}
       </Button>

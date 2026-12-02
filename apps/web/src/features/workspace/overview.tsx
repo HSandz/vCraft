@@ -18,6 +18,8 @@ import { MODERATOR_ROLES, ORDER_ADMIN_ROLES, roleHome, roleLabel, useSession } f
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
+import { BqlRoleHeader } from './bql-role-header';
+import { BqlVillageMap } from './bql-village-map';
 import { json } from './forms';
 import { Workspace } from './layout';
 import { RoleBanner } from './role-banner';
@@ -71,6 +73,7 @@ function AdminDashboard() {
 
   return (
     <Workspace title="Tổng quan Ban quản lý">
+      <BqlRoleHeader />
       <OverviewTileRow tiles={tiles} />
       <section className={styles.panel} aria-labelledby="admin-todo">
         <h2 id="admin-todo">Việc cần xử lý</h2>
@@ -122,6 +125,7 @@ function AdminDashboard() {
           </>
         )}
       </section>
+      <BqlVillageMap />
     </Workspace>
   );
 }

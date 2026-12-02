@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Seal } from '../../components/ornament';
 import { Button } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
@@ -28,6 +29,16 @@ export function AdminPriceBoardPage() {
 function AdminPriceBoardContent() {
   const client = useQueryClient();
   const [editing, setEditing] = useState<PriceBoardItem | null>(null);
+  const [draft, setDraft] = useState<{
+    flowerLabel: string;
+    grade: string;
+    unit: string;
+    minPriceVnd: string;
+    maxPriceVnd: string;
+    trend: PriceBoardItem['trend'];
+    effectiveWeek: string;
+    note: string;
+  } | null>(null);
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const board = useQuery({
     queryKey: ['admin-price-board'],
@@ -37,6 +48,21 @@ function AdminPriceBoardContent() {
   const refresh = () => {
     void client.invalidateQueries({ queryKey: ['admin-price-board'] });
     void client.invalidateQueries({ queryKey: ['price-board'] });
+  };
+
+  const syncDraft = (form: HTMLFormElement) => {
+    const fd = new FormData(form);
+    const trendRaw = String(fd.get('trend') ?? 'flat');
+    setDraft({
+      flowerLabel: String(fd.get('flowerLabel') ?? '').trim(),
+      grade: String(fd.get('grade') ?? '').trim(),
+      unit: String(fd.get('unit') ?? 'canh'),
+      minPriceVnd: String(fd.get('minPriceVnd') ?? '').trim(),
+      maxPriceVnd: String(fd.get('maxPriceVnd') ?? '').trim(),
+      trend: trendRaw === 'up' || trendRaw === 'down' ? trendRaw : 'flat',
+      effectiveWeek: String(fd.get('effectiveWeek') ?? '').trim(),
+      note: String(fd.get('note') ?? '').trim(),
+    });
   };
 
   const save = useWrite(
@@ -58,9 +84,24 @@ function AdminPriceBoardContent() {
     },
     () => {
       setEditing(null);
+      setDraft(null);
       refresh();
     },
   );
+
+  const preview = draft ?? {
+    flowerLabel: editing?.flowerLabel ?? '',
+    grade: editing?.grade ?? 'Loại 1',
+    unit: editing?.unit ?? 'canh',
+    minPriceVnd: editing?.minPriceVnd ?? '3000',
+    maxPriceVnd: editing?.maxPriceVnd ?? '3800',
+    trend: editing?.trend ?? ('flat' as const),
+    effectiveWeek: editing?.effectiveWeek ?? board.data?.effectiveWeek ?? '2026-W48',
+    note: editing?.note ?? '',
+  };
+  const previewTrend = TREND_VIEW[preview.trend];
+  const fmtPrice = (val: string) =>
+    /^\d+$/.test(val) ? BigInt(val).toLocaleString('vi-VN') : val || '—';
 
   return (
     <div className={styles.page}>
@@ -69,6 +110,8 @@ function AdminPriceBoardContent() {
         <form
           key={editing?.id ?? 'new'}
           className={styles.page}
+          onInput={(event) => syncDraft(event.currentTarget)}
+          onChange={(event) => syncDraft(event.currentTarget)}
           onSubmit={(event) => save.submit(event, new FormData(event.currentTarget))}
         >
           <div className={styles.row}>
@@ -162,11 +205,38 @@ function AdminPriceBoardContent() {
               {editing ? 'Lưu cập nhật' : 'Thêm vào bảng giá'}
             </Button>
             {editing && (
-              <Button type="button" tone="quiet" onClick={() => setEditing(null)}>
+              <Button
+                type="button"
+                tone="quiet"
+                onClick={() => {
+                  setEditing(null);
+                  setDraft(null);
+                }}
+              >
                 Hủy sửa
               </Button>
             )}
           </div>
+          <aside className={styles.previewCard} aria-label="Xem trước hiển thị bảng giá công khai">
+            <div className={styles.previewHead}>
+              <span>Xem trước trên bảng giá công khai</span>
+              <Seal size="sm" label="BQL niêm yết" />
+            </div>
+            <div className={styles.previewBody}>
+              <strong>{preview.flowerLabel || 'Tên hoa tham khảo'}</strong>
+              <span>
+                {preview.grade || 'Loại 1'} · Tuần {preview.effectiveWeek || '—'}
+              </span>
+              <strong>
+                {fmtPrice(preview.minPriceVnd)}–{fmtPrice(preview.maxPriceVnd)} ₫ /{' '}
+                {unitName[preview.unit] ?? preview.unit}
+              </strong>
+              <span className={previewTrend.className}>
+                {previewTrend.symbol} {previewTrend.label}
+              </span>
+              {preview.note && <span className={styles.previewNote}>{preview.note}</span>}
+            </div>
+          </aside>
         </form>
       </section>
 

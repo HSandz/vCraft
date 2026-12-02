@@ -1,14 +1,21 @@
+import { lazy, Suspense } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { useParams } from 'react-router';
+import { Disclosure } from '../../components/disclosure';
+import { Seal } from '../../components/ornament';
 import { Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
+import { BqlRoleHeader } from '../workspace/bql-role-header';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
+import { formatCoordinate } from './location-point';
 import type { FarmChangeRequest, OwnerProfile } from './manage-api';
+
+const LocationMap = lazy(() => import('./location-map').then((m) => ({ default: m.LocationMap })));
 
 const route = '/quan-tri/duyet-nha-vuon';
 const endpoint = '/api/admin/artisans';
@@ -78,6 +85,7 @@ function ReviewList() {
   ];
   return (
     <Workspace title="Duyệt nhà vườn">
+      <BqlRoleHeader />
       <section className={styles.panel}>
         <h2>Danh sách hồ sơ</h2>
         <ListFilters
@@ -265,8 +273,47 @@ function ReviewLoader({ id }: { id: string }) {
 function ReviewContent({ profile }: { profile: ReviewDetail }) {
   const { registration } = profile;
   const action = `${endpoint}/${profile.id}`;
+  const isApproved = profile.accountStatus === 'active';
+  const hasCoords = profile.public.lat !== null && profile.public.lng !== null;
   return (
     <>
+      <section className={styles.panel}>
+        <div className={styles.panelHead}>
+          <h2>Ảnh minh chứng &amp; hình ảnh vườn</h2>
+          {isApproved ? (
+            <Seal size="sm" label="BQL xác nhận" />
+          ) : (
+            <StatusPill
+              status={profile.accountStatus}
+              label={accountStatuses[profile.accountStatus]}
+            />
+          )}
+        </div>
+        {profile.evidence.length ? (
+          <div className={styles.mediaGrid}>
+            {profile.evidence.map((photo, i) => (
+              <a key={photo.id} href={photo.large}>
+                <Photo media={photo} alt={photo.alt ?? `Ảnh minh chứng ${i + 1}`} />
+              </a>
+            ))}
+          </div>
+        ) : (
+          <Empty title="Chưa có minh chứng">Yêu cầu hộ bổ sung nếu cần để duyệt.</Empty>
+        )}
+        {profile.public.gardenPhotos.length > 0 && (
+          <>
+            <h3>Ảnh vườn công khai ({profile.public.gardenPhotos.length})</h3>
+            <div className={styles.mediaGrid}>
+              {profile.public.gardenPhotos.map((photo, i) => (
+                <a key={photo.id} href={photo.large}>
+                  <Photo media={photo} alt={photo.alt ?? `Ảnh vườn ${i + 1}`} />
+                </a>
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+
       <section className={styles.panel}>
         <h2>Hồ sơ đăng ký</h2>
         <p>
@@ -297,17 +344,19 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
             </>
           )}
         </dl>
-        <h3>Ảnh minh chứng</h3>
-        {profile.evidence.length ? (
-          <div className={styles.mediaGrid}>
-            {profile.evidence.map((photo, i) => (
-              <a key={photo.id} href={photo.large}>
-                <Photo media={photo} alt={photo.alt ?? `Ảnh minh chứng ${i + 1}`} />
-              </a>
-            ))}
-          </div>
-        ) : (
-          <Empty title="Chưa có minh chứng">Yêu cầu hộ bổ sung nếu cần để duyệt.</Empty>
+        {hasCoords && (
+          <Disclosure
+            summary={`Vị trí vườn: ${formatCoordinate(profile.public.lat!)}, ${formatCoordinate(profile.public.lng!)}`}
+          >
+            <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
+              <LocationMap
+                lat={formatCoordinate(profile.public.lat!)}
+                lng={formatCoordinate(profile.public.lng!)}
+                center={{ lat: profile.public.lat!, lng: profile.public.lng! }}
+                onPick={() => undefined}
+              />
+            </Suspense>
+          </Disclosure>
         )}
         {profile.review.reason && <p>Lý do xét duyệt: {profile.review.reason}</p>}
         {profile.accountStatus === 'pending' && (
