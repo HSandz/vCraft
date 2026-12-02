@@ -199,7 +199,7 @@ function HomeContent({ home }: { home: Home }) {
               name={hasBrandImage('village-gate') ? 'village-gate' : 'dawn-mist'}
               alt="Cổng làng hoa Tây Tựu buổi sáng sớm (Ảnh minh họa AI)"
               className={styles.archImage}
-              sizes="(max-width: 767px) 92vw, 38vw"
+              sizes="(max-width: 767px) 100vw, 45vw"
             />
             <span className={styles.aiCaption}>Ảnh minh họa AI</span>
           </div>
@@ -269,7 +269,11 @@ function HomeContent({ home }: { home: Home }) {
                     : undefined
                 }
               >
-                <Photo media={featured.cover} alt={featured.name} />
+                <Photo
+                  media={featured.cover}
+                  alt={featured.name}
+                  sizes="(max-width: 767px) 100vw, 50vw"
+                />
               </Link>
               <FlowerInfo product={featured} onQuickView={setQuickViewSlug} />
             </article>
@@ -281,7 +285,7 @@ function HomeContent({ home }: { home: Home }) {
                     aria-label={`Xem ${p.name}`}
                     className={styles.smallPhoto}
                   >
-                    <Photo media={p.cover} alt={p.name} />
+                    <Photo media={p.cover} alt={p.name} sizes="(max-width: 767px) 55vw, 40vw" />
                   </Link>
                   <FlowerInfo product={p} onQuickView={setQuickViewSlug} />
                 </article>
@@ -582,8 +586,8 @@ function KeepersSection({ home }: { home: Home }) {
                   <Photo
                     media={a.cover}
                     alt={`Đôi tay và chân dung tại ${a.name}`}
-                    ratio="4/5"
-                    sizes="(max-width: 767px) 84vw, 32vw"
+                    ratio="3/2"
+                    sizes="(max-width: 767px) 100vw, 45vw"
                   />
                 </div>
               </CornerFrame>
@@ -634,7 +638,7 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
                   media={exp.cover}
                   alt={exp.title}
                   ratio="3/2"
-                  sizes="(max-width: 767px) 92vw, 24vw"
+                  sizes="(max-width: 767px) 100vw, 40vw"
                 />
                 <span className={styles.experienceTag}>{TOUR_TYPE_LABELS[exp.type]}</span>
               </Link>
@@ -697,7 +701,7 @@ function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) 
             className={`${styles.momentCard} ${idx % 3 === 0 ? styles.momentTall : ''}`}
           >
             <Link to={`/lo/${m.batchCode}`} className={styles.momentPhoto}>
-              <Photo media={m.media} alt={m.caption} sizes="(max-width: 767px) 46vw, 30vw" />
+              <Photo media={m.media} alt={m.caption} sizes="(max-width: 767px) 55vw, 40vw" />
             </Link>
             <figcaption>
               <em>{m.stage}</em>

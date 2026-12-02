@@ -359,13 +359,15 @@
   height: 48px;
   font-size: 32px;
 }
-.mobileMenu nav {
+.mobileMenu nav,
+.mobileNavLinks {
   display: flex;
   flex-direction: column;
   gap: 10px;
   margin-block: 24px;
 }
-.mobileMenu nav:not(.accountLinks) a {
+.mobileMenu nav:not(.accountLinks) a,
+.mobileNavLinks a {
   font:
     var(--h2)/1.35 'Fraunces',
     serif;

@@ -1,7 +1,7 @@
 .hero {
   position: relative;
   isolation: isolate;
-  min-height: clamp(26rem, 62dvh, 42rem);
+  min-height: clamp(17rem, 34dvh, 28rem);
   display: flex;
   align-items: flex-end;
   background: var(--dusk);

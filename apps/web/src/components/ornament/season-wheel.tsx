@@ -121,7 +121,8 @@ export function SeasonWheel({
               type="button"
               role="radio"
               aria-checked={selected}
-              aria-label={`Tháng ${m}${isCurrent ? ' (tháng hiện tại)' : ''}`}
+              aria-current={isCurrent ? 'date' : undefined}
+              aria-label={`Tháng ${m}`}
               tabIndex={selected ? 0 : -1}
               style={{ left, top }}
               className={`${styles.monthButton} ${isCurrent ? styles.monthButtonCurrent : ''}`}
