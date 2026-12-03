@@ -13,6 +13,8 @@
 ## Tác vụ nền và kiểm thử
 
 - [BackgroundJobs](../../apps/api/src/modules/operations/background.module.ts) khóa advisory theo giao dịch, đóng RFQ quá hạn, hết hạn đề nghị điều phối lại và dọn phiên, token, bucket, khóa idempotency, tệp ảnh cũ mỗi phút bằng `Clock` được tiêm.
+- Gửi thông báo (`outbox.processDue`) chạy trên nhịp riêng, ngoài khóa advisory: SMTP hay webhook chậm không hoãn việc đóng hạn và nhả chỗ. Nhiều tiến trình vẫn an toàn nhờ `SKIP LOCKED` và lease 2 phút ([background.module.spec.ts](../../apps/api/src/modules/operations/background.module.spec.ts)).
+- Số đo HTTP gắn nhãn theo mẫu route đã khớp (`/api/products/:slug`); đường dẫn không khớp gộp vào `route="other"`, nên bộ nhớ không tăng theo URL tùy ý. Log vẫn ghi đường dẫn đã rút gọn. Bộ lọc dashboard nào dựa vào nhãn cũ dạng `:id` cần đổi theo.
 - Kiểm tra tại [commercial-foundation.test.mjs](../../tests/integration/commercial-foundation.test.mjs) và [commercial-phase1.test.mjs](../../tests/integration/commercial-phase1.test.mjs).
 
 ## Tác vụ nền đơn sỉ Phase 2

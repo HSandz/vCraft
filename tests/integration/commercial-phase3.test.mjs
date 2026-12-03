@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PaymentsService } from '../../apps/api/dist/modules/payments/payments.service.js';
 import {
   adminClient,
   boot,
@@ -469,6 +470,41 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
       { entryType: 'commission', amountVnd: '6500' },
       { entryType: 'release_farm', amountVnd: '123500' },
     ]);
+  });
+
+  it('cổng thanh toán không tạo được phiên: đơn bị hủy, tồn kho và giỏ hàng được trả lại', async () => {
+    const item = await variant(farm, false);
+    const shopper = await makeBuyer(ctx, 'cong-thanh-toan-loi');
+    const { client } = shopper;
+    await client.put('/api/cart/items', { variantId: item, quantity: 2 });
+    const stock = async () =>
+      (await ctx.database.query('SELECT "stockQty" FROM product_variants WHERE id = $1', [item]))[0]
+        .stockQty;
+    const before = await stock();
+    const addressId = await address(shopper);
+    const payments = ctx.app.get(PaymentsService);
+    const prepare = vi
+      .spyOn(payments, 'prepareLocalCheckout')
+      .mockResolvedValue({ sandbox: false, pendingRemoteCheckout: true });
+    const complete = vi
+      .spyOn(payments, 'completeRemoteCheckout')
+      .mockRejectedValue(new Error('MoMo không phản hồi'));
+    try {
+      const failed = await write(client, '/api/cart/checkout', {
+        addressId,
+        timeSlot: '08:00-11:00',
+        paymentMethod: 'momo',
+      });
+      expect(failed.status).toBeGreaterThanOrEqual(500);
+      expect(complete).toHaveBeenCalledTimes(1);
+    } finally {
+      prepare.mockRestore();
+      complete.mockRestore();
+    }
+    expect(await stock()).toBe(before);
+    const cart = (await client.get('/api/cart')).body;
+    expect(cart.count).toBeGreaterThan(0);
+    expect(cart.groups[0].items[0].quantity).toBe(2);
   });
 
   it('SC-10: hai giỏ cạnh tranh một biến thể chỉ còn một sản phẩm', async () => {

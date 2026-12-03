@@ -29,6 +29,12 @@ const INSPECTION = 24 * 60 * MINUTE;
 /** Một dòng ở tổng quan khách mua; `total` là số dòng khớp trước khi cắt LIMIT. */
 type DashboardRow = Record<string, unknown> & { id: string; total: number };
 
+interface CartLine {
+  cartId: string;
+  variantId: string;
+  batchId: string | null;
+  quantity: number;
+}
 interface OrderItem {
   productId: string;
   variantId: string;
@@ -120,6 +126,7 @@ export class RetailService {
       reference: string;
       amount: string;
     } | null = null;
+    let removedLines: CartLine[] = [];
     const result = await this.tx(async (manager) => {
       const address = await manager.findOneBy(SavedAddress, {
         id: dto.addressId,
@@ -282,6 +289,11 @@ export class RetailService {
         }
         payment = { ...intent, ...redirect };
       }
+      if (remoteMeta)
+        removedLines = await manager.query<CartLine[]>(
+          'SELECT "cartId","variantId","batchId",quantity FROM cart_items WHERE "cartId" = $1',
+          [cartId],
+        );
       await manager.query('DELETE FROM cart_items WHERE "cartId" = $1', [cartId]);
       await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [cartId, now]);
       return {
@@ -317,7 +329,7 @@ export class RetailService {
           delete paymentRest.pendingRemoteCheckout;
           return { ...committed, payment: { ...paymentRest, ...remote } };
         } catch (error) {
-          await this.compensateCheckoutFailure(meta.checkoutGroupId);
+          await this.compensateCheckoutFailure(meta.checkoutGroupId, removedLines);
           throw error;
         }
       };
@@ -330,7 +342,8 @@ export class RetailService {
     return result;
   }
 
-  private async compensateCheckoutFailure(checkoutGroupId: string) {
+  /** Cổng thanh toán không tạo được phiên: trả tồn kho, hủy đơn và trả lại giỏ để khách thử lại. */
+  private async compensateCheckoutFailure(checkoutGroupId: string, cartLines: CartLine[]) {
     await this.database.transaction(async (manager) => {
       await this.accounting.lockGroup(manager, checkoutGroupId);
       const rows = await manager.query<RetailOrderRow[]>(
@@ -354,6 +367,13 @@ export class RetailService {
           );
       }
       for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
+      // Dòng khách đã tự thêm lại trong lúc chờ thì giữ nguyên số lượng mới.
+      for (const line of cartLines)
+        await manager.query(
+          `INSERT INTO cart_items ("cartId","variantId","batchId",quantity) VALUES ($1,$2,$3,$4)
+           ON CONFLICT ("cartId","variantId") DO NOTHING`,
+          [line.cartId, line.variantId, line.batchId, line.quantity],
+        );
     });
   }
 
