@@ -322,5 +322,1146 @@
         "height": 1536
       }
     ]
+  },
+  "hero-season-dong": {
+    "sourceId": "brand-hero-season-dong",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-dong-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "hero-season-dong-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "hero-season-dong-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "hero-season-dong-tall": {
+    "sourceId": "brand-hero-season-dong-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-dong-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hero-season-dong-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hero-season-xuan": {
+    "sourceId": "brand-hero-season-xuan",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-xuan-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "hero-season-xuan-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "hero-season-xuan-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "hero-season-xuan-tall": {
+    "sourceId": "brand-hero-season-xuan-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-xuan-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hero-season-xuan-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hero-season-he": {
+    "sourceId": "brand-hero-season-he",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-he-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "hero-season-he-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "hero-season-he-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "hero-season-he-tall": {
+    "sourceId": "brand-hero-season-he-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-he-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hero-season-he-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "hero-season-thu": {
+    "sourceId": "brand-hero-season-thu",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-thu-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "hero-season-thu-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "hero-season-thu-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "hero-season-thu-tall": {
+    "sourceId": "brand-hero-season-thu-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "hero-season-thu-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "hero-season-thu-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "page-village": {
+    "sourceId": "brand-page-village",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-village-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "page-village-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "page-village-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "page-village-tall": {
+    "sourceId": "brand-page-village-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-village-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "page-village-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "page-experience": {
+    "sourceId": "brand-page-experience",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-experience-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "page-experience-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "page-experience-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "page-experience-tall": {
+    "sourceId": "brand-page-experience-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-experience-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "page-experience-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "page-farms": {
+    "sourceId": "brand-page-farms",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-farms-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "page-farms-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "page-farms-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "page-catalog": {
+    "sourceId": "brand-page-catalog",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-catalog-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "page-catalog-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "page-catalog-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "page-news": {
+    "sourceId": "brand-page-news",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "page-news-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "page-news-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "page-news-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "auth-login-tall": {
+    "sourceId": "brand-auth-login-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "auth-login-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "auth-login-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "auth-register-buyer": {
+    "sourceId": "brand-auth-register-buyer",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "auth-register-buyer-768.webp",
+        "width": 768,
+        "height": 768
+      },
+      {
+        "file": "auth-register-buyer-1254.webp",
+        "width": 1254,
+        "height": 1254
+      }
+    ]
+  },
+  "auth-register-farm": {
+    "sourceId": "brand-auth-register-farm",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "auth-register-farm-768.webp",
+        "width": 768,
+        "height": 768
+      },
+      {
+        "file": "auth-register-farm-1254.webp",
+        "width": 1254,
+        "height": 1254
+      }
+    ]
+  },
+  "day-0300-market": {
+    "sourceId": "brand-day-0300-market",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-0300-market-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "day-0300-market-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "day-0300-market-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "day-0300-market-tall": {
+    "sourceId": "brand-day-0300-market-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-0300-market-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "day-0300-market-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "day-0530-harvest": {
+    "sourceId": "brand-day-0530-harvest",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-0530-harvest-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "day-0530-harvest-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "day-0530-harvest-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "day-0530-harvest-tall": {
+    "sourceId": "brand-day-0530-harvest-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-0530-harvest-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "day-0530-harvest-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "day-0800-bundling": {
+    "sourceId": "brand-day-0800-bundling",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-0800-bundling-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "day-0800-bundling-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "day-0800-bundling-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "day-0800-bundling-tall": {
+    "sourceId": "brand-day-0800-bundling-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-0800-bundling-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "day-0800-bundling-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "day-1100-greenhouse": {
+    "sourceId": "brand-day-1100-greenhouse",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-1100-greenhouse-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "day-1100-greenhouse-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "day-1100-greenhouse-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "day-1100-greenhouse-tall": {
+    "sourceId": "brand-day-1100-greenhouse-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-1100-greenhouse-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "day-1100-greenhouse-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "day-1600-delivery": {
+    "sourceId": "brand-day-1600-delivery",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-1600-delivery-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "day-1600-delivery-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "day-1600-delivery-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "day-1600-delivery-tall": {
+    "sourceId": "brand-day-1600-delivery-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-1600-delivery-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "day-1600-delivery-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "day-1830-lamps": {
+    "sourceId": "brand-day-1830-lamps",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-1830-lamps-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "day-1830-lamps-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "day-1830-lamps-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "day-1830-lamps-tall": {
+    "sourceId": "brand-day-1830-lamps-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "day-1830-lamps-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "day-1830-lamps-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "village-aerial": {
+    "sourceId": "brand-village-aerial",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-aerial-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-aerial-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-aerial-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "village-aerial-tall": {
+    "sourceId": "brand-village-aerial-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-aerial-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "village-aerial-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "village-lane": {
+    "sourceId": "brand-village-lane",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-lane-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-lane-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-lane-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "village-greenhouse": {
+    "sourceId": "brand-village-greenhouse",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-greenhouse-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-greenhouse-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-greenhouse-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "village-nursery": {
+    "sourceId": "brand-village-nursery",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-nursery-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-nursery-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-nursery-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "village-bicycle": {
+    "sourceId": "brand-village-bicycle",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-bicycle-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-bicycle-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-bicycle-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "village-bicycle-tall": {
+    "sourceId": "brand-village-bicycle-tall",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-bicycle-tall-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "village-bicycle-tall-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "village-motorbike": {
+    "sourceId": "brand-village-motorbike",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-motorbike-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-motorbike-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-motorbike-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "village-kraft": {
+    "sourceId": "brand-village-kraft",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "village-kraft-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "village-kraft-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "village-kraft-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-01": {
+    "sourceId": "brand-moment-01",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-01-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-01-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-01-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-02": {
+    "sourceId": "brand-moment-02",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-02-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "moment-02-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "moment-03": {
+    "sourceId": "brand-moment-03",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-03-768.webp",
+        "width": 768,
+        "height": 768
+      },
+      {
+        "file": "moment-03-1254.webp",
+        "width": 1254,
+        "height": 1254
+      }
+    ]
+  },
+  "moment-04": {
+    "sourceId": "brand-moment-04",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-04-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-04-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-04-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-05": {
+    "sourceId": "brand-moment-05",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-05-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-05-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-05-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-06": {
+    "sourceId": "brand-moment-06",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-06-768.webp",
+        "width": 768,
+        "height": 768
+      },
+      {
+        "file": "moment-06-1254.webp",
+        "width": 1254,
+        "height": 1254
+      }
+    ]
+  },
+  "moment-07": {
+    "sourceId": "brand-moment-07",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-07-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-07-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-07-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-08": {
+    "sourceId": "brand-moment-08",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-08-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-08-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-08-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-09": {
+    "sourceId": "brand-moment-09",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-09-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-09-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-09-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-10": {
+    "sourceId": "brand-moment-10",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-10-768.webp",
+        "width": 768,
+        "height": 768
+      },
+      {
+        "file": "moment-10-1254.webp",
+        "width": 1254,
+        "height": 1254
+      }
+    ]
+  },
+  "moment-11": {
+    "sourceId": "brand-moment-11",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-11-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "moment-11-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "moment-12": {
+    "sourceId": "brand-moment-12",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-12-768.webp",
+        "width": 768,
+        "height": 1152
+      },
+      {
+        "file": "moment-12-1024.webp",
+        "width": 1024,
+        "height": 1536
+      }
+    ]
+  },
+  "moment-13": {
+    "sourceId": "brand-moment-13",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-13-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-13-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-13-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-14": {
+    "sourceId": "brand-moment-14",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-14-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-14-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-14-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "moment-15": {
+    "sourceId": "brand-moment-15",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-15-768.webp",
+        "width": 768,
+        "height": 768
+      },
+      {
+        "file": "moment-15-1254.webp",
+        "width": 1254,
+        "height": 1254
+      }
+    ]
+  },
+  "moment-16": {
+    "sourceId": "brand-moment-16",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "moment-16-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "moment-16-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "moment-16-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "ws-artisan": {
+    "sourceId": "brand-ws-artisan",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "ws-artisan-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "ws-artisan-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "ws-artisan-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "ws-buyer": {
+    "sourceId": "brand-ws-buyer",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "ws-buyer-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "ws-buyer-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "ws-buyer-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "ws-board": {
+    "sourceId": "brand-ws-board",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "ws-board-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "ws-board-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "ws-board-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "ws-shipper": {
+    "sourceId": "brand-ws-shipper",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "ws-shipper-768.webp",
+        "width": 768,
+        "height": 512
+      },
+      {
+        "file": "ws-shipper-1280.webp",
+        "width": 1280,
+        "height": 853
+      },
+      {
+        "file": "ws-shipper-1536.webp",
+        "width": 1536,
+        "height": 1024
+      }
+    ]
+  },
+  "texture-giay-do": {
+    "sourceId": "brand-texture-giay-do",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "texture-giay-do-512.webp",
+        "width": 512,
+        "height": 512
+      }
+    ]
+  },
+  "texture-kraft": {
+    "sourceId": "brand-texture-kraft",
+    "fallback": false,
+    "versions": [
+      {
+        "file": "texture-kraft-512.webp",
+        "width": 512,
+        "height": 512
+      }
+    ]
   }
 }
