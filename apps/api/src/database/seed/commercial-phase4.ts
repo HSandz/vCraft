@@ -25,6 +25,29 @@ function currentIsoWeek(date: Date): string {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+export const TOUR_EXPERIENCE_PHOTOS: Readonly<Record<string, readonly string[]>> = {
+  'Ngắm bình minh ruộng cúc thắp đèn Tây Tựu': [
+    'tour-lamp-night-cover',
+    'tour-lamp-night-activity',
+    'storefront-cuc-dawn',
+  ],
+  'Tự tay cắt hoa hồng tại nhà kính Tây Tựu': [
+    'tour-dawn-cut-cover',
+    'tour-dawn-cut-activity',
+    'storefront-hong-greenhouse',
+  ],
+  'Workshop cắm hoa ly cùng nghệ nhân làng nghề': [
+    'tour-arrange-cover',
+    'tour-arrange-activity',
+    'storefront-ly-mist',
+  ],
+  'Tham quan quy trình trồng hoa hồng theo đoàn': [
+    'tour-group-cover',
+    'tour-group-activity',
+    'storefront-mixed-terrace',
+  ],
+};
+
 export async function seedCommercialPhase4(app: INestApplication) {
   const db = app.get(DataSource);
   const meta = db.getRepository(ApplicationMetadata);
@@ -74,7 +97,6 @@ export async function seedCommercialPhase4(app: INestApplication) {
     groupDiscountMinGuests?: number;
     groupDiscountBps?: number;
     freeCancelHours: number;
-    photoKey: string;
   }[] = [
     {
       farmIndex: 0,
@@ -87,7 +109,6 @@ export async function seedCommercialPhase4(app: INestApplication) {
       groupDiscountMinGuests: 4,
       groupDiscountBps: 1000,
       freeCancelHours: 24,
-      photoKey: 'storefront-cuc-dawn',
     },
     {
       farmIndex: 1,
@@ -100,7 +121,6 @@ export async function seedCommercialPhase4(app: INestApplication) {
       groupDiscountMinGuests: 4,
       groupDiscountBps: 1000,
       freeCancelHours: 24,
-      photoKey: 'storefront-hong-greenhouse',
     },
     {
       farmIndex: 2,
@@ -113,7 +133,6 @@ export async function seedCommercialPhase4(app: INestApplication) {
       groupDiscountMinGuests: 5,
       groupDiscountBps: 1500,
       freeCancelHours: 24,
-      photoKey: 'storefront-ly-mist',
     },
     {
       farmIndex: 3,
@@ -126,7 +145,6 @@ export async function seedCommercialPhase4(app: INestApplication) {
       groupDiscountMinGuests: 6,
       groupDiscountBps: 1500,
       freeCancelHours: 24,
-      photoKey: 'storefront-mixed-terrace',
     },
   ];
 
@@ -143,9 +161,11 @@ export async function seedCommercialPhase4(app: INestApplication) {
       groupDiscountBps: spec.groupDiscountBps,
       freeCancelHours: spec.freeCancelHours,
     });
-    const photo = images.optional(spec.photoKey);
-    if (photo) {
-      await images.replace(TOUR_EXPERIENCE_PHOTO, exp.id, [photo], 'public');
+    const photos = (TOUR_EXPERIENCE_PHOTOS[spec.title] ?? [])
+      .map((photoKey) => images.optional(photoKey))
+      .filter((asset): asset is NonNullable<typeof asset> => Boolean(asset));
+    if (photos.length > 0) {
+      await images.replace(TOUR_EXPERIENCE_PHOTO, exp.id, photos, 'public');
     }
     const slot1 = await tourism.createSlot(farm.user, exp.id, {
       visitDate: addDays(today, 2),

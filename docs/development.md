@@ -44,7 +44,7 @@ npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh r
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, còn tiêu đề Workspace có nhãn “Dữ liệu minh họa”. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **175 ảnh minh họa AI Sunburst** (156 ảnh seed, 19 ảnh nhận diện/tĩnh vật), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, còn tiêu đề Workspace có nhãn “Dữ liệu minh họa”. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **402 ảnh minh họa AI Sunburst** (`306` ảnh `seed`, `80` ảnh `brand` xuất thành `197` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò                                    | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -66,17 +66,16 @@ Lô mới có bảy mốc với ảnh theo công đoạn; cây giống không d�
 Bộ ảnh đã nằm trong repo; clone, seed và CI **không gọi dịch vụ sinh ảnh**. Chỉ khi cần tạo lại, dùng Python có Pillow và `NINEROUTER_URL` cùng `NINEROUTER_KEY` hoặc `NINEROUTER_API_KEY` trong môi trường riêng:
 
 ```bash
-python scripts/generate_demo_images.py --only brand- --workers 2
-python scripts/generate_demo_images.py --only=-hands --workers 2
-python scripts/generate_demo_images.py --only=-still --workers 2
-python scripts/generate_demo_images.py --only=-stage- --workers 2
-python scripts/verify_demo_images.py --write-credits
-python scripts/verify_demo_images.py
-python scripts/build_brand_images.py
+python3 scripts/generate_demo_images.py --set brand --workers 2
+python3 scripts/generate_demo_images.py --set ink --workers 2
+python3 scripts/generate_demo_images.py --set seed --workers 2
+python3 scripts/verify_demo_images.py --write-credits
+python3 scripts/verify_demo_images.py
+python3 scripts/build_brand_images.py
 npm run db:seed -- --enrich-demo
 ```
 
-Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm 59 ảnh giống hoa, 33 ảnh dạng sản phẩm, 11 vườn, 18 công đoạn và bảy cảnh sinh hoạt. Model là `cx/gpt-image-2.6-sunburst`, yêu cầu và kích thước thực ghi ở [manifest](../apps/api/seed-assets/generated/manifest.json). Script chỉ thu nhỏ, không kéo lớn; giữ PNG gốc tại `/tmp/vbloom-sunburst-originals`, lưu JPEG tối đa 1.600 px trong repo, API sinh thumb/large WebP theo quy ước hiện có. Manifest giữ prompt/model/ngày/pixel/hash, không giữ khóa dịch vụ. [Giấy phép](../apps/api/seed-assets/generated/LICENSE.txt) dành các quyền nhóm có thể cấp theo CC0 1.0, không thay giấy phép Wikimedia.
+Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm `209` ảnh nền trước đây (giống hoa, dạng sản phẩm, vườn, công đoạn, sinh hoạt, tin tức, hộp mẫu, đánh giá, ảnh nhận diện đầu) cộng `193` ảnh bản sắc 1B (`61` `brand`, `16` `ink`, `116` `seed`: `11` `*-keeper`, `42` `farm-*`, `40` `*-stage-*`, `12` `tour-*`, `11` `*-lifestyle`). Model là `cx/gpt-image-2.6-sunburst`, yêu cầu và kích thước thực ghi ở [manifest](../apps/api/seed-assets/generated/manifest.json). Script chỉ thu nhỏ, không kéo lớn; giữ PNG gốc tại `/tmp/vbloom-sunburst-originals`, lưu JPEG tối đa 1.600 px trong repo (chất lượng `93` cho `128` ảnh đầu, `88` cho các ảnh mới), API sinh thumb/medium/large WebP theo quy ước hiện có. Khi nạp demo, [enrich.ts](../apps/api/src/database/seed/enrich.ts), [generated-assets.ts](../apps/api/src/database/seed/generated-assets.ts) và [commercial-phase4.ts](../apps/api/src/database/seed/commercial-phase4.ts) gắn `farm-*` và `*-keeper` vào `artisan-garden`, `*-stage-*` vào các mốc công đoạn theo loài, `tour-*` vào `tour-experience` và `*-lifestyle` làm ảnh thứ hai (`hoverCover`) của sản phẩm. Kết quả verify mới nhất ngày 03/12/2026: `PASS: 402 ảnh Sunburst, pixel thực, SHA-256, nguồn và CC0; 201.6 MiB JPEG.`, `Đã xuất 80 ảnh nhận diện; 0 nguồn tạm.` (`197` tệp `.webp` + `16` SVG nét mực). Manifest giữ prompt/model/ngày/pixel/hash, không giữ khóa dịch vụ. [Giấy phép](../apps/api/seed-assets/generated/LICENSE.txt) dành các quyền nhóm có thể cấp theo CC0 1.0, không thay giấy phép Wikimedia.
 
 ### Dựng lại sau khi clone
 

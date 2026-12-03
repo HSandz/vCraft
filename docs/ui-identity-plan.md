@@ -1,6 +1,6 @@
 # Kế hoạch nâng cấp giao diện: bản sắc làng hoa Tây Tựu
 
-> **Trạng thái: TK-47…TK-57 (TK-08…TK-18) đã được người dùng duyệt ngày 02/12/2026; đang triển khai Bước 0, Việc 1 và Việc 1B.** Trang này nối tiếp [kế hoạch thiết kế lại frontend](frontend-redesign.md) (TK-01…TK-07, đã duyệt) và [rà soát UI/UX ngày 28/11](ui-ux-review.md). Nó không thay hai trang đó. Các quyết định mới mang mã TK-08…TK-18 ở [mục 3](#3-quyết-định-cần-duyệt) đã được ghi nhận tại [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) với mã TK-47…TK-57 (để tránh trùng với TK-08…TK-46 của các vòng trước). Không dùng trang này làm bằng chứng nghiệm thu.
+> **Trạng thái: Việc 1, 1B (bộ ảnh + SVG + WebP), 2 và 3 đã hoàn tất và gộp trên nhánh `main` (03/12/2026); còn phần chạy nạp CSDL `--enrich-demo` + integration test trên PostgreSQL và Việc 4.** Trang này nối tiếp [kế hoạch thiết kế lại frontend](frontend-redesign.md) (TK-01…TK-07, đã duyệt) và [rà soát UI/UX ngày 28/11](ui-ux-review.md). Nó không thay hai trang đó. Các quyết định mới mang mã TK-08…TK-18 ở [mục 3](#3-quyết-định-cần-duyệt) đã được ghi nhận tại [kiến trúc](architecture.md#nhận-diện-frontend-vbloom) với mã TK-47…TK-57 (để tránh trùng với TK-08…TK-46 của các vòng trước). Không dùng trang này làm bằng chứng nghiệm thu.
 
 ## Mục lục
 
@@ -337,7 +337,7 @@ Khổ: `3:2` = `1536x1024`, `2:3` = `1024x1536`, `1:1` = `1024x1024`. `<key>` l�
 | `seed` | `tour-{arrange,kraft,group,photo,dawn-cut,lamp-night}-{cover,activity}` | 12 | 3:2 | theo loại | Workshop cắm hoa; workshop bó kraft; tham quan theo đoàn (nhìn từ sau); chụp ảnh ruộng hoa; cắt hoa lúc sáng sớm; ngắm ruộng cúc thắp đèn | Ảnh bìa và ảnh hoạt động của trải nghiệm demo, khớp theo loại |
 | `seed` | `<key>-lifestyle` | 11 | 3:2 | `L-mist`/`L-dusk` | Bó hoa của loài trong bình gốm ở nhà, quầy hoặc sự kiện | Ảnh thứ hai trong gallery sản phẩm, ảnh khi hover thẻ |
 
-Tổng ước tính khoảng 193 ảnh: 61 `brand`, 16 `ink`, khoảng 116 `seed`. Số `farm-*` và `stage-*` được tính lại từ dữ liệu thật khi lập kế hoạch ảnh; không sinh cho vườn hay loài không có trong seed.
+Tổng thực tế đã sinh ở Việc 1B: **193 ảnh mới** (`61` `brand`, `16` `ink`, `116` `seed`: `11` `*-keeper`, `42` `farm-*`, `40` `*-stage-*`, `12` `tour-*`, `11` `*-lifestyle`; nâng tổng bộ Sunburst trong repo từ `209` lên **`402` ảnh**, tổng JPEG `201.6 MiB`, tăng `+84.4 MiB` so với `117.2 MiB` trước đó). Trong quá trình rà từng lô (6 lô), **0 ảnh** bị loại hay phải sinh lại. Toàn bộ 16 bản nháp `ink` đã vector hóa thành 16 SVG `currentColor` tại `apps/web/src/components/ornament/ink/` (`247 KB` tổng cộng), và 80 ảnh `brand` đã xuất thành `197` tệp WebP (`0` nguồn tạm) tại `apps/web/src/assets/brand/`.
 
 ### 7.5 Quy trình
 
@@ -376,12 +376,12 @@ Thứ tự:
   - Quyết định đã ghi vào [architecture.md](architecture.md#nhận-diện-frontend-vbloom). *(Đã xong)*
   - Màu mới đạt tương phản AA. *(Đã kiểm tra: son 6,73:1, giấy dó 13,88:1, sidebar tối 15,17:1 / active 9,21:1)*
   - Thành phần mới dùng được bằng bàn phím và tôn trọng giảm chuyển động. *(Đã kiểm tra)*
-  - Việc 1B đã gộp. *(Chờ hoàn thành việc 1B)*
+  - Việc 1B đã gộp. *(Đã gộp lên `main` ngày 03/12/2026)*
   - Người dùng đã duyệt ba màn hình mẫu. *(Chờ duyệt)*
 
 ### Việc 1B: Bộ ảnh bản sắc
 
-> **Tiến độ (02/12/2026):** Đã mở rộng kế hoạch 193 ảnh và công cụ (`scripts/demo_image_plan.py`, `generate_demo_images.py`, `verify_demo_images.py`, `build_brand_images.py`, 16/16 unit test Python đạt) trên nhánh `ui/identity-1b-images`. Khi gọi 9Router hiệu chỉnh preset, ảnh `brand-hero-season-xuan` đạt yêu cầu trực quan, nhưng các yêu cầu kế tiếp gặp lỗi upstream `HTTP 502` / `403` từ `[codex/gpt-image-2.6-sunburst]` nên đã tạm dừng sinh lô đầu theo quy trình để chờ dịch vụ ổn định.
+> **Tiến độ (03/12/2026 — Hoàn tất sinh ảnh, vector hóa, xuất WebP và cập nhật seed trên `main`):** Đã sinh đủ `193/193` ảnh bản sắc qua `cx/gpt-image-2.6-sunburst` (tổng `402/402` ảnh Sunburst, `201.6 MiB` JPEG; `0` ảnh bị loại/sinh lại), vector hóa `16` SVG nét mực tại `apps/web/src/components/ornament/ink/`, xuất `80` ảnh nhận diện WebP (`197` tệp, `0` nguồn tạm), đồng bộ `402` bản ghi nguồn vào `apps/web/src/features/catalog/generated-credits.json`, và mở rộng `enrich.ts` / `generated-assets.ts` / `commercial-phase4.ts` để nạp `*-keeper`, `farm-*`, `*-stage-*`, `tour-*`, `*-lifestyle`. `python3 scripts/verify_demo_images.py`, `scripts/tests`, `check_repository.py`, `lint`, `format:check`, `typecheck`, `npm test` và `npm run build` đều đạt. *Chưa chạy `npm run db:seed -- --enrich-demo` và `npm run test:integration` do môi trường WSL hiện không có Docker/PostgreSQL.*
 
 - **Phạm vi:** toàn bộ [mục 7](#7-bộ-ảnh-tạo-thêm), khoảng 193 ảnh sinh bằng Sunburst 2.6 qua 9Router.
   - Mở rộng công cụ ảnh: kế hoạch, preset, bộ `ink`, xuất WebP.

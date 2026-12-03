@@ -35,6 +35,8 @@ import {
   seedCommercialPhase1,
   STOREFRONT_HEROES,
 } from './commercial-phase1.js';
+import { TOUR_EXPERIENCE_PHOTOS } from './commercial-phase4.js';
+import { TOUR_EXPERIENCE_PHOTO } from '../../modules/tourism/tourism.service.js';
 import { originalNewsTitles, profileStory, scheduleFor, seedSale } from './public-content.js';
 import { enrichTransactions } from './enrichment-transactions.js';
 
@@ -391,15 +393,26 @@ ${profileStory(seed.story)}`;
     const shift = (sameCategory.findIndex((other) => other.id === profile.id) * 3) % pool.length;
     const heroId = STOREFRONT_HEROES[profile.slug];
     const heroAsset = heroId ? images.optional(heroId) : undefined;
+    const farmGalleryAssets = ['wide', 'shed', 'detail']
+      .map((part) => images.optional(`farm-${profile.slug}-${part}`))
+      .filter((asset): asset is NonNullable<typeof asset> => Boolean(asset));
+    const keeperAsset = images.optional(`${CATEGORY_KEYS[cat]}-keeper`);
     const baseGarden = Array.from(
       { length: Math.min(heroAsset ? 4 : 5, pool.length) },
       (_, i) => pool[(shift + i) % pool.length]!,
     );
-    await images.replace(
-      'artisan-garden',
-      profile.id,
-      heroAsset ? [heroAsset, ...baseGarden] : baseGarden,
-    );
+    const gardenGallery =
+      farmGalleryAssets.length > 0
+        ? [
+            ...farmGalleryAssets,
+            ...(keeperAsset ? [keeperAsset] : []),
+            ...(heroAsset ? [heroAsset] : []),
+            ...baseGarden,
+          ].slice(0, 5)
+        : heroAsset
+          ? [heroAsset, ...baseGarden]
+          : baseGarden;
+    await images.replace('artisan-garden', profile.id, gardenGallery);
     // Giữ nguyên minh chứng và chứng nhận của hồ sơ cũ; AI không dùng làm bằng chứng.
     if (profile.note?.includes('AI Sunburst')) {
       await images.replace(
@@ -814,6 +827,15 @@ ${profileStory(seed.story)}`;
     const seedling = !hasSpeciesStages ? null : images.forCategory(cat, 'seedling')[0]!.id;
     const nursery = product.form === 'seedling';
     const potted = product.form === 'pot';
+    const plantingImageId =
+      !nursery && cat !== 0 && hasSpeciesStages
+        ? (images.optional(`${CATEGORY_KEYS[cat]}-stage-planting`)?.id ?? seedling)
+        : seedling;
+    const careImageId = nursery
+      ? null
+      : cat !== 0 && hasSpeciesStages
+        ? (images.optional(`${CATEGORY_KEYS[cat]}-stage-care`)?.id ?? 'stage-watering')
+        : 'stage-watering';
     const harvestImageId =
       cat === 0
         ? 'stage-harvest-cuc'
@@ -826,8 +848,8 @@ ${profileStory(seed.story)}`;
               : null;
     const stages = [
       ['Làm đất, lên luống', 'stage-soil', STAGE_OFFSETS[0]],
-      ['Xuống giống', seedling, STAGE_OFFSETS[1]],
-      ['Tưới, làm cỏ và chăm sóc', nursery ? null : 'stage-watering', STAGE_OFFSETS[2]],
+      ['Xuống giống', plantingImageId, STAGE_OFFSETS[1]],
+      ['Tưới, làm cỏ và chăm sóc', careImageId, STAGE_OFFSETS[2]],
       [nursery ? 'Theo dõi rễ và lá non' : phase[0]!, nursery ? null : phase[1]!, STAGE_OFFSETS[3]],
       [
         nursery ? 'Chọn cây con khỏe' : 'Theo dõi độ nở',
@@ -909,15 +931,25 @@ ${profileStory(seed.story)}`;
           milestone.description = description;
           await milestones.save(milestone);
         }
+        const speciesPackingSupporting =
+          cat !== 0 && hasSpeciesStages
+            ? [`${CATEGORY_KEYS[cat]}-stage-sorting`, `${CATEGORY_KEYS[cat]}-stage-packing`].filter(
+                (id) => Boolean(images.optional(id)),
+              )
+            : [];
         const supporting =
           !nursery && !potted
             ? cat === 0
               ? (CUC_SUPPORTING[step] ?? [])
-              : step === 5 && cat === 1
-                ? ['stage-harvest-hong']
-                : step === 5 && cat === 2
-                  ? ['stage-harvest-ly']
-                  : []
+              : step === 1 && plantingImageId !== seedling && seedling
+                ? [seedling]
+                : step === 5 && cat === 1
+                  ? ['stage-harvest-hong']
+                  : step === 5 && cat === 2
+                    ? ['stage-harvest-ly']
+                    : step === 6
+                      ? speciesPackingSupporting
+                      : []
             : [];
         const candidateIds = [imageId, ...supporting].filter((id): id is string => Boolean(id));
         orderedMilestones.push({ milestone, candidateIds });
@@ -1024,6 +1056,20 @@ ${profileStory(seed.story)}`;
     }
   }
   await seedCommercialPhase1(app, images, log);
+  const demoTours = (await database.query('SELECT id, title FROM tour_experiences')) as {
+    id: string;
+    title: string;
+  }[];
+  for (const tour of demoTours) {
+    const keys = TOUR_EXPERIENCE_PHOTOS[tour.title];
+    if (!keys) continue;
+    const photos = keys
+      .map((key) => images.optional(key))
+      .filter((asset): asset is NonNullable<typeof asset> => Boolean(asset));
+    if (photos.length > 0) {
+      await images.replace(TOUR_EXPERIENCE_PHOTO, tour.id, photos, 'public');
+    }
+  }
   await metadata.save({ key: CONTENT_MARKER, value: '1' });
   await metadata.save({
     key: MARKER,

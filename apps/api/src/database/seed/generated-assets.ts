@@ -28,8 +28,13 @@ export interface GeneratedAsset {
     | 'brand'
     | 'sample'
     | 'review'
-    | 'storefront';
-  set?: 'seed' | 'brand';
+    | 'storefront'
+    | 'ink'
+    | 'keeper'
+    | 'farm'
+    | 'tour'
+    | 'lifestyle';
+  set?: 'seed' | 'brand' | 'ink';
   category: number | null;
   variant: number | null;
   stage: string | null;
@@ -38,6 +43,20 @@ export interface GeneratedAsset {
   height: number;
   sha256: string;
 }
+
+const LIFESTYLE_IDS = [
+  'cuc-lifestyle',
+  'hong-lifestyle',
+  'ly-lifestyle',
+  'dong-tien-lifestyle',
+  'thuoc-duoc-lifestyle',
+  'cat-tuong-lifestyle',
+  'lay-on-lifestyle',
+  'hoa-mi-lifestyle',
+  'violet-lifestyle',
+  'loa-ken-lifestyle',
+  'hoa-khac-lifestyle',
+] as const;
 
 export type ColorTag = 'vang' | 'trang' | 'do' | 'hong' | 'cam' | 'tim' | 'xanh' | 'kem';
 
@@ -266,7 +285,8 @@ export class DemoImages {
       category === 10 && flower.id !== 'hoa-khac-flower-01'
         ? this.byId('hoa-khac-hands')
         : this.forCategory(category, 'garden')[0]!;
-    if (form === 'cut') return [flower, secondary];
+    const lifestyle = this.optional(LIFESTYLE_IDS[category] ?? '');
+    if (form === 'cut') return lifestyle ? [flower, lifestyle, secondary] : [flower, secondary];
     const formAsset = this.forCategory(category, form)[0]!;
     const flowerColors = ASSET_COLORS[flower.id] ?? [];
     const formColors = ASSET_COLORS[formAsset.id] ?? [];
@@ -274,8 +294,10 @@ export class DemoImages {
       (category !== 10 || flower.id === 'hoa-khac-flower-01') &&
       colorMatchesAsset(nameColor, formAsset.id) &&
       formColors.some((c) => flowerColors.includes(c));
-    if (formMatchesSpeciesAndColor) return [formAsset, flower];
-    return [flower, secondary];
+    if (formMatchesSpeciesAndColor) {
+      return lifestyle ? [formAsset, lifestyle, flower] : [formAsset, flower];
+    }
+    return lifestyle ? [flower, lifestyle, secondary] : [flower, secondary];
   }
 
   /** S-2: danh sách vị trí ảnh bìa phân biệt cho một loại hoa (gồm mọi giống cắt cành + ba dạng bó/chậu/giống). */
