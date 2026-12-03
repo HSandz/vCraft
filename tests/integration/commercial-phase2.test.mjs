@@ -543,9 +543,17 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     });
     expect(manifest.status).toBe(201);
     const assigned = await shipper.client.get('/api/my/shipments');
-    expect(
-      assigned.body.filter((row) => row.manifestCode === manifest.body.manifestCode),
-    ).toHaveLength(3);
+    const manifestRows = assigned.body.filter(
+      (row) => row.manifestCode === manifest.body.manifestCode,
+    );
+    expect(manifestRows).toHaveLength(3);
+    expect(manifestRows[0]).toEqual(
+      expect.objectContaining({
+        farmAddress: expect.any(String),
+        farmLat: expect.anything(),
+        farmLng: expect.anything(),
+      }),
+    );
   });
   it('chuyển khoản có biên lai riêng tư chỉ được đối soát với phiên tài chính đã xác thực', async () => {
     const sale = await order({ quantity: 100, payUpfront: true });

@@ -30,6 +30,7 @@ import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { Review } from '../reviews/review.entities.js';
 import { deliveryReferenceDate, isWithinReviewWindow } from '../reviews/review-rules.js';
 import { Batch } from '../traceability/traceability.entities.js';
+import { visitStatus } from '../village-map/visit-status.js';
 import { Bid, Invitation, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { acceptingBidsWhere } from '../quotations/bid-deadline.js';
@@ -753,61 +754,154 @@ export class OrdersService {
    * gắn với tài khoản); không nhận tham số định danh nên không thể xem việc của người khác.
    */
   async artisanWork(user: AuthUser) {
-    const { profile } = await resolveFarmProfile(
-      transactionRepository(this.profiles).manager,
-      user,
-    );
+    const manager = transactionRepository(this.profiles).manager;
+    const { profile, isOwner } = await resolveFarmProfile(manager, user);
     const now = this.clock.now();
     const today = vnDate(now);
-    const [awaiting, parts, drafts] = await Promise.all([
-      transactionRepository(this.requests)
-        .createQueryBuilder('r')
-        .innerJoin(
-          Invitation,
-          'i',
-          'i.requestId = r.id AND i.artisanId = :aid AND i.declinedAt IS NULL',
-          { aid: profile.id },
-        )
-        .where("r.status IN ('sent', 'bidding')")
-        .andWhere(acceptingBidsWhere('r', 'now'), { now })
-        .andWhere((sub) => {
-          const live = sub
-            .subQuery()
-            .select('1')
-            .from(Bid, 'b')
-            .where('b.requestId = r.id')
-            .andWhere('b.artisanId = :aid')
-            .andWhere("b.status = 'submitted'")
-            .getQuery();
-          return `NOT EXISTS ${live}`;
-        })
-        .orderBy('r.bidDeadline', 'ASC')
-        .take(WORK_LIMIT)
-        .getManyAndCount(),
-      transactionRepository(this.allocations)
-        .createQueryBuilder('a')
-        .where('a.artisanId = :aid', { aid: profile.id })
-        .andWhere("a.status IN ('pending', 'in_production')")
-        .orderBy('a.committedOn', 'ASC')
-        .addOrderBy('a.createdAt', 'ASC')
-        .take(WORK_LIMIT)
-        .getManyAndCount(),
-      transactionRepository(this.batches).findAndCount({
-        where: { artisanId: profile.id, status: 'draft' },
-        order: { createdAt: 'DESC' },
-        take: WORK_LIMIT,
-      }),
-    ]);
+    const [awaiting, parts, drafts, activeBatchRows, avatarMap, gardenMap, tourCountRows] =
+      await Promise.all([
+        transactionRepository(this.requests)
+          .createQueryBuilder('r')
+          .innerJoin(
+            Invitation,
+            'i',
+            'i.requestId = r.id AND i.artisanId = :aid AND i.declinedAt IS NULL',
+            { aid: profile.id },
+          )
+          .where("r.status IN ('sent', 'bidding')")
+          .andWhere(acceptingBidsWhere('r', 'now'), { now })
+          .andWhere((sub) => {
+            const live = sub
+              .subQuery()
+              .select('1')
+              .from(Bid, 'b')
+              .where('b.requestId = r.id')
+              .andWhere('b.artisanId = :aid')
+              .andWhere("b.status = 'submitted'")
+              .getQuery();
+            return `NOT EXISTS ${live}`;
+          })
+          .orderBy('r.bidDeadline', 'ASC')
+          .take(WORK_LIMIT)
+          .getManyAndCount(),
+        transactionRepository(this.allocations)
+          .createQueryBuilder('a')
+          .where('a.artisanId = :aid', { aid: profile.id })
+          .andWhere("a.status IN ('pending', 'in_production')")
+          .orderBy('a.committedOn', 'ASC')
+          .addOrderBy('a.createdAt', 'ASC')
+          .take(WORK_LIMIT)
+          .getManyAndCount(),
+        transactionRepository(this.batches).findAndCount({
+          where: { artisanId: profile.id, status: 'draft' },
+          order: { createdAt: 'DESC' },
+          take: WORK_LIMIT,
+        }),
+        transactionRepository(this.batches).find({
+          where: { artisanId: profile.id, status: In(['published', 'draft']) },
+          order: { status: 'DESC', contentUpdatedAt: 'DESC', createdAt: 'DESC' },
+          take: WORK_LIMIT,
+        }),
+        this.media.forOwners('artisan-avatar', [profile.id]),
+        this.media.forOwners('artisan-garden', [profile.id]),
+        manager.query<{ cnt: number }[]>(
+          `SELECT count(*)::int AS cnt
+           FROM tour_bookings b
+           JOIN tour_slots s ON s.id = b."slotId"
+           WHERE b."artisanId" = $1
+             AND b.status IN ('confirmed', 'checked_in')
+             AND s."visitDate" = $2`,
+          [profile.id, today],
+        ),
+      ]);
     const pendingReallocations = await this.reallocations.pendingForArtisan(user, WORK_LIMIT);
-    const [orders, productRows] = await Promise.all([
+    const batchIds = activeBatchRows.map((b) => b.id);
+    const productIds = [
+      ...new Set([
+        ...drafts[0].map((b) => b.productId),
+        ...activeBatchRows.map((b) => b.productId),
+      ]),
+    ];
+    const [orders, productRows, milestoneMeta] = await Promise.all([
       transactionRepository(this.orders).findBy({ id: In(parts[0].map((a) => a.orderId)) }),
-      transactionRepository(this.products).findBy({ id: In(drafts[0].map((b) => b.productId)) }),
+      productIds.length > 0
+        ? transactionRepository(this.products).findBy({ id: In(productIds) })
+        : Promise.resolve([]),
+      batchIds.length > 0
+        ? manager.query<
+            {
+              batchId: string;
+              count: number;
+              latestId: string | null;
+              latestStage: string | null;
+              latestMilestoneOn: string | null;
+            }[]
+          >(
+            `SELECT m."batchId" AS "batchId",
+                    COUNT(*)::int AS count,
+                    (ARRAY_AGG(m.id ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestId",
+                    (ARRAY_AGG(m.stage ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestStage",
+                    (ARRAY_AGG(m."doneOn"::text ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestMilestoneOn"
+             FROM milestones m
+             WHERE m."batchId" = ANY($1::uuid[])
+             GROUP BY m."batchId"`,
+            [batchIds],
+          )
+        : Promise.resolve([]),
     ]);
-    const requests = await transactionRepository(this.requests).findBy({
-      id: In(orders.map((o) => o.requestId)),
-    });
+    const latestMilestoneIds = milestoneMeta
+      .map((row) => row.latestId)
+      .filter((id): id is string => Boolean(id));
+    const [requests, milestonePhotos] = await Promise.all([
+      transactionRepository(this.requests).findBy({
+        id: In(orders.map((o) => o.requestId)),
+      }),
+      latestMilestoneIds.length > 0
+        ? this.media.forOwners('milestone', latestMilestoneIds)
+        : Promise.resolve(new Map()),
+    ]);
+    const metaByBatch = new Map(milestoneMeta.map((row) => [row.batchId, row]));
     return {
       today,
+      farm: {
+        id: profile.id,
+        slug: profile.slug,
+        name: profile.name,
+        publicReady: profile.publicReady,
+        avatar: (avatarMap.get(profile.id) ?? [])[0] ?? null,
+        coverPhoto: (gardenMap.get(profile.id) ?? [])[0] ?? null,
+        visitStatus: visitStatus(profile, now),
+        canToggleVisit: isOwner,
+        visitSettings: isOwner
+          ? {
+              enabled: profile.visitEnabled,
+              schedule: profile.visitSchedule ?? Array.from({ length: 7 }, () => null),
+              activities: profile.visitActivities ?? [],
+              fee: profile.visitFee,
+              notes: profile.visitNotes,
+              paused: profile.visitPaused,
+              pausedReason: profile.visitPausedReason,
+              reopenOn: profile.visitReopenOn,
+            }
+          : null,
+      },
+      todayToursCount: Number(tourCountRows[0]?.cnt ?? 0),
+      activeBatches: activeBatchRows.map((b) => {
+        const meta = metaByBatch.get(b.id);
+        return {
+          id: b.id,
+          code: b.code,
+          name: b.name,
+          productName: productRows.find((p) => p.id === b.productId)?.name ?? '',
+          status: b.status as 'draft' | 'published',
+          startDate: b.startDate,
+          expectedHarvestOn: b.expectedHarvestOn ?? null,
+          milestoneCount: Number(meta?.count ?? 0),
+          latestStage: meta?.latestStage ?? null,
+          latestMilestoneOn: meta?.latestMilestoneOn ?? null,
+          latestPhoto: meta?.latestId ? (milestonePhotos.get(meta.latestId)?.[0] ?? null) : null,
+        };
+      }),
       awaitingBid: {
         total: awaiting[1],
         items: awaiting[0].map((r) => ({

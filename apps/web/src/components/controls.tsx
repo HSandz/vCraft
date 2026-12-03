@@ -170,15 +170,19 @@ export function FilePicker({
   onChange,
   buttonLabel = 'Chọn ảnh',
   emptyLabel = 'Chưa chọn ảnh nào',
+  cameraCapture = false,
   inputRef,
   ...props
 }: Omit<InputProps, 'type' | 'ref'> & {
   buttonLabel?: string;
   emptyLabel?: string;
+  /** Bật nút "Chụp ảnh" mở camera trực tiếp trên điện thoại (capture="environment"). */
+  cameraCapture?: boolean;
   /** Khi cần xóa lựa chọn sau khi gửi: `inputRef.current.form.reset()` cũng xóa tên tệp đang hiện. */
   inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const own = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const input = inputRef ?? own;
   const status = useId();
   const [names, setNames] = useState<string[]>([]);
@@ -189,6 +193,18 @@ export function FilePicker({
     form.addEventListener('reset', clear);
     return () => form.removeEventListener('reset', clear);
   }, [input]);
+
+  const appendCapturedFiles = (captured: FileList | null) => {
+    if (!captured?.length || !input.current) return;
+    const transfer = new DataTransfer();
+    if (props.multiple) {
+      for (const existing of input.current.files ?? []) transfer.items.add(existing);
+    }
+    for (const file of captured) transfer.items.add(file);
+    input.current.files = transfer.files;
+    input.current.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
   return (
     <span className={styles.picker} data-disabled={props.disabled || undefined}>
       <input
@@ -209,6 +225,33 @@ export function FilePicker({
       >
         {buttonLabel}
       </span>
+      {cameraCapture && (
+        <>
+          <input
+            ref={cameraInput}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            disabled={props.disabled}
+            tabIndex={-1}
+            aria-hidden="true"
+            className={styles.srOnly}
+            onChange={(event) => {
+              appendCapturedFiles(event.currentTarget.files);
+              event.currentTarget.value = '';
+            }}
+          />
+          <button
+            type="button"
+            className={styles.cameraButton}
+            disabled={props.disabled}
+            onClick={() => cameraInput.current?.click()}
+          >
+            <Icon name="camera" />
+            <span>Chụp ảnh</span>
+          </button>
+        </>
+      )}
       <span id={status} className={styles.pickerStatus}>
         {names.length === 0
           ? emptyLabel

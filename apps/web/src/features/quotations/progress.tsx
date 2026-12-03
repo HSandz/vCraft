@@ -36,13 +36,23 @@ export function RequestSteps({
   return (
     <ol className={styles.steps} aria-label="Sáu bước của yêu cầu">
       {requestFlow.map((key, index) => {
+        const isTerminalDelivered =
+          !ended && index === position && index === requestFlow.length - 1;
         const state: StepState =
-          index < position ? 'done' : index > position ? 'upcoming' : ended ? 'stopped' : 'current';
+          index < position || isTerminalDelivered
+            ? 'done'
+            : index > position
+              ? 'upcoming'
+              : ended
+                ? 'stopped'
+                : 'current';
         return (
           <li
             key={key}
             data-state={state}
-            aria-current={state === 'current' || state === 'stopped' ? 'step' : undefined}
+            aria-current={
+              state === 'current' || state === 'stopped' || isTerminalDelivered ? 'step' : undefined
+            }
           >
             <span className={styles.stepMark} aria-hidden="true">
               {state === 'done' ? <Icon name="check" /> : state === 'stopped' ? '×' : index + 1}
@@ -51,7 +61,7 @@ export function RequestSteps({
             <small className={styles.stepNote}>
               {
                 {
-                  done: 'Đã xong',
+                  done: isTerminalDelivered ? 'Hoàn tất' : 'Đã xong',
                   current: 'Đang ở bước này',
                   stopped: `Dừng tại đây · ${requestStages[status]}`,
                   upcoming: 'Chưa tới',

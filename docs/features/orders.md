@@ -220,3 +220,7 @@ BQL hủy từng phần việc qua `POST /api/admin/allocations/:id/cancel`. Tro
 Khi khách tự chia yêu cầu nhiều dòng hoặc chấp nhận một nhà vườn có đủ các dòng, [dịch vụ tự chia](../../apps/api/src/modules/orders/self-split.service.ts) kiểm tra mức chào, tổng theo dòng, phiên bản của từng chào giá, hiệu lực và quyền nhà vườn trong cùng khóa yêu cầu. Số lượng đặt từ lô được giữ theo thứ tự ID lô. API tạo một đơn chờ cọc, một phần việc cho mỗi vườn và hóa đơn chiếu lệ trong cùng giao dịch. Mỗi phần lưu bảng dòng đã chốt và giá trị nguyên VND dùng cho ký quỹ.
 
 Luồng điều phối lại theo số lượng của một mặt hàng vẫn áp dụng cho đơn cũ. Các phần việc nhiều dòng ghi đủ số lượng khi kết thúc bàn giao. Điều phối lại và bàn giao thiếu theo từng dòng vẫn cần luồng riêng. Xem [đơn lẻ](retail.md) cho giỏ và tiến trình giao riêng.
+
+## Dữ liệu chỉ đọc cho tổng quan nhà vườn (Việc 3)
+
+- `artisanWork` trong [orders.service.ts](../../apps/api/src/modules/orders/orders.service.ts) trả thêm các trường chỉ đọc `farm`, `todayToursCount` và `activeBatches` cho `/api/my/work`, cho phép tổng quan `/quan-ly` hiển thị thẻ vườn, số lượt tham quan trong ngày và các lô đang theo dõi trong cùng một yêu cầu tải trang. Trường `visitSettings` kiểm tra điều kiện `isOwner` trước khi trả về để nhân viên vườn (`artisan_staff`) không đọc hoặc thay đổi cấu hình đón khách của chủ hộ (kiểm tra tích hợp tại [artisan-work.test.mjs](../../tests/integration/artisan-work.test.mjs)).

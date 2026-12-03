@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { InkIllustration, PaperTexture, type InkName } from '../../components/ornament';
+import { Ticket } from '../../components/ticket';
 import {
   ActionLink,
   Button,
@@ -383,19 +384,35 @@ function BookingsList() {
       {({ items }) => (
         <ul className={styles.cards}>
           {items.map((item) => (
-            <li key={item.id} className={styles.card}>
-              <div className={styles.row}>
-                <strong>
-                  <Link to={`/ve-tham-quan/${item.code}`}>
-                    {item.code} · {item.experienceTitle}
-                  </Link>
-                </strong>
-                <span>{TOUR_BOOKING_STATUS_LABELS[item.status] ?? item.status}</span>
-              </div>
-              <p className={styles.metaMuted}>
-                {item.farmName} · {date(item.visitDate)} ({item.startTime}–{item.endTime}) ·{' '}
-                {item.guests} khách · {vnd(item.totalVnd)}
-              </p>
+            <li key={item.id}>
+              <Ticket
+                code={item.code}
+                title={item.experienceTitle}
+                farmName={item.farmName}
+                dateLabel={date(item.visitDate)}
+                timeLabel={`${item.startTime}–${item.endTime}`}
+                guestsLabel={`${item.guests} khách · ${vnd(item.totalVnd)}`}
+                status={
+                  <StatusPill
+                    status={item.status}
+                    label={TOUR_BOOKING_STATUS_LABELS[item.status] ?? item.status}
+                  />
+                }
+                media={
+                  item.photo ? (
+                    <img
+                      src={item.photo.medium || item.photo.thumb}
+                      alt={item.farmName}
+                      loading="lazy"
+                    />
+                  ) : undefined
+                }
+                actions={
+                  <ActionLink to={`/ve-tham-quan/${item.code}`} tone="secondary">
+                    Mở vé &amp; QR
+                  </ActionLink>
+                }
+              />
             </li>
           ))}
         </ul>
@@ -499,45 +516,64 @@ function BookingDetail({ code }: { code: string }) {
               )
             }
           />
-          <section className={`${styles.panel} ${styles.ticket}`}>
-            <div>
-              <h2>{booking.experienceTitle}</h2>
-              <p>
-                <Link to={`/nha-vuon/${booking.farmSlug}`}>{booking.farmName}</Link>
-              </p>
-              <p>{booking.farmAddress}</p>
-              <p>
-                Tổng tiền <strong>{vnd(booking.totalVnd)}</strong>
-                {BigInt(booking.discountVnd) > 0n && ` (đã giảm ${vnd(booking.discountVnd)})`}
-              </p>
-              <div className={styles.ticketLinks}>
-                <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.farmAddress)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Tìm đường đến nhà vườn
-                </a>
-                {booking.status === 'confirmed' && (
-                  <a download={`${booking.code}.ics`} href={calendarFile(booking)}>
-                    Thêm vào lịch
-                  </a>
-                )}
-              </div>
-              {booking.cancelReason && (
-                <p className={styles.metaMuted}>Lý do hủy {booking.cancelReason}</p>
-              )}
-            </div>
-            {booking.qrImage && (
-              <div className={styles.ticketPass} aria-label="Thẻ QR vào cổng vườn">
-                <img
-                  src={booking.qrImage}
-                  alt={`Mã QR vé ${booking.code}`}
-                  width={220}
-                  height={220}
+          <section className={styles.panel}>
+            <Ticket
+              code={booking.code}
+              title={booking.experienceTitle}
+              farmName={booking.farmName}
+              dateLabel={date(booking.visitDate)}
+              timeLabel={`${booking.startTime}–${booking.endTime}`}
+              guestsLabel={`${booking.guests} khách · ${vnd(booking.totalVnd)}${
+                BigInt(booking.discountVnd) > 0n ? ` (đã giảm ${vnd(booking.discountVnd)})` : ''
+              }`}
+              status={
+                <StatusPill
+                  status={booking.status}
+                  label={TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status}
                 />
-                <p className={styles.metaMuted}>Xuất trình mã tại cổng vườn.</p>
-              </div>
+              }
+              media={
+                booking.photo ? (
+                  <img
+                    src={booking.photo.medium || booking.photo.thumb}
+                    alt={booking.farmName}
+                    loading="lazy"
+                  />
+                ) : undefined
+              }
+              qr={
+                booking.qrImage ? (
+                  <div className={styles.ticketPass} aria-label="Thẻ QR vào cổng vườn">
+                    <img
+                      src={booking.qrImage}
+                      alt={`Mã QR vé ${booking.code}`}
+                      width={180}
+                      height={180}
+                    />
+                    <p className={styles.metaMuted}>Xuất trình mã tại cổng vườn.</p>
+                  </div>
+                ) : undefined
+              }
+              actions={
+                <div className={styles.ticketLinks}>
+                  <Link to={`/nha-vuon/${booking.farmSlug}`}>Xem hồ sơ vườn</Link>
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(booking.farmAddress)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Tìm đường đến nhà vườn
+                  </a>
+                  {booking.status === 'confirmed' && (
+                    <a download={`${booking.code}.ics`} href={calendarFile(booking)}>
+                      Thêm vào lịch
+                    </a>
+                  )}
+                </div>
+              }
+            />
+            {booking.cancelReason && (
+              <p className={styles.metaMuted}>Lý do hủy {booking.cancelReason}</p>
             )}
           </section>
 

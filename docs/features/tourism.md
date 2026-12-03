@@ -54,3 +54,8 @@
 - Unit test: `apps/api/src/modules/tourism/tourism-rules.spec.ts` (tính giá nhóm, hạn hủy miễn phí, mốc giờ `Asia/Ho_Chi_Minh`).
 - Integration test: `tests/integration/commercial-phase4.test.mjs` (`409 SLOT_FULL`, `409 ALREADY_CHECKED_IN`, hủy miễn phí, sweep hoàn tất, đánh giá `"Tham quan vườn"`).
 - E2E Playwright: `tests/e2e/commercial-phase4.spec.ts` (`360px` và `1280px`).
+
+## Cập nhật ví vé dạng `Ticket` (Việc 3)
+
+- Backend [tourism.service.ts](../../apps/api/src/modules/tourism/tourism.service.ts) trả thêm trường chỉ đọc `photo` trên `listMineBookings` (`GET /api/tour-bookings`) và `detail` (`GET /api/tour-bookings/:code`), kiểm chứng trong [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs).
+- Frontend [tourism/pages.tsx](../../apps/web/src/features/tourism/pages.tsx) dùng thẻ `<Ticket>` kèm ảnh vườn cho `BookingsList` và `BookingDetail` trong ví vé `/ve-tham-quan*`; trang công khai `TourExperiencePage` giữ nguyên không chỉnh sửa.

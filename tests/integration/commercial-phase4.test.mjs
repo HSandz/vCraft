@@ -223,6 +223,10 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     const detail = await buyer.client.get(`/api/tour-bookings/${booking.code}`);
     expect(detail.body.status).toBe('confirmed');
     expect(detail.body.qrImage).toMatch(/^data:image\/png;base64,/);
+    expect(detail.body).toHaveProperty('photo');
+    const mineBookings = await buyer.client.get('/api/tour-bookings');
+    expect(mineBookings.status).toBe(200);
+    expect(mineBookings.body.items[0]).toHaveProperty('photo');
 
     // Kiểm tra map & hồ sơ nhà vườn trả trải nghiệm đang mở
     const mapRes = await new Client(ctx.url).get('/api/map/artisans');

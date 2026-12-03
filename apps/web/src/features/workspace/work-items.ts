@@ -8,8 +8,44 @@ import { useNotifications, type NotificationPage } from '../notifications/api';
 import { buildBuyerDashboardTiles, type BuyerDashboardData } from './buyer-work';
 import { formatOverdue, formatWaitTime } from './wait-time';
 
+import type { Media, Visit } from '../../lib/types';
+
 export interface ArtisanWork {
   today?: string;
+  farm?: {
+    id: string;
+    slug: string;
+    name: string;
+    publicReady: boolean;
+    avatar: Media | null;
+    coverPhoto: Media | null;
+    visitStatus: Visit;
+    canToggleVisit: boolean;
+    visitSettings: {
+      enabled: boolean;
+      schedule: ({ open: string; close: string } | null)[];
+      activities: string[];
+      fee: string | null;
+      notes: string | null;
+      paused: boolean;
+      pausedReason: string | null;
+      reopenOn: string | null;
+    } | null;
+  };
+  activeBatches?: {
+    id: string;
+    code: string;
+    name: string;
+    productName: string;
+    status: 'draft' | 'published';
+    startDate: string;
+    expectedHarvestOn: string | null;
+    milestoneCount: number;
+    latestStage: string | null;
+    latestMilestoneOn: string | null;
+    latestPhoto: Media | null;
+  }[];
+  todayToursCount?: number;
   awaitingBid: {
     total: number;
     items: {
@@ -116,6 +152,8 @@ export interface OverviewTile {
   hint?: string;
   icon: IconName;
   tone?: 'danger' | 'accent';
+  sparkline?: readonly number[];
+  delta?: { text: string; tone?: 'up' | 'down' | 'flat' };
 }
 
 export interface AdminQueueItem {

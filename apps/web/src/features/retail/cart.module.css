@@ -2,8 +2,24 @@
   padding-block: 24px 56px;
 }
 .page > h1 {
-  margin-block: 0;
+  margin-block: 0 12px;
   font-size: var(--h2);
+}
+.stepper {
+  margin-bottom: 16px;
+}
+.farmTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.farmAvatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--kraft);
+  flex: none;
 }
 .removed {
   min-block-size: 1.5em;

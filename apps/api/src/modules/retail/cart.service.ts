@@ -187,12 +187,22 @@ export class CartService {
     );
     const rows = cart ? await this.rows(manager, cart.id) : [];
     // Ảnh đại diện chỉ cần cho màn giỏ hàng; thanh toán dùng `rows` nên không phải đọc ảnh.
-    const photos = await this.media.forOwners(PRODUCT_OWNER, [
-      ...new Set(rows.map((row) => row.productId)),
+    const productIds = [...new Set(rows.map((row) => row.productId))];
+    const artisanIds = [...new Set(rows.map((row) => row.artisanId))];
+    const [photos, farmAvatars] = await Promise.all([
+      productIds.length > 0
+        ? this.media.forOwners(PRODUCT_OWNER, productIds)
+        : Promise.resolve(new Map()),
+      artisanIds.length > 0
+        ? this.media.forOwners('artisan-avatar', artisanIds)
+        : Promise.resolve(new Map()),
     ]);
     const groups = groupCart(
       rows.map((row) => ({ ...row, image: photos.get(row.productId)?.[0] ?? null })),
-    );
+    ).map((group) => ({
+      ...group,
+      farmAvatar: farmAvatars.get(group.artisanId)?.[0] ?? null,
+    }));
     return {
       count: rows.reduce((quantity, row) => quantity + row.quantity, 0),
       totalVnd: groups
