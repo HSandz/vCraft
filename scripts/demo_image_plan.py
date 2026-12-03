@@ -190,7 +190,7 @@ def image_plan():
     ]
     for key, title, detail in scenes:
         add(f"scene-{key}", title, "scene", detail)
-    return result + redesign_plan() + news_plan() + commercial_phase1_plan()
+    return result + redesign_plan() + news_plan() + commercial_phase1_plan() + identity_plan()
 
 
 STYLE_V2 = (
@@ -206,6 +206,7 @@ LIGHTING = {
     "mist": "Early morning, low sun behind light mist, soft backlight, dew on petals. ",
     "still": "Single warm lamp from the side at night, dark weathered wooden bench, deep shadows, rich color. ",
     "dusk": "Late golden hour turning to dusk, warm low light, long shadows. ",
+    "greenhouse": "Bright diffuse daylight through white shade netting inside a greenhouse, soft even shadows, fine mist in the air. ",
 }
 COMPOSITION = {
     "hero-wide": "Wide low angle along the rows, horizon in the upper third, calm empty sky on the left half for a headline. ",
@@ -213,7 +214,17 @@ COMPOSITION = {
     "hands": "Close view of working hands and forearms only, cropped at the elbows, no face, natural skin and worn work gloves where fitting. ",
     "still": "A few stems or one bunch laid on the bench, generous dark negative space, overhead three-quarter view. ",
     "macro": "Macro with shallow depth of field, one subject sharp. ",
+    "aerial": "High vantage from a low rooftop over a patchwork of flower plots, net houses and low village houses, flat delta horizon, no drone distortion. ",
+    "back-figure": "One person seen from behind or in profile, face hidden by a conical hat or turned away, working, figure in the lower third. ",
+    "banner": "Wide calm composition, subject in the lower right third, quiet upper half for overlay text, still reads after a 3:1 crop. ",
+    "object": "A single everyday object as the subject at eye level, no people, simple background. ",
+    "texture": "Flat macro of a surface texture filling the frame, even light, no objects, no vignette, tileable feel. ",
 }
+INK_STYLE = (
+    "Black ink line illustration on plain white paper, single consistent line weight, clean closed "
+    "contours, no shading, no hatching, no gray tones, no text or letters, one centered subject with "
+    "generous white margin, simple enough to trace into a vector drawing. "
+)
 CATEGORY_SLUGS = ["hoa-cuc", "hoa-hong", "hoa-ly", "hoa-dong-tien", "thuoc-duoc", "cat-tuong", "lay-on", "cuc-hoa-mi", "violet", "loa-ken", "hoa-khac"]
 HAND_TASKS = [
     "Carefully removing side buds from a yellow chrysanthemum stem, main bud intact",
@@ -421,4 +432,312 @@ def commercial_phase1_plan():
         "flat countryside, no people.", category=3)
 
     assert len(result) == 18
+    return result
+
+
+# Danh sách vườn demo (8 vườn nền ARTISANS + 6 vườn mở rộng EXTRA_ARTISANS) cùng chỉ số loài chính.
+DEMO_FARMS = [
+    ("vuon-cuc-ong-lam", "Vườn cúc Ông Lâm", 0),
+    ("hong-tay-tuu-ba-hanh", "Hồng Tây Tựu Bà Hạnh", 1),
+    ("vuon-ly-co-thu", "Vườn ly Cô Thu", 2),
+    ("dong-tien-nha-sau", "Đồng tiền Nhà Sáu", 3),
+    ("thuoc-duoc-chu-bay", "Thược dược Chú Bảy", 4),
+    ("cat-tuong-hoa-mai", "Cát tường Hoa Mai", 5),
+    ("lay-on-gia-bao", "Lay ơn Gia Bảo", 6),
+    ("cuc-hoa-mi-tay-tuu-xanh", "Cúc họa mi Tây Tựu Xanh", 7),
+    ("violet-co-bich", "Violet Cô Bích", 8),
+    ("loa-ken-nha-thanh", "Loa kèn Nhà Thanh", 9),
+    ("vuon-bon-mua-an", "Vườn Bốn Mùa An", 10),
+    ("cuc-den-dem-nha-minh", "Cúc Đèn Đêm Nhà Minh", 0),
+    ("hong-som-co-lien", "Hồng Sớm Cô Liên", 1),
+    ("ly-nha-luoi-huong", "Ly Nhà Lưới Hương", 2),
+]
+
+
+def _size_suffix(size):
+    if size == "1024x1536":
+        return " Output a vertical 2:3 portrait photograph, 1024 by 1536 pixels."
+    if size == "1024x1024":
+        return " Output a square 1:1 image, 1024 by 1024 pixels."
+    return " Output a horizontal 3:2 landscape photograph, 1536 by 1024 pixels, not widescreen 16:9."
+
+
+def identity_plan():
+    """193 ảnh bản sắc làng hoa (mục 7 kế hoạch): 61 brand, 16 ink, 116 seed."""
+    result = []
+
+    def add(id, title, role, detail, light="mist", composition="", category=None, size="1536x1024", asset_set="brand", stage=None):
+        result.append(dict(
+            id=id, title=title, role=role, category=category, variant=None,
+            stage=stage, size=size, set=asset_set,
+            prompt=STYLE_V2 + LIGHTING[light] + COMPOSITION.get(composition, "") + detail + _size_suffix(size),
+        ))
+
+    def add_ink(id, title, detail):
+        result.append(dict(
+            id=id, title=title, role="ink", category=None, variant=None,
+            stage=None, size="1024x1024", set="ink",
+            prompt=INK_STYLE + detail + " Output a square 1:1 drawing, 1024 by 1024 pixels.",
+        ))
+
+    # 1. Brand: Hero theo mùa (8)
+    seasons = [
+        ("dong", "Mùa đông ruộng cúc thắp đèn", "lamps",
+         "Straight rows of yellow chrysanthemums under warm incandescent crop-control bulbs at dusk before Tet, flat delta horizon, calm empty sky for text, no people."),
+        ("xuan", "Mùa xuân vườn hồng và ly trong sương", "mist",
+         "Adjacent cultivated beds of blooming pink garden roses and tall white Oriental lilies in early morning light mist, flat countryside, calm bright sky for text, no people."),
+        ("he", "Mùa hè ruộng hướng dương và đồng tiền", "dusk",
+         "Cultivated beds of bright yellow sunflowers and red gerbera daisies in late afternoon golden light turning to dusk, flat horizon, quiet upper sky for text, no artificial lights, no people."),
+        ("thu", "Mùa thu ruộng lay ơn và cúc họa mi", "mist",
+         "Straight rows of tall red gladiolus spikes beside early blooming small white daisies with yellow centers in soft autumn morning mist, flat horizon, quiet sky, no lamps, no people."),
+    ]
+    for season_key, title, light, detail in seasons:
+        add(f"brand-hero-season-{season_key}", title, "brand", detail, light, "hero-wide")
+        add(f"brand-hero-season-{season_key}-tall", f"{title}, khổ dọc", "brand", detail, light, "hero-tall", size="1024x1536")
+
+    # 2. Brand: Hero các trang chính (7)
+    add("brand-page-village", "Bình minh trên làng hoa Tây Tựu", "brand",
+        "Flat Red River Delta village edge at sunrise with light mist over neat chrysanthemum and rose fields, low bamboo net houses and a brick path, calm empty sky, no people.", "mist", "hero-wide")
+    add("brand-page-village-tall", "Bình minh trên làng hoa Tây Tựu, khổ dọc", "brand",
+        "Flat village flower fields in early morning mist, neat rows in the lower half, calm open sky in the upper half for text, no people.", "mist", "hero-tall", size="1024x1536")
+    add("brand-page-experience", "Bàn workshop bó hoa tại vườn", "brand",
+        "A weathered wooden garden table under a bamboo trellis prepared for a floral workshop with plain kraft paper, twine, clean buckets of fresh cut roses and daisies, sunlit garden rows behind, no text.", "mist", "hero-wide")
+    add("brand-page-experience-tall", "Bàn workshop bó hoa tại vườn, khổ dọc", "brand",
+        "Wooden garden workshop table with kraft paper rolls, twine and buckets of roses and daisies in the lower half, open sunlit foliage space above, no text.", "mist", "hero-tall", size="1024x1536")
+    add("brand-page-farms", "Dãy nhà vườn Tây Tựu", "brand",
+        "View along a quiet village lane flanked by adjacent family flower gardens, bamboo net houses and lush blooming beds in soft morning light, flat horizon, no people.", "mist", "hero-wide")
+    add("brand-page-catalog", "Luống nhiều loài hoa cắt cành", "brand",
+        "Parallel cultivated beds of yellow chrysanthemums, pink roses, red gerberas and white lisianthus glowing in early morning mist, rich color contrast, quiet upper horizon, no people.", "mist", "hero-wide")
+    add("brand-page-news", "Bàn tin làng hoa dưới mái lán", "brand",
+        "A tidy wooden table under an open bamboo farm shed at dawn with a ceramic teapot, pruning shears and freshly cut chrysanthemum stems in a bucket, quiet field outside, no readable writing.", "mist", "hero-wide")
+
+    # 3. Brand: Đăng nhập & đăng ký (3)
+    add("brand-auth-login-tall", "Người trồng giữa ruộng cúc thắp đèn", "brand",
+        "A flower farmer in dark work clothes and a traditional Vietnamese conical hat seen from behind standing quietly beside straight rows of yellow chrysanthemums under warm crop-control bulbs at blue hour, face completely hidden, deep violet upper sky.", "lamps", "back-figure", size="1024x1536")
+    add("brand-auth-register-buyer", "Đôi tay nhận bó hoa gói giấy kraft", "brand",
+        "Working hands gently holding a fresh bunch of pink roses and white daisies wrapped in plain unprinted brown kraft paper tied with natural twine, morning farm light, no faces.", "mist", "hands", size="1024x1024")
+    add("brand-auth-register-farm", "Đôi tay đặt cây giống xuống luống", "brand",
+        "Gloved farmer hands carefully planting a healthy green chrysanthemum seedling from a black nursery tray into moist raised dark soil, morning mist, no faces.", "mist", "hands", size="1024x1024")
+
+    # 4. Brand: Một ngày ở Tây Tựu (12)
+    day_moments = [
+        ("0300-market", "3 giờ sáng chợ hoa đêm", "market",
+         "3 am wholesale flower market stalls lit by bare warm tungsten bulbs, stacks of plain paper-wrapped chrysanthemum and rose bundles on low tables, distant anonymous silhouettes, no storefront text."),
+        ("0530-harvest", "5 giờ 30 cắt hoa trong sương", "mist",
+         "Early morning dew on pink roses and white daisies as gloved hands harvest fresh stems with secateurs into a clean bucket beside straight beds, farmer seen only at arms or from behind, no face."),
+        ("0800-bundling", "8 giờ bó hoa trong lán", "mist",
+         "Hands sorting and wrapping fresh yellow chrysanthemums and pink lisianthus in plain unprinted kraft paper on a wooden packing bench inside a bright open farm shed, no labels."),
+        ("1100-greenhouse", "11 giờ tưới phun sương trong nhà lưới", "greenhouse",
+         "Fine mist spray watering rows of tall leafy Oriental lilies in bud inside a bright white shade-net greenhouse at midday, bamboo and galvanized posts, no people."),
+        ("1600-delivery", "16 giờ xe máy chở thùng hoa rời làng", "dusk",
+         "Rear view of a simple Vietnamese motorbike loaded safely with paper-wrapped flower bundles heading down a narrow village flower lane at golden hour, rider seen strictly from behind wearing a helmet, no readable plate."),
+        ("1830-lamps", "18 giờ 30 thắp đèn ruộng cúc", "lamps",
+         "Straight rows of yellow chrysanthemums glowing under regularly spaced warm incandescent crop-control bulbs strung on wires at dusk, deep violet sky, no festival lanterns, no people."),
+    ]
+    for slug_part, title, light, detail in day_moments:
+        add(f"brand-day-{slug_part}", title, "brand", detail, light, "")
+        add(f"brand-day-{slug_part}-tall", f"{title}, khổ dọc", "brand", detail, light, "", size="1024x1536")
+
+    # 5. Brand: Làng hoa Tây Tựu & gallery (9)
+    add("brand-village-aerial", "Toàn cảnh ô ruộng xen nhà lưới Tây Tựu", "brand",
+        "Patchwork of colorful chrysanthemum, rose and daisy beds alternating with white shade-net houses and modest low brick village roofs across the flat Red River Delta, morning mist, no people.", "mist", "aerial")
+    add("brand-village-aerial-tall", "Toàn cảnh ô ruộng xen nhà lưới, khổ dọc", "brand",
+        "High rooftop view looking down over geometric flower plots, white net houses and flat delta fields in morning mist, calm sky at top.", "mist", "aerial", size="1024x1536")
+    add("brand-village-lane", "Đường làng giữa hai bên ruộng hoa", "brand",
+        "Narrow concrete village path winding between neat flowering beds of yellow chrysanthemums and pink dahlias, flat horizon, quiet early morning light, no signs, no people.", "mist", "hero-wide")
+    add("brand-village-greenhouse", "Bên trong nhà lưới Tây Tựu", "brand",
+        "Inside a practical Tay Tuu shade-net greenhouse with bamboo frames, overhead mist pipes and straight rows of lisianthus and lilies in crisp diffuse daylight, no people.", "greenhouse", "")
+    add("brand-village-nursery", "Khay cây giống trong vườn ươm", "brand",
+        "Close macro view of healthy green chrysanthemum and rose cuttings growing in black propagation trays inside a modest nursery, fresh leaves and moist dark substrate, no blossoms.", "mist", "macro")
+    add("brand-village-bicycle", "Xe đạp chở hoa dựng bên ruộng", "brand",
+        "An old everyday Vietnamese bicycle carrying two bamboo baskets filled with paper-wrapped yellow chrysanthemums and red gladiolus parked quietly beside an earthen flower bed path, no rider.", "mist", "object")
+    add("brand-village-bicycle-tall", "Xe đạp chở hoa dựng bên ruộng, khổ dọc", "brand",
+        "Everyday bicycle with bamboo baskets full of kraft-wrapped fresh flowers leaning beside a quiet Tay Tuu farm path, vertical composition, no people.", "mist", "object", size="1024x1536")
+    add("brand-village-motorbike", "Xe máy chở bó hoa nhìn từ sau", "brand",
+        "Rear view from behind of a Vietnamese motorbike loaded with neat kraft-wrapped bundles of cut flowers on a quiet village lane at late afternoon dusk, no readable license plate.", "dusk", "back-figure")
+    add("brand-village-kraft", "Chồng bó hoa gói giấy kraft mộc", "brand",
+        "Neatly stacked bundles of fresh cut flowers wrapped in plain unprinted brown kraft paper tied with natural hemp twine on a dark weathered wooden farm bench.", "still", "still")
+
+    # 6. Brand: 16 Khoảnh khắc (16)
+    moments = [
+        ("01", "Sương sớm trên cánh hồng", "mist", "macro", "1536x1024",
+         "Close macro of morning dew drops glistening on velvety deep pink heritage rose petals in soft backlight, green foliage blurred behind."),
+        ("02", "Hàng xô hoa trong lán", "mist", "", "1024x1536",
+         "A neat row of clean farm buckets holding freshly cut pink roses, white daisies and yellow chrysanthemums resting in cool water inside a shaded bamboo farm shed, no labels."),
+        ("03", "Đôi tay buộc lạt bó hoa", "mist", "hands", "1024x1024",
+         "Working farmer hands tying a fresh bundle of yellow spray chrysanthemums with soft natural bamboo split twine over a wooden sorting table, no face."),
+        ("04", "Phun sương tưới luống hoa", "greenhouse", "", "1536x1024",
+         "Fine shimmering water spray from overhead greenhouse nozzles misting lush green flower beds in diffuse daylight, no people."),
+        ("05", "Thùng xốp đóng hoa sỉ", "mist", "", "1536x1024",
+         "Open clean white foam transport boxes lined with plain kraft paper and carefully arranged bunches of cut lilies and roses ready for wholesale dispatch, no printed text."),
+        ("06", "Giỏ tre đựng hoa cắt sáng sớm", "mist", "object", "1024x1024",
+         "A traditional woven bamboo harvest basket filled with freshly cut white and yellow daisies resting on a narrow earthen path between beds."),
+        ("07", "Xe rùa giữa luống hoa", "mist", "object", "1536x1024",
+         "A simple weathered farm wheelbarrow holding dark compost and hand tools parked along a straight earthen aisle between chrysanthemum beds, no people."),
+        ("08", "Mưa nhẹ trên mái nhà lưới", "dusk", "", "1536x1024",
+         "Raindrops beading on the translucent white shade netting roof of a Tay Tuu greenhouse at dusk over quiet green lily rows, soft moody light, no lamps."),
+        ("09", "Hoàng hôn trên ruộng lay ơn", "dusk", "hero-wide", "1536x1024",
+         "Late golden hour sunlight casting long warm shadows across tall straight rows of red and yellow gladiolus flower spikes, flat horizon, no lamps, no people."),
+        ("10", "Kéo cắt cành và găng tay trên bàn", "still", "object", "1024x1024",
+         "Used metal pruning secateurs and a pair of clean cotton gardening gloves laid beside a few cut stems on a dark wooden farm bench."),
+        ("11", "Bó thược dược trên yên xe đạp", "dusk", "object", "1024x1536",
+         "Freshly harvested red and orange dahlias wrapped in plain brown kraft paper resting on the rear rack of a simple bicycle beside a field at dusk, no people."),
+        ("12", "Chậu nước ngâm dưỡng cành", "mist", "", "1024x1536",
+         "Tall clean plastic farm tubs filled with clear water hydrating cut white lisianthus and pink rose stems in morning light inside an open shed."),
+        ("13", "Hàng cọc tre và dây đỡ luống hoa", "mist", "", "1536x1024",
+         "Neat straight rows of bamboo stakes and horizontal twine grids supporting lush green chrysanthemum stems in a sunlit bed, no blossoms yet."),
+        ("14", "Ruộng họa mi trắng trong sương", "mist", "hero-wide", "1536x1024",
+         "Expansive rows of blooming small white daisies with golden yellow centers under light morning mist on flat delta soil, no people."),
+        ("15", "Nụ ly vừa hé màu trong nhà lưới", "greenhouse", "macro", "1024x1024",
+         "Macro close-up of plump pink Oriental lily buds just starting to show color on strong green stems inside a net house, soft diffuse light."),
+        ("16", "Bó hướng dương trên bàn gỗ mộc", "dusk", "still", "1536x1024",
+         "A freshly cut bunch of bright yellow sunflowers with dark centers wrapped loosely in unprinted kraft paper on a weathered wooden sorting table."),
+    ]
+    for num, title, light, comp, size, detail in moments:
+        add(f"brand-moment-{num}", title, "brand", detail, light, comp, size=size)
+
+    # 7. Brand: Banner đầu trang khu làm việc (4)
+    add("brand-ws-artisan", "Bình minh trên ruộng hoa nhà vườn", "brand",
+        "Quiet morning sunlight over flat cultivated chrysanthemum and rose rows, gentle mist, calm open sky across the upper half for dark/light header contrast, no people.", "mist", "banner")
+    add("brand-ws-buyer", "Bàn đóng gói bó hoa giao khách sỉ", "brand",
+        "Calm wooden packing bench with kraft-wrapped flower bunches and twine in the lower right third, soft shaded farm shed wall above, no text.", "mist", "banner")
+    add("brand-ws-board", "Toàn cảnh làng hoa lúc chiều tà", "brand",
+        "Wide quiet view over patchwork flower plots and white net houses of Tay Tuu at soft late afternoon golden hour, open sky in upper half, no people.", "dusk", "banner")
+    add("brand-ws-shipper", "Thùng hoa xếp gọn chuẩn bị giao", "brand",
+        "Rear three-quarter view of paper-wrapped flower bundles and corrugated transport crates loaded neatly on a delivery motorbike rack by a farm lane, quiet upper backdrop, no readable plate.", "dusk", "banner")
+
+    # 8. Brand: Kết cấu giấy (2)
+    add("brand-texture-giay-do", "Kết cấu sợi giấy dó truyền thống", "brand",
+        "Authentic Vietnamese traditional handmade Do paper surface texture, subtle natural cream-ivory mulberry fibers, soft even studio lighting, no folds, no ink, no border.", "mist", "texture", size="1024x1024")
+    add("brand-texture-kraft", "Kết cấu giấy kraft mộc", "brand",
+        "Unbleached natural brown kraft wrapping paper surface texture filling the entire frame, fine organic paper grain, flat even light, no text or creases.", "mist", "texture", size="1024x1024")
+
+    # 9. Ink: 10 minh họa nét mực + 6 bản đồ minh họa (16)
+    ink_items = [
+        ("ink-bicycle", "Nét mực xe đạp chở hoa",
+         "A classic Vietnamese bicycle carrying two woven baskets overflowing with cut flowers on the rear rack, side profile."),
+        ("ink-carry-pole", "Nét mực gánh hoa truyền thống",
+         "A traditional bamboo shoulder carrying pole with two balanced woven baskets filled with fresh flowers and stems."),
+        ("ink-greenhouse", "Nét mực nhà lưới trồng hoa",
+         "A modest curved-roof bamboo and shade-net flower greenhouse over neat raised flower beds, three-quarter view."),
+        ("ink-lamp-post", "Nét mực cột đèn ruộng cúc",
+         "A simple wooden farm utility post holding overhead wire with hanging crop-control incandescent light bulbs over chrysanthemum rows."),
+        ("ink-night-market", "Nét mực sạp chợ hoa đêm",
+         "A low wooden night flower market stall holding paper-wrapped flower bundles in buckets beneath a single hanging bulb."),
+        ("ink-watering-can", "Nét mực bình tưới hoa",
+         "A classic long-spout metal or plastic farm watering can with a rose sprinkler head, side profile."),
+        ("ink-shears", "Nét mực kéo cắt cành",
+         "A pair of open curved-blade gardening pruning secateurs with simple handles."),
+        ("ink-kraft-bunch", "Nét mực bó hoa giấy kraft",
+         "A generous cone-wrapped bunch of flowers in folded paper tied neatly with twine at the stems."),
+        ("ink-seedling-tray", "Nét mực khay cây giống",
+         "A rectangular nursery propagation tray filled with small leafy flower seedlings in neat cells, angled top view."),
+        ("ink-chrysanthemum-8", "Nét mực hoa cúc tám cánh",
+         "A symmetrical front-facing stylized eight-petal chrysanthemum blossom with a small round center, crisp botanical emblem."),
+        ("ink-map-cartouche", "Nét mực khung tiêu đề bản đồ",
+         "An empty decorative traditional Vietnamese scroll cartouche frame with subtle corner floral flourishes, blank center."),
+        ("ink-map-compass", "Nét mực la bàn hoa cúc",
+         "A simple four-point map compass rose centered with an eight-petal chrysanthemum motif, clean cardinal pointers without letters."),
+        ("ink-map-greenhouse-cluster", "Nét mực cụm nhà lưới bản đồ",
+         "Three small clustered arched shade-net greenhouses surrounded by neat row lines, isometric map icon style."),
+        ("ink-map-market", "Nét mực sạp chợ bản đồ",
+         "A small village flower market awning stall with flower baskets, isometric map icon style."),
+        ("ink-map-lamp-field", "Nét mực ruộng đèn bản đồ",
+         "Parallel flower beds under two posts with hanging round bulbs, isometric map icon style."),
+        ("ink-map-lane", "Nét mực cổng đường làng bản đồ",
+         "A modest rural brick lane corner beside flower beds and a bamboo hedge, isometric map icon style."),
+    ]
+    for id, title, detail in ink_items:
+        add_ink(id, title, detail)
+
+    # 10. Seed: 11 chân dung người giữ mùa hoa (<key>-keeper)
+    keeper_tasks = [
+        ("cuc", "Hoa cúc", "lamps", "tending rows of yellow chrysanthemums under crop-control lights at dusk, conical hat hiding face"),
+        ("hong", "Hoa hồng", "mist", "harvesting red roses in early morning mist, seen from behind with conical hat"),
+        ("ly", "Hoa ly", "greenhouse", "inspecting tall pink Oriental lily buds in a net house, seen in profile from behind"),
+        ("dong-tien", "Hoa đồng tiền", "mist", "gathering red gerbera daisies along straight beds in morning light, seen from behind"),
+        ("thuoc-duoc", "Thược dược", "dusk", "staking red dahlias to bamboo poles at golden hour, face turned away"),
+        ("cat-tuong", "Cát tường", "greenhouse", "cutting white double lisianthus stems in a shade-net house, seen from behind"),
+        ("lay-on", "Lay ơn", "mist", "bundling tall red gladiolus spikes beside field rows at dawn, seen from behind"),
+        ("hoa-mi", "Cúc họa mi", "mist", "carrying freshly cut bunches of small white daisies in morning mist, seen from behind"),
+        ("violet", "Violet", "mist", "tending rows of purple stock flowers (Matthiola incana, NOT African violet) at sunrise, seen from behind"),
+        ("loa-ken", "Loa kèn", "mist", "selecting tall white trumpet lily stems (Lilium longiflorum) in early morning, seen from behind"),
+        ("hoa-khac", "Hoa khác", "dusk", "harvesting bright yellow sunflowers in late afternoon sun, conical hat hiding face"),
+    ]
+    for index, (key, name, light, task) in enumerate(keeper_tasks):
+        add(f"{key}-keeper", f"Người trồng {name.lower()}", "keeper",
+            f"A Tay Tuu flower farmer {task}. Only the {name.lower()} crop in frame, natural clothing, no readable text.",
+            light, "back-figure", category=index, size="1024x1536", asset_set="seed")
+
+    # 11. Seed: 42 ảnh gallery cho 14 nhà vườn demo (farm-<slug>-{wide,shed,detail})
+    for slug, farm_name, cat_index in DEMO_FARMS:
+        cat_key, cat_name, variants = CATEGORIES[cat_index]
+        subject = variants[0][1]
+        light_wide = "lamps" if (slug == "cuc-den-dem-nha-minh") else ("greenhouse" if cat_index in (2, 5) else "mist")
+        add(f"farm-{slug}-wide", f"Toàn cảnh {farm_name}", "farm",
+            f"Wide view across healthy cultivated beds of {subject} at {farm_name}, straight paths, modest bamboo frames and flat delta countryside, no people, no text.",
+            light_wide, "hero-wide", category=cat_index, asset_set="seed")
+        add(f"farm-{slug}-shed", f"Lán bó hoa tại {farm_name}", "farm",
+            f"Simple open bamboo and brick sorting shed at {farm_name} with clean wooden packing table, water buckets holding fresh {subject}, plain kraft paper and twine, no labels.",
+            "mist", "", category=cat_index, asset_set="seed")
+        add(f"farm-{slug}-detail", f"Chi tiết {cat_name.lower()} tại {farm_name}", "farm",
+            f"Close detail of freshly thriving {subject} blooms and foliage in the garden bed, morning dew, natural farm practice, no people.",
+            "mist" if cat_index != 4 else "dusk", "macro", category=cat_index, asset_set="seed")
+
+    # 12. Seed: 40 ảnh công đoạn còn thiếu cho 10 loài không phải cúc (<key>-stage-{planting,care,sorting,packing})
+    stage_specs = [
+        ("planting", "Xuống giống", "hands",
+         "Gloved hands planting healthy young green seedlings of {subject} into a moist raised soil bed beside a propagation tray, NO mature blossoms, no artificial lamps."),
+        ("care", "Chăm sóc luống", "",
+         "Young leafy {subject} plants growing evenly in straight raised soil beds with bamboo support stakes and drip irrigation tubing, crisp morning light, no lamps, no people."),
+        ("sorting", "Phân loại cành", "",
+         "Freshly harvested stems of {subject} arranged neatly in parallel length groups on a clean wooden farm sorting bench, no labels, no printed rulers."),
+        ("packing", "Đóng gói xuất vườn", "",
+         "Bunches of {subject} wrapped carefully in plain unprinted brown kraft paper and packed neatly inside an open plain corrugated transport box with protective paper, no text or QR."),
+    ]
+    for index, (key, name, variants) in enumerate(CATEGORIES):
+        if key == "cuc":
+            continue
+        subject = variants[0][1]
+        if key == "violet":
+            subject = "purple stock flowers (Matthiola incana, NOT African violet)"
+        for stage_key, stage_label, comp, template in stage_specs:
+            add(f"{key}-stage-{stage_key}", f"{stage_label} {name.lower()}", "stage",
+                template.format(subject=subject), "mist", comp, category=index, asset_set="seed", stage=stage_key)
+
+    # 13. Seed: 12 ảnh trải nghiệm du lịch nông nghiệp (tour-*)
+    tours = [
+        ("arrange", "Workshop cắm hoa", "mist",
+         "Wooden garden table under a shaded pergola with ceramic vases, fresh pink Oriental lilies and white roses arranged by workshop participants whose hands only are visible.",
+         "Close view of hands arranging cut lilies and roses into a stoneware vase on a wooden garden table, buckets of stems beside, no faces."),
+        ("kraft", "Workshop bó hoa giấy kraft", "mist",
+         "Garden packing bench prepared with plain brown kraft paper sheets, hemp twine and fresh rose stems in water buckets, sunlight filtering through bamboo trellis.",
+         "Working hands folding brown kraft paper neatly around a fresh bouquet of red roses and tying twine on a wooden farm table, no faces."),
+        ("group", "Tham quan nhà vườn theo đoàn", "mist",
+         "A small group of visitors seen from behind at a distance walking politely along a dry path beside straight rose beds and a net house, no identifiable faces.",
+         "Distant visitors from behind observing lush flower beds while a farmer in a conical hat points down the row, no visible faces."),
+        ("photo", "Chụp ảnh giữa ruộng hoa", "dusk",
+         "Inviting blooming rows of yellow chrysanthemums and pink dahlias along a neat earthen pathway at late golden hour, open viewing vista, no people, no lamps.",
+         "A small group of distant guests seen from behind admiring and photographing sunlit flower rows from the main path, no identifiable faces."),
+        ("dawn-cut", "Tự tay cắt hoa sáng sớm", "mist",
+         "Rows of blooming red roses with morning dew beside clean farm buckets and pruning shears ready on a wooden stool at sunrise.",
+         "Hands wearing clean cotton gloves gently cutting a fresh rose stem with pruning shears beside a water bucket in soft morning mist, no face."),
+        ("lamp-night", "Ngắm ruộng cúc thắp đèn", "lamps",
+         "Expansive straight rows of yellow chrysanthemums illuminated by regular strings of warm crop-control bulbs under a deep violet dusk sky, quiet earthen viewing path, no festival lanterns.",
+         "Two distant visitors seen strictly from behind standing along the border path watching glowing crop-control bulbs over yellow chrysanthemum beds at blue hour."),
+    ]
+    for t_key, t_title, light, cover_detail, activity_detail in tours:
+        add(f"tour-{t_key}-cover", f"Ảnh bìa {t_title.lower()}", "tour", cover_detail, light, "", asset_set="seed")
+        add(f"tour-{t_key}-activity", f"Hoạt động {t_title.lower()}", "tour", activity_detail, light, "", asset_set="seed")
+
+    # 14. Seed: 11 ảnh lifestyle bó hoa trong bình gốm (<key>-lifestyle)
+    for index, (key, name, variants) in enumerate(CATEGORIES):
+        subject = variants[0][1]
+        if key == "violet":
+            subject = "purple stock flowers (Matthiola incana, NOT African violet)"
+        add(f"{key}-lifestyle", f"Bó {name.lower()} cắm bình gốm", "lifestyle",
+            f"A natural arrangement of freshly cut {subject} in a simple handmade ceramic vase on a warm wooden table near a sunlit window in a modest Vietnamese home or flower shop counter, no people, no text or branding.",
+            "mist" if index % 2 == 0 else "dusk", "", category=index, asset_set="seed")
+
+    assert len(result) == 193, f"Expected 193 identity assets, got {len(result)}"
     return result
