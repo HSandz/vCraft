@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { Disclosure } from '../../components/disclosure';
+import { Seal } from '../../components/ornament';
 import { StatusPill } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
 import { ThreadAction } from '../messaging/thread-action';
@@ -17,11 +18,14 @@ const farmName = (bid: Bid) => bid.artisan?.name ?? 'Nhà vườn';
 function FarmCell({ bid }: { bid: Bid }) {
   return (
     <span className={styles.farm}>
-      {bid.artisan ? (
-        <Link to={'/nha-vuon/' + bid.artisan.slug}>{bid.artisan.name}</Link>
-      ) : (
-        'Nhà vườn'
-      )}
+      <span className={styles.farmRow}>
+        {bid.artisan ? (
+          <Link to={'/nha-vuon/' + bid.artisan.slug}>{bid.artisan.name}</Link>
+        ) : (
+          'Nhà vườn'
+        )}
+        {bid.artisan && <Seal size="sm" label="BQL xác nhận" />}
+      </span>
       <span className={styles.sub}>
         {bid.rating
           ? `${bid.rating.average.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ★ (${bid.rating.count} đánh giá)`
@@ -38,14 +42,34 @@ function FarmCell({ bid }: { bid: Bid }) {
   );
 }
 
-function columns(unit: string): Column<Bid>[] {
+function columns(unit: string, requestQuantity: number | null): Column<Bid>[] {
   return [
     { key: 'farm', header: 'Nhà vườn', title: true, cell: (bid) => <FarmCell bid={bid} /> },
     {
       key: 'quantity',
       header: 'Số lượng chào',
       numeric: true,
-      cell: (bid) => `${bid.quantity.toLocaleString('vi-VN')} ${unit}`,
+      cell: (bid) => {
+        const ratio =
+          requestQuantity && requestQuantity > 0
+            ? Math.min(100, Math.round((bid.quantity / requestQuantity) * 100))
+            : null;
+        return (
+          <div className={styles.qtyCell}>
+            <span>
+              {bid.quantity.toLocaleString('vi-VN')} {unit}
+            </span>
+            {ratio !== null && (
+              <div className={styles.qtyBarWrap} aria-label={`Đáp ứng ${ratio}% nhu cầu`}>
+                <div className={styles.qtyTrack}>
+                  <span className={styles.qtyFill} style={{ width: `${ratio}%` }} />
+                </div>
+                <span className={styles.sub}>{ratio}% nhu cầu</span>
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: 'price',
@@ -74,7 +98,7 @@ export function QuoteComparisonTable({
   return (
     <DataTable
       label="So sánh chào giá"
-      columns={columns(unitName[request.unit ?? ''] ?? '')}
+      columns={columns(unitName[request.unit ?? ''] ?? '', request.quantity)}
       rows={request.bids}
       rowKey={(bid) => bid.id}
       rowActions={rowActions}

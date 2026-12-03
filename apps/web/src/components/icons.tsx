@@ -294,6 +294,18 @@ const paths = {
       <path d="M9.5 12h5M12 9.5v5" />
     </>
   ),
+  camera: (
+    <>
+      <path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2.3l1.2-2h6l1.2 2h2.3A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-9Z" />
+      <circle cx="12" cy="12.8" r="3.2" />
+    </>
+  ),
+  panelLeft: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+      <path d="M9 4.5v15" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof paths;

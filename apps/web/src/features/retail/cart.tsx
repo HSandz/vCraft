@@ -3,12 +3,21 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { EmptyState } from '../../components/empty-state';
 import { QuantityStepper } from '../../components/quantity-stepper';
+import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, ErrorState, Loading, Photo, StatusPill } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { vnd } from '../payments/commercial';
 import { Feedback } from '../workspace/forms';
-import { cartKey, cartSaveKey, saveCartItem, useCart, type Cart, type CartItem } from './api';
+import {
+  RETAIL_CHECKOUT_STEPS,
+  cartKey,
+  cartSaveKey,
+  saveCartItem,
+  useCart,
+  type Cart,
+  type CartItem,
+} from './api';
 import styles from './cart.module.css';
 
 const SAVE_DELAY = 500;
@@ -22,6 +31,12 @@ export function CartPage() {
   return (
     <div className={styles.page}>
       <h1>Giỏ hàng</h1>
+      <Stepper
+        steps={RETAIL_CHECKOUT_STEPS}
+        current="cart"
+        label="Ba bước đặt hoa bán lẻ"
+        className={styles.stepper}
+      />
       {/* Dòng bị bỏ biến mất cùng nút vừa bấm, nên tiêu điểm chuyển về lời xác nhận này. */}
       <p ref={notice} className={styles.removed} role="status" tabIndex={-1}>
         {removed && `Đã bỏ ${removed} khỏi giỏ.`}
@@ -76,9 +91,19 @@ function CartContent({
             aria-labelledby={'farm-' + group.artisanId}
           >
             <header>
-              <h2 id={'farm-' + group.artisanId}>
-                <Link to={'/nha-vuon/' + group.farmSlug}>{group.farmName}</Link>
-              </h2>
+              <div className={styles.farmTitle}>
+                {group.farmAvatar && (
+                  <img
+                    src={group.farmAvatar.thumb || group.farmAvatar.medium}
+                    alt=""
+                    className={styles.farmAvatar}
+                    loading="lazy"
+                  />
+                )}
+                <h2 id={'farm-' + group.artisanId}>
+                  <Link to={'/nha-vuon/' + group.farmSlug}>{group.farmName}</Link>
+                </h2>
+              </div>
               <p>{group.cutoffHint}</p>
             </header>
             <ul className={styles.lines}>

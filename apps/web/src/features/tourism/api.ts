@@ -112,6 +112,7 @@ export interface TourBookingSummary {
   experienceType: TourType;
   farmName: string;
   farmSlug: string;
+  photo?: Media | null;
   createdAt: string;
 }
 

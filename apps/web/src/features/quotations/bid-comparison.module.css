@@ -3,8 +3,38 @@
   justify-items: start;
   gap: 2px;
 }
+.farmRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .farm a {
   color: var(--ink);
+}
+.qtyCell {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+.qtyBarWrap {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  min-inline-size: 96px;
+}
+.qtyTrack {
+  inline-size: 100%;
+  block-size: 6px;
+  border-radius: 999px;
+  background: var(--mist);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+.qtyFill {
+  display: block;
+  block-size: 100%;
+  background: var(--leaf);
 }
 .sub,
 .warning {

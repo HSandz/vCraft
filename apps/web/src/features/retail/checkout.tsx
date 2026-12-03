@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Radio } from '../../components/controls';
 import { EmptyState } from '../../components/empty-state';
+import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, ErrorState, Loading, Notice } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { addressKey, getAddresses, useSession, type SavedAddress } from '../auth/api';
@@ -10,6 +11,7 @@ import { Protected } from '../auth/pages';
 import { post, vnd } from '../payments/commercial';
 import { Feedback, useWrite } from '../workspace/forms';
 import {
+  RETAIL_CHECKOUT_STEPS,
   cartKey,
   cartSaveKey,
   COD_LIMIT_VND,
@@ -81,41 +83,49 @@ function Checkout() {
       </EmptyState>
     );
   return (
-    <form
-      className={styles.layout}
-      method="post"
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
-    >
-      <div className={styles.steps}>
-        <Addresses list={addresses.data} />
-        <fieldset className={styles.step}>
-          <legend>Khung giờ giao</legend>
-          <div className={styles.slots}>
-            {deliverySlots.map((slot, index) => (
-              <label key={slot} className={styles.slot}>
-                <Radio name="timeSlot" value={slot} defaultChecked={index === 0} required />
-                <span>{slot}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Methods cart={cart.data} />
-      </div>
-      <Summary cart={cart.data}>
-        {!user.emailVerifiedAt && (
-          <Notice tone="warning">
-            <Link to="/xac-minh-email">Xác minh email</Link> để đặt mua.
-          </Notice>
-        )}
-        <Feedback error={write.error} />
-        <Button type="submit" busy={write.isPending} disabled={!user.emailVerifiedAt || cartBusy}>
-          Đặt mua · {vnd(cart.data.totalVnd)}
-        </Button>
-        <Link to="/gio-hang" className={styles.back}>
-          Quay lại giỏ hàng
-        </Link>
-      </Summary>
-    </form>
+    <>
+      <Stepper
+        steps={RETAIL_CHECKOUT_STEPS}
+        current="checkout"
+        label="Ba bước đặt hoa bán lẻ"
+        className={styles.stepper}
+      />
+      <form
+        className={styles.layout}
+        method="post"
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        <div className={styles.steps}>
+          <Addresses list={addresses.data} />
+          <fieldset className={styles.step}>
+            <legend>Khung giờ giao</legend>
+            <div className={styles.slots}>
+              {deliverySlots.map((slot, index) => (
+                <label key={slot} className={styles.slot}>
+                  <Radio name="timeSlot" value={slot} defaultChecked={index === 0} required />
+                  <span>{slot}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <Methods cart={cart.data} />
+        </div>
+        <Summary cart={cart.data}>
+          {!user.emailVerifiedAt && (
+            <Notice tone="warning">
+              <Link to="/xac-minh-email">Xác minh email</Link> để đặt mua.
+            </Notice>
+          )}
+          <Feedback error={write.error} />
+          <Button type="submit" busy={write.isPending} disabled={!user.emailVerifiedAt || cartBusy}>
+            Đặt mua · {vnd(cart.data.totalVnd)}
+          </Button>
+          <Link to="/gio-hang" className={styles.back}>
+            Quay lại giỏ hàng
+          </Link>
+        </Summary>
+      </form>
+    </>
   );
 }
 
@@ -232,18 +242,27 @@ function Summary({ cart, children }: { cart: Cart; children: React.ReactNode }) 
 
 function Placed({ result }: { result: CheckoutResult }) {
   return (
-    <section className={styles.step} aria-labelledby="placed">
-      <h2 id="placed">Đã tạo {result.orders.length} đơn bán lẻ</h2>
-      {result.payment && <PaymentBox payment={result.payment} />}
-      <ul>
-        {result.orders.map((item) => (
-          <li key={item.id}>
-            <Link to={'/don-mua/' + item.id} className={styles.back}>
-              {item.code} · {vnd(item.totalVnd)}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      <Stepper
+        steps={RETAIL_CHECKOUT_STEPS}
+        current="done"
+        finished
+        label="Ba bước đặt hoa bán lẻ"
+        className={styles.stepper}
+      />
+      <section className={styles.step} aria-labelledby="placed">
+        <h2 id="placed">Đã tạo {result.orders.length} đơn bán lẻ</h2>
+        {result.payment && <PaymentBox payment={result.payment} />}
+        <ul>
+          {result.orders.map((item) => (
+            <li key={item.id}>
+              <Link to={'/don-mua/' + item.id} className={styles.back}>
+                {item.code} · {vnd(item.totalVnd)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }

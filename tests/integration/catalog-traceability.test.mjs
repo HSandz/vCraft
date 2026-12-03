@@ -558,6 +558,13 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     const ids = publicRes.body.items.map((item) => item.id);
     expect(ids).toContain(b.batch.id);
     expect(ids).not.toContain(extraDraft.id);
+    const pubItem = publicRes.body.items.find((item) => item.id === b.batch.id);
+    expect(pubItem).toMatchObject({
+      expectedHarvestOn: null,
+      latestStage: expect.any(String),
+      latestMilestoneOn: expect.any(String),
+      latestPhoto: expect.objectContaining({ thumb: expect.any(String) }),
+    });
 
     const qrRes = await a.client.request(
       'GET',

@@ -9,6 +9,7 @@ export function WorkspaceFileInput({
   disabled,
   required,
   multiple = true,
+  cameraCapture = false,
   onChange,
   hint,
 }: {
@@ -18,6 +19,7 @@ export function WorkspaceFileInput({
   disabled?: boolean;
   required?: boolean;
   multiple?: boolean;
+  cameraCapture?: boolean;
   onChange?: ChangeEventHandler<HTMLInputElement>;
   hint?: string;
 }) {
@@ -30,6 +32,7 @@ export function WorkspaceFileInput({
         name={name}
         accept="image/jpeg,image/png,image/webp"
         multiple={multiple}
+        cameraCapture={cameraCapture}
         disabled={disabled}
         required={required}
         onChange={onChange}
