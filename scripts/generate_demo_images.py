@@ -27,10 +27,16 @@ ASSETS = ROOT / "apps/api/seed-assets/generated"
 MODEL = "cx/gpt-image-2.6-sunburst"
 
 
+def _orientation(width, height):
+    if width == height:
+        return "square"
+    return "wide" if width > height else "tall"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=2, choices=(1, 2))
-    parser.add_argument("--set", choices=("seed", "brand"), help="Chỉ sinh bộ được chọn")
+    parser.add_argument("--set", choices=("seed", "brand", "ink"), help="Chỉ sinh bộ được chọn")
     parser.add_argument("--only", help="Chỉ sinh các id có chứa chuỗi này")
     parser.add_argument("--originals", type=Path, default=Path("/tmp/vbloom-sunburst-originals"))
     args = parser.parse_args()
@@ -79,11 +85,11 @@ def main():
                     source.load()
                     native = source.size
                     print(f"Pixel nhận: {item['id']} {native[0]}x{native[1]}", flush=True)
-                    if min(native) < 1024 or max(native) < 1536:
-                        raise ValueError(f"Ảnh quá nhỏ: {native}")
                     wanted = tuple(map(int, item["size"].split("x")))
-                    if (native[0] > native[1]) != (wanted[0] > wanted[1]):
-                        raise ValueError("Ảnh sai hướng so với yêu cầu")
+                    if min(native) < min(wanted) or max(native) < max(wanted):
+                        raise ValueError(f"Ảnh quá nhỏ: {native} < {wanted}")
+                    if _orientation(*native) != _orientation(*wanted):
+                        raise ValueError(f"Ảnh sai hướng so với yêu cầu: {native} vs {wanted}")
                     source_format = source.format.lower()
                     image = ImageOps.exif_transpose(source).convert("RGB")
                     # Chỉ thu nhỏ; tuyệt đối không kéo lớn ảnh trả về.

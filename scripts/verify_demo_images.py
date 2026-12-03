@@ -12,6 +12,12 @@ from demo_image_plan import image_plan
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def _orientation(width, height):
+    if width == height:
+        return "square"
+    return "wide" if width > height else "tall"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write-credits", action="store_true")
@@ -32,9 +38,9 @@ def main():
             image.load()
             assert image.size == (asset["width"], asset["height"]), path
             assert image.width <= asset["nativeWidth"] and image.height <= asset["nativeHeight"], path
-            assert max(image.size) <= 1600 and min(image.size) >= 1024, path
             wanted = tuple(map(int, planned["size"].split("x")))
-            assert (image.width > image.height) == (wanted[0] > wanted[1]), path
+            assert max(image.size) <= 1600 and min(image.size) >= min(wanted), path
+            assert _orientation(image.width, image.height) == _orientation(*wanted), path
             assert asset.get("set", "seed") == planned["set"], path
             assert not image.getexif(), path
         total_bytes += len(buffer)

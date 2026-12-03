@@ -16,10 +16,11 @@ class DemoImageTests(unittest.TestCase):
     def test_legacy_prompts_unchanged(self):
         plan = image_plan()
         manifest = json.loads((ROOT / "apps/api/seed-assets/generated/manifest.json").read_text())
-        self.assertEqual([(a["id"], a["prompt"]) for a in plan[:128]],
-                         [(a["id"], a["prompt"]) for a in manifest[:128]])
-        self.assertEqual(len({a["id"] for a in plan}), 209)
-        self.assertEqual(sum(a["set"] == "brand" for a in plan), 19)
+        self.assertEqual([(a["id"], a["prompt"]) for a in plan[:209]],
+                         [(a["id"], a["prompt"]) for a in manifest[:209]])
+        self.assertEqual(len({a["id"] for a in plan}), 402)
+        self.assertEqual(sum(a["set"] == "brand" for a in plan), 80)
+        self.assertEqual(sum(a["set"] == "ink" for a in plan), 16)
 
     def test_portrait_is_never_upscaled(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -39,6 +40,23 @@ class DemoImageTests(unittest.TestCase):
             Image.new("RGB", (1536, 1024), "green").save(root / "wide.jpg")
             items = variants(root / "wide.jpg", root, "wide")
             self.assertEqual([a["width"] for a in items], [768, 1280, 1536])
+
+    def test_square_is_never_upscaled(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            Image.new("RGB", (1024, 1024), "teal").save(root / "square.jpg")
+            items = variants(root / "square.jpg", root, "square")
+            self.assertEqual([a["width"] for a in items], [768, 1024])
+            for item in items:
+                self.assertEqual(item["width"], item["height"])
+
+    def test_texture_variant_compact(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            Image.new("RGB", (1024, 1024), (243, 238, 228)).save(root / "tex.jpg")
+            items = variants(root / "tex.jpg", root, "texture-giay-do")
+            self.assertEqual([a["width"] for a in items], [512])
+            self.assertLessEqual((root / items[0]["file"]).stat().st_size, 60 * 1024)
 
 
 if __name__ == "__main__":

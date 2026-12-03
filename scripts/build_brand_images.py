@@ -14,20 +14,27 @@ FALLBACKS = {"hero-lamps": "scene-night-lamps", "hero-lamps-tall": "scene-night-
 
 
 def variants(source, target, name):
-    """Chiều rộng theo pixel thật; khổ dọc giữ thêm bản native 1.024 px."""
+    """Chiều rộng theo pixel thật; ảnh vuông giữ 768/1.024, kết cấu giấy xuất 512 px nén mạnh."""
     result = []
     with Image.open(source) as opened:
         image = ImageOps.exif_transpose(opened).convert("RGB")
-        widths = sorted({min(image.width, 1536), *[w for w in (768, 1280, 1536) if w <= image.width]})
+        if name.startswith("texture-"):
+            widths = [min(image.width, 512)]
+            max_bytes = 60 * 1024
+            qualities = (72, 66, 60, 54, 48, 44)
+        else:
+            widths = sorted({min(image.width, 1536), *[w for w in (768, 1280, 1536) if w <= image.width]})
+            max_bytes = 250 * 1024
+            qualities = (80, 76, 72, 68, 64, 60)
         for width in widths:
             height = round(image.height * width / image.width)
             file = f"{name}-{width}.webp"
             resized = image.resize((width, height), Image.Resampling.LANCZOS)
-            for quality in (80, 76, 72, 68, 64, 60):
+            for quality in qualities:
                 resized.save(target / file, "WEBP", quality=quality, method=6)
-                if (target / file).stat().st_size <= 250 * 1024:
+                if (target / file).stat().st_size <= max_bytes:
                     break
-            assert (target / file).stat().st_size <= 250 * 1024, f"Vượt ngân sách ảnh: {file}"
+            assert (target / file).stat().st_size <= max_bytes, f"Vượt ngân sách ảnh: {file}"
             result.append(dict(file=file, width=width, height=height))
     return result
 
