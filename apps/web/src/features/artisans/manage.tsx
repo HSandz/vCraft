@@ -175,7 +175,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
             <LocationForm profile={profile} />
           </section>
           <section className={styles.panel}>
-            <h2>Tài khoản ngân hàng nhận thanh toán (KYC)</h2>
+            <h2>Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
             <p>Chỉ chủ hộ và Ban quản lý nhìn thấy thông tin tài khoản này.</p>
             <BankForm profile={profile} />
           </section>

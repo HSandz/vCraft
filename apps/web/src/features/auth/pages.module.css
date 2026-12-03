@@ -16,6 +16,12 @@
   border-radius: 0;
   min-height: calc(100dvh - var(--header-h));
 }
+/* Form dài (đăng ký nhà vườn): ảnh dính đúng bằng khung nhìn, nửa trái vẫn tối đến hết trang. */
+@media (min-width: 768px) {
+  .authSplit.authArtisan {
+    background: linear-gradient(90deg, var(--dusk) 50%, var(--paper) 50%);
+  }
+}
 .authFormInner {
   max-width: 520px;
   margin-inline: auto;
@@ -119,9 +125,9 @@
 }
 .authArtisan aside {
   position: sticky;
-  top: calc(var(--header-h) + 1.5rem);
+  top: var(--header-h);
   align-self: start;
-  height: clamp(29rem, calc(100dvh - var(--header-h) - 3rem), 44rem);
+  height: calc(100dvh - var(--header-h));
 }
 .auth aside picture,
 .auth aside::before {
@@ -179,9 +185,6 @@
 .authCard h1 {
   font-size: clamp(28px, 3vw, 38px);
   margin: 0;
-}
-.authCard h1:focus:not(:focus-visible) {
-  outline: none;
 }
 .cardLead {
   color: var(--muted);

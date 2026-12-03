@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Sparkline } from '../../components/sparkline';
 import { StatCard } from '../../components/stat-card';
 import { apiFetch } from '../../lib/api';
-import { unitName } from '../../lib/format';
+import { unitName, decimal, responseTime } from '../../lib/format';
 import { occasionsInDateRange } from '../../lib/lunar';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
@@ -143,7 +144,7 @@ interface AdminAnalyticsResponse {
   } | null;
 }
 
-const pct = (bps: number) => `${(bps / 100).toFixed(1)}%`;
+const pct = (bps: number) => `${decimal(bps / 100)}%`;
 
 function PeriodToolbar({
   period,
@@ -270,13 +271,13 @@ function RevenueBars({
               {holidays.map((h) => `${h.name} (${h.isoDate.slice(5)})`).join(' · ')}
             </p>
           )}
-          <div className={styles.tableWrap}>
+          <TableScroll label={title}>
             <table className={styles.table}>
               <caption className={styles.srOnly}>{title}</caption>
               <thead>
                 <tr>
                   <th>Ngày</th>
-                  <th className={styles.num}>GMV</th>
+                  <th className={styles.num}>Doanh số</th>
                   {items.some((item) => item.hint) && <th>Chi tiết</th>}
                 </tr>
               </thead>
@@ -290,7 +291,7 @@ function RevenueBars({
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </>
       )}
     </section>
@@ -330,7 +331,7 @@ function FarmAnalyticsContent() {
             <>
               <div className={styles.stats}>
                 <StatCard
-                  label="Tổng GMV đã tất toán"
+                  label="Tổng doanh số đã tất toán"
                   value={vnd(data.channels.total.gmvVnd)}
                   icon="chart"
                   hint={`Thực nhận ${vnd(data.channels.total.netEarningsVnd)} · Phí sàn ${vnd(data.channels.total.commissionVnd)}`}
@@ -345,13 +346,13 @@ function FarmAnalyticsContent() {
                   sparkline={<Sparkline values={netSeries} tone="leaf" />}
                 />
                 <StatCard
-                  label="Tỷ lệ trúng thầu RFQ"
+                  label="Tỷ lệ chào giá được chọn"
                   value={data.operations.bidsSubmitted ? pct(data.operations.winRateBps) : '—'}
                   icon="clipboardCheck"
                   hint={`${data.operations.bidsChosen}/${data.operations.bidsSubmitted} chào giá · Phản hồi ${
                     data.operations.medianResponseMinutes === null
                       ? 'Chưa có dữ liệu'
-                      : `${data.operations.medianResponseMinutes} phút`
+                      : responseTime(data.operations.medianResponseMinutes)
                   }`}
                 />
                 <StatCard
@@ -362,7 +363,7 @@ function FarmAnalyticsContent() {
                   icon="flowerBed"
                   hint={
                     data.operations.ratingCount > 0
-                      ? `${data.operations.ratingAverage.toFixed(1)}★ (${data.operations.ratingCount} đánh giá)`
+                      ? `${decimal(data.operations.ratingAverage)}★ (${data.operations.ratingCount} đánh giá)`
                       : 'Chưa có đánh giá'
                   }
                 />
@@ -380,16 +381,16 @@ function FarmAnalyticsContent() {
                       }
                     >
                       {data.channels.total.reconciled && data.wallet.walletMatchesLedger
-                        ? 'Khớp ví 1:1'
+                        ? 'Số dư ví khớp sổ cái'
                         : 'Đang đối soát'}
                     </span>
                   </div>
-                  <div className={styles.tableWrap}>
+                  <TableScroll label="Doanh thu theo 3 kênh">
                     <table className={styles.table}>
                       <thead>
                         <tr>
                           <th>Kênh</th>
-                          <th className={styles.num}>GMV</th>
+                          <th className={styles.num}>Doanh số</th>
                           <th className={styles.num}>Thực nhận</th>
                           <th className={styles.num}>Phí sàn</th>
                         </tr>
@@ -414,7 +415,7 @@ function FarmAnalyticsContent() {
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </TableScroll>
                   <p className={styles.statSub}>
                     Đã rút lũy kế: {vnd(data.wallet.totalWithdrawnVnd)} · Đã chi trả trong kỳ:{' '}
                     {vnd(data.wallet.paidInPeriodVnd)}
@@ -568,7 +569,7 @@ function AdminAnalyticsContent() {
               <div className={styles.grid}>
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}>
-                    <h2>Phễu báo giá sỉ (RFQ)</h2>
+                    <h2>Phễu yêu cầu báo giá sỉ</h2>
                   </div>
                   <ul className={styles.list}>
                     <li className={styles.listItem}>
@@ -594,7 +595,7 @@ function AdminAnalyticsContent() {
 
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}>
-                    <h2>Cảnh báo SLA vận hành</h2>
+                    <h2>Việc vận hành quá hạn</h2>
                     <span
                       className={
                         data.operations.slaAlerts.lateAllocations +
@@ -625,7 +626,7 @@ function AdminAnalyticsContent() {
 
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}>
-                    <h2>Phễu duyệt nhà vườn (KYC)</h2>
+                    <h2>Phễu duyệt hồ sơ nhà vườn</h2>
                     <Link to="/quan-tri/duyet-nha-vuon">Xem hồ sơ</Link>
                   </div>
                   <ul className={styles.list}>
@@ -654,7 +655,7 @@ function AdminAnalyticsContent() {
                   <div className={styles.grid}>
                     <section className={styles.panel}>
                       <div className={styles.panelHeader}>
-                        <h2>GMV toàn sàn & đối soát ký quỹ</h2>
+                        <h2>Doanh số toàn sàn và đối soát ký quỹ</h2>
                         <span
                           className={
                             data.finance.escrow.mismatchVnd === '0'
@@ -662,15 +663,15 @@ function AdminAnalyticsContent() {
                               : styles.badgeWarn
                           }
                         >
-                          Chênh lệch escrow: {vnd(data.finance.escrow.mismatchVnd)}
+                          Chênh lệch ký quỹ: {vnd(data.finance.escrow.mismatchVnd)}
                         </span>
                       </div>
-                      <div className={styles.tableWrap}>
+                      <TableScroll label="Doanh số toàn sàn và đối soát ký quỹ">
                         <table className={styles.table}>
                           <thead>
                             <tr>
                               <th>Kênh</th>
-                              <th className={styles.num}>GMV</th>
+                              <th className={styles.num}>Doanh số</th>
                               <th className={styles.num}>Nhà vườn nhận</th>
                               <th className={styles.num}>Phí sàn</th>
                             </tr>
@@ -697,7 +698,7 @@ function AdminAnalyticsContent() {
                             ))}
                           </tbody>
                         </table>
-                      </div>
+                      </TableScroll>
                       <p className={styles.statSub}>
                         Đang ký quỹ: {vnd(data.finance.escrow.pendingEscrowVnd)} · Khả dụng ví:{' '}
                         {vnd(data.finance.escrow.availableBalanceVnd)} · Đã chi:{' '}
@@ -719,12 +720,12 @@ function AdminAnalyticsContent() {
                     <div className={styles.panelHeader}>
                       <h2>Bảng xếp hạng nhà vườn trong kỳ</h2>
                     </div>
-                    <div className={styles.tableWrap}>
+                    <TableScroll label="Bảng xếp hạng nhà vườn trong kỳ">
                       <table className={styles.table}>
                         <thead>
                           <tr>
                             <th>Nhà vườn</th>
-                            <th className={styles.num}>GMV</th>
+                            <th className={styles.num}>Doanh số</th>
                             <th className={styles.num}>Thực nhận</th>
                             <th className={styles.num}>Vé tham quan</th>
                             <th className={styles.num}>Đánh giá</th>
@@ -742,15 +743,13 @@ function AdminAnalyticsContent() {
                                 <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
                                 <td className={styles.num}>{farm.tourBookingsCount}</td>
                                 <td className={styles.num}>
-                                  {farm.ratingAverage > 0
-                                    ? `${farm.ratingAverage.toFixed(1)}★`
-                                    : '—'}
+                                  {farm.ratingAverage > 0 ? `${decimal(farm.ratingAverage)}★` : '—'}
                                 </td>
                               </tr>
                             ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TableScroll>
                     {data.finance.farmLeaderboard.every((farm) => BigInt(farm.gmvVnd) === 0n) && (
                       <p className={styles.notice}>Chưa có giao dịch hoàn tất trong kỳ.</p>
                     )}
@@ -767,13 +766,13 @@ function AdminAnalyticsContent() {
                 <div className={styles.panelHeader}>
                   <h2>Theo loại hoa</h2>
                 </div>
-                <div className={styles.tableWrap}>
+                <TableScroll label="Theo loại hoa">
                   <table className={styles.table}>
                     <thead>
                       <tr>
                         <th>Loại hoa</th>
                         <th className={styles.num}>Sản phẩm đang bán</th>
-                        <th className={styles.num}>GMV bán lẻ trong kỳ</th>
+                        <th className={styles.num}>Doanh số bán lẻ trong kỳ</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -790,7 +789,7 @@ function AdminAnalyticsContent() {
                         ))}
                     </tbody>
                   </table>
-                </div>
+                </TableScroll>
                 {data.categories.every(
                   (cat) => cat.visibleProducts === 0 && BigInt(cat.retailGmvVnd) === 0n,
                 ) && (
@@ -803,6 +802,20 @@ function AdminAnalyticsContent() {
           );
         }}
       </QueryContent>
+    </div>
+  );
+}
+
+/** Bảng rộng cuộn ngang trên màn hẹp; vùng cuộn nhận focus để dùng được bằng bàn phím. */
+function TableScroll({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div
+      className={styles.tableWrap}
+      role="region"
+      aria-label={`${label} (bảng số liệu, cuộn ngang)`}
+      tabIndex={0}
+    >
+      {children}
     </div>
   );
 }

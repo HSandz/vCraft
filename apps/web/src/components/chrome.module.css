@@ -39,7 +39,8 @@
   height: var(--header-h);
   padding: 0 var(--gutter);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* Cột công cụ không co dưới nội dung để không đè lên menu chính. */
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   gap: 20px;
 }
@@ -261,7 +262,7 @@
   gap: 8px;
   background: transparent;
   color: inherit;
-  max-width: 100%;
+  max-width: min(100%, 13rem);
 }
 .accountButton span {
   min-width: 0;
@@ -608,6 +609,17 @@ header nav button {
 }
 .footerCompactLinks a:hover {
   text-decoration: underline;
+}
+.demoNotice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.demoNotice a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .demoLight {
   border: 1px solid var(--line);

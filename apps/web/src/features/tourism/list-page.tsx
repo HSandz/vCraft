@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
-import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { BrandImage } from '../../components/brand-image';
 import { Select, TextField } from '../../components/controls';
 import { Segmented } from '../../components/design';
 import { Ticket } from '../../components/ticket';
@@ -92,15 +92,14 @@ export function TourListPage() {
       .slice(0, 7);
   }, [filtered, dateFilter, minSeats]);
 
-  const heroId = hasBrandImage('page-experience') ? 'page-experience' : 'dusk-path';
-
   return (
     <>
       <title>Trải nghiệm làng hoa · vBloom</title>
 
       <section className={styles.hero} data-theme="dark">
         <BrandImage
-          name={heroId}
+          name="page-experience"
+          mobile="page-experience-tall"
           priority
           alt="Khách tham quan vườn hoa Tây Tựu vào sáng sớm (Ảnh minh họa AI)"
           className={styles.heroBg}
@@ -237,6 +236,7 @@ export function TourListPage() {
           )
         ) : (
           <div className={styles.ticketList}>
+            <h2 className={styles.srOnly}>Danh sách trải nghiệm</h2>
             {filtered.map((exp) => {
               const displaySlot =
                 exp.slots.find((slot) => {

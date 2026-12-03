@@ -142,7 +142,12 @@ function Accounts() {
                     </>
                   ),
                 },
-                { key: 'created', header: 'Ngày tạo', cell: (user) => dateTime(user.createdAt) },
+                {
+                  key: 'created',
+                  header: 'Ngày tạo',
+                  nowrap: true,
+                  cell: (user) => dateTime(user.createdAt),
+                },
               ]}
               rowActions={(user) => (
                 <ActionMenu compact context={`tài khoản ${user.fullName}`}>

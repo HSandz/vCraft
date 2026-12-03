@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
 import type { Category, Media, Page, Visit } from '../../lib/types';
 
@@ -182,6 +183,13 @@ export const getProducts = (params: URLSearchParams, signal: AbortSignal) =>
   apiFetch<Page<CatalogProduct>>(`/api/products?${apiParams(params)}`, { signal });
 export const getProduct = (slug: string, signal: AbortSignal) =>
   apiFetch<ProductDetail>(`/api/products/${encodeURIComponent(slug)}`, { signal });
+/** Dùng chung cho trang chi tiết và tải trước từ thẻ; còn mới 30 giây nên không gọi API hai lần. */
+export const productQuery = (slug: string) =>
+  queryOptions({
+    queryKey: ['product', slug],
+    queryFn: ({ signal }) => getProduct(slug, signal),
+    staleTime: 30_000,
+  });
 
 export interface VariantPayload {
   sku: string;

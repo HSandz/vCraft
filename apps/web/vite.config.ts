@@ -5,6 +5,10 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '../..', '');
   return {
     plugins: [react()],
+    // Khóa ô nền bản đồ là khóa công khai của trình duyệt; chỉ đúng biến này được đưa vào gói web.
+    define: {
+      'import.meta.env.VITE_CARTO_BASEMAP_KEY': JSON.stringify(env.VITE_CARTO_BASEMAP_KEY ?? ''),
+    },
     // scripts/build.mjs đọc manifest để gợi ý tải trước mã của từng trang (TK-24).
     build: { manifest: true },
     server: {

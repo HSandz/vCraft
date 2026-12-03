@@ -317,7 +317,7 @@ generous white margin, simple enough to trace into a vector drawing.
 
 ### 7.4 Danh mục ảnh
 
-Khổ: `3:2` = `1536x1024`, `2:3` = `1024x1536`, `1:1` = `1024x1024`. `<key>` là khóa loại hoa trong `CATEGORIES` (11 loại). Bộ `brand` đóng gói cùng web, bộ `seed` nạp vào CSDL làm dữ liệu demo, bộ `ink` chỉ là bản nháp để vector hóa. *(Ghi chú Việc 2 — 02/12/2026: không phát sinh thêm ảnh AI ngoài bảng dưới; toàn bộ ID 1B của các khối công khai đã nối sẵn qua `hasBrandImage()`/`hasInkIllustration()` và tự động kích hoạt khi gộp nhánh 1B.)*
+Khổ: `3:2` = `1536x1024`, `2:3` = `1024x1536`, `1:1` = `1024x1024`. `<key>` là khóa loại hoa trong `CATEGORIES` (11 loại). Bộ `brand` đóng gói cùng web, bộ `seed` nạp vào CSDL làm dữ liệu demo, bộ `ink` chỉ là bản nháp để vector hóa. *(Đính chính Việc 4 — 04/12/2026: ghi chú Việc 2 rằng mọi ảnh 1B của khối công khai đã nối sẵn là chưa đúng; nhiều khối gọi tên ảnh không tồn tại nên vẫn hiện ảnh cũ. Việc 4 đã sửa và cho kiểm tên ảnh bằng kiểu. Việc 4 thêm 3 ảnh `seed` `<key>-hands-2` cho vườn thứ hai cùng loài, và không đóng vào web 16 ảnh `brand` chưa trang nào dùng.)*
 
 | Bộ | ID | Số | Khổ | Preset | Nội dung | Dùng ở |
 | --- | --- | --: | --- | --- | --- | --- |
@@ -439,6 +439,8 @@ Thứ tự:
 - **Xong khi:**
   - Toàn bộ kiểm tra đạt.
   - Người ngoài nhóm xem ảnh trước/sau và nhận ra đây là website làng hoa Tây Tựu.
+
+- **Trạng thái (04/12/2026, nhánh `ui/identity-4-polish`):** Đã làm xong phần đánh bóng (view transitions, scroll reveal, đèn ghim), rà nhất quán, rà ảnh, hiệu năng, trợ năng và kịch bản demo; số đo và kết quả kiểm tra ở [development](development.md#ket-qua-viec-4). Còn mở: khóa nền bản đồ CARTO; lộ trình gợi ý (chưa có dữ liệu tuyến); ảnh đầu trang riêng của `/nha-vuon`, `/hoa`, `/tin-tuc`; tiêu chí “người ngoài nhóm xem ảnh trước/sau” chưa thực hiện.
 
 Nếu sát ngày demo mà chưa làm hết, giữ việc 1, làm phần ưu tiên của việc 2 (trang chủ, bản đồ, đăng nhập) và khung chung của việc 3. Như vậy đã đủ để bản sắc hiện ra ở mọi vai trò. Ở việc 1B, giữ các bộ `brand` và `ink`; bộ `seed` có thể cắt bớt theo thứ tự `lifestyle`, `stage`, `farm`. Phần đánh bóng của việc 4 có thể bỏ.
 

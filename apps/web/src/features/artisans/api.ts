@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
 import type { Certificate, Media, Page, Visit } from '../../lib/types';
 import type { CatalogProduct } from '../catalog/api';
@@ -86,3 +87,10 @@ export function getArtisans(params: URLSearchParams, signal: AbortSignal) {
 }
 export const getArtisan = (slug: string, signal: AbortSignal) =>
   apiFetch<ArtisanDetail>(`/api/artisans/${encodeURIComponent(slug)}`, { signal });
+/** Dùng chung cho gian hàng và tải trước từ thẻ nhà vườn. */
+export const artisanQuery = (slug: string) =>
+  queryOptions({
+    queryKey: ['artisan', slug],
+    queryFn: ({ signal }) => getArtisan(slug, signal),
+    staleTime: 30_000,
+  });

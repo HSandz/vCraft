@@ -345,3 +345,23 @@ test('S-12: trang xác thực ẩn menu chính, chỉ giữ thương hiệu, V�
     await expect(page.locator(HEADER).getByRole('link', { name: 'Về trang chủ' })).toBeVisible();
   }
 });
+
+test('trang có ảnh mở đầu mà không tải được mã trang: header đặc, lỗi nằm dưới header', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/hoa');
+  await expect(page.locator('main h1')).toBeVisible();
+  await page.route(/\/assets\/village-page-[^/]+\.js$/, (route) => route.abort());
+  await page
+    .getByRole('navigation', { name: 'Điều hướng chính' })
+    .getByRole('link', { name: 'Làng Tây Tựu' })
+    .click();
+  const alert = page.getByRole('alert');
+  await expect(alert).toBeVisible();
+  await expect
+    .poll(() => header(page).evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe('rgb(255, 255, 255)');
+  const head = await box(page, HEADER);
+  expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(head.height - 1);
+});

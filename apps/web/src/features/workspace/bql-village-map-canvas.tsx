@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addBaseTiles } from '../../components/base-tiles';
 import type { Landmark, Pin } from '../village-map/api';
 import styles from './bql-village-map.module.css';
 
@@ -33,20 +34,7 @@ export function BqlVillageMapCanvas({
       zoomAnimation: false,
     }).setView([center.lat, center.lng], 14);
     map.zoomControl.setPosition('bottomright');
-    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-      referrerPolicy: 'strict-origin-when-cross-origin',
-    });
-    const failed = new Set<HTMLElement>();
-    tiles.on('tileerror', (event: L.TileErrorEvent) => {
-      failed.add(event.tile);
-      setTileError(true);
-    });
-    tiles.on('tileload', (event: L.TileEvent) => {
-      if (failed.delete(event.tile)) setTileError(failed.size > 0);
-    });
-    tiles.addTo(map);
+    addBaseTiles(map, setTileError, { keylessOsm: true });
 
     const points: L.LatLngExpression[] = [];
     for (const pin of pins) {

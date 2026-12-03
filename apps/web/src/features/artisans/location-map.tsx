@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addBaseTiles } from '../../components/base-tiles';
 import { Button } from '../../components/ui';
 import { parsePoint } from './location-point';
 import styles from './location-map.module.css';
@@ -49,24 +50,8 @@ export function LocationMap({
     }).setView([start.lat, start.lng], initial.current.point ? 16 : 14);
     mapRef.current = map;
     map.zoomControl.setPosition('bottomright');
-    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-      referrerPolicy: 'strict-origin-when-cross-origin',
-    });
-    const failedTiles = new Set<HTMLElement>();
-    tiles.on('tileerror', (event: L.TileErrorEvent) => {
-      failedTiles.add(event.tile);
-      setTileError(true);
-    });
-    const clearFailedTile = (event: L.TileEvent) => {
-      if (failedTiles.delete(event.tile)) setTileError(failedTiles.size > 0);
-    };
-    tiles.on('tileload', clearFailedTile);
-    tiles.on('tileunload', clearFailedTile);
-    tiles.on('load', () => setTileError(failedTiles.size > 0));
+    const tiles = addBaseTiles(map, setTileError, { keylessOsm: true });
     tilesRef.current = tiles;
-    tiles.addTo(map);
     // wrap(): kéo bản đồ quá kinh tuyến 180° vẫn cho kinh độ trong −180…180 như API yêu cầu.
     const choose = (latlng: L.LatLng) => {
       const { lat: nextLat, lng: nextLng } = latlng.wrap();

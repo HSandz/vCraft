@@ -6,12 +6,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Photo, Button, Field, ErrorState } from '../../components/ui';
 import { SearchField, Select } from '../../components/controls';
 import { Icon } from '../../components/icons';
-import { date, money, unitName } from '../../lib/format';
+import { date, money, unitName, decimal } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
 import { Combobox } from '../../components/combobox';
 import { useArtisanOptions } from '../artisans/options';
 import { getArtisan } from '../artisans/api';
 import { getCategories, type Product } from './api';
+import { ProductPhotoLink } from './product-photo-link';
 import styles from './catalog.module.css';
 
 export function ProductCard({
@@ -33,9 +34,9 @@ export function ProductCard({
   );
   return (
     <article className={styles.productCard}>
-      <Link
+      <ProductPhotoLink
+        slug={product.slug}
         className={styles.imageLink}
-        to={`/hoa/${product.slug}`}
         aria-label={`Xem ${product.name}`}
       >
         <Photo
@@ -53,7 +54,7 @@ export function ProductCard({
             />
           </span>
         )}
-      </Link>
+      </ProductPhotoLink>
       <Heading>
         <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
       </Heading>
@@ -71,8 +72,8 @@ export function ProductCard({
         <div className={styles.cardMeta}>
           {Boolean(product.artisan.reviewCount) && (
             <span>
-              ★ {Number(product.artisan.averageRating ?? 0).toFixed(1)} (
-              {product.artisan.reviewCount})
+              ★ {decimal(Number(product.artisan.averageRating ?? 0))} ({product.artisan.reviewCount}
+              )
             </span>
           )}
           {product.hasBatch && <span className={styles.channelTag}>Có nhật ký lô</span>}

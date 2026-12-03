@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Empty, ErrorState, Loading, Pagination, Photo } from '../../components/ui';
 import { Chip } from '../../components/design';
 import { apiUpload } from '../../lib/api';
-import { date } from '../../lib/format';
+import { date, decimal } from '../../lib/format';
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { Control, Feedback, useWrite } from '../workspace/forms';
 import { createVerifiedReview, getArtisanReviews } from './api';
@@ -201,7 +201,7 @@ export function StorefrontReviews({ slug }: { slug: string }) {
           <div className={styles.summaryGrid}>
             <div className={styles.scoreBig}>
               <span className={styles.scoreValue}>
-                {query.data.reviewCount > 0 ? `${query.data.averageRating.toFixed(1)}★` : 'Chưa có'}
+                {query.data.reviewCount > 0 ? `${decimal(query.data.averageRating)}★` : 'Chưa có'}
               </span>
               <span>{query.data.reviewCount} đánh giá đã xác minh</span>
             </div>

@@ -44,7 +44,7 @@ npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh r
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, còn tiêu đề Workspace có nhãn “Dữ liệu minh họa”. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **402 ảnh minh họa AI Sunburst** (`306` ảnh `seed`, `80` ảnh `brand` xuất thành `197` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, còn tiêu đề Workspace có nhãn “Dữ liệu minh họa”. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **405 ảnh minh họa AI Sunburst** (`309` ảnh `seed`, `80` ảnh `brand` trong đó `64` ảnh có trang dùng được xuất thành `155` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò                                    | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ python3 scripts/build_brand_images.py
 npm run db:seed -- --enrich-demo
 ```
 
-Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm `209` ảnh nền trước đây (giống hoa, dạng sản phẩm, vườn, công đoạn, sinh hoạt, tin tức, hộp mẫu, đánh giá, ảnh nhận diện đầu) cộng `193` ảnh bản sắc 1B (`61` `brand`, `16` `ink`, `116` `seed`: `11` `*-keeper`, `42` `farm-*`, `40` `*-stage-*`, `12` `tour-*`, `11` `*-lifestyle`). Model là `cx/gpt-image-2.6-sunburst`, yêu cầu và kích thước thực ghi ở [manifest](../apps/api/seed-assets/generated/manifest.json). Script chỉ thu nhỏ, không kéo lớn; giữ PNG gốc tại `/tmp/vbloom-sunburst-originals`, lưu JPEG tối đa 1.600 px trong repo (chất lượng `93` cho `128` ảnh đầu, `88` cho các ảnh mới), API sinh thumb/medium/large WebP theo quy ước hiện có. Khi nạp demo, [enrich.ts](../apps/api/src/database/seed/enrich.ts), [generated-assets.ts](../apps/api/src/database/seed/generated-assets.ts) và [commercial-phase4.ts](../apps/api/src/database/seed/commercial-phase4.ts) gắn `farm-*` và `*-keeper` vào `artisan-garden`, `*-stage-*` vào các mốc công đoạn theo loài, `tour-*` vào `tour-experience` và `*-lifestyle` làm ảnh thứ hai (`hoverCover`) của sản phẩm. Kết quả verify mới nhất ngày 03/12/2026: `PASS: 402 ảnh Sunburst, pixel thực, SHA-256, nguồn và CC0; 201.6 MiB JPEG.`, `Đã xuất 80 ảnh nhận diện; 0 nguồn tạm.` (`197` tệp `.webp` + `16` SVG nét mực). Manifest giữ prompt/model/ngày/pixel/hash, không giữ khóa dịch vụ. [Giấy phép](../apps/api/seed-assets/generated/LICENSE.txt) dành các quyền nhóm có thể cấp theo CC0 1.0, không thay giấy phép Wikimedia.
+Kế hoạch [demo_image_plan.py](../scripts/demo_image_plan.py) gồm `209` ảnh nền trước đây (giống hoa, dạng sản phẩm, vườn, công đoạn, sinh hoạt, tin tức, hộp mẫu, đánh giá, ảnh nhận diện đầu) cộng `193` ảnh bản sắc 1B (`61` `brand`, `16` `ink`, `116` `seed`: `11` `*-keeper`, `42` `farm-*`, `40` `*-stage-*`, `12` `tour-*`, `11` `*-lifestyle`). Model là `cx/gpt-image-2.6-sunburst`, yêu cầu và kích thước thực ghi ở [manifest](../apps/api/seed-assets/generated/manifest.json). Script chỉ thu nhỏ, không kéo lớn; giữ PNG gốc tại `/tmp/vbloom-sunburst-originals`, lưu JPEG tối đa 1.600 px trong repo (chất lượng `93` cho `128` ảnh đầu, `88` cho các ảnh mới), API sinh thumb/medium/large WebP theo quy ước hiện có. Khi nạp demo, [enrich.ts](../apps/api/src/database/seed/enrich.ts), [generated-assets.ts](../apps/api/src/database/seed/generated-assets.ts) và [commercial-phase4.ts](../apps/api/src/database/seed/commercial-phase4.ts) gắn `farm-*` và `*-keeper` vào `artisan-garden`, `*-stage-*` vào các mốc công đoạn theo loài, `tour-*` vào `tour-experience` và `*-lifestyle` làm ảnh thứ hai (`hoverCover`) của sản phẩm. Việc 4 thêm `3` ảnh `seed` `cuc-hands-2`, `hong-hands-2`, `ly-hands-2` (`second_farm_plan()`): vườn thứ hai cùng loài có ảnh đại diện riêng, nên danh bạ và bản đồ không lặp ảnh. [build_brand_images.py](../scripts/build_brand_images.py) bỏ qua `16` ảnh nhận diện không trang nào dùng (tập `UNSHIPPED`: hero đèn cũ, `dawn-mist`, `dusk-path`, `night-market-tall`, đầu trang vườn/danh mục/tin, hai ảnh thẻ đăng ký, sáu ảnh làng); bản JPEG, prompt, hash và giấy phép vẫn nằm trong repo và trên `/nguon-anh`. Muốn dùng lại thì bỏ tên khỏi `UNSHIPPED` rồi chạy script. Tên truyền vào `BrandImage` được kiểm kiểu theo `images.json`, nên gõ sai tên là lỗi `typecheck`. Kết quả ngày 04/12/2026: `PASS: 405 ảnh Sunburst, pixel thực, SHA-256, nguồn và CC0; 202.9 MiB JPEG.`, `Đã xuất 64 ảnh nhận diện; 0 nguồn tạm.` (`155` tệp `.webp` + `16` SVG nét mực). Manifest giữ prompt/model/ngày/pixel/hash, không giữ khóa dịch vụ. [Giấy phép](../apps/api/seed-assets/generated/LICENSE.txt) dành các quyền nhóm có thể cấp theo CC0 1.0, không thay giấy phép Wikimedia.
 
 ### Dựng lại sau khi clone
 
@@ -107,12 +107,27 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 | `TEST_DATABASE_URL`                                                                | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển                                                                                           |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu và xác minh email; bỏ trống `SMTP_HOST` thì không gửi thư. Xem [cấu hình email](#cau-hinh-email)                                                  |
 | `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT`                                           | Cổng SMTP (mặc định 1025) và giao diện/API (8025) của Mailpit trong Compose                                                                                                |
+| `VITE_CARTO_BASEMAP_KEY`                                                           | Khóa ô nền bản đồ CARTO, đọc **lúc build web** và hiện trong mã trình duyệt. Để trống thì nền `/ban-do` chỉ in chữ “API KEY REQUIRED”; bản đồ phụ lùi về OpenStreetMap. Xem [nền bản đồ](#khoa-nen-ban-do)       |
 | `TRUST_PROXY_HOPS`                                                                 | Số lớp proxy tin cậy phía trước API, để giới hạn tần suất theo IP lấy đúng địa chỉ khách; mặc định 0                                                                       |
 | `E2E_DATABASE_URL`                                                                 | CSDL riêng của E2E (Playwright); tùy chọn, mặc định `…@127.0.0.1:5435/vcraft_e2e`. Bắt buộc là máy cục bộ, tên kết thúc `_e2e`, khác `DATABASE_URL` và `TEST_DATABASE_URL` |
 
 Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Hai container kiểm thử (`db-test` cho integration, `db-e2e` cho E2E) dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
 
 Cả ba container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam được triển khai ở các module.
+
+<a id="khoa-nen-ban-do"></a>
+
+### Khóa nền bản đồ CARTO
+
+Kiểm ngày 04/12/2026: ô nền `*.basemaps.cartocdn.com` không kèm khóa vẫn trả HTTP 200 nhưng ảnh chỉ in “API KEY REQUIRED”, nên cảnh báo “Chưa tải được nền bản đồ” không bật. Đăng ký khóa tại <https://carto.com/basemaps/apikey> (CARTO ghi miễn phí đến 5 triệu lượt/tháng cho dự án phi thương mại, giảng dạy; đọc điều khoản trước khi dùng), đặt `VITE_CARTO_BASEMAP_KEY` trong `.env` hoặc môi trường build rồi `npm run build` lại. [tile-url.ts](../apps/web/src/components/tile-url.ts) gắn khóa vào tham số `key`. Khóa này công khai theo bản chất, nên giới hạn miền dùng trong bảng điều khiển của CARTO và không commit giá trị vào repo. Chưa có khóa khi demo thì dùng nút **Bản đồ minh họa** trên `/ban-do`. Ba bản đồ phụ (vị trí vườn, tuyến lấy hoa của người giao, bản đồ làng ở tổng quan BQL) gọi `addBaseTiles(..., { keylessOsm: true })` nên khi thiếu khóa dùng ô OpenStreetMap thay vì để trống.
+
+### Đo LCP, CLS và dung lượng tải
+
+```bash
+node scripts/measure-web-vitals.mjs --url http://127.0.0.1:3110 --runs 5 --json ket-qua.json
+```
+
+[measure-web-vitals.mjs](../scripts/measure-web-vitals.mjs) đo `/`, `/ban-do`, `/hoa` và một trang lô trên máy chủ production đã bật sẵn (script không build, không seed): điện thoại 390 px với 4G chậm và CPU chậm 4 lần, máy tính 1.440 px; mỗi trang lấy trung vị, bộ nhớ đệm trống, ô bản đồ thay bằng ảnh cố định. “Tương tác” là thời lượng dài nhất của vài thao tác mẫu, chỉ để so sánh tương đối, không phải INP thực địa. So trước/sau thì đo hai bản trên cùng một CSDL vừa seed.
 
 ### Migration và build
 
@@ -140,7 +155,7 @@ Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hì
 
 ## Triển khai Render và Neon
 
-Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon. Dùng phiên bản Node trong `.nvmrc`, lệnh build `npm ci --include=dev && npm run build`, lệnh start `npm start` và đường dẫn kiểm tra `/api/health`. Render cấp `PORT`. Đặt `HOST=0.0.0.0`, `NODE_ENV=production` và `PUBLIC_BASE_URL=https://vbloom.shop` để API dựng QR và phát cookie bảo mật cho địa chỉ đã chọn.
+Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon. Dùng phiên bản Node trong `.nvmrc`, lệnh build `npm ci --include=dev && npm run build`, lệnh start `npm start` và đường dẫn kiểm tra `/api/health`. Render cấp `PORT`. Đặt `VITE_CARTO_BASEMAP_KEY` (xem [khóa nền bản đồ](#khoa-nen-ban-do)) trước khi build. Đặt `HOST=0.0.0.0`, `NODE_ENV=production` và `PUBLIC_BASE_URL=https://vbloom.shop` để API dựng QR và phát cookie bảo mật cho địa chỉ đã chọn.
 
 Đặt `DATABASE_URL` là chuỗi kết nối TLS tới CSDL triển khai. Đặt `MEDIA_S3_BUCKET` là tên bucket riêng tư và khai báo bốn biến `AWS_*` theo [.env.example](../.env.example). Dùng thông tin kết nối của nhánh Neon chứa cả CSDL và bucket. Giữ bí mật trong cấu hình dịch vụ. Khi chạy migration hoặc seed từ máy triển khai, truyền các biến tương ứng qua môi trường và kiểm tra đích trước khi chạy.
 
@@ -321,6 +336,73 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 - **Kiểm tra trình duyệt (`npm run test:e2e` trên `vcraft_e2e` + Mailpit):** lượt chạy toàn bộ trước khi chỉnh bộ chọn ở [round10.spec.ts](../tests/e2e/round10.spec.ts) đạt **236 ca qua, 48 ca bỏ qua theo cấu hình project/viewport, 1 thất bại** tại `round10-1440` (`round10.spec.ts:1173` — do sau khi sửa `allocation.delivered` trỏ đúng `/don-hang/:orderId`, hai thông báo giao hàng cùng `href` và cùng `createdAt` nên `.first()` phụ thuộc UUID; gồm đủ 15/15 lượt [review-fixes.spec.ts](../tests/e2e/review-fixes.spec.ts) trên `chromium`/`tablet`/`mobile` qua). Sau khi thu hẹp bộ chọn theo tiền tố tiêu đề `/^Đơn hàng /`, chạy `npm run format`, `npm run lint`, `npm run format:check`, `npm run typecheck` và `npx playwright test tests/e2e/round10.spec.ts`: **22/22 ca qua** trên `round10-390` và `round10-1440`.
 - **Kiểm tra cấu trúc repo:** `python scripts/check_repository.py` đạt.
 - **Giới hạn:** chưa chạy lại toàn bộ `npm run test:e2e` sau một sửa đổi bộ chọn ở `round10.spec.ts`; thiết bị di động thật, Firefox, Safari và triển khai production không nằm trong lượt chạy local này.
+
+<a id="ket-qua-viec-4"></a>
+
+## Kết quả Việc 4: hoàn thiện và kiểm chứng (04/12/2026)
+
+Phạm vi ở [kế hoạch nhận diện, mục 8](ui-identity-plan.md). Số đo là số phòng thí nghiệm trên máy phát triển, không phải dữ liệu người dùng thật.
+
+### Hiệu năng trước và sau
+
+Cùng một CSDL vừa seed, đo bằng [measure-web-vitals.mjs](../scripts/measure-web-vitals.mjs), trung vị 5 lượt. “Trước” là `main`, “sau” là nhánh `ui/identity-4-polish`.
+
+| Cấu hình, trang | LCP (ms) trước → sau | CLS trước → sau | Tương tác (ms) | JS tải đầu (KB) | Tổng tải đầu (KB) |
+| --- | --- | --- | --- | --- | --- |
+| Điện thoại, trang chủ | 3176 → 2240 | 0 → 0 | 40 → 40 | 236 → 173 | 946 → 748 |
+| Điện thoại, bản đồ | 3096 → 2784 | 0 → 0 | 72 → 72 | 253 → 182 | 438 → 375 |
+| Điện thoại, danh mục | 6008 → 2112 | 0 → 0 | 56 → 56 | 228 → 163 | 1011 → 862 |
+| Điện thoại, trang lô | 3604 → 3292 | 0,095 → 0 | 24 → 40 | 229 → 157 | 536 → 472 |
+| Máy tính, trang chủ | 184 → 172 | 0 → 0 | 24 → 24 | 236 → 173 | 2106 → 1916 |
+| Máy tính, bản đồ | 248 → 240 | 0,015 → 0,015 | 40 → 48 | 253 → 182 | 829 → 766 |
+| Máy tính, danh mục | 208 → 132 | 0 → 0 | 24 → 24 | 228 → 163 | 2088 → 2090 |
+| Máy tính, trang lô | 160 → 156 | 0,067 → 0 | 24 → 24 | 229 → 157 | 1064 → 955 |
+
+- Ô bản đồ được thay bằng ảnh cố định khi đo, nên số của `/ban-do` không gồm thời gian tải nền CARTO.
+- Trên điện thoại giả lập, LCP trang bản đồ (2,8 giây) và trang lô (3,3 giây) vẫn quá ngưỡng “tốt” 2,5 giây.
+- Gói chính giảm từ 749,90 KB (gzip 250,82) xuống 458,10 KB (gzip 142,10); `apps/web/dist` từ 33 MB xuống 26 MB.
+
+### Kiểm tra tự động
+
+| Lệnh | Kết quả |
+| --- | --- |
+| `npm run lint`, `format:check`, `typecheck`, `build` | Đạt |
+| `npm test` | 52 file, 164 test đạt |
+| `npm run test:integration` | 23 file, 176 test đạt |
+| `npm run test:e2e` | 268 đạt, 50 bỏ qua theo cấu hình viewport, 0 trượt (lượt cuối) |
+| `python scripts/check_repository.py` | Đạt |
+| `python scripts/verify_demo_images.py` | `PASS: 405 ảnh Sunburst`, 202,9 MiB JPEG |
+| `python -m unittest discover -s scripts/tests` | 16 test đạt |
+
+Lượt E2E đầy đủ đầu tiên của đợt này có **255 đạt, 13 trượt, 50 bỏ qua**. Chạy cùng các file đó trên `main` thì 10 ca cũng trượt, tức là có sẵn trước đợt này:
+
+- `commercial-foundation.spec.ts`: bộ chọn chữ khớp hai phần tử (3 ca) — sửa bộ chọn.
+- `environment.spec.ts`: số ảnh trong trang nguồn ghi cứng 19/190 đã cũ (3 ca) — đếm từ manifest; điện thoại và máy tính bảng không có trạng thái rỗng trên bản đồ khi không vườn nào đang mở (2 ca) — sửa giao diện.
+- `public-review.spec.ts`: ảnh kết cấu bị phóng to (2 ca) — đổi thành nền CSS.
+
+Ba ca còn lại phát sinh trên nhánh này và đã sửa: hai ca `public-review.spec.ts` (máy tính bảng, điện thoại) hết giờ vì ảnh băng chuyền tải lười nằm ngoài khung không giải mã được; một ca mới trong `header-hero.spec.ts` cho thấy tải mã trang lỗi làm vùng nội dung trắng (sửa trong `app.tsx`). `public-review.spec.ts` cũng bắt được ảnh “Một ngày ở Tây Tựu” thiếu `height: auto`. Không ca nào bị bỏ qua hay nới điều kiện. Test sửa: hai bộ chọn/số đếm nêu trên, `public-review.spec.ts` đặt `loading="eager"` trước khi giải mã, `round9.spec.ts` và `tec-03.spec.ts` chặn thêm miền CARTO, `commercial-phase4.spec.ts` theo chữ mới của trang thống kê; thêm ca tải chunk lỗi vào `header-hero.spec.ts`.
+
+### Kiểm tra trên trình duyệt
+
+- `npm run ui:report` (đủ vai trò, có seed lại): 100 màn hình ở 1.440 và 390 px, không lỗi console hay trang, request thất bại, ảnh hỏng hoặc tràn ngang. Đã xem toàn bộ ảnh. Báo cáo có chặn ô bản đồ nên không dùng để đánh giá nền CARTO.
+- axe-core (WCAG 2.x A/AA và best-practice) trên trang công khai và các vai trò ở 390 và 1.440 px: 0 vi phạm ở lượt cuối.
+- Kịch bản demo mục 8 chạy qua giao diện ở 1.440 và 390 px: cả năm bước đạt, không lỗi console, 5xx hay tràn ngang. Bộ lọc “đang mở cửa” phụ thuộc giờ thật nên khi trình diễn cần chạy trong giờ đón khách.
+- Chạy nhiều lượt kiểm tra liên tiếp trên cùng một máy chủ sẽ chạm giới hạn 30 lần đăng nhập/15 phút/IP; chạy `node scripts/e2e-prepare.mjs` để seed lại.
+
+### Ảnh
+
+- Không ảnh nào phải sinh lại vì trượt tiêu chí. Sinh thêm 3 ảnh đôi tay để vườn cùng loại không lặp ảnh (tổng 405 ảnh Sunburst).
+- 16 ảnh nhận diện không còn được dùng bị loại khỏi bundle; ảnh gốc và bản ghi nguồn vẫn trong repo.
+- Còn lặp ảnh trên cùng trang do dữ liệu seed: ảnh đại diện trang lô là ảnh nhật ký mới nhất; ảnh chính sản phẩm và ảnh thu nhỏ; một số thẻ lô ở trang nhà vườn và nhật ký dùng lại ảnh sản phẩm hoặc ảnh công đoạn.
+
+### Lỗi backend sửa kèm (ngoài phạm vi giao diện)
+
+Phát hiện khi rà soát mã; không đổi API, quyền hay nghiệp vụ, mỗi lỗi có test và được commit riêng:
+
+- Nhãn route của `/metrics` lấy đường dẫn thật khi không khớp route nào, làm số chuỗi tăng không giới hạn.
+- Cổng thanh toán lỗi lúc đặt hàng làm mất giỏ hàng.
+- Outbox gửi chậm làm đứng các tác vụ quét định kỳ.
+- Một vé tham quan lỗi làm dừng việc xử lý các vé còn lại.
 
 ## Quy trình một tác vụ
 

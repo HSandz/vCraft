@@ -126,3 +126,12 @@ Tìm tin theo tiêu đề dùng chuỗi con đã bỏ dấu trong PostgreSQL, v�
 
 - **Tiêu đề và điều hướng TK-12 ([community/pages.tsx](../../apps/web/src/features/community/pages.tsx), [chrome.tsx](../../apps/web/src/components/chrome.tsx)):** Trang công khai `/tin-tuc` đổi tiêu đề chính sang **“Tin làng”** và đặt lối vào trong mục **Làng Tây Tựu** của menu và footer.
 - **Thẻ chuyên mục ngữ nghĩa và lịch cúp điện/nước ([news-parts.tsx](../../apps/web/src/features/community/news-parts.tsx), [news.module.css](../../apps/web/src/features/community/news.module.css)):** `CategoryTag` dùng cặp biến màu dịu theo chuyên mục (`--tone-info-*`, `--tone-warn-*`, `--tone-neutral-*`, `--tone-success-*`) giữ tương phản trên nền sương/giấy; thẻ bài viết thuộc chuyên mục `lich-cup-dien-nuoc` trích ngày áp dụng và hiển thị huy hiệu tờ lịch HTML/CSS gọn ở góc ảnh bìa; khối `HomePriceSnapshot` trên trang chủ có khoảng đệm trên tách khỏi tiêu đề bài tin mở đầu.
+
+## Ảnh trong bài tin (Việc 4, 04/12/2026)
+
+Lưới ảnh trong bài giữ đúng khung 3:2 (`height: auto`), không còn bị thuộc tính kích thước gốc kéo cao.
+
+## Bảng giá trên điện thoại (Việc 4, 04/12/2026)
+
+Khi vùng chứa hẹp hơn 600 px, bảng giá xếp thành thẻ; chú thích bảng cũng là khối nên đọc trên một dòng thay vì gãy từng chữ ([price-board.module.css](../../apps/web/src/features/community/price-board.module.css)).
+

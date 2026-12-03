@@ -1,3 +1,4 @@
+import { vnd } from '../../lib/format';
 import { useId } from 'react';
 import { Field } from '../../components/ui';
 import { FilePicker } from '../../components/controls';
@@ -7,7 +8,7 @@ import type { Media } from '../../lib/types';
 import { json } from '../workspace/forms';
 
 export const post = <T,>(path: string, body?: unknown) => apiFetch<T>(path, json('POST', body));
-export const vnd = (amount: string) => `${BigInt(amount).toLocaleString('vi-VN')} ₫`;
+export { vnd };
 
 interface UploadResult {
   saved: Media[];

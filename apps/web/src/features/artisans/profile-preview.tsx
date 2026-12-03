@@ -58,7 +58,10 @@ export function PublicProfilePreview({
           {cover ? (
             <img src={cover.medium || cover.thumb} alt={name || 'Ảnh vườn'} loading="lazy" />
           ) : (
-            <BrandImage name="artisan-keeper" alt="" />
+            <>
+              <BrandImage name="village-greenhouse" alt="" sizes="360px" />
+              <small>Ảnh minh họa AI</small>
+            </>
           )}
         </div>
 

@@ -169,7 +169,7 @@ export function Carousel({
       </p>
 
       {total > 1 && (
-        <nav className={styles.markers} aria-label="Chọn mục trong băng chuyền">
+        <nav className={styles.markers} aria-label={`Chọn mục: ${label}`}>
           {slides.map((_, i) => (
             <button
               key={i}

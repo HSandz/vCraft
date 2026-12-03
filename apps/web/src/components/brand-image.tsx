@@ -10,7 +10,9 @@ type Asset = {
   versions: { file: string; width: number; height: number }[];
 };
 const assets: Record<string, Asset> = metadata;
-export function hasBrandImage(name: string) {
+/** Tên có thật trong `images.json`: gõ sai tên là lỗi biên dịch thay vì một khối trống. */
+export type BrandName = keyof typeof metadata;
+export function hasBrandImage(name: string): name is BrandName {
   return Boolean(assets[name]);
 }
 export function BrandImage({
@@ -21,8 +23,8 @@ export function BrandImage({
   className = '',
   sizes = '100vw',
 }: {
-  name: string;
-  mobile?: string;
+  name: BrandName;
+  mobile?: BrandName;
   alt: string;
   priority?: boolean;
   className?: string;

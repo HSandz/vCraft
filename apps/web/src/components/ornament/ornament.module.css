@@ -127,34 +127,30 @@
   background-color: var(--kraft);
   color: var(--ink);
 }
-.paperFiber,
-.paperImage {
+/* Lát gạch ở cỡ gốc: không kéo ảnh 512 px phủ cả khối nên không nhòe. */
+.paperFiber {
   position: absolute;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-}
-.paperFiber {
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E");
-}
-.paperImage {
+  background: url('../../assets/brand/texture-giay-do-512.webp') repeat;
+  background-size: 512px;
   opacity: 0.06;
   mix-blend-mode: multiply;
 }
-.paperImage img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
+.paperKraft .paperFiber {
+  background-image: url('../../assets/brand/texture-kraft-512.webp');
 }
 
 .ink {
   display: inline-block;
-  color: currentColor;
-  line-height: 0;
+  max-width: 100%;
+  background-color: currentColor;
+  mask: center / contain no-repeat;
+  print-color-adjust: exact;
 }
-.ink svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+@media (forced-colors: active) {
+  .ink {
+    background-color: CanvasText;
+  }
 }

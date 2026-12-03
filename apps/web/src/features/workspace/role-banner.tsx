@@ -1,31 +1,14 @@
 import type { ReactNode } from 'react';
-import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { seasonKeyForMonth } from '../../components/ornament';
+import { BrandImage } from '../../components/brand-image';
 import {
   formatLunarToday,
   occasionCountdownText,
   timeOfDayGreeting,
   upcomingFlowerOccasion,
-  vnDateParts,
 } from '../../lib/lunar';
 import styles from './role-banner.module.css';
 
 export type WorkspaceBannerRole = 'artisan' | 'buyer' | 'board' | 'shipper';
-
-const FALLBACK_IMAGES: Record<WorkspaceBannerRole, string> = {
-  artisan: 'dawn-mist',
-  buyer: 'hands-kraft',
-  board: 'dusk-path',
-  shipper: 'night-market',
-};
-
-function resolveBannerImage(role: WorkspaceBannerRole, month: number): string {
-  const roleImage = `ws-${role}`;
-  if (hasBrandImage(roleImage)) return roleImage;
-  const seasonImage = `hero-season-${seasonKeyForMonth(month)}`;
-  if (hasBrandImage(seasonImage)) return seasonImage;
-  return FALLBACK_IMAGES[role];
-}
 
 /**
  * Đầu trang chủ theo vai trò (kế hoạch §6.1, TK-14): ảnh nền trang trí tải lười (`alt=""`),
@@ -47,15 +30,13 @@ export function RoleBanner({
   actions?: ReactNode;
 }) {
   const now = new Date();
-  const { month } = vnDateParts(now);
   const { solarLabel, lunarLabel } = formatLunarToday(now);
   const occasion = upcomingFlowerOccasion(now);
-  const banner = resolveBannerImage(role, month);
 
   return (
     <section className={styles.banner} data-theme="dark" aria-label={kicker}>
       <BrandImage
-        name={banner}
+        name={`ws-${role}`}
         alt=""
         sizes="(max-width: 767px) 100vw, 960px"
         className={styles.photo}
@@ -77,6 +58,7 @@ export function RoleBanner({
         </div>
       </div>
       {actions && <div className={styles.actions}>{actions}</div>}
+      <span className={styles.aiNote}>Ảnh minh họa AI</span>
     </section>
   );
 }

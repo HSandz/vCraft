@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addBaseTiles } from '../../components/base-tiles';
 import { Select, Switch } from '../../components/controls';
 import { markerGlyph } from '../../components/design';
 import {
@@ -126,6 +127,18 @@ export function MapPage() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [selectedSlug, selectedLandmarkId, params, setParams]);
 
+  const emptyNotice = !items.length && (
+    <Empty title={openOnly ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}>
+      {openOnly ? (
+        <Button tone="quiet" onClick={() => update('dang-mo', '')}>
+          Xem cả vườn đang đóng cửa
+        </Button>
+      ) : (
+        'Thử chọn tất cả loại hoa để tìm vườn khác.'
+      )}
+    </Empty>
+  );
+
   return (
     <div className={styles.pageShell}>
       <title>Bản đồ làng hoa · vBloom</title>
@@ -207,6 +220,7 @@ export function MapPage() {
                 Chạm ghim để xem chi tiết. Chuyển sang “Danh sách” để tìm theo tên vườn.
               </small>
             </div>
+            {emptyNotice && <div className={styles.mapEmpty}>{emptyNotice}</div>}
           </section>
 
           {/* Thanh chuyển Bản đồ / Danh sách trên điện thoại */}
@@ -291,17 +305,7 @@ export function MapPage() {
             )}
 
             <div className={styles.panelScroll}>
-              {!items.length && (
-                <Empty title={openOnly ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}>
-                  {openOnly ? (
-                    <Button tone="quiet" onClick={() => update('dang-mo', '')}>
-                      Xem cả vườn đang đóng cửa
-                    </Button>
-                  ) : (
-                    'Thử chọn tất cả loại hoa để tìm vườn khác.'
-                  )}
-                </Empty>
-              )}
+              {emptyNotice}
 
               <section ref={listRef} className={styles.list} aria-label="Danh sách nhà vườn">
                 {items.map((pin) => (
@@ -538,29 +542,8 @@ function MapCanvas({
     const onZoomEnd = () => setZoom(map.getZoom());
     map.on('zoomend', onZoomEnd);
 
-    const tiles = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-      {
-        subdomains: 'abcd',
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-        maxZoom: 20,
-        referrerPolicy: 'strict-origin-when-cross-origin',
-      },
-    );
-    const failedTiles = new Set<HTMLElement>();
-    tiles.on('tileerror', (event: L.TileErrorEvent) => {
-      failedTiles.add(event.tile);
-      setTileError(true);
-    });
-    const clearFailedTile = (event: L.TileEvent) => {
-      if (failedTiles.delete(event.tile)) setTileError(failedTiles.size > 0);
-    };
-    tiles.on('tileload', clearFailedTile);
-    tiles.on('tileunload', clearFailedTile);
-    tiles.on('load', () => setTileError(failedTiles.size > 0));
+    const tiles = addBaseTiles(map, setTileError);
     tilesRef.current = tiles;
-    tiles.addTo(map);
 
     const resize = new ResizeObserver(() => map.invalidateSize());
     resize.observe(container.current);

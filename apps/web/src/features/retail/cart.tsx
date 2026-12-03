@@ -30,6 +30,7 @@ export function CartPage() {
   const notice = useRef<HTMLParagraphElement>(null);
   return (
     <div className={styles.page}>
+      <title>Giỏ hàng · vBloom</title>
       <h1>Giỏ hàng</h1>
       <Stepper
         steps={RETAIL_CHECKOUT_STEPS}

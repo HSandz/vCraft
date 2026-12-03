@@ -6,6 +6,8 @@ import styles from './data-table.module.css';
 
 export interface Column<T> {
   key: string;
+  /** Mã và ngày giờ: không cho trình duyệt gãy dòng giữa chuỗi. */
+  nowrap?: boolean;
   header: string;
   cell: (row: T) => ReactNode;
   /** Số, tiền, ngày: căn phải với chữ số đều cột. */
@@ -14,6 +16,12 @@ export interface Column<T> {
   title?: boolean;
   /** Bỏ nhãn cột khi xếp thẻ (ví dụ cột trạng thái tự đọc được). */
   bare?: boolean;
+}
+
+/** Cột số đã không xuống dòng sẵn; `nowrap` dành cho mã và ngày giờ căn trái. */
+function columnClass<T>(column: Column<T>) {
+  if (column.numeric) return styles.numeric;
+  return column.nowrap ? styles.nowrap : undefined;
 }
 
 /**
@@ -66,12 +74,7 @@ export function DataTable<T>({
         <thead role="rowgroup">
           <tr role="row">
             {columns.map((column) => (
-              <th
-                key={column.key}
-                role="columnheader"
-                scope="col"
-                className={column.numeric ? styles.numeric : undefined}
-              >
+              <th key={column.key} role="columnheader" scope="col" className={columnClass(column)}>
                 {column.header}
               </th>
             ))}
@@ -110,7 +113,7 @@ export function DataTable<T>({
                       key={column.key}
                       role="cell"
                       data-label={column.bare ? undefined : column.header}
-                      className={column.numeric ? styles.numeric : undefined}
+                      className={columnClass(column)}
                     >
                       {column.cell(row)}
                     </td>

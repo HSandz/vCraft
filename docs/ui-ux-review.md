@@ -17,6 +17,8 @@
 
 The rest of this review is about the signed-in pages, plus a short list for public pages.
 
+**Current state (4 December 2026, Work 4):** every P0 and P1 finding below is marked fixed or partly fixed; `buyer-account` (P2) is still open. The verdict above describes the site as reviewed on 28 November and has not been re-graded. See [Work 4 verification](#work-4-verification) for what was re-checked and what remains.
+
 **Fix status** is recorded on each finding: a `Status` line under the system problems and a `Status` column in the page tables. “P1” to “P4” in a status means the redesign phase, not the severity.
 
 ---
@@ -222,6 +224,37 @@ The spec (§3, principle 6) bans meta strings joined with “·”, yet the work
 - `npm run check` passed cleanly: `eslint . --max-warnings 0`, Prettier check, TypeScript `tsc --noEmit` (`@vcraft/web` and `@vcraft/api`), `47` unit test files (`154` tests, including `lunar.test.ts` and `stage-board.test.ts`), `23` PostgreSQL integration test files (`174` tests), and production build.
 - Playwright `chromium` workspace tests (`workspaces.spec.ts`, `artisan-workspace.spec.ts`, `buyer-workspace.spec.ts`, `admin-workspace.spec.ts`) passed `17/17`, and `round10-1440`, `round10-390`, `phase2-1280`, `phase3-1280`, `phase4-1280` passed `28/28`.
 - `npm run ui:report` (all roles, no `--only`) captured `100` screens across `1440×900` and `390×844` with `0` console errors, `0` page errors, `0` failed HTTP requests, `0` broken images, and `0` horizontal overflow; inspected desktop and phone captures for farm overview and buyer overview.
+
+### Work 4 verification
+
+4 December 2026, branch `ui/identity-4-polish`. Test counts and performance numbers are in [development.md](development.md#ket-qua-viec-4).
+
+- `npm run ui:report` for all roles (100 screens, `1440×900` and `390×844`) had no console or page errors, failed requests, broken images or horizontal overflow. All captures were viewed.
+- axe-core (WCAG 2.x A/AA and best practice) on public pages and each role at both widths: no violations in the final run.
+- The demo script (plan §8) passed through the UI at both widths.
+
+Found and fixed in this pass:
+
+| Screen | Finding | Fix |
+| --- | --- | --- |
+| `pub-prices` (phone) | The table caption wrapped one word per line in card mode. | The caption is a block like the rest of the card layout. |
+| Workspace tables in card mode (`mod-categories`, `mod-reviews`) | The row menu button covered the first value. | The card title row is tall enough for the button. |
+| `farm-overview` | A batch card without a photo had a link with no accessible name. | The photo link duplicates the title link, so it is hidden from keyboard and screen readers. |
+| Lazy routes | If the page chunk failed to load, the content area stayed blank under a transparent header. | Route error screen with a solid header. |
+| Secondary maps | Without a CARTO key they would show “API KEY REQUIRED” tiles. | They fall back to OpenStreetMap tiles. |
+| `/ban-do` (phone) | No empty state under the map when no farm is open. | The empty notice also shows below the map. |
+
+Still open:
+
+- `/ban-do` needs a CARTO key (`VITE_CARTO_BASEMAP_KEY`); without it the base map shows a watermark. The **Bản đồ minh họa** button works without a key.
+- Suggested walking routes (plan §5.5) are not built: the data has no routes.
+- The plan §7 header images for `/nha-vuon`, `/hoa` and `/tin-tuc` are not used on those pages (`/hoa` shows the season band instead).
+- On desktop, a map pin opens both the popup and the drawer with the same facts.
+- `buyer-account` is still one long column (§2).
+- The message list in the phone chat view is short (about two messages high).
+- Seed data repeats some photos within a page (lot header and latest journal entry; farm-page lot cards and products).
+- Minor: moderator and coordinator breadcrumbs start at their queue name; “Duyệt hồ sơ” is not styled as the primary button.
+- The “people outside the team compare before and after screenshots” criterion has not been run.
 
 ## 4. Fixes already made during this review
 

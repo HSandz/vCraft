@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { BrandImage } from '../../components/brand-image';
 import { InkIllustration, PaperTexture, type InkName } from '../../components/ornament';
 import { Ticket } from '../../components/ticket';
 import {
@@ -179,13 +179,13 @@ export function TourExperiencePage() {
               media={exp.photos[0]}
               alt={exp.title}
               large
-              eager
-              ratio="16/9"
+              priority
               sizes="(max-width: 767px) 92vw, 1100px"
             />
           ) : (
             <BrandImage
-              name={hasBrandImage('page-experience') ? 'page-experience' : 'dusk-path'}
+              name="page-experience"
+              mobile="page-experience-tall"
               alt={`${exp.title} tại ${exp.farmName} (Ảnh minh họa AI)`}
             />
           )}

@@ -11,6 +11,7 @@ import { TOUR_TYPE_LABELS } from '../tourism/api';
 import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ProductQuickView } from './quick-view';
+import { ProductPhotoLink } from './product-photo-link';
 import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { classifySeasons } from './season';
@@ -31,54 +32,52 @@ import { keepUnits } from '../../lib/text';
 import type { Visit } from '../../lib/types';
 import { lotNameParts } from '../traceability/lot-name';
 import { useHeroHeader } from '../../lib/header-mode';
+import { HOME_MOMENTS, oncePerStage } from '../village/moments';
 import styles from './home.module.css';
 
 function currentVnMonth() {
   return new Date(Date.now() + 7 * 3600_000).getUTCMonth() + 1;
 }
 
-const DAY_TIMELINE: {
-  time: string;
-  title: string;
-  caption: string;
-  brandId: string;
-  fallbackBrandId?: string;
-}[] = [
+// Mỗi mốc khớp giờ và nội dung của ảnh `brand-day-*` (kế hoạch ảnh §7.4).
+const DAY_TIMELINE = [
   {
     time: '03:00',
     title: 'Chợ hoa đêm Tây Tựu',
     caption: 'Từ nửa đêm đến rạng sáng, trục đường hoa sáng đèn theo từng chuyến xe rời làng.',
-    brandId: 'day-03-market',
-    fallbackBrandId: 'night-market',
+    image: 'day-0300-market',
   },
   {
-    time: '06:00',
+    time: '05:30',
     title: 'Cắt hoa sương sớm',
     caption: 'Cắt cành khi sương còn đọng trên lá để giữ thân căng nước và bền cánh.',
-    brandId: 'day-06-harvest',
-    fallbackBrandId: 'dusk-path',
+    image: 'day-0530-harvest',
   },
   {
-    time: '10:00',
+    time: '08:00',
     title: 'Đóng bó giấy kraft',
     caption: 'Phân loại từng cỡ nụ, bọc giấy kraft thoáng ẩm và gắn tem lô tại sân vườn.',
-    brandId: 'day-10-bundle',
-    fallbackBrandId: 'hands-kraft',
+    image: 'day-0800-bundling',
   },
   {
-    time: '17:00',
-    title: 'Chăm luống trước hoàng hôn',
-    caption: 'Tỉa nụ phụ, kiểm tra độ ẩm đất và dựng cọc giữ dáng thân hoa thẳng.',
-    brandId: 'day-17-tending',
-    fallbackBrandId: 'lamp-buds',
+    time: '11:00',
+    title: 'Chăm luống trong nhà lưới',
+    caption: 'Phun sương giữ ẩm, tỉa nụ phụ và dựng dây đỡ cho thân hoa thẳng.',
+    image: 'day-1100-greenhouse',
   },
   {
-    time: '19:00',
+    time: '16:00',
+    title: 'Hoa rời làng',
+    caption: 'Bó hoa xếp lên xe, theo đường làng ra phố cho kịp chuyến giao.',
+    image: 'day-1600-delivery',
+  },
+  {
+    time: '18:30',
     title: 'Thắp đèn trên ruộng cúc',
     caption: 'Kéo dài thời gian chiếu sáng để điều tiết thời điểm phân hóa mầm hoa đón vụ Tết.',
-    brandId: 'day-19-lamps',
+    image: 'day-1830-lamps',
   },
-];
+] as const;
 
 const VILLAGE_HIGHLIGHTS = [
   {
@@ -99,21 +98,17 @@ const VILLAGE_HIGHLIGHTS = [
   },
 ];
 
-const EDITORIAL_MOMENT_NAMES = ['moment-1', 'moment-2', 'moment-3', 'moment-4', 'moment-5'];
-
 export function HomePage() {
   useHeroHeader();
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
   const season = seasonKeyForMonth(query.data?.seasonal.month ?? currentVnMonth());
-  const heroWide = `hero-season-${season}`;
-  const heroTall = `hero-season-${season}-tall`;
   return (
     <>
       <title>Hoa Tây Tựu · vBloom</title>
       <section className={styles.hero} data-theme="dark">
         <BrandImage
-          name={hasBrandImage(heroWide) ? heroWide : 'hero-lamps'}
-          mobile={hasBrandImage(heroTall) ? heroTall : 'hero-lamps-tall'}
+          name={`hero-season-${season}`}
+          mobile={`hero-season-${season}-tall`}
           priority
           alt="Những luống cúc dưới dãy đèn ở Tây Tựu (Ảnh minh họa AI)"
           className={styles.heroPhoto}
@@ -176,10 +171,16 @@ function HomeContent({ home }: { home: Home }) {
             <span className={styles.eyebrowDot} aria-hidden="true" />
             <strong>Hôm nay ở Tây Tựu</strong>
           </div>
-          <Link to="/ban-do?trang-thai=open" className={styles.todayItem}>
-            <span className={styles.todayValue}>{openFarms}</span>
-            <span>vườn đang mở cửa</span>
-          </Link>
+          {openFarms > 0 ? (
+            <Link to="/ban-do?trang-thai=open" className={styles.todayItem}>
+              <span className={styles.todayValue}>{openFarms}</span>
+              <span>vườn đang mở cửa</span>
+            </Link>
+          ) : (
+            <Link to="/ban-do" className={styles.todayItem}>
+              <span>Vườn đang ngoài giờ đón khách · xem giờ mở</span>
+            </Link>
+          )}
           <Link to="/hoa?thu-hoach=harvest-soon" className={styles.todayItem}>
             <span className={styles.todayValue}>{home.fieldStatus.harvestSoon}</span>
             <span>lứa sắp cắt trong 14 ngày</span>
@@ -196,8 +197,8 @@ function HomeContent({ home }: { home: Home }) {
         <div className={`${styles.wrap} ${styles.introGrid}`}>
           <div className={styles.introPhotoWrap}>
             <BrandImage
-              name={hasBrandImage('village-gate') ? 'village-gate' : 'dawn-mist'}
-              alt="Cổng làng hoa Tây Tựu buổi sáng sớm (Ảnh minh họa AI)"
+              name="village-lane"
+              alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm (Ảnh minh họa AI)"
               className={styles.archImage}
               sizes="(max-width: 767px) 100vw, 45vw"
             />
@@ -205,7 +206,7 @@ function HomeContent({ home }: { home: Home }) {
           </div>
           <div className={styles.introCopy}>
             <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
-            <h2>Một trăm năm giữ nghề trồng hoa bên bờ sông Nhuệ</h2>
+            <h2>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h2>
             <p className={styles.dropCap}>
               Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ thuật
               thắp đèn giữ nụ, chăm lứa hoa theo từng kỳ thời tiết và họp phiên chợ đêm trước khi
@@ -259,8 +260,8 @@ function HomeContent({ home }: { home: Home }) {
         {featured ? (
           <div className={styles.flowerLayout}>
             <article className={styles.featured}>
-              <Link
-                to={`/hoa/${featured.slug}`}
+              <ProductPhotoLink
+                slug={featured.slug}
                 aria-label={`Xem ${featured.name}`}
                 className={styles.featuredPhoto}
                 style={
@@ -274,19 +275,19 @@ function HomeContent({ home }: { home: Home }) {
                   alt={featured.name}
                   sizes="(max-width: 767px) 100vw, 50vw"
                 />
-              </Link>
+              </ProductPhotoLink>
               <FlowerInfo product={featured} onQuickView={setQuickViewSlug} />
             </article>
             <div className={styles.smallFlowers}>
               {flowers.slice(0, 4).map((p) => (
                 <article key={p.id}>
-                  <Link
-                    to={`/hoa/${p.slug}`}
+                  <ProductPhotoLink
+                    slug={p.slug}
                     aria-label={`Xem ${p.name}`}
                     className={styles.smallPhoto}
                   >
                     <Photo media={p.cover} alt={p.name} sizes="(max-width: 767px) 55vw, 40vw" />
-                  </Link>
+                  </ProductPhotoLink>
                   <FlowerInfo product={p} onQuickView={setQuickViewSlug} />
                 </article>
               ))}
@@ -307,41 +308,28 @@ function HomeContent({ home }: { home: Home }) {
               <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
               <h2>Một ngày ở Tây Tựu</h2>
               <p>
-                Năm khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn đêm ngoài ruộng.
+                Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài ruộng.
               </p>
             </div>
             <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
           </div>
           <Carousel label="Một ngày ở Tây Tựu" layout="peek">
-            {DAY_TIMELINE.map((stop, idx) => {
-              const imgName = hasBrandImage(stop.brandId)
-                ? stop.brandId
-                : stop.fallbackBrandId && hasBrandImage(stop.fallbackBrandId)
-                  ? stop.fallbackBrandId
-                  : null;
-              const fallbackBatchPhoto = !imgName
-                ? home.batches[idx % Math.max(1, home.batches.length)]?.cover
-                : null;
-              return (
-                <article key={stop.time} className={styles.dayCard}>
-                  <div className={styles.dayPhoto}>
-                    {imgName ? (
-                      <BrandImage
-                        name={imgName}
-                        alt={`${stop.title} (Ảnh minh họa AI)`}
-                        sizes="(max-width: 767px) 84vw, 34vw"
-                      />
-                    ) : (
-                      <Photo media={fallbackBatchPhoto} alt={stop.title} />
-                    )}
-                    <span className={styles.dayTime}>{stop.time}</span>
-                  </div>
-                  <h3>{stop.title}</h3>
-                  <p>{stop.caption}</p>
-                  {imgName && <span className={styles.aiCaptionDark}>Ảnh minh họa AI</span>}
-                </article>
-              );
-            })}
+            {DAY_TIMELINE.map((stop) => (
+              <article key={stop.time} className={styles.dayCard}>
+                <div className={styles.dayPhoto}>
+                  <BrandImage
+                    name={stop.image}
+                    mobile={`${stop.image}-tall`}
+                    alt={`${stop.title} (Ảnh minh họa AI)`}
+                    sizes="(max-width: 767px) 84vw, 34vw"
+                  />
+                  <span className={styles.dayTime}>{stop.time}</span>
+                </div>
+                <h3>{stop.title}</h3>
+                <p>{stop.caption}</p>
+                <span className={styles.aiCaptionDark}>Ảnh minh họa AI</span>
+              </article>
+            ))}
           </Carousel>
         </div>
       </section>
@@ -384,8 +372,14 @@ function HomeContent({ home }: { home: Home }) {
             <FlowerRule align="start" eyebrow="ghé thăm tận vườn" />
             <h2>Đường vào từng ruộng hoa</h2>
             <p>
-              Hiện có <strong>{openFarms} vườn đang mở cửa</strong> trên bản đồ Tây Tựu. Kiểm tra
-              trạng thái đón khách, hướng dẫn đường đi và lịch trải nghiệm trước khi ghé thăm.
+              {openFarms > 0 ? (
+                <>
+                  Hiện có <strong>{openFarms} vườn đang mở cửa</strong> trên bản đồ Tây Tựu.
+                </>
+              ) : (
+                'Lúc này các vườn đang ngoài giờ đón khách.'
+              )}{' '}
+              Kiểm tra giờ mở, đường đi và lịch trải nghiệm trước khi ghé thăm.
             </p>
             <div className={styles.miniMapActions}>
               <ActionLink to="/ban-do">Mở bản đồ làng hoa</ActionLink>
@@ -401,14 +395,14 @@ function HomeContent({ home }: { home: Home }) {
               <InkIllustration name="map-greenhouse-cluster" size={92} />
             </div>
             <span className={styles.miniMapBadge}>
-              {openFarms} vườn đang đón khách · Mở bản đồ tương tác →
+              {openFarms > 0 ? `${openFarms} vườn đang đón khách · ` : ''}Mở bản đồ tương tác →
             </span>
           </Link>
         </div>
       </PaperTexture>
 
       {/* 10. Khoảnh khắc (masonry nhật ký & ảnh thật) */}
-      <MomentsSection moments={home.moments ?? []} />
+      <MomentsSection moments={oncePerStage(home.moments ?? [])} />
 
       {/* 11. Khách nói gì (đánh giá đã xác thực) */}
       <ReviewsSection reviews={home.reviews ?? []} />
@@ -684,15 +678,12 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
 }
 
 function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) {
-  const brandMoments = EDITORIAL_MOMENT_NAMES.filter((name) => hasBrandImage(name));
-  if (!moments.length && !brandMoments.length) return null;
-
   return (
     <section className={`${styles.wrap} ${styles.section} reveal`}>
       <div className={styles.sectionHeading}>
         <div>
           <h2>Khoảnh khắc ngoài luống</h2>
-          <p>Ảnh chụp thực tế từ nhật ký chăm hoa các hộ trồng hoa Tây Tựu.</p>
+          <p>Ảnh từ nhật ký lô của các nhà vườn, xen vài khung minh họa nhịp làng.</p>
         </div>
         <Link to="/tra-cuu">Xem nhật ký lô</Link>
       </div>
@@ -711,17 +702,17 @@ function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) 
             </figcaption>
           </figure>
         ))}
-        {brandMoments.map((name, idx) => (
-          <figure key={name} className={styles.momentCard}>
+        {HOME_MOMENTS.map((moment) => (
+          <figure key={moment.id} className={styles.momentCard}>
             <div className={styles.momentPhoto}>
               <BrandImage
-                name={name}
-                alt={`Khoảnh khắc làng hoa Tây Tựu ${idx + 1} (Ảnh minh họa AI)`}
+                name={moment.id}
+                alt={`${moment.caption} (Ảnh minh họa AI)`}
                 sizes="(max-width: 767px) 46vw, 30vw"
               />
             </div>
             <figcaption>
-              <em>Nhịp chăm hoa Tây Tựu</em>
+              <em>{moment.caption}</em>
               <span>Ảnh minh họa AI</span>
             </figcaption>
           </figure>
@@ -738,7 +729,7 @@ function ReviewsSection({ reviews }: { reviews: NonNullable<Home['reviews']> }) 
       <div className={styles.sectionHeading}>
         <div>
           <h2>Khách nói gì</h2>
-          <p>Phản hồi thật từ người mua và khách hàng đã hoàn tất đơn hoa tại Tây Tựu.</p>
+          <p>Đánh giá từ khách đã hoàn tất đơn hoa tại các vườn Tây Tựu.</p>
         </div>
       </div>
       <div className={styles.reviewGrid}>

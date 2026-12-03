@@ -251,9 +251,9 @@ const recentColumns: Column<RecentOrder>[] = [
 
 function RecentOrders({ orders }: { orders: RecentOrder[] }) {
   return (
-    <section className={workspaceStyles.panel} aria-labelledby="buyer-recent">
+    <section className={workspaceStyles.panel}>
       <div className={workspaceStyles.panelHead}>
-        <h2 id="buyer-recent">Đơn gần đây</h2>
+        <h2>Đơn gần đây</h2>
         {orders.length > 0 && (
           <p>
             <ActionLink to="/don-mua" tone="quiet">

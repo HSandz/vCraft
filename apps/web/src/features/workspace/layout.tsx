@@ -11,7 +11,6 @@ import { apiFetch } from '../../lib/api';
 import { useMinWidth } from '../../lib/media-query';
 import { roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
 import { inboxRoles, useInbox } from '../messaging/api';
-import { useNotifications } from '../notifications/api';
 import { CommandSearch } from './command-search';
 import { currentLink, roleLinkGroups, workspaceBreadcrumbs } from './navigation';
 import { artisanWorkQueryOptions, useWorkspaceNavBadges } from './work-items';
@@ -133,10 +132,8 @@ export function Workspace({
 function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
   const { pathname } = useLocation();
   const crumbs = workspaceBreadcrumbs(user, pathname, title);
-  const notif = useNotifications(user.id);
   const inboxUnread = useInbox(user);
   const showInbox = user.status === 'active' && inboxRoles.some((role) => role === user.role);
-  const unreadNotif = notif.data?.unread ?? 0;
 
   return (
     <div className={styles.topbar}>
@@ -163,18 +160,6 @@ function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
       </nav>
       <div className={styles.topbarActions}>
         <CommandSearch user={user} />
-        <Link
-          to="/thong-bao"
-          className={styles.topbarIconLink}
-          aria-label={unreadNotif > 0 ? `Thông báo (${unreadNotif} chưa đọc)` : 'Thông báo'}
-        >
-          <Icon name="bell" />
-          {unreadNotif > 0 && (
-            <span className={styles.topbarCount} aria-hidden="true">
-              {unreadNotif > 99 ? '99+' : unreadNotif}
-            </span>
-          )}
-        </Link>
         {showInbox && (
           <Link
             to="/hop-thu"

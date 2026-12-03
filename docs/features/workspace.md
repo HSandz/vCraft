@@ -99,3 +99,12 @@ Khách có thêm **Tổng quan mua hàng** và **Đơn mua lẻ**. Thành viên 
   - Khách mua trên `/khach-hang` hiển thị `RoleBanner`, tiến trình đơn sỉ `Stepper` theo máy trạng thái, và thẻ vé `<Ticket>` kèm ảnh vườn từ `latestWholesale` và `upcomingTours[].photo` của `GET /api/my/buyer-dashboard`.
   - Ban quản lý có `BqlRoleHeader` phân tách ngữ cảnh theo từng nhóm vai trò (`moderator`, `coordinator`, `finance_admin`, `super_admin`) trên `/quan-tri` và các hàng đợi chuyên trách, kèm bản đồ làng hoa tải lười `BqlVillageMap` và cơ chế giữ nguyên chuyển hướng theo vai trò / nút `Thử lại` khi lỗi từng phần.
 - **Sửa lỗi sticky header của `DataTable` ([data-table.module.css](../../apps/web/src/features/workspace/data-table.module.css), [data-table.tsx](../../apps/web/src/features/workspace/data-table.tsx)):** Bỏ `overflow-x: auto` trên `.wrapper` (vì thẻ bảng tự chuyển sang bố cục thẻ dọc dưới `640 px` qua container query) để `thead th` không dính bên trong khung cuộn và che thao tác nhấp hàng đầu tiên.
+
+## Hoàn thiện khung làm việc (Việc 4, 04/12/2026)
+
+- Trong khu làm việc, header hiển thị tên khu vực thay cho menu công khai; thanh trên của khu làm việc không còn nút chuông lặp với header.
+- Trên điện thoại, dải dữ liệu demo gói trong một dòng (cắt bằng dấu …).
+- [DataTable](../../apps/web/src/features/workspace/data-table.tsx) nhận `nowrap` cho cột mã, ngày giờ để mã đơn và ngày không gãy dòng.
+- Trợ năng: bước chưa tới trong thanh tiến trình đạt tương phản; vùng bảng cuộn ngang ở trang thống kê focus được; trang giỏ và thanh toán có tiêu đề tab riêng.
+- Ở dạng thẻ (vùng chứa hẹp), ô tiêu đề của `DataTable` đủ cao để nút “…” không đè lên dòng dữ liệu đầu.
+- Thẻ “Lô hoa đang theo dõi” ở tổng quan nhà vườn: liên kết trên ảnh trùng đích với tên lô nên được ẩn khỏi bàn phím và trình đọc màn hình; trước đó lô chưa có ảnh tạo ra một liên kết không tên.

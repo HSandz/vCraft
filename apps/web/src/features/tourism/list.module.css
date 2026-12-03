@@ -216,3 +216,6 @@
     padding-block: 96px 32px;
   }
 }
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}

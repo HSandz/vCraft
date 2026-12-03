@@ -69,7 +69,7 @@ export function IllustratedMap({
           <InkIllustration name="map-cartouche" size={44} />
           <div>
             <strong>Bản đồ minh họa Tây Tựu</strong>
-            <span>Phác họa mực theo vị trí thực tế (TK-11)</span>
+            <span>Phác họa nét mực theo vị trí nhà vườn</span>
           </div>
         </div>
         <InkIllustration name="map-compass" size={56} className={styles.compass} />

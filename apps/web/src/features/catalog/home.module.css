@@ -147,7 +147,7 @@
 .scrollCue svg {
   width: 24px;
   height: 24px;
-  animation: cue 1.8s ease-in-out infinite;
+  animation: cue 1.8s ease-in-out 2;
 }
 
 @keyframes cue {
@@ -572,6 +572,13 @@
   background: var(--dusk-2);
 }
 
+/* Điện thoại dùng bản ảnh dọc `brand-day-*-tall`. */
+@media (max-width: 767px) {
+  .dayPhoto {
+    aspect-ratio: 4 / 5;
+  }
+}
+
 .dayPhoto img {
   width: 100%;
   height: 100%;
@@ -870,9 +877,8 @@
   color: var(--night);
 }
 
-.miniMapSketch svg {
+.miniMapSketch > span {
   max-width: 28%;
-  height: auto;
 }
 
 .miniMapBadge {

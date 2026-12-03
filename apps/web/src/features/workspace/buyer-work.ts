@@ -1,5 +1,5 @@
 import type { Media } from '../../lib/types';
-import { date, dateTime } from '../../lib/format';
+import { date, dateTime, vnd } from '../../lib/format';
 import type { OverviewTile } from './work-items';
 
 interface Entry {
@@ -121,8 +121,6 @@ export function buildBuyerTodo(data: BuyerDashboardData): BuyerTodo[] {
   return items.sort((a, b) => at(a) - at(b) || a.key.localeCompare(b.key));
 }
 
-const vndText = (amount: string) => `${BigInt(amount).toLocaleString('vi-VN')} ₫`;
-
 /** Bốn thẻ tổng quan; thẻ trỏ tới một nhóm đang ẩn thì không mang liên kết. */
 export function buildBuyerDashboardTiles(data: BuyerDashboardData): OverviewTile[] {
   const { counts } = data;
@@ -144,8 +142,8 @@ export function buildBuyerDashboardTiles(data: BuyerDashboardData): OverviewTile
     {
       label: 'Chi tiêu tháng này',
       count: null,
-      value: vndText(data.spendMonthVnd),
-      hint: `Tổng đã chi ${vndText(data.spendVnd)}`,
+      value: vnd(data.spendMonthVnd),
+      hint: `Tổng đã chi ${vnd(data.spendVnd)}`,
       icon: 'wallet',
     },
   ];
