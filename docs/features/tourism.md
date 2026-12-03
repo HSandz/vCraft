@@ -43,6 +43,9 @@
 - `POST /api/tour-slots/:slotId/bookings` (`buyer`, `@Idempotent(true)`): giữ chỗ có khóa bi quan và thanh toán.
 - `GET /api/tour-bookings`, `GET /api/tour-bookings/:code`, `POST /api/tour-bookings/:code/cancel` (`buyer`, `@Idempotent(true)`): xem ví vé, thẻ QR và hủy miễn phí trước hạn.
 - `POST /api/tour-bookings/:code/check-in` (`artisan`, `artisan_staff`, `@Idempotent(true)`): soát vé cổng vườn.
+- Tác vụ nền xử lý mỗi vé trong một giao dịch riêng; vé không quyết toán được (ví dụ lệch sổ ký quỹ) được báo vào bộ đếm lỗi tác vụ và không chặn các vé sau ([tourism.sweep.spec.ts](../../apps/api/src/modules/tourism/tourism.sweep.spec.ts)).
+
+**Còn cần quyết định (phát hiện khi rà soát 04/12/2026, chưa đổi):** check-in chưa giới hạn theo ngày giờ suất (check-in sớm làm khách mất quyền hủy miễn phí); trang chi tiết và đặt vé chưa yêu cầu vườn `publicReady` như danh sách công khai.
 
 ## Dữ liệu và ràng buộc
 

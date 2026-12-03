@@ -873,6 +873,15 @@ export class TourismService {
 
   async sweep() {
     const now = this.clock.now();
+    // Mỗi vé một giao dịch; vé lỗi được ghi lại, các vé còn lại vẫn được xử lý.
+    const failures: unknown[] = [];
+    const settle = async (task: (manager: EntityManager) => Promise<void>) => {
+      try {
+        await this.database.transaction(task);
+      } catch (error) {
+        failures.push(error);
+      }
+    };
     const unpaid = await this.database.query<{ id: string; slotId: string }[]>(
       `SELECT id, "slotId" FROM tour_bookings
        WHERE status = 'pending_payment' AND "paymentExpiresAt" <= $1
@@ -880,7 +889,7 @@ export class TourismService {
       [now],
     );
     for (const item of unpaid) {
-      await this.database.transaction(async (manager) => {
+      await settle(async (manager) => {
         await manager.query('SELECT id FROM tour_slots WHERE id = $1 FOR UPDATE', [item.slotId]);
         const [booking] = await manager.query<TourBookingRow[]>(
           'SELECT * FROM tour_bookings WHERE id = $1 FOR UPDATE',
@@ -915,7 +924,7 @@ export class TourismService {
     );
     for (const candidate of candidates) {
       if (!hasSlotEnded(candidate.visitDate, candidate.endTime, now)) continue;
-      await this.database.transaction(async (manager) => {
+      await settle(async (manager) => {
         await manager.query('SELECT id FROM tour_slots WHERE id = $1 FOR UPDATE', [
           candidate.slotId,
         ]);
@@ -930,6 +939,9 @@ export class TourismService {
           await this.settlement.settleNoShow(manager, booking);
         }
       });
+    }
+    if (failures.length) {
+      throw new AggregateError(failures, `Không xử lý được ${failures.length} vé tham quan.`);
     }
   }
 }

@@ -18,7 +18,15 @@ export function createRequestContextMiddleware(
     res.on('finish', () => {
       const durationSec = Number(process.hrtime.bigint() - startNs) / 1e9;
       const path = normalizeRoutePath(req.originalUrl || req.url || '/');
-      observability.recordHttp(req.method, path, res.statusCode, durationSec);
+      // Nhãn số đo theo mẫu route đã khớp; đường dẫn tùy ý của khách không được sinh thêm chuỗi mới.
+      const route = (req.route as { path?: unknown } | undefined)?.path;
+      observability.recordHttp(
+        req.method,
+        // Route bắt-tất (`*path`) nhận mọi đường dẫn lạ nên cũng tính là `other`.
+        typeof route === 'string' && !route.includes('*') ? route : 'other',
+        res.statusCode,
+        durationSec,
+      );
       if (config.nodeEnv !== 'test') {
         const entry = {
           ts: new Date().toISOString(),

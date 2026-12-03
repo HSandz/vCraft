@@ -400,6 +400,14 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     expect(metricsRes.body).toContain('vbloom_escrow_balance_mismatch 0');
     expect(metricsRes.body).toContain('vbloom_http_requests_total');
 
+    // Đường dẫn tùy ý không được sinh nhãn số đo mới (bộ nhớ API không tăng theo URL của khách).
+    const anonymous = new Client(ctx.url);
+    for (const path of ['/api/khong-co-mot', '/api/khong-co-hai'])
+      expect((await anonymous.get(path)).status).toBe(404);
+    const afterUnknown = (await admin.get('/api/metrics')).body;
+    expect(afterUnknown).not.toContain('khong-co');
+    expect(afterUnknown).toContain('route="other"');
+
     // Privacy export + anonymize blocked on active buyer obligations, allowed on clean buyer
     const privacyExport = await buyer.client.get('/api/auth/me/privacy-export');
     expect(privacyExport.status).toBe(200);

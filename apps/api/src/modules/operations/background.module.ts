@@ -31,6 +31,7 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(BackgroundJobs.name);
   private timer?: ReturnType<typeof setInterval>;
   private active?: Promise<void>;
+  private delivering?: Promise<void>;
   private lastMaintenance: number | null = null;
 
   constructor(
@@ -60,24 +61,38 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
 
   onApplicationBootstrap(): void {
     if (!this.autostart) return;
+    // Gửi thông báo chạy riêng: SMTP hay webhook chậm không được hoãn các tác vụ hết hạn.
     this.timer = setInterval(() => {
-      this.active ??= this.runOnce()
+      this.active ??= this.sweep()
         .catch((error: unknown) => {
           this.logger.error('Tác vụ nền thất bại.', error);
         })
         .finally(() => {
           this.active = undefined;
         });
+      this.delivering ??= this.deliver().finally(() => {
+        this.delivering = undefined;
+      });
     }, 5_000);
     this.timer.unref();
   }
 
   async onModuleDestroy(): Promise<void> {
     clearInterval(this.timer);
-    await this.active;
+    await Promise.all([this.active, this.delivering]);
   }
 
-  async runOnce({ maintenance = false } = {}): Promise<void> {
+  async runOnce(options: { maintenance?: boolean } = {}): Promise<void> {
+    await this.sweep(options);
+    await this.deliver();
+  }
+
+  /** `processDue` tự giữ việc bằng `SKIP LOCKED` và lease nên không cần khóa tư vấn. */
+  private deliver(): Promise<void> {
+    return this.trackJob('outbox', () => this.outbox.processDue());
+  }
+
+  private async sweep({ maintenance = false } = {}): Promise<void> {
     const runner = this.database.createQueryRunner();
     await runner.connect();
     try {
@@ -93,7 +108,6 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
         await this.trackJob('retail', () => this.retail.sweep());
         await this.trackJob('retail_disputes', () => this.retailDisputes.sweep());
         await this.trackJob('tourism', () => this.tourism.sweep());
-        await this.trackJob('outbox', () => this.outbox.processDue());
         const now = this.clock.now();
         if (
           maintenance ||
