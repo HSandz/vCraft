@@ -197,7 +197,13 @@ export function DisputesList() {
             emptyIcon="flag"
             emptyText="Khiếu nại được tạo từ phần hàng cần kiểm nhận trong chi tiết đơn."
             columns={[
-              { key: 'code', header: 'Mã đơn', title: true, cell: (item) => item.orderCode },
+              {
+                key: 'code',
+                header: 'Mã đơn',
+                title: true,
+                nowrap: true,
+                cell: (item) => item.orderCode,
+              },
               { key: 'farm', header: 'Nhà vườn', cell: (item) => item.farmName },
               { key: 'reason', header: 'Vấn đề', cell: (item) => reasons[item.reason] },
               { key: 'state', header: 'Trạng thái', cell: (item) => states[item.status] },

@@ -1,21 +1,23 @@
 import { useCart } from './features/retail/api';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Outlet,
   createBrowserRouter,
   useLocation,
+  useMatches,
   useNavigate,
   useNavigation,
   useRouteError,
+  type RouteObject,
 } from 'react-router';
 import { apiFetch } from './lib/api';
 import { ConfirmDialog, ErrorState, Loading, NotFound, Notice } from './components/ui';
 import { useSession, sessionKey } from './features/auth/api';
 import styles from './app.module.css';
-import { SiteHeader, SiteFooter, usesWorkspaceHeader } from './components/chrome';
+import { SiteHeader, SiteFooter } from './components/chrome';
 import { useInbox } from './features/messaging/api';
-import { useHeroHeaderState } from './lib/header-mode';
+import { useHeroHeader, useHeroHeaderState } from './lib/header-mode';
 
 const AUTH_ROUTES = new Set([
   '/dang-nhap',
@@ -51,7 +53,8 @@ function Layout() {
       setLogoutOpen(false);
     },
   });
-  useEffect(() => {
+  // Layout effect để View Transitions chụp khung hình mới đúng vị trí đầu trang.
+  useLayoutEffect(() => {
     if (location.hash) {
       const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
       if (target) {
@@ -76,7 +79,10 @@ function Layout() {
     document.documentElement.dataset.header = scrolled ? 'compact' : 'top';
   }, [scrolled]);
   // Trang chủ luôn có ảnh mở đầu nên biết ngay từ lần vẽ đầu, tránh nháy nền đặc rồi mới trong suốt.
-  const heroPage = useHeroHeaderState() || location.pathname === '/';
+  const matches = useMatches();
+  const heroPage = useHeroHeaderState(
+    matches.some((match) => (match.handle as { hero?: boolean } | undefined)?.hero),
+  );
   const isAuthRoute = AUTH_ROUTES.has(location.pathname);
   const isWorkspaceRoute =
     /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan)(?:\/|$)/.test(
@@ -103,7 +109,7 @@ function Layout() {
         authAction={authAction}
         authOnly={isAuthRoute}
         hideCart={isAuthRoute}
-        workspace={isWorkspaceRoute && usesWorkspaceHeader(user)}
+        workspace={isWorkspaceRoute && Boolean(user)}
       />
       <main
         id="main-content"
@@ -141,6 +147,8 @@ function Layout() {
 }
 function RouteError() {
   const error = useRouteError();
+  // Trang lỗi không có ảnh mở đầu: header phải đặc dù route khai `handle.hero`.
+  useHeroHeader(false);
   return (
     <ErrorState
       error={error instanceof Error ? error : new Error('Không mở được trang.')}
@@ -148,12 +156,27 @@ function RouteError() {
     />
   );
 }
+/**
+ * Tải mã trang thất bại (mất mạng, bản triển khai mới đổi tên chunk) thì react-router để vùng nội dung
+ * trống, không gọi `errorElement`; thay bằng màn lỗi có nút tải lại.
+ */
+function withErrorScreen(route: RouteObject): RouteObject {
+  const load = route.lazy;
+  return {
+    ...route,
+    errorElement: <RouteError />,
+    ...(typeof load === 'function' && {
+      lazy: () => load().catch(() => ({ Component: RouteError })),
+    }),
+  } as RouteObject;
+}
 export const router = createBrowserRouter([
   {
     Component: Layout,
     children: [
       {
         index: true,
+        handle: { hero: true },
         lazy: async () => ({ Component: (await import('./features/catalog/home-page')).HomePage }),
       },
       {
@@ -170,6 +193,7 @@ export const router = createBrowserRouter([
       },
       {
         path: 'nha-vuon/:slug',
+        handle: { hero: true },
         lazy: async () => ({ Component: (await import('./features/artisans/pages')).ArtisanPage }),
       },
       {
@@ -178,18 +202,21 @@ export const router = createBrowserRouter([
       },
       {
         path: 'lang-hoa',
+        handle: { hero: true },
         lazy: async () => ({
           Component: (await import('./features/village/village-page')).VillagePage,
         }),
       },
       {
         path: 'trai-nghiem',
+        handle: { hero: true },
         lazy: async () => ({
           Component: (await import('./features/tourism/list-page')).TourListPage,
         }),
       },
       {
         path: 'lo/:code',
+        handle: { hero: true },
         lazy: async () => ({
           Component: (await import('./features/traceability/pages')).TracePage,
         }),
@@ -504,6 +531,6 @@ export const router = createBrowserRouter([
         }),
       },
       { path: '*', Component: NotFound },
-    ].map((route) => ({ ...route, errorElement: <RouteError /> })),
+    ].map(withErrorScreen),
   },
 ]);

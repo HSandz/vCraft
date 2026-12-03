@@ -126,7 +126,25 @@
   align-items: center;
   gap: 8px 12px;
 }
+/* Điện thoại: dải mỏng một dòng, chỉ giữ nhãn và ý chính. */
+@media (max-width: 599px) {
+  .demoStripInner {
+    flex-wrap: nowrap;
+  }
+  .demoStrip {
+    margin-bottom: 12px;
+    padding-block: 4px;
+  }
+  .demoStripInner > span:not(.demoBadge) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
 .demoBadge {
+  flex: none;
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
@@ -452,6 +470,18 @@
   overflow: hidden;
   border: 1px solid var(--line);
   background: var(--mist);
+}
+.farmCardThumb {
+  position: relative;
+}
+.farmCardThumb small {
+  position: absolute;
+  inset: auto 6px 4px auto;
+  padding: 1px 6px;
+  border-radius: var(--radius-control);
+  background: var(--backdrop-strong);
+  color: var(--paper);
+  font-size: 11px;
 }
 .farmCardThumb img {
   width: 100%;

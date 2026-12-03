@@ -1,4 +1,14 @@
 export const money = (value: number) => new Intl.NumberFormat('vi-VN').format(value) + '\u00a0đ';
+/** Số một chữ số thập phân theo cách viết tiếng Việt: 4,5. */
+export const decimal = (value: number) =>
+  value.toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+/** Thời gian phản hồi: dưới một phút không ghi “0 phút”. */
+export const responseTime = (minutes: number) =>
+  minutes < 1
+    ? 'dưới 1 phút'
+    : minutes < 60
+      ? `${Math.round(minutes)} phút`
+      : `${Math.round(minutes / 60)} giờ`;
 export const unitName: Record<string, string> = {
   canh: 'cành',
   cay: 'cây',
@@ -74,3 +84,5 @@ export const isMoneyShape = (raw: string) =>
 export function safeReturn(value: string | null) {
   return value?.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : '/';
 }
+/** Số đồng kèm ₫, khoảng trắng không ngắt để ký hiệu không rơi xuống dòng riêng. */
+export const vnd = (amount: string) => `${BigInt(amount).toLocaleString('vi-VN')}\u00a0₫`;

@@ -62,3 +62,7 @@
 
 - Backend [tourism.service.ts](../../apps/api/src/modules/tourism/tourism.service.ts) trả thêm trường chỉ đọc `photo` trên `listMineBookings` (`GET /api/tour-bookings`) và `detail` (`GET /api/tour-bookings/:code`), kiểm chứng trong [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs).
 - Frontend [tourism/pages.tsx](../../apps/web/src/features/tourism/pages.tsx) dùng thẻ `<Ticket>` kèm ảnh vườn cho `BookingsList` và `BookingDetail` trong ví vé `/ve-tham-quan*`; trang công khai `TourExperiencePage` giữ nguyên không chỉnh sửa.
+
+## Trợ năng danh sách trải nghiệm (Việc 4, 04/12/2026)
+
+`/trai-nghiem` có tiêu đề ẩn “Danh sách trải nghiệm” để thứ bậc tiêu đề liền mạch cho trình đọc màn hình; ảnh minh họa được ghi nhãn. Không đổi API hay quy tắc đặt chỗ.

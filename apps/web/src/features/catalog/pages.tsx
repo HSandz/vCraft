@@ -6,6 +6,7 @@ import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag } from '../../components/design';
+import { useArrivalFocus, useHeroTransition } from '../../components/card-transition';
 import { PaperTexture, Seal, seasonKeyForMonth, seasonLabel } from '../../components/ornament';
 import { ProductQuickView } from './quick-view';
 import {
@@ -17,8 +18,8 @@ import {
   Photo,
   VisitBadge,
 } from '../../components/ui';
-import { money, unitName } from '../../lib/format';
-import { getCategories, getProducts, getProduct, type ProductDetail } from './api';
+import { money, unitName, decimal } from '../../lib/format';
+import { getCategories, getProducts, productQuery, type ProductDetail } from './api';
 import { useSession } from '../auth/api';
 import { formatProductSeason } from './season';
 import { vnToday } from '../traceability/lot-phase';
@@ -35,12 +36,13 @@ export function CatalogPage() {
   });
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const stills =
-    categories.data?.filter((category) => hasBrandImage(`${category.slug}-still`)) ?? [];
+    categories.data?.flatMap((category) => {
+      const still = `${category.slug}-still`;
+      return hasBrandImage(still) ? [{ ...category, still }] : [];
+    }) ?? [];
   const month = Number(params.get('thang')) || Number(vnToday().slice(5, 7));
   const season = seasonKeyForMonth(month);
-  const seasonHeroId = hasBrandImage(`hero-season-${season}`)
-    ? `hero-season-${season}`
-    : 'dawn-mist';
+  const seasonHeroId = `hero-season-${season}` as const;
   const filtered = [
     'tim',
     'phan-loai',
@@ -62,10 +64,13 @@ export function CatalogPage() {
           name={seasonHeroId}
           alt={`Mùa hoa ${seasonLabel(season)} ở Tây Tựu (Ảnh minh họa AI)`}
           className={styles.bannerBg}
+          sizes="(max-width: 767px) 50vw, 1392px"
+          priority
         />
         <PageIntro title="Những sắc hoa Tây Tựu">
           Sắc {seasonLabel(season).toLocaleLowerCase('vi')} · Xem hoa đang mùa và nhật ký từng lứa.
         </PageIntro>
+        <span className={styles.bannerNote}>Ảnh minh họa AI</span>
       </div>
       <CatalogFilters />
       {query.isPending ? (
@@ -95,10 +100,14 @@ export function CatalogPage() {
                     {strip && (
                       <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
                         <BrandImage
-                          name={`${strip.slug}-still`}
-                          alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')}`}
+                          name={strip.still}
+                          alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')} (Ảnh minh họa AI)`}
+                          sizes="(max-width: 767px) 100vw, 1392px"
                         />
-                        <span>{strip.name}</span>
+                        <span>
+                          {strip.name}
+                          <small>Ảnh minh họa AI</small>
+                        </span>
                       </Link>
                     )}
                   </Fragment>
@@ -125,16 +134,15 @@ export function CatalogPage() {
 }
 export function ProductPage() {
   const { slug = '' } = useParams();
-  const query = useQuery({
-    queryKey: ['product', slug],
-    queryFn: ({ signal }) => getProduct(slug, signal),
-  });
+  const query = useQuery(productQuery(slug));
   if (query.isPending) return <Loading label="Đang mở sản phẩm hoa…" />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   return <ProductContent key={query.data.id} product={query.data} />;
 }
 function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
+  const heroStyle = useHeroTransition(`/hoa/${p.slug}`, 'product-hero');
+  const headingRef = useArrivalFocus<HTMLHeadingElement>();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     () => (p.variants?.find((v) => retailPriceOf(p, v) !== null) ?? p.variants?.[0])?.id ?? null,
   );
@@ -189,7 +197,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
       </nav>
       <section className={styles.detail}>
         <div>
-          <div className={styles.mainPhoto}>
+          <div className={styles.mainPhoto} style={heroStyle}>
             <Photo
               key={p.images[photoIndex]?.id}
               media={p.images[photoIndex]}
@@ -217,10 +225,12 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
           <Link to={`/nha-vuon/${p.artisan.slug}`}>
             {p.artisan.name}
             {p.artisan.metrics && p.artisan.metrics.reviewCount > 0
-              ? ` · ★ ${p.artisan.metrics.averageRating.toFixed(1)} (${p.artisan.metrics.reviewCount})`
+              ? ` · ★ ${decimal(p.artisan.metrics.averageRating)} (${p.artisan.metrics.reviewCount})`
               : ''}
           </Link>
-          <h1>{keepUnits(p.name)}</h1>
+          <h1 ref={headingRef} tabIndex={-1}>
+            {keepUnits(p.name)}
+          </h1>
           {p.isSampleBox && (
             <div className={styles.cardMeta}>
               <span className={styles.channelTag}>Có hộp mẫu thử</span>

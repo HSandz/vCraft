@@ -10,7 +10,7 @@ import { getArtisan } from '../artisans/api';
 import { ActionLink, Button, Empty, ErrorState, Photo } from '../../components/ui';
 import { LotStamp } from '../../components/design';
 import { InkIllustration, type InkName } from '../../components/ornament';
-import { date, unitName } from '../../lib/format';
+import { date, unitName, decimal } from '../../lib/format';
 import { isLotOngoing, lotLeadSentence, lotPhase, vnToday } from './lot-phase';
 import { dayLabel, dayNumber } from './timeline';
 import styles from './lot.module.css';
@@ -39,11 +39,12 @@ export function TracePage() {
     queryKey: ['trace', code],
     queryFn: ({ signal }) => getTrace(code, signal),
   });
-  // Trang lô có ảnh mở đầu toàn khổ: header trong suốt đè lên ảnh cho đến khi cuộn (TK-29).
-  useHeroHeader(query.isSuccess);
+  // Trang lô có ảnh mở đầu toàn khổ: header trong suốt đè lên ảnh cho đến khi cuộn (TK-29). Giữ chế độ
+  // này cả lúc đang tải (khung chờ nền tối) để nội dung không bị đẩy khi dữ liệu về.
+  useHeroHeader(!query.isError);
   if (query.isPending)
     return (
-      <div className={styles.loading} role="status">
+      <div className={styles.loading} role="status" data-theme="dark">
         <div aria-hidden="true" />
         Đang mở nhật ký lô hoa…
       </div>
@@ -284,7 +285,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
                       <p className={styles.day}>{dayLabel(dayNumber(t.startDate, m.doneOn))}</p>
                       <time dateTime={m.doneOn}>{date(m.doneOn)}</time>
                     </div>
-                    <div className={styles.chapterBody}>
+                    <div className={`${styles.chapterBody} reveal`}>
                       <h3>{m.stage}</h3>
                       {m.description && <p>{m.description}</p>}
                       {hasPhotos && (
@@ -485,7 +486,7 @@ function Farmer({ trace: t }: { trace: Trace }) {
         <p>{t.artisan.address}</p>
         {Boolean(t.artisan.reviewCount) && (
           <p>
-            ★ {Number(t.artisan.averageRating ?? 0).toFixed(1)} ({t.artisan.reviewCount} đánh giá đã
+            ★ {decimal(Number(t.artisan.averageRating ?? 0))} ({t.artisan.reviewCount} đánh giá đã
             xác minh)
           </p>
         )}

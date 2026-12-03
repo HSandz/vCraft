@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from './fixtures';
 import { lotNameParts } from '../../apps/web/src/features/traceability/lot-name';
 import { expect } from '@playwright/test';
@@ -308,14 +309,20 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   expect(await page.locator('main script').count()).toBe(0);
   await page.goto('/nguon-anh');
   await expect(page.locator('main ol li')).toHaveCount(29);
-  await page.getByText('Ảnh nhận diện và tĩnh vật: 19 ảnh', { exact: true }).click();
-  await expect(
-    page.locator('main details').filter({ hasText: 'Ảnh nhận diện và tĩnh vật' }).locator('li'),
-  ).toHaveCount(19);
-  await page.getByText('Ảnh dùng trong dữ liệu: 190 ảnh', { exact: true }).click();
-  await expect(
-    page.locator('main details').filter({ hasText: 'Ảnh dùng trong dữ liệu' }).locator('li'),
-  ).toHaveCount(190);
+  // Số ảnh lấy từ manifest nguồn: trang phải liệt kê đủ mọi ảnh, không phụ thuộc đợt sinh ảnh.
+  const assets = JSON.parse(
+    readFileSync('apps/api/seed-assets/generated/manifest.json', 'utf8'),
+  ) as { role: string }[];
+  const identity = assets.filter((a) => a.role === 'brand' || a.role === 'still').length;
+  for (const [title, count] of [
+    ['Ảnh nhận diện và tĩnh vật', identity],
+    ['Ảnh dùng trong dữ liệu', assets.length - identity],
+  ] as const) {
+    await page.getByText(`${title}: ${count} ảnh`, { exact: true }).click();
+    await expect(page.locator('main details').filter({ hasText: title }).locator('li')).toHaveCount(
+      count,
+    );
+  }
   await page.route('https://*.basemaps.cartocdn.com/**', (route) => route.abort());
   await page.goto('/ban-do');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');

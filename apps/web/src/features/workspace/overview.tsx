@@ -177,7 +177,10 @@ export function ArtisanOverview() {
                   loading="lazy"
                 />
               ) : (
-                <BrandImage name="artisan-keeper" alt="" />
+                <>
+                  <BrandImage name="village-greenhouse" alt="" sizes="14rem" />
+                  <small>Ảnh minh họa AI</small>
+                </>
               )}
             </div>
             <div className={styles.farmCardBody}>
@@ -236,15 +239,21 @@ export function ArtisanOverview() {
             <ul className={styles.activeBatchGrid}>
               {work.activeBatches.map((batch) => (
                 <li key={batch.id} className={styles.activeBatchCard}>
-                  <Link to={`/quan-ly/lo/${batch.id}`} className={styles.activeBatchPhoto}>
+                  {/* Cùng đích với liên kết tên lô bên cạnh nên ẩn khỏi bàn phím và trình đọc màn hình. */}
+                  <Link
+                    to={`/quan-ly/lo/${batch.id}`}
+                    className={styles.activeBatchPhoto}
+                    tabIndex={-1}
+                    aria-hidden="true"
+                  >
                     {batch.latestPhoto ? (
                       <img
                         src={batch.latestPhoto.thumb || batch.latestPhoto.medium}
-                        alt={batch.name}
+                        alt=""
                         loading="lazy"
                       />
                     ) : (
-                      <span className={styles.activeBatchPlaceholder} aria-hidden="true">
+                      <span className={styles.activeBatchPlaceholder}>
                         <Icon name="flowerBed" />
                       </span>
                     )}

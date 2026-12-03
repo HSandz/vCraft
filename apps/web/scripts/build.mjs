@@ -1,6 +1,8 @@
 import { build } from 'vite';
+import { createHash } from 'node:crypto';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { precompress } from './precompress.mjs';
+import { seasonKeyForMonth } from '../src/components/ornament/season-wheel-math.ts';
 
 // .env chung dành cho API có NODE_ENV=development. Đặt trước khi Vite đọc config
 // để bản bàn giao luôn dùng React production, không nhúng runtime phát triển.
@@ -35,8 +37,16 @@ const routes = [
     entry: 'src/features/artisans/pages.tsx',
   },
   { pattern: '^/ban-do/?$', file: 'ban-do.html', entry: 'src/features/village-map/page.tsx' },
-  { pattern: '^/lang-hoa/?$', file: 'lang-hoa.html', entry: 'src/features/village/village-page.tsx' },
-  { pattern: '^/trai-nghiem/?$', file: 'trai-nghiem.html', entry: 'src/features/tourism/list-page.tsx' },
+  {
+    pattern: '^/lang-hoa/?$',
+    file: 'lang-hoa.html',
+    entry: 'src/features/village/village-page.tsx',
+  },
+  {
+    pattern: '^/trai-nghiem/?$',
+    file: 'trai-nghiem.html',
+    entry: 'src/features/tourism/list-page.tsx',
+  },
 ];
 
 /** Gom chunk JS và CSS của một điểm vào, đi theo `imports` nhưng bỏ gói chính (đã nạp bằng thẻ script). */
@@ -54,24 +64,64 @@ function routeAssets(entry) {
   return { scripts: [...scripts], styles: [...styles] };
 }
 
-const imagePreloads = [
-  ['hero-lamps-tall', '(max-width: 767px)'],
-  ['hero-lamps', '(min-width: 768px)'],
-].map(([name, media]) => {
-  const candidates = images[name].versions.map(({ file, width }) => {
-    const asset = assets.find((candidate) => candidate.startsWith(file.replace('.webp', '-')));
-    if (!asset) throw new Error(`Thiếu ảnh mở đầu: ${file}`);
-    return `/assets/${asset} ${width}w`;
-  });
-  return `<link rel="preload" as="image" media="${media}" imagesrcset="${candidates.join(', ')}" imagesizes="100vw" fetchpriority="high">`;
-});
+/** Danh sách `srcset` của một ảnh nhận diện, trỏ tới tên tệp đã gắn hash trong bản build. */
+function brandSrcset(name) {
+  return images[name].versions
+    .map(({ file, width }) => {
+      const asset = assets.find((candidate) => candidate.startsWith(file.replace('.webp', '-')));
+      if (!asset) throw new Error(`Thiếu ảnh mở đầu: ${file}`);
+      return `/assets/${asset} ${width}w`;
+    })
+    .join(', ');
+}
+
+/**
+ * Ảnh mở đầu đổi theo mùa nên không thể ghi cứng thẻ preload lúc build. Một script rất nhỏ (CSP chỉ
+ * cho script cùng nguồn) chọn mùa theo tháng ở Việt Nam từ bảng dựng bằng `seasonKeyForMonth`, rồi
+ * chèn preload trước khi gói chính chạy.
+ */
+const heroTable = Object.fromEntries(
+  ['dong', 'xuan', 'he', 'thu'].map((season) => [
+    season,
+    [brandSrcset(`hero-season-${season}`), brandSrcset(`hero-season-${season}-tall`)],
+  ]),
+);
+const seasonByMonth = Array.from({ length: 12 }, (_, index) => seasonKeyForMonth(index + 1));
+const heroScript = `(function () {
+  var table = ${JSON.stringify(heroTable)};
+  var home = location.pathname === '/';
+  var month =
+    (!home && Number(new URLSearchParams(location.search).get('thang'))) ||
+    new Date(Date.now() + 25200000).getUTCMonth() + 1;
+  var season = ${JSON.stringify(seasonByMonth)}[month - 1] || 'dong';
+  var add = function (srcset, sizes, media) {
+    var link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'image';
+    link.imageSizes = sizes;
+    link.imageSrcset = srcset;
+    if (media) link.media = media;
+    link.fetchPriority = 'high';
+    document.head.appendChild(link);
+  };
+  if (home) {
+    add(table[season][1], '100vw', '(max-width: 767px)');
+    add(table[season][0], '100vw', '(min-width: 768px)');
+  } else {
+    add(table[season][0], '(max-width: 767px) 50vw, 1392px');
+  }
+})();
+`;
+const heroFile = `assets/hero-preload-${createHash('sha256').update(heroScript).digest('hex').slice(0, 8)}.js`;
+await writeFile(new URL(heroFile, dist), heroScript);
+const heroPages = new Set(['home.html', 'hoa.html']);
 
 const html = await readFile(new URL('index.html', dist), 'utf8');
 for (const route of routes) {
   const { scripts, styles } = routeAssets(route.entry);
   if (!scripts.length) throw new Error(`Không tìm thấy chunk cho ${route.entry}`);
   const hints = [
-    ...(route.file === 'home.html' ? imagePreloads : []),
+    ...(heroPages.has(route.file) ? [`<script async src="/${heroFile}"></script>`] : []),
     ...styles.map((href) => `<link rel="stylesheet" crossorigin href="/${href}">`),
     ...scripts.map((href) => `<link rel="modulepreload" crossorigin href="/${href}">`),
   ];

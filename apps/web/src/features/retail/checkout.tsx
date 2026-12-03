@@ -35,6 +35,7 @@ export function CheckoutPage() {
   return (
     <Protected roles={['buyer']} active>
       <div className={styles.page}>
+        <title>Thanh toán · vBloom</title>
         <h1>Thanh toán</h1>
         <Checkout />
       </div>

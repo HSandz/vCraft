@@ -26,7 +26,7 @@ import {
   StatusPill,
 } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icons';
-import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { BrandImage } from '../../components/brand-image';
 import { InkIllustration, PaperTexture, PatternBand } from '../../components/ornament';
 import { Stepper } from '../../components/stepper';
 import type { StepItem } from '../../components/stepper-model';
@@ -543,7 +543,6 @@ export function AuthFrame({
   splitIdentity?: boolean;
   children: React.ReactNode;
 }) {
-  const asideImage = hasBrandImage('auth-login-tall') ? 'auth-login-tall' : 'hero-lamps-tall';
   const formContent = splitIdentity ? (
     <PaperTexture variant="giay-do" as="section" className={styles.authPaper}>
       <div className={styles.authFormInner}>{children}</div>
@@ -559,7 +558,7 @@ export function AuthFrame({
       <aside data-theme="dark">
         {splitIdentity && <PatternBand tone="dark" className={styles.authBand} />}
         <BrandImage
-          name={asideImage}
+          name="auth-login-tall"
           sizes="(max-width: 767px) 100vw, 50vw"
           alt="Người trồng hoa giữa ruộng cúc thắp đèn Tây Tựu (Ảnh minh họa AI)"
           priority

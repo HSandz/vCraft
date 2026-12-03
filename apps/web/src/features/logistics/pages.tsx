@@ -89,7 +89,10 @@ function DeliveryBoard() {
             role === 'shipper' ? (
               <ShipperRunSheet rows={rows} />
             ) : (
-              <ShipmentCards rows={rows} role={role} />
+              <>
+                <h2 className={workspace.srOnly}>Danh sách chuyến</h2>
+                <ShipmentCards rows={rows} role={role} />
+              </>
             )
           ) : (
             <Empty title="Chưa có chuyến được phân công">{null}</Empty>

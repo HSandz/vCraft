@@ -318,6 +318,27 @@ progress {
 dialog:modal {
   overscroll-behavior: contain;
 }
+
+/* View Transitions: ảnh thẻ sang ảnh mở đầu; cắt theo khung thay vì kéo méo. */
+::view-transition-old(product-hero),
+::view-transition-new(product-hero),
+::view-transition-old(farm-hero),
+::view-transition-new(farm-hero) {
+  height: 100%;
+  object-fit: cover;
+  overflow: clip;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+/* Tiêu đề chỉ nhận focus bằng mã để báo trang hoặc trạng thái mới; không phải điều khiển. */
+h1[tabindex='-1']:focus {
+  outline: none;
+}
 [data-theme='dark'] {
   --focus: var(--lamp);
   color: var(--paper);

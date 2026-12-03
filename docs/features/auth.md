@@ -182,3 +182,9 @@ Khi đăng nhập hoặc đăng ký tài khoản khách mua, API kiểm tra cook
 - **Bố cục xác thực chia đôi ([auth/pages.tsx](../../apps/web/src/features/auth/pages.tsx), [password-reset.tsx](../../apps/web/src/features/auth/password-reset.tsx), [pages.module.css](../../apps/web/src/features/auth/pages.module.css)):** Cả nhóm đăng nhập, đăng ký, quên mật khẩu, đặt lại mật khẩu và xác minh email chạy dưới khung chia đôi `AuthFrame` (`splitIdentity`) kèm header chế độ `authOnly` (chỉ còn logo, `Về trang chủ` và nút chuyển `Đăng nhập`/`Đăng ký`), cột ảnh `BrandImage` (`brand-auth-login-tall` với dự phòng `hero-lamps-tall`) và `PaperTexture variant="giay-do"` ở phần biểu mẫu.
 - **Thẻ chọn vai trò & quy trình 4 bước:** `/dang-ky` và `/dang-ky/nha-vuon` đặt hai thẻ chọn vai trò có minh họa (`brand-auth-register-buyer`, `brand-auth-register-farm` qua `hasBrandImage()`) ở đầu biểu mẫu; `/dang-ky/nha-vuon` hiển thị `Stepper` 4 bước (`Tài khoản → Nhà vườn → Minh chứng → BQL duyệt`) phía trên ba nhóm `<fieldset>`/`<legend>` hiện có.
 - **Trang 404 và trạng thái rỗng/lỗi ([ui.tsx](../../apps/web/src/components/ui.tsx)):** `NotFound`, `Empty` và `ErrorState` bổ sung minh họa nét mực `InkIllustration` (`bicycle`, `lamp-post` hoặc tên truyền vào) trên nền `PaperTexture`.
+
+## Trang xác thực sau rà soát (Việc 4, 04/12/2026)
+
+Ảnh của đăng nhập và hai thẻ chọn vai trò đã dùng đúng bộ 1B và có nhãn ảnh minh họa AI. Ở máy tính, cột ảnh của đăng ký nhà vườn đứng yên dưới header khi biểu mẫu dài ([pages.module.css](../../apps/web/src/features/auth/pages.module.css)).
+
+**Còn cần quyết định (phát hiện khi rà soát 04/12/2026, chưa đổi):** `createAccount` ghi `privacyConsentAt` cả khi yêu cầu không gửi `privacyConsent` hoặc tài khoản do người khác tạo hộ, và migration `1795820100000` điền ngược từ `createdAt`. Cần chốt cách ghi nhận đồng ý trước khi sửa.

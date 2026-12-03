@@ -228,8 +228,8 @@ function AdminPriceBoardContent() {
                 {preview.grade || 'Loại 1'} · Tuần {preview.effectiveWeek || '—'}
               </span>
               <strong>
-                {fmtPrice(preview.minPriceVnd)}–{fmtPrice(preview.maxPriceVnd)} ₫ /{' '}
-                {unitName[preview.unit] ?? preview.unit}
+                {fmtPrice(preview.minPriceVnd)}–{fmtPrice(preview.maxPriceVnd)}
+                {'\u00a0'}₫ / {unitName[preview.unit] ?? preview.unit}
               </strong>
               <span className={previewTrend.className}>
                 {previewTrend.symbol} {previewTrend.label}
@@ -268,8 +268,8 @@ function AdminPriceBoardContent() {
                   cell: (item) => (
                     <>
                       {BigInt(item.minPriceVnd).toLocaleString('vi-VN')}–
-                      {BigInt(item.maxPriceVnd).toLocaleString('vi-VN')} ₫ /{' '}
-                      {unitName[item.unit] ?? item.unit}
+                      {BigInt(item.maxPriceVnd).toLocaleString('vi-VN')}
+                      {'\u00a0'}₫ / {unitName[item.unit] ?? item.unit}
                     </>
                   ),
                 },

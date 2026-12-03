@@ -1,6 +1,6 @@
 import { useSearchParams } from 'react-router';
 import { Button, Photo } from '../../components/ui';
-import { date } from '../../lib/format';
+import { date, decimal } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -47,7 +47,7 @@ function FarmReviews() {
             Điểm trung bình:{' '}
             <strong>
               {query.data.metrics.reviewCount > 0
-                ? `${query.data.metrics.averageRating.toFixed(1)}★ (${query.data.metrics.reviewCount} đánh giá)`
+                ? `${decimal(query.data.metrics.averageRating)}★ (${query.data.metrics.reviewCount} đánh giá)`
                 : 'Chưa có đánh giá'}
             </strong>{' '}
             · Đơn hoàn tất: <strong>{query.data.metrics.completedOrdersCount}</strong> · Đã bán:{' '}

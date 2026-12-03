@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { BrandImage, hasBrandImage } from '../../components/brand-image';
+import { Carousel } from '../../components/carousel';
+import { BrandImage } from '../../components/brand-image';
 import { FlowerRule, PaperTexture, SeasonWheel } from '../../components/ornament';
 import { Timeline } from '../../components/timeline';
 import { ActionLink, Empty, ErrorState, Photo } from '../../components/ui';
@@ -13,16 +14,16 @@ import {
   VILLAGE_SPECIALTIES,
   VILLAGE_TIMELINE,
 } from './village-content';
+import { VILLAGE_MOMENTS, oncePerStage } from './moments';
 import styles from './village.module.css';
 
 export function VillagePage() {
   useHeroHeader();
   const home = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
-  const heroId = hasBrandImage('page-village') ? 'page-village' : 'dawn-mist';
   const currentMonth = home.data?.seasonal.month ?? new Date().getMonth() + 1;
   const activeMonth = selectedMonth ?? currentMonth;
-  const moments = home.data?.moments ?? [];
+  const moments = oncePerStage(home.data?.moments ?? []);
 
   return (
     <>
@@ -30,7 +31,8 @@ export function VillagePage() {
 
       <section className={styles.hero} data-theme="dark">
         <BrandImage
-          name={heroId}
+          name="page-village"
+          mobile="page-village-tall"
           priority
           alt="Cánh đồng hoa Tây Tựu trong sương sớm (Ảnh minh họa AI)"
           className={styles.heroBg}
@@ -46,7 +48,7 @@ export function VillagePage() {
         </div>
       </section>
 
-      <section className={`${styles.wrap} ${styles.section}`}>
+      <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.infoGrid}>
           <div className={styles.storyIntro}>
             <FlowerRule align="start" eyebrow="giới thiệu" />
@@ -89,14 +91,13 @@ export function VillagePage() {
         </div>
       </PaperTexture>
 
-      <section className={`${styles.wrap} ${styles.section}`}>
+      <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.specialtyHeader}>
           <FlowerRule align="start" eyebrow="nét đặc sắc" />
           <h2>Bốn dấu ấn riêng của Tây Tựu</h2>
         </div>
         <div className={styles.specialtyList}>
           {VILLAGE_SPECIALTIES.map((item, idx) => {
-            const imgId = hasBrandImage(item.brandId) ? item.brandId : item.fallbackBrandId;
             return (
               <article
                 key={item.key}
@@ -105,7 +106,7 @@ export function VillagePage() {
                 <div className={styles.specialtyMedia}>
                   <div className={styles.specialtyPhoto}>
                     <BrandImage
-                      name={imgId}
+                      name={item.brandId}
                       alt={item.alt}
                       sizes="(max-width: 1023px) 92vw, 46vw"
                     />
@@ -124,7 +125,7 @@ export function VillagePage() {
         </div>
       </section>
 
-      <section className={`${styles.wrap} ${styles.section}`}>
+      <section className={`${styles.wrap} ${styles.section} reveal`}>
         <FlowerRule align="start" eyebrow="mùa hoa quanh năm" />
         <h2>Lịch hoa theo tháng</h2>
         {home.isPending ? (
@@ -148,8 +149,8 @@ export function VillagePage() {
         )}
       </section>
 
-      <section className={`${styles.wrap} ${styles.section} ${styles.gallerySection}`}>
-        <FlowerRule align="start" eyebrow="ảnh thật từ vườn" />
+      <section className={`${styles.wrap} ${styles.section} ${styles.gallerySection} reveal`}>
+        <FlowerRule align="start" eyebrow="từ nhật ký lô" />
         <h2>Khoảnh khắc nhật ký tại ruộng</h2>
         {moments.length ? (
           <div className={styles.galleryGrid}>
@@ -170,6 +171,24 @@ export function VillagePage() {
             Ghé trang <Link to="/tra-cuu">Tra cứu lô</Link> để xem nhật ký chăm hoa của từng vườn.
           </Empty>
         )}
+        <div className={styles.momentStrip}>
+          <h3>Thêm vài khung hình nhịp làng</h3>
+          <Carousel label="Khung hình minh họa nhịp làng" layout="peek">
+            {VILLAGE_MOMENTS.map((moment) => (
+              <figure key={moment.id} className={styles.momentFrame}>
+                <BrandImage
+                  name={moment.id}
+                  alt={`${moment.caption} (Ảnh minh họa AI)`}
+                  sizes="(max-width: 767px) 84vw, 34vw"
+                />
+                <figcaption>
+                  {moment.caption}
+                  <small>Ảnh minh họa AI</small>
+                </figcaption>
+              </figure>
+            ))}
+          </Carousel>
+        </div>
       </section>
 
       <section className={styles.ctaBand} data-theme="dark">
@@ -193,7 +212,7 @@ export function VillagePage() {
       <section id="nguon" className={styles.sourcesSection}>
         <div className={styles.wrap}>
           <FlowerRule align="start" eyebrow="tư liệu tham khảo" />
-          <h2>Nguồn trích dẫn (TK-13)</h2>
+          <h2>Nguồn trích dẫn</h2>
           <p>
             Mọi thông tin lịch sử và quy mô trên trang được đối chiếu trực tiếp từ các nguồn báo chí
             và văn bản chính thức dưới đây; các số liệu chưa có nguồn xác thực được lược bỏ.

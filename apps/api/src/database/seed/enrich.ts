@@ -333,10 +333,17 @@ export async function enrichDemo(
   ];
   const demoAccounts = await accounts.findBy({ email: In(emails) });
   const demoProfiles = await profiles.findBy({ accountId: In(demoAccounts.map((a) => a.id)) });
-  for (const profile of demoProfiles) {
+  // Vườn thứ hai cùng loài dùng ảnh đôi tay riêng để danh bạ và bản đồ không lặp ảnh đại diện.
+  const farmsPerCategory = new Map<number, number>();
+  for (const profile of [...demoProfiles].sort((a, b) => a.slug.localeCompare(b.slug))) {
     const cat = categoryIndex.get(profile.mainCategoryId)!;
+    const nth = farmsPerCategory.get(cat) ?? 0;
+    farmsPerCategory.set(cat, nth + 1);
+    const hands = `${CATEGORY_KEYS[cat]}-hands`;
     await images.replace('artisan-avatar', profile.id, [
-      images.optional(`${CATEGORY_KEYS[cat]}-hands`) ?? images.forCategory(cat, 'flower')[0]!,
+      (nth ? images.optional(`${hands}-2`) : undefined) ??
+        images.optional(hands) ??
+        images.forCategory(cat, 'flower')[0]!,
     ]);
     if (updateContent) {
       const base = ARTISANS.find(

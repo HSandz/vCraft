@@ -190,7 +190,7 @@ def image_plan():
     ]
     for key, title, detail in scenes:
         add(f"scene-{key}", title, "scene", detail)
-    return result + redesign_plan() + news_plan() + commercial_phase1_plan() + identity_plan()
+    return result + redesign_plan() + news_plan() + commercial_phase1_plan() + identity_plan() + second_farm_plan()
 
 
 STYLE_V2 = (
@@ -460,6 +460,23 @@ def _size_suffix(size):
     if size == "1024x1024":
         return " Output a square 1:1 image, 1024 by 1024 pixels."
     return " Output a horizontal 3:2 landscape photograph, 1536 by 1024 pixels, not widescreen 16:9."
+
+
+def second_farm_plan():
+    """Ảnh đại diện cho vườn thứ hai cùng loài hoa, để danh bạ và bản đồ không lặp ảnh."""
+    details = [
+        (0, "cuc", "Hoa cúc", "Gloved hands loosely tying a bunch of white spray chrysanthemums with green centers with soft natural twine, held over a low wooden crate beside the flower rows."),
+        (1, "hong", "Hoa hồng", "Bare hands checking one half-open peach cream English garden rose bud between two fingers, leafy rose bushes behind, no cutting tool."),
+        (2, "ly", "Hoa ly", "Gloved hands setting a bundle of closed white Oriental lily buds upright into a plain plastic bucket of clean water inside a white net house."),
+    ]
+    return [
+        dict(id=f"{key}-hands-2", title=f"Đôi tay chăm {name.lower()} ở vườn thứ hai", role="hands",
+             category=category, variant=None, stage=None, size="1536x1024", set="seed",
+             prompt=STYLE_V2 + LIGHTING["mist"] + COMPOSITION["hands"] + detail
+             + " Only the correct species in the work area. No lettering on clothing or gloves."
+             + " Output a horizontal 3:2 landscape photograph, 1536 by 1024 pixels, not widescreen 16:9.")
+        for category, key, name, detail in details
+    ]
 
 
 def identity_plan():

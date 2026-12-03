@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { addBaseTiles } from '../../components/base-tiles';
 import styles from './route-map.module.css';
 
 export interface RouteStopPoint {
@@ -36,20 +37,7 @@ export function ShipperRouteMapCanvas({ stops }: { stops: RouteStopPoint[] }) {
       zoomAnimation: false,
     }).setView([first.lat, first.lng], 14);
     map.zoomControl.setPosition('bottomright');
-    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      maxZoom: 19,
-      referrerPolicy: 'strict-origin-when-cross-origin',
-    });
-    const failed = new Set<HTMLElement>();
-    tiles.on('tileerror', (event: L.TileErrorEvent) => {
-      failed.add(event.tile);
-      setTileError(true);
-    });
-    tiles.on('tileload', (event: L.TileEvent) => {
-      if (failed.delete(event.tile)) setTileError(failed.size > 0);
-    });
-    tiles.addTo(map);
+    addBaseTiles(map, setTileError, { keylessOsm: true });
 
     const coords: L.LatLngExpression[] = stops.map((s) => [s.lat, s.lng]);
     if (coords.length > 1) {

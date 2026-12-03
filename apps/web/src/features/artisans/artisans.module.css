@@ -29,12 +29,15 @@
 }
 .gardenTitleRow {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
 }
+.gardenTitleRow > :last-child:not(h2) {
+  flex: none;
+}
 .gardenBody h2 {
+  min-width: 0;
   margin: 0 0 0.4rem;
   font-size: var(--h2);
 }
@@ -76,6 +79,13 @@
   align-items: end;
   background: var(--dusk);
   margin-bottom: clamp(2rem, 5vw, 4.5rem);
+}
+.heroPending {
+  display: grid;
+  place-content: center;
+  min-height: 100svh;
+  background: var(--dusk);
+  color: var(--paper);
 }
 .heroPhoto {
   position: absolute;

@@ -3214,5 +3214,29 @@
     "width": 1536,
     "height": 1024,
     "set": "seed"
+  },
+  {
+    "id": "cuc-hands-2",
+    "title": "Đôi tay chăm hoa cúc ở vườn thứ hai",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "hong-hands-2",
+    "title": "Đôi tay chăm hoa hồng ở vườn thứ hai",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
+  },
+  {
+    "id": "ly-hands-2",
+    "title": "Đôi tay chăm hoa ly ở vườn thứ hai",
+    "role": "hands",
+    "width": 1536,
+    "height": 1024,
+    "set": "seed"
   }
 ]

@@ -30,8 +30,9 @@
   border-color: var(--tone-success-border);
   background: var(--tone-success-bg);
 }
+/* Bước chưa tới: nền chìm, chữ vẫn giữ đủ tương phản (không làm mờ cả khối). */
 .upcoming {
-  opacity: 0.72;
+  background: var(--mist);
 }
 
 .head {

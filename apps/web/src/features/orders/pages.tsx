@@ -149,7 +149,7 @@ export function OrderList({
                 rowTone={(order) => (order.late ? 'late' : undefined)}
                 columns={[
                   { key: 'title', header: 'Đơn sỉ', title: true, cell: (order) => order.title },
-                  { key: 'code', header: 'Mã', cell: (order) => order.code },
+                  { key: 'code', header: 'Mã', nowrap: true, cell: (order) => order.code },
                   {
                     key: 'quantity',
                     header: 'Số lượng',

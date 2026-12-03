@@ -90,7 +90,11 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
               !img.src.includes('tile.openstreetmap.org') &&
               !img.src.includes('basemaps.cartocdn.com'),
           )
-          .map((img) => img.decode().catch(() => undefined)),
+          .map((img) => {
+            // Ảnh tải lười nằm ngoài mép băng ngang không bao giờ tự tải: ép tải để vẫn kiểm.
+            img.loading = 'eager';
+            return img.decode().catch(() => undefined);
+          }),
       );
       window.scrollTo(0, 0);
     });

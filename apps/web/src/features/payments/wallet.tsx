@@ -36,7 +36,7 @@ function sourcePath(row: MoneySource) {
 type Movement = WalletData['movements'][number];
 const movementColumns: Column<Movement>[] = [
   { key: 'kind', header: 'Loại', title: true, cell: (row) => movementLabels[row.kind] },
-  { key: 'at', header: 'Thời điểm', cell: (row) => dateTime(row.createdAt) },
+  { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
   {
     key: 'source',
     header: 'Đơn',
@@ -96,7 +96,7 @@ const ledgerColumns: Column<LedgerRow>[] = [
       (ledgerEntries[row.entryType] ?? row.entryType) +
       (row.tourBookingId ? ' (Tham quan vườn)' : ''),
   },
-  { key: 'at', header: 'Thời điểm', cell: (row) => dateTime(row.createdAt) },
+  { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
   { key: 'amount', header: 'Số tiền', numeric: true, cell: (row) => vnd(row.amountVnd) },
 ];
 
@@ -137,8 +137,8 @@ function Wallet() {
               </section>
               <Withdrawal data={data} />
             </div>
-            <section aria-labelledby="movements">
-              <h2 id="movements">Biến động số dư khả dụng</h2>
+            <section>
+              <h2>Biến động số dư khả dụng</h2>
               <DataTable
                 label="Biến động số dư khả dụng"
                 columns={movementColumns}
@@ -150,8 +150,8 @@ function Wallet() {
               />
             </section>
             {data.payouts.length > 0 && (
-              <section aria-labelledby="payouts">
-                <h2 id="payouts">Yêu cầu rút tiền đã gửi</h2>
+              <section>
+                <h2>Yêu cầu rút tiền đã gửi</h2>
                 <DataTable
                   label="Yêu cầu rút tiền đã gửi"
                   columns={payoutColumns}
@@ -160,8 +160,8 @@ function Wallet() {
                 />
               </section>
             )}
-            <section aria-labelledby="ledger">
-              <h2 id="ledger">Lịch sử ký quỹ và phí</h2>
+            <section>
+              <h2>Lịch sử ký quỹ và phí</h2>
               <DataTable
                 label="Lịch sử ký quỹ và phí"
                 columns={ledgerColumns}

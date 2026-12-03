@@ -41,3 +41,7 @@
 
 - `StatCard` kết hợp `Sparkline` ([stat-card.tsx](../../apps/web/src/components/stat-card.tsx), [sparkline.tsx](../../apps/web/src/components/sparkline.tsx)) hiển thị xu hướng ngắn gọn cho các chỉ số chính trên `/quan-ly/thong-ke` và `/quan-tri/thong-ke` ([analytics/pages.tsx](../../apps/web/src/features/analytics/pages.tsx)).
 - Biểu đồ cột doanh thu `RevenueBars` bổ sung vạch đánh dấu các dịp hoa/lễ rơi trong khoảng ngày đang xem dựa theo [lunar.ts](../../apps/web/src/lib/lunar.ts) để đối chiếu biến động mùa vụ với sổ cái đối soát.
+
+## Lời văn và trợ năng trang thống kê (Việc 4, 04/12/2026)
+
+Giao diện dùng tiếng Việt thường: “Doanh số” thay “GMV”, “Tỷ lệ chào giá được chọn”, “Số dư ví khớp sổ cái”, “Việc vận hành quá hạn”, “Phễu duyệt hồ sơ nhà vườn”. Số thập phân dùng dấu phẩy và thời gian phản hồi đổi sang giờ/ngày khi dài ([format.ts](../../apps/web/src/lib/format.ts)). Vùng bảng cuộn ngang có tên và focus được bằng bàn phím. Công thức, API và tệp CSV không đổi.

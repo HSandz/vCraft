@@ -145,3 +145,11 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 
 - **Xem trước hồ sơ tại vườn ([profile-preview.tsx](../../apps/web/src/features/artisans/profile-preview.tsx), [manage.tsx](../../apps/web/src/features/artisans/manage.tsx)):** Khi chỉnh sửa thông tin tại `/quan-ly/ho-so`, chủ hộ xem trực tiếp bản xem trước thẻ vườn. Triện xác minh `<Seal>` chỉ xuất hiện trên hồ sơ có `accountStatus === 'active'`.
 - **Duyệt nhà vườn ưu tiên ảnh và triện BQL ([artisans/admin.tsx](../../apps/web/src/features/artisans/admin.tsx)):** Màn hình `/quan-tri/duyet-nha-vuon` và chi tiết hồ sơ đưa ảnh vườn, ảnh minh chứng lên đầu để người duyệt đối chiếu nhanh cùng bản đồ vị trí tải lười ở chế độ chỉ đọc; trạng thái đã duyệt (`active`) hiển thị `<Seal>` nhất quán với trang công khai (E2E tại [admin-workspace.spec.ts](../../tests/e2e/admin-workspace.spec.ts)).
+
+## Hoàn thiện gian hàng và danh bạ (Việc 4, 04/12/2026)
+
+- Khi gian hàng chưa đặt bộ lọc hay cách sắp xếp, sản phẩm đã ở khối **Hoa nổi bật tại vườn** không lặp lại ở lưới dưới; tiêu đề lưới đổi thành “Hoa khác của nhà vườn”. Nếu vườn không còn sản phẩm nào khác, trang ghi “Vườn đang bày đủ hoa ở mục nổi bật phía trên.”. Đặt bộ lọc thì lưới trở lại đủ kết quả.
+- Gallery vườn bỏ ảnh đã dùng làm ảnh mở đầu và ảnh đại diện.
+- Trong dữ liệu demo, vườn thứ hai cùng loài dùng ảnh đôi tay riêng (`<loài>-hands-2`, [enrich.ts](../../apps/api/src/database/seed/enrich.ts)), nên danh bạ không có hai thẻ cùng ảnh. Cần seed lại để thấy thay đổi.
+- Ảnh thẻ danh bạ chuyển cảnh sang ảnh mở đầu gian hàng, tương tự thẻ sản phẩm.
+- Dải giờ đón khách và triện “BQL đã xác minh” không xuống dòng giữa chữ.

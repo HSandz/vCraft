@@ -7,10 +7,14 @@ from PIL import Image, ImageOps
 from demo_image_plan import image_plan, CATEGORY_SLUGS
 
 ROOT = Path(__file__).resolve().parents[1]
-FALLBACKS = {"hero-lamps": "scene-night-lamps", "hero-lamps-tall": "scene-night-lamps",
-             "night-market": "scene-night-market", "night-market-tall": "scene-night-market",
-             "hands-kraft": "stage-bundling", "dusk-path": "scene-dawn",
-             "dawn-mist": "scene-dawn", "lamp-buds": "stage-buds"}
+FALLBACKS = {"night-market": "scene-night-market", "hands-kraft": "stage-bundling", "lamp-buds": "stage-buds"}
+
+# Ảnh có nguồn trong repo nhưng không trang nào dùng: không xuất vào gói web. Bản ghi prompt, hash và
+# giấy phép vẫn giữ trong manifest và trang /nguon-anh. Bỏ tên khỏi tập này khi có khối dùng đến ảnh.
+UNSHIPPED = {"hero-lamps", "hero-lamps-tall", "dawn-mist", "dusk-path", "night-market-tall",
+             "page-farms", "page-catalog", "page-news", "auth-register-buyer", "auth-register-farm",
+             "village-aerial", "village-aerial-tall", "village-nursery", "village-bicycle",
+             "village-bicycle-tall", "village-motorbike"}
 
 
 def variants(source, target, name):
@@ -47,6 +51,8 @@ def main():
     metadata = {}
     for item in [a for a in image_plan() if a["set"] == "brand"]:
         name = item["id"].removeprefix("brand-") if item["role"] == "brand" else f"{CATEGORY_SLUGS[item['category']]}-still"
+        if name in UNSHIPPED:
+            continue
         asset = manifest.get(item["id"])
         fallback = not asset or not (source / asset["file"]).exists()
         if fallback:

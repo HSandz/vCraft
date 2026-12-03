@@ -25,6 +25,12 @@
   object-fit: cover;
   display: block;
 }
+.bannerNote {
+  position: absolute;
+  inset: auto 12px 8px auto;
+  font-size: 12px;
+  color: var(--on-dusk-muted);
+}
 .catalogBanner .pageIntro {
   padding: clamp(1rem, 2.5vw, 1.8rem) clamp(1.1rem, 3vw, 2rem);
 }
@@ -345,6 +351,13 @@
   content: '';
   z-index: -1;
   background: linear-gradient(0deg, var(--dusk), transparent 85%);
+}
+.still small {
+  display: block;
+  font:
+    400 12px 'Be Vietnam Pro',
+    sans-serif;
+  color: var(--on-dusk-muted);
 }
 .filters {
   display: grid;

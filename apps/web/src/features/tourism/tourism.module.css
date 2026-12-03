@@ -27,11 +27,16 @@
 }
 
 .heroBanner {
-  aspect-ratio: 16 / 7;
-  max-height: 360px;
+  width: 100%;
+  height: clamp(200px, 30vw, 360px);
   border-radius: var(--radius-control);
   overflow: hidden;
   background: var(--line);
+}
+
+.heroBanner picture {
+  display: block;
+  height: 100%;
 }
 
 .heroBanner img {

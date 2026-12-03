@@ -1,41 +1,4 @@
 {
-  "hero-lamps": {
-    "sourceId": "brand-hero-lamps",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "hero-lamps-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "hero-lamps-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "hero-lamps-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "hero-lamps-tall": {
-    "sourceId": "brand-hero-lamps-tall",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "hero-lamps-tall-768.webp",
-        "width": 768,
-        "height": 1152
-      },
-      {
-        "file": "hero-lamps-tall-1024.webp",
-        "width": 1024,
-        "height": 1536
-      }
-    ]
-  },
   "night-market": {
     "sourceId": "brand-night-market",
     "fallback": false,
@@ -54,22 +17,6 @@
         "file": "night-market-1536.webp",
         "width": 1536,
         "height": 1024
-      }
-    ]
-  },
-  "night-market-tall": {
-    "sourceId": "brand-night-market-tall",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "night-market-tall-768.webp",
-        "width": 768,
-        "height": 1152
-      },
-      {
-        "file": "night-market-tall-1024.webp",
-        "width": 1024,
-        "height": 1536
       }
     ]
   },
@@ -102,48 +49,6 @@
         "file": "hands-kraft-1024.webp",
         "width": 1024,
         "height": 1536
-      }
-    ]
-  },
-  "dawn-mist": {
-    "sourceId": "brand-dawn-mist",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "dawn-mist-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "dawn-mist-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "dawn-mist-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "dusk-path": {
-    "sourceId": "brand-dusk-path",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "dusk-path-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "dusk-path-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "dusk-path-1536.webp",
-        "width": 1536,
-        "height": 1024
       }
     ]
   },
@@ -545,69 +450,6 @@
       }
     ]
   },
-  "page-farms": {
-    "sourceId": "brand-page-farms",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "page-farms-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "page-farms-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "page-farms-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "page-catalog": {
-    "sourceId": "brand-page-catalog",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "page-catalog-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "page-catalog-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "page-catalog-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "page-news": {
-    "sourceId": "brand-page-news",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "page-news-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "page-news-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "page-news-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
   "auth-login-tall": {
     "sourceId": "brand-auth-login-tall",
     "fallback": false,
@@ -621,38 +463,6 @@
         "file": "auth-login-tall-1024.webp",
         "width": 1024,
         "height": 1536
-      }
-    ]
-  },
-  "auth-register-buyer": {
-    "sourceId": "brand-auth-register-buyer",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "auth-register-buyer-768.webp",
-        "width": 768,
-        "height": 768
-      },
-      {
-        "file": "auth-register-buyer-1254.webp",
-        "width": 1254,
-        "height": 1254
-      }
-    ]
-  },
-  "auth-register-farm": {
-    "sourceId": "brand-auth-register-farm",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "auth-register-farm-768.webp",
-        "width": 768,
-        "height": 768
-      },
-      {
-        "file": "auth-register-farm-1254.webp",
-        "width": 1254,
-        "height": 1254
       }
     ]
   },
@@ -878,43 +688,6 @@
       }
     ]
   },
-  "village-aerial": {
-    "sourceId": "brand-village-aerial",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "village-aerial-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "village-aerial-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "village-aerial-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "village-aerial-tall": {
-    "sourceId": "brand-village-aerial-tall",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "village-aerial-tall-768.webp",
-        "width": 768,
-        "height": 1152
-      },
-      {
-        "file": "village-aerial-tall-1024.webp",
-        "width": 1024,
-        "height": 1536
-      }
-    ]
-  },
   "village-lane": {
     "sourceId": "brand-village-lane",
     "fallback": false,
@@ -952,85 +725,6 @@
       },
       {
         "file": "village-greenhouse-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "village-nursery": {
-    "sourceId": "brand-village-nursery",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "village-nursery-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "village-nursery-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "village-nursery-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "village-bicycle": {
-    "sourceId": "brand-village-bicycle",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "village-bicycle-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "village-bicycle-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "village-bicycle-1536.webp",
-        "width": 1536,
-        "height": 1024
-      }
-    ]
-  },
-  "village-bicycle-tall": {
-    "sourceId": "brand-village-bicycle-tall",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "village-bicycle-tall-768.webp",
-        "width": 768,
-        "height": 1152
-      },
-      {
-        "file": "village-bicycle-tall-1024.webp",
-        "width": 1024,
-        "height": 1536
-      }
-    ]
-  },
-  "village-motorbike": {
-    "sourceId": "brand-village-motorbike",
-    "fallback": false,
-    "versions": [
-      {
-        "file": "village-motorbike-768.webp",
-        "width": 768,
-        "height": 512
-      },
-      {
-        "file": "village-motorbike-1280.webp",
-        "width": 1280,
-        "height": 853
-      },
-      {
-        "file": "village-motorbike-1536.webp",
         "width": 1536,
         "height": 1024
       }

@@ -1,7 +1,7 @@
 import { inboxRoles } from '../features/messaging/api';
 import { useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
-import { roleHome, roleLabel, type User, WORKSPACE_ONLY_ROLES } from '../features/auth/api';
+import { roleHome, roleLabel, type User } from '../features/auth/api';
 import { useNotificationStream } from '../features/notifications/api';
 import { NotificationBell } from '../features/notifications/bell';
 import { Icon } from './icons';
@@ -79,9 +79,15 @@ function Navigation({
   );
 }
 
-/** Ban quản lý và người giao hàng dùng header gọn ở khu làm việc, không có điều hướng công khai. */
-export const usesWorkspaceHeader = (user?: User | null) =>
-  Boolean(user && WORKSPACE_ONLY_ROLES.includes(user.role));
+/** Tên khu hiện trên header gọn của khu làm việc (kế hoạch giao diện §6.1). */
+const workspaceTitle = (role?: User['role']) =>
+  role === 'shipper'
+    ? 'Giao hàng'
+    : role === 'buyer'
+      ? 'Sổ đặt hoa'
+      : role === 'artisan' || role === 'artisan_staff'
+        ? 'Vườn của tôi'
+        : 'Ban quản lý làng hoa';
 
 function AccountLinks({
   user,
@@ -366,7 +372,7 @@ export function SiteHeader({
   scrolled?: boolean;
   hideLogin?: boolean;
   hideCart?: boolean;
-  /** Header gọn của khu làm việc cho ban quản lý và người giao hàng. */
+  /** Header gọn của khu làm việc: không có điều hướng công khai. */
   workspace?: boolean;
   /** Header tối giản cho trang đăng nhập/đăng ký (§5.7): ẩn menu chính, chỉ giữ logo và quay lại trang chủ. */
   authOnly?: boolean;
@@ -396,9 +402,7 @@ export function SiteHeader({
         <div className={styles.headerInner}>
           <Brand />
           {workspace ? (
-            <span className={styles.workspaceName}>
-              {user?.role === 'shipper' ? 'Giao hàng' : 'Ban quản lý làng hoa'}
-            </span>
+            <span className={styles.workspaceName}>{workspaceTitle(user?.role)}</span>
           ) : authOnly ? (
             <span aria-hidden="true" />
           ) : (
@@ -485,6 +489,18 @@ export function SiteHeader({
   );
 }
 
+/** Ảnh trong bộ demo trộn ảnh AI và ảnh có giấy phép, nên ghi chung một lần ở chân trang. */
+function DemoNotice({ badge }: { badge: string | undefined }) {
+  return (
+    <span className={styles.demoNotice}>
+      <small className={badge}>Dữ liệu demo</small>
+      <small>
+        Ảnh minh họa AI hoặc ảnh có giấy phép · <Link to="/nguon-anh">xem nguồn</Link>
+      </small>
+    </span>
+  );
+}
+
 export function SiteFooter({
   demo,
   variant = 'full',
@@ -497,7 +513,7 @@ export function SiteFooter({
       <footer className={styles.footerCompact}>
         <div className={styles.footerCompactInner}>
           <span>vBloom · Ban quản lý làng hoa Tây Tựu</span>
-          {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
+          {demo && <DemoNotice badge={styles.demoLight} />}
         </div>
       </footer>
     );
@@ -513,7 +529,7 @@ export function SiteFooter({
             <Link to="/gia-hoa">Bảng giá sỉ</Link>
             <Link to="/ban-do">Bản đồ</Link>
             <Link to="/nguon-anh">Nguồn ảnh &amp; giấy phép</Link>
-            {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
+            {demo && <DemoNotice badge={styles.demoLight} />}
           </div>
         </div>
       </footer>
@@ -597,7 +613,7 @@ export function SiteFooter({
             <InkIllustration name="bicycle" size={48} className={styles.footerIllust} />
             <small>Ban quản lý làng hoa Tây Tựu · vBloom</small>
           </div>
-          {demo && <small className={styles.demo}>Dữ liệu demo</small>}
+          {demo && <DemoNotice badge={styles.demo} />}
         </div>
       </div>
     </footer>

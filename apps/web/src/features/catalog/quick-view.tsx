@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Drawer } from '../../components/drawer';
 import { PriceTag } from '../../components/design';
 import { ActionLink, ErrorState, Loading, Photo } from '../../components/ui';
-import { money, unitName } from '../../lib/format';
+import { money, unitName, decimal } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
 import { useSession } from '../auth/api';
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
@@ -98,7 +98,7 @@ function QuickViewContent({
         </Link>
         {p.artisan.metrics && p.artisan.metrics.reviewCount > 0 && (
           <span>
-            ★ {p.artisan.metrics.averageRating.toFixed(1)} ({p.artisan.metrics.reviewCount})
+            ★ {decimal(p.artisan.metrics.averageRating)} ({p.artisan.metrics.reviewCount})
           </span>
         )}
       </div>

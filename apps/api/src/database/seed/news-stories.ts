@@ -266,7 +266,7 @@ export const NEWS_STORIES: NewsStory[] = [
     key: 'dien-xom-moi',
     category: 'lich-cup-dien-nuoc',
     daysAgo: 18,
-    image: 'scene-night-lamps',
+    image: 'stage-lights',
     title: () => 'Mất điện đột xuất khu Xóm Mới tối thứ Năm',
     window: (c) => ({ from: c.at(-19, '18:00'), to: c.at(-19, '22:30') }),
     body: () =>
@@ -565,7 +565,7 @@ export const NEWS_STORIES: NewsStory[] = [
     key: 'mot-dem',
     category: 'thong-bao-chung',
     daysAgo: 2,
-    image: 'stage-lights',
+    image: 'scene-night-lamps',
     title: () => 'Một đêm theo ánh đèn ruộng cúc',
     body: () =>
       notice(

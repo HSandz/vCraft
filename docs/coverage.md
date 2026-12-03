@@ -111,3 +111,15 @@ Tích hợp chuyển tiền thực qua ngân hàng, hồ sơ hóa đơn điện 
 ## Trải nghiệm công khai v2 (Việc 2, 02/12/2026)
 
 Hoàn thiện giao diện công khai theo [kế hoạch nhận diện vBloom](ui-identity-plan.md) (`TK-49…TK-57`) trên nhánh `ui/identity-2-public`: header/footer 5 mục (`TK-12`), `/lang-hoa` có 8 nguồn trích dẫn (`TK-13`), `/trai-nghiem` (lọc 5 chiều, `Ticket` và lịch tuần), trang chủ 12 khối kèm `ProductQuickView` và tóm tắt bảng giá sỉ, `/ban-do` toàn khung nhìn nền CARTO Voyager (`TK-10`, CSP đã mở `https://*.basemaps.cartocdn.com`, kiểm tải 135 HTTP 200 trực tiếp bằng `xvfb-run`), gom cụm `zoom <= 13`, bản đồ minh họa (`TK-11`), bố cục xác thực chia đôi + `InkIllustration` 404/rỗng/lỗi, danh mục hover + trang lô 5 giai đoạn + Tin làng. Các trường mở rộng trên `GET /api/home`, `GET /api/products`, `GET /api/map/gardens` và `GET /api/tour-experiences` đều chỉ đọc và cập nhật tại [openapi.json](openapi.json). Đã kiểm tra bằng unit test, toàn bộ `23/23` file integration test (`175/175` tests), `12` bộ Playwright E2E (`142` ca đạt, `40` ca bỏ qua theo cấu hình viewport), kiểm tra bàn phím / `prefers-reduced-motion`, đo 4G LCP trước/sau và rà ảnh `ui:report` `1.440`/`390` px; còn phụ thuộc gộp bộ ảnh việc 1B để thay các ảnh fallback sang bộ 193 ảnh đầy đủ.
+
+## Hoàn thiện và kiểm chứng (Việc 4, 04/12/2026)
+
+Đợt này không thêm yêu cầu mới và không đổi mức đáp ứng ở các bảng trên; chỉ bổ sung bằng chứng kiểm tra cho giao diện hiện có. Số liệu ở [development](development.md#ket-qua-viec-4), trạng thái từng mục giao diện ở [ui-ux-review](ui-ux-review.md#work-4-verification).
+
+| Nội dung | Bằng chứng | Giới hạn còn lại |
+| --- | --- | --- |
+| Giao diện đáp ứng máy tính và điện thoại | `npm run ui:report` 100 màn hình, Playwright, kịch bản demo ở 1.440/390 px | Chưa kiểm trên thiết bị thật; chưa có người ngoài nhóm đánh giá |
+| Khả năng truy cập | axe-core trên trang công khai và các vai trò: 0 vi phạm ở lượt cuối | Công cụ tự động không thay thế kiểm tra bằng trình đọc màn hình |
+| Hiệu năng | LCP/CLS đo trong phòng thí nghiệm, trước và sau | LCP điện thoại giả lập của `/ban-do` và trang lô còn trên 2,5 giây; chưa có số đo người dùng thật |
+| Bản đồ | E2E và chụp ảnh với ô nền thay thế | Nền CARTO của `/ban-do` cần khóa; chưa có khóa thì chỉ in chữ đóng dấu |
+

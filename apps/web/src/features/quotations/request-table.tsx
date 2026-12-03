@@ -41,6 +41,7 @@ export function RequestTable({
         {
           key: 'code',
           header: 'Mã',
+          nowrap: true,
           cell: (item) => <span className={styles.tableCode}>{item.code}</span>,
         },
         {

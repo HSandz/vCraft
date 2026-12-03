@@ -101,7 +101,7 @@ function FactorBanner() {
 const receiptColumns: Column<Receipt>[] = [
   { key: 'ref', header: 'Mã tham chiếu', title: true, cell: (item) => item.paymentRef },
   { key: 'type', header: 'Khoản', cell: (item) => milestones[item.type] },
-  { key: 'at', header: 'Tạo lúc', cell: (item) => dateTime(item.createdAt) },
+  { key: 'at', header: 'Tạo lúc', nowrap: true, cell: (item) => dateTime(item.createdAt) },
   { key: 'amount', header: 'Số tiền', numeric: true, cell: (item) => vnd(item.amountVnd) },
 ];
 

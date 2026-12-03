@@ -1,12 +1,17 @@
 import { ThreadAction } from '../messaging/thread-action';
 import { activityNames, googleMapsDirectionsUrl } from '../village-map/api';
 import { CornerFrame, PaperTexture, Seal } from '../../components/ornament';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { apiFetch } from '../../lib/api';
 import { useHeroHeader } from '../../lib/header-mode';
+import {
+  CardPhotoLink,
+  useArrivalFocus,
+  useHeroTransition,
+} from '../../components/card-transition';
 import type { Page } from '../../lib/types';
-import { date, unitName } from '../../lib/format';
+import { date, unitName, decimal, responseTime, vnd } from '../../lib/format';
 import {
   ActionLink,
   Empty,
@@ -22,12 +27,14 @@ import { CatalogFilters, PageIntro, ProductCard, useFilters } from '../catalog/c
 import { getCategories, type CatalogProduct } from '../catalog/api';
 import { useSession } from '../auth/api';
 import { StorefrontReviews } from '../reviews/components';
-import { getArtisan, getArtisans, type ArtisanDetail } from './api';
+import { artisanQuery, getArtisans, type ArtisanDetail } from './api';
 import common from '../catalog/catalog.module.css';
 import styles from './artisans.module.css';
 const days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
 export function ArtisansPage() {
   const { params, page, update, setParams } = useFilters();
+  const client = useQueryClient();
+  const warmFarm = (slug: string) => void client.prefetchQuery(artisanQuery(slug));
   const query = useQuery({
     queryKey: ['artisans', params.toString()],
     queryFn: ({ signal }) => getArtisans(params, signal),
@@ -51,13 +58,15 @@ export function ArtisansPage() {
               {query.data.items.map((a) => (
                 <article key={a.slug}>
                   <div className={styles.gardenMedia}>
-                    <Link
+                    <CardPhotoLink
                       to={`/nha-vuon/${a.slug}`}
+                      transition="farm-hero"
+                      warm={() => warmFarm(a.slug)}
                       className={styles.gardenPhoto}
                       aria-label={`Xem ${a.name}`}
                     >
                       <Photo media={a.cover} alt={a.name} />
-                    </Link>
+                    </CardPhotoLink>
                     {a.avatar && a.avatar.id !== a.cover?.id && (
                       <div className={styles.gardenAvatar}>
                         <Photo media={a.avatar} alt={`Ảnh đại diện ${a.name}`} />
@@ -76,7 +85,7 @@ export function ArtisansPage() {
                       (a.metrics.reviewCount > 0 || a.metrics.completedOrdersCount > 0) && (
                         <p className={common.muted}>
                           {a.metrics.reviewCount > 0
-                            ? `★ ${a.metrics.averageRating.toFixed(1)} (${a.metrics.reviewCount} đánh giá)`
+                            ? `★ ${decimal(a.metrics.averageRating)} (${a.metrics.reviewCount} đánh giá)`
                             : 'Chưa có đánh giá'}
                           {a.metrics.completedOrdersCount > 0
                             ? ` · ${a.metrics.completedOrdersCount} đơn hoàn tất`
@@ -111,17 +120,22 @@ export function ArtisansPage() {
 }
 export function ArtisanPage() {
   const { slug = '' } = useParams();
-  const query = useQuery({
-    queryKey: ['artisan', slug],
-    queryFn: ({ signal }) => getArtisan(slug, signal),
-  });
-  useHeroHeader(query.isSuccess);
-  if (query.isPending) return <Loading label="Đang mở cửa nhà vườn…" />;
+  const query = useQuery(artisanQuery(slug));
+  // Giữ header đè ảnh cả lúc đang tải (khung chờ nền tối) để nội dung không bị đẩy khi dữ liệu về.
+  useHeroHeader(!query.isError);
+  if (query.isPending)
+    return (
+      <div className={styles.heroPending} data-theme="dark">
+        <Loading label="Đang mở cửa nhà vườn…" />
+      </div>
+    );
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   return <ArtisanContent artisan={query.data} />;
 }
 function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const { params, page, update } = useFilters();
+  const heroStyle = useHeroTransition(`/nha-vuon/${a.slug}`, 'farm-hero');
+  const headingRef = useArrivalFocus<HTMLHeadingElement>();
   const storeQuery = params.get('q') ?? '';
   const storeCategory = params.get('loai') ?? '';
   const storeForm = params.get('hinh-thuc') ?? '';
@@ -153,16 +167,21 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   });
   const [lead, ...paragraphs] = a.story.split(/\n\s*\n/);
   const quote = /^“[^”]+”$/.test(lead) ? lead.slice(1, -1) : null;
-  const gallery = [
-    ...(a.avatar && a.avatar.id !== a.gardenPhotos[0]?.id ? [a.avatar] : []),
-    ...a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id),
-  ];
+  // Ảnh đại diện đã nằm trong khung vòm ở đầu trang nên không lặp lại trong thư viện ảnh vườn.
+  const gallery = a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id);
   const metrics = a.metrics;
+  // Hoa đã nằm ở mục nổi bật không hiện lại bên dưới khi khách chưa lọc, để một trang không lặp ảnh.
+  const featuredIds = new Set(a.featuredProducts?.map((p) => p.id));
+  const browsing =
+    !storeQuery && !storeCategory && !storeForm && !storeChannel && storeSort === 'newest';
+  const storeItems = (products.data?.items ?? []).filter(
+    (p) => !browsing || !featuredIds.has(p.id),
+  );
   return (
     <>
       <title>{`${a.name} · vBloom`}</title>
       <header className={styles.hero} data-theme="dark">
-        <div className={styles.heroPhoto}>
+        <div className={styles.heroPhoto} style={heroStyle}>
           <Photo
             media={a.gardenPhotos[0] ?? a.avatar}
             alt={a.name}
@@ -190,7 +209,9 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               <nav className={styles.heroNav} aria-label="Đường dẫn">
                 <Link to="/nha-vuon">Nhà vườn</Link>
               </nav>
-              <h1>{a.name}</h1>
+              <h1 ref={headingRef} tabIndex={-1}>
+                {a.name}
+              </h1>
               <p>{a.address}</p>
               <div className={styles.heroActionRow}>
                 <ThreadAction context={{ contextType: 'farm_inquiry', contextId: a.id }} />
@@ -217,7 +238,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             <section className={styles.metricsStrip} aria-label="Chỉ số uy tín và giao dịch">
               {metrics.reviewCount > 0 && (
                 <div className={styles.metricItem}>
-                  <strong>{metrics.averageRating.toFixed(1)}★</strong>
+                  <strong>{decimal(metrics.averageRating)}★</strong>
                   <span>{metrics.reviewCount} đánh giá xác minh</span>
                 </div>
               )}
@@ -235,17 +256,13 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               )}
               {metrics.onTimeDeliveryRate !== null && (
                 <div className={styles.metricItem}>
-                  <strong>{metrics.onTimeDeliveryRate}%</strong>
+                  <strong>{metrics.onTimeDeliveryRate.toLocaleString('vi-VN')}%</strong>
                   <span>Tỷ lệ giao đúng hẹn</span>
                 </div>
               )}
               {metrics.medianResponseMinutes !== null && (
                 <div className={styles.metricItem}>
-                  <strong>
-                    {metrics.medianResponseMinutes >= 60
-                      ? `${Math.round(metrics.medianResponseMinutes / 60)} giờ`
-                      : `${metrics.medianResponseMinutes} phút`}
-                  </strong>
+                  <strong>{responseTime(metrics.medianResponseMinutes)}</strong>
                   <span>Trung vị phản hồi báo giá</span>
                 </div>
               )}
@@ -380,7 +397,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                   {a.experiences.map((exp) => (
                     <li key={exp.id}>
                       <Link to={`/trai-nghiem/${exp.slug}`}>{exp.title}</Link> ·{' '}
-                      {Number(exp.pricePerGuestVnd).toLocaleString('vi-VN')} ₫/khách
+                      {vnd(String(exp.pricePerGuestVnd))}/khách
                     </li>
                   ))}
                 </ul>
@@ -393,7 +410,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
         </div>
         <section className={styles.products}>
           <div className={common.sectionHeading}>
-            <h2>Hoa của nhà vườn</h2>
+            <h2>{browsing && featuredIds.size ? 'Hoa khác của nhà vườn' : 'Hoa của nhà vườn'}</h2>
             <Link to={`/hoa?nha-vuon=${a.slug}`}>Xem trong danh mục</Link>
           </div>
           <div className={styles.storeToolbar}>
@@ -464,8 +481,11 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             <ErrorState error={products.error} retry={() => void products.refetch()} />
           ) : products.data.items.length ? (
             <>
+              {!storeItems.length && (
+                <p className={common.muted}>Vườn đang bày đủ hoa ở mục nổi bật phía trên.</p>
+              )}
               <div className={common.grid}>
-                {products.data.items.map((p) => (
+                {storeItems.map((p) => (
                   <ProductCard
                     key={p.id}
                     product={p}

@@ -1,3 +1,4 @@
+import type { BrandName } from '../../components/brand-image';
 import type { TimelineEntry } from '../../components/timeline';
 
 export interface VillageSource {
@@ -14,8 +15,7 @@ export interface VillageSpecialty {
   eyebrow: string;
   body: string;
   citations: string;
-  brandId: string;
-  fallbackBrandId: string;
+  brandId: BrandName;
   alt: string;
 }
 
@@ -125,8 +125,7 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     title: 'Ruộng cúc thắp đèn ban đêm',
     body: 'Vào giai đoạn tháng 9 đến tháng 11 âm lịch, nông dân thắp đèn giăng ngang luống để duy trì tổng thời gian chiếu sáng khoảng 14–16 giờ mỗi ngày. Ánh đèn kéo dài pha sinh trưởng, ngăn cây ra nụ sớm, giúp thân cứng cáp và bông to hơn; trước Tết khoảng một tháng mới tắt đèn đồng loạt để hoa nở đúng dịp.',
     citations: 'Nguồn: Dân Trí [4], Tuổi Trẻ / PLO [5]',
-    brandId: 'village-lamps',
-    fallbackBrandId: 'lamp-buds',
+    brandId: 'lamp-buds',
     alt: 'Hàng đèn vàng sưởi luống hoa cúc ban đêm ở Tây Tựu (Ảnh minh họa AI)',
   },
   {
@@ -136,7 +135,6 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     body: 'Bên cạnh các luống cúc ngoài trời, nhiều hộ đầu tư khung nhà lưới kiểm soát nắng mưa và nhiệt độ cho hoa ly, đồng tiền và các giống hoa nhạy thời tiết, giữ cánh hoa sạch và đồng đều suốt vụ Đông – Xuân.',
     citations: 'Nguồn: Tuổi Trẻ / PLO [5], Nhân Dân [3]',
     brandId: 'village-greenhouse',
-    fallbackBrandId: 'dusk-path',
     alt: 'Khu nhà lưới trồng hoa tại Tây Tựu (Ảnh minh họa AI)',
   },
   {
@@ -145,8 +143,7 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     title: 'Phiên chợ hoa đêm Tây Tựu',
     body: 'Từ khoảng 22 giờ đêm đến 3–4 giờ sáng hôm sau, dọc tuyến đường chính dài hơn 1 km của làng tấp nập xe chở hoa tươi vừa cắt. Đây là điểm giao dịch trực tiếp giữa nhà vườn và thương lái trước khi hoa tỏa đi khắp chợ nội đô.',
     citations: 'Nguồn: VietNamNet [6]',
-    brandId: 'village-market',
-    fallbackBrandId: 'night-market',
+    brandId: 'night-market',
     alt: 'Chợ hoa đêm Tây Tựu nhộn nhịp dưới ánh đèn (Ảnh minh họa AI)',
   },
   {
@@ -156,7 +153,6 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     body: 'Hoa cắt từ sương sớm được tuyển từng cành theo cỡ nụ và độ dài thân, bó gọn trong lớp giấy kraft mộc để vừa giữ ẩm tự nhiên vừa hạn chế dập cánh trên đường vận chuyển.',
     citations: 'Ghi nhận thực địa tại các hộ trồng hoa Tây Tựu',
     brandId: 'village-kraft',
-    fallbackBrandId: 'hands-kraft',
     alt: 'Bó hoa tươi bọc giấy kraft tại nhà vườn Tây Tựu (Ảnh minh họa AI)',
   },
 ];

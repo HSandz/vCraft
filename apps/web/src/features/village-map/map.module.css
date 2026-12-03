@@ -101,7 +101,8 @@
 
 .mobileTopBar,
 .mobileHint,
-.tileActions .showList {
+.tileActions .showList,
+.mapEmpty {
   display: none;
 }
 
@@ -454,7 +455,12 @@
 
 .openGlow {
   filter: drop-shadow(0 0 6px var(--lamp-glow));
-  animation: pin-breathe 2.4s ease-in-out infinite;
+  /* Hai nhịp (dưới 5 giây) rồi giữ quầng sáng tĩnh; rê chuột hoặc focus thì thở tiếp. */
+  animation: pin-breathe 2.4s ease-in-out 2;
+}
+:global(.leaflet-marker-icon):hover .openGlow,
+:global(.leaflet-marker-icon):focus-visible .openGlow {
+  animation-iteration-count: infinite;
 }
 
 @keyframes pin-breathe {
@@ -706,6 +712,9 @@
   .mobileHint,
   .tileActions .showList {
     display: inline-flex;
+  }
+  .mapEmpty {
+    display: block;
   }
   .detailSheet {
     position: static;

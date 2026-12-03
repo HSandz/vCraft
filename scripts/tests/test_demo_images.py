@@ -18,7 +18,7 @@ class DemoImageTests(unittest.TestCase):
         manifest = json.loads((ROOT / "apps/api/seed-assets/generated/manifest.json").read_text())
         self.assertEqual([(a["id"], a["prompt"]) for a in plan[:209]],
                          [(a["id"], a["prompt"]) for a in manifest[:209]])
-        self.assertEqual(len({a["id"] for a in plan}), 402)
+        self.assertEqual(len({a["id"] for a in plan}), 405)
         self.assertEqual(sum(a["set"] == "brand" for a in plan), 80)
         self.assertEqual(sum(a["set"] == "ink" for a in plan), 16)
 
