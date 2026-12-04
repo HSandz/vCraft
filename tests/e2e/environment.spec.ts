@@ -323,7 +323,7 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
       count,
     );
   }
-  await page.route('https://*.basemaps.cartocdn.com/**', (route) => route.abort());
+  await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/ban-do');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');
   if (page.viewportSize()!.width < 1024)

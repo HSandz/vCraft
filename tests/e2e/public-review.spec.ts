@@ -85,10 +85,7 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
       await Promise.all(
         Array.from(document.images)
           .filter(
-            (img) =>
-              img.getClientRects().length &&
-              !img.src.includes('tile.openstreetmap.org') &&
-              !img.src.includes('basemaps.cartocdn.com'),
+            (img) => img.getClientRects().length && !img.src.includes('tile.openstreetmap.org'),
           )
           .map((img) => {
             // Ảnh tải lười nằm ngoài mép băng ngang không bao giờ tự tải: ép tải để vẫn kiểm.

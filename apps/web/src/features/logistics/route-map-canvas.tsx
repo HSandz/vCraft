@@ -37,7 +37,7 @@ export function ShipperRouteMapCanvas({ stops }: { stops: RouteStopPoint[] }) {
       zoomAnimation: false,
     }).setView([first.lat, first.lng], 14);
     map.zoomControl.setPosition('bottomright');
-    addBaseTiles(map, setTileError, { keylessOsm: true });
+    addBaseTiles(map, setTileError);
 
     const coords: L.LatLngExpression[] = stops.map((s) => [s.lat, s.lng]);
     if (coords.length > 1) {

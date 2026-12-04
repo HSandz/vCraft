@@ -55,7 +55,7 @@ async function measure(browser, profile, path) {
     timezoneId: 'Asia/Ho_Chi_Minh',
   });
   const page = await context.newPage();
-  await page.route(/basemaps\.cartocdn\.com|tile\.openstreetmap\.org/, (route) =>
+  await page.route(/tile\.openstreetmap\.org/, (route) =>
     route.fulfill({ contentType: 'image/svg+xml', body: TILE }),
   );
   const cdp = await context.newCDPSession(page);

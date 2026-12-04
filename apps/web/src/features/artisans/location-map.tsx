@@ -50,7 +50,7 @@ export function LocationMap({
     }).setView([start.lat, start.lng], initial.current.point ? 16 : 14);
     mapRef.current = map;
     map.zoomControl.setPosition('bottomright');
-    const tiles = addBaseTiles(map, setTileError, { keylessOsm: true });
+    const tiles = addBaseTiles(map, setTileError);
     tilesRef.current = tiles;
     // wrap(): kéo bản đồ quá kinh tuyến 180° vẫn cho kinh độ trong −180…180 như API yêu cầu.
     const choose = (latlng: L.LatLng) => {

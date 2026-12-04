@@ -34,7 +34,7 @@ export function BqlVillageMapCanvas({
       zoomAnimation: false,
     }).setView([center.lat, center.lng], 14);
     map.zoomControl.setPosition('bottomright');
-    addBaseTiles(map, setTileError, { keylessOsm: true });
+    addBaseTiles(map, setTileError);
 
     const points: L.LatLngExpression[] = [];
     for (const pin of pins) {

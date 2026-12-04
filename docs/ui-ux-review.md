@@ -241,12 +241,11 @@ Found and fixed in this pass:
 | Workspace tables in card mode (`mod-categories`, `mod-reviews`) | The row menu button covered the first value. | The card title row is tall enough for the button. |
 | `farm-overview` | A batch card without a photo had a link with no accessible name. | The photo link duplicates the title link, so it is hidden from keyboard and screen readers. |
 | Lazy routes | If the page chunk failed to load, the content area stayed blank under a transparent header. | Route error screen with a solid header. |
-| Secondary maps | Without a CARTO key they would show “API KEY REQUIRED” tiles. | They fall back to OpenStreetMap tiles. |
+| `/ban-do` and secondary maps | CARTO now requires an API key; without one every tile read “API KEY REQUIRED”. | All maps use OpenStreetMap tiles again (user decision). |
 | `/ban-do` (phone) | No empty state under the map when no farm is open. | The empty notice also shows below the map. |
 
 Still open:
 
-- `/ban-do` needs a CARTO key (`VITE_CARTO_BASEMAP_KEY`); without it the base map shows a watermark. The **Bản đồ minh họa** button works without a key.
 - Suggested walking routes (plan §5.5) are not built: the data has no routes.
 - The plan §7 header images for `/nha-vuon`, `/hoa` and `/tin-tuc` are not used on those pages (`/hoa` shows the season band instead).
 - On desktop, a map pin opens both the popup and the drawer with the same facts.
