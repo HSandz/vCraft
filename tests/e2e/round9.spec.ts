@@ -7,9 +7,6 @@ import { expect, type Browser, type Locator, type Page } from '@playwright/test'
 import { chooseSuggestion } from './combobox';
 import { confirmAction } from './confirm';
 
-// /ban-do dùng CARTO; bản đồ phụ dùng OpenStreetMap khi bản build chưa có khóa CARTO.
-const TILE_HOSTS = /^https:\/\/(tile\.openstreetmap\.org|[a-d]\.basemaps\.cartocdn\.com)\//;
-
 /**
  * Vòng 9: sửa A2/A3/A4 và các tính năng B1 (phản ánh), B2 (gia hạn nhận chào giá), B3 (điểm chung của làng),
  * B4 (điều phối lại). Chạy ở 390 và 1440 px (xem playwright.config.ts). Dữ liệu là dữ liệu demo thật của API E2E;
@@ -176,7 +173,7 @@ async function buildOrder(buyer: Page, admin: Page, growers: [Page, Page, Page])
 }
 
 async function stubTiles(page: Page) {
-  await page.route(TILE_HOSTS, (route) =>
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
     route.fulfill({ contentType: 'image/png', body: tilePng }),
   );
 }

@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { sentValue } from './combobox';
 
-// /ban-do dùng CARTO; bản đồ phụ dùng OpenStreetMap khi bản build chưa có khóa CARTO.
-const TILE_HOSTS = /^https:\/\/(tile\.openstreetmap\.org|[a-d]\.basemaps\.cartocdn\.com)\//;
-
 /**
  * Vòng 7: sửa nhập liệu (A1…A6) và các màn hình còn thiếu của TEC-03 (B1…B5). Chạy ở 390 và 1440 px (xem
  * playwright.config.ts). Dữ liệu là dữ liệu demo thật của API E2E; các lệnh gọi API trong test chỉ dựng tình huống
@@ -128,7 +125,7 @@ const bid = (grower: Page, id: string, overrides: Record<string, unknown> = {}) 
   });
 
 async function stubTiles(page: Page) {
-  await page.route(TILE_HOSTS, (route) =>
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
     route.fulfill({ contentType: 'image/png', body: tilePng }),
   );
 }
@@ -586,7 +583,7 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
     page,
   }) => {
     let fail = true;
-    await page.route(TILE_HOSTS, (route) =>
+    await page.route('https://tile.openstreetmap.org/**', (route) =>
       fail ? route.abort() : route.fulfill({ contentType: 'image/png', body: tilePng }),
     );
     await login(page, email);

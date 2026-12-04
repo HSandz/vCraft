@@ -20,7 +20,7 @@ test('tile bản đồ nền gửi origin và phục hồi sau lỗi một phầ
       cspErrors.push(message.text());
     }
   });
-  await page.route('https://*.basemaps.cartocdn.com/**', async (route) => {
+  await page.route('https://tile.openstreetmap.org/**', async (route) => {
     referers.push((await route.request().allHeaders()).referer);
     failedUrl ??= route.request().url();
     if (fail && route.request().url() === failedUrl) return route.abort();

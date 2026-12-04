@@ -107,19 +107,12 @@ Chỉ sao chép `.env.example` khi chưa có `.env`; giữ cấu hình riêng n�
 | `TEST_DATABASE_URL`                                                                | Kết nối kiểm thử; bắt buộc tên CSDL kết thúc bằng `_test` và khác URL phát triển                                                                                           |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Gửi thư đặt lại mật khẩu và xác minh email; bỏ trống `SMTP_HOST` thì không gửi thư. Xem [cấu hình email](#cau-hinh-email)                                                  |
 | `MAILPIT_SMTP_PORT`, `MAILPIT_HTTP_PORT`                                           | Cổng SMTP (mặc định 1025) và giao diện/API (8025) của Mailpit trong Compose                                                                                                |
-| `VITE_CARTO_BASEMAP_KEY`                                                           | Khóa ô nền bản đồ CARTO, đọc **lúc build web** và hiện trong mã trình duyệt. Để trống thì nền `/ban-do` chỉ in chữ “API KEY REQUIRED”; bản đồ phụ lùi về OpenStreetMap. Xem [nền bản đồ](#khoa-nen-ban-do)       |
 | `TRUST_PROXY_HOPS`                                                                 | Số lớp proxy tin cậy phía trước API, để giới hạn tần suất theo IP lấy đúng địa chỉ khách; mặc định 0                                                                       |
 | `E2E_DATABASE_URL`                                                                 | CSDL riêng của E2E (Playwright); tùy chọn, mặc định `…@127.0.0.1:5435/vcraft_e2e`. Bắt buộc là máy cục bộ, tên kết thúc `_e2e`, khác `DATABASE_URL` và `TEST_DATABASE_URL` |
 
 Nếu đổi tên/mật khẩu/cổng PostgreSQL, sửa cả URL tương ứng; biến container không tự sửa chuỗi URL. Hai container kiểm thử (`db-test` cho integration, `db-e2e` cho E2E) dùng tài khoản giả cố định trong Compose và dữ liệu tạm (`tmpfs`); dữ liệu bị mất khi container được tạo lại. Container phát triển dùng volume riêng; biến khởi tạo PostgreSQL chỉ tác động lần đầu volume rỗng. Không xóa volume để xử lý lỗi kết nối khi cần giữ dữ liệu.
 
 Cả ba container chỉ mở cổng trên loopback. API và kết nối CSDL dùng UTC; quy tắc ngày nghiệp vụ theo giờ Việt Nam được triển khai ở các module.
-
-<a id="khoa-nen-ban-do"></a>
-
-### Khóa nền bản đồ CARTO
-
-Kiểm ngày 04/12/2026: ô nền `*.basemaps.cartocdn.com` không kèm khóa vẫn trả HTTP 200 nhưng ảnh chỉ in “API KEY REQUIRED”, nên cảnh báo “Chưa tải được nền bản đồ” không bật. Đăng ký khóa tại <https://carto.com/basemaps/apikey> (CARTO ghi miễn phí đến 5 triệu lượt/tháng cho dự án phi thương mại, giảng dạy; đọc điều khoản trước khi dùng), đặt `VITE_CARTO_BASEMAP_KEY` trong `.env` hoặc môi trường build rồi `npm run build` lại. [tile-url.ts](../apps/web/src/components/tile-url.ts) gắn khóa vào tham số `key`. Khóa này công khai theo bản chất, nên giới hạn miền dùng trong bảng điều khiển của CARTO và không commit giá trị vào repo. Chưa có khóa khi demo thì dùng nút **Bản đồ minh họa** trên `/ban-do`. Ba bản đồ phụ (vị trí vườn, tuyến lấy hoa của người giao, bản đồ làng ở tổng quan BQL) gọi `addBaseTiles(..., { keylessOsm: true })` nên khi thiếu khóa dùng ô OpenStreetMap thay vì để trống.
 
 ### Đo LCP, CLS và dung lượng tải
 
@@ -155,7 +148,7 @@ Lệnh production trên là kiểm tra đóng gói local, chưa phải cấu hì
 
 ## Triển khai Render và Neon
 
-Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon. Dùng phiên bản Node trong `.nvmrc`, lệnh build `npm ci --include=dev && npm run build`, lệnh start `npm start` và đường dẫn kiểm tra `/api/health`. Render cấp `PORT`. Đặt `VITE_CARTO_BASEMAP_KEY` (xem [khóa nền bản đồ](#khoa-nen-ban-do)) trước khi build. Đặt `HOST=0.0.0.0`, `NODE_ENV=production` và `PUBLIC_BASE_URL=https://vbloom.shop` để API dựng QR và phát cookie bảo mật cho địa chỉ đã chọn.
+Tạo một Render Web Service từ gốc repo, cùng vùng Singapore với Neon. Dùng phiên bản Node trong `.nvmrc`, lệnh build `npm ci --include=dev && npm run build`, lệnh start `npm start` và đường dẫn kiểm tra `/api/health`. Render cấp `PORT`. Đặt `HOST=0.0.0.0`, `NODE_ENV=production` và `PUBLIC_BASE_URL=https://vbloom.shop` để API dựng QR và phát cookie bảo mật cho địa chỉ đã chọn.
 
 Đặt `DATABASE_URL` là chuỗi kết nối TLS tới CSDL triển khai. Đặt `MEDIA_S3_BUCKET` là tên bucket riêng tư và khai báo bốn biến `AWS_*` theo [.env.example](../.env.example). Dùng thông tin kết nối của nhánh Neon chứa cả CSDL và bucket. Giữ bí mật trong cấu hình dịch vụ. Khi chạy migration hoặc seed từ máy triển khai, truyền các biến tương ứng qua môi trường và kiểm tra đích trước khi chạy.
 
@@ -358,7 +351,7 @@ Cùng một CSDL vừa seed, đo bằng [measure-web-vitals.mjs](../scripts/meas
 | Máy tính, danh mục | 208 → 132 | 0 → 0 | 24 → 24 | 228 → 163 | 2088 → 2090 |
 | Máy tính, trang lô | 160 → 156 | 0,067 → 0 | 24 → 24 | 229 → 157 | 1064 → 955 |
 
-- Ô bản đồ được thay bằng ảnh cố định khi đo, nên số của `/ban-do` không gồm thời gian tải nền CARTO.
+- Ô bản đồ được thay bằng ảnh cố định khi đo, nên số của `/ban-do` không gồm thời gian tải ô nền. Số đo lấy khi còn dùng CARTO; việc đổi về OpenStreetMap không đổi cách đo.
 - Trên điện thoại giả lập, LCP trang bản đồ (2,8 giây) và trang lô (3,3 giây) vẫn quá ngưỡng “tốt” 2,5 giây.
 - Gói chính giảm từ 749,90 KB (gzip 250,82) xuống 458,10 KB (gzip 142,10); `apps/web/dist` từ 33 MB xuống 26 MB.
 
@@ -367,7 +360,7 @@ Cùng một CSDL vừa seed, đo bằng [measure-web-vitals.mjs](../scripts/meas
 | Lệnh | Kết quả |
 | --- | --- |
 | `npm run lint`, `format:check`, `typecheck`, `build` | Đạt |
-| `npm test` | 52 file, 164 test đạt |
+| `npm test` | 51 file, 161 test đạt (sau khi đổi về OSM, bỏ `tile-url.test.ts` cùng mã CARTO) |
 | `npm run test:integration` | 23 file, 176 test đạt |
 | `npm run test:e2e` | 268 đạt, 50 bỏ qua theo cấu hình viewport, 0 trượt (lượt cuối) |
 | `python scripts/check_repository.py` | Đạt |
@@ -384,7 +377,7 @@ Ba ca còn lại phát sinh trên nhánh này và đã sửa: hai ca `public-rev
 
 ### Kiểm tra trên trình duyệt
 
-- `npm run ui:report` (đủ vai trò, có seed lại): 100 màn hình ở 1.440 và 390 px, không lỗi console hay trang, request thất bại, ảnh hỏng hoặc tràn ngang. Đã xem toàn bộ ảnh. Báo cáo có chặn ô bản đồ nên không dùng để đánh giá nền CARTO.
+- `npm run ui:report` (đủ vai trò, có seed lại): 100 màn hình ở 1.440 và 390 px, không lỗi console hay trang, request thất bại, ảnh hỏng hoặc tràn ngang. Đã xem toàn bộ ảnh. Báo cáo có chặn ô bản đồ nên không dùng để đánh giá lớp nền thật.
 - axe-core (WCAG 2.x A/AA và best-practice) trên trang công khai và các vai trò ở 390 và 1.440 px: 0 vi phạm ở lượt cuối.
 - Kịch bản demo mục 8 chạy qua giao diện ở 1.440 và 390 px: cả năm bước đạt, không lỗi console, 5xx hay tràn ngang. Bộ lọc “đang mở cửa” phụ thuộc giờ thật nên khi trình diễn cần chạy trong giờ đón khách.
 - Chạy nhiều lượt kiểm tra liên tiếp trên cùng một máy chủ sẽ chạm giới hạn 30 lần đăng nhập/15 phút/IP; chạy `node scripts/e2e-prepare.mjs` để seed lại.

@@ -973,13 +973,6 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
       body: FAKE_TILE_SVG,
     }),
   );
-  await context.route('https://*.basemaps.cartocdn.com/**', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'image/svg+xml',
-      body: FAKE_TILE_SVG,
-    }),
-  );
 
   const cookies = await getRoleCookies(baseUrl, roleConfig, samples, screen);
   if (cookies.length > 0) {
