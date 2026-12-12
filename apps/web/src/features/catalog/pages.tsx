@@ -70,13 +70,17 @@ export function CatalogPage() {
     'thu-hoach',
     'sap-xep',
   ].some((key) => Boolean(params.get(key)));
+  const strip =
+    !filtered && stills.length && (query.data?.items.length ?? 0) > 12
+      ? stills[(page - 1) % stills.length]
+      : undefined;
   return (
     <>
       <title>Danh mục hoa · vBloom</title>
       <div className={styles.catalogBanner} data-theme="dark">
         <BrandImage
           name={seasonHeroId}
-          alt={`Mùa hoa ${seasonLabel(season)} ở Tây Tựu (Ảnh minh họa AI)`}
+          alt={`Mùa hoa ${seasonLabel(season)} ở Tây Tựu`}
           className={styles.bannerBg}
           sizes="(max-width: 767px) 50vw, 1392px"
           priority
@@ -101,7 +105,6 @@ export function CatalogPage() {
             </button>
           ))}
         </div>
-        <span className={styles.bannerNote}>Ảnh minh họa AI</span>
       </div>
       <CatalogFilters>
         {query.isPending ? (
@@ -116,10 +119,6 @@ export function CatalogPage() {
             {query.data.items.length ? (
               <div className={styles.grid}>
                 {query.data.items.map((p, index) => {
-                  const strip =
-                    !filtered && (index + 1) % 12 === 0
-                      ? stills[((page - 1) * 2 + Math.floor(index / 12)) % stills.length]
-                      : undefined;
                   return (
                     <Fragment key={p.id}>
                       <ProductCard
@@ -129,17 +128,14 @@ export function CatalogPage() {
                         priority={index === 0}
                         onQuickView={setQuickViewSlug}
                       />
-                      {strip && (
+                      {index === 11 && strip && (
                         <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
                           <BrandImage
                             name={strip.still}
-                            alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')} (Ảnh minh họa AI)`}
+                            alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')}`}
                             sizes="(max-width: 767px) 100vw, 1392px"
                           />
-                          <span>
-                            {strip.name}
-                            <small>Ảnh minh họa AI</small>
-                          </span>
+                          <span>{strip.name}</span>
                         </Link>
                       )}
                     </Fragment>

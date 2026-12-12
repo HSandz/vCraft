@@ -27,11 +27,11 @@
   min-width: 0;
 }
 .withAction input,
-.select select {
+.select select.field {
   padding-inline-end: 46px;
 }
-.select select {
-  appearance: none;
+.select select.field {
+  background-image: none;
 }
 .fieldAction,
 .chevron,
@@ -103,7 +103,7 @@
   border-color: var(--night);
 }
 .switch:checked::after {
-  inset-inline: auto 3px;
+  transform: translateX(18px);
   background: var(--paper);
 }
 .dropzone {
@@ -221,10 +221,19 @@
   white-space: nowrap;
 }
 @media (forced-colors: active) {
+  .chevron {
+    display: none;
+  }
   .switch::after {
     background: ButtonText;
   }
   .switch:checked::after {
     background: Highlight;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .switch::after {
+    transition: transform var(--dur-1) var(--ease-out-soft);
   }
 }

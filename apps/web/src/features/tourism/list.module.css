@@ -59,11 +59,6 @@
   color: var(--paper-warm);
 }
 
-.aiNote {
-  font-size: 12px;
-  color: var(--on-dusk-muted);
-}
-
 .content {
   padding-block: var(--space-6) var(--space-8);
   display: grid;
@@ -125,6 +120,7 @@
 }
 
 .ticketPhoto {
+  overflow: hidden;
   width: 100%;
   height: 100%;
 }
@@ -314,5 +310,56 @@
 @media (min-width: 1301px) {
   .excursion {
     --ticket-photo-width: clamp(180px, 14vw, 210px);
+  }
+}
+
+.filterField {
+  min-width: 0;
+}
+.filterField :is(input, select) {
+  height: 50px;
+}
+@media (max-width: 480px) {
+  .filterField :is(input, select) {
+    font-size: 15px;
+    padding-inline-start: 8px;
+  }
+  .filterField input[type='date'] {
+    padding-inline: 6px;
+  }
+  .toolbar {
+    padding: 14px;
+  }
+}
+@media (max-width: 359px) {
+  .filterGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .ticketPhoto img {
+    transition: transform var(--dur-2) var(--ease-out-soft);
+  }
+  .excursion:hover .ticketPhoto img {
+    transform: scale(1.035);
+  }
+}
+
+.weekPicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+  font-weight: 600;
+}
+.weekPicker select {
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+@media (max-width: 480px) {
+  .weekPicker > div {
+    width: 100%;
   }
 }

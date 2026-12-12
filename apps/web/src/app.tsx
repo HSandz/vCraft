@@ -53,6 +53,22 @@ function Layout() {
       setLogoutOpen(false);
     },
   });
+  useEffect(() => {
+    const root = document.documentElement;
+    const keyboard = () => {
+      root.dataset.input = 'keyboard';
+    };
+    const pointer = () => {
+      root.dataset.input = 'pointer';
+    };
+    document.addEventListener('keydown', keyboard, true);
+    document.addEventListener('pointerdown', pointer, true);
+    return () => {
+      document.removeEventListener('keydown', keyboard, true);
+      document.removeEventListener('pointerdown', pointer, true);
+      delete root.dataset.input;
+    };
+  }, []);
   // Layout effect để View Transitions chụp khung hình mới đúng vị trí đầu trang.
   useLayoutEffect(() => {
     if (location.hash) {
@@ -83,13 +99,15 @@ function Layout() {
   const heroPage = useHeroHeaderState(
     matches.some((match) => (match.handle as { hero?: boolean } | undefined)?.hero),
   );
-  const isAuthRoute = AUTH_ROUTES.has(location.pathname);
+  const isMapRoute = matches.some((match) => match.id === 'village-map');
+  const authPath = location.pathname.replace(/\/$/, '');
+  const isAuthRoute = AUTH_ROUTES.has(authPath);
   const isWorkspaceRoute =
     /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan)(?:\/|$)/.test(
       location.pathname,
     );
   const authAction = isAuthRoute
-    ? location.pathname === '/dang-nhap'
+    ? authPath === '/dang-nhap'
       ? { label: 'Đăng ký', to: '/dang-ky' }
       : { label: 'Đăng nhập', to: '/dang-nhap' }
     : undefined;
@@ -113,9 +131,9 @@ function Layout() {
       />
       <main
         id="main-content"
-        className={`${styles.main} ${
+        className={`${styles.main} ${isMapRoute ? styles.mapMain : ''} ${
           location.pathname === '/' ||
-          location.pathname === '/ban-do' ||
+          isMapRoute ||
           location.pathname === '/lang-hoa' ||
           location.pathname === '/trai-nghiem' ||
           location.pathname.startsWith('/lo/') ||
@@ -128,10 +146,9 @@ function Layout() {
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />
       </main>
-      <SiteFooter
-        demo={meta.data?.demo}
-        variant={isAuthRoute ? 'minimal' : isWorkspaceRoute ? 'slim' : 'full'}
-      />
+      {!isMapRoute && !isAuthRoute && (
+        <SiteFooter demo={meta.data?.demo} variant={isWorkspaceRoute ? 'slim' : 'full'} />
+      )}
       <ConfirmDialog
         open={logoutOpen}
         title="Đăng xuất khỏi vBloom?"
@@ -197,6 +214,7 @@ export const router = createBrowserRouter([
         lazy: async () => ({ Component: (await import('./features/artisans/pages')).ArtisanPage }),
       },
       {
+        id: 'village-map',
         path: 'ban-do',
         lazy: async () => ({ Component: (await import('./features/village-map/page')).MapPage }),
       },

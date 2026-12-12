@@ -189,10 +189,7 @@ export function ArtisanOverview() {
                     loading="lazy"
                   />
                 ) : (
-                  <>
-                    <BrandImage name="village-greenhouse" alt="" sizes="14rem" />
-                    <small>Ảnh minh họa AI</small>
-                  </>
+                  <BrandImage name="village-greenhouse" alt="" sizes="14rem" />
                 )}
               </div>
               <div className={styles.farmCardBody}>

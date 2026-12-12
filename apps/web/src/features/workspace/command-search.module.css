@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -37,7 +37,6 @@
   color: var(--ink);
 }
 @media (max-width: 639px) {
-  .triggerText,
   .kbd {
     display: none;
   }
@@ -191,8 +190,16 @@
     min-width: 44px;
     justify-content: center;
   }
-  .triggerText,
   .kbd {
     display: none;
+  }
+}
+
+/* Khi phóng to trên máy tính, chừa chỗ cho cột logo và nút tài khoản. */
+@media (min-width: 1000px) {
+  @container workspace-head (max-width: 960px) {
+    .triggerText {
+      display: none;
+    }
   }
 }

@@ -58,6 +58,16 @@ export interface TourExperienceDetail extends TourExperienceSummary {
   version: number;
   photos: Media[];
   slots: TourSlot[];
+  rating: number | null;
+  reviewCount: number;
+  reviews: {
+    id: string;
+    buyerName: string;
+    rating: number;
+    comment: string | null;
+    vendorReply: string | null;
+    visitDate: string;
+  }[];
 }
 
 export interface TourSlotSummary {
@@ -86,6 +96,8 @@ export interface PublicTourExperience {
   farmSlug: string;
   farmAddress: string;
   upcomingSlots: number;
+  rating: number | null;
+  reviewCount: number;
   photos: Media[];
   nextSlot: TourSlotSummary | null;
   slots: TourSlotSummary[];

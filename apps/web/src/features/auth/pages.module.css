@@ -1,133 +1,89 @@
 .auth {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  max-width: 1120px;
-  margin: clamp(1rem, 3vw, 3rem) auto 4rem;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  overflow: clip;
-}
-.authSplit {
-  max-width: none;
-  width: 100%;
-  margin: 0;
-  border: 0;
-  border-radius: 0;
-  min-height: calc(100dvh - var(--header-h));
-}
-/* Form dài (đăng ký nhà vườn): ảnh dính đúng bằng khung nhìn, nửa trái vẫn tối đến hết trang. */
-@media (min-width: 768px) {
-  .authSplit.authArtisan {
-    background: linear-gradient(90deg, var(--dusk) 50%, var(--paper) 50%);
-  }
-}
-.authFormInner {
-  max-width: 520px;
-  margin-inline: auto;
-}
-.authAiNote {
-  font-size: 12px;
-  color: var(--on-dusk-muted);
-}
-.authCardInner {
-  display: grid;
-  gap: 0.85rem;
-}
-.authCardInner form {
-  display: grid;
-  gap: 0.25rem;
-}
-.authCardInner form > button {
-  width: 100%;
-  margin-top: 0.5rem;
-}
-.roleCards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 1.25rem;
-}
-.roleCard {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 12px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--paper-warm-line);
-  background: var(--paper);
-  color: var(--ink);
-  text-decoration: none;
-  min-height: 44px;
-}
-.roleCard strong,
-.roleCard small {
-  display: block;
-}
-.roleCard strong {
-  font-size: var(--text-sm);
-  color: var(--night);
-}
-.roleCard small {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.4;
-}
-.roleCardActive {
-  border-color: var(--night);
-  background: var(--tone-accent-bg);
-}
-.roleCardInk {
-  flex: none;
-  color: var(--night);
-}
-.artisanStepperBox {
-  margin: 1rem 0 0.5rem;
-}
-@media (max-width: 540px) {
-  .roleCards {
-    grid-template-columns: 1fr;
-  }
-}
-.auth aside {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  align-items: end;
-  min-height: 29rem;
-  background: var(--dusk);
-  color: var(--paper);
-  padding: clamp(1.1rem, 4vw, 3rem);
-}
-.authBand {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 1;
-}
-.authAsideBody {
-  display: grid;
-  gap: var(--space-2);
-}
-.authVillageTag {
-  justify-self: start;
-  padding: 4px 10px;
-  border: 1px dashed var(--lamp);
-  border-radius: 999px;
-  color: var(--lamp);
-  font-size: 12px;
-  font-weight: 600;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  gap: var(--gutter);
+  max-width: 1584px;
+  margin: auto;
+  min-height: calc(100dvh - var(--header-full));
+  padding: 12px var(--gutter) 28px;
 }
 .authPaper {
-  height: 100%;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  padding: 32px 0;
 }
-.authArtisan aside {
+.authFormInner {
+  width: 100%;
+  max-width: 460px;
+  margin: auto;
+}
+.auth:not([data-mode='login']) .authFormInner {
+  max-width: 580px;
+}
+.auth h1 {
+  font-size: clamp(36px, 3.6vw, 54px);
+  line-height: 1.18;
+  letter-spacing: -0.035em;
+  margin: 0 0 12px;
+}
+.lead {
+  color: var(--muted);
+  margin: 0 0 28px;
+  font-size: 16px;
+}
+.auth form > button {
+  width: 100%;
+  min-height: 52px;
+  border-radius: 12px;
+  font-size: 16px;
+  margin-top: 8px;
+}
+.auth form :is(input:not([type='checkbox']), select) {
+  border-radius: 12px;
+  border-color: #bfb7c6;
+  min-height: 50px;
+}
+.auth form input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+.auth form input:focus-visible {
+  border-color: var(--night);
+}
+.auth form input::placeholder {
+  color: #766f7e;
+}
+.auth form input + button {
+  border-radius: 10px;
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.consentBlock {
+  font-size: 14px;
+  margin: 2px 0 16px;
+}
+.consentBlock label {
+  align-items: flex-start;
+  cursor: pointer;
+}
+.consentBlock input {
+  margin: 2px 0;
+}
+.auth aside {
+  isolation: isolate;
   position: sticky;
-  top: var(--header-h);
+  top: calc(var(--header-full) + 12px);
   align-self: start;
-  height: calc(100dvh - var(--header-h));
+  height: calc(100dvh - var(--header-full) - 40px);
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+  background: var(--dusk);
+  border-radius: 28px;
+  color: var(--paper);
 }
 .auth aside picture,
 .auth aside::before {
@@ -141,35 +97,164 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 44%;
+  object-position: 50% 45%;
 }
 .auth aside::before {
   content: '';
   z-index: -1;
-  background: linear-gradient(0deg, var(--dusk), transparent 85%);
+  background: linear-gradient(0deg, rgba(26, 15, 43, 0.92), transparent 70%);
+}
+.authAsideBody {
+  padding: clamp(26px, 4vw, 68px);
+}
+.authVillageTag {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #ffe3a7;
+  font-size: 14px;
+  font-weight: 600;
+}
+.authVillageTag::before {
+  content: '';
+  height: 1px;
+  width: 38px;
+  background: currentColor;
 }
 .auth aside p {
   font:
-    600 var(--h2) / 1.2 'Fraunces',
+    400 clamp(36px, 4vw, 66px)/1.1 Fraunces,
     serif;
-  margin: 0;
+  letter-spacing: -0.03em;
   text-wrap: balance;
+  margin: 18px 0 0;
+  max-width: 14ch;
 }
-.auth section {
-  padding: clamp(1.25rem, 4vw, 3rem);
+.auth[data-mode='login'] aside p {
+  max-width: 12ch;
 }
-.auth h1 {
-  font-size: var(--h1);
+.roleCards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 5px;
+  background: #ebe6ef;
+  border-radius: 15px;
+  margin: 0 0 20px;
+  gap: 4px;
 }
-.auth section > p {
-  color: var(--muted);
-  font-size: var(--text-sm);
+.roleCard {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  color: var(--night);
+  min-height: 50px;
+  font-size: 15px;
+  text-decoration: none;
+  border-radius: 11px;
 }
-.auth form > button {
+.roleCardActive {
+  background: var(--paper);
+  box-shadow: 0 2px 6px #221a3814;
+}
+.roleCardInk {
+  flex: none;
+}
+.artisanStepperBox {
+  margin: 1rem 0 0.5rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .authFormInner,
+  .authAsideBody {
+    transition:
+      opacity 250ms var(--ease-out-soft),
+      transform 250ms var(--ease-out-soft);
+  }
+  .authAsideBody {
+    transition-delay: 50ms;
+  }
+  @starting-style {
+    .authFormInner,
+    .authAsideBody {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+@media (max-width: 767px) {
+  .auth {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-top: 4px;
+  }
+  .authPaper {
+    padding: 0;
+  }
+  .auth aside {
+    position: relative;
+    top: auto;
+    order: -1;
+    width: 100%;
+    height: clamp(96px, 18dvh, 154px);
+    border-radius: 18px;
+  }
+  .auth aside img {
+    object-position: 50% 59%;
+  }
+  .authAsideBody {
+    padding: 16px 20px;
+  }
+  .auth aside p {
+    display: none;
+  }
+  .authVillageTag {
+    font-size: 13px;
+  }
+  .auth h1 {
+    font-size: 34px;
+  }
+  .lead {
+    margin-bottom: 20px;
+    font-size: 15px;
+  }
+  .roleCard {
+    gap: 6px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 480px) {
+  .pair {
+    display: block;
+  }
+  .roleCardInk {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-height: 540px) and (max-width: 767px) {
+  .auth aside {
+    display: none;
+  }
+}
+.authCardInner {
+  display: grid;
+  gap: 0.85rem;
+}
+.authCardInner form {
+  display: grid;
+  gap: 0.25rem;
+}
+.authCardInner form > button {
   width: 100%;
   margin-top: 0.5rem;
 }
-
 .authCardWrap {
   max-width: 480px;
   margin: clamp(1.25rem, 4vw, 3.5rem) auto 4rem;
@@ -258,11 +343,17 @@
   text-decoration: underline;
 }
 .switchLine {
+  text-wrap: balance;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+  text-align: center;
   margin: 1.35rem 0 0;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 .switchLine a {
+  white-space: nowrap;
+  display: inline-block;
   color: var(--night);
   font-weight: 600;
   text-decoration: none;
@@ -375,19 +466,6 @@
   margin-block: 0.3rem;
 }
 @media (max-width: 767px) {
-  .auth {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .auth aside {
-    position: relative;
-    top: auto;
-    height: auto;
-    min-height: 160px;
-  }
-  .authSplit aside {
-    min-height: 210px;
-    max-height: 30dvh;
-  }
   .detailGrid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -433,28 +511,6 @@
   min-block-size: 44px;
 }
 
-@media (max-width: 767px) {
-  .authSplit aside {
-    min-height: 130px;
-    max-height: none;
-    padding: 14px 18px;
-  }
-  .authSplit .authAsideBody {
-    gap: 4px;
-  }
-  .authSplit .authAsideBody p {
-    font-size: var(--text-sm);
-    margin-block: 4px;
-  }
-  .roleCards {
-    gap: 6px;
-    margin-bottom: 12px;
-  }
-  .roleCard {
-    padding: 10px;
-  }
-}
-
 .settingsIndex {
   display: flex;
   flex-wrap: wrap;
@@ -471,37 +527,6 @@
 }
 .settingsIndex svg {
   display: none;
-}
-@media (min-width: 1000px) {
-  .authSplit:not(.authArtisan) .authPaper {
-    display: grid;
-    align-items: center;
-  }
-  .authFormInner {
-    width: 100%;
-  }
-  .authSplit aside p {
-    font:
-      400 clamp(36px, 3.8vw, 64px)/1.15 Fraunces,
-      serif;
-    letter-spacing: -0.025em;
-  }
-  .authVillageTag {
-    border: 0;
-    padding: 0;
-    font-size: 16px;
-  }
-  .authPaper h1 {
-    font-size: clamp(36px, 3.6vw, 54px);
-    margin-bottom: 28px;
-  }
-  .auth form > button {
-    min-height: 52px;
-    border-radius: 14px;
-  }
-  .authCard {
-    box-shadow: var(--panel-shadow);
-  }
 }
 .preferences {
   container: settings / inline-size;

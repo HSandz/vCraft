@@ -145,6 +145,7 @@ export function TourExperiencePage() {
     setSlotParams(next, { replace: true, preventScrollReset: true });
   }
   const [guests, setGuests] = useState(2);
+  const [allDates, setAllDates] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'vnpay' | 'momo'>('vietqr');
 
   const slots = query.data?.slots ?? [];
@@ -152,6 +153,11 @@ export function TourExperiencePage() {
     ? slots.find((s) => s.id === selectedSlotId && s.spotsLeft > 0)
     : slots.find((s) => s.spotsLeft > 0);
 
+  const showShortList = !allDates && slots.length > 6;
+  const shortSlots =
+    activeSlot && slots.indexOf(activeSlot) >= 6
+      ? [...slots.slice(0, 5), activeSlot]
+      : slots.slice(0, 6);
   const book = useWrite(
     async () => {
       if (!activeSlot) throw new Error('Vui lòng chọn khung giờ tham quan.');
@@ -177,27 +183,43 @@ export function TourExperiencePage() {
   );
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${styles.experience}`}>
       <title>{`${exp.title} · vBloom`}</title>
       <header className={styles.heroPanel}>
-        <div className={styles.heroBanner}>
-          {exp.photos[0] ? (
-            <Photo
-              media={exp.photos[0]}
-              alt={exp.title}
-              large
-              priority
-              sizes="(max-width: 767px) 92vw, 1100px"
-            />
-          ) : (
-            <BrandImage
-              name="page-experience"
-              mobile="page-experience-tall"
-              alt={`${exp.title} tại ${exp.farmName} (Ảnh minh họa AI)`}
-            />
+        <div className={styles.mosaic}>
+          <div className={styles.heroBanner}>
+            {exp.photos[0] ? (
+              <Photo
+                media={exp.photos[0]}
+                alt={exp.title}
+                large
+                priority
+                sizes="(max-width: 767px) 92vw, 850px"
+              />
+            ) : (
+              <BrandImage
+                name="page-experience"
+                mobile="page-experience-tall"
+                alt={`${exp.title} tại ${exp.farmName}`}
+              />
+            )}
+          </div>
+          {exp.photos.length > 1 && (
+            <div className={styles.gallery}>
+              {exp.photos.slice(1).map((photo, idx) => (
+                <a key={photo.id} href={photo.large} target="_blank" rel="noreferrer">
+                  <Photo media={photo} alt={`${exp.title} ảnh ${idx + 2}`} large />
+                </a>
+              ))}
+            </div>
           )}
         </div>
         <p className={styles.metaMuted}>
+          {exp.rating && (
+            <a className={styles.score} href="#tour-reviews">
+              ★ {exp.rating.toLocaleString('vi-VN')} · {exp.reviewCount} đánh giá
+            </a>
+          )}
           <Link to={`/nha-vuon/${exp.farmSlug}`}>{exp.farmName}</Link> · {exp.farmAddress}
         </p>
         <h1>{exp.title}</h1>
@@ -213,48 +235,24 @@ export function TourExperiencePage() {
           {exp.freeCancelHours} giờ
         </p>
         <p>{exp.description}</p>
-        {exp.photos.length > 1 && (
-          <div className={styles.gallery}>
-            {exp.photos.slice(1).map((photo, idx) => (
-              <a key={photo.id} href={photo.large} target="_blank" rel="noreferrer">
-                <Photo media={photo} alt={`${exp.title} ảnh ${idx + 2}`} large />
-              </a>
-            ))}
-          </div>
-        )}
       </header>
 
       <div className={styles.layout}>
-        <div className={styles.mainCol}>
-          <PaperTexture variant="giay-do" as="section" className={styles.stepsPanel}>
-            <h2>Bạn sẽ làm gì</h2>
-            <ol className={styles.stepGuide}>
-              {TOUR_STEPS[exp.type].map((step) => (
-                <li key={step.title} className={styles.stepGuideItem}>
-                  <InkIllustration name={step.ink} size={52} className={styles.stepInk} />
-                  <div>
-                    <strong>{step.title}</strong>
-                    <p>{step.detail}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </PaperTexture>
-
-          <section className={styles.panel} aria-labelledby="slots-heading">
-            <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
-            {selectedSlotId && !activeSlot && (
-              <p role="alert">
-                Khung giờ đã chọn không còn chỗ hoặc không còn mở đặt. Vui lòng chọn giờ khác.
-              </p>
-            )}
-            {!slots.length ? (
-              <Empty title="Chưa có khung giờ mở đặt">
-                Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
-              </Empty>
-            ) : (
+        <section className={styles.panel} aria-labelledby="slots-heading">
+          <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
+          {selectedSlotId && !activeSlot && (
+            <p role="alert">
+              Khung giờ đã chọn không còn chỗ hoặc không còn mở đặt. Vui lòng chọn giờ khác.
+            </p>
+          )}
+          {!slots.length ? (
+            <Empty title="Chưa có khung giờ mở đặt">
+              Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
+            </Empty>
+          ) : (
+            <>
               <ul className={styles.slotList}>
-                {slots.map((slot) => (
+                {(showShortList ? shortSlots : slots).map((slot) => (
                   <li key={slot.id}>
                     <label className={styles.slotOption}>
                       <span className={styles.slotMeta}>
@@ -281,35 +279,45 @@ export function TourExperiencePage() {
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-
-          <section className={styles.panel} aria-label="Thông tin vườn tổ chức">
-            <h2>Vườn tổ chức: {exp.farmName}</h2>
-            <p className={styles.metaMuted}>{exp.farmAddress}</p>
-            <div className={styles.ticketLinks}>
-              <ActionLink to={`/nha-vuon/${exp.farmSlug}`} tone="secondary">
-                Xem hồ sơ nhà vườn
-              </ActionLink>
-              <ActionLink to={`/ban-do?vuon=${exp.farmSlug}`} tone="quiet">
-                Xem vị trí trên bản đồ
-              </ActionLink>
-            </div>
-          </section>
-        </div>
+              {slots.length > 6 && (
+                <button
+                  type="button"
+                  className={styles.moreDates}
+                  aria-expanded={!showShortList}
+                  onClick={() => setAllDates(showShortList)}
+                >
+                  {showShortList ? `Xem thêm ${slots.length - 6} khung giờ` : 'Thu gọn lịch'}
+                </button>
+              )}
+            </>
+          )}
+        </section>
 
         <section
           className={`${styles.panel} ${styles.stickyBooking}`}
           aria-labelledby="booking-heading"
         >
           <h2 id="booking-heading">Đặt vé tham quan</h2>
+          {activeSlot && (
+            <strong key={activeSlot.id} className={styles.chosenDate}>
+              {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime}
+            </strong>
+          )}
           <p className={styles.metaMuted}>
             Giá cơ bản: {vnd(exp.pricePerGuestVnd)}/khách
             {exp.groupDiscountMinGuests
               ? ` · Giảm ${(exp.groupDiscountBps / 100).toFixed(0)}% cho nhóm từ ${exp.groupDiscountMinGuests} khách`
               : ''}
           </p>
-          {!user ? (
+          {!activeSlot ? (
+            <p className={styles.metaMuted}>
+              {slots.length ? (
+                <a href="#slots-heading">Chọn khung giờ còn chỗ để đặt vé.</a>
+              ) : (
+                'Nhà vườn chưa mở lịch mới.'
+              )}
+            </p>
+          ) : !user ? (
             <div>
               <p>Đăng nhập tài khoản khách mua để giữ chỗ và nhận mã QR qua cổng vườn.</p>
               <ActionLink
@@ -320,10 +328,6 @@ export function TourExperiencePage() {
             </div>
           ) : user.role !== 'buyer' ? (
             <p className={styles.metaMuted}>Chỉ tài khoản khách mua mới có thể đặt vé tham quan.</p>
-          ) : !activeSlot ? (
-            <p className={styles.metaMuted}>
-              <a href="#slots-heading">Chọn khung giờ còn chỗ để đặt vé.</a>
-            </p>
           ) : (
             <form
               className={styles.page}
@@ -340,7 +344,7 @@ export function TourExperiencePage() {
                 max={Math.max(1, activeSlot.spotsLeft)}
                 value={String(guests)}
                 required
-                onChange={(e) => setGuests(Math.max(1, Number(e.target.value) || 1))}
+                onChange={(e) => setGuests(Math.max(1, Math.trunc(Number(e.target.value)) || 1))}
               />
               <Control
                 as="select"
@@ -378,6 +382,61 @@ export function TourExperiencePage() {
             </form>
           )}
         </section>
+        <div className={styles.mainCol}>
+          <PaperTexture variant="giay-do" as="section" className={styles.stepsPanel}>
+            <h2>Bạn sẽ làm gì</h2>
+            <ol className={styles.stepGuide}>
+              {TOUR_STEPS[exp.type].map((step) => (
+                <li key={step.title} className={styles.stepGuideItem}>
+                  <InkIllustration name={step.ink} size={52} className={styles.stepInk} />
+                  <div>
+                    <strong>{step.title}</strong>
+                    <p>{step.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </PaperTexture>
+
+          {exp.reviews?.length > 0 && (
+            <section id="tour-reviews" className={styles.panel}>
+              <h2>Khách đã tham quan</h2>
+              <strong>
+                ★ {exp.rating?.toLocaleString('vi-VN')} / 5 · {exp.reviewCount} đánh giá
+              </strong>
+              {exp.reviews.map((review) => (
+                <article className={styles.review} key={review.id}>
+                  <header>
+                    <strong>{review.buyerName}</strong>
+                    <span aria-label={review.rating + ' trên 5 sao'}>
+                      {'★'.repeat(review.rating)}
+                    </span>
+                  </header>
+                  <small>Đã tham quan ngày {date(review.visitDate)}</small>
+                  {review.comment && <p>{review.comment}</p>}
+                  {review.vendorReply && (
+                    <blockquote>
+                      <strong>{exp.farmName}</strong>
+                      <p>{review.vendorReply}</p>
+                    </blockquote>
+                  )}
+                </article>
+              ))}
+            </section>
+          )}
+          <section className={styles.panel} aria-label="Thông tin vườn tổ chức">
+            <h2>Vườn tổ chức: {exp.farmName}</h2>
+            <p className={styles.metaMuted}>{exp.farmAddress}</p>
+            <div className={styles.ticketLinks}>
+              <ActionLink to={`/nha-vuon/${exp.farmSlug}`} tone="secondary">
+                Xem hồ sơ nhà vườn
+              </ActionLink>
+              <ActionLink to={`/ban-do?vuon=${exp.farmSlug}`} tone="quiet">
+                Xem vị trí trên bản đồ
+              </ActionLink>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   );

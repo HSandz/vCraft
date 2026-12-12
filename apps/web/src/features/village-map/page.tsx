@@ -1,22 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
-import { addBaseTiles } from '../../components/base-tiles';
+import { Link } from 'react-router';
+import { MapCanvas } from './map-canvas';
+import { Icon } from '../../components/icons';
+import { InkIllustration } from '../../components/ornament';
 import { fold } from '../../lib/text';
 import { useMinWidth } from '../../lib/media-query';
-import { Select, Switch, TextField } from '../../components/controls';
-import { markerGlyph } from '../../components/design';
-import {
-  Button,
-  Empty,
-  ErrorState,
-  Loading,
-  Photo,
-  Segmented,
-  StatusDot,
-} from '../../components/ui';
+import { Select, Switch, SearchField } from '../../components/controls';
+import { Button, ErrorState, Loading, Photo, Segmented, StatusDot } from '../../components/ui';
 import { date, money } from '../../lib/format';
 import { getCategories } from '../catalog/api';
 import { useFilters } from '../catalog/components';
@@ -27,12 +18,10 @@ import {
   getPins,
   googleMapsDirectionsUrl,
   type Landmark,
-  type MapData,
   type Pin,
 } from './api';
-import { clusterPins } from './cluster';
 import { IllustratedMap } from './illustrated-map';
-import { LandmarkList, landmarkPopup, landmarkSvg } from './landmarks';
+import { LandmarkList } from './landmarks';
 import styles from './map.module.css';
 
 const legend = {
@@ -51,9 +40,16 @@ export function MapPage() {
   const [view, setView] = useState('map');
   const [panelOpen, setPanelOpen] = useState(true);
   const [illustrated, setIllustrated] = useState(false);
-  const [popupRequest, setPopupRequest] = useState<{ slug: string }>();
+  const [filters, setFilters] = useState(false);
+  const [hover, setHover] = useState<string | null>(null);
+  const filterPanel = useRef<HTMLDivElement>(null);
+  const dragStart = useRef<number | null>(null);
+  const previousView = useRef('map');
+  const origin = useRef<HTMLElement | null>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
-  const { params, update, setParams } = useFilters();
+  const { params, setParams } = useFilters();
   const category = params.get('phan-loai') ?? '';
   const wide = useMinWidth(1024);
   const [gardenName, setGardenName] = useState('');
@@ -103,194 +99,145 @@ export function MapPage() {
     [items, selectedSlug],
   );
 
-  const selectParam = (key: 'vuon' | 'diem', value: string) => {
+  const landmark = landmarks.find((point) => point.id === selectedLandmarkId);
+  const detail = !!selectedPin || (illustrated && !!landmark);
+  const filterCount = Number(!!category) + Number(workshopOnly);
+  const openCount = items.filter((item) => item.visit.state === 'open').length;
+
+  function change(key: string, value: string) {
     const next = new URLSearchParams(params);
-    next.delete('vuon');
-    next.delete('diem');
-    next.delete('trang');
+    for (const param of ['vuon', 'diem', 'trang']) next.delete(param);
+    if (key !== 'diem' && key !== 'vuon' && scroll.current) scroll.current.scrollTop = 0;
     if (value) next.set(key, value);
-    if (next.toString() !== params.toString()) {
+    else next.delete(key);
+    if (key === 'phan-loai') next.delete('loai');
+    if (next.toString() !== params.toString())
       setParams(next, { flushSync: true, preventScrollReset: true });
+  }
+  function close() {
+    change('vuon', '');
+    setView(previousView.current);
+    setHover(null);
+    const target = origin.current;
+    origin.current = null;
+    requestAnimationFrame(() => target?.focus({ preventScroll: true }));
+  }
+  function choose(key: 'diem' | 'vuon', value: string) {
+    if (!detail && !landmark) {
+      origin.current = document.activeElement as HTMLElement;
+      previousView.current = view;
     }
-  };
-  const select = (slug: string) => selectParam('vuon', slug);
-  const selectLandmark = (id: string) => selectParam('diem', id);
-  const clearSelection = () => selectParam('vuon', '');
-
+    setHover(null);
+    setFilters(false);
+    setPanelOpen(true);
+    setView('map');
+    change(key, value);
+  }
   useEffect(() => {
-    if (!selectedSlug && !selectedLandmarkId) return;
-    const onKeyDown = (event: KeyboardEvent) => {
+    function escape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
-      const next = new URLSearchParams(params);
-      next.delete('vuon');
-      next.delete('diem');
-      next.delete('trang');
-      if (next.toString() !== params.toString()) {
-        setParams(next, { flushSync: true, preventScrollReset: true });
-      }
+      if (filters) {
+        setFilters(false);
+        filterButton.current?.focus();
+      } else if (selectedSlug || selectedLandmarkId) close();
+      else setView('map');
+    }
+    function outside(event: PointerEvent) {
+      if (
+        filters &&
+        event.target instanceof Node &&
+        !filterPanel.current?.contains(event.target) &&
+        !filterButton.current?.contains(event.target)
+      )
+        setFilters(false);
+    }
+    window.addEventListener('keydown', escape, true);
+    window.addEventListener('pointerdown', outside, true);
+    return () => {
+      window.removeEventListener('keydown', escape, true);
+      window.removeEventListener('pointerdown', outside, true);
     };
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [selectedSlug, selectedLandmarkId, params, setParams]);
-
-  const gardenSearch = (
-    <div className={styles.gardenSearch}>
-      <TextField
-        type="search"
-        aria-label="Tìm theo tên vườn"
-        placeholder="Tìm theo tên vườn"
-        value={gardenName}
-        onChange={(e) => setGardenName(e.target.value)}
-      />
-      <Switch
-        className={styles.checkbox}
-        name="dang-mo"
-        aria-label="Chỉ hiện vườn đang mở cửa"
-        label={wide || view === 'list' ? 'Chỉ hiện vườn đang mở cửa' : 'Đang mở'}
-        checked={openOnly}
-        onChange={(e) => update('dang-mo', e.target.checked ? '1' : '')}
-      />
-    </div>
+  });
+  function resizeSheet(direction: number) {
+    const levels = ['map', 'half', 'list'];
+    setView(levels[Math.min(2, Math.max(0, levels.indexOf(view) + direction))]!);
+  }
+  function showList() {
+    setPanelOpen(true);
+    setView('list');
+    if (detail) change('vuon', '');
+    requestAnimationFrame(() => listRef.current?.querySelector('button')?.focus());
+  }
+  const count = (
+    <span role="status" className={styles.count}>
+      {items.length} nhà vườn <span>·</span> {openCount} đang mở
+    </span>
   );
-  const emptyNotice = !items.length && (
-    <Empty title={openOnly ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}>
-      {search ? (
-        <Button tone="quiet" onClick={() => setGardenName('')}>
-          Xóa tên vườn
-        </Button>
-      ) : openOnly ? (
-        <Button tone="quiet" onClick={() => update('dang-mo', '')}>
-          Xem cả vườn đang đóng cửa
-        </Button>
-      ) : (
-        'Thử chọn tất cả loại hoa để tìm vườn khác.'
-      )}
-    </Empty>
-  );
-
   return (
     <div className={styles.pageShell}>
       <title>Bản đồ làng hoa · vBloom</title>
-
-      {query.isPending ? (
+      {query.isPending || query.isError ? (
         <div className={styles.loadingState}>
           <h1>Bản đồ nhà vườn</h1>
-          <Loading label="Đang tìm vị trí các nhà vườn…" />
-        </div>
-      ) : query.isError ? (
-        <div className={styles.loadingState}>
-          <h1>Bản đồ nhà vườn</h1>
-          <ErrorState error={query.error} retry={() => void query.refetch()} />
+          {query.isPending ? (
+            <Loading label="Đang tìm vị trí các nhà vườn…" />
+          ) : (
+            <ErrorState error={query.error} retry={() => void query.refetch()} />
+          )}
         </div>
       ) : (
-        <div className={styles.stage} data-view={view}>
-          {/* Nền bản đồ chiếm trọn khung nhìn dưới header trên desktop */}
-          <section className={styles.mapStage} aria-label="Bản đồ tương tác Tây Tựu">
-            <div className={styles.topFloatActions}>
-              <button
-                type="button"
-                className={styles.panelToggleBtn}
-                onClick={() => setPanelOpen((prev) => !prev)}
-                aria-expanded={panelOpen}
-              >
-                {panelOpen ? 'Thu gọn bảng lọc' : 'Bộ lọc & danh sách'}
-              </button>
-              <button
-                type="button"
-                className={styles.modeToggleBtn}
-                aria-pressed={illustrated}
-                onClick={() => setIllustrated((prev) => !prev)}
-              >
-                {illustrated ? 'Bản đồ thực địa' : 'Bản đồ minh họa'}
-              </button>
+        <div
+          className={styles.stage}
+          data-view={view}
+          data-collapsed={!panelOpen}
+          data-detail={!!detail}
+        >
+          <header className={styles.tools}>
+            <div className={styles.heading}>
+              <h1>Vườn hoa Tây Tựu</h1>
+              {wide && count}
+              <InkIllustration name="kraft-bunch" size={86} />
             </div>
-
-            {illustrated ? (
-              <div className={styles.illustratedWrap}>
-                <IllustratedMap
-                  pins={items}
-                  landmarks={landmarks}
-                  selectedPin={selectedSlug}
-                  selectedLandmark={selectedLandmarkId}
-                  onSelectPin={select}
-                  onSelectLandmark={selectLandmark}
-                />
-              </div>
-            ) : (
-              <MapCanvas
-                data={query.data}
-                items={items}
-                landmarks={landmarks}
-                selectedLandmark={selectedLandmarkId}
-                selected={selectedSlug}
-                onSelect={select}
-                onSelectLandmark={selectLandmark}
-                popupRequest={popupRequest}
-                onShowList={() => {
-                  setView('list');
-                  setPanelOpen(true);
-                  requestAnimationFrame(() => listRef.current?.querySelector('button')?.focus());
+            <div className={styles.search}>
+              <SearchField
+                label="Tìm theo tên vườn"
+                placeholder="Tìm theo tên vườn"
+                value={gardenName}
+                onValue={(value) => {
+                  setGardenName(value);
+                  if (selectedSlug || selectedLandmarkId) change('vuon', '');
+                  if (scroll.current) scroll.current.scrollTop = 0;
                 }}
               />
-            )}
-
-            <div className={styles.legendBar}>
-              <div className={styles.legend}>
-                {(Object.keys(legend) as (keyof typeof legend)[]).map((state) => (
-                  <StatusDot key={state} state={state}>
-                    {legend[state]}
-                  </StatusDot>
-                ))}
-              </div>
-              <small className={styles.desktopHint}>
-                Thu nhỏ để gom cụm nhà vườn · Chọn ghim để xem đường đi và đặt tham quan.
-              </small>
-              <small className={styles.mobileHint}>
-                Chạm ghim để xem chi tiết và tìm đường đến vườn.
-              </small>
+              <Switch
+                name="dang-mo"
+                className={styles.openSwitch}
+                aria-label="Chỉ hiện vườn đang mở cửa"
+                label="Đang mở"
+                checked={openOnly}
+                onChange={(e) => change('dang-mo', e.target.checked ? '1' : '')}
+              />
+              <button
+                className={styles.control}
+                type="button"
+                ref={filterButton}
+                aria-label={filterCount ? 'Bộ lọc (' + filterCount + ')' : 'Bộ lọc'}
+                aria-expanded={filters}
+                onClick={() => setFilters(!filters)}
+              >
+                <Icon name="filter" />
+                <span>Bộ lọc</span>
+                {filterCount > 0 && <b>{filterCount}</b>}
+              </button>
             </div>
-            {emptyNotice && <div className={styles.mapEmpty}>{emptyNotice}</div>}
-          </section>
-
-          {/* Thanh chuyển Bản đồ / Danh sách trên điện thoại */}
-          <div className={styles.mobileTopBar}>
-            <div className={styles.toggle}>
-              <Segmented label="Cách xem" value={view} options={views} onChange={setView} />
-            </div>
-            <button
-              type="button"
-              className={styles.modeToggleBtn}
-              aria-pressed={illustrated}
-              onClick={() => setIllustrated((prev) => !prev)}
-            >
-              {illustrated ? 'Bản đồ thực địa' : 'Bản đồ minh họa'}
-            </button>
-            {!wide && gardenSearch}
-          </div>
-
-          {/* Bảng lọc & danh sách nổi bên trái (desktop) hoặc dạng danh sách (mobile) */}
-          <aside
-            className={`${styles.floatingPanel} ${panelOpen ? '' : styles.panelCollapsed}`}
-            aria-label="Bộ lọc và danh sách vườn"
-          >
-            <div className={styles.panelHeader}>
-              <div>
-                <h1>Bản đồ nhà vườn</h1>
-                <p className={styles.count} role="status">
-                  {items.length} nhà vườn trên bản đồ
-                </p>
-              </div>
-            </div>
-
-            <div className={styles.filters}>
-              {wide && gardenSearch}
-              <div>
+            {filters && (
+              <div ref={filterPanel} className={styles.filters}>
                 <label htmlFor="map-category">Loại hoa chính</label>
                 <Select
                   id="map-category"
                   name="phan-loai"
                   value={category}
-                  onChange={(e) => update('phan-loai', e.target.value)}
+                  onChange={(e) => change('phan-loai', e.target.value)}
                 >
                   <option value="">Tất cả loại hoa</option>
                   {categories.data?.map((c) => (
@@ -299,95 +246,270 @@ export function MapPage() {
                     </option>
                   ))}
                 </Select>
+                {categories.isError && (
+                  <ErrorState error={categories.error} retry={() => void categories.refetch()} />
+                )}
+                <Switch
+                  name="workshop"
+                  label="Có trải nghiệm"
+                  checked={workshopOnly}
+                  onChange={(e) => change('workshop', e.target.checked ? '1' : '')}
+                />
+                <Button
+                  onClick={() => {
+                    setFilters(false);
+                    filterButton.current?.focus();
+                  }}
+                >
+                  Xem {items.length} nhà vườn
+                </Button>
               </div>
+            )}
+          </header>
+          <section className={styles.mapStage} aria-label="Bản đồ tương tác Tây Tựu">
+            <div className={styles.topActions}>
+              <button
+                className={styles.control}
+                type="button"
+                aria-label={panelOpen ? 'Thu gọn bảng lọc' : 'Bộ lọc và danh sách'}
+                aria-expanded={panelOpen}
+                onClick={() => setPanelOpen(!panelOpen)}
+              >
+                <Icon name="panelLeft" />
+              </button>
               <Switch
-                className={styles.checkbox}
-                name="workshop"
-                label="Có workshop / trải nghiệm"
-                checked={workshopOnly}
-                onChange={(event) => update('workshop', event.target.checked ? '1' : '')}
-              />
-              <Switch
-                className={styles.checkbox}
+                className={styles.layer}
                 name="diem-chung"
-                label="Điểm chung của làng"
+                aria-label="Điểm chung của làng"
+                label="Điểm chung"
                 checked={showLandmarks}
-                onChange={(event) => update('diem-chung', event.target.checked ? '' : '0')}
+                onChange={(e) => change('diem-chung', e.target.checked ? '' : '0')}
               />
+              <button
+                type="button"
+                className={styles.control}
+                aria-pressed={illustrated}
+                onClick={() => setIllustrated(!illustrated)}
+              >
+                <Icon name="layers" />
+                {illustrated ? 'Bản đồ thực địa' : 'Bản đồ minh họa'}
+              </button>
             </div>
-
             {showLandmarks && landmarkQuery.isError && (
               <div role="alert" className={styles.tileError}>
-                <p>Chưa tải được các điểm chung của làng. Ghim nhà vườn vẫn dùng được.</p>
+                Chưa tải được các điểm chung của làng. Ghim nhà vườn vẫn dùng được.
                 <Button tone="quiet" onClick={() => void landmarkQuery.refetch()}>
                   Thử tải lại điểm chung
                 </Button>
               </div>
             )}
-            {categories.isError && (
-              <ErrorState error={categories.error} retry={() => void categories.refetch()} />
+            {illustrated ? (
+              <IllustratedMap
+                pins={items}
+                landmarks={landmarks}
+                selectedPin={selectedSlug}
+                selectedLandmark={selectedLandmarkId}
+                onSelectPin={(slug) => choose('vuon', slug)}
+                onSelectLandmark={(id) => choose('diem', id)}
+                hover={hover}
+                onHover={setHover}
+              />
+            ) : (
+              <MapCanvas
+                data={query.data}
+                filtered={!!(search || category || workshopOnly || openOnly)}
+                items={items}
+                landmarks={landmarks}
+                selectedLandmark={landmark?.id ?? null}
+                selected={selectedPin?.slug ?? null}
+                onSelect={(slug) => choose('vuon', slug)}
+                onSelectLandmark={(id) => choose('diem', id)}
+                onShowList={showList}
+                onClose={close}
+                hover={hover}
+                onHover={setHover}
+              />
             )}
-
-            <div className={styles.panelScroll}>
-              {emptyNotice}
-
+            <details className={styles.legend}>
+              <summary>
+                <Icon name="info" />
+                Chú giải
+              </summary>
+              <div data-illustrated={illustrated}>
+                {(Object.keys(legend) as (keyof typeof legend)[]).map((state) =>
+                  illustrated ? (
+                    <span key={state} className={styles.sample} data-state={state}>
+                      {legend[state]}
+                    </span>
+                  ) : (
+                    <StatusDot key={state} state={state}>
+                      {legend[state]}
+                    </StatusDot>
+                  ),
+                )}
+              </div>
+            </details>
+          </section>
+          <div className={styles.rail}>
+            <div className={styles.dock}>
+              <button
+                className={styles.handle}
+                type="button"
+                aria-label={view === 'list' ? 'Thu gọn' : 'Mở rộng'}
+                onPointerDown={(e) => {
+                  dragStart.current = e.clientY;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerCancel={() => {
+                  dragStart.current = null;
+                }}
+                onPointerUp={(e) => {
+                  if (dragStart.current === null) return;
+                  const delta = dragStart.current - e.clientY;
+                  if (Math.abs(delta) > 22) resizeSheet(Math.sign(delta));
+                  else resizeSheet(view === 'list' ? -1 : 1);
+                  dragStart.current = null;
+                }}
+                onClick={(e) => {
+                  if (!e.detail) resizeSheet(view === 'list' ? -1 : 1);
+                }}
+              />
+              {!detail && (
+                <>
+                  {count}
+                  <Segmented
+                    label="Cách xem"
+                    value={view === 'list' ? 'list' : 'map'}
+                    options={views}
+                    onChange={setView}
+                  />
+                </>
+              )}
+            </div>
+            {selectedPin ? (
+              <FarmDetailSheet key={selectedPin.slug} pin={selectedPin} onClose={close} />
+            ) : illustrated && landmark ? (
+              <aside className={styles.detailSheet}>
+                <div className={styles.detailHeader}>
+                  <h2>{landmark.name}</h2>
+                  <button
+                    className={styles.detailCloseBtn}
+                    aria-label="Đóng chi tiết"
+                    onClick={close}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </div>
+                <a
+                  className={styles.detailPrimaryLink}
+                  href={directionsUrl(landmark.lat, landmark.lng)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Chỉ đường
+                </a>
+                {landmark.hours}
+                <p>{landmark.description}</p>
+                {landmark.demo && (
+                  <small>Dữ liệu minh họa, vị trí và giờ cần kiểm chứng với thực tế.</small>
+                )}
+              </aside>
+            ) : null}
+            <div ref={scroll} className={styles.results} hidden={!!detail}>
+              {!items.length && (
+                <div className={styles.empty}>
+                  <h2>
+                    {openOnly && !search ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}
+                  </h2>
+                  {search ? (
+                    <Button tone="quiet" onClick={() => setGardenName('')}>
+                      Xóa tên vườn
+                    </Button>
+                  ) : openOnly ? (
+                    <Button tone="quiet" onClick={() => change('dang-mo', '')}>
+                      Xem cả vườn đang đóng cửa
+                    </Button>
+                  ) : filterCount > 0 ? (
+                    <Button
+                      tone="quiet"
+                      onClick={() => {
+                        const next = new URLSearchParams(params);
+                        next.delete('phan-loai');
+                        next.delete('workshop');
+                        setParams(next);
+                      }}
+                    >
+                      Xóa bộ lọc
+                    </Button>
+                  ) : null}
+                </div>
+              )}
               <section ref={listRef} className={styles.list} aria-label="Danh sách nhà vườn">
-                {items.map((pin) => (
+                {items.map((pin, index) => (
                   <article key={pin.slug}>
                     <button
                       type="button"
                       className={styles.row}
-                      aria-pressed={selectedSlug === pin.slug}
-                      onClick={() => {
-                        setView('map');
-                        setPopupRequest({ slug: pin.slug });
-                        select(pin.slug);
-                      }}
+                      data-active={hover === pin.slug}
+                      onMouseEnter={() => setHover(pin.slug)}
+                      onMouseLeave={() => setHover(null)}
+                      onFocus={() => setHover(pin.slug)}
+                      onBlur={() => setHover(null)}
+                      onClick={() => choose('vuon', pin.slug)}
                     >
                       <span className={styles.avatar}>
-                        <Photo media={pin.avatar} alt="" />
+                        <Photo media={pin.cover ?? pin.avatar} alt="" ratio="1/1" />
+                        {illustrated && <b>{index + 1}</b>}
                       </span>
                       <span className={styles.rowBody}>
                         <span className={styles.rowName}>{pin.name}</span>
-                        <StatusDot state={pin.visit.state}>{pin.visit.label}</StatusDot>
-                        {pin.visit.state !== 'paused' && pin.visit.todayHours && (
-                          <span className={styles.hours}>Hôm nay {pin.visit.todayHours}</span>
-                        )}
+                        <span className={styles.hours}>
+                          {pin.mainCategory}
+                          {!!pin.experiences?.length && ' · Có trải nghiệm'}
+                        </span>
+                        <StatusDot state={pin.visit.state}>{shortStatus(pin)}</StatusDot>
                       </span>
-                      <span className={styles.rowAction}>Xem ghim</span>
+                      <Icon name="chevron" />
+                      <span className={styles.srOnly}>Xem ghim</span>
                     </button>
                   </article>
                 ))}
               </section>
-
               {showLandmarks && landmarkQuery.isSuccess && (
                 <LandmarkSection
                   landmarks={landmarks}
                   selected={selectedLandmarkId}
-                  onSelect={(landmark) => {
-                    setView('map');
-                    selectLandmark(landmark.id);
-                  }}
+                  onSelect={(point) => choose('diem', point.id)}
                 />
               )}
             </div>
-          </aside>
-
-          {/* Ngăn chi tiết vườn (bên phải trên desktop, bottom sheet trên điện thoại) */}
-          {selectedPin && <FarmDetailSheet pin={selectedPin} onClose={clearSelection} />}
+          </div>
         </div>
       )}
     </div>
   );
 }
 
+function shortStatus({ visit }: Pin) {
+  const closing = visit.todayHours?.split('–')[1];
+  if (visit.state === 'open' && closing) return 'Mở đến ' + closing;
+  if (visit.state === 'none') return 'Không đón khách';
+  return visit.label
+    .replace('Đã đóng cửa — mở lại hôm nay lúc ', 'Mở lại lúc ')
+    .replace('Đã đóng cửa — mở lại ngày mai lúc ', 'Mai mở lúc ');
+}
 function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
-  const firstTour = pin.experiences?.[0];
+  const firstTour = pin.experiences
+    ?.filter((exp) => exp.nextSlot)
+    .sort((a, b) =>
+      (a.nextSlot!.visitDate + a.nextSlot!.startTime).localeCompare(
+        b.nextSlot!.visitDate + b.nextSlot!.startTime,
+      ),
+    )[0];
   const callablePhone = pin.phone && /^\d+$/.test(pin.phone) ? pin.phone : null;
 
   return (
     <aside className={styles.detailSheet} aria-label={`Chi tiết ${pin.name}`}>
-      <div className={styles.sheetDragHandle} aria-hidden="true" />
       <div className={styles.detailHeader}>
         <div>
           <StatusDot state={pin.visit.state}>{pin.visit.label}</StatusDot>
@@ -399,10 +521,33 @@ function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
           aria-label="Đóng chi tiết nhà vườn"
           onClick={onClose}
         >
-          ×
+          <Icon name="close" />
         </button>
       </div>
 
+      <div className={styles.detailActions}>
+        <a
+          className={styles.detailPrimaryLink}
+          href={googleMapsDirectionsUrl(pin.lat, pin.lng)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Chỉ đường
+        </a>
+        {callablePhone && (
+          <a className={styles.detailSecondaryLink} href={`tel:${callablePhone}`}>
+            Gọi {callablePhone}
+          </a>
+        )}
+        <Link className={styles.detailSecondaryLink} to={`/nha-vuon/${pin.slug}`}>
+          Xem hồ sơ
+        </Link>
+        {firstTour && (
+          <Link className={styles.detailPrimaryLink} to={`/trai-nghiem/${firstTour.slug}`}>
+            Đặt lịch tham quan
+          </Link>
+        )}
+      </div>
       <div className={styles.detailPhoto}>
         <Photo
           media={pin.cover ?? pin.avatar}
@@ -437,6 +582,7 @@ function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
         )}
       </dl>
 
+      {pin.notes && <p>{pin.notes}</p>}
       {pin.activities.length > 0 && (
         <ul className={styles.detailTags}>
           {pin.activities.map((activity) => (
@@ -447,48 +593,26 @@ function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
 
       {pin.experiences && pin.experiences.length > 0 && (
         <div className={styles.detailTours}>
-          <h3>Trải nghiệm sắp tới</h3>
+          <h3>Trải nghiệm tại vườn</h3>
           {pin.experiences.map((exp) => (
             <Link key={exp.slug} to={`/trai-nghiem/${exp.slug}`} className={styles.detailTourCard}>
               <strong>{exp.title}</strong>
               <span>
                 {exp.durationMinutes ? `${exp.durationMinutes} phút · ` : ''}
-                {money(exp.nextSlot?.effectivePriceVnd ?? exp.priceVnd)} / người
+                {money(Number(exp.pricePerGuestVnd))} / người
               </span>
-              {exp.nextSlot && (
+              {exp.nextSlot ? (
                 <small>
                   Gần nhất: {date(exp.nextSlot.visitDate)} · {exp.nextSlot.startTime} (còn{' '}
                   {exp.nextSlot.spotsLeft} chỗ)
                 </small>
+              ) : (
+                <small>Chưa có lịch còn chỗ</small>
               )}
             </Link>
           ))}
         </div>
       )}
-
-      <div className={styles.detailActions}>
-        <a
-          className={styles.detailPrimaryLink}
-          href={googleMapsDirectionsUrl(pin.lat, pin.lng)}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Chỉ đường
-        </a>
-        {callablePhone && (
-          <a className={styles.detailSecondaryLink} href={`tel:${callablePhone}`}>
-            Gọi {callablePhone}
-          </a>
-        )}
-        <Link className={styles.detailSecondaryLink} to={`/nha-vuon/${pin.slug}`}>
-          Xem vườn
-        </Link>
-        {firstTour && (
-          <Link className={styles.detailPrimaryLink} to={`/trai-nghiem/${firstTour.slug}`}>
-            Đặt tham quan
-          </Link>
-        )}
-      </div>
     </aside>
   );
 }
@@ -507,327 +631,5 @@ function LandmarkSection({
     <LandmarkList landmarks={landmarks} selected={selected} onSelect={onSelect} />
   ) : (
     <p className={styles.landmarksEmpty}>Chưa có điểm chung nào của làng được hiển thị.</p>
-  );
-}
-
-function MapCanvas({
-  data,
-  items,
-  landmarks,
-  selectedLandmark,
-  selected,
-  onSelect,
-  onSelectLandmark,
-  popupRequest,
-  onShowList,
-}: {
-  data: MapData;
-  items: Pin[];
-  landmarks: Landmark[];
-  selectedLandmark: string | null;
-  selected: string | null;
-  onSelect: (slug: string) => void;
-  onSelectLandmark: (id: string) => void;
-  popupRequest?: { slug: string };
-  onShowList: () => void;
-}) {
-  const container = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const markers = useRef<Map<string, L.Marker>>(new Map());
-  const tilesRef = useRef<L.TileLayer | null>(null);
-  const [zoom, setZoom] = useState(15);
-  const [tileError, setTileError] = useState(false);
-  const [hoveredLandmark, setHoveredLandmark] = useState<string | null>(null);
-  const [focusedLandmark, setFocusedLandmark] = useState<string | null>(null);
-  const landmarkLabel = landmarks.find(({ id }) => id === (hoveredLandmark ?? focusedLandmark));
-  const landmarkMarkers = useRef<Map<string, L.Marker>>(new Map());
-  const navigate = useNavigate();
-
-  const selectRef = useRef(onSelect);
-  useEffect(() => {
-    selectRef.current = onSelect;
-  }, [onSelect]);
-
-  const selectLandmarkRef = useRef(onSelectLandmark);
-  useEffect(() => {
-    selectLandmarkRef.current = onSelectLandmark;
-  }, [onSelectLandmark]);
-
-  useEffect(() => {
-    if (!container.current) return;
-    const map = L.map(container.current, {
-      scrollWheelZoom: false,
-      fadeAnimation: false,
-      zoomAnimation: false,
-    }).setView([data.center.lat, data.center.lng], 15);
-    mapRef.current = map;
-    map.zoomControl.setPosition('bottomright');
-
-    const onZoomEnd = () => setZoom(map.getZoom());
-    map.on('zoomend', onZoomEnd);
-
-    const tiles = addBaseTiles(map, setTileError);
-    tilesRef.current = tiles;
-
-    const resize = new ResizeObserver(() => map.invalidateSize());
-    resize.observe(container.current);
-
-    return () => {
-      resize.disconnect();
-      map.off('zoomend', onZoomEnd);
-      tiles.off();
-      map.stop();
-      map.remove();
-      mapRef.current = null;
-    };
-  }, [data.center.lat, data.center.lng]);
-
-  const clusterZoom = zoom >= 14 ? 14 : zoom;
-  const clustered = useMemo(() => clusterPins(items, clusterZoom), [items, clusterZoom]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const layer = L.layerGroup().addTo(map);
-    const localMarkers = new Map<string, L.Marker>();
-
-    for (const entry of clustered) {
-      if (entry.kind === 'cluster') {
-        const icon = L.divIcon({
-          className: styles.clusterHost,
-          html: `<span class="${styles.clusterBadge}" aria-hidden="true">${entry.count}</span>`,
-          iconSize: [40, 40],
-          iconAnchor: [20, 20],
-        });
-        const clusterMarker = L.marker([entry.lat, entry.lng], {
-          icon,
-          title: `Cụm ${entry.count} nhà vườn`,
-          alt: `Cụm ${entry.count} nhà vườn`,
-          keyboard: true,
-        }).addTo(layer);
-        const clusterEl = clusterMarker.getElement();
-        clusterEl?.setAttribute('aria-label', `Phóng to xem ${entry.count} nhà vườn`);
-        clusterMarker.on('click', () => {
-          map.setView([entry.lat, entry.lng], Math.min(16, map.getZoom() + 2));
-        });
-        continue;
-      }
-
-      const pin = entry.pin;
-      const glyph = markerGlyph[pin.visit.state];
-      const glowClass = pin.visit.state === 'open' ? styles.openGlow : '';
-      const icon = L.divIcon({
-        className: styles.markerHost,
-        html: `<svg class="${styles.marker} ${styles[pin.visit.state]} ${glowClass}" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42C13 34 3 27.5 3 17.5C3 11.5 7 7 12.2 6.2C14 3.5 16.2 2.2 18 2.2C19.8 2.2 22 3.5 23.8 6.2C29 7 33 11.5 33 17.5C33 27.5 23 34 18 42Z"/><g class="${styles.glyph}">${glyph}</g></svg>`,
-        iconSize: [36, 44],
-        iconAnchor: [18, 44],
-        popupAnchor: [0, -38],
-      });
-      const marker = L.marker([pin.lat, pin.lng], {
-        icon,
-        title: `${pin.name}: ${pin.visit.label}`,
-        alt: `${pin.name}: ${pin.visit.label}`,
-        keyboard: true,
-      }).addTo(layer);
-      const markerElement = marker.getElement();
-      markerElement?.setAttribute('aria-label', `${pin.name}: ${pin.visit.label}`);
-
-      const popup = document.createElement('div');
-      popup.className = styles.popup;
-      if (pin.avatar) {
-        const img = document.createElement('img');
-        img.src = pin.avatar.thumb;
-        img.alt = pin.name;
-        img.loading = 'lazy';
-        popup.append(img);
-      }
-      const heading = document.createElement('strong');
-      heading.textContent = pin.name;
-      popup.append(heading);
-      for (const value of [
-        pin.mainCategory,
-        pin.visit.label,
-        pin.visit.state !== 'paused' && pin.visit.todayHours
-          ? `Giờ hôm nay: ${pin.visit.todayHours}`
-          : null,
-        pin.address,
-        pin.activities.map((activity) => activityNames[activity] ?? activity).join(', '),
-        pin.notes,
-      ]) {
-        if (value) {
-          const line = document.createElement('p');
-          line.textContent = value;
-          popup.append(line);
-        }
-      }
-      const link = document.createElement('a');
-      link.href = `/nha-vuon/${pin.slug}`;
-      link.textContent = 'Xem nhà vườn';
-      link.addEventListener('click', (event) => {
-        event.preventDefault();
-        navigate(link.getAttribute('href')!);
-      });
-      const actions = document.createElement('div');
-      actions.className = styles.popupActions;
-      actions.append(link);
-      const firstTour = pin.experiences?.[0];
-      if (firstTour) {
-        const bookLink = document.createElement('a');
-        bookLink.href = `/trai-nghiem/${firstTour.slug}`;
-        bookLink.textContent = 'Đặt lịch tham quan';
-        bookLink.addEventListener('click', (event) => {
-          event.preventDefault();
-          navigate(bookLink.getAttribute('href')!);
-        });
-        actions.append(bookLink);
-      }
-      const directions = document.createElement('a');
-      directions.href = googleMapsDirectionsUrl(pin.lat, pin.lng);
-      directions.target = '_blank';
-      directions.rel = 'noreferrer';
-      directions.textContent = 'Chỉ đường';
-      actions.append(directions);
-      popup.append(actions);
-      marker.bindPopup(popup, { maxWidth: 260 });
-
-      markerElement?.addEventListener('keydown', (event) => {
-        if (!['Enter', ' '].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        selectRef.current(pin.slug);
-        marker.openPopup();
-        link.focus();
-      });
-      popup.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        marker.closePopup();
-        markerElement?.focus();
-      });
-      marker.on('click', () => selectRef.current(pin.slug));
-      localMarkers.set(pin.slug, marker);
-    }
-
-    markers.current = localMarkers;
-    return () => {
-      markers.current.clear();
-      if (mapRef.current !== map) return;
-      map.stop();
-      layer.clearLayers();
-      layer.remove();
-    };
-  }, [clustered, navigate, data.center.lat, data.center.lng]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const layer = L.layerGroup().addTo(map);
-    const local = new Map<string, L.Marker>();
-    for (const landmark of landmarks) {
-      const marker = L.marker([landmark.lat, landmark.lng], {
-        icon: L.divIcon({
-          className: `${styles.markerHost} landmark-marker`,
-          html: landmarkSvg(landmark.kind),
-          iconSize: [36, 36],
-          iconAnchor: [18, 18],
-          popupAnchor: [0, -18],
-        }),
-        keyboard: true,
-        zIndexOffset: 1000,
-      }).addTo(layer);
-      const element = marker.getElement();
-      element?.setAttribute('aria-label', `${landmark.name}: ${landmark.kindLabel}`);
-      element?.addEventListener('pointerenter', (event) => {
-        if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
-          setHoveredLandmark(landmark.id);
-        }
-      });
-      element?.addEventListener('pointerleave', () => setHoveredLandmark(null));
-      element?.addEventListener('focus', () => setFocusedLandmark(landmark.id));
-      element?.addEventListener('blur', () => setFocusedLandmark(null));
-      const popup = landmarkPopup(landmark);
-      // Giữ liên kết openstreetmap.org trong landmarkPopup cho kiểm thử QT-BD-09
-      void directionsUrl;
-      marker.bindPopup(popup, { maxWidth: 260 });
-      marker.on('click', () => selectLandmarkRef.current(landmark.id));
-      element?.addEventListener('keydown', (event) => {
-        if (!['Enter', ' '].includes(event.key)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        selectLandmarkRef.current(landmark.id);
-        marker.openPopup();
-        popup.querySelector('a')?.focus();
-      });
-      popup.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        event.stopPropagation();
-        marker.closePopup();
-        element?.focus();
-      });
-      local.set(landmark.id, marker);
-    }
-    landmarkMarkers.current = local;
-    return () => {
-      landmarkMarkers.current.clear();
-      if (mapRef.current !== map) return;
-      layer.clearLayers();
-      layer.remove();
-    };
-  }, [landmarks, data.center.lat, data.center.lng]);
-
-  useEffect(() => {
-    const marker = selectedLandmark ? landmarkMarkers.current.get(selectedLandmark) : undefined;
-    if (marker) {
-      mapRef.current?.setView(marker.getLatLng(), Math.max(16, mapRef.current.getZoom()), {
-        animate: false,
-      });
-      marker.openPopup();
-    }
-  }, [selectedLandmark, landmarks]);
-
-  useEffect(() => {
-    const marker = selected ? markers.current.get(selected) : undefined;
-    if (marker) {
-      mapRef.current?.setView(marker.getLatLng(), Math.max(16, mapRef.current.getZoom()), {
-        animate: false,
-      });
-      marker.openPopup();
-    }
-  }, [selected, items, popupRequest, clustered]);
-
-  useEffect(() => {
-    if (!popupRequest || popupRequest.slug !== selected) return;
-    const marker = markers.current.get(selected);
-    marker?.getPopup()?.getElement()?.querySelector('a')?.focus({ preventScroll: true });
-  }, [popupRequest, selected]);
-
-  return (
-    <>
-      {tileError && (
-        <div className={styles.tileError} role="alert">
-          <p>Chưa tải được nền bản đồ. Bạn vẫn có thể chọn vườn trong danh sách.</p>
-          <div className={styles.tileActions}>
-            <Button type="button" className={styles.showList} tone="quiet" onClick={onShowList}>
-              Mở danh sách nhà vườn
-            </Button>
-            <Button
-              tone="quiet"
-              onClick={() => {
-                setTileError(false);
-                tilesRef.current?.redraw();
-              }}
-            >
-              Thử tải nền lại
-            </Button>
-          </div>
-        </div>
-      )}
-      <div ref={container} className={styles.map} aria-label="Bản đồ nhà vườn Tây Tựu" />
-      {landmarks.length > 0 && (
-        <small className={styles.landmarkLabel} aria-hidden="true">
-          {landmarkLabel?.name}
-        </small>
-      )}
-    </>
   );
 }

@@ -91,7 +91,8 @@
   inset: 0;
   pointer-events: none;
   z-index: -1;
-  animation: brighten 900ms ease-out both;
+  background: rgb(34 26 56 / 0.8);
+  opacity: 0;
 }
 
 .glow {
@@ -102,25 +103,6 @@
   background:
     radial-gradient(ellipse 12% 16% at 72% 50%, var(--lamp-tint), transparent 100%),
     radial-gradient(ellipse 8% 14% at 37% 58%, rgb(241 202 120 / 0.15), transparent 100%);
-  animation: glow 900ms 200ms ease-out both;
-}
-
-@keyframes brighten {
-  from {
-    background: rgb(34 26 56 / 0.8);
-  }
-  to {
-    background: transparent;
-  }
-}
-
-@keyframes glow {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
 }
 
 .scrollCue {
@@ -249,18 +231,6 @@
   height: 100%;
   object-fit: cover;
   display: block;
-}
-
-.aiCaption {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.aiCaptionDark {
-  display: inline-block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--on-dusk-muted);
 }
 
 .introCopy h2 {
@@ -441,8 +411,24 @@
   display: block;
 }
 
+.smallFlowers > article,
+.smallFlowers .flowerInfo {
+  display: flex;
+  flex-direction: column;
+}
+.smallFlowers .flowerInfo {
+  flex: 1;
+}
+.smallFlowers .flowerCardFooter {
+  margin-top: auto;
+  padding-top: 8px;
+}
+.smallFlowers .flowerInfo h3 {
+  min-block-size: 2lh;
+}
 .smallFlowers {
   display: grid;
+  grid-auto-rows: 1fr;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 32px 24px;
 }
@@ -468,8 +454,13 @@
   text-decoration: none;
 }
 
+.flowerInfo > a,
+.sectionHeading p a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 .flowerInfo > a {
-  display: block;
   color: var(--muted);
   font-size: var(--text-sm);
   margin-bottom: 6px;
@@ -727,7 +718,7 @@
   flex: 1;
   display: grid;
   gap: 10px;
-  align-content: start;
+  grid-template-rows: auto 1fr auto auto;
   padding: 16px;
 }
 
@@ -767,6 +758,29 @@
   margin: 0;
   font-weight: 600;
   text-align: right;
+}
+
+/* Các thẻ cùng hàng chia sẻ chiều cao ảnh, tên vườn, tiêu đề, ba dòng thông tin và nút đặt. */
+@media (min-width: 768px) {
+  @supports (grid-template-rows: subgrid) {
+    .experienceCard {
+      display: grid;
+      grid-row: span 7;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+    .experiencePhoto {
+      width: 100%;
+    }
+    .experienceBody {
+      grid-row: span 6;
+      grid-template-rows: subgrid;
+    }
+    .experienceMeta {
+      grid-row: span 3;
+      grid-template-rows: subgrid;
+    }
+  }
 }
 
 /* 8. Theo một lứa hoa */
@@ -936,6 +950,11 @@
 }
 
 /* 11. Khách nói gì */
+@media (min-width: 768px) {
+  .reviewGrid {
+    grid-auto-rows: 1fr;
+  }
+}
 .reviewGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1117,7 +1136,7 @@
 
 @media (max-width: 767px) {
   .section {
-    margin-block: 56px;
+    margin-block: 20px;
   }
   .hero {
     min-height: 640px;
@@ -1321,9 +1340,7 @@
   .actions a + a:hover {
     background: #21162d;
   }
-  .actions a:hover svg {
-    translate: 3px;
-  }
+
   .sceneBar {
     position: absolute;
     inset: auto 0 0;
@@ -1392,19 +1409,39 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .heroPhoto {
-    animation: openView 0.48s ease-out;
+  .heroPhoto,
+  .heroCopy > :is(h1, p, .actions),
+  .brighten,
+  .glow {
+    transition:
+      opacity var(--dur-3) var(--ease-out-soft),
+      transform var(--dur-3) var(--ease-out-soft);
+  }
+  .heroCopy > p,
+  .glow {
+    transition-delay: 50ms;
+  }
+  .heroCopy > .actions {
+    transition-delay: 100ms;
+  }
+  @starting-style {
+    .heroPhoto {
+      opacity: 0.55;
+      transform: scale(1.025);
+    }
+    .brighten {
+      opacity: 0.6;
+    }
+    .glow {
+      opacity: 0;
+    }
+    .heroCopy > :is(h1, p, .actions) {
+      opacity: 0.65;
+      transform: translateY(12px);
+    }
   }
   .actions svg {
-    transition: translate 0.18s;
-  }
-}
-@keyframes openView {
-  from {
-    opacity: 0.55;
-  }
-  to {
-    opacity: 1;
+    transition: transform var(--dur-1) var(--ease-out-soft);
   }
 }
 
@@ -1515,5 +1552,11 @@
   }
   .experienceGrid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .actions a:hover svg {
+    transform: translateX(3px);
   }
 }

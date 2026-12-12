@@ -8,6 +8,8 @@
 .desktopPreview {
   position: sticky;
   top: calc(var(--header-h) + 16px);
+  max-block-size: calc(100dvh - var(--header-h) - 32px);
+  overflow: auto;
 }
 
 .mobilePreview {
@@ -43,16 +45,6 @@
   aspect-ratio: 16 / 9;
   background: var(--mist);
   border-bottom: 1px solid var(--line);
-}
-
-.cover small {
-  position: absolute;
-  inset: auto 8px 6px auto;
-  padding: 1px 6px;
-  border-radius: var(--radius-control);
-  background: var(--backdrop-strong);
-  color: var(--paper);
-  font-size: 11px;
 }
 
 .cover img {

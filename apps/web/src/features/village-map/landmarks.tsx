@@ -13,6 +13,15 @@ const glyph: Record<LandmarkKind, string> = {
   other: '<path d="M18 9l7 9-7 9-7-9z"/>',
 };
 
+export function LandmarkIcon({ kind }: { kind: LandmarkKind }) {
+  return (
+    <svg viewBox="0 0 36 36" aria-hidden="true">
+      <rect x="3" y="3" width="30" height="30" rx="7" />
+      <g dangerouslySetInnerHTML={{ __html: glyph[kind] }} />
+    </svg>
+  );
+}
+
 /** Chuỗi SVG của ô biểu tượng cho ghim Leaflet. */
 export const landmarkSvg = (kind: LandmarkKind) =>
   `<svg class="${styles.landmarkSvg}" viewBox="0 0 36 36" aria-hidden="true"><rect x="3" y="3" width="30" height="30" rx="7"/><g>${glyph[kind]}</g></svg>`;
@@ -80,10 +89,7 @@ export function LandmarkList({
           data-selected={landmark.id === selected || undefined}
         >
           <span className={styles.landmarkBadge} aria-hidden="true">
-            <svg viewBox="0 0 36 36">
-              <rect x="3" y="3" width="30" height="30" rx="7" />
-              <g dangerouslySetInnerHTML={{ __html: glyph[landmark.kind] }} />
-            </svg>
+            <LandmarkIcon kind={landmark.kind} />
           </span>
           <div className={styles.rowBody}>
             <h3 className={styles.rowName}>{landmark.name}</h3>

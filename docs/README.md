@@ -14,6 +14,7 @@ Repo có SRS 1.1, stack và khung môi trường chạy được; backend và gi
 | Stack đã chọn, cách tổ chức và phân lớp, quy ước kỹ thuật (KT-…), điểm còn cần xác nhận | [Kiến trúc](architecture.md) |
 | Cài đặt, chạy, kiểm tra và đóng góp; thứ tự triển khai, luồng làm đầu tiên và cách kiểm chứng | [Hướng dẫn phát triển](development.md) |
 | Hiểu một chức năng từ màn hình đến dữ liệu | [Tài liệu theo tính năng](features/README.md) |
+| Rà soát giao diện, chuyển động, kiểm tra trên điện thoại và máy tính theo vai trò | [Đánh giá thiết kế vBloom](ui-design-review.md) |
 | Thiết kế lại giao diện và bộ ảnh AI (đã duyệt, đang triển khai) | [Kế hoạch thiết kế lại frontend](frontend-redesign.md) |
 | Sửa trang chủ/lô sau checkpoint lát 3; vòng 5 hoàn tất TK-30…TK-35/S-1…S-14; vòng 6 triển khai đủ Part A/B/C (nạp production chờ duyệt) | [Sửa sau checkpoint lát 3](frontend-redesign-fixes.md), [kế hoạch vòng 6](frontend-workspaces.md) |
 | Vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm (đã duyệt) | [Kế hoạch vòng 6](frontend-workspaces.md) |

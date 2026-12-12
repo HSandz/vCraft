@@ -41,47 +41,17 @@
   grid-template-rows: auto minmax(0, 1fr);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .drawerRight[open] {
-    animation: slide-from-right var(--dur-2) var(--ease-out-soft);
-  }
-  .drawerLeft[open] {
-    animation: slide-from-left var(--dur-2) var(--ease-out-soft);
-  }
-  .bottomSheet[open] {
-    animation: slide-from-bottom var(--dur-2) var(--ease-out-soft);
-  }
+.drawerRight {
+  --panel-exit: translateX(100%);
 }
-
-@keyframes slide-from-right {
-  from {
-    transform: translateX(28px);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
+.drawerLeft {
+  --panel-exit: translateX(-100%);
 }
-@keyframes slide-from-left {
-  from {
-    transform: translateX(-28px);
-    opacity: 0;
-  }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
+.bottomSheet {
+  --panel-exit: translateY(100%);
 }
-@keyframes slide-from-bottom {
-  from {
-    transform: translateY(28px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
+.panel {
+  --panel-curve: var(--ease-drawer);
 }
 
 .header {

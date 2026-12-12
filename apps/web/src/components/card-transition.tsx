@@ -22,12 +22,17 @@ export function CardPhotoLink({
   warm: () => void;
 }) {
   const [chosen, setChosen] = useState(false);
+  const [animate, setAnimate] = useState(false);
   const moving = useViewTransitionState(to);
   return (
     <Link
       {...rest}
       to={to}
-      viewTransition
+      viewTransition={animate}
+      onPointerDown={() =>
+        setAnimate(!window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      }
+      onKeyDown={() => setAnimate(false)}
       state={{ focusHeading: true }}
       style={chosen && moving ? { ...style, viewTransitionName: transition } : style}
       onClick={() => setChosen(true)}

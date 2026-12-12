@@ -410,15 +410,24 @@ export class MediaService {
     }
   }
 
-  async forOwners(ownerType: string, ownerIds: string[]): Promise<Map<string, MediaView[]>> {
-    const result = new Map<string, MediaView[]>(ownerIds.map((id) => [id, []]));
-    if (ownerIds.length === 0) return result;
+  async forOwners(
+    ownerType: string,
+    ownerIds: string[],
+    selectPhotos?: (photos: MediaFile[]) => MediaFile[],
+  ): Promise<Map<string, MediaView[]>> {
+    const grouped = new Map<string, MediaFile[]>(ownerIds.map((id) => [id, []]));
+    if (ownerIds.length === 0) return new Map();
     const rows = await transactionRepository(this.files).find({
       where: { ownerType, ownerId: In(ownerIds) },
       order: { position: 'ASC', createdAt: 'ASC' },
     });
-    for (const row of rows) result.get(row.ownerId)?.push(toMediaView(row));
-    return result;
+    for (const row of rows) grouped.get(row.ownerId)?.push(row);
+    return new Map(
+      Array.from(grouped, ([id, photos]) => [
+        id,
+        (selectPhotos ? selectPhotos(photos) : photos).map(toMediaView),
+      ]),
+    );
   }
 
   async countFor(ownerType: string, ownerId: string): Promise<number> {

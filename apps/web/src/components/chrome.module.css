@@ -1,5 +1,6 @@
 .header {
   position: fixed;
+  height: var(--header-h);
   inset: 0 0 auto;
   z-index: 1000;
   background: var(--paper);
@@ -36,7 +37,9 @@
 .headerInner {
   max-width: 1392px;
   margin: auto;
-  height: var(--header-h);
+  position: relative;
+  height: var(--header-compact);
+  transform: translateY(calc((var(--header-h) - var(--header-compact)) / 2));
   padding: 0 var(--gutter);
   display: grid;
   /* Cột công cụ không co dưới nội dung để không đè lên menu chính. */
@@ -110,8 +113,10 @@
     margin-inline-start: auto;
   }
 }
-.toolPopoverWrap {
-  position: relative;
+.lookupTools {
+  display: flex;
+  align-items: center;
+  gap: inherit;
 }
 .iconTool,
 .stampButton {
@@ -152,54 +157,6 @@
   .stampButton {
     padding-inline: 10px;
   }
-}
-@media (max-width: 1100px) {
-  .toolPopoverWrap {
-    display: none;
-  }
-}
-.toolPopover {
-  inset: calc(var(--header-h) + 8px) max(var(--gutter), calc((100% - 1392px) / 2 + var(--gutter)))
-    auto auto;
-  margin: 0;
-  width: min(340px, calc(100vw - 2 * var(--gutter)));
-  padding: 16px;
-  background: var(--paper);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--float-shadow);
-}
-.popoverForm {
-  display: grid;
-  gap: 10px;
-}
-.popoverForm label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.popoverRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
-.popoverSubmit {
-  min-height: 46px;
-  padding-inline: 16px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--night);
-  color: var(--paper);
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.popoverError {
-  color: var(--error);
-}
-.popoverHint {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
 }
 .authHeader .headerInner {
   grid-template-columns: auto 1fr auto;
@@ -333,6 +290,8 @@
   background: var(--mist);
 }
 .mobileMenu {
+  --panel-exit: translateX(100%);
+  --panel-curve: var(--ease-drawer);
   inset: 0;
   margin: 0;
   width: 100%;
@@ -445,14 +404,6 @@
   align-items: center;
   gap: 8px;
 }
-.demoNote {
-  font-family: 'Be Vietnam Pro', sans-serif;
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid rgb(241 202 120 / 0.4);
-  color: var(--lamp);
-}
 .footerCol ul {
   list-style: none;
   margin: 0;
@@ -497,7 +448,7 @@
   font-size: var(--text-sm);
   font-weight: 600;
 }
-.footerDirections:hover {
+.footer .footerDirections:is(:hover, :focus-visible) {
   background: var(--lamp);
   color: var(--dusk);
 }
@@ -610,17 +561,6 @@ header nav button {
 .footerCompactLinks a:hover {
   text-decoration: underline;
 }
-.demoNotice {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-}
-.demoNotice a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .demoLight {
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -702,9 +642,8 @@ header nav button {
     height: 2px;
     background: currentColor;
     scale: 0 1;
-    transition: scale 0.2s;
+    transition: scale var(--dur-1) var(--ease-out-soft);
   }
-  .nav a:hover::after,
   .nav a[aria-current='page']::after {
     scale: 1;
   }
@@ -726,7 +665,8 @@ header nav button {
     color: var(--dusk);
     border-color: transparent;
   }
-  .session > a:hover {
+  .session > a:hover,
+  .transparent .session > a:is(:hover, :focus-visible) {
     background: var(--lamp);
     color: var(--dusk);
   }
@@ -813,5 +753,285 @@ header nav button {
   .workspaceHeader .accountButton {
     max-width: clamp(80px, 22cqw, 180px);
     padding-inline: 10px;
+  }
+}
+
+.headerInner:has(.lookupTools) .nav {
+  transition: opacity var(--dur-1) var(--ease-out-soft) 90ms;
+}
+.headerInner:has(.lookupTools[data-open]) .nav {
+  opacity: 0;
+  transition: none;
+  visibility: hidden;
+}
+.lookupTools > button[aria-expanded='true'] {
+  background: var(--lamp);
+  color: var(--dusk);
+}
+.lookup {
+  position: absolute;
+  inset-inline: max(200px, 16%) max(415px, 30%);
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px 3px 16px;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--night);
+  border-radius: 32px;
+  box-shadow: 0 0 0 3px var(--lamp-tint);
+  --focus: var(--night);
+  opacity: 0;
+  pointer-events: none;
+  clip-path: inset(0 0 0 100% round 32px);
+  transition:
+    clip-path 250ms var(--ease-out-soft),
+    opacity 200ms var(--ease-out-soft);
+}
+.lookupTools[data-open] .lookup {
+  opacity: 1;
+  clip-path: inset(-8px round 32px);
+  pointer-events: auto;
+}
+.lookup input {
+  padding: 0;
+  min-height: 40px;
+  flex: 1;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  font-size: 16px;
+}
+.lookup > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.lookup a {
+  font-size: 14px;
+  white-space: nowrap;
+  color: var(--night);
+}
+.lookup a:hover {
+  color: var(--ink);
+}
+.lookup small {
+  position: absolute;
+  bottom: 0;
+  left: 42px;
+  font-size: 11px;
+  color: var(--error);
+}
+.lookup input[aria-invalid='true'] {
+  padding-bottom: 14px;
+}
+.header .lookup input:is(:focus-visible, [aria-invalid='true']) {
+  background: transparent;
+  outline: none;
+  box-shadow: none;
+}
+.lookup:has([aria-invalid='true']) {
+  border-color: var(--error);
+}
+@media (max-width: 360px) {
+  .lookup small {
+    left: 34px;
+  }
+}
+.lookupSubmit {
+  background: var(--night);
+  border: none;
+  color: var(--paper);
+  padding: 0 18px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 24px;
+}
+.lookupSubmit:hover {
+  background: var(--dusk);
+}
+.lookup:focus-within {
+  box-shadow: 0 0 0 3px var(--lamp);
+}
+.lookup :is(button, a):focus-visible {
+  outline-color: var(--night);
+  outline-offset: -3px;
+}
+.lookup .iconTool {
+  padding: 0;
+  border-radius: 50%;
+}
+@media (min-width: 1101px) {
+  .header:not(.workspaceHeader, .authHeader) .headerInner {
+    grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  }
+  .header:not(.workspaceHeader) .accountButton {
+    max-width: clamp(105px, 11vw, 188px);
+  }
+  .headerInner:has(.accountButton) .lookup {
+    inset-inline-end: max(548px, 35%);
+  }
+  .accountMenu {
+    box-shadow: var(--float-shadow);
+  }
+  .authHeader .headerInner {
+    grid-template-columns: auto 1fr auto;
+  }
+}
+@media (max-width: 1100px) {
+  .lookup {
+    grid-column: auto;
+    inset-inline: var(--gutter);
+    z-index: 2;
+  }
+  .headerInner:has(.lookupTools[data-open])
+    :is(.brand, .headerTools > :not(.lookupTools), .lookupTools > button) {
+    visibility: hidden;
+  }
+  .authHeader .session {
+    display: flex;
+  }
+  .authHeader .menuButton {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .headerInner {
+    gap: 4px;
+  }
+  .headerTools {
+    gap: 0;
+  }
+  .menuButton {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .menuButton span,
+  .lookup a {
+    display: none;
+  }
+  .stampButton {
+    border-color: transparent;
+  }
+  .lookup {
+    gap: 4px;
+    inset-inline: 10px;
+    padding-left: 12px;
+  }
+  .lookupSubmit {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 425px) {
+  .headerInner:has(.lookupTools) .brand svg {
+    width: 34px;
+    height: 34px;
+  }
+  .headerInner:has(.lookupTools) .brand {
+    gap: 5px;
+  }
+  .headerInner:has(.lookupTools) .brand > span {
+    font-size: 20px;
+  }
+  .headerInner:has(.lookupTools) .brand small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 368px) {
+  .headerInner:has(.lookupTools) .brand svg {
+    display: none;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover::after {
+    scale: 1;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .headerInner {
+    transition: transform var(--dur-1) var(--ease-out-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lookup,
+  .lookupTools[data-open] .lookup {
+    clip-path: none;
+    transition: opacity var(--dur-1) ease;
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1350px) {
+  .header:not(.workspaceHeader) .headerInner {
+    padding-inline: 24px;
+    gap: 12px;
+  }
+  .nav {
+    gap: 16px;
+  }
+  .headerTools {
+    gap: 2px;
+  }
+  .stampLabel {
+    display: none;
+  }
+  .headerInner:has(.accountButton) .lookup {
+    inset-inline-end: 380px;
+  }
+}
+@media (max-width: 1100px) {
+  .headerInner:has(.accountButton) .lookup {
+    inset-inline-end: var(--gutter);
+  }
+}
+
+:global(html):has(.authHeader) {
+  --header-full: 80px;
+  --header-compact: 80px;
+}
+.authHeader {
+  background: var(--mist);
+  box-shadow: none;
+}
+.authHeader .headerInner {
+  max-width: 1584px;
+}
+.authHeader .session > a {
+  padding: 8px 20px;
+  background: transparent;
+  color: var(--night);
+  border: 1px solid var(--night);
+  border-radius: 28px;
+}
+.authHeader .session > a:hover {
+  background: var(--night);
+  color: white;
+}
+@media (max-width: 767px) {
+  :global(html):has(.authHeader) {
+    --header-full: 72px;
+    --header-compact: 72px;
+  }
+}
+
+@media (max-width: 390px) {
+  .headerInner:has(.accountButton) .brand svg {
+    display: none;
+  }
+}
+@media (max-width: 345px) {
+  .headerInner:has(.accountButton) .brand > span {
+    display: none;
+  }
+  .headerInner:has(.accountButton) .brand svg {
+    display: block;
+  }
+}
+@media (max-width: 767px) {
+  .workspaceHeader .menuButton span {
+    display: inline;
   }
 }

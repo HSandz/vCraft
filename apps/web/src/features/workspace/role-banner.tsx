@@ -58,7 +58,6 @@ export function RoleBanner({
         </div>
       </div>
       {actions && <div className={styles.actions}>{actions}</div>}
-      <span className={styles.aiNote}>Ảnh minh họa AI</span>
     </section>
   );
 }

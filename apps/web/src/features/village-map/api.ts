@@ -2,19 +2,17 @@ import { apiFetch } from '../../lib/api';
 import type { Media, Visit } from '../../lib/types';
 
 export interface PinExperience {
+  id: string;
   slug: string;
   title: string;
-  category: 'tour' | 'workshop' | 'photo';
-  priceVnd: number;
-  maxGuests: number;
-  durationMinutes?: number;
-  nextSlot?: {
-    id: string;
+  type: string;
+  pricePerGuestVnd: string;
+  durationMinutes: number;
+  nextSlot: {
     visitDate: string;
     startTime: string;
     endTime: string;
     spotsLeft: number;
-    effectivePriceVnd: number;
   } | null;
 }
 

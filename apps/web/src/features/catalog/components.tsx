@@ -147,12 +147,16 @@ const channels = [
   { value: 'sample', label: 'Hộp mẫu' },
 ];
 
-function FilterSearch({
+export function FilterSearch({
   label,
+  name = 'tim',
+  placeholder,
   value,
   submit,
 }: {
   label: string;
+  name?: string;
+  placeholder: string;
   value: string;
   submit: (value: string) => void;
 }) {
@@ -175,11 +179,11 @@ function FilterSearch({
     >
       <SearchField
         label={label}
-        name="tim"
+        name={name}
         maxLength={100}
         value={draft}
         onValue={(draft) => setSearch({ value, draft })}
-        placeholder={label === 'Tìm hoa' ? 'Tìm tên hoa…' : 'Tìm tên nhà vườn…'}
+        placeholder={placeholder}
       />
     </form>
   );
@@ -282,7 +286,12 @@ export function CatalogFilters({
   return (
     <div ref={market} className={styles.market}>
       <div className={artisan ? `${styles.filters} ${styles.filtersNoSheet}` : styles.filters}>
-        <FilterSearch label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'} value={query} submit={search} />
+        <FilterSearch
+          placeholder={artisan ? 'Tìm tên nhà vườn…' : 'Tìm tên hoa…'}
+          label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'}
+          value={query}
+          submit={search}
+        />
         {!artisan && (
           <Button
             type="button"

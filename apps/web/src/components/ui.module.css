@@ -15,15 +15,16 @@
   transition:
     background-color 140ms ease,
     border-color 140ms ease,
-    transform 90ms ease;
+    transform 100ms var(--ease-out-soft);
 }
 .button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
 }
-.button:active:not(:disabled):not([aria-disabled='true']) {
-  transform: translateY(1px);
+:global(html[data-input='pointer']) .button:active:not(:disabled):not([aria-disabled='true']) {
+  transition-duration: 140ms, 140ms, var(--dur-1);
+  transform: scale(0.97);
 }
 .button:disabled {
   background: var(--disabled-bg);
@@ -48,7 +49,7 @@
   .button {
     transition: none;
   }
-  .button:active:not(:disabled):not([aria-disabled='true']) {
+  :global(html[data-input='pointer']) .button:active:not(:disabled):not([aria-disabled='true']) {
     transform: none;
   }
   .spinner {

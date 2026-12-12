@@ -24,8 +24,14 @@ import {
   Photo,
   StatusDot,
 } from '../../components/ui';
-import { SearchField, Select } from '../../components/controls';
-import { CatalogFilters, PageIntro, ProductCard, useFilters } from '../catalog/components';
+import { Select } from '../../components/controls';
+import {
+  CatalogFilters,
+  FilterSearch,
+  PageIntro,
+  ProductCard,
+  useFilters,
+} from '../catalog/components';
 import { getCategories, type CatalogProduct } from '../catalog/api';
 import { useSession } from '../auth/api';
 import { StorefrontReviews } from '../reviews/components';
@@ -47,7 +53,7 @@ export function ArtisansPage() {
       <div className={common.catalogBanner} data-theme="dark">
         <BrandImage
           name="village-greenhouse"
-          alt="Nhà lưới Tây Tựu (Ảnh minh họa AI)"
+          alt="Nhà lưới Tây Tựu"
           className={common.bannerBg}
           priority
         />
@@ -56,7 +62,6 @@ export function ArtisansPage() {
           <Icon name="mapPin" />
           Khám phá bản đồ
         </Link>
-        <span className={common.bannerNote}>Ảnh minh họa AI</span>
       </div>
       <CatalogFilters artisan>
         {query.isPending ? (
@@ -247,6 +252,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
       <div className={styles.shell}>
         <nav className={styles.shortcuts} aria-label="Khám phá nhà vườn">
           <a href={a.featuredProducts?.length ? '#featured-heading' : '#mua-hoa'}>Mua hoa</a>
+          {Boolean(a.featuredProducts?.length) && <a href="#mua-hoa">Lọc hoa</a>}
           <a href="#den-vuon">Đến vườn</a>
           {Boolean(a.activeBatches?.length) && <a href="#batches-heading">Nhật ký lô</a>}
         </nav>
@@ -359,14 +365,17 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             {a.visit.pausedReason && <p>Lý do tạm ngưng: {a.visit.pausedReason}</p>}
             {a.visit.enabled && (
               <>
-                <dl>
-                  {a.visit.schedule.map((day, i) => (
-                    <div key={i}>
-                      <dt>{days[i]}</dt>
-                      <dd>{day ? `${day.open}–${day.close}` : 'Nghỉ'}</dd>
-                    </div>
-                  ))}
-                </dl>
+                <details className={styles.weekHours}>
+                  <summary>Giờ mở cửa cả tuần</summary>
+                  <dl>
+                    {a.visit.schedule.map((day, i) => (
+                      <div key={i}>
+                        <dt>{days[i]}</dt>
+                        <dd>{day ? `${day.open}–${day.close}` : 'Nghỉ'}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
                 {a.visit.activities.length > 0 && (
                   <>
                     <h3>Trải nghiệm tại vườn</h3>
@@ -437,12 +446,12 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             <Link to={`/hoa?nha-vuon=${a.slug}`}>Xem trong danh mục</Link>
           </div>
           <div className={styles.storeToolbar}>
-            <SearchField
+            <FilterSearch
               label="Tìm trong gian hàng"
               name="tim-gian-hang"
               value={storeQuery}
-              onValue={(value) => update('q', value)}
-              placeholder="Tìm tên hoa trong vườn…"
+              submit={(value) => update('q', value)}
+              placeholder="Tìm tên hoa…"
             />
             <Field name="store-category" label="Loại hoa">
               <Select

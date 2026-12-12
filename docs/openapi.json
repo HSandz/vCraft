@@ -763,10 +763,36 @@
         "tags": [
           "Tourism"
         ],
-        "summary": "Danh sách trải nghiệm tham quan vườn Tây Tựu đang mở (kèm nextSlot và danh sách slots 14 ngày)",
+        "summary": "Danh sách trải nghiệm Tây Tựu kèm nextSlot, slots đến hết ngày thứ 42, rating và reviewCount",
         "responses": {
           "200": {
             "description": "Danh sách trải nghiệm"
+          }
+        }
+      }
+    },
+    "/tour-experiences/{id}": {
+      "get": {
+        "tags": [
+          "Tourism"
+        ],
+        "summary": "Trải nghiệm theo mã hoặc slug, kèm lịch, điểm và sáu nhận xét công khai mới nhất",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Chi tiết kèm slots, rating, reviewCount và reviews"
+          },
+          "404": {
+            "description": "Không tìm thấy trải nghiệm"
           }
         }
       }

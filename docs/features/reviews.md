@@ -73,3 +73,7 @@ Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằn
 - Bảng `reviews` mở rộng cột khóa ngoại `tourBookingId` (duy nhất một đánh giá cho mỗi vé đã hoàn tất) qua migration `1795820000000`.
 - Khách mua sau khi vé chuyển sang `completed` gửi đánh giá tại `/ve-tham-quan/:code` qua [ReviewForm](../../apps/web/src/features/reviews/components.tsx) và [ReviewsService](../../apps/api/src/modules/reviews/reviews.service.ts); đánh giá hiển thị nhãn `"Tham quan vườn"` thay vì ngữ cảnh đơn hàng.
 - [FarmMetricsService](../../apps/api/src/modules/reviews/farm-metrics.service.ts) gộp số chuyến tham quan đã `completed` vào `completedOrdersCount` của nhà vườn.
+
+## Nhận xét theo trải nghiệm
+
+[Dịch vụ tham quan](../../apps/api/src/modules/tourism/tourism.service.ts) chỉ tính nhận xét đã công bố gắn với vé hoàn tất của chính trải nghiệm đang xem. Danh sách và chi tiết trả `rating` làm tròn một chữ số và `reviewCount`. Chưa có nhận xét thì điểm là `null`. Chi tiết chỉ gửi sáu nhận xét mới nhất cùng ngày tham quan, tên hiển thị và lời đáp nếu có, không gửi mã vé hay mã tài khoản trong nhận xét. Bấm điểm ở đầu trang để tới phần nhận xét. [Kiểm thử tích hợp](../../tests/integration/commercial-phase4.test.mjs) đối chiếu kết quả sau khi đánh giá vé.

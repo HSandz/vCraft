@@ -1,7 +1,7 @@
 import { useMinWidth } from '../lib/media-query';
 import { WorkspaceTools } from '../features/workspace/workspace-tools';
 import { inboxRoles } from '../features/messaging/api';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { roleHome, roleLabel, type User } from '../features/auth/api';
 import { useNotificationStream } from '../features/notifications/api';
@@ -229,122 +229,143 @@ function MobileMenu({
   );
 }
 
-function HeaderSearchPopover() {
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const [query, setQuery] = useState('');
-  const navigate = useNavigate();
+type SearchMode = 'search' | 'lot';
 
+function HeaderLookup() {
+  const [mode, setMode] = useState<SearchMode | null>(null);
+  const [query, setQuery] = useState('');
+  const [code, setCode] = useState('');
+  const [error, setError] = useState(false);
+  const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const restoreFocus = useRef(false);
+  const lot = mode === 'lot';
+
+  function close(restore: boolean) {
+    setMode(null);
+    setError(false);
+    restoreFocus.current = restore;
+  }
+  function open(kind: SearchMode, button: HTMLButtonElement) {
+    trigger.current = button;
+    setError(false);
+    setMode(kind === mode ? null : kind);
+  }
+  useEffect(() => {
+    if (!mode) {
+      if (restoreFocus.current) trigger.current?.focus({ preventScroll: true });
+      restoreFocus.current = false;
+      return;
+    }
+    input.current?.focus({ preventScroll: true });
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !tools.current?.contains(event.target)) close(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close(true);
+      }
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('focusin', dismiss);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', dismiss);
+      document.removeEventListener('focusin', dismiss);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [mode]);
   return (
-    <div className={styles.toolPopoverWrap}>
+    <div className={styles.lookupTools} ref={tools} data-open={mode || undefined}>
       <button
         type="button"
         className={styles.iconTool}
-        popoverTarget="header-search-popover"
         aria-label="Mở tìm kiếm nhanh hoa"
+        aria-controls="header-lookup"
+        aria-expanded={mode === 'search'}
+        onClick={(e) => open('search', e.currentTarget)}
       >
         <Icon name="search" />
       </button>
-      <div
-        ref={popoverRef}
-        id="header-search-popover"
-        popover="auto"
-        className={styles.toolPopover}
-      >
-        <form
-          role="search"
-          className={styles.popoverForm}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const q = query.trim();
-            popoverRef.current?.hidePopover();
-            void navigate(q ? `/hoa?tim=${encodeURIComponent(q)}` : '/hoa');
-          }}
-        >
-          <label htmlFor="header-search-input">Tìm nhanh hoa Tây Tựu</label>
-          <div className={styles.popoverRow}>
-            <input
-              id="header-search-input"
-              type="search"
-              maxLength={100}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cúc vàng, hoa ly, đồng tiền…"
-            />
-            <button type="submit" className={styles.popoverSubmit}>
-              Tìm
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function HeaderLotPopover() {
-  const popoverRef = useRef<HTMLDivElement>(null);
-  const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-  const navigate = useNavigate();
-
-  return (
-    <div className={styles.toolPopoverWrap}>
       <button
         type="button"
         className={styles.stampButton}
-        popoverTarget="header-lot-popover"
         aria-label="Tra cứu lô"
+        aria-controls="header-lookup"
+        aria-expanded={lot}
+        onClick={(e) => open('lot', e.currentTarget)}
       >
         <Icon name="stamp" />
         <span className={styles.stampLabel}>Tra cứu lô</span>
       </button>
-      <div ref={popoverRef} id="header-lot-popover" popover="auto" className={styles.toolPopover}>
-        <form
-          className={styles.popoverForm}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const clean = code.trim().toUpperCase();
-            if (!/^TT-(?:\d{4}-\d{4,}|DEMO-[A-Z0-9-]+-\d{4,})$/.test(clean)) {
-              setError('Mã có dạng TT-2611-0001.');
-              return;
-            }
-            setError('');
-            popoverRef.current?.hidePopover();
-            void navigate(`/lo/${encodeURIComponent(clean)}`);
+      <form
+        id="header-lookup"
+        role="search"
+        className={styles.lookup}
+        inert={!mode}
+        onSubmit={(e) => {
+          e.preventDefault();
+          const clean = code.trim().toUpperCase();
+          if (lot && !/^TT-(?:\d{4}-\d{4,}|DEMO-[A-Z0-9-]+-\d{4,})$/.test(clean)) {
+            setError(true);
+            input.current?.focus();
+            return;
+          }
+          close(true);
+          const q = query.trim();
+          void navigate(
+            lot
+              ? '/lo/' + encodeURIComponent(clean)
+              : q
+                ? '/hoa?tim=' + encodeURIComponent(q)
+                : '/hoa',
+          );
+        }}
+      >
+        <Icon name={lot ? 'stamp' : 'search'} />
+        <input
+          ref={input}
+          id={lot ? 'header-lot-input' : 'header-search-input'}
+          aria-label={lot ? 'Nhập mã tem lô' : 'Tìm nhanh hoa Tây Tựu'}
+          type={lot ? 'text' : 'search'}
+          maxLength={lot ? 40 : 100}
+          autoCapitalize={lot ? 'characters' : 'off'}
+          autoComplete="off"
+          value={lot ? code : query}
+          onChange={(e) => {
+            setError(false);
+            if (lot) setCode(e.target.value);
+            else setQuery(e.target.value);
           }}
+          placeholder={lot ? 'TT-2611-0001' : 'Tìm hoa Tây Tựu…'}
+          aria-invalid={error}
+          aria-describedby={error ? 'lot-error' : undefined}
+        />
+        {error && (
+          <small id="lot-error" role="alert">
+            Mã có dạng TT-2611-0001.
+          </small>
+        )}
+        {lot && (
+          <Link to="/tra-cuu" aria-label="Mở trang tra cứu" onClick={() => close(false)}>
+            Tra cứu
+          </Link>
+        )}
+        <button type="submit" className={styles.lookupSubmit}>
+          {lot ? 'Mở lô' : 'Tìm'}
+        </button>
+        <button
+          type="button"
+          aria-label="Đóng tìm kiếm"
+          className={styles.iconTool}
+          onClick={() => close(true)}
         >
-          <label htmlFor="header-lot-input">Nhập mã tem lô</label>
-          <div className={styles.popoverRow}>
-            <input
-              id="header-lot-input"
-              type="text"
-              maxLength={40}
-              autoCapitalize="characters"
-              value={code}
-              onChange={(event) => {
-                setCode(event.target.value);
-                if (error) setError('');
-              }}
-              placeholder="TT-2611-0001"
-              aria-invalid={Boolean(error)}
-            />
-            <button type="submit" className={styles.popoverSubmit}>
-              Mở lô
-            </button>
-          </div>
-          {error && (
-            <small role="alert" className={styles.popoverError}>
-              {error}
-            </small>
-          )}
-          <p className={styles.popoverHint}>
-            Quét mã QR trên tem bó hoa bằng camera điện thoại, hoặc{' '}
-            <Link to="/tra-cuu" onClick={() => popoverRef.current?.hidePopover()}>
-              mở trang tra cứu
-            </Link>
-            .
-          </p>
-        </form>
-      </div>
+          <Icon name="close" />
+        </button>
+      </form>
     </div>
   );
 }
@@ -416,12 +437,7 @@ export function SiteHeader({
           )}
           <div className={styles.headerTools}>
             {workspace && user && wide && <WorkspaceTools user={user} inboxUnread={inboxUnread} />}
-            {!workspace && !authOnly && (
-              <>
-                <HeaderSearchPopover />
-                <HeaderLotPopover />
-              </>
-            )}
+            {!workspace && !authOnly && <HeaderLookup key={pathname + search + hash} />}
             {authOnly && (
               <Link to="/" className={styles.authBackLink}>
                 Về trang chủ
@@ -494,35 +510,13 @@ export function SiteHeader({
   );
 }
 
-/** Ảnh trong bộ demo trộn ảnh AI và ảnh có giấy phép, nên ghi chung một lần ở chân trang. */
-function DemoNotice({ badge }: { badge: string | undefined }) {
-  return (
-    <span className={styles.demoNotice}>
-      <small className={badge}>Dữ liệu demo</small>
-      <small>
-        Ảnh minh họa AI hoặc ảnh có giấy phép · <Link to="/nguon-anh">xem nguồn</Link>
-      </small>
-    </span>
-  );
-}
-
 export function SiteFooter({
   demo,
   variant = 'full',
 }: {
   demo?: boolean;
-  variant?: 'full' | 'slim' | 'minimal';
+  variant?: 'full' | 'slim';
 }) {
-  if (variant === 'minimal') {
-    return (
-      <footer className={styles.footerCompact}>
-        <div className={styles.footerCompactInner}>
-          <span>vBloom · Ban quản lý làng hoa Tây Tựu</span>
-          {demo && <DemoNotice badge={styles.demoLight} />}
-        </div>
-      </footer>
-    );
-  }
   if (variant === 'slim') {
     return (
       <footer className={styles.footerCompact}>
@@ -534,7 +528,7 @@ export function SiteFooter({
             <Link to="/gia-hoa">Bảng giá sỉ</Link>
             <Link to="/ban-do">Bản đồ</Link>
             <Link to="/nguon-anh">Nguồn ảnh &amp; giấy phép</Link>
-            {demo && <DemoNotice badge={styles.demoLight} />}
+            {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
           </div>
         </div>
       </footer>
@@ -590,16 +584,14 @@ export function SiteFooter({
           </ul>
         </div>
         <div className={styles.footerCol}>
-          <h2>
-            Liên hệ BQL <small className={styles.demoNote}>Dữ liệu minh họa</small>
-          </h2>
+          <h2>Liên hệ BQL</h2>
           <p>Phường Tây Tựu, Thành phố Hà Nội</p>
           <p>
             Điện thoại:{' '}
             <a href="tel:02438360000" className={styles.footerInlineLink}>
               024 3836 0000
             </a>{' '}
-            <span>(số minh họa)</span>
+            {demo && <span>(số demo)</span>}
           </p>
           <p>Giờ làm việc: 07:30 – 17:00 (Thứ 2 – Thứ 7)</p>
           <a
@@ -618,7 +610,7 @@ export function SiteFooter({
             <InkIllustration name="bicycle" size={48} className={styles.footerIllust} />
             <small>Ban quản lý làng hoa Tây Tựu · vBloom</small>
           </div>
-          {demo && <DemoNotice badge={styles.demo} />}
+          {demo && <small className={styles.demo}>Dữ liệu demo</small>}
         </div>
       </div>
     </footer>

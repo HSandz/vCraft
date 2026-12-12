@@ -36,10 +36,10 @@ export async function seedCommercialPhase3(app: INestApplication) {
     (await addresses.save(
       addresses.create({
         accountId: buyer.id,
-        label: 'Địa chỉ minh họa',
+        label: 'Điểm nhận hoa',
         recipientName: buyer.fullName,
         recipientPhone: buyer.phone,
-        address: 'Nhà văn hóa Tây Tựu (địa chỉ minh họa)',
+        address: 'Nhà văn hóa Tây Tựu',
         ward: 'Tây Tựu',
         district: 'Bắc Từ Liêm',
         isDefault: true,
@@ -94,7 +94,7 @@ export async function seedCommercialPhase3(app: INestApplication) {
       freshnessRating: 5,
       packagingRating: 5,
       timelinessRating: 5,
-      comment: 'Hộp mẫu minh họa được phân loại theo màu, giữ ẩm tốt khi giao.',
+      comment: 'Hộp mẫu được phân loại theo màu, giữ ẩm tốt khi giao.',
     });
   }
 
@@ -130,7 +130,7 @@ export async function seedCommercialPhase3(app: INestApplication) {
     neededOn: addDays(today, 12),
     deliveryTimeSlot: '04:00-07:00',
     receiveMethod: 'farm_delivery',
-    deliveryAddress: 'Điểm tập kết minh họa tại Tây Tựu, Hà Nội',
+    deliveryAddress: 'Điểm tập kết hoa tại Tây Tựu, Hà Nội',
     scope: 'general',
     contactName: buyer.fullName,
     contactPhone: buyer.phone,

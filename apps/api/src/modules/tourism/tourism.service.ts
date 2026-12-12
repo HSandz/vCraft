@@ -133,7 +133,7 @@ export class TourismService {
     const manager = this.database.manager;
     const now = this.clock.now();
     const today = vnDate(now);
-    const horizon = addDays(today, 14);
+    const horizon = addDays(today, 42);
     const args: unknown[] = [today];
     const where = ["e.status = 'active'", "a.status = 'active'", 'f."publicReady" = true'];
     if (query.artisan) {
@@ -148,15 +148,23 @@ export class TourismService {
         farmSlug: string;
         farmAddress: string;
         upcomingSlots: number;
+        rating: number | null;
+        reviewCount: number;
       })[]
     >(
       `SELECT e.*, f.name AS "farmName", f.slug AS "farmSlug", f.address AS "farmAddress",
+        ratings.rating, ratings."reviewCount",
         (SELECT count(*)::int FROM tour_slots s
          WHERE s."experienceId" = e.id AND s.status = 'open'
            AND s."visitDate" >= $1::date AND s."bookedGuests" < s."maxGuests") AS "upcomingSlots"
        FROM tour_experiences e
        JOIN artisan_profiles f ON f.id = e."artisanId"
        JOIN accounts a ON a.id = f."accountId"
+       CROSS JOIN LATERAL (
+         SELECT round(avg(r."overallRating"),1)::float AS rating, count(*)::int AS "reviewCount"
+         FROM reviews r JOIN tour_bookings b ON b.id = r."tourBookingId"
+         WHERE b."experienceId" = e.id AND b.status='completed' AND r.status='published'
+       ) ratings
        WHERE ${where.join(' AND ')}
        ORDER BY "upcomingSlots" DESC, e."createdAt" DESC, e.id`,
       args,
@@ -257,9 +265,40 @@ export class TourismService {
         effectivePriceVnd: slot.priceOverrideVnd ?? exp.pricePerGuestVnd,
       }))
       .filter((slot) => vnSlotTimestamp(slot.visitDate, slot.startTime) > now);
+    const reviews = await manager.query<
+      {
+        id: string;
+        buyerName: string;
+        rating: number;
+        comment: string | null;
+        vendorReply: string | null;
+        visitDate: string;
+        average: number;
+        total: number;
+      }[]
+    >(
+      `SELECT r.id, a."fullName" AS "buyerName", r."overallRating" AS rating, r.comment, r."vendorReply",
+        s."visitDate"::text AS "visitDate", round(avg(r."overallRating") OVER (),1)::float AS average,
+        (count(*) OVER ())::int AS total
+       FROM reviews r JOIN tour_bookings b ON b.id=r."tourBookingId"
+       JOIN tour_slots s ON s.id=b."slotId" JOIN accounts a ON a.id=r."buyerId"
+       WHERE b."experienceId"=$1 AND b.status='completed' AND r.status='published'
+       ORDER BY r."createdAt" DESC, r.id LIMIT 6`,
+      [exp.id],
+    );
     const photos = (await this.media.forOwners(TOUR_EXPERIENCE_PHOTO, [exp.id])).get(exp.id) ?? [];
     return {
       ...exp,
+      rating: reviews[0]?.average ?? null,
+      reviewCount: reviews[0]?.total ?? 0,
+      reviews: reviews.map(({ id, buyerName, rating, comment, vendorReply, visitDate }) => ({
+        id,
+        buyerName,
+        rating,
+        comment,
+        vendorReply,
+        visitDate,
+      })),
       photos,
       slots,
     };

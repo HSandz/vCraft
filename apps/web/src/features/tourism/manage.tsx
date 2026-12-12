@@ -37,7 +37,12 @@ function FarmTourismContent() {
   return (
     <div className={styles.page}>
       <GateCheckIn />
-      {isOwner && <CreateExperienceForm />}
+      {isOwner && (
+        <details className={`${styles.panel} ${styles.manageDates}`}>
+          <summary>Tạo trải nghiệm tham quan mới</summary>
+          <CreateExperienceForm />
+        </details>
+      )}
       <QueryContent
         query={query}
         empty={(data) => !data.experiences.length && !data.bookings.length}
@@ -67,18 +72,21 @@ function FarmTourismContent() {
                     )}
                     {isOwner && <AddSlotForm experienceId={exp.id} />}
                     {exp.slots.length > 0 && (
-                      <ul className={styles.slotList}>
-                        {exp.slots.map((slot) => (
-                          <li key={slot.id} className={styles.slotOption}>
-                            <span>
-                              {date(slot.visitDate)} · {slot.startTime}–{slot.endTime}
-                            </span>
-                            <span>
-                              Đã đặt {slot.bookedGuests}/{slot.maxGuests} (còn {slot.spotsLeft})
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <details className={styles.manageDates}>
+                        <summary>Lịch đón khách · {exp.slots.length} khung giờ</summary>
+                        <ul className={styles.slotList}>
+                          {exp.slots.map((slot) => (
+                            <li key={slot.id} className={styles.slotOption}>
+                              <span>
+                                {date(slot.visitDate)} · {slot.startTime}–{slot.endTime}
+                              </span>
+                              <span>
+                                Đã đặt {slot.bookedGuests}/{slot.maxGuests} (còn {slot.spotsLeft})
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
                     )}
                   </li>
                 ))}
@@ -245,8 +253,7 @@ function CreateExperienceForm() {
   });
 
   return (
-    <section className={styles.panel}>
-      <h2>Tạo trải nghiệm tham quan mới</h2>
+    <div>
       <form
         className={styles.page}
         onSubmit={(event) => create.submit(event, new FormData(event.currentTarget))}
@@ -303,7 +310,7 @@ function CreateExperienceForm() {
           Tạo trải nghiệm
         </Button>
       </form>
-    </section>
+    </div>
   );
 }
 

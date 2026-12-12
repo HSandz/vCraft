@@ -11,8 +11,8 @@
   block-size: 18px;
 }
 .compact {
-  min-inline-size: 40px;
-  min-height: 40px;
+  min-inline-size: 44px;
+  min-height: 44px;
   padding: 0;
   border-color: var(--line);
 }

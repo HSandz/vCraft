@@ -163,3 +163,55 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
   expect(errors).toEqual([]);
   expect(csp).toEqual([]);
 });
+
+test('danh mục cân thẻ và chỉ đặt một dải ảnh giữa các sản phẩm', async ({ page }) => {
+  await page.goto('/hoa');
+  const cards = page.locator('main article');
+  await expect(cards).toHaveCount(24);
+  const strip = page.locator('main a').filter({ has: page.getByAltText(/^Tĩnh vật /) });
+  await expect(strip).toHaveCount(1);
+  await expect(strip.locator('xpath=following-sibling::article')).toHaveCount(12);
+  await expect(page.locator('body')).not.toContainText('Ảnh minh họa');
+  await expect(page.locator('footer a[href="/nguon-anh"]')).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  const heights = await cards.evaluateAll((items) =>
+    items.map((el) => el.getBoundingClientRect().height),
+  );
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+    await strip.hover();
+    await expect(strip).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(strip).toHaveCSS('text-decoration-line', 'none');
+  }
+  await strip.click();
+  await expect(page).toHaveURL(/phan-loai=/);
+  await expect(cards.first()).toBeVisible();
+  await expect(strip).toHaveCount(0);
+});
+
+test('thẻ trải nghiệm căn từng dòng thông tin và nút đặt theo hàng', async ({ page }) => {
+  await page.goto('/');
+  const section = page.locator('section').filter({ has: page.locator('h2#trai-nghiem') });
+  const cards = section.locator('article:visible');
+  await expect(cards.first()).toBeVisible();
+  await cards.first().scrollIntoViewIfNeeded();
+  await page.evaluate(() => document.fonts.ready);
+  const rows = await cards.evaluateAll((items) =>
+    items.map((card) => ({
+      top: Math.round(card.getBoundingClientRect().top),
+      lines: [...card.querySelectorAll('h3, dt, dd, div > a')].map(
+        (el) => el.getBoundingClientRect().top,
+      ),
+      bottomGap:
+        card.getBoundingClientRect().bottom -
+        card.querySelector('div > a')!.getBoundingClientRect().bottom,
+    })),
+  );
+  expect(rows.length).toBe((page.viewportSize()?.width ?? 0) < 768 ? 1 : 3);
+  for (const row of rows) {
+    expect(row.bottomGap).toBeCloseTo(17, 0);
+    const first = rows.find((item) => item.top === row.top)!;
+    expect(row.lines).toHaveLength(8);
+    row.lines.forEach((line, i) => expect(Math.abs(line - first.lines[i])).toBeLessThan(1));
+  }
+});

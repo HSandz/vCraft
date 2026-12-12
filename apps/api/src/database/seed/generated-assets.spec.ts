@@ -1,3 +1,4 @@
+import { publicProductPhotos } from '../../modules/catalog/product-photos.js';
 import type { INestApplication } from '@nestjs/common';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -72,6 +73,24 @@ describe('S-2: khớp màu và ảnh sản phẩm seed trong generated-assets', 
     expect(images.forProduct(2, 'arrangement', 'Ly Sorbonne hồng bó 10 cành')[0]?.id).toBe(
       'ly-arrangement',
     );
+  });
+
+  it('chỉ hiện ảnh phụ đã đối chiếu với giống, màu và dạng bán', () => {
+    const gallery = (category: number, form: 'cut' | 'pot', name: string) =>
+      publicProductPhotos(
+        images
+          .forProduct(category, form, name)
+          .map((asset) => ({ alt: asset.title, uploaderId: null })),
+      );
+    expect(gallery(10, 'cut', 'Mõm sói hồng cắt cành')).toHaveLength(1);
+    expect(gallery(0, 'cut', 'Cúc pha lê trắng')).toHaveLength(1);
+    expect(gallery(1, 'pot', 'Hồng đỏ chậu 18 cm')).toHaveLength(1);
+    for (let cat = 0; cat <= 10; cat++) {
+      const pairs = images
+        .forCategory(cat, 'flower')
+        .filter((flower) => gallery(cat, 'cut', flower.title).length === 2);
+      expect(pairs, String(cat)).toHaveLength(1);
+    }
   });
 
   it('productSlots mỗi loại hoa đều có ảnh bìa phân biệt và khớp màu', () => {

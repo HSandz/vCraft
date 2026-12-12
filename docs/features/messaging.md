@@ -47,3 +47,7 @@ Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên
 
 - [InboxStreamService](../../apps/api/src/modules/messaging/inbox-stream.service.ts) không còn phát tán sự kiện `pg_notify('vbloom_inbox', threadId)` tới mọi kết nối SSE đang mở (`O(N)` fan-out).
 - Khi nhận `pg_notify`, service gọi `MessagingService.recipientAccountIds(threadId)` ([messaging.service.ts](../../apps/api/src/modules/messaging/messaging.service.ts)) để lấy đúng danh sách tài khoản tham gia (`buyerId`, chủ hộ + `farm_staff` chưa thu hồi, và điều phối/admin chỉ khi `contextType IN ('order_thread','dispute_thread')`), kiểm tra lại hiệu lực phiên và chỉ đẩy khung SSE tới đúng các kết nối thuộc tập này. Kiểm chứng cách ly tại [inbox-stream.spec.ts](../../apps/api/src/modules/messaging/inbox-stream.spec.ts).
+
+## Kiểm tra hộp thư có nội dung
+
+Trong môi trường demo, mở `/hop-thu` bằng khách mua hoặc vườn liên quan đến khiếu nại đang hòa giải. [Bộ nạp](../../apps/api/src/database/seed/commercial-phase4.ts) bổ sung trao đổi giữa các tài khoản hư cấu qua dịch vụ nhắn tin cho trường hợp chưa có hội thoại tương ứng. Quyền xem và gửi dựa trên giao dịch như các hội thoại khác.
