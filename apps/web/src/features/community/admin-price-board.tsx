@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Seal } from '../../components/ornament';
 import { Button } from '../../components/ui';
@@ -28,6 +28,7 @@ export function AdminPriceBoardPage() {
 
 function AdminPriceBoardContent() {
   const client = useQueryClient();
+  const editor = useRef<HTMLDetailsElement>(null);
   const [editing, setEditing] = useState<PriceBoardItem | null>(null);
   const [draft, setDraft] = useState<{
     flowerLabel: string;
@@ -105,8 +106,10 @@ function AdminPriceBoardContent() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.panel}>
-        <h2>{editing ? `Sửa mục: ${editing.flowerLabel}` : 'Thêm mục giá mới'}</h2>
+      <details className={styles.panel} ref={editor}>
+        <summary className={styles.newPrice}>
+          {editing ? `Sửa mục · ${editing.flowerLabel}` : 'Thêm mục giá mới'}
+        </summary>
         <form
           key={editing?.id ?? 'new'}
           className={styles.page}
@@ -238,7 +241,7 @@ function AdminPriceBoardContent() {
             </div>
           </aside>
         </form>
-      </section>
+      </details>
 
       <section className={styles.panel}>
         <h2>Danh sách giá đang áp dụng</h2>
@@ -288,7 +291,19 @@ function AdminPriceBoardContent() {
               ]}
               rowActions={(item) => (
                 <ActionMenu compact context={`${item.flowerLabel}, ${item.grade}`}>
-                  <Button type="button" tone="quiet" onClick={() => setEditing(item)}>
+                  <Button
+                    type="button"
+                    tone="quiet"
+                    onClick={() => {
+                      setEditing(item);
+                      setDraft(null);
+                      if (editor.current) {
+                        editor.current.open = true;
+                        editor.current.scrollIntoView({ block: 'start' });
+                        editor.current.querySelector('summary')?.focus({ preventScroll: true });
+                      }
+                    }}
+                  >
                     Sửa
                   </Button>
                   <Command

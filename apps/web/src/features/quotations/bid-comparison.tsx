@@ -42,41 +42,57 @@ function FarmCell({ bid }: { bid: Bid }) {
   );
 }
 
-function columns(unit: string, requestQuantity: number | null): Column<Bid>[] {
+function columns(request: RequestDetail): Column<Bid>[] {
+  const unit = unitName[request.unit ?? ''] ?? '';
+  const requestQuantity = request.quantity;
+  const lines = request.lineItems ?? [];
+  const pricing: Column<Bid>[] =
+    lines.length > 1
+      ? [
+          {
+            key: 'lines',
+            header: 'Từng loại hoa',
+            bare: true,
+            cell: (bid) => <QuotedFlowers lines={lines} bid={bid} />,
+          },
+        ]
+      : [
+          {
+            key: 'quantity',
+            header: 'Số lượng chào',
+            numeric: true,
+            cell: (bid) => {
+              const ratio =
+                requestQuantity && requestQuantity > 0
+                  ? Math.min(100, Math.round((bid.quantity / requestQuantity) * 100))
+                  : null;
+              return (
+                <div className={styles.qtyCell}>
+                  <span>
+                    {bid.quantity.toLocaleString('vi-VN')} {unit}
+                  </span>
+                  {ratio !== null && (
+                    <div className={styles.qtyBarWrap} aria-label={`Đáp ứng ${ratio}% nhu cầu`}>
+                      <div className={styles.qtyTrack}>
+                        <span className={styles.qtyFill} style={{ width: `${ratio}%` }} />
+                      </div>
+                      <span className={styles.sub}>{ratio}% nhu cầu</span>
+                    </div>
+                  )}
+                </div>
+              );
+            },
+          },
+          {
+            key: 'price',
+            header: 'Đơn giá',
+            numeric: true,
+            cell: (bid) => money(bid.unitPrice),
+          },
+        ];
   return [
     { key: 'farm', header: 'Nhà vườn', title: true, cell: (bid) => <FarmCell bid={bid} /> },
-    {
-      key: 'quantity',
-      header: 'Số lượng chào',
-      numeric: true,
-      cell: (bid) => {
-        const ratio =
-          requestQuantity && requestQuantity > 0
-            ? Math.min(100, Math.round((bid.quantity / requestQuantity) * 100))
-            : null;
-        return (
-          <div className={styles.qtyCell}>
-            <span>
-              {bid.quantity.toLocaleString('vi-VN')} {unit}
-            </span>
-            {ratio !== null && (
-              <div className={styles.qtyBarWrap} aria-label={`Đáp ứng ${ratio}% nhu cầu`}>
-                <div className={styles.qtyTrack}>
-                  <span className={styles.qtyFill} style={{ width: `${ratio}%` }} />
-                </div>
-                <span className={styles.sub}>{ratio}% nhu cầu</span>
-              </div>
-            )}
-          </div>
-        );
-      },
-    },
-    {
-      key: 'price',
-      header: 'Đơn giá',
-      numeric: true,
-      cell: (bid) => money(bid.unitPrice),
-    },
+    ...pricing,
     {
       key: 'total',
       header: 'Thành tiền',
@@ -98,7 +114,7 @@ export function QuoteComparisonTable({
   return (
     <DataTable
       label="So sánh chào giá"
-      columns={columns(unitName[request.unit ?? ''] ?? '', request.quantity)}
+      columns={columns(request)}
       rows={request.bids}
       rowKey={(bid) => bid.id}
       rowActions={rowActions}
@@ -128,9 +144,7 @@ export function BidComparison({
     (bid) => canDecide && bid.status === 'submitted' && !bid.coversRequest,
   );
   const canRevise = (bid: Bid) => request.phase === 'receiving' && bid.status === 'submitted';
-  const detailed = request.bids.filter(
-    (bid) => bid.note || bid.revision || canRevise(bid) || multiLine,
-  );
+  const detailed = request.bids.filter((bid) => bid.note || bid.revision || canRevise(bid));
   return (
     <>
       <QuoteComparisonTable
@@ -151,17 +165,24 @@ export function BidComparison({
                     <p>
                       Bạn chấp nhận chào giá của <strong>{farmName(bid)}</strong>:
                     </p>
-                    <ul>
-                      <li>
-                        Số lượng: {bid.quantity.toLocaleString('vi-VN')} {unit}
-                      </li>
-                      <li>
-                        Đơn giá: {money(bid.unitPrice)} / {unit}
-                      </li>
-                      <li>
-                        Thành tiền: <strong>{money(bid.total)}</strong>
-                      </li>
-                    </ul>
+                    {multiLine ? (
+                      <>
+                        <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
+                        <strong>Tổng chào giá {money(bid.total)}</strong>
+                      </>
+                    ) : (
+                      <ul>
+                        <li>
+                          Số lượng: {bid.quantity.toLocaleString('vi-VN')} {unit}
+                        </li>
+                        <li>
+                          Đơn giá: {money(bid.unitPrice)} / {unit}
+                        </li>
+                        <li>
+                          Thành tiền: <strong>{money(bid.total)}</strong>
+                        </li>
+                      </ul>
+                    )}
                     <p>
                       Chào giá này được chọn và hệ thống tạo đơn hàng với nhà vườn này. Không hoàn
                       tác được.
@@ -200,7 +221,7 @@ export function BidComparison({
         <Disclosure key={bid.id} summary={`Chi tiết chào giá: ${farmName(bid)}`}>
           <div className={workspace.list}>
             {bid.note && <p>{bid.note}</p>}
-            {multiLine && <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />}
+
             <RevisionPanel request={request} bid={bid} />
           </div>
         </Disclosure>

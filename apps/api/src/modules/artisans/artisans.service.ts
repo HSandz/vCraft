@@ -1,3 +1,4 @@
+import { getRetailOffers } from '../catalog/retail-offer.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
 import { MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import { Injectable } from '@nestjs/common';
@@ -844,42 +845,50 @@ export class ArtisansService {
     const featuredIds = featuredRows.map((p) => p.id);
     const batchIds = activeBatchRows.map((b) => b.id);
     const batchProductIds = [...new Set(activeBatchRows.map((b) => b.productId))];
-    const [certImages, productImages, productCats, batchProducts, batchMilestones, experiences] =
-      await Promise.all([
-        this.media.forOwners(
-          OWNER.certificate,
-          certs.map((c) => c.id),
-        ),
-        this.media.forOwners('product', [...new Set([...featuredIds, ...batchProductIds])]),
-        featuredRows.length
-          ? this.categories.findBy({ id: In([...new Set(featuredRows.map((p) => p.categoryId))]) })
-          : Promise.resolve([]),
-        batchProductIds.length
-          ? this.products.findBy({ id: In(batchProductIds) })
-          : Promise.resolve([]),
-        batchIds.length
-          ? this.milestones.find({
-              where: { batchId: In(batchIds) },
-              order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
-            })
-          : Promise.resolve([]),
-        this.profiles.query<
-          {
-            id: string;
-            slug: string;
-            title: string;
-            type: string;
-            durationMinutes: number;
-            pricePerGuestVnd: string;
-          }[]
-        >(
-          `SELECT id, slug, title, type, "durationMinutes", "pricePerGuestVnd"
+    const [
+      certImages,
+      productImages,
+      productCats,
+      batchProducts,
+      batchMilestones,
+      experiences,
+      offers,
+    ] = await Promise.all([
+      this.media.forOwners(
+        OWNER.certificate,
+        certs.map((c) => c.id),
+      ),
+      this.media.forOwners('product', [...new Set([...featuredIds, ...batchProductIds])]),
+      featuredRows.length
+        ? this.categories.findBy({ id: In([...new Set(featuredRows.map((p) => p.categoryId))]) })
+        : Promise.resolve([]),
+      batchProductIds.length
+        ? this.products.findBy({ id: In(batchProductIds) })
+        : Promise.resolve([]),
+      batchIds.length
+        ? this.milestones.find({
+            where: { batchId: In(batchIds) },
+            order: { doneOn: 'DESC', createdAt: 'DESC', id: 'DESC' },
+          })
+        : Promise.resolve([]),
+      this.profiles.query<
+        {
+          id: string;
+          slug: string;
+          title: string;
+          type: string;
+          durationMinutes: number;
+          pricePerGuestVnd: string;
+        }[]
+      >(
+        `SELECT id, slug, title, type, "durationMinutes", "pricePerGuestVnd"
            FROM tour_experiences
            WHERE "artisanId" = $1 AND status = 'active'
            ORDER BY "createdAt" DESC, id LIMIT 6`,
-          [profile.id],
-        ),
-      ]);
+        [profile.id],
+      ),
+      getRetailOffers(this.products, featuredIds),
+    ]);
     const milestoneImages = batchMilestones.length
       ? await this.media.forOwners(
           'milestone',
@@ -929,6 +938,7 @@ export class ArtisansService {
           priceUpdatedAt: p.priceUpdatedAt.toISOString(),
           wholesaleEnabled: p.wholesaleEnabled,
           retailEnabled: p.retailEnabled,
+          retailOffer: offers.find((row) => row.productId === p.id)?.offer ?? null,
           retailPrice: p.retailPrice,
           isSampleBox: p.isSampleBox,
           totalSold: p.totalSold,

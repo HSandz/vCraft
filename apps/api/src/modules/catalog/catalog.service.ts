@@ -1,3 +1,4 @@
+import { getRetailOffers, retailVariant } from './retail-offer.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -139,21 +140,13 @@ export class CatalogService {
       this.profiles.findBy({ id: In(artisanIds) }),
       this.categories.findBy({ id: In([...new Set(rows.map((r) => r.categoryId))]) }),
       this.farmMetrics.forArtisans(artisanIds),
-      this.variants.query<{ productId: string; count: number }[]>(
-        `
-        SELECT "productId", COUNT(*)::int AS count
-        FROM product_variants
-        WHERE "productId" = ANY($1) AND "isActive" = true
-        GROUP BY "productId"
-        `,
-        [productIds],
-      ),
+      getRetailOffers(this.products, productIds),
       this.batches.find({
         select: { productId: true },
         where: { productId: In(productIds), status: In(PUBLIC_BATCH_STATUSES) },
       }),
     ]);
-    const variantCountMap = new Map(variantCounts.map((v) => [v.productId, v.count]));
+    const variantMap = new Map(variantCounts.map((v) => [v.productId, v]));
     const batchProductIds = new Set(batchRows.map((b) => b.productId));
     return rows.map((p) => {
       const artisan = profiles.find((x) => x.id === p.artisanId);
@@ -176,7 +169,8 @@ export class CatalogService {
         retailPrice: p.retailPrice,
         isSampleBox: p.isSampleBox,
         totalSold: p.totalSold,
-        variantCount: variantCountMap.get(p.id) ?? 0,
+        variantCount: variantMap.get(p.id)?.count ?? 0,
+        retailOffer: variantMap.get(p.id)?.offer ?? null,
         hasBatch: batchProductIds.has(p.id),
         // QT-ANH-04: danh sách chỉ nhận ảnh thu nhỏ; giao diện không dùng bản lớn ở đây.
         cover: productImages[0] ?? null,
@@ -222,8 +216,11 @@ export class CatalogService {
     if (query.artisan) qb.andWhere('ap.slug = :artisan', { artisan: query.artisan });
     if (query.form) qb.andWhere('p.form = :form', { form: query.form });
     if (query.channel === 'wholesale') qb.andWhere('p.wholesaleEnabled = true');
-    else if (query.channel === 'retail') qb.andWhere('p.retailEnabled = true');
-    else if (query.channel === 'sample') qb.andWhere('p.isSampleBox = true');
+    const retail = query.channel === 'retail' || query.channel === 'sample';
+    if (retail) {
+      qb.innerJoin(ProductVariant, 'offer', `offer.id = (${retailVariant})`);
+      qb.andWhere(query.channel === 'sample' ? 'p.isSampleBox = true' : 'p.retailEnabled = true');
+    }
 
     if (query.minRating || query.sort === 'top_rated') {
       qb.leftJoin(FarmMetrics, 'fm', 'fm.artisanId = ap.id');
@@ -273,9 +270,19 @@ export class CatalogService {
         .andWhere(harvestDates);
       qb.andWhere(`EXISTS ${batches.getQuery()}`, { today, soon: addDays(today, 14) });
     }
-    if (query.sort === 'price_asc') qb.orderBy('p.referencePrice', 'ASC');
-    else if (query.sort === 'price_desc') qb.orderBy('p.referencePrice', 'DESC');
-    else if (query.sort === 'best_selling') {
+    if (query.sort === 'price_asc' || query.sort === 'price_desc') {
+      const mixed = !query.channel;
+      if (mixed) qb.leftJoin(ProductVariant, 'offer', `offer.id = (${retailVariant})`);
+      if (retail || mixed)
+        qb.addSelect(
+          'CASE WHEN offer.id IS NULL THEN p.referencePrice ELSE COALESCE(offer.retailPrice, p.retailPrice) END',
+          'offer_price',
+        );
+      qb.orderBy(
+        retail || mixed ? 'offer_price' : 'p.referencePrice',
+        query.sort === 'price_asc' ? 'ASC' : 'DESC',
+      );
+    } else if (query.sort === 'best_selling') {
       qb.orderBy('p.totalSold', 'DESC').addOrderBy('p.createdAt', 'DESC');
     } else if (query.sort === 'top_rated') {
       qb.addSelect('fm.averageRating')
@@ -536,6 +543,10 @@ export class CatalogService {
           'p.form',
           'p.unit',
           'p.referencePrice',
+          'p.retailEnabled',
+          'p.wholesaleEnabled',
+          'p.retailPrice',
+          'p.isSampleBox',
           'p.priceUpdatedAt',
           'p.featured',
           'p.artisanId',

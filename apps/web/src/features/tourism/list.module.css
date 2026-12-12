@@ -210,7 +210,7 @@
 
 @media (max-width: 600px) {
   .filterGrid {
-    grid-template-columns: 1fr;
+    gap: 8px;
   }
   .heroInner {
     padding-block: 96px 32px;
@@ -218,4 +218,101 @@
 }
 .srOnly {
   composes: srOnly from '../../components/controls.module.css';
+}
+
+.moreFilters {
+  background: none;
+  border: none;
+  text-align: start;
+  padding: 6px 0;
+  color: var(--night);
+  text-decoration: underline;
+  min-height: 44px;
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+@media (max-width: 600px) {
+  .hero {
+    min-height: 0;
+  }
+  .heroInner {
+    padding-block: 86px 18px;
+    gap: 4px;
+  }
+  .heroInner h1 {
+    font-size: 30px;
+  }
+  .heroLead,
+  .heroEyebrow {
+    display: none;
+  }
+  .content {
+    padding-block: 18px;
+  }
+  .toolbar {
+    padding: 10px;
+    gap: 6px;
+  }
+  .filterField,
+  .filterField input,
+  .filterField select {
+    width: 100%;
+    min-width: 0;
+  }
+  .filterField label {
+    font-size: 13px;
+  }
+}
+
+@media (min-width: 1000px) {
+  .heroInner {
+    padding-block: 136px 108px;
+  }
+  .hero::after {
+    background: linear-gradient(95deg, #1f162ee6, #22162f88 53%, #2013291c);
+  }
+  .heroInner h1 {
+    font-size: clamp(52px, 4.5vw, 72px);
+  }
+  .content {
+    position: relative;
+    margin-top: -84px;
+    padding-top: 0;
+    gap: 32px;
+  }
+  .toolbar {
+    padding: 24px 28px;
+    background: white;
+    box-shadow: 0 8px 32px #23163212;
+    border-color: var(--line);
+  }
+  .toolbarBottom {
+    padding-top: 16px;
+  }
+  .ticketList {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .ticketPhoto img {
+    object-position: center;
+  }
+  .priceNote {
+    width: 100%;
+    font-size: 19px;
+    color: var(--leaf);
+  }
+}
+@media (min-width: 1000px) and (max-width: 1300px) {
+  .ticketList {
+    grid-template-columns: 1fr;
+  }
+  .priceNote {
+    width: auto;
+  }
+}
+
+@media (min-width: 1301px) {
+  .excursion {
+    --ticket-photo-width: clamp(180px, 14vw, 210px);
+  }
 }

@@ -178,6 +178,8 @@ function DraftForm({
   categorySlug?: string;
   referenceId?: string;
 }) {
+  const [params] = useSearchParams();
+  const grade = product?.variants?.find((v) => v.id === params.get('quy-cach'));
   const user = useSession().data?.user;
   const navigate = useNavigate();
   const addresses = useQuery({
@@ -207,7 +209,9 @@ function DraftForm({
   );
   const [additionalFarm, selectAdditionalFarm] = useState('');
   const [quantity, setQuantity] = useState(String(draft?.quantity ?? ''));
-  const [unit, setUnit] = useState(draft?.unit ?? sample?.unit ?? product?.unit ?? 'canh');
+  const [unit, setUnit] = useState(
+    draft?.unit ?? sample?.unit ?? grade?.unit ?? product?.unit ?? 'canh',
+  );
   const [extras, setExtras] = useState<Partial<RfqLine>[]>(() => draft?.lineItems?.slice(1) ?? []);
   const [created, setCreated] = useState<string>();
   const [localErrors, setLocalErrors] = useState<Errors>({});
@@ -306,7 +310,8 @@ function DraftForm({
   const errors = { ...write.fields, ...localErrors };
   const fields = { errors, disabled: write.isPending };
   const reference = draft?.referenceProduct ?? product;
-  const bundleSize = product?.bundleSize ?? draft?.referenceProduct?.bundleSize ?? null;
+  const bundleSize =
+    grade?.bundleSize ?? product?.bundleSize ?? draft?.referenceProduct?.bundleSize ?? null;
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -416,7 +421,10 @@ function DraftForm({
               label="Mô tả quy cách"
               minLength={10}
               maxLength={2000}
-              defaultValue={draft?.specification ?? product?.specNote}
+              defaultValue={
+                draft?.specification ??
+                [grade?.label, product?.specNote].filter(Boolean).join(' · ')
+              }
               hint="Màu, độ nở, chiều dài cành và cách bó."
             />
           </div>
@@ -458,14 +466,6 @@ function DraftForm({
             name="neededOn"
             label="Ngày cần giao"
             defaultValue={draft?.neededOn}
-          />
-          <Control
-            {...fields}
-            type="datetime-local"
-            name="bidDeadline"
-            label="Hạn nhận chào giá"
-            hint="Giờ Việt Nam. Bỏ trống để dùng hạn mặc định."
-            defaultValue={dayTimeInVietnam(draft?.bidDeadline)}
           />
           <Control
             {...fields}
@@ -706,13 +706,27 @@ function DraftForm({
             autoComplete="email"
             defaultValue={draft?.contact.email ?? user?.email}
           />
-          <div className={styles.full}>
-            <WorkspaceFileInput
-              label="Ảnh tham khảo (tối đa 10 ảnh)"
-              errors={errors}
-              disabled={write.isPending}
+          <details
+            className={styles.full}
+            open={Boolean(draft?.bidDeadline || errors.bidDeadline || errors.files)}
+          >
+            <summary>Hạn nhận chào giá và ảnh tham khảo (tùy chọn)</summary>{' '}
+            <Control
+              {...fields}
+              type="datetime-local"
+              name="bidDeadline"
+              label="Hạn nhận chào giá"
+              hint="Giờ Việt Nam. Bỏ trống để dùng hạn mặc định."
+              defaultValue={dayTimeInVietnam(draft?.bidDeadline)}
             />
-          </div>
+            <div className={styles.full}>
+              <WorkspaceFileInput
+                label="Ảnh tham khảo (tối đa 10 ảnh)"
+                errors={errors}
+                disabled={write.isPending}
+              />
+            </div>
+          </details>{' '}
         </div>
         {user?.role === 'buyer' && !user.emailVerifiedAt && (
           <Notice tone="info">

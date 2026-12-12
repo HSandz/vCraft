@@ -133,3 +133,116 @@
     grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);
   }
 }
+
+.composer summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+}
+@media (max-width: 51.999rem) {
+  .conversation {
+    padding: 10px;
+    block-size: clamp(27rem, calc(100dvh - var(--header-h) - 13rem), 42rem);
+  }
+  .conversation h2,
+  .conversation header p {
+    margin-block: 3px;
+  }
+  .composer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+  }
+  .composer label,
+  .composer textarea,
+  .composer .actions,
+  .composer details[open] {
+    width: 100%;
+  }
+  .composer textarea {
+    min-block-size: 3rem;
+  }
+  .composer label {
+    font-size: var(--text-sm);
+  }
+}
+
+.monogram {
+  display: none;
+}
+.threads ul {
+  margin-top: 14px;
+}
+@media (min-width: 1000px) {
+  .inbox {
+    gap: 0;
+    background: white;
+    border-radius: 18px;
+    border: 1px solid var(--line);
+    box-shadow: var(--panel-shadow);
+  }
+  .threads,
+  .conversation {
+    border: 0;
+    background: transparent;
+  }
+  .threads {
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    max-height: max(540px, calc(100dvh - 286px));
+    overflow-y: auto;
+  }
+  .threads a {
+    grid-template-columns: 40px 1fr;
+    gap: 4px 12px;
+    font-size: 15px;
+    padding: 14px 10px;
+    border-radius: 12px;
+  }
+  .threads a:hover {
+    background: #f7f6f9;
+  }
+  .threads a[aria-current='page'] {
+    background: #eee9f5;
+  }
+  .threads .monogram {
+    display: grid;
+    place-items: center;
+    grid-row: 1/3;
+    border-radius: 50%;
+    align-self: center;
+    width: 40px;
+    height: 40px;
+    background: #ebe1d0;
+    color: #5d4119;
+    font:
+      22px Fraunces,
+      serif;
+  }
+  .threads li:nth-child(even) .monogram {
+    color: #284d3c;
+    background: #e0eee6;
+  }
+  .threads a span:last-child {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .inbox:not([data-thread]) {
+    min-height: 440px;
+    align-items: center;
+  }
+  .threads {
+    align-self: stretch;
+  }
+  .conversation {
+    block-size: max(540px, calc(100dvh - 286px));
+    padding: 22px 26px;
+  }
+  .messages .bubble {
+    border-radius: 18px 18px 18px 4px;
+  }
+  .messages .mine {
+    border-radius: 18px 18px 4px;
+    background: #e9e2f3;
+  }
+}

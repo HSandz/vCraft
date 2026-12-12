@@ -71,7 +71,7 @@
 }
 
 .trendDown {
-  color: var(--danger);
+  color: var(--error);
   font-weight: 600;
 }
 
@@ -214,4 +214,44 @@
 
 .previewNote {
   color: var(--muted);
+}
+
+.newPrice {
+  cursor: pointer;
+  color: var(--night);
+  font-weight: 600;
+  padding: 10px 0;
+}
+
+@media (min-width: 1000px) {
+  .page > div:first-of-type {
+    margin-bottom: 0;
+    padding-bottom: 22px;
+  }
+  .page > div:first-of-type h1 {
+    font-size: clamp(36px, 3vw, 48px);
+  }
+  .tableWrap {
+    box-shadow: var(--panel-shadow);
+  }
+  .table thead th {
+    background: var(--night);
+    color: white;
+    font-weight: 400;
+  }
+  .table caption {
+    padding: 20px 16px;
+    font-size: 18px;
+  }
+  .table tbody td,
+  .table tbody th {
+    padding-block: 18px;
+  }
+  .table tbody td:nth-child(4) {
+    font-weight: 600;
+    color: var(--night);
+  }
+  .table tbody tr:hover > * {
+    background: var(--mist);
+  }
 }

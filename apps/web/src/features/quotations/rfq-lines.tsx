@@ -25,16 +25,27 @@ export function RequestedFlowers({ lines }: { lines?: RfqLine[] }) {
 
 export function QuotedFlowers({ lines, bid }: { lines: RfqLine[]; bid: Bid }) {
   return (
-    <ul>
-      {bid.lineItems?.map((quote) => {
-        const line = lines.find((item) => item.id === quote.rfqLineItemId);
+    <ul className={compStyles.lines}>
+      {lines.map((line) => {
+        const quote = bid.lineItems?.find((q) => q.rfqLineItemId === line.id);
         return (
-          line && (
-            <li key={quote.rfqLineItemId}>
-              {line.title} · {quote.maxQuantity.toLocaleString('vi-VN')} {unitName[line.unit]} ·{' '}
-              {money(Number(quote.unitPrice))}/{unitName[line.unit]}
-            </li>
-          )
+          <li key={line.id}>
+            <strong>{line.title}</strong>
+            {quote ? (
+              <>
+                <span>
+                  {quote.maxQuantity.toLocaleString('vi-VN')} /{' '}
+                  {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+                </span>
+                <span>
+                  {quote.maxQuantity.toLocaleString('vi-VN')} × {money(Number(quote.unitPrice))} ={' '}
+                  <b>{money(quote.maxQuantity * Number(quote.unitPrice))}</b>
+                </span>
+              </>
+            ) : (
+              <span>Không chào dòng này</span>
+            )}
+          </li>
         );
       })}
     </ul>
@@ -88,8 +99,17 @@ export function BuyerSplitMatrix({
     onOrder,
   );
   if (!bids.length || !lines.length || request.status !== 'bidding') return null;
+  const subtotal = bids.reduce(
+    (sum, bid) =>
+      sum +
+      (bid.lineItems ?? []).reduce(
+        (s, row) => s + (entered[bid.id + ':' + row.rfqLineItemId] ?? 0) * Number(row.unitPrice),
+        0,
+      ),
+    0,
+  );
   return (
-    <section className={styles.panel}>
+    <section id="chia-don" className={styles.panel}>
       <h2>Tự chia đơn cho các nhà vườn</h2>
       <form
         onInput={(event) => syncEntered(event.currentTarget)}
@@ -124,6 +144,8 @@ export function BuyerSplitMatrix({
                 <p className={overLine ? compStyles.warning : compStyles.sub} role="status">
                   Đã phân bổ: {totalAllocated.toLocaleString('vi-VN')} /{' '}
                   {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ({ratio}%)
+                  {totalAllocated < line.quantity &&
+                    ` · Còn thiếu ${(line.quantity - totalAllocated).toLocaleString('vi-VN')} ${unitName[line.unit]}`}
                   {overLine ? ' · Vượt nhu cầu dòng hoa (hệ thống kiểm tra khi lưu).' : ''}
                 </p>
               </div>
@@ -148,6 +170,9 @@ export function BuyerSplitMatrix({
             </fieldset>
           );
         })}
+        <p role="status">
+          Tiền hoa theo phân bổ <strong>{money(subtotal)}</strong>
+        </p>
         <label className={styles.check}>
           <input type="checkbox" name="confirmPartial" /> Tôi đồng ý nếu có dòng hoa chưa đủ số
           lượng.

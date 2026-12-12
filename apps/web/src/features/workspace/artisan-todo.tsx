@@ -126,6 +126,71 @@ export function ArtisanTodo() {
 
             return (
               <>
+                {work.allocations.items.length > 0 && (
+                  <section aria-label="Phần việc cần bắt đầu hoặc giao" className={styles.todo}>
+                    <h3>
+                      Phần việc cần bắt đầu hoặc giao
+                      <span className={styles.count}> · {work.allocations.total}</span>
+                    </h3>
+                    <ul className={styles.rowList}>
+                      {work.allocations.items
+                        .slice()
+                        .sort(
+                          (a, b) =>
+                            Number(b.late) - Number(a.late) ||
+                            a.committedOn.localeCompare(b.committedOn),
+                        )
+                        .map((item) => {
+                          const countdown = deadlineCountdown(item.committedOn);
+                          return (
+                            <ListRow
+                              key={item.id}
+                              accent={item.late ? 'late' : undefined}
+                              to={`/quan-ly/phan-viec/${item.orderId}`}
+                              title={item.title}
+                              meta={
+                                <>
+                                  {item.code} · {quantity(item.quantity, item.unit)}
+                                </>
+                              }
+                              statuses={
+                                <StatusPill
+                                  status={item.status}
+                                  label={
+                                    item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'
+                                  }
+                                />
+                              }
+                              right={
+                                <span>
+                                  <strong>Hạn giao</strong> {date(item.committedOn)}
+                                  {countdown && (
+                                    <span
+                                      className={
+                                        countdown.urgent
+                                          ? styles.deadlineUrgent
+                                          : styles.deadlineHint
+                                      }
+                                    >
+                                      {countdown.label}
+                                    </span>
+                                  )}
+                                </span>
+                              }
+                            />
+                          );
+                        })}
+                    </ul>
+                    {work.allocations.total > work.allocations.items.length && (
+                      <p className={styles.todoMore}>
+                        <Link to="/quan-ly/phan-viec">
+                          Xem tất cả phần việc ({work.allocations.total})
+                        </Link>
+                      </p>
+                    )}
+                  </section>
+                )}
+
                 {work.awaitingBid.items.length > 0 && (
                   <section aria-label="Yêu cầu chờ chào giá" className={styles.todo}>
                     <h3>
@@ -170,62 +235,6 @@ export function ArtisanTodo() {
                       <p className={styles.todoMore}>
                         <Link to="/quan-ly/yeu-cau-nhan-duoc">
                           Xem tất cả yêu cầu ({work.awaitingBid.total})
-                        </Link>
-                      </p>
-                    )}
-                  </section>
-                )}
-
-                {work.allocations.items.length > 0 && (
-                  <section aria-label="Phần việc cần bắt đầu hoặc giao" className={styles.todo}>
-                    <h3>
-                      Phần việc cần bắt đầu hoặc giao
-                      <span className={styles.count}> · {work.allocations.total}</span>
-                    </h3>
-                    <ul className={styles.rowList}>
-                      {work.allocations.items.map((item) => {
-                        const countdown = deadlineCountdown(item.committedOn);
-                        return (
-                          <ListRow
-                            key={item.id}
-                            accent={item.late ? 'late' : undefined}
-                            to={`/quan-ly/phan-viec/${item.orderId}`}
-                            title={item.title}
-                            meta={
-                              <>
-                                {item.code} · {quantity(item.quantity, item.unit)}
-                              </>
-                            }
-                            statuses={
-                              <StatusPill
-                                status={item.status}
-                                label={
-                                  item.status === 'pending' ? 'Cần bắt đầu' : 'Đang làm, cần giao'
-                                }
-                              />
-                            }
-                            right={
-                              <span>
-                                <strong>Hạn giao</strong> {date(item.committedOn)}
-                                {countdown && (
-                                  <span
-                                    className={
-                                      countdown.urgent ? styles.deadlineUrgent : styles.deadlineHint
-                                    }
-                                  >
-                                    {countdown.label}
-                                  </span>
-                                )}
-                              </span>
-                            }
-                          />
-                        );
-                      })}
-                    </ul>
-                    {work.allocations.total > work.allocations.items.length && (
-                      <p className={styles.todoMore}>
-                        <Link to="/quan-ly/phan-viec">
-                          Xem tất cả phần việc ({work.allocations.total})
                         </Link>
                       </p>
                     )}

@@ -66,3 +66,27 @@
   padding-block: 6px;
   border-block-start: 1px solid var(--line);
 }
+
+.lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+.lines li {
+  display: grid;
+  gap: 2px;
+  padding-block: 6px;
+}
+.lines li + li {
+  border-top: 1px solid var(--line);
+}
+.lines span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.lines b {
+  color: var(--leaf);
+}

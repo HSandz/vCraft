@@ -374,8 +374,14 @@ export function buildOpenApiDocument() {
       '/products': {
         get: {
           tags: ['Catalog & Map'],
-          summary: 'Danh sách sản phẩm công khai (kèm hoverCover, hasBatch, seasonMonths)',
-          responses: { 200: { description: 'Danh sách sản phẩm phân trang' } },
+          summary:
+            'Danh sách sản phẩm công khai (kèm hoverCover, hasBatch, seasonMonths, retailOffer)',
+          responses: {
+            200: {
+              description:
+                'Danh sách sản phẩm phân trang. retailOffer là quy cách bán lẻ đầu tiên còn hàng (id, label, unit, price) hoặc null. Kênh retail và sample chỉ trả sản phẩm có quy cách mua được. Kênh wholesale dùng giá sỉ tham khảo.',
+            },
+          },
         },
       },
       '/map/artisans': {

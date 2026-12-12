@@ -10,6 +10,10 @@ Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đ
 
 ## Frontend
 
+Khi đi từ một quy cách hoa, [biểu mẫu](../../apps/web/src/features/quotations/draft.tsx) tra lại quy cách thuộc sản phẩm, điền tên loại vào mô tả và chọn đúng đơn vị. Khách vẫn có thể sửa nội dung. Hạn nhận giá và ảnh tham khảo nằm trong phần tùy chọn. Bản nháp dùng dữ liệu đã lưu.
+
+Với nhiều dòng, [bảng so sánh](../../apps/web/src/features/quotations/bid-comparison.tsx) và hộp xác nhận tách số chào, số cần, đơn giá, thành tiền từng loại khỏi tổng cả vườn. Bấm **Chia đơn theo loại hoa** để nhập lượng theo vườn. [Bảng phân bổ](../../apps/web/src/features/quotations/rfq-lines.tsx) tính số còn thiếu riêng theo đơn vị của dòng và tiền hoa theo lượng đang nhập. Điều phối viên xem nhu cầu ngay cạnh ngày giao. Xem gợi ý chỉ mở bản xem trước, bấm **Điền số lượng gợi ý** mới thay các ô nhập. Backend vẫn kiểm tra phiên bản, sức cung và điều kiện chấp nhận. [Kiểm thử nhiều dòng](../../tests/e2e/commercial-phase3.spec.ts) đối chiếu tiền từng dòng, số thiếu và tổng trước khi tạo đơn.
+
 Khách mở danh sách để lọc theo trạng thái hoặc tiêu đề. Nút từ hồ sơ vườn điền phạm vi chỉ định. Nút từ sản phẩm thêm sản phẩm tham chiếu, phân loại và đơn vị. [Biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lưu qua API trước khi gọi lệnh gửi. Số nhà vườn phù hợp lấy từ API và cập nhật khi đổi phân loại. [Chi tiết](../../apps/web/src/features/quotations/buyer.tsx) đọc bước cùng người thực hiện tiếp theo từ yêu cầu, đọc phương án đã gửi từ API và gửi phiên bản khi chấp nhận chào giá hoặc phương án. Máy chủ trả lỗi 422 theo trường. Xung đột 409 hiện thông báo và tải lại dữ liệu.
 
 [Yêu cầu nhận được](../../apps/web/src/features/quotations/artisan.tsx) lấy danh sách từ `GET /api/my/invitations` và chỉ hiện chào giá của tài khoản đang xem. Biểu mẫu hiện thành tiền và gửi phiên bản khi sửa; có rút và từ chối trong thời gian nhận. Nếu được chọn, nhà vườn mở phần việc của mình.

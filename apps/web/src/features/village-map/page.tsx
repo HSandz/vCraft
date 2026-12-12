@@ -4,7 +4,9 @@ import { Link, useNavigate } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { addBaseTiles } from '../../components/base-tiles';
-import { Select, Switch } from '../../components/controls';
+import { fold } from '../../lib/text';
+import { useMinWidth } from '../../lib/media-query';
+import { Select, Switch, TextField } from '../../components/controls';
 import { markerGlyph } from '../../components/design';
 import {
   Button,
@@ -53,6 +55,9 @@ export function MapPage() {
   const listRef = useRef<HTMLElement>(null);
   const { params, update, setParams } = useFilters();
   const category = params.get('phan-loai') ?? '';
+  const wide = useMinWidth(1024);
+  const [gardenName, setGardenName] = useState('');
+  const search = fold(gardenName);
   const openOnly = params.get('dang-mo') === '1';
   const workshopOnly = params.get('workshop') === '1';
   const showLandmarks = params.get('diem-chung') !== '0';
@@ -79,6 +84,7 @@ export function MapPage() {
   const items = useMemo(
     () =>
       query.data?.items.filter((pin) => {
+        if (search && !fold(pin.name).includes(search)) return false;
         if (openOnly && pin.visit.state !== 'open') return false;
         if (
           workshopOnly &&
@@ -89,7 +95,7 @@ export function MapPage() {
         }
         return true;
       }) ?? [],
-    [query.data, openOnly, workshopOnly],
+    [query.data, openOnly, workshopOnly, search],
   );
 
   const selectedPin = useMemo(
@@ -127,9 +133,32 @@ export function MapPage() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [selectedSlug, selectedLandmarkId, params, setParams]);
 
+  const gardenSearch = (
+    <div className={styles.gardenSearch}>
+      <TextField
+        type="search"
+        aria-label="Tìm theo tên vườn"
+        placeholder="Tìm theo tên vườn"
+        value={gardenName}
+        onChange={(e) => setGardenName(e.target.value)}
+      />
+      <Switch
+        className={styles.checkbox}
+        name="dang-mo"
+        aria-label="Chỉ hiện vườn đang mở cửa"
+        label={wide || view === 'list' ? 'Chỉ hiện vườn đang mở cửa' : 'Đang mở'}
+        checked={openOnly}
+        onChange={(e) => update('dang-mo', e.target.checked ? '1' : '')}
+      />
+    </div>
+  );
   const emptyNotice = !items.length && (
     <Empty title={openOnly ? 'Chưa có vườn đang mở cửa' : 'Chưa có nhà vườn phù hợp'}>
-      {openOnly ? (
+      {search ? (
+        <Button tone="quiet" onClick={() => setGardenName('')}>
+          Xóa tên vườn
+        </Button>
+      ) : openOnly ? (
         <Button tone="quiet" onClick={() => update('dang-mo', '')}>
           Xem cả vườn đang đóng cửa
         </Button>
@@ -217,7 +246,7 @@ export function MapPage() {
                 Thu nhỏ để gom cụm nhà vườn · Chọn ghim để xem đường đi và đặt tham quan.
               </small>
               <small className={styles.mobileHint}>
-                Chạm ghim để xem chi tiết. Chuyển sang “Danh sách” để tìm theo tên vườn.
+                Chạm ghim để xem chi tiết và tìm đường đến vườn.
               </small>
             </div>
             {emptyNotice && <div className={styles.mapEmpty}>{emptyNotice}</div>}
@@ -236,6 +265,7 @@ export function MapPage() {
             >
               {illustrated ? 'Bản đồ thực địa' : 'Bản đồ minh họa'}
             </button>
+            {!wide && gardenSearch}
           </div>
 
           {/* Bảng lọc & danh sách nổi bên trái (desktop) hoặc dạng danh sách (mobile) */}
@@ -253,6 +283,7 @@ export function MapPage() {
             </div>
 
             <div className={styles.filters}>
+              {wide && gardenSearch}
               <div>
                 <label htmlFor="map-category">Loại hoa chính</label>
                 <Select
@@ -269,13 +300,6 @@ export function MapPage() {
                   ))}
                 </Select>
               </div>
-              <Switch
-                className={styles.checkbox}
-                name="dang-mo"
-                label="Chỉ hiện vườn đang mở cửa"
-                checked={openOnly}
-                onChange={(event) => update('dang-mo', event.target.checked ? '1' : '')}
-              />
               <Switch
                 className={styles.checkbox}
                 name="workshop"

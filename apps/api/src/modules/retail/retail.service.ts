@@ -395,13 +395,24 @@ export class RetailService {
     const manager = this.database.manager;
     const column = farm ? '"artisanId"' : '"buyerId"';
     const owner = farm ? (await resolveFarmProfile(manager, user)).profile.id : user.id;
-    const items = await manager.query(
-      `SELECT r.id,r.code,r.status,r.version,r."totalVnd",r."isSampleOrder",r."createdAt",r."timeSlot",f.name AS "farmName"
-       FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
+    const items = await manager.query<{ coverId: string | null; id: string; titles: string[] }[]>(
+      `SELECT r.id,r.code,r.status,r.version,r."totalVnd",r."isSampleOrder",r."createdAt",r."timeSlot",f.name AS "farmName",
+       (SELECT array_agg(i."titleSnapshot" ORDER BY i.id) FROM retail_order_items i WHERE i."retailOrderId"=r.id) AS titles,
+       (SELECT p.id FROM retail_order_items i JOIN products p ON p.id=i."productId"
+         WHERE i."retailOrderId"=r.id AND p.status='visible' AND f."publicReady" AND a.status='active'
+         ORDER BY i.id LIMIT 1) AS "coverId"
+       FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId" JOIN accounts a ON a.id=f."accountId"
        WHERE r.${column} = $1 ORDER BY r."createdAt" DESC,r.id LIMIT 100`,
       [owner],
     );
-    return { items };
+    const ids = [...new Set(items.flatMap((row) => (row.coverId ? [row.coverId] : [])))];
+    const images = ids.length ? await this.media.forOwners('product', ids) : new Map();
+    return {
+      items: items.map(({ coverId, ...row }) => ({
+        ...row,
+        thumbnail: coverId ? (images.get(coverId)?.[0]?.thumb ?? null) : null,
+      })),
+    };
   }
 
   private items(manager: EntityManager, id: string) {

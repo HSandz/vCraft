@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
-import { FilePicker } from '../../components/controls';
+import { fold } from '../../lib/text';
+import { FilePicker, SearchField } from '../../components/controls';
 import { Button, Empty, Field } from '../../components/ui';
 import { apiFetch, apiUpload } from '../../lib/api';
 import { date, dayTimeInVietnam } from '../../lib/format';
@@ -62,6 +63,13 @@ export function InboxPage() {
 function Inbox({ id }: { id?: string }) {
   const user = useSession().data!.user!;
   const query = useWorkspaceQuery<{ items: Thread[] }>(inboxPath);
+  const [filter, setFilter] = useState('');
+  const nameOf = (thread: Thread) =>
+    user.id === thread.buyerId ? thread.farmName : thread.buyerName;
+  const matches =
+    query.data?.items.filter((thread) =>
+      fold(`${nameOf(thread)} ${contextLabel[thread.contextType]}`).includes(fold(filter)),
+    ) ?? [];
   return (
     <div className={styles.inbox} data-thread={id ? true : undefined}>
       <aside className={styles.threads} aria-label="Danh sách hội thoại">
@@ -69,33 +77,50 @@ function Inbox({ id }: { id?: string }) {
           query={query}
           empty={(data) => !data.items.length}
           emptyTitle="Chưa có hội thoại"
+          next={
+            user.role === 'coordinator'
+              ? 'Mở một khiếu nại để bắt đầu trao đổi với các bên.'
+              : 'Hội thoại gắn với nhà vườn hoặc giao dịch sẽ xuất hiện ở đây.'
+          }
         >
-          {({ items }) => (
-            <ul>
-              {items.map((thread) => (
-                <li key={thread.id}>
-                  <NavLink to={'/hop-thu/' + thread.id} end>
-                    <strong>
-                      {user.id === thread.buyerId ? thread.farmName : thread.buyerName}
-                    </strong>
-                    <span>
-                      {contextLabel[thread.contextType]}
-                      {thread.unread > 0 && ` · ${thread.unread} chưa đọc`}
-                    </span>
-                  </NavLink>
-                </li>
-              ))}
-            </ul>
+          {() => (
+            <>
+              <SearchField
+                label="Tìm hội thoại"
+                placeholder="Tên hoặc loại hội thoại"
+                value={filter}
+                onValue={setFilter}
+              />
+              {!matches.length && (
+                <p role="status">Không tìm thấy hội thoại. Thử tên khác hoặc xóa từ khóa.</p>
+              )}
+              <ul>
+                {matches.map((thread) => (
+                  <li key={thread.id}>
+                    <NavLink to={'/hop-thu/' + thread.id} end>
+                      <span className={styles.monogram} aria-hidden="true">
+                        {nameOf(thread)?.trim().slice(0, 1).toLocaleUpperCase('vi')}
+                      </span>
+                      <strong>{nameOf(thread)}</strong>
+                      <span>
+                        {contextLabel[thread.contextType]}
+                        {thread.unread > 0 && ` · ${thread.unread} chưa đọc`}
+                      </span>
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </QueryContent>
       </aside>
       {id ? (
         <ConversationPane key={id} id={id} userId={user.id} />
-      ) : (
+      ) : query.data?.items.length ? (
         <Empty title="Chọn hội thoại để đọc tin nhắn">
           Chọn một nhà vườn hoặc giao dịch trong danh sách.
         </Empty>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -356,22 +381,25 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                 />
                 {!edit && (
                   <>
-                    <Field name={imagesId} label="Ảnh đính kèm (tối đa 5)">
-                      <FilePicker
-                        id={imagesId}
-                        name="images"
-                        accept="image/*"
-                        multiple
-                        inputRef={imageInput}
-                        onChange={(event) => {
-                          const files = Array.from(event.target.files ?? []);
-                          event.target.setCustomValidity(
-                            files.length > 5 ? 'Chọn tối đa 5 ảnh.' : '',
-                          );
-                          setImages(files.slice(0, 5));
-                        }}
-                      />
-                    </Field>
+                    <details>
+                      <summary>Đính kèm ảnh{images.length ? ` (${images.length})` : ''}</summary>
+                      <Field name={imagesId} label="Ảnh đính kèm (tối đa 5)">
+                        <FilePicker
+                          id={imagesId}
+                          name="images"
+                          accept="image/*"
+                          multiple
+                          inputRef={imageInput}
+                          onChange={(event) => {
+                            const files = Array.from(event.target.files ?? []);
+                            event.target.setCustomValidity(
+                              files.length > 5 ? 'Chọn tối đa 5 ảnh.' : '',
+                            );
+                            setImages(files.slice(0, 5));
+                          }}
+                        />
+                      </Field>
+                    </details>
                     <Disclosure
                       summary={
                         <>

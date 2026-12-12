@@ -26,7 +26,7 @@ export function TwoFactor({ inline = false }: { inline?: boolean }) {
       id={inline ? undefined : 'xac-thuc-hai-buoc'}
       className={inline ? styles.stack : workspace.panel}
     >
-      <h2>Xác thực hai bước</h2>
+      {!inline && <h2>Xác thực hai bước</h2>}
       <QueryContent query={query}>
         {(status) => <FactorForm status={status} inline={inline} />}
       </QueryContent>
@@ -58,7 +58,9 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
   if (inline && status.verified) return <Notice tone="success">Phiên này đã được xác thực.</Notice>;
   return (
     <div className={styles.stack}>
-      {status.required && <p>Vai trò tài chính cần xác thực hai bước để duyệt và chi tiền.</p>}
+      {status.required && !inline && (
+        <p>Vai trò tài chính cần xác thực hai bước để duyệt và chi tiền.</p>
+      )}
       {status.verified && <Notice tone="success">Phiên này đã được xác thực trong 10 phút.</Notice>}
       {!status.enabled && !setup && (
         <form

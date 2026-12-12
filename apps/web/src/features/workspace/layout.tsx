@@ -4,14 +4,14 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { Link, NavLink, useLocation } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
-import { ChrysanthemumMark, PatternBand, Seal } from '../../components/ornament';
+import { PatternBand, Seal } from '../../components/ornament';
 import { EmptyState } from '../../components/empty-state';
 import { ErrorState, Loading, Notice } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { useMinWidth } from '../../lib/media-query';
 import { roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
-import { inboxRoles, useInbox } from '../messaging/api';
-import { CommandSearch } from './command-search';
+import { useInbox } from '../messaging/api';
+import { WorkspaceTools } from './workspace-tools';
 import { currentLink, roleLinkGroups, workspaceBreadcrumbs } from './navigation';
 import { artisanWorkQueryOptions, useWorkspaceNavBadges } from './work-items';
 import styles from './workspace.module.css';
@@ -46,7 +46,7 @@ export function Workspace({
   });
   const { data } = useSession();
   const user = data?.user;
-  const wide = useMinWidth(768);
+  const wide = useMinWidth(1000);
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(readCollapsedPreference);
 
@@ -82,17 +82,9 @@ export function Workspace({
   const cleanTitle = title.replace(/^Minh họa ·\s*/, '');
 
   return (
-    <div className={styles.workspace}>
+    <div className={styles.workspace} data-workspace={wide && collapsed ? 'compact' : 'expanded'}>
       <title>{cleanTitle + ' · vBloom'}</title>
-      {user && <WorkspaceTopbar user={user} title={cleanTitle} />}
-      {meta.data?.demo && (
-        <div className={styles.demoStrip} role="note">
-          <div className={styles.demoStripInner}>
-            <span className={styles.demoBadge}>Dữ liệu minh họa</span>
-            <span>Nội dung vườn, lô hoa và đơn hàng thuộc bộ trình diễn làng hoa Tây Tựu.</span>
-          </div>
-        </div>
-      )}
+      {user && <WorkspaceTopbar demo={!!meta.data?.demo} user={user} title={cleanTitle} />}
       <div className={`${styles.inner} ${wide && collapsed ? styles.innerCollapsed : ''}`.trim()}>
         <header className={styles.heading}>
           <div>
@@ -129,12 +121,11 @@ export function Workspace({
   );
 }
 
-function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
+function WorkspaceTopbar({ user, title, demo }: { demo: boolean; user: User; title: string }) {
   const { pathname } = useLocation();
   const crumbs = workspaceBreadcrumbs(user, pathname, title);
   const inboxUnread = useInbox(user);
-  const showInbox = user.status === 'active' && inboxRoles.some((role) => role === user.role);
-
+  const wide = useMinWidth(1000);
   return (
     <div className={styles.topbar}>
       <nav aria-label="Đường dẫn" className={styles.breadcrumb}>
@@ -159,21 +150,12 @@ function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
         </ol>
       </nav>
       <div className={styles.topbarActions}>
-        <CommandSearch user={user} />
-        {showInbox && (
-          <Link
-            to="/hop-thu"
-            className={styles.topbarIconLink}
-            aria-label={inboxUnread > 0 ? `Hộp thư (${inboxUnread} chưa đọc)` : 'Hộp thư'}
-          >
-            <Icon name="message" />
-            {inboxUnread > 0 && (
-              <span className={styles.topbarCount} aria-hidden="true">
-                {inboxUnread > 99 ? '99+' : inboxUnread}
-              </span>
-            )}
-          </Link>
+        {demo && (
+          <span role="note" className={styles.demoBadge}>
+            Dữ liệu minh họa
+          </span>
         )}
+        {!wide && <WorkspaceTools user={user} inboxUnread={inboxUnread} />}
         <Link to="/" className={styles.publicLink}>
           Xem trang công khai
         </Link>
@@ -304,26 +286,17 @@ function WorkspaceNav({
         data-theme="dark"
         aria-label="Không gian làm việc"
       >
-        <PatternBand tone="dark" className={styles.sidebarBand} />
         <div className={styles.sidebarHead}>
-          <div className={styles.sidebarBrandRow}>
-            <div className={styles.sidebarBrand}>
-              <span className={styles.sidebarLogo} aria-hidden="true">
-                <ChrysanthemumMark size={18} />
-              </span>
-              {!collapsed && <span>vBloom · Tây Tựu</span>}
-            </div>
-            <button
-              type="button"
-              className={styles.collapseBtn}
-              aria-expanded={!collapsed}
-              aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              title={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              onClick={onToggleCollapsed}
-            >
-              <Icon name="panelLeft" />
-            </button>
-          </div>
+          <button
+            type="button"
+            className={styles.collapseBtn}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            title={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            onClick={onToggleCollapsed}
+          >
+            <Icon name="panelLeft" />
+          </button>
           <SidebarContextCard user={user} collapsed={collapsed} />
         </div>
         <div className={styles.sidebarLinks}>{renderList(collapsed)}</div>
@@ -349,7 +322,7 @@ function WorkspaceNav({
           {waiting > 0 && (
             <>
               <span className={styles.navBadge} aria-hidden="true">
-                {waiting}
+                {waiting} mục khác có việc
               </span>
               <span className={styles.srOnly}>, {waiting} mục khác có việc cần xử lý</span>
             </>

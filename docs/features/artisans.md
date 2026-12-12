@@ -10,6 +10,10 @@ Nhà vườn gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh tr�
 
 ## Frontend
 
+Tại `/nha-vuon`, ảnh đầu trang có liên kết sang bản đồ làng. Trên máy tính, [danh sách vườn](../../apps/web/src/features/artisans/pages.tsx) dùng chung cột loại hoa với danh mục, giữ ô tìm theo tên và hiển thị ảnh bìa, thông tin đón khách cùng liên kết bản đồ của từng hộ. Thử lọc theo hoa cúc rồi chọn **Xem trên bản đồ** trên thẻ để mở đúng vườn theo slug.
+
+Đầu [trang vườn](../../apps/web/src/features/artisans/pages.tsx) có các lối tắt đến hoa, lịch đón khách và nhật ký nếu có lô công khai. Hoa nổi bật nhận cùng thông tin quy cách bán lẻ như danh mục. Chủ vườn đã được duyệt có thể nhảy thẳng tới ảnh, vị trí, ngân hàng, nhân viên, lịch và chứng nhận trong [hồ sơ](../../apps/web/src/features/artisans/manage.tsx). Mỗi phần vẫn lưu theo quy trình duyệt riêng.
+
 `/nha-vuon` cho tìm theo tên, loại hoa và trang; `/nha-vuon/:slug` kể chuyện gia đình, năm bắt đầu/thế hệ, ảnh vườn, chứng nhận, lịch/hoạt động/phí/lưu ý tham quan và hoa của hộ. Số điện thoại chỉ hiển thị nếu API công khai cho phép. Chứng nhận hiện rõ nguồn tự cung cấp hay đã được BQL xác minh, cùng hạn sử dụng. Trạng thái tham quan lấy nguyên kết quả backend theo giờ Việt Nam.
 
 [Trang nhà vườn](../../apps/web/src/features/artisans/pages.tsx) tách [API và kiểu dữ liệu](../../apps/web/src/features/artisans/api.ts). Danh sách gọi `/api/artisans`; chi tiết gọi `/api/artisans/:slug`; danh mục riêng gọi `/api/products?artisan=:slug&page=...`. Bộ lọc và phân trang ở URL, dữ liệu được cache theo slug/query. Hoa của vườn có tải/rỗng/lỗi riêng để lỗi phần này không làm mất câu chuyện và lịch. Danh sách và ảnh phụ chỉ tải thumb trễ; ảnh chính của chi tiết dùng large.

@@ -159,6 +159,10 @@ function Coordination({ request }: { request: RequestDetail }) {
         facts={[
           { label: 'Mã yêu cầu', value: request.code },
           { label: 'Cần giao', value: date(request.neededOn) },
+          ...(request.lineItems ?? []).map((line, i) => ({
+            label: `${i + 1}. ${line.title}`,
+            value: `${line.quantity.toLocaleString('vi-VN')} ${unitName[line.unit]}`,
+          })),
         ]}
         action={
           request.orderId ? (
@@ -315,7 +319,11 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
               <p className={overDemand ? capStyles.warn : capStyles.meta}>
                 Đã phân bổ: {allocatedLine.toLocaleString('vi-VN')} /{' '}
                 {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ({linePct}%)
-                {overDemand ? ' · Cảnh báo vượt nhu cầu dòng hoa' : ''}
+                {overDemand
+                  ? ' · Cảnh báo vượt nhu cầu dòng hoa'
+                  : allocatedLine < line.quantity
+                    ? ` · Còn thiếu ${(line.quantity - allocatedLine).toLocaleString('vi-VN')} ${unitName[line.unit]}`
+                    : ''}
               </p>
             </div>
             {bids.flatMap((bid) => {
@@ -454,8 +462,17 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
           {(data) => (
             <div className={styles.actions}>
               <p>
-                Gợi ý {data.lines.length} nhà vườn · Thiếu {data.shortfall.toLocaleString('vi-VN')}{' '}
-                {unitName[request.unit ?? '']}
+                Gợi ý {data.lines.length} nhà vườn ·{' '}
+                {data.shortfall
+                  ? `Thiếu ${data.shortfall.toLocaleString('vi-VN')} ${unit}`
+                  : 'Đủ số lượng'}{' '}
+                · Chưa áp dụng
+                {data.lines.map((row) => (
+                  <span key={row.bidId} className={capStyles.preview}>
+                    {bids.find((b) => b.id === row.bidId)?.artisan?.name} ·{' '}
+                    {row.quantity.toLocaleString('vi-VN')} {unit}
+                  </span>
+                ))}
               </p>
               <Button
                 type="button"

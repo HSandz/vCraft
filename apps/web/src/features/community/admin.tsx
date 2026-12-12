@@ -1,3 +1,4 @@
+import { BodyBlocks } from './news-parts';
 import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useSearchParams } from 'react-router';
@@ -378,6 +379,12 @@ function NewsForm({ news }: { news?: AdminNews }) {
             ? preview.body.slice(0, 220) + (preview.body.length > 220 ? '…' : '')
             : 'Nhập nội dung để xem trước đoạn trích bài viết.'}
         </p>
+        {preview.body && (
+          <details>
+            <summary>Đọc thử toàn bài</summary>
+            <BodyBlocks body={preview.body} />
+          </details>
+        )}
       </aside>
       <Button disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : news ? 'Lưu bản tin' : 'Lưu nháp'}

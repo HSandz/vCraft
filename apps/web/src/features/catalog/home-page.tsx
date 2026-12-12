@@ -100,43 +100,75 @@ const VILLAGE_HIGHLIGHTS = [
 
 export function HomePage() {
   useHeroHeader();
+  const [scene, setScene] = useState(0);
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
   const season = seasonKeyForMonth(query.data?.seasonal.month ?? currentVnMonth());
+  const views = [
+    { image: `hero-season-${season}`, time: '18:30', title: 'Lên đèn trên ruộng cúc' },
+    DAY_TIMELINE[0],
+    DAY_TIMELINE[1],
+    DAY_TIMELINE[2],
+  ] as const;
+  const view = views[scene];
   return (
     <>
       <title>Hoa Tây Tựu · vBloom</title>
       <section className={styles.hero} data-theme="dark">
         <BrandImage
-          name={`hero-season-${season}`}
-          mobile={`hero-season-${season}-tall`}
+          key={view.image}
+          name={view.image}
+          mobile={`${view.image}-tall`}
           priority
-          alt="Những luống cúc dưới dãy đèn ở Tây Tựu (Ảnh minh họa AI)"
+          alt={`${view.title} ở Tây Tựu (Ảnh minh họa AI)`}
           className={styles.heroPhoto}
         />
         <div className={styles.brighten} aria-hidden="true" />
         <div className={styles.glow} aria-hidden="true" />
         <div className={styles.heroCopy}>
+          <Link className={styles.locality} to="/ban-do">
+            <Icon name="mapPin" />
+            Tây Tựu, Hà Nội
+          </Link>
           <h1>
             Đêm thắp đèn.
             <br />
-            Ngày nở hoa.
+            <em>Ngày nở hoa.</em>
           </h1>
           <p>
-            Theo người Tây Tựu qua một mùa hoa, từ những luống cúc dưới đèn đến bó hoa rời vườn lúc
-            sáng sớm.
+            Chọn hoa trực tiếp từ nhà vườn, theo dõi từng lứa hoa hoặc hẹn một buổi ghé thăm làng.
           </p>
           <div className={styles.actions}>
-            <ActionLink to="/hoa">Khám phá hoa</ActionLink>
+            <ActionLink to="/hoa">
+              Khám phá hoa <Icon name="arrowLeft" />
+            </ActionLink>
             <ActionLink to="/trai-nghiem" tone="quiet">
               Đặt trải nghiệm
             </ActionLink>
           </div>
         </div>
-        <div className={styles.scrollCue}>
-          <a href="#hom-nay">
-            Cuộn xuống
-            <Icon name="scrollDown" />
-          </a>
+        <div className={styles.sceneBar}>
+          <div className={styles.views} role="group" aria-label="Xem cảnh làng hoa theo giờ">
+            {views.map((item, i) => (
+              <button
+                type="button"
+                key={item.image}
+                onClick={() => setScene(i)}
+                aria-pressed={i === scene}
+              >
+                <BrandImage name={item.image} sizes="80px" alt="" />
+                <span>
+                  <strong>{item.time}</strong>
+                  {item.title}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className={styles.scrollCue}>
+            <a href="#hom-nay">
+              Cuộn xuống
+              <Icon name="scrollDown" />
+            </a>
+          </div>
         </div>
       </section>
       {query.isPending ? (
@@ -172,7 +204,7 @@ function HomeContent({ home }: { home: Home }) {
             <strong>Hôm nay ở Tây Tựu</strong>
           </div>
           {openFarms > 0 ? (
-            <Link to="/ban-do?trang-thai=open" className={styles.todayItem}>
+            <Link to="/ban-do?dang-mo=1" className={styles.todayItem}>
               <span className={styles.todayValue}>{openFarms}</span>
               <span>vườn đang mở cửa</span>
             </Link>
@@ -191,51 +223,6 @@ function HomeContent({ home }: { home: Home }) {
           </Link>
         </div>
       </section>
-
-      {/* 2. Giới thiệu làng trên nền giấy ấm */}
-      <PaperTexture variant="giay-do" className={`${styles.introBand} reveal`}>
-        <div className={`${styles.wrap} ${styles.introGrid}`}>
-          <div className={styles.introPhotoWrap}>
-            <BrandImage
-              name="village-lane"
-              alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm (Ảnh minh họa AI)"
-              className={styles.archImage}
-              sizes="(max-width: 767px) 100vw, 45vw"
-            />
-            <span className={styles.aiCaption}>Ảnh minh họa AI</span>
-          </div>
-          <div className={styles.introCopy}>
-            <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
-            <h2>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h2>
-            <p className={styles.dropCap}>
-              Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ thuật
-              thắp đèn giữ nụ, chăm lứa hoa theo từng kỳ thời tiết và họp phiên chợ đêm trước khi
-              bình minh lên trên phố Hà Nội.
-            </p>
-            <dl className={styles.highlights}>
-              {VILLAGE_HIGHLIGHTS.map((item) => (
-                <div key={item.value}>
-                  <dt>{item.value}</dt>
-                  <dd>{item.label}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className={styles.inlineAction}>
-              <ActionLink to="/lang-hoa" tone="secondary">
-                Câu chuyện làng hoa
-              </ActionLink>
-              <Link className={styles.sourceRef} to="/lang-hoa#nguon">
-                Xem nguồn tư liệu
-              </Link>
-            </div>
-          </div>
-        </div>
-      </PaperTexture>
-
-      {/* 3. Vòng mùa hoa */}
-      <SeasonCalendar home={home} />
-
-      {/* 4. Sắc hoa tháng này (Bento + Xem nhanh) */}
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.sectionHeading}>
           <div>
@@ -245,7 +232,7 @@ function HomeContent({ home }: { home: Home }) {
                 : 'Hoa từ các nhà vườn'}
             </h2>
             <p>
-              Giá tham khảo tại vườn.{' '}
+              <Link to="/hoa?kenh=retail">Mua lẻ theo quy cách</Link> ·{' '}
               {canQuote ? (
                 <>
                   <Link to="/yeu-cau-bao-gia/tao">Gửi yêu cầu báo giá</Link> để trao đổi đơn sỉ.
@@ -299,48 +286,7 @@ function HomeContent({ home }: { home: Home }) {
           </Empty>
         )}
       </section>
-
-      {/* 5. Một ngày ở Tây Tựu (khối tối, cuộn ngang Carousel) */}
-      <section className={`${styles.daySection} reveal`} data-theme="dark">
-        <div className={styles.wrap}>
-          <div className={styles.sectionHeading}>
-            <div>
-              <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
-              <h2>Một ngày ở Tây Tựu</h2>
-              <p>
-                Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài ruộng.
-              </p>
-            </div>
-            <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
-          </div>
-          <Carousel label="Một ngày ở Tây Tựu" layout="peek">
-            {DAY_TIMELINE.map((stop) => (
-              <article key={stop.time} className={styles.dayCard}>
-                <div className={styles.dayPhoto}>
-                  <BrandImage
-                    name={stop.image}
-                    mobile={`${stop.image}-tall`}
-                    alt={`${stop.title} (Ảnh minh họa AI)`}
-                    sizes="(max-width: 767px) 84vw, 34vw"
-                  />
-                  <span className={styles.dayTime}>{stop.time}</span>
-                </div>
-                <h3>{stop.title}</h3>
-                <p>{stop.caption}</p>
-                <span className={styles.aiCaptionDark}>Ảnh minh họa AI</span>
-              </article>
-            ))}
-          </Carousel>
-        </div>
-      </section>
-
-      {/* 6. Người giữ mùa hoa (Carousel 3–5 nhà vườn, CornerFrame + Seal) */}
       <KeepersSection home={home} />
-
-      {/* 7. Trải nghiệm & workshop */}
-      <ExperiencesSection experiences={home.experiences ?? []} />
-
-      {/* 8. Theo một lứa hoa */}
       <div className={styles.wrap}>
         <FlowerRule />
       </div>
@@ -354,7 +300,7 @@ function HomeContent({ home }: { home: Home }) {
         </div>
         {home.batches.length ? (
           <div className={styles.batches}>
-            {home.batches.map((batch) => (
+            {home.batches.slice(0, 3).map((batch) => (
               <HomeBatch key={batch.code} batch={batch} />
             ))}
           </div>
@@ -364,50 +310,8 @@ function HomeContent({ home }: { home: Home }) {
           </Empty>
         )}
       </section>
-
-      {/* 9. Bản đồ thu nhỏ (bấm vào sang /ban-do) */}
-      <PaperTexture variant="giay-do" className={`${styles.miniMapBand} reveal`}>
-        <div className={`${styles.wrap} ${styles.miniMapGrid}`}>
-          <div>
-            <FlowerRule align="start" eyebrow="ghé thăm tận vườn" />
-            <h2>Đường vào từng ruộng hoa</h2>
-            <p>
-              {openFarms > 0 ? (
-                <>
-                  Hiện có <strong>{openFarms} vườn đang mở cửa</strong> trên bản đồ Tây Tựu.
-                </>
-              ) : (
-                'Lúc này các vườn đang ngoài giờ đón khách.'
-              )}{' '}
-              Kiểm tra giờ mở, đường đi và lịch trải nghiệm trước khi ghé thăm.
-            </p>
-            <div className={styles.miniMapActions}>
-              <ActionLink to="/ban-do">Mở bản đồ làng hoa</ActionLink>
-              <ActionLink to="/nha-vuon" tone="secondary">
-                Xem tất cả nhà vườn
-              </ActionLink>
-            </div>
-          </div>
-          <Link to="/ban-do" className={styles.miniMapCard} aria-label="Mở bản đồ làng hoa Tây Tựu">
-            <div className={styles.miniMapSketch} aria-hidden="true">
-              <InkIllustration name="map-compass" size={72} />
-              <InkIllustration name="map-lamp-field" size={92} />
-              <InkIllustration name="map-greenhouse-cluster" size={92} />
-            </div>
-            <span className={styles.miniMapBadge}>
-              {openFarms > 0 ? `${openFarms} vườn đang đón khách · ` : ''}Mở bản đồ tương tác →
-            </span>
-          </Link>
-        </div>
-      </PaperTexture>
-
-      {/* 10. Khoảnh khắc (masonry nhật ký & ảnh thật) */}
-      <MomentsSection moments={oncePerStage(home.moments ?? [])} />
-
-      {/* 11. Khách nói gì (đánh giá đã xác thực) */}
-      <ReviewsSection reviews={home.reviews ?? []} />
-
-      {/* 12. Tin làng + Bảng giá sỉ tham khảo */}
+      <ExperiencesSection experiences={(home.experiences ?? []).slice(0, 3)} />
+      <SeasonCalendar home={home} />
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.sectionHeading}>
           <h2>Tin làng</h2>
@@ -418,7 +322,132 @@ function HomeContent({ home }: { home: Home }) {
           <HomePriceSnapshot />
         </div>
       </section>
-
+      <div className={styles.moreVillage}>
+        <div className={styles.wrap}>
+          <h2>Chuyện làng hoa</h2>
+          <Link to="/lang-hoa">Khám phá làng Tây Tựu</Link>
+        </div>
+        <details>
+          <summary className={styles.wrap}>Lịch sử làng và một ngày trên ruộng hoa</summary>{' '}
+          <PaperTexture variant="giay-do" className={`${styles.introBand}`}>
+            <div className={`${styles.wrap} ${styles.introGrid}`}>
+              <div className={styles.introPhotoWrap}>
+                <BrandImage
+                  name="village-lane"
+                  alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm (Ảnh minh họa AI)"
+                  className={styles.archImage}
+                  sizes="(max-width: 767px) 100vw, 45vw"
+                />
+                <span className={styles.aiCaption}>Ảnh minh họa AI</span>
+              </div>
+              <div className={styles.introCopy}>
+                <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
+                <h2>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h2>
+                <p className={styles.dropCap}>
+                  Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ
+                  thuật thắp đèn giữ nụ, chăm lứa hoa theo từng kỳ thời tiết và họp phiên chợ đêm
+                  trước khi bình minh lên trên phố Hà Nội.
+                </p>
+                <dl className={styles.highlights}>
+                  {VILLAGE_HIGHLIGHTS.map((item) => (
+                    <div key={item.value}>
+                      <dt>{item.value}</dt>
+                      <dd>{item.label}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className={styles.inlineAction}>
+                  <ActionLink to="/lang-hoa" tone="secondary">
+                    Câu chuyện làng hoa
+                  </ActionLink>
+                  <Link className={styles.sourceRef} to="/lang-hoa#nguon">
+                    Xem nguồn tư liệu
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </PaperTexture>
+          <section className={`${styles.daySection}`} data-theme="dark">
+            <div className={styles.wrap}>
+              <div className={styles.sectionHeading}>
+                <div>
+                  <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
+                  <h2>Một ngày ở Tây Tựu</h2>
+                  <p>
+                    Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài
+                    ruộng.
+                  </p>
+                </div>
+                <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
+              </div>
+              <Carousel label="Một ngày ở Tây Tựu" layout="peek">
+                {DAY_TIMELINE.map((stop) => (
+                  <article key={stop.time} className={styles.dayCard}>
+                    <div className={styles.dayPhoto}>
+                      <BrandImage
+                        name={stop.image}
+                        mobile={`${stop.image}-tall`}
+                        alt={`${stop.title} (Ảnh minh họa AI)`}
+                        sizes="(max-width: 767px) 84vw, 34vw"
+                      />
+                      <span className={styles.dayTime}>{stop.time}</span>
+                    </div>
+                    <h3>{stop.title}</h3>
+                    <p>{stop.caption}</p>
+                    <span className={styles.aiCaptionDark}>Ảnh minh họa AI</span>
+                  </article>
+                ))}
+              </Carousel>
+            </div>
+          </section>
+        </details>
+        <details>
+          <summary className={styles.wrap}>Đường vào làng và bản đồ nhà vườn</summary>{' '}
+          <PaperTexture variant="giay-do" className={`${styles.miniMapBand}`}>
+            <div className={`${styles.wrap} ${styles.miniMapGrid}`}>
+              <div>
+                <FlowerRule align="start" eyebrow="ghé thăm tận vườn" />
+                <h2>Đường vào từng ruộng hoa</h2>
+                <p>
+                  {openFarms > 0 ? (
+                    <>
+                      Hiện có <strong>{openFarms} vườn đang mở cửa</strong> trên bản đồ Tây Tựu.
+                    </>
+                  ) : (
+                    'Lúc này các vườn đang ngoài giờ đón khách.'
+                  )}{' '}
+                  Kiểm tra giờ mở, đường đi và lịch trải nghiệm trước khi ghé thăm.
+                </p>
+                <div className={styles.miniMapActions}>
+                  <ActionLink to="/ban-do">Mở bản đồ làng hoa</ActionLink>
+                  <ActionLink to="/nha-vuon" tone="secondary">
+                    Xem tất cả nhà vườn
+                  </ActionLink>
+                </div>
+              </div>
+              <Link
+                to="/ban-do"
+                className={styles.miniMapCard}
+                aria-label="Mở bản đồ làng hoa Tây Tựu"
+              >
+                <div className={styles.miniMapSketch} aria-hidden="true">
+                  <InkIllustration name="map-compass" size={72} />
+                  <InkIllustration name="map-lamp-field" size={92} />
+                  <InkIllustration name="map-greenhouse-cluster" size={92} />
+                </div>
+                <span className={styles.miniMapBadge}>
+                  {openFarms > 0 ? `${openFarms} vườn đang đón khách · ` : ''}Mở bản đồ tương tác →
+                </span>
+              </Link>
+            </div>
+          </PaperTexture>
+        </details>
+        <details>
+          <summary className={styles.wrap}>Ảnh nhật ký và lời kể của khách</summary>{' '}
+          <MomentsSection moments={oncePerStage(home.moments ?? [])} />
+          <ReviewsSection reviews={home.reviews ?? []} />
+        </details>
+      </div>{' '}
       <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
     </>
   );
@@ -500,15 +529,22 @@ function FlowerInfo({
       </h3>
       <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
       <p className={styles.cardPrice}>
-        {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
+        {p.retailOffer ? (
+          <>
+            Bán lẻ {money(p.retailOffer.price)} / {unitName[p.retailOffer.unit]}
+          </>
+        ) : p.wholesaleEnabled !== false ? (
+          <>
+            Giá sỉ tham khảo {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
+          </>
+        ) : (
+          'Tạm hết hàng'
+        )}
       </p>
       <div className={styles.flowerCardFooter}>
         <div className={styles.badgeRow}>
           {p.hasBatch && <span className={styles.tag}>Có nhật ký lô</span>}
           {p.isSampleBox && <span className={styles.tag}>Hộp mẫu</span>}
-          {p.retailEnabled && p.retailPrice && (
-            <span className={styles.tag}>Bán lẻ {money(p.retailPrice)}</span>
-          )}
         </div>
         <button type="button" className={styles.quickViewBtn} onClick={() => onQuickView(p.slug)}>
           Xem nhanh
@@ -581,7 +617,7 @@ function KeepersSection({ home }: { home: Home }) {
                 <div className={styles.keeperPhoto}>
                   <Photo
                     media={a.cover}
-                    alt={`Đôi tay và chân dung tại ${a.name}`}
+                    alt={`Ảnh bìa ${a.name}`}
                     ratio="3/2"
                     sizes="(max-width: 767px) 100vw, 45vw"
                   />

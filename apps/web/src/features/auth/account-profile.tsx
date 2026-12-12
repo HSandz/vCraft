@@ -87,7 +87,7 @@ export function AddressBook({ user }: { user: User }) {
   );
   return (
     <section className={workspace.panel}>
-      <h2>Địa chỉ nhận hoa</h2>
+      <h2 id="dia-chi">Địa chỉ nhận hoa</h2>
       <QueryContent query={query}>
         {(addresses) => (
           <>
@@ -147,7 +147,7 @@ export function AddressBook({ user }: { user: User }) {
   );
 }
 
-function AddressForm({
+export function AddressForm({
   item,
   onSaved,
   onCancel,
@@ -155,14 +155,14 @@ function AddressForm({
   deleting,
 }: {
   item?: SavedAddress;
-  onSaved: () => void;
+  onSaved: (address: SavedAddress) => void;
   onCancel: () => void;
   onDelete?: () => void;
   deleting: boolean;
 }) {
   const write = useWrite(
     (form: FormData) =>
-      apiFetch(
+      apiFetch<SavedAddress>(
         item ? `/api/auth/addresses/${item.id}` : '/api/auth/addresses',
         json(item ? 'PUT' : 'POST', {
           ...Object.fromEntries(form),
@@ -269,7 +269,7 @@ export function BusinessDetails({ user }: { user: User }) {
   });
   return (
     <section className={workspace.panel}>
-      <h2>Thông tin xuất hóa đơn</h2>
+      <h2 id="hoa-don">Thông tin xuất hóa đơn</h2>
       <QueryContent query={query}>
         {({ profile }) => <BusinessForm profile={profile} refresh={() => void query.refetch()} />}
       </QueryContent>
@@ -382,7 +382,7 @@ export function Devices({ user }: { user: User }) {
   );
   return (
     <section className={workspace.panel}>
-      <h2>Phiên đăng nhập</h2>
+      <h2 id="phien">Phiên đăng nhập</h2>
       <QueryContent query={query}>
         {(sessions) => (
           <>
@@ -444,7 +444,7 @@ export function NotificationPrefsPanel({ user }: { user: User }) {
 
   return (
     <section className={workspace.panel}>
-      <h2>Tùy chọn nhận thông báo</h2>
+      <h2 id="tuy-chon">Tùy chọn nhận thông báo</h2>
       <p>
         Thư bảo mật tài khoản (xác minh email, đặt lại mật khẩu, 2FA) luôn được gửi và không thể
         tắt.
@@ -511,7 +511,7 @@ export function PrivacyPanel() {
 
   return (
     <section className={workspace.panel}>
-      <h2>Quyền riêng tư & Dữ liệu cá nhân (NĐ 13/2023)</h2>
+      <h2 id="rieng-tu">Quyền riêng tư & Dữ liệu cá nhân (NĐ 13/2023)</h2>
       <p>
         Bạn có thể tải xuống toàn bộ dữ liệu cá nhân đang lưu trên vBloom hoặc yêu cầu ẩn danh tài
         khoản khi mọi đơn hàng, ví tiền và khiếu nại đã tất toán xong.

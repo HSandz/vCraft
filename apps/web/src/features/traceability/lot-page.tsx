@@ -166,16 +166,32 @@ function LotContent({ trace: t }: { trace: Trace }) {
             <h1>{name.title}</h1>
             <p>{lotLeadSentence(t)}</p>
             <p className={styles.status}>{lotPhase(t)}</p>
+            {t.artisan.suspended && (
+              <p className={styles.warning}>
+                Nhà vườn hiện tạm ngưng hoạt động trên triển lãm. Nhật ký đã công bố vẫn được lưu để
+                truy xuất.
+              </p>
+            )}
+            <div className={styles.scan}>
+              <strong>
+                {t.artisan.slug && !t.artisan.suspended ? (
+                  <Link to={`/nha-vuon/${t.artisan.slug}`}>{t.artisan.name}</Link>
+                ) : (
+                  t.artisan.name
+                )}
+              </strong>
+              {t.harvestedQty !== null && (
+                <span>
+                  Đã thu {t.harvestedQty.toLocaleString('vi-VN')}{' '}
+                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
+                </span>
+              )}
+              <a href="#journal-title">Xem nhật ký</a>
+            </div>
           </div>
         </div>
       </header>
       <div className={styles.wrap}>
-        {t.artisan.suspended && (
-          <p className={styles.warning}>
-            Nhà vườn hiện tạm ngưng hoạt động trên triển lãm. Nhật ký đã công bố vẫn được lưu để
-            truy xuất.
-          </p>
-        )}
         <section className={styles.stageSection} aria-label="Giai đoạn hiện tại của lứa hoa">
           <ul className={styles.stageBar}>
             {LOT_STAGES.map((stage, idx) => {

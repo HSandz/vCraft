@@ -1,3 +1,5 @@
+import { useMinWidth } from '../lib/media-query';
+import { WorkspaceTools } from '../features/workspace/workspace-tools';
 import { inboxRoles } from '../features/messaging/api';
 import { useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
@@ -159,6 +161,7 @@ function MobileMenu({
     <>
       <button
         className={styles.menuButton}
+        aria-label="Menu"
         aria-haspopup="dialog"
         aria-controls="mobile-menu"
         aria-expanded={open}
@@ -167,7 +170,7 @@ function MobileMenu({
           setOpen(true);
         }}
       >
-        Menu <Icon name="menu" />
+        <span>Menu</span> <Icon name="menu" />
       </button>
       <dialog
         ref={dialog}
@@ -378,6 +381,7 @@ export function SiteHeader({
   authOnly?: boolean;
   authAction?: { label: string; to: string } | null;
 }) {
+  const wide = useMinWidth(1000);
   const transparent = overHero && !scrolled;
   const { pathname, search, hash } = useLocation();
   useNotificationStream(user?.id);
@@ -411,6 +415,7 @@ export function SiteHeader({
             </nav>
           )}
           <div className={styles.headerTools}>
+            {workspace && user && wide && <WorkspaceTools user={user} inboxUnread={inboxUnread} />}
             {!workspace && !authOnly && (
               <>
                 <HeaderSearchPopover />

@@ -242,3 +242,71 @@
     justify-self: start;
   }
 }
+
+@media (min-width: 1024px) {
+  .page {
+    max-width: 1320px;
+    margin: auto;
+    padding-top: 38px;
+  }
+  .page > h1 {
+    font-size: clamp(40px, 3.4vw, 56px);
+    margin-bottom: 22px;
+  }
+  .stepper {
+    margin-bottom: 28px;
+  }
+  .layout {
+    gap: 32px;
+    grid-template-columns: minmax(0, 1fr) minmax(350px, 33%);
+  }
+  .group,
+  .summary {
+    box-shadow: var(--panel-shadow);
+    padding: clamp(20px, 2vw, 32px);
+  }
+  .summary {
+    background: #f3ede2;
+    border: 1px solid #e7dcca;
+    gap: 16px;
+  }
+  .summary h2 {
+    font:
+      400 28px/1.3 Fraunces,
+      serif;
+  }
+  .total strong {
+    font:
+      600 27px/1.3 Fraunces,
+      serif;
+    color: var(--night);
+  }
+  .total {
+    border-top: 1px dashed #bfb4a4;
+    padding-top: 18px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .farmAvatar {
+    height: 44px;
+    width: 44px;
+  }
+  .farmTitle a {
+    text-decoration: none;
+    font-size: 20px;
+  }
+  .line {
+    grid-template-columns: 112px minmax(0, 1fr) auto;
+    gap: 4px 20px;
+    padding-block: 20px;
+  }
+  .thumb {
+    inline-size: 112px;
+    border-radius: 14px;
+  }
+  .removed:empty {
+    margin: 0;
+    min-height: 0;
+  }
+}

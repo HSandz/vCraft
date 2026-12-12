@@ -10,6 +10,10 @@ BQL tạo và chỉnh nháp qua màn hình quản lý rồi đăng. Khách gọi
 
 ## Frontend
 
+Ở trang đầu [Tin làng](../../apps/web/src/features/community/pages.tsx), khi có đủ dữ liệu, bài chính và các tin cần biết trong tuần nằm cạnh nhau trên máy tính. Trên điện thoại, bài chính đứng trước. Tại [bảng giá](../../apps/web/src/features/community/price-board.tsx), bấm tên loại hoa để mở `/hoa?kenh=wholesale&phan-loai=…`. Danh mục sẽ lấy sản phẩm bán sỉ hiện có của loại đó. Tuần tham khảo và giá từng dòng không trở thành điều kiện đặt mua.
+
+Từ [quản lý bảng giá](../../apps/web/src/features/community/admin-price-board.tsx), mở **Thêm mục giá mới** khi cần nhập. Chọn Sửa tại một dòng sẽ mở biểu mẫu kèm bản xem trước. Trong [soạn tin](../../apps/web/src/features/community/admin.tsx), bấm **Đọc thử toàn bài** để xem cách xuống đoạn, đề mục và danh sách theo cùng trình bày với tin công khai. Xem thử không phát hành tin.
+
 `/tin-tuc` lọc chuyên mục và trang qua URL; `/tin-tuc/:slug` hiển thị bài, ngày đăng/sửa, thời gian áp dụng, ảnh và nhãn hết hiệu lực. API nhận biết phiên nên nhà vườn/BQL có thể thấy thêm tin nội bộ, với nhãn rõ; khách không đăng nhập chỉ nhận tin công khai. `/quan-tri/tin` cho phép BQL soạn, lưu, chọn phạm vi/thời gian, tải ảnh, công bố, ghim và gỡ.
 
 [Trang tin](../../apps/web/src/features/community/pages.tsx) tách [API và chuyên mục](../../apps/web/src/features/community/api.ts). TanStack Query cache theo query/slug; chọn chuyên mục không tải lại trang. Danh sách dùng thumb/medium tải trễ; bài chi tiết dùng medium và large theo khung. Có tải/rỗng/lỗi kèm thử lại; tin không có quyền xem nhận 404 trong khung chung theo API.

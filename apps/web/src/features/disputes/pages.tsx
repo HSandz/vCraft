@@ -243,6 +243,12 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
       : role === 'artisan'
         ? '/quan-ly/phan-viec'
         : '/quan-tri/don-hang';
+  const nextRole: Record<string, string> = {
+    draft: 'Khách mua',
+    awaiting_vendor_response: 'Nhà vườn',
+    under_mediation: 'Ban điều phối',
+    resolved: 'Bộ phận tài chính',
+  };
   const canSubmit = role === 'buyer' && claim.status === 'draft';
   const canRespond = role === 'artisan' && claim.status === 'awaiting_vendor_response';
   const canDecide = coordinator && claim.status === 'under_mediation';
@@ -263,6 +269,17 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         facts={[
           { label: 'Nhà vườn', value: claim.farmName },
           { label: 'Giá trị phần hàng', value: vnd(claim.subtotalVnd) },
+          ...(nextRole[claim.status]
+            ? [{ label: 'Bên xử lý tiếp', value: nextRole[claim.status] }]
+            : []),
+          {
+            label: 'Minh chứng',
+            value: (
+              <a href="#minh-chung">
+                Xem ảnh ({claim.buyerPhotos.length + claim.vendorPhotos.length})
+              </a>
+            ),
+          },
         ]}
         deadline={
           claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response'
@@ -285,9 +302,14 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
           {claim.requestedRefundVnd && ` · ${vnd(claim.requestedRefundVnd)}`}.
         </p>
         <Link to={`${orderLink}/${claim.orderId}`}>Xem đơn hàng</Link>
-        <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh minh chứng của khách mua" />
-        {claim.vendorResponse && <p>{claim.vendorResponse}</p>}
-        <EvidencePhotos photos={claim.vendorPhotos} label="Ảnh đối chứng của nhà vườn" />
+        <div id="minh-chung">
+          <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh minh chứng của khách mua" />
+          {claim.vendorResponse && <p>{claim.vendorResponse}</p>}
+          <EvidencePhotos photos={claim.vendorPhotos} label="Ảnh đối chứng của nhà vườn" />
+          {!claim.buyerPhotos.length && !claim.vendorPhotos.length && (
+            <p>Chưa có ảnh minh chứng.</p>
+          )}
+        </div>
         {claim.verdict && (
           <p>
             Quyết định {verdicts[claim.verdict]}

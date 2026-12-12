@@ -199,3 +199,20 @@
 .skeleton > div > span:first-of-type {
   flex: 2;
 }
+
+@media (min-width: 1000px) {
+  .wrapper {
+    box-shadow: var(--panel-shadow);
+  }
+  .table thead th {
+    background: #f5f3f8;
+    color: #554b65;
+    padding-block: 15px;
+  }
+  .table td {
+    padding-block: 15px;
+  }
+  .table tbody tr:hover > * {
+    background: #f7f5fc;
+  }
+}

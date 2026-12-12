@@ -25,7 +25,11 @@ export function BuyerDashboardPage() {
     <Protected roles={['buyer']} active>
       <Workspace
         title="Tổng quan mua hàng"
-        actions={<ActionLink to="/yeu-cau-bao-gia/tao">Tạo yêu cầu báo giá</ActionLink>}
+        actions={
+          <ActionLink tone="secondary" to="/yeu-cau-bao-gia/tao">
+            Tạo yêu cầu báo giá
+          </ActionLink>
+        }
       >
         <BuyerDashboard />
       </Workspace>
@@ -61,6 +65,13 @@ function BuyerDashboard() {
           return (
             <>
               <BuyerOverviewTiles {...overview} />
+              <div className={styles.priorities}>
+                <div>
+                  <Todo data={data} />
+                  <InTransit data={data} />
+                </div>
+                {data.upcomingTours.length > 0 && <NextTicket tours={data.upcomingTours} />}
+              </div>
               {activeWholesale && (
                 <section className={workspaceStyles.panel} aria-labelledby="buyer-wholesale-flow">
                   <div className={workspaceStyles.panelHead}>
@@ -86,9 +97,7 @@ function BuyerDashboard() {
                   />
                 </section>
               )}
-              <Todo data={data} />
-              <InTransit data={data} />
-              {data.upcomingTours.length > 0 && <NextTicket tours={data.upcomingTours} />}
+
               <RecentOrders orders={data.recentOrders} />
             </>
           );
@@ -108,7 +117,7 @@ function Todo({ data }: { data: BuyerDashboardData }) {
       ) : (
         <>
           <ul className={workspaceStyles.rowList}>
-            {items.map((item) => {
+            {items.map((item, index) => {
               const left = item.deadline ? remaining(item.deadline) : null;
               return (
                 <ListRow
@@ -129,7 +138,7 @@ function Todo({ data }: { data: BuyerDashboardData }) {
                     )
                   }
                   action={
-                    <ActionLink to={item.to} tone="secondary">
+                    <ActionLink to={item.to} tone={index === 0 ? undefined : 'secondary'}>
                       {item.action}
                     </ActionLink>
                   }
@@ -173,7 +182,10 @@ function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
   // Mã QR chỉ có ở chi tiết vé; máy chủ kiểm tra vé thuộc về người đang đăng nhập.
   const ticket = useWorkspaceQuery<{ qrImage: string | null }>('/api/tour-bookings/' + tour.code);
   return (
-    <section className={workspaceStyles.panel} aria-labelledby="buyer-ticket">
+    <section
+      className={`${workspaceStyles.panel} ${styles.nextTicket}`}
+      aria-labelledby="buyer-ticket"
+    >
       <div className={workspaceStyles.panelHead}>
         <h2 id="buyer-ticket">Vé tham quan tiếp theo</h2>
         <Link to="/ve-tham-quan">Tất cả vé của bạn</Link>

@@ -142,7 +142,7 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
         </div>
         <progress value={completed} max={stops.length} aria-label="Tiến độ bàn giao" />
       </header>
-      <ShipperRouteMap stops={routePoints} />
+      {routePoints.length > 0 && <a href="#ban-do-tuyen">Xem bản đồ chuyến giao</a>}
       <ol className={runSheetStyles.stops} aria-label="Các điểm giao theo thứ tự">
         {stops.map((item, index) => {
           const actionable = ['planned', 'in_transit'].includes(item.status);
@@ -192,13 +192,17 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
               {actionable && (
                 <div className={runSheetStyles.actions}>
                   {item.contactPhone && (
-                    <a className={runSheetStyles.callAction} href={'tel:' + item.contactPhone}>
+                    <a className={runSheetStyles.secondary} href={'tel:' + item.contactPhone}>
                       <Icon name="phone" /> Gọi người nhận
                     </a>
                   )}
                   {pickupHref && (
                     <a
-                      className={runSheetStyles.secondary}
+                      className={
+                        item.status === 'planned'
+                          ? runSheetStyles.directions
+                          : runSheetStyles.secondary
+                      }
                       href={pickupHref}
                       target="_blank"
                       rel="noreferrer"
@@ -207,7 +211,11 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                     </a>
                   )}
                   <a
-                    className={runSheetStyles.secondary}
+                    className={
+                      item.status === 'in_transit'
+                        ? runSheetStyles.directions
+                        : runSheetStyles.secondary
+                    }
                     href={mapHref}
                     target="_blank"
                     rel="noreferrer"
@@ -238,6 +246,9 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
           );
         })}
       </ol>
+      <div id="ban-do-tuyen">
+        <ShipperRouteMap stops={routePoints} />
+      </div>
     </section>
   );
 }

@@ -17,6 +17,7 @@ import {
   type WalletData,
 } from './api';
 import { post, vnd } from './commercial';
+import { ChrysanthemumMark } from '../../components/ornament';
 import styles from './wallet.module.css';
 
 const PAYOUT_MINIMUM_VND = 100_000;
@@ -117,6 +118,9 @@ function Wallet() {
           <>
             <div className={styles.top}>
               <section className={`${workspace.panel} ${styles.balance}`} aria-labelledby="balance">
+                <span className={styles.watermark} aria-hidden="true">
+                  <ChrysanthemumMark size={300} />
+                </span>
                 <div className={styles.balanceHead}>
                   <h2 id="balance">Có thể rút</h2>
                   <Link to="/quan-ly/thong-ke" className={styles.analyticsLink}>

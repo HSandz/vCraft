@@ -239,3 +239,19 @@
   align-items: center;
   min-block-size: 40px;
 }
+
+.nextVisit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-left: 3px solid var(--leaf);
+  background: var(--tone-success-bg);
+  color: var(--ink);
+  text-decoration: none;
+}
+.nextVisit strong {
+  text-decoration: underline;
+}

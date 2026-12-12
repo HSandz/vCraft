@@ -1,3 +1,4 @@
+import { useMinWidth } from '../lib/media-query';
 import { Icon } from './icons';
 import { QUOTATION_STEPS, resolveSteps, type StepItem } from './stepper-model';
 import styles from './stepper.module.css';
@@ -20,7 +21,11 @@ export function Stepper({
   className?: string;
 }) {
   const resolved = resolveSteps(steps, current, finished);
-  return (
+  const compact = !useMinWidth(768);
+  const active = resolved.findIndex(
+    (step) => step.state === 'current' || step.state === 'completed',
+  );
+  const list = (
     <ol className={`${styles.stepper} ${className}`.trim()} aria-label={label}>
       {resolved.map((step, index) => (
         <li
@@ -42,5 +47,17 @@ export function Stepper({
         </li>
       ))}
     </ol>
+  );
+  if (!compact || active < 0) return list;
+  return (
+    <details className={styles.progress}>
+      <summary>
+        {resolved[active].state === 'completed'
+          ? 'Hoàn tất'
+          : `Bước ${active + 1}/${resolved.length}`}{' '}
+        · {resolved[active].label}
+      </summary>
+      {list}
+    </details>
   );
 }

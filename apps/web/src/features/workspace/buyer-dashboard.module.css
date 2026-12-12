@@ -37,3 +37,19 @@
   font-size: var(--text-sm);
   text-align: center;
 }
+
+@media (min-width: 1200px) {
+  .priorities:has(.nextTicket) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+  }
+  .priorities > * {
+    min-width: 0;
+  }
+  .priorities .nextTicket {
+    container-type: inline-size;
+    padding: 20px;
+  }
+}

@@ -271,28 +271,32 @@ function RevenueBars({
               {holidays.map((h) => `${h.name} (${h.isoDate.slice(5)})`).join(' · ')}
             </p>
           )}
-          <TableScroll label={title}>
-            <table className={styles.table}>
-              <caption className={styles.srOnly}>{title}</caption>
-              <thead>
-                <tr>
-                  <th>Ngày</th>
-                  <th className={styles.num}>Doanh số</th>
-                  {items.some((item) => item.hint) && <th>Chi tiết</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
+        </>
+      )}
+      {observedDays > 0 && (
+        <TableScroll label={title}>
+          <table className={styles.table}>
+            <caption className={styles.srOnly}>{title}</caption>
+            <thead>
+              <tr>
+                <th>Ngày</th>
+                <th className={styles.num}>Doanh số</th>
+                {items.some((item) => item.hint) && <th>Chi tiết</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {items
+                .filter((item) => observedDays >= 3 || BigInt(item.amountVnd) > 0n)
+                .map((item) => (
                   <tr key={item.label}>
                     <td>{item.label}</td>
                     <td className={styles.num}>{vnd(item.amountVnd)}</td>
                     {items.some((row) => row.hint) && <td>{item.hint || '—'}</td>}
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </TableScroll>
-        </>
+            </tbody>
+          </table>
+        </TableScroll>
       )}
     </section>
   );

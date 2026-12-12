@@ -7,7 +7,7 @@ Luồng mua lẻ và hộp mẫu triển khai theo [đặc tả thương mại](
 ## Mục đích và cách sử dụng
 
 - Trên trang hoa, chọn phiên bản bán lẻ và số lượng rồi bấm **Thêm vào giỏ**. Trên trang lứa còn hàng, chọn **Đặt mua từ lứa hoa này** để giữ đúng lô khi thanh toán.
-- Mở **Giỏ hàng**, rà từng nhóm nhà vườn và sửa số lượng. Sau khi đăng nhập hoặc đăng ký tài khoản khách mua, giỏ khách được gộp vào giỏ tài khoản. Xác minh email và thêm địa chỉ trong **Tài khoản** để đặt mua.
+- Mở **Giỏ hàng**, rà từng nhóm nhà vườn và sửa số lượng. Sau khi đăng nhập hoặc đăng ký tài khoản khách mua, giỏ khách được gộp vào giỏ tài khoản. Xác minh email và thêm địa chỉ trong **Tài khoản** hoặc ngay khi thanh toán.
 - Trong **Thanh toán**, chọn địa chỉ, khung giờ giao và phương thức. Một lần thanh toán trực tuyến trả tiền cho tất cả nhóm đã đặt. COD chỉ mở khi tổng không quá 2.000.000 đồng và mọi vườn trong giỏ hỗ trợ.
 - Nhà vườn mở **Đơn lẻ** để chuẩn bị và bắt đầu giao. Khách xem mã bàn giao bốn số trong **Đơn mua lẻ** và đưa mã cho người giao lúc nhận hoa. Nhà vườn ghi tên người nhận, mã và ảnh bàn giao.
 - Khách kiểm nhận trong 24 giờ. Sau khi hoàn tất, khách có thể đánh giá hoặc chọn **Đặt sỉ giống hoa này** với đơn có hộp mẫu. **Tổng quan mua hàng** hiển thị yêu cầu cần quyết định, tiền đã thanh toán, các đơn đến hạn đặt cọc và hàng đang chờ kiểm nhận.
@@ -19,6 +19,12 @@ Ví dụ giỏ có một bó hoa và một hộp mẫu của hai vườn. API l�
 Khi vườn ghi bàn giao, ảnh riêng tư và mã khách được kiểm tra trước khi bắt đầu 24 giờ kiểm nhận. Chấp nhận nhận hàng hoặc hết hạn tự động giải ngân sau khi trừ phí nền tảng 5% theo số nguyên VND. Gửi hồ sơ khiếu nại đủ ảnh trong thời gian kiểm nhận sẽ khóa giải ngân đến khi có quyết định.
 
 ## Frontend
+
+Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và [thanh toán](../../apps/web/src/features/retail/checkout.tsx) dành cột phải cho tổng tiền, cột trái cho sản phẩm hoặc lựa chọn giao nhận. Thử thay số lượng rồi đối chiếu tiền từng vườn sau khi lưu. Trong lịch sử mua lẻ, bấm vào hàng sản phẩm để mở đơn tương ứng. Ở khung rộng, trạng thái và khung giờ nằm cạnh tên và mã đơn.
+
+[Thanh toán](../../apps/web/src/features/retail/checkout.tsx) mở biểu mẫu địa chỉ ngay trong trang. Chọn giờ chiều rồi mở **Thêm địa chỉ giao hàng**. Dùng Quay lại của trình duyệt hoặc Hủy để kiểm tra giờ đã chọn vẫn còn. Khi lưu thành công, trang chọn mã địa chỉ vừa lưu, tải lại sổ địa chỉ và đợi dữ liệu mới trước khi cho đặt. Phần chốt đơn nhắc lại nơi nhận, giờ, phương thức, từng nhóm vườn và phí. Giờ là khung đề nghị, ngày giao còn chờ vườn xác nhận. Lựa chọn tạm thời chỉ giữ trong lần mở trang hiện tại.
+
+[Danh sách đơn](../../apps/api/src/modules/retail/retail.service.ts) trả tên hàng tại lúc đặt trong `titles` và ảnh nhỏ hiện tại của hoa công khai nếu có. Khách chỉ xem đơn của mình, vườn chỉ xem đơn được giao. Dùng tên và ảnh để nhận ra đơn, đối soát bằng mã đầy đủ. [Kịch bản đặt lẻ](../../tests/e2e/commercial-phase3.spec.ts) kiểm tra cả quay lại, lưu địa chỉ và thanh toán thử.
 
 [Giỏ hàng](../../apps/web/src/features/retail/cart.tsx) dùng bố cục công khai cho cả khách vãng lai và người đã đăng nhập. API trả ảnh đại diện theo sản phẩm, giá, tồn kho, hạn chốt và phí cho từng vườn. Dùng nút cộng/trừ hoặc nhập số lượng. Mỗi thay đổi hợp lệ tự lưu sau 500 ms và các lệnh ghi được gửi tuần tự. Phản hồi làm mới giỏ và tổng tiền. [Thanh toán](../../apps/web/src/features/retail/checkout.tsx) dùng thẻ chọn địa chỉ, khung giờ và phương thức trả tiền. Bảng tóm tắt cho biết tiền hoa và phí theo từng vườn. Đơn đã tạo liên kết sang chi tiết, nơi tải ảnh riêng tư, nhận mã hoặc gửi thao tác theo trạng thái. Đường dẫn từ hộp mẫu đã hoàn tất lấy dữ liệu điền trước từ máy chủ và điền nhà vườn, phân loại, sản phẩm, biến thể cùng đơn vị vào bản nháp RFQ. [Bộ thêm vào giỏ](../../apps/web/src/features/retail/add-to-cart.tsx) dùng chung cho trang sản phẩm và lứa hoa.
 

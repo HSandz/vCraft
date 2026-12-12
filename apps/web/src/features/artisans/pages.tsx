@@ -1,3 +1,5 @@
+import { BrandImage } from '../../components/brand-image';
+import { Icon } from '../../components/icons';
 import { ThreadAction } from '../messaging/thread-action';
 import { activityNames, googleMapsDirectionsUrl } from '../village-map/api';
 import { CornerFrame, PaperTexture, Seal } from '../../components/ornament';
@@ -42,79 +44,93 @@ export function ArtisansPage() {
   return (
     <>
       <title>Nhà vườn · vBloom</title>
-      <PageIntro title="Nhà vườn Tây Tựu">Tìm người trồng hoa và xem giờ đón khách.</PageIntro>
-      <CatalogFilters artisan />
-      {query.isPending ? (
-        <Loading label="Đang tìm nhà vườn…" />
-      ) : query.isError ? (
-        <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : (
-        <>
-          <p className={common.count} role="status">
-            {query.data.total} nhà vườn · Trang {page}
-          </p>
-          {query.data.items.length ? (
-            <div className={styles.gardens}>
-              {query.data.items.map((a) => (
-                <article key={a.slug}>
-                  <div className={styles.gardenMedia}>
-                    <CardPhotoLink
-                      to={`/nha-vuon/${a.slug}`}
-                      transition="farm-hero"
-                      warm={() => warmFarm(a.slug)}
-                      className={styles.gardenPhoto}
-                      aria-label={`Xem ${a.name}`}
-                    >
-                      <Photo media={a.cover} alt={a.name} />
-                    </CardPhotoLink>
-                    {a.avatar && a.avatar.id !== a.cover?.id && (
-                      <div className={styles.gardenAvatar}>
-                        <Photo media={a.avatar} alt={`Ảnh đại diện ${a.name}`} />
-                      </div>
-                    )}
-                  </div>
-                  <div className={styles.gardenBody}>
-                    <div className={styles.gardenTitleRow}>
-                      <h2>
-                        <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
-                      </h2>
-                      <Seal size="sm" />
-                    </div>
-                    <p>{a.address}</p>
-                    {a.metrics &&
-                      (a.metrics.reviewCount > 0 || a.metrics.completedOrdersCount > 0) && (
-                        <p className={common.muted}>
-                          {a.metrics.reviewCount > 0
-                            ? `★ ${decimal(a.metrics.averageRating)} (${a.metrics.reviewCount} đánh giá)`
-                            : 'Chưa có đánh giá'}
-                          {a.metrics.completedOrdersCount > 0
-                            ? ` · ${a.metrics.completedOrdersCount} đơn hoàn tất`
-                            : ''}
-                        </p>
+      <div className={common.catalogBanner} data-theme="dark">
+        <BrandImage
+          name="village-greenhouse"
+          alt="Nhà lưới Tây Tựu (Ảnh minh họa AI)"
+          className={common.bannerBg}
+          priority
+        />
+        <PageIntro title="Nhà vườn Tây Tựu">Tìm người trồng hoa và xem giờ đón khách.</PageIntro>
+        <Link className={styles.mapAction} to="/ban-do">
+          <Icon name="mapPin" />
+          Khám phá bản đồ
+        </Link>
+        <span className={common.bannerNote}>Ảnh minh họa AI</span>
+      </div>
+      <CatalogFilters artisan>
+        {query.isPending ? (
+          <Loading label="Đang tìm nhà vườn…" />
+        ) : query.isError ? (
+          <ErrorState error={query.error} retry={() => void query.refetch()} />
+        ) : (
+          <>
+            <p className={common.count} role="status">
+              {query.data.total} nhà vườn · Trang {page}
+            </p>
+            {query.data.items.length ? (
+              <div className={styles.gardens}>
+                {query.data.items.map((a) => (
+                  <article key={a.slug}>
+                    <div className={styles.gardenMedia}>
+                      <CardPhotoLink
+                        to={`/nha-vuon/${a.slug}`}
+                        transition="farm-hero"
+                        warm={() => warmFarm(a.slug)}
+                        className={styles.gardenPhoto}
+                        aria-label={`Xem ${a.name}`}
+                      >
+                        <Photo media={a.cover} alt={a.name} />
+                      </CardPhotoLink>
+                      {a.avatar && a.avatar.id !== a.cover?.id && (
+                        <div className={styles.gardenAvatar}>
+                          <Photo media={a.avatar} alt={`Ảnh đại diện ${a.name}`} />
+                        </div>
                       )}
-                    <div className={styles.gardenFoot}>
-                      <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
-                      <Link className={styles.cardMapLink} to={`/ban-do?vuon=${a.slug}`}>
-                        Xem trên bản đồ
-                      </Link>
                     </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <Empty title="Chưa tìm thấy nhà vườn">
-              Thử một tên khác hoặc <button onClick={() => setParams({})}>xóa bộ lọc</button>.
-            </Empty>
-          )}
-          <Pagination
-            total={query.data.total}
-            page={page}
-            size={12}
-            onPage={(value) => update('trang', String(value))}
-          />
-        </>
-      )}
+                    <div className={styles.gardenBody}>
+                      <div className={styles.gardenTitleRow}>
+                        <h2>
+                          <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
+                        </h2>
+                        <Seal size="sm" />
+                      </div>
+                      <p>{a.address}</p>
+                      {a.metrics &&
+                        (a.metrics.reviewCount > 0 || a.metrics.completedOrdersCount > 0) && (
+                          <p className={common.muted}>
+                            {a.metrics.reviewCount > 0
+                              ? `★ ${decimal(a.metrics.averageRating)} (${a.metrics.reviewCount} đánh giá)`
+                              : 'Chưa có đánh giá'}
+                            {a.metrics.completedOrdersCount > 0
+                              ? ` · ${a.metrics.completedOrdersCount} đơn hoàn tất`
+                              : ''}
+                          </p>
+                        )}
+                      <div className={styles.gardenFoot}>
+                        <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
+                        <Link className={styles.cardMapLink} to={`/ban-do?vuon=${a.slug}`}>
+                          Xem trên bản đồ
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <Empty title="Chưa tìm thấy nhà vườn">
+                Thử một tên khác hoặc <button onClick={() => setParams({})}>xóa bộ lọc</button>.
+              </Empty>
+            )}
+            <Pagination
+              total={query.data.total}
+              page={page}
+              size={12}
+              onPage={(value) => update('trang', String(value))}
+            />
+          </>
+        )}
+      </CatalogFilters>
     </>
   );
 }
@@ -229,6 +245,11 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
         </div>
       </header>
       <div className={styles.shell}>
+        <nav className={styles.shortcuts} aria-label="Khám phá nhà vườn">
+          <a href={a.featuredProducts?.length ? '#featured-heading' : '#mua-hoa'}>Mua hoa</a>
+          <a href="#den-vuon">Đến vườn</a>
+          {Boolean(a.activeBatches?.length) && <a href="#batches-heading">Nhật ký lô</a>}
+        </nav>
         {metrics &&
           (metrics.reviewCount > 0 ||
             metrics.completedOrdersCount > 0 ||
@@ -330,7 +351,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             )}
           </div>
           <aside className={styles.visit}>
-            <h2>Giờ đón khách</h2>
+            <h2 id="den-vuon">Giờ đón khách</h2>
             <StatusDot state={a.visit.status.state}>{a.visit.status.label}</StatusDot>
             {a.visit.status.state !== 'paused' && a.visit.status.todayHours && (
               <p>Giờ hôm nay: {a.visit.status.todayHours}</p>
@@ -410,7 +431,9 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
         </div>
         <section className={styles.products}>
           <div className={common.sectionHeading}>
-            <h2>{browsing && featuredIds.size ? 'Hoa khác của nhà vườn' : 'Hoa của nhà vườn'}</h2>
+            <h2 id="mua-hoa">
+              {browsing && featuredIds.size ? 'Hoa khác của nhà vườn' : 'Hoa của nhà vườn'}
+            </h2>
             <Link to={`/hoa?nha-vuon=${a.slug}`}>Xem trong danh mục</Link>
           </div>
           <div className={styles.storeToolbar}>
@@ -489,6 +512,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                   <ProductCard
                     key={p.id}
                     product={p}
+                    channel={storeChannel}
                     seasonMonths={p.seasonMonths}
                     headingLevel={3}
                   />

@@ -127,8 +127,17 @@ function Accounts() {
               rows={items}
               rowKey={(user) => user.id}
               columns={[
-                { key: 'name', header: 'Họ và tên', title: true, cell: (user) => user.fullName },
-                { key: 'email', header: 'Email', cell: (user) => user.email },
+                {
+                  key: 'name',
+                  header: 'Tài khoản',
+                  title: true,
+                  cell: (user) => (
+                    <>
+                      <strong>{user.fullName}</strong>
+                      <span className={styles.tableMeta}>{user.email}</span>
+                    </>
+                  ),
+                },
                 { key: 'role', header: 'Vai trò', cell: (user) => roleLabel[user.role] },
                 {
                   key: 'status',

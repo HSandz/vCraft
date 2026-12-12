@@ -16,6 +16,8 @@ Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01�
 
 ## Frontend
 
+[Chi tiết khiếu nại theo phần hàng](../../apps/web/src/features/disputes/pages.tsx) cho biết bên xử lý tiếp theo dựa trên trạng thái, hạn phản hồi khi đang chờ vườn và lối tắt đến ảnh của hai bên. Khi hồ sơ đóng, trang không yêu cầu xử lý tiếp. Quyền phản hồi, hòa giải và quyết toán vẫn theo vai trò.
+
 [Màn hình khiếu nại](../../apps/web/src/features/disputes/pages.tsx) dùng chung trạng thái theo quyền ở danh sách của khách, nhà vườn và BQL. Ảnh riêng tư được tải trước khi gửi bản nháp hoặc đối chứng. Trang đơn chỉ hiện thao tác khi phần hàng còn ở bước kiểm nhận. Tài chính thấy quyết định và thao tác quyết toán.
 
 ### Danh sách khiếu nại theo phần hàng

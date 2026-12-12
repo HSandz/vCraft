@@ -432,3 +432,123 @@
   gap: 0.5rem;
   min-block-size: 44px;
 }
+
+@media (max-width: 767px) {
+  .authSplit aside {
+    min-height: 130px;
+    max-height: none;
+    padding: 14px 18px;
+  }
+  .authSplit .authAsideBody {
+    gap: 4px;
+  }
+  .authSplit .authAsideBody p {
+    font-size: var(--text-sm);
+    margin-block: 4px;
+  }
+  .roleCards {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .roleCard {
+    padding: 10px;
+  }
+}
+
+.settingsIndex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 16px;
+}
+.settingsIndex a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--night);
+  font-size: 14px;
+  min-height: 44px;
+}
+.settingsIndex svg {
+  display: none;
+}
+@media (min-width: 1000px) {
+  .authSplit:not(.authArtisan) .authPaper {
+    display: grid;
+    align-items: center;
+  }
+  .authFormInner {
+    width: 100%;
+  }
+  .authSplit aside p {
+    font:
+      400 clamp(36px, 3.8vw, 64px)/1.15 Fraunces,
+      serif;
+    letter-spacing: -0.025em;
+  }
+  .authVillageTag {
+    border: 0;
+    padding: 0;
+    font-size: 16px;
+  }
+  .authPaper h1 {
+    font-size: clamp(36px, 3.6vw, 54px);
+    margin-bottom: 28px;
+  }
+  .auth form > button {
+    min-height: 52px;
+    border-radius: 14px;
+  }
+  .authCard {
+    box-shadow: var(--panel-shadow);
+  }
+}
+.preferences {
+  container: settings / inline-size;
+}
+@container settings (min-width: 665px) {
+  .settingsLayout {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+  .settingsIndex {
+    display: grid;
+    position: sticky;
+    top: calc(var(--header-h) + 20px);
+    gap: 5px;
+  }
+  .settingsIndex a {
+    padding: 10px 12px;
+    text-decoration: none;
+    font-weight: 600;
+    border-radius: 9px;
+  }
+  .settingsIndex a:hover,
+  .settingsIndex a:focus-visible {
+    background: #eae5f1;
+  }
+  .settingsIndex svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+  .preferences .detailGrid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  }
+  .preferences .detailItem {
+    padding: 16px;
+    border: none;
+    background: #f6f4f9;
+  }
+  .preferences .accountForm {
+    border-top: 1px solid var(--line);
+    padding-top: 12px;
+  }
+}
+@container settings (min-width: 1050px) {
+  .settingsLayout {
+    grid-template-columns: 238px minmax(0, 1fr);
+  }
+}

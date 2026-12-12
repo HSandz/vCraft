@@ -31,6 +31,7 @@ export interface Product {
   featured?: boolean;
   wholesaleEnabled?: boolean;
   retailEnabled?: boolean;
+  retailOffer?: { id: string; price: number; unit: string; label: string } | null;
   retailPrice?: number | null;
   isSampleBox?: boolean;
   totalSold?: number;
@@ -214,3 +215,12 @@ export const updateProductVariant = (productId: string, variantId: string, body:
     method: 'PUT',
     body: JSON.stringify(body),
   });
+
+export function initialVariant(p: ProductDetail, selected?: string | null) {
+  const variants = p.variants ?? [];
+  return (
+    variants.find((v) => v.id === selected) ??
+    variants.find((v) => v.id === p.retailOffer?.id) ??
+    variants[0]
+  );
+}
