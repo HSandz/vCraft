@@ -50,6 +50,7 @@ describe('Nền tảng thương mại trên PostgreSQL', () => {
       password: PASSWORD,
       phone: '0912345678',
       fullName: 'Người mua mới',
+      privacyConsent: true,
     });
     expect(result.status).toBe(201);
     return { buyer, email, user: result.body.user, headers: result.headers };
@@ -254,7 +255,7 @@ describe('Nền tảng thương mại trên PostgreSQL', () => {
 
   it('kiểm tra giới hạn IP trước DTO/multipart và giới hạn theo tài khoản trên gửi RFQ/tải ảnh', async () => {
     const ip = new Client(ctx.url);
-    for (const path of ['/api/auth/register', '/api/artisans/register']) {
+    for (const path of ['/api/auth/register']) {
       const results = await Promise.all(Array.from({ length: 6 }, () => ip.post(path, {})));
       expect(results.map(({ status }) => status).sort()).toEqual([422, 422, 422, 422, 422, 429]);
       expect(results.find(({ status }) => status === 429).body.code).toBe('TOO_MANY_REQUESTS');

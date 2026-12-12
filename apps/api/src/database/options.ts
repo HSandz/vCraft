@@ -1,3 +1,4 @@
+import { UnifiedAccounts1795906400000 } from './migrations/1795906400000-unified-accounts.js';
 import { Phase4CommunityNotificationsPrivacy1795820100000 } from './migrations/1795820100000-phase4-community-notifications-privacy.js';
 import { Phase4CheckoutAndTourism1795820000000 } from './migrations/1795820000000-phase4-checkout-and-tourism.js';
 import { Phase3Integrity1795737200000 } from './migrations/1795737200000-phase3-integrity.js';
@@ -60,6 +61,7 @@ export function databaseOptions(url: string): DataSourceOptions {
       Phase3Integrity1795737200000,
       Phase4CheckoutAndTourism1795820000000,
       Phase4CommunityNotificationsPrivacy1795820100000,
+      UnifiedAccounts1795906400000,
     ],
     synchronize: false,
     migrationsRun: false,

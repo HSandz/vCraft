@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from './fixtures';
 import { lotNameParts } from '../../apps/web/src/features/traceability/lot-name';
 import { expect } from '@playwright/test';
+import { proofImage, registerMember } from './accounts';
+import { verifyBuyer } from './verification';
 
 // Dữ liệu nghiệp vụ lấy từ API thật; chỉ chặn mạng trong các ca kiểm thử lỗi có chủ đích.
 test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và ghim bản đồ', async ({
@@ -262,17 +265,18 @@ test('đăng ký: validation trước gửi; lỗi email 422 giữ nội dung v�
   await page.getByLabel('Email', { exact: true }).fill('KHACHMUA1@demo.vbloom.example');
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
   await page.getByLabel('Họ và tên', { exact: true }).fill('Nguyễn Thử Nghiệm');
-  await page.getByLabel('Số điện thoại', { exact: true }).fill('+84 912 345 678');
   await page.getByRole('checkbox', { name: /Nghị định 13/ }).check();
   const command = page.waitForRequest((r) => r.url().endsWith('/api/auth/register'));
   await page.getByRole('button', { name: 'Tạo tài khoản' }).click();
   expect((await command).postDataJSON()).toMatchObject({
     email: 'khachmua1@demo.vbloom.example',
-    phone: '0912345678',
+    fullName: 'Nguyễn Thử Nghiệm',
+    privacyConsent: true,
   });
   await expect(page.locator('#email-error')).toBeVisible();
   await expect(page.getByLabel('Họ và tên')).toHaveValue('Nguyễn Thử Nghiệm');
-  await expect(page.getByLabel('Số điện thoại')).toHaveValue('+84 912 345 678');
+  // Đăng ký tối thiểu: không hỏi số điện thoại (hỏi khi lưu địa chỉ hoặc mở nhà vườn).
+  await expect(page.getByLabel('Số điện thoại')).toHaveCount(0);
 });
 
 test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn dùng được', async ({
@@ -331,15 +335,15 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   await expect(page.getByRole('button', { name: /Xem ghim$/ }).first()).toBeVisible();
 });
 
-test('hồ sơ nhà vườn: nhiều ảnh, xác nhận, tiến trình và lỗi thật không mất dữ liệu', async ({
+test('hồ sơ nhà vườn: nhiều ảnh, xác nhận, tiến trình và lỗi thật từ máy chủ', async ({
   page,
   request,
 }) => {
   const categories = await (await request.get('/api/categories')).json();
-  await page.goto('/dang-ky/nha-vuon');
-  await page.getByLabel('Email', { exact: true }).fill('vuoncuclam@demo.vbloom.example');
-  await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
-  await page.getByLabel('Họ tên chủ hộ', { exact: true }).fill('Nguyễn Kiểm Tra');
+  const email = `mo-vuon-${randomUUID().slice(0, 8)}@test.example`;
+  await registerMember(page.request, { email, password: 'Demo12345', fullName: 'Nguyễn Kiểm Tra' });
+  await verifyBuyer(page.request, email);
+  await page.goto('/mo-nha-vuon');
   await page.getByLabel('Số điện thoại', { exact: true }).fill('+84 912 345 678');
   await page.getByLabel('Tên nhà vườn', { exact: true }).fill('Nhà vườn kiểm tra');
   await page
@@ -353,29 +357,40 @@ test('hồ sơ nhà vườn: nhiều ảnh, xác nhận, tiến trình và lỗi
       'apps/api/seed-assets/photos/f61104286.jpg',
     ]);
   await expect(page.getByRole('button', { name: 'Bỏ ảnh 2', exact: true })).toBeVisible();
-  await page.getByRole('checkbox', { name: /Nghị định 13/ }).check();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route('**/api/artisans/register', async (route) => {
+  await page.route('**/api/artisans/apply', async (route) => {
     await gate;
     await route.continue();
   });
-  await page.getByRole('button', { name: 'Gửi hồ sơ đăng ký', exact: true }).click();
+  await page.getByRole('button', { name: 'Gửi hồ sơ nhà vườn', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText(
     'Ban quản lý sẽ nhận thông tin và ảnh minh chứng',
   );
-  const response = page.waitForResponse((r) => r.url().endsWith('/api/artisans/register'));
+  // Trong lúc hộp xác nhận mở, hồ sơ được nộp ở nơi khác bằng chính phiên này: lần gửi của form
+  // nhận lỗi thật 409 FARM_EXISTS từ máy chủ (mỗi tài khoản chỉ một nhà vườn).
+  const first = await page.request.post('/api/artisans/apply', {
+    headers: { 'X-vCraft-Request': '1' },
+    multipart: {
+      ownerName: 'Nguyễn Kiểm Tra',
+      phone: '0912345678',
+      name: 'Nhà vườn nộp trước',
+      address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
+      mainCategoryId: categories[0].id,
+      files: { name: 'mc.jpg', mimeType: 'image/jpeg', buffer: await proofImage() },
+    },
+  });
+  expect(first.status()).toBe(201);
+  const response = page.waitForResponse((r) => r.url().endsWith('/api/artisans/apply'));
   await page.getByRole('button', { name: 'Xác nhận', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Đang xử lý…', exact: true })).toBeDisabled();
   await expect(page.getByRole('dialog').getByRole('progressbar')).toBeVisible();
   release();
   const result = await response;
-  expect(result.status()).toBe(422);
+  expect(result.status()).toBe(409);
   expect(result.request().headers()['x-vcraft-request']).toBe('1');
-  expect((await result.json()).fields.email).toBeTruthy();
-  await expect(page.locator('#email-error')).toBeVisible();
-  await expect(page.getByLabel('Tên nhà vườn', { exact: true })).toHaveValue('Nhà vườn kiểm tra');
-  await expect(page.getByRole('button', { name: 'Bỏ ảnh 2', exact: true })).toBeVisible();
+  // Phiên được làm mới nên trang đưa người dùng tới hồ sơ nhà vườn đã có.
+  await expect(page).toHaveURL('/quan-ly/ho-so');
 });

@@ -20,7 +20,7 @@ import type { Response } from 'express';
 import { ArrayMaxSize, IsArray, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { Trim } from '../../common/dto.js';
 import { notFound } from '../../common/http.js';
-import { AllowStatuses, CurrentUser, Public } from '../auth/auth.decorators.js';
+import { CurrentUser, Public } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from './media.service.js';
 import type { UploadedFile } from './media.service.js';
@@ -68,8 +68,6 @@ class OrderDto {
 export const imageUpload = (field = 'files') =>
   FilesInterceptor(field, 10, { limits: { fileSize: 30 * 1024 * 1024, files: 10 } });
 
-// Chính sách của từng loại ảnh tự kiểm tra trạng thái tài khoản (minh chứng cần Chờ duyệt/Bị từ chối).
-@AllowStatuses('pending', 'rejected', 'active')
 @Controller('media')
 export class MediaController {
   constructor(private readonly media: MediaService) {}

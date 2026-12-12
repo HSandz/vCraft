@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { Icon, type IconName } from '../../components/icons';
 import { dismissOnBackdrop } from '../../components/light-dismiss';
 import { fold } from '../../lib/text';
-import { roleHome, type User } from '../auth/api';
+import { farmAccess, roleHome, type User } from '../auth/api';
 import { roleLinks } from './navigation';
 import styles from './command-search.module.css';
 
@@ -17,7 +17,8 @@ interface CommandItem {
 }
 
 function buildCommands(user: User): CommandItem[] {
-  const links = roleLinks(user);
+  // Thành viên có nhà vườn tìm được cả mục mua hàng lẫn mục Kênh nhà vườn.
+  const links = [...roleLinks(user), ...(user.farm ? roleLinks(user, '/quan-ly') : [])];
   const items: CommandItem[] = links.map((link) => ({
     id: `nav-${link.to}`,
     label: link.label,
@@ -27,7 +28,7 @@ function buildCommands(user: User): CommandItem[] {
     keywords: `${link.label} ${link.group ?? ''} ${link.to}`,
   }));
 
-  if (user.role === 'buyer' && user.status === 'active') {
+  if (user.role === 'member') {
     items.push(
       {
         id: 'quick-rfq-new',
@@ -47,7 +48,7 @@ function buildCommands(user: User): CommandItem[] {
       },
     );
   }
-  if ((user.role === 'artisan' || user.role === 'artisan_staff') && user.status === 'active') {
+  if (farmAccess(user)) {
     items.push(
       {
         id: 'quick-batch-new',
@@ -71,7 +72,7 @@ function buildCommands(user: User): CommandItem[] {
   items.push(
     {
       id: 'quick-home',
-      label: 'Về trang chủ vai trò',
+      label: 'Về trang chủ của tôi',
       group: 'Hệ thống',
       to: roleHome(user),
       icon: 'layoutGrid',

@@ -11,11 +11,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { forbidden, unauthorized } from '../../common/http.js';
-import { EXTERNAL_WEBHOOK_KEY, PUBLIC_KEY, ROLES_KEY, STATUSES_KEY } from './auth.decorators.js';
-import type { AuthedRequest } from './auth.decorators.js';
+import { EXTERNAL_WEBHOOK_KEY, FARM_KEY, PUBLIC_KEY, ROLES_KEY } from './auth.decorators.js';
+import type { AuthedRequest, FarmAccessOptions } from './auth.decorators.js';
+import { loadFarmMembership } from '../artisans/farm-access.js';
 import { CSRF_HEADER, SESSION_COOKIE, SESSION_IDLE_MS } from './auth.types.js';
 import { Account } from './account.entity.js';
-import type { Role, AccountStatus } from './account.entity.js';
+import type { AuthUser } from './auth.types.js';
+import type { Role } from './account.entity.js';
 import { Session } from './session.entity.js';
 import { hashToken } from './password.js';
 
@@ -35,7 +37,7 @@ export function readCookie(header: string | undefined, name: string): string | n
 }
 
 /**
- * Guard toàn cục theo KT-04 và QT-CH-01: phiên → trạng thái tài khoản → vai trò.
+ * Guard toàn cục theo KT-04 và QT-CH-01: phiên → trạng thái tài khoản → vai trò hoặc nhà vườn.
  * Chủ sở hữu và trạng thái đối tượng được service kiểm tra vì cần đọc dữ liệu.
  */
 @Injectable()
@@ -74,27 +76,48 @@ export class AuthGuard implements CanActivate {
     const user = request.user;
     if (!user) throw unauthorized('Vui lòng đăng nhập để tiếp tục.');
 
-    const allowed = this.reflector.getAllAndOverride<AccountStatus[]>(STATUSES_KEY, handlers) ?? [
-      'active',
-    ];
     const roles = this.reflector.getAllAndOverride<Role[]>(ROLES_KEY, handlers);
-    if (
+    const farm = this.reflector.getAllAndOverride<FarmAccessOptions | undefined>(
+      FARM_KEY,
+      handlers,
+    );
+    if (farm) {
+      // Vai trò nội bộ trong @Roles đi kèm; thành viên chỉ qua cổng nhà vườn (OR, plans/003).
+      const staffOk = !!roles?.some(
+        (r) =>
+          r !== 'member' && (r === user.role || (user.role === 'super_admin' && r === 'admin')),
+      );
+      if (!staffOk) this.assertFarmAccess(user, farm);
+    } else if (
       roles &&
       !(roles.includes(user.role) || (user.role === 'super_admin' && roles.includes('admin')))
-    )
+    ) {
       throw forbidden();
-    if (!allowed.includes(user.status)) {
-      throw forbidden(
-        user.status === 'pending'
-          ? 'Hồ sơ của bạn đang chờ BQL duyệt nên chưa dùng được chức năng này.'
-          : user.status === 'rejected'
-            ? 'Hồ sơ đăng ký chưa được duyệt. Hãy xem lý do và nộp lại.'
-            : undefined,
-        'ACCOUNT_NOT_ACTIVE',
-      );
     }
     await this.limit(context, request);
     return true;
+  }
+
+  private assertFarmAccess(user: AuthUser, options: FarmAccessOptions): void {
+    if (user.role !== 'member') throw forbidden();
+    const membership = user.farm;
+    if (!membership) {
+      throw forbidden('Bạn chưa có nhà vườn. Hãy mở nhà vườn trước.', 'FARM_REQUIRED');
+    }
+    const statuses = options.statuses ?? ['active'];
+    if (!statuses.includes(membership.status)) {
+      throw forbidden(
+        membership.status === 'pending'
+          ? 'Hồ sơ của bạn đang chờ BQL duyệt nên chưa dùng được chức năng này.'
+          : membership.status === 'rejected'
+            ? 'Hồ sơ đăng ký chưa được duyệt. Hãy xem lý do và nộp lại.'
+            : membership.status === 'suspended'
+              ? 'Nhà vườn đang bị tạm ngưng hoạt động.'
+              : 'Nhà vườn không ở trạng thái phù hợp để thực hiện thao tác này.',
+        'FARM_NOT_ACTIVE',
+      );
+    }
+    if (options.owner && !membership.isOwner) throw forbidden();
   }
 
   private async limit(context: ExecutionContext, request: AuthedRequest): Promise<void> {
@@ -137,6 +160,10 @@ export class AuthGuard implements CanActivate {
       phone: account.phone,
       organization: account.organization,
       statusReason: account.statusReason,
+      farm:
+        account.role === 'member'
+          ? await loadFarmMembership(this.accounts.manager, account.id)
+          : null,
       sessionId: session.id,
     };
   }

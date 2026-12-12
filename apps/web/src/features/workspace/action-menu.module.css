@@ -26,6 +26,9 @@
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--float-shadow);
+  /* Ô bảng (thẻ dòng trên điện thoại) đặt nowrap; không để nhãn dài của mục tràn khỏi bảng chọn. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .panel ul {
   display: grid;
@@ -65,6 +68,8 @@
       flip-block flip-inline;
   }
 }
+/* Không có neo, hoặc màn hẹp (bảng 14rem neo theo nút ba chấm tràn mép ở mọi phương án lật): hiện thành
+   tấm dưới đáy màn hình, luôn nằm trong khung nhìn dù nút ở sát mép dưới. */
 @supports not (position-area: block-end) {
   .panel:popover-open {
     position: fixed;
@@ -72,5 +77,16 @@
     inline-size: auto;
     max-inline-size: none;
     margin: 0;
+  }
+}
+@media (max-width: 479px) {
+  .panel:popover-open {
+    position: fixed;
+    inset: auto 8px 8px;
+    inline-size: auto;
+    max-inline-size: none;
+    margin: 0;
+    position-area: none;
+    position-try-fallbacks: none;
   }
 }

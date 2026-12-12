@@ -1,4 +1,18 @@
-import type { AccountStatus, Role } from './account.entity.js';
+import type { AccountStatus, Role, StaffRole } from './account.entity.js';
+
+export type { StaffRole };
+
+/** Trạng thái nhà vườn (artisan_profiles.status). */
+export type FarmStatus = 'pending' | 'rejected' | 'active' | 'suspended';
+
+/** Nhà vườn mà tài khoản sở hữu hoặc làm nhân viên (một tài khoản thuộc tối đa một nhà vườn). */
+export interface FarmMembership {
+  id: string;
+  slug: string;
+  name: string;
+  status: FarmStatus;
+  isOwner: boolean;
+}
 
 /** Người dùng đã xác thực, gắn vào request bởi guard sau khi nạp lại từ CSDL (QT-TK-10). */
 export interface AuthUser {
@@ -8,9 +22,10 @@ export interface AuthUser {
   email: string;
   emailVerifiedAt: Date | null;
   fullName: string;
-  phone: string;
+  phone: string | null;
   organization: string | null;
   statusReason: string | null;
+  farm: FarmMembership | null;
   sessionId: string;
 }
 

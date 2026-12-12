@@ -64,7 +64,7 @@ interface Shipment {
 
 export function DeliveryPage() {
   return (
-    <Protected roles={['shipper', 'artisan', 'artisan_staff', ...COORDINATOR_ROLES]} active>
+    <Protected roles={['shipper', ...COORDINATOR_ROLES]} farm={{}}>
       <DeliveryBoard />
     </Protected>
   );
@@ -298,9 +298,7 @@ function ShipmentCards({ rows, role }: { rows: Shipment[]; role?: User['role'] }
 
 function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
   const canDeliver =
-    role === 'shipper' ||
-    ((role === 'artisan' || role === 'artisan_staff') &&
-      ['pickup', 'farm_delivery'].includes(item.mode));
+    role === 'shipper' || (role === 'member' && ['pickup', 'farm_delivery'].includes(item.mode));
   return (
     <article className={styles.card}>
       <h3>

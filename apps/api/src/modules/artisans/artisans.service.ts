@@ -11,7 +11,7 @@ import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { vnDate } from '../../common/dates.js';
 import { Account } from '../auth/account.entity.js';
-import { AuthService } from '../auth/auth.service.js';
+import { AccountEvents } from '../auth/account-events.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaFile } from '../media/media.entity.js';
 import { MediaService } from '../media/media.service.js';
@@ -28,10 +28,11 @@ import { Certificate } from './certificate.entity.js';
 import { FarmChangeRequest } from './farm-change-request.entity.js';
 import type { FarmChangePayload } from './farm-change-request.entity.js';
 import { FarmStaff } from './farm-staff.entity.js';
+import { activeFarmSql } from './farm-access.js';
 import type {
+  ApplyArtisanDto,
   CertificateDto,
   CreateFarmStaffDto,
-  RegisterArtisanDto,
   UpdateBankDto,
   UpdatePublicProfileDto,
   UpdateRegistrationDto,
@@ -62,7 +63,7 @@ export class ArtisansService {
     @InjectRepository(Batch) private readonly batches: Repository<Batch>,
     @InjectRepository(Milestone) private readonly milestones: Repository<Milestone>,
     @InjectRepository(MediaFile) private readonly files: Repository<MediaFile>,
-    private readonly auth: AuthService,
+    private readonly events: AccountEvents,
     private readonly factor: TwoFactorService,
     private readonly media: MediaService,
     private readonly history: HistoryService,
@@ -81,13 +82,20 @@ export class ArtisansService {
     mine: boolean,
   ): Promise<ArtisanProfile> {
     const profile = await this.profiles.findOneBy(mine ? { accountId: user.id } : { id: ownerId });
-    if (!profile || user.role !== 'artisan' || profile.accountId !== user.id) throw forbidden();
+    if (
+      !profile ||
+      user.role !== 'member' ||
+      !user.farm?.isOwner ||
+      profile.accountId !== user.id
+    ) {
+      throw forbidden();
+    }
     return profile;
   }
 
   private registerMediaPolicies(): void {
     const activeOwner = async (user: AuthUser, ownerId: string) => {
-      if (user.status !== 'active') throw forbidden(undefined, 'ACCOUNT_NOT_ACTIVE');
+      if (user.farm?.status !== 'active') throw forbidden(undefined, 'FARM_NOT_ACTIVE');
       await this.ownedProfile(user, ownerId, false);
     };
     this.media.register({
@@ -95,7 +103,7 @@ export class ArtisansService {
       maxImages: 5,
       visibility: 'private',
       assertManage: async (user, ownerId) => {
-        if (!['pending', 'rejected'].includes(user.status)) throw forbidden();
+        if (!['pending', 'rejected'].includes(user.farm?.status ?? '')) throw forbidden();
         await this.ownedProfile(user, ownerId, false);
       },
       lock: async (manager, user, ownerId) => {
@@ -103,13 +111,10 @@ export class ArtisansService {
           where: { id: ownerId },
           lock: { mode: 'pessimistic_write' },
         });
-        if (!profile || user.role !== 'artisan' || profile.accountId !== user.id) {
+        if (!profile || user.role !== 'member' || profile.accountId !== user.id) {
           throw forbidden();
         }
-        const account = await manager.getRepository(Account).findOneBy({ id: user.id });
-        if (!account || !['pending', 'rejected'].includes(account.status)) {
-          throw forbidden();
-        }
+        if (!['pending', 'rejected'].includes(profile.status)) throw forbidden();
         profile.version += 1;
         await manager.getRepository(ArtisanProfile).save(profile);
       },
@@ -149,7 +154,9 @@ export class ArtisansService {
       visibility: 'public',
       replace: true,
       assertManage: async (user, ownerId) => {
-        if (user.status !== 'active' || user.role !== 'artisan') throw forbidden();
+        if (user.role !== 'member' || !user.farm?.isOwner || user.farm.status !== 'active') {
+          throw forbidden();
+        }
         const cert = await this.certificates.findOneBy({ id: ownerId });
         const profile = await this.profiles.findOneBy({ accountId: user.id });
         if (!cert || !profile || cert.artisanId !== profile.id) throw forbidden();
@@ -190,12 +197,17 @@ export class ArtisansService {
 
   // ---------- đăng ký ----------
 
-  async register(dto: RegisterArtisanDto, files: UploadedFile[]) {
+  /**
+   * Thành viên mở nhà vườn (plans/003): cần email đã xác minh, chưa là chủ/nhân viên của nhà vườn nào.
+   * Khóa dòng tài khoản để hai lần nộp song song không tạo hai nhà vườn.
+   */
+  async apply(user: AuthUser, dto: ApplyArtisanDto, files: UploadedFile[]) {
+    if (user.role !== 'member') throw forbidden();
     if (files.length < 1 || files.length > 5) {
       throw invalid({ files: ['Vui lòng tải lên từ 1 đến 5 ảnh minh chứng.'] });
     }
     await this.requireCategory(dto.mainCategoryId);
-    // Xử lý ảnh trước khi ghi CSDL: một ảnh lỗi thì không tạo tài khoản nào (SRS 7.2, Ngoại lệ).
+    // Xử lý ảnh trước khi ghi CSDL: một ảnh lỗi thì không tạo hồ sơ nào (SRS 7.2, Ngoại lệ).
     const { ok, failed } = await this.media.prepare(files);
     if (failed.length > 0) {
       throw invalid(
@@ -204,55 +216,75 @@ export class ArtisansService {
         { failed },
       );
     }
-    const { account, profile } = await this.dataSource.transaction(async (manager) => {
-      const account = await this.auth.createAccount(manager, {
-        email: dto.email,
-        password: dto.password,
-        role: 'artisan',
-        status: 'pending',
-        fullName: dto.ownerName,
-        phone: dto.phone,
-        privacyConsent: dto.privacyConsent,
+    const profile = await this.dataSource
+      .transaction(async (manager) => {
+        const account = await manager.getRepository(Account).findOne({
+          where: { id: user.id },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!account || account.role !== 'member' || account.status !== 'active') throw forbidden();
+        if (!account.emailVerifiedAt) {
+          throw forbidden(
+            'Hãy xác minh email trước khi nộp hồ sơ mở nhà vườn.',
+            'EMAIL_NOT_VERIFIED',
+          );
+        }
+        const exists =
+          (await manager.getRepository(ArtisanProfile).existsBy({ accountId: user.id })) ||
+          (await manager
+            .getRepository(FarmStaff)
+            .existsBy({ accountId: user.id, revokedAt: IsNull() }));
+        if (exists) {
+          throw conflict('Tài khoản này đã thuộc một nhà vườn.', 'FARM_EXISTS');
+        }
+        await manager.getRepository(Account).update({ id: account.id }, { phone: dto.phone });
+        const profile = await manager.getRepository(ArtisanProfile).save(
+          manager.getRepository(ArtisanProfile).create({
+            accountId: account.id,
+            slug: await this.uniqueSlug(manager, dto.name),
+            status: 'pending',
+            statusReason: null,
+            ownerName: dto.ownerName,
+            name: dto.name,
+            address: dto.address,
+            mainCategoryId: dto.mainCategoryId,
+            note: dto.note ?? null,
+            bankCode: dto.bankCode ?? null,
+            bankAccountNumber: dto.bankAccountNumber ?? null,
+            bankAccountHolder: dto.bankAccountHolder ?? null,
+          }),
+        );
+        await this.farmMetrics.ensureRow(manager, profile.id);
+        await this.media.attach(manager, { type: OWNER.evidence, id: profile.id }, ok, {
+          visibility: 'private',
+          uploaderId: account.id,
+          alt: `Minh chứng của ${dto.name}`,
+        });
+        await this.history.record(manager, {
+          entityType: 'artisan',
+          entityId: profile.id,
+          from: null,
+          to: 'pending',
+          actorId: account.id,
+        });
+        await this.notifications.notifyAdmins(
+          manager,
+          {
+            type: 'artisan.submitted',
+            title: `Hồ sơ nhà vườn mới: ${dto.name}`,
+            link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
+          },
+          MODERATOR_ROLES,
+        );
+        return profile;
+      })
+      .catch((error: unknown) => {
+        if ((error as { code?: string }).code === '23505') {
+          throw conflict('Tài khoản này đã thuộc một nhà vườn.', 'FARM_EXISTS');
+        }
+        throw error;
       });
-      const profile = await manager.getRepository(ArtisanProfile).save(
-        manager.getRepository(ArtisanProfile).create({
-          accountId: account.id,
-          slug: await this.uniqueSlug(manager, dto.name),
-          ownerName: dto.ownerName,
-          name: dto.name,
-          address: dto.address,
-          mainCategoryId: dto.mainCategoryId,
-          note: dto.note ?? null,
-          bankCode: dto.bankCode ?? null,
-          bankAccountNumber: dto.bankAccountNumber ?? null,
-          bankAccountHolder: dto.bankAccountHolder ?? null,
-        }),
-      );
-      await this.farmMetrics.ensureRow(manager, profile.id);
-      await this.media.attach(manager, { type: OWNER.evidence, id: profile.id }, ok, {
-        visibility: 'private',
-        uploaderId: account.id,
-        alt: `Minh chứng của ${dto.name}`,
-      });
-      await this.history.record(manager, {
-        entityType: 'artisan',
-        entityId: profile.id,
-        from: null,
-        to: 'pending',
-        actorId: account.id,
-      });
-      await this.notifications.notifyAdmins(
-        manager,
-        {
-          type: 'artisan.submitted',
-          title: `Hồ sơ nhà vườn mới: ${dto.name}`,
-          link: `/quan-tri/duyet-nha-vuon/${profile.id}`,
-        },
-        MODERATOR_ROLES,
-      );
-      return { account, profile };
-    });
-    return { accountId: account.id, profileId: profile.id };
+    return { accountId: user.id, profileId: profile.id };
   }
 
   // ---------- nhà vườn xem và sửa hồ sơ của mình ----------
@@ -296,8 +328,10 @@ export class ArtisansService {
     return {
       id: profile.id,
       slug: profile.slug,
-      accountStatus: user.status,
-      statusReason: user.statusReason,
+      status: profile.status,
+      /** Trùng `status`; giữ tên cũ cho giao diện chưa chuyển. */
+      accountStatus: profile.status,
+      statusReason: profile.statusReason,
       version: profile.version,
       registration: {
         ownerName: profile.ownerName,
@@ -337,7 +371,7 @@ export class ArtisansService {
           : null,
       },
       visit: this.visitView(profile),
-      publicReady: profile.publicReady && user.status === 'active',
+      publicReady: profile.publicReady && profile.status === 'active',
       missingFields: missing,
     };
   }
@@ -449,8 +483,11 @@ export class ArtisansService {
       const profile = await manager
         .getRepository(ArtisanProfile)
         .findOneOrFail({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
+      if (!['pending', 'rejected'].includes(profile.status)) {
+        throw conflict('Hồ sơ đã được duyệt nên không sửa phần đăng ký được.', 'FARM_NOT_ACTIVE');
+      }
       Object.assign(profile, {
-        ownerName: dto.ownerName,
+        ...(dto.ownerName ? { ownerName: dto.ownerName } : {}),
         name: dto.name,
         address: dto.address,
         mainCategoryId: dto.mainCategoryId,
@@ -465,12 +502,10 @@ export class ArtisansService {
         version: profile.version + 1,
       });
       await manager.getRepository(ArtisanProfile).save(profile);
-      await manager
-        .getRepository(Account)
-        .update({ id: user.id }, { phone: dto.phone, fullName: dto.ownerName });
+      if (dto.phone)
+        await manager.getRepository(Account).update({ id: user.id }, { phone: dto.phone });
     });
-    const fresh = await this.accounts.findOneByOrFail({ id: user.id });
-    return this.getMine({ ...user, phone: fresh.phone, fullName: fresh.fullName });
+    return this.getMine(dto.phone ? { ...user, phone: dto.phone } : user);
   }
 
   /** Bị từ chối → Chờ duyệt (QT-HS: hộ sửa và nộp lại). */
@@ -479,15 +514,11 @@ export class ArtisansService {
       const profile = await manager
         .getRepository(ArtisanProfile)
         .findOneOrFail({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
-      const account = await manager
-        .getRepository(Account)
-        .findOneOrFail({ where: { id: user.id }, lock: { mode: 'pessimistic_write' } });
-      if (account.status !== 'rejected') {
+      if (profile.status !== 'rejected') {
         throw conflict('Hồ sơ không ở trạng thái bị từ chối nên không nộp lại được.');
       }
-      account.status = 'pending';
-      account.statusReason = null;
-      await manager.getRepository(Account).save(account);
+      profile.status = 'pending';
+      profile.statusReason = null;
       profile.version += 1;
       await manager.getRepository(ArtisanProfile).save(profile);
       await this.history.record(manager, {
@@ -507,8 +538,7 @@ export class ArtisansService {
         MODERATOR_ROLES,
       );
     });
-    const account = await this.accounts.findOneByOrFail({ id: user.id });
-    return this.getMine({ ...user, status: account.status, statusReason: account.statusReason });
+    return this.getMine(user);
   }
 
   async updatePublic(user: AuthUser, dto: UpdatePublicProfileDto) {
@@ -622,7 +652,7 @@ export class ArtisansService {
         accountId: s.accountId,
         fullName: acc?.fullName ?? '',
         email: acc?.email ?? '',
-        phone: acc?.phone ?? '',
+        phone: acc?.phone ?? null,
         title: s.title,
         active: s.revokedAt === null && acc?.status === 'active',
         revokedAt: s.revokedAt?.toISOString() ?? null,
@@ -631,39 +661,57 @@ export class ArtisansService {
     });
   }
 
+  /**
+   * Thêm thành viên đã có tài khoản làm nhân viên (không tạo tài khoản hộ). Một tài khoản chỉ thuộc
+   * một nhà vườn: khóa tài khoản đích để hai chủ vườn không thêm cùng một người.
+   */
   async addStaff(user: AuthUser, dto: CreateFarmStaffDto) {
     const created = await this.dataSource.transaction(async (manager) => {
       const profile = await manager
         .getRepository(ArtisanProfile)
         .findOne({ where: { accountId: user.id }, lock: { mode: 'pessimistic_write' } });
       if (!profile) throw forbidden();
-      const activeCount = await manager
-        .getRepository(FarmStaff)
-        .countBy({ artisanId: profile.id, revokedAt: IsNull() });
+      const email = dto.email.trim().toLowerCase();
+      const account = await manager.getRepository(Account).findOne({
+        where: { email, role: 'member', status: 'active' },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!account || account.anonymizedAt) {
+        throw notFound('Không tìm thấy tài khoản thành viên với email này.', 'ACCOUNT_NOT_FOUND');
+      }
+      if (account.id === user.id) {
+        throw invalid({ email: ['Bạn là chủ nhà vườn, không cần thêm chính mình.'] });
+      }
+      const staffRepo = manager.getRepository(FarmStaff);
+      const previous = await staffRepo.findOneBy({ accountId: account.id });
+      if (
+        (previous && !previous.revokedAt) ||
+        (await manager.getRepository(ArtisanProfile).existsBy({ accountId: account.id }))
+      ) {
+        throw conflict('Tài khoản này đã thuộc một nhà vườn.', 'ALREADY_FARM_MEMBER');
+      }
+      const activeCount = await staffRepo.countBy({ artisanId: profile.id, revokedAt: IsNull() });
       if (activeCount >= MAX_FARM_STAFF) {
         throw conflict(
-          `Mỗi nhà vườn chỉ được tạo tối đa ${MAX_FARM_STAFF} tài khoản nhân viên đang hoạt động.`,
+          `Mỗi nhà vườn chỉ được có tối đa ${MAX_FARM_STAFF} nhân viên đang hoạt động.`,
           'STAFF_LIMIT_REACHED',
         );
       }
-      const account = await this.auth.createAccount(manager, {
-        email: dto.email,
-        password: dto.password,
-        role: 'artisan_staff',
-        status: 'active',
-        fullName: dto.fullName,
-        phone: dto.phone,
-        organization: profile.name,
-      });
-      const staff = await manager.getRepository(FarmStaff).save(
-        manager.getRepository(FarmStaff).create({
-          accountId: account.id,
-          artisanId: profile.id,
-          title: dto.title ?? null,
-          invitedById: user.id,
-        }),
-      );
-      return { staff, account };
+      // accountId là duy nhất kể cả bản ghi đã thu hồi: thêm lại thì dùng lại bản ghi cũ.
+      const staff = previous
+        ? Object.assign(previous, {
+            artisanId: profile.id,
+            title: dto.title ?? null,
+            invitedById: user.id,
+            revokedAt: null,
+          })
+        : staffRepo.create({
+            accountId: account.id,
+            artisanId: profile.id,
+            title: dto.title ?? null,
+            invitedById: user.id,
+          });
+      return { staff: await staffRepo.save(staff), account };
     });
     return {
       id: created.staff.id,
@@ -678,6 +726,7 @@ export class ArtisansService {
     };
   }
 
+  /** Thu hồi quyền nhân viên; người đó vẫn là thành viên bình thường (guard nạp lại nhà vườn mỗi yêu cầu). */
   async revokeStaff(user: AuthUser, staffId: string): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       const profile = await manager
@@ -688,18 +737,11 @@ export class ArtisansService {
         where: { id: staffId, artisanId: profile.id },
         lock: { mode: 'pessimistic_write' },
       });
-      if (!staff) throw notFound('Không tìm thấy tài khoản nhân viên.');
+      if (!staff) throw notFound('Không tìm thấy nhân viên.');
       if (!staff.revokedAt) {
         staff.revokedAt = this.clock.now();
         await manager.getRepository(FarmStaff).save(staff);
       }
-      await manager
-        .getRepository(Account)
-        .update(
-          { id: staff.accountId },
-          { status: 'suspended', statusReason: 'Chủ nhà vườn đã thu hồi quyền nhân viên.' },
-        );
-      await this.auth.revokeSessions(manager, staff.accountId);
     });
   }
 
@@ -756,7 +798,7 @@ export class ArtisansService {
     return this.profiles
       .createQueryBuilder('p')
       .innerJoin(Account, 'a', 'a.id = p.accountId')
-      .where("a.status = 'active'")
+      .where(activeFarmSql('p', 'a'))
       .andWhere('p.publicReady = :ready', { ready: true });
   }
 
@@ -974,9 +1016,9 @@ export class ArtisansService {
     const qb = this.profiles
       .createQueryBuilder('p')
       .innerJoin(Account, 'a', 'a.id = p.accountId')
-      .addSelect('a.status', 'accountStatus')
+      .addSelect('p.status', 'farmStatus')
       .addSelect('a.email', 'accountEmail');
-    if (query.status) qb.andWhere('a.status = :status', { status: query.status });
+    if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.q) {
       qb.andWhere(
         "(vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(p.ownerName) LIKE vbloom_search(:q) ESCAPE '\\')",
@@ -1001,7 +1043,9 @@ export class ArtisansService {
           name: p.name,
           ownerName: p.ownerName,
           email: account.email,
-          status: account.status,
+          status: p.status,
+          statusReason: p.statusReason,
+          accountStatus: account.status,
           version: p.version,
           submittedAt: p.createdAt.toISOString(),
           updatedAt: p.updatedAt.toISOString(),
@@ -1026,6 +1070,7 @@ export class ArtisansService {
         phone: account.phone,
         organization: account.organization,
         statusReason: account.statusReason,
+        farm: null,
         sessionId: '',
       },
       profile,
@@ -1060,27 +1105,23 @@ export class ArtisansService {
         .getRepository(ArtisanProfile)
         .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
       if (!profile) throw notFound('Không tìm thấy hồ sơ nhà vườn.');
-      const account = await manager
-        .getRepository(Account)
-        .findOneOrFail({ where: { id: profile.accountId }, lock: { mode: 'pessimistic_write' } });
-      if (account.status !== 'pending') {
+      if (profile.status !== 'pending') {
         throw conflict(
           'Hồ sơ này đã được xử lý hoặc không còn ở trạng thái Chờ duyệt.',
           'ALREADY_DECIDED',
-          { status: account.status, version: profile.version },
+          { status: profile.status, version: profile.version },
         );
       }
       if (profile.version !== version) {
         throw conflict(
           'Hộ vừa cập nhật hồ sơ. Vui lòng xem lại bản mới nhất trước khi quyết định.',
           'PROFILE_CHANGED',
-          { status: account.status, version: profile.version },
+          { status: profile.status, version: profile.version },
         );
       }
       const approve = 'approve' in decision;
-      account.status = approve ? 'active' : 'rejected';
-      account.statusReason = approve ? null : decision.reason;
-      await manager.getRepository(Account).save(account);
+      profile.status = approve ? 'active' : 'rejected';
+      profile.statusReason = approve ? null : decision.reason;
       profile.reviewedBy = adminId;
       profile.reviewedAt = this.clock.now();
       profile.reviewReason = approve ? null : decision.reason;
@@ -1089,14 +1130,81 @@ export class ArtisansService {
         entityType: 'artisan',
         entityId: profile.id,
         from: 'pending',
-        to: account.status,
+        to: profile.status,
         actorId: adminId,
         reason: approve ? null : decision.reason,
       });
-      await this.notifications.notify(manager, [account.id], {
+      await this.notifications.notify(manager, [profile.accountId], {
         type: approve ? 'artisan.approved' : 'artisan.rejected',
         title: approve ? 'Hồ sơ nhà vườn đã được duyệt' : 'Hồ sơ nhà vườn chưa được duyệt',
         body: approve ? 'Hãy hoàn thiện hồ sơ công khai để lên bản đồ.' : decision.reason,
+        link: '/quan-ly/ho-so',
+      });
+    });
+    return this.detailForAdmin(id);
+  }
+
+  /**
+   * BQL tạm ngưng nhà vườn: chỉ đổi trạng thái nhà vườn, chủ vẫn đăng nhập và mua hàng. Phát sự kiện để
+   * module báo giá cho hết hiệu lực các chào giá đang nộp.
+   */
+  async suspendFarm(id: string, adminId: string, reason: string) {
+    await this.dataSource.transaction(async (manager) => {
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw notFound('Không tìm thấy hồ sơ nhà vườn.');
+      if (profile.status !== 'active') {
+        throw conflict('Chỉ tạm ngưng được nhà vườn đang Hoạt động.', 'CONFLICT', {
+          status: profile.status,
+        });
+      }
+      profile.status = 'suspended';
+      profile.statusReason = reason;
+      await manager.getRepository(ArtisanProfile).save(profile);
+      await this.history.record(manager, {
+        entityType: 'artisan',
+        entityId: profile.id,
+        from: 'active',
+        to: 'suspended',
+        actorId: adminId,
+        reason,
+      });
+      await this.events.emitFarmSuspended(manager, profile, reason);
+      await this.notifications.notify(manager, [profile.accountId], {
+        type: 'artisan.suspended',
+        title: 'Nhà vườn của bạn bị tạm ngưng',
+        body: reason,
+        link: '/quan-ly/ho-so',
+      });
+    });
+    return this.detailForAdmin(id);
+  }
+
+  async unsuspendFarm(id: string, adminId: string) {
+    await this.dataSource.transaction(async (manager) => {
+      const profile = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (!profile) throw notFound('Không tìm thấy hồ sơ nhà vườn.');
+      if (profile.status !== 'suspended') {
+        throw conflict('Nhà vườn không ở trạng thái tạm ngưng.', 'CONFLICT', {
+          status: profile.status,
+        });
+      }
+      profile.status = 'active';
+      profile.statusReason = null;
+      await manager.getRepository(ArtisanProfile).save(profile);
+      await this.history.record(manager, {
+        entityType: 'artisan',
+        entityId: profile.id,
+        from: 'suspended',
+        to: 'active',
+        actorId: adminId,
+      });
+      await this.notifications.notify(manager, [profile.accountId], {
+        type: 'artisan.unsuspended',
+        title: 'Nhà vườn của bạn đã được mở lại',
         link: '/quan-ly/ho-so',
       });
     });

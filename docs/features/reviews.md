@@ -18,6 +18,12 @@
 3. Sau khi lưu `reviews`, service gọi `FarmMetricsService.recalculateRatings` cập nhật `averageRating` / `reviewCount` trên `farm_metrics` và gửi thông báo `review.created` cho chủ nhà vườn.
 4. Nếu người dùng đính kèm ảnh, frontend tải lên `POST /api/media` với `ownerType = 'review'` và `ownerId = review.id` theo chính sách tối đa 5 ảnh công khai.
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Đánh giá: không đánh giá nhà vườn của mình, cả đánh giá đơn sỉ/lẻ lẫn đánh giá chuyến tham quan ([reviews.service.ts](../../apps/api/src/modules/reviews/reviews.service.ts)).
+
 ## Frontend
 
 - [api.ts](../../apps/web/src/features/reviews/api.ts), [components.tsx](../../apps/web/src/features/reviews/components.tsx) (`ReviewForm`, `StorefrontReviews`), [manage.tsx](../../apps/web/src/features/reviews/manage.tsx) (`ArtisanReviewsPage`), [admin.tsx](../../apps/web/src/features/reviews/admin.tsx) (`AdminReviewsPage`) và [reviews.module.css](../../apps/web/src/features/reviews/reviews.module.css).

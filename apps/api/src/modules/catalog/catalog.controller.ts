@@ -14,7 +14,7 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { CatalogService } from './catalog.service.js';
 import {
@@ -68,7 +68,7 @@ export class CatalogPublicController {
   }
 }
 
-@Roles('artisan', 'artisan_staff')
+@FarmAccess()
 @Controller('my/products')
 export class MyProductsController {
   constructor(private readonly catalog: CatalogService) {}

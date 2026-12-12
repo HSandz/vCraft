@@ -13,7 +13,14 @@ import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../wor
 import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import { bidStatus, requestStages, type Bid, type RequestDetail, type RequestSummary } from './api';
+import {
+  bidStatus,
+  ownFarmError,
+  requestStages,
+  type Bid,
+  type RequestDetail,
+  type RequestSummary,
+} from './api';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
 import { ActionMenu } from '../workspace/action-menu';
 
@@ -37,7 +44,7 @@ interface Received extends Omit<
 
 export function ArtisanInvitationsPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       <Invitations />
     </Protected>
   );
@@ -45,7 +52,7 @@ export function ArtisanInvitationsPage() {
 export function ArtisanInvitationPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       <InvitationDetail key={id} id={id} />
     </Protected>
   );
@@ -406,7 +413,10 @@ function BidForm({ request }: { request: Received }) {
       <p role="status">
         Thành tiền · <strong>{money(price * quantity)}</strong>
       </p>
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu chào giá.' : undefined} />
+      <Feedback
+        error={ownFarmError(write.error)}
+        success={write.isSuccess ? 'Đã lưu chào giá.' : undefined}
+      />
       <Button disabled={write.isPending}>
         {write.isPending
           ? 'Đang gửi…'
@@ -485,7 +495,7 @@ function MultiLineBidForm({ request }: { request: Received }) {
         }
       />
       <Control name="note" label="Ghi chú" defaultValue={bid?.note} maxLength={500} />
-      <Feedback error={write.error} />
+      <Feedback error={ownFarmError(write.error)} />
       <Button type="submit" busy={write.isPending}>
         Gửi chào giá theo dòng hoa
       </Button>

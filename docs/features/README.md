@@ -4,8 +4,8 @@ Backend và các luồng giao diện theo vai trò đã triển khai trên API t
 
 | Tính năng | Yêu cầu | Trạng thái |
 | --- | --- | --- |
-| [Tài khoản và phân quyền](auth.md) | SEC-01 | Đăng nhập, chuyển vai trò, cài đặt và quản trị tài khoản đã triển khai |
-| [Hồ sơ nhà vườn và kiểm duyệt hộ](artisans.md) | ART-01, ADM-01 | Hồ sơ, vị trí/lịch tham quan và duyệt hộ đã triển khai |
+| [Tài khoản và phân quyền](auth.md) | SEC-01 | Tài khoản thành viên chung, đăng nhập, phiên mang nhà vườn, cổng `@FarmAccess` và quản trị tài khoản đã triển khai (kiểm thử mô hình thành viên đang cập nhật) |
+| [Hồ sơ nhà vườn và kiểm duyệt hộ](artisans.md) | ART-01, ADM-01 | Mở nhà vườn, hồ sơ, vị trí/lịch tham quan, duyệt/tạm ngưng và nhân viên theo email đã triển khai (kiểm thử đang cập nhật) |
 | [Danh mục và sản phẩm](catalog.md) | OVR-01, ART-02, BUY-01, UI-01, UI-02, MED-01 | Triển lãm, mùa hoa, quản lý sản phẩm và phân loại đã triển khai |
 | [Nhật ký sản xuất và QR theo lô](traceability.md) | TRC-01, TRC-02 | Truy xuất, lô nhà vườn và quản lý lô của BQL đã triển khai |
 | [Yêu cầu báo giá và chào giá](quotations.md) | BUY-02, QUO-01, QUO-02, QUO-03 | Khách mua, nhà vườn và điều phối đã triển khai |

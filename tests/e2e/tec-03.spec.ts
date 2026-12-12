@@ -1,10 +1,10 @@
 import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { sentValue } from './combobox';
+import { applyFarm } from './accounts';
 
 /**
  * Vòng 7: sửa nhập liệu (A1…A6) và các màn hình còn thiếu của TEC-03 (B1…B5). Chạy ở 390 và 1440 px (xem
@@ -219,25 +219,15 @@ test.describe('A1, A6: nút luôn bấm được và ô tiền không đổi s�
     const admin = await browser.newPage();
     await login(admin, adminEmail, adminPassword);
     const categoryOwn = await categoryId(page, 'hoa-cuc');
-    const registered = await page.request.post('/api/artisans/register', {
-      headers: { 'X-vCraft-Request': '1' },
-      multipart: {
-        email,
-        password: 'Matkhau123',
-        ownerName: 'Chủ hộ thử nghiệm',
-        phone: '0912345678',
-        name: 'Vườn mới ' + unique(),
-        address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
-        mainCategoryId: categoryOwn,
-        files: {
-          name: 'minh-chung.jpg',
-          mimeType: 'image/jpeg',
-          buffer: await proofImage(),
-        },
-      },
+    await applyFarm(page.request, {
+      email,
+      password: 'Matkhau123',
+      ownerName: 'Chủ hộ thử nghiệm',
+      phone: '0912345678',
+      name: 'Vườn mới ' + unique(),
+      address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
+      mainCategoryId: categoryOwn,
     });
-    expect(registered.status(), await registered.text()).toBe(201);
-    await login(page, email, 'Matkhau123');
     const me = await api<{ id: string; version: number }>(page, 'GET', '/api/artisans/me');
     await api(admin, 'POST', `/api/admin/artisans/${me.id}/approve`, { version: me.version });
     await admin.close();
@@ -298,7 +288,6 @@ test.describe('A1, A6: nút luôn bấm được và ô tiền không đổi s�
 });
 
 /** Ảnh minh chứng cho hồ sơ đăng ký: dùng ảnh mẫu có sẵn trong repo. */
-const proofImage = () => readFile('apps/api/seed-assets/photos/f61103982.jpg');
 
 test.describe('A2, A3, A4, A5: xác nhận, nhãn giá, lý do hủy, hạn nhận', () => {
   test('xác nhận chấp nhận chào giá nêu nhà vườn, số lượng, đơn giá, thành tiền; chào giá của vườn ghi "Giá bạn đã chào"', async ({
@@ -986,21 +975,15 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
     const email = `vuon-trong-${unique()}@test.example`;
     const admin = await browser.newPage();
     await login(admin, adminEmail, adminPassword);
-    const registered = await page.request.post('/api/artisans/register', {
-      headers: { 'X-vCraft-Request': '1' },
-      multipart: {
-        email,
-        password: 'Matkhau123',
-        ownerName: 'Chủ hộ thử nghiệm',
-        phone: '0912345678',
-        name: 'Vườn trống ' + unique(),
-        address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
-        mainCategoryId: await categoryId(page, 'hoa-cuc'),
-        files: { name: 'minh-chung.jpg', mimeType: 'image/jpeg', buffer: await proofImage() },
-      },
+    await applyFarm(page.request, {
+      email,
+      password: 'Matkhau123',
+      ownerName: 'Chủ hộ thử nghiệm',
+      phone: '0912345678',
+      name: 'Vườn trống ' + unique(),
+      address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
+      mainCategoryId: await categoryId(page, 'hoa-cuc'),
     });
-    expect(registered.status(), await registered.text()).toBe(201);
-    await login(page, email, 'Matkhau123');
     const me = await api<{ id: string; version: number }>(page, 'GET', '/api/artisans/me');
     await api(admin, 'POST', `/api/admin/artisans/${me.id}/approve`, { version: me.version });
     await admin.close();

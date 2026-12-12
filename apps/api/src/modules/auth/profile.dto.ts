@@ -15,8 +15,10 @@ export class ProfileDto {
   @Length(2, 120, { message: 'Họ tên từ 2 đến 120 ký tự.' })
   fullName!: string;
 
+  @EmptyToNull()
+  @IsOptional()
   @VnPhone()
-  phone!: string;
+  phone?: string | null;
 
   @EmptyToNull()
   @Trim()

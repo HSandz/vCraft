@@ -25,7 +25,7 @@ import {
 } from 'class-validator';
 import { Trim } from '../../common/dto.js';
 import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import { FulfillmentService } from '../orders/fulfillment.service.js';
@@ -91,13 +91,14 @@ export class ShipmentsController {
 
   @Get('orders/:id/shipments')
   @Header('Cache-Control', 'private, no-store')
-  @Roles('buyer', 'artisan', 'artisan_staff', 'shipper', ...COORDINATOR_ROLES)
+  @Roles('member', 'shipper', ...COORDINATOR_ROLES)
   order(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.shipments.list(user, id);
   }
 
   @Get('my/shipments')
-  @Roles('artisan', 'artisan_staff', 'shipper', ...COORDINATOR_ROLES)
+  @Roles('shipper', ...COORDINATOR_ROLES)
+  @FarmAccess()
   list(@CurrentUser() user: AuthUser) {
     return this.shipments.list(user);
   }
@@ -109,14 +110,15 @@ export class ShipmentsController {
   }
 
   @Post('allocations/:id/pack')
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @HttpCode(200)
   pack(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.shipments.pack(user, id);
   }
 
   @Post('allocations/:id/shipments')
-  @Roles('artisan', 'artisan_staff', ...COORDINATOR_ROLES)
+  @Roles(...COORDINATOR_ROLES)
+  @FarmAccess()
   @Idempotent(true)
   plan(
     @CurrentUser() user: AuthUser,
@@ -138,7 +140,8 @@ export class ShipmentsController {
   }
 
   @Post('shipments/:id/dispatch')
-  @Roles('artisan', 'artisan_staff', 'shipper')
+  @Roles('shipper')
+  @FarmAccess()
   @Idempotent(true)
   @HttpCode(200)
   dispatch(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
@@ -146,7 +149,8 @@ export class ShipmentsController {
   }
 
   @Post('shipments/:id/deliver')
-  @Roles('artisan', 'artisan_staff', 'shipper')
+  @Roles('shipper')
+  @FarmAccess()
   @Idempotent(true)
   @HttpCode(200)
   deliver(
@@ -158,7 +162,7 @@ export class ShipmentsController {
   }
 
   @Post('orders/:orderId/allocations/:allocationId/confirm')
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @HttpCode(200)
   confirm(
@@ -170,7 +174,7 @@ export class ShipmentsController {
   }
 
   @Post('orders/:id/cancel')
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @HttpCode(200)
   cancel(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {

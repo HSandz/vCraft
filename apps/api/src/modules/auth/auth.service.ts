@@ -3,9 +3,8 @@ import { BQL_ROLES, hasRole } from './admin-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
 import { HttpException, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Not } from 'typeorm';
-import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { FarmStaff } from '../artisans/farm-staff.entity.js';
+import { Not } from 'typeorm';
+import { loadFarmMembership } from '../artisans/farm-access.js';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { escapeLike } from '../../common/dto.js';
@@ -15,9 +14,9 @@ import { Account } from './account.entity.js';
 import type { AccountStatus, Role } from './account.entity.js';
 import { Session } from './session.entity.js';
 import { AccountEvents } from './account-events.js';
-import type { AuthUser } from './auth.types.js';
+import type { AuthUser, FarmMembership, FarmStatus } from './auth.types.js';
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from './password.js';
-import type { RegisterBuyerDto } from './auth.dto.js';
+import type { RegisterDto } from './auth.dto.js';
 
 const MAX_FAILED = 5;
 const WINDOW_MS = 15 * 60 * 1000;
@@ -29,12 +28,17 @@ export interface PublicUser {
   role: Role;
   status: AccountStatus;
   fullName: string;
-  phone: string;
+  phone: string | null;
   organization: string | null;
   statusReason: string | null;
+  farm: FarmMembership | null;
 }
 
-export function toPublicUser(account: Account | AuthUser): PublicUser {
+/** `farm` lấy từ AuthUser; với Account trần thì truyền vào (đã nạp bằng loadFarmMembership). */
+export function toPublicUser(
+  account: Account | AuthUser,
+  farm?: FarmMembership | null,
+): PublicUser {
   return {
     id: account.id,
     email: account.email,
@@ -45,6 +49,7 @@ export function toPublicUser(account: Account | AuthUser): PublicUser {
     phone: account.phone,
     organization: account.organization,
     statusReason: account.statusReason,
+    farm: farm !== undefined ? farm : 'farm' in account ? account.farm : null,
   };
 }
 
@@ -69,7 +74,12 @@ export class AuthService {
 
   async provision(
     user: AuthUser,
-    dto: RegisterBuyerDto & {
+    dto: {
+      email: string;
+      password: string;
+      fullName: string;
+      phone: string;
+      organization?: string | null;
       role: 'moderator' | 'coordinator' | 'finance_admin' | 'super_admin' | 'shipper';
     },
   ) {
@@ -95,7 +105,7 @@ export class AuthService {
     });
   }
 
-  /** Tạo tài khoản trong giao dịch của người gọi (dùng cả cho đăng ký nhà vườn). */
+  /** Tạo tài khoản trong giao dịch của người gọi . */
   async createAccount(
     manager: EntityManager,
     data: {
@@ -104,7 +114,7 @@ export class AuthService {
       role: Role;
       status: AccountStatus;
       fullName: string;
-      phone: string;
+      phone?: string | null;
       organization?: string | null;
       unverified?: boolean;
       privacyConsent?: boolean;
@@ -129,7 +139,7 @@ export class AuthService {
           role: data.role,
           status: data.status,
           fullName: data.fullName,
-          phone: data.phone,
+          phone: data.phone ?? null,
           organization: data.organization ?? null,
           emailVerifiedAt: data.unverified ? null : now,
           privacyConsentAt: now,
@@ -158,14 +168,15 @@ export class AuthService {
     return token;
   }
 
-  async registerBuyer(dto: RegisterBuyerDto): Promise<{ token: string; user: PublicUser }> {
+  async register(dto: RegisterDto): Promise<{ token: string; user: PublicUser }> {
     const { account, verificationToken, sessionToken } = await this.dataSource.transaction(
       async (manager) => {
         const account = await this.createAccount(manager, {
           ...dto,
-          role: 'buyer',
+          role: 'member',
           status: 'active',
           unverified: true,
+          privacyConsent: dto.privacyConsent,
         });
         const verificationToken = await this.verification.issue(manager, account.id);
         const sessionToken = await this.issueSession(manager, account.id, this.clock.now());
@@ -173,7 +184,7 @@ export class AuthService {
       },
     );
     this.verification.deliver(account, verificationToken);
-    return { token: sessionToken, user: toPublicUser(account) };
+    return { token: sessionToken, user: toPublicUser(account, null) };
   }
 
   async login(email: string, password: string): Promise<{ token: string; user: PublicUser }> {
@@ -194,21 +205,6 @@ export class AuthService {
       throw genericError();
     }
     return this.dataSource.transaction(async (manager) => {
-      if (account.role === 'artisan_staff') {
-        const staff = await manager.findOneBy(FarmStaff, {
-          accountId: account.id,
-          revokedAt: IsNull(),
-        });
-        const farm = staff && (await manager.findOneBy(ArtisanProfile, { id: staff.artisanId }));
-        const owner =
-          farm &&
-          (await manager.findOne(Account, {
-            where: { id: farm.accountId },
-            lock: { mode: 'pessimistic_write' },
-          }));
-        if (owner?.status !== 'active')
-          throw forbidden('Nhà vườn đang ngừng hoạt động.', 'ACCOUNT_SUSPENDED');
-      }
       const latest = await manager.findOne(Account, {
         where: { id: account.id },
         lock: { mode: 'pessimistic_write' },
@@ -227,7 +223,8 @@ export class AuthService {
         lockedUntil: null,
       });
       const token = await this.issueSession(manager, latest.id, now);
-      return { token, user: toPublicUser(latest) };
+      const farm = latest.role === 'member' ? await loadFarmMembership(manager, latest.id) : null;
+      return { token, user: toPublicUser(latest, farm) };
     });
   }
 
@@ -313,13 +310,8 @@ export class AuthService {
     return temporary;
   }
 
-  /** Tạm khóa khách mua hoặc nhà vườn Hoạt động; hủy mọi phiên ngay (NT-SEC-01-8). */
-  async suspend(
-    accountId: string,
-    actorId: string,
-    reason: string,
-    farmOnly = false,
-  ): Promise<PublicUser> {
+  /** Tạm khóa thành viên đang Hoạt động (nhà vườn sở hữu ẩn theo); hủy mọi phiên ngay (NT-SEC-01-8). */
+  async suspend(accountId: string, actorId: string, reason: string): Promise<PublicUser> {
     return this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Account);
       const account = await repo.findOne({
@@ -327,7 +319,6 @@ export class AuthService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!account || hasRole(account.role, BQL_ROLES)) throw notFound('Không tìm thấy tài khoản.');
-      if (farmOnly && account.role !== 'artisan') throw forbidden();
       if (account.status !== 'active') {
         throw conflict(
           'Chỉ tạm khóa được tài khoản đang Hoạt động.',
@@ -340,15 +331,13 @@ export class AuthService {
       account.statusReason = reason;
       await repo.save(account);
       await this.revokeSessions(manager, account.id);
-      if (account.role === 'artisan') {
-        await manager.query(
-          `DELETE FROM sessions s USING farm_staff fs, artisan_profiles p, accounts staff
-           WHERE p."accountId" = $1 AND p.id = fs."artisanId" AND fs."revokedAt" IS NULL
-             AND staff.id = fs."accountId" AND staff.role = 'artisan_staff' AND staff.status = 'active'
-             AND s."accountId" = staff.id`,
-          [account.id],
-        );
-      }
+      // Nhân viên của nhà vườn mình sở hữu mất phiên: nhà vườn ngừng hoạt động theo chủ.
+      await manager.query(
+        `DELETE FROM sessions s USING farm_staff fs, artisan_profiles p
+         WHERE p."accountId" = $1 AND p.id = fs."artisanId" AND fs."revokedAt" IS NULL
+           AND s."accountId" = fs."accountId"`,
+        [account.id],
+      );
       await this.history.record(manager, {
         entityType: 'account',
         entityId: account.id,
@@ -362,7 +351,7 @@ export class AuthService {
     });
   }
 
-  async unsuspend(accountId: string, actorId: string, farmOnly = false): Promise<PublicUser> {
+  async unsuspend(accountId: string, actorId: string): Promise<PublicUser> {
     return this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(Account);
       const account = await repo.findOne({
@@ -370,7 +359,6 @@ export class AuthService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!account || hasRole(account.role, BQL_ROLES)) throw notFound('Không tìm thấy tài khoản.');
-      if (farmOnly && account.role !== 'artisan') throw forbidden();
       if (account.status !== 'suspended') {
         throw conflict('Tài khoản không ở trạng thái tạm khóa.', 'CONFLICT', toPublicUser(account));
       }
@@ -414,11 +402,45 @@ export class AuthService {
       .skip((filter.page - 1) * filter.pageSize)
       .take(filter.pageSize)
       .getManyAndCount();
+    const farms = items.length
+      ? await this.accounts.manager.query<
+          {
+            accountId: string;
+            id: string;
+            slug: string;
+            name: string;
+            status: FarmStatus;
+            isOwner: boolean;
+          }[]
+        >(
+          `SELECT p."accountId" AS "accountId", p.id, p.slug, p.name, p.status, true AS "isOwner"
+             FROM artisan_profiles p WHERE p."accountId" = ANY($1::uuid[])
+           UNION ALL
+           SELECT fs."accountId", p.id, p.slug, p.name, p.status, false
+             FROM farm_staff fs JOIN artisan_profiles p ON p.id = fs."artisanId"
+            WHERE fs."accountId" = ANY($1::uuid[]) AND fs."revokedAt" IS NULL`,
+          [items.map((item) => item.id)],
+        )
+      : [];
     return {
-      items: items.map((item) => ({
-        ...toPublicUser(item),
-        createdAt: item.createdAt.toISOString(),
-      })),
+      items: items.map((item) => {
+        const farm = farms.find((f) => f.accountId === item.id);
+        return {
+          ...toPublicUser(
+            item,
+            farm
+              ? {
+                  id: farm.id,
+                  slug: farm.slug,
+                  name: farm.name,
+                  status: farm.status,
+                  isOwner: farm.isOwner,
+                }
+              : null,
+          ),
+          createdAt: item.createdAt.toISOString(),
+        };
+      }),
       total,
     };
   }

@@ -501,7 +501,7 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     expect(rawA).not.toContain('Vườn B');
     expect(rawA).not.toContain('"unitPrice":3300');
     expect(aOrder.body.totalValue).toBeUndefined();
-    const aList = await A.client.get('/api/orders?pageSize=100');
+    const aList = await A.client.get('/api/orders?as=farm&pageSize=100');
     const listed = aList.body.items.find((o) => o.id === accepted.body.id);
     expect(listed).toMatchObject({ quantity: 2000, partsTotal: 1, partsDelivered: 0 });
     expect(listed.totalValue).toBeUndefined();
@@ -1229,8 +1229,8 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     expect(order.status).toBe(200);
     await markHistoricalOrder(ctx, order.body.id);
     await warp(new Date(ctx.clock.now().getTime() + 3 * 86_400_000));
-    const aList = await A.client.get('/api/orders?late=1');
-    const bList = await B.client.get('/api/orders?late=1');
+    const aList = await A.client.get('/api/orders?as=farm&late=1');
+    const bList = await B.client.get('/api/orders?as=farm&late=1');
     expect(aList.body.items.some((o) => o.id === order.body.id && o.late)).toBe(true);
     expect(bList.body.items.some((o) => o.id === order.body.id)).toBe(false);
   });

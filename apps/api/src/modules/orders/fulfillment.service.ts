@@ -112,7 +112,7 @@ export class FulfillmentService {
     await this.locker.end(manager, request, 'cancelled', {
       reason,
       actorId: user?.id,
-      cancelledBy: user?.role === 'buyer' ? 'buyer' : user ? 'admin' : undefined,
+      cancelledBy: user?.role === 'member' ? 'buyer' : user ? 'admin' : undefined,
     });
     await this.history.record(manager, {
       entityType: 'order_expiry',

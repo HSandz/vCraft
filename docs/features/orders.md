@@ -8,6 +8,12 @@
 
 Khách nhờ BQL điều phối yêu cầu 5.000 cành có ba chào giá. BQL gọi API gợi ý rồi lưu phương án 2.000 + 2.500 + 500. Sửa phương án bắt buộc `version`; thiếu/cũ trả `409 PLAN_CHANGED`. Khách chỉ xem được phương án có `sentAt`, kể cả sau khi phương án bị thay thế: nháp chưa từng gửi luôn kín. Chấp nhận chạy dưới khóa yêu cầu, tạo đơn và các phần phân bổ cùng giao dịch. Nhà vườn bắt đầu/giao phần của mình; backend tổng hợp trạng thái. API danh sách và chi tiết không trả tổng giá trị đơn cho nhà vườn, số lượng, số phần và bộ lọc trễ hạn trong danh sách chỉ tính phần của họ.
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Điều phối: khi lập phương án cung ứng và gợi ý chuyển phân bổ, nhà vườn của chính khách mua bị loại khỏi ứng viên (`requesterFarmIds` trong [own-farm.ts](../../apps/api/src/modules/orders/own-farm.ts), dùng ở [supply-plan.service.ts](../../apps/api/src/modules/orders/supply-plan.service.ts) và [reallocations.service.ts](../../apps/api/src/modules/orders/reallocations.service.ts)); chuyển phần việc sang nhà vườn của khách mua bị 403 `OWN_FARM`. Tính trong SQL (không phụ thuộc yêu cầu HTTP) để tác vụ nền cũng áp dụng. Ngoài ra `GET /api/orders?as=farm` cho một thành viên có nhà vườn xem đơn theo góc nhìn nhà vườn (mặc định là góc nhìn người mua), vì cùng một tài khoản có thể là cả hai phía.
+
 ## Frontend
 
 [Danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) lấy dữ liệu từ `GET /api/orders` và `GET /api/orders/:id`. Mỗi phần hiện số lượng, ngày giao, trạng thái, lý do thiếu hoặc hủy, liên hệ và liên kết lô khi có. Khách xác nhận đã nhận từng phần qua API sau khi nhà vườn giao. Nút khóa khi gửi và dữ liệu được tải lại khi lưu hoặc gặp 409.

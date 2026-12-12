@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { chooseSuggestion } from './combobox';
 import { confirmAction } from './confirm';
 import { expect, type Page } from '@playwright/test';
+import { verifyBuyer } from './verification';
 
 const demoPassword = 'Demo12345';
 const adminEmail = 'quantri@vbloom.example';
@@ -162,19 +163,25 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
   const email = `vuonkiemduyet-${token}@demo.vbloom.example`;
   const photo = 'apps/api/seed-assets/photos/f61103982.jpg';
   try {
-    await owner.goto('/dang-ky/nha-vuon');
+    // Một tài khoản thành viên duy nhất: đăng ký tối thiểu, xác minh email, rồi mở nhà vườn.
+    await owner.goto('/dang-ky');
+    await owner.getByLabel('Họ và tên', { exact: true }).fill('Chủ hộ kiểm duyệt');
     await owner.getByLabel('Email', { exact: true }).fill(email);
     await owner.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword);
-    await owner.getByLabel('Họ tên chủ hộ', { exact: true }).fill('Chủ hộ kiểm duyệt');
+    await owner.getByRole('checkbox', { name: /Nghị định 13/ }).check();
+    await owner.getByRole('button', { name: 'Tạo tài khoản' }).click();
+    await expect(owner).toHaveURL('/khach-hang');
+    await verifyBuyer(owner.request, email);
+    await owner.goto('/mo-nha-vuon');
     await owner.getByLabel('Số điện thoại', { exact: true }).fill('0912345678');
     await owner.getByLabel('Tên nhà vườn', { exact: true }).fill(name);
     await owner.getByLabel('Địa chỉ vườn tại Tây Tựu').fill('Phường Tây Tựu, Hà Nội');
     await owner.getByLabel('Loại hoa chính').selectOption({ label: 'Hoa cúc' });
     await owner.getByLabel('Ảnh minh chứng', { exact: true }).setInputFiles(photo);
-    await owner.getByRole('checkbox', { name: /Nghị định 13/ }).check();
-    await owner.getByRole('button', { name: 'Gửi hồ sơ' }).click();
+    await owner.getByRole('button', { name: 'Gửi hồ sơ nhà vườn' }).click();
     await owner.getByRole('button', { name: 'Xác nhận', exact: true }).click();
-    await expect(owner.getByText(/Bạn có thể đăng nhập để theo dõi hồ sơ/)).toBeVisible();
+    await expect(owner).toHaveURL('/quan-ly/ho-so');
+    await expect(owner.getByRole('heading', { name: 'Đang chờ Ban quản lý duyệt' })).toBeVisible();
 
     await login(admin, adminEmail, adminPassword);
     await admin.goto('/quan-tri/duyet-nha-vuon');
@@ -187,7 +194,11 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     );
     await expect(admin.getByText(/Lý do xét duyệt/)).toContainText('Bổ sung số thửa');
 
+    // Đăng nhập lại: thành viên có nhà vườn bị từ chối vẫn về /khach-hang, hồ sơ nằm ở Kênh nhà vườn.
+    await owner.context().clearCookies();
     await login(owner, email);
+    await expect(owner).toHaveURL('/khach-hang');
+    await owner.goto('/quan-ly/ho-so');
     await expect(owner.getByRole('heading', { name: 'Hồ sơ bị từ chối' })).toBeVisible();
     await owner.getByLabel('Địa chỉ vườn', { exact: true }).fill('Thửa 6, phường Tây Tựu, Hà Nội');
     await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
@@ -222,7 +233,7 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     await owner.getByRole('link', { name: 'Mở hồ sơ công khai' }).click();
     await owner.getByRole('link', { name: 'Xem trên bản đồ' }).click();
     await expect(owner).toHaveURL(/ban-do\?vuon=/);
-    await expect(owner.getByRole('heading', { name: 'Bản đồ nhà vườn' })).toBeVisible();
+    await expect(owner.getByRole('heading', { name: 'Vườn hoa Tây Tựu', level: 1 })).toBeVisible();
     await expect(
       owner.getByRole('button', { name: name + ': Không đón khách tham quan' }),
     ).toBeVisible();
@@ -264,6 +275,8 @@ test('KB-07: BQL phát hành tin nội bộ và công khai, đúng đối tượ
     const internalPath = await publish(internal, 'internal');
     const publicPath = await publish(publicTitle, 'public');
     await login(grower, growerEmail);
+    // Chủ vườn là thành viên: vào Kênh nhà vườn để thấy tin nội bộ ghim.
+    await grower.goto('/quan-ly');
     await expect(grower.getByRole('link', { name: internal }).first()).toBeVisible();
     await grower.goto(internalPath);
     await expect(grower.getByRole('heading', { name: internal, exact: true })).toBeVisible();
@@ -344,7 +357,6 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await buyer.getByLabel('Email', { exact: true }).fill(email);
     await buyer.getByLabel('Mật khẩu', { exact: true }).fill(demoPassword);
     await buyer.getByLabel('Họ và tên', { exact: true }).fill(name);
-    await buyer.getByLabel('Số điện thoại', { exact: true }).fill('0912345678');
     await buyer.getByRole('checkbox', { name: /Nghị định 13/ }).check();
     await buyer.getByRole('button', { name: 'Tạo tài khoản' }).click();
     await expect(buyer).toHaveURL('/khach-hang');

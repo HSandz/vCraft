@@ -4,7 +4,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, invalid, notFound } from '../../common/http.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import { COORDINATOR_ROLES, FINANCE_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
@@ -53,7 +53,7 @@ export class RetailDisputeService {
         visibility: 'private',
         maxImages: 5,
         assertView: async (user, id) => {
-          if (!user || user.status !== 'active') throw notFound();
+          if (!user) throw notFound();
           const manager = this.database.manager;
           const claim = await this.claim(manager, id);
           await this.assertView(
@@ -111,8 +111,8 @@ export class RetailDisputeService {
 
   private async assertOwnerFarm(manager: EntityManager, user: AuthUser, order: RetailOrderRow) {
     if (
-      user.status !== 'active' ||
-      user.role !== 'artisan' ||
+      user.role !== 'member' ||
+      !user.farm ||
       (await resolveFarmProfile(manager, user)).profile.id !== order.artisanId
     )
       throw notFound();
@@ -139,8 +139,7 @@ export class RetailDisputeService {
   ) {
     const claim = await this.claim(manager, id, lock);
     if (type === claimOwner) {
-      if (user.status !== 'active' || user.id !== claim.buyerId || claim.status !== 'draft')
-        throw notFound();
+      if (user.id !== claim.buyerId || claim.status !== 'draft') throw notFound();
     } else {
       await this.assertOwnerFarm(manager, user, await this.order(manager, claim.retailOrderId));
       if (
@@ -192,15 +191,15 @@ export class RetailDisputeService {
 
   async list(user: AuthUser) {
     const manager = this.database.manager;
-    const buyer = user.role === 'buyer';
-    const farm =
-      user.role === 'artisan' ? (await resolveFarmProfile(manager, user)).profile.id : null;
-    const predicate = buyer
-      ? 'd."buyerId" = $1'
+    // Thành viên có thể vừa là người mua vừa là nhà vườn: gộp hai phía, phía nhà vườn không thấy bản nháp.
+    const member = user.role === 'member';
+    const farm = member && user.farm ? (await resolveFarmProfile(manager, user)).profile.id : null;
+    const predicate = !member
+      ? "d.status <> 'draft'"
       : farm
-        ? 'o."artisanId" = $1 AND d.status <> \'draft\''
-        : "d.status <> 'draft'";
-    const params = buyer ? [user.id] : farm ? [farm] : [];
+        ? '(d."buyerId" = $1 OR (o."artisanId" = $2 AND d.status <> \'draft\'))'
+        : 'd."buyerId" = $1';
+    const params = !member ? [] : farm ? [user.id, farm] : [user.id];
     const items = await manager.query(
       `SELECT d.id,d.status,d.description,o.code FROM disputes d JOIN retail_orders o ON o.id = d."retailOrderId"
         WHERE ${predicate} ORDER BY d."createdAt" DESC,d.id LIMIT 100`,
@@ -213,6 +212,7 @@ export class RetailDisputeService {
     const claimId = await this.tx(async (manager) => {
       const order = await this.order(manager, id, true);
       if (order.buyerId !== user.id) throw notFound();
+      assertNotOwnFarm(user, order.artisanId);
       this.assertWindow(order);
       const [existing] = await manager.query<{ id: string }[]>(
         `SELECT id FROM disputes WHERE "retailOrderId" = $1 AND status <> 'closed'`,

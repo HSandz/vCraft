@@ -30,7 +30,7 @@ const batchesRoute = '/quan-ly/lo';
 
 export function MyBatchesPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}} active>
       <BatchList />
     </Protected>
   );
@@ -38,7 +38,7 @@ export function MyBatchesPage() {
 export function MyBatchPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}} active>
       <BatchLoader key={id} id={id} />
     </Protected>
   );

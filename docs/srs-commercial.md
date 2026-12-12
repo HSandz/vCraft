@@ -109,10 +109,10 @@ vBloom operates as a **unified three-pillar commercial ecosystem** for Tây Tự
 | Actor / Role | Account Acquisition & Lifecycle | Operational Scope |
 | --- | --- | --- |
 | **Guest / Visitor** | Unauthenticated | Browse public storefronts, catalog, reviews, batch QR trace pages, map, public news, price board; maintain session cart before login. |
-| **Customer / Buyer** | Self-register + mandatory **email verification** before activation | Purchase retail/sample orders; book farm tours; submit/manage RFQs; self-split or accept bids; chat with farms; confirm delivery; open disputes; post verified reviews. |
+| **Customer / Buyer** (`member` account) | Self-register with email, password, full name and policy consent; one shared `member` role for every self-registered user; **email verification** is required before opening a farm and before payment-sensitive actions | Purchase retail/sample orders; book farm tours; submit/manage RFQs; self-split or accept bids; chat with farms; confirm delivery; open disputes; post verified reviews. |
 | **Verified Business Buyer** | `Customer / Buyer` + optional verified `BusinessProfile` | Adds company legal name, Tax ID (*Mã số thuế*), billing address, and receives corporate pro-forma & VAT e-invoices. |
-| **Farm Vendor (`Owner`)** | Self-register with KYC evidence & payout bank details → BQL approval (`pending → active`) | Full control of farm storefront, staff accounts, products, batches/capacity, tours, wholesale bids, allocations, shipments, disputes, messaging, and **wallet/payouts**. |
-| **Farm Staff (`Staff`)** | Invited/created by `Farm Vendor (Owner)` (`max 10` per farm) | Operational helper: manage products, upload batch milestones/QR labels, pack allocations, check in tour QR passes, reply to buyer chats. **Blocked** from editing bank details, withdrawing payouts, or changing legal KYC fields. |
+| **Farm Vendor (`Owner`)** | A `member` who opens a farm ("Mở nhà vườn", like opening a shop) with KYC evidence & payout bank details → BQL approval of the **farm** status (`pending → active`; `rejected`, `suspended`), separate from account status (`active`, `suspended`). Keeps every member permission; may not buy from, request quotes from, review, book tours at or message their own farm (QT-TK-11 in [SRS](srs.md)) | Full control of farm storefront, staff accounts, products, batches/capacity, tours, wholesale bids, allocations, shipments, disputes, messaging, and **wallet/payouts**. |
+| **Farm Staff (`Staff`)** | Existing `member` accounts added by email by `Farm Vendor (Owner)` (`max 10` per farm; one account belongs to at most one farm); keep member permissions | Operational helper: manage products, upload batch milestones/QR labels, pack allocations, check in tour QR passes, reply to buyer chats. **Blocked** from editing bank details, withdrawing payouts, or changing legal KYC fields. |
 | **Logistics / Shipper** | Created by `Coordinator` / `Super Admin` | View assigned cooperative cold-truck manifests, scan/update pickup & transit events, capture mandatory Proof of Delivery (photo + recipient OTP/signature). |
 | **BQL `Moderator`** | Provisioned by `Super Admin` | Approve/reject/suspend farm KYC and post-approval edits; verify certificates; revoke violating batches; moderate abusive reviews; manage public/internal news & price board. |
 | **BQL `Coordinator`** | Provisioned by `Super Admin` | Draft/send Supply Plans when requested; reassign/reallocate stalled allocations; assign cooperative cold-truck shipments; mediate 3-party disputes (non-financial resolution recommendations or bounded adjustments). |
@@ -366,12 +366,12 @@ stateDiagram-v2
   - `FR-AUTH-03` `[v2.0 Commercial — New]`: Buyers can submit an optional **Business Profile** (`companyName`, `taxCode` / MST 10 or 13 digits, `billingAddress`, `invoiceEmail`) for automated B2B VAT invoicing.
   - `FR-AUTH-04` `[v1.1 Core — Upgraded]`: Server-side `HttpOnly`, `SameSite=Lax`, `Secure` cookie sessions with `24h` idle TTL (cookie `maxAge` aligned to server idle/absolute TTL), CSRF custom header check on mutations, active session list view, and "Log out all other devices".
   - `FR-AUTH-05` `[v2.0 Commercial — New]`: Mandatory TOTP / email OTP 2FA for `Finance Admin` and `Super Admin`, and optional 2FA for `Farm Owner` (required before modifying payout bank details or approving withdrawals).
-  - `FR-AUTH-06` `[v1.1 Core — Upgraded]`: Distributed/DB-backed IP + account rate limiting across `login` (5/15m), `register` & `artisans/register` (5/hour/IP), `password-reset` (3/hour/email, 20/hour/IP), `rfq/send` (10/hour/buyer), and `media/upload`.
+  - `FR-AUTH-06` `[v1.1 Core — Upgraded]`: Distributed/DB-backed IP + account rate limiting across `login` (5/15m), `register` (5/hour/IP), `artisans/apply` (5/hour/account; authenticated since the unified-member model, plans/003), `password-reset` (3/hour/email, 20/hour/IP), `rfq/send` (10/hour/buyer), and `media/upload`.
   - `FR-AUTH-07` `[v2.0 Commercial — New]`: Farm Owner can invite, assign (`Farm Staff`), and immediately revoke staff sub-accounts (with instant session revocation).
 - **Acceptance Criteria (`AC-AUTH`):**
   - `AC-AUTH-01`: Unverified buyer attempting `POST /api/quotation-requests/:id/send` or `POST /api/cart/checkout` receives `403 EMAIL_NOT_VERIFIED`.
   - `AC-AUTH-02`: User edits `fullName`, `phone`, and adds a saved address on `/tai-khoan`; page reload and subsequent RFQ/checkout prefill reflect updated details.
-  - `AC-AUTH-03`: `6th` consecutive `POST /api/artisans/register` from the same IP within 1 hour returns `429 TOO_MANY_REQUESTS` before running `sharp` or `argon2id`.
+  - `AC-AUTH-03`: `6th` consecutive `POST /api/auth/register` from the same IP within 1 hour returns `429 TOO_MANY_REQUESTS` before running `argon2id`; `6th` `POST /api/artisans/apply` by the same account within 1 hour returns `429` before running `sharp`.
 
 ---
 
@@ -686,7 +686,7 @@ stateDiagram-v2
 
 | Route | Screen | Key Capabilities |
 | --- | --- | --- |
-| `/dang-nhap`, `/dang-ky`, `/dang-ky/nha-vuon` | Login & Registration | Buyer signup (with email verification flow), Farm KYC + bank registration, forgot/reset password. |
+| `/dang-nhap`, `/dang-ky`, `/mo-nha-vuon` | Login, Registration & Open a farm | Minimal member signup (with email verification flow); a signed-in, verified member opens a farm (KYC + bank) at `/mo-nha-vuon` (`/dang-ky/nha-vuon` redirects there); forgot/reset password. |
 | `/xac-minh-email` | Email Verification | Token verification landing & resend trigger. |
 | `/tai-khoan` | Account & Business Settings | **Editable** personal info, saved delivery addresses, B2B Tax ID (`BusinessProfile`), notification channel toggles, password & 2FA setup, active sessions, privacy export/delete. |
 | `/hop-thu`, `/hop-thu/:id` | In-App Inbox | Real-time buyer/farm/BQL conversations with embedded RFQ/order/product cards and private attachments. |

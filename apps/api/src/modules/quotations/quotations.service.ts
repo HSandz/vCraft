@@ -27,7 +27,7 @@ import { Account } from '../auth/account.entity.js';
 import { AccountEvents } from '../auth/account-events.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { activeFarmSql, resolveFarmProfile } from '../artisans/farm-access.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
@@ -83,10 +83,7 @@ export class QuotationsService {
         const request = await transactionRepository(this.requests).findOneBy({ id: ownerId });
         if (request && user?.status === 'active') {
           if (hasRole(user.role, COORDINATOR_ROLES) || request.buyerId === user.id) return;
-          if (
-            (user.role === 'artisan' || user.role === 'artisan_staff') &&
-            request.status !== 'draft'
-          ) {
+          if (user.role === 'member' && user.farm && request.status !== 'draft') {
             try {
               const { profile } = await resolveFarmProfile(
                 transactionRepository(this.profiles).manager,
@@ -118,6 +115,7 @@ export class QuotationsService {
       },
     });
     events.onSuspended((manager, account) => this.onAccountSuspended(manager, account));
+    events.onFarmSuspended((manager, profile) => this.expireFarmBids(manager, profile.id));
   }
 
   private assertCanEditImages(user: AuthUser, request: QuotationRequest | null): void {
@@ -131,47 +129,54 @@ export class QuotationsService {
   // ---------- phản ứng khi tài khoản bị tạm khóa (SRS 7.5, Ngoại lệ) ----------
 
   private async onAccountSuspended(manager: EntityManager, account: Account): Promise<void> {
-    if (account.role === 'buyer') {
-      const open = await manager.getRepository(QuotationRequest).find({
-        where: { buyerId: account.id, status: In(['draft', ...OPEN_STATUSES] as RequestStatus[]) },
-        order: { id: 'ASC' },
-      });
-      for (const { id } of open) {
-        const request = await manager
-          .getRepository(QuotationRequest)
-          .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
-        if (request && ['draft', 'sent', 'bidding'].includes(request.status)) {
-          await this.locker.end(manager, request, 'cancelled', {
-            reason: 'Tài khoản khách mua bị tạm khóa',
-            cancelledBy: 'admin',
-          });
-        }
+    if (account.role !== 'member') return;
+    const open = await manager.getRepository(QuotationRequest).find({
+      where: { buyerId: account.id, status: In(['draft', ...OPEN_STATUSES] as RequestStatus[]) },
+      order: { id: 'ASC' },
+    });
+    for (const { id } of open) {
+      const request = await manager
+        .getRepository(QuotationRequest)
+        .findOne({ where: { id }, lock: { mode: 'pessimistic_write' } });
+      if (request && ['draft', 'sent', 'bidding'].includes(request.status)) {
+        await this.locker.end(manager, request, 'cancelled', {
+          reason: 'Tài khoản khách mua bị tạm khóa',
+          cancelledBy: 'admin',
+        });
       }
-    } else if (account.role === 'artisan') {
-      const profile = await manager
-        .getRepository(ArtisanProfile)
-        .findOneBy({ accountId: account.id });
-      if (!profile) return;
-      const affected = await manager.getRepository(Bid).find({
-        where: { artisanId: profile.id, status: 'submitted' },
-        order: { requestId: 'ASC' },
-      });
-      for (const bid of affected) {
-        const request = await manager
-          .getRepository(QuotationRequest)
-          .findOne({ where: { id: bid.requestId }, lock: { mode: 'pessimistic_write' } });
-        if (!request || !OPEN_STATUSES.includes(request.status)) continue;
-        bid.status = 'expired';
-        bid.version += 1;
-        await manager.getRepository(Bid).save(bid);
-        await this.locker.settle(manager, request);
-      }
+    }
+    const profile = await manager
+      .getRepository(ArtisanProfile)
+      .findOneBy({ accountId: account.id });
+    if (profile) await this.expireFarmBids(manager, profile.id);
+  }
+
+  /** Cho hết hiệu lực mọi chào giá đang nộp của nhà vườn (tạm khóa tài khoản chủ hoặc nhà vườn). */
+  private async expireFarmBids(manager: EntityManager, artisanId: string): Promise<void> {
+    const affected = await manager.getRepository(Bid).find({
+      where: { artisanId, status: 'submitted' },
+      order: { requestId: 'ASC' },
+    });
+    for (const bid of affected) {
+      const request = await manager
+        .getRepository(QuotationRequest)
+        .findOne({ where: { id: bid.requestId }, lock: { mode: 'pessimistic_write' } });
+      if (!request || !OPEN_STATUSES.includes(request.status)) continue;
+      bid.status = 'expired';
+      bid.version += 1;
+      await manager.getRepository(Bid).save(bid);
+      await this.locker.settle(manager, request);
     }
   }
 
   // ---------- nhà vườn phù hợp (QT-BG-02) ----------
 
-  private async suitableArtisanIds(manager: EntityManager, categoryId: string): Promise<string[]> {
+  /** QT-BG-02 + QT-TK-11: nhà vườn công khai, không phải nhà vườn của chính người yêu cầu (chủ hoặc nhân viên). */
+  private async suitableArtisanIds(
+    manager: EntityManager,
+    categoryId: string,
+    buyerId: string,
+  ): Promise<string[]> {
     const rows = await manager
       .getRepository(Product)
       .createQueryBuilder('p')
@@ -180,14 +185,21 @@ export class QuotationsService {
       .select('DISTINCT p.artisanId', 'artisanId')
       .where("p.status = 'visible'")
       .andWhere('p.categoryId = :categoryId', { categoryId })
-      .andWhere("ac.status = 'active'")
+      .andWhere(activeFarmSql('ap', 'ac'))
       .andWhere('ap.publicReady = :ready', { ready: true })
+      .andWhere('ap.accountId <> :buyerId', { buyerId })
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM farm_staff fs WHERE fs."artisanId" = ap.id
+           AND fs."accountId" = :buyerId AND fs."revokedAt" IS NULL)`,
+      )
       .getRawMany<{ artisanId: string }>();
     return rows.map((r) => r.artisanId);
   }
 
-  async suitableCount(categoryId: string): Promise<{ count: number }> {
-    return { count: (await this.suitableArtisanIds(this.dataSource.manager, categoryId)).length };
+  async suitableCount(user: AuthUser, categoryId: string): Promise<{ count: number }> {
+    return {
+      count: (await this.suitableArtisanIds(this.dataSource.manager, categoryId, user.id)).length,
+    };
   }
 
   // ---------- khách mua: nháp, gửi, hủy ----------
@@ -294,6 +306,12 @@ export class QuotationsService {
     for (const [position, slug] of unique.entries()) {
       const profile = await manager.findOneBy(ArtisanProfile, { slug });
       if (!profile) throw invalid({ targetArtisanSlugs: ['Không tìm thấy nhà vườn được chọn.'] });
+      if (await this.isRequesterFarm(manager, request.buyerId, profile.id)) {
+        throw forbidden(
+          'Bạn không thể gửi yêu cầu chỉ định cho nhà vườn của chính mình.',
+          'OWN_FARM',
+        );
+      }
       await manager.query(
         'INSERT INTO rfq_target_farms ("requestId","artisanId",position) VALUES ($1,$2,$3)',
         [request.id, profile.id, position],
@@ -301,11 +319,28 @@ export class QuotationsService {
     }
   }
 
+  /** Nhà vườn thuộc người yêu cầu: do họ sở hữu hoặc họ là nhân viên chưa thu hồi. */
+  private async isRequesterFarm(
+    manager: EntityManager,
+    buyerId: string,
+    artisanId: string,
+  ): Promise<boolean> {
+    const rows = await manager.query<unknown[]>(
+      `SELECT 1 FROM artisan_profiles p WHERE p.id = $2 AND (p."accountId" = $1 OR EXISTS (
+         SELECT 1 FROM farm_staff fs WHERE fs."artisanId" = p.id AND fs."accountId" = $1
+            AND fs."revokedAt" IS NULL))`,
+      [buyerId, artisanId],
+    );
+    return rows.length > 0;
+  }
+
   private targets(manager: EntityManager, id: string) {
     return manager.query<
       { id: string; name: string; slug: string; publicReady: boolean; status: string }[]
     >(
-      `SELECT f.id,f.slug,f.name,f."publicReady",a.status FROM rfq_target_farms t
+      `SELECT f.id,f.slug,f.name,f."publicReady",
+              CASE WHEN ${activeFarmSql('f', 'a')} THEN 'active' ELSE 'inactive' END AS status
+         FROM rfq_target_farms t
        JOIN artisan_profiles f ON f.id = t."artisanId" JOIN accounts a ON a.id = f."accountId"
        WHERE t."requestId" = $1 ORDER BY t.position`,
       [id],
@@ -431,7 +466,7 @@ export class QuotationsService {
             (
               await Promise.all(
                 [...new Set([request.categoryId, ...lines.map((line) => line.categoryId)])].map(
-                  (id) => this.suitableArtisanIds(manager, id),
+                  (id) => this.suitableArtisanIds(manager, id, request.buyerId),
                 ),
               )
             ).flat(),
@@ -451,7 +486,13 @@ export class QuotationsService {
           const account = target
             ? await manager.findOneBy(Account, { id: target.accountId })
             : null;
-          if (target && account) targets.push({ ...target, status: account.status });
+          if (target && account) {
+            targets.push({
+              ...target,
+              status:
+                target.status === 'active' && account.status === 'active' ? 'active' : 'inactive',
+            });
+          }
         }
         if (
           !targets.length ||
@@ -460,6 +501,14 @@ export class QuotationsService {
           throw invalid({
             targetArtisanSlug: ['Một nhà vườn hiện không nhận yêu cầu. Hãy chọn lại.'],
           });
+        for (const target of targets) {
+          if (await this.isRequesterFarm(manager, request.buyerId, target.id)) {
+            throw forbidden(
+              'Bạn không thể gửi yêu cầu chỉ định cho nhà vườn của chính mình.',
+              'OWN_FARM',
+            );
+          }
+        }
         recipients = targets.map((target) => target.id);
       }
       await manager
@@ -831,6 +880,9 @@ export class QuotationsService {
   async submitBid(user: AuthUser, requestId: string, dto: BidDto) {
     const profile = await this.artisanProfile(user);
     await this.locker.run(requestId, async (manager, request) => {
+      if (request.buyerId === user.id) {
+        throw forbidden('Bạn không thể chào giá yêu cầu của chính mình.', 'OWN_FARM');
+      }
       const invitation = await manager
         .getRepository(Invitation)
         .findOneBy({ requestId, artisanId: profile.id });

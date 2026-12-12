@@ -36,7 +36,7 @@ const waiting = (payout: { status: string }) =>
 
 export function FinancePage() {
   return (
-    <Protected roles={[...FINANCE_ROLES]} active>
+    <Protected roles={[...FINANCE_ROLES]}>
       <Finance />
     </Protected>
   );

@@ -178,6 +178,23 @@
     display: none;
   }
 }
+.switchLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.switchLink:hover {
+  text-decoration: underline;
+}
+@media (max-width: 1100px) {
+  .switchLink {
+    display: none;
+  }
+}
 .session {
   font-size: var(--text-sm);
   min-width: 0;

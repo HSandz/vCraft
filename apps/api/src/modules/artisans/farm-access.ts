@@ -1,10 +1,7 @@
-import { IsNull } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { forbidden } from '../../common/http.js';
-import { Account } from '../auth/account.entity.js';
-import type { AuthUser } from '../auth/auth.types.js';
+import type { AuthUser, FarmMembership, FarmStatus } from '../auth/auth.types.js';
 import { ArtisanProfile } from './artisan-profile.entity.js';
-import { FarmStaff } from './farm-staff.entity.js';
 
 export interface ResolvedFarmAccess {
   profile: ArtisanProfile;
@@ -12,28 +9,62 @@ export interface ResolvedFarmAccess {
 }
 
 /**
- * Xác định hồ sơ nhà vườn mà người gọi thuộc về (Chủ hộ hoặc Nhân viên vườn đang hoạt động).
- * Nếu là nhân viên vườn, kiểm tra cả bản ghi nhân viên chưa bị thu hồi và tài khoản chủ hộ còn Hoạt động.
+ * Nhà vườn của tài khoản: nhà vườn mình sở hữu, hoặc nhà vườn có bản ghi nhân viên chưa thu hồi
+ * mà tài khoản chủ còn `active` (chủ không `active` thì nhân viên không có nhà vườn).
+ */
+export async function loadFarmMembership(
+  manager: EntityManager,
+  accountId: string,
+): Promise<FarmMembership | null> {
+  const rows = await manager.query<
+    { id: string; slug: string; name: string; status: FarmStatus; isOwner: boolean }[]
+  >(
+    `SELECT p.id, p.slug, p.name, p.status, true AS "isOwner"
+       FROM artisan_profiles p WHERE p."accountId" = $1
+     UNION ALL
+     SELECT p.id, p.slug, p.name, p.status, false AS "isOwner"
+       FROM farm_staff fs
+       JOIN artisan_profiles p ON p.id = fs."artisanId"
+       JOIN accounts o ON o.id = p."accountId"
+      WHERE fs."accountId" = $1 AND fs."revokedAt" IS NULL AND o.status = 'active'
+     ORDER BY "isOwner" DESC LIMIT 1`,
+    [accountId],
+  );
+  return rows[0] ?? null;
+}
+
+/**
+ * Hồ sơ nhà vườn mà người gọi thuộc về (chủ hoặc nhân viên), dựa trên `user.farm` do guard nạp.
+ * Mọi thao tác phía nhà vườn cần nhà vườn `active`. Endpoint dùng chung cho cả phía mua và phía
+ * nhà vườn (`@Roles('member')`) không qua `@FarmAccess`, nên kiểm tra lại ở đây; hồ sơ đăng ký của
+ * nhà vườn chưa hoạt động dùng `ArtisansService`, không đi qua hàm này.
  */
 export async function resolveFarmProfile(
   manager: EntityManager,
   user: AuthUser,
 ): Promise<ResolvedFarmAccess> {
-  if (user.role === 'artisan') {
-    const profile = await manager.getRepository(ArtisanProfile).findOneBy({ accountId: user.id });
-    if (!profile) throw forbidden();
-    return { profile, isOwner: true };
-  }
-  if (user.role === 'artisan_staff') {
-    const staff = await manager
-      .getRepository(FarmStaff)
-      .findOneBy({ accountId: user.id, revokedAt: IsNull() });
-    if (!staff) throw forbidden();
-    const profile = await manager.getRepository(ArtisanProfile).findOneBy({ id: staff.artisanId });
-    if (!profile) throw forbidden();
-    const owner = await manager.getRepository(Account).findOneBy({ id: profile.accountId });
-    if (!owner || owner.status !== 'active') throw forbidden();
-    return { profile, isOwner: false };
-  }
-  throw forbidden();
+  if (user.role !== 'member') throw forbidden();
+  if (!user.farm) throw forbidden('Bạn chưa có nhà vườn. Hãy mở nhà vườn trước.', 'FARM_REQUIRED');
+  if (user.farm.status !== 'active')
+    throw forbidden('Nhà vườn chưa hoạt động nên chưa dùng được chức năng này.', 'FARM_NOT_ACTIVE');
+  const profile = await manager.getRepository(ArtisanProfile).findOneBy({ id: user.farm.id });
+  if (!profile) throw forbidden();
+  return { profile, isOwner: user.farm.isOwner };
+}
+
+/** SQL điều kiện nhà vườn đang công khai: nhà vườn `active` và tài khoản chủ `active`. */
+export const activeFarmSql = (farmAlias: string, ownerAlias: string): string =>
+  `${farmAlias}.status = 'active' AND ${ownerAlias}.status = 'active'`;
+
+/** Người dùng là chủ hoặc nhân viên của nhà vườn `artisanId`. */
+export const isOwnFarm = (user: Pick<AuthUser, 'farm'> | undefined | null, artisanId: string) =>
+  !!user?.farm && user.farm.id === artisanId;
+
+/** Chặn tự giao dịch với nhà vườn của mình (plans/003). */
+export function assertNotOwnFarm(
+  user: Pick<AuthUser, 'farm'> | undefined | null,
+  artisanId: string,
+  message = 'Bạn không thể thực hiện thao tác này với nhà vườn của chính mình.',
+): void {
+  if (isOwnFarm(user, artisanId)) throw forbidden(message, 'OWN_FARM');
 }

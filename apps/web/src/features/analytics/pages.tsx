@@ -304,7 +304,7 @@ function RevenueBars({
 
 export function FarmAnalyticsPage() {
   return (
-    <Protected roles={['artisan']}>
+    <Protected farm={{ owner: true }}>
       <Workspace title="Thống kê nhà vườn">
         <FarmAnalyticsContent />
       </Workspace>

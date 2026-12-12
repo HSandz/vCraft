@@ -11,7 +11,7 @@ import {
 } from 'class-validator';
 import { Trim } from '../../common/dto.js';
 import { COORDINATOR_ROLES, FINANCE_ROLES } from '../auth/admin-roles.js';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import { VND_PATTERN } from '../payments/payments.controller.js';
@@ -75,19 +75,19 @@ export class DisputesController {
   constructor(private readonly disputes: DisputesService) {}
 
   @Get('disputes')
-  @Roles('buyer', 'artisan', ...COORDINATOR_ROLES, ...FINANCE_ROLES)
+  @Roles('member', ...COORDINATOR_ROLES, ...FINANCE_ROLES)
   list(@CurrentUser() user: AuthUser) {
     return this.disputes.list(user);
   }
 
   @Get('disputes/:id')
-  @Roles('buyer', 'artisan', ...COORDINATOR_ROLES, ...FINANCE_ROLES)
+  @Roles('member', ...COORDINATOR_ROLES, ...FINANCE_ROLES)
   detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.disputes.detail(user, id);
   }
 
   @Post('orders/:orderId/allocations/:allocationId/disputes')
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   draft(
     @CurrentUser() user: AuthUser,
@@ -99,7 +99,7 @@ export class DisputesController {
   }
 
   @Post('disputes/:id/submit')
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @HttpCode(200)
   submit(
@@ -111,7 +111,7 @@ export class DisputesController {
   }
 
   @Post('disputes/:id/respond')
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Idempotent(true)
   @HttpCode(200)
   respond(

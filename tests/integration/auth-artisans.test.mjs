@@ -9,6 +9,7 @@ import {
   makeArtisan,
   makeBuyer,
   uniq,
+  verifyEmailDirectly,
 } from './helpers.mjs';
 import { Account } from '../../apps/api/dist/modules/auth/account.entity.js';
 
@@ -21,11 +22,17 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   const registerArtisan = async (overrides = {}, files) => {
     const email = `${uniq('hm')}@test.example`;
     const client = new Client(ctx.url);
-    const result = await client.request('POST', '/api/artisans/register', {
+    const registered = await client.post('/api/auth/register', {
+      email,
+      password: PASSWORD,
+      fullName: 'Hộ mới',
+      privacyConsent: true,
+    });
+    expect(registered.status).toBe(201);
+    await verifyEmailDirectly(ctx, email);
+    const result = await client.request('POST', '/api/artisans/apply', {
       form: formWith(
         {
-          email,
-          password: PASSWORD,
           ownerName: 'Hộ mới',
           phone: '+84 912 345 678',
           name: `Vườn mới ${uniq()}`,
@@ -51,11 +58,17 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   it('NT-SEC-01-1/2: đăng ký rồi đăng nhập; email trùng khác kiểu chữ bị từ chối; mật khẩu chỉ lưu dạng băm', async () => {
     const email = `${uniq('mua')}@test.example`;
     const client = new Client(ctx.url);
-    const body = { email, password: PASSWORD, fullName: 'Khách A', phone: '0912 345 678' };
+    const body = {
+      email,
+      password: PASSWORD,
+      fullName: 'Khách A',
+      phone: '0912 345 678',
+      privacyConsent: true,
+    };
     const created = await client.post('/api/auth/register', body);
     expect(created.status).toBe(201);
     expect(created.body.user).toMatchObject({
-      role: 'buyer',
+      role: 'member',
       status: 'active',
       phone: '0912345678',
     });
@@ -139,7 +152,7 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   it('NT-SEC-01-5: khách mua và nhà vườn không gọi được thao tác của BQL', async () => {
     const buyer = await makeBuyer(ctx);
     const pending = await registerArtisan();
-    await pending.client.login(pending.email);
+    expect(pending.result.status).toBe(201);
     for (const who of [buyer.client, pending.client]) {
       for (const [method, path] of [
         ['POST', '/api/admin/artisans/00000000-0000-4000-8000-000000000000/approve'],
@@ -197,8 +210,7 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   });
 
   it('NT-SEC-01-10, NT-ADM-01-1/2: nhà vườn Chờ duyệt chỉ sửa được phần đăng ký; duyệt xong dùng ngay không cần đăng nhập lại', async () => {
-    const { client, email } = await registerArtisan();
-    await client.login(email);
+    const { client } = await registerArtisan();
     const me = (await client.get('/api/artisans/me')).body;
     expect(me.accountStatus).toBe('pending');
 
@@ -220,8 +232,10 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
       client.post('/api/my/batches', {}),
       client.get('/api/my/invitations'),
       client.put('/api/my/invitations/00000000-0000-4000-8000-000000000000/bid', {}),
-      client.get('/api/orders'),
+      client.get('/api/orders?as=farm'),
     ];
+    // Chức năng thành viên vẫn dùng được khi hồ sơ nhà vườn đang chờ duyệt.
+    expect((await client.get('/api/orders')).status).toBe(200);
     for (const result of await Promise.all(denied)) expect(result.status).toBe(403);
 
     const updated = await client.put('/api/artisans/me/registration', {
@@ -265,8 +279,7 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   });
 
   it('NT-ADM-01-3: từ chối cần lý do; hộ thấy lý do, sửa và nộp lại, hồ sơ về danh sách chờ', async () => {
-    const { client, email } = await registerArtisan();
-    await client.login(email);
+    const { client } = await registerArtisan();
     const me = (await client.get('/api/artisans/me')).body;
     const noReason = await admin.post(`/api/admin/artisans/${me.id}/reject`, {
       version: me.version,
@@ -296,8 +309,7 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   });
 
   it('NT-ADM-01-5, QT-HS-04: hai quyết định song song chỉ một thắng; quyết định trên bản cũ bị từ chối', async () => {
-    const { client, email } = await registerArtisan();
-    await client.login(email);
+    const { client } = await registerArtisan();
     const me = (await client.get('/api/artisans/me')).body;
     const second = await adminClient(ctx);
     const results = await Promise.all([
@@ -317,7 +329,6 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     expect(winner.accountStatus).toBe(final);
 
     const another = await registerArtisan();
-    await another.client.login(another.email);
     const seen = (await another.client.get('/api/artisans/me')).body;
     await another.client.put('/api/artisans/me/registration', {
       ownerName: 'Đã sửa trong lúc BQL xem',
@@ -335,8 +346,7 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
   });
 
   it('NT-ART-01-5: minh chứng riêng tư chỉ BQL và chính hộ đọc được', async () => {
-    const { client, email } = await registerArtisan();
-    await client.login(email);
+    const { client } = await registerArtisan();
     const me = (await client.get('/api/artisans/me')).body;
     const url = me.evidence[0].large;
     expect((await new Client(ctx.url).get(url)).status).toBe(404);
@@ -359,19 +369,19 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     ).toBe(true);
   });
 
-  it('QT-ANH-02: tệp không phải ảnh đổi đuôi .jpg bị từ chối khi đăng ký và không tạo tài khoản', async () => {
-    const email = `${uniq('gia')}@test.example`;
+  it('QT-ANH-02: tệp không phải ảnh đổi đuôi .jpg bị từ chối khi nộp hồ sơ và không tạo nhà vườn', async () => {
     const fake = {
       buffer: Buffer.from('đây không phải ảnh, chỉ là chữ'),
       name: 'anh-gia.jpg',
       type: 'image/jpeg',
     };
-    const { result } = await registerArtisan({ email }, [fake]);
+    const { client, result } = await registerArtisan({}, [fake]);
     expect(result.status).toBe(422);
     expect(JSON.stringify(result.body)).toContain('anh-gia.jpg');
-    const login = await new Client(ctx.url).post('/api/auth/login', { email, password: PASSWORD });
-    expect(login.status).toBe(401);
-    expect(await ctx.database.getRepository(Account).existsBy({ email })).toBe(false);
+    // Tài khoản thành viên vẫn còn, nhưng chưa có nhà vườn nào được tạo.
+    const me = (await client.get('/api/auth/me')).body.user;
+    expect(me.farm).toBeNull();
+    expect((await client.get('/api/artisans/me')).status).toBe(403);
     const none = await registerArtisan({}, []);
     expect(none.result.status).toBe(422);
     expect(none.result.body.fields.files).toBeDefined();

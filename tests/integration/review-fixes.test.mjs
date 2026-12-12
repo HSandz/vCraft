@@ -8,6 +8,7 @@ import {
   jpeg,
   makeArtisan,
   makeBuyer,
+  verifyEmailDirectly,
   uniq,
 } from './helpers.mjs';
 
@@ -102,11 +103,21 @@ describe('Bảo mật phiên, tìm kiếm LIKE, khóa minh chứng và dữ li�
   it('thêm hoặc xóa ảnh minh chứng giữ khóa hồ sơ và tăng version tránh duyệt nhầm trạng thái cũ', async () => {
     const email = `${uniq('ev')}@test.example`;
     const categories = (await new Client(ctx.url).get('/api/categories')).body;
-    const reg = await new Client(ctx.url).request('POST', '/api/artisans/register', {
-      form: formWith(
-        {
+    const grower = new Client(ctx.url);
+    expect(
+      (
+        await grower.post('/api/auth/register', {
           email,
           password: PASSWORD,
+          fullName: 'Chủ hộ kiểm tra khóa',
+          privacyConsent: true,
+        })
+      ).status,
+    ).toBe(201);
+    await verifyEmailDirectly(ctx, email);
+    const reg = await grower.request('POST', '/api/artisans/apply', {
+      form: formWith(
+        {
           ownerName: 'Chủ hộ kiểm tra khóa',
           phone: '0912345678',
           name: `Vườn minh chứng ${uniq('mc')}`,
@@ -118,8 +129,6 @@ describe('Bảo mật phiên, tìm kiếm LIKE, khóa minh chứng và dữ li�
     });
     expect(reg.status).toBe(201);
 
-    const grower = new Client(ctx.url);
-    await grower.login(email);
     const me1 = (await grower.get('/api/artisans/me')).body;
 
     const added = await grower.request('POST', '/api/media', {

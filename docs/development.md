@@ -49,10 +49,13 @@ Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với 
 
 | Vai trò                                    | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Khách mua                                  | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi`                                                                             |
-| Nhà vườn Hoạt động                         | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
-| Nhà vườn Hoạt động bổ sung                 | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong`                                                     |
-| Nhà vườn Chờ duyệt / Bị từ chối / Tạm khóa | `vuonhoamoi`, `hoavuonpho`, `vuonhongxua`                                                                                             |
+| Thành viên chỉ mua hàng (không nhà vườn)   | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi`                                                                             |
+| Thành viên có nhà vườn `active` (chủ)      | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
+| Chủ nhà vườn `active` bổ sung              | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong`                                                     |
+| Chủ nhà vườn `pending` / `rejected` / `suspended` | `vuonhoamoi` (Chờ duyệt), `hoavuonpho` (Bị từ chối, có lý do), `vuonhongxua` (nhà vườn Tạm ngưng qua `suspendFarm`; **tài khoản chủ vẫn `active`**, đăng nhập và mua hàng được) |
+| Tài khoản nội bộ (không mua hàng)          | `quantri@vbloom.example` (quản trị), cùng `moderator`, `coordinator`, `finance-admin`, `super-admin`, `shipper` (đuôi `@demo.vbloom.example`, do seed thương mại giai đoạn 2 tạo) |
+
+**Mô hình tài khoản thành viên (plans/003):** mọi tài khoản mua hàng, chủ vườn đều là `role = 'member'`; "nhà vườn" là hồ sơ gắn với tài khoản và có trạng thái riêng (`artisan_profiles.status`). Seed không tạo `farm_staff`, nên muốn thử nhân viên hãy đăng nhập chủ vườn và thêm một thành viên demo bằng email ở `/quan-ly/ho-so`. Tài khoản BQL/người giao hàng chỉ dùng được khu nội bộ, không đặt hàng. Các bảng tên cũ như "khách mua" trong tài liệu lịch sử nghĩa là thành viên không có nhà vườn.
 
 Nạp mới gồm **344 sản phẩm**, đủ 11 phân loại và bốn dạng (cắt cành, chậu, cây giống, bó hoa); 14 nhà vườn hoạt động và ba hồ sơ chờ duyệt/từ chối/tạm khóa; năm khách mua; **27 tin** gồm 26 tin đã đăng ở hai phạm vi và một nháp. Ngày tạo sản phẩm demo được rải giữa các hộ để danh sách hoa mới không dồn vào hộ nạp cuối; đây là mốc giả lập, không phải lịch kinh doanh thật. Bộ mở rộng thêm 12 yêu cầu qua đủ sáu trạng thái; các yêu cầu, phương án nhiều hộ, đơn trễ hạn/giao thiếu cũ được giữ. Trạng thái báo giá/đơn được tạo bằng lệnh service thật, không chèn trạng thái đích.
 
@@ -130,6 +133,8 @@ node scripts/measure-web-vitals.mjs --url http://127.0.0.1:3110 --runs 5 --json 
 [measure-web-vitals.mjs](../scripts/measure-web-vitals.mjs) đo `/`, `/ban-do`, `/hoa` và một trang lô trên máy chủ production đã bật sẵn (script không build, không seed): điện thoại 390 px với 4G chậm và CPU chậm 4 lần, máy tính 1.440 px; mỗi trang lấy trung vị, bộ nhớ đệm trống, ô bản đồ thay bằng ảnh cố định. “Tương tác” là thời lượng dài nhất của vài thao tác mẫu, chỉ để so sánh tương đối, không phải INP thực địa. So trước/sau thì đo hai bản trên cùng một CSDL vừa seed.
 
 ### Migration và build
+
+Migration [1795906400000-unified-accounts.ts](../apps/api/src/database/migrations/1795906400000-unified-accounts.ts) (plans/003) **đổi dữ liệu có sẵn**: gộp `buyer`/`artisan`/`artisan_staff` thành `member`, chép trạng thái duyệt từ tài khoản chủ sang `artisan_profiles.status`, đổi tài khoản `pending`/`rejected` thành `active`, cho phép `accounts.phone` rỗng; có `down()` khôi phục gần đúng. Chạy `npm run db:migrate` **trước** khi chạy mã mới trên CSDL đã có dữ liệu (mã mới không đọc được vai trò cũ), sao lưu trước khi áp trên môi trường dùng chung, và không chạy mã cũ trên schema đã migrate. Trên CSDL demo, seed tạo mới cho đúng mô hình: dùng `npm run db:seed -- --demo --force`.
 
 ```bash
 npm run db:migrate
@@ -215,7 +220,7 @@ Dependency phát triển có override hẹp `@typescript-eslint/typescript-estre
 
 - `npm run check`: qua lint, định dạng, TypeScript, **29 unit / 9 file**, **53 ca tích hợp / 6 file** và build.
 - `npm run test:e2e`: **30 ca qua**, Chromium desktop 1.280 px, tablet 768 px và mobile 360 px. Bộ [environment.spec.ts](../tests/e2e/environment.spec.ts) đã thay smoke khung bằng KB-01, đổi/đọc lô KB-02, lọc/trang/nút lùi không tải lại tài liệu, danh sách chỉ thumb, tải/rỗng/lỗi/thử lại, ba lỗi truy xuất, quay lại URL sau đăng nhập, 403, đăng xuất, validation/422 giữ dữ liệu và upload hai ảnh minh chứng có xác nhận/tiến trình. Đăng ký dùng email demo đã tồn tại để kiểm lỗi thật mà không thêm tài khoản thử vào CSDL phát triển.
-- [public-review.spec.ts](../tests/e2e/public-review.spec.ts) chụp **42 ảnh = 14 màn hình × 3 kích thước**, kiểm font tiếng Việt, tràn ngang, lỗi runtime và CSP trên bản API production. Ảnh nằm trong `test-results/public-review-…/`, đính kèm test; tự sinh lại khi chạy suite, không commit ảnh sinh tự động.
+- [public-review.spec.ts](../tests/e2e/public-review.spec.ts) chụp **39 ảnh = 13 màn hình × 3 kích thước (bỏ `/dang-ky/nha-vuon`, nay chỉ chuyển hướng)**, kiểm font tiếng Việt, tràn ngang, lỗi runtime và CSP trên bản API production. Ảnh nằm trong `test-results/public-review-…/`, đính kèm test; tự sinh lại khi chạy suite, không commit ảnh sinh tự động.
 - Bản đồ: số ghim, popup, lọc và danh sách dự phòng qua. Tile `tile.openstreetmap.org` bị từ chối kết nối từ môi trường hiện tại; không coi ảnh nền OSM là đã kiểm tải thành công. Chẩn đoán thêm: DNS router và Windows/WSL trả tên miền tile về loopback; DNS công khai trả IP hợp lệ nhưng HTTPS qua IP đúng vẫn bị reset. Chưa xác định thành phần mạng chặn, không kết luận do Tailscale. Frontend đã đặt Referer riêng cho tile theo chính sách OSM và tự bỏ cảnh báo khi tile lỗi được thay/tải lại. Ca chặn mạng có chủ đích vẫn kiểm được retry và danh sách; bài [map-tiles.spec.ts](../tests/e2e/map-tiles.spec.ts) kiểm riêng lỗi một phần/phục hồi/header trên CSP production bằng ảnh tile kiểm thử, không thay API nghiệp vụ. Chưa kiểm camera/thiết bị thật hoặc nghiệm thu người dùng.
 - `python scripts/check_repository.py`: qua; không sửa công cụ kiểm tra trong tác vụ này.
 - `python scripts/verify_demo_images.py`: qua 128 ảnh/model/pixel thực/SHA-256/nguồn/CC0, JPEG 82,0 MiB. Bộ nạp bổ sung đã chạy trên máy hiện tại; toàn bộ ID tài khoản/sản phẩm/lô/yêu cầu/đơn cũ còn nguyên. Snapshot sau nạp: 344 sản phẩm, 342 lô, 2.400 mốc, 29 yêu cầu, 13 đơn, 27 tin; có sáu lô và các giao dịch kiểm thử cũ được giữ.
@@ -403,6 +408,23 @@ Phát hiện khi rà soát mã; không đổi API, quyền hay nghiệp vụ, m�
 - Cổng thanh toán lỗi lúc đặt hàng làm mất giỏ hàng.
 - Outbox gửi chậm làm đứng các tác vụ quét định kỳ.
 - Một vé tham quan lỗi làm dừng việc xử lý các vé còn lại.
+
+<a id="ket-qua-tai-khoan-thanh-vien"></a>
+
+## Kết quả: tài khoản thành viên chung (plans/003)
+
+Trạng thái: **đã triển khai trên `main`, kiểm thử đã chạy ngày 12/12/2026.**
+
+- `npm run lint`, `npm run format:check`, `npm run typecheck`: qua. `npm test`: 52 tệp, 166 ca qua.
+- `npm run test:integration`: 24 tệp, 185 ca qua, gồm [unified-accounts.test.mjs](../tests/integration/unified-accounts.test.mjs) (9 ca).
+- `npm run test:e2e`, lượt đầy đủ do agent kiểm thử chạy: 332 qua, 4 hỏng, 50 bỏ qua theo cấu hình project. Sau đó sửa hai lỗi và chạy lại có trọng tâm thay vì lượt đầy đủ:
+  - KB-06 ở 360 px: bảng “Thao tác khác” tràn khỏi màn hình (xem [workspace](features/workspace.md)). Đã sửa CSS; `admin-workspace.spec.ts` và `buyer-workspace.spec.ts` ở `mobile`/`chromium`: 20/20 qua.
+  - [unified-accounts.spec.ts](../tests/e2e/unified-accounts.spec.ts) (project `unified-390`, `unified-1440`): 20/20 qua khi lặp hai lần. Đã sửa chỗ chờ trang trong test, và ghi chú “Sản phẩm của nhà vườn bạn” không còn hiện hai lần trên trang sản phẩm.
+  - Còn hỏng: `foundation.spec.ts:24` (phím mũi tên trên ô “Sắp xếp” không đổi URL). Lỗi có sẵn: chạy trên bản sạch `HEAD` cũng hỏng; chưa sửa.
+- `npm run ui:report`: 108 màn hình. Đã thêm `/mo-nha-vuon`, vai trò `farm_pending` và chủ vườn ở `/khach-hang`, rồi xem ảnh máy tính và điện thoại.
+- `python3 scripts/check_repository.py`: qua.
+
+Các điểm cần có bằng chứng: luật OR `@Roles`/`@FarmAccess`; `GET /api/auth/me` có `farm`; đăng ký bắt buộc `privacyConsent`; `POST /api/artisans/apply` (email chưa xác minh 403, đã có nhà vườn 409, hai lần nộp song song); duyệt/từ chối/tạm ngưng nhà vườn; kiểm duyệt viên không khóa được tài khoản; nhân viên theo email; `OWN_FARM` ở giỏ/thanh toán/báo giá/đánh giá/tham quan/hội thoại/khiếu nại; kiểm duyệt viên xem tin nội bộ và tải ảnh tin/điểm chung; hai không gian Mua hàng/Kênh nhà vườn ở 390 px và 1.440 px.
 
 ## Quy trình một tác vụ
 

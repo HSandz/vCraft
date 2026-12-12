@@ -107,6 +107,8 @@ Trên màn hình rộng, [bố cục](../../apps/web/src/features/village-map/ma
 
 **Trạng thái: đã triển khai và kiểm tra** (integration [landmarks.test.mjs](../../tests/integration/landmarks.test.mjs), 8 ca; E2E [round9.spec.ts](../../tests/e2e/round9.spec.ts) ở 390 và 1440 px). BQL quản lý các điểm chung như chợ hoa đêm, đình làng, bãi đỗ xe; khách thấy chúng trên bản đồ công khai.
 
+**Sửa lỗi quyền ảnh (plans/003):** chính sách ảnh `village-landmark` ([landmarks.service.ts](../../apps/api/src/modules/village-map/landmarks.service.ts)) trước chỉ cho `admin`, trong khi điểm chung do kiểm duyệt viên quản lý; nay cho cả `MODERATOR_ROLES` (kiểm duyệt viên tải được ảnh điểm chung). Bản đồ công khai và danh sách nhà vườn lọc bằng `activeFarmSql` (nhà vườn `active` và tài khoản chủ `active`); `PUT /api/artisans/me/location|visit` nay là `@FarmAccess({ owner: true })`. Kiểm thử: đang cập nhật.
+
 **Dữ liệu** (`village_landmarks`, migration [1795045600000-village-landmarks.ts](../../apps/api/src/database/migrations/1795045600000-village-landmarks.ts), entity [landmark.entity.ts](../../apps/api/src/modules/village-map/landmark.entity.ts)): tên (2–120), loại (chợ hoa, đình/chùa, bãi đỗ xe, điểm khác), mô tả ngắn (5–500), vĩ độ/kinh độ, giờ hoạt động (tùy chọn, ≤ 200 ký tự), ảnh (tùy chọn, tối đa một, qua dịch vụ ảnh với loại chủ sở hữu `village-landmark`: resize và bỏ metadata ở máy chủ, xem [media](media.md)), trạng thái Hiển thị / Ẩn, `version`, cờ `isDemo`. Tọa độ theo đúng luật QT-BD-02: vĩ độ −90…90, kinh độ −180…180; **ngoài khu vực làng hoa thì 409 `LOCATION_OUTSIDE_AREA` cho tới khi BQL gửi `confirmOutside: true`**, khi đó điểm được đánh dấu `outsideArea` để kiểm tra.
 
 | Endpoint | Quyền | Ghi chú |

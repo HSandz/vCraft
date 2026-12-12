@@ -549,8 +549,7 @@ export class TraceabilityService {
   // ---------- QR (TRC-02) ----------
 
   async qrFor(user: AuthUser, id: string, size = 512): Promise<{ png: Buffer; code: string }> {
-    const batch =
-      user.role === 'admin' ? await this.batches.findOneBy({ id }) : await this.ownBatch(user, id);
+    const batch = await this.ownBatch(user, id);
     if (!batch) throw notFound('Không tìm thấy lô hoa.');
     // QR là hàm của địa chỉ trang truy xuất nên sinh theo yêu cầu, không lưu tệp (KT-11).
     const png = await QRCode.toBuffer(this.traceUrl(batch.code), {
@@ -589,7 +588,7 @@ export class TraceabilityService {
       this.farmMetrics.forArtisans([artisan.id]),
     ]);
     const today = vnDate(this.clock.now());
-    const suspended = account.status !== 'active';
+    const suspended = artisan.status !== 'active' || account.status !== 'active';
     const metrics = metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS;
     return {
       id: batch.id,

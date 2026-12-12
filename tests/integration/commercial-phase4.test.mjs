@@ -466,7 +466,16 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     expect(beforeMod.status).toBe(200);
     expect(beforeFin.status).toBe(200);
     expect(beforeMod.body.operations).toBeDefined();
-    expect(beforeMod.body.operations.kycFunnel.active).toBe(beforeMod.body.overview.activeFarms);
+    // Phễu hồ sơ đếm theo trạng thái nhà vườn; "nhà vườn hoạt động" còn đòi tài khoản chủ không bị khóa.
+    const [{ count: kycActive }] = await ctx.database.query(
+      `SELECT count(*)::int FROM artisan_profiles WHERE status = 'active'`,
+    );
+    const [{ count: visibleFarms }] = await ctx.database.query(
+      `SELECT count(*)::int FROM artisan_profiles p JOIN accounts a ON a.id = p."accountId"
+        WHERE p.status = 'active' AND a.status = 'active'`,
+    );
+    expect(beforeMod.body.operations.kycFunnel.active).toBe(kycActive);
+    expect(beforeMod.body.overview.activeFarms).toBe(visibleFarms);
     const baselineCatGmv = BigInt(
       beforeFin.body.categories.find((c) => c.categoryName === targetCategory.name)?.retailGmvVnd ??
         '0',
@@ -692,13 +701,10 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     });
     expect(tourCreated.status, JSON.stringify(tourCreated.body)).toBe(201);
 
-    const staffEmail = `staff-anon-${randomUUID().slice(0, 6)}@test.example`;
+    const staffEmail = (await makeBuyer(ctx, 'staff-anon')).email;
     const staffCreated = await cascadeFarm.client.post('/api/artisans/me/staff', {
-      fullName: 'Nhân viên vườn thử',
       email: staffEmail,
-      phone: '0912345679',
       title: 'Phụ trách đóng gói',
-      password: PASSWORD,
     });
     expect(staffCreated.status, JSON.stringify(staffCreated.body)).toBe(201);
 

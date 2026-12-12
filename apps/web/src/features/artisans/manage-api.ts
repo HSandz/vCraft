@@ -1,8 +1,9 @@
 import type { Certificate, Media, Visit } from '../../lib/types';
 
 export interface Registration {
-  ownerName: string;
-  phone: string;
+  /** Chỉ đọc: lấy từ tài khoản chủ, sửa ở trang tài khoản. */
+  ownerName?: string;
+  phone?: string | null;
   name: string;
   address: string;
   mainCategoryId: string | null;
@@ -51,7 +52,7 @@ export interface FarmStaffMember {
   accountId: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone: string | null;
   title: string | null;
   active: boolean;
   revokedAt: string | null;
@@ -61,7 +62,7 @@ export interface FarmStaffMember {
 export interface OwnerProfile {
   id: string;
   slug: string;
-  accountStatus: 'active' | 'pending' | 'rejected' | 'suspended';
+  status: 'active' | 'pending' | 'rejected' | 'suspended';
   statusReason: string | null;
   version: number;
   registration: Registration;

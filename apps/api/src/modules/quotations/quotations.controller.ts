@@ -16,7 +16,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { IsUUID } from 'class-validator';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { QuotationsService } from './quotations.service.js';
 import {
@@ -34,7 +34,7 @@ class SuitableQuery {
 }
 
 /** Khách mua tạo, gửi, theo dõi yêu cầu báo giá của mình (BUY-02). */
-@Roles('buyer')
+@Roles('member')
 @Controller('quotation-requests')
 export class BuyerRequestsController {
   constructor(
@@ -43,8 +43,8 @@ export class BuyerRequestsController {
   ) {}
 
   @Get('suitable-artisans')
-  suitable(@Query() query: SuitableQuery) {
-    return this.quotations.suitableCount(query.categoryId);
+  suitable(@CurrentUser() user: AuthUser, @Query() query: SuitableQuery) {
+    return this.quotations.suitableCount(user, query.categoryId);
   }
 
   @Get()
@@ -143,7 +143,7 @@ export class BuyerRequestsController {
 }
 
 /** Nhà vườn xem yêu cầu được nhận và chào giá (QUO-01). */
-@Roles('artisan', 'artisan_staff')
+@FarmAccess()
 @Controller('my/invitations')
 export class ArtisanRequestsController {
   constructor(

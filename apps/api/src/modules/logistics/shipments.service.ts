@@ -105,8 +105,7 @@ export class ShipmentsService {
   }
 
   private async assertFarm(manager: EntityManager, user: AuthUser, allocation: Allocation) {
-    if (user.status !== 'active' || !['artisan', 'artisan_staff'].includes(user.role))
-      throw forbidden();
+    if (user.role !== 'member' || user.farm?.status !== 'active') throw forbidden();
     const { profile } = await resolveFarmProfile(manager, user);
     if (profile.id !== allocation.artisanId) throw forbidden();
   }
@@ -121,7 +120,6 @@ export class ShipmentsService {
     row: Shipment,
     allocation: Allocation,
   ) {
-    if (user.status !== 'active') throw forbidden();
     if (user.role === 'shipper' && user.id === row.shipperId) return;
     if (row.mode === 'farm_delivery' || row.mode === 'pickup')
       return this.assertFarm(manager, user, allocation);
@@ -135,7 +133,7 @@ export class ShipmentsService {
     editing: boolean,
     lock = false,
   ) {
-    if (!user || user.status !== 'active') throw forbidden();
+    if (!user) throw forbidden();
     const row = await this.shipment(manager, id);
     const { orderId } = await this.findAllocation(manager, row.allocationId);
     const order = await manager.findOneByOrFail(Order, { id: orderId });
@@ -148,8 +146,7 @@ export class ShipmentsService {
       throw conflict('Chỉ cập nhật ảnh bàn giao khi đang giao.');
     if (!editing && (user.id === request.buyerId || hasRole(user.role, COORDINATOR_ROLES))) return;
     const allocation = await this.findAllocation(manager, current.allocationId);
-    if (!editing && ['artisan', 'artisan_staff'].includes(user.role))
-      return this.assertFarm(manager, user, allocation);
+    if (!editing && user.farm) return this.assertFarm(manager, user, allocation);
     return this.assertExecutor(manager, user, current, allocation);
   }
 
@@ -169,13 +166,18 @@ export class ShipmentsService {
     const add = (column: string, value: string) =>
       conditions.push(`${column} = $${args.push(value)}`);
     if (orderId) add('o.id', orderId);
-    if (user.role === 'buyer') {
-      if (!orderId) throw forbidden();
-      add('q."buyerId"', user.id);
+    if (user.role === 'member') {
+      // Thành viên có thể vừa là người mua vừa là nhà vườn: danh sách theo đơn gộp cả hai phía.
+      const farmId = user.farm ? (await resolveFarmProfile(manager, user)).profile.id : null;
+      if (!orderId && !farmId) throw forbidden();
+      if (!orderId) add('a."artisanId"', farmId!);
+      else if (farmId)
+        conditions.push(
+          `(q."buyerId" = $${args.push(user.id)} OR a."artisanId" = $${args.push(farmId)})`,
+        );
+      else add('q."buyerId"', user.id);
     } else if (user.role === 'shipper') add('s."shipperId"', user.id);
-    else if (['artisan', 'artisan_staff'].includes(user.role)) {
-      add('a."artisanId"', (await resolveFarmProfile(manager, user)).profile.id);
-    } else this.assertCoordinator(user);
+    else this.assertCoordinator(user);
     const rows = await manager.query<
       (Omit<Shipment, 'deliveryOtpHash'> & {
         orderId: string;
@@ -184,6 +186,7 @@ export class ShipmentsService {
         farmLat: number | null;
         farmLng: number | null;
         orderCode: string;
+        buyerId: string;
         deliveryAddress: string | null;
         contactName: string | null;
         contactPhone: string | null;
@@ -193,7 +196,7 @@ export class ShipmentsService {
          s."plannedQty", s."deliveredQty", s."recipientName", s."otpVerifiedAt", s."podNotes", s."deliveredAt",
          s."replacementDisputeId", s.status, s."deliveryOtpSecret", o.id AS "orderId",
          p.name AS "farmName", p.address AS "farmAddress", p.lat AS "farmLat", p.lng AS "farmLng",
-         q.code AS "orderCode", q."deliveryAddress", q."contactName", q."contactPhone"
+         q.code AS "orderCode", q."buyerId", q."deliveryAddress", q."contactName", q."contactPhone"
        FROM shipments s JOIN allocations a ON a.id = s."allocationId"
        JOIN orders o ON o.id = a."orderId" JOIN quotation_requests q ON q.id = o."requestId"
        JOIN artisan_profiles p ON p.id = a."artisanId"
@@ -205,8 +208,8 @@ export class ShipmentsService {
       POD_OWNER,
       rows.map((row) => row.id),
     );
-    return rows.map((row) => ({
-      ...this.view(row, user.role === 'buyer', photos.get(row.id) ?? []),
+    return rows.map(({ buyerId, ...row }) => ({
+      ...this.view(row, user.role === 'member' && buyerId === user.id, photos.get(row.id) ?? []),
       farmAddress: row.farmAddress ?? null,
       farmLat: row.farmLat == null ? null : Number(row.farmLat),
       farmLng: row.farmLng == null ? null : Number(row.farmLng),

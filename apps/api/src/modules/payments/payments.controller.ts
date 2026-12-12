@@ -24,7 +24,7 @@ import {
 } from 'class-validator';
 import { notFound } from '../../common/http.js';
 import { FINANCE_ROLES } from '../auth/admin-roles.js';
-import { CurrentUser, ExternalWebhook, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, ExternalWebhook, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import {
@@ -88,13 +88,13 @@ export class PaymentsController {
   ) {}
 
   @Get('orders/:id/payments')
-  @Roles('buyer')
+  @Roles('member')
   panel(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.panel(user, id);
   }
 
   @Post('orders/:id/payments')
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   initiate(
     @CurrentUser() user: AuthUser,
@@ -106,7 +106,7 @@ export class PaymentsController {
   }
 
   @Post('payments/:id/simulate')
-  @Roles('buyer')
+  @Roles('member')
   @HttpCode(200)
   simulate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.simulate(user, id);
@@ -151,7 +151,7 @@ export class PaymentsController {
   }
 
   @Post('orders/:id/invoices/vat-request')
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   vat(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.requestVat(user, id);
@@ -159,7 +159,7 @@ export class PaymentsController {
 
   @Get('invoices/:id')
   @Header('Cache-Control', 'private, no-store')
-  @Roles('buyer', ...FINANCE_ROLES)
+  @Roles('member', ...FINANCE_ROLES)
   async document(
     @CurrentUser() user: AuthUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -173,14 +173,14 @@ export class PaymentsController {
   }
 
   @Get('my/wallet')
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   wallet(@CurrentUser() user: AuthUser) {
     return this.payouts.wallet(user);
   }
 
   @Post('my/wallet/payouts')
   @Idempotent(true)
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   payout(@CurrentUser() user: AuthUser, @Body() dto: PayoutDto) {
     return this.payouts.request(user, dto.amountVnd);
   }

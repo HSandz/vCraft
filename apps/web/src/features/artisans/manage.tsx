@@ -3,8 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Button, Empty } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
-import { date, normalizePhone } from '../../lib/format';
+import { ApiError, apiFetch } from '../../lib/api';
+import { date } from '../../lib/format';
 import type { Category, Certificate } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -26,7 +26,7 @@ import previewStyles from './profile-preview.module.css';
 
 export function MyProfilePage() {
   return (
-    <Protected roles={['artisan']}>
+    <Protected farm={{ owner: true, statuses: ['pending', 'rejected', 'active', 'suspended'] }}>
       <ProfileLoader />
     </Protected>
   );
@@ -59,13 +59,13 @@ function changeRequestItems(req: FarmChangeRequest): string[] {
 function ProfileContent({ profile }: { profile: OwnerProfile }) {
   const categories = useWorkspaceQuery<Category[]>('/api/categories');
   const [previewDraft, setPreviewDraft] = useState<ProfilePreviewDraft>();
-  const active = profile.accountStatus === 'active';
+  const active = profile.status === 'active';
   const status = {
     active: 'Hồ sơ đã được duyệt',
     pending: 'Đang chờ Ban quản lý duyệt',
     rejected: 'Hồ sơ bị từ chối',
-    suspended: 'Tài khoản tạm khóa',
-  }[profile.accountStatus];
+    suspended: 'Nhà vườn đang tạm ngưng',
+  }[profile.status];
   return (
     <>
       <section className={styles.panel}>
@@ -111,41 +111,51 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
           </div>
         )}
       </section>
-      <section className={styles.panel}>
-        <h2 id="gian-hang">{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
-        <QueryContent
-          query={categories}
-          empty={(items) => !items.length}
-          emptyTitle="Chưa có phân loại hoa"
-          next="Liên hệ Ban quản lý để bổ sung."
-        >
-          {(items) => (
-            <div className={previewStyles.splitLayout}>
-              <div>
-                <ProfileForm
-                  key={profile.accountStatus}
-                  profile={profile}
-                  categories={items}
-                  onDraftChange={setPreviewDraft}
-                />
-                <div className={previewStyles.mobilePreview}>
-                  <Disclosure summary="Xem trước trang hồ sơ công khai">
-                    <PublicProfilePreview
-                      profile={profile}
-                      categories={items}
-                      draft={previewDraft}
-                    />
-                  </Disclosure>
+      {profile.status === 'suspended' ? (
+        <section className={styles.panel}>
+          <h2>Nhà vườn đang tạm ngưng</h2>
+          <p>
+            Hồ sơ công khai, sản phẩm và chào giá của vườn đang được ẩn. Tài khoản của bạn vẫn đăng
+            nhập và mua hàng bình thường. Liên hệ Ban quản lý để biết thêm và mở lại nhà vườn.
+          </p>
+        </section>
+      ) : (
+        <section className={styles.panel}>
+          <h2 id="gian-hang">{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
+          <QueryContent
+            query={categories}
+            empty={(items) => !items.length}
+            emptyTitle="Chưa có phân loại hoa"
+            next="Liên hệ Ban quản lý để bổ sung."
+          >
+            {(items) => (
+              <div className={previewStyles.splitLayout}>
+                <div>
+                  <ProfileForm
+                    key={profile.status}
+                    profile={profile}
+                    categories={items}
+                    onDraftChange={setPreviewDraft}
+                  />
+                  <div className={previewStyles.mobilePreview}>
+                    <Disclosure summary="Xem trước trang hồ sơ công khai">
+                      <PublicProfilePreview
+                        profile={profile}
+                        categories={items}
+                        draft={previewDraft}
+                      />
+                    </Disclosure>
+                  </div>
+                </div>
+                <div className={previewStyles.desktopPreview}>
+                  <PublicProfilePreview profile={profile} categories={items} draft={previewDraft} />
                 </div>
               </div>
-              <div className={previewStyles.desktopPreview}>
-                <PublicProfilePreview profile={profile} categories={items} draft={previewDraft} />
-              </div>
-            </div>
-          )}
-        </QueryContent>
-      </section>
-      {!active && (
+            )}
+          </QueryContent>
+        </section>
+      )}
+      {!active && profile.status !== 'suspended' && (
         <section className={styles.panel}>
           <h2>Ảnh minh chứng</h2>
           <MediaEditor
@@ -155,7 +165,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
             maximum={5}
             label="Ảnh minh chứng hồ sơ"
           />
-          {profile.accountStatus === 'rejected' && (
+          {profile.status === 'rejected' && (
             <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" />
           )}
         </section>
@@ -258,7 +268,7 @@ function ProfileForm({
   categories: Category[];
   onDraftChange?: (draft: ProfilePreviewDraft) => void;
 }) {
-  const active = profile.accountStatus === 'active';
+  const active = profile.status === 'active';
   const draft = profile.registration;
   const syncPreview = (form: HTMLFormElement) => {
     if (!onDraftChange) return;
@@ -291,8 +301,6 @@ function ProfileForm({
               showPhone: values.has('showPhone'),
             }
           : {
-              ownerName: text(values, 'ownerName'),
-              phone: normalizePhone(text(values, 'phone')),
               note: text(values, 'note') || null,
             }),
       }),
@@ -376,23 +384,6 @@ function ProfileForm({
           </>
         ) : (
           <>
-            <Control
-              {...input}
-              name="ownerName"
-              label="Họ tên chủ hộ"
-              required
-              minLength={2}
-              maxLength={120}
-              defaultValue={draft.ownerName}
-            />
-            <Control
-              {...input}
-              name="phone"
-              label="Số điện thoại"
-              required
-              type="tel"
-              defaultValue={draft.phone}
-            />
             <div className={styles.full}>
               <Control
                 {...input}
@@ -566,16 +557,22 @@ function BankForm({ profile }: { profile: OwnerProfile }) {
   );
 }
 
+function staffError(error: Error | null): Error | null {
+  if (!(error instanceof ApiError)) return error;
+  if (error.details.code === 'ACCOUNT_NOT_FOUND')
+    return new Error('Không tìm thấy tài khoản thành viên với email này.');
+  if (error.details.code === 'ALREADY_FARM_MEMBER')
+    return new Error('Tài khoản này đã thuộc một nhà vườn.');
+  return error;
+}
+
 function StaffSection() {
   const query = useWorkspaceQuery<FarmStaffMember[]>(ownerProfilePath + '/staff');
   const write = useWrite((values: FormData) =>
     apiFetch<FarmStaffMember>(
       ownerProfilePath + '/staff',
       json('POST', {
-        fullName: text(values, 'fullName'),
-        phone: normalizePhone(text(values, 'phone')),
         email: text(values, 'email'),
-        password: String(values.get('password') ?? ''),
         title: text(values, 'title') || null,
       }),
     ),
@@ -599,7 +596,8 @@ function StaffSection() {
                   <li key={member.id}>
                     <div>
                       <strong>{member.fullName}</strong>
-                      {member.title ? ` · ${member.title}` : ''} · {member.email} · {member.phone} ·{' '}
+                      {member.title ? ` · ${member.title}` : ''} · {member.email}
+                      {member.phone ? ` · ${member.phone}` : ''} ·{' '}
                       {member.active ? 'Hoạt động' : 'Đã thu hồi'}
                     </div>
                     {member.active && (
@@ -618,16 +616,16 @@ function StaffSection() {
           );
         }}
       </QueryContent>
-      <Disclosure summary="Thêm tài khoản nhân viên">
+      <Disclosure summary="Thêm nhân viên bằng email">
         <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
           <div className={styles.grid}>
             <Control
               {...input}
-              name="fullName"
-              label="Họ và tên"
+              name="email"
+              label="Email tài khoản thành viên"
               required
-              minLength={2}
-              maxLength={120}
+              type="email"
+              hint="Người này cần có tài khoản vBloom và chưa thuộc nhà vườn nào."
             />
             <Control
               {...input}
@@ -636,24 +634,13 @@ function StaffSection() {
               maxLength={80}
               placeholder="VD: Quản lý đóng gói"
             />
-            <Control {...input} name="phone" label="Số điện thoại" required type="tel" />
-            <Control {...input} name="email" label="Email đăng nhập" required type="email" />
-            <Control
-              {...input}
-              name="password"
-              label="Mật khẩu khởi tạo"
-              required
-              type="password"
-              minLength={8}
-              maxLength={128}
-            />
           </div>
           <Feedback
-            error={write.error}
-            success={write.isSuccess ? 'Đã tạo tài khoản nhân viên vườn.' : undefined}
+            error={staffError(write.error)}
+            success={write.isSuccess ? 'Đã thêm nhân viên vườn.' : undefined}
           />
           <Button disabled={write.isPending}>
-            {write.isPending ? 'Đang tạo…' : 'Tạo tài khoản nhân viên'}
+            {write.isPending ? 'Đang thêm…' : 'Thêm nhân viên'}
           </Button>
         </form>
       </Disclosure>

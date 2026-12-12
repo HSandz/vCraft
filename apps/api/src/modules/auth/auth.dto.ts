@@ -1,4 +1,5 @@
 import {
+  Equals,
   IsBoolean,
   IsEmail,
   IsOptional,
@@ -9,7 +10,8 @@ import {
 } from 'class-validator';
 import { EmptyToNull, PASSWORD_MESSAGE, PASSWORD_RULE, Trim, VnPhone } from '../../common/dto.js';
 
-export class RegisterBuyerDto {
+/** Đăng ký thành viên với thông tin tối thiểu; số điện thoại hỏi sau (địa chỉ, thanh toán, mở nhà vườn). */
+export class RegisterDto {
   @Trim()
   @IsEmail({}, { message: 'Email không hợp lệ.' })
   @MaxLength(254, { message: 'Email quá dài.' })
@@ -23,8 +25,10 @@ export class RegisterBuyerDto {
   @Length(2, 120, { message: 'Họ tên từ 2 đến 120 ký tự.' })
   fullName!: string;
 
+  @EmptyToNull()
+  @IsOptional()
   @VnPhone()
-  phone!: string;
+  phone?: string | null;
 
   @EmptyToNull()
   @Trim()
@@ -33,9 +37,9 @@ export class RegisterBuyerDto {
   @MaxLength(160, { message: 'Tên đơn vị tối đa 160 ký tự.' })
   organization?: string | null;
 
-  @IsOptional()
-  @IsBoolean({ message: 'Giá trị đồng ý chính sách bảo mật không hợp lệ.' })
-  privacyConsent?: boolean;
+  /** Bắt buộc đúng `true`: thiếu hoặc `false` đều bị từ chối. */
+  @Equals(true, { message: 'Bạn cần đồng ý chính sách bảo vệ dữ liệu cá nhân.' })
+  privacyConsent!: boolean;
 }
 
 export class LoginDto {

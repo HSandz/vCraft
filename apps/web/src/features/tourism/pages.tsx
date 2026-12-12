@@ -326,8 +326,12 @@ export function TourExperiencePage() {
                 Đăng nhập để đặt lịch
               </ActionLink>
             </div>
-          ) : user.role !== 'buyer' ? (
-            <p className={styles.metaMuted}>Chỉ tài khoản khách mua mới có thể đặt vé tham quan.</p>
+          ) : user.role !== 'member' ? (
+            <p className={styles.metaMuted}>Tài khoản nội bộ không đặt vé tham quan.</p>
+          ) : user.farm?.slug === exp.farmSlug ? (
+            <p className={styles.metaMuted}>
+              Trải nghiệm của nhà vườn bạn · <Link to="/quan-ly/tham-quan">Quản lý tham quan</Link>
+            </p>
           ) : (
             <form
               className={styles.page}
@@ -444,7 +448,7 @@ export function TourExperiencePage() {
 
 export function TourBookingsPage() {
   return (
-    <Protected roles={['buyer']} active>
+    <Protected roles={['member']}>
       <Workspace title="Vé tham quan vườn">
         <BookingsList />
       </Workspace>
@@ -504,7 +508,7 @@ function BookingsList() {
 export function TourBookingDetailPage() {
   const { code = '' } = useParams();
   return (
-    <Protected roles={['buyer']} active>
+    <Protected roles={['member']}>
       <Workspace title={`Vé tham quan ${code.toUpperCase()}`}>
         <BookingDetail code={code.toUpperCase()} />
       </Workspace>

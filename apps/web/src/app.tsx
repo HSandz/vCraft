@@ -2,6 +2,7 @@ import { useCart } from './features/retail/api';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Navigate,
   Outlet,
   createBrowserRouter,
   useLocation,
@@ -22,7 +23,6 @@ import { useHeroHeader, useHeroHeaderState } from './lib/header-mode';
 const AUTH_ROUTES = new Set([
   '/dang-nhap',
   '/dang-ky',
-  '/dang-ky/nha-vuon',
   '/quen-mat-khau',
   '/dat-lai-mat-khau',
   '/xac-minh-email',
@@ -103,7 +103,7 @@ function Layout() {
   const authPath = location.pathname.replace(/\/$/, '');
   const isAuthRoute = AUTH_ROUTES.has(authPath);
   const isWorkspaceRoute =
-    /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan)(?:\/|$)/.test(
+    /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan|mo-nha-vuon)(?:\/|$)/.test(
       location.pathname,
     );
   const authAction = isAuthRoute
@@ -261,10 +261,17 @@ export const router = createBrowserRouter([
           Component: (await import('./features/catalog/credits-page')).CreditsPage,
         }),
       },
-      ...['dang-nhap', 'dang-ky', 'dang-ky/nha-vuon'].map((path) => ({
+      ...['dang-nhap', 'dang-ky'].map((path) => ({
         path,
         lazy: async () => ({ Component: (await import('./features/auth/pages')).AuthPage }),
       })),
+      { path: 'dang-ky/nha-vuon', element: <Navigate to="/mo-nha-vuon" replace /> },
+      {
+        path: 'mo-nha-vuon',
+        lazy: async () => ({
+          Component: (await import('./features/artisans/apply')).FarmApplyPage,
+        }),
+      },
       {
         path: 'quen-mat-khau',
         lazy: async () => ({

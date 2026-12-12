@@ -24,7 +24,7 @@ const SAVE_DELAY = 500;
 
 export function CartPage() {
   const user = useSession().data?.user;
-  const canBuy = !user || user.role === 'buyer';
+  const canBuy = !user || user.role === 'member';
   const query = useCart();
   const [removed, setRemoved] = useState('');
   const notice = useRef<HTMLParagraphElement>(null);

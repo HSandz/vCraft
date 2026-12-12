@@ -156,7 +156,7 @@ export async function seedCommercialPhase1(
   const activeAccounts = await database.getRepository(Account).findBy({ status: 'active' });
   const activeAccountIds = new Set(activeAccounts.map((a) => a.id));
   const activeProfiles = (await profilesRepo.find({ order: { slug: 'ASC' } })).filter(
-    (p) => p.publicReady && activeAccountIds.has(p.accountId),
+    (p) => p.status === 'active' && p.publicReady && activeAccountIds.has(p.accountId),
   );
 
   let featuredTotal = 0;

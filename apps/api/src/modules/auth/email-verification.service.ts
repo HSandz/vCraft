@@ -65,7 +65,7 @@ export class EmailVerificationService {
     }
     const result = await this.database.transaction(async (manager) => {
       const account = await manager.findOne(Account, {
-        where: { id: accountId, role: 'buyer', status: 'active' },
+        where: { id: accountId, role: 'member', status: 'active' },
         lock: { mode: 'pessimistic_write' },
       });
       if (!account || account.emailVerifiedAt) return;
@@ -85,7 +85,7 @@ export class EmailVerificationService {
       if (!candidate) throw reject();
       // Cả gửi lại và xác minh đều khóa tài khoản trước khi ghi mã.
       const account = await manager.findOne(Account, {
-        where: { id: candidate.accountId, role: 'buyer', status: 'active' },
+        where: { id: candidate.accountId, role: 'member', status: 'active' },
         lock: { mode: 'pessimistic_write' },
       });
       if (!account || account.emailVerifiedAt) throw reject();

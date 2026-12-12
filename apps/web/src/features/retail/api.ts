@@ -55,7 +55,7 @@ export function useCart() {
   const user = useSession().data?.user;
   return useQuery({
     queryKey: [...cartKey, user?.id ?? 'guest'],
-    enabled: !user || user.role === 'buyer',
+    enabled: !user || user.role === 'member',
     queryFn: ({ signal }) => apiFetch<Cart>('/api/cart', { signal }),
   });
 }

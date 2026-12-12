@@ -62,7 +62,13 @@ test('quên mật khẩu qua Mailpit: gửi liên kết, đặt mật khẩu m�
   const registered = await page.request.fetch('/api/auth/register', {
     method: 'POST',
     headers: { 'X-vCraft-Request': '1' },
-    data: { email, password: oldPassword, fullName: 'Khách quên mật khẩu', phone: '0987654321' },
+    data: {
+      email,
+      password: oldPassword,
+      fullName: 'Khách quên mật khẩu',
+      privacyConsent: true,
+      phone: '0987654321',
+    },
   });
   expect(registered.status()).toBe(201);
   // Một phiên đăng nhập khác của cùng tài khoản: phải bị đóng sau khi đặt lại.

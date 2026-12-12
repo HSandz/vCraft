@@ -46,8 +46,7 @@ export function ProfileForm({ user }: { user: User }) {
           label="Số điện thoại"
           type="tel"
           autoComplete="tel"
-          required
-          defaultValue={user.phone}
+          defaultValue={user.phone ?? ''}
           errors={write.fields}
         />
         <Control
@@ -64,7 +63,7 @@ export function ProfileForm({ user }: { user: User }) {
         success={write.isSuccess ? 'Đã lưu thông tin tài khoản.' : undefined}
       />
       <Button busy={write.isPending}>Lưu thông tin</Button>
-      {user.role === 'buyer' && !user.emailVerifiedAt && (
+      {user.role === 'member' && !user.emailVerifiedAt && (
         <Notice tone="info">
           Hãy <Link to="/xac-minh-email">xác minh email</Link> để gửi yêu cầu báo giá.
         </Notice>

@@ -14,7 +14,13 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   const email = `phase0-${tag}@test.example`;
   const registered = await page.request.post('/api/auth/register', {
     headers: csrf,
-    data: { email, password: 'Matkhau123', fullName: 'Khách thử Phase 0', phone: '0912345678' },
+    data: {
+      email,
+      password: 'Matkhau123',
+      fullName: 'Khách thử Phase 0',
+      privacyConsent: true,
+      phone: '0912345678',
+    },
   });
   expect(registered.status()).toBe(201);
   await page.goto('/tai-khoan');

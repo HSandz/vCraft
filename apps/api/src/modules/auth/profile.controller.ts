@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 import { Idempotent } from '../operations/idempotency.js';
-import { AllowStatuses, CurrentUser, Public, Roles } from './auth.decorators.js';
+import { CurrentUser, Public, Roles } from './auth.decorators.js';
 import { AnonymizeAccountDto } from './auth.dto.js';
 import { SESSION_COOKIE, type AuthUser } from './auth.types.js';
 import { EmailVerificationService } from './email-verification.service.js';
@@ -23,7 +23,6 @@ import { ProfileService } from './profile.service.js';
 import { HOUR, RateLimited } from './rate-limit.js';
 
 @Controller('auth')
-@AllowStatuses('pending', 'rejected', 'active')
 export class ProfileController {
   constructor(
     private readonly profile: ProfileService,
@@ -61,19 +60,19 @@ export class ProfileController {
     return this.profile.deleteAddress(user.id, id);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Get('business-profile')
   business(@CurrentUser() user: AuthUser) {
     return this.profile.business(user.id).then((profile) => ({ profile }));
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Put('business-profile')
   saveBusiness(@CurrentUser() user: AuthUser, @Body() dto: BusinessProfileDto) {
     return this.profile.saveBusiness(user.id, dto);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Delete('business-profile')
   @HttpCode(204)
   deleteBusiness(@CurrentUser() user: AuthUser) {
@@ -91,7 +90,7 @@ export class ProfileController {
     return this.profile.revokeOthers(user);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @RateLimited({ scope: 'verify-resend', by: 'account', limit: 3, windowMs: HOUR })
   @Post('verify-email/resend')
   @HttpCode(204)

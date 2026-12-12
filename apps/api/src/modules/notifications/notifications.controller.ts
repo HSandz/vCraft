@@ -12,7 +12,7 @@ import {
   Max,
   Min,
 } from 'class-validator';
-import { AllowStatuses, CurrentUser } from '../auth/auth.decorators.js';
+import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { NotificationOutboxService } from './notification-outbox.service.js';
 import { NotificationStreamService } from './notification-stream.service.js';
@@ -71,7 +71,6 @@ class NotificationPreferencesDto {
   zaloUrgent?: boolean;
 }
 
-@AllowStatuses('pending', 'rejected', 'active')
 @Controller('notifications')
 export class NotificationsController {
   constructor(

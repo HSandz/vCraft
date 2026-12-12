@@ -3,7 +3,8 @@ import { WorkspaceTools } from '../features/workspace/workspace-tools';
 import { inboxRoles } from '../features/messaging/api';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
-import { roleHome, roleLabel, type User } from '../features/auth/api';
+import { farmRoleLabel, roleHome, roleLabel, type User } from '../features/auth/api';
+import { isFarmPath } from '../features/workspace/navigation';
 import { useNotificationStream } from '../features/notifications/api';
 import { NotificationBell } from '../features/notifications/bell';
 import { Icon } from './icons';
@@ -82,14 +83,28 @@ function Navigation({
 }
 
 /** Tên khu hiện trên header gọn của khu làm việc (kế hoạch giao diện §6.1). */
-const workspaceTitle = (role?: User['role']) =>
-  role === 'shipper'
+const workspaceTitle = (user: User | null | undefined, pathname: string) =>
+  user?.role === 'shipper'
     ? 'Giao hàng'
-    : role === 'buyer'
-      ? 'Sổ đặt hoa'
-      : role === 'artisan' || role === 'artisan_staff'
-        ? 'Vườn của tôi'
-        : 'Ban quản lý làng hoa';
+    : user?.role === 'member'
+      ? user.farm && isFarmPath(pathname)
+        ? 'Kênh nhà vườn'
+        : 'Sổ đặt hoa'
+      : 'Ban quản lý làng hoa';
+
+/**
+ * Nút chuyển không gian của thành viên: có nhà vườn thì vào/ra "Kênh nhà vườn", chưa có thì mời mở
+ * nhà vườn. Tài khoản nội bộ không có nút này.
+ */
+function spaceSwitch(user: User | null | undefined, pathname: string) {
+  if (user?.role !== 'member') return null;
+  if (!user.farm) return { label: 'Mở nhà vườn', to: '/mo-nha-vuon' };
+  if (isFarmPath(pathname)) return { label: 'Về mua hàng', to: '/khach-hang' };
+  return {
+    label: 'Kênh nhà vườn',
+    to: user.farm.status === 'active' ? '/quan-ly' : '/quan-ly/ho-so',
+  };
+}
 
 function AccountLinks({
   user,
@@ -104,15 +119,26 @@ function AccountLinks({
   close: () => void;
   onLogout: () => void;
 }) {
+  const { pathname } = useLocation();
+  const switchTo = spaceSwitch(user, pathname);
   return (
     <nav className={styles.accountLinks} aria-label="Tài khoản và công việc">
       <p className={styles.accountWho}>
         <strong>{user.fullName}</strong>
-        <span>{roleLabel[user.role]}</span>
+        <span>
+          {user.farm
+            ? `${roleLabel[user.role]} · ${user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff}`
+            : roleLabel[user.role]}
+        </span>
       </p>
       <NavLink to={roleHome(user)} end onClick={close}>
-        <span>Không gian của tôi</span>
+        <span>{user.role === 'member' ? 'Mua hàng' : 'Không gian của tôi'}</span>
       </NavLink>
+      {switchTo && (
+        <NavLink to={switchTo.to} end onClick={close}>
+          <span>{switchTo.label}</span>
+        </NavLink>
+      )}
       {user.status === 'active' && inboxRoles.some((role) => role === user.role) && (
         <NavLink to="/hop-thu" onClick={close}>
           <span>Hộp thư{inboxUnread > 0 ? ` (${inboxUnread} chưa đọc)` : ''}</span>
@@ -406,6 +432,7 @@ export function SiteHeader({
   const transparent = overHero && !scrolled;
   const { pathname, search, hash } = useLocation();
   useNotificationStream(user?.id);
+  const switchTo = spaceSwitch(user, pathname);
   const guestAction =
     authAction !== undefined
       ? authAction
@@ -427,7 +454,7 @@ export function SiteHeader({
         <div className={styles.headerInner}>
           <Brand />
           {workspace ? (
-            <span className={styles.workspaceName}>{workspaceTitle(user?.role)}</span>
+            <span className={styles.workspaceName}>{workspaceTitle(user, pathname)}</span>
           ) : authOnly ? (
             <span aria-hidden="true" />
           ) : (
@@ -443,7 +470,12 @@ export function SiteHeader({
                 Về trang chủ
               </Link>
             )}
-            {!hideCart && !authOnly && (!user || user.role === 'buyer') && (
+            {switchTo && !authOnly && (
+              <Link to={switchTo.to} className={styles.switchLink}>
+                {switchTo.label}
+              </Link>
+            )}
+            {!hideCart && !authOnly && (!user || user.role === 'member') && (
               <Link
                 to="/gio-hang"
                 className={styles.cartLink}

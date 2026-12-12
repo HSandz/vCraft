@@ -1,7 +1,7 @@
 import { Controller, Get, Header, Query, StreamableFile } from '@nestjs/common';
 import { IsIn, IsOptional } from 'class-validator';
 import { BQL_ROLES, FINANCE_ROLES } from '../auth/admin-roles.js';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ANALYTICS_PERIODS } from './analytics-rules.js';
 import { AnalyticsService } from './analytics.service.js';
@@ -17,13 +17,13 @@ export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
 
   @Get('my/analytics')
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   farm(@CurrentUser() user: AuthUser, @Query() query: AnalyticsPeriodQuery) {
     return this.analytics.farmAnalytics(user.id, query.period);
   }
 
   @Get('my/analytics/export.csv')
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header('Content-Disposition', 'attachment; filename="vbloom-thong-ke-nha-vuon.csv"')
   async exportFarm(@CurrentUser() user: AuthUser, @Query() query: AnalyticsPeriodQuery) {

@@ -1,6 +1,7 @@
 import { chooseMenuAction, confirmAction } from './confirm';
 import { closeWorkspaceNav, openWorkspaceNav } from './workspace-nav';
 import { verifyBuyer } from './verification';
+import { applyFarm } from './accounts';
 import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -128,25 +129,13 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
       ).toHaveAttribute('href', '/dang-nhap');
     }
 
+    // Đường cũ của nhà vườn nay chuyển tới /mo-nha-vuon, nơi cần đăng nhập thành viên trước.
     await page.goto('/dang-ky/nha-vuon');
+    await expect(page).toHaveURL(/\/dang-nhap\?tiep-tuc=%2Fmo-nha-vuon/);
     await expect(page.locator('footer')).toHaveCount(0);
-    await expect(page.locator('main fieldset > legend', { hasText: 'Tài khoản' })).toBeVisible();
-    await expect(page.locator('main fieldset > legend', { hasText: 'Nhà vườn' })).toBeVisible();
-    await expect(page.locator('main fieldset > legend', { hasText: 'Minh chứng' })).toBeVisible();
-    // B8: đầu mục "Tài khoản" có đường ngăn giống "Nhà vườn".
-    const firstFieldsetBorder = await page
-      .locator('main fieldset')
-      .nth(0)
-      .evaluate((el) => getComputedStyle(el).borderTopWidth);
-    const secondFieldsetBorder = await page
-      .locator('main fieldset')
-      .nth(1)
-      .evaluate((el) => getComputedStyle(el).borderTopWidth);
-    expect(firstFieldsetBorder).toBe(secondFieldsetBorder);
-    expect(parseFloat(firstFieldsetBorder)).toBeGreaterThan(0);
     if (isDesktop) {
       await expect(
-        page.locator('header').getByRole('link', { name: 'Đăng nhập', exact: true }),
+        page.locator('header').getByRole('link', { name: 'Đăng ký', exact: true }),
       ).toBeVisible();
       const asidePos = await page
         .locator('main aside')
@@ -310,6 +299,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     // Nhà vườn: tổng quan 4 thẻ đếm + tin ghim và lịch điện nước không lặp mục, tin điện/nước ghim chỉ ở cột Lịch cúp điện, nước
     await page.context().clearCookies();
     await login(page, artisanEmail);
+    await page.goto('/quan-ly');
     await expect(page).toHaveURL(/\/quan-ly$/);
     await expect(
       page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
@@ -403,6 +393,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
           email: freshBuyerEmail,
           password: 'Matkhau123',
           fullName: `Khách Thông Báo ${tag}`,
+          privacyConsent: true,
           phone: '0987654321',
         },
       });
@@ -596,41 +587,43 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await login(page, buyerEmail);
     await page.goto('/tai-khoan');
     if (width >= 1024) {
-      await page.evaluate(() => {
-        document.documentElement.style.zoom = '2';
+      // Zoom 200% thật của trình duyệt thu khung nhìn còn một nửa và áp truy vấn media theo khổ đó
+      // (CSS `zoom` không làm vậy); khổ mới có thể ẩn nút chuyển không gian để nhường chỗ.
+      const original = page.viewportSize()!;
+      await page.setViewportSize({
+        width: Math.round(original.width / 2),
+        height: original.height,
       });
       await noHorizontalOverflow(page);
       const header = page.locator('#root > header');
       const brandBox = await header.getByRole('link', { name: /vBloom Hoa Tây Tựu/ }).boundingBox();
-      const searchBox = await header
-        .getByRole('button', { name: /Tìm nhanh mục làm việc/ })
-        .boundingBox();
-      expect(brandBox!.x + brandBox!.width).toBeLessThanOrEqual(searchBox!.x);
-      await page.evaluate(() => {
-        document.documentElement.style.zoom = '';
-      });
+      expect(brandBox).not.toBeNull();
+      const search = header.getByRole('button', { name: /Tìm nhanh mục làm việc/ });
+      // Dưới 1.024 px nút tìm nhanh nhường chỗ (khung điện thoại/máy tính bảng); khi còn thì không đè logo.
+      if (await search.isVisible()) {
+        const searchBox = await search.boundingBox();
+        expect(brandBox!.x + brandBox!.width).toBeLessThanOrEqual(searchBox!.x);
+      }
+      await page.setViewportSize(original);
     } else {
       await noHorizontalOverflow(page);
     }
 
     // Nhà vườn chờ duyệt vẫn thấy Thông báo & Tài khoản ở thanh điều hướng
     const tag = unique();
-    const pending = await page.request.post('/api/artisans/register', {
-      headers: { 'X-vCraft-Request': '1' },
-      multipart: {
-        email: `cho-${tag}@test.example`,
-        password: 'Matkhau123',
-        ownerName: 'Chủ vườn chờ',
-        phone: '0912345678',
-        name: `Vườn chờ ${tag}`,
-        address: 'Tây Tựu, Hà Nội',
-        mainCategoryId: (await (await page.request.get('/api/categories')).json())[0].id,
-        files: { name: 'proof.jpg', mimeType: 'image/jpeg', buffer: samplePhoto },
-      },
+    await applyFarm(page.request, {
+      email: `cho-${tag}@test.example`,
+      password: 'Matkhau123',
+      ownerName: 'Chủ vườn chờ',
+      phone: '0912345678',
+      name: `Vườn chờ ${tag}`,
+      address: 'Tây Tựu, Hà Nội',
+      mainCategoryId: (await (await page.request.get('/api/categories')).json())[0].id,
+      photo: samplePhoto,
     });
-    expect(pending.status()).toBe(201);
     await page.context().clearCookies();
     await login(page, `cho-${tag}@test.example`, 'Matkhau123');
+    await page.goto('/quan-ly/ho-so');
     const nav = await openWorkspaceNav(page);
     await expect(nav.getByRole('link', { name: 'Hồ sơ vườn' })).toBeVisible();
     await expect(nav.getByRole('link', { name: /^Thông báo/ })).toBeVisible();
@@ -860,6 +853,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
               email: freshEmail,
               password: 'Matkhau123',
               fullName: `Khách Workspace ${tag}`,
+              privacyConsent: true,
               phone: '0987654321',
             },
           })
@@ -990,6 +984,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
 
     // 3. Nhà vườn: /api/my/work chỉ gọi 1 lần cho cả nav, 4 thẻ và bảng Việc cần làm
     await page.context().clearCookies();
+    await login(page, artisanEmail);
     const artisanCalls: string[] = [];
     page.on('request', (req) => {
       const u = new URL(req.url());
@@ -997,7 +992,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     });
     const [workResponse] = await Promise.all([
       page.waitForResponse('**/api/my/work'),
-      login(page, artisanEmail),
+      page.goto('/quan-ly'),
     ]);
     expect(workResponse.status()).toBe(200);
     await expect(page).toHaveURL('/quan-ly');
@@ -1029,6 +1024,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
             email: freshEmail,
             password: 'Matkhau123',
             fullName: `Khách Đơn Lớn ${tag}`,
+            privacyConsent: true,
             phone: '0987654321',
           },
         })

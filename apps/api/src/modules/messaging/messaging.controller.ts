@@ -21,7 +21,7 @@ class HistoryQuery {
   before?: string;
 }
 
-@Roles('buyer', 'artisan', 'artisan_staff', 'coordinator', 'moderator', 'admin', 'super_admin')
+@Roles('member', 'coordinator', 'moderator', 'admin', 'super_admin')
 @Controller('inbox')
 export class MessagingController {
   constructor(

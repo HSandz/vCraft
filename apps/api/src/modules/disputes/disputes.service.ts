@@ -6,7 +6,7 @@ import { type DataSource, type EntityManager, In } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, notFound, unprocessable } from '../../common/http.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import { Account } from '../auth/account.entity.js';
 import { COORDINATOR_ROLES, FINANCE_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -124,13 +124,12 @@ export class DisputesService {
   }
 
   private async assertRead(manager: EntityManager, user: AuthUser, claim: View, media = false) {
-    if (user.role === 'buyer' && user.id === claim.buyerId) return;
+    if (user.role === 'member' && user.id === claim.buyerId) return;
     if (claim.status === 'draft') throw forbidden();
     if (hasRole(user.role, COORDINATOR_ROLES) || (!media && hasRole(user.role, FINANCE_ROLES)))
       return;
-    if (user.role === 'artisan') {
-      const { profile } = await resolveFarmProfile(manager, user);
-      if (await manager.existsBy(Allocation, { id: claim.allocationId, artisanId: profile.id }))
+    if (user.role === 'member' && user.farm?.isOwner && user.farm.status === 'active') {
+      if (await manager.existsBy(Allocation, { id: claim.allocationId, artisanId: user.farm.id }))
         return;
     }
     if (media && user.role === 'shipper') {
@@ -180,7 +179,7 @@ export class DisputesService {
     }
     const part = await manager.findOneByOrFail(Allocation, { id: claim.allocationId });
     if (type === BUYER_EVIDENCE) {
-      if (user.role !== 'buyer' || user.id !== claim.buyerId) throw forbidden();
+      if (user.role !== 'member' || user.id !== claim.buyerId) throw forbidden();
       if (claim.status !== 'draft') throw conflict('Minh chứng đã được gửi cùng khiếu nại.');
       this.assertInspection(part);
       return;
@@ -194,11 +193,9 @@ export class DisputesService {
     claim: View,
     part: Allocation,
   ) {
-    if (
-      user.role !== 'artisan' ||
-      (await resolveFarmProfile(manager, user)).profile.id !== part.artisanId
-    )
+    if (user.role !== 'member' || !user.farm?.isOwner || user.farm.status !== 'active')
       throw forbidden();
+    if ((await resolveFarmProfile(manager, user)).profile.id !== part.artisanId) throw forbidden();
     if (
       claim.status !== 'awaiting_vendor_response' ||
       claim.vendorResponseDueAt! <= this.clock.now()
@@ -212,6 +209,7 @@ export class DisputesService {
       if (request.buyerId !== user.id) throw forbidden();
       const part = await manager.findOneBy(Allocation, { id: allocationId, orderId });
       if (!part) throw notFound('Không tìm thấy phần hàng.');
+      assertNotOwnFarm(user, part.artisanId, 'Bạn không thể khiếu nại nhà vườn của chính mình.');
       this.assertInspection(part);
       const [existing] = await manager.query<{ id: string; status: string }[]>(
         'SELECT id,status FROM disputes WHERE "allocationId" = $1 AND status <> \'closed\'',
@@ -467,13 +465,12 @@ export class DisputesService {
   async list(user: AuthUser) {
     const manager = this.database.manager;
     let where = "WHERE d.status <> 'draft'";
-    const args: string[] = [];
-    if (user.role === 'buyer') {
-      args.push(user.id);
-      where = 'WHERE d."buyerId" = $1';
-    } else if (user.role === 'artisan') {
-      args.push((await resolveFarmProfile(manager, user)).profile.id);
-      where += ' AND a."artisanId" = $1';
+    const args: (string | null)[] = [];
+    if (user.role === 'member') {
+      // Thành viên thấy khiếu nại mình lập (bên mua) và khiếu nại gửi tới nhà vườn do mình làm chủ (bên bán).
+      const farmId = user.farm?.isOwner && user.farm.status === 'active' ? user.farm.id : null;
+      args.push(user.id, farmId);
+      where = `WHERE (d."buyerId" = $1 OR (d.status <> 'draft' AND a."artisanId" = $2::uuid))`;
     } else if (!hasRole(user.role, COORDINATOR_ROLES) && !hasRole(user.role, FINANCE_ROLES))
       throw forbidden();
     return manager.query<View[]>(`${lookup} ${where} ORDER BY d."createdAt" DESC LIMIT 100`, args);
@@ -483,8 +480,7 @@ export class DisputesService {
     const manager = this.database.manager;
     const claim = await this.viewOne(manager, id);
     await this.assertRead(manager, user, claim);
-    const canSeeEvidence =
-      user.role === 'buyer' || user.role === 'artisan' || hasRole(user.role, COORDINATOR_ROLES);
+    const canSeeEvidence = user.role === 'member' || hasRole(user.role, COORDINATOR_ROLES);
     const buyerPhotos = canSeeEvidence
       ? ((await this.media.forOwners(BUYER_EVIDENCE, [id])).get(id) ?? [])
       : [];

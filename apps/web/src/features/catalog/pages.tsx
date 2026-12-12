@@ -1,4 +1,5 @@
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
+import { OwnProductNote, useFarmRelation } from '../retail/own-farm';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Fragment, useState, useRef, useEffect, type KeyboardEvent } from 'react';
@@ -26,7 +27,6 @@ import {
   productQuery,
   type ProductDetail,
 } from './api';
-import { useSession } from '../auth/api';
 import { formatProductSeason } from './season';
 import { vnToday } from '../traceability/lot-phase';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from './components';
@@ -179,8 +179,8 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const headingRef = useArrivalFocus<HTMLHeadingElement>();
 
   const [params, setParams] = useSearchParams();
-  const role = useSession().data?.user?.role;
-  const canQuote = !role || role === 'buyer';
+  const relation = useFarmRelation(p.artisan.slug);
+  const canQuote = relation === 'none';
   const requested = params.get('lo');
   const batchCode = p.batches.find((b) => b.code === requested)?.code ?? p.batches[0]?.code;
   const activeVariant = initialVariant(p, params.get('quy-cach'));
@@ -316,7 +316,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 <p>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
               ) : (
                 <>
-                  <AddToCart variant={activeVariant} />
+                  <AddToCart variant={activeVariant} artisanSlug={p.artisan.slug} />
                 </>
               )}
             </section>
@@ -366,6 +366,10 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 >
                   Yêu cầu báo giá
                 </ActionLink>
+              )}
+              {/* Khối mua lẻ đã hiện ghi chú này thì không lặp lại. */}
+              {relation === 'own' && !(sellsRetail && activeVariant && retailPrice !== null) && (
+                <OwnProductNote />
               )}
             </section>
           )}

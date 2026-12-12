@@ -24,6 +24,11 @@ for (const [email, password, target, heading] of roles) {
       await page.setViewportSize({ width, height });
       await page.goto('/dang-nhap');
       await login(page, email, password);
+      // Chủ vườn là thành viên: đăng nhập về /khach-hang, vào Kênh nhà vườn bằng nút ở header.
+      if (target === '/quan-ly') {
+        await expect(page).toHaveURL('/khach-hang');
+        await page.goto('/quan-ly');
+      }
       await expect(page).toHaveURL(target);
       await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
       for (const path of ['/', `/lo/${home.batches[0].code}`]) {
@@ -73,6 +78,8 @@ test('TK-37: khách mua quay lại trang công khai và hồ sơ chờ duyệt v
   await context.clearCookies();
   await page.goto('/dang-nhap');
   await login(page, 'vuonhoamoi@demo.vbloom.example');
+  await expect(page).toHaveURL('/khach-hang');
+  await page.goto('/quan-ly');
   await expect(page).toHaveURL('/quan-ly/ho-so');
   await expect(page.getByRole('heading', { name: 'Đang chờ Ban quản lý duyệt' })).toBeVisible();
 });

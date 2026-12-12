@@ -1,3 +1,4 @@
+import { seedAuthUser } from './seed-user.js';
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Clock } from '../../common/clock.js';
@@ -26,10 +27,10 @@ export async function seedCommercialPhase3(app: INestApplication) {
   const now = app.get(Clock).now();
   const today = vnDate(now);
   const accounts = db.getRepository(Account);
-  const buyer = {
-    ...(await accounts.findOneByOrFail({ email: 'khachmua1@demo.vbloom.example' })),
-    sessionId: '',
-  };
+  const buyer = await seedAuthUser(
+    db.manager,
+    await accounts.findOneByOrFail({ email: 'khachmua1@demo.vbloom.example' }),
+  );
   const addresses = db.getRepository(SavedAddress);
   const address =
     (await addresses.findOneBy({ accountId: buyer.id, isDefault: true })) ??
@@ -38,7 +39,7 @@ export async function seedCommercialPhase3(app: INestApplication) {
         accountId: buyer.id,
         label: 'Điểm nhận hoa',
         recipientName: buyer.fullName,
-        recipientPhone: buyer.phone,
+        recipientPhone: buyer.phone ?? '0900000201',
         address: 'Nhà văn hóa Tây Tựu',
         ward: 'Tây Tựu',
         district: 'Bắc Từ Liêm',
@@ -103,7 +104,10 @@ export async function seedCommercialPhase3(app: INestApplication) {
       const profile = await db.manager.findOneByOrFail(ArtisanProfile, { slug });
       return {
         profile,
-        user: { ...(await accounts.findOneByOrFail({ id: profile.accountId })), sessionId: '' },
+        user: await seedAuthUser(
+          db.manager,
+          await accounts.findOneByOrFail({ id: profile.accountId }),
+        ),
       };
     }),
   );

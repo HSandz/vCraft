@@ -1,3 +1,4 @@
+import { seedAuthUser } from './seed-user.js';
 import sharp from 'sharp';
 import { MediaService } from '../../modules/media/media.service.js';
 import type { INestApplication } from '@nestjs/common';
@@ -35,7 +36,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
   if (await meta.existsBy({ key })) return;
   const auth = app.get(AuthService);
   const staff = new Map<Role, AuthUser>();
-  const asUser = (account: Account): AuthUser => ({ ...account, sessionId: '' });
+  const asUser = (account: Account) => seedAuthUser(db.manager, account);
   for (const [role, fullName] of accounts) {
     const email = `${role.replaceAll('_', '-')}@demo.vbloom.example`;
     const account =
@@ -50,7 +51,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
           password,
         }),
       ));
-    staff.set(role, asUser(account));
+    staff.set(role, await asUser(account));
   }
   const profiles = await Promise.all(
     ['vuon-cuc-ong-lam', 'hong-tay-tuu-ba-hanh', 'vuon-ly-co-thu', 'dong-tien-nha-sau'].map(
@@ -62,10 +63,10 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
       asUser(await db.manager.findOneByOrFail(Account, { id: profile.accountId })),
     ),
   );
-  const buyer = asUser(
+  const buyer = await asUser(
     await db.manager.findOneByOrFail(Account, { email: 'khachmua1@demo.vbloom.example' }),
   );
-  const buyer2 = asUser(
+  const buyer2 = await asUser(
     await db.manager.findOneByOrFail(Account, { email: 'khachmua2@demo.vbloom.example' }),
   );
   await db.query(

@@ -7,6 +7,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { numeric } from '../../common/columns.js';
+import type { FarmStatus } from '../auth/auth.types.js';
 
 export interface VisitDay {
   /** "HH:MM"; null nghĩa là nghỉ cả ngày. */
@@ -16,7 +17,7 @@ export interface VisitDay {
 
 /**
  * Hồ sơ nhà vườn gồm hai phần (QĐ-22): phần đăng ký (BQL duyệt) và phần công khai
- * (chỉ sửa khi tài khoản Hoạt động). Thông tin tham quan và vị trí thuộc phần công khai.
+ * (chỉ sửa khi nhà vườn Hoạt động). Thông tin tham quan và vị trí thuộc phần công khai.
  */
 @Entity('artisan_profiles')
 export class ArtisanProfile {
@@ -31,6 +32,15 @@ export class ArtisanProfile {
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 100 })
   slug!: string;
+
+  /** Trạng thái duyệt/hoạt động của nhà vườn, tách khỏi trạng thái tài khoản chủ (plans/003). */
+  @Index()
+  @Column({ type: 'varchar', length: 16 })
+  status!: FarmStatus;
+
+  /** Lý do từ chối hoặc tạm ngưng. */
+  @Column({ type: 'text', nullable: true })
+  statusReason!: string | null;
 
   /** Tăng mỗi lần phần đăng ký thay đổi; quyết định duyệt gắn với phiên bản đã xem (QT-HS-04). */
   @Column({ type: 'int', default: 1 })
@@ -121,7 +131,7 @@ export class ArtisanProfile {
 
   /**
    * Đủ điều kiện công khai (QT-HS-01), tính lại mỗi khi dữ liệu liên quan đổi.
-   * Trạng thái tài khoản vẫn được kiểm tra riêng ở mỗi truy vấn công khai.
+   * Trạng thái nhà vườn và tài khoản chủ được kiểm tra riêng ở mỗi truy vấn công khai (`activeFarmSql`).
    */
   @Column({ type: 'boolean', default: false })
   publicReady!: boolean;

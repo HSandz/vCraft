@@ -182,3 +182,7 @@ Các chương nhật ký ở `/lo/:code` hiện dần khi cuộn (`.reveal`, t�
 Bấm **Tra cứu lô** ở [thanh điều hướng](../../apps/web/src/components/chrome.tsx) rồi nhập mã. Biểu mẫu bỏ khoảng trắng hai đầu, đổi sang chữ hoa và báo sai định dạng ngay tại chỗ. Enter với mã hợp lệ mở `/lo/:code` để API kiểm tra lô. Escape đóng ô nhập, trả tiêu điểm về nút mở. Trang `/tra-cuu` và mã QR vẫn hoạt động độc lập.
 
 Ở màn hình rộng từ 1.000 px, [ảnh đóng bó](../../apps/web/src/features/traceability/pages.tsx) dùng gợi ý 960 px cho ảnh ngang phủ kín cột cao. Cách này tính cả phần bị cắt theo chiều ngang để trình duyệt không kéo giãn bản 768 px. Cột ảnh ẩn trên màn hình nhỏ.
+
+## Nhà vườn tạm ngưng trên trang truy xuất (plans/003)
+
+Trang truy xuất công khai báo "nhà vườn đang tạm ngưng" khi **nhà vườn không ở `active` hoặc tài khoản chủ không `active`** ([traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts), `suspended = artisan.status !== 'active' || account.status !== 'active'`). Trước đây chỉ xét trạng thái tài khoản chủ, nên tạm ngưng nhà vườn (BQL) mà chủ vẫn hoạt động sẽ không hiện cảnh báo. Quyền theo nhà vườn của `/my/batches` nay là `@FarmAccess()` (chủ và nhân viên của nhà vườn `active`). `qrFor` nay chỉ dùng `ownBatch` (nhánh `admin` cũ không bao giờ chạy được vì endpoint `/my/batches/:id/qr.png` vốn chỉ dành cho nhà vườn). Kiểm thử: đang cập nhật.

@@ -9,7 +9,7 @@ import { conflict, forbidden, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { activeFarmSql, assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import { MediaFile } from '../media/media.entity.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -67,7 +67,7 @@ export class ReviewsService {
     ownerId: string,
     lock = false,
   ): Promise<void> {
-    if (user.role !== 'buyer' || user.status !== 'active') throw forbidden();
+    if (user.role !== 'member' || user.status !== 'active') throw forbidden();
     const review = await manager.findOne(Review, {
       where: { id: ownerId },
       ...(lock ? { lock: { mode: 'pessimistic_write' } } : {}),
@@ -165,6 +165,11 @@ export class ReviewsService {
           'VERIFIED_PURCHASE_REQUIRED',
         );
       }
+      assertNotOwnFarm(
+        buyer,
+        allocation.artisanId,
+        'Bạn không thể đánh giá nhà vườn của chính mình.',
+      );
       const order = await manager.getRepository(Order).findOneByOrFail({ id: allocation.orderId });
       const request = await manager
         .getRepository(QuotationRequest)
@@ -240,6 +245,8 @@ export class ReviewsService {
         'SELECT * FROM retail_orders WHERE id = $1 FOR UPDATE',
         [id],
       );
+      if (order)
+        assertNotOwnFarm(buyer, order.artisanId, 'Bạn không thể đánh giá nhà vườn của chính mình.');
       if (!order || order.buyerId !== buyer.id || order.status !== 'completed')
         throw forbidden(
           'Chỉ khách mua của đơn đã hoàn tất được đánh giá.',
@@ -293,6 +300,12 @@ export class ReviewsService {
         'SELECT id,"buyerId","artisanId",status,"completedAt","experienceId" FROM tour_bookings WHERE id = $1 FOR UPDATE',
         [id],
       );
+      if (booking)
+        assertNotOwnFarm(
+          buyer,
+          booking.artisanId,
+          'Bạn không thể đánh giá nhà vườn của chính mình.',
+        );
       if (!booking || booking.buyerId !== buyer.id || booking.status !== 'completed') {
         throw forbidden(
           'Chỉ khách đã tham quan hoàn tất mới được gửi đánh giá.',
@@ -343,7 +356,7 @@ export class ReviewsService {
       .createQueryBuilder('p')
       .innerJoin(Account, 'a', 'a.id = p.accountId')
       .where('p.slug = :slug', { slug })
-      .andWhere("a.status = 'active'")
+      .andWhere(activeFarmSql('p', 'a'))
       .andWhere('p.publicReady = :ready', { ready: true })
       .getOne();
     if (!profile) throw notFound('Không tìm thấy nhà vườn.', 'ARTISAN_NOT_FOUND');

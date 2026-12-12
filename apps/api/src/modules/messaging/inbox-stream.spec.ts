@@ -6,7 +6,7 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { InboxStreamService } from './inbox-stream.service.js';
 import type { MessagingService } from './messaging.service.js';
 
-function fakeUser(id: string, role: AuthUser['role'] = 'buyer'): AuthUser {
+function fakeUser(id: string, role: AuthUser['role'] = 'member'): AuthUser {
   return {
     id,
     role,
@@ -18,6 +18,7 @@ function fakeUser(id: string, role: AuthUser['role'] = 'buyer'): AuthUser {
     organization: null,
     statusReason: null,
     sessionId: `sess-${id}`,
+    farm: null,
   };
 }
 
@@ -42,9 +43,9 @@ class FakeResponse extends EventEmitter {
 
 describe('InboxStreamService participant-scoped dispatch', () => {
   it('chỉ gửi sự kiện SSE tới người tham gia hội thoại, không đánh thức người dùng khác', async () => {
-    const buyerA = fakeUser('buyer-a', 'buyer');
-    const farmB = fakeUser('farm-b', 'artisan');
-    const unrelatedC = fakeUser('buyer-c', 'buyer');
+    const buyerA = fakeUser('buyer-a', 'member');
+    const farmB = fakeUser('farm-b', 'member');
+    const unrelatedC = fakeUser('buyer-c', 'member');
 
     const streamSession = vi.fn(async (user: AuthUser) => user);
     const streamEvent = vi.fn(async (user: AuthUser, threadId?: string) => ({

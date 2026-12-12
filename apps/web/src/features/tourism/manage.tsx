@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Photo } from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
-import { useSession } from '../auth/api';
+import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { EvidenceField, evidenceFiles, post, uploadEvidence, vnd } from '../payments/commercial';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -22,7 +22,7 @@ interface BarcodeDetectorLike {
 
 export function FarmTourismPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       <Workspace title="Tham quan & Check-in">
         <FarmTourismContent />
       </Workspace>
@@ -32,7 +32,7 @@ export function FarmTourismPage() {
 
 function FarmTourismContent() {
   const user = useSession().data?.user;
-  const isOwner = user?.role === 'artisan';
+  const isOwner = farmAccess(user, { owner: true });
   const query = useWorkspaceQuery<FarmTourManageData>('/api/my/tour-experiences');
   return (
     <div className={styles.page}>

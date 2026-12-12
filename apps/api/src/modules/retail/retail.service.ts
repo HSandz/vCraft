@@ -8,7 +8,7 @@ import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound, unprocessable } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { open, safeEqual, seal } from '../auth/factor-crypto.js';
 import { SavedAddress } from '../auth/profile.entity.js';
@@ -18,7 +18,7 @@ import { commitSideEffect, registerAfterCommit, writeManager } from '../operatio
 import { lockBatchesOrdered } from '../orders/batch-capacity.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
-import { CartService, groupCart, shippingFeeVnd } from './cart.service.js';
+import { CartService, OWN_FARM_CART_MESSAGE, groupCart, shippingFeeVnd } from './cart.service.js';
 import type { CheckoutDto, RetailDeliveryDto } from './retail.dto.js';
 import { RetailSettlementService, type RetailOrderRow } from './retail-settlement.service.js';
 
@@ -66,7 +66,7 @@ export class RetailService {
       visibility: 'private',
       maxImages: 5,
       assertView: async (user, id) => {
-        if (!user || user.status !== 'active') throw notFound();
+        if (!user) throw notFound();
         await this.authorize(
           this.database.manager,
           user,
@@ -100,12 +100,10 @@ export class RetailService {
     order: RetailOrderRow,
     farmOnly = false,
   ) {
-    if (user.status !== 'active') throw forbidden();
-    if (!farmOnly && user.role === 'buyer' && order.buyerId === user.id) return;
-    if (
-      ['artisan', 'artisan_staff'].includes(user.role) &&
-      (await resolveFarmProfile(manager, user)).profile.id === order.artisanId
-    )
+    if (user.role !== 'member') throw forbidden();
+    // Một thành viên có thể vừa là người mua đơn này vừa là nhà vườn của đơn khác: kiểm tra từng phía.
+    if (!farmOnly && order.buyerId === user.id) return;
+    if (user.farm && (await resolveFarmProfile(manager, user)).profile.id === order.artisanId)
       return;
     throw notFound('Không tìm thấy đơn bán lẻ.');
   }
@@ -137,6 +135,8 @@ export class RetailService {
       if (!cartId) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
       const initial = await this.cart.rows(manager, cartId);
       if (!initial.length) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
+      // QT-TK-11: không tự mua sản phẩm của nhà vườn mình.
+      for (const line of initial) assertNotOwnFarm(user, line.artisanId, OWN_FARM_CART_MESSAGE);
       await this.lockStock(manager, initial);
       const rows = await this.cart.rows(manager, cartId);
       const batchTotals = groupBy(
@@ -399,7 +399,7 @@ export class RetailService {
       `SELECT r.id,r.code,r.status,r.version,r."totalVnd",r."isSampleOrder",r."createdAt",r."timeSlot",f.name AS "farmName",
        (SELECT array_agg(i."titleSnapshot" ORDER BY i.id) FROM retail_order_items i WHERE i."retailOrderId"=r.id) AS titles,
        (SELECT p.id FROM retail_order_items i JOIN products p ON p.id=i."productId"
-         WHERE i."retailOrderId"=r.id AND p.status='visible' AND f."publicReady" AND a.status='active'
+         WHERE i."retailOrderId"=r.id AND p.status='visible' AND f."publicReady" AND f.status='active' AND a.status='active'
          ORDER BY i.id LIMIT 1) AS "coverId"
        FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId" JOIN accounts a ON a.id=f."accountId"
        WHERE r.${column} = $1 ORDER BY r."createdAt" DESC,r.id LIMIT 100`,
@@ -426,7 +426,7 @@ export class RetailService {
     const manager = writeManager() ?? this.database.manager;
     const order = await this.order(manager, id);
     await this.authorize(manager, user, order);
-    const buyer = user.role === 'buyer';
+    const buyer = user.role === 'member' && order.buyerId === user.id;
     const otp =
       buyer && order.status === 'in_transit' && order.otpEncrypted
         ? open(this.otpKey(), order.otpEncrypted, 'retail:' + id).toString()

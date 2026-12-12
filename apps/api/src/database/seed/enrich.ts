@@ -216,7 +216,7 @@ export async function enrichDemo(
           password,
           fullName: seed.owner,
           phone: `09000004${String(index + 1).padStart(2, '0')}`,
-          role: 'artisan',
+          role: 'member',
           status: 'active',
         }),
       );
@@ -226,6 +226,7 @@ export async function enrichDemo(
       profile = await profiles.save(
         profiles.create({
           accountId: account.id,
+          status: 'active',
           slug: slugify(seed.name),
           ownerName: seed.owner,
           name: seed.name,

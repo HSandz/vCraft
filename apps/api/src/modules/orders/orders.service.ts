@@ -950,13 +950,18 @@ export class OrdersService {
 
   async list(
     user: AuthUser,
-    query: { status?: string; late?: boolean; page: number; pageSize?: number },
+    query: {
+      status?: string;
+      late?: boolean;
+      as?: 'buyer' | 'farm';
+      page: number;
+      pageSize?: number;
+    },
   ) {
-    if (
-      !['buyer', 'artisan', 'artisan_staff'].includes(user.role) &&
-      !hasRole(user.role, ORDER_ADMIN_ROLES)
-    )
-      throw forbidden();
+    if (user.role !== 'member' && !hasRole(user.role, ORDER_ADMIN_ROLES)) throw forbidden();
+    // Thành viên có thể vừa mua vừa là nhà vườn: góc nhìn chọn rõ theo `as`, không suy từ vai trò.
+    const isBuyer = user.role === 'member' && query.as !== 'farm';
+    const isFarm = user.role === 'member' && query.as === 'farm';
     const today = vnDate(this.clock.now());
     const qb = transactionRepository(this.orders)
       .createQueryBuilder('o')
@@ -968,11 +973,11 @@ export class OrdersService {
     } else {
       qb.orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC');
     }
-    if (user.role === 'buyer') qb.andWhere('r.buyerId = :uid', { uid: user.id });
-    const isFarm = user.role === 'artisan' || user.role === 'artisan_staff';
+    if (isBuyer) qb.andWhere('r.buyerId = :uid', { uid: user.id });
     const profile = isFarm
       ? (await resolveFarmProfile(transactionRepository(this.profiles).manager, user)).profile
       : null;
+    if (profile && profile.status !== 'active') throw forbidden();
     if (isFarm) {
       qb.innerJoin(Allocation, 'a', 'a.orderId = o.id AND a.artisanId = :aid', {
         aid: profile?.id ?? '',
@@ -1006,10 +1011,9 @@ export class OrdersService {
       transactionRepository(this.allocations).findBy({ orderId: In(rows.map((o) => o.id)) }),
     ]);
     // Nhãn "Đến lượt bạn" cho khách mua: đơn có đề nghị điều phối lại đang chờ chính khách xác nhận (QT-PB-18).
-    const waitingForBuyer =
-      user.role === 'buyer'
-        ? await this.reallocations.awaitingBuyer(rows.map((o) => o.id))
-        : new Set<string>();
+    const waitingForBuyer = isBuyer
+      ? await this.reallocations.awaitingBuyer(rows.map((o) => o.id))
+      : new Set<string>();
     return {
       total,
       items: rows.map((o) => {
@@ -1036,7 +1040,7 @@ export class OrdersService {
             ['delivered', 'confirmed', 'disputed'].includes(a.status),
           ).length,
           late: mine.some((a) => isLate(a, today)),
-          ...(user.role === 'buyer' ? { awaitingBuyer: waitingForBuyer.has(o.id) } : {}),
+          ...(isBuyer ? { awaitingBuyer: waitingForBuyer.has(o.id) } : {}),
           createdAt: o.createdAt.toISOString(),
         };
       }),
@@ -1172,14 +1176,13 @@ export class OrdersService {
     let audience: 'buyer' | 'artisan' | 'admin';
     let myArtisanId: string | null = null;
     if (hasRole(user.role, ORDER_ADMIN_ROLES)) audience = 'admin';
-    else if (user.role === 'buyer') {
-      if (request.buyerId !== user.id) throw forbidden();
-      audience = 'buyer';
-    } else {
+    else if (user.role === 'member' && request.buyerId === user.id) audience = 'buyer';
+    else {
       const { profile } = await resolveFarmProfile(
         transactionRepository(this.profiles).manager,
         user,
       );
+      if (profile.status !== 'active') throw forbidden();
       const mine = await transactionRepository(this.allocations).existsBy({
         orderId,
         artisanId: profile.id,

@@ -340,7 +340,7 @@ describe('Bổ sung demo Sunburst trên PostgreSQL riêng', () => {
     const profiles = await database.query(
       `SELECT a.id, a.slug, a.address, a.lat, a.lng, a.story, a."visitEnabled", a."visitPaused",
               a."visitSchedule", a."visitActivities", a."publicReady",
-              (a."publicReady" AND acc.status = 'active') AS public
+              (a."publicReady" AND a.status = 'active' AND acc.status = 'active') AS public
        FROM artisan_profiles a JOIN accounts acc ON acc.id = a."accountId" ORDER BY a.slug`,
     );
     expect(profiles.length).toBeGreaterThanOrEqual(14);

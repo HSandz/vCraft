@@ -22,7 +22,7 @@ import workspaceStyles from './workspace.module.css';
 
 export function BuyerDashboardPage() {
   return (
-    <Protected roles={['buyer']} active>
+    <Protected roles={['member']}>
       <Workspace
         title="Tổng quan mua hàng"
         actions={

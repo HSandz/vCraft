@@ -2,19 +2,85 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và luồng tài khoản theo vai trò đã triển khai** (SEC-01; [SRS](../srs.md)). Bao gồm đăng ký, đăng nhập/đăng xuất, đích vào theo vai trò, cài đặt mật khẩu, xử lý sai vai trò và công cụ BQL khóa/mở khóa/đặt mật khẩu.
+**Mô hình tài khoản thành viên chung đã triển khai trên `main` (SEC-01; [SRS](../srs.md) QĐ-10, QĐ-22, QT-TK-01, QT-TK-11; [kế hoạch 003](../../plans/003-unified-accounts.md)). Đã chạy kiểm thử tích hợp và E2E cục bộ (xem [kết quả](../development.md#ket-qua-tai-khoan-thanh-vien)).** Bao gồm đăng ký tối thiểu, đăng nhập/đăng xuất, phiên mang theo nhà vườn, cổng `@FarmAccess`, tạm khóa tài khoản và công cụ BQL khóa/mở khóa/đặt mật khẩu.
+
+Các đoạn lịch sử bên dưới (các vòng 5–10, Phase 4…) viết khi còn các vai trò `buyer`/`artisan`/`artisan_staff`. Từ nay các vai trò đó không còn trong CSDL: đọc "khách mua" là thành viên đang mua hàng, "chủ vườn/nhân viên vườn" là thành viên có nhà vườn.
+
+## Mô hình thành viên (plans/003)
+
+**Ý tưởng.** Mọi người tự đăng ký với email, mật khẩu, họ tên và đồng ý chính sách, trở thành **thành viên** (`accounts.role = 'member'`). Thành viên dùng chung mọi chức năng mua hàng, tham quan, báo giá, nhắn tin, đánh giá và khiếu nại. Muốn bán hoa, thành viên **mở nhà vườn** như mở shop trên một sàn thương mại: nộp hồ sơ, BQL duyệt, rồi có thêm "Kênh nhà vườn" (chi tiết ở [artisans](artisans.md#mo-nha-vuon)). Họ vẫn mua hàng như cũ. BQL (`admin`, `super_admin`, `moderator`, `coordinator`, `finance_admin`) và `shipper` là **tài khoản nội bộ**, không có quyền thành viên, để tách nhiệm vụ.
+
+**Vì sao.** Trước đây một người muốn vừa mua vừa bán phải có hai tài khoản và hai email. Gộp thành một vai trò làm đăng ký nhẹ hơn, và chuyển trạng thái duyệt hồ sơ sang `artisan_profiles.status` (một thành viên có thể đang chờ duyệt mà vẫn mua hàng bình thường).
+
+| Khái niệm | Nơi lưu | Giá trị |
+| --- | --- | --- |
+| Vai trò tài khoản | `accounts.role` | `member` hoặc vai trò nội bộ (`admin`, `super_admin`, `moderator`, `coordinator`, `finance_admin`, `shipper`). Không có cột `staffRole` riêng: vai trò nội bộ nằm ngay trong `role` |
+| Trạng thái tài khoản | `accounts.status` | chỉ `active` hoặc `suspended` |
+| Nhà vườn của tài khoản | `artisan_profiles` (chủ) hoặc `farm_staff` (nhân viên) | tối đa một nhà vườn mỗi tài khoản |
+| Trạng thái nhà vườn | `artisan_profiles.status`, `statusReason` | `pending`, `rejected`, `active`, `suspended` |
+
+Migration [1795906400000-unified-accounts.ts](../../apps/api/src/database/migrations/1795906400000-unified-accounts.ts) đổi `buyer`, `artisan`, `artisan_staff` thành `member`; chép trạng thái duyệt từ tài khoản chủ sang `artisan_profiles.status` (chủ đang `suspended` thì nhà vườn thành `suspended` và giữ lý do); đổi tài khoản `pending`/`rejected` thành `active`; cho phép `accounts.phone` rỗng. Có `down()` khôi phục gần đúng.
+
+### Đăng ký tối thiểu và đồng ý chính sách
+
+`POST /api/auth/register` nhận `{ email, password, fullName, privacyConsent }`; `phone` và `organization` tùy chọn. [RegisterDto](../../apps/api/src/modules/auth/auth.dto.ts) dùng `@Equals(true)` nên **thiếu hoặc `false` đều bị 422 tại `privacyConsent`**. Đây là sửa lỗi: trước đây `createAccount` chỉ chặn `false` nên yêu cầu bỏ trống trường này vẫn được ghi `privacyConsentAt`. Đăng ký tạo thành viên `active`, email chưa xác minh, đăng nhập luôn và gộp giỏ khách. Số điện thoại hỏi khi lưu địa chỉ/thanh toán và khi nộp hồ sơ nhà vườn. Xác minh email dùng chung cho mọi thành viên (trước chỉ áp cho `buyer` nên chủ vườn không xác minh được); chủ vườn cần email đã xác minh mới nộp hồ sơ.
+
+### Phiên, `GET /api/auth/me` và nhà vườn
+
+[AuthGuard](../../apps/api/src/modules/auth/auth.guard.ts) nạp lại tài khoản mỗi yêu cầu (QT-TK-10) và, với thành viên, nạp **một lần** nhà vườn qua [loadFarmMembership](../../apps/api/src/modules/artisans/farm-access.ts): nhà vườn mình sở hữu, hoặc nhà vườn có bản ghi `farm_staff` chưa thu hồi **mà tài khoản chủ đang `active`** (chủ bị khóa thì nhân viên có `farm = null`). Kết quả gắn vào `AuthUser.farm` và được `GET /api/auth/me` (và `POST /api/auth/login`) trả trong `user.farm`:
+
+```
+farm: { id, slug, name, status: 'pending'|'rejected'|'active'|'suspended', isOwner } | null
+```
+
+Ví dụ: thành viên vừa nộp hồ sơ nhận `farm.status = 'pending'`; frontend hiện nút "Kênh nhà vườn" nhưng chỉ mở được trang hồ sơ. Khi BQL duyệt, yêu cầu kế tiếp của họ (hoặc lần tải lại phiên) có `status = 'active'` mà không cần đăng nhập lại, vì không có gì trong cookie phản ánh nhà vườn.
+
+### Guard: `@Roles` và `@FarmAccess` theo luật OR
+
+Thứ tự vẫn là phiên → trạng thái tài khoản → quyền (QT-CH-01). Tài khoản `suspended` không có phiên (guard bỏ qua), nên **`@AllowStatuses` đã bị xóa**: mọi endpoint chỉ cần tài khoản `active`. Quyền gồm hai decorator ở [auth.decorators.ts](../../apps/api/src/modules/auth/auth.decorators.ts):
+
+- `@Roles(...)` chỉ còn `'member'` và vai trò nội bộ; `super_admin` thỏa `admin`.
+- `@FarmAccess({ owner?, statuses? })` (mặc định `statuses: ['active']`) cho phép thành viên có nhà vườn đúng trạng thái và, nếu `owner`, là chủ.
+
+Khi một endpoint có cả hai, guard cho qua nếu **hoặc** người gọi mang một vai trò **nội bộ** liệt kê trong `@Roles` **hoặc** là thành viên thỏa `@FarmAccess` (ví dụ `@Roles(...MODERATOR_ROLES) @FarmAccess()` cho cả BQL và nhà vườn). Trong nhánh này `'member'` trong `@Roles` không tự mở cửa: thành viên phải qua cổng nhà vườn. Chỉ có `@Roles` thì chỉ xét vai trò (`'member'` hợp lệ như một vai trò). Quyền sở hữu từng đối tượng vẫn do service kiểm tra, vì cần đọc dữ liệu; service nhà vườn dùng `resolveFarmProfile` dựa trên `user.farm`.
+
+| Lỗi | Khi nào |
+| --- | --- |
+| 403 `FARM_REQUIRED` | thành viên chưa có nhà vườn gọi endpoint `@FarmAccess` |
+| 403 `FARM_NOT_ACTIVE` | nhà vườn sai trạng thái; thông điệp tiếng Việt nêu chờ duyệt, cần bổ sung hoặc tạm ngưng |
+| 403 `FORBIDDEN` | không phải chủ khi yêu cầu `owner: true`, hoặc sai vai trò |
+| 403 `OWN_FARM` | tự giao dịch với nhà vườn của mình (QT-TK-11, xem các trang tính năng) |
+| 403 `EMAIL_NOT_VERIFIED` | chưa xác minh email khi nộp hồ sơ nhà vườn, gửi RFQ, thanh toán, đặt vé |
+| 409 `FARM_EXISTS`, `ALREADY_FARM_MEMBER` | đã thuộc một nhà vườn (xem [artisans](artisans.md)) |
+
+### Tạm khóa tài khoản và tạm ngưng nhà vườn
+
+| | Tài khoản | Nhà vườn |
+| --- | --- | --- |
+| Endpoint | `POST /api/admin/accounts/:id/suspend`, `…/unsuspend` | `POST /api/admin/artisans/:id/suspend`, `…/unsuspend` |
+| Ai làm | **chỉ `admin`/`super_admin`** (controller `@Roles('admin')`) | kiểm duyệt viên và quản trị (`MODERATOR_ROLES`) |
+| Hiệu lực | hủy mọi phiên của người đó; nhà vườn họ sở hữu tự ẩn (`activeFarmSql` xét cả tài khoản chủ); phiên nhân viên của vườn đó cũng bị đóng; phát `emitSuspended` để báo giá hủy yêu cầu mở và cho hết hiệu lực chào giá | chỉ đổi `artisan_profiles.status` (`active` ↔ `suspended`), ghi lịch sử, phát `emitFarmSuspended` để hết hiệu lực chào giá đang nộp; **chủ vẫn đăng nhập và mua hàng** |
+
+Lý do tách: kiểm duyệt viên xử lý vi phạm bán hàng bằng tạm ngưng nhà vườn; khóa cả tài khoản (mất cả quyền mua) là quyết định nặng hơn nên chỉ BQL cấp cao. Hệ quả: `GET /api/admin/accounts` cũng chỉ `admin`/`super_admin`. Danh sách chấp nhận `role=member` và trả kèm `farm` tóm tắt (tên, vai trò chủ/nhân viên, trạng thái nhà vườn). Mẫu Observer [account-events.ts](../../apps/api/src/modules/auth/account-events.ts) có hai sự kiện: `emitSuspended` và `emitFarmSuspended`.
+
+### Frontend
+
+[auth/api.ts](../../apps/web/src/features/auth/api.ts) định kiểu `User` (`role: 'member' | StaffRole`, `farm: FarmMembership | null`) và các hàm `isStaff`, `isMember`, `farmAccess(user, { owner?, statuses? })`, `canBuyFrom(user, artisanId)`. `roleHome`: thành viên về `/khach-hang`, vai trò nội bộ về khu của mình. [Protected](../../apps/web/src/features/auth/pages.tsx) nhận `roles` và `farm` với cùng luật OR như backend; thiếu nhà vườn thì hiện trang mời mở nhà vườn, nhà vườn chưa đủ trạng thái thì chuyển tới `/quan-ly/ho-so`, nhân viên vào mục chỉ dành chủ thì nhận thông báo. `/dang-ky` là một biểu mẫu duy nhất (email, mật khẩu, họ tên, đồng ý); `/dang-ky/nha-vuon` chuyển hướng tới `/mo-nha-vuon`. Đăng ký nhà vườn công khai (`POST /api/artisans/register`) **đã bị xóa**. Frontend chỉ ẩn/hiện; backend vẫn kiểm tra mọi thao tác ghi.
+
+Phần "Thẻ chọn vai trò" và ba nhóm trường đăng ký nhà vườn trong các mục lịch sử bên dưới không còn trên `/dang-ky`; biểu mẫu mở nhà vườn nay là [apply.tsx](../../apps/web/src/features/artisans/apply.tsx).
+
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
-Máy khách gọi `POST /api/auth/login`, nhận cookie HttpOnly rồi dùng cookie cho các API riêng tư. Mọi lệnh ghi cần `X-vCraft-Request: 1`. BQL tạm khóa tài khoản qua API quản trị: service khóa dòng tài khoản, hủy phiên, ghi lịch sử và cập nhật các yêu cầu/chào giá liên quan trong giao dịch. Cookie cũ nhận 401 ở lần gọi tiếp theo. Tài khoản BQL tạo bằng `npm run db:seed`.
+Máy khách gọi `POST /api/auth/login`, nhận cookie HttpOnly rồi dùng cookie cho các API riêng tư. Mọi lệnh ghi cần `X-vCraft-Request: 1`. Quản trị hệ thống (`admin`/`super_admin`) tạm khóa tài khoản qua API quản trị; kiểm duyệt viên tạm ngưng nhà vườn qua [artisans](artisans.md): service khóa dòng tài khoản, hủy phiên, ghi lịch sử và cập nhật các yêu cầu/chào giá liên quan trong giao dịch. Cookie cũ nhận 401 ở lần gọi tiếp theo. Tài khoản BQL tạo bằng `npm run db:seed`.
 
 ## Frontend
 
-Khi vùng nội dung rộng từ 665 px, [trang tài khoản](../../apps/web/src/features/auth/pages.tsx) đặt mục lục cố định khi cuộn bên cạnh các biểu mẫu. Thử mở Quyền riêng tư rồi chọn Hồ sơ để trở về đầu trang. Mục Hóa đơn chỉ dành cho khách mua. Xác thực hai bước chỉ hiện khi phiên có quyền tương ứng. Khi vùng nội dung hẹp hơn, kể cả khi phóng to trang, các liên kết nằm trước biểu mẫu. Nhảy đến một mục giữ nguyên dữ liệu đã nhập ở các mục khác.
+Khi vùng nội dung rộng từ 665 px, [trang tài khoản](../../apps/web/src/features/auth/pages.tsx) đặt mục lục cố định khi cuộn bên cạnh các biểu mẫu. Thử mở Quyền riêng tư rồi chọn Hồ sơ để trở về đầu trang. Mục Hóa đơn dành cho thành viên. Xác thực hai bước chỉ hiện khi phiên có quyền tương ứng. Khi vùng nội dung hẹp hơn, kể cả khi phóng to trang, các liên kết nằm trước biểu mẫu. Nhảy đến một mục giữ nguyên dữ liệu đã nhập ở các mục khác.
 
 [Đăng nhập](../../apps/web/src/features/auth/pages.tsx) nhắc người dùng nếu đang quay lại yêu cầu báo giá, thanh toán hoặc đặt trải nghiệm. Các liên kết ở đầu đăng ký vườn và tài khoản đưa tới nhóm trường tương ứng. Mở `/tai-khoan#dia-chi` để xem sổ địa chỉ. [Biểu mẫu địa chỉ](../../apps/web/src/features/auth/account-profile.tsx) dùng chung với thanh toán và trả địa chỉ đã lưu cho trang gọi. Danh sách quản trị gom họ tên và email trong một ô để đọc dễ hơn.
 
-Người dùng mở `/dang-nhap`, `/dang-ky` (khách mua) hoặc `/dang-ky/nha-vuon`. Đăng ký khách mua tạo phiên ngay; đăng ký nhà vườn gửi hồ sơ và minh chứng sau xác nhận, sau đó mời đăng nhập để theo dõi. `/tai-khoan` cho chỉnh hồ sơ, quản lý phiên và đổi mật khẩu; đăng xuất cần xác nhận và hủy phiên máy chủ.
+Người dùng mở `/dang-nhap` hoặc `/dang-ky`. Đăng ký tạo thành viên và phiên ngay; muốn bán hoa thì mở `/mo-nha-vuon` sau khi đăng nhập (`/dang-ky/nha-vuon` chuyển hướng tới đó). `/tai-khoan` cho chỉnh hồ sơ, quản lý phiên và đổi mật khẩu; đăng xuất cần xác nhận và hủy phiên máy chủ.
 
 [Trang xác thực](../../apps/web/src/features/auth/pages.tsx) tách [validation](../../apps/web/src/features/auth/validation.ts) và [API phiên](../../apps/web/src/features/auth/api.ts). Form giữ nội dung khi lỗi, báo 422 cạnh trường; chuẩn hóa email, số điện thoại +84/84, kiểm tra đầu số, độ dài và mật khẩu chữ/số. Đăng ký nhà vườn gửi multipart trường `files`, giới hạn 1–5 ảnh và có tiến trình XHR, giữ header `X-vCraft-Request`. Cookie HttpOnly do backend quản lý; frontend không lưu token.
 
@@ -34,16 +100,16 @@ Trong [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx), l�
 
 | Endpoint | Quyền | Mô tả |
 | --- | --- | --- |
-| `POST /api/auth/register` | công khai | Tạo khách mua, đăng nhập luôn; email trùng (khác kiểu chữ) → 422 tại `email` |
+| `POST /api/auth/register` | công khai | Tạo thành viên (`email`, `password`, `fullName`, `privacyConsent: true`), đăng nhập luôn; email trùng (khác kiểu chữ) → 422 tại `email`; thiếu đồng ý → 422 tại `privacyConsent` |
 | `POST /api/auth/login` | công khai | Cookie `vb_session` HttpOnly, SameSite=Lax (Secure khi `PUBLIC_BASE_URL` là https). Sai → 401 chung (QT-TK-03); 5 lần sai trong 15 phút → 429 |
-| `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` | mọi trạng thái đăng nhập | Đổi mật khẩu hủy các phiên khác, giữ phiên hiện tại |
-| `GET /api/admin/accounts`, `POST …/:id/suspend|unsuspend|reset-password` | BQL | Chỉ khách mua và nhà vườn; tạm khóa cần lý do |
+| `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` | đã đăng nhập (`me` công khai, trả `user: null` nếu chưa) | `me` trả kèm `farm`; đổi mật khẩu hủy các phiên khác, giữ phiên hiện tại |
+| `GET /api/admin/accounts`, `POST …/:id/suspend|unsuspend|reset-password` | `admin`/`super_admin` | Chỉ tài khoản thành viên (lọc `role=member`); tạm khóa cần lý do; danh sách kèm `farm` |
 
-Cơ chế ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts)): guard toàn cục chạy theo thứ tự phiên → trạng thái tài khoản → vai trò (QT-CH-01); endpoint mặc định cần đăng nhập và tài khoản **Hoạt động**, endpoint công khai đánh dấu `@Public()`, nhóm endpoint phần đăng ký của nhà vườn mở thêm `@AllowStatuses('pending','rejected')`. Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL nên duyệt/khóa có hiệu lực ngay (QT-TK-10). Phiên hết hạn sau 24 giờ không hoạt động; CSDL chỉ giữ SHA-256 của mã phiên (`sessions`). Mật khẩu băm argon2id ([password.ts](../../apps/api/src/modules/auth/password.ts)). Mọi lệnh ghi thiếu header `X-vCraft-Request: 1` bị `403 CSRF_REJECTED`. Khi email không tồn tại, hệ thống vẫn băm một mật khẩu giả để thời gian phản hồi không lộ email. Mẫu Observer ([account-events.ts](../../apps/api/src/modules/auth/account-events.ts)) cho phép `quotations` phản ứng khi tạm khóa mà `auth` không biết về báo giá.
+Cơ chế ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts)): guard toàn cục chạy theo thứ tự phiên → trạng thái tài khoản → vai trò (QT-CH-01); endpoint mặc định cần đăng nhập và tài khoản **Hoạt động**, endpoint công khai đánh dấu `@Public()`; quyền theo nhà vườn dùng `@FarmAccess` (mục [Guard](#guard-roles-và-farmaccess-theo-luật-or)). Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL nên duyệt/khóa có hiệu lực ngay (QT-TK-10). Phiên hết hạn sau 24 giờ không hoạt động; CSDL chỉ giữ SHA-256 của mã phiên (`sessions`). Mật khẩu băm argon2id ([password.ts](../../apps/api/src/modules/auth/password.ts)). Mọi lệnh ghi thiếu header `X-vCraft-Request: 1` bị `403 CSRF_REJECTED`. Khi email không tồn tại, hệ thống vẫn băm một mật khẩu giả để thời gian phản hồi không lộ email. Mẫu Observer ([account-events.ts](../../apps/api/src/modules/auth/account-events.ts)) cho phép `quotations` phản ứng khi tạm khóa mà `auth` không biết về báo giá.
 
 ## Dữ liệu và ràng buộc
 
-`accounts` (email duy nhất, lưu chữ thường; vai trò `buyer|artisan|admin`; trạng thái `pending|rejected|active|suspended`; đếm lần đăng nhập sai) và `sessions` (băm mã phiên duy nhất, `lastActiveAt`). Lịch sử đổi trạng thái ghi ở `status_history` dùng chung. Chỉ mục duy nhất ở CSDL là chốt chặn cuối cho email trùng khi hai đăng ký chạy song song.
+`accounts` (email duy nhất, lưu chữ thường; vai trò `member` hoặc nội bộ; trạng thái `active|suspended`; `phone` có thể rỗng; đếm lần đăng nhập sai) và `sessions` (băm mã phiên duy nhất, `lastActiveAt`). Lịch sử đổi trạng thái ghi ở `status_history` dùng chung. Chỉ mục duy nhất ở CSDL là chốt chặn cuối cho email trùng khi hai đăng ký chạy song song.
 
 ## Quyết định thiết kế
 
@@ -52,6 +118,8 @@ Phiên ở máy chủ thay JWT để hủy ngay khi đăng xuất/khóa/đổi m
 ## Cách kiểm tra và kết quả
 
 Chạy `npm run test:integration` theo [hướng dẫn phát triển](../development.md). Bộ [auth-artisans.test.mjs](../../tests/integration/auth-artisans.test.mjs) gọi HTTP vào API và PostgreSQL thật. Phạm vi: Đăng nhập sai, CSRF, hủy phiên, vai trò, trạng thái chờ duyệt và kiểm duyệt đồng thời. Kết quả chạy hiện tại ghi tập trung ở [mục kết quả](../development.md#ket-qua).
+
+**Mô hình thành viên (plans/003): kiểm thử đang cập nhật.** Các bộ integration/E2E cũ viết cho `buyer`/`artisan` đang được sửa theo mô hình mới; chưa có kết quả để ghi. Cần kiểm: đăng ký thiếu `privacyConsent` → 422; `GET /api/auth/me` trả `farm` đúng trạng thái; luật OR của `@FarmAccess` (nhân viên bị chặn ở endpoint `owner`, nhà vườn `pending` nhận `FARM_NOT_ACTIVE`); kiểm duyệt viên không gọi được `/api/admin/accounts/:id/suspend`; tạm ngưng nhà vườn không đóng phiên chủ. Kết quả sẽ ghi ở [development](../development.md#ket-qua-tai-khoan-thanh-vien).
 
 ## Hạn chế và phần tiếp theo
 
@@ -150,35 +218,33 @@ Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho kh�
 
 ## Xác minh email, hồ sơ và phiên
 
-Khách mua mới vào được `/tai-khoan` ngay sau khi đăng ký. Trong email vBloom, mở liên kết `/xac-minh-email` rồi bấm **Xác minh địa chỉ email**. `POST /api/auth/verify-email/confirm` khóa tài khoản, kiểm mã băm còn hạn và tiêu thụ mã cùng lúc ghi `emailVerifiedAt`. Mã dùng một lần trong 24 giờ. **Gửi lại thư xác minh** gọi `POST /api/auth/verify-email/resend` bằng phiên của khách mua, thay mã cũ, giới hạn 3 lần/giờ. Khách vẫn lưu nháp bình thường. Gửi RFQ trước khi xác minh nhận 403 `EMAIL_NOT_VERIFIED`.
+Thành viên mới vào được `/tai-khoan` ngay sau khi đăng ký. Trong email vBloom, mở liên kết `/xac-minh-email` rồi bấm **Xác minh địa chỉ email**. `POST /api/auth/verify-email/confirm` khóa tài khoản, kiểm mã băm còn hạn và tiêu thụ mã cùng lúc ghi `emailVerifiedAt`. Mã dùng một lần trong 24 giờ. **Gửi lại thư xác minh** gọi `POST /api/auth/verify-email/resend` bằng phiên thành viên, thay mã cũ, giới hạn 3 lần/giờ. Khách vẫn lưu nháp bình thường. Gửi RFQ trước khi xác minh nhận 403 `EMAIL_NOT_VERIFIED`.
 
-Tại **Tài khoản**, phần thông tin cá nhân lưu họ tên, số điện thoại chuẩn hóa và tổ chức qua `PUT /api/auth/profile`. Sổ địa chỉ dùng `GET/POST /api/auth/addresses` và `PUT/DELETE /api/auth/addresses/:id` với quyền chủ sở hữu. Địa chỉ mặc định có thể điền sẵn khi tạo RFQ chọn giao tới địa chỉ. Khách mua lưu hoặc xóa thông tin xuất hóa đơn qua `GET/PUT/DELETE /api/auth/business-profile`. Mã số thuế là chuỗi 10 hoặc 13 chữ số để giữ số 0 đầu.
+Tại **Tài khoản**, phần thông tin cá nhân lưu họ tên, số điện thoại chuẩn hóa và tổ chức qua `PUT /api/auth/profile`. Sổ địa chỉ dùng `GET/POST /api/auth/addresses` và `PUT/DELETE /api/auth/addresses/:id` với quyền chủ sở hữu. Địa chỉ mặc định có thể điền sẵn khi tạo RFQ chọn giao tới địa chỉ. Thành viên lưu hoặc xóa thông tin xuất hóa đơn qua `GET/PUT/DELETE /api/auth/business-profile`. Mã số thuế là chuỗi 10 hoặc 13 chữ số để giữ số 0 đầu.
 
 **Phiên đăng nhập** lấy các phiên còn hiệu lực từ `GET /api/auth/sessions` và đánh dấu thiết bị hiện tại. **Đăng xuất các thiết bị khác** gọi `DELETE /api/auth/sessions/others` để thu hồi mọi phiên khác của cùng tài khoản. Cookie dùng cùng cửa sổ 24 giờ với phiên máy chủ.
 
-[Guard](../../apps/api/src/modules/auth/auth.guard.ts) áp quota 5 lần/giờ/IP cho từng loại đăng ký và 30 lần/15 phút/IP cho đăng nhập, ngoài khóa đăng nhập sai 5 lần theo tài khoản. Bộ đếm lưu trong PostgreSQL và được worker dọn định kỳ. Đăng ký khách mua (`POST /api/auth/register`) cấp phiên trực tiếp trong giao dịch tạo tài khoản thông qua `issueSession`, tránh băm `argon2id` hai lần.
+[Guard](../../apps/api/src/modules/auth/auth.guard.ts) áp quota 5 lần/giờ/IP cho từng loại đăng ký và 30 lần/15 phút/IP cho đăng nhập, ngoài khóa đăng nhập sai 5 lần theo tài khoản. Bộ đếm lưu trong PostgreSQL và được worker dọn định kỳ. Đăng ký (`POST /api/auth/register`) cấp phiên trực tiếp trong giao dịch tạo tài khoản thông qua `issueSession`, tránh băm `argon2id` hai lần.
 
-## Vai trò nhân viên nhà vườn (`artisan_staff`, FR-AUTH-07)
+## Nhân viên nhà vườn (FR-AUTH-07)
 
-- Tài khoản `artisan_staff` được chủ nhà vườn (`artisan`) tạo và thu hồi tại `/quan-ly/ho-so` (tối đa 10 nhân viên đang hoạt động mỗi vườn).
-- Trong giao diện ([auth/api.ts](../../apps/web/src/features/auth/api.ts), [navigation.ts](../../apps/web/src/features/workspace/navigation.ts)), `artisan_staff` đăng nhập vào `/quan-ly`, truy cập sản phẩm, lô hoa, yêu cầu báo giá, phần việc, đọc đánh giá và đọc tin nội bộ; không truy cập `/quan-ly/ho-so`, ngân hàng KYC, danh sách nhân viên hay phản hồi đánh giá (`403`).
-- Khi chủ hộ thu hồi nhân viên (`DELETE /api/artisans/me/staff/:staffId`), hệ thống đặt `revokedAt`, tạm khóa tài khoản và xóa toàn bộ phiên hiện hành (`revokeSessions`), khiến cookie cũ mất hiệu lực ngay ở yêu cầu tiếp theo. Xem thêm [artisans](artisans.md) và [ProfileController](../../apps/api/src/modules/auth/profile.controller.ts).
+Nhân viên **không còn là một loại tài khoản**. Chủ nhà vườn thêm một thành viên đã có tài khoản bằng email (`POST /api/artisans/me/staff { email, title? }`, xem [artisans](artisans.md#nhan-vien-vuon)); người đó vẫn là `member`, vẫn mua hàng như thường, và guard nạp `farm = { …, isOwner: false }` cho họ. Nhân viên vào Kênh nhà vườn, dùng sản phẩm, lô, báo giá, phần việc, đánh giá (đọc) và tin nội bộ; không vào `/quan-ly/ho-so`, ngân hàng, danh sách nhân viên hay phản hồi đánh giá (`@FarmAccess({ owner: true })` → 403). Thu hồi (`DELETE /api/artisans/me/staff/:staffId`) chỉ đặt `revokedAt`: **không còn khóa tài khoản hay xóa phiên**, vì người đó chỉ mất quyền nhà vườn ở yêu cầu kế tiếp (guard nạp lại). Chủ bị tạm khóa tài khoản thì phiên nhân viên của vườn đó bị đóng. Xem [ProfileController](../../apps/api/src/modules/auth/profile.controller.ts) cho phần hồ sơ cá nhân.
 
 ## Vai trò BQL và xác thực hai bước
 
 Kiểm duyệt viên quản lý hồ sơ nhà vườn, lô, nội dung và đánh giá. Điều phối viên xử lý phương án cung ứng, chuyển phân bổ, bảng kê xe lạnh và hòa giải. Tài chính xử lý đối soát, chứng từ, duyệt/chi rút tiền và quyết toán khiếu nại. Quản trị hệ thống kế thừa các quyền BQL. Vai trò `admin` hiện có tương đương quản trị hệ thống. Người giao chỉ xử lý chuyến được phân công.
 
-Chủ vườn, tài chính và quản trị hệ thống mở `/tai-khoan`, nhập mật khẩu để tạo cấu hình TOTP, quét QR bằng ứng dụng xác thực rồi nhập mã 6 số. Sau khi bật, có thể dùng mã một lần gửi tới email đã xác minh nếu có cấu hình SMTP. Mã email hết hạn sau 5 phút. Phiên xác thực thêm có hiệu lực 10 phút và mã TOTP đã dùng không dùng lại được. Tài chính và quản trị hệ thống bắt buộc bật xác thực trước khi duyệt hoặc ghi chi. Khi chủ vườn đã bật xác thực thì thao tác đổi thông tin ngân hàng và yêu cầu rút cũng cần xác thực phiên.
+Chủ nhà vườn (`@FarmAccess({ owner: true })`), tài chính và quản trị hệ thống mở `/tai-khoan`, nhập mật khẩu để tạo cấu hình TOTP, quét QR bằng ứng dụng xác thực rồi nhập mã 6 số. Sau khi bật, có thể dùng mã một lần gửi tới email đã xác minh nếu có cấu hình SMTP. Mã email hết hạn sau 5 phút. Phiên xác thực thêm có hiệu lực 10 phút và mã TOTP đã dùng không dùng lại được. Tài chính và quản trị hệ thống bắt buộc bật xác thực trước khi duyệt hoặc ghi chi. Khi chủ vườn đã bật xác thực thì thao tác đổi thông tin ngân hàng và yêu cầu rút cũng cần xác thực phiên.
 
 [TwoFactorService](../../apps/api/src/modules/auth/two-factor.service.ts) lưu khóa TOTP mã hóa AES-256-GCM theo ID tài khoản. Cấu hình, bật, kiểm tra, gửi mã email và tắt dùng `/api/auth/2fa/*`. Khi tạm khóa chủ vườn, giao dịch xóa phiên của chủ và nhân viên còn hiệu lực. Đăng nhập nhân viên kiểm tra tài khoản chủ dưới khóa giao dịch, và các API nhà vườn còn kiểm tra lại quyền tại thời điểm sử dụng.
 
-Khi đăng nhập hoặc đăng ký tài khoản khách mua, API kiểm tra cookie giỏ khách và gộp giỏ trong giao dịch trước khi trả phiên. Trình duyệt nhận giỏ tài khoản sau khi đổi phiên. [Chi tiết giỏ hàng](retail.md)
+Khi đăng nhập hoặc đăng ký tài khoản thành viên, API kiểm tra cookie giỏ khách và gộp giỏ trong giao dịch trước khi trả phiên. Trình duyệt nhận giỏ tài khoản sau khi đổi phiên. [Chi tiết giỏ hàng](retail.md)
 
 ## Quyền riêng tư và bảo vệ dữ liệu cá nhân NĐ 13/2023 (Phase 4)
 
-- **Đồng ý thu thập dữ liệu (`RegisterBuyerDto`, `RegisterArtisanDto`, [auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts)):** `accounts."privacyConsentAt"` và `"anonymizedAt"` thêm ở migration `1795820100000`. Giao diện `/dang-ky` và `/dang-ky/nha-vuon` ([auth/pages.tsx](../../apps/web/src/features/auth/pages.tsx), [validation.ts](../../apps/web/src/features/auth/validation.ts)) yêu cầu tick xác nhận đồng ý NĐ 13/2023 (`privacyConsent: true`); API từ chối `privacyConsent: false` bằng `422` và ghi dấu thời gian đồng ý khi tạo tài khoản.
+- **Đồng ý thu thập dữ liệu (`RegisterDto` nay dùng chung, [auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts)):** `accounts."privacyConsentAt"` và `"anonymizedAt"` thêm ở migration `1795820100000`. Giao diện `/dang-ky` ([auth/pages.tsx](../../apps/web/src/features/auth/pages.tsx), [validation.ts](../../apps/web/src/features/auth/validation.ts)) yêu cầu tick xác nhận đồng ý NĐ 13/2023 (`privacyConsent: true`); API từ chối `privacyConsent: false` bằng `422` và ghi dấu thời gian đồng ý khi tạo tài khoản.
 - **Xuất dữ liệu cá nhân (`GET /api/auth/me/privacy-export`):** [PrivacyService](../../apps/api/src/modules/auth/privacy.service.ts) trả JSON tổng hợp tài khoản, địa chỉ lưu, hồ sơ doanh nghiệp/nhà vườn, tùy chọn thông báo, tóm tắt đơn sỉ/lẻ/vé tham quan và đánh giá đã viết, kèm header `Cache-Control: private, no-store` và tuyệt đối loại bỏ `passwordHash`, token phiên hay bí mật TOTP.
-- **Ẩn danh tài khoản (`POST /api/auth/me/anonymize`, `@Idempotent(true)`):** Yêu cầu mật khẩu hiện tại, `confirm: true` (và bước xác thực 2FA nếu đã bật), khóa hàng `accounts` `FOR UPDATE`. Nếu còn đơn sỉ/lẻ, vé tham quan đang mở, số dư/ký quỹ trên `farm_wallets`, lệnh rút chưa chốt hoặc khiếu nại chưa đóng (`status <> 'closed'`, bao gồm trạng thái `resolved` chờ tài chính quyết toán) sẽ chặn bằng `409 ACTIVE_OBLIGATIONS`; khi sạch nghĩa vụ, ẩn danh email (`deleted-<id>@anonymized.vbloom.invalid`), số điện thoại, họ tên, thu hồi toàn bộ phiên/2FA/giỏ hàng/outbox chờ và giữ nguyên sổ cái/hóa đơn kế toán. Với tài khoản chủ nhà vườn (`artisan`), hệ thống đồng thời đặt `artisan_profiles."publicReady" = false` để ẩn gian hàng, chuyển các `tour_experiences` đang `active` sang `paused`, đặt `revokedAt` cho toàn bộ `farm_staff` của vườn và xóa ngay các phiên đang hoạt động của nhân viên đó. [ProfileController](../../apps/api/src/modules/auth/profile.controller.ts) gọi `res.clearCookie(SESSION_COOKIE, { path: '/' })` khi ẩn danh thành công.
+- **Ẩn danh tài khoản (`POST /api/auth/me/anonymize`, `@Idempotent(true)`):** Yêu cầu mật khẩu hiện tại, `confirm: true` (và bước xác thực 2FA nếu đã bật), khóa hàng `accounts` `FOR UPDATE`. Nếu còn đơn sỉ/lẻ, vé tham quan đang mở, số dư/ký quỹ trên `farm_wallets`, lệnh rút chưa chốt hoặc khiếu nại chưa đóng (`status <> 'closed'`, bao gồm trạng thái `resolved` chờ tài chính quyết toán) sẽ chặn bằng `409 ACTIVE_OBLIGATIONS`; khi sạch nghĩa vụ, ẩn danh email (`deleted-<id>@anonymized.vbloom.invalid`), số điện thoại, họ tên, thu hồi toàn bộ phiên/2FA/giỏ hàng/outbox chờ và giữ nguyên sổ cái/hóa đơn kế toán. Với tài khoản chủ nhà vườn, hệ thống đồng thời đặt `artisan_profiles."publicReady" = false` để ẩn gian hàng, chuyển các `tour_experiences` đang `active` sang `paused`, đặt `revokedAt` cho toàn bộ `farm_staff` của vườn và xóa ngay các phiên đang hoạt động của nhân viên đó. [ProfileController](../../apps/api/src/modules/auth/profile.controller.ts) gọi `res.clearCookie(SESSION_COOKIE, { path: '/' })` khi ẩn danh thành công.
 - Giao diện tự phục vụ nằm trong `PrivacyPanel` và `NotificationPrefsPanel` tại `/tai-khoan` ([account-profile.tsx](../../apps/web/src/features/auth/account-profile.tsx)). Kiểm thử tại [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs) và [commercial-phase4.spec.ts](../../tests/e2e/commercial-phase4.spec.ts).
 
 ## Bố cục chia đôi bản sắc v2 và trạng thái lỗi/404 (Việc 2, 02/12/2026)
@@ -195,7 +261,7 @@ Trong **Tài khoản → Phiên đăng nhập**, [Devices](../../apps/web/src/fe
 
 Ở máy tính, cột ảnh của đăng ký nhà vườn đứng yên dưới header khi biểu mẫu dài ([pages.module.css](../../apps/web/src/features/auth/pages.module.css)).
 
-**Còn cần quyết định (phát hiện khi rà soát 04/12/2026, chưa đổi):** `createAccount` ghi `privacyConsentAt` cả khi yêu cầu không gửi `privacyConsent` hoặc tài khoản do người khác tạo hộ, và migration `1795820100000` điền ngược từ `createdAt`. Cần chốt cách ghi nhận đồng ý trước khi sửa.
+**Đã sửa một phần (plans/003):** đăng ký công khai nay bắt buộc `privacyConsent: true` ở DTO (xem [mô hình thành viên](#đăng-ký-tối-thiểu-và-đồng-ý-chính-sách)). Còn lại: `createAccount` vẫn ghi `privacyConsentAt` cho tài khoản BQL do `provision` tạo hộ, và migration `1795820100000` điền ngược từ `createdAt`; cần chốt cách ghi nhận đồng ý cho các trường hợp đó.
 
 ## Trình bày biểu mẫu
 

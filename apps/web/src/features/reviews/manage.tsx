@@ -2,7 +2,7 @@ import { useSearchParams } from 'react-router';
 import { Button, Photo } from '../../components/ui';
 import { date, decimal } from '../../lib/format';
 import type { Page } from '../../lib/types';
-import { useSession } from '../auth/api';
+import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Control, Feedback, useWrite } from '../workspace/forms';
@@ -23,7 +23,7 @@ interface FarmReviewsResponse extends Page<VerifiedReview> {
 
 export function ArtisanReviewsPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       <FarmReviews />
     </Protected>
   );
@@ -31,7 +31,7 @@ export function ArtisanReviewsPage() {
 
 function FarmReviews() {
   const user = useSession().data?.user;
-  const isOwner = user?.role === 'artisan';
+  const isOwner = farmAccess(user, { owner: true });
   const { params, setParams, page } = useListParams();
   const replyFilter = params.get('phan-hoi') ?? '';
   const filter = new URLSearchParams({ page: String(page) });

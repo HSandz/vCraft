@@ -9,6 +9,7 @@ import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, ErrorState, Loading, Notice } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { addressKey, getAddresses, useSession, type SavedAddress } from '../auth/api';
+import { ApiError } from '../../lib/api';
 import { Protected } from '../auth/pages';
 import { post, vnd } from '../payments/commercial';
 import { Feedback, useWrite } from '../workspace/forms';
@@ -35,7 +36,7 @@ interface CheckoutResult {
 
 export function CheckoutPage() {
   return (
-    <Protected roles={['buyer']} active>
+    <Protected roles={['member']}>
       <div className={styles.page}>
         <title>Thanh toán · vBloom</title>
         <h1>Thanh toán</h1>
@@ -166,7 +167,14 @@ function Checkout() {
               <Link to="/xac-minh-email">Xác minh email</Link> để đặt mua.
             </Notice>
           )}
-          <Feedback error={write.error} />
+          {write.error instanceof ApiError && write.error.details.code === 'OWN_FARM' ? (
+            <Notice tone="error">
+              Giỏ hàng có sản phẩm của chính nhà vườn bạn nên không thể đặt mua. Hãy bỏ sản phẩm đó
+              khỏi giỏ rồi thử lại.
+            </Notice>
+          ) : (
+            <Feedback error={write.error} />
+          )}
           <Button
             type="submit"
             busy={write.isPending}

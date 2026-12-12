@@ -2,11 +2,52 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và giao diện hồ sơ theo vai trò đã triển khai** (ART-01, ADM-01; [SRS](../srs.md)). Bao gồm đăng ký có minh chứng riêng tư, sửa/nộp lại hồ sơ, thông tin công khai, chứng nhận, vị trí/lịch tham quan và BQL duyệt/từ chối/xác minh.
+**Backend và giao diện hồ sơ đã triển khai; luồng "Mở nhà vườn" của thành viên (plans/003) đã triển khai trên `main` và [đã kiểm tra cục bộ](../development.md#ket-qua-tai-khoan-thanh-vien)** (ART-01, ADM-01; [SRS](../srs.md) QĐ-10, QĐ-22, QT-TK-01). Bao gồm mở nhà vườn có minh chứng riêng tư, sửa/nộp lại hồ sơ, thông tin công khai, chứng nhận, vị trí/lịch tham quan, BQL duyệt/từ chối/tạm ngưng/xác minh và nhân viên theo email.
+
+Các đoạn lịch sử bên dưới viết khi nhà vườn còn là một loại tài khoản (`artisan`, `artisan_staff`, đăng ký ở `/dang-ky/nha-vuon`). Nay nhà vườn là **hồ sơ gắn với tài khoản thành viên** (xem [auth](auth.md#mô-hình-thành-viên-plans003)); đọc "tài khoản nhà vườn" là thành viên có nhà vườn.
+
+<a id="mo-nha-vuon"></a>
+
+## Mở nhà vườn (thành viên → chủ nhà vườn)
+
+**Cách dùng.** Thành viên đã đăng nhập bấm "Mở nhà vườn" ở header (chỉ hiện khi chưa có nhà vườn) hoặc vào `/mo-nha-vuon`. Trang [apply.tsx](../../apps/web/src/features/artisans/apply.tsx) yêu cầu phiên thành viên (`Protected roles=['member']`). Nếu email **chưa xác minh**, trang chỉ hiện hướng dẫn và nút "Gửi lại thư xác minh" (`POST /api/auth/verify-email/resend`); khi đã xác minh mới hiện biểu mẫu: họ tên chủ vườn, số điện thoại, tên vườn, địa chỉ, loại hoa chủ lực, ghi chú và 1–5 ảnh minh chứng (kiểm tra ở [validation.ts](../../apps/web/src/features/auth/validation.ts), `validateFarmApply`). Gửi xong, frontend làm mới phiên và chuyển tới `/quan-ly/ho-so` với hồ sơ `Chờ duyệt`. Ai đã có nhà vườn (chủ hoặc nhân viên) mở `/mo-nha-vuon` bị chuyển thẳng tới `/quan-ly/ho-so`; `/dang-ky/nha-vuon` cũ chuyển hướng về đây.
+
+**Luồng dữ liệu.** `POST /api/artisans/apply` (multipart: `ownerName`, `phone`, `name`, `address`, `mainCategoryId`, `note?`, 1–5 tệp `files`; `@Roles('member')`):
+
+1. Backend kiểm tra loại hoa và **xử lý ảnh trước** khi ghi CSDL; một ảnh lỗi thì không tạo gì.
+2. Trong một giao dịch, khóa dòng `accounts` của người gọi (`pessimistic_write`) để hai lần nộp song song không tạo hai nhà vườn. Kiểm: tài khoản `active` và `member`; `emailVerifiedAt` có (nếu không: 403 `EMAIL_NOT_VERIFIED`); chưa có `artisan_profiles` hay `farm_staff` chưa thu hồi (nếu có: 409 `FARM_EXISTS`; ràng buộc duy nhất ở CSDL cũng được dịch thành `FARM_EXISTS`).
+3. Cập nhật `accounts.phone`, tạo `artisan_profiles` với `status = 'pending'`, hàng `farm_metrics`, đính kèm ảnh riêng tư `artisan-evidence`, ghi lịch sử và thông báo BQL (`artisan.submitted`).
+4. Trả `{ accountId, profileId }`. Họ tên tài khoản **không** bị đổi bởi `ownerName`; số điện thoại thì có.
+
+**Vì sao yêu cầu email đã xác minh.** BQL cần liên hệ chủ vườn khi duyệt hoặc đòi bổ sung. Trước đây trường hợp này không đạt được vì dịch vụ xác minh email chỉ nhận vai trò `buyer`; nay áp dụng cho mọi `member`.
+
+**Trạng thái nhà vườn** (`artisan_profiles.status`, độc lập với `accounts.status`):
+
+| Trạng thái | Ý nghĩa | Chủ làm được | Công khai |
+| --- | --- | --- | --- |
+| `pending` | Chờ BQL duyệt | xem và sửa phần đăng ký/minh chứng; mua hàng bình thường | không |
+| `rejected` | Cần bổ sung (có `statusReason`) | sửa rồi **nộp lại** (`POST /api/artisans/me/resubmit` → `pending`) | không |
+| `active` | Đang hoạt động | toàn bộ Kênh nhà vườn | có, nếu `publicReady` |
+| `suspended` | BQL tạm ngưng (có lý do) | chỉ xem hồ sơ; vẫn đăng nhập và mua hàng | không |
+
+BQL duyệt/từ chối ở `/api/admin/artisans/:id/approve|reject` (gửi kèm `version`): chỉ đổi `artisan_profiles.status` và `statusReason`, **không đổi** trạng thái tài khoản. `PUT me/registration` chỉ khi `pending`/`rejected`, và service chặn thêm lần nữa (409 `FARM_NOT_ACTIVE`) khi hồ sơ đã duyệt.
+
+**Tạm ngưng nhà vườn.** `POST /api/admin/artisans/:id/suspend { reason }` và `…/unsuspend` (kiểm duyệt viên và quản trị): chỉ khi `active` ↔ `suspended`, khóa dòng hồ sơ, ghi lịch sử, thông báo chủ và phát `AccountEvents.emitFarmSuspended` để module báo giá cho hết hiệu lực chào giá đang nộp. Giao diện ở mục "Tạm ngưng nhà vườn" của [admin.tsx](../../apps/web/src/features/artisans/admin.tsx) (lý do bắt buộc, có hộp thoại xác nhận). Khác với khóa tài khoản (chỉ `admin`/`super_admin`): chủ vẫn đăng nhập và mua hàng.
+
+**Điều kiện hiển thị công khai.** Mọi truy vấn công khai/khớp nhà vườn (danh bạ, bản đồ, sản phẩm, tham quan, hội thoại, tìm nhà vườn nhận báo giá…) dùng helper `activeFarmSql(farmAlias, ownerAlias)` trong [farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts), tức `nhà vườn.status = 'active' AND tài khoản chủ.status = 'active'`. Nhờ đó khóa tài khoản chủ **hoặc** tạm ngưng nhà vườn đều ẩn vườn ngay, không cần tính lại `publicReady`.
+
+<a id="nhan-vien-vuon"></a>
+
+## Nhân viên nhà vườn theo email
+
+Chủ nhà vườn `active` thêm nhân viên ở mục "Thêm nhân viên bằng email" của [manage.tsx](../../apps/web/src/features/artisans/manage.tsx): nhập email của một **thành viên đã có tài khoản** và chức danh tùy chọn. `POST /api/artisans/me/staff { email, title? }` (`@FarmAccess({ owner: true })`) khóa hồ sơ chủ và dòng tài khoản đích, rồi từ chối: không tìm thấy thành viên `active` (404 `ACCOUNT_NOT_FOUND`, kể cả tài khoản BQL hoặc đã ẩn danh), là chính chủ (422 tại `email`), đã là chủ hoặc nhân viên nhà vườn khác (409 `ALREADY_FARM_MEMBER`), quá 10 nhân viên đang hoạt động (409 `STAFF_LIMIT_REACHED`). Không còn tạo tài khoản hay mật khẩu hộ. `farm_staff.accountId` duy nhất kể cả bản ghi đã thu hồi, nên thêm lại người từng bị thu hồi thì dùng lại bản ghi cũ. Thu hồi (`DELETE /api/artisans/me/staff/:staffId`) chỉ đặt `revokedAt`; người đó là thành viên bình thường và mất quyền nhà vườn ở yêu cầu kế tiếp.
+
+**Kiểm thử:** đang cập nhật; chưa có kết quả cho luồng `/api/artisans/apply`, tạm ngưng nhà vườn và nhân viên theo email (xem [development](../development.md#ket-qua-tai-khoan-thanh-vien)).
+
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
-Nhà vườn gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh trước khi tạo tài khoản. BQL xem minh chứng và gửi quyết định kèm phiên bản đã đọc. Service khóa hồ sơ, kiểm tra phiên bản, lưu quyết định và thông báo. Hồ sơ chỉ xuất hiện qua API công khai khi đủ điều kiện và tài khoản hoạt động.
+Thành viên gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh trước khi tạo hồ sơ. BQL xem minh chứng và gửi quyết định kèm phiên bản đã đọc. Service khóa hồ sơ, kiểm tra phiên bản, lưu quyết định và thông báo. Hồ sơ chỉ xuất hiện qua API công khai khi đủ điều kiện, nhà vườn `active` và tài khoản chủ hoạt động.
 
 ## Frontend
 
@@ -18,7 +59,7 @@ Tại `/nha-vuon`, ảnh đầu trang có liên kết sang bản đồ làng. Tr
 
 [Trang nhà vườn](../../apps/web/src/features/artisans/pages.tsx) tách [API và kiểu dữ liệu](../../apps/web/src/features/artisans/api.ts). Danh sách gọi `/api/artisans`; chi tiết gọi `/api/artisans/:slug`; danh mục riêng gọi `/api/products?artisan=:slug&page=...`. Bộ lọc và phân trang ở URL, dữ liệu được cache theo slug/query. Hoa của vườn có tải/rỗng/lỗi riêng để lỗi phần này không làm mất câu chuyện và lịch. Danh sách và ảnh phụ chỉ tải thumb trễ; ảnh chính của chi tiết dùng large.
 
-Đăng ký hộ mới ở `/dang-ky/nha-vuon` dùng form trong [auth](auth.md): kiểm tra client, thêm/bỏ nhiều ảnh, gửi multipart `files` và tiến trình thật. Dữ liệu lỗi 422 giữ nguyên; gửi cần xác nhận vì hồ sơ và minh chứng sẽ chuyển đến BQL.
+Mở nhà vườn ở `/mo-nha-vuon` (mục [Mở nhà vườn](#mo-nha-vuon)): kiểm tra client, thêm/bỏ nhiều ảnh, gửi multipart `files` và tiến trình thật. Dữ liệu lỗi 422 giữ nguyên; gửi cần xác nhận vì hồ sơ và minh chứng sẽ chuyển đến BQL.
 
 KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim từ “Xem trên bản đồ”. KB-05 E2E đi từ đăng ký hộ qua BQL từ chối có lý do, nhà vườn nộp lại, BQL duyệt và mở hồ sơ trên bản đồ. Trạng thái tải/rỗng/lỗi/thành công được trình bày riêng cho các truy vấn hồ sơ và danh sách.
 
@@ -39,17 +80,18 @@ KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim
 
 | Endpoint | Quyền | Ghi chú |
 | --- | --- | --- |
-| `POST /api/artisans/register` (multipart) | công khai | Xử lý ảnh trước, rồi tạo tài khoản + hồ sơ + ảnh trong một giao dịch |
-| `GET/PUT /api/artisans/me…`, `POST me/resubmit` | nhà vườn Chờ duyệt/Bị từ chối/Hoạt động tùy endpoint | Phần đăng ký chỉ sửa khi chưa duyệt |
-| `PUT me/public`, `…/certificates` | nhà vườn Hoạt động | Phần công khai; tính lại `publicReady` |
-| `GET /api/artisans`, `GET /api/artisans/:slug` | công khai | Chỉ tài khoản Hoạt động và `publicReady` |
-| `GET /api/admin/artisans`, `GET …/:id`, `POST …/:id/approve|reject` | BQL | Gửi kèm `version` đã xem |
+| `POST /api/artisans/apply` (multipart) | thành viên, email đã xác minh | Xử lý ảnh trước, rồi tạo hồ sơ `pending` + ảnh trong một giao dịch có khóa tài khoản. Thay `POST /api/artisans/register` (đã xóa) |
+| `GET /api/artisans/me`, `PUT me/registration`, `POST me/resubmit` | chủ nhà vườn (`@FarmAccess({ owner: true, statuses })`) | `me` mọi trạng thái; `registration` khi `pending`/`rejected`; `resubmit` khi `rejected`. `me` trả `status` và bí danh tạm `accountStatus` (cùng giá trị) |
+| `PUT me/public`, `me/bank`, `…/certificates`, `…/staff` | chủ nhà vườn `active` | Phần công khai, ngân hàng, chứng nhận, nhân viên; tính lại `publicReady` |
+| `GET /api/artisans`, `GET /api/artisans/:slug` | công khai | Chỉ nhà vườn `active`, tài khoản chủ `active` và `publicReady` |
+| `GET /api/admin/artisans`, `GET …/:id`, `POST …/:id/approve|reject` | kiểm duyệt viên, quản trị | Gửi kèm `version` đã xem; lọc `status` là trạng thái nhà vườn |
+| `POST /api/admin/artisans/:id/suspend|unsuspend` | kiểm duyệt viên, quản trị | Tạm ngưng/mở lại nhà vườn, không đụng tới tài khoản chủ |
 
 [artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts) giữ nghiệp vụ; [profile-rules.ts](../../apps/api/src/modules/artisans/profile-rules.ts) là hàm thuần (điều kiện công khai QT-HS-01, khu vực làng hoa, tạo slug). `publicReady` được tính lại mỗi khi hồ sơ hoặc ảnh đổi (qua chính sách ảnh) và cùng với trạng thái tài khoản quyết định hiển thị, nên khóa/mở khóa có hiệu lực tức thì mà không cần tính lại.
 
 ## Dữ liệu và ràng buộc
 
-`artisan_profiles` (một hồ sơ mỗi tài khoản; `slug` duy nhất, sinh một lần và không đổi khi đổi tên; `version` tăng khi phần đăng ký hoặc minh chứng đổi; vị trí, thông tin tham quan), `certificates`, ảnh trong `media_files` với `ownerType` `artisan-evidence` (riêng tư, chỉ BQL và chủ hồ sơ đọc qua endpoint có kiểm tra quyền; người khác nhận 404), `artisan-avatar`, `artisan-garden`, `certificate`.
+`artisan_profiles` (một hồ sơ mỗi tài khoản; `status` và `statusReason` là trạng thái duyệt/tạm ngưng; `slug` duy nhất, sinh một lần và không đổi khi đổi tên; `version` tăng khi phần đăng ký hoặc minh chứng đổi; vị trí, thông tin tham quan), `certificates`, ảnh trong `media_files` với `ownerType` `artisan-evidence` (riêng tư, chỉ BQL và chủ hồ sơ đọc qua endpoint có kiểm tra quyền; người khác nhận 404), `artisan-avatar`, `artisan-garden`, `certificate`.
 
 ## Cách kiểm tra và kết quả
 
@@ -121,13 +163,13 @@ Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/s
 
 ## Gợi ý nhà vườn và quota đăng ký
 
-`GET /api/artisans/options?q=...` trả tối đa 20 cặp `{ slug, name }` cho tài khoản Hoạt động có hồ sơ sẵn sàng công khai. Truy vấn không dấu áp dụng cả với `đ/Đ`. Danh mục và form báo giá dùng chung ô gợi ý trên nguồn dữ liệu này. Endpoint đăng ký nhà vườn kiểm tra quota 5 lần/giờ/IP từ guard, trước khi nhận multipart, xử lý ảnh bằng sharp hoặc băm mật khẩu bằng Argon2id. Xem [ArtisansController](../../apps/api/src/modules/artisans/artisans.controller.ts).
+`GET /api/artisans/options?q=...` trả tối đa 20 cặp `{ slug, name }` cho tài khoản Hoạt động có hồ sơ sẵn sàng công khai. Truy vấn không dấu áp dụng cả với `đ/Đ`. Danh mục và form báo giá dùng chung ô gợi ý trên nguồn dữ liệu này. Endpoint nộp hồ sơ nhà vườn (trước là `register`, nay `apply`) kiểm tra quota 5 lần/giờ **theo tài khoản** (trước là theo IP) từ guard, trước khi nhận multipart, xử lý ảnh bằng sharp hoặc băm mật khẩu bằng Argon2id. Xem [ArtisansController](../../apps/api/src/modules/artisans/artisans.controller.ts).
 
 ## Gian hàng thương mại, hậu kiểm, ngân hàng KYC và nhân viên (Phase 1)
 
 - **Gian hàng `/nha-vuon/:slug` ([artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx), `ArtisansService.detailPublic`):** Bổ sung dải chỉ số uy tín (`farm_metrics`: điểm đánh giá, số đánh giá, đơn hoàn tất, sản lượng đã giao, tỷ lệ đúng hẹn, trung vị phản hồi báo giá) kèm huy hiệu (`BQL đã xác minh`, `Đúng hạn >= 95%`, `Đánh giá cao`), khu **Hoa nổi bật tại vườn** (`featuredProducts`, tối đa 6 sản phẩm `featured`), thanh tìm kiếm/lọc kênh/sắp xếp trong gian hàng, danh sách **Lứa hoa đang mở truy xuất** (`activeBatches` có `availableQty`) và khối đánh giá đã xác minh ([reviews](reviews.md)). Danh bạ `/nha-vuon` cũng hiển thị điểm đánh giá và số đơn hoàn tất.
 - **Hậu kiểm thông tin nhạy cảm (`FR-FARM-04`, `SC-02`):** Sau khi nhà vườn ở trạng thái Hoạt động, chỉnh sửa **tên nhà vườn, địa chỉ, tọa độ đã ghim hoặc thông tin ngân hàng** không áp dụng trực tiếp lên bản công khai mà tạo/cập nhật bản ghi chờ duyệt `farm_change_requests` (`version` lạc quan). BQL xem chênh lệch trường cũ/mới và duyệt/từ chối tại `/quan-tri/duyet-nha-vuon` ([admin.tsx](../../apps/web/src/features/artisans/admin.tsx)).
-- **Tài khoản ngân hàng KYC & nhân viên vườn (`artisan_staff`):** `PUT /api/artisans/me/bank` chỉ mở cho chủ hộ (`@Roles('artisan')`), ghi nhận thông qua `farm_change_requests` và **không bao giờ** trả `bankAccountNumber` trên endpoint công khai `/api/artisans*`. Chủ hộ quản lý tối đa 10 tài khoản nhân viên (`GET/POST/DELETE /api/artisans/me/staff`) qua bảng `farm_staff` và trợ giúp phân quyền [resolveFarmProfile](../../apps/api/src/modules/artisans/farm-access.ts).
+- **Tài khoản ngân hàng KYC & nhân viên vườn:** `PUT /api/artisans/me/bank` chỉ mở cho chủ hộ (`@FarmAccess({ owner: true })`), ghi nhận thông qua `farm_change_requests` và **không bao giờ** trả `bankAccountNumber` trên endpoint công khai `/api/artisans*`. Chủ hộ quản lý tối đa 10 nhân viên (`GET/POST/DELETE /api/artisans/me/staff`) qua bảng `farm_staff` và trợ giúp phân quyền [resolveFarmProfile](../../apps/api/src/modules/artisans/farm-access.ts).
 
 ## Bộ lọc gian hàng, quyền nhân viên và thông tin chi trả
 

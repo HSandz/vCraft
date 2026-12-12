@@ -80,7 +80,7 @@ Trường ghi là “ngày” (ngày cần giao, ngày giao được, ngày hế
 | --- | --- | --- |
 | Hộ gia đình / Nghệ nhân (Artisan) | **Nhà vườn** | Hộ trồng hoa trong làng, đã được BQL duyệt |
 | Xưởng | **Vườn hoa** | Ruộng, vườn, nhà lưới nơi hộ trồng và đón khách |
-| Khách hàng (Buyer / Tourist) | **Khách mua**, **Khách tham quan** | Khách mua sỉ có tài khoản; khách tham quan xem không cần đăng nhập |
+| Khách hàng (Buyer / Tourist) | **Khách mua**, **Khách tham quan** | Khách mua là một **thành viên** đang mua hàng (không phải loại tài khoản riêng); khách tham quan xem không cần đăng nhập |
 | Quản trị viên (Admin), BQL | **BQL** | Ban quản lý làng hoa (hội làng nghề hoặc chính quyền phường) |
 | Sản phẩm | **Sản phẩm hoa** | Một mặt hàng hoa của một nhà vườn, ví dụ “Cúc pha lê vàng cắt cành” |
 | Lô sản phẩm | **Lô hoa** (lứa hoa) | Một lứa trồng của một sản phẩm, từ làm đất đến xuất vườn |
@@ -136,35 +136,38 @@ Các màn hình chính theo người dùng (tên gọi nghiệp vụ, chưa ph�
 | Người dùng | Màn hình |
 | --- | --- |
 | Mọi người | Trang chủ triển lãm, Danh mục hoa, Chi tiết sản phẩm, Danh sách và trang nhà vườn, Bản đồ làng hoa, Trang truy xuất lô, Tin tức công khai, Đăng nhập, Đăng ký |
-| Khách mua | Yêu cầu báo giá của tôi, Tạo yêu cầu, Chi tiết yêu cầu (chào giá, phương án), Đơn hàng của tôi |
-| Nhà vườn | Hồ sơ nhà vườn, Sản phẩm, Lô hoa và nhật ký, Yêu cầu nhận được, Chào giá của tôi, Phần việc được giao, Tin cộng đồng |
+| Thành viên (khi mua) | Yêu cầu báo giá của tôi, Tạo yêu cầu, Chi tiết yêu cầu (chào giá, phương án), Đơn hàng của tôi, Mở nhà vườn |
+| Nhà vườn (thành viên có nhà vườn, “Kênh nhà vườn”) | Hồ sơ nhà vườn, Sản phẩm, Lô hoa và nhật ký, Yêu cầu nhận được, Chào giá của tôi, Phần việc được giao, Tin cộng đồng |
 | BQL | Duyệt nhà vườn, Tài khoản, Phân loại hoa, Yêu cầu cần điều phối, Đơn hàng, Tin cộng đồng |
 
 <a id="muc-4"></a>
 
 ## 4. Vai trò và quyền hạn
 
-Đề nêu ba vai trò nghiệp vụ. SRS giữ ba vai trò đăng nhập và coi khách tham quan là người xem không đăng nhập `[Đề xuất, QĐ-10]`.
+Đề nêu ba vai trò nghiệp vụ. SRS dùng **một tài khoản thành viên chung**: mọi người tự đăng ký đều là **thành viên**, mua hàng như nhau; thành viên có thể **mở nhà vườn** (như mở shop) để có thêm quyền nhà vườn mà không mất quyền mua. Khách tham quan là người xem không đăng nhập. BQL và người giao hàng là tài khoản nội bộ, không mua hàng `[Đề xuất, QĐ-10, QĐ-22; đã chốt 12/12/2026, xem [kế hoạch 003](../plans/003-unified-accounts.md)]`.
 
 | Vai trò | Cách có tài khoản | Mục tiêu chính |
 | --- | --- | --- |
 | Khách tham quan (không đăng nhập) | Không cần | Xem hoa, nhà vườn, bản đồ, trang truy xuất, tin công khai |
-| Khách mua | Tự đăng ký | Gửi yêu cầu báo giá, chọn chào giá hoặc phương án, theo dõi đơn |
-| Nhà vườn | Đăng ký và được BQL duyệt | Quản lý hồ sơ, sản phẩm, lô, nhật ký; chào giá; thực hiện phần việc |
-| BQL | Được tạo sẵn khi cài đặt hệ thống | Duyệt hộ, lập phương án cung ứng, theo dõi đơn, đăng tin |
+| Thành viên | Tự đăng ký (email, mật khẩu, họ tên, đồng ý chính sách) | Gửi yêu cầu báo giá, chọn chào giá hoặc phương án, theo dõi đơn, mua, đặt tham quan, đánh giá |
+| Nhà vườn (thành viên có nhà vườn) | Thành viên đã xác minh email nộp hồ sơ “Mở nhà vườn” và được BQL duyệt; hoặc được chủ nhà vườn thêm làm nhân viên theo email | Mọi quyền của thành viên, thêm quản lý hồ sơ, sản phẩm, lô, nhật ký; chào giá; thực hiện phần việc |
+| BQL, người giao hàng | Được tạo sẵn khi cài đặt hệ thống hoặc do Super Admin cấp; không tự đăng ký | Duyệt hộ, lập phương án cung ứng, theo dõi đơn, đăng tin; giao hàng. Không mua hàng |
 
-Ma trận quyền. “Của mình” nghĩa là chỉ trên dữ liệu thuộc tài khoản đó; ô “–” nghĩa là bị từ chối ở backend, không chỉ ẩn nút. Cột Nhà vườn áp dụng cho tài khoản nhà vườn đang Hoạt động; tài khoản Chờ duyệt hoặc Bị từ chối chỉ có các quyền ở bảng “Quyền của tài khoản nhà vườn theo trạng thái” tại [mục 7.1](#auth).
+Trong phần còn lại của SRS, “khách mua” nghĩa là một **thành viên đang đóng vai người mua** trong giao dịch; không phải loại tài khoản riêng. “Nhà vườn” ở các mục nghiệp vụ nghĩa là thành viên có nhà vườn Hoạt động (chủ hoặc nhân viên) khi thao tác ở Kênh nhà vườn.
 
-| Thao tác | Khách tham quan | Khách mua | Nhà vườn | BQL |
+Ma trận quyền. “Của mình” nghĩa là chỉ trên dữ liệu thuộc tài khoản đó; ô “–” nghĩa là bị từ chối ở backend, không chỉ ẩn nút. Cột Nhà vườn là quyền **thêm** của thành viên có nhà vườn Hoạt động; mọi quyền ở cột Thành viên vẫn giữ nguyên, trừ trên chính nhà vườn của mình (QT-TK-11). Nhà vườn Chờ duyệt, Bị từ chối hoặc Tạm ngưng chỉ có các quyền ở bảng “Quyền theo trạng thái nhà vườn” tại [mục 7.1](#auth).
+
+| Thao tác | Khách tham quan | Thành viên | Nhà vườn (thêm quyền) | BQL |
 | --- | --- | --- | --- | --- |
 | Xem trưng bày, nhà vườn, bản đồ, trang truy xuất, tin công khai | Có | Có | Có | Có |
+| Mở nhà vườn (nộp hồ sơ), cần email đã xác minh; mỗi tài khoản tối đa một nhà vườn | – | Có | – | – |
 | Xem tin nội bộ làng nghề | – | – | Có | Có |
-| Sửa hồ sơ nhà vườn, thông tin tham quan, vị trí | – | – | Của mình | Chỉ qua tạm khóa nhà vườn (QT-HS-07) |
-| Tạo, sửa, ẩn sản phẩm hoa | – | – | Của mình | Chỉ qua tạm khóa nhà vườn (QT-HS-07) |
+| Sửa hồ sơ nhà vườn, thông tin tham quan, vị trí | – | – | Của mình | Chỉ qua tạm ngưng nhà vườn (QT-HS-07) |
+| Tạo, sửa, ẩn sản phẩm hoa | – | – | Của mình | Chỉ qua tạm ngưng nhà vườn (QT-HS-07) |
 | Tạo lô, ghi mốc nhật ký, công bố, đóng lô, tải QR | – | – | Của mình | Thu hồi lô vi phạm |
-| Tạo, gửi, hủy yêu cầu báo giá; đóng sớm nhận chào giá; nhờ BQL điều phối | – | Của mình | – | Chỉ hủy, kèm lý do |
-| Xem yêu cầu báo giá | – | Của mình | Yêu cầu mình được nhận | Tất cả |
-| Nộp, sửa, rút chào giá; từ chối tham gia | – | – | Của mình | – |
+| Tạo, gửi, hủy yêu cầu báo giá; đóng sớm nhận chào giá; nhờ BQL điều phối | – | Của mình (không gửi tới nhà vườn của mình) | Giữ nguyên quyền thành viên | Chỉ hủy, kèm lý do |
+| Xem yêu cầu báo giá | – | Của mình | Của mình và yêu cầu nhà vườn mình được nhận | Tất cả |
+| Nộp, sửa, rút chào giá; từ chối tham gia | – | – | Của nhà vườn mình, trừ yêu cầu do chính mình tạo | – |
 | Xem chào giá | – | Của yêu cầu mình | Của mình | Tất cả |
 | Chấp nhận chào giá hoặc phương án; từ chối phương án | – | Của yêu cầu mình | – | – |
 | Lập và gửi phương án cung ứng | – | – | – | Có, sau khi khách mua nhờ điều phối |
@@ -172,7 +175,7 @@ Ma trận quyền. “Của mình” nghĩa là chỉ trên dữ liệu thuộc 
 | Xem đơn hàng | – | Của mình (đủ mọi phần) | Chỉ phần của mình | Tất cả |
 | Hủy đơn sau khi khách đã chấp nhận | – | – | – | Có, kèm lý do |
 | Hủy riêng một phần phân bổ chưa giao (QT-PB-20) | – | – | – | Có, kèm lý do |
-| Duyệt, từ chối, tạm khóa nhà vườn; khóa khách mua | – | – | – | Có |
+| Duyệt, từ chối, tạm ngưng nhà vườn; tạm khóa tài khoản | – | – | – | Có |
 | Quản lý phân loại hoa, tin cộng đồng | – | – | – | Có |
 
 <a id="muc-5"></a>
@@ -237,32 +240,43 @@ Yêu cầu: **SEC-01** (Bắt buộc theo tiêu chí 7). Nền tảng cho mọi 
 
 **Luồng chính**
 
-1. Khách mua tự đăng ký bằng email, mật khẩu, họ tên, số điện thoại, tên đơn vị (tùy chọn). Tài khoản hoạt động ngay `[Đề xuất, QĐ-10]`.
-2. Nhà vườn đăng ký theo [mục 7.2](#artisans) và chỉ dùng được chức năng nhà vườn sau khi BQL duyệt.
-3. Người dùng đăng nhập, hệ thống tạo phiên và đưa về màn hình phù hợp vai trò.
-4. Người dùng đăng xuất; phiên bị hủy ở máy chủ.
+1. Người dùng tự đăng ký chỉ với email, mật khẩu, họ tên và đồng ý chính sách quyền riêng tư (bắt buộc). Tài khoản là **thành viên**, Hoạt động ngay, đăng nhập luôn `[Đề xuất, QĐ-10; đã chốt 12/12/2026]`. Số điện thoại hỏi sau, khi lưu địa chỉ, thanh toán hoặc nộp hồ sơ nhà vườn.
+2. Thành viên muốn bán hoa chọn “Mở nhà vườn”: cần email đã xác minh, nộp hồ sơ theo [mục 7.2](#artisans); chỉ dùng được chức năng nhà vườn sau khi BQL duyệt. Trong lúc đó vẫn mua hàng bình thường.
+3. Chủ nhà vườn thêm nhân viên bằng email của một thành viên đã có tài khoản (chưa thuộc nhà vườn nào); nhân viên giữ nguyên quyền thành viên.
+4. Người dùng đăng nhập, hệ thống tạo phiên. Thành viên về không gian “Mua hàng”; thành viên có nhà vườn thấy thêm nút “Kênh nhà vườn”; BQL và người giao hàng về màn hình nội bộ.
+5. Người dùng đăng xuất; phiên bị hủy ở máy chủ.
 
-**Trạng thái tài khoản**
+**Trạng thái tài khoản** `[Đề xuất, QĐ-22]`
+
+Tài khoản chỉ có hai trạng thái. Trạng thái nhà vườn (Chờ duyệt, Bị từ chối, Hoạt động, Tạm ngưng) là thuộc tính riêng của nhà vườn, xem [mục 7.2](#artisans).
 
 | Trạng thái | Áp dụng | Đăng nhập | Quyền |
 | --- | --- | --- | --- |
-| Chờ duyệt | Nhà vườn | Được | Chỉ xem và bổ sung hồ sơ đăng ký |
-| Bị từ chối | Nhà vườn | Được | Xem lý do, sửa và nộp lại |
-| Hoạt động | Mọi vai trò | Được | Đầy đủ theo vai trò |
-| Tạm khóa | Khách mua, nhà vườn | Không | Không; thông báo liên hệ BQL |
+| Hoạt động | Mọi tài khoản | Được | Đầy đủ theo vai trò; quyền nhà vườn tùy trạng thái nhà vườn |
+| Tạm khóa | Thành viên | Không | Không; thông báo liên hệ BQL. Nhà vườn do tài khoản này sở hữu bị ẩn |
 
-**Quyền của tài khoản nhà vườn theo trạng thái** `[Đề xuất, QĐ-22]`
+**Hai loại tạm khóa**
 
-Vai trò nhà vườn chỉ có đủ quyền khi tài khoản Hoạt động. Trước khi được duyệt, tài khoản là một hộ đang xin gia nhập: đăng nhập được để theo dõi và hoàn thiện phần đăng ký của hồ sơ ([mục 7.2](#artisans)), ngoài ra chỉ xem được các trang công khai như khách tham quan.
+| | Tạm khóa tài khoản | Tạm ngưng nhà vườn |
+| --- | --- | --- |
+| Đối tượng | Một tài khoản (thành viên) | Một nhà vườn |
+| Đăng nhập | Không; phiên bị hủy | Chủ và nhân viên vẫn đăng nhập, vẫn mua hàng như thành viên |
+| Nhà vườn | Nhà vườn sở hữu bị ẩn; chào giá đang nộp hết hiệu lực; yêu cầu mở của người đó bị hủy; phiên nhân viên của vườn đó đóng | Hồ sơ, sản phẩm, ghim bản đồ bị ẩn; chào giá đang nộp hết hiệu lực; không nhận YCBG mới |
+| Trang truy xuất lô đã công bố | Vẫn mở kèm ghi chú nhà vườn tạm ngưng (QĐ-13) | Vẫn mở kèm ghi chú (QĐ-13) |
+| Khôi phục | BQL mở khóa tài khoản | BQL mở tạm ngưng |
 
-| Thao tác | Chờ duyệt | Bị từ chối | Hoạt động | Tạm khóa |
+**Quyền theo trạng thái nhà vườn** `[Đề xuất, QĐ-22]`
+
+Quyền nhà vườn chỉ đầy đủ khi nhà vườn Hoạt động (và tài khoản chủ Hoạt động). Trước khi được duyệt, thành viên là một hộ đang xin mở nhà vườn: hoàn thiện phần đăng ký của hồ sơ ([mục 7.2](#artisans)), ngoài ra chỉ có quyền thành viên. Chủ nhà vườn giữ **mọi quyền thành viên ở mọi trạng thái nhà vườn** (trừ trên chính nhà vườn mình, QT-TK-11).
+
+| Thao tác | Chờ duyệt | Bị từ chối | Hoạt động | Tạm ngưng |
 | --- | --- | --- | --- | --- |
-| Đăng nhập, đăng xuất, đổi mật khẩu | Có | Có | Có | – |
-| Xem trạng thái hồ sơ đăng ký và lý do từ chối | Có | Có | Có | – |
+| Mọi quyền thành viên (mua, YCBG, đặt tham quan, đánh giá, nhắn tin) | Có | Có | Có | Có |
+| Xem trạng thái hồ sơ đăng ký và lý do từ chối | Có | Có | Có | Có (kèm lý do tạm ngưng) |
 | Sửa phần đăng ký của hồ sơ, thêm hoặc bớt minh chứng | Có, có hiệu lực ngay | Có, rồi nộp lại | – (chỉ đọc) | – |
 | Sửa phần công khai của hồ sơ, vị trí, thông tin tham quan | – | – | Có | – |
 | Sản phẩm, lô, nhật ký, QR; tải ảnh ngoài minh chứng | – | – | Có | – |
-| Xem yêu cầu báo giá; chào giá; phần phân bổ | – | – | Có | – |
+| Xem yêu cầu báo giá nhận được; chào giá; phần phân bổ | – | – | Có | – |
 | Xem tin nội bộ làng nghề | – | – | Có | – |
 | Xuất hiện ở danh sách nhà vườn, bản đồ, danh mục; được nhận yêu cầu báo giá | Không | Không | Khi hồ sơ đủ điều kiện công khai (QT-HS-01) | Không |
 
@@ -270,40 +284,48 @@ Vai trò nhà vườn chỉ có đủ quyền khi tài khoản Hoạt động. T
 
 | Mã | Quy tắc | Mức |
 | --- | --- | --- |
-| QT-TK-01 | Mỗi tài khoản có đúng một vai trò. Email là định danh đăng nhập, duy nhất, không phân biệt hoa thường `[Đề xuất, QĐ-10]`. | Bắt buộc |
+| QT-TK-01 | Mọi người tự đăng ký là **thành viên**, một vai trò chung cho mua hàng, báo giá, tham quan, đánh giá; thành viên có thể mở tối đa một nhà vườn và vẫn giữ quyền mua. Tài khoản BQL và người giao hàng là tài khoản nội bộ, không có quyền thành viên, không mua hàng. Một tài khoản thuộc tối đa một nhà vườn (chủ hoặc nhân viên). Email là định danh đăng nhập, duy nhất, không phân biệt hoa thường `[Đề xuất, QĐ-10, QĐ-22; đã chốt 12/12/2026]`. | Bắt buộc |
 | QT-TK-02 | Mật khẩu tối thiểu 8 ký tự, có cả chữ và số `[Đề xuất]`. Hệ thống chỉ lưu giá trị băm một chiều có muối; mật khẩu không xuất hiện trong phản hồi, log hay dữ liệu demo công khai. | Bắt buộc |
 | QT-TK-03 | Thông báo đăng nhập sai không tiết lộ email có tồn tại hay không. | Bắt buộc |
 | QT-TK-04 | Phiên hết hiệu lực khi đăng xuất, khi tài khoản bị tạm khóa, khi đổi mật khẩu, hoặc sau 24 giờ không hoạt động `[Đề xuất]`. Định danh phiên không xuất hiện trong URL. Cơ chế phiên đã chọn ghi ở [kiến trúc](architecture.md). | Bắt buộc |
 | QT-TK-05 | Khi phiên hết hạn giữa chừng, thao tác bị từ chối với lỗi “chưa đăng nhập”; giao diện mời đăng nhập lại và quay về trang đang làm. | Bắt buộc |
 | QT-TK-06 | Sau 5 lần đăng nhập sai liên tiếp trong 15 phút, tạm chặn đăng nhập tài khoản đó 15 phút. | Nên |
-| QT-TK-07 | Tài khoản BQL không tự đăng ký được; được tạo khi cài đặt hệ thống. | Bắt buộc |
+| QT-TK-07 | Tài khoản BQL và người giao hàng không tự đăng ký được; được tạo khi cài đặt hệ thống hoặc do Super Admin cấp. | Bắt buộc |
 | QT-TK-08 | Người dùng đổi được mật khẩu khi biết mật khẩu hiện tại. Quên mật khẩu qua email: khi hệ thống có cấu hình SMTP, người dùng nhận liên kết đặt lại gồm mã ngẫu nhiên 32 byte chỉ lưu dạng băm, sống 30 phút, dùng một lần, yêu cầu mới thay mã cũ; phản hồi giống nhau dù email có tồn tại; tài khoản tạm khóa và BQL không nhận thư; giới hạn tần suất theo email và theo IP; đặt lại đóng mọi phiên và theo luật mật khẩu của QĐ-14. Khi chưa cấu hình SMTP, BQL đặt mật khẩu tạm cho người dùng. Thư này là thư an ninh của tài khoản, không phải thông báo (QĐ-19 giữ nguyên). | Nên |
 | QT-TK-09 | Ở môi trường triển khai, dữ liệu đăng nhập truyền qua kết nối được mã hóa. Nếu buổi demo chạy cục bộ, nhóm nêu rõ giới hạn này. | Bắt buộc |
-| QT-TK-10 | Quyền của tài khoản nhà vườn phụ thuộc trạng thái tài khoản theo bảng trên. Backend đọc trạng thái hiện tại của tài khoản ở mỗi yêu cầu, không dùng trạng thái đã ghi lúc đăng nhập; vì vậy việc duyệt, từ chối hay tạm khóa có hiệu lực ngay ở yêu cầu kế tiếp, không cần đăng nhập lại `[Đề xuất, QĐ-22]`. | Bắt buộc |
+| QT-TK-10 | Quyền nhà vườn phụ thuộc **trạng thái nhà vườn** theo bảng trên (và tài khoản chủ phải Hoạt động); quyền thành viên chỉ phụ thuộc trạng thái tài khoản. Backend đọc trạng thái hiện tại của tài khoản và nhà vườn ở mỗi yêu cầu, không dùng trạng thái đã ghi lúc đăng nhập; vì vậy việc duyệt, từ chối, tạm ngưng hay tạm khóa có hiệu lực ngay ở yêu cầu kế tiếp, không cần đăng nhập lại `[Đề xuất, QĐ-22]`. | Bắt buộc |
+| QT-TK-11 | **Chống tự giao dịch.** Chủ và nhân viên của một nhà vườn không được: mua hoặc thanh toán sản phẩm của nhà vườn mình (kiểm cả lúc thanh toán); gửi YCBG chỉ định tới nhà vườn mình hoặc để nhà vườn mình nằm trong danh sách nhận; chào giá cho YCBG do chính mình tạo; đánh giá nhà vườn hoặc sản phẩm của mình; đặt tour tại nhà vườn mình; mở hội thoại “hỏi nhà vườn” với nhà vườn mình; khiếu nại chính mình. Backend từ chối thao tác (403, mã OWN_FARM), không chỉ ẩn nút; giao diện hiện “Sản phẩm của nhà vườn bạn” thay cho nút mua `[Đề xuất, QĐ-22]`. | Bắt buộc |
 
 **Ngoại lệ**
 
 | Tình huống | Hệ thống xử lý |
 | --- | --- |
 | Email đã tồn tại khi đăng ký | Từ chối, báo lỗi tại trường email, giữ các trường đã nhập |
-| Nhà vườn Chờ duyệt mở chức năng sản phẩm hoặc chào giá | Từ chối “không đủ quyền”, hiển thị trạng thái hồ sơ đăng ký |
+| Không đánh dấu đồng ý chính sách khi đăng ký | Từ chối, báo lỗi tại trường đồng ý |
+| Thành viên chưa có nhà vườn, hoặc có nhà vườn Chờ duyệt, Bị từ chối, Tạm ngưng, mở chức năng sản phẩm hoặc chào giá | Từ chối “không đủ quyền” (không có nhà vườn: cần mở nhà vườn; sai trạng thái: hiển thị trạng thái nhà vườn) |
+| Thành viên chưa xác minh email nộp hồ sơ mở nhà vườn | Từ chối, nhắc xác minh email |
+| Thành viên đã có nhà vườn, hoặc đang là nhân viên một nhà vườn, nộp hồ sơ mở nhà vườn | Từ chối xung đột (mỗi tài khoản tối đa một nhà vườn) |
 | Tài khoản bị tạm khóa khi đang dùng | Yêu cầu kế tiếp bị từ chối, chuyển về trang đăng nhập kèm thông báo |
+| Nhà vườn bị tạm ngưng khi chủ đang dùng | Thao tác nhà vườn kế tiếp bị từ chối kèm trạng thái; chủ vẫn dùng được chức năng thành viên |
 | Gọi thẳng API bằng công cụ ngoài giao diện | Áp dụng đúng QT-CH-01 như khi dùng giao diện |
 
 **Tiêu chí nghiệm thu**
 
 | Mã | Tiêu chí |
 | --- | --- |
-| NT-SEC-01-1 | Đăng ký khách mua với dữ liệu hợp lệ thì đăng nhập được ngay; đăng ký lần hai cùng email (khác kiểu chữ hoa thường) bị từ chối tại trường email. |
+| NT-SEC-01-1 | Đăng ký chỉ với email, mật khẩu, họ tên và đồng ý chính sách thì thành viên đăng nhập được ngay (không cần số điện thoại); thiếu đồng ý chính sách bị từ chối; đăng ký lần hai cùng email (khác kiểu chữ hoa thường) bị từ chối tại trường email. |
 | NT-SEC-01-2 | Kiểm tra nơi lưu trữ: không có mật khẩu dạng rõ; hai tài khoản cùng mật khẩu có giá trị lưu khác nhau. Không phản hồi nào chứa mật khẩu hay giá trị băm. |
 | NT-SEC-01-3 | Chưa đăng nhập, gọi trực tiếp một thao tác ghi bất kỳ (tạo sản phẩm, nộp chào giá, đăng tin): bị từ chối “chưa đăng nhập”, dữ liệu không đổi. |
 | NT-SEC-01-4 | Nhà vườn A gọi trực tiếp thao tác sửa sản phẩm, lô, mốc nhật ký, chào giá hoặc phần phân bổ của nhà vườn B: bị từ chối “không đủ quyền”, dữ liệu của B không đổi. |
-| NT-SEC-01-5 | Khách mua gọi trực tiếp chức năng của BQL (duyệt hộ, lập phương án, đăng tin) và chức năng của nhà vườn (nộp chào giá): đều bị từ chối. |
-| NT-SEC-01-6 | Khách mua X mở yêu cầu báo giá hoặc đơn hàng của khách mua Y bằng URL trực tiếp: bị từ chối, không lộ nội dung. |
+| NT-SEC-01-5 | Thành viên chưa có nhà vườn gọi trực tiếp chức năng của BQL (duyệt hộ, lập phương án, đăng tin) và chức năng của nhà vườn (nộp chào giá, tạo sản phẩm): đều bị từ chối. |
+| NT-SEC-01-6 | Thành viên X mở yêu cầu báo giá hoặc đơn hàng của thành viên Y bằng URL trực tiếp: bị từ chối, không lộ nội dung. |
 | NT-SEC-01-7 | Sau khi đăng xuất, dùng lại định danh phiên cũ để gọi thao tác cần đăng nhập thì bị từ chối. |
-| NT-SEC-01-8 | BQL tạm khóa một nhà vườn đang đăng nhập: thao tác kế tiếp của nhà vườn đó bị từ chối và không đăng nhập lại được cho đến khi mở khóa. |
+| NT-SEC-01-8 | BQL tạm khóa một tài khoản đang đăng nhập (kể cả chủ nhà vườn): thao tác kế tiếp bị từ chối, không đăng nhập lại được cho đến khi mở khóa, và nhà vườn của tài khoản đó biến khỏi trang công khai. |
 | NT-SEC-01-9 | Mở trực tiếp URL cần đăng nhập khi chưa đăng nhập: được đưa tới trang đăng nhập, sau khi đăng nhập thì về đúng URL ban đầu. |
-| NT-SEC-01-10 | Tài khoản nhà vườn Chờ duyệt hoặc Bị từ chối gọi trực tiếp các thao tác sửa phần công khai của hồ sơ, vị trí, lịch đón khách, tạo sản phẩm, tạo lô, xem yêu cầu báo giá, nộp chào giá, xem tin nội bộ: tất cả bị từ chối “không đủ quyền”. Cùng tài khoản đó sửa phần đăng ký của hồ sơ mình thì thành công. Ngay sau khi BQL duyệt, các thao tác trên dùng được mà không cần đăng nhập lại. |
+| NT-SEC-01-10 | Chủ nhà vườn Chờ duyệt hoặc Bị từ chối gọi trực tiếp các thao tác sửa phần công khai của hồ sơ, vị trí, lịch đón khách, tạo sản phẩm, tạo lô, xem yêu cầu báo giá nhận được, nộp chào giá, xem tin nội bộ: tất cả bị từ chối “không đủ quyền”; cùng tài khoản đó vẫn mua hàng, gửi YCBG, xem đơn như thành viên. Cùng tài khoản sửa phần đăng ký của hồ sơ mình thì thành công. Ngay sau khi BQL duyệt, các thao tác nhà vườn dùng được mà không cần đăng nhập lại. |
+| NT-SEC-01-11 | Chủ nhà vườn A (Hoạt động) mua sản phẩm hoặc gửi YCBG tới nhà vườn B: thành công như thành viên thường. |
+| NT-SEC-01-12 | Chủ hoặc nhân viên nhà vườn A thêm vào giỏ, thanh toán, gửi YCBG chỉ định, đánh giá, đặt tour hoặc mở hội thoại “hỏi nhà vườn” với chính nhà vườn A, kể cả gọi trực tiếp API: bị từ chối (OWN_FARM), dữ liệu không đổi; nhà vườn A không có trong danh sách nhà vườn phù hợp của YCBG do chính họ tạo. |
+| NT-SEC-01-13 | BQL tạm ngưng nhà vườn A: nhà vườn biến khỏi trang công khai, chào giá đang nộp hết hiệu lực, thao tác nhà vườn bị từ chối; chủ A vẫn đăng nhập và mua hàng, trang truy xuất lô đã công bố vẫn mở kèm ghi chú. Mở tạm ngưng thì các quyền nhà vườn dùng lại được không cần đăng nhập lại. |
 
 <a id="artisans"></a>
 
@@ -311,21 +333,22 @@ Vai trò nhà vườn chỉ có đủ quyền khi tài khoản Hoạt động. T
 
 Yêu cầu: **ART-01** (Bắt buộc, Đề §3), **ADM-01** (Bắt buộc, Đề §3).
 
-**Luồng đăng ký và duyệt** `[Đề xuất, QĐ-09]`
+**Luồng mở nhà vườn và duyệt** `[Đề xuất, QĐ-09; đã chốt 12/12/2026]`
 
-1. Hộ trồng hoa mở “Đăng ký nhà vườn”, nhập thông tin tài khoản và hồ sơ đăng ký: họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn trong phường Tây Tựu, loại hoa chính, từ một đến năm ảnh minh chứng thuộc làng (ảnh vườn, ảnh chụp giấy xác nhận thành viên hợp tác xã hoặc hội làng nghề…) và ghi chú.
-2. Hệ thống tạo tài khoản ở trạng thái Chờ duyệt. Hồ sơ xuất hiện trong danh sách chờ của BQL.
+1. Thành viên đã đăng nhập, đã xác minh email và chưa thuộc nhà vườn nào chọn “Mở nhà vườn” (như mở shop) và nhập hồ sơ đăng ký: họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn trong phường Tây Tựu, loại hoa chính, từ một đến năm ảnh minh chứng thuộc làng (ảnh vườn, ảnh chụp giấy xác nhận thành viên hợp tác xã hoặc hội làng nghề…) và ghi chú.
+2. Hệ thống tạo nhà vườn ở trạng thái Chờ duyệt; tài khoản vẫn Hoạt động và mua hàng bình thường. Hồ sơ xuất hiện trong danh sách chờ của BQL.
 3. BQL xem hồ sơ và minh chứng, rồi chọn **Duyệt** hoặc **Từ chối** (bắt buộc ghi lý do).
-4. Khi được duyệt, tài khoản chuyển sang Hoạt động. Nhà vườn hoàn thiện hồ sơ công khai, sau đó hồ sơ hiển thị trên triển lãm và bản đồ.
-5. Khi bị từ chối, hộ thấy lý do, sửa hồ sơ và nộp lại; hồ sơ quay về Chờ duyệt.
+4. Khi được duyệt, nhà vườn chuyển sang Hoạt động. Chủ hoàn thiện hồ sơ công khai, sau đó hồ sơ hiển thị trên triển lãm và bản đồ.
+5. Khi bị từ chối, chủ thấy lý do, sửa hồ sơ và nộp lại; nhà vườn quay về Chờ duyệt.
+6. Chủ thêm nhân viên bằng email của thành viên đã có tài khoản; hệ thống không tạo tài khoản hộ.
 
-BQL cũng có thể tạo trực tiếp tài khoản nhà vườn đã xác minh ngoài hệ thống, cấp mật khẩu tạm và buộc đổi ở lần đăng nhập đầu (Nên).
+BQL cũng có thể tạo trực tiếp thành viên kèm nhà vườn đã xác minh ngoài hệ thống, cấp mật khẩu tạm và buộc đổi ở lần đăng nhập đầu (Nên).
 
-**Phần đăng ký và phần công khai của hồ sơ** `[Đề xuất, QĐ-22]`. Mỗi nhà vườn có một hồ sơ gồm hai phần. *Phần đăng ký* (họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn, loại hoa chính, minh chứng, ghi chú) được nộp khi đăng ký và là thứ BQL duyệt. *Phần công khai* (bảng dưới) chỉ sửa được khi tài khoản Hoạt động; tên nhà vườn, địa chỉ và loại hoa chính lấy giá trị ban đầu từ phần đăng ký.
+**Phần đăng ký và phần công khai của hồ sơ** `[Đề xuất, QĐ-22]`. Mỗi nhà vườn có một hồ sơ gồm hai phần. *Phần đăng ký* (họ tên chủ hộ, số điện thoại, tên nhà vườn, địa chỉ vườn, loại hoa chính, minh chứng, ghi chú) được nộp khi đăng ký và là thứ BQL duyệt. *Phần công khai* (bảng dưới) chỉ sửa được khi nhà vườn Hoạt động; tên nhà vườn, địa chỉ và loại hoa chính lấy giá trị ban đầu từ phần đăng ký.
 
-- Khi Chờ duyệt, hộ sửa phần đăng ký bất cứ lúc nào; thay đổi có hiệu lực ngay và BQL luôn duyệt trên bản mới nhất (QT-HS-04).
-- Khi Bị từ chối, hộ sửa phần đăng ký rồi bấm nộp lại để quay về Chờ duyệt.
-- Sau khi được duyệt, minh chứng và ghi chú duyệt được giữ nguyên làm căn cứ, chỉ đọc. Sửa phần công khai không cần duyệt lại; công cụ xử lý vi phạm của BQL là tạm khóa nhà vườn (QT-HS-07) và thu hồi lô ([mục 7.4](#traceability)).
+- Khi nhà vườn Chờ duyệt, hộ sửa phần đăng ký bất cứ lúc nào; thay đổi có hiệu lực ngay và BQL luôn duyệt trên bản mới nhất (QT-HS-04).
+- Khi nhà vườn Bị từ chối, hộ sửa phần đăng ký rồi bấm nộp lại để quay về Chờ duyệt.
+- Sau khi được duyệt, minh chứng và ghi chú duyệt được giữ nguyên làm căn cứ, chỉ đọc. Sửa phần công khai không cần duyệt lại; công cụ xử lý vi phạm của BQL là tạm ngưng nhà vườn (QT-HS-07) và thu hồi lô ([mục 7.4](#traceability)).
 
 ```mermaid
 stateDiagram-v2
@@ -333,9 +356,11 @@ stateDiagram-v2
     ChoDuyet --> HoatDong: BQL duyệt
     ChoDuyet --> BiTuChoi: BQL từ chối kèm lý do
     BiTuChoi --> ChoDuyet: Hộ sửa và nộp lại
-    HoatDong --> TamKhoa: BQL tạm khóa kèm lý do
-    TamKhoa --> HoatDong: BQL mở khóa
+    HoatDong --> TamNgung: BQL tạm ngưng kèm lý do
+    TamNgung --> HoatDong: BQL mở tạm ngưng
 ```
+
+Đây là trạng thái **nhà vườn**, tách khỏi trạng thái tài khoản (Hoạt động, Tạm khóa) ở [mục 7.1](#auth).
 
 **Nội dung hồ sơ nhà vườn**
 
@@ -358,20 +383,20 @@ stateDiagram-v2
 
 | Mã | Quy tắc | Mức |
 | --- | --- | --- |
-| QT-HS-01 | Hồ sơ chỉ công khai khi tài khoản Hoạt động và đủ các trường bắt buộc. Khi thiếu, nhà vườn thấy danh sách mục còn thiếu. | Bắt buộc |
-| QT-HS-02 | Mỗi tài khoản nhà vườn có đúng một hồ sơ; chỉ chủ hồ sơ sửa được. | Bắt buộc |
-| QT-HS-03 | Chỉ BQL duyệt, từ chối, tạm khóa, mở khóa. Từ chối và tạm khóa bắt buộc có lý do. Mỗi quyết định ghi lại người thực hiện và thời điểm. | Bắt buộc |
+| QT-HS-01 | Hồ sơ chỉ công khai khi nhà vườn Hoạt động, tài khoản chủ Hoạt động và đủ các trường bắt buộc. Khi thiếu, nhà vườn thấy danh sách mục còn thiếu. | Bắt buộc |
+| QT-HS-02 | Mỗi tài khoản sở hữu tối đa một nhà vườn và thuộc tối đa một nhà vườn (chủ hoặc nhân viên); chỉ chủ hồ sơ sửa được hồ sơ. Nhân viên là thành viên được chủ thêm bằng email. | Bắt buộc |
+| QT-HS-03 | Chỉ BQL duyệt, từ chối, tạm ngưng, mở tạm ngưng nhà vườn (và tạm khóa, mở khóa tài khoản). Từ chối và tạm ngưng bắt buộc có lý do. Mỗi quyết định ghi lại người thực hiện và thời điểm. | Bắt buộc |
 | QT-HS-04 | Quyết định duyệt hoặc từ chối gắn với đúng bản hồ sơ BQL đã xem. Hai BQL cùng xử lý một hồ sơ: chỉ quyết định đầu tiên có hiệu lực; người sau nhận lỗi xung đột kèm kết quả hiện tại. Hộ vừa sửa hồ sơ trong lúc BQL đang xem: quyết định bị từ chối với lỗi xung đột và BQL phải xem lại bản mới. | Bắt buộc |
 | QT-HS-05 | Chứng nhận quá ngày hết hạn hiển thị nhãn “Đã hết hạn”, không trình bày như còn hiệu lực. Hộ chưa có chứng nhận thì mục này ghi “Chưa cập nhật chứng nhận”. | Bắt buộc |
 | QT-HS-06 | Chứng nhận do hộ tự khai mang nhãn “Hộ tự khai” cho đến khi BQL đánh dấu “BQL đã xác minh”. | Nên |
-| QT-HS-07 | Khi nhà vườn bị tạm khóa: hồ sơ, sản phẩm và ghim bản đồ ẩn khỏi trang công khai; không nhận YCBG mới. Trang truy xuất của lô đã công bố vẫn mở được và ghi chú nhà vườn đang tạm ngưng `[Đề xuất, QĐ-13]`. Phần phân bổ đang dở do BQL xử lý theo CT-09 hoặc QT-PB-20. | Bắt buộc |
+| QT-HS-07 | Khi nhà vườn bị tạm ngưng (hoặc tài khoản chủ bị tạm khóa): hồ sơ, sản phẩm và ghim bản đồ ẩn khỏi trang công khai; không nhận YCBG mới. Trang truy xuất của lô đã công bố vẫn mở được và ghi chú nhà vườn đang tạm ngưng `[Đề xuất, QĐ-13]`; chào giá đang nộp hết hiệu lực. Với tạm ngưng nhà vườn, chủ vẫn đăng nhập và mua hàng như thành viên. Phần phân bổ đang dở do BQL xử lý theo CT-09 hoặc QT-PB-20. | Bắt buộc |
 | QT-HS-08 | Địa chỉ công khai của trang nhà vườn không đổi khi nhà vườn sửa tên. | Nên |
 
 **Ngoại lệ**
 
 | Tình huống | Hệ thống xử lý |
 | --- | --- |
-| Thiếu minh chứng, hoặc có ảnh minh chứng không hợp lệ, khi nộp hồ sơ đăng ký | Không tạo tài khoản; chỉ rõ trường thiếu hoặc tệp lỗi. Không tồn tại tài khoản Chờ duyệt thiếu minh chứng |
+| Thiếu minh chứng, hoặc có ảnh minh chứng không hợp lệ, khi nộp hồ sơ đăng ký | Không tạo nhà vườn; chỉ rõ trường thiếu hoặc tệp lỗi. Không tồn tại nhà vườn Chờ duyệt thiếu minh chứng |
 | Vị trí nằm ngoài khu vực làng hoa | Cảnh báo và yêu cầu xác nhận lại; xem QT-BD-02 |
 | Nhà vườn xóa ảnh đại diện duy nhất | Hồ sơ rời trạng thái công khai, báo mục còn thiếu |
 | BQL duyệt hoặc từ chối hồ sơ vừa được hộ sửa | Quyết định bị từ chối với lỗi xung đột (QT-HS-04); BQL thấy cảnh báo hồ sơ đã thay đổi và phải xem lại bản mới trước khi quyết định |
@@ -384,13 +409,13 @@ stateDiagram-v2
 | NT-ART-01-2 | Hồ sơ thiếu một trường bắt buộc (ví dụ vị trí) không xuất hiện trong danh sách nhà vườn và bản đồ; nhà vườn thấy rõ mục còn thiếu. |
 | NT-ART-01-3 | Chứng nhận có ngày hết hạn trong quá khứ hiển thị nhãn “Đã hết hạn” trên trang công khai. |
 | NT-ART-01-4 | Nhà vườn A không sửa được hồ sơ của nhà vườn B, kể cả khi gọi thao tác trực tiếp. |
-| NT-ART-01-5 | Minh chứng đăng ký không truy cập được từ trang công khai hay bằng tài khoản khách mua, nhà vườn khác. |
-| NT-ADM-01-1 | Hộ nộp hồ sơ đăng ký: tài khoản ở Chờ duyệt, đăng nhập được nhưng không tạo được sản phẩm, lô hay chào giá. |
-| NT-ADM-01-2 | BQL duyệt: tài khoản thành Hoạt động và dùng được chức năng nhà vườn mà không cần đăng ký lại. |
+| NT-ART-01-5 | Minh chứng đăng ký không truy cập được từ trang công khai hay bằng tài khoản thành viên khác hoặc nhà vườn khác. |
+| NT-ADM-01-1 | Thành viên đã xác minh email nộp hồ sơ mở nhà vườn: nhà vườn ở Chờ duyệt, tài khoản vẫn Hoạt động và mua hàng được, nhưng không tạo được sản phẩm, lô hay chào giá. Thành viên chưa xác minh email bị từ chối nộp hồ sơ. |
+| NT-ADM-01-2 | BQL duyệt: nhà vườn thành Hoạt động (trạng thái tài khoản không đổi) và chủ dùng được chức năng nhà vườn mà không cần đăng ký lại hay đăng nhập lại. |
 | NT-ADM-01-3 | BQL từ chối mà không nhập lý do: thao tác bị chặn. Có lý do: hộ đăng nhập thấy đúng lý do, sửa và nộp lại được; hồ sơ trở lại danh sách chờ. |
-| NT-ADM-01-4 | Tài khoản khách mua hoặc nhà vườn gọi thao tác duyệt: bị từ chối, trạng thái hồ sơ không đổi. |
+| NT-ADM-01-4 | Tài khoản thành viên (kể cả chủ nhà vườn) gọi thao tác duyệt: bị từ chối, trạng thái hồ sơ không đổi. |
 | NT-ADM-01-5 | Hai phiên BQL cùng mở một hồ sơ, một phiên duyệt rồi phiên kia từ chối: hồ sơ giữ kết quả duyệt, phiên sau nhận thông báo đã được xử lý. |
-| NT-ADM-01-6 | BQL tạm khóa một nhà vườn: hồ sơ, sản phẩm và ghim của nhà vườn biến mất khỏi trang công khai; mở khóa thì hiển thị lại. |
+| NT-ADM-01-6 | BQL tạm ngưng một nhà vườn: hồ sơ, sản phẩm và ghim của nhà vườn biến mất khỏi trang công khai; mở tạm ngưng thì hiển thị lại; chủ vẫn đăng nhập và mua hàng. |
 
 <a id="catalog"></a>
 
@@ -445,7 +470,7 @@ Yêu cầu: **OVR-01** (Bắt buộc, Đề §2), **BUY-01** (Bắt buộc, Đ�
 | Tình huống | Hệ thống xử lý |
 | --- | --- |
 | Bộ lọc không có kết quả | Trạng thái rỗng kèm nút bỏ lọc |
-| Mở URL sản phẩm đang Tạm ẩn hoặc của nhà vườn bị tạm khóa | Trang “không tìm thấy” có liên kết về danh mục |
+| Mở URL sản phẩm đang Tạm ẩn hoặc của nhà vườn bị tạm ngưng | Trang “không tìm thấy” có liên kết về danh mục |
 | Nhà vườn đưa sản phẩm chưa có lô công bố lên hiển thị | Từ chối, hướng dẫn tạo và công bố lô |
 | Lô duy nhất còn công khai của sản phẩm bị BQL thu hồi | Sản phẩm tự chuyển về Tạm ẩn, nhà vườn được thông báo |
 | Giá nhập có chữ hoặc số âm | Từ chối ở cả giao diện và backend, báo tại trường |
@@ -461,7 +486,7 @@ Yêu cầu: **OVR-01** (Bắt buộc, Đề §2), **BUY-01** (Bắt buộc, Đ�
 | NT-BUY-01-2 | Sao chép URL đang lọc sang trình duyệt khác: thấy cùng kết quả lọc. |
 | NT-BUY-01-3 | Đổi bộ lọc hoặc tải thêm: lưới sản phẩm cập nhật mà trang không tải lại toàn bộ (xem TEC-01). |
 | NT-BUY-01-4 | Trang chi tiết hiển thị ảnh, mô tả, quy cách, giá tham khảo kèm ngày cập nhật, nhà vườn và nhật ký của lô gần nhất. |
-| NT-BUY-01-5 | Sản phẩm Nháp, Tạm ẩn hoặc của nhà vườn bị tạm khóa không xuất hiện trong danh mục và không mở được bằng URL trực tiếp. |
+| NT-BUY-01-5 | Sản phẩm Nháp, Tạm ẩn hoặc của nhà vườn bị tạm ngưng không xuất hiện trong danh mục và không mở được bằng URL trực tiếp. |
 | NT-ART-02-1 | Nhà vườn tạo sản phẩm với giá và 5 ảnh, lưu thành công; sản phẩm ở trạng thái Nháp và chưa hiện công khai. |
 | NT-ART-02-2 | Đưa sản phẩm chưa có lô công bố lên hiển thị: bị từ chối kèm hướng dẫn. Sau khi công bố một lô có nhật ký: đưa lên hiển thị thành công. |
 | NT-ART-02-3 | Sản phẩm có hai lô: trang chi tiết mặc định hiển thị lô công bố gần nhất; chọn lô còn lại thì mã lô và các mốc đổi đúng theo lô đó. |
@@ -554,7 +579,7 @@ Bộ công đoạn gợi ý cho hoa cắt cành `[Đề xuất, QĐ-15]`; nhà v
 | Mã lô trong địa chỉ không tồn tại | Trang “Không tìm thấy lô hoa”, có liên kết về danh mục; không hiển thị lô nào khác |
 | Quét QR của lô còn Nháp | Trang “Lô hoa chưa được công bố”, không lộ nội dung |
 | Quét QR của lô bị thu hồi | Trang “Lô hoa đã bị gỡ theo quyết định của BQL”, không lộ nội dung |
-| Nhà vườn của lô bị tạm khóa | Vẫn hiển thị nhật ký, thêm ghi chú nhà vườn đang tạm ngưng (QĐ-13) |
+| Nhà vườn của lô bị tạm ngưng hoặc tài khoản chủ bị tạm khóa | Vẫn hiển thị nhật ký, thêm ghi chú nhà vườn đang tạm ngưng (QĐ-13) |
 | Ngày mốc trước ngày bắt đầu lô hoặc ở tương lai | Từ chối, báo tại trường ngày |
 | Thêm mốc không có ảnh | Từ chối, yêu cầu ít nhất một ảnh |
 | Công bố lô chưa có mốc hoặc chưa có câu chuyện | Từ chối, nêu điều kiện còn thiếu |
@@ -666,10 +691,10 @@ Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có th
 
 | Mã | Quy tắc | Mức |
 | --- | --- | --- |
-| QT-BG-01 | Chỉ khách mua Hoạt động tạo YCBG. Mỗi yêu cầu có một mặt hàng với một đơn vị tính `[Đề xuất, QĐ-08]`. | Bắt buộc |
-| QT-BG-02 | **Nhà vườn phù hợp** với một yêu cầu chung là nhà vườn Hoạt động, có hồ sơ công khai và có ít nhất một sản phẩm Đang hiển thị thuộc phân loại hoa của yêu cầu `[Đề xuất, QĐ-02]`. | Bắt buộc |
+| QT-BG-01 | Chỉ thành viên Hoạt động tạo YCBG; BQL và người giao hàng không tạo. Chủ hoặc nhân viên nhà vườn vẫn tạo được YCBG tới nhà vườn khác (QT-TK-11). Mỗi yêu cầu có một mặt hàng với một đơn vị tính `[Đề xuất, QĐ-08]`. | Bắt buộc |
+| QT-BG-02 | **Nhà vườn phù hợp** với một yêu cầu chung là nhà vườn Hoạt động (tài khoản chủ cũng Hoạt động), có hồ sơ công khai và có ít nhất một sản phẩm Đang hiển thị thuộc phân loại hoa của yêu cầu, **không phải nhà vườn của chính người tạo yêu cầu** (QT-TK-11) `[Đề xuất, QĐ-02, QĐ-22]`. | Bắt buộc |
 | QT-BG-03 | Trước khi gửi yêu cầu chung, khách mua thấy số nhà vườn phù hợp. Nếu bằng 0, không gửi được; yêu cầu ở lại Draft kèm gợi ý đổi phân loại hoặc gửi chỉ định. | Bắt buộc |
-| QT-BG-04 | Yêu cầu chỉ định gửi tới đúng một nhà vườn Hoạt động có hồ sơ công khai do khách mua chọn. | Bắt buộc |
+| QT-BG-04 | Yêu cầu chỉ định gửi tới đúng một nhà vườn Hoạt động có hồ sơ công khai do khách mua chọn, không phải nhà vườn của chính khách mua. | Bắt buộc |
 | QT-BG-05 | Danh sách nhà vườn nhận được chốt tại thời điểm gửi. Chỉ các nhà vườn này thấy yêu cầu và được chào giá. | Bắt buộc |
 | QT-BG-06 | Sau khi gửi, khách mua không sửa được nội dung yêu cầu. Muốn đổi thì hủy và sao chép thành yêu cầu mới `[Đề xuất, QĐ-04]`. | Bắt buộc |
 | QT-BG-07 | Chào giá gồm: đơn giá (số nguyên từ 1 đến 100.000.000, đồng trên đơn vị tính của yêu cầu), số lượng có thể cung ứng (từ 1 đến số lượng yêu cầu), ngày giao được, ngày hết hiệu lực của giá, ghi chú. Hệ thống tự tính và hiển thị thành tiền `[Đề §4.2]`. | Bắt buộc |
@@ -717,15 +742,15 @@ Trong hai trạng thái Sent to Artisans và Artisans Bidding, yêu cầu có th
 
 | Tình huống | Hệ thống xử lý |
 | --- | --- |
-| Gửi yêu cầu chỉ định tới nhà vườn vừa bị tạm khóa | Từ chối, yêu cầu ở lại Draft, đề nghị chọn nhà vườn khác |
+| Gửi yêu cầu chỉ định tới nhà vườn vừa bị tạm ngưng | Từ chối, yêu cầu ở lại Draft, đề nghị chọn nhà vườn khác |
 | Nhà vườn được chỉ định từ chối | Yêu cầu sang Không thành; khách mua được gợi ý sao chép thành yêu cầu chung |
 | Nhà vườn chào số lượng lớn hơn số lượng yêu cầu | Từ chối, báo tại trường số lượng |
 | Khách mua chấp nhận trực tiếp chào giá có số lượng nhỏ hơn yêu cầu | Từ chối. Yêu cầu chung: gợi ý “Nhờ BQL điều phối”. Yêu cầu chỉ định: gợi ý hủy và sao chép thành yêu cầu chung |
 | Khách mua chấp nhận chào giá đã hết hiệu lực hoặc đã rút | Từ chối xung đột, làm mới danh sách chào giá |
 | Khách mua nhờ BQL điều phối khi chưa có chào giá còn hiệu lực, hoặc với yêu cầu chỉ định | Từ chối, nêu lý do |
 | Nhà vườn không nằm trong danh sách nhận mở yêu cầu bằng URL | Từ chối “không đủ quyền”, không lộ nội dung |
-| Nhà vườn bị tạm khóa khi đang có chào giá Đã nộp | Chào giá thành Hết hiệu lực; khách mua và BQL thấy thay đổi |
-| Khách mua bị tạm khóa khi có yêu cầu đang mở | Yêu cầu chưa chấp nhận bị hủy; đơn đã chấp nhận do BQL quyết định |
+| Nhà vườn bị tạm ngưng (hoặc tài khoản chủ bị tạm khóa) khi đang có chào giá Đã nộp | Chào giá thành Hết hiệu lực; khách mua và BQL thấy thay đổi |
+| Thành viên bị tạm khóa tài khoản khi có yêu cầu đang mở | Yêu cầu chưa chấp nhận bị hủy; đơn đã chấp nhận do BQL quyết định |
 
 #### Tiêu chí nghiệm thu
 
@@ -822,7 +847,7 @@ Trong bối cảnh hoa tươi, “sản xuất” gồm chăm sóc lứa hoa dà
 | BQL nhập số lượng dòng vượt số lượng nhà vườn đã chào | Từ chối, báo tại dòng |
 | Một chào giá trong phương án Chờ khách duyệt hết hiệu lực | Phương án thành Hết hiệu lực; khách mua không chấp nhận được; BQL được báo để lập lại |
 | Khách mua từ chối phương án | Yêu cầu vẫn ở Artisans Bidding; BQL thấy lý do |
-| Nhà vườn báo không thể thực hiện phần đã nhận, hoặc bị tạm khóa khi phần còn dở | Nhà vườn ghi chú vào tiến độ nếu còn đăng nhập được. BQL hủy đơn (CT-09) khi chưa phần nào giao, hủy riêng phần đó (QT-PB-20), hoặc điều phối lại (QT-PB-18) |
+| Nhà vườn báo không thể thực hiện phần đã nhận, hoặc bị tạm ngưng khi phần còn dở | Nhà vườn ghi chú vào tiến độ nếu còn đăng nhập được. BQL hủy đơn (CT-09) khi chưa phần nào giao, hủy riêng phần đó (QT-PB-20), hoặc điều phối lại (QT-PB-18) |
 | Nhà vườn ghi nhận giao với số lượng lớn hơn số lượng phân bổ | Từ chối |
 | Nhà vườn ghi nhận giao với số lượng 0, ngày giao ở tương lai hoặc trước ngày bắt đầu phần | Từ chối, báo tại trường |
 | BQL lập phương án khi khách mua chưa nhờ điều phối | Từ chối; yêu cầu không nằm trong danh sách “Yêu cầu cần điều phối” |
@@ -914,7 +939,7 @@ Yêu cầu: **MAP-01** (Bắt buộc, Đề §4.3), **MAP-02** (Bắt buộc, Đ
 | NT-MAP-01-2 | Đổi vị trí của một nhà vườn rồi tải lại bản đồ: ghim nằm ở vị trí mới; so tọa độ ghim với dữ liệu đã lưu thấy trùng khớp. |
 | NT-MAP-01-3 | Bấm ghim của nhà vườn X: popup hiện đúng tên, ảnh, loại hoa chính và trạng thái tham quan của X; liên kết trong popup mở đúng trang của X. |
 | NT-MAP-01-4 | Nhập vĩ độ 95 hoặc bỏ trống kinh độ: bị từ chối ở cả giao diện và backend. |
-| NT-MAP-01-5 | Nhà vườn bị tạm khóa hoặc hồ sơ chưa công khai không có ghim. |
+| NT-MAP-01-5 | Nhà vườn bị tạm ngưng hoặc hồ sơ chưa công khai không có ghim. |
 | NT-MAP-01-6 | Chặn kết nối tới dịch vụ bản đồ: trang hiện thông báo lỗi và danh sách nhà vườn dạng văn bản vẫn dùng được. |
 | NT-MAP-01-7 | Ở chiều rộng 360 px: bản đồ kéo, phóng to được bằng chạm; popup đọc được và đóng được. |
 | NT-MAP-02-1 | Nhà vườn khai lịch thứ Bảy 8:00–17:00. Xem bản đồ lúc 10:00 thứ Bảy: ghim và popup ghi “Đang mở cửa đón khách”. Xem lúc 18:00: ghi “Đã đóng cửa” kèm giờ mở lại. |
@@ -1064,7 +1089,7 @@ Các thao tác sau phải dùng yêu cầu bất đồng bộ tới API trả JS
 - Thêm, sửa, xóa mốc nhật ký; công bố, đóng lô.
 - Gửi yêu cầu; nộp, sửa, rút chào giá; lập, gửi, chấp nhận, từ chối phương án.
 - Bắt đầu, cập nhật tiến độ, ghi nhận giao phần phân bổ.
-- Duyệt, từ chối, tạm khóa nhà vườn; đăng, ghim, gỡ tin.
+- Duyệt, từ chối, tạm ngưng nhà vườn; tạm khóa tài khoản; đăng, ghim, gỡ tin.
 
 | Mã | Tiêu chí nghiệm thu |
 | --- | --- |
@@ -1151,7 +1176,7 @@ Tất cả là dữ liệu giả định, được đánh dấu rõ là demo; t�
 | --- | --- | --- |
 | Tài khoản BQL, khách mua | 1 BQL, 2 khách mua | Kiểm tra quyền chéo giữa hai khách mua |
 | Nhà vườn Hoạt động có hồ sơ công khai | 8 | Bản đồ, danh mục, chào giá nhiều hộ |
-| Nhà vườn Chờ duyệt, Bị từ chối, Tạm khóa | Mỗi loại 1 | Kiểm duyệt và hiển thị |
+| Nhà vườn Chờ duyệt, Bị từ chối, Tạm ngưng; tài khoản Tạm khóa | Mỗi loại 1 | Kiểm duyệt, hiển thị, hai loại tạm khóa |
 | Phân loại hoa | Đủ danh sách khởi tạo | Lọc và ghép nhà vườn phù hợp |
 | Sản phẩm hoa có ảnh | 200 | Chứng minh MED-01 và phân trang |
 | Lô hoa đã công bố có từ 4 mốc | 6, trong đó 2 lô cùng một sản phẩm | Truy xuất, không lẫn dữ liệu giữa các lô |
@@ -1213,11 +1238,11 @@ Trong phiên chuẩn bị triển khai ngày 14/11/2026, người giao việc �
 | QĐ-06 | Quy tắc nhật ký | Mỗi mốc bắt buộc ít nhất một ảnh; được sửa mốc sau công bố cho đến khi đóng lô, có hiển thị thời điểm cập nhật; lô đã công bố không xóa | Ảnh không bắt buộc ở mọi mốc; khóa mốc ngay khi công bố; BQL duyệt lô trước khi công bố | Đã chốt |
 | QĐ-07 | Tính kín và thời hạn của chào giá | Chào giá kín giữa các nhà vườn; mỗi nhà vườn một chào giá cho mỗi yêu cầu; chào giá có ngày hết hiệu lực | Công khai giá thấp nhất; cho nhiều phương án giá theo số lượng; không có thời hạn | Đã chốt. Ghi chú gốc yêu cầu không hiểu “đấu giá” thành trả giá theo vòng |
 | QĐ-08 | Một yêu cầu có mấy mặt hàng | Một yêu cầu một phân loại hoa, một đơn vị tính | Yêu cầu nhiều dòng hàng | Đã chốt |
-| QĐ-09 | Cách cấp tài khoản cho hộ và minh chứng “đúng người trong làng” | Hộ tự nộp hồ sơ kèm một đến năm ảnh minh chứng trong một lần đăng ký, BQL duyệt; BQL tạo trực tiếp là mức Nên | Chỉ BQL tạo tài khoản; yêu cầu loại giấy tờ cụ thể; nhận cả tệp PDF | Đã chốt |
-| QĐ-10 | Khách tham quan và khách mua | Khách tham quan không cần tài khoản; khách mua tự đăng ký, hoạt động ngay; đăng nhập bằng email | Bắt xác minh email; đăng nhập bằng số điện thoại; BQL duyệt khách mua | Đã chốt |
+| QĐ-09 | Cách cấp tài khoản cho hộ và minh chứng “đúng người trong làng” | Thành viên đã xác minh email chọn “Mở nhà vườn”, nộp hồ sơ kèm một đến năm ảnh minh chứng; BQL duyệt và đổi trạng thái nhà vườn (không đổi trạng thái tài khoản). Nhân viên là thành viên có sẵn được chủ thêm bằng email. BQL tạo trực tiếp là mức Nên | Hộ đăng ký tài khoản nhà vườn riêng (tài khoản mang trạng thái Chờ duyệt; bị loại 12/12/2026); chỉ BQL tạo tài khoản; yêu cầu loại giấy tờ cụ thè; nhận cả tệp PDF | Đã chốt 12/12/2026 theo yêu cầu người dùng |
+| QĐ-10 | Khách tham quan và thành viên | Khách tham quan không cần tài khoản; mọi người tự đăng ký là một loại tài khoản **thành viên** (email, mật khẩu, họ tên, đồng ý chính sách), hoạt động ngay, đăng nhập bằng email; mua hàng, báo giá, đặt tour, đánh giá dùng chung; có thể mở một nhà vườn (như mở shop). BQL và người giao hàng là tài khoản nội bộ, không mua hàng. Chống tự giao dịch với nhà vườn mình (QT-TK-11) | Hai loại tài khoản tách biệt “khách mua” và “nhà vườn” với mỗi tài khoản đúng một vai trò (QT-TK-01 cũ; bị loại 12/12/2026); bắt xác minh email ngay khi đăng ký; đăng nhập bằng số điện thoại; BQL duyệt khách mua | Đã chốt 12/12/2026 theo yêu cầu người dùng |
 | QĐ-11 | Cách biết vườn “đang mở cửa” | Tính từ lịch tuần do nhà vườn khai, kèm công tắc tạm ngưng | Chỉ công tắc bật tắt thủ công; BQL cập nhật thay | Đã chốt |
 | QĐ-12 | Ai xem tin cộng đồng | Mỗi tin có phạm vi Nội bộ làng nghề hoặc Công khai | Mọi tin đều công khai; mọi tin chỉ cho nhà vườn | Đã chốt |
-| QĐ-13 | Hệ quả khi tạm khóa nhà vườn hoặc thu hồi lô | Tạm khóa: ẩn hồ sơ, sản phẩm, ghim nhưng trang truy xuất của lô đã công bố vẫn mở kèm ghi chú. Thu hồi lô: trang truy xuất báo đã gỡ. BQL không ẩn riêng từng sản phẩm hay hồ sơ | Ẩn toàn bộ, kể cả trang truy xuất; cho BQL ẩn từng sản phẩm | Đã chốt |
+| QĐ-13 | Hệ quả khi tạm ngưng nhà vườn, tạm khóa tài khoản hoặc thu hồi lô | Tạm ngưng nhà vườn hoặc tạm khóa tài khoản chủ: ẩn hồ sơ, sản phẩm, ghim; chào giá đang nộp hết hiệu lực; trang truy xuất của lô đã công bố vẫn mở kèm ghi chú. Tạm ngưng nhà vườn không chặn đăng nhập và mua hàng của chủ; tạm khóa tài khoản chặn đăng nhập. Thu hồi lô: trang truy xuất báo đã gỡ. BQL không ẩn riêng từng sản phẩm hay hồ sơ | Ẩn toàn bộ, kể cả trang truy xuất; cho BQL ẩn từng sản phẩm | Đã chốt; mở rộng 12/12/2026 cho hai loại tạm khóa |
 | QĐ-14 | Các ngưỡng số | Mật khẩu từ 8 ký tự; phiên 24 giờ không hoạt động; 24 sản phẩm mỗi lần tải; 10 ảnh mỗi lần, 8 MB mỗi ảnh; ảnh thu nhỏ 480 px, ảnh chi tiết 1.600 px; hạn nhận chào giá mặc định 3 ngày; đơn giá tối đa 100.000.000 đồng | Nhóm đặt lại theo kết quả đo | Đã chốt, chỉnh theo kết quả đo khi triển khai |
 | QĐ-15 | Dữ liệu nghề cần kiểm chứng với thực tế Tây Tựu | Danh sách phân loại hoa, bộ công đoạn gợi ý, khu vực bản đồ và tọa độ tâm trong tài liệu này là đề xuất từ nguồn báo chí | Điều chỉnh sau khi nhóm khảo sát nhà vườn thật | Cần xác nhận. Không chặn triển khai: dữ liệu demo dùng danh sách đề xuất |
 | QĐ-16 | BQL trong demo là tổ chức nào; tên hiển thị của sản phẩm | Gọi chung “Ban quản lý làng hoa Tây Tựu”; tên sản phẩm “vBloom Hoa Tây Tựu” | Hội làng nghề, hợp tác xã, UBND phường; tên khác | Đã chốt |
@@ -1226,7 +1251,7 @@ Trong phiên chuẩn bị triển khai ngày 14/11/2026, người giao việc �
 | QĐ-19 | Thông báo | Danh sách thông báo trong ứng dụng ở mức Nên; không gửi email thông báo. Email đặt lại mật khẩu theo QT-TK-08 là thư an ninh của tài khoản. | Bắt buộc thông báo; thêm email thông báo | Đã chốt |
 | QĐ-20 | Khi nào BQL được lập phương án; khách còn tự chấp nhận được không | BQL chỉ lập phương án sau khi khách mua bấm “Nhờ BQL điều phối”, một thao tác tường minh, không hoàn tác và đồng thời đóng nhận chào giá. Sau đó khách vẫn chấp nhận trực tiếp được một chào giá đủ số lượng cho đến khi có lựa chọn được chấp nhận | BQL tự lập phương án cho mọi yêu cầu đã đóng nhận; hệ thống tự đánh dấu cần điều phối khi không chào giá nào đủ | Đã chốt |
 | QĐ-21 | Đơn nhiều hộ kết thúc thế nào khi một hộ không giao được sau khi hộ khác đã giao | BQL hủy riêng phần phân bổ chưa giao, kèm lý do (QT-PB-20, mức Nên). Số lượng đặt giữ nguyên, đơn hiển thị phần thiếu; Delivered khi mọi phần chưa bị hủy đã giao | Cho hủy cả đơn dù đã có phần giao; bắt buộc điều phối lại (QĐ-18); chấp nhận đơn dừng ở In Production | Giả định nghiệp vụ. Bản 1.0 không có lối thoát cho tình huống này |
-| QĐ-22 | Nhà vườn được làm gì trước khi được duyệt | Chỉ đăng nhập, xem trạng thái và sửa phần đăng ký của hồ sơ. Không soạn trước phần công khai, sản phẩm, lô; không xem yêu cầu báo giá và tin nội bộ. Căn cứ: Đề §3 yêu cầu kiểm duyệt để “tránh hàng nhái trà trộn” | Cho soạn nháp hồ sơ công khai và sản phẩm trong lúc chờ duyệt, chỉ chặn việc công khai | Đã chốt |
+| QĐ-22 | Nhà vườn được làm gì trước khi được duyệt | Thành viên có nhà vườn Chờ duyệt hoặc Bị từ chối chỉ sửa phần đăng ký của hồ sơ và xem trạng thái; vẫn có đủ quyền thành viên. Không soạn trước phần công khai, sản phẩm, lô; không xem yêu cầu báo giá nhận được và tin nội bộ. Trạng thái nhà vườn (Chờ duyệt, Bị từ chối, Hoạt động, Tạm ngưng) tách khỏi trạng thái tài khoản (Hoạt động, Tạm khóa); quyền nhà vườn đọc theo trạng thái nhà vườn ở mỗi yêu cầu (QT-TK-10). Căn cứ: Đề §3 yêu cầu kiểm duyệt để “tránh hàng nhái trà trộn” | Tài khoản nhà vườn riêng mang trạng thái Chờ duyệt/Bị từ chối/Tạm khóa (bị loại 12/12/2026); cho soạn nháp hồ sơ công khai và sản phẩm trong lúc chờ duyệt, chỉ chặn việc công khai | Đã chốt 12/12/2026 theo yêu cầu người dùng |
 | QĐ-23 | Quy ước ngày và hạn | Trường “ngày” là ngày lịch giờ Việt Nam, hạn theo ngày tính đến hết ngày; hạn nhận chào giá là thời điểm có giờ phút; chào giá quá ngày giao được coi là hết hiệu lực | Mọi hạn đều có giờ phút; hạn theo ngày kết thúc lúc 0 giờ | Đã chốt |
 | QĐ-24 | Hai bên thấy liên hệ của nhau khi nào | Nhà vườn được nhận yêu cầu thấy liên hệ khách mua. Khách mua thấy địa chỉ vườn và số điện thoại của một nhà vườn chỉ khi nhà vườn đó có phần phân bổ trong đơn | Luôn công khai số điện thoại nhà vườn; chỉ liên lạc qua BQL | Đã chốt |
 

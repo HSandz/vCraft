@@ -23,7 +23,7 @@ export function EmailVerificationPage() {
     mutationFn: () => apiFetch('/api/auth/verify-email/resend', json('POST')),
   });
   const verified =
-    confirm.isSuccess || Boolean(user?.emailVerifiedAt && user.role === 'buyer' && !token);
+    confirm.isSuccess || Boolean(user?.emailVerifiedAt && user.role === 'member' && !token);
   return (
     <AuthCard icon="mail" tone={verified ? 'success' : 'accent'}>
       <title>Xác minh email · vBloom</title>
@@ -55,7 +55,7 @@ export function EmailVerificationPage() {
               Xác minh địa chỉ email
             </Button>
           )}
-          {user?.role === 'buyer' && !user.emailVerifiedAt && (
+          {user?.role === 'member' && !user.emailVerifiedAt && (
             <Button tone="secondary" busy={resend.isPending} onClick={() => resend.mutate()}>
               Gửi lại thư xác minh
             </Button>

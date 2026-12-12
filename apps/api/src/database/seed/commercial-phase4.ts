@@ -1,3 +1,4 @@
+import { seedAuthUser } from './seed-user.js';
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { Clock, FixedClock } from '../../common/clock.js';
@@ -124,16 +125,16 @@ export async function seedCommercialPhase4(app: INestApplication) {
 
   const now = app.get(Clock).now();
   const today = vnDate(now);
-  const asUser = (account: Account): AuthUser => ({ ...account, sessionId: '' });
+  const asUser = (account: Account) => seedAuthUser(db.manager, account);
 
-  const buyer = asUser(
+  const buyer = await asUser(
     await db.manager.findOneByOrFail(Account, { email: 'khachmua1@demo.vbloom.example' }),
   );
   const farmUsers = await Promise.all(
     farmSlugs.map(async (slug) => {
       const profile = await db.manager.findOneByOrFail(ArtisanProfile, { slug });
       const account = await db.manager.findOneByOrFail(Account, { id: profile.accountId });
-      return { profile, user: asUser(account) };
+      return { profile, user: await asUser(account) };
     }),
   );
 
@@ -228,16 +229,21 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
   }
   const now = clock.now();
   const today = vnDate(now);
-  const asUser = (account: Account): AuthUser => ({ ...account, sessionId: '' });
+  const asUser = (account: Account) => seedAuthUser(db.manager, account);
   const tourism = app.get(TourismService);
   const settlement = app.get(TourismSettlementService);
   const payments = app.get(PaymentsService);
   const reviews = app.get(ReviewsService);
   const priceBoard = app.get(PriceBoardService);
-  const buyers = (await db.getRepository(Account).findBy({ role: 'buyer', status: 'active' }))
+  const buyers: AuthUser[] = [];
+  const members = (await db.getRepository(Account).findBy({ role: 'member', status: 'active' }))
     .filter((a) => a.email.endsWith('@demo.vbloom.example') && a.emailVerifiedAt)
-    .sort((a, b) => a.email.localeCompare(b.email))
-    .map(asUser);
+    .sort((a, b) => a.email.localeCompare(b.email));
+  for (const account of members) {
+    const user = await asUser(account);
+    // Chỉ lấy thành viên chưa có nhà vườn làm khách mua thuần (chủ vườn không mua của chính mình).
+    if (!user.farm) buyers.push(user);
+  }
   if (buyers.length < 3) throw new Error('Cần ít nhất ba khách mua demo đã xác minh.');
   const inbox = app.get(MessagingService);
   const experiences = await db.query<{ id: string; type: keyof typeof hours; accountId: string }[]>(
@@ -245,7 +251,7 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
       JOIN artisan_profiles f ON f.id=e."artisanId" JOIN accounts a ON a.id=f."accountId"
       JOIN unnest($1::text[], $2::text[], $3::text[]) AS spec(title, slug, kind)
         ON e.title=spec.title AND f.slug=spec.slug AND e.type::text=spec.kind
-      WHERE e.status='active' AND a.status='active'
+      WHERE e.status='active' AND a.status='active' AND f.status='active'
         AND a.email LIKE '%@demo.vbloom.example' ORDER BY e.type`,
     [
       experienceSpecs.map((s) => s.title),
@@ -254,7 +260,7 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
     ],
   );
   for (const [index, exp] of experiences.entries()) {
-    const owner = asUser(await db.manager.findOneByOrFail(Account, { id: exp.accountId }));
+    const owner = await asUser(await db.manager.findOneByOrFail(Account, { id: exp.accountId }));
     const time = hours[exp.type];
     const days = await db.query<{ day: string }[]>(
       'SELECT "visitDate"::text AS day FROM tour_slots WHERE "experienceId"=$1',
@@ -349,14 +355,16 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
      JOIN artisan_profiles f ON f.id=coalesce(a."artisanId",r."artisanId")
      JOIN accounts owner ON owner.id=f."accountId"
      WHERE d.status='under_mediation' AND d."buyerId"=ANY($1::uuid[])
-       AND owner.email LIKE '%@demo.vbloom.example' AND owner.status='active'
+       AND owner.email LIKE '%@demo.vbloom.example' AND owner.status='active' AND f.status='active'
        AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c."contextId"=d.id)
      ORDER BY d.id LIMIT 2`,
     [buyers.map((b) => b.id)],
   );
   for (const dispute of disputes) {
     const buyer = buyers.find((b) => b.id === dispute.buyerId)!;
-    const owner = asUser(await db.manager.findOneByOrFail(Account, { id: dispute.accountId }));
+    const owner = await asUser(
+      await db.manager.findOneByOrFail(Account, { id: dispute.accountId }),
+    );
     const thread = await inbox.open(buyer, {
       contextType: 'dispute_thread',
       contextId: dispute.id,
@@ -379,7 +387,7 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
   const moderatorAccount =
     (await db.manager.findOneBy(Account, { email: 'moderator@demo.vbloom.example' })) ??
     (await db.manager.findOneByOrFail(Account, { role: 'admin' }));
-  const moderator = asUser(moderatorAccount);
+  const moderator = await asUser(moderatorAccount);
 
   // Giữ nguyên các dòng đã có, chỉ thêm mặt hàng còn thiếu trong bốn tuần.
   const categories = (await db.query(

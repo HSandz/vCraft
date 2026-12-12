@@ -4,15 +4,7 @@ import { apiFetch } from '../../lib/api';
 import type { User } from '../auth/api';
 import { useWorkspaceQuery } from '../workspace/data';
 
-export const inboxRoles = [
-  'buyer',
-  'artisan',
-  'artisan_staff',
-  'admin',
-  'super_admin',
-  'coordinator',
-  'moderator',
-] as const;
+export const inboxRoles = ['member', 'admin', 'super_admin', 'coordinator', 'moderator'] as const;
 
 export interface ThreadContext {
   contextType: 'farm_inquiry' | 'rfq_thread' | 'order_thread' | 'dispute_thread';

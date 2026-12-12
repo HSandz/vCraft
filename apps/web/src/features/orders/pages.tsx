@@ -37,14 +37,14 @@ import { PageStatusHeader } from '../workspace/page-status';
 
 export function BuyerOrdersPage() {
   return (
-    <Protected roles={['buyer']}>
+    <Protected roles={['member']}>
       <OrderList role="buyer" />
     </Protected>
   );
 }
 export function BuyerOrderPage() {
   return (
-    <Protected roles={['buyer']}>
+    <Protected roles={['member']}>
       <OrderLoader role="buyer" />
     </Protected>
   );
@@ -64,6 +64,8 @@ export function OrderList({
   const filter = new URLSearchParams({ page: String(page) });
   if (status) filter.set('status', status);
   if (late) filter.set('late', '1');
+  // Một thành viên có thể vừa là khách mua vừa thuộc nhà vườn: nói rõ phía cần xem.
+  if (role === 'artisan') filter.set('as', 'farm');
   const query = useWorkspaceQuery<Page<OrderSummary>>(`/api/orders?${filter}`);
   const prefix = { buyer: '/don-hang', admin: '/quan-tri/don-hang', artisan: '/quan-ly/phan-viec' }[
     role

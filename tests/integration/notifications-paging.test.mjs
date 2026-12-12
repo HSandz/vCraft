@@ -143,7 +143,7 @@ describe('Phân trang thông báo và pageSize đơn hàng / phản ánh', () =>
     expect(otherBuyer.body.total).toBe(0);
     expect(otherBuyer.body.items).toHaveLength(0);
 
-    const artisanPage = await artisanA.client.get('/api/orders?page=1&pageSize=1');
+    const artisanPage = await artisanA.client.get('/api/orders?as=farm&page=1&pageSize=1');
     expect(artisanPage.status).toBe(200);
     expect(artisanPage.body.total).toBe(2);
     expect(artisanPage.body.items).toHaveLength(1);
@@ -323,7 +323,7 @@ describe('Sắp xếp đơn trễ hạn theo ngày cần giao sớm nhất', () 
     expect(buyerPages.map((res) => res.body.items[0].id)).toEqual(expectedLateIds);
 
     // Nhà vườn: join Allocation + DISTINCT vẫn sắp đúng (neededOn ASC, id ASC).
-    const artisanLate = await artisan.client.get('/api/orders?late=1&pageSize=10');
+    const artisanLate = await artisan.client.get('/api/orders?as=farm&late=1&pageSize=10');
     expect(artisanLate.status).toBe(200);
     expect(artisanLate.body.items.map((x) => x.id)).toEqual(expectedLateIds);
 

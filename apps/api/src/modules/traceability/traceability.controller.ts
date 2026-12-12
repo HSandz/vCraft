@@ -18,7 +18,7 @@ import type { Response } from 'express';
 import { IsIn, IsOptional, IsInt, Min, Max, MaxLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Trim } from '../../common/dto.js';
-import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ReasonDto } from '../auth/auth.dto.js';
 import { imageUpload } from '../media/media.controller.js';
@@ -80,7 +80,7 @@ export class TracePublicController {
   }
 }
 
-@Roles('artisan', 'artisan_staff')
+@FarmAccess()
 @Controller('my/batches')
 export class MyBatchesController {
   constructor(private readonly trace: TraceabilityService) {}
