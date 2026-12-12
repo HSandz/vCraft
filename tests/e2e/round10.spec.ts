@@ -604,6 +604,12 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
         document.documentElement.style.zoom = '2';
       });
       await noHorizontalOverflow(page);
+      const header = page.locator('#root > header');
+      const brandBox = await header.getByRole('link', { name: /vBloom Hoa Tây Tựu/ }).boundingBox();
+      const searchBox = await header
+        .getByRole('button', { name: /Tìm nhanh mục làm việc/ })
+        .boundingBox();
+      expect(brandBox!.x + brandBox!.width).toBeLessThanOrEqual(searchBox!.x);
       await page.evaluate(() => {
         document.documentElement.style.zoom = '';
       });

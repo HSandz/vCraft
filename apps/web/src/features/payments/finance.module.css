@@ -114,3 +114,23 @@
 .srOnly {
   composes: srOnly from '../../components/controls.module.css';
 }
+
+@media (max-width: 999px) {
+  .queues [role='tablist'] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .queues button[role='tab'] {
+    text-align: left;
+    white-space: normal;
+    justify-content: space-between;
+    padding: 8px;
+    gap: 4px;
+    font-size: 13px;
+    background: var(--paper);
+  }
+  .queues button[aria-selected='true'] {
+    background: var(--tone-accent-bg);
+  }
+}

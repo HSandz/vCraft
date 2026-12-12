@@ -42,11 +42,11 @@
   --night: #39285a;
   --dusk: #221a38;
   --lamp: #f1ca78;
-  --mist: #f4f6f2;
+  --mist: #faf8f3;
   --paper: #fff;
   --ink: #251e31;
   --muted: #625b6d;
-  --line: #dce0d8;
+  --line: #e4dfd7;
   --leaf: #2e5b45;
   --kraft: #cfa873;
   --error: #a12c40;
@@ -105,7 +105,8 @@
   --space-9: 112px;
   --gutter: clamp(16px, 4vw, 56px);
   --radius-control: 8px;
-  --radius-card: 12px;
+  --radius-card: 16px;
+  --panel-shadow: 0 2px 4px #28193904, 0 8px 24px #28193906;
   --radius-arch: 50% 50% 0 0 / 30% 30% 0 0;
   --frame-corner: 16px;
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
@@ -240,7 +241,7 @@ textarea {
   width: 100%;
   min-width: 0;
   min-height: 46px;
-  border: 1px solid var(--muted);
+  border: 1px solid #aaa3ad;
   background: var(--paper);
   color: var(--ink);
   border-radius: var(--radius-control);

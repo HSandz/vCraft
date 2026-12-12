@@ -10,6 +10,10 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 ## Frontend
 
+Tại [trang tra cứu](../../apps/web/src/features/traceability/pages.tsx), màn hình rộng đặt ảnh minh họa đóng bó cạnh biểu mẫu hình tem. Màn hình hẹp ưu tiên ô mã và nút tra cứu. Nhập mã trên tem thật của lô để mở nhật ký tương ứng. Ảnh đóng bó chỉ minh họa nghề, không phải bằng chứng của lô đang tìm.
+
+Mở [trang truy xuất](../../apps/web/src/features/traceability/lot-page.tsx) để xem thông tin người trồng, trạng thái, cảnh báo tạm ngưng nếu có và mốc thu hoạch ngay cùng tem. Bấm **Xem nhật ký** để tới dòng thời gian. [Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) mặc định dùng danh sách dưới 1.000 px và bảng giai đoạn ở màn hình rộng hơn. Có thể chuyển thủ công. Mở lô để đi thẳng tới ghi mốc khi còn được sửa hoặc tem QR khi đã công khai. Mọi sản phẩm cùng lô vẫn dùng chung mã.
+
 `/lo/:code` mở trực tiếp không cần đăng nhập và giữ đúng đường dẫn đã in trong QR. Trang lấy `/api/trace/:code`, hiển thị mã, tên lứa, sản phẩm/nhà vườn, trạng thái, câu chuyện, giống/khu trồng/ngày/sản lượng dự kiến, ngày cập nhật và các mốc theo thứ tự backend trả. Nhật ký đầy đủ có ảnh chính large 3:2 tải trễ theo chương, ảnh phụ dùng thumb; bấm ảnh mở bản large. Lô đóng vẫn đọc được. Nhà vườn tạm ngưng hoặc sản phẩm ẩn không tạo liên kết gãy vì frontend chỉ dựng liên kết khi API trả slug.
 
 [Trang lô](../../apps/web/src/features/traceability/lot-page.tsx) và [nhật ký ở sản phẩm](../../apps/web/src/features/traceability/pages.tsx) tách [API/kiểu dữ liệu](../../apps/web/src/features/traceability/api.ts). `BatchJournal` được trang sản phẩm dùng lại; query key gồm mã lô. Chọn lô khác gọi đúng endpoint và đổi `lo` trong URL, không giữ nhật ký cũ như dữ liệu của lô mới. `/tra-cuu` nhận mã viết tay, cắt khoảng trắng và chuyển chữ hoa rồi mở URL lô.

@@ -1,15 +1,10 @@
 .body {
   display: grid;
-  gap: 20px;
-}
-
-.media {
-  display: grid;
-  gap: 10px;
+  gap: 14px;
 }
 
 .mainPhoto {
-  aspect-ratio: 4 / 3;
+  height: clamp(115px, 22dvh, 215px);
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--line);
@@ -20,35 +15,6 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-}
-
-.thumbs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.thumbs button {
-  flex: 0 0 60px;
-  aspect-ratio: 1;
-  padding: 0;
-  border: 2px solid transparent;
-  border-radius: var(--radius-control);
-  overflow: hidden;
-  background: var(--line);
-  cursor: pointer;
-}
-
-.thumbs button[aria-pressed='true'] {
-  border-color: var(--night);
-}
-
-.thumbs img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 
 .meta {
@@ -68,17 +34,6 @@
 
 .meta a:hover {
   text-decoration: underline;
-}
-
-.title {
-  margin: 0;
-  font-size: var(--h2);
-  line-height: 1.25;
-}
-
-.desc {
-  margin: 0;
-  color: var(--muted);
 }
 
 .variants {
@@ -119,7 +74,7 @@
   padding: 16px;
   border: 1px solid var(--paper-warm-line);
   border-radius: var(--radius-card);
-  background: var(--paper-warm);
+  background: var(--mist);
 }
 
 .retailPrice {

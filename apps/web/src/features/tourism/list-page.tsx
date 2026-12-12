@@ -1,3 +1,4 @@
+import { useMinWidth } from '../../lib/media-query';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
@@ -34,6 +35,8 @@ export function TourListPage() {
   const dateFilter = params.get('ngay') ?? '';
   const durationFilter = params.get('thoi-luong') ?? '';
   const priceFilter = params.get('gia') ?? '';
+  const wide = useMinWidth(1024);
+  const [expanded, setExpanded] = useState(Boolean(typeFilter || durationFilter || priceFilter));
   const minSeats = Number(params.get('cho') || 0);
 
   const update = (key: string, value: string) => {
@@ -49,27 +52,23 @@ export function TourListPage() {
 
   const filtered = useMemo(() => {
     const list = query.data?.items ?? [];
-    return list.filter((exp) => {
-      if (typeFilter && exp.type !== typeFilter) return false;
-
-      if (durationFilter === 'short' && exp.durationMinutes > 60) return false;
+    return list.flatMap((exp) => {
+      if (typeFilter && exp.type !== typeFilter) return [];
+      if (durationFilter === 'short' && exp.durationMinutes > 60) return [];
       if (durationFilter === 'medium' && (exp.durationMinutes <= 60 || exp.durationMinutes > 120))
-        return false;
-      if (durationFilter === 'long' && exp.durationMinutes <= 120) return false;
-
-      const basePrice = Number(exp.nextSlot?.effectivePriceVnd ?? exp.pricePerGuestVnd);
-      if (priceFilter === 'budget' && basePrice > 100_000) return false;
-      if (priceFilter === 'mid' && (basePrice <= 100_000 || basePrice > 200_000)) return false;
-      if (priceFilter === 'premium' && basePrice <= 200_000) return false;
-
-      const matchingSlots = exp.slots.filter((slot) => {
+        return [];
+      if (durationFilter === 'long' && exp.durationMinutes <= 120) return [];
+      const slots = exp.slots.filter((slot) => {
         if (dateFilter && slot.visitDate !== dateFilter) return false;
-        if (minSeats > 0 && slot.spotsLeft < minSeats) return false;
+        if (slot.spotsLeft < Math.max(1, minSeats)) return false;
+        const price = Number(slot.effectivePriceVnd ?? exp.pricePerGuestVnd);
+        if (priceFilter === 'budget') return price <= 100000;
+        if (priceFilter === 'mid') return price > 100000 && price <= 200000;
+        if (priceFilter === 'premium') return price > 200000;
         return true;
       });
-      if ((dateFilter || minSeats > 0) && matchingSlots.length === 0) return false;
-
-      return true;
+      if (!slots.length && (dateFilter || minSeats > 0 || priceFilter)) return [];
+      return [{ ...exp, slots }];
     });
   }, [query.data, typeFilter, dateFilter, durationFilter, priceFilter, minSeats]);
 
@@ -80,8 +79,6 @@ export function TourListPage() {
     >();
     for (const exp of filtered) {
       for (const slot of exp.slots) {
-        if (dateFilter && slot.visitDate !== dateFilter) continue;
-        if (minSeats > 0 && slot.spotsLeft < minSeats) continue;
         const arr = byDate.get(slot.visitDate) ?? [];
         arr.push({ exp, slot });
         byDate.set(slot.visitDate, arr);
@@ -90,7 +87,9 @@ export function TourListPage() {
     return Array.from(byDate.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(0, 7);
-  }, [filtered, dateFilter, minSeats]);
+  }, [filtered]);
+  const slotPath = (slug: string, id?: string) =>
+    `/trai-nghiem/${slug}${id ? '?khung=' + encodeURIComponent(id) : ''}`;
 
   return (
     <>
@@ -105,7 +104,7 @@ export function TourListPage() {
           className={styles.heroBg}
         />
         <div className={`${styles.wrap} ${styles.heroInner}`}>
-          <p className={styles.heroEyebrow}>ghé thăm nhà vườn · đặt lịch trước</p>
+          <p className={styles.heroEyebrow}>Ghé thăm nhà vườn · Đặt lịch trước</p>
           <h1>Trải nghiệm làng hoa Tây Tựu</h1>
           <p className={styles.heroLead}>
             Tham quan luống cúc, tự tay cắt hoa mang về hoặc dự workshop bó giấy kraft ngay tại vườn
@@ -119,21 +118,6 @@ export function TourListPage() {
         <div className={styles.toolbar} role="search" aria-label="Lọc trải nghiệm">
           <div className={styles.filterGrid}>
             <div className={styles.filterField}>
-              <label htmlFor="tour-type">Loại trải nghiệm</label>
-              <Select
-                id="tour-type"
-                value={typeFilter}
-                onChange={(e) => update('loai', e.target.value)}
-              >
-                <option value="">Tất cả loại hình</option>
-                {(Object.entries(TOUR_TYPE_LABELS) as [TourType, string][]).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className={styles.filterField}>
               <label htmlFor="tour-date">Ngày tham quan</label>
               <TextField
                 id="tour-date"
@@ -141,32 +125,6 @@ export function TourListPage() {
                 value={dateFilter}
                 onChange={(e) => update('ngay', e.target.value)}
               />
-            </div>
-            <div className={styles.filterField}>
-              <label htmlFor="tour-duration">Thời lượng</label>
-              <Select
-                id="tour-duration"
-                value={durationFilter}
-                onChange={(e) => update('thoi-luong', e.target.value)}
-              >
-                <option value="">Mọi thời lượng</option>
-                <option value="short">Đến 60 phút</option>
-                <option value="medium">Từ 60 – 120 phút</option>
-                <option value="long">Trên 120 phút</option>
-              </Select>
-            </div>
-            <div className={styles.filterField}>
-              <label htmlFor="tour-price">Mức giá / người</label>
-              <Select
-                id="tour-price"
-                value={priceFilter}
-                onChange={(e) => update('gia', e.target.value)}
-              >
-                <option value="">Mọi mức giá</option>
-                <option value="budget">Từ 100.000đ trở xuống</option>
-                <option value="mid">100.000đ – 200.000đ</option>
-                <option value="premium">Trên 200.000đ</option>
-              </Select>
             </div>
             <div className={styles.filterField}>
               <label htmlFor="tour-seats">Số chỗ còn</label>
@@ -181,8 +139,69 @@ export function TourListPage() {
                 <option value="6">Từ 6 chỗ (nhóm)</option>
               </Select>
             </div>
+            {(wide || expanded) && (
+              <>
+                {' '}
+                <div className={styles.filterField}>
+                  <label htmlFor="tour-type">Loại trải nghiệm</label>
+                  <Select
+                    id="tour-type"
+                    value={typeFilter}
+                    onChange={(e) => update('loai', e.target.value)}
+                  >
+                    <option value="">Tất cả loại hình</option>
+                    {(Object.entries(TOUR_TYPE_LABELS) as [TourType, string][]).map(
+                      ([k, label]) => (
+                        <option key={k} value={k}>
+                          {label}
+                        </option>
+                      ),
+                    )}
+                  </Select>
+                </div>
+                <div className={styles.filterField}>
+                  <label htmlFor="tour-duration">Thời lượng</label>
+                  <Select
+                    id="tour-duration"
+                    value={durationFilter}
+                    onChange={(e) => update('thoi-luong', e.target.value)}
+                  >
+                    <option value="">Mọi thời lượng</option>
+                    <option value="short">Đến 60 phút</option>
+                    <option value="medium">Từ 60 – 120 phút</option>
+                    <option value="long">Trên 120 phút</option>
+                  </Select>
+                </div>
+                <div className={styles.filterField}>
+                  <label htmlFor="tour-price">Mức giá / người</label>
+                  <Select
+                    id="tour-price"
+                    value={priceFilter}
+                    onChange={(e) => update('gia', e.target.value)}
+                  >
+                    <option value="">Mọi mức giá</option>
+                    <option value="budget">Từ 100.000đ trở xuống</option>
+                    <option value="mid">100.000đ – 200.000đ</option>
+                    <option value="premium">Trên 200.000đ</option>
+                  </Select>
+                </div>
+              </>
+            )}
           </div>
 
+          {!wide && (
+            <button
+              className={styles.moreFilters}
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? 'Thu gọn bộ lọc' : 'Lọc thêm theo loại, thời lượng, giá'}
+              {!expanded && [typeFilter, durationFilter, priceFilter].filter(Boolean).length > 0
+                ? ' · Đang lọc'
+                : ''}
+            </button>
+          )}
           <div className={styles.toolbarBottom}>
             <p className={styles.resultCount} role="status">
               {filtered.length} trải nghiệm phù hợp
@@ -215,7 +234,7 @@ export function TourListPage() {
                 <section key={day} className={styles.dayColumn}>
                   <h2>{date(day)}</h2>
                   {entries.map(({ exp, slot }) => (
-                    <a key={slot.id} href={`/trai-nghiem/${exp.slug}`} className={styles.slotCard}>
+                    <a key={slot.id} href={slotPath(exp.slug, slot.id)} className={styles.slotCard}>
                       <span className={styles.slotTime}>
                         {slot.startTime} – {slot.endTime}
                       </span>
@@ -238,16 +257,12 @@ export function TourListPage() {
           <div className={styles.ticketList}>
             <h2 className={styles.srOnly}>Danh sách trải nghiệm</h2>
             {filtered.map((exp) => {
-              const displaySlot =
-                exp.slots.find((slot) => {
-                  if (dateFilter && slot.visitDate !== dateFilter) return false;
-                  if (minSeats > 0 && slot.spotsLeft < minSeats) return false;
-                  return true;
-                }) ?? exp.nextSlot;
+              const displaySlot = exp.slots[0];
               const price = Number(displaySlot?.effectivePriceVnd ?? exp.pricePerGuestVnd);
               return (
                 <Ticket
                   key={exp.id}
+                  className={styles.excursion}
                   code={`${exp.durationMinutes} PHÚT`}
                   title={exp.title}
                   farmName={exp.farmName}
@@ -268,14 +283,16 @@ export function TourListPage() {
                       <Photo
                         media={exp.photos[0]}
                         alt={exp.title}
-                        sizes="(max-width: 767px) 92vw, 120px"
+                        sizes="(max-width: 767px) 92vw, (min-width:1000px) 350px, 120px"
                       />
                     </div>
                   }
                   actions={
                     <>
                       <span className={styles.priceNote}>{money(price)} / người</span>
-                      <ActionLink to={`/trai-nghiem/${exp.slug}`}>Đặt giữ chỗ</ActionLink>
+                      <ActionLink to={slotPath(exp.slug, displaySlot?.id)}>
+                        {displaySlot ? 'Đặt giữ chỗ' : 'Xem lịch'}
+                      </ActionLink>
                       <ActionLink to={`/nha-vuon/${exp.farmSlug}`} tone="quiet">
                         Xem vườn
                       </ActionLink>

@@ -737,3 +737,36 @@
     animation: none;
   }
 }
+
+.gardenSearch {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.gardenSearch input[type='search'] {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 1023px) {
+  .stage[data-view='map'] .gardenSearch {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .stage[data-view='map'] .panelHeader,
+  .stage[data-view='map'] .filters {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .filters {
+    gap: 3px;
+    padding-block: 6px;
+  }
+  .floatingPanel {
+    overflow: auto;
+  }
+  .panelScroll {
+    min-height: 150px;
+  }
+}

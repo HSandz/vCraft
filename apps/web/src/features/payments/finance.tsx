@@ -8,7 +8,7 @@ import { dateTime } from '../../lib/format';
 import { FINANCE_ROLES } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor, useFactorStatus } from '../auth/two-factor';
-import { BqlRoleHeader } from '../workspace/bql-role-header';
+
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
 import { Command, Control } from '../workspace/forms';
@@ -49,32 +49,33 @@ function Finance() {
   const view: View = views.includes(requested) ? requested : 'bien-lai';
   return (
     <Workspace title="Tài chính">
-      <BqlRoleHeader />
       <FactorBanner />
       <QueryContent query={query}>
         {(data) => {
           const receipts = data.manual.filter((item): item is Receipt => Boolean(item.proof));
           return (
-            <Tabs
-              label="Hàng chờ tài chính"
-              selected={view}
-              onSelect={(next) => setParams({ muc: next }, { replace: true })}
-              tabs={[
-                { id: 'bien-lai', label: 'Biên lai chờ đối soát', count: receipts.length },
-                {
-                  id: 'rut-tien',
-                  label: 'Rút tiền chờ duyệt',
-                  count: data.payouts.filter(waiting).length,
-                },
-                { id: 'hoa-don', label: 'Hóa đơn GTGT', count: data.invoices.length },
-                { id: 'giao-dich', label: 'Sổ giao dịch' },
-              ]}
-            >
-              {view === 'bien-lai' && <Receipts receipts={receipts} />}
-              {view === 'rut-tien' && <Payouts payouts={data.payouts} />}
-              {view === 'hoa-don' && <Invoices invoices={data.invoices} />}
-              {view === 'giao-dich' && <TransactionLedger transactions={data.payments} />}
-            </Tabs>
+            <div className={styles.queues}>
+              <Tabs
+                label="Hàng chờ tài chính"
+                selected={view}
+                onSelect={(next) => setParams({ muc: next }, { replace: true })}
+                tabs={[
+                  { id: 'bien-lai', label: 'Biên lai chờ đối soát', count: receipts.length },
+                  {
+                    id: 'rut-tien',
+                    label: 'Rút tiền chờ duyệt',
+                    count: data.payouts.filter(waiting).length,
+                  },
+                  { id: 'hoa-don', label: 'Hóa đơn GTGT', count: data.invoices.length },
+                  { id: 'giao-dich', label: 'Sổ giao dịch' },
+                ]}
+              >
+                {view === 'bien-lai' && <Receipts receipts={receipts} />}
+                {view === 'rut-tien' && <Payouts payouts={data.payouts} />}
+                {view === 'hoa-don' && <Invoices invoices={data.invoices} />}
+                {view === 'giao-dich' && <TransactionLedger transactions={data.payments} />}
+              </Tabs>
+            </div>
           );
         }}
       </QueryContent>

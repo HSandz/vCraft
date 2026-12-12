@@ -10,6 +10,8 @@ Nhà vườn cập nhật vị trí và lịch tại hồ sơ. Backend kiểm tr
 
 ## Frontend
 
+[Ô tìm vườn](../../apps/web/src/features/village-map/page.tsx) khớp tên có hoặc không dấu ngay trên tập ghim được phép hiển thị. Trên điện thoại có thể bật **Đang mở** ngay ở bản đồ. Khi đổi qua danh sách, tên tìm kiếm được giữ trong trang và vườn đã chọn vẫn lấy theo `vuon` nếu còn khớp. Liên kết `/ban-do?dang-mo=1` mở sẵn bộ lọc giờ. [Kịch bản bản đồ](../../tests/e2e/experience.spec.ts) kiểm tra tên không dấu và số ghim so với danh sách.
+
 `/ban-do` tải `/api/map/artisans`; lọc loại hoa lưu `phan-loai` vào URL, lọc đang mở cửa lưu `dang-mo=1`, chọn vườn lưu `vuon=:slug`. Leaflet chỉ được import trong [route bản đồ lazy](../../apps/web/src/features/village-map/page.tsx); không nằm trong chunk của trang chủ hoặc danh mục. Ghim dùng `divIcon` tự vẽ, giữ tọa độ server, có cả màu và ký hiệu cho mở/đóng/tạm ngưng/không đón khách.
 
 Popup dựng tên, trạng thái, loại hoa, giờ hôm nay, địa chỉ và liên kết bằng DOM `textContent`; không đưa nội dung API vào HTML. Ảnh popup chỉ dùng thumb tải trễ. Có thể kéo/zoom và chọn bằng bàn phím. Lọc thay lớp ghim, giữ đối tượng bản đồ/nền hiện có để tránh callback hoạt ảnh chạm bản đồ đã bị hủy. Chọn từ danh sách mở đúng popup, kể cả các vườn gần nhau.

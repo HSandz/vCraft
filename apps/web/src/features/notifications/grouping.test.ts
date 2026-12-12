@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { formatNotificationDayLabel, groupNotificationsByDay, vnCalendarDay } from './grouping';
+import {
+  reviewGroups,
+  formatNotificationDayLabel,
+  groupNotificationsByDay,
+  vnCalendarDay,
+} from './grouping';
 
 describe('notifications day grouping', () => {
   it('vnCalendarDay tính đúng ranh giới ngày theo giờ Việt Nam (UTC+7)', () => {
@@ -33,4 +38,23 @@ describe('notifications day grouping', () => {
       ['12/11', ['4']],
     ]);
   });
+});
+
+it('lọc tin cần xem và gom đúng hồ sơ khi có nhiều thông báo', () => {
+  const item = {
+    id: 'a',
+    createdAt: '2026-12-12T09:41:00Z',
+    type: 'bid.submitted',
+    link: '/yeu-cau-bao-gia/bee22b57-e204-402b-a829-ddde78d24831',
+    title: 'Chào giá',
+    read: false,
+  };
+  const groups = reviewGroups([
+    item,
+    { ...item, id: 'b', link: item.link + '#chao-gia' },
+    { ...item, id: 'c', read: true },
+    { ...item, id: 'd', type: 'payment.settled' },
+    { ...item, id: 'e', link: null },
+  ]);
+  expect(groups.map((g) => g.items.map((row) => row.id))).toEqual([['a', 'b'], ['e']]);
 });

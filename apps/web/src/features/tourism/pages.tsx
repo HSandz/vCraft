@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { InkIllustration, PaperTexture, type InkName } from '../../components/ornament';
 import { Ticket } from '../../components/ticket';
@@ -137,13 +137,20 @@ export function TourExperiencePage() {
       apiFetch<TourExperienceDetail>(`/api/tour-experiences/${encodeURIComponent(id)}`, { signal }),
     enabled: Boolean(id),
   });
-  const [selectedSlotId, setSelectedSlotId] = useState<string>('');
+  const [slotParams, setSlotParams] = useSearchParams();
+  const selectedSlotId = slotParams.get('khung');
+  function setSelectedSlotId(id: string) {
+    const next = new URLSearchParams(slotParams);
+    next.set('khung', id);
+    setSlotParams(next, { replace: true, preventScrollReset: true });
+  }
   const [guests, setGuests] = useState(2);
   const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'vnpay' | 'momo'>('vietqr');
 
   const slots = query.data?.slots ?? [];
-  const activeSlot =
-    slots.find((s) => s.id === selectedSlotId) ?? slots.find((s) => s.spotsLeft > 0) ?? slots[0];
+  const activeSlot = selectedSlotId
+    ? slots.find((s) => s.id === selectedSlotId && s.spotsLeft > 0)
+    : slots.find((s) => s.spotsLeft > 0);
 
   const book = useWrite(
     async () => {
@@ -194,6 +201,13 @@ export function TourExperiencePage() {
           <Link to={`/nha-vuon/${exp.farmSlug}`}>{exp.farmName}</Link> · {exp.farmAddress}
         </p>
         <h1>{exp.title}</h1>
+        {activeSlot && activeSlot.spotsLeft > 0 && (
+          <a className={styles.nextVisit} href="#slots-heading">
+            {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime} ·{' '}
+            {vnd(activeSlot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách · Còn{' '}
+            {activeSlot.spotsLeft} chỗ <strong>Chọn giờ</strong>
+          </a>
+        )}
         <p className={styles.metaMuted}>
           {TOUR_TYPE_LABELS[exp.type]} · {exp.durationMinutes} phút · Hủy miễn phí trước{' '}
           {exp.freeCancelHours} giờ
@@ -229,6 +243,11 @@ export function TourExperiencePage() {
 
           <section className={styles.panel} aria-labelledby="slots-heading">
             <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
+            {selectedSlotId && !activeSlot && (
+              <p role="alert">
+                Khung giờ đã chọn không còn chỗ hoặc không còn mở đặt. Vui lòng chọn giờ khác.
+              </p>
+            )}
             {!slots.length ? (
               <Empty title="Chưa có khung giờ mở đặt">
                 Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
@@ -294,7 +313,7 @@ export function TourExperiencePage() {
             <div>
               <p>Đăng nhập tài khoản khách mua để giữ chỗ và nhận mã QR qua cổng vườn.</p>
               <ActionLink
-                to={`/dang-nhap?tiep-tuc=${encodeURIComponent(`/trai-nghiem/${exp.slug}`)}`}
+                to={`/dang-nhap?tiep-tuc=${encodeURIComponent(`/trai-nghiem/${exp.slug}${activeSlot ? '?khung=' + activeSlot.id : ''}`)}`}
               >
                 Đăng nhập để đặt lịch
               </ActionLink>
@@ -302,7 +321,9 @@ export function TourExperiencePage() {
           ) : user.role !== 'buyer' ? (
             <p className={styles.metaMuted}>Chỉ tài khoản khách mua mới có thể đặt vé tham quan.</p>
           ) : !activeSlot ? (
-            <p className={styles.metaMuted}>Chưa có khung giờ khả dụng để đặt.</p>
+            <p className={styles.metaMuted}>
+              <a href="#slots-heading">Chọn khung giờ còn chỗ để đặt vé.</a>
+            </p>
           ) : (
             <form
               className={styles.page}
@@ -478,44 +499,46 @@ function BookingDetail({ code }: { code: string }) {
     <QueryContent query={query}>
       {(booking) => (
         <div className={styles.page}>
-          <PageStatusHeader
-            status={
-              <StatusPill
-                status={booking.status}
-                label={TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status}
-              />
-            }
-            deadline={
-              booking.status === 'pending_payment'
-                ? { label: 'Hạn giữ chỗ', at: booking.paymentExpiresAt }
-                : undefined
-            }
-            facts={[
-              { label: 'Mã vé', value: booking.code },
-              { label: 'Ngày tham quan', value: date(booking.visitDate) },
-              { label: 'Khung giờ', value: `${booking.startTime}–${booking.endTime}` },
-              { label: 'Khách', value: booking.guests },
-            ]}
-            action={
-              booking.status === 'pending_payment' && booking.payment ? (
-                <ActionLink to="#thanh-toan-ve">Thanh toán giữ chỗ</ActionLink>
-              ) : undefined
-            }
-            menu={
-              booking.canCancel && (
-                <ActionMenu>
-                  <Command
-                    endpoint={`/api/tour-bookings/${booking.code}/cancel`}
-                    label="Hủy vé tham quan"
-                    body={{ version: booking.version }}
-                    reason="optional"
-                    danger
-                    confirm={`Vé đã thanh toán được hủy miễn phí trước giờ tham quan ít nhất ${booking.freeCancelHours} giờ. Hủy vé sẽ trả lại chỗ trống và ghi nhận khoản hoàn nếu đã thanh toán.`}
-                  />
-                </ActionMenu>
-              )
-            }
-          />
+          {!booking.qrImage && (
+            <PageStatusHeader
+              status={
+                <StatusPill
+                  status={booking.status}
+                  label={TOUR_BOOKING_STATUS_LABELS[booking.status] ?? booking.status}
+                />
+              }
+              deadline={
+                booking.status === 'pending_payment'
+                  ? { label: 'Hạn giữ chỗ', at: booking.paymentExpiresAt }
+                  : undefined
+              }
+              facts={[
+                { label: 'Mã vé', value: booking.code },
+                { label: 'Ngày tham quan', value: date(booking.visitDate) },
+                { label: 'Khung giờ', value: `${booking.startTime}–${booking.endTime}` },
+                { label: 'Khách', value: booking.guests },
+              ]}
+              action={
+                booking.status === 'pending_payment' && booking.payment ? (
+                  <ActionLink to="#thanh-toan-ve">Thanh toán giữ chỗ</ActionLink>
+                ) : undefined
+              }
+              menu={
+                booking.canCancel && (
+                  <ActionMenu>
+                    <Command
+                      endpoint={`/api/tour-bookings/${booking.code}/cancel`}
+                      label="Hủy vé tham quan"
+                      body={{ version: booking.version }}
+                      reason="optional"
+                      danger
+                      confirm={`Vé đã thanh toán được hủy miễn phí trước giờ tham quan ít nhất ${booking.freeCancelHours} giờ. Hủy vé sẽ trả lại chỗ trống và ghi nhận khoản hoàn nếu đã thanh toán.`}
+                    />
+                  </ActionMenu>
+                )
+              }
+            />
+          )}{' '}
           <section className={styles.panel}>
             <Ticket
               code={booking.code}
@@ -576,7 +599,16 @@ function BookingDetail({ code }: { code: string }) {
               <p className={styles.metaMuted}>Lý do hủy {booking.cancelReason}</p>
             )}
           </section>
-
+          {booking.qrImage && booking.canCancel && (
+            <Command
+              endpoint={`/api/tour-bookings/${booking.code}/cancel`}
+              label="Hủy vé tham quan"
+              body={{ version: booking.version }}
+              reason="optional"
+              danger
+              confirm={`Vé đã thanh toán được hủy miễn phí trước giờ tham quan ít nhất ${booking.freeCancelHours} giờ. Hủy vé sẽ trả lại chỗ trống và ghi nhận khoản hoàn nếu đã thanh toán.`}
+            />
+          )}{' '}
           {booking.payment && booking.status === 'pending_payment' && (
             <section className={styles.panel} id="thanh-toan-ve">
               <h3>Thanh toán giữ chỗ (hết hạn {dateTime(booking.payment.expiresAt)})</h3>
@@ -607,7 +639,6 @@ function BookingDetail({ code }: { code: string }) {
               <Feedback error={simulate.error} />
             </section>
           )}
-
           {booking.status === 'completed' && !booking.reviewId && (
             <section className={styles.panel}>
               <ReviewForm tourBookingId={booking.id} artisanName={booking.farmName} />

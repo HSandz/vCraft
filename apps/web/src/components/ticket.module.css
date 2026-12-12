@@ -130,3 +130,85 @@
     right: -10px;
   }
 }
+
+@media (max-width: 767px) {
+  .ticket:has(.stub) .media {
+    display: none;
+  }
+  .ticket .stub {
+    grid-row: 1;
+    padding: 10px;
+    border: none;
+    border-bottom: 2px dashed var(--paper-warm-line);
+  }
+  .ticket .stub::before,
+  .ticket .stub::after {
+    top: auto;
+    bottom: -10px;
+  }
+  .stub p {
+    margin: 0;
+  }
+}
+
+@media (min-width: 1000px) {
+  .ticket:not(:has(.stub)) {
+    display: block;
+    background: var(--paper);
+    border-color: var(--line);
+    box-shadow: var(--panel-shadow);
+  }
+  .ticket:not(:has(.stub)) .main {
+    padding: 0;
+    align-items: stretch;
+    gap: 0;
+  }
+  .ticket:not(:has(.stub)) .media {
+    width: var(--ticket-photo-width, clamp(210px, 22vw, 350px));
+    aspect-ratio: auto;
+    position: relative;
+  }
+  .ticket:not(:has(.stub)) .media img {
+    position: absolute;
+    inset: 0;
+    border-radius: 0;
+  }
+  .ticket:not(:has(.stub)) .body {
+    padding: 26px;
+    gap: 12px;
+  }
+  .ticket:not(:has(.stub)) .title {
+    font:
+      400 clamp(26px, 2.1vw, 34px)/1.2 Fraunces,
+      serif;
+  }
+}
+@container (max-width:440px) {
+  .ticket:has(.stub),
+  .ticket:has(.stub) .main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ticket:has(.stub) .main {
+    padding: 0 0 16px;
+  }
+  .ticket:has(.stub) .body {
+    padding-inline: 18px;
+  }
+  .ticket:has(.stub) .media {
+    width: 100%;
+    aspect-ratio: 2.35;
+  }
+  .ticket:has(.stub) .stub {
+    border-left: none;
+    border-top: 2px dashed var(--paper-warm-line);
+    padding: 16px;
+  }
+  .ticket:has(.stub) .stub::before,
+  .ticket:has(.stub) .stub::after {
+    top: -10px;
+  }
+  .ticket:has(.stub) .stub::after {
+    left: auto;
+    right: -10px;
+  }
+}

@@ -96,6 +96,8 @@ export interface RetailOrder {
   isSampleOrder: boolean;
   farmName: string;
   timeSlot: string;
+  titles?: string[];
+  thumbnail?: string | null;
 }
 export interface RetailDetail extends RetailOrder {
   items: {

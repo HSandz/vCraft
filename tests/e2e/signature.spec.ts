@@ -19,7 +19,9 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   const home = await (await request.get('/api/home')).json();
   await page.goto('/');
   const hero = page.locator('main > section').first();
-  await expect(hero.locator('picture img')).toHaveAttribute('fetchpriority', 'high');
+  await expect(hero.locator(':scope > picture img')).toHaveAttribute('fetchpriority', 'high');
+  await expect(hero.locator('img[fetchpriority=high]')).toHaveCount(1);
+  await expect(hero.locator('button picture img[loading=lazy]')).toHaveCount(4);
   const heroPreloads = page.locator('head link[rel="preload"][as="image"]');
   await expect(heroPreloads).toHaveCount(2);
   await expect(heroPreloads.first()).toHaveAttribute('imagesizes', '100vw');

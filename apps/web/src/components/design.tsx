@@ -145,6 +145,7 @@ export function PriceTag({
   price,
   unit,
   updatedAt,
+  subdued = false,
   caption = 'Giá tham khảo',
 }: {
   price: number | null;
@@ -152,9 +153,10 @@ export function PriceTag({
   updatedAt?: string | null;
   /** Chú thích dưới giá: mặc định "Giá tham khảo" của sản phẩm; chào giá của nhà vườn dùng "Giá bạn đã chào". */
   caption?: string;
+  subdued?: boolean;
 }) {
   return (
-    <div className={styles.priceTag}>
+    <div className={subdued ? styles.reference : styles.priceTag}>
       <span>
         {price === null ? 'Liên hệ' : money(price)} / {unit}
       </span>

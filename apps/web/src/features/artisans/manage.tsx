@@ -70,6 +70,17 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
     <>
       <section className={styles.panel}>
         <h2>{status}</h2>
+        {active && (
+          <nav className={styles.jumps} aria-label="Quản lý hồ sơ">
+            <a href="#gian-hang">Gian hàng</a>
+            <a href="#anh">Ảnh</a>
+            <a href="#vi-tri">Vị trí</a>
+            <a href="#ngan-hang">Ngân hàng</a>
+            <a href="#nhan-vien">Nhân viên</a>
+            <a href="#lich">Đón khách</a>
+            <a href="#chung-nhan">Chứng nhận</a>
+          </nav>
+        )}
         {(profile.review.reason || profile.statusReason) && (
           <p>{profile.review.reason || profile.statusReason}</p>
         )}
@@ -101,7 +112,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
         )}
       </section>
       <section className={styles.panel}>
-        <h2>{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
+        <h2 id="gian-hang">{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
         <QueryContent
           query={categories}
           empty={(items) => !items.length}
@@ -152,7 +163,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
       {active && (
         <>
           <section className={styles.panel}>
-            <h2>Ảnh nhà vườn</h2>
+            <h2 id="anh">Ảnh nhà vườn</h2>
             <h3>Ảnh đại diện</h3>
             <MediaEditor
               ownerType="artisan-avatar"
@@ -171,24 +182,24 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
             />
           </section>
           <section className={styles.panel}>
-            <h2>Vị trí vườn</h2>
+            <h2 id="vi-tri">Vị trí vườn</h2>
             <LocationForm profile={profile} />
           </section>
           <section className={styles.panel}>
-            <h2>Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
+            <h2 id="ngan-hang">Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
             <p>Chỉ chủ hộ và Ban quản lý nhìn thấy thông tin tài khoản này.</p>
             <BankForm profile={profile} />
           </section>
           <section className={styles.panel}>
-            <h2>Nhân viên nhà vườn</h2>
+            <h2 id="nhan-vien">Nhân viên nhà vườn</h2>
             <StaffSection />
           </section>
           <section className={styles.panel}>
-            <h2>Lịch tham quan</h2>
+            <h2 id="lich">Lịch tham quan</h2>
             <VisitForm visit={profile.visit} />
           </section>
           <section className={styles.panel}>
-            <h2>Chứng nhận</h2>
+            <h2 id="chung-nhan">Chứng nhận</h2>
             {profile.public.certificates.length ? (
               <ul className={styles.list}>
                 {profile.public.certificates.map((item) => (

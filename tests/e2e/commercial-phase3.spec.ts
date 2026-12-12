@@ -105,6 +105,20 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
     page.getByRole('group', { name: 'Địa chỉ giao hàng' }).getByRole('radio').first(),
   ).toBeChecked();
   await fits(page);
+  const afternoon = page.getByRole('radio', { name: '14:00-17:00' });
+  await afternoon.check();
+  await page.getByRole('button', { name: 'Thêm địa chỉ giao hàng' }).click();
+  await expect(page.getByRole('dialog', { name: 'Thêm địa chỉ giao hàng' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(afternoon).toBeChecked();
+  await page.getByRole('button', { name: 'Sửa địa chỉ' }).click();
+  await page.getByRole('button', { name: 'Lưu địa chỉ' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(afternoon).toBeChecked();
+  await expect(page.getByRole('complementary', { name: 'Đơn của bạn' })).toContainText(
+    '14:00-17:00',
+  );
   await page.getByRole('radio', { name: /VietQR/ }).check();
   await page.getByRole('button', { name: /^Đặt mua ·/ }).click();
   await expect(page.getByRole('img', { name: 'Mã VietQR thanh toán nhóm đơn' })).toBeVisible();
@@ -169,11 +183,18 @@ test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chi
     await fits(seller);
 
     await page.reload();
+    const comparison = page.getByRole('table', { name: 'So sánh chào giá' });
+    await expect(comparison).toContainText('80.000');
+    await expect(comparison).toContainText('87.500');
+    await expect(comparison).toContainText('167.500');
     const matrix = page
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: 'Tự chia đơn cho các nhà vườn' }) });
     await matrix.getByRole('spinbutton').nth(0).fill('20');
+    await expect(matrix).toContainText('Còn thiếu 5 cây');
     await matrix.getByRole('spinbutton').nth(1).fill('5');
+    await expect(matrix).toContainText('Tiền hoa theo phân bổ 167.500');
+    await expect(matrix).not.toContainText('Còn thiếu');
     await matrix.getByRole('button', { name: 'Chấp nhận phân bổ và tạo đơn' }).click();
     await expect(page).toHaveURL(/don-hang\/[\w-]+/);
     await expect(page.getByText(/Hồng giống có bầu · 5 cây/)).toBeVisible();

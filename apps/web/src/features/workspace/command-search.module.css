@@ -171,3 +171,28 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+@media (min-width: 1200px) {
+  .trigger {
+    min-width: clamp(232px, 22vw, 380px);
+    background: #f7f6f9;
+    border-color: #e6e1e7;
+    border-radius: 12px;
+    min-height: 44px;
+  }
+  .triggerText {
+    flex: 1;
+    text-align: left;
+  }
+}
+
+@container workspace-head (max-width: 960px) {
+  .trigger {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .triggerText,
+  .kbd {
+    display: none;
+  }
+}

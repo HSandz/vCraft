@@ -76,23 +76,25 @@ export function NewsPage() {
           </Chip>
         ))}
       </div>
-      {highlights.length > 0 && (
-        <section className={styles.strip} aria-labelledby="week-title">
-          <h2 id="week-title">Cần biết tuần này</h2>
-          <div className={styles.stripGrid}>
-            {highlights.map((news) => (
-              <StripCard key={news.id} news={news} from={search} />
-            ))}
-          </div>
-        </section>
-      )}
+      <div className={styles.front}>
+        {lead && !query.isError && !query.isPending && <LeadStory news={lead} from={search} />}
+        {highlights.length > 0 && (
+          <section className={styles.strip} aria-labelledby="week-title">
+            <h2 id="week-title">Cần biết tuần này</h2>
+            <div className={styles.stripGrid}>
+              {highlights.map((news) => (
+                <StripCard key={news.id} news={news} from={search} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
       {query.isPending ? (
         <NewsSkeleton />
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : (
         <>
-          {lead && <LeadStory news={lead} from={search} />}
           {(query.data.total === 0 || grid.length > 0) && (
             <h2 className={styles.listTitle} id="danh-sach-tin" ref={listTop} tabIndex={-1}>
               {category ? newsCategories[category as keyof typeof newsCategories] : 'Tin mới đăng'}

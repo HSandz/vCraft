@@ -238,3 +238,38 @@
   border-block-end: 0;
   padding-block-end: 0;
 }
+
+@media (min-width: 1000px) {
+  .panel,
+  .stats > * {
+    box-shadow: var(--panel-shadow);
+  }
+  .panel {
+    padding: 24px;
+  }
+  .periods {
+    background: #ebe7f0;
+    padding: 5px;
+    border-radius: 14px;
+    gap: 2px;
+  }
+  .periodBtn,
+  .periodActive {
+    border-radius: 10px;
+    border: none;
+    font-weight: 600;
+    min-height: 38px;
+  }
+  .periodBtn {
+    background: none;
+  }
+  .periodBtn:hover {
+    background: white;
+  }
+  .table tbody tr:hover {
+    background: var(--mist);
+  }
+  .statSub {
+    font-size: 14px;
+  }
+}

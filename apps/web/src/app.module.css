@@ -32,3 +32,16 @@
   height: 24px;
   pointer-events: none;
 }
+
+@media (min-width: 1440px) {
+  .main:not(.fullWidth) {
+    max-width: 1584px;
+  }
+}
+
+@media screen and (min-width: 1000px) {
+  .main:has(> [data-workspace]) {
+    padding: 0;
+    max-width: none;
+  }
+}

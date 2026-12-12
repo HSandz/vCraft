@@ -1,6 +1,8 @@
 import type { CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { BrandImage } from '../../components/brand-image';
+import catalog from '../catalog/catalog.module.css';
 import { Select } from '../../components/controls';
 import { Empty, ErrorState, Field, Loading } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
@@ -67,10 +69,19 @@ export function PriceBoardPage() {
   return (
     <div className={styles.page}>
       <title>Bảng giá hoa sỉ Tây Tựu · vBloom</title>
-      <PageIntro title="Bảng giá hoa sỉ tham khảo Tây Tựu">
-        Tổng hợp khung giá tại vườn theo tuần do Ban quản lý làng hoa cập nhật để khách mua và nhà
-        vườn tham chiếu trước khi gửi yêu cầu báo giá.
-      </PageIntro>
+      <div className={catalog.catalogBanner} data-theme="dark">
+        <BrandImage
+          name="night-market"
+          className={catalog.bannerBg}
+          priority
+          alt="Chợ hoa đêm Tây Tựu (Ảnh minh họa AI)"
+        />
+        <PageIntro title="Bảng giá hoa sỉ tham khảo Tây Tựu">
+          Tổng hợp khung giá tại vườn theo tuần do Ban quản lý làng hoa cập nhật để khách mua và nhà
+          vườn tham chiếu trước khi gửi yêu cầu báo giá.
+        </PageIntro>
+        <span className={catalog.bannerNote}>Ảnh minh họa AI</span>
+      </div>
 
       <div className={styles.filters}>
         <Field name="price-category" label="Loại hoa">
@@ -141,7 +152,13 @@ export function PriceBoardPage() {
                 return (
                   <tr key={item.id}>
                     <th scope="row">{item.flowerLabel}</th>
-                    <td>{item.categoryName}</td>
+                    <td>
+                      <Link
+                        to={`/hoa?kenh=wholesale&phan-loai=${encodeURIComponent(item.categorySlug)}`}
+                      >
+                        {item.categoryName}
+                      </Link>
+                    </td>
                     <td>{item.grade}</td>
                     <td>
                       {vndRange(item.minPriceVnd, item.maxPriceVnd)} /{' '}

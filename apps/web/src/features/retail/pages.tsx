@@ -78,14 +78,26 @@ function RetailList({ farm = false }: { farm?: boolean }) {
 }
 function OrderLink({ order, farm = false }: { order: RetailOrder; farm?: boolean }) {
   return (
-    <li>
-      <Link to={(farm ? '/quan-ly/don-ban-le/' : '/don-mua/') + order.id}>
-        {order.code} · {order.farmName}
-      </Link>
-      <p>
-        {retailStates[order.status]} · {vnd(order.totalVnd)}
-        {order.isSampleOrder && ' · Hộp mẫu'}
-      </p>
+    <li className={styles.purchase}>
+      {order.thumbnail && (
+        <img loading="lazy" src={order.thumbnail} alt="" width={74} height={74} />
+      )}
+      <div>
+        <Link to={(farm ? '/quan-ly/don-ban-le/' : '/don-mua/') + order.id}>
+          <strong>
+            {order.titles?.[0] ?? order.farmName}
+            {(order.titles?.length ?? 0) > 1 && ` và ${order.titles!.length - 1} loại khác`}
+          </strong>
+          <small className={styles.orderMeta}>
+            {order.farmName} · {order.code}
+          </small>
+        </Link>
+        <p>
+          <StatusPill status={order.status} label={retailStates[order.status] ?? order.status} />{' '}
+          {vnd(order.totalVnd)} · {order.timeSlot}
+          {order.isSampleOrder && ' · Hộp mẫu'}
+        </p>
+      </div>
     </li>
   );
 }

@@ -17,6 +17,10 @@ Khách chấp nhận chào giá hoặc phương án. API khóa dòng yêu cầu,
 
 ## Frontend
 
+Trên máy tính, [ví nhà vườn](../../apps/web/src/features/payments/wallet.tsx) tách số có thể rút, tiền đang ký quỹ và tổng đã rút trên nền tím, cạnh mẫu rút tiền khi đủ rộng. Đối chiếu ba số này với `GET /api/my/wallet` rồi dùng liên kết thống kê khi cần kiểm tra doanh thu. Thay đổi bố cục giữ nguyên điều kiện tạo yêu cầu rút tiền.
+
+[Tài chính](../../apps/web/src/features/payments/finance.tsx) nêu điều kiện xác thực hai bước một lần trước các hàng chờ. Trên màn hình hẹp bốn mục nằm thành hai hàng để thấy cả hóa đơn và sổ giao dịch. Chọn mục cập nhật `muc` trên URL. Trạng thái phiên vẫn do máy chủ kiểm tra khi duyệt hoặc chi tiền.
+
 [Bảng thanh toán đơn](../../apps/web/src/features/payments/pages.tsx) hiển thị giao dịch và chứng từ. Cửa sổ thanh toán hiện QR, mã tham chiếu hoặc chọn ảnh biên lai. Cổng mô phỏng hiện tùy theo cấu hình API.
 
 [Ví nhà vườn](../../apps/web/src/features/payments/wallet.tsx) đặt số dư có thể rút cạnh khoản đang ký quỹ và đã rút. Bảng biến động ghi số tiền có dấu, số dư sau giao dịch và nguồn tiền. Mở mục **Rút tiền** để kiểm tra thông tin tài khoản nhận đã duyệt và hạn mức. API ví tính số dư theo toàn bộ lịch sử biến động rồi mới lấy 100 dòng gần nhất. Thông tin định danh tài khoản nhận trong ví dùng bốn số cuối.

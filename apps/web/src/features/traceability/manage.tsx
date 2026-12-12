@@ -1,3 +1,4 @@
+import { useMinWidth } from '../../lib/media-query';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
@@ -47,7 +48,9 @@ function BatchList() {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
   const create = params.get('tao') === '1';
-  const [viewMode, setViewMode] = useState<'board' | 'list'>('board');
+  const wide = useMinWidth(1000);
+  const [choice, setViewMode] = useState<'board' | 'list'>();
+  const viewMode = choice ?? (wide ? 'board' : 'list');
   const query = useWorkspaceQuery<Page<BatchSummary>>(
     `${myBatchesPath}?page=${page}${status ? '&status=' + encodeURIComponent(status) : ''}`,
   );
@@ -476,6 +479,21 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
           )
         }
       />
+      <nav className={styles.farmCardActions} aria-label="Thao tác với lô">
+        {editable && (
+          <a className={styles.secondaryAction} href="#ghi-moc">
+            Ghi nhật ký
+          </a>
+        )}
+        <a className={styles.secondaryAction} href="#nhat-ky">
+          Xem nhật ký
+        </a>
+        {publicLot && (
+          <a className={styles.secondaryAction} href="#tem-qr">
+            Tem QR
+          </a>
+        )}
+      </nav>
       {draft && (
         <section className={styles.panel}>
           <h2>Trước khi công bố</h2>
@@ -534,7 +552,7 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
         </section>
       )}
       <section className={styles.panel}>
-        <h2>Nhật ký ({batch.milestones.length})</h2>
+        <h2 id="nhat-ky">Nhật ký ({batch.milestones.length})</h2>
         {batch.milestones.length ? (
           <ol className={styles.workspaceTimeline}>
             {batch.milestones.map((milestone) => (
@@ -736,7 +754,7 @@ function QrPanel({ batch }: { batch: BatchDetail }) {
   const [attempt, setAttempt] = useState(0);
   return (
     <section className={`${styles.panel} ${styles.printLabel}`}>
-      <h2>Tem QR lô hoa</h2>
+      <h2 id="tem-qr">Tem QR lô hoa</h2>
       <div className={styles.actions}>
         <LotStamp code={batch.code} startDate={batch.startDate} size="print" />
         {!available && !failed && <p role="status">Đang tải tem QR…</p>}

@@ -8,13 +8,14 @@ import { Protected } from '../auth/pages';
 import { QueryContent, Workspace } from '../workspace/layout';
 import style from '../workspace/workspace.module.css';
 import { useMarkNotificationsRead, useNotificationFeed, type NotificationItem } from './api';
-import { groupNotificationsByDay } from './grouping';
+import { groupNotificationsByDay, reviewGroups } from './grouping';
 
-type FilterTab = 'all' | 'unread';
+type FilterTab = 'all' | 'unread' | 'review';
 
 const TABS: { key: FilterTab; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
   { key: 'unread', label: 'Chưa đọc' },
+  { key: 'review', label: 'Cần xem' },
 ];
 
 const notificationIcons: Readonly<Record<string, IconName>> = {
@@ -46,14 +47,17 @@ export function NotificationsPage() {
 function Inbox() {
   const user = useSession().data?.user;
   const [tab, setTab] = useState<FilterTab>('all');
-  const feed = useNotificationFeed(user?.id, tab === 'unread');
+  const feed = useNotificationFeed(user?.id, tab !== 'all');
   const write = useMarkNotificationsRead();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const pages = useMemo(() => feed.data?.pages ?? [], [feed.data?.pages]);
   const items = useMemo(() => pages.flatMap((page) => page.items), [pages]);
   const unread = pages[0]?.unread ?? 0;
-  const groups = useMemo(() => groupNotificationsByDay(items), [items]);
+  const groups = useMemo(
+    () => (tab === 'review' ? reviewGroups(items) : groupNotificationsByDay(items)),
+    [items, tab],
+  );
 
   const handleTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
     let next: number;
@@ -121,10 +125,16 @@ function Inbox() {
 
         <QueryContent
           query={feed}
-          empty={() => !items.length}
-          emptyTitle={tab === 'unread' ? 'Không có thông báo chưa đọc' : 'Chưa có thông báo'}
+          empty={() => !groups.length && !feed.hasNextPage}
+          emptyTitle={
+            tab === 'review'
+              ? 'Không còn thông báo cần xem trong số tin chưa đọc'
+              : tab === 'unread'
+                ? 'Không có thông báo chưa đọc'
+                : 'Chưa có thông báo'
+          }
           next={
-            tab === 'unread' ? (
+            tab !== 'all' ? (
               <Button type="button" tone="quiet" onClick={() => setTab('all')}>
                 Xem tất cả thông báo
               </Button>
@@ -135,6 +145,13 @@ function Inbox() {
         >
           {() => (
             <div className={style.notifGroups}>
+              {tab === 'review' && (
+                <p className={style.meta}>
+                  {groups.length
+                    ? 'Tin chưa đọc về yêu cầu, chào giá, phân bổ, thanh toán và khiếu nại. Mở hồ sơ để kiểm tra trạng thái mới nhất.'
+                    : 'Chưa có mục phù hợp trong số tin đã tải. Bấm Xem thêm để kiểm tra các tin cũ hơn.'}
+                </p>
+              )}
               {groups.map((group) => (
                 <section key={group.key} className={style.notifGroup}>
                   <h2 className={style.notifDayHeading}>{group.label}</h2>

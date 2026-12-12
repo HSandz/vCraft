@@ -8,7 +8,7 @@ import { money, unitName, decimal } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
 import { useSession } from '../auth/api';
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
-import { getProduct, type ProductDetail } from './api';
+import { getProduct, initialVariant, type ProductDetail } from './api';
 import styles from './quick-view.module.css';
 
 export function ProductQuickView({ slug, onClose }: { slug: string | null; onClose: () => void }) {
@@ -43,9 +43,8 @@ function QuickViewContent({
   product: ProductDetail;
   onNavigate: () => void;
 }) {
-  const [photoIndex, setPhotoIndex] = useState(0);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    () => (p.variants?.find((v) => retailPriceOf(p, v) !== null) ?? p.variants?.[0])?.id ?? null,
+    () => initialVariant(p)?.id ?? null,
   );
   const role = useSession().data?.user?.role;
   const canQuote = !role || role === 'buyer';
@@ -56,6 +55,7 @@ function QuickViewContent({
   const sellsWholesale = p.wholesaleEnabled !== false;
 
   const quoteParams = new URLSearchParams({
+    ...(activeVariant && { 'quy-cach': activeVariant.id }),
     'san-pham': p.id,
     'mat-hang': p.slug,
     'nha-vuon': p.artisan.slug,
@@ -63,33 +63,9 @@ function QuickViewContent({
 
   return (
     <div className={styles.body}>
-      <div className={styles.media}>
-        <div className={styles.mainPhoto}>
-          <Photo
-            media={p.images[photoIndex] ?? p.cover}
-            alt={p.name}
-            large
-            eager
-            sizes="(max-width: 767px) 92vw, 440px"
-          />
-        </div>
-        {p.images.length > 1 && (
-          <div className={styles.thumbs} aria-label="Ảnh sản phẩm">
-            {p.images.map((image, i) => (
-              <button
-                key={image.id}
-                type="button"
-                aria-pressed={i === photoIndex}
-                aria-label={`Xem ảnh ${i + 1}`}
-                onClick={() => setPhotoIndex(i)}
-              >
-                <Photo media={image} alt={`Ảnh ${i + 1} của ${p.name}`} />
-              </button>
-            ))}
-          </div>
-        )}
+      <div className={styles.mainPhoto}>
+        <Photo media={p.images[0] ?? p.cover} alt={p.name} eager sizes="420px" />
       </div>
-
       <div className={styles.meta}>
         {p.category && <span>{p.category.name}</span>}
         <span aria-hidden="true">·</span>
@@ -102,9 +78,6 @@ function QuickViewContent({
           </span>
         )}
       </div>
-
-      <h3 className={styles.title}>{keepUnits(p.name)}</h3>
-      {p.description && <p className={styles.desc}>{p.description}</p>}
 
       {p.variants && p.variants.length > 0 && (
         <div className={styles.variants} role="group" aria-label="Chọn quy cách sản phẩm">
@@ -140,6 +113,8 @@ function QuickViewContent({
       {sellsWholesale && (
         <div className={styles.buyBox}>
           <PriceTag
+            subdued={retailPrice !== null}
+            caption="Giá sỉ tham khảo"
             price={displayedPrice}
             unit={unitName[displayedUnit] ?? displayedUnit}
             updatedAt={p.priceUpdatedAt}
@@ -156,7 +131,11 @@ function QuickViewContent({
       )}
 
       <div className={styles.footerLinks}>
-        <Link className={styles.detailLink} to={`/hoa/${p.slug}`} onClick={onNavigate}>
+        <Link
+          className={styles.detailLink}
+          to={`/hoa/${p.slug}${activeVariant ? '?quy-cach=' + activeVariant.id : ''}`}
+          onClick={onNavigate}
+        >
           Xem chi tiết sản phẩm →
         </Link>
         {p.batches[0] && (

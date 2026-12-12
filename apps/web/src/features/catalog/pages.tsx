@@ -1,7 +1,7 @@
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { Fragment, useState, type KeyboardEvent } from 'react';
+import { Fragment, useState, useRef, useEffect, type KeyboardEvent } from 'react';
 import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
@@ -19,7 +19,13 @@ import {
   VisitBadge,
 } from '../../components/ui';
 import { money, unitName, decimal } from '../../lib/format';
-import { getCategories, getProducts, productQuery, type ProductDetail } from './api';
+import {
+  getCategories,
+  getProducts,
+  initialVariant,
+  productQuery,
+  type ProductDetail,
+} from './api';
 import { useSession } from '../auth/api';
 import { formatProductSeason } from './season';
 import { vnToday } from '../traceability/lot-phase';
@@ -34,6 +40,14 @@ export function CatalogPage() {
     queryKey: ['products', params.toString()],
     queryFn: ({ signal }) => getProducts(params, signal),
   });
+  const results = useRef<HTMLParagraphElement>(null);
+  const requestedPage = useRef<number | null>(null);
+  useEffect(() => {
+    if (requestedPage.current !== page || !query.isSuccess) return;
+    requestedPage.current = null;
+    results.current?.focus({ preventScroll: true });
+    results.current?.scrollIntoView({ block: 'start' });
+  }, [page, query.isSuccess]);
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const stills =
     categories.data?.flatMap((category) => {
@@ -70,65 +84,89 @@ export function CatalogPage() {
         <PageIntro title="Những sắc hoa Tây Tựu">
           Sắc {seasonLabel(season).toLocaleLowerCase('vi')} · Xem hoa đang mùa và nhật ký từng lứa.
         </PageIntro>
+        <div className={styles.channelNav} role="group" aria-label="Chọn nhanh kênh mua">
+          {Object.entries({
+            '': 'Tất cả',
+            retail: 'Mua lẻ',
+            wholesale: 'Mua sỉ',
+            sample: 'Hộp mẫu',
+          }).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={(params.get('kenh') ?? '') === value}
+              onClick={() => update('kenh', value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <span className={styles.bannerNote}>Ảnh minh họa AI</span>
       </div>
-      <CatalogFilters />
-      {query.isPending ? (
-        <Loading label="Đang tìm hoa…" />
-      ) : query.isError ? (
-        <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : (
-        <>
-          <p className={styles.count} role="status">
-            {query.data.total.toLocaleString('vi-VN')} sản phẩm hoa · Trang {page}
-          </p>
-          {query.data.items.length ? (
-            <div className={styles.grid}>
-              {query.data.items.map((p, index) => {
-                const strip =
-                  !filtered && (index + 1) % 12 === 0
-                    ? stills[((page - 1) * 2 + Math.floor(index / 12)) % stills.length]
-                    : undefined;
-                return (
-                  <Fragment key={p.id}>
-                    <ProductCard
-                      product={p}
-                      seasonMonths={p.seasonMonths}
-                      priority={index === 0}
-                      onQuickView={setQuickViewSlug}
-                    />
-                    {strip && (
-                      <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
-                        <BrandImage
-                          name={strip.still}
-                          alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')} (Ảnh minh họa AI)`}
-                          sizes="(max-width: 767px) 100vw, 1392px"
-                        />
-                        <span>
-                          {strip.name}
-                          <small>Ảnh minh họa AI</small>
-                        </span>
-                      </Link>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </div>
-          ) : (
-            <Empty title="Chưa tìm thấy hoa phù hợp">
-              Thử tên hoa khác hoặc chọn <button onClick={() => setParams({})}>Xóa bộ lọc</button>{' '}
-              để xem tất cả.
-            </Empty>
-          )}
-          <Pagination
-            total={query.data.total}
-            size={24}
-            page={page}
-            onPage={(p) => update('trang', String(p))}
-          />
-          <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
-        </>
-      )}
+      <CatalogFilters>
+        {query.isPending ? (
+          <Loading label="Đang tìm hoa…" />
+        ) : query.isError ? (
+          <ErrorState error={query.error} retry={() => void query.refetch()} />
+        ) : (
+          <>
+            <p ref={results} tabIndex={-1} className={styles.count} role="status">
+              {query.data.total.toLocaleString('vi-VN')} sản phẩm hoa · Trang {page}
+            </p>
+            {query.data.items.length ? (
+              <div className={styles.grid}>
+                {query.data.items.map((p, index) => {
+                  const strip =
+                    !filtered && (index + 1) % 12 === 0
+                      ? stills[((page - 1) * 2 + Math.floor(index / 12)) % stills.length]
+                      : undefined;
+                  return (
+                    <Fragment key={p.id}>
+                      <ProductCard
+                        product={p}
+                        channel={params.get('kenh') ?? ''}
+                        seasonMonths={p.seasonMonths}
+                        priority={index === 0}
+                        onQuickView={setQuickViewSlug}
+                      />
+                      {strip && (
+                        <Link className={styles.still} to={`/hoa?phan-loai=${strip.slug}`}>
+                          <BrandImage
+                            name={strip.still}
+                            alt={`Tĩnh vật ${strip.name.toLocaleLowerCase('vi')} (Ảnh minh họa AI)`}
+                            sizes="(max-width: 767px) 100vw, 1392px"
+                          />
+                          <span>
+                            {strip.name}
+                            <small>Ảnh minh họa AI</small>
+                          </span>
+                        </Link>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </div>
+            ) : (
+              <Empty title="Chưa tìm thấy hoa phù hợp">
+                <span>Thử tên hoa khác hoặc xem lại tất cả các loại hoa.</span>
+                <button type="button" className={styles.reset} onClick={() => setParams({})}>
+                  Xóa bộ lọc
+                </button>
+              </Empty>
+            )}
+            <Pagination
+              total={query.data.total}
+              size={24}
+              page={page}
+              onPage={(p) => {
+                requestedPage.current = p;
+                update('trang', String(p));
+              }}
+            />
+            <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
+          </>
+        )}
+      </CatalogFilters>
     </>
   );
 }
@@ -143,15 +181,18 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const heroStyle = useHeroTransition(`/hoa/${p.slug}`, 'product-hero');
   const headingRef = useArrivalFocus<HTMLHeadingElement>();
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    () => (p.variants?.find((v) => retailPriceOf(p, v) !== null) ?? p.variants?.[0])?.id ?? null,
-  );
+
   const [params, setParams] = useSearchParams();
   const role = useSession().data?.user?.role;
   const canQuote = !role || role === 'buyer';
   const requested = params.get('lo');
   const batchCode = p.batches.find((b) => b.code === requested)?.code ?? p.batches[0]?.code;
-  const activeVariant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
+  const activeVariant = initialVariant(p, params.get('quy-cach'));
+  function setSelectedVariantId(id: string) {
+    const next = new URLSearchParams(params);
+    next.set('quy-cach', id);
+    setParams(next, { replace: true, preventScrollReset: true });
+  }
   const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
   const displayedUnit = activeVariant?.unit ?? p.unit;
   const retailPrice = activeVariant ? retailPriceOf(p, activeVariant) : null;
@@ -177,6 +218,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
     event.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus();
   }
   const quoteParams = new URLSearchParams({
+    ...(activeVariant && { 'quy-cach': activeVariant.id }),
     'san-pham': p.id,
     'mat-hang': p.slug,
     'nha-vuon': p.artisan.slug,
@@ -236,7 +278,6 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               <span className={styles.channelTag}>Có hộp mẫu thử</span>
             </div>
           )}
-          <p>{p.description}</p>
           {p.variants && p.variants.length > 0 && (
             <div>
               <h2>Phân loại &amp; quy cách</h2>
@@ -250,6 +291,11 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                     onClick={() => setSelectedVariantId(variant.id)}
                   >
                     <strong>{variant.label}</strong>
+                    {retailPriceOf(p, variant) !== null && (
+                      <span>
+                        {money(retailPriceOf(p, variant)!)} / {unitName[variant.unit]}
+                      </span>
+                    )}
                     <small>
                       {variant.stockQty > 0
                         ? `Còn ${variant.stockQty.toLocaleString('vi-VN')} ${unitName[variant.unit] ?? variant.unit}`
@@ -260,32 +306,20 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               </div>
             </div>
           )}
-          <dl>
-            <dt>Quy cách</dt>
-            <dd>
-              {(activeVariant?.bundleSize ?? p.bundleSize)
-                ? `${activeVariant?.bundleSize ?? p.bundleSize} cành / bó. `
-                : ''}
-              {p.specNote || 'Liên hệ nhà vườn khi yêu cầu báo giá.'}
-            </dd>
-            <dt>Mùa hoa</dt>
-            <dd>
-              {p.seasonMonths.length
-                ? formatProductSeason(p.seasonMonths, Number(vnToday().slice(5, 7)))
-                : 'Liên hệ nhà vườn'}
-            </dd>
-          </dl>
           {sellsRetail && activeVariant && (
             <section className={styles.buyPanel} aria-labelledby="buy-retail">
-              <h2 id="buy-retail">Mua lẻ</h2>
+              <h2 id="buy-retail" className={styles.headPrice}>
+                Mua lẻ{' '}
+                {retailPrice !== null && (
+                  <strong aria-live="polite">
+                    {money(retailPrice)} / {unitName[activeVariant.unit] ?? activeVariant.unit}
+                  </strong>
+                )}
+              </h2>
               {retailPrice === null ? (
                 <p>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
               ) : (
                 <>
-                  <p className={styles.retailPrice}>
-                    <strong>{money(retailPrice)}</strong> /{' '}
-                    {unitName[activeVariant.unit] ?? activeVariant.unit}
-                  </p>
                   <AddToCart variant={activeVariant} />
                 </>
               )}
@@ -295,6 +329,8 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             <section className={styles.buyPanel} aria-labelledby="buy-wholesale">
               <h2 id="buy-wholesale">Mua sỉ</h2>
               <PriceTag
+                subdued={retailPrice !== null}
+                caption="Giá sỉ tham khảo"
                 price={displayedPrice}
                 unit={unitName[displayedUnit] ?? displayedUnit}
                 updatedAt={p.priceUpdatedAt}
@@ -337,6 +373,22 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               )}
             </section>
           )}
+          <dl>
+            <dt>Quy cách</dt>
+            <dd>
+              {(activeVariant?.bundleSize ?? p.bundleSize)
+                ? `${activeVariant?.bundleSize ?? p.bundleSize} cành / bó. `
+                : ''}
+              {p.specNote || 'Liên hệ nhà vườn khi yêu cầu báo giá.'}
+            </dd>
+            <dt>Mùa hoa</dt>
+            <dd>
+              {p.seasonMonths.length
+                ? formatProductSeason(p.seasonMonths, Number(vnToday().slice(5, 7)))
+                : 'Liên hệ nhà vườn'}
+            </dd>
+          </dl>
+          <p>{p.description}</p>
           <PaperTexture variant="giay-do" className={styles.fromFarmCard}>
             <div className={styles.fromFarmTop}>
               <span>Từ vườn Tây Tựu</span>

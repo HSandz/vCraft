@@ -16,6 +16,8 @@ Người giao mở `/giao-hang` để xem danh sách điểm theo trạng thái,
 
 ## Frontend
 
+Trong [chuyến giao](../../apps/web/src/features/logistics/pages.tsx), xem điểm, giờ, địa chỉ và liên hệ trước bản đồ toàn tuyến. Khi chờ lấy hàng, ưu tiên chỉ đường tới vườn nếu có địa chỉ hoặc tọa độ. Khi đang giao, ưu tiên nơi nhận. Mở bản đồ hoặc gọi điện không xác nhận nhận hàng. Bấm **Xem bản đồ chuyến giao** để kiểm tra các điểm có tọa độ.
+
 [Màn hình chuyến giao](../../apps/web/src/features/logistics/pages.tsx) giữ dạng thẻ theo bảng kê cho nhà vườn và BQL. Người giao nhận một run sheet xếp theo trạng thái, khung giờ và mã đơn; [run-sheet.module.css](../../apps/web/src/features/logistics/run-sheet.module.css) đặt các điểm, hành động gọi/bản đồ, tiến độ và biểu mẫu theo chiều dọc trên điện thoại. Biểu mẫu giữ mã nhận như chuỗi để giữ số 0 đầu. Sau khi bàn giao, thẻ vẫn nêu người nhận và thời gian.
 
 ## Backend

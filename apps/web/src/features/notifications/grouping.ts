@@ -39,3 +39,52 @@ export function groupNotificationsByDay<T extends { createdAt: string }>(
   }
   return groups;
 }
+
+// Chỉ lọc loại sự kiện, không suy diễn trạng thái hiện tại của đơn từ nội dung tin.
+const reviewTypes = new Set([
+  'request.received',
+  'request.coordination',
+  'bid.submitted',
+  'bid.revision_requested',
+  'plan.sent',
+  'allocation.inspection',
+  'reallocation.needs_buyer',
+  'reallocation.receiver',
+  'reallocation.source',
+  'payment.review',
+  'payment.retail_refund_pending',
+  'payment.tour_refund_pending',
+  'dispute.mediation',
+  'dispute.opened',
+  'retail_dispute.opened',
+  'retail_dispute.contested',
+  'complaint.created',
+]);
+
+export function reviewGroups<
+  T extends {
+    id: string;
+    createdAt: string;
+    type?: string;
+    link: string | null;
+    title: string;
+    read: boolean;
+  },
+>(items: readonly T[]) {
+  const groups = new Map<string, DayGroup<T>>();
+  for (const item of items) {
+    if (item.read || !reviewTypes.has(item.type ?? '')) continue;
+    const link = item.link?.split(/[?#]/)[0];
+    const key = link && /\/[\da-f-]{32,36}$/i.test(link) ? link : item.id;
+    const group = groups.get(key);
+    if (group) group.items.push(item);
+    else groups.set(key, { key, label: item.title, items: [item] });
+  }
+  return Array.from(groups.values()).map((group) => ({
+    ...group,
+    label:
+      group.items.length > 1
+        ? `${group.label} · ${group.items.length} thông báo cùng hồ sơ`
+        : formatNotificationDayLabel(vnCalendarDay(group.items[0]!.createdAt)),
+  }));
+}

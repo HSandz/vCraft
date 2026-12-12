@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { Chip, Segmented, Sheet } from '../../components/design';
 import { vnToday } from '../traceability/lot-phase';
 import { Link, useSearchParams } from 'react-router';
@@ -21,13 +22,16 @@ export function ProductCard({
   headingLevel = 2,
   priority = false,
   onQuickView,
+  channel,
 }: {
   product: Product;
   seasonMonths?: number[];
   headingLevel?: 2 | 3;
   priority?: boolean;
+  channel?: string;
   onQuickView?: (slug: string) => void;
 }) {
+  const offer = channel === 'wholesale' ? null : product.retailOffer;
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const outOfSeason = Boolean(
     seasonMonths?.length && !seasonMonths.includes(Number(vnToday().slice(5, 7))),
@@ -61,14 +65,24 @@ export function ProductCard({
       <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
         {product.artisan.name}
       </Link>
-      <p className={styles.cardPrice}>
-        {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
-      </p>
-      {(Boolean(product.artisan.reviewCount) ||
-        product.hasBatch ||
-        product.isSampleBox ||
-        product.retailEnabled ||
-        (product.variantCount ?? 0) > 0) && (
+      <div className={styles.offer}>
+        {offer ? (
+          <p className={styles.cardPrice}>
+            <span>{product.isSampleBox ? 'Hộp mẫu' : 'Bán lẻ'}</span>
+            <strong>
+              {money(offer.price)} / {unitName[offer.unit] ?? offer.unit}
+            </strong>
+          </p>
+        ) : product.wholesaleEnabled !== false ? (
+          <p className={styles.cardPrice}>
+            <span>Giá sỉ tham khảo</span>
+            <strong>
+              {money(product.referencePrice)} / {unitName[product.unit] ?? product.unit}
+            </strong>
+          </p>
+        ) : (
+          <span>Tạm hết hàng</span>
+        )}
         <div className={styles.cardMeta}>
           {Boolean(product.artisan.reviewCount) && (
             <span>
@@ -76,14 +90,10 @@ export function ProductCard({
               )
             </span>
           )}
-          {product.hasBatch && <span className={styles.channelTag}>Có nhật ký lô</span>}
-          {product.isSampleBox && <span className={styles.channelTag}>Hộp mẫu</span>}
-          {product.retailEnabled && product.retailPrice && (
-            <span className={styles.channelTag}>Bán lẻ {money(product.retailPrice)}</span>
-          )}
-          {(product.variantCount ?? 0) > 1 && <span>{product.variantCount} phân loại</span>}
+          {product.hasBatch && <span>Có nhật ký lô</span>}
+          {offer && product.wholesaleEnabled && !channel && <span>Có bán sỉ</span>}
         </div>
-      )}
+      </div>
       {outOfSeason && <p className={styles.outOfSeason}>Ngoài mùa</p>}
       {onQuickView && (
         <button
@@ -91,6 +101,7 @@ export function ProductCard({
           className={styles.quickViewBtn}
           onClick={() => onQuickView(product.slug)}
         >
+          <Icon name="eye" />
           Xem nhanh
         </button>
       )}
@@ -182,9 +193,34 @@ const sortLabels: Record<string, string> = {
   price_desc: 'Giá giảm dần',
 };
 
-export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
+function FlowerThumbnail({ slug }: { slug: string }) {
+  const still = `${slug}-still`;
+  return (
+    <span className={styles.swatch}>
+      {hasBrandImage(still) ? (
+        <BrandImage name={still} sizes="40px" alt="" />
+      ) : (
+        <Icon name="flower" />
+      )}
+    </span>
+  );
+}
+
+export function CatalogFilters({
+  artisan = false,
+  children,
+}: {
+  artisan?: boolean;
+  children: React.ReactNode;
+}) {
   const { params, update, setParams } = useFilters();
   const [sheet, setSheet] = useState(false);
+  const market = useRef<HTMLDivElement>(null);
+  function chooseCategory(slug: string) {
+    update('phan-loai', slug);
+    const list = market.current;
+    if (list && list.getBoundingClientRect().top < 0) list.scrollIntoView({ block: 'start' });
+  }
   const query = params.get('tim') ?? '';
   const category = params.get('phan-loai') ?? params.get('loai') ?? '';
   const grower = params.get('nha-vuon') ?? '';
@@ -244,7 +280,7 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
           : null,
       ].filter((item): item is { key: string; label: string } => item !== null);
   return (
-    <>
+    <div ref={market} className={styles.market}>
       <div className={artisan ? `${styles.filters} ${styles.filtersNoSheet}` : styles.filters}>
         <FilterSearch label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'} value={query} submit={search} />
         {!artisan && (
@@ -259,16 +295,34 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
             Lọc{count > 0 && ` (${count})`}
           </Button>
         )}
+        {!artisan && (
+          <select
+            aria-label="Thứ tự hiển thị"
+            className={styles.quickSort}
+            value={sort}
+            onChange={(e) => update('sap-xep', e.target.value)}
+          >
+            {Object.entries(sortLabels).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        )}
         <div className={styles.categoryChips} role="group" aria-label="Loại hoa">
-          <Chip selected={!category} onClick={() => update('phan-loai', '')}>
+          <Chip selected={!category} onClick={() => chooseCategory('')}>
+            <span className={styles.swatch}>
+              <Icon name="layoutGrid" />
+            </span>
             Tất cả loại hoa
           </Chip>
           {categories.data?.map((item) => (
             <Chip
               key={item.slug}
               selected={category === item.slug}
-              onClick={() => update('phan-loai', item.slug)}
+              onClick={() => chooseCategory(item.slug)}
             >
+              <FlowerThumbnail slug={item.slug} />
               {item.name}
             </Chip>
           ))}
@@ -356,30 +410,33 @@ export function CatalogFilters({ artisan = false }: { artisan?: boolean }) {
           <ErrorState error={gardens.error} retry={() => void gardens.refetch()} />
         )}
       </div>
-      {activeFilters.length > 0 && (
-        <div className={styles.activeFilters} aria-label="Bộ lọc đang áp dụng">
-          {activeFilters.map((item) => (
+      <div className={styles.results}>
+        {activeFilters.length > 0 && (
+          <div className={styles.activeFilters} aria-label="Bộ lọc đang áp dụng">
+            {activeFilters.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={styles.activeChip}
+                onClick={() => update(item.key, '')}
+                aria-label={`Bỏ ${item.label}`}
+              >
+                <span>{item.label}</span>
+                <span aria-hidden="true">×</span>
+              </button>
+            ))}
             <button
-              key={item.key}
               type="button"
-              className={styles.activeChip}
-              onClick={() => update(item.key, '')}
-              aria-label={`Bỏ ${item.label}`}
+              className={styles.clearFilters}
+              onClick={() => setParams({}, { preventScrollReset: true })}
             >
-              <span>{item.label}</span>
-              <span aria-hidden="true">×</span>
+              Xóa bộ lọc
             </button>
-          ))}
-          <button
-            type="button"
-            className={styles.clearFilters}
-            onClick={() => setParams({}, { preventScrollReset: true })}
-          >
-            Xóa bộ lọc
-          </button>
-        </div>
-      )}
-    </>
+          </div>
+        )}
+        {children}
+      </div>
+    </div>
   );
 }
 export function Updated({ value }: { value: string }) {

@@ -133,7 +133,8 @@
   flex: none;
 }
 
-.actions .callAction {
+.actions .directions {
+  order: -1;
   background: var(--night);
   border-color: var(--night);
   color: var(--paper);

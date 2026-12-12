@@ -99,27 +99,30 @@ function AdminDashboard() {
               !error && <p className={styles.allDone}>Mọi việc đã xong.</p>
             ) : (
               <ul className={styles.rowList}>
-                {items.map((item) => (
-                  <ListRow
-                    key={item.key}
-                    accent={item.accent}
-                    to={item.to}
-                    title={item.title}
-                    meta={item.meta}
-                    statuses={
-                      item.status === 'late' ? undefined : (
-                        <StatusPill status={item.status} label={item.statusLabel} />
-                      )
-                    }
-                    right={
-                      <span>
-                        <strong>{item.rightTop}</strong>
-                        <br />
-                        {item.rightBottom}
-                      </span>
-                    }
-                  />
-                ))}
+                {items
+                  .slice()
+                  .sort((a, b) => Number(b.accent === 'late') - Number(a.accent === 'late'))
+                  .map((item) => (
+                    <ListRow
+                      key={item.key}
+                      accent={item.accent}
+                      to={item.to}
+                      title={item.title}
+                      meta={item.meta}
+                      statuses={
+                        item.status === 'late' ? undefined : (
+                          <StatusPill status={item.status} label={item.statusLabel} />
+                        )
+                      }
+                      right={
+                        <span>
+                          <strong>{item.rightTop}</strong>
+                          <br />
+                          {item.rightBottom}
+                        </span>
+                      }
+                    />
+                  ))}
               </ul>
             )}
           </>
@@ -167,69 +170,78 @@ export function ArtisanOverview() {
           badge={farm ? <VisitBadge visit={farm.visitStatus} /> : undefined}
         />
 
-        {farm && (
-          <section className={`${styles.panel} ${styles.farmCard}`} aria-label="Vườn của tôi">
-            <div className={styles.farmCardThumb}>
-              {farm.coverPhoto ? (
-                <img
-                  src={farm.coverPhoto.medium || farm.coverPhoto.thumb}
-                  alt={farm.name}
-                  loading="lazy"
-                />
-              ) : (
-                <>
-                  <BrandImage name="village-greenhouse" alt="" sizes="14rem" />
-                  <small>Ảnh minh họa AI</small>
-                </>
-              )}
-            </div>
-            <div className={styles.farmCardBody}>
-              <div className={styles.farmCardHead}>
-                <h2>{farm.name}</h2>
-                <VisitBadge visit={farm.visitStatus} />
-              </div>
-              <p className={styles.farmCardMeta}>
-                Lượt đặt tham quan hôm nay: <strong>{work?.todayToursCount ?? 0}</strong> lượt
-                {farm.publicReady ? ' · Đã hiển thị công khai' : ' · Chưa đủ mục công khai'}
-              </p>
-              <div className={styles.farmCardActions}>
-                <Link to="/quan-ly/ho-so" className={styles.secondaryAction}>
-                  Cập nhật hồ sơ vườn
-                </Link>
-                <Link to="/quan-ly/tham-quan" className={styles.secondaryAction}>
-                  Lịch đón khách
-                </Link>
-                {farm.publicReady && (
-                  <Link to={`/nha-vuon/${farm.slug}`} className={styles.secondaryAction}>
-                    Xem trang công khai
-                  </Link>
-                )}
-                {farm.canToggleVisit && farm.visitSettings?.enabled && (
-                  <Button
-                    type="button"
-                    tone="quiet"
-                    disabled={toggleVisit.isPending}
-                    onClick={() => toggleVisit.mutate()}
-                  >
-                    {toggleVisit.isPending
-                      ? 'Đang cập nhật…'
-                      : farm.visitSettings.paused
-                        ? 'Mở lại đón khách'
-                        : 'Tạm ngưng đón khách'}
-                  </Button>
-                )}
-              </div>
-              {toggleVisit.isError && (
-                <p role="alert" className={styles.inlineError}>
-                  Không đổi được trạng thái đón khách. Vui lòng thử lại trong phần Hồ sơ.
-                </p>
-              )}
-            </div>
-          </section>
+        {user?.role === 'artisan_staff' && (
+          <nav className={styles.jumps} aria-label="Thao tác trong ngày">
+            <Link to="/quan-ly/tham-quan">Soát vé tại vườn</Link>
+            <Link to="/quan-ly/lo">Ghi nhật ký lô</Link>
+            <Link to="/quan-ly/don-ban-le">Chuẩn bị đơn lẻ</Link>
+          </nav>
         )}
-
-        <ArtisanTodo />
-
+        <div className={styles.farmOverview}>
+          <ArtisanTodo />
+          {farm && (
+            <section className={`${styles.panel} ${styles.farmCard}`} aria-label="Vườn của tôi">
+              <div className={styles.farmCardThumb}>
+                {farm.coverPhoto ? (
+                  <img
+                    src={farm.coverPhoto.medium || farm.coverPhoto.thumb}
+                    alt={farm.name}
+                    loading="lazy"
+                  />
+                ) : (
+                  <>
+                    <BrandImage name="village-greenhouse" alt="" sizes="14rem" />
+                    <small>Ảnh minh họa AI</small>
+                  </>
+                )}
+              </div>
+              <div className={styles.farmCardBody}>
+                <div className={styles.farmCardHead}>
+                  <h2>{farm.name}</h2>
+                  <VisitBadge visit={farm.visitStatus} />
+                </div>
+                <p className={styles.farmCardMeta}>
+                  Lượt đặt tham quan hôm nay: <strong>{work?.todayToursCount ?? 0}</strong> lượt
+                  {farm.publicReady ? ' · Đã hiển thị công khai' : ' · Chưa đủ mục công khai'}
+                </p>
+                <div className={styles.farmCardActions}>
+                  {user?.role === 'artisan' && (
+                    <Link to="/quan-ly/ho-so" className={styles.secondaryAction}>
+                      Cập nhật hồ sơ vườn
+                    </Link>
+                  )}
+                  <Link to="/quan-ly/tham-quan" className={styles.secondaryAction}>
+                    Lịch đón khách
+                  </Link>
+                  {farm.publicReady && (
+                    <Link to={`/nha-vuon/${farm.slug}`} className={styles.secondaryAction}>
+                      Xem trang công khai
+                    </Link>
+                  )}
+                  {farm.canToggleVisit && farm.visitSettings?.enabled && (
+                    <Button
+                      type="button"
+                      tone="quiet"
+                      disabled={toggleVisit.isPending}
+                      onClick={() => toggleVisit.mutate()}
+                    >
+                      {toggleVisit.isPending
+                        ? 'Đang cập nhật…'
+                        : farm.visitSettings.paused
+                          ? 'Mở lại đón khách'
+                          : 'Tạm ngưng đón khách'}
+                    </Button>
+                  )}
+                </div>
+                {toggleVisit.isError && (
+                  <p role="alert" className={styles.inlineError}>
+                    Không đổi được trạng thái đón khách. Vui lòng thử lại trong phần Hồ sơ.
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+        </div>
         {work?.activeBatches && work.activeBatches.length > 0 && (
           <section className={styles.panel} aria-labelledby="active-batches-heading">
             <div className={styles.panelHead}>

@@ -10,6 +10,10 @@ Máy khách gọi `POST /api/auth/login`, nhận cookie HttpOnly rồi dùng coo
 
 ## Frontend
 
+Khi vùng nội dung rộng từ 665 px, [trang tài khoản](../../apps/web/src/features/auth/pages.tsx) đặt mục lục cố định khi cuộn bên cạnh các biểu mẫu. Thử mở Quyền riêng tư rồi chọn Hồ sơ để trở về đầu trang. Mục Hóa đơn chỉ dành cho khách mua. Xác thực hai bước chỉ hiện khi phiên có quyền tương ứng. Khi vùng nội dung hẹp hơn, kể cả khi phóng to trang, các liên kết nằm trước biểu mẫu. Nhảy đến một mục giữ nguyên dữ liệu đã nhập ở các mục khác.
+
+[Đăng nhập](../../apps/web/src/features/auth/pages.tsx) nhắc người dùng nếu đang quay lại yêu cầu báo giá, thanh toán hoặc đặt trải nghiệm. Các liên kết ở đầu đăng ký vườn và tài khoản đưa tới nhóm trường tương ứng. Mở `/tai-khoan#dia-chi` để xem sổ địa chỉ. [Biểu mẫu địa chỉ](../../apps/web/src/features/auth/account-profile.tsx) dùng chung với thanh toán và trả địa chỉ đã lưu cho trang gọi. Danh sách quản trị gom họ tên và email trong một ô để đọc dễ hơn.
+
 Người dùng mở `/dang-nhap`, `/dang-ky` (khách mua) hoặc `/dang-ky/nha-vuon`. Đăng ký khách mua tạo phiên ngay; đăng ký nhà vườn gửi hồ sơ và minh chứng sau xác nhận, sau đó mời đăng nhập để theo dõi. `/tai-khoan` cho chỉnh hồ sơ, quản lý phiên và đổi mật khẩu; đăng xuất cần xác nhận và hủy phiên máy chủ.
 
 [Trang xác thực](../../apps/web/src/features/auth/pages.tsx) tách [validation](../../apps/web/src/features/auth/validation.ts) và [API phiên](../../apps/web/src/features/auth/api.ts). Form giữ nội dung khi lỗi, báo 422 cạnh trường; chuẩn hóa email, số điện thoại +84/84, kiểm tra đầu số, độ dài và mật khẩu chữ/số. Đăng ký nhà vườn gửi multipart trường `files`, giới hạn 1–5 ảnh và có tiến trình XHR, giữ header `X-vCraft-Request`. Cookie HttpOnly do backend quản lý; frontend không lưu token.

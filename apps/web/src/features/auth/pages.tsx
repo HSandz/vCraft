@@ -109,6 +109,14 @@ function AuthForm({
   initialEmail?: string;
 }) {
   const [params] = useSearchParams();
+  const destination = params.get('tiep-tuc') ?? '';
+  const loginPrompt = destination.startsWith('/yeu-cau-bao-gia/tao')
+    ? 'Đăng nhập để tiếp tục soạn yêu cầu báo giá sỉ.'
+    : destination.startsWith('/thanh-toan')
+      ? 'Đăng nhập để chọn địa chỉ và thanh toán giỏ hoa.'
+      : destination.startsWith('/trai-nghiem/')
+        ? 'Đăng nhập để tiếp tục đặt lịch tham quan.'
+        : 'Đăng nhập để tiếp tục công việc của bạn.';
   const navigate = useNavigate();
   const client = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> =>
@@ -325,7 +333,7 @@ function AuthForm({
           ? 'Dành cho hộ trồng hoa tại Tây Tựu. Ban quản lý sẽ xem minh chứng thực tế trước khi duyệt gian hàng.'
           : mode === 'buyer'
             ? 'Kết nối trực tiếp với nhà vườn cho những đơn hoa sỉ và đơn lẻ tại vườn.'
-            : 'Đăng nhập để tiếp tục công việc của bạn.'}
+            : loginPrompt}
       </p>
       {mode === 'artisan' && (
         <div className={styles.artisanStepperBox}>
@@ -334,6 +342,11 @@ function AuthForm({
             current={artisanStep}
             label="Quy trình đăng ký và duyệt nhà vườn"
           />
+          <nav className={workspace.jumps} aria-label="Phần đăng ký">
+            <a href="#thong-tin">Tài khoản</a>
+            <a href="#vuon">Nhà vườn</a>
+            <a href="#minh-chung">Minh chứng</a>
+          </nav>
         </div>
       )}
       <form
@@ -352,7 +365,7 @@ function AuthForm({
         {mode === 'artisan' ? (
           <>
             <fieldset className={styles.fieldset}>
-              <legend>Tài khoản</legend>
+              <legend id="thong-tin">Tài khoản</legend>
               {field('email', 'Email', 'email', 'email')}
               {passwordFieldEl}
               {field('ownerName', 'Họ tên chủ hộ', 'text', 'name', undefined, 120)}
@@ -365,7 +378,7 @@ function AuthForm({
               )}
             </fieldset>
             <fieldset className={styles.fieldset}>
-              <legend>Nhà vườn</legend>
+              <legend id="vuon">Nhà vườn</legend>
               {field('name', 'Tên nhà vườn', 'text', 'organization', undefined, 80)}
               {field(
                 'address',
@@ -408,7 +421,7 @@ function AuthForm({
               {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000)}
             </fieldset>
             <fieldset className={styles.fieldset}>
-              <legend>Minh chứng</legend>
+              <legend id="minh-chung">Minh chứng</legend>
               <ImagePicker
                 files={files}
                 onChange={(nextFiles) => {
@@ -650,98 +663,149 @@ function AccountContent() {
       delete next[key];
       return next;
     });
+  const hasFactor =
+    data?.user?.status === 'active' &&
+    (data.user.role === 'artisan' || FINANCE_ROLES.some((role) => role === data.user?.role));
   return (
     <Workspace title="Tài khoản của bạn">
-      <section className={workspace.panel}>
-        <h2>Thông tin tài khoản</h2>
-        <dl className={styles.detailGrid}>
-          <div className={styles.detailItem}>
-            <dt>Email</dt>
-            <dd>{data?.user?.email}</dd>
+      <div className={styles.preferences}>
+        <div className={styles.settingsLayout}>
+          <nav className={styles.settingsIndex} aria-label="Cài đặt tài khoản">
+            <a href="#ho-so">
+              <Icon name="user" />
+              Hồ sơ
+            </a>
+            <a href="#dia-chi">
+              <Icon name="mapPin" />
+              Địa chỉ
+            </a>
+            {data?.user?.role === 'buyer' && (
+              <a href="#hoa-don">
+                <Icon name="receipt" />
+                Hóa đơn
+              </a>
+            )}
+            <a href="#phien">
+              <Icon name="clock" />
+              Phiên đăng nhập
+            </a>
+            {hasFactor && (
+              <a href="#xac-thuc-hai-buoc">
+                <Icon name="shieldCheck" />
+                Xác thực hai bước
+              </a>
+            )}
+            <a href="#tuy-chon">
+              <Icon name="bell" />
+              Thông báo
+            </a>
+            <a href="#rieng-tu">
+              <Icon name="shieldCheck" />
+              Quyền riêng tư
+            </a>
+            <a href="#mat-khau">
+              <Icon name="key" />
+              Mật khẩu
+            </a>
+          </nav>
+          <div>
+            <section className={workspace.panel}>
+              <h2 id="ho-so">Thông tin tài khoản</h2>
+              <dl className={styles.detailGrid}>
+                <div className={styles.detailItem}>
+                  <dt>Email</dt>
+                  <dd>{data?.user?.email}</dd>
+                </div>
+                <div className={styles.detailItem}>
+                  <dt>Vai trò</dt>
+                  <dd>{data?.user && roleLabel[data.user.role]}</dd>
+                </div>
+                {data?.user?.status && (
+                  <div className={styles.detailItem}>
+                    <dt>Trạng thái</dt>
+                    <dd>
+                      <StatusPill
+                        status={data.user.status}
+                        label={ACCOUNT_STATUS_LABEL[data.user.status] ?? data.user.status}
+                      />
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              {data?.user && <ProfileForm user={data.user} />}
+            </section>
+            {data?.user && <AddressBook user={data.user} />}
+            {data?.user?.role === 'buyer' && <BusinessDetails user={data.user} />}
+            {data?.user && <Devices user={data.user} />}
+            {hasFactor && <TwoFactor />}
+            {data?.user && <NotificationPrefsPanel user={data.user} />}
+            {data?.user && <PrivacyPanel />}
+            <section className={workspace.panel}>
+              <h2 id="mat-khau">Đổi mật khẩu</h2>
+              <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (mutation.isPending) return;
+                  const form = new FormData(e.currentTarget);
+                  const body = Object.fromEntries(form) as Record<string, string>;
+                  if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
+                    setError({ newPassword: ['Từ 8–128 ký tự, có chữ và số.'] });
+                    return;
+                  }
+                  setError({});
+                  mutation.mutate(body, { onSuccess: () => (e.target as HTMLFormElement).reset() });
+                }}
+              >
+                <Field
+                  name="currentPassword"
+                  label="Mật khẩu hiện tại"
+                  error={error.currentPassword}
+                >
+                  <PasswordField
+                    aria-invalid={Boolean(error.currentPassword?.length)}
+                    aria-describedby={
+                      error.currentPassword?.length ? 'currentPassword-error' : undefined
+                    }
+                    id="currentPassword"
+                    name="currentPassword"
+                    autoComplete="current-password"
+                    required
+                    maxLength={128}
+                    onChange={() => clearPasswordError('currentPassword')}
+                  />
+                </Field>
+                <Field
+                  name="newPassword"
+                  label="Mật khẩu mới"
+                  hint="Từ 8–128 ký tự, có chữ và số."
+                  error={error.newPassword}
+                >
+                  <PasswordField
+                    aria-invalid={Boolean(error.newPassword?.length)}
+                    aria-describedby={
+                      error.newPassword?.length
+                        ? 'newPassword-error newPassword-hint'
+                        : 'newPassword-hint'
+                    }
+                    id="newPassword"
+                    name="newPassword"
+                    autoComplete="new-password"
+                    required
+                    maxLength={128}
+                    onChange={() => clearPasswordError('newPassword')}
+                  />
+                </Field>
+                {mutation.isError && <Notice tone="error">{mutation.error.message}</Notice>}
+                {mutation.isSuccess && <Notice tone="success">Đã đổi mật khẩu.</Notice>}
+                <Button type="submit" busy={mutation.isPending}>
+                  {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
+                </Button>
+              </form>
+            </section>
           </div>
-          <div className={styles.detailItem}>
-            <dt>Vai trò</dt>
-            <dd>{data?.user && roleLabel[data.user.role]}</dd>
-          </div>
-          {data?.user?.status && (
-            <div className={styles.detailItem}>
-              <dt>Trạng thái</dt>
-              <dd>
-                <StatusPill
-                  status={data.user.status}
-                  label={ACCOUNT_STATUS_LABEL[data.user.status] ?? data.user.status}
-                />
-              </dd>
-            </div>
-          )}
-        </dl>
-        {data?.user && <ProfileForm user={data.user} />}
-      </section>
-      {data?.user && <AddressBook user={data.user} />}
-      {data?.user?.role === 'buyer' && <BusinessDetails user={data.user} />}
-      {data?.user && <Devices user={data.user} />}
-      {data?.user?.status === 'active' &&
-        (data.user.role === 'artisan' ||
-          FINANCE_ROLES.some((role) => role === data.user?.role)) && <TwoFactor />}
-      {data?.user && <NotificationPrefsPanel user={data.user} />}
-      {data?.user && <PrivacyPanel />}
-      <section className={workspace.panel}>
-        <h2>Đổi mật khẩu</h2>
-        <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (mutation.isPending) return;
-            const form = new FormData(e.currentTarget);
-            const body = Object.fromEntries(form) as Record<string, string>;
-            if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
-              setError({ newPassword: ['Từ 8–128 ký tự, có chữ và số.'] });
-              return;
-            }
-            setError({});
-            mutation.mutate(body, { onSuccess: () => (e.target as HTMLFormElement).reset() });
-          }}
-        >
-          <Field name="currentPassword" label="Mật khẩu hiện tại" error={error.currentPassword}>
-            <PasswordField
-              aria-invalid={Boolean(error.currentPassword?.length)}
-              aria-describedby={error.currentPassword?.length ? 'currentPassword-error' : undefined}
-              id="currentPassword"
-              name="currentPassword"
-              autoComplete="current-password"
-              required
-              maxLength={128}
-              onChange={() => clearPasswordError('currentPassword')}
-            />
-          </Field>
-          <Field
-            name="newPassword"
-            label="Mật khẩu mới"
-            hint="Từ 8–128 ký tự, có chữ và số."
-            error={error.newPassword}
-          >
-            <PasswordField
-              aria-invalid={Boolean(error.newPassword?.length)}
-              aria-describedby={
-                error.newPassword?.length
-                  ? 'newPassword-error newPassword-hint'
-                  : 'newPassword-hint'
-              }
-              id="newPassword"
-              name="newPassword"
-              autoComplete="new-password"
-              required
-              maxLength={128}
-              onChange={() => clearPasswordError('newPassword')}
-            />
-          </Field>
-          {mutation.isError && <Notice tone="error">{mutation.error.message}</Notice>}
-          {mutation.isSuccess && <Notice tone="success">Đã đổi mật khẩu.</Notice>}
-          <Button type="submit" busy={mutation.isPending}>
-            {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
-          </Button>
-        </form>
-      </section>
+        </div>
+      </div>
     </Workspace>
   );
 }

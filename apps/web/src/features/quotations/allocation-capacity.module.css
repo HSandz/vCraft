@@ -53,3 +53,9 @@
   border: 1px solid var(--line);
   background: var(--paper-warm);
 }
+
+.preview {
+  display: block;
+  color: var(--leaf);
+  font-size: var(--text-sm);
+}

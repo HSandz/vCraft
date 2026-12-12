@@ -300,7 +300,14 @@ function BuyerRequestHeader({ request }: { request: RequestDetail }) {
         ) : request.awaitingPlanId ? (
           jump('#phuong-an', 'Xem phương án chờ duyệt')
         ) : request.status === 'bidding' && live > 0 ? (
-          jump('#chao-gia', `So sánh ${live} chào giá`)
+          <>
+            {jump('#chao-gia', `So sánh ${live} chào giá`)}
+            {Boolean(request.lineItems?.length) && (
+              <a href="#chia-don" className={`${controls.button} ${controls.secondary}`}>
+                Chia đơn theo loại hoa
+              </a>
+            )}
+          </>
         ) : undefined
       }
       menu={

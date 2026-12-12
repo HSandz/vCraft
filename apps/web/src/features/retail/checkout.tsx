@@ -1,6 +1,8 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { AddressForm } from '../auth/account-profile';
+import { Drawer } from '../../components/drawer';
 import { Radio } from '../../components/controls';
 import { EmptyState } from '../../components/empty-state';
 import { Stepper } from '../../components/stepper';
@@ -48,6 +50,17 @@ function Checkout() {
   const addresses = useQuery({ queryKey: addressKey(user.id), queryFn: getAddresses });
   const cart = useCart();
   const client = useQueryClient();
+  const [slot, setSlot] = useState(deliverySlots[0]!);
+  const [chosen, setChosen] = useState<string>();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const editor = (location.state as { addressEditor?: string } | null)?.addressEditor;
+  const openEditor = (item: SavedAddress | 'new') =>
+    void navigate(location.pathname + location.search, {
+      state: { addressEditor: item === 'new' ? 'new' : item.id },
+      preventScrollReset: true,
+    });
+  const [method, setMethod] = useState<PaymentMethod>('vietqr');
   const write = useWrite(
     (values: FormData) =>
       post<CheckoutResult>('/api/cart/checkout', {
@@ -73,16 +86,14 @@ function Checkout() {
         action={<ActionLink to="/hoa?kenh=retail">Xem hoa đang bán lẻ</ActionLink>}
       />
     );
-  if (!addresses.data.length)
-    return (
-      <EmptyState
-        title="Chưa có địa chỉ giao"
-        icon="mapPin"
-        action={<ActionLink to="/tai-khoan">Thêm địa chỉ giao hàng</ActionLink>}
-      >
-        Thêm một địa chỉ trong tài khoản rồi quay lại đây để đặt mua.
-      </EmptyState>
-    );
+  const list = addresses.data;
+  const address = chosen
+    ? list.find((a) => a.id === chosen)
+    : (list.find((a) => a.isDefault) ?? list[0]);
+  const editing = editor === 'new' ? 'new' : list.find((a) => a.id === editor);
+  const close = () => {
+    if (editor) void navigate(-1);
+  };
   return (
     <>
       <Stepper
@@ -91,34 +102,76 @@ function Checkout() {
         label="Ba bước đặt hoa bán lẻ"
         className={styles.stepper}
       />
+      <Drawer
+        open={!!editing}
+        onClose={close}
+        title={editing === 'new' ? 'Thêm địa chỉ giao hàng' : 'Sửa địa chỉ giao hàng'}
+      >
+        {editing && (
+          <AddressForm
+            item={editing === 'new' ? undefined : editing}
+            deleting={false}
+            onCancel={close}
+            onSaved={(saved) => {
+              setChosen(saved.id);
+              close();
+              void client.invalidateQueries({ queryKey: addressKey(user.id) });
+            }}
+          />
+        )}
+      </Drawer>
       <form
         className={styles.layout}
         method="post"
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
         <div className={styles.steps}>
-          <Addresses list={addresses.data} />
+          <Addresses list={list} address={address} select={setChosen} edit={openEditor} />
           <fieldset className={styles.step}>
             <legend>Khung giờ giao</legend>
             <div className={styles.slots}>
-              {deliverySlots.map((slot, index) => (
-                <label key={slot} className={styles.slot}>
-                  <Radio name="timeSlot" value={slot} defaultChecked={index === 0} required />
-                  <span>{slot}</span>
+              {deliverySlots.map((time) => (
+                <label key={time} className={styles.slot}>
+                  <Radio
+                    name="timeSlot"
+                    value={time}
+                    checked={slot === time}
+                    onChange={() => setSlot(time)}
+                    required
+                  />
+                  <span>{time}</span>
                 </label>
               ))}
             </div>
           </fieldset>
-          <Methods cart={cart.data} />
+          <Methods cart={cart.data} method={method} setMethod={setMethod} />
         </div>
         <Summary cart={cart.data}>
+          <div className={styles.recap} aria-live="polite">
+            {address ? (
+              <>
+                <strong>{address.recipientName}</strong>
+                <span>{[address.address, address.ward, address.district].join(', ')}</span>
+              </>
+            ) : (
+              <span>Chọn địa chỉ giao hàng để đặt mua.</span>
+            )}
+            <strong>
+              {slot} · {paymentMethods[method].label}
+            </strong>
+            <span>{cart.data.groups[0]?.cutoffHint} Ngày giao cụ thể chờ nhà vườn xác nhận.</span>
+          </div>
           {!user.emailVerifiedAt && (
             <Notice tone="warning">
               <Link to="/xac-minh-email">Xác minh email</Link> để đặt mua.
             </Notice>
           )}
           <Feedback error={write.error} />
-          <Button type="submit" busy={write.isPending} disabled={!user.emailVerifiedAt || cartBusy}>
+          <Button
+            type="submit"
+            busy={write.isPending}
+            disabled={!user.emailVerifiedAt || cartBusy || !address || addresses.isFetching}
+          >
             Đặt mua · {vnd(cart.data.totalVnd)}
           </Button>
           <Link to="/gio-hang" className={styles.back}>
@@ -130,8 +183,17 @@ function Checkout() {
   );
 }
 
-function Addresses({ list }: { list: SavedAddress[] }) {
-  const preferred = (list.find((item) => item.isDefault) ?? list[0]!).id;
+function Addresses({
+  list,
+  address,
+  select,
+  edit,
+}: {
+  list: SavedAddress[];
+  address?: SavedAddress;
+  select: (id: string) => void;
+  edit: (item: SavedAddress | 'new') => void;
+}) {
   return (
     <fieldset className={styles.step}>
       <legend>Địa chỉ giao hàng</legend>
@@ -141,7 +203,8 @@ function Addresses({ list }: { list: SavedAddress[] }) {
             <Radio
               name="addressId"
               value={item.id}
-              defaultChecked={item.id === preferred}
+              checked={item.id === address?.id}
+              onChange={() => select(item.id)}
               required
             />
             <span>
@@ -156,15 +219,27 @@ function Addresses({ list }: { list: SavedAddress[] }) {
           </label>
         ))}
       </div>
-      <Link to="/tai-khoan" className={styles.back}>
-        Thêm hoặc sửa địa chỉ
-      </Link>
+      {address && (
+        <Button type="button" tone="quiet" onClick={() => edit(address)}>
+          Sửa địa chỉ
+        </Button>
+      )}
+      <Button type="button" tone="quiet" onClick={() => edit('new')}>
+        Thêm địa chỉ giao hàng
+      </Button>
     </fieldset>
   );
 }
 
-function Methods({ cart }: { cart: Cart }) {
-  const [method, setMethod] = useState<PaymentMethod>('vietqr');
+function Methods({
+  cart,
+  method,
+  setMethod,
+}: {
+  cart: Cart;
+  method: PaymentMethod;
+  setMethod: (key: PaymentMethod) => void;
+}) {
   const overLimit = BigInt(cart.totalVnd) > COD_LIMIT_VND;
   const refusing = cart.groups.filter((group) => !group.codEnabled);
   const codBlocked = overLimit

@@ -389,3 +389,18 @@
     print-color-adjust: exact;
   }
 }
+
+.reference {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  color: var(--ink);
+}
+.reference span {
+  font-weight: 600;
+}
+.reference small {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}

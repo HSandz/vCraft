@@ -14,6 +14,10 @@ Khi khách mở hội thoại từ yêu cầu báo giá, API kiểm tra khách s
 
 ## Frontend
 
+Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên đối tác hoặc loại hội thoại vào ô tìm bên trên danh sách. Thử gõ “vuon cuc” để tìm “Vườn cúc”, sau đó xóa từ khóa để hiện lại toàn bộ. Bộ lọc áp dụng cho các hội thoại đã tải từ `/api/inbox` bằng phép so khớp bỏ dấu, không tìm trong nội dung tin nhắn. Lọc danh sách không đóng cuộc trò chuyện đang mở hoặc làm mất bản nháp.
+
+[Hộp thư](../../apps/web/src/features/messaging/pages.tsx) chỉ mời chọn hội thoại khi có tin. Nếu chưa có, điều phối viên được hướng dẫn mở từ khiếu nại. Trong hội thoại, mở **Đính kèm ảnh** để chọn tệp. Khung nhập trên điện thoại được thu gọn để đọc được tin gần nhất trong khi soạn.
+
 [Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính và các vùng xếp dọc trên điện thoại. Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt. Ảnh đính kèm dùng ô chọn ảnh chung (`FilePicker`); sau khi gửi, form được `reset()` để xóa tệp đã chọn. Khi đính kèm thẻ, hộp thư chỉ đưa ra sản phẩm, lô hoặc chào giá thuộc nhà vườn và ngữ cảnh hiện tại. API chụp tiêu đề, liên kết cùng dữ liệu được phép xem.
 
 ### Đọc hội thoại trên điện thoại

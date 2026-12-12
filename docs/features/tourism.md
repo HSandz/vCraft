@@ -24,6 +24,10 @@
 
 ## Frontend
 
+Trên [trang trải nghiệm](../../apps/web/src/features/tourism/list-page.tsx), bộ lọc nằm ngay dưới tiêu đề, chồng lên chân ảnh ở màn hình rộng. Từ 1.301 px, chế độ danh sách xếp hai vé mỗi hàng để so sánh ảnh, giá mỗi người, chỗ còn lại và giờ tham quan. Thử đổi ngày rồi mở vé bằng Đặt giữ chỗ để kiểm tra đúng khung giờ. Chế độ lịch tuần vẫn dùng cùng dữ liệu.
+
+Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tourism/list-page.tsx) ưu tiên ngày và số chỗ. Mở **Lọc thêm** để chọn loại, thời lượng và giá. Trang chi tiết đưa ngày, giờ, số chỗ còn và giá của khung đang chọn lên gần tên trải nghiệm. Giá, ngày và số chỗ phải khớp cùng một khung. Danh sách vé và lịch tuần chuyển mã khung qua `khung`, kể cả khi cần đăng nhập. Nếu khung đó hết chỗ, trang báo chọn lại. Bấm **Chọn giờ** để đổi. [Vé có QR](../../apps/web/src/features/tourism/pages.tsx) đưa mã lên đầu trên điện thoại cùng thông tin vườn và lượt khách. Vé chờ thanh toán vẫn nêu hạn giữ chỗ. Hủy vé vẫn cần xác nhận.
+
 - `apps/web/src/features/tourism/list-page.tsx` ([list.module.css](../../apps/web/src/features/tourism/list.module.css)): trang công khai `/trai-nghiem` (đặt trong menu chính TK-12) với hero `BrandImage` (`page-experience`), bộ lọc theo loại trải nghiệm, ngày tham quan, thời lượng, mức giá/người và số chỗ tối thiểu, cùng chế độ chuyển đổi **Danh sách vé** (dùng thành phần `Ticket` với ảnh `aspect-ratio: 4/5` phủ kín khung, không truyền `ratio="3/2"` ghi đè chiều cao) và **Lịch tuần** nhóm 7 ngày tiếp theo có khung giờ mở.
 - `apps/web/src/features/tourism/pages.tsx`: `TourExperiencePage` (`/trai-nghiem/:id`, bổ sung mục **"Bạn sẽ làm gì"** kèm minh họa và cột đặt vé dính cạnh danh sách khung giờ), `TourBookingsPage` (`/ve-tham-quan`), `TourBookingDetailPage` (`/ve-tham-quan/:code`, hiện QR, thanh toán/mô phỏng thanh toán, hủy miễn phí, form đánh giá sau tham quan).
 - `apps/web/src/features/tourism/manage.tsx`: `FarmTourismPage` (form tạo trải nghiệm, mở suất mới, bảng vé, công cụ soát QR qua camera + nhập mã thủ công).

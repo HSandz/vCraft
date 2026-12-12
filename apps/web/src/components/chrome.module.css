@@ -660,3 +660,158 @@ header nav button {
   line-height: 18px;
   text-align: center;
 }
+
+@media (max-width: 359px) {
+  .headerInner {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .brand {
+    gap: 6px;
+  }
+  .brand > span {
+    font-size: 21px;
+  }
+  .menuButton {
+    justify-content: center;
+    min-width: 44px;
+  }
+  .menuButton span {
+    display: none;
+  }
+}
+
+@media (min-width: 1101px) {
+  .headerInner {
+    max-width: 1584px;
+  }
+  .nav {
+    font-weight: 600;
+    gap: clamp(16px, 1.95vw, 34px);
+  }
+  .nav a {
+    position: relative;
+    border: 0;
+  }
+  .nav a::after {
+    content: '';
+    position: absolute;
+    bottom: 1px;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: currentColor;
+    scale: 0 1;
+    transition: scale 0.2s;
+  }
+  .nav a:hover::after,
+  .nav a[aria-current='page']::after {
+    scale: 1;
+  }
+  .header.transparent {
+    box-shadow: 0 1px #ffffff30;
+  }
+  .session > a,
+  .accountButton {
+    border-radius: 32px;
+    border-color: var(--line);
+    padding-inline: 18px;
+  }
+  .session > a {
+    background: var(--night);
+    color: white;
+  }
+  .transparent .session > a {
+    background: #fff4dc;
+    color: var(--dusk);
+    border-color: transparent;
+  }
+  .session > a:hover {
+    background: var(--lamp);
+    color: var(--dusk);
+  }
+  .stampButton {
+    border-style: solid;
+  }
+  .iconTool {
+    border-radius: 50%;
+  }
+  .brand small {
+    font-size: 12px;
+    letter-spacing: 0.06em;
+  }
+}
+
+@media screen and (min-width: 1000px) {
+  :global(html):has(.workspaceHeader) {
+    --header-full: 74px;
+    --header-compact: 74px;
+  }
+  .workspaceHeader {
+    container: workspace-head / inline-size;
+  }
+  .workspaceHeader .headerInner {
+    max-width: none;
+    padding: 0 clamp(24px, 3vw, 60px) 0 0;
+    gap: 26px;
+  }
+  .workspaceHeader .brand {
+    width: clamp(238px, 18.5vw, 284px);
+    height: 100%;
+    padding-left: 26px;
+    background: var(--dusk);
+    color: var(--paper);
+  }
+  .workspaceHeader .brand svg {
+    color: var(--lamp);
+  }
+  .workspaceHeader .brand small {
+    display: none;
+  }
+  .workspaceHeader .brand > span {
+    font-size: 28px;
+  }
+  .workspaceHeader .workspaceName {
+    border: 0;
+    padding: 0;
+    color: var(--ink);
+    font-size: 16px;
+  }
+  .workspaceHeader .headerTools {
+    gap: 12px;
+  }
+  .workspaceHeader .accountButton {
+    background: #f6f3f8;
+    border: 1px solid #e8e2ec;
+  }
+}
+@container workspace-head (max-width:1190px) {
+  .workspaceHeader .workspaceName {
+    display: none;
+  }
+}
+
+@media screen and (min-width: 1000px) {
+  :global(html):has([data-workspace='compact']) .workspaceHeader .brand {
+    width: 80px;
+    padding: 0;
+    justify-content: center;
+  }
+  :global(html):has([data-workspace='compact']) .workspaceHeader .brand > span {
+    display: none;
+  }
+}
+
+@container workspace-head (max-width: 960px) {
+  .workspaceHeader .headerInner {
+    gap: 8px;
+    padding-right: 14px;
+  }
+  .workspaceHeader .headerTools {
+    gap: 6px;
+  }
+  .workspaceHeader .accountButton {
+    max-width: clamp(80px, 22cqw, 180px);
+    padding-inline: 10px;
+  }
+}
