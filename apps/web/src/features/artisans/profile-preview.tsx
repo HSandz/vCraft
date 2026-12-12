@@ -28,7 +28,7 @@ export function PublicProfilePreview({
   categories: Category[];
   draft?: ProfilePreviewDraft;
 }) {
-  const isApproved = profile.accountStatus === 'active';
+  const isApproved = profile.status === 'active';
   const name = draft?.name ?? profile.registration.name;
   const address = draft?.address ?? profile.registration.address;
   const categoryId = draft?.mainCategoryId ?? profile.registration.mainCategoryId ?? '';
@@ -49,7 +49,7 @@ export function PublicProfilePreview({
         {isApproved ? (
           <Seal size="sm" label="BQL xác nhận" />
         ) : (
-          <StatusPill status={profile.accountStatus} label="Chờ duyệt công khai" />
+          <StatusPill status={profile.status} label="Chờ duyệt công khai" />
         )}
       </div>
 

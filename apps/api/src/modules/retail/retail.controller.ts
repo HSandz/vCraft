@@ -15,7 +15,7 @@ import {
 import type { Request, Response } from 'express';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
-import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import { readCookie } from '../auth/auth.guard.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
@@ -67,38 +67,38 @@ export class RetailController {
     return cart;
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @Post('cart/checkout')
   checkout(@CurrentUser() user: AuthUser, @Body() dto: CheckoutDto, @Ip() ip: string) {
     return this.retail.checkout(user, dto, ip);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Get('retail-orders')
   list(@CurrentUser() user: AuthUser) {
     return this.retail.list(user, false);
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Get('my/retail-orders')
   farm(@CurrentUser() user: AuthUser) {
     return this.retail.list(user, true);
   }
 
-  @Roles('buyer', 'artisan', 'artisan_staff')
+  @Roles('member')
   @Get('retail-orders/:id')
   detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.retail.detail(user, id);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Get('retail-orders/:id/sample-rfq')
   sample(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.retail.sample(user, id);
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Idempotent(true)
   @Post('retail-orders/:id/prepare')
   @HttpCode(200)
@@ -110,7 +110,7 @@ export class RetailController {
     return this.retail.advance(user, id, dto.version, 'preparing');
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Idempotent(true)
   @Post('retail-orders/:id/dispatch')
   @HttpCode(200)
@@ -122,7 +122,7 @@ export class RetailController {
     return this.retail.advance(user, id, dto.version, 'in_transit');
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Idempotent(true)
   @Post('retail-orders/:id/deliver')
   @HttpCode(200)
@@ -134,7 +134,7 @@ export class RetailController {
     return this.retail.deliver(user, id, dto);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @Post('retail-orders/:id/confirm')
   @HttpCode(200)
@@ -146,19 +146,19 @@ export class RetailController {
     return this.retail.confirm(user, id, dto.version);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Get('my/buyer-dashboard')
   dashboard(@CurrentUser() user: AuthUser) {
     return this.retail.dashboard(user);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Get('my/retail-cod')
   cod(@CurrentUser() user: AuthUser) {
     return this.retail.codPreference(user);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Idempotent(true)
   @Post('my/retail-cod')
   @HttpCode(200)

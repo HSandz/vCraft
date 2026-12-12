@@ -157,6 +157,11 @@ export class DeliverDto {
 }
 
 export class OrderListQuery {
+  /** Góc nhìn: `buyer` (mặc định) là đơn mình mua; `farm` là phần việc của nhà vườn mình thuộc về. */
+  @IsOptional()
+  @IsIn(['buyer', 'farm'])
+  as?: 'buyer' | 'farm';
+
   @IsOptional()
   @IsIn([
     'accepted',

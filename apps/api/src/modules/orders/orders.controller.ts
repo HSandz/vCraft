@@ -14,7 +14,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { ReasonDto } from '../auth/auth.dto.js';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { OrdersService } from './orders.service.js';
 import { ComplaintsService } from './complaints.service.js';
@@ -37,7 +37,7 @@ import {
 } from './orders.dto.js';
 
 /** Khách mua chấp nhận, theo dõi đơn (OVR-02, ORD-01). */
-@Roles('buyer')
+@Roles('member')
 @Controller()
 export class BuyerOrdersController {
   constructor(
@@ -125,6 +125,7 @@ export class OrdersController {
     return this.orders.list(user, {
       status: query.status,
       late: query.late === '1',
+      as: query.as,
       page: query.page ?? 1,
       pageSize: query.pageSize,
     });
@@ -179,7 +180,7 @@ export class PlansController {
     return this.orders.sendPlan(user, id, dto.version);
   }
 
-  @Roles(...COORDINATOR_ROLES, 'buyer')
+  @Roles(...COORDINATOR_ROLES, 'member')
   @Get('quotation-requests/:id/plans')
   list(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.orders.listPlans(user, id);
@@ -187,7 +188,7 @@ export class PlansController {
 }
 
 /** Nhà vườn thực hiện phần việc của mình (QT-PB-10). */
-@Roles('artisan', 'artisan_staff')
+@FarmAccess()
 @Controller('allocations')
 export class ArtisanAllocationsController {
   constructor(private readonly orders: OrdersService) {}
@@ -230,7 +231,7 @@ export class ArtisanAllocationsController {
 }
 
 /** Tổng hợp "Việc cần làm" của nhà vườn đang đăng nhập cho trang tổng quan (chỉ đọc). */
-@Roles('artisan', 'artisan_staff')
+@FarmAccess()
 @Controller('my/work')
 export class ArtisanWorkController {
   constructor(private readonly orders: OrdersService) {}
@@ -321,7 +322,7 @@ export class AdminOrdersController {
 }
 
 /** Nhà vườn nhận và khách mua xác nhận hoặc từ chối đề nghị điều phối lại (QT-PB-18); quyền theo từng đề nghị ở service. */
-@Roles('artisan', 'artisan_staff', 'buyer')
+@Roles('member')
 @Controller('reallocations')
 export class ReallocationResponseController {
   constructor(private readonly reallocations: ReallocationsService) {}
@@ -349,7 +350,7 @@ export class ReallocationResponseController {
 }
 
 /** Đề nghị đang chờ nhà vườn đăng nhập xác nhận. */
-@Roles('artisan', 'artisan_staff')
+@FarmAccess()
 @Controller('my/reallocations')
 export class ArtisanReallocationsController {
   constructor(private readonly reallocations: ReallocationsService) {}

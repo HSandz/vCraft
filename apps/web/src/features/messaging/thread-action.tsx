@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '../../components/ui';
-import { useSession } from '../auth/api';
+import { canBuyFrom, useSession } from '../auth/api';
 import { inboxRoles, openThread, type ThreadContext } from './api';
 
 export function ThreadAction({
@@ -30,7 +30,8 @@ export function ThreadAction({
   if (
     user.status !== 'active' ||
     !inboxRoles.some((role) => role === user.role) ||
-    (context.contextType === 'farm_inquiry' && user.role !== 'buyer')
+    (context.contextType === 'farm_inquiry' &&
+      (user.role !== 'member' || !canBuyFrom(user, context.artisanId ?? context.contextId)))
   )
     return null;
   return (

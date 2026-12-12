@@ -146,7 +146,7 @@ export class PaymentsService {
       ...(lock ? { lock: { mode: 'pessimistic_write' } } : {}),
     });
     if (!write && hasRole(user.role, FINANCE_ROLES)) return;
-    if (user.id !== request.buyerId || user.status !== 'active') throw forbidden();
+    if (user.id !== request.buyerId) throw forbidden();
     if (
       write &&
       ((await this.settledIntent(manager, id)) || proof.expiresAt! <= this.clock.now())

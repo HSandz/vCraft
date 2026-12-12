@@ -304,6 +304,8 @@ export function buildNavBadges(
     adminLate?: Pick<QuerySlice<Page<LateOrderHead>>, 'isError' | 'data'>;
     adminComplaints?: Pick<QuerySlice<Page<OpenComplaintHead>>, 'isError' | 'data'>;
   },
+  /** Thành viên có nhà vườn đang hoạt động thêm huy hiệu Kênh nhà vườn. */
+  hasActiveFarm = false,
 ): Record<string, NavBadgeInfo> {
   const byRoute: Record<string, NavBadgeInfo> = {};
   const putBadge = (
@@ -319,7 +321,7 @@ export function buildNavBadges(
   const unread = sources.notif.isError ? 0 : (sources.notif.data?.unread ?? 0);
   putBadge('/thong-bao', sources.notif.isError, unread, 'accent', `${unread} thông báo chưa đọc`);
 
-  if (role === 'buyer') {
+  if (role === 'member') {
     const turnCount = sources.buyerTurn?.data?.total ?? 0;
     const lateCount = sources.buyerLate?.data?.total ?? 0;
     putBadge(
@@ -336,7 +338,8 @@ export function buildNavBadges(
       'danger',
       `${lateCount} đơn trễ hạn`,
     );
-  } else if (role === 'artisan' || role === 'artisan_staff') {
+  }
+  if (role === 'member' && hasActiveFarm) {
     const failed = Boolean(sources.artisanWork?.isError);
     const work = sources.artisanWork?.data;
     const bids = work?.awaitingBid.total ?? 0;
@@ -345,7 +348,8 @@ export function buildNavBadges(
     putBadge('/quan-ly/yeu-cau-nhan-duoc', failed, bids, 'accent', `${bids} mục cần xử lý`);
     putBadge('/quan-ly/phan-viec', failed, parts, 'accent', `${parts} mục cần xử lý`);
     putBadge('/quan-ly/lo', failed, drafts, 'accent', `${drafts} mục cần xử lý`);
-  } else if (role === 'admin' || role === 'super_admin') {
+  }
+  if (role === 'admin' || role === 'super_admin') {
     const pendingArtisans = sources.adminArtisans?.data?.total ?? 0;
     const coord = sources.adminCoord?.data?.total ?? 0;
     const late = sources.adminLate?.data?.total ?? 0;
@@ -595,7 +599,7 @@ export function buildAdminOverview(
 
 /**
  * Huy hiệu điều hướng dùng chung query cache theo vai trò và tài khoản (`userId`).
- * Chỉ kích hoạt đúng các endpoint phục vụ huy hiệu của vai trò hiện tại (ví dụ khách mua không gọi
+ * Chỉ kích hoạt đúng các endpoint phục vụ huy hiệu của vai trò hiện tại (ví dụ thành viên không gọi
  * `status=in_production` khi mở các trang không hiển thị thẻ tổng quan).
  */
 export function useWorkspaceNavBadges(user?: User | null): {
@@ -603,12 +607,11 @@ export function useWorkspaceNavBadges(user?: User | null): {
 } {
   const userId = user?.id;
   const role = user?.role;
-  const activeArtisan =
-    (role === 'artisan' || role === 'artisan_staff') && user?.status === 'active';
+  const activeArtisan = role === 'member' && user?.farm?.status === 'active';
 
   const notif = useNotifications(userId);
-  const buyerTurn = useQuery(buyerTurnQueryOptions(userId, role === 'buyer'));
-  const buyerLate = useQuery(buyerLateOrdersQueryOptions(userId, role === 'buyer'));
+  const buyerTurn = useQuery(buyerTurnQueryOptions(userId, role === 'member'));
+  const buyerLate = useQuery(buyerLateOrdersQueryOptions(userId, role === 'member'));
   const artisanWork = useQuery(artisanWorkQueryOptions(userId, activeArtisan));
   const adminArtisans = useQuery(
     adminPendingArtisansQueryOptions(userId, role === 'admin' || role === 'super_admin'),
@@ -624,16 +627,20 @@ export function useWorkspaceNavBadges(user?: User | null): {
   );
 
   return {
-    byRoute: buildNavBadges(role, {
-      notif,
-      buyerTurn,
-      buyerLate,
-      artisanWork,
-      adminArtisans,
-      adminCoord,
-      adminLate,
-      adminComplaints,
-    }),
+    byRoute: buildNavBadges(
+      role,
+      {
+        notif,
+        buyerTurn,
+        buyerLate,
+        artisanWork,
+        adminArtisans,
+        adminCoord,
+        adminLate,
+        adminComplaints,
+      },
+      activeArtisan,
+    ),
   };
 }
 
@@ -643,10 +650,10 @@ export function useBuyerWorkOverview(
   view: 'requests' | 'dashboard' = 'requests',
 ) {
   const userId = user?.id;
-  const enabled = user?.role === 'buyer' && view === 'requests';
+  const enabled = user?.role === 'member' && view === 'requests';
   const dashboard = useQuery({
     queryKey: ['workspace', userId, '/api/my/buyer-dashboard'],
-    enabled: user?.role === 'buyer' && view === 'dashboard',
+    enabled: user?.role === 'member' && view === 'dashboard',
     queryFn: ({ signal }) => apiFetch<BuyerDashboardData>('/api/my/buyer-dashboard', { signal }),
   });
   const turn = useQuery(buyerTurnQueryOptions(userId, enabled));
@@ -671,8 +678,7 @@ export function useBuyerWorkOverview(
 /** Dữ liệu "Việc cần làm" và 4 thẻ tóm tắt của nhà vườn, dùng chung một query `/api/my/work`. */
 export function useArtisanWorkOverview(user?: User | null) {
   const userId = user?.id;
-  const enabled =
-    (user?.role === 'artisan' || user?.role === 'artisan_staff') && user?.status === 'active';
+  const enabled = user?.role === 'member' && user.farm?.status === 'active';
   const query = useQuery(artisanWorkQueryOptions(userId, enabled));
   return {
     query,

@@ -25,7 +25,14 @@ import {
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import { buyerRequests, quotePath, type Party, type RequestDetail, type RfqLine } from './api';
+import {
+  buyerRequests,
+  ownFarmError,
+  quotePath,
+  type Party,
+  type RequestDetail,
+  type RfqLine,
+} from './api';
 
 const units = ['canh', 'bo', 'chau', 'lang', 'cay', 'hop'];
 
@@ -193,7 +200,9 @@ function DraftForm({
         .join(', ')
         .slice(0, 255)
     : undefined;
-  const preferred = draft?.target ?? target;
+  const own = user?.farm?.slug;
+  const candidate = draft?.target ?? target;
+  const preferred = candidate?.slug === own ? undefined : candidate;
   const [scope, setScope] = useState(draft?.scope ?? (preferred ? 'targeted' : 'general'));
   const [receiveMethod, setReceiveMethod] = useState(draft?.receiveMethod ?? 'pickup');
   const [category, setCategory] = useState(
@@ -226,7 +235,7 @@ function DraftForm({
   const gardenerOptions: ComboOption[] = [
     ...(preferred ? [{ value: preferred.slug, label: preferred.name }] : []),
     ...gardeners.options.filter((item) => item.value !== preferred?.slug),
-  ];
+  ].filter((item) => item.value !== user?.farm?.slug);
   const matching = useWorkspaceQuery<{ count: number }>(
     `${quotePath}/suitable-artisans?categoryId=${encodeURIComponent(category)}`,
     scope === 'general' && !!category,
@@ -637,6 +646,7 @@ function DraftForm({
                     options={gardeners.options.filter(
                       (farm) =>
                         farm.value !== targetSlug &&
+                        farm.value !== user?.farm?.slug &&
                         additionalFarms.every((entry) => entry.value !== farm.value),
                     )}
                     value={additionalFarm}
@@ -728,13 +738,13 @@ function DraftForm({
             </div>
           </details>{' '}
         </div>
-        {user?.role === 'buyer' && !user.emailVerifiedAt && (
+        {user?.role === 'member' && !user.emailVerifiedAt && (
           <Notice tone="info">
             Bạn có thể lưu nháp. Hãy <Link to="/xac-minh-email">xác minh email</Link> trước khi gửi.
           </Notice>
         )}
         <Feedback
-          error={write.error}
+          error={ownFarmError(write.error)}
           success={write.isSuccess && draft ? 'Đã lưu nháp.' : undefined}
         />
         <div className={styles.actions}>

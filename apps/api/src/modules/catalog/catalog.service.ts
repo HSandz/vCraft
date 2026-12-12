@@ -11,7 +11,7 @@ import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { activeFarmSql, resolveFarmProfile } from '../artisans/farm-access.js';
 import { slugify } from '../artisans/profile-rules.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
@@ -49,12 +49,7 @@ export class CatalogService {
       maxImages: 10,
       visibility: 'public',
       assertManage: async (user, ownerId) => {
-        if (
-          (user.role !== 'artisan' && user.role !== 'artisan_staff') ||
-          user.status !== 'active'
-        ) {
-          throw forbidden();
-        }
+        if (user.role !== 'member' || user.farm?.status !== 'active') throw forbidden();
         await this.ownProduct(user, ownerId);
       },
       beforeRemove: async (ownerId, remaining) => {
@@ -128,7 +123,7 @@ export class CatalogService {
       .innerJoin(ArtisanProfile, 'ap', 'ap.id = p.artisanId')
       .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
       .where("p.status = 'visible'")
-      .andWhere("ac.status = 'active'")
+      .andWhere(activeFarmSql('ap', 'ac'))
       .andWhere('ap.publicReady = :ready', { ready: true });
   }
 
@@ -387,7 +382,7 @@ export class CatalogService {
       .andWhere("pr.form IN ('cut', 'arrangement')")
       .andWhere("pr.status = 'visible'")
       .andWhere('pr.artisanId = ap.id')
-      .andWhere("ac.status = 'active'")
+      .andWhere(activeFarmSql('ap', 'ac'))
       .andWhere('ap.publicReady = :ready', { ready: true })
       .andWhere('b.startDate <= :today', { today })
       .andWhere('(b.expectedHarvestOn IS NULL OR b.expectedHarvestOn >= :oldest)', { oldest })
@@ -530,7 +525,7 @@ export class CatalogService {
       this.profiles
         .createQueryBuilder('p')
         .innerJoin(Account, 'a', 'a.id = p.accountId')
-        .where("a.status = 'active'")
+        .where(activeFarmSql('p', 'a'))
         .andWhere('p.publicReady = :ready', { ready: true })
         .orderBy('p.generations', 'DESC', 'NULLS LAST')
         .addOrderBy('p.name', 'ASC')
@@ -715,7 +710,7 @@ export class CatalogService {
        FROM tour_experiences e
        JOIN artisan_profiles f ON f.id = e."artisanId"
        JOIN accounts a ON a.id = f."accountId"
-       WHERE e.status = 'active' AND a.status = 'active' AND f."publicReady" = true
+       WHERE e.status = 'active' AND ${activeFarmSql('f', 'a')} AND f."publicReady" = true
        ORDER BY e."createdAt" DESC, e.id
        LIMIT 4`,
     );
@@ -787,7 +782,7 @@ export class CatalogService {
       .innerJoin(Account, 'ac', 'ac.id = ap.accountId')
       .where('b.status IN (:...statuses)', { statuses: PUBLIC_BATCH_STATUSES })
       .andWhere("pr.status = 'visible'")
-      .andWhere("ac.status = 'active'")
+      .andWhere(activeFarmSql('ap', 'ac'))
       .andWhere('ap.publicReady = :ready', { ready: true })
       .andWhere('b.startDate <= :today', { today })
       .select([
@@ -854,7 +849,7 @@ export class CatalogService {
       .innerJoin(Account, 'fa', 'fa.id = ap.accountId')
       .innerJoin(Account, 'ba', 'ba.id = r.buyerId')
       .where("r.status = 'published'")
-      .andWhere("fa.status = 'active'")
+      .andWhere(activeFarmSql('ap', 'fa'))
       .andWhere('ap.publicReady = :ready', { ready: true })
       .andWhere('r.comment IS NOT NULL AND LENGTH(TRIM(r.comment)) > 0')
       .select([
@@ -921,7 +916,7 @@ export class CatalogService {
       this.profiles
         .createQueryBuilder('p')
         .innerJoin(Account, 'a', 'a.id = p.accountId')
-        .where("a.status = 'active'")
+        .where(activeFarmSql('p', 'a'))
         .andWhere('p.publicReady = :ready', { ready: true })
         .getMany(),
     ]);
@@ -939,7 +934,7 @@ export class CatalogService {
       this.profiles
         .createQueryBuilder('p')
         .innerJoin(Account, 'a', 'a.id = p.accountId')
-        .where("a.status = 'active'")
+        .where(activeFarmSql('p', 'a'))
         .andWhere('p.publicReady = :ready', { ready: true })
         .getCount(),
       this.visibleProductsQuery().getCount(),

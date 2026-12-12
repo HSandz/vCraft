@@ -367,8 +367,8 @@ export class AnalyticsService {
       await Promise.all([
         this.db.query(
           `SELECT
-            (SELECT COUNT(*)::int FROM accounts a JOIN artisan_profiles ap ON ap."accountId" = a.id WHERE a.role = 'artisan' AND a.status = 'active') AS "activeFarms",
-            (SELECT COUNT(*)::int FROM accounts WHERE role = 'buyer' AND status = 'active') AS "activeBuyers",
+            (SELECT COUNT(*)::int FROM accounts a JOIN artisan_profiles ap ON ap."accountId" = a.id WHERE ap.status = 'active' AND a.status = 'active') AS "activeFarms",
+            (SELECT COUNT(*)::int FROM accounts WHERE role = 'member' AND status = 'active') AS "activeBuyers",
             (SELECT COUNT(*)::int FROM orders WHERE "createdAt" >= $1 AND "createdAt" <= $2) AS "wholesaleOrders",
             (SELECT COUNT(*)::int FROM retail_orders WHERE "createdAt" >= $1 AND "createdAt" <= $2) AS "retailOrders",
             (SELECT COUNT(*)::int FROM tour_bookings WHERE "createdAt" >= $1 AND "createdAt" <= $2) AS "tourBookings"`,
@@ -413,13 +413,11 @@ export class AnalyticsService {
         ) as Promise<{ lateAllocations: number; openDisputesOver24h: number }[]>,
         this.db.query(
           `SELECT
-            COUNT(*) FILTER (WHERE a.status = 'pending')::int AS pending,
-            COUNT(*) FILTER (WHERE a.status = 'active')::int AS active,
-            COUNT(*) FILTER (WHERE a.status = 'rejected')::int AS rejected,
-            COUNT(*) FILTER (WHERE a.status = 'suspended')::int AS suspended
-           FROM accounts a
-           JOIN artisan_profiles ap ON ap."accountId" = a.id
-           WHERE a.role = 'artisan'`,
+            COUNT(*) FILTER (WHERE ap.status = 'pending')::int AS pending,
+            COUNT(*) FILTER (WHERE ap.status = 'active')::int AS active,
+            COUNT(*) FILTER (WHERE ap.status = 'rejected')::int AS rejected,
+            COUNT(*) FILTER (WHERE ap.status = 'suspended')::int AS suspended
+           FROM artisan_profiles ap`,
         ) as Promise<{ pending: number; active: number; rejected: number; suspended: number }[]>,
         this.db.query(
           `SELECT fc.name AS "categoryName",

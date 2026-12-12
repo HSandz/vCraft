@@ -1,15 +1,6 @@
 import { markHistoricalOrder } from './helpers.mjs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  Client,
-  PASSWORD,
-  adminClient,
-  boot,
-  day,
-  makeArtisan,
-  makeBuyer,
-  uniq,
-} from './helpers.mjs';
+import { Client, PASSWORD, adminClient, boot, day, makeArtisan, makeBuyer } from './helpers.mjs';
 
 /**
  * TEC-03 và tổng quan nhà vườn: `GET /api/my/work` chỉ trả việc của chính nhà vườn đăng nhập; danh sách
@@ -106,12 +97,9 @@ describe('Việc cần làm của nhà vườn, nextStep của khách mua và s�
       expect(group).toEqual({ total: expect.any(Number), items: expect.any(Array) });
 
     // Nhân viên vườn đọc được /api/my/work của nhà vườn nhưng không được bật/tắt tham quan (canToggleVisit = false).
-    const staffEmail = `${uniq('staff-w')}@test.example`;
+    const staffEmail = (await makeBuyer(ctx, 'staff-w')).email;
     const createdStaff = await A.client.post('/api/artisans/me/staff', {
-      fullName: 'Nhân viên vườn thử',
       email: staffEmail,
-      phone: '0911223399',
-      password: PASSWORD,
       title: 'Ghi nhật ký lô',
     });
     expect(createdStaff.status).toBe(201);

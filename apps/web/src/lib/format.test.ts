@@ -9,7 +9,7 @@ import {
   parseVnd,
   safeReturn,
 } from './format';
-import { validateAuth } from '../features/auth/validation';
+import { validateAuth, validateFarmApply } from '../features/auth/validation';
 describe('hỗ trợ nhập liệu và đường quay lại', () => {
   it('nhận tiền có hoặc không dấu phân cách, từ chối số lẻ và chuỗi hỏng', () => {
     expect(parseVnd('3.200')).toBe(3200);
@@ -61,15 +61,19 @@ describe('hỗ trợ nhập liệu và đường quay lại', () => {
   it('chuẩn hóa điện thoại Việt Nam và kiểm tra đầu số', () => {
     expect(normalizePhone('+84 912 345 678')).toBe('0912345678');
     expect(normalizePhone('84 912 345 678')).toBe('0912345678');
+    expect(normalizePhone('0912 345 678')).toBe('0912345678');
+  });
+  it('đăng ký chỉ cần email, mật khẩu, họ tên và đồng ý chính sách', () => {
     const values = {
       email: 'test@example.test',
       password: 'MậtKhẩu123',
       fullName: 'Nguyễn Ánh',
-      phone: '+84 912 345 678',
       privacyConsent: 'true',
     };
-    expect(validateAuth(values, 'buyer', [])).toEqual({});
-    expect(validateAuth({ ...values, phone: '0123456789' }, 'buyer', [])).toHaveProperty('phone');
+    expect(validateAuth(values, 'register')).toEqual({});
+    expect(validateAuth({ ...values, privacyConsent: '' }, 'register')).toHaveProperty(
+      'privacyConsent',
+    );
   });
   it('giữ URL nội bộ có query, chặn chuyển hướng ra ngoài', () => {
     expect(safeReturn('/yeu-cau-bao-gia/123?tab=chao-gia')).toBe(
@@ -78,22 +82,18 @@ describe('hỗ trợ nhập liệu và đường quay lại', () => {
     for (const value of ['//example.com', 'https://example.com', '/\\example.com', null])
       expect(safeReturn(value)).toBe('/');
   });
-  it('bắt đủ trường và minh chứng trước khi gửi hồ sơ', () => {
-    const errors = validateAuth(
-      { email: 'sai', password: '123', ownerName: 'A', phone: '', name: '', address: '' },
-      'artisan',
+  it('bắt đủ trường và minh chứng trước khi gửi hồ sơ nhà vườn', () => {
+    const errors = validateFarmApply(
+      { ownerName: 'A', phone: '0123456789', name: '', address: '' },
       [],
     );
     expect(Object.keys(errors).sort()).toEqual([
       'address',
-      'email',
       'images',
       'mainCategoryId',
       'name',
       'ownerName',
-      'password',
       'phone',
-      'privacyConsent',
     ]);
   });
 });

@@ -8,6 +8,12 @@
 
 Khách tạo nháp bằng `POST /api/quotation-requests` với các trường đã có (kể cả `{}`). `PUT …/:id` chỉ cập nhật trường được gửi; `null` xóa giá trị, bỏ qua trường giữ nguyên. `POST …/:id/send` kiểm tra đầy đủ bằng DTO, quan hệ và thời hạn trước khi chốt lời mời. Thiếu dữ liệu trả 422 theo trường, vẫn giữ nháp và không tạo lời mời. Nhà vườn được mời nộp chào giá qua API; lần sửa/nộp lại phải gửi `version` hiện tại, thiếu hoặc cũ trả `409 BID_CHANGED`. Chấp nhận được mô tả tại [orders](orders.md).
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Báo giá: không gửi yêu cầu chỉ định hoặc mời nhà vườn của mình (`isRequesterFarm` trong [quotations.service.ts](../../apps/api/src/modules/quotations/quotations.service.ts), hai chỗ khi lưu danh sách nhà vườn nhận và khi gửi), và nhà vườn không chào giá yêu cầu do chính tài khoản mình tạo (`submitBid`, `request.buyerId === user.id`). Khung thông báo lỗi ở [quotations/api.ts](../../apps/web/src/features/quotations/api.ts).
+
 ## Frontend
 
 Khi đi từ một quy cách hoa, [biểu mẫu](../../apps/web/src/features/quotations/draft.tsx) tra lại quy cách thuộc sản phẩm, điền tên loại vào mô tả và chọn đúng đơn vị. Khách vẫn có thể sửa nội dung. Hạn nhận giá và ảnh tham khảo nằm trong phần tùy chọn. Bản nháp dùng dữ liệu đã lưu.

@@ -14,7 +14,13 @@ import {
 import { apiFetch } from '../../lib/api';
 import { date } from '../../lib/format';
 import { occasionCountdownText, upcomingFlowerOccasions } from '../../lib/lunar';
-import { MODERATOR_ROLES, ORDER_ADMIN_ROLES, roleHome, roleLabel, useSession } from '../auth/api';
+import {
+  farmRoleLabel,
+  MODERATOR_ROLES,
+  ORDER_ADMIN_ROLES,
+  roleHome,
+  useSession,
+} from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
@@ -156,21 +162,21 @@ export function ArtisanOverview() {
   });
 
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       <Workspace title="Tổng quan nhà vườn">
         <RoleBanner
           role="artisan"
           kicker={
             farm?.name
               ? `${farm.name} · Tây Tựu`
-              : `${user ? roleLabel[user.role] : 'Nhà vườn'} · Tây Tựu`
+              : `${user?.farm ? (user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff) : 'Nhà vườn'} · Tây Tựu`
           }
           userName={user?.fullName}
           subtitle="Theo dõi lô hoa, chào giá sỉ và lịch đón khách tại vườn trong ngày."
           badge={farm ? <VisitBadge visit={farm.visitStatus} /> : undefined}
         />
 
-        {user?.role === 'artisan_staff' && (
+        {user?.farm && !user.farm.isOwner && (
           <nav className={styles.jumps} aria-label="Thao tác trong ngày">
             <Link to="/quan-ly/tham-quan">Soát vé tại vườn</Link>
             <Link to="/quan-ly/lo">Ghi nhật ký lô</Link>
@@ -202,7 +208,7 @@ export function ArtisanOverview() {
                   {farm.publicReady ? ' · Đã hiển thị công khai' : ' · Chưa đủ mục công khai'}
                 </p>
                 <div className={styles.farmCardActions}>
-                  {user?.role === 'artisan' && (
+                  {user?.farm?.isOwner && (
                     <Link to="/quan-ly/ho-so" className={styles.secondaryAction}>
                       Cập nhật hồ sơ vườn
                     </Link>

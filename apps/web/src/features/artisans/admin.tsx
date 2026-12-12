@@ -19,11 +19,17 @@ const LocationMap = lazy(() => import('./location-map').then((m) => ({ default: 
 
 const route = '/quan-tri/duyet-nha-vuon';
 const endpoint = '/api/admin/artisans';
+/** Trạng thái tài khoản (trang quản trị tài khoản): chỉ hoạt động hoặc tạm khóa. */
 export const accountStatuses = {
+  active: 'Hoạt động',
+  suspended: 'Tạm khóa',
+};
+/** Trạng thái nhà vườn (`artisan_profiles.status`), độc lập với trạng thái tài khoản chủ. */
+export const farmStatuses = {
   active: 'Hoạt động',
   pending: 'Chờ duyệt',
   rejected: 'Bị từ chối',
-  suspended: 'Tạm khóa',
+  suspended: 'Tạm ngưng',
 };
 
 interface ReviewSummary {
@@ -31,7 +37,7 @@ interface ReviewSummary {
   name: string;
   ownerName: string;
   email: string;
-  status: keyof typeof accountStatuses;
+  status: keyof typeof farmStatuses;
   submittedAt: string;
   outsideArea: boolean;
 }
@@ -77,7 +83,7 @@ function ReviewList() {
       ? [
           {
             key: 'status',
-            label: `Trạng thái: ${accountStatuses[status as keyof typeof accountStatuses] ?? status}`,
+            label: `Trạng thái: ${farmStatuses[status as keyof typeof farmStatuses] ?? status}`,
             onRemove: () => setParams({ ...(search ? { tim: search } : {}), 'trang-thai': '' }),
           },
         ]
@@ -91,7 +97,7 @@ function ReviewList() {
         <ListFilters
           search={search}
           initialStatus={status}
-          statuses={accountStatuses}
+          statuses={farmStatuses}
           chips={chips}
           onClear={() => setParams({ 'trang-thai': '' })}
           onFilter={(values, options) => {
@@ -124,7 +130,7 @@ function ReviewList() {
                   }
                   statuses={
                     <>
-                      <StatusPill status={record.status} label={accountStatuses[record.status]} />
+                      <StatusPill status={record.status} label={farmStatuses[record.status]} />
                       {record.outsideArea && (
                         <StatusPill status="pending" label="Ngoài khu vực Tây Tựu" />
                       )}
@@ -273,7 +279,7 @@ function ReviewLoader({ id }: { id: string }) {
 function ReviewContent({ profile }: { profile: ReviewDetail }) {
   const { registration } = profile;
   const action = `${endpoint}/${profile.id}`;
-  const isApproved = profile.accountStatus === 'active';
+  const isApproved = profile.status === 'active';
   const hasCoords = profile.public.lat !== null && profile.public.lng !== null;
   return (
     <>
@@ -283,10 +289,7 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           {isApproved ? (
             <Seal size="sm" label="BQL xác nhận" />
           ) : (
-            <StatusPill
-              status={profile.accountStatus}
-              label={accountStatuses[profile.accountStatus]}
-            />
+            <StatusPill status={profile.status} label={farmStatuses[profile.status]} />
           )}
         </div>
         {profile.evidence.length ? (
@@ -317,15 +320,15 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
       <section className={styles.panel}>
         <h2>Hồ sơ đăng ký</h2>
         <p>
-          <strong>{accountStatuses[profile.accountStatus]}</strong> · Phiên bản {profile.version}
+          <strong>{farmStatuses[profile.status]}</strong> · Phiên bản {profile.version}
         </p>
         <dl className={styles.stats}>
           <dt>Chủ hộ</dt>
-          <dd>{registration.ownerName}</dd>
+          <dd>{registration.ownerName ?? '—'}</dd>
           <dt>Email</dt>
           <dd>{profile.email}</dd>
           <dt>Số điện thoại</dt>
-          <dd>{registration.phone}</dd>
+          <dd>{registration.phone ?? '—'}</dd>
           <dt>Địa chỉ vườn</dt>
           <dd>{registration.address}</dd>
           {profile.bank?.bankAccountNumber && (
@@ -359,7 +362,7 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           </Disclosure>
         )}
         {profile.review.reason && <p>Lý do xét duyệt: {profile.review.reason}</p>}
-        {profile.accountStatus === 'pending' && (
+        {profile.status === 'pending' && (
           <>
             <Command
               endpoint={action + '/approve'}
@@ -377,6 +380,35 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           </>
         )}
       </section>
+      {(profile.status === 'active' || profile.status === 'suspended') && (
+        <section className={styles.panel}>
+          <h2>Tạm ngưng nhà vườn</h2>
+          {profile.status === 'active' ? (
+            <>
+              <p>
+                Ẩn nhà vườn khỏi triển lãm, chợ và tham quan; chào giá đang nộp hết hiệu lực. Chủ
+                vườn vẫn đăng nhập và mua hàng bình thường.
+              </p>
+              <Command
+                endpoint={action + '/suspend'}
+                label="Tạm ngưng nhà vườn"
+                danger
+                reason="required"
+                confirm="Nhà vườn bị ẩn và các chào giá đang nộp hết hiệu lực. Lý do bạn nhập được gửi tới chủ vườn."
+              />
+            </>
+          ) : (
+            <>
+              {profile.statusReason && <p>Lý do tạm ngưng: {profile.statusReason}</p>}
+              <Command
+                endpoint={action + '/unsuspend'}
+                label="Mở lại nhà vườn"
+                confirm="Nhà vườn xuất hiện trở lại và được nhận đơn mới."
+              />
+            </>
+          )}
+        </section>
+      )}
       {profile.pendingChangeRequest && (
         <section className={styles.panel}>
           <h2>Đề nghị cập nhật chờ duyệt (v{profile.pendingChangeRequest.version})</h2>
@@ -430,8 +462,7 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           <ul className={styles.list}>
             {profile.history.map((event, i) => (
               <li key={event.at + i}>
-                {date(event.at)} ·{' '}
-                {accountStatuses[event.to as keyof typeof accountStatuses] ?? event.to}
+                {date(event.at)} · {farmStatuses[event.to as keyof typeof farmStatuses] ?? event.to}
                 {event.reason ? ' · ' + event.reason : ''}
               </li>
             ))}

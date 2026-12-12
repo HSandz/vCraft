@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { activeFarmSql, assertNotOwnFarm, loadFarmMembership } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { SESSION_IDLE_MS } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
@@ -103,9 +103,11 @@ export class MessagingService {
       throw forbidden('Chỉ người gửi được bổ sung ảnh trong vòng 5 phút.');
   }
 
-  private async farmId(manager: EntityManager, user: AuthUser): Promise<string | null> {
-    if (user.role !== 'artisan' && user.role !== 'artisan_staff') return null;
-    return (await resolveFarmProfile(manager, user)).profile.id;
+  /** Nhà vườn đang hoạt động mà người dùng thuộc về (chủ hoặc nhân viên); thành viên không có nhà vườn thì null. */
+  private farmId(_manager: EntityManager, user: AuthUser): Promise<string | null> {
+    return Promise.resolve(
+      user.role === 'member' && user.farm?.status === 'active' ? user.farm.id : null,
+    );
   }
 
   private async thread(manager: EntityManager, user: AuthUser, id: string, lock = false) {
@@ -135,17 +137,18 @@ export class MessagingService {
   async open(user: AuthUser, dto: ConversationDto) {
     const manager = this.manager();
     const farmId = await this.farmId(manager, user);
+    // Thành viên có thể vừa mua vừa bán: "hỏi nhà vườn" luôn là phía mua; ngữ cảnh khác dùng nhà vườn mình nếu không chỉ định.
     const requestedFarm =
-      dto.artisanId ?? farmId ?? (dto.contextType === 'farm_inquiry' ? dto.contextId : null);
+      dto.contextType === 'farm_inquiry' ? dto.contextId : (dto.artisanId ?? farmId);
     const params = [dto.contextId, requestedFarm];
     const queries: Record<ContextType, string> = {
       farm_inquiry: `SELECT NULL::uuid AS "buyerId", f.id AS "artisanId" FROM artisan_profiles f
         JOIN accounts a ON a.id = f."accountId"
-        WHERE f.id = $1 AND f.id = $2 AND a.status = 'active'`,
+        WHERE f.id = $1 AND f.id = $2 AND ${activeFarmSql('f', 'a')}`,
       rfq_thread: `SELECT q."buyerId", i."artisanId" FROM quotation_invitations i
         JOIN quotation_requests q ON q.id = i."requestId"
         JOIN artisan_profiles f ON f.id = i."artisanId" JOIN accounts a ON a.id = f."accountId"
-        WHERE q.id = $1 AND i."artisanId" = $2 AND i."declinedAt" IS NULL AND a.status = 'active'`,
+        WHERE q.id = $1 AND i."artisanId" = $2 AND i."declinedAt" IS NULL AND ${activeFarmSql('f', 'a')}`,
       order_thread: `SELECT DISTINCT q."buyerId", a."artisanId",false AS "retailOrder" FROM allocations a
         JOIN orders o ON o.id = a."orderId" JOIN quotation_requests q ON q.id = o."requestId"
         WHERE o.id = $1 AND a."artisanId" = $2
@@ -156,12 +159,28 @@ export class MessagingService {
         WHERE d.id = $1 AND ($2::uuid IS NULL OR COALESCE(a."artisanId",r."artisanId") = $2)
         AND d.status <> 'draft'`,
     };
-    const [context] = await manager.query<
-      { buyerId: string | null; artisanId: string; retailOrder?: boolean }[]
-    >(queries[dto.contextType], params);
+    type Context = { buyerId: string | null; artisanId: string; retailOrder?: boolean };
+    let [context] = await manager.query<Context[]>(queries[dto.contextType], params);
+    // Chủ/nhân viên vườn mở hội thoại về đơn lẻ hoặc khiếu nại mà mình là khách mua: không chỉ định
+    // nhà vườn thì phép lọc theo nhà vườn mình không khớp; thử lại không lọc, phía mua được xét bên dưới.
+    if (
+      !context &&
+      !dto.artisanId &&
+      farmId &&
+      (dto.contextType === 'order_thread' || dto.contextType === 'dispute_thread')
+    ) {
+      [context] = await manager.query<Context[]>(queries[dto.contextType], [dto.contextId, null]);
+    }
     if (!context) throw notFound('Không tìm thấy giao dịch để mở hội thoại.');
     const buyer =
-      user.role === 'buyer' && (context.buyerId === user.id || dto.contextType === 'farm_inquiry');
+      user.role === 'member' && (context.buyerId === user.id || dto.contextType === 'farm_inquiry');
+    if (buyer) {
+      assertNotOwnFarm(
+        user,
+        context.artisanId,
+        'Bạn không thể nhắn tin với nhà vườn của chính mình.',
+      );
+    }
     if (
       !buyer &&
       !(
@@ -381,10 +400,12 @@ export class MessagingService {
     if (buyer) recipients.add(buyer.id);
     const farmAccounts = await this.database.query<{ accountId: string }[]>(
       `SELECT f."accountId" FROM artisan_profiles f JOIN accounts a ON a.id = f."accountId"
-       WHERE f.id = $1 AND a.status = 'active'
+       WHERE f.id = $1 AND ${activeFarmSql('f', 'a')}
        UNION
        SELECT fs."accountId" FROM farm_staff fs JOIN accounts a ON a.id = fs."accountId"
-       WHERE fs."artisanId" = $1 AND fs."revokedAt" IS NULL AND a.status = 'active'`,
+       JOIN artisan_profiles f ON f.id = fs."artisanId" JOIN accounts o ON o.id = f."accountId"
+       WHERE fs."artisanId" = $1 AND fs."revokedAt" IS NULL AND a.status = 'active'
+         AND ${activeFarmSql('f', 'o')}`,
       [row.artisanId],
     );
     for (const member of farmAccounts) recipients.add(member.accountId);
@@ -404,7 +425,11 @@ export class MessagingService {
        WHERE s.id = $1 AND a.id = $2 AND a.status = 'active' AND s."lastActiveAt" >= $3`,
       [user.sessionId, user.id, new Date(this.clock.now().getTime() - SESSION_IDLE_MS)],
     );
-    return account ? { ...user, role: account.role } : null;
+    if (!account) return null;
+    // Luồng SSE không đi qua guard sau khi kết nối nên phải nạp lại cả vai trò lẫn nhà vườn.
+    const farm =
+      account.role === 'member' ? await loadFarmMembership(this.database.manager, user.id) : null;
+    return { ...user, role: account.role, farm };
   }
 
   async streamEvent(user: AuthUser, threadId?: string) {

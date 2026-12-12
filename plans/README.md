@@ -1,11 +1,12 @@
 # Kế hoạch chuyển động vBloom
 
-Hai kế hoạch dùng mốc mã nguồn trước khi sửa. Xem [kết quả kiểm tra và giới hạn](../docs/ui-design-review.md).
+Kế hoạch 001 và 002 dùng mốc mã nguồn trước khi sửa. Xem [kết quả kiểm tra và giới hạn](../docs/ui-design-review.md).
 
 | Mã | Mục | Ưu tiên | Trạng thái |
 | --- | --- | --- | --- |
 | 001 | [Giữ bố cục ổn định khi cuộn](001-header-carousel.md) | HIGH | DONE |
 | 002 | [Điều hướng ngay bằng bàn phím](002-keyboard.md) | HIGH | DONE |
+| 003 | [Tài khoản thành viên chung, mở nhà vườn như mở shop](003-unified-accounts.md) | HIGH | IN PROGRESS |
 
 ## Đánh giá trước khi sửa
 

@@ -1,3 +1,4 @@
+import { seedAuthUser } from './seed-user.js';
 import { Order } from '../../modules/orders/order.entities.js';
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -12,8 +13,6 @@ import { OrdersService } from '../../modules/orders/orders.service.js';
 import { Bid, QuotationRequest } from '../../modules/quotations/quotation.entities.js';
 import { QuotationsService } from '../../modules/quotations/quotations.service.js';
 import { Batch } from '../../modules/traceability/traceability.entities.js';
-
-const asUser = (account: Account): AuthUser => ({ ...account, sessionId: '' });
 
 /** Tạo tình huống bằng lệnh thật: không INSERT trực tiếp trạng thái báo giá/đơn. */
 export async function enrichTransactions(app: INestApplication, password: string) {
@@ -40,7 +39,7 @@ export async function enrichTransactions(app: INestApplication, password: string
           organization,
           phone: `090000050${index + 1}`,
           password,
-          role: 'buyer',
+          role: 'member',
           status: 'active',
         }),
       );
@@ -53,7 +52,7 @@ export async function enrichTransactions(app: INestApplication, password: string
     const category = categories[n % 11]!;
     const title = `Demo mở rộng: ${category.name.toLowerCase()} cho ${n < 6 ? 'hội nghị' : 'không gian đón khách'} ${n + 1}`;
     if (await requests.existsBy({ title })) continue;
-    const buyer = asUser(buyers[n % buyers.length]!);
+    const buyer = await seedAuthUser(database.manager, buyers[n % buyers.length]!);
     const quantity = 800 + n * 100;
     const draft = await quotations.createDraft(buyer, {
       title,
@@ -81,7 +80,7 @@ export async function enrichTransactions(app: INestApplication, password: string
     for (const candidate of candidates) {
       const account = await accounts.findOneByOrFail({ id: candidate.accountId });
       if (account.status === 'active' && account.email.endsWith('@demo.vbloom.example')) {
-        seller = asUser(account);
+        seller = await seedAuthUser(database.manager, account);
         sellerProfile = candidate;
         break;
       }

@@ -17,14 +17,14 @@ import { ArtisanProposals } from './reallocation';
 
 export function ArtisanOrdersPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}} active>
       <OrderList role="artisan" before={<ArtisanProposals />} />
     </Protected>
   );
 }
 export function ArtisanOrderPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}} active>
       <OrderLoader
         role="artisan"
         actions={(part, order) => <AllocationActions part={part} order={order} />}

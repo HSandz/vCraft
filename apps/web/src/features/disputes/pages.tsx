@@ -1,7 +1,7 @@
 import { RetailDisputeList } from '../retail/disputes';
 import { ThreadAction } from '../messaging/thread-action';
-import { useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useState, type ReactNode } from 'react';
+import { Link, useLocation, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
@@ -81,11 +81,30 @@ interface ClaimDetail extends Claim {
     reason: string | null;
   }[];
 }
-const claimRoles = [
-  'buyer',
-  'artisan',
-  ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES]),
-] as const;
+const staffClaimRoles = [...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
+
+/**
+ * Một tài khoản thành viên có thể là khách mua ở khiếu nại này và là nhà vườn ở khiếu nại khác, nên
+ * phía của người xem được xác định theo đường dẫn (`/quan-ly/...` là nhà vườn, `/khieu-nai` là khách
+ * mua); backend vẫn kiểm tra danh tính thật cho từng thao tác.
+ */
+type Side = 'buyer' | 'farm' | 'staff';
+function useSide(): Side {
+  const { pathname } = useLocation();
+  if (pathname.startsWith('/quan-ly')) return 'farm';
+  if (pathname.startsWith('/quan-tri')) return 'staff';
+  return 'buyer';
+}
+function ClaimProtected({ children }: { children: ReactNode }) {
+  const side = useSide();
+  return side === 'farm' ? (
+    <Protected roles={[...staffClaimRoles]} farm={{}}>
+      {children}
+    </Protected>
+  ) : (
+    <Protected roles={['member', ...staffClaimRoles]}>{children}</Protected>
+  );
+}
 
 export function OpenDispute({ orderId, allocationId }: { orderId: string; allocationId: string }) {
   const [remedy, setRemedy] = useState('partial_refund');
@@ -165,24 +184,20 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
 
 export function DisputesPage() {
   return (
-    <Protected roles={[...claimRoles]} active>
+    <ClaimProtected>
       <Workspace title="Khiếu nại">
         <DisputesList />
         <RetailDisputeList />
       </Workspace>
-    </Protected>
+    </ClaimProtected>
   );
 }
 
 export function DisputesList() {
   const query = useWorkspaceQuery<Claim[]>('/api/disputes');
-  const role = useSession().data?.user?.role;
+  const side = useSide();
   const prefix =
-    role === 'buyer'
-      ? '/khieu-nai'
-      : role === 'artisan'
-        ? '/quan-ly/khieu-nai'
-        : '/quan-tri/phan-anh';
+    side === 'buyer' ? '/khieu-nai' : side === 'farm' ? '/quan-ly/khieu-nai' : '/quan-tri/phan-anh';
   return (
     <section className={workspace.panel}>
       <h2>Khiếu nại theo phần hàng</h2>
@@ -217,9 +232,9 @@ export function DisputesList() {
 
 export function DisputePage() {
   return (
-    <Protected roles={[...claimRoles]} active>
+    <ClaimProtected>
       <DisputeWorkspace />
-    </Protected>
+    </ClaimProtected>
   );
 }
 function DisputeWorkspace() {
@@ -233,24 +248,22 @@ function DisputeWorkspace() {
 }
 
 function ClaimContent({ claim }: { claim: ClaimDetail }) {
+  const side = useSide();
   const role = useSession().data?.user?.role;
   const dispute = `/api/disputes/${claim.id}`;
   const coordinator = (COORDINATOR_ROLES as readonly (string | undefined)[]).includes(role);
   const finance = (FINANCE_ROLES as readonly (string | undefined)[]).includes(role);
   const orderLink =
-    role === 'buyer'
-      ? '/don-hang'
-      : role === 'artisan'
-        ? '/quan-ly/phan-viec'
-        : '/quan-tri/don-hang';
+    side === 'buyer' ? '/don-hang' : side === 'farm' ? '/quan-ly/phan-viec' : '/quan-tri/don-hang';
   const nextRole: Record<string, string> = {
     draft: 'Khách mua',
     awaiting_vendor_response: 'Nhà vườn',
     under_mediation: 'Ban điều phối',
     resolved: 'Bộ phận tài chính',
   };
-  const canSubmit = role === 'buyer' && claim.status === 'draft';
-  const canRespond = role === 'artisan' && claim.status === 'awaiting_vendor_response';
+  const canSubmit = side === 'buyer' && role === 'member' && claim.status === 'draft';
+  const canRespond =
+    side === 'farm' && role === 'member' && claim.status === 'awaiting_vendor_response';
   const canDecide = coordinator && claim.status === 'under_mediation';
   const canSettle = finance && claim.status === 'resolved';
   const action = canSubmit
@@ -292,7 +305,7 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         <h2>{reasons[claim.reason]}</h2>
         {claim.status !== 'draft' && (
           <ThreadAction
-            label={role === 'artisan' ? 'Nhắn tin với khách mua' : 'Mở hội thoại khiếu nại'}
+            label={side === 'farm' ? 'Nhắn tin với khách mua' : 'Mở hội thoại khiếu nại'}
             context={{ contextType: 'dispute_thread', contextId: claim.id }}
           />
         )}

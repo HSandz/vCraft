@@ -10,6 +10,7 @@ import type { ProductDetail, ProductVariant } from '../catalog/api';
 import { vnd } from '../payments/commercial';
 import { Control, Feedback } from '../workspace/forms';
 import { cartKey, saveCartItem } from './api';
+import { OwnProductNote, useFarmRelation } from './own-farm';
 import styles from './retail.module.css';
 
 /** Giá bán lẻ của một quy cách; `null` khi quy cách đó không bán lẻ. */
@@ -34,7 +35,6 @@ function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: str
       }),
     onSuccess: (cart) => client.setQueryData([...cartKey, user?.id ?? 'guest'], cart),
   });
-  if (user && user.role !== 'buyer') return null;
   const soldOut = variant.stockQty <= 0;
   return (
     <form
@@ -73,7 +73,16 @@ function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: str
 }
 
 /** Mua lẻ đúng quy cách đã chọn ở bộ chọn của trang. */
-export function AddToCart({ variant }: { variant: ProductVariant }) {
+export function AddToCart({
+  variant,
+  artisanSlug,
+}: {
+  variant: ProductVariant;
+  artisanSlug?: string;
+}) {
+  const relation = useFarmRelation(artisanSlug);
+  if (relation === 'staff') return null;
+  if (relation === 'own') return <OwnProductNote />;
   // Đổi quy cách thì số lượng và lời báo của quy cách trước không còn đúng.
   return <CartForm key={variant.id} variant={variant} />;
 }
@@ -90,8 +99,9 @@ function BatchCart({
 }) {
   const [variantId, select] = useState(variants[0]!.id);
   const variant = variants.find((item) => item.id === variantId) ?? variants[0]!;
-  const user = useSession().data?.user;
-  if (user && user.role !== 'buyer') return null;
+  const relation = useFarmRelation(product.artisan.slug);
+  if (relation === 'staff') return null;
+  if (relation === 'own') return <OwnProductNote />;
   return (
     <>
       <Control

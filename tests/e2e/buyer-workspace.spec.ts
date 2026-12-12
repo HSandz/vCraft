@@ -155,6 +155,8 @@ test('điện thoại: bảng "Chuyển mục" liệt kê đủ mục theo nhóm
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).not.toHaveURL(/dang-nhap/);
+  // Chủ vườn là thành viên nên về /khach-hang; chuyển sang Kênh nhà vườn bằng nút ở header.
+  await page.goto('/quan-ly');
   const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
   const toggle = nav.getByRole('button', { name: /^Chuyển mục, đang ở Tổng quan/ });
   await expect(toggle).toBeVisible();

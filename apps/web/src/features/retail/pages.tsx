@@ -3,7 +3,7 @@ import { OpenRetailDispute } from './disputes';
 import { Link, useParams } from 'react-router';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { unitName } from '../../lib/format';
-import { useSession } from '../auth/api';
+import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import {
   EvidenceField,
@@ -25,7 +25,7 @@ import styles from './retail.module.css';
 
 export function RetailOrdersPage() {
   return (
-    <Protected roles={['buyer']} active>
+    <Protected roles={['member']}>
       <Workspace title="Đơn mua lẻ">
         <RetailList />
       </Workspace>
@@ -35,7 +35,7 @@ export function RetailOrdersPage() {
 export function FarmRetailPage() {
   const { id } = useParams();
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       {id ? (
         <OrderPane key={id} id={id} farm />
       ) : (
@@ -103,11 +103,9 @@ function OrderLink({ order, farm = false }: { order: RetailOrder; farm?: boolean
 }
 function CodForm() {
   const user = useSession().data?.user;
-  const query = useWorkspaceQuery<{ codEnabled: boolean }>(
-    '/api/my/retail-cod',
-    user?.role === 'artisan',
-  );
-  if (user?.role !== 'artisan') return null;
+  const isOwner = farmAccess(user, { owner: true });
+  const query = useWorkspaceQuery<{ codEnabled: boolean }>('/api/my/retail-cod', isOwner);
+  if (!isOwner) return null;
   return (
     <QueryContent query={query}>
       {(data) => (
@@ -124,7 +122,7 @@ function CodForm() {
 export function RetailOrderPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['buyer']} active>
+    <Protected roles={['member']}>
       <OrderPane key={id} id={id} />
     </Protected>
   );

@@ -15,19 +15,20 @@ import {
   UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
-import { AllowStatuses, CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
+import { ReasonDto } from '../auth/auth.dto.js';
 import { imageUpload } from '../media/media.controller.js';
 import type { UploadedFile } from '../media/media.service.js';
 import { ArtisansService } from './artisans.service.js';
 import {
   AdminChangeRequestQuery,
+  ApplyArtisanDto,
   AdminListQuery,
   CertificateDto,
   CreateFarmStaffDto,
   PublicListQuery,
   ArtisanOptionsQuery,
-  RegisterArtisanDto,
   RejectDto,
   UpdateBankDto,
   UpdatePublicProfileDto,
@@ -39,13 +40,17 @@ import {
 export class ArtisansController {
   constructor(private readonly artisans: ArtisansService) {}
 
-  /** Đăng ký nhà vườn kèm 1–5 ảnh minh chứng trong một lần (QĐ-09). */
-  @Public()
-  @RateLimited({ scope: 'artisan-register', limit: 5, windowMs: HOUR, by: 'ip' })
-  @Post('register')
+  /** Thành viên mở nhà vườn kèm 1–5 ảnh minh chứng trong một lần (QĐ-09, plans/003). */
+  @Roles('member')
+  @RateLimited({ scope: 'artisan-apply', limit: 5, windowMs: HOUR, by: 'account' })
+  @Post('apply')
   @UseInterceptors(imageUpload())
-  register(@Body() dto: RegisterArtisanDto, @UploadedFiles() files: UploadedFile[] = []) {
-    return this.artisans.register(dto, files);
+  apply(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ApplyArtisanDto,
+    @UploadedFiles() files: UploadedFile[] = [],
+  ) {
+    return this.artisans.apply(user, dto, files);
   }
 
   @Public()
@@ -65,55 +70,60 @@ export class ArtisansController {
     return this.artisans.options(query.q);
   }
 
-  // Nhóm endpoint "phần đăng ký" mở cho Chờ duyệt và Bị từ chối (KT-04).
-  @Roles('artisan')
-  @AllowStatuses('pending', 'rejected', 'active')
+  // Nhóm endpoint "phần đăng ký" mở cho mọi trạng thái nhà vườn của chủ (KT-04).
+  @Roles('member')
+  @FarmAccess({ owner: true, statuses: ['pending', 'rejected', 'active', 'suspended'] })
   @Get('me')
   me(@CurrentUser() user: AuthUser) {
     return this.artisans.getMine(user);
   }
 
-  @Roles('artisan')
-  @AllowStatuses('pending', 'rejected')
+  @Roles('member')
+  @FarmAccess({ owner: true, statuses: ['pending', 'rejected'] })
   @Put('me/registration')
   updateRegistration(@CurrentUser() user: AuthUser, @Body() dto: UpdateRegistrationDto) {
     return this.artisans.updateRegistration(user, dto);
   }
 
-  @Roles('artisan')
-  @AllowStatuses('rejected')
+  @Roles('member')
+  @FarmAccess({ owner: true, statuses: ['rejected'] })
   @Post('me/resubmit')
   @HttpCode(200)
   resubmit(@CurrentUser() user: AuthUser) {
     return this.artisans.resubmit(user);
   }
 
-  // Phần công khai & nhạy cảm: chỉ chủ hộ (artisan) đang Hoạt động; nhân viên vườn bị chặn 403.
-  @Roles('artisan')
+  // Phần công khai & nhạy cảm: chỉ chủ hộ của nhà vườn đang Hoạt động; nhân viên vườn bị chặn 403.
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Put('me/public')
   updatePublic(@CurrentUser() user: AuthUser, @Body() dto: UpdatePublicProfileDto) {
     return this.artisans.updatePublic(user, dto);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Put('me/bank')
   updateBank(@CurrentUser() user: AuthUser, @Body() dto: UpdateBankDto) {
     return this.artisans.updateBank(user, dto);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Get('me/staff')
   listStaff(@CurrentUser() user: AuthUser) {
     return this.artisans.listStaff(user);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Post('me/staff')
   addStaff(@CurrentUser() user: AuthUser, @Body() dto: CreateFarmStaffDto) {
     return this.artisans.addStaff(user, dto);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Delete('me/staff/:staffId')
   @HttpCode(204)
   async revokeStaff(
@@ -123,13 +133,15 @@ export class ArtisansController {
     await this.artisans.revokeStaff(user, staffId);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Post('me/certificates')
   addCertificate(@CurrentUser() user: AuthUser, @Body() dto: CertificateDto) {
     return this.artisans.addCertificate(user, dto);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Put('me/certificates/:id')
   updateCertificate(
     @CurrentUser() user: AuthUser,
@@ -139,7 +151,8 @@ export class ArtisansController {
     return this.artisans.updateCertificate(user, id, dto);
   }
 
-  @Roles('artisan')
+  @Roles('member')
+  @FarmAccess({ owner: true })
   @Delete('me/certificates/:id')
   @HttpCode(204)
   async removeCertificate(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
@@ -209,6 +222,22 @@ export class ArtisansAdminController {
     @CurrentUser() admin: AuthUser,
   ) {
     return this.artisans.decide(id, admin.id, dto.version, { approve: true });
+  }
+
+  @Post(':id/suspend')
+  @HttpCode(200)
+  suspend(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReasonDto,
+    @CurrentUser() admin: AuthUser,
+  ) {
+    return this.artisans.suspendFarm(id, admin.id, dto.reason);
+  }
+
+  @Post(':id/unsuspend')
+  @HttpCode(200)
+  unsuspend(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: AuthUser) {
+    return this.artisans.unsuspendFarm(id, admin.id);
   }
 
   @Post(':id/reject')

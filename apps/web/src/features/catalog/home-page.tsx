@@ -191,7 +191,7 @@ function HomeContent({ home }: { home: Home }) {
   const [quickViewSlug, setQuickViewSlug] = useState<string | null>(null);
   const [featured, ...flowers] = home.seasonal.products;
   const role = useSession().data?.user?.role;
-  const canQuote = !role || role === 'buyer';
+  const canQuote = !role || role === 'member';
   const openFarms = home.fieldStatus.openFarms ?? 0;
 
   return (

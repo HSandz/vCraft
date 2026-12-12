@@ -49,7 +49,7 @@ const post = <T,>(path: string, payload: unknown) =>
 export function InboxPage() {
   const { id } = useParams();
   return (
-    <Protected roles={[...inboxRoles]} active>
+    <Protected roles={[...inboxRoles]}>
       <Workspace
         title="Hộp thư"
         back={id ? { to: '/hop-thu', label: 'Danh sách hội thoại' } : undefined}

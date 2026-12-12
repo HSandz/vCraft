@@ -39,7 +39,7 @@ import { PageStatusHeader } from '../workspace/page-status';
 
 export function BuyerRequestsPage() {
   return (
-    <Protected roles={['buyer']}>
+    <Protected roles={['member']}>
       <RequestList />
     </Protected>
   );
@@ -168,7 +168,7 @@ function RequestList() {
 
 export function NewRequestPage() {
   return (
-    <Protected roles={['buyer']}>
+    <Protected roles={['member']}>
       <NewDraft />
     </Protected>
   );
@@ -177,7 +177,7 @@ export function NewRequestPage() {
 export function BuyerRequestPage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={['buyer']}>
+    <Protected roles={['member']}>
       <RequestLoader key={id} id={id} />
     </Protected>
   );

@@ -13,7 +13,7 @@ export const test = base.extend<{ resetDemoRfqLimit: void }>({
       await client.connect();
       try {
         const { rows } = await client.query(
-          "SELECT id FROM accounts WHERE role = 'buyer' AND email LIKE '%@demo.vbloom.example'",
+          "SELECT id FROM accounts WHERE role = 'member' AND email LIKE '%@demo.vbloom.example'",
         );
         const keys = rows.map(({ id }: { id: string }) =>
           createHash('sha256').update(`rfq-send:${id}`).digest('hex'),

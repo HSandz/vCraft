@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Header, HttpCode, Post } from '@nestjs/common';
 import { IsIn, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { FINANCE_ROLES } from './admin-roles.js';
-import { CurrentUser, Roles } from './auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from './auth.decorators.js';
 import type { AuthUser } from './auth.types.js';
 import { MINUTE, RateLimited } from './rate-limit.js';
 import { TwoFactorService } from './two-factor.service.js';
@@ -28,7 +28,8 @@ const codeLimit = {
   windowMs: 5 * MINUTE,
 } as const;
 
-@Roles('artisan', ...FINANCE_ROLES)
+@Roles(...FINANCE_ROLES)
+@FarmAccess({ owner: true })
 @Controller('auth/2fa')
 export class TwoFactorController {
   constructor(private readonly factor: TwoFactorService) {}

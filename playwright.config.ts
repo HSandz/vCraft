@@ -14,6 +14,7 @@ const phase2 = /commercial-phase2\.spec\.ts/;
 const phase3 = /commercial-phase3\.spec\.ts/;
 const phase4 = /commercial-phase4\.spec\.ts/;
 const reset = /password-reset\.spec\.ts/;
+const unified = /unified-accounts\.spec\.ts/;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -32,17 +33,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'tablet',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified],
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'mobile',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified],
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
     },
     ...[360, 1280].map((width) => ({
@@ -83,6 +84,16 @@ export default defineConfig({
     ...[390, 1440].map((width) => ({
       name: `round10-${width}`,
       testMatch: round10,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width, height: width === 390 ? 844 : 960 },
+        deviceScaleFactor: width === 390 ? 2 : 1,
+      },
+    })),
+    // Tài khoản chung (kế hoạch 003): thành viên, mở nhà vườn, chuyển không gian; hai khổ điện thoại và máy tính.
+    ...[390, 1440].map((width) => ({
+      name: `unified-${width}`,
+      testMatch: unified,
       use: {
         ...devices['Desktop Chrome'],
         viewport: { width, height: width === 390 ? 844 : 960 },

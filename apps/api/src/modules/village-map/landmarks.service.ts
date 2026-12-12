@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type { DataSource, Repository } from 'typeorm';
@@ -30,7 +31,7 @@ export class LandmarksService {
       maxImages: 1,
       visibility: 'public',
       assertManage: async (user, ownerId) => {
-        if (user.role !== 'admin') throw forbidden();
+        if (!hasRole(user.role, MODERATOR_ROLES)) throw forbidden();
         if (!(await this.landmarks.existsBy({ id: ownerId })))
           throw notFound('Không tìm thấy điểm.');
       },

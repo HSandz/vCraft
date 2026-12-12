@@ -10,7 +10,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import {
@@ -41,19 +41,19 @@ export class TourismController {
     return this.tourism.detailPublic(id);
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Get('my/tour-experiences')
   listMine(@CurrentUser() user: AuthUser) {
     return this.tourism.listMine(user);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Post('my/tour-experiences')
   createExperience(@CurrentUser() user: AuthUser, @Body() dto: CreateExperienceDto) {
     return this.tourism.createExperience(user, dto);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Put('my/tour-experiences/:id')
   updateExperience(
     @CurrentUser() user: AuthUser,
@@ -63,7 +63,7 @@ export class TourismController {
     return this.tourism.updateExperience(user, id, dto);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Post('my/tour-experiences/:id/slots')
   createSlot(
     @CurrentUser() user: AuthUser,
@@ -73,7 +73,7 @@ export class TourismController {
     return this.tourism.createSlot(user, id, dto);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Put('my/tour-slots/:slotId')
   updateSlot(
     @CurrentUser() user: AuthUser,
@@ -83,7 +83,7 @@ export class TourismController {
     return this.tourism.updateSlot(user, slotId, dto);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @Post('tour-slots/:slotId/bookings')
   book(
@@ -95,19 +95,19 @@ export class TourismController {
     return this.tourism.book(user, slotId, dto, ip);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Get('tour-bookings')
   listMineBookings(@CurrentUser() user: AuthUser) {
     return this.tourism.listMineBookings(user);
   }
 
-  @Roles('buyer', 'artisan', 'artisan_staff')
+  @Roles('member')
   @Get('tour-bookings/:code')
   detail(@CurrentUser() user: AuthUser, @Param('code') code: string) {
     return this.tourism.detail(user, code.toUpperCase());
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @Post('tour-bookings/:code/cancel')
   @HttpCode(200)
@@ -115,7 +115,7 @@ export class TourismController {
     return this.tourism.cancel(user, code.toUpperCase(), dto);
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Idempotent(true)
   @Post('tour-bookings/:code/check-in')
   @HttpCode(200)

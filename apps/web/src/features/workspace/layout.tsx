@@ -9,10 +9,10 @@ import { EmptyState } from '../../components/empty-state';
 import { ErrorState, Loading, Notice } from '../../components/ui';
 
 import { useMinWidth } from '../../lib/media-query';
-import { roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
+import { farmRoleLabel, roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
 import { useInbox } from '../messaging/api';
 import { WorkspaceTools } from './workspace-tools';
-import { currentLink, roleLinkGroups, workspaceBreadcrumbs } from './navigation';
+import { currentLink, isFarmPath, roleLinkGroups, workspaceBreadcrumbs } from './navigation';
 import { artisanWorkQueryOptions, useWorkspaceNavBadges } from './work-items';
 import styles from './workspace.module.css';
 
@@ -154,24 +154,28 @@ function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
 }
 
 function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolean }) {
-  const isArtisan = user.role === 'artisan' || user.role === 'artisan_staff';
-  const activeArtisan = isArtisan && user.status === 'active';
+  const { pathname } = useLocation();
+  // Trong "Kênh nhà vườn" thẻ ngữ cảnh nói về nhà vườn; ở các khu khác nói về người dùng.
+  const isArtisan = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
+  const activeArtisan = isArtisan && user.farm?.status === 'active';
   const artisanWork = useQuery(artisanWorkQueryOptions(user.id, activeArtisan));
   const farm = artisanWork.data?.farm;
   const isBoard = user.role !== 'shipper' && WORKSPACE_ONLY_ROLES.includes(user.role);
 
   const thumbUrl = farm?.avatar?.thumb ?? farm?.coverPhoto?.thumb;
   const primaryTitle = isArtisan
-    ? (farm?.name ?? user.fullName)
+    ? (farm?.name ?? user.farm?.name ?? user.fullName)
     : isBoard
       ? 'Ban quản lý làng hoa'
       : user.fullName;
   const secondaryText = isArtisan
-    ? roleLabel[user.role]
+    ? user.farm?.isOwner
+      ? farmRoleLabel.owner
+      : farmRoleLabel.staff
     : isBoard
       ? `${user.fullName} · ${roleLabel[user.role]}`
-      : user.role === 'buyer'
-        ? 'Sổ đặt hoa · Khách mua'
+      : user.role === 'member'
+        ? 'Sổ đặt hoa · Thành viên'
         : roleLabel[user.role];
 
   return (
@@ -217,7 +221,7 @@ function WorkspaceNav({
   const sheet = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
   const { byRoute } = useWorkspaceNavBadges(user);
-  const groups = roleLinkGroups(user);
+  const groups = roleLinkGroups(user, pathname);
 
   useEffect(() => {
     const panel = sheet.current;

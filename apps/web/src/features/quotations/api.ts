@@ -1,3 +1,4 @@
+import { ApiError } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export const quotePath = '/api/quotation-requests';
@@ -155,4 +156,13 @@ export interface Plan {
   rejectReason: string | null;
   sentAt: string | null;
   unit: string;
+}
+
+/** Lỗi 403 OWN_FARM (chủ/nhân viên vườn gửi hoặc chào giá cho chính vườn mình) cần câu giải thích rõ. */
+export function ownFarmError(error: Error | null): Error | null {
+  if (error instanceof ApiError && error.details.code === 'OWN_FARM')
+    return new Error(
+      'Bạn không thể gửi yêu cầu báo giá cho hoặc chào giá trên yêu cầu của chính nhà vườn mình. Hãy chọn nhà vườn khác.',
+    );
+  return error;
 }

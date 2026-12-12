@@ -1,3 +1,4 @@
+import { requesterFarmIds } from './own-farm.js';
 import { listRfqLines, listBidLines, type RfqLine } from '../quotations/rfq-lines.js';
 import { SelfSplitService } from './self-split.service.js';
 import { Injectable } from '@nestjs/common';
@@ -53,7 +54,12 @@ export class SupplyPlanService {
         { status: request.status },
       );
     }
-    const bids = await manager.getRepository(Bid).findBy({ requestId: request.id });
+    // QT-TK-11: không phân bổ cho nhà vườn của chính khách mua.
+    const all = await manager.getRepository(Bid).findBy({ requestId: request.id });
+    const own = await requesterFarmIds(manager, request.buyerId, [
+      ...new Set(all.map((b) => b.artisanId)),
+    ]);
+    const bids = all.filter((b) => !own.has(b.artisanId));
     if (!bids.some((b) => b.status === 'submitted')) {
       throw conflict('Chưa có chào giá nào còn hiệu lực để lập phương án.', 'NO_LIVE_BID');
     }
@@ -283,8 +289,7 @@ export class SupplyPlanService {
   async listPlans(user: AuthUser, requestId: string) {
     const request = await transactionRepository(this.requests).findOneBy({ id: requestId });
     if (!request) throw notFound('Không tìm thấy yêu cầu báo giá.');
-    if (user.role === 'buyer' && request.buyerId !== user.id) throw forbidden();
-    if (user.role !== 'buyer' && !hasRole(user.role, COORDINATOR_ROLES)) throw forbidden();
+    if (!hasRole(user.role, COORDINATOR_ROLES) && request.buyerId !== user.id) throw forbidden();
     const rows = await transactionRepository(this.plans).find({
       where: { requestId },
       order: { createdAt: 'DESC' },
@@ -323,9 +328,9 @@ export class SupplyPlanService {
       id: plan.requestId,
     });
     assertCompleteRequest(request);
-    if (user.role === 'buyer') {
+    if (!hasRole(user.role, COORDINATOR_ROLES)) {
       if (request.buyerId !== user.id || plan.sentAt === null) throw forbidden();
-    } else if (!hasRole(user.role, COORDINATOR_ROLES)) throw forbidden();
+    }
     return this.planView(planId);
   }
 

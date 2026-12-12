@@ -21,7 +21,8 @@ export class ProfileService {
   update(user: AuthUser, dto: ProfileDto) {
     return this.database.transaction(async (manager) => {
       await manager.update(Account, user.id, { ...dto, organization: dto.organization ?? null });
-      return { user: toPublicUser(await manager.findOneByOrFail(Account, { id: user.id })) };
+      const account = await manager.findOneByOrFail(Account, { id: user.id });
+      return { user: toPublicUser(account, user.farm) };
     });
   }
 

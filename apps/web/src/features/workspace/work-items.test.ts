@@ -55,7 +55,7 @@ describe('work-items: tập trung dữ liệu việc cần xử lý theo vai tr�
   });
 
   it('ẩn huy hiệu của nguồn lỗi trong khi vẫn giữ các huy hiệu khỏe mạnh theo từng vai trò', () => {
-    const buyerBadges = buildNavBadges('buyer', {
+    const buyerBadges = buildNavBadges('member', {
       notif: ok({ unread: 2, total: 2, page: 1, pageSize: 1, hasMore: false, items: [] }),
       buyerTurn: ok({ total: 3, items: [] }),
       buyerLate: failed('500'),
@@ -78,10 +78,14 @@ describe('work-items: tập trung dữ liệu việc cần xử lý theo vai tr�
       reallocations: { total: 1, items: [] },
       draftBatches: { total: 0, items: [] },
     };
-    const artisanBadges = buildNavBadges('artisan', {
-      notif: ok({ unread: 0, total: 0, page: 1, pageSize: 1, hasMore: false, items: [] }),
-      artisanWork: ok(artisanWork),
-    });
+    const artisanBadges = buildNavBadges(
+      'member',
+      {
+        notif: ok({ unread: 0, total: 0, page: 1, pageSize: 1, hasMore: false, items: [] }),
+        artisanWork: ok(artisanWork),
+      },
+      true,
+    );
     expect(artisanBadges['/quan-ly/yeu-cau-nhan-duoc']?.count).toBe(4);
     expect(artisanBadges['/quan-ly/phan-viec']?.count).toBe(3);
     expect(artisanBadges['/quan-ly/lo']).toBeUndefined();

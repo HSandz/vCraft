@@ -8,7 +8,7 @@ import { FixedClock } from '../../common/clock.js';
 import { addDays, vnDate } from '../../common/dates.js';
 import { Account } from '../../modules/auth/account.entity.js';
 import { AuthService } from '../../modules/auth/auth.service.js';
-import type { AuthUser } from '../../modules/auth/auth.types.js';
+import type { AuthUser, FarmMembership } from '../../modules/auth/auth.types.js';
 import { ArtisanProfile } from '../../modules/artisans/artisan-profile.entity.js';
 import { Certificate } from '../../modules/artisans/certificate.entity.js';
 import { ArtisansService } from '../../modules/artisans/artisans.service.js';
@@ -109,7 +109,7 @@ export async function seedDemo(
   const categories = await dataSource.getRepository(FlowerCategory).find();
   const category = (index: number) => categories.find((c) => c.name === CATEGORY_NAMES[index])!;
 
-  const asUser = (account: Account): AuthUser => ({
+  const asUser = (account: Account, farm: FarmMembership | null = null): AuthUser => ({
     id: account.id,
     role: account.role,
     status: account.status,
@@ -120,6 +120,7 @@ export async function seedDemo(
     organization: account.organization,
     statusReason: account.statusReason,
     sessionId: '',
+    farm,
   });
 
   // ---------- tài khoản khách mua ----------
@@ -128,7 +129,7 @@ export async function seedDemo(
       auth.createAccount(manager, {
         email,
         password,
-        role: 'buyer',
+        role: 'member',
         status: 'active',
         fullName,
         phone,
@@ -156,7 +157,7 @@ export async function seedDemo(
       const account = await auth.createAccount(manager, {
         email: seed.email,
         password,
-        role: 'artisan',
+        role: 'member',
         status: 'active',
         fullName: seed.owner,
         phone: seed.phone,
@@ -165,6 +166,7 @@ export async function seedDemo(
       const profile = await repo.save(
         repo.create({
           accountId: account.id,
+          status: 'active',
           slug: slugify(seed.name),
           ownerName: seed.owner,
           name: seed.name,
@@ -247,17 +249,17 @@ export async function seedDemo(
       const account = await auth.createAccount(manager, {
         email,
         password,
-        role: 'artisan',
-        status,
+        role: 'member',
+        status: 'active',
         fullName: owner,
         phone,
       });
-      if (reason)
-        await manager.getRepository(Account).update({ id: account.id }, { statusReason: reason });
       const repo = manager.getRepository(ArtisanProfile);
       const profile = await repo.save(
         repo.create({
           accountId: account.id,
+          status,
+          statusReason: status === 'rejected' ? reason : null,
           slug: slugify(name),
           ownerName: owner,
           name,
@@ -613,14 +615,23 @@ export async function seedDemo(
   log('Đã tạo các lô trọng tâm (6 công bố, 1 đóng, 1 nháp, 1 thu hồi)');
 
   // Nhà vườn Tạm khóa: dùng đúng luồng nghiệp vụ để phiên và chào giá bị xử lý như thật.
-  await auth.suspend(
-    suspended.account.id,
+  await artisansService.suspendFarm(
+    suspended.profile.id,
     (await dataSource.getRepository(Account).findOneByOrFail({ role: 'admin' })).id,
     'Bị phản ánh bán hoa không đúng nguồn gốc; BQL đang xác minh.',
   );
 
   // ---------- luồng báo giá và đơn hàng: dùng chính các service nghiệp vụ với đồng hồ giả ----------
-  const user = (key: string) => asUser(artisanAccounts.get(key)!.account);
+  const user = (key: string) => {
+    const { account, profile } = artisanAccounts.get(key)!;
+    return asUser(account, {
+      id: profile.id,
+      slug: profile.slug,
+      name: profile.name,
+      status: 'active',
+      isOwner: true,
+    });
+  };
   const admin = asUser(await dataSource.getRepository(Account).findOneByOrFail({ role: 'admin' }));
   const b1 = asUser(buyer1);
   const b2 = asUser(buyer2);
@@ -634,7 +645,7 @@ export async function seedDemo(
     receiveMethod: 'pickup',
     scope: 'general',
     contactName: buyerUser.fullName,
-    contactPhone: buyerUser.phone,
+    contactPhone: buyerUser.phone ?? '',
     contactEmail: buyerUser.email,
     ...extraFields,
   });
@@ -801,6 +812,16 @@ export async function seedDemo(
     neededOn: day(21),
   });
   await placeBid('a1', direct, 48000, 300, 14);
+  // Trình diễn tài khoản chung: chủ vườn a3 đồng thời là bên mua, gửi yêu cầu báo giá cho vườn a1 (dữ liệu demo).
+  await sendRequest(user('a3'), {
+    title: '150 bó hồng bổ sung cho vườn tham quan',
+    categoryId: category(1).id,
+    quantity: 150,
+    unit: 'bo',
+    scope: 'targeted',
+    targetArtisanSlug: artisanAccounts.get('a1')!.profile.slug,
+    neededOn: day(18),
+  });
   log('Đã tạo các yêu cầu đang mở để trình diễn KB-03, KB-04');
 
   // ---------- tin cộng đồng ----------

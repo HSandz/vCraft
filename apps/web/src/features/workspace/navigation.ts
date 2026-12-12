@@ -2,6 +2,9 @@ import { matchPath } from 'react-router';
 import type { IconName } from '../../components/icons';
 import { roleHome, type User } from '../auth/api';
 
+/** Đường dẫn thuộc "Kênh nhà vườn" (giao diện bán hàng của thành viên có nhà vườn). */
+export const isFarmPath = (pathname: string) => /^\/quan-ly(?:\/|$)/.test(pathname);
+
 export interface WorkspaceLink {
   to: string;
   label: string;
@@ -32,124 +35,140 @@ const OVERVIEW: WorkspaceLink = {
   end: true,
 };
 
-export const workspaceLinks: Record<
-  'buyer' | 'artisan' | 'artisan_staff' | 'admin',
-  WorkspaceLink[]
-> = {
-  buyer: [
-    { to: '/khach-hang', label: 'Tổng quan', icon: 'layoutGrid', end: true },
-    { to: '/don-mua', label: 'Đơn mua lẻ', icon: 'receipt' },
-    { to: '/yeu-cau-bao-gia', label: 'Yêu cầu báo giá', icon: 'fileText' },
-    { to: '/don-hang', label: 'Đơn sỉ', icon: 'package' },
-    { to: '/ve-tham-quan', label: 'Vé tham quan', icon: 'ticket' },
-    { to: '/khieu-nai', label: 'Khiếu nại', icon: 'flag' },
-    INBOX,
-    ...SHARED_PERSONAL_LINKS,
-  ],
-  artisan: [
-    OVERVIEW,
-    ...SELLING,
-    { to: '/quan-ly/ho-so', label: 'Hồ sơ vườn', icon: 'sprout', group: 'Vườn' },
-    { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
-    { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
-    { to: '/quan-ly/vi-tien', label: 'Ví', icon: 'wallet', group: 'Tiền' },
-    { to: '/quan-ly/thong-ke', label: 'Thống kê', icon: 'chart', group: 'Tiền' },
-    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
-    { to: '/quan-ly/khieu-nai', label: 'Khiếu nại', icon: 'flag', group: 'Phản hồi' },
-    INBOX,
-    ...SHARED_PERSONAL_LINKS,
-  ],
-  artisan_staff: [
-    OVERVIEW,
-    ...SELLING,
-    { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
-    { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
-    { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
-    INBOX,
-    ...SHARED_PERSONAL_LINKS,
-  ],
-  admin: [
-    {
-      to: '/quan-tri',
-      label: 'Tổng quan',
-      icon: 'layoutGrid',
-      end: true,
-    },
-    {
-      to: '/quan-tri/duyet-nha-vuon',
-      label: 'Duyệt nhà vườn',
-      icon: 'shieldCheck',
-      group: 'Duyệt & điều phối',
-    },
-    { to: '/quan-tri/dieu-phoi', label: 'Điều phối', icon: 'split', group: 'Duyệt & điều phối' },
-    { to: '/quan-tri/don-hang', label: 'Đơn sỉ', icon: 'package', group: 'Đơn hàng & phản ánh' },
-    { to: '/quan-tri/phan-anh', label: 'Phản ánh', icon: 'flag', group: 'Đơn hàng & phản ánh' },
-    {
-      to: '/khieu-nai/ban-le',
-      label: 'Khiếu nại bán lẻ',
-      icon: 'flag',
-      group: 'Đơn hàng & phản ánh',
-    },
-    {
-      to: '/quan-tri/tai-khoan',
-      label: 'Quản lý tài khoản',
-      icon: 'users',
-      group: 'Danh mục & nội dung',
-    },
-    {
-      to: '/quan-tri/loai-hoa',
-      label: 'Phân loại hoa',
-      icon: 'layers',
-      group: 'Danh mục & nội dung',
-    },
-    {
-      to: '/quan-tri/diem-chung',
-      label: 'Điểm chung của làng',
-      icon: 'mapPin',
-      group: 'Danh mục & nội dung',
-    },
-    { to: '/quan-tri/lo', label: 'Quản lý lô', icon: 'qrCode', group: 'Danh mục & nội dung' },
-    {
-      to: '/quan-tri/danh-gia',
-      label: 'Kiểm duyệt đánh giá',
-      icon: 'star',
-      group: 'Danh mục & nội dung',
-    },
-    {
-      to: '/quan-tri/tin',
-      label: 'Tin cộng đồng',
-      icon: 'newspaper',
-      group: 'Danh mục & nội dung',
-    },
-    {
-      to: '/quan-tri/gia-hoa',
-      label: 'Bảng giá sỉ',
-      icon: 'tag',
-      group: 'Danh mục & nội dung',
-    },
-    { to: '/quan-tri/tai-chinh', label: 'Tài chính', icon: 'banknote' },
-    { to: '/quan-tri/thong-ke', label: 'Thống kê toàn sàn', icon: 'chart' },
-    { to: '/giao-hang', label: 'Giao hàng', icon: 'truck' },
-    INBOX,
-    ...SHARED_PERSONAL_LINKS,
-  ],
-};
+export const workspaceLinks: Record<'member' | 'owner' | 'farm_staff' | 'admin', WorkspaceLink[]> =
+  {
+    member: [
+      { to: '/khach-hang', label: 'Tổng quan', icon: 'layoutGrid', end: true },
+      { to: '/don-mua', label: 'Đơn mua lẻ', icon: 'receipt' },
+      { to: '/yeu-cau-bao-gia', label: 'Yêu cầu báo giá', icon: 'fileText' },
+      { to: '/don-hang', label: 'Đơn sỉ', icon: 'package' },
+      { to: '/ve-tham-quan', label: 'Vé tham quan', icon: 'ticket' },
+      { to: '/khieu-nai', label: 'Khiếu nại', icon: 'flag' },
+      INBOX,
+      ...SHARED_PERSONAL_LINKS,
+    ],
+    owner: [
+      OVERVIEW,
+      ...SELLING,
+      { to: '/quan-ly/ho-so', label: 'Hồ sơ vườn', icon: 'sprout', group: 'Vườn' },
+      { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
+      { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
+      { to: '/quan-ly/vi-tien', label: 'Ví', icon: 'wallet', group: 'Tiền' },
+      { to: '/quan-ly/thong-ke', label: 'Thống kê', icon: 'chart', group: 'Tiền' },
+      { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
+      { to: '/quan-ly/khieu-nai', label: 'Khiếu nại', icon: 'flag', group: 'Phản hồi' },
+      INBOX,
+      ...SHARED_PERSONAL_LINKS,
+    ],
+    farm_staff: [
+      OVERVIEW,
+      ...SELLING,
+      { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
+      { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
+      { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
+      INBOX,
+      ...SHARED_PERSONAL_LINKS,
+    ],
+    admin: [
+      {
+        to: '/quan-tri',
+        label: 'Tổng quan',
+        icon: 'layoutGrid',
+        end: true,
+      },
+      {
+        to: '/quan-tri/duyet-nha-vuon',
+        label: 'Duyệt nhà vườn',
+        icon: 'shieldCheck',
+        group: 'Duyệt & điều phối',
+      },
+      { to: '/quan-tri/dieu-phoi', label: 'Điều phối', icon: 'split', group: 'Duyệt & điều phối' },
+      { to: '/quan-tri/don-hang', label: 'Đơn sỉ', icon: 'package', group: 'Đơn hàng & phản ánh' },
+      { to: '/quan-tri/phan-anh', label: 'Phản ánh', icon: 'flag', group: 'Đơn hàng & phản ánh' },
+      {
+        to: '/khieu-nai/ban-le',
+        label: 'Khiếu nại bán lẻ',
+        icon: 'flag',
+        group: 'Đơn hàng & phản ánh',
+      },
+      {
+        to: '/quan-tri/tai-khoan',
+        label: 'Quản lý tài khoản',
+        icon: 'users',
+        group: 'Danh mục & nội dung',
+      },
+      {
+        to: '/quan-tri/loai-hoa',
+        label: 'Phân loại hoa',
+        icon: 'layers',
+        group: 'Danh mục & nội dung',
+      },
+      {
+        to: '/quan-tri/diem-chung',
+        label: 'Điểm chung của làng',
+        icon: 'mapPin',
+        group: 'Danh mục & nội dung',
+      },
+      { to: '/quan-tri/lo', label: 'Quản lý lô', icon: 'qrCode', group: 'Danh mục & nội dung' },
+      {
+        to: '/quan-tri/danh-gia',
+        label: 'Kiểm duyệt đánh giá',
+        icon: 'star',
+        group: 'Danh mục & nội dung',
+      },
+      {
+        to: '/quan-tri/tin',
+        label: 'Tin cộng đồng',
+        icon: 'newspaper',
+        group: 'Danh mục & nội dung',
+      },
+      {
+        to: '/quan-tri/gia-hoa',
+        label: 'Bảng giá sỉ',
+        icon: 'tag',
+        group: 'Danh mục & nội dung',
+      },
+      { to: '/quan-tri/tai-chinh', label: 'Tài chính', icon: 'banknote' },
+      { to: '/quan-tri/thong-ke', label: 'Thống kê toàn sàn', icon: 'chart' },
+      { to: '/giao-hang', label: 'Giao hàng', icon: 'truck' },
+      INBOX,
+      ...SHARED_PERSONAL_LINKS,
+    ],
+  };
 
 export interface WorkspaceNavGroup {
   label?: string;
   items: WorkspaceLink[];
 }
 
-export function roleLinks(user: User): WorkspaceLink[] {
-  const { role, status } = user;
-  if (role === 'buyer' || role === 'artisan_staff') return workspaceLinks[role];
-  if (role === 'artisan')
-    return status === 'active'
-      ? workspaceLinks.artisan
-      : [
-          ...workspaceLinks.artisan.filter((link) => link.to === '/quan-ly/ho-so'),
-          ...SHARED_PERSONAL_LINKS,
-        ];
+/** Menu "Kênh nhà vườn" cho thành viên có nhà vườn; trả về null nếu không có nhà vườn. */
+function farmLinks(user: User): WorkspaceLink[] | null {
+  const farm = user.farm;
+  if (user.role !== 'member' || !farm) return null;
+  if (farm.status !== 'active')
+    return [
+      ...workspaceLinks.owner.filter((link) => link.to === '/quan-ly/ho-so'),
+      ...SHARED_PERSONAL_LINKS,
+    ];
+  return farm.isOwner ? workspaceLinks.owner : workspaceLinks.farm_staff;
+}
+
+/**
+ * Thành viên thấy menu "Mua hàng" ở mọi đường dẫn, trừ `/quan-ly…` (và `/giao-hang` khi có nhà
+ * vườn đang hoạt động) dùng menu "Kênh nhà vườn". `pathname` bỏ trống thì lấy menu mua hàng.
+ */
+export function roleLinks(user: User, pathname = ''): WorkspaceLink[] {
+  const { role } = user;
+  if (role === 'member') {
+    const farm = farmLinks(user);
+    if (
+      farm &&
+      (isFarmPath(pathname) ||
+        (pathname.startsWith('/giao-hang') && user.farm?.status === 'active'))
+    )
+      return farm;
+    return workspaceLinks.member;
+  }
   if (role === 'admin' || role === 'super_admin') return workspaceLinks.admin;
   const routes = {
     moderator: [
@@ -187,8 +206,8 @@ export function roleLinks(user: User): WorkspaceLink[] {
   ];
 }
 
-export function roleLinkGroups(user: User): WorkspaceNavGroup[] {
-  const links = roleLinks(user);
+export function roleLinkGroups(user: User, pathname = ''): WorkspaceNavGroup[] {
+  const links = roleLinks(user, pathname);
   const groups: WorkspaceNavGroup[] = [];
   for (const item of links) {
     const last = groups[groups.length - 1];
@@ -222,14 +241,19 @@ export function workspaceBreadcrumbs(
 ): BreadcrumbItem[] {
   const cleanTitle = currentTitle.replace(/^Minh họa ·\s*/, '');
   if (!user) return [{ label: cleanTitle }];
-  const homePath = roleHome(user);
-  const groups = roleLinkGroups(user);
+  const inFarm = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
+  const homePath = inFarm
+    ? user.farm?.status === 'active'
+      ? '/quan-ly'
+      : '/quan-ly/ho-so'
+    : roleHome(user);
+  const groups = roleLinkGroups(user, pathname);
   const homeItem = groups.flatMap((g) => g.items).find((item) => item.to === homePath);
   const matched = currentLink(groups, pathname);
 
   const crumbs: BreadcrumbItem[] = [
     {
-      label: homeItem?.label ?? 'Không gian làm việc',
+      label: inFarm ? 'Kênh nhà vườn' : (homeItem?.label ?? 'Không gian làm việc'),
       to: pathname === homePath ? undefined : homePath,
     },
   ];

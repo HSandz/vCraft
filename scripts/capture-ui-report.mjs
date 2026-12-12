@@ -289,18 +289,32 @@ async function resolveSampleData(baseUrl) {
   // Farm Owner resolution + Staff creation
   const farmOwner = new ApiClient(baseUrl);
   await farmOwner.login('vuoncuclam@demo.vbloom.example', DEMO_PASSWORD);
-  const staffCreate = await farmOwner.post('/api/artisans/me/staff', {
-    fullName: 'Nguyễn Thị Lan (Nhân viên vườn)',
+  // Nhân viên vườn là thành viên thường được chủ vườn thêm bằng email: đăng ký tối thiểu rồi thêm.
+  const staffAccount = new ApiClient(baseUrl);
+  const staffRegister = await staffAccount.post('/api/auth/register', {
     email: 'nhanvien-ui@demo.vbloom.example',
-    phone: '0912000456',
-    title: 'Nhân viên đóng gói & quét vé',
     password: DEMO_PASSWORD,
+    fullName: 'Nguyễn Thị Lan (Nhân viên vườn)',
+    privacyConsent: true,
   });
-  // Chạy lại với `--no-seed`: tài khoản đã có sẵn nên API trả 422 trường email, không phải lỗi.
-  const staffExists = staffCreate.status === 409 || Boolean(staffCreate.body?.fields?.email);
-  if (!staffCreate.ok && !staffExists) {
-    console.warn(`Warning creating UI staff account: ${staffCreate.status}`);
+  // Chạy lại với `--no-seed`: tài khoản đã có sẵn nên đăng ký bị từ chối (409/422), không phải lỗi.
+  if (!staffRegister.ok && ![409, 422].includes(staffRegister.status)) {
+    console.warn(`Warning registering UI staff account: ${staffRegister.status}`);
   }
+  const staffCreate = await farmOwner.post('/api/artisans/me/staff', {
+    email: 'nhanvien-ui@demo.vbloom.example',
+    title: 'Nhân viên đóng gói & quét vé',
+  });
+  const staffExists = staffCreate.status === 409;
+  if (!staffCreate.ok && !staffExists) {
+    console.warn(`Warning adding UI staff member: ${staffCreate.status}`);
+  }
+  const farmMe = await farmOwner.get('/api/auth/me');
+  const ownFarmSlug = farmMe.body?.user?.farm?.slug;
+  const ownProducts = ownFarmSlug
+    ? await guest.get(`/api/products?artisan=${encodeURIComponent(ownFarmSlug)}&pageSize=1`)
+    : null;
+  const primaryOwnProductSlug = ownProducts?.body?.items?.[0]?.slug || null;
   const [farmBatches, farmInvitations, farmOrders, farmRetail, farmDisputes, farmInbox] =
     await Promise.all([
       farmOwner.get('/api/my/batches?page=1'),
@@ -389,6 +403,7 @@ async function resolveSampleData(baseUrl) {
     roleClients,
     sampleCartItems,
     primaryProductSlug,
+    primaryOwnProductSlug,
     primaryFarmSlug,
     sampleBatchCode: fallbackTraceCode,
     sampleTourSlug,
@@ -470,8 +485,12 @@ function buildRoleConfigs(samples) {
       email: null,
       screens: [
         item('auth-login', 'Đăng nhập', '/dang-nhap'),
-        item('auth-register', 'Đăng ký khách mua', '/dang-ky'),
-        item('auth-artisan-reg', 'Đăng ký nhà vườn (KYC)', '/dang-ky/nha-vuon'),
+        item('auth-register', 'Đăng ký thành viên (một form)', '/dang-ky'),
+        item(
+          'auth-open-farm-redirect',
+          'Mở nhà vườn khi chưa đăng nhập (về đăng nhập)',
+          '/mo-nha-vuon',
+        ),
         item('auth-forgot', 'Quên mật khẩu', '/quen-mat-khau'),
         item('auth-reset', 'Đặt lại mật khẩu', '/dat-lai-mat-khau'),
         item('auth-verify', 'Xác minh email', '/xac-minh-email'),
@@ -479,10 +498,11 @@ function buildRoleConfigs(samples) {
     },
     {
       roleId: 'buyer',
-      roleLabel: 'Buyer (Khách mua)',
+      roleLabel: 'Member (Thành viên chưa có nhà vườn)',
       email: 'khachmua1@demo.vbloom.example',
       screens: [
-        item('buyer-dash', 'Bảng điều khiển khách mua', '/khach-hang'),
+        item('buyer-dash', 'Bảng điều khiển thành viên', '/khach-hang'),
+        item('buyer-open-farm', 'Mở nhà vườn (nộp hồ sơ)', '/mo-nha-vuon'),
         item('buyer-cart', 'Giỏ hàng đã đăng nhập', '/gio-hang'),
         item('buyer-checkout', 'Thanh toán nhiều nhà vườn', '/thanh-toan'),
         item('buyer-rfqs', 'Danh sách YCBG sỉ', '/yeu-cau-bao-gia'),
@@ -556,9 +576,20 @@ function buildRoleConfigs(samples) {
     },
     {
       roleId: 'artisan',
-      roleLabel: 'Farm Owner (Chủ nhà vườn)',
+      roleLabel: 'Member có nhà vườn (chủ vườn, Kênh nhà vườn)',
       email: 'vuoncuclam@demo.vbloom.example',
       screens: [
+        item('farm-member-home', 'Khu mua hàng của chủ vườn (có nút Kênh nhà vườn)', '/khach-hang'),
+        item('farm-open-farm', 'Mở nhà vườn khi đã có vườn (chuyển về hồ sơ)', '/mo-nha-vuon'),
+        ...(samples.primaryOwnProductSlug
+          ? [
+              item(
+                'farm-own-product',
+                'Sản phẩm của chính nhà vườn (ghi chú thay nút mua)',
+                `/hoa/${samples.primaryOwnProductSlug}`,
+              ),
+            ]
+          : []),
         item('farm-overview', 'Tổng quan nhà vườn', '/quan-ly'),
         item('farm-analytics', 'Thống kê doanh thu & vận hành', '/quan-ly/thong-ke'),
         item('farm-profile', 'Hồ sơ gian hàng, ngân hàng & nhân viên', '/quan-ly/ho-so'),
@@ -633,7 +664,7 @@ function buildRoleConfigs(samples) {
     },
     {
       roleId: 'artisan_alt',
-      roleLabel: 'Farm Owner (vườn khác: đơn lẻ & khiếu nại)',
+      roleLabel: 'Member có nhà vườn (vườn khác: đơn lẻ & khiếu nại)',
       email: null,
       screens: [
         ...(samples.sampleAltRetailId
@@ -675,8 +706,20 @@ function buildRoleConfigs(samples) {
       ],
     },
     {
+      roleId: 'farm_pending',
+      roleLabel: 'Member có nhà vườn chờ duyệt',
+      email: 'vuonhoamoi@demo.vbloom.example',
+      screens: [
+        item('pending-home', 'Khu mua hàng khi vườn chờ duyệt', '/khach-hang'),
+        item('pending-profile', 'Hồ sơ chờ duyệt (Kênh nhà vườn)', '/quan-ly/ho-so'),
+        item('pending-products', 'Sản phẩm bị chuyển về hồ sơ', '/quan-ly/san-pham'),
+        item('pending-cart', 'Giỏ hàng vẫn dùng được', '/gio-hang'),
+        item('pending-rfq', 'Yêu cầu báo giá vẫn dùng được', '/yeu-cau-bao-gia'),
+      ],
+    },
+    {
       roleId: 'artisan_staff',
-      roleLabel: 'Farm Staff (Nhân viên vườn)',
+      roleLabel: 'Member là nhân viên vườn (Kênh nhà vườn, bớt mục chủ)',
       email: 'nhanvien-ui@demo.vbloom.example',
       screens: [
         item('staff-overview', 'Tổng quan nhân viên vườn', '/quan-ly'),

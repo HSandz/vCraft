@@ -33,7 +33,7 @@ import {
   useFilters,
 } from '../catalog/components';
 import { getCategories, type CatalogProduct } from '../catalog/api';
-import { useSession } from '../auth/api';
+import { OwnFarmNote, useFarmRelation } from '../retail/own-farm';
 import { StorefrontReviews } from '../reviews/components';
 import { artisanQuery, getArtisans, type ArtisanDetail } from './api';
 import common from '../catalog/catalog.module.css';
@@ -163,8 +163,8 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const storeChannel = params.get('kenh') ?? '';
   const storeSort = params.get('sap-xep') ?? 'newest';
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: getCategories });
-  const role = useSession().data?.user?.role;
-  const canQuote = !role || role === 'buyer';
+  const relation = useFarmRelation(a.slug);
+  const canQuote = relation === 'none';
   const products = useQuery({
     queryKey: [
       'artisan-products',
@@ -418,6 +418,15 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             {canQuote && (
               <div className={styles.quoteAction}>
                 <Link to={`/yeu-cau-bao-gia/tao?nha-vuon=${a.slug}`}>Yêu cầu báo giá nhà vườn</Link>
+              </div>
+            )}
+            {relation === 'own' && (
+              <div className={styles.quoteAction}>
+                <OwnFarmNote
+                  text="Nhà vườn của bạn"
+                  to="/quan-ly/ho-so"
+                  linkLabel="Quản lý hồ sơ"
+                />
               </div>
             )}
             {a.experiences && a.experiences.length > 0 && (

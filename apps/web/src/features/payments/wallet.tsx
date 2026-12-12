@@ -103,7 +103,7 @@ const ledgerColumns: Column<LedgerRow>[] = [
 
 export function WalletPage() {
   return (
-    <Protected roles={['artisan']} active>
+    <Protected farm={{ owner: true }}>
       <Wallet />
     </Protected>
   );

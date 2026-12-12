@@ -1,3 +1,4 @@
+import { MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
@@ -33,7 +34,7 @@ export class CommunityService {
       maxImages: 5,
       visibility: 'public',
       assertManage: async (user) => {
-        if (user.role !== 'admin') throw forbidden();
+        if (!hasRole(user.role, MODERATOR_ROLES)) throw forbidden();
       },
     });
   }
@@ -49,8 +50,8 @@ export class CommunityService {
     qb.where("n.status = 'published'");
     const internalAllowed =
       user &&
-      (user.role === 'admin' ||
-        ((user.role === 'artisan' || user.role === 'artisan_staff') && user.status === 'active'));
+      (hasRole(user.role, MODERATOR_ROLES) ||
+        (user.role === 'member' && user.farm?.status === 'active'));
     if (!internalAllowed) qb.andWhere("n.scope = 'public'");
     return qb;
   }

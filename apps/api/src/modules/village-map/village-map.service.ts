@@ -7,6 +7,7 @@ import { vnDate } from '../../common/dates.js';
 import { conflict, forbidden, invalid } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
+import { activeFarmSql } from '../artisans/farm-access.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import type { VisitDay } from '../artisans/artisan-profile.entity.js';
 import { ArtisansService } from '../artisans/artisans.service.js';
@@ -35,7 +36,7 @@ export class VillageMapService {
     const qb = this.profiles
       .createQueryBuilder('p')
       .innerJoin(Account, 'a', 'a.id = p.accountId')
-      .where("a.status = 'active'")
+      .where(activeFarmSql('p', 'a'))
       .andWhere('p.publicReady = :ready', { ready: true })
       .andWhere('p.lat IS NOT NULL')
       .andWhere('p.lng IS NOT NULL');

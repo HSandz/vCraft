@@ -16,6 +16,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { unitName } from '../quotations/quotations.service.js';
+import { isRequesterFarm, requesterFarmIds } from './own-farm.js';
 import { trimBatchLinksToQuantity } from './batch-capacity.js';
 import { Allocation, Order } from './order.entities.js';
 import { ReallocationProposal } from './reallocation.entity.js';
@@ -79,6 +80,9 @@ export class ReallocationsService {
     const account = profile
       ? await manager.getRepository(Account).findOneBy({ id: profile.accountId })
       : null;
+    if (await isRequesterFarm(manager, request.buyerId, receiverArtisanId)) {
+      throw forbidden('Không thể chuyển phần việc sang nhà vườn của chính khách mua.', 'OWN_FARM');
+    }
     const held = (
       await manager.getRepository(Allocation).findBy({
         orderId: source.orderId,
@@ -91,7 +95,7 @@ export class ReallocationsService {
       source: { artisanId: source.artisanId, status: source.status, quantity: source.quantity },
       receiver: {
         artisanId: receiverArtisanId,
-        accountActive: account?.status === 'active',
+        accountActive: account?.status === 'active' && profile?.status === 'active',
         profilePublic: profile?.publicReady === true,
         bid: bid ? { ...bid } : null,
         held,
@@ -143,7 +147,12 @@ export class ReallocationsService {
       };
     }
     const bids = await transactionRepository(this.bids).findBy({ requestId: request.id });
-    const nonSourceBids = bids.filter((b) => b.artisanId !== source.artisanId);
+    const ownFarms = await requesterFarmIds(this.dataSource.manager, request.buyerId, [
+      ...new Set(bids.map((b) => b.artisanId)),
+    ]);
+    const nonSourceBids = bids.filter(
+      (b) => b.artisanId !== source.artisanId && !ownFarms.has(b.artisanId),
+    );
     const candidateIds = [...new Set(nonSourceBids.map((b) => b.artisanId))];
     const [profiles, orderAllocations] = await Promise.all([
       candidateIds.length
@@ -185,7 +194,7 @@ export class ReallocationsService {
         source: { artisanId: source.artisanId, status: source.status, quantity: source.quantity },
         receiver: {
           artisanId: bid.artisanId,
-          accountActive: account?.status === 'active',
+          accountActive: account?.status === 'active' && profile?.status === 'active',
           profilePublic: profile?.publicReady === true,
           bid: { ...bid },
           held: heldMap.get(bid.artisanId) ?? 0,
@@ -348,22 +357,15 @@ export class ReallocationsService {
 
   /** Người gọi là nhà vườn nhận hay khách mua của đơn; người khác bị từ chối (kiểm tra chủ sở hữu ở backend). */
   private async who(user: AuthUser, proposal: ReallocationProposal): Promise<Who> {
-    if (user.role === 'artisan' || user.role === 'artisan_staff') {
-      const { profile } = await resolveFarmProfile(
-        transactionRepository(this.profiles).manager,
-        user,
-      );
-      if (profile.id !== proposal.receiverArtisanId) throw forbidden();
+    if (user.role !== 'member') throw forbidden();
+    if (user.farm?.status === 'active' && user.farm.id === proposal.receiverArtisanId) {
       return 'receiver';
     }
-    if (user.role === 'buyer') {
-      const request = await transactionRepository(this.requests).findOneByOrFail({
-        id: proposal.requestId,
-      });
-      if (request.buyerId !== user.id) throw forbidden();
-      return 'buyer';
-    }
-    throw forbidden();
+    const request = await transactionRepository(this.requests).findOneByOrFail({
+      id: proposal.requestId,
+    });
+    if (request.buyerId !== user.id) throw forbidden();
+    return 'buyer';
   }
 
   async accept(user: AuthUser, id: string, version: number) {

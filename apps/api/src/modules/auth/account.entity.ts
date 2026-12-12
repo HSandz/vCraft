@@ -7,18 +7,13 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
-export type Role =
-  | 'buyer'
-  | 'artisan'
-  | 'artisan_staff'
-  | 'admin'
-  | 'moderator'
-  | 'coordinator'
-  | 'finance_admin'
-  | 'super_admin'
-  | 'shipper';
-/** pending/rejected chỉ dùng cho nhà vườn (SRS 7.1). */
-export type AccountStatus = 'pending' | 'rejected' | 'active' | 'suspended';
+/** Vai trò nội bộ: tài khoản của BQL và người giao hàng, không có quyền thành viên. */
+export type StaffRole =
+  'admin' | 'moderator' | 'coordinator' | 'finance_admin' | 'super_admin' | 'shipper';
+/** Mọi người dùng tự đăng ký là `member`; nhà vườn là quyền gắn thêm (artisan_profiles). */
+export type Role = 'member' | StaffRole;
+/** Duyệt hồ sơ nhà vườn nằm ở `artisan_profiles.status`, không còn ở tài khoản. */
+export type AccountStatus = 'active' | 'suspended';
 
 @Entity('accounts')
 export class Account {
@@ -42,8 +37,9 @@ export class Account {
   @Column({ type: 'varchar', length: 120 })
   fullName!: string;
 
-  @Column({ type: 'varchar', length: 20 })
-  phone!: string;
+  /** Hỏi khi lưu địa chỉ/thanh toán hoặc nộp hồ sơ nhà vườn nên có thể chưa có. */
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  phone!: string | null;
 
   @Column({ type: 'varchar', length: 160, nullable: true })
   organization!: string | null;

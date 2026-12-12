@@ -5,12 +5,14 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
+import { assertNotOwnFarm, loadFarmMembership } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { hashToken } from '../auth/password.js';
 import { PRODUCT_OWNER } from '../catalog/catalog.service.js';
 import { MediaService } from '../media/media.service.js';
 import type { CartItemDto } from './retail.dto.js';
 
+export const OWN_FARM_CART_MESSAGE = 'Bạn không thể mua sản phẩm của nhà vườn mình.';
 export const GUEST_CART_COOKIE = 'vbloom_cart';
 const CART_LIMIT = 100;
 export const shippingFeeVnd = 30_000n;
@@ -20,7 +22,7 @@ export interface CartIdentity {
   token?: string;
 }
 export function identity(user: AuthUser | undefined, raw: string | null): CartIdentity {
-  if (user?.role === 'buyer' && user.status === 'active') return { accountId: user.id };
+  if (user?.role === 'member') return { accountId: user.id };
   return raw && /^[a-f0-9]{64}$/.test(raw) ? { token: raw } : {};
 }
 
@@ -74,15 +76,20 @@ export class CartService {
       const guest = await this.lock(manager, { token }, false);
       if (!guest) return;
       const member = await this.lock(manager, { accountId }, true);
+      // QT-TK-11: bỏ dòng thuộc nhà vườn của chính tài khoản khi gộp giỏ khách.
+      const farmId = (await loadFarmMembership(manager, accountId))?.id ?? null;
       await manager.query(
         `
         INSERT INTO cart_items ("cartId","variantId","batchId",quantity)
-        SELECT $1,"variantId","batchId",quantity FROM cart_items WHERE "cartId" = $2
+        SELECT $1,"variantId","batchId",quantity FROM cart_items
+         WHERE "cartId" = $2 AND ($3::uuid IS NULL OR "variantId" NOT IN (
+           SELECT v.id FROM product_variants v JOIN products p ON p.id = v."productId"
+            WHERE p."artisanId" = $3::uuid))
         ORDER BY "variantId"
         ON CONFLICT ("cartId","variantId") DO UPDATE SET quantity = LEAST(1000000,cart_items.quantity + EXCLUDED.quantity),
           "batchId" = CASE WHEN cart_items."batchId" IS NOT DISTINCT FROM EXCLUDED."batchId" THEN cart_items."batchId" END
       `,
-        [member, guest],
+        [member, guest, farmId],
       );
       await manager.query('DELETE FROM carts WHERE id = $1', [guest]);
       await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [
@@ -107,14 +114,17 @@ export class CartService {
           item.variantId,
         ]);
       } else {
-        const [variant] = await manager.query<{ productId: string; unit: string }[]>(
-          `SELECT v."productId",v.unit FROM product_variants v JOIN products p ON p.id = v."productId"
+        const [variant] = await manager.query<
+          { productId: string; unit: string; artisanId: string }[]
+        >(
+          `SELECT v."productId",v.unit,p."artisanId" FROM product_variants v JOIN products p ON p.id = v."productId"
            JOIN artisan_profiles f ON f.id = p."artisanId" JOIN accounts a ON a.id = f."accountId"
            WHERE v.id = $1 AND v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR p."isSampleBox")
-             AND COALESCE(v."retailPrice",p."retailPrice") > 0 AND a.status = 'active' AND f."publicReady"`,
+             AND COALESCE(v."retailPrice",p."retailPrice") > 0 AND a.status = 'active' AND f.status = 'active' AND f."publicReady"`,
           [item.variantId],
         );
         if (!variant) throw notFound('Phiên bản hoa này chưa bán lẻ.');
+        assertNotOwnFarm(user, variant.artisanId, OWN_FARM_CART_MESSAGE);
         if (item.batchId) {
           const [batch] = await manager.query(
             `SELECT b.id FROM batches b JOIN products p ON p.id = b."productId"
@@ -168,7 +178,7 @@ export class CartService {
         COALESCE(v."retailPrice",p."retailPrice")::text AS "currentPrice",
         CASE WHEN b.id IS NOT NULL THEN GREATEST(0,COALESCE(b."harvestedQty",b."expectedQty",0) - b."reservedQty") END AS "batchAvailable",
         (v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR p."isSampleBox") AND f."publicReady"
-         AND a.status = 'active' AND COALESCE(v."retailPrice",p."retailPrice",0) > 0
+         AND a.status = 'active' AND f.status = 'active' AND COALESCE(v."retailPrice",p."retailPrice",0) > 0
          AND (b.id IS NULL OR (b.status IN ('published','closed') AND COALESCE(b."expectedUnit",p.unit) = v.unit))) AS available
       FROM cart_items i JOIN product_variants v ON v.id = i."variantId" JOIN products p ON p.id = v."productId"
       JOIN artisan_profiles f ON f.id = p."artisanId" JOIN accounts a ON a.id = f."accountId"

@@ -12,28 +12,14 @@ import {
   Min,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
-import {
-  EmptyToNull,
-  IsDay,
-  PASSWORD_MESSAGE,
-  PASSWORD_RULE,
-  Trim,
-  VnPhone,
-} from '../../common/dto.js';
+import { EmptyToNull, IsDay, Trim, VnPhone } from '../../common/dto.js';
 import { IsEmail } from 'class-validator';
 
 const name = (label: string, min: number, max: number) =>
   Length(min, max, { message: `${label} từ ${min} đến ${max} ký tự.` });
 
-export class RegisterArtisanDto {
-  @Trim()
-  @IsEmail({}, { message: 'Email không hợp lệ.' })
-  @MaxLength(254)
-  email!: string;
-
-  @Matches(PASSWORD_RULE, { message: PASSWORD_MESSAGE })
-  password!: string;
-
+/** Thành viên đã đăng nhập nộp hồ sơ mở nhà vườn (POST /artisans/apply, multipart). */
+export class ApplyArtisanDto {
   @Trim()
   @IsString({ message: 'Vui lòng nhập họ tên chủ hộ.' })
   @name('Họ tên chủ hộ', 2, 120)
@@ -81,28 +67,20 @@ export class RegisterArtisanDto {
   @IsString()
   @MaxLength(120, { message: 'Tên chủ tài khoản tối đa 120 ký tự.' })
   bankAccountHolder?: string | null;
-
-  @IsOptional()
-  @Transform(({ value }) =>
-    value === true || value === 'true'
-      ? true
-      : value === false || value === 'false'
-        ? false
-        : value,
-  )
-  @IsBoolean({ message: 'Giá trị đồng ý chính sách bảo mật không hợp lệ.' })
-  privacyConsent?: boolean;
 }
 
-/** Sửa phần đăng ký khi tài khoản Chờ duyệt hoặc Bị từ chối (QĐ-22). */
+/** Sửa phần đăng ký khi hồ sơ nhà vườn Chờ duyệt hoặc Bị từ chối (QĐ-22). */
 export class UpdateRegistrationDto {
+  // Họ tên chủ hộ và số điện thoại lấy từ tài khoản/hồ sơ đã nộp; form sửa đăng ký không còn gửi hai trường này.
+  @IsOptional()
   @Trim()
   @IsString()
   @name('Họ tên chủ hộ', 2, 120)
-  ownerName!: string;
+  ownerName?: string;
 
+  @IsOptional()
   @VnPhone()
-  phone!: string;
+  phone?: string;
 
   @Trim()
   @IsString()
@@ -222,22 +200,12 @@ export class UpdateBankDto {
   bankAccountHolder!: string;
 }
 
+/** Thêm thành viên đã có tài khoản làm nhân viên nhà vườn bằng email. */
 export class CreateFarmStaffDto {
-  @Trim()
-  @IsString({ message: 'Vui lòng nhập họ tên nhân viên.' })
-  @name('Họ tên nhân viên', 2, 120)
-  fullName!: string;
-
   @Trim()
   @IsEmail({}, { message: 'Email không hợp lệ.' })
   @MaxLength(254)
   email!: string;
-
-  @VnPhone()
-  phone!: string;
-
-  @Matches(PASSWORD_RULE, { message: PASSWORD_MESSAGE })
-  password!: string;
 
   @EmptyToNull()
   @Trim()

@@ -9,7 +9,7 @@ import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { activeFarmSql, assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import { slugify } from '../artisans/profile-rules.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
@@ -106,7 +106,7 @@ export class TourismService {
     id: string,
     lock = false,
   ) {
-    if (user.status !== 'active' || user.role !== 'artisan') throw forbidden();
+    if (!user.farm?.isOwner || user.farm.status !== 'active') throw forbidden();
     const { profile } = await resolveFarmProfile(manager, user);
     const [exp] = await manager.query<TourExperienceRow[]>(
       `SELECT * FROM tour_experiences WHERE id = $1 AND "artisanId" = $2 ${lock ? 'FOR UPDATE' : ''}`,
@@ -135,7 +135,7 @@ export class TourismService {
     const today = vnDate(now);
     const horizon = addDays(today, 42);
     const args: unknown[] = [today];
-    const where = ["e.status = 'active'", "a.status = 'active'", 'f."publicReady" = true'];
+    const where = ["e.status = 'active'", activeFarmSql('f', 'a'), 'f."publicReady" = true'];
     if (query.artisan) {
       where.push(`f.slug = $${args.push(query.artisan)}`);
     }
@@ -245,7 +245,7 @@ export class TourismService {
        FROM tour_experiences e
        JOIN artisan_profiles f ON f.id = e."artisanId"
        JOIN accounts a ON a.id = f."accountId"
-       WHERE ${condition} AND e.status = 'active' AND a.status = 'active'`,
+       WHERE ${condition} AND e.status = 'active' AND ${activeFarmSql('f', 'a')}`,
       [idOrSlug],
     );
     if (!exp) throw notFound('Không tìm thấy trải nghiệm tham quan.');
@@ -501,10 +501,15 @@ export class TourismService {
         `SELECT e.* FROM tour_experiences e
          JOIN artisan_profiles f ON f.id = e."artisanId"
          JOIN accounts a ON a.id = f."accountId"
-         WHERE e.id = $1 AND e.status = 'active' AND a.status = 'active'`,
+         WHERE e.id = $1 AND e.status = 'active' AND ${activeFarmSql('f', 'a')}`,
         [slot.experienceId],
       );
       if (!exp) throw conflict('Trải nghiệm tham quan hiện tạm ngưng.', 'EXPERIENCE_UNAVAILABLE');
+      assertNotOwnFarm(
+        user,
+        exp.artisanId,
+        'Bạn không thể đặt trải nghiệm của chính nhà vườn mình.',
+      );
       const now = this.clock.now();
       const visitDate = normalizeVisitDate(slot.visitDate);
       if (slot.status !== 'open' || vnSlotTimestamp(visitDate, slot.startTime) <= now) {
@@ -751,12 +756,8 @@ export class TourismService {
       [code],
     );
     if (!row) throw notFound('Không tìm thấy vé tham quan.');
-    const isBuyer = user.role === 'buyer' && row.buyerId === user.id;
-    let isFarm = false;
-    if (['artisan', 'artisan_staff'].includes(user.role)) {
-      const { profile } = await resolveFarmProfile(manager, user);
-      isFarm = profile.id === row.artisanId;
-    }
+    const isBuyer = user.role === 'member' && row.buyerId === user.id;
+    const isFarm = user.role === 'member' && user.farm?.id === row.artisanId;
     if (!isBuyer && !isFarm) throw notFound('Không tìm thấy vé tham quan.');
 
     const visitDate = normalizeVisitDate(row.visitDate);

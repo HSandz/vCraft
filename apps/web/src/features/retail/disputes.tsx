@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
-import { COORDINATOR_ROLES, FINANCE_ROLES, useSession } from '../auth/api';
+import { COORDINATOR_ROLES, FINANCE_ROLES, farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor } from '../auth/two-factor';
 import {
@@ -24,7 +24,7 @@ import workspace from '../workspace/workspace.module.css';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from './retail.module.css';
 
-const roles = ['buyer', 'artisan', ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
+const roles = ['member', ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
 const states: Record<string, string> = {
   draft: 'Bản nháp',
   awaiting_vendor_response: 'Chờ nhà vườn phản hồi',
@@ -160,7 +160,7 @@ export function RetailDisputeList() {
 export function RetailDisputePage() {
   const { id = '' } = useParams();
   return (
-    <Protected roles={[...roles]} active>
+    <Protected roles={[...roles]}>
       <Workspace
         title="Khiếu nại bán lẻ"
         back={id ? { to: route, label: 'Danh sách khiếu nại bán lẻ' } : undefined}
@@ -180,6 +180,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   const version = { version: claim.version };
   const coordinate = COORDINATOR_ROLES.some((role) => user.role === role);
   const finance = FINANCE_ROLES.some((role) => user.role === role);
+  const vendor = farmAccess(user, { owner: true });
   const submit = useWrite(async (values: FormData) => {
     await uploadEvidence('retail-dispute-buyer', claim.id, evidenceFiles(values, 'evidence'));
     return post(path + '/submit', version);
@@ -204,9 +205,9 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   const [contesting, setContesting] = useState(false);
   const [partial, setPartial] = useState(false);
   const action =
-    user.role === 'buyer' && claim.status === 'draft' ? (
+    user.role === 'member' && claim.status === 'draft' ? (
       <ActionLink to="#gui-khieu-nai">Thêm minh chứng</ActionLink>
-    ) : user.role === 'artisan' && claim.status === 'awaiting_vendor_response' ? (
+    ) : vendor && claim.status === 'awaiting_vendor_response' ? (
       <ActionLink to="#phan-hoi">Phản hồi khiếu nại</ActionLink>
     ) : coordinate && claim.status === 'under_mediation' ? (
       <ActionLink to="#quyet-dinh">Ghi quyết định</ActionLink>
@@ -246,7 +247,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
         {claim.vendorResponse && <p>Nhà vườn phản hồi · {claim.vendorResponse}</p>}
         {claim.verdictNote && <p>Giải quyết · {claim.verdictNote}</p>}
         {claim.refundVnd && <p>Khoản hoàn theo quyết định · {vnd(claim.refundVnd)}</p>}
-        {user.role === 'buyer' && claim.status === 'draft' && (
+        {user.role === 'member' && claim.status === 'draft' && (
           <form
             className={styles.stack}
             id="gui-khieu-nai"
@@ -264,7 +265,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
             </Button>
           </form>
         )}
-        {user.role === 'artisan' && claim.status === 'awaiting_vendor_response' && (
+        {vendor && claim.status === 'awaiting_vendor_response' && (
           <>
             <form
               className={styles.stack}

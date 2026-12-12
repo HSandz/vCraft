@@ -6,8 +6,8 @@ import { PriceTag } from '../../components/design';
 import { ActionLink, ErrorState, Loading, Photo } from '../../components/ui';
 import { money, unitName, decimal } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
-import { useSession } from '../auth/api';
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
+import { OwnProductNote, useFarmRelation } from '../retail/own-farm';
 import { getProduct, initialVariant, type ProductDetail } from './api';
 import styles from './quick-view.module.css';
 
@@ -46,8 +46,8 @@ function QuickViewContent({
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     () => initialVariant(p)?.id ?? null,
   );
-  const role = useSession().data?.user?.role;
-  const canQuote = !role || role === 'buyer';
+  const relation = useFarmRelation(p.artisan.slug);
+  const canQuote = relation === 'none';
   const activeVariant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
   const retailPrice = activeVariant ? retailPriceOf(p, activeVariant) : null;
   const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
@@ -106,7 +106,7 @@ function QuickViewContent({
             <strong>{money(retailPrice)}</strong> /{' '}
             {unitName[activeVariant.unit] ?? activeVariant.unit}
           </p>
-          <AddToCart variant={activeVariant} />
+          <AddToCart variant={activeVariant} artisanSlug={p.artisan.slug} />
         </div>
       )}
 
@@ -127,6 +127,8 @@ function QuickViewContent({
               Yêu cầu báo giá sỉ
             </ActionLink>
           )}
+          {/* Khối mua lẻ đã hiện ghi chú này thì không lặp lại. */}
+          {relation === 'own' && !(activeVariant && retailPrice !== null) && <OwnProductNote />}
         </div>
       )}
 

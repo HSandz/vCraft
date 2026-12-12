@@ -14,6 +14,12 @@ Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01�
 
 `draft → awaiting_vendor_response → under_mediation → resolved → closed`. Khi khách gửi bản nháp đủ ảnh, giao dịch chuyển phần hàng sang `disputed`, ghi bút toán đóng băng và báo vườn, điều phối. Chủ vườn chấp nhận có thể đi thẳng từ chờ phản hồi sang quyết toán. Khi có đối chứng hoặc quá 24 giờ, hệ thống chuyển sang hòa giải. Quyết toán hoàn tiền tách phần khách được hoàn và phần được giải ngân cho vườn sau phí. Với giao bù, quyết định tạo chuyến riêng. Cửa sổ kiểm nhận mở lại sau khi có PoD của chuyến đó.
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Khiếu nại: không khiếu nại nhà vườn của mình ([disputes.service.ts](../../apps/api/src/modules/disputes/disputes.service.ts) cho đơn sỉ, [retail-disputes.service.ts](../../apps/api/src/modules/retail/retail-disputes.service.ts) cho đơn lẻ).
+
 ## Frontend
 
 [Chi tiết khiếu nại theo phần hàng](../../apps/web/src/features/disputes/pages.tsx) cho biết bên xử lý tiếp theo dựa trên trạng thái, hạn phản hồi khi đang chờ vườn và lối tắt đến ảnh của hai bên. Khi hồ sơ đóng, trang không yêu cầu xử lý tiếp. Quyền phản hồi, hòa giải và quyết toán vẫn theo vai trò.

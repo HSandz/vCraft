@@ -63,7 +63,7 @@ interface ProductDetail extends ProductSummary {
 
 export function MyProductsPage() {
   return (
-    <Protected roles={['artisan', 'artisan_staff']} active>
+    <Protected farm={{}}>
       <ProductWorkspace />
     </Protected>
   );

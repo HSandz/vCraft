@@ -19,6 +19,7 @@ Repo có SRS 1.1, stack và khung môi trường chạy được; backend và gi
 | Sửa trang chủ/lô sau checkpoint lát 3; vòng 5 hoàn tất TK-30…TK-35/S-1…S-14; vòng 6 triển khai đủ Part A/B/C (nạp production chờ duyệt) | [Sửa sau checkpoint lát 3](frontend-redesign-fixes.md), [kế hoạch vòng 6](frontend-workspaces.md) |
 | Vòng 6: đăng nhập, không gian theo vai trò và hoàn thiện triển lãm (đã duyệt) | [Kế hoạch vòng 6](frontend-workspaces.md) |
 | Kế hoạch nâng cấp giao diện theo bản sắc làng hoa cho mọi vai trò (đề xuất 02/12/2026, chưa duyệt; gồm bộ ảnh tạo thêm) | [Kế hoạch bản sắc làng hoa](ui-identity-plan.md), [prompt cho agent](ui-identity-prompts.md) |
+| Tài khoản thành viên chung, mở nhà vườn như mở shop (QĐ-10, QĐ-22; đã triển khai trên `main`) | [Kế hoạch 003](../plans/003-unified-accounts.md), [tài khoản](features/auth.md), [nhà vườn](features/artisans.md), [không gian làm việc](features/workspace.md) |
 | Rà soát UI/UX toàn trang theo vai trò (2026-11-28, tiếng Anh) và báo cáo ảnh `npm run ui:report` | [Rà soát UI/UX](ui-ux-review.md) |
 | Viết hoặc cập nhật docs | [Quy ước tài liệu](documentation.md), [mẫu tính năng](templates/feature.md) |
 | Quy tắc dành cho agent | [AGENTS.md](../AGENTS.md) |

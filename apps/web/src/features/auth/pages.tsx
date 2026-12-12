@@ -8,52 +8,47 @@ import {
   PrivacyPanel,
   ProfileForm,
 } from './account-profile';
-import { PasswordField, Select, TextField } from '../../components/controls';
+import { PasswordField, TextField } from '../../components/controls';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { apiFetch, apiUpload, ApiError } from '../../lib/api';
-import { normalizePhone } from '../../lib/format';
-import type { Category } from '../../lib/types';
+import { apiFetch, ApiError } from '../../lib/api';
 import {
   Button,
   Field,
   ErrorState,
   Loading,
   ActionLink,
-  ConfirmDialog,
   Notice,
   StatusPill,
 } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icons';
 import { BrandImage } from '../../components/brand-image';
-import { InkIllustration } from '../../components/ornament';
-import { Stepper } from '../../components/stepper';
-import type { StepItem } from '../../components/stepper-model';
-import { ImagePicker } from '../../components/image-picker';
-import { loginDestination, roleHome, roleLabel, sessionKey, useSession, type User } from './api';
+import {
+  farmAccess,
+  farmRoleLabel,
+  farmStatusLabel,
+  loginDestination,
+  roleHome,
+  roleLabel,
+  sessionKey,
+  useSession,
+  type FarmStatus,
+  type Role,
+  type User,
+} from './api';
 import { Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
 import { validateAuth } from './validation';
 import styles from './pages.module.css';
 
-const CAPTIONS: Record<'login' | 'buyer' | 'artisan', string> = {
+const CAPTIONS: Record<'login' | 'register', string> = {
   login: 'Đêm thắp đèn. Ngày nở hoa.',
-  buyer: 'Chọn hoa ngay nơi hoa nở.',
-  artisan: 'Mở cửa vườn, đón khách gần xa.',
+  register: 'Chọn hoa ngay nơi hoa nở.',
 };
-
-const ARTISAN_REG_STEPS: StepItem[] = [
-  { key: 'account', label: 'Tài khoản', note: 'Email, mật khẩu & liên hệ' },
-  { key: 'farm', label: 'Nhà vườn', note: 'Tên vườn & hoa chủ lực' },
-  { key: 'evidence', label: 'Minh chứng', note: 'Ảnh thực tế ruộng hoa' },
-  { key: 'review', label: 'BQL duyệt', note: 'Kiểm tra và công khai' },
-];
 
 const ACCOUNT_STATUS_LABEL: Record<string, string> = {
   active: 'Đang hoạt động',
-  pending: 'Chờ duyệt',
-  rejected: 'Cần bổ sung',
   suspended: 'Tạm khóa',
 };
 
@@ -87,21 +82,14 @@ export function AuthCard({
 export function AuthPage() {
   const location = useLocation();
   const path = location.pathname.replace(/\/$/, '');
-  const mode: 'login' | 'artisan' | 'buyer' =
-    path === '/dang-nhap' ? 'login' : path === '/dang-ky/nha-vuon' ? 'artisan' : 'buyer';
+  const mode: 'login' | 'register' = path === '/dang-nhap' ? 'login' : 'register';
   const prefillEmail = (location.state as { email?: string } | null)?.email;
   return (
     <AuthForm key={mode} mode={mode} initialEmail={mode === 'login' ? prefillEmail : undefined} />
   );
 }
 
-function AuthForm({
-  mode,
-  initialEmail,
-}: {
-  mode: 'login' | 'artisan' | 'buyer';
-  initialEmail?: string;
-}) {
+function AuthForm({ mode, initialEmail }: { mode: 'login' | 'register'; initialEmail?: string }) {
   const [params] = useSearchParams();
   const destination = params.get('tiep-tuc') ?? '';
   const loginPrompt = destination.startsWith('/yeu-cau-bao-gia/tao')
@@ -110,110 +98,50 @@ function AuthForm({
       ? 'Đăng nhập để chọn địa chỉ và thanh toán giỏ hoa.'
       : destination.startsWith('/trai-nghiem/')
         ? 'Đăng nhập để tiếp tục đặt lịch tham quan.'
-        : 'Đăng nhập để xem đơn hàng, lịch hẹn và tin nhắn.';
+        : destination.startsWith('/mo-nha-vuon')
+          ? 'Đăng nhập để mở nhà vườn của bạn trên vBloom.'
+          : 'Đăng nhập để xem đơn hàng, lịch hẹn và tin nhắn.';
   const navigate = useNavigate();
   const client = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> =>
     initialEmail ? { email: initialEmail } : {},
   );
-  const [files, setFiles] = useState<File[]>([]);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
-  const [progress, setProgress] = useState<number>();
-  const [confirm, setConfirm] = useState(false);
-  const [registered, setRegistered] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
-  const successHeadingRef = useRef<HTMLHeadingElement>(null);
 
-  const categories = useQuery({
-    queryKey: ['categories'],
-    queryFn: () => apiFetch<Category[]>('/api/categories'),
-    enabled: mode === 'artisan',
-  });
   const mutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: () => {
       const data = {
-        ...values,
         email: values.email?.trim().toLowerCase(),
-        ...(mode !== 'login'
-          ? {
-              phone: normalizePhone(values.phone ?? ''),
-              privacyConsent: values.privacyConsent === 'true',
-            }
+        password: values.password,
+        ...(mode === 'register'
+          ? { fullName: values.fullName?.trim(), privacyConsent: values.privacyConsent === 'true' }
           : {}),
       };
-      if (mode === 'artisan') {
-        const body = new FormData();
-        Object.entries(data).forEach(([key, value]) => {
-          if (value !== undefined && value !== '') body.append(key, String(value));
-        });
-        files.forEach((file) => body.append('files', file));
-        setProgress(0);
-        await apiUpload('/api/artisans/register', body, setProgress);
-        return null;
-      }
-      return apiFetch<{ user: User }>(`/api/auth/${mode === 'login' ? 'login' : 'register'}`, {
+      return apiFetch<{ user: User }>(`/api/auth/${mode}`, {
         method: 'POST',
         body: JSON.stringify(data),
       });
     },
     onSuccess: (data) => {
-      if (!data) {
-        setRegistered(true);
-        return;
-      }
       client.clear();
       client.setQueryData(sessionKey, data);
-      navigate(loginDestination(data.user, params), {
-        replace: true,
-      });
+      navigate(loginDestination(data.user, params), { replace: true });
     },
     onError: (error) => {
       if (error instanceof ApiError && error.details.fields) {
         const next: Record<string, string[]> = {};
         for (const [key, list] of Object.entries(error.details.fields)) {
-          if (key === 'files') continue;
           if (list.length > 0) next[key] = list;
         }
-        const imageErrors = error.details.fields.files ?? error.details.fields.images;
-        if (imageErrors?.length) next.images = imageErrors;
         setErrors(next);
       }
-    },
-    onSettled: () => {
-      setProgress(undefined);
-      setConfirm(false);
     },
   });
 
   useEffect(() => {
     if (mutation.isError) errorRef.current?.focus();
   }, [mutation.isError, mutation.error]);
-
-  useEffect(() => {
-    if (registered) successHeadingRef.current?.focus();
-  }, [registered]);
-
-  if (registered) {
-    return (
-      <AuthCard icon="check" tone="success">
-        <title>Đã gửi hồ sơ đăng ký · vBloom</title>
-        <h1 ref={successHeadingRef} tabIndex={-1}>
-          Đã gửi hồ sơ đăng ký
-        </h1>
-        <p className={styles.cardLead}>
-          Bạn có thể đăng nhập để theo dõi hồ sơ trong khi chờ Ban quản lý duyệt.
-        </p>
-        <div className={styles.cardActions}>
-          <ActionLink to="/dang-nhap" state={values.email ? { email: values.email } : undefined}>
-            Đăng nhập
-          </ActionLink>
-          <ActionLink to="/" quiet>
-            Về trang chủ
-          </ActionLink>
-        </div>
-      </AuthCard>
-    );
-  }
 
   const field = (
     name: string,
@@ -248,7 +176,7 @@ function AuthForm({
           type={type}
           autoComplete={autoComplete}
           maxLength={maxLength}
-          required={name !== 'organization' && name !== 'note'}
+          required
           value={values[name] ?? ''}
           aria-invalid={Boolean(errors[name]?.length)}
           aria-describedby={
@@ -267,200 +195,44 @@ function AuthForm({
     );
   };
 
-  const passwordFieldEl = field(
-    'password',
-    'Mật khẩu',
-    'password',
-    mode === 'login' ? 'current-password' : 'new-password',
-    mode === 'login' ? undefined : 'Từ 8–128 ký tự, có chữ và số.',
-    128,
-    mode === 'login' ? (
-      <Link to="/quen-mat-khau" className={styles.inlineLink}>
-        Quên mật khẩu?
-      </Link>
-    ) : undefined,
-  );
-
   const showForgotInLoginError =
     mode === 'login' && mutation.error instanceof ApiError && mutation.error.status === 401;
 
-  const artisanStep =
-    files.length > 0
-      ? 'review'
-      : values.name && values.address && values.mainCategoryId
-        ? 'evidence'
-        : values.email && values.password && values.ownerName && values.phone
-          ? 'farm'
-          : 'account';
-
   return (
     <AuthFrame caption={CAPTIONS[mode]} mode={mode}>
-      <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
-      <h1>
-        {mode === 'login'
-          ? 'Chào bạn trở lại'
-          : mode === 'artisan'
-            ? 'Đăng ký nhà vườn'
-            : 'Đăng ký khách mua'}
-      </h1>
+      <title>{`${mode === 'login' ? 'Đăng nhập' : 'Đăng ký'} · vBloom`}</title>
+      <h1>{mode === 'login' ? 'Chào bạn trở lại' : 'Tạo tài khoản vBloom'}</h1>
       <p className={styles.lead}>
-        {mode === 'artisan'
-          ? 'Dành cho hộ trồng hoa tại Tây Tựu. Ban quản lý sẽ xem minh chứng thực tế trước khi duyệt gian hàng.'
-          : mode === 'buyer'
-            ? 'Đặt hoa, nhận báo giá và hẹn ngày ghé vườn.'
-            : loginPrompt}
+        {mode === 'register'
+          ? 'Một tài khoản để mua hoa, nhận báo giá và hẹn ngày ghé vườn. Muốn bán hoa, bạn có thể mở nhà vườn sau.'
+          : loginPrompt}
       </p>
-      {mode !== 'login' && (
-        <div className={styles.roleCards} role="navigation" aria-label="Chọn vai trò đăng ký">
-          <Link
-            to="/dang-ky"
-            className={`${styles.roleCard} ${mode === 'buyer' ? styles.roleCardActive : ''}`}
-            aria-current={mode === 'buyer' ? 'page' : undefined}
-          >
-            <InkIllustration name="kraft-bunch" size={30} className={styles.roleCardInk} />
-            <span>
-              <strong>Khách mua</strong>
-            </span>
-          </Link>
-          <Link
-            to="/dang-ky/nha-vuon"
-            className={`${styles.roleCard} ${mode === 'artisan' ? styles.roleCardActive : ''}`}
-            aria-current={mode === 'artisan' ? 'page' : undefined}
-          >
-            <InkIllustration name="greenhouse" size={30} className={styles.roleCardInk} />
-            <span>
-              <strong>Nhà vườn</strong>
-            </span>
-          </Link>
-        </div>
-      )}
-      {mode === 'artisan' && (
-        <div className={styles.artisanStepperBox}>
-          <Stepper
-            steps={ARTISAN_REG_STEPS}
-            current={artisanStep}
-            label="Quy trình đăng ký và duyệt nhà vườn"
-          />
-          <nav className={workspace.jumps} aria-label="Phần đăng ký">
-            <a href="#thong-tin">Tài khoản</a>
-            <a href="#vuon">Nhà vườn</a>
-            <a href="#minh-chung">Minh chứng</a>
-          </nav>
-        </div>
-      )}
       <form
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
           if (mutation.isPending) return;
-          const found = validateAuth(values, mode, files);
+          const found = validateAuth(values, mode);
           setErrors(found);
-          if (!Object.keys(found).length) {
-            if (mode === 'artisan') setConfirm(true);
-            else mutation.mutate();
-          }
+          if (!Object.keys(found).length) mutation.mutate();
         }}
       >
-        {mode === 'artisan' ? (
-          <>
-            <fieldset className={styles.fieldset}>
-              <legend id="thong-tin">Tài khoản</legend>
-              {field('email', 'Email', 'email', 'email')}
-              {passwordFieldEl}
-              {field('ownerName', 'Họ tên chủ hộ', 'text', 'name', undefined, 120)}
-              {field(
-                'phone',
-                'Số điện thoại',
-                'tel',
-                'tel',
-                'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
-              )}
-            </fieldset>
-            <fieldset className={styles.fieldset}>
-              <legend id="vuon">Nhà vườn</legend>
-              {field('name', 'Tên nhà vườn', 'text', 'organization', undefined, 80)}
-              {field(
-                'address',
-                'Địa chỉ vườn tại Tây Tựu',
-                'text',
-                'street-address',
-                undefined,
-                255,
-              )}
-              {categories.isPending ? (
-                <Loading />
-              ) : categories.isError ? (
-                <ErrorState error={categories.error} retry={() => void categories.refetch()} />
-              ) : (
-                <Field name="mainCategoryId" label="Loại hoa chính" error={errors.mainCategoryId}>
-                  <Select
-                    id="mainCategoryId"
-                    name="mainCategoryId"
-                    aria-invalid={Boolean(errors.mainCategoryId?.length)}
-                    aria-describedby={
-                      errors.mainCategoryId?.length ? 'mainCategoryId-error' : undefined
-                    }
-                    value={values.mainCategoryId ?? ''}
-                    onChange={(e) => {
-                      setValues({ ...values, mainCategoryId: e.target.value });
-                      const next = { ...errors };
-                      delete next.mainCategoryId;
-                      setErrors(next);
-                    }}
-                  >
-                    <option value="">Chọn loại hoa</option>
-                    {categories.data.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              )}
-              {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000)}
-            </fieldset>
-            <fieldset className={styles.fieldset}>
-              <legend id="minh-chung">Minh chứng</legend>
-              <ImagePicker
-                files={files}
-                onChange={(nextFiles) => {
-                  setFiles(nextFiles);
-                  const next = { ...errors };
-                  delete next.images;
-                  setErrors(next);
-                }}
-                max={5}
-                disabled={mutation.isPending}
-                progress={progress}
-              />
-              {errors.images?.length ? (
-                <Notice tone="error">{errors.images.join(' ')}</Notice>
-              ) : null}
-            </fieldset>
-          </>
-        ) : (
-          <>
-            {field('email', 'Email', 'email', 'email')}
-            {passwordFieldEl}
-            {mode === 'buyer' && (
-              <>
-                <div className={styles.pair}>
-                  {field('fullName', 'Họ và tên', 'text', 'name', undefined, 120)}
-                  {field('phone', 'Số điện thoại', 'tel', 'tel', undefined)}
-                </div>
-                {field(
-                  'organization',
-                  'Tên đơn vị (không bắt buộc)',
-                  'text',
-                  'organization',
-                  undefined,
-                  160,
-                )}
-              </>
-            )}
-          </>
+        {mode === 'register' && field('fullName', 'Họ và tên', 'text', 'name', undefined, 120)}
+        {field('email', 'Email', 'email', 'email')}
+        {field(
+          'password',
+          'Mật khẩu',
+          'password',
+          mode === 'login' ? 'current-password' : 'new-password',
+          mode === 'login' ? undefined : 'Từ 8–128 ký tự, có chữ và số.',
+          128,
+          mode === 'login' ? (
+            <Link to="/quen-mat-khau" className={styles.inlineLink}>
+              Quên mật khẩu?
+            </Link>
+          ) : undefined,
         )}
-        {mode !== 'login' && (
+        {mode === 'register' && (
           <div className={styles.consentBlock}>
             <label className={styles.accountCheckbox}>
               <input
@@ -494,42 +266,13 @@ function AuthForm({
             {mutation.error.message}
           </Notice>
         )}
-        <Button
-          type="submit"
-          busy={mutation.isPending}
-          disabled={mode === 'artisan' && !categories.data}
-        >
-          {mutation.isPending
-            ? 'Đang gửi…'
-            : mode === 'login'
-              ? 'Đăng nhập'
-              : mode === 'artisan'
-                ? 'Gửi hồ sơ đăng ký'
-                : 'Tạo tài khoản'}
+        <Button type="submit" busy={mutation.isPending}>
+          {mutation.isPending ? 'Đang gửi…' : mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}
         </Button>
       </form>
-      <ConfirmDialog
-        open={confirm}
-        title="Gửi hồ sơ đăng ký nhà vườn?"
-        busy={mutation.isPending}
-        onClose={() => setConfirm(false)}
-        onConfirm={() => mutation.mutate()}
-      >
-        <p>
-          Ban quản lý sẽ nhận thông tin và ảnh minh chứng của bạn. Tài khoản ở trạng thái Chờ duyệt;
-          bạn cần đăng nhập để theo dõi hồ sơ.
-        </p>
-        {progress !== undefined && (
-          <div role="status">
-            <progress value={progress} max={100} /> {progress}% —{' '}
-            {progress === 100 ? 'Đang kiểm tra và tối ưu ảnh…' : 'Đang tải ảnh…'}
-          </div>
-        )}
-      </ConfirmDialog>
       {mode === 'login' ? (
         <p className={styles.switchLine}>
-          Chưa có tài khoản? <Link to="/dang-ky">Đăng ký khách mua</Link> ·{' '}
-          <Link to="/dang-ky/nha-vuon">Đăng ký nhà vườn</Link>
+          Chưa có tài khoản? <Link to="/dang-ky">Đăng ký</Link>
         </p>
       ) : (
         <p className={styles.switchLine}>
@@ -556,13 +299,7 @@ function AuthFrame({
       </section>
       <aside data-theme="dark">
         <BrandImage
-          name={
-            mode === 'buyer'
-              ? 'day-0530-harvest-tall'
-              : mode === 'artisan'
-                ? 'day-1100-greenhouse-tall'
-                : 'auth-login-tall'
-          }
+          name={mode === 'register' ? 'day-0530-harvest-tall' : 'auth-login-tall'}
           sizes="(max-width: 767px) 100vw, 48vw"
           alt=""
           priority
@@ -576,13 +313,19 @@ function AuthFrame({
   );
 }
 
+/**
+ * `roles` và `farm` theo luật OR như backend: vai trò nội bộ nằm trong `roles` thì qua; thành viên
+ * qua khi nhà vườn của họ khớp `farm`. Chỉ truyền `roles` thì `member` cũng là một vai trò hợp lệ.
+ */
 export function Protected({
   roles,
-  active = false,
+  farm,
   children,
 }: {
-  roles?: User['role'][];
+  /** Không còn tác dụng: tài khoản tạm khóa không có phiên. Chỉ giữ để các nơi gọi cũ biên dịch. */
   active?: boolean;
+  roles?: Role[];
+  farm?: { owner?: boolean; statuses?: FarmStatus[] };
   children: React.ReactNode;
 }) {
   const session = useSession();
@@ -590,31 +333,54 @@ export function Protected({
   if (session.isPending) return <Loading label="Đang kiểm tra phiên…" />;
   if (session.isError)
     return <ErrorState error={session.error} retry={() => void session.refetch()} />;
-  if (!session.data.user)
+  const user = session.data.user;
+  if (!user)
     return (
       <Navigate
         to={`/dang-nhap?tiep-tuc=${encodeURIComponent(location.pathname + location.search)}`}
         replace
       />
     );
-  if (
-    roles &&
-    !(
-      roles.includes(session.data.user.role) ||
-      (session.data.user.role === 'super_admin' && roles.includes('admin'))
-    )
-  )
+  if (!roles && !farm) return children;
+  const roleOk =
+    Boolean(roles) &&
+    (roles!.includes(user.role) || (user.role === 'super_admin' && roles!.includes('admin'))) &&
+    (user.role !== 'member' || !farm);
+  if (roleOk || (farm && farmAccess(user, farm))) return children;
+  if (farm && user.role === 'member') {
+    if (user.farm) {
+      // Trạng thái nhà vườn chưa đủ (chờ duyệt, cần bổ sung, tạm ngưng): chỉ xem được hồ sơ.
+      if (!(farm.statuses ?? ['active']).includes(user.farm.status))
+        return <Navigate to="/quan-ly/ho-so" replace />;
+      return (
+        <Workspace title="Chỉ chủ nhà vườn xem được nội dung này">
+          <div className={workspace.panel}>
+            <p>Mục này dành cho chủ nhà vườn. Bạn đang là nhân viên của {user.farm.name}.</p>
+            <ActionLink to="/quan-ly">Về kênh nhà vườn</ActionLink>
+          </div>
+        </Workspace>
+      );
+    }
     return (
-      <Workspace title="Bạn không đủ quyền xem nội dung này">
+      <Workspace title="Bạn chưa có nhà vườn">
         <div className={workspace.panel}>
-          <p>Trang này dành cho vai trò khác.</p>
-          <ActionLink to={roleHome(session.data.user)}>Về không gian của tôi</ActionLink>
+          <p>
+            Khu này dành cho nhà vườn trên vBloom. Mở nhà vườn như mở một gian hàng: gửi hồ sơ, Ban
+            quản lý duyệt, rồi bạn bắt đầu đăng bán.
+          </p>
+          <ActionLink to="/mo-nha-vuon">Mở nhà vườn</ActionLink>
         </div>
       </Workspace>
     );
-  if (active && session.data.user.status !== 'active')
-    return <Navigate to={roleHome(session.data.user)} replace />;
-  return children;
+  }
+  return (
+    <Workspace title="Bạn không đủ quyền xem nội dung này">
+      <div className={workspace.panel}>
+        <p>Trang này dành cho vai trò khác.</p>
+        <ActionLink to={roleHome(user)}>Về không gian của tôi</ActionLink>
+      </div>
+    </Workspace>
+  );
 }
 
 export function AccountPage() {
@@ -654,7 +420,7 @@ function AccountContent() {
     });
   const hasFactor =
     data?.user?.status === 'active' &&
-    (data.user.role === 'artisan' || FINANCE_ROLES.some((role) => role === data.user?.role));
+    (Boolean(data.user.farm?.isOwner) || FINANCE_ROLES.some((role) => role === data.user?.role));
   return (
     <Workspace title="Tài khoản của bạn">
       <div className={styles.preferences}>
@@ -668,7 +434,7 @@ function AccountContent() {
               <Icon name="mapPin" />
               Địa chỉ
             </a>
-            {data?.user?.role === 'buyer' && (
+            {data?.user?.role === 'member' && (
               <a href="#hoa-don">
                 <Icon name="receipt" />
                 Hóa đơn
@@ -709,6 +475,16 @@ function AccountContent() {
                   <dt>Vai trò</dt>
                   <dd>{data?.user && roleLabel[data.user.role]}</dd>
                 </div>
+                {data?.user?.farm && (
+                  <div className={styles.detailItem}>
+                    <dt>Nhà vườn</dt>
+                    <dd>
+                      {data.user.farm.name} ·{' '}
+                      {data.user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
+                      {farmStatusLabel[data.user.farm.status]}
+                    </dd>
+                  </div>
+                )}
                 {data?.user?.status && (
                   <div className={styles.detailItem}>
                     <dt>Trạng thái</dt>
@@ -724,7 +500,7 @@ function AccountContent() {
               {data?.user && <ProfileForm user={data.user} />}
             </section>
             {data?.user && <AddressBook user={data.user} />}
-            {data?.user?.role === 'buyer' && <BusinessDetails user={data.user} />}
+            {data?.user?.role === 'member' && <BusinessDetails user={data.user} />}
             {data?.user && <Devices user={data.user} />}
             {hasFactor && <TwoFactor />}
             {data?.user && <NotificationPrefsPanel user={data.user} />}

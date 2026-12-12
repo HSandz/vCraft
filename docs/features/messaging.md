@@ -12,6 +12,12 @@ Mở hội thoại từ hồ sơ vườn, yêu cầu báo giá, đơn hàng ho�
 
 Khi khách mở hội thoại từ yêu cầu báo giá, API kiểm tra khách sở hữu yêu cầu và vườn có lời mời. Khi vườn trả lời, API kiểm tra chủ vườn hoặc nhân viên còn hoạt động của đúng vườn. Bản ghi tin nhắn được lưu và giao dịch phát tín hiệu PostgreSQL. Các thẻ nhận SSE, kiểm tra phiên và quyền của người dùng, rồi tải lại dữ liệu hội thoại và số tin chưa đọc.
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Hộp thư: không mở hội thoại "hỏi nhà vườn", báo giá hay đơn với nhà vườn của mình khi đứng ở phía mua ([messaging.service.ts](../../apps/api/src/modules/messaging/messaging.service.ts), `open`). Vì thành viên có thể ở cả hai phía, `farm_inquiry` luôn là phía mua; với `order_thread`/`dispute_thread` mà chủ vườn là người mua, backend thử lại không lọc theo nhà vườn mình (dự phòng) rồi xét phía mua. Luồng SSE nạp lại `farm` vì không đi qua guard sau khi kết nối.
+
 ## Frontend
 
 Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên đối tác hoặc loại hội thoại vào ô tìm bên trên danh sách. Thử gõ “vuon cuc” để tìm “Vườn cúc”, sau đó xóa từ khóa để hiện lại toàn bộ. Bộ lọc áp dụng cho các hội thoại đã tải từ `/api/inbox` bằng phép so khớp bỏ dấu, không tìm trong nội dung tin nhắn. Lọc danh sách không đóng cuộc trò chuyện đang mở hoặc làm mất bản nháp.

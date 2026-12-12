@@ -16,7 +16,7 @@ import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import { roleLabel, type User } from './api';
+import { farmRoleLabel, farmStatusLabel, roleLabel, type User } from './api';
 import { Protected } from './pages';
 
 type ManagedAccount = User & { createdAt: string };
@@ -111,8 +111,11 @@ function Accounts() {
             onChange={(event) => setRoleDraft(event.target.value)}
           >
             <option value="">Tất cả vai trò</option>
-            <option value="buyer">Khách mua</option>
-            <option value="artisan">Nhà vườn</option>
+            {(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((key) => (
+              <option key={key} value={key}>
+                {roleLabel[key]}
+              </option>
+            ))}
           </Control>
         </ListFilters>
         <QueryContent
@@ -139,6 +142,22 @@ function Accounts() {
                   ),
                 },
                 { key: 'role', header: 'Vai trò', cell: (user) => roleLabel[user.role] },
+                {
+                  key: 'farm',
+                  header: 'Nhà vườn',
+                  cell: (user) =>
+                    user.farm ? (
+                      <>
+                        <strong>{user.farm.name}</strong>
+                        <span className={styles.tableMeta}>
+                          {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
+                          {farmStatusLabel[user.farm.status]}
+                        </span>
+                      </>
+                    ) : (
+                      '—'
+                    ),
+                },
                 {
                   key: 'status',
                   header: 'Trạng thái',

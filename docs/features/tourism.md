@@ -22,6 +22,12 @@
 5. Tại cổng vườn, `POST /api/tour-bookings/:code/check-in` chuyển `confirmed -> checked_in`; quét lặp lại trả `409 ALREADY_CHECKED_IN`.
 6. Sau khi quá giờ kết thúc khung giờ (`Asia/Ho_Chi_Minh`), worker `TourismService.sweep()` giải ngân `checked_in -> completed` (trừ 5% hoa hồng sàn vào `farm_wallets.availableBalanceVnd`, mở đánh giá `"Tham quan vườn"`), hoặc chuyển `confirmed -> no_show`.
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Tham quan: không đặt vé trải nghiệm của nhà vườn mình ([tourism.service.ts](../../apps/api/src/modules/tourism/tourism.service.ts), lúc giữ chỗ trong giao dịch).
+
 ## Frontend
 
 Trên [trang trải nghiệm](../../apps/web/src/features/tourism/list-page.tsx), bộ lọc nằm ngay dưới tiêu đề, chồng lên chân ảnh ở màn hình rộng. Từ 1.301 px, chế độ danh sách xếp hai vé mỗi hàng để so sánh ảnh, giá mỗi người, chỗ còn lại và giờ tham quan. Thử đổi ngày rồi mở vé bằng Đặt giữ chỗ để kiểm tra đúng khung giờ. Chế độ lịch tuần vẫn dùng cùng dữ liệu.

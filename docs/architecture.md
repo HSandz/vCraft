@@ -175,7 +175,7 @@ API nằm dưới tiền tố `/api`, kể cả ảnh. Khi phát triển, máy c
 Thứ tự kiểm tra theo QT-CH-01: phiên, trạng thái tài khoản, vai trò, chủ sở hữu, trạng thái đối tượng, dữ liệu.
 
 - Mặc định mọi endpoint yêu cầu đăng nhập; endpoint công khai phải được đánh dấu tường minh.
-- Endpoint của nhà vườn mặc định yêu cầu tài khoản Hoạt động. Chỉ nhóm endpoint về phần đăng ký của hồ sơ được đánh dấu cho phép Chờ duyệt và Bị từ chối, theo bảng quyền ở [SRS mục 7.1](srs.md#auth).
+- Endpoint của nhà vườn mặc định yêu cầu nhà vườn Hoạt động (decorator `@FarmAccess`, xem mục 7 “Tài khoản thành viên chung”). Chỉ nhóm endpoint về phần đăng ký của hồ sơ được đánh dấu cho phép Chờ duyệt và Bị từ chối, theo bảng quyền ở [SRS mục 7.1](srs.md#auth).
 - Vai trò và trạng thái tài khoản kiểm tra ở guard. Chủ sở hữu và trạng thái đối tượng kiểm tra trong service, vì cần đọc dữ liệu.
 
 ### KT-05. Kiểm tra dữ liệu
@@ -240,7 +240,7 @@ Phương án cho từng điểm đề chưa quy định, cùng trạng thái đ�
 | Chia đơn | Khách nhờ điều phối, BQL lập phương án từ các chào giá, khách chấp nhận phương án; một đơn có nhiều phần phân bổ | QĐ-01, QĐ-20 |
 | Trạng thái luồng | Yêu cầu báo giá và đơn hàng dùng chung một trạng thái, lưu ở yêu cầu; sau khi chấp nhận, trạng thái được tổng hợp từ các phần phân bổ | QĐ-03, QĐ-21 |
 | Hộ phù hợp | Nhà vườn Hoạt động, hồ sơ công khai, có sản phẩm đang hiển thị cùng phân loại; danh sách nhận chốt khi gửi | QĐ-02 |
-| Tài khoản nhà vườn | Một hồ sơ gồm phần đăng ký và phần công khai; trước khi được duyệt chỉ sửa được phần đăng ký | QĐ-09, QĐ-22 |
+| Tài khoản và nhà vườn | Một tài khoản thành viên chung; nhà vườn là thực thể riêng có trạng thái riêng; hồ sơ gồm phần đăng ký và phần công khai, trước khi được duyệt chỉ sửa được phần đăng ký | QĐ-09, QĐ-10, QĐ-22 |
 
 <a id="can-xac-nhan"></a>
 
@@ -283,6 +283,13 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
 
 - **Quyết định**: trạng thái từng mục QĐ-01 đến QĐ-24 tại [mục 12 của SRS](srs.md#quyet-dinh). Bản 1.1 bổ sung so với 1.0: điều kiện BQL lập phương án (QĐ-20), cách kết thúc đơn khi một hộ không giao được (QĐ-21), quyền của nhà vườn trước khi được duyệt (QĐ-22), quy ước ngày và hạn (QĐ-23), thời điểm hai bên thấy liên hệ của nhau (QĐ-24), và việc yêu cầu với đơn hàng dùng chung một trạng thái luồng.
 - **Ai quyết định**: như mục trên. Các dòng “Giả định nghiệp vụ” và “Cần xác nhận” chưa phải quyết định của nhóm.
+
+### Tài khoản thành viên chung, mở nhà vườn như mở shop (12/12/2026, người dùng yêu cầu và chọn các phương án đề xuất)
+
+- **Trạng thái:** đã triển khai trên `main` và [đã kiểm tra cục bộ](development.md#ket-qua-tai-khoan-thanh-vien). Hợp đồng kỹ thuật chi tiết và các đợt thực hiện ở [kế hoạch 003](../plans/003-unified-accounts.md). Đảo QĐ-10, QĐ-22 và QT-TK-01 cũ ([SRS mục 7.1, 12](srs.md#auth)).
+- **Quyết định:** mọi người tự đăng ký là một vai trò `member`; BQL và người giao hàng là vai trò nội bộ riêng, không mua hàng. Nhà vườn là thực thể có trạng thái riêng (`pending | rejected | active | suspended`) tách khỏi trạng thái tài khoản (`active | suspended`). Nhân viên vườn là thành viên được chủ thêm bằng email; một tài khoản thuộc tối đa một nhà vườn.
+- **Thiết kế:** `accounts.role = 'member' | vai trò nội bộ`; `artisan_profiles.status` giữ trạng thái nhà vườn. Guard nạp `AuthUser.farm` (nhà vườn sở hữu hoặc nhân viên chưa thu hồi, chủ phải `active`) một lần mỗi yêu cầu, nên đổi trạng thái có hiệu lực ngay. Decorator `@FarmAccess({ owner?, statuses? })` dùng ngữ nghĩa **hoặc** với `@Roles` (vai trò nội bộ đi kèm, hoặc thành viên có nhà vườn đúng trạng thái và quyền chủ); lỗi `FARM_REQUIRED`, `FARM_NOT_ACTIVE`, `FORBIDDEN`. Helper `activeFarmSql(farmAlias, ownerAlias)` dùng cho mọi truy vấn công khai và khớp nhà vườn để ẩn nhà vườn khi nhà vườn hoặc tài khoản chủ không Hoạt động. Chống tự giao dịch (QT-TK-11) qua `isOwnFarm` và `assertNotOwnFarm` (403 `OWN_FARM`).
+- **Phương án đã loại:** hai loại tài khoản tách biệt khách mua và nhà vườn, mỗi tài khoản một vai trò.
 
 ### Môi trường phát triển và dependency (14/11/2026, theo yêu cầu khởi tạo môi trường)
 

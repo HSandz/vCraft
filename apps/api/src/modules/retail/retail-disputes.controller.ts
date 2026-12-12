@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { COORDINATOR_ROLES, FINANCE_ROLES } from '../auth/admin-roles.js';
-import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import {
@@ -11,12 +11,12 @@ import {
 import { RetailDisputeService } from './retail-disputes.service.js';
 import { RetailVersionDto } from './retail.dto.js';
 
-const actors = ['buyer', 'artisan', ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
+const actors = ['member', ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
 @Controller()
 export class RetailDisputesController {
   constructor(private readonly disputes: RetailDisputeService) {}
 
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @Post('retail-orders/:id/disputes')
   draft(
@@ -39,7 +39,7 @@ export class RetailDisputesController {
     return this.disputes.detail(user, id);
   }
 
-  @Roles('buyer')
+  @Roles('member')
   @Idempotent(true)
   @Post('retail-disputes/:id/submit')
   @HttpCode(200)
@@ -51,7 +51,7 @@ export class RetailDisputesController {
     return this.disputes.submit(user, id, dto.version);
   }
 
-  @Roles('artisan')
+  @FarmAccess()
   @Idempotent(true)
   @Post('retail-disputes/:id/respond')
   @HttpCode(200)

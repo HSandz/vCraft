@@ -536,18 +536,18 @@ describe('Phase 1 Thương mại — Năng lực lô, Biến thể, Đánh giá,
     expect(mineAfter.body.bank.bankAccountNumber).toBe('0011009988776');
 
     // Farm Staff (artisan_staff): RBAC + max 10 limit + instant session revocation:
-    const staffEmail = `${uniq('staff')}@test.example`;
+    const staffMember = await makeBuyer(ctx, 'staff');
+    const staffEmail = staffMember.email;
     const createdStaff = await garden.client.post('/api/artisans/me/staff', {
-      fullName: 'Nhân viên đóng gói 1',
       email: staffEmail,
-      phone: '0911223344',
-      password: PASSWORD,
       title: 'Phụ trách đơn & lô hoa',
     });
     expect(createdStaff.status).toBe(201);
 
     const staffClient = new Client(ctx.url);
-    expect((await staffClient.login(staffEmail, PASSWORD)).role).toBe('artisan_staff');
+    const staffUser = await staffClient.login(staffEmail, PASSWORD);
+    expect(staffUser.role).toBe('member');
+    expect(staffUser.farm).toMatchObject({ isOwner: false, status: 'active' });
     expect((await staffClient.get('/api/my/products')).status).toBe(200);
     expect((await staffClient.get('/api/my/batches')).status).toBe(200);
     expect((await staffClient.get('/api/my/reviews')).status).toBe(200);
@@ -570,20 +570,14 @@ describe('Phase 1 Thương mại — Năng lực lô, Biến thể, Đánh giá,
       expect(
         (
           await garden.client.post('/api/artisans/me/staff', {
-            fullName: `Nhân viên ${i}`,
-            email: `${uniq(`st${i}`)}@test.example`,
-            phone: '0911223300',
-            password: PASSWORD,
+            email: (await makeBuyer(ctx, `st${i}`)).email,
           })
         ).status,
       ).toBe(201);
     }
     expect(
       await garden.client.post('/api/artisans/me/staff', {
-        fullName: 'Nhân viên 11',
-        email: `${uniq('st11')}@test.example`,
-        phone: '0911223399',
-        password: PASSWORD,
+        email: (await makeBuyer(ctx, 'st11')).email,
       }),
     ).toMatchObject({ status: 409, body: { code: 'STAFF_LIMIT_REACHED' } });
 
@@ -604,7 +598,11 @@ describe('Phase 1 Thương mại — Năng lực lô, Biến thể, Đánh giá,
     expect(
       (await garden.client.delete(`/api/artisans/me/staff/${createdStaff.body.id}`)).status,
     ).toBe(204);
-    expect((await staffClient.get('/api/auth/me')).body.user).toBeNull();
-    expect((await staffClient.get('/api/my/products')).status).toBe(401);
+    // Nhân viên là thành viên bình thường: giữ phiên và chức năng mua hàng, chỉ mất quyền nhà vườn.
+    expect((await staffClient.get('/api/auth/me')).body.user.farm).toBeNull();
+    const afterRevoke = await staffClient.get('/api/my/products');
+    expect(afterRevoke.status).toBe(403);
+    expect(afterRevoke.body.code).toBe('FARM_REQUIRED');
+    expect((await staffClient.get('/api/orders')).status).toBe(200);
   });
 });

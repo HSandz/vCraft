@@ -1,7 +1,7 @@
 import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
+import { applyFarm, registerMember } from './accounts';
 
 const demoPassword = 'Demo12345';
 const buyerEmail = 'khachmua1@demo.vbloom.example';
@@ -9,7 +9,6 @@ const farmEmail = 'vuoncuclam@demo.vbloom.example';
 const adminEmail = 'quantri@vbloom.example';
 const adminPassword = 'Admin12345';
 const unique = () => randomUUID().slice(0, 8);
-const proofImage = () => readFile('apps/api/seed-assets/photos/f61103982.jpg');
 
 async function login(page: Page, email: string, password = demoPassword) {
   await page.goto('/dang-nhap');
@@ -250,20 +249,17 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       // Register & approve fresh artisan cleanly so seeded demo farms remain unaffected:
       const cats = await (await owner.request.get('/api/categories')).json();
       const catId = cats[0].id;
-      const reg = await owner.request.post('/api/artisans/register', {
-        headers: { 'X-vCraft-Request': '1' },
-        multipart: {
-          email,
-          password: demoPassword,
-          ownerName: 'Chủ Vườn Test',
-          phone: '0900112233',
-          name: initialName,
-          address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
-          mainCategoryId: catId,
-          files: { name: 'mc.jpg', mimeType: 'image/jpeg', buffer: await proofImage() },
-        },
+      await applyFarm(owner.request, {
+        email,
+        password: demoPassword,
+        ownerName: 'Chủ Vườn Test',
+        phone: '0900112233',
+        name: initialName,
+        address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
+        mainCategoryId: catId,
       });
-      expect(reg.status()).toBe(201);
+      // Phiên của lần đăng ký được bỏ để đăng nhập lại bằng giao diện ở bước sau.
+      await ownerCtx.clearCookies();
 
       await login(admin, adminEmail, adminPassword);
       const listRes = await api<{ items: { id: string }[] }>(
@@ -313,13 +309,17 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       // Owner creates Farm Staff via UI, staff accesses allowed routes & loses access upon revocation:
       const staffEmail = `staff-${tag}@test.example`;
       await owner.reload();
-      await owner.getByText('Thêm tài khoản nhân viên').click();
-      await owner.getByLabel('Họ và tên').fill('Nhân viên E2E');
-      await owner.getByLabel('Số điện thoại').fill('0900334455');
-      await owner.getByLabel('Email đăng nhập').fill(staffEmail);
-      await owner.getByLabel('Mật khẩu khởi tạo').fill(demoPassword);
-      await owner.getByRole('button', { name: 'Tạo tài khoản nhân viên' }).click();
-      await expect(owner.getByText('Đã tạo tài khoản nhân viên vườn.')).toBeVisible();
+      // Nhân viên là thành viên thường: tự đăng ký, rồi chủ vườn thêm bằng email.
+      await registerMember(staff.request, {
+        email: staffEmail,
+        password: demoPassword,
+        fullName: 'Nhân viên E2E',
+      });
+      await owner.getByText('Thêm nhân viên bằng email').click();
+      await owner.getByLabel('Email tài khoản thành viên').fill(staffEmail);
+      await owner.getByLabel('Vai trò tại vườn').fill('Đóng gói');
+      await owner.getByRole('button', { name: 'Thêm nhân viên' }).click();
+      await expect(owner.getByText('Đã thêm nhân viên vườn.')).toBeVisible();
 
       await login(staff, staffEmail, demoPassword);
       await staff.goto('/quan-ly/san-pham');
@@ -334,9 +334,9 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
         .click();
       await expect(owner.getByText(/Đã thu hồi/).first()).toBeVisible();
 
-      // Staff session is immediately invalid:
+      // Nhân viên vẫn là thành viên (còn phiên) nhưng mất ngay quyền vào Kênh nhà vườn:
       await staff.reload();
-      await expect(staff).toHaveURL(/dang-nhap/);
+      await expect(staff.getByRole('heading', { name: 'Bạn chưa có nhà vườn' })).toBeVisible();
     } finally {
       await Promise.all([ownerCtx.close(), adminCtx.close(), staffCtx.close()]);
     }

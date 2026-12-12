@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { IsOptional, MaxLength } from 'class-validator';
 import { Trim } from '../../common/dto.js';
-import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import {
   LandmarkDto,
@@ -103,13 +103,13 @@ export class VillageMapController {
     await this.landmarks.remove(id, dto.version);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Put('artisans/me/location')
   location(@CurrentUser() user: AuthUser, @Body() dto: LocationDto) {
     return this.map.setLocation(user, dto);
   }
 
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Put('artisans/me/visit')
   visit(@CurrentUser() user: AuthUser, @Body() dto: VisitDto) {
     return this.map.setVisit(user, dto);

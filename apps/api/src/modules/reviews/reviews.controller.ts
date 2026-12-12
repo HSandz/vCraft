@@ -1,6 +1,6 @@
 import { MODERATOR_ROLES } from '../auth/admin-roles.js';
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { CurrentUser, Public, Roles } from '../auth/auth.decorators.js';
+import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import { ReviewsService } from './reviews.service.js';
@@ -24,20 +24,20 @@ export class ReviewsController {
   }
 
   @Idempotent(true)
-  @Roles('buyer')
+  @Roles('member')
   @Post('reviews')
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateReviewDto) {
     return this.reviews.create(user, dto);
   }
 
-  @Roles('artisan', 'artisan_staff')
+  @FarmAccess()
   @Get('my/reviews')
   listMine(@CurrentUser() user: AuthUser, @Query() query: FarmReviewQuery) {
     return this.reviews.listForFarm(user, query);
   }
 
   /** Chỉ chủ hộ (artisan) được phản hồi đánh giá công khai; nhân viên vườn bị chặn 403. */
-  @Roles('artisan')
+  @FarmAccess({ owner: true })
   @Post('my/reviews/:id/reply')
   @HttpCode(200)
   reply(

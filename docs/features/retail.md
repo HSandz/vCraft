@@ -18,6 +18,12 @@ Ví dụ giỏ có một bó hoa và một hộp mẫu của hai vườn. API l�
 
 Khi vườn ghi bàn giao, ảnh riêng tư và mã khách được kiểm tra trước khi bắt đầu 24 giờ kiểm nhận. Chấp nhận nhận hàng hoặc hết hạn tự động giải ngân sau khi trừ phí nền tảng 5% theo số nguyên VND. Gửi hồ sơ khiếu nại đủ ảnh trong thời gian kiểm nhận sẽ khóa giải ngân đến khi có quyết định.
 
+## Chống tự giao dịch (QT-TK-11)
+
+Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
+
+Giỏ hàng và thanh toán: không thêm sản phẩm của nhà vườn mình vào giỏ ([cart.service.ts](../../apps/api/src/modules/retail/cart.service.ts)) và kiểm lại mọi dòng lúc checkout ([retail.service.ts](../../apps/api/src/modules/retail/retail.service.ts)), nên giỏ có sẵn dòng của nhà vườn mình cũng không thanh toán được; khiếu nại đơn lẻ với chính mình bị chặn ở [retail-disputes.service.ts](../../apps/api/src/modules/retail/retail-disputes.service.ts). Giao diện: nút mua ở [add-to-cart.tsx](../../apps/web/src/features/retail/add-to-cart.tsx) và [checkout.tsx](../../apps/web/src/features/retail/checkout.tsx) (hiện lỗi `OWN_FARM`).
+
 ## Frontend
 
 Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và [thanh toán](../../apps/web/src/features/retail/checkout.tsx) dành cột phải cho tổng tiền, cột trái cho sản phẩm hoặc lựa chọn giao nhận. Thử thay số lượng rồi đối chiếu tiền từng vườn sau khi lưu. Trong lịch sử mua lẻ, bấm vào hàng sản phẩm để mở đơn tương ứng. Ở khung rộng, trạng thái và khung giờ nằm cạnh tên và mã đơn.

@@ -171,16 +171,9 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       'UPDATE artisan_profiles SET "bankCode" = \'VCB\', "bankAccountNumber" = \'0000000000\', "bankAccountHolder" = \'MINH HOA\' WHERE id = $1',
       [farm.profileId],
     );
-    const email = `${uniq('phase2-staff')}@test.example`;
+    const email = (await makeBuyer(ctx, 'phase2-staff')).email;
     expect(
-      (
-        await farm.client.post('/api/artisans/me/staff', {
-          email,
-          password: PASSWORD,
-          fullName: 'Đóng gói Tây Tựu',
-          phone: '0911223344',
-        })
-      ).status,
+      (await farm.client.post('/api/artisans/me/staff', { email, title: 'Đóng gói' })).status,
     ).toBe(201);
     staff = new Client(ctx.url);
     await staff.login(email, PASSWORD);

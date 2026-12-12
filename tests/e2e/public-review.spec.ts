@@ -33,7 +33,6 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
     ['chi-tiet-tin', `/tin-tuc/${news.items[0].slug}`],
     ['dang-nhap', '/dang-nhap'],
     ['dang-ky-khach-mua', '/dang-ky'],
-    ['dang-ky-nha-vuon', '/dang-ky/nha-vuon'],
     ['nguon-anh', '/nguon-anh'],
     ['lo-khong-ton-tai', '/lo/TT-0000-9999'],
     ['khong-tim-thay', '/khong-ton-tai'],

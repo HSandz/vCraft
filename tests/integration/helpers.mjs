@@ -205,11 +205,19 @@ export async function makeArtisan(ctx, admin, options = {}) {
   const email = `${tag}@test.example`;
   const categories = (await new Client(ctx.url).get('/api/categories')).body;
   const category = categories.find((c) => c.slug === (options.category ?? 'hoa-cuc'));
-  const registration = await new Client(ctx.url).request('POST', '/api/artisans/register', {
+  const artisan = new Client(ctx.url);
+  const registration = await artisan.post('/api/auth/register', {
+    email,
+    password: PASSWORD,
+    fullName: 'Chủ hộ thử nghiệm',
+    privacyConsent: true,
+  });
+  if (registration.status !== 201)
+    throw new Error(`Đăng ký lỗi ${JSON.stringify(registration.body)}`);
+  await verifyEmailDirectly(ctx, email);
+  const applied = await artisan.request('POST', '/api/artisans/apply', {
     form: formWith(
       {
-        email,
-        password: PASSWORD,
         ownerName: 'Chủ hộ thử nghiệm',
         phone: '0912345678',
         name: options.name ?? `Vườn thử ${tag}`,
@@ -219,10 +227,7 @@ export async function makeArtisan(ctx, admin, options = {}) {
       [await jpeg('minh-chung.jpg', { width: 400, height: 300 })],
     ),
   });
-  if (registration.status !== 201)
-    throw new Error(`Đăng ký lỗi ${JSON.stringify(registration.body)}`);
-  const artisan = new Client(ctx.url);
-  await artisan.login(email);
+  if (applied.status !== 201) throw new Error(`Mở nhà vườn lỗi ${JSON.stringify(applied.body)}`);
   let me = (await artisan.get('/api/artisans/me')).body;
   const approved = await admin.post(`/api/admin/artisans/${me.id}/approve`, {
     version: me.version,
@@ -285,6 +290,22 @@ export async function makeArtisan(ctx, admin, options = {}) {
   return { client: artisan, email, profileId: me.id, slug: me.slug, product, batch };
 }
 
+/** Đánh dấu email đã xác minh thẳng trong CSDL (đường tắt cho các kịch bản không kiểm luồng xác minh). */
+export async function verifyEmailDirectly(ctx, email) {
+  await ctx.database.query(
+    `UPDATE accounts SET "emailVerifiedAt" = now() WHERE email = $1 AND "emailVerifiedAt" IS NULL`,
+    [email.toLowerCase()],
+  );
+}
+
+/** Thêm thành viên đã có vào nhân viên của nhà vườn `owner` (dùng email tài khoản đã đăng ký). */
+export async function addStaff(owner, email, title = 'Nhân viên') {
+  const result = await owner.client.post('/api/artisans/me/staff', { email, title });
+  if (result.status !== 201 && result.status !== 200)
+    throw new Error(`Thêm nhân viên lỗi ${JSON.stringify(result.body)}`);
+  return result.body;
+}
+
 export async function makeBuyer(ctx, label = 'buyer') {
   const client = new Client(ctx.url);
   const email = `${uniq(label)}@test.example`;
@@ -293,6 +314,7 @@ export async function makeBuyer(ctx, label = 'buyer') {
     password: PASSWORD,
     fullName: 'Khách mua thử',
     phone: '0987654321',
+    privacyConsent: true,
   });
   if (result.status !== 201)
     throw new Error(`Đăng ký khách mua lỗi ${JSON.stringify(result.body)}`);
