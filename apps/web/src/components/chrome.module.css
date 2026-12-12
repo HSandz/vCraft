@@ -67,9 +67,18 @@
   flex-shrink: 0;
   justify-self: start;
 }
-.brand svg {
+.brand::before {
+  content: '';
+  flex-shrink: 0;
   width: calc(var(--header-h) * 0.52);
   height: calc(var(--header-h) * 0.52);
+  background-color: var(--night);
+  mask: url('/vbloom.svg') center / contain no-repeat;
+}
+.transparent .brand::before,
+.mobileMenu .brand::before,
+.footer .brand::before {
+  background-color: var(--lamp);
 }
 .brand > span {
   font-family: 'Fraunces', serif;
@@ -719,8 +728,8 @@ header nav button {
     background: var(--dusk);
     color: var(--paper);
   }
-  .workspaceHeader .brand svg {
-    color: var(--lamp);
+  .workspaceHeader .brand::before {
+    background-color: var(--lamp);
   }
   .workspaceHeader .brand small {
     display: none;
@@ -944,7 +953,7 @@ header nav button {
   }
 }
 @media (max-width: 425px) {
-  .headerInner:has(.lookupTools) .brand svg {
+  .headerInner:has(.lookupTools) .brand::before {
     width: 34px;
     height: 34px;
   }
@@ -959,7 +968,7 @@ header nav button {
   }
 }
 @media (max-width: 368px) {
-  .headerInner:has(.lookupTools) .brand svg {
+  .headerInner:has(.lookupTools) .brand::before {
     display: none;
   }
 }
@@ -1035,7 +1044,7 @@ header nav button {
 }
 
 @media (max-width: 390px) {
-  .headerInner:has(.accountButton) .brand svg {
+  .headerInner:has(.accountButton) .brand::before {
     display: none;
   }
 }
@@ -1043,7 +1052,7 @@ header nav button {
   .headerInner:has(.accountButton) .brand > span {
     display: none;
   }
-  .headerInner:has(.accountButton) .brand svg {
+  .headerInner:has(.accountButton) .brand::before {
     display: block;
   }
 }

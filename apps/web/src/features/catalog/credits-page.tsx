@@ -93,8 +93,8 @@ export function CreditsPage() {
       <p>
         Phông Be Vietnam Pro của The Be Vietnam Pro Project Authors, được phân phối theo{' '}
         <a href="/fonts-license.txt">SIL Open Font License 1.1</a>. Fraunces của Undercase Type, tự
-        host theo <a href={frauncesLicense}>SIL OFL 1.1</a>. Biểu trưng tem lô do nhóm tự vẽ bằng
-        SVG.
+        host theo <a href={frauncesLicense}>SIL OFL 1.1</a>. Biểu trưng Starlit Bloom của vBloom
+        được vẽ lại bằng SVG từ bản phác thảo do AI tạo. Tem lô do nhóm tự vẽ bằng SVG.
       </p>
     </div>
   );

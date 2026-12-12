@@ -8,6 +8,12 @@
 
 ## Mục đích và cách sử dụng
 
+Bấm **vBloom** ở đầu trang, trong menu điện thoại hoặc ở chân trang công khai để về trang chủ. [Thành phần Brand](../../apps/web/src/components/chrome.tsx) giữ tên liên kết cho trình đọc màn hình ngay cả khi thanh công cụ hẹp chỉ đủ chỗ cho hình hoặc chữ. Ở khu mua hàng trên điện thoại 390 px, thanh đầu trang giữ phần chữ để chừa chỗ cho các nút tài khoản.
+
+[Starlit Bloom](../../apps/web/public/vbloom.svg) có tám cánh hoa cúc xoay quanh khoảng trống hình ngôi sao bốn cánh, gợi ánh đèn trên ruộng hoa Tây Tựu. [CSS dùng chung](../../apps/web/src/components/chrome.module.css) dùng hình này làm mặt nạ để tô vàng trên nền tối và tím trên nền sáng. [Biểu tượng tab](../../apps/web/index.html) dùng cùng tệp SVG và đổi màu theo chế độ sáng hoặc tối. Trình duyệt tải tệp tĩnh, độc lập với API và tem truy xuất lô.
+
+Đã đối chiếu ảnh ở 1.440 và 390 px bằng `npm run ui:report -- --only pub-home`, lặp lại với `pub-credits` và `buyer-dash`. Kiểm tra màu trên ảnh đầu trang, nền trắng và thanh bên của khu mua hàng. Cả sáu ảnh đều không tràn ngang.
+
 <a id="hai-khong-gian"></a>
 
 ### Hai không gian của thành viên (plans/003)

@@ -32,25 +32,6 @@ export function Brand({ onClick }: { onClick?: () => void }) {
       className={styles.brand}
       aria-label="vBloom Hoa Tây Tựu, trang chủ"
     >
-      <svg viewBox="0 0 64 64" aria-hidden="true">
-        <circle
-          cx="32"
-          cy="32"
-          r="29"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeDasharray="2 2"
-        />
-        <circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" />
-        <path
-          d="M20 36q12-28 24 0M20 29q12 24 24 0M32 16v32"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.4"
-        />
-        <circle cx="32" cy="32" r="3" fill="currentColor" />
-      </svg>
       <span>
         vBloom <small>Hoa Tây Tựu</small>
       </span>
