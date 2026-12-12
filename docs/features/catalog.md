@@ -132,6 +132,8 @@ Trên trang chi tiết, giá và đơn vị nằm cùng dòng. Lịch 12 ô đá
 
 ## Nguồn ảnh và trang 404 (lát 6)
 
+[Mục phông chữ và biểu trưng](../../apps/web/src/features/catalog/credits-page.tsx) ghi nguồn phác thảo AI của [Starlit Bloom](workspace.md#mục-đích-và-cách-sử-dụng) và tách riêng tem lô do nhóm vẽ.
+
 `/nguon-anh` chia phần Sunburst, Wikimedia Commons và giấy phép phông/biểu trưng. Danh sách Sunburst giữ nhóm nhận diện/tĩnh vật và nhóm ảnh dữ liệu. Trang 404 chung dùng ảnh lối hoa lúc chạng vạng và hai lối trở lại trang chủ hoặc danh mục, kể cả khi API sản phẩm, hồ sơ hoặc tin trả 404.
 
 
