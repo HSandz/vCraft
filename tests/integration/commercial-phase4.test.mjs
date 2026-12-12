@@ -274,6 +274,20 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     });
     expect(tourReview.status, JSON.stringify(tourReview.body)).toBe(201);
     expect(tourReview.body.contextLabel).toContain('Tham quan vườn');
+    const guest = new Client(ctx.url);
+    const experience = await guest.get('/api/tour-experiences/' + expId);
+    expect(experience.body).toMatchObject({
+      rating: 5,
+      reviewCount: 1,
+      reviews: [{ id: tourReview.body.id, rating: 5, comment: tourReview.body.comment }],
+    });
+    expect(experience.body.reviews[0]).not.toHaveProperty('tourBookingId');
+    expect(experience.body.reviews[0]).not.toHaveProperty('buyerId');
+    const publicList = await guest.get('/api/tour-experiences');
+    expect(publicList.body.items.find((row) => row.id === expId)).toMatchObject({
+      rating: 5,
+      reviewCount: 1,
+    });
 
     // Luồng hủy miễn phí & hoàn tiền trên suất mới
     const cancelSlot = await farm.client.post(`/api/my/tour-experiences/${expId}/slots`, {

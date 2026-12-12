@@ -11,6 +11,7 @@ import {
   CategoryTag,
   CopyLink,
   Gallery,
+  NewsArtwork,
   NewsCard,
   NewsDate,
   NewsPagination,
@@ -133,16 +134,21 @@ function LeadStory({ news, from }: { news: News; from: string }) {
         to={`/tin-tuc/${news.slug}`}
         state={{ from }}
         className={styles.leadImage}
+        aria-label={news.title}
         tabIndex={-1}
       >
-        <Photo
-          media={news.images[0]}
-          alt={news.title}
-          large
-          priority
-          ratio="16/9"
-          sizes="(max-width: 899px) 100vw, 55vw"
-        />
+        {news.images[0] ? (
+          <Photo
+            media={news.images[0]}
+            alt={news.title}
+            large
+            priority
+            ratio="16/9"
+            sizes="(max-width: 899px) 100vw, 55vw"
+          />
+        ) : (
+          <NewsArtwork category={news.category} />
+        )}
       </Link>
       <div className={styles.leadText}>
         <p className={styles.cardMeta}>

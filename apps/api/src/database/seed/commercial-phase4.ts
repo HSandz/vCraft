@@ -1,11 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
-import { Clock } from '../../common/clock.js';
+import { Clock, FixedClock } from '../../common/clock.js';
 import { addDays, vnDate } from '../../common/dates.js';
 import { ArtisanProfile } from '../../modules/artisans/artisan-profile.entity.js';
 import { Account } from '../../modules/auth/account.entity.js';
 import type { AuthUser } from '../../modules/auth/auth.types.js';
 import { PriceBoardService } from '../../modules/community/price-board.service.js';
+import { MessagingService } from '../../modules/messaging/messaging.service.js';
 import { PaymentsService } from '../../modules/payments/payments.service.js';
 import { ReviewsService } from '../../modules/reviews/reviews.service.js';
 import { TOUR_EXPERIENCE_PHOTO, TourismService } from '../../modules/tourism/tourism.service.js';
@@ -48,6 +49,73 @@ export const TOUR_EXPERIENCE_PHOTOS: Readonly<Record<string, readonly string[]>>
   ],
 };
 
+const farmSlugs = [
+  'vuon-cuc-ong-lam',
+  'hong-tay-tuu-ba-hanh',
+  'vuon-ly-co-thu',
+  'hong-som-co-lien',
+];
+const experienceSpecs: {
+  farmIndex: number;
+  title: string;
+  type: 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
+  description: string;
+  durationMinutes: number;
+  pricePerGuestVnd: string;
+  groupDiscountMinGuests?: number;
+  groupDiscountBps?: number;
+  freeCancelHours: number;
+}[] = [
+  {
+    farmIndex: 0,
+    title: 'Ngắm bình minh ruộng cúc thắp đèn Tây Tựu',
+    type: 'photo_pass',
+    description:
+      'Vé chụp ảnh tại luống cúc đại đóa vào khung giờ sáng sớm, kèm nước trà hoa cúc ấm và hướng dẫn góc chụp giữa ruộng hoa.',
+    durationMinutes: 90,
+    pricePerGuestVnd: '80000',
+    groupDiscountMinGuests: 4,
+    groupDiscountBps: 1000,
+    freeCancelHours: 24,
+  },
+  {
+    farmIndex: 1,
+    title: 'Tự tay cắt hoa hồng tại nhà kính Tây Tựu',
+    type: 'self_cut',
+    description:
+      'Trải nghiệm cắt và bó 10 cành hồng nhung cổ ngay tại nhà kính cùng chủ vườn, bao gồm kéo cắt chuyên dụng và giấy gói mộc.',
+    durationMinutes: 120,
+    pricePerGuestVnd: '180000',
+    groupDiscountMinGuests: 4,
+    groupDiscountBps: 1000,
+    freeCancelHours: 24,
+  },
+  {
+    farmIndex: 2,
+    title: 'Workshop cắm hoa ly cùng nghệ nhân làng nghề',
+    type: 'workshop',
+    description:
+      'Thực hành xử lý gốc ly ù thơm lâu và phối bình để bàn đón khách, mang thành phẩm về nhà.',
+    durationMinutes: 150,
+    pricePerGuestVnd: '260000',
+    groupDiscountMinGuests: 5,
+    groupDiscountBps: 1500,
+    freeCancelHours: 24,
+  },
+  {
+    farmIndex: 3,
+    title: 'Tham quan quy trình trồng hoa hồng theo đoàn',
+    type: 'group_tour',
+    description:
+      'Chuyến đi thực tế tìm hiểu giống hồng cắt cành, hệ thống tưới nhỏ giọt và khu đóng gói lạnh cho khách sỉ và trường học.',
+    durationMinutes: 120,
+    pricePerGuestVnd: '120000',
+    groupDiscountMinGuests: 6,
+    groupDiscountBps: 1500,
+    freeCancelHours: 24,
+  },
+];
+
 export async function seedCommercialPhase4(app: INestApplication) {
   const db = app.get(DataSource);
   const meta = db.getRepository(ApplicationMetadata);
@@ -61,17 +129,6 @@ export async function seedCommercialPhase4(app: INestApplication) {
   const buyer = asUser(
     await db.manager.findOneByOrFail(Account, { email: 'khachmua1@demo.vbloom.example' }),
   );
-  const moderatorAccount =
-    (await db.manager.findOneBy(Account, { email: 'moderator@demo.vbloom.example' })) ??
-    (await db.manager.findOneByOrFail(Account, { role: 'admin' }));
-  const moderator = asUser(moderatorAccount);
-
-  const farmSlugs = [
-    'vuon-cuc-ong-lam',
-    'hong-tay-tuu-ba-hanh',
-    'vuon-ly-co-thu',
-    'hong-som-co-lien',
-  ];
   const farmUsers = await Promise.all(
     farmSlugs.map(async (slug) => {
       const profile = await db.manager.findOneByOrFail(ArtisanProfile, { slug });
@@ -81,74 +138,12 @@ export async function seedCommercialPhase4(app: INestApplication) {
   );
 
   const tourism = app.get(TourismService);
-  const settlement = app.get(TourismSettlementService);
+
   const payments = app.get(PaymentsService);
-  const reviews = app.get(ReviewsService);
-  const priceBoard = app.get(PriceBoardService);
+
   const images = new DemoImages(app);
 
-  const experienceSpecs: {
-    farmIndex: number;
-    title: string;
-    type: 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
-    description: string;
-    durationMinutes: number;
-    pricePerGuestVnd: string;
-    groupDiscountMinGuests?: number;
-    groupDiscountBps?: number;
-    freeCancelHours: number;
-  }[] = [
-    {
-      farmIndex: 0,
-      title: 'Ngắm bình minh ruộng cúc thắp đèn Tây Tựu',
-      type: 'photo_pass',
-      description:
-        'Vé chụp ảnh tại luống cúc đại đóa vào khung giờ sáng sớm, kèm nước trà hoa cúc ấm và hướng dẫn góc chụp giữa ruộng hoa.',
-      durationMinutes: 90,
-      pricePerGuestVnd: '80000',
-      groupDiscountMinGuests: 4,
-      groupDiscountBps: 1000,
-      freeCancelHours: 24,
-    },
-    {
-      farmIndex: 1,
-      title: 'Tự tay cắt hoa hồng tại nhà kính Tây Tựu',
-      type: 'self_cut',
-      description:
-        'Trải nghiệm cắt và bó 10 cành hồng nhung cổ ngay tại nhà kính cùng chủ vườn, bao gồm kéo cắt chuyên dụng và giấy gói mộc.',
-      durationMinutes: 120,
-      pricePerGuestVnd: '180000',
-      groupDiscountMinGuests: 4,
-      groupDiscountBps: 1000,
-      freeCancelHours: 24,
-    },
-    {
-      farmIndex: 2,
-      title: 'Workshop cắm hoa ly cùng nghệ nhân làng nghề',
-      type: 'workshop',
-      description:
-        'Thực hành xử lý gốc ly ù thơm lâu và phối bình để bàn đón khách, mang thành phẩm về nhà.',
-      durationMinutes: 150,
-      pricePerGuestVnd: '260000',
-      groupDiscountMinGuests: 5,
-      groupDiscountBps: 1500,
-      freeCancelHours: 24,
-    },
-    {
-      farmIndex: 3,
-      title: 'Tham quan quy trình trồng hoa hồng theo đoàn',
-      type: 'group_tour',
-      description:
-        'Chuyến đi thực tế tìm hiểu giống hồng cắt cành, hệ thống tưới nhỏ giọt và khu đóng gói lạnh cho khách sỉ và trường học.',
-      durationMinutes: 120,
-      pricePerGuestVnd: '120000',
-      groupDiscountMinGuests: 6,
-      groupDiscountBps: 1500,
-      freeCancelHours: 24,
-    },
-  ];
-
-  const createdSlots: { expId: string; slotId: string; owner: AuthUser }[] = [];
+  const createdSlots: string[] = [];
   for (const spec of experienceSpecs) {
     const farm = farmUsers[spec.farmIndex]!;
     const exp = await tourism.createExperience(farm.user, {
@@ -169,62 +164,229 @@ export async function seedCommercialPhase4(app: INestApplication) {
     }
     const slot1 = await tourism.createSlot(farm.user, exp.id, {
       visitDate: addDays(today, 2),
-      startTime: '08:00',
-      endTime: '10:00',
+      ...hours[spec.type],
       maxGuests: 16,
     });
-    await tourism.createSlot(farm.user, exp.id, {
-      visitDate: addDays(today, 3),
-      startTime: '15:00',
-      endTime: '17:00',
-      maxGuests: 16,
-    });
-    createdSlots.push({ expId: exp.id, slotId: slot1.id, owner: farm.user });
+    createdSlots.push(slot1.id);
   }
 
   // 1) Vé confirmed sắp tới cho khách mua minh họa
   const upcoming = await tourism.book(
     buyer,
-    createdSlots[0]!.slotId,
+    createdSlots[0]!,
     { guests: 2, paymentMethod: 'vietqr' },
     '127.0.0.1',
   );
   await payments.simulate(buyer, upcoming.payment.id);
 
-  // 2) Vé đã tham quan hoàn tất + giải ngân + đánh giá "Tham quan vườn"
-  const visited = await tourism.book(
-    buyer,
-    createdSlots[1]!.slotId,
-    { guests: 2, paymentMethod: 'vnpay' },
-    '127.0.0.1',
-  );
-  await payments.simulate(buyer, visited.payment.id);
-  await tourism.checkIn(createdSlots[1]!.owner, visited.booking.code, {});
-  await db.transaction(async (manager) => {
-    const [locked] = await manager.query<TourBookingRow[]>(
-      'SELECT * FROM tour_bookings WHERE id = $1 FOR UPDATE',
-      [visited.booking.id],
-    );
-    if (locked && locked.status === 'checked_in') {
-      await settlement.complete(manager, locked, createdSlots[1]!.owner.id);
-    }
-  });
-  await reviews.create(buyer, {
-    tourBookingId: visited.booking.id,
-    overallRating: 5,
-    freshnessRating: 5,
-    packagingRating: 5,
-    timelinessRating: 5,
-    comment: 'Trải nghiệm tự cắt hoa hồng tại nhà kính Tây Tựu rất thú vị và hoa tươi lâu.',
-  });
+  await meta.save({ key, value: '1' });
+}
 
-  // Bảng giá sỉ tham khảo tuần hiện tại
+const hours = {
+  photo_pass: { startTime: '05:30', endTime: '07:00' },
+  self_cut: { startTime: '08:00', endTime: '10:00' },
+  workshop: { startTime: '14:00', endTime: '16:30' },
+  group_tour: { startTime: '09:00', endTime: '11:00' },
+};
+
+const impressions = {
+  photo_pass: [
+    'Đến lúc trời còn xanh, đèn trên luống vẫn sáng. Chị chủ chỉ chỗ đứng để chụp cả hàng cúc mà không giẫm vào cây.',
+    'Sương buổi sớm khá dày, nên mang giày dễ lau. Cả nhà thích nhất ấm trà cúc sau buổi chụp.',
+    'Khoảng sáu giờ nắng vừa qua mái che. Bác chủ còn giúp hai mẹ con chụp chung một tấm.',
+    'Bác chủ chuẩn bị sẵn ghế thấp cho bà ngồi nghỉ. Đoạn gần cổng có nhiều góc chụp đẹp, không cần đi xa.',
+  ],
+  self_cut: [
+    'Lần đầu mình biết chọn nụ hồng vừa hé. Bó mang về đến ngày thứ tư vẫn lên màu đẹp.',
+    'Có sẵn kéo và giấy gói. Lối vào nhà kính hơi khó tìm, gọi trước thì cô ra đón ngay.',
+    'Hai chị em mỗi người tự bó một kiểu. Cô chỉ cả cách cắt lại gốc và thay nước khi về nhà.',
+  ],
+  workshop: [
+    'Cô hướng dẫn từng người chỉnh độ cao cành ly. Bình nhỏ mang về vừa khít bàn ăn nhà mình.',
+    'Lớp ít người nên được sửa dáng bình khá kỹ. Mình muốn có thêm thời gian thử cách phối thứ hai.',
+    'Mẹ mình rất thích phần chọn nụ và tỉa lá. Ba ngày sau buổi học bông đầu tiên mới nở.',
+    'Mình đến một mình, cô xếp ngồi cùng hai bạn mới học nên rất thoải mái. Có cả dây buộc để chở bình về.',
+    'Lúc về còn được ghi lại tên từng loại lá đệm. Mình đã thử cắm lại ở nhà theo cách cô chỉ.',
+  ],
+  group_tour: [
+    'Lớp mình được chia nhóm xem tưới nhỏ giọt và đóng thùng. Các bạn hỏi nhiều nhất ở khu phân loại hoa.',
+    'Đoàn đông nên đoạn đầu hơi khó nghe. Khi vào nhà lưới được tách nhóm nhỏ, ai cũng nhìn rõ.',
+    'Chủ vườn cho so từng cỡ cành ngay tại bàn đóng gói. Hai tiếng vừa đủ cho nhóm cửa hàng chúng tôi.',
+    'Nên dành thêm ít phút cho phần xem kho lạnh. Cả nhóm được thử phân biệt cành đạt chuẩn bằng thước đo.',
+  ],
+};
+
+/** Chỉ bổ sung cho bốn trải nghiệm gốc. Không mở lại lịch chủ vườn đã đóng. */
+export async function refreshDemoVisits(app: INestApplication, clock: FixedClock) {
+  const db = app.get(DataSource);
+  const meta = db.getRepository(ApplicationMetadata);
+  if (
+    !(await meta.existsBy({ key: 'demo' })) ||
+    !(await meta.existsBy({ key: 'demo-commercial-phase4-v1' }))
+  ) {
+    throw new Error('Cần bộ dữ liệu demo đã có trải nghiệm.');
+  }
+  const now = clock.now();
+  const today = vnDate(now);
+  const asUser = (account: Account): AuthUser => ({ ...account, sessionId: '' });
+  const tourism = app.get(TourismService);
+  const settlement = app.get(TourismSettlementService);
+  const payments = app.get(PaymentsService);
+  const reviews = app.get(ReviewsService);
+  const priceBoard = app.get(PriceBoardService);
+  const buyers = (await db.getRepository(Account).findBy({ role: 'buyer', status: 'active' }))
+    .filter((a) => a.email.endsWith('@demo.vbloom.example') && a.emailVerifiedAt)
+    .sort((a, b) => a.email.localeCompare(b.email))
+    .map(asUser);
+  if (buyers.length < 3) throw new Error('Cần ít nhất ba khách mua demo đã xác minh.');
+  const inbox = app.get(MessagingService);
+  const experiences = await db.query<{ id: string; type: keyof typeof hours; accountId: string }[]>(
+    `SELECT e.id,e.type,f."accountId" FROM tour_experiences e
+      JOIN artisan_profiles f ON f.id=e."artisanId" JOIN accounts a ON a.id=f."accountId"
+      JOIN unnest($1::text[], $2::text[], $3::text[]) AS spec(title, slug, kind)
+        ON e.title=spec.title AND f.slug=spec.slug AND e.type::text=spec.kind
+      WHERE e.status='active' AND a.status='active'
+        AND a.email LIKE '%@demo.vbloom.example' ORDER BY e.type`,
+    [
+      experienceSpecs.map((s) => s.title),
+      experienceSpecs.map((s) => farmSlugs[s.farmIndex]),
+      experienceSpecs.map((s) => s.type),
+    ],
+  );
+  for (const [index, exp] of experiences.entries()) {
+    const owner = asUser(await db.manager.findOneByOrFail(Account, { id: exp.accountId }));
+    const time = hours[exp.type];
+    const days = await db.query<{ day: string }[]>(
+      'SELECT "visitDate"::text AS day FROM tour_slots WHERE "experienceId"=$1',
+      [exp.id],
+    );
+    const occupied = new Set(days.map((row) => row.day));
+    for (let offset = 1; offset <= 42; offset++) {
+      const visitDate = addDays(today, offset);
+      const weekday = new Date(visitDate).getUTCDay();
+      if (occupied.has(visitDate) || ![0, 6, 2 + index].includes(weekday)) continue;
+      await tourism.createSlot(owner, exp.id, {
+        visitDate,
+        ...time,
+        maxGuests: [12, 16, 24, 8][index % 4]!,
+      });
+    }
+
+    // Phân bố khách đã giữ chỗ ở một vài ngày gần nhất, để lại chỗ cho khách thử đặt.
+    const upcoming = await db.query<{ id: string; free: number }[]>(
+      `SELECT id, "maxGuests"-"bookedGuests" AS free FROM tour_slots
+       WHERE "experienceId"=$1 AND "visitDate">$2 AND status='open'
+         AND "startTime"=$3 AND "endTime"=$4 AND "priceOverrideVnd" IS NULL
+       ORDER BY "visitDate" LIMIT 3`,
+      [exp.id, today, time.startTime, time.endTime],
+    );
+    for (const [i, slot] of upcoming.entries()) {
+      const key = 'demo-upcoming:' + exp.id + ':' + i;
+      const guests = exp.type === 'group_tour' ? 6 + i : 1 + ((index + i) % 4);
+      if (slot.free < guests + 3 || (await meta.existsBy({ key }))) continue;
+      const buyer = buyers[(index + i) % buyers.length]!;
+      const visit = await tourism.book(
+        buyer,
+        slot.id,
+        { guests, paymentMethod: 'vietqr' },
+        '127.0.0.1',
+      );
+      await payments.simulate(buyer, visit.payment.id);
+      await meta.save({ key, value: visit.booking.id });
+    }
+    // Dùng đồng hồ seed cho cả đặt vé, soát vé và hoàn tất, không sửa giao dịch cũ.
+    for (const [i, comment] of impressions[exp.type].entries()) {
+      const key = 'demo-visit:' + exp.id + ':' + i;
+      if (await meta.existsBy({ key })) continue;
+      const buyer = buyers[(index + i) % buyers.length]!;
+      let visitDate = addDays(today, -(2 + i * 3 + index));
+      while (occupied.has(visitDate)) visitDate = addDays(visitDate, -1);
+      occupied.add(visitDate);
+      try {
+        clock.set(new Date(addDays(visitDate, -2) + 'T10:00:00+07:00'));
+        const slot = await tourism.createSlot(owner, exp.id, { visitDate, ...time, maxGuests: 18 });
+        const visit = await tourism.book(
+          buyer,
+          slot.id,
+          { guests: exp.type === 'group_tour' ? 10 : 2, paymentMethod: 'vnpay' },
+          '127.0.0.1',
+        );
+        await payments.simulate(buyer, visit.payment.id);
+        clock.set(new Date(visitDate + 'T' + time.startTime + ':00+07:00'));
+        await tourism.checkIn(owner, visit.booking.code, {});
+        clock.set(new Date(visitDate + 'T' + time.endTime + ':00+07:00'));
+        await db.transaction(async (manager) => {
+          const [locked] = await manager.query<TourBookingRow[]>(
+            'SELECT * FROM tour_bookings WHERE id=$1 FOR UPDATE',
+            [visit.booking.id],
+          );
+          if (locked?.status !== 'checked_in') throw new Error('Chưa soát vé.');
+          await settlement.complete(manager, locked, owner.id);
+        });
+        clock.advance(3 * 3600000);
+        const review = await reviews.create(buyer, {
+          tourBookingId: visit.booking.id,
+          overallRating: i === 1 || (exp.type === 'group_tour' && i === 3) ? 4 : 5,
+          freshnessRating: 5,
+          packagingRating: 5,
+          timelinessRating: i === 1 ? 4 : 5,
+          comment,
+        });
+        await db.query('UPDATE reviews SET "createdAt"=$1 WHERE id=$2', [clock.now(), review.id]);
+        await meta.save({ key, value: visit.booking.id });
+      } finally {
+        clock.set(now);
+      }
+    }
+  }
+  // Hội thoại chỉ gắn giao dịch giữa các tài khoản hư cấu của bộ seed.
+  const disputes = await db.query<
+    { id: string; buyerId: string; accountId: string; retail: boolean }[]
+  >(
+    `SELECT d.id,d."buyerId",f."accountId",d."retailOrderId" IS NOT NULL AS retail
+     FROM disputes d LEFT JOIN allocations a ON a.id=d."allocationId"
+     LEFT JOIN retail_orders r ON r.id=d."retailOrderId"
+     JOIN artisan_profiles f ON f.id=coalesce(a."artisanId",r."artisanId")
+     JOIN accounts owner ON owner.id=f."accountId"
+     WHERE d.status='under_mediation' AND d."buyerId"=ANY($1::uuid[])
+       AND owner.email LIKE '%@demo.vbloom.example' AND owner.status='active'
+       AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c."contextId"=d.id)
+     ORDER BY d.id LIMIT 2`,
+    [buyers.map((b) => b.id)],
+  );
+  for (const dispute of disputes) {
+    const buyer = buyers.find((b) => b.id === dispute.buyerId)!;
+    const owner = asUser(await db.manager.findOneByOrFail(Account, { id: dispute.accountId }));
+    const thread = await inbox.open(buyer, {
+      contextType: 'dispute_thread',
+      contextId: dispute.id,
+    });
+    if (!thread) continue;
+    await inbox.send(buyer, thread.id, {
+      body: dispute.retail
+        ? 'Mình đã gửi ảnh bó hoa khi mở hộp. Vườn xem giúp phần cành bị dập nhé.'
+        : 'Mình đã tách riêng số cành bị xước và gửi ảnh rồi. Nhờ vườn đối chiếu giúp với phiếu giao.',
+    });
+    await inbox.send(owner, thread.id, {
+      body: dispute.retail
+        ? 'Vườn đã nhận ảnh. Bạn giữ giúp vỏ hộp có tem lô để bên mình kiểm tra lại chuyến giao nhé.'
+        : 'Mình đang đối chiếu với người đóng thùng. Bạn cho mình xin thêm ảnh tem lô trên kiện nhé.',
+    });
+    await inbox.send(buyer, thread.id, {
+      body: 'Mình vẫn giữ tem và bao bì, chiều nay mình gửi thêm ảnh.',
+    });
+  }
+  const moderatorAccount =
+    (await db.manager.findOneBy(Account, { email: 'moderator@demo.vbloom.example' })) ??
+    (await db.manager.findOneByOrFail(Account, { role: 'admin' }));
+  const moderator = asUser(moderatorAccount);
+
+  // Giữ nguyên các dòng đã có, chỉ thêm mặt hàng còn thiếu trong bốn tuần.
   const categories = (await db.query(
     'SELECT id, slug FROM flower_categories ORDER BY position ASC',
   )) as { id: string; slug: string }[];
   const catBySlug = new Map(categories.map((c) => [c.slug, c.id]));
-  const fallbackCategoryId = categories[0]?.id;
-  const week = currentIsoWeek(now);
+
   const priceItems: {
     slug: string;
     flowerLabel: string;
@@ -246,7 +408,7 @@ export async function seedCommercialPhase4(app: INestApplication) {
       note: 'Nhu cầu đầu tháng âm lịch tăng nhẹ',
     },
     {
-      slug: 'hoa-cuc',
+      slug: 'cuc-hoa-mi',
       flowerLabel: 'Cúc họa mi chùm trắng',
       grade: 'Loại 1',
       unit: 'bo',
@@ -276,7 +438,7 @@ export async function seedCommercialPhase4(app: INestApplication) {
       note: 'Nguồn cung ổn định từ nhà lưới',
     },
     {
-      slug: 'dong-tien',
+      slug: 'hoa-dong-tien',
       flowerLabel: 'Đồng tiền kép hồng phấn',
       grade: 'Loại A',
       unit: 'bo',
@@ -286,21 +448,60 @@ export async function seedCommercialPhase4(app: INestApplication) {
       note: 'Bó 20 bông đóng thùng giấy',
     },
   ];
-  for (const item of priceItems) {
-    const categoryId = catBySlug.get(item.slug) ?? fallbackCategoryId;
-    if (!categoryId) continue;
-    await priceBoard.create(moderator, {
-      categoryId,
-      flowerLabel: item.flowerLabel,
-      grade: item.grade,
-      unit: item.unit,
-      minPriceVnd: item.minPriceVnd,
-      maxPriceVnd: item.maxPriceVnd,
-      trend: item.trend,
-      effectiveWeek: week,
-      note: item.note,
-    });
+  priceItems.push(
+    {
+      slug: 'cat-tuong',
+      flowerLabel: 'Cát tường tím viền trắng',
+      grade: 'Bó 10 cành',
+      unit: 'bo',
+      minPriceVnd: '68000',
+      maxPriceVnd: '84000',
+      trend: 'flat',
+      note: 'Cành dài từ 50 cm',
+    },
+    {
+      slug: 'lay-on',
+      flowerLabel: 'Lay ơn đỏ',
+      grade: 'Loại 1',
+      unit: 'canh',
+      minPriceVnd: '5400',
+      maxPriceVnd: '6900',
+      trend: 'up',
+      note: 'Bông đầu vừa lên màu',
+    },
+    {
+      slug: 'thuoc-duoc',
+      flowerLabel: 'Thược dược cánh kép',
+      grade: 'Bó 10 cành',
+      unit: 'bo',
+      minPriceVnd: '55000',
+      maxPriceVnd: '72000',
+      trend: 'down',
+      note: 'Bó cùng màu, giao sáng sớm',
+    },
+  );
+  for (let age = 0; age < 4; age++) {
+    const week = currentIsoWeek(new Date(now.getTime() - age * 7 * 86400000));
+    const existing = await priceBoard.list({ week });
+    for (const item of priceItems) {
+      const categoryId = catBySlug.get(item.slug);
+      if (!categoryId || existing.items.some((row) => row.flowerLabel === item.flowerLabel))
+        continue;
+      const delta =
+        age *
+        (item.trend === 'up' ? -1 : item.trend === 'down' ? 1 : 0) *
+        (item.unit === 'bo' ? 1000 : 100);
+      await priceBoard.create(moderator, {
+        categoryId,
+        flowerLabel: item.flowerLabel,
+        grade: item.grade,
+        unit: item.unit,
+        minPriceVnd: String(Number(item.minPriceVnd) + delta),
+        maxPriceVnd: String(Number(item.maxPriceVnd) + delta),
+        trend: item.trend,
+        effectiveWeek: week,
+        note: item.note,
+      });
+    }
   }
-
-  await meta.save({ key, value: '1' });
 }

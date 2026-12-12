@@ -167,6 +167,7 @@ export function CommandSearch({ user }: { user: User }) {
       </button>
 
       <dialog
+        data-instant=""
         ref={dialogRef}
         className={styles.dialog}
         closedby="any"

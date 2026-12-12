@@ -30,11 +30,11 @@
   font-display: swap;
 }
 :root {
-  /* Chiều cao header hiện tại (TK-29): 96 px khi ở đầu trang, 64 px sau khi cuộn; chuyển mượt nhờ @property. */
+  /* Chiều cao header hiện tại (TK-29): 96 px khi ở đầu trang, 64 px sau khi cuộn; chỉ chuyển động lớp điều hướng. */
   --header-full: 96px;
   --header-compact: 64px;
   --header-h: var(--header-full);
-  transition: --header-h 180ms ease;
+
   font-family: 'Be Vietnam Pro', sans-serif;
   color: var(--ink);
   background: var(--mist);
@@ -110,6 +110,8 @@
   --radius-arch: 50% 50% 0 0 / 30% 30% 0 0;
   --frame-corner: 16px;
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-1: 160ms;
   --dur-2: 280ms;
   --dur-3: 480ms;
@@ -126,11 +128,6 @@
   line-height: 1.65;
   font-weight: 400;
   color-scheme: light;
-}
-@property --header-h {
-  syntax: '<length>';
-  inherits: true;
-  initial-value: 96px;
 }
 :root[data-header='compact'] {
   --header-h: var(--header-compact);
@@ -311,7 +308,7 @@ progress {
   *::before,
   *::after {
     animation: none !important;
-    transition-duration: 0s !important;
+    transition-property: opacity, color, background-color, border-color !important;
     scroll-behavior: auto !important;
   }
 }
@@ -377,4 +374,293 @@ h1[tabindex='-1']:focus {
     --h3: 17px;
     font-size: var(--text-base);
   }
+}
+
+.mobileSections {
+  display: none;
+}
+@media (max-width: 767px) {
+  .mobileSections {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 20px;
+    margin: 0 auto 16px;
+  }
+  .mobileSections a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--night);
+    font-size: 14px;
+    font-weight: 600;
+    text-underline-offset: 5px;
+    text-decoration-color: var(--line);
+  }
+  :is(#hoa-theo-mua, #trai-nghiem, #tin-lang, #dau-an, #lich-hoa, #nhat-ky) {
+    scroll-margin-top: calc(var(--header-h) + 12px);
+  }
+}
+
+/* Giữ ngữ nghĩa và thao tác bàn phím của điều khiển HTML. */
+* {
+  scrollbar-color: color-mix(in srgb, var(--night) 55%, var(--paper)) transparent;
+  scrollbar-width: thin;
+}
+[data-theme='dark'],
+[data-theme='dark'] * {
+  scrollbar-color: #a69ab7 transparent;
+}
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #958ba3;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 12px;
+  }
+}
+:where(button) {
+  color: var(--night);
+  background-color: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  padding: 8px 14px;
+}
+:where(input, textarea, select):disabled {
+  background-color: var(--disabled-bg);
+  color: var(--disabled-ink);
+}
+input::file-selector-button {
+  margin-inline-end: 12px;
+  border: 0;
+  background: var(--tone-accent-bg);
+  color: var(--night);
+  font:
+    600 14px 'Be Vietnam Pro',
+    sans-serif;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+input:is([type='date'], [type='time'], [type='datetime-local'])::-webkit-calendar-picker-indicator {
+  background-color: var(--tone-accent-bg);
+  padding: 5px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+:where(summary:not(:has(svg))) {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  align-content: center;
+}
+:where(summary:not(:has(svg)))::-webkit-details-marker {
+  display: none;
+}
+:where(summary:not(:has(svg)))::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  margin: 0 12px 2px 2px;
+}
+:where(details[open] > summary:not(:has(svg)))::before {
+  transform: rotate(45deg);
+}
+@media (forced-colors: none) {
+  input:is([type='checkbox'], [type='radio']):where(:not([role='switch'])) {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex: none;
+    vertical-align: middle;
+    height: 20px;
+    border: 1.5px solid #82798b;
+    border-radius: 6px;
+    padding: 0;
+    background: var(--paper);
+    cursor: pointer;
+  }
+  input[type='radio'] {
+    border-radius: 50%;
+  }
+  input:is([type='checkbox'], [type='radio']):where(:not([role='switch'])):checked {
+    background: var(--night);
+    border-color: var(--night);
+  }
+  input[type='checkbox']:where(:not([role='switch'])):checked::after {
+    content: '';
+    width: 5px;
+    height: 10px;
+    border: solid var(--paper);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  input[type='radio']:checked::after {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--paper);
+  }
+  input:is([type='checkbox'], [type='radio']):disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+  select:not([multiple]) {
+    appearance: none;
+    cursor: pointer;
+    background-image:
+      linear-gradient(45deg, transparent 50%, var(--night) 50%),
+      linear-gradient(135deg, var(--night) 50%, transparent 50%);
+    background-position:
+      right 20px center,
+      right 14px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
+    padding-inline-end: 40px;
+  }
+}
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    select:not([multiple]),
+    select:not([multiple])::picker(select) {
+      appearance: base-select;
+    }
+    select:not([multiple]) {
+      align-items: center;
+    }
+    select::picker-icon {
+      display: none;
+    }
+    select::picker(select) {
+      margin-block: 5px;
+      max-block-size: min(46dvh, 360px);
+      color: var(--ink);
+      background: var(--paper);
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--float-shadow);
+      font:
+        400 15px/1.45 'Be Vietnam Pro',
+        sans-serif;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      html:not([data-input='keyboard']) select::picker(select) {
+        transition: opacity var(--dur-1) var(--ease-out-soft);
+      }
+      @starting-style {
+        html:not([data-input='keyboard']) select:open::picker(select) {
+          opacity: 0;
+        }
+      }
+    }
+    select option {
+      padding: 10px 12px;
+      border-radius: 9px;
+      min-height: 44px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    select option::checkmark {
+      order: 1;
+      margin-inline-start: auto;
+      color: var(--night);
+    }
+    select option:checked {
+      background-color: var(--tone-accent-bg);
+      color: var(--night);
+      font-weight: 600;
+    }
+    select option:focus-visible {
+      outline: 2px solid var(--night);
+      outline-offset: -2px;
+    }
+    @media (hover: hover) and (pointer: fine) {
+      select option:not(:checked):hover {
+        background: var(--mist);
+      }
+    }
+  }
+}
+
+:where(dialog:not([data-instant]), [popover]) {
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--panel-time, 200ms) var(--ease-out-soft),
+    transform var(--panel-time, 200ms) var(--panel-curve, var(--ease-out-soft)),
+    display var(--panel-time, 200ms) allow-discrete,
+    overlay var(--panel-time, 200ms) allow-discrete;
+}
+:where(dialog:not([data-instant])) {
+  --panel-time: 250ms;
+}
+:where([popover]) {
+  transform-origin: top right;
+}
+:where(dialog[open]:not([data-instant]), [popover]:popover-open) {
+  opacity: 1;
+  pointer-events: auto;
+}
+dialog:not([data-instant])::backdrop {
+  opacity: 0;
+  transition:
+    opacity 200ms var(--ease-out-soft),
+    display 200ms allow-discrete,
+    overlay 200ms allow-discrete;
+}
+dialog[open]:not([data-instant])::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  :where(dialog[open]:not([data-instant]), [popover]:popover-open),
+  dialog[open]:not([data-instant])::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(dialog:not([data-instant]), [popover]) {
+    transform: var(--panel-exit, scale(0.96));
+  }
+  :where(dialog[open]:not([data-instant]), [popover]:popover-open) {
+    transform: none;
+  }
+  @starting-style {
+    :where(dialog[open]:not([data-instant]), [popover]:popover-open) {
+      transform: var(--panel-exit, scale(0.96));
+    }
+  }
+  :where(summary:not(:has(svg)))::before {
+    transition: transform var(--dur-1) var(--ease-out-soft);
+  }
+}
+:where(button, select, input, textarea, summary, a) {
+  transition:
+    color var(--dur-1) ease,
+    background-color var(--dur-1) ease,
+    border-color var(--dur-1) ease;
+}
+html[data-input='keyboard'] *,
+html[data-input='keyboard'] *::before,
+html[data-input='keyboard'] *::after,
+html[data-input='keyboard'] dialog::backdrop {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}
+
+/* Router có thể yêu cầu lại chuyển cảnh khi quay về bằng lịch sử. */
+html[data-input='keyboard']::view-transition-group(*),
+html[data-input='keyboard']::view-transition-old(*),
+html[data-input='keyboard']::view-transition-new(*) {
+  animation: none !important;
 }

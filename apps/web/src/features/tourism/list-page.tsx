@@ -22,9 +22,17 @@ const VIEW_MODES = [
   { value: 'weekly', label: 'Lịch tuần' },
 ];
 
+// visitDate là ngày lịch Việt Nam. Tính theo UTC để múi giờ của máy khách không đổi thứ.
+const dayMs = 86_400_000;
+function monday(day: string) {
+  const d = new Date(day);
+  return d.getTime() - ((d.getUTCDay() + 6) % 7) * dayMs;
+}
+
 export function TourListPage() {
   useHeroHeader();
   const [view, setView] = useState('tickets');
+  const [week, setWeek] = useState<number>();
   const [params, setParams] = useSearchParams();
   const query = useQuery({
     queryKey: ['tour-experiences'],
@@ -72,7 +80,7 @@ export function TourListPage() {
     });
   }, [query.data, typeFilter, dateFilter, durationFilter, priceFilter, minSeats]);
 
-  const weeklyGroups = useMemo(() => {
+  const days = useMemo(() => {
     const byDate = new Map<
       string,
       { exp: PublicTourExperience; slot: PublicTourExperience['slots'][number] }[]
@@ -84,10 +92,11 @@ export function TourListPage() {
         byDate.set(slot.visitDate, arr);
       }
     }
-    return Array.from(byDate.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(0, 7);
+    return Array.from(byDate.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [filtered]);
+  const weeks = Array.from(new Set(days.map(([day]) => monday(day))));
+  const activeWeek = week !== undefined && weeks.includes(week) ? week : weeks[0];
+  const weeklyGroups = days.filter(([day]) => monday(day) === activeWeek);
   const slotPath = (slug: string, id?: string) =>
     `/trai-nghiem/${slug}${id ? '?khung=' + encodeURIComponent(id) : ''}`;
 
@@ -100,7 +109,7 @@ export function TourListPage() {
           name="page-experience"
           mobile="page-experience-tall"
           priority
-          alt="Khách tham quan vườn hoa Tây Tựu vào sáng sớm (Ảnh minh họa AI)"
+          alt="Khách tham quan vườn hoa Tây Tựu vào sáng sớm"
           className={styles.heroBg}
         />
         <div className={`${styles.wrap} ${styles.heroInner}`}>
@@ -110,7 +119,6 @@ export function TourListPage() {
             Tham quan luống cúc, tự tay cắt hoa mang về hoặc dự workshop bó giấy kraft ngay tại vườn
             có lịch mở cửa xác nhận.
           </p>
-          <span className={styles.aiNote}>Ảnh minh họa AI</span>
         </div>
       </section>
 
@@ -133,10 +141,10 @@ export function TourListPage() {
                 value={minSeats ? String(minSeats) : ''}
                 onChange={(e) => update('cho', e.target.value)}
               >
-                <option value="">Từ 1 chỗ trở lên</option>
+                <option value="">Từ 1 chỗ</option>
                 <option value="2">Từ 2 chỗ</option>
                 <option value="4">Từ 4 chỗ</option>
-                <option value="6">Từ 6 chỗ (nhóm)</option>
+                <option value="6">Từ 6 chỗ</option>
               </Select>
             </div>
             {(wide || expanded) && (
@@ -229,27 +237,52 @@ export function TourListPage() {
           </Empty>
         ) : view === 'weekly' ? (
           weeklyGroups.length ? (
-            <div className={styles.weekGrid} role="region" aria-label="Lịch trải nghiệm theo tuần">
-              {weeklyGroups.map(([day, entries]) => (
-                <section key={day} className={styles.dayColumn}>
-                  <h2>{date(day)}</h2>
-                  {entries.map(({ exp, slot }) => (
-                    <a key={slot.id} href={slotPath(exp.slug, slot.id)} className={styles.slotCard}>
-                      <span className={styles.slotTime}>
-                        {slot.startTime} – {slot.endTime}
-                      </span>
-                      <strong>{exp.title}</strong>
-                      <span className={styles.slotMeta}>
-                        {exp.farmName} · Còn {slot.spotsLeft} chỗ ·{' '}
-                        {money(Number(slot.effectivePriceVnd))}
-                      </span>
-                    </a>
-                  ))}
-                </section>
-              ))}
-            </div>
+            <section role="region" aria-label="Lịch trải nghiệm theo tuần">
+              {weeks.length > 1 && (
+                <div className={styles.weekPicker}>
+                  <label htmlFor="tour-week">Tuần có lịch</label>
+                  <Select
+                    id="tour-week"
+                    value={activeWeek}
+                    onChange={(e) => setWeek(Number(e.target.value))}
+                  >
+                    {weeks.map((start) => (
+                      <option key={start} value={start}>
+                        {date(new Date(start).toISOString())} –{' '}
+                        {date(new Date(start + 6 * dayMs).toISOString())}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+              <div className={styles.weekGrid} aria-live="polite">
+                {weeklyGroups.map(([day, entries]) => (
+                  <section key={day} className={styles.dayColumn}>
+                    <h2>{date(day)}</h2>
+                    {entries
+                      .toSorted((a, b) => a.slot.startTime.localeCompare(b.slot.startTime))
+                      .map(({ exp, slot }) => (
+                        <a
+                          key={slot.id}
+                          href={slotPath(exp.slug, slot.id)}
+                          className={styles.slotCard}
+                        >
+                          <span className={styles.slotTime}>
+                            {slot.startTime} – {slot.endTime}
+                          </span>
+                          <strong>{exp.title}</strong>
+                          <span className={styles.slotMeta}>
+                            {exp.farmName} · Còn {slot.spotsLeft} chỗ ·{' '}
+                            {money(Number(slot.effectivePriceVnd))}
+                          </span>
+                        </a>
+                      ))}
+                  </section>
+                ))}
+              </div>
+            </section>
           ) : (
-            <Empty title="Chưa có khung giờ mở trong 7 ngày tới">
+            <Empty title="Chưa có khung giờ mở">
               Chọn trải nghiệm để xem thêm lịch ở các ngày tiếp theo.
             </Empty>
           )
@@ -263,7 +296,7 @@ export function TourListPage() {
                 <Ticket
                   key={exp.id}
                   className={styles.excursion}
-                  code={`${exp.durationMinutes} PHÚT`}
+                  code={`${exp.durationMinutes} PHÚT${exp.rating ? ' · ★ ' + exp.rating.toLocaleString('vi-VN') + ' (' + exp.reviewCount + ')' : ''}`}
                   title={exp.title}
                   farmName={exp.farmName}
                   dateLabel={displaySlot ? date(displaySlot.visitDate) : 'Xem lịch mở'}

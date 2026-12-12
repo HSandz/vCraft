@@ -26,8 +26,8 @@
   position: sticky;
   inset-block-start: var(--header-h);
   z-index: 1;
-  background: var(--paper);
-  color: var(--muted);
+  background: #f3eff7;
+  color: var(--night);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -38,6 +38,7 @@
 .table thead th:last-child {
   border-start-end-radius: var(--radius-card);
 }
+.table tbody tr:focus-within > *,
 .table tbody tr:hover > * {
   background: var(--mist);
 }
@@ -57,7 +58,7 @@
 .rowLink {
   display: grid;
   align-content: center;
-  min-block-size: 40px;
+  min-block-size: 44px;
   color: var(--ink);
   text-decoration: none;
 }
@@ -152,7 +153,7 @@
   /* Chừa chỗ cho nút thao tác 40 px đặt tuyệt đối, để nó không đè lên dòng dữ liệu đầu. */
   .table tr:has(.actionCell) .titleCell {
     padding-inline-end: 52px;
-    min-block-size: 40px;
+    min-block-size: 44px;
   }
   .table td.actionStack {
     padding-block-start: 8px;
@@ -212,6 +213,7 @@
   .table td {
     padding-block: 15px;
   }
+  .table tbody tr:focus-within > *,
   .table tbody tr:hover > * {
     background: #f7f5fc;
   }

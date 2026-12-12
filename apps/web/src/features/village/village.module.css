@@ -64,13 +64,13 @@
   color: var(--paper-warm);
 }
 
-.aiNote {
-  font-size: 12px;
-  color: var(--on-dusk-muted);
+.section > p a[href^='/hoa'] {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
 }
-
 .section {
-  padding-block: var(--space-8);
+  padding-block: min(7vw, var(--space-8));
 }
 
 .infoGrid {
@@ -176,11 +176,6 @@
   display: block;
 }
 
-.caption {
-  font-size: 12px;
-  color: var(--muted);
-}
-
 .specialtyCopy {
   display: grid;
   gap: 10px;
@@ -262,9 +257,6 @@
 .momentFrame figcaption {
   display: grid;
   font-size: var(--text-sm);
-}
-.momentFrame small {
-  color: var(--muted);
 }
 
 .ctaBand {

@@ -101,7 +101,7 @@ Danh sách nhà vườn dùng ô tìm và dải chip phân loại hoa cùng hàn
 
 Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà vườn: địa chỉ, ghim, số sản phẩm cần giữ (8–12), giờ đón khách, hoạt động (1–3 trong năm hoạt động có sẵn), phí và câu chuyện 3–5 câu bằng giọng người trồng kể. Sau câu trích đầu trang, giao diện đọc phần còn lại như trước.
 
-Ảnh vườn có năm ảnh lấy từ chính hoa của vườn (ảnh luống rồi các giống hoa cùng loại). Vườn cùng loại hoa xoay danh sách để ảnh đầu khác nhau, nên không hai vườn dùng chung ảnh bìa. Tổ chức cấp chứng nhận trong dữ liệu bịa đổi sang tên không trùng cơ quan có thật. Kết quả: 14 vườn công khai có 8–12 sản phẩm (8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12), mỗi vườn năm ảnh vườn.
+Ở `/nha-vuon`, [API danh sách](../../apps/api/src/modules/artisans/artisans.service.ts) chọn ảnh lán bó hoa hoặc cận cảnh từ chính bộ ảnh demo của năm vườn có toàn cảnh tương tự. Mở Hồng Sớm Cô Liên để so sánh ảnh lán trên thẻ và toàn cảnh ở đầu hồ sơ. Ảnh do người dùng tải và thứ tự thư viện chi tiết giữ nguyên. [Lưới nhiều cột](../../apps/web/src/features/artisans/artisans.module.css) cân chiều cao các thẻ và căn hàng trạng thái xuống đáy. Trên trang có hoa nổi bật, chọn **Lọc hoa** để tới bộ lọc phía dưới. Tổ chức cấp chứng nhận trong dữ liệu bịa đổi sang tên không trùng cơ quan có thật. Kết quả: 14 vườn công khai có 8–12 sản phẩm (8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12), mỗi vườn năm ảnh vườn.
 
 ## Vòng sửa 5 (20/11/2026 — S-3, S-6, S-8, S-9, S-13, TK-33, TK-35)
 
@@ -131,6 +131,8 @@ Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/s
 
 ## Bộ lọc gian hàng, quyền nhân viên và thông tin chi trả
 
+Trong mục hoa của vườn, gõ “cuc vang” rồi dừng 400 ms hoặc nhấn Enter để tìm ngay. [Ô tìm dùng chung với danh mục](../../apps/web/src/features/catalog/components.tsx) giữ phần đang gõ tại chỗ, chỉ đưa từ khóa đã chốt lên URL để tránh gọi API và tạo một bước Quay lại cho mỗi ký tự. Kiểm tra bằng cách nhấn Quay lại một lần sau khi gõ liên tục. Từ 1.160 px, ô tìm thẳng hàng với bốn ô chọn. Ở khung hẹp hơn, ô tìm chiếm một hàng, các bộ lọc xếp hai cột và chuyển thành một cột từ 650 px trở xuống.
+
 Gian hàng đọc từ khóa `q`, loại hoa `loai`, dạng sản phẩm `hinh-thuc`, kênh `kenh` và sắp xếp `sap-xep` từ URL. Khi đổi tiêu chí, trình duyệt giữ vị trí cuộn và các tham số khác, đưa phân trang về trang đầu và tải lại danh mục chỉ của nhà vườn hiện tại. Có thể sao chép URL để mở đúng bộ lọc. [Màn hình gian hàng](../../apps/web/src/features/artisans/pages.tsx).
 
 Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiếu nại. Nhân viên có thể đóng gói và thực hiện chuyến giao do vườn phụ trách theo quyền. Nếu chủ vườn bị tạm khóa, phiên của nhân viên đang hoạt động bị thu hồi ngay. Chủ vườn đã bật xác thực hai bước cần xác thực phiên khi gửi thay đổi tài khoản ngân hàng; yêu cầu này vẫn đi qua hàng đợi kiểm duyệt.
@@ -157,3 +159,7 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 - Trong dữ liệu demo, vườn thứ hai cùng loài dùng ảnh đôi tay riêng (`<loài>-hands-2`, [enrich.ts](../../apps/api/src/database/seed/enrich.ts)), nên danh bạ không có hai thẻ cùng ảnh. Cần seed lại để thấy thay đổi.
 - Ảnh thẻ danh bạ chuyển cảnh sang ảnh mở đầu gian hàng, tương tự thẻ sản phẩm.
 - Dải giờ đón khách và triện “BQL đã xác minh” không xuống dòng giữa chữ.
+
+## Đọc giờ đón khách khi xem ảnh
+
+Ở [hồ sơ nhà vườn](../../apps/web/src/features/artisans/pages.tsx), cột thông tin đi theo luồng cuộn của trang để khách dùng được cả liên kết cuối thẻ trên màn hình thấp. Trạng thái và giờ hôm nay luôn ở ngoài mục **Giờ mở cửa cả tuần**. Mở mục này để so sánh bảy ngày, sau đó dùng bản đồ, chỉ đường hoặc yêu cầu báo giá ngay dưới thông tin ghé vườn. Dữ liệu giờ mở và quyền đặt dịch vụ giữ nguyên. [Kiểm thử](../../tests/e2e/site-polish.spec.ts) dùng vườn Cúc Đèn Đêm Nhà Minh ở 1.302 × 640 px.

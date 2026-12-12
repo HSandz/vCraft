@@ -20,12 +20,10 @@ export function LookupPage() {
       <figure className={styles.bundle}>
         <BrandImage
           name="day-0800-bundling"
-          alt="Đóng bó hoa tại vườn (Ảnh minh họa AI)"
-          sizes="50vw"
+          alt="Đóng bó hoa tại vườn"
+          sizes="(min-width: 1000px) 960px, 0px"
         />
-        <figcaption>
-          Từ bó hoa về tận luống<small>Ảnh minh họa AI</small>
-        </figcaption>
+        <figcaption>Từ bó hoa về tận luống</figcaption>
       </figure>
       <div className={styles.lookup}>
         <title>Tra cứu lô hoa · vBloom</title>

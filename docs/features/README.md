@@ -11,6 +11,7 @@ Backend và các luồng giao diện theo vai trò đã triển khai trên API t
 | [Yêu cầu báo giá và chào giá](quotations.md) | BUY-02, QUO-01, QUO-02, QUO-03 | Khách mua, nhà vườn và điều phối đã triển khai |
 | [Điều phối đơn và tiến độ sản xuất](orders.md) | OVR-02, ORD-01; phối hợp QUO-02, QUO-03 | Đơn khách mua, phần việc nhà vườn và quản trị đã triển khai |
 | [Bản đồ làng nghề](village-map.md) | MAP-01, MAP-02 | Bản đồ công khai và cập nhật vị trí/lịch đã triển khai |
+| [Làng hoa Tây Tựu](village.md) | OVR-01, UI-01 | Giới thiệu làng, lịch hoa và ảnh nhật ký công khai |
 | [Tin tức cộng đồng](community.md) | ADM-02 | Đọc tin theo quyền và quản lý tin đã triển khai |
 | [Ảnh dùng chung](media.md) | MED-01 | API và trình tải ảnh dùng chung đã triển khai |
 | [Thông báo trong ứng dụng](notifications.md) | SEC-01, QUO-01, ORD-01 | Header, menu tài khoản và hộp thông báo đã triển khai |

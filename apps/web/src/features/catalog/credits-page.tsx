@@ -9,13 +9,13 @@ export function CreditsPage() {
     <div className={styles.credits}>
       <title>Nguồn ảnh và giấy phép · vBloom</title>
       <PageIntro title="Nguồn ảnh & giấy phép">
-        Dữ liệu demo dùng ảnh minh họa AI Sunburst và ảnh có giấy phép từ Wikimedia Commons; không
+        Dữ liệu demo dùng ảnh tạo bằng AI Sunburst và ảnh có giấy phép từ Wikimedia Commons; không
         phải bằng chứng ảnh chụp tại Tây Tựu hay hồ sơ canh tác thật.
       </PageIntro>
       <p>
-        {generated.length} ảnh minh họa mới được tạo bằng model GPT Image 2.6 Sunburst qua 9Router,
-        gồm ảnh giống hoa, cây giống, bó hoa, vườn, đôi tay, công đoạn và ảnh nhận diện tĩnh. Nhóm
-        dành các quyền mà mình có thể cấp theo{' '}
+        {generated.length} ảnh được tạo bằng model GPT Image 2.6 Sunburst qua 9Router, gồm ảnh giống
+        hoa, cây giống, bó hoa, vườn, đôi tay, công đoạn và ảnh nhận diện tĩnh. Nhóm dành các quyền
+        mà mình có thể cấp theo{' '}
         <a
           href="https://creativecommons.org/publicdomain/zero/1.0/"
           target="_blank"
@@ -25,7 +25,7 @@ export function CreditsPage() {
         </a>
         ; không khẳng định quyền độc quyền, nguồn gốc thực tế hoặc giá trị chứng nhận.
       </p>
-      <h2>Ảnh minh họa Sunburst</h2>
+      <h2>Bộ ảnh Sunburst</h2>
       {[
         [
           'Ảnh nhận diện và tĩnh vật',

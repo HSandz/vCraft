@@ -2,6 +2,8 @@
 
 ## Trạng thái và phạm vi
 
+Ở `/tin-tuc`, khi API trả danh sách ảnh trống, [thẻ tin](../../apps/web/src/features/community/news-parts.tsx) và bài chính dùng hình nét mực theo chuyên mục. Hình này chỉ trang trí, không được lưu vào bài. So sánh một bài có ảnh và một thông báo thiếu ảnh ở cùng trang để kiểm tra chiều cao hàng và ngày hiệu lực. Bảng giá dùng liên kết nguồn ảnh chung dưới chân trang.
+
 **Backend và giao diện đọc/quản lý tin đã triển khai** (ADM-02; [SRS](../srs.md)). Bao gồm phân quyền công khai/nội bộ, lọc và chi tiết tin; BQL soạn, lưu, công bố, ghim và gỡ.
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
@@ -139,3 +141,6 @@ Lưới ảnh trong bài giữ đúng khung 3:2 (`height: auto`), không còn b�
 
 Khi vùng chứa hẹp hơn 600 px, bảng giá xếp thành thẻ; chú thích bảng cũng là khối nên đọc trên một dòng thay vì gãy từng chữ ([price-board.module.css](../../apps/web/src/features/community/price-board.module.css)).
 
+## Xem bảng giá theo tuần
+
+Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [Seed thương mại](../../apps/api/src/database/seed/commercial-phase4.ts) bù các mặt hàng còn thiếu ở tuần hiện tại và ba tuần trước, giữ nguyên giá đã có theo nhãn hoa trong từng tuần. Giá này phục vụ trình diễn, không dùng để tính tiền đơn hàng.

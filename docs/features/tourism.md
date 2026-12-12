@@ -28,7 +28,7 @@ Trên [trang trải nghiệm](../../apps/web/src/features/tourism/list-page.tsx)
 
 Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tourism/list-page.tsx) ưu tiên ngày và số chỗ. Mở **Lọc thêm** để chọn loại, thời lượng và giá. Trang chi tiết đưa ngày, giờ, số chỗ còn và giá của khung đang chọn lên gần tên trải nghiệm. Giá, ngày và số chỗ phải khớp cùng một khung. Danh sách vé và lịch tuần chuyển mã khung qua `khung`, kể cả khi cần đăng nhập. Nếu khung đó hết chỗ, trang báo chọn lại. Bấm **Chọn giờ** để đổi. [Vé có QR](../../apps/web/src/features/tourism/pages.tsx) đưa mã lên đầu trên điện thoại cùng thông tin vườn và lượt khách. Vé chờ thanh toán vẫn nêu hạn giữ chỗ. Hủy vé vẫn cần xác nhận.
 
-- `apps/web/src/features/tourism/list-page.tsx` ([list.module.css](../../apps/web/src/features/tourism/list.module.css)): trang công khai `/trai-nghiem` (đặt trong menu chính TK-12) với hero `BrandImage` (`page-experience`), bộ lọc theo loại trải nghiệm, ngày tham quan, thời lượng, mức giá/người và số chỗ tối thiểu, cùng chế độ chuyển đổi **Danh sách vé** (dùng thành phần `Ticket` với ảnh `aspect-ratio: 4/5` phủ kín khung, không truyền `ratio="3/2"` ghi đè chiều cao) và **Lịch tuần** nhóm 7 ngày tiếp theo có khung giờ mở.
+- `apps/web/src/features/tourism/list-page.tsx` ([list.module.css](../../apps/web/src/features/tourism/list.module.css)): trang công khai `/trai-nghiem` (đặt trong menu chính TK-12) với hero `BrandImage` (`page-experience`), bộ lọc theo loại trải nghiệm, ngày tham quan, thời lượng, mức giá/người và số chỗ tối thiểu, cùng chế độ chuyển đổi **Danh sách vé** (dùng thành phần `Ticket` với ảnh `aspect-ratio: 4/5` phủ kín khung, không truyền `ratio="3/2"` ghi đè chiều cao) và **Lịch tuần** nhóm theo tuần từ thứ hai đến chủ nhật. Dùng **Tuần có lịch** để chuyển tới các tuần khác còn suất phù hợp. Chọn ngày cụ thể sẽ đưa về tuần chứa ngày đó.
 - `apps/web/src/features/tourism/pages.tsx`: `TourExperiencePage` (`/trai-nghiem/:id`, bổ sung mục **"Bạn sẽ làm gì"** kèm minh họa và cột đặt vé dính cạnh danh sách khung giờ), `TourBookingsPage` (`/ve-tham-quan`), `TourBookingDetailPage` (`/ve-tham-quan/:code`, hiện QR, thanh toán/mô phỏng thanh toán, hủy miễn phí, form đánh giá sau tham quan).
 - `apps/web/src/features/tourism/manage.tsx`: `FarmTourismPage` (form tạo trải nghiệm, mở suất mới, bảng vé, công cụ soát QR qua camera + nhập mã thủ công).
 - Tích hợp CTA đặt lịch vào `apps/web/src/features/village-map/page.tsx`, `apps/web/src/features/artisans/pages.tsx`, trang chủ `/`, `/lang-hoa` và lịch vé sắp tới trên `/khach-hang` (`apps/web/src/features/retail/pages.tsx`).
@@ -69,4 +69,16 @@ Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tour
 
 ## Trợ năng danh sách trải nghiệm (Việc 4, 04/12/2026)
 
-`/trai-nghiem` có tiêu đề ẩn “Danh sách trải nghiệm” để thứ bậc tiêu đề liền mạch cho trình đọc màn hình; ảnh minh họa được ghi nhãn. Không đổi API hay quy tắc đặt chỗ.
+Ở mục **Trải nghiệm & workshop** trên [trang chủ](../../apps/web/src/features/catalog/home-page.tsx), khách so sánh thời lượng, chi phí và lịch gần nhất trước khi bấm **Đặt tham quan**. Từ 768 px, [lưới thẻ](../../apps/web/src/features/catalog/home.module.css) dùng `subgrid` để các thẻ cùng hàng chia sẻ chiều cao từng dòng, kể cả khi tiêu đề hoặc giờ tham quan xuống dòng. Trình duyệt thiếu `subgrid` dành khoảng trống cho tiêu đề để giữ nút ở đáy. Trên điện thoại vẫn hiện một thẻ cùng liên kết xem tất cả. Không thay đổi dữ liệu đặt lịch.
+
+[Kiểm thử giao diện](../../tests/e2e/public-review.spec.ts) đã đối chiếu vị trí từng dòng và nút đặt ở 390, 820 và 1.440 px. Để kiểm tra trực quan, mở trang chủ ở 1.600 px, so sánh thẻ tiêu đề một dòng với hai dòng và kiểm tra mép dưới của cả ba nút.
+
+`/trai-nghiem` có tiêu đề ẩn “Danh sách trải nghiệm” để thứ bậc tiêu đề liền mạch cho trình đọc màn hình. Ảnh ở danh sách và trang chi tiết giữ mô tả nội dung, nguồn ảnh được ghi chung tại `/nguon-anh`. Không đổi API hay quy tắc đặt chỗ.
+
+## Từ ngày tham quan đến vé
+
+[Danh sách](../../apps/web/src/features/tourism/list-page.tsx) lấy lịch từ hôm nay đến hết ngày thứ 42, kèm điểm và số đánh giá theo trải nghiệm. [Trang chi tiết](../../apps/web/src/features/tourism/pages.tsx) nhận tối đa 60 suất mở, loại giờ đã qua và hiển thị sáu lựa chọn đầu. Mở thêm để chọn ngày xa, thu gọn vẫn giữ lựa chọn trong sáu dòng. Tham số `khung` giữ ngày qua đăng nhập. Suất đã hết chỗ có cảnh báo khi truy cập bằng liên kết cũ. Nếu chưa có lịch, trang giải thích tình trạng và không mời thanh toán.
+
+Biểu mẫu đứng ngay sau lịch trong thứ tự Tab. Trên máy tính, cột vé chỉ cao tối đa bằng khoảng trống dưới đầu trang và tự cuộn khi cần. Trên điện thoại biểu mẫu nằm trước phần hướng dẫn và nhận xét. Trong [khu nhà vườn](../../apps/web/src/features/tourism/manage.tsx), soát vé ở đầu trang. Mở **Tạo trải nghiệm tham quan mới** hoặc **Lịch đón khách** khi cần, nhân viên vẫn chỉ dùng các thao tác được phân quyền.
+
+Xem [dữ liệu demo](../development.md#giữ-lịch-tham-quan-còn-đặt-được) và [kiểm thử trình duyệt](../../tests/e2e/site-polish.spec.ts).

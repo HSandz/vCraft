@@ -7,7 +7,7 @@ import { Icon } from '../../components/icons';
 import { PatternBand, Seal } from '../../components/ornament';
 import { EmptyState } from '../../components/empty-state';
 import { ErrorState, Loading, Notice } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
+
 import { useMinWidth } from '../../lib/media-query';
 import { roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
 import { useInbox } from '../messaging/api';
@@ -38,12 +38,6 @@ export function Workspace({
   actions?: ReactNode;
   children: ReactNode;
 }) {
-  const meta = useQuery({
-    queryKey: ['meta'],
-    queryFn: () => apiFetch<{ demo: boolean }>('/api/health/meta'),
-    staleTime: Infinity,
-    retry: false,
-  });
   const { data } = useSession();
   const user = data?.user;
   const wide = useMinWidth(1000);
@@ -84,7 +78,7 @@ export function Workspace({
   return (
     <div className={styles.workspace} data-workspace={wide && collapsed ? 'compact' : 'expanded'}>
       <title>{cleanTitle + ' · vBloom'}</title>
-      {user && <WorkspaceTopbar demo={!!meta.data?.demo} user={user} title={cleanTitle} />}
+      {user && <WorkspaceTopbar user={user} title={cleanTitle} />}
       <div className={`${styles.inner} ${wide && collapsed ? styles.innerCollapsed : ''}`.trim()}>
         <header className={styles.heading}>
           <div>
@@ -121,7 +115,7 @@ export function Workspace({
   );
 }
 
-function WorkspaceTopbar({ user, title, demo }: { demo: boolean; user: User; title: string }) {
+function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
   const { pathname } = useLocation();
   const crumbs = workspaceBreadcrumbs(user, pathname, title);
   const inboxUnread = useInbox(user);
@@ -150,11 +144,6 @@ function WorkspaceTopbar({ user, title, demo }: { demo: boolean; user: User; tit
         </ol>
       </nav>
       <div className={styles.topbarActions}>
-        {demo && (
-          <span role="note" className={styles.demoBadge}>
-            Dữ liệu minh họa
-          </span>
-        )}
         {!wide && <WorkspaceTools user={user} inboxUnread={inboxUnread} />}
         <Link to="/" className={styles.publicLink}>
           Xem trang công khai

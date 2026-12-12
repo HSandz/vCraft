@@ -208,6 +208,11 @@
   font-size: var(--text-sm);
   color: var(--muted);
 }
+@media (min-width: 640px) {
+  .grid {
+    grid-auto-rows: 1fr;
+  }
+}
 .grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -223,6 +228,13 @@
 .card:has(h3 a:focus-visible) {
   outline: 3px solid var(--focus);
   outline-offset: 4px;
+}
+.artwork {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: linear-gradient(130deg, var(--mist), var(--paper-warm));
+  color: var(--night);
 }
 .cardImage {
   position: relative;
@@ -255,7 +267,14 @@
 .ended h3 a {
   color: var(--muted);
 }
-.ended .cardImage {
+.ended .artwork {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  background: linear-gradient(130deg, var(--mist), var(--paper-warm));
+  color: var(--night);
+}
+.cardImage {
   filter: grayscale(0.85);
 }
 
@@ -356,7 +375,7 @@
 .skeletonCard div,
 .skeletonCard span {
   background: linear-gradient(90deg, #e6e9e3 25%, #eff1ec 50%, #e6e9e3 75%);
-  background-size: 200% 100%;
+
   animation: shimmer 1.4s linear infinite;
   border-radius: var(--radius-card);
 }
@@ -377,8 +396,8 @@
   width: 60%;
 }
 @keyframes shimmer {
-  to {
-    background-position: -200% 0;
+  50% {
+    opacity: 0.55;
   }
 }
 

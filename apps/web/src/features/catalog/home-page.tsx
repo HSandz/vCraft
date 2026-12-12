@@ -119,7 +119,7 @@ export function HomePage() {
           name={view.image}
           mobile={`${view.image}-tall`}
           priority
-          alt={`${view.title} ở Tây Tựu (Ảnh minh họa AI)`}
+          alt={`${view.title} ở Tây Tựu`}
           className={styles.heroPhoto}
         />
         <div className={styles.brighten} aria-hidden="true" />
@@ -223,7 +223,12 @@ function HomeContent({ home }: { home: Home }) {
           </Link>
         </div>
       </section>
-      <section className={`${styles.wrap} ${styles.section} reveal`}>
+      <nav aria-label="Mục trang chủ" className="mobileSections">
+        <a href="#hoa-theo-mua">Hoa theo mùa</a>
+        <a href="#trai-nghiem">Trải nghiệm</a>
+        <a href="#tin-lang">Tin làng</a>
+      </nav>
+      <section id="hoa-theo-mua" className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.sectionHeading}>
           <div>
             <h2>
@@ -314,7 +319,7 @@ function HomeContent({ home }: { home: Home }) {
       <SeasonCalendar home={home} />
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.sectionHeading}>
-          <h2>Tin làng</h2>
+          <h2 id="tin-lang">Tin làng</h2>
           <Link to="/tin-tuc">Đọc tất cả tin</Link>
         </div>
         <HomeNews />
@@ -334,11 +339,10 @@ function HomeContent({ home }: { home: Home }) {
               <div className={styles.introPhotoWrap}>
                 <BrandImage
                   name="village-lane"
-                  alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm (Ảnh minh họa AI)"
+                  alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm"
                   className={styles.archImage}
                   sizes="(max-width: 767px) 100vw, 45vw"
                 />
-                <span className={styles.aiCaption}>Ảnh minh họa AI</span>
               </div>
               <div className={styles.introCopy}>
                 <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
@@ -387,14 +391,13 @@ function HomeContent({ home }: { home: Home }) {
                       <BrandImage
                         name={stop.image}
                         mobile={`${stop.image}-tall`}
-                        alt={`${stop.title} (Ảnh minh họa AI)`}
+                        alt={`${stop.title}`}
                         sizes="(max-width: 767px) 84vw, 34vw"
                       />
                       <span className={styles.dayTime}>{stop.time}</span>
                     </div>
                     <h3>{stop.title}</h3>
                     <p>{stop.caption}</p>
-                    <span className={styles.aiCaptionDark}>Ảnh minh họa AI</span>
                   </article>
                 ))}
               </Carousel>
@@ -654,7 +657,7 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
     <section className={`${styles.wrap} ${styles.section} reveal`}>
       <div className={styles.sectionHeading}>
         <div>
-          <h2>Trải nghiệm &amp; workshop</h2>
+          <h2 id="trai-nghiem">Trải nghiệm &amp; workshop</h2>
           <p>
             Theo lịch mở cửa thật của nhà vườn: đi ruộng hoa, cắm hoa kraft hoặc chụp ảnh mùa vụ.
           </p>
@@ -719,7 +722,7 @@ function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) 
       <div className={styles.sectionHeading}>
         <div>
           <h2>Khoảnh khắc ngoài luống</h2>
-          <p>Ảnh từ nhật ký lô của các nhà vườn, xen vài khung minh họa nhịp làng.</p>
+          <p>Ảnh từ nhật ký lô của các nhà vườn, xen những khoảnh khắc đời thường.</p>
         </div>
         <Link to="/tra-cuu">Xem nhật ký lô</Link>
       </div>
@@ -743,13 +746,12 @@ function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) 
             <div className={styles.momentPhoto}>
               <BrandImage
                 name={moment.id}
-                alt={`${moment.caption} (Ảnh minh họa AI)`}
+                alt={moment.caption}
                 sizes="(max-width: 767px) 46vw, 30vw"
               />
             </div>
             <figcaption>
               <em>{moment.caption}</em>
-              <span>Ảnh minh họa AI</span>
             </figcaption>
           </figure>
         ))}

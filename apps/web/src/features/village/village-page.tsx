@@ -34,7 +34,7 @@ export function VillagePage() {
           name="page-village"
           mobile="page-village-tall"
           priority
-          alt="Cánh đồng hoa Tây Tựu trong sương sớm (Ảnh minh họa AI)"
+          alt="Cánh đồng hoa Tây Tựu trong sương sớm"
           className={styles.heroBg}
         />
         <div className={`${styles.wrap} ${styles.heroInner}`}>
@@ -44,11 +44,15 @@ export function VillagePage() {
             “Từ bãi đất phù sa ven sông Nhuệ, nghề trồng hoa truyền qua nhiều thế hệ để mỗi rạng
             sáng Hà Nội lại đón những chuyến xe đầy sắc cúc, hồng, ly.”
           </blockquote>
-          <span className={styles.aiNote}>Ảnh minh họa AI</span>
         </div>
       </section>
 
       <section className={`${styles.wrap} ${styles.section} reveal`}>
+        <nav className="mobileSections" aria-label="Mục làng hoa">
+          <a href="#dau-an">Dấu ấn</a>
+          <a href="#lich-hoa">Lịch hoa</a>
+          <a href="#nhat-ky">Nhật ký</a>
+        </nav>
         <div className={styles.infoGrid}>
           <div className={styles.storyIntro}>
             <FlowerRule align="start" eyebrow="giới thiệu" />
@@ -94,7 +98,7 @@ export function VillagePage() {
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.specialtyHeader}>
           <FlowerRule align="start" eyebrow="nét đặc sắc" />
-          <h2>Bốn dấu ấn riêng của Tây Tựu</h2>
+          <h2 id="dau-an">Bốn dấu ấn riêng của Tây Tựu</h2>
         </div>
         <div className={styles.specialtyList}>
           {VILLAGE_SPECIALTIES.map((item, idx) => {
@@ -111,7 +115,6 @@ export function VillagePage() {
                       sizes="(max-width: 1023px) 92vw, 46vw"
                     />
                   </div>
-                  <span className={styles.caption}>Ảnh minh họa AI</span>
                 </div>
                 <div className={styles.specialtyCopy}>
                   <p className={styles.specialtyEyebrow}>{item.eyebrow}</p>
@@ -127,7 +130,7 @@ export function VillagePage() {
 
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <FlowerRule align="start" eyebrow="mùa hoa quanh năm" />
-        <h2>Lịch hoa theo tháng</h2>
+        <h2 id="lich-hoa">Lịch hoa theo tháng</h2>
         {home.isPending ? (
           <p>Đang tải dữ liệu mùa hoa…</p>
         ) : home.isError ? (
@@ -151,7 +154,7 @@ export function VillagePage() {
 
       <section className={`${styles.wrap} ${styles.section} ${styles.gallerySection} reveal`}>
         <FlowerRule align="start" eyebrow="từ nhật ký lô" />
-        <h2>Khoảnh khắc nhật ký tại ruộng</h2>
+        <h2 id="nhat-ky">Khoảnh khắc nhật ký tại ruộng</h2>
         {moments.length ? (
           <div className={styles.galleryGrid}>
             {moments.slice(0, 4).map((m) => (
@@ -178,13 +181,10 @@ export function VillagePage() {
               <figure key={moment.id} className={styles.momentFrame}>
                 <BrandImage
                   name={moment.id}
-                  alt={`${moment.caption} (Ảnh minh họa AI)`}
+                  alt={moment.caption}
                   sizes="(max-width: 767px) 84vw, 34vw"
                 />
-                <figcaption>
-                  {moment.caption}
-                  <small>Ảnh minh họa AI</small>
-                </figcaption>
+                <figcaption>{moment.caption}</figcaption>
               </figure>
             ))}
           </Carousel>

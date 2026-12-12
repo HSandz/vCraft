@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/icons';
+import { InkIllustration } from '../../components/ornament';
 import { Photo } from '../../components/ui';
 import { date } from '../../lib/format';
 import type { News } from './api';
@@ -43,6 +44,22 @@ export function NewsDate({ news }: { news: Pick<News, 'publishedAt'> }) {
   );
 }
 
+export function NewsArtwork({ category }: { category: string }) {
+  const name =
+    category === 'lich-cup-dien-nuoc'
+      ? 'lamp-post'
+      : category === 'gia-vat-tu'
+        ? 'night-market'
+        : category === 'thoi-tiet-sau-benh'
+          ? 'greenhouse'
+          : 'kraft-bunch';
+  return (
+    <div className={styles.artwork} aria-hidden="true">
+      <InkIllustration name={name} size={112} />
+    </div>
+  );
+}
+
 /** Thẻ trong lưới: ảnh 3:2, thẻ chuyên mục, ngày tương đối, tiêu đề và hai dòng trích. */
 export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
   const ended = noticeState(news) === 'ended';
@@ -53,13 +70,17 @@ export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
   return (
     <article className={`${styles.card} ${ended ? styles.ended : ''}`}>
       <div className={styles.cardImage} aria-hidden="true">
-        <Photo
-          media={news.images[0]}
-          alt={news.title}
-          mobileMedium
-          ratio="3/2"
-          sizes={CARD_SIZES}
-        />
+        {news.images[0] ? (
+          <Photo
+            media={news.images[0]}
+            alt={news.title}
+            mobileMedium
+            ratio="3/2"
+            sizes={CARD_SIZES}
+          />
+        ) : (
+          <NewsArtwork category={news.category} />
+        )}
         {validCal && (
           <div className={styles.calendarBadge}>
             <span>Tháng {parsedDay.getUTCMonth() + 1}</span>

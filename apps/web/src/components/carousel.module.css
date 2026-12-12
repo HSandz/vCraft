@@ -73,8 +73,8 @@
 }
 
 .marker {
-  min-width: 28px;
-  min-height: 28px;
+  min-width: 40px;
+  min-height: 44px;
   padding: 9px 6px;
   border: 0;
   background: transparent;
@@ -91,11 +91,11 @@
   border: 1px solid var(--night);
   background: var(--paper);
   transition:
-    width var(--dur-1) var(--ease-out-soft),
+    transform var(--dur-1) var(--ease-out-soft),
     background-color var(--dur-1) var(--ease-out-soft);
 }
 .marker[aria-current='true'] .markerDot {
-  width: 24px;
+  transform: scaleX(2.4);
   background: var(--night);
 }
 

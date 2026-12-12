@@ -72,15 +72,12 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
         page.locator('header').getByRole('link', { name: 'Đăng ký', exact: true }),
       ).toHaveAttribute('href', '/dang-ky');
     }
-    await expect(
-      page.locator('footer').getByRole('heading', { name: 'Ghé thăm Tây Tựu' }),
-    ).toHaveCount(0);
-    await expect(page.locator('footer')).toContainText('Ban quản lý làng hoa Tây Tựu');
-    // B5: trên trang ngắn, chân trang bám đáy khung nhìn.
-    const loginFooterBox = await page.locator('footer').boundingBox();
-    expect(loginFooterBox!.y + loginFooterBox!.height).toBeGreaterThanOrEqual(
-      page.viewportSize()!.height - 2,
-    );
+    await expect(page.locator('footer')).toHaveCount(0);
+    expect(
+      await page
+        .locator('main')
+        .evaluate((el) => el.getBoundingClientRect().bottom >= innerHeight - 1),
+    ).toBe(true);
     await expect(page.locator('main')).toContainText('Chưa có tài khoản?');
     await expect(page.locator('main').getByRole('link', { name: 'Quên mật khẩu?' })).toBeVisible();
     await noHorizontalOverflow(page);
@@ -121,8 +118,9 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     await expect(alert).toBeFocused();
     await expect(alert.getByRole('link', { name: 'Quên mật khẩu?' })).toBeVisible();
 
-    // Các route auth còn lại đều hiển thị Đăng nhập ở góc phải header + footer tối giản + bố cục chia đôi (§5.7)
+    // Các route auth còn lại đều hiển thị Đăng nhập ở góc phải header không có chân trang + bố cục chia đôi (§5.7)
     await page.goto('/dang-ky');
+    await expect(page.locator('footer')).toHaveCount(0);
     await expect(page.locator('main aside img')).toHaveCount(1);
     if (isDesktop) {
       await expect(
@@ -131,6 +129,7 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     }
 
     await page.goto('/dang-ky/nha-vuon');
+    await expect(page.locator('footer')).toHaveCount(0);
     await expect(page.locator('main fieldset > legend', { hasText: 'Tài khoản' })).toBeVisible();
     await expect(page.locator('main fieldset > legend', { hasText: 'Nhà vườn' })).toBeVisible();
     await expect(page.locator('main fieldset > legend', { hasText: 'Minh chứng' })).toBeVisible();
@@ -159,10 +158,7 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     await page.goto('/quen-mat-khau');
     await expect(page.locator('main aside img')).toHaveCount(1);
     await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
-    const forgotFooterBox = await page.locator('footer').boundingBox();
-    expect(forgotFooterBox!.y + forgotFooterBox!.height).toBeGreaterThanOrEqual(
-      page.viewportSize()!.height - 2,
-    );
+    await expect(page.locator('footer')).toHaveCount(0);
     if (isDesktop) {
       await expect(
         page.locator('header').getByRole('link', { name: 'Đăng nhập', exact: true }),

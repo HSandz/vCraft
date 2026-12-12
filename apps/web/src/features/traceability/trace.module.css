@@ -144,14 +144,6 @@
       serif;
     text-wrap: balance;
   }
-  .bundle small {
-    display: block;
-    margin-top: 12px;
-    color: var(--paper-warm);
-    font:
-      13px 'Be Vietnam Pro',
-      sans-serif;
-  }
   .lookup {
     align-self: center;
     padding: 16px 28px 48px;

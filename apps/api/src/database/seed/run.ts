@@ -1,4 +1,4 @@
-import { seedCommercialPhase4 } from './commercial-phase4.js';
+import { refreshDemoVisits, seedCommercialPhase4 } from './commercial-phase4.js';
 import { seedCommercialPhase3 } from './commercial-phase3.js';
 import { randomBytes } from 'node:crypto';
 import { seedCommercialPhase2 } from './commercial-phase2.js';
@@ -28,6 +28,16 @@ if (args.has('--enrich-demo') && args.has('--force')) {
   throw new Error('--enrich-demo không dùng cùng --force: lệnh bổ sung không được xóa dữ liệu.');
 }
 const config = loadConfig({ ...process.env, NODE_ENV: 'test' });
+const refresh = args.has('--refresh-demo');
+if (
+  refresh &&
+  (args.size !== 1 ||
+    config.objectStorage ||
+    process.env.NODE_ENV === 'production' ||
+    !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(config.databaseUrl).hostname))
+) {
+  throw new Error('--refresh-demo chỉ chạy riêng trên CSDL demo cục bộ.');
+}
 const adminEmail = process.env.ADMIN_EMAIL;
 const adminPassword = process.env.ADMIN_PASSWORD;
 const demoPassword = process.env.DEMO_SEED_PASSWORD;
@@ -51,7 +61,7 @@ const clock = new FixedClock(new Date());
 const app = await createApp(
   {
     ...config,
-    ...(args.has('--demo')
+    ...(args.has('--demo') || refresh
       ? {
           paymentSandbox: true,
           twoFactorKey: config.twoFactorKey || randomBytes(32).toString('base64'),
@@ -61,7 +71,9 @@ const app = await createApp(
   { clock },
 );
 try {
-  if (args.has('--backfill-media')) {
+  if (refresh) {
+    await refreshDemoVisits(app, clock);
+  } else if (args.has('--backfill-media')) {
     if (args.size !== 1) throw new Error('--backfill-media phải chạy riêng.');
     const { added, missing } = await app.get(MediaService).backfillMedium();
     console.log(`Đã bổ sung ${added} bản ảnh medium. Thiếu bản large: ${missing}.`);
@@ -95,6 +107,7 @@ try {
       await seedCommercialPhase2(app, demoPassword ?? DEMO_PASSWORD);
       await seedCommercialPhase3(app);
       await seedCommercialPhase4(app);
+      await refreshDemoVisits(app, clock);
       console.log(
         demoPassword
           ? 'Hoàn tất dữ liệu demo.'

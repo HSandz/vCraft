@@ -372,6 +372,7 @@ function BusinessForm({
 }
 
 export function Devices({ user }: { user: User }) {
+  const [showAll, setShowAll] = useState(false);
   const query = useQuery({
     queryKey: ['account-sessions', user.id],
     queryFn: ({ signal }) => apiFetch<Session[]>('/api/auth/sessions', { signal }),
@@ -387,18 +388,30 @@ export function Devices({ user }: { user: User }) {
         {(sessions) => (
           <>
             <ul className={styles.accountList}>
-              {sessions.map((session) => (
-                <li key={session.id}>
-                  <div>
-                    <strong>{session.current ? 'Thiết bị này' : 'Thiết bị khác'}</strong>
+              {sessions
+                .filter((session, index) => showAll || index < 3 || session.current)
+                .map((session) => (
+                  <li key={session.id}>
                     <div>
-                      Đăng nhập lúc {dateTime(session.createdAt)} · Hoạt động{' '}
-                      {dateTime(session.lastActiveAt)}
+                      <strong>{session.current ? 'Thiết bị này' : 'Thiết bị khác'}</strong>
+                      <div>
+                        Đăng nhập lúc {dateTime(session.createdAt)} · Hoạt động{' '}
+                        {dateTime(session.lastActiveAt)}
+                      </div>
                     </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                ))}
             </ul>
+            {sessions.some((s, i) => i >= 3 && !s.current) && (
+              <Button
+                type="button"
+                tone="quiet"
+                aria-expanded={showAll}
+                onClick={() => setShowAll(!showAll)}
+              >
+                {showAll ? 'Thu gọn' : `Xem tất cả ${sessions.length} phiên`}
+              </Button>
+            )}
             <Feedback
               error={write.error}
               success={write.isSuccess ? 'Đã đăng xuất các thiết bị khác.' : undefined}

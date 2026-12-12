@@ -23,6 +23,19 @@
   padding: 0;
 }
 
+/* Thanh đầu trang cố định có khoảng đệm bằng --header-full. */
+.mapMain {
+  height: calc(100dvh - var(--header-full));
+  overflow: clip;
+  position: relative;
+}
+.mapMain > [role='status'] {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: var(--paper);
+}
+
 /* Mốc 24 px ở đầu trang cho IntersectionObserver của header (TK-29). */
 .sentinel {
   position: absolute;

@@ -100,7 +100,8 @@ export function Carousel({
         : slide.offsetLeft;
     track.scrollTo({
       left: Math.max(0, targetLeft),
-      behavior: reduced ? 'auto' : 'smooth',
+      behavior:
+        reduced || document.documentElement.dataset.input === 'keyboard' ? 'instant' : 'smooth',
     });
     setActive(clamped);
     setAnnouncement(`Mục ${clamped + 1} trên ${total}`);

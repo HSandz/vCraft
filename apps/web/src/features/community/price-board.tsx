@@ -74,13 +74,12 @@ export function PriceBoardPage() {
           name="night-market"
           className={catalog.bannerBg}
           priority
-          alt="Chợ hoa đêm Tây Tựu (Ảnh minh họa AI)"
+          alt="Chợ hoa đêm Tây Tựu"
         />
         <PageIntro title="Bảng giá hoa sỉ tham khảo Tây Tựu">
           Tổng hợp khung giá tại vườn theo tuần do Ban quản lý làng hoa cập nhật để khách mua và nhà
           vườn tham chiếu trước khi gửi yêu cầu báo giá.
         </PageIntro>
-        <span className={catalog.bannerNote}>Ảnh minh họa AI</span>
       </div>
 
       <div className={styles.filters}>

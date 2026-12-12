@@ -1,3 +1,19 @@
+@media (min-width: 651px) {
+  .gardens {
+    grid-auto-rows: 1fr;
+  }
+  .gardens article,
+  .gardenBody {
+    display: flex;
+    flex-direction: column;
+  }
+  .gardenBody {
+    flex: 1;
+  }
+  .gardenBody .gardenFoot {
+    margin-top: auto;
+  }
+}
 .gardens {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -210,10 +226,9 @@
 .photos a + a {
   border-radius: var(--radius-card);
 }
-/* Khắc phục A9: bố cục dọc có khoảng cách rõ ràng cho khối Giờ đón khách */
+/* Bảng có thể cao hơn một màn hình khi mở lịch. Cuộn cùng nội dung. */
 .visit {
-  position: sticky;
-  top: calc(var(--header-h) + 1rem);
+  position: static;
   align-self: start;
   display: grid;
   gap: 0.75rem;
@@ -288,10 +303,29 @@
   font-size: var(--text-sm);
   color: var(--muted);
 }
-@media (max-width: 1023px) {
-  .visit {
-    position: static;
-  }
+.weekHours {
+  border-block: 1px solid var(--line);
+}
+.weekHours summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--night);
+}
+.visit ul {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  gap: 6px;
+}
+.visit li {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--paper-warm);
+}
+.visitActions > a {
+  flex: 1 1 auto;
+  justify-content: center;
 }
 .note {
   white-space: pre-line;
@@ -367,10 +401,23 @@
 }
 .storeToolbar {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   align-items: end;
   margin-block: 1rem 1.25rem;
+}
+.storeToolbar > div,
+.storeToolbar > form {
+  min-width: 0;
+  margin-bottom: 0;
+}
+@media (max-width: 1159px) {
+  .storeToolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .storeToolbar > form {
+    grid-column: 1 / -1;
+  }
 }
 .batchGrid {
   display: grid;
@@ -506,5 +553,14 @@
 @media (min-width: 1024px) and (max-width: 1250px) {
   .gardens {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .gardenBody h2 a {
+    min-block-size: 44px;
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
   }
 }

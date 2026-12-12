@@ -27,7 +27,7 @@ import {
 } from '../../components/ui';
 import { Icon, type IconName } from '../../components/icons';
 import { BrandImage } from '../../components/brand-image';
-import { InkIllustration, PaperTexture, PatternBand } from '../../components/ornament';
+import { InkIllustration } from '../../components/ornament';
 import { Stepper } from '../../components/stepper';
 import type { StepItem } from '../../components/stepper-model';
 import { ImagePicker } from '../../components/image-picker';
@@ -38,9 +38,9 @@ import { validateAuth } from './validation';
 import styles from './pages.module.css';
 
 const CAPTIONS: Record<'login' | 'buyer' | 'artisan', string> = {
-  login: 'Kết nối trực tiếp với nhà vườn Tây Tựu.',
-  buyer: 'Đặt sỉ hoa Tây Tựu minh bạch từ gốc.',
-  artisan: 'Hồ sơ minh bạch giúp khách sỉ tìm đúng vườn.',
+  login: 'Đêm thắp đèn. Ngày nở hoa.',
+  buyer: 'Chọn hoa ngay nơi hoa nở.',
+  artisan: 'Mở cửa vườn, đón khách gần xa.',
 };
 
 const ARTISAN_REG_STEPS: StepItem[] = [
@@ -73,10 +73,7 @@ export function AuthCard({
         ? `${styles.cardBadge} ${styles.cardBadge_error}`
         : styles.cardBadge;
   return (
-    <AuthFrame
-      splitIdentity
-      caption="Gìn giữ nghề hoa Tây Tựu, minh bạch từ vườn tới tay người mua."
-    >
+    <AuthFrame caption="Gìn giữ nghề hoa Tây Tựu, minh bạch từ vườn tới tay người mua.">
       <div className={styles.authCardInner}>
         <div className={badgeClass} aria-hidden="true">
           <Icon name={icon} />
@@ -89,12 +86,9 @@ export function AuthCard({
 
 export function AuthPage() {
   const location = useLocation();
+  const path = location.pathname.replace(/\/$/, '');
   const mode: 'login' | 'artisan' | 'buyer' =
-    location.pathname === '/dang-nhap'
-      ? 'login'
-      : location.pathname === '/dang-ky/nha-vuon'
-        ? 'artisan'
-        : 'buyer';
+    path === '/dang-nhap' ? 'login' : path === '/dang-ky/nha-vuon' ? 'artisan' : 'buyer';
   const prefillEmail = (location.state as { email?: string } | null)?.email;
   return (
     <AuthForm key={mode} mode={mode} initialEmail={mode === 'login' ? prefillEmail : undefined} />
@@ -116,7 +110,7 @@ function AuthForm({
       ? 'Đăng nhập để chọn địa chỉ và thanh toán giỏ hoa.'
       : destination.startsWith('/trai-nghiem/')
         ? 'Đăng nhập để tiếp tục đặt lịch tham quan.'
-        : 'Đăng nhập để tiếp tục công việc của bạn.';
+        : 'Đăng nhập để xem đơn hàng, lịch hẹn và tin nhắn.';
   const navigate = useNavigate();
   const client = useQueryClient();
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> =>
@@ -243,6 +237,13 @@ function AuthForm({
       >
         <Control
           id={name}
+          placeholder={
+            type === 'email'
+              ? 'ban@example.com'
+              : type === 'password' && mode === 'login'
+                ? 'Nhập mật khẩu'
+                : undefined
+          }
           name={name}
           type={type}
           autoComplete={autoComplete}
@@ -293,34 +294,8 @@ function AuthForm({
           : 'account';
 
   return (
-    <AuthFrame caption={CAPTIONS[mode]} stickyAside={mode === 'artisan'} splitIdentity>
+    <AuthFrame caption={CAPTIONS[mode]} mode={mode}>
       <title>{`${mode === 'login' ? 'Đăng nhập' : mode === 'artisan' ? 'Đăng ký nhà vườn' : 'Đăng ký khách mua'} · vBloom`}</title>
-      {mode !== 'login' && (
-        <div className={styles.roleCards} role="navigation" aria-label="Chọn vai trò đăng ký">
-          <Link
-            to="/dang-ky"
-            className={`${styles.roleCard} ${mode === 'buyer' ? styles.roleCardActive : ''}`}
-            aria-current={mode === 'buyer' ? 'page' : undefined}
-          >
-            <InkIllustration name="kraft-bunch" size={44} className={styles.roleCardInk} />
-            <span>
-              <strong>Tôi đến mua hoa</strong>
-              <small>Đặt lẻ, đặt sỉ và gửi yêu cầu báo giá tới nhiều vườn.</small>
-            </span>
-          </Link>
-          <Link
-            to="/dang-ky/nha-vuon"
-            className={`${styles.roleCard} ${mode === 'artisan' ? styles.roleCardActive : ''}`}
-            aria-current={mode === 'artisan' ? 'page' : undefined}
-          >
-            <InkIllustration name="greenhouse" size={44} className={styles.roleCardInk} />
-            <span>
-              <strong>Tôi là nhà vườn Tây Tựu</strong>
-              <small>Đăng ký gian hàng, nhật ký lô và đón khách tham quan.</small>
-            </span>
-          </Link>
-        </div>
-      )}
       <h1>
         {mode === 'login'
           ? 'Chào bạn trở lại'
@@ -328,13 +303,37 @@ function AuthForm({
             ? 'Đăng ký nhà vườn'
             : 'Đăng ký khách mua'}
       </h1>
-      <p>
+      <p className={styles.lead}>
         {mode === 'artisan'
           ? 'Dành cho hộ trồng hoa tại Tây Tựu. Ban quản lý sẽ xem minh chứng thực tế trước khi duyệt gian hàng.'
           : mode === 'buyer'
-            ? 'Kết nối trực tiếp với nhà vườn cho những đơn hoa sỉ và đơn lẻ tại vườn.'
+            ? 'Đặt hoa, nhận báo giá và hẹn ngày ghé vườn.'
             : loginPrompt}
       </p>
+      {mode !== 'login' && (
+        <div className={styles.roleCards} role="navigation" aria-label="Chọn vai trò đăng ký">
+          <Link
+            to="/dang-ky"
+            className={`${styles.roleCard} ${mode === 'buyer' ? styles.roleCardActive : ''}`}
+            aria-current={mode === 'buyer' ? 'page' : undefined}
+          >
+            <InkIllustration name="kraft-bunch" size={30} className={styles.roleCardInk} />
+            <span>
+              <strong>Khách mua</strong>
+            </span>
+          </Link>
+          <Link
+            to="/dang-ky/nha-vuon"
+            className={`${styles.roleCard} ${mode === 'artisan' ? styles.roleCardActive : ''}`}
+            aria-current={mode === 'artisan' ? 'page' : undefined}
+          >
+            <InkIllustration name="greenhouse" size={30} className={styles.roleCardInk} />
+            <span>
+              <strong>Nhà vườn</strong>
+            </span>
+          </Link>
+        </div>
+      )}
       {mode === 'artisan' && (
         <div className={styles.artisanStepperBox}>
           <Stepper
@@ -445,14 +444,10 @@ function AuthForm({
             {passwordFieldEl}
             {mode === 'buyer' && (
               <>
-                {field('fullName', 'Họ và tên', 'text', 'name', undefined, 120)}
-                {field(
-                  'phone',
-                  'Số điện thoại',
-                  'tel',
-                  'tel',
-                  'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
-                )}
+                <div className={styles.pair}>
+                  {field('fullName', 'Họ và tên', 'text', 'name', undefined, 120)}
+                  {field('phone', 'Số điện thoại', 'tel', 'tel', undefined)}
+                </div>
                 {field(
                   'organization',
                   'Tên đơn vị (không bắt buộc)',
@@ -545,44 +540,38 @@ function AuthForm({
   );
 }
 
-export function AuthFrame({
-  caption = 'Kết nối trực tiếp với nhà vườn Tây Tựu.',
-  stickyAside = false,
-  splitIdentity = true,
+function AuthFrame({
+  caption,
+  mode = 'login',
   children,
 }: {
-  caption?: string;
-  stickyAside?: boolean;
-  splitIdentity?: boolean;
-  children: React.ReactNode;
+  caption: string;
+  mode?: keyof typeof CAPTIONS;
+  children: ReactNode;
 }) {
-  const formContent = splitIdentity ? (
-    <PaperTexture variant="giay-do" as="section" className={styles.authPaper}>
-      <div className={styles.authFormInner}>{children}</div>
-    </PaperTexture>
-  ) : (
-    <section>{children}</section>
-  );
-
   return (
-    <div
-      className={`${styles.auth} ${stickyAside ? styles.authArtisan : ''} ${splitIdentity ? styles.authSplit : ''}`.trim()}
-    >
+    <div className={styles.auth} data-mode={mode}>
+      <section className={styles.authPaper}>
+        <div className={styles.authFormInner}>{children}</div>
+      </section>
       <aside data-theme="dark">
-        {splitIdentity && <PatternBand tone="dark" className={styles.authBand} />}
         <BrandImage
-          name="auth-login-tall"
-          sizes="(max-width: 767px) 100vw, 50vw"
-          alt="Người trồng hoa giữa ruộng cúc thắp đèn Tây Tựu (Ảnh minh họa AI)"
+          name={
+            mode === 'buyer'
+              ? 'day-0530-harvest-tall'
+              : mode === 'artisan'
+                ? 'day-1100-greenhouse-tall'
+                : 'auth-login-tall'
+          }
+          sizes="(max-width: 767px) 100vw, 48vw"
+          alt=""
           priority
         />
         <div className={styles.authAsideBody}>
-          {splitIdentity && <span className={styles.authVillageTag}>Tây Tựu · Hà Nội</span>}
+          <span className={styles.authVillageTag}>Làng hoa Tây Tựu · Hà Nội</span>
           <p>{caption}</p>
-          <small className={styles.authAiNote}>Ảnh minh họa AI</small>
         </div>
       </aside>
-      {formContent}
     </div>
   );
 }

@@ -1,0 +1,177 @@
+import { expect } from '@playwright/test';
+import { test } from './fixtures';
+
+test('Bản đồ vườn: chọn từ danh sách, xem trọn thẻ, đóng và tìm lại', async ({ page }) => {
+  await page.goto('/ban-do');
+  const mobile = page.viewportSize()!.width < 1024;
+  if (mobile) await page.getByRole('radio', { name: 'Danh sách' }).check();
+  const first = page.getByRole('button', { name: /Xem ghim$/ }).first();
+  await first.click();
+  await expect(page).toHaveURL(/vuon=/);
+  const popup = page.locator('.leaflet-popup');
+  await expect(popup).toHaveCount(1);
+  await expect(popup.getByRole('link')).toBeFocused();
+  await expect
+    .poll(() =>
+      popup.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const map = el.closest('.leaflet-container')!.getBoundingClientRect();
+        return (
+          box.left >= map.left &&
+          box.right <= map.right &&
+          box.top >= map.top + 55 &&
+          box.bottom <= map.bottom
+        );
+      }),
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole('complementary', { name: /Chi tiết/ }).getByRole('link', { name: 'Chỉ đường' }),
+  ).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/vuon=/);
+  await expect(popup).toHaveCount(0);
+  await expect(first).toBeFocused();
+  if (mobile) await page.getByRole('radio', { name: 'Bản đồ', exact: true }).check();
+  const marker = page.locator('.leaflet-marker-icon[title]').first();
+  await marker.press('Enter');
+  await expect(popup).toBeVisible();
+  await page.getByRole('button', { name: 'Đóng chi tiết nhà vườn' }).click();
+  await expect(popup).toHaveCount(0);
+  await expect(page).not.toHaveURL(/vuon=/);
+  await marker.click();
+  await expect(popup).toBeVisible();
+  await marker.click();
+  await expect(page).not.toHaveURL(/vuon=/);
+  await expect(popup).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Tìm theo tên vườn' }).fill('khong-co-vuon-nay');
+  await expect(page.getByRole('heading', { name: 'Chưa có nhà vườn phù hợp' })).toBeInViewport();
+  await page.getByRole('button', { name: 'Xóa tên vườn' }).click();
+  await expect(marker).toBeVisible();
+});
+
+test('Bản đồ vườn: các ghim minh họa tách biệt và chọn được', async ({ page, request }) => {
+  const { items } = await (await request.get('/api/map/artisans')).json();
+  await page.goto('/ban-do');
+  await page.getByRole('button', { name: 'Bản đồ minh họa' }).click();
+  const buttons = page
+    .getByRole('region', { name: 'Bản đồ minh họa làng hoa Tây Tựu' })
+    .getByRole('button');
+  await expect(buttons.first()).toBeVisible();
+  expect(await buttons.count()).toBeGreaterThanOrEqual(items.length);
+  await expect
+    .poll(() =>
+      buttons.evaluateAll((nodes) =>
+        nodes.every((node) => {
+          const r = node.getBoundingClientRect();
+          return (
+            node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) &&
+            nodes.every((other) => {
+              const s = other.getBoundingClientRect();
+              return (
+                node === other ||
+                r.right <= s.left ||
+                r.left >= s.right ||
+                r.top >= s.bottom ||
+                r.bottom <= s.top
+              );
+            })
+          );
+        }),
+      ),
+    )
+    .toBe(true);
+  await buttons.first().click();
+  await expect(page.getByRole('heading', { name: items[0].name })).toBeInViewport();
+  await page.getByRole('button', { name: 'Bản đồ thực địa' }).click();
+  await expect(page.locator('.leaflet-popup')).toContainText(items[0].name);
+});
+
+test('Bản đồ vườn: giá và lịch trải nghiệm theo dữ liệu công khai', async ({ page, request }) => {
+  const { items } = await (await request.get('/api/map/artisans')).json();
+  const garden = items.find((pin: { experiences: unknown[] }) => pin.experiences.length);
+  expect(garden).toBeTruthy();
+  await page.goto('/ban-do?vuon=' + garden.slug);
+  const sheet = page.getByRole('complementary', { name: /Chi tiết/ });
+  for (const exp of garden.experiences) {
+    const card = sheet.getByRole('link', { name: new RegExp(exp.title) });
+    await expect(card).toContainText(Number(exp.pricePerGuestVnd).toLocaleString('vi-VN') + ' đ');
+    await expect(card).toContainText(
+      exp.nextSlot ? exp.nextSlot.startTime : 'Chưa có lịch còn chỗ',
+    );
+  }
+});
+
+test('Bản đồ vườn: thu mở cột, kéo ngăn và lọc loại hoa từ bản đồ', async ({ page, request }) => {
+  await page.goto('/ban-do');
+  const map = page.locator('.leaflet-container');
+  await expect(map).toBeVisible();
+  const frame = (await map.boundingBox())!;
+  if (page.viewportSize()!.width < 1024) {
+    const handle = page.getByRole('button', { name: 'Mở rộng', exact: true });
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + 12);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 80, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.getByRole('button', { name: /Xem ghim$/ }).first()).toBeInViewport();
+    await expect(map).toBeInViewport();
+    expect((await map.boundingBox())!.height).toBeLessThan(frame.height);
+    await handle.press('Enter');
+    await expect(map).toBeHidden();
+    await page.getByRole('radio', { name: 'Bản đồ', exact: true }).check();
+  } else {
+    await page.getByRole('button', { name: 'Thu gọn bảng lọc' }).click();
+    expect((await map.boundingBox())!.width).toBeGreaterThan(frame.width);
+    await page.getByRole('button', { name: 'Bộ lọc và danh sách' }).click();
+  }
+  await page.getByRole('button', { name: 'Bộ lọc', exact: true }).click();
+  await page.getByLabel('Loại hoa chính').selectOption('hoa-cuc');
+  await expect(page).toHaveURL(/phan-loai=hoa-cuc/);
+  const { items } = await (await request.get('/api/map/artisans?category=hoa-cuc')).json();
+  await page.getByRole('button', { name: 'Xem ' + items.length + ' nhà vườn' }).click();
+  await expect(page.locator('.leaflet-marker-icon:not(.landmark-marker)')).toHaveCount(
+    items.length,
+  );
+});
+
+test('Bản đồ vườn: chỉ cuộn nội dung bên trong, trang khác vẫn có chân trang', async ({ page }) => {
+  await page.goto('/ban-do/');
+  await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible();
+  const checkViewport = async () => {
+    await expect(page.locator('footer')).toHaveCount(0);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect
+      .poll(() =>
+        page.evaluate(() => [
+          window.scrollY,
+          document.documentElement.scrollHeight - window.innerHeight,
+        ]),
+      )
+      .toEqual([0, 0]);
+  };
+  await checkViewport();
+  if (page.viewportSize()!.width < 1024)
+    await page.getByRole('radio', { name: 'Danh sách' }).check();
+  const last = page.getByRole('button', { name: /Xem ghim$/ }).last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await checkViewport();
+  await last.click();
+  await expect(page.locator('.leaflet-popup')).toBeVisible();
+  await checkViewport();
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.locator('.leaflet-container')).toBeInViewport();
+  await checkViewport();
+  await page.getByRole('button', { name: 'Bản đồ minh họa' }).click();
+  await expect(
+    page.getByRole('region', { name: 'Bản đồ minh họa làng hoa Tây Tựu' }),
+  ).toBeVisible();
+  await checkViewport();
+  await page.getByRole('banner').getByRole('link').first().click();
+  await expect(page.getByRole('contentinfo')).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollHeight))
+    .toBeGreaterThan(390);
+});

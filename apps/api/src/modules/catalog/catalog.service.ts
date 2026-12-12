@@ -1,3 +1,4 @@
+import { publicProductPhotos } from './product-photos.js';
 import { getRetailOffers, retailVariant } from './retail-offer.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -136,7 +137,7 @@ export class CatalogService {
     const productIds = rows.map((r) => r.id);
     const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
     const [images, profiles, categories, metricsMap, variantCounts, batchRows] = await Promise.all([
-      this.media.forOwners(PRODUCT_OWNER, productIds),
+      this.media.forOwners(PRODUCT_OWNER, productIds, publicProductPhotos),
       this.profiles.findBy({ id: In(artisanIds) }),
       this.categories.findBy({ id: In([...new Set(rows.map((r) => r.categoryId))]) }),
       this.farmMetrics.forArtisans(artisanIds),
@@ -327,7 +328,7 @@ export class CatalogService {
     if (!product) throw notFound('Không tìm thấy sản phẩm.', 'PRODUCT_NOT_FOUND');
     const [item] = await this.toListItems([product]);
     const [images, artisan, batches, variants, metricsMap] = await Promise.all([
-      this.media.forOwners(PRODUCT_OWNER, [product.id]),
+      this.media.forOwners(PRODUCT_OWNER, [product.id], publicProductPhotos),
       this.profiles.findOneByOrFail({ id: product.artisanId }),
       this.batches.find({
         where: { productId: product.id, status: In(PUBLIC_BATCH_STATUSES) },

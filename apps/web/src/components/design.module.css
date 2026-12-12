@@ -70,8 +70,9 @@
   color: var(--ink);
   box-shadow: var(--float-shadow);
 }
-.sheet[open] {
-  animation: sheet-in 180ms ease-out;
+.sheet {
+  --panel-exit: translateY(100%);
+  --panel-curve: var(--ease-drawer);
 }
 .sheetTitle {
   display: flex;
@@ -85,14 +86,6 @@
   border: 1px solid var(--line);
   min-width: 44px;
   font-size: 24px;
-}
-@keyframes sheet-in {
-  from {
-    transform: translateY(24px);
-  }
-  to {
-    transform: translateY(0);
-  }
 }
 .status {
   display: inline-flex;

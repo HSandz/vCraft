@@ -10,7 +10,7 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 ## Frontend
 
-Tại [trang tra cứu](../../apps/web/src/features/traceability/pages.tsx), màn hình rộng đặt ảnh minh họa đóng bó cạnh biểu mẫu hình tem. Màn hình hẹp ưu tiên ô mã và nút tra cứu. Nhập mã trên tem thật của lô để mở nhật ký tương ứng. Ảnh đóng bó chỉ minh họa nghề, không phải bằng chứng của lô đang tìm.
+Tại [trang tra cứu](../../apps/web/src/features/traceability/pages.tsx), màn hình rộng đặt ảnh đóng bó cạnh biểu mẫu hình tem, với chú thích “Từ bó hoa về tận luống”. Màn hình hẹp ưu tiên ô mã và nút tra cứu. Nhập mã trên tem thật của lô để mở nhật ký tương ứng. Ảnh đóng bó chỉ minh họa nghề, không phải bằng chứng của lô đang tìm.
 
 Mở [trang truy xuất](../../apps/web/src/features/traceability/lot-page.tsx) để xem thông tin người trồng, trạng thái, cảnh báo tạm ngưng nếu có và mốc thu hoạch ngay cùng tem. Bấm **Xem nhật ký** để tới dòng thời gian. [Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) mặc định dùng danh sách dưới 1.000 px và bảng giai đoạn ở màn hình rộng hơn. Có thể chuyển thủ công. Mở lô để đi thẳng tới ghi mốc khi còn được sửa hoặc tem QR khi đã công khai. Mọi sản phẩm cùng lô vẫn dùng chung mã.
 
@@ -83,7 +83,7 @@ Kiểm tra bước dữ liệu: `demo-enrichment.test.mjs` qua 2/2 trên Postgre
 
 ## Trang lô chữ ký (lát 3 và sửa sau checkpoint)
 
-Khách quét hoặc mở `/lo/:code` thấy ảnh mốc có ảnh gần nhất toàn khổ (`lastPhoto`, hoặc ảnh sản phẩm nếu chưa có mốc có ảnh), tem mã/ngày/nhà vườn cỡ lớn và tên lứa từ API. Lớp phủ hero dùng gradient tối theo hướng ở nửa dưới sau khối chữ để giữ màu ảnh ban ngày tự nhiên mà vẫn bảo đảm tương phản (`≥ 4,5:1` thân chữ, `≥ 3:1` tiêu đề sau hiệu ứng). Câu dẫn dưới tiêu đề chọn qua [lotLeadSentence](../../apps/web/src/features/traceability/lot-phase.ts) theo dạng/trạng thái lứa (“Bạn đang cầm một bó hoa từ lứa này.” cho cắt cành/bó đã thu; “Lứa này đang lớn tại vườn của \<nhà vườn\>.” khi đang lớn; “Lứa cây giống của \<nhà vườn\>.” cho cây giống), còn nhãn trạng thái dùng [lotPhase](../../apps/web/src/features/traceability/lot-phase.ts) thay chữ nội bộ “Đã công bố”; bảng thông tin hiển thị “Mốc gần nhất” theo ngày `doneOn` cuối trong phản hồi truy xuất, có mốc mới hiện dòng này. Ảnh có alt minh họa AI được chú thích ở hero; không tự gắn nhãn AI cho ảnh khác.
+Khách quét hoặc mở `/lo/:code` thấy ảnh mốc có ảnh gần nhất toàn khổ (`lastPhoto`, hoặc ảnh sản phẩm nếu chưa có mốc có ảnh), tem mã/ngày/nhà vườn cỡ lớn và tên lứa từ API. Lớp phủ hero dùng gradient tối theo hướng ở nửa dưới sau khối chữ để giữ màu ảnh ban ngày tự nhiên mà vẫn bảo đảm tương phản (`≥ 4,5:1` thân chữ, `≥ 3:1` tiêu đề sau hiệu ứng). Câu dẫn dưới tiêu đề chọn qua [lotLeadSentence](../../apps/web/src/features/traceability/lot-phase.ts) theo dạng/trạng thái lứa (“Bạn đang cầm một bó hoa từ lứa này.” cho cắt cành/bó đã thu; “Lứa này đang lớn tại vườn của \<nhà vườn\>.” khi đang lớn; “Lứa cây giống của \<nhà vườn\>.” cho cây giống), còn nhãn trạng thái dùng [lotPhase](../../apps/web/src/features/traceability/lot-phase.ts) thay chữ nội bộ “Đã công bố”; bảng thông tin hiển thị “Mốc gần nhất” theo ngày `doneOn` cuối trong phản hồi truy xuất, có mốc mới hiện dòng này. Thông tin nguồn ảnh demo được tập trung tại `/nguon-anh`.
 
 Thước ngày ([DayRuler](../../apps/web/src/features/traceability/lot-page.tsx)) nằm trong phần nhật ký tại mọi khổ màn hình. Trên desktop (`≥ 1.024 px`), cao `≤ 72 px` (khoảng `66 px`) và dính ở đầu khung nhìn khi đọc nhật ký nên tự thôi dính trước phần “Người trồng lứa hoa này”; dưới `1.024 px`, thước nằm dưới tiêu đề nhật ký ngay trước chương đầu, không dính (`position: relative`) và cuộn ngang. Mỗi điểm hiển thị “Ngày n” và tên mốc cắt gọn một dòng bằng dấu ba chấm (`text-overflow: ellipsis`, tên đầy đủ nằm ở chương); bấm hoặc nhấn Enter chuyển focus rồi cuộn tới chương (tắt cuộn mượt khi `prefers-reduced-motion`). `IntersectionObserver` tự động đánh dấu chương đang đọc bằng `aria-current="step"` (chấm vàng đèn viền mực, chữ mực), và trả về mốc đầu khi cuộn ngược lên phần mở đầu. Với lứa chưa thu có ngày dự kiến ([isLotOngoing](../../apps/web/src/features/traceability/lot-phase.ts)), thước thêm nút “Hôm nay” (chấm xanh) sau mốc cuối đã làm, nối nét đứt tới điểm cuối “Dự kiến thu \<ngày\>”. [timeline.ts](../../apps/web/src/features/traceability/timeline.ts) tính ngày bằng lịch UTC từ hai trường date-only, không dùng khoảng cách giữa nhãn làm phép đo số ngày.
 
@@ -176,3 +176,9 @@ Lô có tồn khả dụng và sản phẩm có biến thể bán lẻ cùng đ�
 ## Trình bày trang lô (Việc 4, 04/12/2026)
 
 Các chương nhật ký ở `/lo/:code` hiện dần khi cuộn (`.reveal`, tắt khi giảm chuyển động hoặc trình duyệt không hỗ trợ). Ảnh mở đầu là ảnh mốc mới nhất nên vẫn xuất hiện lại trong chương của mốc đó; đây là chủ ý. Header trong suốt trên ảnh ngay từ khung đầu để trang không nhảy.
+
+## Mở mã ngay trên đầu trang
+
+Bấm **Tra cứu lô** ở [thanh điều hướng](../../apps/web/src/components/chrome.tsx) rồi nhập mã. Biểu mẫu bỏ khoảng trắng hai đầu, đổi sang chữ hoa và báo sai định dạng ngay tại chỗ. Enter với mã hợp lệ mở `/lo/:code` để API kiểm tra lô. Escape đóng ô nhập, trả tiêu điểm về nút mở. Trang `/tra-cuu` và mã QR vẫn hoạt động độc lập.
+
+Ở màn hình rộng từ 1.000 px, [ảnh đóng bó](../../apps/web/src/features/traceability/pages.tsx) dùng gợi ý 960 px cho ảnh ngang phủ kín cột cao. Cách này tính cả phần bị cắt theo chiều ngang để trình duyệt không kéo giãn bản 768 px. Cột ảnh ẩn trên màn hình nhỏ.

@@ -12,6 +12,10 @@ Nhà vườn tạo sản phẩm Nháp qua API, tải ảnh và tạo lô có nh�
 
 Trên [trang chủ](../../apps/web/src/features/catalog/home-page.tsx), khách dùng máy tính có thể chọn bốn ảnh từ lúc lên đèn đến lúc đóng bó. Dải ảnh hiện khi khung nhìn rộng từ 1.000 px và cao từ 650 px. Dùng Tab và Enter để đổi cảnh. Chỉ ảnh chính được ưu tiên tải. Cảnh minh họa dùng tài nguyên có sẵn, độc lập với số liệu mùa vụ từ `GET /api/home`.
 
+Trên trang chủ, rê chuột hoặc dùng Tab đến **Đăng nhập** ở đầu trang và **Chỉ đường đến Tây Tựu** ở chân trang. Các liên kết dạng nút dùng chữ tím đậm trên nền vàng ở trạng thái này. Quy tắc màu của nút trong [bố cục dùng chung](../../apps/web/src/components/chrome.module.css) được ưu tiên hơn màu rê chuột của liên kết văn bản trên nền tối.
+
+[Ô chọn dùng chung](../../apps/web/src/components/controls.module.css) hiển thị một mũi tên SVG thay cho mũi tên vẽ bằng nền CSS của ô chọn thông thường. Khi hệ điều hành ép màu tương phản cao, ẩn SVG để dùng dấu mở danh sách của trình duyệt. Kiểm tra ở bộ lọc gian hàng trên cả máy chủ phát triển và bản build vì thứ tự nạp CSS có thể khác nhau.
+
 Từ 1.024 px, [danh mục](../../apps/web/src/features/catalog/components.tsx) đặt loại hoa ở cột trái, tìm kiếm và sắp xếp cạnh kết quả. Cuộn xuống rồi chọn loại khác để quay về đầu danh sách. Thử chọn Hoa hồng khi đang xem Mua sỉ, đổi thứ tự theo giá rồi mở Lọc. Hai nơi chọn thứ tự cùng đọc `sap-xep`, giữ kênh mua và đưa phân trang về trang đầu. Dưới mốc này, loại hoa nằm thành hàng cuộn ngang và thứ tự nằm trong Lọc.
 
 Ở đầu danh mục, chọn **Mua lẻ**, **Mua sỉ** hoặc **Hộp mẫu** để xem đúng kênh. Bấm Trang sau hoặc Trang trước đưa tiêu điểm về số kết quả mới. [Xem nhanh](../../apps/web/src/features/catalog/quick-view.tsx) giữ một ảnh, giá, tồn và thao tác mua. Mở chi tiết hoặc tạo yêu cầu báo giá sẽ mang theo mã `quy-cach`. Khi không có mã hợp lệ, chi tiết ưu tiên quy cách bán lẻ do API trả về rồi mới dùng quy cách đầu tiên.
@@ -113,7 +117,13 @@ Seed v4 phân biệt tên trong từng nhà vườn bằng quy cách (chẳng h�
 
 ## Danh mục và chi tiết (lát 4)
 
-Trên `/hoa`, chip phân loại và nhóm dạng hoa cập nhật URL ngay. Ô tìm cập nhật sau 400 ms ngừng gõ hoặc khi nhấn Enter. Mở “Lọc” để chọn nhà vườn và các điều kiện khác. “Xóa bộ lọc” về danh mục đầy đủ. Khi xem danh mục chưa lọc, một ảnh tĩnh vật hiện sau mỗi 12 thẻ và dẫn đến phân loại tương ứng.
+Trên `/hoa`, chip phân loại và nhóm dạng hoa cập nhật URL ngay. Ô tìm cập nhật sau 400 ms ngừng gõ hoặc khi nhấn Enter. Mở “Lọc” để chọn nhà vườn và các điều kiện khác. “Xóa bộ lọc” về danh mục đầy đủ. Ở danh mục chưa lọc, [trang danh mục](../../apps/web/src/features/catalog/pages.tsx) chỉ chèn một ảnh tĩnh vật sau thẻ thứ 12 khi còn sản phẩm phía dưới. Ảnh dẫn đến phân loại tương ứng. Khi rê chuột, tên loại hoa giữ chữ trắng và ảnh phóng nhẹ nếu người dùng cho phép chuyển động. [Lưới](../../apps/web/src/features/catalog/catalog.module.css) dành một hàng riêng cho ảnh, cân chiều cao các hàng sản phẩm và chừa hai dòng cho tên hoa.
+
+Rê chuột lên **ảnh** hoặc dùng Tab tới liên kết ảnh để xem góc thứ hai nếu có. Trỏ vào giá hoặc nút Xem nhanh giữ nguyên ảnh chính. [API danh mục](../../apps/api/src/modules/catalog/catalog.service.ts) dùng cùng [quy tắc chọn ảnh](../../apps/api/src/modules/catalog/product-photos.ts) cho `hoverCover` và thư viện chi tiết. Ví dụ, Hồng phấn giữ ảnh bìa vì bình hoa đỏ không khớp. Hồng đỏ cắt cành có ảnh bình đỏ. Mở từng sản phẩm để đối chiếu ảnh thứ hai nếu có. Xem [cách nhận diện bộ demo](media.md).
+
+Trên điện thoại, trang chủ có liên kết tới hoa theo mùa, trải nghiệm và tin làng. [Trang làng hoa](../../apps/web/src/features/village/village-page.tsx) cho phép đến thẳng dấu ấn, lịch hoa hoặc nhật ký. Kiểm tra từng liên kết ở 390 px để bảo đảm tiêu đề nằm dưới thanh điều hướng.
+
+[Kiểm thử danh mục](../../tests/e2e/public-review.spec.ts) kiểm tra chiều cao thẻ, số sản phẩm sau dải ảnh, màu chữ khi rê chuột, liên kết nguồn ảnh và việc ẩn dải sau khi lọc. Đã chạy ca này ở 1.440 và 390 px. Trên bộ E2E cục bộ ngày 12/12/2026, đối chiếu danh sách với 134 trang chi tiết qua API cho thấy 25 sản phẩm có cặp ảnh phù hợp và 109 sản phẩm chỉ hiện ảnh bìa. Số lượng phụ thuộc dữ liệu từng môi trường.
 
 Theo TK-16, `GET /api/products` trả `items[].seasonMonths` là mảng tháng 1–12, hoặc `[]` khi chưa có lịch. [catalog.service.ts](../../apps/api/src/modules/catalog/catalog.service.ts) đọc cột có sẵn. [ProductCard](../../apps/web/src/features/catalog/components.tsx) dùng `vnToday` để so với tháng hiện tại ở Việt Nam và thêm nhãn “Đang mùa”. Lưới hoa trong hồ sơ nhà vườn cũng dùng phản hồi này để hiện nhãn mùa. Hợp đồng hiện tại hỗ trợ sắp xếp theo giá. “Lọc” chứa bộ lọc nhà vườn.
 
@@ -222,6 +232,10 @@ Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạ
 - **Trang chủ:** “Một ngày ở Tây Tựu” có đủ 6 chặng với ảnh ngang/dọc riêng; ảnh khoảnh khắc không trùng `/lang-hoa` và mỗi công đoạn nhật ký chỉ lấy một ảnh ([moments.ts](../../apps/web/src/features/village/moments.ts), [moments.test.ts](../../apps/web/src/features/village/moments.test.ts)). Hero đúng mùa được preload.
 - **Danh mục:** dải đầu trang dùng ảnh hero theo mùa.
 - **Khoảnh khắc ở `/lang-hoa`:** dải ảnh giữ khung 4:3; trước đó ảnh bị kéo cao theo thuộc tính `height` nên phóng nhòe.
-- **Chân trang:** mọi biến thể ghi “Dữ liệu demo” (khi API báo demo) và “Ảnh minh họa AI hoặc ảnh có giấy phép · xem nguồn” dẫn tới `/nguon-anh`.
+- **Chân trang:** mọi biến thể ghi “Dữ liệu demo” (khi API báo demo) và một liên kết “Nguồn ảnh & giấy phép” dẫn tới `/nguon-anh`.
 - **Tiền:** [format.ts](../../apps/web/src/lib/format.ts) giữ số và ký hiệu ₫ không bị tách dòng.
 - Kiểm tra: `typecheck`, unit test và kịch bản demo ở 1.440/390 px; kết quả tại [development](../development.md#ket-qua-viec-4).
+
+## Tìm từ thanh điều hướng
+
+Bấm kính lúp để mở ô tìm ngay trong [thanh điều hướng](../../apps/web/src/components/chrome.tsx). Nhấn Enter để mở `/hoa?tim=…`, chuỗi rỗng mở danh mục. Escape trả tiêu điểm cho nút vừa mở. Tìm hoa và mã lô giữ hai giá trị riêng trong lúc thanh còn gắn trên trang. Ảnh đầu trang và lời dẫn xuất hiện lần lượt, ảnh thẻ sang trang chi tiết chỉ dùng chuyển cảnh khi bấm bằng con trỏ và không bật giảm chuyển động. Dùng Tab rồi Enter để đến tiêu đề chi tiết ngay.

@@ -57,8 +57,8 @@
   position: relative;
   display: inline-grid;
   place-items: center;
-  min-width: 40px;
-  min-height: 40px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -109,17 +109,6 @@
 .publicLink:hover {
   border-color: var(--night);
   background: var(--mist);
-}
-.demoBadge {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--kraft);
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
 }
 .inner {
   max-width: 1240px;
@@ -408,15 +397,6 @@
 .farmCardThumb {
   position: relative;
 }
-.farmCardThumb small {
-  position: absolute;
-  inset: auto 6px 4px auto;
-  padding: 1px 6px;
-  border-radius: var(--radius-control);
-  background: var(--backdrop-strong);
-  color: var(--paper);
-  font-size: 11px;
-}
 .farmCardThumb img {
   width: 100%;
   height: 100%;
@@ -452,7 +432,7 @@
 .secondaryAction {
   display: inline-flex;
   align-items: center;
-  min-block-size: 38px;
+  min-block-size: 44px;
   padding: 6px 12px;
   border-radius: var(--radius-control);
   border: 1px solid var(--line);
@@ -532,7 +512,7 @@
   margin-inline-start: auto;
   display: inline-flex;
   align-items: center;
-  min-block-size: 36px;
+  min-block-size: 44px;
   padding: 6px 10px;
   border-radius: var(--radius-control);
   border: 1px solid var(--night);
@@ -713,6 +693,9 @@
   height: 18px;
 }
 .sheet {
+  --panel-exit: translateY(100%);
+  --panel-curve: var(--ease-drawer);
+  --panel-time: var(--dur-2);
   position: fixed;
   inset: auto 0 0 0;
   inline-size: 100%;
@@ -800,9 +783,6 @@
     width: 100%;
     justify-content: flex-end;
     flex-wrap: wrap;
-  }
-  .demoBadge {
-    margin-right: auto;
   }
   .publicLink {
     display: none;
@@ -1681,10 +1661,6 @@
     font-size: 18px;
     margin-left: 6px;
   }
-  .demoBadge {
-    background: #f5e8ce;
-    color: #67400f;
-  }
   .content {
     padding-bottom: 44px;
   }
@@ -1847,5 +1823,64 @@
   }
   .farmCardActions {
     gap: 8px;
+  }
+}
+
+.navigation a,
+.sheetList a,
+.tabButton,
+.collapseBtn {
+  transition:
+    background-color var(--dur-1) ease,
+    color var(--dur-1) ease;
+}
+.navigation .collapseBtn {
+  width: 44px;
+  height: 44px;
+}
+.navigation .sidebarLinks a {
+  min-height: 44px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .navigation a:hover:not([aria-current='page']) {
+    background-color: var(--ws-sidebar-hover);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sidebarContext,
+  .heading h1 {
+    transition:
+      opacity 200ms var(--ease-out-soft),
+      transform 200ms var(--ease-out-soft);
+  }
+  @starting-style {
+    .sidebarContext {
+      opacity: 0;
+      transform: translateX(-8px);
+    }
+    .heading h1 {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+}
+
+@media (max-width: 999px) {
+  .topbarActions {
+    justify-content: space-between;
+  }
+  .topbarActions > :first-child {
+    margin-inline-end: auto;
+  }
+  .heading {
+    align-items: center;
+  }
+  .switchButton {
+    border-color: #dad2e3;
+    background: #f0ebf5;
+    color: var(--night);
+  }
+  .sheetList .navGroupList a {
+    min-height: 48px;
   }
 }

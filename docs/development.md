@@ -39,12 +39,13 @@ Máy này đã có dependency, `.env` riêng, migration và dữ liệu demo. M�
 ```bash
 npm run db:migrate
 npm run db:seed:demo            # Demo nền + bộ mở rộng Sunburst (từ chối nếu đã nạp)
+npm run db:seed -- --refresh-demo  # bù lịch, vé, nhận xét, hội thoại và bảng giá còn thiếu trên máy cục bộ
 npm run db:seed -- --enrich-demo   # bổ sung dữ liệu/ảnh, giữ tài khoản, QR và đơn hiện có
 npm run db:seed -- --demo --force   # xóa dữ liệu nghiệp vụ và ảnh rồi dựng lại demo
 npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa (idempotent)
 ```
 
-Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, còn tiêu đề Workspace có nhãn “Dữ liệu minh họa”. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **405 ảnh minh họa AI Sunburst** (`309` ảnh `seed`, `80` ảnh `brand` trong đó `64` ảnh có trang dùng được xuất thành `155` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
+Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, kể cả chân trang gọn của khu làm việc. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **405 ảnh minh họa AI Sunburst** (`309` ảnh `seed`, `80` ảnh `brand` trong đó `64` ảnh có trang dùng được xuất thành `155` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
 | Vai trò                                    | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                               |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -56,6 +57,12 @@ Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với 
 Nạp mới gồm **344 sản phẩm**, đủ 11 phân loại và bốn dạng (cắt cành, chậu, cây giống, bó hoa); 14 nhà vườn hoạt động và ba hồ sơ chờ duyệt/từ chối/tạm khóa; năm khách mua; **27 tin** gồm 26 tin đã đăng ở hai phạm vi và một nháp. Ngày tạo sản phẩm demo được rải giữa các hộ để danh sách hoa mới không dồn vào hộ nạp cuối; đây là mốc giả lập, không phải lịch kinh doanh thật. Bộ mở rộng thêm 12 yêu cầu qua đủ sáu trạng thái; các yêu cầu, phương án nhiều hộ, đơn trễ hạn/giao thiếu cũ được giữ. Trạng thái báo giá/đơn được tạo bằng lệnh service thật, không chèn trạng thái đích.
 
 Lô mới có bảy mốc với ảnh theo công đoạn; cây giống không dùng ảnh hoa nở làm ảnh chính. Mã cũ `TT-<yyMM>-<nnnn>` và UUID được giữ, lô bổ sung dùng `TT-DEMO-…`. QR tiếp tục mã hóa `/lo/:code`. Lịch canh tác, tên lứa và giá chỉ minh họa, không phải khuyến cáo kỹ thuật hoặc cam kết cung ứng. Phần đọc/ghi lô trên UI được kiểm bằng KB-02; KB-03…KB-07 có E2E ở vòng 6.
+
+### Giữ lịch tham quan còn đặt được
+
+Sau khi nạp demo, nếu ngày đã cũ, chạy `npm run db:seed -- --refresh-demo` trên máy phát triển. [Lệnh seed](../apps/api/src/database/seed/run.ts) chỉ nhận riêng cờ này với máy chủ CSDL loopback, ngoài production, không dùng kho đối tượng. Cần có cả dấu demo và dấu thương mại giai đoạn 4. Lệnh không xóa dữ liệu. Không chạy đồng thời nhiều tiến trình nạp.
+
+[Bộ dữ liệu tham quan](../apps/api/src/database/seed/commercial-phase4.ts) cũng chạy khi nạp mới. Với bốn cặp vườn và trải nghiệm gốc, chương trình bù lịch cuối tuần và một ngày giữa tuần trong sáu tuần kế tiếp, bỏ qua ngày đã có suất kể cả suất đã đóng. Lịch tính theo giờ Việt Nam tại lần chạy, không có tiến trình tự gia hạn. Vé sắp đi và lượt tham quan quá khứ dùng khóa riêng trong `application_metadata`. Các nhận xét đi qua dịch vụ đặt vé, thanh toán thử, soát vé, quyết toán và đánh giá với đồng hồ seed. Hội thoại gắn với khiếu nại giữa tài khoản hư cấu. Bảng giá bổ sung mặt hàng còn thiếu trong bốn tuần. Để kiểm tra, mở `/trai-nghiem`, chọn ngày xa nhất, đăng nhập khách mua rồi xem lại ngày đã chọn. Chạy lại trong ngày và đối chiếu số suất và nhận xét.
 
 ### Bổ sung demo và tái tạo ảnh
 
