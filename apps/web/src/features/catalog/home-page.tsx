@@ -225,6 +225,7 @@ function HomeContent({ home }: { home: Home }) {
       </section>
       <nav aria-label="Mục trang chủ" className="mobileSections">
         <a href="#hoa-theo-mua">Hoa theo mùa</a>
+        <a href="#theo-mot-lua-hoa">Lứa hoa</a>
         <a href="#trai-nghiem">Trải nghiệm</a>
         <a href="#tin-lang">Tin làng</a>
       </nav>

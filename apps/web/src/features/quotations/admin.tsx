@@ -296,6 +296,31 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
       onChange={(event) => syncEntered(event.currentTarget)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
+      <div className={capStyles.live} role="status">
+        <strong>
+          Tạm tính{' '}
+          {money(
+            bids.reduce(
+              (n, b) =>
+                n +
+                (b.lineItems ?? []).reduce(
+                  (v, q) => v + (entered[b.id + ':' + q.rfqLineItemId] ?? 0) * Number(q.unitPrice),
+                  0,
+                ),
+              0,
+            ),
+          )}
+        </strong>
+        {lines.map((l) => {
+          const left = l.quantity - bids.reduce((n, b) => n + (entered[b.id + ':' + l.id] ?? 0), 0);
+          return (
+            <span key={l.id}>
+              {l.title} · {left < 0 ? 'Vượt' : 'Còn'} {Math.abs(left).toLocaleString('vi-VN')}{' '}
+              {unitName[l.unit]}
+            </span>
+          );
+        })}
+      </div>
       {lines.map((line) => {
         const allocatedLine = bids.reduce(
           (sum, bid) => sum + (entered[`${bid.id}:${line.id}`] ?? 0),
@@ -348,7 +373,7 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
                         (item) => item.bidId === bid.id && item.rfqLineItemId === line.id,
                       )?.quantity
                     }
-                    hint={`Tối đa ${quote.maxQuantity} · ${money(Number(quote.unitPrice))} / ${unitName[line.unit]}`}
+                    hint={`Tối đa ${quote.maxQuantity} · ${money(Number(quote.unitPrice))} / ${unitName[line.unit]} · Hiệu lực đến ${date(bid.validUntil)}`}
                   />
                   <div className={capStyles.track}>
                     <span
@@ -492,6 +517,14 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
           )}
         </QueryContent>
       )}
+      <div className={capStyles.live}>
+        <strong>Tạm tính {money(value)}</strong>
+        <span>
+          {total > (request.quantity ?? 0) ? 'Vượt' : 'Còn'}{' '}
+          {Math.abs((request.quantity ?? 0) - total).toLocaleString('vi-VN')}{' '}
+          {unitName[request.unit ?? '']}
+        </span>
+      </div>
       <div className={styles.grid}>
         {bids.map((bid) => {
           const line = activeLines.findIndex((row) => row.id === bid.id);
@@ -506,7 +539,7 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
                 {...input}
                 label={`Số lượng · ${bid.artisan!.name}`}
                 name={field}
-                hint={`Tối đa ${bid.quantity.toLocaleString('vi-VN')} · ${money(bid.unitPrice)} / ${unitName[request.unit ?? '']}`}
+                hint={`Tối đa ${bid.quantity.toLocaleString('vi-VN')} · ${money(bid.unitPrice)} / ${unitName[request.unit ?? '']} · Hiệu lực đến ${date(bid.validUntil)}`}
                 type="number"
                 min={0}
                 max={bid.quantity}

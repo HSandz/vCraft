@@ -109,7 +109,12 @@ function CartContent({
             </header>
             <ul className={styles.lines}>
               {group.items.map((item) => (
-                <CartLine key={item.variantId} item={item} onRemoved={onRemoved} />
+                <CartLine
+                  key={item.variantId + item.batchId}
+                  item={item}
+                  siblings={group.items}
+                  onRemoved={onRemoved}
+                />
               ))}
             </ul>
             <dl className={styles.subtotal}>
@@ -164,7 +169,15 @@ function CartContent({
   );
 }
 
-function CartLine({ item, onRemoved }: { item: CartItem; onRemoved: (name: string) => void }) {
+function CartLine({
+  item,
+  siblings,
+  onRemoved,
+}: {
+  item: CartItem;
+  siblings: CartItem[];
+  onRemoved: (name: string) => void;
+}) {
   const client = useQueryClient();
   const [edited, setEdited] = useState<number | '' | null>(null);
   const draft = edited ?? item.quantity;
@@ -174,7 +187,11 @@ function CartLine({ item, onRemoved }: { item: CartItem; onRemoved: (name: strin
     // Cùng `scope` thì các lần ghi chạy lần lượt, giá trị gửi sau không thể bị giá trị cũ ghi đè.
     scope: { id: 'cart-save' },
     mutationFn: ({ quantity }: { quantity: number; revision: number }) =>
-      saveCartItem({ variantId: item.variantId, quantity }),
+      saveCartItem({
+        variantId: item.variantId,
+        quantity,
+        ...(item.batchId ? { batchId: item.batchId } : {}),
+      }),
     onSuccess: async (_, { quantity }) => {
       if (quantity === 0) onRemoved(item.productName);
       await client.invalidateQueries({ queryKey: cartKey });
@@ -199,7 +216,16 @@ function CartLine({ item, onRemoved }: { item: CartItem; onRemoved: (name: strin
   // Rời trang khi còn thay đổi chờ lưu thì lưu ngay.
   useEffect(() => () => latestFlush.current(), []);
 
-  const capacity = Math.min(item.stockQty, item.batchAvailable ?? item.stockQty);
+  const others = siblings.filter((row) => row !== item);
+  const availableStock =
+    item.stockQty -
+    others.reduce((n, r) => n + (r.variantId === item.variantId ? r.quantity : 0), 0);
+  const availableLot =
+    item.batchAvailable === null
+      ? Infinity
+      : item.batchAvailable -
+        others.reduce((n, r) => n + (r.batchId === item.batchId ? r.quantity : 0), 0);
+  const capacity = Math.max(0, Math.min(availableStock, availableLot));
   const overStock = item.available && typeof draft === 'number' && draft > capacity;
   const change = (value: number | '') => {
     revision.current += 1;
@@ -216,8 +242,9 @@ function CartLine({ item, onRemoved }: { item: CartItem; onRemoved: (name: strin
     revision.current += 1;
     save.mutate({ quantity: 0, revision: revision.current });
   };
-  const name = `${item.productName} · ${item.label}`;
-  const stockId = 'stock-' + item.variantId;
+  const name =
+    `${item.productName} · ${item.label}` + (item.batchCode ? ' · Lô ' + item.batchCode : '');
+  const stockId = 'stock-' + item.variantId + item.batchId;
   return (
     <li className={styles.line}>
       <div className={styles.thumb}>
@@ -227,6 +254,7 @@ function CartLine({ item, onRemoved }: { item: CartItem; onRemoved: (name: strin
         <Link to={'/hoa/' + item.productSlug}>{item.productName}</Link>
         <p>
           {item.label}
+          {item.batchCode && ' · Lô ' + item.batchCode}
           {item.isSampleBox && ' · Hộp mẫu'}
         </p>
         {item.currentPrice && (
@@ -246,7 +274,7 @@ function CartLine({ item, onRemoved }: { item: CartItem; onRemoved: (name: strin
       </div>
       <div className={styles.quantity}>
         <QuantityStepper
-          name={'quantity-' + item.variantId}
+          name={'quantity-' + item.variantId + item.batchId}
           label={name}
           value={draft}
           onChange={change}

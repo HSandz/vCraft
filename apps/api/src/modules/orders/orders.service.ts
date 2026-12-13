@@ -22,7 +22,7 @@ import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { assertTradingFarms, resolveFarmProfile } from '../artisans/farm-access.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -243,6 +243,10 @@ export class OrdersService {
     payUpfront: boolean,
   ): Promise<string> {
     const now = this.clock.now();
+    await assertTradingFarms(
+      manager,
+      lines.map((l) => l.bid.artisanId),
+    );
     const quantity = lines.reduce((s, l) => s + l.quantity, 0);
     const totalValue = Number(
       lines.reduce(

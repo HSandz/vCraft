@@ -43,7 +43,8 @@ export function NewDraft() {
   const referenceId = params.get('san-pham') ?? '';
   const sampleId = params.get('tu-don-mau') ?? '';
   const sample = useWorkspaceQuery<SamplePrefill>(
-    `/api/retail-orders/${encodeURIComponent(sampleId)}/sample-rfq`,
+    `/api/retail-orders/${encodeURIComponent(sampleId)}/sample-rfq` +
+      (params.get('dong') ? '?line=' + encodeURIComponent(params.get('dong')!) : ''),
     !!sampleId,
   );
   const query = useWorkspaceQuery<Category[]>('/api/categories');

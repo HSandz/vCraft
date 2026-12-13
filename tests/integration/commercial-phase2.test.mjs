@@ -308,7 +308,10 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     expect(book.bank).toEqual({ code: 'VCB', accountLast4: '0000', holder: 'MINH HOA' });
     expect(JSON.stringify(book.bank)).not.toContain('0000000000');
     const stranger = (await otherFarm.client.get('/api/my/wallet')).body;
-    expect(stranger).toMatchObject({ movements: [], bank: null });
+    expect(stranger).toMatchObject({
+      movements: [],
+      bank: { code: 'ACB', accountLast4: '1111', holder: 'VUON THU' },
+    });
   });
 
   it('lưu phản hồi chấp nhận khiếu nại và yêu cầu xác thực hai bước nếu chủ vườn đã bật', async () => {

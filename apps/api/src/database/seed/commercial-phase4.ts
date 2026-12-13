@@ -319,7 +319,8 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
         );
         await payments.simulate(buyer, visit.payment.id);
         clock.set(new Date(visitDate + 'T' + time.startTime + ':00+07:00'));
-        await tourism.checkIn(owner, visit.booking.code, {});
+        const pass = await tourism.detail(buyer, visit.booking.code);
+        await tourism.checkIn(owner, visit.booking.code, { proof: pass.gateCode!.split('.')[1]! });
         clock.set(new Date(visitDate + 'T' + time.endTime + ':00+07:00'));
         await db.transaction(async (manager) => {
           const [locked] = await manager.query<TourBookingRow[]>(

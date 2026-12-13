@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
   Res,
 } from '@nestjs/common';
@@ -94,8 +95,12 @@ export class RetailController {
 
   @Roles('member')
   @Get('retail-orders/:id/sample-rfq')
-  sample(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.retail.sample(user, id);
+  sample(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('line', new ParseUUIDPipe({ optional: true })) line?: string,
+  ) {
+    return this.retail.sample(user, id, line);
   }
 
   @FarmAccess()
@@ -134,6 +139,17 @@ export class RetailController {
     return this.retail.deliver(user, id, dto);
   }
 
+  @Roles('member')
+  @Idempotent(true)
+  @Post('retail-orders/:id/reissue')
+  @HttpCode(200)
+  reissue(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RetailVersionDto,
+  ) {
+    return this.retail.reissue(user, id, dto.version);
+  }
   @Roles('member')
   @Idempotent(true)
   @Post('retail-orders/:id/confirm')

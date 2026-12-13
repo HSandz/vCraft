@@ -110,7 +110,12 @@ function BuyerDashboard() {
 function Todo({ data }: { data: BuyerDashboardData }) {
   const items = buildBuyerTodo(data);
   return (
-    <section className={workspaceStyles.panel} id="viec-can-lam" aria-labelledby="buyer-todo">
+    <section
+      className={workspaceStyles.panel}
+      id="viec-can-lam"
+      data-buyer-tasks
+      aria-labelledby="buyer-todo"
+    >
       <h2 id="buyer-todo">Việc cần làm</h2>
       {!items.length ? (
         <p className={workspaceStyles.allDone}>Không có việc nào đang chờ bạn.</p>

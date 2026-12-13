@@ -45,14 +45,14 @@ Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và
 | API                                                                        | Quyền và đầu vào                                                                                |
 | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `GET /api/cart`, `PUT /api/cart/items`                                     | Giỏ của khách vãng lai hoặc tài khoản khách mua. Đặt số lượng bằng 0 để bỏ dòng.                |
-| `POST /api/cart/checkout`                                                  | Khách mua đã xác minh email. Gửi `addressId`, `timeSlot`, `paymentMethod` và `Idempotency-Key`. |
+| `POST /api/cart/checkout`                                                  | Khách mua đã xác minh email. Gửi `revision`, `addressSnapshot`, `addressId`, `timeSlot`, `paymentMethod` và tiêu đề `Idempotency-Key`. |
 | `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Danh sách đơn bên mua hoặc phía nhà vườn.                                                       |
 | `GET /api/retail-orders/:id`                                               | Chi tiết cho bên mua hoặc nhà vườn của đơn.                                                     |
 | `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh.                         |
 | `GET /api/retail-orders/:id/sample-rfq`                                    | Khách mua của hộp mẫu hoàn tất.                                                                 |
 | `GET /api/my/buyer-dashboard`                                              | Tổng hợp dữ liệu của chính khách mua.                                                           |
 
-[CartService](../../apps/api/src/modules/retail/cart.service.ts) lưu giá trị băm của mã cookie giỏ khách. Cookie dùng `HttpOnly`, `SameSite=Lax`, và `Secure` trên HTTPS. Khi chuyển giỏ vào tài khoản, hai giỏ được khóa trước khi gộp dòng trùng biến thể. Hai dòng trùng biến thể nhưng khác lô được gộp số lượng và bỏ lựa chọn lô.
+[CartService](../../apps/api/src/modules/retail/cart.service.ts) lưu giá trị băm của mã cookie giỏ khách. Cookie dùng `HttpOnly`, `SameSite=Lax`, và `Secure` trên HTTPS. Khi chuyển giỏ vào tài khoản, hai giỏ được khóa trước khi gộp các dòng trùng cả biến thể lẫn lô. Dòng không chọn lô tách riêng. Khi sửa hoặc xóa dòng có lô, gửi cả `variantId` và `batchId`. Mã lô hiện ở giỏ, bước kiểm tra và chi tiết đơn.
 
 [RetailService](../../apps/api/src/modules/retail/retail.service.ts) giữ khóa giỏ, khóa biến thể theo ID rồi khóa lô theo ID, đọc lại tồn kho và trả `409 INSUFFICIENT_STOCK` nếu thiếu. API giữ tồn lô bằng cách tăng `reservedQty` lúc đặt và giảm khi hủy chưa thanh toán. Lượng đã giao được ghi khi có bàn giao. Mọi lệnh đổi trạng thái kiểm tra vai trò và `version` trong khóa đơn. Chủ vườn bật hoặc tắt COD từ danh sách đơn.
 
@@ -82,3 +82,11 @@ Phí vận chuyển đang cố định 30.000 đồng mỗi vườn, giỏ hiể
 - **Ảnh đại diện nhà vườn trong giỏ ([cart.service.ts](../../apps/api/src/modules/retail/cart.service.ts), [cart.tsx](../../apps/web/src/features/retail/cart.tsx)):** `GET /api/cart` bổ sung trường chỉ đọc `farmAvatar` để từng nhóm nhà vườn trong giỏ hiển thị ảnh đại diện trực tiếp.
 - **Thanh toán 3 bước ([checkout.tsx](../../apps/web/src/features/retail/checkout.tsx), [checkout.module.css](../../apps/web/src/features/retail/checkout.module.css)):** Sử dụng `RETAIL_CHECKOUT_STEPS` kết hợp `<Stepper>` dẫn hướng ba bước địa chỉ nhận, khung giờ/phương thức và xác nhận thanh toán.
 - **Tổng quan khách mua `/khach-hang` ([retail.service.ts](../../apps/api/src/modules/retail/retail.service.ts), [buyer-dashboard.tsx](../../apps/web/src/features/workspace/buyer-dashboard.tsx)):** `GET /api/my/buyer-dashboard` trả thêm trường chỉ đọc `latestWholesale` và `upcomingTours[].photo` (sắp xếp theo `visitDate ASC, startTime ASC, createdAt DESC, id DESC` để ổn định khi trùng suất) cho `RoleBanner`, `Stepper` đơn sỉ và thẻ vé `<Ticket>` kèm danh sách các vé sắp tới còn lại (kiểm chứng tích hợp tại [commercial-phase3.test.mjs](../../tests/integration/commercial-phase3.test.mjs) và [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs)).
+
+## Kiểm tra trước khi đặt và xử lý ngoại lệ
+
+[Thanh toán](../../apps/web/src/features/retail/checkout.tsx) hiển thị tổng tiền và số vườn khi cuộn trên điện thoại. Giờ giao là đề nghị, ngày giao chờ vườn xác nhận. `GET /api/cart` trả `revision` từ các dòng, giá và phí. Trình duyệt gửi kèm `addressSnapshot` là chuỗi JSON của mảng tên người nhận, điện thoại, địa chỉ, phường và quận. Máy chủ khóa địa chỉ, giỏ, vườn và hàng, tính lại giá và kiểm tồn cộng dồn theo cả biến thể và lô. Nếu thay giá, sửa địa chỉ hoặc thêm hàng ở tab khác, `409 CHECKOUT_CHANGED` làm trang tải lại dữ liệu. Khách cần xem và bấm đặt lại. Chưa tạo đơn hoặc trừ tồn ở lần bị từ chối.
+
+Sau năm lần sai mã, khách đã xác minh email mở lại đơn đang giao và chọn **Cấp lại mã bàn giao**. `POST /api/retail-orders/:id/reissue` cần phiên bản đơn và khóa chống lặp. [Dịch vụ](../../apps/api/src/modules/retail/retail.service.ts) kiểm tra chủ đơn, khóa dòng, đổi mã, tăng phiên bản và ghi người thực hiện. Vườn tải lại trước khi nhập mã mới. Ảnh đã gửi được giữ lại. Bản nháp khiếu nại chỉ hiện cho khách cho đến khi gửi.
+
+Đơn hoàn tất hiển thị lối đặt sỉ theo từng dòng mẫu. `sample-rfq?line=<id dòng>` chỉ nhận dòng mẫu thuộc đơn của người gọi. Khi có nhiều mẫu phải chọn cụ thể. Xem [ca kiểm tra](../../tests/integration/commercial-phase3.test.mjs) cho giỏ, đơn, bàn giao và khiếu nại.

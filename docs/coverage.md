@@ -123,3 +123,7 @@ Hoàn thiện giao diện công khai theo [kế hoạch nhận diện vBloom](ui
 | Hiệu năng | LCP/CLS đo trong phòng thí nghiệm, trước và sau | LCP điện thoại giả lập của `/ban-do` và trang lô còn trên 2,5 giây; chưa có số đo người dùng thật |
 | Bản đồ | E2E và chụp ảnh với ô nền thay thế; mở `/ban-do` với ô OpenStreetMap thật | OSM là dịch vụ cộng đồng, không cam kết uptime và giới hạn lượng tải |
 
+
+## Giao dịch thương mại và truy xuất
+
+[SC-04 và SC-05](../tests/integration/commercial-phase3.test.mjs) kiểm tra giỏ theo lô, giá thay đổi, điều kiện ngân hàng, tồn gộp, liên kết lô hợp đồng, cấp lại mã và quyền xem khiếu nại. [SC-09](../tests/integration/commercial-phase4.test.mjs) kiểm tra giờ soát vé, mã của khách và chính sách hủy. Phạm vi là PostgreSQL cục bộ và thanh toán mô phỏng. Chưa kiểm chứng cổng thanh toán thật hay định tuyến giao theo vùng.

@@ -54,7 +54,13 @@ export function calculateTourPrice(
 }
 
 export function normalizeVisitDate(visitDate: string | Date): string {
-  if (visitDate instanceof Date) return visitDate.toISOString().slice(0, 10);
+  // pg đọc DATE thành nửa đêm theo múi giờ tiến trình. Giữ nguyên ngày lịch.
+  if (visitDate instanceof Date)
+    return [
+      visitDate.getFullYear(),
+      String(visitDate.getMonth() + 1).padStart(2, '0'),
+      String(visitDate.getDate()).padStart(2, '0'),
+    ].join('-');
   return String(visitDate).slice(0, 10);
 }
 

@@ -32,6 +32,7 @@ export function ProductCard({
   onQuickView?: (slug: string) => void;
 }) {
   const offer = channel === 'wholesale' ? null : product.retailOffer;
+  const variantId = offer?.isSample ? offer.id : undefined;
   const Heading = headingLevel === 3 ? 'h3' : 'h2';
   const outOfSeason = Boolean(
     seasonMonths?.length && !seasonMonths.includes(Number(vnToday().slice(5, 7))),
@@ -40,6 +41,7 @@ export function ProductCard({
     <article className={styles.productCard}>
       <ProductPhotoLink
         slug={product.slug}
+        variantId={variantId}
         className={styles.imageLink}
         aria-label={`Xem ${product.name}`}
       >
@@ -60,7 +62,9 @@ export function ProductCard({
         )}
       </ProductPhotoLink>
       <Heading>
-        <Link to={`/hoa/${product.slug}`}>{keepUnits(product.name)}</Link>
+        <Link to={`/hoa/${product.slug}` + (variantId ? '?quy-cach=' + variantId : '')}>
+          {keepUnits(product.name)}
+        </Link>
       </Heading>
       <Link className={styles.artisanLink} to={`/nha-vuon/${product.artisan.slug}`}>
         {product.artisan.name}
@@ -68,7 +72,7 @@ export function ProductCard({
       <div className={styles.offer}>
         {offer ? (
           <p className={styles.cardPrice}>
-            <span>{product.isSampleBox ? 'Hộp mẫu' : 'Bán lẻ'}</span>
+            <span>{offer.isSample ? 'Hộp mẫu' : 'Bán lẻ'}</span>
             <strong>
               {money(offer.price)} / {unitName[offer.unit] ?? offer.unit}
             </strong>

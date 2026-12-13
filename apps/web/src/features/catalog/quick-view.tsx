@@ -11,7 +11,15 @@ import { OwnProductNote, useFarmRelation } from '../retail/own-farm';
 import { getProduct, initialVariant, type ProductDetail } from './api';
 import styles from './quick-view.module.css';
 
-export function ProductQuickView({ slug, onClose }: { slug: string | null; onClose: () => void }) {
+export function ProductQuickView({
+  slug,
+  onClose,
+  variantId,
+}: {
+  variantId?: string;
+  slug: string | null;
+  onClose: () => void;
+}) {
   const query = useQuery({
     queryKey: ['product', 'quick-view', slug],
     queryFn: ({ signal }) => getProduct(slug!, signal),
@@ -30,7 +38,12 @@ export function ProductQuickView({ slug, onClose }: { slug: string | null; onClo
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
       ) : (
-        <QuickViewContent key={query.data.id} product={query.data} onNavigate={onClose} />
+        <QuickViewContent
+          variantId={variantId}
+          key={query.data.id}
+          product={query.data}
+          onNavigate={onClose}
+        />
       )}
     </Drawer>
   );
@@ -38,13 +51,15 @@ export function ProductQuickView({ slug, onClose }: { slug: string | null; onClo
 
 function QuickViewContent({
   product: p,
+  variantId,
   onNavigate,
 }: {
   product: ProductDetail;
+  variantId?: string;
   onNavigate: () => void;
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    () => initialVariant(p)?.id ?? null,
+    () => initialVariant(p, variantId)?.id ?? null,
   );
   const relation = useFarmRelation(p.artisan.slug);
   const canQuote = relation === 'none';

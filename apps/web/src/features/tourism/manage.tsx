@@ -133,8 +133,8 @@ function GateCheckIn() {
   const checkIn = useWrite(
     (targetCode: string) =>
       post(
-        `/api/tour-bookings/${encodeURIComponent(targetCode.trim().toUpperCase())}/check-in`,
-        {},
+        `/api/tour-bookings/${encodeURIComponent(targetCode.trim().toUpperCase().split('.')[0]!)}/check-in`,
+        { proof: targetCode.trim().toUpperCase().split('.')[1] },
       ),
     () => {
       setCode('');
@@ -178,7 +178,7 @@ function GateCheckIn() {
             const found = await detector.detect(videoRef.current);
             const raw = found[0]?.rawValue?.trim();
             if (raw) {
-              const match = raw.match(/TTV-\d{4}-[A-Z0-9]{4}/i);
+              const match = raw.match(/TTV-\d{4}-[A-Z0-9]{4}\.[A-F0-9]{16}/i);
               const extracted = (match ? match[0] : raw).toUpperCase();
               setCode(extracted);
               setCameraOn(false);
@@ -188,7 +188,7 @@ function GateCheckIn() {
           }
         }, 400);
       } catch {
-        setCameraMessage('Không mở được camera. Bạn vẫn có thể nhập mã vé TTV-YYMM-XXXX bên dưới.');
+        setCameraMessage('Không mở được camera. Nhập chuỗi bên dưới mã QR của khách.');
         setCameraOn(false);
       }
     }
@@ -221,7 +221,8 @@ function GateCheckIn() {
           name="code"
           label="Mã vé tham quan"
           value={code}
-          placeholder="TTV-2611-XXXX"
+          placeholder="Mã vé.mã vào vườn"
+          hint="Nhập cả chuỗi dưới mã QR của khách trong giờ tham quan."
           required
           onChange={(e) => setCode(e.target.value)}
         />

@@ -66,7 +66,19 @@ export async function seedCommercialPhase3(app: INestApplication) {
   if (variants.length >= 2) {
     const checkout = await retail.checkout(
       buyer,
-      { addressId: address.id, timeSlot: '08:00-11:00', paymentMethod: 'cod' },
+      {
+        revision: (await cart.list({ accountId: buyer.id })).revision,
+        addressSnapshot: JSON.stringify([
+          address.recipientName,
+          address.recipientPhone,
+          address.address,
+          address.ward,
+          address.district,
+        ]),
+        addressId: address.id,
+        timeSlot: '08:00-11:00',
+        paymentMethod: 'cod',
+      },
       '127.0.0.1',
     );
     const orders = await db.query<RetailOrderRow[]>(
@@ -194,7 +206,19 @@ export async function seedCommercialPhase3(app: INestApplication) {
     await cart.update(buyer, { accountId: buyer.id }, { variantId: cucVariant.id, quantity: 1 });
     const checkout = await retail.checkout(
       buyer,
-      { addressId: address.id, timeSlot: '08:00-11:00', paymentMethod: 'cod' },
+      {
+        revision: (await cart.list({ accountId: buyer.id })).revision,
+        addressSnapshot: JSON.stringify([
+          address.recipientName,
+          address.recipientPhone,
+          address.address,
+          address.ward,
+          address.district,
+        ]),
+        addressId: address.id,
+        timeSlot: '08:00-11:00',
+        paymentMethod: 'cod',
+      },
       '127.0.0.1',
     );
     const [order] = await db.query<RetailOrderRow[]>(
@@ -226,7 +250,19 @@ export async function seedCommercialPhase3(app: INestApplication) {
       await cart.update(buyer, { accountId: buyer.id }, { variantId: cucVariant.id, quantity: 1 });
       const disputeCheckout = await retail.checkout(
         buyer,
-        { addressId: address.id, timeSlot: '08:00-11:00', paymentMethod: 'cod' },
+        {
+          revision: (await cart.list({ accountId: buyer.id })).revision,
+          addressSnapshot: JSON.stringify([
+            address.recipientName,
+            address.recipientPhone,
+            address.address,
+            address.ward,
+            address.district,
+          ]),
+          addressId: address.id,
+          timeSlot: '08:00-11:00',
+          paymentMethod: 'cod',
+        },
         '127.0.0.1',
       );
       const [disputeOrder] = await db.query<RetailOrderRow[]>(

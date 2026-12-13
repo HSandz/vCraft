@@ -16,10 +16,17 @@ import {
   placeBid,
   uniq,
   verifyEmailDirectly,
+  checkoutFields,
 } from './helpers.mjs';
 
-const write = (client, path, json) =>
-  client.post(path, json, { headers: { 'Idempotency-Key': randomUUID() } });
+const write = async (client, path, json) =>
+  client.post(
+    path,
+    path === '/api/cart/checkout'
+      ? { ...(await checkoutFields(client, json.addressId)), ...json }
+      : json,
+    { headers: { 'Idempotency-Key': randomUUID() } },
+  );
 
 /** Mô hình tài khoản chung (plans/003): mọi người là thành viên, nhà vườn là một "kênh" mở thêm. */
 describe('Tài khoản thành viên chung và mở nhà vườn', () => {

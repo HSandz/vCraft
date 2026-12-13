@@ -11,7 +11,7 @@
 
 - Nhà vườn đang hoạt động (`artisan`) tạo trải nghiệm (`photo_pass`, `self_cut`, `workshop`, `group_tour`), tải 1–5 ảnh bìa công khai, khai báo giá mỗi khách, ưu đãi nhóm và thời hạn hủy miễn phí (`freeCancelHours`), sau đó mở các khung giờ (`tour_slots`) theo ngày giờ Việt Nam (`Asia/Ho_Chi_Minh`).
 - Khách mua đã xác minh email xem các trải nghiệm từ `/ban-do` hoặc `/nha-vuon/:slug`, chọn khung giờ tại `/trai-nghiem/:id`, đặt chỗ và thanh toán qua VietQR / VNPay / MoMo.
-- Khi tới vườn, chủ vườn hoặc nhân viên (`artisan_staff`) mở `/quan-ly/tham-quan` quét mã QR trên camera (`BarcodeDetector`) hoặc nhập mã `TTV-YYMM-XXXX` để check-in.
+- Khi tới vườn, chủ vườn hoặc nhân viên (`artisan_staff`) mở `/quan-ly/tham-quan` quét mã QR trên camera (`BarcodeDetector`) hoặc nhập cả chuỗi dưới QR do khách xuất trình để check-in.
 
 ## Luồng hoạt động đầu cuối
 
@@ -55,7 +55,9 @@ Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tour
 - `POST /api/tour-bookings/:code/check-in` (`artisan`, `artisan_staff`, `@Idempotent(true)`): soát vé cổng vườn.
 - Tác vụ nền xử lý mỗi vé trong một giao dịch riêng; vé không quyết toán được (ví dụ lệch sổ ký quỹ) được báo vào bộ đếm lỗi tác vụ và không chặn các vé sau ([tourism.sweep.spec.ts](../../apps/api/src/modules/tourism/tourism.sweep.spec.ts)).
 
-**Còn cần quyết định (phát hiện khi rà soát 04/12/2026, chưa đổi):** check-in chưa giới hạn theo ngày giờ suất (check-in sớm làm khách mất quyền hủy miễn phí); trang chi tiết và đặt vé chưa yêu cầu vườn `publicReady` như danh sách công khai.
+Trang chi tiết yêu cầu vườn công khai. Khi đặt, [TourismService](../../apps/api/src/modules/tourism/tourism.service.ts) kiểm tra cả điều kiện giao dịch và chụp `freeCancelHours` vào vé. Ví dụ vườn đổi từ 24 sang 72 giờ thì vé cũ vẫn được hủy trước 24 giờ. Vé trước migration lấy chính sách tại thời điểm chuyển đổi vì không có lịch sử điều kiện lúc đặt.
+
+Chỉ khách mua có vé `confirmed` thấy `gateCode` và QR. [Màn soát vé](../../apps/web/src/features/tourism/manage.tsx) tách mã vé và phần xác nhận `proof` sau dấu chấm. API kiểm tra đúng vườn, khóa suất và vé, đối chiếu phần xác nhận theo vé với khóa máy chủ và kiểm tra giờ Việt Nam từ lúc bắt đầu đến trước giờ kết thúc. Ngoài giờ trả `409 OUTSIDE_VISIT_WINDOW`, sai phần xác nhận trả 403. Khi đổi khóa, khách mở lại vé để có mã mới. Ca SC-09 trong [kiểm thử tích hợp](../../tests/integration/commercial-phase4.test.mjs) kiểm tra trước giờ, đúng giờ, hết giờ, sai mã, quét lại và quyết toán.
 
 ## Dữ liệu và ràng buộc
 

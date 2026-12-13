@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { forbidden } from '../../common/http.js';
+import { conflict, forbidden } from '../../common/http.js';
 import type { AuthUser, FarmMembership, FarmStatus } from '../auth/auth.types.js';
 import { ArtisanProfile } from './artisan-profile.entity.js';
 
@@ -67,4 +67,22 @@ export function assertNotOwnFarm(
   message = 'Bạn không thể thực hiện thao tác này với nhà vườn của chính mình.',
 ): void {
   if (isOwnFarm(user, artisanId)) throw forbidden(message, 'OWN_FARM');
+}
+
+/** BR-FARM-01. Chỉ đọc thông tin đã duyệt, không dùng bản thay đổi đang chờ. */
+export async function assertTradingFarms(manager: EntityManager, ids: string[]) {
+  const unique = [...new Set(ids)];
+  const eligible = await manager.query<{ id: string }[]>(
+    `
+ SELECT f.id FROM artisan_profiles f JOIN accounts a ON a.id=f."accountId"
+ WHERE f.id=ANY($1::uuid[]) AND ${activeFarmSql('f', 'a')} AND f."publicReady"
+ AND btrim(f."bankCode")<>'' AND btrim(f."bankAccountNumber")<>'' AND btrim(f."bankAccountHolder")<>''
+ ORDER BY f.id FOR SHARE OF f,a`,
+    [unique],
+  );
+  if (eligible.length !== unique.length)
+    throw conflict(
+      'Nhà vườn cần hoạt động, có hồ sơ công khai và tài khoản ngân hàng đã duyệt để giao dịch.',
+      'FARM_NOT_ELIGIBLE',
+    );
 }

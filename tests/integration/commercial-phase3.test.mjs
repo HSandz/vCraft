@@ -12,10 +12,17 @@ import {
   makeArtisan,
   makeBuyer,
   openRequest,
+  checkoutFields,
 } from './helpers.mjs';
 
-const write = (client, path, json, key = randomUUID()) =>
-  client.post(path, json, { headers: { 'Idempotency-Key': key } });
+const write = async (client, path, json, key = randomUUID()) =>
+  client.post(
+    path,
+    path === '/api/cart/checkout'
+      ? { ...(await checkoutFields(client, json.addressId)), ...json }
+      : json,
+    { headers: { 'Idempotency-Key': key } },
+  );
 
 describe('Phase 3 — Hộp thư thương mại', () => {
   let ctx, buyer, farm, other;
@@ -155,8 +162,14 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     expect(photo.status).toBe(201);
     expect((await new Client(ctx.url).get(photo.body.saved[0].large)).status).toBe(404);
     expect((await write(buyer.client, `/api/quotation-requests/${id}/send`)).status).toBe(200);
+    await ctx.database.query(
+      'UPDATE batches SET "expectedQty"=3000,"expectedUnit"=$2 WHERE id=$1',
+      [farm.batch.id, 'canh'],
+    );
     const bid1 = await placeBid(ctx, farm, id, {
-      lineItems: [{ rfqLineItemId: stems.id, maxQuantity: 2000, unitPrice: 3200 }],
+      lineItems: [
+        { rfqLineItemId: stems.id, maxQuantity: 2000, unitPrice: 3200, batchId: farm.batch.id },
+      ],
     });
     const bid2 = await placeBid(ctx, other, id, {
       lineItems: [
@@ -216,6 +229,23 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
         })
       ).status,
     ).toBe(422);
+    await ctx.database.query('UPDATE batches SET "expectedUnit"=$2 WHERE id=$1', [
+      farm.batch.id,
+      'bo',
+    ]);
+    expect((await write(buyer.client, endpoint, split)).body.code).toBe('CONTRACT_BATCH_MISMATCH');
+    await ctx.database.query('UPDATE batches SET "expectedUnit"=$2 WHERE id=$1', [
+      farm.batch.id,
+      'canh',
+    ]);
+    await ctx.database.query('UPDATE artisan_profiles SET "bankCode"=NULL WHERE id=$1', [
+      farm.profileId,
+    ]);
+    expect((await write(buyer.client, endpoint, split)).body.code).toBe('FARM_NOT_ELIGIBLE');
+    await ctx.database.query('UPDATE artisan_profiles SET "bankCode"=$2 WHERE id=$1', [
+      farm.profileId,
+      'ACB',
+    ]);
     const key = randomUUID();
     const [placed, repeat] = await Promise.all([
       write(buyer.client, endpoint, split, key),
@@ -230,6 +260,20 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
       placed.body.allocations.find((item) => item.artisanId === other.profileId).contractSnapshot
         .lines,
     ).toHaveLength(2);
+    const part = placed.body.allocations.find((p) => p.artisanId === farm.profileId);
+    for (const items of [
+      [],
+      [{ batchId: farm.batch.id, allocatedQty: 1 }],
+      [{ batchId: other.batch.id, allocatedQty: 2000 }],
+    ]) {
+      const changed = await farm.client.put('/api/allocations/' + part.id + '/batches', { items });
+      expect(changed.body.code, JSON.stringify(changed.body)).toBe('CONTRACT_BATCH_MISMATCH');
+    }
+    expect(
+      (
+        await ctx.database.query('SELECT "reservedQty" FROM batches WHERE id=$1', [farm.batch.id])
+      )[0].reservedQty,
+    ).toBe(2000);
     const payments = await buyer.client.get(`/api/orders/${placed.body.id}/payments`);
     expect(payments.body.documents).toEqual(
       expect.arrayContaining([
@@ -315,9 +359,9 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     );
     const [row] = await ctx.database.query(
       `
-      INSERT INTO product_variants ("productId",sku,label,unit,"retailPrice","stockQty")
-      VALUES ($1,$2,'Hộp hoa thử','canh',100000,$3) RETURNING id`,
-      [grower.product.id, randomUUID(), stock],
+      INSERT INTO product_variants ("productId",sku,label,unit,"retailPrice","stockQty","isSample")
+      VALUES ($1,$2,'Hộp hoa thử','canh',100000,$3,$4) RETURNING id`,
+      [grower.product.id, randomUUID(), stock, sample],
     );
     return row.id;
   }
@@ -332,12 +376,71 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     return row.id;
   }
 
+  it('giữ lô khi đăng nhập, kiểm giá, địa chỉ, ngân hàng và tồn gộp trước khi tạo đơn', async () => {
+    const actor = await makeBuyer(ctx, 'merge-lot');
+    const [initial] = await ctx.database.query(
+      'WITH changed AS (UPDATE batches SET "expectedQty"=3000,"expectedUnit"=$2 WHERE id=$1 RETURNING "reservedQty") SELECT * FROM changed',
+      [farm.batch.id, 'canh'],
+    );
+    const v = await variant(farm, false, 2);
+    const addressId = await address(actor);
+    const path = '/api/cart/checkout';
+    const args = { addressId, timeSlot: '08:00-11:00', paymentMethod: 'cod' };
+    const guest = new Client(ctx.url);
+    const item = { variantId: v, quantity: 1 };
+    await actor.client.put('/api/cart/items', item);
+    await guest.put('/api/cart/items', { ...item, batchId: farm.batch.id });
+    await guest.login(actor.email);
+    const cart = (await guest.get('/api/cart')).body;
+    expect(cart.groups[0].items.map((i) => i.batchId)).toEqual([farm.batch.id, null]);
+    const old = await checkoutFields(guest, addressId);
+    await ctx.database.query('UPDATE product_variants SET "retailPrice"=120000 WHERE id=$1', [v]);
+    expect((await write(guest, path, { ...args, ...old })).body.code).toBe('CHECKOUT_CHANGED');
+    expect((await write(guest, path, { ...args, addressSnapshot: 'old' })).body.code).toBe(
+      'CHECKOUT_CHANGED',
+    );
+    await ctx.database.query('UPDATE artisan_profiles SET "bankCode"=NULL WHERE id=$1', [
+      farm.profileId,
+    ]);
+    expect((await write(guest, path, args)).body.code).toBe('FARM_NOT_ELIGIBLE');
+    await ctx.database.query('UPDATE artisan_profiles SET "bankCode"=$2 WHERE id=$1', [
+      farm.profileId,
+      'ACB',
+    ]);
+    await guest.put('/api/cart/items', { ...item, quantity: 2 });
+    expect((await write(guest, path, args)).body.code).toBe('INSUFFICIENT_STOCK');
+    expect(
+      (await ctx.database.query('SELECT "stockQty" FROM product_variants WHERE id=$1', [v]))[0]
+        .stockQty,
+    ).toBe(2);
+    await guest.put('/api/cart/items', { ...item, quantity: 0 });
+    const remaining = (await guest.get('/api/cart')).body.groups[0].items;
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].batchId).toBe(farm.batch.id);
+    await guest.put('/api/cart/items', item);
+    const paid = await write(guest, path, { ...args, paymentMethod: 'vietqr' });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    const detail = (await guest.get('/api/retail-orders/' + paid.body.orders[0].id)).body;
+    expect(detail.items.map((i) => i.batchId)).toEqual(
+      expect.arrayContaining([null, farm.batch.id]),
+    );
+    expect(detail.items.find((i) => i.batchId).batchCode).toBeTruthy();
+    expect(
+      (
+        await ctx.database.query('SELECT "reservedQty" FROM batches WHERE id=$1', [farm.batch.id])
+      )[0].reservedQty,
+    ).toBe(initial.reservedQty + 1);
+  });
   it('SC-04: gộp giỏ khách, tách hai đơn, nhận một thanh toán, bàn giao và đổi hộp mẫu thành yêu cầu sỉ', async () => {
     const v1 = await variant(farm, false);
     const v2 = await variant(other, true);
+    await ctx.database.query('UPDATE products SET "isSampleBox"=true WHERE id=$1', [
+      farm.product.id,
+    ]);
     const guest = new Client(ctx.url);
     const add = await guest.put('/api/cart/items', { variantId: v1, quantity: 1 });
     expect(add.status).toBe(200);
+    expect(add.body.groups[0].items[0].isSampleBox).toBe(false);
     expect(add.headers.get('set-cookie')).toMatch(/HttpOnly;.*SameSite=Lax/i);
     expect(
       (await guest.put('/api/cart/items', { variantId: v2, quantity: 1 })).body.groups,
@@ -507,6 +610,48 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     expect(cart.groups[0].items[0].quantity).toBe(2);
   });
 
+  it('chỉ đặt sỉ từ dòng mẫu đã chọn trong đơn có nhiều quy cách', async () => {
+    const actor = await makeBuyer(ctx, 'two-samples');
+    await farm.client.login(farm.email);
+    const variants = [
+      await variant(farm, false),
+      await variant(farm, true),
+      await variant(farm, true),
+    ];
+    for (const variantId of variants)
+      await actor.client.put('/api/cart/items', { variantId, quantity: 1 });
+    const checkout = await write(actor.client, '/api/cart/checkout', {
+      addressId: await address(actor),
+      timeSlot: '08:00-11:00',
+      paymentMethod: 'cod',
+    });
+    const path = '/api/retail-orders/' + checkout.body.orders[0].id;
+    const initial = await farm.client.get(path);
+    const packing = await write(farm.client, path + '/prepare', { version: initial.body.version });
+    const dispatch = await write(farm.client, path + '/dispatch', {
+      version: packing.body.version,
+    });
+    await farm.client.request('POST', '/api/media', {
+      form: formWith({ ownerType: 'retail-pod', ownerId: initial.body.id }, [
+        await jpeg('mau.jpg', { width: 400, height: 300 }),
+      ]),
+    });
+    const delivery = await write(farm.client, path + '/deliver', {
+      version: dispatch.body.version,
+      otp: (await actor.client.get(path)).body.otp,
+      recipientName: 'Người nhận',
+    });
+    const completed = await write(actor.client, path + '/confirm', {
+      version: delivery.body.version,
+    });
+    expect(completed.body.status).toBe('completed');
+    expect((await actor.client.get(path + '/sample-rfq')).status).toBe(409);
+    for (const line of completed.body.items) {
+      const prefill = await actor.client.get(path + '/sample-rfq?line=' + line.id);
+      if (line.variantId === variants[0]) expect(prefill.status).toBe(404);
+      else expect(prefill.body.variantId).toBe(line.variantId);
+    }
+  });
   it('SC-10: hai giỏ cạnh tranh một biến thể chỉ còn một sản phẩm', async () => {
     const item = await variant(farm, false, 1);
     const first = await makeBuyer(ctx, 'canh-tranh-a');
@@ -548,13 +693,29 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     const dispatch = await write(farm.client, path + '/dispatch', {
       version: packing.body.version,
     });
-    const otp = (await actor.client.get(path)).body.otp;
+    const previous = (await actor.client.get(path)).body.otp;
+    const verify = (otp, version) =>
+      write(farm.client, path + '/deliver', { otp, version, recipientName: 'Khách nhận' });
+    for (let i = 0; i < 5; i++)
+      expect(
+        (await verify(previous === '0000' ? '1111' : '0000', dispatch.body.version)).status,
+      ).toBe(422);
+    expect((await verify(previous, dispatch.body.version)).body.code).toBe('OTP_LOCKED');
+    const reissue = path + '/reissue';
+    const version = { version: dispatch.body.version };
+    expect((await write(farm.client, reissue, version)).status).toBe(403);
+    expect((await write(actor.client, reissue, version)).status).toBe(200);
+    expect((await write(actor.client, reissue, version)).status).toBe(409);
+    const refreshed = (await actor.client.get(path)).body;
+    const otp = refreshed.otp;
+    expect(otp).not.toBe(previous);
+    expect((await verify(previous, refreshed.version)).status).toBe(422);
     const photo = await jpeg('doi-chung-giao.jpg', { width: 400, height: 300 });
     await farm.client.request('POST', '/api/media', {
       form: formWith({ ownerType: 'retail-pod', ownerId: order.id }, [photo]),
     });
     const delivery = await write(farm.client, path + '/deliver', {
-      version: dispatch.body.version,
+      version: refreshed.version,
       otp,
       recipientName: 'Khách nhận',
     });
@@ -566,6 +727,8 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     });
     expect(draft.status).toBe(201);
     const claim = '/api/retail-disputes/' + draft.body.id;
+    expect((await farm.client.get(path)).body.disputeId).toBeNull();
+    expect((await actor.client.get(path)).body.disputeId).toBe(draft.body.id);
     expect(await write(actor.client, claim + '/submit', { version: 1 })).toMatchObject({
       status: 422,
     });
@@ -576,6 +739,7 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
     expect((await new Client(ctx.url).get(uploaded.body.saved[0].large)).status).toBe(404);
     const submitted = await write(actor.client, claim + '/submit', { version: 1 });
     expect(submitted.body.status).toBe('awaiting_vendor_response');
+    expect((await farm.client.get(path)).body.disputeId).toBe(draft.body.id);
     expect((await actor.client.get(path)).body.status).toBe('disputed');
     expect(
       (await write(actor.client, path + '/confirm', { version: delivery.body.version })).status,

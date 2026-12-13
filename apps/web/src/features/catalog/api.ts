@@ -16,6 +16,7 @@ export interface ProductVariant {
   wholesalePrice: number | null;
   retailPrice: number | null;
   stockQty: number;
+  isSample?: boolean;
   isActive: boolean;
   position: number;
 }
@@ -31,7 +32,13 @@ export interface Product {
   featured?: boolean;
   wholesaleEnabled?: boolean;
   retailEnabled?: boolean;
-  retailOffer?: { id: string; price: number; unit: string; label: string } | null;
+  retailOffer?: {
+    isSample?: boolean;
+    id: string;
+    price: number;
+    unit: string;
+    label: string;
+  } | null;
   retailPrice?: number | null;
   isSampleBox?: boolean;
   totalSold?: number;
@@ -200,6 +207,7 @@ export interface VariantPayload {
   wholesalePrice: number | null;
   retailPrice: number | null;
   stockQty: number;
+  isSample?: boolean;
   isActive: boolean;
   position: number;
 }

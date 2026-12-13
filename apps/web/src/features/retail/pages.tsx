@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ThreadAction } from '../messaging/thread-action';
 import { OpenRetailDispute } from './disputes';
 import { Link, useParams } from 'react-router';
@@ -144,8 +145,13 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
   const address = order.deliveryAddressSnapshot;
   const path = '/api/retail-orders/' + order.id;
   const version = { version: order.version };
+  const [uploaded, setUploaded] = useState(false);
   const deliver = useWrite(async (values: FormData) => {
-    await uploadEvidence('retail-pod', order.id, evidenceFiles(values, 'pod'));
+    const photos = evidenceFiles(values, 'pod');
+    if (!uploaded && photos.length) {
+      await uploadEvidence('retail-pod', order.id, photos);
+      setUploaded(true);
+    }
     return post(path + '/deliver', {
       ...version,
       recipientName: values.get('recipientName'),
@@ -157,7 +163,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
       <Command endpoint={path + '/prepare'} label="Chuẩn bị đơn" body={version} primary />
     ) : farm && order.status === 'preparing' ? (
       <Command endpoint={path + '/dispatch'} label="Bắt đầu giao" body={version} primary />
-    ) : farm && order.status === 'in_transit' ? (
+    ) : farm && !order.otpLocked && order.status === 'in_transit' ? (
       <ActionLink to="#ban-giao">Ghi nhận bàn giao</ActionLink>
     ) : !farm && order.status === 'delivered' ? (
       <Command
@@ -204,9 +210,15 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
         <DataTable
           label="Hoa trong đơn"
           rows={order.items}
-          rowKey={(item) => item.variantId}
+          rowKey={(item) => item.id}
           columns={[
-            { key: 'item', header: 'Sản phẩm', title: true, cell: (item) => item.titleSnapshot },
+            {
+              key: 'item',
+              header: 'Sản phẩm',
+              title: true,
+              cell: (item) =>
+                item.titleSnapshot + (item.batchCode ? ' · Lô ' + item.batchCode : ''),
+            },
             {
               key: 'quantity',
               header: 'Số lượng',
@@ -222,6 +234,12 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           ]}
         />
         {order.payment && <PaymentBox payment={order.payment} />}
+        {order.otpLocked &&
+          (farm ? (
+            <p>Mã đã khóa. Nhờ khách cấp mã mới rồi tải lại đơn.</p>
+          ) : (
+            <Command endpoint={path + '/reissue'} body={version} label="Cấp lại mã bàn giao" />
+          ))}
         {order.otp && (
           <p>
             Mã bàn giao <strong>{order.otp}</strong>. Chỉ cung cấp cho người giao khi đã nhận hàng.
@@ -233,7 +251,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           label={farm ? 'Nhắn tin với khách mua' : 'Nhắn tin với nhà vườn'}
         />
         <EvidencePhotos photos={order.images} label="Ảnh bàn giao" />
-        {farm && order.status === 'in_transit' && (
+        {farm && !order.otpLocked && order.status === 'in_transit' && (
           <form
             className={styles.stack}
             id="ban-giao"
@@ -249,18 +267,25 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
             />
             <Control
               name="otp"
+              errors={deliver.fields}
               label="Mã bàn giao của khách"
               required
               minLength={4}
               maxLength={4}
               inputMode="numeric"
             />
-            <EvidenceField
-              name="pod"
-              label="Ảnh bàn giao riêng tư"
-              required={!order.images.length}
-              max={5}
-            />
+            {uploaded ? (
+              <p>Đã lưu ảnh bàn giao. Bạn có thể nhập lại mã.</p>
+            ) : (
+              order.images.length < 5 && (
+                <EvidenceField
+                  name="pod"
+                  label="Ảnh bàn giao riêng tư"
+                  required={!order.images.length}
+                  max={5 - order.images.length}
+                />
+              )
+            )}
             <Feedback error={deliver.error} />
             <Button type="submit" busy={deliver.isPending}>
               Ghi nhận bàn giao
@@ -280,11 +305,16 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
             {!order.reviewId && (
               <ReviewForm retailOrderId={order.id} artisanName={order.farmName} />
             )}
-            {order.isSampleOrder && (
-              <ActionLink to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id}>
-                Đặt sỉ giống hoa này
-              </ActionLink>
-            )}
+            {order.items
+              .filter((i) => i.isSample)
+              .map((i) => (
+                <ActionLink
+                  key={i.id}
+                  to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id + '&dong=' + i.id}
+                >
+                  Đặt sỉ giống hoa này{order.items.length > 1 ? ' · ' + i.titleSnapshot : ''}
+                </ActionLink>
+              ))}
           </>
         )}
       </section>

@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { createHmac, randomBytes } from 'node:crypto';
+import { ServiceUnavailableException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import QRCode from 'qrcode';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -9,7 +9,12 @@ import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
-import { activeFarmSql, assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
+import {
+  activeFarmSql,
+  assertNotOwnFarm,
+  assertTradingFarms,
+  resolveFarmProfile,
+} from '../artisans/farm-access.js';
 import { slugify } from '../artisans/profile-rules.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
@@ -245,7 +250,7 @@ export class TourismService {
        FROM tour_experiences e
        JOIN artisan_profiles f ON f.id = e."artisanId"
        JOIN accounts a ON a.id = f."accountId"
-       WHERE ${condition} AND e.status = 'active' AND ${activeFarmSql('f', 'a')}`,
+       WHERE ${condition} AND f."publicReady" AND e.status = 'active' AND ${activeFarmSql('f', 'a')}`,
       [idOrSlug],
     );
     if (!exp) throw notFound('Không tìm thấy trải nghiệm tham quan.');
@@ -511,6 +516,7 @@ export class TourismService {
         'Bạn không thể đặt trải nghiệm của chính nhà vườn mình.',
       );
       const now = this.clock.now();
+      await assertTradingFarms(manager, [exp.artisanId]);
       const visitDate = normalizeVisitDate(slot.visitDate);
       if (slot.status !== 'open' || vnSlotTimestamp(visitDate, slot.startTime) <= now) {
         throw conflict('Khung giờ tham quan đã đóng hoặc đã bắt đầu.', 'SLOT_CLOSED');
@@ -538,8 +544,8 @@ export class TourismService {
       for (let attempt = 0; attempt < 5; attempt++) {
         const code = generateTourBookingCode(now);
         const [inserted] = await manager.query<TourBookingRow[]>(
-          `INSERT INTO tour_bookings (code,"experienceId","slotId","artisanId","buyerId",guests,"unitPriceVnd","discountVnd","totalVnd","commissionBps",status,"paymentExpiresAt","createdAt")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending_payment',$11,$12)
+          `INSERT INTO tour_bookings (code,"experienceId","slotId","artisanId","buyerId",guests,"unitPriceVnd","discountVnd","totalVnd","commissionBps",status,"paymentExpiresAt","createdAt","freeCancelHours")
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending_payment',$11,$12,$13)
            ON CONFLICT (code) DO NOTHING RETURNING *`,
           [
             code,
@@ -554,6 +560,7 @@ export class TourismService {
             TOUR_COMMISSION_BPS,
             paymentExpiresAt,
             now,
+            exp.freeCancelHours,
           ],
         );
         if (inserted) {
@@ -726,6 +733,15 @@ export class TourismService {
     };
   }
 
+  private gateProof(id: string) {
+    const key = Buffer.from(this.config.twoFactorKey ?? '', 'base64');
+    if (key.length !== 32) throw new ServiceUnavailableException('Chưa cấu hình mã vào vườn.');
+    return createHmac('sha256', key)
+      .update('tour-entry:' + id)
+      .digest('hex')
+      .slice(0, 16)
+      .toUpperCase();
+  }
   async detail(user: AuthUser, code: string) {
     const manager = writeManager() ?? this.database.manager;
     const [row] = await manager.query<
@@ -744,7 +760,7 @@ export class TourismService {
       })[]
     >(
       `SELECT b.*, e.title AS "experienceTitle", e.type AS "experienceType",
-              e."durationMinutes", e."freeCancelHours",
+              e."durationMinutes",
               f.name AS "farmName", f.slug AS "farmSlug", f.address AS "farmAddress",
               s."visitDate", s."startTime", s."endTime", a."fullName" AS "buyerName"
        FROM tour_bookings b
@@ -788,9 +804,9 @@ export class TourismService {
       this.media.forOwners('artisan-garden', [row.artisanId]),
     ]);
     const gatePassUrl = `${this.config.publicBaseUrl}/ve-tham-quan/${row.code}`;
-    const qrImage = ['confirmed', 'checked_in', 'completed'].includes(row.status)
-      ? await QRCode.toDataURL(row.code, { margin: 1, width: 220 })
-      : null;
+    const gateCode =
+      isBuyer && row.status === 'confirmed' ? row.code + '.' + this.gateProof(row.id) : null;
+    const qrImage = gateCode ? await QRCode.toDataURL(gateCode, { margin: 1, width: 220 }) : null;
     const now = this.clock.now();
     const canCancel =
       isBuyer &&
@@ -801,6 +817,7 @@ export class TourismService {
       ...row,
       visitDate,
       gatePassUrl,
+      gateCode,
       qrImage,
       photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
       payment,
@@ -831,17 +848,14 @@ export class TourismService {
       if (!['pending_payment', 'confirmed'].includes(booking.status)) {
         throw conflict('Vé này không thể hủy ở trạng thái hiện tại.', 'BOOKING_CANNOT_CANCEL');
       }
-      const [exp] = await manager.query<TourExperienceRow[]>(
-        'SELECT * FROM tour_experiences WHERE id = $1',
-        [booking.experienceId],
-      );
+
       const now = this.clock.now();
       if (
         booking.status === 'confirmed' &&
-        !canFreeCancel(slot!.visitDate, slot!.startTime, exp!.freeCancelHours, now)
+        !canFreeCancel(slot!.visitDate, slot!.startTime, booking.freeCancelHours, now)
       ) {
         throw conflict(
-          `Đã qua hạn hủy miễn phí trước ${exp!.freeCancelHours} giờ.`,
+          `Đã qua hạn hủy miễn phí trước ${booking.freeCancelHours} giờ.`,
           'FREE_CANCEL_WINDOW_EXPIRED',
         );
       }
@@ -877,7 +891,10 @@ export class TourismService {
       if (!stub || stub.artisanId !== profile.id) {
         throw notFound('Không tìm thấy vé tham quan thuộc nhà vườn.');
       }
-      await manager.query('SELECT id FROM tour_slots WHERE id = $1 FOR UPDATE', [stub.slotId]);
+      const [slot] = await manager.query<TourSlotRow[]>(
+        'SELECT * FROM tour_slots WHERE id = $1 FOR UPDATE',
+        [stub.slotId],
+      );
       const [booking] = await manager.query<TourBookingRow[]>(
         'SELECT * FROM tour_bookings WHERE code = $1 FOR UPDATE',
         [code],
@@ -902,6 +919,13 @@ export class TourismService {
         throw conflict('Vé tham quan vừa thay đổi.', 'VERSION_CONFLICT', booking);
       }
       const now = this.clock.now();
+      if (
+        !slot ||
+        now < vnSlotTimestamp(slot.visitDate, slot.startTime) ||
+        now >= vnSlotTimestamp(slot.visitDate, slot.endTime)
+      )
+        throw conflict('Chỉ được check-in trong khung giờ tham quan.', 'OUTSIDE_VISIT_WINDOW');
+      if (dto.proof !== this.gateProof(booking.id)) throw forbidden('Mã vào vườn không đúng.');
       await manager.query(
         'UPDATE tour_bookings SET "checkedInAt" = $2, "checkedInById" = $3 WHERE id = $1',
         [booking.id, now, user.id],

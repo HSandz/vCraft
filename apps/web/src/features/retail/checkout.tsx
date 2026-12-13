@@ -62,12 +62,30 @@ function Checkout() {
       preventScrollReset: true,
     });
   const [method, setMethod] = useState<PaymentMethod>('vietqr');
+  const list = addresses.data ?? [];
+  const address = chosen
+    ? list.find((a) => a.id === chosen)
+    : (list.find((a) => a.isDefault) ?? list[0]);
   const write = useWrite(
     (values: FormData) =>
       post<CheckoutResult>('/api/cart/checkout', {
         addressId: values.get('addressId'),
+        revision: cart.data?.revision,
+        addressSnapshot:
+          address &&
+          JSON.stringify([
+            address.recipientName,
+            address.recipientPhone,
+            address.address,
+            address.ward,
+            address.district,
+          ]),
         timeSlot: values.get('timeSlot'),
         paymentMethod: values.get('paymentMethod'),
+      }).catch(async (error: unknown) => {
+        if (error instanceof ApiError && error.status === 409)
+          await Promise.all([cart.refetch(), addresses.refetch()]);
+        throw error;
       }),
     () => void client.invalidateQueries({ queryKey: cartKey }),
   );
@@ -87,10 +105,6 @@ function Checkout() {
         action={<ActionLink to="/hoa?kenh=retail">Xem hoa đang bán lẻ</ActionLink>}
       />
     );
-  const list = addresses.data;
-  const address = chosen
-    ? list.find((a) => a.id === chosen)
-    : (list.find((a) => a.isDefault) ?? list[0]);
   const editing = editor === 'new' ? 'new' : list.find((a) => a.id === editor);
   const close = () => {
     if (editor) void navigate(-1);
@@ -126,10 +140,14 @@ function Checkout() {
         method="post"
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
+        <a href="#order-summary" className={styles.liveTotal}>
+          {cart.data.groups.length} nhà vườn · Xem đơn <strong>{vnd(cart.data.totalVnd)}</strong>
+        </a>
         <div className={styles.steps}>
           <Addresses list={list} address={address} select={setChosen} edit={openEditor} />
           <fieldset className={styles.step}>
             <legend>Khung giờ giao</legend>
+            <p>Chọn giờ mong muốn. Nhà vườn sẽ xác nhận ngày giao.</p>
             <div className={styles.slots}>
               {deliverySlots.map((time) => (
                 <label key={time} className={styles.slot}>
@@ -292,9 +310,10 @@ function Summary({ cart, children }: { cart: Cart; children: React.ReactNode }) 
           <h3>{group.farmName}</h3>
           <dl>
             {group.items.map((item) => (
-              <div key={item.variantId}>
+              <div key={item.variantId + item.batchId}>
                 <dt>
                   {item.productName} · {item.label}
+                  {item.batchCode && ' · Lô ' + item.batchCode}
                   <span>
                     {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
                   </span>

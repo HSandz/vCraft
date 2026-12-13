@@ -319,9 +319,61 @@ export function buildOpenApiDocument() {
           summary: 'Thanh toán giỏ hàng bán lẻ & hộp mẫu (tách đơn theo nhà vườn)',
           security: [{ cookieAuth: [] }],
           parameters: [idempotentHeader],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: [
+                    'addressId',
+                    'addressSnapshot',
+                    'revision',
+                    'timeSlot',
+                    'paymentMethod',
+                  ],
+                  properties: {
+                    addressId: { type: 'string', format: 'uuid' },
+                    addressSnapshot: {
+                      type: 'string',
+                      description:
+                        'JSON của [recipientName,recipientPhone,address,ward,district] đã xem',
+                    },
+                    revision: { type: 'string', description: 'revision của GET /cart' },
+                    timeSlot: { type: 'string' },
+                    paymentMethod: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
           responses: {
             201: { description: 'Đã tạo nhóm đơn bán lẻ' },
             409: { description: 'Hết tồn hoặc biến động giá' },
+          },
+        },
+      },
+      '/retail-orders/{id}/reissue': {
+        post: {
+          tags: ['Retail'],
+          summary: 'Khách mua cấp lại mã bàn giao đã khóa',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('id', 'UUID đơn bán lẻ'), idempotentHeader],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['version'],
+                  properties: { version: { type: 'integer' } },
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: 'Đọc lại đơn để lấy mã mới' },
+            409: { description: 'Mã chưa khóa hoặc đơn thay đổi' },
           },
         },
       },
@@ -426,9 +478,25 @@ export function buildOpenApiDocument() {
           summary: 'Soát vé QR cổng vườn (chuyển confirmed → checked_in)',
           security: [{ cookieAuth: [] }],
           parameters: [idParam('code', 'Mã vé QR TTV-YYMM-XXXX'), idempotentHeader],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['proof'],
+                  properties: {
+                    proof: { type: 'string', pattern: '^[0-9A-F]{16}$' },
+                    version: { type: 'integer' },
+                  },
+                },
+              },
+            },
+          },
           responses: {
             200: { description: 'Check-in thành công' },
-            409: { description: 'Vé đã check-in (ALREADY_CHECKED_IN)' },
+            403: { description: 'Sai mã vào vườn' },
+            409: { description: 'Vé đã check-in hoặc ngoài giờ tham quan' },
           },
         },
       },

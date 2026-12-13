@@ -295,6 +295,27 @@ describe('Phase 1 Thương mại — Năng lực lô, Biến thể, Đánh giá,
     ]);
     expect(detail.body.variants).toHaveLength(1);
     expect(detail.body.isSampleBox).toBe(true);
+    expect(detail.body.variants[0].isSample).toBe(false);
+    const samplePath = '/api/products?channel=sample&inStockOnly=1';
+    expect((await anon.get(samplePath)).body.items.some((p) => p.id === garden.product.id)).toBe(
+      false,
+    );
+    const sample = await garden.client.post(`/api/my/products/${garden.product.id}/variants`, {
+      sku: 'CUC-SAMPLE',
+      label: 'Hộp thử',
+      unit: 'hop',
+      retailPrice: 40000,
+      stockQty: 8,
+      isSample: true,
+    });
+    expect(sample.status, JSON.stringify(sample.body)).toBe(201);
+    const card = (await anon.get(samplePath)).body.items.find((p) => p.id === garden.product.id);
+    expect(card.retailOffer).toMatchObject({
+      id: sample.body.id,
+      unit: 'hop',
+      price: 40000,
+      isSample: true,
+    });
 
     // Catalog filters + top_rated pagination page 1 & page 2 (must not fail TypeORM SQL generation):
     expect(
@@ -306,6 +327,13 @@ describe('Phase 1 Thương mại — Năng lực lô, Biến thể, Đánh giá,
     const top1 = await anon.get('/api/products?sort=top_rated&page=1');
     const top2 = await anon.get('/api/products?sort=top_rated&page=2');
     expect([top1.status, top2.status]).toEqual([200, 200]);
+    expect(
+      (
+        await garden.client.delete(
+          `/api/my/products/${garden.product.id}/variants/${sample.body.id}`,
+        )
+      ).status,
+    ).toBe(204);
 
     expect(
       (await garden.client.delete(`/api/my/products/${garden.product.id}/variants/${v1.body.id}`))

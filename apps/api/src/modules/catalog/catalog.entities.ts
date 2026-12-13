@@ -146,6 +146,7 @@ export class ProductVariant {
 
   @Column({ type: 'int', default: 0 })
   stockQty!: number;
+  @Column({ type: 'boolean', default: false }) isSample!: boolean;
 
   @Column({ type: 'boolean', default: true })
   isActive!: boolean;

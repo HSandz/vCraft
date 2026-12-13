@@ -11,7 +11,7 @@ import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { assertTradingFarms, resolveFarmProfile } from '../artisans/farm-access.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
@@ -481,6 +481,7 @@ export class ReallocationsService {
     const order = await manager.getRepository(Order).findOneByOrFail({ id: proposal.orderId });
     const now = this.clock.now();
     const allocationRepo = manager.getRepository(Allocation);
+    await assertTradingFarms(manager, [proposal.receiverArtisanId]);
     const quantity = proposal.quantity;
     const delta = valueDelta(quantity, source.unitPrice, bid.unitPrice);
     const originalQty = source.quantity;

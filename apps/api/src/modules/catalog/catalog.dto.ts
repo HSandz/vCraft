@@ -168,6 +168,7 @@ export class ProductVariantDto {
   @Min(0)
   @Max(10_000_000)
   stockQty!: number;
+  @IsOptional() @IsBoolean() isSample?: boolean;
 
   @IsOptional()
   @IsBoolean()

@@ -27,7 +27,7 @@ import { Account } from '../auth/account.entity.js';
 import { AccountEvents } from '../auth/account-events.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
-import { activeFarmSql, resolveFarmProfile } from '../artisans/farm-access.js';
+import { activeFarmSql, assertTradingFarms, resolveFarmProfile } from '../artisans/farm-access.js';
 import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
@@ -897,6 +897,7 @@ export class QuotationsService {
       } else if (lines.length > 1) {
         throw invalid({ lineItems: ['Hãy chào giá theo từng dòng của yêu cầu.'] });
       }
+      await assertTradingFarms(manager, [profile.id]);
       this.validateBid(dto, request);
       const repo = manager.getRepository(Bid);
       let bid = await repo.findOneBy({ requestId, artisanId: profile.id });

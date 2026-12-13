@@ -205,3 +205,7 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 ## Đọc giờ đón khách khi xem ảnh
 
 Ở [hồ sơ nhà vườn](../../apps/web/src/features/artisans/pages.tsx), cột thông tin đi theo luồng cuộn của trang để khách dùng được cả liên kết cuối thẻ trên màn hình thấp. Trạng thái và giờ hôm nay luôn ở ngoài mục **Giờ mở cửa cả tuần**. Mở mục này để so sánh bảy ngày, sau đó dùng bản đồ, chỉ đường hoặc yêu cầu báo giá ngay dưới thông tin ghé vườn. Dữ liệu giờ mở và quyền đặt dịch vụ giữ nguyên. [Kiểm thử](../../tests/e2e/site-polish.spec.ts) dùng vườn Cúc Đèn Đêm Nhà Minh ở 1.302 × 640 px.
+
+## Điều kiện nhận giao dịch
+
+Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngân hàng. Chủ vườn bổ sung mã ngân hàng, số tài khoản và chủ tài khoản rồi chờ BQL duyệt. [Kiểm tra chung](../../apps/api/src/modules/artisans/farm-access.ts) khóa đọc hồ sơ cùng tài khoản chủ khi chào giá, tạo đơn, nhận điều phối lại hoặc bán vé. Chỉ dùng thông tin đã áp dụng trên hồ sơ. Thay đổi đang chờ không thay thế ngân hàng đã duyệt. Thiếu điều kiện trả `409 FARM_NOT_ELIGIBLE`. Đây là duyệt hồ sơ nội bộ, không xác minh qua ngân hàng bên ngoài.

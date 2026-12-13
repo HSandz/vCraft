@@ -13,6 +13,7 @@ import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { tourBookingTransitions, type TourBookingStatus } from './tourism-rules.js';
 
 export interface TourBookingRow {
+  freeCancelHours: number;
   id: string;
   code: string;
   experienceId: string;

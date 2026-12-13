@@ -15,7 +15,7 @@ import styles from './retail.module.css';
 
 /** Giá bán lẻ của một quy cách; `null` khi quy cách đó không bán lẻ. */
 export function retailPriceOf(product: ProductDetail, variant: ProductVariant): number | null {
-  if (!product.retailEnabled && !product.isSampleBox) return null;
+  if (!product.retailEnabled && !(product.isSampleBox && variant.isSample)) return null;
   const price = variant.retailPrice ?? product.retailPrice ?? 0;
   return variant.isActive && price > 0 ? price : null;
 }

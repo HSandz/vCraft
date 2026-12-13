@@ -221,6 +221,9 @@ export async function makeArtisan(ctx, admin, options = {}) {
         ownerName: 'Chủ hộ thử nghiệm',
         phone: '0912345678',
         name: options.name ?? `Vườn thử ${tag}`,
+        bankCode: 'ACB',
+        bankAccountNumber: '00001111',
+        bankAccountHolder: 'VUON THU',
         address: 'Thôn Tây Tựu, phường Tây Tựu, Hà Nội',
         mainCategoryId: category.id,
       },
@@ -438,4 +441,19 @@ export async function markHistoricalOrder(ctx, id) {
 export async function resetRfqLimit(ctx, ...buyers) {
   const keys = buyers.map(({ id }) => createHash('sha256').update(`rfq-send:${id}`).digest('hex'));
   await ctx.database.query('DELETE FROM rate_limit_buckets WHERE key = ANY($1)', [keys]);
+}
+
+export async function checkoutFields(client, addressId) {
+  const cart = (await client.get('/api/cart')).body;
+  const address = (await client.get('/api/auth/addresses')).body.find((a) => a.id === addressId);
+  return {
+    revision: cart.revision,
+    addressSnapshot: JSON.stringify([
+      address.recipientName,
+      address.recipientPhone,
+      address.address,
+      address.ward,
+      address.district,
+    ]),
+  };
 }

@@ -7,6 +7,7 @@ import { json } from '../workspace/forms';
 export interface CartItem {
   variantId: string;
   batchId: string | null;
+  batchCode: string | null;
   productName: string;
   productSlug: string;
   label: string;
@@ -20,6 +21,7 @@ export interface CartItem {
   image: Media | null;
 }
 export interface Cart {
+  revision: string;
   count: number;
   totalVnd: string;
   groups: {
@@ -102,6 +104,9 @@ export interface RetailOrder {
 export interface RetailDetail extends RetailOrder {
   items: {
     variantId: string;
+    id: string;
+    isSample: boolean;
+    batchCode: string | null;
     titleSnapshot: string;
     unitSnapshot: string;
     quantity: number;
@@ -109,6 +114,7 @@ export interface RetailDetail extends RetailOrder {
   }[];
   images: Media[];
   otp?: string;
+  otpLocked: boolean;
   payment: RetailPayment | null;
   reviewId: string | null;
   disputeId: string | null;
