@@ -8,7 +8,11 @@ import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound, unprocessable } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
-import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
+import {
+  assertNotOwnFarm,
+  assertTradingFarms,
+  resolveFarmProfile,
+} from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { open, safeEqual, seal } from '../auth/factor-crypto.js';
 import { SavedAddress } from '../auth/profile.entity.js';
@@ -18,7 +22,13 @@ import { commitSideEffect, registerAfterCommit, writeManager } from '../operatio
 import { lockBatchesOrdered } from '../orders/batch-capacity.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
-import { CartService, OWN_FARM_CART_MESSAGE, groupCart, shippingFeeVnd } from './cart.service.js';
+import {
+  cartRevision,
+  CartService,
+  OWN_FARM_CART_MESSAGE,
+  groupCart,
+  shippingFeeVnd,
+} from './cart.service.js';
 import type { CheckoutDto, RetailDeliveryDto } from './retail.dto.js';
 import { RetailSettlementService, type RetailOrderRow } from './retail-settlement.service.js';
 
@@ -126,9 +136,9 @@ export class RetailService {
     } | null = null;
     let removedLines: CartLine[] = [];
     const result = await this.tx(async (manager) => {
-      const address = await manager.findOneBy(SavedAddress, {
-        id: dto.addressId,
-        accountId: user.id,
+      const address = await manager.findOne(SavedAddress, {
+        where: { id: dto.addressId, accountId: user.id },
+        lock: { mode: 'pessimistic_read' },
       });
       if (!address) throw invalid({ addressId: ['Chọn địa chỉ giao hàng đã lưu.'] });
       const cartId = await this.cart.lock(manager, { accountId: user.id }, false);
@@ -137,8 +147,30 @@ export class RetailService {
       if (!initial.length) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
       // QT-TK-11: không tự mua sản phẩm của nhà vườn mình.
       for (const line of initial) assertNotOwnFarm(user, line.artisanId, OWN_FARM_CART_MESSAGE);
+      await assertTradingFarms(
+        manager,
+        initial.map((row) => row.artisanId),
+      );
       await this.lockStock(manager, initial);
+      // Giá có thể nằm trên sản phẩm khi quy cách không có giá riêng.
+      await manager.query(
+        'SELECT id FROM products WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE',
+        [initial.map((row) => row.productId)],
+      );
       const rows = await this.cart.rows(manager, cartId);
+      const snapshot = JSON.stringify([
+        address.recipientName,
+        address.recipientPhone,
+        address.address,
+        address.ward,
+        address.district,
+      ]);
+      if (cartRevision(rows) !== dto.revision || dto.addressSnapshot !== snapshot)
+        throw conflict(
+          'Giỏ hàng, giá hoặc địa chỉ đã thay đổi. Vui lòng kiểm tra lại trước khi đặt mua.',
+          'CHECKOUT_CHANGED',
+        );
+      const variantTotals = groupBy(rows, (r) => r.variantId);
       const batchTotals = groupBy(
         rows.filter((row) => row.batchId),
         (row) => row.batchId!,
@@ -149,7 +181,7 @@ export class RetailService {
           : 0;
         if (
           !row.available ||
-          row.stockQty < row.quantity ||
+          row.stockQty < variantTotals.get(row.variantId)!.reduce((n, r) => n + r.quantity, 0) ||
           (row.batchAvailable !== null && batchQuantity > row.batchAvailable)
         )
           throw conflict(
@@ -371,7 +403,7 @@ export class RetailService {
       for (const line of cartLines)
         await manager.query(
           `INSERT INTO cart_items ("cartId","variantId","batchId",quantity) VALUES ($1,$2,$3,$4)
-           ON CONFLICT ("cartId","variantId") DO NOTHING`,
+           ON CONFLICT ("cartId","variantId","batchId") DO NOTHING`,
           [line.cartId, line.variantId, line.batchId, line.quantity],
         );
     });
@@ -417,7 +449,7 @@ export class RetailService {
 
   private items(manager: EntityManager, id: string) {
     return manager.query<OrderItem[]>(
-      'SELECT * FROM retail_order_items WHERE "retailOrderId" = $1 ORDER BY id',
+      'SELECT i.*,b.code AS "batchCode" FROM retail_order_items i LEFT JOIN batches b ON b.id=i."batchId" WHERE i."retailOrderId" = $1 ORDER BY i.id',
       [id],
     );
   }
@@ -428,7 +460,7 @@ export class RetailService {
     await this.authorize(manager, user, order);
     const buyer = user.role === 'member' && order.buyerId === user.id;
     const otp =
-      buyer && order.status === 'in_transit' && order.otpEncrypted
+      buyer && order.otpAttempts < 5 && order.status === 'in_transit' && order.otpEncrypted
         ? open(this.otpKey(), order.otpEncrypted, 'retail:' + id).toString()
         : undefined;
     const items = await this.items(manager, id);
@@ -438,8 +470,8 @@ export class RetailService {
       [order.artisanId],
     );
     const [dispute] = await manager.query(
-      'SELECT id FROM disputes WHERE "retailOrderId" = $1 ORDER BY "createdAt" DESC LIMIT 1',
-      [id],
+      `SELECT id FROM disputes WHERE "retailOrderId" = $1 AND ($2 OR status<>'draft') ORDER BY "createdAt" DESC LIMIT 1`,
+      [id, buyer],
     );
     const [review] = await manager.query('SELECT id FROM reviews WHERE "retailOrderId" = $1', [id]);
     let payment = null;
@@ -485,6 +517,7 @@ export class RetailService {
       items,
       images,
       otp,
+      otpLocked: order.otpAttempts >= 5,
       payment,
       reviewId: review?.id ?? null,
       disputeId: dispute?.id ?? null,
@@ -530,18 +563,51 @@ export class RetailService {
     return this.detail(user, id);
   }
 
+  async reissue(user: AuthUser, id: string, version: number) {
+    await this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      if (order.buyerId !== user.id || !user.emailVerifiedAt) throw forbidden();
+      this.assertVersion(order, version, 'in_transit');
+      if (order.otpAttempts < 5) throw conflict('Mã bàn giao vẫn còn hiệu lực.');
+      let code: string;
+      do {
+        code = String(randomInt(10000)).padStart(4, '0');
+      } while (this.otpHash(id, code) === order.otpHash);
+      await manager.query(
+        'UPDATE retail_orders SET "otpHash"=$2,"otpEncrypted"=$3,"otpAttempts"=0,version=version+1 WHERE id=$1',
+        [id, this.otpHash(id, code), seal(this.otpKey(), Buffer.from(code), 'retail:' + id)],
+      );
+      await this.history.record(manager, {
+        entityType: 'retail_order',
+        entityId: id,
+        from: 'in_transit',
+        to: 'in_transit',
+        actorId: user.id,
+        reason: 'Khách mua cấp lại mã bàn giao sau khi khóa.',
+      });
+    });
+    return { ok: true };
+  }
   async deliver(user: AuthUser, id: string, dto: RetailDeliveryDto) {
     await this.tx(async (manager) => {
       const order = await this.order(manager, id, true);
       await this.authorize(manager, user, order, true);
       this.assertVersion(order, dto.version, 'in_transit');
-      if (order.otpAttempts >= 5) throw conflict('Đã vượt số lần thử mã giao hàng.', 'OTP_LOCKED');
+      if (order.otpAttempts >= 5)
+        throw conflict(
+          'Mã đã khóa. Nhờ khách mở lại đơn và cấp mã mới, sau đó tải lại trang.',
+          'OTP_LOCKED',
+        );
       if (!order.otpHash || !safeEqual(order.otpHash, this.otpHash(id, dto.otp))) {
         await manager.query(
           'UPDATE retail_orders SET "otpAttempts" = "otpAttempts" + 1 WHERE id = $1',
           [id],
         );
-        throw commitSideEffect(invalid({ otp: ['Mã giao hàng không đúng.'] }));
+        throw commitSideEffect(
+          invalid({
+            otp: ['Mã giao hàng không đúng. Sau 5 lần sai, nhờ khách mở lại đơn và cấp mã mới.'],
+          }),
+        );
       }
       const [{ count }] = await manager.query<[{ count: string }]>(
         `SELECT count(*) FROM media_files WHERE "ownerType" = $1 AND "ownerId" = $2 AND visibility = 'private'`,
@@ -645,21 +711,22 @@ export class RetailService {
     }
   }
 
-  async sample(user: AuthUser, id: string) {
+  async sample(user: AuthUser, id: string, lineId?: string) {
     const manager = this.database.manager;
     const order = await this.order(manager, id);
     if (order.buyerId !== user.id || order.status !== 'completed' || !order.isSampleOrder)
       throw notFound();
-    const [item] = await manager.query(
+    const matches = await manager.query(
       `SELECT f.slug AS "farmSlug",f.name AS "farmName",p.slug AS "productSlug",p.id AS "productId",
        p."categoryId",i."variantId",i."unitSnapshot" AS unit,i."titleSnapshot" AS title
        FROM retail_order_items i JOIN products p ON p.id = i."productId"
        JOIN artisan_profiles f ON f.id = p."artisanId" WHERE i."retailOrderId" = $1 AND i."isSample"
-       ORDER BY i.id LIMIT 1`,
-      [id],
+       AND ($2::uuid IS NULL OR i.id=$2) LIMIT 2`,
+      [id, lineId ?? null],
     );
-    if (!item) throw notFound();
-    return item;
+    if (!matches.length) throw notFound();
+    if (matches.length !== 1) throw conflict('Chọn hộp mẫu cần đặt sỉ.');
+    return matches[0];
   }
 
   async dashboard(user: AuthUser) {

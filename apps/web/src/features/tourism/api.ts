@@ -139,6 +139,7 @@ export interface TourBookingDetail extends TourBookingSummary {
   cancelReason: string | null;
   version: number;
   gatePassUrl: string;
+  gateCode: string | null;
   qrImage: string | null;
   reviewId: string | null;
   canCancel: boolean;

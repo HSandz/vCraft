@@ -6,12 +6,14 @@ import { productQuery } from './api';
 /** Ảnh thẻ hoa dẫn tới trang sản phẩm, có chuyển cảnh ảnh. */
 export function ProductPhotoLink({
   slug,
+  variantId,
   className,
   'aria-label': label,
   style,
   children,
 }: {
   slug: string;
+  variantId?: string;
   className?: string;
   'aria-label'?: string;
   style?: React.CSSProperties;
@@ -20,7 +22,7 @@ export function ProductPhotoLink({
   const client = useQueryClient();
   return (
     <CardPhotoLink
-      to={`/hoa/${slug}`}
+      to={`/hoa/${slug}` + (variantId ? '?quy-cach=' + variantId : '')}
       transition="product-hero"
       warm={() => void client.prefetchQuery(productQuery(slug))}
       className={className}

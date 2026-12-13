@@ -636,7 +636,10 @@ function BookingDetail({ code }: { code: string }) {
                       width={180}
                       height={180}
                     />
-                    <p className={styles.metaMuted}>Xuất trình mã tại cổng vườn.</p>
+                    <p className={styles.metaMuted}>
+                      Xuất trình mã trong giờ tham quan.{' '}
+                      <strong style={{ overflowWrap: 'anywhere' }}>{booking.gateCode}</strong>
+                    </p>
                   </div>
                 ) : undefined
               }

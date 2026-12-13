@@ -1,5 +1,5 @@
 import { publicProductPhotos } from './product-photos.js';
-import { getRetailOffers, retailVariant } from './retail-offer.js';
+import { getRetailOffers, retailVariant, sampleVariant } from './retail-offer.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -127,7 +127,7 @@ export class CatalogService {
       .andWhere('ap.publicReady = :ready', { ready: true });
   }
 
-  private async toListItems(rows: Product[]) {
+  private async toListItems(rows: Product[], sample = false) {
     if (rows.length === 0) return [];
     const productIds = rows.map((r) => r.id);
     const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
@@ -136,7 +136,7 @@ export class CatalogService {
       this.profiles.findBy({ id: In(artisanIds) }),
       this.categories.findBy({ id: In([...new Set(rows.map((r) => r.categoryId))]) }),
       this.farmMetrics.forArtisans(artisanIds),
-      getRetailOffers(this.products, productIds),
+      getRetailOffers(this.products, productIds, sample),
       this.batches.find({
         select: { productId: true },
         where: { productId: In(productIds), status: In(PUBLIC_BATCH_STATUSES) },
@@ -214,7 +214,11 @@ export class CatalogService {
     if (query.channel === 'wholesale') qb.andWhere('p.wholesaleEnabled = true');
     const retail = query.channel === 'retail' || query.channel === 'sample';
     if (retail) {
-      qb.innerJoin(ProductVariant, 'offer', `offer.id = (${retailVariant})`);
+      qb.innerJoin(
+        ProductVariant,
+        'offer',
+        `offer.id = (${query.channel === 'sample' ? sampleVariant : retailVariant})`,
+      );
       qb.andWhere(query.channel === 'sample' ? 'p.isSampleBox = true' : 'p.retailEnabled = true');
     }
 
@@ -296,7 +300,7 @@ export class CatalogService {
       total,
       page: query.page,
       pageSize: query.pageSize,
-      items: (await this.toListItems(rows)).map((item, index) => ({
+      items: (await this.toListItems(rows, query.channel === 'sample')).map((item, index) => ({
         ...item,
         seasonMonths: rows[index].seasonMonths ?? [],
       })),
@@ -313,6 +317,7 @@ export class CatalogService {
       wholesalePrice: v.wholesalePrice,
       retailPrice: v.retailPrice,
       stockQty: v.stockQty,
+      isSample: v.isSample,
       isActive: v.isActive,
       position: v.position,
     };
@@ -1160,6 +1165,7 @@ export class CatalogService {
           wholesalePrice: dto.wholesalePrice ?? null,
           retailPrice: dto.retailPrice ?? null,
           stockQty: dto.stockQty,
+          isSample: dto.isSample ?? false,
           isActive: dto.isActive ?? true,
           position: dto.position ?? count,
         }),
@@ -1191,6 +1197,7 @@ export class CatalogService {
       wholesalePrice: dto.wholesalePrice ?? null,
       retailPrice: dto.retailPrice ?? null,
       stockQty: dto.stockQty,
+      isSample: dto.isSample ?? variant.isSample,
       isActive: dto.isActive ?? variant.isActive,
       position: dto.position ?? variant.position,
     });

@@ -46,6 +46,25 @@ export interface CartRow {
   codEnabled: boolean;
 }
 
+export function cartRevision(rows: CartRow[]) {
+  return hashToken(
+    JSON.stringify([
+      shippingFeeVnd.toString(),
+      rows.map((r) => [
+        r.artisanId,
+        r.productId,
+        r.variantId,
+        r.batchId,
+        r.quantity,
+        r.unit,
+        r.productName,
+        r.label,
+        r.currentPrice,
+        r.isSampleBox,
+      ]),
+    ]),
+  );
+}
 @Injectable()
 export class CartService {
   constructor(
@@ -86,8 +105,7 @@ export class CartService {
            SELECT v.id FROM product_variants v JOIN products p ON p.id = v."productId"
             WHERE p."artisanId" = $3::uuid))
         ORDER BY "variantId"
-        ON CONFLICT ("cartId","variantId") DO UPDATE SET quantity = LEAST(1000000,cart_items.quantity + EXCLUDED.quantity),
-          "batchId" = CASE WHEN cart_items."batchId" IS NOT DISTINCT FROM EXCLUDED."batchId" THEN cart_items."batchId" END
+        ON CONFLICT ("cartId","variantId","batchId") DO UPDATE SET quantity = LEAST(1000000,cart_items.quantity + EXCLUDED.quantity)
       `,
         [member, guest, farmId],
       );
@@ -109,17 +127,17 @@ export class CartService {
       const id = await this.lock(manager, cartIdentity, item.quantity > 0);
       if (!id) return;
       if (item.quantity === 0) {
-        await manager.query('DELETE FROM cart_items WHERE "cartId" = $1 AND "variantId" = $2', [
-          id,
-          item.variantId,
-        ]);
+        await manager.query(
+          'DELETE FROM cart_items WHERE "cartId" = $1 AND "variantId" = $2 AND "batchId" IS NOT DISTINCT FROM $3::uuid',
+          [id, item.variantId, item.batchId ?? null],
+        );
       } else {
         const [variant] = await manager.query<
           { productId: string; unit: string; artisanId: string }[]
         >(
           `SELECT v."productId",v.unit,p."artisanId" FROM product_variants v JOIN products p ON p.id = v."productId"
            JOIN artisan_profiles f ON f.id = p."artisanId" JOIN accounts a ON a.id = f."accountId"
-           WHERE v.id = $1 AND v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR p."isSampleBox")
+           WHERE v.id = $1 AND v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR (p."isSampleBox" AND v."isSample"))
              AND COALESCE(v."retailPrice",p."retailPrice") > 0 AND a.status = 'active' AND f.status = 'active' AND f."publicReady"`,
           [item.variantId],
         );
@@ -136,8 +154,8 @@ export class CartService {
             throw invalid({ batchId: ['Chọn lô đã công bố và đúng đơn vị của sản phẩm.'] });
         }
         const [existing] = await manager.query<{ quantity: number; batchId: string | null }[]>(
-          'SELECT quantity,"batchId" FROM cart_items WHERE "cartId" = $1 AND "variantId" = $2',
-          [id, item.variantId],
+          'SELECT quantity,"batchId" FROM cart_items WHERE "cartId" = $1 AND "variantId" = $2 AND "batchId" IS NOT DISTINCT FROM $3::uuid',
+          [id, item.variantId, item.batchId ?? null],
         );
         if (!existing) {
           const [{ count }] = await manager.query(
@@ -147,18 +165,13 @@ export class CartService {
           if (count >= CART_LIMIT)
             throw conflict('Giỏ hàng đã đạt giới hạn số mặt hàng.', 'CART_LIMIT');
         }
-        if (item.add && existing && item.batchId && item.batchId !== existing.batchId)
-          throw conflict(
-            'Hãy bỏ mặt hàng đang có trước khi chọn lô hoa khác.',
-            'BATCH_SELECTION_CONFLICT',
-          );
         const quantity = item.quantity + (item.add ? (existing?.quantity ?? 0) : 0);
         if (quantity > 1_000_000) throw invalid({ quantity: ['Số lượng vượt giới hạn.'] });
         await manager.query(
           `
           INSERT INTO cart_items ("cartId","variantId",quantity,"batchId") VALUES ($1,$2,$3,$4)
-          ON CONFLICT ("cartId","variantId") DO UPDATE SET quantity = $3,"batchId" = $4`,
-          [id, item.variantId, quantity, item.batchId ?? existing?.batchId ?? null],
+          ON CONFLICT ("cartId","variantId","batchId") DO UPDATE SET quantity = $3,"batchId" = $4`,
+          [id, item.variantId, quantity, item.batchId ?? null],
         );
       }
       await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [
@@ -172,18 +185,18 @@ export class CartService {
   async rows(manager: EntityManager, cartId: string) {
     return manager.query<CartRow[]>(
       `
-      SELECT i."variantId",i."batchId",i.quantity,v.unit,v.label,v."stockQty",
+      SELECT i."variantId",i."batchId",b.code AS "batchCode",i.quantity,v.unit,v.label,v."stockQty",
         p.id AS "productId",p.name AS "productName",p.slug AS "productSlug",
-        f.id AS "artisanId",f.name AS "farmName",f.slug AS "farmSlug",f."codEnabled",p."isSampleBox",
+        f.id AS "artisanId",f.name AS "farmName",f.slug AS "farmSlug",f."codEnabled",(v."isSample" AND p."isSampleBox") AS "isSampleBox",
         COALESCE(v."retailPrice",p."retailPrice")::text AS "currentPrice",
         CASE WHEN b.id IS NOT NULL THEN GREATEST(0,COALESCE(b."harvestedQty",b."expectedQty",0) - b."reservedQty") END AS "batchAvailable",
-        (v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR p."isSampleBox") AND f."publicReady"
+        (v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR (p."isSampleBox" AND v."isSample")) AND f."publicReady"
          AND a.status = 'active' AND f.status = 'active' AND COALESCE(v."retailPrice",p."retailPrice",0) > 0
          AND (b.id IS NULL OR (b.status IN ('published','closed') AND COALESCE(b."expectedUnit",p.unit) = v.unit))) AS available
       FROM cart_items i JOIN product_variants v ON v.id = i."variantId" JOIN products p ON p.id = v."productId"
       JOIN artisan_profiles f ON f.id = p."artisanId" JOIN accounts a ON a.id = f."accountId"
       LEFT JOIN batches b ON b.id = i."batchId"
-      WHERE i."cartId" = $1 ORDER BY f.id,i."variantId"
+      WHERE i."cartId" = $1 ORDER BY f.id,i."variantId",i."batchId"
     `,
       [cartId],
     );
@@ -214,6 +227,7 @@ export class CartService {
       farmAvatar: farmAvatars.get(group.artisanId)?.[0] ?? null,
     }));
     return {
+      revision: cartRevision(rows),
       count: rows.reduce((quantity, row) => quantity + row.quantity, 0),
       totalVnd: groups
         .reduce((total, group) => total + BigInt(group.subtotalVnd) + shippingFeeVnd, 0n)

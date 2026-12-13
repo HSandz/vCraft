@@ -502,7 +502,7 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
           </label>
           <label className={styles.check}>
             <input type="checkbox" name="isSampleBox" defaultChecked={product?.isSampleBox} />
-            Đánh dấu là hộp mẫu (Sample Box)
+            Có hộp mẫu thử. Đánh dấu từng quy cách mẫu bên dưới.
           </label>
         </div>
         {write.fields.wholesaleEnabled && (
@@ -606,6 +606,7 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
       bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
       wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
       retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
+      isSample: values.has('isSample'),
       stockQty: Number(values.get('stockQty') || 0),
       isActive: values.has('isActive'),
       position: variants.length,
@@ -621,6 +622,7 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
         bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
         wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
         retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
+        isSample: values.has('isSample'),
         stockQty: Number(values.get('stockQty') || 0),
         isActive: values.has('isActive'),
         position: Number(values.get('position') || 0),
@@ -724,6 +726,10 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
                       defaultValue={variant.retailPrice}
                     />
                     <label className={styles.check}>
+                      <input type="checkbox" name="isSample" defaultChecked={variant.isSample} />{' '}
+                      Hộp mẫu thử
+                    </label>
+                    <label className={styles.check}>
                       <input type="checkbox" name="isActive" defaultChecked={variant.isActive} />
                       Đang mở bán
                     </label>
@@ -800,6 +806,9 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
               min={0}
               defaultValue={50}
             />
+            <label className={styles.check}>
+              <input type="checkbox" name="isSample" /> Hộp mẫu thử
+            </label>
             <label className={styles.check}>
               <input type="checkbox" name="isActive" defaultChecked />
               Mở bán ngay

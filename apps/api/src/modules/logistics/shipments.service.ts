@@ -18,7 +18,7 @@ import { RateLimiter, MINUTE } from '../auth/rate-limit.js';
 import { MediaService, type MediaView } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { writeManager } from '../operations/idempotency.js';
-import { recordBatchDelivery } from '../orders/batch-capacity.js';
+import { checkPackingLots, recordBatchDelivery } from '../orders/batch-capacity.js';
 import { Allocation, Order } from '../orders/order.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
@@ -234,6 +234,7 @@ export class ShipmentsService {
         current.status !== 'in_production'
       )
         throw conflict('Chỉ đóng gói phần hàng đang sản xuất sau khi đặt cọc.');
+      await checkPackingLots(manager, current);
       await this.allocationStatus(manager, current, 'packed', user.id);
       await this.locker.resyncOrder(manager, request);
       return { status: current.status };

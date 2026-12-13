@@ -1560,3 +1560,27 @@
     transform: translateX(3px);
   }
 }
+
+@media (max-width: 600px) {
+  .section {
+    padding-block: 28px;
+  }
+  .experienceGrid,
+  .batches,
+  .reviewGrid {
+    display: grid;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 86%;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    gap: 14px;
+    padding-bottom: 12px;
+  }
+  .experienceGrid > *,
+  .batches > *,
+  .reviewGrid > * {
+    scroll-snap-align: start;
+    min-width: 0;
+  }
+}

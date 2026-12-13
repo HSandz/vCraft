@@ -159,7 +159,11 @@ export function CatalogPage() {
                 update('trang', String(p));
               }}
             />
-            <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
+            <ProductQuickView
+              variantId={query.data.items.find((p) => p.slug === quickViewSlug)?.retailOffer?.id}
+              slug={quickViewSlug}
+              onClose={() => setQuickViewSlug(null)}
+            />
           </>
         )}
       </CatalogFilters>

@@ -327,6 +327,13 @@ export class TraceabilityService {
       const nextExpected = dto.expectedQty ?? null;
       const nextHarvested = dto.harvestedQty === undefined ? batch.harvestedQty : dto.harvestedQty;
       const nextCapacity = nextHarvested ?? nextExpected;
+      if (
+        batch.reservedQty > 0 &&
+        dto.expectedUnit &&
+        batch.expectedUnit &&
+        dto.expectedUnit !== batch.expectedUnit
+      )
+        throw conflict('Không đổi đơn vị khi lô đã có hàng giữ chỗ.', 'BATCH_UNIT_RESERVED');
       if (batch.reservedQty > 0 && (nextCapacity === null || nextCapacity < batch.reservedQty)) {
         throw conflict(
           `Không thể giảm sản lượng lô xuống dưới số lượng đang giữ chỗ (${batch.reservedQty.toLocaleString('vi-VN')}).`,

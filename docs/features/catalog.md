@@ -241,3 +241,7 @@ Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạ
 ## Tìm từ thanh điều hướng
 
 Bấm kính lúp để mở ô tìm ngay trong [thanh điều hướng](../../apps/web/src/components/chrome.tsx). Nhấn Enter để mở `/hoa?tim=…`, chuỗi rỗng mở danh mục. Escape trả tiêu điểm cho nút vừa mở. Tìm hoa và mã lô giữ hai giá trị riêng trong lúc thanh còn gắn trên trang. Ảnh đầu trang và lời dẫn xuất hiện lần lượt, ảnh thẻ sang trang chi tiết chỉ dùng chuyển cảnh khi bấm bằng con trỏ và không bật giảm chuyển động. Dùng Tab rồi Enter để đến tiêu đề chi tiết ngay.
+
+## Phân biệt mẫu thử và hàng thường
+
+Ở [quản lý sản phẩm](../../apps/web/src/features/catalog/manage.tsx), bật hộp mẫu trên sản phẩm và đánh dấu từng quy cách mẫu. Cùng một hoa có thể bán bó thường và hộp thử. [Truy vấn thẻ hoa](../../apps/api/src/modules/catalog/retail-offer.ts) dùng đúng giá và đơn vị của quy cách mẫu khi lọc hộp mẫu. Xem nhanh và mở chi tiết giữ lựa chọn mẫu. Giỏ và đơn ghi nhận mẫu khi cả hai cờ đều bật. Trên điện thoại, trang chủ có lối tắt tới lứa hoa và các dãy thẻ có thể vuốt ngang.

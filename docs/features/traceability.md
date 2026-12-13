@@ -186,3 +186,7 @@ Bấm **Tra cứu lô** ở [thanh điều hướng](../../apps/web/src/componen
 ## Nhà vườn tạm ngưng trên trang truy xuất (plans/003)
 
 Trang truy xuất công khai báo "nhà vườn đang tạm ngưng" khi **nhà vườn không ở `active` hoặc tài khoản chủ không `active`** ([traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts), `suspended = artisan.status !== 'active' || account.status !== 'active'`). Trước đây chỉ xét trạng thái tài khoản chủ, nên tạm ngưng nhà vườn (BQL) mà chủ vẫn hoạt động sẽ không hiện cảnh báo. Quyền theo nhà vườn của `/my/batches` nay là `@FarmAccess()` (chủ và nhân viên của nhà vườn `active`). `qrFor` nay chỉ dùng `ownBatch` (nhánh `admin` cũ không bao giờ chạy được vì endpoint `/my/batches/:id/qr.png` vốn chỉ dành cho nhà vườn). Kiểm thử: đang cập nhật.
+
+## Đơn vị của lô đã giữ chỗ
+
+Khi vườn sửa lô đang giữ hàng, [dịch vụ truy xuất](../../apps/api/src/modules/traceability/traceability.service.ts) khóa lô và từ chối đổi đơn vị đã khai báo bằng `409 BATCH_UNIT_RESERVED`. Ví dụ 100 cành đã giữ không thể chuyển thành 100 bó. Khi chốt và đóng gói, [dịch vụ đơn](../../apps/api/src/modules/orders/batch-capacity.ts) kiểm tra lại đơn vị và phân loại của từng lô so với dòng yêu cầu. Xem [ca đổi đơn vị trước khi nhận chào giá](../../tests/integration/commercial-phase3.test.mjs).

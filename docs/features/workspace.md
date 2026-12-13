@@ -147,3 +147,7 @@ Khách có thêm **Tổng quan mua hàng** và **Đơn mua lẻ**. Thành viên 
 - Trợ năng: bước chưa tới trong thanh tiến trình đạt tương phản; vùng bảng cuộn ngang ở trang thống kê focus được; trang giỏ và thanh toán có tiêu đề tab riêng.
 - Ở dạng thẻ (vùng chứa hẹp), ô tiêu đề của `DataTable` đủ cao để nút “…” không đè lên dòng dữ liệu đầu.
 - Thẻ “Lô hoa đang theo dõi” ở tổng quan nhà vườn: liên kết trên ảnh trùng đích với tên lô nên được ẩn khỏi bàn phím và trình đọc màn hình; trước đó lô chưa có ảnh tạo ra một liên kết không tên.
+
+## Tác vụ mua hàng trên điện thoại
+
+Trong [tổng quan khách mua](../../apps/web/src/features/workspace/buyer-dashboard.tsx), liên kết trong danh sách việc cần làm có vùng bấm cao tối thiểu 44 px trên màn hình nhỏ. Mở một việc để xem chi tiết hoặc dùng nút thao tác bên cạnh. Dữ liệu và quyền xử lý giữ nguyên.

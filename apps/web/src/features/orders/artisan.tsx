@@ -50,9 +50,13 @@ function AllocationActions({ part, order }: { part: Allocation; order: OrderDeta
       <Disclosure summary="Cập nhật tiến độ">
         <AllocationForm endpoint={endpoint} mode="progress" part={part} />
       </Disclosure>
-      <Disclosure summary="Liên kết lô hoa">
-        <LinkLots part={part} />
-      </Disclosure>
+      {part.contractSnapshot?.lines ? (
+        <p>Lô hoa được giữ theo từng dòng đã chốt với khách.</p>
+      ) : (
+        <Disclosure summary="Liên kết lô hoa">
+          <LinkLots part={part} />
+        </Disclosure>
+      )}
       {order.commercial ? (
         <Command endpoint={endpoint + '/pack'} label="Hoàn tất đóng gói" />
       ) : (

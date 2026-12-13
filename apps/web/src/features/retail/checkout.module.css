@@ -236,3 +236,25 @@
     padding-top: 18px;
   }
 }
+
+.liveTotal {
+  display: none;
+}
+@media (max-width: 899px) {
+  .liveTotal {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    position: sticky;
+    top: var(--header-h);
+    z-index: 3;
+    padding: 12px;
+    background: var(--night);
+    color: var(--paper);
+    border-radius: var(--radius-control);
+  }
+  .summary h2 {
+    scroll-margin-top: calc(var(--header-h) + 80px);
+  }
+}

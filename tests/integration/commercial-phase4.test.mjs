@@ -13,10 +13,17 @@ import {
   makeArtisan,
   makeBuyer,
   PASSWORD,
+  checkoutFields,
 } from './helpers.mjs';
 
-const write = (client, path, json, key = randomUUID()) =>
-  client.post(path, json, { headers: { 'Idempotency-Key': key } });
+const write = async (client, path, json, key = randomUUID()) =>
+  client.post(
+    path,
+    path === '/api/cart/checkout'
+      ? { ...(await checkoutFields(client, json.addressId)), ...json }
+      : json,
+    { headers: { 'Idempotency-Key': key } },
+  );
 
 describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () => {
   let ctx;
@@ -240,11 +247,36 @@ describe('Phase 4 & Phase 3 fixes — Toàn trình thương mại vBloom', () =>
     expect(Array.isArray(listedTour.slots)).toBe(true);
     expect(listedTour.slots.length).toBeGreaterThanOrEqual(1);
 
+    expect(detail.body.visitDate).toBe(visitDate);
+    await ctx.database.query('UPDATE tour_experiences SET "freeCancelHours"=96 WHERE id=$1', [
+      expId,
+    ]);
+    const unchanged = (await buyer.client.get('/api/tour-bookings/' + booking.code)).body;
+    expect(unchanged.freeCancelHours).toBe(24);
+    expect(unchanged.canCancel).toBe(true);
+    await ctx.database.query('UPDATE tour_experiences SET "freeCancelHours"=24 WHERE id=$1', [
+      expId,
+    ]);
+    const proof = detail.body.gateCode.split('.')[1];
+    const gate = '/api/tour-bookings/' + booking.code + '/check-in';
+    expect((await farm.client.get('/api/tour-bookings/' + booking.code)).body.gateCode).toBeNull();
+    expect((await write(farm.client, gate, { proof })).body.code).toBe('OUTSIDE_VISIT_WINDOW');
+    ctx.clock.set(new Date(visitDate + 'T10:00:00+07:00'));
+    await farm.client.login(farm.email, PASSWORD);
+    expect((await write(farm.client, gate, { proof })).body.code).toBe('OUTSIDE_VISIT_WINDOW');
+    ctx.clock.set(new Date(visitDate + 'T08:00:00+07:00'));
+    await farm.client.login(farm.email, PASSWORD);
+    const wrong = await write(farm.client, gate, { proof: '0000000000000000' });
+    expect(wrong.status, JSON.stringify(wrong.body)).toBe(403);
     // Check-in tại cổng + chặn check-in lần 2
-    const checkIn1 = await write(farm.client, `/api/tour-bookings/${booking.code}/check-in`, {});
+    const checkIn1 = await write(farm.client, `/api/tour-bookings/${booking.code}/check-in`, {
+      proof,
+    });
     expect(checkIn1.status).toBe(200);
     expect(checkIn1.body.status).toBe('checked_in');
-    const checkIn2 = await write(farm.client, `/api/tour-bookings/${booking.code}/check-in`, {});
+    const checkIn2 = await write(farm.client, `/api/tour-bookings/${booking.code}/check-in`, {
+      proof,
+    });
     expect(checkIn2.status).toBe(409);
     expect(checkIn2.body.code).toBe('ALREADY_CHECKED_IN');
 

@@ -33,6 +33,8 @@ export class CartItemDto {
 }
 
 export class CheckoutDto {
+  @IsString() @Length(1, 128) revision!: string;
+  @IsString() @Length(1, 2000) addressSnapshot!: string;
   @IsUUID()
   addressId!: string;
 

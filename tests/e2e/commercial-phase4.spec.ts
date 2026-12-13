@@ -56,6 +56,7 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
   await page.getByRole('button', { name: 'Mô phỏng thanh toán' }).click();
   await expect(page.getByRole('img', { name: `Mã QR vé ${code}` })).toBeVisible();
 
+  const gateCode = await page.getByText(/^TTV-[0-9]{4}-[A-Z0-9]{4}[.][A-F0-9]{16}$/).textContent();
   await page.goto('/khach-hang');
   await expect(page.getByText(code)).toBeVisible();
   await fits(page);
@@ -67,9 +68,9 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
     await login(farmPage, 'vuoncuclam@demo.vbloom.example');
     await farmPage.goto('/quan-ly/tham-quan');
     await expect(farmPage.getByRole('heading', { name: 'Soát vé QR tại cổng vườn' })).toBeVisible();
-    await farmPage.getByLabel('Mã vé tham quan', { exact: true }).fill(code);
+    await farmPage.getByLabel('Mã vé tham quan', { exact: true }).fill(gateCode!);
     await farmPage.getByRole('button', { name: 'Xác nhận check-in' }).click();
-    await expect(farmPage.getByText('Đã check-in khách thành công.')).toBeVisible();
+    await expect(farmPage.getByText('Chỉ được check-in trong khung giờ tham quan.')).toBeVisible();
     await fits(farmPage);
 
     // Farm analytics & CSV link

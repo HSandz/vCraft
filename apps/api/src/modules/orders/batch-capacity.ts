@@ -27,12 +27,75 @@ export async function lockBatchesOrdered(
   return new Map(rows.map((b) => [b.id, b]));
 }
 
+function assertContractLots(allocation: Allocation, items: BatchLinkRequest[]) {
+  const lines = allocation.contractSnapshot?.lines;
+  if (!lines) return;
+  const required = new Map<string, number>();
+  for (const line of lines)
+    if (line.batchId) required.set(line.batchId, (required.get(line.batchId) ?? 0) + line.quantity);
+  if (
+    items.length !== required.size ||
+    items.some((i) => required.get(i.batchId) !== i.allocatedQty)
+  )
+    throw conflict(
+      'Lô và số lượng phải khớp từng dòng đã được khách chấp nhận.',
+      'CONTRACT_BATCH_MISMATCH',
+    );
+}
+async function checkLotUnits(
+  manager: EntityManager,
+  allocation: Allocation,
+  locked: Map<string, Batch>,
+) {
+  const lines = allocation.contractSnapshot?.lines?.filter((line) => line.batchId);
+  if (!lines?.length) return;
+  const rows = await manager.query<{ id: string; unit: string; categoryId: string }[]>(
+    `
+ SELECT b.id,COALESCE(b."expectedUnit",p.unit) AS unit,p."categoryId" FROM batches b
+ JOIN products p ON p.id=b."productId" WHERE b.id=ANY($1::uuid[]) ORDER BY p.id FOR SHARE OF p`,
+    [[...locked.keys()]],
+  );
+  const requested = await manager.query<{ id: string; categoryId: string }[]>(
+    'SELECT id,"categoryId" FROM rfq_line_items WHERE id=ANY($1::uuid[])',
+    [lines.map((l) => l.rfqLineItemId)],
+  );
+  for (const line of lines) {
+    const row = rows.find((r) => r.id === line.batchId);
+    if (
+      !row ||
+      row.unit !== line.unit ||
+      row.categoryId !== requested.find((r) => r.id === line.rfqLineItemId)?.categoryId
+    )
+      throw conflict('Lô đã đổi đơn vị hoặc loại hoa so với chào giá.', 'CONTRACT_BATCH_MISMATCH');
+  }
+}
+export async function checkPackingLots(manager: EntityManager, allocation: Allocation) {
+  if (!allocation.contractSnapshot?.lines) return;
+  const links = await manager.findBy(AllocationBatch, { allocationId: allocation.id });
+  assertContractLots(allocation, links);
+  const locked = await lockBatchesOrdered(
+    manager,
+    links.map((l) => l.batchId),
+  );
+  await checkLotUnits(manager, allocation, locked);
+  for (const link of links) {
+    const b = locked.get(link.batchId);
+    if (
+      !b ||
+      b.artisanId !== allocation.artisanId ||
+      !['published', 'closed'].includes(b.status) ||
+      b.reservedQty - b.deliveredQty < link.allocatedQty
+    )
+      throw conflict('Lô đã chọn không còn đủ hàng hoặc đã thu hồi.', 'CONTRACT_BATCH_MISMATCH');
+  }
+}
 export async function applyBatchLinks(
   manager: EntityManager,
   allocation: Allocation,
   artisanId: string,
   items: BatchLinkRequest[],
 ): Promise<void> {
+  assertContractLots(allocation, items);
   const totalRequested = items.reduce((sum, item) => sum + item.allocatedQty, 0);
   if (totalRequested > allocation.quantity) {
     throw invalid({
@@ -48,6 +111,7 @@ export async function applyBatchLinks(
   const newMap = new Map(items.map((item) => [item.batchId, item.allocatedQty]));
   const unionIds = [...new Set([...oldMap.keys(), ...newMap.keys()])];
   const locked = await lockBatchesOrdered(manager, unionIds);
+  await checkLotUnits(manager, allocation, locked);
 
   for (const item of items) {
     const batch = locked.get(item.batchId);
@@ -166,6 +230,7 @@ export async function recordBatchDelivery(
 ): Promise<void> {
   const linkRepo = manager.getRepository(AllocationBatch);
   const links = await linkRepo.find({ where: { allocationId }, order: { batchId: 'ASC' } });
+  if (allocation) assertContractLots(allocation, links);
   const soldByProduct = new Map<string, number>();
 
   const locked = await lockBatchesOrdered(

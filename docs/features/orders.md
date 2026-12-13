@@ -230,3 +230,7 @@ Luồng điều phối lại theo số lượng của một mặt hàng vẫn á
 ## Dữ liệu chỉ đọc cho tổng quan nhà vườn (Việc 3)
 
 - `artisanWork` trong [orders.service.ts](../../apps/api/src/modules/orders/orders.service.ts) trả thêm các trường chỉ đọc `farm`, `todayToursCount` và `activeBatches` cho `/api/my/work`, cho phép tổng quan `/quan-ly` hiển thị thẻ vườn, số lượt tham quan trong ngày và các lô đang theo dõi trong cùng một yêu cầu tải trang. Trường `visitSettings` kiểm tra điều kiện `isOwner` trước khi trả về để nhân viên vườn (`artisan_staff`) không đọc hoặc thay đổi cấu hình đón khách của chủ hộ (kiểm tra tích hợp tại [artisan-work.test.mjs](../../tests/integration/artisan-work.test.mjs)).
+
+## Giữ lô theo hợp đồng
+
+Khi chốt từng dòng, [dịch vụ chia đơn](../../apps/api/src/modules/orders/self-split.service.ts) cộng số lượng theo lô và giữ trong giao dịch tạo đơn. [Quy tắc lô](../../apps/api/src/modules/orders/batch-capacity.ts) đối chiếu các liên kết với dòng đã chốt khi sửa, đóng gói và giao. Ví dụ hai dòng cùng lô 30 và 70 cành phải giữ đủ 100 cành đúng lô. Đổi lô hoặc giảm còn 99 trả `409 CONTRACT_BATCH_MISMATCH` và không giải phóng phần cũ. [Nhà vườn](../../apps/web/src/features/orders/artisan.tsx) chỉ sửa liên kết tự do trên phần việc không có bảng dòng hợp đồng. Không hỗ trợ tự thay lô đã cam kết. Xem [SC-05](../../tests/integration/commercial-phase3.test.mjs).

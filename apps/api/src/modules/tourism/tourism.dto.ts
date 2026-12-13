@@ -159,6 +159,7 @@ export class CancelTourDto {
 }
 
 export class CheckInTourDto {
+  @Matches(/^[A-F0-9]{16}$/) proof!: string;
   @IsOptional()
   @Type(() => Number)
   @IsInt()
