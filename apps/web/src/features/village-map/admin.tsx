@@ -103,9 +103,7 @@ function LandmarkAdmin() {
                         </Notice>
                       )}
                       {landmark.demo && (
-                        <p className={styles.meta}>
-                          Dữ liệu minh họa: vị trí và giờ cần kiểm chứng với thực tế.
-                        </p>
+                        <p className={styles.meta}>Chưa xác nhận vị trí và giờ hoạt động.</p>
                       )}
                       {editing === landmark.id ? (
                         <LandmarkForm
@@ -300,8 +298,7 @@ function LandmarkForm({
         </label>
         {landmark?.demo && (
           <label className={styles.check}>
-            <input type="checkbox" name="verified" /> Đã kiểm chứng với thực tế (bỏ nhãn dữ liệu
-            minh họa)
+            <input type="checkbox" name="verified" /> Đã xác nhận vị trí và giờ hoạt động
           </label>
         )}
         <Feedback error={write.error} />

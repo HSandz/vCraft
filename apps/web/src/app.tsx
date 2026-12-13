@@ -1,6 +1,6 @@
 import { useCart } from './features/retail/api';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Navigate,
   Outlet,
@@ -38,12 +38,6 @@ function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const navigation = useNavigation();
-  const meta = useQuery({
-    queryKey: ['meta'],
-    queryFn: () => apiFetch<{ demo: boolean }>('/api/health/meta'),
-    staleTime: Infinity,
-    retry: false,
-  });
   const logout = useMutation({
     mutationFn: () => apiFetch('/api/auth/logout', { method: 'POST' }),
     onSuccess: async () => {
@@ -146,9 +140,7 @@ function Layout() {
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />
       </main>
-      {!isMapRoute && !isAuthRoute && (
-        <SiteFooter demo={meta.data?.demo} variant={isWorkspaceRoute ? 'slim' : 'full'} />
-      )}
+      {!isMapRoute && !isAuthRoute && <SiteFooter variant={isWorkspaceRoute ? 'slim' : 'full'} />}
       <ConfirmDialog
         open={logoutOpen}
         title="Đăng xuất khỏi vBloom?"

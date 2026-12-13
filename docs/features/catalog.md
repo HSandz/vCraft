@@ -30,7 +30,7 @@ Khách bắt đầu ở `/`: đọc câu chuyện ruộng cúc thắp đèn, xem
 
 Lưới dùng `cover.thumb`, `loading=lazy` và khung ảnh cố định để ảnh chất lượng không đều không phá bố cục. Chi tiết mới tải `large` của ảnh đang chọn; ảnh còn lại dùng thumb. Tab tem lưu `lo` vào URL và gọi `/api/trace/:code`. Mỗi truy vấn dùng mã lô riêng để bản xem trước không trộn dữ liệu giữa các lứa. Nút “Yêu cầu báo giá” giữ sẵn định danh sản phẩm/nhà vườn trong query nhưng form mua sỉ sẽ làm sau khi nhận diện được duyệt.
 
-Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 175 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host. Dấu “Dữ liệu demo” ở footer lấy từ `/api/health/meta`.
+Mọi truy vấn có tải/rỗng/lỗi kèm thử lại và nội dung thành công; 404 giữ khung chung. Nguồn ảnh được ghi tại `/nguon-anh`: 175 ảnh AI Sunburst có danh sách/kích thước/CC0 và 29 tác giả/giấy phép Wikimedia từ bản [credits gốc](../../apps/api/seed-assets/credits.json). Trang này mô tả việc resize/WebP; ảnh không được giới thiệu là ảnh đã xác minh chụp tại Tây Tựu. Font WOFF2 cùng giấy phép được tự host.
 
 E2E KB-01 và kiểm tra danh mục xác nhận lọc, trang, nút lùi, tải/rỗng/lỗi, đường dẫn trực tiếp và không tải ảnh large trong danh sách. Nhà vườn tạo/sửa/ẩn/hiện/xóa sản phẩm và sắp xếp ảnh tại `/quan-ly/san-pham`; BQL thêm/sửa/ẩn phân loại tại `/quan-tri/loai-hoa`. Màn hình dùng trình quản lý ảnh chung và chỉ hiện trạng thái thành công sau khi API trả lời.
 
@@ -234,7 +234,7 @@ Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạ
 - **Trang chủ:** “Một ngày ở Tây Tựu” có đủ 6 chặng với ảnh ngang/dọc riêng; ảnh khoảnh khắc không trùng `/lang-hoa` và mỗi công đoạn nhật ký chỉ lấy một ảnh ([moments.ts](../../apps/web/src/features/village/moments.ts), [moments.test.ts](../../apps/web/src/features/village/moments.test.ts)). Hero đúng mùa được preload.
 - **Danh mục:** dải đầu trang dùng ảnh hero theo mùa.
 - **Khoảnh khắc ở `/lang-hoa`:** dải ảnh giữ khung 4:3; trước đó ảnh bị kéo cao theo thuộc tính `height` nên phóng nhòe.
-- **Chân trang:** mọi biến thể ghi “Dữ liệu demo” (khi API báo demo) và một liên kết “Nguồn ảnh & giấy phép” dẫn tới `/nguon-anh`.
+- **Chân trang:** cả hai biến thể dùng liên kết “Nguồn ảnh & giấy phép” dẫn tới `/nguon-anh`.
 - **Tiền:** [format.ts](../../apps/web/src/lib/format.ts) giữ số và ký hiệu ₫ không bị tách dòng.
 - Kiểm tra: `typecheck`, unit test và kịch bản demo ở 1.440/390 px; kết quả tại [development](../development.md#ket-qua-viec-4).
 

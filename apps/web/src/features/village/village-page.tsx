@@ -176,7 +176,7 @@ export function VillagePage() {
         )}
         <div className={styles.momentStrip}>
           <h3>Thêm vài khung hình nhịp làng</h3>
-          <Carousel label="Khung hình minh họa nhịp làng" layout="peek">
+          <Carousel label="Nhịp sống làng hoa" layout="peek">
             {VILLAGE_MOMENTS.map((moment) => (
               <figure key={moment.id} className={styles.momentFrame}>
                 <BrandImage

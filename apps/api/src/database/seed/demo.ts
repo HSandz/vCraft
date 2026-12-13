@@ -140,13 +140,13 @@ export async function seedDemo(
     'khachmua1@demo.vbloom.example',
     'Nguyễn Minh Anh',
     '0900000201',
-    'Trường Đại học Hoa Mẫu (demo)',
+    'Trường Đại học Hoa Mẫu',
   );
   const buyer2 = await makeBuyer(
     'khachmua2@demo.vbloom.example',
     'Trần Quốc Bình',
     '0900000202',
-    'Công ty Sự kiện Hoa Sen (demo)',
+    'Công ty Sự kiện Hoa Sen',
   );
   log('Đã tạo 2 khách mua');
 
@@ -175,7 +175,7 @@ export async function seedDemo(
           name: seed.name,
           address: seed.address,
           mainCategoryId: category(seed.main).id,
-          note: 'Hồ sơ minh họa cho bản demo.',
+          note: 'Đăng ký nhà vườn Tây Tựu.',
           story: seed.story,
           foundedYear: seed.foundedYear,
           generations: seed.generations,
@@ -220,7 +220,7 @@ export async function seedDemo(
       );
       await attach(manager, 'artisan-evidence', profile.id, [GARDEN_PHOTOS[0]!], {
         visibility: 'private',
-        alt: 'Minh chứng đăng ký (demo)',
+        alt: 'Minh chứng đăng ký',
       });
       for (const cert of seed.certificates) {
         await manager.getRepository(Certificate).save({
@@ -268,7 +268,7 @@ export async function seedDemo(
           name,
           address: 'Xóm Hạ, phường Tây Tựu, Hà Nội',
           mainCategoryId: category(1).id,
-          note: 'Hồ sơ minh họa cho bản demo.',
+          note: 'Đăng ký nhà vườn Tây Tựu.',
           reviewReason: status === 'rejected' ? reason : null,
           story:
             status === 'active'
@@ -285,7 +285,7 @@ export async function seedDemo(
         [GARDEN_PHOTOS[1]!, GARDEN_PHOTOS[2]!],
         {
           visibility: 'private',
-          alt: 'Minh chứng đăng ký (demo)',
+          alt: 'Minh chứng đăng ký',
         },
       );
       return { account, profile };

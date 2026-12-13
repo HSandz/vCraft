@@ -13,14 +13,12 @@ import { getCategories } from '../catalog/api';
 import { useFilters } from '../catalog/components';
 import {
   activityNames,
-  directionsUrl,
   getLandmarks,
   getPins,
   googleMapsDirectionsUrl,
   type Landmark,
   type Pin,
 } from './api';
-import { IllustratedMap } from './illustrated-map';
 import { LandmarkList } from './landmarks';
 import styles from './map.module.css';
 
@@ -39,7 +37,7 @@ const views = [
 export function MapPage() {
   const [view, setView] = useState('map');
   const [panelOpen, setPanelOpen] = useState(true);
-  const [illustrated, setIllustrated] = useState(false);
+  const [preview, setPreview] = useState<Pin | Landmark | null>(null);
   const [filters, setFilters] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const filterPanel = useRef<HTMLDivElement>(null);
@@ -100,11 +98,17 @@ export function MapPage() {
   );
 
   const landmark = landmarks.find((point) => point.id === selectedLandmarkId);
-  const detail = !!selectedPin || (illustrated && !!landmark);
+  const detail = !!selectedPin;
   const filterCount = Number(!!category) + Number(workshopOnly);
   const openCount = items.filter((item) => item.visit.state === 'open').length;
 
+  function previewLocation(point: Pin | Landmark | null) {
+    if (point && !window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    setPreview(point);
+    setHover(point && 'slug' in point ? point.slug : null);
+  }
   function change(key: string, value: string) {
+    setPreview(null);
     const next = new URLSearchParams(params);
     for (const param of ['vuon', 'diem', 'trang']) next.delete(param);
     if (key !== 'diem' && key !== 'vuon' && scroll.current) scroll.current.scrollTop = 0;
@@ -285,15 +289,6 @@ export function MapPage() {
                 checked={showLandmarks}
                 onChange={(e) => change('diem-chung', e.target.checked ? '' : '0')}
               />
-              <button
-                type="button"
-                className={styles.control}
-                aria-pressed={illustrated}
-                onClick={() => setIllustrated(!illustrated)}
-              >
-                <Icon name="layers" />
-                {illustrated ? 'Bản đồ thực địa' : 'Bản đồ minh họa'}
-              </button>
             </div>
             {showLandmarks && landmarkQuery.isError && (
               <div role="alert" className={styles.tileError}>
@@ -303,50 +298,32 @@ export function MapPage() {
                 </Button>
               </div>
             )}
-            {illustrated ? (
-              <IllustratedMap
-                pins={items}
-                landmarks={landmarks}
-                selectedPin={selectedSlug}
-                selectedLandmark={selectedLandmarkId}
-                onSelectPin={(slug) => choose('vuon', slug)}
-                onSelectLandmark={(id) => choose('diem', id)}
-                hover={hover}
-                onHover={setHover}
-              />
-            ) : (
-              <MapCanvas
-                data={query.data}
-                filtered={!!(search || category || workshopOnly || openOnly)}
-                items={items}
-                landmarks={landmarks}
-                selectedLandmark={landmark?.id ?? null}
-                selected={selectedPin?.slug ?? null}
-                onSelect={(slug) => choose('vuon', slug)}
-                onSelectLandmark={(id) => choose('diem', id)}
-                onShowList={showList}
-                onClose={close}
-                hover={hover}
-                onHover={setHover}
-              />
-            )}
+            <MapCanvas
+              data={query.data}
+              previewPoint={preview}
+              filtered={!!(search || category || workshopOnly || openOnly)}
+              items={items}
+              landmarks={landmarks}
+              selectedLandmark={landmark?.id ?? null}
+              selected={selectedPin?.slug ?? null}
+              onSelect={(slug) => choose('vuon', slug)}
+              onSelectLandmark={(id) => choose('diem', id)}
+              onShowList={showList}
+              onClose={close}
+              hover={hover}
+              onHover={setHover}
+            />
             <details className={styles.legend}>
               <summary>
                 <Icon name="info" />
                 Chú giải
               </summary>
-              <div data-illustrated={illustrated}>
-                {(Object.keys(legend) as (keyof typeof legend)[]).map((state) =>
-                  illustrated ? (
-                    <span key={state} className={styles.sample} data-state={state}>
-                      {legend[state]}
-                    </span>
-                  ) : (
-                    <StatusDot key={state} state={state}>
-                      {legend[state]}
-                    </StatusDot>
-                  ),
-                )}
+              <div>
+                {(Object.keys(legend) as (keyof typeof legend)[]).map((state) => (
+                  <StatusDot key={state} state={state}>
+                    {legend[state]}
+                  </StatusDot>
+                ))}
               </div>
             </details>
           </section>
@@ -388,32 +365,6 @@ export function MapPage() {
             </div>
             {selectedPin ? (
               <FarmDetailSheet key={selectedPin.slug} pin={selectedPin} onClose={close} />
-            ) : illustrated && landmark ? (
-              <aside className={styles.detailSheet}>
-                <div className={styles.detailHeader}>
-                  <h2>{landmark.name}</h2>
-                  <button
-                    className={styles.detailCloseBtn}
-                    aria-label="Đóng chi tiết"
-                    onClick={close}
-                  >
-                    <Icon name="close" />
-                  </button>
-                </div>
-                <a
-                  className={styles.detailPrimaryLink}
-                  href={directionsUrl(landmark.lat, landmark.lng)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Chỉ đường
-                </a>
-                {landmark.hours}
-                <p>{landmark.description}</p>
-                {landmark.demo && (
-                  <small>Dữ liệu minh họa, vị trí và giờ cần kiểm chứng với thực tế.</small>
-                )}
-              </aside>
             ) : null}
             <div ref={scroll} className={styles.results} hidden={!!detail}>
               {!items.length && (
@@ -433,6 +384,7 @@ export function MapPage() {
                     <Button
                       tone="quiet"
                       onClick={() => {
+                        setPreview(null);
                         const next = new URLSearchParams(params);
                         next.delete('phan-loai');
                         next.delete('workshop');
@@ -445,21 +397,20 @@ export function MapPage() {
                 </div>
               )}
               <section ref={listRef} className={styles.list} aria-label="Danh sách nhà vườn">
-                {items.map((pin, index) => (
+                {items.map((pin) => (
                   <article key={pin.slug}>
                     <button
                       type="button"
                       className={styles.row}
                       data-active={hover === pin.slug}
-                      onMouseEnter={() => setHover(pin.slug)}
-                      onMouseLeave={() => setHover(null)}
+                      onMouseEnter={() => previewLocation(pin)}
+                      onMouseLeave={() => previewLocation(null)}
                       onFocus={() => setHover(pin.slug)}
                       onBlur={() => setHover(null)}
                       onClick={() => choose('vuon', pin.slug)}
                     >
                       <span className={styles.avatar}>
                         <Photo media={pin.cover ?? pin.avatar} alt="" ratio="1/1" />
-                        {illustrated && <b>{index + 1}</b>}
                       </span>
                       <span className={styles.rowBody}>
                         <span className={styles.rowName}>{pin.name}</span>
@@ -479,6 +430,7 @@ export function MapPage() {
                 <LandmarkSection
                   landmarks={landmarks}
                   selected={selectedLandmarkId}
+                  onPreview={previewLocation}
                   onSelect={(point) => choose('diem', point.id)}
                 />
               )}
@@ -576,7 +528,7 @@ function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
         </div>
         {pin.phone && !callablePhone && (
           <div>
-            <dt>Liên hệ (demo)</dt>
+            <dt>Liên hệ</dt>
             <dd>{pin.phone}</dd>
           </div>
         )}
@@ -622,13 +574,20 @@ function LandmarkSection({
   landmarks,
   selected,
   onSelect,
+  onPreview,
 }: {
   landmarks: Landmark[];
   selected: string | null;
   onSelect: (landmark: Landmark) => void;
+  onPreview: (point: Landmark | null) => void;
 }) {
   return landmarks.length ? (
-    <LandmarkList landmarks={landmarks} selected={selected} onSelect={onSelect} />
+    <LandmarkList
+      onPreview={onPreview}
+      landmarks={landmarks}
+      selected={selected}
+      onSelect={onSelect}
+    />
   ) : (
     <p className={styles.landmarksEmpty}>Chưa có điểm chung nào của làng được hiển thị.</p>
   );

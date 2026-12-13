@@ -296,7 +296,7 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   const detail = await (await request.get(`/api/news/${news.items[0].slug}`)).json();
   await page.goto('/tin-tuc');
   await expect(page.locator('main')).not.toContainText(/minh họa|demo|ví dụ/i);
-  await expect(page.getByText('Dữ liệu demo', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('contentinfo')).not.toContainText(/demo/i);
   // TK-26: tin ghim đầu hiện trong dải "Cần biết tuần này" bằng tiêu đề; thân bài dựng thành
   // đoạn, tiêu đề phụ và danh sách nên đối chiếu từng dòng chữ sau khi bỏ ký hiệu khối.
   await expect(page.getByRole('link', { name: detail.title, exact: true }).first()).toBeVisible();
@@ -309,7 +309,7 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
   expect(lines.length).toBeGreaterThan(2);
   for (const line of lines) await expect(page.locator('main')).toContainText(line);
   await expect(page.locator('main')).not.toContainText(/minh họa|demo|ví dụ/i);
-  await expect(page.getByText('Dữ liệu demo', { exact: true })).toHaveCount(1);
+  await expect(page.getByRole('contentinfo')).not.toContainText(/demo/i);
   expect(await page.locator('main script').count()).toBe(0);
   await page.goto('/nguon-anh');
   await expect(page.locator('main ol li')).toHaveCount(29);
@@ -327,6 +327,7 @@ test('404 chung, tin an toàn, nguồn ảnh và bản đồ lỗi nền vẫn d
       count,
     );
   }
+  await expect(page.locator('body')).not.toContainText(/demo|minh họa/i);
   await page.route('https://tile.openstreetmap.org/**', (route) => route.abort());
   await page.goto('/ban-do');
   await expect(page.getByRole('alert')).toContainText('Chưa tải được nền bản đồ');

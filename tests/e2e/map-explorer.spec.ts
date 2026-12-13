@@ -50,41 +50,40 @@ test('Bản đồ vườn: chọn từ danh sách, xem trọn thẻ, đóng và 
   await expect(marker).toBeVisible();
 });
 
-test('Bản đồ vườn: các ghim minh họa tách biệt và chọn được', async ({ page, request }) => {
-  const { items } = await (await request.get('/api/map/artisans')).json();
+test('Rê chuột trên danh sách đưa ghim về giữa, giữ danh sách và URL', async ({ page }) => {
   await page.goto('/ban-do');
-  await page.getByRole('button', { name: 'Bản đồ minh họa' }).click();
-  const buttons = page
-    .getByRole('region', { name: 'Bản đồ minh họa làng hoa Tây Tựu' })
-    .getByRole('button');
-  await expect(buttons.first()).toBeVisible();
-  expect(await buttons.count()).toBeGreaterThanOrEqual(items.length);
-  await expect
-    .poll(() =>
-      buttons.evaluateAll((nodes) =>
-        nodes.every((node) => {
-          const r = node.getBoundingClientRect();
-          return (
-            node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) &&
-            nodes.every((other) => {
-              const s = other.getBoundingClientRect();
-              return (
-                node === other ||
-                r.right <= s.left ||
-                r.left >= s.right ||
-                r.top >= s.bottom ||
-                r.bottom <= s.top
-              );
-            })
-          );
-        }),
-      ),
-    )
-    .toBe(true);
-  await buttons.first().click();
-  await expect(page.getByRole('heading', { name: items[0].name })).toBeInViewport();
-  await page.getByRole('button', { name: 'Bản đồ thực địa' }).click();
-  await expect(page.locator('.leaflet-popup')).toContainText(items[0].name);
+  await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Bản đồ minh họa' })).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const map = page.locator('.leaflet-container');
+  const rows = page.getByRole('button', { name: /Xem ghim$/ });
+  const marker = page.locator('.leaflet-marker-icon[title]').first();
+  const centerDistance = async (target = marker) => {
+    const frame = (await map.boundingBox())!;
+    const box = (await target.boundingBox())!;
+    // Ghim vườn neo ở đầu nhọn bên dưới, điểm chung neo giữa biểu tượng vuông.
+    const anchorY = target === marker ? box.height : box.height / 2;
+    return Math.hypot(
+      box.x + box.width / 2 - frame.x - frame.width / 2,
+      box.y + anchorY - frame.y - frame.height / 2,
+    );
+  };
+  await rows.nth(1).hover();
+  await rows.first().hover();
+  await expect.poll(() => centerDistance()).toBeLessThan(2);
+  const place = page
+    .getByRole('region', { name: /Điểm chung của làng/ })
+    .locator('article')
+    .first();
+  await place.hover();
+  await expect.poll(() => centerDistance(page.locator('.landmark-marker').first())).toBeLessThan(2);
+  await rows.first().hover();
+  await expect.poll(() => centerDistance()).toBeLessThan(2);
+  await expect(rows.first()).toBeVisible();
+  await expect(page).toHaveURL(/\/ban-do$/);
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await rows.first().click();
+  await expect(page.locator('.leaflet-popup a')).toBeFocused();
 });
 
 test('Bản đồ vườn: giá và lịch trải nghiệm theo dữ liệu công khai', async ({ page, request }) => {
@@ -163,11 +162,6 @@ test('Bản đồ vườn: chỉ cuộn nội dung bên trong, trang khác vẫn
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.locator('.leaflet-container')).toBeInViewport();
-  await checkViewport();
-  await page.getByRole('button', { name: 'Bản đồ minh họa' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Bản đồ minh họa làng hoa Tây Tựu' }),
-  ).toBeVisible();
   await checkViewport();
   await page.getByRole('banner').getByRole('link').first().click();
   await expect(page.getByRole('contentinfo')).toBeVisible();

@@ -62,3 +62,31 @@ test('tile bản đồ nền gửi origin và phục hồi sau lỗi một phầ
   expect(new Set(referers)).toEqual(new Set([`${new URL(baseURL!).origin}/`]));
   expect(cspErrors).toEqual([]);
 });
+
+test('Cuộn trên bản đồ phóng quanh con trỏ và cuộn ngược thu nhỏ lại', async ({ page }) => {
+  await page.route('https://tile.openstreetmap.org/**', (route) =>
+    route.fulfill({ contentType: 'image/png', body: tilePng }),
+  );
+  await page.goto('/ban-do');
+  const map = page.locator('.leaflet-container');
+  await expect(map.locator('.leaflet-tile-loaded').first()).toBeVisible();
+  const tileZoom = () =>
+    map
+      .locator('.leaflet-tile-loaded')
+      .evaluateAll((tiles) =>
+        Math.max(
+          ...tiles.map((tile) =>
+            Number(new URL((tile as HTMLImageElement).src).pathname.split('/')[1]),
+          ),
+        ),
+      );
+  const initial = await tileZoom();
+  const frame = (await map.boundingBox())!;
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 2);
+  await page.mouse.wheel(0, -240);
+  await expect.poll(tileZoom).toBeGreaterThan(initial);
+  await expect(map.locator('.leaflet-zoom-anim')).toHaveCount(0);
+  await page.mouse.wheel(0, 240);
+  await expect.poll(tileZoom).toBeLessThanOrEqual(initial);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});

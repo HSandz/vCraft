@@ -2,7 +2,7 @@ import type { SVGProps } from 'react';
 
 /**
  * Hoa cúc tám cánh đối xứng lấy ngôn ngữ nét từ tem logo vBloom.
- * Dùng làm tâm cho FlowerRule, mẫu lặp PatternBand và bản đồ minh họa.
+ * Dùng làm tâm cho FlowerRule, mẫu lặp PatternBand.
  */
 export function ChrysanthemumMark({
   size = 24,
