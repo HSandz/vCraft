@@ -89,7 +89,7 @@ KB-03 và KB-04 đã đi hết luồng trên giao diện; integration bao phủ 
 
 ## Dữ liệu demo bổ sung
 
-Tình huống demo bổ sung có đơn vừa chấp nhận, đang thực hiện và đã giao; có ghi tiến độ, liên kết lô, xác nhận nhận và một lần giao thiếu 40 cành có lý do. Các bước gọi service thật và không sửa đơn cũ. Giao diện theo vai trò và KB-03/04 hiện được kiểm bằng E2E. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Ghi chú tiến độ và lý do giao thiếu trong dữ liệu khởi tạo chỉ mô tả công việc và số lượng. Tình huống demo bổ sung có đơn vừa chấp nhận, đang thực hiện và đã giao; có ghi tiến độ, liên kết lô, xác nhận nhận và một lần giao thiếu 40 cành có lý do. Các bước gọi service thật và không sửa đơn cũ. Giao diện theo vai trò và KB-03/04 hiện được kiểm bằng E2E. Cách nạp và kiểm tra ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
 <a id="phan-anh"></a>
 

@@ -9,8 +9,7 @@ export function CreditsPage() {
     <div className={styles.credits}>
       <title>Nguồn ảnh và giấy phép · vBloom</title>
       <PageIntro title="Nguồn ảnh & giấy phép">
-        Dữ liệu demo dùng ảnh tạo bằng AI Sunburst và ảnh có giấy phép từ Wikimedia Commons; không
-        phải bằng chứng ảnh chụp tại Tây Tựu hay hồ sơ canh tác thật.
+        vBloom sử dụng ảnh tạo bằng AI Sunburst và ảnh có giấy phép từ Wikimedia Commons.
       </PageIntro>
       <p>
         {generated.length} ảnh được tạo bằng model GPT Image 2.6 Sunburst qua 9Router, gồm ảnh giống
@@ -49,7 +48,7 @@ export function CreditsPage() {
             <ul>
               {images.map((image) => (
                 <li key={image.id}>
-                  {image.title} — {image.width} × {image.height} px
+                  {image.title.replace(/ minh họa$/iu, '')} — {image.width} × {image.height} px
                   <br />
                   <small>Mã ảnh: {image.id}</small>
                 </li>

@@ -555,7 +555,7 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       await expect(
         admin.getByRole('heading', { name: 'Chợ hoa đêm Tây Tựu', level: 3 }),
       ).toBeVisible();
-      await expect(admin.getByText(/Dữ liệu minh họa/).first()).toBeVisible();
+      await expect(admin.getByText(/Chưa xác nhận vị trí và giờ hoạt động/).first()).toBeVisible();
       await shot(admin, 'b3-admin-list');
       // Thêm: xác thực ở trường, vị trí ngoài khu vực cần xác nhận.
       await admin.getByRole('button', { name: 'Thêm điểm' }).click();
@@ -609,16 +609,21 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       await expect(temple).toHaveCount(1);
       const label = map.locator('+ small');
       await expect(label).toBeEmpty();
+      const initialBox = await map.boundingBox();
       await marker.focus();
       await expect(label).toHaveText(name);
       await expect(label).toBeVisible();
       const mapBox = (await map.boundingBox())!;
       const labelBox = (await label.boundingBox())!;
-      expect(labelBox.y).toBeGreaterThanOrEqual(mapBox.y + mapBox.height);
+      expect(mapBox).toEqual(initialBox);
+      expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(mapBox.y + mapBox.height);
       await marker.blur();
       await expect(label).toBeEmpty();
+      const beforeHover = await temple.boundingBox();
       await temple.hover();
       await expect(label).toHaveText('Đình làng Tây Tựu');
+      expect(await map.boundingBox()).toEqual(initialBox);
+      expect(await temple.boundingBox()).toEqual(beforeHover);
       await visitor.mouse.move(0, 0);
       await expect(label).toBeEmpty();
       // Hình dạng khác ghim vườn: ô vuông bo góc, không phải giọt nước.
@@ -649,9 +654,7 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
         'href',
         /openstreetmap\.org\/directions\?to=21\.0712%2C105\.7306/,
       );
-      await expect(
-        section.locator('article').filter({ hasText: 'Dữ liệu minh họa' }).first(),
-      ).toBeVisible();
+      await expect(section).not.toContainText(/dữ liệu minh họa|demo/i);
       await shot(visitor, 'b3-map-list');
       await row.getByRole('button', { name: 'Xem điểm trên bản đồ' }).click();
       await expect(visitor).toHaveURL(/diem=/);

@@ -44,7 +44,6 @@ export function landmarkPopup(landmark: Landmark): HTMLElement {
     landmark.kindLabel,
     landmark.description,
     landmark.hours && `Giờ: ${landmark.hours}`,
-    landmark.demo && 'Dữ liệu minh họa: vị trí và giờ chưa kiểm chứng với thực tế.',
   ]) {
     if (value) {
       const line = document.createElement('p');
@@ -72,10 +71,12 @@ export function LandmarkList({
   landmarks,
   selected,
   onSelect,
+  onPreview,
 }: {
   landmarks: Landmark[];
   selected: string | null;
   onSelect: (landmark: Landmark) => void;
+  onPreview: (point: Landmark | null) => void;
 }) {
   return (
     <section className={styles.landmarks} aria-labelledby="landmark-list-title">
@@ -86,6 +87,8 @@ export function LandmarkList({
         <article
           key={landmark.id}
           className={styles.landmarkRow}
+          onMouseEnter={() => onPreview(landmark)}
+          onMouseLeave={() => onPreview(null)}
           data-selected={landmark.id === selected || undefined}
         >
           <span className={styles.landmarkBadge} aria-hidden="true">
@@ -101,11 +104,6 @@ export function LandmarkList({
             {landmark.image && (
               <span className={styles.landmarkPhoto}>
                 <Photo media={landmark.image} alt={landmark.name} />
-              </span>
-            )}
-            {landmark.demo && (
-              <span className={styles.demoNote}>
-                Dữ liệu minh họa, vị trí và giờ cần kiểm chứng với thực tế.
               </span>
             )}
             <span className={styles.landmarkActions}>

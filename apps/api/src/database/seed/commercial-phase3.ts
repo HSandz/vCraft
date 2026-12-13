@@ -294,7 +294,7 @@ export async function seedCommercialPhase3(app: INestApplication) {
           reason: 'wilted_or_poor_quality',
           requestedRemedy: 'partial_refund',
           requestedRefundVnd: '30000',
-          description: 'Tình huống minh họa: một số cành cúc bị dập khi nhận hàng.',
+          description: 'Một số cành cúc bị dập khi nhận hàng.',
         });
         await images.replace(
           'retail-dispute-buyer',

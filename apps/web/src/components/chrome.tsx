@@ -523,13 +523,7 @@ export function SiteHeader({
   );
 }
 
-export function SiteFooter({
-  demo,
-  variant = 'full',
-}: {
-  demo?: boolean;
-  variant?: 'full' | 'slim';
-}) {
+export function SiteFooter({ variant = 'full' }: { variant?: 'full' | 'slim' }) {
   if (variant === 'slim') {
     return (
       <footer className={styles.footerCompact}>
@@ -541,7 +535,6 @@ export function SiteFooter({
             <Link to="/gia-hoa">Bảng giá sỉ</Link>
             <Link to="/ban-do">Bản đồ</Link>
             <Link to="/nguon-anh">Nguồn ảnh &amp; giấy phép</Link>
-            {demo && <small className={styles.demoLight}>Dữ liệu demo</small>}
           </div>
         </div>
       </footer>
@@ -599,13 +592,6 @@ export function SiteFooter({
         <div className={styles.footerCol}>
           <h2>Liên hệ BQL</h2>
           <p>Phường Tây Tựu, Thành phố Hà Nội</p>
-          <p>
-            Điện thoại:{' '}
-            <a href="tel:02438360000" className={styles.footerInlineLink}>
-              024 3836 0000
-            </a>{' '}
-            {demo && <span>(số demo)</span>}
-          </p>
           <p>Giờ làm việc: 07:30 – 17:00 (Thứ 2 – Thứ 7)</p>
           <a
             href="https://www.google.com/maps/dir/?api=1&destination=21.0694,105.7393"
@@ -623,7 +609,6 @@ export function SiteFooter({
             <InkIllustration name="bicycle" size={48} className={styles.footerIllust} />
             <small>Ban quản lý làng hoa Tây Tựu · vBloom</small>
           </div>
-          {demo && <small className={styles.demo}>Dữ liệu demo</small>}
         </div>
       </div>
     </footer>

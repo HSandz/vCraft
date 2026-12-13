@@ -10,6 +10,12 @@ import { clusterPins } from './cluster';
 import { landmarkPopup, landmarkSvg } from './landmarks';
 import styles from './map.module.css';
 
+const reducedMotion = '(prefers-reduced-motion: reduce)';
+
+function mapMotion(keyboard: boolean) {
+  return { animate: !keyboard && !matchMedia(reducedMotion).matches, duration: 0.25 };
+}
+
 function preview(pin: Pin, navigate: (path: string) => void) {
   const root = document.createElement('div');
   root.className = styles.preview;
@@ -45,6 +51,7 @@ function preview(pin: Pin, navigate: (path: string) => void) {
 }
 export function MapCanvas({
   data,
+  previewPoint,
   items,
   landmarks,
   selectedLandmark,
@@ -58,6 +65,7 @@ export function MapCanvas({
   onShowList,
 }: {
   data: MapData;
+  previewPoint: Pin | Landmark | null;
   items: Pin[];
   landmarks: Landmark[];
   selectedLandmark: string | null;
@@ -71,6 +79,8 @@ export function MapCanvas({
   onShowList: () => void;
 }) {
   const container = useRef<HTMLDivElement>(null);
+  const keyboard = useRef(false);
+  const previousSelection = useRef<string | null | undefined>(undefined);
   const mapRef = useRef<L.Map | null>(null);
   const markers = useRef<Map<string, L.Marker>>(new Map());
   const tilesRef = useRef<L.TileLayer | null>(null);
@@ -90,22 +100,32 @@ export function MapCanvas({
   useEffect(() => {
     if (!container.current) return;
     const map = L.map(container.current, {
-      scrollWheelZoom: false,
+      scrollWheelZoom: true,
+      wheelPxPerZoomLevel: 120,
       closePopupOnClick: false,
       zoomSnap: 0.25,
       fadeAnimation: false,
-      zoomAnimation: false,
+      zoomAnimation: !matchMedia(reducedMotion).matches,
     }).setView([data.center.lat, data.center.lng], 15);
     mapRef.current = map;
+    const trackInput = (event: Event) => {
+      const isKeyboard = event.type === 'keydown';
+      if (keyboard.current === isKeyboard) return;
+      keyboard.current = isKeyboard;
+      map.getContainer().dataset.keyboard = String(isKeyboard);
+    };
+    const inputs = ['keydown', 'pointerdown', 'pointerover', 'wheel'];
+    for (const type of inputs) document.addEventListener(type, trackInput, true);
     map.zoomControl.setPosition('bottomright');
 
     const onZoomEnd = () => setZoom(map.getZoom());
     map.on('zoomend', onZoomEnd);
 
     map.on('click', () => {
-      if (map.getContainer().querySelector('.leaflet-popup')) actions.current.onClose();
+      if (previousSelection.current) actions.current.onClose();
     });
     return () => {
+      for (const type of inputs) document.removeEventListener(type, trackInput, true);
       map.off('zoomend', onZoomEnd);
       tilesRef.current?.off();
       map.stop();
@@ -140,7 +160,11 @@ export function MapCanvas({
         const clusterEl = clusterMarker.getElement();
         clusterEl?.setAttribute('aria-label', `Phóng to xem ${entry.count} nhà vườn`);
         clusterMarker.on('click', () => {
-          map.setView([entry.lat, entry.lng], Math.min(16, map.getZoom() + 2));
+          map.flyTo(
+            [entry.lat, entry.lng],
+            Math.min(16, map.getZoom() + 2),
+            mapMotion(keyboard.current),
+          );
         });
         continue;
       }
@@ -164,15 +188,6 @@ export function MapCanvas({
       const markerElement = marker.getElement();
       markerElement?.setAttribute('aria-label', `${pin.name}: ${pin.visit.label}`);
 
-      const popup = preview(pin, (path) => actions.current.navigate(path));
-      marker.bindPopup(popup, {
-        minWidth: 230,
-        maxWidth: 240,
-        closeButton: false,
-        closeOnEscapeKey: false,
-        autoPanPaddingTopLeft: [8, 60],
-        autoPanPaddingBottomRight: [8, 32],
-      });
       markerElement?.addEventListener('mouseenter', () => onHover(pin.slug));
       markerElement?.addEventListener('mouseleave', () => onHover(null));
       markerElement?.addEventListener('focus', () => onHover(pin.slug));
@@ -181,11 +196,11 @@ export function MapCanvas({
         if (!['Enter', ' '].includes(event.key)) return;
         event.preventDefault();
         event.stopPropagation();
-        if (marker.isPopupOpen()) actions.current.onClose();
+        if (previousSelection.current === pin.slug) actions.current.onClose();
         else actions.current.onSelect(pin.slug);
       });
       marker.on('click', () => {
-        if (!marker.isPopupOpen()) actions.current.onClose();
+        if (previousSelection.current === pin.slug) actions.current.onClose();
         else actions.current.onSelect(pin.slug);
       });
       localMarkers.set(pin.slug, marker);
@@ -195,7 +210,6 @@ export function MapCanvas({
     return () => {
       markers.current.clear();
       if (mapRef.current !== map) return;
-      map.stop();
       layer.clearLayers();
       layer.remove();
     };
@@ -228,26 +242,15 @@ export function MapCanvas({
       element?.addEventListener('pointerleave', () => setHoveredLandmark(null));
       element?.addEventListener('focus', () => setFocusedLandmark(landmark.id));
       element?.addEventListener('blur', () => setFocusedLandmark(null));
-      const popup = landmarkPopup(landmark);
-      marker.bindPopup(popup, {
-        maxWidth: 220,
-        closeOnEscapeKey: false,
-        autoPanPaddingTopLeft: [8, 60],
-      });
-      marker.on('popupopen', () => {
-        const close = marker.getPopup()?.getElement()?.querySelector('.leaflet-popup-close-button');
-        close?.setAttribute('aria-label', 'Đóng chi tiết điểm chung');
-        close?.addEventListener('click', () => actions.current.onClose(), { once: true });
-      });
       marker.on('click', () => {
-        if (!marker.isPopupOpen()) actions.current.onClose();
+        if (previousSelection.current === landmark.id) actions.current.onClose();
         else actions.current.onSelectLandmark(landmark.id);
       });
       element?.addEventListener('keydown', (event) => {
         if (!['Enter', ' '].includes(event.key)) return;
         event.preventDefault();
         event.stopPropagation();
-        if (marker.isPopupOpen()) actions.current.onClose();
+        if (previousSelection.current === landmark.id) actions.current.onClose();
         else actions.current.onSelectLandmark(landmark.id);
       });
       local.set(landmark.id, marker);
@@ -271,6 +274,18 @@ export function MapCanvas({
     }
   }, [selected, hover, clustered]);
 
+  // Chỉ xem trước khi con trỏ dừng trên một hàng. Giữ nguyên URL và tiêu điểm.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !previewPoint || selected) return;
+    const timer = window.setTimeout(() => {
+      if (keyboard.current || !map.getContainer().clientHeight) return;
+      const { lat, lng } = previewPoint;
+      map.flyTo([lat, lng], Math.max(16, map.getZoom()), mapMotion(false));
+    }, 160);
+    return () => window.clearTimeout(timer);
+  }, [previewPoint, selected]);
+
   // Khung bản đồ thay đổi khi thu cột, kéo ngăn hoặc quay điện thoại.
   // Đo khung thật sau khi đổi bố cục, trước khi nạp nền hay đặt popup.
   useEffect(() => {
@@ -281,34 +296,83 @@ export function MapCanvas({
       : selectedLandmark
         ? landmarkMarkers.current.get(selectedLandmark)
         : null;
-    if (!marker) map.closePopup();
+    const selection = selected ?? selectedLandmark;
+    const changed =
+      previousSelection.current !== undefined && previousSelection.current !== selection;
+    previousSelection.current = selection;
+    const pin = items.find((item) => item.slug === selected);
+    const landmark = landmarks.find((item) => item.id === selectedLandmark);
+    map.closePopup();
     const points =
       filtered && items.length
         ? items
         : items.length || landmarks.length
           ? [...items, ...landmarks]
           : [data.center];
-    const fit = () => {
-      const height = map.getContainer().clientHeight;
-      if (!height) return;
+    // Chỉ mở thẻ khi đến đích để autoPan không ngắt chuyển động của bản đồ.
+    const showPopup = () => {
+      if (!marker) return;
+      const content = pin
+        ? preview(pin, (path) => actions.current.navigate(path))
+        : landmark
+          ? landmarkPopup(landmark)
+          : null;
+      if (!content) return;
+      const popup = L.popup(
+        {
+          minWidth: pin ? 230 : 50,
+          maxWidth: pin ? 240 : 220,
+          closeButton: !pin,
+          closeOnEscapeKey: false,
+          autoPanPaddingTopLeft: [8, 60],
+          autoPanPaddingBottomRight: [8, 32],
+        },
+        marker,
+      )
+        .setLatLng(marker.getLatLng())
+        .setContent(content)
+        .openOn(map);
+      const close = popup.getElement()?.querySelector('.leaflet-popup-close-button');
+      close?.setAttribute('aria-label', 'Đóng chi tiết điểm chung');
+      close?.addEventListener('click', () => actions.current.onClose(), { once: true });
+      content.querySelector('a')?.focus({ preventScroll: true });
+    };
+
+    let width = 0;
+    let height = 0;
+    const fit = (animate: boolean) => {
+      const container = map.getContainer();
+      if (width === container.clientWidth && height === container.clientHeight) return;
+      width = container.clientWidth;
+      height = container.clientHeight;
+      if (!width || !height) return;
+      map.off('moveend', showPopup);
       map.invalidateSize({ animate: false });
+      const motion = animate ? mapMotion(keyboard.current) : { animate: false };
       if (marker) {
-        map.setView(marker.getLatLng(), Math.max(16, map.getZoom()), { animate: false });
-        // Chừa chỗ phía trên ghim cho thẻ và thanh chuyển lớp.
-        map.panBy([0, -Math.min(86, Math.round(height * 0.18))], { animate: false });
-        if (!marker.isPopupOpen()) marker.openPopup();
+        const zoom = Math.max(16, map.getZoom());
+        const offset = Math.min(86, Math.round(height * 0.18));
+        const center = map.unproject(
+          map.project(marker.getLatLng(), zoom).subtract([0, offset]),
+          zoom,
+        );
+        if (motion.animate) map.once('moveend', showPopup);
+        map.flyTo(center, zoom, motion);
+        if (!motion.animate) showPopup();
       } else {
-        map.fitBounds(
+        map.flyToBounds(
           points.map((p) => [p.lat, p.lng] as L.LatLngTuple),
-          { paddingTopLeft: [40, 104], paddingBottomRight: [56, 70], maxZoom: 16, animate: false },
+          { paddingTopLeft: [40, 104], paddingBottomRight: [56, 70], maxZoom: 16, ...motion },
         );
       }
     };
-    fit();
-    const observer = new ResizeObserver(fit);
+    fit(changed);
+    const observer = new ResizeObserver(() => fit(false));
     observer.observe(map.getContainer());
-    marker?.getPopup()?.getElement()?.querySelector('a')?.focus({ preventScroll: true });
-    return () => observer.disconnect();
+    return () => {
+      map.off('moveend', showPopup);
+      observer.disconnect();
+    };
   }, [selected, selectedLandmark, items, landmarks, data.center, filtered]);
 
   useEffect(() => {

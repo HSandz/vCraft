@@ -71,7 +71,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
   );
   await db.query(
     `INSERT INTO business_profiles ("accountId","companyName","taxCode","billingAddress","invoiceEmail")
-      VALUES ($1,'Công ty Hoa Sớm Tây Tựu (minh họa)','0100000000','Địa chỉ xuất chứng từ minh họa, Hà Nội',$2)
+      VALUES ($1,'Công ty Hoa Sớm Tây Tựu','0100000000','Phường Tây Tựu, Hà Nội',$2)
       ON CONFLICT ("accountId") DO NOTHING`,
     [buyer.id, buyer.email],
   );
@@ -99,11 +99,10 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
       categoryId: first.mainCategoryId,
       quantity: 1000 * indices.length,
       unit: 'canh',
-      specification:
-        'Dữ liệu minh họa Tây Tựu. Cành dài 60–70 cm, đóng bó từng 20 cành, kê khăn giữ ẩm.',
+      specification: 'Cành dài 60–70 cm, đóng bó từng 20 cành, kê khăn giữ ẩm.',
       neededOn: addDays(today, 12),
       receiveMethod: 'delivery',
-      deliveryAddress: 'Điểm giao minh họa tại Hà Nội',
+      deliveryAddress: 'Điểm giao tại Hà Nội',
       scope: indices.length === 1 ? 'targeted' : 'general',
       targetArtisanSlug: indices.length === 1 ? first.slug : undefined,
       contactName: customer.fullName,
@@ -150,7 +149,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
     <rect x="36" y="36" width="728" height="408" rx="18" fill="#fff" stroke="#31594c"/>
     <g font-family="sans-serif" fill="#213a31">
       <text x="80" y="118" font-size="40">vBloom · BIÊN LAI MẪU</text>
-      <text x="80" y="188" font-size="23">Dữ liệu minh họa · Không chuyển tiền</text>
+      <text x="80" y="188" font-size="23">Không chuyển tiền</text>
       <text x="80" y="256" font-size="28">${BigInt(proof.amountVnd).toLocaleString('vi-VN')} VND</text>
       <text x="80" y="316" font-size="23">${proof.paymentRef}</text>
       <text x="80" y="386" font-size="20">Chuyển khoản giả lập · Tây Tựu</text>
@@ -171,7 +170,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
         buffer: receipt,
       },
     ],
-    'Biên lai chuyển khoản minh họa',
+    'Biên lai chuyển khoản',
   );
 
   const cold = await create('Xe lạnh gom hoa ba nhà vườn', buyer2, [3, 1, 2]);
@@ -210,7 +209,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
     await shipments.deliver(farm, drop.id, {
       otp: delivery.otp!,
       recipientName: buyer.fullName,
-      podNotes: 'Bàn giao hoa minh họa tại Hà Nội.',
+      podNotes: 'Bàn giao hoa tại Hà Nội.',
     });
     if (state === 'completed') {
       await fulfillment.confirm(buyer, order.id, part.id);
@@ -222,8 +221,7 @@ export async function seedCommercialPhase2(app: INestApplication, password: stri
         reason: 'wilted_or_poor_quality',
         requestedRemedy: 'partial_refund',
         requestedRefundVnd: '3000000',
-        description:
-          'Tình huống minh họa. Một phần hoa ly thiếu độ tươi ở lúc mở thùng, cần BQL hỗ trợ đối chiếu.',
+        description: 'Một phần hoa ly thiếu độ tươi ở lúc mở thùng, cần BQL hỗ trợ đối chiếu.',
       });
       await images.replace(
         'dispute-buyer',

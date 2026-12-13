@@ -25,9 +25,9 @@ export async function enrichTransactions(app: INestApplication, password: string
   const today = vnDate(app.get(Clock).now());
   const buyers: Account[] = [];
   for (const [index, [key, fullName, organization]] of [
-    ['khachsan', 'Nguyễn Hà My', 'Khách sạn Mùa Hoa (demo)'],
-    ['sukien', 'Trần Đức Anh', 'Sự kiện Bốn Mùa (demo)'],
-    ['hoatuoi', 'Lê Minh Ngọc', 'Đầu mối Hoa Sớm (demo)'],
+    ['khachsan', 'Nguyễn Hà My', 'Khách sạn Mùa Hoa'],
+    ['sukien', 'Trần Đức Anh', 'Sự kiện Bốn Mùa'],
+    ['hoatuoi', 'Lê Minh Ngọc', 'Đầu mối Hoa Sớm'],
   ].entries()) {
     const email = `${key}@demo.vbloom.example`;
     let account = await accounts.findOneBy({ email });
@@ -50,21 +50,21 @@ export async function enrichTransactions(app: INestApplication, password: string
     .find({ order: { position: 'ASC' } });
   for (let n = 0; n < 12; n++) {
     const category = categories[n % 11]!;
-    const title = `Demo mở rộng: ${category.name.toLowerCase()} cho ${n < 6 ? 'hội nghị' : 'không gian đón khách'} ${n + 1}`;
-    if (await requests.existsBy({ title })) continue;
+    const title = `${category.name} cho ${n < 6 ? 'hội nghị' : 'không gian đón khách'} ${n + 1}`;
+    const oldTitle = `Demo mở rộng: ${title.toLowerCase()}`;
+    if (await requests.existsBy([{ title }, { title: oldTitle }])) continue;
     const buyer = await seedAuthUser(database.manager, buyers[n % buyers.length]!);
     const quantity = 800 + n * 100;
     const draft = await quotations.createDraft(buyer, {
       title,
       categoryId: category.id,
       specification:
-        'Hoa cắt cành cùng màu, cành thẳng 55–75 cm, nụ vừa hé. Bó 20 cành, giấy gói mộc, giữ gốc ẩm. Dữ liệu giao dịch minh họa.',
+        'Hoa cắt cành cùng màu, cành thẳng 55–75 cm, nụ vừa hé. Bó 20 cành, giấy gói mộc, giữ gốc ẩm.',
       quantity,
       unit: 'canh',
       neededOn: addDays(today, 21),
       receiveMethod: n % 2 === 0 ? 'pickup' : 'delivery',
-      deliveryAddress:
-        n % 2 === 0 ? null : 'Địa điểm giao minh họa tại Hà Nội, xác nhận khi chốt yêu cầu',
+      deliveryAddress: n % 2 === 0 ? null : 'Địa điểm giao tại Hà Nội, xác nhận khi chốt yêu cầu',
       scope: 'general',
       contactName: buyer.fullName,
       contactPhone: buyer.phone,
@@ -91,7 +91,7 @@ export async function enrichTransactions(app: INestApplication, password: string
       quantity,
       deliverableOn: addDays(today, 14),
       validUntil: addDays(today, 10),
-      note: 'Có thể giao đủ lô đồng màu; giá gồm bó và giấy gói, phí vận chuyển thỏa thuận riêng (minh họa).',
+      note: 'Có thể giao đủ lô đồng màu; giá gồm bó và giấy gói, phí vận chuyển thỏa thuận riêng.',
     });
     if (phase === 2) continue;
     const bid = await database
@@ -105,7 +105,7 @@ export async function enrichTransactions(app: INestApplication, password: string
     await orders.addProgress(
       seller,
       allocation.id,
-      'Đã kiểm tra quy cách cành và chuẩn bị khu phân loại; đây là tiến độ demo.',
+      'Đã kiểm tra quy cách cành và chuẩn bị khu phân loại.',
     );
     const publishedBatches = await database.getRepository(Batch).find({
       where: { artisanId: sellerProfile.id, status: 'published' },
@@ -125,8 +125,7 @@ export async function enrichTransactions(app: INestApplication, password: string
     await orders.deliver(seller, allocation.id, {
       deliveredOn: today,
       deliveredQty: deliveryQty,
-      shortfallReason:
-        n === 11 ? 'Loại bỏ 40 cành xây xước khi phân loại; tình huống giao thiếu minh họa.' : null,
+      shortfallReason: n === 11 ? 'Loại bỏ 40 cành xây xước khi phân loại.' : null,
     });
     await orders.confirmReceived(buyer, allocation.id);
   }

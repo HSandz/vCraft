@@ -262,6 +262,12 @@
   display: block;
   padding-right: 18px;
 }
+.map:not([data-keyboard='true']) :global(.leaflet-popup-content-wrapper) {
+  transition: opacity var(--dur-1) var(--ease-out-soft);
+  @starting-style {
+    opacity: 0;
+  }
+}
 .map :global(.leaflet-popup-content) {
   margin: 12px;
   font:
@@ -341,16 +347,6 @@
   height: 100%;
   object-fit: cover;
   display: block;
-}
-.avatar b {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  color: white;
-  background: var(--night);
-  padding: 2px 8px;
-  border-top-right-radius: 8px;
-  font-size: 13px;
 }
 .rowBody {
   display: grid;
@@ -570,21 +566,16 @@
 
 .openGlow {
   filter: drop-shadow(0 0 6px var(--lamp-glow));
-  /* Hai nhịp (dưới 5 giây) rồi giữ quầng sáng tĩnh; rê chuột hoặc focus thì thở tiếp. */
-  animation: pin-breathe 2.4s ease-in-out 2;
 }
-:global(.leaflet-marker-icon):hover .openGlow,
-:global(.leaflet-marker-icon):focus-visible .openGlow {
-  animation-iteration-count: infinite;
+.map :global(.leaflet-zoom-anim .leaflet-zoom-animated) {
+  transition: transform var(--dur-1) var(--ease-out-soft);
 }
-
-@keyframes pin-breathe {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 4px var(--lamp-glow));
-  }
-  50% {
-    filter: drop-shadow(0 0 11px var(--lamp));
+.map[data-keyboard='true'] :global(.leaflet-zoom-anim .leaflet-zoom-animated) {
+  transition: none;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .map:not([data-keyboard='true']) .markerHost .marker {
+    transition: transform var(--dur-1) var(--ease-out-soft);
   }
 }
 
@@ -695,7 +686,14 @@
 }
 
 .landmarkLabel {
-  min-block-size: 1lh;
+  position: absolute;
+  z-index: 2;
+  inset: auto 72px 76px;
+  width: fit-content;
+  max-width: calc(100% - 144px);
+  margin-inline: auto;
+  border-radius: var(--radius-control);
+  box-shadow: var(--panel-shadow);
   background: var(--paper);
   overflow-wrap: anywhere;
   font-weight: 600;
@@ -757,12 +755,6 @@
   border-radius: var(--radius-control);
 }
 
-.demoNote {
-  color: var(--muted);
-  font-size: var(--text-sm);
-  font-style: italic;
-}
-
 .landmarkActions {
   display: flex;
   flex-wrap: wrap;
@@ -802,9 +794,6 @@
 }
 .marker.none path {
   stroke: var(--muted);
-}
-.mapStage:has(.landmarkLabel:not(:empty)) {
-  z-index: 4;
 }
 .landmarkLabel:empty {
   display: none;
@@ -1041,37 +1030,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .markerHost .openGlow {
-    animation: none;
+  .map :global(.leaflet-zoom-anim .leaflet-zoom-animated) {
+    transition: none;
   }
 }
-.sample {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-.sample::before {
-  content: '';
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--leaf);
-  border: 2px solid white;
-  box-shadow: 0 0 0 1px var(--line);
-}
-.sample[data-state='closed']::before {
-  background: var(--muted);
-  border-style: dashed;
-}
-.sample[data-state='paused']::before {
-  background: var(--paused);
-  border: 3px double var(--paper);
-}
-.sample[data-state='none']::before {
-  background: var(--paper);
-  border-color: var(--muted);
-}
-
 /* Điện thoại nằm ngang: tránh để ngăn dưới chiếm hết chiều cao của bản đồ. */
 @media (min-width: 660px) and (max-width: 1023px) and (max-height: 510px) {
   .stage[data-view] {

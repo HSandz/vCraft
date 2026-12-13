@@ -454,13 +454,6 @@
   color: var(--on-dusk-muted);
   margin: 0 0 10px;
 }
-.footerInlineLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--paper);
-  font-weight: 600;
-}
 .footerDirections {
   display: inline-flex;
   align-items: center;
@@ -500,12 +493,6 @@
 .footerIllust {
   color: var(--lamp);
   opacity: 0.85;
-}
-.demo {
-  border: 1px solid var(--on-dusk-muted);
-  border-radius: var(--radius-control);
-  padding: 2px 10px;
-  color: var(--on-dusk-muted);
 }
 @media (max-width: 1100px) {
   .headerInner {
@@ -586,13 +573,6 @@ header nav button {
 }
 .footerCompactLinks a:hover {
   text-decoration: underline;
-}
-.demoLight {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  padding: 2px 10px;
-  color: var(--muted);
-  font-size: var(--text-sm);
 }
 
 .cartLink {

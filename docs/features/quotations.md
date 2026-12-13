@@ -100,7 +100,7 @@ KB-03 và KB-04 đã đi qua UI giữa khách mua, nhà vườn và BQL; kiểm 
 
 ## Dữ liệu demo bổ sung
 
-Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện tình huống theo tiêu đề demo để không tạo trùng; không sửa các yêu cầu đang có. Các màn hình nghiệp vụ hiện đã triển khai; cách nạp dữ liệu phát triển và giới hạn production ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện cả tiêu đề cũ có tiền tố và tiêu đề mới theo loài hoa, mục đích để không tạo trùng; không sửa các yêu cầu đang có. Với dữ liệu cũ, [lớp đọc nhãn](../../apps/web/src/lib/legacy-copy.ts) nhận diện các câu có sẵn và tiêu đề đã sao chép vào đánh giá, thông báo khi giao diện đọc JSON. Mã tra cứu, địa chỉ đăng nhập và nội dung trao đổi giữ nguyên. Các màn hình nghiệp vụ hiện đã triển khai; cách nạp dữ liệu phát triển và giới hạn production ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
 ## Lọc “Đến lượt bạn” ở danh sách của khách mua (vòng 9, A4)
 

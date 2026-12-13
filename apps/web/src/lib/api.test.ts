@@ -68,3 +68,25 @@ it.each(['/api/quotation-requests/abc/send', '/api/retail-orders/abc/reissue'])(
     expect(keys[2]).not.toBe(keys[0]);
   },
 );
+
+it('hiển thị tiêu đề cũ trong đánh giá, giữ nguyên liên hệ, mã QR và lời người dùng', async () => {
+  const label = 'Demo mở rộng: hoa cúc cho hội nghị 1';
+  const original = {
+    contextLabel: 'Đơn sỉ · ' + label,
+    organization: 'Sự kiện Bốn Mùa (demo)',
+    comment: label,
+    email: 'member@demo.vbloom.example',
+    code: 'TT-DEMO-VUON-0001',
+    note: 'Hẹn xem demo tại vườn',
+  };
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ items: [original] })));
+  await expect(apiFetch('/api/reviews')).resolves.toEqual({
+    items: [
+      {
+        ...original,
+        contextLabel: 'Đơn sỉ · Hoa cúc cho hội nghị 1',
+        organization: 'Sự kiện Bốn Mùa',
+      },
+    ],
+  });
+});

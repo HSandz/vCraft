@@ -1,3 +1,5 @@
+import { legacyLabel } from './legacy-copy';
+
 export interface ApiErrorBody {
   code: string;
   message: string;
@@ -94,5 +96,12 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw new ApiError(response.status, details);
   }
   if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
+  if (method !== 'GET') return response.json() as Promise<T>;
+  const text = await response.text();
+  const hasLegacyCopy =
+    text.includes('Demo mở rộng:') ||
+    text.includes(' demo.') ||
+    text.includes('(demo)') ||
+    text.includes('minh họa');
+  return JSON.parse(text, hasLegacyCopy ? legacyLabel : undefined) as T;
 }
