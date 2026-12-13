@@ -6,7 +6,7 @@ Luồng đơn sỉ hỗ trợ nhiều chuyến trên một phần phân bổ the
 
 ## Mục đích và cách sử dụng
 
-Nhà vườn bắt đầu phần việc sau khi đơn đủ cọc, gắn lô hoa cần giữ chỗ và chọn **Hoàn tất đóng gói**. Tạo một hoặc nhiều chuyến nhận tại vườn hoặc do vườn giao. BQL điều phối có thể chọn các phần đã đóng gói từ nhiều vườn trong cùng đơn để lập bảng kê xe lạnh và chỉ định người giao.
+Nhà vườn bắt đầu phần việc sau khi đơn đủ cọc, gắn lô hoa cần giữ chỗ và chọn **Hoàn tất đóng gói**. API đối chiếu lô, đơn vị và số lượng đã chốt theo từng dòng hợp đồng trước khi chuyển sang trạng thái đã đóng gói. Nếu dữ liệu lệch, phần việc vẫn ở trạng thái đang sản xuất để xử lý trước khi lập chuyến. Tạo một hoặc nhiều chuyến nhận tại vườn hoặc do vườn giao. BQL điều phối có thể chọn các phần đã đóng gói từ nhiều vườn trong cùng đơn để lập bảng kê xe lạnh và chỉ định người giao.
 
 Người giao mở `/giao-hang` để xem danh sách điểm theo trạng thái, khung giờ và mã đơn. Mỗi điểm có địa chỉ, nút gọi người nhận và chỉ đường; tiến độ cho biết số điểm còn lại. Người giao bắt đầu chuyến tại đúng điểm, sau đó tải 1–5 ảnh bàn giao, nhập tên người nhận và mã nhận hàng. Khi lưu thành công, điểm hiện tên người nhận và giờ bàn giao. Khách mở chi tiết đơn để lấy mã nhận hàng 4 số. Khách có 48 giờ kể từ chuyến cuối để kiểm nhận hoặc khiếu nại.
 
