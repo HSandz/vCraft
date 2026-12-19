@@ -11,6 +11,9 @@ import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { Account } from '../auth/account.entity.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { MediaFile } from '../media/media.entity.js';
+import { Shipment, ShipmentManifest } from './logistics.entities.js';
 import { COORDINATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { open, safeEqual, seal } from '../auth/factor-crypto.js';
@@ -30,7 +33,7 @@ export const DELIVERY_MODES = ['pickup', 'farm_delivery', 'cooperative_cold_truc
 export type TimeSlot = (typeof DELIVERY_SLOTS)[number];
 export type Mode = (typeof DELIVERY_MODES)[number];
 
-interface Shipment {
+interface ShipmentRow {
   id: string;
   allocationId: string;
   mode: Mode;
@@ -93,7 +96,7 @@ export class ShipmentsService {
   }
 
   private async shipment(manager: EntityManager, id: string) {
-    const [row] = await manager.query<Shipment[]>('SELECT * FROM shipments WHERE id = $1', [id]);
+    const row = await manager.findOneBy(Shipment, { id });
     if (!row) throw notFound('Không tìm thấy chuyến giao.');
     return row;
   }
@@ -150,7 +153,7 @@ export class ShipmentsService {
     return this.assertExecutor(manager, user, current, allocation);
   }
 
-  private view(row: Omit<Shipment, 'deliveryOtpHash'>, buyer: boolean, photos: MediaView[]) {
+  private view(row: Omit<ShipmentRow, 'deliveryOtpHash'>, buyer: boolean, photos: MediaView[]) {
     const { deliveryOtpSecret, ...view } = row;
     const otp =
       buyer && row.status === 'in_transit' && deliveryOtpSecret
@@ -161,25 +164,57 @@ export class ShipmentsService {
 
   async list(user: AuthUser, orderId?: string) {
     const manager = this.database.manager;
-    const args: string[] = [];
-    const conditions: string[] = [];
-    const add = (column: string, value: string) =>
-      conditions.push(`${column} = $${args.push(value)}`);
-    if (orderId) add('o.id', orderId);
+    const query = manager
+      .createQueryBuilder(Shipment, 's')
+      .innerJoin(Allocation, 'a', 'a.id = s.allocationId')
+      .innerJoin(Order, 'o', 'o.id = a.orderId')
+      .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+      .innerJoin(ArtisanProfile, 'p', 'p.id = a.artisanId')
+      .select('s.id', 'id');
+    const columns: [string, string][] = [
+      ['s.allocationId', 'allocationId'],
+      ['s.mode', 'mode'],
+      ['s.timeSlot', 'timeSlot'],
+      ['s.shipperId', 'shipperId'],
+      ['s.manifestCode', 'manifestCode'],
+      ['s.plannedQty', 'plannedQty'],
+      ['s.deliveredQty', 'deliveredQty'],
+      ['s.recipientName', 'recipientName'],
+      ['s.otpVerifiedAt', 'otpVerifiedAt'],
+      ['s.podNotes', 'podNotes'],
+      ['s.deliveredAt', 'deliveredAt'],
+      ['s.replacementDisputeId', 'replacementDisputeId'],
+      ['s.status', 'status'],
+      ['s.deliveryOtpSecret', 'deliveryOtpSecret'],
+      ['o.id', 'orderId'],
+      ['p.name', 'farmName'],
+      ['p.address', 'farmAddress'],
+      ['p.lat', 'farmLat'],
+      ['p.lng', 'farmLng'],
+      ['q.code', 'orderCode'],
+      ['q.buyerId', 'buyerId'],
+      ['q.deliveryAddress', 'deliveryAddress'],
+      ['q.contactName', 'contactName'],
+      ['q.contactPhone', 'contactPhone'],
+    ];
+    for (const [expression, alias] of columns) query.addSelect(expression, alias);
+    if (orderId) query.andWhere('o.id = :orderId', { orderId });
     if (user.role === 'member') {
       // Thành viên có thể vừa là người mua vừa là nhà vườn: danh sách theo đơn gộp cả hai phía.
       const farmId = user.farm ? (await resolveFarmProfile(manager, user)).profile.id : null;
       if (!orderId && !farmId) throw forbidden();
-      if (!orderId) add('a."artisanId"', farmId!);
+      if (!orderId) query.andWhere('a.artisanId = :farmId', { farmId });
       else if (farmId)
-        conditions.push(
-          `(q."buyerId" = $${args.push(user.id)} OR a."artisanId" = $${args.push(farmId)})`,
-        );
-      else add('q."buyerId"', user.id);
-    } else if (user.role === 'shipper') add('s."shipperId"', user.id);
+        query.andWhere('(q.buyerId = :buyerId OR a.artisanId = :farmId)', {
+          buyerId: user.id,
+          farmId,
+        });
+      else query.andWhere('q.buyerId = :buyerId', { buyerId: user.id });
+    } else if (user.role === 'shipper')
+      query.andWhere('s.shipperId = :shipperId', { shipperId: user.id });
     else this.assertCoordinator(user);
-    const rows = await manager.query<
-      (Omit<Shipment, 'deliveryOtpHash'> & {
+    const rows = await query.orderBy('s.createdAt', 'DESC').limit(150).getRawMany<
+      Omit<ShipmentRow, 'deliveryOtpHash'> & {
         orderId: string;
         farmName: string;
         farmAddress: string | null;
@@ -190,20 +225,8 @@ export class ShipmentsService {
         deliveryAddress: string | null;
         contactName: string | null;
         contactPhone: string | null;
-      })[]
-    >(
-      `SELECT s.id, s."allocationId", s.mode, s."timeSlot", s."shipperId", s."manifestCode",
-         s."plannedQty", s."deliveredQty", s."recipientName", s."otpVerifiedAt", s."podNotes", s."deliveredAt",
-         s."replacementDisputeId", s.status, s."deliveryOtpSecret", o.id AS "orderId",
-         p.name AS "farmName", p.address AS "farmAddress", p.lat AS "farmLat", p.lng AS "farmLng",
-         q.code AS "orderCode", q."buyerId", q."deliveryAddress", q."contactName", q."contactPhone"
-       FROM shipments s JOIN allocations a ON a.id = s."allocationId"
-       JOIN orders o ON o.id = a."orderId" JOIN quotation_requests q ON q.id = o."requestId"
-       JOIN artisan_profiles p ON p.id = a."artisanId"
-       ${conditions.length ? `WHERE ${conditions.join(' AND ')}` : ''}
-       ORDER BY s."createdAt" DESC LIMIT 150`,
-      args,
-    );
+      }
+    >();
     const photos = await this.media.forOwners(
       POD_OWNER,
       rows.map((row) => row.id),
@@ -272,27 +295,24 @@ export class ShipmentsService {
     manifestCode?: string,
     replacementDisputeId?: string,
   ) {
-    const [row] = await manager.query<Shipment[]>(
-      `INSERT INTO shipments ("allocationId",mode,"timeSlot","plannedQty","shipperId","manifestCode","replacementDisputeId")
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [
-        allocation.id,
-        mode,
-        slot,
-        quantity,
-        shipperId ?? null,
-        manifestCode ?? null,
-        replacementDisputeId ?? null,
-      ],
-    );
+    const { identifiers } = await manager.insert(Shipment, {
+      allocationId: allocation.id,
+      mode,
+      timeSlot: slot,
+      plannedQty: quantity,
+      shipperId: shipperId ?? null,
+      manifestCode: manifestCode ?? null,
+      replacementDisputeId: replacementDisputeId ?? null,
+    });
+    const row = await manager.findOneByOrFail(Shipment, { id: identifiers[0]!.id as string });
     await this.history.record(manager, {
       entityType: 'shipment',
-      entityId: row!.id,
+      entityId: row.id,
       from: null,
       to: 'planned',
       actorId,
     });
-    return row!;
+    return row;
   }
 
   private async planDrop(
@@ -307,11 +327,13 @@ export class ShipmentsService {
   ) {
     if (!['packed', 'in_transit'].includes(allocation.status))
       throw conflict('Hãy đóng gói trước khi lập chuyến giao.');
-    const [planned] = await manager.query<{ total: string }[]>(
-      `SELECT COALESCE(SUM("plannedQty"),0) AS total FROM shipments
-       WHERE "allocationId" = $1 AND status <> 'cancelled' AND "replacementDisputeId" IS NULL`,
-      [allocation.id],
-    );
+    const planned = await manager
+      .createQueryBuilder(Shipment, 's')
+      .select('COALESCE(SUM(s.plannedQty), 0)', 'total')
+      .where('s.allocationId = :allocationId', { allocationId: allocation.id })
+      .andWhere("s.status <> 'cancelled'")
+      .andWhere('s.replacementDisputeId IS NULL')
+      .getRawOne<{ total: string }>();
     if (Number(planned!.total) + quantity > allocation.quantity)
       throw conflict('Tổng số lượng lên chuyến vượt phần phân bổ.', 'SHIPMENT_QUANTITY_EXCEEDED');
     return this.insert(manager, allocation, mode, slot, quantity, actorId, shipperId, manifestCode);
@@ -370,10 +392,12 @@ export class ShipmentsService {
       ) {
         throw conflict('Cần các phần hàng cùng đơn của ít nhất hai nhà vườn.');
       }
-      const [manifest] = await manager.query<{ code: string }[]>(
-        'INSERT INTO shipment_manifests ("orderId","shipperId","createdById") VALUES ($1,$2,$3) RETURNING code',
-        [orderId, shipperId, user.id],
-      );
+      const { identifiers } = await manager.insert(ShipmentManifest, {
+        orderId,
+        shipperId,
+        createdById: user.id,
+      });
+      const manifest = { code: identifiers[0]!.code as string };
       const shipmentIds = [];
       for (const allocation of allocations) {
         const row = await this.planDrop(
@@ -384,7 +408,7 @@ export class ShipmentsService {
           allocation.quantity,
           user.id,
           shipperId,
-          manifest!.code,
+          manifest.code,
         );
         shipmentIds.push(row.id);
       }
@@ -393,7 +417,7 @@ export class ShipmentsService {
         title: 'Bạn có bảng kê xe lạnh mới',
         link: '/giao-hang',
       });
-      return { manifestCode: manifest!.code, shipmentIds };
+      return { manifestCode: manifest.code, shipmentIds };
     });
   }
 
@@ -424,9 +448,14 @@ export class ShipmentsService {
       if ((await this.payments.outstanding(manager, order)) !== 0n)
         throw conflict('Khách mua cần thanh toán đủ trước khi giao.', 'BALANCE_REQUIRED');
       const otp = randomInt(10_000).toString().padStart(4, '0');
-      await manager.query(
-        `UPDATE shipments SET status = 'in_transit', "deliveryOtpHash" = $2, "deliveryOtpSecret" = $3 WHERE id = $1`,
-        [id, this.hash(id, otp), seal(this.key(), Buffer.from(otp), `shipment:${id}`)],
+      await manager.update(
+        Shipment,
+        { id },
+        {
+          status: 'in_transit',
+          deliveryOtpHash: this.hash(id, otp),
+          deliveryOtpSecret: seal(this.key(), Buffer.from(otp), `shipment:${id}`),
+        },
       );
       if (!current.replacementDisputeId)
         await this.allocationStatus(manager, part, 'in_transit', user.id);
@@ -460,20 +489,29 @@ export class ShipmentsService {
       const part = await this.findAllocation(tx, current.allocationId);
       await this.assertExecutor(tx, user, current, part);
       if (current.status !== 'in_transit') throw conflict('Chuyến không ở trạng thái đang giao.');
-      const [{ count }] = await tx.query<[{ count: string }]>(
-        `SELECT count(*) FROM media_files WHERE "ownerType" = $1 AND "ownerId" = $2 AND visibility = 'private'`,
-        [POD_OWNER, id],
-      );
-      if (Number(count) < 1 || Number(count) > 5)
+      const count = await tx.countBy(MediaFile, {
+        ownerType: POD_OWNER,
+        ownerId: id,
+        visibility: 'private',
+      });
+      if (count < 1 || count > 5)
         throw unprocessable('Cần từ 1 đến 5 ảnh bàn giao.', 'POD_PHOTO_REQUIRED');
       if (!current.deliveryOtpHash || !safeEqual(this.hash(id, input.otp), current.deliveryOtpHash))
         throw forbidden('Mã nhận hàng không chính xác.', 'INVALID_DELIVERY_OTP');
       const now = this.clock.now();
-      await tx.query(
-        `UPDATE shipments SET status = 'delivered', "deliveredQty" = CASE WHEN "replacementDisputeId" IS NULL THEN "plannedQty" ELSE 0 END,
-         "recipientName" = $2, "podNotes" = $3, "deliveredAt" = $4, "otpVerifiedAt" = $4,
-         "deliveryOtpHash" = NULL, "deliveryOtpSecret" = NULL WHERE id = $1`,
-        [id, input.recipientName, input.podNotes ?? null, now],
+      await tx.update(
+        Shipment,
+        { id },
+        {
+          status: 'delivered',
+          deliveredQty: current.replacementDisputeId ? 0 : current.plannedQty,
+          recipientName: input.recipientName,
+          podNotes: input.podNotes ?? null,
+          deliveredAt: now,
+          otpVerifiedAt: now,
+          deliveryOtpHash: null,
+          deliveryOtpSecret: null,
+        },
       );
       await this.history.record(tx, {
         entityType: 'shipment',
@@ -482,10 +520,11 @@ export class ShipmentsService {
         to: 'delivered',
         actorId: user.id,
       });
-      const [total] = await tx.query<{ total: string }[]>(
-        'SELECT COALESCE(SUM("deliveredQty"),0) AS total FROM shipments WHERE "allocationId" = $1',
-        [part.id],
-      );
+      const total = await tx
+        .createQueryBuilder(Shipment, 's')
+        .select('COALESCE(SUM(s.deliveredQty), 0)', 'total')
+        .where('s.allocationId = :allocationId', { allocationId: part.id })
+        .getRawOne<{ total: string }>();
       const delivered = Number(total!.total);
       if (delivered > part.quantity)
         throw conflict('Số lượng giao vượt phần phân bổ.', 'SHIPMENT_QUANTITY_EXCEEDED');

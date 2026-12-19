@@ -85,3 +85,7 @@ Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằn
 ## Nhận xét theo trải nghiệm
 
 [Dịch vụ tham quan](../../apps/api/src/modules/tourism/tourism.service.ts) chỉ tính nhận xét đã công bố gắn với vé hoàn tất của chính trải nghiệm đang xem. Danh sách và chi tiết trả `rating` làm tròn một chữ số và `reviewCount`. Chưa có nhận xét thì điểm là `null`. Chi tiết chỉ gửi sáu nhận xét mới nhất cùng ngày tham quan, tên hiển thị và lời đáp nếu có, không gửi mã vé hay mã tài khoản trong nhận xét. Bấm điểm ở đầu trang để tới phần nhận xét. [Kiểm thử tích hợp](../../tests/integration/commercial-phase4.test.mjs) đối chiếu kết quả sau khi đánh giá vé.
+
+## Truy cập dữ liệu bằng entity (19/12/2026)
+
+`reviews.service.ts` và `farm-metrics.service.ts` không còn SQL thô. Đơn lẻ và đặt tour được khóa bằng `lock: { mode: 'pessimistic_write' }`; phân bố sao dùng `GROUP BY` trong query builder. Chỉ số nhà vườn: điểm trung bình và tỷ lệ đúng hạn tính từ `SUM`/`COUNT` rồi làm tròn nửa lên bằng số nguyên (khớp `ROUND` của SQL); thời gian phản hồi trung vị (`PERCENTILE_CONT` trước đây, chỉ có ở PostgreSQL) nay tính ở TypeScript từ các cặp thời điểm gửi yêu cầu và nộp chào giá.

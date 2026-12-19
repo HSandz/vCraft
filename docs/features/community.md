@@ -146,3 +146,7 @@ Khi vùng chứa hẹp hơn 600 px, bảng giá xếp thành thẻ; chú thích 
 ## Xem bảng giá theo tuần
 
 Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [Seed thương mại](../../apps/api/src/database/seed/commercial-phase4.ts) bù các mặt hàng còn thiếu ở tuần hiện tại và ba tuần trước, giữ nguyên giá đã có theo nhãn hoa trong từng tuần. Giá này phục vụ trình diễn, không dùng để tính tiền đơn hàng.
+
+## Truy cập dữ liệu bằng entity (19/12/2026)
+
+`price-board.service.ts` không còn SQL thô: các dòng bảng giá được đọc qua một query builder nối `WholesalePriceEntry` với `FlowerCategory` (dùng chung cho danh sách và chi tiết); tạo, sửa, xóa dùng `insert`/`update`/`delete` với khóa `pessimistic_write` khi sửa hoặc xóa; tuần hiệu lực lấy bằng `DISTINCT` trong query builder.

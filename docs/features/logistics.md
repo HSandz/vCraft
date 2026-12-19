@@ -48,3 +48,7 @@ Mỗi chuyến tham chiếu phần phân bổ và tùy chọn tham chiếu bản
 
 - **Dữ liệu tuyến điểm chỉ đọc ([shipments.service.ts](../../apps/api/src/modules/logistics/shipments.service.ts)):** `list` (`GET /api/my/shipments`) trả thêm `farmAddress`, `farmLat` và `farmLng` để xác định tọa độ điểm lấy hàng tại vườn mà không thay đổi quyền truy cập thông tin liên hệ người nhận (kiểm chứng trong [commercial-phase2.test.mjs](../../tests/integration/commercial-phase2.test.mjs)).
 - **Bản đồ tuyến và thao tác chạm ([route-map.tsx](../../apps/web/src/features/logistics/route-map.tsx), [route-map-canvas.tsx](../../apps/web/src/features/logistics/route-map-canvas.tsx), [logistics/pages.tsx](../../apps/web/src/features/logistics/pages.tsx), [run-sheet.module.css](../../apps/web/src/features/logistics/run-sheet.module.css)):** Bổ sung `RoleBanner`, bản đồ Leaflet tải lười `ShipperRouteMap` hiển thị điểm lấy/giao, các nút chạm lớn cho thao tác gọi điện, mở chỉ đường điểm lấy/điểm giao, và bật `cameraCapture` trên ô ảnh bằng chứng bàn giao (PoD).
+
+## Truy cập dữ liệu bằng entity (19/12/2026)
+
+`shipments.service.ts` không còn SQL thô: danh sách chuyến giao nối `Shipment`, `Allocation`, `Order`, `QuotationRequest`, `ArtisanProfile` bằng query builder với tham số có tên; tổng số lượng dự kiến/đã giao dùng `SUM` trong query builder; tạo chuyến và bảng kê dùng `manager.insert` (đọc lại khóa sinh bởi CSDL); đếm ảnh bàn giao dùng `countBy(MediaFile, ...)`. Khóa yêu cầu gốc và kiểm tra OTP giữ nguyên.
