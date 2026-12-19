@@ -1,12 +1,12 @@
 import { MODERATOR_ROLES } from '../auth/api';
 import { Disclosure } from '../../components/disclosure';
 import { Button } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import type { Category } from '../../lib/types';
 import { Protected } from '../auth/pages';
+import { saveCategory } from './api';
 import { ActionMenu } from '../workspace/action-menu';
 import { useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
@@ -73,12 +73,7 @@ function Categories() {
 }
 
 function CategoryForm({ category }: { category?: Category }) {
-  const write = useWrite((data: FormData) =>
-    apiFetch(
-      category ? `${endpoint}/${category.id}` : endpoint,
-      json(category ? 'PATCH' : 'POST', { name: data.get('name') }),
-    ),
-  );
+  const write = useWrite((data: FormData) => saveCategory(category?.id, data.get('name')));
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
       <Control

@@ -12,9 +12,8 @@ import {
   useRouteError,
   type RouteObject,
 } from 'react-router';
-import { apiFetch } from './lib/api';
 import { ConfirmDialog, ErrorState, Loading, NotFound, Notice } from './components/ui';
-import { useSession, sessionKey } from './features/auth/api';
+import { useSession, sessionKey, logout as logoutRequest } from './features/auth/api';
 import styles from './app.module.css';
 import { SiteHeader, SiteFooter } from './components/chrome';
 import { useInbox } from './features/messaging/api';
@@ -39,7 +38,7 @@ function Layout() {
   const location = useLocation();
   const navigation = useNavigation();
   const logout = useMutation({
-    mutationFn: () => apiFetch('/api/auth/logout', { method: 'POST' }),
+    mutationFn: logoutRequest,
     onSuccess: async () => {
       await navigate('/', { replace: true, flushSync: true });
       client.clear();

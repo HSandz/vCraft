@@ -4,7 +4,6 @@ import { useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Checkbox } from '../../components/controls';
 import { ActionLink, Button, Empty, StatusPill } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -15,7 +14,7 @@ import {
   useSyncedState,
   useWorkspaceQuery,
 } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { RequestTable } from './request-table';
 import { QuoteComparisonTable } from './bid-comparison';
 import { BqlRoleHeader } from '../workspace/bql-role-header';
@@ -24,8 +23,10 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import capStyles from './allocation-capacity.module.css';
 import {
+  adminRequests,
   quotePath,
   requestStages,
+  savePlan,
   type Plan,
   type RequestDetail,
   type RequestSummary,
@@ -34,7 +35,6 @@ import { PlanView, RequestProgress, RequestSummaryPanel } from './buyer';
 import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-tri/dieu-phoi';
-const adminRequests = '/api/admin/quotation-requests';
 
 export function AdminCoordinationPage() {
   return (
@@ -267,28 +267,25 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
     setEntered(next);
   };
   const write = useWrite((data: FormData) =>
-    apiFetch<Plan>(
-      plan ? `/api/admin/plans/${plan.id}` : `${adminRequests}/${request.id}/plans`,
-      json(plan ? 'PUT' : 'POST', {
-        note: data.get('note') || null,
-        lines: bids.flatMap((bid) =>
-          (bid.lineItems ?? []).flatMap((quote) => {
-            const quantity = Number(data.get(bid.id + ':' + quote.rfqLineItemId));
-            return quantity > 0
-              ? [
-                  {
-                    bidId: bid.id,
-                    bidVersion: bid.version,
-                    rfqLineItemId: quote.rfqLineItemId,
-                    quantity,
-                  },
-                ]
-              : [];
-          }),
-        ),
-        ...(plan ? { version: plan.version } : {}),
-      }),
-    ),
+    savePlan(request.id, plan?.id, {
+      note: data.get('note') || null,
+      lines: bids.flatMap((bid) =>
+        (bid.lineItems ?? []).flatMap((quote) => {
+          const quantity = Number(data.get(bid.id + ':' + quote.rfqLineItemId));
+          return quantity > 0
+            ? [
+                {
+                  bidId: bid.id,
+                  bidVersion: bid.version,
+                  rfqLineItemId: quote.rfqLineItemId,
+                  quantity,
+                },
+              ]
+            : [];
+        }),
+      ),
+      ...(plan ? { version: plan.version } : {}),
+    }),
   );
   return (
     <form
@@ -401,6 +398,7 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
       <Control
         as="textarea"
         name="note"
+        errors={write.fields}
         label="Ghi chú phương án"
         maxLength={1000}
         defaultValue={plan?.note}
@@ -434,14 +432,11 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
   const [totalError, setTotalError] = useState<string>();
   const unit = unitName[request.unit ?? ''];
   const write = useWrite((data: FormData) =>
-    apiFetch<Plan>(
-      plan ? `/api/admin/plans/${plan.id}` : `${adminRequests}/${request.id}/plans`,
-      json(plan ? 'PUT' : 'POST', {
-        note: data.get('note') || null,
-        lines: activeLines.map((bid) => ({ bidId: bid.id, quantity: quantities[bid.id] })),
-        ...(plan ? { version: plan.version } : {}),
-      }),
-    ),
+    savePlan(request.id, plan?.id, {
+      note: data.get('note') || null,
+      lines: activeLines.map((bid) => ({ bidId: bid.id, quantity: quantities[bid.id] })),
+      ...(plan ? { version: plan.version } : {}),
+    }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   if (!bids.length)

@@ -1,12 +1,18 @@
 import { useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
 import { Button } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import styles from '../workspace/workspace.module.css';
 import compStyles from './bid-comparison.module.css';
-import { quotePath, type Bid, type RequestDetail, type RfqLine } from './api';
+import {
+  acceptSplit,
+  bidRevisionPath,
+  requestBidRevision,
+  type Bid,
+  type RequestDetail,
+  type RfqLine,
+} from './api';
 
 export function RequestedFlowers({ lines }: { lines?: RfqLine[] }) {
   if (!lines?.length || lines.length === 1) return null;
@@ -75,27 +81,24 @@ export function BuyerSplitMatrix({
   };
   const write = useWrite(
     (values: FormData) =>
-      apiFetch<{ id: string }>(
-        quotePath + '/' + request.id + '/accept-split',
-        json('POST', {
-          allocations: bids.flatMap((bid) =>
-            (bid.lineItems ?? []).flatMap((row) => {
-              const quantity = Number(values.get(bid.id + ':' + row.rfqLineItemId));
-              return quantity > 0
-                ? [
-                    {
-                      bidId: bid.id,
-                      bidVersion: bid.version,
-                      rfqLineItemId: row.rfqLineItemId,
-                      quantity,
-                    },
-                  ]
-                : [];
-            }),
-          ),
-          confirmPartial: values.get('confirmPartial') === 'on',
-        }),
-      ),
+      acceptSplit(request.id, {
+        allocations: bids.flatMap((bid) =>
+          (bid.lineItems ?? []).flatMap((row) => {
+            const quantity = Number(values.get(bid.id + ':' + row.rfqLineItemId));
+            return quantity > 0
+              ? [
+                  {
+                    bidId: bid.id,
+                    bidVersion: bid.version,
+                    rfqLineItemId: row.rfqLineItemId,
+                    quantity,
+                  },
+                ]
+              : [];
+          }),
+        ),
+        confirmPartial: values.get('confirmPartial') === 'on',
+      }),
     onOrder,
   );
   if (!bids.length || !lines.length || request.status !== 'bidding') return null;
@@ -195,25 +198,31 @@ export function RevisionPanel({
   bid: Bid;
   farm?: boolean;
 }) {
-  const prefix = farm ? '/api/my/invitations' : quotePath;
-  const endpoint = `${prefix}/${request.id}/bids/${bid.id}/revision`;
-  const write = useWrite((values: FormData) => {
-    const prices = (bid.lineItems ?? []).flatMap((line) => {
-      const price = Number(values.get(line.rfqLineItemId));
-      return price ? [{ rfqLineItemId: line.rfqLineItemId, targetUnitPrice: price }] : [];
-    });
-    return apiFetch(
-      endpoint,
-      json('POST', {
+  const endpoint = bidRevisionPath(request.id, bid.id, farm);
+  // Chỉ các dòng có đề xuất giá mới được gửi, nên `prices.N` của API phải đổi lại về ô của dòng hoa đã gửi.
+  const [sentPrices, setSentPrices] = useState<string[]>([]);
+  const write = useWrite(
+    (values: FormData) => {
+      const prices = (bid.lineItems ?? []).flatMap((line) => {
+        const price = Number(values.get(line.rfqLineItemId));
+        return price ? [{ rfqLineItemId: line.rfqLineItemId, targetUnitPrice: price }] : [];
+      });
+      setSentPrices(prices.map((item) => item.rfqLineItemId));
+      return requestBidRevision(request.id, bid.id, {
         bidVersion: bid.version,
         ...(prices.length ? { prices } : {}),
         ...(values.get('targetDeliverableOn')
           ? { targetDeliverableOn: values.get('targetDeliverableOn') }
           : {}),
         note: values.get('note'),
-      }),
-    );
-  });
+      });
+    },
+    undefined,
+    (key) => {
+      const match = /^prices\.(\d+)\./.exec(key);
+      return match ? sentPrices[Number(match[1])] : undefined;
+    },
+  );
   const revision = bid.revision;
   if (revision) {
     const pending =
@@ -276,11 +285,17 @@ export function RevisionPanel({
             min={1}
             max={100_000_000}
             name={line.rfqLineItemId}
+            errors={write.fields}
             label={`Đề xuất giá (đồng) · ${request.lineItems?.find((item) => item.id === line.rfqLineItemId)?.title ?? 'Dòng hoa'}`}
           />
         ))}
-        <Control type="date" name="targetDeliverableOn" label="Ngày giao đề xuất" />
-        <Control name="note" label="Ghi chú" maxLength={500} />
+        <Control
+          type="date"
+          name="targetDeliverableOn"
+          label="Ngày giao đề xuất"
+          errors={write.fields}
+        />
+        <Control name="note" label="Ghi chú" maxLength={500} errors={write.fields} />
         <Feedback error={write.error} />
         <Button type="submit" busy={write.isPending}>
           Gửi đề nghị

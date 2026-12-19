@@ -5,33 +5,13 @@ import { BrandImage } from '../../components/brand-image';
 import catalog from '../catalog/catalog.module.css';
 import { Select } from '../../components/controls';
 import { Empty, ErrorState, Field, Loading } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date, unitName } from '../../lib/format';
 import { getCategories } from '../catalog/api';
 import { PageIntro, useFilters } from '../catalog/components';
+import { getPriceBoard, type PriceBoardItem, type PriceBoardResponse } from './api';
 import styles from './price-board.module.css';
 
-export interface PriceBoardItem {
-  id: string;
-  categoryId: string;
-  categorySlug: string;
-  categoryName: string;
-  flowerLabel: string;
-  grade: string;
-  unit: string;
-  minPriceVnd: string;
-  maxPriceVnd: string;
-  trend: 'up' | 'down' | 'flat';
-  effectiveWeek: string;
-  note: string | null;
-  updatedAt: string;
-}
-
-export interface PriceBoardResponse {
-  effectiveWeek: string | null;
-  weeks: string[];
-  items: PriceBoardItem[];
-}
+export type { PriceBoardItem, PriceBoardResponse };
 
 export const TREND_VIEW = {
   up: { symbol: '▲', label: 'Tăng', className: styles.trendUp },
@@ -49,13 +29,7 @@ export function PriceBoardPage() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const query = useQuery({
     queryKey: ['price-board', category, week],
-    queryFn: ({ signal }) => {
-      const qs = new URLSearchParams();
-      if (category) qs.set('category', category);
-      if (week) qs.set('week', week);
-      const suffix = qs.toString() ? `?${qs}` : '';
-      return apiFetch<PriceBoardResponse>(`/api/price-board${suffix}`, { signal });
-    },
+    queryFn: ({ signal }) => getPriceBoard({ category, week }, signal),
   });
 
   const tableStyle = {
@@ -183,7 +157,7 @@ export function PriceBoardPage() {
 export function HomePriceSnapshot() {
   const query = useQuery({
     queryKey: ['price-board', 'home'],
-    queryFn: ({ signal }) => apiFetch<PriceBoardResponse>('/api/price-board', { signal }),
+    queryFn: ({ signal }) => getPriceBoard({}, signal),
     staleTime: 60_000,
   });
   if (query.isPending || query.isError || !query.data.items.length) return null;

@@ -5,14 +5,12 @@ import { activityNames, googleMapsDirectionsUrl } from '../village-map/api';
 import { CornerFrame, PaperTexture, Seal } from '../../components/ornament';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { apiFetch } from '../../lib/api';
 import { useHeroHeader } from '../../lib/header-mode';
 import {
   CardPhotoLink,
   useArrivalFocus,
   useHeroTransition,
 } from '../../components/card-transition';
-import type { Page } from '../../lib/types';
 import { date, unitName, decimal, responseTime, vnd } from '../../lib/format';
 import {
   ActionLink,
@@ -32,10 +30,10 @@ import {
   ProductCard,
   useFilters,
 } from '../catalog/components';
-import { getCategories, type CatalogProduct } from '../catalog/api';
+import { getCategories } from '../catalog/api';
 import { OwnFarmNote, useFarmRelation } from '../retail/own-farm';
 import { StorefrontReviews } from '../reviews/components';
-import { artisanQuery, getArtisans, type ArtisanDetail } from './api';
+import { artisanQuery, getArtisans, getFarmProducts, type ArtisanDetail } from './api';
 import common from '../catalog/catalog.module.css';
 import styles from './artisans.module.css';
 const days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
@@ -176,15 +174,19 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
       storeChannel,
       storeSort,
     ],
-    queryFn: ({ signal }) => {
-      const qs = new URLSearchParams({ artisan: a.slug, page: String(page) });
-      if (storeQuery.trim()) qs.set('q', storeQuery.trim());
-      if (storeCategory) qs.set('category', storeCategory);
-      if (storeForm) qs.set('form', storeForm);
-      if (storeChannel) qs.set('channel', storeChannel);
-      if (storeSort && storeSort !== 'newest') qs.set('sort', storeSort);
-      return apiFetch<Page<CatalogProduct>>(`/api/products?${qs}`, { signal });
-    },
+    queryFn: ({ signal }) =>
+      getFarmProducts(
+        a.slug,
+        page,
+        {
+          q: storeQuery,
+          category: storeCategory,
+          form: storeForm,
+          channel: storeChannel,
+          sort: storeSort,
+        },
+        signal,
+      ),
   });
   const [lead, ...paragraphs] = a.story.split(/\n\s*\n/);
   const quote = /^“[^”]+”$/.test(lead) ? lead.slice(1, -1) : null;

@@ -10,6 +10,8 @@ Nhà vườn tạo lô rồi thêm mốc bằng multipart tới `POST /api/my/ba
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: lô và mốc nhật ký gọi API qua [manage-api.ts](../../apps/web/src/features/traceability/manage-api.ts) (`saveBatch`, `updateMilestone`, `createMilestone` có tiến trình tải ảnh); lỗi 422 hiện cạnh ô của form lô và form mốc. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 Tại [trang tra cứu](../../apps/web/src/features/traceability/pages.tsx), màn hình rộng đặt ảnh đóng bó cạnh biểu mẫu hình tem, với chú thích “Từ bó hoa về tận luống”. Màn hình hẹp ưu tiên ô mã và nút tra cứu. Nhập mã trên tem thật của lô để mở nhật ký tương ứng. Ảnh đóng bó chỉ minh họa nghề, không phải bằng chứng của lô đang tìm.
 
 Mở [trang truy xuất](../../apps/web/src/features/traceability/lot-page.tsx) để xem thông tin người trồng, trạng thái, cảnh báo tạm ngưng nếu có và mốc thu hoạch ngay cùng tem. Bấm **Xem nhật ký** để tới dòng thời gian. [Quản lý lô](../../apps/web/src/features/traceability/manage.tsx) mặc định dùng danh sách dưới 1.000 px và bảng giai đoạn ở màn hình rộng hơn. Có thể chuyển thủ công. Mở lô để đi thẳng tới ghi mốc khi còn được sửa hoặc tem QR khi đã công khai. Mọi sản phẩm cùng lô vẫn dùng chung mã.

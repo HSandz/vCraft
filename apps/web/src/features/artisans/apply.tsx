@@ -6,22 +6,26 @@ import { ImagePicker } from '../../components/image-picker';
 import { Stepper } from '../../components/stepper';
 import type { StepItem } from '../../components/stepper-model';
 import { Button, ConfirmDialog, ErrorState, Field, Loading, Notice } from '../../components/ui';
-import { apiFetch, apiUpload, ApiError } from '../../lib/api';
+import { ApiError } from '../../lib/api';
+import { useFieldErrors } from '../../lib/use-field-errors';
 import { normalizePhone } from '../../lib/format';
-import type { Category } from '../../lib/types';
-import { sessionKey, useSession } from '../auth/api';
+import { sessionKey, resendEmailVerification, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { validateFarmApply } from '../auth/validation';
 import authStyles from '../auth/pages.module.css';
-import { json } from '../workspace/forms';
+import { getCategories } from '../catalog/api';
 import { Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
+import { applyForFarm } from './manage-api';
 
 const STEPS: StepItem[] = [
   { key: 'farm', label: 'Nhà vườn', note: 'Tên vườn & hoa chủ lực' },
   { key: 'evidence', label: 'Minh chứng', note: 'Ảnh thực tế ruộng hoa' },
   { key: 'review', label: 'BQL duyệt', note: 'Kiểm tra và công khai' },
 ];
+
+/** Ảnh minh chứng do API báo ở khóa `files`, còn trên form là bộ chọn ảnh `images`. */
+const imageAlias = (key: string) => (key === 'files' ? 'images' : undefined);
 
 /** Mở nhà vườn: thành viên đã đăng nhập, đã xác minh email, nộp hồ sơ để Ban quản lý duyệt. */
 export function FarmApplyPage() {
@@ -58,7 +62,7 @@ function FarmApply() {
 
 function VerifyFirst() {
   const resend = useMutation({
-    mutationFn: () => apiFetch('/api/auth/verify-email/resend', json('POST')),
+    mutationFn: resendEmailVerification,
   });
   return (
     <section className={workspace.panel} aria-labelledby="farm-verify">
@@ -95,14 +99,14 @@ function ApplyForm({
     phone: defaultPhone,
   });
   const [files, setFiles] = useState<File[]>([]);
-  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const { errors, set: setErrors, setFromError, clear } = useFieldErrors(imageAlias);
   const [progress, setProgress] = useState<number>();
   const [confirm, setConfirm] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
 
   const categories = useQuery({
     queryKey: ['categories'],
-    queryFn: () => apiFetch<Category[]>('/api/categories'),
+    queryFn: getCategories,
   });
   const mutation = useMutation({
     mutationFn: async () => {
@@ -113,22 +117,14 @@ function ApplyForm({
       });
       files.forEach((file) => body.append('files', file));
       setProgress(0);
-      await apiUpload('/api/artisans/apply', body, setProgress);
+      await applyForFarm(body, setProgress);
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: sessionKey });
       navigate('/quan-ly/ho-so', { replace: true, state: { notice: 'Đã gửi hồ sơ nhà vườn.' } });
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.details.fields) {
-        const next: Record<string, string[]> = {};
-        for (const [key, list] of Object.entries(error.details.fields)) {
-          if (key !== 'files' && list.length > 0) next[key] = list;
-        }
-        const imageErrors = error.details.fields.files ?? error.details.fields.images;
-        if (imageErrors?.length) next.images = imageErrors;
-        setErrors(next);
-      }
+      setFromError(error);
       // Đã có nhà vườn (409) hoặc email chưa xác minh (403): làm mới phiên để trang tự điều hướng.
       if (error instanceof ApiError && (error.status === 409 || error.status === 403))
         void client.invalidateQueries({ queryKey: sessionKey });
@@ -143,13 +139,6 @@ function ApplyForm({
     if (mutation.isError) errorRef.current?.focus();
   }, [mutation.isError, mutation.error]);
 
-  const clear = (name: string) =>
-    setErrors((prev) => {
-      if (!(name in prev)) return prev;
-      const next = { ...prev };
-      delete next[name];
-      return next;
-    });
   const field = (
     name: string,
     label: string,

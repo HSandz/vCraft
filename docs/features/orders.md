@@ -16,6 +16,8 @@ Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa c�
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: ghi tiến độ/giao hàng và liên kết lô của phần việc gọi qua [orders/api.ts](../../apps/web/src/features/orders/api.ts) (`submitAllocationUpdate`, `linkAllocationBatches`); lỗi 422 hiện cạnh ô, riêng `batchIds`/`items` hiện dưới danh sách lô. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 [Danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) lấy dữ liệu từ `GET /api/orders` và `GET /api/orders/:id`. Mỗi phần hiện số lượng, ngày giao, trạng thái, lý do thiếu hoặc hủy, liên hệ và liên kết lô khi có. Khách xác nhận đã nhận từng phần qua API sau khi nhà vườn giao. Nút khóa khi gửi và dữ liệu được tải lại khi lưu hoặc gặp 409.
 
 [Phần việc nhà vườn](../../apps/web/src/features/orders/artisan.tsx) dùng từ cùng API đọc đơn, chỉ hiện phần do backend cấp cho hộ. Sau khi bắt đầu, hộ ghi tiến độ, liên kết lô đã công bố hoặc ghi số lượng thực giao và ngày giao. KB-04 đã chạy qua giao hàng và xác nhận nhận hàng trên Chromium.

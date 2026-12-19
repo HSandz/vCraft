@@ -1,3 +1,4 @@
+import { apiFetch, apiUpload, json } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export const myBatchesPath = '/api/my/batches';
@@ -44,3 +45,24 @@ export interface BatchDetail extends BatchSummary {
   qrUrl: string;
   milestones: Milestone[];
 }
+
+/** Tạo (không có `id`) hoặc sửa lô hoa của nhà vườn; nhật ký và QR gắn theo lô này. */
+export const saveBatch = (id: string | undefined, body: Record<string, unknown>) =>
+  apiFetch<BatchDetail>(
+    id ? `${myBatchesPath}/${id}` : myBatchesPath,
+    json(id ? 'PUT' : 'POST', body),
+  );
+
+/** Sửa một mốc nhật ký đã có (JSON, không đổi ảnh). */
+export const updateMilestone = (
+  batchId: string,
+  milestoneId: string,
+  body: Record<string, unknown>,
+) => apiFetch(`${myBatchesPath}/${batchId}/milestones/${milestoneId}`, json('PUT', body));
+
+/** Thêm mốc nhật ký mới kèm ảnh (multipart, có tiến trình); `requestKey` trong `data` chống gửi lặp. */
+export const createMilestone = (
+  batchId: string,
+  data: FormData,
+  onProgress: (value: number) => void,
+) => apiUpload(`${myBatchesPath}/${batchId}/milestones`, data, onProgress);

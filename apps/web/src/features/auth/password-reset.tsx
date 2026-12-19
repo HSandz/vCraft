@@ -4,8 +4,14 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { PasswordField, TextField } from '../../components/controls';
 import { ActionLink, Button, ErrorState, Field, Loading, Notice } from '../../components/ui';
 import { Icon } from '../../components/icons';
-import { apiFetch, ApiError } from '../../lib/api';
-import { sessionKey } from './api';
+import { ApiError } from '../../lib/api';
+import { fieldErrorsFrom, type FieldErrors } from '../../lib/field-errors';
+import {
+  confirmPasswordReset,
+  getPasswordResetStatus,
+  requestPasswordReset,
+  sessionKey,
+} from './api';
 import { AuthCard } from './pages';
 import { checkPasswordRules, maskEmail, PASSWORD_RULE } from './validation';
 import styles from './pages.module.css';
@@ -36,8 +42,7 @@ function writeStoredResetEmail(email: string): void {
 export function ForgotPasswordPage() {
   const status = useQuery({
     queryKey: ['password-reset-status'],
-    queryFn: ({ signal }) =>
-      apiFetch<{ emailEnabled: boolean }>('/api/auth/password-reset/status', { signal }),
+    queryFn: getPasswordResetStatus,
   });
 
   if (status.isPending) {
@@ -93,19 +98,15 @@ function RequestFlow() {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   const send = useMutation({
-    mutationFn: (targetEmail: string) =>
-      apiFetch<{ message: string }>('/api/auth/password-reset/request', {
-        method: 'POST',
-        body: JSON.stringify({ email: targetEmail }),
-      }),
+    mutationFn: requestPasswordReset,
     onSuccess: (_data, targetEmail) => {
       setSubmittedEmail(targetEmail);
       writeStoredResetEmail(targetEmail);
       setCountdown(60);
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.details.fields?.email?.length)
-        setError(e.details.fields.email);
+      const emailErrors = fieldErrorsFrom(e).email;
+      if (emailErrors) setError(emailErrors);
     },
   });
 
@@ -239,30 +240,18 @@ export function ResetPasswordPage() {
 
   const [newPassword, setNewPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [errors, setErrors] = useState<FieldErrors>({});
   const [prefillEmail] = useState(() => readStoredResetEmail());
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const reset = useMutation({
-    mutationFn: (password: string) =>
-      apiFetch('/api/auth/password-reset/confirm', {
-        method: 'POST',
-        body: JSON.stringify({ token, newPassword: password }),
-      }),
+    mutationFn: (password: string) => confirmPasswordReset(token, password),
     // Mọi phiên cũ đã bị đóng ở máy chủ; bỏ phiên đang nhớ để header không còn hiện đã đăng nhập.
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: sessionKey });
       writeStoredResetEmail('');
     },
-    onError: (e) => {
-      if (e instanceof ApiError && e.details.fields) {
-        setErrors(
-          Object.fromEntries(
-            Object.entries(e.details.fields).filter(([, list]) => list.length > 0),
-          ),
-        );
-      }
-    },
+    onError: (e) => setErrors(fieldErrorsFrom(e)),
   });
 
   const invalidLink =

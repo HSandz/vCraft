@@ -121,6 +121,16 @@ Trong một module backend, yêu cầu đi qua bốn lớp, mỗi lớp một tr
 
 Frontend hiển thị, nhận thao tác và báo lỗi; backend là nơi quyết định quyền, trạng thái và dữ liệu hợp lệ. CSDL là nguồn trạng thái đáng tin cậy; client không tự quyết định trạng thái nghiệp vụ.
 
+Frontend cũng tách lớp theo thư mục của từng tính năng (tiêu chí G05):
+
+| Lớp frontend | Nơi đặt | Quy tắc |
+| --- | --- | --- |
+| Truy cập dữ liệu | `features/<feature>/api.ts` (hoặc `manage-api.ts` cho phần quản lý của nhà vườn) | Chỉ nơi này gọi `apiFetch`/`apiUpload` của [lib/api.ts](../apps/web/src/lib/api.ts): hàm có kiểu cho từng URL, phương thức và thân yêu cầu, cùng `queryOptions` dùng chung. Hàm không import thành phần giao diện |
+| Giao diện | `*.tsx` trong cùng thư mục | Chỉ gọi hàm của `api.ts` qua TanStack Query hoặc `useWrite`; không có `fetch`/`apiFetch` trong `.tsx`. Khóa query và việc làm mới sau khi ghi do component quyết định, nên không đổi khi chuyển hàm sang `api.ts` |
+| Lỗi theo trường | [lib/field-errors.ts](../apps/web/src/lib/field-errors.ts), [lib/use-field-errors.ts](../apps/web/src/lib/use-field-errors.ts), `useWrite`/`Control` ở [workspace/forms.tsx](../apps/web/src/features/workspace/forms.tsx) | Lỗi 422 `{ fields }` của API luôn đi qua cùng một hàm chuẩn hóa (khóa lồng `lines.0.quantity`, đổi tên về tên ô trên form), hiện cạnh ô nhập với `aria-invalid` và `aria-describedby`; trường không có ô nào hiển thị được dồn vào lỗi chung |
+
+Quy tắc kiểm tra: `grep -rln "apiFetch\|apiUpload" apps/web/src --include=*.tsx` chỉ còn [payments/commercial.tsx](../apps/web/src/features/payments/commercial.tsx), đang chờ chuyển sang `payments/api.ts` cùng phần thanh toán.
+
 Tên tính năng dùng thống nhất trong code và docs:
 
 | Tên | Phạm vi |

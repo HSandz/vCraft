@@ -1,4 +1,4 @@
-import { apiFetch } from '../../lib/api';
+import { apiFetch, json } from '../../lib/api';
 import type { Media, Page } from '../../lib/types';
 export interface News {
   id: string;
@@ -54,3 +54,51 @@ export function getNews(params: URLSearchParams, signal?: AbortSignal) {
 }
 export const getNewsDetail = (slug: string, signal: AbortSignal) =>
   apiFetch<News>(`/api/news/${encodeURIComponent(slug)}`, { signal });
+
+export interface PriceBoardItem {
+  id: string;
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  flowerLabel: string;
+  grade: string;
+  unit: string;
+  minPriceVnd: string;
+  maxPriceVnd: string;
+  trend: 'up' | 'down' | 'flat';
+  effectiveWeek: string;
+  note: string | null;
+  updatedAt: string;
+}
+
+export interface PriceBoardResponse {
+  effectiveWeek: string | null;
+  weeks: string[];
+  items: PriceBoardItem[];
+}
+
+/** Bảng giá hoa sỉ công khai; không có tham số thì lấy tuần hiệu lực mới nhất. */
+export function getPriceBoard(
+  { category, week }: { category?: string; week?: string },
+  signal?: AbortSignal,
+) {
+  const qs = new URLSearchParams();
+  if (category) qs.set('category', category);
+  if (week) qs.set('week', week);
+  const suffix = qs.toString() ? `?${qs}` : '';
+  return apiFetch<PriceBoardResponse>(`/api/price-board${suffix}`, { signal });
+}
+
+export const getAdminPriceBoard = (signal?: AbortSignal) =>
+  apiFetch<PriceBoardResponse>('/api/admin/price-board', { signal });
+/** Thêm mục giá mới (không có `id`) hoặc sửa mục đang chọn. */
+export const savePriceBoardItem = (id: string | undefined, body: Record<string, unknown>) =>
+  apiFetch(
+    id ? `/api/admin/price-board/${id}` : '/api/admin/price-board',
+    json(id ? 'PUT' : 'POST', body),
+  );
+
+export const adminNewsPath = '/api/admin/news';
+/** Soạn bản tin mới hoặc sửa tin đã có (Ban quản lý). */
+export const saveAdminNews = <T>(id: string | undefined, body: Record<string, unknown>) =>
+  apiFetch<T>(id ? `${adminNewsPath}/${id}` : adminNewsPath, json(id ? 'PUT' : 'POST', body));

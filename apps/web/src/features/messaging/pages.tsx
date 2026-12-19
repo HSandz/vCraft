@@ -3,48 +3,36 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, NavLink, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
+import { errorSummary } from '../../lib/field-errors';
 import { fold } from '../../lib/text';
 import { FilePicker, SearchField } from '../../components/controls';
 import { Button, Empty, Field } from '../../components/ui';
-import { apiFetch, apiUpload } from '../../lib/api';
 import { date, dayTimeInVietnam } from '../../lib/format';
-import type { Media } from '../../lib/types';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
 import { QueryContent, Workspace } from '../workspace/layout';
-import { inboxPath, inboxRoles, type Thread } from './api';
+import {
+  editMessage,
+  getOlderMessages,
+  inboxPath,
+  inboxRoles,
+  markConversationRead,
+  recallMessage,
+  sendMessage,
+  uploadMessageImages,
+  type Conversation,
+  type Message,
+  type Thread,
+} from './api';
 import styles from './messaging.module.css';
 
-interface Message {
-  id: string;
-  senderId: string;
-  senderName: string;
-  body: string;
-  createdAt: string;
-  editedAt: string | null;
-  recalledAt: string | null;
-  cardJson: { type: string; title: string; link: string; note?: string } | null;
-  version: number;
-  images: Media[];
-  canEdit: boolean;
-  canRecall: boolean;
-  revisions?: { version: number; body: string }[];
-}
-interface Conversation {
-  thread: Thread;
-  messages: Message[];
-  reads: { accountId: string; lastReadAt: string }[];
-  before: string | null;
-}
 const contextLabel = {
   farm_inquiry: 'Hỏi nhà vườn',
   rfq_thread: 'Yêu cầu báo giá',
   order_thread: 'Đơn hàng',
   dispute_thread: 'Khiếu nại',
 };
-const post = <T,>(path: string, payload: unknown) =>
-  apiFetch<T>(path, { method: 'POST', body: JSON.stringify(payload) });
 
 export function InboxPage() {
   const { id } = useParams();
@@ -154,21 +142,13 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
   };
   useEffect(() => {
     if (lastId && readNeeded) {
-      void post(path + '/read', { messageId: lastId }).catch(() => undefined);
+      void markConversationRead(id, lastId).catch(() => undefined);
     }
-  }, [path, lastId, readNeeded]);
+  }, [id, lastId, readNeeded]);
 
   const upload = async (id: string) => {
     if (!images.length) return;
-    const body = new FormData();
-    body.append('ownerType', 'message-image');
-    body.append('ownerId', id);
-    for (const image of images) body.append('files', image);
-    const result = await apiUpload<{ failed: { name: string; reason: string }[] }>(
-      '/api/media',
-      body,
-      () => undefined,
-    );
+    const result = await uploadMessageImages(id, images);
     if (result.failed.length) {
       const failed = new Set(result.failed.map((file) => file.name));
       setImages(images.filter((file) => failed.has(file.name)));
@@ -178,19 +158,14 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
   const send = useMutation({
     mutationFn: async () => {
       if (edit) {
-        await post(path + '/messages/' + edit.id + '/edit', { version: edit.version, body: draft });
+        await editMessage(id, edit.id, edit.version, draft);
       } else {
-        const id =
+        const messageId =
           pendingImagesFor ??
-          (
-            await post<{ id: string }>(path + '/messages', {
-              body: draft,
-              ...(cardType ? { card: { type: cardType, id: cardId } } : {}),
-            })
-          ).id;
+          (await sendMessage(id, draft, cardType ? { type: cardType, id: cardId } : undefined)).id;
         if (images.length) {
-          setPendingImagesFor(id);
-          await upload(id);
+          setPendingImagesFor(messageId);
+          await upload(messageId);
         }
       }
     },
@@ -207,8 +182,7 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
     onSettled: refresh,
   });
   const recall = useMutation({
-    mutationFn: (message: Message) =>
-      post(path + '/messages/' + message.id + '/recall', { version: message.version }),
+    mutationFn: (message: Message) => recallMessage(id, message.id, message.version),
     onSuccess: async (_result, message) => {
       setHistory(
         (value) =>
@@ -233,7 +207,7 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
     },
   });
   const more = useMutation({
-    mutationFn: (before: string) => apiFetch<Conversation>(path + '?before=' + before),
+    mutationFn: (before: string) => getOlderMessages(id, before),
     onSuccess: ({ messages, before }) =>
       setHistory((previous) => ({
         messages: [...messages, ...(previous?.messages ?? [])],
@@ -475,7 +449,7 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                   )}
                 </div>
                 {(send.error || recall.error || more.error) && (
-                  <p role="alert">{(send.error ?? recall.error ?? more.error)?.message}</p>
+                  <p role="alert">{errorSummary((send.error ?? recall.error ?? more.error)!)}</p>
                 )}
               </form>
             </>

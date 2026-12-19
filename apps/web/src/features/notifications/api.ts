@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiFetch, ApiError } from '../../lib/api';
+import { apiFetch, ApiError, json } from '../../lib/api';
 
 export interface NotificationPreferences {
   emailOrders: boolean;
@@ -54,6 +54,9 @@ export function useNotificationStream(userId?: string) {
     return () => events.close();
   }, [userId, client]);
 }
+
+export const saveNotificationPreferences = (body: Record<string, boolean>) =>
+  apiFetch<NotificationPreferences>('/api/notifications/preferences', json('PUT', body));
 
 export function useNotificationPreferences(userId?: string) {
   return useQuery({
