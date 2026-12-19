@@ -33,6 +33,8 @@ Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), k
 
 ### Xử lý nghiệp vụ
 
+**Truy cập dữ liệu (G09).** [AnalyticsService](../../apps/api/src/modules/analytics/analytics.service.ts) không còn SQL thô. Tổng hợp theo kênh/nhà vườn dùng `QueryBuilder` trên `EscrowLedgerEntry` (nối `Allocation`, `RetailOrder`, `TourBooking` bằng `leftJoin(Entity, ...)`) với biểu thức ANSI `CASE`/`SUM`/`COALESCE`; các phần PostgreSQL riêng được viết lại: `COUNT(*) FILTER` thành `repository.countBy` hoặc `SUM(CASE ...)`; `DISTINCT ON` (số dư giữ mới nhất) thành `sequence IN (SELECT MAX(sequence) ... GROUP BY khóa giao dịch)`; gom theo ngày `AT TIME ZONE 'Asia/Ho_Chi_Minh'` thành gom ở ứng dụng bằng `vnDate` và cộng `BigInt` (chính xác từng đồng); phút phản hồi chào giá và tỷ lệ giao đúng hạn tính ở ứng dụng; lô sắp hết hàng và bảng xếp hạng nhà vườn (sắp ổn định theo tên rồi theo doanh thu) tính ở ứng dụng từ vài truy vấn đơn giản. Kết quả đã đối chiếu với bản SQL thô cũ trên cùng dữ liệu (mọi nhà vườn và mọi kỳ 7d/30d/90d/12m, thêm báo cáo quản trị), kết quả trùng nhau, riêng thứ tự giữa các nhà vườn trùng cả doanh thu lẫn tên nay được cố định theo `id`.
+
 - `AnalyticsService` tổng hợp `release_farm` (thực nhận nhà vườn) và `commission` (phí sàn) từ `escrow_ledger` theo từng kênh qua CTE tách biệt để tránh nhân chéo (Cartesian product), kiểm chứng bất biến `GMV = thực nhận + phí sàn` và `availableBalanceVnd + pendingPayoutVnd + totalWithdrawnVnd === lifetimeReleasedVnd` (đối soát cả các lệnh rút tiền đang chờ duyệt/chi), đồng thời kiểm tra chênh lệch giữa `farm_wallets.pendingEscrowVnd` với số dư đang giữ mới nhất trên `escrow_ledger`.
 - Khi tổng hợp GMV bán lẻ theo loại hoa (`categories`), truy vấn dùng `SUM(roi."lineTotalVnd") FILTER (WHERE ro.id IS NOT NULL)` sau `LEFT JOIN retail_orders` đã lọc trạng thái đã xác nhận/đang xử lý/hoàn tất trong kỳ, bảo đảm đơn hủy, chưa thanh toán, đã hoàn hoặc ngoài kỳ không làm sai lệch doanh số loại hoa.
 - `slaAlerts.lateAllocations` đếm các phần việc đang hoạt động (`pending`, `in_production`, `packed`, `in_transit`) có `committedOn < vnDate(now)` theo múi giờ `Asia/Ho_Chi_Minh`; `slaAlerts.openDisputesOver24h` đếm các khiếu nại ở trạng thái `awaiting_vendor_response` hoặc `under_mediation` quá 24 giờ.
@@ -40,7 +42,7 @@ Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), k
 ## Cách kiểm tra và kết quả
 
 - Unit test: `apps/api/src/modules/analytics/analytics-rules.spec.ts` và `apps/api/src/modules/analytics/csv.spec.ts`.
-- Integration test: `tests/integration/commercial-phase4.test.mjs` (đối soát 1:1 ví, phân quyền ẩn tài chính với `moderator`, kiểm tra CSV BOM, hồi quy loại trừ đơn chưa thanh toán/đã hủy khỏi `retailGmvVnd` và kiểm đếm chính xác `operations`).
+- Integration test: [messaging-notifications-analytics.test.mjs](../../tests/integration/messaging-notifications-analytics.test.mjs) so báo cáo quản trị với phép đếm/phép cộng SQL độc lập (đếm tổng quan, số sản phẩm theo loại, tổng thực nhận/phí sàn, tổng chuỗi ngày, số dư ký quỹ, thứ tự bảng xếp hạng) và báo cáo nhà vườn mới toàn số 0; `tests/integration/commercial-phase4.test.mjs` (đối soát 1:1 ví, phân quyền ẩn tài chính với `moderator`, kiểm tra CSV BOM, hồi quy loại trừ đơn chưa thanh toán/đã hủy khỏi `retailGmvVnd` và kiểm đếm chính xác `operations`).
 - E2E Playwright: `tests/e2e/commercial-phase4.spec.ts`.
 
 ## Cập nhật giao diện thống kê và đánh dấu dịp lễ (Việc 3)
