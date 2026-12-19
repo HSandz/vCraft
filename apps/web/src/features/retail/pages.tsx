@@ -6,21 +6,15 @@ import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import {
-  EvidenceField,
-  EvidencePhotos,
-  evidenceFiles,
-  post,
-  uploadEvidence,
-  vnd,
-} from '../payments/commercial';
+import { EvidenceField, EvidencePhotos, evidenceFiles, vnd } from '../payments/commercial';
 import { ReviewForm } from '../reviews/components';
+import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
-import { retailStates, type RetailDetail, type RetailOrder } from './api';
+import { deliverRetailOrder, retailStates, type RetailDetail, type RetailOrder } from './api';
 import { PaymentBox } from './payment-box';
 import styles from './retail.module.css';
 
@@ -152,7 +146,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
       await uploadEvidence('retail-pod', order.id, photos);
       setUploaded(true);
     }
-    return post(path + '/deliver', {
+    return deliverRetailOrder(order.id, {
       ...version,
       recipientName: values.get('recipientName'),
       otp: values.get('otp'),
@@ -260,6 +254,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           >
             <Control
               name="recipientName"
+              errors={deliver.fields}
               label="Tên người nhận"
               required
               minLength={2}

@@ -3,19 +3,25 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Button, Empty } from '../../components/ui';
-import { ApiError, apiFetch } from '../../lib/api';
+import { ApiError } from '../../lib/api';
 import { date } from '../../lib/format';
 import type { Category, Certificate } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import { getPins } from '../village-map/api';
 import { formatCoordinate } from './location-point';
 import {
+  addFarmStaff,
   ownerProfilePath,
+  saveCertificate,
+  saveOwnerBank,
+  saveOwnerLocation,
+  saveOwnerProfile,
+  saveVisitSettings,
   type FarmChangeRequest,
   type FarmStaffMember,
   type OwnerProfile,
@@ -289,22 +295,19 @@ function ProfileForm({
       address: text(values, 'address'),
       mainCategoryId: text(values, 'mainCategoryId'),
     };
-    return apiFetch<OwnerProfile>(
-      ownerProfilePath + (active ? '/public' : '/registration'),
-      json('PUT', {
-        ...base,
-        ...(active
-          ? {
-              story: text(values, 'story') || null,
-              foundedYear: optionalNumber(values, 'foundedYear'),
-              generations: optionalNumber(values, 'generations'),
-              showPhone: values.has('showPhone'),
-            }
-          : {
-              note: text(values, 'note') || null,
-            }),
-      }),
-    );
+    return saveOwnerProfile(active, {
+      ...base,
+      ...(active
+        ? {
+            story: text(values, 'story') || null,
+            foundedYear: optionalNumber(values, 'foundedYear'),
+            generations: optionalNumber(values, 'generations'),
+            showPhone: values.has('showPhone'),
+          }
+        : {
+            note: text(values, 'note') || null,
+          }),
+    });
   });
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -419,14 +422,11 @@ const FALLBACK_CENTER = { lat: 21.07, lng: 105.73 };
 function LocationForm({ profile }: { profile: OwnerProfile }) {
   const write = useWrite<OwnerProfile & { queuedChangeRequest?: boolean }, FormData>(
     (values: FormData) =>
-      apiFetch<OwnerProfile & { queuedChangeRequest?: boolean }>(
-        ownerProfilePath + '/location',
-        json('PUT', {
-          lat: Number(values.get('lat')),
-          lng: Number(values.get('lng')),
-          confirmOutside: values.has('confirmOutside'),
-        }),
-      ),
+      saveOwnerLocation({
+        lat: Number(values.get('lat')),
+        lng: Number(values.get('lng')),
+        confirmOutside: values.has('confirmOutside'),
+      }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   // Hai ô nhập và bản đồ dùng chung một nguồn: gõ tay làm ghim di chuyển, bấm bản đồ làm hai ô đổi theo.
@@ -498,14 +498,11 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
 
 function BankForm({ profile }: { profile: OwnerProfile }) {
   const write = useWrite<OwnerProfile, FormData>((values: FormData) =>
-    apiFetch<OwnerProfile>(
-      ownerProfilePath + '/bank',
-      json('PUT', {
-        bankCode: text(values, 'bankCode'),
-        bankAccountNumber: text(values, 'bankAccountNumber'),
-        bankAccountHolder: text(values, 'bankAccountHolder'),
-      }),
-    ),
+    saveOwnerBank({
+      bankCode: text(values, 'bankCode'),
+      bankAccountNumber: text(values, 'bankAccountNumber'),
+      bankAccountHolder: text(values, 'bankAccountHolder'),
+    }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -569,13 +566,7 @@ function staffError(error: Error | null): Error | null {
 function StaffSection() {
   const query = useWorkspaceQuery<FarmStaffMember[]>(ownerProfilePath + '/staff');
   const write = useWrite((values: FormData) =>
-    apiFetch<FarmStaffMember>(
-      ownerProfilePath + '/staff',
-      json('POST', {
-        email: text(values, 'email'),
-        title: text(values, 'title') || null,
-      }),
-    ),
+    addFarmStaff({ email: text(values, 'email'), title: text(values, 'title') || null }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -659,23 +650,20 @@ const activities = {
 
 function VisitForm({ visit }: { visit: VisitSettings }) {
   const write = useWrite((values: FormData) =>
-    apiFetch(
-      ownerProfilePath + '/visit',
-      json('PUT', {
-        enabled: values.has('enabled'),
-        paused: values.has('paused'),
-        schedule: weekdays.map((_, i) => {
-          const open = text(values, `schedule.${i}.open`);
-          const close = text(values, `schedule.${i}.close`);
-          return open || close ? { open, close } : null;
-        }),
-        activities: values.getAll('activities'),
-        fee: text(values, 'fee') || null,
-        notes: text(values, 'notes') || null,
-        pausedReason: text(values, 'pausedReason') || null,
-        reopenOn: text(values, 'reopenOn') || null,
+    saveVisitSettings({
+      enabled: values.has('enabled'),
+      paused: values.has('paused'),
+      schedule: weekdays.map((_, i) => {
+        const open = text(values, `schedule.${i}.open`);
+        const close = text(values, `schedule.${i}.close`);
+        return open || close ? { open, close } : null;
       }),
-    ),
+      activities: values.getAll('activities'),
+      fee: text(values, 'fee') || null,
+      notes: text(values, 'notes') || null,
+      pausedReason: text(values, 'pausedReason') || null,
+      reopenOn: text(values, 'reopenOn') || null,
+    }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -764,17 +752,13 @@ function VisitForm({ visit }: { visit: VisitSettings }) {
 }
 
 function CertificateForm({ certificate }: { certificate?: Certificate }) {
-  const endpoint = ownerProfilePath + '/certificates' + (certificate ? '/' + certificate.id : '');
   const write = useWrite((values: FormData) =>
-    apiFetch(
-      endpoint,
-      json(certificate ? 'PUT' : 'POST', {
-        name: text(values, 'name'),
-        issuer: text(values, 'issuer'),
-        issuedOn: text(values, 'issuedOn'),
-        expiresOn: text(values, 'expiresOn') || null,
-      }),
-    ),
+    saveCertificate(certificate?.id, {
+      name: text(values, 'name'),
+      issuer: text(values, 'issuer'),
+      issuedOn: text(values, 'issuedOn'),
+      expiresOn: text(values, 'expiresOn') || null,
+    }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (

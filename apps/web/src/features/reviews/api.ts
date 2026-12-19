@@ -1,4 +1,4 @@
-import { apiFetch } from '../../lib/api';
+import { apiFetch, apiUpload } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export interface VerifiedReview {
@@ -72,3 +72,12 @@ export const moderateReview = (id: string, status: 'published' | 'hidden', reaso
     method: 'POST',
     body: JSON.stringify({ status, reason }),
   });
+
+/** Ảnh đính kèm đánh giá (tối đa 5); tách khỏi bước lưu đánh giá để đánh giá vẫn được giữ khi ảnh lỗi. */
+export function uploadReviewImages(reviewId: string, files: File[]) {
+  const body = new FormData();
+  body.set('ownerType', 'review');
+  body.set('ownerId', reviewId);
+  for (const file of files.slice(0, 5)) body.append('files', file);
+  return apiUpload('/api/media', body, () => undefined);
+}

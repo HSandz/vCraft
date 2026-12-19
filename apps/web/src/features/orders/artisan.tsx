@@ -3,15 +3,19 @@ import { Link } from 'react-router';
 import { useRef, useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
 import { Button, ConfirmDialog } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { batchStatuses, myBatchesPath, type BatchSummary } from '../traceability/manage-api';
 import { ListPager, useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import type { Allocation, OrderDetail } from './api';
+import {
+  linkAllocationBatches,
+  submitAllocationUpdate,
+  type Allocation,
+  type OrderDetail,
+} from './api';
 import { OrderList, OrderLoader } from './pages';
 import { ArtisanProposals } from './reallocation';
 
@@ -78,18 +82,16 @@ function AllocationForm({
   part: Allocation;
 }) {
   const write = useWrite((values: FormData) =>
-    apiFetch(
-      endpoint + '/' + mode,
-      json(
-        'POST',
-        mode === 'progress'
-          ? { note: values.get('note') }
-          : {
-              deliveredOn: values.get('deliveredOn'),
-              deliveredQty: Number(values.get('deliveredQty')),
-              shortfallReason: values.get('shortfallReason') || null,
-            },
-      ),
+    submitAllocationUpdate(
+      endpoint,
+      mode,
+      mode === 'progress'
+        ? { note: values.get('note') }
+        : {
+            deliveredOn: values.get('deliveredOn'),
+            deliveredQty: Number(values.get('deliveredQty')),
+            shortfallReason: values.get('shortfallReason') || null,
+          },
     ),
   );
   const input = { errors: write.fields, disabled: write.isPending };
@@ -184,7 +186,7 @@ function LinkLots({ part }: { part: Allocation }) {
     `${myBatchesPath}?status=public&page=${page}`,
   );
   const write = useWrite((items: { batchId: string; allocatedQty: number }[]) =>
-    apiFetch(`/api/allocations/${part.id}/batches`, json('PUT', { items })),
+    linkAllocationBatches(part.id, items),
   );
   // Nút lưu luôn bấm được; chọn quá giới hạn thì báo lỗi khi gửi (nút chỉ khóa lúc đang gọi API).
   const [submitted, setSubmitted] = useState(false);

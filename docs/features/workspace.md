@@ -151,3 +151,17 @@ Khách có thêm **Tổng quan mua hàng** và **Đơn mua lẻ**. Thành viên 
 ## Tác vụ mua hàng trên điện thoại
 
 Trong [tổng quan khách mua](../../apps/web/src/features/workspace/buyer-dashboard.tsx), liên kết trong danh sách việc cần làm có vùng bấm cao tối thiểu 44 px trên màn hình nhỏ. Mở một việc để xem chi tiết hoặc dùng nút thao tác bên cạnh. Dữ liệu và quyền xử lý giữ nguyên.
+
+## Lớp dữ liệu và lỗi theo trường (G05, G06)
+
+Mục này giải thích cách khung làm việc tách giao diện khỏi truy cập dữ liệu và cách form báo lỗi do máy chủ trả về. Quy tắc chung ở [architecture.md](../architecture.md#3-tổ-chức-repo-và-phân-lớp).
+
+**Truy cập dữ liệu.** [workspace/api.ts](../../apps/web/src/features/workspace/api.ts) giữ các lời gọi của khung chung: `getWorkspaceData` cho `useWorkspaceQuery`, `runCommand` cho nút `Command`, `setVisitPaused` (tạm dừng đón khách trên tổng quan vườn), `uploadMedia` (tải ảnh, có tiến trình) và `uploadEvidence` (ảnh minh chứng khiếu nại, giao hàng). Các tính năng khác có `api.ts` riêng và component chỉ gọi hàm trong đó. Hàm `json(method, data)` chuyển từ `workspace/forms.tsx` về [lib/api.ts](../../apps/web/src/lib/api.ts) vì nó không phải giao diện; `forms.tsx` vẫn xuất lại để mã cũ không đổi. Tiêu đề `Idempotency-Key` vẫn do `criticalWrite` trong `lib/api.ts` gắn tự động theo URL, nên việc chuyển lời gọi sang `api.ts` không đổi hành vi gửi lặp.
+
+**Lỗi theo trường.** API trả 422 dạng `{ "fields": { "lines.0.quantity": ["Số lượng phải từ 1."] } }`. Luồng hiển thị:
+
+1. `useWrite` (và `useFieldErrors` cho form dùng `useMutation` trực tiếp như đăng nhập, mở nhà vườn) gọi `fieldErrorsFrom(error, alias)` ở [lib/field-errors.ts](../../apps/web/src/lib/field-errors.ts): bỏ thông báo rỗng, chuẩn hóa khóa `lines[0].quantity` thành `lines.0.quantity`, và nếu form có tham số `alias` thì đổi khóa của API sang tên ô thực tế (ví dụ nháp yêu cầu báo giá đổi `lineItems.1.title` thành `title-0`, chào giá nhiều dòng đổi `lineItems.N.unitPrice` thành `price-<mã dòng>`).
+2. `Control`, `MoneyControl` và `Combobox` nhận `errors` và dựng `aria-invalid` cùng `aria-describedby` trỏ tới thông báo của `Field`; `useWrite` đưa tiêu điểm về ô sai đầu tiên.
+3. Sau khi hiển thị, `useWrite` kiểm tra DOM của form: khóa nào không có ô nhập đang đánh dấu lỗi thì lý do của nó được nối vào `error.message`, để `Feedback` (lỗi chung) vẫn nói được nguyên nhân thay vì chỉ "Vui lòng kiểm tra dữ liệu đã nhập". Nơi không có ô nhập (khung nhắn tin) dùng `errorSummary(error)`.
+
+Kiểm thử: [field-errors.test.ts](../../apps/web/src/lib/field-errors.test.ts) (8 ca) cho chuẩn hóa khóa lồng, đổi tên khóa, tách lỗi theo dòng, `aria-*`, tìm trường không hiển thị và `errorSummary`. Hành vi trên trình duyệt thuộc các kịch bản E2E của từng form (liệt kê ở từng trang tính năng); chưa chạy lại E2E sau thay đổi này.

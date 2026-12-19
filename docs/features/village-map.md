@@ -23,6 +23,8 @@ Trang bản đồ vừa một màn hình bên dưới thanh điều hướng. [K
 
 ## Frontend và luồng dữ liệu
 
+Lớp dữ liệu và lỗi theo trường: thêm/sửa điểm chung (`saveLandmark`) nằm trong [village-map/api.ts](../../apps/web/src/features/village-map/api.ts); form điểm chung hiện lỗi 422 cạnh từng ô. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 [Khung chính](../../apps/web/src/app.module.css) trừ khoảng đệm cố định của đầu trang khỏi chiều cao khả dụng `100dvh`. [Vùng kết quả](../../apps/web/src/features/village-map/map.module.css) là mốc định vị của các nhãn ẩn trong danh sách. Nhờ vậy các hàng cuối vẫn cuộn được bên trong cột mà không tạo khoảng trắng phía dưới bản đồ. Ngăn chi tiết và vùng báo lỗi dài cuộn riêng.
 
 Ví dụ, chọn Hoa cúc cập nhật `phan-loai` trên URL và gọi `GET /api/map/artisans?category=hoa-cuc`. Máy chủ chọn vườn đủ điều kiện, tính giờ đón khách theo giờ Việt Nam và trả về ghim kèm trải nghiệm. Trang áp dụng tên tìm kiếm trong phiên, `dang-mo=1` và `workshop=1` lên cùng tập kết quả cho danh sách và hai kiểu bản đồ. Bộ lọc trải nghiệm nhận cả vườn có trải nghiệm công khai và vườn có hoạt động học bó, cắm hoa. Trạng thái được tải lại mỗi phút. Lỗi API vườn có nút thử lại.

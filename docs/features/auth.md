@@ -65,6 +65,8 @@ Lý do tách: kiểm duyệt viên xử lý vi phạm bán hàng bằng tạm ng
 
 ### Frontend
 
+Lớp dữ liệu và lỗi theo trường: đăng nhập/đăng ký (`authenticate`), hồ sơ, địa chỉ, hóa đơn, phiên, quyền riêng tư, xác minh email, đặt lại mật khẩu, xác thực hai bước và đặt mật khẩu tạm cho tài khoản đều nằm trong [auth/api.ts](../../apps/web/src/features/auth/api.ts); các trang chỉ gọi hàm đó. Lỗi 422 đi qua `fieldErrorsFrom` ([lib/field-errors.ts](../../apps/web/src/lib/field-errors.ts)) rồi hiện cạnh ô với `aria-invalid`/`aria-describedby`. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 [auth/api.ts](../../apps/web/src/features/auth/api.ts) định kiểu `User` (`role: 'member' | StaffRole`, `farm: FarmMembership | null`) và các hàm `isStaff`, `isMember`, `farmAccess(user, { owner?, statuses? })`, `canBuyFrom(user, artisanId)`. `roleHome`: thành viên về `/khach-hang`, vai trò nội bộ về khu của mình. [Protected](../../apps/web/src/features/auth/pages.tsx) nhận `roles` và `farm` với cùng luật OR như backend; thiếu nhà vườn thì hiện trang mời mở nhà vườn, nhà vườn chưa đủ trạng thái thì chuyển tới `/quan-ly/ho-so`, nhân viên vào mục chỉ dành chủ thì nhận thông báo. `/dang-ky` là một biểu mẫu duy nhất (email, mật khẩu, họ tên, đồng ý); `/dang-ky/nha-vuon` chuyển hướng tới `/mo-nha-vuon`. Đăng ký nhà vườn công khai (`POST /api/artisans/register`) **đã bị xóa**. Frontend chỉ ẩn/hiện; backend vẫn kiểm tra mọi thao tác ghi.
 
 Phần "Thẻ chọn vai trò" và ba nhóm trường đăng ký nhà vườn trong các mục lịch sử bên dưới không còn trên `/dang-ky`; biểu mẫu mở nhà vườn nay là [apply.tsx](../../apps/web/src/features/artisans/apply.tsx).

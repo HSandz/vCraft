@@ -1,5 +1,5 @@
 import { queryOptions } from '@tanstack/react-query';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, json } from '../../lib/api';
 import type { Category, Media, Page, Visit } from '../../lib/types';
 
 export interface WholesaleTier {
@@ -232,3 +232,14 @@ export function initialVariant(p: ProductDetail, selected?: string | null) {
     variants[0]
   );
 }
+
+/** Nhà vườn tạo (không có `id`) hoặc sửa sản phẩm của mình. */
+export const saveProduct = <T>(id: string | undefined, body: Record<string, unknown>) =>
+  apiFetch<T>(id ? `/api/my/products/${id}` : '/api/my/products', json(id ? 'PUT' : 'POST', body));
+
+/** Ban quản lý thêm hoặc đổi tên phân loại hoa. */
+export const saveCategory = (id: string | undefined, name: FormDataEntryValue | null) =>
+  apiFetch(
+    id ? `/api/admin/categories/${id}` : '/api/admin/categories',
+    json(id ? 'PATCH' : 'POST', { name }),
+  );

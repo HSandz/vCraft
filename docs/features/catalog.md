@@ -10,6 +10,8 @@ Nhà vườn tạo sản phẩm Nháp qua API, tải ảnh và tạo lô có nh�
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: lưu sản phẩm (`saveProduct`) và phân loại (`saveCategory`) nằm trong [catalog/api.ts](../../apps/web/src/features/catalog/api.ts); form sản phẩm, biến thể và phân loại hiện lỗi 422 cạnh từng ô qua `useWrite`. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 Trên [trang chủ](../../apps/web/src/features/catalog/home-page.tsx), khách dùng máy tính có thể chọn bốn ảnh từ lúc lên đèn đến lúc đóng bó. Dải ảnh hiện khi khung nhìn rộng từ 1.000 px và cao từ 650 px. Dùng Tab và Enter để đổi cảnh. Chỉ ảnh chính được ưu tiên tải. Cảnh minh họa dùng tài nguyên có sẵn, độc lập với số liệu mùa vụ từ `GET /api/home`.
 
 Trên trang chủ, rê chuột hoặc dùng Tab đến **Đăng nhập** ở đầu trang và **Chỉ đường đến Tây Tựu** ở chân trang. Các liên kết dạng nút dùng chữ tím đậm trên nền vàng ở trạng thái này. Quy tắc màu của nút trong [bố cục dùng chung](../../apps/web/src/components/chrome.module.css) được ưu tiên hơn màu rê chuột của liên kết văn bản trên nền tối.

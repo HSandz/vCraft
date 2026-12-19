@@ -37,6 +37,12 @@ export function apiUpload<T>(
   });
 }
 
+/** Tùy chọn `fetch` cho thân JSON; `data` bỏ trống thì không gửi thân (ví dụ POST không tham số). */
+export const json = (method: string, data?: unknown): RequestInit => ({
+  method,
+  body: data === undefined ? undefined : JSON.stringify(data),
+});
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,

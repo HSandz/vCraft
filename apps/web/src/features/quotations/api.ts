@@ -1,4 +1,4 @@
-import { ApiError } from '../../lib/api';
+import { ApiError, apiFetch, json } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export const quotePath = '/api/quotation-requests';
@@ -165,4 +165,88 @@ export function ownFarmError(error: Error | null): Error | null {
       'Bạn không thể gửi yêu cầu báo giá cho hoặc chào giá trên yêu cầu của chính nhà vườn mình. Hãy chọn nhà vườn khác.',
     );
   return error;
+}
+
+export const invitationsPath = '/api/my/invitations';
+export const adminRequests = '/api/admin/quotation-requests';
+
+/** Nhà vườn gửi hoặc sửa chào giá cho một lời mời (`version` chỉ gửi khi sửa chào giá cũ). */
+export const saveBid = (invitationId: string, body: Record<string, unknown>) =>
+  apiFetch(`${invitationsPath}/${invitationId}/bid`, json('PUT', body));
+
+/** Ban quản lý lập (POST) hoặc sửa (PUT) phương án phân bổ cho một yêu cầu. */
+export const savePlan = (
+  requestId: string,
+  planId: string | undefined,
+  body: Record<string, unknown>,
+) =>
+  apiFetch<Plan>(
+    planId ? `/api/admin/plans/${planId}` : `${adminRequests}/${requestId}/plans`,
+    json(planId ? 'PUT' : 'POST', body),
+  );
+
+/** Khách mua tự chia đơn cho nhiều nhà vườn và tạo đơn. */
+export const acceptSplit = (requestId: string, body: Record<string, unknown>) =>
+  apiFetch<{ id: string }>(`${quotePath}/${requestId}/accept-split`, json('POST', body));
+
+/** Đường dẫn đề nghị chỉnh sửa chào giá: khách mua gửi, nhà vườn phản hồi (`/respond`). */
+export const bidRevisionPath = (requestId: string, bidId: string, farm: boolean) =>
+  `${farm ? invitationsPath : quotePath}/${requestId}/bids/${bidId}/revision`;
+export const requestBidRevision = (
+  requestId: string,
+  bidId: string,
+  body: Record<string, unknown>,
+) => apiFetch(bidRevisionPath(requestId, bidId, false), json('POST', body));
+
+/** Tạo hoặc sửa bản nháp yêu cầu báo giá (`savedId` có nghĩa là đã lưu trước đó). */
+export const saveRequestDraft = (savedId: string | undefined, body: Record<string, unknown>) =>
+  apiFetch<RequestDetail>(
+    savedId ? `${quotePath}/${savedId}` : quotePath,
+    json(savedId ? 'PUT' : 'POST', body),
+  );
+
+/** Tải ảnh của yêu cầu; ảnh lỗi làm cả thao tác báo lỗi để bản nháp không bị coi là đầy đủ. */
+export async function uploadRequestImages(requestId: string, files: File[]) {
+  const body = new FormData();
+  body.set('ownerType', 'quotation-request');
+  body.set('ownerId', requestId);
+  for (const file of files) body.append('files', file);
+  const results = await apiFetch<{
+    failed: { index: number; message: string }[];
+    saved: unknown[];
+  }>('/api/media', { method: 'POST', body });
+  if (results.failed.length)
+    throw new Error(results.failed.map((failure) => failure.message).join(' '));
+  return results;
+}
+
+export const sendRequest = (requestId: string) =>
+  apiFetch(`${quotePath}/${requestId}/send`, json('POST'));
+
+const MAIN_LINE_FIELDS: Record<string, string> = {
+  categoryId: 'categoryId',
+  title: 'title',
+  quantity: 'quantity',
+  unit: 'unit',
+  specNote: 'specification',
+};
+const EXTRA_LINE_FIELDS: Record<string, string> = {
+  categoryId: 'category',
+  title: 'title',
+  quantity: 'quantity',
+  unit: 'unit',
+  specNote: 'spec',
+};
+/**
+ * Khóa lỗi của API → tên ô trên form nháp: dòng hoa đầu (`lineItems.0.*`) dùng ô chính, các dòng thêm
+ * (`lineItems.N.*`) dùng ô `title-<N-1>`…; danh sách nhà vườn chỉ định dồn về ô `targetArtisanSlug`.
+ */
+export function draftFieldAlias(key: string): string | undefined {
+  if (key.startsWith('targetArtisanSlugs')) return 'targetArtisanSlug';
+  const match = /^lineItems\.(\d+)\.(\w+)$/.exec(key);
+  if (!match) return undefined;
+  const index = Number(match[1]);
+  if (index === 0) return MAIN_LINE_FIELDS[match[2]!];
+  const base = EXTRA_LINE_FIELDS[match[2]!];
+  return base ? `${base}-${index - 1}` : undefined;
 }

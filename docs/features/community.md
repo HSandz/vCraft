@@ -12,6 +12,8 @@ BQL tạo và chỉnh nháp qua màn hình quản lý rồi đăng. Khách gọi
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: bảng giá (`getPriceBoard`, `getAdminPriceBoard`, `savePriceBoardItem`) và soạn tin (`saveAdminNews`) nằm trong [community/api.ts](../../apps/web/src/features/community/api.ts); kiểu `PriceBoardItem`/`PriceBoardResponse` cũng chuyển về đây. Form tin và bảng giá hiện lỗi 422 cạnh từng ô. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 Ở trang đầu [Tin làng](../../apps/web/src/features/community/pages.tsx), khi có đủ dữ liệu, bài chính và các tin cần biết trong tuần nằm cạnh nhau trên máy tính. Trên điện thoại, bài chính đứng trước. Tại [bảng giá](../../apps/web/src/features/community/price-board.tsx), bấm tên loại hoa để mở `/hoa?kenh=wholesale&phan-loai=…`. Danh mục sẽ lấy sản phẩm bán sỉ hiện có của loại đó. Tuần tham khảo và giá từng dòng không trở thành điều kiện đặt mua.
 
 Từ [quản lý bảng giá](../../apps/web/src/features/community/admin-price-board.tsx), mở **Thêm mục giá mới** khi cần nhập. Chọn Sửa tại một dòng sẽ mở biểu mẫu kèm bản xem trước. Trong [soạn tin](../../apps/web/src/features/community/admin.tsx), bấm **Đọc thử toàn bài** để xem cách xuống đoạn, đề mục và danh sách theo cùng trình bày với tin công khai. Xem thử không phát hành tin.
