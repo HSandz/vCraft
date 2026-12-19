@@ -10,7 +10,10 @@ import {
   type ChangeFeed,
   type ChangeSubscription,
 } from '../../database/dialect/database-dialect.js';
+import { Account } from '../auth/account.entity.js';
 import { SESSION_IDLE_MS, type AuthUser } from '../auth/auth.types.js';
+import { Session } from '../auth/session.entity.js';
+import { Notification } from './notification.entity.js';
 import { NOTIFICATION_CHANNEL } from './notification-outbox.service.js';
 
 @Injectable()
@@ -79,13 +82,27 @@ export class NotificationStreamService implements OnModuleDestroy {
   }
 
   private async unreadCount(user: AuthUser): Promise<number | null> {
-    const [session] = await this.database.query<{ unread: number }[]>(
-      `SELECT (SELECT count(*)::int FROM notifications n WHERE n."accountId" = a.id AND n."readAt" IS NULL) AS unread
-       FROM sessions s JOIN accounts a ON a.id = s."accountId"
-       WHERE s.id = $1 AND a.id = $2 AND a.status <> 'suspended' AND s."lastActiveAt" >= $3`,
-      [user.sessionId, user.id, new Date(this.clock.now().getTime() - SESSION_IDLE_MS)],
-    );
-    return session ? session.unread : null;
+    const session = await this.database
+      .createQueryBuilder(Session, 's')
+      .innerJoin(Account, 'a', 'a.id = s.accountId')
+      .select('a.id', 'accountId')
+      .addSelect(
+        (unread) =>
+          unread
+            .select('COUNT(*)')
+            .from(Notification, 'n')
+            .where('n.accountId = a.id AND n.readAt IS NULL'),
+        'unread',
+      )
+      .where("s.id = :sessionId AND a.id = :accountId AND a.status <> 'suspended'", {
+        sessionId: user.sessionId,
+        accountId: user.id,
+      })
+      .andWhere('s.lastActiveAt >= :since', {
+        since: new Date(this.clock.now().getTime() - SESSION_IDLE_MS),
+      })
+      .getRawOne<{ unread: string }>();
+    return session ? Number(session.unread) : null;
   }
 
   open(user: AuthUser, response: Response) {
