@@ -1,8 +1,9 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
 import { e2eDatabaseUrl } from '../../scripts/e2e-database.mjs';
 import { test } from './fixtures';
+import { totpCode } from './totp';
 
 const demo = 'Demo12345';
 const image = 'apps/api/seed-assets/generated/review-morning-delivery.jpg';
@@ -48,19 +49,6 @@ async function login(page: Page, name: string) {
   await page.getByLabel('Mật khẩu', { exact: true }).fill(demo);
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).not.toHaveURL(/dang-nhap/);
-}
-
-function codeFor(secret: string) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bits = [...secret]
-    .map((char) => alphabet.indexOf(char).toString(2).padStart(5, '0'))
-    .join('');
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const digest = createHmac('sha1', key).update(counter).digest();
-  const offset = digest[digest.length - 1]! & 15;
-  return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
 }
 
 async function noOverflow(page: Page) {
@@ -151,6 +139,10 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       { bidId: bid.myBid.id, bidVersion: bid.myBid.version },
     );
     await buyer.goto(`/don-hang/${order.id}`);
+    // SePay là mặc định khi đã cấu hình; ca này kiểm đường VietQR có mô phỏng của sandbox nên chọn rõ.
+    const method = buyer.getByLabel('Phương thức thanh toán');
+    await expect(method).toHaveValue('sepay');
+    await method.selectOption('vietqr');
     await buyer.getByRole('button', { name: 'Tạo yêu cầu thanh toán' }).click();
     await expect(buyer.getByRole('img', { name: 'Mã VietQR thanh toán đơn hàng' })).toBeVisible();
     await buyer.getByRole('button', { name: 'Mô phỏng thanh toán thành công' }).click();
@@ -193,15 +185,24 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await noOverflow(courier);
 
     await buyer.goto(`/don-hang/${cold.id}`);
-    // Chỉ một phần đã giao nên nút xác nhận nằm ở dải trạng thái đầu trang.
+    // Một phần đã giao thì nút xác nhận nằm ở dải trạng thái đầu trang; khi hai khổ màn hình cùng giao hai phần của
+    // đơn xe lạnh dùng chung này (chạy song song) thì nút nằm ở từng phần phân bổ, nên tìm cả hai chỗ, đúng vườn của ca.
     await expect(
       buyer.getByRole('heading', { name: assigned.artisan.name, exact: true }),
     ).toBeVisible();
-    await confirm(
-      buyer,
-      'Xác nhận đã nhận đủ & đạt chất lượng',
-      buyer.getByRole('region', { name: 'Trạng thái và bước tiếp theo' }),
-    );
+    const confirmLabel = 'Xác nhận đã nhận đủ & đạt chất lượng';
+    const summary = buyer
+      .getByRole('region', { name: 'Trạng thái và bước tiếp theo' })
+      .getByRole('button', { name: confirmLabel, exact: true });
+    const ownPart = buyer
+      .getByRole('listitem')
+      .filter({ has: buyer.getByRole('heading', { name: assigned.artisan.name, exact: true }) })
+      .getByRole('button', { name: confirmLabel, exact: true });
+    await summary.or(ownPart).first().click();
+    await buyer
+      .getByRole('dialog')
+      .getByRole('button', { name: confirmLabel, exact: true })
+      .click();
     await expect(buyer.getByText('Đã kiểm nhận', { exact: true }).first()).toBeVisible();
     await noOverflow(buyer);
     await seller.goto('/quan-ly/vi-tien');
@@ -217,7 +218,7 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await expect(mfa.getByRole('img')).toBeVisible();
     await mfa
       .getByLabel('Mã 6 số từ ứng dụng xác thực')
-      .fill(codeFor((await mfa.locator('code').textContent())!));
+      .fill(totpCode((await mfa.locator('code').textContent())!));
     await mfa.getByRole('button', { name: 'Bật xác thực hai bước' }).click();
     await expect(mfa.getByText('Phiên này đã được xác thực trong 10 phút.')).toBeVisible();
     await finance.goto('/quan-tri/tai-chinh');

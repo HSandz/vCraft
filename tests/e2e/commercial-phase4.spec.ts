@@ -48,6 +48,10 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
   await login(page, 'khachmua1@demo.vbloom.example');
   await page.goto(expUrl);
   await page.getByLabel('Số lượng khách', { exact: true }).fill('1');
+  // SePay là mặc định khi đã cấu hình; ca này kiểm đường VietQR có mô phỏng của sandbox nên chọn rõ.
+  const method = page.getByLabel('Phương thức thanh toán');
+  await expect(method).toHaveValue('sepay');
+  await method.selectOption('vietqr');
   await page.getByRole('button', { name: 'Đặt giữ chỗ & thanh toán' }).click();
   await expect(page).toHaveURL(/\/ve-tham-quan\/TTV-/);
   const code = page.url().split('/').pop()!;

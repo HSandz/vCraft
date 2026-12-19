@@ -15,6 +15,9 @@ const phase3 = /commercial-phase3\.spec\.ts/;
 const phase4 = /commercial-phase4\.spec\.ts/;
 const reset = /password-reset\.spec\.ts/;
 const unified = /unified-accounts\.spec\.ts/;
+const sepay = /sepay\.spec\.ts/;
+// Khóa webhook SePay dành riêng cho E2E (≥ 16 ký tự); các tiến trình kiểm thử đọc lại qua E2E_SEPAY_WEBHOOK_KEY.
+const sepayE2eKey = (process.env.E2E_SEPAY_WEBHOOK_KEY ||= 'e2e-sepay-webhook-key-0123456789');
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -33,17 +36,17 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified, sepay],
       use: { ...devices['Desktop Chrome'] },
     },
     {
       name: 'tablet',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified, sepay],
       use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } },
     },
     {
       name: 'mobile',
-      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified],
+      testIgnore: [tec03, round9, round10, reset, phase2, phase3, phase4, unified, sepay],
       use: { ...devices['Desktop Chrome'], viewport: { width: 360, height: 780 } },
     },
     ...[360, 1280].map((width) => ({
@@ -100,6 +103,16 @@ export default defineConfig({
         deviceScaleFactor: width === 390 ? 2 : 1,
       },
     })),
+    // Thanh toán chuyển khoản SePay (webhook thật tới API): điện thoại 390 px và máy tính 1.440 px.
+    ...[390, 1440].map((width) => ({
+      name: `sepay-${width}`,
+      testMatch: sepay,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width, height: width === 390 ? 844 : 960 },
+        deviceScaleFactor: width === 390 ? 2 : 1,
+      },
+    })),
     // Quên mật khẩu qua Mailpit (B5): chỉ ở khổ điện thoại 390 px.
     {
       name: 'reset-390',
@@ -143,6 +156,12 @@ export default defineConfig({
       SMTP_USER: '',
       SMTP_PASSWORD: '',
       SMTP_FROM: 'vBloom <no-reply@vbloom.example>',
+      // SePay bật cho E2E (tài khoản giả, không có tiền thật): phương thức mặc định của thanh toán trực tuyến.
+      // Webhook được gọi thẳng vào API bằng khóa này; ảnh QR (qr.sepay.vn) bị chặn ở trình duyệt, xem sepay.spec.ts.
+      SEPAY_WEBHOOK_API_KEY: sepayE2eKey,
+      SEPAY_BANK_CODE: 'VPBank',
+      SEPAY_ACCOUNT_NUMBER: '0123456789',
+      SEPAY_ACCOUNT_NAME: 'CONG TY E2E VBLOOM',
     },
     reuseExistingServer: false,
     timeout: 300_000,
