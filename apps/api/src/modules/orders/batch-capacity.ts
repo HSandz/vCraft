@@ -3,6 +3,7 @@ import type { EntityManager } from 'typeorm';
 import { conflict, invalid } from '../../common/http.js';
 import { Product } from '../catalog/catalog.entities.js';
 import { Batch } from '../traceability/traceability.entities.js';
+import { RfqLineItem } from '../quotations/quotation-lines.entities.js';
 import { Allocation, AllocationBatch } from './order.entities.js';
 
 export interface BatchLinkRequest {
@@ -49,16 +50,25 @@ async function checkLotUnits(
 ) {
   const lines = allocation.contractSnapshot?.lines?.filter((line) => line.batchId);
   if (!lines?.length) return;
-  const rows = await manager.query<{ id: string; unit: string; categoryId: string }[]>(
-    `
- SELECT b.id,COALESCE(b."expectedUnit",p.unit) AS unit,p."categoryId" FROM batches b
- JOIN products p ON p.id=b."productId" WHERE b.id=ANY($1::uuid[]) ORDER BY p.id FOR SHARE OF p`,
-    [[...locked.keys()]],
-  );
-  const requested = await manager.query<{ id: string; categoryId: string }[]>(
-    'SELECT id,"categoryId" FROM rfq_line_items WHERE id=ANY($1::uuid[])',
-    [lines.map((l) => l.rfqLineItemId)],
-  );
+  // Không còn lô nào để kiểm tra: để vòng lặp bên dưới báo lệch lô (`IN ()` rỗng không hợp lệ).
+  const rows =
+    locked.size === 0
+      ? []
+      : await manager
+          .getRepository(Batch)
+          .createQueryBuilder('b')
+          .innerJoin(Product, 'p', 'p.id = b.productId')
+          .select('b.id', 'id')
+          .addSelect('COALESCE(b.expectedUnit, p.unit)', 'unit')
+          .addSelect('p.categoryId', 'categoryId')
+          .where('b.id IN (:...batchIds)', { batchIds: [...locked.keys()] })
+          .orderBy('p.id', 'ASC')
+          .setLock('pessimistic_read', undefined, ['p'])
+          .getRawMany<{ id: string; unit: string; categoryId: string }>();
+  const requested = await manager.getRepository(RfqLineItem).find({
+    select: { id: true, categoryId: true },
+    where: { id: In(lines.map((l) => l.rfqLineItemId)) },
+  });
   for (const line of lines) {
     const row = rows.find((r) => r.id === line.batchId);
     if (

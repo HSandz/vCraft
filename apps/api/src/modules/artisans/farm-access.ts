@@ -1,7 +1,9 @@
 import type { EntityManager } from 'typeorm';
 import { conflict, forbidden } from '../../common/http.js';
-import type { AuthUser, FarmMembership, FarmStatus } from '../auth/auth.types.js';
+import type { AuthUser, FarmMembership } from '../auth/auth.types.js';
+import { Account } from '../auth/account.entity.js';
 import { ArtisanProfile } from './artisan-profile.entity.js';
+import { FarmStaff } from './farm-staff.entity.js';
 
 export interface ResolvedFarmAccess {
   profile: ArtisanProfile;
@@ -16,21 +18,22 @@ export async function loadFarmMembership(
   manager: EntityManager,
   accountId: string,
 ): Promise<FarmMembership | null> {
-  const rows = await manager.query<
-    { id: string; slug: string; name: string; status: FarmStatus; isOwner: boolean }[]
-  >(
-    `SELECT p.id, p.slug, p.name, p.status, true AS "isOwner"
-       FROM artisan_profiles p WHERE p."accountId" = $1
-     UNION ALL
-     SELECT p.id, p.slug, p.name, p.status, false AS "isOwner"
-       FROM farm_staff fs
-       JOIN artisan_profiles p ON p.id = fs."artisanId"
-       JOIN accounts o ON o.id = p."accountId"
-      WHERE fs."accountId" = $1 AND fs."revokedAt" IS NULL AND o.status = 'active'
-     ORDER BY "isOwner" DESC LIMIT 1`,
-    [accountId],
-  );
-  return rows[0] ?? null;
+  const owned = await manager.getRepository(ArtisanProfile).findOne({
+    select: { id: true, slug: true, name: true, status: true },
+    where: { accountId },
+  });
+  if (owned) return { ...owned, isOwner: true };
+  const staffed = await manager
+    .getRepository(ArtisanProfile)
+    .createQueryBuilder('p')
+    .innerJoin(FarmStaff, 'fs', 'fs.artisanId = p.id')
+    .innerJoin(Account, 'o', 'o.id = p.accountId')
+    .select(['p.id', 'p.slug', 'p.name', 'p.status'])
+    .where('fs.accountId = :accountId', { accountId })
+    .andWhere('fs.revokedAt IS NULL')
+    .andWhere("o.status = 'active'")
+    .getOne();
+  return staffed ? { ...staffed, isOwner: false } : null;
 }
 
 /**
@@ -72,14 +75,21 @@ export function assertNotOwnFarm(
 /** BR-FARM-01. Chỉ đọc thông tin đã duyệt, không dùng bản thay đổi đang chờ. */
 export async function assertTradingFarms(manager: EntityManager, ids: string[]) {
   const unique = [...new Set(ids)];
-  const eligible = await manager.query<{ id: string }[]>(
-    `
- SELECT f.id FROM artisan_profiles f JOIN accounts a ON a.id=f."accountId"
- WHERE f.id=ANY($1::uuid[]) AND ${activeFarmSql('f', 'a')} AND f."publicReady"
- AND btrim(f."bankCode")<>'' AND btrim(f."bankAccountNumber")<>'' AND btrim(f."bankAccountHolder")<>''
- ORDER BY f.id FOR SHARE OF f,a`,
-    [unique],
-  );
+  if (unique.length === 0) return;
+  const eligible = await manager
+    .getRepository(ArtisanProfile)
+    .createQueryBuilder('f')
+    .innerJoin(Account, 'a', 'a.id = f.accountId')
+    .select('f.id', 'id')
+    .where('f.id IN (:...ids)', { ids: unique })
+    .andWhere(activeFarmSql('f', 'a'))
+    .andWhere('f.publicReady = true')
+    .andWhere("TRIM(f.bankCode) <> ''")
+    .andWhere("TRIM(f.bankAccountNumber) <> ''")
+    .andWhere("TRIM(f.bankAccountHolder) <> ''")
+    .orderBy('f.id', 'ASC')
+    .setLock('pessimistic_read', undefined, ['f', 'a'])
+    .getRawMany<{ id: string }>();
   if (eligible.length !== unique.length)
     throw conflict(
       'Nhà vườn cần hoạt động, có hồ sơ công khai và tài khoản ngân hàng đã duyệt để giao dịch.',

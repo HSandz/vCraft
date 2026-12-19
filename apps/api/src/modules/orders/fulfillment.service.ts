@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource, EntityManager } from 'typeorm';
+import { In, type DataSource, type EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, notFound } from '../../common/http.js';
@@ -12,7 +12,15 @@ import type { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { lockBatchesOrdered, releaseBatchLinks } from './batch-capacity.js';
-import { Allocation, Order } from './order.entities.js';
+import { Dispute } from '../disputes/dispute.entities.js';
+import { Allocation, AllocationBatch, Order } from './order.entities.js';
+
+/** Khiếu nại còn hiệu lực làm đóng băng ký quỹ của phần hàng (chưa đóng, chưa còn ở nháp). */
+const FREEZING_DISPUTE_STATUSES = [
+  'awaiting_vendor_response',
+  'under_mediation',
+  'resolved',
+] as const;
 
 @Injectable()
 export class FulfillmentService {
@@ -47,10 +55,10 @@ export class FulfillmentService {
   ) {
     if (part.status !== 'delivered' || !part.inspectionEndsAt || !order.status)
       throw conflict('Phần hàng chưa ở giai đoạn kiểm nhận.', 'INSPECTION_NOT_OPEN');
-    const [open] = await manager.query(
-      `SELECT id FROM disputes WHERE "allocationId" = $1 AND status IN ('awaiting_vendor_response','under_mediation','resolved') LIMIT 1`,
-      [part.id],
-    );
+    const open = await manager.getRepository(Dispute).findOne({
+      select: { id: true },
+      where: { allocationId: part.id, status: In([...FREEZING_DISPUTE_STATUSES]) },
+    });
     if (open) throw conflict('Ký quỹ đang bị đóng băng do khiếu nại.', 'ESCROW_FROZEN');
     await this.settle(manager, order, request, part, 0n, actorId);
   }
@@ -94,10 +102,13 @@ export class FulfillmentService {
     const parts = await this.payments.activeAllocations(manager, order.id);
     const partIds = parts.map((p) => p.id);
     if (partIds.length) {
-      const batchIds = await manager.query<{ batchId: string }[]>(
-        'SELECT DISTINCT "batchId" FROM allocation_batches WHERE "allocationId" = ANY($1)',
-        [partIds],
-      );
+      const batchIds = await manager
+        .getRepository(AllocationBatch)
+        .createQueryBuilder('ab')
+        .select('ab.batchId', 'batchId')
+        .distinct(true)
+        .where('ab.allocationId IN (:...partIds)', { partIds })
+        .getRawMany<{ batchId: string }>();
       await lockBatchesOrdered(
         manager,
         batchIds.map((b) => b.batchId),
@@ -135,10 +146,16 @@ export class FulfillmentService {
 
   async sweep() {
     const now = this.clock.now();
-    const expired = await this.database.query<{ id: string }[]>(
-      `SELECT id FROM orders WHERE status = 'awaiting_deposit' AND "depositDueAt" <= $1 ORDER BY "depositDueAt", id LIMIT 100`,
-      [now],
-    );
+    const expired = await this.database
+      .getRepository(Order)
+      .createQueryBuilder('o')
+      .select('o.id', 'id')
+      .where("o.status = 'awaiting_deposit'")
+      .andWhere('o.depositDueAt <= :now', { now })
+      .orderBy('o.depositDueAt', 'ASC')
+      .addOrderBy('o.id', 'ASC')
+      .limit(100)
+      .getRawMany<{ id: string }>();
     for (const { id } of expired) {
       await this.payments.withOrder(id, async (manager, order, request) => {
         if (order.status === 'awaiting_deposit' && order.depositDueAt! <= now) {
@@ -151,12 +168,28 @@ export class FulfillmentService {
         }
       });
     }
-    const inspections = await this.database.query<{ id: string; orderId: string }[]>(
-      `SELECT a.id, a."orderId" FROM allocations a WHERE a.status = 'delivered' AND a."inspectionEndsAt" <= $1
-        AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d."allocationId" = a.id AND d.status IN ('awaiting_vendor_response','under_mediation','resolved'))
-        ORDER BY a."inspectionEndsAt", a.id LIMIT 100`,
-      [now],
-    );
+    const inspections = await this.database
+      .getRepository(Allocation)
+      .createQueryBuilder('a')
+      .select('a.id', 'id')
+      .addSelect('a.orderId', 'orderId')
+      .where("a.status = 'delivered'")
+      .andWhere('a.inspectionEndsAt <= :now', { now })
+      .andWhere((outer) => {
+        const frozen = outer
+          .subQuery()
+          .select('1')
+          .from(Dispute, 'd')
+          .where('d.allocationId = a.id')
+          .andWhere('d.status IN (:...frozen)')
+          .getQuery();
+        return `NOT EXISTS ${frozen}`;
+      })
+      .setParameter('frozen', [...FREEZING_DISPUTE_STATUSES])
+      .orderBy('a.inspectionEndsAt', 'ASC')
+      .addOrderBy('a.id', 'ASC')
+      .limit(100)
+      .getRawMany<{ id: string; orderId: string }>();
     for (const { id, orderId } of inspections) {
       await this.payments.withOrder(orderId, async (manager, order, request) => {
         const part = await manager.findOneByOrFail(Allocation, { id });

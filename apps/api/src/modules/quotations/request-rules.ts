@@ -1,4 +1,6 @@
 import { vnDate, vnEndOfDay } from '../../common/dates.js';
+import type { SelectQueryBuilder } from 'typeorm';
+import { SupplyPlan } from '../orders/order.entities.js';
 import type { Bid, QuotationRequest, RequestStatus } from './quotation.entities.js';
 import { OPEN_STATUSES, biddingPhase } from './bid-deadline.js';
 
@@ -75,7 +77,7 @@ export function defaultBidDeadline(now: Date, neededOn: string): Date {
 
 /**
  * Đến lượt khách mua quyết định: nháp chờ gửi, hoặc đang chào giá mà chưa nhờ BQL điều phối, hoặc có
- * phương án đang chờ khách duyệt. Đây là cùng điều kiện `nextStep` trả `actor: 'buyer'`; bản SQL
+ * phương án đang chờ khách duyệt. Đây là cùng điều kiện `nextStep` trả `actor: 'buyer'`; bản truy vấn
  * `buyerTurnWhere` (danh sách lọc “Đến lượt bạn”) phải khớp hàm này. Kiểm thử tích hợp so hai kết quả.
  */
 export function isBuyerTurn(
@@ -87,9 +89,20 @@ export function isBuyerTurn(
   return planAwaitingBuyer || !request.coordinationRequestedAt;
 }
 
-/** Điều kiện SQL tương ứng `isBuyerTurn` trên bí danh bảng yêu cầu `alias` và bảng phương án chờ duyệt. */
-export function buyerTurnWhere(alias: string): string {
-  return `(${alias}.status = 'draft' OR (${alias}.status = 'bidding' AND (${alias}.coordinationRequestedAt IS NULL OR EXISTS (SELECT 1 FROM supply_plans "sp" WHERE "sp"."requestId" = ${alias}.id AND "sp"."status" = 'awaiting_buyer'))))`;
+/**
+ * Điều kiện tương ứng `isBuyerTurn` trên bí danh bảng yêu cầu `alias` của `qb`, dựng bằng truy vấn con của query
+ * builder (tên bảng và cột do TypeORM đặt, không viết dấu nháy theo một hệ quản trị).
+ * Dùng: `qb.andWhere(buyerTurnWhere(qb, 'r'))`.
+ */
+export function buyerTurnWhere(qb: SelectQueryBuilder<QuotationRequest>, alias: string): string {
+  const awaitingBuyer = qb
+    .subQuery()
+    .select('1')
+    .from(SupplyPlan, 'sp')
+    .where(`sp.requestId = ${alias}.id`)
+    .andWhere("sp.status = 'awaiting_buyer'")
+    .getQuery();
+  return `(${alias}.status = 'draft' OR (${alias}.status = 'bidding' AND (${alias}.coordinationRequestedAt IS NULL OR EXISTS ${awaitingBuyer})))`;
 }
 
 /**

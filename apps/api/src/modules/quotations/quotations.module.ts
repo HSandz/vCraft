@@ -10,6 +10,10 @@ import { ReviewsModule } from '../reviews/reviews.module.js';
 import { Bid, Invitation, QuotationRequest } from './quotation.entities.js';
 import { RequestLocker } from './request-locker.js';
 import { QuotationsService } from './quotations.service.js';
+import { RequestDraftingService } from './request-drafting.service.js';
+import { RequestLifecycleService } from './request-lifecycle.service.js';
+import { RequestQueryService } from './request-query.service.js';
+import { BiddingService } from './bidding.service.js';
 import {
   AdminRequestsController,
   ArtisanRequestsController,
@@ -32,7 +36,15 @@ import {
       Order,
     ]),
   ],
-  providers: [RequestLocker, QuotationsService, BidRevisionService],
+  providers: [
+    RequestLocker,
+    RequestQueryService,
+    RequestDraftingService,
+    RequestLifecycleService,
+    BiddingService,
+    QuotationsService,
+    BidRevisionService,
+  ],
   controllers: [BuyerRequestsController, ArtisanRequestsController, AdminRequestsController],
   exports: [RequestLocker, TypeOrmModule],
 })

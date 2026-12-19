@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { EntityManager } from 'typeorm';
+import { In, type EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
@@ -12,25 +12,26 @@ import { biddingPhase } from './request-rules.js';
 import { RequestLocker } from './request-locker.js';
 import type { BidRevisionDto, BidRevisionResponseDto } from './rfq-lines.dto.js';
 import { listBidLines } from './rfq-lines.js';
+import { BidLineItem, BidRevisionPrice, BidRevisionRequest } from './quotation-lines.entities.js';
 
-interface Revision {
-  id: string;
-  bidId: string;
-  bidVersion: number;
-  targetDeliverableOn: string | null;
-  note: string | null;
-  reason: string | null;
-  status: 'pending' | 'accepted' | 'declined';
+export type Revision = BidRevisionRequest & {
   prices: { rfqLineItemId: string; targetUnitPrice: string }[];
-}
+};
 
-export function listRevisions(manager: EntityManager, ids: string[]) {
-  return manager.query<Revision[]>(
-    `SELECT r.*, COALESCE((SELECT jsonb_agg(jsonb_build_object('rfqLineItemId',p."rfqLineItemId",
-      'targetUnitPrice',p."targetUnitPrice"::text)) FROM bid_revision_prices p WHERE p."revisionId" = r.id), '[]') AS prices
-      FROM bid_revision_requests r WHERE r."bidId" = ANY($1::uuid[])`,
-    [ids],
-  );
+/** Đề nghị chỉnh sửa của các chào giá kèm giá mục tiêu theo dòng (hai truy vấn, ghép trong bộ nhớ). */
+export async function listRevisions(manager: EntityManager, ids: string[]): Promise<Revision[]> {
+  if (ids.length === 0) return [];
+  const revisions = await manager.find(BidRevisionRequest, { where: { bidId: In(ids) } });
+  if (revisions.length === 0) return [];
+  const prices = await manager.find(BidRevisionPrice, {
+    where: { revisionId: In(revisions.map((r) => r.id)) },
+  });
+  return revisions.map((revision) => ({
+    ...revision,
+    prices: prices
+      .filter((price) => price.revisionId === revision.id)
+      .map(({ rfqLineItemId, targetUnitPrice }) => ({ rfqLineItemId, targetUnitPrice })),
+  }));
 }
 
 @Injectable()
@@ -80,20 +81,26 @@ export class BidRevisionService {
         throw invalid({
           prices: ['Đơn giá đề xuất phải thuộc một dòng đã chào và không được lặp.'],
         });
-      const [revision] = await manager.query<{ id: string }[]>(
-        `INSERT INTO bid_revision_requests ("bidId","bidVersion","targetDeliverableOn",note,"createdAt")
-          VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-        [bid.id, bid.version, dto.targetDeliverableOn ?? null, dto.note ?? null, this.clock.now()],
-      );
-      for (const price of prices)
-        await manager.query('INSERT INTO bid_revision_prices VALUES ($1,$2,$3)', [
-          revision!.id,
-          price.rfqLineItemId,
-          price.targetUnitPrice,
-        ]);
+      const created = await manager.insert(BidRevisionRequest, {
+        bidId: bid.id,
+        bidVersion: bid.version,
+        targetDeliverableOn: dto.targetDeliverableOn ?? null,
+        note: dto.note ?? null,
+        createdAt: this.clock.now(),
+      });
+      const revisionId = created.identifiers[0]!.id as string;
+      if (prices.length)
+        await manager.insert(
+          BidRevisionPrice,
+          prices.map((price) => ({
+            revisionId,
+            rfqLineItemId: price.rfqLineItemId,
+            targetUnitPrice: String(price.targetUnitPrice),
+          })),
+        );
       await this.history.record(manager, {
         entityType: 'bid_revision',
-        entityId: revision!.id,
+        entityId: revisionId,
         from: null,
         to: 'pending',
         actorId: user.id,
@@ -128,9 +135,10 @@ export class BidRevisionService {
           throw conflict('Ngày giao đề xuất đã qua.', 'REVISION_CHANGED');
         const lines = await listBidLines(manager, [bidId]);
         for (const price of revision.prices)
-          await manager.query(
-            'UPDATE bid_line_items SET "unitPrice" = $3 WHERE "bidId" = $1 AND "rfqLineItemId" = $2',
-            [bidId, price.rfqLineItemId, price.targetUnitPrice],
+          await manager.update(
+            BidLineItem,
+            { bidId, rfqLineItemId: price.rfqLineItemId },
+            { unitPrice: price.targetUnitPrice },
           );
         const first = lines[0];
         const price = revision.prices.find((item) => item.rfqLineItemId === first?.rfqLineItemId);
@@ -140,9 +148,10 @@ export class BidRevisionService {
         await manager.save(Bid, bid);
       }
       const status = dto.action === 'accept' ? 'accepted' : 'declined';
-      await manager.query(
-        'UPDATE bid_revision_requests SET status = $2, reason = $3, "respondedAt" = $4 WHERE id = $1',
-        [revision.id, status, dto.reason ?? null, this.clock.now()],
+      await manager.update(
+        BidRevisionRequest,
+        { id: revision.id },
+        { status, reason: dto.reason ?? null, respondedAt: this.clock.now() },
       );
       await this.history.record(manager, {
         entityType: 'bid_revision',

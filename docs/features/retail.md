@@ -44,15 +44,15 @@ Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và
 
 ## Backend
 
-| API                                                                        | Quyền và đầu vào                                                                                |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `GET /api/cart`, `PUT /api/cart/items`                                     | Giỏ của khách vãng lai hoặc tài khoản khách mua. Đặt số lượng bằng 0 để bỏ dòng.                |
+| API                                                                        | Quyền và đầu vào                                                                                                                       |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/cart`, `PUT /api/cart/items`                                     | Giỏ của khách vãng lai hoặc tài khoản khách mua. Đặt số lượng bằng 0 để bỏ dòng.                                                       |
 | `POST /api/cart/checkout`                                                  | Khách mua đã xác minh email. Gửi `revision`, `addressSnapshot`, `addressId`, `timeSlot`, `paymentMethod` và tiêu đề `Idempotency-Key`. |
-| `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Danh sách đơn bên mua hoặc phía nhà vườn.                                                       |
-| `GET /api/retail-orders/:id`                                               | Chi tiết cho bên mua hoặc nhà vườn của đơn.                                                     |
-| `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh.                         |
-| `GET /api/retail-orders/:id/sample-rfq`                                    | Khách mua của hộp mẫu hoàn tất.                                                                 |
-| `GET /api/my/buyer-dashboard`                                              | Tổng hợp dữ liệu của chính khách mua.                                                           |
+| `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Danh sách đơn bên mua hoặc phía nhà vườn.                                                                                              |
+| `GET /api/retail-orders/:id`                                               | Chi tiết cho bên mua hoặc nhà vườn của đơn.                                                                                            |
+| `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh.                                                                |
+| `GET /api/retail-orders/:id/sample-rfq`                                    | Khách mua của hộp mẫu hoàn tất.                                                                                                        |
+| `GET /api/my/buyer-dashboard`                                              | Tổng hợp dữ liệu của chính khách mua.                                                                                                  |
 
 [CartService](../../apps/api/src/modules/retail/cart.service.ts) lưu giá trị băm của mã cookie giỏ khách. Cookie dùng `HttpOnly`, `SameSite=Lax`, và `Secure` trên HTTPS. Khi chuyển giỏ vào tài khoản, hai giỏ được khóa trước khi gộp các dòng trùng cả biến thể lẫn lô. Dòng không chọn lô tách riêng. Khi sửa hoặc xóa dòng có lô, gửi cả `variantId` và `batchId`. Mã lô hiện ở giỏ, bước kiểm tra và chi tiết đơn.
 

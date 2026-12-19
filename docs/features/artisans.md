@@ -23,18 +23,18 @@ Các đoạn lịch sử bên dưới viết khi nhà vườn còn là một lo�
 
 **Trạng thái nhà vườn** (`artisan_profiles.status`, độc lập với `accounts.status`):
 
-| Trạng thái | Ý nghĩa | Chủ làm được | Công khai |
-| --- | --- | --- | --- |
-| `pending` | Chờ BQL duyệt | xem và sửa phần đăng ký/minh chứng; mua hàng bình thường | không |
-| `rejected` | Cần bổ sung (có `statusReason`) | sửa rồi **nộp lại** (`POST /api/artisans/me/resubmit` → `pending`) | không |
-| `active` | Đang hoạt động | toàn bộ Kênh nhà vườn | có, nếu `publicReady` |
-| `suspended` | BQL tạm ngưng (có lý do) | chỉ xem hồ sơ; vẫn đăng nhập và mua hàng | không |
+| Trạng thái  | Ý nghĩa                         | Chủ làm được                                                       | Công khai             |
+| ----------- | ------------------------------- | ------------------------------------------------------------------ | --------------------- |
+| `pending`   | Chờ BQL duyệt                   | xem và sửa phần đăng ký/minh chứng; mua hàng bình thường           | không                 |
+| `rejected`  | Cần bổ sung (có `statusReason`) | sửa rồi **nộp lại** (`POST /api/artisans/me/resubmit` → `pending`) | không                 |
+| `active`    | Đang hoạt động                  | toàn bộ Kênh nhà vườn                                              | có, nếu `publicReady` |
+| `suspended` | BQL tạm ngưng (có lý do)        | chỉ xem hồ sơ; vẫn đăng nhập và mua hàng                           | không                 |
 
 BQL duyệt/từ chối ở `/api/admin/artisans/:id/approve|reject` (gửi kèm `version`): chỉ đổi `artisan_profiles.status` và `statusReason`, **không đổi** trạng thái tài khoản. `PUT me/registration` chỉ khi `pending`/`rejected`, và service chặn thêm lần nữa (409 `FARM_NOT_ACTIVE`) khi hồ sơ đã duyệt.
 
 **Tạm ngưng nhà vườn.** `POST /api/admin/artisans/:id/suspend { reason }` và `…/unsuspend` (kiểm duyệt viên và quản trị): chỉ khi `active` ↔ `suspended`, khóa dòng hồ sơ, ghi lịch sử, thông báo chủ và phát `AccountEvents.emitFarmSuspended` để module báo giá cho hết hiệu lực chào giá đang nộp. Giao diện ở mục "Tạm ngưng nhà vườn" của [admin.tsx](../../apps/web/src/features/artisans/admin.tsx) (lý do bắt buộc, có hộp thoại xác nhận). Khác với khóa tài khoản (chỉ `admin`/`super_admin`): chủ vẫn đăng nhập và mua hàng.
 
-**Điều kiện hiển thị công khai.** Mọi truy vấn công khai/khớp nhà vườn (danh bạ, bản đồ, sản phẩm, tham quan, hội thoại, tìm nhà vườn nhận báo giá…) dùng helper `activeFarmSql(farmAlias, ownerAlias)` trong [farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts), tức `nhà vườn.status = 'active' AND tài khoản chủ.status = 'active'`. Nhờ đó khóa tài khoản chủ **hoặc** tạm ngưng nhà vườn đều ẩn vườn ngay, không cần tính lại `publicReady`.
+**Điều kiện hiển thị công khai.** Mọi truy vấn công khai/khớp nhà vườn (danh bạ, bản đồ, sản phẩm, tham quan, hội thoại, tìm nhà vườn nhận báo giá…) dùng helper `activeFarmSql(farmAlias, ownerAlias)` trong [farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts) (mảnh điều kiện ANSI theo đường dẫn thuộc tính, ghép vào query builder hoặc câu lệnh còn lại của module khác), tức `nhà vườn.status = 'active' AND tài khoản chủ.status = 'active'`. Nhờ đó khóa tài khoản chủ **hoặc** tạm ngưng nhà vườn đều ẩn vườn ngay, không cần tính lại `publicReady`.
 
 <a id="nhan-vien-vuon"></a>
 
@@ -43,7 +43,6 @@ BQL duyệt/từ chối ở `/api/admin/artisans/:id/approve|reject` (gửi kèm
 Chủ nhà vườn `active` thêm nhân viên ở mục "Thêm nhân viên bằng email" của [manage.tsx](../../apps/web/src/features/artisans/manage.tsx): nhập email của một **thành viên đã có tài khoản** và chức danh tùy chọn. `POST /api/artisans/me/staff { email, title? }` (`@FarmAccess({ owner: true })`) khóa hồ sơ chủ và dòng tài khoản đích, rồi từ chối: không tìm thấy thành viên `active` (404 `ACCOUNT_NOT_FOUND`, kể cả tài khoản BQL hoặc đã ẩn danh), là chính chủ (422 tại `email`), đã là chủ hoặc nhân viên nhà vườn khác (409 `ALREADY_FARM_MEMBER`), quá 10 nhân viên đang hoạt động (409 `STAFF_LIMIT_REACHED`). Không còn tạo tài khoản hay mật khẩu hộ. `farm_staff.accountId` duy nhất kể cả bản ghi đã thu hồi, nên thêm lại người từng bị thu hồi thì dùng lại bản ghi cũ. Thu hồi (`DELETE /api/artisans/me/staff/:staffId`) chỉ đặt `revokedAt`; người đó là thành viên bình thường và mất quyền nhà vườn ở yêu cầu kế tiếp.
 
 **Kiểm thử:** đang cập nhật; chưa có kết quả cho luồng `/api/artisans/apply`, tạm ngưng nhà vườn và nhân viên theo email (xem [development](../development.md#ket-qua-tai-khoan-thanh-vien)).
-
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -80,16 +79,16 @@ KB-01 đi từ sản phẩm sang đúng hộ, đọc lịch và mở đúng ghim
 
 ## Backend
 
-| Endpoint | Quyền | Ghi chú |
-| --- | --- | --- |
-| `POST /api/artisans/apply` (multipart) | thành viên, email đã xác minh | Xử lý ảnh trước, rồi tạo hồ sơ `pending` + ảnh trong một giao dịch có khóa tài khoản. Thay `POST /api/artisans/register` (đã xóa) |
+| Endpoint                                                          | Quyền                                                   | Ghi chú                                                                                                                                                  |
+| ----------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/artisans/apply` (multipart)                            | thành viên, email đã xác minh                           | Xử lý ảnh trước, rồi tạo hồ sơ `pending` + ảnh trong một giao dịch có khóa tài khoản. Thay `POST /api/artisans/register` (đã xóa)                        |
 | `GET /api/artisans/me`, `PUT me/registration`, `POST me/resubmit` | chủ nhà vườn (`@FarmAccess({ owner: true, statuses })`) | `me` mọi trạng thái; `registration` khi `pending`/`rejected`; `resubmit` khi `rejected`. `me` trả `status` và bí danh tạm `accountStatus` (cùng giá trị) |
-| `PUT me/public`, `me/bank`, `…/certificates`, `…/staff` | chủ nhà vườn `active` | Phần công khai, ngân hàng, chứng nhận, nhân viên; tính lại `publicReady` |
-| `GET /api/artisans`, `GET /api/artisans/:slug` | công khai | Chỉ nhà vườn `active`, tài khoản chủ `active` và `publicReady` |
-| `GET /api/admin/artisans`, `GET …/:id`, `POST …/:id/approve|reject` | kiểm duyệt viên, quản trị | Gửi kèm `version` đã xem; lọc `status` là trạng thái nhà vườn |
-| `POST /api/admin/artisans/:id/suspend|unsuspend` | kiểm duyệt viên, quản trị | Tạm ngưng/mở lại nhà vườn, không đụng tới tài khoản chủ |
+| `PUT me/public`, `me/bank`, `…/certificates`, `…/staff`           | chủ nhà vườn `active`                                   | Phần công khai, ngân hàng, chứng nhận, nhân viên; tính lại `publicReady`                                                                                 |
+| `GET /api/artisans`, `GET /api/artisans/:slug`                    | công khai                                               | Chỉ nhà vườn `active`, tài khoản chủ `active` và `publicReady`                                                                                           |
+| `GET /api/admin/artisans`, `GET …/:id`, `POST …/:id/approve       | reject`                                                 | kiểm duyệt viên, quản trị                                                                                                                                | Gửi kèm `version` đã xem; lọc `status` là trạng thái nhà vườn |
+| `POST /api/admin/artisans/:id/suspend                             | unsuspend`                                              | kiểm duyệt viên, quản trị                                                                                                                                | Tạm ngưng/mở lại nhà vườn, không đụng tới tài khoản chủ       |
 
-[artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts) giữ nghiệp vụ; [profile-rules.ts](../../apps/api/src/modules/artisans/profile-rules.ts) là hàm thuần (điều kiện công khai QT-HS-01, khu vực làng hoa, tạo slug). `publicReady` được tính lại mỗi khi hồ sơ hoặc ảnh đổi (qua chính sách ảnh) và cùng với trạng thái tài khoản quyết định hiển thị, nên khóa/mở khóa có hiệu lực tức thì mà không cần tính lại.
+[artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts) là cửa vào mỏng (không chứa logic, giữ chữ ký cũ cho controller, module khác và seed) chuyển cho sáu dịch vụ theo ca sử dụng, mỗi tệp dưới 350 dòng: [artisan-registration.service.ts](../../apps/api/src/modules/artisans/artisan-registration.service.ts) (mở nhà vườn, sửa/nộp lại hồ sơ đăng ký, chính sách ảnh QT-ANH-07, điều kiện công khai `refreshReadiness`), [artisan-profile.service.ts](../../apps/api/src/modules/artisans/artisan-profile.service.ts) (sửa hồ sơ công khai, ngân hàng, vị trí qua yêu cầu thay đổi), [artisan-certificates.service.ts](../../apps/api/src/modules/artisans/artisan-certificates.service.ts), [farm-staff.service.ts](../../apps/api/src/modules/artisans/farm-staff.service.ts), [artisan-public.service.ts](../../apps/api/src/modules/artisans/artisan-public.service.ts) (danh sách, gợi ý, chi tiết, thẻ công khai) và [artisan-moderation.service.ts](../../apps/api/src/modules/artisans/artisan-moderation.service.ts) (BQL duyệt, tạm ngưng, xác thực chứng nhận, duyệt yêu cầu thay đổi); [artisan-views.service.ts](../../apps/api/src/modules/artisans/artisan-views.service.ts) dựng hình dạng hồ sơ dùng chung và [artisan-guards.ts](../../apps/api/src/modules/artisans/artisan-guards.ts) giữ hằng số và `mineOrThrow`. Mọi truy cập dữ liệu đi qua repository và query builder của TypeORM, kể cả [farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts) (`loadFarmMembership` đọc chủ trước, nhân viên sau; `assertTradingFarms` khóa `FOR SHARE` bằng `setLock('pessimistic_read')`); [profile-rules.ts](../../apps/api/src/modules/artisans/profile-rules.ts) là hàm thuần (điều kiện công khai QT-HS-01, khu vực làng hoa, tạo slug). `publicReady` được tính lại mỗi khi hồ sơ hoặc ảnh đổi (qua chính sách ảnh) và cùng với trạng thái tài khoản quyết định hiển thị, nên khóa/mở khóa có hiệu lực tức thì mà không cần tính lại.
 
 ## Dữ liệu và ràng buộc
 
@@ -119,11 +118,9 @@ Avatar seed ưu tiên ảnh đôi tay đúng loài chính thay ảnh cận hoa t
 
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
 
-
 ### Bìa nhà vườn demo
 
 Hồng Sớm Cô Liên dùng ảnh hoa hồng sẵn có làm bìa thay cho ảnh luống dùng chung với Hồng Tây Tựu Bà Hạnh. Seed cập nhật liên kết `artisan-garden`; API nhà vườn và trang chủ vẫn đọc ảnh đầu theo thứ tự của bộ ảnh. Ảnh người dùng đã tải được giữ nguyên.
-
 
 ## Danh sách và hồ sơ nhà vườn (lát 5)
 
@@ -145,7 +142,7 @@ Danh sách nhà vườn dùng ô tìm và dải chip phân loại hoa cùng hàn
 
 Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà vườn: địa chỉ, ghim, số sản phẩm cần giữ (8–12), giờ đón khách, hoạt động (1–3 trong năm hoạt động có sẵn), phí và câu chuyện 3–5 câu bằng giọng người trồng kể. Sau câu trích đầu trang, giao diện đọc phần còn lại như trước.
 
-Ở `/nha-vuon`, [API danh sách](../../apps/api/src/modules/artisans/artisans.service.ts) chọn ảnh lán bó hoa hoặc cận cảnh từ chính bộ ảnh demo của năm vườn có toàn cảnh tương tự. Mở Hồng Sớm Cô Liên để so sánh ảnh lán trên thẻ và toàn cảnh ở đầu hồ sơ. Ảnh do người dùng tải và thứ tự thư viện chi tiết giữ nguyên. [Lưới nhiều cột](../../apps/web/src/features/artisans/artisans.module.css) cân chiều cao các thẻ và căn hàng trạng thái xuống đáy. Trên trang có hoa nổi bật, chọn **Lọc hoa** để tới bộ lọc phía dưới. Tổ chức cấp chứng nhận trong dữ liệu bịa đổi sang tên không trùng cơ quan có thật. Kết quả: 14 vườn công khai có 8–12 sản phẩm (8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12), mỗi vườn năm ảnh vườn.
+Ở `/nha-vuon`, [API danh sách](../../apps/api/src/modules/artisans/artisan-public.service.ts) (hàm chọn ảnh ở [garden-preview.ts](../../apps/api/src/modules/artisans/garden-preview.ts)) chọn ảnh lán bó hoa hoặc cận cảnh từ chính bộ ảnh demo của năm vườn có toàn cảnh tương tự. Mở Hồng Sớm Cô Liên để so sánh ảnh lán trên thẻ và toàn cảnh ở đầu hồ sơ. Ảnh do người dùng tải và thứ tự thư viện chi tiết giữ nguyên. [Lưới nhiều cột](../../apps/web/src/features/artisans/artisans.module.css) cân chiều cao các thẻ và căn hàng trạng thái xuống đáy. Trên trang có hoa nổi bật, chọn **Lọc hoa** để tới bộ lọc phía dưới. Tổ chức cấp chứng nhận trong dữ liệu bịa đổi sang tên không trùng cơ quan có thật. Kết quả: 14 vườn công khai có 8–12 sản phẩm (8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12, 12, 12), mỗi vườn năm ảnh vườn.
 
 ## Vòng sửa 5 (20/11/2026 — S-3, S-6, S-8, S-9, S-13, TK-33, TK-35)
 
@@ -158,10 +155,8 @@ Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/s
 
 ## Khóa phiên bản minh chứng và lọc an toàn
 
-- **Tăng `version` có khóa khi sửa minh chứng ([artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts)):** Chính sách ảnh `artisan-evidence` chạy bên trong giao dịch có khóa bi quan `pessimistic_write` trên `ArtisanProfile`, kiểm tra hồ sơ chưa ở trạng thái `active` và tăng `profile.version` cùng lúc với ghi/xóa tệp ảnh (xóa vật lý chạy sau commit qua `purgeFiles`). Nhờ đó thao tác duyệt/từ chối của BQL dựa trên phiên bản cũ luôn nhận `409 PROFILE_CHANGED` (kiểm tra trong [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs)).
+- **Tăng `version` có khóa khi sửa minh chứng ([artisan-registration.service.ts](../../apps/api/src/modules/artisans/artisan-registration.service.ts)):** Chính sách ảnh `artisan-evidence` chạy bên trong giao dịch có khóa bi quan `pessimistic_write` trên `ArtisanProfile`, kiểm tra hồ sơ chưa ở trạng thái `active` và tăng `profile.version` cùng lúc với ghi/xóa tệp ảnh (xóa vật lý chạy sau commit qua `purgeFiles`). Nhờ đó thao tác duyệt/từ chối của BQL dựa trên phiên bản cũ luôn nhận `409 PROFILE_CHANGED` (kiểm tra trong [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs)).
 - **Thoát ký tự đại diện `LIKE`:** `listPublic` và `listForAdmin` dùng `escapeLike` cho từ khóa `q` trước truy vấn `LIKE ... ESCAPE '\\'`.
-
-
 
 ## Gợi ý nhà vườn và quota đăng ký
 
