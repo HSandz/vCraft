@@ -33,7 +33,9 @@ test('điều khiển lọc và xác thực dùng được bằng bàn phím', a
   await expect(sheet).toBeVisible();
   const sort = sheet.getByLabel('Sắp xếp');
   await sort.focus();
-  await page.keyboard.press('ArrowDown');
+  // Gõ chữ đầu tùy chọn đổi giá trị bằng bàn phím trên mọi nền tảng; mũi tên xuống chỉ đổi ngay ở một số bản Chromium,
+  // bản khác mở danh sách chọn (đã gặp ở Chromium headless trên Linux).
+  await page.keyboard.type('Giá t');
   await expect(page).toHaveURL(/sap-xep=price_asc/);
   await page.keyboard.press('Escape');
   await expect(sheet).not.toBeVisible();

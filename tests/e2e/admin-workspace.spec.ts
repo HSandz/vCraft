@@ -5,6 +5,9 @@ import { chooseSuggestion } from './combobox';
 import { confirmAction } from './confirm';
 import { expect, type Page } from '@playwright/test';
 import { verifyBuyer } from './verification';
+import pg from 'pg';
+import { e2eDatabaseUrl } from '../../scripts/e2e-database.mjs';
+import { totpCode } from './totp';
 
 const demoPassword = 'Demo12345';
 const adminEmail = 'quantri@vbloom.example';
@@ -347,6 +350,7 @@ test('NT-ADM-02-5: tin chứa thẻ script hiển thị như chữ thường và
 });
 
 test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại mật khẩu', async ({ browser }) => {
+  test.setTimeout(90_000); // thêm bước bật xác thực hai bước trước khi đặt lại mật khẩu
   const buyer = await browser.newPage();
   const admin = await browser.newPage();
   const suffix = randomUUID().slice(0, 8);
@@ -369,7 +373,21 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
       '/khach-hang',
     );
 
-    await login(admin, adminEmail, adminPassword);
+    // Đặt lại mật khẩu tạm bắt buộc phiên BQL đã xác thực hai bước (QT-TK-08). Dùng một bản sao riêng của tài khoản
+    // quản trị demo (cùng mật khẩu đã băm) để việc bật 2FA không ảnh hưởng các kịch bản khác dùng chung tài khoản gốc.
+    const staffEmail = `quantri-2fa-${suffix}@demo.vbloom.example`;
+    const db = new pg.Client({ connectionString: e2eDatabaseUrl() });
+    await db.connect();
+    try {
+      await db.query(
+        `INSERT INTO accounts (email,"passwordHash",role,status,"fullName",phone,"emailVerifiedAt")
+         SELECT $1,"passwordHash",role,status,"fullName",phone,now() FROM accounts WHERE email = 'super-admin@demo.vbloom.example'`,
+        [staffEmail],
+      );
+    } finally {
+      await db.end();
+    }
+    await login(admin, staffEmail, demoPassword);
     await admin.goto('/quan-tri/tai-khoan');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(email);
     await expect(admin).toHaveURL(/tim=/);
@@ -389,6 +407,29 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await accountActions.click();
     await admin.getByRole('button', { name: 'Mở khóa tài khoản', exact: true }).click();
     await expect(admin.getByRole('button', { name: 'Khóa tài khoản', exact: true })).toBeVisible();
+    // Chưa bật 2FA: giao diện chỉ dẫn thiết lập và máy chủ từ chối (403 TWO_FACTOR_REQUIRED), mật khẩu cũ còn dùng được.
+    await expect(admin.getByRole('link', { name: 'Thiết lập xác thực hai bước' })).toBeVisible();
+    await admin.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
+    await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
+    await expect(
+      admin.getByText('Hãy xác thực hai bước trong mục Tài khoản để tiếp tục.'),
+    ).toBeVisible();
+    // Bật 2FA bằng mã TOTP tính từ khóa mà màn hình thiết lập hiển thị; phiên vừa bật đã được xác thực.
+    await admin.goto('/tai-khoan');
+    const mfa = admin.locator('#xac-thuc-hai-buoc');
+    await mfa.getByLabel('Mật khẩu hiện tại').fill(demoPassword);
+    await mfa.getByRole('button', { name: 'Thiết lập ứng dụng xác thực' }).click();
+    await expect(mfa.getByRole('img')).toBeVisible();
+    await mfa
+      .getByLabel('Mã 6 số từ ứng dụng xác thực')
+      .fill(totpCode((await mfa.locator('code').textContent())!));
+    await mfa.getByRole('button', { name: 'Bật xác thực hai bước' }).click();
+    await expect(mfa.getByText('Phiên này đã được xác thực trong 10 phút.')).toBeVisible();
+    await admin.goto('/quan-tri/tai-khoan');
+    await admin.getByLabel('Tìm kiếm', { exact: true }).fill(email);
+    await expect(admin).toHaveURL(/tim=/);
+    await expect(admin.getByRole('row').filter({ hasText: name })).toHaveCount(1);
+    await accountActions.click();
     await admin.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
     await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
     const temporary = admin

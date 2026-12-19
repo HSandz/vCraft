@@ -7,10 +7,14 @@ import styles from './sepay-transfer.module.css';
 
 export const paymentMethodsKey = ['payment-methods'];
 
-/** Phương thức trực tuyến đang bật; `sepay` chỉ true khi máy chủ đã cấu hình đủ tài khoản và khóa webhook. */
-export function usePaymentMethods() {
+/**
+ * Phương thức trực tuyến đang bật; `sepay` chỉ true khi máy chủ đã cấu hình đủ tài khoản và khóa webhook.
+ * Máy chủ chỉ trả cho thành viên đã đăng nhập, nên trang công khai truyền `enabled = false` cho khách.
+ */
+export function usePaymentMethods(enabled = true) {
   return useQuery({
     queryKey: paymentMethodsKey,
+    enabled,
     staleTime: 60_000,
     queryFn: ({ signal }) => fetchPaymentMethods(signal),
   });
