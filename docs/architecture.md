@@ -555,6 +555,8 @@ Kiểu cột của entity mới theo đúng DB: tiền `bigint` đọc về chu�
 
 **Còn lại cho các giai đoạn sau:** `auth.service.ts` (so `23505`, tìm `vbloom_search` dòng tìm tài khoản) và `modules/payments` thuộc nhóm khác đang sửa; phần lớn SQL thô trong service chưa chuyển sang repository/query builder.
 
+**Đã chuyển sang repository/query builder:** module [tourism](../apps/api/src/modules/tourism/) (`tourism.service.ts`, `tourism-settlement.service.ts`) không còn `.query()` thô; khóa dòng dùng `lock: { mode: 'pessimistic_write' }`, chèn bỏ qua trùng dùng `orIgnore()`.
+
 ### Mã và cấu hình gắn với PostgreSQL
 
 | Nhóm | Nơi trong mã | Điều gắn với PostgreSQL |

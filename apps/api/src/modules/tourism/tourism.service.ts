@@ -1,14 +1,22 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { ServiceUnavailableException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import QRCode from 'qrcode';
-import type { DataSource, EntityManager } from 'typeorm';
+import {
+  In,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  type DataSource,
+  type EntityManager,
+  type SelectQueryBuilder,
+} from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { addDays, vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import {
   activeFarmSql,
   assertNotOwnFarm,
@@ -16,10 +24,13 @@ import {
   resolveFarmProfile,
 } from '../artisans/farm-access.js';
 import { slugify } from '../artisans/profile-rules.js';
+import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
 import { registerAfterCommit, writeManager } from '../operations/idempotency.js';
+import { PaymentCheckoutSession, PaymentTransaction } from '../payments/payments.entities.js';
 import { PaymentsService } from '../payments/payments.service.js';
+import { Review } from '../reviews/review.entities.js';
 import type {
   BookTourDto,
   CancelTourDto,
@@ -30,6 +41,7 @@ import type {
   UpdateExperienceDto,
   UpdateSlotDto,
 } from './tourism.dto.js';
+import { TourBooking, TourExperience, TourSlot } from './tourism.entities.js';
 import {
   TOUR_COMMISSION_BPS,
   TOUR_HOLD_TTL_MS,
@@ -40,41 +52,32 @@ import {
   normalizeVisitDate,
   vnSlotTimestamp,
 } from './tourism-rules.js';
-import { TourismSettlementService, type TourBookingRow } from './tourism-settlement.service.js';
+import { TourismSettlementService } from './tourism-settlement.service.js';
 
 export const TOUR_EXPERIENCE_PHOTO = 'tour-experience';
 const UUID_PATTERN = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+const LOCK = { mode: 'pessimistic_write' } as const;
 
-export interface TourExperienceRow {
-  id: string;
-  artisanId: string;
-  slug: string;
-  title: string;
-  type: string;
-  description: string;
-  durationMinutes: number;
-  pricePerGuestVnd: string;
-  groupDiscountMinGuests: number | null;
-  groupDiscountBps: number;
-  freeCancelHours: number;
-  status: 'active' | 'paused';
-  version: number;
-  createdAt: Date;
-  updatedAt: Date;
+export type TourExperienceRow = TourExperience;
+export type TourSlotRow = TourSlot;
+
+type RawRow = Record<string, unknown>;
+
+/**
+ * Chạy truy vấn có join sang bảng khác: trả thực thể của alias chính kèm các cột phụ (alias của `addSelect`).
+ * Mỗi dòng chính duy nhất theo khóa chính nên ghép theo `<alias>_id` là đủ.
+ */
+async function withExtras<E extends { id: string }>(qb: SelectQueryBuilder<E>, alias: string) {
+  const { entities, raw } = await qb.getRawAndEntities();
+  const byId = new Map<string, RawRow>(raw.map((r: RawRow) => [r[`${alias}_id`] as string, r]));
+  return entities.map((entity) => ({ entity, raw: byId.get(entity.id) ?? {} }));
 }
 
-export interface TourSlotRow {
-  id: string;
-  experienceId: string;
-  visitDate: string | Date;
-  startTime: string;
-  endTime: string;
-  maxGuests: number;
-  bookedGuests: number;
-  priceOverrideVnd: string | null;
-  status: 'open' | 'closed';
-  version: number;
-}
+const BOOKING_SLOT_COLUMNS = [
+  ['s.visitDate', 'visitDate'],
+  ['s.startTime', 'startTime'],
+  ['s.endTime', 'endTime'],
+] as const;
 
 @Injectable()
 export class TourismService {
@@ -113,10 +116,10 @@ export class TourismService {
   ) {
     if (!user.farm?.isOwner || user.farm.status !== 'active') throw forbidden();
     const { profile } = await resolveFarmProfile(manager, user);
-    const [exp] = await manager.query<TourExperienceRow[]>(
-      `SELECT * FROM tour_experiences WHERE id = $1 AND "artisanId" = $2 ${lock ? 'FOR UPDATE' : ''}`,
-      [id, profile.id],
-    );
+    const exp = await manager.getRepository(TourExperience).findOne({
+      where: { id, artisanId: profile.id },
+      ...(lock ? { lock: LOCK } : {}),
+    });
     if (!exp) throw notFound('Không tìm thấy trải nghiệm tham quan.');
     return exp;
   }
@@ -125,13 +128,28 @@ export class TourismService {
     const base = slugify(title) || 'trai-nghiem';
     for (let n = 1; n < 50; n++) {
       const candidate = n === 1 ? base : `${base}-${n}`;
-      const [exists] = await manager.query<{ id: string }[]>(
-        'SELECT id FROM tour_experiences WHERE slug = $1',
-        [candidate],
-      );
-      if (!exists) return candidate;
+      if (!(await manager.getRepository(TourExperience).existsBy({ slug: candidate }))) {
+        return candidate;
+      }
     }
     return `${base}-${Date.now().toString(36)}`;
+  }
+
+  /** Khóa dòng khung giờ (luôn khóa trước vé, tránh đảo thứ tự khóa) và cập nhật số khách giữ chỗ. */
+  private async lockSlot(manager: EntityManager, slotId: string) {
+    return manager.getRepository(TourSlot).findOne({ where: { id: slotId }, lock: LOCK });
+  }
+
+  private lockBooking(manager: EntityManager, where: { id: string } | { code: string }) {
+    return manager.getRepository(TourBooking).findOne({ where, lock: LOCK });
+  }
+
+  /** Cộng/trừ số khách giữ chỗ trên dòng khung giờ đang giữ khóa; tăng `version`. */
+  private async shiftBooked(manager: EntityManager, slot: TourSlot, delta: number) {
+    await manager.getRepository(TourSlot).update(slot.id, {
+      bookedGuests: slot.bookedGuests + delta,
+      version: slot.version + 1,
+    });
   }
 
   async listPublic(query: TourExperienceQuery) {
@@ -139,58 +157,75 @@ export class TourismService {
     const now = this.clock.now();
     const today = vnDate(now);
     const horizon = addDays(today, 42);
-    const args: unknown[] = [today];
-    const where = ["e.status = 'active'", activeFarmSql('f', 'a'), 'f."publicReady" = true'];
-    if (query.artisan) {
-      where.push(`f.slug = $${args.push(query.artisan)}`);
-    }
-    if (query.type) {
-      where.push(`e.type = $${args.push(query.type)}`);
-    }
-    const rows = await manager.query<
-      (TourExperienceRow & {
-        farmName: string;
-        farmSlug: string;
-        farmAddress: string;
-        upcomingSlots: number;
-        rating: number | null;
-        reviewCount: number;
-      })[]
-    >(
-      `SELECT e.*, f.name AS "farmName", f.slug AS "farmSlug", f.address AS "farmAddress",
-        ratings.rating, ratings."reviewCount",
-        (SELECT count(*)::int FROM tour_slots s
-         WHERE s."experienceId" = e.id AND s.status = 'open'
-           AND s."visitDate" >= $1::date AND s."bookedGuests" < s."maxGuests") AS "upcomingSlots"
-       FROM tour_experiences e
-       JOIN artisan_profiles f ON f.id = e."artisanId"
-       JOIN accounts a ON a.id = f."accountId"
-       CROSS JOIN LATERAL (
-         SELECT round(avg(r."overallRating"),1)::float AS rating, count(*)::int AS "reviewCount"
-         FROM reviews r JOIN tour_bookings b ON b.id = r."tourBookingId"
-         WHERE b."experienceId" = e.id AND b.status='completed' AND r.status='published'
-       ) ratings
-       WHERE ${where.join(' AND ')}
-       ORDER BY "upcomingSlots" DESC, e."createdAt" DESC, e.id`,
-      args,
-    );
+    const qb = manager
+      .getRepository(TourExperience)
+      .createQueryBuilder('e')
+      .innerJoin(ArtisanProfile, 'f', 'f.id = e.artisanId')
+      .innerJoin(Account, 'a', 'a.id = f.accountId')
+      .leftJoin(
+        (sub) =>
+          sub
+            .select('b.experienceId', 'experienceId')
+            .addSelect('ROUND(AVG(r.overallRating), 1)', 'rating')
+            .addSelect('COUNT(*)', 'reviewCount')
+            .from(Review, 'r')
+            .innerJoin(TourBooking, 'b', 'b.id = r.tourBookingId')
+            .where("b.status = 'completed'")
+            .andWhere("r.status = 'published'")
+            .groupBy('b.experienceId'),
+        'ratings',
+        'ratings."experienceId" = e.id',
+      )
+      .select('e')
+      .addSelect('f.name', 'farmName')
+      .addSelect('f.slug', 'farmSlug')
+      .addSelect('f.address', 'farmAddress')
+      .addSelect('ratings.rating', 'rating')
+      .addSelect('ratings."reviewCount"', 'reviewCount')
+      .addSelect(
+        (sub) =>
+          sub
+            .select('COUNT(*)')
+            .from(TourSlot, 's')
+            .where('s.experienceId = e.id')
+            .andWhere("s.status = 'open'")
+            .andWhere('s.visitDate >= :today')
+            .andWhere('s.bookedGuests < s.maxGuests'),
+        'upcomingSlots',
+      )
+      .where("e.status = 'active'")
+      .andWhere(activeFarmSql('f', 'a'))
+      .andWhere('f.publicReady = true')
+      .setParameter('today', today);
+    if (query.artisan) qb.andWhere('f.slug = :artisan', { artisan: query.artisan });
+    if (query.type) qb.andWhere('e.type = :type', { type: query.type });
+    qb.orderBy('"upcomingSlots"', 'DESC').addOrderBy('e.createdAt', 'DESC').addOrderBy('e.id');
+    const rows = (await withExtras(qb, 'e')).map(({ entity, raw }) => ({
+      ...entity,
+      farmName: raw.farmName as string,
+      farmSlug: raw.farmSlug as string,
+      farmAddress: raw.farmAddress as string,
+      rating: raw.rating === null || raw.rating === undefined ? null : Number(raw.rating),
+      reviewCount: Number(raw.reviewCount ?? 0),
+      upcomingSlots: Number(raw.upcomingSlots ?? 0),
+    }));
     const expIds = rows.map((r) => r.id);
     const [photos, rawSlots] = await Promise.all([
       this.media.forOwners(TOUR_EXPERIENCE_PHOTO, expIds),
       expIds.length
-        ? manager.query<TourSlotRow[]>(
-            `SELECT id, "experienceId", CAST("visitDate" AS varchar(10)) AS "visitDate", "startTime", "endTime",
-                    "maxGuests", "bookedGuests", "priceOverrideVnd", status, version
-             FROM tour_slots
-             WHERE "experienceId" = ANY($1::uuid[])
-               AND status = 'open'
-               AND "visitDate" >= $2::date
-               AND "visitDate" <= $3::date
-               AND "bookedGuests" < "maxGuests"
-             ORDER BY "visitDate" ASC, "startTime" ASC, id ASC`,
-            [expIds, today, horizon],
-          )
-        : Promise.resolve([]),
+        ? manager
+            .getRepository(TourSlot)
+            .createQueryBuilder('s')
+            .where('s.experienceId IN (:...expIds)', { expIds })
+            .andWhere("s.status = 'open'")
+            .andWhere('s.visitDate >= :today', { today })
+            .andWhere('s.visitDate <= :horizon', { horizon })
+            .andWhere('s.bookedGuests < s.maxGuests')
+            .orderBy('s.visitDate', 'ASC')
+            .addOrderBy('s.startTime', 'ASC')
+            .addOrderBy('s.id', 'ASC')
+            .getMany()
+        : Promise.resolve([] as TourSlot[]),
     ]);
     const slotsByExp = new Map<
       string,
@@ -237,31 +272,39 @@ export class TourismService {
 
   async detailPublic(idOrSlug: string) {
     const manager = this.database.manager;
-    const condition = UUID_PATTERN.test(idOrSlug) ? 'e.id = $1' : 'e.slug = $1';
-    const [exp] = await manager.query<
-      (TourExperienceRow & {
-        farmId: string;
-        farmSlug: string;
-        farmName: string;
-        farmAddress: string;
-      })[]
-    >(
-      `SELECT e.*, f.id AS "farmId", f.slug AS "farmSlug", f.name AS "farmName", f.address AS "farmAddress"
-       FROM tour_experiences e
-       JOIN artisan_profiles f ON f.id = e."artisanId"
-       JOIN accounts a ON a.id = f."accountId"
-       WHERE ${condition} AND f."publicReady" AND e.status = 'active' AND ${activeFarmSql('f', 'a')}`,
-      [idOrSlug],
+    const found = await withExtras(
+      manager
+        .getRepository(TourExperience)
+        .createQueryBuilder('e')
+        .innerJoin(ArtisanProfile, 'f', 'f.id = e.artisanId')
+        .innerJoin(Account, 'a', 'a.id = f.accountId')
+        .select('e')
+        .addSelect('f.id', 'farmId')
+        .addSelect('f.slug', 'farmSlug')
+        .addSelect('f.name', 'farmName')
+        .addSelect('f.address', 'farmAddress')
+        .where(UUID_PATTERN.test(idOrSlug) ? 'e.id = :key' : 'e.slug = :key', { key: idOrSlug })
+        .andWhere('f.publicReady = true')
+        .andWhere("e.status = 'active'")
+        .andWhere(activeFarmSql('f', 'a')),
+      'e',
     );
-    if (!exp) throw notFound('Không tìm thấy trải nghiệm tham quan.');
+    const first = found[0];
+    if (!first) throw notFound('Không tìm thấy trải nghiệm tham quan.');
+    const exp = {
+      ...first.entity,
+      farmId: first.raw.farmId as string,
+      farmSlug: first.raw.farmSlug as string,
+      farmName: first.raw.farmName as string,
+      farmAddress: first.raw.farmAddress as string,
+    };
     const now = this.clock.now();
     const today = vnDate(now);
-    const rawSlots = await manager.query<TourSlotRow[]>(
-      `SELECT * FROM tour_slots
-       WHERE "experienceId" = $1 AND status = 'open' AND "visitDate" >= $2::date
-       ORDER BY "visitDate" ASC, "startTime" ASC, id ASC LIMIT 60`,
-      [exp.id, today],
-    );
+    const rawSlots = await manager.getRepository(TourSlot).find({
+      where: { experienceId: exp.id, status: 'open', visitDate: MoreThanOrEqual(today) },
+      order: { visitDate: 'ASC', startTime: 'ASC', id: 'ASC' },
+      take: 60,
+    });
     const slots = rawSlots
       .map((slot) => ({
         ...slot,
@@ -270,39 +313,48 @@ export class TourismService {
         effectivePriceVnd: slot.priceOverrideVnd ?? exp.pricePerGuestVnd,
       }))
       .filter((slot) => vnSlotTimestamp(slot.visitDate, slot.startTime) > now);
-    const reviews = await manager.query<
-      {
+    const reviews = await manager
+      .getRepository(Review)
+      .createQueryBuilder('r')
+      .innerJoin(TourBooking, 'b', 'b.id = r.tourBookingId')
+      .innerJoin(TourSlot, 's', 's.id = b.slotId')
+      .innerJoin(Account, 'a', 'a.id = r.buyerId')
+      .select('r.id', 'id')
+      .addSelect('a.fullName', 'buyerName')
+      .addSelect('r.overallRating', 'rating')
+      .addSelect('r.comment', 'comment')
+      .addSelect('r.vendorReply', 'vendorReply')
+      .addSelect('s.visitDate', 'visitDate')
+      .addSelect('ROUND(AVG(r.overallRating) OVER (), 1)', 'average')
+      .addSelect('COUNT(*) OVER ()', 'total')
+      .where('b.experienceId = :experienceId', { experienceId: exp.id })
+      .andWhere("b.status = 'completed'")
+      .andWhere("r.status = 'published'")
+      .orderBy('r.createdAt', 'DESC')
+      .addOrderBy('r.id')
+      .limit(6)
+      .getRawMany<{
         id: string;
         buyerName: string;
         rating: number;
         comment: string | null;
         vendorReply: string | null;
-        visitDate: string;
-        average: number;
-        total: number;
-      }[]
-    >(
-      `SELECT r.id, a."fullName" AS "buyerName", r."overallRating" AS rating, r.comment, r."vendorReply",
-        s."visitDate"::text AS "visitDate", round(avg(r."overallRating") OVER (),1)::float AS average,
-        (count(*) OVER ())::int AS total
-       FROM reviews r JOIN tour_bookings b ON b.id=r."tourBookingId"
-       JOIN tour_slots s ON s.id=b."slotId" JOIN accounts a ON a.id=r."buyerId"
-       WHERE b."experienceId"=$1 AND b.status='completed' AND r.status='published'
-       ORDER BY r."createdAt" DESC, r.id LIMIT 6`,
-      [exp.id],
-    );
+        visitDate: string | Date;
+        average: string | number;
+        total: string | number;
+      }>();
     const photos = (await this.media.forOwners(TOUR_EXPERIENCE_PHOTO, [exp.id])).get(exp.id) ?? [];
     return {
       ...exp,
-      rating: reviews[0]?.average ?? null,
-      reviewCount: reviews[0]?.total ?? 0,
+      rating: reviews[0] ? Number(reviews[0].average) : null,
+      reviewCount: reviews[0] ? Number(reviews[0].total) : 0,
       reviews: reviews.map(({ id, buyerName, rating, comment, vendorReply, visitDate }) => ({
         id,
         buyerName,
         rating,
         comment,
         vendorReply,
-        visitDate,
+        visitDate: normalizeVisitDate(visitDate),
       })),
       photos,
       slots,
@@ -312,37 +364,37 @@ export class TourismService {
   async listMine(user: AuthUser) {
     const manager = this.database.manager;
     const { profile } = await resolveFarmProfile(manager, user);
-    const experiences = await manager.query<TourExperienceRow[]>(
-      'SELECT * FROM tour_experiences WHERE "artisanId" = $1 ORDER BY "createdAt" DESC, id',
-      [profile.id],
-    );
+    const experiences = await manager.getRepository(TourExperience).find({
+      where: { artisanId: profile.id },
+      order: { createdAt: 'DESC', id: 'ASC' },
+    });
     const expIds = experiences.map((e) => e.id);
     const [photos, slots, bookings] = await Promise.all([
       this.media.forOwners(TOUR_EXPERIENCE_PHOTO, expIds),
       expIds.length
-        ? manager.query<TourSlotRow[]>(
-            'SELECT * FROM tour_slots WHERE "experienceId" = ANY($1::uuid[]) ORDER BY "visitDate" DESC, "startTime" ASC',
-            [expIds],
-          )
-        : Promise.resolve([]),
-      manager.query<
-        (TourBookingRow & {
-          experienceTitle: string;
-          buyerName: string;
-          visitDate: string | Date;
-          startTime: string;
-          endTime: string;
-        })[]
-      >(
-        `SELECT b.*, e.title AS "experienceTitle", a."fullName" AS "buyerName",
-                s."visitDate", s."startTime", s."endTime"
-         FROM tour_bookings b
-         JOIN tour_experiences e ON e.id = b."experienceId"
-         JOIN tour_slots s ON s.id = b."slotId"
-         JOIN accounts a ON a.id = b."buyerId"
-         WHERE b."artisanId" = $1
-         ORDER BY b."createdAt" DESC, b.id LIMIT 100`,
-        [profile.id],
+        ? manager.getRepository(TourSlot).find({
+            where: { experienceId: In(expIds) },
+            order: { visitDate: 'DESC', startTime: 'ASC' },
+          })
+        : Promise.resolve([] as TourSlot[]),
+      withExtras(
+        manager
+          .getRepository(TourBooking)
+          .createQueryBuilder('b')
+          .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
+          .innerJoin(TourSlot, 's', 's.id = b.slotId')
+          .innerJoin(Account, 'a', 'a.id = b.buyerId')
+          .select('b')
+          .addSelect('e.title', 'experienceTitle')
+          .addSelect('a.fullName', 'buyerName')
+          .addSelect(BOOKING_SLOT_COLUMNS[0][0], BOOKING_SLOT_COLUMNS[0][1])
+          .addSelect(BOOKING_SLOT_COLUMNS[1][0], BOOKING_SLOT_COLUMNS[1][1])
+          .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1])
+          .where('b.artisanId = :artisanId', { artisanId: profile.id })
+          .orderBy('b.createdAt', 'DESC')
+          .addOrderBy('b.id')
+          .limit(100),
+        'b',
       ),
     ]);
     return {
@@ -357,7 +409,14 @@ export class TourismService {
             spotsLeft: Math.max(0, s.maxGuests - s.bookedGuests),
           })),
       })),
-      bookings: bookings.map((b) => ({ ...b, visitDate: normalizeVisitDate(b.visitDate) })),
+      bookings: bookings.map(({ entity, raw }) => ({
+        ...entity,
+        experienceTitle: raw.experienceTitle as string,
+        buyerName: raw.buyerName as string,
+        visitDate: normalizeVisitDate(raw.visitDate as string | Date),
+        startTime: raw.startTime as string,
+        endTime: raw.endTime as string,
+      })),
     };
   }
 
@@ -369,23 +428,20 @@ export class TourismService {
     }
     return this.tx(async (manager) => {
       const slug = await this.uniqueSlug(manager, dto.title);
-      const [created] = await manager.query<TourExperienceRow[]>(
-        `INSERT INTO tour_experiences ("artisanId",slug,title,type,description,"durationMinutes","pricePerGuestVnd","groupDiscountMinGuests","groupDiscountBps","freeCancelHours")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [
-          profile.id,
-          slug,
-          dto.title,
-          dto.type,
-          dto.description,
-          dto.durationMinutes,
-          dto.pricePerGuestVnd,
-          dto.groupDiscountMinGuests ?? null,
-          dto.groupDiscountBps ?? 0,
-          dto.freeCancelHours ?? 24,
-        ],
-      );
-      return created!;
+      const repo = manager.getRepository(TourExperience);
+      const inserted = await repo.insert({
+        artisanId: profile.id,
+        slug,
+        title: dto.title,
+        type: dto.type,
+        description: dto.description,
+        durationMinutes: dto.durationMinutes,
+        pricePerGuestVnd: dto.pricePerGuestVnd,
+        groupDiscountMinGuests: dto.groupDiscountMinGuests ?? null,
+        groupDiscountBps: dto.groupDiscountBps ?? 0,
+        freeCancelHours: dto.freeCancelHours ?? 24,
+      });
+      return repo.findOneByOrFail({ id: inserted.identifiers[0]!.id as string });
     });
   }
 
@@ -398,26 +454,21 @@ export class TourismService {
       if (current.version !== dto.version) {
         throw conflict('Trải nghiệm đã thay đổi.', 'VERSION_CONFLICT', current);
       }
-      const [updated] = await manager.query<TourExperienceRow[]>(
-        `UPDATE tour_experiences SET title=$2,type=$3,description=$4,"durationMinutes"=$5,"pricePerGuestVnd"=$6,
-          "groupDiscountMinGuests"=$7,"groupDiscountBps"=$8,"freeCancelHours"=$9,status=$10,
-          version=version+1,"updatedAt"=$11
-         WHERE id = $1 RETURNING *`,
-        [
-          id,
-          dto.title,
-          dto.type,
-          dto.description,
-          dto.durationMinutes,
-          dto.pricePerGuestVnd,
-          dto.groupDiscountMinGuests ?? null,
-          dto.groupDiscountBps ?? 0,
-          dto.freeCancelHours ?? 24,
-          dto.status,
-          this.clock.now(),
-        ],
-      );
-      return updated!;
+      const repo = manager.getRepository(TourExperience);
+      await repo.update(id, {
+        title: dto.title,
+        type: dto.type,
+        description: dto.description,
+        durationMinutes: dto.durationMinutes,
+        pricePerGuestVnd: dto.pricePerGuestVnd,
+        groupDiscountMinGuests: dto.groupDiscountMinGuests ?? null,
+        groupDiscountBps: dto.groupDiscountBps ?? 0,
+        freeCancelHours: dto.freeCancelHours ?? 24,
+        status: dto.status,
+        version: current.version + 1,
+        updatedAt: this.clock.now(),
+      });
+      return repo.findOneByOrFail({ id });
     });
   }
 
@@ -431,32 +482,27 @@ export class TourismService {
     }
     return this.tx(async (manager) => {
       await this.assertExperienceOwner(manager, user, experienceId, true);
-      const [slot] = await manager.query<TourSlotRow[]>(
-        `INSERT INTO tour_slots ("experienceId","visitDate","startTime","endTime","maxGuests","priceOverrideVnd")
-         VALUES ($1,$2::date,$3,$4,$5,$6) RETURNING *`,
-        [
-          experienceId,
-          dto.visitDate,
-          dto.startTime,
-          dto.endTime,
-          dto.maxGuests,
-          dto.priceOverrideVnd ?? null,
-        ],
-      );
+      const repo = manager.getRepository(TourSlot);
+      const inserted = await repo.insert({
+        experienceId,
+        visitDate: dto.visitDate,
+        startTime: dto.startTime,
+        endTime: dto.endTime,
+        maxGuests: dto.maxGuests,
+        priceOverrideVnd: dto.priceOverrideVnd ?? null,
+      });
+      const slot = await repo.findOneByOrFail({ id: inserted.identifiers[0]!.id as string });
       return {
-        ...slot!,
-        visitDate: normalizeVisitDate(slot!.visitDate),
-        spotsLeft: slot!.maxGuests - slot!.bookedGuests,
+        ...slot,
+        visitDate: normalizeVisitDate(slot.visitDate),
+        spotsLeft: slot.maxGuests - slot.bookedGuests,
       };
     });
   }
 
   async updateSlot(user: AuthUser, slotId: string, dto: UpdateSlotDto) {
     return this.tx(async (manager) => {
-      const [slot] = await manager.query<TourSlotRow[]>(
-        'SELECT * FROM tour_slots WHERE id = $1 FOR UPDATE',
-        [slotId],
-      );
+      const slot = await this.lockSlot(manager, slotId);
       if (!slot) throw notFound('Không tìm thấy khung giờ.');
       await this.assertExperienceOwner(manager, user, slot.experienceId);
       if (slot.version !== dto.version) {
@@ -468,15 +514,18 @@ export class TourismService {
           'SLOT_BELOW_BOOKED',
         );
       }
-      const [updated] = await manager.query<TourSlotRow[]>(
-        `UPDATE tour_slots SET "maxGuests" = $2, "priceOverrideVnd" = $3, status = $4, version = version + 1
-         WHERE id = $1 RETURNING *`,
-        [slotId, dto.maxGuests, dto.priceOverrideVnd ?? null, dto.status],
-      );
+      const repo = manager.getRepository(TourSlot);
+      await repo.update(slotId, {
+        maxGuests: dto.maxGuests,
+        priceOverrideVnd: dto.priceOverrideVnd ?? null,
+        status: dto.status,
+        version: slot.version + 1,
+      });
+      const updated = await repo.findOneByOrFail({ id: slotId });
       return {
-        ...updated!,
-        visitDate: normalizeVisitDate(updated!.visitDate),
-        spotsLeft: updated!.maxGuests - updated!.bookedGuests,
+        ...updated,
+        visitDate: normalizeVisitDate(updated.visitDate),
+        spotsLeft: updated.maxGuests - updated.bookedGuests,
       };
     });
   }
@@ -497,18 +546,17 @@ export class TourismService {
     } | null = null;
 
     const result = await this.tx(async (manager) => {
-      const [slot] = await manager.query<TourSlotRow[]>(
-        'SELECT * FROM tour_slots WHERE id = $1 FOR UPDATE',
-        [slotId],
-      );
+      const slot = await this.lockSlot(manager, slotId);
       if (!slot) throw notFound('Không tìm thấy khung giờ tham quan.');
-      const [exp] = await manager.query<TourExperienceRow[]>(
-        `SELECT e.* FROM tour_experiences e
-         JOIN artisan_profiles f ON f.id = e."artisanId"
-         JOIN accounts a ON a.id = f."accountId"
-         WHERE e.id = $1 AND e.status = 'active' AND ${activeFarmSql('f', 'a')}`,
-        [slot.experienceId],
-      );
+      const exp = await manager
+        .getRepository(TourExperience)
+        .createQueryBuilder('e')
+        .innerJoin(ArtisanProfile, 'f', 'f.id = e.artisanId')
+        .innerJoin(Account, 'a', 'a.id = f.accountId')
+        .where('e.id = :id', { id: slot.experienceId })
+        .andWhere("e.status = 'active'")
+        .andWhere(activeFarmSql('f', 'a'))
+        .getOne();
       if (!exp) throw conflict('Trải nghiệm tham quan hiện tạm ngưng.', 'EXPERIENCE_UNAVAILABLE');
       assertNotOwnFarm(
         user,
@@ -526,10 +574,7 @@ export class TourismService {
           spotsLeft: Math.max(0, slot.maxGuests - slot.bookedGuests),
         });
       }
-      await manager.query(
-        'UPDATE tour_slots SET "bookedGuests" = "bookedGuests" + $2, version = version + 1 WHERE id = $1',
-        [slot.id, dto.guests],
-      );
+      await this.shiftBooked(manager, slot, dto.guests);
 
       const unitPrice = BigInt(slot.priceOverrideVnd ?? exp.pricePerGuestVnd);
       const pricing = calculateTourPrice(
@@ -540,33 +585,35 @@ export class TourismService {
       );
       const paymentExpiresAt = new Date(now.getTime() + TOUR_HOLD_TTL_MS);
 
-      let booking: TourBookingRow | undefined;
+      // Mã vé là ngẫu nhiên ngắn nên có thể trùng; `orIgnore` bỏ qua dòng trùng mã, `id` tự cấp cho biết có chèn được không.
+      const bookings = manager.getRepository(TourBooking);
+      let booking: TourBooking | null = null;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const code = generateTourBookingCode(now);
-        const [inserted] = await manager.query<TourBookingRow[]>(
-          `INSERT INTO tour_bookings (code,"experienceId","slotId","artisanId","buyerId",guests,"unitPriceVnd","discountVnd","totalVnd","commissionBps",status,"paymentExpiresAt","createdAt","freeCancelHours")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'pending_payment',$11,$12,$13)
-           ON CONFLICT (code) DO NOTHING RETURNING *`,
-          [
-            code,
-            exp.id,
-            slot.id,
-            exp.artisanId,
-            user.id,
-            dto.guests,
-            pricing.unitPriceVnd.toString(),
-            pricing.discountVnd.toString(),
-            pricing.totalVnd.toString(),
-            TOUR_COMMISSION_BPS,
+        const bookingId = randomUUID();
+        await bookings
+          .createQueryBuilder()
+          .insert()
+          .values({
+            id: bookingId,
+            code: generateTourBookingCode(now),
+            experienceId: exp.id,
+            slotId: slot.id,
+            artisanId: exp.artisanId,
+            buyerId: user.id,
+            guests: dto.guests,
+            unitPriceVnd: pricing.unitPriceVnd.toString(),
+            discountVnd: pricing.discountVnd.toString(),
+            totalVnd: pricing.totalVnd.toString(),
+            commissionBps: TOUR_COMMISSION_BPS,
+            status: 'pending_payment',
             paymentExpiresAt,
-            now,
-            exp.freeCancelHours,
-          ],
-        );
-        if (inserted) {
-          booking = inserted;
-          break;
-        }
+            createdAt: now,
+            freeCancelHours: exp.freeCancelHours,
+          })
+          .orIgnore()
+          .execute();
+        booking = await bookings.findOneBy({ id: bookingId });
+        if (booking) break;
       }
       if (!booking) throw conflict('Không tạo được mã vé tham quan, vui lòng thử lại.');
 
@@ -591,40 +638,36 @@ export class TourismService {
         paymentExpiresAt,
         ip,
       );
-      const [intent] = await manager.query<
-        {
-          id: string;
-          provider: string;
-          amountVnd: string;
-          paymentRef: string;
-          expiresAt: Date;
-        }[]
-      >(
-        `INSERT INTO payment_transactions ("tourBookingId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId","checkoutJson")
-         VALUES ($1,$2,'full','initiated',$3,$4,$5,$6,$7)
-         RETURNING id,provider,"amountVnd","paymentRef","expiresAt"`,
-        [
-          booking.id,
-          dto.paymentMethod,
-          pricing.totalVnd.toString(),
-          reference,
-          paymentExpiresAt,
-          user.id,
-          checkout.pendingRemoteCheckout ? null : checkout,
-        ],
-      );
+      const intentInsert = await manager.getRepository(PaymentTransaction).insert({
+        tourBookingId: booking.id,
+        provider: dto.paymentMethod,
+        type: 'full',
+        status: 'initiated',
+        amountVnd: pricing.totalVnd.toString(),
+        paymentRef: reference,
+        expiresAt: paymentExpiresAt,
+        actorId: user.id,
+        checkoutJson: checkout.pendingRemoteCheckout ? undefined : checkout,
+      });
+      const intent = {
+        id: intentInsert.identifiers[0]!.id as string,
+        provider: dto.paymentMethod as string,
+        amountVnd: pricing.totalVnd.toString(),
+        paymentRef: reference,
+        expiresAt: paymentExpiresAt,
+      };
       if (checkout.pendingRemoteCheckout) {
         remoteMeta = {
           bookingId: booking.id,
           code: booking.code,
-          paymentTransactionId: intent!.id,
+          paymentTransactionId: intent.id,
           reference,
           amount: pricing.totalVnd.toString(),
         };
       }
       return {
         booking,
-        payment: { ...intent!, ...checkout },
+        payment: { ...intent, ...checkout },
       };
     });
 
@@ -669,21 +712,14 @@ export class TourismService {
 
   private async compensateBookingFailure(bookingId: string) {
     await this.database.transaction(async (manager) => {
-      const [stub] = await manager.query<{ slotId: string }[]>(
-        'SELECT "slotId" FROM tour_bookings WHERE id = $1',
-        [bookingId],
-      );
+      const stub = await manager
+        .getRepository(TourBooking)
+        .findOne({ select: { slotId: true }, where: { id: bookingId } });
       if (!stub) return;
-      await manager.query('SELECT id FROM tour_slots WHERE id = $1 FOR UPDATE', [stub.slotId]);
-      const [booking] = await manager.query<TourBookingRow[]>(
-        'SELECT * FROM tour_bookings WHERE id = $1 FOR UPDATE',
-        [bookingId],
-      );
+      const slot = await this.lockSlot(manager, stub.slotId);
+      const booking = await this.lockBooking(manager, { id: bookingId });
       if (!booking || booking.status !== 'pending_payment') return;
-      await manager.query(
-        'UPDATE tour_slots SET "bookedGuests" = "bookedGuests" - $2, version = version + 1 WHERE id = $1',
-        [booking.slotId, booking.guests],
-      );
+      await this.shiftBooked(manager, slot!, -booking.guests);
       await this.settlement.transition(
         manager,
         booking,
@@ -695,28 +731,38 @@ export class TourismService {
   }
 
   async listMineBookings(user: AuthUser) {
-    const rows = await this.database.query<
-      (TourBookingRow & {
-        experienceTitle: string;
-        experienceType: string;
-        farmName: string;
-        farmSlug: string;
-        visitDate: string | Date;
-        startTime: string;
-        endTime: string;
-      })[]
-    >(
-      `SELECT b.*, e.title AS "experienceTitle", e.type AS "experienceType",
-              f.name AS "farmName", f.slug AS "farmSlug",
-              s."visitDate", s."startTime", s."endTime"
-       FROM tour_bookings b
-       JOIN tour_experiences e ON e.id = b."experienceId"
-       JOIN tour_slots s ON s.id = b."slotId"
-       JOIN artisan_profiles f ON f.id = b."artisanId"
-       WHERE b."buyerId" = $1
-       ORDER BY b."createdAt" DESC, b.id LIMIT 100`,
-      [user.id],
-    );
+    const rows = (
+      await withExtras(
+        this.database
+          .getRepository(TourBooking)
+          .createQueryBuilder('b')
+          .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
+          .innerJoin(TourSlot, 's', 's.id = b.slotId')
+          .innerJoin(ArtisanProfile, 'f', 'f.id = b.artisanId')
+          .select('b')
+          .addSelect('e.title', 'experienceTitle')
+          .addSelect('e.type', 'experienceType')
+          .addSelect('f.name', 'farmName')
+          .addSelect('f.slug', 'farmSlug')
+          .addSelect(BOOKING_SLOT_COLUMNS[0][0], BOOKING_SLOT_COLUMNS[0][1])
+          .addSelect(BOOKING_SLOT_COLUMNS[1][0], BOOKING_SLOT_COLUMNS[1][1])
+          .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1])
+          .where('b.buyerId = :buyerId', { buyerId: user.id })
+          .orderBy('b.createdAt', 'DESC')
+          .addOrderBy('b.id')
+          .limit(100),
+        'b',
+      )
+    ).map(({ entity, raw }) => ({
+      ...entity,
+      experienceTitle: raw.experienceTitle as string,
+      experienceType: raw.experienceType as string,
+      farmName: raw.farmName as string,
+      farmSlug: raw.farmSlug as string,
+      visitDate: normalizeVisitDate(raw.visitDate as string | Date),
+      startTime: raw.startTime as string,
+      endTime: raw.endTime as string,
+    }));
     const expIds = [...new Set(rows.map((r) => r.experienceId))];
     const artisanIds = [...new Set(rows.map((r) => r.artisanId))];
     const [expPhotos, gardenPhotos] = await Promise.all([
@@ -730,7 +776,6 @@ export class TourismService {
     return {
       items: rows.map((row) => ({
         ...row,
-        visitDate: normalizeVisitDate(row.visitDate),
         photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
       })),
     };
@@ -747,62 +792,76 @@ export class TourismService {
   }
   async detail(user: AuthUser, code: string) {
     const manager = writeManager() ?? this.database.manager;
-    const [row] = await manager.query<
-      (TourBookingRow & {
-        experienceTitle: string;
-        experienceType: string;
-        durationMinutes: number;
-        freeCancelHours: number;
-        farmName: string;
-        farmSlug: string;
-        farmAddress: string;
-        visitDate: string | Date;
-        startTime: string;
-        endTime: string;
-        buyerName: string;
-      })[]
-    >(
-      `SELECT b.*, e.title AS "experienceTitle", e.type AS "experienceType",
-              e."durationMinutes",
-              f.name AS "farmName", f.slug AS "farmSlug", f.address AS "farmAddress",
-              s."visitDate", s."startTime", s."endTime", a."fullName" AS "buyerName"
-       FROM tour_bookings b
-       JOIN tour_experiences e ON e.id = b."experienceId"
-       JOIN tour_slots s ON s.id = b."slotId"
-       JOIN artisan_profiles f ON f.id = b."artisanId"
-       JOIN accounts a ON a.id = b."buyerId"
-       WHERE b.code = $1`,
-      [code],
+    const [found] = await withExtras(
+      manager
+        .getRepository(TourBooking)
+        .createQueryBuilder('b')
+        .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
+        .innerJoin(TourSlot, 's', 's.id = b.slotId')
+        .innerJoin(ArtisanProfile, 'f', 'f.id = b.artisanId')
+        .innerJoin(Account, 'a', 'a.id = b.buyerId')
+        .select('b')
+        .addSelect('e.title', 'experienceTitle')
+        .addSelect('e.type', 'experienceType')
+        .addSelect('e.durationMinutes', 'durationMinutes')
+        .addSelect('f.name', 'farmName')
+        .addSelect('f.slug', 'farmSlug')
+        .addSelect('f.address', 'farmAddress')
+        .addSelect(BOOKING_SLOT_COLUMNS[0][0], BOOKING_SLOT_COLUMNS[0][1])
+        .addSelect(BOOKING_SLOT_COLUMNS[1][0], BOOKING_SLOT_COLUMNS[1][1])
+        .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1])
+        .addSelect('a.fullName', 'buyerName')
+        .where('b.code = :code', { code }),
+      'b',
     );
-    if (!row) throw notFound('Không tìm thấy vé tham quan.');
+    if (!found) throw notFound('Không tìm thấy vé tham quan.');
+    const visitDate = normalizeVisitDate(found.raw.visitDate as string | Date);
+    const startTime = found.raw.startTime as string;
+    const row = {
+      ...found.entity,
+      experienceTitle: found.raw.experienceTitle as string,
+      experienceType: found.raw.experienceType as string,
+      durationMinutes: Number(found.raw.durationMinutes),
+      farmName: found.raw.farmName as string,
+      farmSlug: found.raw.farmSlug as string,
+      farmAddress: found.raw.farmAddress as string,
+      visitDate,
+      startTime,
+      endTime: found.raw.endTime as string,
+      buyerName: found.raw.buyerName as string,
+    };
     const isBuyer = user.role === 'member' && row.buyerId === user.id;
     const isFarm = user.role === 'member' && user.farm?.id === row.artisanId;
     if (!isBuyer && !isFarm) throw notFound('Không tìm thấy vé tham quan.');
 
-    const visitDate = normalizeVisitDate(row.visitDate);
     let payment = null;
     if (isBuyer && row.status === 'pending_payment') {
-      const [intent] = await manager.query(
-        `SELECT pt.id, pt.provider, pt."amountVnd", pt."paymentRef", pt."expiresAt",
-                COALESCE(pcs."checkoutJson", pt."checkoutJson") AS "checkoutJson"
-         FROM payment_transactions pt
-         LEFT JOIN payment_checkout_sessions pcs ON pcs."paymentTransactionId" = pt.id
-         WHERE pt."tourBookingId" = $1 AND pt.status = 'initiated'`,
-        [row.id],
-      );
+      const intent = await manager
+        .getRepository(PaymentTransaction)
+        .createQueryBuilder('pt')
+        .leftJoin(PaymentCheckoutSession, 'pcs', 'pcs.paymentTransactionId = pt.id')
+        .select('pt.id', 'id')
+        .addSelect('pt.provider', 'provider')
+        .addSelect('pt.amountVnd', 'amountVnd')
+        .addSelect('pt.paymentRef', 'paymentRef')
+        .addSelect('pt.expiresAt', 'expiresAt')
+        .addSelect('COALESCE(pcs.checkoutJson, pt.checkoutJson)', 'checkoutJson')
+        .where('pt.tourBookingId = :bookingId', { bookingId: row.id })
+        .andWhere("pt.status = 'initiated'")
+        .getRawOne<RawRow>();
       if (intent) {
         const { checkoutJson, ...fields } = intent;
         payment = {
           ...fields,
-          ...(checkoutJson ?? {}),
+          ...((checkoutJson as object | null) ?? {}),
           sandbox: this.config.paymentSandbox === true,
         };
       }
     }
     const [review, expPhotos, gardenPhotos] = await Promise.all([
-      manager.query<{ id: string }[]>('SELECT id FROM reviews WHERE "tourBookingId" = $1', [
-        row.id,
-      ]),
+      manager
+        .getRepository(Review)
+        .findOne({ select: { id: true }, where: { tourBookingId: row.id } }),
       this.media.forOwners(TOUR_EXPERIENCE_PHOTO, [row.experienceId]),
       this.media.forOwners('artisan-garden', [row.artisanId]),
     ]);
@@ -824,26 +883,19 @@ export class TourismService {
       qrImage,
       photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
       payment,
-      reviewId: review[0]?.id ?? null,
+      reviewId: review?.id ?? null,
       canCancel,
     };
   }
 
   async cancel(user: AuthUser, code: string, dto: CancelTourDto) {
     await this.tx(async (manager) => {
-      const [stub] = await manager.query<{ slotId: string; experienceId: string }[]>(
-        'SELECT "slotId","experienceId" FROM tour_bookings WHERE code = $1',
-        [code],
-      );
+      const stub = await manager
+        .getRepository(TourBooking)
+        .findOne({ select: { slotId: true, experienceId: true }, where: { code } });
       if (!stub) throw notFound('Không tìm thấy vé tham quan.');
-      const [slot] = await manager.query<TourSlotRow[]>(
-        'SELECT * FROM tour_slots WHERE id = $1 FOR UPDATE',
-        [stub.slotId],
-      );
-      const [booking] = await manager.query<TourBookingRow[]>(
-        'SELECT * FROM tour_bookings WHERE code = $1 FOR UPDATE',
-        [code],
-      );
+      const slot = await this.lockSlot(manager, stub.slotId);
+      const booking = await this.lockBooking(manager, { code });
       if (!booking || booking.buyerId !== user.id) throw notFound('Không tìm thấy vé tham quan.');
       if (booking.version !== dto.version) {
         throw conflict('Vé tham quan vừa thay đổi.', 'VERSION_CONFLICT', booking);
@@ -865,14 +917,10 @@ export class TourismService {
       if (booking.status === 'confirmed') {
         await this.settlement.refundCancelled(manager, booking, user.id);
       }
-      await manager.query(
-        'UPDATE tour_slots SET "bookedGuests" = "bookedGuests" - $2, version = version + 1 WHERE id = $1',
-        [booking.slotId, booking.guests],
-      );
-      await manager.query('UPDATE tour_bookings SET "cancelReason" = $2 WHERE id = $1', [
-        booking.id,
-        dto.reason ?? 'Khách chủ động hủy lịch tham quan',
-      ]);
+      await this.shiftBooked(manager, slot!, -booking.guests);
+      await manager.getRepository(TourBooking).update(booking.id, {
+        cancelReason: dto.reason ?? 'Khách chủ động hủy lịch tham quan',
+      });
       await this.settlement.transition(
         manager,
         booking,
@@ -887,21 +935,14 @@ export class TourismService {
   async checkIn(user: AuthUser, code: string, dto: CheckInTourDto) {
     await this.tx(async (manager) => {
       const { profile } = await resolveFarmProfile(manager, user);
-      const [stub] = await manager.query<{ slotId: string; artisanId: string }[]>(
-        'SELECT "slotId","artisanId" FROM tour_bookings WHERE code = $1',
-        [code],
-      );
+      const stub = await manager
+        .getRepository(TourBooking)
+        .findOne({ select: { slotId: true, artisanId: true }, where: { code } });
       if (!stub || stub.artisanId !== profile.id) {
         throw notFound('Không tìm thấy vé tham quan thuộc nhà vườn.');
       }
-      const [slot] = await manager.query<TourSlotRow[]>(
-        'SELECT * FROM tour_slots WHERE id = $1 FOR UPDATE',
-        [stub.slotId],
-      );
-      const [booking] = await manager.query<TourBookingRow[]>(
-        'SELECT * FROM tour_bookings WHERE code = $1 FOR UPDATE',
-        [code],
-      );
+      const slot = await this.lockSlot(manager, stub.slotId);
+      const booking = await this.lockBooking(manager, { code });
       if (!booking) throw notFound('Không tìm thấy vé tham quan.');
       if (booking.status === 'checked_in' || booking.status === 'completed') {
         throw conflict('Vé tham quan này đã được check-in trước đó.', 'ALREADY_CHECKED_IN', {
@@ -929,10 +970,9 @@ export class TourismService {
       )
         throw conflict('Chỉ được check-in trong khung giờ tham quan.', 'OUTSIDE_VISIT_WINDOW');
       if (dto.proof !== this.gateProof(booking.id)) throw forbidden('Mã vào vườn không đúng.');
-      await manager.query(
-        'UPDATE tour_bookings SET "checkedInAt" = $2, "checkedInById" = $3 WHERE id = $1',
-        [booking.id, now, user.id],
-      );
+      await manager
+        .getRepository(TourBooking)
+        .update(booking.id, { checkedInAt: now, checkedInById: user.id });
       await this.settlement.transition(manager, booking, 'checked_in', user.id);
     });
     return this.detail(user, code);
@@ -949,26 +989,20 @@ export class TourismService {
         failures.push(error);
       }
     };
-    const unpaid = await this.database.query<{ id: string; slotId: string }[]>(
-      `SELECT id, "slotId" FROM tour_bookings
-       WHERE status = 'pending_payment' AND "paymentExpiresAt" <= $1
-       ORDER BY "paymentExpiresAt", id LIMIT 100`,
-      [now],
-    );
+    const unpaid = await this.database.getRepository(TourBooking).find({
+      select: { id: true, slotId: true },
+      where: { status: 'pending_payment', paymentExpiresAt: LessThanOrEqual(now) },
+      order: { paymentExpiresAt: 'ASC', id: 'ASC' },
+      take: 100,
+    });
     for (const item of unpaid) {
       await settle(async (manager) => {
-        await manager.query('SELECT id FROM tour_slots WHERE id = $1 FOR UPDATE', [item.slotId]);
-        const [booking] = await manager.query<TourBookingRow[]>(
-          'SELECT * FROM tour_bookings WHERE id = $1 FOR UPDATE',
-          [item.id],
-        );
+        const slot = await this.lockSlot(manager, item.slotId);
+        const booking = await this.lockBooking(manager, { id: item.id });
         if (!booking || booking.status !== 'pending_payment' || booking.paymentExpiresAt > now) {
           return;
         }
-        await manager.query(
-          'UPDATE tour_slots SET "bookedGuests" = "bookedGuests" - $2, version = version + 1 WHERE id = $1',
-          [booking.slotId, booking.guests],
-        );
+        await this.shiftBooked(manager, slot!, -booking.guests);
         await this.settlement.transition(
           manager,
           booking,
@@ -979,26 +1013,26 @@ export class TourismService {
       });
     }
 
-    const candidates = await this.database.query<
-      { id: string; slotId: string; visitDate: string | Date; endTime: string }[]
-    >(
-      `SELECT b.id, b."slotId", s."visitDate", s."endTime"
-       FROM tour_bookings b
-       JOIN tour_slots s ON s.id = b."slotId"
-       WHERE b.status IN ('confirmed', 'checked_in') AND s."visitDate" <= $1::date
-       ORDER BY s."visitDate", s."endTime", b.id LIMIT 100`,
-      [vnDate(now)],
-    );
+    const candidates = await this.database
+      .getRepository(TourBooking)
+      .createQueryBuilder('b')
+      .innerJoin(TourSlot, 's', 's.id = b.slotId')
+      .select('b.id', 'id')
+      .addSelect('b.slotId', 'slotId')
+      .addSelect('s.visitDate', 'visitDate')
+      .addSelect('s.endTime', 'endTime')
+      .where("b.status IN ('confirmed', 'checked_in')")
+      .andWhere('s.visitDate <= :today', { today: vnDate(now) })
+      .orderBy('s.visitDate')
+      .addOrderBy('s.endTime')
+      .addOrderBy('b.id')
+      .limit(100)
+      .getRawMany<{ id: string; slotId: string; visitDate: string | Date; endTime: string }>();
     for (const candidate of candidates) {
       if (!hasSlotEnded(candidate.visitDate, candidate.endTime, now)) continue;
       await settle(async (manager) => {
-        await manager.query('SELECT id FROM tour_slots WHERE id = $1 FOR UPDATE', [
-          candidate.slotId,
-        ]);
-        const [booking] = await manager.query<TourBookingRow[]>(
-          'SELECT * FROM tour_bookings WHERE id = $1 FOR UPDATE',
-          [candidate.id],
-        );
+        await this.lockSlot(manager, candidate.slotId);
+        const booking = await this.lockBooking(manager, { id: candidate.id });
         if (!booking) return;
         if (booking.status === 'checked_in') {
           await this.settlement.complete(manager, booking, null);
