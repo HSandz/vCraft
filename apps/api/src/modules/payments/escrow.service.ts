@@ -4,6 +4,7 @@ import type { EntityManager } from 'typeorm';
 import { conflict } from '../../common/http.js';
 import type { Allocation, Order } from '../orders/order.entities.js';
 import { halfUp, settlement, splitByWeight, subtotal } from './money.js';
+import { EscrowLedgerEntry, FarmWallet, PaymentTransaction } from './payments.entities.js';
 
 export interface Wallet {
   artisanId: string;
@@ -18,23 +19,56 @@ type EntryType =
 
 @Injectable()
 export class EscrowService {
+  /** Tạo ví nếu chưa có rồi khóa dòng ví (khóa ghi) đến hết giao dịch hiện tại. */
   async wallet(manager: EntityManager, artisanId: string): Promise<Wallet> {
-    await manager.query(
-      'INSERT INTO farm_wallets ("artisanId") VALUES ($1) ON CONFLICT DO NOTHING',
-      [artisanId],
-    );
-    const [row] = await manager.query<Wallet[]>(
-      'SELECT * FROM farm_wallets WHERE "artisanId" = $1 FOR UPDATE',
-      [artisanId],
-    );
-    return row!;
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(FarmWallet)
+      .values({ artisanId })
+      .orIgnore()
+      .execute();
+    return manager.findOneOrFail(FarmWallet, {
+      where: { artisanId },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+
+  /**
+   * Cộng (hoặc trừ, nếu số âm) vào các số dư của ví và tăng `version` trong một câu lệnh; số tiền là chuỗi/BigInt
+   * nên không mất chính xác. Người gọi phải đã khóa ví bằng {@link wallet} trong cùng giao dịch.
+   */
+  async adjustWallet(
+    manager: EntityManager,
+    artisanId: string,
+    delta: { pending?: bigint | string; available?: bigint | string; withdrawn?: bigint | string },
+  ) {
+    const quote = (column: string) => manager.connection.driver.escape(column);
+    const set: Record<string, () => string> = { version: () => `${quote('version')} + 1` };
+    const parameters: Record<string, string> = {};
+    const add = (key: string, column: keyof FarmWallet, amount?: bigint | string) => {
+      if (amount === undefined) return;
+      parameters[key] = BigInt(amount).toString();
+      set[column] = () => `${quote(column)} + :${key}`;
+    };
+    add('pendingDelta', 'pendingEscrowVnd', delta.pending);
+    add('availableDelta', 'availableBalanceVnd', delta.available);
+    add('withdrawnDelta', 'totalWithdrawnVnd', delta.withdrawn);
+    await manager
+      .createQueryBuilder()
+      .update(FarmWallet)
+      .set(set)
+      .where({ artisanId })
+      .setParameters(parameters)
+      .execute();
   }
 
   async balance(manager: EntityManager, allocationId: string): Promise<bigint> {
-    const [row] = await manager.query<{ balanceAfterVnd: string }[]>(
-      'SELECT "balanceAfterVnd" FROM escrow_ledger WHERE "allocationId" = $1 ORDER BY sequence DESC LIMIT 1',
-      [allocationId],
-    );
+    const row = await manager.findOne(EscrowLedgerEntry, {
+      select: { balanceAfterVnd: true },
+      where: { allocationId },
+      order: { sequence: 'DESC' },
+    });
     return BigInt(row?.balanceAfterVnd ?? 0);
   }
 
@@ -48,20 +82,16 @@ export class EscrowService {
     actorId: string | null,
     paymentId: string | null = null,
   ) {
-    await manager.query(
-      `INSERT INTO escrow_ledger ("orderId","allocationId","paymentId","entryType","amountVnd","balanceAfterVnd","actorId","idempotencyKey")
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [
-        allocation.orderId,
-        allocation.id,
-        paymentId,
-        kind,
-        amount.toString(),
-        balance.toString(),
-        actorId,
-        key,
-      ],
-    );
+    await manager.insert(EscrowLedgerEntry, {
+      orderId: allocation.orderId,
+      allocationId: allocation.id,
+      paymentId,
+      entryType: kind,
+      amountVnd: amount.toString(),
+      balanceAfterVnd: balance.toString(),
+      actorId,
+      idempotencyKey: key,
+    });
   }
 
   async capture(
@@ -85,10 +115,7 @@ export class EscrowService {
       const part = parts[i]!;
       if (part === 0n) continue;
       await this.wallet(manager, allocation.artisanId);
-      await manager.query(
-        `UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" + $2, version = version + 1 WHERE "artisanId" = $1`,
-        [allocation.artisanId, part.toString()],
-      );
+      await this.adjustWallet(manager, allocation.artisanId, { pending: part });
       await this.entry(
         manager,
         allocation,
@@ -130,11 +157,10 @@ export class EscrowService {
       throw conflict('Ký quỹ của phần hàng chưa đủ.', 'ESCROW_MISMATCH');
     const split = settlement(gross, refund, order.commissionBps);
     await this.wallet(manager, allocation.artisanId);
-    await manager.query(
-      `UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" - $2,
-         "availableBalanceVnd" = "availableBalanceVnd" + $3, version = version + 1 WHERE "artisanId" = $1`,
-      [allocation.artisanId, gross.toString(), split.net.toString()],
-    );
+    await this.adjustWallet(manager, allocation.artisanId, {
+      pending: -gross,
+      available: split.net,
+    });
     if (refund > 0n) {
       await this.refund(
         manager,
@@ -174,10 +200,16 @@ export class EscrowService {
     actorId: string | null,
     key: string,
   ) {
-    const [payment] = await manager.query<{ id: string }[]>(
-      `INSERT INTO payment_transactions ("orderId",provider,type,status,"amountVnd","paymentRef","actorId")
-       VALUES ($1,'manual_bank','refund','refund_pending',$2,$3,$4) RETURNING id`,
-      [allocation.orderId, amount.toString(), `REFUND-${allocation.id}`, actorId],
+    const payment = await manager.save(
+      manager.create(PaymentTransaction, {
+        orderId: allocation.orderId,
+        provider: 'manual_bank',
+        type: 'refund',
+        status: 'refund_pending',
+        amountVnd: amount.toString(),
+        paymentRef: `REFUND-${allocation.id}`,
+        actorId,
+      }),
     );
     await this.entry(
       manager,
@@ -187,7 +219,7 @@ export class EscrowService {
       balance,
       `refund:${key}`,
       actorId,
-      payment!.id,
+      payment.id,
     );
   }
 
@@ -195,10 +227,7 @@ export class EscrowService {
     const held = await this.balance(manager, allocation.id);
     if (held === 0n) return;
     await this.wallet(manager, allocation.artisanId);
-    await manager.query(
-      'UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" - $2, version = version + 1 WHERE "artisanId" = $1',
-      [allocation.artisanId, held.toString()],
-    );
+    await this.adjustWallet(manager, allocation.artisanId, { pending: -held });
     await this.refund(manager, allocation, held, 0n, actorId, `cancel:${allocation.id}`);
   }
 
@@ -221,14 +250,8 @@ export class EscrowService {
     if (move === 0n) return;
     for (const artisanId of [from.artisanId, to.artisanId].sort())
       await this.wallet(manager, artisanId);
-    await manager.query(
-      'UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" - $2, version = version + 1 WHERE "artisanId" = $1',
-      [from.artisanId, move.toString()],
-    );
-    await manager.query(
-      'UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" + $2, version = version + 1 WHERE "artisanId" = $1',
-      [to.artisanId, retained.toString()],
-    );
+    await this.adjustWallet(manager, from.artisanId, { pending: -move });
+    await this.adjustWallet(manager, to.artisanId, { pending: retained });
     await this.entry(
       manager,
       from,

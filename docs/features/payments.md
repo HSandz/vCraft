@@ -27,6 +27,8 @@ Trên máy tính, [ví nhà vườn](../../apps/web/src/features/payments/wallet
 
 [Tài chính](../../apps/web/src/features/payments/finance.tsx) có các mục biên lai, rút tiền, hóa đơn và sổ giao dịch, kèm `BqlRoleHeader` ([bql-role-header.tsx](../../apps/web/src/features/workspace/bql-role-header.tsx)) cho ngữ cảnh tài chính BQL. Chọn một biên lai để xem ảnh riêng tư và số tiền đối chiếu. Nút duyệt yêu cầu rút tiền đứng cạnh nút từ chối. Nếu từ chối, biểu mẫu gửi lý do lên API chuyển trạng thái. Máy chủ kiểm tra vai trò, xác thực hai bước và trạng thái trong giao dịch, ghi lý do vào lịch sử trạng thái rồi làm mới hàng chờ. Nhà vườn đọc lại lý do trong ví; từ ví nhà vườn có lối dẫn trực tiếp sang `/quan-ly/thong-ke` để đối soát kênh doanh thu.
 
+Mọi lời gọi API của thanh toán là hàm có kiểu trong [payments/api.ts](../../apps/web/src/features/payments/api.ts) (`fetchPaymentMethods`, `fetchPaymentStatus`, `createOrderPayment`, `simulatePayment`, `requestVatInvoice`, `requestPayout`); các thành phần chỉ gọi hàm này, không gọi `apiFetch` trực tiếp. Chốt giỏ hàng nằm ở [retail/api.ts](../../apps/web/src/features/retail/api.ts) (`checkoutCart`), đặt vé ở [tourism/api.ts](../../apps/web/src/features/tourism/api.ts) (`bookTourSlot`), tải ảnh biên lai dùng `uploadEvidence` của [workspace/api.ts](../../apps/web/src/features/workspace/api.ts). URL, thân yêu cầu, khóa idempotency (do `apiFetch` gắn theo đường dẫn) và việc làm mới truy vấn không đổi so với trước khi tách.
+
 ## Backend
 
 | API                                                                  | Quyền và nghiệp vụ                                                                                                                                                              |
@@ -47,13 +49,14 @@ Trên máy tính, [ví nhà vườn](../../apps/web/src/features/payments/wallet
 
 - `payment_transactions` ghi giao dịch khởi tạo và bản ghi đối soát riêng. Chỉ mục duy nhất theo nhà cung cấp và ID sự kiện, cùng chỉ mục theo giao dịch gốc, bảo vệ trước hai callback đồng thời.
 - `escrow_ledger` lưu số dư ngay sau bút toán của từng phần. Giao dịch tài chính, bút toán, yêu cầu rút, sự kiện rút và chứng từ có trigger chặn sửa/xóa. Việc chi tiền ghi sự kiện tiếp theo, với mã tham chiếu ngân hàng duy nhất.
-- [EscrowService](../../apps/api/src/modules/payments/escrow.service.ts) khóa từng dòng ví bằng `FOR UPDATE`, theo thứ tự ID khi đụng nhiều ví. Tiền dùng `BIGINT` trong PostgreSQL và chuỗi số nguyên trong JSON. Phép half-up trên số nguyên và phân phối theo tổng lũy kế bảo toàn từng đồng. Khi quyết toán, tổng tiền nhà vườn, phí và tiền hoàn bằng tiền đã giữ của phần.
+- Truy cập dữ liệu của module đi qua entity trong [payments.entities.ts](../../apps/api/src/modules/payments/payments.entities.ts) bằng repository, `EntityManager` và query builder; không còn SQL thô. Ghi idempotent (đối soát webhook, sự kiện rút tiền, chứng từ, phiên thanh toán) dùng `orIgnore()` qua [insert-if-absent.ts](../../apps/api/src/modules/payments/insert-if-absent.ts), trả `null` khi dòng bị bỏ qua vì trùng khóa để giữ nguyên các nhánh 409. Bảng biến động ví tính số dư cộng dồn bằng BigInt trong dịch vụ thay cho hàm cửa sổ SQL; lệnh đọc kèm thứ tự và 100 dòng gần nhất không đổi.
+- [EscrowService](../../apps/api/src/modules/payments/escrow.service.ts) khóa từng dòng ví bằng khóa ghi bi quan (`SELECT … FOR UPDATE`), theo thứ tự ID khi đụng nhiều ví. Tiền dùng `BIGINT` trong PostgreSQL và chuỗi số nguyên trong JSON. Phép half-up trên số nguyên và phân phối theo tổng lũy kế bảo toàn từng đồng. Khi quyết toán, tổng tiền nhà vườn, phí và tiền hoàn bằng tiền đã giữ của phần.
 - Điều phối lại chuyển ký quỹ theo số lượng, giữ đúng giá trị tối đa ở vườn mới và ghi phần dư cần hoàn. Khi giá tăng hoặc còn thiếu, bảng thanh toán hiện khoản bổ sung và chặn khởi hành cho đến khi đủ.
 - [InvoicesService](../../apps/api/src/modules/payments/invoices.service.ts) lưu ảnh chụp các dòng đơn và hồ sơ tính thuế tại thời điểm phát hành. Số chứng từ tăng bằng sequence PostgreSQL. Bản PDF dùng font tiếng Việt của dự án.
 
 ## Cách kiểm tra và giới hạn
 
-Ca tích hợp Phase 2 kiểm chứng webhook gửi đồng thời, đặt cọc 30%, thanh toán 70%, tải PDF, giá trị ví và rút tiền với xác thực hai bước. Xem [bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs).
+Ca tích hợp Phase 2 kiểm chứng webhook gửi đồng thời, đặt cọc 30%, thanh toán 70%, tải PDF, yêu cầu và xuất JSON hóa đơn GTGT, giá trị ví và rút tiền với xác thực hai bước. Xem [bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs).
 
 Bản xuất GTGT dùng cho khâu lập hóa đơn của doanh nghiệp. Tích hợp phát hành hóa đơn điện tử với cơ quan thuế và chuyển tiền hoàn/rút tự động qua ngân hàng nằm ngoài kết nối hiện có. Tiền hoàn được ghi là khoản chờ chi qua ngân hàng. COD thuộc luồng bán lẻ. Các IPN merchant dùng khóa môi trường, còn kiểm tra tự động chạy bằng bộ mô phỏng và dữ liệu thử.
 
