@@ -1,10 +1,10 @@
+import { getWorkspaceData } from './api';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Button } from '../../components/ui';
 import uiStyles from '../../components/ui.module.css';
-import { apiFetch } from '../../lib/api';
 import { useSession } from '../auth/api';
 import { Control } from './forms';
 import styles from './workspace.module.css';
@@ -24,7 +24,7 @@ export function useWorkspaceQuery<T>(path: string, enabled = true) {
   return useQuery({
     queryKey: ['workspace', userId, path],
     enabled: Boolean(userId) && enabled,
-    queryFn: ({ signal }) => apiFetch<T>(path, { signal }),
+    queryFn: ({ signal }) => getWorkspaceData<T>(path, signal),
   });
 }
 

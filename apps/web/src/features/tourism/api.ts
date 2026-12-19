@@ -1,4 +1,4 @@
-import { apiFetch } from '../../lib/api';
+import { apiFetch, json } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export type TourType = 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
@@ -106,6 +106,9 @@ export interface PublicTourExperience {
 export const listTourExperiences = (signal?: AbortSignal) =>
   apiFetch<{ items: PublicTourExperience[] }>('/api/tour-experiences', { signal });
 
+export const getTourExperience = (id: string, signal?: AbortSignal) =>
+  apiFetch<TourExperienceDetail>(`/api/tour-experiences/${encodeURIComponent(id)}`, { signal });
+
 export interface TourBookingSummary {
   id: string;
   code: string;
@@ -182,3 +185,18 @@ export interface FarmTourManageData {
     version: number;
   }[];
 }
+
+/** Nhà vườn soát vé: `ticket` là chuỗi `mã vé.mã vào vườn` dưới QR của khách. */
+export const checkInBooking = (ticket: string) => {
+  const [code, proof] = ticket.trim().toUpperCase().split('.');
+  return apiFetch(
+    `/api/tour-bookings/${encodeURIComponent(code!)}/check-in`,
+    json('POST', { proof }),
+  );
+};
+/** Tạo trải nghiệm mới của nhà vườn (ảnh tải riêng bằng `uploadEvidence`). */
+export const createTourExperience = (body: Record<string, unknown>) =>
+  apiFetch<{ id: string }>('/api/my/tour-experiences', json('POST', body));
+/** Thêm khung giờ đón khách cho một trải nghiệm. */
+export const addTourSlot = (experienceId: string, body: Record<string, unknown>) =>
+  apiFetch(`/api/my/tour-experiences/${experienceId}/slots`, json('POST', body));

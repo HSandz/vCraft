@@ -1,4 +1,4 @@
-import { apiFetch } from '../../lib/api';
+import { apiFetch, json } from '../../lib/api';
 import type { Media, Visit } from '../../lib/types';
 
 export interface PinExperience {
@@ -78,3 +78,10 @@ export const directionsUrl = (lat: number, lng: number) =>
 /** Liên kết "Chỉ đường" mở Google Maps theo tọa độ (§5.5) cho ngăn chi tiết nhà vườn. */
 export const googleMapsDirectionsUrl = (lat: number, lng: number) =>
   `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${lat},${lng}`)}`;
+
+/** Ban quản lý thêm (không có `id`) hoặc sửa điểm chung trên bản đồ. */
+export const saveLandmark = (id: string | undefined, body: Record<string, unknown>) =>
+  apiFetch(
+    id ? `/api/admin/landmarks/${id}` : '/api/admin/landmarks',
+    json(id ? 'PUT' : 'POST', body),
+  );

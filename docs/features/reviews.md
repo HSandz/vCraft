@@ -26,6 +26,8 @@ Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa c�
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: ảnh đính kèm đánh giá gửi qua `uploadReviewImages` trong [reviews/api.ts](../../apps/web/src/features/reviews/api.ts); form đánh giá và phản hồi của vườn hiện lỗi 422 cạnh ô qua `useWrite`. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 - [api.ts](../../apps/web/src/features/reviews/api.ts), [components.tsx](../../apps/web/src/features/reviews/components.tsx) (`ReviewForm`, `StorefrontReviews`), [manage.tsx](../../apps/web/src/features/reviews/manage.tsx) (`ArtisanReviewsPage`), [admin.tsx](../../apps/web/src/features/reviews/admin.tsx) (`AdminReviewsPage`) và [reviews.module.css](../../apps/web/src/features/reviews/reviews.module.css).
 - Tích hợp vào [chi tiết đơn hàng](../../apps/web/src/features/orders/pages.tsx), [gian hàng nhà vườn](../../apps/web/src/features/artisans/pages.tsx), [thẻ hoa và chi tiết hoa](../../apps/web/src/features/catalog/components.tsx) và [điều hướng không gian làm việc](../../apps/web/src/features/workspace/navigation.ts).
 

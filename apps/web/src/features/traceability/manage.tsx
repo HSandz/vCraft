@@ -4,20 +4,22 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { LotStamp } from '../../components/design';
 import { ActionLink, Button, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
-import { apiFetch, apiUpload } from '../../lib/api';
 import { date, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { WorkspaceFileInput } from '../workspace/file-input';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import {
   batchStatuses,
+  createMilestone,
   myBatchesPath,
+  saveBatch,
+  updateMilestone,
   type BatchDetail,
   type BatchSummary,
   type Milestone,
@@ -240,10 +242,7 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
             : value || null,
         ]),
       );
-      return apiFetch<BatchDetail>(
-        batch ? `${myBatchesPath}/${batch.id}` : myBatchesPath,
-        json(batch ? 'PUT' : 'POST', body),
-      );
+      return saveBatch(batch?.id, body);
     },
     (saved) => {
       if (!batch) navigate(`${batchesRoute}/${saved.id}`);
@@ -596,16 +595,12 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
   const write = useWrite(
     async (data: FormData) => {
       data.delete('stage-preset');
-      if (milestone)
-        return apiFetch(
-          `${myBatchesPath}/${batch.id}/milestones/${milestone.id}`,
-          json('PUT', Object.fromEntries(data)),
-        );
+      if (milestone) return updateMilestone(batch.id, milestone.id, Object.fromEntries(data));
       key.current ??= crypto.randomUUID();
       data.set('requestKey', key.current);
       setProgress(0);
       try {
-        return await apiUpload(`${myBatchesPath}/${batch.id}/milestones`, data, setProgress);
+        return await createMilestone(batch.id, data, setProgress);
       } finally {
         setProgress(undefined);
       }

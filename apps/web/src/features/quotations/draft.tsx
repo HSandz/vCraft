@@ -2,7 +2,6 @@ import type { SamplePrefill } from '../retail/api';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { apiFetch } from '../../lib/api';
 import { dayTimeInVietnam, normalizePhone, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
 import type { Category } from '../../lib/types';
@@ -18,7 +17,6 @@ import {
   Control,
   Feedback,
   MoneyControl,
-  json,
   useWrite,
   type Errors,
 } from '../workspace/forms';
@@ -27,8 +25,12 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import {
   buyerRequests,
+  draftFieldAlias,
   ownFarmError,
   quotePath,
+  saveRequestDraft,
+  sendRequest,
+  uploadRequestImages,
   type Party,
   type RequestDetail,
   type RfqLine,
@@ -275,14 +277,11 @@ function DraftForm({
         scope === 'targeted' && targetSlug && additionalFarms.length
           ? [targetSlug, ...additionalFarms.map((farm) => farm.value)]
           : undefined;
-      const item = await apiFetch<RequestDetail>(
-        saved ? `${quotePath}/${saved}` : quotePath,
-        json(saved ? 'PUT' : 'POST', {
-          ...data,
-          ...(lineItems ? { lineItems } : {}),
-          ...(targetArtisanSlugs ? { targetArtisanSlugs } : {}),
-        }),
-      );
+      const item = await saveRequestDraft(saved, {
+        ...data,
+        ...(lineItems ? { lineItems } : {}),
+        ...(targetArtisanSlugs ? { targetArtisanSlugs } : {}),
+      });
       setCreated(item.id);
       const files = values
         .getAll('files')
@@ -297,25 +296,17 @@ function DraftForm({
             ),
         );
       if (files.length) {
-        const body = new FormData();
-        body.set('ownerType', 'quotation-request');
-        body.set('ownerId', item.id);
-        for (const file of files) body.append('files', file);
-        const results = await apiFetch<{
-          failed: { index: number; message: string }[];
-          saved: unknown[];
-        }>('/api/media', { method: 'POST', body });
-        if (results.failed.length)
-          throw new Error(results.failed.map((failure) => failure.message).join(' '));
+        await uploadRequestImages(item.id, files);
         setSavedFiles((old) => [...old, ...files]);
       }
-      if (send) await apiFetch(`${quotePath}/${item.id}/send`, json('POST'));
+      if (send) await sendRequest(item.id);
       return { id: item.id, send };
     },
     ({ id, send }) => {
       if (!draft || send)
         navigate(`${buyerRequests}/${id}${send ? '?da-gui=1' : ''}`, { replace: !draft });
     },
+    draftFieldAlias,
   );
   const errors = { ...write.fields, ...localErrors };
   const fields = { errors, disabled: write.isPending };

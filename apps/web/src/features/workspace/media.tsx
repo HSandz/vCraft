@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { Button, Empty, Photo } from '../../components/ui';
-import { apiUpload, ApiError } from '../../lib/api';
+import { ApiError } from '../../lib/api';
 import type { Media } from '../../lib/types';
+import { uploadMedia } from './api';
 import { WorkspaceFileInput } from './file-input';
 import { Command, Feedback, useWrite } from './forms';
 import styles from './workspace.module.css';
@@ -37,11 +38,7 @@ export function MediaEditor({
       data.set('ownerId', ownerId);
       setProgress(0);
       try {
-        return await apiUpload<{ saved: Media[]; failed: { name: string; reason: string }[] }>(
-          '/api/media',
-          data,
-          setProgress,
-        );
+        return await uploadMedia(data, setProgress);
       } finally {
         setProgress(undefined);
       }

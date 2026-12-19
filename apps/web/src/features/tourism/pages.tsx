@@ -13,7 +13,6 @@ import {
   Photo,
   StatusPill,
 } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date, dateTime } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -23,6 +22,7 @@ import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
+  getTourExperience,
   TOUR_BOOKING_STATUS_LABELS,
   TOUR_TYPE_LABELS,
   type TourBookingDetail,
@@ -133,8 +133,7 @@ export function TourExperiencePage() {
   const user = useSession().data?.user;
   const query = useQuery({
     queryKey: ['tour-experience', id],
-    queryFn: ({ signal }) =>
-      apiFetch<TourExperienceDetail>(`/api/tour-experiences/${encodeURIComponent(id)}`, { signal }),
+    queryFn: ({ signal }) => getTourExperience(id, signal),
     enabled: Boolean(id),
   });
   const [slotParams, setSlotParams] = useSearchParams();

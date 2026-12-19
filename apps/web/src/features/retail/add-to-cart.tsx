@@ -3,10 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { QuantityStepper } from '../../components/quantity-stepper';
 import { Button } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
 import { useSession } from '../auth/api';
-import type { ProductDetail, ProductVariant } from '../catalog/api';
+import { getProduct, type ProductDetail, type ProductVariant } from '../catalog/api';
 import { vnd } from '../payments/commercial';
 import { Control, Feedback } from '../workspace/forms';
 import { cartKey, saveCartItem } from './api';
@@ -133,8 +132,7 @@ export function BuyFromBatch({
 }) {
   const query = useQuery({
     queryKey: ['retail-batch-product', slug],
-    queryFn: ({ signal }) =>
-      apiFetch<ProductDetail>('/api/products/' + encodeURIComponent(slug), { signal }),
+    queryFn: ({ signal }) => getProduct(slug, signal),
   });
   if (!query.data) return null;
   const product = query.data;

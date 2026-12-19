@@ -2,16 +2,15 @@ import { useState, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Seal } from '../../components/ornament';
 import { Button } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
 import { Protected } from '../auth/pages';
 import { getCategories } from '../catalog/api';
-import { post } from '../payments/commercial';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { ActionMenu } from '../workspace/action-menu';
 import { QueryContent, Workspace } from '../workspace/layout';
-import { TREND_VIEW, type PriceBoardItem, type PriceBoardResponse } from './price-board';
+import { getAdminPriceBoard, savePriceBoardItem } from './api';
+import { TREND_VIEW, type PriceBoardItem } from './price-board';
 import styles from './price-board.module.css';
 
 const MODERATORS = ['admin', 'super_admin', 'moderator'] as const;
@@ -43,7 +42,7 @@ function AdminPriceBoardContent() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const board = useQuery({
     queryKey: ['admin-price-board'],
-    queryFn: ({ signal }) => apiFetch<PriceBoardResponse>('/api/admin/price-board', { signal }),
+    queryFn: ({ signal }) => getAdminPriceBoard(signal),
   });
 
   const refresh = () => {
@@ -79,9 +78,7 @@ function AdminPriceBoardContent() {
         effectiveWeek: String(values.get('effectiveWeek') ?? '').trim(),
         note: String(values.get('note') ?? '').trim() || null,
       };
-      return editing
-        ? apiFetch(`/api/admin/price-board/${editing.id}`, json('PUT', payload))
-        : post('/api/admin/price-board', payload);
+      return savePriceBoardItem(editing?.id, payload);
     },
     () => {
       setEditing(null);

@@ -30,6 +30,8 @@ Tham quan: không đặt vé trải nghiệm của nhà vườn mình ([tourism.
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: chi tiết trải nghiệm (`getTourExperience`), soát vé (`checkInBooking`), tạo trải nghiệm (`createTourExperience`) và thêm khung giờ (`addTourSlot`) nằm trong [tourism/api.ts](../../apps/web/src/features/tourism/api.ts); các form quản lý hiện lỗi 422 cạnh ô. Phần đặt chỗ và thanh toán vé vẫn dùng `post` của `payments/commercial.tsx` và thuộc đợt thanh toán. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 Trên [trang trải nghiệm](../../apps/web/src/features/tourism/list-page.tsx), bộ lọc nằm ngay dưới tiêu đề, chồng lên chân ảnh ở màn hình rộng. Từ 1.301 px, chế độ danh sách xếp hai vé mỗi hàng để so sánh ảnh, giá mỗi người, chỗ còn lại và giờ tham quan. Thử đổi ngày rồi mở vé bằng Đặt giữ chỗ để kiểm tra đúng khung giờ. Chế độ lịch tuần vẫn dùng cùng dữ liệu.
 
 Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tourism/list-page.tsx) ưu tiên ngày và số chỗ. Mở **Lọc thêm** để chọn loại, thời lượng và giá. Trang chi tiết đưa ngày, giờ, số chỗ còn và giá của khung đang chọn lên gần tên trải nghiệm. Giá, ngày và số chỗ phải khớp cùng một khung. Danh sách vé và lịch tuần chuyển mã khung qua `khung`, kể cả khi cần đăng nhập. Nếu khung đó hết chỗ, trang báo chọn lại. Bấm **Chọn giờ** để đổi. [Vé có QR](../../apps/web/src/features/tourism/pages.tsx) đưa mã lên đầu trên điện thoại cùng thông tin vườn và lượt khách. Vé chờ thanh toán vẫn nêu hạn giữ chỗ. Hủy vé vẫn cần xác nhận.

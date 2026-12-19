@@ -11,7 +11,6 @@ import {
   StatusPill,
   VisitBadge,
 } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date } from '../../lib/format';
 import { occasionCountdownText, upcomingFlowerOccasions } from '../../lib/lunar';
 import {
@@ -26,7 +25,7 @@ import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
 import { BqlRoleHeader } from './bql-role-header';
 import { BqlVillageMap } from './bql-village-map';
-import { json } from './forms';
+import { setVisitPaused } from './api';
 import { Workspace } from './layout';
 import { RoleBanner } from './role-banner';
 import { useAdminWorkOverview, useArtisanWorkOverview, type OverviewTile } from './work-items';
@@ -148,13 +147,7 @@ export function ArtisanOverview() {
   const toggleVisit = useMutation({
     mutationFn: () => {
       if (!farm?.visitSettings) return Promise.resolve(null);
-      return apiFetch(
-        '/api/artisans/me/visit',
-        json('PUT', {
-          ...farm.visitSettings,
-          paused: !farm.visitSettings.paused,
-        }),
-      );
+      return setVisitPaused(farm.visitSettings, !farm.visitSettings.paused);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['artisan-work'] });

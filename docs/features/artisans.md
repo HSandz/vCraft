@@ -51,6 +51,8 @@ Thành viên gửi hồ sơ multipart; backend kiểm tra và xử lý ảnh tr�
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: hồ sơ, vị trí, ngân hàng, nhân viên, lịch tham quan và chứng nhận gọi API qua [manage-api.ts](../../apps/web/src/features/artisans/manage-api.ts) (`saveOwnerProfile`, `saveOwnerLocation`, `saveOwnerBank`, `addFarmStaff`, `saveVisitSettings`, `saveCertificate`); danh sách hoa của gian hàng dùng `getFarmProducts` trong [api.ts](../../apps/web/src/features/artisans/api.ts). Form mở nhà vườn dùng `useFieldErrors` với bí danh `files → images` để lỗi ảnh hiện ở bộ chọn ảnh. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 Tại `/nha-vuon`, ảnh đầu trang có liên kết sang bản đồ làng. Trên máy tính, [danh sách vườn](../../apps/web/src/features/artisans/pages.tsx) dùng chung cột loại hoa với danh mục, giữ ô tìm theo tên và hiển thị ảnh bìa, thông tin đón khách cùng liên kết bản đồ của từng hộ. Thử lọc theo hoa cúc rồi chọn **Xem trên bản đồ** trên thẻ để mở đúng vườn theo slug.
 
 Đầu [trang vườn](../../apps/web/src/features/artisans/pages.tsx) có các lối tắt đến hoa, lịch đón khách và nhật ký nếu có lô công khai. Hoa nổi bật nhận cùng thông tin quy cách bán lẻ như danh mục. Chủ vườn đã được duyệt có thể nhảy thẳng tới ảnh, vị trí, ngân hàng, nhân viên, lịch và chứng nhận trong [hồ sơ](../../apps/web/src/features/artisans/manage.tsx). Mỗi phần vẫn lưu theo quy trình duyệt riêng.

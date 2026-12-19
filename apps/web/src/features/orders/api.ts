@@ -1,3 +1,4 @@
+import { apiFetch, json } from '../../lib/api';
 import type { Party, RequestStatus } from '../quotations/api';
 
 export type OrderStatus = RequestStatus | 'awaiting_deposit' | 'disputed' | 'completed';
@@ -193,3 +194,16 @@ export interface OrderDetail {
   /** Số lượng thiếu: phần bị hủy cộng phần giao thiếu (QT-PB-12). */
   missingQty?: number;
 }
+
+/** Nhà vườn ghi tiến độ (`progress`) hoặc xác nhận đã giao (`deliver`) cho một phần việc; `endpoint` là đường dẫn phần việc. */
+export const submitAllocationUpdate = (
+  endpoint: string,
+  mode: 'progress' | 'deliver',
+  body: Record<string, unknown>,
+) => apiFetch(`${endpoint}/${mode}`, json('POST', body));
+
+/** Liên kết các lô hoa công bố với một phần việc (thay toàn bộ danh sách đang có). */
+export const linkAllocationBatches = (
+  allocationId: string,
+  items: { batchId: string; allocatedQty: number }[],
+) => apiFetch(`/api/allocations/${allocationId}/batches`, json('PUT', { items }));

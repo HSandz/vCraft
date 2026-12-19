@@ -1,9 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router';
 import { ActionLink, Button, Notice } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
-import { json } from '../workspace/forms';
-import { sessionKey, useSession } from './api';
+import { confirmEmailVerification, resendEmailVerification, sessionKey, useSession } from './api';
 import { AuthCard } from './pages';
 
 export function EmailVerificationPage() {
@@ -14,13 +12,13 @@ export function EmailVerificationPage() {
   const session = useSession();
   const user = session.data?.user;
   const confirm = useMutation({
-    mutationFn: () => apiFetch('/api/auth/verify-email/confirm', json('POST', { token })),
+    mutationFn: () => confirmEmailVerification(token),
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: sessionKey });
     },
   });
   const resend = useMutation({
-    mutationFn: () => apiFetch('/api/auth/verify-email/resend', json('POST')),
+    mutationFn: resendEmailVerification,
   });
   const verified =
     confirm.isSuccess || Boolean(user?.emailVerifiedAt && user.role === 'member' && !token);

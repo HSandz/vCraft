@@ -2,16 +2,15 @@ import { MODERATOR_ROLES } from '../auth/api';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, ListRow, Notice, StatusPill } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { dateTime } from '../../lib/format';
 import { formatCoordinate } from '../artisans/location-point';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
-import { getPins, type Landmark } from './api';
+import { getPins, saveLandmark, type Landmark } from './api';
 
 const LocationMap = lazy(() =>
   import('../artisans/location-map').then((m) => ({ default: m.LocationMap })),
@@ -165,19 +164,16 @@ function LandmarkForm({
 }) {
   const write = useWrite(
     (values: FormData) =>
-      apiFetch(
-        landmark ? `${endpoint}/${landmark.id}` : endpoint,
-        json(landmark ? 'PUT' : 'POST', {
-          name: String(values.get('name') ?? '').trim(),
-          kind: values.get('kind'),
-          description: String(values.get('description') ?? '').trim(),
-          hours: String(values.get('hours') ?? '').trim() || null,
-          lat: Number(values.get('lat')),
-          lng: Number(values.get('lng')),
-          confirmOutside: values.has('confirmOutside'),
-          ...(landmark ? { version: landmark.version, verified: values.has('verified') } : {}),
-        }),
-      ),
+      saveLandmark(landmark?.id, {
+        name: String(values.get('name') ?? '').trim(),
+        kind: values.get('kind'),
+        description: String(values.get('description') ?? '').trim(),
+        hours: String(values.get('hours') ?? '').trim() || null,
+        lat: Number(values.get('lat')),
+        lng: Number(values.get('lng')),
+        confirmOutside: values.has('confirmOutside'),
+        ...(landmark ? { version: landmark.version, verified: values.has('verified') } : {}),
+      }),
     onDone,
   );
   const input = { errors: write.fields, disabled: write.isPending };

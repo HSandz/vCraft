@@ -22,6 +22,8 @@ Khiếu nại: không khiếu nại nhà vườn của mình ([disputes.service.
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: khiếu nại sỉ gọi API qua [disputes/api.ts](../../apps/web/src/features/disputes/api.ts) (`createDispute`, `submitDispute`, `respondToDispute`, `issueDisputeVerdict`), khiếu nại bán lẻ qua [retail/api.ts](../../apps/web/src/features/retail/api.ts); ảnh minh chứng dùng `uploadEvidence` ở [workspace/api.ts](../../apps/web/src/features/workspace/api.ts). Mọi ô của các form mở, phản hồi và quyết định đều nhận lỗi 422 theo trường. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 [Chi tiết khiếu nại theo phần hàng](../../apps/web/src/features/disputes/pages.tsx) cho biết bên xử lý tiếp theo dựa trên trạng thái, hạn phản hồi khi đang chờ vườn và lối tắt đến ảnh của hai bên. Khi hồ sơ đóng, trang không yêu cầu xử lý tiếp. Quyền phản hồi, hòa giải và quyết toán vẫn theo vai trò.
 
 [Màn hình khiếu nại](../../apps/web/src/features/disputes/pages.tsx) dùng chung trạng thái theo quyền ở danh sách của khách, nhà vườn và BQL. Ảnh riêng tư được tải trước khi gửi bản nháp hoặc đối chứng. Trang đơn chỉ hiện thao tác khi phần hàng còn ở bước kiểm nhận. Tài chính thấy quyết định và thao tác quyết toán.

@@ -26,6 +26,8 @@ Giỏ hàng và thanh toán: không thêm sản phẩm của nhà vườn mình 
 
 ## Frontend
 
+Lớp dữ liệu và lỗi theo trường: ghi nhận bàn giao đơn bán lẻ (`deliverRetailOrder`) và các thao tác khiếu nại bán lẻ nằm trong [retail/api.ts](../../apps/web/src/features/retail/api.ts); `BuyFromBatch` đọc sản phẩm bằng `getProduct` của catalog. Giỏ hàng, thanh toán và `payment-box` vẫn theo đợt thanh toán. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+
 Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và [thanh toán](../../apps/web/src/features/retail/checkout.tsx) dành cột phải cho tổng tiền, cột trái cho sản phẩm hoặc lựa chọn giao nhận. Thử thay số lượng rồi đối chiếu tiền từng vườn sau khi lưu. Trong lịch sử mua lẻ, bấm vào hàng sản phẩm để mở đơn tương ứng. Ở khung rộng, trạng thái và khung giờ nằm cạnh tên và mã đơn.
 
 [Thanh toán](../../apps/web/src/features/retail/checkout.tsx) mở biểu mẫu địa chỉ ngay trong trang. Chọn giờ chiều rồi mở **Thêm địa chỉ giao hàng**. Dùng Quay lại của trình duyệt hoặc Hủy để kiểm tra giờ đã chọn vẫn còn. Khi lưu thành công, trang chọn mã địa chỉ vừa lưu, tải lại sổ địa chỉ và đợi dữ liệu mới trước khi cho đặt. Phần chốt đơn nhắc lại nơi nhận, giờ, phương thức, từng nhóm vườn và phí. Giờ là khung đề nghị, ngày giao còn chờ vườn xác nhận. Lựa chọn tạm thời chỉ giữ trong lần mở trang hiện tại.

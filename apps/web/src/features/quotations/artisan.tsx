@@ -4,19 +4,20 @@ import { useState } from 'react';
 import { useParams } from 'react-router';
 import { ActionLink, Button, ListRow, Photo, StatusPill } from '../../components/ui';
 import { PriceTag } from '../../components/design';
-import { apiFetch } from '../../lib/api';
 import { date, money, unitName, vnDay } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import {
   bidStatus,
+  invitationsPath,
   ownFarmError,
   requestStages,
+  saveBid,
   type Bid,
   type RequestDetail,
   type RequestSummary,
@@ -25,7 +26,6 @@ import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress'
 import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-ly/yeu-cau-nhan-duoc';
-const invitationsPath = '/api/my/invitations';
 interface Invitation extends RequestSummary {
   myBidStatus: string | null;
   declined: boolean;
@@ -319,17 +319,14 @@ function BidForm({ request }: { request: Received }) {
   const [price, setPrice] = useState(bid?.unitPrice ?? 0);
   const [quantity, setQuantity] = useState(bid?.quantity ?? 0);
   const write = useWrite((values: FormData) =>
-    apiFetch(
-      `${invitationsPath}/${request.id}/bid`,
-      json('PUT', {
-        unitPrice: Number(values.get('unitPrice')),
-        quantity: Number(values.get('quantity')),
-        deliverableOn: values.get('deliverableOn'),
-        validUntil: values.get('validUntil'),
-        note: values.get('note'),
-        ...(bid ? { version: bid.version } : {}),
-      }),
-    ),
+    saveBid(request.id, {
+      unitPrice: Number(values.get('unitPrice')),
+      quantity: Number(values.get('quantity')),
+      deliverableOn: values.get('deliverableOn'),
+      validUntil: values.get('validUntil'),
+      note: values.get('note'),
+      ...(bid ? { version: bid.version } : {}),
+    }),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -430,23 +427,30 @@ function BidForm({ request }: { request: Received }) {
 
 function MultiLineBidForm({ request }: { request: Received }) {
   const bid = request.myBid;
-  const write = useWrite((values: FormData) =>
-    apiFetch(
-      `${invitationsPath}/${request.id}/bid`,
-      json('PUT', {
-        lineItems: (request.lineItems ?? []).flatMap((line) => {
-          const maxQuantity = Number(values.get('quantity-' + line.id));
-          const unitPrice = Number(values.get('price-' + line.id));
-          return maxQuantity || unitPrice
-            ? [{ rfqLineItemId: line.id, maxQuantity, unitPrice }]
-            : [];
-        }),
+  // Chỉ các dòng có nhập mới được gửi, nên vị trí `lineItems.N` của API phải đổi lại về dòng hoa đã gửi.
+  const [sentLines, setSentLines] = useState<string[]>([]);
+  const write = useWrite(
+    (values: FormData) => {
+      const lineItems = (request.lineItems ?? []).flatMap((line) => {
+        const maxQuantity = Number(values.get('quantity-' + line.id));
+        const unitPrice = Number(values.get('price-' + line.id));
+        return maxQuantity || unitPrice ? [{ rfqLineItemId: line.id, maxQuantity, unitPrice }] : [];
+      });
+      setSentLines(lineItems.map((item) => item.rfqLineItemId));
+      return saveBid(request.id, {
+        lineItems,
         deliverableOn: values.get('deliverableOn'),
         validUntil: values.get('validUntil'),
         note: values.get('note'),
         ...(bid ? { version: bid.version } : {}),
-      }),
-    ),
+      });
+    },
+    undefined,
+    (key) => {
+      const match = /^lineItems\.(\d+)\.(maxQuantity|unitPrice)$/.exec(key);
+      const lineId = match && sentLines[Number(match[1])];
+      return lineId ? (match[2] === 'unitPrice' ? 'price-' : 'quantity-') + lineId : undefined;
+    },
   );
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
@@ -461,6 +465,7 @@ function MultiLineBidForm({ request }: { request: Received }) {
             <Control
               type="number"
               name={'price-' + line.id}
+              errors={write.fields}
               label="Đơn giá (đồng)"
               min={1}
               max={100_000_000}
@@ -469,6 +474,7 @@ function MultiLineBidForm({ request }: { request: Received }) {
             <Control
               type="number"
               name={'quantity-' + line.id}
+              errors={write.fields}
               label="Số lượng cung ứng"
               min={1}
               max={line.quantity}
@@ -480,6 +486,7 @@ function MultiLineBidForm({ request }: { request: Received }) {
       <Control
         type="date"
         name="deliverableOn"
+        errors={write.fields}
         label="Ngày giao được"
         min={request.today}
         required
@@ -488,13 +495,20 @@ function MultiLineBidForm({ request }: { request: Received }) {
       <Control
         type="date"
         name="validUntil"
+        errors={write.fields}
         label="Ngày hết hiệu lực"
         required
         defaultValue={
           bid?.validUntil ?? (request.bidDeadline ? vnDay(request.bidDeadline) : request.today)
         }
       />
-      <Control name="note" label="Ghi chú" defaultValue={bid?.note} maxLength={500} />
+      <Control
+        name="note"
+        label="Ghi chú"
+        defaultValue={bid?.note}
+        maxLength={500}
+        errors={write.fields}
+      />
       <Feedback error={ownFarmError(write.error)} />
       <Button type="submit" busy={write.isPending}>
         Gửi chào giá theo dòng hoa
