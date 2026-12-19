@@ -74,8 +74,8 @@ export class PasswordResetController {
   @Public()
   @Post('confirm')
   @HttpCode(204)
-  async confirm(@Body() dto: PasswordResetConfirmDto) {
-    await this.reset.confirm(dto.token, dto.newPassword);
+  async confirm(@Body() dto: PasswordResetConfirmDto, @Req() req: Request) {
+    await this.reset.confirm(dto.token, dto.newPassword, req.ip ?? 'unknown');
   }
 }
 
@@ -115,7 +115,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const { token, user } = await this.auth.login(dto.email, dto.password);
+    const { token, user } = await this.auth.login(dto.email, dto.password, req.ip ?? 'unknown');
     const cartToken = readCookie(req.headers.cookie, GUEST_CART_COOKIE);
     if (cartToken && user.role === 'member') {
       await this.cart.merge(user.id, cartToken);
@@ -139,6 +139,7 @@ export class AuthController {
     return { user: user ? toPublicUser(user) : null };
   }
 
+  @RateLimited({ scope: 'change-password', limit: 10, windowMs: 15 * MINUTE, by: 'account' })
   @Post('change-password')
   @HttpCode(204)
   async changePassword(
@@ -248,7 +249,7 @@ export class AccountsAdminController {
 
   @Post(':id/reset-password')
   @HttpCode(200)
-  async reset(@Param('id', ParseUUIDPipe) id: string) {
-    return { temporaryPassword: await this.auth.resetPassword(id) };
+  async reset(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() admin: AuthUser) {
+    return { temporaryPassword: await this.auth.resetPassword(admin, id) };
   }
 }

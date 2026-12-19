@@ -13,13 +13,22 @@ import { HistoryService } from '../../common/history.js';
 import { Account } from './account.entity.js';
 import type { AccountStatus, Role } from './account.entity.js';
 import { Session } from './session.entity.js';
+import { RateLimiter } from './rate-limit.js';
 import { AccountEvents } from './account-events.js';
 import type { AuthUser, FarmMembership, FarmStatus } from './auth.types.js';
 import { hashPassword, hashToken, newSessionToken, verifyPassword } from './password.js';
 import type { RegisterDto } from './auth.dto.js';
 
-const MAX_FAILED = 5;
-const WINDOW_MS = 15 * 60 * 1000;
+/** Đăng nhập sai: 5 lần/15 phút cho mỗi cặp (tài khoản, IP); trần 50 lần/15 phút cho cả tài khoản. */
+export const LOGIN_FAILURE_LIMITS = {
+  perAccountAndIp: 5,
+  perAccount: 50,
+  windowMs: 15 * 60 * 1000,
+} as const;
+const loginFailureKeys = (email: string, ip: string) => ({
+  perAccountAndIp: `login-fail:${email}|${ip}`,
+  perAccount: `login-fail-account:${email}`,
+});
 
 export interface PublicUser {
   id: string;
@@ -70,6 +79,7 @@ export class AuthService {
     private readonly history: HistoryService,
     private readonly verification: EmailVerificationService,
     private readonly factor: TwoFactorService,
+    private readonly limiter: RateLimiter,
   ) {}
 
   async provision(
@@ -163,6 +173,7 @@ export class AuthService {
     await manager.save(Session, {
       tokenHash: hashToken(token),
       accountId,
+      createdAt: now,
       lastActiveAt: now,
     });
     return token;
@@ -187,21 +198,38 @@ export class AuthService {
     return { token: sessionToken, user: toPublicUser(account, null) };
   }
 
-  async login(email: string, password: string): Promise<{ token: string; user: PublicUser }> {
+  /**
+   * Đăng nhập. Đếm lần sai theo cặp (tài khoản, IP) và theo tài khoản (mọi IP) trong bảng
+   * `rate_limit_buckets` thay vì khóa cả tài khoản: người lạ sai mật khẩu liên tục chỉ tự chặn IP của
+   * mình, không khóa được chủ tài khoản đăng nhập từ IP khác. Khóa đếm tính theo chuỗi email dù có tài
+   * khoản hay không nên 429 không tiết lộ email có đăng ký (QT-TK-03, QT-TK-06).
+   */
+  async login(
+    email: string,
+    password: string,
+    ip: string,
+  ): Promise<{ token: string; user: PublicUser }> {
     const now = this.clock.now();
-    const account = await this.accounts.findOneBy({ email: email.trim().toLowerCase() });
+    const normalized = email.trim().toLowerCase();
+    const keys = loginFailureKeys(normalized, ip);
+    const { windowMs, perAccountAndIp, perAccount } = LOGIN_FAILURE_LIMITS;
+    if (
+      (await this.limiter.isExhausted(keys.perAccountAndIp, perAccountAndIp, windowMs)) ||
+      (await this.limiter.isExhausted(keys.perAccount, perAccount, windowMs))
+    ) {
+      throw this.loginLocked();
+    }
+    const account = await this.accounts.findOneBy({ email: normalized });
     const genericError = () =>
       unauthorized('Email hoặc mật khẩu không đúng.', 'INVALID_CREDENTIALS');
     if (!account) {
       dummyHash ??= hashPassword('khong-ton-tai-0');
       await verifyPassword(await dummyHash, password);
+      await this.recordLoginFailure(keys);
       throw genericError();
     }
-    if (account.lockedUntil && account.lockedUntil > now) {
-      throw this.loginLocked();
-    }
     if (!(await verifyPassword(account.passwordHash, password))) {
-      await this.recordFailure(account.id, now);
+      await this.recordLoginFailure(keys);
       throw genericError();
     }
     return this.dataSource.transaction(async (manager) => {
@@ -216,12 +244,7 @@ export class AuthService {
           'ACCOUNT_SUSPENDED',
         );
       }
-      if (latest.lockedUntil && latest.lockedUntil > now) throw this.loginLocked();
-      await manager.update(Account, latest.id, {
-        failedLogins: 0,
-        failedWindowStart: null,
-        lockedUntil: null,
-      });
+      await this.limiter.clear(keys.perAccountAndIp, manager);
       const token = await this.issueSession(manager, latest.id, now);
       const farm = latest.role === 'member' ? await loadFarmMembership(manager, latest.id) : null;
       return { token, user: toPublicUser(latest, farm) };
@@ -238,27 +261,17 @@ export class AuthService {
     );
   }
 
-  private async recordFailure(accountId: string, now: Date): Promise<void> {
-    await this.dataSource.transaction(async (manager) => {
-      const repo = manager.getRepository(Account);
-      const account = await repo.findOne({
-        where: { id: accountId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!account || (account.lockedUntil && account.lockedUntil > now)) return;
-      const inWindow =
-        account.failedWindowStart &&
-        now.getTime() - account.failedWindowStart.getTime() < WINDOW_MS;
-      const failed = (inWindow ? account.failedLogins : 0) + 1;
-      await repo.update(
-        { id: account.id },
-        {
-          failedLogins: failed >= MAX_FAILED ? 0 : failed,
-          failedWindowStart: inWindow ? account.failedWindowStart : now,
-          lockedUntil: failed >= MAX_FAILED ? new Date(now.getTime() + WINDOW_MS) : null,
-        },
-      );
-    });
+  private async recordLoginFailure(keys: ReturnType<typeof loginFailureKeys>): Promise<void> {
+    const { windowMs } = LOGIN_FAILURE_LIMITS;
+    await this.limiter.record(keys.perAccountAndIp, windowMs);
+    await this.limiter.record(keys.perAccount, windowMs);
+  }
+
+  /** Gỡ bộ đếm đăng nhập sai sau khi chủ tài khoản đặt lại mật khẩu bằng email (QT-TK-08). */
+  async clearLoginFailures(manager: EntityManager, email: string, ip: string): Promise<void> {
+    const keys = loginFailureKeys(email.trim().toLowerCase(), ip);
+    await this.limiter.clear(keys.perAccountAndIp, manager);
+    await this.limiter.clear(keys.perAccount, manager);
   }
 
   async logout(sessionId: string): Promise<void> {
@@ -290,18 +303,23 @@ export class AuthService {
       await manager.getRepository(Session).save({
         tokenHash: hashToken(token),
         accountId: account.id,
+        createdAt: now,
         lastActiveAt: now,
       });
     });
     return token;
   }
 
-  /** BQL đặt lại mật khẩu tạm khi người dùng quên (QT-TK-08). Mật khẩu chỉ trả một lần. */
-  async resetPassword(accountId: string): Promise<string> {
-    const account = await this.accounts.findOneBy({ id: accountId });
-    if (!account || hasRole(account.role, BQL_ROLES)) throw notFound('Không tìm thấy tài khoản.');
+  /**
+   * BQL đặt lại mật khẩu tạm khi người dùng quên (QT-TK-08). Mật khẩu chỉ trả một lần. Giống `provision`,
+   * thao tác này bắt buộc phiên đã xác thực hai bước: một phiên admin bị chiếm không đủ để chiếm tài khoản khác.
+   */
+  async resetPassword(user: AuthUser, accountId: string): Promise<string> {
     const temporary = `Tam${newSessionToken().slice(0, 7)}9`;
     await this.dataSource.transaction(async (manager) => {
+      await this.factor.requireStepUp(user, manager, true);
+      const account = await manager.getRepository(Account).findOneBy({ id: accountId });
+      if (!account || hasRole(account.role, BQL_ROLES)) throw notFound('Không tìm thấy tài khoản.');
       await manager
         .getRepository(Account)
         .update({ id: account.id }, { passwordHash: await hashPassword(temporary) });

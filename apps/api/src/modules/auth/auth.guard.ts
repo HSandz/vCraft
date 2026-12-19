@@ -14,7 +14,7 @@ import { forbidden, unauthorized } from '../../common/http.js';
 import { EXTERNAL_WEBHOOK_KEY, FARM_KEY, PUBLIC_KEY, ROLES_KEY } from './auth.decorators.js';
 import type { AuthedRequest, FarmAccessOptions } from './auth.decorators.js';
 import { loadFarmMembership } from '../artisans/farm-access.js';
-import { CSRF_HEADER, SESSION_COOKIE, SESSION_IDLE_MS } from './auth.types.js';
+import { CSRF_HEADER, SESSION_ABSOLUTE_MS, SESSION_COOKIE, SESSION_IDLE_MS } from './auth.types.js';
 import { Account } from './account.entity.js';
 import type { AuthUser } from './auth.types.js';
 import type { Role } from './account.entity.js';
@@ -138,6 +138,10 @@ export class AuthGuard implements CanActivate {
     if (!session) return;
     const now = this.clock.now();
     if (now.getTime() - session.lastActiveAt.getTime() > SESSION_IDLE_MS) {
+      return;
+    }
+    // Hết hạn tuyệt đối: phiên bị đánh cắp hay quên đăng xuất không sống mãi nhờ gia hạn trượt.
+    if (now.getTime() - session.createdAt.getTime() > SESSION_ABSOLUTE_MS) {
       return;
     }
     // Mỗi yêu cầu nạp lại tài khoản để trạng thái luôn là trạng thái hiện tại (QT-TK-10).

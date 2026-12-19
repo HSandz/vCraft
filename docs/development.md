@@ -172,6 +172,15 @@ Production gửi thư đặt lại mật khẩu qua SMTP của Resend, từ mi�
 
 Triển khai production ngày 21/11/2026: trạng thái gửi thư bật, trang `/quen-mat-khau` hiện biểu mẫu, `/api/health` trả `ok` và một yêu cầu ẩn danh hợp lệ với header `X-vCraft-Request: 1` trả 202 cùng thông báo chung. Resend xác nhận thư thử nghiệm tới hộp thử của mình đã được giao; yêu cầu email không tồn tại không tạo thư. Không thử đặt lại mật khẩu của tài khoản thật.
 
+<a id="chan-doan-proxy"></a>
+
+**Chẩn đoán `TRUST_PROXY_HOPS` sau proxy của Render.** Giới hạn tần suất và đếm đăng nhập sai theo IP dùng `req.ip`. Khi biến chưa đặt (mặc định 0), mọi yêu cầu qua proxy có chung một IP, nên chặn một người là chặn tất cả; đặt quá lớn thì kẻ gửi sẵn `X-Forwarded-For` giả được IP của mình. Cách xác định giá trị đúng:
+
+1. Mở Logs của dịch vụ API trên Render. Mỗi dòng log yêu cầu là JSON có trường `xffEntries`: **số phần tử** trong header `X-Forwarded-For` (chỉ đếm, không bao giờ ghi địa chỉ IP). Trường chỉ có khi `NODE_ENV` khác `test`.
+2. Mở một trang của tên miền production từ trình duyệt bình thường (không qua công cụ thêm proxy hay thêm header) rồi tìm dòng log tương ứng. Số `xffEntries` ở đó là số lớp proxy hạ tầng đã thêm địa chỉ: thường 1 khi chỉ Render đứng trước API, 2 khi có thêm Cloudflare.
+3. Đặt `TRUST_PROXY_HOPS` bằng số đó trong Render rồi deploy lại. Nếu về sau thấy `xffEntries` lớn hơn số này ở yêu cầu thường, có máy khách tự gửi thêm `X-Forwarded-For` (bình thường, Express chỉ tin số lớp đã khai báo tính từ cuối).
+4. Kiểm lại: sai mật khẩu 5 lần từ một mạng, rồi đăng nhập đúng cùng tài khoản từ mạng khác; mạng thứ hai không được nhận 429.
+
 Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp tới một lô và ảnh trên tên miền HTTPS. Render Free có thể ngủ khi ít truy cập. Phiên đầu sau khi ngủ có thể chậm trong lúc Render và Neon khởi động lại.
 
 ### Triển khai

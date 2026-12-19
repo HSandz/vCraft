@@ -18,6 +18,7 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { farmRoleLabel, farmStatusLabel, roleLabel, type User } from './api';
 import { Protected } from './pages';
+import { TwoFactor } from './two-factor';
 
 type ManagedAccount = User & { createdAt: string };
 
@@ -240,15 +241,19 @@ function ResetPassword({ id }: { id: string }) {
           </Button>
         </>
       ) : (
-        <form onSubmit={(event) => write.submit(event, undefined)}>
-          <label className={styles.check}>
-            <input type="checkbox" required /> Xác nhận tạo mật khẩu tạm thời và đóng các phiên cũ
-          </label>
-          <Feedback error={write.error} />
-          <Button tone="secondary" disabled={write.isPending}>
-            {write.isPending ? 'Đang đặt lại…' : 'Đặt lại mật khẩu'}
-          </Button>
-        </form>
+        <>
+          {/* Như khi tạo tài khoản nội bộ: máy chủ bắt buộc phiên đã xác thực hai bước (10 phút). Đặt ngoài form vì TwoFactor tự có form. */}
+          <TwoFactor inline />
+          <form onSubmit={(event) => write.submit(event, undefined)}>
+            <label className={styles.check}>
+              <input type="checkbox" required /> Xác nhận tạo mật khẩu tạm thời và đóng các phiên cũ
+            </label>
+            <Feedback error={write.error} />
+            <Button tone="secondary" disabled={write.isPending}>
+              {write.isPending ? 'Đang đặt lại…' : 'Đặt lại mật khẩu'}
+            </Button>
+          </form>
+        </>
       )}
     </div>
   );
