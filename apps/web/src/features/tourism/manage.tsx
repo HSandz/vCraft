@@ -4,11 +4,15 @@ import { Button, Photo } from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { EvidenceField, evidenceFiles, post, uploadEvidence, vnd } from '../payments/commercial';
+import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
+import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
+  addTourSlot,
+  checkInBooking,
+  createTourExperience,
   TOUR_BOOKING_STATUS_LABELS,
   TOUR_TYPE_LABELS,
   type FarmTourManageData,
@@ -130,17 +134,10 @@ function GateCheckIn() {
   const [cameraMessage, setCameraMessage] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  const checkIn = useWrite(
-    (targetCode: string) =>
-      post(
-        `/api/tour-bookings/${encodeURIComponent(targetCode.trim().toUpperCase().split('.')[0]!)}/check-in`,
-        { proof: targetCode.trim().toUpperCase().split('.')[1] },
-      ),
-    () => {
-      setCode('');
-      void client.invalidateQueries({ queryKey: ['workspace'] });
-    },
-  );
+  const checkIn = useWrite(checkInBooking, () => {
+    setCode('');
+    void client.invalidateQueries({ queryKey: ['workspace'] });
+  });
 
   useEffect(() => {
     if (!cameraOn) return;
@@ -219,6 +216,7 @@ function GateCheckIn() {
       >
         <Control
           name="code"
+          errors={checkIn.fields}
           label="Mã vé tham quan"
           value={code}
           placeholder="Mã vé.mã vào vườn"
@@ -240,7 +238,7 @@ function GateCheckIn() {
 
 function CreateExperienceForm() {
   const create = useWrite(async (values: FormData) => {
-    const exp = await post<{ id: string }>('/api/my/tour-experiences', {
+    const exp = await createTourExperience({
       title: String(values.get('title') ?? '').trim(),
       type: String(values.get('type') ?? 'photo_pass') as TourType,
       description: String(values.get('description') ?? '').trim(),
@@ -259,9 +257,23 @@ function CreateExperienceForm() {
         className={styles.page}
         onSubmit={(event) => create.submit(event, new FormData(event.currentTarget))}
       >
-        <Control name="title" label="Tên trải nghiệm" required minLength={4} maxLength={160} />
+        <Control
+          name="title"
+          errors={create.fields}
+          label="Tên trải nghiệm"
+          required
+          minLength={4}
+          maxLength={160}
+        />
         <div className={styles.row}>
-          <Control as="select" name="type" label="Hình thức" defaultValue="photo_pass" required>
+          <Control
+            as="select"
+            name="type"
+            errors={create.fields}
+            label="Hình thức"
+            defaultValue="photo_pass"
+            required
+          >
             {Object.entries(TOUR_TYPE_LABELS).map(([k, label]) => (
               <option key={k} value={k}>
                 {label}
@@ -270,6 +282,7 @@ function CreateExperienceForm() {
           </Control>
           <Control
             name="durationMinutes"
+            errors={create.fields}
             label="Thời lượng (phút)"
             type="number"
             min={15}
@@ -279,6 +292,7 @@ function CreateExperienceForm() {
           />
           <Control
             name="pricePerGuestVnd"
+            errors={create.fields}
             label="Giá mỗi khách (đ)"
             inputMode="numeric"
             defaultValue="120000"
@@ -286,6 +300,7 @@ function CreateExperienceForm() {
           />
           <Control
             name="freeCancelHours"
+            errors={create.fields}
             label="Hủy miễn phí trước (giờ)"
             type="number"
             min={0}
@@ -297,6 +312,7 @@ function CreateExperienceForm() {
         <Control
           as="textarea"
           name="description"
+          errors={create.fields}
           label="Mô tả hoạt động"
           required
           minLength={10}
@@ -317,7 +333,7 @@ function CreateExperienceForm() {
 
 function AddSlotForm({ experienceId }: { experienceId: string }) {
   const write = useWrite((values: FormData) =>
-    post(`/api/my/tour-experiences/${experienceId}/slots`, {
+    addTourSlot(experienceId, {
       visitDate: String(values.get('visitDate') ?? ''),
       startTime: String(values.get('startTime') ?? ''),
       endTime: String(values.get('endTime') ?? ''),
@@ -329,11 +345,18 @@ function AddSlotForm({ experienceId }: { experienceId: string }) {
       className={styles.row}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
-      <Control name="visitDate" label="Ngày đón khách" type="date" required />
-      <Control name="startTime" label="Bắt đầu" placeholder="09:00" required />
-      <Control name="endTime" label="Kết thúc" placeholder="11:00" required />
+      <Control name="visitDate" errors={write.fields} label="Ngày đón khách" type="date" required />
+      <Control
+        name="startTime"
+        errors={write.fields}
+        label="Bắt đầu"
+        placeholder="09:00"
+        required
+      />
+      <Control name="endTime" errors={write.fields} label="Kết thúc" placeholder="11:00" required />
       <Control
         name="maxGuests"
+        errors={write.fields}
         label="Số chỗ"
         type="number"
         min={1}

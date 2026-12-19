@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, apiUpload, json } from '../../lib/api';
+import type { Media } from '../../lib/types';
 import type { User } from '../auth/api';
 import { useWorkspaceQuery } from '../workspace/data';
 
@@ -21,7 +22,61 @@ export interface Thread extends ThreadContext {
 
 export const inboxPath = '/api/inbox';
 export const openThread = (context: ThreadContext) =>
-  apiFetch<Thread>(inboxPath, { method: 'POST', body: JSON.stringify(context) });
+  apiFetch<Thread>(inboxPath, json('POST', context));
+
+export interface Message {
+  id: string;
+  senderId: string;
+  senderName: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  recalledAt: string | null;
+  cardJson: { type: string; title: string; link: string; note?: string } | null;
+  version: number;
+  images: Media[];
+  canEdit: boolean;
+  canRecall: boolean;
+  revisions?: { version: number; body: string }[];
+}
+export interface Conversation {
+  thread: Thread;
+  messages: Message[];
+  reads: { accountId: string; lastReadAt: string }[];
+  before: string | null;
+}
+
+const conversationPath = (id: string) => `${inboxPath}/${id}`;
+/** Trang tin cũ hơn mốc `before` của một hội thoại. */
+export const getOlderMessages = (id: string, before: string) =>
+  apiFetch<Conversation>(`${conversationPath(id)}?before=${before}`);
+export const markConversationRead = (id: string, messageId: string) =>
+  apiFetch(`${conversationPath(id)}/read`, json('POST', { messageId }));
+export const sendMessage = (
+  id: string,
+  body: string,
+  card?: { type: 'product' | 'batch' | 'bid'; id: string },
+) =>
+  apiFetch<{ id: string }>(
+    `${conversationPath(id)}/messages`,
+    json('POST', { body, ...(card ? { card } : {}) }),
+  );
+export const editMessage = (id: string, messageId: string, version: number, body: string) =>
+  apiFetch(`${conversationPath(id)}/messages/${messageId}/edit`, json('POST', { version, body }));
+export const recallMessage = (id: string, messageId: string, version: number) =>
+  apiFetch(`${conversationPath(id)}/messages/${messageId}/recall`, json('POST', { version }));
+/** Ảnh đính kèm của một tin: trả về các tệp lỗi để người dùng chọn lại. */
+export function uploadMessageImages(messageId: string, files: File[]) {
+  const body = new FormData();
+  body.append('ownerType', 'message-image');
+  body.append('ownerId', messageId);
+  for (const file of files) body.append('files', file);
+  return apiUpload<{ failed: { name: string; reason: string }[] }>(
+    '/api/media',
+    body,
+    () => undefined,
+  );
+}
 
 export function useInbox(user: User | null | undefined) {
   const queryClient = useQueryClient();

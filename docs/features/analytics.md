@@ -14,6 +14,8 @@
 
 ## Frontend
 
+Lớp dữ liệu: kiểu phản hồi và hai truy vấn (`getFarmAnalytics`, `getAdminAnalytics`) nằm trong [analytics/api.ts](../../apps/web/src/features/analytics/api.ts); [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) chỉ dựng giao diện.
+
 Từ 1.000 px, [trang thống kê](../../apps/web/src/features/analytics/pages.tsx) nhóm các kỳ báo cáo trên một thanh chọn và tách nhóm chỉ số khỏi các bảng đối soát. Đổi kỳ rồi kiểm tra số liệu của vườn hoặc toàn sàn theo quyền hiện tại. Nút xuất CSV vẫn áp dụng kỳ đang chọn.
 
 Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), kỳ có một hoặc hai ngày phát sinh doanh số vẫn hiển thị bảng ngày và giá trị thực thu. Biểu đồ chỉ xuất hiện từ ba ngày có doanh số. Khi không có giao dịch, trang giải thích tình trạng của kỳ đã chọn.

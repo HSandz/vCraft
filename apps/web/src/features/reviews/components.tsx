@@ -2,11 +2,10 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Empty, ErrorState, Loading, Pagination, Photo } from '../../components/ui';
 import { Chip } from '../../components/design';
-import { apiUpload } from '../../lib/api';
 import { date, decimal } from '../../lib/format';
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { Control, Feedback, useWrite } from '../workspace/forms';
-import { createVerifiedReview, getArtisanReviews } from './api';
+import { createVerifiedReview, getArtisanReviews, uploadReviewImages } from './api';
 import styles from './reviews.module.css';
 
 const STAR_OPTIONS = [5, 4, 3, 2, 1];
@@ -42,12 +41,8 @@ export function ReviewForm({
         .getAll('files')
         .filter((f): f is File => f instanceof File && f.size > 0);
       if (files.length > 0) {
-        const mediaForm = new FormData();
-        mediaForm.set('ownerType', 'review');
-        mediaForm.set('ownerId', created.id);
-        for (const f of files.slice(0, 5)) mediaForm.append('files', f);
         try {
-          await apiUpload('/api/media', mediaForm, () => undefined);
+          await uploadReviewImages(created.id, files);
         } catch {
           setUploadWarning('Đánh giá đã được lưu nhưng một số ảnh chưa tải lên được.');
         }

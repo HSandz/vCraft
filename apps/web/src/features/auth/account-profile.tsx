@@ -3,26 +3,39 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
 import { TextField } from '../../components/controls';
-import { apiFetch } from '../../lib/api';
 import { dateTime } from '../../lib/format';
 import { QueryContent } from '../workspace/layout';
-import { Control, Feedback, json, useWrite } from '../workspace/forms';
-import { useNotificationPreferences, type NotificationPreferences } from '../notifications/api';
+import { Control, Feedback, useWrite } from '../workspace/forms';
+import {
+  saveNotificationPreferences,
+  useNotificationPreferences,
+  type NotificationPreferences,
+} from '../notifications/api';
 import workspace from '../workspace/workspace.module.css';
-import { addressKey, getAddresses, sessionKey, type SavedAddress, type User } from './api';
+import {
+  addressKey,
+  anonymizeAccount,
+  deleteAddress,
+  deleteBusinessProfile,
+  exportPrivacyData,
+  getAddresses,
+  getBusinessProfile,
+  getSessions,
+  revokeOtherSessions,
+  saveAddress,
+  saveBusinessProfile,
+  sessionKey,
+  updateProfile,
+  type BusinessProfile,
+  type SavedAddress,
+  type User,
+} from './api';
 import styles from './pages.module.css';
-
-type BusinessProfile = Record<
-  'companyName' | 'taxCode' | 'billingAddress' | 'invoiceEmail',
-  string
->;
-type Session = { id: string; createdAt: string; lastActiveAt: string; current: boolean };
 
 export function ProfileForm({ user }: { user: User }) {
   const client = useQueryClient();
   const write = useWrite(
-    (form: FormData) =>
-      apiFetch<{ user: User }>('/api/auth/profile', json('PUT', Object.fromEntries(form))),
+    (form: FormData) => updateProfile(Object.fromEntries(form)),
     (data) => client.setQueryData(sessionKey, data),
   );
   return (
@@ -77,13 +90,10 @@ export function AddressBook({ user }: { user: User }) {
   const queryKey = addressKey(user.id);
   const query = useQuery({ queryKey, queryFn: getAddresses });
   const client = useQueryClient();
-  const remove = useWrite(
-    (id: string) => apiFetch(`/api/auth/addresses/${id}`, { method: 'DELETE' }),
-    () => {
-      setEditing(undefined);
-      void client.invalidateQueries({ queryKey });
-    },
-  );
+  const remove = useWrite(deleteAddress, () => {
+    setEditing(undefined);
+    void client.invalidateQueries({ queryKey });
+  });
   return (
     <section className={workspace.panel}>
       <h2 id="dia-chi">Địa chỉ nhận hoa</h2>
@@ -161,13 +171,7 @@ export function AddressForm({
 }) {
   const write = useWrite(
     (form: FormData) =>
-      apiFetch<SavedAddress>(
-        item ? `/api/auth/addresses/${item.id}` : '/api/auth/addresses',
-        json(item ? 'PUT' : 'POST', {
-          ...Object.fromEntries(form),
-          isDefault: form.has('isDefault'),
-        }),
-      ),
+      saveAddress(item?.id, { ...Object.fromEntries(form), isDefault: form.has('isDefault') }),
     onSaved,
   );
   return (
@@ -263,8 +267,7 @@ export function AddressForm({
 export function BusinessDetails({ user }: { user: User }) {
   const query = useQuery({
     queryKey: ['business-profile', user.id],
-    queryFn: ({ signal }) =>
-      apiFetch<{ profile: BusinessProfile | null }>('/api/auth/business-profile', { signal }),
+    queryFn: getBusinessProfile,
   });
   return (
     <section className={workspace.panel}>
@@ -284,17 +287,13 @@ function BusinessForm({
   refresh: () => void;
 }) {
   const write = useWrite(
-    (form: FormData) =>
-      apiFetch('/api/auth/business-profile', json('PUT', Object.fromEntries(form))),
+    (form: FormData) => saveBusinessProfile(Object.fromEntries(form)),
     refresh,
   );
-  const remove = useWrite(
-    () => apiFetch('/api/auth/business-profile', { method: 'DELETE' }),
-    () => {
-      refresh();
-      write.reset();
-    },
-  );
+  const remove = useWrite(deleteBusinessProfile, () => {
+    refresh();
+    write.reset();
+  });
   return (
     <form
       className={styles.accountForm}
@@ -374,12 +373,9 @@ export function Devices({ user }: { user: User }) {
   const [showAll, setShowAll] = useState(false);
   const query = useQuery({
     queryKey: ['account-sessions', user.id],
-    queryFn: ({ signal }) => apiFetch<Session[]>('/api/auth/sessions', { signal }),
+    queryFn: getSessions,
   });
-  const write = useWrite(
-    () => apiFetch('/api/auth/sessions/others', { method: 'DELETE' }),
-    () => void query.refetch(),
-  );
+  const write = useWrite(revokeOtherSessions, () => void query.refetch());
   return (
     <section className={workspace.panel}>
       <h2 id="phien">Phiên đăng nhập</h2>
@@ -445,9 +441,8 @@ export function NotificationPrefsPanel({ user }: { user: User }) {
   const query = useNotificationPreferences(user.id);
   const save = useWrite(
     (form: FormData) =>
-      apiFetch<NotificationPreferences>(
-        '/api/notifications/preferences',
-        json('PUT', Object.fromEntries(PREF_LABELS.map(([key]) => [key, form.has(key)]))),
+      saveNotificationPreferences(
+        Object.fromEntries(PREF_LABELS.map(([key]) => [key, form.has(key)])),
       ),
     (saved) => {
       client.setQueryData(['notifications', 'preferences', user.id], saved);
@@ -496,7 +491,7 @@ export function PrivacyPanel() {
 
   const downloadExport = async () => {
     setExportStatus(undefined);
-    const data = await apiFetch<Record<string, unknown>>('/api/auth/me/privacy-export');
+    const data = await exportPrivacyData();
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -508,12 +503,7 @@ export function PrivacyPanel() {
   };
 
   const anonymize = useWrite(
-    () =>
-      apiFetch('/api/auth/me/anonymize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ currentPassword: password, confirm: true }),
-      }),
+    () => anonymizeAccount(password),
     () => {
       setConfirmOpen(false);
       client.clear();

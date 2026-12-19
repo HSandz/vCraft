@@ -11,21 +11,16 @@ import { COORDINATOR_ROLES, FINANCE_ROLES, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor } from '../auth/two-factor';
 import { OrderShipments } from '../logistics/pages';
-import {
-  EvidenceField,
-  EvidencePhotos,
-  evidenceFiles,
-  post,
-  uploadEvidence,
-  vnd,
-} from '../payments/commercial';
+import { EvidenceField, EvidencePhotos, evidenceFiles, vnd } from '../payments/commercial';
 import styles from '../payments/commercial.module.css';
+import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
+import { createDispute, issueDisputeVerdict, respondToDispute, submitDispute } from './api';
 
 const reasons: Record<string, string> = {
   damaged_in_transit: 'Hư hỏng khi vận chuyển',
@@ -110,8 +105,7 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
   const [remedy, setRemedy] = useState('partial_refund');
   const [draftId, setDraftId] = useState<string>();
   const submit = useWrite(async (values: FormData) => {
-    const path = `/api/orders/${orderId}/allocations/${allocationId}/disputes`;
-    const claim = await post<Claim>(path, {
+    const claim = await createDispute<Claim>(orderId, allocationId, {
       reason: values.get('reason'),
       requestedRemedy: values.get('requestedRemedy'),
       description: values.get('description'),
@@ -126,7 +120,7 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
     setDraftId(claim.id);
     if (claim.status !== 'draft') return claim;
     await uploadEvidence('dispute-buyer', claim.id, evidenceFiles(values, 'photos'));
-    return post<Claim>(`/api/disputes/${claim.id}/submit`, { version: 1 });
+    return submitDispute<Claim>(claim.id, 1);
   });
   return (
     <Disclosure summary="Gửi khiếu nại trong thời hạn kiểm nhận">
@@ -134,7 +128,7 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
         <ActionLink to={`/khieu-nai/${draftId}`}>Theo dõi khiếu nại</ActionLink>
       ) : (
         <form onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}>
-          <Control name="reason" label="Lý do khiếu nại" as="select">
+          <Control name="reason" label="Lý do khiếu nại" as="select" errors={submit.fields}>
             {Object.entries(reasons).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -145,6 +139,7 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
             name="requestedRemedy"
             label="Phương án mong muốn"
             as="select"
+            errors={submit.fields}
             value={remedy}
             onChange={(event) => setRemedy(event.target.value)}
           >
@@ -369,7 +364,7 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
 function ReviewDraft({ claim }: { claim: ClaimDetail }) {
   const submit = useWrite(async (values: FormData) => {
     await uploadEvidence('dispute-buyer', claim.id, evidenceFiles(values, 'photos'));
-    return post(`/api/disputes/${claim.id}/submit`, { version: claim.version });
+    return submitDispute(claim.id, claim.version);
   });
   return (
     <form
@@ -394,7 +389,7 @@ function Respond({ claim }: { claim: ClaimDetail }) {
   const send = useWrite(async (values: FormData) => {
     if (action === 'contest')
       await uploadEvidence('dispute-vendor', claim.id, evidenceFiles(values, 'photos'));
-    return post(`/api/disputes/${claim.id}/respond`, {
+    return respondToDispute(claim.id, {
       version: claim.version,
       action,
       response: values.get('response'),
@@ -408,6 +403,7 @@ function Respond({ claim }: { claim: ClaimDetail }) {
           name="action"
           label="Cách xử lý"
           as="select"
+          errors={send.fields}
           value={action}
           onChange={(event) => setAction(event.target.value)}
         >
@@ -420,6 +416,7 @@ function Respond({ claim }: { claim: ClaimDetail }) {
           as="textarea"
           minLength={3}
           maxLength={2000}
+          errors={send.fields}
           required
         />
         {action === 'contest' && (
@@ -439,7 +436,7 @@ function Respond({ claim }: { claim: ClaimDetail }) {
 function Verdict({ claim }: { claim: ClaimDetail }) {
   const [verdict, setVerdict] = useState('partial_refund');
   const issue = useWrite((values: FormData) =>
-    post(`/api/disputes/${claim.id}/verdict`, {
+    issueDisputeVerdict(claim.id, {
       version: claim.version,
       verdict,
       note: values.get('note'),
@@ -456,6 +453,7 @@ function Verdict({ claim }: { claim: ClaimDetail }) {
           name="verdict"
           label="Kết quả"
           as="select"
+          errors={issue.fields}
           value={verdict}
           onChange={(event) => setVerdict(event.target.value)}
         >
@@ -481,6 +479,7 @@ function Verdict({ claim }: { claim: ClaimDetail }) {
           as="textarea"
           minLength={3}
           maxLength={2000}
+          errors={issue.fields}
           required
         />
         <Feedback error={issue.error} />

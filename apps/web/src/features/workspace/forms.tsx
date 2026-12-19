@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ComponentPropsWithoutRef,
@@ -13,22 +14,40 @@ import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Select, TextField } from '../../components/controls';
 import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
-import { apiFetch, ApiError } from '../../lib/api';
+import { ApiError } from '../../lib/api';
+import {
+  fieldErrorsFrom,
+  isFieldShown,
+  unmatchedFieldMessages,
+  type FieldErrors,
+} from '../../lib/field-errors';
 import { isMoneyShape, moneyAmount, moneyText } from '../../lib/format';
+import { runCommand } from './api';
 import { MenuContext } from './action-menu-context';
 import { AnnounceContext } from './announce-context';
 import { invalidateWorkspaceQueries } from './work-items';
 import styles from './workspace.module.css';
 
-export type Errors = Record<string, string[]>;
-export const json = (method: string, data?: unknown): RequestInit => ({
-  method,
-  body: data === undefined ? undefined : JSON.stringify(data),
-});
+export type Errors = FieldErrors;
+export { json } from '../../lib/api';
 
-export function useWrite<T, V>(run: (input: V) => Promise<T>, onSuccess?: (data: T) => void) {
+/**
+ * Gói mutation cho form: làm mới dữ liệu sau khi ghi, đưa lỗi theo trường của API (`fields`, kể cả khóa lồng
+ * như `lines.0.quantity`) về `fields` để `Control` hiện cạnh ô nhập, và dồn lỗi của trường không có ô hiển thị
+ * vào `error.message` để `Feedback` vẫn nói được lý do. `alias` đổi khóa API sang tên ô trên form.
+ */
+export function useWrite<T, V>(
+  run: (input: V) => Promise<T>,
+  onSuccess?: (data: T) => void,
+  alias?: (key: string) => string | undefined,
+) {
   const client = useQueryClient();
   const form = useRef<HTMLFormElement | null>(null);
+  const aliasRef = useRef(alias);
+  useEffect(() => {
+    aliasRef.current = alias;
+  }, [alias]);
+  const [unmatched, setUnmatched] = useState<{ error: unknown; messages: string[] } | null>(null);
   const write = useMutation({
     mutationFn: run,
     onSuccess: async (data) => {
@@ -39,16 +58,34 @@ export function useWrite<T, V>(run: (input: V) => Promise<T>, onSuccess?: (data:
       if (error instanceof ApiError && error.status === 409) {
         await invalidateWorkspaceQueries(client);
       }
-      if (error instanceof ApiError && error.details.fields) {
-        requestAnimationFrame(() =>
-          form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-        );
+      const fields = fieldErrorsFrom(error, aliasRef.current);
+      if (Object.keys(fields).length > 0) {
+        requestAnimationFrame(() => {
+          const target = form.current;
+          if (!target?.isConnected) return;
+          target.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+          setUnmatched({
+            error,
+            messages: unmatchedFieldMessages(fields, (key) => isFieldShown(target, key)),
+          });
+        });
       }
     },
   });
+  const fields = fieldErrorsFrom(write.error, alias);
+  const error = useMemo(() => {
+    const raw = write.error;
+    if (!(raw instanceof ApiError) || unmatched?.error !== raw || !unmatched.messages.length)
+      return raw;
+    return new ApiError(raw.status, {
+      ...raw.details,
+      message: `${raw.details.message} ${unmatched.messages.join(' ')}`,
+    });
+  }, [write.error, unmatched]);
   return {
     ...write,
-    fields: write.error instanceof ApiError ? (write.error.details.fields ?? {}) : {},
+    error,
+    fields,
     /** Gửi giá trị đã thu từ form; `form` để đưa tiêu điểm tới trường lỗi khi API trả lỗi theo trường. */
     run(target: HTMLFormElement | null, value: V) {
       if (write.isPending) return;
@@ -225,6 +262,7 @@ export function MoneyControl({
         required={required}
         disabled={disabled}
         value={text}
+        data-field={name}
         aria-invalid={shown.length > 0}
         aria-describedby={
           [hint && id + '-hint', shown.length && id + '-error'].filter(Boolean).join(' ') ||
@@ -318,15 +356,12 @@ export function Command({
   const reasonKey = reasonField?.key ?? 'reason';
   const write = useWrite(
     (values: FormData) =>
-      apiFetch(
-        endpoint,
-        json(method, {
-          ...body,
-          ...collect?.(values),
-          ...(reason ? { [reasonKey]: String(values.get(reasonKey) ?? '').trim() } : {}),
-          ...(confirmText ? { confirmPartial: values.get('confirmPartial') === 'on' } : {}),
-        }),
-      ),
+      runCommand(endpoint, method, {
+        ...body,
+        ...collect?.(values),
+        ...(reason ? { [reasonKey]: String(values.get(reasonKey) ?? '').trim() } : {}),
+        ...(confirmText ? { confirmPartial: values.get('confirmPartial') === 'on' } : {}),
+      }),
     (data) => {
       setDialog((state) => (state === 'open' ? 'closed' : state));
       const notice = `Đã thực hiện: ${label.toLocaleLowerCase('vi')}.`;

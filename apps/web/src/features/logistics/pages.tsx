@@ -8,19 +8,15 @@ import type { Media } from '../../lib/types';
 import { COORDINATOR_ROLES, useSession, type User } from '../auth/api';
 import { Protected } from '../auth/pages';
 import type { Allocation, OrderDetail } from '../orders/api';
-import {
-  EvidenceField,
-  EvidencePhotos,
-  evidenceFiles,
-  post,
-  uploadEvidence,
-} from '../payments/commercial';
+import { EvidenceField, EvidencePhotos, evidenceFiles } from '../payments/commercial';
 import styles from '../payments/commercial.module.css';
+import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { RoleBanner } from '../workspace/role-banner';
 import workspace from '../workspace/workspace.module.css';
+import { createManifest, createShipment, deliverShipment } from './api';
 import { ShipperRouteMap } from './route-map';
 import runSheetStyles from './run-sheet.module.css';
 
@@ -341,7 +337,7 @@ function ProofForm({ item }: { item: Shipment }) {
       await uploadEvidence('shipment-pod', item.id, files);
       setUploadCount((count) => count + 1);
     }
-    return post(`/api/shipments/${item.id}/deliver`, {
+    return deliverShipment(item.id, {
       recipientName: String(values.get('recipientName')).trim(),
       otp: values.get('otp'),
       podNotes: String(values.get('podNotes')).trim(),
@@ -374,16 +370,29 @@ function ProofForm({ item }: { item: Shipment }) {
         errors={write.fields}
         required
       />
-      <Control name="podNotes" label="Ghi chú bàn giao" as="textarea" rows={2} maxLength={1000} />
+      <Control
+        name="podNotes"
+        label="Ghi chú bàn giao"
+        as="textarea"
+        rows={2}
+        maxLength={1000}
+        errors={write.fields}
+      />
       <Feedback error={write.error} />
       <Button disabled={write.isPending}>Xác nhận bàn giao</Button>
     </form>
   );
 }
 
-function SlotControl() {
+function SlotControl({ errors }: { errors: Record<string, string[]> }) {
   return (
-    <Control name="timeSlot" label="Khung giờ giao" as="select" defaultValue="08:00-11:00">
+    <Control
+      name="timeSlot"
+      label="Khung giờ giao"
+      as="select"
+      defaultValue="08:00-11:00"
+      errors={errors}
+    >
       {slots.map((slot) => (
         <option key={slot}>{slot}</option>
       ))}
@@ -393,7 +402,7 @@ function SlotControl() {
 
 export function DropForm({ part }: { part: Allocation }) {
   const write = useWrite((values: FormData) =>
-    post(`/api/allocations/${part.id}/shipments`, {
+    createShipment(part.id, {
       timeSlot: values.get('timeSlot'),
       mode: values.get('mode'),
       plannedQty: Number(values.get('plannedQty')),
@@ -402,11 +411,11 @@ export function DropForm({ part }: { part: Allocation }) {
   return (
     <Disclosure summary="Lập chuyến giao">
       <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-        <Control name="mode" label="Hình thức giao" as="select">
+        <Control name="mode" label="Hình thức giao" as="select" errors={write.fields}>
           <option value="farm_delivery">Nhà vườn giao</option>
           <option value="pickup">Khách nhận tại vườn</option>
         </Control>
-        <SlotControl />
+        <SlotControl errors={write.fields} />
         <Control
           name="plannedQty"
           label="Số lượng chuyến giao"
@@ -414,6 +423,7 @@ export function DropForm({ part }: { part: Allocation }) {
           min={1}
           max={part.quantity}
           defaultValue={part.quantity}
+          errors={write.fields}
           required
         />
         <Feedback
@@ -438,7 +448,7 @@ export function ManifestForm({ order }: { order: OrderDetail }) {
     enabled && eligible.length > 0,
   );
   const write = useWrite((values: FormData) =>
-    post(`/api/orders/${order.id}/manifests`, {
+    createManifest(order.id, {
       timeSlot: values.get('timeSlot'),
       shipperId: values.get('shipperId'),
       allocationIds: values.getAll('allocationIds'),
@@ -460,8 +470,14 @@ export function ManifestForm({ order }: { order: OrderDetail }) {
                 </label>
               ))}
             </fieldset>
-            <SlotControl />
-            <Control name="shipperId" label="Người giao hàng" as="select" required>
+            <SlotControl errors={write.fields} />
+            <Control
+              name="shipperId"
+              label="Người giao hàng"
+              as="select"
+              errors={write.fields}
+              required
+            >
               <option value="">Chọn người giao</option>
               {rows.map((item) => (
                 <option key={item.id} value={item.id}>

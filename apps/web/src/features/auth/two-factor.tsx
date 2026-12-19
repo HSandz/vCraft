@@ -1,23 +1,21 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Notice } from '../../components/ui';
-import { post } from '../payments/commercial';
 import { useWorkspaceQuery } from '../workspace/data';
+import {
+  sendTwoFactorEmail,
+  setupTwoFactor,
+  submitTwoFactorCode,
+  twoFactorPath,
+  type TwoFactorSetup as Setup,
+  type TwoFactorStatus as FactorStatus,
+} from './api';
 import { Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
 import styles from '../payments/commercial.module.css';
 
-interface FactorStatus {
-  enabled: boolean;
-  required: boolean;
-  verified: boolean;
-}
-interface Setup {
-  secret: string;
-  qrImage: string;
-}
-export const useFactorStatus = () => useWorkspaceQuery<FactorStatus>('/api/auth/2fa');
+export const useFactorStatus = () => useWorkspaceQuery<FactorStatus>(twoFactorPath);
 
 export function TwoFactor({ inline = false }: { inline?: boolean }) {
   const query = useFactorStatus();
@@ -37,20 +35,11 @@ export function TwoFactor({ inline = false }: { inline?: boolean }) {
 function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean }) {
   const [setup, setSetup] = useState<Setup>();
   const [method, setMethod] = useState<'totp' | 'email'>('totp');
-  const configure = useWrite(
-    (password: string) => post<Setup>('/api/auth/2fa/setup', { password }),
-    setSetup,
-  );
-  const email = useWrite(
-    () => post('/api/auth/2fa/email'),
-    () => setMethod('email'),
-  );
+  const configure = useWrite(setupTwoFactor, setSetup);
+  const email = useWrite(sendTwoFactorEmail, () => setMethod('email'));
   const action = useWrite(
     ({ code, disable }: { code: string; disable: boolean }) =>
-      post(`/api/auth/2fa/${disable ? 'disable' : status.enabled ? 'verify' : 'enable'}`, {
-        code,
-        method,
-      }),
+      submitTwoFactorCode(disable ? 'disable' : status.enabled ? 'verify' : 'enable', code, method),
     () => setSetup(undefined),
   );
   if (!status.enabled && !setup && inline)
@@ -74,6 +63,8 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
             type="password"
             autoComplete="current-password"
             required
+            errors={configure.fields}
+            disabled={configure.isPending}
           />
           <Feedback error={configure.error} />
           <Button disabled={configure.isPending}>Thiết lập ứng dụng xác thực</Button>
@@ -104,6 +95,8 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
             minLength={6}
             maxLength={6}
             required
+            errors={action.fields}
+            disabled={action.isPending}
           />
           <Feedback
             error={action.error}

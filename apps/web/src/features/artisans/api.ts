@@ -85,6 +85,28 @@ export function getArtisans(params: URLSearchParams, signal: AbortSignal) {
   }
   return apiFetch<Page<Artisan>>(`/api/artisans?${query}`, { signal });
 }
+export interface FarmStoreFilters {
+  q: string;
+  category: string;
+  form: string;
+  channel: string;
+  sort: string;
+}
+/** Sản phẩm trong gian hàng của một nhà vườn, lọc theo tham số URL của trang hồ sơ. */
+export function getFarmProducts(
+  artisanSlug: string,
+  page: number,
+  filters: FarmStoreFilters,
+  signal?: AbortSignal,
+) {
+  const qs = new URLSearchParams({ artisan: artisanSlug, page: String(page) });
+  if (filters.q.trim()) qs.set('q', filters.q.trim());
+  if (filters.category) qs.set('category', filters.category);
+  if (filters.form) qs.set('form', filters.form);
+  if (filters.channel) qs.set('channel', filters.channel);
+  if (filters.sort && filters.sort !== 'newest') qs.set('sort', filters.sort);
+  return apiFetch<Page<CatalogProduct>>(`/api/products?${qs}`, { signal });
+}
 export const getArtisan = (slug: string, signal: AbortSignal) =>
   apiFetch<ArtisanDetail>(`/api/artisans/${encodeURIComponent(slug)}`, { signal });
 /** Dùng chung cho gian hàng và tải trước từ thẻ nhà vườn. */

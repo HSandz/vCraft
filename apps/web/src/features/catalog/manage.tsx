@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, Photo, StatusPill } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { money, unitName } from '../../lib/format';
 import type { Category, Media, Page } from '../../lib/types';
 import {
   createProductVariant,
+  saveProduct,
   updateProductVariant,
   type Product,
   type ProductVariant,
@@ -14,7 +14,7 @@ import {
 } from './api';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
-import { Command, Control, Feedback, MoneyControl, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
@@ -344,24 +344,21 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
       const cleanedTiers = tiers
         .filter((t) => Number(t.minQty) >= 1 && Number(t.unitPrice) >= 1)
         .map((t) => ({ minQty: Number(t.minQty), unitPrice: Number(t.unitPrice) }));
-      return apiFetch<ProductDetail>(
-        product ? `${endpoint}/${product.id}` : endpoint,
-        json(product ? 'PUT' : 'POST', {
-          ...data,
-          referencePrice: Number(values.get('referencePrice')),
-          bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
-          minWholesaleQty: values.get('minWholesaleQty')
-            ? Number(values.get('minWholesaleQty'))
-            : null,
-          wholesaleEnabled,
-          retailEnabled,
-          retailPrice: retailEnabled && rawRetailPrice ? Number(rawRetailPrice) : null,
-          isSampleBox: values.has('isSampleBox'),
-          wholesaleTiers: cleanedTiers.length ? cleanedTiers : null,
-          seasonMonths: values.getAll('seasonMonths').map(Number),
-          featured: values.has('featured'),
-        }),
-      );
+      return saveProduct<ProductDetail>(product?.id, {
+        ...data,
+        referencePrice: Number(values.get('referencePrice')),
+        bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
+        minWholesaleQty: values.get('minWholesaleQty')
+          ? Number(values.get('minWholesaleQty'))
+          : null,
+        wholesaleEnabled,
+        retailEnabled,
+        retailPrice: retailEnabled && rawRetailPrice ? Number(rawRetailPrice) : null,
+        isSampleBox: values.has('isSampleBox'),
+        wholesaleTiers: cleanedTiers.length ? cleanedTiers : null,
+        seasonMonths: values.getAll('seasonMonths').map(Number),
+        featured: values.has('featured'),
+      });
     },
     (saved) => {
       if (!product) setParams({ id: saved.id }, { replace: true });

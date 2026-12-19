@@ -1,5 +1,5 @@
 import { TwoFactor } from './two-factor';
-import { FINANCE_ROLES } from './api';
+import { authenticate, changePassword, FINANCE_ROLES } from './api';
 import {
   AddressBook,
   BusinessDetails,
@@ -12,7 +12,8 @@ import { PasswordField, TextField } from '../../components/controls';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { apiFetch, ApiError } from '../../lib/api';
+import { ApiError } from '../../lib/api';
+import { fieldErrorsFrom, type FieldErrors } from '../../lib/field-errors';
 import {
   Button,
   Field,
@@ -35,7 +36,6 @@ import {
   useSession,
   type FarmStatus,
   type Role,
-  type User,
 } from './api';
 import { Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
@@ -106,7 +106,7 @@ function AuthForm({ mode, initialEmail }: { mode: 'login' | 'register'; initialE
   const [values, setValues] = useState<Record<string, string>>((): Record<string, string> =>
     initialEmail ? { email: initialEmail } : {},
   );
-  const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const [errors, setErrors] = useState<FieldErrors>({});
   const errorRef = useRef<HTMLDivElement>(null);
 
   const mutation = useMutation({
@@ -118,25 +118,14 @@ function AuthForm({ mode, initialEmail }: { mode: 'login' | 'register'; initialE
           ? { fullName: values.fullName?.trim(), privacyConsent: values.privacyConsent === 'true' }
           : {}),
       };
-      return apiFetch<{ user: User }>(`/api/auth/${mode}`, {
-        method: 'POST',
-        body: JSON.stringify(data),
-      });
+      return authenticate(mode, data);
     },
     onSuccess: (data) => {
       client.clear();
       client.setQueryData(sessionKey, data);
       navigate(loginDestination(data.user, params), { replace: true });
     },
-    onError: (error) => {
-      if (error instanceof ApiError && error.details.fields) {
-        const next: Record<string, string[]> = {};
-        for (const [key, list] of Object.entries(error.details.fields)) {
-          if (list.length > 0) next[key] = list;
-        }
-        setErrors(next);
-      }
-    },
+    onError: (error) => setErrors(fieldErrorsFrom(error)),
   });
 
   useEffect(() => {
@@ -394,21 +383,14 @@ export function AccountPage() {
 function AccountContent() {
   const { data } = useSession();
   const client = useQueryClient();
-  const [error, setError] = useState<Record<string, string[]>>({});
+  const [error, setError] = useState<FieldErrors>({});
   const mutation = useMutation({
-    mutationFn: (body: Record<string, string>) =>
-      apiFetch('/api/auth/change-password', { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: changePassword,
     onSuccess: () => void client.invalidateQueries({ queryKey: sessionKey }),
     onError: (e) => {
-      if (e instanceof ApiError) {
-        const next = e.details.fields
-          ? Object.fromEntries(
-              Object.entries(e.details.fields).filter(([, list]) => list.length > 0),
-            )
-          : {};
-        setError(next);
-        if (e.status === 409) return client.invalidateQueries({ queryKey: sessionKey });
-      }
+      setError(fieldErrorsFrom(e));
+      if (e instanceof ApiError && e.status === 409)
+        return client.invalidateQueries({ queryKey: sessionKey });
     },
   });
   const clearPasswordError = (key: string) =>

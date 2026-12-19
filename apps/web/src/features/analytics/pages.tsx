@@ -4,15 +4,13 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Sparkline } from '../../components/sparkline';
 import { StatCard } from '../../components/stat-card';
-import { apiFetch } from '../../lib/api';
 import { unitName, decimal, responseTime } from '../../lib/format';
 import { occasionsInDateRange } from '../../lib/lunar';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { getAdminAnalytics, getFarmAnalytics, type ChannelBreakdown, type Period } from './api';
 import styles from './analytics.module.css';
-
-type Period = '7d' | '30d' | '90d' | '12m';
 
 const PERIODS: { id: Period; label: string }[] = [
   { id: '7d', label: '7 ngày' },
@@ -22,127 +20,6 @@ const PERIODS: { id: Period; label: string }[] = [
 ];
 
 const BQL = ['admin', 'super_admin', 'moderator', 'coordinator', 'finance_admin'] as const;
-
-interface ChannelBreakdown {
-  gmvVnd: string;
-  netEarningsVnd: string;
-  commissionVnd: string;
-}
-
-interface FarmAnalyticsResponse {
-  period: Period;
-  from: string;
-  to: string;
-  farm: { id: string; name: string; slug: string };
-  channels: {
-    wholesale: ChannelBreakdown;
-    retail: ChannelBreakdown;
-    tourism: ChannelBreakdown;
-    total: ChannelBreakdown & { reconciled: boolean };
-  };
-  wallet: {
-    pendingEscrowVnd: string;
-    availableBalanceVnd: string;
-    totalWithdrawnVnd: string;
-    paidInPeriodVnd: string;
-    lifetimeReleasedVnd: string;
-    walletMatchesLedger: boolean;
-  };
-  operations: {
-    bidsSubmitted: number;
-    bidsChosen: number;
-    winRateBps: number;
-    medianResponseMinutes: number | null;
-    deliveriesCount: number;
-    onTimeDeliveriesCount: number;
-    onTimeRateBps: number;
-    ratingAverage: number;
-    ratingCount: number;
-    completedOrdersCount: number;
-  };
-  dailySeries: (ChannelBreakdown & { day: string })[];
-  topProducts: {
-    productId: string;
-    productName: string;
-    unitsSold: number;
-    revenueVnd: string;
-  }[];
-  lowStockBatches: {
-    id: string;
-    code: string;
-    batchName: string;
-    productName: string;
-    capacityQty: number;
-    availableQty: number;
-    unit: string;
-  }[];
-}
-
-interface AdminAnalyticsResponse {
-  period: Period;
-  from: string;
-  to: string;
-  financeRestricted: boolean;
-  overview: {
-    activeFarms: number;
-    activeBuyers: number;
-    wholesaleOrders: number;
-    retailOrders: number;
-    tourBookings: number;
-    disputesOpened: number;
-    disputesResolved: number;
-    disputeResolveRateBps: number;
-  };
-  operations: {
-    rfqFunnel: {
-      sent: number;
-      converted: number;
-      unfulfilled: number;
-      conversionRateBps: number;
-      unfulfilledRateBps: number;
-    };
-    slaAlerts: {
-      lateAllocations: number;
-      openDisputesOver24h: number;
-    };
-    kycFunnel: {
-      pending: number;
-      active: number;
-      rejected: number;
-      suspended: number;
-    };
-  };
-  categories: {
-    categoryName: string;
-    visibleProducts: number;
-    retailGmvVnd: string;
-  }[];
-  finance: {
-    channels: {
-      wholesale: ChannelBreakdown;
-      retail: ChannelBreakdown;
-      tourism: ChannelBreakdown;
-      total: ChannelBreakdown & { reconciled: boolean };
-    };
-    escrow: {
-      pendingEscrowVnd: string;
-      availableBalanceVnd: string;
-      totalWithdrawnVnd: string;
-      mismatchVnd: string;
-    };
-    dailySeries: (ChannelBreakdown & { day: string })[];
-    farmLeaderboard: {
-      artisanId: string;
-      farmName: string;
-      slug: string;
-      gmvVnd: string;
-      netEarningsVnd: string;
-      commissionVnd: string;
-      ratingAverage: number;
-      tourBookingsCount: number;
-    }[];
-  } | null;
-}
 
 const pct = (bps: number) => `${decimal(bps / 100)}%`;
 
@@ -316,8 +193,7 @@ function FarmAnalyticsContent() {
   const [period, setPeriod] = useState<Period>('30d');
   const query = useQuery({
     queryKey: ['farm-analytics', period],
-    queryFn: ({ signal }) =>
-      apiFetch<FarmAnalyticsResponse>(`/api/my/analytics?period=${period}`, { signal }),
+    queryFn: ({ signal }) => getFarmAnalytics(period, signal),
   });
 
   return (
@@ -502,8 +378,7 @@ function AdminAnalyticsContent() {
   const [period, setPeriod] = useState<Period>('30d');
   const query = useQuery({
     queryKey: ['admin-analytics', period],
-    queryFn: ({ signal }) =>
-      apiFetch<AdminAnalyticsResponse>(`/api/admin/analytics?period=${period}`, { signal }),
+    queryFn: ({ signal }) => getAdminAnalytics(period, signal),
   });
 
   return (

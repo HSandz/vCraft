@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useSearchParams } from 'react-router';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { date } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -14,16 +13,16 @@ import {
   useSyncedState,
   useWorkspaceQuery,
 } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
-import { newsCategories, type News } from './api';
+import { adminNewsPath, newsCategories, saveAdminNews, type News } from './api';
 import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-tri/tin';
-const endpoint = '/api/admin/news';
+const endpoint = adminNewsPath;
 const statuses = { draft: 'Nháp', published: 'Đã công bố', removed: 'Đã gỡ' };
 type AdminNews = News & { status: keyof typeof statuses };
 
@@ -279,17 +278,14 @@ function NewsForm({ news }: { news?: AdminNews }) {
   };
   const write = useWrite(
     (data: FormData) =>
-      apiFetch<AdminNews>(
-        news ? `${endpoint}/${news.id}` : endpoint,
-        json(news ? 'PUT' : 'POST', {
-          title: data.get('title'),
-          category: data.get('category'),
-          body: data.get('body'),
-          scope: data.get('scope'),
-          effectiveFrom: parseLocal(data.get('effectiveFrom')),
-          effectiveTo: parseLocal(data.get('effectiveTo')),
-        }),
-      ),
+      saveAdminNews<AdminNews>(news?.id, {
+        title: data.get('title'),
+        category: data.get('category'),
+        body: data.get('body'),
+        scope: data.get('scope'),
+        effectiveFrom: parseLocal(data.get('effectiveFrom')),
+        effectiveTo: parseLocal(data.get('effectiveTo')),
+      }),
     (saved) => {
       if (!news) setParams({ id: saved.id }, { replace: true });
     },

@@ -1,8 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { apiFetch } from '../../lib/api';
+import { apiFetch, json } from '../../lib/api';
 import type { Media } from '../../lib/types';
 import { useSession } from '../auth/api';
-import { json } from '../workspace/forms';
 
 export interface CartItem {
   variantId: string;
@@ -138,3 +137,20 @@ export interface SamplePrefill {
   title: string;
   unit: string;
 }
+
+/** Khách mua lập hồ sơ khiếu nại cho một đơn bán lẻ. */
+export const createRetailDispute = <T>(orderId: string, body: Record<string, unknown>) =>
+  apiFetch<T>(`/api/retail-orders/${orderId}/disputes`, json('POST', body));
+/** Gửi khiếu nại đã đủ minh chứng. */
+export const submitRetailDispute = (id: string, version: number) =>
+  apiFetch(`/api/retail-disputes/${id}/submit`, json('POST', { version }));
+/** Nhà vườn chấp nhận hoàn tiền hoặc gửi đối chứng. */
+export const respondRetailDispute = (id: string, body: Record<string, unknown>) =>
+  apiFetch(`/api/retail-disputes/${id}/respond`, json('POST', body));
+/** Ban quản lý ghi quyết định hòa giải. */
+export const decideRetailDispute = (id: string, body: Record<string, unknown>) =>
+  apiFetch(`/api/retail-disputes/${id}/verdict`, json('POST', body));
+
+/** Nhà vườn ghi nhận bàn giao đơn bán lẻ bằng tên người nhận và mã 4 số của khách. */
+export const deliverRetailOrder = (orderId: string, body: Record<string, unknown>) =>
+  apiFetch(`/api/retail-orders/${orderId}/deliver`, json('POST', body));

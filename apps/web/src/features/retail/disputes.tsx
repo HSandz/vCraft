@@ -6,22 +6,22 @@ import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { COORDINATOR_ROLES, FINANCE_ROLES, farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor } from '../auth/two-factor';
-import {
-  EvidenceField,
-  EvidencePhotos,
-  evidenceFiles,
-  post,
-  uploadEvidence,
-  vnd,
-} from '../payments/commercial';
+import { EvidenceField, EvidencePhotos, evidenceFiles, vnd } from '../payments/commercial';
 import { dateTime } from '../../lib/format';
 import type { Media } from '../../lib/types';
+import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
 import { QueryContent, Workspace } from '../workspace/layout';
+import {
+  createRetailDispute,
+  decideRetailDispute,
+  respondRetailDispute,
+  submitRetailDispute,
+} from './api';
 import styles from './retail.module.css';
 
 const roles = ['member', ...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
@@ -69,7 +69,7 @@ export function OpenRetailDispute({ orderId }: { orderId: string }) {
   const [partial, setPartial] = useState(false);
   const write = useWrite(
     (values: FormData) =>
-      post<Claim>(`/api/retail-orders/${orderId}/disputes`, {
+      createRetailDispute<Claim>(orderId, {
         reason: values.get('reason'),
         description: values.get('description'),
         requestedRemedy: partial ? 'partial_refund' : 'full_refund',
@@ -83,7 +83,7 @@ export function OpenRetailDispute({ orderId }: { orderId: string }) {
         className={styles.stack}
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
-        <Control as="select" name="reason" label="Vấn đề gặp phải">
+        <Control as="select" name="reason" label="Vấn đề gặp phải" errors={write.fields}>
           {Object.entries(reasons).map(([key, label]) => (
             <option value={key} key={key}>
               {label}
@@ -97,6 +97,7 @@ export function OpenRetailDispute({ orderId }: { orderId: string }) {
           required
           minLength={10}
           maxLength={2000}
+          errors={write.fields}
         />
         <label>
           <input
@@ -113,6 +114,7 @@ export function OpenRetailDispute({ orderId }: { orderId: string }) {
             label="Số tiền đề nghị hoàn (đồng)"
             required
             min={1}
+            errors={write.fields}
           />
         )}
         <Feedback error={write.error} />
@@ -183,19 +185,19 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   const vendor = farmAccess(user, { owner: true });
   const submit = useWrite(async (values: FormData) => {
     await uploadEvidence('retail-dispute-buyer', claim.id, evidenceFiles(values, 'evidence'));
-    return post(path + '/submit', version);
+    return submitRetailDispute(claim.id, claim.version);
   });
   const respond = useWrite(async (values: FormData) => {
     if (values.get('action') === 'contest')
       await uploadEvidence('retail-dispute-farm', claim.id, evidenceFiles(values, 'evidence'));
-    return post(path + '/respond', {
+    return respondRetailDispute(claim.id, {
       ...version,
       action: values.get('action'),
       response: values.get('response'),
     });
   });
   const decide = useWrite((values: FormData) =>
-    post(path + '/verdict', {
+    decideRetailDispute(claim.id, {
       ...version,
       verdict: values.get('verdict'),
       note: values.get('note'),
@@ -276,6 +278,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
                 as="select"
                 name="action"
                 label="Cách phản hồi"
+                errors={respond.fields}
                 onChange={(event) => setContesting(event.target.value === 'contest')}
               >
                 <option value="accept">Chấp nhận hoàn tiền</option>
@@ -288,6 +291,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
                 required
                 minLength={3}
                 maxLength={1000}
+                errors={respond.fields}
               />
               {contesting && (
                 <EvidenceField
@@ -315,6 +319,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
               as="select"
               name="verdict"
               label="Quyết định"
+              errors={decide.fields}
               onChange={(event) => setPartial(event.target.value === 'partial_refund')}
             >
               {Object.entries(verdicts).map(([key, label]) => (
@@ -330,6 +335,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
                 required
                 name="refundVnd"
                 label="Số tiền hoàn (đồng)"
+                errors={decide.fields}
               />
             )}
             <Control
@@ -338,6 +344,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
               required
               minLength={3}
               maxLength={1000}
+              errors={decide.fields}
             />
             <Feedback error={decide.error} />
             <Button type="submit" busy={decide.isPending}>

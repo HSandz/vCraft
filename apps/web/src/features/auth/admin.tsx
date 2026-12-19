@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
-import { apiFetch } from '../../lib/api';
 import type { Page } from '../../lib/types';
 import { ActionMenu } from '../workspace/action-menu';
 import { accountStatuses } from '../artisans/admin';
@@ -12,11 +11,11 @@ import {
   useSyncedState,
   useWorkspaceQuery,
 } from '../workspace/data';
-import { Command, Control, Feedback, json, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
-import { farmRoleLabel, farmStatusLabel, roleLabel, type User } from './api';
+import { farmRoleLabel, farmStatusLabel, resetAccountPassword, roleLabel, type User } from './api';
 import { Protected } from './pages';
 
 type ManagedAccount = User & { createdAt: string };
@@ -219,7 +218,7 @@ function Accounts() {
 function ResetPassword({ id }: { id: string }) {
   const [password, setPassword] = useState<string>();
   const write = useWrite(
-    () => apiFetch<{ temporaryPassword: string }>(`${endpoint}/${id}/reset-password`, json('POST')),
+    () => resetAccountPassword(id),
     (data) => setPassword(data.temporaryPassword),
   );
   return (
