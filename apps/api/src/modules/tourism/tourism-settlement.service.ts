@@ -1,39 +1,26 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict } from '../../common/http.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { FINANCE_ROLES } from '../auth/admin-roles.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { EscrowService } from '../payments/escrow.service.js';
 import type { GatewayEvent, GatewayProvider } from '../payments/gateways.js';
 import { settlement } from '../payments/money.js';
+import {
+  EscrowLedgerEntry,
+  FarmWallet,
+  PaymentTransaction,
+} from '../payments/payments.entities.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
+import { TourBooking } from './tourism.entities.js';
 import { tourBookingTransitions, type TourBookingStatus } from './tourism-rules.js';
 
-export interface TourBookingRow {
-  freeCancelHours: number;
-  id: string;
-  code: string;
-  experienceId: string;
-  slotId: string;
-  artisanId: string;
-  buyerId: string;
-  guests: number;
-  unitPriceVnd: string;
-  discountVnd: string;
-  totalVnd: string;
-  commissionBps: number;
-  status: TourBookingStatus;
-  paymentExpiresAt: Date;
-  checkedInAt: Date | null;
-  checkedInById: string | null;
-  completedAt: Date | null;
-  cancelReason: string | null;
-  version: number;
-  createdAt: Date;
-}
+export type TourBookingRow = TourBooking;
 
 export interface TourIntent {
   id: string;
@@ -65,10 +52,9 @@ export class TourismSettlementService {
     if (!tourBookingTransitions[booking.status]?.includes(to)) {
       throw conflict('Không thể chuyển trạng thái vé tham quan.');
     }
-    await manager.query(
-      'UPDATE tour_bookings SET status = $2, version = version + 1 WHERE id = $1',
-      [booking.id, to],
-    );
+    await manager
+      .getRepository(TourBooking)
+      .update(booking.id, { status: to, version: () => 'version + 1' });
     await this.history.record(manager, {
       entityType: 'tour_booking',
       entityId: booking.id,
@@ -90,29 +76,53 @@ export class TourismSettlementService {
     paymentId: string | null = null,
     keySuffix = '',
   ) {
-    await manager.query(
-      `INSERT INTO escrow_ledger ("tourBookingId","paymentId","entryType","amountVnd","balanceAfterVnd","actorId","idempotencyKey")
-       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [
-        bookingId,
-        paymentId,
-        kind,
-        amount.toString(),
-        balance.toString(),
-        actorId,
-        `tour:${kind}:${bookingId}${keySuffix}`,
-      ],
-    );
+    await manager.getRepository(EscrowLedgerEntry).insert({
+      tourBookingId: bookingId,
+      paymentId,
+      entryType: kind,
+      amountVnd: amount.toString(),
+      balanceAfterVnd: balance.toString(),
+      actorId,
+      idempotencyKey: `tour:${kind}:${bookingId}${keySuffix}`,
+    });
+  }
+
+  /** Số dư ký quỹ sau bút toán mới nhất của vé; `null` nếu chưa có bút toán. */
+  private async heldBalance(manager: EntityManager, bookingId: string): Promise<bigint | null> {
+    const held = await manager.getRepository(EscrowLedgerEntry).findOne({
+      select: { balanceAfterVnd: true },
+      where: { tourBookingId: bookingId },
+      order: { sequence: 'DESC' },
+    });
+    return held ? BigInt(held.balanceAfterVnd) : null;
+  }
+
+  /** Cộng/trừ ký quỹ và số dư khả dụng trên ví đã được khóa dòng (`EscrowService.wallet`). */
+  private async moveWallet(
+    manager: EntityManager,
+    artisanId: string,
+    escrowDelta: bigint,
+    availableDelta = 0n,
+  ) {
+    const wallet = await this.escrow.wallet(manager, artisanId);
+    await manager.getRepository(FarmWallet).update(artisanId, {
+      pendingEscrowVnd: (BigInt(wallet.pendingEscrowVnd) + escrowDelta).toString(),
+      ...(availableDelta === 0n
+        ? {}
+        : {
+            availableBalanceVnd: (BigInt(wallet.availableBalanceVnd) + availableDelta).toString(),
+          }),
+      version: wallet.version + 1,
+    });
   }
 
   async receive(provider: GatewayProvider, event: GatewayEvent, intent: TourIntent) {
     return this.database.transaction(async (manager) => {
-      const [past] = await manager.query<
-        { id: string; paymentRef: string; amountVnd: string; status: string }[]
-      >(
-        'SELECT id,"paymentRef","amountVnd",status FROM payment_transactions WHERE provider = $1 AND "externalEventId" = $2',
-        [provider, event.externalEventId],
-      );
+      const payments = manager.getRepository(PaymentTransaction);
+      const past = await payments.findOne({
+        select: { id: true, paymentRef: true, amountVnd: true, status: true },
+        where: { provider, externalEventId: event.externalEventId },
+      });
       if (past) {
         if (past.paymentRef !== intent.paymentRef || past.amountVnd !== event.amountVnd) {
           throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
@@ -120,10 +130,9 @@ export class TourismSettlementService {
         return { id: past.id, duplicate: true, refundPending: past.status === 'refund_pending' };
       }
 
-      const [booking] = await manager.query<TourBookingRow[]>(
-        'SELECT * FROM tour_bookings WHERE id = $1 FOR UPDATE',
-        [intent.tourBookingId],
-      );
+      const booking = await manager
+        .getRepository(TourBooking)
+        .findOne({ where: { id: intent.tourBookingId }, lock: { mode: 'pessimistic_write' } });
       if (!booking) throw conflict('Không tìm thấy lịch đặt tham quan.');
 
       const refund =
@@ -131,23 +140,28 @@ export class TourismSettlementService {
         intent.expiresAt <= this.clock.now() ||
         booking.status !== 'pending_payment';
 
-      const [transaction] = await manager.query<{ id: string }[]>(
-        `INSERT INTO payment_transactions ("tourBookingId","intentId",provider,type,status,"amountVnd","paymentRef","externalEventId")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
-        [
-          booking.id,
-          refund ? null : intent.id,
+      // `orIgnore`: trùng mã sự kiện/tham chiếu thì không chèn; `id` tự cấp cho biết có chèn được không.
+      const transactionId = randomUUID();
+      await payments
+        .createQueryBuilder()
+        .insert()
+        .values({
+          id: transactionId,
+          tourBookingId: booking.id,
+          intentId: refund ? null : intent.id,
           provider,
-          refund ? 'refund' : 'full',
-          refund ? 'refund_pending' : 'settled',
-          event.amountVnd,
-          event.paymentRef,
-          event.externalEventId,
-        ],
-      );
-      if (!transaction) {
+          type: refund ? 'refund' : 'full',
+          status: refund ? 'refund_pending' : 'settled',
+          amountVnd: event.amountVnd,
+          paymentRef: event.paymentRef,
+          externalEventId: event.externalEventId,
+        })
+        .orIgnore()
+        .execute();
+      if (!(await payments.existsBy({ id: transactionId }))) {
         throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
       }
+      const transaction = { id: transactionId };
       await this.history.record(manager, {
         entityType: 'payment',
         entityId: transaction.id,
@@ -169,18 +183,13 @@ export class TourismSettlementService {
       }
 
       const amount = BigInt(booking.totalVnd);
-      await this.escrow.wallet(manager, booking.artisanId);
-      await manager.query(
-        'UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" + $2, version = version + 1 WHERE "artisanId" = $1',
-        [booking.artisanId, booking.totalVnd],
-      );
+      await this.moveWallet(manager, booking.artisanId, amount);
       await this.entry(manager, booking.id, 'hold', amount, amount, null, transaction.id);
       await this.transition(manager, booking, 'confirmed', null);
 
-      const [farm] = await manager.query<{ accountId: string }[]>(
-        'SELECT "accountId" FROM artisan_profiles WHERE id = $1',
-        [booking.artisanId],
-      );
+      const farm = await manager
+        .getRepository(ArtisanProfile)
+        .findOne({ select: { accountId: true }, where: { id: booking.artisanId } });
       await this.notifications.notify(manager, [booking.buyerId], {
         type: 'tour.confirmed',
         title: `Vé tham quan ${booking.code} đã sẵn sàng`,
@@ -199,59 +208,48 @@ export class TourismSettlementService {
 
   async refundCancelled(manager: EntityManager, booking: TourBookingRow, actorId: string | null) {
     const gross = BigInt(booking.totalVnd);
-    const [held] = await manager.query<{ balanceAfterVnd: string }[]>(
-      'SELECT "balanceAfterVnd" FROM escrow_ledger WHERE "tourBookingId" = $1 ORDER BY sequence DESC LIMIT 1',
-      [booking.id],
-    );
-    if (!held || BigInt(held.balanceAfterVnd) !== gross) {
+    const held = await this.heldBalance(manager, booking.id);
+    if (held === null || held !== gross) {
       throw conflict('Ký quỹ vé tham quan chưa đủ để hoàn.', 'ESCROW_MISMATCH');
     }
-    await this.escrow.wallet(manager, booking.artisanId);
-    await manager.query(
-      'UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" - $2, version = version + 1 WHERE "artisanId" = $1',
-      [booking.artisanId, booking.totalVnd],
+    await this.moveWallet(manager, booking.artisanId, -gross);
+    const payments = manager.getRepository(PaymentTransaction);
+    const intent = await payments.findOne({
+      select: { provider: true },
+      where: { tourBookingId: booking.id, status: 'settled' },
+    });
+    const inserted = await payments.insert({
+      tourBookingId: booking.id,
+      provider: intent?.provider ?? 'vietqr',
+      type: 'refund',
+      status: 'refund_pending',
+      amountVnd: booking.totalVnd,
+      paymentRef: `REFUND-${booking.code}`,
+      actorId,
+    });
+    await this.entry(
+      manager,
+      booking.id,
+      'refund_buyer',
+      gross,
+      0n,
+      actorId,
+      inserted.identifiers[0]!.id as string,
     );
-    const [intent] = await manager.query<{ provider: GatewayProvider }[]>(
-      `SELECT provider FROM payment_transactions WHERE "tourBookingId" = $1 AND status = 'settled' LIMIT 1`,
-      [booking.id],
-    );
-    const [payment] = await manager.query<{ id: string }[]>(
-      `INSERT INTO payment_transactions ("tourBookingId",provider,type,status,"amountVnd","paymentRef","actorId")
-       VALUES ($1,$2,'refund','refund_pending',$3,$4,$5) RETURNING id`,
-      [
-        booking.id,
-        intent?.provider ?? 'vietqr',
-        booking.totalVnd,
-        `REFUND-${booking.code}`,
-        actorId,
-      ],
-    );
-    await this.entry(manager, booking.id, 'refund_buyer', gross, 0n, actorId, payment!.id);
   }
 
   async complete(manager: EntityManager, booking: TourBookingRow, actorId: string | null) {
     const gross = BigInt(booking.totalVnd);
-    const [held] = await manager.query<{ balanceAfterVnd: string }[]>(
-      'SELECT "balanceAfterVnd" FROM escrow_ledger WHERE "tourBookingId" = $1 ORDER BY sequence DESC LIMIT 1',
-      [booking.id],
-    );
-    if (!held || BigInt(held.balanceAfterVnd) !== gross) {
+    const held = await this.heldBalance(manager, booking.id);
+    if (held === null || held !== gross) {
       throw conflict('Ký quỹ vé tham quan chưa đủ.', 'ESCROW_MISMATCH');
     }
     const split = settlement(gross, 0n, booking.commissionBps);
-    await this.escrow.wallet(manager, booking.artisanId);
-    await manager.query(
-      `UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" - $2,
-        "availableBalanceVnd" = "availableBalanceVnd" + $3, version = version + 1 WHERE "artisanId" = $1`,
-      [booking.artisanId, booking.totalVnd, split.net.toString()],
-    );
+    await this.moveWallet(manager, booking.artisanId, -gross, split.net);
     await this.entry(manager, booking.id, 'commission', split.commission, split.net, actorId);
     await this.entry(manager, booking.id, 'release_farm', split.net, 0n, actorId);
     const now = this.clock.now();
-    await manager.query('UPDATE tour_bookings SET "completedAt" = $2 WHERE id = $1', [
-      booking.id,
-      now,
-    ]);
+    await manager.getRepository(TourBooking).update(booking.id, { completedAt: now });
     await this.transition(manager, booking, 'completed', actorId);
     await this.metrics.recalculateOperations(manager, booking.artisanId);
     await this.notifications.notify(manager, [booking.buyerId], {
@@ -263,20 +261,12 @@ export class TourismSettlementService {
 
   async settleNoShow(manager: EntityManager, booking: TourBookingRow) {
     const gross = BigInt(booking.totalVnd);
-    const [held] = await manager.query<{ balanceAfterVnd: string }[]>(
-      'SELECT "balanceAfterVnd" FROM escrow_ledger WHERE "tourBookingId" = $1 ORDER BY sequence DESC LIMIT 1',
-      [booking.id],
-    );
-    if (!held || BigInt(held.balanceAfterVnd) !== gross) {
+    const held = await this.heldBalance(manager, booking.id);
+    if (held === null || held !== gross) {
       throw conflict('Ký quỹ vé tham quan chưa đủ.', 'ESCROW_MISMATCH');
     }
     const split = settlement(gross, 0n, booking.commissionBps);
-    await this.escrow.wallet(manager, booking.artisanId);
-    await manager.query(
-      `UPDATE farm_wallets SET "pendingEscrowVnd" = "pendingEscrowVnd" - $2,
-        "availableBalanceVnd" = "availableBalanceVnd" + $3, version = version + 1 WHERE "artisanId" = $1`,
-      [booking.artisanId, booking.totalVnd, split.net.toString()],
-    );
+    await this.moveWallet(manager, booking.artisanId, -gross, split.net);
     await this.entry(manager, booking.id, 'commission', split.commission, split.net, null);
     await this.entry(manager, booking.id, 'release_farm', split.net, 0n, null);
     await this.transition(
