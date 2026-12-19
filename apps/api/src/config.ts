@@ -1,5 +1,6 @@
 import { config } from 'dotenv';
 import { fileURLToPath } from 'node:url';
+import type { SepayConfig } from './modules/payments/sepay.js';
 
 export interface ObjectStorageConfig {
   bucket: string;
@@ -37,6 +38,8 @@ export interface AppConfig {
   trustProxyHops: number;
   twoFactorKey?: string;
   paymentSandbox?: boolean;
+  /** Thanh toán chuyển khoản qua SePay; chỉ có khi khai báo đủ các biến `SEPAY_*` (xem docs/features/payments.md). */
+  sepay?: SepayConfig;
   defaultDepositBps?: number;
   metricsToken?: string;
   zaloWebhookUrl?: string;
@@ -79,6 +82,34 @@ function loadSmtp(env: NodeJS.ProcessEnv): SmtpConfig | undefined {
   return { host, port, secure, user, password, from };
 }
 
+const SEPAY_VARIABLES = [
+  'SEPAY_WEBHOOK_API_KEY',
+  'SEPAY_BANK_CODE',
+  'SEPAY_ACCOUNT_NUMBER',
+  'SEPAY_ACCOUNT_NAME',
+] as const;
+
+/** Cấu hình SePay: bỏ trống cả bốn biến bắt buộc thì tắt; khai báo thiếu hoặc sai thì dừng khởi động. */
+export function loadSepay(env: NodeJS.ProcessEnv): SepayConfig | undefined {
+  const values = SEPAY_VARIABLES.map((name) => env[name]?.trim() ?? '');
+  if (values.every((value) => !value)) return undefined;
+  const missing = SEPAY_VARIABLES.filter((_, index) => !values[index]);
+  if (missing.length)
+    throw new Error(`Thiếu ${missing.join(', ')} khi đã khai báo cấu hình SePay.`);
+  const [apiKey, bankCode, accountNumber, accountName] = values as [string, string, string, string];
+  if (apiKey.length < 16 || /\s/.test(apiKey))
+    throw new Error('SEPAY_WEBHOOK_API_KEY phải dài ít nhất 16 ký tự và không chứa khoảng trắng.');
+  if (!/^[A-Za-z0-9]{2,30}$/.test(bankCode))
+    throw new Error('SEPAY_BANK_CODE phải là tên ngân hàng của qr.sepay.vn, ví dụ VPBank.');
+  if (!/^\d{4,22}$/.test(accountNumber))
+    throw new Error('SEPAY_ACCOUNT_NUMBER phải gồm 4 đến 22 chữ số.');
+  if (accountName.length > 100) throw new Error('SEPAY_ACCOUNT_NAME tối đa 100 ký tự.');
+  const paymentPrefix = (env.SEPAY_PAYMENT_PREFIX?.trim() || 'VBL').toUpperCase();
+  if (!/^[A-Z]{2,5}$/.test(paymentPrefix))
+    throw new Error('SEPAY_PAYMENT_PREFIX phải gồm 2 đến 5 chữ cái.');
+  return { apiKey, bankCode, accountNumber, accountName, paymentPrefix };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -117,6 +148,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     objectStorage: loadObjectStorage(env),
     smtp: loadSmtp(env),
     twoFactorKey: env.TWO_FACTOR_KEY,
+    sepay: loadSepay(env),
     paymentSandbox:
       env.PAYMENT_SANDBOX === 'true' &&
       (nodeEnv !== 'production' ||

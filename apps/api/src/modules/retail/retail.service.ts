@@ -279,7 +279,10 @@ export class RetailService {
       }
       let payment = null;
       if (dto.paymentMethod !== 'cod') {
-        const reference = 'VBLOOM-BL-' + randomBytes(9).toString('hex').toUpperCase();
+        const reference = this.payments.newReference(
+          dto.paymentMethod,
+          () => 'VBLOOM-BL-' + randomBytes(9).toString('hex').toUpperCase(),
+        );
         const redirect = await this.payments.prepareLocalCheckout(
           dto.paymentMethod,
           reference,

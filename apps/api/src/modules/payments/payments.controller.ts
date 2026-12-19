@@ -120,7 +120,8 @@ export class PaymentsController {
     @Headers('x-payment-signature') signature: string | undefined,
     @Body() dto: WebhookDto,
   ) {
-    if (!GATEWAY_PROVIDERS.includes(provider as GatewayProvider))
+    // SePay có đường vào riêng (khóa API thay vì chữ ký HMAC), không đi qua webhook chuẩn hóa này.
+    if (provider === 'sepay' || !GATEWAY_PROVIDERS.includes(provider as GatewayProvider))
       throw notFound('Không hỗ trợ cổng thanh toán này.');
     return this.payments.webhook(provider as GatewayProvider, dto, signature ?? '');
   }
@@ -141,6 +142,33 @@ export class PaymentsController {
       if (status === 409) return { RspCode: '04', Message: 'Invalid amount or order status' };
       return { RspCode: '99', Message: 'Unknown error' };
     }
+  }
+
+  /**
+   * Webhook SePay. Nhận `Record<string, unknown>` vì SePay gửi nhiều trường mà ValidationPipe toàn cục cấm
+   * trường lạ; payload được đọc có chọn lọc ở `parseSepayPayload`. Trả `{ success: true }` (HTTP 200) như SePay yêu cầu.
+   */
+  @Post('payments/ipn/sepay')
+  @ExternalWebhook()
+  @HttpCode(200)
+  sepay(
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.payments.sepayWebhook(authorization, body);
+  }
+
+  @Get('payments/methods')
+  @Roles('member')
+  methods() {
+    return this.payments.methods();
+  }
+
+  @Get('payments/:id/status')
+  @Roles('member')
+  @Header('Cache-Control', 'private, no-store')
+  status(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.payments.status(user, id);
   }
 
   @Post('payments/ipn/momo')

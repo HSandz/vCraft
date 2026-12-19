@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { safeEqual } from '../auth/factor-crypto.js';
 
-export const GATEWAY_PROVIDERS = ['vietqr', 'vnpay', 'momo'] as const;
+export const GATEWAY_PROVIDERS = ['vietqr', 'vnpay', 'momo', 'sepay'] as const;
 export type GatewayProvider = (typeof GATEWAY_PROVIDERS)[number];
 export type PaymentProvider = GatewayProvider | 'manual_bank' | 'cod';
 

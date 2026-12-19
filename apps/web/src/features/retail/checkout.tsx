@@ -12,6 +12,7 @@ import { addressKey, getAddresses, useSession, type SavedAddress } from '../auth
 import { ApiError } from '../../lib/api';
 import { Protected } from '../auth/pages';
 import { post, vnd } from '../payments/commercial';
+import { usePaymentMethods } from '../payments/sepay-transfer';
 import { Feedback, useWrite } from '../workspace/forms';
 import {
   RETAIL_CHECKOUT_STEPS,
@@ -61,7 +62,12 @@ function Checkout() {
       state: { addressEditor: item === 'new' ? 'new' : item.id },
       preventScrollReset: true,
     });
-  const [method, setMethod] = useState<PaymentMethod>('vietqr');
+  const methods = usePaymentMethods();
+  const sepayOn = methods.data?.sepay === true;
+  const [picked, setMethod] = useState<PaymentMethod>();
+  // SePay là mặc định khi đã cấu hình; người mua vẫn đổi được.
+  const method: PaymentMethod =
+    picked && (picked !== 'sepay' || sepayOn) ? picked : sepayOn ? 'sepay' : 'vietqr';
   const list = addresses.data ?? [];
   const address = chosen
     ? list.find((a) => a.id === chosen)
@@ -163,7 +169,7 @@ function Checkout() {
               ))}
             </div>
           </fieldset>
-          <Methods cart={cart.data} method={method} setMethod={setMethod} />
+          <Methods cart={cart.data} method={method} setMethod={setMethod} sepayOn={sepayOn} />
         </div>
         <Summary cart={cart.data}>
           <div className={styles.recap} aria-live="polite">
@@ -261,10 +267,12 @@ function Methods({
   cart,
   method,
   setMethod,
+  sepayOn,
 }: {
   cart: Cart;
   method: PaymentMethod;
   setMethod: (key: PaymentMethod) => void;
+  sepayOn: boolean;
 }) {
   const overLimit = BigInt(cart.totalVnd) > COD_LIMIT_VND;
   const refusing = cart.groups.filter((group) => !group.codEnabled);
@@ -277,25 +285,27 @@ function Methods({
     <fieldset className={styles.step}>
       <legend>Phương thức thanh toán</legend>
       <div className={styles.cards}>
-        {(Object.keys(paymentMethods) as PaymentMethod[]).map((key) => {
-          const blocked = key === 'cod' && codBlocked;
-          return (
-            <label key={key} className={styles.card}>
-              <Radio
-                name="paymentMethod"
-                value={key}
-                checked={method === key}
-                onChange={() => setMethod(key)}
-                disabled={Boolean(blocked)}
-                required
-              />
-              <span>
-                <strong>{paymentMethods[key].label}</strong>
-                <span>{blocked || paymentMethods[key].note}</span>
-              </span>
-            </label>
-          );
-        })}
+        {(Object.keys(paymentMethods) as PaymentMethod[])
+          .filter((key) => key !== 'sepay' || sepayOn)
+          .map((key) => {
+            const blocked = key === 'cod' && codBlocked;
+            return (
+              <label key={key} className={styles.card}>
+                <Radio
+                  name="paymentMethod"
+                  value={key}
+                  checked={method === key}
+                  onChange={() => setMethod(key)}
+                  disabled={Boolean(blocked)}
+                  required
+                />
+                <span>
+                  <strong>{paymentMethods[key].label}</strong>
+                  <span>{blocked || paymentMethods[key].note}</span>
+                </span>
+              </label>
+            );
+          })}
       </div>
     </fieldset>
   );

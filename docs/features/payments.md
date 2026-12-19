@@ -6,7 +6,7 @@ Luồng đơn sỉ thực hiện FR-PAY-01…04 và SM-05 của [SRS thương m�
 
 ## Mục đích và cách sử dụng
 
-- Khách mua mở đơn ở `/don-hang/:id`, chọn VietQR, VNPay, MoMo hoặc nộp ảnh biên lai chuyển khoản. Sau khi tiền cọc được đối soát, nhà vườn có thể bắt đầu sản xuất. Thanh toán đủ trước khi chuyến đầu tiên khởi hành.
+- Khách mua mở đơn ở `/don-hang/:id`, chọn **Chuyển khoản QR (SePay)** (mặc định khi đã cấu hình), VietQR, VNPay, MoMo hoặc nộp ảnh biên lai chuyển khoản. Sau khi tiền cọc được đối soát, nhà vườn có thể bắt đầu sản xuất. Thanh toán đủ trước khi chuyến đầu tiên khởi hành.
 - Khách mua tải hóa đơn chiếu lệ khi có đơn và biên nhận PDF cho mỗi khoản đã đối soát. Sau khi hoàn tất, khách có hồ sơ doanh nghiệp có thể yêu cầu chứng từ GTGT và tải PDF hoặc JSON.
 - Chủ nhà vườn mở `/quan-ly/vi-tien` để xem tiền khách đã ký quỹ, số dư khả dụng, phí đã trừ và yêu cầu rút tiền từ 100.000 đồng. Ví dùng thông tin ngân hàng đã được duyệt.
 - Tài chính mở `/quan-tri/tai-chinh` để đối chiếu biên lai, duyệt yêu cầu rút và ghi mã giao dịch sau khi chuyển khoản. Tài khoản tài chính phải xác thực hai bước trước khi duyệt hoặc ghi chi.
@@ -29,15 +29,17 @@ Trên máy tính, [ví nhà vườn](../../apps/web/src/features/payments/wallet
 
 ## Backend
 
-| API | Quyền và nghiệp vụ |
-| --- | --- |
-| `GET/POST /api/orders/:id/payments` | Khách mua của đơn xem các mốc và tạo giao dịch. Tạo mới cần khóa idempotency và email đã xác minh. |
-| `POST /api/payments/webhooks/:provider` | Nguồn VietQR/ứng dụng đối soát gửi sự kiện có HMAC với thời gian Unix mili giây sai lệch tối đa 5 phút. |
-| `GET /api/payments/ipn/vnpay`, `POST /api/payments/ipn/momo` | Xác thực IPN gốc bằng khóa merchant, đối chiếu mã giao dịch và số tiền. |
-| `POST /api/admin/payments/:id/verify` | Tài chính xác thực phiên để xác minh khoản chuyển khoản có đúng một ảnh biên lai riêng tư. |
-| `GET /api/invoices/:id`, `POST /api/orders/:id/invoices/vat-request` | Khách mua sở hữu đơn và tài chính có quyền tải. Chỉ khách mua của đơn được yêu cầu chứng từ GTGT. |
-| `GET /api/my/wallet`, `POST /api/my/wallet/payouts` | Chủ nhà vườn xem ví và yêu cầu rút. Cần xác thực hai bước khi đã bật. |
-| `GET /api/admin/finance`, `POST /api/admin/payouts/:id/transition` | Vai trò tài chính hoặc quản trị hệ thống. Chuyển trạng thái rút tiền yêu cầu xác thực phiên. |
+| API                                                                  | Quyền và nghiệp vụ                                                                                                                                                              |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET/POST /api/orders/:id/payments`                                  | Khách mua của đơn xem các mốc và tạo giao dịch. Tạo mới cần khóa idempotency và email đã xác minh.                                                                              |
+| `POST /api/payments/webhooks/:provider`                              | Nguồn VietQR/ứng dụng đối soát gửi sự kiện có HMAC với thời gian Unix mili giây sai lệch tối đa 5 phút.                                                                         |
+| `POST /api/payments/ipn/sepay`                                       | Webhook SePay, xác thực bằng `Authorization: Apikey <khóa>`; xem [mục SePay](#thanh-toan-qua-sepay).                                                                            |
+| `GET /api/payments/methods`, `GET /api/payments/:id/status`          | Thành viên xem phương thức đang bật (`sepay`, `sandbox`) và trạng thái `pending/paid/expired` của yêu cầu thanh toán do chính mình tạo (đơn sỉ, nhóm đơn lẻ hoặc vé tham quan). |
+| `GET /api/payments/ipn/vnpay`, `POST /api/payments/ipn/momo`         | Xác thực IPN gốc bằng khóa merchant, đối chiếu mã giao dịch và số tiền.                                                                                                         |
+| `POST /api/admin/payments/:id/verify`                                | Tài chính xác thực phiên để xác minh khoản chuyển khoản có đúng một ảnh biên lai riêng tư.                                                                                      |
+| `GET /api/invoices/:id`, `POST /api/orders/:id/invoices/vat-request` | Khách mua sở hữu đơn và tài chính có quyền tải. Chỉ khách mua của đơn được yêu cầu chứng từ GTGT.                                                                               |
+| `GET /api/my/wallet`, `POST /api/my/wallet/payouts`                  | Chủ nhà vườn xem ví và yêu cầu rút. Cần xác thực hai bước khi đã bật.                                                                                                           |
+| `GET /api/admin/finance`, `POST /api/admin/payouts/:id/transition`   | Vai trò tài chính hoặc quản trị hệ thống. Chuyển trạng thái rút tiền yêu cầu xác thực phiên.                                                                                    |
 
 [PaymentsService](../../apps/api/src/modules/payments/payments.service.ts) dùng khóa yêu cầu báo giá trước khi thay đổi đơn, giao dịch thanh toán hoặc ký quỹ. Ảnh biên lai được kiểm tra lại dưới cùng khóa khi upload hoặc xóa. Khoản tiền về sau hạn, trùng mốc hoặc sai số tiền được ghi vào hàng đợi hoàn để tài chính đối soát và xử lý. Cổng ngân hàng chuẩn hóa chữ ký trên mảng JSON `[provider,paymentRef,externalEventId,amountVnd,timestamp]` mã hóa UTF-8. Phần hex được gửi ở `X-Payment-Signature`. VNPay dùng SHA-512, MoMo và VietQR dùng SHA-256. Các khóa cài đặt nêu tại [hướng dẫn phát triển](../development.md#thanh-toan-phase-2).
 
@@ -67,3 +69,64 @@ Máy chủ tạo PDF bằng hai phông Be Vietnam Pro trong [tài nguyên của 
 - **Quyết toán du lịch nông nghiệp:** `PaymentsService` tích hợp [TourismSettlementService](../../apps/api/src/modules/tourism/tourism-settlement.service.ts) qua `TourismSettlementModule` để giữ tiền ký quỹ (`hold`), hoàn tiền khi hủy miễn phí (`refund_buyer`) và giải ngân sau khi hoàn tất (`commission` 5% + `release_farm`) trên cột `tourBookingId`.
 - **Liên kết lịch sử ví nhà vườn (`/quan-ly/vi-tien`):** `WalletData['ledger']` nhận thêm `tourBookingId` từ `PayoutsService.wallet`; giao diện tại [pages.tsx](../../apps/web/src/features/payments/pages.tsx) định tuyến rõ ràng theo nguồn bút toán (`retailOrderId` → `/quan-ly/don-ban-le/:id`, `tourBookingId` → `/quan-ly/tham-quan` kèm nhãn `(Tham quan vườn)`, `orderId` → `/quan-ly/phan-viec/:id`), và hiển thị văn bản thuần khi không có mã tham chiếu thay vì tạo liên kết `/quan-ly/phan-viec/null`.
 - **Thông báo chi trả:** `PayoutsService` gửi thông báo `payout.paid` tới chủ vườn và xếp hàng outbox khi BQL tài chính xác nhận đã chuyển khoản chi trả.
+
+<a id="thanh-toan-qua-sepay"></a>
+
+## Thanh toán qua SePay
+
+**Trạng thái:** đã triển khai và kiểm thử bằng bộ ca tích hợp với PostgreSQL ([sepay-payments.test.mjs](../../tests/integration/sepay-payments.test.mjs)). Chưa thử với giao dịch thật; phải cấu hình tài khoản SePay như bên dưới trước khi bật.
+
+[SePay](https://sepay.vn) theo dõi tài khoản ngân hàng của vBloom. Người mua chuyển khoản (quét VietQR hoặc nhập tay) với nội dung chứa mã thanh toán; khi tiền về, SePay gọi webhook của vBloom và vBloom đối soát giống mọi cổng khác (`receive()` rồi `settle()`), nên ký quỹ, sổ cái, biên nhận và thông báo vẫn đúng. Dùng được cho cọc/thanh toán đơn sỉ, nhóm đơn bán lẻ và vé tham quan.
+
+### Cấu hình
+
+Biến môi trường (đều tùy chọn; chỉ khi khai đủ bốn biến đầu thì phương thức `sepay` mới được mở, thiếu một biến hoặc sai định dạng thì API từ chối khởi động, xem `loadSepay()` trong [config.ts](../../apps/api/src/config.ts)):
+
+| Biến                    | Ý nghĩa                                                                                                                                      |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SEPAY_WEBHOOK_API_KEY` | Khóa API dán vào cấu hình webhook của SePay (tối thiểu 16 ký tự).                                                                            |
+| `SEPAY_BANK_CODE`       | Tên ngân hàng theo [qr.sepay.vn](https://qr.sepay.vn), ví dụ `VPBank` (xem `short_name` trong [banks.json](https://qr.sepay.vn/banks.json)). |
+| `SEPAY_ACCOUNT_NUMBER`  | Số tài khoản nhận tiền (4-22 chữ số).                                                                                                        |
+| `SEPAY_ACCOUNT_NAME`    | Tên chủ tài khoản hiển thị cho người mua.                                                                                                    |
+| `SEPAY_PAYMENT_PREFIX`  | Tiền tố mã thanh toán, 2-5 chữ cái; mặc định `VBL`. Phải trùng tiền tố khai trên SePay.                                                      |
+
+Thiết lập trên bảng điều khiển SePay (theo [tài liệu cấu hình mã thanh toán](https://developer.sepay.vn/en/sepay-webhooks/cau-hinh-ma-thanh-toan) và [hướng dẫn tích hợp webhook](https://docs.sepay.vn/tich-hop-webhooks.html)):
+
+1. **Cấu hình công ty, Nhận diện mã thanh toán, Cấu trúc mã thanh toán:** thêm mẫu tiền tố `VBL` (hoặc giá trị `SEPAY_PAYMENT_PREFIX`), phần sau là **số và chữ**, độ dài tối thiểu và tối đa đều **10**. Có thể song song với mẫu của dự án khác (ví dụ `DH`).
+2. **Webhook mới:** URL `https://vbloom.shop/api/payments/ipn/sepay`, phương thức POST, định dạng JSON, kiểu chứng thực **API Key** (SePay gửi `Authorization: Apikey <khóa>`), lọc sự kiện "tiền vào", gắn đúng tài khoản; khi cần có thể lọc theo tiền tố mã thanh toán để chỉ nhận mã `VBL`. Chọn gửi lại khi lỗi máy chủ nếu muốn.
+3. Nếu hạ tầng giới hạn IP, cho phép các IP gửi của SePay do SePay công bố.
+
+### Mã thanh toán và nội dung chuyển khoản
+
+Mã (`paymentRef`) của SePay là `VBL` + 10 ký tự chữ-số in hoa ngẫu nhiên, ví dụ `VBLK3J9X2M7QA`; không có dấu gạch hay khoảng trắng nên không bị ứng dụng ngân hàng bỏ dấu câu hay tách chữ. Nội dung chuyển khoản **chỉ là mã này**. Các cổng khác vẫn dùng mã `VBLOOM-...` cũ. Mã được sinh bằng `generateSepayCode()` ([sepay.ts](../../apps/api/src/modules/payments/sepay.ts)) với `crypto.randomBytes` (loại byte lệch bảng chữ), chỉ mục duy nhất trên `paymentRef` của yêu cầu đang chờ chặn trùng.
+
+### Giao diện
+
+Cả ba nơi (cửa sổ thanh toán đơn sỉ trong [pages.tsx](../../apps/web/src/features/payments/pages.tsx), [payment-box.tsx](../../apps/web/src/features/retail/payment-box.tsx) của bán lẻ và trang vé trong [tourism/pages.tsx](../../apps/web/src/features/tourism/pages.tsx)) dùng chung [SepayTransferPanel](../../apps/web/src/features/payments/sepay-transfer.tsx). Bảng này hiện ngân hàng, số tài khoản, chủ tài khoản, số tiền chính xác, nội dung chuyển khoản (mỗi mục có nút **Sao chép**), mã QR ảnh từ `https://qr.sepay.vn/img?acc=...&bank=...&amount=...&des=...` và đếm ngược hạn. Cứ 4 giây gọi `GET /api/payments/:id/status` bằng `fetch`; khi `paid` thì hiện thông báo thành công và làm mới dữ liệu đang mở (đơn, vé), không tải lại trang. Hết hạn thì ẩn QR và báo tạo yêu cầu mới. Nếu có tiền về nhưng sai số tiền, bảng nhắc đang chờ tài chính đối soát. Khi `GET /api/payments/methods` báo `sepay: true`, SePay là lựa chọn mặc định ở cả ba màn hình; nếu chưa cấu hình thì không hiện. CSP của Helmet ([app.ts](../../apps/api/src/app.ts)) thêm `https://qr.sepay.vn` vào `img-src`.
+
+### Webhook `POST /api/payments/ipn/sepay`
+
+Đánh dấu `@ExternalWebhook()` (bỏ CSRF/phiên như MoMo). Nhận `Record<string, unknown>` vì SePay gửi nhiều trường (`gateway`, `accumulated`, `subAccount`...) mà ValidationPipe toàn cục cấm trường lạ; `parseSepayPayload()` chỉ đọc `id`, `transferType`, `transferAmount`, `code`, `content`, `accountNumber`. Các bước ở `PaymentsService.sepayWebhook()`:
+
+| Tình huống                                                                                                                                                    | Kết quả                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Thiếu/sai `Authorization: Apikey <khóa>` hoặc chưa cấu hình                                                                                                   | `401`. So sánh băm SHA-256 bằng `timingSafeEqual`.                                                                                                                                                                                                          |
+| Payload thiếu `id`/`transferAmount` hoặc kiểu sai                                                                                                             | `422 INVALID_PAYMENT_EVENT`.                                                                                                                                                                                                                                |
+| `transferType` khác `in`, `accountNumber` khác tài khoản cấu hình, không tìm thấy mã, hoặc mã không có yêu cầu nào đang chờ (dự án khác dùng chung tài khoản) | `200 {"success":true,"ignored":"<lý do>"}`: SePay không gửi lại, vBloom không ghi gì.                                                                                                                                                                       |
+| Mã hợp lệ, đúng số tiền, còn hạn                                                                                                                              | Đối soát: `200 {"success":true,"duplicate":false}`; ký quỹ, biên nhận, thông báo và chuyển đơn/vé sang trạng thái đã trả.                                                                                                                                   |
+| Cùng `id` giao dịch gửi lại hoặc đồng thời                                                                                                                    | `200 {"success":true,"duplicate":true}`; khóa duy nhất `(provider, externalEventId)` với `externalEventId = sepay-<id>` cộng khóa yêu cầu/nhóm đơn bảo đảm chỉ một lần ghi.                                                                                 |
+| Thiếu hoặc thừa tiền, tiền về sau hạn, hoặc chuyển lần hai cho mã đã trả                                                                                      | Không đánh dấu đã trả. Ghi một dòng `refund_pending` và gửi thông báo cho tài chính (`payment.review` hoặc `payment.retail_refund_pending`); trả `200 {"success":true,"reviewPending":true}`. Người mua có thể chuyển lại đúng số tiền khi yêu cầu còn hạn. |
+| `id` đã gắn với mã khác                                                                                                                                       | `200 {"success":false,"code":"PAYMENT_EVENT_MISMATCH"}` để SePay ghi lỗi, không tự sửa.                                                                                                                                                                     |
+
+Mã được tìm trong `code` trước (SePay điền khi khớp mẫu), rồi trong `content` (không phân biệt hoa thường), cuối cùng trong `content` đã bỏ ký tự không phải chữ-số; chỉ lấy đúng tiền tố + 10 ký tự nên chữ dính liền phía sau không làm sai mã.
+
+### An toàn
+
+- `POST /api/payments/:id/simulate` vẫn chỉ hoạt động khi `PAYMENT_SANDBOX` được bật hợp lệ (bị vô hiệu ở production như trước). Không có đường nào để người mua tự đánh dấu đã trả; chỉ webhook có khóa API hoặc tài chính (biên lai) mới đối soát.
+- Endpoint trạng thái yêu cầu người mua của chính yêu cầu đó (`403` với người khác).
+- Webhook chuẩn hóa HMAC `/api/payments/webhooks/:provider` không nhận `sepay`.
+- Migration [1796100000000-sepay-provider.ts](../../apps/api/src/database/migrations/1796100000000-sepay-provider.ts) thêm `sepay` vào hai ràng buộc CHECK (`payment_transactions.provider`, `retail_orders.paymentMethod`).
+
+### Kiểm tra và giới hạn
+
+Đã chạy: unit ([sepay.spec.ts](../../apps/api/src/modules/payments/sepay.spec.ts), [config.spec.ts](../../apps/api/src/config.spec.ts)) và [sepay-payments.test.mjs](../../tests/integration/sepay-payments.test.mjs) (sai khóa, tiền ra, tài khoản khác, mã lạ, thiếu/thừa tiền, trùng và đồng thời, cọc đơn sỉ, nhóm đơn bán lẻ, vé tham quan, chưa cấu hình). Chưa kiểm thử với SePay thật và chưa có E2E trình duyệt cho bảng chuyển khoản. SePay không gửi webhook cho QR NAPAS tĩnh; vBloom luôn dùng QR động của `qr.sepay.vn`. Khoản `refund_pending` vẫn do tài chính hoàn thủ công qua ngân hàng.

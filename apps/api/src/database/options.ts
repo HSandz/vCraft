@@ -1,3 +1,4 @@
+import { SepayProvider1796100000000 } from './migrations/1796100000000-sepay-provider.js';
 import { CommerceIntegrity1796000000000 } from './migrations/1796000000000-commerce-integrity.js';
 import { UnifiedAccounts1795906400000 } from './migrations/1795906400000-unified-accounts.js';
 import { Phase4CommunityNotificationsPrivacy1795820100000 } from './migrations/1795820100000-phase4-community-notifications-privacy.js';
@@ -64,6 +65,7 @@ export function databaseOptions(url: string): DataSourceOptions {
       Phase4CommunityNotificationsPrivacy1795820100000,
       UnifiedAccounts1795906400000,
       CommerceIntegrity1796000000000,
+      SepayProvider1796100000000,
     ],
     synchronize: false,
     migrationsRun: false,
