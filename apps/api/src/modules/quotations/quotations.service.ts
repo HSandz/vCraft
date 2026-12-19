@@ -1,3 +1,4 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import {
   legacyRequestSummary,
   listRfqLines,
@@ -14,7 +15,7 @@ import { transactionRepository, writeManager } from '../operations/idempotency.j
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { randomInt } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
@@ -74,6 +75,7 @@ export class QuotationsService {
     private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
     events: AccountEvents,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {
     this.media.register({
       type: REQUEST_OWNER,
@@ -1112,7 +1114,7 @@ export class QuotationsService {
     // "Đến lượt bạn": lọc ở CSDL bằng cùng điều kiện với nextStep, nên tổng và phân trang đúng.
     if (query.turn) qb.andWhere(buyerTurnWhere('r'));
     if (query.q) {
-      qb.andWhere("vbloom_search(r.title) LIKE vbloom_search(:q) ESCAPE '\\'", {
+      qb.andWhere(this.dialect.accentInsensitiveLike('r.title', 'q'), {
         q: `%${escapeLike(query.q)}%`,
       });
     }
@@ -1142,7 +1144,7 @@ export class QuotationsService {
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     if (query.q) {
       qb.andWhere(
-        "(vbloom_search(r.title) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(r.code) LIKE vbloom_search(:q) ESCAPE '\\')",
+        `(${this.dialect.accentInsensitiveLike('r.title', 'q')} OR ${this.dialect.accentInsensitiveLike('r.code', 'q')})`,
         {
           q: `%${escapeLike(query.q)}%`,
         },

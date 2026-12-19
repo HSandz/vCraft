@@ -25,6 +25,7 @@ export const LANDMARK_KIND_LABELS: Record<LandmarkKind, string> = {
  * đi qua dịch vụ ảnh với loại chủ sở hữu `village-landmark`.
  */
 @Entity('village_landmarks')
+@Index('IDX_village_landmarks_status', ['status'])
 export class VillageLandmark {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -51,7 +52,6 @@ export class VillageLandmark {
   @Column({ type: 'varchar', length: 200, nullable: true })
   hours!: string | null;
 
-  @Index()
   @Column({ type: 'varchar', length: 8, default: 'visible' })
   status!: LandmarkStatus;
 

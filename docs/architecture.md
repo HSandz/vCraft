@@ -222,7 +222,9 @@ Tệp tải lên đi qua các bước: kiểm tra kích thước; giải mã b�
 
 ### KT-12. Độc lập CSDL
 
-Tầng nghiệp vụ và giao diện không có SQL thô hay hàm riêng của một hệ quản trị. Entity dùng kiểu cột có ở cả PostgreSQL và MySQL; giá trị liệt kê lưu dạng chuỗi. Schema chỉ thay đổi qua migration, không dùng chế độ tự đồng bộ.
+Mục tiêu: nghiệp vụ nói chuyện với CSDL qua đối tượng (entity, repository, query builder) và qua một lớp cách ly nhỏ ([database/dialect](../apps/api/src/database/dialect/)) cho mọi chi tiết riêng của hệ quản trị. Entity dùng kiểu cột có ở cả PostgreSQL và MySQL (trừ `jsonb` ở vài cột, xem mục 8); giá trị liệt kê lưu dạng chuỗi. Schema chỉ thay đổi qua migration, không dùng chế độ tự đồng bộ.
+
+**Hiện trạng trung thực (19/12/2026):** mọi bảng do migration tạo đều có entity (kiểm tra tự động, mục 8), và các điểm đặc thù đã được gom vào lớp cách ly (nhận dạng lỗi trùng khóa, khóa tư vấn theo giao dịch, kênh báo thay đổi, tìm không phân biệt dấu, kiểm tra kết nối). Tuy nhiên tầng service **vẫn còn nhiều câu SQL thô** (`manager.query`/`dataSource.query` với tham số `$1`, `ON CONFLICT`, `FOR UPDATE SKIP LOCKED`, ép kiểu `::`); chúng được chuyển dần sang repository/query builder theo từng module ở các giai đoạn sau. Trước khi chuyển xong, chưa thể nói mã nghiệp vụ độc lập CSDL.
 
 ### KT-13. Cấu hình
 
@@ -304,7 +306,7 @@ Thêm một mục ngắn khi có lựa chọn mới: quyết định, ngày, ai 
   - *Đường dẫn ảnh* là `/api/media/<id>/<thumb|large>` thay vì thư mục tĩnh riêng, để ảnh riêng tư dùng cùng cơ chế phiên/quyền và để không cần thêm proxy.
   - *CSS*: giữ lựa chọn CSS tự viết và CSS Modules. Bộ giao diện nghiệp vụ cũ đã reset; frontend hiện chỉ có CSS của khung.
   - *Không khai báo khóa ngoại ở CSDL*: các cột liên kết là cột `uuid` có chỉ mục, toàn vẹn tham chiếu do service và giao dịch giữ; chỉ dùng ràng buộc duy nhất ở nơi bất biến là yêu cầu (email, mã lô, `(requestId, artisanId)`, `orders.requestId`). Đánh đổi: ít mã hơn, nhưng CSDL không tự chặn dòng mồ côi; nên thêm khóa ngoại nếu có thời gian.
-  - *Migration* nghiệp vụ sinh bằng CLI TypeORM nên là SQL PostgreSQL; mã nghiệp vụ không có SQL thô (tìm `query(` chỉ thấy migration).
+  - *Migration* nghiệp vụ sinh bằng CLI TypeORM nên là SQL PostgreSQL; mã nghiệp vụ không có SQL thô (tìm `query(` chỉ thấy migration). *[Đính chính 19/12/2026: nhận định này sai. Các service có khoảng 400 lời gọi `.query()` với SQL thô riêng của PostgreSQL; xem “Nền tảng độc lập CSDL” ở mục 8 và nhật ký ngày 19/12/2026.]*
   - *Helmet CSP* mở thêm `img-src https://tile.openstreetmap.org` cho nền bản đồ.
   - *Mẫu thiết kế thực sự dùng* (NT-TEC-02-2): Repository/Data Mapper (TypeORM); máy trạng thái dạng bảng chuyển tiếp ([request-rules.ts](../apps/api/src/modules/quotations/request-rules.ts), [batch-rules.ts](../apps/api/src/modules/traceability/batch-rules.ts)); Strategy cho chính sách ảnh (`MediaOwnerPolicy`) và nơi lưu ảnh (`ImageStore`); Observer cho phản ứng khi tạm khóa tài khoản (`AccountEvents`); tiêm phụ thuộc Nest và đồng hồ `Clock` thay được khi kiểm thử; guard/decorator cho quyền.
   - *Dữ liệu demo* chạy qua các service thật với đồng hồ giả thay vì chèn thẳng bảng, để mọi trạng thái đạt được bằng đúng nghiệp vụ.
@@ -491,11 +493,49 @@ Tem in công khai dùng `qrcode` 1.5.4 nạp trễ ở trình duyệt, mã hóa 
 - **Phản ánh (QT-PB-17)** gửi BQL, nhà vườn không thấy; **gia hạn nhận chào giá (QT-BG-20)** và **điểm chung của làng (QT-BD-10)** làm theo các trang tính năng tương ứng.
 - **Dependency mới**: `nodemailer` 10.6.1 và `@types/nodemailer` 8.0.2 ở `apps/api` (lý do ở bảng stack). Dịch vụ mới ở `compose.yaml`: `mailpit` (chỉ phát triển và E2E).
 
+### Nền tảng độc lập CSDL và đính chính nhận định “không có SQL thô” (19/12/2026, theo yêu cầu cải thiện G09)
+
+- **Đính chính**: nhận định ở nhật ký ngày 14/11/2026 (“mã nghiệp vụ không có SQL thô”) không đúng. Các service chứa khoảng 400 lời gọi `.query()` với SQL riêng của PostgreSQL, và trước đợt này chỉ 34 trong 68 bảng có entity. Nhật ký cũ được giữ nguyên kèm ghi chú đính chính.
+- **Quyết định**: (1) mọi bảng có entity mô tả đúng schema, kiểm chứng bằng ca tích hợp chạy schema builder của TypeORM trên CSDL vừa migrate và đòi không có thay đổi; (2) gom các điểm đặc thù hệ quản trị vào lớp `database/dialect` (nhận dạng lỗi trùng khóa, khóa tư vấn, kênh LISTEN/NOTIFY, tìm không dấu, kiểm tra kết nối) thay vì rải trong service; (3) không tạo migration mới và không đổi migration cũ, entity chỉ mô tả schema hiện có.
+- **Đánh đổi**: entity khai báo thêm khóa ngoại, `CHECK` và chỉ mục có tên nên dài hơn; đổi lại phát hiện được lệch giữa mã và migration. Không dùng `@ManyToOne` vì chưa có service nào cần nạp quan hệ; khi chuyển SQL thô sang query builder có thể thêm quan hệ cho các module tương ứng.
+- **Chưa làm**: chuyển SQL thô còn lại trong service sang repository/query builder (theo từng module), phần của `auth.service.ts` và `modules/payments`, chạy thử trên hệ quản trị thứ hai.
+
 <a id="doi-he-quan-tri-csdl"></a>
 
 ## 8. Đổi hệ quản trị CSDL (NT-TEC-05-3)
 
-Tầng nghiệp vụ dùng TypeORM qua repository và query builder, không có SQL thô viết cho một hệ quản trị trong luồng nghiệp vụ (NT-TEC-05-1, KT-12), nhưng **repo vẫn có một số điểm gắn với PostgreSQL**. Mục này liệt kê chúng và các bước chuyển sang hệ thứ hai (ví dụ MySQL 8). **Chưa chuyển hay chạy thử trên hệ thứ hai nào**; đây là bản rà mã, không phải kết quả nghiệm thu.
+Tầng nghiệp vụ dùng TypeORM (repository, query builder) cùng một lớp cách ly CSDL, **nhưng service vẫn còn nhiều SQL thô gắn với PostgreSQL** (nhận định cũ “không có SQL thô” đã được đính chính ở nhật ký ngày 19/12/2026). Mục này mô tả nền tảng đã có, liệt kê các điểm còn gắn với PostgreSQL và các bước chuyển sang hệ thứ hai (ví dụ MySQL 8). **Chưa chuyển hay chạy thử trên hệ thứ hai nào**; đây là bản rà mã, không phải kết quả nghiệm thu.
+
+### Nền tảng độc lập CSDL (19/12/2026)
+
+**Entity cho mọi bảng.** 68 entity ánh xạ 68 bảng do migration tạo (không tính bảng `migrations`), đặt trong thư mục của module sở hữu: thanh toán ở [payments.entities.ts](../apps/api/src/modules/payments/payments.entities.ts), bán lẻ ở [retail.entities.ts](../apps/api/src/modules/retail/retail.entities.ts), tour ở [tourism.entities.ts](../apps/api/src/modules/tourism/tourism.entities.ts), nhắn tin ở [messaging.entities.ts](../apps/api/src/modules/messaging/messaging.entities.ts), vận chuyển, tranh chấp, hộp thư đi thông báo, dòng báo giá, giá sỉ, khóa idempotency, ảnh chờ gắn và khóa xác thực hai yếu tố. Danh sách đăng ký ở [entities.ts](../apps/api/src/database/entities.ts). Entity mô tả **đúng schema thật**, kể cả khóa ngoại (`@ForeignKey` kèm tên và `onDelete` như migration), ràng buộc `CHECK` (`@Check`), chỉ mục có tên (`@Index`, có `where` cho chỉ mục từng phần) và ràng buộc duy nhất (`@Unique`); chuỗi liệt kê lấy từ `CHECK ... IN (...)` thành kiểu hợp (`PayoutStatus`...).
+
+**Cách kiểm chứng entity khớp migration.** Ca [database-adapter.test.mjs](../tests/integration/database-adapter.test.mjs) chạy toàn bộ migration trên CSDL tạm rồi gọi schema builder của TypeORM (đúng phép so sánh mà `typeorm migration:generate` dùng) và yêu cầu **không có câu lệnh nào** (không `CREATE`, `ALTER`, `DROP`); thêm một ca khẳng định mọi bảng đều có entity. Khi đổi migration hoặc entity mà hai bên lệch nhau, ca này đỏ. Các điều không mô tả được bằng entity và đã thống nhất là giới hạn của TypeORM:
+
+| Điều không biểu diễn được | Cách xử lý |
+| --- | --- |
+| Chỉ mục biểu thức GIN `search_*` dùng `vbloom_search(...)` | Chỉ có trong migration; TypeORM bỏ qua chỉ mục biểu thức khi so sánh |
+| `NULLS NOT DISTINCT` của `cart_variant_batch`, `order_variant_batch` | Entity khai báo `@Unique` cùng tên; thuộc tính `NULLS NOT DISTINCT` chỉ nằm trong migration |
+| Mặc định `retail_orders.code` | Ghi dạng TypeORM đọc ngược từ CSDL (đã bỏ ép kiểu) để so sánh khớp; giá trị thật ở migration |
+| Cột sinh `conversations.requestId/orderId/disputeId/retailOrderId` | Khai báo `generatedType: 'STORED'` + `asExpression`, `insert/update: false`. Schema builder đọc biểu thức từ bảng `typeorm_metadata` mà schema tạo bằng SQL không có, nên kiểm tra tự dựng bảng này trong CSDL tạm. **Chạy `typeorm migration:generate` trên CSDL thật sẽ báo lỗi thiếu `typeorm_metadata`** cho tới khi bảng này được tạo và điền |
+| Trigger chống sửa (`reject_financial_mutation`), kiểu `jsonb`, `num_nonnulls` trong một `CHECK` | Thuộc tính của PostgreSQL; ghi nhận ở bảng “Mã gắn với PostgreSQL” bên dưới |
+
+Kiểu cột của entity mới theo đúng DB: tiền `bigint` đọc về chuỗi (không dùng bộ chuyển số, tránh mất chính xác), `numeric` dùng bộ chuyển `numeric` của [common/columns.ts](../apps/api/src/common/columns.ts), `timestamp`/`timestamptz` theo cột thật. Entity **chưa** thay thế các câu SQL thô trong service; việc đó theo từng module ở các giai đoạn sau.
+
+**Lớp cách ly CSDL.** [database/dialect/](../apps/api/src/database/dialect/) gồm giao diện [DatabaseDialect và ChangeFeed](../apps/api/src/database/dialect/database-dialect.ts), cài đặt PostgreSQL ([postgres-dialect.ts](../apps/api/src/database/dialect/postgres-dialect.ts), [postgres-change-feed.ts](../apps/api/src/database/dialect/postgres-change-feed.ts)) và module toàn cục [dialect.module.ts](../apps/api/src/database/dialect/dialect.module.ts) cấp hai token `DATABASE_DIALECT` và `CHANGE_FEED` qua tiêm phụ thuộc của Nest. Đổi hệ quản trị = thêm cài đặt mới và đổi hai `useClass`.
+
+| Phương thức | Việc | PostgreSQL | Tương đương MySQL |
+| --- | --- | --- | --- |
+| `isUniqueViolation(error)` | Nhận biết vi phạm duy nhất | SQLSTATE `23505` | `ER_DUP_ENTRY` / errno `1062` (hàm đã nhận cả hai) |
+| `acquireTransactionLock(executor, key)` | Khóa tư vấn theo khóa logic, nhả khi hết giao dịch | `pg_advisory_xact_lock(hashtextextended(key, 0))` | `GET_LOCK(SHA2(key,256), timeout)` + nhả sau commit, hoặc khóa dòng trong bảng khóa |
+| `tryAcquireTransactionLock(executor, key)` | Như trên nhưng không chờ | `pg_try_advisory_xact_lock(...)` | `GET_LOCK(..., 0)` |
+| `accentInsensitiveLike(column, param)` | Mảnh SQL so khớp `LIKE` không dấu | `vbloom_search(col) LIKE vbloom_search(:q) ESCAPE '\'` | collation `utf8mb4_0900_ai_ci`, riêng `đ` cần xử lý |
+| `ping()` | Kiểm tra kết nối | `SELECT 1` | `SELECT 1` |
+| `ChangeFeed.publish/subscribe` | Báo thay đổi giữa các tiến trình cho SSE hộp thư/thông báo | `pg_notify` và `LISTEN` trên kết nối riêng | Không có; dùng bảng sự kiện + thăm dò hoặc Redis Pub/Sub |
+
+Đã chuyển sang lớp này: toàn bộ so sánh `'23505'` ngoài `auth.service.ts` và `modules/payments` ([complaints](../apps/api/src/modules/orders/complaints.service.ts), [reviews](../apps/api/src/modules/reviews/reviews.service.ts), [artisans](../apps/api/src/modules/artisans/artisans.service.ts), [catalog](../apps/api/src/modules/catalog/catalog.service.ts)); khóa idempotency ([idempotency.ts](../apps/api/src/modules/operations/idempotency.ts)) và khóa quét nền ([background.module.ts](../apps/api/src/modules/operations/background.module.ts), khóa logic `vbloom:background-jobs`, thay cặp số cũ nên khi triển khai cuốn chiếu hai phiên bản có thể cùng quét một nhịp, vô hại vì các lượt quét tự khóa dòng); luồng SSE ([inbox-stream.service.ts](../apps/api/src/modules/messaging/inbox-stream.service.ts), [notification-stream.service.ts](../apps/api/src/modules/notifications/notification-stream.service.ts)) cùng nơi phát sự kiện ([messaging.service.ts](../apps/api/src/modules/messaging/messaging.service.ts), [notification-outbox.service.ts](../apps/api/src/modules/notifications/notification-outbox.service.ts)); các tìm kiếm `vbloom_search` ở community, traceability, catalog, quotations, artisans; kiểm tra kết nối ở [health.controller.ts](../apps/api/src/infrastructure/health.controller.ts).
+
+**Còn lại cho các giai đoạn sau:** `auth.service.ts` (so `23505`, tìm `vbloom_search` dòng tìm tài khoản) và `modules/payments` thuộc nhóm khác đang sửa; phần lớn SQL thô trong service chưa chuyển sang repository/query builder.
 
 ### Mã và cấu hình gắn với PostgreSQL
 
@@ -507,7 +547,8 @@ Tầng nghiệp vụ dùng TypeORM qua repository và query builder, không có 
 | Ràng buộc và sửa cột bằng SQL thô | [migration nháp](../apps/api/src/database/migrations/1794786400000-incomplete-quotation-drafts.ts) | `ALTER COLUMN … DROP/SET NOT NULL` và `ADD CONSTRAINT … CHECK`; MySQL dùng `MODIFY` cho cột, và `CHECK` chỉ có từ 8.0.16 |
 | SQL thô trong mã nghiệp vụ | [request-rules.ts](../apps/api/src/modules/quotations/request-rules.ts) (`buyerTurnWhere`), [enrich.ts](../apps/api/src/database/seed/enrich.ts) (hai câu `UPDATE … LIKE` của seed) | `buyerTurnWhere` viết tên bảng và cột trong dấu nháy kép (cú pháp PostgreSQL; MySQL dùng dấu huyền, trừ khi bật `ANSI_QUOTES`) |
 | Mệnh đề sắp xếp riêng | [catalog.service.ts](../apps/api/src/modules/catalog/catalog.service.ts) dòng 244 và 389 | `NULLS LAST`; MySQL không có, cần `ORDER BY cột IS NULL, cột DESC` |
-| Mã lỗi vi phạm duy nhất | [auth.service.ts](../apps/api/src/modules/auth/auth.service.ts) dòng 92, [complaints.service.ts](../apps/api/src/modules/orders/complaints.service.ts) dòng 122 | So sánh `error.code === '23505'` (SQLSTATE của PostgreSQL); MySQL báo `ER_DUP_ENTRY` (1062) |
+| Mã lỗi vi phạm duy nhất | [postgres-dialect.ts](../apps/api/src/database/dialect/postgres-dialect.ts) (`isUniqueViolation`, đã nhận cả `23505` lẫn `ER_DUP_ENTRY`/1062); còn một chỗ so `'23505'` trực tiếp ở [auth.service.ts](../apps/api/src/modules/auth/auth.service.ts) và các service thanh toán chờ chuyển | Mọi nơi khác đã gọi `dialect.isUniqueViolation(error)` |
+| Khóa tư vấn, LISTEN/NOTIFY, tìm không dấu | [database/dialect](../apps/api/src/database/dialect/) (xem “Nền tảng độc lập CSDL”) | `pg_advisory_xact_lock`, `LISTEN`/`NOTIFY` và hàm SQL `vbloom_search` nay chỉ nằm trong cài đặt PostgreSQL của lớp cách ly và trong migration; ngoại lệ: `auth.service.ts` (tìm tài khoản) và `modules/payments` chưa chuyển |
 | Khóa dòng | Mọi nơi dùng `lock: { mode: 'pessimistic_write' }`: [request-locker.ts](../apps/api/src/modules/quotations/request-locker.ts), [quotations.service.ts](../apps/api/src/modules/quotations/quotations.service.ts), [reallocations.service.ts](../apps/api/src/modules/orders/reallocations.service.ts), [complaints.service.ts](../apps/api/src/modules/orders/complaints.service.ts), [landmarks.service.ts](../apps/api/src/modules/village-map/landmarks.service.ts), [password-reset.service.ts](../apps/api/src/modules/auth/password-reset.service.ts), [auth.service.ts](../apps/api/src/modules/auth/auth.service.ts), [artisans.service.ts](../apps/api/src/modules/artisans/artisans.service.ts), [traceability.service.ts](../apps/api/src/modules/traceability/traceability.service.ts) | TypeORM dịch thành `SELECT … FOR UPDATE`, cùng nghĩa trên MySQL/InnoDB; **không** dùng được với SQLite. Thứ tự khóa (yêu cầu gốc trước) giữ nguyên |
 | Kiểu cột | [common/columns.ts](../apps/api/src/common/columns.ts), [valuation.ts](../apps/api/src/modules/orders/valuation.ts) và các entity | `uuid` (MySQL không có kiểu riêng: `char(36)`); `timestamp` không múi giờ theo quy ước UTC (MySQL: `datetime`); `decimal` đọc về chuỗi ở PostgreSQL nên có bộ chuyển `numeric`; `bigint` ở `orders.totalValue` và `reallocation_proposals.valueDelta` đọc về chuỗi ở PostgreSQL nên dùng `vndBigInt` chuyển về số nguyên an toàn; cột `date` đọc về chuỗi nhờ driver; `simple-json` và `boolean` thì tương thích |
 | So sánh chữ | Các truy vấn `LOWER(x) LIKE :q ESCAPE '\\'` ở service danh sách (dùng `escapeLike` trong [dto.ts](../apps/api/src/common/dto.ts)) | Cú pháp chuẩn và tương thích PostgreSQL/MySQL, kết quả theo collation của CSDL (đang dùng cho tìm không phân biệt hoa thường) |
@@ -522,7 +563,7 @@ Những chỗ **đã độc lập**: toàn bộ truy cập dữ liệu thông th
 1. Thêm driver (ví dụ `mysql2`), đổi `type` và các tùy chọn múi giờ trong `options.ts`, nới kiểm tra URL ở `config.ts`; bỏ phần cấu hình `pg` hoặc đặt sau điều kiện theo loại CSDL.
 2. Viết lại migration nền cho hệ đích: sinh lại bằng `typeorm migration:generate` trên CSDL đích hoặc chuyển tay (kiểu `uuid` thành `char(36)`, bỏ `uuid_generate_v4()` vì TypeORM tự sinh UUID ở ứng dụng, bỏ `uuid-ossp`). Các migration sau chuyển phần `ALTER` và `CHECK` sang cú pháp đích.
 3. Thay hai chỉ mục từng phần: cột sinh (ví dụ `open_key = IF(status = 'open', allocationId, NULL)`) kèm chỉ mục duy nhất, hoặc chỉ dựa vào khóa yêu cầu như kiểm tra chính.
-4. Sửa các điểm SQL: viết lại `buyerTurnWhere` bằng truy vấn con của query builder (như `RequestLocker.sweep`) để không phụ thuộc cách đặt dấu nháy; thay `NULLS LAST`; gom việc nhận biết lỗi vi phạm duy nhất vào **một** hàm `isUniqueViolation(error)` thay cho hai chỗ so `23505` rồi hỗ trợ cả mã của hệ đích.
+4. Sửa các điểm SQL: viết lại `buyerTurnWhere` bằng truy vấn con của query builder (như `RequestLocker.sweep`) để không phụ thuộc cách đặt dấu nháy; thay `NULLS LAST`; việc nhận biết lỗi vi phạm duy nhất đã gom vào `isUniqueViolation(error)` và hỗ trợ cả mã của MySQL; viết cài đặt MySQL cho `DatabaseDialect` và `ChangeFeed` (bảng ở trên) và đổi hai `useClass` trong `dialect.module.ts`.
 5. Kiểm tra bộ chuyển kiểu: `decimal` và `date` đọc về đúng kiểu; thời điểm `timestamp` vẫn là UTC.
 6. Chạy bộ integration trên hệ đích bằng `TEST_DATABASE_URL` mới (các ca khóa, 409 và đồng thời là phần dễ lộ khác biệt nhất), rồi bộ E2E với `E2E_DATABASE_URL` tương ứng; đổi `compose.yaml` và CI sang image của hệ đích.
 7. Chuyển dữ liệu hiện có (xuất/nhập, đối chiếu số dòng) là việc vận hành riêng, không nằm trong mã.

@@ -1,10 +1,12 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import type { Response } from 'express';
-import pg, { type Client } from 'pg';
-import { APP_CONFIG } from '../../common/tokens.js';
 import { unprocessable } from '../../common/http.js';
-import type { AppConfig } from '../../config.js';
+import {
+  CHANGE_FEED,
+  type ChangeFeed,
+  type ChangeSubscription,
+} from '../../database/dialect/database-dialect.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { INBOX_CHANNEL, MessagingService } from './messaging.service.js';
 
@@ -13,13 +15,13 @@ export class InboxStreamService implements OnModuleDestroy {
   private readonly logger = new Logger(InboxStreamService.name);
   private readonly subscriptions = new Map<string, Set<(id?: string) => void>>();
   private readonly closeStreams = new Set<() => void>();
-  private listener?: Client;
+  private listener?: ChangeSubscription;
   private connecting?: Promise<void>;
   private reconnect?: ReturnType<typeof setTimeout>;
   private stopped = false;
 
   constructor(
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CHANGE_FEED) private readonly feed: ChangeFeed,
     private readonly messages: MessagingService,
   ) {}
 
@@ -31,35 +33,30 @@ export class InboxStreamService implements OnModuleDestroy {
 
   private async listen() {
     if (this.stopped || this.listener) return;
-    const listener = new pg.Client({
-      connectionString: this.config.databaseUrl,
-      connectionTimeoutMillis: 5000,
-    });
-    listener.on('notification', (event) => {
-      if (event.channel === INBOX_CHANNEL && event.payload) {
-        void this.dispatchThread(event.payload).catch((error) => {
-          this.logger.warn('Không thể phân phối thông báo hộp thư.', error);
-        });
-      }
-    });
-    listener.on('error', () => {
-      if (this.listener === listener) {
-        this.listener = undefined;
-        void listener.end().catch(() => undefined);
-        this.retry();
-      }
-    });
+    let listener: ChangeSubscription | undefined;
     try {
-      await listener.connect();
-      await listener.query(`LISTEN ${INBOX_CHANNEL}`);
+      listener = await this.feed.subscribe(INBOX_CHANNEL, {
+        onEvent: (threadId) => {
+          void this.dispatchThread(threadId).catch((error) => {
+            this.logger.warn('Không thể phân phối thông báo hộp thư.', error);
+          });
+        },
+        onError: () => {
+          if (this.listener === listener) {
+            this.listener = undefined;
+            void listener?.close();
+            this.retry();
+          }
+        },
+      });
       if (this.stopped) {
-        await listener.end();
+        await listener.close();
         return;
       }
       this.listener = listener;
       this.broadcast();
     } catch {
-      await listener.end().catch(() => undefined);
+      await listener?.close();
       this.retry();
     }
   }
@@ -158,6 +155,6 @@ export class InboxStreamService implements OnModuleDestroy {
     clearTimeout(this.reconnect);
     for (const close of this.closeStreams) close();
     await this.connecting;
-    await this.listener?.end();
+    await this.listener?.close();
   }
 }

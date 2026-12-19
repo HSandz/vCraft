@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -16,12 +17,17 @@ export type Role = 'member' | StaffRole;
 export type AccountStatus = 'active' | 'suspended';
 
 @Entity('accounts')
+@Index('IDX_ee66de6cdc53993296d1ceb8aa', ['email'], { unique: true })
+@Check('account_status', "(status IN ('active', 'suspended'))")
+@Check(
+  'commercial_account_role',
+  "(role IN ('member', 'admin', 'moderator', 'coordinator', 'finance_admin', 'super_admin', 'shipper'))",
+)
 export class Account {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   /** Lưu chữ thường: email không phân biệt hoa thường (QT-TK-01). */
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 254 })
   email!: string;
 

@@ -43,7 +43,7 @@ Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên
 
 [MessagingService](../../apps/api/src/modules/messaging/messaging.service.ts) kiểm tra bên tham gia trước khi đọc hay ghi, và ràng buộc quyền tải ảnh riêng tư với luồng chứa tin. Tối đa năm ảnh trên mỗi tin. Khi thu hồi, người tham gia thấy **Tin nhắn đã thu hồi** và ảnh bị ẩn. Phiên bản trước khi sửa được lưu trong `message_revisions`. Các liên kết đến tài khoản, nhà vườn và ngữ cảnh được ràng buộc bằng khóa ngoại PostgreSQL.
 
-[InboxStreamService](../../apps/api/src/modules/messaging/inbox-stream.service.ts) dùng một kết nối `LISTEN` riêng trên mỗi tiến trình API. Sự kiện chỉ mang định danh hội thoại, được phát sau commit và lọc theo quyền. Khi máy chủ kết nối lại, tín hiệu đồng bộ giúp trình duyệt lấy trạng thái hiện tại. Proxy cần chuyển dữ liệu SSE theo luồng để giữ độ trễ thấp. Địa chỉ PostgreSQL của API cần hỗ trợ kết nối theo phiên để chạy `LISTEN`.
+[InboxStreamService](../../apps/api/src/modules/messaging/inbox-stream.service.ts) nghe sự kiện qua giao diện `ChangeFeed` ([database/dialect](../../apps/api/src/database/dialect/database-dialect.ts)); cài đặt PostgreSQL mở một kết nối `LISTEN` riêng trên mỗi tiến trình API và `MessagingService` phát bằng `pg_notify` trong cùng giao dịch ghi. Sự kiện chỉ mang định danh hội thoại, được phát sau commit và lọc theo quyền. Khi máy chủ kết nối lại, tín hiệu đồng bộ giúp trình duyệt lấy trạng thái hiện tại. Proxy cần chuyển dữ liệu SSE theo luồng để giữ độ trễ thấp. Địa chỉ PostgreSQL của API cần hỗ trợ kết nối theo phiên để chạy `LISTEN`.
 
 ## Cách kiểm tra
 

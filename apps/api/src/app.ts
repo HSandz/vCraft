@@ -24,6 +24,7 @@ import { ObservabilityService } from './infrastructure/observability.service.js'
 import { OpenApiController } from './infrastructure/openapi.js';
 import { createRequestContextMiddleware } from './infrastructure/request-context.middleware.js';
 import { CommonModule } from './common/common.module.js';
+import { DatabaseDialectModule } from './database/dialect/dialect.module.js';
 import type { Clock } from './common/clock.js';
 import type { MailTransport } from './modules/auth/mailer.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -54,6 +55,7 @@ class AppModule {
       imports: [
         TypeOrmModule.forRoot({ ...databaseOptions(config.databaseUrl), retryAttempts: 1 }),
         TypeOrmModule.forFeature([ApplicationMetadata]),
+        DatabaseDialectModule,
         CommonModule.register(config, options.clock, options.mailTransport),
         AuthModule,
         MediaModule,

@@ -1,3 +1,4 @@
+import { CHANGE_FEED, type ChangeFeed } from '../../database/dialect/database-dialect.js';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -46,6 +47,7 @@ export class NotificationOutboxService {
     private readonly clock: Clock,
     private readonly mailer: Mailer,
     private readonly zalo: ZaloSmsAdapter,
+    @Inject(CHANGE_FEED) private readonly feed: ChangeFeed,
   ) {}
 
   async getPreferences(accountId: string): Promise<NotificationPrefs> {
@@ -151,7 +153,7 @@ export class NotificationOutboxService {
           ],
         );
       }
-      await manager.query('SELECT pg_notify($1, $2)', [NOTIFICATION_CHANNEL, account.id]);
+      await this.feed.publish(manager, NOTIFICATION_CHANNEL, account.id);
     }
   }
 

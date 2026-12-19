@@ -19,11 +19,12 @@ export const NEWS_CATEGORIES = [
 export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
 
 @Entity('news_posts')
+@Index('IDX_f95fffe8fe305779d91176ffce', ['slug'], { unique: true })
+// Chỉ mục hàm search_news_posts_title (gin) khai báo trong migration; TypeORM không mô tả được chỉ mục biểu thức.
 export class NewsPost {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 170 })
   slug!: string;
 

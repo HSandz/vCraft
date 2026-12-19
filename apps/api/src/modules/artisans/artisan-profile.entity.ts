@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
@@ -20,21 +22,35 @@ export interface VisitDay {
  * (chỉ sửa khi nhà vườn Hoạt động). Thông tin tham quan và vị trí thuộc phần công khai.
  */
 @Entity('artisan_profiles')
+@Index('IDX_0d9a4a85bb07687f45d782c670', ['slug'], { unique: true })
+@Index('IDX_502aeca5ed100fdd14c14781a1', ['accountId'], { unique: true })
+@Index('artisan_profiles_status', ['status'])
+// Chỉ mục hàm search_artisan_profiles_name (gin) khai báo trong migration; TypeORM không mô tả được chỉ mục biểu thức.
+@Check('artisan_profile_status', "(status IN ('pending', 'rejected', 'active', 'suspended'))")
+@ForeignKey('accounts', ['accountId'], ['id'], {
+  name: 'fk_artisan_profiles_accountId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('flower_categories', ['mainCategoryId'], ['id'], {
+  name: 'fk_artisan_profiles_mainCategoryId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('accounts', ['reviewedBy'], ['id'], {
+  name: 'fk_artisan_profiles_reviewedBy',
+  onDelete: 'RESTRICT',
+})
 export class ArtisanProfile {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'uuid' })
   accountId!: string;
 
   /** Sinh một lần, không đổi khi đổi tên (QT-HS-08). */
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 100 })
   slug!: string;
 
   /** Trạng thái duyệt/hoạt động của nhà vườn, tách khỏi trạng thái tài khoản chủ (plans/003). */
-  @Index()
   @Column({ type: 'varchar', length: 16 })
   status!: FarmStatus;
 
@@ -135,6 +151,10 @@ export class ArtisanProfile {
    */
   @Column({ type: 'boolean', default: false })
   publicReady!: boolean;
+
+  /** Nhà vườn cho phép thanh toán khi nhận hàng (COD) cho đơn bán lẻ (migration commercial-retail). */
+  @Column({ type: 'boolean', default: true })
+  codEnabled!: boolean;
 
   @CreateDateColumn({ type: 'timestamp' })
   createdAt!: Date;

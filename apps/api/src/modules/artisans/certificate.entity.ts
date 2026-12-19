@@ -1,11 +1,22 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  ForeignKey,
+  Index,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 
 @Entity('certificates')
+@Index('IDX_681602b25498eb5dafde14856c', ['artisanId'])
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_certificates_artisanId',
+  onDelete: 'CASCADE',
+})
 export class Certificate {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   artisanId!: string;
 

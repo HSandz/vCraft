@@ -1,5 +1,6 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
@@ -28,6 +29,7 @@ export class CommunityService {
     @InjectRepository(NewsPost) private readonly posts: Repository<NewsPost>,
     private readonly media: MediaService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {
     this.media.register({
       type: NEWS_OWNER,
@@ -150,7 +152,7 @@ export class CommunityService {
     if (query.status) qb.andWhere('n.status = :status', { status: query.status });
     if (query.category) qb.andWhere('n.category = :category', { category: query.category });
     if (query.q) {
-      qb.andWhere("vbloom_search(n.title) LIKE vbloom_search(:q) ESCAPE '\\'", {
+      qb.andWhere(this.dialect.accentInsensitiveLike('n.title', 'q'), {
         q: `%${escapeLike(query.q)}%`,
       });
     }

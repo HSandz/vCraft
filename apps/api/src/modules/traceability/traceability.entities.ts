@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryGeneratedColumn,
   Unique,
@@ -11,20 +13,39 @@ import {
 export type BatchStatus = 'draft' | 'published' | 'closed' | 'revoked';
 
 @Entity('batches')
+@Index('IDX_01b37f16136f540d023b136d70', ['artisanId'])
+@Index('IDX_4c9f441d3c72ff374f73dfbd84', ['code'], { unique: true })
+@Index('IDX_e196ad8d0c5147f6e6c5694838', ['productId'])
+@Check(
+  'chk_batches_capacity',
+  '((COALESCE("harvestedQty", "expectedQty") IS NULL) OR ("reservedQty" <= COALESCE("harvestedQty", "expectedQty")))',
+)
+@Check('chk_batches_delivered_nonneg', '("deliveredQty" >= 0)')
+@Check(
+  'chk_batches_delivered_reservation',
+  '(("deliveredQty" <= "reservedQty") AND ("reservedQty" <= COALESCE("harvestedQty", "expectedQty", 0)))',
+)
+@Check('chk_batches_harvested_nonneg', '(("harvestedQty" IS NULL) OR ("harvestedQty" >= 0))')
+@Check('chk_batches_reserved_nonneg', '("reservedQty" >= 0)')
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_batches_artisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('products', ['productId'], ['id'], {
+  name: 'fk_batches_productId',
+  onDelete: 'RESTRICT',
+})
 export class Batch {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   /** Mã lô đọc được bằng mắt, không đổi; cũng là phần cuối URL trong mã QR. */
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 24 })
   code!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   productId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   artisanId!: string;
 
@@ -88,12 +109,17 @@ export class Batch {
 }
 
 @Entity('milestones')
-@Unique(['batchId', 'requestKey'])
+@Unique('UQ_695a2e1b3d6f0e3df1633f561e8', ['batchId', 'requestKey'])
+@Index('IDX_1cd8fc77a78aa37f02b6c93605', ['batchId'])
+@ForeignKey('accounts', ['authorId'], ['id'], {
+  name: 'fk_milestones_authorId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('batches', ['batchId'], ['id'], { name: 'fk_milestones_batchId', onDelete: 'CASCADE' })
 export class Milestone {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   batchId!: string;
 
