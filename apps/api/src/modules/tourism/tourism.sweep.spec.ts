@@ -9,13 +9,28 @@ describe('TourismService.sweep', () => {
       visitDate: '2026-12-01',
       endTime: '10:00',
     }));
+    const candidateQuery = {
+      innerJoin: () => candidateQuery,
+      select: () => candidateQuery,
+      addSelect: () => candidateQuery,
+      where: () => candidateQuery,
+      andWhere: () => candidateQuery,
+      orderBy: () => candidateQuery,
+      addOrderBy: () => candidateQuery,
+      limit: () => candidateQuery,
+      getRawMany: async () => candidates,
+    };
     const database = {
-      // Lượt đầu: vé giữ chỗ hết hạn (không có); lượt hai: vé đã qua giờ tham quan.
-      query: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce(candidates),
+      // Vé giữ chỗ hết hạn: không có; vé đã qua giờ tham quan: `candidates`.
+      getRepository: () => ({ find: async () => [], createQueryBuilder: () => candidateQuery }),
       transaction: async (task: (manager: unknown) => Promise<void>) =>
         task({
-          query: async (sql: string, [id]: string[]) =>
-            sql.includes('tour_bookings') ? [{ id, status: 'checked_in' }] : [],
+          getRepository: () => ({
+            findOne: async ({ where }: { where: { id?: string } }) =>
+              where.id && !where.id.startsWith('slot-')
+                ? { id: where.id, status: 'checked_in' }
+                : null,
+          }),
         }),
     };
     const complete = vi.fn(async (_manager: unknown, booking: { id: string }) => {
