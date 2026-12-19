@@ -1,6 +1,7 @@
 import type { Media } from '../../lib/types';
 
 export const providers = {
+  sepay: 'Chuyển khoản SePay (xác nhận tự động)',
   vietqr: 'VietQR',
   vnpay: 'VNPay',
   momo: 'MoMo',
@@ -45,6 +46,28 @@ export const transactionStates: Record<string, string> = {
   refund_pending: 'Chờ hoàn qua ngân hàng',
 };
 export const transactionTone = (status: string) => (status === 'settled' ? 'completed' : 'pending');
+
+/** Hướng dẫn chuyển khoản SePay do API trả về khi tạo yêu cầu thanh toán `sepay`. */
+export interface SepayTransfer {
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+  amountVnd: string;
+  /** Nội dung chuyển khoản; chính là mã thanh toán để SePay nhận diện. */
+  content: string;
+  qrUrl: string;
+}
+export interface PaymentStatus {
+  id: string;
+  status: 'pending' | 'paid' | 'expired';
+  /** Có khoản tiền về nhưng sai số tiền nên đang chờ tài chính đối soát. */
+  reviewPending: boolean;
+  expiresAt: string | null;
+}
+export interface PaymentMethods {
+  sepay: boolean;
+  sandbox: boolean;
+}
 
 export interface Transaction {
   id: string;

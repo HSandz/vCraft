@@ -10,7 +10,7 @@ import QRCode from 'qrcode';
 import { In, type DataSource, type EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
-import { conflict, forbidden, notFound, unprocessable } from '../../common/http.js';
+import { conflict, forbidden, notFound, unauthorized, unprocessable } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { FINANCE_ROLES, hasRole } from '../auth/admin-roles.js';
@@ -35,6 +35,14 @@ import {
   type PaymentProvider,
 } from './gateways.js';
 import { InvoicesService } from './invoices.service.js';
+import {
+  extractSepayCode,
+  generateSepayCode,
+  parseSepayPayload,
+  sepayAuthorized,
+  sepayTransferInfo,
+  type SepayTransferInfo,
+} from './sepay.js';
 import { wholesaleMilestones } from './money.js';
 
 export type Milestone = 'deposit' | 'balance' | 'full' | 'top_up';
@@ -220,7 +228,20 @@ export class PaymentsService {
       history,
       documents,
       sandbox: this.config.paymentSandbox === true,
+      sepay: Boolean(this.config.sepay),
     };
+  }
+
+  /** Phương thức trực tuyến đang bật; giao diện dùng để chọn mặc định (SePay ưu tiên khi đã cấu hình). */
+  methods() {
+    return { sepay: Boolean(this.config.sepay), sandbox: this.config.paymentSandbox === true };
+  }
+
+  /** Mã đối soát: SePay cần tiền tố + chuỗi chữ-số liền nhau để tự nhận diện; cổng khác giữ định dạng cũ. */
+  newReference(provider: PaymentProvider, legacy: () => string) {
+    if (provider !== 'sepay') return legacy();
+    if (!this.config.sepay) throw this.unavailable();
+    return generateSepayCode(this.config.sepay.paymentPrefix);
   }
 
   async initiate(
@@ -246,7 +267,10 @@ export class PaymentsService {
       if (expiry <= now) throw conflict('Đã hết hạn thanh toán.', 'PAYMENT_EXPIRED');
       const { type, amount } = await this.due(manager, order);
       if (amount === 0n) throw conflict('Đơn hàng đã được thanh toán.');
-      const reference = `VBLOOM-${request.code}-${randomBytes(4).toString('hex').toUpperCase()}`;
+      const reference = this.newReference(
+        provider,
+        () => `VBLOOM-${request.code}-${randomBytes(4).toString('hex').toUpperCase()}`,
+      );
       const checkout = await this.prepareLocalCheckout(
         provider,
         reference,
@@ -321,7 +345,15 @@ export class PaymentsService {
     qrPayload?: string;
     checkoutUrl?: string;
     pendingRemoteCheckout?: boolean;
+    transfer?: SepayTransferInfo;
   }> {
+    if (provider === 'sepay') {
+      if (!this.config.sepay) throw this.unavailable();
+      return {
+        sandbox: this.config.paymentSandbox === true,
+        transfer: sepayTransferInfo(this.config.sepay, amount, reference),
+      };
+    }
     if (provider === 'manual_bank') {
       const bank = process.env.VIETQR_BANK_BIN;
       const account = process.env.VIETQR_BANK_ACCOUNT;
@@ -684,29 +716,93 @@ export class PaymentsService {
     );
   }
 
-  async simulate(user: AuthUser, id: string) {
-    if (!this.config.paymentSandbox) throw notFound('Mô phỏng thanh toán chưa bật.');
-    const intent = await this.transaction(this.database.manager, id);
-    if (intent.provider === 'manual_bank' || intent.provider === 'cod') throw forbidden();
+  /** Chỉ người mua của đơn, nhóm đơn bán lẻ hoặc vé tham quan gắn với giao dịch mới được thao tác. */
+  private async assertIntentBuyer(user: AuthUser, intent: Transaction) {
+    let buyerId: string | undefined;
     if (intent.retailCheckoutGroupId) {
       const [group] = await this.database.query<{ buyerId: string }[]>(
         'SELECT "buyerId" FROM retail_checkout_groups WHERE id = $1',
         [intent.retailCheckoutGroupId],
       );
-      if (group?.buyerId !== user.id) throw forbidden();
+      buyerId = group?.buyerId;
     } else if (intent.tourBookingId) {
       const [booking] = await this.database.query<{ buyerId: string }[]>(
         'SELECT "buyerId" FROM tour_bookings WHERE id = $1',
         [intent.tourBookingId],
       );
-      if (booking?.buyerId !== user.id) throw forbidden();
+      buyerId = booking?.buyerId;
     } else {
       const order = await this.database.manager.findOneByOrFail(Order, { id: intent.orderId });
       const request = await this.database.manager.findOneByOrFail(QuotationRequest, {
         id: order.requestId,
       });
-      if (request.buyerId !== user.id) throw forbidden();
+      buyerId = request.buyerId;
     }
+    if (buyerId !== user.id) throw forbidden();
+  }
+
+  /** Trạng thái một yêu cầu thanh toán để giao diện hỏi lại định kỳ (không đổi dữ liệu). */
+  async status(user: AuthUser, id: string) {
+    const intent = await this.transaction(this.database.manager, id);
+    await this.assertIntentBuyer(user, intent);
+    const settled = await this.settledIntent(this.database.manager, id);
+    const [review] = await this.database.query<{ id: string }[]>(
+      `SELECT id FROM payment_transactions WHERE "paymentRef" = $1 AND status = 'refund_pending' LIMIT 1`,
+      [intent.paymentRef],
+    );
+    const expired = !intent.expiresAt || new Date(intent.expiresAt) <= this.clock.now();
+    return {
+      id,
+      status: settled ? 'paid' : expired ? 'expired' : 'pending',
+      reviewPending: Boolean(review) && !settled,
+      expiresAt: intent.expiresAt,
+    };
+  }
+
+  /**
+   * Webhook SePay: xác thực khóa, bỏ qua mọi giao dịch không thuộc vBloom (tài khoản ngân hàng dùng chung
+   * với dự án khác) nhưng vẫn trả thành công để SePay không gửi lại, rồi dùng chung `receive()` để đối soát.
+   * Lệch số tiền được ghi nhận thành khoản chờ hoàn, không bao giờ đánh dấu đã thanh toán.
+   */
+  async sepayWebhook(authorization: string | undefined, body: unknown) {
+    const sepay = this.config.sepay;
+    if (!sepay || !sepayAuthorized(authorization, sepay.apiKey))
+      throw unauthorized('Khóa webhook không hợp lệ.', 'INVALID_PAYMENT_SIGNATURE');
+    const transfer = parseSepayPayload(body);
+    if (!transfer) throw unprocessable('Payload SePay không hợp lệ.', 'INVALID_PAYMENT_EVENT');
+    const ignored = (reason: string) => ({ success: true, ignored: reason });
+    if (transfer.transferType !== 'in') return ignored('not_incoming');
+    if (transfer.accountNumber && transfer.accountNumber !== sepay.accountNumber)
+      return ignored('other_account');
+    const paymentRef = extractSepayCode(sepay.paymentPrefix, transfer.code, transfer.content);
+    if (!paymentRef) return ignored('no_payment_code');
+    try {
+      const result = await this.receive('sepay', {
+        paymentRef,
+        externalEventId: `sepay-${transfer.id}`,
+        amountVnd: transfer.amountVnd,
+        timestamp: this.clock.now().getTime(),
+      });
+      return {
+        success: true,
+        duplicate: Boolean(result.duplicate),
+        ...('refundPending' in result && result.refundPending ? { reviewPending: true } : {}),
+      };
+    } catch (error) {
+      const status = error instanceof HttpException ? error.getStatus() : 0;
+      // Mã không có yêu cầu nào đang chờ (của dự án khác hoặc đã quá cũ).
+      if (status === 404) return ignored('unknown_payment_code');
+      // Mã sự kiện đã gắn với giao dịch khác: không tự sửa, để tài chính xem nhật ký webhook của SePay.
+      if (status === 409) return { success: false, code: 'PAYMENT_EVENT_MISMATCH' };
+      throw error;
+    }
+  }
+
+  async simulate(user: AuthUser, id: string) {
+    if (!this.config.paymentSandbox) throw notFound('Mô phỏng thanh toán chưa bật.');
+    const intent = await this.transaction(this.database.manager, id);
+    if (intent.provider === 'manual_bank' || intent.provider === 'cod') throw forbidden();
+    await this.assertIntentBuyer(user, intent);
     const event = {
       paymentRef: intent.paymentRef,
       externalEventId: `sandbox-${id}`,

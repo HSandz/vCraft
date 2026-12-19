@@ -47,6 +47,7 @@ export async function boot({
   mail = true,
   depositPercent = '30',
   databaseUrl = process.env.TEST_DATABASE_URL,
+  env = {},
 } = {}) {
   if (!databaseUrl || !new URL(databaseUrl).pathname.slice(1).endsWith('_test')) {
     throw new Error('TEST_DATABASE_URL phải dùng CSDL riêng có tên kết thúc bằng _test.');
@@ -77,6 +78,7 @@ export async function boot({
       PORT: '3000',
       UPLOADS_DIR: uploads,
       PUBLIC_BASE_URL: 'https://vbloom.example',
+      ...env,
       ...(mail
         ? { SMTP_HOST: 'smtp.test.invalid', SMTP_FROM: 'vBloom <no-reply@vbloom.example>' }
         : {}),

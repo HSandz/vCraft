@@ -1,5 +1,6 @@
 import { apiFetch } from '../../lib/api';
 import type { Media } from '../../lib/types';
+import type { SepayTransfer } from '../payments/api';
 
 export type TourType = 'photo_pass' | 'self_cut' | 'workshop' | 'group_tour';
 
@@ -145,10 +146,11 @@ export interface TourBookingDetail extends TourBookingSummary {
   canCancel: boolean;
   payment: {
     id: string;
-    provider: 'vietqr' | 'vnpay' | 'momo';
+    provider: 'sepay' | 'vietqr' | 'vnpay' | 'momo';
     amountVnd: string;
     paymentRef: string;
     expiresAt: string;
+    transfer?: SepayTransfer;
     qrImage?: string;
     checkoutUrl?: string;
     sandbox?: boolean;

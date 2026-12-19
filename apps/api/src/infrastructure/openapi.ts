@@ -313,6 +313,37 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      '/payments/ipn/sepay': {
+        post: {
+          tags: ['Wholesale'],
+          summary:
+            'Webhook SePay (header Authorization: Apikey <khóa>): ghi nhận tiền vào qua chuyển khoản',
+          description:
+            'Trả HTTP 200 {success:true} cho cả giao dịch bị bỏ qua (tiền ra, mã lạ) để SePay không gửi lại; sai khóa trả 401.',
+          responses: {
+            200: { description: 'Đã nhận (kể cả khi bỏ qua giao dịch không thuộc vBloom)' },
+            401: { description: 'Khóa API không hợp lệ' },
+            422: { description: 'Payload không hợp lệ' },
+          },
+        },
+      },
+      '/payments/methods': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Phương thức thanh toán trực tuyến đang bật (SePay chỉ có khi đã cấu hình)',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: 'Cờ sepay và sandbox' } },
+        },
+      },
+      '/payments/{id}/status': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Trạng thái yêu cầu thanh toán của người mua: pending, paid hoặc expired',
+          security: [{ cookieAuth: [] }],
+          parameters: [idParam('id', 'Mã yêu cầu thanh toán')],
+          responses: { 200: { description: 'Trạng thái hiện tại' } },
+        },
+      },
       '/cart/checkout': {
         post: {
           tags: ['Retail'],

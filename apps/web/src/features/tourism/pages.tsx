@@ -18,6 +18,7 @@ import { date, dateTime } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { post, vnd } from '../payments/commercial';
+import { SepayTransferPanel, usePaymentMethods } from '../payments/sepay-transfer';
 import { ReviewForm } from '../reviews/components';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
@@ -34,10 +35,12 @@ import { PageStatusHeader } from '../workspace/page-status';
 import { ActionMenu } from '../workspace/action-menu';
 
 const PAYMENT_LABELS = {
+  sepay: 'Chuyển khoản QR (SePay, tự xác nhận)',
   vietqr: 'VietQR chuyển khoản nhanh',
   vnpay: 'VNPay',
   momo: 'MoMo',
 } as const;
+type PaymentKey = keyof typeof PAYMENT_LABELS;
 
 const TOUR_STEPS: Record<
   TourExperienceDetail['type'],
@@ -146,7 +149,15 @@ export function TourExperiencePage() {
   }
   const [guests, setGuests] = useState(2);
   const [allDates, setAllDates] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'vietqr' | 'vnpay' | 'momo'>('vietqr');
+  const sepayOn = usePaymentMethods().data?.sepay === true;
+  const [pickedMethod, setPaymentMethod] = useState<PaymentKey>();
+  // SePay là mặc định khi đã cấu hình.
+  const paymentMethod: PaymentKey =
+    pickedMethod && (pickedMethod !== 'sepay' || sepayOn)
+      ? pickedMethod
+      : sepayOn
+        ? 'sepay'
+        : 'vietqr';
 
   const slots = query.data?.slots ?? [];
   const activeSlot = selectedSlotId
@@ -355,13 +366,15 @@ export function TourExperiencePage() {
                 name="paymentMethod"
                 label="Phương thức thanh toán"
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value as 'vietqr' | 'vnpay' | 'momo')}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentKey)}
               >
-                {Object.entries(PAYMENT_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
+                {Object.entries(PAYMENT_LABELS)
+                  .filter(([k]) => k !== 'sepay' || sepayOn)
+                  .map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
               </Control>
               <div className={styles.summary}>
                 <span>Tạm tính: {vnd(preview.gross.toString())}</span>
@@ -678,10 +691,18 @@ function BookingDetail({ code }: { code: string }) {
           {booking.payment && booking.status === 'pending_payment' && (
             <section className={styles.panel} id="thanh-toan-ve">
               <h3>Thanh toán giữ chỗ (hết hạn {dateTime(booking.payment.expiresAt)})</h3>
-              <p>
-                Mã giao dịch: <strong>{booking.payment.paymentRef}</strong> ·{' '}
-                {vnd(booking.payment.amountVnd)}
-              </p>
+              {booking.payment.transfer ? (
+                <SepayTransferPanel
+                  paymentId={booking.payment.id}
+                  transfer={booking.payment.transfer}
+                  expiresAt={booking.payment.expiresAt}
+                />
+              ) : (
+                <p>
+                  Mã giao dịch: <strong>{booking.payment.paymentRef}</strong> ·{' '}
+                  {vnd(booking.payment.amountVnd)}
+                </p>
+              )}
               {booking.payment.qrImage && (
                 <img
                   src={booking.payment.qrImage}
