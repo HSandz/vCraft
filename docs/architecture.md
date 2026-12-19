@@ -561,6 +561,8 @@ Kiểu cột của entity mới theo đúng DB: tiền `bigint` đọc về chu�
 
 **Đã chuyển sang repository/query builder:** mô-đun `retail` (giỏ, đơn, quyết toán, khiếu nại bán lẻ, tổng quan khách mua) và [retail-offer.ts](../apps/api/src/modules/catalog/retail-offer.ts) không còn `.query()`; chi tiết ở [bán lẻ](features/retail.md#truy-cập-dữ-liệu).
 
+**Đã chuyển sang repository/query builder (19/12/2026):** [messaging](../apps/api/src/modules/messaging/messaging.service.ts), [notifications](../apps/api/src/modules/notifications/notification-outbox.service.ts) và [analytics](../apps/api/src/modules/analytics/analytics.service.ts) không còn lời gọi `.query()`; các cấu trúc riêng PostgreSQL ở đó (`FILTER`, `DISTINCT ON`, `AT TIME ZONE`, so sánh bộ giá trị, `EXTRACT(EPOCH ...)`, `ON CONFLICT ... WHERE`) được viết lại bằng `CASE`/truy vấn con/tính ở ứng dụng, không cần thêm phương thức vào lớp cách ly.
+
 ### Mã và cấu hình gắn với PostgreSQL
 
 | Nhóm | Nơi trong mã | Điều gắn với PostgreSQL |

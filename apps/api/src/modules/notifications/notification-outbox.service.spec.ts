@@ -32,30 +32,46 @@ describe('NotificationOutboxService.processDue', () => {
         attempts: 4,
       },
     ];
-    const updates: { sql: string; params: unknown[] }[] = [];
+    const updates: { criteria: unknown; patch: Record<string, unknown> }[] = [];
     let inTransaction = false;
+
+    // Giả lập query builder nhận lô: trả về dòng đến hạn và kiểm tra khóa SKIP LOCKED.
+    const claimQuery = {
+      select: () => claimQuery,
+      where: () => claimQuery,
+      orderBy: () => claimQuery,
+      addOrderBy: () => claimQuery,
+      limit: () => claimQuery,
+      setLock: (mode: string) => {
+        expect(mode).toBe('pessimistic_write');
+        return claimQuery;
+      },
+      setOnLocked: (mode: string) => {
+        expect(mode).toBe('skip_locked');
+        return claimQuery;
+      },
+      async getMany() {
+        events.push('tx:claim');
+        return rows;
+      },
+    };
 
     const database = {
       async transaction<T>(
         fn: (manager: {
-          query: (sql: string, params?: unknown[]) => Promise<unknown>;
+          createQueryBuilder: () => typeof claimQuery;
+          update: (entity: unknown, criteria: unknown, patch: Record<string, unknown>) => unknown;
         }) => Promise<T>,
       ) {
         inTransaction = true;
         events.push('tx:start');
         try {
           return await fn({
-            async query(sql: string, params: unknown[] = []) {
-              if (sql.includes('FOR UPDATE SKIP LOCKED')) {
-                events.push('tx:claim');
-                return rows;
-              }
-              if (sql.includes('SET "nextAttemptAt"')) {
-                events.push('tx:lease');
-                expect(params[1]).toEqual(new Date(now.getTime() + 120_000));
-                return [];
-              }
-              throw new Error(`Unexpected tx SQL: ${sql}`);
+            createQueryBuilder: () => claimQuery,
+            async update(_entity, _criteria, patch) {
+              events.push('tx:lease');
+              expect(patch.nextAttemptAt).toEqual(new Date(now.getTime() + 120_000));
+              return {};
             },
           });
         } finally {
@@ -63,12 +79,14 @@ describe('NotificationOutboxService.processDue', () => {
           events.push('tx:commit');
         }
       },
-      async query(sql: string, params: unknown[] = []) {
-        expect(inTransaction).toBe(false);
-        updates.push({ sql, params });
-        events.push(`autocommit:${String(params[0])}`);
-        return [];
-      },
+      getRepository: () => ({
+        async update(criteria: { id: string }, patch: Record<string, unknown>) {
+          expect(inTransaction).toBe(false);
+          updates.push({ criteria, patch });
+          events.push(`autocommit:${criteria.id}`);
+          return {};
+        },
+      }),
     };
 
     const mailer = {
@@ -111,12 +129,13 @@ describe('NotificationOutboxService.processDue', () => {
       `autocommit:${rows[1]!.id}`,
     ]);
     expect(updates).toHaveLength(2);
-    expect(updates[0]!.sql).toContain(`SET status = 'sent'`);
-    expect(updates[0]!.params).toEqual([rows[0]!.id, now, null]);
-    expect(updates[1]!.sql).toContain('SET attempts = $2, status = $3');
-    expect(updates[1]!.params[0]).toBe(rows[1]!.id);
-    expect(updates[1]!.params[1]).toBe(5);
-    expect(updates[1]!.params[2]).toBe('failed');
-    expect(updates[1]!.params[4]).toBe('Zalo gateway unavailable');
+    expect(updates[0]!.criteria).toEqual({ id: rows[0]!.id, status: 'pending' });
+    expect(updates[0]!.patch).toEqual({ status: 'sent', sentAt: now, lastError: null });
+    expect(updates[1]!.criteria).toEqual({ id: rows[1]!.id, status: 'pending' });
+    expect(updates[1]!.patch).toMatchObject({
+      attempts: 5,
+      status: 'failed',
+      lastError: 'Zalo gateway unavailable',
+    });
   });
 });
