@@ -1,3 +1,4 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -52,6 +53,7 @@ export class TraceabilityService {
     private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {
     this.media.register({
       type: MILESTONE_OWNER,
@@ -655,7 +657,7 @@ export class TraceabilityService {
     if (query.status) qb.andWhere('b.status = :status', { status: query.status });
     if (query.q)
       qb.andWhere(
-        "(vbloom_search(b.code) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(b.name) LIKE vbloom_search(:q) ESCAPE '\\')",
+        `(${this.dialect.accentInsensitiveLike('b.code', 'q')} OR ${this.dialect.accentInsensitiveLike('b.name', 'q')})`,
         {
           q: `%${escapeLike(query.q)}%`,
         },

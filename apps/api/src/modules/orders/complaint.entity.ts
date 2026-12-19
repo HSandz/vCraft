@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
@@ -15,19 +16,39 @@ export type ComplaintStatus = 'open' | 'closed';
  * đang mở (khai báo trong migration) là chốt chặn cuối; kiểm tra chính nằm trong khóa của yêu cầu gốc.
  */
 @Entity('order_complaints')
+@Index('IDX_order_complaints_allocationId', ['allocationId'])
+@Index('IDX_order_complaints_buyerId', ['buyerId'])
+@Index('IDX_order_complaints_orderId', ['orderId'])
+@Index('UQ_order_complaints_open_allocation', ['allocationId'], {
+  unique: true,
+  where: "(status = 'open')",
+})
+@ForeignKey('allocations', ['allocationId'], ['id'], {
+  name: 'fk_order_complaints_allocationId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('accounts', ['buyerId'], ['id'], {
+  name: 'fk_order_complaints_buyerId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('accounts', ['closedById'], ['id'], {
+  name: 'fk_order_complaints_closedById',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('orders', ['orderId'], ['id'], {
+  name: 'fk_order_complaints_orderId',
+  onDelete: 'RESTRICT',
+})
 export class OrderComplaint {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   orderId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   allocationId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   buyerId!: string;
 

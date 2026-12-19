@@ -1,5 +1,6 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import type { RetailOrderRow } from '../retail/retail-settlement.service.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
@@ -50,6 +51,7 @@ export class ReviewsService {
     private readonly notifications: NotificationsService,
     private readonly history: HistoryService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {
     this.media.register({
       type: REVIEW_OWNER,
@@ -219,7 +221,7 @@ export class ReviewsService {
           }),
         );
       } catch (error) {
-        if ((error as { code?: string }).code === '23505') {
+        if (this.dialect.isUniqueViolation(error)) {
           throw conflict('Bạn đã đánh giá phần hàng này rồi.', 'REVIEW_ALREADY_EXISTS');
         }
         throw error;

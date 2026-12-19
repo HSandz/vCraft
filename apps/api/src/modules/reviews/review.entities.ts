@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryColumn,
   PrimaryGeneratedColumn,
@@ -13,6 +15,13 @@ import { vndBigInt } from '../orders/valuation.js';
 export type ReviewStatus = 'published' | 'hidden';
 
 @Entity('farm_metrics')
+@Check('farm_metrics_completedOrdersCount_check', '("completedOrdersCount" >= 0)')
+@Check('farm_metrics_reviewCount_check', '("reviewCount" >= 0)')
+@Check('farm_metrics_totalUnitsSold_check', '("totalUnitsSold" >= 0)')
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'farm_metrics_artisanId_fkey',
+  onDelete: 'CASCADE',
+})
 export class FarmMetrics {
   @PrimaryColumn({ type: 'uuid' })
   artisanId!: string;
@@ -40,7 +49,54 @@ export class FarmMetrics {
 }
 
 @Entity('reviews')
-@Index(['artisanId', 'status', 'createdAt'])
+@Index('idx_reviews_artisan_status', ['artisanId', 'status', 'createdAt'])
+@Index('idx_reviews_buyer', ['buyerId'])
+@Index('review_retail_purchase_unique', ['retailOrderId'], {
+  unique: true,
+  where: '("retailOrderId" IS NOT NULL)',
+})
+@Index('review_tour_booking_unique', ['tourBookingId'], {
+  unique: true,
+  where: '("tourBookingId" IS NOT NULL)',
+})
+@Index('uq_reviews_allocation', ['allocationId'], {
+  unique: true,
+  where: '("allocationId" IS NOT NULL)',
+})
+@Check(
+  'review_order_context',
+  '(num_nonnulls("allocationId", "retailOrderId", "tourBookingId") <= 1)',
+)
+@Check('reviews_freshnessRating_check', '(("freshnessRating" >= 1) AND ("freshnessRating" <= 5))')
+@Check('reviews_overallRating_check', '(("overallRating" >= 1) AND ("overallRating" <= 5))')
+@Check('reviews_packagingRating_check', '(("packagingRating" >= 1) AND ("packagingRating" <= 5))')
+@Check('reviews_status_check', "(status IN ('published', 'hidden'))")
+@Check(
+  'reviews_timelinessRating_check',
+  '(("timelinessRating" >= 1) AND ("timelinessRating" <= 5))',
+)
+@ForeignKey('allocations', ['allocationId'], ['id'], {
+  name: 'reviews_allocationId_fkey',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'reviews_artisanId_fkey',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('accounts', ['buyerId'], ['id'], { name: 'reviews_buyerId_fkey', onDelete: 'RESTRICT' })
+@ForeignKey('accounts', ['moderatedById'], ['id'], {
+  name: 'reviews_moderatedById_fkey',
+  onDelete: 'SET NULL',
+})
+@ForeignKey('orders', ['orderId'], ['id'], { name: 'reviews_orderId_fkey', onDelete: 'RESTRICT' })
+@ForeignKey('retail_orders', ['retailOrderId'], ['id'], {
+  name: 'reviews_retailOrderId_fkey',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('tour_bookings', ['tourBookingId'], ['id'], {
+  name: 'reviews_tourBookingId_fkey',
+  onDelete: 'RESTRICT',
+})
 export class Review {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -48,7 +104,6 @@ export class Review {
   @Column({ type: 'uuid' })
   artisanId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   buyerId!: string;
 

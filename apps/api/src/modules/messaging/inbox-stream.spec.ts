@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
 import type { Response } from 'express';
-import type { AppConfig } from '../../config.js';
+import type { ChangeFeed } from '../../database/dialect/database-dialect.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { InboxStreamService } from './inbox-stream.service.js';
 import type { MessagingService } from './messaging.service.js';
@@ -63,11 +63,11 @@ describe('InboxStreamService participant-scoped dispatch', () => {
     } as unknown as MessagingService;
 
     const service = new InboxStreamService(
-      { databaseUrl: 'postgres://127.0.0.1:5432/vcraft' } as AppConfig,
+      { subscribe: async () => ({ close: async () => undefined }) } as unknown as ChangeFeed,
       messages,
     );
     // Giả lập listener đã sẵn sàng để open() không tự connect tới Postgres thật trong unit test.
-    (service as unknown as { listener: unknown }).listener = { end: async () => undefined };
+    (service as unknown as { listener: unknown }).listener = { close: async () => undefined };
 
     const resA = new FakeResponse();
     const resB = new FakeResponse();

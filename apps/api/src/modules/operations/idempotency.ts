@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
-import { HttpException, Injectable, SetMetadata } from '@nestjs/common';
+import { HttpException, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { InjectDataSource } from '@nestjs/typeorm';
@@ -8,6 +8,7 @@ import { defer, lastValueFrom } from 'rxjs';
 import type { DataSource, EntityManager, ObjectLiteral, Repository } from 'typeorm';
 import type { Response } from 'express';
 import { Clock } from '../../common/clock.js';
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { conflict, invalid } from '../../common/http.js';
 import type { AuthedRequest } from '../auth/auth.decorators.js';
 import { HOUR, RATE_LIMIT, RateLimiter, type RateLimitRule } from '../auth/rate-limit.js';
@@ -59,6 +60,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
     private readonly reflector: Reflector,
     private readonly clock: Clock,
     private readonly rateLimiter: RateLimiter,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler) {
@@ -86,9 +88,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
     return defer(async () => {
       const result = await this.database.transaction(async (manager) => {
         // Cùng khóa đợi commit trên mọi tiến trình API; rollback tự giải phóng khóa.
-        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-          JSON.stringify([accountId, route, key]),
-        ]);
+        await this.dialect.acquireTransactionLock(manager, JSON.stringify([accountId, route, key]));
         const now = this.clock.now();
         const [saved] = await manager.query(
           `SELECT "requestHash", "statusCode", "responseBody" FROM idempotency_keys

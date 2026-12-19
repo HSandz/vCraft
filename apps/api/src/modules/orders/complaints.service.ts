@@ -1,5 +1,6 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { transactionRepository } from '../operations/idempotency.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, Repository } from 'typeorm';
@@ -60,6 +61,7 @@ export class ComplaintsService {
     private readonly notifications: NotificationsService,
     private readonly history: HistoryService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
 
   /**
@@ -122,7 +124,7 @@ export class ComplaintsService {
       });
     } catch (error) {
       // Chỉ mục duy nhất từng phần là chốt chặn cuối nếu hai giao dịch vượt qua kiểm tra cùng lúc.
-      if ((error as { code?: string }).code === '23505') {
+      if (this.dialect.isUniqueViolation(error)) {
         throw conflict('Phần này đã có một phản ánh đang chờ BQL xử lý.', 'COMPLAINT_OPEN');
       }
       throw error;

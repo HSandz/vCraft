@@ -10,7 +10,6 @@ function jobs(processDue: () => Promise<unknown>) {
     startTransaction: async () => {},
     rollbackTransaction: async () => {},
     release: async () => {},
-    query: async () => [{ acquired: true }],
   };
   const database = { createQueryRunner: () => runner, transaction: async () => {} };
   const idle = { sweep: async () => {}, collectGarbage: async () => {} };
@@ -18,6 +17,7 @@ function jobs(processDue: () => Promise<unknown>) {
     ...([
       database,
       { now: () => new Date('2026-12-04T00:00:00Z') },
+      { tryAcquireTransactionLock: async () => true },
       { sweep: swept },
       idle,
       idle,

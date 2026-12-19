@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryColumn,
   PrimaryGeneratedColumn,
@@ -12,15 +13,19 @@ import {
  * để đặt lại mật khẩu của ai. Mỗi tài khoản có tối đa một mã đang dùng (yêu cầu mới thay mã cũ).
  */
 @Entity('password_reset_tokens')
+@Index('IDX_password_reset_tokens_account', ['accountId'])
+@Index('UQ_password_reset_tokens_hash', ['tokenHash'], { unique: true })
+@ForeignKey('accounts', ['accountId'], ['id'], {
+  name: 'fk_password_reset_tokens_accountId',
+  onDelete: 'CASCADE',
+})
 export class PasswordResetToken {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   accountId!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 64 })
   tokenHash!: string;
 

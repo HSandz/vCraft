@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryColumn,
   PrimaryGeneratedColumn,
@@ -13,11 +15,19 @@ export type PlanStatus =
   'draft' | 'awaiting_buyer' | 'accepted' | 'rejected' | 'superseded' | 'expired';
 
 @Entity('supply_plans')
+@Index('IDX_4199b42734fd91cd9aec6c0877', ['requestId'])
+@ForeignKey('accounts', ['createdById'], ['id'], {
+  name: 'fk_supply_plans_createdById',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('quotation_requests', ['requestId'], ['id'], {
+  name: 'fk_supply_plans_requestId',
+  onDelete: 'RESTRICT',
+})
 export class SupplyPlan {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   requestId!: string;
 
@@ -51,11 +61,33 @@ export class SupplyPlan {
 
 /** Một dòng phương án gắn với một chào giá; đơn giá và ngày giao là bản chụp lúc lập. */
 @Entity('supply_plan_lines')
+@Index('IDX_3f85d1f69897b156da44ca56d4', ['planId'])
+@Index('plan_quote_line_unique', ['planId', 'bidId', 'rfqLineItemId'], {
+  unique: true,
+  where: '("rfqLineItemId" IS NOT NULL)',
+})
+@Check(
+  'plan_line_quote_context',
+  '(num_nonnulls("rfqLineItemId", "bidVersion") = ANY (ARRAY[0, 2]))',
+)
+@Check('supply_plan_lines_bidVersion_check', '("bidVersion" > 0)')
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_supply_plan_lines_artisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('bids', ['bidId'], ['id'], { name: 'fk_supply_plan_lines_bidId', onDelete: 'RESTRICT' })
+@ForeignKey('supply_plans', ['planId'], ['id'], {
+  name: 'fk_supply_plan_lines_planId',
+  onDelete: 'CASCADE',
+})
+@ForeignKey('rfq_line_items', ['rfqLineItemId'], ['id'], {
+  name: 'supply_plan_lines_rfqLineItemId_fkey',
+  onDelete: 'RESTRICT',
+})
 export class PlanLine {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   planId!: string;
 
@@ -83,11 +115,23 @@ export class PlanLine {
 
 /** Mỗi yêu cầu có tối đa một đơn hàng (ràng buộc duy nhất, KT-07). */
 @Entity('orders')
+@Index('IDX_e78b6e823dc14c7f53806b1e6c', ['requestId'], { unique: true })
+@Index('orders_deposit_due', ['depositDueAt'], { where: "(status = 'awaiting_deposit')" })
+@Check('orders_commissionBps_check', '(("commissionBps" >= 0) AND ("commissionBps" <= 10000))')
+@Check('orders_depositBps_check', '("depositBps" = ANY (ARRAY[3000, 10000]))')
+@Check(
+  'orders_status_check',
+  "(status IN ('awaiting_deposit', 'in_production', 'delivered', 'disputed', 'completed', 'cancelled'))",
+)
+@ForeignKey('supply_plans', ['planId'], ['id'], { name: 'fk_orders_planId', onDelete: 'RESTRICT' })
+@ForeignKey('quotation_requests', ['requestId'], ['id'], {
+  name: 'fk_orders_requestId',
+  onDelete: 'RESTRICT',
+})
 export class Order {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'uuid' })
   requestId!: string;
 
@@ -135,15 +179,27 @@ export type AllocationStatus =
   | 'cancelled';
 
 @Entity('allocations')
+@Index('IDX_51f7af2f9c9ccdddf83946a096', ['orderId'])
+@Index('IDX_dfb2fa603c8045379261bf95f3', ['artisanId'])
+@Index('allocations_inspection_due', ['inspectionEndsAt'], { where: "(status = 'delivered')" })
+@Check(
+  'allocation_phase2_status',
+  "(status IN ('pending', 'in_production', 'packed', 'in_transit', 'delivered', 'confirmed', 'disputed', 'reallocated', 'cancelled'))",
+)
+@Check('allocations_valuationVnd_check', '("valuationVnd" > 0)')
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_allocations_artisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('bids', ['bidId'], ['id'], { name: 'fk_allocations_bidId', onDelete: 'RESTRICT' })
+@ForeignKey('orders', ['orderId'], ['id'], { name: 'fk_allocations_orderId', onDelete: 'RESTRICT' })
 export class Allocation {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   orderId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   artisanId!: string;
 
@@ -216,11 +272,15 @@ export class Allocation {
 }
 
 @Entity('allocation_notes')
+@Index('IDX_82e4c8bc1b3f67fbe898e8ad55', ['allocationId'])
+@ForeignKey('allocations', ['allocationId'], ['id'], {
+  name: 'fk_allocation_notes_allocationId',
+  onDelete: 'CASCADE',
+})
 export class AllocationNote {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   allocationId!: string;
 
@@ -233,6 +293,15 @@ export class AllocationNote {
 
 /** Lô hoa dùng để giao một phần phân bổ (QT-PB-16) kèm số lượng giữ chỗ. */
 @Entity('allocation_batches')
+@Check('chk_allocation_batches_qty', '("allocatedQty" >= 0)')
+@ForeignKey('allocations', ['allocationId'], ['id'], {
+  name: 'fk_allocation_batches_allocationId',
+  onDelete: 'CASCADE',
+})
+@ForeignKey('batches', ['batchId'], ['id'], {
+  name: 'fk_allocation_batches_batchId',
+  onDelete: 'RESTRICT',
+})
 export class AllocationBatch {
   @PrimaryColumn({ type: 'uuid' })
   allocationId!: string;

@@ -3,7 +3,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 
 export type MediaVisibility = 'public' | 'private';
 
 @Entity('media_files')
-@Index(['ownerType', 'ownerId'])
+@Index('IDX_04552ef548f3e6f3f77f2f4d14', ['ownerType', 'ownerId'])
 export class MediaFile {
   /** Cũng là tên tệp trên đĩa: do hệ thống sinh, không dùng tên gốc (QT-ANH-08). */
   @PrimaryGeneratedColumn('uuid')

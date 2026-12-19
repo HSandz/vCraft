@@ -2,12 +2,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { Response } from 'express';
-import pg, { type Client } from 'pg';
 import type { DataSource } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { unprocessable } from '../../common/http.js';
-import { APP_CONFIG } from '../../common/tokens.js';
-import type { AppConfig } from '../../config.js';
+import {
+  CHANGE_FEED,
+  type ChangeFeed,
+  type ChangeSubscription,
+} from '../../database/dialect/database-dialect.js';
 import { SESSION_IDLE_MS, type AuthUser } from '../auth/auth.types.js';
 import { NOTIFICATION_CHANNEL } from './notification-outbox.service.js';
 
@@ -16,13 +18,13 @@ export class NotificationStreamService implements OnModuleDestroy {
   private readonly logger = new Logger(NotificationStreamService.name);
   private readonly subscriptions = new Map<string, Set<() => void>>();
   private readonly closeStreams = new Set<() => void>();
-  private listener?: Client;
+  private listener?: ChangeSubscription;
   private connecting?: Promise<void>;
   private reconnect?: ReturnType<typeof setTimeout>;
   private stopped = false;
 
   constructor(
-    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(CHANGE_FEED) private readonly feed: ChangeFeed,
     @InjectDataSource() private readonly database: DataSource,
     private readonly clock: Clock,
   ) {}
@@ -35,33 +37,28 @@ export class NotificationStreamService implements OnModuleDestroy {
 
   private async listen() {
     if (this.stopped || this.listener) return;
-    const listener = new pg.Client({
-      connectionString: this.config.databaseUrl,
-      connectionTimeoutMillis: 5000,
-    });
-    listener.on('notification', (event) => {
-      if (event.channel === NOTIFICATION_CHANNEL && event.payload) {
-        this.dispatchAccount(event.payload);
-      }
-    });
-    listener.on('error', () => {
-      if (this.listener === listener) {
-        this.listener = undefined;
-        void listener.end().catch(() => undefined);
-        this.retry();
-      }
-    });
+    let listener: ChangeSubscription | undefined;
     try {
-      await listener.connect();
-      await listener.query(`LISTEN ${NOTIFICATION_CHANNEL}`);
+      listener = await this.feed.subscribe(NOTIFICATION_CHANNEL, {
+        onEvent: (accountId) => {
+          this.dispatchAccount(accountId);
+        },
+        onError: () => {
+          if (this.listener === listener) {
+            this.listener = undefined;
+            void listener?.close();
+            this.retry();
+          }
+        },
+      });
       if (this.stopped) {
-        await listener.end();
+        await listener.close();
         return;
       }
       this.listener = listener;
       for (const streams of this.subscriptions.values()) for (const refresh of streams) refresh();
     } catch {
-      await listener.end().catch(() => undefined);
+      await listener?.close();
       this.retry();
     }
   }
@@ -161,6 +158,6 @@ export class NotificationStreamService implements OnModuleDestroy {
     clearTimeout(this.reconnect);
     for (const close of this.closeStreams) close();
     await this.connecting;
-    await this.listener?.end();
+    await this.listener?.close();
   }
 }

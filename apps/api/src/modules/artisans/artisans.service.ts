@@ -1,7 +1,8 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { getRetailOffers } from '../catalog/retail-offer.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
 import { MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
@@ -70,6 +71,7 @@ export class ArtisansService {
     private readonly notifications: NotificationsService,
     private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {
     this.registerMediaPolicies();
   }
@@ -279,7 +281,7 @@ export class ArtisansService {
         return profile;
       })
       .catch((error: unknown) => {
-        if ((error as { code?: string }).code === '23505') {
+        if (this.dialect.isUniqueViolation(error)) {
           throw conflict('Tài khoản này đã thuộc một nhà vườn.', 'FARM_EXISTS');
         }
         throw error;
@@ -805,7 +807,7 @@ export class ArtisansService {
   async options(q?: string): Promise<{ slug: string; name: string }[]> {
     const qb = this.publicQuery().select(['p.slug AS slug', 'p.name AS name']);
     if (q) {
-      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+      qb.andWhere(this.dialect.accentInsensitiveLike('p.name', 'q'), {
         q: `%${escapeLike(q)}%`,
       });
     }
@@ -815,7 +817,7 @@ export class ArtisansService {
   async listPublic(query: { q?: string; category?: string; page: number; pageSize: number }) {
     const qb = this.publicQuery();
     if (query.q) {
-      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+      qb.andWhere(this.dialect.accentInsensitiveLike('p.name', 'q'), {
         q: `%${escapeLike(query.q)}%`,
       });
     }
@@ -1021,7 +1023,7 @@ export class ArtisansService {
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.q) {
       qb.andWhere(
-        "(vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(p.ownerName) LIKE vbloom_search(:q) ESCAPE '\\')",
+        `(${this.dialect.accentInsensitiveLike('p.name', 'q')} OR ${this.dialect.accentInsensitiveLike('p.ownerName', 'q')})`,
         {
           q: `%${escapeLike(query.q)}%`,
         },
