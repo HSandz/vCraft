@@ -1,9 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button, Notice } from '../../components/ui';
-import { apiFetch } from '../../lib/api';
 import { dateTime, vnd } from '../../lib/format';
-import type { PaymentMethods, PaymentStatus, SepayTransfer } from './api';
+import { fetchPaymentMethods, fetchPaymentStatus, type SepayTransfer } from './api';
 import styles from './sepay-transfer.module.css';
 
 export const paymentMethodsKey = ['payment-methods'];
@@ -13,7 +12,7 @@ export function usePaymentMethods() {
   return useQuery({
     queryKey: paymentMethodsKey,
     staleTime: 60_000,
-    queryFn: ({ signal }) => apiFetch<PaymentMethods>('/api/payments/methods', { signal }),
+    queryFn: ({ signal }) => fetchPaymentMethods(signal),
   });
 }
 
@@ -69,8 +68,7 @@ export function SepayTransferPanel({
   const [now, setNow] = useState(() => Date.now());
   const status = useQuery({
     queryKey: ['payment-status', paymentId],
-    queryFn: ({ signal }) =>
-      apiFetch<PaymentStatus>(`/api/payments/${paymentId}/status`, { signal }),
+    queryFn: ({ signal }) => fetchPaymentStatus(paymentId, signal),
     refetchInterval: (query) =>
       query.state.data?.status === 'paid' || query.state.data?.status === 'expired'
         ? false

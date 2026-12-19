@@ -3,28 +3,9 @@ import { useId } from 'react';
 import { Field } from '../../components/ui';
 import { FilePicker } from '../../components/controls';
 import { PhotoLightbox } from '../../components/photo-lightbox';
-import { apiFetch } from '../../lib/api';
 import type { Media } from '../../lib/types';
-import { json } from '../workspace/forms';
 
-export const post = <T,>(path: string, body?: unknown) => apiFetch<T>(path, json('POST', body));
 export { vnd };
-
-interface UploadResult {
-  saved: Media[];
-  failed: { name: string; reason: string }[];
-}
-
-export async function uploadEvidence(ownerType: string, ownerId: string, files: File[]) {
-  if (!files.length) return;
-  const form = new FormData();
-  form.set('ownerType', ownerType);
-  form.set('ownerId', ownerId);
-  for (const file of files) form.append('files', file);
-  const result = await apiFetch<UploadResult>('/api/media', { method: 'POST', body: form });
-  if (result.failed.length)
-    throw new Error(result.failed.map((item) => `${item.name}: ${item.reason}`).join(' · '));
-}
 
 export function evidenceFiles(values: FormData, name: string) {
   return values.getAll(name).filter((item): item is File => item instanceof File && item.size > 0);

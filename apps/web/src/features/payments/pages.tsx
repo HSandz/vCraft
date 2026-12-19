@@ -6,10 +6,14 @@ import { DataTable, type Column } from '../workspace/data-table';
 import { Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
-import { EvidenceField, evidenceFiles, post, uploadEvidence, vnd } from './commercial';
+import { uploadEvidence } from '../workspace/api';
+import { EvidenceField, evidenceFiles, vnd } from './commercial';
 import {
+  createOrderPayment,
   milestones,
   providers,
+  requestVatInvoice,
+  simulatePayment,
   transactionStates,
   transactionTone,
   type Invoice,
@@ -81,10 +85,10 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
   const settled = new Set(data.history.map(({ intentId }) => intentId));
   const transactions = data.history.filter((row) => !settled.has(row.id));
   const create = useWrite(
-    (provider: string) => post<Intent>(`/api/orders/${orderId}/payments`, { provider }),
+    (provider: string) => createOrderPayment<Intent>(orderId, provider),
     setSelection,
   );
-  const vat = useWrite(() => post(`/api/orders/${orderId}/invoices/vat-request`));
+  const vat = useWrite(() => requestVatInvoice(orderId));
   const sepayOn = usePaymentMethods().data?.sepay === true;
   return (
     <div className={styles.stack}>
@@ -190,7 +194,7 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
 }
 
 function IntentContent({ intent, close }: { intent: Intent; close: () => void }) {
-  const simulate = useWrite(() => post(`/api/payments/${intent.id}/simulate`), close);
+  const simulate = useWrite(() => simulatePayment(intent.id), close);
   const receipt = useWrite((files: File[]) =>
     uploadEvidence('payment-bank-proof', intent.id, files),
   );
