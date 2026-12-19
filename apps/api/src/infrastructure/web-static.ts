@@ -64,7 +64,8 @@ function sendPrecompressed(root: string, urlPath: string, req: Request, res: Res
       return true;
     }
   }
-  res.sendFile(file, { cacheControl: false });
+  // Đã loại đoạn ẩn của URL ở trên; thư mục chứa bản build có thể nằm dưới thư mục ẩn (vd. worktree `.claude/`).
+  res.sendFile(file, { dotfiles: 'allow', cacheControl: false });
   return true;
 }
 

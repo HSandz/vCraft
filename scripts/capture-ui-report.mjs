@@ -4,7 +4,7 @@
  * tự chứa tại `reports/ui-review/index.html`.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,8 @@ const MANIFEST_PATH = join(OUT_DIR, 'manifest.json');
 const HTML_PATH = join(OUT_DIR, 'index.html');
 const DEMO_PASSWORD = process.env.DEMO_SEED_PASSWORD || 'Demo12345';
 
+// Ảnh QR giả cho bảng chuyển khoản SePay: báo cáo không gọi qr.sepay.vn để chụp ổn định và không cần mạng ngoài.
+const FAKE_QR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" shape-rendering="crispEdges"><rect width="240" height="240" fill="#fff"/><path fill="#111" d="M16 16h64v64H16zM160 16h64v64h-64zM16 160h64v64H16zM96 96h16v16H96zM128 112h16v32h-16zM96 144h32v16H96zM160 128h16v16h-16zM192 160h32v16h-32zM176 192h16v32h-16zM96 32h16v16H96zM112 64h16v16h-16z"/></svg>`;
 const FAKE_TILE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ebe7dc"/><path d="M0 128h256M128 0v256" stroke="#dcd6c6" stroke-width="1"/><path d="M0 64h256M0 192h256M64 0v256M192 0v256" stroke="#e4dfd1" stroke-width="1"/></svg>`;
 
 function parseArgs(argv) {
@@ -87,6 +89,11 @@ function startServer(port) {
     SMTP_PORT: mailpitSmtpPort,
     SMTP_SECURE: 'false',
     SMTP_FROM: 'vBloom <no-reply@vbloom.example>',
+    // Bật SePay (tài khoản giả) để chụp được bảng chuyển khoản; không có giao dịch thật nào xảy ra.
+    SEPAY_WEBHOOK_API_KEY: 'ui-report-sepay-webhook-key-0123',
+    SEPAY_BANK_CODE: 'VPBank',
+    SEPAY_ACCOUNT_NUMBER: '0123456789',
+    SEPAY_ACCOUNT_NAME: 'CONG TY DEMO VBLOOM',
   };
   const entry = join(ROOT, 'apps', 'api', 'dist', 'main.js');
   const child = spawn(process.execPath, [entry], {
@@ -139,7 +146,7 @@ class ApiClient {
     const headers = { Accept: 'application/json', 'X-Forwarded-For': this.forwardedFor };
     if (method !== 'GET' && method !== 'HEAD') {
       headers['X-vCraft-Request'] = '1';
-      headers['Idempotency-Key'] = randomBytes(16).toString('hex');
+      headers['Idempotency-Key'] = randomUUID();
     }
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const cookie = this._cookieHeader();
@@ -274,6 +281,24 @@ async function resolveSampleData(baseUrl) {
   const tourBookings = buyerTours.body?.items ?? [];
   const sampleTourCode =
     tourBookings.find((b) => b.status === 'confirmed')?.code || tourBookings[0]?.code || null;
+
+  // Một vé tham quan chờ thanh toán qua SePay để chụp bảng chuyển khoản (ngân hàng, số tiền, nội dung, QR).
+  let sampleSepayTourCode = null;
+  const sepayTour = sampleTourSlug
+    ? await guest.get(`/api/tour-experiences/${sampleTourSlug}`)
+    : null;
+  const sepaySlot = (sepayTour?.body?.slots ?? []).find((slot) => slot.spotsLeft > 0);
+  if (sepaySlot) {
+    const booked = await buyer.post(`/api/tour-slots/${sepaySlot.id}/bookings`, {
+      guests: 1,
+      paymentMethod: 'sepay',
+    });
+    sampleSepayTourCode = booked.body?.booking?.code || null;
+    if (!sampleSepayTourCode)
+      console.warn(
+        `[ui-report] Không tạo được vé SePay mẫu: HTTP ${booked.status} ${JSON.stringify(booked.body)}`,
+      );
+  }
 
   const disputesList = Array.isArray(buyerDisputes.body)
     ? buyerDisputes.body
@@ -412,6 +437,7 @@ async function resolveSampleData(baseUrl) {
     sampleBuyerOrderId,
     sampleRetailOrderId,
     sampleTourCode,
+    sampleSepayTourCode,
     sampleDisputeId,
     sampleRetailDisputeId,
     sampleBuyerThreadId,
@@ -543,6 +569,15 @@ function buildRoleConfigs(samples) {
                 'buyer-tour-detail',
                 'Chi tiết vé QR tham quan',
                 `/ve-tham-quan/${samples.sampleTourCode}`,
+              ),
+            ]
+          : []),
+        ...(samples.sampleSepayTourCode
+          ? [
+              item(
+                'buyer-tour-sepay',
+                'Vé chờ thanh toán SePay (bảng chuyển khoản)',
+                `/ve-tham-quan/${samples.sampleSepayTourCode}`,
               ),
             ]
           : []),
@@ -1009,6 +1044,9 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
     locale: 'vi-VN',
     timezoneId: 'Asia/Ho_Chi_Minh',
   });
+  await context.route('https://qr.sepay.vn/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: FAKE_QR_SVG }),
+  );
   await context.route('https://tile.openstreetmap.org/**', (route) =>
     route.fulfill({
       status: 200,

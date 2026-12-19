@@ -11,13 +11,16 @@ const script = `console.log("${'vBloom '.repeat(400)}");`;
 const page = '<!doctype html><title>vBloom</title>' + '<p>Tây Tựu</p>'.repeat(200);
 
 describe('Phục vụ bản build web (TK-24)', () => {
+  let parent: string;
   let root: string;
   let server: Server;
   let base: string;
 
   beforeAll(async () => {
-    root = mkdtempSync(join(tmpdir(), 'vbloom-web-'));
-    mkdirSync(join(root, 'assets'));
+    // Thư mục build nằm dưới một thư mục ẩn (như worktree `.claude/`): tệp không có bản nén vẫn phải được phục vụ.
+    parent = mkdtempSync(join(tmpdir(), 'vbloom-web-'));
+    root = join(parent, '.hidden', 'web');
+    mkdirSync(join(root, 'assets'), { recursive: true });
     writeFileSync(join(root, 'assets', 'app-abc123.js'), script);
     writeFileSync(join(root, 'assets', 'app-abc123.js.br'), brotliCompressSync(script));
     writeFileSync(join(root, 'assets', 'app-abc123.js.gz'), gzipSync(script));
@@ -38,7 +41,7 @@ describe('Phục vụ bản build web (TK-24)', () => {
 
   afterAll(async () => {
     await new Promise((resolve) => server.close(resolve));
-    rmSync(root, { recursive: true, force: true });
+    rmSync(parent, { recursive: true, force: true });
   });
 
   const get = (path: string, encoding?: string) =>

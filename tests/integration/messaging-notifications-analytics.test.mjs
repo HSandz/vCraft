@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MessagingService } from '../../apps/api/dist/modules/messaging/messaging.service.js';
 import { NotificationOutboxService } from '../../apps/api/dist/modules/notifications/notification-outbox.service.js';
 import { NotificationsService } from '../../apps/api/dist/modules/notifications/notifications.service.js';
 import { adminClient, boot, makeArtisan, makeBuyer } from './helpers.mjs';
@@ -253,5 +254,31 @@ describe('Hộp thư, thông báo và thống kê trên lớp repository', () =>
     expect(stats.body.topProducts).toEqual([]);
     // Lô thử nghiệm chưa có sản lượng thực nên không nằm trong danh sách sắp hết hàng.
     expect(Array.isArray(stats.body.lowStockBatches)).toBe(true);
+  });
+  it('gửi và thu hồi tin khi gọi service ngoài request (seed, tác vụ nền) vẫn khóa dòng trong giao dịch riêng', async () => {
+    // Không có phạm vi ghi của HTTP: khóa `FOR UPDATE` của ORM bắt buộc giao dịch, nên service tự mở giao dịch.
+    const inbox = ctx.app.get(MessagingService);
+    const [account] = await ctx.database.query('SELECT * FROM accounts WHERE id = $1', [buyer.id]);
+    const user = { ...account, sessionId: '', farm: null };
+    const thread = await inbox.open(user, {
+      contextType: 'farm_inquiry',
+      contextId: farm.profileId,
+    });
+    const first = await inbox.send(user, thread.id, { body: 'Tin gửi từ service' });
+    const second = await inbox.send(user, thread.id, { body: 'Tin thứ hai' });
+    expect(second.createdAt.getTime()).toBeGreaterThan(first.createdAt.getTime());
+    expect(await inbox.revise(user, thread.id, second.id, second.version)).toEqual({
+      version: second.version + 1,
+    });
+    const messages = await ctx.database.query(
+      'SELECT body, "recalledAt" FROM messages WHERE "conversationId" = $1 ORDER BY "createdAt" DESC, id DESC LIMIT 2',
+      [thread.id],
+    );
+    // Hội thoại dùng chung với ca đầu (cùng khách và vườn): chỉ xét hai tin mới nhất.
+    expect(messages.map((row) => row.body).reverse()).toEqual([
+      'Tin gửi từ service',
+      'Tin thứ hai',
+    ]);
+    expect(messages[0].recalledAt).not.toBeNull();
   });
 });

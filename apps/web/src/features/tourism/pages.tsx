@@ -150,7 +150,7 @@ export function TourExperiencePage() {
   }
   const [guests, setGuests] = useState(2);
   const [allDates, setAllDates] = useState(false);
-  const sepayOn = usePaymentMethods().data?.sepay === true;
+  const sepayOn = usePaymentMethods(user?.role === 'member').data?.sepay === true;
   const [pickedMethod, setPaymentMethod] = useState<PaymentKey>();
   // SePay là mặc định khi đã cấu hình.
   const paymentMethod: PaymentKey =

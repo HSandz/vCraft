@@ -128,6 +128,15 @@ export class MessagingService {
     return writeManager() ?? this.database.manager;
   }
 
+  /**
+   * Chạy thao tác có khóa dòng trong giao dịch: dùng giao dịch idempotency của request khi có; gọi trực tiếp
+   * (seed, tác vụ nền) thì mở giao dịch riêng, vì khóa `FOR UPDATE` của ORM bắt buộc có giao dịch đang mở.
+   */
+  private atomic<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
+    const open = writeManager();
+    return open ? work(open) : this.database.transaction(work);
+  }
+
   private async assertPhotoAuthor(
     manager: EntityManager,
     user: AuthUser,
@@ -486,7 +495,10 @@ export class MessagingService {
   }
 
   async send(user: AuthUser, id: string, dto: SendMessageDto) {
-    const manager = this.manager();
+    return this.atomic((manager) => this.sendIn(manager, user, id, dto));
+  }
+
+  private async sendIn(manager: EntityManager, user: AuthUser, id: string, dto: SendMessageDto) {
     const thread = await this.thread(manager, user, id, true);
     if (!dto.body && !dto.card)
       throw invalid({ body: ['Vui lòng nhập tin nhắn hoặc chọn thẻ đính kèm.'] });
@@ -513,7 +525,17 @@ export class MessagingService {
   }
 
   async revise(user: AuthUser, id: string, messageId: string, version: number, body?: string) {
-    const manager = this.manager();
+    return this.atomic((manager) => this.reviseIn(manager, user, id, messageId, version, body));
+  }
+
+  private async reviseIn(
+    manager: EntityManager,
+    user: AuthUser,
+    id: string,
+    messageId: string,
+    version: number,
+    body?: string,
+  ) {
     await this.thread(manager, user, id, true);
     const message = await this.message(manager, messageId, true);
     if (message.conversationId !== id || message.senderId !== user.id) throw notFound();
