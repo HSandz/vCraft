@@ -140,7 +140,9 @@ export class BookTourDto {
   @Max(200, { message: 'Tối đa 200 khách mỗi lượt đặt.' })
   guests!: number;
 
-  @IsIn(GATEWAY_PROVIDERS, { message: 'Chọn phương thức thanh toán VietQR, VNPay hoặc MoMo.' })
+  @IsIn(GATEWAY_PROVIDERS, {
+    message: 'Chọn phương thức thanh toán SePay, VietQR, VNPay hoặc MoMo.',
+  })
   paymentMethod!: GatewayProvider;
 }
 

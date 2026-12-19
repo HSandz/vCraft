@@ -92,13 +92,19 @@ export async function createApp(config: AppConfig, options: AppOptions = {}) {
   if (config.trustProxyHops > 0) {
     app.getHttpAdapter().getInstance().set('trust proxy', config.trustProxyHops);
   }
-  // CSP mặc định của Helmet, chỉ mở thêm nguồn ảnh nền bản đồ OpenStreetMap (MAP-01).
+  // CSP mặc định của Helmet, chỉ mở thêm nguồn ảnh nền bản đồ OpenStreetMap (MAP-01) và ảnh QR chuyển khoản của SePay.
   app.use(
     helmet({
       contentSecurityPolicy: {
         directives: {
           ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-          'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org'],
+          'img-src': [
+            "'self'",
+            'data:',
+            'blob:',
+            'https://tile.openstreetmap.org',
+            'https://qr.sepay.vn',
+          ],
         },
       },
     }),

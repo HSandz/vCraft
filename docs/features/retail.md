@@ -8,7 +8,7 @@ Luồng mua lẻ và hộp mẫu triển khai theo [đặc tả thương mại](
 
 - Trên trang hoa, chọn phiên bản bán lẻ và số lượng rồi bấm **Thêm vào giỏ**. Trên trang lứa còn hàng, chọn **Đặt mua từ lứa hoa này** để giữ đúng lô khi thanh toán.
 - Mở **Giỏ hàng**, rà từng nhóm nhà vườn và sửa số lượng. Sau khi đăng nhập hoặc đăng ký tài khoản khách mua, giỏ khách được gộp vào giỏ tài khoản. Xác minh email và thêm địa chỉ trong **Tài khoản** hoặc ngay khi thanh toán.
-- Trong **Thanh toán**, chọn địa chỉ, khung giờ giao và phương thức. Một lần thanh toán trực tuyến trả tiền cho tất cả nhóm đã đặt. COD chỉ mở khi tổng không quá 2.000.000 đồng và mọi vườn trong giỏ hỗ trợ.
+- Trong **Thanh toán**, chọn địa chỉ, khung giờ giao và phương thức; **Chuyển khoản QR (SePay)** là mặc định khi đã cấu hình và trang tự cập nhật khi tiền về ([chi tiết](payments.md#thanh-toan-qua-sepay)). Một lần thanh toán trực tuyến trả tiền cho tất cả nhóm đã đặt. COD chỉ mở khi tổng không quá 2.000.000 đồng và mọi vườn trong giỏ hỗ trợ.
 - Nhà vườn mở **Đơn lẻ** để chuẩn bị và bắt đầu giao. Khách xem mã bàn giao bốn số trong **Đơn mua lẻ** và đưa mã cho người giao lúc nhận hoa. Nhà vườn ghi tên người nhận, mã và ảnh bàn giao.
 - Khách kiểm nhận trong 24 giờ. Sau khi hoàn tất, khách có thể đánh giá hoặc chọn **Đặt sỉ giống hoa này** với đơn có hộp mẫu. **Tổng quan mua hàng** hiển thị yêu cầu cần quyết định, tiền đã thanh toán, các đơn đến hạn đặt cọc và hàng đang chờ kiểm nhận.
 

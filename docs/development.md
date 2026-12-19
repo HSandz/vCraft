@@ -587,6 +587,8 @@ Chạy migration trước khi nạp demo. Đặt `PAYMENT_SANDBOX=true` cho máy
 | `VNPAY_CHECKOUT_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`                    | Cổng merchant VNPay. Đăng ký IPN tại `/api/payments/ipn/vnpay`. |
 | `MOMO_CHECKOUT_URL`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | API tạo phiên MoMo và khóa kiểm tra IPN.                        |
 | `VNPAY_WEBHOOK_SECRET`, `MOMO_WEBHOOK_SECRET`                                  | Khóa riêng nếu dùng nguồn đối soát chuẩn hóa thay IPN gốc.      |
+| `SEPAY_WEBHOOK_API_KEY`, `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_NAME` | Bật chuyển khoản SePay; khai đủ bốn biến hoặc bỏ trống cả bốn. Webhook `POST /api/payments/ipn/sepay`, chứng thực API Key. |
+| `SEPAY_PAYMENT_PREFIX` | Tiền tố mã thanh toán (2-5 chữ cái, mặc định `VBL`), khớp cấu trúc mã khai trên SePay. Xem [payments](features/payments.md#thanh-toan-qua-sepay). |
 
 `npm run db:seed:demo` tạo các đơn minh họa chờ cọc, đang sản xuất, đã giao, đã quyết toán và đang khiếu nại. Tên bắt đầu bằng **Minh họa ·**. Trong CSDL demo có bảng kê xe lạnh, ảnh bàn giao riêng tư, ví, yêu cầu rút đang chờ và chứng từ tải được.
 
