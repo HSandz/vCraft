@@ -88,7 +88,7 @@ Người dùng mở `/dang-nhap` hoặc `/dang-ky`. Đăng ký tạo thành viê
 
 Lớp API giữ `fields` và `current` của server. Các form nghiệp vụ gửi phiên bản dữ liệu khi API yêu cầu; 409 được báo và dữ liệu tải lại. HTTP 4xx không tự thử lại; lỗi mạng/5xx có nút thử lại. E2E đăng nhập đích bằng phiên thật và kiểm KB-01…KB-07 qua giao diện; các thao tác riêng quyền vẫn được backend kiểm tra.
 
-[Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx) lọc theo tên/email, vai trò và trạng thái. BQL khóa kèm lý do, mở khóa hoặc yêu cầu mật khẩu tạm thời. API đóng phiên liên quan. Mật khẩu tạm thời chỉ nằm trong bộ nhớ của màn hình và có nút ẩn.
+[Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx) lọc theo tên/email, vai trò và trạng thái. BQL khóa kèm lý do, mở khóa hoặc yêu cầu mật khẩu tạm thời. API đóng phiên liên quan. Mật khẩu tạm thời chỉ nằm trong bộ nhớ của màn hình và có nút ẩn. **Đặt lại mật khẩu cần phiên đã xác thực hai bước** (như tạo tài khoản nội bộ): form hiện khối xác thực hai bước ngay trên nút; chưa xác thực thì API trả 403 `TWO_FACTOR_REQUIRED` và form hiển thị thông báo đó. Xác thực có hiệu lực 10 phút.
 
 ### Trang đích sau đăng nhập và bảng tài khoản
 
@@ -103,7 +103,7 @@ Trong [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx), l�
 | `POST /api/auth/register` | công khai | Tạo thành viên (`email`, `password`, `fullName`, `privacyConsent: true`), đăng nhập luôn; email trùng (khác kiểu chữ) → 422 tại `email`; thiếu đồng ý → 422 tại `privacyConsent` |
 | `POST /api/auth/login` | công khai | Cookie `vb_session` HttpOnly, SameSite=Lax (Secure khi `PUBLIC_BASE_URL` là https). Sai → 401 chung (QT-TK-03); 5 lần sai trong 15 phút → 429 |
 | `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` | đã đăng nhập (`me` công khai, trả `user: null` nếu chưa) | `me` trả kèm `farm`; đổi mật khẩu hủy các phiên khác, giữ phiên hiện tại |
-| `GET /api/admin/accounts`, `POST …/:id/suspend|unsuspend|reset-password` | `admin`/`super_admin` | Chỉ tài khoản thành viên (lọc `role=member`); tạm khóa cần lý do; danh sách kèm `farm` |
+| `GET /api/admin/accounts`, `POST …/:id/suspend|unsuspend|reset-password` | `admin`/`super_admin` | Chỉ tài khoản thành viên (lọc `role=member`); tạm khóa cần lý do; danh sách kèm `farm`; `reset-password` bắt buộc xác thực hai bước (403 `TWO_FACTOR_REQUIRED`) |
 
 Cơ chế ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts)): guard toàn cục chạy theo thứ tự phiên → trạng thái tài khoản → vai trò (QT-CH-01); endpoint mặc định cần đăng nhập và tài khoản **Hoạt động**, endpoint công khai đánh dấu `@Public()`; quyền theo nhà vườn dùng `@FarmAccess` (mục [Guard](#guard-roles-và-farmaccess-theo-luật-or)). Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL nên duyệt/khóa có hiệu lực ngay (QT-TK-10). Phiên hết hạn sau 24 giờ không hoạt động; CSDL chỉ giữ SHA-256 của mã phiên (`sessions`). Mật khẩu băm argon2id ([password.ts](../../apps/api/src/modules/auth/password.ts)). Mọi lệnh ghi thiếu header `X-vCraft-Request: 1` bị `403 CSRF_REJECTED`. Khi email không tồn tại, hệ thống vẫn băm một mật khẩu giả để thời gian phản hồi không lộ email. Mẫu Observer ([account-events.ts](../../apps/api/src/modules/auth/account-events.ts)) cho phép `quotations` phản ứng khi tạm khóa mà `auth` không biết về báo giá.
 
@@ -123,7 +123,7 @@ Chạy `npm run test:integration` theo [hướng dẫn phát triển](../develop
 
 ## Hạn chế và phần tiếp theo
 
-Quên mật khẩu qua email đã làm ở vòng 9 ([mục dưới](#quen-mat-khau)); giới hạn đăng nhập sai vẫn theo tài khoản, chưa theo IP. Kiểm thử trên production/HTTPS không thuộc lượt triển khai local này.
+Quên mật khẩu qua email đã làm ở vòng 9 ([mục dưới](#quen-mat-khau)); giới hạn đăng nhập sai nay theo cặp (tài khoản, IP), xem [mục dưới](#khoa-dang-nhap-sai). Kiểm thử trên production/HTTPS không thuộc lượt triển khai local này.
 
 ## Nền nhận diện mới (lát 1, 17/11/2026)
 
@@ -212,7 +212,7 @@ Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho kh�
 ## Củng cố phiên, tìm kiếm và khóa đăng nhập sai
 
 - **Cookie phiên và xoay vòng phiên khi đổi mật khẩu ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts), [auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts), [auth.controller.ts](../../apps/api/src/modules/auth/auth.controller.ts)):** Hàm `readCookie` bọc `decodeURIComponent` trong `try/catch` và trả `null` khi gặp chuỗi percent-encoding hỏng thay vì ném lỗi 500. Lệnh `POST /api/auth/change-password` thu hồi toàn bộ phiên cũ, tạo phiên mới trong cùng giao dịch và ghi cookie phiên mới ngay trên phản hồi `204` để người dùng đang đăng nhập tiếp tục thao tác liền mạch.
-- **Đếm lần đăng nhập sai nguyên tử & dọn bucket giới hạn tần suất ([auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts), [password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):** `recordFailure` chạy trong giao dịch với khóa bi quan `pessimistic_write` trên dòng tài khoản trước khi tăng bộ đếm và áp ngưỡng khóa tạm. Phase 0 chuyển dọn các bản ghi `rate_limit_buckets` cũ hơn 24 giờ sang worker.
+- **Dọn bucket giới hạn tần suất ([password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):** Phase 0 chuyển dọn các bản ghi `rate_limit_buckets` cũ hơn 24 giờ sang worker. Cách đếm đăng nhập sai hiện hành ở [mục dưới](#khoa-dang-nhap-sai) (thay `recordFailure` khóa dòng tài khoản cũ).
 - **Thoát ký tự đại diện tìm kiếm:** Truy vấn tìm kiếm tài khoản BQL `GET /api/admin/accounts?q=` thoát ký tự `\`, `%`, `_` bằng `escapeLike` ([dto.ts](../../apps/api/src/common/dto.ts)) để tìm chuỗi chứa ký tự đặc biệt không khớp nhầm toàn bộ bảng. Kiểm thử tại [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs).
 
 
@@ -222,9 +222,9 @@ Thành viên mới vào được `/tai-khoan` ngay sau khi đăng ký. Trong ema
 
 Tại **Tài khoản**, phần thông tin cá nhân lưu họ tên, số điện thoại chuẩn hóa và tổ chức qua `PUT /api/auth/profile`. Sổ địa chỉ dùng `GET/POST /api/auth/addresses` và `PUT/DELETE /api/auth/addresses/:id` với quyền chủ sở hữu. Địa chỉ mặc định có thể điền sẵn khi tạo RFQ chọn giao tới địa chỉ. Thành viên lưu hoặc xóa thông tin xuất hóa đơn qua `GET/PUT/DELETE /api/auth/business-profile`. Mã số thuế là chuỗi 10 hoặc 13 chữ số để giữ số 0 đầu.
 
-**Phiên đăng nhập** lấy các phiên còn hiệu lực từ `GET /api/auth/sessions` và đánh dấu thiết bị hiện tại. **Đăng xuất các thiết bị khác** gọi `DELETE /api/auth/sessions/others` để thu hồi mọi phiên khác của cùng tài khoản. Cookie dùng cùng cửa sổ 24 giờ với phiên máy chủ.
+**Phiên đăng nhập** lấy các phiên còn hiệu lực từ `GET /api/auth/sessions` và đánh dấu thiết bị hiện tại. **Đăng xuất các thiết bị khác** gọi `DELETE /api/auth/sessions/others` để thu hồi mọi phiên khác của cùng tài khoản. Cookie dùng cùng cửa sổ 24 giờ không hoạt động với phiên máy chủ; ngoài ra mỗi phiên chết sau 30 ngày kể từ lúc cấp (`sessions.createdAt`, hằng `SESSION_ABSOLUTE_MS`) dù người dùng dùng liên tục, nên phiên bị lộ không sống mãi nhờ gia hạn trượt. `AuthGuard.attachUser` kiểm điều này ở mỗi yêu cầu; tác vụ dọn nền xóa các phiên quá hạn tuyệt đối. Luồng SSE (tin nhắn, thông báo) chỉ kiểm hạn không hoạt động khi kiểm lại phiên giữa chừng, nhưng chỉ mở được qua guard nên không mở mới sau 30 ngày.
 
-[Guard](../../apps/api/src/modules/auth/auth.guard.ts) áp quota 5 lần/giờ/IP cho từng loại đăng ký và 30 lần/15 phút/IP cho đăng nhập, ngoài khóa đăng nhập sai 5 lần theo tài khoản. Bộ đếm lưu trong PostgreSQL và được worker dọn định kỳ. Đăng ký (`POST /api/auth/register`) cấp phiên trực tiếp trong giao dịch tạo tài khoản thông qua `issueSession`, tránh băm `argon2id` hai lần.
+[Guard](../../apps/api/src/modules/auth/auth.guard.ts) áp quota 5 lần/giờ/IP cho từng loại đăng ký, 30 lần/15 phút/IP cho đăng nhập và 10 lần/15 phút/tài khoản cho `POST /api/auth/change-password`, ngoài bộ đếm đăng nhập sai ở mục dưới. Bộ đếm lưu trong PostgreSQL và được worker dọn định kỳ. Đăng ký (`POST /api/auth/register`) cấp phiên trực tiếp trong giao dịch tạo tài khoản thông qua `issueSession`, tránh băm `argon2id` hai lần.
 
 ## Nhân viên nhà vườn (FR-AUTH-07)
 
@@ -266,3 +266,24 @@ Trong **Tài khoản → Phiên đăng nhập**, [Devices](../../apps/web/src/fe
 ## Trình bày biểu mẫu
 
 [Khung xác thực](../../apps/web/src/features/auth/pages.tsx) đặt biểu mẫu bên trái, ảnh vườn cùng lời dẫn bên phải. Ở màn hình hẹp, ảnh được thu gọn để khách đến ngay các trường nhập. Đổi vai trò ngay đầu trang đăng ký, thử gửi thiếu trường và dùng Tab để kiểm tra vị trí lỗi. Thanh điều hướng vẫn cho về trang chủ và chuyển giữa đăng nhập, đăng ký. Quy tắc xác minh, tải minh chứng và đường dẫn tiếp tục sau đăng nhập giữ nguyên.
+
+<a id="khoa-dang-nhap-sai"></a>
+
+## Giới hạn đăng nhập sai (QT-TK-06, rà soát bảo mật 19/12/2026)
+
+**Vấn đề đã sửa.** Trước đây 5 lần sai khóa cả tài khoản 15 phút, nên người lạ có thể khóa BQL hoặc tài khoản demo bất cứ lúc nào chỉ bằng vài yêu cầu sai (từ chối dịch vụ). Lý do và đánh đổi nằm ở [nhật ký quyết định](../architecture.md#nhat-ky).
+
+**Hành vi hiện nay** ([auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts) `login`, [rate-limit.ts](../../apps/api/src/modules/auth/rate-limit.ts)):
+
+| Bộ đếm | Khóa (băm SHA-256 trong `rate_limit_buckets`) | Ngưỡng | Hệ quả |
+| --- | --- | --- | --- |
+| Theo cặp (tài khoản, IP) | `login-fail:<email>\|<ip>` | 5 lần sai/15 phút | IP đó nhận 429 `TOO_MANY_ATTEMPTS` với tài khoản đó; IP khác và tài khoản khác không ảnh hưởng |
+| Theo tài khoản (mọi IP) | `login-fail-account:<email>` | 50 lần sai/15 phút | Mọi IP nhận 429 với tài khoản đó; chặn đoán mật khẩu phân tán |
+
+- Bộ đếm tính theo chuỗi email dù có tài khoản hay không, nên 429 không tiết lộ email có đăng ký; thông báo 401 vẫn chung chung và có băm giả để cân bằng thời gian (QT-TK-03). Email và IP không được lưu rõ.
+- Kiểm tra chặn diễn ra **trước** khi băm mật khẩu: IP bị chặn không tốn CPU argon2. Lần đúng xóa bộ đếm của cặp (tài khoản, IP) đó; hết cửa sổ cố định 15 phút (tính từ lần sai đầu) thì tự mở.
+- Đặt lại mật khẩu bằng email xóa bộ đếm của cặp (tài khoản, IP) đang gửi yêu cầu và bộ đếm cả tài khoản; các IP khác tự mở sau tối đa 15 phút.
+- Cột cũ `failedLogins`, `failedWindowStart`, `lockedUntil` còn trong bảng `accounts` nhưng không còn ghi hay đọc khi đăng nhập (giữ để không có migration phá hủy; việc xóa cột nên làm ở đợt dọn sau).
+- Phụ thuộc `TRUST_PROXY_HOPS`: IP lấy từ `req.ip`. Sai giá trị này làm mọi người chung IP hoặc cho phép giả IP; cách chẩn đoán qua trường `xffEntries` ở [development](../development.md#chan-doan-proxy).
+
+**Kiểm thử đã chạy.** [auth-artisans.test.mjs](../../tests/integration/auth-artisans.test.mjs): IP bị chặn không cản IP khác và tài khoản khác, email không tồn tại bị chặn giống hệt, hết cửa sổ thì mở, đăng nhập đúng xóa bộ đếm, trần 50 lần phân tán, phiên hết hạn tuyệt đối 30 ngày, đổi mật khẩu 10 lần/15 phút, đặt lại mật khẩu tạm cần xác thực hai bước. [password-reset.test.mjs](../../tests/integration/password-reset.test.mjs) kiểm đặt lại bằng email gỡ chặn.

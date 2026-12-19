@@ -15,7 +15,7 @@ import { LessThan, type DataSource } from 'typeorm';
 import { BACKGROUND_AUTOSTART } from '../../common/tokens.js';
 import { Clock } from '../../common/clock.js';
 import { ObservabilityService } from '../../infrastructure/observability.service.js';
-import { SESSION_IDLE_MS } from '../auth/auth.types.js';
+import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from '../auth/auth.types.js';
 import { PasswordResetToken, RateLimitBucket } from '../auth/password-reset.entity.js';
 import { HOUR, MINUTE } from '../auth/rate-limit.js';
 import { Session } from '../auth/session.entity.js';
@@ -129,6 +129,9 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
     await this.database.transaction(async (manager) => {
       await manager.delete(Session, {
         lastActiveAt: LessThan(new Date(now.getTime() - SESSION_IDLE_MS)),
+      });
+      await manager.delete(Session, {
+        createdAt: LessThan(new Date(now.getTime() - SESSION_ABSOLUTE_MS)),
       });
       await manager.delete(PasswordResetToken, { expiresAt: LessThan(now) });
       await manager.delete(RateLimitBucket, {

@@ -165,9 +165,10 @@ API nằm dưới tiền tố `/api`, kể cả ảnh. Khi phát triển, máy c
 ### KT-03. Phiên và mật khẩu
 
 - Đăng nhập tạo một mã phiên ngẫu nhiên, gửi cho trình duyệt trong cookie HttpOnly, SameSite=Lax, thêm Secure khi chạy HTTPS. CSDL chỉ lưu giá trị băm của mã phiên.
-- Phiên hết hạn sau 24 giờ không hoạt động. Đăng xuất xóa phiên. Tạm khóa xóa mọi phiên của tài khoản. Đổi mật khẩu xóa mọi phiên khác và cấp phiên mới cho thiết bị đang dùng.
+- Phiên hết hạn sau 24 giờ không hoạt động và tối đa 30 ngày kể từ lúc cấp (`sessions.createdAt`, kiểm trong `AuthGuard.attachUser`; việc dọn nền xóa phiên quá hạn). Đăng xuất xóa phiên. Tạm khóa xóa mọi phiên của tài khoản. Đổi mật khẩu xóa mọi phiên khác và cấp phiên mới cho thiết bị đang dùng.
 - Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL, nên trạng thái tài khoản luôn là trạng thái hiện tại (QT-TK-10).
 - Chống giả mạo yêu cầu: cookie SameSite=Lax, không bật CORS, và mọi yêu cầu ghi phải mang một header tùy biến do lớp `fetch` dùng chung gắn vào.
+- Đăng nhập sai bị giới hạn theo (tài khoản, IP) và theo tài khoản, đổi mật khẩu 10 lần/15 phút/tài khoản; đặt lại mật khẩu tạm của BQL bắt buộc xác thực hai bước như tạo tài khoản nội bộ.
 - Mật khẩu băm bằng argon2id. Tài khoản BQL được tạo bằng lệnh khởi tạo dữ liệu, đọc thông tin từ biến môi trường.
 
 ### KT-04. Phân quyền
@@ -490,6 +491,13 @@ Tem in công khai dùng `qrcode` 1.5.4 nạp trễ ở trình duyệt, mã hóa 
 - **QT-TK-08 làm bằng email** ([auth](features/auth.md#quen-mat-khau)). Đây là thư an ninh của tài khoản, không phải thông báo, nên **QĐ-19 giữ nguyên** (không gửi email thông báo). Thanh toán, đặt cọc, vận chuyển bên thứ ba và mọi mục khác ở §11 của SRS vẫn ngoài phạm vi.
 - **Phản ánh (QT-PB-17)** gửi BQL, nhà vườn không thấy; **gia hạn nhận chào giá (QT-BG-20)** và **điểm chung của làng (QT-BD-10)** làm theo các trang tính năng tương ứng.
 - **Dependency mới**: `nodemailer` 10.6.1 và `@types/nodemailer` 8.0.2 ở `apps/api` (lý do ở bảng stack). Dịch vụ mới ở `compose.yaml`: `mailpit` (chỉ phát triển và E2E).
+
+### Bỏ khóa tài khoản sau đăng nhập sai, đếm theo (tài khoản, IP) (19/12/2026, rà soát bảo mật G07)
+
+- **Quyết định**: thay cơ chế "5 lần sai khóa tài khoản 15 phút" bằng bộ đếm trong `rate_limit_buckets`: 5 lần sai/15 phút cho mỗi cặp (tài khoản, IP) và trần 50 lần sai/15 phút cho cả tài khoản. Cột `failedLogins`, `failedWindowStart`, `lockedUntil` giữ nguyên trong CSDL (không migration phá hủy) nhưng đăng nhập không còn ghi hay đọc chúng.
+- **Lý do**: khóa theo tài khoản cho phép bất kỳ ai khóa tài khoản BQL hoặc tài khoản demo chỉ bằng 5 yêu cầu sai, tức tấn công từ chối dịch vụ nhắm vào người dùng hợp lệ. Đếm theo IP chỉ chặn chính kẻ đoán mật khẩu; trần theo tài khoản vẫn chặn đoán phân tán.
+- **Phương án khác**: CAPTCHA hoặc khóa tăng dần (cần thành phần mới); giữ khóa cũ kèm mở khóa qua email (vẫn gây gián đoạn).
+- **Ảnh hưởng và rủi ro còn lại**: sau proxy phải đặt `TRUST_PROXY_HOPS` đúng, nếu không mọi người dùng chung một IP (xem [development](development.md#chan-doan-proxy)); kẻ có đủ nhiều IP vẫn có thể chạm trần 50 lần để chặn tạm tài khoản, ngưỡng này đủ cao để không xảy ra ngẫu nhiên. Đặt lại mật khẩu bằng email gỡ bộ đếm của IP đang gửi yêu cầu. Cùng đợt: phiên có hạn tuyệt đối 30 ngày, đổi mật khẩu giới hạn tần suất, đặt lại mật khẩu tạm của BQL cần xác thực hai bước.
 
 <a id="doi-he-quan-tri-csdl"></a>
 

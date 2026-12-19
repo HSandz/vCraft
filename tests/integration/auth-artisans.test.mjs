@@ -12,6 +12,19 @@ import {
   verifyEmailDirectly,
 } from './helpers.mjs';
 import { Account } from '../../apps/api/dist/modules/auth/account.entity.js';
+import { AuthService } from '../../apps/api/dist/modules/auth/auth.service.js';
+import { totp } from '../../apps/api/dist/modules/auth/factor-crypto.js';
+
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const decode32 = (secret) =>
+  Buffer.from(
+    (
+      [...secret]
+        .map((c) => BASE32.indexOf(c).toString(2).padStart(5, '0'))
+        .join('')
+        .match(/.{8}/g) ?? []
+    ).map((byte) => parseInt(byte, 2)),
+  );
 
 /** SEC-01 (tài khoản, phiên, quyền) và ADM-01 (kiểm duyệt nhà vườn) trên PostgreSQL thật. */
 describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', () => {
@@ -123,7 +136,14 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     expect(noHeader.body.code).toBe('CSRF_REJECTED');
   });
 
-  it('QT-TK-03: đăng nhập sai không tiết lộ email có tồn tại; sai 5 lần bị tạm chặn', async () => {
+  const failLogin = (ip, email, count = 1) =>
+    Promise.all(
+      Array.from({ length: count }, () =>
+        new Client(ctx.url, ip).post('/api/auth/login', { email, password: 'Sai12345' }),
+      ),
+    );
+
+  it('QT-TK-03: đăng nhập sai không tiết lộ email có tồn tại', async () => {
     const buyer = await makeBuyer(ctx);
     const unknown = await new Client(ctx.url).post('/api/auth/login', {
       email: 'khong-co@test.example',
@@ -136,17 +156,177 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     expect(unknown.status).toBe(401);
     expect(wrong.status).toBe(401);
     expect(unknown.body.message).toBe(wrong.body.message);
-    for (let i = 0; i < 4; i++) {
-      await new Client(ctx.url).post('/api/auth/login', {
-        email: buyer.email,
-        password: 'Sai12345',
-      });
+    expect(unknown.body.code).toBe(wrong.body.code);
+  });
+
+  it('QT-TK-06: sai 5 lần chỉ chặn đúng cặp (tài khoản, IP); IP khác và tài khoản khác vẫn đăng nhập được', async () => {
+    const victim = await makeBuyer(ctx);
+    const other = await makeBuyer(ctx);
+    const attacker = '198.51.100.10';
+    for (let i = 0; i < 5; i++) {
+      expect((await failLogin(attacker, victim.email))[0].status).toBe(401);
     }
-    const locked = await new Client(ctx.url).post('/api/auth/login', {
+    const blocked = await new Client(ctx.url, attacker).post('/api/auth/login', {
+      email: victim.email,
+      password: PASSWORD,
+    });
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.code).toBe('TOO_MANY_ATTEMPTS');
+    // Chủ tài khoản từ IP khác không bị khóa lây (chống khóa tài khoản để gây gián đoạn).
+    expect(
+      (
+        await new Client(ctx.url, '198.51.100.11').post('/api/auth/login', {
+          email: victim.email,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+    // IP bị chặn vẫn đăng nhập được tài khoản khác.
+    expect(
+      (
+        await new Client(ctx.url, attacker).post('/api/auth/login', {
+          email: other.email,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+    // Email không tồn tại cũng bị chặn theo cách giống hệt, nên 429 không tiết lộ tài khoản.
+    for (let i = 0; i < 5; i++) await failLogin(attacker, 'khong-co-2@test.example');
+    const ghost = await new Client(ctx.url, attacker).post('/api/auth/login', {
+      email: 'khong-co-2@test.example',
+      password: PASSWORD,
+    });
+    expect(ghost.status).toBe(429);
+    // Hết cửa sổ 15 phút thì được thử lại.
+    ctx.clock.advance(15 * 60_000 + 1000);
+    expect(
+      (
+        await new Client(ctx.url, attacker).post('/api/auth/login', {
+          email: victim.email,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('QT-TK-06: đăng nhập đúng xóa bộ đếm sai của IP đó; trần theo tài khoản chặn đoán mật khẩu phân tán', async () => {
+    const buyer = await makeBuyer(ctx);
+    const ip = '198.51.100.20';
+    await failLogin(ip, buyer.email, 4);
+    expect(
+      (
+        await new Client(ctx.url, ip).post('/api/auth/login', {
+          email: buyer.email,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+    await failLogin(ip, buyer.email, 4);
+    expect(
+      (
+        await new Client(ctx.url, ip).post('/api/auth/login', {
+          email: buyer.email,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+    // 10 IP x 5 lần sai = 50 lần: mỗi IP chưa vượt hạn mức riêng nhưng tài khoản chạm trần chung.
+    for (let n = 0; n < 10; n++) await failLogin(`198.51.100.${100 + n}`, buyer.email, 5);
+    const ceiling = await new Client(ctx.url, '198.51.100.200').post('/api/auth/login', {
       email: buyer.email,
       password: PASSWORD,
     });
-    expect(locked.status).toBe(429);
+    expect(ceiling.status).toBe(429);
+    ctx.clock.advance(15 * 60_000 + 1000);
+    expect(
+      (
+        await new Client(ctx.url, '198.51.100.200').post('/api/auth/login', {
+          email: buyer.email,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it('KT-03: đổi mật khẩu giới hạn 10 lần mỗi 15 phút theo tài khoản', async () => {
+    const buyer = await makeBuyer(ctx);
+    for (let i = 0; i < 10; i++) {
+      const wrong = await buyer.client.post('/api/auth/change-password', {
+        currentPassword: 'khong-dung1',
+        newPassword: 'MatKhauMoi789',
+      });
+      expect(wrong.status).toBe(422);
+    }
+    const limited = await buyer.client.post('/api/auth/change-password', {
+      currentPassword: PASSWORD,
+      newPassword: 'MatKhauMoi789',
+    });
+    expect(limited.status).toBe(429);
+    // Đăng nhập lại từ thiết bị khác cũng không vượt được hạn mức của tài khoản.
+    const second = new Client(ctx.url);
+    await second.login(buyer.email);
+    expect(
+      (
+        await second.post('/api/auth/change-password', {
+          currentPassword: PASSWORD,
+          newPassword: 'MatKhauMoi789',
+        })
+      ).status,
+    ).toBe(429);
+    ctx.clock.advance(15 * 60_000 + 1000);
+    expect(
+      (
+        await buyer.client.post('/api/auth/change-password', {
+          currentPassword: PASSWORD,
+          newPassword: 'MatKhauMoi789',
+        })
+      ).status,
+    ).toBe(204);
+  });
+
+  it('QT-TK-08: BQL đặt lại mật khẩu tạm phải qua xác thực hai bước như khi tạo tài khoản nội bộ', async () => {
+    const email = `${uniq('sa')}@test.example`;
+    await ctx.database.transaction((manager) =>
+      ctx.app.get(AuthService).createAccount(manager, {
+        role: 'super_admin',
+        email,
+        fullName: 'Quản trị thử 2FA',
+        phone: '0911111111',
+        password: PASSWORD,
+        status: 'active',
+      }),
+    );
+    const boss = new Client(ctx.url);
+    await boss.login(email);
+    const target = await makeBuyer(ctx);
+    const path = `/api/admin/accounts/${target.id}/reset-password`;
+
+    // Chưa bật xác thực hai bước: bị từ chối, mật khẩu cũ và phiên cũ còn nguyên.
+    const denied = await boss.post(path);
+    expect(denied.status).toBe(403);
+    expect(denied.body.code).toBe('TWO_FACTOR_REQUIRED');
+    expect((await target.client.get('/api/notifications')).status).toBe(200);
+
+    const setup = await boss.post('/api/auth/2fa/setup', { password: PASSWORD });
+    const secret = decode32(setup.body.secret);
+    const counter = () => Math.floor(ctx.clock.now().getTime() / 30000);
+    expect(
+      (await boss.post('/api/auth/2fa/enable', { code: totp(secret, counter()) })).status,
+    ).toBe(201);
+    // Phiên mới (chưa xác thực lại) vẫn bị chặn; phiên đã xác thực thì qua.
+    const fresh = new Client(ctx.url);
+    await fresh.login(email);
+    expect((await fresh.post(path)).body.code).toBe('TWO_FACTOR_REQUIRED');
+    const ok = await boss.post(path);
+    expect(ok.status).toBe(200);
+    expect(ok.body.temporaryPassword).toBeTypeOf('string');
+    expect((await target.client.get('/api/notifications')).status).toBe(401);
+    await new Client(ctx.url).login(target.email, ok.body.temporaryPassword);
+    // Quá 10 phút sau lần xác thực, phải xác thực lại.
+    ctx.clock.advance(11 * 60_000);
+    expect((await boss.post(path)).body.code).toBe('TWO_FACTOR_REQUIRED');
+    // Thành viên thường vẫn không gọi được.
+    expect((await (await makeBuyer(ctx)).client.post(path)).status).toBe(403);
   });
 
   it('NT-SEC-01-5: khách mua và nhà vườn không gọi được thao tác của BQL', async () => {
@@ -404,5 +584,33 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     });
     expect(wrongCurrent.status).toBe(422);
     expect(wrongCurrent.body.fields.currentPassword).toBeDefined();
+  });
+
+  // Đặt cuối bộ: kéo đồng hồ giả đi 30 ngày làm hết hạn mọi phiên khác của tệp này.
+  it('KT-03: phiên hết hạn tuyệt đối sau 30 ngày dù vẫn hoạt động liên tục', async () => {
+    const buyer = await makeBuyer(ctx);
+    const day = 24 * 60 * 60_000;
+    for (let elapsed = 1; elapsed <= 29; elapsed++) {
+      ctx.clock.advance(day - 60 * 60_000);
+      expect((await buyer.client.get('/api/auth/me')).body.user).not.toBeNull();
+      ctx.clock.advance(60 * 60_000);
+      expect((await buyer.client.get('/api/auth/me')).body.user).not.toBeNull();
+    }
+    // Ngày thứ 30 sắp đến: phiên vẫn dùng được; vượt 30 ngày kể từ lúc cấp thì mất dù hoạt động liên tục.
+    ctx.clock.advance(day - 60 * 60_000);
+    expect((await buyer.client.get('/api/auth/me')).body.user).not.toBeNull();
+    ctx.clock.advance(2 * 60 * 60_000);
+    expect((await buyer.client.get('/api/auth/me')).body.user).toBeNull();
+    expect((await buyer.client.get('/api/notifications')).status).toBe(401);
+    const again = new Client(ctx.url);
+    await again.login(buyer.email);
+    expect((await again.get('/api/notifications')).status).toBe(200);
+    // Việc dọn nền xóa phiên đã quá hạn tuyệt đối.
+    await ctx.sweep({ maintenance: true });
+    const rows = await ctx.database.query(
+      'SELECT count(*)::int AS n FROM sessions WHERE "accountId" = $1',
+      [buyer.id],
+    );
+    expect(rows[0].n).toBe(1);
   });
 });

@@ -31,4 +31,6 @@ export interface AuthUser {
 
 export const SESSION_COOKIE = 'vb_session';
 export const SESSION_IDLE_MS = 24 * 60 * 60 * 1000;
+/** Tuổi tối đa của một phiên kể từ lúc cấp, dù người dùng vẫn hoạt động liên tục. */
+export const SESSION_ABSOLUTE_MS = 30 * 24 * 60 * 60 * 1000;
 export const CSRF_HEADER = 'x-vcraft-request';
