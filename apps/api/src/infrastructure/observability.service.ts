@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
+import { NotificationOutbox } from '../modules/notifications/outbox.entities.js';
+import { EscrowLedgerEntry, FarmWallet } from '../modules/payments/payments.entities.js';
 
 const DURATION_BUCKETS = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] as const;
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -50,23 +52,32 @@ export class ObservabilityService {
   }
 
   async renderPrometheus(db: DataSource): Promise<string> {
-    const [[outboxRow], [walletRow], [ledgerRow]] = await Promise.all([
-      db.query<{ cnt: number }[]>(
-        `SELECT COUNT(*)::int AS cnt FROM notification_outbox WHERE status = 'pending'`,
-      ),
-      db.query<{ total: string }[]>(
-        `SELECT COALESCE(SUM("pendingEscrowVnd"), 0)::text AS total FROM farm_wallets`,
-      ),
-      db.query<{ total: string }[]>(
-        `SELECT COALESCE(SUM("balanceAfterVnd"), 0)::text AS total
-         FROM (
-           SELECT DISTINCT ON (COALESCE("allocationId", "retailOrderId", "tourBookingId"))
-                  "balanceAfterVnd"
-           FROM escrow_ledger
-           ORDER BY COALESCE("allocationId", "retailOrderId", "tourBookingId"), sequence DESC
-         ) latest`,
-      ),
+    const groupKey = (alias: string) =>
+      `COALESCE(${alias}.allocationId, ${alias}.retailOrderId, ${alias}.tourBookingId)`;
+    const [outboxCount, walletRow, ledgerRow] = await Promise.all([
+      db.getRepository(NotificationOutbox).countBy({ status: 'pending' }),
+      db
+        .getRepository(FarmWallet)
+        .createQueryBuilder('w')
+        .select('COALESCE(SUM(w.pendingEscrowVnd), 0)', 'total')
+        .getRawOne<{ total: string }>(),
+      // Số dư mới nhất của mỗi nhóm bút toán (phần phân bổ, đơn lẻ hoặc đặt tour): dòng có `sequence` lớn nhất.
+      db
+        .getRepository(EscrowLedgerEntry)
+        .createQueryBuilder('l')
+        .select('COALESCE(SUM(l.balanceAfterVnd), 0)', 'total')
+        .where((qb) => {
+          const latest = qb
+            .subQuery()
+            .select('MAX(l2.sequence)')
+            .from(EscrowLedgerEntry, 'l2')
+            .where(`${groupKey('l2')} = ${groupKey('l')}`)
+            .getQuery();
+          return `l.sequence = ${latest}`;
+        })
+        .getRawOne<{ total: string }>(),
     ]);
+    const outboxRow = { cnt: outboxCount };
 
     const walletPending = BigInt(walletRow?.total ?? '0');
     const ledgerPending = BigInt(ledgerRow?.total ?? '0');
@@ -117,7 +128,7 @@ export class ObservabilityService {
     lines.push(
       '# HELP vbloom_outbox_pending_total Pending transactional notification outbox items.',
       '# TYPE vbloom_outbox_pending_total gauge',
-      `vbloom_outbox_pending_total ${outboxRow?.cnt ?? 0}`,
+      `vbloom_outbox_pending_total ${outboxRow.cnt}`,
       '# HELP vbloom_escrow_balance_mismatch Absolute VND difference between farm_wallets.pendingEscrowVnd and active escrow_ledger balances.',
       '# TYPE vbloom_escrow_balance_mismatch gauge',
       `vbloom_escrow_balance_mismatch ${mismatch.toString()}`,

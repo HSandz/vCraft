@@ -5,12 +5,14 @@ import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { defer, lastValueFrom } from 'rxjs';
+import { MoreThan } from 'typeorm';
 import type { DataSource, EntityManager, ObjectLiteral, Repository } from 'typeorm';
 import type { Response } from 'express';
 import { Clock } from '../../common/clock.js';
 import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { conflict, invalid } from '../../common/http.js';
 import type { AuthedRequest } from '../auth/auth.decorators.js';
+import { IdempotencyKey } from './idempotency.entity.js';
 import { HOUR, RATE_LIMIT, RateLimiter, type RateLimitRule } from '../auth/rate-limit.js';
 
 export const IDEMPOTENCY = Symbol('idempotency');
@@ -40,6 +42,11 @@ export function commitSideEffect<T extends HttpException>(error: T): T {
 }
 export function transactionRepository<T extends ObjectLiteral>(repository: Repository<T>) {
   return writeManager()?.getRepository<T>(repository.target) ?? repository;
+}
+
+/** Cột JSON NOT NULL: giá trị rỗng phải lưu là JSON `null`, không phải NULL của SQL (ORM bỏ qua null khi tuần tự hóa). */
+function jsonValue(value: unknown) {
+  return (value ?? (() => "'null'")) as never;
 }
 
 function canonicalJson(value: unknown): string {
@@ -90,11 +97,17 @@ export class IdempotencyInterceptor implements NestInterceptor {
         // Cùng khóa đợi commit trên mọi tiến trình API; rollback tự giải phóng khóa.
         await this.dialect.acquireTransactionLock(manager, JSON.stringify([accountId, route, key]));
         const now = this.clock.now();
-        const [saved] = await manager.query(
-          `SELECT "requestHash", "statusCode", "responseBody" FROM idempotency_keys
-           WHERE "accountId" = $1 AND route = $2 AND key = $3 AND "expiresAt" > $4`,
-          [accountId, route, key, now],
-        );
+        const saved = await manager.findOne(IdempotencyKey, {
+          where: { accountId, route, key, expiresAt: MoreThan(now) },
+          select: {
+            key: true,
+            accountId: true,
+            route: true,
+            requestHash: true,
+            statusCode: true,
+            responseBody: true,
+          },
+        });
         if (saved) {
           if (saved.requestHash !== requestHash) {
             throw conflict('Mã thao tác đã được dùng với dữ liệu khác.', 'IDEMPOTENCY_KEY_REUSED');
@@ -136,21 +149,18 @@ export class IdempotencyInterceptor implements NestInterceptor {
           throw error;
         }
         if (committedError) return { error: committedError };
-        await manager.query(
-          `INSERT INTO idempotency_keys (key, "accountId", route, "requestHash", "statusCode", "responseBody", "expiresAt")
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
-           ON CONFLICT ("accountId", route, key) DO UPDATE SET "requestHash" = EXCLUDED."requestHash",
-             "statusCode" = EXCLUDED."statusCode", "responseBody" = EXCLUDED."responseBody",
-             "expiresAt" = EXCLUDED."expiresAt"`,
-          [
+        await manager.upsert(
+          IdempotencyKey,
+          {
             key,
             accountId,
             route,
             requestHash,
-            response.statusCode,
-            JSON.stringify(body ?? null),
-            new Date(this.clock.now().getTime() + 24 * HOUR),
-          ],
+            statusCode: response.statusCode,
+            responseBody: jsonValue(body),
+            expiresAt: new Date(this.clock.now().getTime() + 24 * HOUR),
+          },
+          ['accountId', 'route', 'key'],
         );
         return { body, afterCommit };
       });
@@ -158,16 +168,12 @@ export class IdempotencyInterceptor implements NestInterceptor {
       if (!result.afterCommit) return result.body;
       try {
         const finalized = await result.afterCommit(result.body);
-        await this.database.query(
-          `UPDATE idempotency_keys SET "responseBody" = $4 WHERE "accountId" = $1 AND route = $2 AND key = $3`,
-          [accountId, route, key, JSON.stringify(finalized ?? null)],
-        );
+        await this.database
+          .getRepository(IdempotencyKey)
+          .update({ accountId, route, key }, { responseBody: jsonValue(finalized) });
         return finalized;
       } catch (error) {
-        await this.database.query(
-          `DELETE FROM idempotency_keys WHERE "accountId" = $1 AND route = $2 AND key = $3`,
-          [accountId, route, key],
-        );
+        await this.database.getRepository(IdempotencyKey).delete({ accountId, route, key });
         throw error;
       }
     });

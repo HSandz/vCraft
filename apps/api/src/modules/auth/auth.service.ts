@@ -4,8 +4,10 @@ import { EmailVerificationService } from './email-verification.service.js';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Not } from 'typeorm';
+import { In, IsNull, Not } from 'typeorm';
 import { loadFarmMembership } from '../artisans/farm-access.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { FarmStaff } from '../artisans/farm-staff.entity.js';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { escapeLike } from '../../common/dto.js';
@@ -352,12 +354,21 @@ export class AuthService {
       await repo.save(account);
       await this.revokeSessions(manager, account.id);
       // Nhân viên của nhà vườn mình sở hữu mất phiên: nhà vườn ngừng hoạt động theo chủ.
-      await manager.query(
-        `DELETE FROM sessions s USING farm_staff fs, artisan_profiles p
-         WHERE p."accountId" = $1 AND p.id = fs."artisanId" AND fs."revokedAt" IS NULL
-           AND s."accountId" = fs."accountId"`,
-        [account.id],
-      );
+      const ownedFarmIds = (
+        await manager
+          .getRepository(ArtisanProfile)
+          .find({ where: { accountId: account.id }, select: { id: true } })
+      ).map((farm) => farm.id);
+      if (ownedFarmIds.length > 0) {
+        const staffIds = (
+          await manager.getRepository(FarmStaff).find({
+            where: { artisanId: In(ownedFarmIds), revokedAt: IsNull() },
+            select: { accountId: true },
+          })
+        ).map((staff) => staff.accountId);
+        if (staffIds.length > 0)
+          await manager.getRepository(Session).delete({ accountId: In(staffIds) });
+      }
       await this.history.record(manager, {
         entityType: 'account',
         entityId: account.id,
@@ -422,26 +433,52 @@ export class AuthService {
       .skip((filter.page - 1) * filter.pageSize)
       .take(filter.pageSize)
       .getManyAndCount();
-    const farms = items.length
-      ? await this.accounts.manager.query<
-          {
-            accountId: string;
-            id: string;
-            slug: string;
-            name: string;
-            status: FarmStatus;
-            isOwner: boolean;
-          }[]
-        >(
-          `SELECT p."accountId" AS "accountId", p.id, p.slug, p.name, p.status, true AS "isOwner"
-             FROM artisan_profiles p WHERE p."accountId" = ANY($1::uuid[])
-           UNION ALL
-           SELECT fs."accountId", p.id, p.slug, p.name, p.status, false
-             FROM farm_staff fs JOIN artisan_profiles p ON p.id = fs."artisanId"
-            WHERE fs."accountId" = ANY($1::uuid[]) AND fs."revokedAt" IS NULL`,
-          [items.map((item) => item.id)],
-        )
-      : [];
+    const ids = items.map((item) => item.id);
+    const farms: {
+      accountId: string;
+      id: string;
+      slug: string;
+      name: string;
+      status: FarmStatus;
+      isOwner: boolean;
+    }[] = [];
+    if (ids.length > 0) {
+      // Nhà vườn sở hữu trước, rồi nhà vườn mình làm nhân viên: `find` bên dưới lấy dòng đầu theo thứ tự này.
+      const owned = await this.accounts.manager.getRepository(ArtisanProfile).find({
+        where: { accountId: In(ids) },
+        select: { id: true, accountId: true, slug: true, name: true, status: true },
+      });
+      for (const p of owned) {
+        farms.push({
+          accountId: p.accountId,
+          id: p.id,
+          slug: p.slug,
+          name: p.name,
+          status: p.status,
+          isOwner: true,
+        });
+      }
+      const staffed = await this.accounts.manager
+        .createQueryBuilder(FarmStaff, 'fs')
+        .innerJoin(ArtisanProfile, 'p', 'p.id = fs.artisanId')
+        .select([
+          'fs.accountId AS "accountId"',
+          'p.id AS id',
+          'p.slug AS slug',
+          'p.name AS name',
+          'p.status AS status',
+        ])
+        .where('fs.accountId IN (:...ids)', { ids })
+        .andWhere('fs.revokedAt IS NULL')
+        .getRawMany<{
+          accountId: string;
+          id: string;
+          slug: string;
+          name: string;
+          status: FarmStatus;
+        }>();
+      for (const row of staffed) farms.push({ ...row, isOwner: false });
+    }
     return {
       items: items.map((item) => {
         const farm = farms.find((f) => f.accountId === item.id);

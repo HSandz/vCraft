@@ -3,7 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
-import { FarmMetrics } from './review.entities.js';
+import { Allocation } from '../orders/order.entities.js';
+import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
+import { RetailOrder, RetailOrderItem } from '../retail/retail.entities.js';
+import { TourBooking } from '../tourism/tourism.entities.js';
+import { FarmMetrics, Review } from './review.entities.js';
 import type { FarmMetricsSummary } from './review-rules.js';
 
 export const EMPTY_FARM_METRICS: FarmMetricsSummary = {
@@ -15,6 +19,20 @@ export const EMPTY_FARM_METRICS: FarmMetricsSummary = {
   medianResponseMinutes: null,
 };
 
+/** Làm tròn nửa lên của `numerator / denominator` bằng số nguyên (khớp `ROUND` của SQL, không dính sai số số thực). */
+const roundHalfUp = (numerator: bigint, denominator: bigint) =>
+  (2n * numerator + denominator) / (2n * denominator);
+
+/** Trung vị (nội suy tuyến tính như `PERCENTILE_CONT(0.5)`), tính theo phút, làm tròn nguyên; thời gian âm coi là 0. */
+function medianMinutes(minutes: number[]): number | null {
+  if (minutes.length === 0) return null;
+  const sorted = minutes.map((value) => Math.max(0, value)).sort((a, b) => a - b);
+  const mid = sorted.length / 2;
+  const median =
+    sorted.length % 2 === 1 ? sorted[Math.floor(mid)]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+  return Math.round(median);
+}
+
 @Injectable()
 export class FarmMetricsService {
   constructor(
@@ -23,94 +41,97 @@ export class FarmMetricsService {
   ) {}
 
   async ensureRow(manager: EntityManager, artisanId: string): Promise<void> {
-    await manager.query(
-      `INSERT INTO farm_metrics ("artisanId", "updatedAt") VALUES ($1, $2) ON CONFLICT ("artisanId") DO NOTHING`,
-      [artisanId, this.clock.now()],
-    );
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(FarmMetrics)
+      .values({ artisanId, averageRating: 0, updatedAt: this.clock.now() })
+      .orIgnore()
+      .execute();
   }
 
   async recalculateRatings(manager: EntityManager, artisanId: string): Promise<void> {
     await this.ensureRow(manager, artisanId);
-    const [row] = await manager.query<[{ avg: string | null; count: string }]>(
-      `
-      SELECT
-        COALESCE(ROUND(AVG("overallRating")::numeric, 2), 0)::text AS avg,
-        COUNT(*)::text AS count
-      FROM reviews
-      WHERE "artisanId" = $1 AND status = 'published'
-      `,
-      [artisanId],
-    );
-    await manager.query(
-      `
-      UPDATE farm_metrics
-      SET "averageRating" = $2, "reviewCount" = $3, "updatedAt" = $4
-      WHERE "artisanId" = $1
-      `,
-      [artisanId, row?.avg ?? '0', Number(row?.count ?? 0), this.clock.now()],
+    const row = await manager
+      .getRepository(Review)
+      .createQueryBuilder('r')
+      .select('COALESCE(SUM(r.overallRating), 0)', 'sum')
+      .addSelect('COUNT(*)', 'count')
+      .where('r.artisanId = :artisanId', { artisanId })
+      .andWhere("r.status = 'published'")
+      .getRawOne<{ sum: string; count: string }>();
+    const count = BigInt(row?.count ?? 0);
+    const averageRating =
+      count === 0n ? 0 : Number(roundHalfUp(BigInt(row!.sum) * 100n, count)) / 100;
+    await manager.update(
+      FarmMetrics,
+      { artisanId },
+      { averageRating, reviewCount: Number(count), updatedAt: this.clock.now() },
     );
   }
 
   async recalculateOperations(manager: EntityManager, artisanId: string): Promise<void> {
     await this.ensureRow(manager, artisanId);
-    const [ops] = await manager.query<
-      [{ completed_orders: string; units_sold: string; on_time_rate: string | null }]
-    >(
-      `
-      SELECT
-        (COUNT(DISTINCT a."orderId") FILTER (WHERE a.status = 'confirmed') +
-          (SELECT count(*) FROM retail_orders r WHERE r."artisanId" = $1 AND r.status = 'completed') +
-          (SELECT count(*) FROM tour_bookings tb WHERE tb."artisanId" = $1 AND tb.status = 'completed'))::text AS completed_orders,
-        (COALESCE(SUM(COALESCE(a."deliveredQty", a.quantity)) FILTER (WHERE a.status = 'confirmed'), 0) +
-          (SELECT COALESCE(sum(i.quantity),0) FROM retail_order_items i JOIN retail_orders r ON r.id = i."retailOrderId"
-           WHERE r."artisanId" = $1 AND r.status = 'completed'))::text AS units_sold,
-        CASE
-          WHEN COUNT(*) FILTER (WHERE a.status = 'confirmed') > 0 THEN
-            ROUND(
-              100.0 * COUNT(*) FILTER (WHERE a.status = 'confirmed' AND a."deliveredOn" <= a."committedOn")
-              / COUNT(*) FILTER (WHERE a.status = 'confirmed'),
-              2
-            )::text
-          ELSE NULL
-        END AS on_time_rate
-      FROM allocations a
-      WHERE a."artisanId" = $1
-      `,
-      [artisanId],
-    );
-    const [resp] = await manager.query<[{ median_minutes: number | null }]>(
-      `
-      SELECT
-        ROUND(
-          PERCENTILE_CONT(0.5) WITHIN GROUP (
-            ORDER BY GREATEST(0, EXTRACT(EPOCH FROM (b."submittedAt" - qr."sentAt")) / 60.0)
-          )
-        )::int AS median_minutes
-      FROM bids b
-      INNER JOIN quotation_requests qr ON qr.id = b."requestId"
-      WHERE b."artisanId" = $1 AND b."submittedAt" IS NOT NULL AND qr."sentAt" IS NOT NULL
-      `,
-      [artisanId],
-    );
-    await manager.query(
-      `
-      UPDATE farm_metrics
-      SET
-        "completedOrdersCount" = $2,
-        "totalUnitsSold" = $3,
-        "onTimeDeliveryRate" = $4,
-        "medianResponseMinutes" = $5,
-        "updatedAt" = $6
-      WHERE "artisanId" = $1
-      `,
-      [
-        artisanId,
-        Number(ops?.completed_orders ?? 0),
-        ops?.units_sold ?? '0',
-        ops?.on_time_rate ?? null,
-        resp?.median_minutes ?? null,
-        this.clock.now(),
-      ],
+    const allocations = await manager
+      .getRepository(Allocation)
+      .createQueryBuilder('a')
+      .select("COUNT(DISTINCT CASE WHEN a.status = 'confirmed' THEN a.orderId END)", 'orders')
+      .addSelect(
+        "COALESCE(SUM(CASE WHEN a.status = 'confirmed' THEN COALESCE(a.deliveredQty, a.quantity) ELSE 0 END), 0)",
+        'units',
+      )
+      .addSelect(
+        "COALESCE(SUM(CASE WHEN a.status = 'confirmed' THEN 1 ELSE 0 END), 0)",
+        'confirmed',
+      )
+      .addSelect(
+        "COALESCE(SUM(CASE WHEN a.status = 'confirmed' AND a.deliveredOn <= a.committedOn THEN 1 ELSE 0 END), 0)",
+        'onTime',
+      )
+      .where('a.artisanId = :artisanId', { artisanId })
+      .getRawOne<{ orders: string; units: string; confirmed: string; onTime: string }>();
+    const [retailCompleted, tourCompleted, retailUnits] = await Promise.all([
+      manager.countBy(RetailOrder, { artisanId, status: 'completed' }),
+      manager.countBy(TourBooking, { artisanId, status: 'completed' }),
+      manager
+        .getRepository(RetailOrderItem)
+        .createQueryBuilder('i')
+        .innerJoin(RetailOrder, 'r', 'r.id = i.retailOrderId')
+        .select('COALESCE(SUM(i.quantity), 0)', 'units')
+        .where('r.artisanId = :artisanId', { artisanId })
+        .andWhere("r.status = 'completed'")
+        .getRawOne<{ units: string }>(),
+    ]);
+    const confirmed = BigInt(allocations?.confirmed ?? 0);
+    const onTimeRate =
+      confirmed === 0n
+        ? null
+        : Number(roundHalfUp(BigInt(allocations!.onTime) * 10_000n, confirmed)) / 100;
+    const bids = await manager
+      .getRepository(Bid)
+      .createQueryBuilder('b')
+      .innerJoin(QuotationRequest, 'qr', 'qr.id = b.requestId')
+      .select('b.submittedAt', 'submittedAt')
+      .addSelect('qr.sentAt', 'sentAt')
+      .where('b.artisanId = :artisanId', { artisanId })
+      .andWhere('b.submittedAt IS NOT NULL')
+      .andWhere('qr.sentAt IS NOT NULL')
+      .getRawMany<{ submittedAt: Date; sentAt: Date }>();
+    await manager.update(
+      FarmMetrics,
+      { artisanId },
+      {
+        completedOrdersCount: Number(allocations?.orders ?? 0) + retailCompleted + tourCompleted,
+        totalUnitsSold: Number(allocations?.units ?? 0) + Number(retailUnits?.units ?? 0),
+        onTimeDeliveryRate: onTimeRate,
+        medianResponseMinutes: medianMinutes(
+          bids.map(
+            (bid) =>
+              (new Date(bid.submittedAt).getTime() - new Date(bid.sentAt).getTime()) / 60_000,
+          ),
+        ),
+        updatedAt: this.clock.now(),
+      },
     );
   }
 

@@ -59,3 +59,7 @@ Loại chủ sở hữu `village-landmark` (QT-BD-10): công khai, tối đa m�
 `POST /api/media` có quota 30 lần/10 phút/tài khoản. Ảnh đã xử lý có dấu `pending_uploads` trước giao dịch ghi metadata. Nếu giao dịch hoàn tác, dấu vẫn còn để worker dọn blob. Xóa ảnh ghi dấu dọn trong giao dịch rồi mới xóa tệp sau commit. Worker cũng dọn metadata mất chủ sở hữu ở các loại đã biết (gồm cả ảnh đánh giá `ownerType = 'review'`, tối đa 5 ảnh công khai) và tệp đĩa cũ không có metadata, với thời gian chờ 24 giờ tính hoàn toàn qua `Clock` được tiêm thay vì `Date.now()` / `now()` của hệ thống. Xem [MediaService](../../apps/api/src/modules/media/media.service.ts).
 
 Ảnh tin nhắn, ảnh bàn giao đơn lẻ và minh chứng khiếu nại lẻ dùng chính sách riêng tư theo quyền sở hữu hội thoại hoặc giao dịch. Người tham gia không mở được ảnh của tin nhắn đã thu hồi. Điều phối và kiểm duyệt xem ảnh theo quyền hòa giải của hội thoại. [Hộp thư](messaging.md) · [Bán lẻ](retail.md)
+
+## Truy cập dữ liệu bằng entity (19/12/2026)
+
+`media.service.ts` không còn SQL thô. Hàng chờ dọn `pending_uploads` ghi bằng `insert(...).orIgnore()` theo đợt 1000 dòng; dọn ảnh mồ côi tìm theo từng loại chủ sở hữu bằng `NOT EXISTS` trong query builder trên các entity (`ArtisanProfile`, `Product`, `Review`...) rồi xóa và xếp vào hàng chờ; vòng xóa lấy tối đa 50 dòng bằng `lock: { mode: 'pessimistic_write', onLocked: 'skip_locked' }`.

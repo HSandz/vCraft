@@ -1,17 +1,29 @@
 import { allocationSubtotal } from '../payments/money.js';
+import { Dispute as DisputeEntity } from './dispute.entities.js';
 import { disputeTransitions, type DisputeState } from './dispute-states.js';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { type DataSource, type EntityManager, In } from 'typeorm';
+import {
+  type DataSource,
+  type EntityManager,
+  In,
+  IsNull,
+  LessThanOrEqual,
+  Not,
+  type SelectQueryBuilder,
+} from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, notFound, unprocessable } from '../../common/http.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import { Account } from '../auth/account.entity.js';
 import { COORDINATOR_ROLES, FINANCE_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
+import { Shipment } from '../logistics/logistics.entities.js';
 import { ShipmentsService } from '../logistics/shipments.service.js';
+import { MediaFile } from '../media/media.entity.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { writeManager } from '../operations/idempotency.js';
@@ -60,10 +72,46 @@ interface View extends Dispute {
   subtotalVnd: string;
 }
 
-const lookup = `SELECT d.*, a."orderId", q.code AS "orderCode", p.name AS "farmName",
-     COALESCE(a."valuationVnd", a.quantity::bigint * a."unitPrice")::text AS "subtotalVnd"
-     FROM disputes d JOIN allocations a ON a.id = d."allocationId" JOIN orders o ON o.id = a."orderId"
-     JOIN quotation_requests q ON q.id = o."requestId" JOIN artisan_profiles p ON p.id = a."artisanId"`;
+/**
+ * Khiếu nại kèm đơn hàng, nhà vườn và giá trị phần hàng. Chỉ nối các thực thể (không có SQL riêng của hệ quản trị);
+ * `subtotalVnd` tính bằng `allocationSubtotal` thay cho `COALESCE(valuationVnd, quantity * unitPrice)::text`.
+ */
+async function loadViews(
+  manager: EntityManager,
+  filter: (query: SelectQueryBuilder<DisputeEntity>) => void,
+  limit?: number,
+): Promise<View[]> {
+  const query = manager
+    .createQueryBuilder(DisputeEntity, 'd')
+    .innerJoin(Allocation, 'a', 'a.id = d.allocationId')
+    .innerJoin(Order, 'o', 'o.id = a.orderId')
+    .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+    .innerJoin(ArtisanProfile, 'p', 'p.id = a.artisanId')
+    .addSelect('a.orderId', 'orderId')
+    .addSelect('q.code', 'orderCode')
+    .addSelect('p.name', 'farmName')
+    .addSelect('a.valuationVnd', 'valuationVnd')
+    .addSelect('a.quantity', 'quantity')
+    .addSelect('a.unitPrice', 'unitPrice');
+  filter(query);
+  if (limit) query.orderBy('d.createdAt', 'DESC').limit(limit);
+  const { entities, raw } = await query.getRawAndEntities();
+  const extras = new Map(raw.map((row: Record<string, unknown>) => [row.d_id as string, row]));
+  return entities.map((entity) => {
+    const row = extras.get(entity.id)!;
+    return {
+      ...entity,
+      orderId: row.orderId as string,
+      orderCode: row.orderCode as string,
+      farmName: row.farmName as string,
+      subtotalVnd: allocationSubtotal({
+        quantity: Number(row.quantity),
+        unitPrice: Number(row.unitPrice),
+        valuationVnd: (row.valuationVnd as string | null) ?? null,
+      }).toString(),
+    } as unknown as View;
+  });
+}
 
 @Injectable()
 export class DisputesService {
@@ -96,7 +144,7 @@ export class DisputesService {
   }
 
   private async viewOne(manager: EntityManager, id: string) {
-    const [row] = await manager.query<View[]>(`${lookup} WHERE d.id = $1`, [id]);
+    const [row] = await loadViews(manager, (query) => query.where('d.id = :id', { id }));
     if (!row) throw notFound('Không tìm thấy khiếu nại.');
     return row;
   }
@@ -133,11 +181,10 @@ export class DisputesService {
         return;
     }
     if (media && user.role === 'shipper') {
-      const [assigned] = await manager.query(
-        'SELECT id FROM shipments WHERE "allocationId" = $1 AND "shipperId" = $2 LIMIT 1',
-        [claim.allocationId, user.id],
-      );
-      if (assigned) return;
+      if (
+        await manager.existsBy(Shipment, { allocationId: claim.allocationId, shipperId: user.id })
+      )
+        return;
     }
     throw forbidden();
   }
@@ -211,10 +258,10 @@ export class DisputesService {
       if (!part) throw notFound('Không tìm thấy phần hàng.');
       assertNotOwnFarm(user, part.artisanId, 'Bạn không thể khiếu nại nhà vườn của chính mình.');
       this.assertInspection(part);
-      const [existing] = await manager.query<{ id: string; status: string }[]>(
-        'SELECT id,status FROM disputes WHERE "allocationId" = $1 AND status <> \'closed\'',
-        [part.id],
-      );
+      const existing = await manager.findOne(DisputeEntity, {
+        where: { allocationId: part.id, status: Not('closed') },
+        select: { id: true, status: true },
+      });
       if (existing) throw conflict('Phần hàng đã có khiếu nại.', 'DISPUTE_EXISTS', existing);
       const max = allocationSubtotal(part);
       const amount = input.requestedRefundVnd && BigInt(input.requestedRefundVnd);
@@ -223,28 +270,30 @@ export class DisputesService {
           'Tiền yêu cầu hoàn phải lớn hơn 0 và không vượt giá trị phần hàng.',
           'INVALID_REFUND_AMOUNT',
         );
-      const [draft] = await manager.query<Dispute[]>(
-        `INSERT INTO disputes ("allocationId","buyerId",reason,"requestedRemedy","requestedRefundVnd",description,status)
-         VALUES ($1,$2,$3,$4,$5,$6,'draft') RETURNING *`,
-        [
-          part.id,
-          user.id,
-          input.reason,
-          input.requestedRemedy,
-          input.requestedRemedy === 'partial_refund' ? input.requestedRefundVnd : null,
-          input.description,
-        ],
-      );
+      const { identifiers } = await manager.insert(DisputeEntity, {
+        allocationId: part.id,
+        buyerId: user.id,
+        reason: input.reason,
+        requestedRemedy: input.requestedRemedy,
+        requestedRefundVnd:
+          input.requestedRemedy === 'partial_refund' ? (input.requestedRefundVnd ?? null) : null,
+        description: input.description,
+        status: 'draft',
+      });
+      const draft = await manager.findOneByOrFail(DisputeEntity, {
+        id: identifiers[0]!.id as string,
+      });
       return draft;
     });
   }
 
   private async evidence(manager: EntityManager, ownerType: string, id: string) {
-    const [row] = await manager.query<{ count: string }[]>(
-      `SELECT count(*) FROM media_files WHERE "ownerType" = $1 AND "ownerId" = $2 AND visibility = 'private'`,
-      [ownerType, id],
-    );
-    if (Number(row!.count) < 1 || Number(row!.count) > 6)
+    const count = await manager.countBy(MediaFile, {
+      ownerType,
+      ownerId: id,
+      visibility: 'private',
+    });
+    if (count < 1 || count > 6)
       throw unprocessable('Cần từ 1 đến 6 ảnh minh chứng.', 'DISPUTE_EVIDENCE_REQUIRED');
   }
 
@@ -292,9 +341,14 @@ export class DisputesService {
       this.assertInspection(part);
       await this.evidence(manager, BUYER_EVIDENCE, id);
       const due = new Date(this.clock.now().getTime() + 24 * 60 * 60_000);
-      await manager.query(
-        `UPDATE disputes SET status = 'awaiting_vendor_response', "vendorResponseDueAt" = $2, version = version + 1 WHERE id = $1`,
-        [id, due],
+      await manager.update(
+        DisputeEntity,
+        { id },
+        {
+          status: 'awaiting_vendor_response',
+          vendorResponseDueAt: due,
+          version: () => 'version + 1',
+        },
       );
       await this.audit(manager, claim, 'awaiting_vendor_response', user);
       await this.payments.escrow.freeze(manager, part, id, user.id);
@@ -326,18 +380,16 @@ export class DisputesService {
       this.assertVersion(claim, version);
       if (action === 'contest') {
         await this.evidence(manager, VENDOR_EVIDENCE, id);
-        await manager.query(
-          `UPDATE disputes SET status = 'under_mediation', "vendorResponse" = $2, version = version + 1 WHERE id = $1`,
-          [id, response],
+        await manager.update(
+          DisputeEntity,
+          { id },
+          { status: 'under_mediation', vendorResponse: response, version: () => 'version + 1' },
         );
         await this.audit(manager, claim, 'under_mediation', user);
         await this.notifyCoordinators(manager, claim, 'Nhà vườn gửi phản hồi và ảnh đối chứng');
       } else {
         await this.factor.requireStepUp(user, manager);
-        await manager.query('UPDATE disputes SET "vendorResponse" = $2 WHERE id = $1', [
-          id,
-          response,
-        ]);
+        await manager.update(DisputeEntity, { id }, { vendorResponse: response });
         const verdict =
           claim.requestedRemedy === 'replacement_delivery' ? 'replacement' : claim.requestedRemedy;
         await this.verdict(
@@ -377,9 +429,17 @@ export class DisputesService {
         'Số tiền hoàn phải lớn hơn 0 và không vượt giá trị phần hàng.',
         'INVALID_REFUND_AMOUNT',
       );
-    await manager.query(
-      `UPDATE disputes SET status = 'resolved', verdict = $2, "refundVnd" = $3, "verdictNote" = $4, "verdictById" = $5, version = version + 1 WHERE id = $1`,
-      [claim.id, verdict, refund.toString(), note, user.id],
+    await manager.update(
+      DisputeEntity,
+      { id: claim.id },
+      {
+        status: 'resolved',
+        verdict,
+        refundVnd: refund.toString(),
+        verdictNote: note,
+        verdictById: user.id,
+        version: () => 'version + 1',
+      },
     );
     await this.audit(manager, claim, 'resolved', user, note);
   }
@@ -437,9 +497,10 @@ export class DisputesService {
         user.id,
       );
     }
-    await manager.query(
-      `UPDATE disputes SET status = 'closed', version = version + 1 WHERE id = $1`,
-      [claim.id],
+    await manager.update(
+      DisputeEntity,
+      { id: claim.id },
+      { status: 'closed', version: () => 'version + 1' },
     );
     await this.audit(manager, claim, 'closed', user);
     await this.notifications.notify(
@@ -464,16 +525,25 @@ export class DisputesService {
 
   async list(user: AuthUser) {
     const manager = this.database.manager;
-    let where = "WHERE d.status <> 'draft'";
-    const args: (string | null)[] = [];
-    if (user.role === 'member') {
+    let farmId: string | null = null;
+    const isMember = user.role === 'member';
+    if (isMember) {
       // Thành viên thấy khiếu nại mình lập (bên mua) và khiếu nại gửi tới nhà vườn do mình làm chủ (bên bán).
-      const farmId = user.farm?.isOwner && user.farm.status === 'active' ? user.farm.id : null;
-      args.push(user.id, farmId);
-      where = `WHERE (d."buyerId" = $1 OR (d.status <> 'draft' AND a."artisanId" = $2::uuid))`;
+      farmId = user.farm?.isOwner && user.farm.status === 'active' ? user.farm.id : null;
     } else if (!hasRole(user.role, COORDINATOR_ROLES) && !hasRole(user.role, FINANCE_ROLES))
       throw forbidden();
-    return manager.query<View[]>(`${lookup} ${where} ORDER BY d."createdAt" DESC LIMIT 100`, args);
+    return loadViews(
+      manager,
+      (query) => {
+        if (isMember) {
+          query.where("(d.buyerId = :buyerId OR (d.status <> 'draft' AND a.artisanId = :farmId))", {
+            buyerId: user.id,
+            farmId,
+          });
+        } else query.where("d.status <> 'draft'");
+      },
+      100,
+    );
   }
 
   async detail(user: AuthUser, id: string) {
@@ -493,16 +563,23 @@ export class DisputesService {
 
   async sweep() {
     const now = this.clock.now();
-    const due = await this.database.query<{ id: string }[]>(
-      `SELECT id FROM disputes WHERE "allocationId" IS NOT NULL AND status = 'awaiting_vendor_response' AND "vendorResponseDueAt" <= $1 ORDER BY "vendorResponseDueAt", id LIMIT 100`,
-      [now],
-    );
+    const due = await this.database.getRepository(DisputeEntity).find({
+      where: {
+        allocationId: Not(IsNull()),
+        status: 'awaiting_vendor_response',
+        vendorResponseDueAt: LessThanOrEqual(now),
+      },
+      select: { id: true },
+      order: { vendorResponseDueAt: 'ASC', id: 'ASC' },
+      take: 100,
+    });
     for (const { id } of due) {
       await this.withClaim(id, async (manager, _order, _request, claim) => {
         if (claim.status !== 'awaiting_vendor_response' || claim.vendorResponseDueAt! > now) return;
-        await manager.query(
-          `UPDATE disputes SET status = 'under_mediation', version = version + 1 WHERE id = $1`,
-          [id],
+        await manager.update(
+          DisputeEntity,
+          { id },
+          { status: 'under_mediation', version: () => 'version + 1' },
         );
         await this.audit(
           manager,

@@ -8,19 +8,14 @@ import { conflict, forbidden } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { Account } from './account.entity.js';
+import { AccountFactor } from './auth-extras.entities.js';
+import { Session } from './session.entity.js';
 import { FINANCE_ROLES, hasRole } from './admin-roles.js';
 import type { AuthUser } from './auth.types.js';
 import { base32, open, safeEqual, seal, totp } from './factor-crypto.js';
 import { Mailer } from './mailer.js';
 import { verifyPassword } from './password.js';
 import { MINUTE } from './rate-limit.js';
-
-interface Factor {
-  secret: string;
-  enabledAt: Date | null;
-  setupExpiresAt: Date;
-  lastCounter: string;
-}
 
 @Injectable()
 export class TwoFactorService {
@@ -46,22 +41,22 @@ export class TwoFactorService {
     manager: EntityManager,
     accountId: string,
     lock = false,
-  ): Promise<Factor | undefined> {
-    const [row] = await manager.query<Factor[]>(
-      `SELECT * FROM account_factors WHERE "accountId" = $1 ${lock ? 'FOR UPDATE' : ''}`,
-      [accountId],
-    );
-    return row;
+  ): Promise<AccountFactor | undefined> {
+    const row = await manager.findOne(AccountFactor, {
+      where: { accountId },
+      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
+    return row ?? undefined;
   }
 
   async status(user: AuthUser, manager = this.database.manager) {
     const factor = await this.factor(manager, user.id);
     const required = hasRole(user.role, FINANCE_ROLES);
     if (!factor?.enabledAt) return { enabled: false, required, verified: false };
-    const [session] = await manager.query<{ factorVerifiedAt: Date | null }[]>(
-      'SELECT "factorVerifiedAt" FROM sessions WHERE id = $1 AND "accountId" = $2',
-      [user.sessionId, user.id],
-    );
+    const session = await manager.findOne(Session, {
+      where: { id: user.sessionId, accountId: user.id },
+      select: { id: true, factorVerifiedAt: true },
+    });
     const now = this.clock.now().getTime();
     const verified = session?.factorVerifiedAt;
     return {
@@ -98,11 +93,14 @@ export class TwoFactorService {
         throw forbidden('Mật khẩu hiện tại không đúng.');
       if ((await this.factor(manager, user.id, true))?.enabledAt)
         throw conflict('Xác thực hai bước đã bật.');
-      await manager.query(
-        `INSERT INTO account_factors ("accountId", secret, "setupExpiresAt")
-          VALUES ($1, $2, $3)
-          ON CONFLICT ("accountId") DO UPDATE SET secret = EXCLUDED.secret, "setupExpiresAt" = EXCLUDED."setupExpiresAt"`,
-        [user.id, seal(key, secret, user.id), new Date(this.clock.now().getTime() + 10 * MINUTE)],
+      await manager.upsert(
+        AccountFactor,
+        {
+          accountId: user.id,
+          secret: seal(key, secret, user.id),
+          setupExpiresAt: new Date(this.clock.now().getTime() + 10 * MINUTE),
+        },
+        ['accountId'],
       );
     });
     const encoded = base32(secret);
@@ -120,14 +118,12 @@ export class TwoFactorService {
     }
     if (!(await this.factor(this.database.manager, user.id))?.enabledAt) throw forbidden();
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await this.database.query(
-      'UPDATE sessions SET "factorEmailHash" = $1, "factorEmailExpiresAt" = $2 WHERE id = $3 AND "accountId" = $4',
-      [
-        this.emailHash(user, code),
-        new Date(this.clock.now().getTime() + 5 * MINUTE),
-        user.sessionId,
-        user.id,
-      ],
+    await this.database.getRepository(Session).update(
+      { id: user.sessionId, accountId: user.id },
+      {
+        factorEmailHash: this.emailHash(user, code),
+        factorEmailExpiresAt: new Date(this.clock.now().getTime() + 5 * MINUTE),
+      },
     );
     const sent = await this.mailer.send({
       to: user.email,
@@ -171,18 +167,18 @@ export class TwoFactorService {
           (step) => step > Number(factor.lastCounter) && safeEqual(totp(secret, step), code),
         );
         if (counter === undefined) throw badCode();
-        await manager.query(
-          'UPDATE account_factors SET "lastCounter" = $1 WHERE "accountId" = $2',
-          [counter, user.id],
+        await manager.update(
+          AccountFactor,
+          { accountId: user.id },
+          { lastCounter: String(counter) },
         );
       } else {
         if (action === 'enable') throw badCode();
-        const [session] = await manager.query<
-          { factorEmailHash: string | null; factorEmailExpiresAt: Date | null }[]
-        >(
-          'SELECT "factorEmailHash", "factorEmailExpiresAt" FROM sessions WHERE id = $1 AND "accountId" = $2 FOR UPDATE',
-          [user.sessionId, user.id],
-        );
+        const session = await manager.findOne(Session, {
+          where: { id: user.sessionId, accountId: user.id },
+          select: { id: true, factorEmailHash: true, factorEmailExpiresAt: true },
+          lock: { mode: 'pessimistic_write' },
+        });
         if (
           !session?.factorEmailHash ||
           !session.factorEmailExpiresAt ||
@@ -192,21 +188,20 @@ export class TwoFactorService {
           throw badCode();
       }
       if (action === 'disable') {
-        await manager.query('DELETE FROM account_factors WHERE "accountId" = $1', [user.id]);
-        await manager.query(
-          'UPDATE sessions SET "factorVerifiedAt" = NULL, "factorEmailHash" = NULL, "factorEmailExpiresAt" = NULL WHERE "accountId" = $1',
-          [user.id],
+        await manager.delete(AccountFactor, { accountId: user.id });
+        await manager.update(
+          Session,
+          { accountId: user.id },
+          { factorVerifiedAt: null, factorEmailHash: null, factorEmailExpiresAt: null },
         );
         return;
       }
       if (action === 'enable')
-        await manager.query('UPDATE account_factors SET "enabledAt" = $1 WHERE "accountId" = $2', [
-          now,
-          user.id,
-        ]);
-      await manager.query(
-        'UPDATE sessions SET "factorVerifiedAt" = $1, "factorEmailHash" = NULL, "factorEmailExpiresAt" = NULL WHERE id = $2 AND "accountId" = $3',
-        [now, user.sessionId, user.id],
+        await manager.update(AccountFactor, { accountId: user.id }, { enabledAt: now });
+      await manager.update(
+        Session,
+        { id: user.sessionId, accountId: user.id },
+        { factorVerifiedAt: now, factorEmailHash: null, factorEmailExpiresAt: null },
       );
     });
     return this.status(user);

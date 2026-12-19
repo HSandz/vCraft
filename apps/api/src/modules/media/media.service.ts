@@ -2,7 +2,8 @@ import { transactionRepository } from '../operations/idempotency.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { In } from 'typeorm';
+import { In, LessThanOrEqual } from 'typeorm';
+import type { EntityTarget, ObjectLiteral } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { invalid, notFound } from '../../common/http.js';
@@ -13,6 +14,18 @@ import type { ImageVariant } from './image-store.js';
 import { IMAGE_VARIANTS, ImageStore } from './image-store.js';
 import { MediaFile } from './media.entity.js';
 import type { MediaVisibility } from './media.entity.js';
+import { PendingUpload } from './pending-upload.entity.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { Certificate } from '../artisans/certificate.entity.js';
+import { Product } from '../catalog/catalog.entities.js';
+import { NewsPost } from '../community/news.entity.js';
+import { Dispute } from '../disputes/dispute.entities.js';
+import { Message } from '../messaging/messaging.entities.js';
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { RetailOrder } from '../retail/retail.entities.js';
+import { Review } from '../reviews/review.entities.js';
+import { Milestone } from '../traceability/traceability.entities.js';
+import { VillageLandmark } from '../village-map/landmark.entity.js';
 
 export interface UploadedFile {
   originalname: string;
@@ -76,6 +89,8 @@ export const toMediaView = (file: MediaFile): MediaView => ({
 });
 
 const MAX_DIGEST_CACHE = 2000;
+/** Số dòng mỗi lệnh ghi hàng loạt, để không vượt giới hạn tham số của driver. */
+const PENDING_BATCH = 1000;
 
 @Injectable()
 export class MediaService {
@@ -126,7 +141,7 @@ export class MediaService {
     for (const id of ids) {
       try {
         await this.store.remove(id);
-        await this.dataSource.query('DELETE FROM pending_uploads WHERE id = $1', [id]);
+        await this.dataSource.getRepository(PendingUpload).delete({ id });
       } catch {
         this.logger.warn(`Sẽ thử dọn lại tệp ảnh ${id} qua tác vụ nền.`);
       }
@@ -148,9 +163,7 @@ export class MediaService {
     );
     const ok = results.flatMap((r) => (r.image ? [r] : []));
     if (ok.length) {
-      await this.dataSource.query('INSERT INTO pending_uploads (id) SELECT unnest($1::uuid[])', [
-        ok.map(({ id }) => id),
-      ]);
+      await this.dataSource.getRepository(PendingUpload).insert(ok.map(({ id }) => ({ id: id! })));
     }
     return {
       ok,
@@ -177,11 +190,9 @@ export class MediaService {
       const id = stagedId ?? randomUUID();
       // Xóa dấu pending trong cùng giao dịch với metadata. Rollback giữ lại dấu để worker dọn.
       if (stagedId) {
-        const [[pending]] = await manager.query(
-          'DELETE FROM pending_uploads WHERE id = $1 RETURNING id',
-          [id],
-        );
-        if (!pending) throw invalid({ files: ['Ảnh tải lên đã hết hạn. Vui lòng tải lại.'] });
+        const pending = await manager.delete(PendingUpload, { id });
+        if (!pending.affected)
+          throw invalid({ files: ['Ảnh tải lên đã hết hạn. Vui lòng tải lại.'] });
       }
       for (const variant of IMAGE_VARIANTS) await this.store.save(id, variant, image[variant]);
       this.cacheDigest(id, createHash('sha256').update(image.thumb).digest('hex'));
@@ -336,73 +347,97 @@ export class MediaService {
   }
 
   private async queueRemoval(manager: EntityManager, ids: string[]): Promise<void> {
-    await manager.query(
-      'INSERT INTO pending_uploads (id) SELECT unnest($1::uuid[]) ON CONFLICT (id) DO NOTHING',
-      [ids],
-    );
+    await this.queuePending(manager, ids);
+  }
+
+  /** Ghi các id vào hàng chờ dọn (bỏ qua id đã có), theo từng đợt để không vượt giới hạn tham số của driver. */
+  private async queuePending(
+    manager: EntityManager,
+    ids: string[],
+    createdAt?: Date,
+  ): Promise<void> {
+    for (let i = 0; i < ids.length; i += PENDING_BATCH) {
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(PendingUpload)
+        .values(
+          ids.slice(i, i + PENDING_BATCH).map((id) => ({ id, ...(createdAt && { createdAt }) })),
+        )
+        .orIgnore()
+        .execute();
+    }
   }
 
   async collectGarbage(): Promise<void> {
     const now = this.clock.now();
     const before = new Date(now.getTime() - 24 * 60 * 60_000);
     // Các loại owner đa hình không thể đặt FK trực tiếp. Chỉ dọn những loại đã biết.
-    const owners = [
-      ['artisan_profiles', ['artisan-avatar', 'artisan-garden', 'artisan-evidence']],
-      ['certificates', ['certificate']],
-      ['products', ['product']],
-      ['milestones', ['milestone']],
-      ['quotation_requests', ['quotation-request']],
-      ['news_posts', ['news']],
-      ['village_landmarks', ['village-landmark']],
-      ['reviews', ['review']],
-      ['retail_orders', ['retail-pod']],
-      ['disputes', ['retail-dispute-buyer', 'retail-dispute-farm']],
-      ['messages', ['message-image']],
-    ] as const;
+    const owners: [EntityTarget<ObjectLiteral>, string[]][] = [
+      [ArtisanProfile, ['artisan-avatar', 'artisan-garden', 'artisan-evidence']],
+      [Certificate, ['certificate']],
+      [Product, ['product']],
+      [Milestone, ['milestone']],
+      [QuotationRequest, ['quotation-request']],
+      [NewsPost, ['news']],
+      [VillageLandmark, ['village-landmark']],
+      [Review, ['review']],
+      [RetailOrder, ['retail-pod']],
+      [Dispute, ['retail-dispute-buyer', 'retail-dispute-farm']],
+      [Message, ['message-image']],
+    ];
     await this.dataSource.transaction(async (manager) => {
-      for (const [table, types] of owners) {
-        await manager.query(
-          `
-          WITH removed AS (
-            DELETE FROM media_files m WHERE m."ownerType" = ANY($1)
-              AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.id = m."ownerId")
-            RETURNING id
+      for (const [owner, types] of owners) {
+        const orphans = await manager
+          .createQueryBuilder(MediaFile, 'm')
+          .select('m.id', 'id')
+          .where('m.ownerType IN (:...types)', { types })
+          .andWhere(
+            (qb) =>
+              `NOT EXISTS ${qb.subQuery().select('1').from(owner, 'o').where('o.id = m.ownerId').getQuery()}`,
           )
-          INSERT INTO pending_uploads (id, "createdAt")
-            SELECT id, $2 FROM removed ON CONFLICT (id) DO NOTHING
-        `,
-          [types, before],
-        );
+          .getRawMany<{ id: string }>();
+        if (orphans.length === 0) continue;
+        const ids = orphans.map((row) => row.id);
+        for (let i = 0; i < ids.length; i += PENDING_BATCH) {
+          await manager.delete(MediaFile, { id: In(ids.slice(i, i + PENDING_BATCH)) });
+        }
+        await this.queuePending(manager, ids, before);
       }
     });
     const candidates: string[] = [];
     for await (const id of this.store.legacyCandidates?.(before) ?? []) candidates.push(id);
     if (candidates.length) {
-      await this.dataSource.query(
-        `
-        INSERT INTO pending_uploads (id, "createdAt")
-        SELECT id, $2 FROM unnest($1::uuid[]) AS candidate(id)
-        WHERE NOT EXISTS (SELECT 1 FROM media_files m WHERE m.id = candidate.id)
-        ON CONFLICT (id) DO NOTHING
-      `,
-        [candidates, before],
-      );
+      await this.dataSource.transaction(async (manager) => {
+        const known = new Set<string>();
+        for (let i = 0; i < candidates.length; i += PENDING_BATCH) {
+          const rows = await manager.find(MediaFile, {
+            where: { id: In(candidates.slice(i, i + PENDING_BATCH)) },
+            select: { id: true },
+          });
+          for (const row of rows) known.add(row.id);
+        }
+        await this.queuePending(
+          manager,
+          candidates.filter((id) => !known.has(id)),
+          before,
+        );
+      });
     }
     for (;;) {
       const count = await this.dataSource.transaction(async (manager) => {
-        const rows: { id: string }[] = await manager.query(
-          `
-          SELECT id FROM pending_uploads WHERE "createdAt" <= $1
-          ORDER BY "createdAt", id LIMIT 50 FOR UPDATE SKIP LOCKED
-        `,
-          [before],
-        );
+        const rows = await manager.find(PendingUpload, {
+          where: { createdAt: LessThanOrEqual(before) },
+          order: { createdAt: 'ASC', id: 'ASC' },
+          take: 50,
+          lock: { mode: 'pessimistic_write', onLocked: 'skip_locked' },
+        });
         for (const { id } of rows) {
           if (!(await manager.existsBy(MediaFile, { id }))) {
             await this.store.remove(id);
             this.digests.delete(id);
           }
-          await manager.query('DELETE FROM pending_uploads WHERE id = $1', [id]);
+          await manager.delete(PendingUpload, { id });
         }
         return rows.length;
       });

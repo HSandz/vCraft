@@ -1,11 +1,13 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { MoreThan } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { invalid } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { Account } from './account.entity.js';
+import { EmailVerificationToken } from './auth-extras.entities.js';
 import { Mailer } from './mailer.js';
 import { renderEmail } from './mail-templates.js';
 import { hashToken, newSessionToken } from './password.js';
@@ -23,11 +25,14 @@ export class EmailVerificationService {
   async issue(manager: EntityManager, accountId: string): Promise<string | null> {
     if (!this.mailer.enabled) return null;
     const token = newSessionToken();
-    await manager.query(
-      `INSERT INTO email_verification_tokens ("accountId", "tokenHash", "expiresAt")
-       VALUES ($1, $2, $3) ON CONFLICT ("accountId") DO UPDATE
-       SET "tokenHash" = EXCLUDED."tokenHash", "expiresAt" = EXCLUDED."expiresAt"`,
-      [accountId, hashToken(token), new Date(this.clock.now().getTime() + 24 * HOUR)],
+    await manager.upsert(
+      EmailVerificationToken,
+      {
+        accountId,
+        tokenHash: hashToken(token),
+        expiresAt: new Date(this.clock.now().getTime() + 24 * HOUR),
+      },
+      ['accountId'],
     );
     return token;
   }
@@ -77,10 +82,10 @@ export class EmailVerificationService {
   async confirm(token: string): Promise<void> {
     const hash = hashToken(token);
     await this.database.transaction(async (manager) => {
-      const [candidate] = await manager.query(
-        'SELECT "accountId" FROM email_verification_tokens WHERE "tokenHash" = $1',
-        [hash],
-      );
+      const candidate = await manager.findOne(EmailVerificationToken, {
+        where: { tokenHash: hash },
+        select: { accountId: true },
+      });
       const reject = () => invalid({ token: ['Liên kết xác minh không hợp lệ hoặc đã hết hạn.'] });
       if (!candidate) throw reject();
       // Cả gửi lại và xác minh đều khóa tài khoản trước khi ghi mã.
@@ -90,12 +95,12 @@ export class EmailVerificationService {
       });
       if (!account || account.emailVerifiedAt) throw reject();
       const now = this.clock.now();
-      const [[used]] = await manager.query(
-        `DELETE FROM email_verification_tokens WHERE "accountId" = $1 AND "tokenHash" = $2
-         AND "expiresAt" > $3 RETURNING "accountId"`,
-        [account.id, hash, now],
-      );
-      if (!used) throw reject();
+      const used = await manager.delete(EmailVerificationToken, {
+        accountId: account.id,
+        tokenHash: hash,
+        expiresAt: MoreThan(now),
+      });
+      if (!used.affected) throw reject();
       await manager.update(Account, account.id, { emailVerifiedAt: now });
     });
   }

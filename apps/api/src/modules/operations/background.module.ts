@@ -11,15 +11,17 @@ import { FulfillmentService } from '../orders/fulfillment.service.js';
 import { Inject, Injectable, Logger, Module } from '@nestjs/common';
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { LessThan, type DataSource } from 'typeorm';
+import { LessThan, LessThanOrEqual, type DataSource } from 'typeorm';
 import { BACKGROUND_AUTOSTART } from '../../common/tokens.js';
 import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { Clock } from '../../common/clock.js';
 import { ObservabilityService } from '../../infrastructure/observability.service.js';
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from '../auth/auth.types.js';
+import { EmailVerificationToken } from '../auth/auth-extras.entities.js';
 import { PasswordResetToken, RateLimitBucket } from '../auth/password-reset.entity.js';
 import { HOUR, MINUTE } from '../auth/rate-limit.js';
 import { Session } from '../auth/session.entity.js';
+import { IdempotencyKey } from './idempotency.entity.js';
 import { MediaModule } from '../media/media.module.js';
 import { MediaService } from '../media/media.service.js';
 import { OrdersModule } from '../orders/orders.module.js';
@@ -140,8 +142,8 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
       await manager.delete(RateLimitBucket, {
         windowStart: LessThan(new Date(now.getTime() - 24 * HOUR)),
       });
-      await manager.query('DELETE FROM email_verification_tokens WHERE "expiresAt" <= $1', [now]);
-      await manager.query('DELETE FROM idempotency_keys WHERE "expiresAt" <= $1', [now]);
+      await manager.delete(EmailVerificationToken, { expiresAt: LessThanOrEqual(now) });
+      await manager.delete(IdempotencyKey, { expiresAt: LessThanOrEqual(now) });
     });
   }
 }

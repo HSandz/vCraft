@@ -1,5 +1,4 @@
 import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
-import type { RetailOrderRow } from '../retail/retail-settlement.service.js';
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
@@ -17,6 +16,8 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { Allocation, Order } from '../orders/order.entities.js';
 import { writeManager } from '../operations/idempotency.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { RetailOrder } from '../retail/retail.entities.js';
+import { TourBooking, TourExperience } from '../tourism/tourism.entities.js';
 import { EMPTY_FARM_METRICS, FarmMetricsService } from './farm-metrics.service.js';
 import { Review } from './review.entities.js';
 import { deliveryReferenceDate, isWithinReviewWindow } from './review-rules.js';
@@ -87,17 +88,17 @@ export class ReviewsService {
         )
       : review.retailOrderId
         ? (
-            await manager.query<{ deliveredAt: Date }[]>(
-              'SELECT "deliveredAt" FROM retail_orders WHERE id = $1',
-              [review.retailOrderId],
-            )
-          )[0]?.deliveredAt
+            await manager.findOne(RetailOrder, {
+              where: { id: review.retailOrderId },
+              select: { id: true, deliveredAt: true },
+            })
+          )?.deliveredAt
         : (
-            await manager.query<{ completedAt: Date }[]>(
-              'SELECT "completedAt" FROM tour_bookings WHERE id = $1',
-              [review.tourBookingId],
-            )
-          )[0]?.completedAt;
+            await manager.findOne(TourBooking, {
+              where: { id: review.tourBookingId! },
+              select: { id: true, completedAt: true },
+            })
+          )?.completedAt;
     if (!date || !isWithinReviewWindow(date, this.clock.now())) {
       throw conflict('Đã quá thời hạn 14 ngày để thay đổi ảnh đánh giá.', 'REVIEW_WINDOW_EXPIRED');
     }
@@ -243,10 +244,10 @@ export class ReviewsService {
 
   private async createRetail(buyer: AuthUser, id: string, dto: CreateReviewDto) {
     const saved = await this.runTx(async (manager) => {
-      const [order] = await manager.query<RetailOrderRow[]>(
-        'SELECT * FROM retail_orders WHERE id = $1 FOR UPDATE',
-        [id],
-      );
+      const order = await manager.findOne(RetailOrder, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (order)
         assertNotOwnFarm(buyer, order.artisanId, 'Bạn không thể đánh giá nhà vườn của chính mình.');
       if (!order || order.buyerId !== buyer.id || order.status !== 'completed')
@@ -289,19 +290,18 @@ export class ReviewsService {
 
   private async createTour(buyer: AuthUser, id: string, dto: CreateReviewDto) {
     const saved = await this.runTx(async (manager) => {
-      const [booking] = await manager.query<
-        {
-          id: string;
-          buyerId: string;
-          artisanId: string;
-          status: string;
-          completedAt: Date | null;
-          experienceId: string;
-        }[]
-      >(
-        'SELECT id,"buyerId","artisanId",status,"completedAt","experienceId" FROM tour_bookings WHERE id = $1 FOR UPDATE',
-        [id],
-      );
+      const booking = await manager.findOne(TourBooking, {
+        where: { id },
+        select: {
+          id: true,
+          buyerId: true,
+          artisanId: true,
+          status: true,
+          completedAt: true,
+          experienceId: true,
+        },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (booking)
         assertNotOwnFarm(
           buyer,
@@ -321,10 +321,10 @@ export class ReviewsService {
       if (await repo.existsBy({ tourBookingId: id })) {
         throw conflict('Bạn đã đánh giá chuyến tham quan này rồi.', 'REVIEW_ALREADY_EXISTS');
       }
-      const [exp] = await manager.query<{ title: string }[]>(
-        'SELECT title FROM tour_experiences WHERE id = $1',
-        [booking.experienceId],
-      );
+      const exp = await manager.findOne(TourExperience, {
+        where: { id: booking.experienceId },
+        select: { id: true, title: true },
+      });
       const contextLabel = `Tham quan vườn${exp ? ` · ${exp.title}` : ''}`.slice(0, 160);
       const review = await repo.save(
         repo.create({
@@ -365,15 +365,14 @@ export class ReviewsService {
 
     const [metricsMap, distRows] = await Promise.all([
       this.farmMetrics.forArtisans([profile.id]),
-      this.reviews.query<{ rating: number; count: string }[]>(
-        `
-        SELECT "overallRating"::int AS rating, COUNT(*)::text AS count
-        FROM reviews
-        WHERE "artisanId" = $1 AND status = 'published'
-        GROUP BY "overallRating"
-        `,
-        [profile.id],
-      ),
+      this.reviews
+        .createQueryBuilder('r')
+        .select('r.overallRating', 'rating')
+        .addSelect('COUNT(*)', 'count')
+        .where('r.artisanId = :artisanId', { artisanId: profile.id })
+        .andWhere("r.status = 'published'")
+        .groupBy('r.overallRating')
+        .getRawMany<{ rating: number; count: string }>(),
     ]);
     const distribution: Record<string, number> = { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 };
     for (const row of distRows) distribution[String(row.rating)] = Number(row.count);
