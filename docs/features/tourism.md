@@ -16,7 +16,7 @@
 ## Luồng hoạt động đầu cuối
 
 1. Khách gửi `POST /api/tour-slots/:slotId/bookings` kèm `Idempotency-Key`.
-2. Backend khóa hàng `tour_slots` bằng `SELECT ... FOR UPDATE`, kiểm tra `bookedGuests + guests <= maxGuests` (nếu thiếu chỗ trả `409 SLOT_FULL`), tính `BigInt` VND kèm chiết khấu nhóm nửa-làm-tròn lên, tăng `bookedGuests`, tạo `tour_bookings` ở trạng thái `pending_payment` (giữ chỗ 15 phút) và sinh giao dịch `payment_transactions`.
+2. Backend khóa hàng `tour_slots` bằng khóa bi quan của TypeORM (`lock: { mode: 'pessimistic_write' }`, tương đương `SELECT ... FOR UPDATE`), kiểm tra `bookedGuests + guests <= maxGuests` (nếu thiếu chỗ trả `409 SLOT_FULL`), tính `BigInt` VND kèm chiết khấu nhóm nửa-làm-tròn lên, tăng `bookedGuests`, tạo `tour_bookings` ở trạng thái `pending_payment` (giữ chỗ 15 phút) và sinh giao dịch `payment_transactions`.
 3. Khi nhận webhook/sandbox thanh toán thành công, `TourismSettlementService.receive()` ghi `hold` vào `escrow_ledger`, cộng `farm_wallets.pendingEscrowVnd` và chuyển vé sang `confirmed`, mở thẻ QR vào cổng.
 4. Nếu khách hủy trước `slotStart - freeCancelHours`, vé chuyển `cancelled`, hoàn lại `bookedGuests` vào suất và ghi `refund_buyer`/`refund_pending`.
 5. Tại cổng vườn, `POST /api/tour-bookings/:code/check-in` chuyển `confirmed -> checked_in`; quét lặp lại trả `409 ALREADY_CHECKED_IN`.
@@ -60,6 +60,16 @@ Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tour
 Trang chi tiết yêu cầu vườn công khai. Khi đặt, [TourismService](../../apps/api/src/modules/tourism/tourism.service.ts) kiểm tra cả điều kiện giao dịch và chụp `freeCancelHours` vào vé. Ví dụ vườn đổi từ 24 sang 72 giờ thì vé cũ vẫn được hủy trước 24 giờ. Vé trước migration lấy chính sách tại thời điểm chuyển đổi vì không có lịch sử điều kiện lúc đặt.
 
 Chỉ khách mua có vé `confirmed` thấy `gateCode` và QR. [Màn soát vé](../../apps/web/src/features/tourism/manage.tsx) tách mã vé và phần xác nhận `proof` sau dấu chấm. API kiểm tra đúng vườn, khóa suất và vé, đối chiếu phần xác nhận theo vé với khóa máy chủ và kiểm tra giờ Việt Nam từ lúc bắt đầu đến trước giờ kết thúc. Ngoài giờ trả `409 OUTSIDE_VISIT_WINDOW`, sai phần xác nhận trả 403. Khi đổi khóa, khách mở lại vé để có mã mới. Ca SC-09 trong [kiểm thử tích hợp](../../tests/integration/commercial-phase4.test.mjs) kiểm tra trước giờ, đúng giờ, hết giờ, sai mã, quét lại và quyết toán.
+
+## Truy cập dữ liệu (G09)
+
+[TourismService](../../apps/api/src/modules/tourism/tourism.service.ts) và [TourismSettlementService](../../apps/api/src/modules/tourism/tourism-settlement.service.ts) không còn câu SQL thô nào: mọi thao tác đi qua repository và query builder của các entity trong [tourism.entities.ts](../../apps/api/src/modules/tourism/tourism.entities.ts) (cùng `PaymentTransaction`, `EscrowLedgerEntry`, `FarmWallet`, `Review`, `ArtisanProfile`, `Account`). Các điểm cần nhớ khi bảo trì:
+
+- **Thứ tự khóa không đổi**: khung giờ (`lockSlot`) trước, vé (`lockBooking`) sau, rồi ví nhà vườn ở `EscrowService.wallet`. Đặt chỗ, hủy, soát vé và tác vụ nền đều dùng hai hàm này; `shiftBooked` cộng/trừ `bookedGuests` và tăng `version` khi đang giữ khóa dòng nên không mất cập nhật khi đặt đồng thời.
+- **Mã vé trùng**: chèn bằng `insert().orIgnore()` với `id` tự sinh ở ứng dụng; đọc lại theo `id` để biết có chèn được không, thử tối đa 5 mã (trước đây là `ON CONFLICT (code) DO NOTHING RETURNING`). Giao dịch thanh toán từ cổng cũng chèn theo cách này nên một sự kiện trùng vẫn trả `409 PAYMENT_EVENT_MISMATCH`.
+- **Truy vấn có nối bảng** (danh sách công khai, chi tiết, ví vé, đánh giá) dùng `createQueryBuilder` nối bằng `innerJoin(Entity, alias, điều kiện)` rồi `getRawAndEntities` để trả thực thể cùng cột phụ; hình dạng JSON giữ nguyên. Điểm số sao và đếm đánh giá lấy từ truy vấn con gom nhóm (`AVG`/`COUNT` chuẩn ANSI); chi tiết dùng hàm cửa sổ `AVG(...) OVER ()`, `COUNT(*) OVER ()` rồi ép số ở TypeScript.
+- **Ngày tham quan** là cột `date` đọc về chuỗi `YYYY-MM-DD`; số tiền `bigint` đọc về chuỗi; hai điểm này không đổi so với trước.
+- Kiểm thử đơn vị [tourism.sweep.spec.ts](../../apps/api/src/modules/tourism/tourism.sweep.spec.ts) giả lập repository; luồng đặt chỗ, thanh toán, hủy, soát vé, quyết toán chạy thật trên PostgreSQL ở [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs).
 
 ## Dữ liệu và ràng buộc
 
