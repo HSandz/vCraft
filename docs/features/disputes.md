@@ -40,13 +40,13 @@ Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:i
 
 [DisputesService](../../apps/api/src/modules/disputes/disputes.service.ts) kiểm tra quyền theo người mua, nhà vườn sở hữu hoặc vai trò BQL. Các API ghi nhận `version` của hồ sơ và trả `409` cùng trạng thái mới khi xung đột.
 
-| API | Quyền |
-| --- | --- |
-| `POST /api/orders/:orderId/allocations/:allocationId/disputes` và `POST /api/disputes/:id/submit` | Khách mua tạo bản nháp và gửi sau khi đính kèm ảnh. |
-| `POST /api/disputes/:id/respond` | Chủ nhà vườn phản hồi khi còn hạn. |
-| `POST /api/disputes/:id/verdict` | Điều phối hoặc quản trị hệ thống ra quyết định. |
-| `POST /api/disputes/:id/settle` | Tài chính hoặc quản trị hệ thống có xác thực hai bước ghi quyết toán. |
-| `GET /api/disputes`, `GET /api/disputes/:id` | Các bên truy cập hồ sơ thuộc quyền. |
+| API                                                                                               | Quyền                                                                 |
+| ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `POST /api/orders/:orderId/allocations/:allocationId/disputes` và `POST /api/disputes/:id/submit` | Khách mua tạo bản nháp và gửi sau khi đính kèm ảnh.                   |
+| `POST /api/disputes/:id/respond`                                                                  | Chủ nhà vườn phản hồi khi còn hạn.                                    |
+| `POST /api/disputes/:id/verdict`                                                                  | Điều phối hoặc quản trị hệ thống ra quyết định.                       |
+| `POST /api/disputes/:id/settle`                                                                   | Tài chính hoặc quản trị hệ thống có xác thực hai bước ghi quyết toán. |
+| `GET /api/disputes`, `GET /api/disputes/:id`                                                      | Các bên truy cập hồ sơ thuộc quyền.                                   |
 
 ## Dữ liệu và ràng buộc
 

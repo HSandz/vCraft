@@ -1,3 +1,4 @@
+import { summarizeBatchMilestones } from './milestone-summary.js';
 import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { randomInt } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
@@ -169,25 +170,7 @@ export class TraceabilityService {
       this.products.findBy({
         id: In([...new Set(rows.map((r) => r.productId))]),
       }),
-      this.dataSource.query<
-        {
-          batchId: string;
-          count: number;
-          latestId: string | null;
-          latestStage: string | null;
-          latestMilestoneOn: string | null;
-        }[]
-      >(
-        `SELECT m."batchId" AS "batchId",
-                COUNT(*)::int AS count,
-                (ARRAY_AGG(m.id ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestId",
-                (ARRAY_AGG(m.stage ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestStage",
-                (ARRAY_AGG(m."doneOn"::text ORDER BY m."doneOn" DESC, m."createdAt" DESC))[1] AS "latestMilestoneOn"
-         FROM milestones m
-         WHERE m."batchId" = ANY($1::uuid[])
-         GROUP BY m."batchId"`,
-        [batchIds],
-      ),
+      summarizeBatchMilestones(this.dataSource.manager, batchIds),
     ]);
     const latestIds = milestoneMeta
       .map((row) => row.latestId)

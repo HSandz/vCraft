@@ -20,10 +20,10 @@ Bấm **vBloom** ở đầu trang, trong menu điện thoại hoặc ở chân t
 
 Một thành viên có tối đa hai không gian, **cùng một tài khoản và cùng một phiên**:
 
-| Không gian | Đường dẫn | Điều hướng | Dành cho |
-| --- | --- | --- | --- |
-| **Mua hàng** | mọi đường dẫn thành viên: `/khach-hang`, `/don-mua`, `/yeu-cau-bao-gia`, `/don-hang`, `/ve-tham-quan`, `/khieu-nai`, `/hop-thu`, `/thong-bao`, `/tai-khoan`, `/mo-nha-vuon`… | Tổng quan, Đơn mua lẻ, Yêu cầu báo giá, Đơn sỉ, Vé tham quan, Khiếu nại, Hộp thư, Thông báo, Tài khoản | mọi thành viên |
-| **Kênh nhà vườn** | `/quan-ly…` (và `/giao-hang` khi nhà vườn `active`) | nhóm Bán hàng, Vườn, Tiền, Phản hồi như bên dưới | thành viên có nhà vườn |
+| Không gian        | Đường dẫn                                                                                                                                                                    | Điều hướng                                                                                             | Dành cho               |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---------------------- |
+| **Mua hàng**      | mọi đường dẫn thành viên: `/khach-hang`, `/don-mua`, `/yeu-cau-bao-gia`, `/don-hang`, `/ve-tham-quan`, `/khieu-nai`, `/hop-thu`, `/thong-bao`, `/tai-khoan`, `/mo-nha-vuon`… | Tổng quan, Đơn mua lẻ, Yêu cầu báo giá, Đơn sỉ, Vé tham quan, Khiếu nại, Hộp thư, Thông báo, Tài khoản | mọi thành viên         |
+| **Kênh nhà vườn** | `/quan-ly…` (và `/giao-hang` khi nhà vườn `active`)                                                                                                                          | nhóm Bán hàng, Vườn, Tiền, Phản hồi như bên dưới                                                       | thành viên có nhà vườn |
 
 Ví dụ: chị Lan là chủ một vườn cúc đã duyệt. Đang ở `/don-mua` chị thấy menu Mua hàng; bấm nút "Kênh nhà vườn" trên header, URL thành `/quan-ly` và menu đổi sang Bán hàng/Vườn/Tiền; bấm "Về mua hàng" thì quay lại `/khach-hang`. Đang chờ duyệt, nút vẫn có nhưng dẫn tới `/quan-ly/ho-so` và menu chỉ có "Hồ sơ vườn"; chưa có nhà vườn thì nút là "Mở nhà vườn" (`/mo-nha-vuon`). Tài khoản nội bộ (BQL, người giao hàng) không có nút này và giữ menu riêng.
 

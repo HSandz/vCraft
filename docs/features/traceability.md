@@ -40,13 +40,15 @@ BQL mở [bảng lô](../../apps/web/src/features/traceability/admin.tsx) để 
 
 ## Backend
 
-| Endpoint | Quyền | Ghi chú |
-| --- | --- | --- |
-| `GET /api/trace/:code` | công khai | 404 với mã riêng `BATCH_NOT_FOUND`/`BATCH_NOT_PUBLISHED`/`BATCH_REVOKED` |
-| `GET/POST /api/my/batches`, `GET/PUT/DELETE …/:id`, `POST …/:id/publish|close` | nhà vườn, của mình | Bảng chuyển trạng thái ở [batch-rules.ts](../../apps/api/src/modules/traceability/batch-rules.ts) |
-| `POST/PUT/DELETE …/:id/milestones…` | nhà vườn, của mình | Thêm mốc bắt buộc ảnh |
-| `GET /api/my/batches/:id/qr.png?size=&download=1` | chủ lô | PNG sinh theo yêu cầu bằng gói `qrcode` |
-| `GET /api/admin/batches`, `POST …/:id/revoke|restore` | BQL | Thu hồi cần lý do; lô công khai cuối của sản phẩm bị thu hồi thì sản phẩm tự Tạm ẩn |
+| Endpoint                                                                | Quyền              | Ghi chú                                                                  |
+| ----------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------ |
+| `GET /api/trace/:code`                                                  | công khai          | 404 với mã riêng `BATCH_NOT_FOUND`/`BATCH_NOT_PUBLISHED`/`BATCH_REVOKED` |
+| `GET/POST /api/my/batches`, `GET/PUT/DELETE …/:id`, `POST …/:id/publish | close`             | nhà vườn, của mình                                                       | Bảng chuyển trạng thái ở [batch-rules.ts](../../apps/api/src/modules/traceability/batch-rules.ts) |
+| `POST/PUT/DELETE …/:id/milestones…`                                     | nhà vườn, của mình | Thêm mốc bắt buộc ảnh                                                    |
+| `GET /api/my/batches/:id/qr.png?size=&download=1`                       | chủ lô             | PNG sinh theo yêu cầu bằng gói `qrcode`                                  |
+| `GET /api/admin/batches`, `POST …/:id/revoke                            | restore`           | BQL                                                                      | Thu hồi cần lý do; lô công khai cuối của sản phẩm bị thu hồi thì sản phẩm tự Tạm ẩn               |
+
+Số mốc và mốc mới nhất của mỗi lô (danh sách lô của vườn, “Việc cần làm”) đọc bằng repository rồi gom trong TypeScript ở [milestone-summary.ts](../../apps/api/src/modules/traceability/milestone-summary.ts), không dùng hàm gom mảng riêng của PostgreSQL (G09).
 
 QR mã hóa `PUBLIC_BASE_URL + /lo/ + mã lô` ([traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts)); vì chỉ phụ thuộc mã lô — không đổi suốt vòng đời — nên đổi tên lứa/sản phẩm/nhà vườn không làm hỏng tem đã in (QT-TX-06, QT-URL-05). Trạng thái lô đổi qua bảng chuyển tiếp (artisan: Nháp→Đã công bố→Đã đóng; BQL: →Bị thu hồi, khôi phục về trạng thái trước), có khóa dòng khi chuyển và lịch sử trong `status_history`.
 
@@ -99,18 +101,15 @@ Phần người trồng lấy ảnh đôi tay/thế hệ từ API nhà vườn t
 
 CSS print ẩn header/footer, hero và các chương, chỉ giữ tem và QR với quiet zone trắng. Tem ghi mã/ngày/nhà vườn, cùng mã cho mọi sản phẩm trong lô. Không ghi dữ liệu, không đổi trạng thái lô khi in. Kiểm bằng trình duyệt ở [signature.spec.ts](../../tests/e2e/signature.spec.ts): đúng tên/số mốc theo API, Enter ở điểm cuối chuyển focus đúng chương, `aria-current="step"` cập nhật khi cuộn qua chương, thước ngày cao `≤ 72 px`, hết dính trước “Giữ lại câu chuyện lứa hoa” ở `1.440 px`, không dính ở `390 px`, lứa đang lớn có điểm “Hôm nay”, canvas có QR và chế độ print chỉ giữ tem. Kiểm ngày qua năm/ngày nhuận, mốc trước bắt đầu, ngưỡng 14/15 ngày và câu dẫn trang lô trong [timeline.test.ts](../../apps/web/src/features/traceability/timeline.test.ts) và [lot-phase.test.ts](../../apps/web/src/features/traceability/lot-phase.test.ts). Chưa kiểm máy in, bản giấy hoặc quét camera thật; không nâng trạng thái hoàn thành KB-02.
 
-
 ## Xem trước nhật ký trong trang hoa (lát 4)
 
 Chọn tab tem trên `/hoa/:slug` ghi `lo` vào URL. [BatchJournal](../../apps/web/src/features/traceability/pages.tsx) gọi cùng API đọc `GET /api/trace/:code` với trang lô và dùng mã lô làm khóa truy vấn. Câu trạng thái dùng `lotPhase` theo ngày Việt Nam. Dải ngày cho biết các ngày có cập nhật, sau đó là ba mốc mới nhất. Khi cần cả câu chuyện, ảnh và chứng nhận, khách mở “Xem trọn câu chuyện lứa này”. E2E KB-02 kiểm tra dữ liệu riêng của hai tab, điều hướng bằng bàn phím và mở URL QR trực tiếp.
-
 
 ## Tra mã và lỗi truy xuất (lát 6)
 
 Khách nhập mã trong tem trên `/tra-cuu`. API tạo mã thật dạng `TT-YYMM-NNNN`, trong đó `YYMM` lấy theo tháng tạo ở Việt Nam và `NNNN` là bốn chữ số. Ví dụ `TT-2611-0001`. Ô nhập cũng nhận mã mẫu có tiền tố `TT-DEMO-`, bỏ khoảng trắng ở đầu/cuối, đổi sang chữ hoa và mở `/lo/:code`.
 
 [TraceError](../../apps/web/src/features/traceability/trace-error.tsx) dùng mã lỗi từ API để chọn tiêu đề riêng cho mã không tồn tại, lô nháp hoặc lô thu hồi. Tem có nét chéo, phần dưới có một câu hướng dẫn hoặc lý do thu hồi từ máy chủ và nút “Tra cứu mã khác”. Lỗi mạng vẫn có “Thử lại”.
-
 
 ## Tiêu đề và khoảng đệm tem (lát 7)
 
@@ -153,7 +152,6 @@ Danh sách lô của nhà vườn ([manage.tsx](../../apps/web/src/features/trac
 - **Sửa ảnh công đoạn trên mốc đã tạo ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx)):** Bên trong form sửa mốc (`MilestoneForm`), khi chỉnh sửa mốc đang tồn tại của lô còn chỉnh sửa được (`Nháp`/`Đã công bố`), giao diện nhúng trực tiếp `MediaEditor` (`ownerType="milestone"`, tối đa 10 ảnh) giúp nhà vườn thêm hoặc xóa từng ảnh của công đoạn mà không cần xóa mốc.
 - **Lọc `status=public` & tham số thử lại QR ([traceability.dto.ts](../../apps/api/src/modules/traceability/traceability.dto.ts), [traceability.controller.ts](../../apps/api/src/modules/traceability/traceability.controller.ts), [traceability.service.ts](../../apps/api/src/modules/traceability/traceability.service.ts)):** `GET /api/my/batches` chấp nhận thêm `status=public` để trả đồng thời cả lô `published` lẫn `closed` của nhà vườn (dùng khi gắn lô vào phần việc đơn hàng). `QrPanel` khi tải lại tem lỗi dùng tham số cache-bust `&t=<attempt>` (DTO `QrQuery` cho phép `t?: string`) thay cho `&download=1` để ảnh vẫn hiển thị inline.
 - **Dọn tệp sau commit & tìm kiếm an toàn:** Xóa lô nháp hoặc xóa mốc nhật ký xóa tệp vật lý sau commit qua `MediaService.purgeFiles`; `listForAdmin` thoát ký tự `LIKE` qua `escapeLike`. Kiểm thử tại [catalog-traceability.test.mjs](../../tests/integration/catalog-traceability.test.mjs) và [review-fixes.spec.ts](../../tests/e2e/review-fixes.spec.ts).
-
 
 Tìm lô theo tên hoặc mã ở danh sách quản lý dùng hàm PostgreSQL chuẩn hóa dấu, gồm `đ/Đ`. Quan hệ lô → sản phẩm và nhật ký → lô có khóa ngoại. Xem [TraceabilityService](../../apps/api/src/modules/traceability/traceability.service.ts) và [kiến trúc Phase 0](../architecture.md#nền-tảng-thương-mại-phase-0).
 

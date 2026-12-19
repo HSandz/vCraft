@@ -57,6 +57,14 @@ export interface DatabaseDialect {
   accentInsensitiveLike(column: string, parameter: string): string;
 
   /**
+   * Mảnh SQL "cột JSON dạng mảng số nguyên có chứa giá trị của tham số có tên" (ví dụ lọc hoa theo tháng vào mùa:
+   * `jsonArrayContains('p.seasonMonths', 'month')` ghép với `{ month: 5 }`).
+   * PostgreSQL: `CAST(col AS jsonb) @> jsonb_build_array(CAST(:month AS integer))`.
+   * MySQL/MariaDB: `JSON_CONTAINS(col, CAST(:month AS JSON))`.
+   */
+  jsonArrayContains(column: string, parameter: string): string;
+
+  /**
    * Kiểm tra kết nối CSDL còn sống (dùng cho `/api/health/ready`).
    * PostgreSQL và MySQL cùng dùng `SELECT 1`.
    */

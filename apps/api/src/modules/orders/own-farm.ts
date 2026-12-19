@@ -1,21 +1,46 @@
-import type { EntityManager } from 'typeorm';
+import type { EntityManager, SelectQueryBuilder } from 'typeorm';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { FarmStaff } from '../artisans/farm-staff.entity.js';
+
+/**
+ * Nhà vườn `p` thuộc người yêu cầu `buyerId`: họ là chủ hoặc nhân viên chưa thu hồi (QT-TK-11).
+ * Dùng điều kiện có `EXISTS` thay vì nối để không nhân dòng.
+ */
+function ownedByRequester(
+  qb: SelectQueryBuilder<ArtisanProfile>,
+  buyerId: string,
+): SelectQueryBuilder<ArtisanProfile> {
+  return qb.andWhere(
+    (outer) => {
+      const staff = outer
+        .subQuery()
+        .select('1')
+        .from(FarmStaff, 'fs')
+        .where('fs.artisanId = p.id')
+        .andWhere('fs.accountId = :requesterId')
+        .andWhere('fs.revokedAt IS NULL')
+        .getQuery();
+      return `(p.accountId = :requesterId OR EXISTS ${staff})`;
+    },
+    { requesterId: buyerId },
+  );
+}
 
 /**
  * QT-TK-11: nhà vườn của người yêu cầu là nhà vườn họ sở hữu hoặc nơi họ là nhân viên chưa thu hồi.
- * Tính trong SQL để dùng được cả ngoài ngữ cảnh một yêu cầu HTTP (tác vụ nền).
+ * Tính trong CSDL để dùng được cả ngoài ngữ cảnh một yêu cầu HTTP (tác vụ nền).
  */
 export async function isRequesterFarm(
   manager: EntityManager,
   buyerId: string,
   artisanId: string,
 ): Promise<boolean> {
-  const rows = await manager.query<unknown[]>(
-    `SELECT 1 FROM artisan_profiles p WHERE p.id = $2 AND (p."accountId" = $1 OR EXISTS (
-       SELECT 1 FROM farm_staff fs WHERE fs."artisanId" = p.id AND fs."accountId" = $1
-          AND fs."revokedAt" IS NULL))`,
-    [buyerId, artisanId],
-  );
-  return rows.length > 0;
+  const qb = manager
+    .getRepository(ArtisanProfile)
+    .createQueryBuilder('p')
+    .select('p.id', 'id')
+    .where('p.id = :artisanId', { artisanId });
+  return (await ownedByRequester(qb, buyerId).getRawOne()) !== undefined;
 }
 
 /** Tập mã nhà vườn của người yêu cầu trong danh sách đã cho (để loại khỏi ứng viên nhận phần). */
@@ -25,11 +50,11 @@ export async function requesterFarmIds(
   artisanIds: string[],
 ): Promise<Set<string>> {
   if (!artisanIds.length) return new Set();
-  const rows = await manager.query<{ id: string }[]>(
-    `SELECT p.id FROM artisan_profiles p WHERE p.id = ANY($2::uuid[]) AND (p."accountId" = $1 OR EXISTS (
-       SELECT 1 FROM farm_staff fs WHERE fs."artisanId" = p.id AND fs."accountId" = $1
-          AND fs."revokedAt" IS NULL))`,
-    [buyerId, artisanIds],
-  );
+  const qb = manager
+    .getRepository(ArtisanProfile)
+    .createQueryBuilder('p')
+    .select('p.id', 'id')
+    .where('p.id IN (:...artisanIds)', { artisanIds });
+  const rows = await ownedByRequester(qb, buyerId).getRawMany<{ id: string }>();
   return new Set(rows.map((r) => r.id));
 }

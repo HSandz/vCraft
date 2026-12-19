@@ -12,12 +12,12 @@ Các đoạn lịch sử bên dưới (các vòng 5–10, Phase 4…) viết khi
 
 **Vì sao.** Trước đây một người muốn vừa mua vừa bán phải có hai tài khoản và hai email. Gộp thành một vai trò làm đăng ký nhẹ hơn, và chuyển trạng thái duyệt hồ sơ sang `artisan_profiles.status` (một thành viên có thể đang chờ duyệt mà vẫn mua hàng bình thường).
 
-| Khái niệm | Nơi lưu | Giá trị |
-| --- | --- | --- |
-| Vai trò tài khoản | `accounts.role` | `member` hoặc vai trò nội bộ (`admin`, `super_admin`, `moderator`, `coordinator`, `finance_admin`, `shipper`). Không có cột `staffRole` riêng: vai trò nội bộ nằm ngay trong `role` |
-| Trạng thái tài khoản | `accounts.status` | chỉ `active` hoặc `suspended` |
-| Nhà vườn của tài khoản | `artisan_profiles` (chủ) hoặc `farm_staff` (nhân viên) | tối đa một nhà vườn mỗi tài khoản |
-| Trạng thái nhà vườn | `artisan_profiles.status`, `statusReason` | `pending`, `rejected`, `active`, `suspended` |
+| Khái niệm              | Nơi lưu                                                | Giá trị                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vai trò tài khoản      | `accounts.role`                                        | `member` hoặc vai trò nội bộ (`admin`, `super_admin`, `moderator`, `coordinator`, `finance_admin`, `shipper`). Không có cột `staffRole` riêng: vai trò nội bộ nằm ngay trong `role` |
+| Trạng thái tài khoản   | `accounts.status`                                      | chỉ `active` hoặc `suspended`                                                                                                                                                       |
+| Nhà vườn của tài khoản | `artisan_profiles` (chủ) hoặc `farm_staff` (nhân viên) | tối đa một nhà vườn mỗi tài khoản                                                                                                                                                   |
+| Trạng thái nhà vườn    | `artisan_profiles.status`, `statusReason`              | `pending`, `rejected`, `active`, `suspended`                                                                                                                                        |
 
 Migration [1795906400000-unified-accounts.ts](../../apps/api/src/database/migrations/1795906400000-unified-accounts.ts) đổi `buyer`, `artisan`, `artisan_staff` thành `member`; chép trạng thái duyệt từ tài khoản chủ sang `artisan_profiles.status` (chủ đang `suspended` thì nhà vườn thành `suspended` và giữ lý do); đổi tài khoản `pending`/`rejected` thành `active`; cho phép `accounts.phone` rỗng. Có `down()` khôi phục gần đúng.
 
@@ -44,21 +44,21 @@ Thứ tự vẫn là phiên → trạng thái tài khoản → quyền (QT-CH-01
 
 Khi một endpoint có cả hai, guard cho qua nếu **hoặc** người gọi mang một vai trò **nội bộ** liệt kê trong `@Roles` **hoặc** là thành viên thỏa `@FarmAccess` (ví dụ `@Roles(...MODERATOR_ROLES) @FarmAccess()` cho cả BQL và nhà vườn). Trong nhánh này `'member'` trong `@Roles` không tự mở cửa: thành viên phải qua cổng nhà vườn. Chỉ có `@Roles` thì chỉ xét vai trò (`'member'` hợp lệ như một vai trò). Quyền sở hữu từng đối tượng vẫn do service kiểm tra, vì cần đọc dữ liệu; service nhà vườn dùng `resolveFarmProfile` dựa trên `user.farm`.
 
-| Lỗi | Khi nào |
-| --- | --- |
-| 403 `FARM_REQUIRED` | thành viên chưa có nhà vườn gọi endpoint `@FarmAccess` |
-| 403 `FARM_NOT_ACTIVE` | nhà vườn sai trạng thái; thông điệp tiếng Việt nêu chờ duyệt, cần bổ sung hoặc tạm ngưng |
-| 403 `FORBIDDEN` | không phải chủ khi yêu cầu `owner: true`, hoặc sai vai trò |
-| 403 `OWN_FARM` | tự giao dịch với nhà vườn của mình (QT-TK-11, xem các trang tính năng) |
-| 403 `EMAIL_NOT_VERIFIED` | chưa xác minh email khi nộp hồ sơ nhà vườn, gửi RFQ, thanh toán, đặt vé |
-| 409 `FARM_EXISTS`, `ALREADY_FARM_MEMBER` | đã thuộc một nhà vườn (xem [artisans](artisans.md)) |
+| Lỗi                                      | Khi nào                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
+| 403 `FARM_REQUIRED`                      | thành viên chưa có nhà vườn gọi endpoint `@FarmAccess`                                   |
+| 403 `FARM_NOT_ACTIVE`                    | nhà vườn sai trạng thái; thông điệp tiếng Việt nêu chờ duyệt, cần bổ sung hoặc tạm ngưng |
+| 403 `FORBIDDEN`                          | không phải chủ khi yêu cầu `owner: true`, hoặc sai vai trò                               |
+| 403 `OWN_FARM`                           | tự giao dịch với nhà vườn của mình (QT-TK-11, xem các trang tính năng)                   |
+| 403 `EMAIL_NOT_VERIFIED`                 | chưa xác minh email khi nộp hồ sơ nhà vườn, gửi RFQ, thanh toán, đặt vé                  |
+| 409 `FARM_EXISTS`, `ALREADY_FARM_MEMBER` | đã thuộc một nhà vườn (xem [artisans](artisans.md))                                      |
 
 ### Tạm khóa tài khoản và tạm ngưng nhà vườn
 
-| | Tài khoản | Nhà vườn |
-| --- | --- | --- |
-| Endpoint | `POST /api/admin/accounts/:id/suspend`, `…/unsuspend` | `POST /api/admin/artisans/:id/suspend`, `…/unsuspend` |
-| Ai làm | **chỉ `admin`/`super_admin`** (controller `@Roles('admin')`) | kiểm duyệt viên và quản trị (`MODERATOR_ROLES`) |
+|          | Tài khoản                                                                                                                                                                                                          | Nhà vườn                                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Endpoint | `POST /api/admin/accounts/:id/suspend`, `…/unsuspend`                                                                                                                                                              | `POST /api/admin/artisans/:id/suspend`, `…/unsuspend`                                                                                                                  |
+| Ai làm   | **chỉ `admin`/`super_admin`** (controller `@Roles('admin')`)                                                                                                                                                       | kiểm duyệt viên và quản trị (`MODERATOR_ROLES`)                                                                                                                        |
 | Hiệu lực | hủy mọi phiên của người đó; nhà vườn họ sở hữu tự ẩn (`activeFarmSql` xét cả tài khoản chủ); phiên nhân viên của vườn đó cũng bị đóng; phát `emitSuspended` để báo giá hủy yêu cầu mở và cho hết hiệu lực chào giá | chỉ đổi `artisan_profiles.status` (`active` ↔ `suspended`), ghi lịch sử, phát `emitFarmSuspended` để hết hiệu lực chào giá đang nộp; **chủ vẫn đăng nhập và mua hàng** |
 
 Lý do tách: kiểm duyệt viên xử lý vi phạm bán hàng bằng tạm ngưng nhà vườn; khóa cả tài khoản (mất cả quyền mua) là quyết định nặng hơn nên chỉ BQL cấp cao. Hệ quả: `GET /api/admin/accounts` cũng chỉ `admin`/`super_admin`. Danh sách chấp nhận `role=member` và trả kèm `farm` tóm tắt (tên, vai trò chủ/nhân viên, trạng thái nhà vườn). Mẫu Observer [account-events.ts](../../apps/api/src/modules/auth/account-events.ts) có hai sự kiện: `emitSuspended` và `emitFarmSuspended`.
@@ -70,7 +70,6 @@ Lớp dữ liệu và lỗi theo trường: đăng nhập/đăng ký (`authentic
 [auth/api.ts](../../apps/web/src/features/auth/api.ts) định kiểu `User` (`role: 'member' | StaffRole`, `farm: FarmMembership | null`) và các hàm `isStaff`, `isMember`, `farmAccess(user, { owner?, statuses? })`, `canBuyFrom(user, artisanId)`. `roleHome`: thành viên về `/khach-hang`, vai trò nội bộ về khu của mình. [Protected](../../apps/web/src/features/auth/pages.tsx) nhận `roles` và `farm` với cùng luật OR như backend; thiếu nhà vườn thì hiện trang mời mở nhà vườn, nhà vườn chưa đủ trạng thái thì chuyển tới `/quan-ly/ho-so`, nhân viên vào mục chỉ dành chủ thì nhận thông báo. `/dang-ky` là một biểu mẫu duy nhất (email, mật khẩu, họ tên, đồng ý); `/dang-ky/nha-vuon` chuyển hướng tới `/mo-nha-vuon`. Đăng ký nhà vườn công khai (`POST /api/artisans/register`) **đã bị xóa**. Frontend chỉ ẩn/hiện; backend vẫn kiểm tra mọi thao tác ghi.
 
 Phần "Thẻ chọn vai trò" và ba nhóm trường đăng ký nhà vườn trong các mục lịch sử bên dưới không còn trên `/dang-ky`; biểu mẫu mở nhà vườn nay là [apply.tsx](../../apps/web/src/features/artisans/apply.tsx).
-
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -100,12 +99,12 @@ Trong [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx), l�
 
 ## Backend
 
-| Endpoint | Quyền | Mô tả |
-| --- | --- | --- |
-| `POST /api/auth/register` | công khai | Tạo thành viên (`email`, `password`, `fullName`, `privacyConsent: true`), đăng nhập luôn; email trùng (khác kiểu chữ) → 422 tại `email`; thiếu đồng ý → 422 tại `privacyConsent` |
-| `POST /api/auth/login` | công khai | Cookie `vb_session` HttpOnly, SameSite=Lax (Secure khi `PUBLIC_BASE_URL` là https). Sai → 401 chung (QT-TK-03); 5 lần sai trong 15 phút → 429 |
-| `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` | đã đăng nhập (`me` công khai, trả `user: null` nếu chưa) | `me` trả kèm `farm`; đổi mật khẩu hủy các phiên khác, giữ phiên hiện tại |
-| `GET /api/admin/accounts`, `POST …/:id/suspend|unsuspend|reset-password` | `admin`/`super_admin` | Chỉ tài khoản thành viên (lọc `role=member`); tạm khóa cần lý do; danh sách kèm `farm`; `reset-password` bắt buộc xác thực hai bước (403 `TWO_FACTOR_REQUIRED`) |
+| Endpoint                                                                      | Quyền                                                    | Mô tả                                                                                                                                                                            |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/register`                                                     | công khai                                                | Tạo thành viên (`email`, `password`, `fullName`, `privacyConsent: true`), đăng nhập luôn; email trùng (khác kiểu chữ) → 422 tại `email`; thiếu đồng ý → 422 tại `privacyConsent` |
+| `POST /api/auth/login`                                                        | công khai                                                | Cookie `vb_session` HttpOnly, SameSite=Lax (Secure khi `PUBLIC_BASE_URL` là https). Sai → 401 chung (QT-TK-03); 5 lần sai trong 15 phút → 429                                    |
+| `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` | đã đăng nhập (`me` công khai, trả `user: null` nếu chưa) | `me` trả kèm `farm`; đổi mật khẩu hủy các phiên khác, giữ phiên hiện tại                                                                                                         |
+| `GET /api/admin/accounts`, `POST …/:id/suspend                                | unsuspend                                                | reset-password`                                                                                                                                                                  | `admin`/`super_admin` | Chỉ tài khoản thành viên (lọc `role=member`); tạm khóa cần lý do; danh sách kèm `farm`; `reset-password` bắt buộc xác thực hai bước (403 `TWO_FACTOR_REQUIRED`) |
 
 Cơ chế ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts)): guard toàn cục chạy theo thứ tự phiên → trạng thái tài khoản → vai trò (QT-CH-01); endpoint mặc định cần đăng nhập và tài khoản **Hoạt động**, endpoint công khai đánh dấu `@Public()`; quyền theo nhà vườn dùng `@FarmAccess` (mục [Guard](#guard-roles-và-farmaccess-theo-luật-or)). Mỗi yêu cầu nạp lại phiên và tài khoản từ CSDL nên duyệt/khóa có hiệu lực ngay (QT-TK-10). Phiên hết hạn sau 24 giờ không hoạt động; CSDL chỉ giữ SHA-256 của mã phiên (`sessions`). Mật khẩu băm argon2id ([password.ts](../../apps/api/src/modules/auth/password.ts)). Mọi lệnh ghi thiếu header `X-vCraft-Request: 1` bị `403 CSRF_REJECTED`. Khi email không tồn tại, hệ thống vẫn băm một mật khẩu giả để thời gian phản hồi không lộ email. Mẫu Observer ([account-events.ts](../../apps/api/src/modules/auth/account-events.ts)) cho phép `quotations` phản ứng khi tạm khóa mà `auth` không biết về báo giá.
 
@@ -132,7 +131,6 @@ Quên mật khẩu qua email đã làm ở vòng 9 ([mục dưới](#quen-mat-kh
 Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Đăng nhập, đăng ký, cài đặt tài khoản và trang không gian theo vai trò dùng chung header.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
-
 
 ## Màn hình xác thực và tài khoản (lát 6)
 
@@ -169,10 +167,10 @@ Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho kh�
 
 **Cách dùng.** Ở `/dang-nhap` bấm “Quên mật khẩu?” → `/quen-mat-khau`. Nếu máy chủ có SMTP (`GET /api/auth/password-reset/status` trả `emailEnabled: true`) trang hiện form email; gửi xong luôn hiện cùng một thông báo “Nếu email này có tài khoản…”. Người dùng mở liên kết trong thư → `/dat-lai-mat-khau`, nhập mật khẩu mới hai lần → đăng nhập lại. **Nếu chưa cấu hình SMTP**, trang chỉ hiện hướng dẫn liên hệ BQL để được cấp mật khẩu tạm và không có form (phía máy chủ: yêu cầu bị 503 `EMAIL_NOT_CONFIGURED`, không ghi gì).
 
-| Endpoint (công khai) | Ghi chú |
-| --- | --- |
-| `GET /api/auth/password-reset/status` | `{ emailEnabled }` |
-| `POST /api/auth/password-reset/request` `{ email }` | 202 cùng một nội dung dù email có tồn tại hay không; 429 khi vượt giới hạn; 503 khi chưa cấu hình |
+| Endpoint (công khai)                                             | Ghi chú                                                                                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/auth/password-reset/status`                            | `{ emailEnabled }`                                                                                                 |
+| `POST /api/auth/password-reset/request` `{ email }`              | 202 cùng một nội dung dù email có tồn tại hay không; 429 khi vượt giới hạn; 503 khi chưa cấu hình                  |
 | `POST /api/auth/password-reset/confirm` `{ token, newPassword }` | 204; 400 `RESET_TOKEN_INVALID` (hết hạn, đã dùng, bị thay, sai, tài khoản bị khóa: cùng một lỗi); 422 mật khẩu yếu |
 
 **Bảo mật** ([password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):
@@ -187,16 +185,16 @@ Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho kh�
 
 **Dữ liệu**: `password_reset_tokens` (băm mã, hạn, dấu đã dùng) và `rate_limit_buckets`, migration [1795218400000-password-reset.ts](../../apps/api/src/database/migrations/1795218400000-password-reset.ts).
 
-| Mã ca (nhóm đặt) | Điều kiện nghiệm thu | Bằng chứng |
-| --- | --- | --- |
-| AC-TK08-1 | Email không tồn tại, tồn tại, tạm khóa, BQL: cùng phản hồi; chỉ tài khoản hợp lệ có thư và mã; email viết hoa/khoảng trắng vẫn khớp | integration, E2E |
-| AC-TK08-2 | Mã 43 ký tự, CSDL chỉ có SHA-256, hạn 30 phút, liên kết dùng địa chỉ cấu hình dù có header Host/Forwarded giả | integration |
-| AC-TK08-3 | Đặt lại: mật khẩu mới đăng nhập được, cũ không, mọi phiên cũ bị đóng, khóa đăng nhập sai được gỡ | integration, E2E |
-| AC-TK08-4 | Mật khẩu yếu bị 422 và mã còn dùng | integration, E2E |
-| AC-TK08-5 | Mã hết hạn (đúng ranh 30 phút), đã dùng, bị thay, sai, tài khoản bị khóa sau khi xin mã: cùng lỗi, mật khẩu không đổi; hai lần dùng đồng thời một thành công | integration, E2E |
-| AC-TK08-6 | Giới hạn email 3/giờ kể cả email lạ và dạng viết khác, hết cửa sổ dùng lại được; IP 20/giờ; 8 yêu cầu đồng thời cùng email chỉ 3 qua | integration |
-| AC-TK08-7 | Giới hạn nằm trong CSDL, không lưu email/IP rõ, còn nguyên khi một tiến trình API khác khởi động | integration |
-| AC-TK08-8 | Chưa cấu hình SMTP: `emailEnabled:false`, yêu cầu 503 không ghi gì, trang chỉ hiện hướng dẫn nhờ BQL; SMTP lỗi vẫn trả 202 | integration, E2E (nhánh giao diện kiểm bằng cách đổi phản hồi trạng thái) |
+| Mã ca (nhóm đặt) | Điều kiện nghiệm thu                                                                                                                                         | Bằng chứng                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| AC-TK08-1        | Email không tồn tại, tồn tại, tạm khóa, BQL: cùng phản hồi; chỉ tài khoản hợp lệ có thư và mã; email viết hoa/khoảng trắng vẫn khớp                          | integration, E2E                                                          |
+| AC-TK08-2        | Mã 43 ký tự, CSDL chỉ có SHA-256, hạn 30 phút, liên kết dùng địa chỉ cấu hình dù có header Host/Forwarded giả                                                | integration                                                               |
+| AC-TK08-3        | Đặt lại: mật khẩu mới đăng nhập được, cũ không, mọi phiên cũ bị đóng, khóa đăng nhập sai được gỡ                                                             | integration, E2E                                                          |
+| AC-TK08-4        | Mật khẩu yếu bị 422 và mã còn dùng                                                                                                                           | integration, E2E                                                          |
+| AC-TK08-5        | Mã hết hạn (đúng ranh 30 phút), đã dùng, bị thay, sai, tài khoản bị khóa sau khi xin mã: cùng lỗi, mật khẩu không đổi; hai lần dùng đồng thời một thành công | integration, E2E                                                          |
+| AC-TK08-6        | Giới hạn email 3/giờ kể cả email lạ và dạng viết khác, hết cửa sổ dùng lại được; IP 20/giờ; 8 yêu cầu đồng thời cùng email chỉ 3 qua                         | integration                                                               |
+| AC-TK08-7        | Giới hạn nằm trong CSDL, không lưu email/IP rõ, còn nguyên khi một tiến trình API khác khởi động                                                             | integration                                                               |
+| AC-TK08-8        | Chưa cấu hình SMTP: `emailEnabled:false`, yêu cầu 503 không ghi gì, trang chỉ hiện hướng dẫn nhờ BQL; SMTP lỗi vẫn trả 202                                   | integration, E2E (nhánh giao diện kiểm bằng cách đổi phản hồi trạng thái) |
 
 ## Vòng 10: bố cục xác thực, mẫu email HTML và `/tai-khoan` (22/11/2026)
 
@@ -216,7 +214,6 @@ Liên kết đăng nhập trong header mang theo URL công khai qua `tu` cho kh�
 - **Cookie phiên và xoay vòng phiên khi đổi mật khẩu ([auth.guard.ts](../../apps/api/src/modules/auth/auth.guard.ts), [auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts), [auth.controller.ts](../../apps/api/src/modules/auth/auth.controller.ts)):** Hàm `readCookie` bọc `decodeURIComponent` trong `try/catch` và trả `null` khi gặp chuỗi percent-encoding hỏng thay vì ném lỗi 500. Lệnh `POST /api/auth/change-password` thu hồi toàn bộ phiên cũ, tạo phiên mới trong cùng giao dịch và ghi cookie phiên mới ngay trên phản hồi `204` để người dùng đang đăng nhập tiếp tục thao tác liền mạch.
 - **Dọn bucket giới hạn tần suất ([password-reset.service.ts](../../apps/api/src/modules/auth/password-reset.service.ts)):** Phase 0 chuyển dọn các bản ghi `rate_limit_buckets` cũ hơn 24 giờ sang worker. Cách đếm đăng nhập sai hiện hành ở [mục dưới](#khoa-dang-nhap-sai) (thay `recordFailure` khóa dòng tài khoản cũ).
 - **Thoát ký tự đại diện tìm kiếm:** Truy vấn tìm kiếm tài khoản BQL `GET /api/admin/accounts?q=` thoát ký tự `\`, `%`, `_` bằng `escapeLike` ([dto.ts](../../apps/api/src/common/dto.ts)) để tìm chuỗi chứa ký tự đặc biệt không khớp nhầm toàn bộ bảng. Kiểm thử tại [review-fixes.test.mjs](../../tests/integration/review-fixes.test.mjs).
-
 
 ## Xác minh email, hồ sơ và phiên
 
@@ -277,10 +274,10 @@ Trong **Tài khoản → Phiên đăng nhập**, [Devices](../../apps/web/src/fe
 
 **Hành vi hiện nay** ([auth.service.ts](../../apps/api/src/modules/auth/auth.service.ts) `login`, [rate-limit.ts](../../apps/api/src/modules/auth/rate-limit.ts)):
 
-| Bộ đếm | Khóa (băm SHA-256 trong `rate_limit_buckets`) | Ngưỡng | Hệ quả |
-| --- | --- | --- | --- |
-| Theo cặp (tài khoản, IP) | `login-fail:<email>\|<ip>` | 5 lần sai/15 phút | IP đó nhận 429 `TOO_MANY_ATTEMPTS` với tài khoản đó; IP khác và tài khoản khác không ảnh hưởng |
-| Theo tài khoản (mọi IP) | `login-fail-account:<email>` | 50 lần sai/15 phút | Mọi IP nhận 429 với tài khoản đó; chặn đoán mật khẩu phân tán |
+| Bộ đếm                   | Khóa (băm SHA-256 trong `rate_limit_buckets`) | Ngưỡng             | Hệ quả                                                                                         |
+| ------------------------ | --------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| Theo cặp (tài khoản, IP) | `login-fail:<email>\|<ip>`                    | 5 lần sai/15 phút  | IP đó nhận 429 `TOO_MANY_ATTEMPTS` với tài khoản đó; IP khác và tài khoản khác không ảnh hưởng |
+| Theo tài khoản (mọi IP)  | `login-fail-account:<email>`                  | 50 lần sai/15 phút | Mọi IP nhận 429 với tài khoản đó; chặn đoán mật khẩu phân tán                                  |
 
 - Bộ đếm tính theo chuỗi email dù có tài khoản hay không, nên 429 không tiết lộ email có đăng ký; thông báo 401 vẫn chung chung và có băm giả để cân bằng thời gian (QT-TK-03). Email và IP không được lưu rõ.
 - Kiểm tra chặn diễn ra **trước** khi băm mật khẩu: IP bị chặn không tốn CPU argon2. Lần đúng xóa bộ đếm của cặp (tài khoản, IP) đó; hết cửa sổ cố định 15 phút (tính từ lần sai đầu) thì tự mở.

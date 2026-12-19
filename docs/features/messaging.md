@@ -34,14 +34,14 @@ Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên
 
 ## Backend và dữ liệu
 
-| API | Hành vi |
-| --- | --- |
-| `GET /api/inbox`, `GET /api/inbox/:id` | Danh sách theo người dùng và chi tiết phân trang. |
-| `GET /api/inbox/:id/cards` | Danh sách nội dung người dùng có thể đính kèm trong hội thoại. |
-| `POST /api/inbox` | Mở hoặc lấy lại luồng theo ngữ cảnh và các bên. |
-| `POST /api/inbox/:id/messages`, `/read` | Gửi tin hoặc cập nhật mốc đọc. |
-| `POST /api/inbox/:id/messages/:messageId/edit`, `/recall` | Chỉ người gửi có quyền. Lệnh mang `version` và khóa chống lặp. |
-| `GET /api/inbox/stream` | SSE dùng cookie phiên, nhịp duy trì 25 giây và `X-Accel-Buffering: no`. |
+| API                                                       | Hành vi                                                                 |
+| --------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `GET /api/inbox`, `GET /api/inbox/:id`                    | Danh sách theo người dùng và chi tiết phân trang.                       |
+| `GET /api/inbox/:id/cards`                                | Danh sách nội dung người dùng có thể đính kèm trong hội thoại.          |
+| `POST /api/inbox`                                         | Mở hoặc lấy lại luồng theo ngữ cảnh và các bên.                         |
+| `POST /api/inbox/:id/messages`, `/read`                   | Gửi tin hoặc cập nhật mốc đọc.                                          |
+| `POST /api/inbox/:id/messages/:messageId/edit`, `/recall` | Chỉ người gửi có quyền. Lệnh mang `version` và khóa chống lặp.          |
+| `GET /api/inbox/stream`                                   | SSE dùng cookie phiên, nhịp duy trì 25 giây và `X-Accel-Buffering: no`. |
 
 [MessagingService](../../apps/api/src/modules/messaging/messaging.service.ts) kiểm tra bên tham gia trước khi đọc hay ghi, và ràng buộc quyền tải ảnh riêng tư với luồng chứa tin. Tối đa năm ảnh trên mỗi tin. Khi thu hồi, người tham gia thấy **Tin nhắn đã thu hồi** và ảnh bị ẩn. Phiên bản trước khi sửa được lưu trong `message_revisions`. Các liên kết đến tài khoản, nhà vườn và ngữ cảnh được ràng buộc bằng khóa ngoại PostgreSQL.
 

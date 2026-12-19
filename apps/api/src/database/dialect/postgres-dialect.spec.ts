@@ -62,6 +62,12 @@ describe('PostgresDialect', () => {
     );
   });
 
+  it('jsonArrayContains dùng toán tử chứa của jsonb', () => {
+    expect(dialect.jsonArrayContains('p.seasonMonths', 'month')).toBe(
+      'CAST(p.seasonMonths AS jsonb) @> jsonb_build_array(CAST(:month AS integer))',
+    );
+  });
+
   it('ping chạy SELECT 1 qua DataSource', async () => {
     const query = vi.fn(async () => []);
     await new PostgresDialect({ query } as unknown as DataSource).ping();

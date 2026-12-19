@@ -7,6 +7,13 @@ import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { FlowerCategory, Product, ProductVariant } from './catalog.entities.js';
 import { ReviewsModule } from '../reviews/reviews.module.js';
 import { CatalogService } from './catalog.service.js';
+import { CatalogCategoriesService } from './catalog-categories.service.js';
+import { CatalogPublicService } from './catalog-public.service.js';
+import { CatalogHomeService } from './catalog-home.service.js';
+import { CatalogHomeSectionsService } from './catalog-home-sections.service.js';
+import { FarmProductService } from './farm-products.service.js';
+import { ProductVariantService } from './product-variants.service.js';
+
 import {
   CatalogPublicController,
   CategoriesAdminController,
@@ -26,7 +33,15 @@ import {
       QuotationRequest,
     ]),
   ],
-  providers: [CatalogService],
+  providers: [
+    CatalogCategoriesService,
+    CatalogPublicService,
+    CatalogHomeSectionsService,
+    CatalogHomeService,
+    FarmProductService,
+    ProductVariantService,
+    CatalogService,
+  ],
   controllers: [CatalogPublicController, MyProductsController, CategoriesAdminController],
   exports: [CatalogService, TypeOrmModule],
 })

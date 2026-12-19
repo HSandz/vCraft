@@ -41,7 +41,6 @@ Upload tạo WebP `thumb` tối đa 480 px, `medium` tối đa 960 px và `large
 - [MediaService](../../apps/api/src/modules/media/media.service.ts) thêm phương thức `thumbDigest` đọc SHA-256 của tệp biến thể `.thumb.webp` (trả `null` nếu tệp chưa tồn tại), giúp [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts) phát hiện và tránh chọn hai sản phẩm có ảnh bìa giống nội dung dù khác ID bản ghi trong khối “Sắc hoa tháng N”.
 - [generated-assets.ts](../../apps/api/src/database/seed/generated-assets.ts) gán nhãn màu `ASSET_COLORS` cho ảnh seed và lọc theo loài cùng màu từ tên sản phẩm (`extractColor` loại tiền tố loài “Hồng …” khỏi tên màu để không nhầm thành màu hồng), đồng thời chia slot không trùng ảnh bìa trong cùng một nhà vườn. Các ảnh và sản phẩm có `uploaderId` khác null tiếp tục được bảo toàn.
 
-
 ## Ảnh điểm chung của làng (vòng 9)
 
 Loại chủ sở hữu `village-landmark` (QT-BD-10): công khai, tối đa một ảnh, chỉ BQL tải và xóa (`assertManage` kiểm vai trò và điểm có tồn tại). Đi qua đúng đường xử lý chung (kiểm tra đầu vào, resize và bỏ metadata ở máy chủ). Xóa điểm xóa luôn ảnh theo cơ chế dọn tệp sau commit. Chi tiết ở [village-map](village-map.md#diem-chung).

@@ -5,10 +5,10 @@
 Chuông trên header (cả máy tính và điện thoại) hiện số chưa đọc. Bấm chuông mở popover 5 thông báo mới nhất; bấm một mục sẽ đánh dấu đã đọc và mở liên kết liên quan, “Đánh dấu đã đọc” xử lý tất cả, “Xem tất cả thông báo” mở trang đầy đủ. Điều hướng khu làm việc cũng có mục `Thông báo`; `/thong-bao` mở hộp thư của phiên đang đăng nhập. Danh sách ghi rõ ngày, trạng thái chưa đọc, nội dung và liên kết liên quan. Người dùng có thể đánh dấu một mục hoặc tất cả đã đọc. Sau phản hồi máy chủ, danh sách và số chưa đọc được nạp lại.
 
 Màn hình dùng `QueryContent` chung: đang tải có nhãn, danh sách rỗng có giải thích, lỗi có nút thử lại, dữ liệu thành công hiển thị danh sách và số chưa đọc. Khi lệnh ghi đang gửi, các nút bị khóa; lỗi được báo tại màn hình. Gặp 409, truy vấn được làm mới.
+
 ### Biểu tượng và thao tác đọc
 
 [Trang thông báo](../../apps/web/src/features/notifications/page.tsx) chọn biểu tượng theo nhóm sự kiện của API, gồm báo giá, đơn, vé, tiền, khiếu nại và tin nhắn. Ngày và trạng thái chưa đọc được giữ trên từng nhóm. Mở thông báo có liên kết sẽ đánh dấu đã đọc. Nút đánh dấu riêng vẫn hiện trên màn hình cảm ứng và xuất hiện khi đưa chuột hoặc tiêu điểm vào dòng trên máy tính.
-
 
 ## Luồng frontend và API
 
@@ -24,18 +24,18 @@ Thông báo về kiểm duyệt, báo giá và đơn hàng được tạo cùng 
 
 ## Loại thông báo thêm ở vòng 9
 
-| Loại | Người nhận | Khi nào |
-| --- | --- | --- |
-| `complaint.created` | BQL | Khách mua gửi phản ánh (QT-PB-17) |
-| `complaint.closed` | khách mua | BQL đóng phản ánh kèm phản hồi |
-| `request.bid_extended` | mọi nhà vườn được mời, kể cả người đã từ chối | Khách gia hạn nhận chào giá (QT-BG-20) |
-| `request.bid_extended_stale` | nhà vườn có chào giá hết hiệu lực trước hạn mới | Như trên; thay cho thông báo chung |
-| `reallocation.proposed` | nhà vườn nhận | BQL lập đề nghị điều phối lại (QT-PB-18) |
-| `reallocation.needs_buyer` | khách mua | Đề nghị làm tăng tổng giá trị đơn nên cần khách xác nhận |
-| `reallocation.declined`, `reallocation.expired` | BQL | Đề nghị bị từ chối hoặc hết hiệu lực |
-| `reallocation.expired` khi hủy cả đơn | khách mua và nhà vườn nhận | CT-09 ghi thông báo cùng giao dịch hủy đơn, dẫn đến chi tiết đơn của khách và danh sách Phần việc của nhà vườn |
-| `reallocation.withdrawn` | nhà vườn nhận (và khách mua nếu cần xác nhận) | BQL rút đề nghị |
-| `reallocation.applied`, `reallocation.source`, `reallocation.receiver` | khách mua, nhà vườn nguồn, nhà vườn nhận | Đề nghị đã áp dụng |
+| Loại                                                                   | Người nhận                                      | Khi nào                                                                                                        |
+| ---------------------------------------------------------------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `complaint.created`                                                    | BQL                                             | Khách mua gửi phản ánh (QT-PB-17)                                                                              |
+| `complaint.closed`                                                     | khách mua                                       | BQL đóng phản ánh kèm phản hồi                                                                                 |
+| `request.bid_extended`                                                 | mọi nhà vườn được mời, kể cả người đã từ chối   | Khách gia hạn nhận chào giá (QT-BG-20)                                                                         |
+| `request.bid_extended_stale`                                           | nhà vườn có chào giá hết hiệu lực trước hạn mới | Như trên; thay cho thông báo chung                                                                             |
+| `reallocation.proposed`                                                | nhà vườn nhận                                   | BQL lập đề nghị điều phối lại (QT-PB-18)                                                                       |
+| `reallocation.needs_buyer`                                             | khách mua                                       | Đề nghị làm tăng tổng giá trị đơn nên cần khách xác nhận                                                       |
+| `reallocation.declined`, `reallocation.expired`                        | BQL                                             | Đề nghị bị từ chối hoặc hết hiệu lực                                                                           |
+| `reallocation.expired` khi hủy cả đơn                                  | khách mua và nhà vườn nhận                      | CT-09 ghi thông báo cùng giao dịch hủy đơn, dẫn đến chi tiết đơn của khách và danh sách Phần việc của nhà vườn |
+| `reallocation.withdrawn`                                               | nhà vườn nhận (và khách mua nếu cần xác nhận)   | BQL rút đề nghị                                                                                                |
+| `reallocation.applied`, `reallocation.source`, `reallocation.receiver` | khách mua, nhà vườn nguồn, nhà vườn nhận        | Đề nghị đã áp dụng                                                                                             |
 
 ## Vòng 10: nhóm theo ngày, tab bàn phím, đánh dấu khi mở và phân trang (22/11/2026)
 
@@ -53,7 +53,6 @@ Thông báo về kiểm duyệt, báo giá và đơn hàng được tạo cùng 
 - **Hiển thị bận theo từng dòng ([notifications/page.tsx](../../apps/web/src/features/notifications/page.tsx), [workspace.module.css](../../apps/web/src/features/workspace/workspace.module.css)):** khi `POST /api/notifications/read` đang chạy cho một thông báo (`write.isPending && write.variables === notice.id`), **chỉ nút của dòng đó** đổi nền/viền/màu sang token `--disabled-*`, đặt `aria-busy="true"` và `aria-disabled="true"` (không dùng `disabled` để giữ focus bàn phím), hiển thị con quay `.notifSpinner` (tôn trọng `prefers-reduced-motion: reduce` với viền chấm tĩnh và `forced-colors: active` với `CanvasText`), đồng thời chặn kích hoạt lặp trong `onClick`. Các dòng khác giữ trạng thái bình thường và nút `Đánh dấu tất cả` chỉ bận khi `write.variables === null`.
 - **Kiểm tra:** ca E2E trong [round10.spec.ts](../../tests/e2e/round10.spec.ts) trì hoãn `POST /api/notifications/read` bằng `page.route`, xác nhận nút vừa bấm có `aria-disabled="true"`, `aria-busy="true"`, giữ focus, đổi màu nền và hiện spinner trong khi nút dòng kế tiếp cùng nút `Đánh dấu tất cả` vẫn ở trạng thái bình thường, và bấm lần hai không gửi thêm request nào.
 - **Định tuyến liên kết thông báo đúng vai trò:** Các thông báo kết thúc yêu cầu (`request.cancelled`, `request.unfulfilled`), chọn chào giá (`bid.chosen`, `bid.not_chosen`), tiến độ giao (`allocation.started`, `allocation.delivered`, `allocation.cancelled`) và rút điều phối lại (`reallocation.withdrawn`) trỏ đúng tới màn hình của từng vai trò (`/yeu-cau-bao-gia/:id` và `/don-hang/:id` cho khách mua; `/quan-ly/yeu-cau-nhan-duoc/:id` và `/quan-ly/phan-viec/:orderId` hoặc `/quan-ly/phan-viec` cho nhà vườn). Kiểm thử trong [quotations-orders.test.mjs](../../tests/integration/quotations-orders.test.mjs) và [reallocation.test.mjs](../../tests/integration/reallocation.test.mjs).
-
 
 ## Thông báo đa kênh (Outbox), tùy chọn kênh & đẩy SSE thời gian thực (Phase 4)
 
