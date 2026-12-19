@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { randomUUID } from 'node:crypto';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
@@ -10,6 +9,7 @@ import { FINANCE_ROLES } from '../auth/admin-roles.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { EscrowService } from '../payments/escrow.service.js';
 import type { GatewayEvent, GatewayProvider } from '../payments/gateways.js';
+import { insertIfAbsent } from '../payments/insert-if-absent.js';
 import { settlement } from '../payments/money.js';
 import {
   EscrowLedgerEntry,
@@ -140,25 +140,17 @@ export class TourismSettlementService {
         intent.expiresAt <= this.clock.now() ||
         booking.status !== 'pending_payment';
 
-      // `orIgnore`: trùng mã sự kiện/tham chiếu thì không chèn; `id` tự cấp cho biết có chèn được không.
-      const transactionId = randomUUID();
-      await payments
-        .createQueryBuilder()
-        .insert()
-        .values({
-          id: transactionId,
-          tourBookingId: booking.id,
-          intentId: refund ? null : intent.id,
-          provider,
-          type: refund ? 'refund' : 'full',
-          status: refund ? 'refund_pending' : 'settled',
-          amountVnd: event.amountVnd,
-          paymentRef: event.paymentRef,
-          externalEventId: event.externalEventId,
-        })
-        .orIgnore()
-        .execute();
-      if (!(await payments.existsBy({ id: transactionId }))) {
+      const transactionId = await insertIfAbsent(manager, PaymentTransaction, {
+        tourBookingId: booking.id,
+        intentId: refund ? null : intent.id,
+        provider,
+        type: refund ? 'refund' : 'full',
+        status: refund ? 'refund_pending' : 'settled',
+        amountVnd: event.amountVnd,
+        paymentRef: event.paymentRef,
+        externalEventId: event.externalEventId,
+      });
+      if (!transactionId) {
         throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
       }
       const transaction = { id: transactionId };

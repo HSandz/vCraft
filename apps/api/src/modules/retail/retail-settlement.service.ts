@@ -8,6 +8,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { FINANCE_ROLES } from '../auth/admin-roles.js';
 import { EscrowService } from '../payments/escrow.service.js';
 import type { GatewayEvent, GatewayProvider } from '../payments/gateways.js';
+import { insertIfAbsent } from '../payments/insert-if-absent.js';
 import { settlement } from '../payments/money.js';
 import {
   EscrowLedgerEntry,
@@ -93,7 +94,7 @@ export class RetailSettlementService {
       .createQueryBuilder()
       .update(FarmWallet)
       .set({
-        pendingEscrowVnd: () => '"pendingEscrowVnd" + :amount',
+        pendingEscrowVnd: () => `${manager.connection.driver.escape('pendingEscrowVnd')} + :amount`,
         version: () => 'version + 1',
       })
       .where({ artisanId })
@@ -123,26 +124,19 @@ export class RetailSettlementService {
         intent.expiresAt <= this.clock.now() ||
         !orders.length ||
         orders.some((order) => order.status !== 'pending_payment');
-      const inserted = await manager
-        .createQueryBuilder()
-        .insert()
-        .into(PaymentTransaction)
-        .values({
-          retailCheckoutGroupId: intent.retailCheckoutGroupId,
-          intentId: refund ? null : intent.id,
-          provider,
-          type: refund ? 'refund' : 'full',
-          status: refund ? 'refund_pending' : 'settled',
-          amountVnd: event.amountVnd,
-          paymentRef: event.paymentRef,
-          externalEventId: event.externalEventId,
-        })
-        .orIgnore()
-        .returning('id')
-        .execute();
-      const transaction = (inserted.raw as { id: string }[])[0];
-      if (!transaction)
+      const transactionId = await insertIfAbsent(manager, PaymentTransaction, {
+        retailCheckoutGroupId: intent.retailCheckoutGroupId,
+        intentId: refund ? null : intent.id,
+        provider,
+        type: refund ? 'refund' : 'full',
+        status: refund ? 'refund_pending' : 'settled',
+        amountVnd: event.amountVnd,
+        paymentRef: event.paymentRef,
+        externalEventId: event.externalEventId,
+      });
+      if (!transactionId)
         throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
+      const transaction = { id: transactionId };
       await this.history.record(manager, {
         entityType: 'payment',
         entityId: transaction.id,
@@ -205,8 +199,9 @@ export class RetailSettlementService {
       .createQueryBuilder()
       .update(FarmWallet)
       .set({
-        pendingEscrowVnd: () => '"pendingEscrowVnd" - :gross',
-        availableBalanceVnd: () => '"availableBalanceVnd" + :net',
+        pendingEscrowVnd: () => `${manager.connection.driver.escape('pendingEscrowVnd')} - :gross`,
+        availableBalanceVnd: () =>
+          `${manager.connection.driver.escape('availableBalanceVnd')} + :net`,
         version: () => 'version + 1',
       })
       .where({ artisanId: order.artisanId })
