@@ -1,9 +1,11 @@
 import type { DeliveryTimeSlot, ReceiveMethod } from './rfq-lines.dto.js';
 import { conflict } from '../../common/http.js';
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryGeneratedColumn,
   Unique,
@@ -29,15 +31,48 @@ import type { ProductUnit } from '../catalog/catalog.entities.js';
 export type RequestUnit = ProductUnit;
 
 @Entity('quotation_requests')
+@Index('IDX_2860f66821ef0be7d85a5cc5c1', ['status'])
+@Index('IDX_3be9a638b674b19cb45539f9ea', ['code'], { unique: true })
+@Index('IDX_af8474a8f77f090a29960faf9e', ['buyerId'])
+@Check(
+  'complete_sent_request',
+  '(("sentAt" IS NULL) OR (("categoryId" IS NOT NULL) AND (title IS NOT NULL) AND (specification IS NOT NULL) AND (quantity IS NOT NULL) AND (unit IS NOT NULL) AND ("neededOn" IS NOT NULL) AND ("bidDeadline" IS NOT NULL) AND ("receiveMethod" IS NOT NULL) AND (scope IS NOT NULL) AND ("contactName" IS NOT NULL) AND ("contactPhone" IS NOT NULL) AND ("contactEmail" IS NOT NULL)))',
+)
+@Check(
+  'quotation_requests_deliveryTimeSlot_check',
+  "((\"deliveryTimeSlot\") IN ('04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'))",
+)
+@Check(
+  'rfq_receive_method',
+  "((\"receiveMethod\") IN ('pickup', 'delivery', 'farm_delivery', 'cooperative_cold_truck', '3pl'))",
+)
+@ForeignKey('accounts', ['buyerId'], ['id'], {
+  name: 'fk_quotation_requests_buyerId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('flower_categories', ['categoryId'], ['id'], {
+  name: 'fk_quotation_requests_categoryId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('quotation_requests', ['copiedFromId'], ['id'], {
+  name: 'fk_quotation_requests_copiedFromId',
+  onDelete: 'SET NULL',
+})
+@ForeignKey('products', ['referenceProductId'], ['id'], {
+  name: 'fk_quotation_requests_referenceProductId',
+  onDelete: 'SET NULL',
+})
+@ForeignKey('artisan_profiles', ['targetArtisanId'], ['id'], {
+  name: 'fk_quotation_requests_targetArtisanId',
+  onDelete: 'RESTRICT',
+})
 export class QuotationRequest {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 24 })
   code!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   buyerId!: string;
 
@@ -97,7 +132,6 @@ export class QuotationRequest {
   @Column({ type: 'varchar', length: 254, nullable: true })
   contactEmail!: string | null;
 
-  @Index()
   @Column({ type: 'varchar', length: 16, default: 'draft' })
   status!: RequestStatus;
 
@@ -136,16 +170,24 @@ export class QuotationRequest {
 
 /** Danh sách nhà vườn nhận, chốt tại thời điểm gửi (QT-BG-05). */
 @Entity('quotation_invitations')
-@Unique(['requestId', 'artisanId'])
+@Unique('UQ_e595645354809119b058c7fc174', ['requestId', 'artisanId'])
+@Index('IDX_281d141893d1ae9a7662c1bc81', ['requestId'])
+@Index('IDX_6caccb6aae8b5407486abb34c1', ['artisanId'])
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_quotation_invitations_artisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('quotation_requests', ['requestId'], ['id'], {
+  name: 'fk_quotation_invitations_requestId',
+  onDelete: 'RESTRICT',
+})
 export class Invitation {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   requestId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   artisanId!: string;
 
@@ -163,16 +205,24 @@ export type BidStatus = 'submitted' | 'withdrawn' | 'chosen' | 'not_chosen' | 'e
 
 /** Ràng buộc duy nhất là chốt chặn cuối cho "một chào giá mỗi nhà vườn mỗi yêu cầu" (KT-07). */
 @Entity('bids')
-@Unique(['requestId', 'artisanId'])
+@Unique('UQ_74f51fcf0a957a18a85d72f7ecd', ['requestId', 'artisanId'])
+@Index('IDX_56afd3e2d257ad40fe4f6026cc', ['artisanId'])
+@Index('IDX_9dd187456b416810b1d40ef083', ['requestId'])
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_bids_artisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('quotation_requests', ['requestId'], ['id'], {
+  name: 'fk_bids_requestId',
+  onDelete: 'RESTRICT',
+})
 export class Bid {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   requestId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   artisanId!: string;
 

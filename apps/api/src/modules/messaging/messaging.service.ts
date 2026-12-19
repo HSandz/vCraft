@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { CHANGE_FEED, type ChangeFeed } from '../../database/dialect/database-dialect.js';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
@@ -54,6 +55,7 @@ export class MessagingService {
     @InjectDataSource() private readonly database: DataSource,
     private readonly clock: Clock,
     private readonly media: MediaService,
+    @Inject(CHANGE_FEED) private readonly feed: ChangeFeed,
   ) {
     media.register({
       type: PHOTO_OWNER,
@@ -384,7 +386,7 @@ export class MessagingService {
   }
 
   private async notify(manager: EntityManager, threadId: string) {
-    await manager.query('SELECT pg_notify($1,$2)', [INBOX_CHANNEL, threadId]);
+    await this.feed.publish(manager, INBOX_CHANNEL, threadId);
   }
 
   async recipientAccountIds(threadId: string): Promise<string[]> {

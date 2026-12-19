@@ -1,6 +1,7 @@
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { publicProductPhotos } from './product-photos.js';
 import { getRetailOffers, retailVariant, sampleVariant } from './retail-offer.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import type { DataSource, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
@@ -43,6 +44,7 @@ export class CatalogService {
     private readonly media: MediaService,
     private readonly farmMetrics: FarmMetricsService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {
     this.media.register({
       type: PRODUCT_OWNER,
@@ -200,7 +202,7 @@ export class CatalogService {
   }) {
     const qb = this.visibleProductsQuery();
     if (query.q) {
-      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+      qb.andWhere(this.dialect.accentInsensitiveLike('p.name', 'q'), {
         q: `%${escapeLike(query.q)}%`,
       });
     }
@@ -995,7 +997,7 @@ export class CatalogService {
     const qb = this.products.createQueryBuilder('p').where('p.artisanId = :id', { id: profile.id });
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.q) {
-      qb.andWhere("vbloom_search(p.name) LIKE vbloom_search(:q) ESCAPE '\\'", {
+      qb.andWhere(this.dialect.accentInsensitiveLike('p.name', 'q'), {
         q: `%${escapeLike(query.q)}%`,
       });
     }
@@ -1172,7 +1174,7 @@ export class CatalogService {
       );
       return this.variantView(saved);
     } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
+      if (this.dialect.isUniqueViolation(error)) {
         throw invalid({ sku: ['Mã SKU này đã tồn tại trong sản phẩm.'] });
       }
       throw error;
@@ -1204,7 +1206,7 @@ export class CatalogService {
     try {
       return this.variantView(await this.variants.save(variant));
     } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
+      if (this.dialect.isUniqueViolation(error)) {
         throw invalid({ sku: ['Mã SKU này đã tồn tại trong sản phẩm.'] });
       }
       throw error;

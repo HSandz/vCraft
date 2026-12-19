@@ -1,6 +1,20 @@
-import { Column, Entity, PrimaryColumn, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Check,
+  Column,
+  Entity,
+  ForeignKey,
+  Index,
+  PrimaryColumn,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 
 @Entity('saved_addresses')
+@Index('saved_addresses_account', ['accountId'])
+@Index('saved_addresses_one_default', ['accountId'], { unique: true, where: '"isDefault"' })
+@ForeignKey('accounts', ['accountId'], ['id'], {
+  name: 'saved_addresses_accountId_fkey',
+  onDelete: 'CASCADE',
+})
 export class SavedAddress {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -31,6 +45,11 @@ export class SavedAddress {
 }
 
 @Entity('business_profiles')
+@Check('business_profiles_taxCode_check', '(("taxCode") ~ \'^[0-9]{10}([0-9]{3})?$\')')
+@ForeignKey('accounts', ['accountId'], ['id'], {
+  name: 'business_profiles_accountId_fkey',
+  onDelete: 'CASCADE',
+})
 export class BusinessProfile {
   @PrimaryColumn({ type: 'uuid', select: false })
   accountId!: string;

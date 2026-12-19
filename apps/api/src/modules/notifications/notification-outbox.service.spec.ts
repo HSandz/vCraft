@@ -94,6 +94,7 @@ describe('NotificationOutboxService.processDue', () => {
       clock,
       mailer,
       zalo,
+      { publish: async () => undefined } as never,
     );
 
     const result = await service.processDue(10);

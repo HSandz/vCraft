@@ -498,7 +498,7 @@ Vòng 6 đã hoàn tất theo các bước trên; không còn màn hình StagePa
 ### Việc cần nhớ khi thêm ứng dụng
 
 - Khai báo biến môi trường trong `.env.example` bằng giá trị mẫu; giữ `.env` thật ngoài Git.
-- Tài khoản demo dùng dữ liệu giả và mật khẩu mẫu công khai trong docs; không dùng cho môi trường công khai. Thêm entity thì sinh migration mới, đăng ký ở `database/options.ts` và `database/entities.ts`.
+- Tài khoản demo dùng dữ liệu giả và mật khẩu mẫu công khai trong docs; không dùng cho môi trường công khai. Thêm entity thì sinh migration mới, đăng ký ở `database/options.ts` và `database/entities.ts`. Mọi bảng phải có entity và entity phải khớp migration: ca [database-adapter.test.mjs](../tests/integration/database-adapter.test.mjs) chạy schema builder của TypeORM sau khi migrate và đòi không có khác biệt (khi thêm cột hay chỉ mục ở migration, cập nhật entity tương ứng, kể cả tên khóa ngoại, `CHECK` và chỉ mục). Cách làm và giới hạn ở [kiến trúc](architecture.md#doi-he-quan-tri-csdl).
 - Kiểm thử đơn vị nằm cạnh module; vị trí kiểm thử tích hợp và E2E theo [tests/README.md](../tests/README.md).
 - Cập nhật docs tính năng về frontend, backend và đường đi của dữ liệu ngay trong cùng tác vụ.
 

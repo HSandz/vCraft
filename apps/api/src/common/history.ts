@@ -4,7 +4,7 @@ import type { EntityManager } from 'typeorm';
 
 /** Lịch sử chuyển trạng thái (QT-CH-07): ai, khi nào, từ trạng thái nào sang trạng thái nào. */
 @Entity('status_history')
-@Index(['entityType', 'entityId'])
+@Index('IDX_813927bd540397fcabb9552033', ['entityType', 'entityId'])
 export class StatusHistory {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

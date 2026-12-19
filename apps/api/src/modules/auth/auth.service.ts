@@ -1,7 +1,8 @@
 import { TwoFactorService } from './two-factor.service.js';
 import { BQL_ROLES, hasRole } from './admin-roles.js';
 import { EmailVerificationService } from './email-verification.service.js';
-import { HttpException, Injectable } from '@nestjs/common';
+import { HttpException, Inject, Injectable } from '@nestjs/common';
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Not } from 'typeorm';
 import { loadFarmMembership } from '../artisans/farm-access.js';
@@ -80,6 +81,7 @@ export class AuthService {
     private readonly verification: EmailVerificationService,
     private readonly factor: TwoFactorService,
     private readonly limiter: RateLimiter,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
 
   async provision(
@@ -157,7 +159,7 @@ export class AuthService {
       );
     } catch (error) {
       // Hai yêu cầu đăng ký cùng email chạy song song: chỉ chỉ mục duy nhất mới chặn được.
-      if ((error as { code?: string }).code === '23505') {
+      if (this.dialect.isUniqueViolation(error)) {
         throw invalid({ email: ['Email này đã được đăng ký.'] });
       }
       throw error;
@@ -408,7 +410,7 @@ export class AuthService {
     if (filter.status) query.andWhere('a.status = :status', { status: filter.status });
     if (filter.q) {
       query.andWhere(
-        "(vbloom_search(a.email) LIKE vbloom_search(:q) ESCAPE '\\' OR vbloom_search(a.fullName) LIKE vbloom_search(:q) ESCAPE '\\')",
+        `(${this.dialect.accentInsensitiveLike('a.email', 'q')} OR ${this.dialect.accentInsensitiveLike('a.fullName', 'q')})`,
         {
           q: `%${escapeLike(filter.q)}%`,
         },
