@@ -16,13 +16,15 @@ import {
 import { date, dateTime } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { post, vnd } from '../payments/commercial';
+import { simulatePayment } from '../payments/api';
+import { vnd } from '../payments/commercial';
 import { SepayTransferPanel, usePaymentMethods } from '../payments/sepay-transfer';
 import { ReviewForm } from '../reviews/components';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
+  bookTourSlot,
   getTourExperience,
   TOUR_BOOKING_STATUS_LABELS,
   TOUR_TYPE_LABELS,
@@ -171,10 +173,7 @@ export function TourExperiencePage() {
   const book = useWrite(
     async () => {
       if (!activeSlot) throw new Error('Vui lòng chọn khung giờ tham quan.');
-      return post<{ booking: { code: string } }>(`/api/tour-slots/${activeSlot.id}/bookings`, {
-        guests,
-        paymentMethod,
-      });
+      return bookTourSlot(activeSlot.id, { guests, paymentMethod });
     },
     (res) => {
       void navigate(`/ve-tham-quan/${res.booking.code}`);
@@ -565,7 +564,7 @@ function BookingDetail({ code }: { code: string }) {
     `/api/tour-bookings/${encodeURIComponent(code)}`,
   );
   const simulate = useWrite(
-    (paymentId: string) => post(`/api/payments/${paymentId}/simulate`),
+    (paymentId: string) => simulatePayment(paymentId),
     () => {
       void client.invalidateQueries({ queryKey: ['workspace'] });
     },

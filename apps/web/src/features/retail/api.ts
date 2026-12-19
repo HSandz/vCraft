@@ -160,3 +160,12 @@ export const decideRetailDispute = (id: string, body: Record<string, unknown>) =
 /** Nhà vườn ghi nhận bàn giao đơn bán lẻ bằng tên người nhận và mã 4 số của khách. */
 export const deliverRetailOrder = (orderId: string, body: Record<string, unknown>) =>
   apiFetch(`/api/retail-orders/${orderId}/deliver`, json('POST', body));
+
+export interface CheckoutResult {
+  orders: RetailOrder[];
+  payment: RetailPayment | null;
+}
+
+/** Chốt giỏ hàng thành đơn lẻ theo từng nhà vườn và tạo yêu cầu thanh toán (thân gửi nguyên từ biểu mẫu). */
+export const checkoutCart = (body: Record<string, unknown>) =>
+  apiFetch<CheckoutResult>('/api/cart/checkout', json('POST', body));

@@ -11,6 +11,7 @@ import type { RetailSettlementService } from '../retail/retail-settlement.servic
 import type { TourismSettlementService } from '../tourism/tourism-settlement.service.js';
 import type { EscrowService } from './escrow.service.js';
 import type { InvoicesService } from './invoices.service.js';
+import { PaymentCheckoutSession } from './payments.entities.js';
 import { PaymentsService } from './payments.service.js';
 
 describe('PaymentsService outbound MoMo checkout outside DB transactions', () => {
@@ -23,16 +24,30 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
     vi.restoreAllMocks();
   });
 
-  function createService(
-    queries: { sql: string; params: unknown[] }[],
-    inTransaction: () => boolean,
-  ) {
+  /** Một lần ghi phiên thanh toán: bảng đích và giá trị chèn (kiểm tra qua query builder, không qua SQL thô). */
+  interface Insert {
+    target: unknown;
+    values: Record<string, unknown>;
+    ignored: boolean;
+  }
+
+  function createService(inserts: Insert[], inTransaction: () => boolean) {
     const database = {
-      query: vi.fn(async (sql: string, params: unknown[] = []) => {
-        expect(inTransaction()).toBe(false);
-        queries.push({ sql, params });
-        return [];
-      }),
+      createQueryBuilder: () => {
+        const insert: Insert = { target: null, values: {}, ignored: false };
+        const builder = {
+          insert: () => builder,
+          into: (target: unknown) => ((insert.target = target), builder),
+          values: (values: Record<string, unknown>) => ((insert.values = values), builder),
+          orIgnore: () => ((insert.ignored = true), builder),
+          execute: async () => {
+            expect(inTransaction()).toBe(false);
+            inserts.push(insert);
+            return {};
+          },
+        };
+        return builder;
+      },
     } as unknown as DataSource;
 
     const media = { register: vi.fn() } as unknown as MediaService;
@@ -70,7 +85,7 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
     process.env.MOMO_SECRET_KEY = 'secret';
 
     let txActive = true;
-    const queries: { sql: string; params: unknown[] }[] = [];
+    const queries: Insert[] = [];
     const fetchSpy = vi.fn(async () => {
       expect(txActive).toBe(false);
       return new Response(
@@ -108,8 +123,15 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
     });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(queries).toHaveLength(1);
-    expect(queries[0]!.sql).toContain('INSERT INTO payment_checkout_sessions');
-    expect(queries[0]!.sql).toContain("'ready'");
+    expect(queries[0]).toMatchObject({
+      target: PaymentCheckoutSession,
+      ignored: true,
+      values: {
+        paymentTransactionId: 'pt-uuid-1',
+        status: 'ready',
+        checkoutJson: { sandbox: false, checkoutUrl: 'https://payment.momo.vn/pay/abc123' },
+      },
+    });
   });
 
   it('khi MoMo lỗi, ghi nhận failed vào payment_checkout_sessions mà không sửa payment_transactions', async () => {
@@ -118,7 +140,7 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
     process.env.MOMO_ACCESS_KEY = 'access';
     process.env.MOMO_SECRET_KEY = 'secret';
 
-    const queries: { sql: string; params: unknown[] }[] = [];
+    const queries: Insert[] = [];
     globalThis.fetch = vi.fn(
       async () => new Response('down', { status: 502 }),
     ) as unknown as typeof fetch;
@@ -128,9 +150,11 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
       service.completeRemoteCheckout('pt-uuid-2', 'momo', 'VBLOOM-TEST-02', '500000', '/don-mua'),
     ).rejects.toMatchObject({ status: 503 });
 
+    // Chỉ ghi một dòng phiên thanh toán `failed`; không có thao tác nào lên `payment_transactions`.
     expect(queries).toHaveLength(1);
-    expect(queries[0]!.sql).toContain('INSERT INTO payment_checkout_sessions');
-    expect(queries[0]!.sql).toContain("'failed'");
-    expect(queries.some((q) => /UPDATE\s+payment_transactions/i.test(q.sql))).toBe(false);
+    expect(queries[0]).toMatchObject({
+      target: PaymentCheckoutSession,
+      values: { paymentTransactionId: 'pt-uuid-2', status: 'failed' },
+    });
   });
 });

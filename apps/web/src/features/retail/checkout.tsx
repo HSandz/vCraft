@@ -11,29 +11,24 @@ import { unitName } from '../../lib/format';
 import { addressKey, getAddresses, useSession, type SavedAddress } from '../auth/api';
 import { ApiError } from '../../lib/api';
 import { Protected } from '../auth/pages';
-import { post, vnd } from '../payments/commercial';
+import { vnd } from '../payments/commercial';
 import { usePaymentMethods } from '../payments/sepay-transfer';
 import { Feedback, useWrite } from '../workspace/forms';
 import {
   RETAIL_CHECKOUT_STEPS,
   cartKey,
   cartSaveKey,
+  checkoutCart,
   COD_LIMIT_VND,
   deliverySlots,
   paymentMethods,
   useCart,
   type Cart,
+  type CheckoutResult,
   type PaymentMethod,
-  type RetailOrder,
-  type RetailPayment,
 } from './api';
 import styles from './checkout.module.css';
 import { PaymentBox } from './payment-box';
-
-interface CheckoutResult {
-  orders: RetailOrder[];
-  payment: RetailPayment | null;
-}
 
 export function CheckoutPage() {
   return (
@@ -74,7 +69,7 @@ function Checkout() {
     : (list.find((a) => a.isDefault) ?? list[0]);
   const write = useWrite(
     (values: FormData) =>
-      post<CheckoutResult>('/api/cart/checkout', {
+      checkoutCart({
         addressId: values.get('addressId'),
         revision: cart.data?.revision,
         addressSnapshot:
