@@ -1,11 +1,22 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  ForeignKey,
+  Index,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 
 @Entity('notifications')
+@Index('IDX_8da0a4cd8d74c9fdcbe94afc70', ['accountId'])
+@ForeignKey('accounts', ['accountId'], ['id'], {
+  name: 'fk_notifications_accountId',
+  onDelete: 'CASCADE',
+})
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   accountId!: string;
 

@@ -13,6 +13,7 @@ import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { LessThan, type DataSource } from 'typeorm';
 import { BACKGROUND_AUTOSTART } from '../../common/tokens.js';
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { Clock } from '../../common/clock.js';
 import { ObservabilityService } from '../../infrastructure/observability.service.js';
 import { SESSION_ABSOLUTE_MS, SESSION_IDLE_MS } from '../auth/auth.types.js';
@@ -26,6 +27,9 @@ import { ReallocationsService } from '../orders/reallocations.service.js';
 import { QuotationsModule } from '../quotations/quotations.module.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 
+/** Khóa logic của các lượt quét nền (xem `DatabaseDialect.tryAcquireTransactionLock`). */
+const BACKGROUND_LOCK_KEY = 'vbloom:background-jobs';
+
 @Injectable()
 export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger(BackgroundJobs.name);
@@ -37,6 +41,7 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     @InjectDataSource() private readonly database: DataSource,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
     private readonly requests: RequestLocker,
     private readonly reallocations: ReallocationsService,
     private readonly media: MediaService,
@@ -97,10 +102,8 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
     await runner.connect();
     try {
       await runner.startTransaction();
-      const [{ acquired }] = await runner.query(
-        'SELECT pg_try_advisory_xact_lock(1651272813, 1) AS acquired',
-      );
-      if (acquired) {
+      // Chỉ một tiến trình API chạy các lượt quét mỗi nhịp; khóa tự nhả khi giao dịch này kết thúc.
+      if (await this.dialect.tryAcquireTransactionLock(runner, BACKGROUND_LOCK_KEY)) {
         await this.trackJob('requests', () => this.requests.sweep());
         await this.trackJob('reallocations', () => this.reallocations.sweep());
         await this.trackJob('disputes', () => this.disputes.sweep());

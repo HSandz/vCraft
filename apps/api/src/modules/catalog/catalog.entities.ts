@@ -1,7 +1,9 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryGeneratedColumn,
   Unique,
@@ -20,11 +22,12 @@ export interface WholesaleTier {
 }
 
 @Entity('flower_categories')
+@Index('IDX_641af39567af742fb261cedffe', ['slug'], { unique: true })
+// Chỉ mục hàm search_flower_categories_name (gin) khai báo trong migration; TypeORM không mô tả được chỉ mục biểu thức.
 export class FlowerCategory {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 80 })
   slug!: string;
 
@@ -36,22 +39,34 @@ export class FlowerCategory {
 }
 
 @Entity('products')
+@Index('IDX_1846199852a695713b1f8f5e9a', ['status'])
+@Index('IDX_464f927ae360106b783ed0b410', ['slug'], { unique: true })
+@Index('IDX_b886e07c7045a2fcab56435783', ['artisanId'])
+@Index('IDX_ff56834e735fa78a15d0cf2192', ['categoryId'])
+// Chỉ mục hàm search_products_name (gin) khai báo trong migration; TypeORM không mô tả được chỉ mục biểu thức.
+@Check('chk_products_retail_price', '(("retailPrice" IS NULL) OR ("retailPrice" > 0))')
+@Check('chk_products_total_sold', '("totalSold" >= 0)')
+@ForeignKey('artisan_profiles', ['artisanId'], ['id'], {
+  name: 'fk_products_artisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('flower_categories', ['categoryId'], ['id'], {
+  name: 'fk_products_categoryId',
+  onDelete: 'RESTRICT',
+})
 export class Product {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   artisanId!: string;
 
-  @Index({ unique: true })
   @Column({ type: 'varchar', length: 140 })
   slug!: string;
 
   @Column({ type: 'varchar', length: 120 })
   name!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   categoryId!: string;
 
@@ -84,7 +99,6 @@ export class Product {
   @Column({ type: 'simple-json', nullable: true })
   seasonMonths!: number[] | null;
 
-  @Index()
   @Column({ type: 'varchar', length: 12, default: 'draft' })
   status!: ProductStatus;
 
@@ -117,8 +131,18 @@ export class Product {
 }
 
 @Entity('product_variants')
-@Unique(['productId', 'sku'])
-@Index(['productId', 'position'])
+@Unique('uq_product_variants_sku', ['productId', 'sku'])
+@Index('idx_product_variants_product', ['productId', 'position'])
+@Check('product_variants_retailPrice_check', '(("retailPrice" IS NULL) OR ("retailPrice" > 0))')
+@Check('product_variants_stockQty_check', '("stockQty" >= 0)')
+@Check(
+  'product_variants_wholesalePrice_check',
+  '(("wholesalePrice" IS NULL) OR ("wholesalePrice" > 0))',
+)
+@ForeignKey('products', ['productId'], ['id'], {
+  name: 'product_variants_productId_fkey',
+  onDelete: 'CASCADE',
+})
 export class ProductVariant {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

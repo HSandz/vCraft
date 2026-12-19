@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  ForeignKey,
   Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
@@ -19,23 +20,55 @@ export type ReallocationStatus = 'pending' | 'applied' | 'declined' | 'withdrawn
  * duy nhất từng phần trong migration là chốt chặn cuối).
  */
 @Entity('reallocation_proposals')
+@Index('IDX_reallocation_proposals_orderId', ['orderId'])
+@Index('IDX_reallocation_proposals_receiverArtisanId', ['receiverArtisanId'])
+@Index('IDX_reallocation_proposals_requestId', ['requestId'])
+@Index('IDX_reallocation_proposals_sourceAllocationId', ['sourceAllocationId'])
+@Index('UQ_reallocation_proposals_pending_source', ['sourceAllocationId'], {
+  unique: true,
+  where: "(status = 'pending')",
+})
+@ForeignKey('allocations', ['appliedAllocationId'], ['id'], {
+  name: 'fk_reallocation_proposals_appliedAllocationId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('accounts', ['createdById'], ['id'], {
+  name: 'fk_reallocation_proposals_createdById',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('orders', ['orderId'], ['id'], {
+  name: 'fk_reallocation_proposals_orderId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('artisan_profiles', ['receiverArtisanId'], ['id'], {
+  name: 'fk_reallocation_proposals_receiverArtisanId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('bids', ['receiverBidId'], ['id'], {
+  name: 'fk_reallocation_proposals_receiverBidId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('quotation_requests', ['requestId'], ['id'], {
+  name: 'fk_reallocation_proposals_requestId',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('allocations', ['sourceAllocationId'], ['id'], {
+  name: 'fk_reallocation_proposals_sourceAllocationId',
+  onDelete: 'RESTRICT',
+})
 export class ReallocationProposal {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   orderId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   requestId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   sourceAllocationId!: string;
 
-  @Index()
   @Column({ type: 'uuid' })
   receiverArtisanId!: string;
 
