@@ -578,7 +578,10 @@ export class TourismService {
         actorId: user.id,
       });
 
-      const reference = `VBLOOM-${booking.code}-${randomBytes(3).toString('hex').toUpperCase()}`;
+      const reference = this.payments.newReference(
+        dto.paymentMethod,
+        () => `VBLOOM-${booking.code}-${randomBytes(3).toString('hex').toUpperCase()}`,
+      );
       const checkout = await this.payments.prepareLocalCheckout(
         dto.paymentMethod,
         reference,

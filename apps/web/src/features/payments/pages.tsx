@@ -13,15 +13,18 @@ import {
   transactionStates,
   transactionTone,
   type Invoice,
+  type SepayTransfer,
   type Transaction,
 } from './api';
 import styles from './commercial.module.css';
 import { InvoiceLinks } from './invoice-links';
+import { SepayTransferPanel, usePaymentMethods } from './sepay-transfer';
 
 interface Intent extends Transaction {
   qrImage?: string;
   checkoutUrl?: string;
   bank?: { code: string; account: string };
+  transfer?: SepayTransfer;
   sandbox: boolean;
 }
 interface PaymentPanelData {
@@ -82,6 +85,7 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
     setSelection,
   );
   const vat = useWrite(() => post(`/api/orders/${orderId}/invoices/vat-request`));
+  const sepayOn = usePaymentMethods().data?.sepay === true;
   return (
     <div className={styles.stack}>
       <dl className={workspace.stats}>
@@ -107,12 +111,21 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
           <h3>
             {milestones[data.due.type]} · {vnd(data.due.amountVnd)}
           </h3>
-          <Control as="select" name="provider" label="Phương thức thanh toán" defaultValue="vietqr">
-            {Object.entries(providers).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+          <Control
+            as="select"
+            name="provider"
+            label="Phương thức thanh toán"
+            // SePay là mặc định khi đã cấu hình; `key` dựng lại ô chọn khi trạng thái cấu hình tải xong.
+            key={sepayOn ? 'sepay' : 'default'}
+            defaultValue={sepayOn ? 'sepay' : 'vietqr'}
+          >
+            {Object.entries(providers)
+              .filter(([value]) => value !== 'sepay' || sepayOn)
+              .map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
           </Control>
           <Feedback error={create.error} />
           <Button disabled={create.isPending}>Tạo yêu cầu thanh toán</Button>
@@ -184,9 +197,18 @@ function IntentContent({ intent, close }: { intent: Intent; close: () => void })
   return (
     <div className={styles.stack}>
       <h2 id="payment-dialog-title">{providers[intent.provider]}</h2>
-      <p>
-        {vnd(intent.amountVnd)} · Mã tham chiếu <strong>{intent.paymentRef}</strong>
-      </p>
+      {!intent.transfer && (
+        <p>
+          {vnd(intent.amountVnd)} · Mã tham chiếu <strong>{intent.paymentRef}</strong>
+        </p>
+      )}
+      {intent.transfer && intent.expiresAt && (
+        <SepayTransferPanel
+          paymentId={intent.id}
+          transfer={intent.transfer}
+          expiresAt={intent.expiresAt}
+        />
+      )}
       {intent.qrImage && (
         <img className={styles.qr} src={intent.qrImage} alt="Mã VietQR thanh toán đơn hàng" />
       )}

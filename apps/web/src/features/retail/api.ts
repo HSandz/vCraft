@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiFetch } from '../../lib/api';
 import type { Media } from '../../lib/types';
 import { useSession } from '../auth/api';
+import type { SepayTransfer } from '../payments/api';
 import { json } from '../workspace/forms';
 
 export interface CartItem {
@@ -45,6 +46,10 @@ export const cartKey = ['cart'];
 /** Mọi lần ghi giỏ dùng chung khóa để trang thanh toán biết giỏ còn đang lưu. */
 export const cartSaveKey = ['cart-save'];
 export const paymentMethods = {
+  sepay: {
+    label: 'Chuyển khoản QR (SePay)',
+    note: 'Quét mã QR hoặc chuyển khoản theo nội dung; hệ thống tự xác nhận trong vài giây.',
+  },
   vietqr: { label: 'VietQR', note: 'Quét mã bằng ứng dụng ngân hàng để chuyển khoản.' },
   vnpay: { label: 'VNPay', note: 'Trả qua cổng VNPay bằng thẻ hoặc tài khoản ngân hàng.' },
   momo: { label: 'MoMo', note: 'Trả bằng ví MoMo.' },
@@ -81,10 +86,11 @@ export const retailStates: Record<string, string> = {
 };
 export interface RetailPayment {
   id: string;
-  provider: 'vietqr' | 'vnpay' | 'momo';
+  provider: 'sepay' | 'vietqr' | 'vnpay' | 'momo';
   amountVnd: string;
   paymentRef: string;
   expiresAt: string;
+  transfer?: SepayTransfer;
   qrImage?: string;
   checkoutUrl?: string;
   sandbox?: boolean;
