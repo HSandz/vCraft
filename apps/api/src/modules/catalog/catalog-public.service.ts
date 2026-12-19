@@ -133,7 +133,7 @@ export class CatalogPublicService {
       qb.innerJoin(
         ProductVariant,
         'offer',
-        `offer.id = (${query.channel === 'sample' ? sampleVariant : retailVariant})`,
+        `offer.id = (${(query.channel === 'sample' ? sampleVariant : retailVariant)(qb.connection)})`,
       );
       qb.andWhere(query.channel === 'sample' ? 'p.isSampleBox = true' : 'p.retailEnabled = true');
     }
@@ -193,7 +193,8 @@ export class CatalogPublicService {
     }
     if (query.sort === 'price_asc' || query.sort === 'price_desc') {
       const mixed = !query.channel;
-      if (mixed) qb.leftJoin(ProductVariant, 'offer', `offer.id = (${retailVariant})`);
+      if (mixed)
+        qb.leftJoin(ProductVariant, 'offer', `offer.id = (${retailVariant(qb.connection)})`);
       if (retail || mixed)
         qb.addSelect(
           'CASE WHEN offer.id IS NULL THEN p.referencePrice ELSE COALESCE(offer.retailPrice, p.retailPrice) END',
