@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { invalid, notFound } from '../../common/http.js';
+import { FlowerCategory } from '../catalog/catalog.entities.js';
+import { WholesalePriceEntry } from './price-board.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import type { PriceBoardQuery, SavePriceEntryDto } from './price-board.dto.js';
 
@@ -31,30 +33,55 @@ export class PriceBoardService {
     private readonly history: HistoryService,
   ) {}
 
+  /** Dòng bảng giá kèm loại hoa; một câu nối thực thể dùng cho danh sách và chi tiết. */
+  private entries(
+    manager: EntityManager,
+    filter: (qb: SelectQueryBuilder<WholesalePriceEntry>) => void,
+  ): Promise<PriceBoardEntry[]> {
+    const qb = manager
+      .createQueryBuilder(WholesalePriceEntry, 'e')
+      .innerJoin(FlowerCategory, 'c', 'c.id = e.categoryId')
+      .select([
+        'e.id AS id',
+        'e.categoryId AS "categoryId"',
+        'c.slug AS "categorySlug"',
+        'c.name AS "categoryName"',
+        'e.flowerLabel AS "flowerLabel"',
+        'e.grade AS grade',
+        'e.unit AS unit',
+        'e.minPriceVnd AS "minPriceVnd"',
+        'e.maxPriceVnd AS "maxPriceVnd"',
+        'e.trend AS trend',
+        'e.effectiveWeek AS "effectiveWeek"',
+        'e.note AS note',
+        'e.updatedAt AS "updatedAt"',
+      ]);
+    filter(qb);
+    return qb.getRawMany<PriceBoardEntry>();
+  }
+
   async list(query: PriceBoardQuery = {}) {
-    const weeksRows = await this.database.query<{ effectiveWeek: string }[]>(
-      'SELECT DISTINCT "effectiveWeek" FROM wholesale_price_entries ORDER BY "effectiveWeek" DESC LIMIT 12',
-    );
+    const weeksRows = await this.database
+      .getRepository(WholesalePriceEntry)
+      .createQueryBuilder('e')
+      .select('e.effectiveWeek', 'effectiveWeek')
+      .distinct(true)
+      .orderBy('e.effectiveWeek', 'DESC')
+      .limit(12)
+      .getRawMany<{ effectiveWeek: string }>();
     const weeks = weeksRows.map((w) => w.effectiveWeek);
     const selectedWeek = query.week || weeks[0] || null;
     if (!selectedWeek) {
       return { effectiveWeek: null, weeks: [], items: [] as PriceBoardEntry[] };
     }
-    const args: unknown[] = [selectedWeek];
-    let categoryFilter = '';
-    if (query.category) {
-      categoryFilter = ` AND c.slug = $${args.push(query.category)}`;
-    }
-    const items = await this.database.query<PriceBoardEntry[]>(
-      `SELECT e.id, e."categoryId", c.slug AS "categorySlug", c.name AS "categoryName",
-              e."flowerLabel", e.grade, e.unit, e."minPriceVnd", e."maxPriceVnd",
-              e.trend, e."effectiveWeek", e.note, e."updatedAt"
-       FROM wholesale_price_entries e
-       JOIN flower_categories c ON c.id = e."categoryId"
-       WHERE e."effectiveWeek" = $1 ${categoryFilter}
-       ORDER BY c.name ASC, e."flowerLabel" ASC, e.grade ASC, e.id ASC`,
-      args,
-    );
+    const items = await this.entries(this.database.manager, (qb) => {
+      qb.where('e.effectiveWeek = :week', { week: selectedWeek });
+      if (query.category) qb.andWhere('c.slug = :category', { category: query.category });
+      qb.orderBy('c.name', 'ASC')
+        .addOrderBy('e.flowerLabel', 'ASC')
+        .addOrderBy('e.grade', 'ASC')
+        .addOrderBy('e.id', 'ASC');
+    });
     return { effectiveWeek: selectedWeek, weeks, items };
   }
 
@@ -63,45 +90,32 @@ export class PriceBoardService {
       throw invalid({ maxPriceVnd: ['Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.'] });
     }
     return this.database.transaction(async (manager) => {
-      const [cat] = await manager.query<{ id: string }[]>(
-        'SELECT id FROM flower_categories WHERE id = $1',
-        [dto.categoryId],
-      );
-      if (!cat) throw invalid({ categoryId: ['Loại hoa không tồn tại.'] });
+      if (!(await manager.existsBy(FlowerCategory, { id: dto.categoryId })))
+        throw invalid({ categoryId: ['Loại hoa không tồn tại.'] });
       const now = this.clock.now();
-      const [row] = await manager.query<{ id: string }[]>(
-        `INSERT INTO wholesale_price_entries ("categoryId","flowerLabel",grade,unit,"minPriceVnd","maxPriceVnd",trend,"effectiveWeek",note,"updatedById","updatedAt")
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-        [
-          dto.categoryId,
-          dto.flowerLabel,
-          dto.grade,
-          dto.unit,
-          dto.minPriceVnd,
-          dto.maxPriceVnd,
-          dto.trend,
-          dto.effectiveWeek,
-          dto.note ?? null,
-          user.id,
-          now,
-        ],
-      );
+      const { identifiers } = await manager.insert(WholesalePriceEntry, {
+        categoryId: dto.categoryId,
+        flowerLabel: dto.flowerLabel,
+        grade: dto.grade,
+        unit: dto.unit,
+        minPriceVnd: String(dto.minPriceVnd),
+        maxPriceVnd: String(dto.maxPriceVnd),
+        trend: dto.trend,
+        effectiveWeek: dto.effectiveWeek,
+        note: dto.note ?? null,
+        updatedById: user.id,
+        updatedAt: now,
+      });
+      const row = { id: identifiers[0]!.id as string };
       await this.history.record(manager, {
         entityType: 'wholesale_price_entry',
-        entityId: row!.id,
+        entityId: row.id,
         from: null,
         to: dto.effectiveWeek,
         actorId: user.id,
         actorRole: user.role,
       });
-      const [detail] = await manager.query<PriceBoardEntry[]>(
-        `SELECT e.id, e."categoryId", c.slug AS "categorySlug", c.name AS "categoryName",
-                e."flowerLabel", e.grade, e.unit, e."minPriceVnd", e."maxPriceVnd",
-                e.trend, e."effectiveWeek", e.note, e."updatedAt"
-         FROM wholesale_price_entries e JOIN flower_categories c ON c.id = e."categoryId"
-         WHERE e.id = $1`,
-        [row!.id],
-      );
+      const [detail] = await this.entries(manager, (qb) => qb.where('e.id = :id', { id: row.id }));
       return detail!;
     });
   }
@@ -111,36 +125,31 @@ export class PriceBoardService {
       throw invalid({ maxPriceVnd: ['Giá tối đa phải lớn hơn hoặc bằng giá tối thiểu.'] });
     }
     return this.database.transaction(async (manager) => {
-      const [existing] = await manager.query<{ id: string; effectiveWeek: string }[]>(
-        'SELECT id, "effectiveWeek" FROM wholesale_price_entries WHERE id = $1 FOR UPDATE',
-        [id],
-      );
+      const existing = await manager.findOne(WholesalePriceEntry, {
+        where: { id },
+        select: { id: true, effectiveWeek: true },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!existing) throw notFound('Không tìm thấy dòng bảng giá.');
-      const [cat] = await manager.query<{ id: string }[]>(
-        'SELECT id FROM flower_categories WHERE id = $1',
-        [dto.categoryId],
-      );
-      if (!cat) throw invalid({ categoryId: ['Loại hoa không tồn tại.'] });
+      if (!(await manager.existsBy(FlowerCategory, { id: dto.categoryId })))
+        throw invalid({ categoryId: ['Loại hoa không tồn tại.'] });
       const now = this.clock.now();
-      await manager.query(
-        `UPDATE wholesale_price_entries
-         SET "categoryId"=$2,"flowerLabel"=$3,grade=$4,unit=$5,"minPriceVnd"=$6,"maxPriceVnd"=$7,
-             trend=$8,"effectiveWeek"=$9,note=$10,"updatedById"=$11,"updatedAt"=$12
-         WHERE id = $1`,
-        [
-          id,
-          dto.categoryId,
-          dto.flowerLabel,
-          dto.grade,
-          dto.unit,
-          dto.minPriceVnd,
-          dto.maxPriceVnd,
-          dto.trend,
-          dto.effectiveWeek,
-          dto.note ?? null,
-          user.id,
-          now,
-        ],
+      await manager.update(
+        WholesalePriceEntry,
+        { id },
+        {
+          categoryId: dto.categoryId,
+          flowerLabel: dto.flowerLabel,
+          grade: dto.grade,
+          unit: dto.unit,
+          minPriceVnd: String(dto.minPriceVnd),
+          maxPriceVnd: String(dto.maxPriceVnd),
+          trend: dto.trend,
+          effectiveWeek: dto.effectiveWeek,
+          note: dto.note ?? null,
+          updatedById: user.id,
+          updatedAt: now,
+        },
       );
       await this.history.record(manager, {
         entityType: 'wholesale_price_entry',
@@ -150,26 +159,20 @@ export class PriceBoardService {
         actorId: user.id,
         actorRole: user.role,
       });
-      const [detail] = await manager.query<PriceBoardEntry[]>(
-        `SELECT e.id, e."categoryId", c.slug AS "categorySlug", c.name AS "categoryName",
-                e."flowerLabel", e.grade, e.unit, e."minPriceVnd", e."maxPriceVnd",
-                e.trend, e."effectiveWeek", e.note, e."updatedAt"
-         FROM wholesale_price_entries e JOIN flower_categories c ON c.id = e."categoryId"
-         WHERE e.id = $1`,
-        [id],
-      );
+      const [detail] = await this.entries(manager, (qb) => qb.where('e.id = :id', { id }));
       return detail!;
     });
   }
 
   async remove(user: AuthUser, id: string) {
     await this.database.transaction(async (manager) => {
-      const [existing] = await manager.query<{ id: string; effectiveWeek: string }[]>(
-        'SELECT id, "effectiveWeek" FROM wholesale_price_entries WHERE id = $1 FOR UPDATE',
-        [id],
-      );
+      const existing = await manager.findOne(WholesalePriceEntry, {
+        where: { id },
+        select: { id: true, effectiveWeek: true },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!existing) throw notFound('Không tìm thấy dòng bảng giá.');
-      await manager.query('DELETE FROM wholesale_price_entries WHERE id = $1', [id]);
+      await manager.delete(WholesalePriceEntry, { id });
       await this.history.record(manager, {
         entityType: 'wholesale_price_entry',
         entityId: id,

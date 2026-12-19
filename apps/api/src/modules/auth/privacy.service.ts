@@ -1,15 +1,35 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { In, IsNull, MoreThan, Not } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, invalid, notFound } from '../../common/http.js';
 import { writeManager } from '../operations/idempotency.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { FarmStaff } from '../artisans/farm-staff.entity.js';
+import { NotificationOutbox, NotificationPreference } from '../notifications/outbox.entities.js';
+import { Order, Allocation } from '../orders/order.entities.js';
+import { FarmWallet, Payout, PayoutEvent } from '../payments/payments.entities.js';
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { Cart, RetailOrder } from '../retail/retail.entities.js';
+import type { RetailOrderStatus } from '../retail/retail.entities.js';
+import { Review } from '../reviews/review.entities.js';
+import { TourBooking, TourExperience } from '../tourism/tourism.entities.js';
+import type { TourBookingStatus } from '../tourism/tourism.entities.js';
+import { Dispute } from '../disputes/dispute.entities.js';
 import { Account } from './account.entity.js';
+import { AccountFactor } from './auth-extras.entities.js';
+import { PasswordResetToken } from './password-reset.entity.js';
+import { BusinessProfile, SavedAddress } from './profile.entity.js';
+import { Session } from './session.entity.js';
 import type { AuthUser } from './auth.types.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { TwoFactorService } from './two-factor.service.js';
+
+const RETAIL_FINISHED: RetailOrderStatus[] = ['completed', 'refunded', 'cancelled'];
+const TOUR_ACTIVE: TourBookingStatus[] = ['pending_payment', 'confirmed', 'checked_in'];
 
 @Injectable()
 export class PrivacyService {
@@ -21,70 +41,144 @@ export class PrivacyService {
   ) {}
 
   async exportPersonalData(accountId: string) {
-    const [account] = (await this.db.query(
-      `SELECT id, email, "emailVerifiedAt", role, status, "fullName", phone, organization,
-              "privacyConsentAt", "anonymizedAt", "createdAt", "updatedAt"
-       FROM accounts WHERE id = $1`,
-      [accountId],
-    )) as Record<string, unknown>[];
+    const account = await this.db.getRepository(Account).findOne({
+      where: { id: accountId },
+      select: {
+        id: true,
+        email: true,
+        emailVerifiedAt: true,
+        role: true,
+        status: true,
+        fullName: true,
+        phone: true,
+        organization: true,
+        privacyConsentAt: true,
+        anonymizedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+    });
     if (!account) {
       throw notFound('Không tìm thấy tài khoản.');
     }
 
     const [
       addresses,
-      [businessProfile],
-      [farmProfile],
-      [notificationPreferences],
+      businessProfile,
+      farmProfile,
+      notificationPreferences,
       wholesaleRequests,
       retailOrders,
       tourBookings,
       reviews,
     ] = await Promise.all([
-      this.db.query(
-        `SELECT id, label, "recipientName", "recipientPhone", address, ward, district, "isDefault"
-         FROM saved_addresses WHERE "accountId" = $1`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT "companyName", "taxCode", "billingAddress", "invoiceEmail"
-         FROM business_profiles WHERE "accountId" = $1`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT id, slug, "ownerName", name, address, "bankCode", "bankAccountNumber",
-                "bankAccountHolder", story, "foundedYear", "visitNotes", "createdAt"
-         FROM artisan_profiles WHERE "accountId" = $1`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT "emailOrders", "emailDisputes", "emailPayouts", "emailMarketing",
-                "zaloOrders", "zaloUrgent", "updatedAt"
-         FROM notification_preferences WHERE "accountId" = $1`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT id, code, title, status, "contactName", "contactPhone", "contactEmail",
-                "deliveryAddress", "createdAt"
-         FROM quotation_requests WHERE "buyerId" = $1 ORDER BY "createdAt" DESC LIMIT 100`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT id, code, status, "paymentMethod", "subtotalVnd"::text, "shippingFeeVnd"::text,
-                "totalVnd"::text, "deliveryAddressSnapshot", "createdAt"
-         FROM retail_orders WHERE "buyerId" = $1 ORDER BY "createdAt" DESC LIMIT 100`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT id, code, status, guests, "totalVnd"::text, "checkedInAt", "completedAt", "createdAt"
-         FROM tour_bookings WHERE "buyerId" = $1 ORDER BY "createdAt" DESC LIMIT 100`,
-        [accountId],
-      ),
-      this.db.query(
-        `SELECT id, "overallRating", comment, "artisanId", "retailOrderId", "tourBookingId", "createdAt"
-         FROM reviews WHERE "buyerId" = $1 ORDER BY "createdAt" DESC LIMIT 100`,
-        [accountId],
-      ),
+      this.db.getRepository(SavedAddress).find({
+        where: { accountId },
+        select: {
+          id: true,
+          label: true,
+          recipientName: true,
+          recipientPhone: true,
+          address: true,
+          ward: true,
+          district: true,
+          isDefault: true,
+        },
+      }),
+      this.db.getRepository(BusinessProfile).findOne({
+        where: { accountId },
+        select: { companyName: true, taxCode: true, billingAddress: true, invoiceEmail: true },
+      }),
+      this.db.getRepository(ArtisanProfile).findOne({
+        where: { accountId },
+        select: {
+          id: true,
+          slug: true,
+          ownerName: true,
+          name: true,
+          address: true,
+          bankCode: true,
+          bankAccountNumber: true,
+          bankAccountHolder: true,
+          story: true,
+          foundedYear: true,
+          visitNotes: true,
+          createdAt: true,
+        },
+      }),
+      this.db.getRepository(NotificationPreference).findOne({
+        where: { accountId },
+        select: {
+          emailOrders: true,
+          emailDisputes: true,
+          emailPayouts: true,
+          emailMarketing: true,
+          zaloOrders: true,
+          zaloUrgent: true,
+          updatedAt: true,
+        },
+      }),
+      this.db.getRepository(QuotationRequest).find({
+        where: { buyerId: accountId },
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          status: true,
+          contactName: true,
+          contactPhone: true,
+          contactEmail: true,
+          deliveryAddress: true,
+          createdAt: true,
+        },
+        order: { createdAt: 'DESC' },
+        take: 100,
+      }),
+      this.db.getRepository(RetailOrder).find({
+        where: { buyerId: accountId },
+        select: {
+          id: true,
+          code: true,
+          status: true,
+          paymentMethod: true,
+          subtotalVnd: true,
+          shippingFeeVnd: true,
+          totalVnd: true,
+          deliveryAddressSnapshot: true,
+          createdAt: true,
+        },
+        order: { createdAt: 'DESC' },
+        take: 100,
+      }),
+      this.db.getRepository(TourBooking).find({
+        where: { buyerId: accountId },
+        select: {
+          id: true,
+          code: true,
+          status: true,
+          guests: true,
+          totalVnd: true,
+          checkedInAt: true,
+          completedAt: true,
+          createdAt: true,
+        },
+        order: { createdAt: 'DESC' },
+        take: 100,
+      }),
+      this.db.getRepository(Review).find({
+        where: { buyerId: accountId },
+        select: {
+          id: true,
+          overallRating: true,
+          comment: true,
+          artisanId: true,
+          retailOrderId: true,
+          tourBookingId: true,
+          createdAt: true,
+        },
+        order: { createdAt: 'DESC' },
+        take: 100,
+      }),
     ]);
 
     return {
@@ -103,69 +197,71 @@ export class PrivacyService {
   }
 
   private async hasActiveObligations(manager: EntityManager, accountId: string): Promise<boolean> {
-    const [row] = (await manager.query(
-      `SELECT (
-        EXISTS (
-          SELECT 1 FROM quotation_requests
-          WHERE "buyerId" = $1 AND status IN ('sent','bidding','accepted','in_production')
-        ) OR EXISTS (
-          SELECT 1 FROM orders o
-          JOIN quotation_requests qr ON qr.id = o."requestId"
-          WHERE qr."buyerId" = $1 AND o.status IN ('awaiting_deposit','in_production','delivered','disputed')
-        ) OR EXISTS (
-          SELECT 1 FROM disputes
-          WHERE "buyerId" = $1 AND status <> 'closed'
-        ) OR EXISTS (
-          SELECT 1 FROM retail_orders
-          WHERE "buyerId" = $1 AND status NOT IN ('completed','refunded','cancelled')
-        ) OR EXISTS (
-          SELECT 1 FROM tour_bookings
-          WHERE "buyerId" = $1 AND status IN ('pending_payment','confirmed','checked_in')
-        )
-      ) AS "buyerActive"`,
-      [accountId],
-    )) as { buyerActive: boolean }[];
-    if (row?.buyerActive) return true;
+    const buyerActive =
+      (await manager.exists(QuotationRequest, {
+        where: { buyerId: accountId, status: In(['sent', 'bidding', 'accepted', 'in_production']) },
+      })) ||
+      (await manager
+        .createQueryBuilder(Order, 'o')
+        .innerJoin(QuotationRequest, 'qr', 'qr.id = o.requestId')
+        .where('qr.buyerId = :accountId', { accountId })
+        .andWhere('o.status IN (:...statuses)', {
+          statuses: ['awaiting_deposit', 'in_production', 'delivered', 'disputed'],
+        })
+        .getExists()) ||
+      (await manager.exists(Dispute, { where: { buyerId: accountId, status: Not('closed') } })) ||
+      (await manager.exists(RetailOrder, {
+        where: { buyerId: accountId, status: Not(In(RETAIL_FINISHED)) },
+      })) ||
+      (await manager.exists(TourBooking, {
+        where: { buyerId: accountId, status: In(TOUR_ACTIVE) },
+      }));
+    if (buyerActive) return true;
 
-    const [farm] = await manager.query<{ id: string }[]>(
-      `SELECT id FROM artisan_profiles WHERE "accountId" = $1`,
-      [accountId],
-    );
+    const farm = await manager.findOne(ArtisanProfile, {
+      where: { accountId },
+      select: { id: true },
+    });
     if (!farm) return false;
+    const artisanId = farm.id;
 
-    const [farmRow] = (await manager.query(
-      `SELECT (
-        EXISTS (
-          SELECT 1 FROM farm_wallets
-          WHERE "artisanId" = $1 AND ("pendingEscrowVnd" > 0 OR "availableBalanceVnd" > 0)
-        ) OR EXISTS (
-          SELECT 1 FROM payouts p
-          WHERE p."artisanId" = $1
-            AND NOT EXISTS (
-              SELECT 1 FROM payout_events pe
-              WHERE pe."payoutId" = p.id AND pe.status IN ('paid','rejected')
-            )
-        ) OR EXISTS (
-          SELECT 1 FROM allocations
-          WHERE "artisanId" = $1 AND status NOT IN ('confirmed','reallocated','cancelled')
-        ) OR EXISTS (
-          SELECT 1 FROM retail_orders
-          WHERE "artisanId" = $1 AND status NOT IN ('completed','refunded','cancelled')
-        ) OR EXISTS (
-          SELECT 1 FROM tour_bookings
-          WHERE "artisanId" = $1 AND status IN ('pending_payment','confirmed','checked_in')
-        ) OR EXISTS (
-          SELECT 1 FROM disputes d
-          LEFT JOIN allocations a ON a.id = d."allocationId"
-          LEFT JOIN retail_orders ro ON ro.id = d."retailOrderId"
-          WHERE (a."artisanId" = $1 OR ro."artisanId" = $1)
-            AND d.status <> 'closed'
-        )
-      ) AS "farmActive"`,
-      [farm.id],
-    )) as { farmActive: boolean }[];
-
-    return Boolean(farmRow?.farmActive);
+    return (
+      (await manager.exists(FarmWallet, {
+        where: [
+          { artisanId, pendingEscrowVnd: MoreThan('0') },
+          { artisanId, availableBalanceVnd: MoreThan('0') },
+        ],
+      })) ||
+      (await manager
+        .createQueryBuilder(Payout, 'p')
+        .where('p.artisanId = :artisanId', { artisanId })
+        .andWhere((qb) => {
+          const settled = qb
+            .subQuery()
+            .select('1')
+            .from(PayoutEvent, 'pe')
+            .where('pe.payoutId = p.id')
+            .andWhere('pe.status IN (:...settled)')
+            .getQuery();
+          return `NOT EXISTS ${settled}`;
+        })
+        .setParameter('settled', ['paid', 'rejected'])
+        .getExists()) ||
+      (await manager.exists(Allocation, {
+        where: { artisanId, status: Not(In(['confirmed', 'reallocated', 'cancelled'])) },
+      })) ||
+      (await manager.exists(RetailOrder, {
+        where: { artisanId, status: Not(In(RETAIL_FINISHED)) },
+      })) ||
+      (await manager.exists(TourBooking, { where: { artisanId, status: In(TOUR_ACTIVE) } })) ||
+      (await manager
+        .createQueryBuilder(Dispute, 'd')
+        .leftJoin(Allocation, 'a', 'a.id = d.allocationId')
+        .leftJoin(RetailOrder, 'ro', 'ro.id = d.retailOrderId')
+        .where('(a.artisanId = :artisanId OR ro.artisanId = :artisanId)', { artisanId })
+        .andWhere("d.status <> 'closed'")
+        .getExists())
+    );
   }
 
   async anonymizeAccount(user: AuthUser, dto: { currentPassword: string; confirm: boolean }) {
@@ -187,10 +283,10 @@ export class PrivacyService {
       if (!(await verifyPassword(account.passwordHash, dto.currentPassword))) {
         throw invalid({ currentPassword: ['Mật khẩu hiện tại không đúng.'] });
       }
-      const [factor] = await manager.query<{ enabledAt: Date | null }[]>(
-        `SELECT "enabledAt" FROM account_factors WHERE "accountId" = $1`,
-        [account.id],
-      );
+      const factor = await manager.findOne(AccountFactor, {
+        where: { accountId: account.id },
+        select: { accountId: true, enabledAt: true },
+      });
       if (factor?.enabledAt) {
         await this.factor.requireStepUp(user, manager, true);
       }
@@ -206,71 +302,74 @@ export class PrivacyService {
       const unusablePasswordHash = await hashPassword(randomBytes(24).toString('hex'));
       const anonymizedEmail = `deleted-${account.id}@anonymized.vbloom.invalid`;
 
-      await manager.query(
-        `UPDATE accounts
-         SET email = $2,
-             phone = '0000000000',
-             "fullName" = 'Người dùng đã ẩn danh',
-             organization = NULL,
-             status = 'suspended',
-             "statusReason" = 'Ẩn danh theo yêu cầu quyền riêng tư (NĐ 13/2023/NĐ-CP)',
-             "passwordHash" = $3,
-             "anonymizedAt" = $4,
-             "updatedAt" = $5
-         WHERE id = $1`,
-        [account.id, anonymizedEmail, unusablePasswordHash, now, now],
+      await manager.update(
+        Account,
+        { id: account.id },
+        {
+          email: anonymizedEmail,
+          phone: '0000000000',
+          fullName: 'Người dùng đã ẩn danh',
+          organization: null,
+          status: 'suspended',
+          statusReason: 'Ẩn danh theo yêu cầu quyền riêng tư (NĐ 13/2023/NĐ-CP)',
+          passwordHash: unusablePasswordHash,
+          anonymizedAt: now,
+          updatedAt: now,
+        },
       );
 
-      const [farms] = (await manager.query(
-        `UPDATE artisan_profiles
-         SET "ownerName" = 'Hộ trồng hoa đã ẩn danh',
-             "bankCode" = NULL,
-             "bankAccountNumber" = NULL,
-             "bankAccountHolder" = NULL,
-             "publicReady" = false,
-             "updatedAt" = $2
-         WHERE "accountId" = $1
-         RETURNING id`,
-        [account.id, now],
-      )) as [{ id: string }[], number];
-      const farm = farms?.[0];
+      const farm = await manager.findOne(ArtisanProfile, {
+        where: { accountId: account.id },
+        select: { id: true },
+      });
       if (farm) {
-        await manager.query(
-          `UPDATE tour_experiences
-           SET status = 'paused', version = version + 1, "updatedAt" = $2
-           WHERE "artisanId" = $1 AND status = 'active'`,
-          [farm.id, now],
+        await manager.update(
+          ArtisanProfile,
+          { accountId: account.id },
+          {
+            ownerName: 'Hộ trồng hoa đã ẩn danh',
+            bankCode: null,
+            bankAccountNumber: null,
+            bankAccountHolder: null,
+            publicReady: false,
+            updatedAt: now,
+          },
         );
-        await manager.query(
-          `UPDATE farm_staff
-           SET "revokedAt" = COALESCE("revokedAt", $2)
-           WHERE "artisanId" = $1`,
-          [farm.id, now],
+        await manager.update(
+          TourExperience,
+          { artisanId: farm.id, status: 'active' },
+          { status: 'paused', version: () => 'version + 1', updatedAt: now },
         );
-        await manager.query(
-          `DELETE FROM sessions s
-           USING farm_staff fs
-           WHERE fs."artisanId" = $1 AND s."accountId" = fs."accountId"`,
-          [farm.id],
+        await manager.update(
+          FarmStaff,
+          { artisanId: farm.id, revokedAt: IsNull() },
+          { revokedAt: now },
         );
+        const staffAccountIds = (
+          await manager
+            .getRepository(FarmStaff)
+            .find({ where: { artisanId: farm.id }, select: { id: true, accountId: true } })
+        ).map((staff) => staff.accountId);
+        if (staffAccountIds.length > 0) {
+          await manager.delete(Session, { accountId: In(staffAccountIds) });
+        }
       }
 
-      await manager.query(`DELETE FROM saved_addresses WHERE "accountId" = $1`, [account.id]);
-      await manager.query(`DELETE FROM business_profiles WHERE "accountId" = $1`, [account.id]);
-      await manager.query(`DELETE FROM sessions WHERE "accountId" = $1`, [account.id]);
-      await manager.query(`DELETE FROM password_reset_tokens WHERE "accountId" = $1`, [account.id]);
-      await manager.query(`DELETE FROM account_factors WHERE "accountId" = $1`, [account.id]);
-      await manager.query(`DELETE FROM carts WHERE "accountId" = $1`, [account.id]);
-      await manager.query(`DELETE FROM notification_preferences WHERE "accountId" = $1`, [
-        account.id,
-      ]);
-      await manager.query(
-        `DELETE FROM notification_outbox WHERE "accountId" = $1 AND status IN ('pending','failed')`,
-        [account.id],
-      );
-      await manager.query(
-        `UPDATE farm_staff SET "revokedAt" = COALESCE("revokedAt", $2) WHERE "accountId" = $1`,
-        [account.id, now],
+      await manager.delete(SavedAddress, { accountId: account.id });
+      await manager.delete(BusinessProfile, { accountId: account.id });
+      await manager.delete(Session, { accountId: account.id });
+      await manager.delete(PasswordResetToken, { accountId: account.id });
+      await manager.delete(AccountFactor, { accountId: account.id });
+      await manager.delete(Cart, { accountId: account.id });
+      await manager.delete(NotificationPreference, { accountId: account.id });
+      await manager.delete(NotificationOutbox, {
+        accountId: account.id,
+        status: In(['pending', 'failed']),
+      });
+      await manager.update(
+        FarmStaff,
+        { accountId: account.id, revokedAt: IsNull() },
+        { revokedAt: now },
       );
 
       await this.history.record(manager, {

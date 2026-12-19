@@ -1,6 +1,7 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { Account } from '../modules/auth/account.entity.js';
 
 /** Lịch sử chuyển trạng thái (QT-CH-07): ai, khi nào, từ trạng thái nào sang trạng thái nào. */
 @Entity('status_history')
@@ -63,10 +64,10 @@ export class HistoryService {
         entry.actorRole ??
         (entry.actorId
           ? ((
-              await manager.query<{ role: string }[]>('SELECT role FROM accounts WHERE id = $1', [
-                entry.actorId,
-              ])
-            )[0]?.role ?? null)
+              await manager
+                .getRepository(Account)
+                .findOne({ where: { id: entry.actorId }, select: { id: true, role: true } })
+            )?.role ?? null)
           : null),
       metadataJson: entry.metadata ?? null,
     });

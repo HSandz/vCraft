@@ -61,3 +61,7 @@ Trạng thái phần hàng, khiếu nại, bút toán ký quỹ, lịch sử và
 Trong 24 giờ kiểm nhận, khách tạo hồ sơ từ [chi tiết đơn bán lẻ](retail.md) và tải ảnh riêng tư. Khi gửi hồ sơ, API khóa đơn, đóng băng ký quỹ và chuyển sang đang xử lý khiếu nại. Nhà vườn chấp nhận hoặc gửi ảnh đối chứng trong 24 giờ. Hồ sơ có đối chứng hoặc quá hạn đi đến điều phối để hòa giải, sau đó tài chính xác thực hai bước để quyết toán. Kết quả hoàn toàn bộ hoặc hoàn một phần được ghi vào sổ tiền và hàng chờ đối soát.
 
 Hồ sơ bán lẻ dùng cùng bảng `disputes` với khóa ngoại riêng đến đơn lẻ và dùng đường dẫn `/khieu-nai/ban-le/:id`. Khiếu nại lẻ hỗ trợ hoàn toàn bộ, hoàn một phần và bác yêu cầu. Luồng giao bù của đơn sỉ vẫn nằm ở nhánh hậu cần sỉ.
+
+## Truy cập dữ liệu bằng entity (19/12/2026)
+
+`disputes.service.ts` không còn SQL thô. Khung nhìn khiếu nại nối `Dispute`, `Allocation`, `Order`, `QuotationRequest` và `ArtisanProfile` bằng query builder (hàm `loadViews`); `subtotalVnd` tính bằng `allocationSubtotal` ở TypeScript thay cho `COALESCE(...)::text`. Cập nhật trạng thái dùng `manager.update` với `version: () => 'version + 1'`; hàng chờ quét quá hạn dùng `find` có `order` và `take`. Khóa yêu cầu gốc qua `payments.withOrder` giữ nguyên.
