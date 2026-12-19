@@ -187,10 +187,18 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
       `/api/quotation-requests/${id}/bids/${first.id}/revision`,
       {
         bidVersion: first.version,
+        targetDeliverableOn: first.deliverableOn,
         prices: [{ rfqLineItemId: stems.id, targetUnitPrice: 3100 }],
       },
     );
     expect(proposal.status).toBe(201);
+    // Đề nghị đọc qua repository: ngày giao là chuỗi YYYY-MM-DD, giá mục tiêu là chuỗi bigint.
+    expect(proposal.body).toMatchObject({
+      bidId: first.id,
+      status: 'pending',
+      targetDeliverableOn: first.deliverableOn,
+      prices: [{ rfqLineItemId: stems.id, targetUnitPrice: '3100' }],
+    });
     const revision = await write(
       farm.client,
       `/api/my/invitations/${id}/bids/${first.id}/revision/respond`,
@@ -200,6 +208,16 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
       },
     );
     expect(revision.body.bidVersion).toBe(first.version + 1);
+    const revised = (await buyer.client.get(`/api/quotation-requests/${id}`)).body.bids.find(
+      (entry) => entry.id === first.id,
+    );
+    expect(revised.lineItems.find((line) => line.rfqLineItemId === stems.id).unitPrice).toBe(
+      '3100',
+    );
+    expect(revised.revision).toMatchObject({
+      status: 'accepted',
+      prices: [{ rfqLineItemId: stems.id, targetUnitPrice: '3100' }],
+    });
 
     const split = {
       allocations: [

@@ -32,10 +32,10 @@ Từ [quản lý bảng giá](../../apps/web/src/features/community/admin-price-
 
 ## Backend
 
-| Endpoint | Quyền | Ghi chú |
-| --- | --- | --- |
+| Endpoint                                                 | Quyền                       | Ghi chú                                                                              |
+| -------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------ |
 | `GET /api/news[?category=&page=]`, `GET /api/news/:slug` | công khai (nhận biết phiên) | Công khai: mọi người; Nội bộ: nhà vườn Hoạt động và BQL; Nháp/Đã gỡ không bao giờ lộ |
-| `GET/POST/PUT /api/admin/news…`, `POST …/:id/publish|pin|remove` | BQL | Tin Đã gỡ không sửa được; ghim chỉ với tin đã đăng; thời điểm kết thúc phải sau thời điểm bắt đầu |
+| `GET/POST/PUT /api/admin/news…`, `POST …/:id/publish     | pin                         | remove`                                                                              | BQL | Tin Đã gỡ không sửa được; ghim chỉ với tin đã đăng; thời điểm kết thúc phải sau thời điểm bắt đầu |
 
 [community.service.ts](../../apps/api/src/modules/community/community.service.ts): bộ lọc quyền xem nằm trong truy vấn (`visibleTo`), thứ tự `pinned DESC, publishedAt DESC`, cờ `expired` tính từ `effectiveTo` và đồng hồ tiêm. Ảnh `ownerType = 'news'` chỉ BQL tải. `slug` sinh một lần từ tiêu đề.
 
@@ -66,7 +66,6 @@ Thân bài vẫn là văn bản thuần. Quy ước nhẹ để dựng cấu tr�
 Trang dùng token sương/đêm và Fraunces tự host từ [nền chung](../../apps/web/src/style.css). Header/footer và menu mobile nằm ở [chrome](../../apps/web/src/components/chrome.tsx), không đổi request, quyền hoặc URL của tính năng. Menu mở thành dialog toàn màn hình, giữ focus native, có nút đóng và Escape; footer giữ dấu demo từ API. Bố cục tin và nhãn minh họa đã cập nhật ở lát 6.
 
 Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng cũ qua; ảnh 14 trang ở 390/768/1.280/1.440 px đã chụp và xem, không tràn ngang hoặc lỗi runtime/CSP. Kiểm thử menu bàn phím được bổ sung. Đây là bằng chứng hồi quy nền, chưa phải nghiệm thu UI-01/UI-02.
-
 
 ## Danh sách và bài tin (vòng sửa 4, TK-26)
 
@@ -120,7 +119,6 @@ Màn hình quản lý tin của BQL ([community/admin.tsx](../../apps/web/src/fe
 
 - **Nạp gộp ảnh & tìm kiếm an toàn ([community.service.ts](../../apps/api/src/modules/community/community.service.ts)):** Cả `list` và `listAdmin` dùng hàm `viewList` nạp gộp ảnh `news` một lần theo danh sách ID bài thay cho vòng lặp gọi từng bài; `listAdmin` thoát ký tự `LIKE` qua `escapeLike`.
 - **Trạng thái chuyên mục có đúng một bài ([community/pages.tsx](../../apps/web/src/features/community/pages.tsx)):** Khối rỗng “Chưa có tin trong chuyên mục này” và tiêu đề lưới chỉ hiển thị phù hợp theo `query.data.total`: khi chuyên mục chỉ có 1 bài đã hiện ở `LeadStory`, trang không hiện nhầm khối thông báo rỗng bên dưới.
-
 
 Tìm tin theo tiêu đề dùng chuỗi con đã bỏ dấu trong PostgreSQL, ví dụ `tay tuu` khớp `Tây Tựu`. API công khai và API quản trị dùng cùng quy tắc trong [CommunityService](../../apps/api/src/modules/community/community.service.ts). Quyền đọc tin nội bộ (`internal`) nay tính trong `internalAllowed` của [CommunityService](../../apps/api/src/modules/community/community.service.ts): vai trò `MODERATOR_ROLES` (kiểm duyệt viên, quản trị) hoặc thành viên có nhà vườn **`active`** (chủ hoặc nhân viên; nhà vườn chờ duyệt, bị từ chối hay tạm ngưng chỉ thấy tin công khai). Thành viên chưa có nhà vườn chỉ thấy tin công khai. **Sửa lỗi (plans/003):** trước đây điều kiện chỉ nhận `admin` nên kiểm duyệt viên (vai trò được giao soạn tin) lại không thấy tin nội bộ, và chính sách tải ảnh tin (`news`) cũng chỉ cho `admin`; nay [chính sách ảnh](../../apps/api/src/modules/community/community.service.ts) cho cả `MODERATOR_ROLES`, nên kiểm duyệt viên tải ảnh cho tin được. Kiểm thử: đang cập nhật.
 

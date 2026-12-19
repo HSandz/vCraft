@@ -1,17 +1,14 @@
 import type { EntityManager } from 'typeorm';
-import { In } from 'typeorm';
+import { In, Not } from 'typeorm';
 import { invalid } from '../../common/http.js';
 import { FlowerCategory, Product, ProductVariant } from '../catalog/catalog.entities.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import type { DraftRequestDto } from './quotations.dto.js';
 import type { BidLineDto, RfqLineDto } from './rfq-lines.dto.js';
+import { BidLineItem, RfqLineItem } from './quotation-lines.entities.js';
 
-export type RfqLine = RfqLineDto & { id: string; requestId: string; lineIndex: number };
-export type BidLine = Omit<BidLineDto, 'unitPrice'> & {
-  id: string;
-  bidId: string;
-  unitPrice: string;
-};
+export type RfqLine = RfqLineItem;
+export type BidLine = BidLineItem;
 
 export function legacyRequestSummary(dto: DraftRequestDto): DraftRequestDto {
   const first = dto.lineItems?.[0];
@@ -27,11 +24,8 @@ export function legacyRequestSummary(dto: DraftRequestDto): DraftRequestDto {
   };
 }
 
-export function listRfqLines(manager: EntityManager, id: string) {
-  return manager.query<RfqLine[]>(
-    'SELECT * FROM rfq_line_items WHERE "requestId" = $1 ORDER BY "lineIndex"',
-    [id],
-  );
+export function listRfqLines(manager: EntityManager, id: string): Promise<RfqLine[]> {
+  return manager.find(RfqLineItem, { where: { requestId: id }, order: { lineIndex: 'ASC' } });
 }
 
 export async function storeRfqLines(manager: EntityManager, id: string, lines: RfqLineDto[]) {
@@ -55,32 +49,32 @@ export async function storeRfqLines(manager: EntityManager, id: string, lines: R
     )
       throw invalid({ lineItems: ['Biến thể tham chiếu không thuộc sản phẩm hoặc khác đơn vị.'] });
   }
-  await manager.query('DELETE FROM rfq_line_items WHERE "requestId" = $1', [id]);
-  for (const [index, line] of lines.entries()) {
-    await manager.query(
-      `INSERT INTO rfq_line_items ("requestId","lineIndex","categoryId","productId","variantId",title,quantity,unit,"specNote")
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [
-        id,
-        index,
-        line.categoryId,
-        line.productId ?? null,
-        line.variantId ?? null,
-        line.title,
-        line.quantity,
-        line.unit,
-        line.specNote ?? null,
-      ],
-    );
-  }
+  await manager.delete(RfqLineItem, { requestId: id });
+  await manager.insert(
+    RfqLineItem,
+    lines.map((line, index) => ({
+      requestId: id,
+      lineIndex: index,
+      categoryId: line.categoryId,
+      productId: line.productId ?? null,
+      variantId: line.variantId ?? null,
+      title: line.title,
+      quantity: line.quantity,
+      unit: line.unit,
+      specNote: line.specNote ?? null,
+    })),
+  );
 }
 
-export function listBidLines(manager: EntityManager, ids: string[]) {
-  return manager.query<BidLine[]>(
-    `SELECT l.* FROM bid_line_items l JOIN rfq_line_items r ON r.id = l."rfqLineItemId"
-      WHERE l."bidId" = ANY($1::uuid[]) ORDER BY r."lineIndex"`,
-    [ids],
-  );
+export function listBidLines(manager: EntityManager, ids: string[]): Promise<BidLine[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return manager
+    .getRepository(BidLineItem)
+    .createQueryBuilder('l')
+    .innerJoin(RfqLineItem, 'r', 'r.id = l.rfqLineItemId')
+    .where('l.bidId IN (:...ids)', { ids })
+    .orderBy('r.lineIndex', 'ASC')
+    .getMany();
 }
 
 export async function validateBidLines(
@@ -116,23 +110,27 @@ export async function validateBidLines(
 }
 
 export async function saveBidLines(manager: EntityManager, id: string, quotes: BidLineDto[]) {
-  await manager.query(
-    'DELETE FROM bid_line_items WHERE "bidId" = $1 AND "rfqLineItemId" <> ALL($2::uuid[])',
-    [id, quotes.map((quote) => quote.rfqLineItemId)],
-  );
-  for (const quote of quotes) {
-    await manager.query(
-      `INSERT INTO bid_line_items ("bidId","rfqLineItemId","unitPrice","maxQuantity","batchId",notes)
-       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT ("bidId","rfqLineItemId") DO UPDATE
-       SET "unitPrice" = EXCLUDED."unitPrice","maxQuantity" = EXCLUDED."maxQuantity","batchId" = EXCLUDED."batchId",notes = EXCLUDED.notes`,
-      [
-        id,
-        quote.rfqLineItemId,
-        quote.unitPrice,
-        quote.maxQuantity,
-        quote.batchId ?? null,
-        quote.notes ?? null,
-      ],
-    );
-  }
+  const kept = quotes.map((quote) => quote.rfqLineItemId);
+  // Xóa dòng không còn trong danh sách mới; danh sách rỗng nghĩa là xóa hết dòng của chào giá.
+  await manager.delete(BidLineItem, {
+    bidId: id,
+    ...(kept.length > 0 ? { rfqLineItemId: Not(In(kept)) } : {}),
+  });
+  if (quotes.length === 0) return;
+  await manager
+    .createQueryBuilder()
+    .insert()
+    .into(BidLineItem)
+    .values(
+      quotes.map((quote) => ({
+        bidId: id,
+        rfqLineItemId: quote.rfqLineItemId,
+        unitPrice: String(quote.unitPrice),
+        maxQuantity: quote.maxQuantity,
+        batchId: quote.batchId ?? null,
+        notes: quote.notes ?? null,
+      })),
+    )
+    .orUpdate(['unitPrice', 'maxQuantity', 'batchId', 'notes'], ['bidId', 'rfqLineItemId'])
+    .execute();
 }

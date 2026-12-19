@@ -61,6 +61,10 @@ export class PostgresDialect implements DatabaseDialect {
     return `vbloom_search(${column}) LIKE vbloom_search(:${parameter}) ESCAPE '\\'`;
   }
 
+  jsonArrayContains(column: string, parameter: string): string {
+    return `CAST(${column} AS jsonb) @> jsonb_build_array(CAST(:${parameter} AS integer))`;
+  }
+
   async ping(): Promise<void> {
     await this.database.query('SELECT 1');
   }

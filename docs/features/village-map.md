@@ -45,11 +45,13 @@ Cấu hình Leaflet, tile OSM, Referer riêng và theo dõi tile lỗi trên đ�
 
 ## Backend
 
-| Endpoint | Quyền | Ghi chú |
-| --- | --- | --- |
-| `GET /api/map/artisans[?category=]` | công khai | Chỉ nhà vườn Hoạt động, `publicReady`, có tọa độ; trả vị trí, trạng thái tham quan, hoạt động, lưu ý |
+| Endpoint                                                  | Quyền              | Ghi chú                                                                                                                |
+| --------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/map/artisans[?category=]`                       | công khai          | Chỉ nhà vườn Hoạt động, `publicReady`, có tọa độ; trả vị trí, trạng thái tham quan, hoạt động, lưu ý                   |
 | `PUT /api/artisans/me/location {lat,lng,confirmOutside?}` | nhà vườn Hoạt động | Vĩ độ −90…90, kinh độ −180…180 (422 theo trường); ngoài khu vực → `409 LOCATION_OUTSIDE_AREA` trừ khi `confirmOutside` |
-| `PUT /api/artisans/me/visit` | nhà vườn Hoạt động | Lịch 7 ngày, hoạt động trong danh sách cố định |
+| `PUT /api/artisans/me/visit`                              | nhà vườn Hoạt động | Lịch 7 ngày, hoạt động trong danh sách cố định                                                                         |
+
+Dữ liệu ghim và khe tham quan gần nhất ([village-map.service.ts](../../apps/api/src/modules/village-map/village-map.service.ts)) đọc qua repository và QueryBuilder của TypeORM (trải nghiệm `TourExperience`, khe `TourSlot` có điều kiện `bookedGuests < maxGuests` giữa hai cột), không còn SQL thô; `DISTINCT`, so sánh ngày và thứ tự đều là ANSI nên chuyển hệ quản trị không cần đổi.
 
 Khu vực làng hoa là hình tròn bán kính 4 km quanh 21,07°B 105,73°Đ (ước lượng theo QĐ-15, cần nhóm kiểm lại). Dữ liệu tham quan nằm trong `artisan_profiles` (xem [artisans](artisans.md)).
 
@@ -102,7 +104,6 @@ Trên màn hình rộng, [bố cục](../../apps/web/src/features/village-map/ma
 - **Ẩn giờ hôm nay khi tạm ngưng (S-3):** [visitStatus](../../apps/api/src/modules/village-map/visit-status.ts) trả `todayHours: null` khi `visitPaused` là `true`, bỏ qua khung giờ thứ trong ngày đó (kiểm thử đơn vị tại [visit-status.spec.ts](../../apps/api/src/modules/village-map/visit-status.spec.ts)). [page.tsx](../../apps/web/src/features/village-map/page.tsx) kiểm đồng bộ nên hàng danh sách và popup không hiện dòng “Giờ hôm nay” cho vườn tạm ngưng.
 - **Tiêu đề, công tắc và thang chữ (TK-33, S-14, TK-35):** Cột danh sách hiển thị “Vườn hoa Tây Tựu”. Công tắc lọc vườn đang mở cửa bổ sung viền và nút nổi rõ ở trạng thái tắt trong [controls.module.css](../../apps/web/src/components/controls.module.css) (S-14); [map.module.css](../../apps/web/src/features/village-map/map.module.css) dùng token cỡ chữ từ [style.css](../../apps/web/src/style.css) (TK-35).
 
-
 <a id="diem-chung"></a>
 
 ## Điểm chung của làng (QT-BD-10, vòng 9 B3)
@@ -113,14 +114,14 @@ Trên màn hình rộng, [bố cục](../../apps/web/src/features/village-map/ma
 
 **Dữ liệu** (`village_landmarks`, migration [1795045600000-village-landmarks.ts](../../apps/api/src/database/migrations/1795045600000-village-landmarks.ts), entity [landmark.entity.ts](../../apps/api/src/modules/village-map/landmark.entity.ts)): tên (2–120), loại (chợ hoa, đình/chùa, bãi đỗ xe, điểm khác), mô tả ngắn (5–500), vĩ độ/kinh độ, giờ hoạt động (tùy chọn, ≤ 200 ký tự), ảnh (tùy chọn, tối đa một, qua dịch vụ ảnh với loại chủ sở hữu `village-landmark`: resize và bỏ metadata ở máy chủ, xem [media](media.md)), trạng thái Hiển thị / Ẩn, `version`, cờ `isDemo`. Tọa độ theo đúng luật QT-BD-02: vĩ độ −90…90, kinh độ −180…180; **ngoài khu vực làng hoa thì 409 `LOCATION_OUTSIDE_AREA` cho tới khi BQL gửi `confirmOutside: true`**, khi đó điểm được đánh dấu `outsideArea` để kiểm tra.
 
-| Endpoint | Quyền | Ghi chú |
-| --- | --- | --- |
-| `GET /api/map/landmarks` | công khai | Chỉ điểm Hiển thị, chỉ trường công khai (không có `version`, trạng thái) |
-| `GET /api/admin/landmarks` | BQL | Mọi điểm kèm trạng thái, phiên bản |
-| `POST /api/admin/landmarks` | BQL | 201; 422 theo trường; 409 ngoài khu vực |
-| `PUT /api/admin/landmarks/:id` `{…, version, verified?}` | BQL | 409 `LANDMARK_CHANGED` kèm dữ liệu mới khi lệch phiên bản; `verified: true` bỏ cờ minh họa |
-| `POST /api/admin/landmarks/:id/hide|show` `{ version }` | BQL | 409 khi đã ở trạng thái đó hoặc lệch phiên bản |
-| `DELETE /api/admin/landmarks/:id` `{ version }` | BQL | 204, xóa luôn ảnh; 409 khi lệch phiên bản |
+| Endpoint                                                 | Quyền               | Ghi chú                                                                                    |
+| -------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| `GET /api/map/landmarks`                                 | công khai           | Chỉ điểm Hiển thị, chỉ trường công khai (không có `version`, trạng thái)                   |
+| `GET /api/admin/landmarks`                               | BQL                 | Mọi điểm kèm trạng thái, phiên bản                                                         |
+| `POST /api/admin/landmarks`                              | BQL                 | 201; 422 theo trường; 409 ngoài khu vực                                                    |
+| `PUT /api/admin/landmarks/:id` `{…, version, verified?}` | BQL                 | 409 `LANDMARK_CHANGED` kèm dữ liệu mới khi lệch phiên bản; `verified: true` bỏ cờ minh họa |
+| `POST /api/admin/landmarks/:id/hide                      | show` `{ version }` | BQL                                                                                        | 409 khi đã ở trạng thái đó hoặc lệch phiên bản |
+| `DELETE /api/admin/landmarks/:id` `{ version }`          | BQL                 | 204, xóa luôn ảnh; 409 khi lệch phiên bản                                                  |
 
 Mọi lệnh ghi khóa dòng điểm (`pessimistic_write`) trong giao dịch rồi mới kiểm tra phiên bản: hai BQL sửa, ẩn hay xóa cùng một điểm thì một thắng và một nhận 409.
 
@@ -132,15 +133,15 @@ Mọi lệnh ghi khóa dòng điểm (`pessimistic_write`) trong giao dịch r�
 
 **Dữ liệu demo.** [landmarks.ts](../../apps/api/src/database/seed/landmarks.ts) thêm ba điểm (chợ hoa đêm, đình làng, bãi đỗ xe) với tọa độ và giờ **ước lượng, không khảo sát** (QĐ-15), cờ `isDemo`; chạy lại không tạo trùng. Chạy trong `db:seed -- --demo` và `--enrich-demo`; lệnh seed không chạy trên CSDL dùng chung nào trong lượt này, E2E nhận chúng qua `scripts/e2e-prepare.mjs`.
 
-| Mã ca (nhóm đặt) | Điều kiện nghiệm thu | Bằng chứng |
-| --- | --- | --- |
-| AC-BD10-1 | Chỉ BQL ghi được; khách, nhà vườn 403, chưa đăng nhập 401; dữ liệu không đổi | integration |
-| AC-BD10-2 | Kiểm tra tên, loại, mô tả, vĩ/kinh độ (95, −91, thiếu, chữ), giờ, trường lạ; ngoài khu vực 409 rồi lưu khi xác nhận và đánh dấu | integration, E2E |
-| AC-BD10-3 | Sửa theo phiên bản; hai BQL sửa/ẩn cùng lúc một thắng một 409 | integration |
-| AC-BD10-4 | Điểm Ẩn không có ở API công khai; hiện lại thì có; API công khai không lộ `version` hay trạng thái | integration, E2E |
-| AC-BD10-5 | Ảnh: chỉ BQL tải, tối đa một, đã resize, hiện ở API công khai, xóa điểm xóa ảnh | integration, E2E |
-| AC-BD10-6 | Bản đồ: ghim riêng có nhãn chữ, công tắc bật/tắt chỉ ảnh hưởng điểm chung, bộ lọc “đang mở cửa” không ẩn điểm chung, danh sách văn bản có “Chỉ đường”, lỗi tải điểm chung không mất ghim vườn | E2E |
-| AC-BD10-7 | Dữ liệu demo thêm đúng ba điểm minh họa, chạy lại không trùng, BQL bỏ cờ minh họa khi kiểm chứng | integration |
+| Mã ca (nhóm đặt) | Điều kiện nghiệm thu                                                                                                                                                                          | Bằng chứng       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| AC-BD10-1        | Chỉ BQL ghi được; khách, nhà vườn 403, chưa đăng nhập 401; dữ liệu không đổi                                                                                                                  | integration      |
+| AC-BD10-2        | Kiểm tra tên, loại, mô tả, vĩ/kinh độ (95, −91, thiếu, chữ), giờ, trường lạ; ngoài khu vực 409 rồi lưu khi xác nhận và đánh dấu                                                               | integration, E2E |
+| AC-BD10-3        | Sửa theo phiên bản; hai BQL sửa/ẩn cùng lúc một thắng một 409                                                                                                                                 | integration      |
+| AC-BD10-4        | Điểm Ẩn không có ở API công khai; hiện lại thì có; API công khai không lộ `version` hay trạng thái                                                                                            | integration, E2E |
+| AC-BD10-5        | Ảnh: chỉ BQL tải, tối đa một, đã resize, hiện ở API công khai, xóa điểm xóa ảnh                                                                                                               | integration, E2E |
+| AC-BD10-6        | Bản đồ: ghim riêng có nhãn chữ, công tắc bật/tắt chỉ ảnh hưởng điểm chung, bộ lọc “đang mở cửa” không ẩn điểm chung, danh sách văn bản có “Chỉ đường”, lỗi tải điểm chung không mất ghim vườn | E2E              |
+| AC-BD10-7        | Dữ liệu demo thêm đúng ba điểm minh họa, chạy lại không trùng, BQL bỏ cờ minh họa khi kiểm chứng                                                                                              | integration      |
 
 ## Vòng 10: đồng bộ danh sách điểm chung của BQL (22/11/2026)
 
@@ -151,7 +152,6 @@ Danh sách quản trị điểm chung ([village-map/admin.tsx](../../apps/web/sr
 - **Tham số URL loại trừ lẫn nhau và chọn trực tiếp trên bản đồ ([village-map/page.tsx](../../apps/web/src/features/village-map/page.tsx)):** Chọn một ghim vườn (`?vuon=`) xóa tham số điểm chung (`?diem=`) và trang; ngược lại chọn một điểm chung từ danh sách hoặc bấm/Enter trực tiếp vào ghim điểm chung trên `MapCanvas` đặt `?diem=` và xóa `?vuon=` để popup và trạng thái chọn trên URL luôn nhất quán.
 - **Dọn ảnh sau commit:** Xóa điểm chung trong [landmarks.service.ts](../../apps/api/src/modules/village-map/landmarks.service.ts) xóa bản ghi ảnh trong giao dịch rồi xóa tệp vật lý sau commit qua `MediaService.purgeFiles`.
 - **Hậu kiểm đổi vị trí vườn (`FR-FARM-04`, Phase 1):** Trong [VillageMapService.setLocation](../../apps/api/src/modules/village-map/village-map.service.ts), nhà vườn chưa từng ghim tọa độ (`lat IS NULL && lng IS NULL`) được lưu thẳng vị trí đầu tiên để hoàn thiện điều kiện công khai; khi vườn đã có ghim mà thay đổi tọa độ, thay đổi được xếp vào `farm_change_requests` để BQL duyệt trước khi cập nhật bản đồ công khai ([artisans](artisans.md)).
-
 
 ## Trải nghiệm tại vườn
 

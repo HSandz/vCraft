@@ -14,6 +14,7 @@ import { ArtisansService } from '../artisans/artisans.service.js';
 import { isOutsideVillage, VILLAGE_CENTER } from '../artisans/profile-rules.js';
 import { FlowerCategory } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
+import { TourExperience, TourSlot } from '../tourism/tourism.entities.js';
 import { normalizeVisitDate, vnSlotTimestamp } from '../tourism/tourism-rules.js';
 import type { LocationDto, VisitDto } from './village-map.dto.js';
 import { isValidTime, visitStatus } from './visit-status.js';
@@ -58,46 +59,34 @@ export class VillageMapService {
         : Promise.resolve([]),
       this.categories.findBy({ id: In(rows.map((r) => r.mainCategoryId)) }),
       ids.length
-        ? this.profiles.query<
-            {
-              id: string;
-              artisanId: string;
-              slug: string;
-              title: string;
-              type: string;
-              durationMinutes: number;
-              pricePerGuestVnd: string;
-            }[]
-          >(
-            `SELECT e.id, e."artisanId", e.slug, e.title, e.type, e."durationMinutes", e."pricePerGuestVnd"
-             FROM tour_experiences e
-             WHERE e."artisanId" = ANY($1::uuid[]) AND e.status = 'active'
-             ORDER BY e."createdAt" DESC, e.id`,
-            [ids],
-          )
+        ? this.profiles.manager.getRepository(TourExperience).find({
+            select: {
+              id: true,
+              artisanId: true,
+              slug: true,
+              title: true,
+              type: true,
+              durationMinutes: true,
+              pricePerGuestVnd: true,
+            },
+            where: { artisanId: In(ids), status: 'active' },
+            order: { createdAt: 'DESC', id: 'ASC' },
+          })
         : Promise.resolve([]),
     ]);
     const expIds = experiences.map((e) => e.id);
     const rawSlots = expIds.length
-      ? await this.profiles.query<
-          {
-            experienceId: string;
-            visitDate: string | Date;
-            startTime: string;
-            endTime: string;
-            maxGuests: number;
-            bookedGuests: number;
-          }[]
-        >(
-          `SELECT "experienceId", CAST("visitDate" AS varchar(10)) AS "visitDate", "startTime", "endTime", "maxGuests", "bookedGuests"
-           FROM tour_slots
-           WHERE "experienceId" = ANY($1::uuid[])
-             AND status = 'open'
-             AND "visitDate" >= $2::date
-             AND "bookedGuests" < "maxGuests"
-           ORDER BY "visitDate" ASC, "startTime" ASC, id ASC`,
-          [expIds, today],
-        )
+      ? await this.profiles.manager
+          .getRepository(TourSlot)
+          .createQueryBuilder('s')
+          .where('s.experienceId IN (:...expIds)', { expIds })
+          .andWhere("s.status = 'open'")
+          .andWhere('s.visitDate >= :today', { today })
+          .andWhere('s.bookedGuests < s.maxGuests')
+          .orderBy('s.visitDate', 'ASC')
+          .addOrderBy('s.startTime', 'ASC')
+          .addOrderBy('s.id', 'ASC')
+          .getMany()
       : [];
     const nextSlotByExp = new Map<
       string,

@@ -15,7 +15,7 @@ import { assertTradingFarms, resolveFarmProfile } from '../artisans/farm-access.
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
-import { unitName } from '../quotations/quotations.service.js';
+import { unitName } from '../quotations/request-format.js';
 import { isRequesterFarm, requesterFarmIds } from './own-farm.js';
 import { trimBatchLinksToQuantity } from './batch-capacity.js';
 import { Allocation, Order } from './order.entities.js';
