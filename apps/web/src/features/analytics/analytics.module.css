@@ -195,6 +195,11 @@
   border-block-end: 1px solid var(--line);
 }
 
+.table td:first-child {
+  /* Cột nhãn không bị bóp thành từng từ khi bảng cuộn ngang trên điện thoại. */
+  min-inline-size: 7.5rem;
+}
+
 .table thead th {
   background: var(--mist);
   font-weight: 600;
