@@ -122,7 +122,7 @@ export class PasswordResetService {
    * Đổi mật khẩu bằng mã. Khóa dòng mã nên hai lần dùng đồng thời chỉ một thành công; mã hết hạn, đã dùng, đã bị
    * thay, hoặc của tài khoản đã bị tạm khóa đều trả cùng một lỗi. Thành công đóng mọi phiên của tài khoản (QT-TK-04).
    */
-  async confirm(token: string, newPassword: string): Promise<void> {
+  async confirm(token: string, newPassword: string, ip: string): Promise<void> {
     const passwordHash = await hashPassword(newPassword);
     const now = this.clock.now();
     await this.dataSource.transaction(async (manager) => {
@@ -143,12 +143,13 @@ export class PasswordResetService {
         throw invalidToken();
       }
       account.passwordHash = passwordHash;
-      // Đặt lại bằng email chứng minh quyền với hộp thư: gỡ luôn khóa đăng nhập sai nhiều lần.
+      // Đặt lại bằng email chứng minh quyền với hộp thư: gỡ luôn bộ đếm đăng nhập sai (cột cũ ở đây, bộ đếm mới ở clearLoginFailures).
       account.failedLogins = 0;
       account.failedWindowStart = null;
       account.lockedUntil = null;
       await accounts.save(account);
       await this.auth.revokeSessions(manager, account.id);
+      await this.auth.clearLoginFailures(manager, account.email, ip);
       row.usedAt = now;
       await tokens.save(row);
     });

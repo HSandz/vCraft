@@ -227,6 +227,11 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
       type: 'image/jpeg',
     };
     const huge = {
+      buffer: Buffer.alloc(9 * 1024 * 1024, 7),
+      name: 'lon-9mb.jpg',
+      type: 'image/jpeg',
+    };
+    const enormous = {
       buffer: Buffer.alloc(20 * 1024 * 1024, 7),
       name: 'lon-20mb.jpg',
       type: 'image/jpeg',
@@ -241,6 +246,11 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     const hugeResult = await upload(a.client, 'product', product.id, [huge]);
     expect(hugeResult.status).toBe(422);
     expect(JSON.stringify(hugeResult.body)).toMatch(/8 MB/);
+    // Vượt giới hạn bộ nhớ của multer (10 MB): bị cắt sớm bằng 413 tiếng Việt, không phải 500.
+    const enormousResult = await upload(a.client, 'product', product.id, [enormous]);
+    expect(enormousResult.status).toBe(413);
+    expect(enormousResult.body.code).toBe('PAYLOAD_TOO_LARGE');
+    expect(enormousResult.body.message).toMatch(/8 MB/);
     const gifResult = await upload(a.client, 'product', product.id, [gif]);
     expect(gifResult.status).toBe(422);
     expect(JSON.stringify(gifResult.body)).toMatch(/JPEG, PNG, WebP/);
