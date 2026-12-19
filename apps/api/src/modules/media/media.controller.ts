@@ -62,11 +62,13 @@ class OrderDto {
 }
 
 /**
- * Giới hạn của multer đặt cao hơn mức 8 MB của nghiệp vụ để từng tệp quá lớn bị từ chối riêng
- * và báo theo tên (QT-ANH-05), thay vì làm hỏng cả lần tải.
+ * Multer giữ cả tệp trong bộ nhớ nên giới hạn phải thấp. 10 MB cao hơn mức 8 MB của nghiệp vụ một chút để
+ * tệp 8-10 MB vẫn bị từ chối riêng, báo theo tên (QT-ANH-05); tệp lớn hơn nữa bị multer cắt và trả 413.
+ * Tối đa 10 tệp x 10 MB = 100 MB bộ nhớ cho một yêu cầu, và hạn mức 30 lần/10 phút/tài khoản vẫn áp dụng.
  */
+export const MULTER_FILE_LIMIT = 10 * 1024 * 1024;
 export const imageUpload = (field = 'files') =>
-  FilesInterceptor(field, 10, { limits: { fileSize: 30 * 1024 * 1024, files: 10 } });
+  FilesInterceptor(field, 10, { limits: { fileSize: MULTER_FILE_LIMIT, files: 10 } });
 
 @Controller('media')
 export class MediaController {

@@ -17,7 +17,7 @@ const errors: Record<number, [string, string]> = {
   403: ['FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này.'],
   404: ['NOT_FOUND', 'Không tìm thấy nội dung.'],
   409: ['CONFLICT', 'Dữ liệu đã thay đổi. Vui lòng tải lại.'],
-  413: ['PAYLOAD_TOO_LARGE', 'Dữ liệu gửi lên quá lớn.'],
+  413: ['PAYLOAD_TOO_LARGE', 'Dữ liệu hoặc tệp tải lên quá lớn. Mỗi ảnh tối đa 8 MB.'],
   422: ['VALIDATION_ERROR', 'Vui lòng kiểm tra dữ liệu đã nhập.'],
   503: ['SERVICE_UNAVAILABLE', 'Dịch vụ tạm thời chưa sẵn sàng.'],
 };

@@ -31,13 +31,13 @@ export class RateLimiter {
     );
   }
 
-  async hit(
+  /** Chèn (nếu chưa có) rồi khóa dòng bộ đếm; cửa sổ hết hạn thì đặt lại về 0. */
+  private async lockBucket(
     manager: EntityManager,
     identity: string,
-    limit: number,
     windowMs: number,
     now: Date,
-  ): Promise<void> {
+  ): Promise<RateLimitBucket> {
     const repo = manager.getRepository(RateLimitBucket);
     const key = hashToken(identity);
     await repo
@@ -54,6 +54,17 @@ export class RateLimiter {
       bucket.windowStart = now;
       bucket.count = 0;
     }
+    return bucket;
+  }
+
+  async hit(
+    manager: EntityManager,
+    identity: string,
+    limit: number,
+    windowMs: number,
+    now: Date,
+  ): Promise<void> {
+    const bucket = await this.lockBucket(manager, identity, windowMs, now);
     if (bucket.count >= limit) {
       throw new HttpException(
         {
@@ -64,6 +75,36 @@ export class RateLimiter {
       );
     }
     bucket.count += 1;
-    await repo.save(bucket);
+    await manager.getRepository(RateLimitBucket).save(bucket);
+  }
+
+  /** Đã đủ `limit` lần ghi nhận trong cửa sổ hiện tại chưa. Chỉ đọc, không tăng bộ đếm. */
+  async isExhausted(identity: string, limit: number, windowMs: number): Promise<boolean> {
+    const bucket = await this.database.getRepository(RateLimitBucket).findOneBy({
+      key: hashToken(identity),
+    });
+    return (
+      !!bucket &&
+      this.clock.now().getTime() - bucket.windowStart.getTime() < windowMs &&
+      bucket.count >= limit
+    );
+  }
+
+  /** Ghi nhận thêm một lần (ví dụ đăng nhập sai) mà không ném lỗi; cửa sổ cố định tính từ lần đầu. */
+  async record(identity: string, windowMs: number, manager?: EntityManager): Promise<void> {
+    const run = async (em: EntityManager) => {
+      const bucket = await this.lockBucket(em, identity, windowMs, this.clock.now());
+      bucket.count += 1;
+      await em.getRepository(RateLimitBucket).save(bucket);
+    };
+    if (manager) await run(manager);
+    else await this.database.transaction(run);
+  }
+
+  /** Xóa bộ đếm của một định danh (đăng nhập thành công hoặc đặt lại mật khẩu bằng email). */
+  async clear(identity: string, manager?: EntityManager): Promise<void> {
+    await (manager ?? this.database.manager)
+      .getRepository(RateLimitBucket)
+      .delete({ key: hashToken(identity) });
   }
 }

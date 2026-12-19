@@ -5,6 +5,17 @@ import { normalizeRoutePath, ObservabilityService } from './observability.servic
 
 const VALID_REQUEST_ID = /^[A-Za-z0-9._-]{8,64}$/;
 
+/**
+ * Số phần tử trong X-Forwarded-For (mỗi proxy trên đường đi thêm một phần tử). Chỉ đếm, không bao giờ ghi
+ * địa chỉ IP vào log: người vận hành đọc log Render để biết cần đặt `TRUST_PROXY_HOPS` bằng bao nhiêu.
+ */
+export function countForwardedFor(header: string | string[] | undefined): number {
+  if (!header) return 0;
+  return (Array.isArray(header) ? header.join(',') : header)
+    .split(',')
+    .filter((part) => part.trim() !== '').length;
+}
+
 export function createRequestContextMiddleware(
   config: AppConfig,
   observability: ObservabilityService,
@@ -14,6 +25,7 @@ export function createRequestContextMiddleware(
     const requestId = incoming && VALID_REQUEST_ID.test(incoming) ? incoming : randomUUID();
     res.setHeader('X-Request-Id', requestId);
     const startNs = process.hrtime.bigint();
+    const xffEntries = countForwardedFor(req.headers['x-forwarded-for']);
 
     res.on('finish', () => {
       const durationSec = Number(process.hrtime.bigint() - startNs) / 1e9;
@@ -36,6 +48,7 @@ export function createRequestContextMiddleware(
           path,
           status: res.statusCode,
           durationMs: Number((durationSec * 1000).toFixed(2)),
+          xffEntries,
         };
         process.stdout.write(`${JSON.stringify(entry)}\n`);
       }
