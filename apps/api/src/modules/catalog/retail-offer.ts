@@ -1,16 +1,18 @@
-import type { Repository } from 'typeorm';
+import type { DataSource, Repository } from 'typeorm';
 import { type Product, ProductVariant } from './catalog.entities.js';
 
-// Cùng một quy cách cho điều kiện lọc, sắp xếp và thẻ hoa. Giữ thứ tự do vườn chọn.
-function offerSql(sample: boolean) {
-  return `SELECT v.id FROM product_variants v
-  WHERE v."productId" = p.id AND v."isActive" ${sample ? 'AND v."isSample"' : ''} AND v."stockQty" > 0
-    AND (p."retailEnabled" OR (p."isSampleBox" AND v."isSample"))
-    AND COALESCE(v."retailPrice", p."retailPrice") > 0
-  ORDER BY v.position, v."createdAt", v.id LIMIT 1`;
+// Cùng một quy cách cho điều kiện lọc, sắp xếp và thẻ hoa. Giữ thứ tự do vườn chọn. Tên bảng/cột được thoát theo
+// hệ quản trị của kết nối (PostgreSQL dùng dấu nháy kép, MySQL dùng dấu huyền) nên không gắn cứng cú pháp nào.
+function offerSql(connection: DataSource, sample: boolean) {
+  const q = (name: string) => connection.driver.escape(name);
+  return `SELECT v.id FROM ${q('product_variants')} v
+  WHERE v.${q('productId')} = p.id AND v.${q('isActive')} ${sample ? `AND v.${q('isSample')}` : ''} AND v.${q('stockQty')} > 0
+    AND (p.${q('retailEnabled')} OR (p.${q('isSampleBox')} AND v.${q('isSample')}))
+    AND COALESCE(v.${q('retailPrice')}, p.${q('retailPrice')}) > 0
+  ORDER BY v.position, v.${q('createdAt')}, v.id LIMIT 1`;
 }
-export const retailVariant = offerSql(false);
-export const sampleVariant = offerSql(true);
+export const retailVariant = (connection: DataSource) => offerSql(connection, false);
+export const sampleVariant = (connection: DataSource) => offerSql(connection, true);
 export interface RetailOffer {
   isSample: boolean;
   id: string;
@@ -42,7 +44,11 @@ export async function getRetailOffers(
     .addSelect('COALESCE(r.retailPrice, p.retailPrice)', 'offerPrice')
     .addSelect('r.unit', 'offerUnit')
     .addSelect('r.label', 'offerLabel')
-    .leftJoin(ProductVariant, 'r', `r.id = (${sample ? sampleVariant : retailVariant})`)
+    .leftJoin(
+      ProductVariant,
+      'r',
+      `r.id = (${(sample ? sampleVariant : retailVariant)(products.manager.connection)})`,
+    )
     .where('p.id IN (:...productIds)', { productIds })
     .setParameter('active', true)
     .getRawMany<{
