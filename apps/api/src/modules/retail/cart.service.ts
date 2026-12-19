@@ -2,15 +2,20 @@ import { groupBy } from './retail-rules.js';
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource, EntityManager } from 'typeorm';
+import { type DataSource, type EntityManager, type FindOptionsWhere, IsNull } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { assertNotOwnFarm, loadFarmMembership } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { hashToken } from '../auth/password.js';
 import { PRODUCT_OWNER } from '../catalog/catalog.service.js';
+import { Account } from '../auth/account.entity.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { Product, ProductVariant } from '../catalog/catalog.entities.js';
+import { Batch } from '../traceability/traceability.entities.js';
 import { MediaService } from '../media/media.service.js';
 import type { CartItemDto } from './retail.dto.js';
+import { Cart, CartItem } from './retail.entities.js';
 
 export const OWN_FARM_CART_MESSAGE = 'Bạn không thể mua sản phẩm của nhà vườn mình.';
 export const GUEST_CART_COOKIE = 'vbloom_cart';
@@ -75,17 +80,21 @@ export class CartService {
 
   async lock(manager: EntityManager, identifier: CartIdentity, create: boolean) {
     if (!identifier.accountId && !identifier.token) return null;
-    const field = identifier.accountId ? '"accountId"' : '"guestTokenHash"';
+    const column = identifier.accountId ? 'accountId' : 'guestTokenHash';
     const value = identifier.accountId ?? hashToken(identifier.token!);
+    const carts = manager.getRepository(Cart);
     if (create)
-      await manager.query(
-        `INSERT INTO carts (${field}) VALUES ($1) ON CONFLICT (${field}) DO NOTHING`,
-        [value],
-      );
-    const [row] = await manager.query<{ id: string }[]>(
-      `SELECT id FROM carts WHERE ${field} = $1 FOR UPDATE`,
-      [value],
-    );
+      await carts
+        .createQueryBuilder()
+        .insert()
+        .values({ [column]: value })
+        .orIgnore()
+        .execute();
+    const row = await carts.findOne({
+      select: { id: true },
+      where: { [column]: value },
+      lock: { mode: 'pessimistic_write' },
+    });
     return row?.id ?? null;
   }
 
@@ -97,23 +106,47 @@ export class CartService {
       const member = await this.lock(manager, { accountId }, true);
       // QT-TK-11: bỏ dòng thuộc nhà vườn của chính tài khoản khi gộp giỏ khách.
       const farmId = (await loadFarmMembership(manager, accountId))?.id ?? null;
-      await manager.query(
-        `
-        INSERT INTO cart_items ("cartId","variantId","batchId",quantity)
-        SELECT $1,"variantId","batchId",quantity FROM cart_items
-         WHERE "cartId" = $2 AND ($3::uuid IS NULL OR "variantId" NOT IN (
-           SELECT v.id FROM product_variants v JOIN products p ON p.id = v."productId"
-            WHERE p."artisanId" = $3::uuid))
-        ORDER BY "variantId"
-        ON CONFLICT ("cartId","variantId","batchId") DO UPDATE SET quantity = LEAST(1000000,cart_items.quantity + EXCLUDED.quantity)
-      `,
-        [member, guest, farmId],
-      );
-      await manager.query('DELETE FROM carts WHERE id = $1', [guest]);
-      await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [
-        member,
-        this.clock.now(),
-      ]);
+      const items = manager.getRepository(CartItem);
+      const guestQuery = items.createQueryBuilder('i').where('i.cartId = :guest', { guest });
+      if (farmId)
+        guestQuery.andWhere(
+          `i.variantId NOT IN ${guestQuery
+            .subQuery()
+            .select('v.id')
+            .from(ProductVariant, 'v')
+            .innerJoin(Product, 'p', 'p.id = v.productId')
+            .where('p.artisanId = :farmId')
+            .getQuery()}`,
+          { farmId },
+        );
+      const guestItems = await guestQuery.orderBy('i.variantId').addOrderBy('i.batchId').getMany();
+      if (guestItems.length > 0) {
+        // Cả hai giỏ đã bị khóa dòng nên cộng dồn trong bộ nhớ không thể lệch với giao dịch khác.
+        const key = (item: Pick<CartItem, 'variantId' | 'batchId'>) =>
+          `${item.variantId}|${item.batchId ?? ''}`;
+        const existing = new Map(
+          (await items.findBy({ cartId: member! })).map((item) => [key(item), item]),
+        );
+        const inserts: Pick<CartItem, 'cartId' | 'variantId' | 'batchId' | 'quantity'>[] = [];
+        for (const item of guestItems) {
+          const current = existing.get(key(item));
+          if (current)
+            await items.update(
+              { id: current.id },
+              { quantity: Math.min(1_000_000, current.quantity + item.quantity) },
+            );
+          else
+            inserts.push({
+              cartId: member!,
+              variantId: item.variantId,
+              batchId: item.batchId,
+              quantity: item.quantity,
+            });
+        }
+        if (inserts.length > 0) await items.insert(inserts);
+      }
+      await manager.delete(Cart, { id: guest });
+      await manager.update(Cart, { id: member! }, { updatedAt: this.clock.now() });
     });
   }
 
@@ -126,88 +159,132 @@ export class CartService {
     await this.database.transaction(async (manager) => {
       const id = await this.lock(manager, cartIdentity, item.quantity > 0);
       if (!id) return;
+      const items = manager.getRepository(CartItem);
+      const inCart = { cartId: id, variantId: item.variantId, batchId: item.batchId ?? IsNull() };
       if (item.quantity === 0) {
-        await manager.query(
-          'DELETE FROM cart_items WHERE "cartId" = $1 AND "variantId" = $2 AND "batchId" IS NOT DISTINCT FROM $3::uuid',
-          [id, item.variantId, item.batchId ?? null],
-        );
+        await items.delete(inCart);
       } else {
-        const [variant] = await manager.query<
-          { productId: string; unit: string; artisanId: string }[]
-        >(
-          `SELECT v."productId",v.unit,p."artisanId" FROM product_variants v JOIN products p ON p.id = v."productId"
-           JOIN artisan_profiles f ON f.id = p."artisanId" JOIN accounts a ON a.id = f."accountId"
-           WHERE v.id = $1 AND v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR (p."isSampleBox" AND v."isSample"))
-             AND COALESCE(v."retailPrice",p."retailPrice") > 0 AND a.status = 'active' AND f.status = 'active' AND f."publicReady"`,
-          [item.variantId],
-        );
+        const variant = await manager
+          .createQueryBuilder(ProductVariant, 'v')
+          .innerJoin(Product, 'p', 'p.id = v.productId')
+          .innerJoin(ArtisanProfile, 'f', 'f.id = p.artisanId')
+          .innerJoin(Account, 'a', 'a.id = f.accountId')
+          .select('v.productId', 'productId')
+          .addSelect('v.unit', 'unit')
+          .addSelect('p.artisanId', 'artisanId')
+          .where('v.id = :variantId', { variantId: item.variantId })
+          .andWhere('v.isActive = :yes', { yes: true })
+          .andWhere("p.status = 'visible'")
+          .andWhere('(p.retailEnabled = :yes OR (p.isSampleBox = :yes AND v.isSample = :yes))')
+          .andWhere('COALESCE(v.retailPrice, p.retailPrice) > 0')
+          .andWhere("a.status = 'active' AND f.status = 'active' AND f.publicReady = :yes")
+          .getRawOne<{ productId: string; unit: string; artisanId: string }>();
         if (!variant) throw notFound('Phiên bản hoa này chưa bán lẻ.');
         assertNotOwnFarm(user, variant.artisanId, OWN_FARM_CART_MESSAGE);
         if (item.batchId) {
-          const [batch] = await manager.query(
-            `SELECT b.id FROM batches b JOIN products p ON p.id = b."productId"
-            WHERE b.id = $1 AND b."productId" = $2 AND b.status IN ('published','closed')
-             AND COALESCE(b."expectedUnit",p.unit) = $3`,
-            [item.batchId, variant.productId, variant.unit],
-          );
+          const batch = await manager
+            .createQueryBuilder(Batch, 'b')
+            .innerJoin(Product, 'p', 'p.id = b.productId')
+            .select('b.id', 'id')
+            .where('b.id = :batchId AND b.productId = :productId', {
+              batchId: item.batchId,
+              productId: variant.productId,
+            })
+            .andWhere("b.status IN ('published', 'closed')")
+            .andWhere('COALESCE(b.expectedUnit, p.unit) = :unit', { unit: variant.unit })
+            .getRawOne();
           if (!batch)
             throw invalid({ batchId: ['Chọn lô đã công bố và đúng đơn vị của sản phẩm.'] });
         }
-        const [existing] = await manager.query<{ quantity: number; batchId: string | null }[]>(
-          'SELECT quantity,"batchId" FROM cart_items WHERE "cartId" = $1 AND "variantId" = $2 AND "batchId" IS NOT DISTINCT FROM $3::uuid',
-          [id, item.variantId, item.batchId ?? null],
-        );
+        const existing = await items.findOne({
+          select: { quantity: true, batchId: true },
+          where: inCart,
+        });
         if (!existing) {
-          const [{ count }] = await manager.query(
-            'SELECT count(*)::int AS count FROM cart_items WHERE "cartId" = $1',
-            [id],
-          );
+          const count = await items.countBy({ cartId: id });
           if (count >= CART_LIMIT)
             throw conflict('Giỏ hàng đã đạt giới hạn số mặt hàng.', 'CART_LIMIT');
         }
         const quantity = item.quantity + (item.add ? (existing?.quantity ?? 0) : 0);
         if (quantity > 1_000_000) throw invalid({ quantity: ['Số lượng vượt giới hạn.'] });
-        await manager.query(
-          `
-          INSERT INTO cart_items ("cartId","variantId",quantity,"batchId") VALUES ($1,$2,$3,$4)
-          ON CONFLICT ("cartId","variantId","batchId") DO UPDATE SET quantity = $3,"batchId" = $4`,
-          [id, item.variantId, quantity, item.batchId ?? null],
-        );
+        await items
+          .createQueryBuilder()
+          .insert()
+          .values({
+            cartId: id,
+            variantId: item.variantId,
+            quantity,
+            batchId: item.batchId ?? null,
+          })
+          .orUpdate(['quantity', 'batchId'], ['cartId', 'variantId', 'batchId'])
+          .execute();
       }
-      await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [
-        id,
-        this.clock.now(),
-      ]);
+      await manager.update(Cart, { id }, { updatedAt: this.clock.now() });
     });
     return { token, cart: await this.list(cartIdentity) };
   }
 
   async rows(manager: EntityManager, cartId: string) {
-    return manager.query<CartRow[]>(
-      `
-      SELECT i."variantId",i."batchId",b.code AS "batchCode",i.quantity,v.unit,v.label,v."stockQty",
-        p.id AS "productId",p.name AS "productName",p.slug AS "productSlug",
-        f.id AS "artisanId",f.name AS "farmName",f.slug AS "farmSlug",f."codEnabled",(v."isSample" AND p."isSampleBox") AS "isSampleBox",
-        COALESCE(v."retailPrice",p."retailPrice")::text AS "currentPrice",
-        CASE WHEN b.id IS NOT NULL THEN GREATEST(0,COALESCE(b."harvestedQty",b."expectedQty",0) - b."reservedQty") END AS "batchAvailable",
-        (v."isActive" AND p.status = 'visible' AND (p."retailEnabled" OR (p."isSampleBox" AND v."isSample")) AND f."publicReady"
-         AND a.status = 'active' AND f.status = 'active' AND COALESCE(v."retailPrice",p."retailPrice",0) > 0
-         AND (b.id IS NULL OR (b.status IN ('published','closed') AND COALESCE(b."expectedUnit",p.unit) = v.unit))) AS available
-      FROM cart_items i JOIN product_variants v ON v.id = i."variantId" JOIN products p ON p.id = v."productId"
-      JOIN artisan_profiles f ON f.id = p."artisanId" JOIN accounts a ON a.id = f."accountId"
-      LEFT JOIN batches b ON b.id = i."batchId"
-      WHERE i."cartId" = $1 ORDER BY f.id,i."variantId",i."batchId"
-    `,
-      [cartId],
-    );
+    const rows = await manager
+      .createQueryBuilder(CartItem, 'i')
+      .innerJoin(ProductVariant, 'v', 'v.id = i.variantId')
+      .innerJoin(Product, 'p', 'p.id = v.productId')
+      .innerJoin(ArtisanProfile, 'f', 'f.id = p.artisanId')
+      .innerJoin(Account, 'a', 'a.id = f.accountId')
+      .leftJoin(Batch, 'b', 'b.id = i.batchId')
+      .select('i.variantId', 'variantId')
+      .addSelect('i.batchId', 'batchId')
+      .addSelect('b.code', 'batchCode')
+      .addSelect('i.quantity', 'quantity')
+      .addSelect('v.unit', 'unit')
+      .addSelect('v.label', 'label')
+      .addSelect('v.stockQty', 'stockQty')
+      .addSelect('p.id', 'productId')
+      .addSelect('p.name', 'productName')
+      .addSelect('p.slug', 'productSlug')
+      .addSelect('f.id', 'artisanId')
+      .addSelect('f.name', 'farmName')
+      .addSelect('f.slug', 'farmSlug')
+      .addSelect('f.codEnabled', 'codEnabled')
+      .addSelect('(v.isSample AND p.isSampleBox)', 'isSampleBox')
+      .addSelect('COALESCE(v.retailPrice, p.retailPrice)', 'currentPrice')
+      .addSelect(
+        'CASE WHEN b.id IS NOT NULL THEN GREATEST(0, COALESCE(b.harvestedQty, b.expectedQty, 0) - b.reservedQty) END',
+        'batchAvailable',
+      )
+      .addSelect(
+        [
+          '(v.isActive',
+          "p.status = 'visible'",
+          '(p.retailEnabled OR (p.isSampleBox AND v.isSample))',
+          'f.publicReady',
+          "a.status = 'active'",
+          "f.status = 'active'",
+          'COALESCE(v.retailPrice, p.retailPrice, 0) > 0',
+          "(b.id IS NULL OR (b.status IN ('published', 'closed') AND COALESCE(b.expectedUnit, p.unit) = v.unit)))",
+        ].join(' AND '),
+        'available',
+      )
+      .where('i.cartId = :cartId', { cartId })
+      .orderBy('f.id')
+      .addOrderBy('i.variantId')
+      .addOrderBy('i.batchId')
+      .getRawMany<CartRow>();
+    return rows.map((row) => ({
+      ...row,
+      currentPrice: row.currentPrice === null ? null : String(row.currentPrice),
+    }));
   }
 
   async list(identifier: CartIdentity) {
     const manager = this.database.manager;
-    const [cart] = await manager.query<{ id: string }[]>(
-      'SELECT id FROM carts WHERE "accountId" = $1 OR "guestTokenHash" = $2',
-      [identifier.accountId ?? null, identifier.token ? hashToken(identifier.token) : null],
-    );
+    const owners: FindOptionsWhere<Cart>[] = [];
+    if (identifier.accountId) owners.push({ accountId: identifier.accountId });
+    if (identifier.token) owners.push({ guestTokenHash: hashToken(identifier.token) });
+    const cart =
+      owners.length > 0
+        ? await manager.findOne(Cart, { select: { id: true }, where: owners })
+        : null;
     const rows = cart ? await this.rows(manager, cart.id) : [];
     // Ảnh đại diện chỉ cần cho màn giỏ hàng; thanh toán dùng `rows` nên không phải đọc ảnh.
     const productIds = [...new Set(rows.map((row) => row.productId))];
