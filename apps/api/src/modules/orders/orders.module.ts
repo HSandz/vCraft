@@ -25,6 +25,11 @@ import { ComplaintsService } from './complaints.service.js';
 import { ReallocationProposal } from './reallocation.entity.js';
 import { ReallocationsService } from './reallocations.service.js';
 import { OrdersService } from './orders.service.js';
+import { OrderAcceptanceService } from './order-acceptance.service.js';
+import { AllocationProgressService } from './allocation-progress.service.js';
+import { OrderCancellationService } from './order-cancellation.service.js';
+import { OrderQueryService } from './order-query.service.js';
+import { ArtisanWorkService } from './artisan-work.service.js';
 import {
   AdminOrdersController,
   ArtisanAllocationsController,
@@ -64,6 +69,11 @@ import {
   providers: [
     SelfSplitService,
     SupplyPlanService,
+    OrderQueryService,
+    ArtisanWorkService,
+    OrderAcceptanceService,
+    AllocationProgressService,
+    OrderCancellationService,
     OrdersService,
     ComplaintsService,
     ReallocationsService,

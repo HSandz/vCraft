@@ -3,6 +3,9 @@ import { In, type EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { vnDate } from '../../common/dates.js';
 import { conflict, invalid } from '../../common/http.js';
+import { Account } from '../auth/account.entity.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { FarmStaff } from '../artisans/farm-staff.entity.js';
 import { activeFarmSql } from '../artisans/farm-access.js';
 import type { Allocation } from './order.entities.js';
 import { Bid, Invitation, type QuotationRequest } from '../quotations/quotation.entities.js';
@@ -33,14 +36,32 @@ export class SelfSplitService {
     const bids = await manager.findBy(Bid, { requestId: request.id, id: In(ids) });
     const lines = await listBidLines(manager, ids);
     const invitation = await manager.findBy(Invitation, { requestId: request.id });
-    const activeFarms = await manager.query<{ id: string }[]>(
-      `SELECT f.id FROM artisan_profiles f JOIN accounts a ON a.id = f."accountId"
-       WHERE f.id = ANY($1::uuid[]) AND ${activeFarmSql('f', 'a')} AND f."publicReady"
-         AND f."accountId" <> $2
-         AND NOT EXISTS (SELECT 1 FROM farm_staff fs WHERE fs."artisanId" = f.id
-              AND fs."accountId" = $2 AND fs."revokedAt" IS NULL)`,
-      [bids.map((bid) => bid.artisanId), request.buyerId],
-    );
+    const activeFarms =
+      bids.length === 0
+        ? []
+        : await manager
+            .getRepository(ArtisanProfile)
+            .createQueryBuilder('f')
+            .innerJoin(Account, 'a', 'a.id = f.accountId')
+            .select('f.id', 'id')
+            .where('f.id IN (:...farmIds)', {
+              farmIds: bids.map((bid) => bid.artisanId),
+            })
+            .andWhere(activeFarmSql('f', 'a'))
+            .andWhere('f.publicReady = true')
+            .andWhere('f.accountId <> :buyerId', { buyerId: request.buyerId })
+            .andWhere((outer) => {
+              const staff = outer
+                .subQuery()
+                .select('1')
+                .from(FarmStaff, 'fs')
+                .where('fs.artisanId = f.id')
+                .andWhere('fs.accountId = :buyerId')
+                .andWhere('fs.revokedAt IS NULL')
+                .getQuery();
+              return `NOT EXISTS ${staff}`;
+            })
+            .getRawMany<{ id: string }>();
     const selected = new Map<
       string,
       AcceptedLine & { breakdown: AllocatedLines; valuationVnd: bigint }

@@ -1,0 +1,374 @@
+import { allocationSubtotal } from '../payments/money.js';
+
+import { ORDER_ADMIN_ROLES, hasRole } from '../auth/admin-roles.js';
+import { transactionRepository } from '../operations/idempotency.js';
+import { assertCompleteRequest } from '../quotations/quotation.entities.js';
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { In } from 'typeorm';
+import type { Repository } from 'typeorm';
+import { Clock } from '../../common/clock.js';
+import { vnDate } from '../../common/dates.js';
+
+import { forbidden, notFound } from '../../common/http.js';
+import { Account } from '../auth/account.entity.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { resolveFarmProfile } from '../artisans/farm-access.js';
+import { FlowerCategory, Product } from '../catalog/catalog.entities.js';
+import { MediaService } from '../media/media.service.js';
+
+import { Review } from '../reviews/review.entities.js';
+import { deliveryReferenceDate, isWithinReviewWindow } from '../reviews/review-rules.js';
+import { Batch } from '../traceability/traceability.entities.js';
+
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+
+import { Allocation, AllocationBatch, AllocationNote, Order } from './order.entities.js';
+import { ComplaintsService } from './complaints.service.js';
+import { ReallocationsService } from './reallocations.service.js';
+import { summarizeOrderFulfillment } from './fulfillment.js';
+import { isLate } from './plan-rules.js';
+
+/** Đọc đơn hàng: danh sách theo vai trò, chi tiết đơn cho khách/BQL/nhà vườn, chi tiết một phần phân bổ. Chỉ đọc. */
+@Injectable()
+export class OrderQueryService {
+  constructor(
+    @InjectRepository(QuotationRequest) private readonly requests: Repository<QuotationRequest>,
+    @InjectRepository(Order) private readonly orders: Repository<Order>,
+    @InjectRepository(Allocation) private readonly allocations: Repository<Allocation>,
+    @InjectRepository(AllocationNote) private readonly notes: Repository<AllocationNote>,
+    @InjectRepository(AllocationBatch)
+    private readonly allocationBatches: Repository<AllocationBatch>,
+    @InjectRepository(ArtisanProfile) private readonly profiles: Repository<ArtisanProfile>,
+    @InjectRepository(Account) private readonly accounts: Repository<Account>,
+    @InjectRepository(FlowerCategory) private readonly categories: Repository<FlowerCategory>,
+    @InjectRepository(Batch) private readonly batches: Repository<Batch>,
+    @InjectRepository(Product) private readonly products: Repository<Product>,
+    @InjectRepository(Review) private readonly reviews: Repository<Review>,
+    private readonly media: MediaService,
+    private readonly complaints: ComplaintsService,
+    private readonly reallocations: ReallocationsService,
+    private readonly clock: Clock,
+  ) {}
+
+  private async cards(artisanIds: string[]) {
+    const rows = await transactionRepository(this.profiles).findBy({ id: In(artisanIds) });
+    const avatars = await this.media.forOwners('artisan-avatar', artisanIds);
+    return new Map(
+      rows.map((p) => [
+        p.id,
+        { slug: p.slug, name: p.name, avatar: avatars.get(p.id)?.[0] ?? null },
+      ]),
+    );
+  }
+
+  async list(
+    user: AuthUser,
+    query: {
+      status?: string;
+      late?: boolean;
+      as?: 'buyer' | 'farm';
+      page: number;
+      pageSize?: number;
+    },
+  ) {
+    if (user.role !== 'member' && !hasRole(user.role, ORDER_ADMIN_ROLES)) throw forbidden();
+    // Thành viên có thể vừa mua vừa là nhà vườn: góc nhìn chọn rõ theo `as`, không suy từ vai trò.
+    const isBuyer = user.role === 'member' && query.as !== 'farm';
+    const isFarm = user.role === 'member' && query.as === 'farm';
+    const today = vnDate(this.clock.now());
+    const qb = transactionRepository(this.orders)
+      .createQueryBuilder('o')
+      .innerJoin(QuotationRequest, 'r', 'r.id = o.requestId');
+    if (query.late) {
+      // TypeORM phân trang (`skip`/`take`) qua join dùng `SELECT DISTINCT distinctAlias.*`:
+      // phải `addSelect('r.neededOn')` để giữ cột sắp xếp trong truy vấn bao ngoài.
+      qb.addSelect('r.neededOn').orderBy('r.neededOn', 'ASC').addOrderBy('o.id', 'ASC');
+    } else {
+      qb.orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC');
+    }
+    if (isBuyer) qb.andWhere('r.buyerId = :uid', { uid: user.id });
+    const profile = isFarm
+      ? (await resolveFarmProfile(transactionRepository(this.profiles).manager, user)).profile
+      : null;
+    if (profile && profile.status !== 'active') throw forbidden();
+    if (isFarm) {
+      qb.innerJoin(Allocation, 'a', 'a.orderId = o.id AND a.artisanId = :aid', {
+        aid: profile?.id ?? '',
+      });
+    }
+    if (query.status)
+      qb.andWhere('COALESCE(o.status, r.status) = :status', { status: query.status });
+    if (query.late) {
+      qb.andWhere(
+        (sub) => {
+          const late = sub
+            .subQuery()
+            .select('x.orderId')
+            .from(Allocation, 'x')
+            .where("x.status IN ('pending', 'in_production', 'packed', 'in_transit')")
+            .andWhere('x.committedOn < :today');
+          if (isFarm) late.andWhere('x.artisanId = :lateArtisanId', { lateArtisanId: profile?.id });
+          const lateQuery = late.getQuery();
+          return `o.id IN ${lateQuery}`;
+        },
+        { today },
+      );
+    }
+    const pageSize = query.pageSize ?? 20;
+    const [rows, total] = await qb
+      .skip((query.page - 1) * pageSize)
+      .take(pageSize)
+      .getManyAndCount();
+    const [requests, allAllocations] = await Promise.all([
+      transactionRepository(this.requests).findBy({ id: In(rows.map((o) => o.requestId)) }),
+      transactionRepository(this.allocations).findBy({ orderId: In(rows.map((o) => o.id)) }),
+    ]);
+    // Nhãn "Đến lượt bạn" cho khách mua: đơn có đề nghị điều phối lại đang chờ chính khách xác nhận (QT-PB-18).
+    const waitingForBuyer = isBuyer
+      ? await this.reallocations.awaitingBuyer(rows.map((o) => o.id))
+      : new Set<string>();
+    return {
+      total,
+      items: rows.map((o) => {
+        const r = requests.find((x) => x.id === o.requestId)!;
+        const parts = allAllocations.filter(
+          (a) => a.orderId === o.id && a.status !== 'cancelled' && a.status !== 'reallocated',
+        );
+        const mine = isFarm
+          ? allAllocations.filter((a) => a.orderId === o.id && a.artisanId === profile?.id)
+          : parts;
+        return {
+          id: o.id,
+          requestId: r.id,
+          code: r.code,
+          title: r.title,
+          status: o.status ?? r.status,
+          quantity: isFarm ? mine.reduce((sum, a) => sum + a.quantity, 0) : o.quantity,
+          requestQuantity: r.quantity,
+          unit: r.unit,
+          ...(isFarm ? {} : { totalValue: o.totalValue }),
+          neededOn: r.neededOn,
+          partsTotal: mine.length,
+          partsDelivered: mine.filter((a) =>
+            ['delivered', 'confirmed', 'disputed'].includes(a.status),
+          ).length,
+          late: mine.some((a) => isLate(a, today)),
+          ...(isBuyer ? { awaitingBuyer: waitingForBuyer.has(o.id) } : {}),
+          createdAt: o.createdAt.toISOString(),
+        };
+      }),
+    };
+  }
+
+  private async allocationRows(orderId: string) {
+    const rows = await transactionRepository(this.allocations).find({
+      where: { orderId },
+      order: { createdAt: 'ASC' },
+    });
+    const [notes, links] = await Promise.all([
+      transactionRepository(this.notes).find({
+        where: { allocationId: In(rows.map((r) => r.id)) },
+        order: { createdAt: 'ASC' },
+      }),
+      transactionRepository(this.allocationBatches).findBy({
+        allocationId: In(rows.map((r) => r.id)),
+      }),
+    ]);
+    const batches = await transactionRepository(this.batches).findBy({
+      id: In(links.map((l) => l.batchId)),
+    });
+    const products = await transactionRepository(this.products).findBy({
+      id: In(batches.map((b) => b.productId)),
+    });
+    return { rows, notes, links, batches, products };
+  }
+
+  private async allocationView(
+    orderId: string,
+    filter: (a: Allocation) => boolean,
+    audience: 'buyer' | 'artisan' | 'admin',
+  ) {
+    const now = this.clock.now();
+    const today = vnDate(now);
+    const { rows, notes, links, batches, products } = await this.allocationRows(orderId);
+    const shown = rows.filter(filter);
+    const artisanIds = shown.map((a) => a.artisanId);
+    const [cards, profiles, reviews] = await Promise.all([
+      this.cards(artisanIds),
+      transactionRepository(this.profiles).findBy({ id: In(artisanIds) }),
+      audience === 'buyer' && shown.length > 0
+        ? transactionRepository(this.reviews).findBy({
+            allocationId: In(shown.map((a) => a.id)),
+          })
+        : Promise.resolve([]),
+    ]);
+    const accounts = await transactionRepository(this.accounts).findBy({
+      id: In(profiles.map((p) => p.accountId)),
+    });
+    // QT-PB-17: phản ánh chỉ gửi tới khách mua và BQL; nhà vườn không nhận khóa `complaints` trong phản hồi.
+    const complaints =
+      audience === 'artisan' ? null : await this.complaints.byAllocation(shown.map((a) => a.id));
+    return shown.map((a) => {
+      const profile = profiles.find((p) => p.id === a.artisanId);
+      const account = accounts.find((x) => x.id === profile?.accountId);
+      const card = cards.get(a.artisanId);
+      const review = reviews.find((r) => r.allocationId === a.id) ?? null;
+      const canReview =
+        audience === 'buyer' &&
+        a.status === 'confirmed' &&
+        !review &&
+        isWithinReviewWindow(deliveryReferenceDate(a), now);
+      return {
+        id: a.id,
+        artisanId: a.artisanId,
+        artisan:
+          card && a.contractSnapshot
+            ? { ...card, name: a.contractSnapshot.farmName }
+            : (card ?? null),
+        contractSnapshot: a.contractSnapshot,
+        // QT-BG-21, QĐ-24: khách mua của đơn thấy địa chỉ vườn và số điện thoại của nhà vườn có phần phân bổ.
+        contact:
+          audience === 'artisan'
+            ? null
+            : { address: profile?.address ?? '', phone: account?.phone ?? '' },
+        quantity: a.quantity,
+        unitPrice: a.unitPrice,
+        total: Number(allocationSubtotal(a)),
+        committedOn: a.committedOn,
+        status: a.status,
+        inspectionEndsAt: a.inspectionEndsAt,
+        late: isLate(a, today),
+        startedOn: a.startedOn,
+        deliveredOn: a.deliveredOn,
+        deliveredQty: a.deliveredQty,
+        shortfallReason: a.shortfallReason,
+        cancelReason: a.cancelReason,
+        receivedAt: a.receivedAt?.toISOString() ?? null,
+        ...(audience === 'buyer'
+          ? {
+              canReview,
+              review: review
+                ? {
+                    id: review.id,
+                    overallRating: review.overallRating,
+                    createdAt: review.createdAt.toISOString(),
+                  }
+                : null,
+            }
+          : {}),
+        ...(complaints ? { complaints: complaints.get(a.id) ?? [] } : {}),
+        notes: notes
+          .filter((n) => n.allocationId === a.id)
+          .map((n) => ({ id: n.id, note: n.note, at: n.createdAt.toISOString() })),
+        batches: links
+          .filter((l) => l.allocationId === a.id)
+          .map((l) => {
+            const b = batches.find((x) => x.id === l.batchId);
+            return b
+              ? {
+                  id: b.id,
+                  code: b.code,
+                  name: b.name,
+                  productName: products.find((p) => p.id === b.productId)?.name ?? '',
+                  allocatedQty: l.allocatedQty,
+                }
+              : null;
+          })
+          .filter((x) => x !== null),
+      };
+    });
+  }
+
+  async orderDetail(user: AuthUser, orderId: string) {
+    const order = await transactionRepository(this.orders).findOneBy({ id: orderId });
+    if (!order) throw notFound('Không tìm thấy đơn hàng.');
+    const request = await transactionRepository(this.requests).findOneByOrFail({
+      id: order.requestId,
+    });
+    assertCompleteRequest(request);
+    let audience: 'buyer' | 'artisan' | 'admin';
+    let myArtisanId: string | null = null;
+    if (hasRole(user.role, ORDER_ADMIN_ROLES)) audience = 'admin';
+    else if (user.role === 'member' && request.buyerId === user.id) audience = 'buyer';
+    else {
+      const { profile } = await resolveFarmProfile(
+        transactionRepository(this.profiles).manager,
+        user,
+      );
+      if (profile.status !== 'active') throw forbidden();
+      const mine = await transactionRepository(this.allocations).existsBy({
+        orderId,
+        artisanId: profile.id,
+      });
+      if (!mine) throw forbidden();
+      audience = 'artisan';
+      myArtisanId = profile.id;
+    }
+    // QT-PB-13: nhà vườn chỉ thấy phần của mình, không thấy đơn giá hay số lượng của nhà vườn khác.
+    const allocations = await this.allocationView(
+      orderId,
+      (a) => audience !== 'artisan' || a.artisanId === myArtisanId,
+      audience,
+    );
+    const all = await transactionRepository(this.allocations).findBy({ orderId });
+    const summary = summarizeOrderFulfillment(all, request.status);
+    const category = await transactionRepository(this.categories).findOneBy({
+      id: request.categoryId,
+    });
+    const buyer = await transactionRepository(this.accounts).findOneByOrFail({
+      id: request.buyerId,
+    });
+    const view = {
+      id: order.id,
+      requestId: request.id,
+      code: request.code,
+      title: request.title,
+      status: order.status ?? request.status,
+      commercial: order.status !== null,
+      depositDueAt: order.depositDueAt,
+      categoryName: category?.name ?? '',
+      specification: request.specification,
+      unit: request.unit,
+      requestQuantity: request.quantity,
+      orderQuantity: order.quantity,
+      neededOn: request.neededOn,
+      receiveMethod: request.receiveMethod,
+      deliveryAddress: request.deliveryAddress,
+      acceptedAt: request.acceptedAt?.toISOString() ?? null,
+      cancelReason: request.cancelReason,
+      createdAt: order.createdAt.toISOString(),
+      buyer: {
+        name: request.contactName,
+        phone: request.contactPhone,
+        email: request.contactEmail,
+        organization: buyer.organization,
+      },
+      allocations,
+    };
+    if (audience === 'artisan') return view;
+    return {
+      ...view,
+      // QT-PB-18: lịch sử điều phối lại kèm lý do và việc cần khách xác nhận; nhà vườn không nhận khóa này.
+      reallocations: await this.reallocations.forOrder(orderId, audience),
+      totalValue: order.totalValue,
+      fromPlan: order.planId !== null,
+      partsTotal: summary.partsTotal,
+      partsDelivered: summary.partsDelivered,
+      deliveredQty: summary.deliveredQty,
+      // QT-PB-12: số lượng thiếu = phần bị hủy + phần giao thiếu.
+      missingQty: summary.missingQty,
+      cancelledParts: summary.cancelledParts,
+      late: all.some((a) => isLate(a, vnDate(this.clock.now()))),
+    };
+  }
+
+  async allocationForArtisan(user: AuthUser, allocationId: string) {
+    const allocation = await transactionRepository(this.allocations).findOneBy({
+      id: allocationId,
+    });
+    if (!allocation) throw notFound('Không tìm thấy phần việc.');
+    return this.orderDetail(user, allocation.orderId);
+  }
+}
