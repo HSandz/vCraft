@@ -2,8 +2,15 @@ import { codAllowed, groupBy } from './retail-rules.js';
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource, EntityManager } from 'typeorm';
+import {
+  LessThanOrEqual,
+  Not,
+  type DataSource,
+  type EntityManager,
+  type SelectQueryBuilder,
+} from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { Account } from '../auth/account.entity.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound, unprocessable } from '../../common/http.js';
 import { APP_CONFIG } from '../../common/tokens.js';
@@ -15,7 +22,19 @@ import {
 } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { open, safeEqual, seal } from '../auth/factor-crypto.js';
+import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { SavedAddress } from '../auth/profile.entity.js';
+import { Product, ProductVariant } from '../catalog/catalog.entities.js';
+import { Dispute } from '../disputes/dispute.entities.js';
+import { MediaFile } from '../media/media.entity.js';
+import { Allocation, Order } from '../orders/order.entities.js';
+import { PaymentCheckoutSession, PaymentTransaction } from '../payments/payments.entities.js';
+import { QuotationRequest, Bid } from '../quotations/quotation.entities.js';
+import { Review } from '../reviews/review.entities.js';
+import { Shipment } from '../logistics/logistics.entities.js';
+import { TourBooking, TourExperience, TourSlot } from '../tourism/tourism.entities.js';
+import { Batch } from '../traceability/traceability.entities.js';
+import { vnDate } from '../../common/dates.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { commitSideEffect, registerAfterCommit, writeManager } from '../operations/idempotency.js';
@@ -30,6 +49,13 @@ import {
   shippingFeeVnd,
 } from './cart.service.js';
 import type { CheckoutDto, RetailDeliveryDto } from './retail.dto.js';
+import {
+  Cart,
+  CartItem,
+  RetailCheckoutGroup,
+  RetailOrder,
+  RetailOrderItem,
+} from './retail.entities.js';
 import { RetailSettlementService, type RetailOrderRow } from './retail-settlement.service.js';
 
 const POD_OWNER = 'retail-pod';
@@ -55,6 +81,18 @@ interface OrderItem {
   lineTotalVnd: string;
   unitPriceVnd: string;
   isSample: boolean;
+  batchCode: string | null;
+}
+
+/** Giữ nguyên `updatedAt` khi cập nhật bằng TypeORM (câu lệnh SQL cũ không chạm cột này). */
+const keepUpdatedAt = () => '"updatedAt"';
+
+/** Ngày lịch từ cột `date` đọc thô: driver `pg` trả `Date` theo múi giờ máy, nên lấy lại bằng getter cục bộ. */
+function dateOnly(value: Date | string | null): string | null {
+  if (value === null || typeof value === 'string') return value;
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${value.getFullYear()}-${month}-${day}`;
 }
 
 @Injectable()
@@ -96,10 +134,10 @@ export class RetailService {
   }
 
   private async order(manager: EntityManager, id: string, lock = false) {
-    const [order] = await manager.query<RetailOrderRow[]>(
-      'SELECT * FROM retail_orders WHERE id = $1' + (lock ? ' FOR UPDATE' : ''),
-      [id],
-    );
+    const order = await manager.findOne(RetailOrder, {
+      where: { id },
+      ...(lock ? { lock: { mode: 'pessimistic_write' as const } } : {}),
+    });
     if (!order) throw notFound('Không tìm thấy đơn bán lẻ.');
     return order;
   }
@@ -153,10 +191,13 @@ export class RetailService {
       );
       await this.lockStock(manager, initial);
       // Giá có thể nằm trên sản phẩm khi quy cách không có giá riêng.
-      await manager.query(
-        'SELECT id FROM products WHERE id=ANY($1::uuid[]) ORDER BY id FOR SHARE',
-        [initial.map((row) => row.productId)],
-      );
+      await manager
+        .createQueryBuilder(Product, 'p')
+        .select('p.id')
+        .where('p.id IN (:...productIds)', { productIds: initial.map((row) => row.productId) })
+        .orderBy('p.id')
+        .setLock('pessimistic_read')
+        .getMany();
       const rows = await this.cart.rows(manager, cartId);
       const snapshot = JSON.stringify([
         address.recipientName,
@@ -212,70 +253,62 @@ export class RetailService {
         );
       const now = this.clock.now();
       const expiry = cod ? null : new Date(now.getTime() + 30 * MINUTE);
-      const [checkout] = await manager.query<{ id: string }[]>(
-        'INSERT INTO retail_checkout_groups ("buyerId") VALUES ($1) RETURNING id',
-        [user.id],
-      );
+      const checkout = (await manager.insert(RetailCheckoutGroup, { buyerId: user.id }))
+        .identifiers[0] as { id: string };
       const orders: RetailOrderRow[] = [];
       for (const group of groups) {
-        const [order] = await manager.query<RetailOrderRow[]>(
-          `INSERT INTO retail_orders ("buyerId","artisanId","checkoutGroupId",status,"paymentMethod","deliveryAddressSnapshot",
-           "timeSlot","subtotalVnd","shippingFeeVnd","totalVnd","isSampleOrder","paymentExpiresAt","createdAt")
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
-          [
-            user.id,
-            group.artisanId,
-            checkout!.id,
-            cod ? 'confirmed' : 'pending_payment',
-            dto.paymentMethod,
-            address,
-            dto.timeSlot,
-            group.subtotalVnd,
-            shippingFeeVnd.toString(),
-            (BigInt(group.subtotalVnd) + shippingFeeVnd).toString(),
-            group.items.some((item) => item.isSampleBox),
-            expiry,
-            now,
-          ],
-        );
-        orders.push(order!);
+        const inserted = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(RetailOrder)
+          .values({
+            buyerId: user.id,
+            artisanId: group.artisanId,
+            checkoutGroupId: checkout.id,
+            status: cod ? 'confirmed' : 'pending_payment',
+            paymentMethod: dto.paymentMethod,
+            deliveryAddressSnapshot: address,
+            timeSlot: dto.timeSlot,
+            subtotalVnd: group.subtotalVnd,
+            shippingFeeVnd: shippingFeeVnd.toString(),
+            totalVnd: (BigInt(group.subtotalVnd) + shippingFeeVnd).toString(),
+            isSampleOrder: group.items.some((item) => item.isSampleBox),
+            paymentExpiresAt: expiry,
+            createdAt: now,
+          })
+          .returning('*')
+          .execute();
+        const order = (inserted.raw as RetailOrderRow[])[0]!;
+        orders.push(order);
         await this.history.record(manager, {
           entityType: 'retail_order',
-          entityId: order!.id,
+          entityId: order.id,
           from: null,
-          to: order!.status,
+          to: order.status,
           actorId: user.id,
         });
-        for (const item of group.items) {
-          const linePrice = BigInt(item.currentPrice!);
-          await manager.query(
-            `INSERT INTO retail_order_items ("retailOrderId","productId","variantId","batchId","titleSnapshot","unitSnapshot","unitPriceVnd",quantity,"lineTotalVnd","isSample")
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-            [
-              order!.id,
-              item.productId,
-              item.variantId,
-              item.batchId,
-              item.productName + ' · ' + item.label,
-              item.unit,
-              linePrice.toString(),
-              item.quantity,
-              (linePrice * BigInt(item.quantity)).toString(),
-              item.isSampleBox,
-            ],
-          );
-        }
+        await manager.insert(
+          RetailOrderItem,
+          group.items.map((item) => {
+            const linePrice = BigInt(item.currentPrice!);
+            return {
+              retailOrderId: order.id,
+              productId: item.productId,
+              variantId: item.variantId,
+              batchId: item.batchId,
+              titleSnapshot: item.productName + ' · ' + item.label,
+              unitSnapshot: item.unit,
+              unitPriceVnd: linePrice.toString(),
+              quantity: item.quantity,
+              lineTotalVnd: (linePrice * BigInt(item.quantity)).toString(),
+              isSample: item.isSampleBox,
+            };
+          }),
+        );
       }
       for (const row of rows) {
-        await manager.query(
-          'UPDATE product_variants SET "stockQty" = "stockQty" - $2 WHERE id = $1',
-          [row.variantId, row.quantity],
-        );
-        if (row.batchId)
-          await manager.query(
-            'UPDATE batches SET "reservedQty" = "reservedQty" + $2 WHERE id = $1',
-            [row.batchId, row.quantity],
-          );
+        await this.adjustStock(manager, row.variantId, -row.quantity);
+        if (row.batchId) await this.adjustReserved(manager, row.batchId, row.quantity);
       }
       let payment = null;
       if (dto.paymentMethod !== 'cod') {
@@ -292,31 +325,36 @@ export class RetailService {
           expiry!,
           ip,
         );
-        const [intent] = await manager.query<
-          {
+        const inserted = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(PaymentTransaction)
+          .values({
+            retailCheckoutGroupId: checkout.id,
+            provider: dto.paymentMethod,
+            type: 'full',
+            status: 'initiated',
+            amountVnd: total.toString(),
+            paymentRef: reference,
+            expiresAt: expiry,
+            actorId: user.id,
+            checkoutJson: (redirect.pendingRemoteCheckout ? null : redirect) as object,
+          })
+          .returning(['id', 'provider', 'amountVnd', 'paymentRef', 'expiresAt'])
+          .execute();
+        const intent = (
+          inserted.raw as {
             id: string;
             provider: string;
             amountVnd: string;
             paymentRef: string;
             expiresAt: Date;
           }[]
-        >(
-          `INSERT INTO payment_transactions ("retailCheckoutGroupId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId","checkoutJson")
-            VALUES ($1,$2,'full','initiated',$3,$4,$5,$6,$7) RETURNING id,provider,"amountVnd","paymentRef","expiresAt"`,
-          [
-            checkout!.id,
-            dto.paymentMethod,
-            total.toString(),
-            reference,
-            expiry,
-            user.id,
-            redirect.pendingRemoteCheckout ? null : redirect,
-          ],
-        );
+        )[0]!;
         if (redirect.pendingRemoteCheckout) {
           remoteMeta = {
-            checkoutGroupId: checkout!.id,
-            paymentTransactionId: intent!.id,
+            checkoutGroupId: checkout.id,
+            paymentTransactionId: intent.id,
             provider: dto.paymentMethod,
             reference,
             amount: total.toString(),
@@ -325,14 +363,14 @@ export class RetailService {
         payment = { ...intent, ...redirect };
       }
       if (remoteMeta)
-        removedLines = await manager.query<CartLine[]>(
-          'SELECT "cartId","variantId","batchId",quantity FROM cart_items WHERE "cartId" = $1',
-          [cartId],
-        );
-      await manager.query('DELETE FROM cart_items WHERE "cartId" = $1', [cartId]);
-      await manager.query('UPDATE carts SET "updatedAt" = $2 WHERE id = $1', [cartId, now]);
+        removedLines = await manager.find(CartItem, {
+          select: { cartId: true, variantId: true, batchId: true, quantity: true },
+          where: { cartId },
+        });
+      await manager.delete(CartItem, { cartId });
+      await manager.update(Cart, { id: cartId }, { updatedAt: now });
       return {
-        checkoutGroupId: checkout!.id,
+        checkoutGroupId: checkout.id,
         payment,
         orders: orders.map(({ id, code, artisanId, status, totalVnd }) => ({
           id,
@@ -381,45 +419,66 @@ export class RetailService {
   private async compensateCheckoutFailure(checkoutGroupId: string, cartLines: CartLine[]) {
     await this.database.transaction(async (manager) => {
       await this.accounting.lockGroup(manager, checkoutGroupId);
-      const rows = await manager.query<RetailOrderRow[]>(
-        `SELECT * FROM retail_orders WHERE "checkoutGroupId" = $1 AND status = 'pending_payment'
-         ORDER BY "artisanId" FOR UPDATE`,
-        [checkoutGroupId],
-      );
+      const rows = await manager.find(RetailOrder, {
+        where: { checkoutGroupId, status: 'pending_payment' },
+        order: { artisanId: 'ASC' },
+        lock: { mode: 'pessimistic_write' },
+      });
       if (!rows.length) return;
       const items: OrderItem[] = [];
       for (const row of rows) items.push(...(await this.items(manager, row.id)));
       await this.lockStock(manager, items);
       for (const item of items) {
-        await manager.query(
-          'UPDATE product_variants SET "stockQty" = "stockQty" + $2 WHERE id = $1',
-          [item.variantId, item.quantity],
-        );
-        if (item.batchId)
-          await manager.query(
-            'UPDATE batches SET "reservedQty" = "reservedQty" - $2 WHERE id = $1',
-            [item.batchId, item.quantity],
-          );
+        await this.adjustStock(manager, item.variantId, item.quantity);
+        if (item.batchId) await this.adjustReserved(manager, item.batchId, -item.quantity);
       }
       for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
       // Dòng khách đã tự thêm lại trong lúc chờ thì giữ nguyên số lượng mới.
-      for (const line of cartLines)
-        await manager.query(
-          `INSERT INTO cart_items ("cartId","variantId","batchId",quantity) VALUES ($1,$2,$3,$4)
-           ON CONFLICT ("cartId","variantId","batchId") DO NOTHING`,
-          [line.cartId, line.variantId, line.batchId, line.quantity],
-        );
+      if (cartLines.length > 0)
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(CartItem)
+          .values(cartLines)
+          .orIgnore()
+          .execute();
     });
+  }
+
+  /** Cộng/trừ tồn kho của biến thể (`delta` âm là trừ); không đổi `updatedAt`. */
+  private async adjustStock(manager: EntityManager, variantId: string, delta: number) {
+    await manager
+      .createQueryBuilder()
+      .update(ProductVariant)
+      .set({ stockQty: () => '"stockQty" + :delta', updatedAt: keepUpdatedAt })
+      .where({ id: variantId })
+      .setParameter('delta', delta)
+      .execute();
+  }
+
+  /** Cộng/trừ số lượng đã giữ chỗ của lô; không đổi `updatedAt`. */
+  private async adjustReserved(manager: EntityManager, batchId: string, delta: number) {
+    await manager
+      .createQueryBuilder()
+      .update(Batch)
+      .set({ reservedQty: () => '"reservedQty" + :delta', updatedAt: keepUpdatedAt })
+      .where({ id: batchId })
+      .setParameter('delta', delta)
+      .execute();
   }
 
   private async lockStock(
     manager: EntityManager,
     items: { variantId: string; batchId: string | null }[],
   ) {
-    await manager.query(
-      'SELECT id FROM product_variants WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
-      [items.map((item) => item.variantId)],
-    );
+    if (items.length > 0)
+      await manager
+        .createQueryBuilder(ProductVariant, 'v')
+        .select('v.id')
+        .where('v.id IN (:...variantIds)', { variantIds: items.map((item) => item.variantId) })
+        .orderBy('v.id')
+        .setLock('pessimistic_write')
+        .getMany();
     await lockBatchesOrdered(
       manager,
       items.flatMap((item) => (item.batchId ? [item.batchId] : [])),
@@ -428,33 +487,90 @@ export class RetailService {
 
   async list(user: AuthUser, farm: boolean) {
     const manager = this.database.manager;
-    const column = farm ? '"artisanId"' : '"buyerId"';
     const owner = farm ? (await resolveFarmProfile(manager, user)).profile.id : user.id;
-    const items = await manager.query<{ coverId: string | null; id: string; titles: string[] }[]>(
-      `SELECT r.id,r.code,r.status,r.version,r."totalVnd",r."isSampleOrder",r."createdAt",r."timeSlot",f.name AS "farmName",
-       (SELECT array_agg(i."titleSnapshot" ORDER BY i.id) FROM retail_order_items i WHERE i."retailOrderId"=r.id) AS titles,
-       (SELECT p.id FROM retail_order_items i JOIN products p ON p.id=i."productId"
-         WHERE i."retailOrderId"=r.id AND p.status='visible' AND f."publicReady" AND f.status='active' AND a.status='active'
-         ORDER BY i.id LIMIT 1) AS "coverId"
-       FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId" JOIN accounts a ON a.id=f."accountId"
-       WHERE r.${column} = $1 ORDER BY r."createdAt" DESC,r.id LIMIT 100`,
-      [owner],
-    );
-    const ids = [...new Set(items.flatMap((row) => (row.coverId ? [row.coverId] : [])))];
+    const orders = await manager
+      .createQueryBuilder(RetailOrder, 'r')
+      .innerJoin(ArtisanProfile, 'f', 'f.id = r.artisanId')
+      .innerJoin(Account, 'a', 'a.id = f.accountId')
+      .select('r.id', 'id')
+      .addSelect('r.code', 'code')
+      .addSelect('r.status', 'status')
+      .addSelect('r.version', 'version')
+      .addSelect('r.totalVnd', 'totalVnd')
+      .addSelect('r.isSampleOrder', 'isSampleOrder')
+      .addSelect('r.createdAt', 'createdAt')
+      .addSelect('r.timeSlot', 'timeSlot')
+      .addSelect('f.name', 'farmName')
+      .addSelect("(f.publicReady AND f.status = 'active' AND a.status = 'active')", 'farmVisible')
+      .where(farm ? 'r.artisanId = :owner' : 'r.buyerId = :owner', { owner })
+      .orderBy('r.createdAt', 'DESC')
+      .addOrderBy('r.id', 'ASC')
+      .limit(100)
+      .getRawMany<{ id: string; farmVisible: boolean } & Record<string, unknown>>();
+    // Tên dòng hàng và ảnh bìa lấy một lần cho cả danh sách; thứ tự dòng theo id như cũ.
+    const lines = orders.length
+      ? await manager
+          .createQueryBuilder(RetailOrderItem, 'i')
+          .innerJoin(Product, 'p', 'p.id = i.productId')
+          .select('i.retailOrderId', 'orderId')
+          .addSelect('i.titleSnapshot', 'title')
+          .addSelect('i.productId', 'productId')
+          .addSelect('p.status', 'productStatus')
+          .where('i.retailOrderId IN (:...orderIds)', { orderIds: orders.map((row) => row.id) })
+          .orderBy('i.id')
+          .getRawMany<{
+            orderId: string;
+            title: string;
+            productId: string;
+            productStatus: string;
+          }>()
+      : [];
+    const titles = new Map<string, string[]>();
+    const covers = new Map<string, string>();
+    for (const line of lines) {
+      titles.set(line.orderId, [...(titles.get(line.orderId) ?? []), line.title]);
+      if (line.productStatus === 'visible' && !covers.has(line.orderId))
+        covers.set(line.orderId, line.productId);
+    }
+    const coverOf = (row: { id: string; farmVisible: boolean }) =>
+      row.farmVisible ? (covers.get(row.id) ?? null) : null;
+    const ids = [...new Set(orders.flatMap((row) => coverOf(row) ?? []))];
     const images = ids.length ? await this.media.forOwners('product', ids) : new Map();
     return {
-      items: items.map(({ coverId, ...row }) => ({
-        ...row,
-        thumbnail: coverId ? (images.get(coverId)?.[0]?.thumb ?? null) : null,
-      })),
+      items: orders.map(({ farmVisible: _farmVisible, ...row }) => {
+        const coverId = coverOf({ id: row.id, farmVisible: _farmVisible });
+        return {
+          ...row,
+          titles: titles.get(row.id) ?? null,
+          thumbnail: coverId ? (images.get(coverId)?.[0]?.thumb ?? null) : null,
+        };
+      }),
     };
   }
 
   private items(manager: EntityManager, id: string) {
-    return manager.query<OrderItem[]>(
-      'SELECT i.*,b.code AS "batchCode" FROM retail_order_items i LEFT JOIN batches b ON b.id=i."batchId" WHERE i."retailOrderId" = $1 ORDER BY i.id',
-      [id],
-    );
+    const query = manager
+      .createQueryBuilder(RetailOrderItem, 'i')
+      .leftJoin(Batch, 'b', 'b.id = i.batchId')
+      .select('i.id', 'id');
+    for (const column of [
+      'retailOrderId',
+      'productId',
+      'variantId',
+      'batchId',
+      'titleSnapshot',
+      'unitSnapshot',
+      'unitPriceVnd',
+      'quantity',
+      'lineTotalVnd',
+      'isSample',
+    ])
+      query.addSelect(`i.${column}`, column);
+    return query
+      .addSelect('b.code', 'batchCode')
+      .where('i.retailOrderId = :id', { id })
+      .orderBy('i.id')
+      .getRawMany<OrderItem>();
   }
 
   async detail(user: AuthUser, id: string) {
@@ -468,25 +584,33 @@ export class RetailService {
         : undefined;
     const items = await this.items(manager, id);
     const images = (await this.media.forOwners(POD_OWNER, [id])).get(id) ?? [];
-    const [{ name: farmName }] = await manager.query(
-      'SELECT name FROM artisan_profiles WHERE id = $1',
-      [order.artisanId],
-    );
-    const [dispute] = await manager.query(
-      `SELECT id FROM disputes WHERE "retailOrderId" = $1 AND ($2 OR status<>'draft') ORDER BY "createdAt" DESC LIMIT 1`,
-      [id, buyer],
-    );
-    const [review] = await manager.query('SELECT id FROM reviews WHERE "retailOrderId" = $1', [id]);
+    const { name: farmName } = await manager.findOneOrFail(ArtisanProfile, {
+      select: { name: true },
+      where: { id: order.artisanId },
+    });
+    const dispute = await manager.findOne(Dispute, {
+      select: { id: true },
+      where: buyer ? { retailOrderId: id } : { retailOrderId: id, status: Not('draft') },
+      order: { createdAt: 'DESC' },
+    });
+    const review = await manager.findOne(Review, {
+      select: { id: true },
+      where: { retailOrderId: id },
+    });
     let payment = null;
     if (buyer && order.status === 'pending_payment') {
-      const [intent] = await manager.query(
-        `SELECT pt.id,pt.provider,pt."amountVnd",pt."paymentRef",pt."expiresAt",
-                COALESCE(pcs."checkoutJson", pt."checkoutJson") AS "checkoutJson"
-         FROM payment_transactions pt
-         LEFT JOIN payment_checkout_sessions pcs ON pcs."paymentTransactionId" = pt.id
-         WHERE pt."retailCheckoutGroupId" = $1 AND pt.status = 'initiated'`,
-        [order.checkoutGroupId],
-      );
+      const intent = await manager
+        .createQueryBuilder(PaymentTransaction, 'pt')
+        .leftJoin(PaymentCheckoutSession, 'pcs', 'pcs.paymentTransactionId = pt.id')
+        .select('pt.id', 'id')
+        .addSelect('pt.provider', 'provider')
+        .addSelect('pt.amountVnd', 'amountVnd')
+        .addSelect('pt.paymentRef', 'paymentRef')
+        .addSelect('pt.expiresAt', 'expiresAt')
+        .addSelect('COALESCE(pcs.checkoutJson, pt.checkoutJson)', 'checkoutJson')
+        .where('pt.retailCheckoutGroupId = :group', { group: order.checkoutGroupId })
+        .andWhere("pt.status = 'initiated'")
+        .getRawOne<{ checkoutJson: Record<string, unknown> | null } & Record<string, unknown>>();
       if (intent) {
         const { checkoutJson, ...fields } = intent;
         payment = {
@@ -556,9 +680,13 @@ export class RetailService {
       this.assertVersion(order, version, to === 'preparing' ? 'confirmed' : 'preparing');
       if (to === 'in_transit') {
         const code = String(randomInt(10_000)).padStart(4, '0');
-        await manager.query(
-          'UPDATE retail_orders SET "otpHash" = $2, "otpEncrypted" = $3 WHERE id = $1',
-          [id, this.otpHash(id, code), seal(this.otpKey(), Buffer.from(code), 'retail:' + id)],
+        await manager.update(
+          RetailOrder,
+          { id },
+          {
+            otpHash: this.otpHash(id, code),
+            otpEncrypted: seal(this.otpKey(), Buffer.from(code), 'retail:' + id),
+          },
         );
       }
       await this.accounting.transition(manager, order, to, user.id);
@@ -576,9 +704,15 @@ export class RetailService {
       do {
         code = String(randomInt(10000)).padStart(4, '0');
       } while (this.otpHash(id, code) === order.otpHash);
-      await manager.query(
-        'UPDATE retail_orders SET "otpHash"=$2,"otpEncrypted"=$3,"otpAttempts"=0,version=version+1 WHERE id=$1',
-        [id, this.otpHash(id, code), seal(this.otpKey(), Buffer.from(code), 'retail:' + id)],
+      await manager.update(
+        RetailOrder,
+        { id },
+        {
+          otpHash: this.otpHash(id, code),
+          otpEncrypted: seal(this.otpKey(), Buffer.from(code), 'retail:' + id),
+          otpAttempts: 0,
+          version: () => 'version + 1',
+        },
       );
       await this.history.record(manager, {
         entityType: 'retail_order',
@@ -602,21 +736,19 @@ export class RetailService {
           'OTP_LOCKED',
         );
       if (!order.otpHash || !safeEqual(order.otpHash, this.otpHash(id, dto.otp))) {
-        await manager.query(
-          'UPDATE retail_orders SET "otpAttempts" = "otpAttempts" + 1 WHERE id = $1',
-          [id],
-        );
+        await manager.increment(RetailOrder, { id }, 'otpAttempts', 1);
         throw commitSideEffect(
           invalid({
             otp: ['Mã giao hàng không đúng. Sau 5 lần sai, nhờ khách mở lại đơn và cấp mã mới.'],
           }),
         );
       }
-      const [{ count }] = await manager.query<[{ count: string }]>(
-        `SELECT count(*) FROM media_files WHERE "ownerType" = $1 AND "ownerId" = $2 AND visibility = 'private'`,
-        [POD_OWNER, id],
-      );
-      if (Number(count) < 1 || Number(count) > 5)
+      const count = await manager.countBy(MediaFile, {
+        ownerType: POD_OWNER,
+        ownerId: id,
+        visibility: 'private',
+      });
+      if (count < 1 || count > 5)
         throw unprocessable('Cần từ 1 đến 5 ảnh bàn giao.', 'POD_PHOTO_REQUIRED');
       const items = await this.items(manager, id);
       const batches = groupBy(
@@ -625,16 +757,28 @@ export class RetailService {
       );
       await lockBatchesOrdered(manager, [...batches.keys()]);
       for (const [batch, lines] of batches) {
-        await manager.query(
-          'UPDATE batches SET "deliveredQty" = "deliveredQty" + $2 WHERE id = $1',
-          [batch, lines.reduce((sum, line) => sum + line.quantity, 0)],
-        );
+        await manager
+          .createQueryBuilder()
+          .update(Batch)
+          .set({ deliveredQty: () => '"deliveredQty" + :delta', updatedAt: keepUpdatedAt })
+          .where({ id: batch })
+          .setParameter(
+            'delta',
+            lines.reduce((sum, line) => sum + line.quantity, 0),
+          )
+          .execute();
       }
       const now = this.clock.now();
-      await manager.query(
-        `UPDATE retail_orders SET "deliveredAt" = $2, "inspectionEndsAt" = $3, "recipientName" = $4,
-         "otpHash" = NULL, "otpEncrypted" = NULL WHERE id = $1`,
-        [id, now, new Date(now.getTime() + INSPECTION), dto.recipientName],
+      await manager.update(
+        RetailOrder,
+        { id },
+        {
+          deliveredAt: now,
+          inspectionEndsAt: new Date(now.getTime() + INSPECTION),
+          recipientName: dto.recipientName,
+          otpHash: null,
+          otpEncrypted: null,
+        },
       );
       if (order.paymentMethod === 'cod') await this.accounting.captureCod(manager, order, user.id);
       await this.accounting.transition(manager, order, 'delivered', user.id);
@@ -652,10 +796,16 @@ export class RetailService {
     if (refund === BigInt(order.totalVnd)) return;
     const items = groupBy(await this.items(manager, order.id), (item) => item.productId);
     for (const productId of [...items.keys()].sort()) {
-      await manager.query('UPDATE products SET "totalSold" = "totalSold" + $2 WHERE id = $1', [
-        productId,
-        items.get(productId)!.reduce((sum, item) => sum + item.quantity, 0),
-      ]);
+      await manager
+        .createQueryBuilder()
+        .update(Product)
+        .set({ totalSold: () => '"totalSold" + :sold', updatedAt: keepUpdatedAt })
+        .where({ id: productId })
+        .setParameter(
+          'sold',
+          items.get(productId)!.reduce((sum, item) => sum + item.quantity, 0),
+        )
+        .execute();
     }
     await this.metrics.recalculateOperations(manager, order.artisanId);
   }
@@ -672,39 +822,42 @@ export class RetailService {
 
   async sweep() {
     const now = this.clock.now();
-    const due = await this.database.query<{ checkoutGroupId: string }[]>(
-      `SELECT DISTINCT "checkoutGroupId" FROM retail_orders WHERE status = 'pending_payment' AND "paymentExpiresAt" <= $1 LIMIT 100`,
-      [now],
-    );
+    const due = await this.database
+      .createQueryBuilder(RetailOrder, 'r')
+      .select('r.checkoutGroupId', 'checkoutGroupId')
+      .distinct(true)
+      .where("r.status = 'pending_payment'")
+      .andWhere('r.paymentExpiresAt <= :now', { now })
+      .limit(100)
+      .getRawMany<{ checkoutGroupId: string }>();
     for (const { checkoutGroupId } of due) {
       await this.database.transaction(async (manager) => {
         await this.accounting.lockGroup(manager, checkoutGroupId);
-        const rows = await manager.query<RetailOrderRow[]>(
-          `SELECT * FROM retail_orders WHERE "checkoutGroupId" = $1 AND status = 'pending_payment'
-           AND "paymentExpiresAt" <= $2 ORDER BY "artisanId" FOR UPDATE`,
-          [checkoutGroupId, now],
-        );
+        const rows = await manager.find(RetailOrder, {
+          where: {
+            checkoutGroupId,
+            status: 'pending_payment',
+            paymentExpiresAt: LessThanOrEqual(now),
+          },
+          order: { artisanId: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
         const items: OrderItem[] = [];
         for (const row of rows) items.push(...(await this.items(manager, row.id)));
         await this.lockStock(manager, items);
         for (const item of items) {
-          await manager.query(
-            'UPDATE product_variants SET "stockQty" = "stockQty" + $2 WHERE id = $1',
-            [item.variantId, item.quantity],
-          );
-          if (item.batchId)
-            await manager.query(
-              'UPDATE batches SET "reservedQty" = "reservedQty" - $2 WHERE id = $1',
-              [item.batchId, item.quantity],
-            );
+          await this.adjustStock(manager, item.variantId, item.quantity);
+          if (item.batchId) await this.adjustReserved(manager, item.batchId, -item.quantity);
         }
         for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
       });
     }
-    const waiting = await this.database.query<{ id: string }[]>(
-      `SELECT id FROM retail_orders WHERE status = 'delivered' AND "inspectionEndsAt" <= $1 ORDER BY "inspectionEndsAt",id LIMIT 100`,
-      [now],
-    );
+    const waiting = await this.database.manager.find(RetailOrder, {
+      select: { id: true },
+      where: { status: 'delivered', inspectionEndsAt: LessThanOrEqual(now) },
+      order: { inspectionEndsAt: 'ASC', id: 'ASC' },
+      take: 100,
+    });
     for (const { id } of waiting) {
       await this.database.transaction(async (manager) => {
         const order = await this.order(manager, id, true);
@@ -719,119 +872,273 @@ export class RetailService {
     const order = await this.order(manager, id);
     if (order.buyerId !== user.id || order.status !== 'completed' || !order.isSampleOrder)
       throw notFound();
-    const matches = await manager.query(
-      `SELECT f.slug AS "farmSlug",f.name AS "farmName",p.slug AS "productSlug",p.id AS "productId",
-       p."categoryId",i."variantId",i."unitSnapshot" AS unit,i."titleSnapshot" AS title
-       FROM retail_order_items i JOIN products p ON p.id = i."productId"
-       JOIN artisan_profiles f ON f.id = p."artisanId" WHERE i."retailOrderId" = $1 AND i."isSample"
-       AND ($2::uuid IS NULL OR i.id=$2) LIMIT 2`,
-      [id, lineId ?? null],
-    );
+    const query = manager
+      .createQueryBuilder(RetailOrderItem, 'i')
+      .innerJoin(Product, 'p', 'p.id = i.productId')
+      .innerJoin(ArtisanProfile, 'f', 'f.id = p.artisanId')
+      .select('f.slug', 'farmSlug')
+      .addSelect('f.name', 'farmName')
+      .addSelect('p.slug', 'productSlug')
+      .addSelect('p.id', 'productId')
+      .addSelect('p.categoryId', 'categoryId')
+      .addSelect('i.variantId', 'variantId')
+      .addSelect('i.unitSnapshot', 'unit')
+      .addSelect('i.titleSnapshot', 'title')
+      .where('i.retailOrderId = :id AND i.isSample = :yes', { id, yes: true });
+    if (lineId) query.andWhere('i.id = :lineId', { lineId });
+    const matches = await query.limit(2).getRawMany();
     if (!matches.length) throw notFound();
     if (matches.length !== 1) throw conflict('Chọn hộp mẫu cần đặt sỉ.');
     return matches[0];
   }
 
+  /**
+   * Ghép nhiều truy vấn cùng cột bằng `UNION ALL` thành một bảng tạm tên `u` (TypeORM chưa có union).
+   * TypeORM có thể đổi thứ tự cột select, nên mỗi vế được bọc để chọn lại cột theo đúng thứ tự `columns`.
+   */
+  private union(manager: EntityManager, columns: string[], parts: SelectQueryBuilder<object>[]) {
+    const list = columns.map((column) => `"${column}"`).join(', ');
+    const sql = parts
+      .map((part) => `SELECT ${list} FROM (${part.getQuery()}) "p"`)
+      .join(' UNION ALL ');
+    return manager
+      .createQueryBuilder()
+      .from(`(${sql})`, 'u')
+      .setParameters(Object.assign({}, ...parts.map((part) => part.getParameters())));
+  }
+
   async dashboard(user: AuthUser) {
+    const manager = this.database.manager;
+    const now = this.clock.now();
+    // Ngày và tháng hiện tại tính theo giờ Việt Nam (KT-09).
+    const today = vnDate(now);
+    const monthStart = new Date(Date.parse(`${today.slice(0, 8)}01T00:00:00Z`) - 7 * 3_600_000);
     // `total` đếm đủ trước LIMIT để thẻ tổng quan không bị chặn ở số dòng hiển thị.
+    const counted = <T extends { total: unknown }>(rows: T[]) =>
+      rows.map((row) => ({ ...row, total: Number(row.total) }));
+    const dueAt = manager
+      .createQueryBuilder(Allocation, 'a')
+      .select('MIN(a.inspectionEndsAt)')
+      .where('a.orderId = o.id')
+      .andWhere("a.status = 'delivered'")
+      .getQuery();
+    const wholesaleDue = `CASE WHEN o.status = 'awaiting_deposit' THEN o.depositDueAt ELSE (${dueAt}) END`;
+    const moving = manager
+      .createQueryBuilder(Allocation, 'a')
+      .innerJoin(Shipment, 's', "s.allocationId = a.id AND s.status = 'in_transit'")
+      .select('1')
+      .where('a.orderId = o.id')
+      .getQuery();
     const [rfqs, wholesale, retail, tours, inTransit, recentOrders, spend, latestWholesaleRows] =
       await Promise.all([
-        this.database.query<DashboardRow[]>(
-          `SELECT q.id,q.code,q.title,min(b."validUntil")::text AS "dueOn",(count(*) OVER())::int AS total
-           FROM quotation_requests q JOIN bids b ON b."requestId" = q.id AND b.status = 'submitted'
-             AND b."validUntil" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-           WHERE q."buyerId" = $1 AND q.status = 'bidding'
-           GROUP BY q.id ORDER BY min(b."validUntil"),q.id LIMIT 8`,
-          [user.id],
-        ),
-        this.database.query<(DashboardRow & { status: string })[]>(
-          `SELECT o.id,o.status,q.code,q.title,
-             CASE WHEN o.status = 'awaiting_deposit' THEN o."depositDueAt" ELSE
-               (SELECT min(a."inspectionEndsAt") FROM allocations a
-                WHERE a."orderId" = o.id AND a.status = 'delivered') END AS "dueAt",
-             (count(*) OVER())::int AS total
-           FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
-           WHERE q."buyerId" = $1 AND o.status IN ('awaiting_deposit','delivered')
-           ORDER BY "dueAt" NULLS LAST,o.id LIMIT 16`,
-          [user.id],
-        ),
-        this.database.query<DashboardRow[]>(
-          `SELECT r.id,r.code,r.status,r."totalVnd",r."isSampleOrder",f.name AS "farmName",
-             r."inspectionEndsAt" AS "dueAt",(count(*) OVER())::int AS total
-           FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
-           WHERE r."buyerId" = $1 AND r.status = 'delivered' ORDER BY r."inspectionEndsAt",r.id LIMIT 8`,
-          [user.id],
-        ),
-        this.database.query<(DashboardRow & { experienceId: string; artisanId: string })[]>(
-          `SELECT b.id,b.code,b.status,b.guests,b."totalVnd",b."experienceId",b."artisanId",
-                  e.title AS "experienceTitle",f.name AS "farmName",
-                  s."visitDate"::text AS "visitDate",s."startTime",s."endTime",
-                  (count(*) OVER())::int AS total
-           FROM tour_bookings b
-           JOIN tour_experiences e ON e.id = b."experienceId"
-           JOIN tour_slots s ON s.id = b."slotId"
-           JOIN artisan_profiles f ON f.id = b."artisanId"
-           WHERE b."buyerId" = $1 AND b.status IN ('confirmed','checked_in')
-             AND s."visitDate" >= (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-           ORDER BY s."visitDate" ASC, s."startTime" ASC, b."createdAt" DESC, b.id DESC LIMIT 6`,
-          [user.id],
-        ),
-        this.database.query<DashboardRow[]>(
-          `SELECT *,(count(*) OVER())::int AS total FROM (
-             SELECT r.id,'retail' AS kind,r.code,f.name AS title
-             FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
-             WHERE r."buyerId" = $1 AND r.status = 'in_transit'
-             UNION ALL
-             SELECT o.id,'wholesale',q.code,q.title
-             FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
-             WHERE q."buyerId" = $1 AND EXISTS (SELECT 1 FROM allocations a
-               JOIN shipments s ON s."allocationId" = a.id AND s.status = 'in_transit'
-               WHERE a."orderId" = o.id)
-           ) moving ORDER BY code LIMIT 8`,
-          [user.id],
-        ),
-        this.database.query(
-          `SELECT * FROM (
-             SELECT r.id,'retail' AS kind,r.code,f.name AS title,r.status,
-                    r."totalVnd"::text AS "totalVnd",r."createdAt"
-             FROM retail_orders r JOIN artisan_profiles f ON f.id = r."artisanId"
-             WHERE r."buyerId" = $1
-             UNION ALL
-             SELECT o.id,'wholesale',q.code,q.title,COALESCE(o.status,q.status),o."totalValue"::text,o."createdAt"
-             FROM orders o JOIN quotation_requests q ON q.id = o."requestId"
-             WHERE q."buyerId" = $1
-           ) recent ORDER BY "createdAt" DESC,id LIMIT 6`,
-          [user.id],
-        ),
+        manager
+          .createQueryBuilder(QuotationRequest, 'q')
+          .innerJoin(
+            Bid,
+            'b',
+            "b.requestId = q.id AND b.status = 'submitted' AND b.validUntil >= :today",
+            { today },
+          )
+          .select('q.id', 'id')
+          .addSelect('q.code', 'code')
+          .addSelect('q.title', 'title')
+          .addSelect('MIN(b.validUntil)', 'dueOn')
+          .addSelect('COUNT(*) OVER()', 'total')
+          .where('q.buyerId = :userId', { userId: user.id })
+          .andWhere("q.status = 'bidding'")
+          .groupBy('q.id')
+          .addGroupBy('q.code')
+          .addGroupBy('q.title')
+          .orderBy('MIN(b.validUntil)')
+          .addOrderBy('q.id')
+          .limit(8)
+          .getRawMany<DashboardRow & { dueOn: Date | string }>()
+          .then((rows) =>
+            counted(rows).map((row) => ({ ...row, dueOn: dateOnly(row.dueOn) as string })),
+          ),
+        manager
+          .createQueryBuilder(Order, 'o')
+          .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+          .select('o.id', 'id')
+          .addSelect('o.status', 'status')
+          .addSelect('q.code', 'code')
+          .addSelect('q.title', 'title')
+          .addSelect(wholesaleDue, 'dueAt')
+          .addSelect('COUNT(*) OVER()', 'total')
+          .where('q.buyerId = :userId', { userId: user.id })
+          .andWhere("o.status IN ('awaiting_deposit', 'delivered')")
+          // NULL xếp cuối bằng biểu thức chuẩn thay cho `NULLS LAST` (MySQL không có).
+          .orderBy(`(${wholesaleDue}) IS NULL`)
+          .addOrderBy(wholesaleDue)
+          .addOrderBy('o.id')
+          .limit(16)
+          .getRawMany<DashboardRow & { status: string }>()
+          .then(counted),
+        manager
+          .createQueryBuilder(RetailOrder, 'r')
+          .innerJoin(ArtisanProfile, 'f', 'f.id = r.artisanId')
+          .select('r.id', 'id')
+          .addSelect('r.code', 'code')
+          .addSelect('r.status', 'status')
+          .addSelect('r.totalVnd', 'totalVnd')
+          .addSelect('r.isSampleOrder', 'isSampleOrder')
+          .addSelect('f.name', 'farmName')
+          .addSelect('r.inspectionEndsAt', 'dueAt')
+          .addSelect('COUNT(*) OVER()', 'total')
+          .where('r.buyerId = :userId', { userId: user.id })
+          .andWhere("r.status = 'delivered'")
+          .orderBy('r.inspectionEndsAt')
+          .addOrderBy('r.id')
+          .limit(8)
+          .getRawMany<DashboardRow>()
+          .then(counted),
+        manager
+          .createQueryBuilder(TourBooking, 'b')
+          .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
+          .innerJoin(TourSlot, 's', 's.id = b.slotId')
+          .innerJoin(ArtisanProfile, 'f', 'f.id = b.artisanId')
+          .select('b.id', 'id')
+          .addSelect('b.code', 'code')
+          .addSelect('b.status', 'status')
+          .addSelect('b.guests', 'guests')
+          .addSelect('b.totalVnd', 'totalVnd')
+          .addSelect('b.experienceId', 'experienceId')
+          .addSelect('b.artisanId', 'artisanId')
+          .addSelect('e.title', 'experienceTitle')
+          .addSelect('f.name', 'farmName')
+          .addSelect('s.visitDate', 'visitDate')
+          .addSelect('s.startTime', 'startTime')
+          .addSelect('s.endTime', 'endTime')
+          .addSelect('COUNT(*) OVER()', 'total')
+          .where('b.buyerId = :userId', { userId: user.id })
+          .andWhere("b.status IN ('confirmed', 'checked_in')")
+          .andWhere('s.visitDate >= :today', { today })
+          .orderBy('s.visitDate', 'ASC')
+          .addOrderBy('s.startTime', 'ASC')
+          .addOrderBy('b.createdAt', 'DESC')
+          .addOrderBy('b.id', 'DESC')
+          .limit(6)
+          .getRawMany<DashboardRow & { experienceId: string; artisanId: string }>()
+          .then((rows) =>
+            counted(rows).map((row) => ({
+              ...row,
+              visitDate: dateOnly(row.visitDate as Date | string),
+            })),
+          ),
+        this.union(
+          manager,
+          ['id', 'kind', 'code', 'title'],
+          [
+            manager
+              .createQueryBuilder(RetailOrder, 'r')
+              .innerJoin(ArtisanProfile, 'f', 'f.id = r.artisanId')
+              .select('r.id', 'id')
+              .addSelect("'retail'", 'kind')
+              .addSelect('r.code', 'code')
+              .addSelect('f.name', 'title')
+              .where('r.buyerId = :userId', { userId: user.id })
+              .andWhere("r.status = 'in_transit'"),
+            manager
+              .createQueryBuilder(Order, 'o')
+              .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+              .select('o.id', 'id')
+              .addSelect("'wholesale'", 'kind')
+              .addSelect('q.code', 'code')
+              .addSelect('q.title', 'title')
+              .where('q.buyerId = :userId', { userId: user.id })
+              .andWhere(`EXISTS (${moving})`),
+          ],
+        )
+          .select('u.*')
+          .addSelect('COUNT(*) OVER()', 'total')
+          .orderBy('u.code')
+          .limit(8)
+          .getRawMany<DashboardRow>()
+          .then(counted),
+        this.union(
+          manager,
+          ['id', 'kind', 'code', 'title', 'status', 'totalVnd', 'createdAt'],
+          [
+            manager
+              .createQueryBuilder(RetailOrder, 'r')
+              .innerJoin(ArtisanProfile, 'f', 'f.id = r.artisanId')
+              .select('r.id', 'id')
+              .addSelect("'retail'", 'kind')
+              .addSelect('r.code', 'code')
+              .addSelect('f.name', 'title')
+              .addSelect('r.status', 'status')
+              .addSelect('r.totalVnd', 'totalVnd')
+              .addSelect('r.createdAt', 'createdAt')
+              .where('r.buyerId = :userId', { userId: user.id }),
+            manager
+              .createQueryBuilder(Order, 'o')
+              .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+              .select('o.id', 'id')
+              .addSelect("'wholesale'", 'kind')
+              .addSelect('q.code', 'code')
+              .addSelect('q.title', 'title')
+              .addSelect('COALESCE(o.status, q.status)', 'status')
+              .addSelect('o.totalValue', 'totalVnd')
+              .addSelect('o.createdAt', 'createdAt')
+              .where('q.buyerId = :userId', { userId: user.id }),
+          ],
+        )
+          .select('u.*')
+          .orderBy('u."createdAt"', 'DESC')
+          .addOrderBy('u.id')
+          .limit(6)
+          .getRawMany(),
         // Tiền đã đối soát cộng đơn COD đã hoàn tất; tháng tính theo giờ Việt Nam.
-        this.database.query<{ amount: string; month: string }[]>(
-          `SELECT COALESCE(sum(paid.amount),0)::text AS amount,
-             COALESCE(sum(paid.amount) FILTER (WHERE paid.at >=
-               date_trunc('month', now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh'),0)::text AS month
-           FROM (
-             SELECT t."amountVnd" AS amount,t."createdAt" AS at
-             FROM payment_transactions t
-             LEFT JOIN orders o ON o.id = t."orderId" LEFT JOIN quotation_requests q ON q.id = o."requestId"
-             LEFT JOIN retail_checkout_groups g ON g.id = t."retailCheckoutGroupId"
-             LEFT JOIN tour_bookings tb ON tb.id = t."tourBookingId"
-             WHERE t.status = 'settled' AND COALESCE(q."buyerId",g."buyerId",tb."buyerId") = $1
-             UNION ALL
-             SELECT r."totalVnd",r."completedAt" FROM retail_orders r
-             WHERE r."buyerId" = $1 AND r."paymentMethod" = 'cod' AND r.status = 'completed'
-           ) paid`,
-          [user.id],
-        ),
-        this.database.query<
-          { id: string; orderId: string | null; code: string; title: string; status: string }[]
-        >(
-          `SELECT q.id, o.id AS "orderId", q.code, q.title, COALESCE(o.status, q.status) AS status
-           FROM quotation_requests q
-           LEFT JOIN orders o ON o."requestId" = q.id
-           WHERE q."buyerId" = $1
-           ORDER BY q."createdAt" DESC, q.id DESC
-           LIMIT 1`,
-          [user.id],
-        ),
+        this.union(
+          manager,
+          ['amount', 'paidAt'],
+          [
+            manager
+              .createQueryBuilder(PaymentTransaction, 't')
+              .leftJoin(Order, 'o', 'o.id = t.orderId')
+              .leftJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+              .leftJoin(RetailCheckoutGroup, 'g', 'g.id = t.retailCheckoutGroupId')
+              .leftJoin(TourBooking, 'tb', 'tb.id = t.tourBookingId')
+              .select('t.amountVnd', 'amount')
+              .addSelect('t.createdAt', 'paidAt')
+              .where("t.status = 'settled'")
+              .andWhere('COALESCE(q.buyerId, g.buyerId, tb.buyerId) = :userId', {
+                userId: user.id,
+              }),
+            manager
+              .createQueryBuilder(RetailOrder, 'r')
+              .select('r.totalVnd', 'amount')
+              .addSelect('r.completedAt', 'paidAt')
+              .where('r.buyerId = :userId', { userId: user.id })
+              .andWhere("r.paymentMethod = 'cod' AND r.status = 'completed'"),
+          ],
+        )
+          .select('COALESCE(SUM(u.amount), 0)', 'amount')
+          .addSelect(
+            'COALESCE(SUM(CASE WHEN u."paidAt" >= :monthStart THEN u.amount ELSE 0 END), 0)',
+            'month',
+          )
+          .setParameter('monthStart', monthStart)
+          .getRawMany<{ amount: string; month: string }>(),
+        manager
+          .createQueryBuilder(QuotationRequest, 'q')
+          .leftJoin(Order, 'o', 'o.requestId = q.id')
+          .select('q.id', 'id')
+          .addSelect('o.id', 'orderId')
+          .addSelect('q.code', 'code')
+          .addSelect('q.title', 'title')
+          .addSelect('COALESCE(o.status, q.status)', 'status')
+          .where('q.buyerId = :userId', { userId: user.id })
+          .orderBy('q.createdAt', 'DESC')
+          .addOrderBy('q.id', 'DESC')
+          .limit(1)
+          .getRawMany<{
+            id: string;
+            orderId: string | null;
+            code: string;
+            title: string;
+            status: string;
+          }>(),
       ]);
     const expIds = [...new Set(tours.map((t) => t.experienceId))];
     const tourFarmIds = [...new Set(tours.map((t) => t.artisanId))];
@@ -872,13 +1179,14 @@ export class RetailService {
     const { profile, isOwner } = await resolveFarmProfile(manager, user);
     if (!isOwner) throw forbidden();
     if (enabled !== undefined)
-      await manager.query('UPDATE artisan_profiles SET "codEnabled" = $2 WHERE id = $1', [
-        profile.id,
-        enabled,
-      ]);
-    const [row] = await manager.query('SELECT "codEnabled" FROM artisan_profiles WHERE id = $1', [
-      profile.id,
-    ]);
-    return row;
+      await manager.update(
+        ArtisanProfile,
+        { id: profile.id },
+        { codEnabled: enabled, updatedAt: keepUpdatedAt },
+      );
+    return manager.findOneOrFail(ArtisanProfile, {
+      select: { codEnabled: true },
+      where: { id: profile.id },
+    });
   }
 }

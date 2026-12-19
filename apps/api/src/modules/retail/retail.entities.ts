@@ -9,6 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
+import type { GatewayProvider } from '../payments/gateways.js';
 
 /** Giỏ hàng bán lẻ của tài khoản hoặc khách vãng lai (băm mã khách). */
 @Entity('carts')
@@ -78,6 +79,15 @@ export class RetailCheckoutGroup {
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
+}
+
+/** Ảnh chụp địa chỉ giao hàng lúc đặt (sao chép từ địa chỉ đã lưu, không đổi theo sổ địa chỉ). */
+export interface DeliveryAddressSnapshot {
+  recipientName: string;
+  recipientPhone: string;
+  address: string;
+  ward: string;
+  district: string;
 }
 
 export type RetailOrderStatus =
@@ -160,10 +170,10 @@ export class RetailOrder {
   status!: RetailOrderStatus;
 
   @Column({ type: 'varchar', length: 8 })
-  paymentMethod!: string;
+  paymentMethod!: GatewayProvider | 'cod';
 
   @Column({ type: 'jsonb' })
-  deliveryAddressSnapshot!: unknown;
+  deliveryAddressSnapshot!: DeliveryAddressSnapshot;
 
   @Column({ type: 'varchar', length: 11 })
   timeSlot!: string;

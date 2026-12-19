@@ -559,6 +559,8 @@ Kiểu cột của entity mới theo đúng DB: tiền `bigint` đọc về chu�
 
 **Đã chuyển sang repository/query builder:** module [tourism](../apps/api/src/modules/tourism/) (`tourism.service.ts`, `tourism-settlement.service.ts`) không còn `.query()` thô; khóa dòng dùng `lock: { mode: 'pessimistic_write' }`, chèn bỏ qua trùng dùng `orIgnore()`.
 
+**Đã chuyển sang repository/query builder:** mô-đun `retail` (giỏ, đơn, quyết toán, khiếu nại bán lẻ, tổng quan khách mua) và [retail-offer.ts](../apps/api/src/modules/catalog/retail-offer.ts) không còn `.query()`; chi tiết ở [bán lẻ](features/retail.md#truy-cập-dữ-liệu).
+
 ### Mã và cấu hình gắn với PostgreSQL
 
 | Nhóm | Nơi trong mã | Điều gắn với PostgreSQL |

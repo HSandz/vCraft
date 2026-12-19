@@ -58,6 +58,10 @@ Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và
 
 [RetailService](../../apps/api/src/modules/retail/retail.service.ts) giữ khóa giỏ, khóa biến thể theo ID rồi khóa lô theo ID, đọc lại tồn kho và trả `409 INSUFFICIENT_STOCK` nếu thiếu. API giữ tồn lô bằng cách tăng `reservedQty` lúc đặt và giảm khi hủy chưa thanh toán. Lượng đã giao được ghi khi có bàn giao. Mọi lệnh đổi trạng thái kiểm tra vai trò và `version` trong khóa đơn. Chủ vườn bật hoặc tắt COD từ danh sách đơn.
 
+## Truy cập dữ liệu
+
+Cả mô-đun `retail` và [retail-offer.ts](../../apps/api/src/modules/catalog/retail-offer.ts) không còn SQL thô: mọi thao tác đi qua entity ở [retail.entities.ts](../../apps/api/src/modules/retail/retail.entities.ts) (và entity của mô-đun khác như `ProductVariant`, `Batch`, `Dispute`, `PaymentTransaction`) bằng repository, `EntityManager` và `QueryBuilder`. Khóa dòng dùng `lock: { mode: 'pessimistic_write' }` hoặc `setLock`, giữ nguyên thứ tự đơn và nhóm thanh toán trước, biến thể và lô theo `id` sau. Giỏ dùng `orIgnore()` / `orUpdate()` thay cho `ON CONFLICT`. Các cộng/trừ tồn kho, `reservedQty`, `totalSold` dùng biểu thức `"cột" + :delta` trong `QueryBuilder.update` và đặt lại `updatedAt` về chính nó để không đổi thứ tự sắp xếp theo `updatedAt` của sản phẩm như câu SQL cũ. Tổng quan khách mua ghép các nguồn bằng `UNION ALL` dựng từ `QueryBuilder` (hàm `union` trong `RetailService`), thay `NULLS LAST` bằng biểu thức `IS NULL` và `FILTER (WHERE …)` bằng `CASE`; ngày hiện tại và đầu tháng tính theo giờ Việt Nam từ `Clock` thay vì `now()` của CSDL.
+
 ## Dữ liệu và đối soát
 
 `carts` và `cart_items` giữ giỏ theo tài khoản hoặc mã khách. `retail_checkout_groups` gom các `retail_orders`, mỗi đơn chụp dòng hàng vào `retail_order_items`. `payment_transactions` ghi một yêu cầu thanh toán cho cả nhóm, tiếp theo là bản ghi quyết toán hoặc chờ hoàn. Ký quỹ dùng cùng `escrow_ledger` và `farm_wallets` với đơn sỉ, với khóa ngoại riêng cho đơn bán lẻ. COD ghi nhận khoản thu hộ khi xác thực bàn giao trước khi ghi giải ngân. Đánh giá có khóa ngoại đến đơn bán lẻ, với nhãn **Đơn bán lẻ** hoặc **Hộp mẫu**.
