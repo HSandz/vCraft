@@ -6,8 +6,9 @@
  * `postgres-dialect.ts` và `postgres-change-feed.ts`). Muốn chuyển sang MySQL chỉ cần thêm cài đặt mới và đổi
  * provider trong `dialect.module.ts`; mã gọi không đổi.
  *
- * Lưu ý phạm vi: lớp này mới gom các điểm đặc thù nêu trên. SQL thô còn lại trong service (đặt tham số `$1`,
- * `ON CONFLICT`, `FOR UPDATE SKIP LOCKED`, `::cast`...) chưa đi qua đây; xem docs/architecture.md mục 8.
+ * Phạm vi: SQL thô chỉ còn ở migration, seed và các cài đặt trong thư mục này; mọi service dùng repository/QueryBuilder
+ * và gọi lớp này khi cần khóa tư vấn, tìm không dấu, lọc mảng JSON, bắt lỗi trùng khóa hoặc kênh thay đổi
+ * (`no-raw-sql.spec.ts` kiểm tra tự động). Xem docs/architecture.md mục 8.
  */
 import type { EntityManager, QueryRunner } from 'typeorm';
 

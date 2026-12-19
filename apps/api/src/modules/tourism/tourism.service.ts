@@ -174,14 +174,14 @@ export class TourismService {
             .andWhere("r.status = 'published'")
             .groupBy('b.experienceId'),
         'ratings',
-        'ratings."experienceId" = e.id',
+        `ratings.${manager.connection.driver.escape('experienceId')} = e.id`,
       )
       .select('e')
       .addSelect('f.name', 'farmName')
       .addSelect('f.slug', 'farmSlug')
       .addSelect('f.address', 'farmAddress')
       .addSelect('ratings.rating', 'rating')
-      .addSelect('ratings."reviewCount"', 'reviewCount')
+      .addSelect(`ratings.${manager.connection.driver.escape('reviewCount')}`, 'reviewCount')
       .addSelect(
         (sub) =>
           sub
@@ -199,7 +199,9 @@ export class TourismService {
       .setParameter('today', today);
     if (query.artisan) qb.andWhere('f.slug = :artisan', { artisan: query.artisan });
     if (query.type) qb.andWhere('e.type = :type', { type: query.type });
-    qb.orderBy('"upcomingSlots"', 'DESC').addOrderBy('e.createdAt', 'DESC').addOrderBy('e.id');
+    qb.orderBy(manager.connection.driver.escape('upcomingSlots'), 'DESC')
+      .addOrderBy('e.createdAt', 'DESC')
+      .addOrderBy('e.id');
     const rows = (await withExtras(qb, 'e')).map(({ entity, raw }) => ({
       ...entity,
       farmName: raw.farmName as string,

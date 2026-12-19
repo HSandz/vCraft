@@ -85,7 +85,12 @@ interface OrderItem {
 }
 
 /** Giữ nguyên `updatedAt` khi cập nhật bằng TypeORM (câu lệnh SQL cũ không chạm cột này). */
-const keepUpdatedAt = () => '"updatedAt"';
+const keepUpdatedAt = (manager: EntityManager) => () =>
+  manager.connection.driver.escape('updatedAt');
+
+/** Biểu thức `cột + :tham_số` với tên cột được thoát theo từng hệ quản trị (PostgreSQL `"x"`, MySQL `` `x` ``). */
+const plus = (manager: EntityManager, column: string, parameter: string) => () =>
+  `${manager.connection.driver.escape(column)} + :${parameter}`;
 
 /** Ngày lịch từ cột `date` đọc thô: driver `pg` trả `Date` theo múi giờ máy, nên lấy lại bằng getter cục bộ. */
 function dateOnly(value: Date | string | null): string | null {
@@ -257,28 +262,24 @@ export class RetailService {
         .identifiers[0] as { id: string };
       const orders: RetailOrderRow[] = [];
       for (const group of groups) {
-        const inserted = await manager
-          .createQueryBuilder()
-          .insert()
-          .into(RetailOrder)
-          .values({
-            buyerId: user.id,
-            artisanId: group.artisanId,
-            checkoutGroupId: checkout.id,
-            status: cod ? 'confirmed' : 'pending_payment',
-            paymentMethod: dto.paymentMethod,
-            deliveryAddressSnapshot: address,
-            timeSlot: dto.timeSlot,
-            subtotalVnd: group.subtotalVnd,
-            shippingFeeVnd: shippingFeeVnd.toString(),
-            totalVnd: (BigInt(group.subtotalVnd) + shippingFeeVnd).toString(),
-            isSampleOrder: group.items.some((item) => item.isSampleBox),
-            paymentExpiresAt: expiry,
-            createdAt: now,
-          })
-          .returning('*')
-          .execute();
-        const order = (inserted.raw as RetailOrderRow[])[0]!;
+        const inserted = await manager.insert(RetailOrder, {
+          buyerId: user.id,
+          artisanId: group.artisanId,
+          checkoutGroupId: checkout.id,
+          status: cod ? 'confirmed' : 'pending_payment',
+          paymentMethod: dto.paymentMethod,
+          deliveryAddressSnapshot: address,
+          timeSlot: dto.timeSlot,
+          subtotalVnd: group.subtotalVnd,
+          shippingFeeVnd: shippingFeeVnd.toString(),
+          totalVnd: (BigInt(group.subtotalVnd) + shippingFeeVnd).toString(),
+          isSampleOrder: group.items.some((item) => item.isSampleBox),
+          paymentExpiresAt: expiry,
+          createdAt: now,
+        });
+        const order = await manager.findOneByOrFail(RetailOrder, {
+          id: inserted.identifiers[0]!.id as string,
+        });
         orders.push(order);
         await this.history.record(manager, {
           entityType: 'retail_order',
@@ -325,32 +326,21 @@ export class RetailService {
           expiry!,
           ip,
         );
-        const inserted = await manager
-          .createQueryBuilder()
-          .insert()
-          .into(PaymentTransaction)
-          .values({
-            retailCheckoutGroupId: checkout.id,
-            provider: dto.paymentMethod,
-            type: 'full',
-            status: 'initiated',
-            amountVnd: total.toString(),
-            paymentRef: reference,
-            expiresAt: expiry,
-            actorId: user.id,
-            checkoutJson: (redirect.pendingRemoteCheckout ? null : redirect) as object,
-          })
-          .returning(['id', 'provider', 'amountVnd', 'paymentRef', 'expiresAt'])
-          .execute();
-        const intent = (
-          inserted.raw as {
-            id: string;
-            provider: string;
-            amountVnd: string;
-            paymentRef: string;
-            expiresAt: Date;
-          }[]
-        )[0]!;
+        const inserted = await manager.insert(PaymentTransaction, {
+          retailCheckoutGroupId: checkout.id,
+          provider: dto.paymentMethod,
+          type: 'full',
+          status: 'initiated',
+          amountVnd: total.toString(),
+          paymentRef: reference,
+          expiresAt: expiry,
+          actorId: user.id,
+          checkoutJson: (redirect.pendingRemoteCheckout ? null : redirect) as object,
+        });
+        const intent = await manager.findOneOrFail(PaymentTransaction, {
+          select: { id: true, provider: true, amountVnd: true, paymentRef: true, expiresAt: true },
+          where: { id: inserted.identifiers[0]!.id as string },
+        });
         if (redirect.pendingRemoteCheckout) {
           remoteMeta = {
             checkoutGroupId: checkout.id,
@@ -450,7 +440,7 @@ export class RetailService {
     await manager
       .createQueryBuilder()
       .update(ProductVariant)
-      .set({ stockQty: () => '"stockQty" + :delta', updatedAt: keepUpdatedAt })
+      .set({ stockQty: plus(manager, 'stockQty', 'delta'), updatedAt: keepUpdatedAt(manager) })
       .where({ id: variantId })
       .setParameter('delta', delta)
       .execute();
@@ -461,7 +451,10 @@ export class RetailService {
     await manager
       .createQueryBuilder()
       .update(Batch)
-      .set({ reservedQty: () => '"reservedQty" + :delta', updatedAt: keepUpdatedAt })
+      .set({
+        reservedQty: plus(manager, 'reservedQty', 'delta'),
+        updatedAt: keepUpdatedAt(manager),
+      })
       .where({ id: batchId })
       .setParameter('delta', delta)
       .execute();
@@ -760,7 +753,10 @@ export class RetailService {
         await manager
           .createQueryBuilder()
           .update(Batch)
-          .set({ deliveredQty: () => '"deliveredQty" + :delta', updatedAt: keepUpdatedAt })
+          .set({
+            deliveredQty: plus(manager, 'deliveredQty', 'delta'),
+            updatedAt: keepUpdatedAt(manager),
+          })
           .where({ id: batch })
           .setParameter(
             'delta',
@@ -799,7 +795,7 @@ export class RetailService {
       await manager
         .createQueryBuilder()
         .update(Product)
-        .set({ totalSold: () => '"totalSold" + :sold', updatedAt: keepUpdatedAt })
+        .set({ totalSold: plus(manager, 'totalSold', 'sold'), updatedAt: keepUpdatedAt(manager) })
         .where({ id: productId })
         .setParameter(
           'sold',
@@ -897,9 +893,10 @@ export class RetailService {
    * TypeORM có thể đổi thứ tự cột select, nên mỗi vế được bọc để chọn lại cột theo đúng thứ tự `columns`.
    */
   private union(manager: EntityManager, columns: string[], parts: SelectQueryBuilder<object>[]) {
-    const list = columns.map((column) => `"${column}"`).join(', ');
+    const quote = (name: string) => manager.connection.driver.escape(name);
+    const list = columns.map(quote).join(', ');
     const sql = parts
-      .map((part) => `SELECT ${list} FROM (${part.getQuery()}) "p"`)
+      .map((part) => `SELECT ${list} FROM (${part.getQuery()}) ${quote('p')}`)
       .join(' UNION ALL ');
     return manager
       .createQueryBuilder()
@@ -1084,7 +1081,7 @@ export class RetailService {
           ],
         )
           .select('u.*')
-          .orderBy('u."createdAt"', 'DESC')
+          .orderBy(`u.${manager.connection.driver.escape('createdAt')}`, 'DESC')
           .addOrderBy('u.id')
           .limit(6)
           .getRawMany(),
@@ -1115,7 +1112,7 @@ export class RetailService {
         )
           .select('COALESCE(SUM(u.amount), 0)', 'amount')
           .addSelect(
-            'COALESCE(SUM(CASE WHEN u."paidAt" >= :monthStart THEN u.amount ELSE 0 END), 0)',
+            `COALESCE(SUM(CASE WHEN u.${manager.connection.driver.escape('paidAt')} >= :monthStart THEN u.amount ELSE 0 END), 0)`,
             'month',
           )
           .setParameter('monthStart', monthStart)
@@ -1182,7 +1179,7 @@ export class RetailService {
       await manager.update(
         ArtisanProfile,
         { id: profile.id },
-        { codEnabled: enabled, updatedAt: keepUpdatedAt },
+        { codEnabled: enabled, updatedAt: keepUpdatedAt(manager) },
       );
     return manager.findOneOrFail(ArtisanProfile, {
       select: { codEnabled: true },

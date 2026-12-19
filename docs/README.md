@@ -2,6 +2,8 @@
 
 Repo có SRS 1.1, stack và khung môi trường chạy được; backend và giao diện công khai, khách mua, nhà vườn, BQL đã triển khai theo [vòng 6](frontend-workspaces.md); [vòng 9](frontend-workspaces.md#11-vòng-9-sửa-còn-sót-và-các-mục-còn-lại-của-srs) làm nốt phản ánh, gia hạn nhận chào giá, điểm chung của làng, điều phối lại và quên mật khẩu qua email. Mức đáp ứng và phần còn mở được ghi tại [coverage](coverage.md). Đọc theo nhu cầu thay vì đọc toàn bộ trong mỗi tác vụ.
 
+Cập nhật 19/12/2026 (vòng cải thiện theo tiêu chí chấm): [an ninh](features/auth.md#giới-hạn-đăng-nhập-sai-qt-tk-06-rà-soát-bảo-mật-19122026) (G07), [thanh toán chuyển khoản SePay](features/payments.md#thanh-toán-qua-sepay), tách lớp dữ liệu frontend và lỗi theo trường (G05/G06), và độc lập CSDL (G09): mọi bảng có entity, service dùng repository/QueryBuilder, SQL thô chỉ ở migration/seed/lớp cách ly và có kiểm thử chặn tái phát; xem [kiến trúc mục 8](architecture.md#doi-he-quan-tri-csdl). Chưa chạy thử trên hệ quản trị thứ hai.
+
 ## Tìm đúng tài liệu
 
 | Bạn cần biết | Đọc |
