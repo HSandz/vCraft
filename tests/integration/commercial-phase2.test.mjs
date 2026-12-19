@@ -256,6 +256,32 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
         .subarray(0, 4)
         .toString(),
     ).toBe('%PDF');
+    // Chứng từ GTGT: cần hồ sơ doanh nghiệp, tổng tiền bằng hoa hồng + tiền chuyển cho nhà vườn, xuất được JSON.
+    const noBusiness = await write(buyer.client, `/api/orders/${sale.id}/invoices/vat-request`);
+    expect(noBusiness.status).toBe(409);
+    await buyer.client.put('/api/auth/business-profile', {
+      companyName: 'Hoa Tây Tựu',
+      taxCode: '0123456789012',
+      billingAddress: '12 đường Tây Tựu',
+      invoiceEmail: 'hoadon@test.example',
+    });
+    expect((await write(buyer.client, `/api/orders/${sale.id}/invoices/vat-request`)).body).toEqual(
+      { requested: true },
+    );
+    const vat = (await buyer.client.get(`/api/orders/${sale.id}/payments`)).body.documents.find(
+      (item) => item.type === 'vat_request',
+    );
+    expect(vat.amountVnd).toBe('10000000');
+    const vatJson = await (
+      await fetch(`${ctx.url}/api/invoices/${vat.id}?format=json`, {
+        headers: { Cookie: buyer.client.cookie },
+      })
+    ).json();
+    expect(vatJson.snapshot).toMatchObject({
+      business: { taxCode: '0123456789012' },
+      lines: expect.arrayContaining([expect.objectContaining({ quantity: expect.any(Number) })]),
+    });
+    expect(vatJson.snapshot.lines.length).toBeGreaterThan(0);
     const payout = await write(farm.client, '/api/my/wallet/payouts', { amountVnd: '500000' });
     expect(payout.status).toBe(201);
     const path = `/api/admin/payouts/${payout.body.id}/transition`;

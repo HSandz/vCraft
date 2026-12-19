@@ -10,13 +10,14 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
 import {
   ledgerEntries,
+  requestPayout,
   payoutStates,
   payoutTone,
   type MoneySource,
   type Payout,
   type WalletData,
 } from './api';
-import { post, vnd } from './commercial';
+import { vnd } from './commercial';
 import { ChrysanthemumMark } from '../../components/ornament';
 import styles from './wallet.module.css';
 
@@ -184,7 +185,7 @@ function Wallet() {
 
 function Withdrawal({ data }: { data: WalletData }) {
   const factor = useFactorStatus();
-  const create = useWrite((amountVnd: string) => post('/api/my/wallet/payouts', { amountVnd }));
+  const create = useWrite((amountVnd: string) => requestPayout(amountVnd));
   // Số dư là chuỗi số nguyên; chỉ đổi sang number để giới hạn ô nhập, backend vẫn kiểm tra bằng BigInt.
   const available = Number(data.wallet.availableBalanceVnd);
   const blocked = !data.bank

@@ -202,3 +202,7 @@ export const createTourExperience = (body: Record<string, unknown>) =>
 /** Thêm khung giờ đón khách cho một trải nghiệm. */
 export const addTourSlot = (experienceId: string, body: Record<string, unknown>) =>
   apiFetch(`/api/my/tour-experiences/${experienceId}/slots`, json('POST', body));
+
+/** Đặt chỗ một khung giờ; thanh toán qua `paymentMethod`. Trả mã vé để mở trang vé. */
+export const bookTourSlot = (slotId: string, body: { guests: number; paymentMethod: string }) =>
+  apiFetch<{ booking: { code: string } }>(`/api/tour-slots/${slotId}/bookings`, json('POST', body));

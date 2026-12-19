@@ -1,3 +1,4 @@
+import { apiFetch, json } from '../../lib/api';
 import type { Media } from '../../lib/types';
 
 export const providers = {
@@ -127,3 +128,27 @@ export interface FinanceData {
   payouts: (Payout & { farmName: string })[];
   invoices: Invoice[];
 }
+
+/** Phương thức trực tuyến đang bật (`GET /api/payments/methods`). */
+export const fetchPaymentMethods = (signal?: AbortSignal) =>
+  apiFetch<PaymentMethods>('/api/payments/methods', { signal });
+
+/** Trạng thái một yêu cầu thanh toán để hỏi lại định kỳ (`GET /api/payments/:id/status`, không đổi dữ liệu). */
+export const fetchPaymentStatus = (paymentId: string, signal?: AbortSignal) =>
+  apiFetch<PaymentStatus>(`/api/payments/${paymentId}/status`, { signal });
+
+/** Tạo yêu cầu thanh toán cho một mốc của đơn sỉ; kiểu kết quả do trang gọi khai báo (mã QR, liên kết cổng...). */
+export const createOrderPayment = <T>(orderId: string, provider: string) =>
+  apiFetch<T>(`/api/orders/${orderId}/payments`, json('POST', { provider }));
+
+/** Mô phỏng tiền về cho một yêu cầu thanh toán (chỉ chạy khi máy chủ bật chế độ thử nghiệm). */
+export const simulatePayment = (paymentId: string) =>
+  apiFetch<unknown>(`/api/payments/${paymentId}/simulate`, json('POST'));
+
+/** Khách yêu cầu bản xuất hóa đơn GTGT sau khi đơn hoàn tất. */
+export const requestVatInvoice = (orderId: string) =>
+  apiFetch<unknown>(`/api/orders/${orderId}/invoices/vat-request`, json('POST'));
+
+/** Nhà vườn tạo yêu cầu rút tiền từ số dư khả dụng. */
+export const requestPayout = (amountVnd: string) =>
+  apiFetch<unknown>('/api/my/wallet/payouts', json('POST', { amountVnd }));

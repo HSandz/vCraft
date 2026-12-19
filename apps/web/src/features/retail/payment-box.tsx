@@ -1,6 +1,7 @@
 import { Button } from '../../components/ui';
 import { dateTime } from '../../lib/format';
-import { post, vnd } from '../payments/commercial';
+import { simulatePayment } from '../payments/api';
+import { vnd } from '../payments/commercial';
 import { SepayTransferPanel } from '../payments/sepay-transfer';
 import { Feedback, useWrite } from '../workspace/forms';
 import { paymentMethods, type RetailPayment } from './api';
@@ -8,7 +9,7 @@ import styles from './retail.module.css';
 
 /** Hướng dẫn thanh toán của một lần đặt mua: số tiền, hạn, mã đối chiếu và mã QR hoặc cổng. */
 export function PaymentBox({ payment }: { payment: RetailPayment }) {
-  const simulate = useWrite(() => post('/api/payments/' + payment.id + '/simulate'));
+  const simulate = useWrite(() => simulatePayment(payment.id));
   return (
     <section className={styles.payment}>
       <p>

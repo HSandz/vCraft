@@ -18,8 +18,11 @@ import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { registerAfterCommit, writeManager } from '../operations/idempotency.js';
+import { MediaFile } from '../media/media.entity.js';
 import { Allocation, Order } from '../orders/order.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { RetailCheckoutGroup } from '../retail/retail.entities.js';
+import { TourBooking } from '../tourism/tourism.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { EscrowService } from './escrow.service.js';
 import {
@@ -34,7 +37,14 @@ import {
   type GatewayProvider,
   type PaymentProvider,
 } from './gateways.js';
+import { insertIfAbsent } from './insert-if-absent.js';
 import { InvoicesService } from './invoices.service.js';
+import {
+  EscrowLedgerEntry,
+  Invoice,
+  PaymentCheckoutSession,
+  PaymentTransaction,
+} from './payments.entities.js';
 import {
   extractSepayCode,
   generateSepayCode,
@@ -57,21 +67,7 @@ export const ACTIVE_ALLOCATIONS = [
   'disputed',
 ] as const;
 
-interface Transaction {
-  id: string;
-  orderId: string;
-  intentId: string | null;
-  retailCheckoutGroupId: string | null;
-  tourBookingId: string | null;
-  provider: PaymentProvider;
-  type: Milestone | 'refund';
-  status: 'initiated' | 'settled' | 'refund_pending';
-  amountVnd: string;
-  paymentRef: string;
-  externalEventId: string | null;
-  expiresAt: Date | null;
-  createdAt: Date;
-}
+type Transaction = PaymentTransaction;
 
 @Injectable()
 export class PaymentsService {
@@ -148,7 +144,7 @@ export class PaymentsService {
     const proof = await this.transaction(manager, id);
     if (proof.provider !== 'manual_bank' || proof.status !== 'initiated')
       throw notFound('Không tìm thấy yêu cầu chuyển khoản.');
-    const order = await manager.findOneByOrFail(Order, { id: proof.orderId });
+    const order = await manager.findOneByOrFail(Order, { id: proof.orderId! });
     const request = await manager.findOneOrFail(QuotationRequest, {
       where: { id: order.requestId },
       ...(lock ? { lock: { mode: 'pessimistic_write' } } : {}),
@@ -185,10 +181,11 @@ export class PaymentsService {
         type: order.depositBps === 10000 ? 'full' : 'deposit',
       };
     }
-    const [paidBalance] = await manager.query(
-      `SELECT id FROM payment_transactions WHERE "orderId" = $1 AND status = 'settled' AND type IN ('balance','full') LIMIT 1`,
-      [order.id],
-    );
+    const paidBalance = await manager.existsBy(PaymentTransaction, {
+      orderId: order.id,
+      status: 'settled',
+      type: In(['balance', 'full']),
+    });
     return {
       amount: await this.outstanding(manager, order),
       type: paidBalance ? 'top_up' : 'balance',
@@ -205,17 +202,28 @@ export class PaymentsService {
     const due = ['awaiting_deposit', 'in_production', 'disputed'].includes(order.status)
       ? await this.due(manager, order)
       : null;
-    const history = await manager.query<Transaction[]>(
-      `SELECT pt.*, COALESCE(pcs."checkoutJson", pt."checkoutJson") AS "checkoutJson"
-       FROM payment_transactions pt
-       LEFT JOIN payment_checkout_sessions pcs ON pcs."paymentTransactionId" = pt.id
-       WHERE pt."orderId" = $1 ORDER BY pt."createdAt" DESC, pt.id`,
-      [order.id],
+    const transactions = await manager.find(PaymentTransaction, {
+      where: { orderId: order.id },
+      order: { createdAt: 'DESC', id: 'ASC' },
+    });
+    // Phiên thanh toán gọi cổng ngoài (nếu có) ưu tiên hơn bản lưu sẵn trên giao dịch.
+    const sessions = transactions.length
+      ? await manager.findBy(PaymentCheckoutSession, {
+          paymentTransactionId: In(transactions.map((item) => item.id)),
+        })
+      : [];
+    const sessionJson = new Map(
+      sessions.map((item) => [item.paymentTransactionId, item.checkoutJson]),
     );
-    const documents = await manager.query(
-      'SELECT id,type,"invoiceNumber","amountVnd" FROM invoices WHERE "orderId" = $1 ORDER BY "invoiceNumber"',
-      [order.id],
-    );
+    const history = transactions.map((item) => ({
+      ...item,
+      checkoutJson: sessionJson.get(item.id) ?? item.checkoutJson,
+    }));
+    const documents = await manager.find(Invoice, {
+      select: { id: true, type: true, invoiceNumber: true, amountVnd: true },
+      where: { orderId: order.id },
+      order: { invoiceNumber: 'ASC' },
+    });
     const { deposit, balance } = wholesaleMilestones(BigInt(order.totalValue), order.depositBps);
     return {
       status: order.status,
@@ -280,28 +288,31 @@ export class PaymentsService {
         expiry,
         ip,
       );
-      const [intent] = await manager.query<Transaction[]>(
-        `INSERT INTO payment_transactions ("orderId",provider,type,status,"amountVnd","paymentRef","expiresAt","actorId","checkoutJson")
-        VALUES ($1,$2,$3,'initiated',$4,$5,$6,$7,$8) RETURNING *`,
-        [
-          order.id,
+      const intent = await manager.save(
+        manager.create(PaymentTransaction, {
+          orderId: order.id,
+          intentId: null,
           provider,
           type,
-          amount.toString(),
-          reference,
-          expiry,
-          user.id,
-          checkout.pendingRemoteCheckout ? null : checkout,
-        ],
+          status: 'initiated',
+          amountVnd: amount.toString(),
+          paymentRef: reference,
+          externalEventId: null,
+          expiresAt: expiry,
+          actorId: user.id,
+          retailCheckoutGroupId: null,
+          checkoutJson: checkout.pendingRemoteCheckout ? null : checkout,
+          tourBookingId: null,
+        }),
       );
       if (checkout.pendingRemoteCheckout) {
         remoteMeta = {
-          paymentTransactionId: intent!.id,
+          paymentTransactionId: intent.id,
           reference,
           amount: amount.toString(),
         };
       }
-      return { ...intent!, ...checkout };
+      return { ...intent, ...checkout };
     });
     if (remoteMeta) {
       const meta = remoteMeta as {
@@ -438,19 +449,26 @@ export class PaymentsService {
         returnUrl,
         ipnUrl: `${this.config.publicBaseUrl}/api/payments/ipn/momo`,
       });
-      await this.database.query(
-        `INSERT INTO payment_checkout_sessions ("paymentTransactionId", status, "checkoutJson")
-         VALUES ($1, 'ready', $2) ON CONFLICT DO NOTHING`,
-        [paymentTransactionId, { sandbox: false, checkoutUrl }],
-      );
+      await this.database
+        .createQueryBuilder()
+        .insert()
+        .into(PaymentCheckoutSession)
+        .values({
+          paymentTransactionId,
+          status: 'ready',
+          checkoutJson: { sandbox: false, checkoutUrl },
+        })
+        .orIgnore()
+        .execute();
       return { sandbox: false, checkoutUrl };
     } catch {
       await this.database
-        .query(
-          `INSERT INTO payment_checkout_sessions ("paymentTransactionId", status, "errorCode")
-           VALUES ($1, 'failed', 'GATEWAY_UNAVAILABLE') ON CONFLICT DO NOTHING`,
-          [paymentTransactionId],
-        )
+        .createQueryBuilder()
+        .insert()
+        .into(PaymentCheckoutSession)
+        .values({ paymentTransactionId, status: 'failed', errorCode: 'GATEWAY_UNAVAILABLE' })
+        .orIgnore()
+        .execute()
         .catch(() => undefined);
       throw this.unavailable();
     }
@@ -491,20 +509,13 @@ export class PaymentsService {
   }
 
   private async transaction(manager: EntityManager, id: string) {
-    const [payment] = await manager.query<Transaction[]>(
-      'SELECT * FROM payment_transactions WHERE id = $1',
-      [id],
-    );
+    const payment = await manager.findOneBy(PaymentTransaction, { id });
     if (!payment) throw notFound('Không tìm thấy giao dịch.');
     return payment;
   }
 
   private async settledIntent(manager: EntityManager, id: string) {
-    const [row] = await manager.query<Transaction[]>(
-      'SELECT * FROM payment_transactions WHERE "intentId" = $1',
-      [id],
-    );
-    return row;
+    return manager.findOneBy(PaymentTransaction, { intentId: id });
   }
 
   private async recordReconciliation(
@@ -513,15 +524,19 @@ export class PaymentsService {
     event: GatewayEvent,
     reason: string,
   ) {
-    const [row] = await manager.query<{ id: string }[]>(
-      `INSERT INTO payment_transactions ("orderId",provider,type,status,"amountVnd","paymentRef","externalEventId")
-       VALUES ($1,$2,'refund','refund_pending',$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
-      [intent.orderId, intent.provider, event.amountVnd, intent.paymentRef, event.externalEventId],
-    );
-    if (!row) throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
+    const rowId = await insertIfAbsent(manager, PaymentTransaction, {
+      orderId: intent.orderId,
+      provider: intent.provider,
+      type: 'refund',
+      status: 'refund_pending',
+      amountVnd: event.amountVnd,
+      paymentRef: intent.paymentRef,
+      externalEventId: event.externalEventId,
+    });
+    if (!rowId) throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
     await this.history.record(manager, {
       entityType: 'payment',
-      entityId: row.id,
+      entityId: rowId,
       from: 'initiated',
       to: 'refund_pending',
       metadata: { intentId: intent.id },
@@ -537,7 +552,7 @@ export class PaymentsService {
       },
       FINANCE_ROLES,
     );
-    return { id: row.id, duplicate: false, refundPending: true };
+    return { id: rowId, duplicate: false, refundPending: true };
   }
 
   private async settle(
@@ -550,10 +565,10 @@ export class PaymentsService {
     bankEvent?: GatewayEvent,
   ) {
     if (eventId) {
-      const [past] = await manager.query<Transaction[]>(
-        'SELECT * FROM payment_transactions WHERE provider = $1 AND "externalEventId" = $2',
-        [intent.provider, eventId],
-      );
+      const past = await manager.findOneBy(PaymentTransaction, {
+        provider: intent.provider,
+        externalEventId: eventId,
+      });
       if (past) {
         if (
           past.paymentRef !== intent.paymentRef ||
@@ -603,31 +618,28 @@ export class PaymentsService {
         );
       throw conflict('Số tiền đã thay đổi. Hãy tạo giao dịch mới.', 'PAYMENT_AMOUNT_CHANGED');
     }
-    const [row] = await manager.query<{ id: string }[]>(
-      `INSERT INTO payment_transactions ("orderId","intentId",provider,type,status,"amountVnd","paymentRef","externalEventId","actorId")
-       VALUES ($1,$2,$3,$4,'settled',$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING id`,
-      [
-        order.id,
-        intent.id,
-        intent.provider,
-        intent.type,
-        intent.amountVnd,
-        intent.paymentRef,
-        eventId,
-        actorId,
-      ],
-    );
-    if (!row) throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
+    const rowId = await insertIfAbsent(manager, PaymentTransaction, {
+      orderId: order.id,
+      intentId: intent.id,
+      provider: intent.provider,
+      type: intent.type,
+      status: 'settled',
+      amountVnd: intent.amountVnd,
+      paymentRef: intent.paymentRef,
+      externalEventId: eventId,
+      actorId,
+    });
+    if (!rowId) throw conflict('Mã sự kiện đã gắn với giao dịch khác.', 'PAYMENT_EVENT_MISMATCH');
     await this.escrow.capture(
       manager,
       (await this.activeAllocations(manager, order.id)).filter((a) => a.status !== 'confirmed'),
       due.amount,
-      row.id,
+      rowId,
       actorId,
     );
     await this.history.record(manager, {
       entityType: 'payment',
-      entityId: row.id,
+      entityId: rowId,
       from: 'initiated',
       to: 'settled',
       actorId,
@@ -635,7 +647,7 @@ export class PaymentsService {
     });
     if (order.status === 'awaiting_deposit')
       await this.orderStatus(manager, order, 'in_production', actorId);
-    await this.invoices.issue(manager, order, request, 'payment_receipt', due.amount, row.id);
+    await this.invoices.issue(manager, order, request, 'payment_receipt', due.amount, rowId);
     await this.notifications.notify(
       manager,
       [
@@ -651,19 +663,20 @@ export class PaymentsService {
         link: `/don-hang/${order.id}`,
       },
     );
-    return { id: row.id, duplicate: false };
+    return { id: rowId, duplicate: false };
   }
 
   async verifyManual(user: AuthUser, id: string) {
     const intent = await this.transaction(writeManager() ?? this.database.manager, id);
     if (intent.provider !== 'manual_bank') throw forbidden();
-    return this.withOrder(intent.orderId, async (manager, order, request) => {
+    return this.withOrder(intent.orderId!, async (manager, order, request) => {
       await this.factor.requireStepUp(user, manager, true);
-      const proofs = await manager.query<{ count: string }[]>(
-        `SELECT count(*) FROM media_files WHERE "ownerType" = $1 AND "ownerId" = $2 AND visibility = 'private'`,
-        [BANK_PROOF, id],
-      );
-      if (Number(proofs[0]?.count) !== 1)
+      const proofs = await manager.countBy(MediaFile, {
+        ownerType: BANK_PROOF,
+        ownerId: id,
+        visibility: 'private',
+      });
+      if (proofs !== 1)
         throw unprocessable('Cần ảnh biên lai chuyển khoản.', 'BANK_PROOF_REQUIRED');
       return this.settle(manager, order, request, intent, null, user.id);
     });
@@ -677,10 +690,11 @@ export class PaymentsService {
   }
 
   private async receive(provider: GatewayProvider, event: GatewayEvent, sandbox = false) {
-    const [intent] = await this.database.query<Transaction[]>(
-      `SELECT * FROM payment_transactions WHERE "paymentRef" = $1 AND provider = $2 AND status = 'initiated'`,
-      [event.paymentRef, provider],
-    );
+    const intent = await this.database.manager.findOneBy(PaymentTransaction, {
+      paymentRef: event.paymentRef,
+      provider,
+      status: 'initiated',
+    });
     if (!intent) throw notFound('Không tìm thấy mã thanh toán.');
     if (!/^[1-9][0-9]{0,17}$/.test(event.amountVnd) || event.externalEventId.length > 120) {
       throw unprocessable('Số tiền hoặc mã sự kiện không hợp lệ.', 'INVALID_PAYMENT_EVENT');
@@ -703,7 +717,7 @@ export class PaymentsService {
         expiresAt: intent.expiresAt!,
         tourBookingId: intent.tourBookingId,
       });
-    return this.withOrder(intent.orderId, (manager, order, request) =>
+    return this.withOrder(intent.orderId!, (manager, order, request) =>
       this.settle(
         manager,
         order,
@@ -720,19 +734,19 @@ export class PaymentsService {
   private async assertIntentBuyer(user: AuthUser, intent: Transaction) {
     let buyerId: string | undefined;
     if (intent.retailCheckoutGroupId) {
-      const [group] = await this.database.query<{ buyerId: string }[]>(
-        'SELECT "buyerId" FROM retail_checkout_groups WHERE id = $1',
-        [intent.retailCheckoutGroupId],
-      );
+      const group = await this.database.manager.findOne(RetailCheckoutGroup, {
+        select: { buyerId: true },
+        where: { id: intent.retailCheckoutGroupId },
+      });
       buyerId = group?.buyerId;
     } else if (intent.tourBookingId) {
-      const [booking] = await this.database.query<{ buyerId: string }[]>(
-        'SELECT "buyerId" FROM tour_bookings WHERE id = $1',
-        [intent.tourBookingId],
-      );
+      const booking = await this.database.manager.findOne(TourBooking, {
+        select: { buyerId: true },
+        where: { id: intent.tourBookingId },
+      });
       buyerId = booking?.buyerId;
     } else {
-      const order = await this.database.manager.findOneByOrFail(Order, { id: intent.orderId });
+      const order = await this.database.manager.findOneByOrFail(Order, { id: intent.orderId! });
       const request = await this.database.manager.findOneByOrFail(QuotationRequest, {
         id: order.requestId,
       });
@@ -746,15 +760,15 @@ export class PaymentsService {
     const intent = await this.transaction(this.database.manager, id);
     await this.assertIntentBuyer(user, intent);
     const settled = await this.settledIntent(this.database.manager, id);
-    const [review] = await this.database.query<{ id: string }[]>(
-      `SELECT id FROM payment_transactions WHERE "paymentRef" = $1 AND status = 'refund_pending' LIMIT 1`,
-      [intent.paymentRef],
-    );
+    const review = await this.database.manager.existsBy(PaymentTransaction, {
+      paymentRef: intent.paymentRef,
+      status: 'refund_pending',
+    });
     const expired = !intent.expiresAt || new Date(intent.expiresAt) <= this.clock.now();
     return {
       id,
       status: settled ? 'paid' : expired ? 'expired' : 'pending',
-      reviewPending: Boolean(review) && !settled,
+      reviewPending: review && !settled,
       expiresAt: intent.expiresAt,
     };
   }
@@ -828,11 +842,14 @@ export class PaymentsService {
       if (request.buyerId !== user.id) throw forbidden();
       if (order.status !== 'completed')
         throw conflict('Chỉ yêu cầu hóa đơn GTGT sau khi đơn hoàn tất.');
-      const [summary] = await manager.query<{ total: string }[]>(
-        `SELECT COALESCE(SUM(CASE WHEN "entryType" IN ('release_farm','commission') THEN "amountVnd" ELSE 0 END), 0)::text AS total
-        FROM escrow_ledger WHERE "orderId" = $1`,
-        [order.id],
-      );
+      const summary = await manager
+        .createQueryBuilder(EscrowLedgerEntry, 'l')
+        .select(
+          "COALESCE(SUM(CASE WHEN l.entryType IN ('release_farm','commission') THEN l.amountVnd ELSE 0 END), 0)",
+          'total',
+        )
+        .where('l.orderId = :orderId', { orderId: order.id })
+        .getRawOne<{ total: string }>();
       await this.invoices.issue(manager, order, request, 'vat_request', BigInt(summary!.total));
       return { requested: true };
     });

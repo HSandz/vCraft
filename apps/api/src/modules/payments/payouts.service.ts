@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource, EntityManager } from 'typeorm';
+import type { DataSource, EntityManager, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
-import { HistoryService } from '../../common/history.js';
+import { HistoryService, StatusHistory } from '../../common/history.js';
 import { conflict, forbidden, notFound } from '../../common/http.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { resolveFarmProfile } from '../artisans/farm-access.js';
@@ -11,11 +11,24 @@ import { TwoFactorService } from '../auth/two-factor.service.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { writeManager } from '../operations/idempotency.js';
+import { Allocation, Order } from '../orders/order.entities.js';
+import { QuotationRequest } from '../quotations/quotation.entities.js';
+import { RetailOrder } from '../retail/retail.entities.js';
+import { TourBooking } from '../tourism/tourism.entities.js';
 import { EscrowService } from './escrow.service.js';
+import { insertIfAbsent } from './insert-if-absent.js';
+import {
+  EscrowLedgerEntry,
+  FarmWallet,
+  Invoice,
+  PaymentTransaction,
+  Payout,
+  PayoutEvent,
+} from './payments.entities.js';
 import { BANK_PROOF } from './payments.service.js';
 
 type PayoutStatus = 'requested' | 'approved' | 'paid' | 'rejected';
-interface Payout {
+interface PayoutRow {
   id: string;
   artisanId: string;
   amountVnd: string;
@@ -24,10 +37,53 @@ interface Payout {
   bankRefCode: string | null;
 }
 
-const payoutView = `SELECT p.*, e.status, e."approvedById", e."bankRefCode", e."paidAt",
- (SELECT h.reason FROM status_history h WHERE h."entityType" = 'payout' AND h."entityId" = p.id
-   AND h."toStatus" = 'rejected' LIMIT 1) AS "rejectReason" FROM payouts p
- JOIN LATERAL (SELECT * FROM payout_events WHERE "payoutId" = p.id ORDER BY id DESC LIMIT 1) e ON true`;
+/**
+ * Yêu cầu rút kèm sự kiện mới nhất của nó (trạng thái hiện tại) và lý do từ chối. Sự kiện mới nhất là sự kiện
+ * có `id` (định danh tăng dần) lớn nhất của yêu cầu đó.
+ */
+function payoutView(manager: EntityManager): SelectQueryBuilder<Payout> {
+  const query = manager.createQueryBuilder(Payout, 'p');
+  const latest = query
+    .subQuery()
+    .select('MAX(e2.id)')
+    .from(PayoutEvent, 'e2')
+    .where('e2.payoutId = p.id')
+    .getQuery();
+  const rejectReason = query
+    .subQuery()
+    .select('h.reason')
+    .from(StatusHistory, 'h')
+    .where("h.entityType = 'payout'")
+    .andWhere('h.entityId = p.id')
+    .andWhere("h.toStatus = 'rejected'")
+    .limit(1)
+    .getQuery();
+  return query
+    .innerJoin(PayoutEvent, 'e', `e.id = ${latest}`)
+    .select('p.id', 'id')
+    .addSelect('p.artisanId', 'artisanId')
+    .addSelect('p.requestedById', 'requestedById')
+    .addSelect('p.amountVnd', 'amountVnd')
+    .addSelect('p.bankSnapshot', 'bankSnapshot')
+    .addSelect('p.createdAt', 'createdAt')
+    .addSelect('e.status', 'status')
+    .addSelect('e.approvedById', 'approvedById')
+    .addSelect('e.bankRefCode', 'bankRefCode')
+    .addSelect('e.paidAt', 'paidAt')
+    .addSelect(rejectReason, 'rejectReason');
+}
+
+interface Movement {
+  id: string;
+  kind: 'release' | 'withdraw' | 'withdraw_rejected';
+  amountVnd: string;
+  createdAt: Date;
+  orderId: string | null;
+  retailOrderId: string | null;
+  tourBookingId: string | null;
+  code: string | null;
+  balanceVnd: string;
+}
 
 @Injectable()
 export class PayoutsService {
@@ -49,63 +105,53 @@ export class PayoutsService {
   async wallet(user: AuthUser) {
     const manager = this.database.manager;
     const { profile } = await resolveFarmProfile(manager, user);
-    const [wallet] = await manager.query(
-      'SELECT "pendingEscrowVnd","availableBalanceVnd","totalWithdrawnVnd",version FROM farm_wallets WHERE "artisanId" = $1',
-      [profile.id],
-    );
-    const payouts = await manager.query(
-      `${payoutView} WHERE p."artisanId" = $1 ORDER BY p."createdAt" DESC LIMIT 100`,
-      [profile.id],
-    );
-    const ledger = await manager.query(
-      `SELECT l.id,l."entryType",l."amountVnd",l."orderId",l."retailOrderId",l."tourBookingId",l."createdAt" FROM escrow_ledger l
-       LEFT JOIN allocations a ON a.id = l."allocationId"
-       LEFT JOIN retail_orders r ON r.id = l."retailOrderId"
-       LEFT JOIN tour_bookings tb ON tb.id = l."tourBookingId"
-       WHERE COALESCE(a."artisanId",r."artisanId",tb."artisanId") = $1 ORDER BY l.sequence DESC LIMIT 100`,
-      [profile.id],
-    );
-    // Số dư khả dụng chỉ đổi khi tiền hàng chuyển vào ví, khi tạo yêu cầu rút và khi yêu cầu bị từ chối.
-    // Số dư sau từng dòng tính trên toàn bộ biến động rồi mới cắt 100 dòng mới nhất.
-    const movements = await manager.query(
-      `WITH moves AS (
-         SELECT l.id::text AS id,'release' AS kind,l."amountVnd" AS delta,l."createdAt" AS at,
-                l.sequence AS tie,l."orderId",l."retailOrderId",l."tourBookingId",
-                COALESCE(r.code,tb.code,q.code) AS code
-         FROM escrow_ledger l
-         LEFT JOIN allocations a ON a.id = l."allocationId"
-         LEFT JOIN retail_orders r ON r.id = l."retailOrderId"
-         LEFT JOIN tour_bookings tb ON tb.id = l."tourBookingId"
-         LEFT JOIN orders o ON o.id = l."orderId"
-         LEFT JOIN quotation_requests q ON q.id = o."requestId"
-         WHERE COALESCE(a."artisanId",r."artisanId",tb."artisanId") = $1
-           AND l."entryType" = 'release_farm' AND l."amountVnd" > 0
-         UNION ALL
-         SELECT 'payout-' || e.id,
-                CASE e.status WHEN 'requested' THEN 'withdraw' ELSE 'withdraw_rejected' END,
-                CASE e.status WHEN 'requested' THEN -p."amountVnd" ELSE p."amountVnd" END,
-                e."createdAt",e.id,NULL,NULL,NULL,NULL
-         FROM payout_events e JOIN payouts p ON p.id = e."payoutId"
-         WHERE p."artisanId" = $1 AND e.status IN ('requested','rejected')
-       )
-       SELECT id,kind,delta::text AS "amountVnd",at AS "createdAt","orderId","retailOrderId","tourBookingId",code,
-              (sum(delta) OVER (ORDER BY at,kind,tie ROWS UNBOUNDED PRECEDING))::text AS "balanceVnd"
-       FROM moves ORDER BY at DESC,kind DESC,tie DESC LIMIT 100`,
-      [profile.id],
-    );
+    const wallet = await manager.findOne(FarmWallet, {
+      select: {
+        pendingEscrowVnd: true,
+        availableBalanceVnd: true,
+        totalWithdrawnVnd: true,
+        version: true,
+      },
+      where: { artisanId: profile.id },
+    });
+    const payouts = await payoutView(manager)
+      .where('p.artisanId = :artisanId', { artisanId: profile.id })
+      .orderBy('p.createdAt', 'DESC')
+      .limit(100)
+      .getRawMany();
+    const ledger = await manager
+      .createQueryBuilder(EscrowLedgerEntry, 'l')
+      .leftJoin(Allocation, 'a', 'a.id = l.allocationId')
+      .leftJoin(RetailOrder, 'r', 'r.id = l.retailOrderId')
+      .leftJoin(TourBooking, 'tb', 'tb.id = l.tourBookingId')
+      .select('l.id', 'id')
+      .addSelect('l.entryType', 'entryType')
+      .addSelect('l.amountVnd', 'amountVnd')
+      .addSelect('l.orderId', 'orderId')
+      .addSelect('l.retailOrderId', 'retailOrderId')
+      .addSelect('l.tourBookingId', 'tourBookingId')
+      .addSelect('l.createdAt', 'createdAt')
+      .where('COALESCE(a.artisanId, r.artisanId, tb.artisanId) = :artisanId', {
+        artisanId: profile.id,
+      })
+      .orderBy('l.sequence', 'DESC')
+      .limit(100)
+      .getRawMany();
+    const movements = await this.movements(manager, profile.id);
     // Chỉ trả 4 số cuối: đủ để nhà vườn nhận ra tài khoản đã được duyệt.
-    const [bank] = await manager.query<
-      { code: string | null; number: string | null; holder: string | null }[]
-    >(
-      `SELECT "bankCode" AS code,"bankAccountNumber" AS number,"bankAccountHolder" AS holder
-       FROM artisan_profiles WHERE id = $1`,
-      [profile.id],
-    );
+    const bank = await manager.findOne(ArtisanProfile, {
+      select: { bankCode: true, bankAccountNumber: true, bankAccountHolder: true },
+      where: { id: profile.id },
+    });
     return {
       movements,
       bank:
-        bank?.code && bank.number && bank.holder
-          ? { code: bank.code, accountLast4: bank.number.slice(-4), holder: bank.holder }
+        bank?.bankCode && bank.bankAccountNumber && bank.bankAccountHolder
+          ? {
+              code: bank.bankCode,
+              accountLast4: bank.bankAccountNumber.slice(-4),
+              holder: bank.bankAccountHolder,
+            }
           : null,
       wallet: wallet ?? {
         pendingEscrowVnd: '0',
@@ -116,6 +162,99 @@ export class PayoutsService {
       payouts,
       ledger,
     };
+  }
+
+  /**
+   * Số dư khả dụng chỉ đổi khi tiền hàng chuyển vào ví, khi tạo yêu cầu rút và khi yêu cầu bị từ chối.
+   * Số dư sau từng dòng tính trên toàn bộ biến động (cộng dồn theo thứ tự thời điểm, loại, định danh) rồi mới
+   * cắt 100 dòng mới nhất. Cộng dồn bằng BigInt ở đây để không phụ thuộc hàm cửa sổ của một hệ quản trị.
+   */
+  private async movements(manager: EntityManager, artisanId: string): Promise<Movement[]> {
+    const releases = await manager
+      .createQueryBuilder(EscrowLedgerEntry, 'l')
+      .leftJoin(Allocation, 'a', 'a.id = l.allocationId')
+      .leftJoin(RetailOrder, 'r', 'r.id = l.retailOrderId')
+      .leftJoin(TourBooking, 'tb', 'tb.id = l.tourBookingId')
+      .leftJoin(Order, 'o', 'o.id = l.orderId')
+      .leftJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+      .select('l.id', 'id')
+      .addSelect('l.amountVnd', 'amountVnd')
+      .addSelect('l.createdAt', 'createdAt')
+      .addSelect('l.sequence', 'tie')
+      .addSelect('l.orderId', 'orderId')
+      .addSelect('l.retailOrderId', 'retailOrderId')
+      .addSelect('l.tourBookingId', 'tourBookingId')
+      .addSelect('COALESCE(r.code, tb.code, q.code)', 'code')
+      .where('COALESCE(a.artisanId, r.artisanId, tb.artisanId) = :artisanId', { artisanId })
+      .andWhere("l.entryType = 'release_farm'")
+      .andWhere('l.amountVnd > 0')
+      .getRawMany<{
+        id: string;
+        amountVnd: string;
+        createdAt: Date;
+        tie: string;
+        orderId: string | null;
+        retailOrderId: string | null;
+        tourBookingId: string | null;
+        code: string | null;
+      }>();
+    const payoutEvents = await manager
+      .createQueryBuilder(PayoutEvent, 'e')
+      .innerJoin(Payout, 'p', 'p.id = e.payoutId')
+      .select('e.id', 'id')
+      .addSelect('e.status', 'status')
+      .addSelect('e.createdAt', 'createdAt')
+      .addSelect('p.amountVnd', 'amountVnd')
+      .where('p.artisanId = :artisanId', { artisanId })
+      .andWhere('e.status IN (:...statuses)', { statuses: ['requested', 'rejected'] })
+      .getRawMany<{ id: string; status: string; createdAt: Date; amountVnd: string }>();
+    const moves = [
+      ...releases.map((row) => ({
+        id: row.id,
+        kind: 'release' as const,
+        delta: BigInt(row.amountVnd),
+        createdAt: row.createdAt,
+        tie: BigInt(row.tie),
+        orderId: row.orderId,
+        retailOrderId: row.retailOrderId,
+        tourBookingId: row.tourBookingId,
+        code: row.code,
+      })),
+      ...payoutEvents.map((row) => ({
+        id: `payout-${row.id}`,
+        kind: row.status === 'requested' ? ('withdraw' as const) : ('withdraw_rejected' as const),
+        delta: row.status === 'requested' ? -BigInt(row.amountVnd) : BigInt(row.amountVnd),
+        createdAt: row.createdAt,
+        tie: BigInt(row.id),
+        orderId: null,
+        retailOrderId: null,
+        tourBookingId: null,
+        code: null,
+      })),
+    ].sort(
+      (x, y) =>
+        x.createdAt.getTime() - y.createdAt.getTime() ||
+        (x.kind < y.kind ? -1 : x.kind > y.kind ? 1 : 0) ||
+        (x.tie < y.tie ? -1 : x.tie > y.tie ? 1 : 0),
+    );
+    let balance = 0n;
+    return moves
+      .map((move) => {
+        balance += move.delta;
+        return {
+          id: move.id,
+          kind: move.kind,
+          amountVnd: move.delta.toString(),
+          createdAt: move.createdAt,
+          orderId: move.orderId,
+          retailOrderId: move.retailOrderId,
+          tourBookingId: move.tourBookingId,
+          code: move.code,
+          balanceVnd: balance.toString(),
+        };
+      })
+      .reverse()
+      .slice(0, 100);
   }
 
   async request(user: AuthUser, amount: string) {
@@ -138,15 +277,16 @@ export class PayoutsService {
         bankAccountNumber: farm.bankAccountNumber,
         bankAccountHolder: farm.bankAccountHolder,
       };
-      const [payout] = await manager.query<Payout[]>(
-        'INSERT INTO payouts ("artisanId","requestedById","amountVnd","bankSnapshot") VALUES ($1,$2,$3,$4) RETURNING *',
-        [profile.id, user.id, amount, bank],
+      const payout = await manager.save(
+        manager.create(Payout, {
+          artisanId: profile.id,
+          requestedById: user.id,
+          amountVnd: amount,
+          bankSnapshot: bank,
+        }),
       );
-      await manager.query(
-        'UPDATE farm_wallets SET "availableBalanceVnd" = "availableBalanceVnd" - $2, version = version + 1 WHERE "artisanId" = $1',
-        [profile.id, amount],
-      );
-      await this.event(manager, user, payout!, 'requested');
+      await this.escrow.adjustWallet(manager, profile.id, { available: -BigInt(amount) });
+      await this.event(manager, user, payout, 'requested');
       return { ...payout, status: 'requested' };
     });
   }
@@ -154,19 +294,22 @@ export class PayoutsService {
   private async event(
     manager: EntityManager,
     user: AuthUser,
-    payout: Payout,
+    payout: Pick<PayoutRow, 'id'> & Partial<Pick<PayoutRow, 'approvedById' | 'status'>>,
     next: PayoutStatus,
     bankRef?: string,
     reason?: string,
   ) {
     const approvedBy = next === 'approved' ? user.id : (payout.approvedById ?? null);
     const paidAt = next === 'paid' ? this.clock.now() : null;
-    const [row] = await manager.query<{ id: string }[]>(
-      `INSERT INTO payout_events ("payoutId",status,"actorId","approvedById","bankRefCode","paidAt")
-       VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING id`,
-      [payout.id, next, user.id, approvedBy, bankRef ?? null, paidAt],
-    );
-    if (!row)
+    const rowId = await insertIfAbsent(manager, PayoutEvent, {
+      payoutId: payout.id,
+      status: next,
+      actorId: user.id,
+      approvedById: approvedBy,
+      bankRefCode: bankRef ?? null,
+      paidAt,
+    });
+    if (!rowId)
       throw conflict('Mã giao dịch ngân hàng đã được sử dụng.', 'PAYOUT_BANK_REF_DUPLICATE');
     await this.history.record(manager, {
       entityType: 'payout',
@@ -188,13 +331,10 @@ export class PayoutsService {
   ) {
     return this.tx(async (manager) => {
       await this.factor.requireStepUp(user, manager, true);
-      const [stub] = await manager.query<{ artisanId: string }[]>(
-        'SELECT "artisanId" FROM payouts WHERE id = $1',
-        [id],
-      );
+      const stub = await manager.findOne(Payout, { select: { artisanId: true }, where: { id } });
       if (!stub) throw notFound('Không tìm thấy yêu cầu rút tiền.');
       await this.escrow.wallet(manager, stub.artisanId);
-      const [payout] = await manager.query<Payout[]>(`${payoutView} WHERE p.id = $1`, [id]);
+      const payout = await payoutView(manager).where('p.id = :id', { id }).getRawOne<PayoutRow>();
       if (!payout) throw notFound();
       if (payout.status === next) {
         if (next === 'paid' && payout.bankRefCode !== bankRef)
@@ -218,14 +358,11 @@ export class PayoutsService {
         next === 'rejected' ? reason?.trim() || undefined : undefined,
       );
       if (next === 'paid') {
-        await manager.query(
-          'UPDATE farm_wallets SET "totalWithdrawnVnd" = "totalWithdrawnVnd" + $2, version = version + 1 WHERE "artisanId" = $1',
-          [payout.artisanId, payout.amountVnd],
-        );
-        const [farm] = await manager.query<{ accountId: string }[]>(
-          'SELECT "accountId" FROM artisan_profiles WHERE id = $1',
-          [payout.artisanId],
-        );
+        await this.escrow.adjustWallet(manager, payout.artisanId, { withdrawn: payout.amountVnd });
+        const farm = await manager.findOne(ArtisanProfile, {
+          select: { accountId: true },
+          where: { id: payout.artisanId },
+        });
         if (farm) {
           await this.notifications.notify(manager, [farm.accountId], {
             type: 'payout.paid',
@@ -236,34 +373,37 @@ export class PayoutsService {
         }
       }
       if (next === 'rejected') {
-        await manager.query(
-          'UPDATE farm_wallets SET "availableBalanceVnd" = "availableBalanceVnd" + $2, version = version + 1 WHERE "artisanId" = $1',
-          [payout.artisanId, payout.amountVnd],
-        );
+        await this.escrow.adjustWallet(manager, payout.artisanId, { available: payout.amountVnd });
       }
-      const [updated] = await manager.query<Payout[]>(`${payoutView} WHERE p.id = $1`, [id]);
-      return updated!;
+      return (await payoutView(manager).where('p.id = :id', { id }).getRawOne<PayoutRow>())!;
     });
   }
 
   async finance() {
-    const payments = await this.database.query<
-      { id: string; provider: string; status: string; intentId: string | null }[]
-    >('SELECT * FROM payment_transactions ORDER BY "createdAt" DESC LIMIT 100');
+    const manager = this.database.manager;
+    const payments = await manager.find(PaymentTransaction, {
+      order: { createdAt: 'DESC' },
+      take: 100,
+    });
     const manual = payments.filter((p) => p.provider === 'manual_bank' && p.status === 'initiated');
     const photos = await this.media.forOwners(
       BANK_PROOF,
       manual.map((item) => item.id),
     );
     // Việc đang chờ đứng trước để không bị đẩy khỏi 100 dòng bởi yêu cầu đã xử lý.
-    const payouts = await this.database.query(
-      `SELECT v.*, f.name AS "farmName" FROM (${payoutView}) v
-       JOIN artisan_profiles f ON f.id = v."artisanId"
-       ORDER BY (v.status IN ('requested','approved')) DESC, v."createdAt" DESC LIMIT 100`,
-    );
-    const invoices = await this.database.query(
-      `SELECT id,"invoiceNumber","amountVnd","orderId" FROM invoices WHERE type = 'vat_request' ORDER BY "invoiceNumber" DESC LIMIT 100`,
-    );
+    const payouts = await payoutView(manager)
+      .innerJoin(ArtisanProfile, 'f', 'f.id = p.artisanId')
+      .addSelect('f.name', 'farmName')
+      .orderBy("CASE WHEN e.status IN ('requested','approved') THEN 1 ELSE 0 END", 'DESC')
+      .addOrderBy('p.createdAt', 'DESC')
+      .limit(100)
+      .getRawMany();
+    const invoices = await manager.find(Invoice, {
+      select: { id: true, invoiceNumber: true, amountVnd: true, orderId: true },
+      where: { type: 'vat_request' },
+      order: { invoiceNumber: 'DESC' },
+      take: 100,
+    });
     return {
       payments,
       manual: manual
