@@ -150,7 +150,15 @@ export function ArtisanTodo() {
       <OverviewTileRow tiles={tiles} />
       <section className={styles.panel} aria-labelledby="artisan-todo">
         <h2 id="artisan-todo">Việc cần làm</h2>
-        <QueryContent query={query} skeleton={<SkeletonCard lines={4} />}>
+        <QueryContent
+          query={query}
+          skeleton={
+            <div role="status">
+              <span className={styles.srOnly}>Đang tải dữ liệu…</span>
+              <SkeletonCard lines={4} />
+            </div>
+          }
+        >
           {(work) => {
             const totalTodo =
               work.awaitingBid.total +

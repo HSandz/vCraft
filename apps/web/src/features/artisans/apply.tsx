@@ -337,41 +337,36 @@ function ApplyForm({
                 {mutation.error.message}
               </Notice>
             )}
-            <Button type="submit" busy={mutation.isPending} disabled={!categories.data}>
-              {mutation.isPending ? 'Đang gửi…' : 'Gửi hồ sơ nhà vườn'}
-            </Button>
-          </form>
-        </section>
-
-        {isDirty && (
-          <div className={manageStyles.saveBar} role="region" aria-label="Hồ sơ đang nhập">
-            <div className={manageStyles.saveBarInfo}>
-              <span className={manageStyles.saveBarTitle}>Hồ sơ mở nhà vườn chưa gửi</span>
-              <span className={manageStyles.saveBarSub}>
-                Kiểm tra lại thông tin và ảnh minh chứng trước khi nộp cho Ban quản lý.
-              </span>
-            </div>
-            <div className={manageStyles.saveBarActions}>
-              <Button
-                type="button"
-                tone="quiet"
-                className={manageStyles.saveBarUndo}
-                disabled={mutation.isPending}
-                onClick={handleReset}
-              >
-                Hoàn tác
-              </Button>
-              <Button
-                type="button"
-                busy={mutation.isPending}
-                disabled={!categories.data || mutation.isPending}
-                onClick={handleSubmitCheck}
-              >
+            {isDirty ? (
+              <div className={manageStyles.saveBar} role="region" aria-label="Hồ sơ đang nhập">
+                <div className={manageStyles.saveBarInfo}>
+                  <span className={manageStyles.saveBarTitle}>Hồ sơ mở nhà vườn chưa gửi</span>
+                  <span className={manageStyles.saveBarSub}>
+                    Kiểm tra lại thông tin và ảnh minh chứng trước khi nộp cho Ban quản lý.
+                  </span>
+                </div>
+                <div className={manageStyles.saveBarActions}>
+                  <Button
+                    type="button"
+                    tone="quiet"
+                    className={manageStyles.saveBarUndo}
+                    disabled={mutation.isPending}
+                    onClick={handleReset}
+                  >
+                    Hoàn tác
+                  </Button>
+                  <Button type="submit" busy={mutation.isPending} disabled={!categories.data}>
+                    {mutation.isPending ? 'Đang gửi…' : 'Gửi hồ sơ nhà vườn'}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <Button type="submit" busy={mutation.isPending} disabled={!categories.data}>
                 {mutation.isPending ? 'Đang gửi…' : 'Gửi hồ sơ nhà vườn'}
               </Button>
-            </div>
-          </div>
-        )}
+            )}
+          </form>
+        </section>
       </div>
 
       <ConfirmDialog

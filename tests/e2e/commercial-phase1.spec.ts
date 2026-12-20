@@ -2,6 +2,7 @@ import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { applyFarm, registerMember } from './accounts';
+import { toast } from './toast';
 
 const demoPassword = 'Demo12345';
 const buyerEmail = 'khachmua1@demo.vbloom.example';
@@ -287,7 +288,7 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       await owner.getByLabel('Tên chủ tài khoản').fill('CHU VUON TEST');
       await owner.getByRole('button', { name: 'Cập nhật tài khoản ngân hàng' }).click();
       await expect(
-        owner.getByText('Đã gửi đề nghị cập nhật tài khoản ngân hàng cho BQL duyệt.'),
+        toast(owner, 'Đã gửi đề nghị cập nhật tài khoản ngân hàng cho BQL duyệt'),
       ).toBeVisible();
 
       // Update Farm Name via UI -> queued, NOT applied publicly yet:
@@ -319,7 +320,7 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       await owner.getByLabel('Email tài khoản thành viên').fill(staffEmail);
       await owner.getByLabel('Vai trò tại vườn').fill('Đóng gói');
       await owner.getByRole('button', { name: 'Thêm nhân viên' }).click();
-      await expect(owner.getByText('Đã thêm nhân viên vườn.')).toBeVisible();
+      await expect(toast(owner, 'Đã thêm nhân viên vườn')).toBeVisible();
 
       await login(staff, staffEmail, demoPassword);
       await staff.goto('/quan-ly/san-pham');

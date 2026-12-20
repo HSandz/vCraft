@@ -508,9 +508,7 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
                         label="Xóa sản phẩm"
                         danger
                         confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
-                        after={(_, notice) =>
-                          setParams({}, { preventScrollReset: true, state: { notice } })
-                        }
+                        after={() => setParams({}, { preventScrollReset: true })}
                       />
                     </ActionMenu>
                   )}
