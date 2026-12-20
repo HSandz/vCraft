@@ -182,8 +182,8 @@ test('Thanh bên giữ lựa chọn, hộp thư lọc tên không dấu và cài
   const threads = page.getByRole('complementary', { name: 'Danh sách hội thoại' });
   await expect(threads.getByRole('link', { name: /Vườn cúc/ }).first()).toBeVisible();
   await rail.getByRole('link', { name: 'Tài khoản', exact: true }).click();
-  const settings = page.getByRole('navigation', { name: 'Cài đặt tài khoản' });
-  await settings.getByRole('link', { name: 'Quyền riêng tư' }).click();
+  const settings = page.getByRole('tablist', { name: 'Cài đặt tài khoản' });
+  await settings.getByRole('tab', { name: 'Quyền riêng tư' }).click();
   await expect(page.locator('#rieng-tu')).toBeInViewport();
   await expect(settings).toBeInViewport();
 });

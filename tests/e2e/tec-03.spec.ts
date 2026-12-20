@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { sentValue } from './combobox';
 import { applyFarm } from './accounts';
+import { toast } from './toast';
 
 /**
  * Vòng 7: sửa nhập liệu (A1…A6) và các màn hình còn thiếu của TEC-03 (B1…B5). Chạy ở 390 và 1440 px (xem
@@ -626,11 +627,17 @@ test.describe('Tự động điền (NT-TEC-03-3)', () => {
     await page.goto(`/hoa/${hanhProduct}`);
     await page.getByRole('link', { name: 'Yêu cầu báo giá', exact: true }).click();
     await expect(page).toHaveURL(/yeu-cau-bao-gia\/tao\?/);
+    await expect(
+      page.getByText(`Gửi chỉ định tới nhà vườn: ${product.artisan.name}`),
+    ).toBeVisible();
     await expect(page.getByLabel('Tiêu đề', { exact: true })).toHaveValue(product.name);
     await expect(page.getByRole('combobox', { name: 'Phân loại hoa' })).toHaveValue(
       product.category.name,
     );
     await expect(page.getByLabel('Đơn vị tính')).toHaveValue(product.unit);
+    await page.getByLabel('Mô tả quy cách').fill('Hoa hồng chọn đều, bó gọn tại vườn.');
+    await page.getByLabel('Số lượng', { exact: true }).fill('100');
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
     await expect(page.getByLabel('Phạm vi gửi')).toHaveValue('targeted');
     await expect(page.getByRole('combobox', { name: 'Nhà vườn nhận yêu cầu' })).toHaveValue(
       product.artisan.name,
@@ -646,11 +653,16 @@ test.describe('Tự động điền (NT-TEC-03-3)', () => {
     );
     await page.goto('/nha-vuon/hong-tay-tuu-ba-hanh');
     await page.getByRole('link', { name: 'Yêu cầu báo giá nhà vườn' }).click();
-    await expect(page.getByRole('combobox', { name: 'Nhà vườn nhận yêu cầu' })).toHaveValue(
-      garden.name,
-    );
+    await expect(page.getByText(`Gửi chỉ định tới nhà vườn: ${garden.name}`)).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Phân loại hoa' })).toHaveValue(
       garden.mainCategory.name,
+    );
+    await page.getByLabel('Tiêu đề', { exact: true }).fill('Đặt hoa thử từ hồ sơ vườn');
+    await page.getByLabel('Mô tả quy cách').fill('Hoa hồng chọn đều, giao đúng ngày.');
+    await page.getByLabel('Số lượng', { exact: true }).fill('100');
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Nhà vườn nhận yêu cầu' })).toHaveValue(
+      garden.name,
     );
     await contact();
     await noOverflow(page);
@@ -841,7 +853,7 @@ test.describe('B3: quy đổi bó ↔ cành (NT-TEC-03-3)', () => {
       await grower.getByLabel('Ngày hết hiệu lực').fill(vnDay(10));
       await shot(grower, 'b3-bid-form');
       await grower.getByRole('button', { name: 'Gửi chào giá' }).click();
-      await expect(grower.getByText('Đã lưu chào giá.')).toBeVisible();
+      await expect(toast(grower, 'Đã lưu chào giá')).toBeVisible();
       const detail = await api<{
         bids: { quantity: number }[];
         referenceProduct: { bundleSize: number };

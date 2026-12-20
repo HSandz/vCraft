@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { chooseSuggestion } from './combobox';
 import { confirmAction } from './confirm';
+import { toast } from './toast';
 
 /**
  * Vòng 9: sửa A2/A3/A4 và các tính năng B1 (phản ánh), B2 (gia hạn nhận chào giá), B3 (điểm chung của làng),
@@ -488,7 +489,7 @@ test.describe('B2: gia hạn nhận chào giá (QT-BG-20)', () => {
       // Lưu lại chào giá với ngày muộn hơn thì hết nhãn.
       await grower.goBack();
       await grower.getByRole('button', { name: 'Lưu chào giá' }).click();
-      await expect(grower.getByText('Đã lưu chào giá.')).toBeVisible();
+      await expect(toast(grower, 'Đã lưu chào giá')).toBeVisible();
       await expect(grower.getByText('Giá hết hiệu lực trước hạn mới')).toHaveCount(0);
 
       // Hạn cũ hơn hạn hiện tại bị từ chối ở máy chủ và hiện lỗi cạnh ô.
