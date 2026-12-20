@@ -41,9 +41,9 @@ export class ArtisanModerationService {
   async listForAdmin(query: { status?: string; q?: string; page: number; pageSize: number }) {
     const qb = this.profiles
       .createQueryBuilder('p')
-      .innerJoin(Account, 'a', 'a.id = p.accountId')
-      .addSelect('p.status', 'farmStatus')
-      .addSelect('a.email', 'accountEmail');
+      // Chỉ nối để lọc theo tài khoản; không addSelect lại `p.status` dưới bí danh khác vì TypeORM sẽ bỏ
+      // trống thuộc tính `status` của thực thể (danh sách duyệt từng trả về hồ sơ thiếu trạng thái).
+      .innerJoin(Account, 'a', 'a.id = p.accountId');
     if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.q) {
       qb.andWhere(

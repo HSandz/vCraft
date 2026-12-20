@@ -184,16 +184,10 @@ function ReviewList() {
                       {record.ownerName} · {record.email}
                     </p>
                     <div className={adminStyles.cardBadges}>
-                      {(() => {
-                        const resolvedStatus = (record.status ??
-                          (status || 'pending')) as keyof typeof farmStatuses;
-                        return (
-                          <StatusPill
-                            status={resolvedStatus}
-                            label={farmStatuses[resolvedStatus] ?? resolvedStatus}
-                          />
-                        );
-                      })()}
+                      <StatusPill
+                        status={record.status}
+                        label={farmStatuses[record.status] ?? record.status}
+                      />
                       {record.outsideArea && (
                         <StatusPill status="pending" label="Ngoài khu vực Tây Tựu" />
                       )}

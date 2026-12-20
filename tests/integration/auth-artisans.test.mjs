@@ -484,6 +484,8 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     expect((await client.post('/api/artisans/me/resubmit')).status).toBe(200);
     const queue = await admin.get('/api/admin/artisans?status=pending&pageSize=100');
     expect(queue.body.items.some((i) => i.id === me.id)).toBe(true);
+    // Mỗi hồ sơ trong hàng chờ phải kèm trạng thái để màn duyệt hiển thị đúng nhãn.
+    expect(queue.body.items.every((i) => i.status === 'pending')).toBe(true);
     // Hộ đã Chờ duyệt không nộp lại được lần nữa.
     expect((await client.post('/api/artisans/me/resubmit')).status).toBe(403);
   });

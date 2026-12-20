@@ -170,6 +170,7 @@ export function Control(input: Input) {
           rows={input.rows ?? 3}
           maxLength={input.maxLength}
           minLength={input.minLength}
+          placeholder={input.placeholder}
         />
       ) : (
         <TextField
@@ -180,6 +181,7 @@ export function Control(input: Input) {
           step={input.step}
           maxLength={input.maxLength}
           minLength={input.minLength}
+          placeholder={input.placeholder}
           onChange={input.onChange}
           autoComplete={input.autoComplete}
           inputMode={input.inputMode}

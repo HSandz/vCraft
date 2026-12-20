@@ -14,6 +14,7 @@ import { date, unitName, decimal } from '../../lib/format';
 import { isLotOngoing, lotLeadSentence, lotPhase, vnToday } from './lot-phase';
 import { dayLabel, dayNumber } from './timeline';
 import styles from './lot.module.css';
+import { notify } from '../../lib/notify';
 
 const LOT_STAGES: { key: string; label: string; ink: InkName }[] = [
   { key: 'soil', label: 'Làm đất & trồng', ink: 'seedling-tray' },
@@ -60,7 +61,6 @@ export function TracePage() {
 function LotContent({ trace: t }: { trace: Trace }) {
   const name = lotNameParts(t.name);
   const [qrReady, setQrReady] = useState(false);
-  const [shareNote, setShareNote] = useState('');
   const [activeId, setActiveId] = useState<string | null>(() => t.milestones[0]?.id ?? null);
   const [rulerHeight, setRulerHeight] = useState<number>(112);
   const rulerRef = useRef<HTMLElement>(null);
@@ -72,7 +72,6 @@ function LotContent({ trace: t }: { trace: Trace }) {
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({ title: shareTitle, url });
-        setShareNote('Đã mở bảng chia sẻ.');
         return;
       } catch (err) {
         if ((err as Error)?.name === 'AbortError') return;
@@ -80,9 +79,9 @@ function LotContent({ trace: t }: { trace: Trace }) {
     }
     try {
       await navigator.clipboard?.writeText(url);
-      setShareNote('Đã chép liên kết nhật ký lô.');
+      notify.copied('liên kết nhật ký lô');
     } catch {
-      setShareNote(`Liên kết lô: ${url}`);
+      notify.info('Chưa chép được liên kết', { description: url, duration: 10000 });
     }
   }
   const currentActiveId = t.milestones.some((m) => m.id === activeId)
@@ -384,11 +383,6 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <Button type="button" tone="secondary" onClick={() => void handleShare()}>
                 Chia sẻ nhật ký
               </Button>
-              {shareNote && (
-                <span role="status" className={styles.shareStatus}>
-                  {shareNote}
-                </span>
-              )}
               {t.id && t.product.slug && (t.availableQty ?? 0) > 0 && (
                 <BuyFromBatch
                   slug={t.product.slug}

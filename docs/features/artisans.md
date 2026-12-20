@@ -151,7 +151,7 @@ Bảng [village.ts](../../apps/api/src/database/seed/village.ts) cho từng nhà
 
 ## Vòng 10: đồng bộ danh sách duyệt hộ của BQL (22/11/2026)
 
-Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/src/features/artisans/admin.tsx)) chuyển danh sách hồ sơ sang `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip (`Xóa bộ lọc`), dùng khung [workspace.md](workspace.md). Tài khoản nhà vườn ở mọi trạng thái (kể cả `Chờ duyệt` / `Bị từ chối`) có lối vào `Thông báo` và `Tài khoản` trên điều hướng phụ. Vòng 10.1 bổ sung khóa phụ `id DESC` trong phân trang `listPending`/`listPublic` ([artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts)) và đồng bộ hành vi giữ dấu cách / thay thế lịch sử của `ListFilters` khi gõ tìm kiếm.
+Màn hình duyệt nhà vườn của BQL ([artisans/admin.tsx](../../apps/web/src/features/artisans/admin.tsx)) chuyển danh sách hồ sơ sang `ListRow`, `StatusPill` và bộ lọc tự áp dụng kèm chip (`Xóa bộ lọc`), dùng khung [workspace.md](workspace.md). Tài khoản nhà vườn ở mọi trạng thái (kể cả `Chờ duyệt` / `Bị từ chối`) có lối vào `Thông báo` và `Tài khoản` trên điều hướng phụ. Vòng 10.1 bổ sung khóa phụ `id DESC` trong phân trang `listPending`/`listPublic` ([artisans.service.ts](../../apps/api/src/modules/artisans/artisans.service.ts)) và đồng bộ hành vi giữ dấu cách / thay thế lịch sử của `ListFilters` khi gõ tìm kiếm. API danh sách duyệt `GET /api/admin/artisans` ([artisan-moderation.service.ts](../../apps/api/src/modules/artisans/artisan-moderation.service.ts)) trả `status` cho từng hồ sơ (trước đây một `addSelect` đặt bí danh làm mất trường này, khiến nhãn trạng thái trống); kiểm thử tích hợp NT-ADM-01-3 khóa hành vi này.
 
 ## Khóa phiên bản minh chứng và lọc an toàn
 
