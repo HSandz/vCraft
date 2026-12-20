@@ -650,19 +650,27 @@ export function useBuyerWorkOverview(
   view: 'requests' | 'dashboard' = 'requests',
 ) {
   const userId = user?.id;
-  const enabled = user?.role === 'member' && view === 'requests';
+  const isMember = user?.role === 'member';
+  const requestsView = isMember && view === 'requests';
   const dashboard = useQuery({
     queryKey: ['workspace', userId, '/api/my/buyer-dashboard'],
-    enabled: user?.role === 'member' && view === 'dashboard',
+    enabled: isMember && view === 'dashboard',
     queryFn: ({ signal }) => apiFetch<BuyerDashboardData>('/api/my/buyer-dashboard', { signal }),
   });
-  const turn = useQuery(buyerTurnQueryOptions(userId, enabled));
-  const inProduction = useQuery(buyerInProductionQueryOptions(userId, enabled));
-  const late = useQuery(buyerLateOrdersQueryOptions(userId, enabled));
+  // Dùng chung cache với huy hiệu thanh bên để số trên dashboard và thanh bên luôn khớp nhau.
+  const turn = useQuery(buyerTurnQueryOptions(userId, isMember));
+  const inProduction = useQuery(buyerInProductionQueryOptions(userId, requestsView));
+  const late = useQuery(buyerLateOrdersQueryOptions(userId, isMember));
   if (view === 'dashboard') {
+    const turnTotal = turn.isError ? 0 : (turn.data?.total ?? 0);
+    const lateTotal = late.isError ? 0 : (late.data?.total ?? 0);
     return {
       dashboard,
-      tiles: dashboard.data ? buildBuyerDashboardTiles(dashboard.data) : [],
+      turnTotal,
+      lateTotal,
+      tiles: dashboard.data
+        ? buildBuyerDashboardTiles(dashboard.data, { turnTotal, lateTotal })
+        : [],
       error: dashboard.error,
       retry: () => void dashboard.refetch(),
     };
@@ -671,6 +679,8 @@ export function useBuyerWorkOverview(
   return {
     ...summary,
     dashboard,
+    turnTotal: 0,
+    lateTotal: 0,
     retry: () => retryFailed([turn, inProduction, late]),
   };
 }

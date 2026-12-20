@@ -3,16 +3,20 @@ import { Link, Navigate } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
 import {
+  ActionLink,
   Button,
+  Empty,
   ErrorState,
   ListRow,
-  Loading,
   Notice,
+  Photo,
+  SkeletonCard,
   StatusPill,
   VisitBadge,
 } from '../../components/ui';
 import { date } from '../../lib/format';
 import { occasionCountdownText, upcomingFlowerOccasions } from '../../lib/lunar';
+import { notify } from '../../lib/notify';
 import {
   farmRoleLabel,
   MODERATOR_ROLES,
@@ -83,7 +87,7 @@ function AdminDashboard() {
       <section className={styles.panel} aria-labelledby="admin-todo">
         <h2 id="admin-todo">Việc cần xử lý</h2>
         {pending ? (
-          <Loading label="Đang tải công việc…" />
+          <SkeletonCard lines={4} />
         ) : allFailed && error ? (
           <ErrorState error={error} retry={retry} />
         ) : (
@@ -101,7 +105,11 @@ function AdminDashboard() {
               </Notice>
             )}
             {items.length === 0 ? (
-              !error && <p className={styles.allDone}>Mọi việc đã xong.</p>
+              !error && (
+                <Empty compact illustration="chrysanthemum-8" title="Mọi việc đã xong.">
+                  Hiện chưa có hồ sơ, điều phối, đơn trễ hạn hay phản ánh nào đang chờ.
+                </Empty>
+              )
             ) : (
               <ul className={styles.rowList}>
                 {items
@@ -150,7 +158,14 @@ export function ArtisanOverview() {
       return setVisitPaused(farm.visitSettings, !farm.visitSettings.paused);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['artisan-work'] });
+      const nextPaused = !farm?.visitSettings?.paused;
+      notify.success(
+        nextPaused ? 'Đã tạm ngưng đón khách tại vườn.' : 'Đã mở lại đón khách tại vườn.',
+      );
+      void queryClient.invalidateQueries({ queryKey: ['overview'] });
+    },
+    onError: (error) => {
+      notify.failure(error, () => toggleVisit.mutate());
     },
   });
 
@@ -164,9 +179,6 @@ export function ArtisanOverview() {
               ? `${farm.name} · Tây Tựu`
               : `${user?.farm ? (user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff) : 'Nhà vườn'} · Tây Tựu`
           }
-          userName={user?.fullName}
-          subtitle="Theo dõi lô hoa, chào giá sỉ và lịch đón khách tại vườn trong ngày."
-          badge={farm ? <VisitBadge visit={farm.visitStatus} /> : undefined}
         />
 
         {user?.farm && !user.farm.isOwner && (
@@ -182,11 +194,7 @@ export function ArtisanOverview() {
             <section className={`${styles.panel} ${styles.farmCard}`} aria-label="Vườn của tôi">
               <div className={styles.farmCardThumb}>
                 {farm.coverPhoto ? (
-                  <img
-                    src={farm.coverPhoto.medium || farm.coverPhoto.thumb}
-                    alt={farm.name}
-                    loading="lazy"
-                  />
+                  <Photo media={farm.coverPhoto} alt={farm.name} />
                 ) : (
                   <BrandImage name="village-greenhouse" alt="" sizes="14rem" />
                 )}
@@ -218,7 +226,7 @@ export function ArtisanOverview() {
                     <Button
                       type="button"
                       tone="quiet"
-                      disabled={toggleVisit.isPending}
+                      busy={toggleVisit.isPending}
                       onClick={() => toggleVisit.mutate()}
                     >
                       {toggleVisit.isPending
@@ -229,11 +237,6 @@ export function ArtisanOverview() {
                     </Button>
                   )}
                 </div>
-                {toggleVisit.isError && (
-                  <p role="alert" className={styles.inlineError}>
-                    Không đổi được trạng thái đón khách. Vui lòng thử lại trong phần Hồ sơ.
-                  </p>
-                )}
               </div>
             </section>
           )}
@@ -271,23 +274,24 @@ export function ArtisanOverview() {
                       {batch.name}
                     </Link>
                     <p className={styles.meta}>
-                      {batch.code} · {batch.productName}
+                      {batch.code} · {batch.productName} · {batch.milestoneCount} mốc
                     </p>
                     <div className={styles.activeBatchMetaRow}>
                       <StatusPill
                         status={batch.status}
+                        tone={batch.status === 'published' ? 'info' : 'neutral'}
                         label={
                           batch.latestStage ??
                           (batch.status === 'published' ? 'Đang canh tác' : 'Nháp')
                         }
                       />
-                      <span className={styles.meta}>{batch.milestoneCount} mốc</span>
-                      <Link
+                      <ActionLink
                         to={`/quan-ly/lo/${batch.id}#ghi-moc`}
-                        className={styles.activeBatchCta}
+                        tone="quiet"
+                        className={styles.activeBatchAction}
                       >
                         Ghi mốc
-                      </Link>
+                      </ActionLink>
                     </div>
                   </div>
                 </li>
@@ -348,7 +352,7 @@ function ArtisanNews() {
     return (
       <section className={styles.panel}>
         <h2>Thông báo làng hoa</h2>
-        <Loading label="Đang tải tin tức…" />
+        <SkeletonCard lines={3} />
       </section>
     );
   }
@@ -401,7 +405,12 @@ function ArtisanNews() {
         <Link to="/tin-tuc">Xem tất cả tin</Link>
       </div>
       {!pinnedItems.length && !utilityItems.length ? (
-        <p className={styles.allDone}>Hiện chưa có tin ghim hay lịch cúp điện, nước.</p>
+        <Empty
+          compact
+          illustration="chrysanthemum-8"
+          title="Chưa có tin ghim hay lịch cúp điện, nước"
+          action={{ label: 'Xem tin cộng đồng', to: '/tin-tuc' }}
+        />
       ) : (
         <div className={styles.newsGrid}>
           {renderCompactList('Tin ghim', pinnedItems)}

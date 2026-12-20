@@ -42,6 +42,35 @@
 .table tbody tr:hover > * {
   background: var(--mist);
 }
+.clickableRow {
+  cursor: pointer;
+}
+.clickableRow > * {
+  transition: background-color var(--dur-1) ease;
+}
+.chevronHead,
+.chevronCell {
+  inline-size: 32px;
+  padding-inline: 4px 12px;
+  text-align: end;
+}
+.rowChevron {
+  display: inline-flex;
+  color: var(--muted);
+  transform: rotate(-90deg);
+  transition:
+    transform var(--dur-1) var(--ease-out-soft),
+    color var(--dur-1) ease;
+}
+.rowChevron svg {
+  width: 16px;
+  height: 16px;
+}
+.clickableRow:hover .rowChevron,
+.clickableRow:focus-within .rowChevron {
+  color: var(--night);
+  transform: rotate(-90deg) translateY(2px);
+}
 .table .numeric {
   text-align: end;
   font-variant-numeric: tabular-nums;
@@ -150,6 +179,16 @@
     inset-inline-end: 8px;
     inline-size: auto;
   }
+  .table td.chevronCell {
+    position: absolute;
+    inset-block-start: 14px;
+    inset-inline-end: 12px;
+    inline-size: auto;
+    padding: 0;
+  }
+  .table tr:has(.chevronCell) .titleCell {
+    padding-inline-end: 28px;
+  }
   /* Chừa chỗ cho nút thao tác 40 px đặt tuyệt đối, để nó không đè lên dòng dữ liệu đầu. */
   .table tr:has(.actionCell) .titleCell {
     padding-inline-end: 52px;
@@ -177,28 +216,11 @@
   }
 }
 
-.skeleton {
-  display: grid;
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-}
-.skeleton > div {
-  display: flex;
-  gap: 24px;
-  padding: 16px 12px;
-  background: var(--paper);
-}
-.skeleton > div > span {
-  flex: 1;
-  block-size: 12px;
-  border-radius: 6px;
-  background: var(--tone-neutral-bg);
-}
-.skeleton > div > span:first-of-type {
-  flex: 2;
+@media (prefers-reduced-motion: reduce) {
+  .clickableRow > *,
+  .rowChevron {
+    transition: none;
+  }
 }
 
 @media (min-width: 1000px) {

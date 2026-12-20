@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { User } from '../auth/api';
+import { buildBuyerDashboardTiles, buildBuyerTodo, type BuyerDashboardData } from './buyer-work';
+import { isTopLevelWorkspaceRoute, mobileTabNavigation } from './navigation';
 import {
   adminCoordinationQueryOptions,
   adminLateOrdersQueryOptions,
@@ -186,5 +189,63 @@ describe('work-items: tập trung dữ liệu việc cần xử lý theo vai tr�
       { label: 'Đang sản xuất', count: null, error: true },
       { label: 'Trễ hạn', count: 1, error: false },
     ]);
+  });
+
+  it('đồng bộ số việc giữa tổng quan khách mua với huy hiệu thanh bên và không lặp số chi tiêu', () => {
+    const baseData: BuyerDashboardData = {
+      rfqs: [],
+      deposits: [],
+      wholesaleDeliveries: [],
+      retailDeliveries: [],
+      upcomingTours: [],
+      latestWholesale: null,
+      inTransit: [],
+      recentOrders: [],
+      counts: { action: 0, inTransit: 0, tours: 0 },
+      spendVnd: '33666500',
+      spendMonthVnd: '33666500',
+    };
+
+    const tiles = buildBuyerDashboardTiles(baseData, { turnTotal: 1, lateTotal: 1 });
+    expect(tiles.find((t) => t.label === 'Cần bạn xử lý')?.count).toBe(1);
+    expect(tiles.find((t) => t.label === 'Đơn sỉ trễ hạn')).toMatchObject({
+      count: 1,
+      tone: 'danger',
+      to: '/don-hang?tre-han=1',
+    });
+    // Không lặp cùng một số tiền khi chi tiêu tháng này bằng tổng đã chi.
+    expect(tiles.find((t) => t.label === 'Chi tiêu tháng này')?.hint).toBeUndefined();
+
+    const tilesDiffSpend = buildBuyerDashboardTiles({ ...baseData, spendVnd: '50000000' });
+    expect(tilesDiffSpend.find((t) => t.label === 'Chi tiêu tháng này')?.hint).toContain(
+      '50.000.000',
+    );
+
+    const todo = buildBuyerTodo(baseData, { turnTotal: 1, lateTotal: 1 });
+    expect(todo.map((i) => i.key)).toEqual(['order-late-summary', 'rfq-turn-summary']);
+  });
+
+  it('phân biệt trang cấp 1 / trang chi tiết và chia tab dưới cùng cho điện thoại', () => {
+    const member = {
+      id: 'u-1',
+      email: 'khach@example.com',
+      fullName: 'Nguyễn An',
+      role: 'member',
+      status: 'active',
+      farm: null,
+    } as unknown as User;
+    expect(isTopLevelWorkspaceRoute(member, '/khach-hang')).toBe(true);
+    expect(isTopLevelWorkspaceRoute(member, '/don-mua')).toBe(true);
+    expect(isTopLevelWorkspaceRoute(member, '/don-mua/123')).toBe(false);
+    expect(isTopLevelWorkspaceRoute(member, '/yeu-cau-bao-gia/tao')).toBe(false);
+
+    const mobile = mobileTabNavigation(member, '/khach-hang');
+    expect(mobile.primary).toHaveLength(4);
+    expect(mobile.overflow.length).toBeGreaterThan(0);
+
+    const shipper = { ...member, role: 'shipper' } as unknown as User;
+    const shipperMobile = mobileTabNavigation(shipper, '/giao-hang');
+    expect(shipperMobile.primary).toHaveLength(3);
+    expect(shipperMobile.overflow).toHaveLength(0);
   });
 });

@@ -2,7 +2,16 @@ import { Link } from 'react-router';
 import { Stepper } from '../../components/stepper';
 import { QUOTATION_STEPS } from '../../components/stepper-model';
 import { Ticket } from '../../components/ticket';
-import { ActionLink, ListRow, StatusPill } from '../../components/ui';
+import {
+  ActionLink,
+  Empty,
+  ListRow,
+  Skeleton,
+  SkeletonCard,
+  SkeletonTable,
+  StatusPill,
+  type PillTone,
+} from '../../components/ui';
 import { date } from '../../lib/format';
 import { remaining } from '../../lib/deadline';
 import { useSession } from '../auth/api';
@@ -11,7 +20,13 @@ import { orderStatuses } from '../orders/api';
 import { vnd } from '../payments/commercial';
 import { retailStates } from '../retail/api';
 import styles from './buyer-dashboard.module.css';
-import { buildBuyerTodo, orderKinds, orderPath, type BuyerDashboardData } from './buyer-work';
+import {
+  buildBuyerTodo,
+  orderKinds,
+  orderPath,
+  type BuyerDashboardData,
+  type BuyerSidebarCounts,
+} from './buyer-work';
 import { useWorkspaceQuery } from './data';
 import { DataTable, type Column } from './data-table';
 import { BuyerOverviewTiles } from './overview';
@@ -44,18 +59,34 @@ function wholesaleStepKey(status: string): string {
   return 'bidding';
 }
 
+function BuyerDashboardSkeleton() {
+  return (
+    <>
+      <ul className={workspaceStyles.tileGrid} aria-label="Đang tải tổng quan" aria-busy="true">
+        {Array.from({ length: 3 }, (_, idx) => (
+          <li key={idx} className={workspaceStyles.tileSkeleton}>
+            <Skeleton width="55%" height={13} />
+            <Skeleton width="42%" height={30} />
+          </li>
+        ))}
+      </ul>
+      <div className={workspaceStyles.panel}>
+        <SkeletonCard lines={3} />
+      </div>
+      <div className={workspaceStyles.panel}>
+        <SkeletonTable columns={5} rows={4} />
+      </div>
+    </>
+  );
+}
+
 function BuyerDashboard() {
   const user = useSession().data?.user;
   const overview = useBuyerWorkOverview(user, 'dashboard');
   return (
     <>
-      <RoleBanner
-        role="buyer"
-        kicker="Sổ đặt hoa · Khách mua"
-        userName={user?.fullName}
-        subtitle="Theo dõi chào giá sỉ, tiến trình giao nhận và vé tham quan vườn Tây Tựu."
-      />
-      <QueryContent query={overview.dashboard}>
+      <RoleBanner role="buyer" kicker="Sổ đặt hoa" />
+      <QueryContent query={overview.dashboard} skeleton={<BuyerDashboardSkeleton />}>
         {(data) => {
           const activeWholesale =
             data.latestWholesale &&
@@ -67,7 +98,10 @@ function BuyerDashboard() {
               <BuyerOverviewTiles {...overview} />
               <div className={styles.priorities}>
                 <div>
-                  <Todo data={data} />
+                  <Todo
+                    data={data}
+                    extra={{ turnTotal: overview.turnTotal, lateTotal: overview.lateTotal }}
+                  />
                   <InTransit data={data} />
                 </div>
                 {data.upcomingTours.length > 0 && <NextTicket tours={data.upcomingTours} />}
@@ -107,8 +141,8 @@ function BuyerDashboard() {
   );
 }
 
-function Todo({ data }: { data: BuyerDashboardData }) {
-  const items = buildBuyerTodo(data);
+function Todo({ data, extra }: { data: BuyerDashboardData; extra?: BuyerSidebarCounts }) {
+  const items = buildBuyerTodo(data, extra);
   return (
     <section
       className={workspaceStyles.panel}
@@ -118,7 +152,14 @@ function Todo({ data }: { data: BuyerDashboardData }) {
     >
       <h2 id="buyer-todo">Việc cần làm</h2>
       {!items.length ? (
-        <p className={workspaceStyles.allDone}>Không có việc nào đang chờ bạn.</p>
+        <Empty
+          compact
+          illustration="chrysanthemum-8"
+          title="Không có việc nào đang chờ bạn."
+          action={{ label: 'Xem hoa đang mùa', to: '/hoa' }}
+        >
+          Mọi chào giá, đặt cọc và kiểm nhận đều đã xong.
+        </Empty>
       ) : (
         <>
           <ul className={workspaceStyles.rowList}>
@@ -128,10 +169,20 @@ function Todo({ data }: { data: BuyerDashboardData }) {
                 <ListRow
                   key={item.key}
                   to={item.to}
-                  accent={left?.text === 'đã quá hạn' ? 'late' : undefined}
+                  accent={
+                    item.status === 'late' || left?.text === 'đã quá hạn'
+                      ? 'late'
+                      : item.status === 'your_turn'
+                        ? 'turn'
+                        : undefined
+                  }
                   title={item.title}
                   meta={item.meta}
-                  statuses={<StatusPill status={item.status} label={item.statusLabel} />}
+                  statuses={
+                    item.status === 'late' || item.status === 'your_turn' ? undefined : (
+                      <StatusPill status={item.status} label={item.statusLabel} />
+                    )
+                  }
                   right={
                     left && (
                       <>
@@ -247,8 +298,27 @@ function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
 
 type RecentOrder = BuyerDashboardData['recentOrders'][number];
 
+/** Gom màu trạng thái trong bảng "Đơn gần đây" về 4 nhóm dễ quét thay vì 5–6 màu khác nhau. */
+function recentStatusTone(status: string): PillTone {
+  if (status === 'completed' || status === 'delivered') return 'success';
+  if (status === 'disputed' || status === 'late') return 'danger';
+  if (status === 'pending_payment' || status === 'awaiting_deposit') return 'warn';
+  if (
+    status === 'confirmed' ||
+    status === 'preparing' ||
+    status === 'in_transit' ||
+    status === 'in_production' ||
+    status === 'accepted' ||
+    status === 'bidding' ||
+    status === 'sent'
+  ) {
+    return 'info';
+  }
+  return 'neutral';
+}
+
 const recentColumns: Column<RecentOrder>[] = [
-  { key: 'code', header: 'Mã đơn', title: true, cell: (row) => row.code },
+  { key: 'code', header: 'Mã đơn', title: true, nowrap: true, cell: (row) => row.code },
   { key: 'title', header: 'Nội dung', cell: (row) => row.title },
   { key: 'kind', header: 'Loại', cell: (row) => orderKinds[row.kind] },
   {
@@ -258,6 +328,7 @@ const recentColumns: Column<RecentOrder>[] = [
     cell: (row) => (
       <StatusPill
         status={row.status}
+        tone={recentStatusTone(row.status)}
         label={(row.kind === 'retail' ? retailStates : orderStatuses)[row.status]}
       />
     ),
