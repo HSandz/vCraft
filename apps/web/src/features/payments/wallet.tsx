@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { FactList } from '../../components/fact-list';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -213,14 +214,20 @@ function Withdrawal({ data }: { data: WalletData }) {
     <section className={workspace.panel} aria-labelledby="withdraw">
       <h2 id="withdraw">Rút tiền</h2>
       {data.bank ? (
-        <dl className={styles.bank}>
-          <dt>Tài khoản nhận đã được duyệt</dt>
-          <dd>
-            {data.bank.code}, số tài khoản đuôi {data.bank.accountLast4}
-            <br />
-            {data.bank.holder}
-          </dd>
-        </dl>
+        <div className={styles.bank}>
+          <div className={styles.bankHead}>
+            <h3>Tài khoản nhận tiền</h3>
+            <StatusPill status="active" label="Đã duyệt" />
+          </div>
+          <FactList
+            layout="rows"
+            items={[
+              { label: 'Ngân hàng', value: data.bank.code },
+              { label: 'Tài khoản', value: `••••${data.bank.accountLast4}` },
+              { label: 'Chủ tài khoản', value: data.bank.holder },
+            ]}
+          />
+        </div>
       ) : (
         <div>
           <ActionLink tone="quiet" to="/quan-ly/ho-so#ngan-hang">

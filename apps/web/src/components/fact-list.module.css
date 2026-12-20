@@ -1,0 +1,63 @@
+.facts {
+  margin: 0;
+}
+.facts dt {
+  font-size: var(--text-sm, 14px);
+  color: var(--muted);
+  line-height: 1.35;
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.facts dd small {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm, 14px);
+  font-weight: 400;
+  color: var(--muted);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fact-min, 10rem)), 1fr));
+  gap: 14px 24px;
+}
+.grid > div {
+  display: grid;
+  gap: 3px;
+  align-content: start;
+  min-width: 0;
+}
+.grid > .wide {
+  grid-column: 1 / -1;
+}
+.rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.rows > div:first-child {
+  padding-top: 0;
+}
+.rows > div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.rows dd {
+  text-align: end;
+}
+.rows > .wide {
+  display: grid;
+  justify-content: stretch;
+}
+.rows > .wide dd {
+  text-align: start;
+}

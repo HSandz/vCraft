@@ -1,5 +1,6 @@
 import controls from '../../components/ui.module.css';
 import { useEffect, useRef, useState } from 'react';
+import { FactList } from '../../components/fact-list';
 import { Button, StatusPill } from '../../components/ui';
 import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -96,20 +97,22 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
   const sepayOn = usePaymentMethods().data?.sepay === true;
   return (
     <div className={styles.stack}>
-      <dl className={workspace.stats}>
-        <dt>Tổng giá trị</dt>
-        <dd>{vnd(data.totalVnd)}</dd>
-        <dt>
-          {data.depositBps === 10000 ? 'Trả trước toàn bộ' : `Đặt cọc ${data.depositBps / 100}%`}
-        </dt>
-        <dd>{vnd(data.depositVnd)}</dd>
-        {data.depositBps < 10000 && (
-          <>
-            <dt>Phần còn lại trước khi giao</dt>
-            <dd>{vnd(data.balanceVnd)}</dd>
-          </>
-        )}
-      </dl>
+      <FactList
+        layout="rows"
+        className={styles.moneyRows}
+        items={[
+          { label: 'Tổng giá trị', value: vnd(data.totalVnd) },
+          {
+            label:
+              data.depositBps === 10000 ? 'Trả trước toàn bộ' : `Đặt cọc ${data.depositBps / 100}%`,
+            value: vnd(data.depositVnd),
+          },
+          {
+            label: 'Phần còn lại trước khi giao',
+            value: data.depositBps < 10000 && vnd(data.balanceVnd),
+          },
+        ]}
+      />
       {data.due && BigInt(data.due.amountVnd) > 0n && (
         <form
           onSubmit={(event) =>

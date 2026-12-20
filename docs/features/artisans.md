@@ -218,3 +218,9 @@ Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngâ
   - Ô tìm kiếm có gợi ý nhập (`placeholder`), kèm nút `"Xóa bộ lọc"` dạng `quiet`.
   - Mỗi thẻ hồ sơ hiển thị ảnh đại diện vườn hoặc ký tự viết tắt của tên vườn (44×44 px) thay cho vòng tròn rỗng, cùng nút phụ `"Xem hồ sơ"` (`ActionLink tone="quiet"`).
   - Ảnh minh chứng, ảnh vườn công khai và ảnh chứng nhận trên trang chi tiết duyệt mở trong `PhotoViewer`.
+
+## Dữ kiện hồ sơ dễ đọc (20/12/2026)
+
+- Trang duyệt của BQL ([admin.tsx](../../apps/web/src/features/artisans/admin.tsx)): panel "Hồ sơ đăng ký" dùng `FactList` cho chủ hộ, điện thoại (liên kết `tel:`), email (`mailto:`), địa chỉ, ngân hàng (mã, số, chủ tài khoản) và ghi chú; phiên bản hồ sơ là chữ phụ cạnh tiêu đề, trạng thái đã có ở panel ảnh phía trên.
+- Hồ sơ của chủ vườn ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx)): lý do và ngày xem xét là hai dữ kiện nhãn/giá trị; ảnh vườn hiển thị lưới ô nhỏ với nút "Xóa ảnh" (cùng hộp thoại xác nhận) ngay dưới từng ảnh; mỗi chứng nhận có tên, thẻ trạng thái (BQL đã xác minh/tự cung cấp, hết hạn) và `FactList` đơn vị cấp, ngày cấp, hết hạn.
+- Trang cửa hàng công khai ([pages.tsx](../../apps/web/src/features/artisans/pages.tsx)): cột "Giờ đón khách", chứng nhận và thẻ lô dùng `FactList`; mô tả chi tiết ở [catalog](catalog.md#dữ-kiện-tách-khỏi-dòng-chữ-trên-trang-công-khai-20122026).

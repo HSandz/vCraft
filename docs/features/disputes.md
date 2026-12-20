@@ -34,7 +34,7 @@ Danh sách dùng bảng có mã đơn, nhà vườn, vấn đề và trạng th�
 
 ### Chi tiết khiếu nại đơn sỉ
 
-Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:id` và đếm ngược khi hồ sơ đang chờ nhà vườn phản hồi. Nút chính đưa khách mua đến phần gửi bản nháp, nhà vườn đến phần phản hồi, điều phối đến phần ra quyết định, hoặc tài chính đến phần quyết toán tùy vào bước của hồ sơ. Ảnh minh chứng mở trong khung xem ảnh, phần lịch sử đọc từ API và hiện trạng thái, thời điểm cùng lý do nếu có. Khi gửi biểu mẫu, máy chủ tiếp tục kiểm tra quyền và phiên bản hồ sơ trước khi lưu.
+Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:id` và đếm ngược khi hồ sơ đang chờ nhà vườn phản hồi. Nút chính đưa khách mua đến phần gửi bản nháp, nhà vườn đến phần phản hồi, điều phối đến phần ra quyết định, hoặc tài chính đến phần quyết toán tùy vào bước của hồ sơ. Nội dung hồ sơ chia thành các khối có tiêu đề ([claim-sections.tsx](../../apps/web/src/features/disputes/claim-sections.tsx), dùng chung với khiếu nại bán lẻ): **Nội dung khiếu nại** (nút hội thoại và liên kết xem đơn nằm ở đầu khối; lý do, hướng xử lý và số tiền đề nghị là các dữ kiện `FactList`; mô tả của khách là đoạn trích có nhãn), **Ảnh minh chứng** (nhóm “Khách mua gửi” và “Nhà vườn đối chứng” riêng), **Phản hồi của nhà vườn** và **Quyết định** (quyết định, hoàn tiền, ghi chú). Khối chưa có dữ liệu thì ẩn. Ảnh minh chứng mở trong khung xem ảnh, phần lịch sử đọc từ API và hiện trạng thái, thời điểm cùng lý do nếu có. Khi gửi biểu mẫu, máy chủ tiếp tục kiểm tra quyền và phiên bản hồ sơ trước khi lưu.
 
 ## Backend
 
@@ -60,12 +60,11 @@ Trạng thái phần hàng, khiếu nại, bút toán ký quỹ, lịch sử và
 
 Trong 24 giờ kiểm nhận, khách tạo hồ sơ từ [chi tiết đơn bán lẻ](retail.md) và tải ảnh riêng tư. Khi gửi hồ sơ, API khóa đơn, đóng băng ký quỹ và chuyển sang đang xử lý khiếu nại. Nhà vườn chấp nhận hoặc gửi ảnh đối chứng trong 24 giờ. Hồ sơ có đối chứng hoặc quá hạn đi đến điều phối để hòa giải, sau đó tài chính xác thực hai bước để quyết toán. Kết quả hoàn toàn bộ hoặc hoàn một phần được ghi vào sổ tiền và hàng chờ đối soát.
 
-Hồ sơ bán lẻ dùng cùng bảng `disputes` với khóa ngoại riêng đến đơn lẻ và dùng đường dẫn `/khieu-nai/ban-le/:id`. Khiếu nại lẻ hỗ trợ hoàn toàn bộ, hoàn một phần và bác yêu cầu. Luồng giao bù của đơn sỉ vẫn nằm ở nhánh hậu cần sỉ.
+Màn chi tiết khiếu nại bán lẻ dùng cùng các khối đọc với đơn sỉ ([retail/disputes.tsx](../../apps/web/src/features/retail/disputes.tsx)); biểu mẫu gửi, phản hồi, quyết định và quyết toán nằm trong khối “Xử lý hồ sơ” riêng bên dưới. Hồ sơ bán lẻ dùng cùng bảng `disputes` với khóa ngoại riêng đến đơn lẻ và dùng đường dẫn `/khieu-nai/ban-le/:id`. Khiếu nại lẻ hỗ trợ hoàn toàn bộ, hoàn một phần và bác yêu cầu. Luồng giao bù của đơn sỉ vẫn nằm ở nhánh hậu cần sỉ.
 
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `disputes.service.ts` không còn SQL thô. Khung nhìn khiếu nại nối `Dispute`, `Allocation`, `Order`, `QuotationRequest` và `ArtisanProfile` bằng query builder (hàm `loadViews`); `subtotalVnd` tính bằng `allocationSubtotal` ở TypeScript thay cho `COALESCE(...)::text`. Cập nhật trạng thái dùng `manager.update` với `version: () => 'version + 1'`; hàng chờ quét quá hạn dùng `find` có `order` và `take`. Khóa yêu cầu gốc qua `payments.withOrder` giữ nguyên.
-
 
 ## Nút phụ và thông báo trên luồng khiếu nại (20/12/2026)
 

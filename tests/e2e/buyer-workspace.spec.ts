@@ -55,7 +55,7 @@ test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiế
     'data-state',
     'upcoming',
   );
-  await expect(page.getByText('Người thực hiện tiếp theo')).toBeVisible();
+  await expect(page.getByText(/^Bước tiếp theo/)).toBeVisible();
   await page.getByRole('link', { name: 'Danh sách yêu cầu' }).click();
   await page.getByLabel('Tìm kiếm', { exact: true }).fill(title);
   await expect(page).toHaveURL(/tim=/);

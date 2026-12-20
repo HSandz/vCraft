@@ -184,7 +184,8 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await card.getByLabel('Tên người nhận').fill('Khách thử nghiệm');
     await card.getByLabel('Mã nhận hàng (4 số)', { exact: true }).fill(pin);
     await card.getByRole('button', { name: 'Xác nhận bàn giao' }).click();
-    await expect(card.getByText(/Khách thử nghiệm đã nhận/)).toBeVisible();
+    await expect(card.getByText('Khách thử nghiệm', { exact: true })).toBeVisible();
+    await expect(card.getByText('Nhận lúc', { exact: true })).toBeVisible();
     await noOverflow(courier);
 
     await buyer.goto(`/don-hang/${cold.id}`);
@@ -266,7 +267,14 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await newDrop.getByLabel('Tên người nhận').fill('Khách nhận tại vườn');
     await newDrop.getByLabel('Mã nhận hàng (4 số)').fill(code);
     await newDrop.getByRole('button', { name: 'Xác nhận bàn giao' }).click();
-    await expect(seller.getByText(/Khách nhận tại vườn đã nhận/)).toBeVisible();
+    await expect(seller.getByText('Khách nhận tại vườn', { exact: true })).toBeVisible();
+    // Sau khi bàn giao, ô nhập tên người nhận biến mất nên tìm lại thẻ theo tên người nhận vừa ghi.
+    await expect(
+      seller
+        .getByRole('article')
+        .filter({ hasText: 'Khách nhận tại vườn' })
+        .getByText('Nhận lúc', { exact: true }),
+    ).toBeVisible();
     await buyer.goto(`/don-hang/${order.id}`);
     await buyer.getByText('Gửi khiếu nại trong thời hạn kiểm nhận', { exact: true }).click();
     await buyer.getByLabel('Số tiền yêu cầu hoàn (đồng)').fill('100000');

@@ -94,3 +94,7 @@ Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằn
 ## Thông báo phản hồi đánh giá (20/12/2026)
 
 - Trong [manage.tsx](../../apps/web/src/features/reviews/manage.tsx), kết quả gửi phản hồi công khai của nhà vườn hiển thị bằng toast (`notify.success`) thay cho dòng trạng thái nội tuyến.
+
+## Thẻ đánh giá tách thành khối (20/12/2026)
+
+[ReviewContent](../../apps/web/src/features/reviews/components.tsx) là phần thân dùng chung cho gian hàng công khai và trang [quản lý đánh giá](../../apps/web/src/features/reviews/manage.tsx): tên người đánh giá cùng năm sao, ngữ cảnh (đơn/vé) là nhãn, ba điểm Độ tươi/Đóng gói/Đúng hẹn là ba nhãn điểm nhỏ, nhận xét, ảnh, rồi khối “Phản hồi từ nhà vườn” có ngày và viền riêng. Trang quản lý thay câu tổng hợp bằng ba `StatCard` (điểm trung bình, đơn hoàn tất, đã bán). Biểu mẫu phản hồi là mục “Phản hồi công khai” mở sẵn khi đánh giá chưa có phản hồi, nên chủ vườn vẫn gửi được ngay; sau khi gửi, mục biến mất và khối phản hồi hiện thay.

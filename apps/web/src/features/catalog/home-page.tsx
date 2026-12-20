@@ -12,7 +12,15 @@ import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ProductQuickView } from './quick-view';
 import { ProductPhotoLink } from './product-photo-link';
-import { ActionLink, Empty, ErrorState, Photo, VisitBadge } from '../../components/ui';
+import {
+  ActionLink,
+  Empty,
+  ErrorState,
+  Photo,
+  StatusDot,
+  StatusPill,
+  VisitBadge,
+} from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { classifySeasons } from './season';
 import { Icon } from '../../components/icons';
@@ -734,8 +742,17 @@ function KeepersSection({ home }: { home: Home }) {
                   <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
                 </h3>
                 <p className={styles.keeperFacts}>
-                  {a.generations ? `${a.generations} thế hệ giữ nghề` : 'Nhà vườn Tây Tựu'}
-                  {a.mainCategory ? ` · Hoa chính: ${a.mainCategory.name}` : ''}
+                  <StatusPill
+                    status="generations"
+                    label={a.generations ? `${a.generations} thế hệ giữ nghề` : 'Nhà vườn Tây Tựu'}
+                  />
+                  {a.mainCategory && (
+                    <StatusPill
+                      status="main-category"
+                      label={`Hoa chính: ${a.mainCategory.name}`}
+                      tone="accent"
+                    />
+                  )}
                 </p>
                 <Link className={styles.keeperMore} to={`/nha-vuon/${a.slug}`}>
                   Nghe chuyện của vườn →
@@ -915,6 +932,8 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       : 'Đang xem nhật ký tại vườn';
   const artisanName = batch.artisan?.name ?? query.data?.artisan.name;
   const name = lotNameParts(batch.name);
+  // Lứa đã thu hoạch dùng vòng rỗng, lứa còn đang chăm dùng chấm đặc.
+  const harvested = /^Đã /u.test(phase);
   return (
     <article>
       <Link
@@ -930,11 +949,15 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
       <h3 id={`ten-lua-${batch.code}`}>
         <Link to={`/lo/${batch.code}`}>{name.title}</Link>
       </h3>
-      <p className={styles.batchMeta}>
-        {name.cycle && <span>{name.cycle}</span>}
-        <span>{phase}</span>
-        {artisanName && <span>{artisanName}</span>}
-      </p>
+      <div className={styles.batchMeta}>
+        <StatusDot state={harvested ? 'none' : 'growing'}>{phase}</StatusDot>
+        {(artisanName || name.cycle) && (
+          <p>
+            {artisanName && <span>{artisanName}</span>}
+            {name.cycle && <span>{name.cycle}</span>}
+          </p>
+        )}
+      </div>
     </article>
   );
 }

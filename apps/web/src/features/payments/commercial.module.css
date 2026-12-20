@@ -69,3 +69,8 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+
+/* Bảng tiền của một đơn (tổng, đặt cọc, còn lại): hàng nhãn trái - số tiền phải, không kéo hết bề rộng. */
+.moneyRows {
+  max-inline-size: 28rem;
+}

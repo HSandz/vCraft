@@ -107,3 +107,11 @@ Xem [dữ liệu demo](../development.md#giữ-lịch-tham-quan-còn-đặt-đư
 ## Thông báo quản lý trải nghiệm và check-in (20/12/2026)
 
 - Trong [manage.tsx](../../apps/web/src/features/tourism/manage.tsx), kết quả xác nhận check-in vé tham quan và tạo trải nghiệm mới hiển thị qua toast (`notify.success`).
+
+## Tách dữ kiện khỏi dòng chữ (20/12/2026)
+
+Các màn hình tham quan đọc theo nhãn và giá trị thay vì một dòng ghép bằng dấu “·”, dùng chung [FactList](../../apps/web/src/components/fact-list.tsx). Chỉ đổi cách trình bày, không đổi dữ liệu hay API.
+
+- **Chi tiết trải nghiệm** ([pages.tsx](../../apps/web/src/features/tourism/pages.tsx)): đầu trang chỉ còn điểm sao + tên vườn và địa chỉ ở dòng dưới. Khung xanh liệt kê Ngày giờ, Giá mỗi khách, Còn chỗ (của khung đang chọn), Loại hình, Thời lượng, Hủy miễn phí và một nút **Chọn giờ**. Khi chưa chọn được khung còn chỗ, khung vẫn hiện ba dữ kiện cố định của trải nghiệm. Thẻ đặt vé trình bày giá cơ bản và giảm giá nhóm thành hàng, còn lời nhắc đăng nhập là `Notice`.
+- **Thẻ vé** ([ticket.tsx](../../apps/web/src/components/ticket.tsx)): Vườn, Ngày, Giờ và Số khách (hoặc `guestsHeading`, ví dụ “Chỗ trống”) xếp lưới hai cột; tổng tiền tách thành dòng riêng (`total`), phần giảm giá nhóm là dòng phụ (`totalHint`). Dùng ở ví vé, chi tiết vé và vé sắp tới trên `/khach-hang`.
+- **Quản lý tham quan** ([manage.tsx](../../apps/web/src/features/tourism/manage.tsx)): mỗi trải nghiệm có tên, nhãn loại hình/thời lượng và `PriceTag`; “Danh sách đặt vé gần đây” là `DataTable` (Mã vé/Khách, Trải nghiệm, Ngày và khung giờ, Số khách, Tiền, Trạng thái) trên điện thoại tự xếp thành thẻ; giờ check-in là dòng phụ dưới nhãn trạng thái.

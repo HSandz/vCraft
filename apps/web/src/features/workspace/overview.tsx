@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Navigate } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
+import { FactList } from '../../components/fact-list';
 import { Icon } from '../../components/icons';
 import {
   ActionLink,
@@ -204,10 +205,22 @@ export function ArtisanOverview() {
                   <h2>{farm.name}</h2>
                   <VisitBadge visit={farm.visitStatus} />
                 </div>
-                <p className={styles.farmCardMeta}>
-                  Lượt đặt tham quan hôm nay: <strong>{work?.todayToursCount ?? 0}</strong> lượt
-                  {farm.publicReady ? ' · Đã hiển thị công khai' : ' · Chưa đủ mục công khai'}
-                </p>
+                <FactList
+                  className={styles.farmCardFacts}
+                  min="9rem"
+                  items={[
+                    { label: 'Lượt đặt tham quan hôm nay', value: work?.todayToursCount ?? 0 },
+                    {
+                      label: 'Hiển thị công khai',
+                      value: (
+                        <StatusPill
+                          status={farm.publicReady ? 'active' : 'pending'}
+                          label={farm.publicReady ? 'Đã hiển thị' : 'Chưa đủ mục công khai'}
+                        />
+                      ),
+                    },
+                  ]}
+                />
                 <div className={styles.farmCardActions}>
                   {user?.farm?.isOwner && (
                     <Link to="/quan-ly/ho-so" className={styles.secondaryAction}>
@@ -274,7 +287,9 @@ export function ArtisanOverview() {
                       {batch.name}
                     </Link>
                     <p className={styles.meta}>
-                      {batch.code} · {batch.productName} · {batch.milestoneCount} mốc
+                      <span className={styles.codeChip}>{batch.code}</span>
+                      {!batch.name.toLowerCase().includes(batch.productName.toLowerCase()) &&
+                        ` ${batch.productName}`}
                     </p>
                     <div className={styles.activeBatchMetaRow}>
                       <StatusPill
@@ -285,6 +300,7 @@ export function ArtisanOverview() {
                           (batch.status === 'published' ? 'Đang canh tác' : 'Nháp')
                         }
                       />
+                      <span className={styles.meta}>{batch.milestoneCount} mốc</span>
                       <ActionLink
                         to={`/quan-ly/lo/${batch.id}#ghi-moc`}
                         tone="quiet"
@@ -378,22 +394,28 @@ function ArtisanNews() {
     (item) => item.pinned && item.category !== 'lich-cup-dien-nuoc' && !utilityIds.has(item.id),
   );
 
-  const renderCompactList = (title: string, items: News[]) => {
+  /** Mỗi nhóm chỉ hiện vài tin mới nhất; phần còn lại nằm ở trang tin tức. */
+  const renderCompactList = (title: string, items: News[], limit: number, all: string) => {
     if (!items.length) return null;
     return (
       <div className={styles.newsGroup}>
         <h3>{title}</h3>
         <ul className={styles.compactNews}>
-          {items.map((news) => (
+          {items.slice(0, limit).map((news) => (
             <li key={news.id}>
+              <div className={styles.newsChips}>
+                <span className={styles.newsDate}>{date(news.publishedAt)}</span>
+                {news.scope === 'internal' && <span className={styles.newsDate}>Nội bộ</span>}
+              </div>
               <Link to={`/tin-tuc/${news.slug}`}>{news.title}</Link>
-              <span className={styles.meta}>
-                {date(news.publishedAt)}
-                {news.scope === 'internal' ? ' · Nội bộ' : ''}
-              </span>
             </li>
           ))}
         </ul>
+        {items.length > limit && (
+          <Link to={all} className={styles.newsMore}>
+            Xem tất cả ({items.length})
+          </Link>
+        )}
       </div>
     );
   };
@@ -413,8 +435,13 @@ function ArtisanNews() {
         />
       ) : (
         <div className={styles.newsGrid}>
-          {renderCompactList('Tin ghim', pinnedItems)}
-          {renderCompactList('Lịch cúp điện, nước', utilityItems)}
+          {renderCompactList('Tin ghim', pinnedItems, 4, '/tin-tuc')}
+          {renderCompactList(
+            'Lịch cúp điện, nước',
+            utilityItems,
+            3,
+            '/tin-tuc?chuyen-muc=lich-cup-dien-nuoc',
+          )}
         </div>
       )}
     </section>

@@ -1,0 +1,63 @@
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.head h2 {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Lời khách mua và lời nhà vườn trình bày như đoạn trích có nhãn, tách khỏi các dữ kiện. */
+.quote {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1.1rem 0 0;
+}
+
+.quote figcaption {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.quote blockquote,
+.reply {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background: var(--mist);
+  border-inline-start: 3px solid var(--tone-accent-border, var(--line));
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem 1.5rem;
+}
+
+.groups h3 {
+  margin: 0 0 0.5rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.none {
+  margin: 0;
+  color: var(--muted);
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FactList } from './fact-list';
 import styles from './ticket.module.css';
 
 /**
@@ -11,6 +12,9 @@ export function Ticket({
   dateLabel,
   timeLabel,
   guestsLabel,
+  guestsHeading = 'Số khách',
+  total,
+  totalHint,
   status,
   media,
   qr,
@@ -23,6 +27,11 @@ export function Ticket({
   dateLabel?: string;
   timeLabel?: string;
   guestsLabel?: string;
+  /** Nhãn của dữ kiện thứ tư: “Số khách” với vé đã đặt, “Chỗ trống” với khung giờ còn mở. */
+  guestsHeading?: string;
+  /** Tổng tiền của vé, tách khỏi số khách để dễ thấy; `totalHint` là dòng phụ như số tiền đã giảm. */
+  total?: ReactNode;
+  totalHint?: ReactNode;
   status?: ReactNode;
   media?: ReactNode;
   qr?: ReactNode;
@@ -39,12 +48,23 @@ export function Ticket({
             {status}
           </div>
           <h3 className={styles.title}>{title}</h3>
-          <ul className={styles.facts}>
-            {farmName && <li>Vườn: {farmName}</li>}
-            {dateLabel && <li>Ngày: {dateLabel}</li>}
-            {timeLabel && <li>Giờ: {timeLabel}</li>}
-            {guestsLabel && <li>Số khách: {guestsLabel}</li>}
-          </ul>
+          <FactList
+            className={styles.facts}
+            min="8.5rem"
+            items={[
+              { label: 'Vườn', value: farmName },
+              { label: 'Ngày', value: dateLabel },
+              { label: 'Giờ', value: timeLabel },
+              { label: guestsHeading, value: guestsLabel },
+            ]}
+          />
+          {total && (
+            <p className={styles.total}>
+              <span>Tổng tiền</span>
+              <strong>{total}</strong>
+              {totalHint && <small>{totalHint}</small>}
+            </p>
+          )}
           {actions && <div className={styles.actions}>{actions}</div>}
         </div>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Button, Photo } from '../../components/ui';
+import { PriceTag } from '../../components/design';
+import { Button, Photo, StatusPill, type PillTone } from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
@@ -9,6 +10,7 @@ import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Control, Feedback, useWrite } from '../workspace/forms';
+import { DataTable, type Column } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
   addTourSlot,
@@ -20,6 +22,62 @@ import {
   type TourType,
 } from './api';
 import styles from './tourism.module.css';
+
+type ManagedBooking = FarmTourManageData['bookings'][number];
+
+const BOOKING_TONES: Record<string, PillTone> = {
+  pending_payment: 'warn',
+  confirmed: 'info',
+  checked_in: 'success',
+  completed: 'success',
+  cancelled: 'danger',
+  no_show: 'neutral',
+};
+
+/** Cột của bảng đặt vé gần đây: mã và khách là định danh dòng, giờ check-in là dòng phụ dưới trạng thái. */
+const bookingColumns: Column<ManagedBooking>[] = [
+  {
+    key: 'code',
+    header: 'Mã vé / Khách',
+    title: true,
+    cell: (b) => (
+      <span className={styles.cellStack}>
+        <strong>{b.code}</strong>
+        <small>{b.buyerName}</small>
+      </span>
+    ),
+  },
+  { key: 'experience', header: 'Trải nghiệm', cell: (b) => b.experienceTitle },
+  {
+    key: 'when',
+    header: 'Ngày & khung giờ',
+    nowrap: true,
+    cell: (b) => (
+      <span className={styles.cellStack}>
+        <span>{date(b.visitDate)}</span>
+        <small>
+          {b.startTime}–{b.endTime}
+        </small>
+      </span>
+    ),
+  },
+  { key: 'guests', header: 'Số khách', numeric: true, cell: (b) => b.guests },
+  { key: 'total', header: 'Tiền', numeric: true, cell: (b) => vnd(b.totalVnd) },
+  {
+    key: 'status',
+    header: 'Trạng thái',
+    cell: (b) => (
+      <span className={styles.cellStack}>
+        <StatusPill
+          status={b.status}
+          label={TOUR_BOOKING_STATUS_LABELS[b.status] ?? b.status}
+          tone={BOOKING_TONES[b.status] ?? 'neutral'}
+        />
+        {b.checkedInAt && <small>Check-in lúc {dateTime(b.checkedInAt)}</small>}
+      </span>
+    ),
+  },
+];
 
 interface BarcodeDetectorLike {
   detect(source: HTMLVideoElement): Promise<{ rawValue?: string }[]>;
@@ -60,13 +118,23 @@ function FarmTourismContent() {
               <ul className={styles.cards}>
                 {data.experiences.map((exp) => (
                   <li key={exp.id} className={styles.card}>
-                    <div className={styles.row}>
-                      <strong>
-                        {exp.title} ({TOUR_TYPE_LABELS[exp.type]})
-                      </strong>
-                      <span>
-                        {vnd(exp.pricePerGuestVnd)}/khách · {exp.durationMinutes} phút
-                      </span>
+                    <div className={styles.expHead}>
+                      <div className={styles.expTitle}>
+                        <strong>{exp.title}</strong>
+                        <span className={styles.tagRow}>
+                          <StatusPill
+                            status="type"
+                            label={TOUR_TYPE_LABELS[exp.type]}
+                            tone="accent"
+                          />
+                          <StatusPill status="duration" label={`${exp.durationMinutes} phút`} />
+                        </span>
+                      </div>
+                      <PriceTag
+                        price={Number(exp.pricePerGuestVnd)}
+                        unit="khách"
+                        caption="Giá mỗi khách"
+                      />
                     </div>
                     {exp.photos.length > 0 && (
                       <div className={styles.gallery}>
@@ -102,23 +170,12 @@ function FarmTourismContent() {
               {!data.bookings.length ? (
                 <p className={styles.metaMuted}>Chưa có khách đặt vé.</p>
               ) : (
-                <ul className={styles.cards}>
-                  {data.bookings.map((b) => (
-                    <li key={b.id} className={styles.card}>
-                      <div className={styles.row}>
-                        <strong>
-                          {b.code} · {b.buyerName}
-                        </strong>
-                        <span>{TOUR_BOOKING_STATUS_LABELS[b.status] ?? b.status}</span>
-                      </div>
-                      <p className={styles.metaMuted}>
-                        {b.experienceTitle} · {date(b.visitDate)} ({b.startTime}–{b.endTime}) ·{' '}
-                        {b.guests} khách · {vnd(b.totalVnd)}
-                        {b.checkedInAt ? ` · Check-in lúc ${dateTime(b.checkedInAt)}` : ''}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+                <DataTable
+                  label="Danh sách đặt vé gần đây"
+                  columns={bookingColumns}
+                  rows={data.bookings}
+                  rowKey={(b) => b.id}
+                />
               )}
             </section>
           </>

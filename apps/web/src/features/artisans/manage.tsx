@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query';
 import { useBlocker } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
-import { ActionLink, Button, ConfirmDialog, Empty, Notice } from '../../components/ui';
+import { FactList } from '../../components/fact-list';
+import { ActionLink, Button, ConfirmDialog, Empty, Notice, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { date } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -183,10 +184,15 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
     <>
       <section className={styles.panel}>
         <h2>{status}</h2>
-        {(profile.review.reason || profile.statusReason) && (
-          <p>{profile.review.reason || profile.statusReason}</p>
-        )}
-        {profile.review.reviewedAt && <p>Ngày xem xét {date(profile.review.reviewedAt)}</p>}
+        <FactList
+          items={[
+            { label: 'Lý do', value: profile.review.reason || profile.statusReason, wide: true },
+            {
+              label: 'Ngày xem xét',
+              value: profile.review.reviewedAt && date(profile.review.reviewedAt),
+            },
+          ]}
+        />
         {active &&
           (profile.publicReady ? (
             <div className={styles.actions}>
@@ -315,13 +321,15 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
                     label="Ảnh đại diện"
                   />
                   <h3>Ảnh vườn</h3>
-                  <MediaEditor
-                    ownerType="artisan-garden"
-                    ownerId={profile.id}
-                    images={profile.public.gardenPhotos}
-                    maximum={10}
-                    label="Ảnh vườn"
-                  />
+                  <div className={manageStyles.photoTiles}>
+                    <MediaEditor
+                      ownerType="artisan-garden"
+                      ownerId={profile.id}
+                      images={profile.public.gardenPhotos}
+                      maximum={10}
+                      label="Ảnh vườn"
+                    />
+                  </div>
                 </section>
                 <section id="vi-tri" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
                   <h2>Vị trí vườn</h2>
@@ -358,12 +366,21 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
                     <ul className={styles.list}>
                       {profile.public.certificates.map((item) => (
                         <li key={item.id}>
-                          <h3>{item.name}</h3>
-                          <p>
-                            {item.issuer} ·{' '}
-                            {item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
-                            {item.expired ? ' · Hết hạn' : ''}
-                          </p>
+                          <div className={manageStyles.certHead}>
+                            <h3>{item.name}</h3>
+                            <StatusPill
+                              status={item.verified ? 'active' : 'pending'}
+                              label={item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
+                            />
+                            {item.expired && <StatusPill status="expired" label="Hết hạn" />}
+                          </div>
+                          <FactList
+                            items={[
+                              { label: 'Đơn vị cấp', value: item.issuer },
+                              { label: 'Ngày cấp', value: date(item.issuedOn) },
+                              { label: 'Hết hạn', value: item.expiresOn && date(item.expiresOn) },
+                            ]}
+                          />
                           <Disclosure summary={<>Sửa chứng nhận {item.name}</>}>
                             <CertificateForm certificate={item} />
                           </Disclosure>

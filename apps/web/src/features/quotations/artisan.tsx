@@ -1,4 +1,11 @@
-import { QuotedFlowers, RequestedFlowers, RevisionPanel } from './rfq-lines';
+import {
+  QuotedFlowers,
+  RequestedFlowers,
+  RevisionPanel,
+  SpecificationQuote,
+  contactFacts,
+} from './rfq-lines';
+import { FactList } from '../../components/fact-list';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
 import { useParams } from 'react-router';
@@ -178,9 +185,6 @@ function InvitationContent({ request }: { request: Received }) {
     <>
       <section className={styles.panel}>
         <h2>Tiến trình</h2>
-        <p>
-          {request.code} · <strong>{requestStages[request.status]}</strong>
-        </p>
         <RequestSteps
           status={request.status}
           stoppedAt={stoppedStep(request.status, undefined, bid ? 'bidding' : 'sent')}
@@ -193,48 +197,65 @@ function InvitationContent({ request }: { request: Received }) {
         )}
       </section>
       <section className={styles.panel}>
-        <h2>Nội dung yêu cầu</h2>
-        <RequestedFlowers lines={request.lineItems} />
-        {!request.declined && (
-          <ThreadAction
-            label="Nhắn tin với khách mua"
-            context={{ contextType: 'rfq_thread', contextId: request.id }}
-          />
-        )}
-        <p>
-          {request.code} · {requestStages[request.status]}
-          {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
-        </p>
-        <p>{request.specification}</p>
-        <dl className={styles.stats}>
-          <dt>Số lượng</dt>
-          <dd>
-            {(request.quantity &&
-              bundleHint(request.quantity, request.unit ?? '', request.referenceBundleSize)) ||
-              `${request.quantity?.toLocaleString('vi-VN')} ${unit}`}
-          </dd>
-          <dt>Ngày cần giao</dt>
-          <dd>{date(request.neededOn)}</dd>
-          <dt>Hạn chào giá</dt>
-          <dd>
-            <DeadlineValue deadline={request.bidDeadline} original={request.originalBidDeadline} />
-          </dd>
-          <dt>Nhận hàng</dt>
-          <dd>
-            {request.deliveryTimeSlot && request.deliveryTimeSlot + ' · '}
-            {request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}
-          </dd>
-          <dt>Liên hệ</dt>
-          <dd>
-            {request.contact.name} · {request.contact.phone} · {request.contact.email}
-          </dd>
-          {request.desiredUnitPrice != null && (
-            <>
-              <dt>Đơn giá mong muốn</dt>
-              <dd>{money(request.desiredUnitPrice)}</dd>
-            </>
+        <div className={styles.panelHead}>
+          <h2>Nội dung yêu cầu</h2>
+          {!request.declined && (
+            <ThreadAction
+              label="Nhắn tin với khách mua"
+              context={{ contextType: 'rfq_thread', contextId: request.id }}
+            />
           )}
-        </dl>
+        </div>
+        <section className={styles.briefGroup} aria-labelledby="brief-need">
+          <h3 id="brief-need">Hàng cần</h3>
+          <RequestedFlowers lines={request.lineItems} />
+          <SpecificationQuote specification={request.specification} lines={request.lineItems} />
+          <FactList
+            items={[
+              {
+                label: 'Số lượng',
+                value:
+                  (request.quantity &&
+                    bundleHint(
+                      request.quantity,
+                      request.unit ?? '',
+                      request.referenceBundleSize,
+                    )) ||
+                  `${request.quantity?.toLocaleString('vi-VN')} ${unit}`,
+              },
+              {
+                label: 'Đơn giá mong muốn',
+                value: request.desiredUnitPrice != null ? money(request.desiredUnitPrice) : null,
+              },
+            ]}
+          />
+        </section>
+        <section className={styles.briefGroup} aria-labelledby="brief-delivery">
+          <h3 id="brief-delivery">Giao nhận &amp; liên hệ</h3>
+          <FactList
+            min="16rem"
+            items={[
+              { label: 'Ngày cần giao', value: date(request.neededOn) },
+              {
+                label: 'Hạn chào giá',
+                value: (
+                  <DeadlineValue
+                    deadline={request.bidDeadline}
+                    original={request.originalBidDeadline}
+                  />
+                ),
+              },
+              { label: 'Khung giờ nhận ưu tiên', value: request.deliveryTimeSlot },
+              {
+                label: 'Nhận hàng',
+                value:
+                  request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress,
+                wide: true,
+              },
+              ...contactFacts(request.contact),
+            ]}
+          />
+        </section>
         {request.images.length > 0 && (
           <div className={styles.mediaGrid}>
             {request.images.map((image, index) => (

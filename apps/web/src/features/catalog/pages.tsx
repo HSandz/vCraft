@@ -8,6 +8,8 @@ import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag } from '../../components/design';
+import { Disclosure } from '../../components/disclosure';
+import { FactList } from '../../components/fact-list';
 import { Icon } from '../../components/icons';
 import { PhotoViewer } from '../../components/photo-lightbox';
 import { useArrivalFocus, useHeroTransition } from '../../components/card-transition';
@@ -421,6 +423,17 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 unit={unitName[displayedUnit] ?? displayedUnit}
                 updatedAt={p.priceUpdatedAt}
               />
+              <FactList
+                layout="rows"
+                items={[
+                  {
+                    label: 'Đặt sỉ tối thiểu',
+                    value: p.minWholesaleQty
+                      ? `${p.minWholesaleQty.toLocaleString('vi-VN')} ${unitName[p.unit] ?? p.unit}`
+                      : null,
+                  },
+                ]}
+              />
               {normalizedTiers.length > 0 && (
                 <table className={styles.tierTable}>
                   <caption>Giá sỉ theo bậc số lượng</caption>
@@ -442,13 +455,12 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                   </tbody>
                 </table>
               )}
-              <p>
-                {p.minWholesaleQty
-                  ? `Đặt sỉ tối thiểu ${p.minWholesaleQty.toLocaleString('vi-VN')} ${unitName[p.unit]}. `
-                  : ''}
-                Giá thực tế được nhà vườn xác nhận trong chào giá theo số lượng và ngày giao bạn
-                cần.
-              </p>
+              <Disclosure summary="Giá thực tế được xác định thế nào?">
+                <p className={styles.panelNote}>
+                  Giá thực tế được nhà vườn xác nhận trong chào giá theo số lượng và ngày giao bạn
+                  cần.
+                </p>
+              </Disclosure>
               {canQuote && (
                 <ActionLink
                   to={`/yeu-cau-bao-gia/tao?${quoteParams}`}

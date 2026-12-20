@@ -385,12 +385,27 @@
   border-top: 1px solid var(--line);
   padding-top: 24px;
 }
-.certificates p {
-  font-size: var(--text-sm);
-  margin-bottom: 8px;
+.certificates article {
+  display: grid;
+  gap: 12px;
+  align-content: start;
 }
-.certificates small {
+.certHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.certHead h3 {
+  margin: 0;
+}
+.certNote {
+  font-size: var(--text-sm);
   color: var(--muted);
+}
+.farmerFacts {
+  margin-block: 12px 20px;
+  font-size: var(--text-sm);
 }
 .end {
   border-top: 1px solid var(--line);

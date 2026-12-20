@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { getSession, sessionKey } from '../features/auth/api';
 import { getCategories, getHome, getProducts } from '../features/catalog/api';
 import { getTrace } from '../features/traceability/api';
 
@@ -18,6 +19,9 @@ export function prefetchRouteData(
   for (const key of ['home', 'products', 'categories', 'trace']) {
     client.setQueryDefaults([key], { staleTime: FRESH_MS });
   }
+  // Phiên quyết định header và thanh bên khu làm việc: tải song song với mã trang để thanh bên có ngay
+  // ở lần vẽ đầu thay vì hiện sau một vòng chờ mạng.
+  void client.prefetchQuery({ queryKey: sessionKey, queryFn: getSession, staleTime: 30_000 });
   const { pathname, search } = location;
   if (pathname === '/') {
     void client.prefetchQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });

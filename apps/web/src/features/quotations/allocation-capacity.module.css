@@ -101,3 +101,16 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+/* Điều kiện chào giá (tối đa, đơn giá, hiệu lực) dưới ô số lượng: nhỏ gọn, không lấn ô nhập. */
+.capRow .capFacts,
+.capFacts {
+  margin-top: 6px;
+  gap: 6px 16px;
+}
+.capFacts dt {
+  font-size: 12px;
+}
+.capFacts dd {
+  font-size: var(--text-sm, 14px);
+}

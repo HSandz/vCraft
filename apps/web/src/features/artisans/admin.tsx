@@ -3,6 +3,7 @@ import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useParams } from 'react-router';
 import { TextField } from '../../components/controls';
 import { Disclosure } from '../../components/disclosure';
+import { FactList } from '../../components/fact-list';
 import { Seal } from '../../components/ornament';
 import { PhotoViewer } from '../../components/photo-lightbox';
 import { ActionLink, Button, Empty, Field, Photo, StatusPill } from '../../components/ui';
@@ -397,35 +398,39 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
       </section>
 
       <section className={styles.panel}>
-        <h2>Hồ sơ đăng ký</h2>
-        <p>
-          <strong>{farmStatuses[profile.status]}</strong> · Phiên bản {profile.version}
-        </p>
-        <dl className={styles.stats}>
-          <dt>Chủ hộ</dt>
-          <dd>{registration.ownerName ?? '—'}</dd>
-          <dt>Email</dt>
-          <dd>{profile.email}</dd>
-          <dt>Số điện thoại</dt>
-          <dd>{registration.phone ?? '—'}</dd>
-          <dt>Địa chỉ vườn</dt>
-          <dd>{registration.address}</dd>
-          {profile.bank?.bankAccountNumber && (
-            <>
-              <dt>Tài khoản ngân hàng</dt>
-              <dd>
-                {profile.bank.bankCode} · {profile.bank.bankAccountNumber} (
-                {profile.bank.bankAccountHolder})
-              </dd>
-            </>
-          )}
-          {registration.note && (
-            <>
-              <dt>Ghi chú</dt>
-              <dd>{registration.note}</dd>
-            </>
-          )}
-        </dl>
+        <div className={styles.panelHead}>
+          <h2>Hồ sơ đăng ký</h2>
+          {/* Trạng thái phải luôn thấy: sau khi duyệt, panel ảnh phía trên chỉ còn con dấu "BQL xác nhận". */}
+          <span className={adminStyles.versionTag}>
+            <StatusPill status={profile.status} label={farmStatuses[profile.status]} />
+            <small>Phiên bản {profile.version}</small>
+          </span>
+        </div>
+        <FactList
+          min="16rem"
+          items={[
+            { label: 'Chủ hộ', value: registration.ownerName ?? '—' },
+            {
+              label: 'Số điện thoại',
+              value: registration.phone ? (
+                <a href={`tel:${registration.phone.replace(/[^\d+]/g, '')}`}>
+                  {registration.phone}
+                </a>
+              ) : (
+                '—'
+              ),
+            },
+            { label: 'Email', value: <a href={`mailto:${profile.email}`}>{profile.email}</a> },
+            { label: 'Địa chỉ vườn', value: registration.address, wide: true },
+            { label: 'Ngân hàng', value: profile.bank?.bankAccountNumber && profile.bank.bankCode },
+            { label: 'Số tài khoản', value: profile.bank?.bankAccountNumber },
+            {
+              label: 'Chủ tài khoản',
+              value: profile.bank?.bankAccountNumber && profile.bank.bankAccountHolder,
+            },
+            { label: 'Ghi chú', value: registration.note, wide: true },
+          ]}
+        />
         {hasCoords && (
           <Disclosure
             summary={`Vị trí vườn: ${formatCoordinate(profile.public.lat!)}, ${formatCoordinate(profile.public.lng!)}`}

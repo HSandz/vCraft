@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
-import { ActionLink, Button, Empty } from '../../components/ui';
+import { FactList } from '../../components/fact-list';
+import { ActionLink, Button, Empty, StatusPill, type PillTone } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
@@ -19,6 +20,7 @@ import workspace from '../workspace/workspace.module.css';
 import { createManifest, createShipment, deliverShipment } from './api';
 import { ShipperRouteMap } from './route-map';
 import runSheetStyles from './run-sheet.module.css';
+import shipmentStyles from './shipment-card.module.css';
 
 const slots = ['04:00-07:00', '08:00-11:00', '14:00-17:00', '18:00-21:00'];
 const modes: Record<string, string> = {
@@ -33,6 +35,24 @@ const status: Record<string, string> = {
   delivered: 'Đã bàn giao',
   cancelled: 'Đã hủy',
 };
+const statusTone: Record<string, PillTone> = {
+  planned: 'warn',
+  in_transit: 'info',
+  delivered: 'success',
+  cancelled: 'danger',
+};
+
+/** Nhãn trạng thái chuyến giao dùng chung cho thẻ chuyến và bảng giao của người giao hàng. */
+function ShipmentStatus({ value, className }: { value: string; className?: string }) {
+  return (
+    <StatusPill
+      status={value}
+      label={status[value] ?? value}
+      tone={statusTone[value] ?? 'neutral'}
+      className={className}
+    />
+  );
+}
 
 interface Shipment {
   id: string;
@@ -210,38 +230,31 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                       {item.orderCode} · {item.timeSlot}
                     </p>
                   </div>
-                  <span className={runSheetStyles.state}>{status[item.status]}</span>
+                  <ShipmentStatus value={item.status} className={runSheetStyles.state} />
                 </div>
-                <dl className={runSheetStyles.facts}>
-                  {item.farmAddress && (
-                    <div>
-                      <dt>Điểm lấy vườn</dt>
-                      <dd>{item.farmAddress}</dd>
-                    </div>
-                  )}
-                  <div>
-                    <dt>Địa chỉ giao</dt>
-                    <dd>{address}</dd>
-                  </div>
-                  <div>
-                    <dt>Số lượng</dt>
-                    <dd>{item.plannedQty.toLocaleString('vi-VN')} đơn vị</dd>
-                  </div>
-                  {item.contactName && (
-                    <div>
-                      <dt>Người nhận</dt>
-                      <dd>{item.contactName}</dd>
-                    </div>
-                  )}
-                </dl>
+                <FactList
+                  layout="rows"
+                  items={[
+                    { label: 'Lấy hàng', value: item.farmAddress, wide: true },
+                    { label: 'Giao đến', value: address, wide: true },
+                    {
+                      label: 'Số lượng',
+                      value: `${item.plannedQty.toLocaleString('vi-VN')} đơn vị`,
+                    },
+                    { label: 'Người nhận', value: item.contactName },
+                    {
+                      label: 'Đã nhận bởi',
+                      value: item.deliveredAt ? item.recipientName : null,
+                    },
+                    {
+                      label: 'Nhận lúc',
+                      value: item.deliveredAt ? dateTime(item.deliveredAt) : null,
+                    },
+                  ]}
+                />
                 {item.otp && (
                   <p className={runSheetStyles.otp}>
                     Mã bàn giao <strong>{item.otp}</strong>
-                  </p>
-                )}
-                {item.deliveredAt && (
-                  <p>
-                    {item.recipientName} đã nhận lúc {dateTime(item.deliveredAt)}.
                   </p>
                 )}
                 <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
@@ -353,29 +366,37 @@ function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
   const canDeliver =
     role === 'shipper' || (role === 'member' && ['pickup', 'farm_delivery'].includes(item.mode));
   return (
-    <article className={styles.card}>
-      <h3>
-        {item.orderCode} · {item.farmName}
-      </h3>
-      <p>
-        {item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode]} · {item.timeSlot} ·{' '}
-        {status[item.status]}
-      </p>
-      <p>
-        {item.plannedQty.toLocaleString('vi-VN')} đơn vị ·{' '}
-        {item.deliveryAddress || 'Bàn giao tại vườn'}
-      </p>
-      {item.otp && (
-        <p>
-          Mã nhận hàng <strong className={styles.otp}>{item.otp}</strong>
-        </p>
+    <article className={`${styles.card} ${shipmentStyles.card}`}>
+      <header className={shipmentStyles.head}>
+        <h3>
+          {item.orderCode} · {item.farmName}
+        </h3>
+        <ShipmentStatus value={item.status} />
+      </header>
+      <FactList
+        min="6.5rem"
+        items={[
+          {
+            label: 'Hình thức',
+            value: item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode],
+          },
+          { label: 'Khung giờ', value: item.timeSlot },
+          { label: 'Số lượng', value: `${item.plannedQty.toLocaleString('vi-VN')} đơn vị` },
+          { label: 'Địa điểm', value: item.deliveryAddress || 'Bàn giao tại vườn', wide: true },
+          {
+            label: 'Mã nhận hàng',
+            value: item.otp && <strong className={shipmentStyles.otp}>{item.otp}</strong>,
+          },
+          { label: 'Người nhận', value: item.deliveredAt ? item.recipientName : null },
+          { label: 'Nhận lúc', value: item.deliveredAt ? dateTime(item.deliveredAt) : null },
+        ]}
+      />
+      {item.photos.length > 0 && (
+        <section className={shipmentStyles.photos}>
+          <h4>Ảnh bàn giao</h4>
+          <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
+        </section>
       )}
-      {item.deliveredAt && (
-        <p>
-          {item.recipientName} đã nhận lúc {dateTime(item.deliveredAt)}.
-        </p>
-      )}
-      <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
       {canDeliver && item.status === 'planned' && (
         <Command
           primary

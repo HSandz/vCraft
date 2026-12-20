@@ -12,7 +12,7 @@ import { COORDINATOR_ROLES, FINANCE_ROLES, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor } from '../auth/two-factor';
 import { OrderShipments } from '../logistics/pages';
-import { EvidenceField, EvidencePhotos, evidenceFiles, vnd } from '../payments/commercial';
+import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import styles from '../payments/commercial.module.css';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -21,6 +21,7 @@ import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
+import { ClaimSections } from './claim-sections';
 import { createDispute, issueDisputeVerdict, respondToDispute, submitDispute } from './api';
 
 const reasons: Record<string, string> = {
@@ -308,37 +309,44 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         }
         action={action && <ActionLink to={`#${action.target}`}>{action.label}</ActionLink>}
       />
-      <section className={workspace.panel}>
-        <h2>{reasons[claim.reason]}</h2>
-        {claim.status !== 'draft' && (
-          <ThreadAction
-            label={side === 'farm' ? 'Nhắn tin với khách mua' : 'Mở hội thoại khiếu nại'}
-            context={{ contextType: 'dispute_thread', contextId: claim.id }}
-          />
-        )}
-        <p>{claim.description}</p>
-        <p>
-          Yêu cầu {remedies[claim.requestedRemedy]}
-          {claim.requestedRefundVnd && ` · ${vnd(claim.requestedRefundVnd)}`}.
-        </p>
-        <ActionLink tone="quiet" to={`${orderLink}/${claim.orderId}`}>
-          Xem đơn hàng
-        </ActionLink>
-        <div id="minh-chung">
-          <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh minh chứng của khách mua" />
-          {claim.vendorResponse && <p>{claim.vendorResponse}</p>}
-          <EvidencePhotos photos={claim.vendorPhotos} label="Ảnh đối chứng của nhà vườn" />
-          {!claim.buyerPhotos.length && !claim.vendorPhotos.length && (
-            <p>Chưa có ảnh minh chứng.</p>
-          )}
-        </div>
-        {claim.verdict && (
-          <p>
-            Quyết định {verdicts[claim.verdict]}
-            {claim.refundVnd && ` · ${vnd(claim.refundVnd)}`}. {claim.verdictNote}
-          </p>
-        )}
-      </section>
+      <ClaimSections
+        panel={workspace.panel}
+        heading="Nội dung khiếu nại"
+        actions={
+          <>
+            {claim.status !== 'draft' && (
+              <ThreadAction
+                label={side === 'farm' ? 'Nhắn tin với khách mua' : 'Mở hội thoại khiếu nại'}
+                context={{ contextType: 'dispute_thread', contextId: claim.id }}
+              />
+            )}
+            <ActionLink tone="quiet" to={`${orderLink}/${claim.orderId}`}>
+              Xem đơn hàng
+            </ActionLink>
+          </>
+        }
+        facts={[
+          { label: 'Lý do', value: reasons[claim.reason] ?? claim.reason },
+          { label: 'Hướng xử lý đề nghị', value: remedies[claim.requestedRemedy] },
+          {
+            label: 'Số tiền đề nghị',
+            value: claim.requestedRefundVnd ? vnd(claim.requestedRefundVnd) : null,
+          },
+        ]}
+        description={claim.description}
+        buyerPhotos={claim.buyerPhotos}
+        vendorPhotos={claim.vendorPhotos}
+        vendorResponse={claim.vendorResponse}
+        decision={
+          claim.verdict
+            ? [
+                { label: 'Quyết định', value: verdicts[claim.verdict] },
+                { label: 'Hoàn tiền', value: claim.refundVnd ? vnd(claim.refundVnd) : null },
+                { label: 'Ghi chú', value: claim.verdictNote, wide: true },
+              ]
+            : []
+        }
+      />
       {coordinator && <OrderShipments orderId={claim.orderId} />}
       {canSubmit && <ReviewDraft claim={claim} />}
       {canRespond && <Respond claim={claim} />}

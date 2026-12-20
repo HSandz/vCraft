@@ -5,8 +5,9 @@ import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { COORDINATOR_ROLES, FINANCE_ROLES, farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
+import { ClaimSections } from '../disputes/claim-sections';
 import { TwoFactor } from '../auth/two-factor';
-import { EvidenceField, EvidencePhotos, evidenceFiles, vnd } from '../payments/commercial';
+import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { dateTime } from '../../lib/format';
 import type { Media } from '../../lib/types';
 import { uploadEvidence } from '../workspace/api';
@@ -32,7 +33,7 @@ const states: Record<string, string> = {
   resolved: 'Chờ quyết toán',
   closed: 'Đã xử lý',
 };
-const reasons = {
+const reasons: Record<string, string> = {
   damaged_in_transit: 'Hư hỏng khi vận chuyển',
   wilted_or_poor_quality: 'Hoa héo hoặc chất lượng kém',
   wrong_variety_or_spec: 'Sai giống hoặc quy cách',
@@ -49,6 +50,8 @@ interface Claim {
   status: string;
   description: string;
   code: string;
+  /** Lý do chọn khi mở hồ sơ; có thể vắng ở dữ liệu cũ. */
+  reason?: string;
   version: number;
   totalVnd: string;
   requestedRemedy: keyof typeof verdicts;
@@ -206,6 +209,11 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   );
   const [contesting, setContesting] = useState(false);
   const [partial, setPartial] = useState(false);
+  const hasForm =
+    (user.role === 'member' && claim.status === 'draft') ||
+    (vendor && claim.status === 'awaiting_vendor_response') ||
+    (coordinate && claim.status === 'under_mediation') ||
+    (finance && claim.status === 'resolved');
   const action =
     user.role === 'member' && claim.status === 'draft' ? (
       <ActionLink to="#gui-khieu-nai">Thêm minh chứng</ActionLink>
@@ -217,7 +225,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
       <ActionLink to="#quyet-toan">Quyết toán khiếu nại</ActionLink>
     ) : undefined;
   return (
-    <>
+    <div className={styles.sections}>
       <PageStatusHeader
         status={<StatusPill status={claim.status} label={states[claim.status]} />}
         facts={[
@@ -231,134 +239,153 @@ function ClaimPanel({ claim }: { claim: Claim }) {
         }
         action={action}
       />
-      <section className={styles.panel}>
-        <h2>Hồ sơ khiếu nại</h2>
-        <p>{claim.description}</p>
-        {claim.status !== 'draft' && user.role !== 'finance_admin' && (
-          <ThreadAction
-            context={{ contextType: 'dispute_thread', contextId: claim.id }}
-            label="Mở hội thoại khiếu nại"
-          />
-        )}
-        <p>
-          {verdicts[claim.requestedRemedy]}
-          {claim.requestedRefundVnd && ' · ' + vnd(claim.requestedRefundVnd)}
-        </p>
-        <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh của khách mua" />
-        <EvidencePhotos photos={claim.vendorPhotos} label="Ảnh của nhà vườn" />
-        {claim.vendorResponse && <p>Nhà vườn phản hồi · {claim.vendorResponse}</p>}
-        {claim.verdictNote && <p>Giải quyết · {claim.verdictNote}</p>}
-        {claim.refundVnd && <p>Khoản hoàn theo quyết định · {vnd(claim.refundVnd)}</p>}
-        {user.role === 'member' && claim.status === 'draft' && (
-          <form
-            className={styles.stack}
-            id="gui-khieu-nai"
-            onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
-          >
-            <EvidenceField
-              name="evidence"
-              label="Ảnh minh chứng riêng tư"
-              required={!claim.buyerPhotos.length}
-              max={5}
+      <ClaimSections
+        panel={styles.panel}
+        heading="Nội dung khiếu nại"
+        actions={
+          claim.status !== 'draft' &&
+          user.role !== 'finance_admin' && (
+            <ThreadAction
+              context={{ contextType: 'dispute_thread', contextId: claim.id }}
+              label="Mở hội thoại khiếu nại"
             />
-            <Feedback error={submit.error} />
-            <Button type="submit" busy={submit.isPending}>
-              Gửi khiếu nại
-            </Button>
-          </form>
-        )}
-        {vendor && claim.status === 'awaiting_vendor_response' && (
-          <>
+          )
+        }
+        facts={[
+          { label: 'Lý do', value: claim.reason ? reasons[claim.reason] : null },
+          { label: 'Hướng xử lý đề nghị', value: verdicts[claim.requestedRemedy] },
+          {
+            label: 'Số tiền đề nghị',
+            value: claim.requestedRefundVnd ? vnd(claim.requestedRefundVnd) : null,
+          },
+        ]}
+        description={claim.description}
+        buyerPhotos={claim.buyerPhotos}
+        vendorPhotos={claim.vendorPhotos}
+        vendorResponse={claim.vendorResponse}
+        decisionHeading="Quyết định của ban điều phối"
+        decision={[
+          { label: 'Ghi chú', value: claim.verdictNote, wide: true },
+          {
+            label: 'Khoản hoàn theo quyết định',
+            value: claim.refundVnd ? vnd(claim.refundVnd) : null,
+          },
+        ]}
+      />
+      {hasForm && (
+        <section className={styles.panel}>
+          <h2>Xử lý hồ sơ</h2>
+          {user.role === 'member' && claim.status === 'draft' && (
             <form
               className={styles.stack}
-              id="phan-hoi"
-              onSubmit={(event) => respond.submit(event, new FormData(event.currentTarget))}
+              id="gui-khieu-nai"
+              onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
+            >
+              <EvidenceField
+                name="evidence"
+                label="Ảnh minh chứng riêng tư"
+                required={!claim.buyerPhotos.length}
+                max={5}
+              />
+              <Feedback error={submit.error} />
+              <Button type="submit" busy={submit.isPending}>
+                Gửi khiếu nại
+              </Button>
+            </form>
+          )}
+          {vendor && claim.status === 'awaiting_vendor_response' && (
+            <>
+              <form
+                className={styles.stack}
+                id="phan-hoi"
+                onSubmit={(event) => respond.submit(event, new FormData(event.currentTarget))}
+              >
+                <Control
+                  as="select"
+                  name="action"
+                  label="Cách phản hồi"
+                  errors={respond.fields}
+                  onChange={(event) => setContesting(event.target.value === 'contest')}
+                >
+                  <option value="accept">Chấp nhận hoàn tiền</option>
+                  <option value="contest">Gửi đối chứng</option>
+                </Control>
+                <Control
+                  as="textarea"
+                  name="response"
+                  label="Nội dung phản hồi"
+                  required
+                  minLength={3}
+                  maxLength={1000}
+                  errors={respond.fields}
+                />
+                {contesting && (
+                  <EvidenceField
+                    name="evidence"
+                    label="Ảnh đối chứng"
+                    required={!claim.vendorPhotos.length}
+                    max={5}
+                  />
+                )}
+                <Feedback error={respond.error} />
+                <Button type="submit" busy={respond.isPending}>
+                  Gửi phản hồi
+                </Button>
+              </form>
+              {!contesting && <TwoFactor />}
+            </>
+          )}
+          {coordinate && claim.status === 'under_mediation' && (
+            <form
+              className={styles.stack}
+              id="quyet-dinh"
+              onSubmit={(event) => decide.submit(event, new FormData(event.currentTarget))}
             >
               <Control
                 as="select"
-                name="action"
-                label="Cách phản hồi"
-                errors={respond.fields}
-                onChange={(event) => setContesting(event.target.value === 'contest')}
+                name="verdict"
+                label="Quyết định"
+                errors={decide.fields}
+                onChange={(event) => setPartial(event.target.value === 'partial_refund')}
               >
-                <option value="accept">Chấp nhận hoàn tiền</option>
-                <option value="contest">Gửi đối chứng</option>
+                {Object.entries(verdicts).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
               </Control>
+              {partial && (
+                <Control
+                  type="number"
+                  min={1}
+                  required
+                  name="refundVnd"
+                  label="Số tiền hoàn (đồng)"
+                  errors={decide.fields}
+                />
+              )}
               <Control
-                as="textarea"
-                name="response"
-                label="Nội dung phản hồi"
+                name="note"
+                label="Ghi chú quyết định"
                 required
                 minLength={3}
                 maxLength={1000}
-                errors={respond.fields}
-              />
-              {contesting && (
-                <EvidenceField
-                  name="evidence"
-                  label="Ảnh đối chứng"
-                  required={!claim.vendorPhotos.length}
-                  max={5}
-                />
-              )}
-              <Feedback error={respond.error} />
-              <Button type="submit" busy={respond.isPending}>
-                Gửi phản hồi
-              </Button>
-            </form>
-            {!contesting && <TwoFactor />}
-          </>
-        )}
-        {coordinate && claim.status === 'under_mediation' && (
-          <form
-            className={styles.stack}
-            id="quyet-dinh"
-            onSubmit={(event) => decide.submit(event, new FormData(event.currentTarget))}
-          >
-            <Control
-              as="select"
-              name="verdict"
-              label="Quyết định"
-              errors={decide.fields}
-              onChange={(event) => setPartial(event.target.value === 'partial_refund')}
-            >
-              {Object.entries(verdicts).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </Control>
-            {partial && (
-              <Control
-                type="number"
-                min={1}
-                required
-                name="refundVnd"
-                label="Số tiền hoàn (đồng)"
                 errors={decide.fields}
               />
-            )}
-            <Control
-              name="note"
-              label="Ghi chú quyết định"
-              required
-              minLength={3}
-              maxLength={1000}
-              errors={decide.fields}
-            />
-            <Feedback error={decide.error} />
-            <Button type="submit" busy={decide.isPending}>
-              Ghi quyết định
-            </Button>
-          </form>
-        )}
-        {finance && claim.status === 'resolved' && (
-          <div id="quyet-toan">
-            <TwoFactor />
-            <Command endpoint={path + '/settle'} body={version} label="Quyết toán khiếu nại" />
-          </div>
-        )}
-      </section>
+              <Feedback error={decide.error} />
+              <Button type="submit" busy={decide.isPending}>
+                Ghi quyết định
+              </Button>
+            </form>
+          )}
+          {finance && claim.status === 'resolved' && (
+            <div id="quyet-toan">
+              <TwoFactor />
+              <Command endpoint={path + '/settle'} body={version} label="Quyết toán khiếu nại" />
+            </div>
+          )}
+        </section>
+      )}
       {claim.history.length > 0 && (
         <section className={styles.panel} aria-labelledby="claim-history">
           <h2 id="claim-history">Lịch sử xử lý</h2>
@@ -372,6 +399,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
           </ol>
         </section>
       )}
-    </>
+    </div>
   );
 }

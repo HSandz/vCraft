@@ -177,3 +177,48 @@
     padding: 12px 14px;
   }
 }
+
+/* Ảnh vườn: lưới ô vuông nhỏ, nút xóa nằm ngay dưới từng ảnh thay vì mỗi ảnh một hàng. */
+.photoTiles ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 100%), 1fr));
+  gap: 12px;
+  margin-block: 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.photoTiles ul > li {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.photoTiles ul > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.photoTiles ul > li > div {
+  display: block;
+  margin: 0;
+}
+.photoTiles ul > li img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: calc(var(--radius-control) - 2px);
+}
+
+/* Tên chứng nhận và các thẻ trạng thái trên một hàng. */
+.certHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-block-end: 10px;
+}
+.certHead h3 {
+  margin: 0;
+}

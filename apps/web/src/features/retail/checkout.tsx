@@ -3,6 +3,7 @@ import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Radio } from '../../components/controls';
 import { Drawer } from '../../components/drawer';
+import { FactList } from '../../components/fact-list';
 import { EmptyState } from '../../components/empty-state';
 import { Icon, type IconName } from '../../components/icons';
 import { Stepper } from '../../components/stepper';
@@ -265,19 +266,30 @@ function Checkout() {
         </div>
         <Summary groups={eligibleGroups} totalVnd={cart.data.totalVnd}>
           <div className={styles.recap} aria-live="polite">
-            {address && (
-              <>
-                <strong>{address.recipientName}</strong>
-                <span>{[address.address, address.ward, address.district].join(', ')}</span>
-              </>
-            )}
-            <strong>
-              {slot} · {paymentMethods[method].label}
-            </strong>
-            <span>
+            <FactList
+              layout="rows"
+              items={[
+                {
+                  label: 'Người nhận',
+                  value: address?.recipientName,
+                  hint: address?.recipientPhone,
+                },
+                {
+                  label: 'Giao đến',
+                  value: address?.address,
+                  hint: address
+                    ? [address.ward, address.district].filter(Boolean).join(', ')
+                    : null,
+                  wide: true,
+                },
+                { label: 'Khung giờ', value: slot },
+                { label: 'Thanh toán', value: paymentMethods[method].label },
+              ]}
+            />
+            <Notice tone="info">
               {eligibleGroups[0]?.cutoffHint ?? cart.data.groups[0]?.cutoffHint} Ngày giao cụ thể
               chờ nhà vườn xác nhận.
-            </span>
+            </Notice>
           </div>
           {!user.emailVerifiedAt && (
             <Notice tone="warning">
@@ -433,9 +445,8 @@ function Addresses({
             />
             <span>
               <strong>{item.label}</strong>
-              <span>
-                {item.recipientName} · {item.recipientPhone}
-              </span>
+              <span>{item.recipientName}</span>
+              <span className={styles.cardPhone}>{item.recipientPhone}</span>
               <span>
                 {item.address}, {item.ward}, {item.district}
               </span>
@@ -533,10 +544,13 @@ function Summary({
               {group.items.map((item) => (
                 <div key={item.variantId + (item.batchId ?? '')}>
                   <dt>
-                    {item.productName} · {item.label}
-                    {item.batchCode && ' · Lô ' + item.batchCode}
-                    <span>
-                      {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
+                    <span className={styles.lineName}>{item.productName}</span>
+                    <span className={styles.lineMeta}>
+                      {item.label && <span>{item.label}</span>}
+                      {item.batchCode && <span>Lô {item.batchCode}</span>}
+                      <span className={styles.lineQty}>
+                        {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
+                      </span>
                     </span>
                   </dt>
                   <dd>
@@ -557,9 +571,11 @@ function Summary({
         <span>Tổng thanh toán</span>
         <strong>{vnd(totalVnd)}</strong>
       </p>
-      <p className={styles.hint}>
-        Mỗi nhà vườn là một đơn riêng; tiền hoa và phí giao được chia theo từng đơn.
-      </p>
+      {groups.length > 1 && (
+        <p className={styles.hint}>
+          Mỗi nhà vườn là một đơn riêng; tiền hoa và phí giao được chia theo từng đơn.
+        </p>
+      )}
       {children}
     </aside>
   );

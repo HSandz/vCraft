@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router';
-import { Button, Photo } from '../../components/ui';
-import { date, decimal } from '../../lib/format';
+import { StatCard } from '../../components/stat-card';
+import { Button, Notice } from '../../components/ui';
+import { decimal } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { farmAccess, useSession } from '../auth/api';
@@ -10,6 +11,8 @@ import { Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { replyToReview, type VerifiedReview } from './api';
+import { ReviewContent } from './components';
+import reviewStyles from './reviews.module.css';
 
 interface FarmReviewsResponse extends Page<VerifiedReview> {
   metrics: {
@@ -44,21 +47,37 @@ function FarmReviews() {
       {query.data && (
         <section className={styles.panel}>
           <h2>Tổng hợp uy tín nhà vườn</h2>
-          <p>
-            Điểm trung bình:{' '}
-            <strong>
-              {query.data.metrics.reviewCount > 0
-                ? `${decimal(query.data.metrics.averageRating)}★ (${query.data.metrics.reviewCount} đánh giá)`
-                : 'Chưa có đánh giá'}
-            </strong>{' '}
-            · Đơn hoàn tất: <strong>{query.data.metrics.completedOrdersCount}</strong> · Đã bán:{' '}
-            <strong>{query.data.metrics.totalUnitsSold.toLocaleString('vi-VN')}</strong>
-          </p>
+          <div className={reviewStyles.stats}>
+            <StatCard
+              label="Điểm trung bình"
+              icon="star"
+              value={
+                query.data.metrics.reviewCount > 0
+                  ? `${decimal(query.data.metrics.averageRating)}★`
+                  : 'Chưa có'
+              }
+              hint={
+                query.data.metrics.reviewCount > 0
+                  ? `${query.data.metrics.reviewCount} đánh giá`
+                  : 'Chưa có đánh giá nào'
+              }
+            />
+            <StatCard
+              label="Đơn hoàn tất"
+              icon="checkCircle"
+              value={query.data.metrics.completedOrdersCount}
+            />
+            <StatCard
+              label="Đã bán"
+              icon="package"
+              value={query.data.metrics.totalUnitsSold.toLocaleString('vi-VN')}
+            />
+          </div>
           {!isOwner && (
-            <p>
+            <Notice tone="info">
               Bạn đang đăng nhập bằng tài khoản nhân viên vườn (chỉ chủ hộ mới gửi phản hồi đánh
               giá).
-            </p>
+            </Notice>
           )}
         </section>
       )}
@@ -92,32 +111,12 @@ function FarmReviews() {
           next="Đánh giá sẽ xuất hiện sau khi khách nhận các phần phân bổ đã giao."
         >
           {({ items }) => (
-            <ul className={styles.list}>
+            <ul className={reviewStyles.reviewList}>
               {items.map((review) => (
-                <li key={review.id}>
-                  <h3>
-                    {review.buyerName} · {review.overallRating}★ · {date(review.createdAt)}
-                  </h3>
-                  {review.contextLabel && <p>{review.contextLabel}</p>}
-                  <p>
-                    Độ tươi {review.freshnessRating}★ · Đóng gói {review.packagingRating}★ · Đúng
-                    hẹn {review.timelinessRating}★
-                  </p>
-                  {review.comment && <p>{review.comment}</p>}
-                  {review.photos.length > 0 && (
-                    <div className={styles.mediaGrid}>
-                      {review.photos.map((photo, idx) => (
-                        <Photo key={photo.id} media={photo} alt={`Ảnh đánh giá ${idx + 1}`} />
-                      ))}
-                    </div>
-                  )}
-                  {review.vendorReply ? (
-                    <p>
-                      <strong>Phản hồi của nhà vườn:</strong> {review.vendorReply}
-                    </p>
-                  ) : isOwner ? (
-                    <ReplyForm reviewId={review.id} />
-                  ) : null}
+                <li key={review.id} className={reviewStyles.reviewCard}>
+                  <ReviewContent review={review}>
+                    {!review.vendorReply && isOwner && <ReplyForm reviewId={review.id} />}
+                  </ReviewContent>
                 </li>
               ))}
             </ul>
@@ -149,21 +148,24 @@ function ReplyForm({ reviewId }: { reviewId: string }) {
     },
   );
   return (
-    <form onSubmit={(e) => write.submit(e, new FormData(e.currentTarget))}>
-      <Control
-        errors={write.fields}
-        disabled={write.isPending}
-        as="textarea"
-        name="reply"
-        label="Phản hồi công khai (tối đa 1 lần)"
-        required
-        minLength={3}
-        maxLength={1000}
-      />
-      <Feedback error={write.error} />
-      <Button busy={write.isPending} disabled={write.isPending}>
-        {write.isPending ? 'Đang gửi…' : 'Gửi phản hồi'}
-      </Button>
-    </form>
+    <details className={reviewStyles.replyBox} open>
+      <summary>Phản hồi công khai</summary>
+      <form onSubmit={(e) => write.submit(e, new FormData(e.currentTarget))}>
+        <Control
+          errors={write.fields}
+          disabled={write.isPending}
+          as="textarea"
+          name="reply"
+          label="Phản hồi công khai (tối đa 1 lần)"
+          required
+          minLength={3}
+          maxLength={1000}
+        />
+        <Feedback error={write.error} />
+        <Button busy={write.isPending} disabled={write.isPending}>
+          {write.isPending ? 'Đang gửi…' : 'Gửi phản hồi'}
+        </Button>
+      </form>
+    </details>
   );
 }

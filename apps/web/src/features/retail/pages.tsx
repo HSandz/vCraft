@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ThreadAction } from '../messaging/thread-action';
 import { OpenRetailDispute } from './disputes';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { FactList } from '../../components/fact-list';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
@@ -332,10 +333,11 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
     order.recipientName && order.recipientName.trim() !== address.recipientName.trim()
       ? order.recipientName
       : null;
+  const showHandoff = Boolean(order.otpLocked || order.otp || order.images.length > 0);
   const sampleItems =
     !farm && order.status === 'completed' ? order.items.filter((i) => i.isSample) : [];
   return (
-    <>
+    <div className={styles.sections}>
       <PageStatusHeader
         status={<StatusPill status={order.status} label={retailStates[order.status]} />}
         deadline={
@@ -362,26 +364,27 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
       )}
       <section className={styles.panel}>
         <h2>Địa chỉ và khung giờ giao</h2>
-        <dl className={styles.deliveryFacts}>
-          <dt>Khung giờ</dt>
-          <dd>{order.timeSlot}</dd>
-          <dt>Người nhận</dt>
-          <dd>{address.recipientName}</dd>
-          {distinctSigner && (
-            <>
-              <dt>Người ký nhận</dt>
-              <dd>{distinctSigner}</dd>
-            </>
-          )}
-          <dt>Điện thoại</dt>
-          <dd>
-            <a href={`tel:${address.recipientPhone}`}>{address.recipientPhone}</a>
-          </dd>
-          <dt>Địa chỉ</dt>
-          <dd>
-            {address.address}, {address.ward}, {address.district}
-          </dd>
-        </dl>
+        <FactList
+          items={[
+            { label: 'Khung giờ', value: order.timeSlot },
+            { label: 'Người nhận', value: address.recipientName },
+            { label: 'Người ký nhận', value: distinctSigner },
+            {
+              label: 'Điện thoại',
+              value: address.recipientPhone && (
+                <a href={`tel:${address.recipientPhone}`}>{address.recipientPhone}</a>
+              ),
+            },
+            {
+              label: 'Địa chỉ',
+              value: address.address,
+              hint: [address.ward, address.district].filter(Boolean).join(', '),
+              wide: true,
+            },
+          ]}
+        />
+      </section>
+      <section className={styles.panel}>
         <h2>Hoa trong đơn</h2>
         <DataTable
           label="Hoa trong đơn"
@@ -410,23 +413,34 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           ]}
         />
         {order.payment && <PaymentBox payment={order.payment} />}
-        {order.otpLocked &&
-          (farm ? (
-            <p>Mã đã khóa. Nhờ khách cấp mã mới rồi tải lại đơn.</p>
-          ) : (
-            <Command endpoint={path + '/reissue'} body={version} label="Cấp lại mã bàn giao" />
-          ))}
-        {order.otp && (
-          <p>
-            Mã bàn giao <strong>{order.otp}</strong>. Chỉ cung cấp cho người giao khi đã nhận hàng.
-          </p>
-        )}
-        {order.images.length > 0 && (
-          <div className={styles.deliveryPhotos}>
-            <h3>Ảnh giao hàng</h3>
-            <PhotoLightbox photos={order.images} label="Ảnh giao hàng" />
-          </div>
-        )}
+      </section>
+      {showHandoff && (
+        <section className={styles.panel}>
+          <h2>Bàn giao</h2>
+          {order.otpLocked &&
+            (farm ? (
+              <p>Mã đã khóa. Nhờ khách cấp mã mới rồi tải lại đơn.</p>
+            ) : (
+              <Command endpoint={path + '/reissue'} body={version} label="Cấp lại mã bàn giao" />
+            ))}
+          {order.otp && (
+            <p>
+              Mã bàn giao <strong>{order.otp}</strong>. Chỉ cung cấp cho người giao khi đã nhận
+              hàng.
+            </p>
+          )}
+          {order.images.length > 0 && (
+            <div className={styles.deliveryPhotos}>
+              <h3>Ảnh giao hàng</h3>
+              <PhotoLightbox photos={order.images} label="Ảnh giao hàng" />
+            </div>
+          )}
+        </section>
+      )}
+      <section
+        className={`${styles.panel} ${styles.actionPanel}`}
+        aria-label="Thao tác với đơn hàng"
+      >
         <div className={styles.orderActionRow}>
           <ThreadAction
             context={{ contextType: 'order_thread', contextId: order.id }}
@@ -506,6 +520,6 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           <ReviewForm retailOrderId={order.id} artisanName={order.farmName} />
         )}
       </section>
-    </>
+    </div>
   );
 }

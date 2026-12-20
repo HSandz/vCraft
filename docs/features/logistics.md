@@ -22,6 +22,8 @@ Trong [chuyến giao](../../apps/web/src/features/logistics/pages.tsx), xem đi�
 
 [Màn hình chuyến giao](../../apps/web/src/features/logistics/pages.tsx) giữ dạng thẻ theo bảng kê cho nhà vườn và BQL. Người giao nhận một run sheet xếp theo trạng thái, khung giờ và mã đơn; [run-sheet.module.css](../../apps/web/src/features/logistics/run-sheet.module.css) đặt các điểm, hành động gọi/bản đồ, tiến độ và biểu mẫu theo chiều dọc trên điện thoại. Biểu mẫu giữ mã nhận như chuỗi để giữ số 0 đầu. Sau khi bàn giao, thẻ vẫn nêu người nhận và thời gian.
 
+Thẻ chuyến trên chi tiết đơn (“Lịch giao và ảnh bàn giao”, [shipment-card.module.css](../../apps/web/src/features/logistics/shipment-card.module.css)) có hàng tiêu đề gồm mã đơn, tên vườn và huy hiệu trạng thái. Bên dưới là lưới `FactList`: hình thức, khung giờ, số lượng, địa điểm (trọn hàng), mã nhận hàng (chữ lớn nổi bật, chỉ hiện cho người được xem mã), người nhận và giờ nhận sau khi bàn giao. Ảnh bàn giao nằm dưới tiêu đề nhỏ riêng. Ở run sheet của người giao, mỗi điểm dùng `FactList` dạng hàng: “Lấy hàng” và “Giao đến” chiếm trọn hàng, tiếp theo là số lượng và người nhận; mã bàn giao vẫn là dòng nổi bật riêng.
+
 ## Backend
 
 | API                                                                     | Hành vi                                                                                                                                                                                                                                                                                       |
@@ -52,7 +54,6 @@ Mỗi chuyến tham chiếu phần phân bổ và tùy chọn tham chiếu bản
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `shipments.service.ts` không còn SQL thô: danh sách chuyến giao nối `Shipment`, `Allocation`, `Order`, `QuotationRequest`, `ArtisanProfile` bằng query builder với tham số có tên; tổng số lượng dự kiến/đã giao dùng `SUM` trong query builder; tạo chuyến và bảng kê dùng `manager.insert` (đọc lại khóa sinh bởi CSDL); đếm ảnh bàn giao dùng `countBy(MediaFile, ...)`. Khóa yêu cầu gốc và kiểm tra OTP giữ nguyên.
-
 
 ## Giao diện bảng chuyến giao hàng của shipper (20/12/2026)
 

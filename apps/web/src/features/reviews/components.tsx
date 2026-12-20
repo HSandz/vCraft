@@ -1,12 +1,17 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Empty, ErrorState, Loading, Pagination } from '../../components/ui';
+import { Button, Empty, ErrorState, Loading, Pagination, StatusPill } from '../../components/ui';
 import { Chip } from '../../components/design';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { date, decimal } from '../../lib/format';
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { Control, Feedback, useWrite } from '../workspace/forms';
-import { createVerifiedReview, getArtisanReviews, uploadReviewImages } from './api';
+import {
+  createVerifiedReview,
+  getArtisanReviews,
+  uploadReviewImages,
+  type VerifiedReview,
+} from './api';
 import styles from './reviews.module.css';
 
 const STAR_OPTIONS = [5, 4, 3, 2, 1];
@@ -256,34 +261,7 @@ export function StorefrontReviews({ slug }: { slug: string }) {
             <ul className={styles.reviewList}>
               {query.data.items.map((item) => (
                 <li key={item.id} className={styles.reviewCard}>
-                  <div className={styles.reviewHead}>
-                    <strong>
-                      {item.buyerName} · {item.overallRating}★
-                    </strong>
-                    <small>{date(item.createdAt)}</small>
-                  </div>
-                  {item.contextLabel && <small>{item.contextLabel}</small>}
-                  <div className={styles.subRatings}>
-                    <span>Độ tươi {item.freshnessRating}★</span>
-                    <span>Đóng gói {item.packagingRating}★</span>
-                    <span>Đúng hẹn {item.timelinessRating}★</span>
-                  </div>
-                  {item.comment && <p>{item.comment}</p>}
-                  {item.photos.length > 0 && (
-                    <PhotoLightbox
-                      photos={item.photos}
-                      label={`Ảnh đánh giá từ ${item.buyerName}`}
-                    />
-                  )}
-                  {item.vendorReply && (
-                    <div className={styles.vendorReply}>
-                      <strong>
-                        Phản hồi từ nhà vườn{' '}
-                        {item.vendorRepliedAt ? `· ${date(item.vendorRepliedAt)}` : ''}
-                      </strong>
-                      <p>{item.vendorReply}</p>
-                    </div>
-                  )}
+                  <ReviewContent review={item} />
                 </li>
               ))}
             </ul>
@@ -301,5 +279,72 @@ export function StorefrontReviews({ slug }: { slug: string }) {
         </>
       )}
     </section>
+  );
+}
+
+/** Năm sao vẽ bằng ký tự, kèm nhãn chữ cho trình đọc màn hình. */
+function Stars({ value }: { value: number }) {
+  const full = Math.max(0, Math.min(5, Math.round(value)));
+  return (
+    <span className={styles.stars} role="img" aria-label={`${value} trên 5 sao`}>
+      {'★'.repeat(full)}
+      <span className={styles.starsOff}>{'★'.repeat(5 - full)}</span>
+    </span>
+  );
+}
+
+/**
+ * Nội dung một đánh giá đã xác minh, dùng chung cho gian hàng công khai và trang quản lý của nhà vườn:
+ * người đánh giá + sao, ngữ cảnh (đơn/vé) dạng nhãn, ba điểm thành phần, nhận xét, ảnh và khối phản hồi
+ * có tiêu đề riêng. `children` là chỗ cho thao tác của nhà vườn (biểu mẫu phản hồi).
+ */
+export function ReviewContent({
+  review,
+  children,
+}: {
+  review: VerifiedReview;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <div className={styles.reviewHead}>
+        <div className={styles.reviewWho}>
+          <strong>{review.buyerName}</strong>
+          <Stars value={review.overallRating} />
+        </div>
+        <small>{date(review.createdAt)}</small>
+      </div>
+      {review.contextLabel && (
+        <div>
+          <StatusPill status="context" label={review.contextLabel} className={styles.contextPill} />
+        </div>
+      )}
+      <dl className={styles.subRatings} aria-label="Điểm thành phần">
+        {[
+          ['Độ tươi', review.freshnessRating],
+          ['Đóng gói', review.packagingRating],
+          ['Đúng hẹn', review.timelinessRating],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}★</dd>
+          </div>
+        ))}
+      </dl>
+      {review.comment && <p className={styles.comment}>{review.comment}</p>}
+      {review.photos.length > 0 && (
+        <PhotoLightbox photos={review.photos} label={`Ảnh đánh giá từ ${review.buyerName}`} />
+      )}
+      {review.vendorReply && (
+        <div className={styles.vendorReply}>
+          <div className={styles.replyHead}>
+            <strong>Phản hồi từ nhà vườn</strong>
+            {review.vendorRepliedAt && <small>{date(review.vendorRepliedAt)}</small>}
+          </div>
+          <p>{review.vendorReply}</p>
+        </div>
+      )}
+      {children}
+    </>
   );
 }

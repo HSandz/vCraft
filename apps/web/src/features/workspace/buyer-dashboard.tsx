@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { FactList } from '../../components/fact-list';
 import { Stepper } from '../../components/stepper';
 import { QUOTATION_STEPS } from '../../components/stepper-model';
 import { Ticket } from '../../components/ticket';
@@ -281,7 +282,17 @@ function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
               key={item.id}
               to={'/ve-tham-quan/' + item.code}
               title={item.experienceTitle}
-              meta={`${item.code} · ${item.farmName} · ${date(item.visitDate)} (${item.startTime}–${item.endTime})`}
+              meta={
+                <FactList
+                  min="7rem"
+                  items={[
+                    { label: 'Mã vé', value: item.code },
+                    { label: 'Nhà vườn', value: item.farmName },
+                    { label: 'Ngày', value: date(item.visitDate) },
+                    { label: 'Giờ', value: `${item.startTime}–${item.endTime}` },
+                  ]}
+                />
+              }
               statuses={<StatusPill status={item.status} label="Đã xác nhận" />}
               action={
                 <ActionLink to={'/ve-tham-quan/' + item.code} tone="secondary">

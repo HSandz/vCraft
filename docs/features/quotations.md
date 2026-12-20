@@ -181,3 +181,10 @@ Khách có thể nhờ BQL điều phối yêu cầu gửi chung. BQL nhập s�
   - Thanh năng lực theo từng vườn và từng dòng hoa chỉ hiển thị khi số lượng phân bổ lớn hơn 0.
   - Hợp nhất hai vùng tóm tắt thành một thanh tóm tắt dính cuối bảng (`"X / Y đơn vị · Z đ"`) kèm nút `"Lưu phương án"`.
 - **Chào giá nhà vườn** ([artisan.tsx](../../apps/web/src/features/quotations/artisan.tsx)): kết quả lưu chào giá hiển thị qua toast (`notify.success`) thay cho dòng chữ nội tuyến.
+
+## Tách dữ kiện thành nhóm dễ đọc ở chi tiết yêu cầu (20/12/2026)
+
+Chi tiết yêu cầu không còn là một khối chữ liền: "Nội dung yêu cầu" (khách mua, BQL và nhà vườn nhận lời mời, ở [buyer.tsx](../../apps/web/src/features/quotations/buyer.tsx) và [artisan.tsx](../../apps/web/src/features/quotations/artisan.tsx)) chia thành hai nhóm có tiêu đề nhỏ: **Hàng cần** (các dòng hoa, quy cách, phân loại, số lượng, đơn giá mong muốn) và **Giao nhận & liên hệ** (ngày cần giao, hạn chào giá, khung giờ, nơi nhận, người liên hệ, điện thoại bấm gọi, email bấm gửi). Mỗi nhóm dùng [FactList](../../apps/web/src/components/fact-list.tsx) (nhãn nhỏ nhạt trên, giá trị đậm dưới) thay cho lưới `dl` 50/50 và dòng "tên · điện thoại · email". Quy cách chỉ in một lần dưới dạng khối trích dẫn, bỏ khi nó lặp lại ghi chú của dòng hoa đã hiện ngay trên (yêu cầu nhiều dòng tự lấy quy cách dòng đầu làm quy cách chung). Nút "Nhắn tin với khách mua" nằm ở hàng tiêu đề panel; dòng mã yêu cầu/trạng thái lặp đã bỏ vì đầu trang đã có.
+
+- "Tiến trình": thanh sáu bước đứng trước, rồi một `Notice` "Bước tiếp theo" (người thực hiện in đậm + một câu); dải trạng thái đầu trang vẫn có dạng gọn của cùng nội dung.
+- Ô số lượng phân bổ của điều phối viên và khách tự chia đơn: mức tối đa, đơn giá và hạn hiệu lực là ba dữ kiện nhỏ ngay dưới ô nhập (`BidTerms` trong [rfq-lines.tsx](../../apps/web/src/features/quotations/rfq-lines.tsx)) thay cho chuỗi hint dài; form phương án nhóm lại thành "Phân bổ theo nhà vườn" và "Ghi chú". Chỉ đổi trình bày, không đổi API hay kiểm tra khi lưu.

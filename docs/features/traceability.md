@@ -198,3 +198,9 @@ Khi vườn sửa lô đang giữ hàng, [dịch vụ truy xuất](../../apps/ap
 - **Menu thao tác trên từng mốc**: thay hộp mở rộng `"Sửa hoặc xóa mốc …"` bằng `ActionMenu` thu gọn (`⋯`) với hai lệnh `"Sửa"` (mở form sửa ngay dưới mốc) và `"Xóa"` (hộp thoại xác nhận).
 - **Xem ảnh phóng to & sao chép liên kết**: ảnh trong từng mốc mở trực tiếp trong `PhotoViewer` (vuốt, phóng to, nhấn `Esc` đóng); khu vực Tem QR có thêm nút sao chép liên kết truy xuất (`notify.copied`) và dùng `ActionLink tone="quiet"`.
 - **Thông báo nổi**: lưu thông tin lô và thêm/cập nhật mốc nhật ký báo kết quả qua toast (`notify.success`); sau khi thêm mốc mới, giao diện tự chuyển sang tab `"Xem nhật ký"`; sau khi bấm `"Công bố lô"`, giao diện tự chuyển sang tab `"Tem QR"` để tải hoặc in tem ngay.
+
+## Dữ kiện lô dễ đọc (20/12/2026)
+
+Trong [manage.tsx](../../apps/web/src/features/traceability/manage.tsx): "Thông tin lô" đặt Dự kiến, Thực thu, Đã giữ chỗ, Đã giao, Còn lại thành `FactList` cạnh con dấu lô thay cho chuỗi ghép bằng dấu "·". Thẻ lô ở bảng giai đoạn gọn hơn: mã lô là thẻ nhỏ, bỏ tên sản phẩm khi tên lô đã chứa nó, số mốc và ngày dự kiến thu là hai dữ kiện cùng một hàng.
+
+Trang truy xuất công khai ([lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx)): chứng nhận và khối "Người trồng" dùng `FactList`; xem [catalog](catalog.md#dữ-kiện-tách-khỏi-dòng-chữ-trên-trang-công-khai-20122026).

@@ -48,8 +48,7 @@
   padding-block-start: 12px;
   border-block-start: 1px solid var(--line);
 }
-.balance dt,
-.bank dt {
+.balance dt {
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -58,11 +57,25 @@
   font-weight: 600;
 }
 .bank {
-  margin-block: 0 12px;
+  display: grid;
+  gap: 12px;
+  margin-block: 0 16px;
+  padding: 14px 16px;
+  max-inline-size: 28rem;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
 }
-.bank dd {
+.bankHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bankHead h3 {
   margin: 0;
-  font-weight: 600;
+  font-size: var(--text-base);
 }
 .source {
   display: inline-block;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BrandImage } from '../../components/brand-image';
+import { FactList } from '../../components/fact-list';
 import { Icon } from '../../components/icons';
 import { PhotoViewer } from '../../components/photo-lightbox';
 import { ThreadAction } from '../messaging/thread-action';
@@ -24,6 +25,7 @@ import {
   Pagination,
   Photo,
   StatusDot,
+  StatusPill,
 } from '../../components/ui';
 import { Select } from '../../components/controls';
 import {
@@ -421,24 +423,38 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               <section className={styles.certificates}>
                 <h2>Chứng nhận</h2>
                 {a.certificates.map((c) => (
-                  <article key={c.id}>
+                  <article key={c.id} data-has-image={c.image ? '' : undefined}>
                     {c.image && (
                       <a href={c.image.large} target="_blank" rel="noreferrer">
                         <Photo media={c.image} alt={c.name} />
                       </a>
                     )}
-                    <h3>{c.name}</h3>
-                    <p>
-                      {c.issuer} · Cấp {date(c.issuedOn)}
-                    </p>
-                    <small>
-                      {c.verified ? 'BQL đã xác minh' : 'Nhà vườn cung cấp, chưa được BQL xác minh'}
-                      {c.expired
-                        ? ' · Đã hết hạn'
-                        : c.expiresOn
-                          ? ` · Hết hạn ${date(c.expiresOn)}`
-                          : ''}
-                    </small>
+                    <div className={styles.certHead}>
+                      <h3>{c.name}</h3>
+                      <StatusPill
+                        status={c.verified ? 'verified' : 'self'}
+                        label={c.verified ? 'Đã xác minh bởi BQL' : 'Nhà vườn tự cung cấp'}
+                        tone={c.verified ? 'success' : 'neutral'}
+                      />
+                    </div>
+                    <FactList
+                      min="8.5rem"
+                      items={[
+                        { label: 'Đơn vị cấp', value: c.issuer },
+                        { label: 'Ngày cấp', value: date(c.issuedOn) },
+                        {
+                          label: 'Hết hạn',
+                          value: c.expired
+                            ? 'Đã hết hạn'
+                            : c.expiresOn
+                              ? date(c.expiresOn)
+                              : 'Không thời hạn',
+                        },
+                      ]}
+                    />
+                    {!c.verified && (
+                      <small className={styles.certNote}>Chưa được BQL xác minh.</small>
+                    )}
                   </article>
                 ))}
               </section>
@@ -449,47 +465,60 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               Giờ đón khách
             </h2>
             <StatusDot state={a.visit.status.state}>{a.visit.status.label}</StatusDot>
-            {a.visit.status.state !== 'paused' && a.visit.status.todayHours && (
-              <p>Giờ hôm nay: {a.visit.status.todayHours}</p>
-            )}
-            {a.visit.pausedReason && <p>Lý do tạm ngưng: {a.visit.pausedReason}</p>}
-            {a.visit.enabled && (
+            <FactList
+              layout="rows"
+              items={[
+                {
+                  label: 'Hôm nay',
+                  value:
+                    a.visit.status.state !== 'paused' && a.visit.status.todayHours
+                      ? a.visit.status.todayHours
+                      : null,
+                },
+                { label: 'Lý do tạm ngưng', value: a.visit.pausedReason },
+                { label: 'Phí tham quan', value: a.visit.enabled ? a.visit.fee : null, wide: true },
+                {
+                  label: 'Điện thoại',
+                  value: a.phone ? (
+                    /^\d+$/.test(a.phone) ? (
+                      <a href={`tel:${a.phone}`}>{a.phone}</a>
+                    ) : (
+                      a.phone
+                    )
+                  ) : null,
+                },
+              ]}
+            />
+            {a.visit.enabled && a.visit.activities.length > 0 && (
               <>
-                <details className={styles.weekHours}>
-                  <summary>Giờ mở cửa cả tuần</summary>
-                  <dl>
-                    {a.visit.schedule.map((day, i) => (
-                      <div key={i}>
-                        <dt>{days[i]}</dt>
-                        <dd>{day ? `${day.open}–${day.close}` : 'Nghỉ'}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </details>
-                {a.visit.activities.length > 0 && (
-                  <>
-                    <h3>Trải nghiệm tại vườn</h3>
-                    <ul>
-                      {a.visit.activities.map((activity) => (
-                        <li key={activity}>{activityNames[activity] ?? activity}</li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                {a.visit.fee && <p>Phí tham khảo: {a.visit.fee}</p>}
+                <h3>Trải nghiệm tại vườn</h3>
+                <ul>
+                  {a.visit.activities.map((activity) => (
+                    <li key={activity}>{activityNames[activity] ?? activity}</li>
+                  ))}
+                </ul>
               </>
             )}
-            {a.visit.notes && <p className={styles.note}>{a.visit.notes}</p>}
-            {a.phone && (
-              <p>
-                {/^\d+$/.test(a.phone) ? (
-                  <a href={`tel:${a.phone}`}>Gọi nhà vườn: {a.phone}</a>
-                ) : (
-                  <span>Điện thoại {a.phone}</span>
-                )}
-              </p>
+            {a.visit.enabled && (
+              <details className={styles.weekHours}>
+                <summary>Giờ mở cửa cả tuần</summary>
+                <dl>
+                  {a.visit.schedule.map((day, i) => (
+                    <div key={i}>
+                      <dt>{days[i]}</dt>
+                      <dd>{day ? `${day.open}–${day.close}` : 'Nghỉ'}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <small>Lịch theo giờ Việt Nam. Nên kiểm tra lại trước khi đến.</small>
+              </details>
             )}
-            <small>Lịch theo giờ Việt Nam. Nên kiểm tra lại trước khi đến.</small>
+            {a.visit.notes && (
+              <blockquote className={styles.note}>
+                <strong>Lưu ý của chủ vườn</strong>
+                <p>{a.visit.notes}</p>
+              </blockquote>
+            )}
             {a.location.lat !== null && (
               <div className={styles.visitActions}>
                 <ActionLink to={`/ban-do?vuon=${a.slug}`}>Xem trên bản đồ</ActionLink>
@@ -667,17 +696,30 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                   <h3>
                     <Link to={`/lo/${batch.code}`}>{batch.name}</Link>
                   </h3>
-                  <p>
-                    {batch.code} · {batch.productName}
+                  <p className={styles.batchCode}>
+                    <StatusPill status="lot" label={batch.code} />
+                    <span>{batch.productName}</span>
                   </p>
-                  <p>
-                    {batch.availableQty !== null
-                      ? `Còn lại ${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`
-                      : 'Đang theo dõi nhật ký'}
-                    {batch.expectedHarvestOn
-                      ? ` · Dự kiến thu ${date(batch.expectedHarvestOn)}`
-                      : ''}
-                  </p>
+                  {batch.availableQty !== null || batch.expectedHarvestOn ? (
+                    <FactList
+                      layout="rows"
+                      items={[
+                        {
+                          label: 'Còn lại',
+                          value:
+                            batch.availableQty !== null
+                              ? `${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`.trim()
+                              : null,
+                        },
+                        {
+                          label: 'Dự kiến thu',
+                          value: batch.expectedHarvestOn ? date(batch.expectedHarvestOn) : null,
+                        },
+                      ]}
+                    />
+                  ) : (
+                    <p>Đang theo dõi nhật ký</p>
+                  )}
                 </article>
               ))}
             </div>

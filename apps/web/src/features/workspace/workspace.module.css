@@ -75,6 +75,28 @@
   align-items: start;
   gap: 14px clamp(20px, 3vw, 36px);
 }
+/* Vùng trang đặt trong khung dựng sẵn (WorkspaceShell): không tạo hộp riêng, để thanh tiêu đề, tiêu đề
+   và nội dung vẫn là phần tử của lưới khung như trước. */
+.outlet,
+.page {
+  display: contents;
+}
+/* Phần tử không phải trang khu làm việc (trang lỗi, vòng xoay kiểm tra phiên) vẫn nằm ở cột nội dung. */
+.outlet > :not(.page, .content) {
+  grid-column: 2;
+  min-width: 0;
+}
+.navPlaceholder {
+  display: grid;
+  place-items: center;
+  min-block-size: 240px;
+  color: var(--ws-sidebar-muted);
+}
+.navPlaceholder [role='status'] {
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
 .innerCollapsed {
   grid-template-columns: 76px minmax(0, 1fr);
 }
@@ -376,10 +398,8 @@
   margin: 0;
   font-size: var(--h3);
 }
-.farmCardMeta {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted);
+.farmCardFacts {
+  margin-block: 4px 2px;
 }
 .farmCardActions {
   display: flex;
@@ -725,10 +745,9 @@
   .breadcrumb {
     display: none;
   }
+  /* Thanh trên chỉ chứa đường dẫn (ẩn ở màn hẹp); ẩn luôn để không thành một ô trống trong cột. */
   .topbar {
-    padding: 0;
-    border: 0;
-    margin-bottom: 8px;
+    display: none;
   }
   .publicLink {
     display: none;
@@ -776,16 +795,58 @@
 .danger {
   color: var(--error);
 }
-.stats {
+/* Nội dung yêu cầu / hồ sơ: mỗi nhóm một tiêu đề nhỏ và một danh sách dữ kiện, cách nhau bằng đường kẻ. */
+.briefGroup {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 6px 12px;
+  gap: 12px;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
 }
-.stats dt {
+.briefGroup:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+/* Tiêu đề nhóm viết thường (không in hoa giãn chữ, TK-55): cỡ chữ thân, đậm, màu mực. */
+.briefGroup > h3 {
+  margin: 4px 0 0;
+  font-size: 1rem;
   font-weight: 600;
+  color: var(--night);
 }
-.stats dd {
+.needLines {
+  list-style: none;
   margin: 0;
+  padding: 0;
+}
+.needLines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.needLines li:first-child {
+  padding-top: 0;
+}
+.needLines li p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.needQty {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.specQuote {
+  margin: 0;
+  padding: 10px 14px;
+  border-inline-start: 3px solid var(--kraft);
+  background: var(--mist);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  color: var(--ink);
+  max-inline-size: 60ch;
+  white-space: pre-line;
 }
 .status {
   display: inline-block;
@@ -1236,6 +1297,33 @@
   color: var(--night);
   text-decoration: underline;
 }
+.newsChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.newsDate,
+.codeChip {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.codeChip {
+  font-weight: 600;
+  color: var(--ink);
+}
+.newsMore {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
 
 .notifToolbar {
   display: flex;
@@ -1577,7 +1665,8 @@
   }
   .topbar,
   .heading,
-  .content {
+  .content,
+  .outlet > :not(.page, .content) {
     grid-column: 2;
     min-width: 0;
     width: min(calc(100% - 2 * var(--inset)), 1512px);
@@ -2038,4 +2127,18 @@
 }
 .pageTitle h1 {
   min-width: 0;
+}
+
+/* Mục vừa bấm (react-router gắn lớp `pending` khi trang đích đang tải): sáng ngay để lần bấm có phản hồi
+   tức thì, trước khi trang mới vẽ xong. */
+.navigation a:global(.pending),
+.sheetList a:global(.pending) {
+  background-color: var(--ws-sidebar-hover);
+}
+
+/* Thông tin lô: số lượng cạnh con dấu lô, không để khoảng trống lớn bên phải. */
+.lotFacts {
+  flex: 1 1 18rem;
+  margin-inline-start: 14px;
+  min-inline-size: 0;
 }

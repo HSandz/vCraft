@@ -1,0 +1,46 @@
+/* Thẻ chuyến giao trên trang chi tiết đơn và bảng chuyến của nhà vườn/BQL. */
+.card {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.4rem 0.75rem;
+}
+
+.head h3 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+/* Mã nhận hàng nổi bật để người nhận đọc cho người giao. */
+.otp {
+  display: inline-block;
+  padding: 2px 12px;
+  border-radius: var(--radius-control);
+  background: var(--tone-accent-bg);
+  color: var(--night);
+  font-size: 1.35rem;
+  letter-spacing: 0.22em;
+  font-variant-numeric: tabular-nums;
+}
+
+.photos {
+  display: grid;
+  gap: 0.4rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.photos h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}

@@ -99,7 +99,10 @@ test('sản phẩm của chính nhà vườn hiện ghi chú thay nút mua; sả
   };
   for (const other of others.items.filter((p) => p.artisan.slug !== mine)) {
     await page.goto(`/hoa/${other.slug}`);
-    const add = page.getByRole('button', { name: 'Thêm vào giỏ' });
+    // Chỉ nút của khối mua chính; thẻ sản phẩm liên quan bên dưới cũng có nút "Thêm vào giỏ".
+    const add = page
+      .getByRole('form', { name: 'Mua hoa' })
+      .getByRole('button', { name: 'Thêm vào giỏ' });
     // Chờ trang sản phẩm dựng xong; isVisible() ngay sau goto trả false khi máy tải chậm (chạy song song).
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const canAdd = await add.waitFor({ state: 'visible', timeout: 3000 }).then(

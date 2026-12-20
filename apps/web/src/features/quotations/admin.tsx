@@ -35,6 +35,7 @@ import {
   type RequestSummary,
 } from './api';
 import { PlanView, RequestProgress, RequestSummaryPanel } from './buyer';
+import { BidTerms } from './rfq-lines';
 import { ActionMenu } from '../workspace/action-menu';
 
 const route = '/quan-tri/dieu-phoi';
@@ -353,11 +354,7 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
               )?.quantity;
               return (
                 <div key={bid.id} className={capStyles.capRow}>
-                  <Field
-                    name={`ml-${bid.id}-${line.id}`}
-                    label={bid.artisan!.name}
-                    hint={`Tối đa ${quote.maxQuantity.toLocaleString('vi-VN')} · ${money(Number(quote.unitPrice))} / ${unitName[line.unit]} · Hiệu lực đến ${date(bid.validUntil)}`}
-                  >
+                  <Field name={`ml-${bid.id}-${line.id}`} label={bid.artisan!.name}>
                     <TextField
                       id={`ml-${bid.id}-${line.id}`}
                       type="number"
@@ -369,6 +366,11 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
                       defaultValue={initialQty && initialQty > 0 ? String(initialQty) : ''}
                     />
                   </Field>
+                  <BidTerms
+                    max={`${quote.maxQuantity.toLocaleString('vi-VN')} ${unitName[line.unit]}`}
+                    price={`${money(Number(quote.unitPrice))} / ${unitName[line.unit]}`}
+                    validUntil={bid.validUntil}
+                  />
                   {val > 0 && (
                     <>
                       <div className={capStyles.track}>
@@ -396,15 +398,18 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
           </fieldset>
         );
       })}
-      <Control
-        as="textarea"
-        name="note"
-        errors={write.fields}
-        label="Ghi chú phương án"
-        maxLength={1000}
-        defaultValue={plan?.note}
-        hint="Giải thích khi phương án còn thiếu số lượng."
-      />
+      <fieldset>
+        <legend>Ghi chú</legend>
+        <Control
+          as="textarea"
+          name="note"
+          errors={write.fields}
+          label="Ghi chú phương án"
+          maxLength={1000}
+          defaultValue={plan?.note}
+          hint="Giải thích khi phương án còn thiếu số lượng."
+        />
+      </fieldset>
       <Feedback error={write.error} />
       <div className={capStyles.stickySummary}>
         <div className={capStyles.stickyRow}>
@@ -528,7 +533,8 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
           </Button>
         )}
       </div>
-      <div className={styles.grid}>
+      <fieldset className={styles.grid}>
+        <legend>Phân bổ theo nhà vườn</legend>
         {bids.map((bid) => {
           const line = activeLines.findIndex((row) => row.id === bid.id);
           const field = line >= 0 ? `lines.${line}.quantity` : `unused.${bid.id}`;
@@ -541,7 +547,6 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
               <Field
                 name={`plan-${bid.id}`}
                 label={`Số lượng · ${bid.artisan!.name}`}
-                hint={`Tối đa ${bid.quantity.toLocaleString('vi-VN')} · ${money(bid.unitPrice)} / ${unit} · Hiệu lực đến ${date(bid.validUntil)}`}
                 error={write.fields[field]}
               >
                 <TextField
@@ -564,6 +569,11 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
                   }}
                 />
               </Field>
+              <BidTerms
+                max={`${bid.quantity.toLocaleString('vi-VN')} ${unit}`}
+                price={`${money(bid.unitPrice)} / ${unit}`}
+                validUntil={bid.validUntil}
+              />
               {val > 0 && (
                 <>
                   <div className={capStyles.track}>
@@ -588,19 +598,20 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
             </div>
           );
         })}
-        <div className={styles.full}>
-          <Control
-            {...input}
-            label="Ghi chú phương án"
-            name="note"
-            as="textarea"
-            maxLength={1000}
-            required={incomplete}
-            defaultValue={plan?.note}
-            hint={incomplete ? 'Giải thích phần còn thiếu.' : undefined}
-          />
-        </div>
-      </div>
+      </fieldset>
+      <fieldset>
+        <legend>Ghi chú</legend>
+        <Control
+          {...input}
+          label="Ghi chú phương án"
+          name="note"
+          as="textarea"
+          maxLength={1000}
+          required={incomplete}
+          defaultValue={plan?.note}
+          hint={incomplete ? 'Giải thích phần còn thiếu.' : undefined}
+        />
+      </fieldset>
       {(totalError || !!write.fields.lines?.length) && (
         <p role="alert" className={styles.danger}>
           {totalError ?? write.fields.lines?.join(' ')}

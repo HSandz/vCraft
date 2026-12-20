@@ -18,7 +18,7 @@ Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa c�
 
 Lớp dữ liệu và lỗi theo trường: ghi tiến độ/giao hàng và liên kết lô của phần việc gọi qua [orders/api.ts](../../apps/web/src/features/orders/api.ts) (`submitAllocationUpdate`, `linkAllocationBatches`); lỗi 422 hiện cạnh ô, riêng `batchIds`/`items` hiện dưới danh sách lô. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
 
-[Danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) lấy dữ liệu từ `GET /api/orders` và `GET /api/orders/:id`. Mỗi phần hiện số lượng, ngày giao, trạng thái, lý do thiếu hoặc hủy, liên hệ và liên kết lô khi có. Khách xác nhận đã nhận từng phần qua API sau khi nhà vườn giao. Nút khóa khi gửi và dữ liệu được tải lại khi lưu hoặc gặp 409.
+[Danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) lấy dữ liệu từ `GET /api/orders` và `GET /api/orders/:id`. Mỗi phần hiện số lượng, ngày giao, trạng thái, lý do thiếu hoặc hủy, liên hệ và liên kết lô khi có. Khối **Thông tin đơn** tách yêu cầu của khách (đoạn trích có nhãn) khỏi lưới dữ kiện nhãn–giá trị dùng chung [FactList](../../apps/web/src/components/fact-list.tsx): hình thức nhận hoa, người liên hệ (kèm tổ chức), điện thoại (liên kết `tel:`), email (liên kết `mailto:`), địa chỉ giao và lý do hủy chiếm trọn hàng; dữ kiện rỗng tự ẩn. Khách xác nhận đã nhận từng phần qua API sau khi nhà vườn giao. Nút khóa khi gửi và dữ liệu được tải lại khi lưu hoặc gặp 409.
 
 [Phần việc nhà vườn](../../apps/web/src/features/orders/artisan.tsx) dùng từ cùng API đọc đơn, chỉ hiện phần do backend cấp cho hộ. Sau khi bắt đầu, hộ ghi tiến độ, liên kết lô đã công bố hoặc ghi số lượng thực giao và ngày giao. KB-04 đã chạy qua giao hàng và xác nhận nhận hàng trên Chromium.
 
@@ -30,7 +30,7 @@ Sau rà soát vòng 6, các thao tác không hoàn tác ở màn đơn đều h�
 
 ### Bước tiếp theo trên chi tiết đơn sỉ
 
-[Dải trạng thái](../../apps/web/src/features/orders/pages.tsx) đặt hạn đặt cọc hoặc kiểm nhận ngay dưới tiêu đề. Khi đến lượt khách, nút chính dẫn tới bảng thanh toán hoặc mở xác nhận nhận đủ cho phần giao tương ứng. Mục **Các phần phân bổ** hiển thị dạng lưới thẻ gọn ([orders.module.css](../../apps/web/src/features/orders/orders.module.css)): mỗi thẻ có tiêu đề nhà vườn kèm huy hiệu trạng thái (`StatusPill`), lưới thông số (số lượng, thành tiền, ngày cam kết, tiến độ giao), danh sách dòng hoa/lô liên kết và một hàng thao tác thống nhất (nhắn tin, kiểm nhận, khiếu nại, hủy phần). Các chứng từ xuất hiện theo từng dòng; ảnh bàn giao mở trực tiếp qua trình xem ảnh toàn màn hình (`PhotoLightbox`).
+[Dải trạng thái](../../apps/web/src/features/orders/pages.tsx) đặt hạn đặt cọc hoặc kiểm nhận ngay dưới tiêu đề. Khi đến lượt khách, nút chính dẫn tới bảng thanh toán hoặc mở xác nhận nhận đủ cho phần giao tương ứng. Mục **Các phần phân bổ** hiển thị dạng lưới thẻ gọn ([orders.module.css](../../apps/web/src/features/orders/orders.module.css)): mỗi thẻ có tiêu đề nhà vườn kèm huy hiệu trạng thái (`StatusPill`), lưới thông số bằng `FactList` (số lượng, thành tiền, ngày cam kết, tiến độ giao, và với khách mua còn có hạn kiểm nhận cùng nhãn “Đã đánh giá n★” kèm ngày; địa chỉ giao chiếm trọn hàng, điện thoại nhận hàng là liên kết gọi), danh sách dòng hoa/lô liên kết và một hàng thao tác thống nhất (nhắn tin, kiểm nhận, khiếu nại, hủy phần). Các chứng từ xuất hiện theo từng dòng; ảnh bàn giao mở trực tiếp qua trình xem ảnh toàn màn hình (`PhotoLightbox`).
 
 ### Đơn mua lẻ (`/don-mua`) và chi tiết đơn bán lẻ
 
@@ -239,7 +239,6 @@ Luồng điều phối lại theo số lượng của một mặt hàng vẫn á
 ## Giữ lô theo hợp đồng
 
 Khi chốt từng dòng, [dịch vụ chia đơn](../../apps/api/src/modules/orders/self-split.service.ts) cộng số lượng theo lô và giữ trong giao dịch tạo đơn. [Quy tắc lô](../../apps/api/src/modules/orders/batch-capacity.ts) đối chiếu các liên kết với dòng đã chốt khi sửa, đóng gói và giao. Ví dụ hai dòng cùng lô 30 và 70 cành phải giữ đủ 100 cành đúng lô. Đổi lô hoặc giảm còn 99 trả `409 CONTRACT_BATCH_MISMATCH` và không giải phóng phần cũ. [Nhà vườn](../../apps/web/src/features/orders/artisan.tsx) chỉ sửa liên kết tự do trên phần việc không có bảng dòng hợp đồng. Không hỗ trợ tự thay lô đã cam kết. Xem [SC-05](../../tests/integration/commercial-phase3.test.mjs).
-
 
 ## Thông báo nổi và nút phụ trên phần việc nhà vườn (20/12/2026)
 

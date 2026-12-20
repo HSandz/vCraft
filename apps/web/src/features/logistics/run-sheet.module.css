@@ -144,33 +144,7 @@
 }
 
 .state {
-  padding: 5px 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--mist);
-  font-size: 12px;
-}
-
-.facts {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-}
-
-.facts dt {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-
-.facts > div {
-  display: grid;
-  grid-template-columns: 7rem minmax(0, 1fr);
-  gap: 12px;
-}
-
-.facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
+  align-self: start;
 }
 
 .stopActions {
@@ -255,11 +229,6 @@
   .state {
     grid-column: 2;
     justify-self: start;
-  }
-
-  .facts > div {
-    grid-template-columns: 1fr;
-    gap: 2px;
   }
 
   .secondaryActions > a {

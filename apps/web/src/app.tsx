@@ -19,6 +19,9 @@ import { SiteHeader, SiteFooter } from './components/chrome';
 import { Toaster } from './components/toaster';
 import { useInbox } from './features/messaging/api';
 import { useHeroHeader, useHeroHeaderState } from './lib/header-mode';
+import { internalPath, preloadPath, registerRoutes } from './lib/route-preload';
+import { useDelayedFlag } from './lib/use-delayed-flag';
+import { isWorkspacePath } from './lib/workspace-path';
 
 const AUTH_ROUTES = new Set([
   '/dang-nhap',
@@ -55,11 +58,22 @@ function Layout() {
     const pointer = () => {
       root.dataset.input = 'pointer';
     };
+    // Trỏ chuột, chạm hay focus vào liên kết nội bộ: tải trước mã trang đích.
+    const intent = (event: Event) => {
+      const path = internalPath(event.target);
+      if (path) preloadPath(path);
+    };
     document.addEventListener('keydown', keyboard, true);
     document.addEventListener('pointerdown', pointer, true);
+    document.addEventListener('pointerover', intent, { passive: true });
+    document.addEventListener('focusin', intent);
+    document.addEventListener('touchstart', intent, { passive: true });
     return () => {
       document.removeEventListener('keydown', keyboard, true);
       document.removeEventListener('pointerdown', pointer, true);
+      document.removeEventListener('pointerover', intent);
+      document.removeEventListener('focusin', intent);
+      document.removeEventListener('touchstart', intent);
       delete root.dataset.input;
     };
   }, []);
@@ -90,16 +104,20 @@ function Layout() {
   }, [scrolled]);
   // Trang chủ luôn có ảnh mở đầu nên biết ngay từ lần vẽ đầu, tránh nháy nền đặc rồi mới trong suốt.
   const matches = useMatches();
+  // Chuyển giữa hai trang khu làm việc thì route khung tự hiện vòng xoay trong vùng nội dung, thanh
+  // bên giữ nguyên. Các lần chuyển khác chỉ thay vùng `<main>` bằng vòng xoay (header, chân trang giữ
+  // nguyên), và chỉ khi mã trang tải lâu hơn khoảng trễ ngắn, để lần chuyển nhanh không nháy.
+  const pendingPath = navigation.location?.pathname;
+  const shellKeeps =
+    isWorkspacePath(location.pathname) && pendingPath !== undefined && isWorkspacePath(pendingPath);
+  const pagePending = useDelayedFlag(navigation.state === 'loading' && !shellKeeps);
   const heroPage = useHeroHeaderState(
-    matches.some((match) => (match.handle as { hero?: boolean } | undefined)?.hero),
+    !pagePending && matches.some((match) => (match.handle as { hero?: boolean } | undefined)?.hero),
   );
   const isMapRoute = matches.some((match) => match.id === 'village-map');
   const authPath = location.pathname.replace(/\/$/, '');
   const isAuthRoute = AUTH_ROUTES.has(authPath);
-  const isWorkspaceRoute =
-    /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan|mo-nha-vuon)(?:\/|$)/.test(
-      location.pathname,
-    );
+  const isWorkspaceRoute = isWorkspacePath(location.pathname);
   const isCheckoutRoute = /^\/(?:gio-hang|thanh-toan)(?:\/|$)/.test(location.pathname);
   const authAction = isAuthRoute
     ? authPath === '/dang-nhap'
@@ -138,8 +156,7 @@ function Layout() {
             : ''
         }`}
       >
-        {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
-        <Outlet />
+        {pagePending ? <Loading label="Đang mở trang…" /> : <Outlet />}
       </main>
       {/* Khu làm việc không có chân trang; giỏ hàng và thanh toán dùng chân trang gọn để không kéo mắt khỏi nút đặt mua. */}
       {!isMapRoute && !isAuthRoute && !isWorkspaceRoute && (
@@ -184,375 +201,387 @@ function withErrorScreen(route: RouteObject): RouteObject {
     }),
   } as RouteObject;
 }
+const pageRoutes: RouteObject[] = [
+  {
+    index: true,
+    handle: { hero: true },
+    lazy: async () => ({ Component: (await import('./features/catalog/home-page')).HomePage }),
+  },
+  {
+    path: 'hoa',
+    lazy: async () => ({ Component: (await import('./features/catalog/pages')).CatalogPage }),
+  },
+  {
+    path: 'hoa/:slug',
+    lazy: async () => ({ Component: (await import('./features/catalog/pages')).ProductPage }),
+  },
+  {
+    path: 'nha-vuon',
+    lazy: async () => ({ Component: (await import('./features/artisans/pages')).ArtisansPage }),
+  },
+  {
+    path: 'nha-vuon/:slug',
+    handle: { hero: true },
+    lazy: async () => ({ Component: (await import('./features/artisans/pages')).ArtisanPage }),
+  },
+  {
+    id: 'village-map',
+    path: 'ban-do',
+    lazy: async () => ({ Component: (await import('./features/village-map/page')).MapPage }),
+  },
+  {
+    path: 'lang-hoa',
+    handle: { hero: true },
+    lazy: async () => ({
+      Component: (await import('./features/village/village-page')).VillagePage,
+    }),
+  },
+  {
+    path: 'trai-nghiem',
+    handle: { hero: true },
+    lazy: async () => ({
+      Component: (await import('./features/tourism/list-page')).TourListPage,
+    }),
+  },
+  {
+    path: 'lo/:code',
+    handle: { hero: true },
+    lazy: async () => ({
+      Component: (await import('./features/traceability/pages')).TracePage,
+    }),
+  },
+  {
+    path: 'tra-cuu',
+    lazy: async () => ({
+      Component: (await import('./features/traceability/pages')).LookupPage,
+    }),
+  },
+  {
+    path: 'tin-tuc',
+    lazy: async () => ({ Component: (await import('./features/community/pages')).NewsPage }),
+  },
+  {
+    path: 'tin-tuc/:slug',
+    lazy: async () => ({
+      Component: (await import('./features/community/pages')).NewsDetailPage,
+    }),
+  },
+  {
+    path: 'nguon-anh',
+    lazy: async () => ({
+      Component: (await import('./features/catalog/credits-page')).CreditsPage,
+    }),
+  },
+  ...['dang-nhap', 'dang-ky'].map((path) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/auth/pages')).AuthPage }),
+  })),
+  { path: 'dang-ky/nha-vuon', element: <Navigate to="/mo-nha-vuon" replace /> },
+  {
+    path: 'mo-nha-vuon',
+    lazy: async () => ({
+      Component: (await import('./features/artisans/apply')).FarmApplyPage,
+    }),
+  },
+  {
+    path: 'quen-mat-khau',
+    lazy: async () => ({
+      Component: (await import('./features/auth/password-reset')).ForgotPasswordPage,
+    }),
+  },
+  {
+    path: 'dat-lai-mat-khau',
+    lazy: async () => ({
+      Component: (await import('./features/auth/password-reset')).ResetPasswordPage,
+    }),
+  },
+  {
+    path: 'xac-minh-email',
+    lazy: async () => ({
+      Component: (await import('./features/auth/email-verification')).EmailVerificationPage,
+    }),
+  },
+  {
+    path: 'gio-hang',
+    lazy: async () => ({ Component: (await import('./features/retail/cart')).CartPage }),
+  },
+  {
+    path: 'thanh-toan',
+    lazy: async () => ({
+      Component: (await import('./features/retail/checkout')).CheckoutPage,
+    }),
+  },
+  {
+    path: 'khach-hang',
+    lazy: async () => ({
+      Component: (await import('./features/workspace/buyer-dashboard')).BuyerDashboardPage,
+    }),
+  },
+  ...(
+    [
+      ['don-mua', 'RetailOrdersPage'],
+      ['don-mua/:id', 'RetailOrderPage'],
+      ['quan-ly/don-ban-le', 'FarmRetailPage'],
+      ['quan-ly/don-ban-le/:id', 'FarmRetailPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/retail/pages'))[page] }),
+  })),
+  ...['hop-thu', 'hop-thu/:id'].map((path) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/messaging/pages')).InboxPage }),
+  })),
+  {
+    path: 'tai-khoan',
+    lazy: async () => ({ Component: (await import('./features/auth/pages')).AccountPage }),
+  },
+  {
+    path: 'thong-bao',
+    lazy: async () => ({
+      Component: (await import('./features/notifications/page')).NotificationsPage,
+    }),
+  },
+  ...(
+    [
+      ['quan-ly', 'ArtisanOverview'],
+      ['quan-tri', 'AdminOverview'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/workspace/overview'))[page] }),
+  })),
+  ...(
+    [
+      ['yeu-cau-bao-gia', 'BuyerRequestsPage'],
+      ['yeu-cau-bao-gia/tao', 'NewRequestPage'],
+      ['yeu-cau-bao-gia/:id', 'BuyerRequestPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/quotations/buyer'))[page] }),
+  })),
+  ...(
+    [
+      ['don-hang', 'BuyerOrdersPage'],
+      ['don-hang/:id', 'BuyerOrderPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/orders/pages'))[page] }),
+  })),
+  {
+    path: 'quan-ly/ho-so',
+    lazy: async () => ({
+      Component: (await import('./features/artisans/manage')).MyProfilePage,
+    }),
+  },
+  {
+    path: 'quan-ly/san-pham',
+    lazy: async () => ({
+      Component: (await import('./features/catalog/manage')).MyProductsPage,
+    }),
+  },
+  ...(
+    [
+      ['quan-ly/lo', 'MyBatchesPage'],
+      ['quan-ly/lo/:id', 'MyBatchPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/traceability/manage'))[page] }),
+  })),
+  ...(
+    [
+      ['quan-ly/yeu-cau-nhan-duoc', 'ArtisanInvitationsPage'],
+      ['quan-ly/yeu-cau-nhan-duoc/:id', 'ArtisanInvitationPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/quotations/artisan'))[page] }),
+  })),
+  ...(
+    [
+      ['quan-ly/phan-viec', 'ArtisanOrdersPage'],
+      ['quan-ly/phan-viec/:id', 'ArtisanOrderPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/orders/artisan'))[page] }),
+  })),
+  {
+    path: 'quan-ly/danh-gia',
+    lazy: async () => ({
+      Component: (await import('./features/reviews/manage')).ArtisanReviewsPage,
+    }),
+  },
+  ...(
+    [
+      ['quan-tri/duyet-nha-vuon', 'AdminArtisansPage'],
+      ['quan-tri/duyet-nha-vuon/:id', 'AdminArtisanPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/artisans/admin'))[page] }),
+  })),
+  {
+    path: 'quan-tri/danh-gia',
+    lazy: async () => ({
+      Component: (await import('./features/reviews/admin')).AdminReviewsPage,
+    }),
+  },
+  ...(
+    [
+      ['quan-tri/dieu-phoi', 'AdminCoordinationPage'],
+      ['quan-tri/dieu-phoi/:id', 'AdminCoordinationDetailPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/quotations/admin'))[page] }),
+  })),
+  ...(
+    [
+      ['quan-tri/don-hang', 'AdminOrdersPage'],
+      ['quan-tri/don-hang/:id', 'AdminOrderPage'],
+    ] as const
+  ).map(([path, page]) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/orders/admin'))[page] }),
+  })),
+  {
+    path: 'quan-tri/diem-chung',
+    lazy: async () => ({
+      Component: (await import('./features/village-map/admin')).AdminLandmarksPage,
+    }),
+  },
+  {
+    path: 'quan-ly/vi-tien',
+    lazy: async () => ({ Component: (await import('./features/payments/wallet')).WalletPage }),
+  },
+  {
+    path: 'quan-tri/tai-chinh',
+    lazy: async () => ({
+      Component: (await import('./features/payments/finance')).FinancePage,
+    }),
+  },
+  {
+    path: 'giao-hang',
+    lazy: async () => ({
+      Component: (await import('./features/logistics/pages')).DeliveryPage,
+    }),
+  },
+  ...['khieu-nai/ban-le', 'khieu-nai/ban-le/:id'].map((path) => ({
+    path,
+    lazy: async () => ({
+      Component: (await import('./features/retail/disputes')).RetailDisputePage,
+    }),
+  })),
+  ...(['khieu-nai', 'quan-ly/khieu-nai'] as const).map((path) => ({
+    path,
+    lazy: async () => ({ Component: (await import('./features/disputes/pages')).DisputesPage }),
+  })),
+  ...(['khieu-nai/:id', 'quan-ly/khieu-nai/:id', 'quan-tri/phan-anh/:id'] as const).map((path) => ({
+    path,
+    lazy: async () => ({
+      Component: (await import('./features/disputes/pages')).DisputePage,
+    }),
+  })),
+  {
+    path: 'quan-tri/phan-anh',
+    lazy: async () => ({
+      Component: (await import('./features/orders/complaints')).AdminComplaintsPage,
+    }),
+  },
+  {
+    path: 'quan-tri/tai-khoan',
+    lazy: async () => ({
+      Component: (await import('./features/auth/admin')).AdminAccountsPage,
+    }),
+  },
+  {
+    path: 'quan-tri/loai-hoa',
+    lazy: async () => ({
+      Component: (await import('./features/catalog/admin-categories')).AdminCategoriesPage,
+    }),
+  },
+  {
+    path: 'quan-tri/lo',
+    lazy: async () => ({
+      Component: (await import('./features/traceability/admin')).AdminBatchesPage,
+    }),
+  },
+  {
+    path: 'quan-tri/tin',
+    lazy: async () => ({
+      Component: (await import('./features/community/admin')).AdminNewsPage,
+    }),
+  },
+  {
+    path: 'trai-nghiem/:id',
+    lazy: async () => ({
+      Component: (await import('./features/tourism/pages')).TourExperiencePage,
+    }),
+  },
+  {
+    path: 've-tham-quan',
+    lazy: async () => ({
+      Component: (await import('./features/tourism/pages')).TourBookingsPage,
+    }),
+  },
+  {
+    path: 've-tham-quan/:code',
+    lazy: async () => ({
+      Component: (await import('./features/tourism/pages')).TourBookingDetailPage,
+    }),
+  },
+  {
+    path: 'quan-ly/tham-quan',
+    lazy: async () => ({
+      Component: (await import('./features/tourism/manage')).FarmTourismPage,
+    }),
+  },
+  {
+    path: 'gia-hoa',
+    lazy: async () => ({
+      Component: (await import('./features/community/price-board')).PriceBoardPage,
+    }),
+  },
+  {
+    path: 'quan-tri/gia-hoa',
+    lazy: async () => ({
+      Component: (await import('./features/community/admin-price-board')).AdminPriceBoardPage,
+    }),
+  },
+  {
+    path: 'quan-ly/thong-ke',
+    lazy: async () => ({
+      Component: (await import('./features/analytics/pages')).FarmAnalyticsPage,
+    }),
+  },
+  {
+    path: 'quan-tri/thong-ke',
+    lazy: async () => ({
+      Component: (await import('./features/analytics/pages')).AdminAnalyticsPage,
+    }),
+  },
+  { path: '*', Component: NotFound },
+].map(withErrorScreen);
+const inWorkspace = (route: RouteObject) =>
+  Boolean(route.path) && isWorkspacePath(`/${route.path}`);
 export const router = createBrowserRouter([
   {
     Component: Layout,
     children: [
-      {
-        index: true,
-        handle: { hero: true },
-        lazy: async () => ({ Component: (await import('./features/catalog/home-page')).HomePage }),
-      },
-      {
-        path: 'hoa',
-        lazy: async () => ({ Component: (await import('./features/catalog/pages')).CatalogPage }),
-      },
-      {
-        path: 'hoa/:slug',
-        lazy: async () => ({ Component: (await import('./features/catalog/pages')).ProductPage }),
-      },
-      {
-        path: 'nha-vuon',
-        lazy: async () => ({ Component: (await import('./features/artisans/pages')).ArtisansPage }),
-      },
-      {
-        path: 'nha-vuon/:slug',
-        handle: { hero: true },
-        lazy: async () => ({ Component: (await import('./features/artisans/pages')).ArtisanPage }),
-      },
-      {
-        id: 'village-map',
-        path: 'ban-do',
-        lazy: async () => ({ Component: (await import('./features/village-map/page')).MapPage }),
-      },
-      {
-        path: 'lang-hoa',
-        handle: { hero: true },
+      ...pageRoutes.filter((route) => !inWorkspace(route)),
+      // Route khung không có đường dẫn: mọi trang khu làm việc dùng chung một thanh bên đã dựng sẵn.
+      withErrorScreen({
+        id: 'workspace',
         lazy: async () => ({
-          Component: (await import('./features/village/village-page')).VillagePage,
+          Component: (await import('./features/workspace/layout')).WorkspaceShell,
         }),
-      },
-      {
-        path: 'trai-nghiem',
-        handle: { hero: true },
-        lazy: async () => ({
-          Component: (await import('./features/tourism/list-page')).TourListPage,
-        }),
-      },
-      {
-        path: 'lo/:code',
-        handle: { hero: true },
-        lazy: async () => ({
-          Component: (await import('./features/traceability/pages')).TracePage,
-        }),
-      },
-      {
-        path: 'tra-cuu',
-        lazy: async () => ({
-          Component: (await import('./features/traceability/pages')).LookupPage,
-        }),
-      },
-      {
-        path: 'tin-tuc',
-        lazy: async () => ({ Component: (await import('./features/community/pages')).NewsPage }),
-      },
-      {
-        path: 'tin-tuc/:slug',
-        lazy: async () => ({
-          Component: (await import('./features/community/pages')).NewsDetailPage,
-        }),
-      },
-      {
-        path: 'nguon-anh',
-        lazy: async () => ({
-          Component: (await import('./features/catalog/credits-page')).CreditsPage,
-        }),
-      },
-      ...['dang-nhap', 'dang-ky'].map((path) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/auth/pages')).AuthPage }),
-      })),
-      { path: 'dang-ky/nha-vuon', element: <Navigate to="/mo-nha-vuon" replace /> },
-      {
-        path: 'mo-nha-vuon',
-        lazy: async () => ({
-          Component: (await import('./features/artisans/apply')).FarmApplyPage,
-        }),
-      },
-      {
-        path: 'quen-mat-khau',
-        lazy: async () => ({
-          Component: (await import('./features/auth/password-reset')).ForgotPasswordPage,
-        }),
-      },
-      {
-        path: 'dat-lai-mat-khau',
-        lazy: async () => ({
-          Component: (await import('./features/auth/password-reset')).ResetPasswordPage,
-        }),
-      },
-      {
-        path: 'xac-minh-email',
-        lazy: async () => ({
-          Component: (await import('./features/auth/email-verification')).EmailVerificationPage,
-        }),
-      },
-      {
-        path: 'gio-hang',
-        lazy: async () => ({ Component: (await import('./features/retail/cart')).CartPage }),
-      },
-      {
-        path: 'thanh-toan',
-        lazy: async () => ({
-          Component: (await import('./features/retail/checkout')).CheckoutPage,
-        }),
-      },
-      {
-        path: 'khach-hang',
-        lazy: async () => ({
-          Component: (await import('./features/workspace/buyer-dashboard')).BuyerDashboardPage,
-        }),
-      },
-      ...(
-        [
-          ['don-mua', 'RetailOrdersPage'],
-          ['don-mua/:id', 'RetailOrderPage'],
-          ['quan-ly/don-ban-le', 'FarmRetailPage'],
-          ['quan-ly/don-ban-le/:id', 'FarmRetailPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/retail/pages'))[page] }),
-      })),
-      ...['hop-thu', 'hop-thu/:id'].map((path) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/messaging/pages')).InboxPage }),
-      })),
-      {
-        path: 'tai-khoan',
-        lazy: async () => ({ Component: (await import('./features/auth/pages')).AccountPage }),
-      },
-      {
-        path: 'thong-bao',
-        lazy: async () => ({
-          Component: (await import('./features/notifications/page')).NotificationsPage,
-        }),
-      },
-      ...(
-        [
-          ['quan-ly', 'ArtisanOverview'],
-          ['quan-tri', 'AdminOverview'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/workspace/overview'))[page] }),
-      })),
-      ...(
-        [
-          ['yeu-cau-bao-gia', 'BuyerRequestsPage'],
-          ['yeu-cau-bao-gia/tao', 'NewRequestPage'],
-          ['yeu-cau-bao-gia/:id', 'BuyerRequestPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/quotations/buyer'))[page] }),
-      })),
-      ...(
-        [
-          ['don-hang', 'BuyerOrdersPage'],
-          ['don-hang/:id', 'BuyerOrderPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/orders/pages'))[page] }),
-      })),
-      {
-        path: 'quan-ly/ho-so',
-        lazy: async () => ({
-          Component: (await import('./features/artisans/manage')).MyProfilePage,
-        }),
-      },
-      {
-        path: 'quan-ly/san-pham',
-        lazy: async () => ({
-          Component: (await import('./features/catalog/manage')).MyProductsPage,
-        }),
-      },
-      ...(
-        [
-          ['quan-ly/lo', 'MyBatchesPage'],
-          ['quan-ly/lo/:id', 'MyBatchPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/traceability/manage'))[page] }),
-      })),
-      ...(
-        [
-          ['quan-ly/yeu-cau-nhan-duoc', 'ArtisanInvitationsPage'],
-          ['quan-ly/yeu-cau-nhan-duoc/:id', 'ArtisanInvitationPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/quotations/artisan'))[page] }),
-      })),
-      ...(
-        [
-          ['quan-ly/phan-viec', 'ArtisanOrdersPage'],
-          ['quan-ly/phan-viec/:id', 'ArtisanOrderPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/orders/artisan'))[page] }),
-      })),
-      {
-        path: 'quan-ly/danh-gia',
-        lazy: async () => ({
-          Component: (await import('./features/reviews/manage')).ArtisanReviewsPage,
-        }),
-      },
-      ...(
-        [
-          ['quan-tri/duyet-nha-vuon', 'AdminArtisansPage'],
-          ['quan-tri/duyet-nha-vuon/:id', 'AdminArtisanPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/artisans/admin'))[page] }),
-      })),
-      {
-        path: 'quan-tri/danh-gia',
-        lazy: async () => ({
-          Component: (await import('./features/reviews/admin')).AdminReviewsPage,
-        }),
-      },
-      ...(
-        [
-          ['quan-tri/dieu-phoi', 'AdminCoordinationPage'],
-          ['quan-tri/dieu-phoi/:id', 'AdminCoordinationDetailPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/quotations/admin'))[page] }),
-      })),
-      ...(
-        [
-          ['quan-tri/don-hang', 'AdminOrdersPage'],
-          ['quan-tri/don-hang/:id', 'AdminOrderPage'],
-        ] as const
-      ).map(([path, page]) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/orders/admin'))[page] }),
-      })),
-      {
-        path: 'quan-tri/diem-chung',
-        lazy: async () => ({
-          Component: (await import('./features/village-map/admin')).AdminLandmarksPage,
-        }),
-      },
-      {
-        path: 'quan-ly/vi-tien',
-        lazy: async () => ({ Component: (await import('./features/payments/wallet')).WalletPage }),
-      },
-      {
-        path: 'quan-tri/tai-chinh',
-        lazy: async () => ({
-          Component: (await import('./features/payments/finance')).FinancePage,
-        }),
-      },
-      {
-        path: 'giao-hang',
-        lazy: async () => ({
-          Component: (await import('./features/logistics/pages')).DeliveryPage,
-        }),
-      },
-      ...['khieu-nai/ban-le', 'khieu-nai/ban-le/:id'].map((path) => ({
-        path,
-        lazy: async () => ({
-          Component: (await import('./features/retail/disputes')).RetailDisputePage,
-        }),
-      })),
-      ...(['khieu-nai', 'quan-ly/khieu-nai'] as const).map((path) => ({
-        path,
-        lazy: async () => ({ Component: (await import('./features/disputes/pages')).DisputesPage }),
-      })),
-      ...(['khieu-nai/:id', 'quan-ly/khieu-nai/:id', 'quan-tri/phan-anh/:id'] as const).map(
-        (path) => ({
-          path,
-          lazy: async () => ({
-            Component: (await import('./features/disputes/pages')).DisputePage,
-          }),
-        }),
-      ),
-      {
-        path: 'quan-tri/phan-anh',
-        lazy: async () => ({
-          Component: (await import('./features/orders/complaints')).AdminComplaintsPage,
-        }),
-      },
-      {
-        path: 'quan-tri/tai-khoan',
-        lazy: async () => ({
-          Component: (await import('./features/auth/admin')).AdminAccountsPage,
-        }),
-      },
-      {
-        path: 'quan-tri/loai-hoa',
-        lazy: async () => ({
-          Component: (await import('./features/catalog/admin-categories')).AdminCategoriesPage,
-        }),
-      },
-      {
-        path: 'quan-tri/lo',
-        lazy: async () => ({
-          Component: (await import('./features/traceability/admin')).AdminBatchesPage,
-        }),
-      },
-      {
-        path: 'quan-tri/tin',
-        lazy: async () => ({
-          Component: (await import('./features/community/admin')).AdminNewsPage,
-        }),
-      },
-      {
-        path: 'trai-nghiem/:id',
-        lazy: async () => ({
-          Component: (await import('./features/tourism/pages')).TourExperiencePage,
-        }),
-      },
-      {
-        path: 've-tham-quan',
-        lazy: async () => ({
-          Component: (await import('./features/tourism/pages')).TourBookingsPage,
-        }),
-      },
-      {
-        path: 've-tham-quan/:code',
-        lazy: async () => ({
-          Component: (await import('./features/tourism/pages')).TourBookingDetailPage,
-        }),
-      },
-      {
-        path: 'quan-ly/tham-quan',
-        lazy: async () => ({
-          Component: (await import('./features/tourism/manage')).FarmTourismPage,
-        }),
-      },
-      {
-        path: 'gia-hoa',
-        lazy: async () => ({
-          Component: (await import('./features/community/price-board')).PriceBoardPage,
-        }),
-      },
-      {
-        path: 'quan-tri/gia-hoa',
-        lazy: async () => ({
-          Component: (await import('./features/community/admin-price-board')).AdminPriceBoardPage,
-        }),
-      },
-      {
-        path: 'quan-ly/thong-ke',
-        lazy: async () => ({
-          Component: (await import('./features/analytics/pages')).FarmAnalyticsPage,
-        }),
-      },
-      {
-        path: 'quan-tri/thong-ke',
-        lazy: async () => ({
-          Component: (await import('./features/analytics/pages')).AdminAnalyticsPage,
-        }),
-      },
-      { path: '*', Component: NotFound },
-    ].map(withErrorScreen),
+        children: pageRoutes.filter(inWorkspace),
+      }),
+    ],
   },
 ]);
+registerRoutes(router.routes);

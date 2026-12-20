@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
+import { FactList } from '../../components/fact-list';
 import { Button } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import styles from '../workspace/workspace.module.css';
+import capStyles from './allocation-capacity.module.css';
 import compStyles from './bid-comparison.module.css';
 import {
   acceptSplit,
@@ -14,19 +16,89 @@ import {
   type RfqLine,
 } from './api';
 
+/** Các loại hoa của yêu cầu nhiều dòng: tên và số lượng ở một hàng, quy cách (nếu có) ngay dưới. */
 export function RequestedFlowers({ lines }: { lines?: RfqLine[] }) {
   if (!lines?.length || lines.length === 1) return null;
   return (
-    <ul>
+    <ul className={styles.needLines}>
       {lines.map((line) => (
         <li key={line.id}>
-          <strong>{line.title}</strong> · {line.quantity.toLocaleString('vi-VN')}{' '}
-          {unitName[line.unit]}
+          <strong>{line.title}</strong>
+          <span className={styles.needQty}>
+            {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+          </span>
           {line.specNote && <p>{line.specNote}</p>}
         </li>
       ))}
     </ul>
   );
+}
+
+/** Điều kiện chào giá của một nhà vườn ngay dưới ô số lượng: mức tối đa, đơn giá, hạn hiệu lực. */
+export function BidTerms({
+  max,
+  price,
+  validUntil,
+}: {
+  max: string;
+  price: string;
+  validUntil: string;
+}) {
+  return (
+    <FactList
+      className={capStyles.capFacts}
+      min="6.5rem"
+      items={[
+        { label: 'Tối đa', value: max },
+        { label: 'Đơn giá', value: price },
+        { label: 'Hiệu lực đến', value: date(validUntil) },
+      ]}
+    />
+  );
+}
+
+/**
+ * Quy cách yêu cầu in một lần dưới dạng khối trích dẫn. Bỏ khi chỉ lặp lại ghi chú của dòng hoa đã
+ * hiện ngay trên (yêu cầu nhiều dòng tự lấy quy cách dòng đầu làm quy cách chung).
+ */
+export function SpecificationQuote({
+  specification,
+  lines,
+}: {
+  specification: string | null | undefined;
+  lines?: RfqLine[];
+}) {
+  const text = specification?.trim();
+  if (!text) return null;
+  const repeated = (lines ?? []).length > 1 && lines?.some((line) => repeatsLine(text, line));
+  if (repeated) return null;
+  return <blockquote className={styles.specQuote}>{text}</blockquote>;
+}
+
+function repeatsLine(text: string, line: RfqLine) {
+  const note = line.specNote?.trim();
+  return [note, 'Quy cách: ' + (note || line.title)].includes(text);
+}
+
+/** Điện thoại và email của người liên hệ thành ba dữ kiện riêng, bấm để gọi/gửi thư. */
+export function contactFacts(contact: {
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+}) {
+  return [
+    { label: 'Người liên hệ', value: contact.name },
+    {
+      label: 'Điện thoại',
+      value: contact.phone && (
+        <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a>
+      ),
+    },
+    {
+      label: 'Email',
+      value: contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>,
+    },
+  ];
 }
 
 export function QuotedFlowers({ lines, bid }: { lines: RfqLine[]; bid: Bid }) {
@@ -157,15 +229,25 @@ export function BuyerSplitMatrix({
                 const val = entered[`${bid.id}:${line.id}`] ?? 0;
                 const overCap = quote ? val > quote.maxQuantity : false;
                 return quote ? (
-                  <Control
-                    key={bid.id}
-                    type="number"
-                    min={0}
-                    max={quote.maxQuantity}
-                    name={bid.id + ':' + line.id}
-                    label={bid.artisan?.name ?? 'Nhà vườn'}
-                    hint={`Tối đa ${quote.maxQuantity.toLocaleString('vi-VN')} ${unitName[line.unit]} · ${money(Number(quote.unitPrice))}/${unitName[line.unit]}${overCap ? ' · Đang vượt mức chào tối đa' : ''}`}
-                  />
+                  <div key={bid.id}>
+                    <Control
+                      type="number"
+                      min={0}
+                      max={quote.maxQuantity}
+                      name={bid.id + ':' + line.id}
+                      label={bid.artisan?.name ?? 'Nhà vườn'}
+                    />
+                    <BidTerms
+                      max={`${quote.maxQuantity.toLocaleString('vi-VN')} ${unitName[line.unit]}`}
+                      price={`${money(Number(quote.unitPrice))} / ${unitName[line.unit]}`}
+                      validUntil={bid.validUntil}
+                    />
+                    {overCap && (
+                      <p className={compStyles.warning} role="status">
+                        Đang vượt mức chào tối đa
+                      </p>
+                    )}
+                  </div>
                 ) : (
                   []
                 );

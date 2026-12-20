@@ -197,7 +197,10 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
 
       // Verify capacity UI on /quan-ly/lo/:id:
       await farm.goto(`/quan-ly/lo/${batch.id}`);
-      await expect(farm.getByText(/Dự kiến 80/)).toBeVisible();
+      // "Thông tin lô" là danh sách nhãn → giá trị: giá trị cạnh nhãn "Dự kiến" phải là 80.
+      await expect(
+        farm.locator('dt', { hasText: /^Dự kiến$/ }).locator('xpath=following-sibling::dd'),
+      ).toHaveText(/^80\b/);
       await noHorizontalOverflow(farm);
 
       // Buyer opens /don-hang/:id, sees "Đánh giá nhà vườn", submits verified review:

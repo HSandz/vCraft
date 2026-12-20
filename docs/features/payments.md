@@ -152,3 +152,7 @@ Mã được tìm trong `code` trước (SePay điền khi khớp mẫu), rồi 
   - Khi tài khoản tài chính chưa bật xác thực hai bước, hiển thị banner `Notice` cảnh báo kèm nút `"Thiết lập xác thực hai bước"` dẫn tới `/tai-khoan`; khi đã bật nhưng chưa xác thực phiên, hiển thị `Notice` chứa biểu mẫu nhập mã 2FA.
   - Các tab trống (rút tiền, hóa đơn GTGT, sổ giao dịch) dùng trạng thái trống thống nhất kèm mô tả rõ nguồn dữ liệu; liên kết xem quyết định khiếu nại dùng `ActionLink tone="quiet"`.
 - **Ví nhà vườn** ([wallet.tsx](../../apps/web/src/features/payments/wallet.tsx)): gửi yêu cầu rút tiền báo qua toast (`notify.success`); mã giao dịch ngân hàng trên bảng rút tiền có nút sao chép nhanh (`notify.copied`); các liên kết tới thống kê và hồ sơ ngân hàng dùng `ActionLink tone="quiet"`.
+
+## Dữ kiện thanh toán và ví dễ đọc (20/12/2026)
+
+Bảng tiền của một đơn ([pages.tsx](../../apps/web/src/features/payments/pages.tsx)) là `FactList` dạng hàng (tổng giá trị, đặt cọc, phần còn lại), không còn lưới `dl` 50/50. Trong "Rút tiền" của ví ([wallet.tsx](../../apps/web/src/features/payments/wallet.tsx)), tài khoản nhận tiền là một khung có thẻ "Đã duyệt" và ba hàng: ngân hàng, tài khoản (`••••` + 4 số cuối, API không trả đủ số), chủ tài khoản. Không đổi dữ liệu hay quyền.

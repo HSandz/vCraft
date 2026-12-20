@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { AnnounceContext } from './announce-context';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { Link, NavLink, useLocation } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigation } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
 import { PatternBand, Seal } from '../../components/ornament';
@@ -10,6 +19,9 @@ import { ErrorState, Loading } from '../../components/ui';
 
 import { useMinWidth } from '../../lib/media-query';
 import { notify } from '../../lib/notify';
+import { preloadPath } from '../../lib/route-preload';
+import { useDelayedFlag } from '../../lib/use-delayed-flag';
+import { isWorkspacePath } from '../../lib/workspace-path';
 import { farmRoleLabel, roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
 import { CommandSearch } from './command-search';
 import {
@@ -45,6 +57,96 @@ function readCollapsedGroups(): Record<string, boolean> {
   }
 }
 
+type ShellState = { wide: boolean };
+/** Có giá trị khi trang nằm trong `WorkspaceShell`: khung và thanh bên đã có, trang chỉ vẽ phần riêng. */
+const ShellContext = createContext<ShellState | null>(null);
+
+function useSidebarCollapsed() {
+  const [collapsed, setCollapsed] = useState(readCollapsedPreference);
+  const toggle = useCallback(() => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, next ? '1' : '0');
+      } catch {
+        // Bỏ qua khi trình duyệt chặn storage.
+      }
+      return next;
+    });
+  }, []);
+  return [collapsed, toggle] as const;
+}
+
+/**
+ * Khung khu làm việc: nền, lưới và thanh bên. Dựng một lần cho mọi trang khu làm việc (route khung
+ * trong `app.tsx`), nên khi chuyển mục chỉ vùng nội dung đổi; thanh bên, ảnh nhà vườn và vị trí cuộn
+ * của danh sách mục giữ nguyên, không chạy lại hiệu ứng xuất hiện.
+ */
+function WorkspaceFrame({ children }: { children: ReactNode }) {
+  const session = useSession();
+  const user = session.data?.user;
+  const wide = useMinWidth(1000);
+  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+  return (
+    <ShellContext.Provider value={{ wide }}>
+      <div className={styles.workspace} data-workspace={wide && collapsed ? 'compact' : 'expanded'}>
+        <div className={`${styles.inner} ${wide && collapsed ? styles.innerCollapsed : ''}`.trim()}>
+          {user ? (
+            <WorkspaceNav
+              user={user}
+              wide={wide}
+              collapsed={collapsed}
+              onToggleCollapsed={toggleCollapsed}
+            />
+          ) : (
+            // Phiên còn đang tải: giữ chỗ thanh bên đúng bề rộng để nội dung không bị đẩy ngang khi
+            // thanh bên thật xuất hiện.
+            session.isPending && wide && <NavPlaceholder collapsed={collapsed} />
+          )}
+          <div className={styles.outlet}>{children}</div>
+        </div>
+      </div>
+    </ShellContext.Provider>
+  );
+}
+
+function NavPlaceholder({ collapsed }: { collapsed: boolean }) {
+  return (
+    <nav
+      className={`${styles.navigation} ${collapsed ? styles.navigationCollapsed : ''}`.trim()}
+      data-theme="dark"
+      aria-label="Không gian làm việc"
+      aria-busy="true"
+    >
+      <div className={styles.navPlaceholder}>
+        <Loading label={collapsed ? '' : 'Đang tải mục…'} />
+      </div>
+    </nav>
+  );
+}
+
+/**
+ * Route khung của mọi trang khu làm việc. Khi mã trang kế tiếp còn đang tải, chỉ vùng nội dung hiện
+ * vòng xoay (sau một khoảng trễ ngắn để lần chuyển nhanh không nháy); thanh bên vẫn dùng được.
+ */
+export function WorkspaceShell() {
+  const navigation = useNavigation();
+  const pending = useDelayedFlag(
+    navigation.state === 'loading' && isWorkspacePath(navigation.location.pathname),
+  );
+  return (
+    <WorkspaceFrame>
+      {pending ? (
+        <div className={styles.content}>
+          <Loading label="Đang mở trang…" />
+        </div>
+      ) : (
+        <Outlet />
+      )}
+    </WorkspaceFrame>
+  );
+}
+
 export function Workspace({
   title,
   back,
@@ -57,23 +159,31 @@ export function Workspace({
   actions?: ReactNode;
   children: ReactNode;
 }) {
+  const shell = useContext(ShellContext);
+  const page = (
+    <WorkspacePage title={title} back={back} actions={actions}>
+      {children}
+    </WorkspacePage>
+  );
+  // Trang khu làm việc được mở ngoài route khung (route mới chưa gom vào nhóm) vẫn có đủ khung.
+  return shell ? page : <WorkspaceFrame>{page}</WorkspaceFrame>;
+}
+
+function WorkspacePage({
+  title,
+  back,
+  actions,
+  children,
+}: {
+  title: string;
+  back?: { to: string; label: string };
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   const { data } = useSession();
   const user = data?.user;
-  const wide = useMinWidth(1000);
+  const wide = useContext(ShellContext)?.wide ?? false;
   const location = useLocation();
-  const [collapsed, setCollapsed] = useState(readCollapsedPreference);
-
-  const toggleCollapsed = () => {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem(SIDEBAR_COLLAPSE_KEY, next ? '1' : '0');
-      } catch {
-        // Bỏ qua khi trình duyệt chặn storage.
-      }
-      return next;
-    });
-  };
 
   // Thao tác chuyển trang (ví dụ xóa sản phẩm, xóa lô nháp) gửi lời báo theo `state`;
   // hiển thị một lần qua toast thay vì chèn dòng thông báo cố định trên đầu trang.
@@ -92,37 +202,27 @@ export function Workspace({
   const cleanTitle = title.replace(/^Minh họa ·\s*/, '');
 
   return (
-    <div className={styles.workspace} data-workspace={wide && collapsed ? 'compact' : 'expanded'}>
+    <div className={styles.page}>
       <title>{cleanTitle + ' · vBloom'}</title>
       {user && <WorkspaceTopbar user={user} title={cleanTitle} isDetail={Boolean(back)} />}
-      <div className={`${styles.inner} ${wide && collapsed ? styles.innerCollapsed : ''}`.trim()}>
-        <header className={styles.heading}>
-          <div>
-            {back && (
-              <Link to={back.to} className={styles.back}>
-                <Icon name="arrowLeft" />
-                {back.label}
-              </Link>
-            )}
-            <div className={styles.pageTitle}>
-              <h1>{cleanTitle}</h1>
-              {/* Điện thoại: hộp thư đã ở header, chỉ thêm nút tìm nhanh mục cạnh tiêu đề thay cho một hàng công cụ riêng. */}
-              {user && !wide && <CommandSearch user={user} iconOnly />}
-            </div>
+      <header className={styles.heading}>
+        <div>
+          {back && (
+            <Link to={back.to} className={styles.back}>
+              <Icon name="arrowLeft" />
+              {back.label}
+            </Link>
+          )}
+          <div className={styles.pageTitle}>
+            <h1>{cleanTitle}</h1>
+            {/* Điện thoại: hộp thư đã ở header, chỉ thêm nút tìm nhanh mục cạnh tiêu đề thay cho một hàng công cụ riêng. */}
+            {user && !wide && <CommandSearch user={user} iconOnly />}
           </div>
-          {actions}
-        </header>
-        {user && (
-          <WorkspaceNav
-            user={user}
-            wide={wide}
-            collapsed={collapsed}
-            onToggleCollapsed={toggleCollapsed}
-          />
-        )}
-        <div className={styles.content}>
-          <AnnounceContext.Provider value={announce}>{children}</AnnounceContext.Provider>
         </div>
+        {actions}
+      </header>
+      <div className={styles.content}>
+        <AnnounceContext.Provider value={announce}>{children}</AnnounceContext.Provider>
       </div>
     </div>
   );
@@ -290,6 +390,18 @@ function WorkspaceNav({
       window.removeEventListener('resize', check);
     };
   }, [wide, collapsed, collapsedGroups, pathname]);
+
+  // Lúc trình duyệt rảnh, tải trước mã các mục trên thanh bên để bấm mục nào cũng mở ngay.
+  const destinations = groups.flatMap((group) => group.items.map((item) => item.to)).join('|');
+  useEffect(() => {
+    const run = () => destinations.split('|').filter(Boolean).forEach(preloadPath);
+    if ('requestIdleCallback' in window) {
+      const handle = window.requestIdleCallback(run, { timeout: 4000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = setTimeout(run, 1500);
+    return () => clearTimeout(timer);
+  }, [destinations]);
 
   if (groups.every((group) => group.items.length === 0)) return null;
 

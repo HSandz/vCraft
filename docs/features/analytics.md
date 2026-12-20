@@ -62,3 +62,7 @@ Giao diện dùng tiếng Việt thường: “Doanh số” thay “GMV”, “
   - Sản phẩm bán chạy (thống kê nhà vườn), bảng xếp hạng nhà vườn và thống kê theo loại hoa (thống kê BQL).
   - Chuỗi doanh thu theo ngày khi kỳ chọn có 1–2 ngày phát sinh giao dịch (thay vì ẩn biểu đồ khi dưới 3 ngày).
 - Các liên kết phụ (`Xem tất cả lô`, `Xem hồ sơ`) chuyển sang `ActionLink tone="quiet"`.
+
+## Số liệu đối soát ký quỹ (20/12/2026)
+
+Ở "Doanh số toàn sàn" của thống kê BQL ([pages.tsx](../../apps/web/src/features/analytics/pages.tsx)), ba số Đang ký quỹ, Khả dụng trong ví, Đã chi là ba `StatCard` đặt trên bảng đối soát, thay cho dòng chữ nối bằng dấu "·" ở cuối bảng.

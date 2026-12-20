@@ -305,6 +305,7 @@ export function TourListPage() {
                       ? `${displaySlot.startTime} – ${displaySlot.endTime}`
                       : 'Theo lịch vườn'
                   }
+                  guestsHeading="Chỗ trống"
                   guestsLabel={
                     displaySlot
                       ? `Còn ${displaySlot.spotsLeft}/${displaySlot.maxGuests} chỗ`
@@ -316,7 +317,9 @@ export function TourListPage() {
                       <Photo
                         media={exp.photos[0]}
                         alt={exp.title}
-                        sizes="(max-width: 767px) 92vw, (min-width:1000px) 350px, 120px"
+                        // Dải ảnh phủ kín chiều cao vé (object-fit: cover): vé có lưới dữ kiện cao ~380 px nên ảnh ngang
+                        // cần rộng ~600 px để không bị phóng to mờ; báo đúng để trình duyệt chọn bản medium.
+                        sizes="(max-width: 767px) 92vw, (min-width: 1000px) 600px, 400px"
                       />
                     </div>
                   }

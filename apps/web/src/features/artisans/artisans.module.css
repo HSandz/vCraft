@@ -284,20 +284,24 @@
   font-size: var(--text-sm);
   margin: 0.5rem 0 0;
 }
-.visit dl {
+.weekHours dl {
   font-size: var(--text-sm);
   margin: 0.25rem 0;
 }
-.visit dl > div {
+.weekHours dl > div {
   display: flex;
   justify-content: space-between;
   border-bottom: 1px solid var(--line);
   padding: 0.45rem 0;
   gap: 1rem;
 }
-.visit dd {
+.weekHours dd {
   margin: 0;
   font-weight: 600;
+}
+.weekHours small {
+  display: block;
+  padding-bottom: 0.5rem;
 }
 .visit small {
   font-size: var(--text-sm);
@@ -328,30 +332,65 @@
   justify-content: center;
 }
 .note {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--leaf);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: var(--paper-warm);
+  display: grid;
+  gap: 4px;
+}
+.note strong {
+  font-size: var(--text-sm);
+  color: var(--night);
+}
+.note p {
   white-space: pre-line;
-  border-top: 1px solid var(--line);
-  padding-top: 1rem;
+  color: var(--ink);
 }
 .certificates {
   margin: 2rem 0;
 }
 .certificates article {
+  display: grid;
+  gap: 0.75rem;
   padding: 1rem 0;
   border-top: 1px solid var(--line);
   min-height: 120px;
+  align-content: start;
+}
+.certificates article[data-has-image] {
+  grid-template-columns: minmax(0, 1fr) 100px;
 }
 .certificates article > a {
+  grid-column: 2;
+  grid-row: 1 / span 3;
   display: block;
-  float: right;
   width: 100px;
   height: 100px;
-  margin-left: 1rem;
 }
-.certificates p {
-  font-size: var(--text-sm);
+.certificates article > :not(a) {
+  grid-column: 1;
 }
-.certificates small {
+.certHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.certHead h3 {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.certNote {
   font-size: var(--text-sm);
+  color: var(--muted);
+}
+.batchCode {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
 }
 .products {
   padding: 3rem 0 1rem;

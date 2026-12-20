@@ -138,3 +138,13 @@
     border-block-start: 1px solid var(--line);
   }
 }
+
+/* Số phiên bản của hồ sơ cạnh tiêu đề panel (trạng thái đã có ở panel ảnh phía trên). */
+.versionTag {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: var(--text-sm, 14px);
+}

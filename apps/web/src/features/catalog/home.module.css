@@ -660,8 +660,9 @@
 
 .keeperFacts {
   margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .keeperMore {
@@ -827,13 +828,17 @@
 }
 
 .batchMeta {
-  margin: 0;
+  display: grid;
+  gap: 4px;
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-.batchMeta span {
-  display: block;
+.batchMeta p {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
 }
 
 /* 9. Bản đồ thu nhỏ */

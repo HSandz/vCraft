@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { InkIllustration, PaperTexture, type InkName } from '../../components/ornament';
+import { FactList } from '../../components/fact-list';
 import { Ticket } from '../../components/ticket';
 import {
   ActionLink,
@@ -10,6 +11,7 @@ import {
   Empty,
   ErrorState,
   Loading,
+  Notice,
   Photo,
   StatusPill,
 } from '../../components/ui';
@@ -227,26 +229,46 @@ export function TourExperiencePage() {
             </div>
           )}
         </div>
-        <p className={styles.metaMuted}>
-          {exp.rating && (
-            <a className={styles.score} href="#tour-reviews">
-              ★ {exp.rating.toLocaleString('vi-VN')} · {exp.reviewCount} đánh giá
+        <div className={styles.tourMeta}>
+          <p>
+            {exp.rating && (
+              <a className={styles.score} href="#tour-reviews">
+                ★ {exp.rating.toLocaleString('vi-VN')} · {exp.reviewCount} đánh giá
+              </a>
+            )}
+            <Link to={`/nha-vuon/${exp.farmSlug}`}>{exp.farmName}</Link>
+          </p>
+          <p className={styles.metaMuted}>{exp.farmAddress}</p>
+        </div>
+        <h1>{exp.title}</h1>
+        <div className={styles.nextVisit}>
+          <FactList
+            min="8.5rem"
+            items={[
+              ...(activeSlot && activeSlot.spotsLeft > 0
+                ? [
+                    {
+                      label: 'Ngày giờ',
+                      value: `${date(activeSlot.visitDate)} · ${activeSlot.startTime}–${activeSlot.endTime}`,
+                    },
+                    {
+                      label: 'Giá mỗi khách',
+                      value: vnd(activeSlot.effectivePriceVnd ?? exp.pricePerGuestVnd),
+                    },
+                    { label: 'Còn chỗ', value: `${activeSlot.spotsLeft} chỗ` },
+                  ]
+                : []),
+              { label: 'Loại hình', value: TOUR_TYPE_LABELS[exp.type] },
+              { label: 'Thời lượng', value: `${exp.durationMinutes} phút` },
+              { label: 'Hủy miễn phí', value: `Trước ${exp.freeCancelHours} giờ` },
+            ]}
+          />
+          {activeSlot && activeSlot.spotsLeft > 0 && (
+            <a className={styles.pickSlot} href="#slots-heading">
+              Chọn giờ
             </a>
           )}
-          <Link to={`/nha-vuon/${exp.farmSlug}`}>{exp.farmName}</Link> · {exp.farmAddress}
-        </p>
-        <h1>{exp.title}</h1>
-        {activeSlot && activeSlot.spotsLeft > 0 && (
-          <a className={styles.nextVisit} href="#slots-heading">
-            {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime} ·{' '}
-            {vnd(activeSlot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách · Còn{' '}
-            {activeSlot.spotsLeft} chỗ <strong>Chọn giờ</strong>
-          </a>
-        )}
-        <p className={styles.metaMuted}>
-          {TOUR_TYPE_LABELS[exp.type]} · {exp.durationMinutes} phút · Hủy miễn phí trước{' '}
-          {exp.freeCancelHours} giờ
-        </p>
+        </div>
         <p>{exp.description}</p>
       </header>
 
@@ -316,12 +338,18 @@ export function TourExperiencePage() {
               {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime}
             </strong>
           )}
-          <p className={styles.metaMuted}>
-            Giá cơ bản: {vnd(exp.pricePerGuestVnd)}/khách
-            {exp.groupDiscountMinGuests
-              ? ` · Giảm ${(exp.groupDiscountBps / 100).toFixed(0)}% cho nhóm từ ${exp.groupDiscountMinGuests} khách`
-              : ''}
-          </p>
+          <FactList
+            layout="rows"
+            items={[
+              { label: 'Giá cơ bản', value: `${vnd(exp.pricePerGuestVnd)} / khách` },
+              {
+                label: 'Giảm giá nhóm',
+                value: exp.groupDiscountMinGuests
+                  ? `${(exp.groupDiscountBps / 100).toFixed(0)}% từ ${exp.groupDiscountMinGuests} khách`
+                  : null,
+              },
+            ]}
+          />
           {!activeSlot ? (
             <p className={styles.metaMuted}>
               {slots.length ? (
@@ -331,8 +359,10 @@ export function TourExperiencePage() {
               )}
             </p>
           ) : !user ? (
-            <div>
-              <p>Đăng nhập tài khoản khách mua để giữ chỗ và nhận mã QR qua cổng vườn.</p>
+            <div className={styles.page}>
+              <Notice tone="info">
+                Đăng nhập tài khoản khách mua để giữ chỗ và nhận mã QR qua cổng vườn.
+              </Notice>
               <ActionLink
                 to={`/dang-nhap?tiep-tuc=${encodeURIComponent(`/trai-nghiem/${exp.slug}${activeSlot ? '?khung=' + activeSlot.id : ''}`)}`}
               >
@@ -490,7 +520,8 @@ function BookingsList() {
                 farmName={item.farmName}
                 dateLabel={date(item.visitDate)}
                 timeLabel={`${item.startTime}–${item.endTime}`}
-                guestsLabel={`${item.guests} khách · ${vnd(item.totalVnd)}`}
+                guestsLabel={`${item.guests} khách`}
+                total={vnd(item.totalVnd)}
                 status={
                   <StatusPill
                     status={item.status}
@@ -624,9 +655,13 @@ function BookingDetail({ code }: { code: string }) {
               farmName={booking.farmName}
               dateLabel={date(booking.visitDate)}
               timeLabel={`${booking.startTime}–${booking.endTime}`}
-              guestsLabel={`${booking.guests} khách · ${vnd(booking.totalVnd)}${
-                BigInt(booking.discountVnd) > 0n ? ` (đã giảm ${vnd(booking.discountVnd)})` : ''
-              }`}
+              guestsLabel={`${booking.guests} khách`}
+              total={vnd(booking.totalVnd)}
+              totalHint={
+                BigInt(booking.discountVnd) > 0n
+                  ? `đã giảm ${vnd(booking.discountVnd)} cho nhóm`
+                  : undefined
+              }
               status={
                 <StatusPill
                   status={booking.status}

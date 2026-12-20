@@ -7,7 +7,8 @@ import { getTrace, type Trace } from './api';
 import { lotNameParts } from './lot-name';
 import { TraceError } from './trace-error';
 import { getArtisan } from '../artisans/api';
-import { ActionLink, Button, Empty, ErrorState, Photo } from '../../components/ui';
+import { FactList } from '../../components/fact-list';
+import { ActionLink, Button, Empty, ErrorState, Photo, StatusPill } from '../../components/ui';
 import { LotStamp } from '../../components/design';
 import { InkIllustration, type InkName } from '../../components/ornament';
 import { date, unitName, decimal } from '../../lib/format';
@@ -353,20 +354,32 @@ function LotContent({ trace: t }: { trace: Trace }) {
             <div>
               {t.certificates.map((c) => (
                 <article key={c.id}>
-                  <h3>{c.name}</h3>
-                  <p>
-                    {c.issuer}, cấp ngày {date(c.issuedOn)}
-                  </p>
-                  <p>
-                    {c.verified ? 'BQL đã xác minh' : 'Nhà vườn cung cấp, chưa được BQL xác minh'}
-                  </p>
-                  <small>
-                    {c.expired
-                      ? 'Đã hết hạn'
-                      : c.expiresOn
-                        ? `Hết hạn ${date(c.expiresOn)}`
-                        : 'Không ghi ngày hết hạn'}
-                  </small>
+                  <div className={styles.certHead}>
+                    <h3>{c.name}</h3>
+                    <StatusPill
+                      status={c.verified ? 'verified' : 'self'}
+                      label={c.verified ? 'Đã xác minh bởi BQL' : 'Nhà vườn tự cung cấp'}
+                      tone={c.verified ? 'success' : 'neutral'}
+                    />
+                  </div>
+                  <FactList
+                    min="8.5rem"
+                    items={[
+                      { label: 'Đơn vị cấp', value: c.issuer },
+                      { label: 'Ngày cấp', value: date(c.issuedOn) },
+                      {
+                        label: 'Hết hạn',
+                        value: c.expired
+                          ? 'Đã hết hạn'
+                          : c.expiresOn
+                            ? date(c.expiresOn)
+                            : 'Không ghi ngày hết hạn',
+                      },
+                    ]}
+                  />
+                  {!c.verified && (
+                    <small className={styles.certNote}>Chưa được BQL xác minh.</small>
+                  )}
                 </article>
               ))}
             </div>
@@ -493,14 +506,24 @@ function Farmer({ trace: t }: { trace: Trace }) {
       <div>
         <h2>Người trồng</h2>
         <h3>{t.artisan.name}</h3>
-        <p>{t.artisan.address}</p>
-        {Boolean(t.artisan.reviewCount) && (
-          <p>
-            ★ {decimal(Number(t.artisan.averageRating ?? 0))} ({t.artisan.reviewCount} đánh giá đã
-            xác minh)
-          </p>
-        )}
-        {query.data?.generations && <p>{query.data.generations} thế hệ giữ nghề</p>}
+        <FactList
+          layout="rows"
+          className={styles.farmerFacts}
+          items={[
+            { label: 'Địa chỉ', value: t.artisan.address },
+            {
+              label: 'Đánh giá',
+              value: t.artisan.reviewCount
+                ? `★ ${decimal(Number(t.artisan.averageRating ?? 0))}`
+                : null,
+              hint: `${t.artisan.reviewCount} đánh giá đã xác minh`,
+            },
+            {
+              label: 'Nối nghiệp',
+              value: query.data?.generations ? `${query.data.generations} thế hệ giữ nghề` : null,
+            },
+          ]}
+        />
         {query.isError && <ErrorState error={query.error} retry={() => void query.refetch()} />}
         {slug && (
           <Link className={styles.farmerLink} to={`/nha-vuon/${slug}`}>

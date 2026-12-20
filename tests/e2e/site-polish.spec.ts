@@ -51,7 +51,8 @@ test('Hồ sơ vườn cuộn tự nhiên ngay cả khi mở cả tuần trên m
   await page.goto('/nha-vuon/cuc-den-dem-nha-minh');
   const hours = page.locator('aside').filter({ has: page.locator('#den-vuon') });
   await hours.getByText('Giờ mở cửa cả tuần').click();
-  await expect(hours.locator('dt')).toHaveCount(7);
+  // Chỉ đếm bảng giờ cả tuần; các dữ kiện khác của cột cũng là cặp dt/dd.
+  await expect(hours.locator('details dt')).toHaveCount(7);
   await expect(hours).toHaveCSS('position', 'static');
   const map = hours.getByRole('link', { name: 'Xem trên bản đồ' });
   await map.scrollIntoViewIfNeeded();

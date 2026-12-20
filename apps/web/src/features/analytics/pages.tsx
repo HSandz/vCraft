@@ -677,6 +677,23 @@ function AdminAnalyticsContent() {
                           },
                         ]}
                       />
+                      <div className={styles.stats}>
+                        <StatCard
+                          label="Đang ký quỹ"
+                          value={vnd(data.finance.escrow.pendingEscrowVnd)}
+                          icon="shieldCheck"
+                        />
+                        <StatCard
+                          label="Khả dụng trong ví"
+                          value={vnd(data.finance.escrow.availableBalanceVnd)}
+                          icon="wallet"
+                        />
+                        <StatCard
+                          label="Đã chi"
+                          value={vnd(data.finance.escrow.totalWithdrawnVnd)}
+                          icon="chart"
+                        />
+                      </div>
                       <TableScroll label="Doanh số toàn sàn và đối soát ký quỹ">
                         <table className={styles.table}>
                           <thead>
@@ -710,11 +727,6 @@ function AdminAnalyticsContent() {
                           </tbody>
                         </table>
                       </TableScroll>
-                      <p className={styles.statSub}>
-                        Đang ký quỹ: {vnd(data.finance.escrow.pendingEscrowVnd)} · Khả dụng ví:{' '}
-                        {vnd(data.finance.escrow.availableBalanceVnd)} · Đã chi:{' '}
-                        {vnd(data.finance.escrow.totalWithdrawnVnd)}
-                      </p>
                     </section>
 
                     <RevenueBars

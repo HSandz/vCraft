@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import controls from '../../components/ui.module.css';
+import { FactList, type FactItem } from '../../components/fact-list';
 import { Empty, ListRow, StatusPill, ActionLink } from '../../components/ui';
 import { date, dateTime, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
@@ -409,29 +410,42 @@ function OrderBody({
       <OrderStatusHeader order={order} role={role} />
       <section className={styles.panel}>
         <h2>Thông tin đơn</h2>
-        {order.specification && <p className={orderStyles.specText}>{order.specification}</p>}
-        <dl className={styles.stats}>
-          <dt>Nhận hoa</dt>
-          <dd>{order.receiveMethod === 'pickup' ? 'Nhận tại vườn' : order.deliveryAddress}</dd>
-          <dt>Liên hệ khách mua</dt>
-          <dd>
-            {order.buyer.name} · <a href={`tel:${order.buyer.phone}`}>{order.buyer.phone}</a>
-          </dd>
-          {Boolean(order.missingQty) && (
-            <>
-              <dt>Số lượng thiếu</dt>
-              <dd>
-                {order.missingQty?.toLocaleString('vi-VN')} {unit}
-              </dd>
-            </>
-          )}
-          {order.cancelReason && (
-            <>
-              <dt>Lý do hủy</dt>
-              <dd>{order.cancelReason}</dd>
-            </>
-          )}
-        </dl>
+        {order.specification && (
+          <div className={orderStyles.specBlock}>
+            <p className={orderStyles.specLabel}>Yêu cầu của khách</p>
+            <p className={orderStyles.specText}>{order.specification}</p>
+          </div>
+        )}
+        <FactList
+          items={[
+            {
+              label: 'Hình thức nhận hoa',
+              value: order.receiveMethod === 'pickup' ? 'Nhận tại vườn' : 'Giao tận nơi',
+            },
+            { label: 'Người liên hệ', value: order.buyer.name, hint: order.buyer.organization },
+            {
+              label: 'Điện thoại',
+              value: order.buyer.phone && (
+                <a href={`tel:${order.buyer.phone}`}>{order.buyer.phone}</a>
+              ),
+            },
+            {
+              label: 'Email',
+              value: order.buyer.email && (
+                <a href={`mailto:${order.buyer.email}`}>{order.buyer.email}</a>
+              ),
+            },
+            { label: 'Địa chỉ giao', value: order.deliveryAddress, wide: true },
+            {
+              label: 'Số lượng thiếu',
+              value: order.missingQty
+                ? `${order.missingQty.toLocaleString('vi-VN')} ${unit}`
+                : null,
+            },
+            { label: 'Lý do hủy', value: order.cancelReason, wide: true },
+          ]}
+          min="14rem"
+        />
         {(role === 'buyer' ||
           (role === 'artisan' && order.allocations.some((part) => part.artisan))) && (
           <div className={orderStyles.infoFooter}>
@@ -465,17 +479,33 @@ function OrderBody({
           <ul className={orderStyles.allocationGrid}>
             {order.allocations.map((part) => (
               <li key={part.id} className={orderStyles.allocationCard}>
-                <AllocationView part={part} unit={unit} />
-                {order.commercial && role === 'buyer' && part.status === 'delivered' && (
-                  <p className={orderStyles.partMeta}>
-                    Kiểm nhận đến {dateTime(part.inspectionEndsAt)}.
-                  </p>
-                )}
-                {role === 'buyer' && part.review && (
-                  <p className={orderStyles.partMeta}>
-                    Đã đánh giá {part.review.overallRating}★ ngày {date(part.review.createdAt)}.
-                  </p>
-                )}
+                <AllocationView
+                  part={part}
+                  unit={unit}
+                  extraFacts={[
+                    {
+                      label: 'Kiểm nhận đến',
+                      value:
+                        order.commercial &&
+                        role === 'buyer' &&
+                        part.status === 'delivered' &&
+                        part.inspectionEndsAt
+                          ? dateTime(part.inspectionEndsAt)
+                          : null,
+                    },
+                    {
+                      label: 'Đánh giá',
+                      value:
+                        role === 'buyer' && part.review ? (
+                          <StatusPill
+                            status="completed"
+                            label={`Đã đánh giá ${part.review.overallRating}★`}
+                          />
+                        ) : null,
+                      hint: part.review && `ngày ${date(part.review.createdAt)}`,
+                    },
+                  ]}
+                />
                 <div className={orderStyles.partActions}>
                   {role !== 'artisan' && part.artisan && (
                     <ThreadAction
@@ -552,7 +582,33 @@ function OrderBody({
   );
 }
 
-export function AllocationView({ part, unit }: { part: Allocation; unit: string }) {
+export function AllocationView({
+  part,
+  unit,
+  extraFacts = [],
+}: {
+  part: Allocation;
+  unit: string;
+  /** Dữ kiện phụ thuộc vai trò người xem (hạn kiểm nhận, đánh giá) do trang chi tiết đơn truyền vào. */
+  extraFacts?: FactItem[];
+}) {
+  const facts: FactItem[] = [
+    { label: 'Số lượng', value: `${part.quantity.toLocaleString('vi-VN')} ${unit}` },
+    { label: 'Thành tiền', value: money(part.total) },
+    { label: 'Ngày cam kết', value: date(part.committedOn) },
+    {
+      label: 'Đã giao',
+      value: part.deliveredOn ? `${part.deliveredQty?.toLocaleString('vi-VN')} ${unit}` : null,
+      hint: part.deliveredOn && date(part.deliveredOn),
+    },
+    { label: 'Khách đã nhận', value: part.receivedAt ? date(part.receivedAt) : null },
+    ...extraFacts,
+    { label: 'Địa chỉ giao', value: part.contact?.address, wide: true },
+    {
+      label: 'Liên hệ nhận hàng',
+      value: part.contact?.phone && <a href={`tel:${part.contact.phone}`}>{part.contact.phone}</a>,
+    },
+  ];
   return (
     <>
       <div className={orderStyles.partHead}>
@@ -562,36 +618,7 @@ export function AllocationView({ part, unit }: { part: Allocation; unit: string 
           {part.late && <StatusPill status="late" />}
         </div>
       </div>
-      <dl className={orderStyles.partFacts}>
-        <div className={orderStyles.partFact}>
-          <dt>Số lượng</dt>
-          <dd>
-            {part.quantity.toLocaleString('vi-VN')} {unit}
-          </dd>
-        </div>
-        <div className={orderStyles.partFact}>
-          <dt>Thành tiền</dt>
-          <dd>{money(part.total)}</dd>
-        </div>
-        <div className={orderStyles.partFact}>
-          <dt>Ngày cam kết</dt>
-          <dd>{date(part.committedOn)}</dd>
-        </div>
-        {part.deliveredOn && (
-          <div className={orderStyles.partFact}>
-            <dt>Đã giao</dt>
-            <dd>
-              {part.deliveredQty?.toLocaleString('vi-VN')} {unit} · {date(part.deliveredOn)}
-            </dd>
-          </div>
-        )}
-        {part.receivedAt && (
-          <div className={orderStyles.partFact}>
-            <dt>Khách đã nhận</dt>
-            <dd>{date(part.receivedAt)}</dd>
-          </div>
-        )}
-      </dl>
+      <FactList items={facts} min="7.5rem" />
       {part.contractSnapshot?.lines?.length ? (
         <div className={orderStyles.partSection}>
           <p className={orderStyles.partSectionLabel}>Chi tiết dòng hoa</p>
@@ -613,11 +640,6 @@ export function AllocationView({ part, unit }: { part: Allocation; unit: string 
       )}
       {part.cancelReason && (
         <p className={orderStyles.partReason}>Lý do hủy: {part.cancelReason}</p>
-      )}
-      {part.contact && (
-        <p className={orderStyles.partMeta}>
-          {part.contact.address} · <a href={`tel:${part.contact.phone}`}>{part.contact.phone}</a>
-        </p>
       )}
       {!!part.batches.length && (
         <div className={orderStyles.partSection}>

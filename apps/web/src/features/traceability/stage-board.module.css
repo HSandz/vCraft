@@ -338,3 +338,25 @@
 .downloadLink:hover {
   background: var(--paper-warm);
 }
+
+/* Mã lô là thẻ nhỏ có nền, tách khỏi tên sản phẩm. */
+.cardCode {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cardFacts {
+  gap: 6px 12px;
+}
+.cardFacts dt {
+  font-size: 12px;
+}
+.cardFacts dd {
+  font-size: var(--text-sm);
+}

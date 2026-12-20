@@ -2,6 +2,7 @@ import { useMinWidth } from '../../lib/media-query';
 import { useContext, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { LotStamp } from '../../components/design';
+import { FactList } from '../../components/fact-list';
 import { PhotoViewer } from '../../components/photo-lightbox';
 import { ActionLink, Button, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { date, unitName } from '../../lib/format';
@@ -154,22 +155,29 @@ function BatchList() {
                                 {batch.name}
                               </Link>
                               <p className={boardStyles.cardMeta}>
-                                {batch.code} · {batch.productName}
+                                <span className={boardStyles.cardCode}>{batch.code}</span>
+                                {!batch.name
+                                  .toLowerCase()
+                                  .includes(batch.productName.toLowerCase()) &&
+                                  ` ${batch.productName}`}
                               </p>
                               <div className={boardStyles.cardFoot}>
                                 <StatusPill
                                   status={batch.status}
                                   label={batchStatuses[batch.status]}
                                 />
-                                <span className={boardStyles.cardMeta}>
-                                  {batch.milestoneCount} mốc
-                                </span>
                               </div>
-                              {batch.expectedHarvestOn && (
-                                <p className={boardStyles.cardMeta}>
-                                  Dự kiến thu: {date(batch.expectedHarvestOn)}
-                                </p>
-                              )}
+                              <FactList
+                                className={boardStyles.cardFacts}
+                                min="4.5rem"
+                                items={[
+                                  { label: 'Mốc', value: batch.milestoneCount },
+                                  {
+                                    label: 'Dự kiến thu',
+                                    value: batch.expectedHarvestOn && date(batch.expectedHarvestOn),
+                                  },
+                                ]}
+                              />
                             </li>
                           ))}
                         </ul>
@@ -187,7 +195,9 @@ function BatchList() {
                     title={batch.name}
                     meta={
                       <>
-                        {batch.code} · {batch.productName}
+                        {batch.code}
+                        {!batch.name.toLowerCase().includes(batch.productName.toLowerCase()) &&
+                          ` · ${batch.productName}`}
                         {batch.availableQty !== null && (
                           <>
                             {' '}
@@ -546,23 +556,28 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
             startDate={batch.startDate}
             crossed={batch.status === 'revoked'}
           />
-          <div>
-            {(batch.expectedQty !== null ||
-              batch.harvestedQty !== null ||
-              batch.reservedQty > 0 ||
-              batch.deliveredQty > 0) && (
-              <p>
-                {batch.expectedQty !== null &&
-                  `Dự kiến ${batch.expectedQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`}
-                {batch.harvestedQty !== null &&
-                  ` · Thực thu ${batch.harvestedQty.toLocaleString('vi-VN')}`}
-                {` · Đã giữ chỗ ${batch.reservedQty.toLocaleString('vi-VN')}`}
-                {` · Đã giao ${batch.deliveredQty.toLocaleString('vi-VN')}`}
-                {batch.availableQty !== null &&
-                  ` · Còn lại ${batch.availableQty.toLocaleString('vi-VN')}`}
-              </p>
-            )}
-          </div>
+          <FactList
+            className={styles.lotFacts}
+            min="7rem"
+            items={[
+              {
+                label: 'Dự kiến',
+                value:
+                  batch.expectedQty !== null &&
+                  `${batch.expectedQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`.trim(),
+              },
+              {
+                label: 'Thực thu',
+                value: batch.harvestedQty !== null && batch.harvestedQty.toLocaleString('vi-VN'),
+              },
+              { label: 'Đã giữ chỗ', value: batch.reservedQty.toLocaleString('vi-VN') },
+              { label: 'Đã giao', value: batch.deliveredQty.toLocaleString('vi-VN') },
+              {
+                label: 'Còn lại',
+                value: batch.availableQty !== null && batch.availableQty.toLocaleString('vi-VN'),
+              },
+            ]}
+          />
         </div>
         {batch.revokeReason && <p role="status">{batch.revokeReason}</p>}
         {editable && (

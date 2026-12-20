@@ -191,26 +191,49 @@
     600 var(--text-sm) / 1.4 'Be Vietnam Pro',
     sans-serif;
 }
-.summary dl {
+.summaryItems dl {
   display: grid;
   gap: 6px;
   margin: 0;
   font-size: var(--text-sm);
 }
-.summary dl div,
+.summaryItems dl div,
 .total {
   display: flex;
   justify-content: space-between;
   gap: 12px;
 }
-.summary dt {
+.summaryItems dt {
   display: grid;
+  gap: 4px;
   min-inline-size: 0;
 }
-.summary dt span {
-  color: var(--muted);
+.lineName {
+  font-weight: 600;
+  color: var(--ink);
 }
-.summary dd {
+/* Biến thể, lô và số lượng của một món: các thẻ nhỏ trên dòng thứ hai thay cho chuỗi “·” liền nhau. */
+.lineMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.lineMeta span {
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.lineMeta .lineQty {
+  border-color: transparent;
+  background: var(--mist);
+  color: var(--night);
+  font-weight: 600;
+}
+.summaryItems dd {
   margin: 0;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -247,14 +270,18 @@
 
 .recap {
   display: grid;
-  gap: 4px;
-  padding-block: 10px;
+  gap: 12px;
+  padding-block: 12px;
   border-block: 1px solid var(--line);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
 }
-.recap span {
-  color: var(--muted);
+.recap dd {
+  font-size: var(--text-sm);
+}
+/* Thẻ địa chỉ đã lưu: tên nhãn đậm, rồi người nhận, số điện thoại và địa chỉ mỗi thứ một dòng. */
+.cardPhone {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Thanh đặt mua dính đáy trên điện thoại */

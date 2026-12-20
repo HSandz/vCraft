@@ -1,10 +1,11 @@
 import { Disclosure } from '../../components/disclosure';
 import { BidComparison, WaitingFarms } from './bid-comparison';
-import { BuyerSplitMatrix, RequestedFlowers } from './rfq-lines';
+import { BuyerSplitMatrix, RequestedFlowers, SpecificationQuote, contactFacts } from './rfq-lines';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { PhotoLightbox } from '../../components/photo-lightbox';
-import { ActionLink, Empty, StatusPill } from '../../components/ui';
+import { FactList } from '../../components/fact-list';
+import { ActionLink, Empty, Notice, StatusPill } from '../../components/ui';
 import controls from '../../components/ui.module.css';
 import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
@@ -222,21 +223,26 @@ const nextActors: Record<string, string> = {
   admin: 'Ban quản lý',
 };
 
-function NextStep({ request }: { request: RequestDetail }) {
+/** Bước tiếp theo: dạng gọn trong dải trạng thái (`inline`) hoặc khối Notice trong panel Tiến trình. */
+function NextStep({ request, inline = false }: { request: RequestDetail; inline?: boolean }) {
   const actor = nextActors[request.nextStep.actor ?? ''];
   const text =
     request.scope === 'targeted' && request.status === 'bidding'
       ? 'Khách mua xem chào giá và có thể chấp nhận một chào giá đủ số lượng.'
       : request.nextStep.text;
+  if (inline)
+    return (
+      <p>
+        <strong>Bước tiếp theo{actor ? ` · ${actor}` : ''}</strong>
+        <br />
+        {text}
+      </p>
+    );
   return (
-    <>
-      {actor && (
-        <p>
-          <strong>Người thực hiện tiếp theo</strong> · {actor}
-        </p>
-      )}
-      <p>{text}</p>
-    </>
+    <Notice tone="info" title="Bước tiếp theo">
+      {actor && <strong>{actor}: </strong>}
+      {text}
+    </Notice>
   );
 }
 
@@ -328,7 +334,7 @@ function BuyerRequestHeader({ request }: { request: RequestDetail }) {
         </ActionMenu>
       }
     >
-      <NextStep request={request} />
+      <NextStep request={request} inline />
     </PageStatusHeader>
   );
 }
@@ -337,79 +343,70 @@ export function RequestProgress({ request }: { request: RequestDetail }) {
   return (
     <section className={styles.panel}>
       <h2>Tiến trình</h2>
-      <p>
-        {request.code} ·{' '}
-        <StatusPill status={request.status} label={requestStages[request.status]} />
-        {request.phase === 'closed' ? ' · Đã đóng nhận chào giá' : ''}
-      </p>
-      <NextStep request={request} />
       <Steps request={request} />
+      <NextStep request={request} />
     </section>
   );
 }
 
 export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
+  const quantity =
+    (request.quantity &&
+      bundleHint(request.quantity, request.unit ?? '', request.referenceProduct?.bundleSize)) ||
+    `${request.quantity?.toLocaleString('vi-VN')} ${unitName[request.unit ?? '']}`;
   return (
     <section className={styles.panel}>
       <h2>Nội dung yêu cầu</h2>
-      <RequestedFlowers lines={request.lineItems} />
-      <p>{request.specification}</p>
-      <dl className={styles.stats}>
-        <dt>Phân loại</dt>
-        <dd>{request.categoryName}</dd>
-        <dt>Số lượng</dt>
-        <dd>
-          {(request.quantity &&
-            bundleHint(
-              request.quantity,
-              request.unit ?? '',
-              request.referenceProduct?.bundleSize,
-            )) ||
-            `${request.quantity?.toLocaleString('vi-VN')} ${unitName[request.unit ?? '']}`}
-        </dd>
-        <dt>Ngày cần giao</dt>
-        <dd>{date(request.neededOn)}</dd>
-        <dt>Hạn nhận chào giá</dt>
-        <dd>
-          <DeadlineValue
-            deadline={request.bidDeadline}
-            original={request.originalBidDeadline}
-            empty="Chưa đặt"
-          />
-        </dd>
-        <dt>Nhận hoa</dt>
-        <dd>{request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress}</dd>
-        <dt>Phạm vi</dt>
-        <dd>{request.target?.name || 'Các nhà vườn phù hợp'}</dd>
-        {request.referenceProduct && (
-          <>
-            <dt>Sản phẩm tham chiếu</dt>
-            <dd>
-              <Link to={`/hoa/${request.referenceProduct.slug}`}>
-                {request.referenceProduct.name}
-              </Link>
-            </dd>
-          </>
-        )}
-        {request.desiredUnitPrice && (
-          <>
-            <dt>Đơn giá mong muốn</dt>
-            <dd>{money(request.desiredUnitPrice)}</dd>
-          </>
-        )}
-        {request.deliveryTimeSlot && (
-          <>
-            <dt>Khung giờ nhận ưu tiên</dt>
-            <dd>{request.deliveryTimeSlot}</dd>
-          </>
-        )}
-        <dt>Liên hệ</dt>
-        <dd>
-          {[request.contact.name, request.contact.phone, request.contact.email]
-            .filter(Boolean)
-            .join(' · ')}
-        </dd>
-      </dl>
+      <section className={styles.briefGroup} aria-labelledby="brief-need">
+        <h3 id="brief-need">Hàng cần</h3>
+        <RequestedFlowers lines={request.lineItems} />
+        <SpecificationQuote specification={request.specification} lines={request.lineItems} />
+        <FactList
+          items={[
+            { label: 'Phân loại', value: request.categoryName },
+            { label: 'Số lượng', value: quantity },
+            {
+              label: 'Sản phẩm tham chiếu',
+              value: request.referenceProduct && (
+                <Link to={`/hoa/${request.referenceProduct.slug}`}>
+                  {request.referenceProduct.name}
+                </Link>
+              ),
+            },
+            {
+              label: 'Đơn giá mong muốn',
+              value: request.desiredUnitPrice ? money(request.desiredUnitPrice) : null,
+            },
+            { label: 'Phạm vi', value: request.target?.name || 'Các nhà vườn phù hợp' },
+          ]}
+        />
+      </section>
+      <section className={styles.briefGroup} aria-labelledby="brief-delivery">
+        <h3 id="brief-delivery">Giao nhận &amp; liên hệ</h3>
+        <FactList
+          min="16rem"
+          items={[
+            { label: 'Ngày cần giao', value: date(request.neededOn) },
+            {
+              label: 'Hạn nhận chào giá',
+              value: (
+                <DeadlineValue
+                  deadline={request.bidDeadline}
+                  original={request.originalBidDeadline}
+                  empty="Chưa đặt"
+                />
+              ),
+            },
+            { label: 'Khung giờ nhận ưu tiên', value: request.deliveryTimeSlot },
+            {
+              label: 'Nhận hoa',
+              value: request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress,
+              wide: true,
+            },
+            ...contactFacts(request.contact),
+          ]}
+        />
+      </section>
       <PhotoLightbox photos={request.images} label="Ảnh tham khảo" />
     </section>
   );
