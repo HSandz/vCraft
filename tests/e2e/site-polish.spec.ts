@@ -1,15 +1,20 @@
 import { expect } from '@playwright/test';
 import { test } from './fixtures';
 
-test('Thanh tìm hoa và mã lô ở trong đầu trang, giữ focus và đóng bằng Escape', async ({
+test('Thanh tìm hoa và mã lô gộp một ô ở đầu trang, giữ focus và đóng bằng Escape', async ({
   page,
 }) => {
+  // Trên /hoa, bấm nút tìm ở header sẽ đưa tiêu điểm vào ô tìm của chính trang danh mục.
   await page.goto('/hoa');
   const header = page.locator('#root > header');
-  const search = header.getByRole('button', { name: 'Mở tìm kiếm nhanh hoa' });
-  const lookup = header.getByRole('button', { name: 'Tra cứu lô', exact: true });
-  await search.click();
-  const input = header.getByLabel('Tìm nhanh hoa Tây Tựu');
+  const trigger = header.getByRole('button', { name: 'Tìm hoa hoặc tra cứu lô' });
+  await trigger.click();
+  await expect(page.locator('main input[type="search"]').first()).toBeFocused();
+
+  // Trên các trang công khai khác, mở thanh tìm gộp hoa + mã lô trong đầu trang.
+  await page.goto('/nha-vuon');
+  await trigger.click();
+  const input = header.getByLabel('Tìm hoa hoặc nhập mã lô TT-');
   await expect(input).toBeFocused();
   const rect = await header.boundingBox();
   const box = await input.boundingBox();
@@ -19,22 +24,25 @@ test('Thanh tìm hoa và mã lô ở trong đầu trang, giữ focus và đóng 
   await input.press('Enter');
   await expect(page).toHaveURL(/hoa\?tim=/);
   expect(new URL(page.url()).searchParams.get('tim')).toBe('cúc vàng');
-  await lookup.click();
-  const lot = header.getByLabel('Nhập mã tem lô');
-  await expect(lot).toBeFocused();
-  await lot.fill('sai');
-  await lot.press('Enter');
+
+  await page.goto('/nha-vuon');
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await input.fill('TT-sai');
+  await input.press('Enter');
   await expect(header.getByRole('alert')).toContainText('TT-');
-  await lot.press('Escape');
-  await expect(lookup).toBeFocused();
+  await input.press('Escape');
+  await expect(trigger).toBeFocused();
+
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await lookup.press('Enter');
-  await expect(lot).toBeFocused();
+  await trigger.press('Enter');
+  await expect(input).toBeFocused();
   expect(await header.locator('form').evaluate((el) => getComputedStyle(el).clipPath)).toBe('none');
   const home = await (await page.request.get('/api/home')).json();
   const code = home.batches[0].code;
-  await lot.fill(code.toLowerCase());
-  await lot.press('Enter');
+  await input.fill(code.toLowerCase());
+  await expect(header.getByRole('option').first()).toContainText('Tra cứu lô');
+  await input.press('Enter');
   await expect(page).toHaveURL('/lo/' + code);
 });
 

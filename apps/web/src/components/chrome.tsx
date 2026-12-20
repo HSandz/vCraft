@@ -1,12 +1,14 @@
-import { useMinWidth } from '../lib/media-query';
-import { WorkspaceTools } from '../features/workspace/workspace-tools';
-import { inboxRoles } from '../features/messaging/api';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
-import { farmRoleLabel, roleHome, roleLabel, type User } from '../features/auth/api';
-import { isFarmPath } from '../features/workspace/navigation';
+import { farmRoleLabel, roleHome, roleLabel, type Role, type User } from '../features/auth/api';
+import { inboxRoles } from '../features/messaging/api';
 import { useNotificationStream } from '../features/notifications/api';
 import { NotificationBell } from '../features/notifications/bell';
+import { CommandSearch } from '../features/workspace/command-search';
+import { isFarmPath } from '../features/workspace/navigation';
+import { artisanWorkQueryOptions } from '../features/workspace/work-items';
+import { useMinWidth } from '../lib/media-query';
 import { Icon } from './icons';
 import { InkIllustration, PatternBand } from './ornament';
 import styles from './chrome.module.css';
@@ -23,6 +25,54 @@ const mobileExtraLinks: readonly [string, string][] = [
   ['/tin-tuc', 'Tin làng'],
   ['/tra-cuu', 'Tra cứu lô'],
 ];
+
+const LOT_CODE_FULL = /^TT-(?:\d{4}-\d{4,}|DEMO-[A-Z0-9-]+-\d{4,})$/;
+const LOT_CODE_HINT = /^TT(?:[- ]|$)/i;
+
+type BoardTone = 'moderator' | 'coordinator' | 'finance' | 'admin';
+
+function boardRoleTone(role: Role | undefined): BoardTone | undefined {
+  if (role === 'moderator') return 'moderator';
+  if (role === 'coordinator') return 'coordinator';
+  if (role === 'finance_admin') return 'finance';
+  if (role === 'admin' || role === 'super_admin') return 'admin';
+  return undefined;
+}
+
+function userInitials(fullName: string): string {
+  // Bỏ phần hậu tố vai trò sau dấu "·" (ví dụ "Đỗ Mai Linh · Kiểm duyệt") trước khi lấy chữ cái đầu.
+  const baseName = fullName.split('·')[0] ?? fullName;
+  const parts = baseName.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0]![0] ?? ''}${parts[parts.length - 1]![0] ?? ''}`.toLocaleUpperCase('vi-VN');
+  }
+  if (parts.length === 1) {
+    return parts[0]!.slice(0, 2).toLocaleUpperCase('vi-VN');
+  }
+  return 'VB';
+}
+
+function UserAvatar({
+  name,
+  src,
+  size = 'sm',
+}: {
+  name: string;
+  src?: string | null;
+  size?: 'sm' | 'md';
+}) {
+  const [broken, setBroken] = useState(false);
+  const showImage = Boolean(src) && !broken;
+  return (
+    <span className={`${styles.avatar} ${size === 'md' ? styles.avatarMd : ''}`} aria-hidden="true">
+      {showImage ? (
+        <img src={src!} alt="" onError={() => setBroken(true)} />
+      ) : (
+        <span>{userInitials(name)}</span>
+      )}
+    </span>
+  );
+}
 
 export function Brand({ onClick }: { onClick?: () => void }) {
   return (
@@ -87,14 +137,22 @@ function spaceSwitch(user: User | null | undefined, pathname: string) {
   };
 }
 
+function overviewLabel(user: User): string {
+  if (user.role === 'member') return 'Tổng quan mua hàng';
+  if (user.role === 'shipper') return 'Bảng giao hàng';
+  return 'Không gian quản trị';
+}
+
 function AccountLinks({
   user,
+  avatarUrl,
   inboxUnread,
   workspace,
   close,
   onLogout,
 }: {
   user: User;
+  avatarUrl?: string | null;
   inboxUnread: number;
   workspace: boolean;
   close: () => void;
@@ -102,39 +160,75 @@ function AccountLinks({
 }) {
   const { pathname } = useLocation();
   const switchTo = spaceSwitch(user, pathname);
+  const showInbox = user.status === 'active' && inboxRoles.some((role) => role === user.role);
+  const publicTarget =
+    user.farm?.isOwner && user.farm.status === 'active'
+      ? `/nha-vuon/${user.farm.slug}`
+      : workspace
+        ? '/'
+        : null;
+
   return (
     <nav className={styles.accountLinks} aria-label="Tài khoản và công việc">
-      <p className={styles.accountWho}>
-        <strong>{user.fullName}</strong>
-        <span>
-          {user.farm
-            ? `${roleLabel[user.role]} · ${user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff}`
-            : roleLabel[user.role]}
-        </span>
-      </p>
-      <NavLink to={roleHome(user)} end onClick={close}>
-        <span>{user.role === 'member' ? 'Mua hàng' : 'Không gian của tôi'}</span>
-      </NavLink>
+      <div className={styles.accountWho}>
+        <UserAvatar name={user.fullName} src={avatarUrl} size="md" />
+        <div className={styles.accountIdentity}>
+          <strong>{user.fullName}</strong>
+          <span className={styles.accountRole}>
+            {user.farm
+              ? `${roleLabel[user.role]} · ${user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff}`
+              : roleLabel[user.role]}
+          </span>
+          <span className={styles.accountEmail}>{user.email}</span>
+        </div>
+      </div>
+
       {switchTo && (
-        <NavLink to={switchTo.to} end onClick={close}>
-          <span>{switchTo.label}</span>
+        <NavLink to={switchTo.to} end className={styles.accountSwitch} onClick={close}>
+          <span className={styles.accountRowMain}>
+            <Icon name={user.farm && isFarmPath(pathname) ? 'shoppingBag' : 'greenhouse'} />
+            <span>{switchTo.label}</span>
+          </span>
         </NavLink>
       )}
-      {user.status === 'active' && inboxRoles.some((role) => role === user.role) && (
+
+      <NavLink to={roleHome(user)} end onClick={close}>
+        <span>{overviewLabel(user)}</span>
+      </NavLink>
+
+      {user.role === 'member' && (
+        <NavLink to="/don-mua" onClick={close}>
+          <span>Đơn mua của tôi</span>
+        </NavLink>
+      )}
+
+      {showInbox && (
         <NavLink to="/hop-thu" onClick={close}>
-          <span>Hộp thư{inboxUnread > 0 ? ` (${inboxUnread} chưa đọc)` : ''}</span>
+          <span>Hộp thư</span>
+          {inboxUnread > 0 && (
+            <span className={styles.menuCount}>{inboxUnread > 99 ? '99+' : inboxUnread}</span>
+          )}
         </NavLink>
       )}
+
       <NavLink to="/tai-khoan" onClick={close}>
         <span>Tài khoản</span>
       </NavLink>
-      {workspace && (
-        <NavLink to="/" end onClick={close}>
+
+      {publicTarget && (
+        <NavLink to={publicTarget} end onClick={close}>
           <span>Xem trang công khai</span>
         </NavLink>
       )}
+
+      <NavLink to="/nguon-anh" onClick={close}>
+        <span>Nguồn ảnh &amp; giấy phép</span>
+      </NavLink>
+
+      <div className={styles.accountDivider} role="separator" />
       <button
         type="button"
+        className={styles.logoutButton}
         onClick={() => {
           close();
           onLogout();
@@ -148,6 +242,7 @@ function AccountLinks({
 
 function MobileMenu({
   user,
+  avatarUrl,
   inboxUnread,
   login,
   workspace,
@@ -155,6 +250,7 @@ function MobileMenu({
   onLogout,
 }: {
   user?: User | null;
+  avatarUrl?: string | null;
   inboxUnread: number;
   login?: { label: string; to: string } | null;
   workspace: boolean;
@@ -167,6 +263,7 @@ function MobileMenu({
   return (
     <>
       <button
+        type="button"
         className={styles.menuButton}
         aria-label="Menu"
         aria-haspopup="dialog"
@@ -192,13 +289,28 @@ function MobileMenu({
           <Brand onClick={close} />
           <button
             type="button"
+            className={styles.mobileClose}
             ref={(element) => element?.setAttribute('autofocus', '')}
             aria-label="Đóng menu"
             onClick={() => dialog.current?.close()}
           >
-            ×
+            <Icon name="close" />
           </button>
         </div>
+
+        {!user && login && (
+          <div className={styles.mobileAuthActions}>
+            <Link to={login.to} className={styles.mobilePrimaryCta} onClick={close}>
+              {login.label}
+            </Link>
+            {!authOnly && (
+              <Link to="/dang-ky" className={styles.mobileSecondaryCta} onClick={close}>
+                Đăng ký
+              </Link>
+            )}
+          </div>
+        )}
+
         {!workspace &&
           (authOnly ? (
             <div className={styles.mobileNavLinks}>
@@ -211,21 +323,18 @@ function MobileMenu({
               <Navigation close={close} includeExtra />
             </nav>
           ))}
-        {user ? (
+
+        {user && (
           <AccountLinks
             user={user}
+            avatarUrl={avatarUrl}
             inboxUnread={inboxUnread}
             workspace={workspace}
             close={close}
             onLogout={onLogout}
           />
-        ) : (
-          login && (
-            <Link to={login.to} className={styles.mobileLogin} onClick={close}>
-              {login.label}
-            </Link>
-          )
         )}
+
         {!workspace && (
           <div className={styles.mobileIllust} aria-hidden="true">
             <InkIllustration name="bicycle" size={88} />
@@ -236,32 +345,127 @@ function MobileMenu({
   );
 }
 
-type SearchMode = 'search' | 'lot';
+interface SearchSuggestion {
+  id: string;
+  kind: 'lot' | 'flower' | 'link';
+  label: string;
+  hint: string;
+  to?: string;
+}
 
 function HeaderLookup() {
-  const [mode, setMode] = useState<SearchMode | null>(null);
-  const [query, setQuery] = useState('');
-  const [code, setCode] = useState('');
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState('');
+  const [activeIndex, setActiveIndex] = useState(0);
   const [error, setError] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const input = useRef<HTMLInputElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const restoreFocus = useRef(false);
-  const lot = mode === 'lot';
+  const listId = useId();
+
+  const trimmed = value.trim();
+  const normalizedLot = trimmed.toUpperCase().replace(/\s+/g, '-');
+  const looksLikeLot = Boolean(trimmed) && LOT_CODE_HINT.test(trimmed);
+  const validLot = LOT_CODE_FULL.test(normalizedLot);
+
+  const suggestions: SearchSuggestion[] = [];
+  if (looksLikeLot) {
+    suggestions.push({
+      id: 'lot',
+      kind: 'lot',
+      label: `Tra cứu lô ${normalizedLot}`,
+      hint: validLot ? 'Mở nhật ký lô' : 'Mã có dạng TT-2611-0001',
+    });
+    suggestions.push({
+      id: 'flower',
+      kind: 'flower',
+      label: `Tìm hoa “${trimmed}”`,
+      hint: 'Danh mục hoa',
+    });
+  } else if (trimmed) {
+    suggestions.push({
+      id: 'flower',
+      kind: 'flower',
+      label: `Tìm hoa “${trimmed}”`,
+      hint: 'Danh mục hoa',
+    });
+    suggestions.push({
+      id: 'trace-page',
+      kind: 'link',
+      label: 'Tra cứu lô hoa bằng mã tem',
+      hint: 'Mã TT-…',
+      to: '/tra-cuu',
+    });
+  } else {
+    suggestions.push({
+      id: 'catalog',
+      kind: 'link',
+      label: 'Xem tất cả hoa Tây Tựu',
+      hint: 'Danh mục hoa',
+      to: '/hoa',
+    });
+    suggestions.push({
+      id: 'trace-page',
+      kind: 'link',
+      label: 'Tra cứu lô hoa (mã TT-…)',
+      hint: 'Nhật ký & QR',
+      to: '/tra-cuu',
+    });
+  }
+
+  const safeIndex = Math.min(activeIndex, Math.max(0, suggestions.length - 1));
 
   function close(restore: boolean) {
-    setMode(null);
+    setOpen(false);
     setError(false);
     restoreFocus.current = restore;
   }
-  function open(kind: SearchMode, button: HTMLButtonElement) {
+
+  function handleTriggerClick(button: HTMLButtonElement) {
+    // Trên trang danh mục /hoa đã có ô tìm riêng: đưa tiêu điểm vào ô đó thay vì mở ô thứ hai.
+    if (pathname === '/hoa') {
+      const pageSearch =
+        document.getElementById('catalog-search') ??
+        document.querySelector<HTMLInputElement>('main input[type="search"]');
+      if (pageSearch instanceof HTMLInputElement) {
+        pageSearch.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        pageSearch.focus();
+        return;
+      }
+    }
     trigger.current = button;
     setError(false);
-    setMode(kind === mode ? null : kind);
+    setActiveIndex(0);
+    setOpen(true);
   }
+
+  function runSuggestion(suggestion: SearchSuggestion) {
+    if (suggestion.kind === 'lot') {
+      if (!validLot) {
+        setError(true);
+        input.current?.focus();
+        return;
+      }
+      close(false);
+      void navigate('/lo/' + encodeURIComponent(normalizedLot));
+      return;
+    }
+    if (suggestion.kind === 'flower') {
+      close(false);
+      void navigate(trimmed ? '/hoa?tim=' + encodeURIComponent(trimmed) : '/hoa');
+      return;
+    }
+    if (suggestion.to) {
+      close(false);
+      void navigate(suggestion.to);
+    }
+  }
+
   useEffect(() => {
-    if (!mode) {
+    if (!open) {
       if (restoreFocus.current) trigger.current?.focus({ preventScroll: true });
       restoreFocus.current = false;
       return;
@@ -284,70 +488,70 @@ function HeaderLookup() {
       document.removeEventListener('focusin', dismiss);
       document.removeEventListener('keydown', escape);
     };
-  }, [mode]);
+  }, [open]);
+
   return (
-    <div className={styles.lookupTools} ref={tools} data-open={mode || undefined}>
+    <div className={styles.lookupTools} ref={tools} data-open={open || undefined}>
       <button
         type="button"
-        className={styles.iconTool}
-        aria-label="Mở tìm kiếm nhanh hoa"
+        className={styles.searchTrigger}
+        aria-label="Tìm hoa hoặc tra cứu lô"
         aria-controls="header-lookup"
-        aria-expanded={mode === 'search'}
-        onClick={(e) => open('search', e.currentTarget)}
+        aria-expanded={open}
+        onClick={(e) => handleTriggerClick(e.currentTarget)}
       >
         <Icon name="search" />
+        <span className={styles.searchTriggerText}>Tìm hoa, mã lô…</span>
       </button>
-      <button
-        type="button"
-        className={styles.stampButton}
-        aria-label="Tra cứu lô"
-        aria-controls="header-lookup"
-        aria-expanded={lot}
-        onClick={(e) => open('lot', e.currentTarget)}
-      >
-        <Icon name="stamp" />
-        <span className={styles.stampLabel}>Tra cứu lô</span>
-      </button>
+
       <form
         id="header-lookup"
         role="search"
         className={styles.lookup}
-        inert={!mode}
+        inert={!open}
         onSubmit={(e) => {
           e.preventDefault();
-          const clean = code.trim().toUpperCase();
-          if (lot && !/^TT-(?:\d{4}-\d{4,}|DEMO-[A-Z0-9-]+-\d{4,})$/.test(clean)) {
-            setError(true);
-            input.current?.focus();
+          const chosen = suggestions[safeIndex];
+          if (chosen) {
+            runSuggestion(chosen);
             return;
           }
-          close(true);
-          const q = query.trim();
-          void navigate(
-            lot
-              ? '/lo/' + encodeURIComponent(clean)
-              : q
-                ? '/hoa?tim=' + encodeURIComponent(q)
-                : '/hoa',
-          );
+          close(false);
+          void navigate(trimmed ? '/hoa?tim=' + encodeURIComponent(trimmed) : '/hoa');
         }}
       >
-        <Icon name={lot ? 'stamp' : 'search'} />
+        <Icon name={looksLikeLot ? 'stamp' : 'search'} />
         <input
           ref={input}
-          id={lot ? 'header-lot-input' : 'header-search-input'}
-          aria-label={lot ? 'Nhập mã tem lô' : 'Tìm nhanh hoa Tây Tựu'}
-          type={lot ? 'text' : 'search'}
-          maxLength={lot ? 40 : 100}
-          autoCapitalize={lot ? 'characters' : 'off'}
+          id="header-search-input"
+          aria-label="Tìm hoa hoặc nhập mã lô TT-"
+          type="search"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-activedescendant={
+            open && suggestions[safeIndex] ? `${listId}-${suggestions[safeIndex]!.id}` : undefined
+          }
+          maxLength={100}
           autoComplete="off"
-          value={lot ? code : query}
+          value={value}
           onChange={(e) => {
             setError(false);
-            if (lot) setCode(e.target.value);
-            else setQuery(e.target.value);
+            setActiveIndex(0);
+            setValue(e.target.value);
           }}
-          placeholder={lot ? 'TT-2611-0001' : 'Tìm hoa Tây Tựu…'}
+          onKeyDown={(e) => {
+            if (!suggestions.length) return;
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setActiveIndex((idx) => (idx + 1) % suggestions.length);
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setActiveIndex((idx) => (idx - 1 + suggestions.length) % suggestions.length);
+            }
+          }}
+          placeholder="Tìm hoa hoặc mã lô (TT-2611-0001)…"
           aria-invalid={error}
           aria-describedby={error ? 'lot-error' : undefined}
         />
@@ -356,22 +560,46 @@ function HeaderLookup() {
             Mã có dạng TT-2611-0001.
           </small>
         )}
-        {lot && (
-          <Link to="/tra-cuu" aria-label="Mở trang tra cứu" onClick={() => close(false)}>
-            Tra cứu
-          </Link>
-        )}
         <button type="submit" className={styles.lookupSubmit}>
-          {lot ? 'Mở lô' : 'Tìm'}
+          {looksLikeLot ? 'Mở lô' : 'Tìm'}
         </button>
         <button
           type="button"
           aria-label="Đóng tìm kiếm"
-          className={styles.iconTool}
+          className={styles.iconBtn}
           onClick={() => close(true)}
         >
           <Icon name="close" />
         </button>
+
+        {open && (
+          <ul
+            id={listId}
+            role="listbox"
+            aria-label="Gợi ý tìm kiếm"
+            className={styles.lookupSuggestions}
+          >
+            {suggestions.map((item, idx) => (
+              <li
+                key={item.id}
+                id={`${listId}-${item.id}`}
+                role="option"
+                aria-selected={idx === safeIndex}
+                className={idx === safeIndex ? styles.suggestionActive : styles.suggestionItem}
+              >
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => runSuggestion(item)}
+                >
+                  <Icon name={item.kind === 'flower' ? 'search' : 'stamp'} />
+                  <span className={styles.suggestionLabel}>{item.label}</span>
+                  <span className={styles.suggestionHint}>{item.hint}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
     </div>
   );
@@ -413,7 +641,21 @@ export function SiteHeader({
   const transparent = overHero && !scrolled;
   const { pathname, search, hash } = useLocation();
   useNotificationStream(user?.id);
+
+  const isActiveFarmOwner =
+    user?.role === 'member' && Boolean(user.farm?.isOwner) && user.farm?.status === 'active';
+  const artisanWork = useQuery(artisanWorkQueryOptions(user?.id, isActiveFarmOwner));
+  const avatarUrl = isActiveFarmOwner
+    ? (artisanWork.data?.farm?.avatar?.thumb ?? artisanWork.data?.farm?.coverPhoto?.thumb ?? null)
+    : null;
+
   const switchTo = spaceSwitch(user, pathname);
+  const roleTone = workspace ? boardRoleTone(user?.role) : undefined;
+  const showInbox =
+    Boolean(user) &&
+    !authOnly &&
+    user!.status === 'active' &&
+    inboxRoles.some((role) => role === user!.role);
   const guestAction =
     authAction !== undefined
       ? authAction
@@ -423,43 +665,73 @@ export function SiteHeader({
             label: 'Đăng nhập',
             to: `/dang-nhap?tu=${encodeURIComponent(pathname + search + hash)}`,
           };
+
   const accountMenu = useRef<HTMLDivElement>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+
+  // Rung nhẹ huy hiệu giỏ hàng mỗi khi số sản phẩm tăng lên.
+  const prevCartCount = useRef(cartCount);
+  const [cartBump, setCartBump] = useState(false);
+  useEffect(() => {
+    if (cartCount > prevCartCount.current) {
+      setCartBump(true);
+      const timer = setTimeout(() => setCartBump(false), 260);
+      prevCartCount.current = cartCount;
+      return () => clearTimeout(timer);
+    }
+    prevCartCount.current = cartCount;
+    return undefined;
+  }, [cartCount]);
+
   return (
     <>
       <header
         className={`${styles.header} ${transparent ? styles.transparent : ''} ${workspace ? styles.workspaceHeader : ''} ${authOnly ? styles.authHeader : ''}`.trim()}
         data-theme={transparent ? 'dark' : undefined}
         data-compact={scrolled || undefined}
+        data-role-tone={roleTone}
       >
         <div className={styles.headerInner}>
-          <Brand />
-          {workspace ? (
-            <span className={styles.workspaceName}>{workspaceTitle(user, pathname)}</span>
-          ) : authOnly ? (
-            <span aria-hidden="true" />
-          ) : (
-            <nav className={styles.nav} aria-label="Điều hướng chính">
-              <Navigation />
-            </nav>
-          )}
-          <div className={styles.headerTools}>
-            {workspace && user && wide && <WorkspaceTools user={user} inboxUnread={inboxUnread} />}
+          <div className={styles.headerStart}>
+            <Brand />
+            {workspace ? (
+              <div className={styles.workspaceIdentity}>
+                <span className={styles.workspaceName}>{workspaceTitle(user, pathname)}</span>
+                {roleTone && user && (
+                  <span className={styles.roleChip} data-role-tone={roleTone}>
+                    {roleLabel[user.role]}
+                  </span>
+                )}
+              </div>
+            ) : !authOnly ? (
+              <nav className={styles.nav} aria-label="Điều hướng chính">
+                <Navigation />
+              </nav>
+            ) : null}
+          </div>
+
+          <div className={styles.headerCenter}>
+            {workspace && user && wide && <CommandSearch user={user} />}
             {!workspace && !authOnly && <HeaderLookup key={pathname + search + hash} />}
+          </div>
+
+          <div className={styles.headerTools}>
             {authOnly && (
               <Link to="/" className={styles.authBackLink}>
                 Về trang chủ
               </Link>
             )}
-            {switchTo && !authOnly && (
-              <Link to={switchTo.to} className={styles.switchLink}>
-                {switchTo.label}
+            {workspace && switchTo && !authOnly && (
+              <Link to={switchTo.to} className={styles.workspaceSwitch}>
+                <Icon name={user?.farm && isFarmPath(pathname) ? 'shoppingBag' : 'greenhouse'} />
+                <span>{switchTo.label}</span>
               </Link>
             )}
             {!hideCart && !authOnly && (!user || user.role === 'member') && (
               <Link
                 to="/gio-hang"
-                className={styles.cartLink}
+                className={styles.iconBtn}
+                data-bump={cartBump || undefined}
                 aria-label={cartCount ? `Giỏ hàng, ${cartCount} sản phẩm` : 'Giỏ hàng'}
               >
                 <Icon name="shoppingBag" />
@@ -470,9 +742,24 @@ export function SiteHeader({
                 )}
               </Link>
             )}
+            {showInbox && (
+              <Link
+                to="/hop-thu"
+                className={styles.iconBtn}
+                aria-label={inboxUnread > 0 ? `Hộp thư, ${inboxUnread} chưa đọc` : 'Hộp thư'}
+              >
+                <Icon name="message" />
+                {inboxUnread > 0 && (
+                  <small className={styles.headerBadgeUrgent} aria-hidden="true">
+                    {inboxUnread > 99 ? '99+' : inboxUnread}
+                  </small>
+                )}
+              </Link>
+            )}
             {user && !authOnly && <NotificationBell userId={user.id} />}
             <MobileMenu
               user={user}
+              avatarUrl={avatarUrl}
               inboxUnread={inboxUnread}
               login={guestAction}
               workspace={workspace}
@@ -485,13 +772,13 @@ export function SiteHeader({
                   <>
                     <button
                       type="button"
-                      className={styles.accountButton}
+                      className={styles.avatarButton}
                       popoverTarget="account-menu"
                       aria-controls="account-menu"
                       aria-expanded={accountOpen}
+                      aria-label={`Tài khoản: ${user.fullName}`}
                     >
-                      <span>{user.fullName}</span>
-                      <Icon name="chevron" />
+                      <UserAvatar name={user.fullName} src={avatarUrl} />
                     </button>
                     <div
                       ref={accountMenu}
@@ -502,6 +789,7 @@ export function SiteHeader({
                     >
                       <AccountLinks
                         user={user}
+                        avatarUrl={avatarUrl}
                         inboxUnread={inboxUnread}
                         workspace={workspace}
                         close={() => accountMenu.current?.hidePopover()}
@@ -524,11 +812,13 @@ export function SiteHeader({
 }
 
 export function SiteFooter({ variant = 'full' }: { variant?: 'full' | 'slim' }) {
+  const year = new Date().getFullYear();
+
   if (variant === 'slim') {
     return (
       <footer className={styles.footerCompact}>
         <div className={styles.footerCompactInner}>
-          <span>Ban quản lý làng hoa Tây Tựu · vBloom</span>
+          <span>© {year} Ban quản lý làng hoa Tây Tựu · vBloom</span>
           <div className={styles.footerCompactLinks}>
             <Link to="/hoa">Hoa</Link>
             <Link to="/trai-nghiem">Trải nghiệm</Link>
@@ -607,8 +897,14 @@ export function SiteFooter({ variant = 'full' }: { variant?: 'full' | 'slim' }) 
         <div className={styles.footerBottomInner}>
           <div className={styles.footerBottomLeft}>
             <InkIllustration name="bicycle" size={48} className={styles.footerIllust} />
-            <small>Ban quản lý làng hoa Tây Tựu · vBloom</small>
+            <small>© {year} Ban quản lý làng hoa Tây Tựu · vBloom</small>
           </div>
+          <nav className={styles.footerBottomLinks} aria-label="Liên kết chân trang">
+            <Link to="/lang-hoa">Về Tây Tựu</Link>
+            <Link to="/ban-do">Bản đồ làng hoa</Link>
+            <Link to="/tra-cuu">Tra cứu lô</Link>
+            <Link to="/nguon-anh">Nguồn ảnh &amp; giấy phép</Link>
+          </nav>
         </div>
       </div>
     </footer>
