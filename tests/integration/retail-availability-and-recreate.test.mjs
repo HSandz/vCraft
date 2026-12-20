@@ -172,6 +172,11 @@ describe('Bán lẻ: điều kiện giao dịch của nhà vườn và tạo l�
     expect(checkout.status).toBe(201);
     const oldPayment = checkout.body.payment;
 
+    // Mã còn hạn thì không cho tạo mã mới (tránh khách chuyển vào mã cũ rồi bị chuyển hoàn).
+    const tooEarly = await write(buyer.client, `/api/payments/${oldPayment.id}/recreate`, {});
+    expect(tooEarly.status).toBe(409);
+    expect(tooEarly.body.code).toBe('PAYMENT_STILL_VALID');
+
     // Đẩy đồng hồ tiến thêm 35 phút để giao dịch cũ hết hạn (30 phút).
     ctx.clock.advance(35 * 60_000);
     const expiredStatus = await buyer.client.get(`/api/payments/${oldPayment.id}/status`);

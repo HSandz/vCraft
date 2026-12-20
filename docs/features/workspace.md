@@ -61,7 +61,7 @@ Ví dụ: chị Lan là chủ một vườn cúc đã duyệt. Đang ở `/don-m
 
 ## Frontend
 
-Từ 1.000 px, [thanh công cụ](../../apps/web/src/features/workspace/workspace-tools.tsx) đưa tìm nhanh và hộp thư lên đầu trang cạnh chuông. Thanh bên kéo dài từ chân đầu trang đến đáy màn hình và cuộn riêng khi có nhiều mục. Bấm nút cạnh tên để thu gọn, mở một trang khác rồi mở rộng lại. Trình duyệt chỉ lưu tùy chọn thu gọn. Các mục và số việc vẫn phụ thuộc phiên đăng nhập. Khi phóng to làm chiều rộng đầu trang còn 960 px trở xuống, tìm nhanh thu về nút kính lúp. Ở bố cục di động, tìm nhanh và hộp thư nằm ở hàng công cụ trong nội dung.
+Từ 1.000 px, header chung ([chrome.tsx](../../apps/web/src/components/chrome.tsx)) có ô tìm nhanh mục ([command-search.tsx](../../apps/web/src/features/workspace/command-search.tsx)) và nút hộp thư cạnh chuông. Thanh bên kéo dài từ chân đầu trang đến đáy màn hình và cuộn riêng khi có nhiều mục. Bấm nút cạnh tên để thu gọn, mở một trang khác rồi mở rộng lại. Trình duyệt chỉ lưu tùy chọn thu gọn. Các mục và số việc vẫn phụ thuộc phiên đăng nhập. Khi phóng to làm chiều rộng đầu trang còn 960 px trở xuống, tìm nhanh thu về nút kính lúp. Ở bố cục di động, hộp thư nằm trên header, còn nút kính lúp tìm nhanh mục nằm ở cuối hàng tiêu đề trang; không còn hàng công cụ riêng.
 
 Từ 1.200 px, nếu có dữ liệu tương ứng, [tổng quan khách mua](../../apps/web/src/features/workspace/buyer-dashboard.tsx) đặt vé kế tiếp cạnh danh sách việc và giao hàng. Tổng quan vườn đặt thẻ hồ sơ cạnh việc cần làm. Khi không có vé hoặc hồ sơ, danh sách việc dùng toàn chiều rộng. [Kiểm thử trải nghiệm](../../tests/e2e/experience.spec.ts) kiểm tra cách thu gọn, chuyển trang và truy cập cài đặt.
 

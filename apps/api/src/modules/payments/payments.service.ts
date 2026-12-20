@@ -839,6 +839,12 @@ export class PaymentsService {
       if (await this.settledIntent(manager, intent.id))
         throw conflict('Giao dịch đã được thanh toán.', 'PAYMENT_ALREADY_SETTLED');
       const now = this.clock.now();
+      // Chỉ thay yêu cầu đã hết hạn: nếu tạo mã mới khi mã cũ còn hạn, khách có thể chuyển vào mã cũ và bị chuyển hoàn.
+      if (intent.expiresAt && intent.expiresAt > now)
+        throw conflict(
+          'Yêu cầu thanh toán vẫn còn hạn, hãy dùng mã hiện tại.',
+          'PAYMENT_STILL_VALID',
+        );
       if (intent.retailCheckoutGroupId) {
         await this.retail.lockGroup(manager, intent.retailCheckoutGroupId);
         const alreadyPaid = await manager.existsBy(PaymentTransaction, {
