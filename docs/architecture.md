@@ -89,6 +89,7 @@ Phiên bản trong [manifest gốc](../package.json), [web](../apps/web/package.
 | TanStack Query / Leaflet    | 5.107.1 / 1.9.4                                                                  |
 | sharp / qrcode / argon2     | 0.35.5 / 1.5.4 / 0.45.2                                                          |
 | Vitest / Playwright         | 5.1.0 / 1.65.1                                                                   |
+| Sonner / YARL (20/12/2026)  | 2.0.8 / 3.33.2, thông báo nổi và xem ảnh lớn (nhật ký 20/12 ở mục 7)             |
 
 NestJS và TypeORM chạy ESM, biên dịch bằng `tsc` với `NodeNext`, decorator và `emitDecoratorMetadata`. Test API chạy trên JavaScript đã biên dịch để giữ metadata đúng như runtime; không dùng bộ biến đổi TypeScript làm mất metadata. TypeORM CLI cũng dùng DataSource đã biên dịch; chưa cần `ts-node` hay Nest CLI để phát triển.
 
@@ -517,6 +518,15 @@ Tem in công khai dùng `qrcode` 1.5.4 nạp trễ ở trình duyệt, mã hóa 
 - **Quyết định**: (1) mọi bảng có entity mô tả đúng schema, kiểm chứng bằng ca tích hợp chạy schema builder của TypeORM trên CSDL vừa migrate và đòi không có thay đổi; (2) gom các điểm đặc thù hệ quản trị vào lớp `database/dialect` (nhận dạng lỗi trùng khóa, khóa tư vấn, kênh LISTEN/NOTIFY, tìm không dấu, kiểm tra kết nối) thay vì rải trong service; (3) không tạo migration mới và không đổi migration cũ, entity chỉ mô tả schema hiện có.
 - **Đánh đổi**: entity khai báo thêm khóa ngoại, `CHECK` và chỉ mục có tên nên dài hơn; đổi lại phát hiện được lệch giữa mã và migration. Không dùng `@ManyToOne` vì chưa có service nào cần nạp quan hệ; khi chuyển SQL thô sang query builder có thể thêm quan hệ cho các module tương ứng.
 - **Kết quả sau đợt này (cùng ngày)**: SQL thô trong service đã chuyển hết sang repository/query builder theo từng module, có ca kiểm thử chặn tái phát; còn lại là các phần của schema gắn với PostgreSQL và việc chạy thử hệ quản trị thứ hai, xem [mục 8](#doi-he-quan-tri-csdl).
+
+### Đại tu trải nghiệm sau thao tác (20/12/2026, người dùng yêu cầu theo [kiểm tra UI/UX 20/12](ui-ux-audit-2026-12-20.md))
+
+- **Quyết định**: thêm hai thư viện giao diện cho `apps/web`, người dùng cho phép bỏ qua ưu tiên “CSS tự viết” trong đợt này: `sonner` 2.0.8 (thông báo nổi) và `yet-another-react-lightbox` 3.33.2 (xem ảnh lớn, vuốt, phóng to). Cả hai không kèm bộ giao diện dựng sẵn; nội dung thông báo là thẻ tự vẽ theo token màu của vBloom.
+- **Thông báo nổi**: [notify.tsx](../apps/web/src/lib/notify.tsx) là điểm gọi duy nhất (`notify.success/info/warning/error/message/failure/copied`), có nút chính, nút phụ, ảnh nhỏ và `id` để thay toast đang hiện. [toaster.tsx](../apps/web/src/components/toaster.tsx) gắn một lần trong khung trang: góc dưới phải trên máy tính, giữa ngay dưới header trên điện thoại. Toast dùng cho kết quả của một thao tác (đã thêm vào giỏ, đã lưu, đã chép, ghi nền thất bại kèm “Thử lại”); lỗi từng trường của form và trạng thái chặn (hết hạn thanh toán, thiếu quyền) vẫn nằm trong trang.
+- **Ảnh lớn**: [photo-lightbox.tsx](../apps/web/src/components/photo-lightbox.tsx) giữ `PhotoLightbox` (hàng ảnh nhỏ) và thêm `PhotoViewer` có điều khiển ngoài cho thư viện ảnh tự vẽ.
+- **Khung trang**: khu làm việc (sau đăng nhập) không có chân trang; giỏ hàng và thanh toán dùng chân trang gọn ([app.tsx](../apps/web/src/app.tsx)).
+- **Quy ước hiển thị**: `money()` và `vnd()` cùng in ký hiệu `đ` (ký hiệu `₫` bị gạch chân trong phông Be Vietnam Pro, trông như liên kết). Nút `quiet` là nút “ghost” (không gạch chân, có nền khi rê) cho thao tác trên dòng; nút tắt mờ đi thay vì đổi sang nền xám xanh.
+- **Đánh đổi**: hai dependency mới cần cập nhật theo React; đổi lại có thao tác vuốt, phím tắt, xếp chồng và trợ năng đã kiểm chứng thay vì tự viết.
 
 <a id="doi-he-quan-tri-csdl"></a>
 
