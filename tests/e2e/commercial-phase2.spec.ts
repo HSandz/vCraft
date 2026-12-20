@@ -211,7 +211,7 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await expect(seller.getByText('Đã gửi yêu cầu rút tiền.')).toBeVisible();
     await noOverflow(seller);
 
-    await finance.goto('/tai-khoan');
+    await finance.goto('/tai-khoan?muc=bao-mat');
     const mfa = finance.locator('#xac-thuc-hai-buoc');
     await mfa.getByLabel('Mật khẩu hiện tại').fill(demo);
     await mfa.getByRole('button', { name: 'Thiết lập ứng dụng xác thực' }).click();

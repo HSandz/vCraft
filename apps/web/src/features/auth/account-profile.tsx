@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
 import { TextField } from '../../components/controls';
 import { dateTime } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { QueryContent } from '../workspace/layout';
 import { Control, Feedback, useWrite } from '../workspace/forms';
 import {
@@ -32,15 +33,26 @@ import {
 } from './api';
 import styles from './pages.module.css';
 
-export function ProfileForm({ user }: { user: User }) {
+export function ProfileForm({
+  user,
+  onDirtyChange,
+}: {
+  user: User;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const client = useQueryClient();
   const write = useWrite(
     (form: FormData) => updateProfile(Object.fromEntries(form)),
-    (data) => client.setQueryData(sessionKey, data),
+    (data) => {
+      client.setQueryData(sessionKey, data);
+      onDirtyChange?.(false);
+      notify.success('Đã lưu thông tin tài khoản.');
+    },
   );
   return (
     <form
       className={styles.accountForm}
+      onChange={() => onDirtyChange?.(true)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
       <div className={styles.profileFields}>
@@ -71,10 +83,7 @@ export function ProfileForm({ user }: { user: User }) {
           errors={write.fields}
         />
       </div>
-      <Feedback
-        error={write.error}
-        success={write.isSuccess ? 'Đã lưu thông tin tài khoản.' : undefined}
-      />
+      <Feedback error={write.error} />
       <Button busy={write.isPending}>Lưu thông tin</Button>
       {user.role === 'member' && !user.emailVerifiedAt && (
         <Notice tone="info">
@@ -85,13 +94,21 @@ export function ProfileForm({ user }: { user: User }) {
   );
 }
 
-export function AddressBook({ user }: { user: User }) {
+export function AddressBook({
+  user,
+  onDirtyChange,
+}: {
+  user: User;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const [editing, setEditing] = useState<SavedAddress | 'new'>();
   const queryKey = addressKey(user.id);
   const query = useQuery({ queryKey, queryFn: getAddresses });
   const client = useQueryClient();
   const remove = useWrite(deleteAddress, () => {
     setEditing(undefined);
+    onDirtyChange?.(false);
+    notify.success('Đã xóa địa chỉ.');
     void client.invalidateQueries({ queryKey });
   });
   return (
@@ -119,7 +136,10 @@ export function AddressBook({ user }: { user: User }) {
                   <Button
                     type="button"
                     tone="quiet"
-                    onClick={() => setEditing(address)}
+                    onClick={() => {
+                      setEditing(address);
+                      onDirtyChange?.(false);
+                    }}
                     aria-label={`Sửa địa chỉ ${address.label}`}
                   >
                     Sửa
@@ -127,12 +147,16 @@ export function AddressBook({ user }: { user: User }) {
                 </li>
               ))}
             </ul>
-            <Feedback
-              error={remove.error}
-              success={remove.isSuccess ? 'Đã xóa địa chỉ.' : undefined}
-            />
+            <Feedback error={remove.error} />
             {!editing && (
-              <Button type="button" tone="secondary" onClick={() => setEditing('new')}>
+              <Button
+                type="button"
+                tone="secondary"
+                onClick={() => {
+                  setEditing('new');
+                  onDirtyChange?.(false);
+                }}
+              >
                 Thêm địa chỉ
               </Button>
             )}
@@ -140,11 +164,17 @@ export function AddressBook({ user }: { user: User }) {
               <AddressForm
                 key={editing === 'new' ? 'new' : editing.id}
                 item={editing === 'new' ? undefined : editing}
+                onDirtyChange={onDirtyChange}
                 onSaved={() => {
                   setEditing(undefined);
+                  onDirtyChange?.(false);
+                  notify.success('Đã lưu địa chỉ.');
                   void client.invalidateQueries({ queryKey });
                 }}
-                onCancel={() => setEditing(undefined)}
+                onCancel={() => {
+                  setEditing(undefined);
+                  onDirtyChange?.(false);
+                }}
                 onDelete={editing === 'new' ? undefined : () => remove.run(null, editing.id)}
                 deleting={remove.isPending}
               />
@@ -162,12 +192,14 @@ export function AddressForm({
   onCancel,
   onDelete,
   deleting,
+  onDirtyChange,
 }: {
   item?: SavedAddress;
   onSaved: (address: SavedAddress) => void;
   onCancel: () => void;
   onDelete?: () => void;
   deleting: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const write = useWrite(
     (form: FormData) =>
@@ -177,6 +209,7 @@ export function AddressForm({
   return (
     <form
       className={styles.accountForm}
+      onChange={() => onDirtyChange?.(true)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
       <div className={styles.profileFields}>
@@ -251,7 +284,7 @@ export function AddressForm({
         {onDelete && (
           <Button
             type="button"
-            tone="secondary"
+            tone="dangerQuiet"
             onClick={onDelete}
             busy={deleting}
             disabled={write.isPending}
@@ -264,7 +297,13 @@ export function AddressForm({
   );
 }
 
-export function BusinessDetails({ user }: { user: User }) {
+export function BusinessDetails({
+  user,
+  onDirtyChange,
+}: {
+  user: User;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const query = useQuery({
     queryKey: ['business-profile', user.id],
     queryFn: getBusinessProfile,
@@ -273,7 +312,13 @@ export function BusinessDetails({ user }: { user: User }) {
     <section className={workspace.panel}>
       <h2 id="hoa-don">Thông tin xuất hóa đơn</h2>
       <QueryContent query={query}>
-        {({ profile }) => <BusinessForm profile={profile} refresh={() => void query.refetch()} />}
+        {({ profile }) => (
+          <BusinessForm
+            profile={profile}
+            refresh={() => void query.refetch()}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
       </QueryContent>
     </section>
   );
@@ -282,21 +327,30 @@ export function BusinessDetails({ user }: { user: User }) {
 function BusinessForm({
   profile,
   refresh,
+  onDirtyChange,
 }: {
   profile: BusinessProfile | null;
   refresh: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const write = useWrite(
     (form: FormData) => saveBusinessProfile(Object.fromEntries(form)),
-    refresh,
+    () => {
+      onDirtyChange?.(false);
+      notify.success('Đã lưu thông tin xuất hóa đơn.');
+      refresh();
+    },
   );
   const remove = useWrite(deleteBusinessProfile, () => {
+    onDirtyChange?.(false);
+    notify.success('Đã xóa thông tin xuất hóa đơn.');
     refresh();
     write.reset();
   });
   return (
     <form
       className={styles.accountForm}
+      onChange={() => onDirtyChange?.(true)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
       <div className={styles.profileFields} key={profile ? 'stored' : 'empty'}>
@@ -339,16 +393,7 @@ function BusinessForm({
           errors={write.fields}
         />
       </div>
-      <Feedback
-        error={write.error ?? remove.error}
-        success={
-          write.isSuccess
-            ? 'Đã lưu thông tin xuất hóa đơn.'
-            : remove.isSuccess
-              ? 'Đã xóa thông tin xuất hóa đơn.'
-              : undefined
-        }
-      />
+      <Feedback error={write.error ?? remove.error} />
       <div className={workspace.actions}>
         <Button busy={write.isPending} disabled={remove.isPending}>
           Lưu thông tin hóa đơn
@@ -356,7 +401,7 @@ function BusinessForm({
         {profile && (
           <Button
             type="button"
-            tone="quiet"
+            tone="dangerQuiet"
             busy={remove.isPending}
             disabled={write.isPending}
             onClick={() => remove.run(null, undefined)}
@@ -375,7 +420,10 @@ export function Devices({ user }: { user: User }) {
     queryKey: ['account-sessions', user.id],
     queryFn: getSessions,
   });
-  const write = useWrite(revokeOtherSessions, () => void query.refetch());
+  const write = useWrite(revokeOtherSessions, () => {
+    notify.success('Đã đăng xuất các thiết bị khác.');
+    void query.refetch();
+  });
   return (
     <section className={workspace.panel}>
       <h2 id="phien">Phiên đăng nhập</h2>
@@ -407,10 +455,7 @@ export function Devices({ user }: { user: User }) {
                 {showAll ? 'Thu gọn' : `Xem tất cả ${sessions.length} phiên`}
               </Button>
             )}
-            <Feedback
-              error={write.error}
-              success={write.isSuccess ? 'Đã đăng xuất các thiết bị khác.' : undefined}
-            />
+            <Feedback error={write.error} />
             <Button
               type="button"
               tone="secondary"
@@ -436,7 +481,13 @@ const PREF_LABELS: [keyof NotificationPreferences, string][] = [
   ['zaloUrgent', 'Zalo / SMS khẩn (lời mời báo giá, hạn giao, khiếu nại)'],
 ];
 
-export function NotificationPrefsPanel({ user }: { user: User }) {
+export function NotificationPrefsPanel({
+  user,
+  onDirtyChange,
+}: {
+  user: User;
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const client = useQueryClient();
   const query = useNotificationPreferences(user.id);
   const save = useWrite(
@@ -446,6 +497,8 @@ export function NotificationPrefsPanel({ user }: { user: User }) {
       ),
     (saved) => {
       client.setQueryData(['notifications', 'preferences', user.id], saved);
+      onDirtyChange?.(false);
+      notify.success('Đã lưu tùy chọn thông báo.');
     },
   );
 
@@ -461,6 +514,7 @@ export function NotificationPrefsPanel({ user }: { user: User }) {
           <form
             key={JSON.stringify(prefs)}
             className={styles.accountForm}
+            onChange={() => onDirtyChange?.(true)}
             onSubmit={(event) => save.submit(event, new FormData(event.currentTarget))}
           >
             {PREF_LABELS.map(([key, label]) => (
@@ -468,10 +522,7 @@ export function NotificationPrefsPanel({ user }: { user: User }) {
                 <input type="checkbox" name={key} defaultChecked={prefs[key]} /> {label}
               </label>
             ))}
-            <Feedback
-              error={save.error}
-              success={save.isSuccess ? 'Đã lưu tùy chọn thông báo.' : undefined}
-            />
+            <Feedback error={save.error} />
             <Button type="submit" busy={save.isPending}>
               Lưu tùy chọn thông báo
             </Button>
@@ -487,19 +538,25 @@ export function PrivacyPanel() {
   const navigate = useNavigate();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [password, setPassword] = useState('');
-  const [exportStatus, setExportStatus] = useState<string>();
+  const [exporting, setExporting] = useState(false);
 
   const downloadExport = async () => {
-    setExportStatus(undefined);
-    const data = await exportPrivacyData();
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'vbloom-du-lieu-ca-nhan.json';
-    link.click();
-    URL.revokeObjectURL(url);
-    setExportStatus('Đã tải xuống bản sao dữ liệu cá nhân của bạn.');
+    setExporting(true);
+    try {
+      const data = await exportPrivacyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'vbloom-du-lieu-ca-nhan.json';
+      link.click();
+      URL.revokeObjectURL(url);
+      notify.success('Đã tải xuống bản sao dữ liệu cá nhân.');
+    } catch (error) {
+      notify.failure(error);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const anonymize = useWrite(
@@ -518,15 +575,19 @@ export function PrivacyPanel() {
         Bạn có thể tải xuống toàn bộ dữ liệu cá nhân đang lưu trên vBloom hoặc yêu cầu ẩn danh tài
         khoản khi mọi đơn hàng, ví tiền và khiếu nại đã tất toán xong.
       </p>
-      <div className={styles.actions}>
-        <Button type="button" tone="secondary" onClick={() => void downloadExport()}>
+      <div className={styles.privacyActions}>
+        <Button
+          type="button"
+          tone="secondary"
+          busy={exporting}
+          onClick={() => void downloadExport()}
+        >
           Tải dữ liệu cá nhân (JSON)
         </Button>
         <Button type="button" tone="dangerQuiet" onClick={() => setConfirmOpen(true)}>
           Yêu cầu ẩn danh tài khoản
         </Button>
       </div>
-      {exportStatus && <Notice tone="success">{exportStatus}</Notice>}
       <ConfirmDialog
         open={confirmOpen}
         title="Xác nhận ẩn danh tài khoản?"

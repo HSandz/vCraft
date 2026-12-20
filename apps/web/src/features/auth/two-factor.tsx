@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Button, Notice } from '../../components/ui';
+import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
 import {
   sendTwoFactorEmail,
@@ -36,14 +37,20 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
   const [setup, setSetup] = useState<Setup>();
   const [method, setMethod] = useState<'totp' | 'email'>('totp');
   const configure = useWrite(setupTwoFactor, setSetup);
-  const email = useWrite(sendTwoFactorEmail, () => setMethod('email'));
+  const email = useWrite(sendTwoFactorEmail, () => {
+    setMethod('email');
+    notify.success('Đã gửi mã qua email, có hiệu lực 5 phút.');
+  });
   const action = useWrite(
     ({ code, disable }: { code: string; disable: boolean }) =>
       submitTwoFactorCode(disable ? 'disable' : status.enabled ? 'verify' : 'enable', code, method),
-    () => setSetup(undefined),
+    () => {
+      setSetup(undefined);
+      notify.success('Đã cập nhật xác thực hai bước.');
+    },
   );
   if (!status.enabled && !setup && inline)
-    return <Link to="/tai-khoan#xac-thuc-hai-buoc">Thiết lập xác thực hai bước</Link>;
+    return <Link to="/tai-khoan?muc=bao-mat#xac-thuc-hai-buoc">Thiết lập xác thực hai bước</Link>;
   if (inline && status.verified) return <Notice tone="success">Phiên này đã được xác thực.</Notice>;
   return (
     <div className={styles.stack}>
@@ -98,10 +105,7 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
             errors={action.fields}
             disabled={action.isPending}
           />
-          <Feedback
-            error={action.error}
-            success={action.isSuccess ? 'Đã cập nhật xác thực.' : undefined}
-          />
+          <Feedback error={action.error} />
           <div className={styles.row}>
             <Button disabled={action.isPending}>
               {status.enabled ? 'Xác thực phiên' : 'Bật xác thực hai bước'}
@@ -129,12 +133,7 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
               Dùng ứng dụng xác thực
             </Button>
           )}
-          <Feedback
-            error={email.error}
-            success={
-              email.isSuccess && method === 'email' ? 'Đã gửi mã, có hiệu lực 5 phút.' : undefined
-            }
-          />
+          <Feedback error={email.error} />
         </div>
       )}
     </div>

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  reviewGroups,
   formatNotificationDayLabel,
+  formatRelativeTime,
   groupNotificationsByDay,
+  notificationCategory,
+  reviewGroups,
   vnCalendarDay,
 } from './grouping';
 
@@ -37,6 +39,27 @@ describe('notifications day grouping', () => {
       ['Hôm qua', ['3']],
       ['12/11', ['4']],
     ]);
+  });
+
+  it('formatRelativeTime định dạng thời gian tương đối tiếng Việt', () => {
+    const now = new Date('2026-11-21T08:00:00Z'); // 15:00 VN
+    expect(formatRelativeTime('2026-11-21T07:59:30Z', now)).toBe('Vừa xong');
+    expect(formatRelativeTime('2026-11-21T07:55:00Z', now)).toBe('5 phút trước');
+    expect(formatRelativeTime('2026-11-21T05:00:00Z', now)).toBe('3 giờ trước');
+    expect(formatRelativeTime('2026-11-20T15:00:00Z', now)).toBe('Hôm qua');
+    expect(formatRelativeTime('2026-11-18T08:00:00Z', now)).toBe('3 ngày trước');
+    expect(formatRelativeTime('2026-11-05T08:00:00Z', now)).toBe('05/11');
+  });
+
+  it('notificationCategory phân loại đúng tiền tố loại thông báo', () => {
+    expect(notificationCategory('retail_order.delivered')).toBe('orders');
+    expect(notificationCategory('allocation.inspection')).toBe('orders');
+    expect(notificationCategory('bid.submitted')).toBe('quotes');
+    expect(notificationCategory('payment.settled')).toBe('payments');
+    expect(notificationCategory('message.received')).toBe('messages');
+    expect(notificationCategory('retail_dispute.opened')).toBe('disputes');
+    expect(notificationCategory('tour.booked')).toBe('other');
+    expect(notificationCategory(undefined)).toBe('other');
   });
 });
 

@@ -47,13 +47,13 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
       .getByLabel('Mô tả quy cách')
       .fill('Cúc vàng cắt cành, chọn hoa đều và chia từng bó tại vườn.');
     await buyer.getByLabel('Số lượng', { exact: true }).fill('5000');
+    await buyer.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
     await buyer.getByLabel('Ngày cần giao').fill(vnDay(10));
     await expect(buyer.getByRole('status').filter({ hasText: /nhà vườn phù hợp/ })).toBeVisible();
+    await buyer.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
     await buyer.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
     await confirmAction(buyer, 'Gửi yêu cầu');
-    await expect(
-      buyer.getByRole('status').filter({ hasText: 'Đã gửi yêu cầu báo giá' }),
-    ).toBeVisible();
+    await expect(buyer.getByText('Đã gửi yêu cầu báo giá.')).toBeVisible();
     const id = new URL(buyer.url()).pathname.split('/').at(-1);
     for (const [index, grower] of growers.entries()) {
       await login(grower, emails[index]!);
@@ -415,7 +415,7 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
       admin.getByText('Hãy xác thực hai bước trong mục Tài khoản để tiếp tục.'),
     ).toBeVisible();
     // Bật 2FA bằng mã TOTP tính từ khóa mà màn hình thiết lập hiển thị; phiên vừa bật đã được xác thực.
-    await admin.goto('/tai-khoan');
+    await admin.goto('/tai-khoan?muc=bao-mat');
     const mfa = admin.locator('#xac-thuc-hai-buoc');
     await mfa.getByLabel('Mật khẩu hiện tại').fill(demoPassword);
     await mfa.getByRole('button', { name: 'Thiết lập ứng dụng xác thực' }).click();

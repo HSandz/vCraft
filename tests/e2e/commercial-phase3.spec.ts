@@ -158,7 +158,6 @@ test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chi
       .fill('Chào giá thử theo dòng ' + randomUUID().slice(0, 6));
     await page.getByLabel('Mô tả quy cách').fill('Cành giữ ẩm, bầu gắn thẻ giống.');
     await page.getByLabel('Số lượng', { exact: true }).fill('20');
-    await page.getByLabel('Ngày cần giao').fill(day(12));
     await page.getByRole('button', { name: 'Thêm dòng hoa' }).click();
     const row = page.getByRole('group', { name: 'Dòng hoa 2' });
     const category = await sentValue(page, 'categoryId').inputValue();
@@ -167,9 +166,12 @@ test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chi
     await row.getByLabel('Số lượng').fill('5');
     await row.getByLabel('Đơn vị tính').selectOption('cay');
     await fits(page);
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+    await page.getByLabel('Ngày cần giao').fill(day(12));
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
     await page.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
     await confirmAction(page, 'Gửi yêu cầu');
-    await expect(page).toHaveURL(/yeu-cau-bao-gia\/[\w-]+\?da-gui/);
+    await expect(page).toHaveURL(/yeu-cau-bao-gia\/[\w-]+/);
     const id = new URL(page.url()).pathname.split('/').at(-1)!;
     await seller.goto('/quan-ly/yeu-cau-nhan-duoc/' + id);
     await seller.getByLabel('Đơn giá (đồng)', { exact: true }).nth(0).fill('4000');
@@ -197,7 +199,8 @@ test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chi
     await expect(matrix).not.toContainText('Còn thiếu');
     await matrix.getByRole('button', { name: 'Chấp nhận phân bổ và tạo đơn' }).click();
     await expect(page).toHaveURL(/don-hang\/[\w-]+/);
-    await expect(page.getByText(/Hồng giống có bầu · 5 cây/)).toBeVisible();
+    await expect(page.getByText('Hồng giống có bầu')).toBeVisible();
+    await expect(page.getByText(/5 cây/)).toBeVisible();
     await fits(page);
   } finally {
     await seller.close();

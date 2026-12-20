@@ -1,0 +1,91 @@
+.stepperWrap {
+  margin-bottom: 1.5rem;
+}
+
+.stepPane {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.stepPane[hidden] {
+  display: none;
+}
+
+.stepIntro {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.reviewGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 1rem;
+}
+
+.reviewCard {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+  padding: 1.1rem;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.reviewHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.reviewHead h3 {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--night);
+}
+
+.reviewList {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.reviewRow {
+  display: grid;
+  gap: 2px;
+}
+
+.reviewRow dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.reviewRow dd {
+  margin: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.navBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.navGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}

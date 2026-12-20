@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import controls from '../../components/ui.module.css';
-import { Empty, ListRow, StatusPill } from '../../components/ui';
+import { Empty, ListRow, StatusPill, ActionLink } from '../../components/ui';
 import { date, dateTime, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -23,6 +23,7 @@ import { Command } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
+import orderStyles from './orders.module.css';
 import { PartComplaints } from './complaints';
 import { ProposeReallocation, ReallocationHistory } from './reallocation';
 import {
@@ -408,7 +409,7 @@ function OrderBody({
       <OrderStatusHeader order={order} role={role} />
       <section className={styles.panel}>
         <h2>Thông tin đơn</h2>
-        <p>{order.specification}</p>
+        {order.specification && <p className={orderStyles.specText}>{order.specification}</p>}
         <dl className={styles.stats}>
           <dt>Nhận hoa</dt>
           <dd>{order.receiveMethod === 'pickup' ? 'Nhận tại vườn' : order.deliveryAddress}</dd>
@@ -431,44 +432,93 @@ function OrderBody({
             </>
           )}
         </dl>
-        {role === 'buyer' && (
-          <Link to={`/yeu-cau-bao-gia/${order.requestId}`}>Xem yêu cầu báo giá</Link>
-        )}
-        {role === 'artisan' &&
-          order.allocations
-            .filter((part) => part.artisan)
-            .slice(0, 1)
-            .map((part) => (
-              <p key={part.id}>
-                <ThreadAction
-                  label="Nhắn tin với khách mua"
-                  context={{
-                    contextType: 'order_thread',
-                    contextId: order.id,
-                    artisanId: part.artisanId,
-                  }}
-                />
-              </p>
-            ))}
-      </section>
-      {role !== 'artisan' && <ReallocationHistory order={order} role={role} />}
-      <section className={styles.panel} id="cac-phan">
-        <h2>{role === 'artisan' ? 'Phần việc được giao' : 'Các phần phân bổ'}</h2>
-        {order.allocations.length ? (
-          <ul className={styles.list}>
-            {order.allocations.map((part) => (
-              <li key={part.id}>
-                <AllocationView part={part} unit={unit} />
-                {role !== 'artisan' && part.artisan && (
+        {(role === 'buyer' ||
+          (role === 'artisan' && order.allocations.some((part) => part.artisan))) && (
+          <div className={orderStyles.infoFooter}>
+            {role === 'buyer' && (
+              <ActionLink tone="quiet" to={`/yeu-cau-bao-gia/${order.requestId}`}>
+                Xem yêu cầu báo giá
+              </ActionLink>
+            )}
+            {role === 'artisan' &&
+              order.allocations
+                .filter((part) => part.artisan)
+                .slice(0, 1)
+                .map((part) => (
                   <ThreadAction
-                    label={`Nhắn tin với ${part.artisan.name}`}
+                    key={part.id}
+                    label="Nhắn tin với khách mua"
                     context={{
                       contextType: 'order_thread',
                       contextId: order.id,
                       artisanId: part.artisanId,
                     }}
                   />
+                ))}
+          </div>
+        )}
+      </section>
+      {role !== 'artisan' && <ReallocationHistory order={order} role={role} />}
+      <section className={styles.panel} id="cac-phan">
+        <h2>{role === 'artisan' ? 'Phần việc được giao' : 'Các phần phân bổ'}</h2>
+        {order.allocations.length ? (
+          <ul className={orderStyles.allocationGrid}>
+            {order.allocations.map((part) => (
+              <li key={part.id} className={orderStyles.allocationCard}>
+                <AllocationView part={part} unit={unit} />
+                {order.commercial && role === 'buyer' && part.status === 'delivered' && (
+                  <p className={orderStyles.partMeta}>
+                    Kiểm nhận đến {dateTime(part.inspectionEndsAt)}.
+                  </p>
                 )}
+                {role === 'buyer' && part.review && (
+                  <p className={orderStyles.partMeta}>
+                    Đã đánh giá {part.review.overallRating}★ ngày {date(part.review.createdAt)}.
+                  </p>
+                )}
+                <div className={orderStyles.partActions}>
+                  {role !== 'artisan' && part.artisan && (
+                    <ThreadAction
+                      label={`Nhắn tin với ${part.artisan.name}`}
+                      context={{
+                        contextType: 'order_thread',
+                        contextId: order.id,
+                        artisanId: part.artisanId,
+                      }}
+                    />
+                  )}
+                  {order.commercial && role === 'buyer' && part.status === 'delivered' && (
+                    <>
+                      {confirmInList && <ConfirmPart order={order} part={part} />}
+                      <OpenDispute orderId={order.id} allocationId={part.id} />
+                    </>
+                  )}
+                  {order.commercial && role === 'buyer' && part.status === 'disputed' && (
+                    <ActionLink tone="quiet" to="/khieu-nai">
+                      Theo dõi khiếu nại
+                    </ActionLink>
+                  )}
+                  {!order.commercial &&
+                    confirmInList &&
+                    part.status === 'delivered' &&
+                    !part.receivedAt && <ConfirmPart order={order} part={part} />}
+                  {role === 'admin' &&
+                    superAdmin &&
+                    open &&
+                    part.status !== 'delivered' &&
+                    part.status !== 'cancelled' &&
+                    order.allocations.filter(({ status }) => status !== 'cancelled').length > 1 && (
+                      <ActionMenu>
+                        <Command
+                          danger
+                          reason="required"
+                          endpoint={`/api/admin/allocations/${part.id}/cancel`}
+                          label="Hủy phần phân bổ"
+                          confirm="Phần phân bổ này bị hủy theo lý do bạn nhập; khách mua và nhà vườn liên quan được báo. Không hoàn tác được."
+                        />
+                      </ActionMenu>
+                    )}
+                </div>
                 {actions?.(part, order)}
                 {!order.commercial && role !== 'artisan' && (
                   <PartComplaints
@@ -477,50 +527,15 @@ function OrderBody({
                     canSend={role === 'buyer' && order.status !== 'cancelled'}
                   />
                 )}
-                {order.commercial && role === 'buyer' && part.status === 'delivered' && (
-                  <>
-                    <p>Kiểm nhận đến {dateTime(part.inspectionEndsAt)}.</p>
-                    {confirmInList && <ConfirmPart order={order} part={part} />}
-                    <OpenDispute orderId={order.id} allocationId={part.id} />
-                  </>
-                )}
-                {order.commercial && role === 'buyer' && part.status === 'disputed' && (
-                  <Link to="/khieu-nai">Theo dõi khiếu nại</Link>
-                )}
-                {!order.commercial &&
-                  confirmInList &&
-                  part.status === 'delivered' &&
-                  !part.receivedAt && <ConfirmPart order={order} part={part} />}
                 {role === 'buyer' && part.canReview && (
                   <ReviewForm
                     allocationId={part.id}
                     artisanName={part.artisan?.name ?? 'Nhà vườn'}
                   />
                 )}
-                {role === 'buyer' && part.review && (
-                  <p>
-                    Đã đánh giá {part.review.overallRating}★ ngày {date(part.review.createdAt)}.
-                  </p>
-                )}
                 {role === 'admin' && coordinator && (
                   <ProposeReallocation part={part} order={order} />
                 )}
-                {role === 'admin' &&
-                  superAdmin &&
-                  open &&
-                  part.status !== 'delivered' &&
-                  part.status !== 'cancelled' &&
-                  order.allocations.filter(({ status }) => status !== 'cancelled').length > 1 && (
-                    <ActionMenu>
-                      <Command
-                        danger
-                        reason="required"
-                        endpoint={`/api/admin/allocations/${part.id}/cancel`}
-                        label="Hủy phần phân bổ"
-                        confirm="Phần phân bổ này bị hủy theo lý do bạn nhập; khách mua và nhà vườn liên quan được báo. Không hoàn tác được."
-                      />
-                    </ActionMenu>
-                  )}
               </li>
             ))}
           </ul>
@@ -540,60 +555,98 @@ function OrderBody({
 export function AllocationView({ part, unit }: { part: Allocation; unit: string }) {
   return (
     <>
-      <h3>{part.artisan?.name ?? 'Nhà vườn'}</h3>
+      <div className={orderStyles.partHead}>
+        <h3>{part.artisan?.name ?? 'Nhà vườn'}</h3>
+        <div className={orderStyles.partBadges}>
+          <StatusPill status={part.status} label={allocationStatuses[part.status] ?? part.status} />
+          {part.late && <StatusPill status="late" />}
+        </div>
+      </div>
+      <dl className={orderStyles.partFacts}>
+        <div className={orderStyles.partFact}>
+          <dt>Số lượng</dt>
+          <dd>
+            {part.quantity.toLocaleString('vi-VN')} {unit}
+          </dd>
+        </div>
+        <div className={orderStyles.partFact}>
+          <dt>Thành tiền</dt>
+          <dd>{money(part.total)}</dd>
+        </div>
+        <div className={orderStyles.partFact}>
+          <dt>Ngày cam kết</dt>
+          <dd>{date(part.committedOn)}</dd>
+        </div>
+        {part.deliveredOn && (
+          <div className={orderStyles.partFact}>
+            <dt>Đã giao</dt>
+            <dd>
+              {part.deliveredQty?.toLocaleString('vi-VN')} {unit} · {date(part.deliveredOn)}
+            </dd>
+          </div>
+        )}
+        {part.receivedAt && (
+          <div className={orderStyles.partFact}>
+            <dt>Khách đã nhận</dt>
+            <dd>{date(part.receivedAt)}</dd>
+          </div>
+        )}
+      </dl>
       {part.contractSnapshot?.lines?.length ? (
-        <ul>
-          {part.contractSnapshot.lines.map((line) => (
-            <li key={line.rfqLineItemId}>
-              {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ·{' '}
-              {money(Number(line.unitPriceVnd))}/{unitName[line.unit]}
-            </li>
-          ))}
-        </ul>
+        <div className={orderStyles.partSection}>
+          <p className={orderStyles.partSectionLabel}>Chi tiết dòng hoa</p>
+          <ul className={orderStyles.partLines}>
+            {part.contractSnapshot.lines.map((line) => (
+              <li key={line.rfqLineItemId}>
+                <strong>{line.title}</strong>
+                <span>
+                  {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]} ×{' '}
+                  {money(Number(line.unitPriceVnd))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
-      <p>
-        <strong>{allocationStatuses[part.status] ?? part.status}</strong> ·{' '}
-        {part.quantity.toLocaleString('vi-VN')} {unit} · {money(part.total)}
-      </p>
-      <p>
-        Ngày cam kết {date(part.committedOn)}{' '}
-        {part.late && <strong className={styles.danger}>· Trễ hạn</strong>}
-      </p>
-      {part.deliveredOn && (
-        <p>
-          Đã giao {part.deliveredQty?.toLocaleString('vi-VN')} {unit} ngày {date(part.deliveredOn)}
-        </p>
+      {part.shortfallReason && (
+        <p className={orderStyles.partReason}>Lý do giao thiếu: {part.shortfallReason}</p>
       )}
-      {part.receivedAt && <p>Khách đã nhận ngày {date(part.receivedAt)}</p>}
-      {part.shortfallReason && <p>Lý do giao thiếu: {part.shortfallReason}</p>}
-      {part.cancelReason && <p>Lý do hủy: {part.cancelReason}</p>}
+      {part.cancelReason && (
+        <p className={orderStyles.partReason}>Lý do hủy: {part.cancelReason}</p>
+      )}
       {part.contact && (
-        <p>
+        <p className={orderStyles.partMeta}>
           {part.contact.address} · <a href={`tel:${part.contact.phone}`}>{part.contact.phone}</a>
         </p>
       )}
-      {!!part.notes.length && (
-        <ul>
-          {part.notes.map((note) => (
-            <li key={note.id}>
-              {date(note.at)} · {note.note}
-            </li>
-          ))}
-        </ul>
-      )}
       {!!part.batches.length && (
-        <ul>
-          {part.batches.map((batch) => (
-            <li key={batch.id}>
-              <Link to={`/lo/${batch.code}`}>
-                {batch.name} · {batch.code}
-              </Link>
-              {batch.allocatedQty
-                ? ` · Giữ ${batch.allocatedQty.toLocaleString('vi-VN')} ${unit}`
-                : ''}
-            </li>
-          ))}
-        </ul>
+        <div className={orderStyles.partSection}>
+          <p className={orderStyles.partSectionLabel}>Lô hoa liên kết</p>
+          <ul className={orderStyles.batchList}>
+            {part.batches.map((batch) => (
+              <li key={batch.id}>
+                <Link className={orderStyles.batchChip} to={`/lo/${batch.code}`}>
+                  {batch.name} · {batch.code}
+                  {batch.allocatedQty
+                    ? ` (${batch.allocatedQty.toLocaleString('vi-VN')} ${unit})`
+                    : ''}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!!part.notes.length && (
+        <div className={orderStyles.partSection}>
+          <p className={orderStyles.partSectionLabel}>Ghi chú tiến độ</p>
+          <ul className={orderStyles.partNotes}>
+            {part.notes.map((note) => (
+              <li key={note.id}>
+                {date(note.at)} · {note.note}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </>
   );

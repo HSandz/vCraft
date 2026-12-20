@@ -6,9 +6,11 @@ Chuông trên header (cả máy tính và điện thoại) hiện số chưa đ�
 
 Màn hình dùng `QueryContent` chung: đang tải có nhãn, danh sách rỗng có giải thích, lỗi có nút thử lại, dữ liệu thành công hiển thị danh sách và số chưa đọc. Khi lệnh ghi đang gửi, các nút bị khóa; lỗi được báo tại màn hình. Gặp 409, truy vấn được làm mới.
 
-### Biểu tượng và thao tác đọc
+### Biểu tượng, bộ lọc và thao tác đọc
 
-[Trang thông báo](../../apps/web/src/features/notifications/page.tsx) chọn biểu tượng theo nhóm sự kiện của API, gồm báo giá, đơn, vé, tiền, khiếu nại và tin nhắn. Ngày và trạng thái chưa đọc được giữ trên từng nhóm. Mở thông báo có liên kết sẽ đánh dấu đã đọc. Nút đánh dấu riêng vẫn hiện trên màn hình cảm ứng và xuất hiện khi đưa chuột hoặc tiêu điểm vào dòng trên máy tính.
+[Trang thông báo](../../apps/web/src/features/notifications/page.tsx) và [page.module.css](../../apps/web/src/features/notifications/page.module.css) hiển thị danh sách gọn nhóm theo ngày Việt Nam (`Hôm nay`, `Hôm qua`, `dd/MM`) qua [grouping.ts](../../apps/web/src/features/notifications/grouping.ts). Mỗi dòng có biểu tượng phân loại theo màu (đơn hàng, báo giá, thanh toán, tin nhắn, khiếu nại, khác), tiêu đề tối đa hai dòng, nội dung tóm tắt một dòng, thời gian tương đối (`Vừa xong`, `5 phút trước`, `3 giờ trước`… kèm giờ đầy đủ trong `title`) và chấm chưa đọc tách riêng không đè lên biểu tượng. Cả dòng là một vùng bấm có hiệu ứng di chuột; mở thông báo chưa đọc sẽ tự đánh dấu đã đọc. Nút đánh dấu từng dòng đạt vùng chạm tối thiểu 44 × 44 px, giữ tiêu điểm và hiện trạng thái bận riêng từng dòng.
+
+Ngoài ba tab trạng thái (`Tất cả`, `Chưa đọc`, `Cần xem`), trang có thanh chip lọc theo loại thông báo (`Tất cả loại`, `Đơn hàng`, `Báo giá`, `Thanh toán`, `Tin nhắn`, `Khiếu nại`, `Khác`). Nút **Đánh dấu tất cả đã đọc** (`Button` kiểu `secondary`) nằm ở góc phải tiêu đề và hiển thị toast xác nhận sau khi hoàn tất. Kiểm thử đơn vị cho nhóm ngày, thời gian tương đối và phân loại nằm tại [grouping.test.ts](../../apps/web/src/features/notifications/grouping.test.ts).
 
 ## Luồng frontend và API
 
