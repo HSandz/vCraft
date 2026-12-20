@@ -28,10 +28,14 @@
   white-space: nowrap;
 }
 .triggerIconOnly {
+  flex: none;
   min-inline-size: 44px;
   min-block-size: 44px;
   padding: 6px;
   justify-content: center;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
   color: var(--night);
 }
 .kbd {

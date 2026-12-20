@@ -47,51 +47,6 @@
 .crumbSep {
   color: var(--muted);
 }
-.topbarActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.topbarIconLink {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--paper);
-  color: var(--night);
-  text-decoration: none;
-}
-.topbarIconLink:hover {
-  border-color: var(--night);
-  background: var(--mist);
-}
-.topbarIconLink:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-.topbarIconLink svg {
-  width: 18px;
-  height: 18px;
-}
-.topbarCount {
-  position: absolute;
-  inset: -4px -4px auto auto;
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--son);
-  color: var(--son-ink);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.45;
-  text-align: center;
-}
 .publicLink {
   display: inline-flex;
   align-items: center;
@@ -132,6 +87,7 @@
   gap: 8px 16px;
 }
 .heading > div {
+  flex: 1 1 auto;
   min-width: 0;
 }
 /* Đường quay lại duy nhất của trang: luôn nằm ngay trên tiêu đề. */
@@ -773,11 +729,6 @@
     padding: 0;
     border: 0;
     margin-bottom: 8px;
-  }
-  .topbarActions {
-    width: 100%;
-    justify-content: flex-end;
-    flex-wrap: wrap;
   }
   .publicLink {
     display: none;
@@ -1897,10 +1848,6 @@
   .workspace {
     padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
-  .topbarActions {
-    justify-content: flex-end;
-    gap: 8px;
-  }
   .heading {
     align-items: center;
   }
@@ -2080,4 +2027,15 @@
     align-items: center;
     min-height: 44px;
   }
+}
+
+/* Tiêu đề trang; trên điện thoại có nút tìm nhanh mục ở cuối hàng. */
+.pageTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pageTitle h1 {
+  min-width: 0;
 }

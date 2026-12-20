@@ -11,8 +11,7 @@ import { ErrorState, Loading } from '../../components/ui';
 import { useMinWidth } from '../../lib/media-query';
 import { notify } from '../../lib/notify';
 import { farmRoleLabel, roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
-import { useInbox } from '../messaging/api';
-import { WorkspaceTools } from './workspace-tools';
+import { CommandSearch } from './command-search';
 import {
   currentLink,
   isFarmPath,
@@ -107,6 +106,8 @@ export function Workspace({
             )}
             <div className={styles.pageTitle}>
               <h1>{cleanTitle}</h1>
+              {/* Điện thoại: hộp thư đã ở header, chỉ thêm nút tìm nhanh mục cạnh tiêu đề thay cho một hàng công cụ riêng. */}
+              {user && !wide && <CommandSearch user={user} iconOnly />}
             </div>
           </div>
           {actions}
@@ -139,10 +140,8 @@ function WorkspaceTopbar({
   const { pathname } = useLocation();
   const showBreadcrumb = isDetail || !isTopLevelWorkspaceRoute(user, pathname);
   const crumbs = showBreadcrumb ? workspaceBreadcrumbs(user, pathname, title) : [];
-  const inboxUnread = useInbox(user);
-  const wide = useMinWidth(1000);
 
-  if (wide && !showBreadcrumb) return null;
+  if (!showBreadcrumb || !crumbs.length) return null;
 
   return (
     <div className={styles.topbar}>
@@ -168,11 +167,6 @@ function WorkspaceTopbar({
             })}
           </ol>
         </nav>
-      )}
-      {!wide && (
-        <div className={styles.topbarActions}>
-          <WorkspaceTools user={user} inboxUnread={inboxUnread} compact />
-        </div>
       )}
     </div>
   );
