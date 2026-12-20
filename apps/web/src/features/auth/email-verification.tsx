@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'react-router';
 import { ActionLink, Button, Notice } from '../../components/ui';
+import { notify } from '../../lib/notify';
 import { confirmEmailVerification, resendEmailVerification, sessionKey, useSession } from './api';
 import { AuthCard } from './pages';
 
@@ -19,6 +20,7 @@ export function EmailVerificationPage() {
   });
   const resend = useMutation({
     mutationFn: resendEmailVerification,
+    onSuccess: () => notify.success('Đã yêu cầu gửi thư mới. Hãy kiểm tra hộp thư.'),
   });
   const verified =
     confirm.isSuccess || Boolean(user?.emailVerifiedAt && user.role === 'member' && !token);
@@ -45,9 +47,6 @@ export function EmailVerificationPage() {
           )}
           {confirm.isError && <Notice tone="error">{confirm.error.message}</Notice>}
           {resend.isError && <Notice tone="error">{resend.error.message}</Notice>}
-          {resend.isSuccess && (
-            <Notice tone="success">Đã yêu cầu gửi thư mới. Hãy kiểm tra hộp thư.</Notice>
-          )}
           {token && (
             <Button busy={confirm.isPending} onClick={() => confirm.mutate()}>
               Xác minh địa chỉ email

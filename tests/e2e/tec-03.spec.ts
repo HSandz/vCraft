@@ -136,15 +136,13 @@ test.describe('A1, A6: nút luôn bấm được và ô tiền không đổi s�
   }) => {
     await login(page, buyerEmail);
     await page.goto('/yeu-cau-bao-gia/tao');
-    const send = page.getByRole('button', { name: 'Gửi yêu cầu báo giá' });
+    const nextStep = page.getByRole('button', { name: 'Tiếp tục', exact: true });
     const category = page.getByRole('combobox', { name: 'Phân loại hoa' });
     await page.getByLabel('Tiêu đề', { exact: true }).fill('Kiểm tra nút gửi ' + unique());
     await page
       .getByLabel('Mô tả quy cách')
       .fill('Hoa chọn đều, bó gọn, giao đúng hẹn cho sự kiện.');
     await page.getByLabel('Số lượng', { exact: true }).fill('100');
-    await page.getByLabel('Ngày cần giao').fill(vnDay(10));
-    await expect(send).toBeEnabled();
 
     // 1) Số nhà vườn phù hợp còn đang tải: bấm vẫn được và lý do nói rõ là đang đếm (không phải "0 vườn").
     let release!: () => void;
@@ -155,9 +153,10 @@ test.describe('A1, A6: nút luôn bấm được và ô tiền không đổi s�
     });
     await category.fill('hong');
     await page.getByRole('option', { name: 'Hoa hồng' }).click();
+    await nextStep.click();
+    await page.getByLabel('Ngày cần giao').fill(vnDay(10));
     await expect(page.getByText('Đang đếm nhà vườn phù hợp…')).toBeVisible();
-    await expect(send).toBeEnabled();
-    await send.click();
+    await nextStep.click();
     await expect(category).toHaveAttribute('aria-invalid', 'true');
     await expect(category).toBeFocused();
     await expect(
@@ -166,17 +165,20 @@ test.describe('A1, A6: nút luôn bấm được và ô tiền không đổi s�
     await expect(page.getByRole('dialog')).toBeHidden();
     await shot(page, 'a1-counting');
     release();
+    await nextStep.click();
     await expect(page.getByRole('status').filter({ hasText: /nhà vườn phù hợp$/ })).toBeVisible();
     await page.unroute('**/api/quotation-requests/suitable-artisans*');
 
-    // 2) Đếm lỗi: thông báo riêng, có nút "Thử lại", và bấm gửi vẫn giải thích được.
+    // 2) Đếm lỗi: thông báo riêng, có nút "Thử lại", và bấm tiếp vẫn giải thích được.
+    await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
     await page.route('**/api/quotation-requests/suitable-artisans*', (route) =>
       route.fulfill({ status: 400, json: { code: 'TEST', message: 'Không đếm được lúc này.' } }),
     );
     await category.fill('cuc');
     await page.getByRole('option', { name: 'Hoa cúc' }).click();
+    await nextStep.click();
     await expect(page.getByText('Không đếm được lúc này.')).toBeVisible();
-    await send.click();
+    await nextStep.click();
     await expect(
       page.getByText('Chưa đếm được số nhà vườn phù hợp. Bấm “Thử lại” ở dưới rồi gửi lại.'),
     ).toBeVisible();
@@ -188,21 +190,24 @@ test.describe('A1, A6: nút luôn bấm được và ô tiền không đổi s�
     await page.route('**/api/quotation-requests/suitable-artisans*', (route) =>
       route.fulfill({ json: { count: 0 } }),
     );
+    await nextStep.click();
     await page.getByRole('button', { name: 'Thử lại' }).click();
     await expect(page.getByText('0 nhà vườn phù hợp')).toBeVisible();
-    await send.click();
+    await nextStep.click();
     await expect(
       page.getByText('Đổi phân loại hoa hoặc gửi chỉ định cho một nhà vườn.'),
     ).toBeVisible();
 
-    // 4) Số thật: hộp xác nhận mở; thoát ra không gửi gì.
+    // 4) Số thật: sang bước xem lại, hộp xác nhận mở; thoát ra không gửi gì.
     await page.unroute('**/api/quotation-requests/suitable-artisans*');
     await category.fill('hong');
     await page.getByRole('option', { name: 'Hoa hồng' }).click();
+    await nextStep.click();
     await expect(
       page.getByRole('status').filter({ hasText: /^\d+ nhà vườn phù hợp$/ }),
     ).toBeVisible();
-    await send.click();
+    await nextStep.click();
+    await page.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
     const dialog = page.getByRole('dialog', { name: 'Gửi yêu cầu báo giá?' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'Quay lại' }).click();
@@ -738,6 +743,9 @@ test.describe('B2: gợi ý khi gõ (NT-TEC-03-3)', () => {
     await expect(sentValue(page, 'categoryId')).toHaveValue('');
     await category.fill('hong');
     await page.getByRole('option', { name: 'Hoa hồng' }).click();
+    await page.getByLabel('Mô tả quy cách').fill('Hoa hồng cắt cành tươi, giao đúng hẹn.');
+    await page.getByLabel('Số lượng', { exact: true }).fill('100');
+    await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
 
     // Nhà vườn: hai ví dụ lấy tên thật từ API rồi gõ bỏ dấu.
     await page.getByLabel('Phạm vi gửi').selectOption('targeted');

@@ -577,3 +577,75 @@
     grid-template-columns: 238px minmax(0, 1fr);
   }
 }
+
+.accountTabsWrap {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.accountTablist {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  padding: 0 0.5rem;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+
+.accountTab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 48px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font:
+    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
+    sans-serif;
+  cursor: pointer;
+}
+
+.accountTab svg {
+  inline-size: 17px;
+  block-size: 17px;
+  flex: none;
+}
+
+.accountTab:hover,
+.accountTab[aria-selected='true'] {
+  color: var(--night);
+}
+
+.accountTab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--night);
+}
+
+.accountTab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.accountTabPanel {
+  min-inline-size: 0;
+}
+
+.securityStack {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.privacyActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1rem;
+  margin-top: 1.25rem;
+}

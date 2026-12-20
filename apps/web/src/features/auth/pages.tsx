@@ -9,13 +9,22 @@ import {
   ProfileForm,
 } from './account-profile';
 import { PasswordField, TextField } from '../../components/controls';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
+import {
+  Link,
+  Navigate,
+  useBlocker,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router';
 import { ApiError } from '../../lib/api';
 import { fieldErrorsFrom, type FieldErrors } from '../../lib/field-errors';
+import { notify } from '../../lib/notify';
 import {
   Button,
+  ConfirmDialog,
   Field,
   ErrorState,
   Loading,
@@ -380,13 +389,123 @@ export function AccountPage() {
   );
 }
 
+type AccountTabKey = 'ho-so' | 'dia-chi' | 'hoa-don' | 'bao-mat' | 'thong-bao' | 'rieng-tu';
+
+const HASH_TO_TAB: Record<string, AccountTabKey> = {
+  '#ho-so': 'ho-so',
+  '#dia-chi': 'dia-chi',
+  '#hoa-don': 'hoa-don',
+  '#bao-mat': 'bao-mat',
+  '#phien': 'bao-mat',
+  '#xac-thuc-hai-buoc': 'bao-mat',
+  '#mat-khau': 'bao-mat',
+  '#tuy-chon': 'thong-bao',
+  '#thong-bao': 'thong-bao',
+  '#rieng-tu': 'rieng-tu',
+};
+
 function AccountContent() {
   const { data } = useSession();
   const client = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const tabBaseId = useId();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<AccountTabKey | null>(null);
   const [error, setError] = useState<FieldErrors>({});
+
+  const user = data?.user;
+  const isMember = user?.role === 'member';
+  const hasFactor =
+    user?.status === 'active' &&
+    (Boolean(user.farm?.isOwner) || FINANCE_ROLES.some((role) => role === user.role));
+
+  const tabs: { key: AccountTabKey; label: string; icon: IconName }[] = [
+    { key: 'ho-so', label: 'Hồ sơ', icon: 'user' },
+    { key: 'dia-chi', label: 'Địa chỉ', icon: 'mapPin' },
+    ...(isMember ? [{ key: 'hoa-don' as const, label: 'Hóa đơn', icon: 'receipt' as const }] : []),
+    { key: 'bao-mat', label: 'Bảo mật', icon: 'key' },
+    { key: 'thong-bao', label: 'Thông báo', icon: 'bell' },
+    { key: 'rieng-tu', label: 'Quyền riêng tư', icon: 'shieldCheck' },
+  ];
+
+  const validKeys = new Set<AccountTabKey>(tabs.map((item) => item.key));
+  const paramTab = params.get('muc') as AccountTabKey | null;
+  const hashTab = HASH_TO_TAB[location.hash];
+  const activeTab: AccountTabKey =
+    paramTab && validKeys.has(paramTab)
+      ? paramTab
+      : hashTab && validKeys.has(hashTab)
+        ? hashTab
+        : 'ho-so';
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && currentLocation.pathname !== nextLocation.pathname,
+  );
+
+  useEffect(() => {
+    if (!dirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [dirty]);
+
+  const switchTab = (nextKey: AccountTabKey) => {
+    if (nextKey === activeTab) return;
+    if (dirty) {
+      setPendingTab(nextKey);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    if (nextKey === 'ho-so') next.delete('muc');
+    else next.set('muc', nextKey);
+    setParams(next, { replace: true });
+  };
+
+  const confirmLeave = () => {
+    setDirty(false);
+    if (pendingTab) {
+      const target = pendingTab;
+      setPendingTab(null);
+      const next = new URLSearchParams(params);
+      if (target === 'ho-so') next.delete('muc');
+      else next.set('muc', target);
+      setParams(next, { replace: true });
+    } else if (blocker.state === 'blocked') {
+      blocker.proceed();
+    }
+  };
+
+  const cancelLeave = () => {
+    setPendingTab(null);
+    if (blocker.state === 'blocked') blocker.reset();
+  };
+
+  const handleTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
+    const total = tabs.length;
+    const targets: Record<string, number> = {
+      ArrowLeft: (index + total - 1) % total,
+      ArrowRight: (index + 1) % total,
+      Home: 0,
+      End: total - 1,
+    };
+    const nextIndex = targets[event.key];
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    tabRefs.current[nextIndex]?.focus();
+  };
+
   const mutation = useMutation({
     mutationFn: changePassword,
-    onSuccess: () => void client.invalidateQueries({ queryKey: sessionKey }),
+    onSuccess: () => {
+      setDirty(false);
+      notify.success('Đã đổi mật khẩu.');
+      void client.invalidateQueries({ queryKey: sessionKey });
+    },
     onError: (e) => {
       setError(fieldErrorsFrom(e));
       if (e instanceof ApiError && e.status === 409)
@@ -400,159 +519,180 @@ function AccountContent() {
       delete next[key];
       return next;
     });
-  const hasFactor =
-    data?.user?.status === 'active' &&
-    (Boolean(data.user.farm?.isOwner) || FINANCE_ROLES.some((role) => role === data.user?.role));
+
   return (
     <Workspace title="Tài khoản của bạn">
-      <div className={styles.preferences}>
-        <div className={styles.settingsLayout}>
-          <nav className={styles.settingsIndex} aria-label="Cài đặt tài khoản">
-            <a href="#ho-so">
-              <Icon name="user" />
-              Hồ sơ
-            </a>
-            <a href="#dia-chi">
-              <Icon name="mapPin" />
-              Địa chỉ
-            </a>
-            {data?.user?.role === 'member' && (
-              <a href="#hoa-don">
-                <Icon name="receipt" />
-                Hóa đơn
-              </a>
-            )}
-            <a href="#phien">
-              <Icon name="clock" />
-              Phiên đăng nhập
-            </a>
-            {hasFactor && (
-              <a href="#xac-thuc-hai-buoc">
-                <Icon name="shieldCheck" />
-                Xác thực hai bước
-              </a>
-            )}
-            <a href="#tuy-chon">
-              <Icon name="bell" />
-              Thông báo
-            </a>
-            <a href="#rieng-tu">
-              <Icon name="shieldCheck" />
-              Quyền riêng tư
-            </a>
-            <a href="#mat-khau">
-              <Icon name="key" />
-              Mật khẩu
-            </a>
-          </nav>
-          <div>
+      <div className={styles.accountTabsWrap}>
+        <div className={styles.accountTablist} role="tablist" aria-label="Cài đặt tài khoản">
+          {tabs.map((item, index) => {
+            const selected = item.key === activeTab;
+            return (
+              <button
+                key={item.key}
+                ref={(el) => {
+                  tabRefs.current[index] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`${tabBaseId}-${item.key}`}
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                className={styles.accountTab}
+                onClick={() => switchTab(item.key)}
+                onKeyDown={(event) => handleTabKeyDown(index, event)}
+              >
+                <Icon name={item.icon} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          role="tabpanel"
+          aria-labelledby={`${tabBaseId}-${activeTab}`}
+          className={styles.accountTabPanel}
+        >
+          {activeTab === 'ho-so' && (
             <section className={workspace.panel}>
               <h2 id="ho-so">Thông tin tài khoản</h2>
               <dl className={styles.detailGrid}>
                 <div className={styles.detailItem}>
                   <dt>Email</dt>
-                  <dd>{data?.user?.email}</dd>
+                  <dd>{user?.email}</dd>
                 </div>
                 <div className={styles.detailItem}>
                   <dt>Vai trò</dt>
-                  <dd>{data?.user && roleLabel[data.user.role]}</dd>
+                  <dd>{user && roleLabel[user.role]}</dd>
                 </div>
-                {data?.user?.farm && (
+                {user?.farm && (
                   <div className={styles.detailItem}>
                     <dt>Nhà vườn</dt>
                     <dd>
-                      {data.user.farm.name} ·{' '}
-                      {data.user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
-                      {farmStatusLabel[data.user.farm.status]}
+                      {user.farm.name} ·{' '}
+                      {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
+                      {farmStatusLabel[user.farm.status]}
                     </dd>
                   </div>
                 )}
-                {data?.user?.status && (
+                {user?.status && (
                   <div className={styles.detailItem}>
                     <dt>Trạng thái</dt>
                     <dd>
                       <StatusPill
-                        status={data.user.status}
-                        label={ACCOUNT_STATUS_LABEL[data.user.status] ?? data.user.status}
+                        status={user.status}
+                        label={ACCOUNT_STATUS_LABEL[user.status] ?? user.status}
                       />
                     </dd>
                   </div>
                 )}
               </dl>
-              {data?.user && <ProfileForm user={data.user} />}
+              {user && <ProfileForm user={user} onDirtyChange={setDirty} />}
             </section>
-            {data?.user && <AddressBook user={data.user} />}
-            {data?.user?.role === 'member' && <BusinessDetails user={data.user} />}
-            {data?.user && <Devices user={data.user} />}
-            {hasFactor && <TwoFactor />}
-            {data?.user && <NotificationPrefsPanel user={data.user} />}
-            {data?.user && <PrivacyPanel />}
-            <section className={workspace.panel}>
-              <h2 id="mat-khau">Đổi mật khẩu</h2>
-              <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (mutation.isPending) return;
-                  const form = new FormData(e.currentTarget);
-                  const body = Object.fromEntries(form) as Record<string, string>;
-                  if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
-                    setError({ newPassword: ['Từ 8–128 ký tự, có chữ và số.'] });
-                    return;
-                  }
-                  setError({});
-                  mutation.mutate(body, { onSuccess: () => (e.target as HTMLFormElement).reset() });
-                }}
-              >
-                <Field
-                  name="currentPassword"
-                  label="Mật khẩu hiện tại"
-                  error={error.currentPassword}
-                >
-                  <PasswordField
-                    aria-invalid={Boolean(error.currentPassword?.length)}
-                    aria-describedby={
-                      error.currentPassword?.length ? 'currentPassword-error' : undefined
+          )}
+
+          {activeTab === 'dia-chi' && user && <AddressBook user={user} onDirtyChange={setDirty} />}
+
+          {activeTab === 'hoa-don' && user && isMember && (
+            <BusinessDetails user={user} onDirtyChange={setDirty} />
+          )}
+
+          {activeTab === 'bao-mat' && (
+            <div className={styles.securityStack}>
+              <section className={workspace.panel}>
+                <h2 id="mat-khau">Đổi mật khẩu</h2>
+                <p>Sau khi đổi, các phiên đăng nhập khác sẽ được đóng.</p>
+                <form
+                  className={styles.accountForm}
+                  onChange={() => setDirty(true)}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (mutation.isPending) return;
+                    const form = new FormData(e.currentTarget);
+                    const body = Object.fromEntries(form) as Record<string, string>;
+                    if (!/^(?=.*[A-Za-zÀ-ỹ])(?=.*\d).{8,128}$/.test(body.newPassword ?? '')) {
+                      setError({ newPassword: ['Từ 8–128 ký tự, có chữ và số.'] });
+                      return;
                     }
-                    id="currentPassword"
-                    name="currentPassword"
-                    autoComplete="current-password"
-                    required
-                    maxLength={128}
-                    onChange={() => clearPasswordError('currentPassword')}
-                  />
-                </Field>
-                <Field
-                  name="newPassword"
-                  label="Mật khẩu mới"
-                  hint="Từ 8–128 ký tự, có chữ và số."
-                  error={error.newPassword}
+                    setError({});
+                    mutation.mutate(body, {
+                      onSuccess: () => (e.target as HTMLFormElement).reset(),
+                    });
+                  }}
                 >
-                  <PasswordField
-                    aria-invalid={Boolean(error.newPassword?.length)}
-                    aria-describedby={
-                      error.newPassword?.length
-                        ? 'newPassword-error newPassword-hint'
-                        : 'newPassword-hint'
-                    }
-                    id="newPassword"
-                    name="newPassword"
-                    autoComplete="new-password"
-                    required
-                    maxLength={128}
-                    onChange={() => clearPasswordError('newPassword')}
-                  />
-                </Field>
-                {mutation.isError && <Notice tone="error">{mutation.error.message}</Notice>}
-                {mutation.isSuccess && <Notice tone="success">Đã đổi mật khẩu.</Notice>}
-                <Button type="submit" busy={mutation.isPending}>
-                  {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
-                </Button>
-              </form>
-            </section>
-          </div>
+                  <div className={styles.profileFields}>
+                    <Field
+                      name="currentPassword"
+                      label="Mật khẩu hiện tại"
+                      error={error.currentPassword}
+                    >
+                      <PasswordField
+                        aria-invalid={Boolean(error.currentPassword?.length)}
+                        aria-describedby={
+                          error.currentPassword?.length ? 'currentPassword-error' : undefined
+                        }
+                        id="currentPassword"
+                        name="currentPassword"
+                        autoComplete="current-password"
+                        required
+                        maxLength={128}
+                        onChange={() => clearPasswordError('currentPassword')}
+                      />
+                    </Field>
+                    <Field
+                      name="newPassword"
+                      label="Mật khẩu mới"
+                      hint="Từ 8–128 ký tự, có chữ và số."
+                      error={error.newPassword}
+                    >
+                      <PasswordField
+                        aria-invalid={Boolean(error.newPassword?.length)}
+                        aria-describedby={
+                          error.newPassword?.length
+                            ? 'newPassword-error newPassword-hint'
+                            : 'newPassword-hint'
+                        }
+                        id="newPassword"
+                        name="newPassword"
+                        autoComplete="new-password"
+                        required
+                        maxLength={128}
+                        onChange={() => clearPasswordError('newPassword')}
+                      />
+                    </Field>
+                  </div>
+                  {mutation.isError && <Notice tone="error">{mutation.error.message}</Notice>}
+                  <Button type="submit" busy={mutation.isPending}>
+                    {mutation.isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
+                  </Button>
+                </form>
+              </section>
+              {hasFactor && <TwoFactor />}
+              {user && <Devices user={user} />}
+            </div>
+          )}
+
+          {activeTab === 'thong-bao' && user && (
+            <NotificationPrefsPanel user={user} onDirtyChange={setDirty} />
+          )}
+
+          {activeTab === 'rieng-tu' && user && <PrivacyPanel />}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingTab !== null || blocker.state === 'blocked'}
+        title="Thay đổi chưa được lưu"
+        confirmLabel="Bỏ thay đổi"
+        danger
+        onClose={cancelLeave}
+        onConfirm={confirmLeave}
+      >
+        <p>
+          Bạn có thay đổi chưa lưu trong mục hiện tại. Nếu rời đi ngay bây giờ, các thay đổi này sẽ
+          bị mất.
+        </p>
+      </ConfirmDialog>
     </Workspace>
   );
 }

@@ -185,6 +185,7 @@ test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
     await expect(page.locator('main dl')).toBeVisible();
     await expect(page.locator('main dl')).toContainText('Trạng thái');
     await expect(page.locator('main dl')).toContainText('Đang hoạt động');
+    await page.getByRole('tab', { name: 'Bảo mật' }).click();
     await page.getByLabel('Mật khẩu hiện tại', { exact: true }).fill('SaiMatKhau1');
     await page.getByLabel('Mật khẩu mới', { exact: true }).fill('MatkhauMoi9');
     await page.getByRole('button', { name: 'Đổi mật khẩu', exact: true }).click();
@@ -514,7 +515,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       // Đánh dấu 1 mục bằng nút icon kiểm (còn 2 chưa đọc): giữ trạng thái bận rõ ràng chỉ trên dòng đang gửi,
       // giữ focus và chặn gửi lặp khi bấm thêm lần nữa trong lúc request đang chờ.
       const secondMarkBtn = buyer.getByRole('button', { name: /^Đánh dấu đã đọc: / }).nth(1);
-      const markAllBtn = buyer.getByRole('button', { name: 'Đánh dấu tất cả' });
+      const markAllBtn = buyer.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' });
       const idleBg = await firstMarkBtn.evaluate((el) => getComputedStyle(el).backgroundColor);
       let markRequests = 0;
       let releaseMark!: () => void;
@@ -560,7 +561,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
 
       await buyer.goto('/thong-bao');
       await expect(buyer.locator('main').getByText('1 chưa đọc', { exact: true })).toBeVisible();
-      await buyer.getByRole('button', { name: 'Đánh dấu tất cả' }).click();
+      await buyer.getByRole('button', { name: 'Đánh dấu tất cả đã đọc' }).click();
       await expect(buyer.locator('main').getByText('0 chưa đọc', { exact: true })).toBeVisible();
 
       await noHorizontalOverflow(buyer);

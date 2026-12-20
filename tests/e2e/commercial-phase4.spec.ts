@@ -113,10 +113,12 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
 }) => {
   await login(page, 'khachmua1@demo.vbloom.example');
   await page.goto('/tai-khoan');
+  await page.getByRole('tab', { name: 'Thông báo' }).click();
   await expect(page.getByRole('heading', { name: 'Tùy chọn nhận thông báo' })).toBeVisible();
   await page.getByRole('button', { name: 'Lưu tùy chọn thông báo' }).click();
   await expect(page.getByText('Đã lưu tùy chọn thông báo.')).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Quyền riêng tư' }).click();
   await expect(
     page.getByRole('heading', { name: 'Quyền riêng tư & Dữ liệu cá nhân (NĐ 13/2023)' }),
   ).toBeVisible();

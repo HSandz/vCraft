@@ -30,6 +30,7 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   await page.getByRole('button', { name: 'Lưu thông tin', exact: true }).click();
   await expect(page.getByText('Đã lưu thông tin tài khoản.')).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Địa chỉ' }).click();
   await page.getByRole('button', { name: 'Thêm địa chỉ' }).click();
   for (const [label, value] of [
     ['Tên gợi nhớ', 'Văn phòng'],
@@ -45,6 +46,7 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   await page.getByRole('button', { name: 'Lưu địa chỉ' }).click();
   await expect(page.getByText('Văn phòng · Mặc định')).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Hóa đơn' }).click();
   await page.getByLabel('Tên công ty').fill('Hoa Ánh Mai');
   await page.getByLabel('Mã số thuế').fill('0123456789');
   await page.getByLabel('Địa chỉ xuất hóa đơn').fill('12 đường Tây Tựu');
@@ -52,9 +54,11 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   await page.getByRole('button', { name: 'Lưu thông tin hóa đơn' }).click();
   await expect(page.getByText('Đã lưu thông tin xuất hóa đơn.')).toBeVisible();
   await page.reload();
+  await expect(page.getByLabel('Mã số thuế')).toHaveValue('0123456789');
+  await page.getByRole('tab', { name: 'Hồ sơ' }).click();
   await expect(page.getByLabel('Họ và tên')).toHaveValue('Nguyễn Ánh Mai');
   await expect(page.getByLabel('Số điện thoại', { exact: true })).toHaveValue('0982345678');
-  await expect(page.getByLabel('Mã số thuế')).toHaveValue('0123456789');
+  await page.getByRole('tab', { name: 'Địa chỉ' }).click();
   await expect(page.getByText('Văn phòng · Mặc định')).toBeVisible();
 
   const products = (await (await request.get('/api/products?form=seedling')).json()) as {
@@ -65,20 +69,21 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   await page.goto(`/hoa/${seedling.slug}`);
   await page.getByRole('link', { name: 'Yêu cầu báo giá', exact: true }).click();
   await expect(page.getByLabel('Đơn vị tính', { exact: true })).toHaveValue('cay');
+  await page.getByLabel('Mô tả quy cách').fill('Cây giống khỏe và sạch sâu bệnh, đóng theo khay.');
+  await page.getByLabel('Số lượng', { exact: true }).fill('120');
+  await page
+    .locator('input[type=file]')
+    .setInputFiles('apps/web/src/assets/brand/hoa-cuc-still-768.webp');
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
   await expect(page.getByLabel('Tên liên hệ', { exact: true })).toHaveValue('Nguyễn Ánh Mai');
   await page.getByLabel('Hình thức nhận hàng', { exact: true }).selectOption('delivery');
   await expect(page.getByLabel('Địa chỉ nhận hàng', { exact: true })).toHaveValue(
     /12 đường Tây Tựu/,
   );
-
-  await page.getByLabel('Mô tả quy cách').fill('Cây giống khỏe và sạch sâu bệnh, đóng theo khay.');
-  await page.getByLabel('Số lượng', { exact: true }).fill('120');
   await page
     .getByLabel('Ngày cần giao')
     .fill(new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
-  await page
-    .locator('input[type=file]')
-    .setInputFiles('apps/web/src/assets/brand/hoa-cuc-still-768.webp');
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
   await page.getByRole('button', { name: 'Gửi yêu cầu báo giá', exact: true }).click();
   await confirmAction(page, 'Gửi yêu cầu');
   await expect(
