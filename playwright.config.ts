@@ -1,14 +1,18 @@
 import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
-import { e2eDatabaseUrl, e2eUploadsDir } from './scripts/e2e-database.mjs';
+import {
+  e2eDatabaseUrl,
+  e2ePort as resolveE2ePort,
+  e2eUploadsDir,
+} from './scripts/e2e-database.mjs';
 
 // E2E tạo yêu cầu, đơn, tin, lô... thật qua API, nên chạy trên CSDL và thư mục ảnh riêng (khác CSDL phát triển
 // và CSDL tích hợp). Hàm này ném lỗi, tức từ chối chạy, nếu đích không phải CSDL cục bộ `_e2e`.
 const databaseUrl = e2eDatabaseUrl();
 // Thư đặt lại mật khẩu (QT-TK-08) đi qua Mailpit cục bộ của compose.yaml; E2E đọc liên kết từ API của Mailpit.
 const mailpitSmtpPort = process.env.MAILPIT_SMTP_PORT || '1025';
-// Cổng máy chủ E2E; đặt E2E_PORT khác nhau để chạy song song nhiều worktree (mỗi worktree một CSDL `_e2e`).
-const e2ePort = process.env.E2E_PORT || '3100';
+// Cổng máy chủ E2E (E2E_PORT trong môi trường hoặc .env); đặt khác nhau để chạy song song nhiều worktree (mỗi worktree một CSDL `_e2e`).
+const e2ePort = resolveE2ePort();
 const e2eOrigin = `http://127.0.0.1:${e2ePort}`;
 const tec03 = /tec-03\.spec\.ts/;
 const round9 = /round9\.spec\.ts/;

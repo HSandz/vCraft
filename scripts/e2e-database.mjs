@@ -23,6 +23,11 @@ const identity = (value) => {
  * Địa chỉ CSDL dành riêng cho E2E. Từ chối khởi động nếu không phải CSDL cục bộ, nếu tên không kết thúc
  * `_e2e`, hoặc nếu trùng CSDL phát triển / CSDL tích hợp (nơi bộ integration đảo migration).
  */
+/** Cổng máy chủ E2E: biến môi trường `E2E_PORT`, rồi `.env`, mặc định 3100. */
+export function e2ePort(env = process.env) {
+  return env.E2E_PORT || dotEnv().E2E_PORT || '3100';
+}
+
 export function e2eDatabaseUrl(env = process.env, { compareEnv = true } = {}) {
   const file = dotEnv();
   const pick = (key) => env[key] ?? file[key];

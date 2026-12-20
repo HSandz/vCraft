@@ -2,6 +2,7 @@ import { test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { e2ePort } from '../../scripts/e2e-database.mjs';
 import { expect, type Page } from '@playwright/test';
 
 /**
@@ -123,9 +124,7 @@ test('quên mật khẩu qua Mailpit: gửi liên kết, đặt mật khẩu m�
   expect(message.Subject).toMatch(/Đặt lại mật khẩu/);
   expect(message.To[0]!.Address).toBe(email);
   const link = message.Text.match(/http\S+/)![0];
-  expect(
-    link.startsWith(`http://127.0.0.1:${process.env.E2E_PORT || '3100'}/dat-lai-mat-khau?token=`),
-  ).toBe(true);
+  expect(link.startsWith(`http://127.0.0.1:${e2ePort()}/dat-lai-mat-khau?token=`)).toBe(true);
 
   // Mở liên kết: mã bị gỡ khỏi thanh địa chỉ; danh sách quy tắc cập nhật sống; đặt đúng thì thành công.
   await page.goto(link);
