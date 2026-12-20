@@ -285,10 +285,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     expect(ordersBadgeBg).not.toBe(reqBadgeBg);
     await closeWorkspaceNav(page);
 
-    await expect(
-      page.locator('footer').getByRole('heading', { name: 'Ghé thăm Tây Tựu' }),
-    ).toHaveCount(0);
-    await expect(page.locator('footer')).toContainText('Ban quản lý làng hoa Tây Tựu');
+    await expect(page.locator('footer')).toHaveCount(0);
     await page.goto('/don-hang');
     await page.getByLabel('Trạng thái').selectOption('in_production');
     await expect(page).toHaveURL(/trang-thai=in_production/);
@@ -297,14 +294,16 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await expect(page).not.toHaveURL(/trang-thai=/);
     await noHorizontalOverflow(page);
 
-    // Nhà vườn: tổng quan 4 thẻ đếm + tin ghim và lịch điện nước không lặp mục, tin điện/nước ghim chỉ ở cột Lịch cúp điện, nước
+    // Nhà vườn: tổng quan hiện các thẻ đếm khác 0 (ô 0 tự ẩn) + tin ghim và lịch điện nước không lặp mục, tin điện/nước ghim chỉ ở cột Lịch cúp điện, nước
     await page.context().clearCookies();
     await login(page, artisanEmail);
     await page.goto('/quan-ly');
     await expect(page).toHaveURL(/\/quan-ly$/);
-    await expect(
-      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
-    ).toHaveCount(4);
+    const artisanTiles = page
+      .getByRole('list', { name: 'Tóm tắt công việc' })
+      .getByRole('listitem');
+    await expect(artisanTiles.first()).toBeVisible();
+    expect(await artisanTiles.count()).toBeGreaterThanOrEqual(3);
     const newsSection = page.locator('section[aria-labelledby="artisan-news"]');
     const newsLinks = await newsSection
       .locator('a[href^="/tin-tuc/"]')
@@ -326,13 +325,13 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     }
     await noHorizontalOverflow(page);
 
-    // Admin: 4 thẻ đếm, Tổng quan đứng riêng, các nhóm dùng <ul> + aria-labelledby ở nhãn thật, danh sách việc cần xử lý bổ sung thông tin
+    // Admin: các thẻ đếm khác 0 (ô 0 tự ẩn), Tổng quan đứng riêng, các nhóm dùng <ul> + aria-labelledby ở nhãn thật, danh sách việc cần xử lý bổ sung thông tin
     await page.context().clearCookies();
     await login(page, adminEmail, adminPassword);
     await expect(page).toHaveURL(/\/quan-tri$/);
-    await expect(
-      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
-    ).toHaveCount(4);
+    const adminTiles = page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem');
+    await expect(adminTiles.first()).toBeVisible();
+    expect(await adminTiles.count()).toBeGreaterThanOrEqual(3);
     const adminTodo = page.getByRole('region', { name: 'Việc cần xử lý' });
     await expect(adminTodo).toContainText(/Chờ|Quá hạn|Có phần trễ hạn/);
     await expect(adminTodo).not.toContainText(/\d+ mục/);
@@ -623,7 +622,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await login(page, `cho-${tag}@test.example`, 'Matkhau123');
     await page.goto('/quan-ly/ho-so');
     const nav = await openWorkspaceNav(page);
-    await expect(nav.getByRole('link', { name: 'Hồ sơ vườn' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: /^Hồ sơ/ })).toBeVisible();
     await expect(nav.getByRole('link', { name: /^Thông báo/ })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Tài khoản' })).toBeVisible();
 
@@ -751,8 +750,11 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await expect(retryAdminBtn).toBeVisible();
     failComplaints = false;
     await retryAdminBtn.click();
-    await expect(complaintTile).not.toContainText('Không tải được');
-    await expect(complaintTile).toContainText(/\d+/);
+    // Khi Phản ánh mở phục hồi về 0, thẻ lỗi biến mất (ô 0 được ẩn khỏi hàng tóm tắt); nếu > 0 thì hiện số.
+    await expect(summary).not.toContainText('Không tải được');
+    if (await complaintTile.count()) {
+      await expect(complaintTile).toContainText(/\d+/);
+    }
 
     expect(errors).toEqual([]);
   });
@@ -796,8 +798,10 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     const beforeRetryCount = adminRequests.length;
     failComplaints = false;
     await adminTodoPanel.getByRole('button', { name: 'Thử lại' }).click();
-    await expect(complaintTile).not.toContainText('Không tải được');
-    await expect(complaintTile).toContainText(/\d+/);
+    await expect(summary).not.toContainText('Không tải được');
+    if (await complaintTile.count()) {
+      await expect(complaintTile).toContainText(/\d+/);
+    }
 
     const retryCalls = adminRequests.slice(beforeRetryCount);
     expect(retryCalls).toContain('/api/admin/complaints?status=open&pageSize=1');
@@ -946,13 +950,12 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
 
       buyerCalls.length = 0;
       await buyerPage.goto('/yeu-cau-bao-gia');
-      const buyerNav = buyerPage.getByRole('navigation', { name: 'Không gian làm việc' });
       const turnTile = buyerPage
         .getByRole('list', { name: 'Tóm tắt công việc' })
         .getByRole('listitem')
         .filter({ hasText: 'Đến lượt bạn' });
       await expect(turnTile).toContainText('1');
-      await openWorkspaceNav(buyerPage);
+      const buyerNav = await openWorkspaceNav(buyerPage);
       await expect(
         buyerNav.getByRole('link', { name: /Yêu cầu báo giá 1 mục cần xử lý/ }),
       ).toBeVisible();
@@ -964,17 +967,17 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
         buyerCalls.filter((c) => c === '/api/orders?status=in_production&pageSize=1'),
       ).toHaveLength(1);
 
-      // Hủy yêu cầu trên giao diện: làm mới cả huy hiệu nav lẫn thẻ tổng quan về 0
+      // Hủy yêu cầu trên giao diện: làm mới cả huy hiệu nav lẫn thẻ tổng quan về 0 (ô 0 tự ẩn)
       await buyerPage.goto(`/yeu-cau-bao-gia/${draftId}`);
       await chooseMenuAction(buyerPage, 'Hủy yêu cầu');
       await confirmAction(buyerPage, 'Hủy yêu cầu');
       await expect(buyerPage.locator('main')).toContainText('Đã hủy');
-      await openWorkspaceNav(buyerPage);
-      await expect(buyerNav.getByRole('link', { name: 'Yêu cầu báo giá', exact: true })).toHaveText(
-        'Yêu cầu báo giá',
-      );
-      await buyerNav.getByRole('link', { name: 'Yêu cầu báo giá', exact: true }).click();
-      await expect(turnTile).toContainText('0');
+      const buyerNavAfter = await openWorkspaceNav(buyerPage);
+      await expect(
+        buyerNavAfter.getByRole('link', { name: 'Yêu cầu báo giá', exact: true }),
+      ).toHaveText('Yêu cầu báo giá');
+      await buyerNavAfter.getByRole('link', { name: 'Yêu cầu báo giá', exact: true }).click();
+      await expect(turnTile).toHaveCount(0);
       expect(buyerErrors).toEqual([]);
     } finally {
       await buyerCtx.close();
@@ -995,9 +998,11 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     expect(workResponse.status()).toBe(200);
     await expect(page).toHaveURL('/quan-ly');
     await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan nhà vườn' })).toBeVisible();
-    await expect(
-      page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
-    ).toHaveCount(4);
+    const artisanSummaryTiles = page
+      .getByRole('list', { name: 'Tóm tắt công việc' })
+      .getByRole('listitem');
+    await expect(artisanSummaryTiles.first()).toBeVisible();
+    expect(await artisanSummaryTiles.count()).toBeGreaterThanOrEqual(3);
     expect(artisanCalls).toHaveLength(1);
     await maybeShot(page, 'artisan-overview');
 

@@ -13,6 +13,8 @@ export async function openWorkspaceNav(page: Page) {
       await more.click();
       await expect(close).toBeVisible();
     }
+    const sheet = nav.locator('[popover]');
+    if (await sheet.count()) return sheet;
   }
   return nav;
 }

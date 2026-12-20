@@ -1,5 +1,6 @@
 import { test } from './fixtures';
 import { expect } from '@playwright/test';
+import { toast } from './toast';
 
 type News = {
   id: string;
@@ -132,7 +133,7 @@ test('bài chi tiết: tiêu đề phụ, hộp thông báo, sao chép liên k�
   await expect(article).not.toContainText('## ');
 
   await page.getByRole('button', { name: 'Sao chép liên kết' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Đã sao chép liên kết.' })).toBeVisible();
+  await expect(toast(page, /Đã chép liên kết/)).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
 
   // Ba tin cùng chuyên mục, không gồm bài đang đọc.
@@ -182,7 +183,7 @@ test('bộ ảnh cuối bài mở bản lớn, Escape đóng và trả focus v�
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Ảnh phụ 2' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('img')).toBeVisible();
+  await expect(dialog.getByRole('img', { name: 'Ảnh phụ 2' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(opener).toBeFocused();
