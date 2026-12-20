@@ -16,7 +16,8 @@ const OUT_DIR = join(ROOT, 'reports', 'ui-review');
 const SHOTS_DIR = join(OUT_DIR, 'screenshots');
 const MANIFEST_PATH = join(OUT_DIR, 'manifest.json');
 const HTML_PATH = join(OUT_DIR, 'index.html');
-const DEMO_PASSWORD = process.env.DEMO_SEED_PASSWORD || 'Demo12345';
+// CSDL `_e2e` luôn được seed bằng mật khẩu demo mặc định (scripts/e2e-prepare.mjs), không phụ thuộc .env.
+const DEMO_PASSWORD = 'Demo12345';
 
 // Ảnh QR giả cho bảng chuyển khoản SePay: báo cáo không gọi qr.sepay.vn để chụp ổn định và không cần mạng ngoài.
 const FAKE_QR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" shape-rendering="crispEdges"><rect width="240" height="240" fill="#fff"/><path fill="#111" d="M16 16h64v64H16zM160 16h64v64h-64zM16 160h64v64H16zM96 96h16v16H96zM128 112h16v32h-16zM96 144h32v16H96zM160 128h16v16h-16zM192 160h32v16h-32zM176 192h16v32h-16zM96 32h16v16H96zM112 64h16v16h-16z"/></svg>`;

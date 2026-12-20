@@ -42,8 +42,9 @@ const env = {
   // Playwright đặt NODE_ENV=production cho API; lệnh seed coi production là demo trực tuyến và đòi mật khẩu riêng.
   NODE_ENV: 'development',
 };
-// Phải bỏ hẳn biến này (không đặt chuỗi rỗng, vì seed coi chuỗi rỗng là mật khẩu): E2E dùng mật khẩu demo mặc định.
-delete env.DEMO_SEED_PASSWORD;
+// E2E và báo cáo UI luôn dùng mật khẩu demo mặc định. Đặt rõ giá trị thay vì xóa biến: nếu xóa, dotenv trong
+// config của API lại nạp DEMO_SEED_PASSWORD từ .env và mọi lần đăng nhập E2E bằng `Demo12345` trả 401.
+env.DEMO_SEED_PASSWORD = 'Demo12345';
 const run = (args) => {
   const result = spawnSync(process.execPath, args, { env, stdio: 'inherit' });
   if (result.status !== 0) throw new Error(`Chuẩn bị CSDL E2E lỗi: node ${args.join(' ')}`);
