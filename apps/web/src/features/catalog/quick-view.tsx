@@ -65,6 +65,7 @@ function QuickViewContent({
   const canQuote = relation === 'none';
   const activeVariant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
   const retailPrice = activeVariant ? retailPriceOf(p, activeVariant) : null;
+  const sellsRetail = Boolean(p.variants?.some((v) => retailPriceOf(p, v) !== null));
   const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
   const displayedUnit = activeVariant?.unit ?? p.unit;
   const sellsWholesale = p.wholesaleEnabled !== false;
@@ -95,33 +96,53 @@ function QuickViewContent({
       </div>
 
       {p.variants && p.variants.length > 0 && (
-        <div className={styles.variants} role="group" aria-label="Chọn quy cách sản phẩm">
-          {p.variants.map((variant) => (
-            <button
-              key={variant.id}
-              type="button"
-              className={styles.variantBtn}
-              aria-pressed={activeVariant?.id === variant.id}
-              onClick={() => setSelectedVariantId(variant.id)}
-            >
-              <strong>{variant.label}</strong>
-              <small>
-                {variant.stockQty > 0
-                  ? `Còn ${variant.stockQty.toLocaleString('vi-VN')} ${unitName[variant.unit] ?? variant.unit}`
-                  : 'Tạm hết'}
-              </small>
-            </button>
-          ))}
+        <div className={styles.variantSection}>
+          <p className={styles.sectionLabel}>Phân loại &amp; quy cách</p>
+          <div className={styles.variants} role="group" aria-label="Chọn quy cách sản phẩm">
+            {p.variants.map((variant) => {
+              const vRetail = retailPriceOf(p, variant);
+              return (
+                <button
+                  key={variant.id}
+                  type="button"
+                  className={styles.variantBtn}
+                  aria-pressed={activeVariant?.id === variant.id}
+                  onClick={() => setSelectedVariantId(variant.id)}
+                >
+                  <strong>{variant.label}</strong>
+                  {vRetail !== null && (
+                    <span className={styles.variantPrice}>
+                      {money(vRetail)} / {unitName[variant.unit] ?? variant.unit}
+                    </span>
+                  )}
+                  <small>
+                    {variant.stockQty > 0
+                      ? `Còn ${variant.stockQty.toLocaleString('vi-VN')} ${unitName[variant.unit] ?? variant.unit}`
+                      : 'Tạm hết'}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
-      {retailPrice !== null && activeVariant && (
+      {sellsRetail && activeVariant && (
         <div className={styles.buyBox}>
-          <p className={styles.retailPrice}>
-            <strong>{money(retailPrice)}</strong> /{' '}
-            {unitName[activeVariant.unit] ?? activeVariant.unit}
-          </p>
-          <AddToCart variant={activeVariant} artisanSlug={p.artisan.slug} />
+          <div className={styles.buyHead}>
+            <strong>Mua lẻ</strong>
+            {retailPrice !== null && (
+              <p className={styles.retailPrice} aria-live="polite">
+                <strong>{money(retailPrice)}</strong> /{' '}
+                {unitName[activeVariant.unit] ?? activeVariant.unit}
+              </p>
+            )}
+          </div>
+          {retailPrice === null ? (
+            <p className={styles.note}>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
+          ) : (
+            <AddToCart variant={activeVariant} artisanSlug={p.artisan.slug} />
+          )}
         </div>
       )}
 
@@ -134,6 +155,12 @@ function QuickViewContent({
             unit={unitName[displayedUnit] ?? displayedUnit}
             updatedAt={p.priceUpdatedAt}
           />
+          {p.minWholesaleQty && (
+            <p className={styles.note}>
+              Đặt sỉ tối thiểu {p.minWholesaleQty.toLocaleString('vi-VN')}{' '}
+              {unitName[p.unit] ?? p.unit}.
+            </p>
+          )}
           {canQuote && (
             <ActionLink
               to={`/yeu-cau-bao-gia/tao?${quoteParams}`}
@@ -143,7 +170,9 @@ function QuickViewContent({
             </ActionLink>
           )}
           {/* Khối mua lẻ đã hiện ghi chú này thì không lặp lại. */}
-          {relation === 'own' && !(activeVariant && retailPrice !== null) && <OwnProductNote />}
+          {relation === 'own' && !(sellsRetail && activeVariant && retailPrice !== null) && (
+            <OwnProductNote />
+          )}
         </div>
       )}
 

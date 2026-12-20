@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { apiFetch, json } from '../../lib/api';
 import type { Category, Media, Page, Visit } from '../../lib/types';
+import { toProductApiParams } from './filters';
 
 export interface WholesaleTier {
   minQty: number;
@@ -165,27 +166,9 @@ export interface Home {
 }
 export const getHome = (signal: AbortSignal) => apiFetch<Home>('/api/home', { signal });
 export const getCategories = () => apiFetch<Category[]>('/api/categories');
-const filters = {
-  tim: 'q',
-  'phan-loai': 'category',
-  'nha-vuon': 'artisan',
-  dang: 'form',
-  kenh: 'channel',
-  'danh-gia': 'minRating',
-  'con-hang': 'inStockOnly',
-  thang: 'month',
-  'thu-hoach': 'harvest',
-  'sap-xep': 'sort',
-  trang: 'page',
-};
-/** URL hiển thị tiếng Việt không dấu; chỉ gửi bộ lọc API thực sự hỗ trợ. */
+/** URL hiển thị tiếng Việt không dấu; chỉ gửi bộ lọc hợp lệ mà API hỗ trợ. */
 export function apiParams(params: URLSearchParams) {
-  const result = new URLSearchParams();
-  Object.entries(filters).forEach(([url, api]) => {
-    const value = params.get(url) ?? (url === 'phan-loai' ? params.get('loai') : null);
-    if (value) result.set(api, value);
-  });
-  return result;
+  return toProductApiParams(params);
 }
 export const getProducts = (params: URLSearchParams, signal: AbortSignal) =>
   apiFetch<Page<CatalogProduct>>(`/api/products?${apiParams(params)}`, { signal });
@@ -226,9 +209,16 @@ export const updateProductVariant = (productId: string, variantId: string, body:
 
 export function initialVariant(p: ProductDetail, selected?: string | null) {
   const variants = p.variants ?? [];
+  const isRetail = (v: ProductVariant) => {
+    if (!p.retailEnabled && !(p.isSampleBox && v.isSample)) return false;
+    const price = v.retailPrice ?? p.retailPrice ?? 0;
+    return v.isActive && price > 0;
+  };
   return (
     variants.find((v) => v.id === selected) ??
     variants.find((v) => v.id === p.retailOffer?.id) ??
+    variants.find((v) => isRetail(v) && v.stockQty > 0) ??
+    variants.find(isRetail) ??
     variants[0]
   );
 }
