@@ -112,6 +112,17 @@ export class PaymentsController {
     return this.payments.simulate(user, id);
   }
 
+  @Post('payments/:id/recreate')
+  @Roles('member')
+  @Idempotent(true)
+  recreate(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Ip() ip: string,
+  ) {
+    return this.payments.recreate(user, id, ip);
+  }
+
   @Post('payments/webhooks/:provider')
   @ExternalWebhook()
   @HttpCode(200)

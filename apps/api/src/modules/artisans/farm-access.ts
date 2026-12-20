@@ -59,6 +59,47 @@ export async function resolveFarmProfile(
 export const activeFarmSql = (farmAlias: string, ownerAlias: string): string =>
   `${farmAlias}.status = 'active' AND ${ownerAlias}.status = 'active'`;
 
+/** SQL điều kiện nhà vườn đủ điều kiện giao dịch (BR-FARM-01): đang hoạt động, hồ sơ công khai và có tài khoản ngân hàng đã duyệt. */
+export const tradingFarmSql = (farmAlias: string, ownerAlias: string): string =>
+  [
+    activeFarmSql(farmAlias, ownerAlias),
+    `${farmAlias}.publicReady = true`,
+    `TRIM(${farmAlias}.bankCode) <> ''`,
+    `TRIM(${farmAlias}.bankAccountNumber) <> ''`,
+    `TRIM(${farmAlias}.bankAccountHolder) <> ''`,
+  ].join(' AND ');
+
+export type FarmTradingFields = Pick<
+  ArtisanProfile,
+  'status' | 'publicReady' | 'bankCode' | 'bankAccountNumber' | 'bankAccountHolder'
+>;
+
+/** Lý do nhà vườn chưa thể nhận giao dịch (BR-FARM-01); trả `null` nếu đủ điều kiện. */
+export function farmTradingIneligibleReason(
+  farm: FarmTradingFields,
+  ownerStatus = 'active',
+): string | null {
+  if (farm.status !== 'active' || ownerStatus !== 'active') {
+    return 'Nhà vườn hiện tạm ngưng hoạt động.';
+  }
+  if (!farm.publicReady) {
+    return 'Nhà vườn chưa hoàn tất hồ sơ công khai.';
+  }
+  if (
+    !farm.bankCode?.trim() ||
+    !farm.bankAccountNumber?.trim() ||
+    !farm.bankAccountHolder?.trim()
+  ) {
+    return 'Nhà vườn chưa có tài khoản ngân hàng được duyệt để nhận thanh toán.';
+  }
+  return null;
+}
+
+/** Nhà vườn có đủ điều kiện giao dịch hay không (BR-FARM-01). */
+export function isFarmTradingEligible(farm: FarmTradingFields, ownerStatus = 'active'): boolean {
+  return farmTradingIneligibleReason(farm, ownerStatus) === null;
+}
+
 /** Người dùng là chủ hoặc nhân viên của nhà vườn `artisanId`. */
 export const isOwnFarm = (user: Pick<AuthUser, 'farm'> | undefined | null, artisanId: string) =>
   !!user?.farm && user.farm.id === artisanId;
@@ -82,17 +123,26 @@ export async function assertTradingFarms(manager: EntityManager, ids: string[]) 
     .innerJoin(Account, 'a', 'a.id = f.accountId')
     .select('f.id', 'id')
     .where('f.id IN (:...ids)', { ids: unique })
-    .andWhere(activeFarmSql('f', 'a'))
-    .andWhere('f.publicReady = true')
-    .andWhere("TRIM(f.bankCode) <> ''")
-    .andWhere("TRIM(f.bankAccountNumber) <> ''")
-    .andWhere("TRIM(f.bankAccountHolder) <> ''")
+    .andWhere(tradingFarmSql('f', 'a'))
     .orderBy('f.id', 'ASC')
     .setLock('pessimistic_read', undefined, ['f', 'a'])
     .getRawMany<{ id: string }>();
-  if (eligible.length !== unique.length)
+  if (eligible.length !== unique.length) {
+    const eligibleIds = new Set(eligible.map((row) => row.id));
+    const missingIds = unique.filter((id) => !eligibleIds.has(id));
+    const missingFarms = await manager
+      .getRepository(ArtisanProfile)
+      .createQueryBuilder('f')
+      .select(['f.id', 'f.name'])
+      .where('f.id IN (:...missingIds)', { missingIds })
+      .orderBy('f.name', 'ASC')
+      .getMany();
+    const names = missingFarms.map((farm) => farm.name).filter(Boolean);
+    const subject = names.length ? `Nhà vườn ${names.join(', ')}` : 'Nhà vườn';
     throw conflict(
-      'Nhà vườn cần hoạt động, có hồ sơ công khai và tài khoản ngân hàng đã duyệt để giao dịch.',
+      `${subject} hiện chưa đủ điều kiện giao dịch (cần hoạt động, có hồ sơ công khai và tài khoản ngân hàng đã duyệt).`,
       'FARM_NOT_ELIGIBLE',
+      { ineligibleFarms: missingFarms.map((farm) => ({ id: farm.id, name: farm.name })) },
     );
+  }
 }

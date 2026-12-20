@@ -11,6 +11,7 @@ import { notFound } from '../../common/http.js';
 import { addDays, vnDate } from '../../common/dates.js';
 
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
+import { isFarmTradingEligible, tradingFarmSql } from '../artisans/farm-access.js';
 
 import { MediaService } from '../media/media.service.js';
 
@@ -67,6 +68,8 @@ export class CatalogPublicService {
         ? (metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS)
         : EMPTY_FARM_METRICS;
       const productImages = images.get(p.id) ?? [];
+      const canTransact = artisan ? isFarmTradingEligible(artisan) : false;
+      const offer = canTransact ? (variantMap.get(p.id)?.offer ?? null) : null;
       return {
         id: p.id,
         slug: p.slug,
@@ -80,9 +83,11 @@ export class CatalogPublicService {
         retailEnabled: p.retailEnabled,
         retailPrice: p.retailPrice,
         isSampleBox: p.isSampleBox,
+        canTransact,
+        retailAvailable: canTransact && (p.retailEnabled || p.isSampleBox),
         totalSold: p.totalSold,
         variantCount: variantMap.get(p.id)?.count ?? 0,
-        retailOffer: variantMap.get(p.id)?.offer ?? null,
+        retailOffer: offer,
         hasBatch: batchProductIds.has(p.id),
         // QT-ANH-04: danh sách chỉ nhận ảnh thu nhỏ; giao diện không dùng bản lớn ở đây.
         cover: productImages[0] ?? null,
@@ -136,6 +141,7 @@ export class CatalogPublicService {
         `offer.id = (${(query.channel === 'sample' ? sampleVariant : retailVariant)(qb.connection)})`,
       );
       qb.andWhere(query.channel === 'sample' ? 'p.isSampleBox = true' : 'p.retailEnabled = true');
+      qb.andWhere(tradingFarmSql('ap', 'ac'));
     }
 
     if (query.minRating || query.sort === 'top_rated') {
@@ -255,8 +261,11 @@ export class CatalogPublicService {
     const avatar =
       (await this.media.forOwners('artisan-avatar', [artisan.id])).get(artisan.id)?.[0] ?? null;
     const metrics = metricsMap.get(artisan.id) ?? EMPTY_FARM_METRICS;
+    const canTransact = isFarmTradingEligible(artisan);
     return {
       ...item,
+      canTransact,
+      retailAvailable: canTransact && (product.retailEnabled || product.isSampleBox),
       description: product.description,
       bundleSize: product.bundleSize,
       specNote: product.specNote,
@@ -264,7 +273,10 @@ export class CatalogPublicService {
       wholesaleTiers: product.wholesaleTiers ?? [],
       seasonMonths: product.seasonMonths ?? [],
       images: images.get(product.id) ?? [],
-      variants: variants.map((v) => variantView(v)),
+      variants: variants.map((v) => ({
+        ...variantView(v),
+        farmCanTransact: canTransact,
+      })),
       artisan: {
         slug: artisan.slug,
         name: artisan.name,
