@@ -171,7 +171,7 @@ test('danh mục cân thẻ và chỉ đặt một dải ảnh giữa các sản
   await expect(strip).toHaveCount(1);
   await expect(strip.locator('xpath=following-sibling::article')).toHaveCount(12);
   await expect(page.locator('body')).not.toContainText('Ảnh minh họa');
-  await expect(page.locator('footer a[href="/nguon-anh"]').first()).toBeVisible();
+  await expect(page.locator('footer a[href="/nguon-anh"]')).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
   const heights = await cards.evaluateAll((items) =>
     items.map((el) => el.getBoundingClientRect().height),

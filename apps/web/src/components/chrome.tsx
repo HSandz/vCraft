@@ -874,9 +874,6 @@ export function SiteFooter({ variant = 'full' }: { variant?: 'full' | 'slim' }) 
             <li>
               <Link to="/gia-hoa">Bảng giá hoa sỉ</Link>
             </li>
-            <li>
-              <Link to="/nguon-anh">Nguồn ảnh &amp; giấy phép</Link>
-            </li>
           </ul>
         </div>
         <div className={styles.footerCol}>
