@@ -1,15 +1,20 @@
 .bell {
   position: relative;
-  display: grid;
+  display: inline-grid;
   place-items: center;
   flex: none;
-  inline-size: 44px;
-  block-size: 44px;
+  inline-size: 40px;
+  block-size: 40px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-control);
+  border-radius: 50%;
   background: transparent;
   color: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out-soft);
+}
+.bell:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
 }
 .bell:focus-visible {
   outline: 2px solid var(--focus);
@@ -17,8 +22,13 @@
   box-shadow: var(--focus-ring);
 }
 .bell svg {
-  inline-size: 22px;
-  block-size: 22px;
+  inline-size: 20px;
+  block-size: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bell {
+    transition: none;
+  }
 }
 .badge {
   composes: headerBadge from '../../components/chrome.module.css';

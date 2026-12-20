@@ -1,6 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiFetch, ApiError, json } from '../../lib/api';
+import { safeReturn } from '../../lib/format';
+import { notify } from '../../lib/notify';
 
 export interface NotificationPreferences {
   emailOrders: boolean;
@@ -44,14 +47,90 @@ export function useNotifications(userId?: string) {
 
 export function useNotificationStream(userId?: string) {
   const client = useQueryClient();
+  const navigate = useNavigate();
+  const navigateRef = useRef(navigate);
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
+
   useEffect(() => {
     if (!userId) return;
-    const events = new EventSource('/api/notifications/stream');
-    const refresh = () => {
-      void client.invalidateQueries({ queryKey: notificationsKey });
+    let active = true;
+    let initialized = false;
+    let lastUnread: number | null = null;
+    const seenIds = new Set<string>();
+    const controller = new AbortController();
+
+    const seedSeen = async () => {
+      try {
+        const page = await apiFetch<NotificationPage>('/api/notifications?page=1&pageSize=5', {
+          signal: controller.signal,
+        });
+        for (const item of page.items) seenIds.add(item.id);
+      } catch {
+        // Bỏ qua lỗi mạng khi khởi tạo danh sách đã biết.
+      }
     };
-    events.addEventListener('notifications', refresh);
-    return () => events.close();
+
+    const announceNew = async () => {
+      try {
+        const page = await apiFetch<NotificationPage>(
+          '/api/notifications?page=1&pageSize=5&unread=1',
+          { signal: controller.signal },
+        );
+        if (!active) return;
+        const fresh = page.items.filter((item) => !seenIds.has(item.id));
+        for (const item of page.items) seenIds.add(item.id);
+        if (!fresh.length) return;
+        // Không hiện toast khi người dùng đang xem trang thông báo.
+        const onNotificationsPage = /^\/thong-bao(?:\/|$)/.test(window.location.pathname);
+        if (onNotificationsPage) return;
+        for (const item of fresh.slice(0, 3)) {
+          const target = item.link ? safeReturn(item.link) : '/thong-bao';
+          notify.info(item.title, {
+            id: `notification-${item.id}`,
+            description: item.body ?? undefined,
+            action: {
+              label: 'Xem',
+              onClick: () => {
+                void navigateRef.current(target);
+              },
+            },
+          });
+        }
+      } catch {
+        // Bỏ qua lỗi mạng khi tải chi tiết thông báo mới.
+      }
+    };
+
+    const events = new EventSource('/api/notifications/stream');
+    const refresh = (event: MessageEvent) => {
+      void client.invalidateQueries({ queryKey: notificationsKey });
+      let unread: number | null = null;
+      try {
+        const parsed = JSON.parse(String(event.data)) as { unread?: unknown };
+        if (typeof parsed.unread === 'number') unread = parsed.unread;
+      } catch {
+        // Dữ liệu SSE không phải JSON hợp lệ.
+      }
+      if (!initialized) {
+        initialized = true;
+        lastUnread = unread;
+        void seedSeen();
+        return;
+      }
+      const increased = unread !== null && (lastUnread === null || unread > lastUnread);
+      if (unread !== null) lastUnread = unread;
+      if (increased) {
+        void announceNew();
+      }
+    };
+    events.addEventListener('notifications', refresh as EventListener);
+    return () => {
+      active = false;
+      controller.abort();
+      events.close();
+    };
   }, [userId, client]);
 }
 
