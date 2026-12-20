@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button, Empty, Photo } from '../../components/ui';
 import { ApiError } from '../../lib/api';
+import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
 import { uploadMedia } from './api';
 import { WorkspaceFileInput } from './file-input';
@@ -43,7 +44,10 @@ export function MediaEditor({
         setProgress(undefined);
       }
     },
-    () => form.current?.reset(),
+    (result) => {
+      form.current?.reset();
+      if (result.saved.length) notify.success(`Đã tải ${result.saved.length} ảnh.`);
+    },
   );
   const available = images.length < maximum;
   return (
@@ -86,23 +90,24 @@ export function MediaEditor({
               Đang tải <progress max={100} value={progress} /> {progress}%
             </p>
           )}
-          <Feedback
-            error={write.error}
-            success={
-              write.isSuccess && write.data.saved.length
-                ? `Đã tải ${write.data.saved.length} ảnh.`
-                : undefined
-            }
-          />
+          <Feedback error={write.error} />
           {write.data?.failed.map((file) => (
             <p key={file.name} role="alert">
               {file.name} · {file.reason}
             </p>
           ))}
-          <Button disabled={write.isPending}>
-            {write.isPending ? 'Đang tải ảnh…' : 'Thêm ảnh'}
-          </Button>
+          <Button busy={write.isPending}>{write.isPending ? 'Đang tải ảnh…' : 'Thêm ảnh'}</Button>
         </form>
+      )}
+      {!available && (
+        <Button
+          type="button"
+          tone="secondary"
+          disabled
+          disabledReason={`Đã đủ tối đa ${maximum} ảnh. Xóa bớt ảnh cũ nếu muốn thêm mới.`}
+        >
+          Thêm ảnh
+        </Button>
       )}
     </div>
   );

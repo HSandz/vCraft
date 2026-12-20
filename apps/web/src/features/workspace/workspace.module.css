@@ -250,14 +250,16 @@
 .sidebarContextText strong {
   font-size: var(--text-sm);
   color: var(--ws-sidebar-ink);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .sidebarContextText span {
   font-size: 12px;
   color: var(--ws-sidebar-muted);
-}
-.sidebarVisit {
-  color: var(--ws-sidebar-accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .navigationCollapsed .sidebarHead {
   padding: 12px 10px;
@@ -460,18 +462,22 @@
 }
 .activeBatchCard {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--paper-warm);
+  background: var(--paper);
+  transition: border-color var(--dur-1) ease;
+}
+.activeBatchCard:hover {
+  border-color: var(--night);
 }
 .activeBatchPhoto {
   display: block;
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   border-radius: var(--radius-control);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -508,19 +514,8 @@
   gap: 8px;
   margin-top: 2px;
 }
-.activeBatchCta {
+.activeBatchAction {
   margin-inline-start: auto;
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 44px;
-  padding: 6px 10px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--night);
-  background: var(--night);
-  color: var(--paper);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
   white-space: nowrap;
 }
 .artisanBottomGrid {
@@ -1644,7 +1639,10 @@
   }
   .heading {
     align-items: center;
-    margin-bottom: 22px;
+    margin-block: 18px 20px;
+  }
+  .workspace:has(.topbar) .heading {
+    margin-top: 0;
   }
   .heading h1 {
     font-size: clamp(32px, 2.65vw, 46px);
@@ -1678,34 +1676,64 @@
     flex-direction: row-reverse;
     justify-content: space-between;
     align-items: center;
-    padding: 22px 18px;
+    padding: 14px 16px;
     background: var(--dusk);
     border-top: 1px solid #ffffff1a;
   }
   .sidebarContext {
     min-width: 0;
+    flex: 1;
+  }
+  .sidebarLinksWrap {
+    position: relative;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .sidebarLinksWrap[data-more-below]::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 44px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--ws-sidebar-bg) 82%);
   }
   .sidebarLinks {
+    flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: #645773 transparent;
     display: block;
-    padding: 18px 14px 32px;
+    padding: 12px 12px 40px;
   }
   .navGroup + .navGroup {
-    margin-top: 20px;
+    margin-top: 14px;
   }
   .navGroupLabel {
-    font-size: 13px;
-    padding-bottom: 6px;
+    font-size: 12px;
+    padding-bottom: 4px;
     color: #b4a8c9;
   }
   .navigation a {
     border: none;
     border-radius: 10px;
-    gap: 12px;
-    font-size: 15px;
+    gap: 10px;
+    font-size: 14.5px;
+    min-block-size: 40px;
+    padding: 7px 12px;
+  }
+  .navigation .navBadge {
+    background: var(--lamp);
+    color: var(--dusk);
+    border-color: transparent;
+  }
+  .navigation .navBadgeDanger {
+    background: var(--son);
+    color: var(--son-ink);
+    border-color: transparent;
   }
   .navigation a[aria-current='page'],
   .navigation a[aria-current='page']:hover {
@@ -1839,7 +1867,7 @@
   height: 44px;
 }
 .navigation .sidebarLinks a {
-  min-height: 44px;
+  min-height: 40px;
 }
 @media (hover: hover) and (pointer: fine) {
   .navigation a:hover:not([aria-current='page']) {
@@ -1866,22 +1894,183 @@
 }
 
 @media (max-width: 999px) {
-  .topbarActions {
-    justify-content: space-between;
+  .workspace {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
-  .topbarActions > :first-child {
-    margin-inline-end: auto;
+  .topbarActions {
+    justify-content: flex-end;
+    gap: 8px;
   }
   .heading {
     align-items: center;
   }
-  .switchButton {
-    border-color: #dad2e3;
-    background: #f0ebf5;
-    color: var(--night);
-  }
   .sheetList .navGroupList a {
     min-height: 48px;
+  }
+}
+
+/* Nhóm điều hướng thu gọn được trên thanh bên máy tính. */
+.navGroupToggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #b4a8c9;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.navGroupToggle:hover {
+  color: var(--ws-sidebar-ink);
+  background: var(--ws-sidebar-hover);
+}
+.navGroupToggle:focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+.navGroupToggleEnd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.navGroupChevron {
+  display: inline-flex;
+  transition: transform var(--dur-1) var(--ease-out-soft);
+}
+.navGroupChevron svg {
+  width: 14px;
+  height: 14px;
+}
+.navGroupChevronClosed {
+  transform: rotate(-90deg);
+}
+
+/* Thanh tab dưới cùng trên điện thoại/máy tính bảng hẹp (< 1000 px). */
+.bottomBar {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 30;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 16px rgb(31 20 46 / 0.08);
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+}
+.bottomBarList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.bottomBarList li {
+  min-width: 0;
+}
+.bottomTab {
+  width: 100%;
+  min-block-size: 52px;
+  padding: 4px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.bottomTab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.bottomTab[aria-current='page'],
+.bottomTabActive {
+  color: var(--night);
+  font-weight: 700;
+  background: var(--mist);
+}
+.bottomTabIcon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.bottomTabIcon svg {
+  width: 20px;
+  height: 20px;
+}
+.bottomTabLabel {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bottomTabBadge {
+  position: absolute;
+  inset: -4px -9px auto auto;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--lamp);
+  color: var(--dusk);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+}
+.bottomTabBadgeDanger {
+  background: var(--son);
+  color: var(--son-ink);
+}
+
+/* Trạng thái gộp khi các thẻ đếm đều bằng 0 (1.5). */
+.allDoneBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  color: var(--tone-success-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.allDoneBanner svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* Khung xương cho thẻ KPI tổng quan. */
+.tileSkeleton {
+  display: grid;
+  gap: 10px;
+  padding: 16px 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navGroupChevron,
+  .activeBatchCard {
+    transition: none;
   }
 }
 

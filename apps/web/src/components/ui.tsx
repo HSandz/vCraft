@@ -12,6 +12,7 @@ export function Button({
   tone = 'primary',
   busy = false,
   disabled,
+  disabledReason,
   className = '',
   onClick,
   ...props
@@ -19,15 +20,24 @@ export function Button({
   /** `dangerQuiet` cho thao tác hủy/xóa/từ chối ngoài hộp thoại; nút đỏ đặc `danger` chỉ dùng trong hộp thoại. */
   tone?: 'primary' | 'secondary' | 'quiet' | 'danger' | 'dangerQuiet';
   busy?: boolean;
+  /** Lý do nút đang tắt; khi truyền và nút bị `disabled`, hiện dòng chữ nhỏ ngay dưới nút và nối qua `aria-describedby`. */
+  disabledReason?: string;
 }) {
+  const reasonId = useId();
   const isBusy = Boolean(busy);
   const isTrulyDisabled = Boolean(disabled) && !isBusy;
-  return (
+  const showReason = isTrulyDisabled && Boolean(disabledReason);
+  const describedBy = showReason
+    ? [props['aria-describedby'], reasonId].filter(Boolean).join(' ')
+    : props['aria-describedby'];
+
+  const button = (
     <button
       {...props}
       disabled={isTrulyDisabled}
       aria-disabled={isBusy ? 'true' : props['aria-disabled']}
       aria-busy={isBusy || undefined}
+      aria-describedby={describedBy}
       onClick={(event) => {
         if (isBusy) {
           event.preventDefault();
@@ -41,6 +51,16 @@ export function Button({
       {isBusy && <span className={styles.spinner} aria-hidden="true" />}
       {children}
     </button>
+  );
+
+  if (!showReason) return button;
+  return (
+    <span className={styles.buttonWrap}>
+      {button}
+      <span id={reasonId} className={styles.disabledReason}>
+        {disabledReason}
+      </span>
+    </span>
   );
 }
 export function ActionLink({
@@ -166,15 +186,18 @@ const STATUS_PILL_MAP: Record<string, { tone: PillTone; label: string }> = {
 export function StatusPill({
   status,
   label,
+  tone,
   className = '',
 }: {
   status: string;
   label?: string;
+  tone?: PillTone;
   className?: string;
 }) {
   const mapped = STATUS_PILL_MAP[status] ?? { tone: 'neutral' as PillTone, label: status };
+  const resolvedTone = tone ?? mapped.tone;
   return (
-    <span className={`${styles.pill} ${styles[`pill_${mapped.tone}`]} ${className}`.trim()}>
+    <span className={`${styles.pill} ${styles[`pill_${resolvedTone}`]} ${className}`.trim()}>
       {label ?? mapped.label}
     </span>
   );
@@ -255,19 +278,117 @@ export function Loading({ label = 'Đang tải nội dung…' }: { label?: strin
 export function Empty({
   title = 'Chưa có nội dung',
   illustration = 'chrysanthemum-8',
+  action,
+  compact = false,
   children,
 }: {
   title?: string;
   illustration?: InkName | null;
-  children: ReactNode;
+  action?: { label: string; to: string };
+  compact?: boolean;
+  children?: ReactNode;
 }) {
   return (
-    <div className={styles.state}>
+    <div className={`${styles.state} ${compact ? styles.stateCompact : ''}`.trim()}>
       {illustration && (
-        <InkIllustration name={illustration} size={76} className={styles.stateInk} />
+        <InkIllustration name={illustration} size={compact ? 56 : 76} className={styles.stateInk} />
       )}
-      <h2>{title}</h2>
-      <p>{children}</p>
+      {compact ? <h3>{title}</h3> : <h2>{title}</h2>}
+      {children && <p>{children}</p>}
+      {action && (
+        <ActionLink to={action.to} tone="secondary" className={styles.stateAction}>
+          {action.label}
+        </ActionLink>
+      )}
+    </div>
+  );
+}
+
+export function Skeleton({
+  width,
+  height = 14,
+  radius,
+  className = '',
+}: {
+  width?: string | number;
+  height?: string | number;
+  radius?: string | number;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`${styles.skeleton} ${className}`.trim()}
+      style={{
+        width,
+        height,
+        ...(radius !== undefined ? { borderRadius: radius } : {}),
+      }}
+    />
+  );
+}
+
+export function SkeletonText({
+  lines = 3,
+  className = '',
+}: {
+  lines?: number;
+  className?: string;
+}) {
+  return (
+    <div className={`${styles.skeletonText} ${className}`.trim()} aria-hidden="true">
+      {Array.from({ length: lines }, (_, index) => (
+        <Skeleton
+          key={index}
+          height={13}
+          width={index === lines - 1 && lines > 1 ? '64%' : '100%'}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function SkeletonCard({
+  lines = 3,
+  className = '',
+}: {
+  lines?: number;
+  className?: string;
+}) {
+  return (
+    <div className={`${styles.skeletonCard} ${className}`.trim()} aria-hidden="true">
+      <Skeleton width="42%" height={18} />
+      <SkeletonText lines={lines} />
+    </div>
+  );
+}
+
+export function SkeletonTable({
+  columns = 4,
+  rows = 4,
+  label = 'Đang tải dữ liệu…',
+  className = '',
+}: {
+  columns?: number;
+  rows?: number;
+  label?: string;
+  className?: string;
+}) {
+  const colCount = Math.min(Math.max(columns, 2), 6);
+  return (
+    <div className={`${styles.skeletonTable} ${className}`.trim()} role="status">
+      <span className={styles.srOnly}>{label}</span>
+      {Array.from({ length: rows }, (_, row) => (
+        <div key={row} className={styles.skeletonTableRow} aria-hidden="true">
+          {Array.from({ length: colCount }, (_, col) => (
+            <Skeleton
+              key={col}
+              height={13}
+              className={col === 0 ? styles.skeletonWide : undefined}
+            />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

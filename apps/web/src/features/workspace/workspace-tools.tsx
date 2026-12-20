@@ -5,12 +5,20 @@ import type { User } from '../auth/api';
 import { CommandSearch } from './command-search';
 import styles from './workspace.module.css';
 
-export function WorkspaceTools({ user, inboxUnread }: { user: User; inboxUnread: number }) {
+export function WorkspaceTools({
+  user,
+  inboxUnread,
+  compact = false,
+}: {
+  user: User;
+  inboxUnread: number;
+  compact?: boolean;
+}) {
   const showInbox = user.status === 'active' && inboxRoles.some((role) => role === user.role);
 
   return (
     <>
-      <CommandSearch user={user} />
+      <CommandSearch user={user} iconOnly={compact} />
       {showInbox && (
         <Link
           to="/hop-thu"

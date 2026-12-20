@@ -27,12 +27,5 @@ const COPY_BY_ROLE: Record<string, { kicker: string; subtitle: string }> = {
 export function BqlRoleHeader() {
   const user = useSession().data?.user;
   const copy = COPY_BY_ROLE[user?.role ?? 'admin'] ?? COPY_BY_ROLE.admin!;
-  return (
-    <RoleBanner
-      role="board"
-      kicker={copy.kicker}
-      userName={user?.fullName}
-      subtitle={copy.subtitle}
-    />
-  );
+  return <RoleBanner role="board" kicker={copy.kicker} />;
 }

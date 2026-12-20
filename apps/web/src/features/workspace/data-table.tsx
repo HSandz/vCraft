@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import type { MouseEvent, ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { EmptyState } from '../../components/empty-state';
-import type { IconName } from '../../components/icons';
+import { Icon, type IconName } from '../../components/icons';
+import { SkeletonTable } from '../../components/ui';
 import styles from './data-table.module.css';
 
 export interface Column<T> {
@@ -22,6 +23,16 @@ export interface Column<T> {
 function columnClass<T>(column: Column<T>) {
   if (column.numeric) return styles.numeric;
   return column.nowrap ? styles.nowrap : undefined;
+}
+
+function shouldIgnoreRowClick(event: MouseEvent<HTMLTableRowElement>): boolean {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return true;
+  }
+  const target = event.target as HTMLElement | null;
+  if (target?.closest('a, button, input, select, textarea, label, [role="button"]')) return true;
+  const selection = window.getSelection?.()?.toString();
+  return Boolean(selection);
 }
 
 /**
@@ -61,6 +72,8 @@ export function DataTable<T>({
   emptyIcon?: IconName;
   emptyAction?: ReactNode;
 }) {
+  const navigate = useNavigate();
+
   if (loading) return <TableSkeleton columns={columns.length} />;
   if (!rows.length)
     return (
@@ -68,6 +81,7 @@ export function DataTable<T>({
         {emptyText}
       </EmptyState>
     );
+  const showChevron = Boolean(rowHref && !rowActions);
   return (
     <div className={styles.wrapper} role="region" aria-label={label}>
       <table className={styles.table} role="table" aria-label={label}>
@@ -83,18 +97,34 @@ export function DataTable<T>({
                 <span className={styles.srOnly}>Thao tác</span>
               </th>
             )}
+            {showChevron && (
+              <th role="columnheader" scope="col" className={styles.chevronHead}>
+                <span className={styles.srOnly}>Chi tiết</span>
+              </th>
+            )}
           </tr>
         </thead>
         <tbody role="rowgroup">
           {rows.map((row) => {
             const href = rowHref?.(row);
             const tone = rowTone?.(row);
+            const rowClass = [
+              tone === 'turn' ? styles.turn : tone === 'late' ? styles.late : '',
+              href ? styles.clickableRow : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             return (
               <tr
                 key={rowKey(row)}
                 role="row"
-                className={
-                  tone === 'turn' ? styles.turn : tone === 'late' ? styles.late : undefined
+                className={rowClass || undefined}
+                onClick={
+                  href
+                    ? (event) => {
+                        if (!shouldIgnoreRowClick(event)) void navigate(href);
+                      }
+                    : undefined
                 }
               >
                 {columns.map((column) =>
@@ -124,6 +154,15 @@ export function DataTable<T>({
                     {actionsBelow ? <div>{rowActions(row)}</div> : rowActions(row)}
                   </td>
                 )}
+                {showChevron && (
+                  <td role="cell" className={styles.chevronCell} aria-hidden="true">
+                    {href && (
+                      <span className={styles.rowChevron}>
+                        <Icon name="chevron" />
+                      </span>
+                    )}
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -134,16 +173,5 @@ export function DataTable<T>({
 }
 
 export function TableSkeleton({ columns = 4, rows = 4 }: { columns?: number; rows?: number }) {
-  return (
-    <div className={styles.skeleton} role="status">
-      <span className={styles.srOnly}>Đang tải dữ liệu…</span>
-      {Array.from({ length: rows }, (_, row) => (
-        <div key={row} aria-hidden="true">
-          {Array.from({ length: Math.min(columns, 5) }, (_, column) => (
-            <span key={column} />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
+  return <SkeletonTable columns={columns} rows={rows} />;
 }

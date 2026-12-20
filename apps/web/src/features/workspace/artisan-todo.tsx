@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { Icon } from '../../components/icons';
 import { Sparkline } from '../../components/sparkline';
-import { ListRow, StatusPill } from '../../components/ui';
+import { Empty, ListRow, Skeleton, SkeletonCard, StatusPill } from '../../components/ui';
 import { date, dateTime, unitName, vnDay } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { QueryContent } from './layout';
@@ -11,65 +11,103 @@ import styles from './workspace.module.css';
 export type { OverviewTile };
 
 export function OverviewTileRow({ tiles }: { tiles: OverviewTile[] }) {
-  return (
-    <ul className={styles.tileGrid} aria-label="Tóm tắt công việc">
-      {tiles.map((tile) => {
-        const hasCount = !tile.error && (tile.count ?? 0) > 0;
-        const toneClass = tile.error
-          ? styles.tileError
-          : tile.tone === 'danger' && hasCount
-            ? styles.tileDanger
-            : tile.tone === 'accent' && hasCount
-              ? styles.tileAccent
-              : '';
-        const body = (
-          <>
-            <div className={styles.tileHead}>
-              <span className={styles.tileLabel}>{tile.label}</span>
-              <span className={styles.tileIcon} aria-hidden="true">
-                <Icon name={tile.icon} />
-              </span>
-            </div>
-            <div className={styles.tileValueRow}>
-              <strong className={tile.value ? styles.tileValue : styles.tileCount}>
-                {tile.error ? (
-                  <>
-                    <span aria-hidden="true">–</span>
-                    <span className={styles.srOnly}>Không tải được</span>
-                  </>
-                ) : tile.value ? (
-                  tile.value
-                ) : tile.count === null ? (
-                  <span aria-hidden="true">—</span>
-                ) : (
-                  tile.count.toLocaleString('vi-VN')
-                )}
-              </strong>
-              {tile.delta && <span className={styles.tileDelta}>{tile.delta.text}</span>}
-            </div>
-            {tile.hint && <span className={styles.tileHint}>{tile.hint}</span>}
-            {tile.sparkline && !tile.error && <Sparkline values={tile.sparkline} />}
-          </>
-        );
-        const className = `${styles.tile} ${toneClass}`.trim();
-        return (
-          <li key={tile.label}>
-            {!tile.to ? (
-              <div className={className}>{body}</div>
-            ) : tile.to.startsWith('#') ? (
-              // Mốc trong trang dùng liên kết thường để trình duyệt tự cuộn và đặt điểm đọc.
-              <a href={tile.to} className={className}>
-                {body}
-              </a>
-            ) : (
-              <Link to={tile.to} className={className}>
-                {body}
-              </Link>
-            )}
+  if (tiles.length === 0) return null;
+
+  const allPending = tiles.every((t) => t.count === null && !t.value && !t.error);
+  if (allPending) {
+    return (
+      <ul className={styles.tileGrid} aria-label="Đang tải tóm tắt công việc" aria-busy="true">
+        {tiles.map((tile) => (
+          <li key={tile.label} className={styles.tileSkeleton}>
+            <Skeleton width="55%" height={13} />
+            <Skeleton width="38%" height={30} />
           </li>
-        );
-      })}
-    </ul>
+        ))}
+      </ul>
+    );
+  }
+
+  const countable = tiles.filter((t) => t.count !== null || t.error);
+  const visible = tiles.filter((t) => t.error || Boolean(t.value) || (t.count ?? 0) > 0);
+  const allCountableZero =
+    countable.length > 0 && countable.every((t) => !t.error && t.count === 0);
+
+  if (visible.length === 0) {
+    return (
+      <div className={styles.allDoneBanner} role="status">
+        <Icon name="checkCircle" />
+        <span>Mọi thứ đã xong — hiện không có mục nào đang chờ xử lý.</span>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {allCountableZero && (
+        <div className={styles.allDoneBanner} role="status">
+          <Icon name="checkCircle" />
+          <span>Mọi thứ đã xong — hiện không có việc nào đang chờ xử lý.</span>
+        </div>
+      )}
+      <ul className={styles.tileGrid} aria-label="Tóm tắt công việc">
+        {visible.map((tile) => {
+          const hasCount = !tile.error && (tile.count ?? 0) > 0;
+          const toneClass = tile.error
+            ? styles.tileError
+            : tile.tone === 'danger' && hasCount
+              ? styles.tileDanger
+              : tile.tone === 'accent' && hasCount
+                ? styles.tileAccent
+                : '';
+          const body = (
+            <>
+              <div className={styles.tileHead}>
+                <span className={styles.tileLabel}>{tile.label}</span>
+                <span className={styles.tileIcon} aria-hidden="true">
+                  <Icon name={tile.icon} />
+                </span>
+              </div>
+              <div className={styles.tileValueRow}>
+                <strong className={tile.value ? styles.tileValue : styles.tileCount}>
+                  {tile.error ? (
+                    <>
+                      <span aria-hidden="true">–</span>
+                      <span className={styles.srOnly}>Không tải được</span>
+                    </>
+                  ) : tile.value ? (
+                    tile.value
+                  ) : tile.count === null ? (
+                    <span aria-hidden="true">—</span>
+                  ) : (
+                    tile.count.toLocaleString('vi-VN')
+                  )}
+                </strong>
+                {tile.delta && <span className={styles.tileDelta}>{tile.delta.text}</span>}
+              </div>
+              {tile.hint && <span className={styles.tileHint}>{tile.hint}</span>}
+              {tile.sparkline && !tile.error && <Sparkline values={tile.sparkline} />}
+            </>
+          );
+          const className = `${styles.tile} ${toneClass}`.trim();
+          return (
+            <li key={tile.label}>
+              {!tile.to ? (
+                <div className={className}>{body}</div>
+              ) : tile.to.startsWith('#') ? (
+                // Mốc trong trang dùng liên kết thường để trình duyệt tự cuộn và đặt điểm đọc.
+                <a href={tile.to} className={className}>
+                  {body}
+                </a>
+              ) : (
+                <Link to={tile.to} className={className}>
+                  {body}
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -112,7 +150,7 @@ export function ArtisanTodo() {
       <OverviewTileRow tiles={tiles} />
       <section className={styles.panel} aria-labelledby="artisan-todo">
         <h2 id="artisan-todo">Việc cần làm</h2>
-        <QueryContent query={query}>
+        <QueryContent query={query} skeleton={<SkeletonCard lines={4} />}>
           {(work) => {
             const totalTodo =
               work.awaitingBid.total +
@@ -121,7 +159,16 @@ export function ArtisanTodo() {
               work.draftBatches.total;
 
             if (totalTodo === 0) {
-              return <p className={styles.allDone}>Mọi việc đã xong.</p>;
+              return (
+                <Empty
+                  compact
+                  illustration="seedling-tray"
+                  title="Mọi việc đã xong."
+                  action={{ label: 'Quản lý sản phẩm', to: '/quan-ly/san-pham' }}
+                >
+                  Hiện không có yêu cầu chào giá, phần việc hay lô nháp nào đang chờ xử lý.
+                </Empty>
+              );
             }
 
             return (
