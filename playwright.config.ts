@@ -7,6 +7,9 @@ import { e2eDatabaseUrl, e2eUploadsDir } from './scripts/e2e-database.mjs';
 const databaseUrl = e2eDatabaseUrl();
 // Thư đặt lại mật khẩu (QT-TK-08) đi qua Mailpit cục bộ của compose.yaml; E2E đọc liên kết từ API của Mailpit.
 const mailpitSmtpPort = process.env.MAILPIT_SMTP_PORT || '1025';
+// Cổng máy chủ E2E; đặt E2E_PORT khác nhau để chạy song song nhiều worktree (mỗi worktree một CSDL `_e2e`).
+const e2ePort = process.env.E2E_PORT || '3100';
+const e2eOrigin = `http://127.0.0.1:${e2ePort}`;
 const tec03 = /tec-03\.spec\.ts/;
 const round9 = /round9\.spec\.ts/;
 const round10 = /round10\.spec\.ts/;
@@ -32,7 +35,7 @@ export default defineConfig({
   reporter: process.env.CI
     ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]]
     : 'list',
-  use: { baseURL: 'http://127.0.0.1:3100', trace: 'retain-on-failure' },
+  use: { baseURL: e2eOrigin, trace: 'retain-on-failure' },
   projects: [
     {
       name: 'chromium',
@@ -136,20 +139,20 @@ export default defineConfig({
   webServer: {
     // Migrate và seed lại CSDL E2E rồi mới khởi động API; seed demo (kèm ảnh) mất vài chục giây.
     command: 'node scripts/e2e-prepare.mjs && npm start',
-    url: 'http://127.0.0.1:3100/api/health',
+    url: `${e2eOrigin}/api/health`,
     env: {
       NODE_ENV: 'production',
       PAYMENT_SANDBOX: 'true',
       TWO_FACTOR_KEY: randomBytes(32).toString('base64'),
       HOST: '127.0.0.1',
-      PORT: '3100',
+      PORT: e2ePort,
       TRUST_PROXY_HOPS: '1',
       DATABASE_URL: databaseUrl,
       UPLOADS_DIR: e2eUploadsDir,
       // .env có thể bật kho ảnh S3 cho môi trường khác; E2E luôn lưu ảnh trên đĩa riêng.
       MEDIA_S3_BUCKET: '',
       // Địa chỉ gốc công khai là chính máy chủ E2E, để liên kết trong thư đặt lại mật khẩu mở được trang thật.
-      PUBLIC_BASE_URL: 'http://127.0.0.1:3100',
+      PUBLIC_BASE_URL: e2eOrigin,
       SMTP_HOST: '127.0.0.1',
       SMTP_PORT: mailpitSmtpPort,
       SMTP_SECURE: 'false',
