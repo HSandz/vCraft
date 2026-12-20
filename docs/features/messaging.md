@@ -28,9 +28,11 @@ Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên
 
 [Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính và các vùng xếp dọc trên điện thoại. Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt. Ảnh đính kèm dùng ô chọn ảnh chung (`FilePicker`); sau khi gửi, form được `reset()` để xóa tệp đã chọn. Khi đính kèm thẻ, hộp thư chỉ đưa ra sản phẩm, lô hoặc chào giá thuộc nhà vườn và ngữ cảnh hiện tại. API chụp tiêu đề, liên kết cùng dữ liệu được phép xem.
 
-### Đọc hội thoại trên điện thoại
+### Đọc hội thoại trên máy tính và điện thoại
 
-[Hội thoại](../../apps/web/src/features/messaging/pages.tsx) nhóm tin theo ngày tại Việt Nam. Tin do người đang xem gửi nằm bên phải và tin đến nằm bên trái. Trên điện thoại, dùng đường **Danh sách hội thoại** để quay lại. Ô soạn nằm sát đáy khung, có lựa chọn ảnh và thẻ sản phẩm. Khi gửi, API kiểm tra quyền trong hội thoại trước khi ghi tin và nhận ảnh. Trình duyệt cập nhật tin nhắn và danh sách chưa đọc qua tải lại và sự kiện máy chủ.
+[Hội thoại](../../apps/web/src/features/messaging/pages.tsx) và [messaging.module.css](../../apps/web/src/features/messaging/messaging.module.css) dựng khung chiếm trọn chiều cao khung nhìn (trừ header) với vùng tin nhắn cuộn độc lập và khung soạn ghim ở đáy. Tin nhắn phân tách theo ngày Việt Nam (`Hôm nay`, `Hôm qua`, `dd/MM`) và hiển thị thời gian tương đối (di chuột thấy giờ đầy đủ). Tin của người đang xem căn phải với bong bóng màu thương hiệu (`--night`); tin đối tác căn trái với bong bóng trung tính. Ảnh đính kèm trong tin mở trực tiếp qua trình xem ảnh `PhotoViewer`.
+
+Trong khung soạn, **Đính kèm ảnh** và **Đính kèm thẻ** là hai nút biểu tượng kèm huy hiệu số lượng, bấm để mở khay chọn ngay phía trên ô nhập. Phím `Enter` gửi tin ngay, `Shift+Enter` xuống dòng (có dòng gợi ý ngay dưới ô nhập). Mỗi tin vừa gửi hiển thị trạng thái **Đang gửi…** ngay trên luồng; nếu lỗi mạng hoặc tải ảnh thất bại sẽ chuyển sang **Gửi thất bại** kèm nút **Thử lại** và **Hủy** ngay tại bong bóng. Sửa và thu hồi tin báo kết quả qua toast (`notify.success`). Trên điện thoại, danh sách và nội dung hội thoại tách thành hai màn hình riêng có nút quay lại trên thanh tiêu đề hội thoại. Khi gửi, API vẫn kiểm tra quyền trong hội thoại trước khi ghi tin và nhận ảnh; trình duyệt cập nhật qua tải lại và SSE.
 
 ## Backend và dữ liệu
 

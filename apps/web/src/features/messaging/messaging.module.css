@@ -1,27 +1,24 @@
 .inbox {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
+  gap: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  min-block-size: calc(100dvh - var(--header-h) - 10.5rem);
 }
+
 .threads,
 .conversation {
   min-inline-size: 0;
-  padding: 1rem;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 0.75rem;
-}
-.conversation {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  block-size: clamp(34rem, calc(100dvh - var(--header-h) - 5rem), 55rem);
 }
 
-.transcript {
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+.threads {
+  display: flex;
+  flex-direction: column;
+  padding: 0.85rem;
+  background: var(--paper);
 }
 
 .threads ul,
@@ -30,219 +27,475 @@
   padding: 0;
   list-style: none;
 }
+
+.threads ul {
+  margin-top: 0.75rem;
+  display: grid;
+  gap: 4px;
+}
+
 .threads a {
   display: grid;
-  gap: 0.25rem;
-  min-block-size: 3rem;
-  padding: 0.65rem;
-  border-radius: 0.4rem;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 2px 12px;
+  align-items: center;
+  min-block-size: 56px;
+  padding: 10px 12px;
+  border-radius: 12px;
   text-decoration: none;
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
-.threads a[aria-current='page'],
-.messages .mine {
-  background: var(--tone-success-bg);
-}
-.messages {
-  display: grid;
-  gap: 0.75rem;
-  margin-block: 1rem;
-}
-.messages .bubble {
-  justify-self: start;
-  max-inline-size: min(100%, 36rem);
-  overflow-wrap: anywhere;
-  padding: 0.75rem;
-  border-radius: 0.65rem;
+
+.threads a:hover {
   background: var(--mist);
 }
-.messages .mine {
-  justify-self: end;
+
+.threads a[aria-current='page'] {
+  background: var(--tone-accent-bg);
 }
+
+.monogram {
+  display: grid;
+  place-items: center;
+  grid-row: 1 / 3;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  background: var(--paper-warm);
+  color: var(--night);
+  font:
+    600 18px / 1 'Fraunces',
+    serif;
+}
+
+.threads li:nth-child(even) .monogram {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+}
+
+.threadSub {
+  font-size: 13px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.unreadBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--night);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.conversation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  block-size: calc(100dvh - var(--header-h) - 10.5rem);
+  min-block-size: 26rem;
+  background: var(--paper);
+}
+
+.threadHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1.15rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.threadHeader h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+
+.threadHeader p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mobileBack {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--radius-control);
+  color: var(--night);
+  text-decoration: none;
+  flex: none;
+}
+
+.mobileBack:hover {
+  background: var(--mist);
+}
+
+.mobileBack svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.transcript {
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 1rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.olderWrap {
+  display: flex;
+  justify-content: center;
+}
+
+.messages {
+  display: grid;
+  gap: 0.65rem;
+}
+
 .day {
   justify-self: center;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--mist);
+  border: 1px solid var(--line);
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: 12px;
+  font-weight: 600;
+  margin-block: 0.35rem;
 }
+
+.bubble {
+  justify-self: start;
+  max-inline-size: min(85%, 36rem);
+  overflow-wrap: anywhere;
+  padding: 0.65rem 0.9rem;
+  border-radius: 16px 16px 16px 4px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  color: var(--ink);
+}
+
+.mine {
+  justify-self: end;
+  border-radius: 16px 16px 4px 16px;
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+
+.pendingBubble {
+  opacity: 0.82;
+}
+
+.failedBubble {
+  background: var(--tone-danger-bg);
+  border-color: var(--tone-danger-border);
+  color: var(--tone-danger-ink);
+}
+
 .messageMeta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  align-items: center;
+  gap: 4px 8px;
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: 12px;
 }
-.messages p {
+
+.mine .messageMeta {
+  color: rgb(255 255 255 / 0.78);
+}
+
+.failedBubble .messageMeta {
+  color: var(--tone-danger-ink);
+}
+
+.bubbleBody {
   white-space: pre-wrap;
-  margin-block: 0.35rem;
+  margin: 0.3rem 0 0;
+  line-height: 1.5;
 }
+
 .card {
   display: block;
   inline-size: fit-content;
-  padding: 0.5rem;
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.65rem;
   background: var(--paper);
-  border-radius: 0.25rem;
-}
-.photos,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.photos img {
-  max-inline-size: 7rem;
-  block-size: auto;
-  border-radius: 0.25rem;
-}
-.composer,
-.composer label {
-  display: grid;
-  gap: 0.5rem;
-}
-.composer {
-  max-block-size: min(24rem, 55dvh);
-  overflow-y: auto;
-  padding: 8px 4px;
-  background: var(--paper);
-  border-block-start: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
 }
 
-.composer textarea {
-  padding: 8px;
+.card:hover {
+  text-decoration: underline;
+}
+
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.45rem;
+}
+
+.photoThumb {
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: 8px;
+  overflow: hidden;
+  background: transparent;
+  cursor: zoom-in;
+  display: block;
+}
+
+.photoThumb img {
+  display: block;
+  inline-size: 6.5rem;
+  block-size: 6.5rem;
+  object-fit: cover;
+}
+
+.bubbleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 0.35rem;
+}
+
+.mine .bubbleActions button {
+  color: rgb(255 255 255 / 0.88);
+}
+
+.mine .bubbleActions button:hover {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--paper);
+}
+
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0.4rem;
+  font-size: 12.5px;
+}
+
+.seenLine {
+  margin: 0;
+  align-self: flex-end;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.composer {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1.15rem 0.85rem;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.editBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0.35rem 0.65rem;
+  border-radius: var(--radius-control);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-ink);
+  font-size: 13px;
+}
+
+.attachTray {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  border: 1px solid var(--line);
+}
+
+.attachTray label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.attachTray select {
+  font: inherit;
+  min-block-size: 40px;
+  padding: 6px 10px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.composerRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.iconTools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.iconTool {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.iconTool:hover {
+  background: var(--mist);
+  color: var(--night);
+}
+
+.iconTool[aria-expanded='true'] {
+  background: var(--tone-accent-bg);
+  border-color: var(--tone-accent-border);
+  color: var(--night);
+}
+
+.iconTool:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.iconTool svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.toolBadge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--night);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+}
+
+.inputWrap {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.composerInput {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 44px;
+  max-block-size: 9rem;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.45;
+  resize: none;
+}
+
+.composerInput:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  background: var(--paper);
+}
+
+.composerHint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.emptyPane {
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 @media (max-width: 51.999rem) {
   .inbox[data-thread] .threads {
     display: none;
   }
-}
-
-.composer input:not([type='file']),
-.composer select,
-.composer textarea {
-  font: inherit;
-  min-block-size: 3rem;
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-.composer textarea {
-  min-block-size: 6rem;
-  resize: vertical;
-}
-@media (min-width: 52rem) {
-  .inbox {
-    grid-template-columns: minmax(15rem, 1fr) minmax(0, 2fr);
+  .inbox:not([data-thread]) .emptyPane {
+    display: none;
   }
-}
-
-.composer summary {
-  cursor: pointer;
-  font-size: var(--text-sm);
-}
-@media (max-width: 51.999rem) {
   .conversation {
-    padding: 10px;
-    block-size: clamp(27rem, calc(100dvh - var(--header-h) - 13rem), 42rem);
+    block-size: calc(100dvh - var(--header-h) - 12rem);
+    min-block-size: 24rem;
   }
-  .conversation h2,
-  .conversation header p {
-    margin-block: 3px;
+  .threadHeader {
+    padding: 0.65rem 0.75rem;
+  }
+  .transcript {
+    padding: 0.75rem;
   }
   .composer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 4px 12px;
+    padding: 0.6rem 0.75rem;
   }
-  .composer label,
-  .composer textarea,
-  .composer .actions,
-  .composer details[open] {
-    width: 100%;
-  }
-  .composer textarea {
-    min-block-size: 3rem;
-  }
-  .composer label {
-    font-size: var(--text-sm);
+  .bubble {
+    max-inline-size: 90%;
   }
 }
 
-.monogram {
-  display: none;
-}
-.threads ul {
-  margin-top: 14px;
-}
-@media (min-width: 1000px) {
+@media (min-width: 52rem) {
   .inbox {
-    gap: 0;
-    background: white;
-    border-radius: 18px;
-    border: 1px solid var(--line);
+    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
     box-shadow: var(--panel-shadow);
-  }
-  .threads,
-  .conversation {
-    border: 0;
-    background: transparent;
   }
   .threads {
     border-right: 1px solid var(--line);
-    border-radius: 0;
-    max-height: max(540px, calc(100dvh - 286px));
+    max-block-size: calc(100dvh - var(--header-h) - 10.5rem);
     overflow-y: auto;
   }
-  .threads a {
-    grid-template-columns: 40px 1fr;
-    gap: 4px 12px;
-    font-size: 15px;
-    padding: 14px 10px;
-    border-radius: 12px;
-  }
-  .threads a:hover {
-    background: #f7f6f9;
-  }
-  .threads a[aria-current='page'] {
-    background: #eee9f5;
-  }
-  .threads .monogram {
-    display: grid;
-    place-items: center;
-    grid-row: 1/3;
-    border-radius: 50%;
-    align-self: center;
-    width: 40px;
-    height: 40px;
-    background: #ebe1d0;
-    color: #5d4119;
-    font:
-      22px Fraunces,
-      serif;
-  }
-  .threads li:nth-child(even) .monogram {
-    color: #284d3c;
-    background: #e0eee6;
-  }
-  .threads a span:last-child {
-    font-size: 13px;
-    color: var(--muted);
-  }
-  .inbox:not([data-thread]) {
-    min-height: 440px;
-    align-items: center;
-  }
-  .threads {
-    align-self: stretch;
-  }
-  .conversation {
-    block-size: max(540px, calc(100dvh - 286px));
-    padding: 22px 26px;
-  }
-  .messages .bubble {
-    border-radius: 18px 18px 18px 4px;
-  }
-  .messages .mine {
-    border-radius: 18px 18px 4px;
-    background: #e9e2f3;
+  .mobileBack {
+    display: none;
   }
 }
