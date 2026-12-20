@@ -47,13 +47,13 @@ npm run db:seed                 # chỉ tài khoản BQL và 11 phân loại hoa
 
 Dữ liệu demo được nạp qua **chính các service nghiệp vụ** với đồng hồ giả (nhờ đó có yêu cầu “Không thành” và phần phân bổ “Trễ hạn” thật), đánh dấu bằng khóa `demo` trong bảng `application_metadata`; footer hiển thị “Dữ liệu demo” từ `/api/health/meta`, kể cả chân trang gọn của khu làm việc. Seed thương mại cho vườn cúc Ông Lâm có đơn lẻ hoàn tất, đánh giá xác minh, khiếu nại đơn lẻ đang mở và khiếu nại sỉ. Tên người, nhà vườn, số điện thoại đều hư cấu. Bộ ảnh gồm **405 ảnh minh họa AI Sunburst** (`309` ảnh `seed`, `80` ảnh `brand` trong đó `64` ảnh có trang dùng được xuất thành `155` tệp WebP tại `apps/web/src/assets/brand/`, `16` bản nháp `ink` đã vector hóa thành `16` SVG `currentColor` tại `apps/web/src/components/ornament/ink/`), tự host và ghi nguồn tại `/nguon-anh`, cùng 29 ảnh Wikimedia cũ vẫn giữ giấy phép ([credits](../apps/api/seed-assets/credits.json)). Ảnh AI không phải bằng chứng canh tác, vị trí thật hoặc chứng nhận. Mật khẩu **mọi tài khoản demo là `Demo12345`**; BQL là `quantri@vbloom.example` / `Admin12345` (giá trị mẫu trong `.env.example`).
 
-| Vai trò                                    | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                               |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Thành viên chỉ mua hàng (không nhà vườn)   | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi`                                                                             |
-| Thành viên có nhà vườn `active` (chủ)      | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh` |
-| Chủ nhà vườn `active` bổ sung              | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong`                                                     |
-| Chủ nhà vườn `pending` / `rejected` / `suspended` | `vuonhoamoi` (Chờ duyệt), `hoavuonpho` (Bị từ chối, có lý do), `vuonhongxua` (nhà vườn Tạm ngưng qua `suspendFarm`; **tài khoản chủ vẫn `active`**, đăng nhập và mua hàng được) |
-| Tài khoản nội bộ (không mua hàng)          | `quantri@vbloom.example` (quản trị), cùng `moderator`, `coordinator`, `finance-admin`, `super-admin`, `shipper` (đuôi `@demo.vbloom.example`, do seed thương mại giai đoạn 2 tạo) |
+| Vai trò                                           | Tài khoản (đuôi `@demo.vbloom.example`)                                                                                                                                           |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Thành viên chỉ mua hàng (không nhà vườn)          | `khachmua1`, `khachmua2`, `khachsan`, `sukien`, `hoatuoi`                                                                                                                         |
+| Thành viên có nhà vườn `active` (chủ)             | `vuoncuclam` (cúc), `hongbahanh`, `vuonlycothu`, `dongtiennhasau`, `thuocduocchubay`, `cattuonghoamai`, `layongiabao`, `cuchoamixanh`                                             |
+| Chủ nhà vườn `active` bổ sung                     | `violet-bich`, `loa-ken-thanh`, `bon-mua-an`, `cuc-minh`, `hong-lien`, `ly-huong`                                                                                                 |
+| Chủ nhà vườn `pending` / `rejected` / `suspended` | `vuonhoamoi` (Chờ duyệt), `hoavuonpho` (Bị từ chối, có lý do), `vuonhongxua` (nhà vườn Tạm ngưng qua `suspendFarm`; **tài khoản chủ vẫn `active`**, đăng nhập và mua hàng được)   |
+| Tài khoản nội bộ (không mua hàng)                 | `quantri@vbloom.example` (quản trị), cùng `moderator`, `coordinator`, `finance-admin`, `super-admin`, `shipper` (đuôi `@demo.vbloom.example`, do seed thương mại giai đoạn 2 tạo) |
 
 **Mô hình tài khoản thành viên (plans/003):** mọi tài khoản mua hàng, chủ vườn đều là `role = 'member'`; "nhà vườn" là hồ sơ gắn với tài khoản và có trạng thái riêng (`artisan_profiles.status`). Seed không tạo `farm_staff`, nên muốn thử nhân viên hãy đăng nhập chủ vườn và thêm một thành viên demo bằng email ở `/quan-ly/ho-so`. Tài khoản BQL/người giao hàng chỉ dùng được khu nội bộ, không đặt hàng. Các bảng tên cũ như "khách mua" trong tài liệu lịch sử nghĩa là thành viên không có nhà vườn.
 
@@ -372,16 +372,16 @@ Phạm vi ở [kế hoạch nhận diện, mục 8](ui-identity-plan.md). Số �
 
 Cùng một CSDL vừa seed, đo bằng [measure-web-vitals.mjs](../scripts/measure-web-vitals.mjs), trung vị 5 lượt. “Trước” là `main`, “sau” là nhánh `ui/identity-4-polish`.
 
-| Cấu hình, trang | LCP (ms) trước → sau | CLS trước → sau | Tương tác (ms) | JS tải đầu (KB) | Tổng tải đầu (KB) |
-| --- | --- | --- | --- | --- | --- |
-| Điện thoại, trang chủ | 3176 → 2240 | 0 → 0 | 40 → 40 | 236 → 173 | 946 → 748 |
-| Điện thoại, bản đồ | 3096 → 2784 | 0 → 0 | 72 → 72 | 253 → 182 | 438 → 375 |
-| Điện thoại, danh mục | 6008 → 2112 | 0 → 0 | 56 → 56 | 228 → 163 | 1011 → 862 |
-| Điện thoại, trang lô | 3604 → 3292 | 0,095 → 0 | 24 → 40 | 229 → 157 | 536 → 472 |
-| Máy tính, trang chủ | 184 → 172 | 0 → 0 | 24 → 24 | 236 → 173 | 2106 → 1916 |
-| Máy tính, bản đồ | 248 → 240 | 0,015 → 0,015 | 40 → 48 | 253 → 182 | 829 → 766 |
-| Máy tính, danh mục | 208 → 132 | 0 → 0 | 24 → 24 | 228 → 163 | 2088 → 2090 |
-| Máy tính, trang lô | 160 → 156 | 0,067 → 0 | 24 → 24 | 229 → 157 | 1064 → 955 |
+| Cấu hình, trang       | LCP (ms) trước → sau | CLS trước → sau | Tương tác (ms) | JS tải đầu (KB) | Tổng tải đầu (KB) |
+| --------------------- | -------------------- | --------------- | -------------- | --------------- | ----------------- |
+| Điện thoại, trang chủ | 3176 → 2240          | 0 → 0           | 40 → 40        | 236 → 173       | 946 → 748         |
+| Điện thoại, bản đồ    | 3096 → 2784          | 0 → 0           | 72 → 72        | 253 → 182       | 438 → 375         |
+| Điện thoại, danh mục  | 6008 → 2112          | 0 → 0           | 56 → 56        | 228 → 163       | 1011 → 862        |
+| Điện thoại, trang lô  | 3604 → 3292          | 0,095 → 0       | 24 → 40        | 229 → 157       | 536 → 472         |
+| Máy tính, trang chủ   | 184 → 172            | 0 → 0           | 24 → 24        | 236 → 173       | 2106 → 1916       |
+| Máy tính, bản đồ      | 248 → 240            | 0,015 → 0,015   | 40 → 48        | 253 → 182       | 829 → 766         |
+| Máy tính, danh mục    | 208 → 132            | 0 → 0           | 24 → 24        | 228 → 163       | 2088 → 2090       |
+| Máy tính, trang lô    | 160 → 156            | 0,067 → 0       | 24 → 24        | 229 → 157       | 1064 → 955        |
 
 - Ô bản đồ được thay bằng ảnh cố định khi đo, nên số của `/ban-do` không gồm thời gian tải ô nền. Số đo lấy khi còn dùng CARTO; việc đổi về OpenStreetMap không đổi cách đo.
 - Trên điện thoại giả lập, LCP trang bản đồ (2,8 giây) và trang lô (3,3 giây) vẫn quá ngưỡng “tốt” 2,5 giây.
@@ -389,15 +389,15 @@ Cùng một CSDL vừa seed, đo bằng [measure-web-vitals.mjs](../scripts/meas
 
 ### Kiểm tra tự động
 
-| Lệnh | Kết quả |
-| --- | --- |
-| `npm run lint`, `format:check`, `typecheck`, `build` | Đạt |
-| `npm test` | 51 file, 161 test đạt (sau khi đổi về OSM, bỏ `tile-url.test.ts` cùng mã CARTO) |
-| `npm run test:integration` | 23 file, 176 test đạt |
-| `npm run test:e2e` | 268 đạt, 50 bỏ qua theo cấu hình viewport, 0 trượt (lượt cuối) |
-| `python scripts/check_repository.py` | Đạt |
-| `python scripts/verify_demo_images.py` | `PASS: 405 ảnh Sunburst`, 202,9 MiB JPEG |
-| `python -m unittest discover -s scripts/tests` | 16 test đạt |
+| Lệnh                                                 | Kết quả                                                                         |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `npm run lint`, `format:check`, `typecheck`, `build` | Đạt                                                                             |
+| `npm test`                                           | 51 file, 161 test đạt (sau khi đổi về OSM, bỏ `tile-url.test.ts` cùng mã CARTO) |
+| `npm run test:integration`                           | 23 file, 176 test đạt                                                           |
+| `npm run test:e2e`                                   | 268 đạt, 50 bỏ qua theo cấu hình viewport, 0 trượt (lượt cuối)                  |
+| `python scripts/check_repository.py`                 | Đạt                                                                             |
+| `python scripts/verify_demo_images.py`               | `PASS: 405 ảnh Sunburst`, 202,9 MiB JPEG                                        |
+| `python -m unittest discover -s scripts/tests`       | 16 test đạt                                                                     |
 
 Lượt E2E đầy đủ đầu tiên của đợt này có **255 đạt, 13 trượt, 50 bỏ qua**. Chạy cùng các file đó trên `main` thì 10 ca cũng trượt, tức là có sẵn trước đợt này:
 
@@ -618,15 +618,15 @@ Lượt kiểm tra Phase 0 trên CSDL cục bộ đã qua 106 ca unit và 150 ca
 
 Chạy migration trước khi nạp demo. Đặt `PAYMENT_SANDBOX=true` cho máy phát triển để mô phỏng VietQR, VNPay và MoMo. Sinh `TWO_FACTOR_KEY` bằng `openssl rand -base64 32` và giữ trong cấu hình riêng của môi trường. Khóa này dùng để đọc TOTP và PIN đang hoạt động. Playwright tự dùng khóa riêng trên máy chủ và CSDL E2E. SMTP cục bộ dùng Mailpit cho mã email 2FA.
 
-| Cấu hình                                                                       | Mục đích                                                        |
-| ------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `WHOLESALE_DEPOSIT_PERCENT`                                                    | Mặc định 30. Đặt 100 để áp dụng trả toàn bộ cho đơn mới.        |
-| `VIETQR_BANK_BIN`, `VIETQR_BANK_ACCOUNT`, `VIETQR_WEBHOOK_SECRET`              | Tài khoản thụ hưởng và khóa HMAC của nguồn đối soát.            |
-| `VNPAY_CHECKOUT_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`                    | Cổng merchant VNPay. Đăng ký IPN tại `/api/payments/ipn/vnpay`. |
-| `MOMO_CHECKOUT_URL`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY` | API tạo phiên MoMo và khóa kiểm tra IPN.                        |
-| `VNPAY_WEBHOOK_SECRET`, `MOMO_WEBHOOK_SECRET`                                  | Khóa riêng nếu dùng nguồn đối soát chuẩn hóa thay IPN gốc.      |
-| `SEPAY_WEBHOOK_API_KEY`, `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_NAME` | Bật chuyển khoản SePay; khai đủ bốn biến hoặc bỏ trống cả bốn. Webhook `POST /api/payments/ipn/sepay`, chứng thực API Key. |
-| `SEPAY_PAYMENT_PREFIX` | Tiền tố mã thanh toán (2-5 chữ cái, mặc định `VBL`), khớp cấu trúc mã khai trên SePay. Xem [payments](features/payments.md#thanh-toan-qua-sepay). |
+| Cấu hình                                                                                 | Mục đích                                                                                                                                          |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WHOLESALE_DEPOSIT_PERCENT`                                                              | Mặc định 30. Đặt 100 để áp dụng trả toàn bộ cho đơn mới.                                                                                          |
+| `VIETQR_BANK_BIN`, `VIETQR_BANK_ACCOUNT`, `VIETQR_WEBHOOK_SECRET`                        | Tài khoản thụ hưởng và khóa HMAC của nguồn đối soát.                                                                                              |
+| `VNPAY_CHECKOUT_URL`, `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`                              | Cổng merchant VNPay. Đăng ký IPN tại `/api/payments/ipn/vnpay`.                                                                                   |
+| `MOMO_CHECKOUT_URL`, `MOMO_PARTNER_CODE`, `MOMO_ACCESS_KEY`, `MOMO_SECRET_KEY`           | API tạo phiên MoMo và khóa kiểm tra IPN.                                                                                                          |
+| `VNPAY_WEBHOOK_SECRET`, `MOMO_WEBHOOK_SECRET`                                            | Khóa riêng nếu dùng nguồn đối soát chuẩn hóa thay IPN gốc.                                                                                        |
+| `SEPAY_WEBHOOK_API_KEY`, `SEPAY_BANK_CODE`, `SEPAY_ACCOUNT_NUMBER`, `SEPAY_ACCOUNT_NAME` | Bật chuyển khoản SePay; khai đủ bốn biến hoặc bỏ trống cả bốn. Webhook `POST /api/payments/ipn/sepay`, chứng thực API Key.                        |
+| `SEPAY_PAYMENT_PREFIX`                                                                   | Tiền tố mã thanh toán (2-5 chữ cái, mặc định `VBL`), khớp cấu trúc mã khai trên SePay. Xem [payments](features/payments.md#thanh-toan-qua-sepay). |
 
 `npm run db:seed:demo` tạo các đơn minh họa chờ cọc, đang sản xuất, đã giao, đã quyết toán và đang khiếu nại. Tên bắt đầu bằng **Minh họa ·**. Trong CSDL demo có bảng kê xe lạnh, ảnh bàn giao riêng tư, ví, yêu cầu rút đang chờ và chứng từ tải được.
 
