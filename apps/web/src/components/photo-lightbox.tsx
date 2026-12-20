@@ -1,20 +1,73 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import Lightbox from 'yet-another-react-lightbox';
+import Captions from 'yet-another-react-lightbox/plugins/captions';
+import Counter from 'yet-another-react-lightbox/plugins/counter';
+import Zoom from 'yet-another-react-lightbox/plugins/zoom';
+import 'yet-another-react-lightbox/styles.css';
+import 'yet-another-react-lightbox/plugins/captions.css';
+import 'yet-another-react-lightbox/plugins/counter.css';
 import type { Media } from '../lib/types';
-import { dismissOnBackdrop } from './light-dismiss';
 import styles from './photo-lightbox.module.css';
-import { Button, Photo } from './ui';
-import uiStyles from './ui.module.css';
+import { Photo } from './ui';
 
-/** Ảnh nhỏ bấm vào mở xem lớn ngay trên trang; đóng bằng nút, phím Esc hoặc bấm ra ngoài. */
+const LABELS = {
+  Previous: 'Ảnh trước',
+  Next: 'Ảnh sau',
+  Close: 'Đóng',
+  Lightbox: 'Xem ảnh',
+  Carousel: 'Bộ ảnh',
+  Slide: 'Ảnh',
+  'Photo gallery': 'Bộ ảnh',
+  '{index} of {total}': '{index}/{total}',
+  'Zoom in': 'Phóng to',
+  'Zoom out': 'Thu nhỏ',
+};
+
+/**
+ * Trình xem ảnh toàn màn hình có điều khiển ngoài (thư viện Yet Another React Lightbox):
+ * vuốt/phím mũi tên đổi ảnh, chụm hoặc bấm đúp để phóng to, Esc để đóng. `index = null` là đang đóng.
+ * Dùng cho thư viện ảnh tự vẽ (ảnh sản phẩm, ảnh nhật ký lô, ảnh giao hàng).
+ */
+export function PhotoViewer({
+  photos,
+  label,
+  index,
+  onClose,
+  captions,
+}: {
+  photos: Media[];
+  label: string;
+  index: number | null;
+  onClose: () => void;
+  /** Chú thích từng ảnh, cùng thứ tự với `photos`. */
+  captions?: (string | undefined)[];
+}) {
+  return (
+    <Lightbox
+      open={index !== null}
+      index={index ?? 0}
+      close={onClose}
+      plugins={[Zoom, Counter, ...(captions ? [Captions] : [])]}
+      labels={LABELS}
+      carousel={{ finite: photos.length <= 1 }}
+      render={photos.length <= 1 ? { buttonPrev: () => null, buttonNext: () => null } : undefined}
+      controller={{ closeOnBackdropClick: true }}
+      styles={{ container: { backgroundColor: 'rgb(27 20 46 / 0.94)' } }}
+      slides={photos.map((photo, position) => ({
+        src: photo.large,
+        alt: photo.alt || `${label} ${position + 1}`,
+        width: photo.width,
+        height: photo.height,
+        ...(captions?.[position] && { description: captions[position] }),
+      }))}
+    />
+  );
+}
+
+/** Hàng ảnh nhỏ, bấm vào mở xem lớn (vuốt, phóng to, Esc để đóng). */
 export function PhotoLightbox({ photos, label }: { photos: Media[]; label: string }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [index, setIndex] = useState<number | null>(null);
   if (!photos.length) return null;
-  const current = index === null ? undefined : photos[index];
-  const open = (next: number) => {
-    setIndex(next);
-    dialog.current?.showModal();
-  };
   return (
     <>
       <ul className={styles.thumbs}>
@@ -23,53 +76,14 @@ export function PhotoLightbox({ photos, label }: { photos: Media[]; label: strin
             <button
               type="button"
               aria-label={`Xem lớn: ${label} ${position + 1}`}
-              onClick={() => open(position)}
+              onClick={() => setIndex(position)}
             >
               <Photo media={photo} alt="" />
             </button>
           </li>
         ))}
       </ul>
-      <dialog
-        ref={dialog}
-        {...{ closedby: 'any' }}
-        className={`${uiStyles.dialog} ${styles.viewer}`}
-        aria-label={label}
-        onClick={dismissOnBackdrop}
-        onClose={() => setIndex(null)}
-      >
-        {current && (
-          <>
-            <img src={current.large} alt={current.alt || `${label} ${index! + 1}`} />
-            <div className={styles.bar}>
-              <p aria-live="polite">
-                {label} {index! + 1}/{photos.length}
-              </p>
-              {photos.length > 1 && (
-                <>
-                  <Button
-                    type="button"
-                    tone="secondary"
-                    onClick={() => setIndex((index! + photos.length - 1) % photos.length)}
-                  >
-                    Ảnh trước
-                  </Button>
-                  <Button
-                    type="button"
-                    tone="secondary"
-                    onClick={() => setIndex((index! + 1) % photos.length)}
-                  >
-                    Ảnh sau
-                  </Button>
-                </>
-              )}
-              <Button type="button" onClick={() => dialog.current?.close()}>
-                Đóng
-              </Button>
-            </div>
-          </>
-        )}
-      </dialog>
+      <PhotoViewer photos={photos} label={label} index={index} onClose={() => setIndex(null)} />
     </>
   );
 }
