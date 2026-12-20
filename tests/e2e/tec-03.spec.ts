@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { sentValue } from './combobox';
 import { applyFarm } from './accounts';
+import { toast } from './toast';
 
 /**
  * Vòng 7: sửa nhập liệu (A1…A6) và các màn hình còn thiếu của TEC-03 (B1…B5). Chạy ở 390 và 1440 px (xem
@@ -497,7 +498,7 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
     // Lưu qua API thật và đọc lại đề nghị chờ BQL duyệt (QT-BD-07 / FR-FARM-04).
     await page.getByRole('button', { name: 'Lưu vị trí' }).click();
     await expect(
-      page.getByText('Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'),
+      toast(page, 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'),
     ).toBeVisible();
     const saved = await api<{
       pendingChangeRequest: { payload: { lat: number; lng: number } } | null;
@@ -590,7 +591,7 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
     await expect(page.locator('.leaflet-marker-icon')).toHaveCount(1);
     await page.getByRole('button', { name: 'Lưu vị trí' }).click();
     await expect(
-      page.getByText('Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'),
+      toast(page, 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'),
     ).toBeVisible();
     await shot(page, 'b1-tile-error', locationPanel(page));
     fail = false;
@@ -1001,8 +1002,8 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
     await expect(
       page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem'),
     ).toHaveCount(4);
-    await expect(panel.getByText('Mọi việc đã xong.')).toBeVisible();
-    await expect(panel.getByRole('heading', { level: 3 })).toHaveCount(0);
+    await expect(panel.getByRole('heading', { level: 3, name: 'Mọi việc đã xong.' })).toBeVisible();
+    await expect(panel.getByRole('region')).toHaveCount(0);
     await shot(page, 'b4-todo-empty');
     await noOverflow(page);
   });

@@ -163,6 +163,9 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       (row) => row.allocationId === assigned.id,
     )!;
     await courier.goto('/giao-hang');
+    if (width <= 720) {
+      await courier.getByRole('button', { name: /Danh sách/ }).click();
+    }
     const card = courier.locator('li').filter({ hasText: drop.farmName });
     await expect(card.getByRole('link', { name: 'Gọi người nhận' })).toHaveAttribute(
       'href',

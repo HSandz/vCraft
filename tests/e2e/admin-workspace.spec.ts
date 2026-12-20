@@ -399,7 +399,9 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await confirmAction(admin, 'Khóa tài khoản', (dialog) =>
       dialog.getByLabel('Lý do khóa tài khoản').fill('Kiểm tra khóa phiên của tài khoản thử.'),
     );
-    await expect(admin.getByRole('row').filter({ hasText: name })).toContainText('Tạm khóa');
+    await expect(
+      admin.getByRole('row').or(admin.getByRole('listitem')).filter({ hasText: name }),
+    ).toContainText('Tạm khóa');
     await buyer.goto('/yeu-cau-bao-gia');
     await expect(buyer).toHaveURL(/dang-nhap\?tiep-tuc=/);
 
@@ -427,7 +429,9 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await admin.goto('/quan-tri/tai-khoan');
     await admin.getByLabel('Tìm kiếm', { exact: true }).fill(email);
     await expect(admin).toHaveURL(/tim=/);
-    await expect(admin.getByRole('row').filter({ hasText: name })).toHaveCount(1);
+    await expect(
+      admin.getByRole('row').or(admin.getByRole('listitem')).filter({ hasText: name }),
+    ).toHaveCount(1);
     await accountActions.click();
     await admin.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
     await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
