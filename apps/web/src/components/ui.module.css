@@ -585,3 +585,104 @@
     justify-items: start;
   }
 }
+
+/* Lý do nút bị tắt (1.4): đặt gọn dưới nút và nối qua aria-describedby. */
+.buttonWrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+.disabledReason {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  max-width: 34ch;
+}
+
+/* Trạng thái rỗng gọn bên trong thẻ/panel. */
+.stateCompact {
+  padding: 1.75rem 1.25rem;
+  gap: 0.55rem;
+  margin: 0;
+  background: transparent;
+}
+.stateCompact h3 {
+  margin: 0;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--ink);
+}
+.stateCompact p {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  max-width: 44ch;
+}
+.stateAction {
+  margin-top: 0.25rem;
+}
+
+/* Khung tải xương (1.5): giữ bố cục không nhảy và tắt shimmer khi giảm chuyển động. */
+.srOnly {
+  composes: srOnly from './controls.module.css';
+}
+.skeleton {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  background: var(--tone-neutral-bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    background: linear-gradient(
+      90deg,
+      var(--tone-neutral-bg) 0%,
+      var(--paper) 45%,
+      var(--tone-neutral-bg) 90%
+    );
+    background-size: 220% 100%;
+    animation: ui-shimmer 1.5s var(--ease-out-soft, ease) infinite;
+  }
+}
+@keyframes ui-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.skeletonText {
+  display: grid;
+  gap: 10px;
+}
+.skeletonCard {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.skeletonTable {
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.skeletonTableRow {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 15px 14px;
+  background: var(--paper);
+}
+.skeletonTableRow > .skeleton {
+  flex: 1;
+}
+.skeletonTableRow > .skeletonWide {
+  flex: 2;
+}
