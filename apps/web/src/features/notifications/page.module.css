@@ -1,0 +1,366 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.85rem;
+}
+
+.tablist {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.tabButton {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font:
+    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
+    sans-serif;
+  cursor: pointer;
+}
+
+.tabButton:hover,
+.tabButton[aria-selected='true'] {
+  color: var(--ink);
+}
+
+.tabButton[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid var(--night);
+}
+
+.tabButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+}
+
+.unreadCount {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  padding-bottom: 6px;
+}
+
+.typeChips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 0.85rem;
+  margin-bottom: 0.5rem;
+}
+
+.typeChip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    600 13px / 1.3 'Be Vietnam Pro',
+    sans-serif;
+  cursor: pointer;
+}
+
+.typeChip:hover {
+  background: var(--mist);
+}
+
+.typeChip[aria-pressed='true'] {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+
+.typeChip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.groups {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.group {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.dayHeading {
+  margin: 0;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.row:last-child {
+  border-bottom: 0;
+}
+
+.row:hover {
+  background: var(--mist);
+}
+
+.rowUnread {
+  background: color-mix(in srgb, var(--tone-accent-bg) 42%, var(--paper));
+}
+
+.rowUnread:hover {
+  background: color-mix(in srgb, var(--tone-accent-bg) 68%, var(--paper));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row {
+    transition: background-color var(--dur-1) var(--ease-out-soft);
+  }
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  border-radius: 10px;
+  flex: none;
+}
+
+.icon svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.tone_orders {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+}
+
+.tone_quotes {
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-ink);
+}
+
+.tone_payments {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+
+.tone_messages {
+  background: var(--tone-info-bg);
+  color: var(--tone-info-ink);
+}
+
+.tone_disputes {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+}
+
+.tone_other {
+  background: var(--tone-neutral-bg);
+  color: var(--tone-neutral-ink);
+}
+
+.main {
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.titleLink,
+.titleText {
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  text-decoration: none;
+}
+
+.rowUnread .titleLink,
+.rowUnread .titleText {
+  font-weight: 600;
+}
+
+.titleLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.titleLink:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.time {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.unreadDot {
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--night);
+  flex: none;
+}
+
+.markButton {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.markButton:hover:not([aria-disabled='true']) {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--night);
+}
+
+.markButton:is([aria-disabled='true'], [aria-busy='true']) {
+  background: var(--tone-accent-bg);
+  color: var(--night);
+  cursor: wait;
+}
+
+.markButton:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.markButton svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.notifSpinner {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid var(--line);
+  border-top-color: var(--night);
+  border-radius: 50%;
+  animation: notif-spin 0.75s linear infinite;
+}
+
+@keyframes notif-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notifSpinner {
+    animation: none;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.moreWrap {
+  display: flex;
+  justify-content: center;
+  padding-top: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .row {
+    grid-template-columns: 36px minmax(0, 1fr);
+    align-items: start;
+    gap: 0.5rem 0.65rem;
+    padding: 0.7rem 0.75rem;
+  }
+  .icon {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+  .aside {
+    grid-column: 2;
+    justify-content: flex-start;
+    margin-top: 2px;
+  }
+  .markButton {
+    margin-inline-start: auto;
+  }
+}

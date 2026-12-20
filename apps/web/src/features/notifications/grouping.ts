@@ -4,6 +4,39 @@ export interface DayGroup<T> {
   items: T[];
 }
 
+export type NotificationCategory =
+  'orders' | 'quotes' | 'payments' | 'messages' | 'disputes' | 'other';
+
+export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> = {
+  orders: 'Đơn hàng',
+  quotes: 'Báo giá',
+  payments: 'Thanh toán',
+  messages: 'Tin nhắn',
+  disputes: 'Khiếu nại',
+  other: 'Khác',
+};
+
+/** Phân loại thông báo theo tiền tố `type` để lọc và tô màu biểu tượng. */
+export function notificationCategory(type?: string): NotificationCategory {
+  const prefix = type?.split('.')[0] ?? '';
+  if (['order', 'allocation', 'reallocation', 'retail_order', 'shipment'].includes(prefix)) {
+    return 'orders';
+  }
+  if (['request', 'bid', 'plan'].includes(prefix)) {
+    return 'quotes';
+  }
+  if (['payment', 'payout'].includes(prefix)) {
+    return 'payments';
+  }
+  if (prefix === 'message') {
+    return 'messages';
+  }
+  if (['dispute', 'retail_dispute', 'complaint'].includes(prefix)) {
+    return 'disputes';
+  }
+  return 'other';
+}
+
 /** Đổi thời điểm ISO sang chuỗi ngày YYYY-MM-DD theo múi giờ Asia/Ho_Chi_Minh (UTC+7). */
 export function vnCalendarDay(input: Date | string): string {
   const date = typeof input === 'string' ? new Date(input) : input;
@@ -16,6 +49,26 @@ export function formatNotificationDayLabel(dayKey: string, now: Date = new Date(
   if (dayKey === todayKey) return 'Hôm nay';
   const yesterdayKey = vnCalendarDay(new Date(now.getTime() - 86_400_000));
   if (dayKey === yesterdayKey) return 'Hôm qua';
+  const [, month, day] = dayKey.split('-');
+  return `${day}/${month}`;
+}
+
+/** Thời gian tương đối ngắn gọn bằng tiếng Việt ("Vừa xong", "5 phút trước", "2 giờ trước", "Hôm qua", "3 ngày trước", hoặc dd/MM). */
+export function formatRelativeTime(input: Date | string, now: Date = new Date()): string {
+  const target = typeof input === 'string' ? new Date(input) : input;
+  const diffMs = now.getTime() - target.getTime();
+  if (diffMs < 60_000) return 'Vừa xong';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `${mins} phút trước`;
+  const hours = Math.floor(diffMs / 3_600_000);
+  if (hours < 24 && vnCalendarDay(target) === vnCalendarDay(now)) {
+    return `${hours} giờ trước`;
+  }
+  const dayKey = vnCalendarDay(target);
+  const yesterdayKey = vnCalendarDay(new Date(now.getTime() - 86_400_000));
+  if (dayKey === yesterdayKey) return 'Hôm qua';
+  const days = Math.floor(diffMs / 86_400_000);
+  if (days >= 2 && days < 7) return `${days} ngày trước`;
   const [, month, day] = dayKey.split('-');
   return `${day}/${month}`;
 }
