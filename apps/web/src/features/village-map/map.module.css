@@ -78,6 +78,13 @@
   font-size: 14px;
   cursor: pointer;
 }
+.layer:has(input:checked) {
+  border-color: var(--night);
+  background: var(--paper);
+}
+.layer:has(input:not(:checked)) {
+  color: var(--muted);
+}
 .control,
 .layer,
 .legend summary,

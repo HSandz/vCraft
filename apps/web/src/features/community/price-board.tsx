@@ -1,9 +1,10 @@
-import type { CSSProperties } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMemo, type CSSProperties } from 'react';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import catalog from '../catalog/catalog.module.css';
 import { Select } from '../../components/controls';
+import { Sparkline, type SparklineTone } from '../../components/sparkline';
 import { Empty, ErrorState, Field, Loading } from '../../components/ui';
 import { date, unitName } from '../../lib/format';
 import { getCategories } from '../catalog/api';
@@ -13,14 +14,23 @@ import styles from './price-board.module.css';
 
 export type { PriceBoardItem, PriceBoardResponse };
 
-export const TREND_VIEW = {
-  up: { symbol: '▲', label: 'Tăng', className: styles.trendUp },
-  down: { symbol: '▼', label: 'Giảm', className: styles.trendDown },
-  flat: { symbol: '—', label: 'Ổn định', className: styles.trendFlat },
-} as const;
+export const TREND_VIEW: Record<
+  PriceBoardItem['trend'],
+  { symbol: string; label: string; className: string; sparkTone: SparklineTone }
+> = {
+  up: { symbol: '▲', label: 'Tăng', className: styles.trendUp, sparkTone: 'leaf' },
+  down: { symbol: '▼', label: 'Giảm', className: styles.trendDown, sparkTone: 'son' },
+  flat: { symbol: '—', label: 'Ổn định', className: styles.trendFlat, sparkTone: 'night' },
+};
 
 const vndRange = (min: string, max: string) =>
   `${BigInt(min).toLocaleString('vi-VN')}–${BigInt(max).toLocaleString('vi-VN')}\u00a0đ`;
+
+const itemHistoryKey = (item: Pick<PriceBoardItem, 'categorySlug' | 'flowerLabel' | 'grade'>) =>
+  `${item.categorySlug}|${item.flowerLabel}|${item.grade}`;
+
+const midPrice = (item: Pick<PriceBoardItem, 'minPriceVnd' | 'maxPriceVnd'>) =>
+  Math.round((Number(item.minPriceVnd) + Number(item.maxPriceVnd)) / 2);
 
 export function PriceBoardPage() {
   const { params, update } = useFilters();
@@ -31,6 +41,47 @@ export function PriceBoardPage() {
     queryKey: ['price-board', category, week],
     queryFn: ({ signal }) => getPriceBoard({ category, week }, signal),
   });
+
+  // Lấy tối đa 5 tuần liền trước tuần đang xem để dựng biểu đồ đường lịch sử giá.
+  const previousWeeks = useMemo(() => {
+    const allWeeks = query.data?.weeks ?? [];
+    const current = query.data?.effectiveWeek;
+    if (!current || allWeeks.length < 2) return [];
+    const idx = allWeeks.indexOf(current);
+    const start = idx >= 0 ? idx + 1 : 0;
+    return allWeeks.slice(start, start + 5).filter((w) => w !== current);
+  }, [query.data]);
+
+  const historyQueries = useQueries({
+    queries: previousWeeks.map((w) => ({
+      queryKey: ['price-board', category, w],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        getPriceBoard({ category, week: w }, signal),
+      staleTime: 5 * 60_000,
+    })),
+  });
+
+  const historyByKey = useMemo(() => {
+    const map = new Map<string, number[]>();
+    if (!query.data?.items.length) return map;
+    // Thứ tự thời gian từ cũ đến mới: các tuần trước (đảo ngược vì API trả DESC) rồi tuần hiện tại.
+    const snapshots = [
+      ...historyQueries
+        .map((q) => q.data)
+        .filter((d): d is PriceBoardResponse => Boolean(d))
+        .reverse(),
+      query.data,
+    ];
+    for (const snap of snapshots) {
+      for (const entry of snap.items) {
+        const key = itemHistoryKey(entry);
+        const series = map.get(key) ?? [];
+        series.push(midPrice(entry));
+        map.set(key, series);
+      }
+    }
+    return map;
+  }, [query.data, historyQueries]);
 
   const tableStyle = {
     '--col-2': '"Loại hoa"',
@@ -122,6 +173,7 @@ export function PriceBoardPage() {
             <tbody>
               {query.data.items.map((item) => {
                 const trend = TREND_VIEW[item.trend];
+                const series = historyByKey.get(itemHistoryKey(item)) ?? [];
                 return (
                   <tr key={item.id}>
                     <th scope="row">{item.flowerLabel}</th>
@@ -138,9 +190,18 @@ export function PriceBoardPage() {
                       {unitName[item.unit] ?? item.unit}
                     </td>
                     <td>
-                      <span className={trend.className}>
-                        <span aria-hidden="true">{trend.symbol}</span> {trend.label}
-                      </span>
+                      <div className={styles.trendCell}>
+                        <span className={trend.className}>
+                          <span aria-hidden="true">{trend.symbol}</span> {trend.label}
+                        </span>
+                        {series.length >= 2 && (
+                          <Sparkline
+                            values={series}
+                            tone={trend.sparkTone}
+                            className={styles.trendSpark}
+                          />
+                        )}
+                      </div>
                     </td>
                     <td>{item.note || `Cập nhật ${date(item.updatedAt)}`}</td>
                   </tr>

@@ -285,7 +285,8 @@ export function MapPage() {
                 className={styles.layer}
                 name="diem-chung"
                 aria-label="Điểm chung của làng"
-                label="Điểm chung"
+                aria-checked={showLandmarks}
+                label={showLandmarks ? 'Điểm chung: Đang bật' : 'Điểm chung: Đang tắt'}
                 checked={showLandmarks}
                 onChange={(e) => change('diem-chung', e.target.checked ? '' : '0')}
               />

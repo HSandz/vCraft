@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../components/icons';
 import { InkIllustration } from '../../components/ornament';
+import { PhotoViewer } from '../../components/photo-lightbox';
 import { Photo } from '../../components/ui';
 import { date } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { News } from './api';
 import {
   effectiveLine,
@@ -150,20 +152,10 @@ export function BodyBlocks({ body }: { body: string }) {
   );
 }
 
-/** Bộ ảnh nhỏ cuối bài; bấm một ảnh mở bản lớn trong hộp thoại, Escape đóng và trả focus. */
+/** Bộ ảnh nhỏ cuối bài; bấm một ảnh mở trình xem ảnh toàn màn hình (vuốt, phóng to, Esc đóng). */
 export function Gallery({ images, title }: { images: News['images']; title: string }) {
   const [open, setOpen] = useState<number | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
-  const opener = useRef<HTMLButtonElement | null>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open !== null && !element.open) element.showModal();
-    if (open === null && element.open) element.close();
-  }, [open]);
   if (!images.length) return null;
-  const current = open === null ? null : images[open];
   return (
     <section className={styles.gallery} aria-label="Ảnh trong bài">
       <ul>
@@ -172,66 +164,46 @@ export function Gallery({ images, title }: { images: News['images']; title: stri
             <button
               type="button"
               aria-label={`Xem ảnh lớn: ${image.alt || title}`}
-              onClick={(event) => {
-                opener.current = event.currentTarget;
-                setOpen(index);
-              }}
+              onClick={() => setOpen(index)}
             >
               <Photo media={image} alt={image.alt || title} ratio="3/2" />
             </button>
           </li>
         ))}
       </ul>
-      <dialog
-        ref={dialog}
-        className={styles.lightbox}
-        aria-labelledby={titleId}
-        onClose={() => {
-          setOpen(null);
-          opener.current?.focus();
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) setOpen(null);
-        }}
-      >
-        <p id={titleId} className={styles.lightboxTitle}>
-          {current?.alt || title}
-        </p>
-        {current && <Photo media={current} alt={current.alt || title} large eager sizes="90vw" />}
-        <button type="button" className={styles.lightboxClose} onClick={() => setOpen(null)}>
-          <Icon name="close" />
-          <span>Đóng</span>
-        </button>
-      </dialog>
+      <PhotoViewer
+        photos={images}
+        label={title}
+        index={open}
+        onClose={() => setOpen(null)}
+        captions={images.map((image) => image.alt || undefined)}
+      />
     </section>
   );
 }
 
-/** Sao chép địa chỉ bài viết, có xác nhận bằng chữ cho người dùng và trình đọc màn hình. */
+/** Sao chép địa chỉ bài viết, báo kết quả bằng thông báo nổi (toast). */
 export function CopyLink() {
-  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
+  const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   async function copy() {
     try {
       await navigator.clipboard.writeText(window.location.href);
-      setState('done');
+      setCopied(true);
+      notify.copied('liên kết bài viết');
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 2500);
     } catch {
-      setState('failed');
+      notify.error('Không sao chép được. Hãy chọn địa chỉ trên thanh trình duyệt.');
     }
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setState('idle'), 4000);
   }
   return (
     <div className={styles.copy}>
       <button type="button" onClick={() => void copy()}>
-        <Icon name={state === 'done' ? 'check' : 'link'} />
+        <Icon name={copied ? 'check' : 'link'} />
         Sao chép liên kết
       </button>
-      <span role="status">
-        {state === 'done' && 'Đã sao chép liên kết.'}
-        {state === 'failed' && 'Không sao chép được. Hãy chọn địa chỉ trên thanh trình duyệt.'}
-      </span>
     </div>
   );
 }
