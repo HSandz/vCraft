@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type HomeExperienceSummary, type Product } from './api';
@@ -328,90 +328,180 @@ function HomeContent({ home }: { home: Home }) {
           <HomePriceSnapshot />
         </div>
       </section>
-      <div className={styles.moreVillage}>
-        <div className={styles.wrap}>
-          <h2>Chuyện làng hoa</h2>
-          <Link to="/lang-hoa">Khám phá làng Tây Tựu</Link>
+      <VillageStoriesSection home={home} openFarms={openFarms} />
+      <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
+    </>
+  );
+}
+
+const VILLAGE_STORY_TABS = [
+  {
+    id: 'history',
+    title: 'Lịch sử & nhịp ngày',
+    subtitle: 'Gần một thế kỷ giữ nghề bên sông Nhuệ',
+    image: 'village-lane',
+  },
+  {
+    id: 'map',
+    title: 'Đường vào làng & bản đồ',
+    subtitle: 'Tìm vườn đang mở cửa và lối đi thực tế',
+    image: 'day-0530-harvest',
+  },
+  {
+    id: 'moments',
+    title: 'Nhật ký luống & lời kể',
+    subtitle: 'Khoảnh khắc từ vườn và đánh giá xác thực',
+    image: 'day-0800-bundling',
+  },
+] as const;
+
+type StoryTabId = (typeof VILLAGE_STORY_TABS)[number]['id'];
+
+function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: number }) {
+  const [activeTab, setActiveTab] = useState<StoryTabId>('history');
+
+  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const total = VILLAGE_STORY_TABS.length;
+    const nextIndex: Record<string, number> = {
+      ArrowLeft: (index + total - 1) % total,
+      ArrowRight: (index + 1) % total,
+      Home: 0,
+      End: total - 1,
+    };
+    const target = nextIndex[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const nextTab = VILLAGE_STORY_TABS[target]!;
+    setActiveTab(nextTab.id);
+    event.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus();
+  }
+
+  return (
+    <section className={styles.moreVillage} aria-labelledby="village-stories-heading">
+      <div className={styles.wrap}>
+        <div className={styles.villageStoriesHeader}>
+          <div>
+            <FlowerRule align="start" eyebrow="chuyện làng nghề" />
+            <h2 id="village-stories-heading">Chuyện làng hoa</h2>
+          </div>
+          <Link to="/lang-hoa">Khám phá làng Tây Tựu →</Link>
         </div>
-        <details>
-          <summary className={styles.wrap}>Lịch sử làng và một ngày trên ruộng hoa</summary>{' '}
-          <PaperTexture variant="giay-do" className={`${styles.introBand}`}>
-            <div className={`${styles.wrap} ${styles.introGrid}`}>
-              <div className={styles.introPhotoWrap}>
-                <BrandImage
-                  name="village-lane"
-                  alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm"
-                  className={styles.archImage}
-                  sizes="(max-width: 767px) 100vw, 45vw"
-                />
-              </div>
-              <div className={styles.introCopy}>
-                <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
-                <h2>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h2>
-                <p className={styles.dropCap}>
-                  Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ
-                  thuật thắp đèn giữ nụ, chăm lứa hoa theo từng kỳ thời tiết và họp phiên chợ đêm
-                  trước khi bình minh lên trên phố Hà Nội.
-                </p>
-                <dl className={styles.highlights}>
-                  {VILLAGE_HIGHLIGHTS.map((item) => (
-                    <div key={item.value}>
-                      <dt>{item.value}</dt>
-                      <dd>{item.label}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className={styles.inlineAction}>
-                  <ActionLink to="/lang-hoa" tone="secondary">
-                    Câu chuyện làng hoa
-                  </ActionLink>
-                  <Link className={styles.sourceRef} to="/lang-hoa#nguon">
-                    Xem nguồn tư liệu
-                  </Link>
+
+        <div className={styles.storyTabs} role="tablist" aria-labelledby="village-stories-heading">
+          {VILLAGE_STORY_TABS.map((tab, index) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`story-tab-${tab.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`story-panel-${tab.id}`}
+                tabIndex={selected ? 0 : -1}
+                className={styles.storyTab}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                <span className={styles.storyTabThumb} aria-hidden="true">
+                  <BrandImage name={tab.image} sizes="96px" alt="" />
+                </span>
+                <span className={styles.storyTabCopy}>
+                  <strong>{tab.title}</strong>
+                  <span>{tab.subtitle}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div
+        id={`story-panel-${activeTab}`}
+        role="tabpanel"
+        aria-labelledby={`story-tab-${activeTab}`}
+        className={styles.storyPanel}
+      >
+        {activeTab === 'history' && (
+          <>
+            <PaperTexture variant="giay-do" className={styles.introBand}>
+              <div className={`${styles.wrap} ${styles.introGrid}`}>
+                <div className={styles.introPhotoWrap}>
+                  <BrandImage
+                    name="village-lane"
+                    alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm"
+                    className={styles.archImage}
+                    sizes="(max-width: 767px) 100vw, 45vw"
+                  />
                 </div>
-              </div>
-            </div>
-          </PaperTexture>
-          <section className={`${styles.daySection}`} data-theme="dark">
-            <div className={styles.wrap}>
-              <div className={styles.sectionHeading}>
-                <div>
-                  <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
-                  <h2>Một ngày ở Tây Tựu</h2>
-                  <p>
-                    Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài
-                    ruộng.
+                <div className={styles.introCopy}>
+                  <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
+                  <h3>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h3>
+                  <p className={styles.dropCap}>
+                    Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ
+                    thuật thắp đèn giữ nụ, chăm lứa hoa theo từng kỳ thời tiết và họp phiên chợ đêm
+                    trước khi bình minh lên trên phố Hà Nội.
                   </p>
+                  <dl className={styles.highlights}>
+                    {VILLAGE_HIGHLIGHTS.map((item) => (
+                      <div key={item.value}>
+                        <dt>{item.value}</dt>
+                        <dd>{item.label}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className={styles.inlineAction}>
+                    <ActionLink to="/lang-hoa" tone="secondary">
+                      Câu chuyện làng hoa
+                    </ActionLink>
+                    <Link className={styles.sourceRef} to="/lang-hoa#nguon">
+                      Xem nguồn tư liệu
+                    </Link>
+                  </div>
                 </div>
-                <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
               </div>
-              <Carousel label="Một ngày ở Tây Tựu" layout="peek">
-                {DAY_TIMELINE.map((stop) => (
-                  <article key={stop.time} className={styles.dayCard}>
-                    <div className={styles.dayPhoto}>
-                      <BrandImage
-                        name={stop.image}
-                        mobile={`${stop.image}-tall`}
-                        alt={`${stop.title}`}
-                        sizes="(max-width: 767px) 84vw, 34vw"
-                      />
-                      <span className={styles.dayTime}>{stop.time}</span>
-                    </div>
-                    <h3>{stop.title}</h3>
-                    <p>{stop.caption}</p>
-                  </article>
-                ))}
-              </Carousel>
-            </div>
-          </section>
-        </details>
-        <details>
-          <summary className={styles.wrap}>Đường vào làng và bản đồ nhà vườn</summary>{' '}
-          <PaperTexture variant="giay-do" className={`${styles.miniMapBand}`}>
+            </PaperTexture>
+            <section className={styles.daySection} data-theme="dark">
+              <div className={styles.wrap}>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
+                    <h3>Một ngày ở Tây Tựu</h3>
+                    <p>
+                      Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài
+                      ruộng.
+                    </p>
+                  </div>
+                  <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
+                </div>
+                <Carousel label="Một ngày ở Tây Tựu" layout="peek">
+                  {DAY_TIMELINE.map((stop) => (
+                    <article key={stop.time} className={styles.dayCard}>
+                      <div className={styles.dayPhoto}>
+                        <BrandImage
+                          name={stop.image}
+                          mobile={`${stop.image}-tall`}
+                          alt={stop.title}
+                          sizes="(max-width: 767px) 84vw, 34vw"
+                        />
+                        <span className={styles.dayTime}>{stop.time}</span>
+                      </div>
+                      <h4>{stop.title}</h4>
+                      <p>{stop.caption}</p>
+                    </article>
+                  ))}
+                </Carousel>
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeTab === 'map' && (
+          <PaperTexture variant="giay-do" className={styles.miniMapBand}>
             <div className={`${styles.wrap} ${styles.miniMapGrid}`}>
               <div>
                 <FlowerRule align="start" eyebrow="ghé thăm tận vườn" />
-                <h2>Đường vào từng ruộng hoa</h2>
+                <h3>Đường vào từng ruộng hoa</h3>
                 <p>
                   {openFarms > 0 ? (
                     <>
@@ -445,15 +535,16 @@ function HomeContent({ home }: { home: Home }) {
               </Link>
             </div>
           </PaperTexture>
-        </details>
-        <details>
-          <summary className={styles.wrap}>Ảnh nhật ký và lời kể của khách</summary>{' '}
-          <MomentsSection moments={oncePerStage(home.moments ?? [])} />
-          <ReviewsSection reviews={home.reviews ?? []} />
-        </details>
-      </div>{' '}
-      <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
-    </>
+        )}
+
+        {activeTab === 'moments' && (
+          <>
+            <MomentsSection moments={oncePerStage(home.moments ?? [])} />
+            <ReviewsSection reviews={home.reviews ?? []} />
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 

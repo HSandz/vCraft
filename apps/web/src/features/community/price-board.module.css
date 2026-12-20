@@ -65,18 +65,34 @@
   color: var(--ink);
 }
 
+.trendCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.trendSpark {
+  width: 68px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
 .trendUp {
   color: var(--leaf);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .trendDown {
   color: var(--error);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .trendFlat {
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .panel {

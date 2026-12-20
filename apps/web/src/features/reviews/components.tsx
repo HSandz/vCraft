@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Empty, ErrorState, Loading, Pagination, Photo } from '../../components/ui';
+import { Button, Empty, ErrorState, Loading, Pagination } from '../../components/ui';
 import { Chip } from '../../components/design';
+import { PhotoLightbox } from '../../components/photo-lightbox';
 import { date, decimal } from '../../lib/format';
 import { WorkspaceFileInput } from '../workspace/file-input';
 import { Control, Feedback, useWrite } from '../workspace/forms';
@@ -269,13 +270,10 @@ export function StorefrontReviews({ slug }: { slug: string }) {
                   </div>
                   {item.comment && <p>{item.comment}</p>}
                   {item.photos.length > 0 && (
-                    <div className={styles.photoRow}>
-                      {item.photos.map((photo, idx) => (
-                        <a key={photo.id} href={photo.large} target="_blank" rel="noreferrer">
-                          <Photo media={photo} alt={`Ảnh đánh giá ${idx + 1}`} />
-                        </a>
-                      ))}
-                    </div>
+                    <PhotoLightbox
+                      photos={item.photos}
+                      label={`Ảnh đánh giá từ ${item.buyerName}`}
+                    />
                   )}
                   {item.vendorReply && (
                     <div className={styles.vendorReply}>

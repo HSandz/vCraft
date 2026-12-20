@@ -2,16 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { Chip, Segmented, Sheet } from '../../components/design';
 import { vnToday } from '../traceability/lot-phase';
-import { Link, useSearchParams } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Photo, Button, Field, ErrorState } from '../../components/ui';
 import { SearchField, Select } from '../../components/controls';
 import { Icon } from '../../components/icons';
 import { date, money, unitName, decimal } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { keepUnits } from '../../lib/text';
 import { Combobox } from '../../components/combobox';
 import { useArtisanOptions } from '../artisans/options';
 import { getArtisan } from '../artisans/api';
+import { useSession } from '../auth/api';
+import { cartKey, saveCartItem } from '../retail/api';
+import { useFarmRelation } from '../retail/own-farm';
 import { getCategories, type Product } from './api';
 import { ProductPhotoLink } from './product-photo-link';
 import styles from './catalog.module.css';
@@ -37,6 +41,33 @@ export function ProductCard({
   const outOfSeason = Boolean(
     seasonMonths?.length && !seasonMonths.includes(Number(vnToday().slice(5, 7))),
   );
+  const relation = useFarmRelation(product.artisan.slug);
+  const canQuickAdd = Boolean(offer && relation === 'none');
+  const client = useQueryClient();
+  const user = useSession().data?.user;
+  const navigate = useNavigate();
+  const quickAdd = useMutation({
+    mutationFn: () => saveCartItem({ variantId: offer!.id, quantity: 1, add: true }),
+    onSuccess: (cart) => {
+      client.setQueryData([...cartKey, user?.id ?? 'guest'], cart);
+      const line = cart.groups
+        .flatMap((group) => group.items)
+        .find((item) => item.variantId === offer!.id && !item.batchId);
+      const unit = line
+        ? (unitName[line.unit] ?? line.unit)
+        : (unitName[offer!.unit] ?? offer!.unit);
+      notify.success(`Đã thêm ${keepUnits(product.name)} vào giỏ`, {
+        id: 'cart-added',
+        description: line
+          ? `+1 ${unit} · trong giỏ: ${line.quantity} ${unit} · ${cart.count} sản phẩm`
+          : `Giỏ hàng có ${cart.count} sản phẩm`,
+        ...(product.cover?.thumb && { image: product.cover.thumb }),
+        action: { label: 'Thanh toán', onClick: () => navigate('/thanh-toan') },
+        cancel: { label: 'Xem giỏ', onClick: () => navigate('/gio-hang') },
+      });
+    },
+    onError: (error) => notify.failure(error),
+  });
   return (
     <article className={styles.productCard}>
       <ProductPhotoLink
@@ -89,25 +120,44 @@ export function ProductCard({
         )}
         <div className={styles.cardMeta}>
           {Boolean(product.artisan.reviewCount) && (
-            <span>
+            <span className={styles.cardRating}>
               ★ {decimal(Number(product.artisan.averageRating ?? 0))} ({product.artisan.reviewCount}
               )
             </span>
           )}
-          {product.hasBatch && <span>Có nhật ký lô</span>}
-          {offer && product.wholesaleEnabled && !channel && <span>Có bán sỉ</span>}
+          {product.hasBatch && <span className={styles.metaChip}>Có nhật ký lô</span>}
+          {offer && product.wholesaleEnabled && !channel && (
+            <span className={styles.metaChip}>Có bán sỉ</span>
+          )}
         </div>
       </div>
       {outOfSeason && <p className={styles.outOfSeason}>Ngoài mùa</p>}
-      {onQuickView && (
-        <button
-          type="button"
-          className={styles.quickViewBtn}
-          onClick={() => onQuickView(product.slug)}
-        >
-          <Icon name="eye" />
-          Xem nhanh
-        </button>
+      {(canQuickAdd || onQuickView) && (
+        <div className={styles.cardActions}>
+          {canQuickAdd && (
+            <button
+              type="button"
+              className={styles.addCardBtn}
+              disabled={quickAdd.isPending}
+              onClick={() => quickAdd.mutate()}
+            >
+              <Icon name="shoppingBag" />
+              <span>{quickAdd.isPending ? 'Đang thêm…' : 'Thêm vào giỏ'}</span>
+            </button>
+          )}
+          {onQuickView && (
+            <button
+              type="button"
+              className={canQuickAdd ? styles.quickViewIconBtn : styles.quickViewBtn}
+              aria-label={canQuickAdd ? 'Xem nhanh' : undefined}
+              title={canQuickAdd ? 'Xem nhanh' : undefined}
+              onClick={() => onQuickView(product.slug)}
+            >
+              <Icon name="eye" />
+              {!canQuickAdd && 'Xem nhanh'}
+            </button>
+          )}
+        </div>
       )}
     </article>
   );
@@ -154,12 +204,14 @@ const channels = [
 export function FilterSearch({
   label,
   name = 'tim',
+  inputId,
   placeholder,
   value,
   submit,
 }: {
   label: string;
   name?: string;
+  inputId?: string;
   placeholder: string;
   value: string;
   submit: (value: string) => void;
@@ -182,6 +234,7 @@ export function FilterSearch({
       }}
     >
       <SearchField
+        id={inputId}
         label={label}
         name={name}
         maxLength={100}
@@ -251,11 +304,11 @@ export function CatalogFilters({
   const channel = params.get('kenh') ?? '';
   const minRating = params.get('danh-gia') ?? '';
   const inStockOnly = params.get('con-hang') === '1';
+  // Kênh mua đã hiển thị trực tiếp ở thanh chọn kênh trên banner đầu trang, không lặp lại trong số đếm Lọc hay chip.
   const count = artisan
     ? 0
-    : [grower, form, channel, minRating, inStockOnly, month, harvest, sort !== 'newest'].filter(
-        Boolean,
-      ).length;
+    : [grower, form, minRating, inStockOnly, month, harvest, sort !== 'newest'].filter(Boolean)
+        .length;
   const activeFilters = artisan
     ? []
     : [
@@ -267,12 +320,6 @@ export function CatalogFilters({
           ? {
               key: 'dang',
               label: `Dạng: ${forms.find((item) => item.value === form)?.label ?? form}`,
-            }
-          : null,
-        channel
-          ? {
-              key: 'kenh',
-              label: `Kênh: ${channels.find((item) => item.value === channel)?.label ?? channel}`,
             }
           : null,
         minRating ? { key: 'danh-gia', label: `Từ ${minRating}★ trở lên` } : null,
@@ -291,6 +338,7 @@ export function CatalogFilters({
     <div ref={market} className={styles.market}>
       <div className={artisan ? `${styles.filters} ${styles.filtersNoSheet}` : styles.filters}>
         <FilterSearch
+          inputId={artisan ? undefined : 'catalog-search'}
           placeholder={artisan ? 'Tìm tên nhà vườn…' : 'Tìm tên hoa…'}
           label={artisan ? 'Tìm nhà vườn' : 'Tìm hoa'}
           value={query}

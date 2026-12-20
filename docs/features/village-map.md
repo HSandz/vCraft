@@ -12,7 +12,7 @@ Nhà vườn cập nhật vị trí và lịch tại hồ sơ. Backend kiểm tr
 
 ## Tìm và chọn nhà vườn
 
-Khách mở [bản đồ](../../apps/web/src/features/village-map/page.tsx) tại `/ban-do`, nhập tên có hoặc không dấu và bật **Đang mở** nếu muốn đi ngay. Mở **Bộ lọc** để chọn loại hoa chính hoặc **Có trải nghiệm**. Số trên nút cho biết có bao nhiêu điều kiện trong bảng đang bật. **Điểm chung** bật hoặc ẩn các địa danh riêng của làng. **Chú giải** giải thích trạng thái ghim.
+Khách mở [bản đồ](../../apps/web/src/features/village-map/page.tsx) tại `/ban-do`, nhập tên có hoặc không dấu và bật **Đang mở** nếu muốn đi ngay. Mở **Bộ lọc** để chọn loại hoa chính hoặc **Có trải nghiệm**. Số trên nút cho biết có bao nhiêu điều kiện trong bảng đang bật. Công tắc **Điểm chung** (`role="switch"`, `aria-checked`, nhãn trạng thái **Đang bật / Đang tắt**) bật hoặc ẩn các địa danh riêng của làng. **Chú giải** giải thích trạng thái ghim.
 
 Trang bản đồ vừa một màn hình bên dưới thanh điều hướng. [Khung ứng dụng](../../apps/web/src/app.tsx) bỏ chân trang riêng cho tuyến bản đồ công khai, kể cả khi mở liên kết trực tiếp đến vườn. Chuyển sang trang khác sẽ có lại chân trang và cuộn trang như bình thường.
 
