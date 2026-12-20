@@ -187,6 +187,17 @@ Sau deploy, kiểm tra `/api/health`, trang chủ, đường dẫn trực tiếp
 
 Production triển khai tự động từ nhánh `deploy/vbloom` trên GitHub. Sau khi đẩy thay đổi lên `main`, chỉ đẩy fast-forward sang `deploy/vbloom` khi người dùng đã duyệt phát hành (`git merge-base --is-ancestor origin/deploy/vbloom origin/main && git push origin main:deploy/vbloom`, tuyệt đối không force-push).
 
+### Bổ sung dữ liệu demo cho production (20/12/2026)
+
+Production được seed demo từ ngày 05/12, trước khi có các giai đoạn thương mại, nên thiếu tồn kho bán lẻ, đánh giá, vé tham quan, bảng giá sỉ và điểm chung trên bản đồ. Không gộp CSDL cục bộ vào production: hai bên được seed độc lập nên không chung khóa chính, gộp sẽ nhân đôi vườn/hoa/tài khoản; ảnh cục bộ cũng không có trên S3. Thay vào đó, đã chạy riêng các giai đoạn có marker `seedCommercialPhase1…4`, `seedLandmarks` và `refreshDemoVisits` (không gọi `seedBase`, không xóa dữ liệu), với `DEMO_SEED_PASSWORD` ≥ 16 ký tự và kho ảnh S3 của production, sau khi chạy thử trên nhánh Neon sao chép.
+
+Hai điểm cần nhớ nếu lặp lại:
+
+- `refreshDemoVisits` đặt vé tham quan trong quá khứ bằng đồng hồ seed rồi soát vé. Tác vụ nền của API đang chạy (mỗi 5 giây, đồng hồ thật) sẽ chuyển các vé đó sang `no_show` trước khi kịp soát. Tạm dừng dịch vụ Render trong lúc chạy bước này (lần này dừng khoảng 13 phút).
+- `seedCommercialPhase4` không nhận ra trải nghiệm tham quan do bản seed cũ tạo, nên đã tạo bản trùng tên. Bốn bản trùng (tạo 20/12) được chuyển sang `paused`; vé và đánh giá của chúng giữ nguyên.
+
+Trước khi chạy, mọi biến thể của production có `stockQty = 0` nên khu “Bán lẻ” trống. 83 biến thể đã được bổ sung tồn kho theo công thức của seed; sau khi chạy, 19 sản phẩm và 3 hộp mẫu có thể mua lẻ.
+
 ## Luồng nền tảng
 
 [app.tsx](../apps/web/src/app.tsx) khai báo khung/điều hướng theo vai trò và route lazy cho xác thực, triển lãm, hoa, nhà vườn, truy xuất, bản đồ, tin và các không gian khách mua/nhà vườn/BQL. [Lớp API](../apps/web/src/lib/api.ts) giữ cookie, header ghi, JSON, lỗi từng trường/current và upload multipart có tiến trình; khung Workspace và UI dùng chung nằm trong features/components. Vite chuyển `/api` sang NestJS; production phục vụ web/API cùng địa chỉ gốc. Tất cả route trong bảng [vòng 6](frontend-workspaces.md#5-danh-sách-màn-hình) đã có màn hình.
