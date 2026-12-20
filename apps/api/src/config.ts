@@ -21,6 +21,13 @@ export interface SmtpConfig {
   user?: string;
   password?: string;
   from: string;
+  /**
+   * Có gửi thư tới tên miền dành riêng cho thử nghiệm (`*.example`, `*.test`, `*.invalid`, `*.localhost`,
+   * `example.com/net/org`) hay không. Mặc định chỉ bật khi SMTP là hộp bắt thư cục bộ (Mailpit trên
+   * loopback): ở đó kiểm thử E2E đọc thư xác minh/đặt lại mật khẩu. Qua nhà cung cấp thật (Resend…), các
+   * địa chỉ này không tồn tại nên thư chỉ bị trả về và tốn hạn mức gửi. Ghi đè bằng `SMTP_DELIVER_TEST_DOMAINS`.
+   */
+  deliverTestDomains: boolean;
 }
 
 export interface AppConfig {
@@ -79,7 +86,11 @@ function loadSmtp(env: NodeJS.ProcessEnv): SmtpConfig | undefined {
     throw new Error('SMTP_USER và SMTP_PASSWORD phải khai báo cùng nhau hoặc cùng bỏ trống.');
   }
   const secure = env.SMTP_SECURE ? env.SMTP_SECURE.toLowerCase() === 'true' : port === 465;
-  return { host, port, secure, user, password, from };
+  const localSink = ['127.0.0.1', '::1', 'localhost', 'mailpit'].includes(host.toLowerCase());
+  const deliverTestDomains = env.SMTP_DELIVER_TEST_DOMAINS
+    ? env.SMTP_DELIVER_TEST_DOMAINS.toLowerCase() === 'true'
+    : localSink;
+  return { host, port, secure, user, password, from, deliverTestDomains };
 }
 
 const SEPAY_VARIABLES = [

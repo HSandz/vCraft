@@ -10,6 +10,20 @@ describe('Cấu hình môi trường', () => {
     );
   });
 
+  it('SMTP thật không gửi tên miền thử nghiệm; hộp bắt thư cục bộ thì có; ghi đè được bằng biến', () => {
+    const base = { DATABASE_URL: 'postgres://localhost/db', SMTP_FROM: 'vBloom <a@vbloom.shop>' };
+    const smtp = (env: Record<string, string>) => loadConfig({ ...base, ...env }).smtp;
+    expect(smtp({ SMTP_HOST: 'smtp.resend.com' })?.deliverTestDomains).toBe(false);
+    expect(smtp({ SMTP_HOST: '127.0.0.1', SMTP_PORT: '1025' })?.deliverTestDomains).toBe(true);
+    expect(smtp({ SMTP_HOST: 'mailpit' })?.deliverTestDomains).toBe(true);
+    expect(
+      smtp({ SMTP_HOST: 'smtp.resend.com', SMTP_DELIVER_TEST_DOMAINS: 'true' })?.deliverTestDomains,
+    ).toBe(true);
+    expect(
+      smtp({ SMTP_HOST: '127.0.0.1', SMTP_DELIVER_TEST_DOMAINS: 'false' })?.deliverTestDomains,
+    ).toBe(false);
+  });
+
   describe('SePay', () => {
     const full = {
       SEPAY_WEBHOOK_API_KEY: 'a'.repeat(32),
