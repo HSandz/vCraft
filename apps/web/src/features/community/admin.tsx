@@ -1,9 +1,10 @@
 import { BodyBlocks } from './news-parts';
 import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import {
@@ -148,7 +149,7 @@ function NewsWorkspace() {
             query={list}
             empty={(data) => !data.items.length}
             emptyTitle="Không tìm thấy tin"
-            next={<Link to={route + '?tao=1'}>Soạn bản tin mới</Link>}
+            next={<ActionLink to={route + '?tao=1'}>Soạn bản tin mới</ActionLink>}
           >
             {({ items }) => (
               <DataTable
@@ -227,8 +228,10 @@ function ArticleAdmin({ news }: { news: AdminNews }) {
             />
           ) : (
             <>
-              <Link to={`/tin-tuc/${news.slug}`}>Mở bài đã công bố</Link>
               <div className={styles.actionRow}>
+                <ActionLink tone="quiet" to={`/tin-tuc/${news.slug}`}>
+                  Mở bài đã công bố
+                </ActionLink>
                 <Command
                   endpoint={path + '/pin'}
                   label={news.pinned ? 'Bỏ ghim tin' : 'Ghim tin'}
@@ -287,6 +290,7 @@ function NewsForm({ news }: { news?: AdminNews }) {
         effectiveTo: parseLocal(data.get('effectiveTo')),
       }),
     (saved) => {
+      notify.success(news ? 'Đã lưu bản tin' : 'Đã tạo bản tin mới');
       if (!news) setParams({ id: saved.id }, { replace: true });
     },
   );
@@ -363,7 +367,7 @@ function NewsForm({ news }: { news?: AdminNews }) {
           />
         </div>
       </div>
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu bản tin.' : undefined} />
+      <Feedback error={write.error} />
       <aside className={styles.panel} aria-label="Xem trước thẻ tin cộng đồng">
         <p className={styles.meta}>
           Xem trước · {newsCategories[preview.category] ?? preview.category} ·{' '}

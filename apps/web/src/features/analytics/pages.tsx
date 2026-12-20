@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Sparkline } from '../../components/sparkline';
 import { StatCard } from '../../components/stat-card';
+import { ActionLink } from '../../components/ui';
 import { unitName, decimal, responseTime } from '../../lib/format';
 import { occasionsInDateRange } from '../../lib/lunar';
 import { Protected } from '../auth/pages';
@@ -56,6 +57,67 @@ function PeriodToolbar({
   );
 }
 
+function HorizontalBarChart({
+  label,
+  items,
+  tone = 'night',
+}: {
+  label: string;
+  items: { key: string; label: string; value: number; valueText: string }[];
+  tone?: 'night' | 'leaf' | 'kraft';
+}) {
+  const positive = items.filter((item) => item.value > 0);
+  if (!positive.length) return null;
+  const max = Math.max(...positive.map((item) => item.value), 1);
+  const rowHeight = 40;
+  const chartHeight = positive.length * rowHeight + 8;
+  const barWidth = 420;
+  const fillClass =
+    tone === 'leaf'
+      ? styles.barFillLeaf
+      : tone === 'kraft'
+        ? styles.barFillKraft
+        : styles.barFillNight;
+  return (
+    <svg
+      className={styles.barChart}
+      viewBox={`0 0 600 ${chartHeight}`}
+      role="img"
+      aria-label={`${label}: ${positive.map((i) => `${i.label} ${i.valueText}`).join(', ')}`}
+    >
+      <title>{label}</title>
+      {positive.map((item, idx) => {
+        const y = idx * rowHeight + 6;
+        const w = Math.max(6, Math.round((item.value / max) * barWidth));
+        const shortLabel = item.label.length > 36 ? `${item.label.slice(0, 35)}…` : item.label;
+        return (
+          <g key={item.key}>
+            <text x="0" y={y + 12} className={styles.barLabel}>
+              {shortLabel}
+            </text>
+            <text x="600" y={y + 12} textAnchor="end" className={styles.barValue}>
+              {item.valueText}
+            </text>
+            <rect x="0" y={y + 18} width="600" height="10" rx="5" className={styles.barTrack} />
+            <rect
+              x="0"
+              y={y + 18}
+              width={Math.round((w / barWidth) * 600)}
+              height="10"
+              rx="5"
+              className={fillClass}
+            >
+              <title>
+                {item.label}: {item.valueText}
+              </title>
+            </rect>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 function RevenueBars({
   title,
   items,
@@ -96,12 +158,20 @@ function RevenueBars({
       <div className={styles.panelHeader}>
         <h2>{title}</h2>
       </div>
-      {observedDays < 3 ? (
-        <p className={styles.notice}>
-          {observedDays === 0
-            ? 'Chưa có giao dịch giải ngân trong kỳ đã chọn.'
-            : 'Chưa đủ 3 ngày có giao dịch để vẽ biểu đồ.'}
-        </p>
+      {observedDays === 0 ? (
+        <p className={styles.notice}>Chưa có giao dịch giải ngân trong kỳ đã chọn.</p>
+      ) : observedDays < 3 ? (
+        <HorizontalBarChart
+          label={title}
+          items={items
+            .filter((item) => BigInt(item.amountVnd) > 0n)
+            .map((item) => ({
+              key: item.label,
+              label: item.label,
+              value: Number(item.amountVnd),
+              valueText: vnd(item.amountVnd),
+            }))}
+        />
       ) : (
         <>
           <div className={styles.chartScroll}>
@@ -265,6 +335,29 @@ function FarmAnalyticsContent() {
                         : 'Đang đối soát'}
                     </span>
                   </div>
+                  <HorizontalBarChart
+                    label="So sánh doanh số theo 3 kênh"
+                    items={[
+                      {
+                        key: 'wholesale',
+                        label: 'Bán sỉ B2B',
+                        value: Number(data.channels.wholesale.gmvVnd),
+                        valueText: vnd(data.channels.wholesale.gmvVnd),
+                      },
+                      {
+                        key: 'retail',
+                        label: 'Bán lẻ & hộp mẫu',
+                        value: Number(data.channels.retail.gmvVnd),
+                        valueText: vnd(data.channels.retail.gmvVnd),
+                      },
+                      {
+                        key: 'tourism',
+                        label: 'Tham quan vườn',
+                        value: Number(data.channels.tourism.gmvVnd),
+                        valueText: vnd(data.channels.tourism.gmvVnd),
+                      },
+                    ]}
+                  />
                   <TableScroll label="Doanh thu theo 3 kênh">
                     <table className={styles.table}>
                       <thead>
@@ -320,23 +413,37 @@ function FarmAnalyticsContent() {
                   {data.topProducts.length === 0 ? (
                     <p className={styles.notice}>Chưa có đơn bán lẻ hoàn tất trong kỳ.</p>
                   ) : (
-                    <ul className={styles.list}>
-                      {data.topProducts.map((p) => (
-                        <li className={styles.listItem} key={p.productId}>
-                          <span>{p.productName}</span>
-                          <strong>
-                            {p.unitsSold} đv · {vnd(p.revenueVnd)}
-                          </strong>
-                        </li>
-                      ))}
-                    </ul>
+                    <>
+                      <HorizontalBarChart
+                        label="Biểu đồ sản phẩm bán chạy"
+                        tone="leaf"
+                        items={data.topProducts.slice(0, 6).map((p) => ({
+                          key: p.productId,
+                          label: p.productName,
+                          value: Number(p.revenueVnd),
+                          valueText: `${p.unitsSold} đv · ${vnd(p.revenueVnd)}`,
+                        }))}
+                      />
+                      <ul className={styles.list}>
+                        {data.topProducts.map((p) => (
+                          <li className={styles.listItem} key={p.productId}>
+                            <span>{p.productName}</span>
+                            <strong>
+                              {p.unitsSold} đv · {vnd(p.revenueVnd)}
+                            </strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </>
                   )}
                 </section>
 
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}>
                     <h2>Lô hoa sắp hết hàng</h2>
-                    <Link to="/quan-ly/lo">Xem tất cả lô</Link>
+                    <ActionLink tone="quiet" to="/quan-ly/lo">
+                      Xem tất cả lô
+                    </ActionLink>
                   </div>
                   {data.lowStockBatches.length === 0 ? (
                     <p className={styles.notice}>Chưa có lô đang mở bán dưới ngưỡng tồn 20%.</p>
@@ -506,7 +613,9 @@ function AdminAnalyticsContent() {
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}>
                     <h2>Phễu duyệt hồ sơ nhà vườn</h2>
-                    <Link to="/quan-tri/duyet-nha-vuon">Xem hồ sơ</Link>
+                    <ActionLink tone="quiet" to="/quan-tri/duyet-nha-vuon">
+                      Xem hồ sơ
+                    </ActionLink>
                   </div>
                   <ul className={styles.list}>
                     <li className={styles.listItem}>
@@ -545,6 +654,29 @@ function AdminAnalyticsContent() {
                           Chênh lệch ký quỹ: {vnd(data.finance.escrow.mismatchVnd)}
                         </span>
                       </div>
+                      <HorizontalBarChart
+                        label="So sánh doanh số toàn sàn theo kênh"
+                        items={[
+                          {
+                            key: 'wholesale',
+                            label: 'Sỉ B2B',
+                            value: Number(data.finance.channels.wholesale.gmvVnd),
+                            valueText: vnd(data.finance.channels.wholesale.gmvVnd),
+                          },
+                          {
+                            key: 'retail',
+                            label: 'Bán lẻ',
+                            value: Number(data.finance.channels.retail.gmvVnd),
+                            valueText: vnd(data.finance.channels.retail.gmvVnd),
+                          },
+                          {
+                            key: 'tourism',
+                            label: 'Tham quan',
+                            value: Number(data.finance.channels.tourism.gmvVnd),
+                            valueText: vnd(data.finance.channels.tourism.gmvVnd),
+                          },
+                        ]}
+                      />
                       <TableScroll label="Doanh số toàn sàn và đối soát ký quỹ">
                         <table className={styles.table}>
                           <thead>
@@ -599,6 +731,19 @@ function AdminAnalyticsContent() {
                     <div className={styles.panelHeader}>
                       <h2>Bảng xếp hạng nhà vườn trong kỳ</h2>
                     </div>
+                    <HorizontalBarChart
+                      label="Biểu đồ doanh số theo nhà vườn"
+                      tone="leaf"
+                      items={data.finance.farmLeaderboard
+                        .filter((farm) => BigInt(farm.gmvVnd) > 0n)
+                        .slice(0, 8)
+                        .map((farm) => ({
+                          key: farm.artisanId,
+                          label: farm.farmName,
+                          value: Number(farm.gmvVnd),
+                          valueText: vnd(farm.gmvVnd),
+                        }))}
+                    />
                     <TableScroll label="Bảng xếp hạng nhà vườn trong kỳ">
                       <table className={styles.table}>
                         <thead>
@@ -645,6 +790,25 @@ function AdminAnalyticsContent() {
                 <div className={styles.panelHeader}>
                   <h2>Theo loại hoa</h2>
                 </div>
+                <HorizontalBarChart
+                  label="Biểu đồ sản phẩm theo loại hoa"
+                  tone="kraft"
+                  items={data.categories
+                    .filter((cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n)
+                    .slice(0, 8)
+                    .map((cat) => ({
+                      key: cat.categoryName,
+                      label: cat.categoryName,
+                      value:
+                        BigInt(cat.retailGmvVnd) > 0n
+                          ? Number(cat.retailGmvVnd)
+                          : cat.visibleProducts,
+                      valueText:
+                        BigInt(cat.retailGmvVnd) > 0n
+                          ? `${cat.visibleProducts} SP · ${vnd(cat.retailGmvVnd)}`
+                          : `${cat.visibleProducts} sản phẩm`,
+                    }))}
+                />
                 <TableScroll label="Theo loại hoa">
                   <table className={styles.table}>
                     <thead>

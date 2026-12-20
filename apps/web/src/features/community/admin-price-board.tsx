@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Seal } from '../../components/ornament';
 import { Button } from '../../components/ui';
 import { unitName } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { Protected } from '../auth/pages';
 import { getCategories } from '../catalog/api';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
@@ -81,6 +82,7 @@ function AdminPriceBoardContent() {
       return savePriceBoardItem(editing?.id, payload);
     },
     () => {
+      notify.success('Đã cập nhật bảng giá');
       setEditing(null);
       setDraft(null);
       refresh();
@@ -196,10 +198,7 @@ function AdminPriceBoardContent() {
             />
           </div>
           <Control name="note" label="Ghi chú" defaultValue={editing?.note} errors={save.fields} />
-          <Feedback
-            error={save.error}
-            success={save.isSuccess ? 'Đã cập nhật bảng giá.' : undefined}
-          />
+          <Feedback error={save.error} />
           <div className={styles.row}>
             <Button type="submit" busy={save.isPending}>
               {editing ? 'Lưu cập nhật' : 'Thêm vào bảng giá'}

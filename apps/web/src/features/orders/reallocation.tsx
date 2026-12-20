@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { ActionLink } from '../../components/ui';
 import { Control } from '../workspace/forms';
 import { Disclosure } from '../../components/disclosure';
 import { date, dateTime, money, unitName } from '../../lib/format';
@@ -281,9 +281,11 @@ export function ArtisanProposals() {
           </ul>
         )}
       </QueryContent>
-      <p>
-        <Link to="/quan-ly">Về tổng quan</Link>
-      </p>
+      <div>
+        <ActionLink tone="quiet" to="/quan-ly">
+          Về tổng quan
+        </ActionLink>
+      </div>
     </section>
   );
 }

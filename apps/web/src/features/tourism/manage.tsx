@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button, Photo } from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
@@ -137,6 +138,7 @@ function GateCheckIn() {
   const checkIn = useWrite(checkInBooking, () => {
     setCode('');
     void client.invalidateQueries({ queryKey: ['workspace'] });
+    notify.success('Đã check-in khách thành công');
   });
 
   useEffect(() => {
@@ -228,28 +230,28 @@ function GateCheckIn() {
           Xác nhận check-in
         </Button>
       </form>
-      <Feedback
-        error={checkIn.error}
-        success={checkIn.isSuccess ? 'Đã check-in khách thành công.' : undefined}
-      />
+      <Feedback error={checkIn.error} />
     </section>
   );
 }
 
 function CreateExperienceForm() {
-  const create = useWrite(async (values: FormData) => {
-    const exp = await createTourExperience({
-      title: String(values.get('title') ?? '').trim(),
-      type: String(values.get('type') ?? 'photo_pass') as TourType,
-      description: String(values.get('description') ?? '').trim(),
-      durationMinutes: Number(values.get('durationMinutes') || 60),
-      pricePerGuestVnd: String(values.get('pricePerGuestVnd') ?? '').trim(),
-      freeCancelHours: Number(values.get('freeCancelHours') || 24),
-    });
-    const files = evidenceFiles(values, 'photos');
-    if (files.length) await uploadEvidence('tour-experience', exp.id, files.slice(0, 5));
-    return exp;
-  });
+  const create = useWrite(
+    async (values: FormData) => {
+      const exp = await createTourExperience({
+        title: String(values.get('title') ?? '').trim(),
+        type: String(values.get('type') ?? 'photo_pass') as TourType,
+        description: String(values.get('description') ?? '').trim(),
+        durationMinutes: Number(values.get('durationMinutes') || 60),
+        pricePerGuestVnd: String(values.get('pricePerGuestVnd') ?? '').trim(),
+        freeCancelHours: Number(values.get('freeCancelHours') || 24),
+      });
+      const files = evidenceFiles(values, 'photos');
+      if (files.length) await uploadEvidence('tour-experience', exp.id, files.slice(0, 5));
+      return exp;
+    },
+    () => notify.success('Đã tạo trải nghiệm mới'),
+  );
 
   return (
     <div>
@@ -319,10 +321,7 @@ function CreateExperienceForm() {
           maxLength={4000}
         />
         <EvidenceField name="photos" label="Ảnh trải nghiệm (tùy chọn, tối đa 5 ảnh)" max={5} />
-        <Feedback
-          error={create.error}
-          success={create.isSuccess ? 'Đã tạo trải nghiệm.' : undefined}
-        />
+        <Feedback error={create.error} />
         <Button type="submit" busy={create.isPending}>
           Tạo trải nghiệm
         </Button>

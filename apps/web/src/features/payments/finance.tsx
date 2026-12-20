@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { dismissOnBackdrop } from '../../components/light-dismiss';
 import { Tabs } from '../../components/tabs';
-import { Button, Notice, Photo, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Notice, Photo, StatusPill } from '../../components/ui';
 import uiStyles from '../../components/ui.module.css';
 import { dateTime } from '../../lib/format';
 import { FINANCE_ROLES } from '../auth/api';
@@ -89,13 +89,22 @@ function FactorBanner() {
   if (!status.data) return null;
   if (status.data.verified)
     return <p className={styles.verified}>Phiên này đã được xác thực hai bước.</p>;
+  if (!status.data.enabled) {
+    return (
+      <Notice
+        tone="warning"
+        title="Cần thiết lập xác thực hai bước (2FA)"
+        action={<ActionLink to="/tai-khoan">Thiết lập xác thực hai bước</ActionLink>}
+      >
+        Mọi thao tác duyệt biên lai, duyệt rút tiền và ghi nhận chi tiền đều yêu cầu tài khoản đã
+        bật xác thực hai bước.
+      </Notice>
+    );
+  }
   return (
-    <aside className={styles.banner} aria-label="Cần xác thực hai bước">
-      <p>
-        <strong>Duyệt và chi tiền cần xác thực hai bước.</strong>
-      </p>
+    <Notice tone="info" title="Duyệt và chi tiền cần xác thực hai bước">
       <TwoFactor inline />
-    </aside>
+    </Notice>
   );
 }
 
@@ -273,6 +282,7 @@ function Payouts({ payouts }: { payouts: QueuedPayout[] }) {
       rowActions={(item) => <PayoutActions item={item} />}
       emptyIcon="checkCircle"
       emptyTitle="Chưa có yêu cầu rút tiền"
+      emptyText="Khi nhà vườn gửi yêu cầu rút số dư khả dụng, danh sách chờ duyệt sẽ hiển thị tại đây."
     />
   );
 }
@@ -307,6 +317,7 @@ function Invoices({ invoices }: { invoices: Invoice[] }) {
       )}
       emptyIcon="fileText"
       emptyTitle="Chưa có yêu cầu hóa đơn GTGT"
+      emptyText="Yêu cầu xuất hóa đơn GTGT từ đơn hàng hoàn tất sẽ hiển thị tại đây."
     />
   );
 }
@@ -387,14 +398,19 @@ function TransactionLedger({ transactions }: { transactions: Transaction[] }) {
         columns={transactionColumns}
         rows={rows}
         rowKey={(item) => item.id}
+        emptyIcon="fileText"
         emptyTitle={filtered ? 'Không có giao dịch khớp bộ lọc' : 'Chưa có giao dịch'}
+        emptyText={
+          filtered
+            ? 'Thử xóa bộ lọc hoặc đổi mã tham chiếu để xem các giao dịch khác.'
+            : 'Giao dịch thanh toán sẽ xuất hiện tại đây khi khách tạo yêu cầu trả tiền.'
+        }
       />
-      <p>
-        <Link className={styles.link} to="/quan-tri/phan-anh">
+      <div>
+        <ActionLink tone="quiet" to="/quan-tri/phan-anh">
           Xem quyết định khiếu nại cần quyết toán
-        </Link>
-      </p>
-      {!transactions.length && <Notice>Giao dịch xuất hiện khi khách tạo yêu cầu trả tiền.</Notice>}
+        </ActionLink>
+      </div>
     </div>
   );
 }

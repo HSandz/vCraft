@@ -1,11 +1,12 @@
 import { RetailDisputeList } from '../retail/disputes';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState, type ReactNode } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { dateTime } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
 import { COORDINATOR_ROLES, FINANCE_ROLES, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -104,24 +105,27 @@ function ClaimProtected({ children }: { children: ReactNode }) {
 export function OpenDispute({ orderId, allocationId }: { orderId: string; allocationId: string }) {
   const [remedy, setRemedy] = useState('partial_refund');
   const [draftId, setDraftId] = useState<string>();
-  const submit = useWrite(async (values: FormData) => {
-    const claim = await createDispute<Claim>(orderId, allocationId, {
-      reason: values.get('reason'),
-      requestedRemedy: values.get('requestedRemedy'),
-      description: values.get('description'),
-      ...(remedy === 'partial_refund'
-        ? { requestedRefundVnd: String(values.get('requestedRefundVnd')).trim() }
-        : {}),
-    }).catch((error: unknown) => {
-      if (error instanceof ApiError && error.details.code === 'DISPUTE_EXISTS')
-        return error.details.current as Pick<Claim, 'id' | 'status'>;
-      throw error;
-    });
-    setDraftId(claim.id);
-    if (claim.status !== 'draft') return claim;
-    await uploadEvidence('dispute-buyer', claim.id, evidenceFiles(values, 'photos'));
-    return submitDispute<Claim>(claim.id, 1);
-  });
+  const submit = useWrite(
+    async (values: FormData) => {
+      const claim = await createDispute<Claim>(orderId, allocationId, {
+        reason: values.get('reason'),
+        requestedRemedy: values.get('requestedRemedy'),
+        description: values.get('description'),
+        ...(remedy === 'partial_refund'
+          ? { requestedRefundVnd: String(values.get('requestedRefundVnd')).trim() }
+          : {}),
+      }).catch((error: unknown) => {
+        if (error instanceof ApiError && error.details.code === 'DISPUTE_EXISTS')
+          return error.details.current as Pick<Claim, 'id' | 'status'>;
+        throw error;
+      });
+      setDraftId(claim.id);
+      if (claim.status !== 'draft') return claim;
+      await uploadEvidence('dispute-buyer', claim.id, evidenceFiles(values, 'photos'));
+      return submitDispute<Claim>(claim.id, 1);
+    },
+    () => notify.success('Đã gửi khiếu nại'),
+  );
   return (
     <Disclosure summary="Gửi khiếu nại trong thời hạn kiểm nhận">
       {submit.isSuccess && draftId ? (
@@ -169,8 +173,16 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
           />
           <EvidenceField name="photos" label="Ảnh minh chứng" max={6} required={!draftId} />
           <Feedback error={submit.error} />
-          <Button disabled={submit.isPending}>Gửi khiếu nại</Button>
-          {draftId && <Link to={`/khieu-nai/${draftId}`}>Mở bản nháp</Link>}
+          <div className={styles.row}>
+            <Button busy={submit.isPending} disabled={submit.isPending}>
+              Gửi khiếu nại
+            </Button>
+            {draftId && (
+              <ActionLink tone="quiet" to={`/khieu-nai/${draftId}`}>
+                Mở bản nháp
+              </ActionLink>
+            )}
+          </div>
         </form>
       )}
     </Disclosure>
@@ -309,7 +321,9 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
           Yêu cầu {remedies[claim.requestedRemedy]}
           {claim.requestedRefundVnd && ` · ${vnd(claim.requestedRefundVnd)}`}.
         </p>
-        <Link to={`${orderLink}/${claim.orderId}`}>Xem đơn hàng</Link>
+        <ActionLink tone="quiet" to={`${orderLink}/${claim.orderId}`}>
+          Xem đơn hàng
+        </ActionLink>
         <div id="minh-chung">
           <EvidencePhotos photos={claim.buyerPhotos} label="Ảnh minh chứng của khách mua" />
           {claim.vendorResponse && <p>{claim.vendorResponse}</p>}
