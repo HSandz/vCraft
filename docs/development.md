@@ -191,9 +191,10 @@ Production triển khai tự động từ nhánh `deploy/vbloom` trên GitHub. S
 
 Production được seed demo từ ngày 05/12, trước khi có các giai đoạn thương mại, nên thiếu tồn kho bán lẻ, đánh giá, vé tham quan, bảng giá sỉ và điểm chung trên bản đồ. Không gộp CSDL cục bộ vào production: hai bên được seed độc lập nên không chung khóa chính, gộp sẽ nhân đôi vườn/hoa/tài khoản; ảnh cục bộ cũng không có trên S3. Thay vào đó, đã chạy riêng các giai đoạn có marker `seedCommercialPhase1…4`, `seedLandmarks` và `refreshDemoVisits` (không gọi `seedBase`, không xóa dữ liệu), với `DEMO_SEED_PASSWORD` ≥ 16 ký tự và kho ảnh S3 của production, sau khi chạy thử trên nhánh Neon sao chép.
 
-Hai điểm cần nhớ nếu lặp lại:
+Ba điểm cần nhớ nếu lặp lại:
 
 - `refreshDemoVisits` đặt vé tham quan trong quá khứ bằng đồng hồ seed rồi soát vé. Tác vụ nền của API đang chạy (mỗi 5 giây, đồng hồ thật) sẽ chuyển các vé đó sang `no_show` trước khi kịp soát. Tạm dừng dịch vụ Render trong lúc chạy bước này (lần này dừng khoảng 13 phút).
+- Truyền `MEDIA_S3_BUCKET` và các biến `AWS_*` của production qua môi trường của lệnh seed, không để lại trong `.env`. Nếu `.env` cục bộ còn các biến này, API phát triển đọc ảnh từ bucket production trong khi CSDL là bản cục bộ, nên mọi ảnh cục bộ trả 404 (đã gặp ngày 20/12; các dòng đó nay được để dạng chú thích trong `.env`).
 - `seedCommercialPhase4` không nhận ra trải nghiệm tham quan do bản seed cũ tạo, nên đã tạo bản trùng tên. Bốn bản trùng (tạo 20/12) được chuyển sang `paused`; vé và đánh giá của chúng giữ nguyên.
 
 Trước khi chạy, mọi biến thể của production có `stockQty = 0` nên khu “Bán lẻ” trống. 83 biến thể đã được bổ sung tồn kho theo công thức của seed; sau khi chạy, 19 sản phẩm và 3 hộp mẫu có thể mua lẻ.
