@@ -1,10 +1,10 @@
 import { Disclosure } from '../../components/disclosure';
 import { BidComparison, WaitingFarms } from './bid-comparison';
 import { BuyerSplitMatrix, RequestedFlowers } from './rfq-lines';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { PhotoLightbox } from '../../components/photo-lightbox';
-import { ActionLink, Empty, Notice, StatusPill } from '../../components/ui';
+import { ActionLink, Empty, StatusPill } from '../../components/ui';
 import controls from '../../components/ui.module.css';
 import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
@@ -185,7 +185,6 @@ export function BuyerRequestPage() {
 
 function RequestLoader({ id }: { id: string }) {
   const query = useWorkspaceQuery<RequestDetail>(`${quotePath}/${id}`);
-  const [params] = useSearchParams();
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết yêu cầu báo giá'}
@@ -194,9 +193,6 @@ function RequestLoader({ id }: { id: string }) {
       <QueryContent query={query}>
         {(request) => (
           <>
-            {params.get('da-gui') === '1' && request.status !== 'draft' && (
-              <Notice tone="success">Đã gửi yêu cầu báo giá.</Notice>
-            )}
             {request.status === 'draft' ? (
               <>
                 <RequestProgress request={request} />
