@@ -23,6 +23,7 @@ export interface CartItem {
 export interface Cart {
   revision: string;
   count: number;
+  payableCount?: number;
   totalVnd: string;
   groups: {
     artisanId: string;
@@ -30,6 +31,8 @@ export interface Cart {
     farmSlug: string;
     farmAvatar?: Media | null;
     codEnabled: boolean;
+    canTransact: boolean;
+    unavailableReason: string | null;
     shippingFeeVnd: string;
     subtotalVnd: string;
     cutoffHint: string;
@@ -38,7 +41,8 @@ export interface Cart {
 }
 export const RETAIL_CHECKOUT_STEPS = [
   { key: 'cart', label: 'Giỏ hàng' },
-  { key: 'checkout', label: 'Giao nhận & thanh toán' },
+  { key: 'checkout', label: 'Giao nhận' },
+  { key: 'payment', label: 'Thanh toán' },
   { key: 'done', label: 'Hoàn tất' },
 ] as const;
 export const cartKey = ['cart'];
@@ -161,9 +165,25 @@ export const decideRetailDispute = (id: string, body: Record<string, unknown>) =
 export const deliverRetailOrder = (orderId: string, body: Record<string, unknown>) =>
   apiFetch(`/api/retail-orders/${orderId}/deliver`, json('POST', body));
 
+export interface CheckoutOrderItem {
+  title: string;
+  quantity: number;
+  unit: string;
+  lineTotalVnd: string;
+}
+export interface CheckoutOrderSummary {
+  id: string;
+  code: string;
+  artisanId?: string;
+  farmName?: string;
+  status: string;
+  totalVnd: string;
+  items?: CheckoutOrderItem[];
+}
 export interface CheckoutResult {
-  orders: RetailOrder[];
+  orders: CheckoutOrderSummary[];
   payment: RetailPayment | null;
+  skippedFarms?: string[];
 }
 
 /** Chốt giỏ hàng thành đơn lẻ theo từng nhà vườn và tạo yêu cầu thanh toán (thân gửi nguyên từ biểu mẫu). */

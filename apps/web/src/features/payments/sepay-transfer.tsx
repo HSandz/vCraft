@@ -1,8 +1,15 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
-import { Button, Notice } from '../../components/ui';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Icon } from '../../components/icons';
+import { ActionLink, Button, Notice } from '../../components/ui';
 import { dateTime, vnd } from '../../lib/format';
-import { fetchPaymentMethods, fetchPaymentStatus, type SepayTransfer } from './api';
+import { notify } from '../../lib/notify';
+import {
+  fetchPaymentMethods,
+  fetchPaymentStatus,
+  recreatePayment,
+  type SepayTransfer,
+} from './api';
 import styles from './sepay-transfer.module.css';
 
 export const paymentMethodsKey = ['payment-methods'];
@@ -21,58 +28,156 @@ export function usePaymentMethods(enabled = true) {
 }
 
 const POLL_MS = 4000;
+const RING_RADIUS = 18;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
-  useEffect(() => {
-    if (state === 'idle') return;
-    const timer = window.setTimeout(() => setState('idle'), 2000);
-    return () => window.clearTimeout(timer);
-  }, [state]);
-  return (
-    <Button
-      type="button"
-      tone="quiet"
-      aria-label={`Sao chép ${label}`}
-      onClick={() =>
-        void navigator.clipboard
-          ?.writeText(value)
-          .then(() => setState('done'))
-          .catch(() => setState('failed'))
+function legacyCopy(text: string): boolean {
+  const previousFocus = document.activeElement as HTMLElement | null;
+  const field = Object.assign(document.createElement('textarea'), { value: text });
+  field.setAttribute('readonly', '');
+  field.style.cssText = 'position:fixed;inset-block-start:0;opacity:0';
+  document.body.append(field);
+  field.select();
+  try {
+    return document.execCommand('copy');
+  } finally {
+    field.remove();
+    previousFocus?.focus?.({ preventScroll: true });
+  }
+}
+
+function CopyChipButton({
+  value,
+  ariaLabel,
+  toastWhat,
+}: {
+  value: string;
+  ariaLabel: string;
+  toastWhat: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const handleCopy = async () => {
+    try {
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch {
+        if (!legacyCopy(value)) throw new Error('Copy failed');
       }
+      setCopied(true);
+      notify.copied(toastWhat);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      notify.error(`Không thể sao chép ${toastWhat}. Hãy chọn và chép thủ công.`);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      className={styles.copyBtn}
+      aria-label={ariaLabel}
+      data-copied={copied ? '' : undefined}
+      onClick={() => void handleCopy()}
     >
-      {state === 'done' ? 'Đã chép' : state === 'failed' ? 'Chép thủ công' : 'Sao chép'}
-    </Button>
+      <Icon name={copied ? 'check' : 'copy'} />
+    </button>
   );
 }
 
-function remaining(expiresAt: string, now: number) {
+function remainingParts(expiresAt: string, now: number) {
   const left = Math.max(0, Math.floor((new Date(expiresAt).getTime() - now) / 1000));
   const minutes = Math.floor(left / 60);
   const hours = Math.floor(minutes / 60);
-  return hours >= 1 ? `${hours} giờ ${minutes % 60} phút` : `${minutes} phút ${left % 60} giây`;
+  const text =
+    hours >= 1
+      ? `${hours} giờ ${minutes % 60} phút`
+      : `${minutes} phút ${String(left % 60).padStart(2, '0')} giây`;
+  return { left, text };
+}
+
+export interface RecreatedSepayPayment {
+  id: string;
+  expiresAt: string;
+  paymentRef?: string;
+  amountVnd?: string;
+  transfer?: SepayTransfer;
+  sandbox?: boolean;
+}
+
+/** Nút mô phỏng thanh toán ở chế độ sandbox: luôn có kiểu công cụ thử nghiệm (viền đứt, nhãn "Chế độ thử"). */
+export function SandboxSimulateButton({
+  busy,
+  onClick,
+  label = 'Mô phỏng thanh toán',
+}: {
+  busy?: boolean;
+  onClick: () => void;
+  label?: string;
+}) {
+  return (
+    <div className={styles.sandboxWrap}>
+      <span className={styles.sandboxTag}>Chế độ thử</span>
+      <button type="button" className={styles.sandboxBtn} disabled={busy} onClick={onClick}>
+        {busy ? 'Đang mô phỏng…' : label}
+      </button>
+    </div>
+  );
 }
 
 /**
- * Hướng dẫn chuyển khoản SePay: tài khoản, số tiền, nội dung (mã thanh toán) và mã QR. Cứ vài giây hỏi
- * `GET /api/payments/:id/status`; khi SePay báo tiền về và API đối soát xong thì trang tự cập nhật, không tải lại.
+ * Hướng dẫn chuyển khoản SePay: thẻ 2 cột (trái: QR lớn + số tiền + đếm ngược vòng tròn;
+ * phải: 3 bước + các trường sao chép dạng chip). Thăm dò `GET /api/payments/:id/status` mỗi 4 giây;
+ * khi ngân hàng báo tiền về thì tự chuyển sang trạng thái xác nhận kèm toast, không tải lại trang.
  */
 export function SepayTransferPanel({
   paymentId,
   transfer,
   expiresAt,
   onPaid,
+  onRecreated,
+  recreate,
+  rebookTo,
+  rebookLabel,
+  paidActions,
+  sandboxAction,
 }: {
   paymentId: string;
   transfer: SepayTransfer;
   expiresAt: string;
   onPaid?: () => void;
+  onRecreated?: (next: RecreatedSepayPayment) => void;
+  recreate?: () => Promise<RecreatedSepayPayment>;
+  rebookTo?: string;
+  rebookLabel?: string;
+  paidActions?: ReactNode;
+  sandboxAction?: ReactNode;
 }) {
   const client = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
+  const [override, setOverride] = useState<{
+    baseId: string;
+    id: string;
+    transfer: SepayTransfer;
+    expiresAt: string;
+    spanSec: number;
+  } | null>(null);
+  const [defaultSpanSec] = useState(() =>
+    Math.max(60, Math.ceil((new Date(expiresAt).getTime() - Date.now()) / 1000)),
+  );
+  const active =
+    override && override.baseId === paymentId
+      ? override
+      : { id: paymentId, transfer, expiresAt, spanSec: defaultSpanSec };
+  const initialSpanSec = active.spanSec;
+  const announcedPaid = useRef<string | null>(null);
+
   const status = useQuery({
-    queryKey: ['payment-status', paymentId],
-    queryFn: ({ signal }) => fetchPaymentStatus(paymentId, signal),
+    queryKey: ['payment-status', active.id],
+    queryFn: ({ signal }) => fetchPaymentStatus(active.id, signal),
     refetchInterval: (query) =>
       query.state.data?.status === 'paid' || query.state.data?.status === 'expired'
         ? false
@@ -80,80 +185,238 @@ export function SepayTransferPanel({
     refetchIntervalInBackground: false,
   });
   const state = status.data?.status ?? 'pending';
+
   useEffect(() => {
     if (state !== 'pending') return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [state]);
+
   useEffect(() => {
-    if (state !== 'paid') return;
+    if (state !== 'paid' || announcedPaid.current === active.id) return;
+    announcedPaid.current = active.id;
+    notify.success('Đã xác nhận thanh toán', {
+      id: `payment-paid-${active.id}`,
+      description: `Khoản ${vnd(active.transfer.amountVnd)} đã được đối soát tự động.`,
+    });
     // Đơn hàng, vé và giỏ ở các trang khác đã đổi trạng thái: làm mới dữ liệu đang hiển thị.
     void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'payment-status' });
     onPaid?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi chuyển sang đã thanh toán
-  }, [state]);
+  }, [state, active.id]);
 
-  if (state === 'paid')
+  const recreateMutation = useMutation({
+    mutationFn: () => (recreate ? recreate() : recreatePayment<RecreatedSepayPayment>(active.id)),
+    onSuccess: (next) => {
+      if (next.transfer && next.expiresAt) {
+        const spanSec = Math.max(
+          60,
+          Math.ceil((new Date(next.expiresAt).getTime() - Date.now()) / 1000),
+        );
+        setOverride({
+          baseId: paymentId,
+          id: next.id,
+          transfer: next.transfer,
+          expiresAt: next.expiresAt,
+          spanSec,
+        });
+        setNow(Date.now());
+      }
+      notify.success('Đã tạo yêu cầu thanh toán mới', { id: 'payment-recreated' });
+      onRecreated?.(next);
+    },
+    onError: (error) => {
+      notify.failure(error);
+    },
+  });
+
+  if (state === 'paid') {
     return (
-      <Notice tone="success" title="Đã nhận thanh toán">
-        Khoản {vnd(transfer.amountVnd)} đã được đối soát tự động. Cảm ơn bạn!
-      </Notice>
+      <div className={styles.confirmed} role="status" aria-live="polite">
+        <div className={styles.checkBadge} aria-hidden="true">
+          <svg viewBox="0 0 52 52" width="52" height="52" fill="none">
+            <circle className={styles.checkRing} cx="26" cy="26" r="23" />
+            <path className={styles.checkMark} d="M15.5 26.5 22.8 33.8 36.8 18.8" />
+          </svg>
+        </div>
+        <h3>Đã nhận thanh toán</h3>
+        <p>
+          Khoản <strong>{vnd(active.transfer.amountVnd)}</strong> đã được đối soát tự động. Cảm ơn
+          bạn!
+        </p>
+        {paidActions && <div className={styles.confirmedActions}>{paidActions}</div>}
+      </div>
     );
-  const expired = state === 'expired' || new Date(expiresAt).getTime() <= now;
-  const rows: { label: string; value: string; copy?: string; code?: boolean }[] = [
-    { label: 'Ngân hàng', value: transfer.bankCode },
-    { label: 'Số tài khoản', value: transfer.accountNumber, copy: transfer.accountNumber },
-    { label: 'Chủ tài khoản', value: transfer.accountName },
+  }
+
+  const { left, text: remainingText } = remainingParts(active.expiresAt, now);
+  const expired = state === 'expired' || left <= 0;
+  const progress = Math.max(0, Math.min(1, left / Math.max(1, initialSpanSec)));
+  const dashOffset = RING_CIRCUMFERENCE * (1 - progress);
+
+  const rows: {
+    label: string;
+    value: string;
+    copy?: string;
+    ariaLabel?: string;
+    toastWhat?: string;
+    code?: boolean;
+  }[] = [
+    { label: 'Ngân hàng', value: active.transfer.bankCode },
+    {
+      label: 'Số tài khoản',
+      value: active.transfer.accountNumber,
+      copy: active.transfer.accountNumber,
+      ariaLabel: 'Sao chép số tài khoản',
+      toastWhat: 'số tài khoản',
+    },
+    { label: 'Chủ tài khoản', value: active.transfer.accountName },
     {
       label: 'Số tiền (nhập đúng số này)',
-      value: vnd(transfer.amountVnd),
-      copy: transfer.amountVnd,
+      value: vnd(active.transfer.amountVnd),
+      copy: active.transfer.amountVnd,
+      ariaLabel: 'Sao chép số tiền (nhập đúng số này)',
+      toastWhat: 'số tiền',
     },
-    { label: 'Nội dung chuyển khoản', value: transfer.content, copy: transfer.content, code: true },
+    {
+      label: 'Nội dung chuyển khoản',
+      value: active.transfer.content,
+      copy: active.transfer.content,
+      ariaLabel: 'Sao chép nội dung chuyển khoản',
+      toastWhat: 'nội dung chuyển khoản',
+      code: true,
+    },
   ];
-  return (
-    <div className={styles.box}>
-      {expired ? (
+
+  if (expired) {
+    return (
+      <div className={styles.expiredBox}>
         <Notice tone="warning" title="Yêu cầu thanh toán đã hết hạn">
-          Đừng chuyển khoản theo thông tin này nữa. Hãy tạo yêu cầu thanh toán mới.
+          Đừng chuyển khoản theo mã cũ nữa. Hãy tạo yêu cầu thanh toán mới để tiếp tục.
         </Notice>
-      ) : (
-        <p className={styles.note}>
-          Hạn thanh toán {dateTime(expiresAt)} · còn <strong>{remaining(expiresAt, now)}</strong>
-        </p>
-      )}
-      <div className={styles.layout}>
+        {recreateMutation.isError && (
+          <p className={styles.errorText} role="alert">
+            {recreateMutation.error instanceof Error
+              ? recreateMutation.error.message
+              : 'Không thể tạo yêu cầu thanh toán mới.'}
+          </p>
+        )}
+        <div className={styles.expiredActions}>
+          {rebookTo ? (
+            <ActionLink to={rebookTo}>{rebookLabel ?? 'Đặt lại vé mới'}</ActionLink>
+          ) : (
+            <Button
+              type="button"
+              busy={recreateMutation.isPending}
+              onClick={() => recreateMutation.mutate()}
+            >
+              Tạo yêu cầu thanh toán mới
+            </Button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.card}>
+      <div className={styles.qrCol}>
+        <div className={styles.qrFrame}>
+          <img
+            className={styles.qr}
+            src={active.transfer.qrUrl}
+            alt={`Mã QR chuyển khoản ${vnd(active.transfer.amountVnd)} tới ${active.transfer.accountName}, nội dung ${active.transfer.content}`}
+            width={268}
+            height={268}
+          />
+        </div>
+        <div className={styles.amountBlock}>
+          <span className={styles.amountLabel}>Số tiền cần chuyển</span>
+          <strong className={styles.amountValue}>{vnd(active.transfer.amountVnd)}</strong>
+        </div>
+        <div className={styles.countdown}>
+          <svg
+            className={styles.ring}
+            viewBox="0 0 44 44"
+            width="44"
+            height="44"
+            aria-hidden="true"
+          >
+            <circle className={styles.ringTrack} cx="22" cy="22" r={RING_RADIUS} />
+            <circle
+              className={styles.ringFill}
+              cx="22"
+              cy="22"
+              r={RING_RADIUS}
+              strokeDasharray={RING_CIRCUMFERENCE}
+              strokeDashoffset={dashOffset}
+            />
+          </svg>
+          <div className={styles.countdownText}>
+            <strong>Còn {remainingText}</strong>
+            <span>Hạn {dateTime(active.expiresAt)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className={styles.infoCol}>
+        <ol className={styles.steps}>
+          <li>
+            <span className={styles.stepNum} aria-hidden="true">
+              1
+            </span>
+            <span>Mở app ngân hàng</span>
+          </li>
+          <li>
+            <span className={styles.stepNum} aria-hidden="true">
+              2
+            </span>
+            <span>Quét mã QR</span>
+          </li>
+          <li>
+            <span className={styles.stepNum} aria-hidden="true">
+              3
+            </span>
+            <span>Giữ nguyên nội dung chuyển khoản</span>
+          </li>
+        </ol>
+
         <dl className={styles.details}>
           {rows.map((row) => (
             <div key={row.label} className={styles.detail}>
               <dt>{row.label}</dt>
               <dd className={row.code ? styles.code : undefined}>{row.value}</dd>
-              {row.copy && <CopyButton value={row.copy} label={row.label.toLowerCase()} />}
+              {row.copy && (
+                <CopyChipButton
+                  value={row.copy}
+                  ariaLabel={row.ariaLabel!}
+                  toastWhat={row.toastWhat!}
+                />
+              )}
             </div>
           ))}
         </dl>
-        {!expired && (
-          <img
-            className={styles.qr}
-            src={transfer.qrUrl}
-            alt={`Mã QR chuyển khoản ${vnd(transfer.amountVnd)} tới ${transfer.accountName}, nội dung ${transfer.content}`}
-            width={208}
-            height={208}
-          />
+
+        <p
+          className={status.data?.reviewPending ? styles.reviewWarn : styles.pollStatus}
+          role="status"
+        >
+          {status.data?.reviewPending ? (
+            'Đã nhận một khoản chuyển khoản nhưng số tiền không khớp; bộ phận tài chính sẽ đối soát và hoàn tiền. Bạn có thể chuyển lại đúng số tiền.'
+          ) : (
+            <>
+              <span className={styles.pulseDot} aria-hidden="true" />
+              <span>Đang chờ ngân hàng báo… Trang tự cập nhật khi nhận được tiền.</span>
+            </>
+          )}
+        </p>
+        {status.isError && (
+          <p className={styles.errorText} role="alert">
+            Chưa kiểm tra được trạng thái, đang thử lại…
+          </p>
         )}
+        {sandboxAction && <div className={styles.sandboxSlot}>{sandboxAction}</div>}
       </div>
-      {!expired && (
-        <p className={styles.note} role="status">
-          {status.data?.reviewPending
-            ? 'Đã nhận một khoản chuyển khoản nhưng số tiền không khớp; bộ phận tài chính sẽ đối soát và hoàn tiền. Bạn có thể chuyển lại đúng số tiền.'
-            : 'Giữ nguyên nội dung chuyển khoản. Trang sẽ tự cập nhật khi ngân hàng báo đã nhận tiền, thường trong vài giây.'}
-        </p>
-      )}
-      {status.isError && (
-        <p className={styles.note} role="alert">
-          Chưa kiểm tra được trạng thái, đang thử lại…
-        </p>
-      )}
     </div>
   );
 }

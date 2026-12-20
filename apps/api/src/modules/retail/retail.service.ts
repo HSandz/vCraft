@@ -3,6 +3,7 @@ import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
+  IsNull,
   LessThanOrEqual,
   Not,
   type DataSource,
@@ -188,22 +189,30 @@ export class RetailService {
       if (!cartId) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
       const initial = await this.cart.rows(manager, cartId);
       if (!initial.length) throw conflict('Giỏ hàng đang trống.', 'CART_EMPTY');
+      const eligible = initial.filter((row) => row.farmCanTransact);
+      const skipped = initial.filter((row) => !row.farmCanTransact);
+      if (!eligible.length) {
+        await assertTradingFarms(
+          manager,
+          initial.map((row) => row.artisanId),
+        );
+      }
       // QT-TK-11: không tự mua sản phẩm của nhà vườn mình.
-      for (const line of initial) assertNotOwnFarm(user, line.artisanId, OWN_FARM_CART_MESSAGE);
+      for (const line of eligible) assertNotOwnFarm(user, line.artisanId, OWN_FARM_CART_MESSAGE);
       await assertTradingFarms(
         manager,
-        initial.map((row) => row.artisanId),
+        eligible.map((row) => row.artisanId),
       );
-      await this.lockStock(manager, initial);
+      await this.lockStock(manager, eligible);
       // Giá có thể nằm trên sản phẩm khi quy cách không có giá riêng.
       await manager
         .createQueryBuilder(Product, 'p')
         .select('p.id')
-        .where('p.id IN (:...productIds)', { productIds: initial.map((row) => row.productId) })
+        .where('p.id IN (:...productIds)', { productIds: eligible.map((row) => row.productId) })
         .orderBy('p.id')
         .setLock('pessimistic_read')
         .getMany();
-      const rows = await this.cart.rows(manager, cartId);
+      const rows = (await this.cart.rows(manager, cartId)).filter((row) => row.farmCanTransact);
       const snapshot = JSON.stringify([
         address.recipientName,
         address.recipientPhone,
@@ -353,22 +362,47 @@ export class RetailService {
         payment = { ...intent, ...redirect };
       }
       if (remoteMeta)
-        removedLines = await manager.find(CartItem, {
-          select: { cartId: true, variantId: true, batchId: true, quantity: true },
-          where: { cartId },
-        });
-      await manager.delete(CartItem, { cartId });
+        removedLines = rows.map((row) => ({
+          cartId,
+          variantId: row.variantId,
+          batchId: row.batchId,
+          quantity: row.quantity,
+        }));
+      if (skipped.length === 0) {
+        await manager.delete(CartItem, { cartId });
+      } else {
+        for (const row of rows) {
+          await manager.delete(CartItem, {
+            cartId,
+            variantId: row.variantId,
+            batchId: row.batchId ?? IsNull(),
+          });
+        }
+      }
       await manager.update(Cart, { id: cartId }, { updatedAt: now });
+      const groupByArtisan = new Map(groups.map((group) => [group.artisanId, group]));
+      const skippedFarms = [...new Set(skipped.map((row) => row.farmName))];
       return {
         checkoutGroupId: checkout.id,
         payment,
-        orders: orders.map(({ id, code, artisanId, status, totalVnd }) => ({
-          id,
-          code,
-          artisanId,
-          status,
-          totalVnd,
-        })),
+        skippedFarms,
+        orders: orders.map(({ id, code, artisanId, status, totalVnd }) => {
+          const group = groupByArtisan.get(artisanId);
+          return {
+            id,
+            code,
+            artisanId,
+            farmName: group?.farmName ?? '',
+            status,
+            totalVnd,
+            items: (group?.items ?? []).map((item) => ({
+              title: `${item.productName} · ${item.label}`,
+              quantity: item.quantity,
+              unit: item.unit,
+              lineTotalVnd: (BigInt(item.currentPrice ?? 0) * BigInt(item.quantity)).toString(),
+            })),
+          };
+        }),
       };
     });
     if (remoteMeta) {

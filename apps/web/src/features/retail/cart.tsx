@@ -2,13 +2,14 @@ import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-quer
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { EmptyState } from '../../components/empty-state';
+import { Icon } from '../../components/icons';
 import { QuantityStepper } from '../../components/quantity-stepper';
 import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, ErrorState, Loading, Photo, StatusPill } from '../../components/ui';
 import { unitName } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { useSession } from '../auth/api';
 import { vnd } from '../payments/commercial';
-import { Feedback } from '../workspace/forms';
 import {
   RETAIL_CHECKOUT_STEPS,
   cartKey,
@@ -21,13 +22,12 @@ import {
 import styles from './cart.module.css';
 
 const SAVE_DELAY = 500;
+const REMOVE_ANIM_MS = 180;
 
 export function CartPage() {
   const user = useSession().data?.user;
   const canBuy = !user || user.role === 'member';
   const query = useCart();
-  const [removed, setRemoved] = useState('');
-  const notice = useRef<HTMLParagraphElement>(null);
   return (
     <div className={styles.page}>
       <title>Giỏ hàng · vBloom</title>
@@ -35,13 +35,9 @@ export function CartPage() {
       <Stepper
         steps={RETAIL_CHECKOUT_STEPS}
         current="cart"
-        label="Ba bước đặt hoa bán lẻ"
+        label="Bốn bước đặt hoa bán lẻ"
         className={styles.stepper}
       />
-      {/* Dòng bị bỏ biến mất cùng nút vừa bấm, nên tiêu điểm chuyển về lời xác nhận này. */}
-      <p ref={notice} className={styles.removed} role="status" tabIndex={-1}>
-        {removed && `Đã bỏ ${removed} khỏi giỏ.`}
-      </p>
       {!canBuy ? (
         <EmptyState title="Giỏ hàng dành cho khách mua" icon="shoppingBag">
           Dùng tài khoản khách mua để đặt hoa.
@@ -59,39 +55,60 @@ export function CartPage() {
           Chọn hoa có bán lẻ rồi bấm “Thêm vào giỏ”.
         </EmptyState>
       ) : (
-        <CartContent
-          cart={query.data}
-          signedIn={Boolean(user)}
-          onRemoved={(name) => {
-            setRemoved(name);
-            notice.current?.focus();
-          }}
-        />
+        <CartContent cart={query.data} signedIn={Boolean(user)} />
       )}
     </div>
   );
 }
 
-function CartContent({
-  cart,
-  signedIn,
-  onRemoved,
-}: {
-  cart: Cart;
-  signedIn: boolean;
-  onRemoved: (name: string) => void;
-}) {
+function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
+  const client = useQueryClient();
+  const user = useSession().data?.user;
   const saving = useIsMutating({ mutationKey: cartSaveKey }) > 0;
+  const eligibleGroups = cart.groups.filter((group) => group.canTransact);
+  const blockedGroups = cart.groups.filter((group) => !group.canTransact);
+
+  const removeGroup = useMutation({
+    mutationKey: cartSaveKey,
+    scope: { id: 'cart-save' },
+    mutationFn: async (group: Cart['groups'][number]) => {
+      let latest = cart;
+      for (const item of group.items) {
+        latest = await saveCartItem({
+          variantId: item.variantId,
+          quantity: 0,
+          ...(item.batchId ? { batchId: item.batchId } : {}),
+        });
+      }
+      return { latest, farmName: group.farmName };
+    },
+    onSuccess: ({ latest, farmName }) => {
+      client.setQueryData([...cartKey, user?.id ?? 'guest'], latest);
+      notify.info(`Đã bỏ sản phẩm của ${farmName} khỏi giỏ`, { id: 'cart-group-removed' });
+    },
+    onError: (error) => {
+      notify.failure(error);
+    },
+  });
+
+  const flowerSubtotal = eligibleGroups
+    .reduce((sum, group) => sum + BigInt(group.subtotalVnd), 0n)
+    .toString();
+  const shippingSubtotal = eligibleGroups
+    .reduce((sum, group) => sum + BigInt(group.shippingFeeVnd), 0n)
+    .toString();
+  const hasPayable = eligibleGroups.length > 0;
+
   return (
     <div className={styles.layout}>
       <div className={styles.groups}>
         {cart.groups.map((group) => (
           <section
-            className={styles.group}
+            className={`${styles.group} ${!group.canTransact ? styles.groupBlocked : ''}`.trim()}
             key={group.artisanId}
             aria-labelledby={'farm-' + group.artisanId}
           >
-            <header>
+            <header className={styles.groupHeader}>
               <div className={styles.farmTitle}>
                 {group.farmAvatar && (
                   <img
@@ -104,29 +121,53 @@ function CartContent({
                 <h2 id={'farm-' + group.artisanId}>
                   <Link to={'/nha-vuon/' + group.farmSlug}>{group.farmName}</Link>
                 </h2>
+                {!group.canTransact && (
+                  <StatusPill status="pending" label="Tạm chưa nhận đơn mua lẻ" />
+                )}
               </div>
-              <p>{group.cutoffHint}</p>
+              {group.canTransact ? (
+                <p>{group.cutoffHint}</p>
+              ) : (
+                <div className={styles.blockedNotice} role="alert">
+                  <p>
+                    {group.unavailableReason ?? 'Nhà vườn tạm chưa đủ điều kiện nhận đơn mua lẻ.'}{' '}
+                    Các sản phẩm này không được tính vào tổng thanh toán.
+                  </p>
+                  <Button
+                    type="button"
+                    tone="dangerQuiet"
+                    busy={
+                      removeGroup.isPending && removeGroup.variables?.artisanId === group.artisanId
+                    }
+                    onClick={() => removeGroup.mutate(group)}
+                  >
+                    Bỏ sản phẩm của nhà vườn này
+                  </Button>
+                </div>
+              )}
             </header>
             <ul className={styles.lines}>
               {group.items.map((item) => (
                 <CartLine
-                  key={item.variantId + item.batchId}
+                  key={item.variantId + (item.batchId ?? '')}
                   item={item}
                   siblings={group.items}
-                  onRemoved={onRemoved}
+                  farmCanTransact={group.canTransact}
                 />
               ))}
             </ul>
-            <dl className={styles.subtotal}>
-              <div>
-                <dt>Tiền hoa</dt>
-                <dd>{vnd(group.subtotalVnd)}</dd>
-              </div>
-              <div>
-                <dt>Phí giao dự kiến</dt>
-                <dd>{vnd(group.shippingFeeVnd)}</dd>
-              </div>
-            </dl>
+            {group.canTransact && (
+              <dl className={styles.subtotal}>
+                <div>
+                  <dt>Tiền hoa</dt>
+                  <dd>{vnd(group.subtotalVnd)}</dd>
+                </div>
+                <div>
+                  <dt>Phí giao dự kiến</dt>
+                  <dd>{vnd(group.shippingFeeVnd)}</dd>
+                </div>
+              </dl>
+            )}
           </section>
         ))}
       </div>
@@ -135,30 +176,42 @@ function CartContent({
         <dl className={styles.breakdown}>
           <div>
             <dt>Tiền hoa</dt>
-            <dd>
-              {vnd(
-                cart.groups.reduce((sum, group) => sum + BigInt(group.subtotalVnd), 0n).toString(),
-              )}
-            </dd>
+            <dd>{vnd(flowerSubtotal)}</dd>
           </div>
-          {cart.groups.map((group) => (
-            <div key={group.artisanId}>
-              <dt>Giao từ {group.farmName}</dt>
-              <dd>{vnd(group.shippingFeeVnd)}</dd>
+          {hasPayable && (
+            <div>
+              <dt>Phí giao ({eligibleGroups.length} nhà vườn)</dt>
+              <dd>{vnd(shippingSubtotal)}</dd>
             </div>
-          ))}
+          )}
         </dl>
         <p className={styles.total}>
           <span>Tổng dự kiến</span>
           <strong>{vnd(cart.totalVnd)}</strong>
         </p>
+        {blockedGroups.length > 0 && hasPayable && (
+          <p className={styles.hint}>
+            Đã loại trừ {blockedGroups.length} nhà vườn tạm chưa nhận đơn mua lẻ khỏi tổng này.
+          </p>
+        )}
         <p className={styles.saving} role="status">
           {saving ? 'Đang cập nhật giỏ…' : ''}
         </p>
-        <ActionLink to={signedIn ? '/thanh-toan' : '/dang-nhap?tiep-tuc=%2Fthanh-toan'}>
-          Tiếp tục thanh toán
-        </ActionLink>
-        {!signedIn && (
+        {hasPayable ? (
+          <ActionLink to={signedIn ? '/thanh-toan' : '/dang-nhap?tiep-tuc=%2Fthanh-toan'}>
+            Tiếp tục thanh toán
+          </ActionLink>
+        ) : (
+          <>
+            <Button type="button" disabled>
+              Tiếp tục thanh toán
+            </Button>
+            <p className={styles.hint}>
+              Giỏ hàng chưa có nhà vườn đủ điều kiện giao dịch. Hãy bỏ các mục tạm ngừng ở trên.
+            </p>
+          </>
+        )}
+        {!signedIn && hasPayable && (
           <p className={styles.hint}>Bạn đăng nhập trước khi đặt mua; giỏ hàng được giữ lại.</p>
         )}
         <Link to="/hoa?kenh=retail" className={styles.more}>
@@ -172,35 +225,68 @@ function CartContent({
 function CartLine({
   item,
   siblings,
-  onRemoved,
+  farmCanTransact,
 }: {
   item: CartItem;
   siblings: CartItem[];
-  onRemoved: (name: string) => void;
+  farmCanTransact: boolean;
 }) {
   const client = useQueryClient();
+  const user = useSession().data?.user;
   const [edited, setEdited] = useState<number | '' | null>(null);
+  const [removing, setRemoving] = useState(false);
   const draft = edited ?? item.quantity;
   const revision = useRef(0);
+
+  const undoRemove = async (snapshot: CartItem) => {
+    try {
+      const restored = await saveCartItem({
+        variantId: snapshot.variantId,
+        quantity: snapshot.quantity,
+        add: true,
+        ...(snapshot.batchId ? { batchId: snapshot.batchId } : {}),
+      });
+      client.setQueryData([...cartKey, user?.id ?? 'guest'], restored);
+      notify.success(`Đã thêm lại ${snapshot.productName} vào giỏ`, { id: 'cart-removed' });
+    } catch (error) {
+      notify.failure(error);
+    }
+  };
+
   const save = useMutation({
     mutationKey: cartSaveKey,
     // Cùng `scope` thì các lần ghi chạy lần lượt, giá trị gửi sau không thể bị giá trị cũ ghi đè.
     scope: { id: 'cart-save' },
-    mutationFn: ({ quantity }: { quantity: number; revision: number }) =>
+    mutationFn: ({ quantity }: { quantity: number; revision: number; snapshot?: CartItem }) =>
       saveCartItem({
         variantId: item.variantId,
         quantity,
         ...(item.batchId ? { batchId: item.batchId } : {}),
       }),
-    onSuccess: async (_, { quantity }) => {
-      if (quantity === 0) onRemoved(item.productName);
+    onSuccess: async (updated, { quantity, snapshot }) => {
+      client.setQueryData([...cartKey, user?.id ?? 'guest'], updated);
+      if (quantity === 0 && snapshot) {
+        notify.info(`Đã bỏ ${snapshot.productName} khỏi giỏ`, {
+          id: 'cart-removed',
+          action: {
+            label: 'Hoàn tác',
+            onClick: () => void undoRemove(snapshot),
+          },
+        });
+      }
       await client.invalidateQueries({ queryKey: cartKey });
+    },
+    onError: (error) => {
+      setRemoving(false);
+      notify.failure(error);
     },
     onSettled: (_, __, submitted) => {
       if (submitted.revision === revision.current) setEdited(null);
     },
   });
+
   const timer = useRef(0);
+  const removeTimer = useRef(0);
   const waiting = useRef<number | null>(null);
   const flush = () => {
     window.clearTimeout(timer.current);
@@ -214,7 +300,13 @@ function CartLine({
     latestFlush.current = flush;
   });
   // Rời trang khi còn thay đổi chờ lưu thì lưu ngay.
-  useEffect(() => () => latestFlush.current(), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(removeTimer.current);
+      latestFlush.current();
+    },
+    [],
+  );
 
   const others = siblings.filter((row) => row !== item);
   const availableStock =
@@ -226,7 +318,9 @@ function CartLine({
       : item.batchAvailable -
         others.reduce((n, r) => n + (r.batchId === item.batchId ? r.quantity : 0), 0);
   const capacity = Math.max(0, Math.min(availableStock, availableLot));
-  const overStock = item.available && typeof draft === 'number' && draft > capacity;
+  const overStock =
+    farmCanTransact && item.available && typeof draft === 'number' && draft > capacity;
+
   const change = (value: number | '') => {
     revision.current += 1;
     setEdited(value);
@@ -236,17 +330,28 @@ function CartLine({
     if (waiting.current !== null)
       timer.current = window.setTimeout(() => latestFlush.current(), SAVE_DELAY);
   };
+
   const remove = () => {
     window.clearTimeout(timer.current);
     waiting.current = null;
     revision.current += 1;
-    save.mutate({ quantity: 0, revision: revision.current });
+    const snapshot = { ...item };
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion) {
+      save.mutate({ quantity: 0, revision: revision.current, snapshot });
+      return;
+    }
+    setRemoving(true);
+    removeTimer.current = window.setTimeout(() => {
+      save.mutate({ quantity: 0, revision: revision.current, snapshot });
+    }, REMOVE_ANIM_MS);
   };
+
   const name =
     `${item.productName} · ${item.label}` + (item.batchCode ? ' · Lô ' + item.batchCode : '');
-  const stockId = 'stock-' + item.variantId + item.batchId;
+  const stockId = 'stock-' + item.variantId + (item.batchId ?? '');
   return (
-    <li className={styles.line}>
+    <li className={`${styles.line} ${removing ? styles.lineRemoving : ''}`.trim()}>
       <div className={styles.thumb}>
         <Photo media={item.image} alt="" ratio="1/1" />
       </div>
@@ -262,7 +367,7 @@ function CartLine({
             {vnd(item.currentPrice)}/{unitName[item.unit]}
           </p>
         )}
-        {!item.available ? (
+        {!farmCanTransact ? null : !item.available ? (
           <StatusPill status="removed" label="Tạm ngừng bán" />
         ) : (
           <p id={stockId} className={overStock ? styles.overStock : undefined} aria-live="polite">
@@ -274,30 +379,35 @@ function CartLine({
       </div>
       <div className={styles.quantity}>
         <QuantityStepper
-          name={'quantity-' + item.variantId + item.batchId}
+          name={'quantity-' + item.variantId + (item.batchId ?? '')}
           label={name}
           value={draft}
           onChange={change}
           max={Math.max(1, capacity)}
-          disabled={!item.available || (save.isPending && save.variables.quantity === 0)}
+          disabled={
+            !farmCanTransact ||
+            !item.available ||
+            removing ||
+            (save.isPending && save.variables?.quantity === 0)
+          }
           invalid={overStock}
-          describedBy={item.available ? stockId : undefined}
+          describedBy={farmCanTransact && item.available ? stockId : undefined}
         />
-        {item.currentPrice && (
-          <strong>{vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}</strong>
-        )}
-        <Button
-          type="button"
-          tone="quiet"
-          aria-label={`Bỏ ${name} khỏi giỏ`}
-          busy={save.isPending && save.variables.quantity === 0}
-          onClick={remove}
-        >
-          Bỏ khỏi giỏ
-        </Button>
-      </div>
-      <div className={styles.error}>
-        <Feedback error={save.error} />
+        <div className={styles.lineEnd}>
+          {item.currentPrice && (
+            <strong>{vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}</strong>
+          )}
+          <button
+            type="button"
+            className={styles.removeBtn}
+            aria-label={`Bỏ ${name} khỏi giỏ`}
+            title="Bỏ khỏi giỏ"
+            disabled={removing || (save.isPending && save.variables?.quantity === 0)}
+            onClick={remove}
+          >
+            <Icon name="trash" />
+          </button>
+        </div>
       </div>
     </li>
   );

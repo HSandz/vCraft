@@ -21,7 +21,7 @@ import { registerAfterCommit, writeManager } from '../operations/idempotency.js'
 import { MediaFile } from '../media/media.entity.js';
 import { Allocation, Order } from '../orders/order.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
-import { RetailCheckoutGroup } from '../retail/retail.entities.js';
+import { RetailCheckoutGroup, RetailOrder } from '../retail/retail.entities.js';
 import { TourBooking } from '../tourism/tourism.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { EscrowService } from './escrow.service.js';
@@ -810,6 +810,137 @@ export class PaymentsService {
       if (status === 409) return { success: false, code: 'PAYMENT_EVENT_MISMATCH' };
       throw error;
     }
+  }
+
+  /**
+   * Tạo lại yêu cầu thanh toán mới từ một giao dịch chưa đối soát (thường do đã hết hạn),
+   * hỗ trợ cả đơn sỉ, nhóm đơn bán lẻ và vé tham quan. Kiểm tra chủ sở hữu, trạng thái và khóa bi quan.
+   */
+  async recreate(user: AuthUser, id: string, ip = '127.0.0.1') {
+    if (!user.emailVerifiedAt)
+      throw forbidden('Vui lòng xác minh email trước khi thanh toán.', 'EMAIL_NOT_VERIFIED');
+    const existing = await this.transaction(writeManager() ?? this.database.manager, id);
+    await this.assertIntentBuyer(user, existing);
+    if (existing.provider === 'cod') throw conflict('Đơn thu hộ không cần tạo yêu cầu thanh toán.');
+    if (existing.orderId) {
+      return this.initiate(user, existing.orderId, existing.provider, ip);
+    }
+    let remoteMeta: {
+      paymentTransactionId: string;
+      provider: Exclude<PaymentProvider, 'cod'>;
+      reference: string;
+      amount: string;
+      returnPath: string;
+    } | null = null;
+    const run = async (manager: EntityManager) => {
+      const intent = await this.transaction(manager, id);
+      if (intent.provider === 'cod') throw conflict('Đơn thu hộ không cần tạo yêu cầu thanh toán.');
+      const provider = intent.provider;
+      if (await this.settledIntent(manager, intent.id))
+        throw conflict('Giao dịch đã được thanh toán.', 'PAYMENT_ALREADY_SETTLED');
+      const now = this.clock.now();
+      if (intent.retailCheckoutGroupId) {
+        await this.retail.lockGroup(manager, intent.retailCheckoutGroupId);
+        const alreadyPaid = await manager.existsBy(PaymentTransaction, {
+          retailCheckoutGroupId: intent.retailCheckoutGroupId,
+          status: 'settled',
+        });
+        if (alreadyPaid) throw conflict('Đơn hàng đã được thanh toán.', 'PAYMENT_ALREADY_SETTLED');
+        const orders = await manager.find(RetailOrder, {
+          where: { checkoutGroupId: intent.retailCheckoutGroupId },
+          order: { artisanId: 'ASC' },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!orders.length || orders.some((order) => order.status !== 'pending_payment')) {
+          throw conflict(
+            'Đơn hàng đã hết hạn thanh toán hoặc đã đổi trạng thái. Vui lòng đặt lại đơn mới.',
+            'ORDER_NOT_PAYABLE',
+          );
+        }
+        const expiry = new Date(now.getTime() + 30 * 60_000);
+        // `payment_transactions` là append-only và giới hạn 1 intent `initiated` mỗi `retailCheckoutGroupId`:
+        // tạo nhóm thanh toán mới cho các đơn chưa trả để giữ lịch sử giao dịch cũ và vẫn phát sinh mã mới an toàn.
+        const newGroup = (await manager.insert(RetailCheckoutGroup, { buyerId: user.id }))
+          .identifiers[0] as { id: string };
+        await manager.update(
+          RetailOrder,
+          { checkoutGroupId: intent.retailCheckoutGroupId, status: 'pending_payment' },
+          { checkoutGroupId: newGroup.id, paymentExpiresAt: expiry },
+        );
+        const reference = this.newReference(
+          provider,
+          () => 'VBLOOM-BL-' + randomBytes(9).toString('hex').toUpperCase(),
+        );
+        const redirect = await this.prepareLocalCheckout(
+          provider,
+          reference,
+          intent.amountVnd,
+          '/don-mua',
+          now,
+          expiry,
+          ip,
+        );
+        const created = await manager.save(
+          manager.create(PaymentTransaction, {
+            retailCheckoutGroupId: newGroup.id,
+            provider,
+            type: 'full',
+            status: 'initiated',
+            amountVnd: intent.amountVnd,
+            paymentRef: reference,
+            expiresAt: expiry,
+            actorId: user.id,
+            checkoutJson: redirect.pendingRemoteCheckout ? null : redirect,
+          }),
+        );
+        if (redirect.pendingRemoteCheckout) {
+          remoteMeta = {
+            paymentTransactionId: created.id,
+            provider,
+            reference,
+            amount: intent.amountVnd,
+            returnPath: '/don-mua',
+          };
+        }
+        return { ...created, ...redirect };
+      }
+      if (intent.tourBookingId) {
+        throw conflict(
+          'Vé tham quan đã hết hạn giữ chỗ. Vui lòng đặt lại vé mới trên trang trải nghiệm.',
+          'BOOKING_REBOOK_REQUIRED',
+        );
+      }
+      throw conflict('Không thể tạo lại yêu cầu thanh toán cho giao dịch này.');
+    };
+    const wm = writeManager();
+    const result = wm ? await run(wm) : await this.database.transaction(run);
+    if (remoteMeta) {
+      const meta = remoteMeta as {
+        paymentTransactionId: string;
+        provider: Exclude<PaymentProvider, 'cod'>;
+        reference: string;
+        amount: string;
+        returnPath: string;
+      };
+      const finalize = async (committed: typeof result) => {
+        const remote = await this.completeRemoteCheckout(
+          meta.paymentTransactionId,
+          meta.provider,
+          meta.reference,
+          meta.amount,
+          meta.returnPath,
+        );
+        const rest = { ...committed } as typeof result & { pendingRemoteCheckout?: boolean };
+        delete rest.pendingRemoteCheckout;
+        return { ...rest, ...remote };
+      };
+      if (writeManager()) {
+        registerAfterCommit(finalize);
+        return result;
+      }
+      return finalize(result);
+    }
+    return result;
   }
 
   async simulate(user: AuthUser, id: string) {

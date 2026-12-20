@@ -5,7 +5,11 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { type DataSource, type EntityManager, type FindOptionsWhere, IsNull } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
-import { assertNotOwnFarm, loadFarmMembership } from '../artisans/farm-access.js';
+import {
+  assertNotOwnFarm,
+  farmTradingIneligibleReason,
+  loadFarmMembership,
+} from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { hashToken } from '../auth/password.js';
 import { PRODUCT_OWNER } from '../catalog/catalog.service.js';
@@ -49,6 +53,8 @@ export interface CartRow {
   available: boolean;
   isSampleBox: boolean;
   codEnabled: boolean;
+  farmCanTransact: boolean;
+  farmUnavailableReason: string | null;
 }
 
 export function cartRevision(rows: CartRow[]) {
@@ -172,15 +178,50 @@ export class CartService {
           .select('v.productId', 'productId')
           .addSelect('v.unit', 'unit')
           .addSelect('p.artisanId', 'artisanId')
+          .addSelect('f.name', 'farmName')
+          .addSelect('f.status', 'farmStatus')
+          .addSelect('f.publicReady', 'publicReady')
+          .addSelect('f.bankCode', 'bankCode')
+          .addSelect('f.bankAccountNumber', 'bankAccountNumber')
+          .addSelect('f.bankAccountHolder', 'bankAccountHolder')
+          .addSelect('a.status', 'ownerStatus')
           .where('v.id = :variantId', { variantId: item.variantId })
           .andWhere('v.isActive = :yes', { yes: true })
           .andWhere("p.status = 'visible'")
           .andWhere('(p.retailEnabled = :yes OR (p.isSampleBox = :yes AND v.isSample = :yes))')
           .andWhere('COALESCE(v.retailPrice, p.retailPrice) > 0')
           .andWhere("a.status = 'active' AND f.status = 'active' AND f.publicReady = :yes")
-          .getRawOne<{ productId: string; unit: string; artisanId: string }>();
+          .getRawOne<{
+            productId: string;
+            unit: string;
+            artisanId: string;
+            farmName: string;
+            farmStatus: ArtisanProfile['status'];
+            publicReady: boolean;
+            bankCode: string;
+            bankAccountNumber: string;
+            bankAccountHolder: string;
+            ownerStatus: string;
+          }>();
         if (!variant) throw notFound('Phiên bản hoa này chưa bán lẻ.');
         assertNotOwnFarm(user, variant.artisanId, OWN_FARM_CART_MESSAGE);
+        const ineligible = farmTradingIneligibleReason(
+          {
+            status: variant.farmStatus,
+            publicReady: Boolean(variant.publicReady),
+            bankCode: variant.bankCode ?? '',
+            bankAccountNumber: variant.bankAccountNumber ?? '',
+            bankAccountHolder: variant.bankAccountHolder ?? '',
+          },
+          variant.ownerStatus,
+        );
+        if (ineligible) {
+          throw conflict(
+            `Nhà vườn ${variant.farmName} tạm chưa nhận đơn mua lẻ. ${ineligible}`,
+            'FARM_NOT_ELIGIBLE',
+            { artisanId: variant.artisanId, farmName: variant.farmName },
+          );
+        }
         if (item.batchId) {
           const batch = await manager
             .createQueryBuilder(Batch, 'b')
@@ -246,6 +287,12 @@ export class CartService {
       .addSelect('f.name', 'farmName')
       .addSelect('f.slug', 'farmSlug')
       .addSelect('f.codEnabled', 'codEnabled')
+      .addSelect('f.status', 'farmStatus')
+      .addSelect('f.publicReady', 'publicReady')
+      .addSelect('f.bankCode', 'bankCode')
+      .addSelect('f.bankAccountNumber', 'bankAccountNumber')
+      .addSelect('f.bankAccountHolder', 'bankAccountHolder')
+      .addSelect('a.status', 'ownerStatus')
       .addSelect('(v.isSample AND p.isSampleBox)', 'isSampleBox')
       .addSelect('COALESCE(v.retailPrice, p.retailPrice)', 'currentPrice')
       .addSelect(
@@ -269,11 +316,44 @@ export class CartService {
       .orderBy('f.id')
       .addOrderBy('i.variantId')
       .addOrderBy('i.batchId')
-      .getRawMany<CartRow>();
-    return rows.map((row) => ({
-      ...row,
-      currentPrice: row.currentPrice === null ? null : String(row.currentPrice),
-    }));
+      .getRawMany<
+        Omit<CartRow, 'farmCanTransact' | 'farmUnavailableReason'> & {
+          farmStatus: ArtisanProfile['status'];
+          publicReady: boolean;
+          bankCode: string;
+          bankAccountNumber: string;
+          bankAccountHolder: string;
+          ownerStatus: string;
+        }
+      >();
+    return rows.map(
+      ({
+        farmStatus,
+        publicReady,
+        bankCode,
+        bankAccountNumber,
+        bankAccountHolder,
+        ownerStatus,
+        ...row
+      }) => {
+        const reason = farmTradingIneligibleReason(
+          {
+            status: farmStatus,
+            publicReady: Boolean(publicReady),
+            bankCode: bankCode ?? '',
+            bankAccountNumber: bankAccountNumber ?? '',
+            bankAccountHolder: bankAccountHolder ?? '',
+          },
+          ownerStatus,
+        );
+        return {
+          ...row,
+          currentPrice: row.currentPrice === null ? null : String(row.currentPrice),
+          farmCanTransact: reason === null,
+          farmUnavailableReason: reason,
+        };
+      },
+    );
   }
 
   async list(identifier: CartIdentity) {
@@ -297,6 +377,7 @@ export class CartService {
         ? this.media.forOwners('artisan-avatar', artisanIds)
         : Promise.resolve(new Map()),
     ]);
+    const eligibleRows = rows.filter((row) => row.farmCanTransact);
     const groups = groupCart(
       rows.map((row) => ({ ...row, image: photos.get(row.productId)?.[0] ?? null })),
     ).map((group) => ({
@@ -304,9 +385,11 @@ export class CartService {
       farmAvatar: farmAvatars.get(group.artisanId)?.[0] ?? null,
     }));
     return {
-      revision: cartRevision(rows),
+      revision: cartRevision(eligibleRows),
       count: rows.reduce((quantity, row) => quantity + row.quantity, 0),
+      payableCount: eligibleRows.reduce((quantity, row) => quantity + row.quantity, 0),
       totalVnd: groups
+        .filter((group) => group.canTransact)
         .reduce((total, group) => total + BigInt(group.subtotalVnd) + shippingFeeVnd, 0n)
         .toString(),
       groups,
@@ -320,6 +403,8 @@ export function groupCart<T extends CartRow>(rows: T[]) {
     farmName: items[0]!.farmName,
     farmSlug: items[0]!.farmSlug,
     codEnabled: items[0]!.codEnabled,
+    canTransact: items[0]!.farmCanTransact,
+    unavailableReason: items[0]!.farmUnavailableReason,
     shippingFeeVnd: shippingFeeVnd.toString(),
     subtotalVnd: items
       .reduce((total, item) => total + BigInt(item.currentPrice ?? 0) * BigInt(item.quantity), 0n)

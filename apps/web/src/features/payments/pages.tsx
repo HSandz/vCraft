@@ -1,6 +1,7 @@
 import controls from '../../components/ui.module.css';
 import { useEffect, useRef, useState } from 'react';
 import { Button, StatusPill } from '../../components/ui';
+import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
 import { Control, Feedback, useWrite } from '../workspace/forms';
@@ -22,7 +23,7 @@ import {
 } from './api';
 import styles from './commercial.module.css';
 import { InvoiceLinks } from './invoice-links';
-import { SepayTransferPanel, usePaymentMethods } from './sepay-transfer';
+import { SandboxSimulateButton, SepayTransferPanel, usePaymentMethods } from './sepay-transfer';
 
 interface Intent extends Transaction {
   qrImage?: string;
@@ -88,7 +89,10 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
     (provider: string) => createOrderPayment<Intent>(orderId, provider),
     setSelection,
   );
-  const vat = useWrite(() => requestVatInvoice(orderId));
+  const vat = useWrite(
+    () => requestVatInvoice(orderId),
+    () => notify.success('Đã tạo yêu cầu hóa đơn GTGT.'),
+  );
   const sepayOn = usePaymentMethods().data?.sepay === true;
   return (
     <div className={styles.stack}>
@@ -172,7 +176,7 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
           <Button type="button" tone="quiet" disabled={vat.isPending} onClick={() => vat.mutate()}>
             Yêu cầu hóa đơn GTGT
           </Button>
-          <Feedback error={vat.error} success={vat.isSuccess ? 'Đã tạo chứng từ.' : undefined} />
+          <Feedback error={vat.error} />
         </div>
       )}
       <dialog
@@ -184,7 +188,9 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
         {selection && (
           <IntentContent
             key={selection.id}
+            orderId={orderId}
             intent={selection}
+            onReplace={setSelection}
             close={() => dialog.current?.close()}
           />
         )}
@@ -193,10 +199,27 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
   );
 }
 
-function IntentContent({ intent, close }: { intent: Intent; close: () => void }) {
-  const simulate = useWrite(() => simulatePayment(intent.id), close);
-  const receipt = useWrite((files: File[]) =>
-    uploadEvidence('payment-bank-proof', intent.id, files),
+function IntentContent({
+  orderId,
+  intent,
+  onReplace,
+  close,
+}: {
+  orderId: string;
+  intent: Intent;
+  onReplace: (next: Intent) => void;
+  close: () => void;
+}) {
+  const simulate = useWrite(
+    () => simulatePayment(intent.id),
+    () => {
+      notify.success('Đã ghi nhận thanh toán.');
+      close();
+    },
+  );
+  const receipt = useWrite(
+    (files: File[]) => uploadEvidence('payment-bank-proof', intent.id, files),
+    () => notify.success('Đã gửi biên lai, đang chờ tài chính đối soát.'),
   );
   return (
     <div className={styles.stack}>
@@ -211,6 +234,18 @@ function IntentContent({ intent, close }: { intent: Intent; close: () => void })
           paymentId={intent.id}
           transfer={intent.transfer}
           expiresAt={intent.expiresAt}
+          recreate={async () => {
+            const next = await createOrderPayment<Intent>(orderId, intent.provider);
+            onReplace(next);
+            return {
+              id: next.id,
+              expiresAt: next.expiresAt ?? intent.expiresAt!,
+              paymentRef: next.paymentRef,
+              amountVnd: next.amountVnd,
+              transfer: next.transfer,
+              sandbox: next.sandbox,
+            };
+          }}
         />
       )}
       {intent.qrImage && (
@@ -230,17 +265,16 @@ function IntentContent({ intent, close }: { intent: Intent; close: () => void })
         >
           <EvidenceField name="receipt" label="Ảnh biên lai chuyển khoản" required />
           <Button disabled={receipt.isPending}>Gửi biên lai riêng tư</Button>
-          <Feedback
-            error={receipt.error}
-            success={receipt.isSuccess ? 'Đã gửi, đang chờ tài chính đối soát.' : undefined}
-          />
+          <Feedback error={receipt.error} />
         </form>
       )}
       {intent.sandbox && (
         <div>
-          <Button type="button" disabled={simulate.isPending} onClick={() => simulate.mutate()}>
-            Mô phỏng thanh toán thành công
-          </Button>
+          <SandboxSimulateButton
+            busy={simulate.isPending}
+            onClick={() => simulate.mutate()}
+            label="Mô phỏng thanh toán thành công"
+          />
           <Feedback error={simulate.error} />
         </div>
       )}
