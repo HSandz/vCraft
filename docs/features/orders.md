@@ -30,7 +30,11 @@ Sau rà soát vòng 6, các thao tác không hoàn tác ở màn đơn đều h�
 
 ### Bước tiếp theo trên chi tiết đơn sỉ
 
-[Dải trạng thái](../../apps/web/src/features/orders/pages.tsx) đặt hạn đặt cọc hoặc kiểm nhận ngay dưới tiêu đề. Khi đến lượt khách, nút chính dẫn tới bảng thanh toán hoặc mở xác nhận nhận đủ cho phần giao tương ứng. Khách kiểm nhận nhiều phần từ danh sách các phần giao. Các chứng từ xuất hiện theo từng dòng có biểu tượng tệp. Có thể mở ảnh bàn giao cỡ lớn ngay trên trang.
+[Dải trạng thái](../../apps/web/src/features/orders/pages.tsx) đặt hạn đặt cọc hoặc kiểm nhận ngay dưới tiêu đề. Khi đến lượt khách, nút chính dẫn tới bảng thanh toán hoặc mở xác nhận nhận đủ cho phần giao tương ứng. Mục **Các phần phân bổ** hiển thị dạng lưới thẻ gọn ([orders.module.css](../../apps/web/src/features/orders/orders.module.css)): mỗi thẻ có tiêu đề nhà vườn kèm huy hiệu trạng thái (`StatusPill`), lưới thông số (số lượng, thành tiền, ngày cam kết, tiến độ giao), danh sách dòng hoa/lô liên kết và một hàng thao tác thống nhất (nhắn tin, kiểm nhận, khiếu nại, hủy phần). Các chứng từ xuất hiện theo từng dòng; ảnh bàn giao mở trực tiếp qua trình xem ảnh toàn màn hình (`PhotoLightbox`).
+
+### Đơn mua lẻ (`/don-mua`) và chi tiết đơn bán lẻ
+
+[Danh sách và chi tiết đơn lẻ](../../apps/web/src/features/retail/pages.tsx) (dùng chung cho khách mua và kênh nhà vườn) bổ sung thanh chip lọc trạng thái đồng bộ với tham số URL (`?trang-thai=…`) và nút **Mua lại** trên đơn đã hoàn tất: bấm sẽ tải chi tiết đơn từ `GET /api/retail-orders/:id`, thêm lại các mặt hàng vào giỏ qua `PUT /api/cart/items` (`saveCartItem`) và hiển thị toast kèm lối đi **Xem giỏ** / **Thanh toán**. Trên chi tiết đơn lẻ, thanh tiến trình 6 bước dùng lại `Stepper`, thông tin người nhận chỉ hiện một lần (chỉ tách dòng “Người ký nhận” khi khác người nhận trên địa chỉ), các thao tác (nhắn tin, mua lại, đặt sỉ từ hộp mẫu, xem khiếu nại) gom thành một hàng, và ảnh bàn giao có tiêu đề **Ảnh giao hàng** mở bằng `PhotoLightbox`.
 
 API chi tiết đơn và các lệnh đặt cọc, xác nhận nhận đủ vẫn kiểm tra vai trò, chủ sở hữu và trạng thái. Sau khi lệnh thành công, giao diện tải lại đơn và các khoản thanh toán liên quan để hiển thị bước tiếp theo.
 

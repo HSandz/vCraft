@@ -1,12 +1,17 @@
 import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ThreadAction } from '../messaging/thread-action';
 import { OpenRetailDispute } from './disputes';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { PhotoLightbox } from '../../components/photo-lightbox';
+import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
+import { apiFetch } from '../../lib/api';
 import { unitName } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { EvidenceField, EvidencePhotos, evidenceFiles, vnd } from '../payments/commercial';
+import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { ReviewForm } from '../reviews/components';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -14,9 +19,101 @@ import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
-import { deliverRetailOrder, retailStates, type RetailDetail, type RetailOrder } from './api';
+import {
+  cartKey,
+  deliverRetailOrder,
+  retailStates,
+  saveCartItem,
+  type Cart,
+  type RetailDetail,
+  type RetailOrder,
+} from './api';
 import { PaymentBox } from './payment-box';
 import styles from './retail.module.css';
+
+const RETAIL_ORDER_STEPS = [
+  { key: 'pending_payment', label: 'Chờ thanh toán' },
+  { key: 'confirmed', label: 'Đã xác nhận' },
+  { key: 'preparing', label: 'Đang chuẩn bị' },
+  { key: 'in_transit', label: 'Đang giao' },
+  { key: 'delivered', label: 'Đã giao' },
+  { key: 'completed', label: 'Hoàn tất' },
+] as const;
+
+const RETAIL_STEP_KEYS = new Set<string>(RETAIL_ORDER_STEPS.map((step) => step.key));
+
+type RetailFilterKey =
+  'all' | 'pending_payment' | 'processing' | 'delivered' | 'completed' | 'closed';
+
+const RETAIL_FILTERS: { key: RetailFilterKey; label: string; statuses?: readonly string[] }[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'pending_payment', label: 'Chờ thanh toán', statuses: ['pending_payment'] },
+  { key: 'processing', label: 'Đang xử lý', statuses: ['confirmed', 'preparing', 'in_transit'] },
+  { key: 'delivered', label: 'Chờ kiểm nhận', statuses: ['delivered'] },
+  { key: 'completed', label: 'Hoàn tất', statuses: ['completed'] },
+  { key: 'closed', label: 'Khiếu nại / Hủy', statuses: ['disputed', 'refunded', 'cancelled'] },
+];
+
+function matchesRetailFilter(status: string, filter: string): boolean {
+  if (!filter || filter === 'all') return true;
+  const bucket = RETAIL_FILTERS.find((item) => item.key === filter);
+  if (bucket?.statuses) return bucket.statuses.includes(status);
+  return status === filter;
+}
+
+function useReorder() {
+  const client = useQueryClient();
+  const user = useSession().data?.user;
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: async (
+      order: Pick<RetailOrder, 'id' | 'thumbnail'> & { items?: RetailDetail['items'] },
+    ) => {
+      const items =
+        order.items ?? (await apiFetch<RetailDetail>('/api/retail-orders/' + order.id)).items;
+      let latestCart: Cart | null = null;
+      let addedCount = 0;
+      let failedCount = 0;
+      for (const item of items) {
+        try {
+          latestCart = await saveCartItem({
+            variantId: item.variantId,
+            quantity: item.quantity,
+            add: true,
+          });
+          addedCount += 1;
+        } catch {
+          failedCount += 1;
+        }
+      }
+      if (!latestCart || addedCount === 0) {
+        throw new Error(
+          'Không thêm được sản phẩm nào từ đơn này (có thể đã hết hàng hoặc ngừng bán).',
+        );
+      }
+      return { cart: latestCart, addedCount, failedCount, thumbnail: order.thumbnail ?? undefined };
+    },
+    onSuccess: ({ cart, addedCount, failedCount, thumbnail }) => {
+      client.setQueryData([...cartKey, user?.id ?? 'guest'], cart);
+      notify.success(
+        addedCount > 1 ? `Đã thêm ${addedCount} sản phẩm vào giỏ` : 'Đã thêm hoa vào giỏ',
+        {
+          id: 'cart-added',
+          description:
+            failedCount > 0
+              ? `Giỏ hàng có ${cart.count} sản phẩm · ${failedCount} mục không còn khả dụng`
+              : `Giỏ hàng có ${cart.count} sản phẩm`,
+          ...(thumbnail && { image: thumbnail }),
+          action: { label: 'Thanh toán', onClick: () => navigate('/thanh-toan') },
+          cancel: { label: 'Xem giỏ', onClick: () => navigate('/gio-hang') },
+        },
+      );
+    },
+    onError: (error) => {
+      notify.failure(error);
+    },
+  });
+}
 
 export function RetailOrdersPage() {
   return (
@@ -43,9 +140,17 @@ export function FarmRetailPage() {
   );
 }
 function RetailList({ farm = false }: { farm?: boolean }) {
+  const [params, setParams] = useSearchParams();
+  const activeFilter = params.get('trang-thai') || 'all';
   const query = useWorkspaceQuery<{ items: RetailOrder[] }>(
     farm ? '/api/my/retail-orders' : '/api/retail-orders',
   );
+  const setFilter = (key: RetailFilterKey) => {
+    const next = new URLSearchParams(params);
+    if (key === 'all') next.delete('trang-thai');
+    else next.set('trang-thai', key);
+    setParams(next, { replace: true });
+  };
   return (
     <section className={styles.panel}>
       <QueryContent
@@ -60,18 +165,54 @@ function RetailList({ farm = false }: { farm?: boolean }) {
           )
         }
       >
-        {({ items }) => (
-          <ul className={styles.items}>
-            {items.map((order) => (
-              <OrderLink key={order.id} order={order} farm={farm} />
-            ))}
-          </ul>
-        )}
+        {({ items }) => {
+          const filtered = items.filter((order) => matchesRetailFilter(order.status, activeFilter));
+          return (
+            <>
+              <div className={styles.filterChips} role="group" aria-label="Lọc đơn theo trạng thái">
+                {RETAIL_FILTERS.map((item) => {
+                  const count =
+                    item.key === 'all'
+                      ? items.length
+                      : items.filter((order) => matchesRetailFilter(order.status, item.key)).length;
+                  const pressed = activeFilter === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      className={styles.filterChip}
+                      aria-pressed={pressed}
+                      onClick={() => setFilter(item.key)}
+                    >
+                      {item.label}
+                      {count > 0 && <span className={styles.filterCount}>{count}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              {filtered.length ? (
+                <ul className={styles.items}>
+                  {filtered.map((order) => (
+                    <OrderLink key={order.id} order={order} farm={farm} />
+                  ))}
+                </ul>
+              ) : (
+                <div className={styles.emptyFilter}>
+                  <p>Không có đơn nào ở trạng thái này.</p>
+                  <Button type="button" tone="quiet" onClick={() => setFilter('all')}>
+                    Xem tất cả đơn
+                  </Button>
+                </div>
+              )}
+            </>
+          );
+        }}
       </QueryContent>
     </section>
   );
 }
 function OrderLink({ order, farm = false }: { order: RetailOrder; farm?: boolean }) {
+  const reorder = useReorder();
   return (
     <li className={styles.purchase}>
       {order.thumbnail && (
@@ -87,11 +228,24 @@ function OrderLink({ order, farm = false }: { order: RetailOrder; farm?: boolean
             {order.farmName} · {order.code}
           </small>
         </Link>
-        <p>
-          <StatusPill status={order.status} label={retailStates[order.status] ?? order.status} />{' '}
-          {vnd(order.totalVnd)} · {order.timeSlot}
-          {order.isSampleOrder && ' · Hộp mẫu'}
-        </p>
+        <div className={styles.purchaseAside}>
+          <p>
+            <StatusPill status={order.status} label={retailStates[order.status] ?? order.status} />{' '}
+            {vnd(order.totalVnd)} · {order.timeSlot}
+            {order.isSampleOrder && ' · Hộp mẫu'}
+          </p>
+          {!farm && order.status === 'completed' && (
+            <Button
+              type="button"
+              tone="secondary"
+              className={styles.reorderButton}
+              busy={reorder.isPending}
+              onClick={() => reorder.mutate(order)}
+            >
+              Mua lại
+            </Button>
+          )}
+        </div>
       </div>
     </li>
   );
@@ -140,18 +294,24 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
   const path = '/api/retail-orders/' + order.id;
   const version = { version: order.version };
   const [uploaded, setUploaded] = useState(false);
-  const deliver = useWrite(async (values: FormData) => {
-    const photos = evidenceFiles(values, 'pod');
-    if (!uploaded && photos.length) {
-      await uploadEvidence('retail-pod', order.id, photos);
-      setUploaded(true);
-    }
-    return deliverRetailOrder(order.id, {
-      ...version,
-      recipientName: values.get('recipientName'),
-      otp: values.get('otp'),
-    });
-  });
+  const reorder = useReorder();
+  const deliver = useWrite(
+    async (values: FormData) => {
+      const photos = evidenceFiles(values, 'pod');
+      if (!uploaded && photos.length) {
+        await uploadEvidence('retail-pod', order.id, photos);
+        setUploaded(true);
+      }
+      return deliverRetailOrder(order.id, {
+        ...version,
+        recipientName: values.get('recipientName'),
+        otp: values.get('otp'),
+      });
+    },
+    () => {
+      notify.success('Đã ghi nhận bàn giao.');
+    },
+  );
   const action =
     farm && order.status === 'confirmed' ? (
       <Command endpoint={path + '/prepare'} label="Chuẩn bị đơn" body={version} primary />
@@ -168,6 +328,12 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
         primary
       />
     ) : undefined;
+  const distinctSigner =
+    order.recipientName && order.recipientName.trim() !== address.recipientName.trim()
+      ? order.recipientName
+      : null;
+  const sampleItems =
+    !farm && order.status === 'completed' ? order.items.filter((i) => i.isSample) : [];
   return (
     <>
       <PageStatusHeader
@@ -184,6 +350,16 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
         ]}
         action={action}
       />
+      {RETAIL_STEP_KEYS.has(order.status) && (
+        <section className={styles.panel} aria-label="Tiến trình đơn hàng">
+          <Stepper
+            steps={RETAIL_ORDER_STEPS}
+            current={order.status}
+            finished={order.status === 'completed'}
+            label="Tiến trình đơn bán lẻ"
+          />
+        </section>
+      )}
       <section className={styles.panel}>
         <h2>Địa chỉ và khung giờ giao</h2>
         <dl className={styles.deliveryFacts}>
@@ -191,6 +367,12 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           <dd>{order.timeSlot}</dd>
           <dt>Người nhận</dt>
           <dd>{address.recipientName}</dd>
+          {distinctSigner && (
+            <>
+              <dt>Người ký nhận</dt>
+              <dd>{distinctSigner}</dd>
+            </>
+          )}
           <dt>Điện thoại</dt>
           <dd>
             <a href={`tel:${address.recipientPhone}`}>{address.recipientPhone}</a>
@@ -239,12 +421,42 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
             Mã bàn giao <strong>{order.otp}</strong>. Chỉ cung cấp cho người giao khi đã nhận hàng.
           </p>
         )}
-        {order.recipientName && <p>Người nhận {order.recipientName}</p>}
-        <ThreadAction
-          context={{ contextType: 'order_thread', contextId: order.id }}
-          label={farm ? 'Nhắn tin với khách mua' : 'Nhắn tin với nhà vườn'}
-        />
-        <EvidencePhotos photos={order.images} label="Ảnh bàn giao" />
+        {order.images.length > 0 && (
+          <div className={styles.deliveryPhotos}>
+            <h3>Ảnh giao hàng</h3>
+            <PhotoLightbox photos={order.images} label="Ảnh giao hàng" />
+          </div>
+        )}
+        <div className={styles.orderActionRow}>
+          <ThreadAction
+            context={{ contextType: 'order_thread', contextId: order.id }}
+            label={farm ? 'Nhắn tin với khách mua' : 'Nhắn tin với nhà vườn'}
+          />
+          {!farm && order.status === 'completed' && (
+            <Button
+              type="button"
+              tone="secondary"
+              busy={reorder.isPending}
+              onClick={() => reorder.mutate(order)}
+            >
+              Mua lại
+            </Button>
+          )}
+          {sampleItems.map((i) => (
+            <ActionLink
+              key={i.id}
+              tone="secondary"
+              to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id + '&dong=' + i.id}
+            >
+              Đặt sỉ giống hoa này{order.items.length > 1 ? ' · ' + i.titleSnapshot : ''}
+            </ActionLink>
+          ))}
+          {order.disputeId && (
+            <ActionLink tone="quiet" to={'/khieu-nai/ban-le/' + order.disputeId}>
+              Xem khiếu nại
+            </ActionLink>
+          )}
+        </div>
         {farm && !order.otpLocked && order.status === 'in_transit' && (
           <form
             className={styles.stack}
@@ -290,27 +502,8 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
         {!farm && order.status === 'delivered' && !order.disputeId && (
           <OpenRetailDispute orderId={order.id} />
         )}
-        {order.disputeId && (
-          <p>
-            <Link to={'/khieu-nai/ban-le/' + order.disputeId}>Xem khiếu nại</Link>
-          </p>
-        )}
-        {!farm && order.status === 'completed' && (
-          <>
-            {!order.reviewId && (
-              <ReviewForm retailOrderId={order.id} artisanName={order.farmName} />
-            )}
-            {order.items
-              .filter((i) => i.isSample)
-              .map((i) => (
-                <ActionLink
-                  key={i.id}
-                  to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id + '&dong=' + i.id}
-                >
-                  Đặt sỉ giống hoa này{order.items.length > 1 ? ' · ' + i.titleSnapshot : ''}
-                </ActionLink>
-              ))}
-          </>
+        {!farm && order.status === 'completed' && !order.reviewId && (
+          <ReviewForm retailOrderId={order.id} artisanName={order.farmName} />
         )}
       </section>
     </>
