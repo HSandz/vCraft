@@ -279,7 +279,12 @@ function HomeContent({ home }: { home: Home }) {
                     aria-label={`Xem ${p.name}`}
                     className={styles.smallPhoto}
                   >
-                    <Photo media={p.cover} alt={p.name} sizes="(max-width: 767px) 55vw, 40vw" />
+                    <Photo
+                      media={p.cover}
+                      alt={p.name}
+                      mobileMedium
+                      sizes="(max-width: 767px) 74vw, 40vw"
+                    />
                   </ProductPhotoLink>
                   <FlowerInfo product={p} onQuickView={setQuickViewSlug} />
                 </article>
