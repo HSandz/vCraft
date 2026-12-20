@@ -20,7 +20,7 @@ export const TREND_VIEW = {
 } as const;
 
 const vndRange = (min: string, max: string) =>
-  `${BigInt(min).toLocaleString('vi-VN')}–${BigInt(max).toLocaleString('vi-VN')}\u00a0₫`;
+  `${BigInt(min).toLocaleString('vi-VN')}–${BigInt(max).toLocaleString('vi-VN')}\u00a0đ`;
 
 export function PriceBoardPage() {
   const { params, update } = useFilters();

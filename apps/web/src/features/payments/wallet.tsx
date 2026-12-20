@@ -221,7 +221,7 @@ function Withdrawal({ data }: { data: WalletData }) {
         <MoneyControl
           name="amountVnd"
           label="Số tiền muốn rút (đồng)"
-          hint={blocked ?? 'Tối thiểu 100.000 ₫ mỗi lần.'}
+          hint={blocked ?? 'Tối thiểu 100.000 đ mỗi lần.'}
           errors={create.fields}
           max={blocked ? undefined : available}
           disabled={Boolean(blocked)}

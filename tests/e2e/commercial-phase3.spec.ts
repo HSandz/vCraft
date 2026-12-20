@@ -61,7 +61,7 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
   expect(found).toBeTruthy();
   await page.goto('/hoa/' + found);
   await page.getByRole('button', { name: 'Thêm vào giỏ', exact: true }).click();
-  await page.getByRole('link', { name: 'Xem giỏ hàng' }).click();
+  await page.getByRole('button', { name: 'Xem giỏ' }).click();
   await expect(page.getByRole('heading', { name: 'Giỏ hàng', exact: true })).toBeVisible();
   await fits(page);
   const increase = page.getByRole('button', { name: /^Thêm / });

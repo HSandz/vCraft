@@ -143,7 +143,7 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
       adminPage.getByRole('heading', { name: 'Doanh số toàn sàn và đối soát ký quỹ' }),
     ).toBeVisible();
     await expect(adminPage.getByText('Chưa đủ 3 ngày có giao dịch để vẽ biểu đồ.')).toBeVisible();
-    await expect(adminPage.getByText('Chênh lệch ký quỹ: 0 ₫')).toBeVisible();
+    await expect(adminPage.getByText('Chênh lệch ký quỹ: 0 đ')).toBeVisible();
     await fits(adminPage);
   } finally {
     await adminContext.close();

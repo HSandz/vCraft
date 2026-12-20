@@ -26,10 +26,9 @@
   transition-duration: 140ms, 140ms, var(--dur-1);
   transform: scale(0.97);
 }
+/* Nút tắt giữ màu của loại nút, chỉ mờ đi: nền xám-xanh cũ trông như lỗi hiển thị. */
 .button:disabled {
-  background: var(--disabled-bg);
-  color: var(--disabled-ink);
-  border-color: var(--disabled-border);
+  opacity: 0.45;
   cursor: not-allowed;
   text-decoration: none;
 }
@@ -264,9 +263,16 @@
 .secondary:hover:not(:disabled):not([aria-disabled='true']) {
   background: var(--mist);
 }
+/* Nút phụ dạng “ghost”: không gạch chân như liên kết, có nền khi rê/nhấn để đọc ra là nút. */
 .quiet {
   border-color: transparent;
-  text-decoration: underline;
+  text-decoration: none;
+  min-height: 40px;
+  padding-inline: 0.85rem;
+}
+.quiet:hover:not(:disabled):not([aria-disabled='true']) {
+  background: var(--tone-accent-bg);
+  border-color: transparent;
 }
 .pagerButton {
   background: var(--paper);
@@ -279,9 +285,7 @@
   border-color: var(--night);
 }
 .pagerButton:disabled {
-  background: var(--disabled-bg);
-  color: var(--disabled-ink);
-  border-color: var(--disabled-border);
+  opacity: 0.45;
   text-decoration: none;
 }
 :global([data-theme='dark']) .primary {

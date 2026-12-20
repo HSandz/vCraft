@@ -1,0 +1,133 @@
+/* Thẻ thông báo nổi: biểu tượng/ảnh, tiêu đề, mô tả, hàng nút bên dưới, nút đóng góc phải. */
+.card {
+  --tone: var(--night);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  width: min(380px, calc(100vw - 24px));
+  padding: 14px 44px 14px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--tone);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    0 14px 36px rgb(34 26 56 / 0.18),
+    0 2px 6px rgb(34 26 56 / 0.08);
+  font-family: 'Be Vietnam Pro', sans-serif;
+}
+.card[data-tone='success'] {
+  --tone: var(--leaf);
+}
+.card[data-tone='info'] {
+  --tone: var(--tone-info-ink);
+}
+.card[data-tone='warning'] {
+  --tone: var(--tone-warn-border);
+}
+.card[data-tone='error'] {
+  --tone: var(--error);
+}
+.card[data-tone='neutral'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--tone);
+}
+.icon svg {
+  width: 24px;
+  height: 24px;
+}
+.thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--paper-warm);
+}
+.body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.description {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.primary,
+.secondary {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-1) ease;
+}
+.primary {
+  background: var(--night);
+  color: var(--paper);
+}
+.primary:hover {
+  background: var(--dusk);
+}
+.secondary {
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--night);
+}
+.secondary:hover {
+  background: var(--mist);
+}
+.close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.close:hover {
+  background: var(--mist);
+  color: var(--ink);
+}
+.close svg {
+  width: 18px;
+  height: 18px;
+}
+.primary:focus-visible,
+.secondary:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

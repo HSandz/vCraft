@@ -229,7 +229,7 @@ function AdminPriceBoardContent() {
               </span>
               <strong>
                 {fmtPrice(preview.minPriceVnd)}–{fmtPrice(preview.maxPriceVnd)}
-                {'\u00a0'}₫ / {unitName[preview.unit] ?? preview.unit}
+                {'\u00a0'}đ / {unitName[preview.unit] ?? preview.unit}
               </strong>
               <span className={previewTrend.className}>
                 {previewTrend.symbol} {previewTrend.label}
@@ -269,7 +269,7 @@ function AdminPriceBoardContent() {
                     <>
                       {BigInt(item.minPriceVnd).toLocaleString('vi-VN')}–
                       {BigInt(item.maxPriceVnd).toLocaleString('vi-VN')}
-                      {'\u00a0'}₫ / {unitName[item.unit] ?? item.unit}
+                      {'\u00a0'}đ / {unitName[item.unit] ?? item.unit}
                     </>
                   ),
                 },

@@ -1,14 +1,15 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { QuantityStepper } from '../../components/quantity-stepper';
 import { Button } from '../../components/ui';
 import { unitName } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { useSession } from '../auth/api';
 import { getProduct, type ProductDetail, type ProductVariant } from '../catalog/api';
 import { vnd } from '../payments/commercial';
 import { Control, Feedback } from '../workspace/forms';
-import { cartKey, saveCartItem } from './api';
+import { cartKey, saveCartItem, type Cart } from './api';
 import { OwnProductNote, useFarmRelation } from './own-farm';
 import styles from './retail.module.css';
 
@@ -19,10 +20,37 @@ export function retailPriceOf(product: ProductDetail, variant: ProductVariant): 
   return variant.isActive && price > 0 ? price : null;
 }
 
+/**
+ * Toast “Đã thêm vào giỏ”: ảnh, tên, số lượng đang có trong giỏ và hai lối đi tiếp. Dùng chung `id`
+ * nên bấm thêm nhiều lần chỉ cập nhật một toast.
+ */
+function announceAdded(
+  cart: Cart,
+  variantId: string,
+  added: number,
+  batchId: string | null,
+  navigate: (to: string) => void,
+) {
+  const line = cart.groups
+    .flatMap((group) => group.items)
+    .find((item) => item.variantId === variantId && (item.batchId ?? null) === batchId);
+  const unit = line ? (unitName[line.unit] ?? line.unit) : '';
+  notify.success(line ? `Đã thêm ${line.productName} vào giỏ` : 'Đã thêm vào giỏ', {
+    id: 'cart-added',
+    description: line
+      ? `+${added} ${unit} · trong giỏ: ${line.quantity} ${unit} · ${cart.count} sản phẩm`
+      : `Giỏ hàng có ${cart.count} sản phẩm`,
+    ...(line?.image && { image: line.image.thumb }),
+    action: { label: 'Thanh toán', onClick: () => navigate('/thanh-toan') },
+    cancel: { label: 'Xem giỏ', onClick: () => navigate('/gio-hang') },
+  });
+}
+
 function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: string }) {
   const client = useQueryClient();
   const user = useSession().data?.user;
   const id = useId();
+  const navigate = useNavigate();
   const [quantity, setQuantity] = useState<number | ''>(1);
   const write = useMutation({
     mutationFn: (amount: number) =>
@@ -32,7 +60,10 @@ function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: str
         add: true,
         ...(batchId ? { batchId } : {}),
       }),
-    onSuccess: (cart) => client.setQueryData([...cartKey, user?.id ?? 'guest'], cart),
+    onSuccess: (cart, amount) => {
+      client.setQueryData([...cartKey, user?.id ?? 'guest'], cart);
+      announceAdded(cart, variant.id, amount, batchId ?? null, navigate);
+    },
   });
   const soldOut = variant.stockQty <= 0;
   return (
@@ -62,11 +93,6 @@ function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: str
         </Button>
       </div>
       <Feedback error={write.error} />
-      {write.isSuccess && (
-        <p role="status">
-          Đã thêm vào giỏ. <Link to="/gio-hang">Xem giỏ hàng</Link>
-        </p>
-      )}
     </form>
   );
 }

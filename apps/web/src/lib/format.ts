@@ -84,5 +84,5 @@ export const isMoneyShape = (raw: string) =>
 export function safeReturn(value: string | null) {
   return value?.startsWith('/') && !value.startsWith('//') && !value.includes('\\') ? value : '/';
 }
-/** Số đồng kèm ₫, khoảng trắng không ngắt để ký hiệu không rơi xuống dòng riêng. */
-export const vnd = (amount: string) => `${BigInt(amount).toLocaleString('vi-VN')}\u00a0₫`;
+/** Số đồng kèm “đ” (cùng ký hiệu với `money`), khoảng trắng không ngắt để ký hiệu không rơi xuống dòng riêng. */
+export const vnd = (amount: string) => `${BigInt(amount).toLocaleString('vi-VN')}\u00a0đ`;

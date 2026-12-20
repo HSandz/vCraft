@@ -664,3 +664,9 @@ html[data-input='keyboard']::view-transition-old(*),
 html[data-input='keyboard']::view-transition-new(*) {
   animation: none !important;
 }
+
+/* Thông báo nổi (Sonner): khung chứa để thẻ tự vẽ (ToastCard) quyết định giao diện. */
+[data-sonner-toaster] {
+  --width: 380px;
+  font-family: 'Be Vietnam Pro', sans-serif;
+}

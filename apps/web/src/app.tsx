@@ -16,6 +16,7 @@ import { ConfirmDialog, ErrorState, Loading, NotFound, Notice } from './componen
 import { useSession, sessionKey, logout as logoutRequest } from './features/auth/api';
 import styles from './app.module.css';
 import { SiteHeader, SiteFooter } from './components/chrome';
+import { Toaster } from './components/toaster';
 import { useInbox } from './features/messaging/api';
 import { useHeroHeader, useHeroHeaderState } from './lib/header-mode';
 
@@ -99,6 +100,7 @@ function Layout() {
     /^\/(?:tai-khoan|thong-bao|hop-thu|don-mua|khach-hang|yeu-cau-bao-gia|don-hang|quan-ly|quan-tri|giao-hang|khieu-nai|ve-tham-quan|mo-nha-vuon)(?:\/|$)/.test(
       location.pathname,
     );
+  const isCheckoutRoute = /^\/(?:gio-hang|thanh-toan)(?:\/|$)/.test(location.pathname);
   const authAction = isAuthRoute
     ? authPath === '/dang-nhap'
       ? { label: 'Đăng ký', to: '/dang-ky' }
@@ -139,7 +141,11 @@ function Layout() {
         {navigation.state !== 'idle' && <Loading label="Đang mở trang…" />}
         <Outlet />
       </main>
-      {!isMapRoute && !isAuthRoute && <SiteFooter variant={isWorkspaceRoute ? 'slim' : 'full'} />}
+      {/* Khu làm việc không có chân trang; giỏ hàng và thanh toán dùng chân trang gọn để không kéo mắt khỏi nút đặt mua. */}
+      {!isMapRoute && !isAuthRoute && !isWorkspaceRoute && (
+        <SiteFooter variant={isCheckoutRoute ? 'slim' : 'full'} />
+      )}
+      <Toaster />
       <ConfirmDialog
         open={logoutOpen}
         title="Đăng xuất khỏi vBloom?"
