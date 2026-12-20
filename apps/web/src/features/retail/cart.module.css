@@ -10,8 +10,30 @@
 }
 .farmTitle {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+}
+.groupBlocked {
+  border-color: color-mix(in srgb, var(--marigold, #c8860a) 45%, var(--line));
+  background: color-mix(in srgb, var(--marigold, #c8860a) 5%, var(--paper));
+}
+.blockedNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-block-start: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--marigold, #c8860a) 12%, var(--paper));
+}
+.blockedNotice p {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  flex: 1 1 14rem;
 }
 .farmAvatar {
   width: 34px;
@@ -76,6 +98,54 @@
   column-gap: 16px;
   padding-block: 16px;
   border-block-start: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .line {
+    transition:
+      opacity var(--dur-fast, 180ms) var(--ease-out, ease-out),
+      transform var(--dur-fast, 180ms) var(--ease-out, ease-out);
+  }
+  .lineRemoving {
+    opacity: 0;
+    transform: translateX(-12px);
+    pointer-events: none;
+  }
+}
+.lineEnd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.removeBtn {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 40px;
+  min-block-size: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast, 150ms) var(--ease-out, ease-out),
+    color var(--dur-fast, 150ms) var(--ease-out, ease-out);
+}
+.removeBtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  color: var(--error);
+}
+.removeBtn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.removeBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.removeBtn svg {
+  inline-size: 18px;
+  block-size: 18px;
 }
 .thumb {
   grid-area: photo;
@@ -237,9 +307,8 @@
     align-items: center;
     column-gap: 12px;
   }
-  .quantity > button {
-    grid-column: 1 / -1;
-    justify-self: start;
+  .lineEnd {
+    justify-self: end;
   }
 }
 

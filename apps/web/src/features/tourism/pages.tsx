@@ -18,7 +18,11 @@ import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { simulatePayment } from '../payments/api';
 import { vnd } from '../payments/commercial';
-import { SepayTransferPanel, usePaymentMethods } from '../payments/sepay-transfer';
+import {
+  SandboxSimulateButton,
+  SepayTransferPanel,
+  usePaymentMethods,
+} from '../payments/sepay-transfer';
 import { ReviewForm } from '../reviews/components';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
@@ -688,38 +692,49 @@ function BookingDetail({ code }: { code: string }) {
           )}{' '}
           {booking.payment && booking.status === 'pending_payment' && (
             <section className={styles.panel} id="thanh-toan-ve">
-              <h3>Thanh toán giữ chỗ (hết hạn {dateTime(booking.payment.expiresAt)})</h3>
+              <h3>{booking.payment.transfer ? 'Chuyển khoản giữ chỗ' : 'Thông tin thanh toán'}</h3>
               {booking.payment.transfer ? (
                 <SepayTransferPanel
                   paymentId={booking.payment.id}
                   transfer={booking.payment.transfer}
                   expiresAt={booking.payment.expiresAt}
+                  rebookTo="/tham-quan"
+                  rebookLabel="Đặt lại vé mới"
+                  sandboxAction={
+                    booking.payment.sandbox ? (
+                      <SandboxSimulateButton
+                        busy={simulate.isPending}
+                        onClick={() => simulate.mutate(booking.payment!.id)}
+                      />
+                    ) : undefined
+                  }
                 />
               ) : (
-                <p>
-                  Mã giao dịch: <strong>{booking.payment.paymentRef}</strong> ·{' '}
-                  {vnd(booking.payment.amountVnd)}
-                </p>
-              )}
-              {booking.payment.qrImage && (
-                <img
-                  src={booking.payment.qrImage}
-                  alt="Mã VietQR thanh toán vé tham quan"
-                  width={180}
-                  height={180}
-                />
-              )}
-              {booking.payment.checkoutUrl && (
-                <a href={booking.payment.checkoutUrl}>Mở cổng thanh toán</a>
-              )}
-              {booking.payment.sandbox && (
-                <Button
-                  type="button"
-                  busy={simulate.isPending}
-                  onClick={() => simulate.mutate(booking.payment!.id)}
-                >
-                  Mô phỏng thanh toán
-                </Button>
+                <>
+                  <p>
+                    Mã giao dịch: <strong>{booking.payment.paymentRef}</strong> ·{' '}
+                    {vnd(booking.payment.amountVnd)} · Hạn {dateTime(booking.payment.expiresAt)}
+                  </p>
+                  {booking.payment.qrImage && (
+                    <img
+                      src={booking.payment.qrImage}
+                      alt="Mã VietQR thanh toán vé tham quan"
+                      width={180}
+                      height={180}
+                    />
+                  )}
+                  {booking.payment.checkoutUrl && (
+                    <a href={booking.payment.checkoutUrl}>Mở cổng thanh toán</a>
+                  )}
+                  {booking.payment.sandbox && (
+                    <div style={{ marginBlockStart: '0.75rem' }}>
+                      <SandboxSimulateButton
+                        busy={simulate.isPending}
+                        onClick={() => simulate.mutate(booking.payment!.id)}
+                      />
+                    </div>
+                  )}
+                </>
               )}
               <Feedback error={simulate.error} />
             </section>

@@ -161,3 +161,19 @@
     background: var(--mist);
   }
 }
+
+.retailUnavailable {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.sandboxRow {
+  display: flex;
+  justify-content: center;
+  margin-block-start: 14px;
+}

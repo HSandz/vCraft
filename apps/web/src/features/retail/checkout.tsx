@@ -1,19 +1,29 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { AddressForm } from '../auth/account-profile';
-import { Drawer } from '../../components/drawer';
 import { Radio } from '../../components/controls';
+import { Drawer } from '../../components/drawer';
 import { EmptyState } from '../../components/empty-state';
+import { Icon, type IconName } from '../../components/icons';
 import { Stepper } from '../../components/stepper';
-import { ActionLink, Button, ErrorState, Loading, Notice } from '../../components/ui';
-import { unitName } from '../../lib/format';
-import { addressKey, getAddresses, useSession, type SavedAddress } from '../auth/api';
+import {
+  ActionLink,
+  Button,
+  ErrorState,
+  Loading,
+  Notice,
+  Photo,
+  StatusPill,
+} from '../../components/ui';
 import { ApiError } from '../../lib/api';
+import { unitName } from '../../lib/format';
+import { notify } from '../../lib/notify';
+import { AddressForm } from '../auth/account-profile';
+import { addressKey, getAddresses, saveAddress, useSession, type SavedAddress } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
 import { usePaymentMethods } from '../payments/sepay-transfer';
-import { Feedback, useWrite } from '../workspace/forms';
+import { Control, Feedback, useWrite } from '../workspace/forms';
 import {
   RETAIL_CHECKOUT_STEPS,
   cartKey,
@@ -22,6 +32,7 @@ import {
   COD_LIMIT_VND,
   deliverySlots,
   paymentMethods,
+  retailStates,
   useCart,
   type Cart,
   type CheckoutResult,
@@ -29,6 +40,14 @@ import {
 } from './api';
 import styles from './checkout.module.css';
 import { PaymentBox } from './payment-box';
+
+const METHOD_ICONS: Record<PaymentMethod, IconName> = {
+  sepay: 'qrCode',
+  vietqr: 'qrCode',
+  vnpay: 'creditCard',
+  momo: 'wallet',
+  cod: 'banknote',
+};
 
 export function CheckoutPage() {
   return (
@@ -47,8 +66,10 @@ function Checkout() {
   const addresses = useQuery({ queryKey: addressKey(user.id), queryFn: getAddresses });
   const cart = useCart();
   const client = useQueryClient();
+  const checkoutFormId = useId();
   const [slot, setSlot] = useState(deliverySlots[0]!);
   const [chosen, setChosen] = useState<string>();
+  const [cartSnapshot, setCartSnapshot] = useState<Cart | null>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const editor = (location.state as { addressEditor?: string } | null)?.addressEditor;
@@ -67,10 +88,12 @@ function Checkout() {
   const address = chosen
     ? list.find((a) => a.id === chosen)
     : (list.find((a) => a.isDefault) ?? list[0]);
+
   const write = useWrite(
-    (values: FormData) =>
-      checkoutCart({
-        addressId: values.get('addressId'),
+    () => {
+      setCartSnapshot(cart.data ?? null);
+      return checkoutCart({
+        addressId: address?.id,
         revision: cart.data?.revision,
         addressSnapshot:
           address &&
@@ -81,19 +104,20 @@ function Checkout() {
             address.ward,
             address.district,
           ]),
-        timeSlot: values.get('timeSlot'),
-        paymentMethod: values.get('paymentMethod'),
+        timeSlot: slot,
+        paymentMethod: method,
       }).catch(async (error: unknown) => {
         if (error instanceof ApiError && error.status === 409)
           await Promise.all([cart.refetch(), addresses.refetch()]);
         throw error;
-      }),
+      });
+    },
     () => void client.invalidateQueries({ queryKey: cartKey }),
   );
   // Giỏ còn đang lưu hoặc đang tải lại thì tổng tiền trên trang chưa chắc đúng.
   const cartBusy = useIsMutating({ mutationKey: cartSaveKey }) > 0 || cart.isFetching;
 
-  if (write.data) return <Placed result={write.data} />;
+  if (write.data) return <Placed result={write.data} cartSnapshot={cartSnapshot} />;
   if (cart.isPending || addresses.isPending) return <Loading label="Đang tải thông tin đặt mua…" />;
   if (cart.isError) return <ErrorState error={cart.error} retry={() => void cart.refetch()} />;
   if (addresses.isError)
@@ -106,16 +130,32 @@ function Checkout() {
         action={<ActionLink to="/hoa?kenh=retail">Xem hoa đang bán lẻ</ActionLink>}
       />
     );
+
+  const eligibleGroups = cart.data.groups.filter((group) => group.canTransact);
+  const blockedGroups = cart.data.groups.filter((group) => !group.canTransact);
+  const hasPayable = eligibleGroups.length > 0;
+
   const editing = editor === 'new' ? 'new' : list.find((a) => a.id === editor);
   const close = () => {
     if (editor) void navigate(-1);
   };
+
+  const disabledReason = !user.emailVerifiedAt
+    ? 'Xác minh email trước khi đặt mua.'
+    : !hasPayable
+      ? 'Không có nhà vườn đủ điều kiện giao dịch trong giỏ hàng.'
+      : !address
+        ? 'Thêm địa chỉ giao hàng ở bước trên để đặt mua.'
+        : '';
+  const submitDisabled =
+    !user.emailVerifiedAt || cartBusy || !address || !hasPayable || addresses.isFetching;
+
   return (
     <>
       <Stepper
         steps={RETAIL_CHECKOUT_STEPS}
         current="checkout"
-        label="Ba bước đặt hoa bán lẻ"
+        label="Bốn bước đặt hoa bán lẻ"
         className={styles.stepper}
       />
       <Drawer
@@ -130,30 +170,80 @@ function Checkout() {
             onCancel={close}
             onSaved={(saved) => {
               setChosen(saved.id);
+              notify.success('Đã lưu địa chỉ giao hàng');
               close();
               void client.invalidateQueries({ queryKey: addressKey(user.id) });
             }}
           />
         )}
       </Drawer>
+      {/* Biểu mẫu đặt mua tách riêng khỏi biểu mẫu thêm địa chỉ nội tuyến để tránh lồng <form>. */}
       <form
-        className={styles.layout}
+        id={checkoutFormId}
         method="post"
-        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
-      >
-        <a href="#order-summary" className={styles.liveTotal}>
-          {cart.data.groups.length} nhà vườn · Xem đơn <strong>{vnd(cart.data.totalVnd)}</strong>
-        </a>
+        onSubmit={(event) => write.submit(event, undefined)}
+      />
+      {blockedGroups.length > 0 && (
+        <Notice
+          tone="warning"
+          title={
+            hasPayable
+              ? 'Một số nhà vườn tạm chưa nhận đơn mua lẻ'
+              : 'Các nhà vườn trong giỏ tạm chưa nhận đơn mua lẻ'
+          }
+          className={styles.blockedBanner}
+        >
+          {hasPayable ? (
+            <>
+              Sản phẩm của{' '}
+              <strong>{blockedGroups.map((group) => group.farmName).join(', ')}</strong> sẽ được giữ
+              lại trong giỏ hàng. Bạn vẫn có thể tiếp tục đặt mua các nhà vườn còn lại.
+            </>
+          ) : (
+            <>
+              <strong>{blockedGroups.map((group) => group.farmName).join(', ')}</strong> hiện chưa
+              đủ điều kiện nhận đơn mua lẻ.{' '}
+              <Link to="/gio-hang">Quay lại giỏ hàng để điều chỉnh</Link>.
+            </>
+          )}
+        </Notice>
+      )}
+      <div className={styles.layout}>
         <div className={styles.steps}>
-          <Addresses list={list} address={address} select={setChosen} edit={openEditor} />
+          {list.length === 0 ? (
+            <section className={styles.step} aria-labelledby="inline-address-heading">
+              <h2 id="inline-address-heading" className={styles.stepHeading}>
+                Địa chỉ giao hàng
+              </h2>
+              <p className={styles.stepHint}>
+                Bạn chưa có địa chỉ đã lưu. Nhập địa chỉ nhận hoa ngay tại đây để đặt mua.
+              </p>
+              <InlineAddressForm
+                onSaved={(saved) => {
+                  setChosen(saved.id);
+                  notify.success('Đã lưu địa chỉ giao hàng');
+                  void client.invalidateQueries({ queryKey: addressKey(user.id) });
+                }}
+              />
+            </section>
+          ) : (
+            <Addresses
+              list={list}
+              address={address}
+              select={setChosen}
+              edit={openEditor}
+              formId={checkoutFormId}
+            />
+          )}
           <fieldset className={styles.step}>
             <legend>Khung giờ giao</legend>
-            <p>Chọn giờ mong muốn. Nhà vườn sẽ xác nhận ngày giao.</p>
+            <p className={styles.stepHint}>Chọn giờ mong muốn. Nhà vườn sẽ xác nhận ngày giao.</p>
             <div className={styles.slots}>
               {deliverySlots.map((time) => (
                 <label key={time} className={styles.slot}>
                   <Radio
                     name="timeSlot"
+                    form={checkoutFormId}
                     value={time}
                     checked={slot === time}
                     onChange={() => setSlot(time)}
@@ -164,22 +254,30 @@ function Checkout() {
               ))}
             </div>
           </fieldset>
-          <Methods cart={cart.data} method={method} setMethod={setMethod} sepayOn={sepayOn} />
+          <Methods
+            groups={eligibleGroups}
+            totalVnd={cart.data.totalVnd}
+            method={method}
+            setMethod={setMethod}
+            sepayOn={sepayOn}
+            formId={checkoutFormId}
+          />
         </div>
-        <Summary cart={cart.data}>
+        <Summary groups={eligibleGroups} totalVnd={cart.data.totalVnd}>
           <div className={styles.recap} aria-live="polite">
-            {address ? (
+            {address && (
               <>
                 <strong>{address.recipientName}</strong>
                 <span>{[address.address, address.ward, address.district].join(', ')}</span>
               </>
-            ) : (
-              <span>Chọn địa chỉ giao hàng để đặt mua.</span>
             )}
             <strong>
               {slot} · {paymentMethods[method].label}
             </strong>
-            <span>{cart.data.groups[0]?.cutoffHint} Ngày giao cụ thể chờ nhà vườn xác nhận.</span>
+            <span>
+              {eligibleGroups[0]?.cutoffHint ?? cart.data.groups[0]?.cutoffHint} Ngày giao cụ thể
+              chờ nhà vườn xác nhận.
+            </span>
           </div>
           {!user.emailVerifiedAt && (
             <Notice tone="warning">
@@ -194,19 +292,115 @@ function Checkout() {
           ) : (
             <Feedback error={write.error} />
           )}
-          <Button
-            type="submit"
-            busy={write.isPending}
-            disabled={!user.emailVerifiedAt || cartBusy || !address || addresses.isFetching}
-          >
-            Đặt mua · {vnd(cart.data.totalVnd)}
-          </Button>
+          <div className={styles.submitArea}>
+            <Button
+              type="submit"
+              form={checkoutFormId}
+              busy={write.isPending}
+              disabled={submitDisabled}
+            >
+              Đặt mua · {vnd(cart.data.totalVnd)}
+            </Button>
+            {disabledReason && <p className={styles.disabledReason}>{disabledReason}</p>}
+          </div>
           <Link to="/gio-hang" className={styles.back}>
             Quay lại giỏ hàng
           </Link>
         </Summary>
-      </form>
+      </div>
+      {/* Thanh đặt mua dính đáy trên điện thoại: luôn thấy tổng tiền và nút đặt mua. */}
+      <div className={styles.mobileBar}>
+        <div className={styles.mobileBarTotal}>
+          <span>Tổng thanh toán</span>
+          <strong>{vnd(cart.data.totalVnd)}</strong>
+        </div>
+        <Button
+          type="submit"
+          form={checkoutFormId}
+          busy={write.isPending}
+          disabled={submitDisabled}
+        >
+          Đặt mua
+        </Button>
+      </div>
     </>
+  );
+}
+
+function InlineAddressForm({ onSaved }: { onSaved: (address: SavedAddress) => void }) {
+  const write = useWrite(
+    (form: FormData) =>
+      saveAddress(undefined, {
+        ...Object.fromEntries(form),
+        isDefault: true,
+      }),
+    onSaved,
+  );
+  return (
+    <form
+      className={styles.inlineAddressForm}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
+      <div className={styles.addressGrid}>
+        <Control
+          name="label"
+          label="Tên gợi nhớ"
+          placeholder="Ví dụ: Nhà riêng, Cửa hàng"
+          required
+          maxLength={80}
+          defaultValue="Nhà riêng"
+          errors={write.fields}
+        />
+        <Control
+          name="recipientName"
+          label="Tên người nhận"
+          autoComplete="shipping name"
+          required
+          minLength={2}
+          maxLength={120}
+          errors={write.fields}
+        />
+        <Control
+          name="recipientPhone"
+          label="Số điện thoại người nhận"
+          type="tel"
+          autoComplete="shipping tel"
+          required
+          errors={write.fields}
+        />
+        <Control
+          name="address"
+          label="Số nhà và đường"
+          autoComplete="shipping address-line1"
+          required
+          minLength={5}
+          maxLength={255}
+          errors={write.fields}
+        />
+        <Control
+          name="ward"
+          label="Phường hoặc xã"
+          autoComplete="shipping address-level3"
+          required
+          maxLength={100}
+          errors={write.fields}
+        />
+        <Control
+          name="district"
+          label="Quận hoặc huyện"
+          autoComplete="shipping address-level2"
+          required
+          maxLength={100}
+          errors={write.fields}
+        />
+      </div>
+      <Feedback error={write.error} />
+      <div className={styles.inlineAddressActions}>
+        <Button type="submit" busy={write.isPending}>
+          Lưu địa chỉ để tiếp tục
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -215,11 +409,13 @@ function Addresses({
   address,
   select,
   edit,
+  formId,
 }: {
   list: SavedAddress[];
   address?: SavedAddress;
   select: (id: string) => void;
   edit: (item: SavedAddress | 'new') => void;
+  formId: string;
 }) {
   return (
     <fieldset className={styles.step}>
@@ -229,6 +425,7 @@ function Addresses({
           <label key={item.id} className={styles.card}>
             <Radio
               name="addressId"
+              form={formId}
               value={item.id}
               checked={item.id === address?.id}
               onChange={() => select(item.id)}
@@ -246,31 +443,37 @@ function Addresses({
           </label>
         ))}
       </div>
-      {address && (
-        <Button type="button" tone="quiet" onClick={() => edit(address)}>
-          Sửa địa chỉ
+      <div className={styles.addressActions}>
+        {address && (
+          <Button type="button" tone="quiet" onClick={() => edit(address)}>
+            Sửa địa chỉ
+          </Button>
+        )}
+        <Button type="button" tone="quiet" onClick={() => edit('new')}>
+          Thêm địa chỉ giao hàng
         </Button>
-      )}
-      <Button type="button" tone="quiet" onClick={() => edit('new')}>
-        Thêm địa chỉ giao hàng
-      </Button>
+      </div>
     </fieldset>
   );
 }
 
 function Methods({
-  cart,
+  groups,
+  totalVnd,
   method,
   setMethod,
   sepayOn,
+  formId,
 }: {
-  cart: Cart;
+  groups: Cart['groups'];
+  totalVnd: string;
   method: PaymentMethod;
   setMethod: (key: PaymentMethod) => void;
   sepayOn: boolean;
+  formId: string;
 }) {
-  const overLimit = BigInt(cart.totalVnd) > COD_LIMIT_VND;
-  const refusing = cart.groups.filter((group) => !group.codEnabled);
+  const overLimit = BigInt(totalVnd) > COD_LIMIT_VND;
+  const refusing = groups.filter((group) => !group.codEnabled);
   const codBlocked = overLimit
     ? `Không dùng được: tổng đơn trên ${vnd(COD_LIMIT_VND.toString())}.`
     : refusing.length
@@ -285,16 +488,20 @@ function Methods({
           .map((key) => {
             const blocked = key === 'cod' && codBlocked;
             return (
-              <label key={key} className={styles.card}>
+              <label key={key} className={`${styles.card} ${styles.methodCard}`}>
                 <Radio
                   name="paymentMethod"
+                  form={formId}
                   value={key}
                   checked={method === key}
                   onChange={() => setMethod(key)}
                   disabled={Boolean(blocked)}
                   required
                 />
-                <span>
+                <span className={styles.methodIcon} aria-hidden="true">
+                  <Icon name={METHOD_ICONS[key]} />
+                </span>
+                <span className={styles.methodBody}>
                   <strong>{paymentMethods[key].label}</strong>
                   <span>{blocked || paymentMethods[key].note}</span>
                 </span>
@@ -306,39 +513,49 @@ function Methods({
   );
 }
 
-function Summary({ cart, children }: { cart: Cart; children: React.ReactNode }) {
+function Summary({
+  groups,
+  totalVnd,
+  children,
+}: {
+  groups: Cart['groups'];
+  totalVnd: string;
+  children: React.ReactNode;
+}) {
   return (
     <aside className={styles.summary} aria-labelledby="order-summary">
       <h2 id="order-summary">Đơn của bạn</h2>
-      {cart.groups.map((group) => (
-        <section key={group.artisanId} aria-label={group.farmName}>
-          <h3>{group.farmName}</h3>
-          <dl>
-            {group.items.map((item) => (
-              <div key={item.variantId + item.batchId}>
-                <dt>
-                  {item.productName} · {item.label}
-                  {item.batchCode && ' · Lô ' + item.batchCode}
-                  <span>
-                    {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
-                  </span>
-                </dt>
-                <dd>
-                  {item.currentPrice &&
-                    vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}
-                </dd>
+      <div className={styles.summaryItems}>
+        {groups.map((group) => (
+          <section key={group.artisanId} aria-label={group.farmName}>
+            <h3>{group.farmName}</h3>
+            <dl>
+              {group.items.map((item) => (
+                <div key={item.variantId + (item.batchId ?? '')}>
+                  <dt>
+                    {item.productName} · {item.label}
+                    {item.batchCode && ' · Lô ' + item.batchCode}
+                    <span>
+                      {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
+                    </span>
+                  </dt>
+                  <dd>
+                    {item.currentPrice &&
+                      vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}
+                  </dd>
+                </div>
+              ))}
+              <div>
+                <dt>Phí giao dự kiến</dt>
+                <dd>{vnd(group.shippingFeeVnd)}</dd>
               </div>
-            ))}
-            <div>
-              <dt>Phí giao dự kiến</dt>
-              <dd>{vnd(group.shippingFeeVnd)}</dd>
-            </div>
-          </dl>
-        </section>
-      ))}
+            </dl>
+          </section>
+        ))}
+      </div>
       <p className={styles.total}>
         <span>Tổng thanh toán</span>
-        <strong>{vnd(cart.totalVnd)}</strong>
+        <strong>{vnd(totalVnd)}</strong>
       </p>
       <p className={styles.hint}>
         Mỗi nhà vườn là một đơn riêng; tiền hoa và phí giao được chia theo từng đơn.
@@ -348,28 +565,151 @@ function Summary({ cart, children }: { cart: Cart; children: React.ReactNode }) 
   );
 }
 
-function Placed({ result }: { result: CheckoutResult }) {
+function Placed({ result, cartSnapshot }: { result: CheckoutResult; cartSnapshot: Cart | null }) {
+  const [paid, setPaid] = useState(!result.payment);
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
+  const firstOrderId = result.orders[0]?.id;
+  const groupsByArtisan = new Map(
+    (cartSnapshot?.groups ?? []).map((group) => [group.artisanId, group]),
+  );
+
+  const paidActions = (
+    <>
+      {firstOrderId && (
+        <ActionLink to={result.orders.length === 1 ? `/don-mua/${firstOrderId}` : '/don-mua'}>
+          {result.orders.length === 1 ? 'Xem đơn' : 'Xem các đơn mua'}
+        </ActionLink>
+      )}
+      <ActionLink to="/hoa?kenh=retail" tone="secondary">
+        Tiếp tục mua hoa
+      </ActionLink>
+    </>
+  );
+
   return (
     <>
       <Stepper
         steps={RETAIL_CHECKOUT_STEPS}
-        current="done"
-        finished
-        label="Ba bước đặt hoa bán lẻ"
+        current={paid ? 'done' : 'payment'}
+        finished={paid}
+        label="Bốn bước đặt hoa bán lẻ"
         className={styles.stepper}
       />
-      <section className={styles.step} aria-labelledby="placed">
-        <h2 id="placed">Đã tạo {result.orders.length} đơn bán lẻ</h2>
-        {result.payment && <PaymentBox payment={result.payment} />}
-        <ul>
-          {result.orders.map((item) => (
-            <li key={item.id}>
-              <Link to={'/don-mua/' + item.id} className={styles.back}>
-                {item.code} · {vnd(item.totalVnd)}
-              </Link>
+      <section className={styles.placedWrap} aria-labelledby="placed">
+        <header className={styles.placedHead}>
+          <h2 id="placed">
+            {paid
+              ? `Đặt mua thành công · ${result.orders.length} đơn bán lẻ`
+              : `Đã tạo ${result.orders.length} đơn bán lẻ · Chờ thanh toán`}
+          </h2>
+          {!result.payment && (
+            <p className={styles.stepHint}>
+              Đơn thu hộ (COD) đã được gửi tới nhà vườn để xác nhận lịch giao.
+            </p>
+          )}
+        </header>
+
+        {result.skippedFarms && result.skippedFarms.length > 0 && (
+          <Notice tone="info">
+            Sản phẩm của <strong>{result.skippedFarms.join(', ')}</strong> vẫn được giữ trong giỏ
+            hàng vì nhà vườn tạm chưa nhận đơn mua lẻ.
+          </Notice>
+        )}
+
+        {result.payment && (
+          <PaymentBox
+            payment={result.payment}
+            onPaid={() => setPaid(true)}
+            paidActions={paidActions}
+          />
+        )}
+
+        <div className={styles.orderCards}>
+          {result.orders.map((order) => {
+            const snapGroup = order.artisanId ? groupsByArtisan.get(order.artisanId) : undefined;
+            const farmName = order.farmName || snapGroup?.farmName || 'Nhà vườn Tây Tựu';
+            const displayStatus =
+              paid && order.status === 'pending_payment' ? 'confirmed' : order.status;
+            return (
+              <article key={order.id} className={styles.orderCard}>
+                <header className={styles.orderCardHead}>
+                  <div>
+                    <h3>{farmName}</h3>
+                    <span className={styles.orderCode}>{order.code}</span>
+                  </div>
+                  <StatusPill
+                    status={displayStatus === 'confirmed' ? 'completed' : 'pending'}
+                    label={retailStates[displayStatus] ?? displayStatus}
+                  />
+                </header>
+                {snapGroup ? (
+                  <ul className={styles.orderCardItems}>
+                    {snapGroup.items.map((item) => (
+                      <li key={item.variantId + (item.batchId ?? '')}>
+                        <div className={styles.orderThumb}>
+                          <Photo media={item.image} alt="" ratio="1/1" />
+                        </div>
+                        <div className={styles.orderItemInfo}>
+                          <strong>{item.productName}</strong>
+                          <span>
+                            {item.label} · {item.quantity.toLocaleString('vi-VN')}{' '}
+                            {unitName[item.unit] ?? item.unit}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : order.items && order.items.length > 0 ? (
+                  <ul className={styles.orderCardItems}>
+                    {order.items.map((item, idx) => (
+                      <li key={idx}>
+                        <div className={styles.orderItemInfo}>
+                          <strong>{item.title}</strong>
+                          <span>
+                            {item.quantity.toLocaleString('vi-VN')}{' '}
+                            {unitName[item.unit] ?? item.unit}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <footer className={styles.orderCardFoot}>
+                  <div className={styles.orderTotal}>
+                    <span>Tổng đơn</span>
+                    <strong>{vnd(order.totalVnd)}</strong>
+                  </div>
+                  <ActionLink to={`/don-mua/${order.id}`} tone="secondary">
+                    Xem đơn
+                  </ActionLink>
+                </footer>
+              </article>
+            );
+          })}
+        </div>
+
+        <aside className={styles.nextSteps} aria-labelledby="next-steps-title">
+          <h3 id="next-steps-title">Tiếp theo sẽ diễn ra gì?</h3>
+          <ol>
+            <li>
+              {result.payment && !paid
+                ? 'Hoàn tất chuyển khoản để đơn được chuyển ngay tới nhà vườn.'
+                : 'Nhà vườn tiếp nhận đơn và chuẩn bị hoa tươi cắt mới theo khung giờ bạn chọn.'}
             </li>
-          ))}
-        </ul>
+            <li>Khi hoa bắt đầu giao, bạn nhận mã bàn giao 4 số trong trang chi tiết đơn.</li>
+            <li>Kiểm tra hoa khi nhận và xác nhận hoàn tất trong vòng 24 giờ.</li>
+          </ol>
+          <div className={styles.placedActions}>
+            <ActionLink to="/hoa?kenh=retail" tone="quiet">
+              Tiếp tục mua hoa
+            </ActionLink>
+            <ActionLink to="/don-mua" tone="quiet">
+              Quản lý đơn mua
+            </ActionLink>
+          </div>
+        </aside>
       </section>
     </>
   );

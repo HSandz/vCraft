@@ -46,7 +46,15 @@ function announceAdded(
   });
 }
 
-function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: string }) {
+function CartForm({
+  variant,
+  batchId,
+  retailAvailable = true,
+}: {
+  variant: ProductVariant & { farmCanTransact?: boolean };
+  batchId?: string;
+  retailAvailable?: boolean;
+}) {
   const client = useQueryClient();
   const user = useSession().data?.user;
   const id = useId();
@@ -65,6 +73,13 @@ function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: str
       announceAdded(cart, variant.id, amount, batchId ?? null, navigate);
     },
   });
+  if (!retailAvailable || variant.farmCanTransact === false) {
+    return (
+      <p className={styles.retailUnavailable} role="status">
+        Nhà vườn tạm chưa nhận đơn mua lẻ.
+      </p>
+    );
+  }
   const soldOut = variant.stockQty <= 0;
   return (
     <form
@@ -101,15 +116,23 @@ function CartForm({ variant, batchId }: { variant: ProductVariant; batchId?: str
 export function AddToCart({
   variant,
   artisanSlug,
+  retailAvailable,
 }: {
-  variant: ProductVariant;
+  variant: ProductVariant & { farmCanTransact?: boolean };
   artisanSlug?: string;
+  retailAvailable?: boolean;
 }) {
   const relation = useFarmRelation(artisanSlug);
   if (relation === 'staff') return null;
   if (relation === 'own') return <OwnProductNote />;
   // Đổi quy cách thì số lượng và lời báo của quy cách trước không còn đúng.
-  return <CartForm key={variant.id} variant={variant} />;
+  return (
+    <CartForm
+      key={variant.id}
+      variant={variant}
+      retailAvailable={retailAvailable ?? variant.farmCanTransact !== false}
+    />
+  );
 }
 
 /** Trang truy xuất không có bộ chọn quy cách nên form tự chọn trong các quy cách cùng đơn vị với lô. */
@@ -142,7 +165,14 @@ function BatchCart({
           </option>
         ))}
       </Control>
-      <CartForm key={variant.id} variant={variant} batchId={batchId} />
+      <CartForm
+        key={variant.id}
+        variant={variant}
+        batchId={batchId}
+        retailAvailable={
+          (product as ProductDetail & { canTransact?: boolean }).canTransact !== false
+        }
+      />
     </>
   );
 }

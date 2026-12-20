@@ -145,6 +145,13 @@ export const createOrderPayment = <T>(orderId: string, provider: string) =>
 export const simulatePayment = (paymentId: string) =>
   apiFetch<unknown>(`/api/payments/${paymentId}/simulate`, json('POST'));
 
+/** Tạo lại yêu cầu thanh toán mới khi yêu cầu cũ đã hết hạn (có khóa idempotency). */
+export const recreatePayment = <T>(paymentId: string) =>
+  apiFetch<T>(`/api/payments/${paymentId}/recreate`, {
+    ...json('POST'),
+    headers: { 'Idempotency-Key': crypto.randomUUID() },
+  });
+
 /** Khách yêu cầu bản xuất hóa đơn GTGT sau khi đơn hoàn tất. */
 export const requestVatInvoice = (orderId: string) =>
   apiFetch<unknown>(`/api/orders/${orderId}/invoices/vat-request`, json('POST'));

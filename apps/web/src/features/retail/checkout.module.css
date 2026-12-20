@@ -8,6 +8,9 @@
 .stepper {
   margin-bottom: 16px;
 }
+.blockedBanner {
+  margin-block-end: 16px;
+}
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem);
@@ -28,15 +31,26 @@
   border-radius: var(--radius-card);
 }
 /* Chú thích nằm gọn trong khung thay vì cắt ngang viền như mặc định của fieldset. */
-.step legend {
+.step legend,
+.stepHeading {
   float: inline-start;
   inline-size: 100%;
-  margin-block-end: 12px;
+  margin: 0 0 10px;
   padding: 0;
-  font-weight: 600;
+  font:
+    600 var(--text-base) / 1.4 'Be Vietnam Pro',
+    sans-serif;
+}
+.stepHeading {
+  float: none;
 }
 .step legend + * {
   clear: both;
+}
+.stepHint {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .cards {
   display: grid;
@@ -59,7 +73,7 @@
   flex: none;
   margin-block-start: 3px;
 }
-.card > span {
+.card > span:not(.methodIcon) {
   display: grid;
   gap: 2px;
   overflow-wrap: anywhere;
@@ -68,11 +82,36 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+.methodCard {
+  align-items: center;
+}
+.methodIcon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 38px;
+  block-size: 38px;
+  flex: none;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--night);
+}
+.methodIcon svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+.methodBody {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
 .card:has(input:checked),
 .slot:has(input:checked) {
   border-color: var(--night);
   box-shadow: inset 0 0 0 1px var(--night);
   background: var(--mist);
+}
+.card:has(input:checked) .methodIcon {
+  background: var(--paper);
 }
 .card:has(input:focus-visible),
 .slot:has(input:focus-visible) {
@@ -98,10 +137,32 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.addressActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+.inlineAddressForm {
+  display: grid;
+  gap: 12px;
+}
+.addressGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+}
+.inlineAddressActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .back {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-block-size: 40px;
-  padding-block: 10px;
+  padding-inline: 12px;
   font-size: var(--text-sm);
 }
 .summary {
@@ -109,9 +170,14 @@
   gap: 12px;
   position: sticky;
   inset-block-start: calc(var(--header-h) + 16px);
-  /* Giỏ nhiều món: phần tóm tắt tự cuộn để nút đặt mua luôn với tới được. */
-  max-block-size: calc(100vh - var(--header-h) - 32px);
+}
+/* Danh sách món tự cuộn khi giỏ dài để tổng tiền, nút đặt mua và "Quay lại giỏ hàng" không bao giờ bị cắt. */
+.summaryItems {
+  display: grid;
+  gap: 12px;
+  max-block-size: 32vh;
   overflow-y: auto;
+  padding-inline-end: 2px;
 }
 .summary h2 {
   margin: 0;
@@ -168,20 +234,21 @@
 .summary .back {
   justify-self: center;
 }
-@media (max-width: 899px) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .summary {
-    position: static;
-    max-block-size: none;
-  }
+.submitArea {
+  display: grid;
+  gap: 6px;
+}
+.disabledReason {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: center;
 }
 
 .recap {
   display: grid;
   gap: 4px;
-  padding-block: 12px;
+  padding-block: 10px;
   border-block: 1px solid var(--line);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
@@ -189,8 +256,51 @@
 .recap span {
   color: var(--muted);
 }
-.step > button {
-  margin-top: 6px;
+
+/* Thanh đặt mua dính đáy trên điện thoại */
+.mobileBar {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .page {
+    padding-block-end: 104px;
+  }
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .summary {
+    position: static;
+  }
+  .summaryItems {
+    max-block-size: none;
+    overflow: visible;
+  }
+  .mobileBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 20;
+    padding: 12px var(--gutter, 16px) calc(12px + env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    border-block-start: 1px solid var(--line);
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 8%);
+  }
+  .mobileBarTotal {
+    display: grid;
+    gap: 2px;
+    font-size: var(--text-xs, 0.75rem);
+    color: var(--muted);
+  }
+  .mobileBarTotal strong {
+    font-size: 1.125rem;
+    color: var(--night);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @media (min-width: 1024px) {
@@ -213,12 +323,12 @@
   .step,
   .summary {
     box-shadow: var(--panel-shadow);
-    padding: clamp(20px, 2vw, 32px);
+    padding: clamp(20px, 2vw, 28px);
   }
   .summary {
     background: #f3ede2;
     border: 1px solid #e7dcca;
-    gap: 16px;
+    gap: 14px;
   }
   .summary h2 {
     font:
@@ -233,28 +343,132 @@
   }
   .total {
     border-top: 1px dashed #bfb4a4;
-    padding-top: 18px;
+    padding-top: 14px;
   }
 }
 
-.liveTotal {
+/* Màn hình sau khi đặt mua (Thanh toán / Hoàn tất) */
+.placedWrap {
+  display: grid;
+  gap: 24px;
+  max-inline-size: 56rem;
+  margin-inline: auto;
+}
+.placedHead {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+}
+.placedHead h2 {
+  margin: 0;
+  font-size: clamp(1.25rem, 2.2vw, 1.75rem);
+  color: var(--night);
+}
+.orderCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 16px;
+}
+.orderCard {
+  display: grid;
+  gap: 14px;
+  padding: 18px 20px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--panel-shadow);
+}
+.orderCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.orderCardHead h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+.orderCode {
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.orderCardItems {
+  list-style: none;
+  margin: 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+  display: grid;
+  gap: 10px;
+}
+.orderCardItems li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.orderThumb {
+  inline-size: 48px;
+  block-size: 48px;
+  flex: none;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.orderThumb > * {
+  min-block-size: 0;
+  border-radius: 0;
+}
+.orderThumb small {
   display: none;
 }
-@media (max-width: 899px) {
-  .liveTotal {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    position: sticky;
-    top: var(--header-h);
-    z-index: 3;
-    padding: 12px;
-    background: var(--night);
-    color: var(--paper);
-    border-radius: var(--radius-control);
-  }
-  .summary h2 {
-    scroll-margin-top: calc(var(--header-h) + 80px);
-  }
+.orderItemInfo {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  font-size: var(--text-sm);
+}
+.orderItemInfo span {
+  color: var(--muted);
+}
+.orderCardFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.orderTotal {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-xs, 0.75rem);
+  color: var(--muted);
+}
+.orderTotal strong {
+  font-size: 1.125rem;
+  color: var(--night);
+  font-variant-numeric: tabular-nums;
+}
+.nextSteps {
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.nextSteps h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+.nextSteps ol {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  display: grid;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.placedActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 4px;
 }
