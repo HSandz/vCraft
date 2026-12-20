@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Lightbox from 'yet-another-react-lightbox';
 import Captions from 'yet-another-react-lightbox/plugins/captions';
 import Counter from 'yet-another-react-lightbox/plugins/counter';
@@ -25,7 +25,8 @@ const LABELS = {
 
 /**
  * Trình xem ảnh toàn màn hình có điều khiển ngoài (thư viện Yet Another React Lightbox):
- * vuốt/phím mũi tên đổi ảnh, chụm hoặc bấm đúp để phóng to, Esc để đóng. `index = null` là đang đóng.
+ * vuốt/phím mũi tên đổi ảnh, chụm hoặc bấm đúp để phóng to, Esc để đóng và trả tiêu điểm về nút mở.
+ * `index = null` là đang đóng.
  * Dùng cho thư viện ảnh tự vẽ (ảnh sản phẩm, ảnh nhật ký lô, ảnh giao hàng).
  */
 export function PhotoViewer({
@@ -42,13 +43,37 @@ export function PhotoViewer({
   /** Chú thích từng ảnh, cùng thứ tự với `photos`. */
   captions?: (string | undefined)[];
 }) {
+  const isOpen = index !== null;
+  const [activeIndex, setActiveIndex] = useState(index ?? 0);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  // Ghi nhận phần tử đang có tiêu điểm khi mở và trả tiêu điểm về đó sau khi đóng.
+  useEffect(() => {
+    if (isOpen && !wasOpenRef.current) {
+      openerRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setActiveIndex(index);
+    } else if (!isOpen && wasOpenRef.current) {
+      const target = openerRef.current;
+      openerRef.current = null;
+      if (target) requestAnimationFrame(() => target.focus());
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen, index]);
+
+  const currentIdx = isOpen ? activeIndex : (index ?? 0);
+  const currentPhoto = photos[currentIdx];
+  const dialogLabel = captions?.[currentIdx] || currentPhoto?.alt || label;
+
   return (
     <Lightbox
-      open={index !== null}
+      open={isOpen}
       index={index ?? 0}
       close={onClose}
+      on={{ view: ({ index: viewed }) => setActiveIndex(viewed) }}
       plugins={[Zoom, Counter, ...(captions ? [Captions] : [])]}
-      labels={LABELS}
+      labels={{ ...LABELS, Lightbox: dialogLabel }}
       carousel={{ finite: photos.length <= 1 }}
       render={photos.length <= 1 ? { buttonPrev: () => null, buttonNext: () => null } : undefined}
       controller={{ closeOnBackdropClick: true }}

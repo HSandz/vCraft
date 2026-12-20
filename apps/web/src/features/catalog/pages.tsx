@@ -204,6 +204,8 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const heroStyle = useHeroTransition(`/hoa/${p.slug}`, 'product-hero');
   const headingRef = useArrivalFocus<HTMLHeadingElement>();
   const retailBoxRef = useRef<HTMLElement>(null);
+  const wholesaleBoxRef = useRef<HTMLElement>(null);
+  const [primaryBuyVisible, setPrimaryBuyVisible] = useState(true);
 
   const [params, setParams] = useSearchParams();
   const relation = useFarmRelation(p.artisan.slug);
@@ -230,6 +232,21 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   );
   const showStickyBar =
     relation === 'none' && ((sellsRetail && retailPrice !== null) || (sellsWholesale && canQuote));
+
+  // Chỉ hiện thanh mua nhanh dưới đáy khi khung mua chính đã cuộn khỏi màn hình.
+  useEffect(() => {
+    const target = sellsRetail ? retailBoxRef.current : wholesaleBoxRef.current;
+    if (!showStickyBar || !target || typeof IntersectionObserver === 'undefined') {
+      setPrimaryBuyVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => setPrimaryBuyVisible(Boolean(entry?.isIntersecting)),
+      { threshold: 0.1 },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [showStickyBar, sellsRetail, activeVariant?.id]);
 
   function scrollToBuyBox() {
     const box = retailBoxRef.current;
@@ -391,7 +408,11 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             </section>
           )}
           {sellsWholesale && (
-            <section className={styles.buyPanel} aria-labelledby="buy-wholesale">
+            <section
+              ref={wholesaleBoxRef}
+              className={styles.buyPanel}
+              aria-labelledby="buy-wholesale"
+            >
               <h2 id="buy-wholesale">Mua sỉ</h2>
               <PriceTag
                 subdued={retailPrice !== null}
@@ -535,7 +556,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         <StorefrontReviews slug={p.artisan.slug} />
       </div>
       <RelatedProducts product={p} />
-      {showStickyBar && (
+      {showStickyBar && !primaryBuyVisible && (
         <div className={styles.stickyBuyBar} role="region" aria-label="Mua nhanh">
           <div className={styles.stickyBuyPrice}>
             <span>{sellsRetail && retailPrice !== null ? 'Bán lẻ' : 'Giá sỉ tham khảo'}</span>
@@ -549,12 +570,21 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             </strong>
           </div>
           {sellsRetail && retailPrice !== null ? (
-            <button type="button" className={styles.stickyBuyBtn} onClick={scrollToBuyBox}>
+            <button
+              type="button"
+              className={styles.stickyBuyBtn}
+              aria-label="Mua nhanh: Thêm vào giỏ"
+              onClick={scrollToBuyBox}
+            >
               <Icon name="shoppingBag" />
               Thêm vào giỏ
             </button>
           ) : (
-            <ActionLink to={`/yeu-cau-bao-gia/tao?${quoteParams}`} tone="primary">
+            <ActionLink
+              to={`/yeu-cau-bao-gia/tao?${quoteParams}`}
+              tone="primary"
+              aria-label="Mua nhanh: Yêu cầu báo giá"
+            >
               Yêu cầu báo giá
             </ActionLink>
           )}

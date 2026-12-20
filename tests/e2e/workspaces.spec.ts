@@ -68,13 +68,15 @@ test('TK-37: khách mua quay lại trang công khai và hồ sơ chờ duyệt v
   context,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  // Tham số cũ `?loai=` vẫn lọc được và được chuẩn hóa thành `?phan-loai=`.
   await page.goto('/hoa?loai=hoa-cuc');
+  await expect(page).toHaveURL('/hoa?phan-loai=hoa-cuc');
   await page
     .locator('#root > header')
     .getByRole('link', { name: 'Đăng nhập', exact: true })
     .click();
   await login(page, roles[0][0]);
-  await expect(page).toHaveURL('/hoa?loai=hoa-cuc');
+  await expect(page).toHaveURL('/hoa?phan-loai=hoa-cuc');
   await context.clearCookies();
   await page.goto('/dang-nhap');
   await login(page, 'vuonhoamoi@demo.vbloom.example');

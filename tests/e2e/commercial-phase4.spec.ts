@@ -82,7 +82,7 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
     await expect(
       farmPage.getByRole('heading', { name: 'Doanh thu theo 3 kênh (khớp sổ cái)' }),
     ).toBeVisible();
-    await expect(farmPage.getByText('Chưa đủ 3 ngày có giao dịch để vẽ biểu đồ.')).toBeVisible();
+    await expect(farmPage.getByRole('img', { name: /^Biểu đồ doanh thu theo ngày/ })).toBeVisible();
     await expect(farmPage.getByText('Số dư ví khớp sổ cái')).toBeVisible();
     await farmPage.getByRole('button', { name: '7 ngày', exact: true }).click();
     await expect(farmPage.getByRole('link', { name: 'Tải CSV đối soát' })).toHaveAttribute(
@@ -144,7 +144,9 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
     await expect(
       adminPage.getByRole('heading', { name: 'Doanh số toàn sàn và đối soát ký quỹ' }),
     ).toBeVisible();
-    await expect(adminPage.getByText('Chưa đủ 3 ngày có giao dịch để vẽ biểu đồ.')).toBeVisible();
+    await expect(
+      adminPage.getByRole('img', { name: /^Doanh thu toàn sàn theo ngày/ }),
+    ).toBeVisible();
     await expect(adminPage.getByText('Chênh lệch ký quỹ: 0 đ')).toBeVisible();
     await fits(adminPage);
   } finally {

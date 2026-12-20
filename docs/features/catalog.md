@@ -29,9 +29,9 @@ Trên trang chi tiết sản phẩm `/hoa/:slug` ([pages.tsx](../../apps/web/src
 - **Thư viện ảnh và xem phóng to**: cột ảnh bên trái bám dính khi cuộn trên máy tính; bấm ảnh chính mở [PhotoViewer](../../apps/web/src/components/photo-lightbox.tsx) (vuốt, phóng to, Esc đóng), dải ảnh nhỏ bên dưới đổi ảnh đang xem.
 - **Bảng giá sỉ theo bậc**: [normalizeWholesaleTiers](../../apps/web/src/features/catalog/tiers.ts) (unit test tại [tiers.test.ts](../../apps/web/src/features/catalog/tiers.test.ts)) ẩn các bậc thấp hơn `minWholesaleQty` (hoặc gộp thành bậc đầu tiên từ mức tối thiểu) để không mâu thuẫn với ghi chú đặt sỉ tối thiểu.
 - **Lứa hoa, đánh giá và sản phẩm liên quan**: thẻ lứa hiển thị tem lô, trạng thái và ngày gieo trồng kèm liên kết trực tiếp tới `/lo/:code`; liên kết sao đánh giá ở đầu trang cuộn tới khối đánh giá xác thực (`StorefrontReviews`, đọc `GET /api/artisans/:slug/reviews`); cuối trang có khối **Cùng nhà vườn** / **Hoa tương tự** (`RelatedProducts`).
-- **Thanh mua nhanh trên điện thoại**: ở khung nhìn `≤ 767 px`, thanh cố định đáy màn hình hiển thị giá và nút **Thêm vào giỏ** (cuộn tới khung mua lẻ) hoặc **Yêu cầu báo giá** cho sản phẩm chỉ bán sỉ.
+- **Thanh mua nhanh trên điện thoại**: ở khung nhìn `≤ 767 px`, thanh cố định đáy màn hình chỉ hiện khi khung mua chính đã cuộn khỏi tầm nhìn (`IntersectionObserver`), hiển thị giá và nút **Thêm vào giỏ** (cuộn tới khung mua lẻ) hoặc **Yêu cầu báo giá** cho sản phẩm chỉ bán sỉ.
 
-Trên trang chủ `/` ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)), lưới hoa nhỏ chuyển thành dải cuộn ngang các thẻ rộng trên điện thoại (`≤ 767 px`), và mục **Chuyện làng hoa** hiển thị thành ba thẻ chuyển nội dung có ảnh minh họa (`Lịch sử & nhịp ngày`, `Đường vào làng & bản đồ`, `Nhật ký luống & lời kể`, hỗ trợ phím mũi tên) thay cho ba dòng đóng/mở trơn.
+Trên trang chủ `/` ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)), lưới hoa nhỏ chuyển thành dải cuộn ngang các thẻ rộng trên điện thoại (`≤ 767 px`, tải bản ảnh `mobileMedium` để giữ sắc nét trên màn hình mật độ cao), và mục **Chuyện làng hoa** hiển thị thành ba thẻ chuyển nội dung có ảnh minh họa (`Lịch sử & nhịp ngày`, `Đường vào làng & bản đồ`, `Nhật ký luống & lời kể`, hỗ trợ phím mũi tên) thay cho ba dòng đóng/mở trơn.
 
 [Truy vấn quy cách](../../apps/api/src/modules/catalog/retail-offer.ts) dùng chung cho danh sách, chi tiết, hoa trên trang chủ và sản phẩm nổi bật của vườn. `retailOffer` có `id`, `label`, `unit`, `price` hoặc bằng `null`. Sản phẩm phải mở bán lẻ hoặc là hộp mẫu. Quy cách phải hoạt động, còn hàng và có giá dương sau khi lấy giá riêng hoặc giá lẻ của sản phẩm. Thứ tự ưu tiên theo vị trí, ngày tạo rồi mã, không hứa giá thấp nhất. Bộ lọc lẻ và mẫu loại sản phẩm không có quy cách mua được **trước khi phân trang**. Sắp xếp giá dùng giá quy cách hiển thị, riêng kênh sỉ dùng giá tham khảo. Giỏ vẫn kiểm tra lại giá và tồn.
 
@@ -253,7 +253,6 @@ Bấm kính lúp để mở ô tìm ngay trong [thanh điều hướng](../../ap
 ## Phân biệt mẫu thử và hàng thường
 
 Ở [quản lý sản phẩm](../../apps/web/src/features/catalog/manage.tsx), bật hộp mẫu trên sản phẩm và đánh dấu từng quy cách mẫu. Cùng một hoa có thể bán bó thường và hộp thử. [Truy vấn thẻ hoa](../../apps/api/src/modules/catalog/retail-offer.ts) dùng đúng giá và đơn vị của quy cách mẫu khi lọc hộp mẫu. Xem nhanh và mở chi tiết giữ lựa chọn mẫu. Giỏ và đơn ghi nhận mẫu khi cả hai cờ đều bật. Trên điện thoại, trang chủ có lối tắt tới lứa hoa và các dãy thẻ có thể vuốt ngang.
-
 
 ## Giao diện quản lý sản phẩm và phân loại (20/12/2026)
 
