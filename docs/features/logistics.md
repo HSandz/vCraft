@@ -52,3 +52,11 @@ Mỗi chuyến tham chiếu phần phân bổ và tùy chọn tham chiếu bản
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `shipments.service.ts` không còn SQL thô: danh sách chuyến giao nối `Shipment`, `Allocation`, `Order`, `QuotationRequest`, `ArtisanProfile` bằng query builder với tham số có tên; tổng số lượng dự kiến/đã giao dùng `SUM` trong query builder; tạo chuyến và bảng kê dùng `manager.insert` (đọc lại khóa sinh bởi CSDL); đếm ảnh bàn giao dùng `countBy(MediaFile, ...)`. Khóa yêu cầu gốc và kiểm tra OTP giữ nguyên.
+
+
+## Giao diện bảng chuyến giao hàng của shipper (20/12/2026)
+
+- **Phân cấp nút thao tác theo điểm giao** ([pages.tsx](../../apps/web/src/features/logistics/pages.tsx), [run-sheet.module.css](../../apps/web/src/features/logistics/run-sheet.module.css)): nút đổi trạng thái (`"Nhận hàng và bắt đầu giao"`, `"Xác nhận bàn giao"`) là nút chính (`primary`); các liên kết `"Chỉ đường lấy hoa"`, `"Chỉ đường giao"` và `"Gọi người nhận"` là nút phụ có viền.
+- **Thanh tiến độ thực**: hiển thị tỷ lệ hoàn thành (`completed / total đã bàn giao (X%)`) với thanh điền màu theo phần trăm và đủ thuộc tính `role="progressbar"` (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`, `aria-valuetext`).
+- **Tối ưu điện thoại (`<= 720 px`)**: đưa bản đồ tuyến lên trước danh sách điểm và bổ sung công tắc chuyển nhanh `"Bản đồ / Danh sách"`.
+- **Thông báo nổi**: xác nhận bàn giao, lập chuyến giao và gộp bảng kê xe lạnh báo kết quả bằng toast (`notify.success`).

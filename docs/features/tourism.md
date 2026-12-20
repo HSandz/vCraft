@@ -102,3 +102,8 @@ Chỉ khách mua có vé `confirmed` thấy `gateCode` và QR. [Màn soát vé](
 Biểu mẫu đứng ngay sau lịch trong thứ tự Tab. Trên máy tính, cột vé chỉ cao tối đa bằng khoảng trống dưới đầu trang và tự cuộn khi cần. Trên điện thoại biểu mẫu nằm trước phần hướng dẫn và nhận xét. Trong [khu nhà vườn](../../apps/web/src/features/tourism/manage.tsx), soát vé ở đầu trang. Mở **Tạo trải nghiệm tham quan mới** hoặc **Lịch đón khách** khi cần, nhân viên vẫn chỉ dùng các thao tác được phân quyền.
 
 Xem [dữ liệu demo](../development.md#giữ-lịch-tham-quan-còn-đặt-được) và [kiểm thử trình duyệt](../../tests/e2e/site-polish.spec.ts).
+
+
+## Thông báo quản lý trải nghiệm và check-in (20/12/2026)
+
+- Trong [manage.tsx](../../apps/web/src/features/tourism/manage.tsx), kết quả xác nhận check-in vé tham quan và tạo trải nghiệm mới hiển thị qua toast (`notify.success`).

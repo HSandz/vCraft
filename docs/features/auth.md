@@ -290,3 +290,10 @@ Trong **Tài khoản → Phiên đăng nhập**, [Devices](../../apps/web/src/fe
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `auth.service.ts`, `privacy.service.ts`, `two-factor.service.ts` và `email-verification.service.ts` không còn SQL thô: dùng repository/`EntityManager` trên các entity `Account`, `Session`, `AccountFactor`, `EmailVerificationToken`, `PasswordResetToken`... Các điểm đáng chú ý: tạm khóa tài khoản thu hồi phiên nhân viên bằng hai bước (tìm nhà vườn sở hữu, tìm nhân viên chưa thu hồi, xóa phiên theo `In(...)`) thay cho `DELETE ... USING`; danh sách tài khoản gộp hai truy vấn (nhà vườn sở hữu, nhân viên) trong TypeScript thay cho `UNION ALL`; mã xác minh email và khóa TOTP ghi bằng `upsert`; kiểm tra nghĩa vụ trước khi ẩn danh dùng `exists`/`getExists`; xuất dữ liệu cá nhân chọn đúng cột bằng `select`. Khóa dòng vẫn là `pessimistic_write`, thứ tự khóa và ranh giới giao dịch giữ nguyên.
+
+
+## Giao diện quản lý tài khoản Super Admin (20/12/2026)
+
+- **Bộ lọc một hàng & phân trang rõ trạng thái** ([admin.tsx](../../apps/web/src/features/auth/admin.tsx), [admin.module.css](../../apps/web/src/features/auth/admin.module.css)): ô tìm kiếm (có `placeholder`), bộ lọc trạng thái, bộ lọc vai trò và nút `"Xóa bộ lọc"` (`tone="quiet"`) xếp trên một hàng trên máy tính và tự xuống dòng gọn trên màn hẹp. Phân trang dùng nút `Button tone="secondary"` để trạng thái vô hiệu mờ tự nhiên thay vì nền đặc xám.
+- **Thẻ gọn trên điện thoại (`<= 720 px`)**: thay bảng nhiều cột bằng danh sách thẻ gồm họ tên, email, nhãn vai trò, nhãn nhà vườn (nếu có), trạng thái và `ActionMenu`.
+- **Đặt lại mật khẩu**: khi tạo mật khẩu tạm thời, báo toast (`notify.success`) và có nút `"Chép mật khẩu"` (`notify.copied`).

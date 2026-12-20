@@ -129,14 +129,14 @@ test('Nhà vườn sửa ảnh công đoạn trên mốc nhật ký đang mở',
     expect(milestoneRes.ok()).toBe(true);
 
     await page.goto(`/quan-ly/lo/${batch.id}`);
-    const details = page.locator('details').filter({ hasText: 'Sửa hoặc xóa mốc Lên luống' });
-    await details.locator('summary').click();
-    await expect(details.getByRole('heading', { name: 'Ảnh công đoạn' })).toBeVisible();
-    await details
+    await page.getByRole('button', { name: 'Thao tác với mốc Lên luống' }).click();
+    await page.getByRole('button', { name: 'Sửa', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Ảnh công đoạn' })).toBeVisible();
+    await page
       .getByLabel('Ảnh công đoạn', { exact: true })
       .setInputFiles('apps/api/seed-assets/photos/f61104286.jpg');
-    await details.getByRole('button', { name: 'Thêm ảnh', exact: true }).click();
-    await expect(details.getByRole('button', { name: 'Xóa ảnh 2', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Thêm ảnh', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Xóa ảnh 2', exact: true })).toBeVisible();
   } finally {
     await page.request.delete(`/api/my/batches/${batch.id}`, { headers: csrf });
   }

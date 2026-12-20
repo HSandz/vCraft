@@ -65,3 +65,8 @@ Hồ sơ bán lẻ dùng cùng bảng `disputes` với khóa ngoại riêng đ�
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `disputes.service.ts` không còn SQL thô. Khung nhìn khiếu nại nối `Dispute`, `Allocation`, `Order`, `QuotationRequest` và `ArtisanProfile` bằng query builder (hàm `loadViews`); `subtotalVnd` tính bằng `allocationSubtotal` ở TypeScript thay cho `COALESCE(...)::text`. Cập nhật trạng thái dùng `manager.update` với `version: () => 'version + 1'`; hàng chờ quét quá hạn dùng `find` có `order` và `take`. Khóa yêu cầu gốc qua `payments.withOrder` giữ nguyên.
+
+
+## Nút phụ và thông báo trên luồng khiếu nại (20/12/2026)
+
+- Trong [pages.tsx](../../apps/web/src/features/disputes/pages.tsx), gửi khiếu nại báo kết quả bằng toast (`notify.success`); các liên kết `Mở bản nháp` và `Xem đơn hàng` dùng `ActionLink tone="quiet"`.

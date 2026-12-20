@@ -171,3 +171,13 @@ Khách có thể nhờ BQL điều phối yêu cầu gửi chung. BQL nhập s�
 ## Kiểm tra khi chào và chia đơn
 
 [Gửi chào giá](../../apps/api/src/modules/quotations/bidding.service.ts) và chốt đơn đều kiểm tra [điều kiện giao dịch](artisans.md#điều-kiện-nhận-giao-dịch). [Màn điều phối](../../apps/web/src/features/quotations/admin.tsx) đặt hạn hiệu lực, số lượng tối đa và giá ngay tại ô chia. Khi nhập, phần tổng cập nhật tiền tạm tính và lượng còn thiếu hoặc vượt theo đơn vị từng dòng. Máy chủ vẫn kiểm tra lại khi lưu và chốt.
+
+
+## Giao diện phân bổ điều phối và chào giá nhà vườn (20/12/2026)
+
+- **Lập phương án điều phối** ([admin.tsx](../../apps/web/src/features/quotations/admin.tsx), [allocation-capacity.module.css](../../apps/web/src/features/quotations/allocation-capacity.module.css)):
+  - Ô nhập số lượng cho từng nhà vườn bắt đầu rỗng với `placeholder="0"` thay vì điền sẵn số `0`; giữ nguyên toàn bộ kiểm tra đầu vào và kiểm tra phía máy chủ.
+  - Nút `"Điền gợi ý phân bổ"` gọi trực tiếp `/api/admin/requests/:id/plan-suggestion` và điền ngay số lượng gợi ý vào các ô nhập để điều phối viên sửa lại trước khi lưu, kèm nút `"Xóa số đã nhập"` và thông báo toast.
+  - Thanh năng lực theo từng vườn và từng dòng hoa chỉ hiển thị khi số lượng phân bổ lớn hơn 0.
+  - Hợp nhất hai vùng tóm tắt thành một thanh tóm tắt dính cuối bảng (`"X / Y đơn vị · Z đ"`) kèm nút `"Lưu phương án"`.
+- **Chào giá nhà vườn** ([artisan.tsx](../../apps/web/src/features/quotations/artisan.tsx)): kết quả lưu chào giá hiển thị qua toast (`notify.success`) thay cho dòng chữ nội tuyến.

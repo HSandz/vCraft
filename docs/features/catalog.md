@@ -242,3 +242,11 @@ Bấm kính lúp để mở ô tìm ngay trong [thanh điều hướng](../../ap
 ## Phân biệt mẫu thử và hàng thường
 
 Ở [quản lý sản phẩm](../../apps/web/src/features/catalog/manage.tsx), bật hộp mẫu trên sản phẩm và đánh dấu từng quy cách mẫu. Cùng một hoa có thể bán bó thường và hộp thử. [Truy vấn thẻ hoa](../../apps/api/src/modules/catalog/retail-offer.ts) dùng đúng giá và đơn vị của quy cách mẫu khi lọc hộp mẫu. Xem nhanh và mở chi tiết giữ lựa chọn mẫu. Giỏ và đơn ghi nhận mẫu khi cả hai cờ đều bật. Trên điện thoại, trang chủ có lối tắt tới lứa hoa và các dãy thẻ có thể vuốt ngang.
+
+
+## Giao diện quản lý sản phẩm và phân loại (20/12/2026)
+
+- **Bảng sản phẩm nhà vườn** ([manage.tsx](../../apps/web/src/features/catalog/manage.tsx), [manage.module.css](../../apps/web/src/features/catalog/manage.module.css)): hỗ trợ sắp xếp theo tên sản phẩm, giá bán, tồn kho và trạng thái trực tiếp trên tiêu đề cột (`aria-sort`) kết hợp phân trang `ListPager`.
+- **Cảnh báo thiếu phân loại**: sản phẩm ở trạng thái `visible` nhưng chưa có biến thể hoạt động (`variantCount === 0`) hiển thị nhãn cảnh báo `"Chưa có phân loại để bán"` thay vì `"Đang hiển thị"` để chủ vườn nhận biết sản phẩm chưa thể đặt mua.
+- **Hiển thị trên điện thoại (`<= 720 px`)**: thay thẻ 9 dòng bằng thẻ gọn gồm ảnh, tên sản phẩm, khoảng giá sỉ/lẻ, tồn kho, số phân loại, trạng thái và menu thao tác (`ActionMenu`), kèm thanh chọn tiêu chí và chiều sắp xếp.
+- **Thông báo và nút thao tác**: kết quả lưu sản phẩm, biến thể và phân loại hoa ([admin-categories.tsx](../../apps/web/src/features/catalog/admin-categories.tsx)) hiển thị bằng toast (`notify.success`); liên kết phụ (xem triển lãm, tạo lô hoa mới) dùng `ActionLink tone="quiet"` và nút xóa bậc giá dùng `tone="dangerQuiet"`.
