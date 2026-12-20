@@ -537,6 +537,14 @@ function DraftForm({
         />
       </div>
       <h2>{draft ? 'Chỉnh sửa bản nháp' : RFQ_FORM_STEPS[step]!.label}</h2>
+      {scope === 'targeted' && targetSlug && (
+        <p className={draftStyles.prefillNote}>
+          Gửi chỉ định tới nhà vườn:{' '}
+          <strong>
+            {gardenerOptions.find((item) => item.value === targetSlug)?.label ?? targetSlug}
+          </strong>
+        </p>
+      )}
       {reference && (
         <p>
           Sản phẩm tham chiếu <Link to={`/hoa/${reference.slug}`}>{reference.name}</Link>
