@@ -10,7 +10,7 @@
 ## Mục đích và cách sử dụng
 
 - Nhà vườn đang hoạt động (`artisan`) tạo trải nghiệm (`photo_pass`, `self_cut`, `workshop`, `group_tour`), tải 1–5 ảnh bìa công khai, khai báo giá mỗi khách, ưu đãi nhóm và thời hạn hủy miễn phí (`freeCancelHours`), sau đó mở các khung giờ (`tour_slots`) theo ngày giờ Việt Nam (`Asia/Ho_Chi_Minh`).
-- Khách mua đã xác minh email xem các trải nghiệm từ `/ban-do` hoặc `/nha-vuon/:slug`, chọn khung giờ tại `/trai-nghiem/:id`, đặt chỗ và thanh toán qua SePay (mặc định khi đã cấu hình; hướng dẫn chuyển khoản, QR và tự cập nhật khi tiền về, xem [payments](payments.md#thanh-toan-qua-sepay)) / VietQR / VNPay / MoMo.
+- Khách mua đã xác minh email xem các trải nghiệm từ `/ban-do` hoặc `/nha-vuon/:slug`, chọn khung giờ tại `/trai-nghiem/:id`, đặt chỗ và thanh toán qua SePay (mặc định khi đã cấu hình; tiêu đề khu vực là **Chuyển khoản giữ chỗ** dùng chung thẻ chuyển khoản hai cột `SepayTransferPanel`, nút mô phỏng chế độ thử viền đứt và lối **Đặt lại vé mới** khi hết hạn, xem [payments](payments.md#thanh-toan-qua-sepay)) / VietQR / VNPay / MoMo.
 - Khi tới vườn, chủ vườn hoặc nhân viên (`artisan_staff`) mở `/quan-ly/tham-quan` quét mã QR trên camera (`BarcodeDetector`) hoặc nhập cả chuỗi dưới QR do khách xuất trình để check-in.
 
 ## Luồng hoạt động đầu cuối
