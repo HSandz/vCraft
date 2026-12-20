@@ -206,3 +206,15 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 ## Điều kiện nhận giao dịch
 
 Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngân hàng. Chủ vườn bổ sung mã ngân hàng, số tài khoản và chủ tài khoản rồi chờ BQL duyệt. [Kiểm tra chung](../../apps/api/src/modules/artisans/farm-access.ts) khóa đọc hồ sơ cùng tài khoản chủ khi chào giá, tạo đơn, nhận điều phối lại hoặc bán vé. Chỉ dùng thông tin đã áp dụng trên hồ sơ. Thay đổi đang chờ không thay thế ngân hàng đã duyệt. Thiếu điều kiện trả `409 FARM_NOT_ELIGIBLE`. Đây là duyệt hồ sơ nội bộ, không xác minh qua ngân hàng bên ngoài.
+
+
+## Giao diện hồ sơ nhà vườn, mở vườn và duyệt hồ sơ BQL (20/12/2026)
+
+- **Hồ sơ nhà vườn & mở nhà vườn** ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx), [apply.tsx](../../apps/web/src/features/artisans/apply.tsx), [manage.module.css](../../apps/web/src/features/artisans/manage.module.css)):
+  - Chia form dài thành các mục có tiêu đề kèm thanh điều hướng mục dính bên trái trên máy tính (tự đánh dấu mục đang xem bằng `IntersectionObserver`, hiển thị chấm cam ở mục có thay đổi chưa lưu; trên màn hẹp chuyển thành thanh cuộn ngang).
+  - **Thanh lưu dính cuối trang**: xuất hiện ngay khi người dùng sửa bất kỳ trường nào ở Gian hàng, Vị trí, Ngân hàng hoặc Lịch tham quan (hoặc khi nhập hồ sơ mở nhà vườn), gồm nút `"Lưu thay đổi"` và `"Hoàn tác"`.
+  - **Cảnh báo khi rời trang**: bật `beforeunload` và `useBlocker` + `ConfirmDialog` khi còn thay đổi chưa lưu; kết quả lưu báo bằng toast (`notify.success`).
+- **Màn hình kiểm duyệt nhà vườn** ([admin.tsx](../../apps/web/src/features/artisans/admin.tsx), [admin.module.css](../../apps/web/src/features/artisans/admin.module.css)):
+  - Ô tìm kiếm có gợi ý nhập (`placeholder`), kèm nút `"Xóa bộ lọc"` dạng `quiet`.
+  - Mỗi thẻ hồ sơ hiển thị ảnh đại diện vườn hoặc ký tự viết tắt của tên vườn (44×44 px) thay cho vòng tròn rỗng, cùng nút phụ `"Xem hồ sơ"` (`ActionLink tone="quiet"`).
+  - Ảnh minh chứng, ảnh vườn công khai và ảnh chứng nhận trên trang chi tiết duyệt mở trong `PhotoViewer`.

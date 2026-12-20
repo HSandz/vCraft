@@ -190,3 +190,11 @@ Trang truy xuất công khai báo "nhà vườn đang tạm ngưng" khi **nhà v
 ## Đơn vị của lô đã giữ chỗ
 
 Khi vườn sửa lô đang giữ hàng, [dịch vụ truy xuất](../../apps/api/src/modules/traceability/traceability.service.ts) khóa lô và từ chối đổi đơn vị đã khai báo bằng `409 BATCH_UNIT_RESERVED`. Ví dụ 100 cành đã giữ không thể chuyển thành 100 bó. Khi chốt và đóng gói, [dịch vụ đơn](../../apps/api/src/modules/orders/batch-capacity.ts) kiểm tra lại đơn vị và phân loại của từng lô so với dòng yêu cầu. Xem [ca đổi đơn vị trước khi nhận chào giá](../../tests/integration/commercial-phase3.test.mjs).
+
+
+## Giao diện chi tiết lô hoa và nhật ký (20/12/2026)
+
+- **Tab chuẩn truy cập** ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx), [stage-board.module.css](../../apps/web/src/features/traceability/stage-board.module.css)): khu vực `Ghi nhật ký · Xem nhật ký · Tem QR` dùng `role="tablist"` / `role="tab"` / `role="tabpanel"` với đường gạch chân nổi bật và hỗ trợ phím mũi tên Trái/Phải, `Home`, `End`. Lô đã có mốc nhật ký mở mặc định ở tab `"Xem nhật ký"`; lô mới chưa có mốc mở ở `"Ghi nhật ký"`.
+- **Menu thao tác trên từng mốc**: thay hộp mở rộng `"Sửa hoặc xóa mốc …"` bằng `ActionMenu` thu gọn (`⋯`) với hai lệnh `"Sửa"` (mở form sửa ngay dưới mốc) và `"Xóa"` (hộp thoại xác nhận).
+- **Xem ảnh phóng to & sao chép liên kết**: ảnh trong từng mốc mở trực tiếp trong `PhotoViewer` (vuốt, phóng to, nhấn `Esc` đóng); khu vực Tem QR có thêm nút sao chép liên kết truy xuất (`notify.copied`) và dùng `ActionLink tone="quiet"`.
+- **Thông báo nổi**: lưu thông tin lô và thêm/cập nhật mốc nhật ký báo kết quả qua toast (`notify.success`); sau khi thêm mốc mới, giao diện tự chuyển sang tab `"Xem nhật ký"`.

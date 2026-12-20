@@ -239,3 +239,8 @@ Luồng điều phối lại theo số lượng của một mặt hàng vẫn á
 ## Giữ lô theo hợp đồng
 
 Khi chốt từng dòng, [dịch vụ chia đơn](../../apps/api/src/modules/orders/self-split.service.ts) cộng số lượng theo lô và giữ trong giao dịch tạo đơn. [Quy tắc lô](../../apps/api/src/modules/orders/batch-capacity.ts) đối chiếu các liên kết với dòng đã chốt khi sửa, đóng gói và giao. Ví dụ hai dòng cùng lô 30 và 70 cành phải giữ đủ 100 cành đúng lô. Đổi lô hoặc giảm còn 99 trả `409 CONTRACT_BATCH_MISMATCH` và không giải phóng phần cũ. [Nhà vườn](../../apps/web/src/features/orders/artisan.tsx) chỉ sửa liên kết tự do trên phần việc không có bảng dòng hợp đồng. Không hỗ trợ tự thay lô đã cam kết. Xem [SC-05](../../tests/integration/commercial-phase3.test.mjs).
+
+
+## Thông báo nổi và nút phụ trên phần việc nhà vườn (20/12/2026)
+
+- Trong [artisan.tsx](../../apps/web/src/features/orders/artisan.tsx) và [reallocation.tsx](../../apps/web/src/features/orders/reallocation.tsx), lưu tiến độ, ghi nhận giao hàng và lưu liên kết lô hoa báo kết quả bằng toast (`notify.success`); các liên kết điều hướng phụ (`Xem yêu cầu khiếu nại`, `Về tổng quan`) dùng `ActionLink tone="quiet"`.

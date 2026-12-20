@@ -82,8 +82,7 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
     await expect(
       admin.getByRole('alert').filter({ hasText: 'Nhập số lượng cho ít nhất một nhà vườn.' }),
     ).toBeVisible();
-    await admin.getByRole('button', { name: 'Xem gợi ý phân bổ' }).click();
-    await admin.getByRole('button', { name: 'Điền số lượng gợi ý' }).click();
+    await admin.getByRole('button', { name: 'Điền gợi ý phân bổ' }).click();
     await expect(admin.getByRole('status').filter({ hasText: /5\.000 \/ 5\.000/ })).toBeVisible();
     await admin.getByRole('button', { name: 'Lưu phương án' }).click();
     await admin.getByRole('button', { name: 'Gửi phương án cho khách' }).click();

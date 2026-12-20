@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
-import { Button, Notice, StatusPill } from '../../components/ui';
+import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { Protected } from '../auth/pages';
 import { TwoFactor, useFactorStatus } from '../auth/two-factor';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -80,11 +81,23 @@ const payoutColumns: Column<Payout>[] = [
     key: 'note',
     header: 'Ghi chú',
     cell: (row) =>
-      row.bankRefCode
-        ? `Mã giao dịch ${row.bankRefCode}`
-        : row.rejectReason
-          ? `Lý do: ${row.rejectReason}`
-          : '—',
+      row.bankRefCode ? (
+        <Button
+          type="button"
+          tone="quiet"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(row.bankRefCode!)
+              .then(() => notify.copied('mã giao dịch'));
+          }}
+        >
+          Chép mã {row.bankRefCode}
+        </Button>
+      ) : row.rejectReason ? (
+        `Lý do: ${row.rejectReason}`
+      ) : (
+        '—'
+      ),
   },
 ];
 
@@ -124,9 +137,9 @@ function Wallet() {
                 </span>
                 <div className={styles.balanceHead}>
                   <h2 id="balance">Có thể rút</h2>
-                  <Link to="/quan-ly/thong-ke" className={styles.analyticsLink}>
+                  <ActionLink tone="quiet" to="/quan-ly/thong-ke" className={styles.analyticsLink}>
                     Xem thống kê doanh thu
-                  </Link>
+                  </ActionLink>
                 </div>
                 <p className={styles.available}>{vnd(data.wallet.availableBalanceVnd)}</p>
                 <dl>
@@ -185,7 +198,10 @@ function Wallet() {
 
 function Withdrawal({ data }: { data: WalletData }) {
   const factor = useFactorStatus();
-  const create = useWrite((amountVnd: string) => requestPayout(amountVnd));
+  const create = useWrite(
+    (amountVnd: string) => requestPayout(amountVnd),
+    () => notify.success('Đã gửi yêu cầu rút tiền'),
+  );
   // Số dư là chuỗi số nguyên; chỉ đổi sang number để giới hạn ô nhập, backend vẫn kiểm tra bằng BigInt.
   const available = Number(data.wallet.availableBalanceVnd);
   const blocked = !data.bank
@@ -206,9 +222,11 @@ function Withdrawal({ data }: { data: WalletData }) {
           </dd>
         </dl>
       ) : (
-        <p>
-          <Link to="/tai-khoan/ho-so">Bổ sung tài khoản ngân hàng trong hồ sơ nhà vườn</Link>
-        </p>
+        <div>
+          <ActionLink tone="quiet" to="/quan-ly/ho-so#ngan-hang">
+            Bổ sung tài khoản ngân hàng trong hồ sơ nhà vườn
+          </ActionLink>
+        </div>
       )}
       {factor.data?.enabled && !factor.data.verified && <TwoFactor inline />}
       <form
@@ -232,7 +250,6 @@ function Withdrawal({ data }: { data: WalletData }) {
         </Button>
       </form>
       <Feedback error={create.error} />
-      {create.isSuccess && <Notice tone="success">Đã gửi yêu cầu rút tiền.</Notice>}
     </section>
   );
 }

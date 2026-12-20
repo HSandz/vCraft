@@ -1,8 +1,8 @@
 import { DropForm } from '../logistics/pages';
-import { Link } from 'react-router';
 import { useRef, useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
-import { Button, ConfirmDialog } from '../../components/ui';
+import { ActionLink, Button, ConfirmDialog } from '../../components/ui';
+import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { batchStatuses, myBatchesPath, type BatchSummary } from '../traceability/manage-api';
@@ -45,7 +45,11 @@ function AllocationActions({ part, order }: { part: Allocation; order: OrderDeta
   if (order.commercial && ['packed', 'in_transit'].includes(part.status))
     return <DropForm part={part} />;
   if (order.commercial && part.status === 'disputed')
-    return <Link to="/quan-ly/khieu-nai">Xem yêu cầu khiếu nại</Link>;
+    return (
+      <ActionLink tone="quiet" to="/quan-ly/khieu-nai">
+        Xem yêu cầu khiếu nại
+      </ActionLink>
+    );
   if (part.status === 'pending')
     return <Command endpoint={endpoint + '/start'} label="Bắt đầu phần việc" />;
   if (part.status !== 'in_production') return null;
@@ -81,18 +85,21 @@ function AllocationForm({
   mode: 'progress' | 'deliver';
   part: Allocation;
 }) {
-  const write = useWrite((values: FormData) =>
-    submitAllocationUpdate(
-      endpoint,
-      mode,
-      mode === 'progress'
-        ? { note: values.get('note') }
-        : {
-            deliveredOn: values.get('deliveredOn'),
-            deliveredQty: Number(values.get('deliveredQty')),
-            shortfallReason: values.get('shortfallReason') || null,
-          },
-    ),
+  const write = useWrite(
+    (values: FormData) =>
+      submitAllocationUpdate(
+        endpoint,
+        mode,
+        mode === 'progress'
+          ? { note: values.get('note') }
+          : {
+              deliveredOn: values.get('deliveredOn'),
+              deliveredQty: Number(values.get('deliveredQty')),
+              shortfallReason: values.get('shortfallReason') || null,
+            },
+      ),
+    () =>
+      notify.success(mode === 'progress' ? 'Đã lưu tiến độ phần việc' : 'Đã ghi nhận giao hàng'),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   const form = useRef<HTMLFormElement>(null);
@@ -150,8 +157,8 @@ function AllocationForm({
             </div>
           </div>
         )}
-        <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thông tin.' : undefined} />
-        <Button disabled={write.isPending}>
+        <Feedback error={write.error} />
+        <Button busy={write.isPending} disabled={write.isPending}>
           {write.isPending ? 'Đang lưu…' : mode === 'progress' ? 'Lưu tiến độ' : 'Xác nhận đã giao'}
         </Button>
       </form>
@@ -185,8 +192,9 @@ function LinkLots({ part }: { part: Allocation }) {
   const query = useWorkspaceQuery<Page<BatchSummary>>(
     `${myBatchesPath}?status=public&page=${page}`,
   );
-  const write = useWrite((items: { batchId: string; allocatedQty: number }[]) =>
-    linkAllocationBatches(part.id, items),
+  const write = useWrite(
+    (items: { batchId: string; allocatedQty: number }[]) => linkAllocationBatches(part.id, items),
+    () => notify.success('Đã lưu liên kết lô hoa'),
   );
   // Nút lưu luôn bấm được; chọn quá giới hạn thì báo lỗi khi gửi (nút chỉ khóa lúc đang gọi API).
   const [submitted, setSubmitted] = useState(false);
@@ -287,8 +295,8 @@ function LinkLots({ part }: { part: Allocation }) {
       )}
       {write.fields.batchIds && <p role="alert">{write.fields.batchIds.join(' ')}</p>}
       {write.fields.items && <p role="alert">{write.fields.items.join(' ')}</p>}
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu liên kết lô.' : undefined} />
-      <Button disabled={write.isPending}>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : 'Lưu liên kết lô'}
       </Button>
     </form>

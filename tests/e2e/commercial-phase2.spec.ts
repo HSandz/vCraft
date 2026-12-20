@@ -168,7 +168,7 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       'href',
       /^tel:/,
     );
-    await expect(card.getByRole('link', { name: 'Mở bản đồ' })).toHaveAttribute(
+    await expect(card.getByRole('link', { name: 'Chỉ đường giao' })).toHaveAttribute(
       'href',
       /google\.com\/maps\/search/,
     );
@@ -208,7 +208,7 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await seller.goto('/quan-ly/vi-tien');
     await seller.getByLabel('Số tiền muốn rút (đồng)').fill(width === 360 ? '220001' : '220002');
     await seller.getByRole('button', { name: 'Gửi yêu cầu rút tiền' }).click();
-    await expect(seller.getByText('Đã gửi yêu cầu rút tiền.')).toBeVisible();
+    await expect(seller.getByText(/Đã gửi yêu cầu rút tiền/)).toBeVisible();
     await noOverflow(seller);
 
     await finance.goto('/tai-khoan?muc=bao-mat');

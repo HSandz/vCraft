@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, Photo, StatusPill } from '../../components/ui';
 import { money, unitName } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { Category, Media, Page } from '../../lib/types';
 import {
   createProductVariant,
@@ -15,11 +16,64 @@ import {
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
-import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import { ActionMenu } from '../workspace/action-menu';
+import manageStyles from './manage.module.css';
+
+type SortField = 'name' | 'price' | 'stock' | 'status';
+type SortDir = 'asc' | 'desc';
+
+const STATUS_SORT_ORDER: Record<string, number> = {
+  no_variants: 0,
+  visible: 1,
+  draft: 2,
+  hidden: 3,
+};
+
+function hasActiveVariants(item: ManagedProductRow) {
+  return (item.variantCount ?? 0) > 0;
+}
+
+function effectiveStatusKey(item: ManagedProductRow) {
+  if (item.status === 'visible' && !hasActiveVariants(item)) return 'no_variants';
+  return item.status;
+}
+
+function totalStockNumber(item: ManagedProductRow) {
+  return item.stock.reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
+}
+
+function primaryPriceNumber(item: ManagedProductRow) {
+  if (item.wholesaleEnabled !== false && item.referencePrice > 0) return item.referencePrice;
+  if (item.retailEnabled && item.retailPrice != null) return item.retailPrice;
+  return item.referencePrice ?? 0;
+}
+
+function formatPriceRange(item: ManagedProductRow) {
+  const parts: string[] = [];
+  if (item.wholesaleEnabled !== false) parts.push(`Sỉ ${money(item.referencePrice)}`);
+  if (item.retailEnabled && item.retailPrice != null) parts.push(`Lẻ ${money(item.retailPrice)}`);
+  return parts.length ? parts.join(' · ') : '—';
+}
+
+function formatStockSummary(item: ManagedProductRow) {
+  if (!item.stock.length) return 'Chưa có tồn';
+  return item.stock
+    .map(
+      ({ unit, quantity }) =>
+        `${BigInt(quantity).toLocaleString('vi-VN')} ${unitName[unit] ?? unit}`,
+    )
+    .join(' · ');
+}
+
+function ProductStatusBadge({ item }: { item: ManagedProductRow }) {
+  if (item.status === 'visible' && !hasActiveVariants(item)) {
+    return <StatusPill status="pending" label="Chưa có phân loại để bán" />;
+  }
+  return <StatusPill status={item.status} label={productStates[item.status]} />;
+}
 
 const endpoint = '/api/my/products';
 const route = '/quan-ly/san-pham';
@@ -83,6 +137,36 @@ function ProductWorkspace() {
     !create && !selected,
   );
   const item = useWorkspaceQuery<ProductDetail>(`${endpoint}/${selected ?? ''}`, Boolean(selected));
+  const [sortField, setSortField] = useState<SortField>('name');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('asc');
+    }
+  };
+  const sortedItems = useMemo(() => {
+    const raw = list.data?.items ?? [];
+    const copy = [...raw];
+    const dir = sortDir === 'asc' ? 1 : -1;
+    copy.sort((a, b) => {
+      if (sortField === 'name') return a.name.localeCompare(b.name, 'vi') * dir;
+      if (sortField === 'price') return (primaryPriceNumber(a) - primaryPriceNumber(b)) * dir;
+      if (sortField === 'stock') return (totalStockNumber(a) - totalStockNumber(b)) * dir;
+      const sa = STATUS_SORT_ORDER[effectiveStatusKey(a)] ?? 99;
+      const sb = STATUS_SORT_ORDER[effectiveStatusKey(b)] ?? 99;
+      return (sa - sb || a.name.localeCompare(b.name, 'vi')) * dir;
+    });
+    return copy;
+  }, [list.data?.items, sortField, sortDir]);
+
+  const ariaSort = (field: SortField): 'ascending' | 'descending' | 'none' =>
+    sortField !== field ? 'none' : sortDir === 'asc' ? 'ascending' : 'descending';
+  const sortMark = (field: SortField) =>
+    sortField !== field ? '↕' : sortDir === 'asc' ? '↑' : '↓';
+
   return (
     <Workspace
       title={
@@ -152,86 +236,197 @@ function ProductWorkspace() {
             query={list}
             empty={(data) => !data.items.length}
             emptyTitle="Chưa tìm thấy sản phẩm"
-            next={<Link to={route + '?tao=1'}>Thêm sản phẩm</Link>}
+            next={<ActionLink to={route + '?tao=1'}>Thêm sản phẩm</ActionLink>}
           >
-            {({ items }) => (
-              <DataTable
-                label="Danh sách sản phẩm"
-                rows={items}
-                rowKey={(item) => item.id}
-                rowHref={(item) => `${route}?id=${item.id}`}
-                columns={[
-                  {
-                    key: 'name',
-                    header: 'Sản phẩm',
-                    title: true,
-                    cell: (item) => (
-                      <span className={styles.tableProduct}>
-                        {item.cover && (
-                          <span className={styles.tableThumb}>
-                            <Photo media={item.cover} alt="" ratio="1/1" sizes="44px" />
-                          </span>
-                        )}
-                        {item.name}
-                      </span>
-                    ),
-                  },
-                  {
-                    key: 'form',
-                    header: 'Dạng',
-                    cell: (item) => forms[item.form as keyof typeof forms] ?? item.form,
-                  },
-                  {
-                    key: 'variants',
-                    header: 'Biến thể',
-                    numeric: true,
-                    cell: (item) => item.variantCount ?? 0,
-                  },
-                  {
-                    key: 'stock',
-                    header: 'Tồn theo đơn vị',
-                    cell: (item) =>
-                      item.stock.length
-                        ? item.stock.map(({ unit, quantity }) => (
-                            <span key={unit} className={styles.tableMeta}>
-                              {BigInt(quantity).toLocaleString('vi-VN')} {unitName[unit] ?? unit}
+            {() => (
+              <>
+                <div
+                  className={`${manageStyles.tableWrap} ${manageStyles.desktopOnly}`}
+                  role="region"
+                  aria-label="Danh sách sản phẩm"
+                >
+                  <table className={manageStyles.table} aria-label="Danh sách sản phẩm">
+                    <thead>
+                      <tr>
+                        <th scope="col" aria-sort={ariaSort('name')}>
+                          <button
+                            type="button"
+                            className={manageStyles.sortBtn}
+                            data-active={sortField === 'name'}
+                            onClick={() => toggleSort('name')}
+                          >
+                            Sản phẩm
+                            <span className={manageStyles.sortMark} aria-hidden="true">
+                              {sortMark('name')}
                             </span>
-                          ))
-                        : '—',
-                  },
-                  {
-                    key: 'wholesale',
-                    header: 'Giá sỉ',
-                    numeric: true,
-                    cell: (item) =>
-                      item.wholesaleEnabled === false ? '—' : money(item.referencePrice),
-                  },
-                  {
-                    key: 'retail',
-                    header: 'Giá lẻ',
-                    numeric: true,
-                    cell: (item) =>
-                      !item.retailEnabled || item.retailPrice == null
-                        ? '—'
-                        : money(item.retailPrice),
-                  },
-                  {
-                    key: 'status',
-                    header: 'Trạng thái',
-                    cell: (item) => (
-                      <StatusPill status={item.status} label={productStates[item.status]} />
-                    ),
-                  },
-                ]}
-                rowActions={(item) => (
-                  <ActionMenu compact context={item.name}>
-                    <Link to={`${route}?id=${item.id}`}>Sửa sản phẩm</Link>
-                    {item.status === 'visible' && (
-                      <Command endpoint={`${endpoint}/${item.id}/hide`} label="Ẩn sản phẩm" />
-                    )}
-                  </ActionMenu>
-                )}
-              />
+                          </button>
+                        </th>
+                        <th scope="col">Dạng</th>
+                        <th scope="col" className={manageStyles.numeric}>
+                          Biến thể
+                        </th>
+                        <th scope="col" aria-sort={ariaSort('stock')}>
+                          <button
+                            type="button"
+                            className={manageStyles.sortBtn}
+                            data-active={sortField === 'stock'}
+                            onClick={() => toggleSort('stock')}
+                          >
+                            Tồn theo đơn vị
+                            <span className={manageStyles.sortMark} aria-hidden="true">
+                              {sortMark('stock')}
+                            </span>
+                          </button>
+                        </th>
+                        <th
+                          scope="col"
+                          className={manageStyles.numeric}
+                          aria-sort={ariaSort('price')}
+                        >
+                          <button
+                            type="button"
+                            className={`${manageStyles.sortBtn} ${manageStyles.sortBtnRight}`}
+                            data-active={sortField === 'price'}
+                            onClick={() => toggleSort('price')}
+                          >
+                            Giá sỉ
+                            <span className={manageStyles.sortMark} aria-hidden="true">
+                              {sortMark('price')}
+                            </span>
+                          </button>
+                        </th>
+                        <th scope="col" className={manageStyles.numeric}>
+                          Giá lẻ
+                        </th>
+                        <th scope="col" aria-sort={ariaSort('status')}>
+                          <button
+                            type="button"
+                            className={manageStyles.sortBtn}
+                            data-active={sortField === 'status'}
+                            onClick={() => toggleSort('status')}
+                          >
+                            Trạng thái
+                            <span className={manageStyles.sortMark} aria-hidden="true">
+                              {sortMark('status')}
+                            </span>
+                          </button>
+                        </th>
+                        <th scope="col" className={manageStyles.actionHead}>
+                          <span className={manageStyles.srOnly}>Thao tác</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedItems.map((row) => (
+                        <tr key={row.id}>
+                          <th scope="row" className={manageStyles.titleCell}>
+                            <Link to={`${route}?id=${row.id}`} className={manageStyles.rowLink}>
+                              <span className={styles.tableProduct}>
+                                {row.cover && (
+                                  <span className={styles.tableThumb}>
+                                    <Photo media={row.cover} alt="" ratio="1/1" sizes="44px" />
+                                  </span>
+                                )}
+                                {row.name}
+                              </span>
+                            </Link>
+                          </th>
+                          <td>{forms[row.form as keyof typeof forms] ?? row.form}</td>
+                          <td className={manageStyles.numeric}>{row.variantCount ?? 0}</td>
+                          <td>
+                            {row.stock.length
+                              ? row.stock.map(({ unit, quantity }) => (
+                                  <span key={unit} className={styles.tableMeta}>
+                                    {BigInt(quantity).toLocaleString('vi-VN')}{' '}
+                                    {unitName[unit] ?? unit}
+                                  </span>
+                                ))
+                              : '—'}
+                          </td>
+                          <td className={manageStyles.numeric}>
+                            {row.wholesaleEnabled === false ? '—' : money(row.referencePrice)}
+                          </td>
+                          <td className={manageStyles.numeric}>
+                            {!row.retailEnabled || row.retailPrice == null
+                              ? '—'
+                              : money(row.retailPrice)}
+                          </td>
+                          <td>
+                            <ProductStatusBadge item={row} />
+                          </td>
+                          <td className={manageStyles.actionCell}>
+                            <ActionMenu compact context={row.name}>
+                              <Link to={`${route}?id=${row.id}`}>Sửa sản phẩm</Link>
+                              {row.status === 'visible' && (
+                                <Command
+                                  endpoint={`${endpoint}/${row.id}/hide`}
+                                  label="Ẩn sản phẩm"
+                                />
+                              )}
+                            </ActionMenu>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className={manageStyles.mobileOnly}>
+                  <div className={manageStyles.mobileSortBar}>
+                    <label>
+                      <span>Sắp xếp</span>
+                      <select
+                        className={manageStyles.mobileSortSelect}
+                        value={sortField}
+                        onChange={(e) => setSortField(e.target.value as SortField)}
+                      >
+                        <option value="name">Tên sản phẩm</option>
+                        <option value="price">Giá bán</option>
+                        <option value="stock">Tồn kho</option>
+                        <option value="status">Trạng thái</option>
+                      </select>
+                    </label>
+                    <Button
+                      type="button"
+                      tone="quiet"
+                      onClick={() => setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))}
+                    >
+                      {sortDir === 'asc' ? 'Tăng dần ↑' : 'Giảm dần ↓'}
+                    </Button>
+                  </div>
+                  <ul className={manageStyles.mobileCards}>
+                    {sortedItems.map((row) => (
+                      <li key={row.id} className={manageStyles.mobileCard}>
+                        <div className={manageStyles.mobileThumb}>
+                          {row.cover ? (
+                            <Photo media={row.cover} alt="" ratio="1/1" sizes="56px" />
+                          ) : (
+                            <span>Hoa</span>
+                          )}
+                        </div>
+                        <div className={manageStyles.mobileBody}>
+                          <Link to={`${route}?id=${row.id}`} className={manageStyles.mobileTitle}>
+                            {row.name}
+                          </Link>
+                          <p className={manageStyles.mobilePrice}>{formatPriceRange(row)}</p>
+                          <p className={manageStyles.mobileMeta}>
+                            Tồn: {formatStockSummary(row)} · {row.variantCount ?? 0} phân loại
+                          </p>
+                          <div className={manageStyles.mobileStatus}>
+                            <ProductStatusBadge item={row} />
+                          </div>
+                        </div>
+                        <ActionMenu compact context={row.name}>
+                          <Link to={`${route}?id=${row.id}`}>Sửa sản phẩm</Link>
+                          {row.status === 'visible' && (
+                            <Command endpoint={`${endpoint}/${row.id}/hide`} label="Ẩn sản phẩm" />
+                          )}
+                        </ActionMenu>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </>
             )}
           </QueryContent>
           {list.data && (
@@ -289,19 +484,21 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
               {productStates[product.status]} · {product.publicBatches} lô công khai
             </p>
             {product.status === 'visible' ? (
-              <>
-                <Link to={`/hoa/${product.slug}`}>Xem sản phẩm trên triển lãm</Link>
+              <div className={styles.actions}>
+                <ActionLink tone="quiet" to={`/hoa/${product.slug}`}>
+                  Xem sản phẩm trên triển lãm
+                </ActionLink>
                 <Command endpoint={`${endpoint}/${product.id}/hide`} label="Ẩn sản phẩm" />
-              </>
+              </div>
             ) : (
               <>
                 <p>Cần có ảnh và ít nhất một lô đã công bố hoặc đã đóng.</p>
-                {product.publicBatches === 0 && (
-                  <p>
-                    <Link to="/quan-ly/lo?tao=1">Tạo lô hoa mới</Link>
-                  </p>
-                )}
                 <div className={styles.actions}>
+                  {product.publicBatches === 0 && (
+                    <ActionLink tone="quiet" to="/quan-ly/lo?tao=1">
+                      Tạo lô hoa mới
+                    </ActionLink>
+                  )}
                   <Command endpoint={`${endpoint}/${product.id}/show`} label="Hiển thị sản phẩm" />
                   {product.publicBatches === 0 && (
                     <ActionMenu>
@@ -361,6 +558,7 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
       });
     },
     (saved) => {
+      notify.success(product ? 'Đã lưu sản phẩm' : 'Đã tạo sản phẩm mới');
       if (!product) setParams({ id: saved.id }, { replace: true });
     },
   );
@@ -538,7 +736,7 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
             </label>
             <Button
               type="button"
-              tone="quiet"
+              tone="dangerQuiet"
               disabled={write.isPending}
               onClick={() => setTiers((old) => old.filter((_, i) => i !== idx))}
             >
@@ -585,8 +783,8 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
         <input type="checkbox" name="featured" defaultChecked={product?.featured} /> Đề xuất làm sản
         phẩm nổi bật
       </label>
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu sản phẩm.' : undefined} />
-      <Button disabled={write.isPending}>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : product ? 'Lưu sản phẩm' : 'Tạo sản phẩm'}
       </Button>
     </form>
@@ -595,19 +793,21 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
 
 function ProductVariantsPanel({ product }: { product: ProductDetail }) {
   const variants = product.variants ?? [];
-  const createWrite = useWrite((values: FormData) =>
-    createProductVariant(product.id, {
-      sku: String(values.get('sku') ?? '').trim(),
-      label: String(values.get('label') ?? '').trim(),
-      unit: String(values.get('unit') ?? product.unit),
-      bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
-      wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
-      retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
-      isSample: values.has('isSample'),
-      stockQty: Number(values.get('stockQty') || 0),
-      isActive: values.has('isActive'),
-      position: variants.length,
-    }),
+  const createWrite = useWrite(
+    (values: FormData) =>
+      createProductVariant(product.id, {
+        sku: String(values.get('sku') ?? '').trim(),
+        label: String(values.get('label') ?? '').trim(),
+        unit: String(values.get('unit') ?? product.unit),
+        bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
+        wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
+        retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
+        isSample: values.has('isSample'),
+        stockQty: Number(values.get('stockQty') || 0),
+        isActive: values.has('isActive'),
+        position: variants.length,
+      }),
+    () => notify.success('Đã thêm biến thể'),
   );
   const [editing, setEditing] = useState<string | null>(null);
   const editWrite = useWrite(
@@ -624,7 +824,10 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
         isActive: values.has('isActive'),
         position: Number(values.get('position') || 0),
       }),
-    () => setEditing(null),
+    () => {
+      setEditing(null);
+      notify.success('Đã lưu biến thể');
+    },
   );
 
   return (

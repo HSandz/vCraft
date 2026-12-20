@@ -89,3 +89,8 @@ Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằn
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `reviews.service.ts` và `farm-metrics.service.ts` không còn SQL thô. Đơn lẻ và đặt tour được khóa bằng `lock: { mode: 'pessimistic_write' }`; phân bố sao dùng `GROUP BY` trong query builder. Chỉ số nhà vườn: điểm trung bình và tỷ lệ đúng hạn tính từ `SUM`/`COUNT` rồi làm tròn nửa lên bằng số nguyên (khớp `ROUND` của SQL); thời gian phản hồi trung vị (`PERCENTILE_CONT` trước đây, chỉ có ở PostgreSQL) nay tính ở TypeScript từ các cặp thời điểm gửi yêu cầu và nộp chào giá.
+
+
+## Thông báo phản hồi đánh giá (20/12/2026)
+
+- Trong [manage.tsx](../../apps/web/src/features/reviews/manage.tsx), kết quả gửi phản hồi công khai của nhà vườn hiển thị bằng toast (`notify.success`) thay cho dòng trạng thái nội tuyến.

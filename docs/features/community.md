@@ -148,3 +148,8 @@ Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
 `price-board.service.ts` không còn SQL thô: các dòng bảng giá được đọc qua một query builder nối `WholesalePriceEntry` với `FlowerCategory` (dùng chung cho danh sách và chi tiết); tạo, sửa, xóa dùng `insert`/`update`/`delete` với khóa `pessimistic_write` khi sửa hoặc xóa; tuần hiệu lực lấy bằng `DISTINCT` trong query builder.
+
+
+## Thông báo quản trị bản tin và bảng giá sỉ (20/12/2026)
+
+- Trong [admin.tsx](../../apps/web/src/features/community/admin.tsx) và [admin-price-board.tsx](../../apps/web/src/features/community/admin-price-board.tsx), kết quả lưu bản tin và cập nhật bảng giá hiển thị qua toast (`notify.success`); liên kết phụ (`Soạn bản tin mới`, `Mở bài đã công bố`) dùng `ActionLink`.

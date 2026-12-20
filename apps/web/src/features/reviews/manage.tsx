@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router';
 import { Button, Photo } from '../../components/ui';
 import { date, decimal } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -142,7 +143,10 @@ function ReplyForm({ reviewId }: { reviewId: string }) {
   const [, setParams] = useSearchParams();
   const write = useWrite(
     (values: FormData) => replyToReview(reviewId, String(values.get('reply') ?? '').trim()),
-    () => setParams((p) => p, { replace: true }),
+    () => {
+      notify.success('Đã gửi phản hồi đánh giá');
+      setParams((p) => p, { replace: true });
+    },
   );
   return (
     <form onSubmit={(e) => write.submit(e, new FormData(e.currentTarget))}>
@@ -156,8 +160,10 @@ function ReplyForm({ reviewId }: { reviewId: string }) {
         minLength={3}
         maxLength={1000}
       />
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã gửi phản hồi.' : undefined} />
-      <Button disabled={write.isPending}>{write.isPending ? 'Đang gửi…' : 'Gửi phản hồi'}</Button>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
+        {write.isPending ? 'Đang gửi…' : 'Gửi phản hồi'}
+      </Button>
     </form>
   );
 }

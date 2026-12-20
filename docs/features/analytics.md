@@ -53,3 +53,12 @@ Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), k
 ## Lời văn và trợ năng trang thống kê (Việc 4, 04/12/2026)
 
 Giao diện dùng tiếng Việt thường: “Doanh số” thay “GMV”, “Tỷ lệ chào giá được chọn”, “Số dư ví khớp sổ cái”, “Việc vận hành quá hạn”, “Phễu duyệt hồ sơ nhà vườn”. Số thập phân dùng dấu phẩy và thời gian phản hồi đổi sang giờ/ngày khi dài ([format.ts](../../apps/web/src/lib/format.ts)). Vùng bảng cuộn ngang có tên và focus được bằng bàn phím. Công thức, API và tệp CSV không đổi.
+
+
+## Biểu đồ SVG trực quan trên trang thống kê (20/12/2026)
+
+- **Biểu đồ thanh ngang SVG nội tuyến** ([pages.tsx](../../apps/web/src/features/analytics/pages.tsx), [analytics.module.css](../../apps/web/src/features/analytics/analytics.module.css)): bổ sung thành phần `HorizontalBarChart` (không dùng thư viện biểu đồ ngoài, có `<title>` và `aria-label` đầy đủ cho trình đọc màn hình) bên cạnh các bảng số liệu giữ nguyên cho:
+  - Doanh thu theo 3 kênh (bán sỉ B2B, bán lẻ, tham quan) trên cả thống kê nhà vườn và thống kê BQL.
+  - Sản phẩm bán chạy (thống kê nhà vườn), bảng xếp hạng nhà vườn và thống kê theo loại hoa (thống kê BQL).
+  - Chuỗi doanh thu theo ngày khi kỳ chọn có 1–2 ngày phát sinh giao dịch (thay vì ẩn biểu đồ khi dưới 3 ngày).
+- Các liên kết phụ (`Xem tất cả lô`, `Xem hồ sơ`) chuyển sang `ActionLink tone="quiet"`.
