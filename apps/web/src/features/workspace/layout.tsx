@@ -6,23 +6,43 @@ import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
 import { PatternBand, Seal } from '../../components/ornament';
 import { EmptyState } from '../../components/empty-state';
-import { ErrorState, Loading, Notice } from '../../components/ui';
+import { ErrorState, Loading } from '../../components/ui';
 
 import { useMinWidth } from '../../lib/media-query';
+import { notify } from '../../lib/notify';
 import { farmRoleLabel, roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
 import { useInbox } from '../messaging/api';
 import { WorkspaceTools } from './workspace-tools';
-import { currentLink, isFarmPath, roleLinkGroups, workspaceBreadcrumbs } from './navigation';
+import {
+  currentLink,
+  isFarmPath,
+  isTopLevelWorkspaceRoute,
+  mobileTabNavigation,
+  roleLinkGroups,
+  workspaceBreadcrumbs,
+} from './navigation';
 import { artisanWorkQueryOptions, useWorkspaceNavBadges } from './work-items';
 import styles from './workspace.module.css';
 
 const SIDEBAR_COLLAPSE_KEY = 'vbloom.ws.sidebar-collapsed';
+const SIDEBAR_GROUPS_KEY = 'vbloom.ws.sidebar-groups';
 
 function readCollapsedPreference(): boolean {
   try {
     return window.localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === '1';
   } catch {
     return false;
+  }
+}
+
+function readCollapsedGroups(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(SIDEBAR_GROUPS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, boolean>) : {};
+  } catch {
+    return {};
   }
 }
 
@@ -56,29 +76,26 @@ export function Workspace({
     });
   };
 
-  // Lời báo thuộc đúng mục lịch sử vừa thao tác (đổi bản ghi hay bộ lọc là mất). Thao tác chuyển trang
-  // gửi lời báo theo `state` của lần chuyển để trang đích hiện.
-  const [notice, setNotice] = useState<{ text: string; at: string } | null>(null);
-  const noticeRef = useRef<HTMLDivElement>(null);
-  const announce = useCallback(
-    (text: string) => setNotice({ text, at: location.key }),
-    [location.key],
-  );
-  const message =
-    notice?.at === location.key
-      ? notice.text
-      : (location.state as { notice?: string } | null)?.notice;
+  // Thao tác chuyển trang (ví dụ xóa sản phẩm, xóa lô nháp) gửi lời báo theo `state`;
+  // hiển thị một lần qua toast thay vì chèn dòng thông báo cố định trên đầu trang.
+  const announcedKey = useRef<string | null>(null);
+  const announce = useCallback((text: string) => {
+    notify.success(text);
+  }, []);
+  const stateNotice = (location.state as { notice?: string } | null)?.notice;
   useEffect(() => {
-    // Nút vừa bấm có thể ở cuối trang: đưa lời báo vào khung nhìn.
-    if (message) noticeRef.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [message]);
+    if (stateNotice && announcedKey.current !== location.key) {
+      announcedKey.current = location.key;
+      notify.success(stateNotice);
+    }
+  }, [stateNotice, location.key]);
 
   const cleanTitle = title.replace(/^Minh họa ·\s*/, '');
 
   return (
     <div className={styles.workspace} data-workspace={wide && collapsed ? 'compact' : 'expanded'}>
       <title>{cleanTitle + ' · vBloom'}</title>
-      {user && <WorkspaceTopbar user={user} title={cleanTitle} />}
+      {user && <WorkspaceTopbar user={user} title={cleanTitle} isDetail={Boolean(back)} />}
       <div className={`${styles.inner} ${wide && collapsed ? styles.innerCollapsed : ''}`.trim()}>
         <header className={styles.heading}>
           <div>
@@ -103,11 +120,6 @@ export function Workspace({
           />
         )}
         <div className={styles.content}>
-          {message && (
-            <div ref={noticeRef} className={styles.announce}>
-              <Notice tone="success">{message}</Notice>
-            </div>
-          )}
           <AnnounceContext.Provider value={announce}>{children}</AnnounceContext.Provider>
         </div>
       </div>
@@ -115,47 +127,60 @@ export function Workspace({
   );
 }
 
-function WorkspaceTopbar({ user, title }: { user: User; title: string }) {
+function WorkspaceTopbar({
+  user,
+  title,
+  isDetail,
+}: {
+  user: User;
+  title: string;
+  isDetail: boolean;
+}) {
   const { pathname } = useLocation();
-  const crumbs = workspaceBreadcrumbs(user, pathname, title);
+  const showBreadcrumb = isDetail || !isTopLevelWorkspaceRoute(user, pathname);
+  const crumbs = showBreadcrumb ? workspaceBreadcrumbs(user, pathname, title) : [];
   const inboxUnread = useInbox(user);
   const wide = useMinWidth(1000);
+
+  if (wide && !showBreadcrumb) return null;
+
   return (
     <div className={styles.topbar}>
-      <nav aria-label="Đường dẫn" className={styles.breadcrumb}>
-        <ol>
-          {crumbs.map((crumb, index) => {
-            const isLast = index === crumbs.length - 1;
-            return (
-              <li key={`${crumb.label}-${index}`}>
-                {index > 0 && (
-                  <span className={styles.crumbSep} aria-hidden="true">
-                    /
-                  </span>
-                )}
-                {crumb.to && !isLast ? (
-                  <Link to={crumb.to}>{crumb.label}</Link>
-                ) : (
-                  <span aria-current={isLast ? 'page' : undefined}>{crumb.label}</span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-      <div className={styles.topbarActions}>
-        {!wide && <WorkspaceTools user={user} inboxUnread={inboxUnread} />}
-        <Link to="/" className={styles.publicLink}>
-          Xem trang công khai
-        </Link>
-      </div>
+      {showBreadcrumb && crumbs.length > 0 && (
+        <nav aria-label="Đường dẫn" className={styles.breadcrumb}>
+          <ol>
+            {crumbs.map((crumb, index) => {
+              const isLast = index === crumbs.length - 1;
+              return (
+                <li key={`${crumb.label}-${index}`}>
+                  {index > 0 && (
+                    <span className={styles.crumbSep} aria-hidden="true">
+                      /
+                    </span>
+                  )}
+                  {crumb.to && !isLast ? (
+                    <Link to={crumb.to}>{crumb.label}</Link>
+                  ) : (
+                    <span aria-current={isLast ? 'page' : undefined}>{crumb.label}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      )}
+      {!wide && (
+        <div className={styles.topbarActions}>
+          <WorkspaceTools user={user} inboxUnread={inboxUnread} compact />
+        </div>
+      )}
     </div>
   );
 }
 
 function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolean }) {
   const { pathname } = useLocation();
-  // Trong "Kênh nhà vườn" thẻ ngữ cảnh nói về nhà vườn; ở các khu khác nói về người dùng.
+  // Trong "Kênh nhà vườn" thẻ ngữ cảnh nói về nhà vườn; ở các khu khác nói về không gian & vai trò (không lặp tên người dùng đã có trên header).
   const isArtisan = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
   const activeArtisan = isArtisan && user.farm?.status === 'active';
   const artisanWork = useQuery(artisanWorkQueryOptions(user.id, activeArtisan));
@@ -163,27 +188,38 @@ function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolea
   const isBoard = user.role !== 'shipper' && WORKSPACE_ONLY_ROLES.includes(user.role);
 
   const thumbUrl = farm?.avatar?.thumb ?? farm?.coverPhoto?.thumb;
+  const [thumbFailed, setThumbFailed] = useState<string | null>(null);
+  const showThumb = Boolean(thumbUrl) && thumbUrl !== thumbFailed;
   const primaryTitle = isArtisan
-    ? (farm?.name ?? user.farm?.name ?? user.fullName)
+    ? (farm?.name ?? user.farm?.name ?? 'Nhà vườn')
     : isBoard
-      ? 'Ban quản lý làng hoa'
-      : user.fullName;
+      ? 'Ban quản lý'
+      : user.role === 'member'
+        ? 'Sổ đặt hoa'
+        : 'Giao hàng';
   const secondaryText = isArtisan
     ? user.farm?.isOwner
       ? farmRoleLabel.owner
       : farmRoleLabel.staff
     : isBoard
-      ? `${user.fullName} · ${roleLabel[user.role]}`
+      ? roleLabel[user.role]
       : user.role === 'member'
-        ? 'Sổ đặt hoa · Thành viên'
+        ? 'Khách mua'
         : roleLabel[user.role];
 
   return (
     <div className={styles.sidebarContext}>
       {isArtisan && (
         <span className={styles.sidebarAvatar} aria-hidden="true">
-          {thumbUrl ? (
-            <img src={thumbUrl} alt="" width={36} height={36} loading="lazy" />
+          {showThumb ? (
+            <img
+              src={thumbUrl!}
+              alt=""
+              width={36}
+              height={36}
+              loading="lazy"
+              onError={() => setThumbFailed(thumbUrl ?? null)}
+            />
           ) : (
             <BrandImage
               name="hands-kraft"
@@ -197,9 +233,6 @@ function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolea
       <div className={collapsed ? styles.srOnly : styles.sidebarContextText}>
         <strong>{primaryTitle}</strong>
         <span>{secondaryText}</span>
-        {isArtisan && farm?.visitStatus && (
-          <span className={styles.sidebarVisit}>{farm.visitStatus.label}</span>
-        )}
       </div>
       {isBoard && !collapsed && <Seal size="sm" label="BQL" />}
     </div>
@@ -219,55 +252,143 @@ function WorkspaceNav({
 }) {
   const id = useId();
   const sheet = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const { pathname } = useLocation();
   const { byRoute } = useWorkspaceNavBadges(user);
   const groups = roleLinkGroups(user, pathname);
+  const current = currentLink(groups, pathname);
+  const [collapsedGroups, setCollapsedGroups] =
+    useState<Record<string, boolean>>(readCollapsedGroups);
+  const [moreBelow, setMoreBelow] = useState(false);
+
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((prev) => {
+      const next = { ...prev, [label]: !prev[label] };
+      try {
+        window.localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // Bỏ qua khi trình duyệt chặn storage.
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const panel = sheet.current;
     if (panel?.matches(':popover-open')) panel.hidePopover();
   }, [pathname]);
 
+  useEffect(() => {
+    if (!wide) return;
+    const el = scrollRef.current;
+    if (!el) return;
+    const check = () => {
+      setMoreBelow(el.scrollHeight - el.scrollTop - el.clientHeight > 8);
+    };
+    check();
+    el.addEventListener('scroll', check, { passive: true });
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(check) : null;
+    observer?.observe(el);
+    window.addEventListener('resize', check);
+    return () => {
+      el.removeEventListener('scroll', check);
+      observer?.disconnect();
+      window.removeEventListener('resize', check);
+    };
+  }, [wide, collapsed, collapsedGroups, pathname]);
+
   if (groups.every((group) => group.items.length === 0)) return null;
 
-  const renderList = (isCollapsed: boolean) =>
+  const renderList = (isCollapsed: boolean, allowGroupCollapse: boolean) =>
     groups.map((group, index) => {
       const groupId = group.label ? `${id}-g${index}` : undefined;
+      const containsActive = Boolean(current && group.items.some((i) => i.to === current.to));
+      const isGroupCollapsed =
+        allowGroupCollapse &&
+        !isCollapsed &&
+        Boolean(group.label) &&
+        Boolean(collapsedGroups[group.label!]) &&
+        !containsActive;
+      const groupBadge = group.items.reduce<{ count: number; danger: boolean }>(
+        (acc, item) => {
+          const b = byRoute[item.to];
+          if (!b) return acc;
+          return {
+            count: acc.count + b.count,
+            danger: acc.danger || b.tone === 'danger',
+          };
+        },
+        { count: 0, danger: false },
+      );
+
       return (
         <div key={group.label ?? `group-${index}`} className={styles.navGroup}>
-          {group.label && (
-            <span id={groupId} className={isCollapsed ? styles.srOnly : styles.navGroupLabel}>
-              {group.label}
-            </span>
-          )}
-          <ul className={styles.navGroupList} aria-labelledby={groupId}>
-            {group.items.map(({ to, label, icon, end }) => {
-              const badge = byRoute[to];
-              return (
-                <li key={to}>
-                  <NavLink to={to} end={end} title={isCollapsed ? label : undefined}>
-                    <span className={styles.navIcon} aria-hidden="true">
-                      <Icon name={icon} />
+          {group.label &&
+            (allowGroupCollapse && !isCollapsed ? (
+              <button
+                type="button"
+                id={groupId}
+                className={styles.navGroupToggle}
+                aria-expanded={!isGroupCollapsed}
+                onClick={() => toggleGroup(group.label!)}
+              >
+                <span>{group.label}</span>
+                <span className={styles.navGroupToggleEnd}>
+                  {isGroupCollapsed && groupBadge.count > 0 && (
+                    <span
+                      className={`${styles.navBadge} ${
+                        groupBadge.danger ? styles.navBadgeDanger : ''
+                      }`.trim()}
+                      aria-hidden="true"
+                    >
+                      {groupBadge.count > 99 ? '99+' : groupBadge.count}
                     </span>
-                    <span className={isCollapsed ? styles.srOnly : styles.navLabel}>{label}</span>
-                    {badge && (
-                      <>
-                        <span
-                          className={`${styles.navBadge} ${
-                            badge.tone === 'danger' ? styles.navBadgeDanger : ''
-                          } ${isCollapsed ? styles.navBadgeCompact : ''}`.trim()}
-                          aria-hidden="true"
-                        >
-                          {badge.count > 99 ? '99+' : badge.count}
-                        </span>
-                        <span className={styles.srOnly}> {badge.label}</span>
-                      </>
-                    )}
-                  </NavLink>
-                </li>
-              );
-            })}
-          </ul>
+                  )}
+                  <span
+                    className={`${styles.navGroupChevron} ${
+                      isGroupCollapsed ? styles.navGroupChevronClosed : ''
+                    }`.trim()}
+                    aria-hidden="true"
+                  >
+                    <Icon name="chevron" />
+                  </span>
+                </span>
+              </button>
+            ) : (
+              <span id={groupId} className={isCollapsed ? styles.srOnly : styles.navGroupLabel}>
+                {group.label}
+              </span>
+            ))}
+          {!isGroupCollapsed && (
+            <ul className={styles.navGroupList} aria-labelledby={groupId}>
+              {group.items.map(({ to, label, icon, end }) => {
+                const badge = byRoute[to];
+                return (
+                  <li key={to}>
+                    <NavLink to={to} end={end} title={isCollapsed ? label : undefined}>
+                      <span className={styles.navIcon} aria-hidden="true">
+                        <Icon name={icon} />
+                      </span>
+                      <span className={isCollapsed ? styles.srOnly : styles.navLabel}>{label}</span>
+                      {badge && (
+                        <>
+                          <span
+                            className={`${styles.navBadge} ${
+                              badge.tone === 'danger' ? styles.navBadgeDanger : ''
+                            } ${isCollapsed ? styles.navBadgeCompact : ''}`.trim()}
+                            aria-hidden="true"
+                          >
+                            {badge.count > 99 ? '99+' : badge.count}
+                          </span>
+                          <span className={styles.srOnly}> {badge.label}</span>
+                        </>
+                      )}
+                    </NavLink>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       );
     });
@@ -292,68 +413,115 @@ function WorkspaceNav({
           </button>
           <SidebarContextCard user={user} collapsed={collapsed} />
         </div>
-        <div className={styles.sidebarLinks}>{renderList(collapsed)}</div>
+        <div className={styles.sidebarLinksWrap} data-more-below={moreBelow || undefined}>
+          <div ref={scrollRef} className={styles.sidebarLinks}>
+            {renderList(collapsed, true)}
+          </div>
+        </div>
       </nav>
     );
 
-  const current = currentLink(groups, pathname);
-  // Thông báo đã có chuông trên header nên không tính vào số của nút chuyển mục.
-  const waiting = groups
-    .flatMap((group) => group.items)
-    .filter((item) => item.to !== '/thong-bao' && item !== current && byRoute[item.to]).length;
+  const { primary, overflow } = mobileTabNavigation(user, pathname);
+  const overflowActive = Boolean(current && overflow.some((item) => item.to === current.to));
+  const overflowBadge = overflow.reduce<{ count: number; danger: boolean }>(
+    (acc, item) => {
+      if (item.to === '/thong-bao') return acc;
+      const b = byRoute[item.to];
+      if (!b) return acc;
+      return { count: acc.count + b.count, danger: acc.danger || b.tone === 'danger' };
+    },
+    { count: 0, danger: false },
+  );
+
   return (
-    <nav className={styles.switcher} aria-label="Không gian làm việc">
-      <button type="button" className={styles.switchButton} popoverTarget={id + '-sheet'}>
-        <span className={styles.navIcon} aria-hidden="true">
-          <Icon name={current?.icon ?? 'layoutGrid'} />
-        </span>
-        <span className={styles.switchCurrent}>
-          <span className={styles.srOnly}>Chuyển mục, đang ở </span>
-          {current?.label ?? 'Chọn mục'}
-        </span>
-        <span className={styles.switchHint}>
-          {waiting > 0 && (
-            <>
-              <span className={styles.navBadge} aria-hidden="true">
-                {waiting} mục khác có việc
-              </span>
-              <span className={styles.srOnly}>, {waiting} mục khác có việc cần xử lý</span>
-            </>
-          )}
-          <Icon name="chevron" />
-        </span>
-      </button>
-      <div ref={sheet} id={id + '-sheet'} popover="auto" className={styles.sheet}>
-        <div className={styles.sheetDarkHead} data-theme="dark">
-          <PatternBand tone="dark" />
-          <div className={styles.sheetHead}>
-            <strong>Chuyển mục · vBloom Tây Tựu</strong>
+    <nav className={styles.bottomBar} aria-label="Không gian làm việc">
+      <ul className={styles.bottomBarList}>
+        {primary.map((item) => {
+          const badge = byRoute[item.to];
+          return (
+            <li key={item.to}>
+              <NavLink to={item.to} end={item.end} className={styles.bottomTab}>
+                <span className={styles.bottomTabIcon} aria-hidden="true">
+                  <Icon name={item.icon} />
+                  {badge && (
+                    <span
+                      className={`${styles.bottomTabBadge} ${
+                        badge.tone === 'danger' ? styles.bottomTabBadgeDanger : ''
+                      }`.trim()}
+                    >
+                      {badge.count > 99 ? '99+' : badge.count}
+                    </span>
+                  )}
+                </span>
+                <span className={styles.bottomTabLabel}>{item.shortLabel}</span>
+                {badge && <span className={styles.srOnly}> {badge.label}</span>}
+              </NavLink>
+            </li>
+          );
+        })}
+        {overflow.length > 0 && (
+          <li>
             <button
               type="button"
+              className={`${styles.bottomTab} ${overflowActive ? styles.bottomTabActive : ''}`.trim()}
               popoverTarget={id + '-sheet'}
-              popoverTargetAction="hide"
-              aria-label="Đóng"
+              aria-label={
+                overflowBadge.count > 0
+                  ? `Thêm (${overflowBadge.count} mục có việc)`
+                  : 'Thêm mục điều hướng'
+              }
             >
-              <Icon name="close" />
+              <span className={styles.bottomTabIcon} aria-hidden="true">
+                <Icon name="more" />
+                {overflowBadge.count > 0 && (
+                  <span
+                    className={`${styles.bottomTabBadge} ${
+                      overflowBadge.danger ? styles.bottomTabBadgeDanger : ''
+                    }`.trim()}
+                  >
+                    {overflowBadge.count > 99 ? '99+' : overflowBadge.count}
+                  </span>
+                )}
+              </span>
+              <span className={styles.bottomTabLabel}>Thêm</span>
             </button>
+          </li>
+        )}
+      </ul>
+      {overflow.length > 0 && (
+        <div ref={sheet} id={id + '-sheet'} popover="auto" className={styles.sheet}>
+          <div className={styles.sheetDarkHead} data-theme="dark">
+            <PatternBand tone="dark" />
+            <div className={styles.sheetHead}>
+              <strong>Tất cả mục · vBloom</strong>
+              <button
+                type="button"
+                popoverTarget={id + '-sheet'}
+                popoverTargetAction="hide"
+                aria-label="Đóng"
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+          </div>
+          {/* Bấm đúng mục đang mở không đổi đường dẫn nên phải đóng bảng ngay khi bấm liên kết. */}
+          <div
+            className={styles.sheetList}
+            onClick={(event) => {
+              if ((event.target as Element).closest('a')) sheet.current?.hidePopover();
+            }}
+          >
+            {renderList(false, false)}
           </div>
         </div>
-        {/* Bấm đúng mục đang mở không đổi đường dẫn nên phải đóng bảng ngay khi bấm liên kết. */}
-        <div
-          className={styles.sheetList}
-          onClick={(event) => {
-            if ((event.target as Element).closest('a')) sheet.current?.hidePopover();
-          }}
-        >
-          {renderList(false)}
-        </div>
-      </div>
+      )}
     </nav>
   );
 }
 
 export function QueryContent<T>({
   query,
+  skeleton,
   empty,
   emptyTitle = 'Chưa có dữ liệu',
   emptyLine,
@@ -361,6 +529,7 @@ export function QueryContent<T>({
   children,
 }: {
   query: UseQueryResult<T>;
+  skeleton?: ReactNode;
   empty?: (data: T) => boolean;
   emptyTitle?: string;
   /** Khi có, trạng thái rỗng chỉ là một dòng chữ thay vì khung đầy đủ (danh sách nhỏ nằm trong một nhóm). */
@@ -368,7 +537,7 @@ export function QueryContent<T>({
   next?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
-  if (query.isPending) return <Loading label="Đang tải dữ liệu…" />;
+  if (query.isPending) return skeleton ?? <Loading label="Đang tải dữ liệu…" />;
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   if (empty?.(query.data)) {
     return emptyLine ? (

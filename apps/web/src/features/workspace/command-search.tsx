@@ -96,7 +96,7 @@ function buildCommands(user: User): CommandItem[] {
   });
 }
 
-export function CommandSearch({ user }: { user: User }) {
+export function CommandSearch({ user, iconOnly = false }: { user: User; iconOnly?: boolean }) {
   const navigate = useNavigate();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -156,15 +156,19 @@ export function CommandSearch({ user }: { user: User }) {
     <>
       <button
         type="button"
-        className={styles.trigger}
+        className={`${styles.trigger} ${iconOnly ? styles.triggerIconOnly : ''}`.trim()}
         onClick={openModal}
         aria-label="Tìm nhanh mục làm việc (Ctrl K)"
       >
         <Icon name="search" />
-        <span className={styles.triggerText}>Tìm nhanh mục…</span>
-        <kbd className={styles.kbd} aria-hidden="true">
-          ⌘K
-        </kbd>
+        {!iconOnly && (
+          <>
+            <span className={styles.triggerText}>Tìm nhanh mục…</span>
+            <kbd className={styles.kbd} aria-hidden="true">
+              ⌘K
+            </kbd>
+          </>
+        )}
       </button>
 
       <dialog

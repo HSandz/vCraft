@@ -349,11 +349,8 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await expect(nav).toContainText('Danh mục & nội dung');
       expect(await nav.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
     } else {
-      // B7: trên điện thoại, nút chuyển mục nêu mục đang mở (kể cả mục cuối) và bảng đánh dấu đúng mục đó.
+      // B7: trên điện thoại, mở bảng "Thêm" và bảng đánh dấu đúng mục đang mở (kể cả mục cuối).
       await page.goto('/quan-tri/tin');
-      await expect(
-        nav.getByRole('button', { name: /^Chuyển mục, đang ở Tin cộng đồng/ }),
-      ).toBeVisible();
       await openWorkspaceNav(page);
       await expect(nav.getByRole('link', { name: 'Tin cộng đồng' })).toHaveAttribute(
         'aria-current',

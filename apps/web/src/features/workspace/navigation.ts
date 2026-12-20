@@ -273,3 +273,104 @@ export function workspaceBreadcrumbs(
 
   return crumbs;
 }
+
+/** Trang cấp 1 (tổng quan hoặc danh sách chính trong thanh điều hướng): không cần breadcrumb vì đã có H1. */
+export function isTopLevelWorkspaceRoute(user: User | null | undefined, pathname: string): boolean {
+  if (!user) return true;
+  const inFarm = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
+  const homePath = inFarm
+    ? user.farm?.status === 'active'
+      ? '/quan-ly'
+      : '/quan-ly/ho-so'
+    : roleHome(user);
+  if (pathname === homePath) return true;
+  const links = roleLinks(user, pathname);
+  return links.some((link) => Boolean(matchPath({ path: link.to, end: true }, pathname)));
+}
+
+const MOBILE_SHORT_LABELS: Record<string, string> = {
+  '/khach-hang': 'Tổng quan',
+  '/don-mua': 'Đơn lẻ',
+  '/yeu-cau-bao-gia': 'Báo giá',
+  '/don-hang': 'Đơn sỉ',
+  '/quan-ly': 'Tổng quan',
+  '/quan-ly/san-pham': 'Sản phẩm',
+  '/quan-ly/yeu-cau-nhan-duoc': 'Báo giá',
+  '/quan-ly/phan-viec': 'Phần việc',
+  '/quan-ly/don-ban-le': 'Đơn lẻ',
+  '/quan-ly/lo': 'Lô hoa',
+  '/quan-ly/ho-so': 'Hồ sơ',
+  '/quan-tri': 'Tổng quan',
+  '/quan-tri/duyet-nha-vuon': 'Duyệt vườn',
+  '/quan-tri/dieu-phoi': 'Điều phối',
+  '/quan-tri/don-hang': 'Đơn sỉ',
+  '/quan-tri/phan-anh': 'Phản ánh',
+  '/quan-tri/tai-chinh': 'Tài chính',
+  '/quan-tri/lo': 'Lô hoa',
+  '/quan-tri/danh-gia': 'Đánh giá',
+  '/quan-tri/tin': 'Tin tức',
+  '/quan-tri/thong-ke': 'Thống kê',
+  '/giao-hang': 'Giao hàng',
+  '/thong-bao': 'Thông báo',
+  '/tai-khoan': 'Tài khoản',
+};
+
+const MOBILE_PRIMARY_ROUTES: Record<string, string[]> = {
+  member: ['/khach-hang', '/don-mua', '/yeu-cau-bao-gia', '/don-hang'],
+  owner: ['/quan-ly', '/quan-ly/san-pham', '/quan-ly/yeu-cau-nhan-duoc', '/quan-ly/lo'],
+  farm_staff: ['/quan-ly', '/quan-ly/phan-viec', '/quan-ly/lo', '/quan-ly/don-ban-le'],
+  admin: ['/quan-tri', '/quan-tri/duyet-nha-vuon', '/quan-tri/dieu-phoi', '/quan-tri/don-hang'],
+  moderator: ['/quan-tri/duyet-nha-vuon', '/quan-tri/lo', '/quan-tri/danh-gia', '/quan-tri/tin'],
+  coordinator: ['/quan-tri/dieu-phoi', '/quan-tri/don-hang', '/quan-tri/phan-anh', '/giao-hang'],
+  finance_admin: [
+    '/quan-tri/tai-chinh',
+    '/quan-tri/don-hang',
+    '/quan-tri/phan-anh',
+    '/quan-tri/thong-ke',
+  ],
+};
+
+export interface MobileTabItem extends WorkspaceLink {
+  shortLabel: string;
+}
+
+/**
+ * 4 mục chính cho thanh tab dưới cùng trên điện thoại + danh sách các mục còn lại trong ngăn "Thêm".
+ * Nếu vai trò chỉ có tối đa 4 mục (người giao hàng, nhà vườn chờ duyệt), hiện thẳng không cần nút "Thêm".
+ */
+export function mobileTabNavigation(
+  user: User,
+  pathname = '',
+): { primary: MobileTabItem[]; overflow: WorkspaceLink[] } {
+  const all = roleLinks(user, pathname);
+  const toTab = (link: WorkspaceLink): MobileTabItem => ({
+    ...link,
+    shortLabel: MOBILE_SHORT_LABELS[link.to] ?? link.label,
+  });
+
+  if (all.length <= 4) {
+    return { primary: all.map(toTab), overflow: [] };
+  }
+
+  let key: string = user.role;
+  if (user.role === 'member') {
+    const inFarm =
+      Boolean(user.farm) &&
+      (isFarmPath(pathname) ||
+        (pathname.startsWith('/giao-hang') && user.farm?.status === 'active'));
+    key = inFarm ? (user.farm?.isOwner ? 'owner' : 'farm_staff') : 'member';
+  } else if (user.role === 'super_admin') {
+    key = 'admin';
+  }
+
+  const wanted = MOBILE_PRIMARY_ROUTES[key] ?? all.slice(0, 4).map((l) => l.to);
+  const byRoute = new Map(all.map((l) => [l.to, l]));
+  const primary: MobileTabItem[] = [];
+  for (const route of wanted) {
+    const link = byRoute.get(route);
+    if (link) primary.push(toTab(link));
+  }
+  const primarySet = new Set(primary.map((item) => item.to));
+  const overflow = all.filter((link) => !primarySet.has(link.to));
+  return { primary, overflow };
+}

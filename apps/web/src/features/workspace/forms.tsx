@@ -22,6 +22,7 @@ import {
   type FieldErrors,
 } from '../../lib/field-errors';
 import { isMoneyShape, moneyAmount, moneyText } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { runCommand } from './api';
 import { MenuContext } from './action-menu-context';
 import { AnnounceContext } from './announce-context';
@@ -365,7 +366,12 @@ export function Command({
     (data) => {
       setDialog((state) => (state === 'open' ? 'closed' : state));
       const notice = `Đã thực hiện: ${label.toLocaleLowerCase('vi')}.`;
-      if (fieldsInDialog) announce?.(notice);
+      if (fieldsInDialog) {
+        if (announce) announce(notice);
+        else notify.success(notice);
+      } else {
+        notify.success(notice);
+      }
       after?.(data, notice);
     },
   );
@@ -441,7 +447,6 @@ export function Command({
         <Button type="button" tone={tone} busy={write.isPending} onClick={openDialog}>
           {label}
         </Button>
-        {!announce && write.isSuccess && <Notice tone="success">Đã lưu thay đổi.</Notice>}
         {confirmDialog}
       </div>
     );
@@ -461,7 +466,7 @@ export function Command({
         }}
       >
         {fields}
-        <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu thay đổi.' : undefined} />
+        <Feedback error={write.error} />
         <Button tone={tone} busy={write.isPending}>
           {write.isPending ? 'Đang gửi…' : label}
         </Button>

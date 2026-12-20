@@ -146,7 +146,7 @@ test('ô tiền: gõ "3.200" hay "3200" đều là 3.200 đồng, bàn phím s�
   await expect(price).toHaveAttribute('aria-invalid', 'true');
 });
 
-test('điện thoại: bảng "Chuyển mục" liệt kê đủ mục theo nhóm, đóng sau khi chọn', async ({
+test('điện thoại: thanh tab dưới cùng và bảng "Thêm" liệt kê đủ mục theo nhóm, đóng sau khi chọn', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -158,16 +158,18 @@ test('điện thoại: bảng "Chuyển mục" liệt kê đủ mục theo nhóm
   // Chủ vườn là thành viên nên về /khach-hang; chuyển sang Kênh nhà vườn bằng nút ở header.
   await page.goto('/quan-ly');
   const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
-  const toggle = nav.getByRole('button', { name: /^Chuyển mục, đang ở Tổng quan/ });
+  const toggle = nav.getByRole('button', { name: /^Thêm/ });
   await expect(toggle).toBeVisible();
   expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  // Khi đóng, không liên kết nào chiếm chỗ trên trang.
-  await expect(nav.getByRole('link')).toHaveCount(0);
+  // Thanh tab đáy hiện 4 mục chính trước khi mở bảng "Thêm".
+  await expect(nav.getByRole('link')).toHaveCount(4);
 
   await toggle.click();
+  const close = nav.getByRole('button', { name: 'Đóng', exact: true });
+  await expect(close).toBeVisible();
   for (const group of ['Bán hàng', 'Vườn', 'Tiền', 'Phản hồi', 'Cá nhân'])
     await expect(nav.getByRole('list', { name: group })).toBeAttached();
-  await expect(nav.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute(
+  await expect(nav.getByRole('link', { name: 'Tổng quan' }).last()).toHaveAttribute(
     'aria-current',
     'page',
   );
@@ -178,20 +180,27 @@ test('điện thoại: bảng "Chuyển mục" liệt kê đủ mục theo nhóm
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
 
-  // Chọn mục khác: sang trang mới và bảng đóng.
-  await nav.getByRole('link', { name: /^Sản phẩm/ }).click();
+  // Chọn mục khác trong bảng: sang trang mới và bảng đóng.
+  await nav
+    .getByRole('link', { name: /^Sản phẩm/ })
+    .last()
+    .click();
   await expect(page).toHaveURL(/\/quan-ly\/san-pham$/);
-  await expect(nav.getByRole('link')).toHaveCount(0);
+  await expect(close).toBeHidden();
 
   // Chọn lại đúng mục đang mở cũng đóng bảng.
-  await nav.getByRole('button', { name: /^Chuyển mục, đang ở Sản phẩm/ }).click();
-  await nav.getByRole('link', { name: /^Sản phẩm/ }).click();
-  await expect(nav.getByRole('link')).toHaveCount(0);
+  await toggle.click();
+  await expect(close).toBeVisible();
+  await nav
+    .getByRole('link', { name: /^Sản phẩm/ })
+    .last()
+    .click();
+  await expect(close).toBeHidden();
 
   // Esc đóng bảng và trả tiêu điểm về nút mở.
-  const opener = nav.getByRole('button', { name: /^Chuyển mục/ });
-  await opener.click();
+  await toggle.click();
+  await expect(close).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(nav.getByRole('link')).toHaveCount(0);
-  await expect(opener).toBeFocused();
+  await expect(close).toBeHidden();
+  await expect(toggle).toBeFocused();
 });
