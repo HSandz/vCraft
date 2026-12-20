@@ -659,7 +659,7 @@ function LocationForm({
       onDirtyChange?.(false);
       notify.success(
         saved?.queuedChangeRequest
-          ? 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt'
+          ? 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'
           : 'Đã lưu vị trí vườn',
       );
     },

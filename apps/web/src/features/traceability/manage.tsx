@@ -499,6 +499,7 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
               label="Công bố lô"
               primary
               confirm="Lô và nhật ký được hiển thị công khai, mã QR của lô mở được trang truy xuất này. Thao tác này không hoàn tác được."
+              after={() => setActiveTab('qr')}
             />
           ) : undefined
         }
@@ -512,7 +513,7 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
                   danger
                   label="Xóa lô nháp"
                   confirm="Lô nháp cùng các mốc nhật ký của nó bị xóa và không khôi phục được."
-                  after={(_, notice) => navigate(batchesRoute, { state: { notice } })}
+                  after={() => navigate(batchesRoute)}
                 />
               ) : (
                 <Command

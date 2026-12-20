@@ -333,7 +333,7 @@ function ResetPassword({ id }: { id: string }) {
                 write.reset();
               }}
             >
-              Ẩn
+              Ẩn mật khẩu tạm thời
             </Button>
           </div>
         </>

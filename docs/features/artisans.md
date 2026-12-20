@@ -212,7 +212,7 @@ Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngâ
 
 - **Hồ sơ nhà vườn & mở nhà vườn** ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx), [apply.tsx](../../apps/web/src/features/artisans/apply.tsx), [manage.module.css](../../apps/web/src/features/artisans/manage.module.css)):
   - Chia form dài thành các mục có tiêu đề kèm thanh điều hướng mục dính bên trái trên máy tính (tự đánh dấu mục đang xem bằng `IntersectionObserver`, hiển thị chấm cam ở mục có thay đổi chưa lưu; trên màn hẹp chuyển thành thanh cuộn ngang).
-  - **Thanh lưu dính cuối trang**: xuất hiện ngay khi người dùng sửa bất kỳ trường nào ở Gian hàng, Vị trí, Ngân hàng hoặc Lịch tham quan (hoặc khi nhập hồ sơ mở nhà vườn), gồm nút `"Lưu thay đổi"` và `"Hoàn tác"`.
+  - **Thanh lưu dính cuối trang**: xuất hiện ngay khi người dùng sửa bất kỳ trường nào ở Gian hàng, Vị trí, Ngân hàng hoặc Lịch tham quan (hoặc thay thế nút gửi cuối biểu mẫu khi đang nhập hồ sơ mở nhà vườn để chỉ giữ một nút gửi duy nhất), gồm nút `"Lưu thay đổi"` / `"Gửi hồ sơ nhà vườn"` và `"Hoàn tác"`.
   - **Cảnh báo khi rời trang**: bật `beforeunload` và `useBlocker` + `ConfirmDialog` khi còn thay đổi chưa lưu; kết quả lưu báo bằng toast (`notify.success`).
 - **Màn hình kiểm duyệt nhà vườn** ([admin.tsx](../../apps/web/src/features/artisans/admin.tsx), [admin.module.css](../../apps/web/src/features/artisans/admin.module.css)):
   - Ô tìm kiếm có gợi ý nhập (`placeholder`), kèm nút `"Xóa bộ lọc"` dạng `quiet`.
