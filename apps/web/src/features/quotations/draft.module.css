@@ -17,6 +17,15 @@
   font-size: var(--text-sm);
 }
 
+.prefillNote {
+  margin: 0 0 0.75rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-control);
+  background: var(--tone-accent-bg);
+  color: var(--tone-accent-ink);
+  font-size: var(--text-sm);
+}
+
 .reviewGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));

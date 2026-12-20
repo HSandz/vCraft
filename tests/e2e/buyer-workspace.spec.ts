@@ -2,6 +2,7 @@ import { test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { sentValue } from './combobox';
 import { chooseMenuAction, confirmAction } from './confirm';
+import { toast } from './toast';
 import { expect } from '@playwright/test';
 
 test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiến trình và lọc danh sách', async ({
@@ -20,25 +21,27 @@ test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiế
   await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).toHaveURL(/yeu-cau-bao-gia\/tao\?nha-vuon=/);
-  // Ô gợi ý hiển thị tên vườn; giá trị gửi API vẫn là slug trong ô ẩn.
-  await expect(page.getByRole('combobox', { name: 'Nhà vườn nhận yêu cầu' })).toHaveValue(
-    garden.name,
-  );
-  await expect(sentValue(page, 'targetArtisanSlug')).toHaveValue(garden.slug);
+  // Tóm tắt nhà vườn chỉ định hiện ngay trên bước 1; ô gợi ý + slug ẩn nằm ở bước 2.
+  await expect(page.getByText(`Gửi chỉ định tới nhà vườn: ${garden.name}`)).toBeVisible();
   await page.getByLabel('Tiêu đề', { exact: true }).fill(title);
   await page
     .getByLabel('Mô tả quy cách')
     .fill('Chọn hoa đều, giao trong ngày để dùng tại sự kiện.');
   await page.getByLabel('Số lượng', { exact: true }).fill('300');
   await page.getByLabel('Đơn vị tính').selectOption('bo');
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Nhà vườn nhận yêu cầu' })).toHaveValue(
+    garden.name,
+  );
+  await expect(sentValue(page, 'targetArtisanSlug')).toHaveValue(garden.slug);
   await page.getByLabel('Ngày cần giao').fill(delivery);
   await page.getByRole('button', { name: 'Lưu nháp' }).click();
   await expect(page.getByRole('heading', { name: 'Chỉnh sửa bản nháp' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
+  await page.getByRole('button', { name: 'Tiếp tục', exact: true }).click();
   await page.getByRole('button', { name: 'Gửi yêu cầu báo giá' }).click();
   await confirmAction(page, 'Gửi yêu cầu');
-  await expect(
-    page.getByRole('status').filter({ hasText: 'Đã gửi yêu cầu báo giá' }),
-  ).toBeVisible();
+  await expect(toast(page, 'Đã gửi yêu cầu báo giá.')).toBeVisible();
   const sent = page.getByRole('listitem').filter({ hasText: 'Đã gửi tới nhà vườn' });
   await expect(sent).toHaveAttribute('aria-current', 'step');
   // Sáu bước phân biệt rõ: Nháp đã xong, bước hiện tại nổi bật, các bước sau chưa tới.
