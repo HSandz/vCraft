@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
-import { Button, Empty } from '../../components/ui';
+import { ActionLink, Button, Empty } from '../../components/ui';
 import { dateTime } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
 import { COORDINATOR_ROLES, useSession, type User } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -100,6 +100,7 @@ function DeliveryBoard() {
 }
 
 function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
+  const [mobilePane, setMobilePane] = useState<'map' | 'list'>('map');
   const stops = [...rows].sort((a, b) => {
     const stateOrder = (shipment: Shipment) =>
       shipment.status === 'planned' ? 0 : shipment.status === 'in_transit' ? 1 : 2;
@@ -111,6 +112,7 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
   });
   const active = stops.filter((stop) => ['planned', 'in_transit'].includes(stop.status)).length;
   const completed = stops.length - active;
+  const progressPct = stops.length ? Math.round((completed / stops.length) * 100) : 0;
   const routePoints = stops.flatMap((stop, idx) =>
     stop.farmLat != null && stop.farmLng != null
       ? [
@@ -130,120 +132,175 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
   return (
     <section className={runSheetStyles.run}>
       <header className={runSheetStyles.progress}>
-        <div>
-          <strong>{active ? active + ' điểm còn lại' : 'Đã hoàn tất chuyến'}</strong>
-          <span>
-            {completed} / {stops.length} đã bàn giao
+        <div className={runSheetStyles.progressHead}>
+          <strong>{active ? `${active} điểm còn lại` : 'Đã hoàn tất chuyến'}</strong>
+          <span className={runSheetStyles.progressLabel}>
+            {completed} / {stops.length} đã bàn giao ({progressPct}%)
           </span>
         </div>
-        <progress value={completed} max={stops.length} aria-label="Tiến độ bàn giao" />
+        <div
+          className={runSheetStyles.progressTrack}
+          role="progressbar"
+          aria-label="Tiến độ bàn giao"
+          aria-valuemin={0}
+          aria-valuemax={stops.length}
+          aria-valuenow={completed}
+          aria-valuetext={`${completed} / ${stops.length} đã bàn giao`}
+        >
+          <div className={runSheetStyles.progressFill} style={{ width: `${progressPct}%` }} />
+        </div>
       </header>
-      {routePoints.length > 0 && <a href="#ban-do-tuyen">Xem bản đồ chuyến giao</a>}
-      <ol className={runSheetStyles.stops} aria-label="Các điểm giao theo thứ tự">
-        {stops.map((item, index) => {
-          const actionable = ['planned', 'in_transit'].includes(item.status);
-          const address = item.deliveryAddress || 'Bàn giao tại vườn';
-          const mapHref =
-            'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
-          const pickupHref =
-            item.farmLat != null && item.farmLng != null
-              ? `https://www.google.com/maps/search/?api=1&query=${item.farmLat},${item.farmLng}`
-              : item.farmAddress
-                ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.farmAddress)}`
-                : null;
-          return (
-            <li key={item.id} className={runSheetStyles.stop}>
-              <div className={runSheetStyles.stopHead}>
-                <span className={runSheetStyles.stopNumber}>{index + 1}</span>
-                <div>
-                  <h2>{item.farmName}</h2>
-                  <p>
-                    {item.orderCode} · {item.timeSlot}
+
+      {routePoints.length > 0 && (
+        <div className={runSheetStyles.mobileToggle}>
+          <div
+            className={runSheetStyles.toggleGroup}
+            role="group"
+            aria-label="Chế độ xem trên điện thoại"
+          >
+            <button
+              type="button"
+              aria-pressed={mobilePane === 'map'}
+              className={
+                mobilePane === 'map' ? runSheetStyles.toggleBtnActive : runSheetStyles.toggleBtn
+              }
+              onClick={() => setMobilePane('map')}
+            >
+              Bản đồ ({routePoints.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={mobilePane === 'list'}
+              className={
+                mobilePane === 'list' ? runSheetStyles.toggleBtnActive : runSheetStyles.toggleBtn
+              }
+              onClick={() => setMobilePane('list')}
+            >
+              Danh sách ({stops.length})
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className={runSheetStyles.boardBody}>
+        <ol
+          className={`${runSheetStyles.stops} ${
+            routePoints.length > 0 && mobilePane === 'map' ? runSheetStyles.hiddenMobile : ''
+          }`.trim()}
+          aria-label="Các điểm giao theo thứ tự"
+        >
+          {stops.map((item, index) => {
+            const actionable = ['planned', 'in_transit'].includes(item.status);
+            const address = item.deliveryAddress || 'Bàn giao tại vườn';
+            const mapHref =
+              'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
+            const pickupHref =
+              item.farmLat != null && item.farmLng != null
+                ? `https://www.google.com/maps/search/?api=1&query=${item.farmLat},${item.farmLng}`
+                : item.farmAddress
+                  ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.farmAddress)}`
+                  : null;
+            return (
+              <li key={item.id} className={runSheetStyles.stop}>
+                <div className={runSheetStyles.stopHead}>
+                  <span className={runSheetStyles.stopNumber}>{index + 1}</span>
+                  <div>
+                    <h2>{item.farmName}</h2>
+                    <p>
+                      {item.orderCode} · {item.timeSlot}
+                    </p>
+                  </div>
+                  <span className={runSheetStyles.state}>{status[item.status]}</span>
+                </div>
+                <dl className={runSheetStyles.facts}>
+                  {item.farmAddress && (
+                    <div>
+                      <dt>Điểm lấy vườn</dt>
+                      <dd>{item.farmAddress}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Địa chỉ giao</dt>
+                    <dd>{address}</dd>
+                  </div>
+                  <div>
+                    <dt>Số lượng</dt>
+                    <dd>{item.plannedQty.toLocaleString('vi-VN')} đơn vị</dd>
+                  </div>
+                  {item.contactName && (
+                    <div>
+                      <dt>Người nhận</dt>
+                      <dd>{item.contactName}</dd>
+                    </div>
+                  )}
+                </dl>
+                {item.otp && (
+                  <p className={runSheetStyles.otp}>
+                    Mã bàn giao <strong>{item.otp}</strong>
                   </p>
-                </div>
-                <span className={runSheetStyles.state}>{status[item.status]}</span>
-              </div>
-              <dl className={runSheetStyles.facts}>
-                {item.farmAddress && (
-                  <div>
-                    <dt>Điểm lấy vườn</dt>
-                    <dd>{item.farmAddress}</dd>
+                )}
+                {item.deliveredAt && (
+                  <p>
+                    {item.recipientName} đã nhận lúc {dateTime(item.deliveredAt)}.
+                  </p>
+                )}
+                <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
+                {actionable && (
+                  <div className={runSheetStyles.stopActions}>
+                    {item.status === 'planned' && (
+                      <div className={runSheetStyles.primaryAction}>
+                        <Command
+                          primary
+                          endpoint={'/api/shipments/' + item.id + '/dispatch'}
+                          label="Nhận hàng và bắt đầu giao"
+                        />
+                      </div>
+                    )}
+                    {item.status === 'in_transit' && <ProofForm item={item} />}
+                    <div className={runSheetStyles.secondaryActions}>
+                      {item.contactPhone && (
+                        <a
+                          className={runSheetStyles.secondaryLink}
+                          href={'tel:' + item.contactPhone}
+                        >
+                          <Icon name="phone" /> Gọi người nhận
+                        </a>
+                      )}
+                      {pickupHref && (
+                        <a
+                          className={runSheetStyles.secondaryLink}
+                          href={pickupHref}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <Icon name="mapPin" /> Chỉ đường lấy hoa
+                        </a>
+                      )}
+                      <a
+                        className={runSheetStyles.secondaryLink}
+                        href={mapHref}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Icon name="navigate" /> Chỉ đường giao
+                      </a>
+                    </div>
                   </div>
                 )}
-                <div>
-                  <dt>Địa chỉ giao</dt>
-                  <dd>{address}</dd>
-                </div>
-                <div>
-                  <dt>Số lượng</dt>
-                  <dd>{item.plannedQty.toLocaleString('vi-VN')} đơn vị</dd>
-                </div>
-                {item.contactName && (
-                  <div>
-                    <dt>Người nhận</dt>
-                    <dd>{item.contactName}</dd>
-                  </div>
-                )}
-              </dl>
-              {actionable && (
-                <div className={runSheetStyles.actions}>
-                  {item.contactPhone && (
-                    <a className={runSheetStyles.secondary} href={'tel:' + item.contactPhone}>
-                      <Icon name="phone" /> Gọi người nhận
-                    </a>
-                  )}
-                  {pickupHref && (
-                    <a
-                      className={
-                        item.status === 'planned'
-                          ? runSheetStyles.directions
-                          : runSheetStyles.secondary
-                      }
-                      href={pickupHref}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Icon name="mapPin" /> Chỉ đường lấy hoa
-                    </a>
-                  )}
-                  <a
-                    className={
-                      item.status === 'in_transit'
-                        ? runSheetStyles.directions
-                        : runSheetStyles.secondary
-                    }
-                    href={mapHref}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Icon name="navigate" /> Mở bản đồ giao
-                  </a>
-                </div>
-              )}
-              {item.otp && (
-                <p className={runSheetStyles.otp}>
-                  Mã bàn giao <strong>{item.otp}</strong>
-                </p>
-              )}
-              {item.deliveredAt && (
-                <p>
-                  {item.recipientName} đã nhận lúc {dateTime(item.deliveredAt)}.
-                </p>
-              )}
-              <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
-              {item.status === 'planned' && (
-                <Command
-                  endpoint={'/api/shipments/' + item.id + '/dispatch'}
-                  label="Nhận hàng và bắt đầu giao"
-                />
-              )}
-              {item.status === 'in_transit' && <ProofForm item={item} />}
-            </li>
-          );
-        })}
-      </ol>
-      <div id="ban-do-tuyen">
-        <ShipperRouteMap stops={routePoints} />
+              </li>
+            );
+          })}
+        </ol>
+        {routePoints.length > 0 && (
+          <div
+            id="ban-do-tuyen"
+            className={`${runSheetStyles.mapSection} ${
+              mobilePane === 'list' ? runSheetStyles.hiddenMobile : ''
+            }`.trim()}
+          >
+            <ShipperRouteMap stops={routePoints} />
+          </div>
+        )}
       </div>
     </section>
   );
@@ -321,6 +378,7 @@ function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
       <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
       {canDeliver && item.status === 'planned' && (
         <Command
+          primary
           endpoint={`/api/shipments/${item.id}/dispatch`}
           label="Nhận hàng và bắt đầu giao"
         />
@@ -331,18 +389,21 @@ function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
 }
 function ProofForm({ item }: { item: Shipment }) {
   const [uploadCount, setUploadCount] = useState(0);
-  const write = useWrite(async (values: FormData) => {
-    const files = evidenceFiles(values, 'photos');
-    if (files.length > 0) {
-      await uploadEvidence('shipment-pod', item.id, files);
-      setUploadCount((count) => count + 1);
-    }
-    return deliverShipment(item.id, {
-      recipientName: String(values.get('recipientName')).trim(),
-      otp: values.get('otp'),
-      podNotes: String(values.get('podNotes')).trim(),
-    });
-  });
+  const write = useWrite(
+    async (values: FormData) => {
+      const files = evidenceFiles(values, 'photos');
+      if (files.length > 0) {
+        await uploadEvidence('shipment-pod', item.id, files);
+        setUploadCount((count) => count + 1);
+      }
+      return deliverShipment(item.id, {
+        recipientName: String(values.get('recipientName')).trim(),
+        otp: values.get('otp'),
+        podNotes: String(values.get('podNotes')).trim(),
+      });
+    },
+    () => notify.success('Đã xác nhận bàn giao'),
+  );
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
       <EvidenceField
@@ -401,12 +462,14 @@ function SlotControl({ errors }: { errors: Record<string, string[]> }) {
 }
 
 export function DropForm({ part }: { part: Allocation }) {
-  const write = useWrite((values: FormData) =>
-    createShipment(part.id, {
-      timeSlot: values.get('timeSlot'),
-      mode: values.get('mode'),
-      plannedQty: Number(values.get('plannedQty')),
-    }),
+  const write = useWrite(
+    (values: FormData) =>
+      createShipment(part.id, {
+        timeSlot: values.get('timeSlot'),
+        mode: values.get('mode'),
+        plannedQty: Number(values.get('plannedQty')),
+      }),
+    () => notify.success('Đã lập chuyến giao'),
   );
   return (
     <Disclosure summary="Lập chuyến giao">
@@ -426,13 +489,14 @@ export function DropForm({ part }: { part: Allocation }) {
           errors={write.fields}
           required
         />
-        <Feedback
-          error={write.error}
-          success={write.isSuccess ? 'Đã lập chuyến giao.' : undefined}
-        />
+        <Feedback error={write.error} />
         <div className={styles.row}>
-          <Button disabled={write.isPending}>Lưu chuyến giao</Button>
-          <Link to="/giao-hang">Mở chuyến giao</Link>
+          <Button busy={write.isPending} disabled={write.isPending}>
+            Lưu chuyến giao
+          </Button>
+          <ActionLink tone="quiet" to="/giao-hang">
+            Mở chuyến giao
+          </ActionLink>
         </div>
       </form>
     </Disclosure>
@@ -447,12 +511,14 @@ export function ManifestForm({ order }: { order: OrderDetail }) {
     '/api/admin/shippers',
     enabled && eligible.length > 0,
   );
-  const write = useWrite((values: FormData) =>
-    createManifest(order.id, {
-      timeSlot: values.get('timeSlot'),
-      shipperId: values.get('shipperId'),
-      allocationIds: values.getAll('allocationIds'),
-    }),
+  const write = useWrite(
+    (values: FormData) =>
+      createManifest(order.id, {
+        timeSlot: values.get('timeSlot'),
+        shipperId: values.get('shipperId'),
+        allocationIds: values.getAll('allocationIds'),
+      }),
+    () => notify.success('Đã lập bảng kê xe lạnh và báo người giao'),
   );
   if (!enabled || eligible.length < 2) return null;
   return (
@@ -485,11 +551,10 @@ export function ManifestForm({ order }: { order: OrderDetail }) {
                 </option>
               ))}
             </Control>
-            <Feedback
-              error={write.error}
-              success={write.isSuccess ? 'Đã lập bảng kê và báo cho người giao.' : undefined}
-            />
-            <Button disabled={write.isPending || rows.length === 0}>Gộp chuyến xe lạnh</Button>
+            <Feedback error={write.error} />
+            <Button busy={write.isPending} disabled={write.isPending || rows.length === 0}>
+              Gộp chuyến xe lạnh
+            </Button>
           </form>
         )}
       </QueryContent>

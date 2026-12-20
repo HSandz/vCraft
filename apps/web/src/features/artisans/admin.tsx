@@ -1,19 +1,22 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
+import { TextField } from '../../components/controls';
 import { Disclosure } from '../../components/disclosure';
 import { Seal } from '../../components/ornament';
-import { Empty, ListRow, Photo, StatusPill } from '../../components/ui';
+import { PhotoViewer } from '../../components/photo-lightbox';
+import { ActionLink, Button, Empty, Field, Photo, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
-import type { Page } from '../../lib/types';
+import type { Media, Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { BqlRoleHeader } from '../workspace/bql-role-header';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
-import { Command } from '../workspace/forms';
+import { ListPager, useListParams, useSyncedState, useWorkspaceQuery } from '../workspace/data';
+import { Command, Control } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { formatCoordinate } from './location-point';
 import type { FarmChangeRequest, OwnerProfile } from './manage-api';
+import adminStyles from './admin.module.css';
 
 const LocationMap = lazy(() => import('./location-map').then((m) => ({ default: m.LocationMap })));
 
@@ -40,6 +43,18 @@ interface ReviewSummary {
   status: keyof typeof farmStatuses;
   submittedAt: string;
   outsideArea: boolean;
+  avatar?: Media | null;
+}
+
+function farmInitials(name: string) {
+  const words = name
+    .replace(/^vườn\s+(hoa\s+)?/i, '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return 'NV';
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return `${words[0]![0] ?? ''}${words[words.length - 1]![0] ?? ''}`.toUpperCase();
 }
 interface ReviewDetail extends OwnerProfile {
   email: string;
@@ -66,50 +81,84 @@ function ReviewList() {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? 'pending';
   const search = params.get('tim') ?? '';
+  const [draftSearch, setDraftSearch] = useSyncedState(search);
+  const timerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+
   const filter = new URLSearchParams({ page: String(page), q: search });
   if (status) filter.set('status', status);
   const query = useWorkspaceQuery<Page<ReviewSummary>>(`${endpoint}?${filter}`);
-  const chips = [
-    ...(search
-      ? [
-          {
-            key: 'q',
-            label: `Từ khóa: ${search}`,
-            onRemove: () => setParams({ 'trang-thai': status }),
-          },
-        ]
-      : []),
-    ...(status
-      ? [
-          {
-            key: 'status',
-            label: `Trạng thái: ${farmStatuses[status as keyof typeof farmStatuses] ?? status}`,
-            onRemove: () => setParams({ ...(search ? { tim: search } : {}), 'trang-thai': '' }),
-          },
-        ]
-      : []),
-  ];
+  const hasFilters = Boolean(search || status);
   return (
     <Workspace title="Duyệt nhà vườn">
       <BqlRoleHeader />
       <section className={styles.panel}>
         <h2>Danh sách hồ sơ</h2>
-        <ListFilters
-          search={search}
-          initialStatus={status}
-          statuses={farmStatuses}
-          chips={chips}
-          onClear={() => setParams({ 'trang-thai': '' })}
-          onFilter={(values, options) => {
-            setParams(
-              {
-                tim: String(values.get('q') ?? '').trim(),
-                'trang-thai': String(values.get('status') ?? ''),
-              },
-              options,
-            );
-          }}
-        />
+        <search aria-label="Lọc hồ sơ nhà vườn">
+          <form
+            className={adminStyles.filterForm}
+            onSubmit={(event) => {
+              event.preventDefault();
+              window.clearTimeout(timerRef.current);
+              setParams({ tim: draftSearch.trim(), 'trang-thai': status }, { replace: true });
+            }}
+          >
+            <div className={adminStyles.filterSearch}>
+              <Field name="mod-artisans-search" label="Tìm kiếm">
+                <TextField
+                  id="mod-artisans-search"
+                  type="search"
+                  name="q"
+                  placeholder="Tìm tên nhà vườn, chủ hộ hoặc email…"
+                  value={draftSearch}
+                  maxLength={80}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    setDraftSearch(val);
+                    window.clearTimeout(timerRef.current);
+                    timerRef.current = window.setTimeout(() => {
+                      setParams({ tim: val.trim(), 'trang-thai': status }, { replace: true });
+                    }, 300);
+                  }}
+                />
+              </Field>
+            </div>
+            <div className={adminStyles.filterSelect}>
+              <Control
+                as="select"
+                name="status"
+                label="Trạng thái"
+                value={status}
+                onChange={(event) =>
+                  setParams({
+                    ...(draftSearch.trim() ? { tim: draftSearch.trim() } : {}),
+                    'trang-thai': event.target.value,
+                  })
+                }
+              >
+                <option value="">Tất cả trạng thái</option>
+                {Object.entries(farmStatuses).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </Control>
+            </div>
+            {hasFilters && (
+              <Button
+                type="button"
+                tone="quiet"
+                onClick={() => {
+                  window.clearTimeout(timerRef.current);
+                  setDraftSearch('');
+                  setParams({ 'trang-thai': '' });
+                }}
+              >
+                Xóa bộ lọc
+              </Button>
+            )}
+          </form>
+        </search>
         <QueryContent
           query={query}
           empty={({ items }) => !items.length}
@@ -117,33 +166,46 @@ function ReviewList() {
           next="Đổi từ khóa hoặc trạng thái để tìm hồ sơ khác."
         >
           {({ items }) => (
-            <ul className={styles.rowList}>
+            <ul className={adminStyles.cardList}>
               {items.map((record) => (
-                <ListRow
-                  key={record.id}
-                  to={`${route}/${record.id}`}
-                  title={record.name}
-                  meta={
-                    <>
+                <li key={record.id} className={adminStyles.card}>
+                  <div className={adminStyles.avatar} aria-hidden="true">
+                    {record.avatar ? (
+                      <img src={record.avatar.thumb || record.avatar.medium} alt="" />
+                    ) : (
+                      <span>{farmInitials(record.name)}</span>
+                    )}
+                  </div>
+                  <div className={adminStyles.cardBody}>
+                    <Link to={`${route}/${record.id}`} className={adminStyles.cardTitle}>
+                      {record.name}
+                    </Link>
+                    <p className={adminStyles.cardMeta}>
                       {record.ownerName} · {record.email}
-                    </>
-                  }
-                  statuses={
-                    <>
-                      <StatusPill status={record.status} label={farmStatuses[record.status]} />
+                    </p>
+                    <div className={adminStyles.cardBadges}>
+                      {(() => {
+                        const resolvedStatus = (record.status ??
+                          (status || 'pending')) as keyof typeof farmStatuses;
+                        return (
+                          <StatusPill
+                            status={resolvedStatus}
+                            label={farmStatuses[resolvedStatus] ?? resolvedStatus}
+                          />
+                        );
+                      })()}
                       {record.outsideArea && (
                         <StatusPill status="pending" label="Ngoài khu vực Tây Tựu" />
                       )}
-                    </>
-                  }
-                  right={
-                    <span>
-                      <strong>Nộp hồ sơ</strong>
-                      <br />
-                      {date(record.submittedAt)}
-                    </span>
-                  }
-                />
+                    </div>
+                  </div>
+                  <div className={adminStyles.cardRight}>
+                    <span className={adminStyles.cardDate}>Nộp {date(record.submittedAt)}</span>
+                    <ActionLink tone="quiet" to={`${route}/${record.id}`}>
+                      Xem hồ sơ
+                    </ActionLink>
+                  </div>
+                </li>
               ))}
             </ul>
           )}
@@ -281,6 +343,9 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
   const action = `${endpoint}/${profile.id}`;
   const isApproved = profile.status === 'active';
   const hasCoords = profile.public.lat !== null && profile.public.lng !== null;
+  const [viewer, setViewer] = useState<{ photos: Media[]; label: string; index: number } | null>(
+    null,
+  );
   return (
     <>
       <section className={styles.panel}>
@@ -295,9 +360,17 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
         {profile.evidence.length ? (
           <div className={styles.mediaGrid}>
             {profile.evidence.map((photo, i) => (
-              <a key={photo.id} href={photo.large}>
+              <button
+                key={photo.id}
+                type="button"
+                className={adminStyles.photoBtn}
+                aria-label={`Xem lớn: Ảnh minh chứng ${i + 1}`}
+                onClick={() =>
+                  setViewer({ photos: profile.evidence, label: 'Ảnh minh chứng', index: i })
+                }
+              >
                 <Photo media={photo} alt={photo.alt ?? `Ảnh minh chứng ${i + 1}`} />
-              </a>
+              </button>
             ))}
           </div>
         ) : (
@@ -308,9 +381,21 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
             <h3>Ảnh vườn công khai ({profile.public.gardenPhotos.length})</h3>
             <div className={styles.mediaGrid}>
               {profile.public.gardenPhotos.map((photo, i) => (
-                <a key={photo.id} href={photo.large}>
+                <button
+                  key={photo.id}
+                  type="button"
+                  className={adminStyles.photoBtn}
+                  aria-label={`Xem lớn: Ảnh vườn ${i + 1}`}
+                  onClick={() =>
+                    setViewer({
+                      photos: profile.public.gardenPhotos,
+                      label: 'Ảnh vườn công khai',
+                      index: i,
+                    })
+                  }
+                >
                   <Photo media={photo} alt={photo.alt ?? `Ảnh vườn ${i + 1}`} />
-                </a>
+                </button>
               ))}
             </div>
           </>
@@ -441,14 +526,30 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
                   {record.issuer} · Cấp ngày {date(record.issuedOn)} ·{' '}
                   {record.verified ? 'Đã xác minh' : 'Chờ xác minh'}
                 </p>
-                {record.image && <a href={record.image.large}>Xem ảnh chứng nhận</a>}
-                {!record.verified && (
-                  <Command
-                    endpoint={`${endpoint}/certificates/${record.id}/verify`}
-                    method="PATCH"
-                    label="Xác minh chứng nhận"
-                  />
-                )}
+                <div className={styles.actions}>
+                  {record.image && (
+                    <Button
+                      type="button"
+                      tone="quiet"
+                      onClick={() =>
+                        setViewer({
+                          photos: [record.image!],
+                          label: `Chứng nhận ${record.name}`,
+                          index: 0,
+                        })
+                      }
+                    >
+                      Xem ảnh chứng nhận
+                    </Button>
+                  )}
+                  {!record.verified && (
+                    <Command
+                      endpoint={`${endpoint}/certificates/${record.id}/verify`}
+                      method="PATCH"
+                      label="Xác minh chứng nhận"
+                    />
+                  )}
+                </div>
               </li>
             ))}
           </ul>
@@ -469,6 +570,12 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           </ul>
         </section>
       )}
+      <PhotoViewer
+        photos={viewer?.photos ?? []}
+        label={viewer?.label ?? ''}
+        index={viewer ? viewer.index : null}
+        onClose={() => setViewer(null)}
+      />
     </>
   );
 }

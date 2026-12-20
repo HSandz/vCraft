@@ -5,6 +5,7 @@ import { useParams } from 'react-router';
 import { ActionLink, Button, ListRow, Photo, StatusPill } from '../../components/ui';
 import { PriceTag } from '../../components/design';
 import { date, money, unitName, vnDay } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { bundleHint } from '../../lib/quantity';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -318,15 +319,17 @@ function BidForm({ request }: { request: Received }) {
   const unit = unitName[request.unit ?? ''] ?? request.unit ?? 'đơn vị';
   const [price, setPrice] = useState(bid?.unitPrice ?? 0);
   const [quantity, setQuantity] = useState(bid?.quantity ?? 0);
-  const write = useWrite((values: FormData) =>
-    saveBid(request.id, {
-      unitPrice: Number(values.get('unitPrice')),
-      quantity: Number(values.get('quantity')),
-      deliverableOn: values.get('deliverableOn'),
-      validUntil: values.get('validUntil'),
-      note: values.get('note'),
-      ...(bid ? { version: bid.version } : {}),
-    }),
+  const write = useWrite(
+    (values: FormData) =>
+      saveBid(request.id, {
+        unitPrice: Number(values.get('unitPrice')),
+        quantity: Number(values.get('quantity')),
+        deliverableOn: values.get('deliverableOn'),
+        validUntil: values.get('validUntil'),
+        note: values.get('note'),
+        ...(bid ? { version: bid.version } : {}),
+      }),
+    () => notify.success('Đã lưu chào giá'),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -410,11 +413,8 @@ function BidForm({ request }: { request: Received }) {
       <p role="status">
         Thành tiền · <strong>{money(price * quantity)}</strong>
       </p>
-      <Feedback
-        error={ownFarmError(write.error)}
-        success={write.isSuccess ? 'Đã lưu chào giá.' : undefined}
-      />
-      <Button disabled={write.isPending}>
+      <Feedback error={ownFarmError(write.error)} />
+      <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending
           ? 'Đang gửi…'
           : bid?.status === 'submitted'
