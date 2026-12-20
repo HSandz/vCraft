@@ -1,6 +1,7 @@
 import { MODERATOR_ROLES } from '../auth/api';
 import { Disclosure } from '../../components/disclosure';
 import { Button } from '../../components/ui';
+import { notify } from '../../lib/notify';
 import type { Category } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { saveCategory } from './api';
@@ -73,7 +74,10 @@ function Categories() {
 }
 
 function CategoryForm({ category }: { category?: Category }) {
-  const write = useWrite((data: FormData) => saveCategory(category?.id, data.get('name')));
+  const write = useWrite(
+    (data: FormData) => saveCategory(category?.id, data.get('name')),
+    () => notify.success(category ? 'Đã đổi tên phân loại' : 'Đã thêm phân loại mới'),
+  );
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
       <Control
@@ -86,7 +90,7 @@ function CategoryForm({ category }: { category?: Category }) {
         maxLength={80}
         defaultValue={category?.name}
       />
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu phân loại.' : undefined} />
+      <Feedback error={write.error} />
       <Button busy={write.isPending}>
         {write.isPending ? 'Đang lưu…' : category ? 'Lưu tên phân loại' : 'Thêm phân loại'}
       </Button>

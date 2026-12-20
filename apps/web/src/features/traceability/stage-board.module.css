@@ -179,3 +179,162 @@
   background: var(--lamp-tint);
   border-color: var(--kraft);
 }
+
+/* Tab chi tiết lô hoa: ghi nhật ký · xem nhật ký · tem QR */
+.tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  gap: 4px;
+  border-block-end: 1px solid var(--line);
+  margin-block: 4px 0;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-control);
+}
+
+.tab[aria-selected='true'] {
+  color: var(--night);
+}
+
+.tab::after {
+  content: '';
+  position: absolute;
+  inset-inline: 10px;
+  inset-block-end: -1px;
+  block-size: 2.5px;
+  border-radius: 2px 2px 0 0;
+  background: var(--night);
+  transform: scaleX(0);
+  transform-origin: center;
+}
+
+.tab[aria-selected='true']::after {
+  transform: scaleX(1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab {
+    transition: color var(--dur-1) var(--ease-out-soft);
+  }
+
+  .tab::after {
+    transition: transform var(--dur-1) var(--ease-out-soft);
+  }
+}
+
+.tabCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--paper-warm);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.tab[aria-selected='true'] .tabCount {
+  background: var(--tone-accent-bg);
+  border-color: var(--tone-accent-border);
+  color: var(--night);
+}
+
+.milestoneHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.milestoneHead h3 {
+  margin: 0;
+}
+
+.milestoneEditBox {
+  margin-block-start: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
+}
+
+.milestoneEditHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-block-end: 10px;
+}
+
+.milestoneEditHeader h4 {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--night);
+}
+
+.photoBtn {
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  background: var(--paper-warm);
+  cursor: zoom-in;
+}
+
+.photoBtn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.downloadLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 40px;
+  padding: 8px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.downloadLink:hover {
+  background: var(--paper-warm);
+}

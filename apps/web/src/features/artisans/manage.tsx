@@ -1,10 +1,11 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { useBlocker } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
-import { Button, Empty } from '../../components/ui';
+import { ActionLink, Button, ConfirmDialog, Empty, Notice } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { date } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import type { Category, Certificate } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -29,6 +30,17 @@ import {
 } from './manage-api';
 import { PublicProfilePreview, type ProfilePreviewDraft } from './profile-preview';
 import previewStyles from './profile-preview.module.css';
+import manageStyles from './manage.module.css';
+
+type SectionKey = 'gian-hang' | 'vi-tri' | 'ngan-hang' | 'lich';
+type SectionController = { save: () => Promise<boolean>; reset: () => void };
+
+const SECTION_LABELS: Record<SectionKey, string> = {
+  'gian-hang': 'Gian hàng',
+  'vi-tri': 'Vị trí',
+  'ngan-hang': 'Ngân hàng',
+  lich: 'Đón khách',
+};
 
 export function MyProfilePage() {
   return (
@@ -66,55 +78,143 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
   const categories = useWorkspaceQuery<Category[]>('/api/categories');
   const [previewDraft, setPreviewDraft] = useState<ProfilePreviewDraft>();
   const active = profile.status === 'active';
+  const [dirtyMap, setDirtyMap] = useState<Partial<Record<SectionKey, boolean>>>({});
+  const [savingAll, setSavingAll] = useState(false);
+  const [activeSection, setActiveSection] = useState<string>('gian-hang');
+  const controllers = useRef<Partial<Record<SectionKey, SectionController>>>({});
+
+  const setDirty = useCallback((key: SectionKey, dirty: boolean) => {
+    setDirtyMap((prev) => (prev[key] === dirty ? prev : { ...prev, [key]: dirty }));
+  }, []);
+
+  const registerController = useCallback((key: SectionKey, controller: SectionController) => {
+    controllers.current[key] = controller;
+  }, []);
+
+  const dirtyKeys = (Object.keys(dirtyMap) as SectionKey[]).filter((k) => dirtyMap[k]);
+  const hasUnsaved = dirtyKeys.length > 0;
+
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsaved]);
+
+  const blocker = useBlocker(hasUnsaved);
+
+  const navItems = active
+    ? [
+        { id: 'gian-hang', label: 'Gian hàng', dirtyKey: 'gian-hang' as SectionKey },
+        { id: 'anh', label: 'Ảnh nhà vườn' },
+        { id: 'vi-tri', label: 'Vị trí vườn', dirtyKey: 'vi-tri' as SectionKey },
+        { id: 'ngan-hang', label: 'Ngân hàng', dirtyKey: 'ngan-hang' as SectionKey },
+        { id: 'nhan-vien', label: 'Nhân viên' },
+        { id: 'lich', label: 'Đón khách', dirtyKey: 'lich' as SectionKey },
+        { id: 'chung-nhan', label: 'Chứng nhận' },
+      ]
+    : profile.status === 'suspended'
+      ? []
+      : [
+          { id: 'gian-hang', label: 'Thông tin đăng ký', dirtyKey: 'gian-hang' as SectionKey },
+          { id: 'minh-chung', label: 'Ảnh minh chứng' },
+        ];
+
+  useEffect(() => {
+    const ids = active
+      ? ['gian-hang', 'anh', 'vi-tri', 'ngan-hang', 'nhan-vien', 'lich', 'chung-nhan']
+      : profile.status === 'suspended'
+        ? []
+        : ['gian-hang', 'minh-chung'];
+    if (!ids.length) return;
+    const targets = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (!targets.length) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]?.target.id) setActiveSection(visible[0].target.id);
+      },
+      { rootMargin: '-18% 0px -65% 0px', threshold: 0 },
+    );
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [active, profile.status]);
+
+  const handleSaveAll = async () => {
+    if (savingAll || !dirtyKeys.length) return;
+    setSavingAll(true);
+    try {
+      let okCount = 0;
+      for (const key of dirtyKeys) {
+        const ok = await controllers.current[key]?.save();
+        if (ok) okCount += 1;
+      }
+      if (okCount === dirtyKeys.length && okCount > 0) {
+        notify.success('Đã lưu thay đổi hồ sơ');
+      }
+    } finally {
+      setSavingAll(false);
+    }
+  };
+
+  const handleUndoAll = () => {
+    for (const key of dirtyKeys) {
+      controllers.current[key]?.reset();
+    }
+    setDirtyMap({});
+    setPreviewDraft(undefined);
+    notify.info('Đã hoàn tác thay đổi chưa lưu');
+  };
+
   const status = {
     active: 'Hồ sơ đã được duyệt',
     pending: 'Đang chờ Ban quản lý duyệt',
     rejected: 'Hồ sơ bị từ chối',
     suspended: 'Nhà vườn đang tạm ngưng',
   }[profile.status];
+
   return (
     <>
       <section className={styles.panel}>
         <h2>{status}</h2>
-        {active && (
-          <nav className={styles.jumps} aria-label="Quản lý hồ sơ">
-            <a href="#gian-hang">Gian hàng</a>
-            <a href="#anh">Ảnh</a>
-            <a href="#vi-tri">Vị trí</a>
-            <a href="#ngan-hang">Ngân hàng</a>
-            <a href="#nhan-vien">Nhân viên</a>
-            <a href="#lich">Đón khách</a>
-            <a href="#chung-nhan">Chứng nhận</a>
-          </nav>
-        )}
         {(profile.review.reason || profile.statusReason) && (
           <p>{profile.review.reason || profile.statusReason}</p>
         )}
         {profile.review.reviewedAt && <p>Ngày xem xét {date(profile.review.reviewedAt)}</p>}
         {active &&
           (profile.publicReady ? (
-            <Link to={`/nha-vuon/${profile.slug}`}>Mở hồ sơ công khai</Link>
+            <div className={styles.actions}>
+              <ActionLink tone="quiet" to={`/nha-vuon/${profile.slug}`}>
+                Mở hồ sơ công khai
+              </ActionLink>
+            </div>
           ) : (
-            <>
-              <p>Bổ sung các mục sau để hồ sơ xuất hiện trên triển lãm.</p>
+            <Notice tone="warning" title="Hồ sơ chưa hiển thị trên triển lãm">
+              <p>Bổ sung các mục sau để hồ sơ xuất hiện trên triển lãm:</p>
               <ul>
                 {profile.missingFields.map((field) => (
                   <li key={field}>{field}</li>
                 ))}
               </ul>
-            </>
+            </Notice>
           ))}
         {profile.pendingChangeRequest && (
-          <div role="status">
-            <strong>
-              Đang chờ Ban quản lý duyệt thay đổi (v{profile.pendingChangeRequest.version}):
-            </strong>
+          <Notice
+            tone="info"
+            title={`Đang chờ Ban quản lý duyệt thay đổi (v${profile.pendingChangeRequest.version})`}
+          >
             <ul>
               {changeRequestItems(profile.pendingChangeRequest).map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
-          </div>
+          </Notice>
         )}
       </section>
       {profile.status === 'suspended' ? (
@@ -126,134 +226,221 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
           </p>
         </section>
       ) : (
-        <section className={styles.panel}>
-          <h2 id="gian-hang">{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
-          <QueryContent
-            query={categories}
-            empty={(items) => !items.length}
-            emptyTitle="Chưa có phân loại hoa"
-            next="Liên hệ Ban quản lý để bổ sung."
-          >
-            {(items) => (
-              <div className={previewStyles.splitLayout}>
-                <div>
-                  <ProfileForm
-                    key={profile.status}
-                    profile={profile}
-                    categories={items}
-                    onDraftChange={setPreviewDraft}
-                  />
-                  <div className={previewStyles.mobilePreview}>
-                    <Disclosure summary="Xem trước trang hồ sơ công khai">
+        <div className={manageStyles.layout}>
+          {navItems.length > 0 && (
+            <nav className={manageStyles.sectionNav} aria-label="Các mục hồ sơ nhà vườn">
+              <p className={manageStyles.navTitle}>Mục hồ sơ</p>
+              {navItems.map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className={manageStyles.navLink}
+                  aria-current={activeSection === item.id ? 'location' : undefined}
+                  onClick={() => setActiveSection(item.id)}
+                >
+                  <span>{item.label}</span>
+                  {item.dirtyKey && dirtyMap[item.dirtyKey] && (
+                    <span className={manageStyles.dirtyDot} aria-label="Có thay đổi chưa lưu" />
+                  )}
+                </a>
+              ))}
+            </nav>
+          )}
+          <div className={manageStyles.sections}>
+            <section id="gian-hang" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+              <h2>{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
+              <QueryContent
+                query={categories}
+                empty={(items) => !items.length}
+                emptyTitle="Chưa có phân loại hoa"
+                next="Liên hệ Ban quản lý để bổ sung."
+              >
+                {(items) => (
+                  <div className={previewStyles.splitLayout}>
+                    <div>
+                      <ProfileForm
+                        key={profile.status}
+                        profile={profile}
+                        categories={items}
+                        onDraftChange={setPreviewDraft}
+                        onDirtyChange={(dirty) => setDirty('gian-hang', dirty)}
+                        register={(ctrl) => registerController('gian-hang', ctrl)}
+                      />
+                      <div className={previewStyles.mobilePreview}>
+                        <Disclosure summary="Xem trước trang hồ sơ công khai">
+                          <PublicProfilePreview
+                            profile={profile}
+                            categories={items}
+                            draft={previewDraft}
+                          />
+                        </Disclosure>
+                      </div>
+                    </div>
+                    <div className={previewStyles.desktopPreview}>
                       <PublicProfilePreview
                         profile={profile}
                         categories={items}
                         draft={previewDraft}
                       />
-                    </Disclosure>
+                    </div>
                   </div>
-                </div>
-                <div className={previewStyles.desktopPreview}>
-                  <PublicProfilePreview profile={profile} categories={items} draft={previewDraft} />
-                </div>
-              </div>
+                )}
+              </QueryContent>
+            </section>
+            {!active && (
+              <section id="minh-chung" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                <h2>Ảnh minh chứng</h2>
+                <MediaEditor
+                  ownerType="artisan-evidence"
+                  ownerId={profile.id}
+                  images={profile.evidence}
+                  maximum={5}
+                  label="Ảnh minh chứng hồ sơ"
+                />
+                {profile.status === 'rejected' && (
+                  <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" />
+                )}
+              </section>
             )}
-          </QueryContent>
-        </section>
-      )}
-      {!active && profile.status !== 'suspended' && (
-        <section className={styles.panel}>
-          <h2>Ảnh minh chứng</h2>
-          <MediaEditor
-            ownerType="artisan-evidence"
-            ownerId={profile.id}
-            images={profile.evidence}
-            maximum={5}
-            label="Ảnh minh chứng hồ sơ"
-          />
-          {profile.status === 'rejected' && (
-            <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" />
-          )}
-        </section>
-      )}
-      {active && (
-        <>
-          <section className={styles.panel}>
-            <h2 id="anh">Ảnh nhà vườn</h2>
-            <h3>Ảnh đại diện</h3>
-            <MediaEditor
-              ownerType="artisan-avatar"
-              ownerId={profile.id}
-              images={profile.public.avatar ? [profile.public.avatar] : []}
-              maximum={1}
-              label="Ảnh đại diện"
-            />
-            <h3>Ảnh vườn</h3>
-            <MediaEditor
-              ownerType="artisan-garden"
-              ownerId={profile.id}
-              images={profile.public.gardenPhotos}
-              maximum={10}
-              label="Ảnh vườn"
-            />
-          </section>
-          <section className={styles.panel}>
-            <h2 id="vi-tri">Vị trí vườn</h2>
-            <LocationForm profile={profile} />
-          </section>
-          <section className={styles.panel}>
-            <h2 id="ngan-hang">Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
-            <p>Chỉ chủ hộ và Ban quản lý nhìn thấy thông tin tài khoản này.</p>
-            <BankForm profile={profile} />
-          </section>
-          <section className={styles.panel}>
-            <h2 id="nhan-vien">Nhân viên nhà vườn</h2>
-            <StaffSection />
-          </section>
-          <section className={styles.panel}>
-            <h2 id="lich">Lịch tham quan</h2>
-            <VisitForm visit={profile.visit} />
-          </section>
-          <section className={styles.panel}>
-            <h2 id="chung-nhan">Chứng nhận</h2>
-            {profile.public.certificates.length ? (
-              <ul className={styles.list}>
-                {profile.public.certificates.map((item) => (
-                  <li key={item.id}>
-                    <h3>{item.name}</h3>
-                    <p>
-                      {item.issuer} · {item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
-                      {item.expired ? ' · Hết hạn' : ''}
-                    </p>
-                    <Disclosure summary={<>Sửa chứng nhận {item.name}</>}>
-                      <CertificateForm certificate={item} />
-                    </Disclosure>
-                    <MediaEditor
-                      ownerType="certificate"
-                      ownerId={item.id}
-                      label="Ảnh chứng nhận"
-                      images={item.image ? [item.image] : []}
-                      maximum={1}
-                    />
-                    <Command
-                      endpoint={`${ownerProfilePath}/certificates/${item.id}`}
-                      method="DELETE"
-                      label="Xóa chứng nhận"
-                      danger
-                      confirm="Chứng nhận bị xóa khỏi hồ sơ vườn và không khôi phục được."
-                    />
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty title="Chưa có chứng nhận">Thêm chứng nhận nếu vườn đã được cấp.</Empty>
+            {active && (
+              <>
+                <section id="anh" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                  <h2>Ảnh nhà vườn</h2>
+                  <h3>Ảnh đại diện</h3>
+                  <MediaEditor
+                    ownerType="artisan-avatar"
+                    ownerId={profile.id}
+                    images={profile.public.avatar ? [profile.public.avatar] : []}
+                    maximum={1}
+                    label="Ảnh đại diện"
+                  />
+                  <h3>Ảnh vườn</h3>
+                  <MediaEditor
+                    ownerType="artisan-garden"
+                    ownerId={profile.id}
+                    images={profile.public.gardenPhotos}
+                    maximum={10}
+                    label="Ảnh vườn"
+                  />
+                </section>
+                <section id="vi-tri" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                  <h2>Vị trí vườn</h2>
+                  <LocationForm
+                    profile={profile}
+                    onDirtyChange={(dirty) => setDirty('vi-tri', dirty)}
+                    register={(ctrl) => registerController('vi-tri', ctrl)}
+                  />
+                </section>
+                <section id="ngan-hang" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                  <h2>Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
+                  <p>Chỉ chủ hộ và Ban quản lý nhìn thấy thông tin tài khoản này.</p>
+                  <BankForm
+                    profile={profile}
+                    onDirtyChange={(dirty) => setDirty('ngan-hang', dirty)}
+                    register={(ctrl) => registerController('ngan-hang', ctrl)}
+                  />
+                </section>
+                <section id="nhan-vien" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                  <h2>Nhân viên nhà vườn</h2>
+                  <StaffSection />
+                </section>
+                <section id="lich" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                  <h2>Lịch tham quan</h2>
+                  <VisitForm
+                    visit={profile.visit}
+                    onDirtyChange={(dirty) => setDirty('lich', dirty)}
+                    register={(ctrl) => registerController('lich', ctrl)}
+                  />
+                </section>
+                <section id="chung-nhan" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
+                  <h2>Chứng nhận</h2>
+                  {profile.public.certificates.length ? (
+                    <ul className={styles.list}>
+                      {profile.public.certificates.map((item) => (
+                        <li key={item.id}>
+                          <h3>{item.name}</h3>
+                          <p>
+                            {item.issuer} ·{' '}
+                            {item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
+                            {item.expired ? ' · Hết hạn' : ''}
+                          </p>
+                          <Disclosure summary={<>Sửa chứng nhận {item.name}</>}>
+                            <CertificateForm certificate={item} />
+                          </Disclosure>
+                          <MediaEditor
+                            ownerType="certificate"
+                            ownerId={item.id}
+                            label="Ảnh chứng nhận"
+                            images={item.image ? [item.image] : []}
+                            maximum={1}
+                          />
+                          <Command
+                            endpoint={`${ownerProfilePath}/certificates/${item.id}`}
+                            method="DELETE"
+                            label="Xóa chứng nhận"
+                            danger
+                            confirm="Chứng nhận bị xóa khỏi hồ sơ vườn và không khôi phục được."
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <Empty title="Chưa có chứng nhận">Thêm chứng nhận nếu vườn đã được cấp.</Empty>
+                  )}
+                  <Disclosure summary="Thêm chứng nhận">
+                    <CertificateForm />
+                  </Disclosure>
+                </section>
+              </>
             )}
-            <Disclosure summary="Thêm chứng nhận">
-              <CertificateForm />
-            </Disclosure>
-          </section>
-        </>
+          </div>
+        </div>
       )}
+
+      {hasUnsaved && (
+        <div className={manageStyles.saveBar} role="region" aria-label="Thay đổi chưa lưu">
+          <div className={manageStyles.saveBarInfo}>
+            <span className={manageStyles.saveBarTitle}>Bạn có thay đổi chưa lưu</span>
+            <span className={manageStyles.saveBarSub}>
+              Mục đã sửa: {dirtyKeys.map((k) => SECTION_LABELS[k]).join(', ')}
+            </span>
+          </div>
+          <div className={manageStyles.saveBarActions}>
+            <Button
+              type="button"
+              tone="quiet"
+              className={manageStyles.saveBarUndo}
+              disabled={savingAll}
+              onClick={handleUndoAll}
+            >
+              Hoàn tác
+            </Button>
+            <Button
+              type="button"
+              busy={savingAll}
+              disabled={savingAll}
+              onClick={() => void handleSaveAll()}
+            >
+              {savingAll ? 'Đang lưu…' : 'Lưu thay đổi'}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        title="Rời trang khi chưa lưu thay đổi?"
+        confirmLabel="Rời trang"
+        danger
+        onClose={() => blocker.reset?.()}
+        onConfirm={() => blocker.proceed?.()}
+      >
+        <p>
+          Bạn đang có thay đổi chưa lưu ở mục{' '}
+          <strong>{dirtyKeys.map((k) => SECTION_LABELS[k]).join(', ')}</strong>. Nếu rời đi ngay,
+          các chỉnh sửa này sẽ bị mất.
+        </p>
+      </ConfirmDialog>
     </>
   );
 }
@@ -269,14 +456,20 @@ function ProfileForm({
   profile,
   categories,
   onDraftChange,
+  onDirtyChange,
+  register,
 }: {
   profile: OwnerProfile;
   categories: Category[];
   onDraftChange?: (draft: ProfilePreviewDraft) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  register?: (controller: SectionController) => void;
 }) {
   const active = profile.status === 'active';
   const draft = profile.registration;
+  const formRef = useRef<HTMLFormElement>(null);
   const syncPreview = (form: HTMLFormElement) => {
+    onDirtyChange?.(true);
     if (!onDraftChange) return;
     const values = new FormData(form);
     onDraftChange({
@@ -289,29 +482,60 @@ function ProfileForm({
       showPhone: active ? values.has('showPhone') : profile.public.showPhone,
     });
   };
-  const write = useWrite<OwnerProfile, FormData>((values: FormData) => {
-    const base = {
-      name: text(values, 'name'),
-      address: text(values, 'address'),
-      mainCategoryId: text(values, 'mainCategoryId'),
-    };
-    return saveOwnerProfile(active, {
-      ...base,
-      ...(active
-        ? {
-            story: text(values, 'story') || null,
-            foundedYear: optionalNumber(values, 'foundedYear'),
-            generations: optionalNumber(values, 'generations'),
-            showPhone: values.has('showPhone'),
-          }
-        : {
-            note: text(values, 'note') || null,
-          }),
+  const write = useWrite<OwnerProfile, FormData>(
+    (values: FormData) => {
+      const base = {
+        name: text(values, 'name'),
+        address: text(values, 'address'),
+        mainCategoryId: text(values, 'mainCategoryId'),
+      };
+      return saveOwnerProfile(active, {
+        ...base,
+        ...(active
+          ? {
+              story: text(values, 'story') || null,
+              foundedYear: optionalNumber(values, 'foundedYear'),
+              generations: optionalNumber(values, 'generations'),
+              showPhone: values.has('showPhone'),
+            }
+          : {
+              note: text(values, 'note') || null,
+            }),
+      });
+    },
+    (saved) => {
+      onDirtyChange?.(false);
+      notify.success(
+        saved?.queuedChangeRequest
+          ? 'Đã lưu thông tin mô tả; thay đổi tên hoặc địa chỉ đã gửi BQL duyệt'
+          : 'Đã lưu hồ sơ nhà vườn',
+      );
+    },
+  );
+
+  useEffect(() => {
+    register?.({
+      save: async () => {
+        if (!formRef.current) return true;
+        if (!formRef.current.reportValidity()) return false;
+        try {
+          await write.mutateAsync(new FormData(formRef.current));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      reset: () => {
+        formRef.current?.reset();
+        onDirtyChange?.(false);
+      },
     });
-  });
+  }, [register, write, onDirtyChange]);
+
   const input = { errors: write.fields, disabled: write.isPending };
   return (
     <form
+      ref={formRef}
       onInput={(event) => syncPreview(event.currentTarget)}
       onChange={(event) => syncPreview(event.currentTarget)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
@@ -400,17 +624,10 @@ function ProfileForm({
           </>
         )}
       </div>
-      <Feedback
-        error={write.error}
-        success={
-          write.isSuccess
-            ? write.data?.queuedChangeRequest
-              ? 'Đã lưu thông tin mô tả; thay đổi tên hoặc địa chỉ đã gửi BQL duyệt.'
-              : 'Đã lưu hồ sơ.'
-            : undefined
-        }
-      />
-      <Button disabled={write.isPending}>{write.isPending ? 'Đang lưu…' : 'Lưu hồ sơ'}</Button>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
+        {write.isPending ? 'Đang lưu…' : 'Lưu hồ sơ'}
+      </Button>
     </form>
   );
 }
@@ -419,7 +636,18 @@ const LocationMap = lazy(() => import('./location-map').then((m) => ({ default: 
 /** Tâm bản đồ khi vườn chưa có tọa độ và API tâm làng chưa tải được: Tây Tựu (khớp tâm khu vực của API). */
 const FALLBACK_CENTER = { lat: 21.07, lng: 105.73 };
 
-function LocationForm({ profile }: { profile: OwnerProfile }) {
+function LocationForm({
+  profile,
+  onDirtyChange,
+  register,
+}: {
+  profile: OwnerProfile;
+  onDirtyChange?: (dirty: boolean) => void;
+  register?: (controller: SectionController) => void;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const initialLat = profile.public.lat?.toString() ?? '';
+  const initialLng = profile.public.lng?.toString() ?? '';
   const write = useWrite<OwnerProfile & { queuedChangeRequest?: boolean }, FormData>(
     (values: FormData) =>
       saveOwnerLocation({
@@ -427,18 +655,52 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
         lng: Number(values.get('lng')),
         confirmOutside: values.has('confirmOutside'),
       }),
+    (saved) => {
+      onDirtyChange?.(false);
+      notify.success(
+        saved?.queuedChangeRequest
+          ? 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt'
+          : 'Đã lưu vị trí vườn',
+      );
+    },
   );
   const input = { errors: write.fields, disabled: write.isPending };
   // Hai ô nhập và bản đồ dùng chung một nguồn: gõ tay làm ghim di chuyển, bấm bản đồ làm hai ô đổi theo.
-  const [lat, setLat] = useState(profile.public.lat?.toString() ?? '');
-  const [lng, setLng] = useState(profile.public.lng?.toString() ?? '');
+  const [lat, setLat] = useState(initialLat);
+  const [lng, setLng] = useState(initialLng);
   const center = useQuery({
     queryKey: ['map', ''],
     queryFn: ({ signal }) => getPins('', signal),
     staleTime: 5 * 60_000,
   });
+
+  useEffect(() => {
+    register?.({
+      save: async () => {
+        if (!formRef.current) return true;
+        if (!formRef.current.reportValidity()) return false;
+        try {
+          await write.mutateAsync(new FormData(formRef.current));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      reset: () => {
+        setLat(initialLat);
+        setLng(initialLng);
+        formRef.current?.reset();
+        onDirtyChange?.(false);
+      },
+    });
+  }, [register, write, initialLat, initialLng, onDirtyChange]);
+
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      ref={formRef}
+      onChange={() => onDirtyChange?.(true)}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
       <div className={styles.grid}>
         <Control
           {...input}
@@ -450,7 +712,10 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
           max={90}
           required
           value={lat}
-          onChange={(event) => setLat(event.target.value)}
+          onChange={(event) => {
+            setLat(event.target.value);
+            onDirtyChange?.(true);
+          }}
         />
         <Control
           {...input}
@@ -462,7 +727,10 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
           max={180}
           required
           value={lng}
-          onChange={(event) => setLng(event.target.value)}
+          onChange={(event) => {
+            setLng(event.target.value);
+            onDirtyChange?.(true);
+          }}
         />
       </div>
       <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
@@ -473,6 +741,7 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
           onPick={(nextLat, nextLng) => {
             setLat(formatCoordinate(nextLat));
             setLng(formatCoordinate(nextLng));
+            onDirtyChange?.(true);
           }}
         />
       </Suspense>
@@ -481,32 +750,68 @@ function LocationForm({ profile }: { profile: OwnerProfile }) {
         Xác nhận vị trí nếu nằm ngoài khu làng hoa
       </label>
       {write.fields.confirmOutside && <p role="alert">{write.fields.confirmOutside.join(' ')}</p>}
-      <Feedback
-        error={write.error}
-        success={
-          write.isSuccess
-            ? write.data?.queuedChangeRequest
-              ? 'Đã gửi đề nghị đổi vị trí vườn cho BQL duyệt trước khi cập nhật bản đồ.'
-              : 'Đã lưu vị trí vườn.'
-            : undefined
-        }
-      />
-      <Button disabled={write.isPending}>{write.isPending ? 'Đang lưu…' : 'Lưu vị trí'}</Button>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
+        {write.isPending ? 'Đang lưu…' : 'Lưu vị trí'}
+      </Button>
     </form>
   );
 }
 
-function BankForm({ profile }: { profile: OwnerProfile }) {
-  const write = useWrite<OwnerProfile, FormData>((values: FormData) =>
-    saveOwnerBank({
-      bankCode: text(values, 'bankCode'),
-      bankAccountNumber: text(values, 'bankAccountNumber'),
-      bankAccountHolder: text(values, 'bankAccountHolder'),
-    }),
+function BankForm({
+  profile,
+  onDirtyChange,
+  register,
+}: {
+  profile: OwnerProfile;
+  onDirtyChange?: (dirty: boolean) => void;
+  register?: (controller: SectionController) => void;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const write = useWrite<OwnerProfile, FormData>(
+    (values: FormData) =>
+      saveOwnerBank({
+        bankCode: text(values, 'bankCode'),
+        bankAccountNumber: text(values, 'bankAccountNumber'),
+        bankAccountHolder: text(values, 'bankAccountHolder'),
+      }),
+    (saved) => {
+      onDirtyChange?.(false);
+      notify.success(
+        saved?.queuedChangeRequest
+          ? 'Đã gửi đề nghị cập nhật tài khoản ngân hàng cho BQL duyệt'
+          : 'Không có thay đổi so với thông tin hiện tại',
+      );
+    },
   );
+
+  useEffect(() => {
+    register?.({
+      save: async () => {
+        if (!formRef.current) return true;
+        if (!formRef.current.reportValidity()) return false;
+        try {
+          await write.mutateAsync(new FormData(formRef.current));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      reset: () => {
+        formRef.current?.reset();
+        onDirtyChange?.(false);
+      },
+    });
+  }, [register, write, onDirtyChange]);
+
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      ref={formRef}
+      onInput={() => onDirtyChange?.(true)}
+      onChange={() => onDirtyChange?.(true)}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
       <div className={styles.grid}>
         <Control
           {...input}
@@ -537,17 +842,8 @@ function BankForm({ profile }: { profile: OwnerProfile }) {
           defaultValue={profile.bank?.bankAccountHolder}
         />
       </div>
-      <Feedback
-        error={write.error}
-        success={
-          write.isSuccess
-            ? write.data?.queuedChangeRequest
-              ? 'Đã gửi đề nghị cập nhật tài khoản ngân hàng cho BQL duyệt.'
-              : 'Không có thay đổi so với thông tin hiện tại.'
-            : undefined
-        }
-      />
-      <Button disabled={write.isPending}>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending ? 'Đang gửi…' : 'Cập nhật tài khoản ngân hàng'}
       </Button>
     </form>
@@ -565,8 +861,10 @@ function staffError(error: Error | null): Error | null {
 
 function StaffSection() {
   const query = useWorkspaceQuery<FarmStaffMember[]>(ownerProfilePath + '/staff');
-  const write = useWrite((values: FormData) =>
-    addFarmStaff({ email: text(values, 'email'), title: text(values, 'title') || null }),
+  const write = useWrite(
+    (values: FormData) =>
+      addFarmStaff({ email: text(values, 'email'), title: text(values, 'title') || null }),
+    () => notify.success('Đã thêm nhân viên vườn'),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -626,11 +924,8 @@ function StaffSection() {
               placeholder="VD: Quản lý đóng gói"
             />
           </div>
-          <Feedback
-            error={staffError(write.error)}
-            success={write.isSuccess ? 'Đã thêm nhân viên vườn.' : undefined}
-          />
-          <Button disabled={write.isPending}>
+          <Feedback error={staffError(write.error)} />
+          <Button busy={write.isPending} disabled={write.isPending}>
             {write.isPending ? 'Đang thêm…' : 'Thêm nhân viên'}
           </Button>
         </form>
@@ -648,26 +943,65 @@ const activities = {
   'mua-hoa-tai-vuon': 'Mua hoa tại vườn',
 };
 
-function VisitForm({ visit }: { visit: VisitSettings }) {
-  const write = useWrite((values: FormData) =>
-    saveVisitSettings({
-      enabled: values.has('enabled'),
-      paused: values.has('paused'),
-      schedule: weekdays.map((_, i) => {
-        const open = text(values, `schedule.${i}.open`);
-        const close = text(values, `schedule.${i}.close`);
-        return open || close ? { open, close } : null;
+function VisitForm({
+  visit,
+  onDirtyChange,
+  register,
+}: {
+  visit: VisitSettings;
+  onDirtyChange?: (dirty: boolean) => void;
+  register?: (controller: SectionController) => void;
+}) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const write = useWrite(
+    (values: FormData) =>
+      saveVisitSettings({
+        enabled: values.has('enabled'),
+        paused: values.has('paused'),
+        schedule: weekdays.map((_, i) => {
+          const open = text(values, `schedule.${i}.open`);
+          const close = text(values, `schedule.${i}.close`);
+          return open || close ? { open, close } : null;
+        }),
+        activities: values.getAll('activities'),
+        fee: text(values, 'fee') || null,
+        notes: text(values, 'notes') || null,
+        pausedReason: text(values, 'pausedReason') || null,
+        reopenOn: text(values, 'reopenOn') || null,
       }),
-      activities: values.getAll('activities'),
-      fee: text(values, 'fee') || null,
-      notes: text(values, 'notes') || null,
-      pausedReason: text(values, 'pausedReason') || null,
-      reopenOn: text(values, 'reopenOn') || null,
-    }),
+    () => {
+      onDirtyChange?.(false);
+      notify.success('Đã lưu lịch tham quan');
+    },
   );
+
+  useEffect(() => {
+    register?.({
+      save: async () => {
+        if (!formRef.current) return true;
+        if (!formRef.current.reportValidity()) return false;
+        try {
+          await write.mutateAsync(new FormData(formRef.current));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      reset: () => {
+        formRef.current?.reset();
+        onDirtyChange?.(false);
+      },
+    });
+  }, [register, write, onDirtyChange]);
+
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form
+      ref={formRef}
+      onInput={() => onDirtyChange?.(true)}
+      onChange={() => onDirtyChange?.(true)}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
       <label className={styles.check}>
         <input type="checkbox" name="enabled" defaultChecked={visit.enabled} /> Vườn có đón khách
       </label>
@@ -740,11 +1074,8 @@ function VisitForm({ visit }: { visit: VisitSettings }) {
         type="date"
         defaultValue={visit.reopenOn}
       />
-      <Feedback
-        error={write.error}
-        success={write.isSuccess ? 'Đã lưu lịch tham quan.' : undefined}
-      />
-      <Button disabled={write.isPending}>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : 'Lưu lịch tham quan'}
       </Button>
     </form>
@@ -752,13 +1083,15 @@ function VisitForm({ visit }: { visit: VisitSettings }) {
 }
 
 function CertificateForm({ certificate }: { certificate?: Certificate }) {
-  const write = useWrite((values: FormData) =>
-    saveCertificate(certificate?.id, {
-      name: text(values, 'name'),
-      issuer: text(values, 'issuer'),
-      issuedOn: text(values, 'issuedOn'),
-      expiresOn: text(values, 'expiresOn') || null,
-    }),
+  const write = useWrite(
+    (values: FormData) =>
+      saveCertificate(certificate?.id, {
+        name: text(values, 'name'),
+        issuer: text(values, 'issuer'),
+        issuedOn: text(values, 'issuedOn'),
+        expiresOn: text(values, 'expiresOn') || null,
+      }),
+    () => notify.success('Đã lưu chứng nhận'),
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
@@ -798,8 +1131,10 @@ function CertificateForm({ certificate }: { certificate?: Certificate }) {
           defaultValue={certificate?.expiresOn}
         />
       </div>
-      <Feedback error={write.error} success={write.isSuccess ? 'Đã lưu chứng nhận.' : undefined} />
-      <Button disabled={write.isPending}>{write.isPending ? 'Đang lưu…' : 'Lưu chứng nhận'}</Button>
+      <Feedback error={write.error} />
+      <Button busy={write.isPending} disabled={write.isPending}>
+        {write.isPending ? 'Đang lưu…' : 'Lưu chứng nhận'}
+      </Button>
     </form>
   );
 }

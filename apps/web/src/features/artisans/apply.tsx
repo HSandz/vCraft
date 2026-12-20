@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useNavigate } from 'react-router';
+import { Navigate, useBlocker, useNavigate } from 'react-router';
 import { Select, TextField } from '../../components/controls';
 import { ImagePicker } from '../../components/image-picker';
 import { Stepper } from '../../components/stepper';
 import type { StepItem } from '../../components/stepper-model';
-import { Button, ConfirmDialog, ErrorState, Field, Loading, Notice } from '../../components/ui';
+import {
+  ActionLink,
+  Button,
+  ConfirmDialog,
+  ErrorState,
+  Field,
+  Loading,
+  Notice,
+} from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { useFieldErrors } from '../../lib/use-field-errors';
 import { normalizePhone } from '../../lib/format';
+import { notify } from '../../lib/notify';
 import { sessionKey, resendEmailVerification, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { validateFarmApply } from '../auth/validation';
@@ -17,6 +26,7 @@ import { getCategories } from '../catalog/api';
 import { Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
 import { applyForFarm } from './manage-api';
+import manageStyles from './manage.module.css';
 
 const STEPS: StepItem[] = [
   { key: 'farm', label: 'Nhà vườn', note: 'Tên vườn & hoa chủ lực' },
@@ -63,6 +73,7 @@ function FarmApply() {
 function VerifyFirst() {
   const resend = useMutation({
     mutationFn: resendEmailVerification,
+    onSuccess: () => notify.success('Đã yêu cầu gửi thư xác minh mới'),
   });
   return (
     <section className={workspace.panel} aria-labelledby="farm-verify">
@@ -72,14 +83,13 @@ function VerifyFirst() {
         lại thư xác minh rồi quay lại trang này.
       </p>
       {resend.isError && <Notice tone="error">{resend.error.message}</Notice>}
-      {resend.isSuccess && (
-        <Notice tone="success">Đã yêu cầu gửi thư mới. Hãy kiểm tra hộp thư.</Notice>
-      )}
       <div className={authStyles.cardActions}>
         <Button busy={resend.isPending} onClick={() => resend.mutate()}>
           Gửi lại thư xác minh
         </Button>
-        <Link to="/xac-minh-email">Xem hướng dẫn xác minh</Link>
+        <ActionLink tone="quiet" to="/xac-minh-email">
+          Xem hướng dẫn xác minh
+        </ActionLink>
       </div>
     </section>
   );
@@ -94,15 +104,36 @@ function ApplyForm({
 }) {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [values, setValues] = useState<Record<string, string>>({
+  const initialValues: Record<string, string> = {
     ownerName: defaultOwnerName,
     phone: defaultPhone,
-  });
+  };
+  const [values, setValues] = useState<Record<string, string>>(initialValues);
   const [files, setFiles] = useState<File[]>([]);
+  const [activeSection, setActiveSection] = useState('chu-ho');
+  const [submitted, setSubmitted] = useState(false);
   const { errors, set: setErrors, setFromError, clear } = useFieldErrors(imageAlias);
   const [progress, setProgress] = useState<number>();
   const [confirm, setConfirm] = useState(false);
   const errorRef = useRef<HTMLDivElement>(null);
+
+  const isDirty =
+    !submitted &&
+    (files.length > 0 ||
+      values.ownerName !== defaultOwnerName ||
+      values.phone !== defaultPhone ||
+      Boolean(values.name || values.address || values.mainCategoryId || values.note));
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
+  const blocker = useBlocker(isDirty);
 
   const categories = useQuery({
     queryKey: ['categories'],
@@ -120,8 +151,10 @@ function ApplyForm({
       await applyForFarm(body, setProgress);
     },
     onSuccess: async () => {
+      setSubmitted(true);
+      notify.success('Đã gửi hồ sơ nhà vườn');
       await client.invalidateQueries({ queryKey: sessionKey });
-      navigate('/quan-ly/ho-so', { replace: true, state: { notice: 'Đã gửi hồ sơ nhà vườn.' } });
+      navigate('/quan-ly/ho-so', { replace: true });
     },
     onError: (error) => {
       setFromError(error);
@@ -178,90 +211,169 @@ function ApplyForm({
         ? 'evidence'
         : 'farm';
 
+  const handleSubmitCheck = () => {
+    if (mutation.isPending) return;
+    const found = validateFarmApply(values, files);
+    setErrors(found);
+    if (!Object.keys(found).length) setConfirm(true);
+  };
+
+  const handleReset = () => {
+    setValues({ ownerName: defaultOwnerName, phone: defaultPhone });
+    setFiles([]);
+    setErrors({});
+    notify.info('Đã đặt lại biểu mẫu');
+  };
+
   return (
-    <section className={workspace.panel} aria-labelledby="farm-apply">
-      <h2 id="farm-apply">Hồ sơ nhà vườn</h2>
-      <div className={authStyles.artisanStepperBox}>
-        <Stepper steps={STEPS} current={step} label="Quy trình mở và duyệt nhà vườn" />
-      </div>
-      <form
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (mutation.isPending) return;
-          const found = validateFarmApply(values, files);
-          setErrors(found);
-          if (!Object.keys(found).length) setConfirm(true);
-        }}
-      >
-        <fieldset className={authStyles.fieldset}>
-          <legend>Chủ hộ</legend>
-          {field('ownerName', 'Họ tên chủ hộ', 'text', 'name', undefined, 120)}
-          {field(
-            'phone',
-            'Số điện thoại',
-            'tel',
-            'tel',
-            'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
-          )}
-        </fieldset>
-        <fieldset className={authStyles.fieldset}>
-          <legend>Nhà vườn</legend>
-          {field('name', 'Tên nhà vườn', 'text', 'organization', undefined, 80)}
-          {field('address', 'Địa chỉ vườn tại Tây Tựu', 'text', 'street-address', undefined, 255)}
-          {categories.isPending ? (
-            <Loading />
-          ) : categories.isError ? (
-            <ErrorState error={categories.error} retry={() => void categories.refetch()} />
-          ) : (
-            <Field name="mainCategoryId" label="Loại hoa chính" error={errors.mainCategoryId}>
-              <Select
-                id="mainCategoryId"
-                name="mainCategoryId"
-                aria-invalid={Boolean(errors.mainCategoryId?.length)}
-                aria-describedby={
-                  errors.mainCategoryId?.length ? 'mainCategoryId-error' : undefined
-                }
-                value={values.mainCategoryId ?? ''}
-                onChange={(e) => {
-                  setValues({ ...values, mainCategoryId: e.target.value });
-                  clear('mainCategoryId');
-                }}
-              >
-                <option value="">Chọn loại hoa</option>
-                {categories.data.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-          {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000, false)}
-        </fieldset>
-        <fieldset className={authStyles.fieldset}>
-          <legend>Minh chứng</legend>
-          <ImagePicker
-            files={files}
-            onChange={(next) => {
-              setFiles(next);
-              clear('images');
+    <div className={manageStyles.layout}>
+      <nav className={manageStyles.sectionNav} aria-label="Các mục hồ sơ mở nhà vườn">
+        <p className={manageStyles.navTitle}>Mục đăng ký</p>
+        {[
+          { id: 'chu-ho', label: 'Chủ hộ' },
+          { id: 'nha-vuon', label: 'Nhà vườn' },
+          { id: 'minh-chung', label: 'Ảnh minh chứng' },
+        ].map((item) => (
+          <a
+            key={item.id}
+            href={`#${item.id}`}
+            className={manageStyles.navLink}
+            aria-current={activeSection === item.id ? 'location' : undefined}
+            onClick={() => setActiveSection(item.id)}
+          >
+            <span>{item.label}</span>
+          </a>
+        ))}
+      </nav>
+      <div className={manageStyles.sections}>
+        <section className={workspace.panel} aria-labelledby="farm-apply">
+          <h2 id="farm-apply">Hồ sơ nhà vườn</h2>
+          <div className={authStyles.artisanStepperBox}>
+            <Stepper steps={STEPS} current={step} label="Quy trình mở và duyệt nhà vườn" />
+          </div>
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSubmitCheck();
             }}
-            max={5}
-            disabled={mutation.isPending}
-            progress={progress}
-          />
-          {errors.images?.length ? <Notice tone="error">{errors.images.join(' ')}</Notice> : null}
-        </fieldset>
-        {mutation.isError && (
-          <Notice tone="error" focusRef={errorRef} tabIndex={-1}>
-            {mutation.error.message}
-          </Notice>
+          >
+            <fieldset id="chu-ho" className={`${authStyles.fieldset} ${manageStyles.sectionPanel}`}>
+              <legend>Chủ hộ</legend>
+              {field('ownerName', 'Họ tên chủ hộ', 'text', 'name', undefined, 120)}
+              {field(
+                'phone',
+                'Số điện thoại',
+                'tel',
+                'tel',
+                'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
+              )}
+            </fieldset>
+            <fieldset
+              id="nha-vuon"
+              className={`${authStyles.fieldset} ${manageStyles.sectionPanel}`}
+            >
+              <legend>Nhà vườn</legend>
+              {field('name', 'Tên nhà vườn', 'text', 'organization', undefined, 80)}
+              {field(
+                'address',
+                'Địa chỉ vườn tại Tây Tựu',
+                'text',
+                'street-address',
+                undefined,
+                255,
+              )}
+              {categories.isPending ? (
+                <Loading />
+              ) : categories.isError ? (
+                <ErrorState error={categories.error} retry={() => void categories.refetch()} />
+              ) : (
+                <Field name="mainCategoryId" label="Loại hoa chính" error={errors.mainCategoryId}>
+                  <Select
+                    id="mainCategoryId"
+                    name="mainCategoryId"
+                    aria-invalid={Boolean(errors.mainCategoryId?.length)}
+                    aria-describedby={
+                      errors.mainCategoryId?.length ? 'mainCategoryId-error' : undefined
+                    }
+                    value={values.mainCategoryId ?? ''}
+                    onChange={(e) => {
+                      setValues({ ...values, mainCategoryId: e.target.value });
+                      clear('mainCategoryId');
+                    }}
+                  >
+                    <option value="">Chọn loại hoa</option>
+                    {categories.data.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              )}
+              {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000, false)}
+            </fieldset>
+            <fieldset
+              id="minh-chung"
+              className={`${authStyles.fieldset} ${manageStyles.sectionPanel}`}
+            >
+              <legend>Minh chứng</legend>
+              <ImagePicker
+                files={files}
+                onChange={(next) => {
+                  setFiles(next);
+                  clear('images');
+                }}
+                max={5}
+                disabled={mutation.isPending}
+                progress={progress}
+              />
+              {errors.images?.length ? (
+                <Notice tone="error">{errors.images.join(' ')}</Notice>
+              ) : null}
+            </fieldset>
+            {mutation.isError && (
+              <Notice tone="error" focusRef={errorRef} tabIndex={-1}>
+                {mutation.error.message}
+              </Notice>
+            )}
+            <Button type="submit" busy={mutation.isPending} disabled={!categories.data}>
+              {mutation.isPending ? 'Đang gửi…' : 'Gửi hồ sơ nhà vườn'}
+            </Button>
+          </form>
+        </section>
+
+        {isDirty && (
+          <div className={manageStyles.saveBar} role="region" aria-label="Hồ sơ đang nhập">
+            <div className={manageStyles.saveBarInfo}>
+              <span className={manageStyles.saveBarTitle}>Hồ sơ mở nhà vườn chưa gửi</span>
+              <span className={manageStyles.saveBarSub}>
+                Kiểm tra lại thông tin và ảnh minh chứng trước khi nộp cho Ban quản lý.
+              </span>
+            </div>
+            <div className={manageStyles.saveBarActions}>
+              <Button
+                type="button"
+                tone="quiet"
+                className={manageStyles.saveBarUndo}
+                disabled={mutation.isPending}
+                onClick={handleReset}
+              >
+                Hoàn tác
+              </Button>
+              <Button
+                type="button"
+                busy={mutation.isPending}
+                disabled={!categories.data || mutation.isPending}
+                onClick={handleSubmitCheck}
+              >
+                {mutation.isPending ? 'Đang gửi…' : 'Gửi hồ sơ nhà vườn'}
+              </Button>
+            </div>
+          </div>
         )}
-        <Button type="submit" busy={mutation.isPending} disabled={!categories.data}>
-          {mutation.isPending ? 'Đang gửi…' : 'Gửi hồ sơ nhà vườn'}
-        </Button>
-      </form>
+      </div>
+
       <ConfirmDialog
         open={confirm}
         title="Gửi hồ sơ nhà vườn?"
@@ -280,6 +392,17 @@ function ApplyForm({
           </div>
         )}
       </ConfirmDialog>
-    </section>
+
+      <ConfirmDialog
+        open={blocker.state === 'blocked'}
+        title="Rời trang khi chưa gửi hồ sơ?"
+        confirmLabel="Rời trang"
+        danger
+        onClose={() => blocker.reset?.()}
+        onConfirm={() => blocker.proceed?.()}
+      >
+        <p>Thông tin và ảnh minh chứng bạn vừa nhập chưa được gửi. Nếu rời đi ngay sẽ bị mất.</p>
+      </ConfirmDialog>
+    </div>
   );
 }

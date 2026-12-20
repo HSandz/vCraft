@@ -1,11 +1,12 @@
 import { useMinWidth } from '../../lib/media-query';
-import { useRef, useState } from 'react';
+import { useContext, useId, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { Disclosure } from '../../components/disclosure';
 import { LotStamp } from '../../components/design';
+import { PhotoViewer } from '../../components/photo-lightbox';
 import { ActionLink, Button, Empty, ListRow, Photo, StatusPill } from '../../components/ui';
 import { date, unitName } from '../../lib/format';
-import type { Page } from '../../lib/types';
+import { notify } from '../../lib/notify';
+import type { Media, Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { WorkspaceFileInput } from '../workspace/file-input';
@@ -27,6 +28,7 @@ import {
 import { groupBatchesByStage, QUICK_STAGE_CHIPS } from './stage-board';
 import boardStyles from './stage-board.module.css';
 import { ActionMenu } from '../workspace/action-menu';
+import { MenuContext } from '../workspace/action-menu-context';
 
 const batchesRoute = '/quan-ly/lo';
 
@@ -245,6 +247,7 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
       return saveBatch(batch?.id, body);
     },
     (saved) => {
+      notify.success(batch ? 'Đã lưu thông tin lô' : 'Đã tạo lô hoa mới');
       if (!batch) navigate(`${batchesRoute}/${saved.id}`);
     },
   );
@@ -388,10 +391,7 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
           />
         </div>
       </div>
-      <Feedback
-        error={write.error}
-        success={write.isSuccess ? 'Đã lưu thông tin lô.' : undefined}
-      />
+      <Feedback error={write.error} />
       {blocked && (
         <p role="alert" tabIndex={-1} ref={blockedRef} className={styles.danger}>
           {blocked}{' '}
@@ -400,7 +400,7 @@ function BatchForm({ batch }: { batch?: BatchDetail }) {
           )}
         </p>
       )}
-      <Button disabled={write.isPending}>
+      <Button busy={write.isPending} disabled={write.isPending}>
         {write.isPending ? 'Đang lưu…' : batch ? 'Lưu thông tin lô' : 'Tạo lô hoa'}
       </Button>
     </form>
@@ -419,13 +419,60 @@ function BatchLoader({ id }: { id: string }) {
   );
 }
 
+type BatchTab = 'record' | 'journal' | 'qr';
+
+function MenuActionButton({ onSelect, label }: { onSelect: () => void; label: string }) {
+  const menu = useContext(MenuContext);
+  return (
+    <Button
+      type="button"
+      tone="quiet"
+      onClick={() => {
+        menu?.dismiss();
+        onSelect();
+      }}
+    >
+      {label}
+    </Button>
+  );
+}
+
 function BatchContent({ batch }: { batch: BatchDetail }) {
   const navigate = useNavigate();
+  const tabBaseId = useId();
   const endpoint = `${myBatchesPath}/${batch.id}`;
   const editable = batch.status === 'draft' || batch.status === 'published';
   const publicLot = batch.status === 'published' || batch.status === 'closed';
   const [editInfo, setEditInfo] = useState(false);
+  const [editingMilestoneId, setEditingMilestoneId] = useState<string | null>(null);
+  const [viewer, setViewer] = useState<{ photos: Media[]; label: string; index: number } | null>(
+    null,
+  );
   const draft = batch.status === 'draft';
+  const tabs: { id: BatchTab; label: string; count?: number }[] = [
+    ...(editable ? [{ id: 'record' as const, label: 'Ghi nhật ký' }] : []),
+    { id: 'journal' as const, label: 'Xem nhật ký', count: batch.milestones.length },
+    ...(publicLot ? [{ id: 'qr' as const, label: 'Tem QR' }] : []),
+  ];
+  const defaultTab: BatchTab =
+    batch.milestones.length > 0 ? 'journal' : editable ? 'record' : 'journal';
+  const [activeTab, setActiveTab] = useState<BatchTab>(defaultTab);
+  const resolvedTab = tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0]!.id;
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const onTabKeyDown = (event: React.KeyboardEvent, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = tabs[nextIndex]!;
+    setActiveTab(next.id);
+    tabRefs.current[next.id]?.focus();
+  };
+
   const checklist = [
     {
       label: 'Câu chuyện của lô có ít nhất 20 ký tự',
@@ -478,21 +525,6 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
           )
         }
       />
-      <nav className={styles.farmCardActions} aria-label="Thao tác với lô">
-        {editable && (
-          <a className={styles.secondaryAction} href="#ghi-moc">
-            Ghi nhật ký
-          </a>
-        )}
-        <a className={styles.secondaryAction} href="#nhat-ky">
-          Xem nhật ký
-        </a>
-        {publicLot && (
-          <a className={styles.secondaryAction} href="#tem-qr">
-            Tem QR
-          </a>
-        )}
-      </nav>
       {draft && (
         <section className={styles.panel}>
           <h2>Trước khi công bố</h2>
@@ -544,50 +576,167 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
         )}
         {editable && editInfo && <BatchForm batch={batch} />}
       </section>
-      {editable && (
-        <section className={styles.panel} id="ghi-moc">
+
+      <div className={boardStyles.tabs} role="tablist" aria-label="Thao tác với lô">
+        {tabs.map((tab, index) => {
+          const selected = resolvedTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(node) => {
+                tabRefs.current[tab.id] = node;
+              }}
+              id={`${tabBaseId}-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${tabBaseId}-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              className={boardStyles.tab}
+              onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+            >
+              {tab.label}
+              {tab.count !== undefined && <span className={boardStyles.tabCount}>{tab.count}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {editable && resolvedTab === 'record' && (
+        <section
+          className={styles.panel}
+          id={`${tabBaseId}-panel-record`}
+          role="tabpanel"
+          aria-labelledby={`${tabBaseId}-tab-record`}
+        >
           <h2>Ghi mốc nhật ký</h2>
-          <MilestoneForm batch={batch} />
+          <MilestoneForm batch={batch} onSaved={() => setActiveTab('journal')} />
         </section>
       )}
-      <section className={styles.panel}>
-        <h2 id="nhat-ky">Nhật ký ({batch.milestones.length})</h2>
-        {batch.milestones.length ? (
-          <ol className={styles.workspaceTimeline}>
-            {batch.milestones.map((milestone) => (
-              <li key={milestone.id}>
-                <h3>{milestone.stage}</h3>
-                <time dateTime={milestone.doneOn}>{date(milestone.doneOn)}</time>
-                {milestone.description && <p>{milestone.description}</p>}
-                <div className={styles.mediaGrid}>
-                  {milestone.images.map((photo, i) => (
-                    <Photo
-                      key={photo.id}
-                      media={photo}
-                      alt={photo.alt ?? `${milestone.stage} · ảnh ${i + 1}`}
-                    />
-                  ))}
-                </div>
-                {editable && (
-                  <Disclosure summary={<>Sửa hoặc xóa mốc {milestone.stage}</>}>
-                    <MilestoneForm batch={batch} milestone={milestone} />
-                  </Disclosure>
-                )}
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <Empty title="Chưa có mốc nhật ký">
-            Ghi công đoạn đầu tiên và chọn ảnh từ điện thoại.
-          </Empty>
-        )}
-      </section>
-      {publicLot && <QrPanel batch={batch} />}
+
+      {resolvedTab === 'journal' && (
+        <section
+          className={styles.panel}
+          id={`${tabBaseId}-panel-journal`}
+          role="tabpanel"
+          aria-labelledby={`${tabBaseId}-tab-journal`}
+        >
+          <h2>Nhật ký ({batch.milestones.length})</h2>
+          {batch.milestones.length ? (
+            <ol className={styles.workspaceTimeline}>
+              {batch.milestones.map((milestone) => (
+                <li key={milestone.id}>
+                  <div className={boardStyles.milestoneHead}>
+                    <div>
+                      <h3>{milestone.stage}</h3>
+                      <time dateTime={milestone.doneOn}>{date(milestone.doneOn)}</time>
+                    </div>
+                    {editable && (
+                      <ActionMenu compact context={`mốc ${milestone.stage}`}>
+                        <MenuActionButton
+                          label={editingMilestoneId === milestone.id ? 'Đóng chỉnh sửa' : 'Sửa'}
+                          onSelect={() =>
+                            setEditingMilestoneId((cur) =>
+                              cur === milestone.id ? null : milestone.id,
+                            )
+                          }
+                        />
+                        <Command
+                          endpoint={`${myBatchesPath}/${batch.id}/milestones/${milestone.id}`}
+                          method="DELETE"
+                          label="Xóa"
+                          danger
+                          confirm="Mốc và ảnh của mốc bị xóa khỏi nhật ký lô, không khôi phục được."
+                        />
+                      </ActionMenu>
+                    )}
+                  </div>
+                  {milestone.description && <p>{milestone.description}</p>}
+                  {milestone.images.length > 0 && (
+                    <div className={styles.mediaGrid}>
+                      {milestone.images.map((photo, i) => (
+                        <button
+                          key={photo.id}
+                          type="button"
+                          className={boardStyles.photoBtn}
+                          aria-label={`Xem lớn: ${milestone.stage} · ảnh ${i + 1}`}
+                          onClick={() =>
+                            setViewer({
+                              photos: milestone.images,
+                              label: milestone.stage,
+                              index: i,
+                            })
+                          }
+                        >
+                          <Photo
+                            media={photo}
+                            alt={photo.alt ?? `${milestone.stage} · ảnh ${i + 1}`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {editable && editingMilestoneId === milestone.id && (
+                    <div className={boardStyles.milestoneEditBox}>
+                      <div className={boardStyles.milestoneEditHeader}>
+                        <h4>Sửa mốc {milestone.stage}</h4>
+                        <Button
+                          type="button"
+                          tone="quiet"
+                          onClick={() => setEditingMilestoneId(null)}
+                        >
+                          Đóng
+                        </Button>
+                      </div>
+                      <MilestoneForm
+                        batch={batch}
+                        milestone={milestone}
+                        onSaved={() => setEditingMilestoneId(null)}
+                      />
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Empty title="Chưa có mốc nhật ký">
+              <p>Ghi công đoạn đầu tiên và chọn ảnh từ điện thoại.</p>
+              {editable && (
+                <Button type="button" onClick={() => setActiveTab('record')}>
+                  Ghi mốc đầu tiên
+                </Button>
+              )}
+            </Empty>
+          )}
+        </section>
+      )}
+
+      {publicLot && resolvedTab === 'qr' && (
+        <div id={`${tabBaseId}-panel-qr`} role="tabpanel" aria-labelledby={`${tabBaseId}-tab-qr`}>
+          <QrPanel batch={batch} />
+        </div>
+      )}
+
+      <PhotoViewer
+        photos={viewer?.photos ?? []}
+        label={viewer?.label ?? ''}
+        index={viewer ? viewer.index : null}
+        onClose={() => setViewer(null)}
+      />
     </>
   );
 }
 
-function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: Milestone }) {
+function MilestoneForm({
+  batch,
+  milestone,
+  onSaved,
+}: {
+  batch: BatchDetail;
+  milestone?: Milestone;
+  onSaved?: () => void;
+}) {
   const suggested = useWorkspaceQuery<string[]>(myBatchesPath + '/stage-suggestions');
   const [progress, setProgress] = useState<number>();
   const key = useRef<string | null>(null);
@@ -606,14 +755,15 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
       }
     },
     () => {
+      notify.success(milestone ? 'Đã cập nhật mốc nhật ký' : 'Đã lưu mốc nhật ký');
       if (!milestone) {
         element.current?.reset();
         key.current = null;
       }
+      onSaved?.();
     },
   );
   const input = { errors: write.fields, disabled: write.isPending };
-  const endpoint = `${myBatchesPath}/${batch.id}/milestones/${milestone?.id}`;
   const chipStages = [...new Set([...QUICK_STAGE_CHIPS, ...(suggested.data ?? [])])].slice(0, 8);
   const fillStage = (value: string) => {
     const stageInput = element.current?.elements.namedItem('stage');
@@ -710,34 +860,22 @@ function MilestoneForm({ batch, milestone }: { batch: BatchDetail; milestone?: M
             Đang tải ảnh <progress max={100} value={progress} /> {progress}%
           </p>
         )}
-        <Feedback
-          error={write.error}
-          success={write.isSuccess ? 'Đã lưu mốc nhật ký.' : undefined}
-        />
-        <Button disabled={write.isPending}>
+        <Feedback error={write.error} />
+        <Button busy={write.isPending} disabled={write.isPending}>
           {write.isPending ? 'Đang lưu…' : milestone ? 'Lưu thay đổi mốc' : 'Thêm mốc nhật ký'}
         </Button>
       </form>
       {milestone && (
-        <>
-          <div>
-            <h4>Ảnh công đoạn</h4>
-            <MediaEditor
-              label="Ảnh công đoạn"
-              ownerType="milestone"
-              ownerId={milestone.id}
-              images={milestone.images}
-              maximum={10}
-            />
-          </div>
-          <Command
-            endpoint={endpoint}
-            method="DELETE"
-            label="Xóa mốc nhật ký"
-            danger
-            confirm="Mốc và ảnh của mốc bị xóa khỏi nhật ký lô, không khôi phục được."
+        <div>
+          <h4>Ảnh công đoạn</h4>
+          <MediaEditor
+            label="Ảnh công đoạn"
+            ownerType="milestone"
+            ownerId={milestone.id}
+            images={milestone.images}
+            maximum={10}
           />
-        </>
+        </div>
       )}
     </>
   );
@@ -781,13 +919,26 @@ function QrPanel({ batch }: { batch: BatchDetail }) {
       )}
       <p>{batch.traceUrl}</p>
       <div className={styles.actions}>
-        <a href={batch.qrUrl + '?download=1'} download>
+        <a className={boardStyles.downloadLink} href={batch.qrUrl + '?download=1'} download>
           Tải tem QR
         </a>
         <Button disabled={!available} onClick={() => window.print()}>
           In tem lô
         </Button>
-        <Link to={`/lo/${batch.code}`}>Mở trang truy xuất</Link>
+        <Button
+          type="button"
+          tone="quiet"
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(batch.traceUrl)
+              .then(() => notify.copied('liên kết truy xuất'));
+          }}
+        >
+          Chép liên kết
+        </Button>
+        <ActionLink tone="quiet" to={`/lo/${batch.code}`}>
+          Mở trang truy xuất
+        </ActionLink>
       </div>
     </section>
   );
