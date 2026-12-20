@@ -23,6 +23,7 @@ Cập nhật 19/12/2026 (vòng cải thiện theo tiêu chí chấm): [an ninh](
 | Kế hoạch nâng cấp giao diện theo bản sắc làng hoa cho mọi vai trò (đề xuất 02/12/2026, chưa duyệt; gồm bộ ảnh tạo thêm) | [Kế hoạch bản sắc làng hoa](ui-identity-plan.md), [prompt cho agent](ui-identity-prompts.md) |
 | Tài khoản thành viên chung, mở nhà vườn như mở shop (QĐ-10, QĐ-22; đã triển khai trên `main`) | [Kế hoạch 003](../plans/003-unified-accounts.md), [tài khoản](features/auth.md), [nhà vườn](features/artisans.md), [không gian làm việc](features/workspace.md) |
 | Rà soát UI/UX toàn trang theo vai trò (2026-11-28, tiếng Anh) và báo cáo ảnh `npm run ui:report` | [Rà soát UI/UX](ui-ux-review.md) |
+| Kiểm tra chi tiết UI/UX mọi trang và luồng (20/12/2026, tiếng Anh): toast, header, khu làm việc, thanh toán, lỗi luồng giỏ/thanh toán, thư viện đề xuất | [Kiểm tra UI/UX 20/12](ui-ux-audit-2026-12-20.md) |
 | Viết hoặc cập nhật docs | [Quy ước tài liệu](documentation.md), [mẫu tính năng](templates/feature.md) |
 | Quy tắc dành cho agent | [AGENTS.md](../AGENTS.md) |
 
