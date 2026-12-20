@@ -1,5 +1,7 @@
+import { useEffect, useMemo, useState } from 'react';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
+import { PhotoViewer } from '../../components/photo-lightbox';
 import { ThreadAction } from '../messaging/thread-action';
 import { activityNames, googleMapsDirectionsUrl } from '../village-map/api';
 import { CornerFrame, PaperTexture, Seal } from '../../components/ornament';
@@ -14,6 +16,7 @@ import {
 import { date, unitName, decimal, responseTime, vnd } from '../../lib/format';
 import {
   ActionLink,
+  Button,
   Empty,
   ErrorState,
   Field,
@@ -155,6 +158,11 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const { params, page, update } = useFilters();
   const heroStyle = useHeroTransition(`/nha-vuon/${a.slug}`, 'farm-hero');
   const headingRef = useArrivalFocus<HTMLHeadingElement>();
+  const [storyExpanded, setStoryExpanded] = useState(false);
+  const [productsExpanded, setProductsExpanded] = useState(false);
+  const [batchesExpanded, setBatchesExpanded] = useState(false);
+  const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
+
   const storeQuery = params.get('q') ?? '';
   const storeCategory = params.get('loai') ?? '';
   const storeForm = params.get('hinh-thuc') ?? '';
@@ -190,6 +198,13 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   });
   const [lead, ...paragraphs] = a.story.split(/\n\s*\n/);
   const quote = /^“[^”]+”$/.test(lead) ? lead.slice(1, -1) : null;
+  const storyParagraphs = quote ? paragraphs : [lead, ...paragraphs].filter(Boolean);
+  const storyIsLong = storyParagraphs.length > 2 || storyParagraphs.join('\n\n').length > 420;
+  const visibleStory =
+    storyIsLong && !storyExpanded
+      ? storyParagraphs.slice(0, 2).join('\n\n').slice(0, 420).trimEnd() + '…'
+      : storyParagraphs.join('\n\n');
+
   // Ảnh đại diện đã nằm trong khung vòm ở đầu trang nên không lặp lại trong thư viện ảnh vườn.
   const gallery = a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id);
   const metrics = a.metrics;
@@ -200,6 +215,48 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const storeItems = (products.data?.items ?? []).filter(
     (p) => !browsing || !featuredIds.has(p.id),
   );
+  const INITIAL_PRODUCTS = 8;
+  const INITIAL_BATCHES = 4;
+  const visibleStoreItems =
+    browsing && !productsExpanded && storeItems.length > INITIAL_PRODUCTS
+      ? storeItems.slice(0, INITIAL_PRODUCTS)
+      : storeItems;
+  const allBatches = a.activeBatches ?? [];
+  const visibleBatches =
+    !batchesExpanded && allBatches.length > INITIAL_BATCHES
+      ? allBatches.slice(0, INITIAL_BATCHES)
+      : allBatches;
+
+  const sectionLinks = useMemo(
+    () =>
+      [
+        { id: 'hoa-vuon', label: 'Hoa' },
+        { id: 'den-vuon', label: 'Trải nghiệm' },
+        ...(allBatches.length ? [{ id: 'batches-heading', label: 'Lứa' }] : []),
+        { id: 'danh-gia-vuon', label: 'Đánh giá' },
+      ] as const,
+    [allBatches.length],
+  );
+  const [activeSection, setActiveSection] = useState<string>(sectionLinks[0]?.id ?? 'hoa-vuon');
+
+  useEffect(() => {
+    const ids = sectionLinks.map((s) => s.id);
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (!elements.length || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((aEntry, bEntry) => aEntry.boundingClientRect.top - bEntry.boundingClientRect.top);
+        if (visible[0]?.target.id) setActiveSection(visible[0].target.id);
+      },
+      { rootMargin: '-120px 0px -55% 0px', threshold: 0 },
+    );
+    for (const el of elements) observer.observe(el);
+    return () => observer.disconnect();
+  }, [sectionLinks]);
   return (
     <>
       <title>{`${a.name} · vBloom`}</title>
@@ -253,10 +310,16 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
       </header>
       <div className={styles.shell}>
         <nav className={styles.shortcuts} aria-label="Khám phá nhà vườn">
-          <a href={a.featuredProducts?.length ? '#featured-heading' : '#mua-hoa'}>Mua hoa</a>
-          {Boolean(a.featuredProducts?.length) && <a href="#mua-hoa">Lọc hoa</a>}
-          <a href="#den-vuon">Đến vườn</a>
-          {Boolean(a.activeBatches?.length) && <a href="#batches-heading">Nhật ký lô</a>}
+          {sectionLinks.map((section) => (
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              aria-current={activeSection === section.id ? 'true' : undefined}
+              onClick={() => setActiveSection(section.id)}
+            >
+              {section.label}
+            </a>
+          ))}
         </nav>
         {metrics &&
           (metrics.reviewCount > 0 ||
@@ -297,23 +360,25 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               )}
             </section>
           )}
-        {a.featuredProducts && a.featuredProducts.length > 0 && (
-          <section className={styles.showcase} aria-labelledby="featured-heading">
-            <div className={common.sectionHeading}>
-              <h2 id="featured-heading">Hoa nổi bật tại vườn</h2>
-            </div>
-            <div className={common.grid}>
-              {a.featuredProducts.map((p) => (
-                <ProductCard
-                  key={p.id}
-                  product={p}
-                  seasonMonths={p.seasonMonths}
-                  headingLevel={3}
-                />
-              ))}
-            </div>
-          </section>
-        )}
+        <div id="hoa-vuon" className={styles.sectionAnchor}>
+          {a.featuredProducts && a.featuredProducts.length > 0 && (
+            <section className={styles.showcase} aria-labelledby="featured-heading">
+              <div className={common.sectionHeading}>
+                <h2 id="featured-heading">Hoa nổi bật tại vườn</h2>
+              </div>
+              <div className={common.grid}>
+                {a.featuredProducts.map((p) => (
+                  <ProductCard
+                    key={p.id}
+                    product={p}
+                    seasonMonths={p.seasonMonths}
+                    headingLevel={3}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
         <div className={styles.content}>
           <div>
             <PaperTexture variant="giay-do" as="section" className={styles.story}>
@@ -322,15 +387,36 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 <p className={common.muted}>Gắn bó với nghề từ năm {a.foundedYear}</p>
               )}
               {quote && <blockquote>“{quote}”</blockquote>}
-              <p>{quote ? paragraphs.join('\n\n') : a.story}</p>
+              <p>{visibleStory}</p>
+              {storyIsLong && (
+                <Button
+                  type="button"
+                  tone="quiet"
+                  onClick={() => setStoryExpanded((open) => !open)}
+                >
+                  {storyExpanded ? 'Thu gọn chuyện vườn' : 'Đọc thêm chuyện vườn'}
+                </Button>
+              )}
             </PaperTexture>
             <div className={styles.photos} data-count={gallery.length}>
-              {gallery.map((image) => (
-                <a key={image.id} href={image.large} target="_blank" rel="noreferrer">
+              {gallery.map((image, idx) => (
+                <button
+                  key={image.id}
+                  type="button"
+                  className={styles.photoBtn}
+                  aria-label={`Xem lớn ảnh không gian ${a.name} (${idx + 1})`}
+                  onClick={() => setGalleryIndex(idx)}
+                >
                   <Photo media={image} alt={`Không gian ${a.name}`} large />
-                </a>
+                </button>
               ))}
             </div>
+            <PhotoViewer
+              photos={gallery}
+              label={`Không gian ${a.name}`}
+              index={galleryIndex}
+              onClose={() => setGalleryIndex(null)}
+            />
             {a.certificates.length > 0 && (
               <section className={styles.certificates}>
                 <h2>Chứng nhận</h2>
@@ -359,7 +445,9 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             )}
           </div>
           <aside className={styles.visit}>
-            <h2 id="den-vuon">Giờ đón khách</h2>
+            <h2 id="den-vuon" className={styles.sectionAnchor}>
+              Giờ đón khách
+            </h2>
             <StatusDot state={a.visit.status.state}>{a.visit.status.label}</StatusDot>
             {a.visit.status.state !== 'paused' && a.visit.status.todayHours && (
               <p>Giờ hôm nay: {a.visit.status.todayHours}</p>
@@ -528,7 +616,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 <p className={common.muted}>Vườn đang bày đủ hoa ở mục nổi bật phía trên.</p>
               )}
               <div className={common.grid}>
-                {storeItems.map((p) => (
+                {visibleStoreItems.map((p) => (
                   <ProductCard
                     key={p.id}
                     product={p}
@@ -538,6 +626,19 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                   />
                 ))}
               </div>
+              {browsing && storeItems.length > INITIAL_PRODUCTS && (
+                <div className={styles.showMoreRow}>
+                  <Button
+                    type="button"
+                    tone="secondary"
+                    onClick={() => setProductsExpanded((open) => !open)}
+                  >
+                    {productsExpanded
+                      ? 'Thu gọn danh sách hoa'
+                      : `Xem thêm ${storeItems.length - INITIAL_PRODUCTS} sản phẩm`}
+                  </Button>
+                </div>
+              )}
               <Pagination
                 total={products.data.total}
                 page={page}
@@ -551,11 +652,14 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             </Empty>
           )}
         </section>
-        {a.activeBatches && a.activeBatches.length > 0 && (
-          <section className={styles.products} aria-labelledby="batches-heading">
+        {allBatches.length > 0 && (
+          <section
+            className={`${styles.products} ${styles.sectionAnchor}`}
+            aria-labelledby="batches-heading"
+          >
             <h2 id="batches-heading">Các lứa hoa đang mở truy xuất</h2>
             <div className={styles.batchGrid}>
-              {a.activeBatches.map((batch) => (
+              {visibleBatches.map((batch) => (
                 <article key={batch.code} className={styles.batchCard}>
                   <Link to={`/lo/${batch.code}`}>
                     <Photo media={batch.cover} alt={batch.name} />
@@ -577,9 +681,24 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 </article>
               ))}
             </div>
+            {allBatches.length > INITIAL_BATCHES && (
+              <div className={styles.showMoreRow}>
+                <Button
+                  type="button"
+                  tone="secondary"
+                  onClick={() => setBatchesExpanded((open) => !open)}
+                >
+                  {batchesExpanded
+                    ? 'Thu gọn danh sách lứa'
+                    : `Xem thêm ${allBatches.length - INITIAL_BATCHES} lứa hoa`}
+                </Button>
+              </div>
+            )}
           </section>
         )}
-        <StorefrontReviews slug={a.slug} />
+        <div id="danh-gia-vuon" className={styles.sectionAnchor}>
+          <StorefrontReviews slug={a.slug} />
+        </div>
       </div>
     </>
   );

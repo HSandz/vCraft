@@ -310,21 +310,22 @@
 }
 
 .productCard :is(h2, h3) {
-  min-block-size: 2lh;
-  margin-top: 0.8rem;
+  margin-top: 0.75rem;
+  margin-bottom: 0;
   font-family: 'Be Vietnam Pro', sans-serif;
   font-weight: 600;
   letter-spacing: normal;
   font-size: var(--h3);
-  line-height: 1.45;
+  line-height: 1.38;
   overflow-wrap: anywhere;
 }
 .artisanLink {
   display: flex;
   align-items: center;
   width: fit-content;
-  min-block-size: 44px;
-  margin-bottom: 0.25rem;
+  min-block-size: 40px;
+  margin-top: -2px;
+  margin-bottom: 0.15rem;
 }
 .outOfSeason {
   margin: 4px 0 0;
@@ -1026,13 +1027,283 @@
   }
 }
 
-@media (max-height: 760px) {
-  .detail > div:first-child {
-    position: static;
+@media (min-width: 1001px) {
+  .mediaColumn {
+    position: sticky;
+    top: calc(var(--header-h) + 18px);
+    align-self: start;
   }
 }
 
+.mainPhotoBtn {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.zoomHint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(27 20 46 / 0.78);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 600;
+  backdrop-filter: blur(4px);
+}
+
+.zoomHint svg {
+  width: 14px;
+  height: 14px;
+}
+
+.artisanHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.artisanTitleLink {
+  font-weight: 600;
+  color: var(--leaf);
+  text-decoration: none;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.artisanTitleLink:hover {
+  text-decoration: underline;
+}
+
+.ratingJump {
+  color: var(--night);
+  font-weight: 600;
+  text-decoration: none;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.ratingJump:hover {
+  text-decoration: underline;
+}
+
+.cardRating {
+  color: var(--night);
+  font-weight: 600;
+}
+
+.metaChip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.cardActions {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 0.65rem;
+}
+
+.cardActions .quickViewBtn {
+  margin-top: 0;
+}
+
+.addCardBtn {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--night);
+  background: var(--night);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-1) var(--ease-out-soft),
+    opacity var(--dur-1) var(--ease-out-soft);
+}
+
+.addCardBtn:hover:not(:disabled) {
+  background: var(--dusk);
+}
+
+.addCardBtn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.addCardBtn svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.quickViewIconBtn {
+  flex-shrink: 0;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--night);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-1) var(--ease-out-soft),
+    background-color var(--dur-1) var(--ease-out-soft);
+}
+
+.quickViewIconBtn:hover {
+  border-color: var(--night);
+  background: var(--tone-accent-bg);
+}
+
+.quickViewIconBtn svg {
+  width: 18px;
+  height: 18px;
+}
+
+.batchDirectLink {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--night);
+  text-decoration: none;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.batchDirectLink:hover {
+  text-decoration: underline;
+}
+
+.batchCardTitle {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.batchCardFacts {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.reviewsAnchor {
+  scroll-margin-top: calc(var(--header-h) + 20px);
+}
+
+.relatedSection {
+  padding: 2.5rem 0 3.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.stickyBuyBar {
+  display: none;
+}
+
 @media (max-width: 767px) {
+  .productPageWithBar {
+    padding-bottom: 84px;
+  }
+
+  .addCardBtn {
+    padding: 6px 8px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .addCardBtn svg {
+    display: none;
+  }
+
+  .stickyBuyBar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 20px rgb(27 20 46 / 0.12);
+  }
+
+  .stickyBuyPrice {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stickyBuyPrice span {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .stickyBuyPrice strong {
+    font-size: var(--text-base);
+    color: var(--night);
+  }
+
+  .stickyBuyBtn {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: var(--radius-control);
+    border: 0;
+    background: var(--night);
+    color: var(--paper);
+    font-weight: 600;
+    font-size: var(--text-sm);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .stickyBuyBtn svg {
+    width: 17px;
+    height: 17px;
+  }
+
   .credits li a {
     min-block-size: 44px;
     display: inline-flex;

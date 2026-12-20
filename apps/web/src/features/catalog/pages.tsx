@@ -1,12 +1,15 @@
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
 import { OwnProductNote, useFarmRelation } from '../retail/own-farm';
+import { StorefrontReviews } from '../reviews/components';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { Fragment, useState, useRef, useEffect, type KeyboardEvent } from 'react';
+import { Fragment, useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { LotStamp, PriceTag } from '../../components/design';
+import { Icon } from '../../components/icons';
+import { PhotoViewer } from '../../components/photo-lightbox';
 import { useArrivalFocus, useHeroTransition } from '../../components/card-transition';
 import { PaperTexture, Seal, seasonKeyForMonth, seasonLabel } from '../../components/ornament';
 import { ProductQuickView } from './quick-view';
@@ -19,7 +22,7 @@ import {
   Photo,
   VisitBadge,
 } from '../../components/ui';
-import { money, unitName, decimal } from '../../lib/format';
+import { date, money, unitName, decimal } from '../../lib/format';
 import {
   getCategories,
   getProducts,
@@ -27,18 +30,37 @@ import {
   productQuery,
   type ProductDetail,
 } from './api';
+import { sanitizeCatalogParams } from './filters';
 import { formatProductSeason } from './season';
+import { normalizeWholesaleTiers } from './tiers';
 import { vnToday } from '../traceability/lot-phase';
 import { CatalogFilters, PageIntro, ProductCard, useFilters } from './components';
 import { BatchJournal } from '../traceability/pages';
 import styles from './catalog.module.css';
 
+const BATCH_STATUS_LABEL: Record<string, string> = {
+  growing: 'Đang trồng trên luống',
+  harvest_soon: 'Sắp thu hoạch',
+  harvested: 'Đã thu hoạch',
+  closed: 'Đã khép lứa',
+};
+
 export function CatalogPage() {
-  const { params, page, update, setParams } = useFilters();
+  const { params, update, setParams } = useFilters();
   const [quickViewSlug, setQuickViewSlug] = useState<string | null>(null);
+  const sanitized = useMemo(() => sanitizeCatalogParams(params), [params]);
+  const cleanParams = sanitized.params;
+  const page = Math.max(1, Number(cleanParams.get('trang')) || 1);
+
+  useEffect(() => {
+    if (sanitized.changed) {
+      setParams(cleanParams, { replace: true, preventScrollReset: true });
+    }
+  }, [sanitized.changed, cleanParams, setParams]);
+
   const query = useQuery({
-    queryKey: ['products', params.toString()],
-    queryFn: ({ signal }) => getProducts(params, signal),
+    queryKey: ['products', cleanParams.toString()],
+    queryFn: ({ signal }) => getProducts(cleanParams, signal),
   });
   const results = useRef<HTMLParagraphElement>(null);
   const requestedPage = useRef<number | null>(null);
@@ -54,13 +76,12 @@ export function CatalogPage() {
       const still = `${category.slug}-still`;
       return hasBrandImage(still) ? [{ ...category, still }] : [];
     }) ?? [];
-  const month = Number(params.get('thang')) || Number(vnToday().slice(5, 7));
+  const month = Number(cleanParams.get('thang')) || Number(vnToday().slice(5, 7));
   const season = seasonKeyForMonth(month);
   const seasonHeroId = `hero-season-${season}` as const;
   const filtered = [
     'tim',
     'phan-loai',
-    'loai',
     'nha-vuon',
     'dang',
     'kenh',
@@ -69,7 +90,7 @@ export function CatalogPage() {
     'thang',
     'thu-hoach',
     'sap-xep',
-  ].some((key) => Boolean(params.get(key)));
+  ].some((key) => Boolean(cleanParams.get(key)));
   const strip =
     !filtered && stills.length && (query.data?.items.length ?? 0) > 12
       ? stills[(page - 1) % stills.length]
@@ -98,7 +119,7 @@ export function CatalogPage() {
             <button
               key={value}
               type="button"
-              aria-pressed={(params.get('kenh') ?? '') === value}
+              aria-pressed={(cleanParams.get('kenh') ?? '') === value}
               onClick={() => update('kenh', value)}
             >
               {label}
@@ -123,7 +144,7 @@ export function CatalogPage() {
                     <Fragment key={p.id}>
                       <ProductCard
                         product={p}
-                        channel={params.get('kenh') ?? ''}
+                        channel={cleanParams.get('kenh') ?? ''}
                         seasonMonths={p.seasonMonths}
                         priority={index === 0}
                         onQuickView={setQuickViewSlug}
@@ -179,8 +200,10 @@ export function ProductPage() {
 }
 function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const heroStyle = useHeroTransition(`/hoa/${p.slug}`, 'product-hero');
   const headingRef = useArrivalFocus<HTMLHeadingElement>();
+  const retailBoxRef = useRef<HTMLElement>(null);
 
   const [params, setParams] = useSearchParams();
   const relation = useFarmRelation(p.artisan.slug);
@@ -193,11 +216,29 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
     next.set('quy-cach', id);
     setParams(next, { replace: true, preventScrollReset: true });
   }
+  const photos = p.images.length ? p.images : p.cover ? [p.cover] : [];
+  const safePhotoIndex = Math.min(photoIndex, Math.max(0, photos.length - 1));
+  const currentPhoto = photos[safePhotoIndex];
   const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
   const displayedUnit = activeVariant?.unit ?? p.unit;
   const retailPrice = activeVariant ? retailPriceOf(p, activeVariant) : null;
   const sellsRetail = Boolean(p.variants?.some((v) => retailPriceOf(p, v) !== null));
   const sellsWholesale = p.wholesaleEnabled !== false;
+  const normalizedTiers = useMemo(
+    () => normalizeWholesaleTiers(p.wholesaleTiers, p.minWholesaleQty),
+    [p.wholesaleTiers, p.minWholesaleQty],
+  );
+  const showStickyBar =
+    relation === 'none' && ((sellsRetail && retailPrice !== null) || (sellsWholesale && canQuote));
+
+  function scrollToBuyBox() {
+    const box = retailBoxRef.current;
+    if (!box) return;
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const focusable = box.querySelector<HTMLElement>('button[type="submit"], input, button');
+    window.setTimeout(() => focusable?.focus({ preventScroll: true }), 350);
+  }
+
   function selectBatch(code: string) {
     if (batchCode === code) return;
     const next = new URLSearchParams(params);
@@ -224,7 +265,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
     'nha-vuon': p.artisan.slug,
   });
   return (
-    <>
+    <div className={showStickyBar ? styles.productPageWithBar : undefined}>
       <title>{`${p.name} · vBloom`}</title>
       <nav className={styles.breadcrumbs} aria-label="Đường dẫn">
         <Link to="/hoa">Danh mục hoa</Link>
@@ -238,22 +279,32 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         )}
       </nav>
       <section className={styles.detail}>
-        <div>
+        <div className={styles.mediaColumn}>
           <div className={styles.mainPhoto} style={heroStyle}>
-            <Photo
-              key={p.images[photoIndex]?.id}
-              media={p.images[photoIndex]}
-              alt={p.name}
-              large
-              eager
-            />
+            {currentPhoto ? (
+              <button
+                type="button"
+                className={styles.mainPhotoBtn}
+                aria-label={`Phóng to ảnh ${safePhotoIndex + 1} của ${p.name}`}
+                onClick={() => setLightboxIndex(safePhotoIndex)}
+              >
+                <Photo key={currentPhoto.id} media={currentPhoto} alt={p.name} large eager />
+                <span className={styles.zoomHint} aria-hidden="true">
+                  <Icon name="eye" />
+                  Phóng to{photos.length > 1 ? ` (${safePhotoIndex + 1}/${photos.length})` : ''}
+                </span>
+              </button>
+            ) : (
+              <Photo media={null} alt={p.name} large eager />
+            )}
           </div>
-          {p.images.length > 1 && (
+          {photos.length > 1 && (
             <div className={styles.thumbnails} aria-label="Ảnh sản phẩm">
-              {p.images.map((image, i) => (
+              {photos.map((image, i) => (
                 <button
                   key={image.id}
-                  aria-pressed={i === photoIndex}
+                  type="button"
+                  aria-pressed={i === safePhotoIndex}
                   aria-label={`Xem ảnh ${i + 1}`}
                   onClick={() => setPhotoIndex(i)}
                 >
@@ -262,14 +313,28 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               ))}
             </div>
           )}
+          <PhotoViewer
+            photos={photos}
+            label={p.name}
+            index={lightboxIndex}
+            onClose={() => setLightboxIndex(null)}
+          />
         </div>
         <div className={styles.detailInfo}>
-          <Link to={`/nha-vuon/${p.artisan.slug}`}>
-            {p.artisan.name}
-            {p.artisan.metrics && p.artisan.metrics.reviewCount > 0
-              ? ` · ★ ${decimal(p.artisan.metrics.averageRating)} (${p.artisan.metrics.reviewCount})`
-              : ''}
-          </Link>
+          <div className={styles.artisanHeader}>
+            <Link className={styles.artisanTitleLink} to={`/nha-vuon/${p.artisan.slug}`}>
+              {p.artisan.name}
+            </Link>
+            {p.artisan.metrics && p.artisan.metrics.reviewCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <a href="#danh-gia-san-pham" className={styles.ratingJump}>
+                  ★ {decimal(p.artisan.metrics.averageRating)} ({p.artisan.metrics.reviewCount} đánh
+                  giá)
+                </a>
+              </>
+            )}
+          </div>
           <h1 ref={headingRef} tabIndex={-1}>
             {keepUnits(p.name)}
           </h1>
@@ -307,7 +372,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             </div>
           )}
           {sellsRetail && activeVariant && (
-            <section className={styles.buyPanel} aria-labelledby="buy-retail">
+            <section ref={retailBoxRef} className={styles.buyPanel} aria-labelledby="buy-retail">
               <h2 id="buy-retail" className={styles.headPrice}>
                 Mua lẻ{' '}
                 {retailPrice !== null && (
@@ -335,20 +400,20 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 unit={unitName[displayedUnit] ?? displayedUnit}
                 updatedAt={p.priceUpdatedAt}
               />
-              {p.wholesaleTiers && p.wholesaleTiers.length > 0 && (
+              {normalizedTiers.length > 0 && (
                 <table className={styles.tierTable}>
                   <caption>Giá sỉ theo bậc số lượng</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Số lượng từ</th>
+                      <th scope="col">Số lượng</th>
                       <th scope="col">Đơn giá tham khảo</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {p.wholesaleTiers.map((tier) => (
+                    {normalizedTiers.map((tier) => (
                       <tr key={tier.minQty}>
                         <td>
-                          {tier.minQty.toLocaleString('vi-VN')} {unitName[p.unit] ?? p.unit}
+                          Từ {tier.minQty.toLocaleString('vi-VN')} {unitName[p.unit] ?? p.unit}
                         </td>
                         <td>{money(tier.unitPrice)}</td>
                       </tr>
@@ -412,26 +477,42 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         </div>
       </section>
       <section className={styles.batchSection}>
-        <h2 id="batch-heading">Các lứa gần đây</h2>
+        <div className={styles.sectionHeading}>
+          <h2 id="batch-heading">Các lứa gần đây</h2>
+          {batchCode && (
+            <Link to={`/lo/${batchCode}`} className={styles.batchDirectLink}>
+              Mở trang truy xuất lô {batchCode} →
+            </Link>
+          )}
+        </div>
         {batchCode ? (
           <div className={p.batches.length === 1 ? styles.singleBatch : undefined}>
             <div className={styles.batchTabs} role="tablist" aria-labelledby="batch-heading">
-              {p.batches.map((batch, index) => (
-                <button
-                  key={batch.code}
-                  id={`tab-${batch.code}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={batch.code === batchCode}
-                  aria-controls={`panel-${batch.code}`}
-                  tabIndex={batch.code === batchCode ? 0 : -1}
-                  onKeyDown={(event) => moveTab(event, index)}
-                  onClick={() => selectBatch(batch.code)}
-                >
-                  <LotStamp code={batch.code} startDate={batch.startDate} />
-                  <span>{lotNameParts(batch.name).cycle ?? keepUnits(batch.name)}</span>
-                </button>
-              ))}
+              {p.batches.map((batch, index) => {
+                const parts = lotNameParts(batch.name);
+                return (
+                  <button
+                    key={batch.code}
+                    id={`tab-${batch.code}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={batch.code === batchCode}
+                    aria-controls={`panel-${batch.code}`}
+                    tabIndex={batch.code === batchCode ? 0 : -1}
+                    onKeyDown={(event) => moveTab(event, index)}
+                    onClick={() => selectBatch(batch.code)}
+                  >
+                    <LotStamp code={batch.code} startDate={batch.startDate} />
+                    <span className={styles.batchCardTitle}>
+                      {parts.cycle ?? keepUnits(batch.name)}
+                    </span>
+                    <span className={styles.batchCardFacts}>
+                      <span>{BATCH_STATUS_LABEL[batch.status] ?? 'Đang theo dõi'}</span>
+                      <span>Gieo trồng {date(batch.startDate)}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             {p.batches.map((batch) => (
               <div
@@ -450,6 +531,90 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
           <Empty title="Chưa có lô công khai">Hãy quay lại khi nhà vườn công bố lứa hoa mới.</Empty>
         )}
       </section>
-    </>
+      <div id="danh-gia-san-pham" className={styles.reviewsAnchor}>
+        <StorefrontReviews slug={p.artisan.slug} />
+      </div>
+      <RelatedProducts product={p} />
+      {showStickyBar && (
+        <div className={styles.stickyBuyBar} role="region" aria-label="Mua nhanh">
+          <div className={styles.stickyBuyPrice}>
+            <span>{sellsRetail && retailPrice !== null ? 'Bán lẻ' : 'Giá sỉ tham khảo'}</span>
+            <strong>
+              {money(sellsRetail && retailPrice !== null ? retailPrice : displayedPrice)} /{' '}
+              {unitName[
+                sellsRetail && retailPrice !== null && activeVariant
+                  ? activeVariant.unit
+                  : displayedUnit
+              ] ?? displayedUnit}
+            </strong>
+          </div>
+          {sellsRetail && retailPrice !== null ? (
+            <button type="button" className={styles.stickyBuyBtn} onClick={scrollToBuyBox}>
+              <Icon name="shoppingBag" />
+              Thêm vào giỏ
+            </button>
+          ) : (
+            <ActionLink to={`/yeu-cau-bao-gia/tao?${quoteParams}`} tone="primary">
+              Yêu cầu báo giá
+            </ActionLink>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RelatedProducts({ product }: { product: ProductDetail }) {
+  const sameFarm = useQuery({
+    queryKey: ['products', 'related-farm', product.artisan.slug],
+    queryFn: ({ signal }) =>
+      getProducts(new URLSearchParams({ 'nha-vuon': product.artisan.slug }), signal),
+    staleTime: 60_000,
+  });
+  const sameCategory = useQuery({
+    queryKey: ['products', 'related-category', product.category?.slug ?? ''],
+    queryFn: ({ signal }) =>
+      getProducts(new URLSearchParams({ 'phan-loai': product.category!.slug }), signal),
+    enabled: Boolean(product.category?.slug),
+    staleTime: 60_000,
+  });
+
+  const farmItems = (sameFarm.data?.items ?? []).filter((item) => item.id !== product.id);
+  const categoryItems = (sameCategory.data?.items ?? []).filter(
+    (item) => item.id !== product.id && !farmItems.some((f) => f.id === item.id),
+  );
+  const items = [...farmItems, ...categoryItems].slice(0, 4);
+  if (!items.length) return null;
+
+  const onlySameFarm = farmItems.length >= 2;
+  return (
+    <section className={styles.relatedSection} aria-labelledby="related-heading">
+      <div className={styles.sectionHeading}>
+        <h2 id="related-heading">
+          {onlySameFarm ? `Cùng nhà vườn ${product.artisan.name}` : 'Hoa tương tự tại Tây Tựu'}
+        </h2>
+        <Link
+          to={
+            onlySameFarm
+              ? `/nha-vuon/${product.artisan.slug}`
+              : product.category
+                ? `/hoa?phan-loai=${encodeURIComponent(product.category.slug)}`
+                : '/hoa'
+          }
+        >
+          Xem thêm
+        </Link>
+      </div>
+      <div className={styles.grid}>
+        {items.map((item) => (
+          <ProductCard
+            key={item.id}
+            product={item}
+            seasonMonths={item.seasonMonths}
+            headingLevel={3}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
