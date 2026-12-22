@@ -232,13 +232,6 @@
   color: var(--muted);
 }
 
-.newPrice {
-  cursor: pointer;
-  color: var(--night);
-  font-weight: 600;
-  padding: 10px 0;
-}
-
 @media (min-width: 1000px) {
   .page > div:first-of-type {
     margin-bottom: 0;

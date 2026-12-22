@@ -151,6 +151,16 @@ export interface Allocation {
   notes: { id: string; note: string; at: string }[];
   batches: BatchLink[];
 }
+/** Một dòng của `GET /api/admin/retail-orders` (chỉ xem). */
+export interface AdminRetailOrder {
+  id: string;
+  code: string;
+  farmName: string;
+  buyerName: string;
+  totalVnd: string | number;
+  status: string;
+  createdAt: string;
+}
 export interface OrderSummary {
   id: string;
   requestId: string;

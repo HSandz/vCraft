@@ -79,10 +79,8 @@ export const WORKSPACE_ONLY_ROLES: readonly string[] = [
 ];
 export const roleHome = (user: User) => {
   if (user.role === 'shipper') return '/giao-hang';
-  if (user.role === 'coordinator') return '/quan-tri/dieu-phoi';
-  if (user.role === 'moderator') return '/quan-tri/duyet-nha-vuon';
-  if (user.role === 'finance_admin') return '/quan-tri/tai-chinh';
-  return user.role === 'admin' || user.role === 'super_admin' ? '/quan-tri' : '/khach-hang';
+  // Mọi vai trò Ban quản lý vào trang Tổng quan (việc cần xử lý theo quyền).
+  return user.role === 'member' ? '/khach-hang' : '/quan-tri';
 };
 
 export function loginDestination(user: User, params: URLSearchParams) {

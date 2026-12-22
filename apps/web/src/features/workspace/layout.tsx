@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { AnnounceContext } from './announce-context';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { Link, NavLink, Outlet, useLocation, useNavigation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigation } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
 import { PatternBand, Seal } from '../../components/ornament';
@@ -28,9 +28,12 @@ import {
   currentLink,
   isFarmPath,
   isTopLevelWorkspaceRoute,
+  linkBadge,
   mobileTabNavigation,
   roleLinkGroups,
+  sectionPage,
   workspaceBreadcrumbs,
+  type WorkspaceLink,
 } from './navigation';
 import { artisanWorkQueryOptions, useWorkspaceNavBadges } from './work-items';
 import styles from './workspace.module.css';
@@ -199,7 +202,11 @@ function WorkspacePage({
     }
   }, [stateNotice, location.key]);
 
-  const cleanTitle = title.replace(/^Minh họa ·\s*/, '');
+  // Trang cấp 1 của Ban quản lý: tiêu đề theo nhãn menu/tab, kèm dải tab của mục.
+  const section = user && !back ? sectionPage(user, location.pathname) : null;
+  const cleanTitle = section
+    ? (section.tab.heading ?? section.tab.label)
+    : title.replace(/^Minh họa ·\s*/, '');
 
   return (
     <div className={styles.page}>
@@ -222,9 +229,50 @@ function WorkspacePage({
         {actions}
       </header>
       <div className={styles.content}>
+        {user && section && (section.link.tabs?.length ?? 0) > 1 && (
+          <SectionTabs user={user} link={section.link} current={section.tab.to} />
+        )}
         <AnnounceContext.Provider value={announce}>{children}</AnnounceContext.Provider>
       </div>
     </div>
+  );
+}
+
+/** Các trang trong một mục của Ban quản lý: liên kết thật, mỗi trang một địa chỉ. */
+function SectionTabs({
+  user,
+  link,
+  current,
+}: {
+  user: User;
+  link: WorkspaceLink;
+  current: string;
+}) {
+  const { byRoute } = useWorkspaceNavBadges(user);
+  return (
+    <nav className={styles.sectionTabs} aria-label={`Các trang trong mục ${link.label}`}>
+      {link.tabs!.map((tab) => {
+        const badge = byRoute[tab.to];
+        return (
+          <Link key={tab.to} to={tab.to} aria-current={tab.to === current ? 'page' : undefined}>
+            {tab.label}
+            {badge && (
+              <>
+                <span
+                  className={`${styles.navBadge} ${
+                    badge.tone === 'danger' ? styles.navBadgeDanger : ''
+                  }`.trim()}
+                  aria-hidden="true"
+                >
+                  {badge.count > 99 ? '99+' : badge.count}
+                </span>
+                <span className={styles.srOnly}> {badge.label}</span>
+              </>
+            )}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -392,7 +440,9 @@ function WorkspaceNav({
   }, [wide, collapsed, collapsedGroups, pathname]);
 
   // Lúc trình duyệt rảnh, tải trước mã các mục trên thanh bên để bấm mục nào cũng mở ngay.
-  const destinations = groups.flatMap((group) => group.items.map((item) => item.to)).join('|');
+  const destinations = groups
+    .flatMap((group) => group.items.flatMap((item) => (item.tabs ?? [item]).map((tab) => tab.to)))
+    .join('|');
   useEffect(() => {
     const run = () => destinations.split('|').filter(Boolean).forEach(preloadPath);
     if ('requestIdleCallback' in window) {
@@ -417,7 +467,7 @@ function WorkspaceNav({
         !containsActive;
       const groupBadge = group.items.reduce<{ count: number; danger: boolean }>(
         (acc, item) => {
-          const b = byRoute[item.to];
+          const b = linkBadge(item, byRoute);
           if (!b) return acc;
           return {
             count: acc.count + b.count,
@@ -467,11 +517,17 @@ function WorkspaceNav({
             ))}
           {!isGroupCollapsed && (
             <ul className={styles.navGroupList} aria-labelledby={groupId}>
-              {group.items.map(({ to, label, icon, end }) => {
-                const badge = byRoute[to];
+              {group.items.map((item) => {
+                const { to, label, icon } = item;
+                const badge = linkBadge(item, byRoute);
                 return (
                   <li key={to}>
-                    <NavLink to={to} end={end} title={isCollapsed ? label : undefined}>
+                    {/* Mục vẫn được đánh dấu ở mọi trang con và trang chi tiết của nó. */}
+                    <Link
+                      to={to}
+                      aria-current={current?.to === to ? 'page' : undefined}
+                      title={isCollapsed ? label : undefined}
+                    >
                       <span className={styles.navIcon} aria-hidden="true">
                         <Icon name={icon} />
                       </span>
@@ -489,7 +545,7 @@ function WorkspaceNav({
                           <span className={styles.srOnly}> {badge.label}</span>
                         </>
                       )}
-                    </NavLink>
+                    </Link>
                   </li>
                 );
               })}
@@ -532,7 +588,7 @@ function WorkspaceNav({
   const overflowBadge = overflow.reduce<{ count: number; danger: boolean }>(
     (acc, item) => {
       if (item.to === '/thong-bao') return acc;
-      const b = byRoute[item.to];
+      const b = linkBadge(item, byRoute);
       if (!b) return acc;
       return { count: acc.count + b.count, danger: acc.danger || b.tone === 'danger' };
     },
@@ -543,10 +599,14 @@ function WorkspaceNav({
     <nav className={styles.bottomBar} aria-label="Không gian làm việc">
       <ul className={styles.bottomBarList}>
         {primary.map((item) => {
-          const badge = byRoute[item.to];
+          const badge = linkBadge(item, byRoute);
           return (
             <li key={item.to}>
-              <NavLink to={item.to} end={item.end} className={styles.bottomTab}>
+              <Link
+                to={item.to}
+                aria-current={current?.to === item.to ? 'page' : undefined}
+                className={styles.bottomTab}
+              >
                 <span className={styles.bottomTabIcon} aria-hidden="true">
                   <Icon name={item.icon} />
                   {badge && (
@@ -561,7 +621,7 @@ function WorkspaceNav({
                 </span>
                 <span className={styles.bottomTabLabel}>{item.shortLabel}</span>
                 {badge && <span className={styles.srOnly}> {badge.label}</span>}
-              </NavLink>
+              </Link>
             </li>
           );
         })}

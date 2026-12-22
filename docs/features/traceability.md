@@ -204,3 +204,7 @@ Khi vườn sửa lô đang giữ hàng, [dịch vụ truy xuất](../../apps/ap
 Trong [manage.tsx](../../apps/web/src/features/traceability/manage.tsx): "Thông tin lô" đặt Dự kiến, Thực thu, Đã giữ chỗ, Đã giao, Còn lại thành `FactList` cạnh con dấu lô thay cho chuỗi ghép bằng dấu "·". Thẻ lô ở bảng giai đoạn gọn hơn: mã lô là thẻ nhỏ, bỏ tên sản phẩm khi tên lô đã chứa nó, số mốc và ngày dự kiến thu là hai dữ kiện cùng một hàng.
 
 Trang truy xuất công khai ([lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx)): chứng nhận và khối "Người trồng" dùng `FactList`; xem [catalog](catalog.md#dữ-kiện-tách-khỏi-dòng-chữ-trên-trang-công-khai-20122026).
+
+## Bộ lọc lô của BQL (22/12/2026)
+
+Trang quản lý lô của BQL dùng hàng lọc chung [ListFilters](../../apps/web/src/features/workspace/data.tsx): ô tìm (gợi ý "Tên lô hoặc mã lô…"), trạng thái và "Xóa bộ lọc" trên một hàng ở máy tính. Tham số `tim`, `trang-thai`, `trang` không đổi.

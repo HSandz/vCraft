@@ -77,6 +77,7 @@ function NewsWorkspace() {
             statuses={statuses}
             initialStatus={status}
             search={search}
+            searchPlaceholder="Tìm theo tiêu đề hoặc nội dung…"
             chips={[
               ...(search
                 ? [

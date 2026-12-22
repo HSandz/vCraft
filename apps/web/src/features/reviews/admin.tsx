@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { StatusPill } from '../../components/ui';
 import { PhotoLightbox } from '../../components/photo-lightbox';
@@ -11,6 +12,7 @@ import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import type { VerifiedReview } from './api';
+import local from './admin.module.css';
 
 const reviewStates = { published: 'Đang hiển thị', hidden: 'Đã ẩn' };
 
@@ -19,6 +21,26 @@ export function AdminReviewsPage() {
     <Protected roles={[...MODERATOR_ROLES]}>
       <ReviewModeration />
     </Protected>
+  );
+}
+
+/** Bình luận cắt gọn để thẻ ngắn; người kiểm duyệt vẫn mở đọc đủ được. */
+function Comment({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <p className={open ? local.full : local.comment}>{text}</p>
+      {text.length > 120 && (
+        <button
+          type="button"
+          className={local.more}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Thu gọn' : 'Đọc đủ'}
+        </button>
+      )}
+    </>
   );
 }
 
@@ -69,40 +91,36 @@ function ReviewModeration() {
                   key: 'farm',
                   header: 'Nhà vườn',
                   title: true,
-                  cell: (item) => item.artisan?.name ?? 'Nhà vườn',
-                },
-                { key: 'buyer', header: 'Khách mua', cell: (item) => item.buyerName },
-                {
-                  key: 'rating',
-                  header: 'Điểm',
-                  numeric: true,
-                  cell: (item) => `${item.overallRating}/5`,
+                  cell: (item) => (
+                    <>
+                      {item.artisan?.name ?? 'Nhà vườn'}
+                      <span className={styles.tableMeta}>
+                        {item.buyerName} · {date(item.createdAt)}
+                      </span>
+                    </>
+                  ),
                 },
                 {
                   key: 'content',
-                  header: 'Nội dung',
+                  header: 'Đánh giá',
+                  bare: true,
                   cell: (item) => (
-                    <div>
+                    <div className={local.review}>
+                      <strong>{item.overallRating}/5</strong>
                       {item.contextLabel && (
                         <span className={styles.tableMeta}>{item.contextLabel}</span>
                       )}
-                      {item.comment && <span>{item.comment}</span>}
+                      {item.comment && <Comment text={item.comment} />}
                       {item.photos.length > 0 && (
                         <PhotoLightbox photos={item.photos} label="Ảnh đánh giá" />
                       )}
                       {item.moderationReason && (
                         <span className={styles.tableMeta}>
-                          Lý do kiểm duyệt {item.moderationReason}
+                          Lý do kiểm duyệt: {item.moderationReason}
                         </span>
                       )}
                     </div>
                   ),
-                },
-                {
-                  key: 'created',
-                  header: 'Ngày gửi',
-                  numeric: true,
-                  cell: (item) => date(item.createdAt),
                 },
                 {
                   key: 'status',

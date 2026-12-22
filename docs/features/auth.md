@@ -297,3 +297,7 @@ Trong **Tài khoản → Phiên đăng nhập**, [Devices](../../apps/web/src/fe
 - **Bộ lọc một hàng & phân trang rõ trạng thái** ([admin.tsx](../../apps/web/src/features/auth/admin.tsx), [admin.module.css](../../apps/web/src/features/auth/admin.module.css)): ô tìm kiếm (có `placeholder`), bộ lọc trạng thái, bộ lọc vai trò và nút `"Xóa bộ lọc"` (`tone="quiet"`) xếp trên một hàng trên máy tính và tự xuống dòng gọn trên màn hẹp. Phân trang dùng nút `Button tone="secondary"` để trạng thái vô hiệu mờ tự nhiên thay vì nền đặc xám.
 - **Thẻ gọn trên điện thoại (`<= 720 px`)**: thay bảng nhiều cột bằng danh sách thẻ gồm họ tên, email, nhãn vai trò, nhãn nhà vườn (nếu có), trạng thái và `ActionMenu`.
 - **Đặt lại mật khẩu**: khi tạo mật khẩu tạm thời, báo toast (`notify.success`) và có nút `"Chép mật khẩu"` (`notify.copied`).
+
+## Quản lý tài khoản dùng bộ lọc và phân trang chung (22/12/2026)
+
+`/quan-tri/tai-khoan` dùng `ListFilters` và `ListPager` như các danh sách khác ([admin.tsx](../../apps/web/src/features/auth/admin.tsx)): tìm theo tên, email, số điện thoại; lọc trạng thái và vai trò; chip bộ lọc đang bật và "Xóa bộ lọc". Tham số URL `tim`, `trang-thai`, `vai-tro`, `trang` và API không đổi.

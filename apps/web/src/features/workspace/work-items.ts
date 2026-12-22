@@ -1,7 +1,7 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { IconName } from '../../components/icons';
 import { apiFetch } from '../../lib/api';
-import { date } from '../../lib/format';
+import { date, vnDay } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import type { User } from '../auth/api';
 import { useNotifications, type NotificationPage } from '../notifications/api';
@@ -91,42 +91,167 @@ export interface ArtisanWork {
   };
 }
 
-export interface PendingArtisanHead {
-  id: string;
-  name: string;
-  ownerName: string;
-  submittedAt: string;
-  updatedAt: string;
-  outsideArea: boolean;
-}
+export type AdminWorkGroupKey =
+  | 'pendingArtisans'
+  | 'changeRequests'
+  | 'coordination'
+  | 'lateOrders'
+  | 'disputes'
+  | 'settlements'
+  | 'retailDisputes'
+  | 'retailSettlements'
+  | 'complaints'
+  | 'receipts'
+  | 'payouts';
 
-export interface CoordinationHead {
+export interface AdminWorkItem {
   id: string;
-  code: string;
   title: string;
-  neededOn: string | null;
-  coordinationRequestedAt: string | null;
-  liveBids: number;
-  createdAt: string;
+  subtitle: string | null;
+  at: string;
+  dueOn: string | null;
 }
 
-export interface LateOrderHead {
-  id: string;
-  code: string;
+/** `GET /api/admin/work`: chỉ có các nhóm việc vai trò hiện tại được xử lý. */
+export type AdminWork = Partial<
+  Record<AdminWorkGroupKey, { total: number; items: AdminWorkItem[] }>
+>;
+
+interface AdminWorkGroupDefinition {
+  key: AdminWorkGroupKey;
+  label: string;
+  /** Trang nhận huy hiệu của nhóm. */
+  route: string;
+  all: string;
+  to: (id: string) => string;
+}
+
+const listItem = (route: string) => (id: string) => `${route}/${id}`;
+
+/** Thứ tự hiển thị: đơn trễ hạn và việc khách đang chờ đứng trước. */
+const ADMIN_WORK_GROUPS: AdminWorkGroupDefinition[] = [
+  {
+    key: 'lateOrders',
+    label: 'Đơn trễ hạn',
+    route: '/quan-tri/don-hang',
+    all: '/quan-tri/don-hang?tre-han=1',
+    to: listItem('/quan-tri/don-hang'),
+  },
+  {
+    key: 'complaints',
+    label: 'Phản ánh của khách',
+    route: '/quan-tri/phan-anh-khach',
+    all: '/quan-tri/phan-anh-khach',
+    // `id` của nhóm này là mã đơn chứa phản ánh.
+    to: listItem('/quan-tri/don-hang'),
+  },
+  {
+    key: 'disputes',
+    label: 'Khiếu nại đơn sỉ',
+    route: '/quan-tri/phan-anh',
+    all: '/quan-tri/phan-anh',
+    to: listItem('/quan-tri/phan-anh'),
+  },
+  {
+    key: 'retailDisputes',
+    label: 'Khiếu nại bán lẻ',
+    route: '/khieu-nai/ban-le',
+    all: '/khieu-nai/ban-le',
+    to: listItem('/khieu-nai/ban-le'),
+  },
+  {
+    key: 'coordination',
+    label: 'Cần điều phối',
+    route: '/quan-tri/dieu-phoi',
+    all: '/quan-tri/dieu-phoi',
+    to: listItem('/quan-tri/dieu-phoi'),
+  },
+  {
+    key: 'pendingArtisans',
+    label: 'Hồ sơ chờ duyệt',
+    route: '/quan-tri/duyet-nha-vuon',
+    all: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
+    to: listItem('/quan-tri/duyet-nha-vuon'),
+  },
+  {
+    key: 'changeRequests',
+    label: 'Đề nghị sửa hồ sơ vườn',
+    route: '/quan-tri/duyet-nha-vuon',
+    all: '/quan-tri/duyet-nha-vuon',
+    to: () => '/quan-tri/duyet-nha-vuon',
+  },
+  {
+    key: 'receipts',
+    label: 'Biên lai chờ đối soát',
+    route: '/quan-tri/tai-chinh',
+    all: '/quan-tri/tai-chinh?muc=bien-lai',
+    to: () => '/quan-tri/tai-chinh?muc=bien-lai',
+  },
+  {
+    key: 'payouts',
+    label: 'Yêu cầu rút tiền',
+    route: '/quan-tri/tai-chinh',
+    all: '/quan-tri/tai-chinh?muc=rut-tien',
+    to: () => '/quan-tri/tai-chinh?muc=rut-tien',
+  },
+  {
+    key: 'settlements',
+    label: 'Quyết toán khiếu nại đơn sỉ',
+    route: '/quan-tri/phan-anh',
+    all: '/quan-tri/phan-anh',
+    to: listItem('/quan-tri/phan-anh'),
+  },
+  {
+    key: 'retailSettlements',
+    label: 'Quyết toán khiếu nại bán lẻ',
+    route: '/khieu-nai/ban-le',
+    all: '/khieu-nai/ban-le',
+    to: listItem('/khieu-nai/ban-le'),
+  },
+];
+
+export interface AdminWorkRow {
+  key: string;
+  to: string;
   title: string;
-  neededOn: string;
-  partsDelivered: number;
-  partsTotal: number;
-  createdAt: string;
+  meta?: string;
+  late: boolean;
+  rightTop: string;
+  rightBottom: string;
 }
 
-export interface OpenComplaintHead {
-  id: string;
-  orderId: string;
-  orderCode: string;
-  orderTitle: string;
-  buyerName: string;
-  createdAt: string;
+export interface AdminWorkGroupView {
+  key: AdminWorkGroupKey;
+  label: string;
+  total: number;
+  all: string;
+  items: AdminWorkRow[];
+}
+
+/** Các nhóm việc đang có, mỗi nhóm tối đa 5 mục; nhóm có việc trễ hạn đứng trước. */
+export function buildAdminWorkGroups(work: AdminWork, now = new Date()): AdminWorkGroupView[] {
+  const groups = ADMIN_WORK_GROUPS.flatMap(({ key, label, all, to }) => {
+    const group = work[key];
+    if (!group || group.total <= 0) return [];
+    const items: AdminWorkRow[] = group.items.slice(0, 5).map((item) => {
+      // `dueOn` có thể là ngày (YYYY-MM-DD) hoặc thời điểm: quy về ngày theo giờ Việt Nam.
+      const dueDay = item.dueOn && (item.dueOn.length > 10 ? vnDay(item.dueOn) : item.dueOn);
+      const overdue = formatOverdue(dueDay, now);
+      return {
+        key: `${key}-${item.id}`,
+        to: to(item.id),
+        title: item.title,
+        meta: item.subtitle ?? undefined,
+        late: key === 'lateOrders' || Boolean(overdue),
+        rightTop: overdue ?? formatWaitTime(item.at, now),
+        rightBottom: dueDay ? `Hạn ${date(dueDay)}` : `Từ ${date(item.at)}`,
+      };
+    });
+    items.sort((a, b) => Number(b.late) - Number(a.late));
+    return [{ key, label, total: group.total, all, items }];
+  });
+  const hasLate = (group: AdminWorkGroupView) => Number(group.items.some((item) => item.late));
+  return groups.sort((a, b) => hasLate(b) - hasLate(a));
 }
 
 export interface BadgeMetric {
@@ -154,18 +279,6 @@ export interface OverviewTile {
   tone?: 'danger' | 'accent';
   sparkline?: readonly number[];
   delta?: { text: string; tone?: 'up' | 'down' | 'flat' };
-}
-
-export interface AdminQueueItem {
-  key: string;
-  to: string;
-  title: string;
-  meta: string;
-  status: 'pending' | 'coordination_requested' | 'late' | 'open';
-  statusLabel: string;
-  accent?: 'late';
-  rightTop: string;
-  rightBottom: string;
 }
 
 export interface QuerySlice<T> {
@@ -226,55 +339,18 @@ export function artisanWorkQueryOptions(userId?: string, enabled = true) {
   });
 }
 
-export function adminPendingArtisansQueryOptions(userId?: string, enabled = true) {
+export function adminWorkQueryOptions(userId?: string, enabled = true) {
   return queryOptions({
-    queryKey: ['overview', userId, '/api/admin/artisans?status=pending&pageSize=1'] as const,
-    queryFn: ({ signal }) =>
-      apiFetch<Page<PendingArtisanHead>>('/api/admin/artisans?status=pending&pageSize=1', {
-        signal,
-      }),
+    queryKey: ['overview', userId, '/api/admin/work'] as const,
+    queryFn: ({ signal }) => apiFetch<AdminWork>('/api/admin/work', { signal }),
     enabled: Boolean(userId) && enabled,
     staleTime: OVERVIEW_STALE_TIME,
   });
 }
 
-export function adminCoordinationQueryOptions(userId?: string, enabled = true) {
-  return queryOptions({
-    queryKey: [
-      'overview',
-      userId,
-      '/api/admin/quotation-requests?coordination=1&pageSize=1',
-    ] as const,
-    queryFn: ({ signal }) =>
-      apiFetch<Page<CoordinationHead>>('/api/admin/quotation-requests?coordination=1&pageSize=1', {
-        signal,
-      }),
-    enabled: Boolean(userId) && enabled,
-    staleTime: OVERVIEW_STALE_TIME,
-  });
-}
-
-export function adminLateOrdersQueryOptions(userId?: string, enabled = true) {
-  return queryOptions({
-    queryKey: ['overview', userId, '/api/orders?late=1&pageSize=1'] as const,
-    queryFn: ({ signal }) =>
-      apiFetch<Page<LateOrderHead>>('/api/orders?late=1&pageSize=1', { signal }),
-    enabled: Boolean(userId) && enabled,
-    staleTime: OVERVIEW_STALE_TIME,
-  });
-}
-
-export function adminOpenComplaintsQueryOptions(userId?: string, enabled = true) {
-  return queryOptions({
-    queryKey: ['overview', userId, '/api/admin/complaints?status=open&pageSize=1'] as const,
-    queryFn: ({ signal }) =>
-      apiFetch<Page<OpenComplaintHead>>('/api/admin/complaints?status=open&pageSize=1', {
-        signal,
-      }),
-    enabled: Boolean(userId) && enabled,
-    staleTime: OVERVIEW_STALE_TIME,
-  });
-}
+/** Vai trò Ban quản lý: xem được tổng quan và `/api/admin/work`. */
+export const isBoardRole = (role: User['role'] | undefined): boolean =>
+  role !== undefined && role !== 'member' && role !== 'shipper';
 
 export function metricOf<T>(
   query: Pick<QuerySlice<T>, 'isPending' | 'isError' | 'data'>,
@@ -299,10 +375,7 @@ export function buildNavBadges(
     buyerTurn?: Pick<QuerySlice<Page<unknown>>, 'isError' | 'data'>;
     buyerLate?: Pick<QuerySlice<Page<unknown>>, 'isError' | 'data'>;
     artisanWork?: Pick<QuerySlice<ArtisanWork>, 'isError' | 'data'>;
-    adminArtisans?: Pick<QuerySlice<Page<PendingArtisanHead>>, 'isError' | 'data'>;
-    adminCoord?: Pick<QuerySlice<Page<CoordinationHead>>, 'isError' | 'data'>;
-    adminLate?: Pick<QuerySlice<Page<LateOrderHead>>, 'isError' | 'data'>;
-    adminComplaints?: Pick<QuerySlice<Page<OpenComplaintHead>>, 'isError' | 'data'>;
+    adminWork?: Pick<QuerySlice<AdminWork>, 'isError' | 'data'>;
   },
   /** Thành viên có nhà vườn đang hoạt động thêm huy hiệu Kênh nhà vườn. */
   hasActiveFarm = false,
@@ -349,39 +422,21 @@ export function buildNavBadges(
     putBadge('/quan-ly/phan-viec', failed, parts, 'accent', `${parts} mục cần xử lý`);
     putBadge('/quan-ly/lo', failed, drafts, 'accent', `${drafts} mục cần xử lý`);
   }
-  if (role === 'admin' || role === 'super_admin') {
-    const pendingArtisans = sources.adminArtisans?.data?.total ?? 0;
-    const coord = sources.adminCoord?.data?.total ?? 0;
-    const late = sources.adminLate?.data?.total ?? 0;
-    const complaints = sources.adminComplaints?.data?.total ?? 0;
-    putBadge(
-      '/quan-tri/duyet-nha-vuon',
-      Boolean(sources.adminArtisans?.isError),
-      pendingArtisans,
-      'accent',
-      `${pendingArtisans} mục cần xử lý`,
-    );
-    putBadge(
-      '/quan-tri/dieu-phoi',
-      Boolean(sources.adminCoord?.isError),
-      coord,
-      'accent',
-      `${coord} mục cần xử lý`,
-    );
-    putBadge(
-      '/quan-tri/don-hang',
-      Boolean(sources.adminLate?.isError),
-      late,
-      'danger',
-      `${late} đơn trễ hạn`,
-    );
-    putBadge(
-      '/quan-tri/phan-anh',
-      Boolean(sources.adminComplaints?.isError),
-      complaints,
-      'accent',
-      `${complaints} mục cần xử lý`,
-    );
+  const work = isBoardRole(role) && !sources.adminWork?.isError ? sources.adminWork?.data : null;
+  if (work) {
+    const totals = new Map<string, number>();
+    for (const { key, route } of ADMIN_WORK_GROUPS)
+      totals.set(route, (totals.get(route) ?? 0) + (work[key]?.total ?? 0));
+    for (const [route, count] of totals) {
+      const late = route === '/quan-tri/don-hang';
+      putBadge(
+        route,
+        false,
+        count,
+        late ? 'danger' : 'accent',
+        late ? `${count} đơn trễ hạn` : `${count} mục cần xử lý`,
+      );
+    }
   }
 
   return byRoute;
@@ -464,139 +519,6 @@ export function buildArtisanOverviewTiles(
   ];
 }
 
-export function buildAdminOverview(
-  sources: {
-    artisans: QuerySlice<Page<PendingArtisanHead>>;
-    coordination: QuerySlice<Page<CoordinationHead>>;
-    lateOrders: QuerySlice<Page<LateOrderHead>>;
-    complaints: QuerySlice<Page<OpenComplaintHead>>;
-  },
-  now = new Date(),
-): {
-  tiles: OverviewTile[];
-  items: AdminQueueItem[];
-  pending: boolean;
-  allFailed: boolean;
-  error: Error | null;
-} {
-  const pendingArtisans = metricOf(sources.artisans, (d) => d.total);
-  const coord = metricOf(sources.coordination, (d) => d.total);
-  const late = metricOf(sources.lateOrders, (d) => d.total);
-  const complaints = metricOf(sources.complaints, (d) => d.total);
-
-  const tiles: OverviewTile[] = [
-    {
-      label: 'Hồ sơ chờ duyệt',
-      count: pendingArtisans.count,
-      error: pendingArtisans.error,
-      to: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
-      icon: 'shieldCheck',
-      tone: 'accent',
-    },
-    {
-      label: 'Cần điều phối',
-      count: coord.count,
-      error: coord.error,
-      to: '/quan-tri/dieu-phoi',
-      icon: 'split',
-      tone: 'accent',
-    },
-    {
-      label: 'Trễ hạn',
-      count: late.count,
-      error: late.error,
-      to: '/quan-tri/don-hang?tre-han=1',
-      icon: 'clock',
-      tone: 'danger',
-    },
-    {
-      label: 'Phản ánh mở',
-      count: complaints.count,
-      error: complaints.error,
-      to: '/quan-tri/phan-anh',
-      icon: 'flag',
-      tone: 'danger',
-    },
-  ];
-
-  const items: AdminQueueItem[] = [];
-  const artisanHead = !sources.artisans.isError ? sources.artisans.data?.items[0] : null;
-  if ((pendingArtisans.count ?? 0) > 0 && artisanHead) {
-    items.push({
-      key: `artisan-${artisanHead.id}`,
-      to: `/quan-tri/duyet-nha-vuon/${artisanHead.id}`,
-      title: artisanHead.name,
-      meta: `Hồ sơ chờ duyệt lâu nhất · ${artisanHead.ownerName}`,
-      status: 'pending',
-      statusLabel: 'Chờ duyệt',
-      rightTop: formatWaitTime(artisanHead.updatedAt || artisanHead.submittedAt, now),
-      rightBottom: `Nộp ${date(artisanHead.submittedAt)}`,
-    });
-  }
-
-  const coordHead = !sources.coordination.isError ? sources.coordination.data?.items[0] : null;
-  if ((coord.count ?? 0) > 0 && coordHead) {
-    items.push({
-      key: `coord-${coordHead.id}`,
-      to: `/quan-tri/dieu-phoi/${coordHead.id}`,
-      title: coordHead.title,
-      meta: `Chờ điều phối lâu nhất · ${coordHead.code} · ${coordHead.liveBids} chào giá`,
-      status: 'coordination_requested',
-      statusLabel: 'Cần điều phối',
-      rightTop: formatWaitTime(coordHead.coordinationRequestedAt ?? coordHead.createdAt, now),
-      rightBottom: `Cần giao ${date(coordHead.neededOn)}`,
-    });
-  }
-
-  const lateHead = !sources.lateOrders.isError ? sources.lateOrders.data?.items[0] : null;
-  if ((late.count ?? 0) > 0 && lateHead) {
-    items.push({
-      key: `late-${lateHead.id}`,
-      to: `/quan-tri/don-hang/${lateHead.id}`,
-      title: lateHead.title,
-      meta: `Đơn trễ hạn lâu nhất · ${lateHead.code} · ${lateHead.partsDelivered}/${lateHead.partsTotal} phần đã giao`,
-      status: 'late',
-      statusLabel: 'Trễ hạn',
-      accent: 'late',
-      rightTop: formatOverdue(lateHead.neededOn, now) ?? 'Có phần trễ hạn',
-      rightBottom: `Cần giao ${date(lateHead.neededOn)}`,
-    });
-  }
-
-  const complaintHead = !sources.complaints.isError ? sources.complaints.data?.items[0] : null;
-  if ((complaints.count ?? 0) > 0 && complaintHead) {
-    items.push({
-      key: `complaint-${complaintHead.id}`,
-      to: `/quan-tri/don-hang/${complaintHead.orderId}`,
-      title: complaintHead.orderTitle || complaintHead.orderCode,
-      meta: `Phản ánh mở lâu nhất · ${complaintHead.orderCode} · ${complaintHead.buyerName}`,
-      status: 'open',
-      statusLabel: 'Đang mở',
-      rightTop: formatWaitTime(complaintHead.createdAt, now),
-      rightBottom: `Gửi ${date(complaintHead.createdAt)}`,
-    });
-  }
-
-  const pending =
-    sources.artisans.isPending ||
-    sources.coordination.isPending ||
-    sources.lateOrders.isPending ||
-    sources.complaints.isPending;
-  const allFailed =
-    sources.artisans.isError &&
-    sources.coordination.isError &&
-    sources.lateOrders.isError &&
-    sources.complaints.isError;
-  const error =
-    sources.artisans.error ??
-    sources.coordination.error ??
-    sources.lateOrders.error ??
-    sources.complaints.error ??
-    null;
-
-  return { tiles, items, pending, allFailed, error };
-}
-
 /**
  * Huy hiệu điều hướng dùng chung query cache theo vai trò và tài khoản (`userId`).
  * Chỉ kích hoạt đúng các endpoint phục vụ huy hiệu của vai trò hiện tại (ví dụ thành viên không gọi
@@ -613,18 +535,7 @@ export function useWorkspaceNavBadges(user?: User | null): {
   const buyerTurn = useQuery(buyerTurnQueryOptions(userId, role === 'member'));
   const buyerLate = useQuery(buyerLateOrdersQueryOptions(userId, role === 'member'));
   const artisanWork = useQuery(artisanWorkQueryOptions(userId, activeArtisan));
-  const adminArtisans = useQuery(
-    adminPendingArtisansQueryOptions(userId, role === 'admin' || role === 'super_admin'),
-  );
-  const adminCoord = useQuery(
-    adminCoordinationQueryOptions(userId, role === 'admin' || role === 'super_admin'),
-  );
-  const adminLate = useQuery(
-    adminLateOrdersQueryOptions(userId, role === 'admin' || role === 'super_admin'),
-  );
-  const adminComplaints = useQuery(
-    adminOpenComplaintsQueryOptions(userId, role === 'admin' || role === 'super_admin'),
-  );
+  const adminWork = useQuery(adminWorkQueryOptions(userId, isBoardRole(role)));
 
   return {
     byRoute: buildNavBadges(
@@ -634,10 +545,7 @@ export function useWorkspaceNavBadges(user?: User | null): {
         buyerTurn,
         buyerLate,
         artisanWork,
-        adminArtisans,
-        adminCoord,
-        adminLate,
-        adminComplaints,
+        adminWork,
       },
       activeArtisan,
     ),
@@ -696,17 +604,7 @@ export function useArtisanWorkOverview(user?: User | null) {
   };
 }
 
-/** Thẻ tóm tắt và hàng chờ lâu nhất của BQL, dùng chung query cache với huy hiệu điều hướng. */
+/** Việc cần xử lý của Ban quản lý, dùng chung query cache với huy hiệu điều hướng. */
 export function useAdminWorkOverview(user?: User | null) {
-  const userId = user?.id;
-  const enabled = user?.role === 'admin' || user?.role === 'super_admin';
-  const artisans = useQuery(adminPendingArtisansQueryOptions(userId, enabled));
-  const coordination = useQuery(adminCoordinationQueryOptions(userId, enabled));
-  const lateOrders = useQuery(adminLateOrdersQueryOptions(userId, enabled));
-  const complaints = useQuery(adminOpenComplaintsQueryOptions(userId, enabled));
-  const summary = buildAdminOverview({ artisans, coordination, lateOrders, complaints });
-  return {
-    ...summary,
-    retry: () => retryFailed([artisans, coordination, lateOrders, complaints]),
-  };
+  return useQuery(adminWorkQueryOptions(user?.id, isBoardRole(user?.role)));
 }

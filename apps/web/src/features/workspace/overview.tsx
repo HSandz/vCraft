@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate } from 'react-router';
+import { Link } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { FactList } from '../../components/fact-list';
 import { Icon } from '../../components/icons';
@@ -15,16 +15,17 @@ import {
   StatusPill,
   VisitBadge,
 } from '../../components/ui';
-import { date } from '../../lib/format';
+import { date, vnd } from '../../lib/format';
 import { occasionCountdownText, upcomingFlowerOccasions } from '../../lib/lunar';
 import { notify } from '../../lib/notify';
 import {
   farmRoleLabel,
+  FINANCE_ROLES,
   MODERATOR_ROLES,
   ORDER_ADMIN_ROLES,
-  roleHome,
   useSession,
 } from '../auth/api';
+import { getAdminAnalytics } from '../analytics/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
 import { ArtisanTodo, OverviewTileRow } from './artisan-todo';
@@ -33,7 +34,12 @@ import { BqlVillageMap } from './bql-village-map';
 import { setVisitPaused } from './api';
 import { Workspace } from './layout';
 import { RoleBanner } from './role-banner';
-import { useAdminWorkOverview, useArtisanWorkOverview, type OverviewTile } from './work-items';
+import {
+  buildAdminWorkGroups,
+  useAdminWorkOverview,
+  useArtisanWorkOverview,
+  type OverviewTile,
+} from './work-items';
 import styles from './workspace.module.css';
 
 export function BuyerOverviewTiles({
@@ -65,69 +71,49 @@ export function BuyerOverviewTiles({
 }
 
 export function AdminOverview() {
-  const user = useSession().data?.user;
   return (
     <Protected roles={[...new Set([...MODERATOR_ROLES, ...ORDER_ADMIN_ROLES])]}>
-      {user && roleHome(user) !== '/quan-tri' ? (
-        <Navigate to={roleHome(user)} replace />
-      ) : (
-        <AdminDashboard />
-      )}
+      <AdminDashboard />
     </Protected>
   );
 }
 
 function AdminDashboard() {
   const user = useSession().data?.user;
-  const { tiles, items, pending, allFailed, error, retry } = useAdminWorkOverview(user);
+  const query = useAdminWorkOverview(user);
+  const groups = query.data ? buildAdminWorkGroups(query.data) : [];
+  const finance = user?.role === 'super_admin' || FINANCE_ROLES.some((role) => role === user?.role);
 
   return (
-    <Workspace title="Tổng quan Ban quản lý">
+    <Workspace title="Tổng quan">
       <BqlRoleHeader />
-      <OverviewTileRow tiles={tiles} />
+      {finance && <AdminFigures />}
       <section className={styles.panel} aria-labelledby="admin-todo">
         <h2 id="admin-todo">Việc cần xử lý</h2>
-        {pending ? (
+        {query.isPending ? (
           <SkeletonCard lines={4} />
-        ) : allFailed && error ? (
-          <ErrorState error={error} retry={retry} />
+        ) : query.isError ? (
+          <ErrorState error={query.error} retry={() => void query.refetch()} />
+        ) : !groups.length ? (
+          <Empty compact illustration="chrysanthemum-8" title="Mọi việc đã xong.">
+            Hiện không có mục nào đang chờ bạn xử lý.
+          </Empty>
         ) : (
-          <>
-            {error && (
-              <Notice
-                tone="error"
-                action={
-                  <Button type="button" tone="quiet" onClick={retry}>
-                    Thử lại
-                  </Button>
-                }
-              >
-                Không tải được một số dữ liệu việc cần xử lý.
-              </Notice>
-            )}
-            {items.length === 0 ? (
-              !error && (
-                <Empty compact illustration="chrysanthemum-8" title="Mọi việc đã xong.">
-                  Hiện chưa có hồ sơ, điều phối, đơn trễ hạn hay phản ánh nào đang chờ.
-                </Empty>
-              )
-            ) : (
-              <ul className={styles.rowList}>
-                {items
-                  .slice()
-                  .sort((a, b) => Number(b.accent === 'late') - Number(a.accent === 'late'))
-                  .map((item) => (
+          <div className={styles.workGroups}>
+            {groups.map((group) => (
+              <section key={group.key} aria-labelledby={`work-${group.key}`}>
+                <div className={styles.panelHead}>
+                  <h3 id={`work-${group.key}`}>{group.label}</h3>
+                  <Link to={group.all}>Xem tất cả ({group.total.toLocaleString('vi-VN')})</Link>
+                </div>
+                <ul className={styles.rowList}>
+                  {group.items.map((item) => (
                     <ListRow
                       key={item.key}
-                      accent={item.accent}
+                      accent={item.late ? 'late' : undefined}
                       to={item.to}
                       title={item.title}
                       meta={item.meta}
-                      statuses={
-                        item.status === 'late' ? undefined : (
-                          <StatusPill status={item.status} label={item.statusLabel} />
-                        )
-                      }
                       right={
                         <span>
                           <strong>{item.rightTop}</strong>
@@ -137,13 +123,54 @@ function AdminDashboard() {
                       }
                     />
                   ))}
-              </ul>
-            )}
-          </>
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
       </section>
       <BqlVillageMap />
     </Workspace>
+  );
+}
+
+/** Số liệu 30 ngày cho vai trò được xem tài chính; chi tiết ở tab Số liệu. */
+function AdminFigures() {
+  const userId = useSession().data?.user?.id;
+  const query = useQuery({
+    queryKey: ['overview', userId, 'admin-figures'],
+    queryFn: ({ signal }) => getAdminAnalytics('30d', signal),
+    staleTime: 60_000,
+  });
+  const data = query.data;
+  return (
+    <section className={styles.panel} aria-labelledby="admin-figures">
+      <div className={styles.panelHead}>
+        <h2 id="admin-figures">30 ngày qua</h2>
+        <Link to="/quan-tri/thong-ke">Xem số liệu</Link>
+      </div>
+      {query.isPending ? (
+        <SkeletonCard lines={1} />
+      ) : query.isError ? (
+        <ErrorState error={query.error} retry={() => void query.refetch()} />
+      ) : (
+        <FactList
+          min="9rem"
+          items={[
+            ...(data!.finance
+              ? [{ label: 'Doanh số', value: vnd(data!.finance.channels.total.gmvVnd) }]
+              : []),
+            {
+              label: 'Đơn',
+              value: (data!.overview.wholesaleOrders + data!.overview.retailOrders).toLocaleString(
+                'vi-VN',
+              ),
+            },
+            { label: 'Vé tham quan', value: data!.overview.tourBookings.toLocaleString('vi-VN') },
+          ]}
+        />
+      )}
+    </section>
   );
 }
 

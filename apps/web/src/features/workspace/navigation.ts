@@ -1,6 +1,15 @@
 import { matchPath } from 'react-router';
 import type { IconName } from '../../components/icons';
-import { roleHome, type User } from '../auth/api';
+import {
+  COORDINATOR_ROLES,
+  FINANCE_ROLES,
+  MODERATOR_ROLES,
+  ORDER_ADMIN_ROLES,
+  roleHome,
+  type Role,
+  type User,
+} from '../auth/api';
+import type { NavBadgeInfo } from './work-items';
 
 /** Đường dẫn thuộc "Kênh nhà vườn" (giao diện bán hàng của thành viên có nhà vườn). */
 export const isFarmPath = (pathname: string) => /^\/quan-ly(?:\/|$)/.test(pathname);
@@ -11,6 +20,156 @@ export interface WorkspaceLink {
   icon: IconName;
   group?: string;
   end?: boolean;
+  /** Nhãn ngắn trên thanh tab điện thoại (mục của Ban quản lý). */
+  shortLabel?: string;
+  /** Mục của Ban quản lý: các trang cấp 1 trong mục (đã lọc theo vai trò). `to` là trang đầu tiên. */
+  tabs?: SectionTab[];
+}
+
+export interface SectionTab {
+  to: string;
+  label: string;
+  /** Tiêu đề H1 khi nhãn tab đứng một mình không đủ rõ. */
+  heading?: string;
+  /** Từ khóa thêm cho tìm nhanh. */
+  keywords?: string;
+  end?: boolean;
+}
+
+interface SectionDefinition {
+  label: string;
+  shortLabel?: string;
+  icon: IconName;
+  tabs: (SectionTab & { roles: readonly Role[] })[];
+}
+
+const BOARD_ROLES: readonly Role[] = [...new Set([...MODERATOR_ROLES, ...ORDER_ADMIN_ROLES])];
+/** API phản ánh của khách mua chỉ cho Ban quản lý chung. */
+const ADMIN_ONLY: readonly Role[] = ['admin', 'super_admin'];
+
+/** Menu Ban quản lý: 9 mục, mỗi mục gom các trang cùng việc; địa chỉ trang giữ nguyên. */
+const BOARD_SECTIONS: SectionDefinition[] = [
+  {
+    label: 'Tổng quan',
+    icon: 'layoutGrid',
+    tabs: [
+      { to: '/quan-tri', label: 'Tổng quan', end: true, roles: BOARD_ROLES },
+      { to: '/quan-tri/thong-ke', label: 'Số liệu', keywords: 'thống kê', roles: BOARD_ROLES },
+    ],
+  },
+  {
+    label: 'Nhà vườn',
+    icon: 'shieldCheck',
+    tabs: [
+      {
+        to: '/quan-tri/duyet-nha-vuon',
+        label: 'Nhà vườn',
+        keywords: 'duyệt hồ sơ',
+        roles: MODERATOR_ROLES,
+      },
+    ],
+  },
+  {
+    label: 'Điều phối',
+    icon: 'split',
+    tabs: [
+      {
+        to: '/quan-tri/dieu-phoi',
+        label: 'Điều phối',
+        keywords: 'yêu cầu báo giá',
+        roles: COORDINATOR_ROLES,
+      },
+    ],
+  },
+  {
+    label: 'Đơn hàng',
+    icon: 'package',
+    tabs: [
+      { to: '/quan-tri/don-hang', label: 'Đơn sỉ', roles: ORDER_ADMIN_ROLES },
+      { to: '/quan-tri/don-ban-le', label: 'Đơn bán lẻ', roles: ORDER_ADMIN_ROLES },
+      { to: '/giao-hang', label: 'Giao hàng', roles: COORDINATOR_ROLES },
+    ],
+  },
+  {
+    label: 'Khiếu nại',
+    icon: 'flag',
+    tabs: [
+      {
+        to: '/quan-tri/phan-anh',
+        label: 'Đơn sỉ',
+        heading: 'Khiếu nại đơn sỉ',
+        roles: ORDER_ADMIN_ROLES,
+      },
+      {
+        to: '/khieu-nai/ban-le',
+        label: 'Bán lẻ',
+        heading: 'Khiếu nại bán lẻ',
+        roles: ORDER_ADMIN_ROLES,
+      },
+      { to: '/quan-tri/phan-anh-khach', label: 'Phản ánh của khách', roles: ADMIN_ONLY },
+    ],
+  },
+  {
+    label: 'Tài chính',
+    icon: 'banknote',
+    tabs: [{ to: '/quan-tri/tai-chinh', label: 'Tài chính', roles: FINANCE_ROLES }],
+  },
+  {
+    label: 'Nội dung',
+    icon: 'newspaper',
+    tabs: [
+      { to: '/quan-tri/tin', label: 'Tin', keywords: 'tin cộng đồng', roles: MODERATOR_ROLES },
+      { to: '/quan-tri/gia-hoa', label: 'Bảng giá sỉ', roles: MODERATOR_ROLES },
+      {
+        to: '/quan-tri/danh-gia',
+        label: 'Đánh giá',
+        keywords: 'kiểm duyệt đánh giá',
+        roles: MODERATOR_ROLES,
+      },
+    ],
+  },
+  {
+    label: 'Danh mục làng',
+    shortLabel: 'Danh mục',
+    icon: 'layers',
+    tabs: [
+      {
+        to: '/quan-tri/loai-hoa',
+        label: 'Loại hoa',
+        keywords: 'phân loại',
+        roles: MODERATOR_ROLES,
+      },
+      {
+        to: '/quan-tri/diem-chung',
+        label: 'Điểm chung',
+        keywords: 'bản đồ địa điểm',
+        roles: MODERATOR_ROLES,
+      },
+      { to: '/quan-tri/lo', label: 'Lô hoa', keywords: 'quản lý lô qr', roles: MODERATOR_ROLES },
+    ],
+  },
+  {
+    label: 'Tài khoản',
+    icon: 'users',
+    tabs: [
+      {
+        to: '/quan-tri/tai-khoan',
+        label: 'Tài khoản',
+        keywords: 'quản lý người dùng',
+        roles: ADMIN_ONLY,
+      },
+    ],
+  },
+];
+
+function boardLinks(role: Role): WorkspaceLink[] {
+  return BOARD_SECTIONS.flatMap(({ label, shortLabel, icon, tabs }) => {
+    const allowed = tabs
+      .filter((tab) => tab.roles.includes(role))
+      .map(({ to, label, heading, keywords, end }) => ({ to, label, heading, keywords, end }));
+    const first = allowed[0];
+    return first ? [{ to: first.to, end: first.end, label, shortLabel, icon, tabs: allowed }] : [];
+  });
 }
 
 const PERSONAL = 'Cá nhân';
@@ -69,71 +228,7 @@ export const workspaceLinks: Record<'member' | 'owner' | 'farm_staff' | 'admin',
       INBOX,
       ...SHARED_PERSONAL_LINKS,
     ],
-    admin: [
-      {
-        to: '/quan-tri',
-        label: 'Tổng quan',
-        icon: 'layoutGrid',
-        end: true,
-      },
-      {
-        to: '/quan-tri/duyet-nha-vuon',
-        label: 'Duyệt nhà vườn',
-        icon: 'shieldCheck',
-        group: 'Duyệt & điều phối',
-      },
-      { to: '/quan-tri/dieu-phoi', label: 'Điều phối', icon: 'split', group: 'Duyệt & điều phối' },
-      { to: '/quan-tri/don-hang', label: 'Đơn sỉ', icon: 'package', group: 'Đơn hàng & phản ánh' },
-      { to: '/quan-tri/phan-anh', label: 'Phản ánh', icon: 'flag', group: 'Đơn hàng & phản ánh' },
-      {
-        to: '/khieu-nai/ban-le',
-        label: 'Khiếu nại bán lẻ',
-        icon: 'flag',
-        group: 'Đơn hàng & phản ánh',
-      },
-      {
-        to: '/quan-tri/tai-khoan',
-        label: 'Quản lý tài khoản',
-        icon: 'users',
-        group: 'Danh mục & nội dung',
-      },
-      {
-        to: '/quan-tri/loai-hoa',
-        label: 'Phân loại hoa',
-        icon: 'layers',
-        group: 'Danh mục & nội dung',
-      },
-      {
-        to: '/quan-tri/diem-chung',
-        label: 'Điểm chung của làng',
-        icon: 'mapPin',
-        group: 'Danh mục & nội dung',
-      },
-      { to: '/quan-tri/lo', label: 'Quản lý lô', icon: 'qrCode', group: 'Danh mục & nội dung' },
-      {
-        to: '/quan-tri/danh-gia',
-        label: 'Kiểm duyệt đánh giá',
-        icon: 'star',
-        group: 'Danh mục & nội dung',
-      },
-      {
-        to: '/quan-tri/tin',
-        label: 'Tin cộng đồng',
-        icon: 'newspaper',
-        group: 'Danh mục & nội dung',
-      },
-      {
-        to: '/quan-tri/gia-hoa',
-        label: 'Bảng giá sỉ',
-        icon: 'tag',
-        group: 'Danh mục & nội dung',
-      },
-      { to: '/quan-tri/tai-chinh', label: 'Tài chính', icon: 'banknote' },
-      { to: '/quan-tri/thong-ke', label: 'Thống kê toàn sàn', icon: 'chart' },
-      { to: '/giao-hang', label: 'Giao hàng', icon: 'truck' },
-      INBOX,
-      ...SHARED_PERSONAL_LINKS,
-    ],
+    admin: boardLinks('admin'),
   };
 
 export interface WorkspaceNavGroup {
@@ -169,41 +264,10 @@ export function roleLinks(user: User, pathname = ''): WorkspaceLink[] {
       return farm;
     return workspaceLinks.member;
   }
-  if (role === 'admin' || role === 'super_admin') return workspaceLinks.admin;
-  const routes = {
-    moderator: [
-      '/quan-tri/duyet-nha-vuon',
-      '/quan-tri/loai-hoa',
-      '/quan-tri/diem-chung',
-      '/quan-tri/lo',
-      '/quan-tri/danh-gia',
-      '/quan-tri/tin',
-      '/quan-tri/gia-hoa',
-      '/quan-tri/thong-ke',
-      '/hop-thu',
-    ],
-    coordinator: [
-      '/quan-tri/dieu-phoi',
-      '/quan-tri/don-hang',
-      '/quan-tri/phan-anh',
-      '/khieu-nai/ban-le',
-      '/giao-hang',
-      '/quan-tri/thong-ke',
-      '/hop-thu',
-    ],
-    finance_admin: [
-      '/quan-tri/tai-chinh',
-      '/quan-tri/don-hang',
-      '/quan-tri/phan-anh',
-      '/khieu-nai/ban-le',
-      '/quan-tri/thong-ke',
-    ],
-    shipper: ['/giao-hang'],
-  };
-  return [
-    ...workspaceLinks.admin.filter((link) => routes[role].includes(link.to)),
-    ...SHARED_PERSONAL_LINKS,
-  ];
+  if (role === 'shipper')
+    return [{ to: '/giao-hang', label: 'Giao hàng', icon: 'truck' }, ...SHARED_PERSONAL_LINKS];
+  // Hộp thư, thông báo và tài khoản cá nhân của Ban quản lý nằm trên đầu trang.
+  return boardLinks(role === 'super_admin' ? 'admin' : role);
 }
 
 export function roleLinkGroups(user: User, pathname = ''): WorkspaceNavGroup[] {
@@ -220,12 +284,50 @@ export function roleLinkGroups(user: User, pathname = ''): WorkspaceNavGroup[] {
   return groups;
 }
 
-/** Mục ứng với đường dẫn hiện tại: khớp tiền tố dài nhất, giữ đúng `end` như NavLink. */
+const matches = (item: { to: string; end?: boolean }, pathname: string) =>
+  Boolean(matchPath({ path: item.to, end: Boolean(item.end) }, pathname));
+
+/** Trang (tab) trong mục chứa đường dẫn hiện tại: khớp tiền tố dài nhất. */
+export function currentTab(link: WorkspaceLink, pathname: string): SectionTab | undefined {
+  return (link.tabs ?? [link])
+    .filter((tab) => matches(tab, pathname))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+}
+
+/**
+ * Mục ứng với đường dẫn hiện tại, tính cả các trang con và trang chi tiết của mục; khớp tiền tố dài
+ * nhất, giữ đúng `end` như NavLink.
+ */
 export function currentLink(groups: WorkspaceNavGroup[], pathname: string) {
   return groups
     .flatMap((group) => group.items)
-    .filter((item) => matchPath({ path: item.to, end: Boolean(item.end) }, pathname))
-    .sort((a, b) => b.to.length - a.to.length)[0];
+    .map((item) => ({ item, tab: currentTab(item, pathname) }))
+    .filter((match) => match.tab)
+    .sort((a, b) => b.tab!.to.length - a.tab!.to.length)[0]?.item;
+}
+
+/** Mục và tab của đúng trang cấp 1 đang mở (không tính trang chi tiết). */
+export function sectionPage(user: User, pathname: string) {
+  for (const link of roleLinks(user, pathname)) {
+    const tab = link.tabs?.find((item) => matches({ to: item.to, end: true }, pathname));
+    if (tab) return { link, tab };
+  }
+  return null;
+}
+
+/** Huy hiệu của một mục: cộng huy hiệu các trang con; đỏ nếu có trang con đang đỏ. */
+export function linkBadge(
+  link: WorkspaceLink,
+  byRoute: Record<string, NavBadgeInfo>,
+): NavBadgeInfo | undefined {
+  const badges = (link.tabs ?? [link]).flatMap((tab) => byRoute[tab.to] ?? []);
+  if (badges.length < 2) return badges[0];
+  const count = badges.reduce((sum, badge) => sum + badge.count, 0);
+  return {
+    count,
+    tone: badges.some((badge) => badge.tone === 'danger') ? 'danger' : 'accent',
+    label: `${count} mục cần xử lý`,
+  };
 }
 
 export interface BreadcrumbItem {
@@ -258,7 +360,17 @@ export function workspaceBreadcrumbs(
     },
   ];
 
-  if (matched && matched.to !== homePath) {
+  if (matched?.tabs) {
+    const tab = currentTab(matched, pathname)!;
+    const add = (label: string, to?: string) => {
+      if (crumbs[crumbs.length - 1]?.label !== label) crumbs.push({ label, to });
+    };
+    if (matched.to !== homePath)
+      add(matched.label, pathname === matched.to ? undefined : matched.to);
+    if (tab.to !== homePath && tab.label !== matched.label)
+      add(tab.label, pathname === tab.to ? undefined : tab.to);
+    if (pathname !== tab.to) add(cleanTitle);
+  } else if (matched && matched.to !== homePath) {
     const isExact = Boolean(matchPath({ path: matched.to, end: true }, pathname));
     crumbs.push({
       label: matched.label,
@@ -284,8 +396,9 @@ export function isTopLevelWorkspaceRoute(user: User | null | undefined, pathname
       : '/quan-ly/ho-so'
     : roleHome(user);
   if (pathname === homePath) return true;
-  const links = roleLinks(user, pathname);
-  return links.some((link) => Boolean(matchPath({ path: link.to, end: true }, pathname)));
+  return roleLinks(user, pathname)
+    .flatMap((link) => link.tabs ?? [link])
+    .some((link) => Boolean(matchPath({ path: link.to, end: true }, pathname)));
 }
 
 const MOBILE_SHORT_LABELS: Record<string, string> = {
@@ -300,16 +413,6 @@ const MOBILE_SHORT_LABELS: Record<string, string> = {
   '/quan-ly/don-ban-le': 'Đơn lẻ',
   '/quan-ly/lo': 'Lô hoa',
   '/quan-ly/ho-so': 'Hồ sơ',
-  '/quan-tri': 'Tổng quan',
-  '/quan-tri/duyet-nha-vuon': 'Duyệt vườn',
-  '/quan-tri/dieu-phoi': 'Điều phối',
-  '/quan-tri/don-hang': 'Đơn sỉ',
-  '/quan-tri/phan-anh': 'Phản ánh',
-  '/quan-tri/tai-chinh': 'Tài chính',
-  '/quan-tri/lo': 'Lô hoa',
-  '/quan-tri/danh-gia': 'Đánh giá',
-  '/quan-tri/tin': 'Tin tức',
-  '/quan-tri/thong-ke': 'Thống kê',
   '/giao-hang': 'Giao hàng',
   '/thong-bao': 'Thông báo',
   '/tai-khoan': 'Tài khoản',
@@ -320,14 +423,6 @@ const MOBILE_PRIMARY_ROUTES: Record<string, string[]> = {
   owner: ['/quan-ly', '/quan-ly/san-pham', '/quan-ly/yeu-cau-nhan-duoc', '/quan-ly/lo'],
   farm_staff: ['/quan-ly', '/quan-ly/phan-viec', '/quan-ly/lo', '/quan-ly/don-ban-le'],
   admin: ['/quan-tri', '/quan-tri/duyet-nha-vuon', '/quan-tri/dieu-phoi', '/quan-tri/don-hang'],
-  moderator: ['/quan-tri/duyet-nha-vuon', '/quan-tri/lo', '/quan-tri/danh-gia', '/quan-tri/tin'],
-  coordinator: ['/quan-tri/dieu-phoi', '/quan-tri/don-hang', '/quan-tri/phan-anh', '/giao-hang'],
-  finance_admin: [
-    '/quan-tri/tai-chinh',
-    '/quan-tri/don-hang',
-    '/quan-tri/phan-anh',
-    '/quan-tri/thong-ke',
-  ],
 };
 
 export interface MobileTabItem extends WorkspaceLink {
@@ -345,7 +440,9 @@ export function mobileTabNavigation(
   const all = roleLinks(user, pathname);
   const toTab = (link: WorkspaceLink): MobileTabItem => ({
     ...link,
-    shortLabel: MOBILE_SHORT_LABELS[link.to] ?? link.label,
+    shortLabel: link.tabs
+      ? (link.shortLabel ?? link.label)
+      : (MOBILE_SHORT_LABELS[link.to] ?? link.label),
   });
 
   if (all.length <= 4) {

@@ -52,12 +52,22 @@
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.9rem;
+}
+@media (max-width: 479px) {
+  .stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 1000px) {
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .statSub {
-  font-size: var(--text-xs);
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -66,6 +76,8 @@
   grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
   gap: 1.25rem;
   min-inline-size: 0;
+  /* Khung ít nội dung không bị kéo cao bằng khung bên cạnh. */
+  align-items: start;
 }
 
 .panel {
@@ -92,12 +104,17 @@
   font-size: 1.05rem;
 }
 
+/* Liên kết phụ xuống dòng vẫn thẳng lề với tiêu đề. */
+.panelHeader > a:any-link {
+  padding-inline: 0;
+}
+
 .badgeOk {
   padding: 0.22rem 0.65rem;
   border-radius: 999px;
   background: var(--mist);
   color: var(--night);
-  font-size: var(--text-xs);
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -106,58 +123,10 @@
   border-radius: 999px;
   background: var(--tone-warn-bg);
   color: var(--tone-warn-ink);
-  font-size: var(--text-xs);
+  font-size: 13px;
   font-weight: 600;
 }
 
-.chartScroll {
-  overflow-x: auto;
-  max-inline-size: 100%;
-}
-.chart {
-  display: block;
-  inline-size: 100%;
-  min-inline-size: 540px;
-  block-size: auto;
-  overflow: visible;
-}
-.gridLine {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-.axisLine {
-  stroke: var(--muted);
-  stroke-width: 1.25;
-}
-.axisText {
-  fill: var(--muted);
-  font:
-    12px 'Be Vietnam Pro',
-    sans-serif;
-}
-.chartLine {
-  fill: none;
-  stroke: var(--night);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.chartPoint {
-  fill: var(--night);
-  stroke: var(--paper);
-  stroke-width: 2;
-}
-.holidayLine {
-  stroke: var(--son);
-  stroke-width: 1.5;
-  stroke-dasharray: 4 3;
-}
-.holidayLabel {
-  fill: var(--son);
-  font:
-    600 11px 'Be Vietnam Pro',
-    sans-serif;
-}
 .holidayLegend {
   margin: 0;
   font-size: 13px;
@@ -231,12 +200,20 @@
 
 .listItem {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.5rem;
   padding-block-end: 0.6rem;
   border-block-end: 1px solid var(--line);
   font-size: var(--text-sm);
+}
+
+/* Nhãn được xuống dòng, giá trị giữ bên phải cùng hàng. */
+.listItem > :first-child {
+  min-inline-size: 0;
+}
+.listItem > strong {
+  flex: none;
+  white-space: nowrap;
 }
 
 .listItem:last-child {
@@ -279,40 +256,113 @@
   }
 }
 
-/* Biểu đồ cột ngang SVG gọn cho các bảng so sánh kênh, loại hoa, nhà vườn */
-.barChart {
-  display: block;
-  inline-size: 100%;
-  block-size: auto;
+/* Biểu đồ dựng bằng HTML/CSS: chữ giữ nguyên cỡ ở khung rộng lẫn hẹp. */
+.bars {
+  display: grid;
+  gap: 10px;
 }
-
-.barTrack {
-  fill: var(--paper-warm);
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  font-size: var(--text-sm);
 }
-
-.barFillNight {
-  fill: var(--night);
-}
-
-.barFillLeaf {
-  fill: var(--leaf);
-}
-
-.barFillKraft {
-  fill: var(--kraft);
-}
-
 .barLabel {
-  fill: var(--ink);
-  font:
-    600 12px 'Be Vietnam Pro',
-    sans-serif;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.barValue {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.barTrack {
+  grid-column: 1 / -1;
+  block-size: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--paper-warm);
+}
+.barFillNight,
+.barFillLeaf,
+.barFillKraft {
+  display: block;
+  block-size: 100%;
+  min-inline-size: 4px;
+  border-radius: 999px;
+}
+.barFillNight {
+  background: var(--night);
+}
+.barFillLeaf {
+  background: var(--leaf);
+}
+.barFillKraft {
+  background: var(--kraft);
+}
+.columns {
+  container-type: inline-size;
+  display: flex;
+  gap: 6px;
+}
+.column,
+.columnHoliday {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  justify-items: center;
+  min-inline-size: 0;
+}
+.columnTrack {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 140px;
+  border-block-end: 1px solid var(--muted);
+}
+.columnTrack > span {
+  inline-size: min(100%, 28px);
+  border-radius: 4px 4px 0 0;
+  background: var(--night);
+}
+.columnHoliday .columnTrack > span {
+  background: var(--son);
+}
+.columnDay {
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.columnHoliday .columnDay {
+  color: var(--son);
+  font-weight: 600;
+}
+@container (width < 27rem) {
+  .column:nth-child(even) .columnDay,
+  .columnHoliday:nth-child(even) .columnDay {
+    visibility: hidden;
+  }
 }
 
-.barValue {
-  fill: var(--muted);
-  font:
-    500 12px 'Be Vietnam Pro',
-    sans-serif;
+.escrow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.escrow dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.escrow dd {
+  margin: 0;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 479px) {
+  .escrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

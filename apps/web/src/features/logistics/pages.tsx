@@ -3,7 +3,7 @@ import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
 import { FactList } from '../../components/fact-list';
 import { ActionLink, Button, Empty, StatusPill, type PillTone } from '../../components/ui';
-import { dateTime } from '../../lib/format';
+import { dateTime, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
 import { COORDINATOR_ROLES, useSession, type User } from '../auth/api';
@@ -12,7 +12,8 @@ import type { Allocation, OrderDetail } from '../orders/api';
 import { EvidenceField, EvidencePhotos, evidenceFiles } from '../payments/commercial';
 import styles from '../payments/commercial.module.css';
 import { uploadEvidence } from '../workspace/api';
-import { useWorkspaceQuery } from '../workspace/data';
+import { ListFilters, useListParams, useWorkspaceQuery } from '../workspace/data';
+import { DataTable } from '../workspace/data-table';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { RoleBanner } from '../workspace/role-banner';
@@ -41,6 +42,19 @@ const statusTone: Record<string, PillTone> = {
   delivered: 'success',
   cancelled: 'danger',
 };
+/** Chuyến còn phải làm đứng trước chuyến đã xong hoặc đã hủy. */
+const statusOrder: Record<string, number> = {
+  planned: 0,
+  in_transit: 1,
+  delivered: 2,
+  cancelled: 3,
+};
+const byProgress = (a: Shipment, b: Shipment) =>
+  (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4) ||
+  a.timeSlot.localeCompare(b.timeSlot) ||
+  a.orderCode.localeCompare(b.orderCode);
+const quantityText = (item: Shipment) =>
+  `${item.plannedQty.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? 'đơn vị'}`;
 
 /** Nhãn trạng thái chuyến giao dùng chung cho thẻ chuyến và bảng giao của người giao hàng. */
 function ShipmentStatus({ value, className }: { value: string; className?: string }) {
@@ -68,6 +82,8 @@ interface Shipment {
   replacementDisputeId: string | null;
   timeSlot: string;
   plannedQty: number;
+  /** Mã đơn vị của phần việc; `null` khi không xác định được. */
+  unit?: string | null;
   deliveredQty: number;
   deliveryAddress: string | null;
   recipientName: string | null;
@@ -104,10 +120,12 @@ function DeliveryBoard() {
           rows.length ? (
             role === 'shipper' ? (
               <ShipperRunSheet rows={rows} />
+            ) : role && (COORDINATOR_ROLES as readonly string[]).includes(role) ? (
+              <CoordinatorList rows={rows} />
             ) : (
               <>
                 <h2 className={workspace.srOnly}>Danh sách chuyến</h2>
-                <ShipmentCards rows={rows} role={role} />
+                <ShipmentCards rows={[...rows].sort(byProgress)} role={role} />
               </>
             )
           ) : (
@@ -121,15 +139,7 @@ function DeliveryBoard() {
 
 function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
   const [mobilePane, setMobilePane] = useState<'map' | 'list'>('map');
-  const stops = [...rows].sort((a, b) => {
-    const stateOrder = (shipment: Shipment) =>
-      shipment.status === 'planned' ? 0 : shipment.status === 'in_transit' ? 1 : 2;
-    return (
-      stateOrder(a) - stateOrder(b) ||
-      a.timeSlot.localeCompare(b.timeSlot) ||
-      a.orderCode.localeCompare(b.orderCode)
-    );
-  });
+  const stops = [...rows].sort(byProgress);
   const active = stops.filter((stop) => ['planned', 'in_transit'].includes(stop.status)).length;
   const completed = stops.length - active;
   const progressPct = stops.length ? Math.round((completed / stops.length) * 100) : 0;
@@ -237,10 +247,7 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                   items={[
                     { label: 'Lấy hàng', value: item.farmAddress, wide: true },
                     { label: 'Giao đến', value: address, wide: true },
-                    {
-                      label: 'Số lượng',
-                      value: `${item.plannedQty.toLocaleString('vi-VN')} đơn vị`,
-                    },
+                    { label: 'Số lượng', value: quantityText(item) },
                     { label: 'Người nhận', value: item.contactName },
                     {
                       label: 'Đã nhận bởi',
@@ -319,6 +326,84 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
   );
 }
 
+/** Ban quản lý chỉ theo dõi: danh sách gọn, lọc theo trạng thái; ảnh bàn giao xem ở trang đơn. */
+function CoordinatorList({ rows }: { rows: Shipment[] }) {
+  const { params, setParams } = useListParams();
+  const selected = params.get('trang-thai') ?? '';
+  const shown = rows.filter((row) => !selected || row.status === selected).sort(byProgress);
+  return (
+    <section className={workspace.panel}>
+      <h2>Danh sách chuyến</h2>
+      <ListFilters
+        statuses={status}
+        initialStatus={selected}
+        chips={
+          selected
+            ? [
+                {
+                  key: 'status',
+                  label: `Trạng thái: ${status[selected] ?? selected}`,
+                  onRemove: () => setParams({}),
+                },
+              ]
+            : []
+        }
+        onClear={() => setParams({})}
+        onFilter={(values, options) => {
+          const next = String(values.get('status') ?? '');
+          setParams(next ? { 'trang-thai': next } : {}, options);
+        }}
+      />
+      <DataTable
+        label="Danh sách chuyến giao"
+        rows={shown}
+        rowKey={(item) => item.id}
+        rowHref={(item) => `/quan-tri/don-hang/${item.orderId}`}
+        emptyTitle="Không có chuyến ở trạng thái này"
+        columns={[
+          {
+            key: 'trip',
+            header: 'Đơn và nhà vườn',
+            title: true,
+            cell: (item) => (
+              <>
+                {item.orderCode} · {item.farmName}
+                <span className={workspace.tableMeta}>
+                  {item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode]}
+                  {item.manifestCode && ` · Bảng kê ${item.manifestCode.slice(0, 8).toUpperCase()}`}
+                </span>
+              </>
+            ),
+          },
+          { key: 'slot', header: 'Khung giờ', nowrap: true, cell: (item) => item.timeSlot },
+          { key: 'qty', header: 'Số lượng', numeric: true, cell: quantityText },
+          {
+            key: 'address',
+            header: 'Địa điểm',
+            cell: (item) => item.deliveryAddress || 'Bàn giao tại vườn',
+          },
+          {
+            key: 'status',
+            header: 'Trạng thái',
+            bare: true,
+            cell: (item) => (
+              <div>
+                <ShipmentStatus value={item.status} />
+                {item.otp && <span className={workspace.tableMeta}>Mã nhận hàng {item.otp}</span>}
+                {item.deliveredAt && (
+                  <span className={workspace.tableMeta}>
+                    {item.recipientName} · {dateTime(item.deliveredAt)}
+                  </span>
+                )}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
 export function OrderShipments({ orderId }: { orderId: string }) {
   const query = useWorkspaceQuery<Shipment[]>(`/api/orders/${orderId}/shipments`);
   return (
@@ -381,7 +466,7 @@ function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
             value: item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode],
           },
           { label: 'Khung giờ', value: item.timeSlot },
-          { label: 'Số lượng', value: `${item.plannedQty.toLocaleString('vi-VN')} đơn vị` },
+          { label: 'Số lượng', value: quantityText(item) },
           { label: 'Địa điểm', value: item.deliveryAddress || 'Bàn giao tại vườn', wide: true },
           {
             label: 'Mã nhận hàng',

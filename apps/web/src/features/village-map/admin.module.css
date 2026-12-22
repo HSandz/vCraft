@@ -1,0 +1,33 @@
+/* Danh sách điểm chung của BQL: dòng gọn, thao tác nằm cạnh tên. */
+.row.row {
+  padding-block: 10px;
+}
+.description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actions > * {
+  margin: 0;
+}
+@media (max-width: 639px) {
+  .description {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+@media (min-width: 1000px) {
+  .actions button {
+    min-height: 36px;
+    padding-block: 4px;
+  }
+}

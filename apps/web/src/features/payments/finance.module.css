@@ -12,8 +12,7 @@
 }
 
 .verified,
-.sub,
-.count {
+.sub {
   color: var(--muted);
   font-size: var(--text-sm);
 }
@@ -97,11 +96,20 @@
   overflow-wrap: anywhere;
 }
 
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 8px 12px;
-  align-items: end;
+.rowButtons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.rowButtons > * {
+  flex: 1 1 9rem;
+  margin: 0;
+}
+@media (min-width: 1000px) {
+  .rowButtons > * {
+    flex: 0 0 auto;
+  }
 }
 
 .link,

@@ -10,7 +10,7 @@ async function login(page: Page, email: string, password = 'Demo12345') {
 const roles = [
   ['khachmua1@demo.vbloom.example', 'Demo12345', '/khach-hang', 'Tổng quan mua hàng'],
   ['vuoncuclam@demo.vbloom.example', 'Demo12345', '/quan-ly', 'Tổng quan nhà vườn'],
-  ['quantri@vbloom.example', 'Admin12345', '/quan-tri', 'Tổng quan Ban quản lý'],
+  ['quantri@vbloom.example', 'Admin12345', '/quan-tri', 'Tổng quan'],
 ] as const;
 
 for (const [email, password, target, heading] of roles) {
@@ -86,20 +86,27 @@ test('TK-37: khách mua quay lại trang công khai và hồ sơ chờ duyệt v
   await expect(page.getByRole('heading', { name: 'Đang chờ Ban quản lý duyệt' })).toBeVisible();
 });
 
-test('Các vai trò BQL chuyên trách mở tổng quan và chuyển tới hàng chờ được cấp quyền', async ({
+test('Các vai trò BQL chuyên trách vào Tổng quan và đi tới hàng chờ được cấp quyền', async ({
   page,
 }) => {
-  for (const [account, target, heading] of [
-    ['moderator', '/quan-tri/duyet-nha-vuon', 'Duyệt nhà vườn'],
-    ['coordinator', '/quan-tri/dieu-phoi', 'Điều phối yêu cầu'],
-    ['finance-admin', '/quan-tri/tai-chinh', 'Tài chính'],
-  ]) {
+  for (const [account, menu, target, heading] of [
+    ['moderator', /^Nhà vườn/, '/quan-tri/duyet-nha-vuon', 'Nhà vườn'],
+    ['coordinator', /^Điều phối/, '/quan-tri/dieu-phoi', 'Điều phối'],
+    ['finance-admin', /^Tài chính/, '/quan-tri/tai-chinh', 'Tài chính'],
+  ] as const) {
     await page.context().clearCookies();
     await page.goto('/dang-nhap');
     await login(page, account + '@demo.vbloom.example', 'Demo12345');
-    await expect(page).toHaveURL(target!);
-    await page.goto('/quan-tri');
-    await expect(page).toHaveURL(target!);
+    await expect(page).toHaveURL('/quan-tri');
+    await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Việc cần xử lý' })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
+    await expect(nav.getByRole('link', { name: /^Tài khoản/ })).toHaveCount(0);
+    await nav.getByRole('link', { name: menu }).click();
+    await expect(page).toHaveURL(target);
     await expect(page.getByRole('heading', { level: 1, name: heading })).toBeVisible();
+    // Logo trong khu làm việc đưa BQL về Tổng quan.
+    await page.getByRole('link', { name: 'vBloom Hoa Tây Tựu, tổng quan Ban quản lý' }).click();
+    await expect(page).toHaveURL('/quan-tri');
   }
 });

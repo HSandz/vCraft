@@ -18,9 +18,9 @@ Lớp dữ liệu: kiểu phản hồi và hai truy vấn (`getFarmAnalytics`, `
 
 Từ 1.000 px, [trang thống kê](../../apps/web/src/features/analytics/pages.tsx) nhóm các kỳ báo cáo trên một thanh chọn và tách nhóm chỉ số khỏi các bảng đối soát. Đổi kỳ rồi kiểm tra số liệu của vườn hoặc toàn sàn theo quyền hiện tại. Nút xuất CSV vẫn áp dụng kỳ đang chọn.
 
-Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), kỳ có một hoặc hai ngày phát sinh doanh số vẫn hiển thị bảng ngày và giá trị thực thu. Biểu đồ chỉ xuất hiện từ ba ngày có doanh số. Khi không có giao dịch, trang giải thích tình trạng của kỳ đã chọn.
+Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), kỳ có một hoặc hai ngày phát sinh doanh số hiện thanh ngang theo ngày; từ ba ngày trở lên hiện biểu đồ cột. Khi không có giao dịch, trang giải thích tình trạng của kỳ đã chọn.
 
-- [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) và [analytics.module.css](../../apps/web/src/features/analytics/analytics.module.css): kỳ báo cáo hiển thị bằng ngày/tuần/tháng tiếng Việt, thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), bảng đối soát 3 kênh, biểu đồ đường SVG kèm trục và bảng dữ liệu hỗ trợ trình đọc màn hình, danh sách cảnh báo tồn lô và nút tải CSV. Biểu đồ chỉ hiện khi có ít nhất 3 ngày có doanh thu dương; dữ liệu rỗng hoặc thưa được giải thích bằng câu trạng thái. Tỷ lệ không có mẫu số dùng `—`, đánh giá và hàng xếp hạng không có số liệu không hiện như điểm 0; chuyên mục chưa có giao dịch dùng `—` ở cột GMV. Nút và nhãn dùng token workspace `--night`.
+- [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) và [analytics.module.css](../../apps/web/src/features/analytics/analytics.module.css): kỳ báo cáo hiển thị bằng ngày/tuần/tháng tiếng Việt, thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), đối soát 3 kênh, biểu đồ cột theo ngày dựng bằng HTML/CSS (bảng số liệu nằm trong phần mở rộng), danh sách cảnh báo tồn lô và nút tải CSV. Biểu đồ chỉ hiện khi có ít nhất 3 ngày có doanh thu dương; dữ liệu rỗng hoặc thưa được giải thích bằng câu trạng thái. Tỷ lệ không có mẫu số dùng `—`, đánh giá và hàng xếp hạng không có số liệu không hiện như điểm 0; chuyên mục chưa có giao dịch dùng `—` ở cột GMV. Nút và nhãn dùng token workspace `--night`.
 
 ## Backend
 
@@ -47,7 +47,7 @@ Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), k
 
 ## Cập nhật giao diện thống kê và đánh dấu dịp lễ (Việc 3)
 
-- `StatCard` kết hợp `Sparkline` ([stat-card.tsx](../../apps/web/src/components/stat-card.tsx), [sparkline.tsx](../../apps/web/src/components/sparkline.tsx)) hiển thị xu hướng ngắn gọn cho các chỉ số chính trên `/quan-ly/thong-ke` và `/quan-tri/thong-ke` ([analytics/pages.tsx](../../apps/web/src/features/analytics/pages.tsx)).
+- `StatCard` kết hợp `Sparkline` ([stat-card.tsx](../../apps/web/src/components/stat-card.tsx), [sparkline.tsx](../../apps/web/src/components/sparkline.tsx)) hiển thị xu hướng ngắn gọn cho chỉ số doanh số và số dư trên `/quan-ly/thong-ke` (trang BQL không còn đường xu hướng từ 22/12/2026) ([analytics/pages.tsx](../../apps/web/src/features/analytics/pages.tsx)).
 - Biểu đồ cột doanh thu `RevenueBars` bổ sung vạch đánh dấu các dịp hoa/lễ rơi trong khoảng ngày đang xem dựa theo [lunar.ts](../../apps/web/src/lib/lunar.ts) để đối chiếu biến động mùa vụ với sổ cái đối soát.
 
 ## Lời văn và trợ năng trang thống kê (Việc 4, 04/12/2026)
@@ -66,3 +66,14 @@ Giao diện dùng tiếng Việt thường: “Doanh số” thay “GMV”, “
 ## Số liệu đối soát ký quỹ (20/12/2026)
 
 Ở "Doanh số toàn sàn" của thống kê BQL ([pages.tsx](../../apps/web/src/features/analytics/pages.tsx)), ba số Đang ký quỹ, Khả dụng trong ví, Đã chi là ba `StatCard` đặt trên bảng đối soát, thay cho dòng chữ nối bằng dấu "·" ở cuối bảng.
+
+## Gọn lại trang thống kê (22/12/2026)
+
+Mục này thay cho mô tả biểu đồ SVG ở trên.
+
+- Biểu đồ trong [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) dựng bằng HTML/CSS nên chữ giữ một cỡ ở mọi độ rộng. Không dùng thư viện biểu đồ.
+- Mỗi số liệu chỉ hiện một lần: biểu đồ hiển thị sẵn, bảng chi tiết (thực nhận, phí sàn, từng ngày, từng vườn) nằm trong phần mở rộng. Danh sách trùng với biểu đồ "Sản phẩm bán chạy" đã bỏ.
+- Trang BQL bỏ hai đường xu hướng gắn sai chỉ số (GMV dưới số đơn, phí sàn dưới lượt đặt tham quan). Ba số ký quỹ là một danh sách ba cột. Xếp hạng nhà vườn và "Theo loại hoa" đứng cạnh nhau.
+- "Theo loại hoa" chỉ vẽ **số sản phẩm đang bán**; doanh số bán lẻ theo loại nằm trong bảng.
+- Ngày hiển thị theo dạng `dd/mm/yyyy`; dịp lễ được đánh dấu trên cột tương ứng.
+- API không đổi. Trang `/quan-ly/thong-ke` dùng chung các thành phần này.

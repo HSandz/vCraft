@@ -325,34 +325,43 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     }
     await noHorizontalOverflow(page);
 
-    // Admin: các thẻ đếm khác 0 (ô 0 tự ẩn), Tổng quan đứng riêng, các nhóm dùng <ul> + aria-labelledby ở nhãn thật, danh sách việc cần xử lý bổ sung thông tin
+    // Admin: tổng quan xếp việc theo nhóm, thanh bên phẳng đúng 9 mục.
     await page.context().clearCookies();
     await login(page, adminEmail, adminPassword);
     await expect(page).toHaveURL(/\/quan-tri$/);
-    const adminTiles = page.getByRole('list', { name: 'Tóm tắt công việc' }).getByRole('listitem');
-    await expect(adminTiles.first()).toBeVisible();
-    expect(await adminTiles.count()).toBeGreaterThanOrEqual(3);
     const adminTodo = page.getByRole('region', { name: 'Việc cần xử lý' });
-    await expect(adminTodo).toContainText(/Chờ|Quá hạn|Có phần trễ hạn/);
+    await expect(adminTodo.getByRole('link', { name: /^Xem tất cả \(\d/ }).first()).toBeVisible();
+    await expect(adminTodo).toContainText(/Chờ|Quá hạn/);
     await expect(adminTodo).not.toContainText(/\d+ mục/);
     await openWorkspaceNav(page);
-    // B3 & C3: Tổng quan không nằm trong nhóm "Duyệt & điều phối"
-    const approvalGroupList = nav.getByRole('list', { name: 'Duyệt & điều phối' });
-    await expect(approvalGroupList).toHaveCount(1);
-    await expect(approvalGroupList.getByRole('link', { name: 'Tổng quan' })).toHaveCount(0);
-    await expect(nav.getByRole('list', { name: 'Đơn hàng & phản ánh' })).toHaveCount(1);
-    await expect(nav.getByRole('list', { name: 'Danh mục & nội dung' })).toHaveCount(1);
-    await expect(nav.getByRole('list', { name: 'Cá nhân' })).toHaveCount(1);
+    const sections = [
+      'Tổng quan',
+      'Nhà vườn',
+      'Điều phối',
+      'Đơn hàng',
+      'Khiếu nại',
+      'Tài chính',
+      'Nội dung',
+      'Danh mục làng',
+      'Tài khoản',
+    ];
+    for (const label of sections)
+      await expect(nav.getByRole('link', { name: new RegExp('^' + label) })).toHaveCount(1);
+    for (const label of [/^Hộp thư/, /^Thông báo/])
+      await expect(nav.getByRole('link', { name: label })).toHaveCount(0);
     if (isDesktop) {
-      await expect(nav).toContainText('Duyệt & điều phối');
-      await expect(nav).toContainText('Đơn hàng & phản ánh');
-      await expect(nav).toContainText('Danh mục & nội dung');
+      await expect(nav.getByRole('link')).toHaveCount(sections.length);
       expect(await nav.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+      // 9 mục vừa màn hình 1366x768, không phải cuộn danh sách.
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await expect(nav.getByRole('link', { name: /^Tài khoản/ })).toBeInViewport({ ratio: 1 });
+      await page.setViewportSize(size);
     } else {
-      // B7: trên điện thoại, mở bảng "Thêm" và bảng đánh dấu đúng mục đang mở (kể cả mục cuối).
-      await page.goto('/quan-tri/tin');
+      // B7: trên điện thoại, mở bảng "Thêm" và bảng đánh dấu đúng mục đang mở (kể cả trang con).
+      await page.goto('/quan-tri/gia-hoa');
       await openWorkspaceNav(page);
-      await expect(nav.getByRole('link', { name: 'Tin cộng đồng' })).toHaveAttribute(
+      await expect(nav.getByRole('link', { name: /^Nội dung/ })).toHaveAttribute(
         'aria-current',
         'page',
       );
@@ -719,12 +728,12 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await expect(lateTile).not.toContainText('Không tải được');
     await expect(lateTile).toContainText(/\d+/);
 
-    // BQL: hỏng một endpoint phản ánh mở
+    // BQL: hỏng API việc cần xử lý
     await page.context().clearCookies();
     await login(page, adminEmail, adminPassword);
-    let failComplaints = true;
-    await page.route('**/api/admin/complaints?status=open&pageSize=1', (route) =>
-      failComplaints
+    let failWork = true;
+    await page.route('**/api/admin/work', (route) =>
+      failWork
         ? route.fulfill({
             status: 500,
             contentType: 'application/json',
@@ -734,27 +743,22 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     );
 
     await page.goto('/quan-tri');
-    const complaintTile = summary.getByRole('listitem').filter({ hasText: 'Phản ánh mở' });
-    await expect(complaintTile).toContainText('Không tải được', { timeout: 15_000 });
-    await expect(complaintTile).toContainText('–');
-    const pendingTile = summary.getByRole('listitem').filter({ hasText: 'Hồ sơ chờ duyệt' });
-    await expect(pendingTile).toContainText(/\d+/);
-
-    await openWorkspaceNav(page);
-    const complaintsLink = nav.getByRole('link', { name: /^Phản ánh/ });
-    await expect(complaintsLink).toHaveText('Phản ánh');
-    await closeWorkspaceNav(page);
-
     const adminTodoPanel = page.getByRole('region', { name: 'Việc cần xử lý' });
     const retryAdminBtn = adminTodoPanel.getByRole('button', { name: 'Thử lại' });
-    await expect(retryAdminBtn).toBeVisible();
-    failComplaints = false;
+    await expect(retryAdminBtn).toBeVisible({ timeout: 15_000 });
+    await expect(adminTodoPanel).not.toContainText('Mọi việc đã xong');
+
+    await openWorkspaceNav(page);
+    for (const label of ['Đơn hàng', 'Khiếu nại'])
+      await expect(nav.getByRole('link', { name: new RegExp('^' + label) })).toHaveText(label);
+    await closeWorkspaceNav(page);
+
+    failWork = false;
     await retryAdminBtn.click();
-    // Khi Phản ánh mở phục hồi về 0, thẻ lỗi biến mất (ô 0 được ẩn khỏi hàng tóm tắt); nếu > 0 thì hiện số.
-    await expect(summary).not.toContainText('Không tải được');
-    if (await complaintTile.count()) {
-      await expect(complaintTile).toContainText(/\d+/);
-    }
+    await expect(retryAdminBtn).toHaveCount(0);
+    await expect(
+      adminTodoPanel.getByRole('link', { name: /^Xem tất cả \(\d/ }).first(),
+    ).toBeVisible();
 
     expect(errors).toEqual([]);
   });
@@ -765,49 +769,38 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
   }) => {
     const errors = trackErrors(page, ['status of 500']);
 
-    // 1. BQL: một nguồn lỗi nhưng các nguồn khỏe mạnh (thẻ & mục lâu nhất) vẫn hiện; bấm Thử lại chỉ gọi lại nguồn lỗi
+    // 1. BQL: lỗi việc cần xử lý không che số liệu; bấm Thử lại chỉ gọi lại nguồn lỗi
     await login(page, adminEmail, adminPassword);
-    let failComplaints = true;
+    let failWork = true;
     const adminRequests: string[] = [];
     page.on('request', (req) => {
       const url = new URL(req.url());
       if (url.pathname.startsWith('/api/')) adminRequests.push(url.pathname + url.search);
     });
-    await page.route('**/api/admin/complaints?status=open&pageSize=1', (route) =>
-      failComplaints
+    await page.route('**/api/admin/work', (route) =>
+      failWork
         ? route.fulfill({
             status: 500,
             contentType: 'application/json',
-            body: JSON.stringify({ code: 'INTERNAL_ERROR', message: 'Lỗi phản ánh thử nghiệm.' }),
+            body: JSON.stringify({ code: 'INTERNAL_ERROR', message: 'Lỗi việc thử nghiệm.' }),
           })
         : route.continue(),
     );
 
     await page.goto('/quan-tri');
-    const summary = page.getByRole('list', { name: 'Tóm tắt công việc' });
-    const complaintTile = summary.getByRole('listitem').filter({ hasText: 'Phản ánh mở' });
-    await expect(complaintTile).toContainText('Không tải được', { timeout: 15_000 });
-    await expect(complaintTile).toContainText('–');
-
     const adminTodoPanel = page.getByRole('region', { name: 'Việc cần xử lý' });
-    // Các thẻ và mục lâu nhất của nguồn khỏe vẫn hiện, không bị ErrorState che mất toàn bộ vùng
-    await expect(summary.getByRole('listitem').filter({ hasText: 'Trễ hạn' })).toContainText(/\d+/);
-    const healthyItemsCount = await adminTodoPanel.locator('ul li').count();
-    expect(healthyItemsCount).toBeGreaterThan(0);
+    const retry = adminTodoPanel.getByRole('button', { name: 'Thử lại' });
+    await expect(retry).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('region', { name: '30 ngày qua' })).toContainText('Doanh số');
 
     const beforeRetryCount = adminRequests.length;
-    failComplaints = false;
-    await adminTodoPanel.getByRole('button', { name: 'Thử lại' }).click();
-    await expect(summary).not.toContainText('Không tải được');
-    if (await complaintTile.count()) {
-      await expect(complaintTile).toContainText(/\d+/);
-    }
+    failWork = false;
+    await retry.click();
+    await expect(adminTodoPanel.locator('ul li').first()).toBeVisible();
 
     const retryCalls = adminRequests.slice(beforeRetryCount);
-    expect(retryCalls).toContain('/api/admin/complaints?status=open&pageSize=1');
-    expect(retryCalls).not.toContain('/api/admin/artisans?status=pending&pageSize=1');
-    expect(retryCalls).not.toContain('/api/admin/quotation-requests?coordination=1&pageSize=1');
-    expect(retryCalls).not.toContain('/api/orders?late=1&pageSize=1');
+    expect(retryCalls).toContain('/api/admin/work');
+    expect(retryCalls).not.toContain('/api/admin/analytics?period=30d');
     await maybeShot(page, 'admin-overview');
 
     // Mục lâu nhất trên tổng quan BQL khớp mục đầu tiên trên từng danh sách đích
@@ -831,12 +824,20 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await page.goto(dest);
       await expect(page.locator(itemSelector).first()).toHaveAttribute('href', head.href);
     }
-    const lateHead = overviewTargets.find((t) => /^\/quan-tri\/don-hang\//.test(t.href));
-    if (lateHead) {
+    // Nhóm phản ánh cũng dẫn tới đơn nên chỉ lấy trong nhóm đơn trễ hạn.
+    await page.goto('/quan-tri');
+    await expect(adminTodoPanel.locator('ul li').first()).toBeVisible();
+    const lateLinks = adminTodoPanel
+      .getByRole('region', { name: 'Đơn trễ hạn' })
+      .locator('ul li a');
+    const lateHref = (await lateLinks.count())
+      ? await lateLinks.first().getAttribute('href')
+      : null;
+    if (lateHref) {
       await page.goto('/quan-tri/don-hang?tre-han=1');
       await expect(page.locator('a[href^="/quan-tri/don-hang/"]').first()).toHaveAttribute(
         'href',
-        lateHead.href,
+        lateHref,
       );
     }
 

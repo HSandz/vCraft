@@ -65,6 +65,7 @@ function AdminBatches() {
         <h2>Danh sách lô hoa</h2>
         <ListFilters
           search={search}
+          searchPlaceholder="Tên lô hoặc mã lô…"
           initialStatus={status}
           statuses={batchStatuses}
           chips={chips}

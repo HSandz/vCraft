@@ -39,6 +39,10 @@ function boardRoleTone(role: Role | undefined): BoardTone | undefined {
   return undefined;
 }
 
+/** Trong khu làm việc, logo đưa Ban quản lý về Tổng quan; trang công khai mở từ menu tài khoản. */
+const brandHome = (user: User | null | undefined, workspace: boolean) =>
+  workspace && user && boardRoleTone(user.role) ? roleHome(user) : '/';
+
 function userInitials(fullName: string): string {
   // Bỏ phần hậu tố vai trò sau dấu "·" (ví dụ "Đỗ Mai Linh · Kiểm duyệt") trước khi lấy chữ cái đầu.
   const baseName = fullName.split('·')[0] ?? fullName;
@@ -74,13 +78,15 @@ function UserAvatar({
   );
 }
 
-export function Brand({ onClick }: { onClick?: () => void }) {
+export function Brand({ onClick, to = '/' }: { onClick?: () => void; to?: string }) {
   return (
     <Link
-      to="/"
+      to={to}
       onClick={onClick}
       className={styles.brand}
-      aria-label="vBloom Hoa Tây Tựu, trang chủ"
+      aria-label={
+        to === '/' ? 'vBloom Hoa Tây Tựu, trang chủ' : 'vBloom Hoa Tây Tựu, tổng quan Ban quản lý'
+      }
     >
       <span>
         vBloom <small>Hoa Tây Tựu</small>
@@ -286,7 +292,7 @@ function MobileMenu({
       >
         <PatternBand tone="dark" className={styles.mobileBand} />
         <div className={styles.mobileTop}>
-          <Brand onClick={close} />
+          <Brand onClick={close} to={brandHome(user, workspace)} />
           <button
             type="button"
             className={styles.mobileClose}
@@ -693,7 +699,7 @@ export function SiteHeader({
       >
         <div className={styles.headerInner}>
           <div className={styles.headerStart}>
-            <Brand />
+            <Brand to={brandHome(user, workspace)} />
             {workspace ? (
               <div className={styles.workspaceIdentity}>
                 <span className={styles.workspaceName}>{workspaceTitle(user, pathname)}</span>

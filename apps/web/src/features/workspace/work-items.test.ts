@@ -3,12 +3,9 @@ import type { User } from '../auth/api';
 import { buildBuyerDashboardTiles, buildBuyerTodo, type BuyerDashboardData } from './buyer-work';
 import { isTopLevelWorkspaceRoute, mobileTabNavigation } from './navigation';
 import {
-  adminCoordinationQueryOptions,
-  adminLateOrdersQueryOptions,
-  adminOpenComplaintsQueryOptions,
-  adminPendingArtisansQueryOptions,
+  adminWorkQueryOptions,
   artisanWorkQueryOptions,
-  buildAdminOverview,
+  buildAdminWorkGroups,
   buildArtisanOverviewTiles,
   buildBuyerOverview,
   buildNavBadges,
@@ -16,14 +13,10 @@ import {
   buyerLateOrdersQueryOptions,
   buyerTurnQueryOptions,
   isWorkspaceQueryKey,
+  type AdminWork,
   type ArtisanWork,
-  type CoordinationHead,
-  type LateOrderHead,
-  type OpenComplaintHead,
-  type PendingArtisanHead,
   type QuerySlice,
 } from './work-items';
-import type { Page } from '../../lib/types';
 
 const ok = <T>(data: T): QuerySlice<T> => ({
   isPending: false,
@@ -46,10 +39,7 @@ describe('work-items: tập trung dữ liệu việc cần xử lý theo vai tr�
     expect(buyerInProductionQueryOptions('u1').queryKey[1]).toBe('u1');
     expect(buyerLateOrdersQueryOptions('u1').queryKey[1]).toBe('u1');
     expect(artisanWorkQueryOptions('u1').queryKey[1]).toBe('u1');
-    expect(adminPendingArtisansQueryOptions('a1').queryKey[1]).toBe('a1');
-    expect(adminCoordinationQueryOptions('a1').queryKey[1]).toBe('a1');
-    expect(adminLateOrdersQueryOptions('a1').queryKey[1]).toBe('a1');
-    expect(adminOpenComplaintsQueryOptions('a1').queryKey[1]).toBe('a1');
+    expect(adminWorkQueryOptions('a1').queryKey[1]).toBe('a1');
 
     expect(isWorkspaceQueryKey(['overview', 'u1', 'work'])).toBe(true);
     expect(isWorkspaceQueryKey(['workspace', 'u1', '/api/orders'])).toBe(true);
@@ -102,79 +92,68 @@ describe('work-items: tập trung dữ liệu việc cần xử lý theo vai tr�
     ]);
   });
 
-  it('tổng quan BQL giữ đúng các thẻ và mục lâu nhất khỏe mạnh khi một nguồn lỗi', () => {
+  const item = (id: string, dueOn: string | null = null) => ({
+    id,
+    title: `Việc ${id}`,
+    subtitle: 'Mô tả',
+    at: '2026-11-24T07:00:00.000Z',
+    dueOn,
+  });
+
+  it('tổng quan BQL xếp việc trễ hạn trước, tối đa 5 mục mỗi nhóm và dẫn đúng trang', () => {
     const now = new Date('2026-11-26T07:00:00.000Z');
-    const artisans: QuerySlice<Page<PendingArtisanHead>> = ok({
-      total: 2,
-      items: [
-        {
-          id: 'art-1',
-          name: 'Vườn Hoa Mới',
-          ownerName: 'Nguyễn An',
-          submittedAt: '2026-11-24T07:00:00.000Z',
-          updatedAt: '2026-11-24T07:00:00.000Z',
-          outsideArea: false,
-        },
-      ],
-    });
-    const coordination: QuerySlice<Page<CoordinationHead>> = ok({
-      total: 1,
-      items: [
-        {
-          id: 'req-1',
-          code: 'YC-2611-0001',
-          title: 'Cúc vàng sự kiện',
-          neededOn: '2026-12-01',
-          coordinationRequestedAt: '2026-11-26T02:00:00.000Z',
-          liveBids: 2,
-          createdAt: '2026-11-25T00:00:00.000Z',
-        },
-      ],
-    });
-    const lateOrders: QuerySlice<Page<LateOrderHead>> = ok({
-      total: 1,
-      items: [
-        {
-          id: 'ord-1',
-          code: 'YC-2611-0002',
-          title: 'Hồng đỏ lễ hội',
-          neededOn: '2026-11-24',
-          partsDelivered: 1,
-          partsTotal: 2,
-          createdAt: '2026-11-20T00:00:00.000Z',
-        },
-      ],
-    });
-    const complaints = failed<Page<OpenComplaintHead>>('Lỗi phản ánh');
-
-    const result = buildAdminOverview({ artisans, coordination, lateOrders, complaints }, now);
-    expect(result.allFailed).toBe(false);
-    expect(result.error?.message).toBe('Lỗi phản ánh');
-    expect(result.tiles).toMatchObject([
-      { label: 'Hồ sơ chờ duyệt', count: 2, error: false },
-      { label: 'Cần điều phối', count: 1, error: false },
-      { label: 'Trễ hạn', count: 1, error: false },
-      { label: 'Phản ánh mở', count: null, error: true },
+    const work: AdminWork = {
+      pendingArtisans: { total: 7, items: ['1', '2', '3', '4', '5', '6'].map((id) => item(id)) },
+      coordination: { total: 2, items: [item('r1', '2026-12-01'), item('r2', '2026-11-25')] },
+      complaints: { total: 1, items: [item('ord-9')] },
+      lateOrders: { total: 1, items: [item('ord-1', '2026-11-24')] },
+      receipts: { total: 1, items: [item('rc')] },
+      disputes: { total: 0, items: [] },
+    };
+    const groups = buildAdminWorkGroups(work, now);
+    expect(groups.map((group) => group.key)).toEqual([
+      'lateOrders',
+      'coordination',
+      'complaints',
+      'pendingArtisans',
+      'receipts',
     ]);
-    expect(result.items).toHaveLength(3);
-    expect(result.items.map((i) => i.to)).toEqual([
-      '/quan-tri/duyet-nha-vuon/art-1',
-      '/quan-tri/dieu-phoi/req-1',
-      '/quan-tri/don-hang/ord-1',
+    expect(groups[0]!.items[0]).toMatchObject({
+      to: '/quan-tri/don-hang/ord-1',
+      late: true,
+      rightTop: 'Quá hạn 2 ngày',
+    });
+    expect(groups[1]!.items.map((row) => row.to)).toEqual([
+      '/quan-tri/dieu-phoi/r2',
+      '/quan-tri/dieu-phoi/r1',
     ]);
-    expect(result.items[2].rightTop).toBe('Quá hạn 2 ngày');
+    expect(groups[2]!.items[0]!.to).toBe('/quan-tri/don-hang/ord-9');
+    expect(groups[3]).toMatchObject({
+      total: 7,
+      all: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
+    });
+    expect(groups[3]!.items).toHaveLength(5);
+    expect(groups[4]!.items[0]!.to).toBe('/quan-tri/tai-chinh?muc=bien-lai');
+    expect(buildAdminWorkGroups({}, now)).toEqual([]);
+  });
 
-    const allFail = buildAdminOverview(
-      {
-        artisans: failed('A'),
-        coordination: failed('B'),
-        lateOrders: failed('C'),
-        complaints: failed('D'),
-      },
-      now,
-    );
-    expect(allFail.allFailed).toBe(true);
-    expect(allFail.items).toHaveLength(0);
+  it('huy hiệu BQL cộng các nhóm cùng trang và ẩn khi không tải được', () => {
+    const work: AdminWork = {
+      pendingArtisans: { total: 2, items: [] },
+      changeRequests: { total: 1, items: [] },
+      lateOrders: { total: 3, items: [] },
+      disputes: { total: 0, items: [] },
+    };
+    const notif = failed<never>();
+    const badges = buildNavBadges('coordinator', { notif, adminWork: ok(work) });
+    expect(badges['/quan-tri/duyet-nha-vuon']?.count).toBe(3);
+    expect(badges['/quan-tri/don-hang']).toEqual({
+      count: 3,
+      tone: 'danger',
+      label: '3 đơn trễ hạn',
+    });
+    expect(badges['/quan-tri/phan-anh']).toBeUndefined();
+    expect(buildNavBadges('admin', { notif, adminWork: failed() })).toEqual({});
   });
 
   it('tổng quan khách mua gộp lỗi và giữ nguyên số liệu của nguồn khỏe mạnh', () => {

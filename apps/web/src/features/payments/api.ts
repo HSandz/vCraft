@@ -123,6 +123,7 @@ export interface WalletData {
   })[];
 }
 export interface FinanceData {
+  /** 100 giao dịch mới nhất; Sổ giao dịch đọc riêng `/api/admin/finance/transactions` có phân trang. */
   payments: Transaction[];
   manual: (Transaction & { proof: Media | null })[];
   payouts: (Payout & { farmName: string })[];

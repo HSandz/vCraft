@@ -1,0 +1,46 @@
+.review {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  min-inline-size: 0;
+}
+.comment {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.review ul {
+  gap: 6px;
+  margin: 2px 0 0;
+}
+.review ul button {
+  inline-size: 3rem;
+  block-size: 3rem;
+}
+@media (max-width: 639px) {
+  .comment {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+  }
+}
+.full {
+  margin: 0;
+}
+.more {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--night);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+@media (max-width: 999px) {
+  .more {
+    min-block-size: 44px;
+  }
+}

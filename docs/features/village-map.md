@@ -156,3 +156,7 @@ Danh sách quản trị điểm chung ([village-map/admin.tsx](../../apps/web/sr
 ## Trải nghiệm tại vườn
 
 [VillageMapService](../../apps/api/src/modules/village-map/village-map.service.ts) trả các trải nghiệm đang hoạt động. Mỗi thẻ dùng giá niêm yết theo người từ `pricePerGuestVnd`. Nếu còn suất trong tương lai, `nextSlot` cho biết ngày, giờ và số chỗ. **Đặt lịch tham quan** dẫn đến trải nghiệm có suất gần nhất. Khi chưa có lịch, khách vẫn mở được từng trang `/trai-nghiem/:slug` để xem nội dung. Việc kiểm tra chỗ và đặt lịch do [tính năng tham quan](tourism.md) xử lý.
+
+## Danh sách điểm chung gọn (22/12/2026)
+
+Trên `/quan-tri/diem-chung`, mỗi điểm là một dòng gọn: tên, loại, giờ, tọa độ, trạng thái; mô tả cắt còn một dòng (hai trên điện thoại). Nút "Sửa" và "Ẩn khỏi bản đồ"/"Hiển thị lại" hiện sẵn; "Xóa điểm" nằm trong menu ba chấm của dòng và vẫn hỏi xác nhận. API không đổi ([admin.tsx](../../apps/web/src/features/village-map/admin.tsx)).

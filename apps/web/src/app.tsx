@@ -443,6 +443,7 @@ const pageRoutes: RouteObject[] = [
     [
       ['quan-tri/don-hang', 'AdminOrdersPage'],
       ['quan-tri/don-hang/:id', 'AdminOrderPage'],
+      ['quan-tri/don-ban-le', 'AdminRetailOrdersPage'],
     ] as const
   ).map(([path, page]) => ({
     path,
@@ -488,6 +489,12 @@ const pageRoutes: RouteObject[] = [
   })),
   {
     path: 'quan-tri/phan-anh',
+    lazy: async () => ({
+      Component: (await import('./features/disputes/pages')).AdminDisputesPage,
+    }),
+  },
+  {
+    path: 'quan-tri/phan-anh-khach',
     lazy: async () => ({
       Component: (await import('./features/orders/complaints')).AdminComplaintsPage,
     }),

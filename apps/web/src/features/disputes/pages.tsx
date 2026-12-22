@@ -1,7 +1,7 @@
 import { RetailDisputeList } from '../retail/disputes';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState, type ReactNode } from 'react';
-import { useLocation, useParams } from 'react-router';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
@@ -86,6 +86,11 @@ const staffClaimRoles = [...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] a
  * mua); backend vẫn kiểm tra danh tính thật cho từng thao tác.
  */
 type Side = 'buyer' | 'farm' | 'staff';
+const listPaths: Record<Side, string> = {
+  buyer: '/khieu-nai',
+  farm: '/quan-ly/khieu-nai',
+  staff: '/quan-tri/phan-anh',
+};
 function useSide(): Side {
   const { pathname } = useLocation();
   if (pathname.startsWith('/quan-ly')) return 'farm';
@@ -201,11 +206,25 @@ export function DisputesPage() {
   );
 }
 
+/** Khiếu nại đơn sỉ của Ban quản lý (`/quan-tri/phan-anh`). */
+export function AdminDisputesPage() {
+  const [params] = useSearchParams();
+  // Liên kết cũ tới màn gộp có `trang-thai` là bộ lọc phản ánh của khách, nay ở trang riêng.
+  if (params.has('trang-thai'))
+    return <Navigate to={`/quan-tri/phan-anh-khach?${params}`} replace />;
+  return (
+    <Protected roles={[...staffClaimRoles]}>
+      <Workspace title="Khiếu nại đơn sỉ">
+        <DisputesList />
+      </Workspace>
+    </Protected>
+  );
+}
+
 export function DisputesList() {
   const query = useWorkspaceQuery<Claim[]>('/api/disputes');
   const side = useSide();
-  const prefix =
-    side === 'buyer' ? '/khieu-nai' : side === 'farm' ? '/quan-ly/khieu-nai' : '/quan-tri/phan-anh';
+  const prefix = listPaths[side];
   return (
     <section className={workspace.panel}>
       <h2>Khiếu nại theo phần hàng</h2>
@@ -229,7 +248,11 @@ export function DisputesList() {
               },
               { key: 'farm', header: 'Nhà vườn', cell: (item) => item.farmName },
               { key: 'reason', header: 'Vấn đề', cell: (item) => reasons[item.reason] },
-              { key: 'state', header: 'Trạng thái', cell: (item) => states[item.status] },
+              {
+                key: 'state',
+                header: 'Trạng thái',
+                cell: (item) => <StatusPill status={item.status} label={states[item.status]} />,
+              },
             ]}
           />
         )}
@@ -248,8 +271,12 @@ export function DisputePage() {
 function DisputeWorkspace() {
   const { id = '' } = useParams();
   const query = useWorkspaceQuery<ClaimDetail>(`/api/disputes/${id}`);
+  const side = useSide();
   return (
-    <Workspace title={query.data ? `Khiếu nại · ${query.data.orderCode}` : 'Chi tiết khiếu nại'}>
+    <Workspace
+      title={query.data ? `Khiếu nại · ${query.data.orderCode}` : 'Chi tiết khiếu nại'}
+      back={{ to: listPaths[side], label: 'Danh sách khiếu nại' }}
+    >
       <QueryContent query={query}>{(claim) => <ClaimContent claim={claim} />}</QueryContent>
     </Workspace>
   );

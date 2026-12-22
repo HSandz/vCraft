@@ -269,3 +269,7 @@ Chỉ thay cách trình bày (dùng [FactList](../../apps/web/src/components/fac
 - **Trang chủ** ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)): “Người giữ mùa hoa” hiển thị số thế hệ và hoa chính thành hai nhãn; thẻ lứa hoa hiển thị giai đoạn bằng `StatusDot` (chấm đặc: đang chăm, vòng rỗng: đã thu hoạch) rồi vườn và lứa ở dòng nhỏ.
 - **Chi tiết hoa** ([pages.tsx](../../apps/web/src/features/catalog/pages.tsx)): khung Mua sỉ nêu mức đặt tối thiểu thành hàng riêng; câu giải thích giá thực tế do nhà vườn xác nhận nằm trong mục thu gọn “Giá thực tế được xác định thế nào?”, bảng bậc giá giữ nguyên.
 - **Gian hàng nhà vườn** ([artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx)): cột “Giờ đón khách” gồm trạng thái, các hàng Hôm nay/Phí tham quan/Điện thoại (liên kết `tel:` khi chỉ gồm chữ số), khối trích “Lưu ý của chủ vườn” và dòng chú thích múi giờ ngay trong mục giờ cả tuần. Chứng nhận có nhãn “Đã xác minh bởi BQL” hoặc “Nhà vườn tự cung cấp” cạnh tên cùng ba dữ kiện Đơn vị cấp/Ngày cấp/Hết hạn; thẻ lứa hoa có mã lô dạng nhãn và hai hàng Còn lại/Dự kiến thu. Trang lô ([lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx)) dùng cùng cách trình bày cho chứng nhận và khối “Người trồng”.
+
+## Thêm loại hoa từ nút đầu trang (22/12/2026)
+
+Trên `/quan-tri/loai-hoa`, nút "Thêm phân loại" ở đầu trang mở biểu mẫu; lưu xong biểu mẫu tự đóng, hoặc bấm "Đóng". Đổi tên và xóa vẫn nằm trong menu dòng. API không đổi ([admin-categories.tsx](../../apps/web/src/features/catalog/admin-categories.tsx)).

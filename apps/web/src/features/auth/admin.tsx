@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { TextField } from '../../components/controls';
-import { Button, Field, StatusPill } from '../../components/ui';
+import { useState } from 'react';
+import { Button, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { ActionMenu } from '../workspace/action-menu';
 import { accountStatuses } from '../artisans/admin';
-import { useListParams, useSyncedState, useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
@@ -15,8 +20,6 @@ import { farmRoleLabel, farmStatusLabel, resetAccountPassword, roleLabel, type U
 import { Protected } from './pages';
 import { TwoFactor } from './two-factor';
 import adminStyles from './admin.module.css';
-
-const PAGE_SIZE = 20;
 
 type ManagedAccount = User & { createdAt: string };
 
@@ -34,27 +37,40 @@ function Accounts() {
   const search = params.get('tim') ?? '';
   const status = params.get('trang-thai') ?? '';
   const role = params.get('vai-tro') ?? '';
-  const [draftSearch, setDraftSearch] = useSyncedState(search);
-  const timerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+  const [roleDraft, setRoleDraft] = useSyncedState(role);
 
   const filters = new URLSearchParams({ page: String(page) });
   if (search) filters.set('q', search);
   if (status) filters.set('status', status);
   if (role) filters.set('role', role);
   const query = useWorkspaceQuery<Page<ManagedAccount>>(`${endpoint}?${filters}`);
-  const hasFilters = Boolean(search || status || role);
-
-  const applyFilter = (
-    nextValues: { tim?: string; 'trang-thai'?: string; 'vai-tro'?: string },
-    replace = false,
-  ) => {
-    const next = new URLSearchParams();
-    if (nextValues.tim) next.set('tim', nextValues.tim);
-    if (nextValues['trang-thai']) next.set('trang-thai', nextValues['trang-thai']);
-    if (nextValues['vai-tro']) next.set('vai-tro', nextValues['vai-tro']);
-    setParams(next, replace ? { replace: true } : undefined);
+  const without = (key: string) => () => {
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    next.delete('trang');
+    setParams(next);
   };
+  const chips = [
+    ...(search ? [{ key: 'q', label: `Từ khóa: ${search}`, onRemove: without('tim') }] : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${accountStatuses[status as keyof typeof accountStatuses] ?? status}`,
+            onRemove: without('trang-thai'),
+          },
+        ]
+      : []),
+    ...(role
+      ? [
+          {
+            key: 'role',
+            label: `Vai trò: ${roleLabel[role as keyof typeof roleLabel] ?? role}`,
+            onRemove: without('vai-tro'),
+          },
+        ]
+      : []),
+  ];
 
   const renderActions = (user: ManagedAccount) => (
     <ActionMenu compact context={`tài khoản ${user.fullName}`}>
@@ -74,101 +90,41 @@ function Accounts() {
     </ActionMenu>
   );
 
-  const totalPages = query.data ? Math.max(1, Math.ceil(query.data.total / PAGE_SIZE)) : 1;
-
   return (
     <Workspace title="Quản lý tài khoản">
       <section className={styles.panel}>
         <h2>Danh sách tài khoản</h2>
-        <search aria-label="Lọc danh sách tài khoản">
-          <form
-            className={adminStyles.filterRow}
-            onSubmit={(event) => {
-              event.preventDefault();
-              window.clearTimeout(timerRef.current);
-              applyFilter({ tim: draftSearch.trim(), 'trang-thai': status, 'vai-tro': role }, true);
-            }}
+        <ListFilters
+          search={search}
+          searchPlaceholder="Tìm tên, email hoặc số điện thoại…"
+          statuses={accountStatuses}
+          initialStatus={status}
+          chips={chips}
+          onClear={() => setParams(new URLSearchParams())}
+          onFilter={(values, options) => {
+            const next = new URLSearchParams();
+            const q = String(values.get('q') ?? '').trim();
+            if (q) next.set('tim', q);
+            if (values.get('status')) next.set('trang-thai', String(values.get('status')));
+            if (values.get('role')) next.set('vai-tro', String(values.get('role')));
+            setParams(next, options);
+          }}
+        >
+          <Control
+            name="role"
+            label="Vai trò"
+            as="select"
+            value={roleDraft}
+            onChange={(event) => setRoleDraft(event.target.value)}
           >
-            <div className={adminStyles.filterSearch}>
-              <Field name="sa-accounts-search" label="Tìm kiếm">
-                <TextField
-                  id="sa-accounts-search"
-                  type="search"
-                  name="q"
-                  placeholder="Tìm tên, email hoặc số điện thoại…"
-                  value={draftSearch}
-                  maxLength={80}
-                  onChange={(event) => {
-                    const val = event.target.value;
-                    setDraftSearch(val);
-                    window.clearTimeout(timerRef.current);
-                    timerRef.current = window.setTimeout(() => {
-                      applyFilter({ tim: val.trim(), 'trang-thai': status, 'vai-tro': role }, true);
-                    }, 300);
-                  }}
-                />
-              </Field>
-            </div>
-            <div className={adminStyles.filterSelect}>
-              <Control
-                name="status"
-                label="Trạng thái"
-                as="select"
-                value={status}
-                onChange={(event) =>
-                  applyFilter({
-                    tim: draftSearch.trim(),
-                    'trang-thai': event.target.value,
-                    'vai-tro': role,
-                  })
-                }
-              >
-                <option value="">Tất cả trạng thái</option>
-                {Object.entries(accountStatuses).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Control>
-            </div>
-            <div className={adminStyles.filterSelect}>
-              <Control
-                name="role"
-                label="Vai trò"
-                as="select"
-                value={role}
-                onChange={(event) =>
-                  applyFilter({
-                    tim: draftSearch.trim(),
-                    'trang-thai': status,
-                    'vai-tro': event.target.value,
-                  })
-                }
-              >
-                <option value="">Tất cả vai trò</option>
-                {(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((key) => (
-                  <option key={key} value={key}>
-                    {roleLabel[key]}
-                  </option>
-                ))}
-              </Control>
-            </div>
-            {hasFilters && (
-              <Button
-                type="button"
-                tone="quiet"
-                className={adminStyles.filterClear}
-                onClick={() => {
-                  window.clearTimeout(timerRef.current);
-                  setDraftSearch('');
-                  setParams(new URLSearchParams());
-                }}
-              >
-                Xóa bộ lọc
-              </Button>
-            )}
-          </form>
-        </search>
+            <option value="">Tất cả vai trò</option>
+            {(Object.keys(roleLabel) as (keyof typeof roleLabel)[]).map((key) => (
+              <option key={key} value={key}>
+                {roleLabel[key]}
+              </option>
+            ))}
+          </Control>
+        </ListFilters>
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}
@@ -259,38 +215,17 @@ function Accounts() {
             </>
           )}
         </QueryContent>
-        {query.data && query.data.total > PAGE_SIZE && (
-          <nav className={adminStyles.pager} aria-label="Phân trang tài khoản">
-            <span className={adminStyles.pagerInfo}>
-              Trang {page} / {totalPages} · {query.data.total.toLocaleString('vi-VN')} tài khoản
-            </span>
-            <div className={adminStyles.pagerButtons}>
-              <Button
-                type="button"
-                tone="secondary"
-                disabled={page <= 1}
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.set('trang', String(page - 1));
-                  setParams(next);
-                }}
-              >
-                Trang trước
-              </Button>
-              <Button
-                type="button"
-                tone="secondary"
-                disabled={page >= totalPages}
-                onClick={() => {
-                  const next = new URLSearchParams(params);
-                  next.set('trang', String(page + 1));
-                  setParams(next);
-                }}
-              >
-                Trang sau
-              </Button>
-            </div>
-          </nav>
+        {query.data && (
+          <ListPager
+            page={page}
+            total={query.data.total}
+            totalLabel="tài khoản"
+            onChange={(value) => {
+              const next = new URLSearchParams(params);
+              next.set('trang', String(value));
+              setParams(next);
+            }}
+          />
         )}
       </section>
     </Workspace>

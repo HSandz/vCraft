@@ -230,13 +230,43 @@
   .table thead th {
     background: #f5f3f8;
     color: #554b65;
-    padding-block: 15px;
-  }
-  .table td {
-    padding-block: 15px;
+    padding-block: 12px;
   }
   .table tbody tr:focus-within > *,
   .table tbody tr:hover > * {
     background: #f7f5fc;
+  }
+}
+
+/* Máy tính (chuột): dòng dày hơn, khoảng 52px một dòng chữ và 64px hai dòng; điện thoại giữ đích chạm 44px. */
+@media (min-width: 1000px) {
+  @container (width >= 640px) {
+    .table tbody tr > * {
+      block-size: 52px;
+      padding-block: 10px;
+    }
+    .table tbody tr > .actionCell,
+    .table tbody tr > .actionStack {
+      padding-block: 6px;
+    }
+    .rowLink {
+      min-block-size: 32px;
+    }
+    .actionCell > button,
+    .actionCell > * > button,
+    .actionStack > div > button,
+    .actionStack > div > * > button,
+    .actionStack > div > * > a {
+      min-height: 36px;
+      padding-block: 4px;
+      padding-inline: 12px;
+    }
+    .actionCell > * > button[popovertarget] {
+      min-inline-size: 36px;
+    }
+    .actionCell > *,
+    .actionStack > div > * {
+      margin-block: 0;
+    }
   }
 }

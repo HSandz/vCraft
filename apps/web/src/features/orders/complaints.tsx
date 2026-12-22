@@ -1,6 +1,4 @@
 import { Disclosure } from '../../components/disclosure';
-import { DisputesList, DisputesPage } from '../disputes/pages';
-import { useSession } from '../auth/api';
 import { Link } from 'react-router';
 import { Segmented, StatusPill } from '../../components/ui';
 import { dateTime, unitName } from '../../lib/format';
@@ -67,7 +65,9 @@ export function PartComplaints({
           </ul>
         </>
       )}
-      {role === 'admin' && hasOpen && <Link to="/quan-tri/phan-anh">Xử lý ở màn Phản ánh</Link>}
+      {role === 'admin' && hasOpen && (
+        <Link to="/quan-tri/phan-anh-khach">Xử lý ở màn Phản ánh của khách</Link>
+      )}
       {sendable && (
         <Disclosure summary="Gửi phản ánh về phần này">
           <Command
@@ -90,8 +90,6 @@ export function PartComplaints({
 }
 
 export function AdminComplaintsPage() {
-  const role = useSession().data?.user?.role;
-  if (role === 'coordinator' || role === 'finance_admin') return <DisputesPage />;
   return (
     <Protected roles={['admin']}>
       <ComplaintList />
@@ -112,14 +110,15 @@ function ComplaintList() {
   );
   return (
     <Workspace title="Phản ánh của khách mua">
-      <DisputesList />
       <section className={styles.panel} aria-label="Phản ánh của khách mua">
-        <Segmented
-          label="Hiển thị"
-          value={status}
-          options={views}
-          onChange={(value) => setParams(value === 'open' ? {} : { 'trang-thai': value })}
-        />
+        <div className={styles.viewSwitch}>
+          <Segmented
+            label="Hiển thị"
+            value={status}
+            options={views}
+            onChange={(value) => setParams(value === 'open' ? {} : { 'trang-thai': value })}
+          />
+        </div>
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}

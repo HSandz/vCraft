@@ -8,7 +8,7 @@
 
 ## Mục đích và cách sử dụng
 
-Bấm **vBloom** ở đầu trang, trong menu điện thoại hoặc ở chân trang công khai để về trang chủ. [Thành phần Brand](../../apps/web/src/components/chrome.tsx) giữ tên liên kết cho trình đọc màn hình ngay cả khi thanh công cụ hẹp chỉ đủ chỗ cho hình hoặc chữ. Ở khu mua hàng trên điện thoại 390 px, thanh đầu trang giữ phần chữ để chừa chỗ cho các nút tài khoản.
+Bấm **vBloom** ở đầu trang, trong menu điện thoại hoặc ở chân trang công khai để về trang chủ. Trong khu làm việc, logo của Ban quản lý đưa về `/quan-tri`; trang công khai mở bằng “Xem trang công khai” trong menu tài khoản. [Thành phần Brand](../../apps/web/src/components/chrome.tsx) giữ tên liên kết cho trình đọc màn hình ngay cả khi thanh công cụ hẹp chỉ đủ chỗ cho hình hoặc chữ. Ở khu mua hàng trên điện thoại 390 px, thanh đầu trang giữ phần chữ để chừa chỗ cho các nút tài khoản.
 
 [Starlit Bloom](../../apps/web/public/vbloom.svg) có tám cánh hoa cúc xoay quanh khoảng trống hình ngôi sao bốn cánh, gợi ánh đèn trên ruộng hoa Tây Tựu. [CSS dùng chung](../../apps/web/src/components/chrome.module.css) dùng hình này làm mặt nạ để tô vàng trên nền tối và tím trên nền sáng. [Biểu tượng tab](../../apps/web/index.html) dùng cùng tệp SVG và đổi màu theo chế độ sáng hoặc tối. Trình duyệt tải tệp tĩnh, độc lập với API và tem truy xuất lô.
 
@@ -37,10 +37,10 @@ Ví dụ: chị Lan là chủ một vườn cúc đã duyệt. Đang ở `/don-m
 
 ### Khung theo vai trò
 
-- **Khung làm việc theo vai trò:** mỗi vai trò có điều hướng phụ kèm biểu tượng, huy hiệu số việc chờ xử lý và nhóm `Cá nhân` (`Hộp thư` với vai trò dùng hộp thư, `Thông báo`, `Tài khoản`).
+- **Khung làm việc theo vai trò:** mỗi vai trò có điều hướng phụ kèm biểu tượng, huy hiệu số việc chờ xử lý. Thành viên, nhà vườn và người giao hàng có thêm nhóm `Cá nhân`; Ban quản lý dùng hộp thư, chuông và menu tài khoản trên đầu trang.
   - Thành viên (không gian Mua hàng; trước gọi là "Khách mua"): Tổng quan, Đơn mua lẻ, Yêu cầu báo giá, Đơn sỉ, Vé tham quan, Khiếu nại. Mở Giỏ hàng từ biểu tượng túi mua hàng trên header.
   - Chủ nhà vườn (không gian Kênh nhà vườn): _Bán hàng_ (Sản phẩm, Báo giá, Phần việc, Đơn lẻ, Giao hàng), _Vườn_ (Hồ sơ vườn, Lô và nhật ký, Tham quan), _Tiền_ (Ví, Thống kê), _Phản hồi_ (Đánh giá, Khiếu nại). Nhân viên vườn không có Hồ sơ vườn và nhóm Tiền.
-  - BQL: `Duyệt & điều phối`, `Đơn hàng & phản ánh`, `Danh mục & nội dung`.
+  - BQL: 9 mục phẳng, xem [Khu Ban quản lý](#khu-ban-quan-ly).
 - **Trên điện thoại và máy tính bảng hẹp** (dưới 1.000 px), điều hướng là thanh tab cố định ở đáy màn hình (`bottomBar`, tôn trọng `env(safe-area-inset-bottom)`) gồm 4 mục chính theo vai trò và nút **Thêm** mở bảng đáy liệt kê toàn bộ các mục còn lại (vai trò chỉ có tối đa 4 mục như người giao hàng hoặc nhà vườn chờ duyệt hiện thẳng không cần nút Thêm). Ô tìm nhanh thu thành nút biểu tượng kính lúp cạnh hộp thư.
 - **Đầu trang và breadcrumb:** trang cấp 1 (tổng quan và danh sách chính trong thanh điều hướng) chỉ hiển thị `<h1>`, không lặp breadcrumb hay nút "Xem trang công khai" (đã chuyển vào menu tài khoản). Breadcrumb chỉ hiện từ cấp 2 (trang chi tiết, trang tạo mới), kết hợp đường quay lại ngay trên tiêu đề.
 - **Dải chào theo vai trò (`RoleBanner`, `BqlRoleHeader`):** chỉ hiển thị trên trang tổng quan (`/khach-hang`, `/quan-ly`, `/quan-tri`), rút gọn còn một dòng trên máy tính và hai dòng trên điện thoại, bỏ lặp tên người dùng (đã hiển thị ở menu tài khoản trên đầu trang) và bỏ hoàn toàn khỏi các trang danh sách (`/quan-tri/duyet-nha-vuon`, `/quan-tri/dieu-phoi`, `/giao-hang`).
@@ -50,8 +50,37 @@ Ví dụ: chị Lan là chủ một vườn cúc đã duyệt. Đang ở `/don-m
 - **Tổng quan và thẻ đếm (`OverviewTileRow`):** ẩn các thẻ đếm bằng `0` (hoặc gộp thành một dải gọn “Mọi thứ đã xong” khi toàn bộ thẻ đếm đều bằng `0`) và hiển thị khung xương (`Skeleton`) trong lúc tải.
   - Khách mua dùng [tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) tại `/khach-hang`. Số lượng `Cần bạn xử lý` và `Đơn sỉ trễ hạn` đồng bộ với huy hiệu thanh bên bằng cách dùng chung cache `buyerTurnQueryOptions` và `buyerLateOrdersQueryOptions` (không phát sinh thêm request). Thẻ `Chi tiêu tháng này` chỉ hiện dòng `Tổng đã chi` khi hai giá trị khác nhau. Bảng `Đơn gần đây` gồm cả đơn lẻ lẫn đơn sỉ, toàn hàng bấm được kèm mũi tên điều hướng và gom màu trạng thái về 4 nhóm (`success`, `info`, `warn`, `danger`/`neutral`).
   - Nhà vườn ([artisan-todo.tsx](../../apps/web/src/features/workspace/artisan-todo.tsx), [overview.tsx](../../apps/web/src/features/workspace/overview.tsx)): `Chờ chào giá`, `Cần giao`, `Đề nghị chờ`, `Lô nháp`; trạng thái mở/đóng đón khách chỉ hiện một lần trên thẻ hồ sơ vườn. Thẻ `Lô hoa đang theo dõi` dùng nền trắng thống nhất và tối đa một nút phụ `Ghi mốc` mỗi thẻ.
-  - BQL ([overview.tsx](../../apps/web/src/features/workspace/overview.tsx)): `Hồ sơ chờ duyệt`, `Cần điều phối`, `Trễ hạn`, `Phản ánh mở`; khi rỗng dùng `Empty` có minh họa nét mực nhỏ gọn.
+  - BQL: bảng việc theo nhóm, xem [Khu Ban quản lý](#khu-ban-quan-ly).
 - **Bộ lọc tự áp dụng:** đổi ô chọn hoặc checkbox cập nhật URL ngay; ô tìm kiếm trễ `300 ms`; các tiêu chí đang bật hiện thành chip có nút bỏ từng mục và `Xóa bộ lọc`.
+
+<a id="khu-ban-quan-ly"></a>
+
+## Khu Ban quản lý: menu 9 mục và Tổng quan (22/12/2026)
+
+**Trạng thái: đã triển khai.** Đã chạy lint, typecheck và unit test của `apps/web`; E2E và `ui:report` cho đợt này chưa chạy trong lúc viết.
+
+Mọi vai trò BQL (`admin`, `super_admin`, `moderator`, `coordinator`, `finance_admin`) đăng nhập vào `/quan-tri`. Menu gom các trang cùng việc; địa chỉ cũ giữ nguyên nên liên kết đã lưu vẫn mở được.
+
+| Mục           | Trang trong mục (tab)                                                                                  | Vai trò ngoài quản trị thấy                        |
+| ------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Tổng quan     | Tổng quan `/quan-tri`, Số liệu `/quan-tri/thong-ke`                                                    | mọi vai trò BQL                                    |
+| Nhà vườn      | `/quan-tri/duyet-nha-vuon`                                                                             | kiểm duyệt                                         |
+| Điều phối     | `/quan-tri/dieu-phoi`                                                                                  | điều phối                                          |
+| Đơn hàng      | Đơn sỉ `/quan-tri/don-hang`, Đơn bán lẻ `/quan-tri/don-ban-le`, Giao hàng `/giao-hang`                 | điều phối; tài chính (không có Giao hàng)          |
+| Khiếu nại     | Đơn sỉ `/quan-tri/phan-anh`, Bán lẻ `/khieu-nai/ban-le`, Phản ánh của khách `/quan-tri/phan-anh-khach` | điều phối, tài chính (không có Phản ánh của khách) |
+| Tài chính     | `/quan-tri/tai-chinh`                                                                                  | tài chính                                          |
+| Nội dung      | Tin `/quan-tri/tin`, Bảng giá sỉ `/quan-tri/gia-hoa`, Đánh giá `/quan-tri/danh-gia`                    | kiểm duyệt                                         |
+| Danh mục làng | Loại hoa `/quan-tri/loai-hoa`, Điểm chung `/quan-tri/diem-chung`, Lô hoa `/quan-tri/lo`                | kiểm duyệt                                         |
+| Tài khoản     | `/quan-tri/tai-khoan`                                                                                  | không                                              |
+
+- **Mô hình:** [navigation.ts](../../apps/web/src/features/workspace/navigation.ts) khai mỗi mục một danh sách trang kèm vai trò; `roleLinks` lọc theo vai trò và bỏ mục không còn trang nào. Menu, breadcrumb, thanh tab điện thoại, tìm nhanh và tải trước mã trang đều đọc từ đây. Ẩn mục chỉ là giao diện; API vẫn tự kiểm tra quyền.
+- **Tab của mục** do khung [layout.tsx](../../apps/web/src/features/workspace/layout.tsx) vẽ một lần: liên kết thật trong `nav`, `aria-current="page"` ở trang đang mở, chỉ hiện ở trang cấp 1 khi mục có từ hai trang. Tiêu đề H1 của các trang này lấy theo nhãn tab (khiếu nại ghi rõ “đơn sỉ” hoặc “bán lẻ”). Mục trên menu vẫn được đánh dấu ở trang con và trang chi tiết; huy hiệu của mục là tổng huy hiệu các trang con.
+- **Tổng quan** ([overview.tsx](../../apps/web/src/features/workspace/overview.tsx)) và huy hiệu dùng chung một truy vấn `GET /api/admin/work` ([work-items.ts](../../apps/web/src/features/workspace/work-items.ts), hợp đồng ở [orders.md](orders.md)). Mỗi nhóm hiện tối đa 5 việc kèm “Xem tất cả (n)”; nhóm và việc trễ hạn đứng trước. Lỗi tải hiện nút Thử lại và ẩn huy hiệu; không còn việc thì báo “Mọi việc đã xong.”.
+- Vai trò được xem tài chính (`admin`, `super_admin`, `finance_admin`) thấy dải “30 ngày qua” (doanh số, đơn, vé tham quan) từ `GET /api/admin/analytics?period=30d`. Bản đồ làng nằm cuối, đóng sẵn, chỉ tải khi mở.
+- **Ví dụ đầu cuối:** điều phối viên đăng nhập, thấy nhóm “Đơn trễ hạn” ở đầu; bấm một dòng mở `/quan-tri/don-hang/:id`, menu “Đơn hàng” sáng, breadcrumb là Tổng quan / Đơn hàng / Đơn sỉ / tên đơn.
+- **Danh sách đơn:** Đơn sỉ có ô tìm (`?tim=`, gửi `q` tới `/api/orders`: mã, tên đơn, người mua). Đơn bán lẻ là trang chỉ xem, lọc trạng thái và tìm theo mã, nhà vườn, người mua qua `GET /api/admin/retail-orders`.
+- **Điều phối:** nút chọn Cần xử lý / Chờ khách duyệt (`?cho-duyet=1`) / Tất cả (`?tat-ca=1`).
+- **Khiếu nại:** khiếu nại đơn sỉ dùng nhãn trạng thái màu và chi tiết có đường quay lại. Liên kết cũ `/quan-tri/phan-anh?trang-thai=…` chuyển sang `/quan-tri/phan-anh-khach`.
 
 ## Luồng hoạt động đầu cuối
 
@@ -100,7 +129,7 @@ Không thay đổi luồng nghiệp vụ; [orders.controller.ts](../../apps/api/
 
 Đã kiểm tra bố cục bằng `npm run ui:report` trên dữ liệu minh họa E2E ở 1.440 × 900 và 390 × 844 px. Báo cáo cục bộ ghi nhận 100 màn hình, không có trang tràn ngang. Bản đồ trong báo cáo dùng ô nền thay thế. [Kiểm thử vòng 10](../../tests/e2e/round10.spec.ts) kiểm tra thêm trang tài khoản ở mức phóng to 200%, gồm khoảng cách giữa logo và nút tìm nhanh. Số màn hình có thể thay đổi theo các bản ghi mẫu có sẵn.
 
-- E2E: [round10.spec.ts](../../tests/e2e/round10.spec.ts) (390 và 1.440 px) kiểm điều hướng đủ mục `Thông báo`/`Tài khoản`, nhóm BQL, side nav sticky desktop, thẻ đếm 3–4 ô, chip lọc và `Xóa bộ lọc`, không lặp tin nhà vườn, bàn phím, `:focus-visible`, `prefers-reduced-motion` và phóng to 200% không tràn ngang; toàn bộ [round9.spec.ts](../../tests/e2e/round9.spec.ts), [workspaces.spec.ts](../../tests/e2e/workspaces.spec.ts), [tec-03.spec.ts](../../tests/e2e/tec-03.spec.ts) kiểm hồi quy các danh sách và bộ lọc.
+- E2E: [round10.spec.ts](../../tests/e2e/round10.spec.ts) (390 và 1.440 px) kiểm điều hướng đủ mục `Thông báo`/`Tài khoản` của khách mua, 9 mục BQL vừa màn hình 1366 × 768, side nav sticky desktop, thẻ đếm của khách mua, bảng việc BQL, chip lọc và `Xóa bộ lọc`, không lặp tin nhà vườn, bàn phím, `:focus-visible`, `prefers-reduced-motion` và phóng to 200% không tràn ngang; toàn bộ [round9.spec.ts](../../tests/e2e/round9.spec.ts), [workspaces.spec.ts](../../tests/e2e/workspaces.spec.ts), [tec-03.spec.ts](../../tests/e2e/tec-03.spec.ts) kiểm hồi quy các danh sách và bộ lọc.
 - Ca đếm request trong `round10.spec.ts` mở danh sách đơn một lần sau khi tạo phiên khách mua qua API. Với nhà vườn, ca kiểm chỉ dùng lần chuyển tới tổng quan sau đăng nhập và ghi nhận request từ trước khi đăng nhập. Cả hai lần đếm chờ phản hồi từ các query cần kiểm.
 - Integration: [notifications-paging.test.mjs](../../tests/integration/notifications-paging.test.mjs) kiểm `pageSize` của `/api/orders` và `/api/admin/complaints` cùng phân quyền.
 - Ảnh trước/sau được chụp ngoài Git ở `/tmp/vbloom-round10/{before,after}/`.

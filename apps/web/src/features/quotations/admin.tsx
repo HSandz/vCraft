@@ -3,20 +3,14 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
-import { Checkbox, TextField } from '../../components/controls';
-import { ActionLink, Button, Empty, Field, StatusPill } from '../../components/ui';
+import { TextField } from '../../components/controls';
+import { ActionLink, Button, Empty, Field, Segmented, StatusPill } from '../../components/ui';
 import { apiFetch } from '../../lib/api';
 import { date, money, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
-import {
-  ListFilters,
-  ListPager,
-  useListParams,
-  useSyncedState,
-  useWorkspaceQuery,
-} from '../workspace/data';
+import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { RequestTable } from './request-table';
 import { QuoteComparisonTable } from './bid-comparison';
@@ -55,74 +49,69 @@ export function AdminCoordinationDetailPage() {
     </Protected>
   );
 }
+const coordinationViews = [
+  { value: 'todo', label: 'Cần xử lý' },
+  { value: 'waiting', label: 'Chờ khách duyệt' },
+  { value: 'all', label: 'Tất cả' },
+];
+const viewTitles: Record<string, string> = {
+  todo: 'Yêu cầu cần điều phối',
+  waiting: 'Yêu cầu chờ khách duyệt phương án',
+  all: 'Tất cả yêu cầu đã gửi',
+};
+
 function CoordinationList() {
   const { params, setParams, page } = useListParams();
   const search = params.get('tim') ?? '';
-  const all = params.get('tat-ca') === '1';
-  const [allChecked, setAllChecked] = useSyncedState(all);
+  // `tat-ca=1` giữ nguyên để liên kết cũ vẫn mở đúng danh sách.
+  const view =
+    params.get('tat-ca') === '1' ? 'all' : params.get('cho-duyet') === '1' ? 'waiting' : 'todo';
   const filter = new URLSearchParams({ page: String(page) });
   if (search) filter.set('q', search);
-  if (!all) filter.set('coordination', '1');
+  if (view !== 'all') filter.set('coordination', view === 'waiting' ? 'waiting' : '1');
   const query = useWorkspaceQuery<Page<RequestSummary>>(`${adminRequests}?${filter}`);
-  const chips = [
-    ...(search
-      ? [
-          {
-            key: 'q',
-            label: `Từ khóa: ${search}`,
-            onRemove: () => {
-              const next = new URLSearchParams(params);
-              next.delete('tim');
-              next.delete('trang');
-              setParams(next);
-            },
-          },
-        ]
-      : []),
-    ...(all
-      ? [
-          {
-            key: 'all',
-            label: 'Mọi yêu cầu đã gửi',
-            onRemove: () => {
-              const next = new URLSearchParams(params);
-              next.delete('tat-ca');
-              next.delete('trang');
-              setParams(next);
-            },
-          },
-        ]
-      : []),
-  ];
+  const queryFor = (nextView: string, q: string) => {
+    const next = new URLSearchParams();
+    if (q) next.set('tim', q);
+    if (nextView === 'all') next.set('tat-ca', '1');
+    if (nextView === 'waiting') next.set('cho-duyet', '1');
+    return next;
+  };
+  const chips = search
+    ? [
+        {
+          key: 'q',
+          label: `Từ khóa: ${search}`,
+          onRemove: () => setParams(queryFor(view, '')),
+        },
+      ]
+    : [];
   return (
-    <Workspace title="Điều phối yêu cầu báo giá">
+    <Workspace title="Điều phối">
       <BqlRoleHeader />
       <section className={styles.panel}>
-        <h2>{all ? 'Tất cả yêu cầu đã gửi' : 'Yêu cầu cần điều phối'}</h2>
+        <h2>{viewTitles[view]}</h2>
+        <div className={styles.viewSwitch}>
+          <Segmented
+            label="Hiển thị"
+            value={view}
+            options={coordinationViews}
+            onChange={(value) => setParams(queryFor(value, search))}
+          />
+        </div>
         <ListFilters
           search={search}
           chips={chips}
-          onClear={() => setParams(new URLSearchParams())}
-          onFilter={(data, options) => {
-            const next = new URLSearchParams();
-            if (data.get('q')) next.set('tim', String(data.get('q')).trim());
-            if (data.get('all')) next.set('tat-ca', '1');
-            setParams(next, options);
-          }}
-        >
-          <Checkbox
-            name="all"
-            value="1"
-            label="Xem mọi yêu cầu đã gửi"
-            checked={allChecked}
-            onChange={(event) => setAllChecked(event.target.checked)}
-          />
-        </ListFilters>
+          onClear={() => setParams(queryFor(view, ''))}
+          onFilter={(data, options) =>
+            setParams(queryFor(view, String(data.get('q') ?? '').trim()), options)
+          }
+        />
         <QueryContent
           query={query}
           empty={({ items }) => !items.length}
           emptyTitle="Chưa có yêu cầu phù hợp"
-          next="Đổi từ khóa hoặc chọn xem mọi yêu cầu đã gửi."
+          next="Đổi từ khóa hoặc chọn Tất cả để xem mọi yêu cầu đã gửi."
         >
           {({ items }) => <RequestTable label="Danh sách điều phối" route={route} items={items} />}
         </QueryContent>
@@ -156,6 +145,18 @@ function Coordination({ request }: { request: RequestDetail }) {
   const plans = useWorkspaceQuery<Plan[]>(`${quotePath}/${request.id}/plans`);
   const active = Boolean(request.coordinationRequestedAt) && request.status === 'bidding';
   const hasDraft = plans.data?.some((plan) => plan.status === 'draft');
+  // Phương án đã gửi đang chờ khách: đó là việc cần xem trước, form lập mới đóng lại.
+  const awaiting = Boolean(plans.data?.some((plan) => plan.status === 'awaiting_buyer'));
+  const sentFirst = (items: Plan[]) =>
+    [...items].sort(
+      (a, b) => Number(b.status === 'awaiting_buyer') - Number(a.status === 'awaiting_buyer'),
+    );
+  const bidsSection = (
+    <section className={styles.panel}>
+      <h2>Các chào giá</h2>
+      <QuoteComparisonTable request={request} />
+    </section>
+  );
   return (
     <>
       <PageStatusHeader
@@ -172,7 +173,9 @@ function Coordination({ request }: { request: RequestDetail }) {
           request.orderId ? (
             <ActionLink to={`/quan-tri/don-hang/${request.orderId}`}>Mở đơn hàng</ActionLink>
           ) : active ? (
-            <ActionLink to="#phuong-an">Lập phương án</ActionLink>
+            <ActionLink to="#phuong-an">
+              {awaiting ? 'Xem phương án đã gửi' : 'Lập phương án'}
+            </ActionLink>
           ) : undefined
         }
         menu={
@@ -189,19 +192,16 @@ function Coordination({ request }: { request: RequestDetail }) {
           )
         }
       />
-      <section className={styles.panel}>
-        <h2>Các chào giá</h2>
-        <QuoteComparisonTable request={request} />
-      </section>
+      {!awaiting && bidsSection}
       <section className={styles.panel} id="phuong-an">
         <h2>Phương án cung ứng</h2>
         <QueryContent query={plans}>
           {(items) => (
             <>
-              {active && !hasDraft && <PlanForm request={request} />}
+              {active && !hasDraft && !awaiting && <PlanForm request={request} />}
               {items.length ? (
                 <ul className={styles.list}>
-                  {items.map((plan) => (
+                  {sentFirst(items).map((plan) => (
                     <li key={plan.id}>
                       <PlanView plan={plan} />
                       {active && plan.status === 'draft' && (
@@ -227,10 +227,16 @@ function Coordination({ request }: { request: RequestDetail }) {
                     : 'Chờ khách mua nhờ điều phối.'}
                 </Empty>
               )}
+              {active && !hasDraft && awaiting && (
+                <Disclosure summary="Lập phương án mới">
+                  <PlanForm request={request} />
+                </Disclosure>
+              )}
             </>
           )}
         </QueryContent>
       </section>
+      {awaiting && bidsSection}
       <RequestProgress request={request} />
       <RequestSummaryPanel request={request} />
     </>
@@ -317,12 +323,12 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
           line.quantity > 0 ? Math.min(100, Math.round((allocatedLine / line.quantity) * 100)) : 0;
         const overDemand = allocatedLine > line.quantity;
         return (
-          <fieldset className={styles.grid} key={line.id}>
+          <fieldset className={capStyles.bidGrid} key={line.id}>
             <legend>
               {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
             </legend>
             {allocatedLine > 0 && (
-              <div className={`${styles.full} ${capStyles.capRow}`}>
+              <div className={`${capStyles.wide} ${capStyles.capRow}`}>
                 <div className={capStyles.track}>
                   <span
                     className={overDemand ? capStyles.fillOver : capStyles.fill}
@@ -398,18 +404,15 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
           </fieldset>
         );
       })}
-      <fieldset>
-        <legend>Ghi chú</legend>
-        <Control
-          as="textarea"
-          name="note"
-          errors={write.fields}
-          label="Ghi chú phương án"
-          maxLength={1000}
-          defaultValue={plan?.note}
-          hint="Giải thích khi phương án còn thiếu số lượng."
-        />
-      </fieldset>
+      <Control
+        as="textarea"
+        name="note"
+        errors={write.fields}
+        label="Ghi chú phương án"
+        maxLength={1000}
+        defaultValue={plan?.note}
+        hint="Giải thích khi phương án còn thiếu số lượng."
+      />
       <Feedback error={write.error} />
       <div className={capStyles.stickySummary}>
         <div className={capStyles.stickyRow}>
@@ -533,74 +536,74 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
           </Button>
         )}
       </div>
-      <fieldset className={styles.grid}>
-        <legend>Phân bổ theo nhà vườn</legend>
-        {bids.map((bid) => {
-          const line = activeLines.findIndex((row) => row.id === bid.id);
-          const field = line >= 0 ? `lines.${line}.quantity` : `unused.${bid.id}`;
-          const val = quantities[bid.id] ?? 0;
-          const capPct =
-            bid.quantity > 0 ? Math.min(100, Math.round((val / bid.quantity) * 100)) : 0;
-          const overBid = val > bid.quantity;
-          return (
-            <div key={bid.id} className={capStyles.capRow}>
-              <Field
-                name={`plan-${bid.id}`}
-                label={`Số lượng · ${bid.artisan!.name}`}
-                error={write.fields[field]}
-              >
-                <TextField
-                  id={`plan-${bid.id}`}
-                  name={field}
-                  placeholder="0"
-                  type="number"
-                  min={0}
-                  max={bid.quantity}
-                  disabled={write.isPending}
-                  value={val > 0 ? String(val) : ''}
-                  onChange={(event) => {
-                    setTotalError(undefined);
-                    const raw = event.target.value;
-                    const parsed = raw === '' ? 0 : Number(raw);
-                    setQuantities((old) => ({
-                      ...old,
-                      [bid.id]: Number.isFinite(parsed) && parsed > 0 ? parsed : 0,
-                    }));
-                  }}
+      {/* Khối riêng để thanh lưu (sticky) không trượt lên đè nút gợi ý. */}
+      <div>
+        <fieldset className={capStyles.bidGrid}>
+          <legend>Phân bổ theo nhà vườn</legend>
+          {bids.map((bid) => {
+            const line = activeLines.findIndex((row) => row.id === bid.id);
+            const field = line >= 0 ? `lines.${line}.quantity` : `unused.${bid.id}`;
+            const val = quantities[bid.id] ?? 0;
+            const capPct =
+              bid.quantity > 0 ? Math.min(100, Math.round((val / bid.quantity) * 100)) : 0;
+            const overBid = val > bid.quantity;
+            return (
+              <div key={bid.id} className={capStyles.capRow}>
+                <Field
+                  name={`plan-${bid.id}`}
+                  label={`Số lượng · ${bid.artisan!.name}`}
+                  error={write.fields[field]}
+                >
+                  <TextField
+                    id={`plan-${bid.id}`}
+                    name={field}
+                    placeholder="0"
+                    type="number"
+                    min={0}
+                    max={bid.quantity}
+                    disabled={write.isPending}
+                    value={val > 0 ? String(val) : ''}
+                    onChange={(event) => {
+                      setTotalError(undefined);
+                      const raw = event.target.value;
+                      const parsed = raw === '' ? 0 : Number(raw);
+                      setQuantities((old) => ({
+                        ...old,
+                        [bid.id]: Number.isFinite(parsed) && parsed > 0 ? parsed : 0,
+                      }));
+                    }}
+                  />
+                </Field>
+                <BidTerms
+                  max={`${bid.quantity.toLocaleString('vi-VN')} ${unit}`}
+                  price={`${money(bid.unitPrice)} / ${unit}`}
+                  validUntil={bid.validUntil}
                 />
-              </Field>
-              <BidTerms
-                max={`${bid.quantity.toLocaleString('vi-VN')} ${unit}`}
-                price={`${money(bid.unitPrice)} / ${unit}`}
-                validUntil={bid.validUntil}
-              />
-              {val > 0 && (
-                <>
-                  <div className={capStyles.track}>
-                    <span
-                      className={
-                        overBid
-                          ? capStyles.fillOver
-                          : capPct > 85
-                            ? capStyles.fillWarn
-                            : capStyles.fill
-                      }
-                      style={{ width: `${capPct}%` }}
-                    />
-                  </div>
-                  <p className={overBid ? capStyles.warn : capStyles.meta}>
-                    Đang lấy {val.toLocaleString('vi-VN')} / {bid.quantity.toLocaleString('vi-VN')}{' '}
-                    ({capPct}%)
-                    {overBid ? ' · Vượt mức chào của vườn' : ''}
-                  </p>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </fieldset>
-      <fieldset>
-        <legend>Ghi chú</legend>
+                {val > 0 && (
+                  <>
+                    <div className={capStyles.track}>
+                      <span
+                        className={
+                          overBid
+                            ? capStyles.fillOver
+                            : capPct > 85
+                              ? capStyles.fillWarn
+                              : capStyles.fill
+                        }
+                        style={{ width: `${capPct}%` }}
+                      />
+                    </div>
+                    <p className={overBid ? capStyles.warn : capStyles.meta}>
+                      Đang lấy {val.toLocaleString('vi-VN')} /{' '}
+                      {bid.quantity.toLocaleString('vi-VN')} ({capPct}%)
+                      {overBid ? ' · Vượt mức chào của vườn' : ''}
+                    </p>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </fieldset>
         <Control
           {...input}
           label="Ghi chú phương án"
@@ -611,37 +614,37 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
           defaultValue={plan?.note}
           hint={incomplete ? 'Giải thích phần còn thiếu.' : undefined}
         />
-      </fieldset>
-      {(totalError || !!write.fields.lines?.length) && (
-        <p role="alert" className={styles.danger}>
-          {totalError ?? write.fields.lines?.join(' ')}
-        </p>
-      )}
-      <Feedback error={write.error} />
-      <div className={capStyles.stickySummary}>
-        {total > 0 && (
-          <div className={capStyles.track}>
-            <span
-              className={overReq ? capStyles.fillOver : capStyles.fill}
-              style={{ width: `${reqPct}%` }}
-            />
-          </div>
-        )}
-        <div className={capStyles.stickyRow}>
-          <p className={capStyles.summaryLine} role="status">
-            <strong>
-              {total.toLocaleString('vi-VN')} / {reqQty.toLocaleString('vi-VN')} {unit}
-            </strong>{' '}
-            · {money(value)}
-            {overReq
-              ? ` · Vượt ${(total - reqQty).toLocaleString('vi-VN')} ${unit}`
-              : incomplete
-                ? ' · Cung ứng một phần'
-                : ''}
+        {(totalError || !!write.fields.lines?.length) && (
+          <p role="alert" className={styles.danger}>
+            {totalError ?? write.fields.lines?.join(' ')}
           </p>
-          <Button type="submit" busy={write.isPending} disabled={write.isPending}>
-            {write.isPending ? 'Đang lưu…' : 'Lưu phương án'}
-          </Button>
+        )}
+        <Feedback error={write.error} />
+        <div className={capStyles.stickySummary}>
+          {total > 0 && (
+            <div className={capStyles.track}>
+              <span
+                className={overReq ? capStyles.fillOver : capStyles.fill}
+                style={{ width: `${reqPct}%` }}
+              />
+            </div>
+          )}
+          <div className={capStyles.stickyRow}>
+            <p className={capStyles.summaryLine} role="status">
+              <strong>
+                {total.toLocaleString('vi-VN')} / {reqQty.toLocaleString('vi-VN')} {unit}
+              </strong>{' '}
+              · {money(value)}
+              {overReq
+                ? ` · Vượt ${(total - reqQty).toLocaleString('vi-VN')} ${unit}`
+                : incomplete
+                  ? ' · Cung ứng một phần'
+                  : ''}
+            </p>
+            <Button type="submit" busy={write.isPending} disabled={write.isPending}>
+              {write.isPending ? 'Đang lưu…' : 'Lưu phương án'}
+            </Button>
+          </div>
         </div>
       </div>
     </form>

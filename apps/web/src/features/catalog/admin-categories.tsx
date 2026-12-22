@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { Disclosure } from '../../components/disclosure';
 import { Button } from '../../components/ui';
@@ -23,12 +24,22 @@ export function AdminCategoriesPage() {
 }
 function Categories() {
   const query = useWorkspaceQuery<Category[]>('/api/categories');
+  const [adding, setAdding] = useState(false);
   return (
-    <Workspace title="Phân loại hoa">
-      <section className={styles.panel}>
-        <h2>Thêm phân loại</h2>
-        <CategoryForm />
-      </section>
+    <Workspace
+      title="Phân loại hoa"
+      actions={
+        <Button type="button" onClick={() => setAdding(true)} disabled={adding}>
+          Thêm phân loại
+        </Button>
+      }
+    >
+      {adding && (
+        <section className={styles.panel} aria-label="Thêm phân loại hoa">
+          <h2>Thêm phân loại mới</h2>
+          <CategoryForm onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
+        </section>
+      )}
       <section className={styles.panel}>
         <h2>Danh sách phân loại</h2>
         <QueryContent
@@ -73,10 +84,21 @@ function Categories() {
   );
 }
 
-function CategoryForm({ category }: { category?: Category }) {
+function CategoryForm({
+  category,
+  onDone,
+  onCancel,
+}: {
+  category?: Category;
+  onDone?: () => void;
+  onCancel?: () => void;
+}) {
   const write = useWrite(
     (data: FormData) => saveCategory(category?.id, data.get('name')),
-    () => notify.success(category ? 'Đã đổi tên phân loại' : 'Đã thêm phân loại mới'),
+    () => {
+      notify.success(category ? 'Đã đổi tên phân loại' : 'Đã thêm phân loại mới');
+      onDone?.();
+    },
   );
   return (
     <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
@@ -91,9 +113,16 @@ function CategoryForm({ category }: { category?: Category }) {
         defaultValue={category?.name}
       />
       <Feedback error={write.error} />
-      <Button busy={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : category ? 'Lưu tên phân loại' : 'Thêm phân loại'}
-      </Button>
+      <div className={styles.actions}>
+        <Button busy={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : category ? 'Lưu tên phân loại' : 'Lưu phân loại'}
+        </Button>
+        {onCancel && (
+          <Button type="button" tone="quiet" onClick={onCancel}>
+            Đóng
+          </Button>
+        )}
+      </div>
     </form>
   );
 }

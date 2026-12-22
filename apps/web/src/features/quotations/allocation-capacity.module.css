@@ -114,3 +114,14 @@
 .capFacts dd {
   font-size: var(--text-sm, 14px);
 }
+
+/* Ô số lượng trải hết chiều ngang; một nhà vườn thì chiếm cả hàng. */
+.bidGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 12px 16px;
+  min-inline-size: 0;
+}
+.wide {
+  grid-column: 1 / -1;
+}

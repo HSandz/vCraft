@@ -1,19 +1,3 @@
-.filterForm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-  margin-block-end: 14px;
-}
-
-.filterSearch {
-  flex: 1 1 240px;
-}
-
-.filterSelect {
-  flex: 0 1 210px;
-}
-
 .cardList {
   list-style: none;
   margin: 0;
@@ -139,12 +123,13 @@
   }
 }
 
-/* Số phiên bản của hồ sơ cạnh tiêu đề panel (trạng thái đã có ở panel ảnh phía trên). */
-.versionTag {
-  display: inline-flex;
+/* Hai nút duyệt đứng cạnh nhau trong dải trạng thái đầu trang. */
+.decide {
+  display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
-  color: var(--muted);
-  font-size: var(--text-sm, 14px);
+}
+.decide > * {
+  margin: 0;
 }

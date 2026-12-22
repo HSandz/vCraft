@@ -5,11 +5,18 @@ import { Tabs } from '../../components/tabs';
 import { ActionLink, Button, Notice, Photo, StatusPill } from '../../components/ui';
 import uiStyles from '../../components/ui.module.css';
 import { dateTime } from '../../lib/format';
+import type { Page } from '../../lib/types';
 import { FINANCE_ROLES } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { TwoFactor, useFactorStatus } from '../auth/two-factor';
 
-import { useWorkspaceQuery } from '../workspace/data';
+import {
+  ListFilters,
+  ListPager,
+  useListParams,
+  useSyncedState,
+  useWorkspaceQuery,
+} from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
 import { Command, Control } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
@@ -27,6 +34,7 @@ import {
 import { vnd } from './commercial';
 import styles from './finance.module.css';
 
+const LEDGER_SIZE = 20;
 const views = ['bien-lai', 'rut-tien', 'hoa-don', 'giao-dich'] as const;
 type View = (typeof views)[number];
 
@@ -73,7 +81,7 @@ function Finance() {
                 {view === 'bien-lai' && <Receipts receipts={receipts} />}
                 {view === 'rut-tien' && <Payouts payouts={data.payouts} />}
                 {view === 'hoa-don' && <Invoices invoices={data.invoices} />}
-                {view === 'giao-dich' && <TransactionLedger transactions={data.payments} />}
+                {view === 'giao-dich' && <TransactionLedger />}
               </Tabs>
             </div>
           );
@@ -228,7 +236,7 @@ function PayoutActions({ item }: { item: QueuedPayout }) {
   if (!waiting(item)) return null;
   const endpoint = `/api/admin/payouts/${item.id}/transition`;
   return (
-    <>
+    <div className={styles.rowButtons}>
       {item.status === 'requested' ? (
         <Command
           endpoint={endpoint}
@@ -266,7 +274,7 @@ function PayoutActions({ item }: { item: QueuedPayout }) {
         confirm="Khoản đã giữ sẽ quay lại số dư khả dụng của nhà vườn."
         danger
       />
-    </>
+    </div>
   );
 }
 
@@ -338,74 +346,111 @@ const transactionColumns: Column<Transaction>[] = [
   },
 ];
 
-/** Lọc ngay trên 100 giao dịch mới nhất mà API trả về. */
-function TransactionLedger({ transactions }: { transactions: Transaction[] }) {
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
-  const [provider, setProvider] = useState('');
-  const term = search.trim().toLocaleLowerCase('vi');
-  const rows = transactions.filter(
-    (item) =>
-      (!status || item.status === status) &&
-      (!provider || item.provider === provider) &&
-      item.paymentRef.toLocaleLowerCase('vi').includes(term),
-  );
-  const filtered = Boolean(term || status || provider);
+/** Lọc và phân trang ở máy chủ; bộ lọc nằm trên URL cạnh `muc=giao-dich`. */
+function TransactionLedger() {
+  const { params, setParams, page } = useListParams();
+  const search = params.get('tim') ?? '';
+  const status = params.get('trang-thai') ?? '';
+  const provider = params.get('phuong-thuc') ?? '';
+  const [providerDraft, setProviderDraft] = useSyncedState(provider);
+  const filter = new URLSearchParams({ page: String(page), pageSize: String(LEDGER_SIZE) });
+  if (status) filter.set('status', status);
+  if (provider) filter.set('provider', provider);
+  if (search) filter.set('q', search);
+  const query = useWorkspaceQuery<Page<Transaction>>(`/api/admin/finance/transactions?${filter}`);
+  const filtered = Boolean(search || status || provider);
+
+  const without = (key: string) => () => {
+    const next = new URLSearchParams(params);
+    next.delete(key);
+    next.delete('trang');
+    setParams(next);
+  };
+  const chips = [
+    ...(search ? [{ key: 'q', label: `Mã: ${search}`, onRemove: without('tim') }] : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${transactionStates[status] ?? status}`,
+            onRemove: without('trang-thai'),
+          },
+        ]
+      : []),
+    ...(provider
+      ? [
+          {
+            key: 'provider',
+            label: `Phương thức: ${providers[provider as keyof typeof providers] ?? provider}`,
+            onRemove: without('phuong-thuc'),
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className={styles.ledger}>
-      <div className={styles.filters} role="search" aria-label="Lọc giao dịch">
-        <Control
-          name="search"
-          label="Mã tham chiếu"
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <Control
-          as="select"
-          name="status"
-          label="Trạng thái"
-          value={status}
-          onChange={(event) => setStatus(event.target.value)}
-        >
-          <option value="">Tất cả</option>
-          {Object.entries(transactionStates).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Control>
+      <ListFilters
+        search={search}
+        searchPlaceholder="Nhập mã tham chiếu thanh toán…"
+        statuses={transactionStates}
+        initialStatus={status}
+        chips={chips}
+        onClear={() => setParams({ muc: 'giao-dich' })}
+        onFilter={(values, options) => {
+          const next = new URLSearchParams({ muc: 'giao-dich' });
+          const q = String(values.get('q') ?? '').trim();
+          if (q) next.set('tim', q);
+          if (values.get('status')) next.set('trang-thai', String(values.get('status')));
+          if (values.get('provider')) next.set('phuong-thuc', String(values.get('provider')));
+          setParams(next, options);
+        }}
+      >
         <Control
           as="select"
           name="provider"
           label="Phương thức"
-          value={provider}
-          onChange={(event) => setProvider(event.target.value)}
+          value={providerDraft}
+          onChange={(event) => setProviderDraft(event.target.value)}
         >
-          <option value="">Tất cả</option>
+          <option value="">Tất cả phương thức</option>
           {Object.entries(providers).map(([value, label]) => (
             <option key={value} value={value}>
               {label}
             </option>
           ))}
         </Control>
-      </div>
-      <p role="status" className={styles.count}>
-        {rows.length} trong {transactions.length} giao dịch mới nhất.
-      </p>
-      <DataTable
-        label="Sổ giao dịch"
-        columns={transactionColumns}
-        rows={rows}
-        rowKey={(item) => item.id}
-        emptyIcon="fileText"
-        emptyTitle={filtered ? 'Không có giao dịch khớp bộ lọc' : 'Chưa có giao dịch'}
-        emptyText={
-          filtered
-            ? 'Thử xóa bộ lọc hoặc đổi mã tham chiếu để xem các giao dịch khác.'
-            : 'Giao dịch thanh toán sẽ xuất hiện tại đây khi khách tạo yêu cầu trả tiền.'
-        }
-      />
+      </ListFilters>
+      <QueryContent query={query}>
+        {({ items }) => (
+          <DataTable
+            label="Sổ giao dịch"
+            columns={transactionColumns}
+            rows={items}
+            rowKey={(item) => item.id}
+            emptyIcon="fileText"
+            emptyTitle={filtered ? 'Không có giao dịch khớp bộ lọc' : 'Chưa có giao dịch'}
+            emptyText={
+              filtered
+                ? 'Thử xóa bộ lọc hoặc đổi mã tham chiếu để xem các giao dịch khác.'
+                : 'Giao dịch thanh toán sẽ xuất hiện tại đây khi khách tạo yêu cầu trả tiền.'
+            }
+          />
+        )}
+      </QueryContent>
+      {query.data && (
+        <ListPager
+          page={page}
+          size={LEDGER_SIZE}
+          total={query.data.total}
+          totalLabel="giao dịch"
+          onChange={(value) => {
+            const next = new URLSearchParams(params);
+            next.set('trang', String(value));
+            setParams(next);
+          }}
+        />
+      )}
       <div>
         <ActionLink tone="quiet" to="/quan-tri/phan-anh">
           Xem quyết định khiếu nại cần quyết toán

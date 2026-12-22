@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { Disclosure } from '../../components/disclosure';
 import { Sparkline } from '../../components/sparkline';
 import { StatCard } from '../../components/stat-card';
 import { ActionLink } from '../../components/ui';
-import { unitName, decimal, responseTime } from '../../lib/format';
+import { date, unitName, decimal, responseTime } from '../../lib/format';
 import { occasionsInDateRange } from '../../lib/lunar';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
@@ -57,6 +58,7 @@ function PeriodToolbar({
   );
 }
 
+/** Cột ngang dựng bằng HTML/CSS để chữ giữ một cỡ ở mọi độ rộng. */
 function HorizontalBarChart({
   label,
   items,
@@ -69,9 +71,6 @@ function HorizontalBarChart({
   const positive = items.filter((item) => item.value > 0);
   if (!positive.length) return null;
   const max = Math.max(...positive.map((item) => item.value), 1);
-  const rowHeight = 40;
-  const chartHeight = positive.length * rowHeight + 8;
-  const barWidth = 420;
   const fillClass =
     tone === 'leaf'
       ? styles.barFillLeaf
@@ -79,42 +78,21 @@ function HorizontalBarChart({
         ? styles.barFillKraft
         : styles.barFillNight;
   return (
-    <svg
-      className={styles.barChart}
-      viewBox={`0 0 600 ${chartHeight}`}
+    <div
+      className={styles.bars}
       role="img"
       aria-label={`${label}: ${positive.map((i) => `${i.label} ${i.valueText}`).join(', ')}`}
     >
-      <title>{label}</title>
-      {positive.map((item, idx) => {
-        const y = idx * rowHeight + 6;
-        const w = Math.max(6, Math.round((item.value / max) * barWidth));
-        const shortLabel = item.label.length > 36 ? `${item.label.slice(0, 35)}…` : item.label;
-        return (
-          <g key={item.key}>
-            <text x="0" y={y + 12} className={styles.barLabel}>
-              {shortLabel}
-            </text>
-            <text x="600" y={y + 12} textAnchor="end" className={styles.barValue}>
-              {item.valueText}
-            </text>
-            <rect x="0" y={y + 18} width="600" height="10" rx="5" className={styles.barTrack} />
-            <rect
-              x="0"
-              y={y + 18}
-              width={Math.round((w / barWidth) * 600)}
-              height="10"
-              rx="5"
-              className={fillClass}
-            >
-              <title>
-                {item.label}: {item.valueText}
-              </title>
-            </rect>
-          </g>
-        );
-      })}
-    </svg>
+      {positive.map((item) => (
+        <div key={item.key} className={styles.bar} title={`${item.label}: ${item.valueText}`}>
+          <span className={styles.barLabel}>{item.label}</span>
+          <span className={styles.barValue}>{item.valueText}</span>
+          <span className={styles.barTrack}>
+            <span className={fillClass} style={{ inlineSize: `${(item.value / max) * 100}%` }} />
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -123,35 +101,15 @@ function RevenueBars({
   items,
 }: {
   title: string;
-  items: { label: string; amountVnd: string; hint?: string }[];
+  items: { day: string; amountVnd: string; hint?: string }[];
 }) {
   const values = items.map((item) => BigInt(item.amountVnd));
   const max = values.reduce((m, val) => (val > m ? val : m), 0n);
   const observedDays = values.filter((value) => value > 0n).length;
-  const points = values.map((value, index) => ({
-    x: 48 + (items.length < 2 ? 0 : (index * 624) / (items.length - 1)),
-    y: 210 - (max > 0n ? Number((value * 160n) / max) : 0),
-  }));
-  const line = points
-    .map((point, index) => (index ? 'L' : 'M') + ' ' + point.x + ' ' + point.y)
-    .join(' ');
-  const isDailyIso =
-    items.length >= 2 &&
-    /^\d{4}-\d{2}-\d{2}$/.test(items[0]!.label) &&
-    /^\d{4}-\d{2}-\d{2}$/.test(items[items.length - 1]!.label);
-  const holidays = isDailyIso
-    ? (() => {
-        const startMs = Date.parse(items[0]!.label + 'T00:00:00Z');
-        const endMs = Date.parse(items[items.length - 1]!.label + 'T00:00:00Z');
-        const span = endMs - startMs;
-        if (span <= 0) return [];
-        return occasionsInDateRange(items[0]!.label, items[items.length - 1]!.label).map((occ) => {
-          const posMs = Date.parse(occ.isoDate + 'T00:00:00Z');
-          const x = 48 + ((posMs - startMs) / span) * 624;
-          return { ...occ, x };
-        });
-      })()
-    : [];
+  const holidays =
+    items.length >= 2 ? occasionsInDateRange(items[0]!.day, items[items.length - 1]!.day) : [];
+  const holidayDays = new Set(holidays.map((h) => h.isoDate));
+  const rows = items.filter((item) => observedDays >= 3 || BigInt(item.amountVnd) > 0n);
 
   return (
     <section className={styles.panel}>
@@ -163,87 +121,70 @@ function RevenueBars({
       ) : observedDays < 3 ? (
         <HorizontalBarChart
           label={title}
-          items={items
-            .filter((item) => BigInt(item.amountVnd) > 0n)
-            .map((item) => ({
-              key: item.label,
-              label: item.label,
-              value: Number(item.amountVnd),
-              valueText: vnd(item.amountVnd),
-            }))}
+          items={rows.map((item) => ({
+            key: item.day,
+            label: date(item.day),
+            value: Number(item.amountVnd),
+            valueText: vnd(item.amountVnd),
+          }))}
         />
       ) : (
         <>
-          <div className={styles.chartScroll}>
-            <svg className={styles.chart} viewBox="0 0 700 260" role="img" aria-label={title}>
-              {[50, 100, 150, 210].map((y) => (
-                <line key={y} x1="48" x2="672" y1={y} y2={y} className={styles.gridLine} />
-              ))}
-              {holidays.map((h) => (
-                <g key={`${h.isoDate}-${h.shortLabel}`}>
-                  <line x1={h.x} x2={h.x} y1="38" y2="210" className={styles.holidayLine} />
-                  <text x={h.x} y="30" textAnchor="middle" className={styles.holidayLabel}>
-                    {h.shortLabel}
-                  </text>
-                </g>
-              ))}
-              <line x1="48" x2="48" y1="40" y2="210" className={styles.axisLine} />
-              <line x1="48" x2="672" y1="210" y2="210" className={styles.axisLine} />
-              <text x="42" y="54" textAnchor="end" className={styles.axisText}>
-                {vnd(max.toString())}
-              </text>
-              <text x="42" y="214" textAnchor="end" className={styles.axisText}>
-                0 đ
-              </text>
-              <path d={line} className={styles.chartLine} />
-              {points.map((point, index) => (
-                <g key={items[index]!.label}>
-                  <circle cx={point.x} cy={point.y} r="5" className={styles.chartPoint}>
-                    <title>
-                      {items[index]!.label}: {vnd(items[index]!.amountVnd)}
-                    </title>
-                  </circle>
-                  {(index === 0 || index === items.length - 1 || index % 2 === 0) && (
-                    <text x={point.x} y="235" textAnchor="middle" className={styles.axisText}>
-                      {items[index]!.label.slice(5)}
-                    </text>
-                  )}
-                </g>
-              ))}
-            </svg>
+          <p className={styles.statSub}>Ngày cao nhất: {vnd(max.toString())}</p>
+          <div
+            className={styles.columns}
+            role="img"
+            aria-label={`${title}: ${items.map((item) => `${date(item.day)} ${vnd(item.amountVnd)}`).join(', ')}`}
+          >
+            {items.map((item) => (
+              <div
+                key={item.day}
+                className={holidayDays.has(item.day) ? styles.columnHoliday : styles.column}
+                title={`${date(item.day)}: ${vnd(item.amountVnd)}`}
+              >
+                <span className={styles.columnTrack}>
+                  <span
+                    style={{
+                      blockSize: `${Number((BigInt(item.amountVnd) * 1000n) / max) / 10}%`,
+                    }}
+                  />
+                </span>
+                <span className={styles.columnDay}>{date(item.day).slice(0, 5)}</span>
+              </div>
+            ))}
           </div>
           {holidays.length > 0 && (
             <p className={styles.holidayLegend} aria-label="Dịp lễ hoa trong kỳ">
               <strong>Mốc dịp lễ hoa:</strong>{' '}
-              {holidays.map((h) => `${h.name} (${h.isoDate.slice(5)})`).join(' · ')}
+              {holidays.map((h) => `${h.name} (${date(h.isoDate).slice(0, 5)})`).join(' · ')}
             </p>
           )}
         </>
       )}
       {observedDays > 0 && (
-        <TableScroll label={title}>
-          <table className={styles.table}>
-            <caption className={styles.srOnly}>{title}</caption>
-            <thead>
-              <tr>
-                <th>Ngày</th>
-                <th className={styles.num}>Doanh số</th>
-                {items.some((item) => item.hint) && <th>Chi tiết</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {items
-                .filter((item) => observedDays >= 3 || BigInt(item.amountVnd) > 0n)
-                .map((item) => (
-                  <tr key={item.label}>
-                    <td>{item.label}</td>
+        <Disclosure summary="Bảng số liệu theo ngày">
+          <TableScroll label={title}>
+            <table className={styles.table}>
+              <caption className={styles.srOnly}>{title}</caption>
+              <thead>
+                <tr>
+                  <th>Ngày</th>
+                  <th className={styles.num}>Doanh số</th>
+                  {items.some((item) => item.hint) && <th>Chi tiết</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((item) => (
+                  <tr key={item.day}>
+                    <td>{date(item.day)}</td>
                     <td className={styles.num}>{vnd(item.amountVnd)}</td>
                     {items.some((row) => row.hint) && <td>{item.hint || '—'}</td>}
                   </tr>
                 ))}
-            </tbody>
-          </table>
-        </TableScroll>
+              </tbody>
+            </table>
+          </TableScroll>
+        </Disclosure>
       )}
     </section>
   );
@@ -358,37 +299,41 @@ function FarmAnalyticsContent() {
                       },
                     ]}
                   />
-                  <TableScroll label="Doanh thu theo 3 kênh">
-                    <table className={styles.table}>
-                      <thead>
-                        <tr>
-                          <th>Kênh</th>
-                          <th className={styles.num}>Doanh số</th>
-                          <th className={styles.num}>Thực nhận</th>
-                          <th className={styles.num}>Phí sàn</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {[
-                          ['Bán sỉ B2B', data.channels.wholesale],
-                          ['Bán lẻ & hộp mẫu', data.channels.retail],
-                          ['Tham quan vườn', data.channels.tourism],
-                          ['Tổng cộng', data.channels.total],
-                        ].map(([label, row]) => (
-                          <tr key={label as string}>
-                            <td>{label as string}</td>
-                            <td className={styles.num}>{vnd((row as ChannelBreakdown).gmvVnd)}</td>
-                            <td className={styles.num}>
-                              {vnd((row as ChannelBreakdown).netEarningsVnd)}
-                            </td>
-                            <td className={styles.num}>
-                              {vnd((row as ChannelBreakdown).commissionVnd)}
-                            </td>
+                  <Disclosure summary="Thực nhận và phí sàn theo kênh">
+                    <TableScroll label="Doanh thu theo 3 kênh">
+                      <table className={styles.table}>
+                        <thead>
+                          <tr>
+                            <th>Kênh</th>
+                            <th className={styles.num}>Doanh số</th>
+                            <th className={styles.num}>Thực nhận</th>
+                            <th className={styles.num}>Phí sàn</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </TableScroll>
+                        </thead>
+                        <tbody>
+                          {[
+                            ['Bán sỉ B2B', data.channels.wholesale],
+                            ['Bán lẻ & hộp mẫu', data.channels.retail],
+                            ['Tham quan vườn', data.channels.tourism],
+                            ['Tổng cộng', data.channels.total],
+                          ].map(([label, row]) => (
+                            <tr key={label as string}>
+                              <td>{label as string}</td>
+                              <td className={styles.num}>
+                                {vnd((row as ChannelBreakdown).gmvVnd)}
+                              </td>
+                              <td className={styles.num}>
+                                {vnd((row as ChannelBreakdown).netEarningsVnd)}
+                              </td>
+                              <td className={styles.num}>
+                                {vnd((row as ChannelBreakdown).commissionVnd)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </TableScroll>
+                  </Disclosure>
                   <p className={styles.statSub}>
                     Đã rút lũy kế: {vnd(data.wallet.totalWithdrawnVnd)} · Đã chi trả trong kỳ:{' '}
                     {vnd(data.wallet.paidInPeriodVnd)}
@@ -398,7 +343,7 @@ function FarmAnalyticsContent() {
                 <RevenueBars
                   title="Biểu đồ doanh thu theo ngày"
                   items={data.dailySeries.slice(-10).map((d) => ({
-                    label: d.day,
+                    day: d.day,
                     amountVnd: d.gmvVnd,
                     hint: `Thực nhận ${vnd(d.netEarningsVnd)}`,
                   }))}
@@ -409,32 +354,21 @@ function FarmAnalyticsContent() {
                 <section className={styles.panel}>
                   <div className={styles.panelHeader}>
                     <h2>Sản phẩm bán chạy</h2>
+                    <span className={styles.statSub}>Doanh thu bán lẻ trong kỳ</span>
                   </div>
                   {data.topProducts.length === 0 ? (
                     <p className={styles.notice}>Chưa có đơn bán lẻ hoàn tất trong kỳ.</p>
                   ) : (
-                    <>
-                      <HorizontalBarChart
-                        label="Biểu đồ sản phẩm bán chạy"
-                        tone="leaf"
-                        items={data.topProducts.slice(0, 6).map((p) => ({
-                          key: p.productId,
-                          label: p.productName,
-                          value: Number(p.revenueVnd),
-                          valueText: `${p.unitsSold} đv · ${vnd(p.revenueVnd)}`,
-                        }))}
-                      />
-                      <ul className={styles.list}>
-                        {data.topProducts.map((p) => (
-                          <li className={styles.listItem} key={p.productId}>
-                            <span>{p.productName}</span>
-                            <strong>
-                              {p.unitsSold} đv · {vnd(p.revenueVnd)}
-                            </strong>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
+                    <HorizontalBarChart
+                      label="Biểu đồ sản phẩm bán chạy"
+                      tone="leaf"
+                      items={data.topProducts.slice(0, 6).map((p) => ({
+                        key: p.productId,
+                        label: p.productName,
+                        value: Number(p.revenueVnd),
+                        valueText: `${p.unitsSold} đv · ${vnd(p.revenueVnd)}`,
+                      }))}
+                    />
                   )}
                 </section>
 
@@ -501,12 +435,6 @@ function AdminAnalyticsContent() {
       />
       <QueryContent query={query}>
         {(data) => {
-          const gmvSeries = data.finance
-            ? data.finance.dailySeries.slice(-14).map((d) => Number(d.gmvVnd))
-            : [];
-          const commissionSeries = data.finance
-            ? data.finance.dailySeries.slice(-14).map((d) => Number(d.commissionVnd))
-            : [];
           return (
             <>
               <div className={styles.stats}>
@@ -523,22 +451,12 @@ function AdminAnalyticsContent() {
                   icon="chart"
                   to="/quan-tri/don-hang"
                   hint={`${data.overview.wholesaleOrders} sỉ · ${data.overview.retailOrders} lẻ`}
-                  sparkline={
-                    gmvSeries.length >= 2 ? (
-                      <Sparkline values={gmvSeries} tone="night" />
-                    ) : undefined
-                  }
                 />
                 <StatCard
                   label="Lượt đặt tham quan"
                   value={data.overview.tourBookings}
                   icon="ticket"
                   hint={`Trong kỳ ${PERIODS.find((item) => item.id === data.period)?.label}`}
-                  sparkline={
-                    commissionSeries.length >= 2 ? (
-                      <Sparkline values={commissionSeries} tone="leaf" />
-                    ) : undefined
-                  }
                 />
                 <StatCard
                   label="Khiếu nại đã xử lý"
@@ -677,68 +595,76 @@ function AdminAnalyticsContent() {
                           },
                         ]}
                       />
-                      <div className={styles.stats}>
-                        <StatCard
-                          label="Đang ký quỹ"
-                          value={vnd(data.finance.escrow.pendingEscrowVnd)}
-                          icon="shieldCheck"
-                        />
-                        <StatCard
-                          label="Khả dụng trong ví"
-                          value={vnd(data.finance.escrow.availableBalanceVnd)}
-                          icon="wallet"
-                        />
-                        <StatCard
-                          label="Đã chi"
-                          value={vnd(data.finance.escrow.totalWithdrawnVnd)}
-                          icon="chart"
-                        />
-                      </div>
-                      <TableScroll label="Doanh số toàn sàn và đối soát ký quỹ">
-                        <table className={styles.table}>
-                          <thead>
-                            <tr>
-                              <th>Kênh</th>
-                              <th className={styles.num}>Doanh số</th>
-                              <th className={styles.num}>Nhà vườn nhận</th>
-                              <th className={styles.num}>Phí sàn</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {[
-                              ['Sỉ B2B', data.finance.channels.wholesale],
-                              ['Bán lẻ', data.finance.channels.retail],
-                              ['Tham quan', data.finance.channels.tourism],
-                              ['Tổng toàn sàn', data.finance.channels.total],
-                            ].map(([label, row]) => (
-                              <tr key={label as string}>
-                                <td>{label as string}</td>
-                                <td className={styles.num}>
-                                  {vnd((row as ChannelBreakdown).gmvVnd)}
-                                </td>
-                                <td className={styles.num}>
-                                  {vnd((row as ChannelBreakdown).netEarningsVnd)}
-                                </td>
-                                <td className={styles.num}>
-                                  {vnd((row as ChannelBreakdown).commissionVnd)}
-                                </td>
+                      <dl className={styles.escrow}>
+                        <div>
+                          <dt>Đang ký quỹ</dt>
+                          <dd>{vnd(data.finance.escrow.pendingEscrowVnd)}</dd>
+                        </div>
+                        <div>
+                          <dt>Khả dụng trong ví</dt>
+                          <dd>{vnd(data.finance.escrow.availableBalanceVnd)}</dd>
+                        </div>
+                        <div>
+                          <dt>Đã chi</dt>
+                          <dd>{vnd(data.finance.escrow.totalWithdrawnVnd)}</dd>
+                        </div>
+                      </dl>
+                      <Disclosure summary="Thực nhận và phí sàn theo kênh">
+                        <TableScroll label="Doanh số toàn sàn và đối soát ký quỹ">
+                          <table className={styles.table}>
+                            <thead>
+                              <tr>
+                                <th>Kênh</th>
+                                <th className={styles.num}>Doanh số</th>
+                                <th className={styles.num}>Nhà vườn nhận</th>
+                                <th className={styles.num}>Phí sàn</th>
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </TableScroll>
+                            </thead>
+                            <tbody>
+                              {[
+                                ['Sỉ B2B', data.finance.channels.wholesale],
+                                ['Bán lẻ', data.finance.channels.retail],
+                                ['Tham quan', data.finance.channels.tourism],
+                                ['Tổng toàn sàn', data.finance.channels.total],
+                              ].map(([label, row]) => (
+                                <tr key={label as string}>
+                                  <td>{label as string}</td>
+                                  <td className={styles.num}>
+                                    {vnd((row as ChannelBreakdown).gmvVnd)}
+                                  </td>
+                                  <td className={styles.num}>
+                                    {vnd((row as ChannelBreakdown).netEarningsVnd)}
+                                  </td>
+                                  <td className={styles.num}>
+                                    {vnd((row as ChannelBreakdown).commissionVnd)}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </TableScroll>
+                      </Disclosure>
                     </section>
 
                     <RevenueBars
                       title="Doanh thu toàn sàn theo ngày"
                       items={data.finance.dailySeries.slice(-10).map((d) => ({
-                        label: d.day,
+                        day: d.day,
                         amountVnd: d.gmvVnd,
                         hint: `Phí ${vnd(d.commissionVnd)}`,
                       }))}
                     />
                   </div>
+                </>
+              ) : (
+                <p className={styles.notice}>
+                  Số liệu tài chính chi tiết và xuất CSV chỉ hiển thị cho Quản trị tài chính hoặc
+                  Quản trị viên cao cấp.
+                </p>
+              )}
 
+              <div className={styles.grid}>
+                {data.finance && (
                   <section className={styles.panel}>
                     <div className={styles.panelHeader}>
                       <h2>Bảng xếp hạng nhà vườn trong kỳ</h2>
@@ -756,103 +682,101 @@ function AdminAnalyticsContent() {
                           valueText: vnd(farm.gmvVnd),
                         }))}
                     />
-                    <TableScroll label="Bảng xếp hạng nhà vườn trong kỳ">
+                    <Disclosure summary="Bảng số liệu các nhà vườn">
+                      <TableScroll label="Bảng xếp hạng nhà vườn trong kỳ">
+                        <table className={styles.table}>
+                          <thead>
+                            <tr>
+                              <th>Nhà vườn</th>
+                              <th className={styles.num}>Doanh số</th>
+                              <th className={styles.num}>Thực nhận</th>
+                              <th className={styles.num}>Vé tham quan</th>
+                              <th className={styles.num}>Đánh giá</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {data.finance.farmLeaderboard
+                              .filter((farm) => BigInt(farm.gmvVnd) > 0n)
+                              .map((farm) => (
+                                <tr key={farm.artisanId}>
+                                  <td>
+                                    <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
+                                  </td>
+                                  <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
+                                  <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
+                                  <td className={styles.num}>{farm.tourBookingsCount}</td>
+                                  <td className={styles.num}>
+                                    {farm.ratingAverage > 0
+                                      ? `${decimal(farm.ratingAverage)}★`
+                                      : '—'}
+                                  </td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </TableScroll>
+                    </Disclosure>
+                    {data.finance.farmLeaderboard.every((farm) => BigInt(farm.gmvVnd) === 0n) && (
+                      <p className={styles.notice}>Chưa có giao dịch hoàn tất trong kỳ.</p>
+                    )}
+                  </section>
+                )}
+
+                <section className={styles.panel}>
+                  <div className={styles.panelHeader}>
+                    <h2>Theo loại hoa</h2>
+                    <span className={styles.statSub}>Số sản phẩm đang bán</span>
+                  </div>
+                  <HorizontalBarChart
+                    label="Biểu đồ sản phẩm theo loại hoa"
+                    tone="kraft"
+                    items={data.categories
+                      .filter((cat) => cat.visibleProducts > 0)
+                      .slice(0, 8)
+                      .map((cat) => ({
+                        key: cat.categoryName,
+                        label: cat.categoryName,
+                        value: cat.visibleProducts,
+                        valueText: `${cat.visibleProducts} sản phẩm`,
+                      }))}
+                  />
+                  <Disclosure summary="Kèm doanh số bán lẻ trong kỳ">
+                    <TableScroll label="Theo loại hoa">
                       <table className={styles.table}>
                         <thead>
                           <tr>
-                            <th>Nhà vườn</th>
-                            <th className={styles.num}>Doanh số</th>
-                            <th className={styles.num}>Thực nhận</th>
-                            <th className={styles.num}>Vé tham quan</th>
-                            <th className={styles.num}>Đánh giá</th>
+                            <th>Loại hoa</th>
+                            <th className={styles.num}>Sản phẩm đang bán</th>
+                            <th className={styles.num}>Doanh số bán lẻ trong kỳ</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {data.finance.farmLeaderboard
-                            .filter((farm) => BigInt(farm.gmvVnd) > 0n)
-                            .map((farm) => (
-                              <tr key={farm.artisanId}>
-                                <td>
-                                  <Link to={`/nha-vuon/${farm.slug}`}>{farm.farmName}</Link>
-                                </td>
-                                <td className={styles.num}>{vnd(farm.gmvVnd)}</td>
-                                <td className={styles.num}>{vnd(farm.netEarningsVnd)}</td>
-                                <td className={styles.num}>{farm.tourBookingsCount}</td>
+                          {data.categories
+                            .filter(
+                              (cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n,
+                            )
+                            .map((cat) => (
+                              <tr key={cat.categoryName}>
+                                <td>{cat.categoryName}</td>
+                                <td className={styles.num}>{cat.visibleProducts}</td>
                                 <td className={styles.num}>
-                                  {farm.ratingAverage > 0 ? `${decimal(farm.ratingAverage)}★` : '—'}
+                                  {BigInt(cat.retailGmvVnd) > 0n ? vnd(cat.retailGmvVnd) : '—'}
                                 </td>
                               </tr>
                             ))}
                         </tbody>
                       </table>
                     </TableScroll>
-                    {data.finance.farmLeaderboard.every((farm) => BigInt(farm.gmvVnd) === 0n) && (
-                      <p className={styles.notice}>Chưa có giao dịch hoàn tất trong kỳ.</p>
-                    )}
-                  </section>
-                </>
-              ) : (
-                <p className={styles.notice}>
-                  Số liệu tài chính chi tiết và xuất CSV chỉ hiển thị cho Quản trị tài chính hoặc
-                  Quản trị viên cao cấp.
-                </p>
-              )}
-
-              <section className={styles.panel}>
-                <div className={styles.panelHeader}>
-                  <h2>Theo loại hoa</h2>
-                </div>
-                <HorizontalBarChart
-                  label="Biểu đồ sản phẩm theo loại hoa"
-                  tone="kraft"
-                  items={data.categories
-                    .filter((cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n)
-                    .slice(0, 8)
-                    .map((cat) => ({
-                      key: cat.categoryName,
-                      label: cat.categoryName,
-                      value:
-                        BigInt(cat.retailGmvVnd) > 0n
-                          ? Number(cat.retailGmvVnd)
-                          : cat.visibleProducts,
-                      valueText:
-                        BigInt(cat.retailGmvVnd) > 0n
-                          ? `${cat.visibleProducts} SP · ${vnd(cat.retailGmvVnd)}`
-                          : `${cat.visibleProducts} sản phẩm`,
-                    }))}
-                />
-                <TableScroll label="Theo loại hoa">
-                  <table className={styles.table}>
-                    <thead>
-                      <tr>
-                        <th>Loại hoa</th>
-                        <th className={styles.num}>Sản phẩm đang bán</th>
-                        <th className={styles.num}>Doanh số bán lẻ trong kỳ</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.categories
-                        .filter((cat) => cat.visibleProducts > 0 || BigInt(cat.retailGmvVnd) > 0n)
-                        .map((cat) => (
-                          <tr key={cat.categoryName}>
-                            <td>{cat.categoryName}</td>
-                            <td className={styles.num}>{cat.visibleProducts}</td>
-                            <td className={styles.num}>
-                              {BigInt(cat.retailGmvVnd) > 0n ? vnd(cat.retailGmvVnd) : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </TableScroll>
-                {data.categories.every(
-                  (cat) => cat.visibleProducts === 0 && BigInt(cat.retailGmvVnd) === 0n,
-                ) && (
-                  <p className={styles.notice}>
-                    Chưa có sản phẩm bán hoặc doanh thu bán lẻ trong kỳ.
-                  </p>
-                )}
-              </section>
+                  </Disclosure>
+                  {data.categories.every(
+                    (cat) => cat.visibleProducts === 0 && BigInt(cat.retailGmvVnd) === 0n,
+                  ) && (
+                    <p className={styles.notice}>
+                      Chưa có sản phẩm bán hoặc doanh thu bán lẻ trong kỳ.
+                    </p>
+                  )}
+                </section>
+              </div>
             </>
           );
         }}

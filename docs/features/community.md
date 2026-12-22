@@ -153,3 +153,8 @@ Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [
 ## Thông báo quản trị bản tin và bảng giá sỉ (20/12/2026)
 
 - Trong [admin.tsx](../../apps/web/src/features/community/admin.tsx) và [admin-price-board.tsx](../../apps/web/src/features/community/admin-price-board.tsx), kết quả lưu bản tin và cập nhật bảng giá hiển thị qua toast (`notify.success`); liên kết phụ (`Soạn bản tin mới`, `Mở bài đã công bố`) dùng `ActionLink`.
+
+## Bộ lọc tin và nút thêm mục giá (22/12/2026)
+
+- `/quan-tri/tin`: tìm kiếm, trạng thái, chuyên mục và "Xóa bộ lọc" đứng một hàng trên máy tính (bộ lọc dùng chung [ListFilters](../../apps/web/src/features/workspace/data.tsx)); tham số URL không đổi.
+- `/quan-tri/gia-hoa`: nút "Thêm mục giá" ở đầu trang mở biểu mẫu; chọn "Sửa" trong menu dòng mở cùng biểu mẫu và cuộn tới đó; "Đóng" hoặc "Hủy sửa" thu lại. API không đổi.

@@ -225,9 +225,7 @@ test.describe('A2, A3: ô gợi ý và bản đồ chọn vị trí', () => {
     try {
       await stubTiles(admin);
       await admin.goto('/quan-tri/diem-chung');
-      await expect(
-        admin.getByRole('heading', { level: 1, name: 'Điểm chung của làng' }),
-      ).toBeVisible();
+      await expect(admin.getByRole('heading', { level: 1, name: 'Điểm chung' })).toBeVisible();
       await admin.getByRole('button', { name: 'Thêm điểm' }).click();
       await admin.getByRole('button', { name: 'Sửa', exact: true }).first().click();
       const maps = admin.getByLabel('Bản đồ chọn vị trí vườn');
@@ -366,9 +364,9 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
       await noOverflow(buyer);
 
       // BQL: danh sách Đang mở, liên kết tới đơn, đóng kèm phản hồi bắt buộc.
-      await admin.goto('/quan-tri/phan-anh');
+      await admin.goto('/quan-tri/phan-anh-khach');
       await expect(
-        admin.getByRole('heading', { level: 1, name: 'Phản ánh của khách mua' }),
+        admin.getByRole('heading', { level: 1, name: 'Phản ánh của khách' }),
       ).toBeVisible();
       const item = admin.getByRole('row').filter({ hasText: content }).first();
       await expect(item).toBeVisible();
@@ -424,7 +422,9 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
     const admin = await asAdmin(browser);
     try {
       await admin.route('**/api/admin/complaints?*status=closed*', (route) => route.abort());
+      // Liên kết cũ tới màn gộp chuyển sang trang phản ánh của khách, giữ bộ lọc.
       await admin.goto('/quan-tri/phan-anh?trang-thai=closed');
+      await expect(admin).toHaveURL(/\/quan-tri\/phan-anh-khach\?trang-thai=closed$/);
       await expect(admin.getByRole('button', { name: 'Thử lại' })).toBeVisible();
       await admin.unroute('**/api/admin/complaints?*status=closed*');
       await admin.getByRole('button', { name: 'Thử lại' }).click();
@@ -678,6 +678,7 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       await expect(landmarks).toHaveCount(3);
       await adminItem.getByRole('button', { name: 'Hiển thị lại', exact: true }).click();
       await expect(adminItem).toContainText('Đang hiển thị');
+      await adminItem.getByRole('button', { name: `Thao tác với ${name}`, exact: true }).click();
       await adminItem.getByRole('button', { name: 'Xóa điểm', exact: true }).click();
       await confirmAction(admin, 'Xóa điểm');
       await expect(admin.getByRole('heading', { name, level: 3 })).toHaveCount(0);

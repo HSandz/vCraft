@@ -1,18 +1,18 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { Link, useParams } from 'react-router';
-import { TextField } from '../../components/controls';
 import { Disclosure } from '../../components/disclosure';
 import { FactList } from '../../components/fact-list';
 import { Seal } from '../../components/ornament';
 import { PhotoViewer } from '../../components/photo-lightbox';
-import { ActionLink, Button, Empty, Field, Photo, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Empty, Photo, StatusPill } from '../../components/ui';
 import { date } from '../../lib/format';
 import type { Media, Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { BqlRoleHeader } from '../workspace/bql-role-header';
-import { ListPager, useListParams, useSyncedState, useWorkspaceQuery } from '../workspace/data';
-import { Command, Control } from '../workspace/forms';
+import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import { PageStatusHeader } from '../workspace/page-status';
+import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { formatCoordinate } from './location-point';
@@ -82,84 +82,49 @@ function ReviewList() {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? 'pending';
   const search = params.get('tim') ?? '';
-  const [draftSearch, setDraftSearch] = useSyncedState(search);
-  const timerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
-
   const filter = new URLSearchParams({ page: String(page), q: search });
   if (status) filter.set('status', status);
   const query = useWorkspaceQuery<Page<ReviewSummary>>(`${endpoint}?${filter}`);
-  const hasFilters = Boolean(search || status);
+  const without = (key: string, value?: string) => () => {
+    const next = new URLSearchParams(params);
+    // `trang-thai` rỗng nghĩa là mọi trạng thái; bỏ hẳn tham số sẽ quay về "Chờ duyệt".
+    if (value === undefined) next.delete(key);
+    else next.set(key, value);
+    next.delete('trang');
+    setParams(next);
+  };
+  const chips = [
+    ...(search ? [{ key: 'q', label: `Từ khóa: ${search}`, onRemove: without('tim') }] : []),
+    ...(status
+      ? [
+          {
+            key: 'status',
+            label: `Trạng thái: ${farmStatuses[status as keyof typeof farmStatuses] ?? status}`,
+            onRemove: without('trang-thai', ''),
+          },
+        ]
+      : []),
+  ];
   return (
     <Workspace title="Duyệt nhà vườn">
       <BqlRoleHeader />
       <section className={styles.panel}>
         <h2>Danh sách hồ sơ</h2>
-        <search aria-label="Lọc hồ sơ nhà vườn">
-          <form
-            className={adminStyles.filterForm}
-            onSubmit={(event) => {
-              event.preventDefault();
-              window.clearTimeout(timerRef.current);
-              setParams({ tim: draftSearch.trim(), 'trang-thai': status }, { replace: true });
-            }}
-          >
-            <div className={adminStyles.filterSearch}>
-              <Field name="mod-artisans-search" label="Tìm kiếm">
-                <TextField
-                  id="mod-artisans-search"
-                  type="search"
-                  name="q"
-                  placeholder="Tìm tên nhà vườn, chủ hộ hoặc email…"
-                  value={draftSearch}
-                  maxLength={80}
-                  onChange={(event) => {
-                    const val = event.target.value;
-                    setDraftSearch(val);
-                    window.clearTimeout(timerRef.current);
-                    timerRef.current = window.setTimeout(() => {
-                      setParams({ tim: val.trim(), 'trang-thai': status }, { replace: true });
-                    }, 300);
-                  }}
-                />
-              </Field>
-            </div>
-            <div className={adminStyles.filterSelect}>
-              <Control
-                as="select"
-                name="status"
-                label="Trạng thái"
-                value={status}
-                onChange={(event) =>
-                  setParams({
-                    ...(draftSearch.trim() ? { tim: draftSearch.trim() } : {}),
-                    'trang-thai': event.target.value,
-                  })
-                }
-              >
-                <option value="">Tất cả trạng thái</option>
-                {Object.entries(farmStatuses).map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </Control>
-            </div>
-            {hasFilters && (
-              <Button
-                type="button"
-                tone="quiet"
-                onClick={() => {
-                  window.clearTimeout(timerRef.current);
-                  setDraftSearch('');
-                  setParams({ 'trang-thai': '' });
-                }}
-              >
-                Xóa bộ lọc
-              </Button>
-            )}
-          </form>
-        </search>
+        <ListFilters
+          search={search}
+          searchPlaceholder="Tìm tên nhà vườn, chủ hộ hoặc email…"
+          statuses={farmStatuses}
+          initialStatus={status}
+          chips={chips}
+          onClear={() => setParams({ 'trang-thai': '' })}
+          onFilter={(values, options) => {
+            const q = String(values.get('q') ?? '').trim();
+            setParams(
+              { ...(q ? { tim: q } : {}), 'trang-thai': String(values.get('status') ?? '') },
+              options,
+            );
+          }}
+        />
         <QueryContent
           query={query}
           empty={({ items }) => !items.length}
@@ -283,39 +248,38 @@ function PendingChangeRequestsSection() {
   return (
     <section className={styles.panel}>
       <h2>Đề nghị cập nhật thông tin định danh / thanh toán</h2>
-      <QueryContent
-        query={query}
-        empty={(data) => !data.items.length}
-        emptyTitle="Chưa có đề nghị chờ duyệt"
-        next="Khi nhà vườn Hoạt động đổi tên, địa chỉ, vị trí hoặc tài khoản ngân hàng, yêu cầu sẽ hiển thị tại đây."
-      >
-        {({ items }) => (
-          <ul className={styles.list}>
-            {items.map((req) => (
-              <li key={req.id}>
-                <h3>
-                  {req.artisanName ?? 'Nhà vườn'} · v{req.version} · {date(req.createdAt)}
-                </h3>
-                <ChangeRequestDiff req={req} />
-                <div className={styles.actions}>
-                  <Command
-                    endpoint={`${endpoint}/change-requests/${req.id}/approve`}
-                    body={{ version: req.version }}
-                    label="Duyệt thay đổi"
-                  />
-                  <Command
-                    endpoint={`${endpoint}/change-requests/${req.id}/reject`}
-                    body={{ version: req.version }}
-                    reason="required"
-                    danger
-                    label="Từ chối thay đổi"
-                    confirm="Từ chối đề nghị thay đổi của nhà vườn kèm lý do đã nhập."
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+      <QueryContent query={query}>
+        {({ items }) =>
+          !items.length ? (
+            <p className={styles.meta}>Chưa có đề nghị chờ duyệt.</p>
+          ) : (
+            <ul className={styles.list}>
+              {items.map((req) => (
+                <li key={req.id}>
+                  <h3>
+                    {req.artisanName ?? 'Nhà vườn'} · v{req.version} · {date(req.createdAt)}
+                  </h3>
+                  <ChangeRequestDiff req={req} />
+                  <div className={styles.actions}>
+                    <Command
+                      endpoint={`${endpoint}/change-requests/${req.id}/approve`}
+                      body={{ version: req.version }}
+                      label="Duyệt thay đổi"
+                    />
+                    <Command
+                      endpoint={`${endpoint}/change-requests/${req.id}/reject`}
+                      body={{ version: req.version }}
+                      reason="required"
+                      danger
+                      label="Từ chối thay đổi"
+                      confirm="Từ chối đề nghị thay đổi của nhà vườn kèm lý do đã nhập."
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )
+        }
       </QueryContent>
     </section>
   );
@@ -343,14 +307,34 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
   );
   return (
     <>
+      <PageStatusHeader
+        status={<StatusPill status={profile.status} label={farmStatuses[profile.status]} />}
+        facts={[{ label: 'Phiên bản', value: profile.version }]}
+        action={
+          profile.status === 'pending' && (
+            <div className={adminStyles.decide}>
+              <Command
+                endpoint={action + '/approve'}
+                label="Duyệt hồ sơ"
+                body={{ version: profile.version }}
+                primary
+              />
+              <Command
+                endpoint={action + '/reject'}
+                label="Từ chối hồ sơ"
+                danger
+                reason="required"
+                confirm="Hồ sơ nhà vườn bị từ chối kèm lý do bạn nhập; chủ vườn được báo kết quả."
+                body={{ version: profile.version }}
+              />
+            </div>
+          )
+        }
+      />
       <section className={styles.panel}>
         <div className={styles.panelHead}>
           <h2>Ảnh minh chứng &amp; hình ảnh vườn</h2>
-          {isApproved ? (
-            <Seal size="sm" label="BQL xác nhận" />
-          ) : (
-            <StatusPill status={profile.status} label={farmStatuses[profile.status]} />
-          )}
+          {isApproved && <Seal size="sm" label="BQL xác nhận" />}
         </div>
         {profile.evidence.length ? (
           <div className={styles.mediaGrid}>
@@ -369,7 +353,9 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
             ))}
           </div>
         ) : (
-          <Empty title="Chưa có minh chứng">Yêu cầu hộ bổ sung nếu cần để duyệt.</Empty>
+          <Empty compact illustration={null} title="Chưa có minh chứng">
+            Yêu cầu hộ bổ sung nếu cần để duyệt.
+          </Empty>
         )}
         {profile.public.gardenPhotos.length > 0 && (
           <>
@@ -398,14 +384,7 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
       </section>
 
       <section className={styles.panel}>
-        <div className={styles.panelHead}>
-          <h2>Hồ sơ đăng ký</h2>
-          {/* Trạng thái phải luôn thấy: sau khi duyệt, panel ảnh phía trên chỉ còn con dấu "BQL xác nhận". */}
-          <span className={adminStyles.versionTag}>
-            <StatusPill status={profile.status} label={farmStatuses[profile.status]} />
-            <small>Phiên bản {profile.version}</small>
-          </span>
-        </div>
+        <h2>Hồ sơ đăng ký</h2>
         <FactList
           min="16rem"
           items={[
@@ -446,23 +425,6 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
           </Disclosure>
         )}
         {profile.review.reason && <p>Lý do xét duyệt: {profile.review.reason}</p>}
-        {profile.status === 'pending' && (
-          <>
-            <Command
-              endpoint={action + '/approve'}
-              label="Duyệt hồ sơ"
-              body={{ version: profile.version }}
-            />
-            <Command
-              endpoint={action + '/reject'}
-              label="Từ chối hồ sơ"
-              danger
-              reason="required"
-              confirm="Hồ sơ nhà vườn bị từ chối kèm lý do bạn nhập; chủ vườn được báo kết quả."
-              body={{ version: profile.version }}
-            />
-          </>
-        )}
       </section>
       {(profile.status === 'active' || profile.status === 'suspended') && (
         <section className={styles.panel}>
@@ -553,7 +515,9 @@ function ReviewContent({ profile }: { profile: ReviewDetail }) {
             ))}
           </ul>
         ) : (
-          <Empty title="Chưa có chứng nhận">Chứng nhận xuất hiện khi nhà vườn bổ sung hồ sơ.</Empty>
+          <Empty compact illustration={null} title="Chưa có chứng nhận">
+            Chứng nhận xuất hiện khi nhà vườn bổ sung hồ sơ.
+          </Empty>
         )}
       </section>
       {profile.history.length > 0 && (

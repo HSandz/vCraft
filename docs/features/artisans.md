@@ -224,3 +224,9 @@ Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngâ
 - Trang duyệt của BQL ([admin.tsx](../../apps/web/src/features/artisans/admin.tsx)): panel "Hồ sơ đăng ký" dùng `FactList` cho chủ hộ, điện thoại (liên kết `tel:`), email (`mailto:`), địa chỉ, ngân hàng (mã, số, chủ tài khoản) và ghi chú; phiên bản hồ sơ là chữ phụ cạnh tiêu đề, trạng thái đã có ở panel ảnh phía trên.
 - Hồ sơ của chủ vườn ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx)): lý do và ngày xem xét là hai dữ kiện nhãn/giá trị; ảnh vườn hiển thị lưới ô nhỏ với nút "Xóa ảnh" (cùng hộp thoại xác nhận) ngay dưới từng ảnh; mỗi chứng nhận có tên, thẻ trạng thái (BQL đã xác minh/tự cung cấp, hết hạn) và `FactList` đơn vị cấp, ngày cấp, hết hạn.
 - Trang cửa hàng công khai ([pages.tsx](../../apps/web/src/features/artisans/pages.tsx)): cột "Giờ đón khách", chứng nhận và thẻ lô dùng `FactList`; mô tả chi tiết ở [catalog](catalog.md#dữ-kiện-tách-khỏi-dòng-chữ-trên-trang-công-khai-20122026).
+
+## Duyệt hồ sơ: thao tác ở đầu trang (22/12/2026)
+
+- Trang chi tiết `/quan-tri/duyet-nha-vuon/:id` có dải trạng thái đầu trang: trạng thái, phiên bản và, với hồ sơ chờ duyệt, nút "Duyệt hồ sơ" (chính) cạnh "Từ chối hồ sơ" (bắt buộc lý do). Trạng thái không còn lặp ở các khung bên dưới.
+- Danh sách dùng hàng lọc chung `ListFilters`; `trang-thai` rỗng vẫn nghĩa là mọi trạng thái, không có tham số nghĩa là "Chờ duyệt".
+- Khi không có đề nghị cập nhật chờ duyệt, khung đó chỉ còn một dòng; phần chưa có chứng nhận/minh chứng dùng trạng thái rỗng gọn.

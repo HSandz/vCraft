@@ -2,6 +2,7 @@ import { MODERATOR_ROLES } from '../auth/api';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, ListRow, Notice, StatusPill } from '../../components/ui';
+import { ActionMenu } from '../workspace/action-menu';
 import { dateTime } from '../../lib/format';
 import { formatCoordinate } from '../artisans/location-point';
 import { Protected } from '../auth/pages';
@@ -11,6 +12,7 @@ import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import { getPins, saveLandmark, type Landmark } from './api';
+import local from './admin.module.css';
 
 const LocationMap = lazy(() =>
   import('../artisans/location-map').then((m) => ({ default: m.LocationMap })),
@@ -73,13 +75,14 @@ function LandmarkAdmin() {
               {data.items.map((landmark) => (
                 <ListRow
                   key={landmark.id}
+                  className={local.row}
                   heading="h3"
                   title={landmark.name}
                   meta={
                     <>
-                      {kinds[landmark.kind]} · {landmark.lat}, {landmark.lng}
-                      {landmark.hours && ` · ${landmark.hours}`} · cập nhật{' '}
-                      {dateTime(landmark.updatedAt)}
+                      {kinds[landmark.kind]}
+                      {landmark.hours && ` · ${landmark.hours}`} · {landmark.lat}, {landmark.lng} ·
+                      cập nhật {dateTime(landmark.updatedAt)}
                     </>
                   }
                   statuses={
@@ -93,40 +96,22 @@ function LandmarkAdmin() {
                       )}
                     </>
                   }
-                  note={
-                    <>
-                      <p>{landmark.description}</p>
-                      {landmark.outsideArea && (
-                        <Notice tone="warning">
-                          Vị trí nằm ngoài khu vực làng hoa, cần kiểm tra.
-                        </Notice>
-                      )}
-                      {landmark.demo && (
-                        <p className={styles.meta}>Chưa xác nhận vị trí và giờ hoạt động.</p>
-                      )}
-                      {editing === landmark.id ? (
-                        <LandmarkForm
-                          key={landmark.id}
-                          landmark={landmark}
-                          onDone={() => setEditing(null)}
-                          onCancel={() => setEditing(null)}
+                  action={
+                    editing !== landmark.id && (
+                      <div className={local.actions}>
+                        <Button
+                          type="button"
+                          tone="secondary"
+                          onClick={() => setEditing(landmark.id)}
+                        >
+                          Sửa
+                        </Button>
+                        <Command
+                          endpoint={`${endpoint}/${landmark.id}/${landmark.status === 'visible' ? 'hide' : 'show'}`}
+                          label={landmark.status === 'visible' ? 'Ẩn khỏi bản đồ' : 'Hiển thị lại'}
+                          body={{ version: landmark.version }}
                         />
-                      ) : (
-                        <div className={styles.actions}>
-                          <Button
-                            type="button"
-                            tone="secondary"
-                            onClick={() => setEditing(landmark.id)}
-                          >
-                            Sửa
-                          </Button>
-                          <Command
-                            endpoint={`${endpoint}/${landmark.id}/${landmark.status === 'visible' ? 'hide' : 'show'}`}
-                            label={
-                              landmark.status === 'visible' ? 'Ẩn khỏi bản đồ' : 'Hiển thị lại'
-                            }
-                            body={{ version: landmark.version }}
-                          />
+                        <ActionMenu compact context={landmark.name}>
                           <Command
                             endpoint={`${endpoint}/${landmark.id}`}
                             method="DELETE"
@@ -135,7 +120,28 @@ function LandmarkAdmin() {
                             body={{ version: landmark.version }}
                             confirm={`Điểm “${landmark.name}” và ảnh của điểm bị xóa khỏi bản đồ. Không hoàn tác được. Nếu chỉ muốn tạm gỡ, hãy chọn “Ẩn khỏi bản đồ”.`}
                           />
-                        </div>
+                        </ActionMenu>
+                      </div>
+                    )
+                  }
+                  note={
+                    <>
+                      <p className={local.description}>{landmark.description}</p>
+                      {landmark.outsideArea && (
+                        <Notice tone="warning">
+                          Vị trí nằm ngoài khu vực làng hoa, cần kiểm tra.
+                        </Notice>
+                      )}
+                      {landmark.demo && (
+                        <p className={styles.meta}>Chưa xác nhận vị trí và giờ hoạt động.</p>
+                      )}
+                      {editing === landmark.id && (
+                        <LandmarkForm
+                          key={landmark.id}
+                          landmark={landmark}
+                          onDone={() => setEditing(null)}
+                          onCancel={() => setEditing(null)}
+                        />
                       )}
                     </>
                   }

@@ -132,7 +132,7 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
   try {
     await login(adminPage, adminEmail, adminPassword);
     await adminPage.goto('/quan-tri/gia-hoa');
-    await expect(adminPage.getByRole('heading', { name: 'Quản lý bảng giá sỉ' })).toBeVisible();
+    await expect(adminPage.getByRole('heading', { name: 'Bảng giá sỉ', level: 1 })).toBeVisible();
     await fits(adminPage);
 
     await adminPage.goto('/quan-tri/thong-ke');

@@ -7,6 +7,7 @@ import { Button } from '../../components/ui';
 import uiStyles from '../../components/ui.module.css';
 import { useSession } from '../auth/api';
 import { Control } from './forms';
+import filterStyles from './list-filters.module.css';
 import styles from './workspace.module.css';
 
 export interface FilterChip {
@@ -49,6 +50,7 @@ export function useSyncedState<T>(incoming: T): [T, (next: T) => void] {
 export function ListFilters({
   children,
   search,
+  searchPlaceholder = 'Nhập từ khóa…',
   statuses,
   initialStatus,
   onFilter,
@@ -57,6 +59,7 @@ export function ListFilters({
 }: {
   children?: ReactNode;
   search?: string;
+  searchPlaceholder?: string;
   statuses?: Record<string, string>;
   initialStatus?: string;
   onFilter: (values: FormData, options?: FilterOptions) => void;
@@ -132,7 +135,7 @@ export function ListFilters({
     <search aria-label="Bộ lọc danh sách">
       <form
         ref={formRef}
-        className={styles.filters}
+        className={filterStyles.row}
         onChange={handleFormChange}
         onSubmit={handleSubmit}
       >
@@ -141,6 +144,7 @@ export function ListFilters({
             type="search"
             name="q"
             label="Tìm kiếm"
+            placeholder={searchPlaceholder}
             value={draftSearch}
             onChange={(event) => setDraftSearch(event.target.value)}
             maxLength={80}
@@ -163,6 +167,21 @@ export function ListFilters({
           </Control>
         )}
         {children}
+        {onClear && chips && chips.length > 0 && (
+          <Button
+            type="button"
+            tone="quiet"
+            onClick={() => {
+              cancelTimer();
+              setLastSentSearch(null);
+              setDraftSearch('');
+              setDraftStatus('');
+              onClear();
+            }}
+          >
+            Xóa bộ lọc
+          </Button>
+        )}
       </form>
       {chips && chips.length > 0 && (
         <div className={styles.filterChips} aria-label="Bộ lọc đang bật">
@@ -185,21 +204,6 @@ export function ListFilters({
               <Icon name="x" />
             </button>
           ))}
-          {onClear && (
-            <Button
-              type="button"
-              tone="quiet"
-              onClick={() => {
-                cancelTimer();
-                setLastSentSearch(null);
-                setDraftSearch('');
-                setDraftStatus('');
-                onClear();
-              }}
-            >
-              Xóa bộ lọc
-            </Button>
-          )}
         </div>
       )}
     </search>
@@ -211,11 +215,14 @@ export function ListPager({
   total,
   size = 20,
   onChange,
+  totalLabel,
 }: {
   page: number;
   total: number;
   size?: number;
   onChange: (page: number) => void;
+  /** Đơn vị đếm để hiện thêm tổng số, ví dụ "tài khoản". */
+  totalLabel?: string;
 }) {
   const last = Math.max(1, Math.ceil(total / size));
   if (page === 1 && last === 1) return null;
@@ -232,6 +239,7 @@ export function ListPager({
       </Button>
       <span>
         Trang {page} / {last}
+        {totalLabel && ` · ${total.toLocaleString('vi-VN')} ${totalLabel}`}
       </span>
       <Button
         type="button"

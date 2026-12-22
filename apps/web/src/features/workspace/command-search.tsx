@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { dismissOnBackdrop } from '../../components/light-dismiss';
 import { fold } from '../../lib/text';
 import { farmAccess, roleHome, type User } from '../auth/api';
+import { inboxRoles } from '../messaging/api';
 import { roleLinks } from './navigation';
 import styles from './command-search.module.css';
 
@@ -19,14 +20,35 @@ interface CommandItem {
 function buildCommands(user: User): CommandItem[] {
   // Thành viên có nhà vườn tìm được cả mục mua hàng lẫn mục Kênh nhà vườn.
   const links = [...roleLinks(user), ...(user.farm ? roleLinks(user, '/quan-ly') : [])];
-  const items: CommandItem[] = links.map((link) => ({
-    id: `nav-${link.to}`,
-    label: link.label,
-    group: link.group ?? 'Điều hướng',
-    to: link.to,
-    icon: link.icon,
-    keywords: `${link.label} ${link.group ?? ''} ${link.to}`,
-  }));
+  const items: CommandItem[] = links.flatMap((link) =>
+    // Mục của Ban quản lý: tìm được từng trang con, kể cả theo tên mục chứa nó.
+    (link.tabs ?? [{ to: link.to, label: link.label, keywords: '' }]).map((page) => ({
+      id: `nav-${page.to}`,
+      label: ('heading' in page && page.heading) || page.label,
+      group: link.tabs ? link.label : (link.group ?? 'Điều hướng'),
+      to: page.to,
+      icon: link.icon,
+      keywords: `${page.label} ${('heading' in page && page.heading) || ''} ${page.keywords ?? ''} ${link.label} ${link.group ?? ''} ${page.to}`,
+    })),
+  );
+
+  // Ban quản lý không có các trang cá nhân trên thanh bên nhưng vẫn tìm được.
+  if (links.some((link) => link.tabs)) {
+    const personal = (to: string, label: string, icon: IconName) => ({
+      id: `nav-${to}`,
+      label,
+      group: 'Cá nhân',
+      to,
+      icon,
+      keywords: `${label} ${to}`,
+    });
+    if (inboxRoles.some((role) => role === user.role))
+      items.push(personal('/hop-thu', 'Hộp thư', 'message'));
+    items.push(
+      personal('/thong-bao', 'Thông báo', 'bell'),
+      personal('/tai-khoan', 'Tài khoản của tôi', 'user'),
+    );
+  }
 
   if (user.role === 'member') {
     items.push(

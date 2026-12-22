@@ -1,0 +1,37 @@
+/* Một hàng lọc dùng chung cho mọi danh sách: ô tìm co giãn, ô chọn vừa phải, ô đánh dấu và nút xóa
+   đứng ngang hàng với ô nhập. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+.row.row > * {
+  flex: 0 1 13rem;
+  min-inline-size: 11rem;
+  margin: 0;
+}
+.row.row > :has(input[type='search']) {
+  flex: 1 1 15rem;
+}
+.row.row > :has(input[type='checkbox']) {
+  flex: 0 0 auto;
+  min-block-size: 48px;
+  align-items: center;
+}
+.row.row > button {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+  min-block-size: 48px;
+}
+.row input[type='search'],
+.row select {
+  inline-size: 100%;
+  min-block-size: 48px;
+}
+@media (max-width: 639px) {
+  .row.row > * {
+    flex: 1 1 100%;
+  }
+}

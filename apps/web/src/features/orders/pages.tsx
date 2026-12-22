@@ -63,9 +63,12 @@ export function OrderList({
   const status = params.get('trang-thai') ?? '';
   const late = params.get('tre-han') === '1';
   const [lateChecked, setLateChecked] = useSyncedState(late);
+  // Chỉ danh sách của Ban quản lý có ô tìm (mã, tên đơn, người mua).
+  const search = role === 'admin' ? (params.get('tim') ?? '') : '';
   const filter = new URLSearchParams({ page: String(page) });
   if (status) filter.set('status', status);
   if (late) filter.set('late', '1');
+  if (search) filter.set('q', search);
   // Một thành viên có thể vừa là khách mua vừa thuộc nhà vườn: nói rõ phía cần xem.
   if (role === 'artisan') filter.set('as', 'farm');
   const query = useWorkspaceQuery<Page<OrderSummary>>(`/api/orders?${filter}`);
@@ -78,6 +81,20 @@ export function OrderList({
     artisan: 'Phần việc của nhà vườn',
   }[role];
   const chips = [
+    ...(search
+      ? [
+          {
+            key: 'q',
+            label: `Từ khóa: ${search}`,
+            onRemove: () => {
+              const next = new URLSearchParams(params);
+              next.delete('tim');
+              next.delete('trang');
+              setParams(next);
+            },
+          },
+        ]
+      : []),
     ...(status
       ? [
           {
@@ -112,12 +129,16 @@ export function OrderList({
       {before}
       <section className={styles.panel} aria-label={title}>
         <ListFilters
+          search={role === 'admin' ? search : undefined}
+          searchPlaceholder="Mã, tên đơn, người mua"
           statuses={orderStatuses}
           initialStatus={status}
           chips={chips}
           onClear={() => setParams(new URLSearchParams())}
           onFilter={(values, options) => {
             const next = new URLSearchParams();
+            const q = String(values.get('q') ?? '').trim();
+            if (q) next.set('tim', q);
             if (values.get('status')) next.set('trang-thai', String(values.get('status')));
             if (values.get('late')) next.set('tre-han', '1');
             setParams(next, options);
