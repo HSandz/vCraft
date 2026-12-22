@@ -114,9 +114,9 @@ Ghi chú tiến độ và lý do giao thiếu trong dữ liệu khởi tạo ch�
 | `POST /api/admin/complaints/:id/close` `{ version, reply }` | BQL               | Phản hồi 3–1.000 ký tự, bắt buộc. 409 `COMPLAINT_CHANGED` kèm dữ liệu mới khi sai phiên bản hoặc đã đóng |
 | `GET /api/orders/:id`                                       | khách mua / BQL   | Mỗi phần có thêm `complaints[]` (nội dung, trạng thái, phản hồi)                                         |
 
-**Cơ chế.** [complaints.service.ts](../../apps/api/src/modules/orders/complaints.service.ts): gửi chạy dưới khóa dòng yêu cầu gốc (`RequestLocker.run`, cùng khóa với giao hàng và hủy phần), kiểm tra chủ sở hữu và trạng thái trong khóa rồi mới ghi; chỉ mục duy nhất từng phần (`status = 'open'`) là chốt chặn cuối. Đóng khóa dòng phản ánh (`pessimistic_write`) rồi kiểm tra phiên bản: hai phiên BQL đóng cùng một phản ánh cho một 200 và một 409. Thông báo ghi cùng giao dịch: BQL khi có phản ánh mới (`complaint.created`, liên kết `/quan-tri/phan-anh`), khách mua khi đóng (`complaint.closed`, liên kết `/don-hang/:id`).
+**Cơ chế.** [complaints.service.ts](../../apps/api/src/modules/orders/complaints.service.ts): gửi chạy dưới khóa dòng yêu cầu gốc (`RequestLocker.run`, cùng khóa với giao hàng và hủy phần), kiểm tra chủ sở hữu và trạng thái trong khóa rồi mới ghi; chỉ mục duy nhất từng phần (`status = 'open'`) là chốt chặn cuối. Đóng khóa dòng phản ánh (`pessimistic_write`) rồi kiểm tra phiên bản: hai phiên BQL đóng cùng một phản ánh cho một 200 và một 409. Thông báo ghi cùng giao dịch: BQL khi có phản ánh mới (`complaint.created`, liên kết `/quan-tri/phan-anh-khach`; thông báo đã lưu trước 22/12/2026 vẫn giữ liên kết cũ), khách mua khi đóng (`complaint.closed`, liên kết `/don-hang/:id`).
 
-**Giao diện.** Khách mua: dưới từng phần trong [chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) hiện tiêu đề “Phản ánh gửi BQL” và danh sách kèm phản hồi của BQL (dải nhãn đậm) khi đã có phản ánh ([complaints.tsx](../../apps/web/src/features/orders/complaints.tsx)). Vùng gập “Gửi phản ánh về phần này” vẫn hiện khi có quyền gửi, kể cả khi chưa có phản ánh. Mũi tên cạnh nhãn đổi hướng khi mở. Thao tác gửi dùng `Command` với `confirm` (QT-CH-06: phản ánh không rút lại được). Dưới 10 ký tự bị trình duyệt chặn; toàn khoảng trắng đi tới máy chủ và nhận lỗi 422 cạnh ô. BQL: màn `/quan-tri/phan-anh` (mục “Phản ánh” ở menu) lọc Đang mở / Đã xử lý bằng `?trang-thai=closed`, mỗi dòng liên kết tới `/quan-tri/don-hang/:id` và có ô phản hồi bắt buộc kèm nút “Đóng phản ánh”. Đủ trạng thái tải, rỗng, lỗi (nút Thử lại) và thành công.
+**Giao diện.** Khách mua: dưới từng phần trong [chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) hiện tiêu đề “Phản ánh gửi BQL” và danh sách kèm phản hồi của BQL (dải nhãn đậm) khi đã có phản ánh ([complaints.tsx](../../apps/web/src/features/orders/complaints.tsx)). Vùng gập “Gửi phản ánh về phần này” vẫn hiện khi có quyền gửi, kể cả khi chưa có phản ánh. Mũi tên cạnh nhãn đổi hướng khi mở. Thao tác gửi dùng `Command` với `confirm` (QT-CH-06: phản ánh không rút lại được). Dưới 10 ký tự bị trình duyệt chặn; toàn khoảng trắng đi tới máy chủ và nhận lỗi 422 cạnh ô. BQL (`admin`, `super_admin`): màn `/quan-tri/phan-anh-khach` (mục Khiếu nại, tab “Phản ánh của khách”) lọc Đang mở / Đã xử lý bằng `?trang-thai=closed`, mỗi dòng liên kết tới `/quan-tri/don-hang/:id` và có ô phản hồi bắt buộc kèm nút “Đóng phản ánh”. Đủ trạng thái tải, rỗng, lỗi (nút Thử lại) và thành công.
 
 | Mã ca (nhóm đặt) | Điều kiện nghiệm thu                                                                                                                               | Bằng chứng       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
@@ -243,3 +243,22 @@ Khi chốt từng dòng, [dịch vụ chia đơn](../../apps/api/src/modules/ord
 ## Thông báo nổi và nút phụ trên phần việc nhà vườn (20/12/2026)
 
 - Trong [artisan.tsx](../../apps/web/src/features/orders/artisan.tsx) và [reallocation.tsx](../../apps/web/src/features/orders/reallocation.tsx), lưu tiến độ, ghi nhận giao hàng và lưu liên kết lô hoa báo kết quả bằng toast (`notify.success`); các liên kết điều hướng phụ (`Xem yêu cầu khiếu nại`, `Về tổng quan`) dùng `ActionLink tone="quiet"`.
+
+## Tìm đơn theo từ khóa (22/12/2026)
+
+`GET /api/orders?q=` (tối đa 80 ký tự sau khi cắt khoảng trắng) khớp mã yêu cầu, tiêu đề, tên người liên hệ và tên tài khoản khách mua, không phân biệt dấu và hoa thường. Đây là điều kiện lọc thêm: khách mua vẫn chỉ tìm trong đơn của mình, nhà vườn (`as=farm`) trong đơn có phần của mình, BQL theo quyền xem đơn sẵn có.
+
+<a id="bang-viec-bql"></a>
+
+## Bảng việc của Ban quản lý (`GET /api/admin/work`, 22/12/2026)
+
+Một lượt gọi chỉ đọc cho trang tổng quan và số đếm trên menu. Mỗi nhóm trả `{ total, items }`; `items` là tối đa 5 việc chờ lâu nhất, dạng `{ id, title, subtitle, at, dueOn }`. Vai trò không được xử lý nhóm nào thì phản hồi không có khóa của nhóm đó. `admin` và `super_admin` nhận đủ; thành viên và người giao hàng nhận `403`.
+
+| Vai trò                    | Nhóm và điều kiện                                                                                                       |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `moderator`                | `pendingArtisans` (hồ sơ chờ duyệt), `changeRequests` (đề nghị đổi thông tin vườn đang chờ)                             |
+| `coordinator`              | `coordination` (như `coordination=1`), `lateOrders` (như `late=1`), `disputes` và `retailDisputes` (đang hòa giải)      |
+| chỉ `admin`, `super_admin` | `complaints` (phản ánh đang mở; `id` là mã đơn để mở đơn, nên hai phản ánh cùng đơn có cùng `id`)                       |
+| `finance_admin`            | `receipts`, `payouts` (chờ duyệt hoặc chờ chi), `settlements` và `retailSettlements` (đã có quyết định, chờ quyết toán) |
+
+`receipts` chỉ gồm chuyển khoản đã có ảnh biên lai, chưa đối soát, chưa hết hạn và đơn còn chờ tiền. `dueOn` chỉ có ở `coordination` và `lateOrders` (ngày khách cần giao). `pendingArtisans`, `coordination` và `lateOrders` dùng đúng thứ tự của danh sách tương ứng (`/api/admin/artisans?status=pending`, `coordination=1`, `late=1`), nên việc đầu nhóm là dòng đầu danh sách. `at` là lần cập nhật hồ sơ với `pendingArtisans`, lúc nhờ điều phối với `coordination`, còn lại là lúc tạo đối tượng; `lateOrders` xếp theo ngày cần giao. Mã: [admin-work.service.ts](../../apps/api/src/modules/analytics/admin-work.service.ts). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).

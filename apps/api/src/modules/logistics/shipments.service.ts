@@ -23,6 +23,7 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { writeManager } from '../operations/idempotency.js';
 import { checkPackingLots, recordBatchDelivery } from '../orders/batch-capacity.js';
 import { Allocation, Order } from '../orders/order.entities.js';
+import { RfqLineItem } from '../quotations/quotation-lines.entities.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { PaymentsService } from '../payments/payments.service.js';
@@ -192,6 +193,8 @@ export class ShipmentsService {
       ['p.lat', 'farmLat'],
       ['p.lng', 'farmLng'],
       ['q.code', 'orderCode'],
+      ['q.id', 'requestId'],
+      ['q.unit', 'unit'],
       ['q.buyerId', 'buyerId'],
       ['q.deliveryAddress', 'deliveryAddress'],
       ['q.contactName', 'contactName'],
@@ -221,6 +224,8 @@ export class ShipmentsService {
         farmLat: number | null;
         farmLng: number | null;
         orderCode: string;
+        requestId: string;
+        unit: string | null;
         buyerId: string;
         deliveryAddress: string | null;
         contactName: string | null;
@@ -231,8 +236,21 @@ export class ShipmentsService {
       POD_OWNER,
       rows.map((row) => row.id),
     );
-    return rows.map(({ buyerId, ...row }) => ({
+    // Yêu cầu nhiều dòng khác đơn vị thì số lượng gộp không có đơn vị chung.
+    const lines = rows.length
+      ? await manager.find(RfqLineItem, {
+          select: { requestId: true, unit: true },
+          where: { requestId: In([...new Set(rows.map((row) => row.requestId))]) },
+        })
+      : [];
+    const mixed = new Set(
+      lines
+        .filter((line) => lines.some((o) => o.requestId === line.requestId && o.unit !== line.unit))
+        .map((line) => line.requestId),
+    );
+    return rows.map(({ buyerId, requestId, unit, ...row }) => ({
       ...this.view(row, user.role === 'member' && buyerId === user.id, photos.get(row.id) ?? []),
+      unit: mixed.has(requestId) ? null : unit,
       farmAddress: row.farmAddress ?? null,
       farmLat: row.farmLat == null ? null : Number(row.farmLat),
       farmLng: row.farmLng == null ? null : Number(row.farmLng),

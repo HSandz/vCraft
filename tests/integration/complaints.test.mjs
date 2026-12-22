@@ -37,6 +37,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
     ctx = await boot();
     // CSDL kiểm thử giữ dữ liệu giữa các lần chạy; các ca đếm toàn bảng cần bắt đầu từ bảng rỗng.
     await ctx.database.getRepository(OrderComplaint).clear();
+    await ctx.database.getRepository(Notification).delete({ type: 'complaint.created' });
     admin = await adminClient(ctx);
     admin2 = await adminClient(ctx);
     categoryId = (await new Client(ctx.url).get('/api/categories')).body.find(
@@ -138,7 +139,7 @@ describe('Phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
       .getRepository(Notification)
       .findBy({ type: 'complaint.created' });
     expect(adminNotes.length).toBeGreaterThanOrEqual(1);
-    expect(adminNotes[0].link).toBe('/quan-tri/phan-anh');
+    expect(adminNotes[0].link).toBe('/quan-tri/phan-anh-khach');
     // Khách mua và BQL thấy phản ánh trong chi tiết đơn.
     const buyerView = await orderOf(x.client);
     expect(buyerView.allocations.find((a) => a.id === partA.id).complaints).toHaveLength(1);

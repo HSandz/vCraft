@@ -98,3 +98,11 @@ Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằn
 ## Thẻ đánh giá tách thành khối (20/12/2026)
 
 [ReviewContent](../../apps/web/src/features/reviews/components.tsx) là phần thân dùng chung cho gian hàng công khai và trang [quản lý đánh giá](../../apps/web/src/features/reviews/manage.tsx): tên người đánh giá cùng năm sao, ngữ cảnh (đơn/vé) là nhãn, ba điểm Độ tươi/Đóng gói/Đúng hẹn là ba nhãn điểm nhỏ, nhận xét, ảnh, rồi khối “Phản hồi từ nhà vườn” có ngày và viền riêng. Trang quản lý thay câu tổng hợp bằng ba `StatCard` (điểm trung bình, đơn hoàn tất, đã bán). Biểu mẫu phản hồi là mục “Phản hồi công khai” mở sẵn khi đánh giá chưa có phản hồi, nên chủ vườn vẫn gửi được ngay; sau khi gửi, mục biến mất và khối phản hồi hiện thay.
+
+## Đơn vị tiếng Việt trong nhãn ngữ cảnh (22/12/2026)
+
+Nhãn `contextLabel` của đánh giá đơn sỉ dùng tên đơn vị tiếng Việt (`300 bó`, `1.300 cành`), kể cả dữ liệu demo tạo mới. Nhãn đã lưu trong CSDL không được sửa lại: CSDL demo đã seed cần nạp lại (`npm run db:seed:demo -- --force`, xóa dữ liệu hiện có) mới thấy nhãn mới.
+
+## Danh sách kiểm duyệt gọn (22/12/2026)
+
+Trên `/quan-tri/danh-gia`, mỗi đánh giá gộp nhà vườn, người mua và ngày; bình luận cắt gọn, nút "Đọc đủ" mở toàn bộ; ảnh thu nhỏ. Mã nguồn [admin.tsx](../../apps/web/src/features/reviews/admin.tsx).

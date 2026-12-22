@@ -301,7 +301,7 @@ export class RequestListQuery {
   status?: string;
 
   @IsOptional()
-  @IsIn(['1'])
+  @IsIn(['1', 'waiting'])
   coordination?: string;
 
   /** Chỉ các yêu cầu đang đến lượt khách mua quyết định (khách mua). */

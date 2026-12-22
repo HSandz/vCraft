@@ -157,6 +157,13 @@ export class DeliverDto {
 }
 
 export class OrderListQuery {
+  /** Tìm theo mã yêu cầu, tiêu đề hoặc tên khách mua, không phân biệt dấu và hoa thường. */
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
   /** Góc nhìn: `buyer` (mặc định) là đơn mình mua; `farm` là phần việc của nhà vườn mình thuộc về. */
   @IsOptional()
   @IsIn(['buyer', 'farm'])

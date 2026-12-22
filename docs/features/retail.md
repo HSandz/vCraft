@@ -103,3 +103,7 @@ Phí vận chuyển đang cố định 30.000 đồng mỗi vườn, giỏ hiể
 Sau năm lần sai mã, khách đã xác minh email mở lại đơn đang giao và chọn **Cấp lại mã bàn giao**. `POST /api/retail-orders/:id/reissue` cần phiên bản đơn và khóa chống lặp. [Dịch vụ](../../apps/api/src/modules/retail/retail.service.ts) kiểm tra chủ đơn, khóa dòng, đổi mã, tăng phiên bản và ghi người thực hiện. Vườn tải lại trước khi nhập mã mới. Ảnh đã gửi được giữ lại. Bản nháp khiếu nại chỉ hiện cho khách cho đến khi gửi.
 
 Đơn hoàn tất hiển thị lối đặt sỉ theo từng dòng mẫu. `sample-rfq?line=<id dòng>` chỉ nhận dòng mẫu thuộc đơn của người gọi. Khi có nhiều mẫu phải chọn cụ thể. Xem [ca kiểm tra](../../tests/integration/commercial-phase3.test.mjs) cho giỏ, đơn, bàn giao và khiếu nại.
+
+## Danh sách đơn lẻ cho Ban quản lý (22/12/2026)
+
+`GET /api/admin/retail-orders?page&pageSize&status&q` chỉ đọc, dành cho `admin`, `super_admin`, `coordinator`, `finance_admin`. Trả `{ total, items: { id, code, farmName, buyerName, totalVnd, status, createdAt } }`, mới nhất trước; `q` khớp mã đơn, tên nhà vườn hoặc tên khách, không phân biệt dấu. `totalVnd` là chuỗi số đồng. Phản hồi không chứa địa chỉ, số điện thoại hay mã nhận hàng. Mã: [retail-admin.service.ts](../../apps/api/src/modules/retail/retail-admin.service.ts). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).

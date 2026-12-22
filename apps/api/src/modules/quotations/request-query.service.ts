@@ -22,7 +22,13 @@ import { REQUEST_OWNER } from './request-format.js';
 import { artisanProfileOf, assertOwner } from './request-guards.js';
 import { listTargetFarms } from './request-targets.js';
 import { baseView, bidView } from './request-views.js';
-import { biddingPhase, buyerTurnWhere, nextStep } from './request-rules.js';
+import {
+  biddingPhase,
+  buyerTurnWhere,
+  coordinationOrder,
+  coordinationWhere,
+  nextStep,
+} from './request-rules.js';
 import { listBidLines, listRfqLines } from './rfq-lines.js';
 
 /**
@@ -221,7 +227,7 @@ export class RequestQueryService {
 
   async listForAdmin(query: {
     status?: string;
-    coordination?: boolean;
+    coordination?: 'bql' | 'buyer';
     q?: string;
     page: number;
     pageSize?: number;
@@ -230,8 +236,8 @@ export class RequestQueryService {
       .createQueryBuilder('r')
       .where("r.status <> 'draft'");
     if (query.coordination) {
-      // "Yêu cầu cần điều phối": khách đã nhờ BQL và chưa có lựa chọn nào được chấp nhận (QT-BG-13).
-      qb.andWhere('r.coordinationRequestedAt IS NOT NULL').andWhere("r.status = 'bidding'");
+      // Khách đã nhờ BQL, chưa chấp nhận lựa chọn nào (QT-BG-13); tách việc của BQL với phương án chờ khách.
+      qb.andWhere(coordinationWhere(qb, 'r', query.coordination));
     }
     if (query.status) qb.andWhere('r.status = :status', { status: query.status });
     if (query.q) {
@@ -242,10 +248,9 @@ export class RequestQueryService {
         },
       );
     }
-    const dir = query.coordination ? 'ASC' : 'DESC';
+    if (query.coordination) coordinationOrder(qb, 'r');
+    else qb.orderBy('r.updatedAt', 'DESC').addOrderBy('r.id', 'DESC');
     const [rows, total] = await qb
-      .orderBy(query.coordination ? 'r.coordinationRequestedAt' : 'r.updatedAt', dir)
-      .addOrderBy('r.id', dir)
       .skip((query.page - 1) * (query.pageSize ?? 20))
       .take(query.pageSize ?? 20)
       .getManyAndCount();

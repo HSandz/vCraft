@@ -118,7 +118,7 @@ export class ComplaintsService {
           type: 'complaint.created',
           title: `Phản ánh mới về đơn ${request.code}`,
           body: content.length > 200 ? `${content.slice(0, 197)}…` : content,
-          link: '/quan-tri/phan-anh',
+          link: '/quan-tri/phan-anh-khach',
         });
         return complaintView(created);
       });

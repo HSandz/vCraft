@@ -1,5 +1,5 @@
 import { vnDate, vnEndOfDay } from '../../common/dates.js';
-import type { SelectQueryBuilder } from 'typeorm';
+import type { ObjectLiteral, SelectQueryBuilder } from 'typeorm';
 import { SupplyPlan } from '../orders/order.entities.js';
 import type { Bid, QuotationRequest, RequestStatus } from './quotation.entities.js';
 import { OPEN_STATUSES, biddingPhase } from './bid-deadline.js';
@@ -103,6 +103,34 @@ export function buyerTurnWhere(qb: SelectQueryBuilder<QuotationRequest>, alias: 
     .andWhere("sp.status = 'awaiting_buyer'")
     .getQuery();
   return `(${alias}.status = 'draft' OR (${alias}.status = 'bidding' AND (${alias}.coordinationRequestedAt IS NULL OR EXISTS ${awaitingBuyer})))`;
+}
+
+/**
+ * Yêu cầu đã nhờ BQL điều phối và còn mở, tách theo bên đang giữ lượt: `bql` là chưa có phương án nào đang chờ
+ * khách duyệt (BQL phải làm), `buyer` là phương án đã gửi và đang chờ khách quyết định.
+ */
+export function coordinationWhere<T extends object>(
+  qb: SelectQueryBuilder<T>,
+  alias: string,
+  turn: 'bql' | 'buyer',
+): string {
+  const sent = qb
+    .subQuery()
+    .select('1')
+    .from(SupplyPlan, 'sp')
+    .where(`sp.requestId = ${alias}.id`)
+    .andWhere("sp.status = 'awaiting_buyer'")
+    .getQuery();
+  const plan = turn === 'bql' ? `NOT EXISTS ${sent}` : `EXISTS ${sent}`;
+  return `(${alias}.status = 'bidding' AND ${alias}.coordinationRequestedAt IS NOT NULL AND ${plan})`;
+}
+
+/** Thứ tự hàng điều phối (nhờ BQL lâu nhất trước), dùng chung cho danh sách của BQL và bảng việc. */
+export function coordinationOrder<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  alias: string,
+): SelectQueryBuilder<T> {
+  return qb.orderBy(`${alias}.coordinationRequestedAt`, 'ASC').addOrderBy(`${alias}.id`, 'ASC');
 }
 
 /**

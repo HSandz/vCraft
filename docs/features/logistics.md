@@ -61,3 +61,7 @@ Mỗi chuyến tham chiếu phần phân bổ và tùy chọn tham chiếu bản
 - **Thanh tiến độ thực**: hiển thị tỷ lệ hoàn thành (`completed / total đã bàn giao (X%)`) với thanh điền màu theo phần trăm và đủ thuộc tính `role="progressbar"` (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`, `aria-valuetext`).
 - **Tối ưu điện thoại (`<= 720 px`)**: đưa bản đồ tuyến lên trước danh sách điểm và bổ sung công tắc chuyển nhanh `"Bản đồ / Danh sách"`.
 - **Thông báo nổi**: xác nhận bàn giao, lập chuyến giao và gộp bảng kê xe lạnh báo kết quả bằng toast (`notify.success`).
+
+## Đơn vị của số lượng trên chuyến giao (22/12/2026)
+
+`GET /api/my/shipments` và `GET /api/orders/:id/shipments` trả thêm `unit` cạnh `plannedQty`: mã đơn vị của yêu cầu (`canh`, `bo`, `chau`, `lang`, `cay`, `hop`), hoặc `null` khi các dòng hàng của yêu cầu khác đơn vị. Khi `null`, giao diện không nên tự gán đơn vị.

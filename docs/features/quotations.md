@@ -76,7 +76,7 @@ API chi tiết yêu cầu trả tóm tắt đánh giá của nhà vườn cho b�
 | `GET /api/quotation-requests/suitable-artisans?categoryId=`                            | khách mua | Số nhà vườn phù hợp (QT-BG-02) |
 | `GET/POST /api/quotation-requests`, `GET/PUT/DELETE …/:id`, `POST …/:id/send           | cancel    | close-bidding                  | request-coordination                                                                                                                            | duplicate` | khách mua, của mình | Gửi chốt danh sách nhận; nội dung khóa sau khi gửi. Mỗi mục danh sách có `nextStep` (cùng quy tắc với chi tiết, tính trong `listItems`); chi tiết có `referenceProduct.bundleSize` |
 | `GET /api/my/invitations`, `GET …/:id`, `PUT …/:id/bid`, `POST …/:id/withdraw          | decline`  | nhà vườn Hoạt động, được nhận  | Không được nhận → 403. Chi tiết có `referenceBundleSize` (số cành mỗi bó của sản phẩm tham chiếu hoặc `null`; không lộ tên/trạng thái sản phẩm) |
-| `GET /api/admin/quotation-requests[?coordination=1]`, `GET …/:id`, `POST …/:id/cancel` | BQL       | Hủy cần lý do                  |
+| `GET /api/admin/quotation-requests[?coordination=1 hoặc waiting]`, `GET …/:id`, `POST …/:id/cancel` | BQL       | Hủy cần lý do                  |
 
 Cấu trúc: [quotations.controller.ts](../../apps/api/src/modules/quotations/quotations.controller.ts) → [quotations.service.ts](../../apps/api/src/modules/quotations/quotations.service.ts) (cửa vào mỏng, không chứa logic, giữ chữ ký cũ cho controller và seed) → bốn dịch vụ theo ca sử dụng, mỗi tệp dưới 450 dòng: [request-drafting.service.ts](../../apps/api/src/modules/quotations/request-drafting.service.ts) (khách soạn, gửi, sao chép; đếm nhà vườn phù hợp), [request-lifecycle.service.ts](../../apps/api/src/modules/quotations/request-lifecycle.service.ts) (hủy, đóng sớm, nhờ BQL điều phối, gia hạn, quyền ảnh, phản ứng khi khóa tài khoản), [bidding.service.ts](../../apps/api/src/modules/quotations/bidding.service.ts) (nhà vườn chào giá, rút, từ chối) và [request-query.service.ts](../../apps/api/src/modules/quotations/request-query.service.ts) (danh sách, chi tiết cho khách, BQL, nhà vườn; chỉ đọc). Phần dùng chung là hàm thuần: [request-guards.ts](../../apps/api/src/modules/quotations/request-guards.ts) (kiểm tra chủ sở hữu và giai đoạn), [request-targets.ts](../../apps/api/src/modules/quotations/request-targets.ts), [request-views.ts](../../apps/api/src/modules/quotations/request-views.ts) (hình dạng JSON), [request-format.ts](../../apps/api/src/modules/quotations/request-format.ts). Dữ liệu qua repository và query builder của TypeORM: [rfq-lines.ts](../../apps/api/src/modules/quotations/rfq-lines.ts) (dòng yêu cầu/chào giá, `upsert` bằng `orUpdate`) và [bid-revision.service.ts](../../apps/api/src/modules/quotations/bid-revision.service.ts) (đề nghị chỉnh sửa, ghép giá mục tiêu trong bộ nhớ) không còn SQL thô → [bid-deadline.ts](../../apps/api/src/modules/quotations/bid-deadline.ts) (quy tắc thời điểm nhận chào giá dùng chung giữa danh sách, bảng việc nhà vườn, truy vấn `sweep` và lệnh gửi chào giá) + [request-rules.ts](../../apps/api/src/modules/quotations/request-rules.ts) (bảng chuyển tiếp CT-01…CT-09 dạng hàm thuần, `bidIsExpired`, hạn mặc định, “bước kế tiếp”) → [request-locker.ts](../../apps/api/src/modules/quotations/request-locker.ts) (khóa gốc, `settle`, `sweep`) → entity.
 
@@ -188,3 +188,14 @@ Chi tiết yêu cầu không còn là một khối chữ liền: "Nội dung yê
 
 - "Tiến trình": thanh sáu bước đứng trước, rồi một `Notice` "Bước tiếp theo" (người thực hiện in đậm + một câu); dải trạng thái đầu trang vẫn có dạng gọn của cùng nội dung.
 - Ô số lượng phân bổ của điều phối viên và khách tự chia đơn: mức tối đa, đơn giá và hạn hiệu lực là ba dữ kiện nhỏ ngay dưới ô nhập (`BidTerms` trong [rfq-lines.tsx](../../apps/web/src/features/quotations/rfq-lines.tsx)) thay cho chuỗi hint dài; form phương án nhóm lại thành "Phân bổ theo nhà vườn" và "Ghi chú". Chỉ đổi trình bày, không đổi API hay kiểm tra khi lưu.
+
+## Tách lượt điều phối của BQL (22/12/2026)
+
+`GET /api/admin/quotation-requests` phân biệt hai hàng chờ của yêu cầu đã nhờ điều phối và còn mở:
+
+| Tham số | Ý nghĩa |
+| --- | --- |
+| `coordination=1` | BQL phải làm: chưa có phương án nào đang chờ khách (gồm chưa lập, đang nháp, khách đã từ chối) |
+| `coordination=waiting` | Phương án đã gửi, đang chờ khách quyết định |
+
+Cả hai xếp theo lúc khách nhờ điều phối, cũ trước. Điều kiện nằm ở CSDL (`coordinationWhere` trong [request-rules.ts](../../apps/api/src/modules/quotations/request-rules.ts)) và dùng chung với [bảng việc BQL](orders.md#bang-viec-bql). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).

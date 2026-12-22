@@ -156,3 +156,9 @@ Mã được tìm trong `code` trước (SePay điền khi khớp mẫu), rồi 
 ## Dữ kiện thanh toán và ví dễ đọc (20/12/2026)
 
 Bảng tiền của một đơn ([pages.tsx](../../apps/web/src/features/payments/pages.tsx)) là `FactList` dạng hàng (tổng giá trị, đặt cọc, phần còn lại), không còn lưới `dl` 50/50. Trong "Rút tiền" của ví ([wallet.tsx](../../apps/web/src/features/payments/wallet.tsx)), tài khoản nhận tiền là một khung có thẻ "Đã duyệt" và ba hàng: ngân hàng, tài khoản (`••••` + 4 số cuối, API không trả đủ số), chủ tài khoản. Không đổi dữ liệu hay quyền.
+
+## Sổ giao dịch phân trang (22/12/2026)
+
+`GET /api/admin/finance/transactions?page&pageSize&status&provider&q` (chỉ `admin`, `super_admin`, `finance_admin`) trả `{ total, items }`, mới nhất trước, mỗi dòng cùng dạng với `payments` của `GET /api/admin/finance`. `q` khớp mã thanh toán; `pageSize` mặc định 20, tối đa 100.
+
+Sổ `payment_transactions` chỉ thêm dòng: khi đối soát, yêu cầu `initiated` được giữ nguyên và có thêm dòng `settled` trỏ về nó. Vì vậy một mã từng hiện hai lần, "Chờ đối soát" và "Đã đối soát". Endpoint mới ẩn yêu cầu đã đối soát; dữ liệu không đổi và `GET /api/admin/finance` giữ nguyên nên vẫn còn cả hai dòng. Yêu cầu hết hạn mà không có tiền về vẫn hiện `initiated`. Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).

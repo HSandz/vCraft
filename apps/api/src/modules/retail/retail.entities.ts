@@ -90,16 +90,18 @@ export interface DeliveryAddressSnapshot {
   district: string;
 }
 
-export type RetailOrderStatus =
-  | 'pending_payment'
-  | 'confirmed'
-  | 'preparing'
-  | 'in_transit'
-  | 'delivered'
-  | 'completed'
-  | 'disputed'
-  | 'refunded'
-  | 'cancelled';
+export const RETAIL_ORDER_STATUSES = [
+  'pending_payment',
+  'confirmed',
+  'preparing',
+  'in_transit',
+  'delivered',
+  'completed',
+  'disputed',
+  'refunded',
+  'cancelled',
+] as const;
+export type RetailOrderStatus = (typeof RETAIL_ORDER_STATUSES)[number];
 
 /** Đơn bán lẻ của một nhà vườn trong nhóm thanh toán. */
 @Entity('retail_orders')

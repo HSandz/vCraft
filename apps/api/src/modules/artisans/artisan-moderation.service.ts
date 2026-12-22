@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
-import type { DataSource, Repository } from 'typeorm';
+import type { DataSource, ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { escapeLike } from '../../common/dto.js';
 import { HistoryService } from '../../common/history.js';
@@ -15,6 +15,14 @@ import { ArtisanRegistrationService } from './artisan-registration.service.js';
 import { ArtisanViewService } from './artisan-views.service.js';
 import { Certificate } from './certificate.entity.js';
 import { FarmChangeRequest } from './farm-change-request.entity.js';
+
+/** Thứ tự hàng chờ duyệt hồ sơ, dùng chung cho danh sách của BQL và bảng việc. */
+export function artisanQueueOrder<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  alias: string,
+): SelectQueryBuilder<T> {
+  return qb.orderBy(`${alias}.updatedAt`, 'ASC').addOrderBy(`${alias}.id`, 'ASC');
+}
 
 /**
  * BQL kiểm duyệt nhà vườn (ADM-01): duyệt/từ chối hồ sơ (QT-HS-04), tạm ngưng và mở lại, xác thực chứng nhận,
@@ -54,8 +62,7 @@ export class ArtisanModerationService {
       );
     }
     // Hồ sơ chờ duyệt lâu nhất lên đầu để xử lý theo thứ tự.
-    qb.orderBy('p.updatedAt', 'ASC')
-      .addOrderBy('p.id', 'ASC')
+    artisanQueueOrder(qb, 'p')
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize);
     const [rows, total] = await qb.getManyAndCount();

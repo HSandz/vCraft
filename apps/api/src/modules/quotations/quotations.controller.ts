@@ -204,7 +204,8 @@ export class AdminRequestsController {
   list(@Query() query: RequestListQuery) {
     return this.quotations.listForAdmin({
       status: query.status,
-      coordination: query.coordination === '1',
+      coordination:
+        query.coordination === '1' ? 'bql' : query.coordination === 'waiting' ? 'buyer' : undefined,
       q: query.q,
       page: query.page ?? 1,
       pageSize: query.pageSize,

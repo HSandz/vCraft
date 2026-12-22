@@ -69,3 +69,7 @@ Màn chi tiết khiếu nại bán lẻ dùng cùng các khối đọc với đ�
 ## Nút phụ và thông báo trên luồng khiếu nại (20/12/2026)
 
 - Trong [pages.tsx](../../apps/web/src/features/disputes/pages.tsx), gửi khiếu nại báo kết quả bằng toast (`notify.success`); các liên kết `Mở bản nháp` và `Xem đơn hàng` dùng `ActionLink tone="quiet"`.
+
+## Khiếu nại trên bảng việc BQL (22/12/2026)
+
+[Bảng việc BQL](orders.md#bang-viec-bql) đưa khiếu nại `under_mediation` cho điều phối và `resolved` cho tài chính, tách đơn sỉ và đơn lẻ. Bảng chỉ đọc; quyền và thao tác hòa giải, quyết toán không đổi.

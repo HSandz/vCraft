@@ -125,6 +125,7 @@ export class OrdersController {
     return this.orders.list(user, {
       status: query.status,
       late: query.late === '1',
+      q: query.q,
       as: query.as,
       page: query.page ?? 1,
       pageSize: query.pageSize,

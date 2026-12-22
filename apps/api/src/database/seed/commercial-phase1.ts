@@ -8,6 +8,7 @@ import type { WholesaleTier } from '../../modules/catalog/catalog.entities.js';
 import { Allocation, Order } from '../../modules/orders/order.entities.js';
 import { QuotationRequest } from '../../modules/quotations/quotation.entities.js';
 import { FarmMetricsService } from '../../modules/reviews/farm-metrics.service.js';
+import { unitName } from '../../modules/quotations/request-format.js';
 import { Review } from '../../modules/reviews/review.entities.js';
 import { Batch } from '../../modules/traceability/traceability.entities.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
@@ -322,7 +323,7 @@ export async function seedCommercialPhase1(
           timelinessRating: template.timeliness,
           comment: template.comment,
           contextLabel:
-            `Đơn sỉ ${(alloc.deliveredQty ?? alloc.quantity).toLocaleString('vi-VN')} ${req.unit} · ${req.title}`.slice(
+            `Đơn sỉ ${(alloc.deliveredQty ?? alloc.quantity).toLocaleString('vi-VN')} ${req.unit ? unitName(req.unit) : ''} · ${req.title}`.slice(
               0,
               160,
             ),

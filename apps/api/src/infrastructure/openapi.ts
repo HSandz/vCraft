@@ -596,6 +596,132 @@ export function buildOpenApiDocument() {
           responses: { 200: { description: 'text/csv' } },
         },
       },
+      '/orders': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Danh sách đơn sỉ trong phạm vi người gọi được xem',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              name: 'q',
+              in: 'query',
+              schema: { type: 'string', maxLength: 80 },
+              description: 'Mã yêu cầu, tiêu đề hoặc tên khách mua',
+            },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+            { name: 'late', in: 'query', schema: { type: 'string', enum: ['1'] } },
+            { name: 'as', in: 'query', schema: { type: 'string', enum: ['buyer', 'farm'] } },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+            {
+              name: 'pageSize',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            200: { description: 'Trang đơn hàng {items, total}' },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
+      '/admin/retail-orders': {
+        get: {
+          tags: ['Retail'],
+          summary: 'Đơn lẻ toàn sàn, chỉ đọc (Admin/Điều phối/Tài chính)',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              name: 'q',
+              in: 'query',
+              schema: { type: 'string', maxLength: 80 },
+              description: 'Mã đơn, nhà vườn hoặc khách',
+            },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+            {
+              name: 'pageSize',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            200: {
+              description:
+                'Trang {items: {id, code, farmName, buyerName, totalVnd, status, createdAt}, total}',
+            },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
+      '/admin/work': {
+        get: {
+          tags: ['Operations'],
+          summary: 'Việc đang chờ BQL, chỉ gồm các nhóm vai trò được xử lý',
+          security: [{ cookieAuth: [] }],
+          responses: {
+            200: { description: 'Mỗi nhóm {total, items: [{id, title, subtitle, at, dueOn}]}' },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
+      '/admin/quotation-requests': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Yêu cầu báo giá cho BQL',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              name: 'coordination',
+              in: 'query',
+              schema: { type: 'string', enum: ['1', 'waiting'] },
+              description: '1: BQL phải làm; waiting: phương án đang chờ khách',
+            },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+            { name: 'q', in: 'query', schema: { type: 'string', maxLength: 80 } },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+            {
+              name: 'pageSize',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            200: { description: 'Trang yêu cầu {items, total}' },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
+      '/admin/finance/transactions': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Sổ giao dịch phân trang (Admin/Tài chính); ý định đã đối soát không lặp lại',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              name: 'status',
+              in: 'query',
+              schema: { type: 'string', enum: ['initiated', 'settled', 'refund_pending'] },
+            },
+            { name: 'provider', in: 'query', schema: { type: 'string' } },
+            {
+              name: 'q',
+              in: 'query',
+              schema: { type: 'string', maxLength: 80 },
+              description: 'Mã thanh toán',
+            },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+            {
+              name: 'pageSize',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            200: { description: 'Trang giao dịch {items, total}' },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
       '/admin/analytics': {
         get: {
           tags: ['Analytics'],

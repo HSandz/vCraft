@@ -3,12 +3,14 @@ import { allocationSubtotal } from '../payments/money.js';
 import { ORDER_ADMIN_ROLES, hasRole } from '../auth/admin-roles.js';
 import { transactionRepository } from '../operations/idempotency.js';
 import { assertCompleteRequest } from '../quotations/quotation.entities.js';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In } from 'typeorm';
-import type { Repository } from 'typeorm';
+import type { ObjectLiteral, Repository, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { vnDate } from '../../common/dates.js';
+import { escapeLike } from '../../common/dto.js';
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 
 import { forbidden, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
@@ -30,6 +32,43 @@ import { ReallocationsService } from './reallocations.service.js';
 import { summarizeOrderFulfillment } from './fulfillment.js';
 import { isLate } from './plan-rules.js';
 
+/**
+ * Đơn trễ (`late=1`, việc của BQL): còn phần chưa giao đã quá ngày cam kết. Trả điều kiện trên bí danh đơn
+ * `alias`; `artisanId` giới hạn vào phần của một nhà vườn.
+ */
+export function lateOrderWhere<T extends object>(
+  qb: SelectQueryBuilder<T>,
+  alias: string,
+  today: string,
+  artisanId?: string,
+): string {
+  const late = qb
+    .subQuery()
+    .select('x.orderId')
+    .from(Allocation, 'x')
+    .where("x.status IN ('pending', 'in_production', 'packed', 'in_transit')")
+    .andWhere('x.committedOn < :today');
+  if (artisanId) late.andWhere('x.artisanId = :lateArtisanId');
+  qb.setParameters({ today, ...(artisanId ? { lateArtisanId: artisanId } : {}) });
+  return `${alias}.id IN ${late.getQuery()}`;
+}
+
+/**
+ * Thứ tự đơn trễ: ngày cần giao sớm nhất trước, dùng chung cho danh sách `late=1` và bảng việc BQL.
+ * `orders` và `requests` là bí danh của đơn và yêu cầu trong `qb`.
+ */
+export function lateOrderOrder<T extends ObjectLiteral>(
+  qb: SelectQueryBuilder<T>,
+  orders: string,
+  requests: string,
+): SelectQueryBuilder<T> {
+  // Phân trang qua join dùng `SELECT DISTINCT`, nên cột sắp xếp phải được chọn.
+  return qb
+    .addSelect(`${requests}.neededOn`)
+    .orderBy(`${requests}.neededOn`, 'ASC')
+    .addOrderBy(`${orders}.id`, 'ASC');
+}
+
 /** Đọc đơn hàng: danh sách theo vai trò, chi tiết đơn cho khách/BQL/nhà vườn, chi tiết một phần phân bổ. Chỉ đọc. */
 @Injectable()
 export class OrderQueryService {
@@ -50,6 +89,7 @@ export class OrderQueryService {
     private readonly complaints: ComplaintsService,
     private readonly reallocations: ReallocationsService,
     private readonly clock: Clock,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
 
   private async cards(artisanIds: string[]) {
@@ -68,6 +108,7 @@ export class OrderQueryService {
     query: {
       status?: string;
       late?: boolean;
+      q?: string;
       as?: 'buyer' | 'farm';
       page: number;
       pageSize?: number;
@@ -81,13 +122,8 @@ export class OrderQueryService {
     const qb = transactionRepository(this.orders)
       .createQueryBuilder('o')
       .innerJoin(QuotationRequest, 'r', 'r.id = o.requestId');
-    if (query.late) {
-      // TypeORM phân trang (`skip`/`take`) qua join dùng `SELECT DISTINCT distinctAlias.*`:
-      // phải `addSelect('r.neededOn')` để giữ cột sắp xếp trong truy vấn bao ngoài.
-      qb.addSelect('r.neededOn').orderBy('r.neededOn', 'ASC').addOrderBy('o.id', 'ASC');
-    } else {
-      qb.orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC');
-    }
+    if (query.late) lateOrderOrder(qb, 'o', 'r');
+    else qb.orderBy('o.createdAt', 'DESC').addOrderBy('o.id', 'DESC');
     if (isBuyer) qb.andWhere('r.buyerId = :uid', { uid: user.id });
     const profile = isFarm
       ? (await resolveFarmProfile(transactionRepository(this.profiles).manager, user)).profile
@@ -100,20 +136,13 @@ export class OrderQueryService {
     }
     if (query.status)
       qb.andWhere('COALESCE(o.status, r.status) = :status', { status: query.status });
-    if (query.late) {
-      qb.andWhere(
-        (sub) => {
-          const late = sub
-            .subQuery()
-            .select('x.orderId')
-            .from(Allocation, 'x')
-            .where("x.status IN ('pending', 'in_production', 'packed', 'in_transit')")
-            .andWhere('x.committedOn < :today');
-          if (isFarm) late.andWhere('x.artisanId = :lateArtisanId', { lateArtisanId: profile?.id });
-          const lateQuery = late.getQuery();
-          return `o.id IN ${lateQuery}`;
-        },
-        { today },
+    if (query.late) qb.andWhere(lateOrderWhere(qb, 'o', today, isFarm ? profile?.id : undefined));
+    if (query.q) {
+      // Lọc thêm bên trong phạm vi đã giới hạn ở trên, không mở rộng phạm vi nhìn thấy.
+      const like = (column: string) => this.dialect.accentInsensitiveLike(column, 'q');
+      qb.innerJoin(Account, 'bu', 'bu.id = r.buyerId').andWhere(
+        `(${like('r.code')} OR ${like('r.title')} OR ${like('r.contactName')} OR ${like('bu.fullName')})`,
+        { q: `%${escapeLike(query.q)}%` },
       );
     }
     const pageSize = query.pageSize ?? 20;

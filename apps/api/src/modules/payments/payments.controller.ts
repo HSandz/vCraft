@@ -18,10 +18,13 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
+import { Type } from 'class-transformer';
+import { Trim } from '../../common/dto.js';
 import { notFound } from '../../common/http.js';
 import { FINANCE_ROLES } from '../auth/admin-roles.js';
 import { CurrentUser, ExternalWebhook, FarmAccess, Roles } from '../auth/auth.decorators.js';
@@ -33,6 +36,7 @@ import {
   type GatewayProvider,
   type PaymentProvider,
 } from './gateways.js';
+import type { PaymentTransactionProvider, PaymentTransactionStatus } from './payments.entities.js';
 import { PaymentsService } from './payments.service.js';
 import { PayoutsService } from './payouts.service.js';
 
@@ -64,6 +68,35 @@ class WebhookDto implements GatewayEvent {
 class PayoutDto {
   @Matches(VND_PATTERN)
   amountVnd!: string;
+}
+
+class TransactionListQuery {
+  @IsOptional()
+  @IsIn(['initiated', 'settled', 'refund_pending'])
+  status?: PaymentTransactionStatus;
+
+  @IsOptional()
+  @IsIn(['vietqr', 'vnpay', 'momo', 'sepay', 'manual_bank', 'cod'])
+  provider?: PaymentTransactionProvider;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize?: number;
 }
 
 class TransitionDto {
@@ -228,6 +261,18 @@ export class PaymentsController {
   @Roles(...FINANCE_ROLES)
   finance() {
     return this.payouts.finance();
+  }
+
+  @Get('admin/finance/transactions')
+  @Roles(...FINANCE_ROLES)
+  transactions(@Query() query: TransactionListQuery) {
+    return this.payouts.transactions({
+      status: query.status,
+      provider: query.provider,
+      q: query.q,
+      page: query.page ?? 1,
+      pageSize: query.pageSize ?? 20,
+    });
   }
 
   @Post('admin/payments/:id/verify')

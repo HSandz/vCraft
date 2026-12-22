@@ -28,17 +28,9 @@ import type {
   ModerateReviewDto,
   PublicReviewQuery,
 } from './reviews.dto.js';
+import { unitName } from '../quotations/request-format.js';
 
 export const REVIEW_OWNER = 'review';
-
-const UNIT_LABELS: Record<string, string> = {
-  canh: 'cành',
-  bo: 'bó',
-  chau: 'chậu',
-  lang: 'lẵng',
-  cay: 'cây',
-  hop: 'hộp',
-};
 
 @Injectable()
 export class ReviewsService {
@@ -199,7 +191,7 @@ export class ReviewsService {
         });
       }
       const qty = (allocation.deliveredQty ?? allocation.quantity).toLocaleString('vi-VN');
-      const unit = UNIT_LABELS[request.unit ?? ''] ?? request.unit ?? '';
+      const unit = request.unit ? unitName(request.unit) : '';
       const contextLabel = `Đơn sỉ ${qty}${unit ? ` ${unit}` : ''} · ${request.title}`.slice(
         0,
         160,

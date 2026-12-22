@@ -78,6 +78,8 @@ export async function boot({
       PORT: '3000',
       UPLOADS_DIR: uploads,
       PUBLIC_BASE_URL: 'https://vbloom.example',
+      // Bộ gửi thư giả phải nhận cả thư tới `@test.example` (mặc định bỏ qua tên miền thử nghiệm).
+      SMTP_DELIVER_TEST_DOMAINS: 'true',
       ...env,
       ...(mail
         ? { SMTP_HOST: 'smtp.test.invalid', SMTP_FROM: 'vBloom <no-reply@vbloom.example>' }

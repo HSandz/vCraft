@@ -1,9 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource, EntityManager, SelectQueryBuilder } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService, StatusHistory } from '../../common/history.js';
 import { conflict, forbidden, notFound } from '../../common/http.js';
+import { escapeLike } from '../../common/dto.js';
+import { DATABASE_DIALECT, type DatabaseDialect } from '../../database/dialect/database-dialect.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { resolveFarmProfile } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -24,6 +26,8 @@ import {
   PaymentTransaction,
   Payout,
   PayoutEvent,
+  type PaymentTransactionProvider,
+  type PaymentTransactionStatus,
 } from './payments.entities.js';
 import { BANK_PROOF } from './payments.service.js';
 
@@ -41,7 +45,7 @@ interface PayoutRow {
  * Yêu cầu rút kèm sự kiện mới nhất của nó (trạng thái hiện tại) và lý do từ chối. Sự kiện mới nhất là sự kiện
  * có `id` (định danh tăng dần) lớn nhất của yêu cầu đó.
  */
-function payoutView(manager: EntityManager): SelectQueryBuilder<Payout> {
+export function payoutView(manager: EntityManager): SelectQueryBuilder<Payout> {
   const query = manager.createQueryBuilder(Payout, 'p');
   const latest = query
     .subQuery()
@@ -95,6 +99,7 @@ export class PayoutsService {
     private readonly media: MediaService,
     private readonly clock: Clock,
     private readonly notifications: NotificationsService,
+    @Inject(DATABASE_DIALECT) private readonly dialect: DatabaseDialect,
   ) {}
 
   private tx<T>(fn: (manager: EntityManager) => Promise<T>) {
@@ -377,6 +382,41 @@ export class PayoutsService {
       }
       return (await payoutView(manager).where('p.id = :id', { id }).getRawOne<PayoutRow>())!;
     });
+  }
+
+  /**
+   * Sổ giao dịch phân trang. Sổ là append-only: khi đối soát, ý định `initiated` được giữ nguyên và thêm một dòng
+   * `settled` trỏ về nó (`intentId`). Ý định đã đối soát bị ẩn ở đây để một mã thanh toán không hiện hai lần với
+   * hai trạng thái trái nhau.
+   */
+  async transactions(query: {
+    status?: PaymentTransactionStatus;
+    provider?: PaymentTransactionProvider;
+    q?: string;
+    page: number;
+    pageSize: number;
+  }) {
+    const qb = this.database.manager.createQueryBuilder(PaymentTransaction, 'p');
+    const settlement = qb
+      .subQuery()
+      .select('1')
+      .from(PaymentTransaction, 's')
+      .where('s.intentId = p.id')
+      .getQuery();
+    qb.where(`NOT EXISTS ${settlement}`);
+    if (query.status) qb.andWhere('p.status = :status', { status: query.status });
+    if (query.provider) qb.andWhere('p.provider = :provider', { provider: query.provider });
+    if (query.q)
+      qb.andWhere(this.dialect.accentInsensitiveLike('p.paymentRef', 'q'), {
+        q: `%${escapeLike(query.q)}%`,
+      });
+    const [items, total] = await qb
+      .orderBy('p.createdAt', 'DESC')
+      .addOrderBy('p.id', 'DESC')
+      .skip((query.page - 1) * query.pageSize)
+      .take(query.pageSize)
+      .getManyAndCount();
+    return { total, items };
   }
 
   async finance() {
