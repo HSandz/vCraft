@@ -56,7 +56,12 @@ test('khách mua từ hồ sơ vườn gửi yêu cầu chỉ định, xem tiế
     'upcoming',
   );
   await expect(page.getByText(/^Bước tiếp theo/)).toBeVisible();
-  await page.getByRole('link', { name: 'Danh sách yêu cầu' }).click();
+  // Màn rộng về danh sách bằng đường dẫn đầu trang; dưới 1000px đường dẫn ẩn và có liên kết quay lại.
+  await page
+    .getByRole('navigation', { name: 'Đường dẫn' })
+    .getByRole('link', { name: 'Yêu cầu báo giá' })
+    .or(page.getByRole('link', { name: 'Danh sách yêu cầu', exact: true }))
+    .click();
   await page.getByLabel('Tìm kiếm', { exact: true }).fill(title);
   await expect(page).toHaveURL(/tim=/);
   await expect(page.getByRole('link', { name: title })).toHaveCount(1);

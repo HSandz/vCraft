@@ -33,8 +33,14 @@ import {
 } from '../../apps/api/dist/modules/retail/retail.entities.js';
 
 const MODERATOR_GROUPS = ['pendingArtisans', 'changeRequests'];
-const COORDINATOR_GROUPS = ['coordination', 'lateOrders', 'disputes', 'retailDisputes'];
-const FINANCE_GROUPS = ['receipts', 'payouts', 'settlements', 'retailSettlements'];
+const COORDINATOR_GROUPS = [
+  'coordination',
+  'lateOrders',
+  'disputes',
+  'retailDisputes',
+  'tourReports',
+];
+const FINANCE_GROUPS = ['receipts', 'refunds', 'payouts', 'settlements', 'retailSettlements'];
 const ALL_GROUPS = [...MODERATOR_GROUPS, ...COORDINATOR_GROUPS, 'complaints', ...FINANCE_GROUPS];
 
 /** Giao diện Ban quản lý: việc cần làm, đơn lẻ, sổ giao dịch, tìm đơn và tách lượt điều phối. */
@@ -282,10 +288,11 @@ describe('Giao diện Ban quản lý', () => {
       title: expect.stringMatching(/^BL-/),
     });
     expect(ids(body.complaints)).toEqual([order.id]);
-    expect(ids(body.receipts)).toEqual([waiting.id]);
+    // Yêu cầu đã quá hạn nhưng có biên lai thì vẫn chờ tài chính trả lời.
+    expect(ids(body.receipts)).toEqual([waiting.id, expired.id]);
     expect(body.receipts.items[0]).toMatchObject({ title: 'VBLOOM-WAIT', dueOn: null });
     expect(ids(body.payouts)).toEqual([open.id]);
-    expect(noProof.id && expired.id).toBeTruthy();
+    expect(ids(body.receipts)).not.toContain(noProof.id);
 
     await manager.update(Dispute, claim.id, { status: 'resolved', refundVnd: '1000' });
     await manager.update(Dispute, retailClaim.id, { status: 'under_mediation' });
@@ -381,7 +388,19 @@ describe('Giao diện Ban quản lý', () => {
     }
     const [item] = (await list(admin)).body.items;
     expect(Object.keys(item).sort()).toEqual(
-      ['buyerName', 'code', 'createdAt', 'farmName', 'id', 'status', 'totalVnd'].sort(),
+      [
+        'buyerName',
+        'canCancel',
+        'code',
+        'createdAt',
+        'expectedDeliveryEnd',
+        'farmName',
+        'id',
+        'overdue',
+        'status',
+        'totalVnd',
+        'version',
+      ].sort(),
     );
     expect(item).toMatchObject({ farmName: 'Vườn Ban Quản Lý', totalVnd: '100000' });
     for (const q of [item.code.toLowerCase(), 'ban quan ly', 'khach mua'])

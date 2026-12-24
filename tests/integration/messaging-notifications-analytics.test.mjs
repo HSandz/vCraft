@@ -65,7 +65,12 @@ describe('Hộp thư, thông báo và thống kê trên lớp repository', () =>
     expect(buyerList.body.items.find((t) => t.id === id)).toMatchObject({ unread: 0 });
     const farmList = await farm.client.get('/api/inbox');
     expect(farmList.body.items[0].id).toBe(id);
-    expect(farmList.body.items[0]).toMatchObject({ unread: 52, farmName: opened.body.farmName });
+    // Danh sách kèm trích tin cuối để phân biệt các hội thoại với cùng một vườn.
+    expect(farmList.body.items[0]).toMatchObject({
+      unread: 52,
+      farmName: opened.body.farmName,
+      lastMessage: 'Tin số 52',
+    });
     expect(farmList.body.unread).toBe(52);
 
     const first = await farm.client.get(path);

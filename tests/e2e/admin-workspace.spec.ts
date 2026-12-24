@@ -218,6 +218,8 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
         'Gia đình trồng hoa qua nhiều mùa tại làng hoa Tây Tựu và đón khách tìm hiểu cách chăm hoa. Vào vụ, cả nhà cùng lên luống, chăm nụ và bó hoa để giao trong ngày.',
       );
     await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
+    const sections = owner.getByRole('navigation', { name: 'Các mục hồ sơ nhà vườn' });
+    await sections.getByRole('link', { name: 'Ảnh nhà vườn' }).click();
     await owner.getByLabel('Ảnh đại diện', { exact: true }).setInputFiles(photo);
     const avatarEditor = owner
       .getByRole('heading', { name: 'Ảnh đại diện', exact: true })
@@ -228,6 +230,7 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
       .getByRole('heading', { name: 'Ảnh vườn', exact: true })
       .locator('xpath=following-sibling::div[1]');
     await gardenEditor.getByRole('button', { name: 'Thêm ảnh', exact: true }).click();
+    await sections.getByRole('link', { name: 'Vị trí vườn' }).click();
     await owner.getByLabel('Vĩ độ').fill('21.065');
     await owner.getByLabel('Kinh độ').fill('105.729');
     await owner.getByRole('button', { name: 'Lưu vị trí' }).click();
@@ -409,9 +412,14 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
     await admin.getByRole('button', { name: 'Mở khóa tài khoản', exact: true }).click();
     await expect(admin.getByRole('button', { name: 'Khóa tài khoản', exact: true })).toBeVisible();
     // Chưa bật 2FA: giao diện chỉ dẫn thiết lập và máy chủ từ chối (403 TWO_FACTOR_REQUIRED), mật khẩu cũ còn dùng được.
-    await expect(admin.getByRole('link', { name: 'Thiết lập xác thực hai bước' })).toBeVisible();
-    await admin.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
+    await accountActions.click();
     await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
+    const resetDialog = admin.getByRole('dialog', { name: /mật khẩu/i });
+    await expect(
+      resetDialog.getByRole('link', { name: 'Thiết lập xác thực hai bước' }),
+    ).toBeVisible();
+    await resetDialog.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
+    await resetDialog.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
     await expect(
       admin.getByText('Hãy xác thực hai bước trong mục Tài khoản để tiếp tục.'),
     ).toBeVisible();
@@ -433,15 +441,16 @@ test('KB-06: tài khoản bị khóa mất phiên, mở khóa và đặt lại m
       admin.getByRole('row').or(admin.getByRole('listitem')).filter({ hasText: name }),
     ).toHaveCount(1);
     await accountActions.click();
-    await admin.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
     await admin.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
+    await resetDialog.getByRole('checkbox', { name: /Xác nhận tạo mật khẩu tạm thời/ }).check();
+    await resetDialog.getByRole('button', { name: 'Đặt lại mật khẩu', exact: true }).click();
     const temporary = admin
       .getByRole('status')
       .filter({ hasText: 'Mật khẩu tạm thời' })
       .locator('code');
     await expect(temporary).toBeVisible();
     const password = (await temporary.textContent())!;
-    await admin.getByRole('button', { name: 'Ẩn mật khẩu tạm thời' }).click();
+    await resetDialog.getByRole('button', { name: 'Đóng' }).click();
     await expect(temporary).toHaveCount(0);
     await login(buyer, email, password);
     await expect(buyer).toHaveURL('/khach-hang');

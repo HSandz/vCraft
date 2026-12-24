@@ -60,7 +60,11 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
   }
   expect(found).toBeTruthy();
   await page.goto('/hoa/' + found);
-  await page.getByRole('button', { name: 'Thêm vào giỏ', exact: true }).click();
+  // Thẻ hoa liên quan cũng có nút cùng tên: bấm đúng nút trong biểu mẫu mua của hoa đang xem.
+  await page
+    .getByRole('form', { name: 'Mua hoa' })
+    .getByRole('button', { name: 'Thêm vào giỏ', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Xem giỏ' }).click();
   await expect(page.getByRole('heading', { name: 'Giỏ hàng', exact: true })).toBeVisible();
   await fits(page);
@@ -229,7 +233,9 @@ test('AC-MSG-02: tin nhắn hiện ở hai phiên trình duyệt trong 2 giây',
     const message = 'Tin nhắn Tây Tựu ' + randomUUID().slice(0, 6);
     await page.getByRole('textbox', { name: 'Tin nhắn', exact: true }).fill(message);
     await page.getByRole('button', { name: 'Gửi tin nhắn' }).click();
-    await expect(seller.getByText(message, { exact: true })).toBeVisible({ timeout: 2000 });
+    // Danh sách hội thoại cũng trích tin cuối, nên tìm trong khung chat.
+    const chat = seller.getByRole('list', { name: 'Tin nhắn', exact: true });
+    await expect(chat.getByText(message, { exact: true })).toBeVisible({ timeout: 2000 });
   } finally {
     await seller.close();
   }

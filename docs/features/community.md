@@ -57,7 +57,7 @@ Bộ dữ liệu có 27 bài gồm 26 tin đã đăng và một nháp; 20 bài b
 
 ### Tin seed vòng sửa 4 (TK-25, TK-26)
 
-Bộ [news-stories.ts](../../apps/api/src/database/seed/news-stories.ts) có 46 tin đã đăng trong bốn tháng gần nhất, tác giả là Ban quản lý làng hoa Tây Tựu: giá vật tư 8, lịch cúp điện nước 8, chính sách hỗ trợ 7, thời tiết sâu bệnh 9, thông báo chung 14 (lớn nhất 30%). Thông báo giá, điện nước, hỗ trợ và thời tiết dùng `effectiveFrom/To` tính tương đối theo hôm nay nên luôn có tin đã hết hạn, đang áp dụng và sắp diễn ra trong 10 ngày tới; ba tin ghim (rét đậm, cúp điện Xóm Giữa, giá phân tháng này) đều đang hoặc sắp áp dụng. 12 bài kể chuyện có 4–8 đoạn với tiêu đề phụ và danh sách. Mỗi bài có ảnh bìa riêng, 16 ảnh trong số đó mới tạo cho tin (ảnh `news-*`, theo quy trình ảnh §8 của kế hoạch thiết kế); không bìa nào lặp.
+Bộ [news-stories.ts](../../apps/api/src/database/seed/news-stories.ts) có 46 tin đã đăng trong bốn tháng gần nhất, tác giả là Ban quản lý làng hoa Tây Tựu: giá vật tư 8, lịch cúp điện nước 8, chính sách hỗ trợ 7, thời tiết sâu bệnh 9, thông báo chung 14 (lớn nhất 30%). Thông báo giá, điện nước, hỗ trợ và thời tiết dùng `effectiveFrom/To` tính tương đối theo hôm nay nên luôn có tin đã hết hạn, đang áp dụng và sắp diễn ra trong 10 ngày tới; ba tin ghim (rét đậm, cúp điện Xóm Giữa, giá phân tháng này) đều đang hoặc sắp áp dụng. Bộ trình diễn `--showcase` thêm tin mới và bỏ ghim những tin seed đã hết thời gian áp dụng, để đầu danh sách là tin còn hiệu lực. 12 bài kể chuyện có 4–8 đoạn với tiêu đề phụ và danh sách. Mỗi bài có ảnh bìa riêng, 16 ảnh trong số đó mới tạo cho tin (ảnh `news-*`, theo quy trình ảnh §8 của kế hoạch thiết kế); không bìa nào lặp.
 
 Thân bài vẫn là văn bản thuần. Quy ước nhẹ để dựng cấu trúc: dòng bắt đầu bằng `## ` là tiêu đề phụ, `- ` là mục danh sách, `> ` là trích dẫn; giao diện sẽ dựng chúng thành thẻ an toàn (xem phần giao diện tin sau). Đoạn đầu mỗi bài dưới 175 ký tự vì phần trích của API cắt 180 ký tự đầu. Không dùng tên tổ chức hay người có thật. Hàm [news-seed.ts](../../apps/api/src/database/seed/news-seed.ts) cập nhật bài theo khóa, giữ UUID, xóa bài seed cũ không còn và không động tới bài do quản trị viên tạo.
 
@@ -76,7 +76,7 @@ Trang tin dùng API hiện có (`GET /api/news` với `category`, `page`, `pageS
 - Đầu trang: h1 “Chuyện làng hoa”, một dòng giới thiệu và dải chip chuyên mục (cuộn ngang trên điện thoại) đồng bộ tham số `chuyen-muc`.
 - **Cần biết tuần này** (trang 1, tối đa ba thẻ): thông báo đang áp dụng hoặc sắp diễn ra trong 10 ngày, tin ghim trước. Mỗi thẻ có biểu tượng chuyên mục (cùng bộ SVG nét 1,5 px với thẻ trạng thái trang chủ), tiêu đề, trạng thái bằng chữ (Sắp diễn ra, Đang áp dụng) và thời gian áp dụng dạng “Thứ Bảy 21/11 · 7:30–11:30”. Dải ẩn khi không có thẻ nào; khi chọn chuyên mục chỉ lấy thông báo của chuyên mục đó. Dữ liệu lấy từ một truy vấn riêng 50 tin mới nhất (`pageSize=50`, cache 60 giây) để dải không phụ thuộc trang đang xem.
 - **Tin chính** (trang 1, tất cả hoặc “Thông báo chung”): bài kể chuyện mới nhất (không có cửa sổ hiệu lực), ảnh 16:9 và phần trích ba dòng, đặt cạnh nhau từ 900 px.
-- **Lưới**: ba cột từ 1.024 px, hai cột từ 640 px, một cột dưới đó. Thẻ có ảnh 3:2, thẻ chuyên mục có màu, ngày tương đối (“3 ngày trước”; ngày đầy đủ nằm trong `<time datetime>` và chú giải), tiêu đề, huy hiệu thời gian áp dụng với thông báo và phần trích hai dòng. Thông báo đã kết thúc đổi tiêu đề sang màu phụ và ảnh xám, không giảm độ đục của chữ. Bài đã hiện ở dải hoặc tin chính không lặp lại trong lưới.
+- **Lưới**: ảnh thẻ giữ màu thật, chỉ thẻ của thông báo đã kết thúc chuyển xám; ba cột từ 1.024 px, hai cột từ 640 px, một cột dưới đó. Thẻ có ảnh 3:2, thẻ chuyên mục có màu, ngày tương đối (“3 ngày trước”; ngày đầy đủ nằm trong `<time datetime>` và chú giải), tiêu đề, huy hiệu thời gian áp dụng với thông báo và phần trích hai dòng. Thông báo đã kết thúc đổi tiêu đề sang màu phụ và ảnh xám, không giảm độ đục của chữ. Bài đã hiện ở dải hoặc tin chính không lặp lại trong lưới.
 - **Phân trang** ([NewsPagination](../../apps/web/src/features/community/news-parts.tsx)): liên kết thật `?chuyen-muc=…&trang=N`, trang hiện tại có `aria-current="page"`, “Trang trước/sau” khi không dùng được là chữ thường (không phải liên kết). Chuyển trang không tải lại tài liệu và đưa tiêu đề danh sách về đầu tầm nhìn.
 - **Trạng thái**: khung chờ cùng bố cục (tin chính + sáu thẻ), trạng thái rỗng theo chuyên mục kèm liên kết “Xem tất cả tin”, lỗi kèm nút thử lại. Danh sách chỉ dùng ảnh `thumb`/`medium`.
 
@@ -149,7 +149,6 @@ Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [
 
 `price-board.service.ts` không còn SQL thô: các dòng bảng giá được đọc qua một query builder nối `WholesalePriceEntry` với `FlowerCategory` (dùng chung cho danh sách và chi tiết); tạo, sửa, xóa dùng `insert`/`update`/`delete` với khóa `pessimistic_write` khi sửa hoặc xóa; tuần hiệu lực lấy bằng `DISTINCT` trong query builder.
 
-
 ## Thông báo quản trị bản tin và bảng giá sỉ (20/12/2026)
 
 - Trong [admin.tsx](../../apps/web/src/features/community/admin.tsx) và [admin-price-board.tsx](../../apps/web/src/features/community/admin-price-board.tsx), kết quả lưu bản tin và cập nhật bảng giá hiển thị qua toast (`notify.success`); liên kết phụ (`Soạn bản tin mới`, `Mở bài đã công bố`) dùng `ActionLink`.
@@ -158,3 +157,11 @@ Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [
 
 - `/quan-tri/tin`: tìm kiếm, trạng thái, chuyên mục và "Xóa bộ lọc" đứng một hàng trên máy tính (bộ lọc dùng chung [ListFilters](../../apps/web/src/features/workspace/data.tsx)); tham số URL không đổi.
 - `/quan-tri/gia-hoa`: nút "Thêm mục giá" ở đầu trang mở biểu mẫu; chọn "Sửa" trong menu dòng mở cùng biểu mẫu và cuộn tới đó; "Đóng" hoặc "Hủy sửa" thu lại. API không đổi.
+
+## Bảng giá và bài tin (23/12/2026)
+
+Hai bộ lọc của bảng giá nằm cùng hàng với tiêu đề bảng. Thời gian áp dụng của thông báo là một dòng dữ kiện dưới tiêu đề bài, không còn là hộp riêng.
+
+## Danh sách tin trong khu quản lý (23/12/2026)
+
+Tin ghim có nhãn "Ghim" cạnh tiêu đề. Cột "Ngày đăng" đọc `publishedAt`; tin chưa công bố hiện "Chưa đăng". Soạn tin dùng `FormLayout`: biểu mẫu bên trái, xem trước bên phải ([admin.tsx](../../apps/web/src/features/community/admin.tsx)). Thêm mục bảng giá mở trong `Drawer`.

@@ -505,6 +505,14 @@ describe('Yêu cầu báo giá, chào giá, phương án và đơn hàng', () =>
     const listed = aList.body.items.find((o) => o.id === accepted.body.id);
     expect(listed).toMatchObject({ quantity: 2000, partsTotal: 1, partsDelivered: 0 });
     expect(listed.totalValue).toBeUndefined();
+    // Tên người mua chỉ có trong danh sách của BQL, không có (kể cả null) với nhà vườn và khách mua.
+    expect(JSON.stringify(aList.body)).not.toContain('buyerName');
+    const buyerList = await x.client.get('/api/orders?pageSize=100');
+    expect(JSON.stringify(buyerList.body)).not.toContain('buyerName');
+    const adminList = await admin.get('/api/orders?pageSize=100');
+    const adminRow = adminList.body.items.find((o) => o.id === accepted.body.id);
+    expect(adminRow.buyerName).toBeTypeOf('string');
+    expect(adminRow.buyerName.length).toBeGreaterThan(0);
     expect(
       (await x.client.get('/api/orders?pageSize=100')).body.items.find(
         (o) => o.id === accepted.body.id,

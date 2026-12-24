@@ -22,16 +22,16 @@ Từ 1.024 px, [danh mục](../../apps/web/src/features/catalog/components.tsx) 
 
 Ở đầu danh mục, chọn **Mua lẻ**, **Mua sỉ** hoặc **Hộp mẫu** để xem đúng kênh; kênh đang chọn chỉ hiển thị một lần ở thanh chọn kênh trên banner (không lặp lại thành chip đang lọc hay cộng vào bộ đếm **Lọc**). Mọi tham số lọc trên URL (`tim`, `phan-loai`/`loai`, `nha-vuon`, `dang`, `kenh`, `danh-gia`, `con-hang`, `thang`, `thu-hoach`, `sap-xep`, `trang`) được kiểm tra và làm sạch ở [filters.ts](../../apps/web/src/features/catalog/filters.ts) (`sanitizeCatalogParams`, `toProductApiParams`; unit test tại [filters.test.ts](../../apps/web/src/features/catalog/filters.test.ts)): giá trị không hợp lệ như `/hoa?kenh=le` bị loại bỏ ngay trước khi gọi API và URL được chuẩn hóa lặng lẽ bằng `replace: true`, tránh lỗi 422. Trên mỗi thẻ hoa (`ProductCard`), tiêu đề dùng chiều cao tự nhiên, nhãn `Có nhật ký lô` và `Có bán sỉ` hiển thị dạng chip gọn; sản phẩm bán lẻ còn hàng có thêm nút **Thêm vào giỏ** trực tiếp (gọi `saveCartItem` thêm 1 đơn vị và bật toast kèm nút **Xem giỏ** / **Thanh toán**) cạnh nút **Xem nhanh**.
 
-[Xem nhanh](../../apps/web/src/features/catalog/quick-view.tsx) phản chiếu khung mua của trang chi tiết: chọn quy cách kèm giá lẻ từng quy cách, hiển thị giá lẻ đang chọn, bộ chọn số lượng và **Thêm vào giỏ** qua `AddToCart` ([add-to-cart.tsx](../../apps/web/src/features/retail/add-to-cart.tsx)), cùng khối giá sỉ tham khảo, mức đặt sỉ tối thiểu, nút **Yêu cầu báo giá sỉ** và liên kết **Xem chi tiết sản phẩm →**. Mở chi tiết hoặc tạo yêu cầu báo giá sẽ mang theo mã `quy-cach`. Khi không có mã hợp lệ, `initialVariant` ưu tiên quy cách bán lẻ còn hàng rồi mới dùng quy cách đầu tiên.
+[Xem nhanh](../../apps/web/src/features/catalog/quick-view.tsx) trên máy tính là hộp thoại hai cột (ảnh bên trái, có ảnh nhỏ khi nhiều ảnh), trên điện thoại là tấm từ đáy. Bên phải gồm vườn và điểm đánh giá, giá của quy cách đang chọn, chip quy cách kèm số còn lại, mùa hoa, quy cách bó, mức đặt sỉ tối thiểu; chân dính chứa số lượng và “Thêm vào giỏ” (hoa chỉ bán sỉ: nút báo giá), nhật ký lô và “Xem chi tiết sản phẩm” (trên điện thoại hai lối này nằm cuối thân). Hoa hết hàng khóa nút; thành viên của chính vườn thấy ghi chú thay cho nút mua.
 
 Trên trang chi tiết sản phẩm `/hoa/:slug` ([pages.tsx](../../apps/web/src/features/catalog/pages.tsx)):
 
-- **Thư viện ảnh và xem phóng to**: cột ảnh bên trái bám dính khi cuộn trên máy tính; bấm ảnh chính mở [PhotoViewer](../../apps/web/src/components/photo-lightbox.tsx) (vuốt, phóng to, Esc đóng), dải ảnh nhỏ bên dưới đổi ảnh đang xem.
+- **Thư viện ảnh và xem phóng to**: từ 701 px, mô tả, quy cách và thẻ nhà vườn nằm dưới ảnh ở cột trái để hai cột cân nhau (điện thoại giữ thứ tự ảnh, mua, mô tả); bấm ảnh chính mở [PhotoViewer](../../apps/web/src/components/photo-lightbox.tsx) (vuốt, phóng to, Esc đóng), dải ảnh nhỏ bên dưới đổi ảnh đang xem.
 - **Bảng giá sỉ theo bậc**: [normalizeWholesaleTiers](../../apps/web/src/features/catalog/tiers.ts) (unit test tại [tiers.test.ts](../../apps/web/src/features/catalog/tiers.test.ts)) ẩn các bậc thấp hơn `minWholesaleQty` (hoặc gộp thành bậc đầu tiên từ mức tối thiểu) để không mâu thuẫn với ghi chú đặt sỉ tối thiểu.
 - **Lứa hoa, đánh giá và sản phẩm liên quan**: thẻ lứa hiển thị tem lô, trạng thái và ngày gieo trồng kèm liên kết trực tiếp tới `/lo/:code`; liên kết sao đánh giá ở đầu trang cuộn tới khối đánh giá xác thực (`StorefrontReviews`, đọc `GET /api/artisans/:slug/reviews`); cuối trang có khối **Cùng nhà vườn** / **Hoa tương tự** (`RelatedProducts`).
 - **Thanh mua nhanh trên điện thoại**: ở khung nhìn `≤ 767 px`, thanh cố định đáy màn hình chỉ hiện khi khung mua chính đã cuộn khỏi tầm nhìn (`IntersectionObserver`), hiển thị giá và nút **Thêm vào giỏ** (cuộn tới khung mua lẻ) hoặc **Yêu cầu báo giá** cho sản phẩm chỉ bán sỉ.
 
-Trên trang chủ `/` ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)), lưới hoa nhỏ chuyển thành dải cuộn ngang các thẻ rộng trên điện thoại (`≤ 767 px`, tải bản ảnh `mobileMedium` để giữ sắc nét trên màn hình mật độ cao), và mục **Chuyện làng hoa** hiển thị thành ba thẻ chuyển nội dung có ảnh minh họa (`Lịch sử & nhịp ngày`, `Đường vào làng & bản đồ`, `Nhật ký luống & lời kể`, hỗ trợ phím mũi tên) thay cho ba dòng đóng/mở trơn.
+Trên trang chủ `/` ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)), lưới hoa nhỏ chuyển thành dải cuộn ngang các thẻ rộng trên điện thoại (`≤ 767 px`, tải bản ảnh `mobileMedium` để giữ sắc nét trên màn hình mật độ cao), và mục **Chuyện làng hoa** hiển thị thành ba thẻ chuyển nội dung có ảnh minh họa (`Lịch sử làng nghề`, `Đường vào làng & bản đồ`, `Nhật ký luống & lời kể`, hỗ trợ phím mũi tên) thay cho ba dòng đóng/mở trơn.
 
 [Truy vấn quy cách](../../apps/api/src/modules/catalog/retail-offer.ts) dùng chung cho danh sách, chi tiết, hoa trên trang chủ và sản phẩm nổi bật của vườn. `retailOffer` có `id`, `label`, `unit`, `price` hoặc bằng `null`. Sản phẩm phải mở bán lẻ hoặc là hộp mẫu. Quy cách phải hoạt động, còn hàng và có giá dương sau khi lấy giá riêng hoặc giá lẻ của sản phẩm. Thứ tự ưu tiên theo vị trí, ngày tạo rồi mã, không hứa giá thấp nhất. Bộ lọc lẻ và mẫu loại sản phẩm không có quy cách mua được **trước khi phân trang**. Sắp xếp giá dùng giá quy cách hiển thị, riêng kênh sỉ dùng giá tham khảo. Giỏ vẫn kiểm tra lại giá và tồn.
 
@@ -59,7 +59,7 @@ Trên [chi tiết sản phẩm](../../apps/web/src/features/catalog/pages.tsx), 
 
 [Danh sách sản phẩm của nhà vườn](../../apps/web/src/features/catalog/manage.tsx) hiển thị ảnh thu nhỏ, dạng hoa, số biến thể, tồn theo từng đơn vị, giá tham khảo của hai kênh và trạng thái. Mở tên sản phẩm để sửa, hoặc mở menu dòng để ẩn sản phẩm đang hiển thị. `GET /api/my/products` tổng hợp tồn của các biến thể đang hoạt động theo từng sản phẩm và đơn vị trong trang hiện tại. Backend xác định nhà vườn của người dùng trước khi đọc dữ liệu và kiểm tra chủ sở hữu trước khi ẩn.
 
-[Quản lý phân loại](../../apps/web/src/features/catalog/admin-categories.tsx) dùng bảng tên và số sản phẩm công khai. Mở menu dòng để đổi tên hoặc xóa. Khi phân loại còn được sử dụng, API trả lỗi xung đột để giao diện giữ dữ liệu và báo lý do.
+[Quản lý phân loại](../../apps/web/src/features/catalog/admin-categories.tsx) dùng lưới thẻ gọn có ảnh vuông 64 px, tên và số sản phẩm công khai; bấm tên mở danh mục công khai đã lọc. Mở menu trên thẻ để đổi tên hoặc xóa. Khi phân loại còn được sử dụng, API trả lỗi xung đột để giao diện giữ dữ liệu và báo lý do.
 
 ## Backend
 
@@ -162,7 +162,7 @@ Lưới hoa và thẻ trang chủ nhận URL `medium` từ đối tượng ảnh
 
 ### Lọc gọn và giá trên thẻ (TK-21)
 
-Tìm kiếm có nút xóa từ khóa, chip loại hoa cuộn ngang và nút “Lọc” mở Sheet chứa dạng, thứ tự và nhà vườn. Giá trên thẻ kèm đơn vị và dùng màu mực. Chi tiết sản phẩm giữ thẻ giá kraft. Người dùng có thể đổi bộ lọc từ bàn phím, đóng Sheet bằng Escape và quay lại nút đã mở. Query và API danh mục tiếp tục dùng cùng tham số. Khối “Người giữ mùa hoa” đọc thêm ảnh vườn, loại hoa chính và trạng thái ghé từ phản hồi hồ sơ đang dùng.
+Tìm kiếm có nút xóa từ khóa, chip loại hoa cuộn ngang và nút “Lọc” mở hộp thoại hai cột chứa dạng, kênh, đánh giá, nhà vườn và còn hàng (thứ tự chỉ hiện trong hộp thoại trên điện thoại vì máy tính đã có ô ngoài trang). Giá trên thẻ kèm đơn vị và dùng màu mực. Chi tiết sản phẩm giữ thẻ giá kraft. Người dùng có thể đổi bộ lọc từ bàn phím, đóng Sheet bằng Escape và quay lại nút đã mở. Query và API danh mục tiếp tục dùng cùng tham số. Khối “Người giữ mùa hoa” đọc thêm ảnh vườn, loại hoa chính và trạng thái ghé từ phản hồi hồ sơ đang dùng.
 
 ### Thẻ trạng thái và lịch mùa (TK-22)
 
@@ -229,8 +229,10 @@ Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạ
 ## Trải nghiệm công khai v2: trang chủ theo nhu cầu, `/lang-hoa` và xem nhanh (Việc 2, 02/12/2026)
 
 - **Trang chủ ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)):**
-  - Hero đổi ảnh theo mùa từ ngày Việt Nam (`brand-hero-season-{xuan,he,thu,dong}` cùng biến thể `-tall` qua `BrandImage`, tên ảnh được kiểm kiểu) kèm dải **Hôm nay ở Tây Tựu** lấy số thực từ `GET /api/home` (`openFarms` vườn đang mở cửa, lứa sắp cắt, lứa vừa rời vườn).
-  - Sau dải hôm nay là hoa tháng này, nhà vườn, lứa có nhật ký, lịch trải nghiệm, vòng mùa và tin làng. Mở từng phần trong **Chuyện làng hoa** để đọc lịch sử, xem ảnh một ngày ngoài ruộng, bản đồ và nhận xét của khách. Vẫn có đường dẫn trực tiếp đến `/lang-hoa`.
+  - Hero đổi ảnh theo mùa từ ngày Việt Nam (`brand-hero-season-{xuan,he,thu,dong}` cùng biến thể `-tall` qua `BrandImage`, tên ảnh được kiểm kiểu); trên máy tính đủ rộng có bốn cảnh theo giờ để chọn.
+  - Ngay dưới hero là “Sắc hoa tháng N”, rồi nhà vườn, lứa có nhật ký, lịch trải nghiệm, khối “Tháng N ở Tây Tựu” (ba số liệu lứa hoa có liên kết, số vườn đang mở cửa dẫn tới bản đồ, thước tháng và danh sách loài; máy tính xếp hai cột), tin làng kèm bảng giá và **Chuyện làng hoa**. Số liệu chỉ hiện một lần. “Một ngày ở Tây Tựu” nằm ở [trang làng](village.md). Vẫn có đường dẫn trực tiếp đến `/lang-hoa`.
+  - Ô lớn và các ô đầu của “Sắc hoa” không lấy cây giống khi còn hoa: `bloomsFirst` trong [season.ts](../../apps/web/src/features/catalog/season.ts) đưa sản phẩm `form = seedling` xuống cuối, giữ thứ tự còn lại của API. `seasonal.products` của `GET /api/home` cũng không gồm cây giống ([catalog-home.service.ts](../../apps/api/src/modules/catalog/catalog-home.service.ts), kiểm tra ở [home-season.test.mjs](../../tests/integration/home-season.test.mjs)); điều kiện “đủ bốn sản phẩm đang mùa” chỉ đếm hoa.
+  - Danh mục `GET /api/products` không kèm `sort` (mục **Mới nhất** mặc định) xếp cây giống sau mọi dạng hoa, trong mỗi nhóm mới nhất trước. Gửi `sort=newest` vẫn xếp thuần theo ngày tạo. Kiểm tra ở [catalog-traceability.test.mjs](../../tests/integration/catalog-traceability.test.mjs).
   - Trong [style.css](../../apps/web/src/style.css), `.reveal` giữ `opacity: 0.94 -> 1` kết hợp `translateY(14px -> 0)` khi cuộn để mọi khối dưới nếp gấp vẫn hiển thị đầy đủ trên ảnh chụp toàn trang, máy in hoặc khi nhảy neo, và tắt hoàn toàn chuyển động khi bật `prefers-reduced-motion: reduce`.
 - **Trang `/lang-hoa` có nguồn trích dẫn TK-13 ([village-page.tsx](../../apps/web/src/features/village/village-page.tsx), [village-content.ts](../../apps/web/src/features/village/village-content.ts)):** Trình bày lịch sử làng nghề bằng `Timeline`, hộp thông tin hành chính/tọa độ, bốn nét đặc sắc (cúc thắp đèn ban đêm, nhà lưới trồng hoa ly, chợ hoa đêm, bó giấy kraft), `SeasonWheel`, khoảnh khắc nhật ký thật từ `GET /api/home` và mục `#nguon` ghi rõ 8 nguồn đối chiếu `[1]..[8]` (VTV, Báo Hà Nội Mới, Báo Nhân Dân, Dân Trí, Tuổi Trẻ/PLO, VietNamNet, VOV, Nghị quyết 1656/NQ-UBTVQH15). Số liệu không có nguồn xác thực được lược bỏ.
 - **Danh mục `/hoa` & chi tiết `/hoa/:slug` ([components.tsx](../../apps/web/src/features/catalog/components.tsx), [pages.tsx](../../apps/web/src/features/catalog/pages.tsx)):** Phần đầu `/hoa` dùng dải hero gọn theo mùa; thẻ sản phẩm hiển thị ảnh bìa kèm ảnh hover `hoverCover` khi di chuột trên thiết bị hỗ trợ hover, nhãn `'Có nhật ký lô'` khi `hasBatch` đúng và nút `Xem nhanh` mở `ProductQuickView` ngay không rời trang danh mục; chi tiết `/hoa/:slug` giữ cột mua dính và thẻ **Từ vườn** có triện `Seal` BQL.
@@ -239,7 +241,7 @@ Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạ
 ## Hoàn thiện trang công khai (Việc 4, 04/12/2026)
 
 - **Từ thẻ sang trang sản phẩm:** bấm ảnh thẻ ở trang chủ hoặc danh mục thì ảnh phóng sang ảnh lớn của trang chi tiết (trình duyệt hỗ trợ View Transitions). [ProductPhotoLink](../../apps/web/src/features/catalog/product-photo-link.tsx) nạp trước `GET /api/products/:slug` bằng cùng [productQuery](../../apps/web/src/features/catalog/api.ts) với trang đích (`staleTime` 30 giây), nên không gọi hai lần. Giảm chuyển động thì chuyển trang tức thì.
-- **Trang chủ:** “Một ngày ở Tây Tựu” có đủ 6 chặng với ảnh ngang/dọc riêng; ảnh khoảnh khắc không trùng `/lang-hoa` và mỗi công đoạn nhật ký chỉ lấy một ảnh ([moments.ts](../../apps/web/src/features/village/moments.ts), [moments.test.ts](../../apps/web/src/features/village/moments.test.ts)). Hero đúng mùa được preload.
+- **Ảnh khoảnh khắc:** trang chủ và `/lang-hoa` không dùng trùng ảnh, mỗi công đoạn nhật ký chỉ lấy một ảnh ([moments.ts](../../apps/web/src/features/village/moments.ts), [moments.test.ts](../../apps/web/src/features/village/moments.test.ts)). Hero đúng mùa được preload.
 - **Danh mục:** dải đầu trang dùng ảnh hero theo mùa.
 - **Khoảnh khắc ở `/lang-hoa`:** dải ảnh giữ khung 4:3; trước đó ảnh bị kéo cao theo thuộc tính `height` nên phóng nhòe.
 - **Chân trang:** cả hai biến thể dùng liên kết “Nguồn ảnh & giấy phép” dẫn tới `/nguon-anh`.
@@ -273,3 +275,7 @@ Chỉ thay cách trình bày (dùng [FactList](../../apps/web/src/components/fac
 ## Thêm loại hoa từ nút đầu trang (22/12/2026)
 
 Trên `/quan-tri/loai-hoa`, nút "Thêm phân loại" ở đầu trang mở biểu mẫu; lưu xong biểu mẫu tự đóng, hoặc bấm "Đóng". Đổi tên và xóa vẫn nằm trong menu dòng. API không đổi ([admin-categories.tsx](../../apps/web/src/features/catalog/admin-categories.tsx)).
+
+## Bố cục trang (23/12/2026)
+
+Trang tạo/sửa sản phẩm chia biểu mẫu và cột phải (thẻ hoa xem trước như ở danh mục, bật/tắt hiển thị); thanh lưu dính đáy. Thêm/sửa biến thể mở trong ngăn kéo.

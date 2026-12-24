@@ -15,7 +15,9 @@ class RepositoryChecks(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "repo"
-        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules", ".venv"))
+        # Bỏ qua thư mục tạm không theo dõi trong git: E2E chạy cùng lúc vẫn đang ghi và xóa ảnh trong đó.
+        skipped = (".git", "__pycache__", "node_modules", ".venv", ".e2e", "reports", "test-results", "dist")
+        shutil.copytree(ROOT, self.root, ignore=shutil.ignore_patterns(*skipped))
 
     def test_repository_baseline_is_valid(self):
         self.assertEqual(repository_errors(self.root), [])

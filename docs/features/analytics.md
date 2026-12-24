@@ -20,7 +20,7 @@ Từ 1.000 px, [trang thống kê](../../apps/web/src/features/analytics/pages.t
 
 Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), kỳ có một hoặc hai ngày phát sinh doanh số hiện thanh ngang theo ngày; từ ba ngày trở lên hiện biểu đồ cột. Khi không có giao dịch, trang giải thích tình trạng của kỳ đã chọn.
 
-- [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) và [analytics.module.css](../../apps/web/src/features/analytics/analytics.module.css): kỳ báo cáo hiển thị bằng ngày/tuần/tháng tiếng Việt, thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), đối soát 3 kênh, biểu đồ cột theo ngày dựng bằng HTML/CSS (bảng số liệu nằm trong phần mở rộng), danh sách cảnh báo tồn lô và nút tải CSV. Biểu đồ chỉ hiện khi có ít nhất 3 ngày có doanh thu dương; dữ liệu rỗng hoặc thưa được giải thích bằng câu trạng thái. Tỷ lệ không có mẫu số dùng `—`, đánh giá và hàng xếp hạng không có số liệu không hiện như điểm 0; chuyên mục chưa có giao dịch dùng `—` ở cột GMV. Nút và nhãn dùng token workspace `--night`.
+- [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) và `analytics.module.css` (đã gỡ ngày 23/12/2026): kỳ báo cáo hiển thị bằng ngày/tuần/tháng tiếng Việt, thẻ chỉ số tổng hợp, lưới 3 thẻ sức khỏe vận hành cho toàn bộ `BQL_ROLES` (`Phễu báo giá sỉ (RFQ)`, `Cảnh báo SLA vận hành`, `Phễu duyệt nhà vườn (KYC)`), đối soát 3 kênh, biểu đồ cột theo ngày dựng bằng HTML/CSS (bảng số liệu nằm trong phần mở rộng), danh sách cảnh báo tồn lô và nút tải CSV. Biểu đồ chỉ hiện khi có ít nhất 3 ngày có doanh thu dương; dữ liệu rỗng hoặc thưa được giải thích bằng câu trạng thái. Tỷ lệ không có mẫu số dùng `—`, đánh giá và hàng xếp hạng không có số liệu không hiện như điểm 0; chuyên mục chưa có giao dịch dùng `—` ở cột GMV. Nút và nhãn dùng token workspace `--night`.
 
 ## Backend
 
@@ -54,10 +54,11 @@ Trong [báo cáo doanh số](../../apps/web/src/features/analytics/pages.tsx), k
 
 Giao diện dùng tiếng Việt thường: “Doanh số” thay “GMV”, “Tỷ lệ chào giá được chọn”, “Số dư ví khớp sổ cái”, “Việc vận hành quá hạn”, “Phễu duyệt hồ sơ nhà vườn”. Số thập phân dùng dấu phẩy và thời gian phản hồi đổi sang giờ/ngày khi dài ([format.ts](../../apps/web/src/lib/format.ts)). Vùng bảng cuộn ngang có tên và focus được bằng bàn phím. Công thức, API và tệp CSV không đổi.
 
-
 ## Biểu đồ SVG trực quan trên trang thống kê (20/12/2026)
 
-- **Biểu đồ thanh ngang SVG nội tuyến** ([pages.tsx](../../apps/web/src/features/analytics/pages.tsx), [analytics.module.css](../../apps/web/src/features/analytics/analytics.module.css)): bổ sung thành phần `HorizontalBarChart` (không dùng thư viện biểu đồ ngoài, có `<title>` và `aria-label` đầy đủ cho trình đọc màn hình) bên cạnh các bảng số liệu giữ nguyên cho:
+Từ 22/12/2026 mục này chỉ còn mô tả trang số liệu nhà vườn; trang của Ban quản lý xem [Trang số liệu trên Bàn điều hành](#trang-số-liệu-trên-bàn-điều-hành-22122026).
+
+- **Biểu đồ thanh ngang SVG nội tuyến** ([pages.tsx](../../apps/web/src/features/analytics/pages.tsx), `analytics.module.css` (đã gỡ ngày 23/12/2026)): bổ sung thành phần `HorizontalBarChart` (không dùng thư viện biểu đồ ngoài, có `<title>` và `aria-label` đầy đủ cho trình đọc màn hình) bên cạnh các bảng số liệu giữ nguyên cho:
   - Doanh thu theo 3 kênh (bán sỉ B2B, bán lẻ, tham quan) trên cả thống kê nhà vườn và thống kê BQL.
   - Sản phẩm bán chạy (thống kê nhà vườn), bảng xếp hạng nhà vườn và thống kê theo loại hoa (thống kê BQL).
   - Chuỗi doanh thu theo ngày khi kỳ chọn có 1–2 ngày phát sinh giao dịch (thay vì ẩn biểu đồ khi dưới 3 ngày).
@@ -77,3 +78,22 @@ Mục này thay cho mô tả biểu đồ SVG ở trên.
 - "Theo loại hoa" chỉ vẽ **số sản phẩm đang bán**; doanh số bán lẻ theo loại nằm trong bảng.
 - Ngày hiển thị theo dạng `dd/mm/yyyy`; dịp lễ được đánh dấu trên cột tương ứng.
 - API không đổi. Trang `/quan-ly/thong-ke` dùng chung các thành phần này.
+
+## Kỳ trước và doanh thu theo ngày của BQL
+
+`GET /api/admin/analytics` trả thêm hai phần để Bàn điều hành so sánh và vẽ biểu đồ:
+
+- `previous = { from, to, gmvVnd, wholesaleOrders, retailOrders, tourBookings }`: kỳ cùng độ dài, kết thúc 1 ms trước `from`, dùng đúng định nghĩa của `finance.channels.total.gmvVnd` và `overview`. `gmvVnd` là `null` khi không có quyền tài chính; các số đếm vẫn trả về.
+- `finance.dailyByChannel = { day, wholesaleVnd, retailVnd, tourismVnd }[]`: đủ mọi ngày lịch Việt Nam của kỳ theo thứ tự tăng dần, ngày không phát sinh ghi `"0"`, số tiền là chuỗi đồng nguyên; tổng từng cột bằng `finance.channels.*.gmvVnd`. `dailySeries` giữ nguyên (chỉ ngày có doanh thu).
+
+Kỳ trước bằng 0 thì giao diện ghi "Kỳ trước chưa có doanh số", không tính phần trăm. Dữ liệu demo có lịch sử khoảng 75 ngày ([lịch sử giao dịch demo](../development.md#demo-history)) nên kỳ 90 ngày và 12 tháng rơi vào trường hợp này. Kiểm thử tích hợp: [analytics-windows.test.mjs](../../tests/integration/analytics-windows.test.mjs).
+
+## Trang số liệu trên Bàn điều hành (22/12/2026)
+
+Phần BQL tách sang [admin-statistics.tsx](../../apps/web/src/features/analytics/admin-statistics.tsx); trang số liệu nhà vườn trong [pages.tsx](../../apps/web/src/features/analytics/pages.tsx) không đổi hình thức. Bố cục: một khung bốn số chính, biểu đồ doanh số lớn, bảng theo kênh cạnh ký quỹ, ba khung (phễu báo giá, duyệt hồ sơ, việc quá hạn), rồi xếp hạng nhà vườn cạnh loại hoa. Vai trò không có quyền tài chính chỉ thấy phần vận hành.
+
+Biểu đồ dùng chung với Tổng quan BQL ở [charts/](../../apps/web/src/features/analytics/charts): [revenue-data.ts](../../apps/web/src/features/analytics/charts/revenue-data.ts) gom cột theo ngày (7, 30 ngày), tuần (90 ngày) hoặc tháng (12 tháng); [revenue-chart.tsx](../../apps/web/src/features/analytics/charts/revenue-chart.tsx) lo chú giải, thông báo khi trống và bảng số liệu mở rộng; phần Recharts tải lười. Màu cố định: Đơn sỉ `#6246a8`, Bán lẻ `#c98316`, Tham quan `#1f8f6b`. Kiểm thử đơn vị: [revenue-data.test.ts](../../apps/web/src/features/analytics/charts/revenue-data.test.ts), [delta.test.ts](../../apps/web/src/features/analytics/delta.test.ts).
+
+## Thống kê nhà vườn trên chuẩn Bàn điều hành (23/12/2026)
+
+`/quan-ly/thong-ke` dùng chung biểu đồ và khung với trang số liệu BQL ([pages.tsx](../../apps/web/src/features/analytics/pages.tsx)): doanh số đã tất toán theo ngày (trục dd/MM), một hàng chỉ số vận hành, bảng ba kênh có phí sàn và thực nhận, một bảng sản phẩm bán chạy, bảng lô sắp hết. API không đổi và không có kỳ trước để so sánh.

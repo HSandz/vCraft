@@ -191,7 +191,6 @@ Trang truy xuất công khai báo "nhà vườn đang tạm ngưng" khi **nhà v
 
 Khi vườn sửa lô đang giữ hàng, [dịch vụ truy xuất](../../apps/api/src/modules/traceability/traceability.service.ts) khóa lô và từ chối đổi đơn vị đã khai báo bằng `409 BATCH_UNIT_RESERVED`. Ví dụ 100 cành đã giữ không thể chuyển thành 100 bó. Khi chốt và đóng gói, [dịch vụ đơn](../../apps/api/src/modules/orders/batch-capacity.ts) kiểm tra lại đơn vị và phân loại của từng lô so với dòng yêu cầu. Xem [ca đổi đơn vị trước khi nhận chào giá](../../tests/integration/commercial-phase3.test.mjs).
 
-
 ## Giao diện chi tiết lô hoa và nhật ký (20/12/2026)
 
 - **Tab chuẩn truy cập** ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx), [stage-board.module.css](../../apps/web/src/features/traceability/stage-board.module.css)): khu vực `Ghi nhật ký · Xem nhật ký · Tem QR` dùng `role="tablist"` / `role="tab"` / `role="tabpanel"` với đường gạch chân nổi bật và hỗ trợ phím mũi tên Trái/Phải, `Home`, `End`. Lô đã có mốc nhật ký mở mặc định ở tab `"Xem nhật ký"`; lô mới chưa có mốc mở ở `"Ghi nhật ký"`.
@@ -208,3 +207,17 @@ Trang truy xuất công khai ([lot-page.tsx](../../apps/web/src/features/traceab
 ## Bộ lọc lô của BQL (22/12/2026)
 
 Trang quản lý lô của BQL dùng hàng lọc chung [ListFilters](../../apps/web/src/features/workspace/data.tsx): ô tìm (gợi ý "Tên lô hoặc mã lô…"), trạng thái và "Xóa bộ lọc" trên một hàng ở máy tính. Tham số `tim`, `trang-thai`, `trang` không đổi.
+
+## Danh sách và bảng giai đoạn (23/12/2026)
+
+`/quan-ly/lo` mở ở bảng danh sách; `?xem=bang` mở bảng giai đoạn (mỗi cột 5 lô, “Xem thêm”). Thẻ lô chỉ ghi nhãn trạng thái khi khác “Đã công bố” ([manage.tsx](../../apps/web/src/features/traceability/manage.tsx)).
+
+## Bố cục trang truy xuất (23/12/2026)
+
+Từ 1024 px mỗi mốc nhật ký đặt chữ bên trái, ảnh lớn bên phải. Lối tới vườn và nhật ký trên ảnh bìa là nút viền.
+
+## Bố cục trang (23/12/2026)
+
+Danh sách lô và bảng giai đoạn dùng chung một hàng công cụ (tiêu đề "Danh sách lô" chỉ dành cho trình đọc màn hình); bảng sáu cột vừa khung ở 1440 px. Trang chi tiết lô: nhật ký ở cột chính; thông tin lô, lượng còn lại và tem QR (tải, in, chép liên kết) ở cột phải. Tạo lô, sửa thông tin lô và sửa mốc mở trong ngăn kéo.
+
+Bìa trang lô cao bằng màn hình ở mọi bề rộng (TK-36). Ở điện thoại, ảnh bám đỉnh màn hình và tem lô đè lên mép dưới ảnh. Ảnh cao tối đa 360px để bản ảnh vừa không bị phóng mờ; trên máy cao hơn, phần còn dư chia cho tem, cỡ tên lô và khoảng cách, hai nút nằm ở đáy màn hình đầu. Ảnh dọc chỉ rộng tới 365px vì cùng lý do; trên máy rộng hơn, hai bên được lấp bằng bản thu nhỏ của chính ảnh đó làm mờ nên không hở nền tối.

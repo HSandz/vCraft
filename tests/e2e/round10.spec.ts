@@ -6,7 +6,7 @@ import { markHistoricalOrder, test } from './fixtures';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page, type Route } from '@playwright/test';
+import { expect, type Page, type Route, type Locator } from '@playwright/test';
 
 const adminEmail = process.env.ADMIN_EMAIL || 'quantri@vbloom.example';
 const adminPassword = process.env.ADMIN_PASSWORD || 'Admin12345';
@@ -57,6 +57,9 @@ async function login(page: Page, email: string, password = demoPassword) {
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).not.toHaveURL(/dang-nhap/);
 }
+
+const todoChips = (panel: Locator) =>
+  panel.getByRole('group', { name: 'Lọc việc theo nhóm' }).getByRole('button');
 
 test.describe('Vòng 10 — Xác thực và tài khoản (A.1–A.8)', () => {
   test('header, footer, bố cục thẻ và lỗi đăng nhập có tiêu điểm + liên kết quên mật khẩu', async ({
@@ -330,6 +333,8 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await login(page, adminEmail, adminPassword);
     await expect(page).toHaveURL(/\/quan-tri$/);
     const adminTodo = page.getByRole('region', { name: 'Việc cần xử lý' });
+    // Nhóm không quá 5 mục chỉ hiện lối sang danh sách đầy đủ khi chọn chip của nhóm.
+    await todoChips(adminTodo).nth(1).click();
     await expect(adminTodo.getByRole('link', { name: /^Xem tất cả \(\d/ }).first()).toBeVisible();
     await expect(adminTodo).toContainText(/Chờ|Quá hạn/);
     await expect(adminTodo).not.toContainText(/\d+ mục/);
@@ -756,6 +761,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     failWork = false;
     await retryAdminBtn.click();
     await expect(retryAdminBtn).toHaveCount(0);
+    await todoChips(adminTodoPanel).nth(1).click();
     await expect(
       adminTodoPanel.getByRole('link', { name: /^Xem tất cả \(\d/ }).first(),
     ).toBeVisible();
@@ -827,6 +833,8 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     // Nhóm phản ánh cũng dẫn tới đơn nên chỉ lấy trong nhóm đơn trễ hạn.
     await page.goto('/quan-tri');
     await expect(adminTodoPanel.locator('ul li').first()).toBeVisible();
+    const lateChip = todoChips(adminTodoPanel).filter({ hasText: 'Đơn trễ hạn' });
+    if (await lateChip.count()) await lateChip.click();
     const lateLinks = adminTodoPanel
       .getByRole('region', { name: 'Đơn trễ hạn' })
       .locator('ul li a');

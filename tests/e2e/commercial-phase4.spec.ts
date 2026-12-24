@@ -84,7 +84,7 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
     ).toBeVisible();
     await expect(farmPage.getByRole('img', { name: /^Biểu đồ doanh thu theo ngày/ })).toBeVisible();
     await expect(farmPage.getByText('Số dư ví khớp sổ cái')).toBeVisible();
-    await farmPage.getByRole('button', { name: '7 ngày', exact: true }).click();
+    await farmPage.getByRole('radio', { name: '7 ngày', exact: true }).check();
     await expect(farmPage.getByRole('link', { name: 'Tải CSV đối soát' })).toHaveAttribute(
       'href',
       '/api/my/analytics/export.csv?period=7d',
@@ -93,6 +93,7 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
 
     // Farm wallet ledger link for tourism entries -> /quan-ly/tham-quan (never /quan-ly/phan-viec/null)
     await farmPage.goto('/quan-ly/vi-tien');
+    await farmPage.getByRole('tab', { name: 'Ký quỹ và phí' }).click();
     await expect(farmPage.getByRole('heading', { name: 'Lịch sử ký quỹ và phí' })).toBeVisible();
     await expect(farmPage.locator('a[href="/quan-ly/phan-viec/null"]')).toHaveCount(0);
     await expect(
@@ -145,7 +146,7 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
       adminPage.getByRole('heading', { name: 'Doanh số toàn sàn và đối soát ký quỹ' }),
     ).toBeVisible();
     await expect(
-      adminPage.getByRole('img', { name: /^Doanh thu toàn sàn theo ngày/ }),
+      adminPage.getByRole('figure', { name: /^Doanh thu toàn sàn theo ngày/ }),
     ).toBeVisible();
     await expect(adminPage.getByText('Chênh lệch ký quỹ: 0 đ')).toBeVisible();
     await fits(adminPage);

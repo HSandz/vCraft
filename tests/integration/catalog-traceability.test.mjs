@@ -555,6 +555,38 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     expect((await anon.get(`/api/products/${a.product.slug}`)).status).toBe(404);
   });
 
+  it('thứ tự mặc định đưa cây giống xuống sau hoa; sort=newest vẫn thuần theo ngày tạo', async () => {
+    const anon = new Client(ctx.url);
+    // Đọc hết các trang: CSDL kiểm thử dùng chung có thể có nhiều hơn một trang sản phẩm.
+    const slugs = async (query) => {
+      const all = [];
+      for (let page = 1; ; page += 1) {
+        const { items, total } = (await anon.get(`/api/products?pageSize=24&page=${page}${query}`))
+          .body;
+        all.push(...items.map((item) => item.slug));
+        if (!items.length || all.length >= total) return all;
+      }
+    };
+    const newest = await slugs('&sort=newest');
+    expect(newest.length).toBeGreaterThan(1);
+    const setForm = (form) =>
+      ctx.database.query('UPDATE products SET form = $1 WHERE slug = $2', [form, newest[0]]);
+    await setForm('seedling');
+    try {
+      // CSDL dùng chung có thể đã có cây giống từ ca khác: tách theo dữ liệu thật, không giả định chỉ có một.
+      const rows = await ctx.database.query("SELECT slug FROM products WHERE form = 'seedling'");
+      const nursery = new Set(rows.map((row) => row.slug));
+      expect(nursery.has(newest[0])).toBe(true);
+      expect(await slugs('')).toEqual([
+        ...newest.filter((slug) => !nursery.has(slug)),
+        ...newest.filter((slug) => nursery.has(slug)),
+      ]);
+      expect(await slugs('&sort=newest')).toEqual(newest);
+    } finally {
+      await setForm('cut');
+    }
+  });
+
   it('lọc /api/my/batches?status=public trả cả lô đã đóng và qr.png hỗ trợ tham số thử lại ?t=', async () => {
     const extraDraft = (
       await b.client.post('/api/my/batches', {

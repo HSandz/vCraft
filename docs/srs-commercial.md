@@ -267,6 +267,7 @@ stateDiagram-v2
     InProduction --> Packed: Farm packs & attaches Batch QR
     Packed --> InTransit: Handed to Shipper / 3PL / Pickup started
     InTransit --> Delivered: PoD photo + recipient verification uploaded
+    InTransit --> Delivered: Coordinator closes short (part delivered, no open shipment)
     Delivered --> Confirmed: Buyer confirms or inspection timer expires
     Pending --> Reallocated: BQL reallocates + confirmations complete
     InProduction --> Reallocated: BQL reallocates + confirmations complete
@@ -274,7 +275,10 @@ stateDiagram-v2
     Disputed --> Confirmed: Dispute resolved
     Pending --> Cancelled: Order cancelled or BQL cancels part
     InProduction --> Cancelled: Order cancelled or BQL cancels part
+    Packed --> Cancelled: Order cancelled or BQL cancels part
 ```
+
+A shipment that cannot be handed over is marked failed with a reason; its quantity can then be planned on another shipment. Closing short refunds the undelivered quantity at settlement. Details: [logistics](features/logistics.md).
 
 ### 4.4 SM-04: B2C Retail & Sample Order Lifecycle
 
@@ -285,7 +289,11 @@ stateDiagram-v2
     PendingPayment --> Confirmed: Gateway/VietQR webhook verified
     PendingPayment --> Cancelled: Payment TTL (30m) expired
     Confirmed --> Preparing: Farm accepts & packs
+    Confirmed --> Cancelled: Buyer, farm or BQL cancels (paid orders refunded in full)
+    Preparing --> Cancelled: Farm or BQL cancels; buyer once delivery is over 24h late
     Preparing --> InTransit: Shipper/3PL picks up
+    InTransit --> Preparing: Delivery failed (reason recorded, new PIN and PoD required)
+    InTransit --> Cancelled: BQL cancels
     InTransit --> Delivered: PoD uploaded
     Delivered --> Completed: Buyer confirms or 24h window passes
     Delivered --> Disputed: Buyer opens quality/missing-item claim within 24h
@@ -322,7 +330,10 @@ stateDiagram-v2
     Confirmed --> CheckedIn: Farm scans QR pass at gate
     CheckedIn --> Completed: Visit end time passed -> Review unlocked
     Confirmed --> Cancelled: Cancelled within farm free-cancel window
-    Confirmed --> NoShow: Slot end time passed without check-in
+    Confirmed --> Cancelled: Farm closes the slot (full refund)
+    Confirmed --> Cancelled: Buyer reports host absent, BQL rules refund
+    Confirmed --> NoShow: 24h after slot end without check-in or report
+    Confirmed --> NoShow: Buyer reports host absent, BQL rules for the farm
 ```
 
 ### 4.7 SM-07: Three-Party Dispute Lifecycle
@@ -508,6 +519,9 @@ stateDiagram-v2
     - **VNPay & MoMo Gateways:** Hosted redirect / app-to-app checkout with HMAC-verified IPN callbacks.
     - **Manual Bank Transfer Proof (B2B Fallback):** Buyer uploads transfer receipt image (`private`); `Finance Admin` verifies & posts ledger entry.
     - **Cash on Delivery (COD):** Allowed only for B2C retail/sample orders `<= 2,000,000 VND` from farms opting into COD (with shipper PoD cash-collection reconciliation).
+    - COD cash stays with the farm: the ledger records the sale, the cash already collected and the commission, so the wallet only moves by the commission and may go negative.
+    - Every transfer receipt gets an answer. `Finance Admin` confirms it or rejects it with a reason; a rejected deposit receipt extends the deposit deadline by 24 hours. While a receipt is waiting, the deposit deadline does not cancel the order. Money confirmed after the order can no longer take it is recorded as a pending refund.
+    - Refunds the gateway does not return automatically are listed for `Finance Admin`, who transfers to the buyer's saved refund account and records the bank reference.
   - `FR-PAY-02` `[v2.0 Commercial — New]`: **Wholesale Escrow Milestones:**
     - Default rule: **30% Deposit** due within 24 hours of `Buyer Accepted` (moves order to `In Production`), **70% Balance** due prior to dispatch (`Packed → In Transit`) OR held upfront (100% escrow option). Configurable per platform policy or verified corporate credit limit.
     - Funds enter `ESCROW_LEDGER` (`HeldInEscrow`) and are **never** disbursed to the farm until allocation completion or dispute verdict.

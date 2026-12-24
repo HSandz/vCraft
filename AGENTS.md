@@ -18,11 +18,12 @@
 
 ## Tổ chức và triển khai
 
-- Stack và quy ước kỹ thuật (KT-…) đã chọn ghi tại `docs/architecture.md`; khung môi trường đã có, tính năng nghiệp vụ chưa triển khai. Dùng đúng stack đó, không đổi công nghệ khi chưa ghi quyết định mới vào kiến trúc. Không bịa lệnh chạy, endpoint, schema hoặc đường dẫn triển khai chưa tồn tại.
+- Stack và quy ước kỹ thuật (KT-…) đã chọn ghi tại `docs/architecture.md`; các tính năng nghiệp vụ đã triển khai, mức hoàn thành từng yêu cầu ghi ở `docs/coverage.md`. Dùng đúng stack đó, không đổi công nghệ khi chưa ghi quyết định mới vào kiến trúc. Không bịa lệnh chạy, endpoint, schema hoặc đường dẫn triển khai chưa tồn tại.
 - Thứ tự triển khai và luồng làm đầu tiên nằm ở `docs/development.md`.
 - Tổ chức theo tính năng; frontend tại `apps/web/src/features/`, backend tại `apps/api/src/modules/`. Giữ tên tính năng thống nhất với docs.
 - Tách giao diện, xử lý nghiệp vụ và truy cập dữ liệu. Chọn mức trừu tượng vừa đủ, tái sử dụng quy ước hiện có trước khi thêm thư viện hoặc lớp mới.
-- Dùng CSS tự thiết kế theo định hướng ghi chú; giải thích nhu cầu nếu thêm thư viện giao diện lớn. Thư viện bản đồ và QR không mặc nhiên là thư viện giao diện dựng sẵn.
+- Giao diện ưu tiên kết quả chuyên nghiệp, dễ dùng. Người dùng đã cho phép (22/12/2026) dùng thư viện, component, template và tham khảo website bên ngoài; không bắt buộc tự viết CSS. Khi thêm thư viện: kiểm tra giấy phép, kích thước gói, khả năng tiếp cận, ghi lý do vào `docs/architecture.md`; không trộn hai bộ component cho cùng một việc và không sao chép nội dung, thương hiệu hay ảnh của bên khác.
+- Khu quản trị theo chuẩn hình thức “Bàn điều hành” tại `docs/features/workspace.md`: số liệu chính phải nổi bật, có so sánh kỳ trước và biểu đồ khi có chuỗi thời gian; không để số quan trọng ở cỡ chữ thường; không lồng thẻ trong thẻ. Biểu đồ dùng Recharts qua thành phần dùng chung.
 - Không dùng mock hoặc state chỉ trên trình duyệt thay cho nghiệp vụ và lưu trữ thực; đánh dấu rõ dữ liệu demo.
 - Backend kiểm tra dữ liệu, quyền, chủ sở hữu và trạng thái cho từng thao tác ghi. Không dựa riêng vào ẩn nút trên frontend.
 - Nhóm đã chọn làng hoa Tây Tựu (ghi tại `docs/architecture.md`); các nghề khác trong đề chỉ là ví dụ. Nhật ký và QR bắt buộc theo lô sản phẩm; các sản phẩm cùng lô dùng chung QR và mở trang truy xuất đúng lô. Không dùng ghi chú QR cũ để yêu cầu QR riêng từng sản phẩm.

@@ -32,6 +32,8 @@ Các đoạn lịch sử bên dưới viết khi nhà vườn còn là một lo�
 
 BQL duyệt/từ chối ở `/api/admin/artisans/:id/approve|reject` (gửi kèm `version`): chỉ đổi `artisan_profiles.status` và `statusReason`, **không đổi** trạng thái tài khoản. `PUT me/registration` chỉ khi `pending`/`rejected`, và service chặn thêm lần nữa (409 `FARM_NOT_ACTIVE`) khi hồ sơ đã duyệt.
 
+**Lọc và đếm theo trạng thái.** `GET /api/admin/artisans` trả `{ items, total, statusCounts }`. `q` tìm theo tên nhà vườn, tên chủ hộ và email tài khoản chủ hộ. `statusCounts` là số hồ sơ `pending`, `active`, `rejected`, `suspended` (không có thì 0), đếm bằng một truy vấn `GROUP BY` theo đúng từ khóa `q` nhưng không theo `status` đang chọn, nên tổng bốn số bằng số ở chip "Tất cả". Màn duyệt hiện năm chip kèm số (chip đang chọn có `aria-pressed`), ghi trạng thái vào tham số URL `trang-thai`; đang tải từ khóa mới hoặc lỗi thì chip không hiện số.
+
 **Tạm ngưng nhà vườn.** `POST /api/admin/artisans/:id/suspend { reason }` và `…/unsuspend` (kiểm duyệt viên và quản trị): chỉ khi `active` ↔ `suspended`, khóa dòng hồ sơ, ghi lịch sử, thông báo chủ và phát `AccountEvents.emitFarmSuspended` để module báo giá cho hết hiệu lực chào giá đang nộp. Giao diện ở mục "Tạm ngưng nhà vườn" của [admin.tsx](../../apps/web/src/features/artisans/admin.tsx) (lý do bắt buộc, có hộp thoại xác nhận). Khác với khóa tài khoản (chỉ `admin`/`super_admin`): chủ vẫn đăng nhập và mua hàng.
 
 **Điều kiện hiển thị công khai.** Mọi truy vấn công khai/khớp nhà vườn (danh bạ, bản đồ, sản phẩm, tham quan, hội thoại, tìm nhà vườn nhận báo giá…) dùng helper `activeFarmSql(farmAlias, ownerAlias)` trong [farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts) (mảnh điều kiện ANSI theo đường dẫn thuộc tính, ghép vào query builder hoặc câu lệnh còn lại của module khác), tức `nhà vườn.status = 'active' AND tài khoản chủ.status = 'active'`. Nhờ đó khóa tài khoản chủ **hoặc** tạm ngưng nhà vườn đều ẩn vườn ngay, không cần tính lại `publicReady`.
@@ -207,7 +209,6 @@ Chủ vườn có quyền xem ví, gửi yêu cầu rút và phản hồi khiế
 
 Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngân hàng. Chủ vườn bổ sung mã ngân hàng, số tài khoản và chủ tài khoản rồi chờ BQL duyệt. [Kiểm tra chung](../../apps/api/src/modules/artisans/farm-access.ts) khóa đọc hồ sơ cùng tài khoản chủ khi chào giá, tạo đơn, nhận điều phối lại hoặc bán vé. Chỉ dùng thông tin đã áp dụng trên hồ sơ. Thay đổi đang chờ không thay thế ngân hàng đã duyệt. Thiếu điều kiện trả `409 FARM_NOT_ELIGIBLE`. Đây là duyệt hồ sơ nội bộ, không xác minh qua ngân hàng bên ngoài.
 
-
 ## Giao diện hồ sơ nhà vườn, mở vườn và duyệt hồ sơ BQL (20/12/2026)
 
 - **Hồ sơ nhà vườn & mở nhà vườn** ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx), [apply.tsx](../../apps/web/src/features/artisans/apply.tsx), [manage.module.css](../../apps/web/src/features/artisans/manage.module.css)):
@@ -228,5 +229,21 @@ Hồ sơ đã công khai vẫn có thể được tìm thấy khi chưa có ngâ
 ## Duyệt hồ sơ: thao tác ở đầu trang (22/12/2026)
 
 - Trang chi tiết `/quan-tri/duyet-nha-vuon/:id` có dải trạng thái đầu trang: trạng thái, phiên bản và, với hồ sơ chờ duyệt, nút "Duyệt hồ sơ" (chính) cạnh "Từ chối hồ sơ" (bắt buộc lý do). Trạng thái không còn lặp ở các khung bên dưới.
-- Danh sách dùng hàng lọc chung `ListFilters`; `trang-thai` rỗng vẫn nghĩa là mọi trạng thái, không có tham số nghĩa là "Chờ duyệt".
+- Danh sách dùng hàng lọc chung `ListFilters`; không có `trang-thai` nghĩa là mọi trạng thái, hồ sơ chờ duyệt xếp đầu trang đang xem. Khối đề nghị cập nhật chỉ hiện khi có đề nghị.
 - Khi không có đề nghị cập nhật chờ duyệt, khung đó chỉ còn một dòng; phần chưa có chứng nhận/minh chứng dùng trạng thái rỗng gọn.
+
+## Hồ sơ vườn chia mục (23/12/2026)
+
+`/quan-ly/ho-so` của vườn đã duyệt có các mục theo `?muc=`: `gian-hang` (mặc định), `anh`, `vi-tri`, `ngan-hang`, `nhan-vien`, `lich`, `chung-nhan`. Một mục chỉ được dựng khi mở lần đầu rồi giữ lại, nên đổi mục không mất dữ liệu đang nhập; “Lưu thay đổi” lưu mọi mục đã sửa và mở mục đầu tiên bị lỗi. Trên điện thoại, dải mục cuộn ngang tự đưa mục đang mở vào tầm nhìn ([use-active-in-view.ts](../../apps/web/src/lib/use-active-in-view.ts)). Vườn chờ duyệt hoặc bị từ chối vẫn thấy thông tin đăng ký và ảnh minh chứng trên một trang.
+
+## Thẻ vườn và trang gian hàng (23/12/2026)
+
+Thẻ ở `/nha-vuon` giữ địa chỉ một dòng và có nút biểu tượng bản đồ (tên đọc “Xem trên bản đồ”) cạnh trạng thái đón khách. Ở trang vườn, “Yêu cầu báo giá nhà vườn” và “Nhắn tin với nhà vườn” là nút trên ảnh bìa; hoa nổi bật hiện một hàng bốn, mọi thẻ hoa có Xem nhanh; mục đang xem trên thanh mục đi theo vị trí cuộn.
+
+## Bố cục trang (23/12/2026)
+
+Hồ sơ vườn ([manage.tsx](../../apps/web/src/features/artisans/manage.tsx)): vườn đã duyệt có nhãn trạng thái cạnh tiêu đề; vườn chờ duyệt, bị từ chối hoặc tạm ngưng có khối đầu trang (tiêu đề trạng thái, lý do, việc cần làm, nút "Nộp lại hồ sơ" khi bị từ chối). Mỗi mục theo `?muc=`. Ảnh đại diện và ảnh vườn chia hai cột, ảnh vườn sáu ô một hàng trên máy tính. Thêm nhân viên và thêm/sửa chứng nhận mở trong ngăn kéo. Lịch đón khách mỗi ngày một hàng, hoạt động là chip chọn. Mở nhà vườn ([apply.tsx](../../apps/web/src/features/artisans/apply.tsx)) là một biểu mẫu với cột phải "Sau khi gửi hồ sơ".
+
+Ô thêm ảnh dùng chung ([media.tsx](../../apps/web/src/features/workspace/media.tsx)): cả ô là vùng chọn, chọn xong mới hiện ảnh xem trước và nút **Thêm ảnh**; nút thùng rác ở góc ảnh vẫn có tên "Xóa ảnh N".
+
+Hồ sơ chờ duyệt và bị từ chối: khối trạng thái có việc cần làm bên trái, ba bước duyệt bên phải. Ngày gửi lấy từ `submittedAt` của `GET /api/artisans/me` (lần nộp đầu, nộp lại không đổi), ngày từ chối lấy từ `review.reviewedAt`. Ảnh minh chứng đặt cạnh ghi chú ảnh được dùng để xét duyệt.

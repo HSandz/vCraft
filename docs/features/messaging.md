@@ -8,6 +8,8 @@ Hộp thư triển khai các yêu cầu nhắn tin của [đặc tả thương m
 
 Mở hội thoại từ hồ sơ vườn, yêu cầu báo giá, đơn hàng hoặc hồ sơ khiếu nại. **Hộp thư** liệt kê các cuộc trò chuyện và số tin chưa đọc. Người gửi có thể bổ sung ảnh, đính kèm thẻ sản phẩm, lô hoặc chào giá, sửa trong năm phút và thu hồi tin. Điều phối hoặc kiểm duyệt có thể đọc nội dung gốc và lịch sử sửa trong các luồng đơn và khiếu nại thuộc phạm vi hòa giải.
 
+Mỗi dòng trong danh sách có ngày và trích 90 ký tự đầu của tin cuối (`lastMessage` của `GET /api/inbox`), để phân biệt nhiều hội thoại với cùng một vườn. Tin cuối đã thu hồi chỉ ghi “Tin đã thu hồi”, API không trả nội dung cũ.
+
 ## Luồng hoạt động đầu cuối
 
 Khi khách mở hội thoại từ yêu cầu báo giá, API kiểm tra khách sở hữu yêu cầu và vườn có lời mời. Khi vườn trả lời, API kiểm tra chủ vườn hoặc nhân viên còn hoạt động của đúng vườn. Bản ghi tin nhắn được lưu và giao dịch phát tín hiệu PostgreSQL. Các thẻ nhận SSE, kiểm tra phiên và quyền của người dùng, rồi tải lại dữ liệu hội thoại và số tin chưa đọc.
@@ -63,3 +65,9 @@ Trong khung soạn, **Đính kèm ảnh** và **Đính kèm thẻ** là hai nút
 ## Kiểm tra hộp thư có nội dung
 
 Trong môi trường demo, mở `/hop-thu` bằng khách mua hoặc vườn liên quan đến khiếu nại đang hòa giải. [Bộ nạp](../../apps/api/src/database/seed/commercial-phase4.ts) bổ sung trao đổi giữa các tài khoản hư cấu qua dịch vụ nhắn tin cho trường hợp chưa có hội thoại tương ứng. Quyền xem và gửi dựa trên giao dịch như các hội thoại khác.
+
+## Bố cục trang (23/12/2026)
+
+Chưa có hội thoại: một trạng thái rỗng giữa trang với nút tới nơi bắt đầu trao đổi theo vai trò. Máy tính mở sẵn hội thoại mới nhất chỉ khi nó không còn tin chưa đọc (mở hội thoại là đánh dấu đã đọc).
+
+Điện thoại chỉ còn một nút quay lại (của trang); nút gửi là biểu tượng, tên vẫn là "Gửi tin nhắn".

@@ -185,6 +185,8 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       }),
     );
     await makeSeasonBatch(a1, { form: 'seedling', publishedAtMs: t0 + 60_000 });
+    // Đủ bốn sản phẩm hoa đang mùa (cây giống không tính) để trang chủ dùng dải mùa thay vì toàn danh mục.
+    await makeSeasonBatch(a1, { form: 'pot', publishedAtMs: t0 + 65_000 });
     await makeSeasonBatch(a1, { form: 'pot', publishedAtMs: t0 + 70_000 });
     await makeSeasonBatch(a1, { form: 'cut', batchStatus: 'closed', publishedAtMs: t0 + 80_000 });
     const a2Arr = await makeBatch(a2, { form: 'arrangement', publishedAtMs: t0 + 25_000 });
@@ -425,6 +427,13 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     for (const smallGarden of gardens.slice(1, 4)) {
       expect(reduced.map((item) => item.artisan.slug)).toContain(smallGarden.slug);
     }
+
+    // Cây giống không phải hoa đang mùa, dù tháng vụ của sản phẩm có khớp.
+    await product.update(reduced[0].id, { form: 'seedling' });
+    const flowersOnly = (await publicClient.get('/api/home')).body.seasonal.products;
+    expect(flowersOnly.length).toBeGreaterThan(0);
+    expect(flowersOnly.map((item) => item.id)).not.toContain(reduced[0].id);
+    expect(flowersOnly.every((item) => item.form !== 'seedling')).toBe(true);
   }, 60_000);
 
   it('Việc 2: /api/home trả openFarms, artisans[].visit, experiences, moments không trùng batches[].cover và chỉ review published', async () => {

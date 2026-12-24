@@ -10,6 +10,8 @@ Luồng đơn sỉ thực hiện FR-PAY-01…04 và SM-05 của [SRS thương m�
 - Khách mua tải hóa đơn chiếu lệ khi có đơn và biên nhận PDF cho mỗi khoản đã đối soát. Sau khi hoàn tất, khách có hồ sơ doanh nghiệp có thể yêu cầu chứng từ GTGT và tải PDF hoặc JSON.
 - Chủ nhà vườn mở `/quan-ly/vi-tien` để xem tiền khách đã ký quỹ, số dư khả dụng, phí đã trừ và yêu cầu rút tiền từ 100.000 đồng. Ví dùng thông tin ngân hàng đã được duyệt.
 - Tài chính mở `/quan-tri/tai-chinh` để đối chiếu biên lai, duyệt yêu cầu rút và ghi mã giao dịch sau khi chuyển khoản. Tài khoản tài chính phải xác thực hai bước trước khi duyệt hoặc ghi chi.
+- Khách có khoản hoàn khai tài khoản nhận tiền và theo dõi trạng thái ở `/tai-khoan?muc=hoan-tien`; xem [Hoàn tiền](#hoan-tien).
+- Nhà vườn được thông báo khi yêu cầu rút được duyệt, đã chuyển hoặc bị từ chối (kèm lý do). Số dư khả dụng âm (phí sàn của đơn COD còn nợ) hiện là "Đang nợ vBloom …", không rút được cho tới khi tiền về sau bù đủ.
 
 ## Luồng đầu cuối
 
@@ -25,25 +27,27 @@ Trên máy tính, [ví nhà vườn](../../apps/web/src/features/payments/wallet
 
 [Ví nhà vườn](../../apps/web/src/features/payments/wallet.tsx) đặt số dư có thể rút cạnh khoản đang ký quỹ và đã rút. Bảng biến động ghi số tiền có dấu, số dư sau giao dịch và nguồn tiền. Mở mục **Rút tiền** để kiểm tra thông tin tài khoản nhận đã duyệt và hạn mức. API ví tính số dư theo toàn bộ lịch sử biến động rồi mới lấy 100 dòng gần nhất. Thông tin định danh tài khoản nhận trong ví dùng bốn số cuối.
 
-[Tài chính](../../apps/web/src/features/payments/finance.tsx) có các mục biên lai, rút tiền, hóa đơn và sổ giao dịch, kèm `BqlRoleHeader` ([bql-role-header.tsx](../../apps/web/src/features/workspace/bql-role-header.tsx)) cho ngữ cảnh tài chính BQL. Chọn một biên lai để xem ảnh riêng tư và số tiền đối chiếu. Nút duyệt yêu cầu rút tiền đứng cạnh nút từ chối. Nếu từ chối, biểu mẫu gửi lý do lên API chuyển trạng thái. Máy chủ kiểm tra vai trò, xác thực hai bước và trạng thái trong giao dịch, ghi lý do vào lịch sử trạng thái rồi làm mới hàng chờ. Nhà vườn đọc lại lý do trong ví; từ ví nhà vườn có lối dẫn trực tiếp sang `/quan-ly/thong-ke` để đối soát kênh doanh thu.
+[Tài chính](../../apps/web/src/features/payments/finance.tsx) có các mục biên lai, rút tiền, hóa đơn và sổ giao dịch, trong khung [Bàn điều hành](workspace.md) của Ban quản lý. Chọn một biên lai để xem ảnh riêng tư và số tiền đối chiếu. Nút duyệt yêu cầu rút tiền đứng cạnh nút từ chối. Nếu từ chối, biểu mẫu gửi lý do lên API chuyển trạng thái. Máy chủ kiểm tra vai trò, xác thực hai bước và trạng thái trong giao dịch, ghi lý do vào lịch sử trạng thái rồi làm mới hàng chờ. Nhà vườn đọc lại lý do trong ví; từ ví nhà vườn có lối dẫn trực tiếp sang `/quan-ly/thong-ke` để đối soát kênh doanh thu.
 
 Mọi lời gọi API của thanh toán là hàm có kiểu trong [payments/api.ts](../../apps/web/src/features/payments/api.ts) (`fetchPaymentMethods`, `fetchPaymentStatus`, `createOrderPayment`, `simulatePayment`, `requestVatInvoice`, `requestPayout`); các thành phần chỉ gọi hàm này, không gọi `apiFetch` trực tiếp. Chốt giỏ hàng nằm ở [retail/api.ts](../../apps/web/src/features/retail/api.ts) (`checkoutCart`), đặt vé ở [tourism/api.ts](../../apps/web/src/features/tourism/api.ts) (`bookTourSlot`), tải ảnh biên lai dùng `uploadEvidence` của [workspace/api.ts](../../apps/web/src/features/workspace/api.ts). URL, thân yêu cầu, khóa idempotency (do `apiFetch` gắn theo đường dẫn) và việc làm mới truy vấn không đổi so với trước khi tách.
 
 ## Backend
 
-| API                                                                  | Quyền và nghiệp vụ                                                                                                                                                              |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET/POST /api/orders/:id/payments`                                  | Khách mua của đơn xem các mốc và tạo giao dịch. Tạo mới cần khóa idempotency và email đã xác minh.                                                                              |
-| `POST /api/payments/webhooks/:provider`                              | Nguồn VietQR/ứng dụng đối soát gửi sự kiện có HMAC với thời gian Unix mili giây sai lệch tối đa 5 phút.                                                                         |
-| `POST /api/payments/ipn/sepay`                                       | Webhook SePay, xác thực bằng `Authorization: Apikey <khóa>`; xem [mục SePay](#thanh-toan-qua-sepay).                                                                            |
-| `GET /api/payments/methods`, `GET /api/payments/:id/status`          | Thành viên xem phương thức đang bật (`sepay`, `sandbox`) và trạng thái `pending/paid/expired` của yêu cầu thanh toán do chính mình tạo (đơn sỉ, nhóm đơn lẻ hoặc vé tham quan). |
-| `GET /api/payments/ipn/vnpay`, `POST /api/payments/ipn/momo`         | Xác thực IPN gốc bằng khóa merchant, đối chiếu mã giao dịch và số tiền.                                                                                                         |
-| `POST /api/admin/payments/:id/verify`                                | Tài chính xác thực phiên để xác minh khoản chuyển khoản có đúng một ảnh biên lai riêng tư.                                                                                      |
-| `GET /api/invoices/:id`, `POST /api/orders/:id/invoices/vat-request` | Khách mua sở hữu đơn và tài chính có quyền tải. Chỉ khách mua của đơn được yêu cầu chứng từ GTGT.                                                                               |
-| `GET /api/my/wallet`, `POST /api/my/wallet/payouts`                  | Chủ nhà vườn xem ví và yêu cầu rút. Cần xác thực hai bước khi đã bật.                                                                                                           |
-| `GET /api/admin/finance`, `POST /api/admin/payouts/:id/transition`   | Vai trò tài chính hoặc quản trị hệ thống. Chuyển trạng thái rút tiền yêu cầu xác thực phiên.                                                                                    |
+| API                                                                  | Quyền và nghiệp vụ                                                                                                                                                                                        |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET/POST /api/orders/:id/payments`                                  | Khách mua của đơn xem các mốc và tạo giao dịch. Tạo mới cần khóa idempotency và email đã xác minh.                                                                                                        |
+| `POST /api/payments/webhooks/:provider`                              | Nguồn VietQR/ứng dụng đối soát gửi sự kiện có HMAC với thời gian Unix mili giây sai lệch tối đa 5 phút.                                                                                                   |
+| Các API hoàn tiền                                                    | Xem [Hoàn tiền](#hoan-tien).                                                                                                                                                                              |
+| `POST /api/payments/ipn/sepay`                                       | Webhook SePay, xác thực bằng `Authorization: Apikey <khóa>`; xem [mục SePay](#thanh-toan-qua-sepay).                                                                                                      |
+| `GET /api/payments/methods`, `GET /api/payments/:id/status`          | Thành viên xem phương thức đang bật (`sepay`, `sandbox`) và trạng thái `pending/paid/expired` của yêu cầu thanh toán do chính mình tạo (đơn sỉ, nhóm đơn lẻ hoặc vé tham quan).                           |
+| `GET /api/payments/ipn/vnpay`, `POST /api/payments/ipn/momo`         | Xác thực IPN gốc bằng khóa merchant, đối chiếu mã giao dịch và số tiền. Không giới hạn tuổi vì cổng gửi lại muộn; chữ ký và mã sự kiện chống giả, chống lặp; thời điểm ở tương lai quá 5 phút bị từ chối. |
+| `POST /api/admin/payments/:id/verify`                                | Tài chính xác thực phiên để xác minh khoản chuyển khoản có đúng một ảnh biên lai riêng tư, kể cả sau hạn.                                                                                                 |
+| `POST /api/admin/payments/:id/reject`                                | Tài chính từ chối biên lai kèm lý do; khách nộp lại được.                                                                                                                                                 |
+| `GET /api/invoices/:id`, `POST /api/orders/:id/invoices/vat-request` | Khách mua sở hữu đơn và tài chính có quyền tải. Chỉ khách mua của đơn được yêu cầu chứng từ GTGT.                                                                                                         |
+| `GET /api/my/wallet`, `POST /api/my/wallet/payouts`                  | Chủ nhà vườn xem ví và yêu cầu rút. Cần xác thực hai bước khi đã bật.                                                                                                                                     |
+| `GET /api/admin/finance`, `POST /api/admin/payouts/:id/transition`   | Vai trò tài chính hoặc quản trị hệ thống. Chuyển trạng thái rút tiền yêu cầu xác thực phiên.                                                                                                              |
 
-[PaymentsService](../../apps/api/src/modules/payments/payments.service.ts) dùng khóa yêu cầu báo giá trước khi thay đổi đơn, giao dịch thanh toán hoặc ký quỹ. Ảnh biên lai được kiểm tra lại dưới cùng khóa khi upload hoặc xóa. Khoản tiền về sau hạn, trùng mốc hoặc sai số tiền được ghi vào hàng đợi hoàn để tài chính đối soát và xử lý. Cổng ngân hàng chuẩn hóa chữ ký trên mảng JSON `[provider,paymentRef,externalEventId,amountVnd,timestamp]` mã hóa UTF-8. Phần hex được gửi ở `X-Payment-Signature`. VNPay dùng SHA-512, MoMo và VietQR dùng SHA-256. Các khóa cài đặt nêu tại [hướng dẫn phát triển](../development.md#thanh-toan-phase-2).
+[PaymentsService](../../apps/api/src/modules/payments/payments.service.ts) dùng khóa yêu cầu báo giá trước khi thay đổi đơn, giao dịch thanh toán hoặc ký quỹ. Ảnh biên lai được kiểm tra lại dưới cùng khóa khi upload hoặc xóa. Khoản tiền về sau hạn, trùng mốc hoặc sai số tiền được ghi vào [hàng chờ hoàn](#hoan-tien) để tài chính xử lý. Cổng ngân hàng chuẩn hóa chữ ký trên mảng JSON `[provider,paymentRef,externalEventId,amountVnd,timestamp]` mã hóa UTF-8. Phần hex được gửi ở `X-Payment-Signature`. VNPay dùng SHA-512, MoMo và VietQR dùng SHA-256. Các khóa cài đặt nêu tại [hướng dẫn phát triển](../development.md#thanh-toan-phase-2). Cấu hình cổng được đọc một lần khi khởi động (`loadGateways()` trong [config.ts](../../apps/api/src/config.ts)): mỗi cổng (VietQR 2 biến, VNPay 3, MoMo 4) bỏ trống cả nhóm thì tắt, khai thiếu, địa chỉ không phải HTTPS hoặc khóa webhook dưới 16 ký tự thì API không khởi động.
 
 ## Dữ liệu và quyết định thiết kế
 
@@ -58,20 +62,61 @@ Mọi lời gọi API của thanh toán là hàm có kiểu trong [payments/api.
 
 Ca tích hợp Phase 2 kiểm chứng webhook gửi đồng thời, đặt cọc 30%, thanh toán 70%, tải PDF, yêu cầu và xuất JSON hóa đơn GTGT, giá trị ví và rút tiền với xác thực hai bước. Xem [bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs).
 
-Bản xuất GTGT dùng cho khâu lập hóa đơn của doanh nghiệp. Tích hợp phát hành hóa đơn điện tử với cơ quan thuế và chuyển tiền hoàn/rút tự động qua ngân hàng nằm ngoài kết nối hiện có. Tiền hoàn được ghi là khoản chờ chi qua ngân hàng. COD thuộc luồng bán lẻ. Các IPN merchant dùng khóa môi trường, còn kiểm tra tự động chạy bằng bộ mô phỏng và dữ liệu thử.
+Bản xuất GTGT dùng cho khâu lập hóa đơn của doanh nghiệp. Tích hợp phát hành hóa đơn điện tử với cơ quan thuế và chuyển tiền hoàn/rút tự động qua ngân hàng nằm ngoài kết nối hiện có. Hoàn tiền do tài chính chuyển tay rồi ghi nhận; vBloom không gọi API hoàn tiền của cổng. COD thuộc luồng bán lẻ. Các IPN merchant dùng khóa môi trường, còn kiểm tra tự động chạy bằng bộ mô phỏng và dữ liệu thử.
 
 Máy chủ tạo PDF bằng hai phông Be Vietnam Pro trong [tài nguyên của API](../../apps/api/assets/fonts/). Các phông được phân giải từ vị trí của [dịch vụ chứng từ](../../apps/api/src/modules/payments/invoices.service.ts), nên tiến trình khởi động từ thư mục làm việc khác vẫn tạo được PDF tiếng Việt. Gói chạy API cần giữ thư mục `apps/api/assets/` cạnh `dist/`.
 
 ## Thanh toán nhóm đơn bán lẻ
 
-[Thanh toán bán lẻ](retail.md#dữ-liệu-và-đối-soát) dùng chung bộ tạo VietQR, VNPay, MoMo, kiểm tra chữ ký và mô phỏng sandbox. Một mã giao dịch gắn với nhóm đơn. Webhook khóa nhóm, kiểm tra số tiền và hạn thanh toán, ghi bản ghi đối soát và ký quỹ theo đơn. Tiền về quá hạn hoặc khác số tiền được ghi chờ hoàn. Khi hoàn tất, ví vườn nhận tiền sau khi trừ phí bán lẻ 5% theo số nguyên. Đơn COD ghi nhận khoản phải đối soát thu hộ khi có mã và ảnh bàn giao.
+[Thanh toán bán lẻ](retail.md#dữ-liệu-và-đối-soát) dùng chung bộ tạo VietQR, VNPay, MoMo, kiểm tra chữ ký và mô phỏng sandbox. Một mã giao dịch gắn với nhóm đơn. Webhook khóa nhóm, kiểm tra số tiền và hạn thanh toán, ghi bản ghi đối soát và ký quỹ theo đơn. Tiền về quá hạn hoặc khác số tiền được ghi chờ hoàn. Khi hoàn tất, ví vườn nhận tiền sau khi trừ phí bán lẻ 5% theo số nguyên. Đơn COD không ghi sổ lúc giao; khi hoàn tất, ví chỉ bị trừ phí sàn và tiền hoàn (xem [Thu hộ và ví](retail.md#thu-hộ-cod-và-ví-nhà-vườn)).
 
 ## Tách HTTP cổng thanh toán khỏi khóa CSDL & tất toán tham quan (Phase 3 fix + Phase 4)
 
 - **Không giữ khóa `FOR UPDATE` khi gọi MoMo ([payments.service.ts](../../apps/api/src/modules/payments/payments.service.ts)):** Bảng bổ sung `payment_checkout_sessions` (migration `1795820000000`) lưu trạng thái phiên thanh toán từ xa (`ready | failed`, kèm `checkoutJson` / `errorCode`) theo dạng append-only thay cho sửa bảng `payment_transactions`. `PaymentsService` tách `prepareLocalCheckout()` (chạy trong giao dịch, không gọi `fetch`) và `completeRemoteCheckout()` (chạy sau commit qua `registerAfterCommit`). Kiểm chứng tại [momo-checkout.spec.ts](../../apps/api/src/modules/payments/momo-checkout.spec.ts).
 - **Quyết toán du lịch nông nghiệp:** `PaymentsService` tích hợp [TourismSettlementService](../../apps/api/src/modules/tourism/tourism-settlement.service.ts) qua `TourismSettlementModule` để giữ tiền ký quỹ (`hold`), hoàn tiền khi hủy miễn phí (`refund_buyer`) và giải ngân sau khi hoàn tất (`commission` 5% + `release_farm`) trên cột `tourBookingId`.
 - **Liên kết lịch sử ví nhà vườn (`/quan-ly/vi-tien`):** `WalletData['ledger']` nhận thêm `tourBookingId` từ `PayoutsService.wallet`; giao diện tại [pages.tsx](../../apps/web/src/features/payments/pages.tsx) định tuyến rõ ràng theo nguồn bút toán (`retailOrderId` → `/quan-ly/don-ban-le/:id`, `tourBookingId` → `/quan-ly/tham-quan` kèm nhãn `(Tham quan vườn)`, `orderId` → `/quan-ly/phan-viec/:id`), và hiển thị văn bản thuần khi không có mã tham chiếu thay vì tạo liên kết `/quan-ly/phan-viec/null`.
-- **Thông báo chi trả:** `PayoutsService` gửi thông báo `payout.paid` tới chủ vườn và xếp hàng outbox khi BQL tài chính xác nhận đã chuyển khoản chi trả.
+- **Thông báo chi trả:** `PayoutsService` gửi `payout.approved`, `payout.paid` hoặc `payout.rejected` (kèm lý do) tới chủ vườn.
+- **Hàng chờ tài chính (`GET /api/admin/finance`):** biên lai chưa được trả lời (xem [Biên lai chuyển khoản](#bien-lai-chuyen-khoan)) và yêu cầu rút còn mở được truy vấn thẳng, cũ nhất trước, tối đa 100, kèm `manualTotal`, `payoutsPendingTotal`, `refundsPendingTotal`. Giao dịch mới hơn không đẩy việc đang chờ khỏi màn hình.
+
+<a id="hoan-tien"></a>
+
+## Hoàn tiền
+
+**Vì sao có bảng riêng.** Nghĩa vụ hoàn là một giao dịch `refund_pending` trong `payment_transactions`, sinh ra khi quyết toán khiếu nại, hủy phần việc hay vé, điều phối lại, hoặc khi tiền về sai hạn, sai số. Bảng này chỉ được thêm, nên việc "đã hoàn" được ghi bằng một dòng `refund_payouts` (mỗi giao dịch nhiều nhất một dòng, trigger chặn sửa/xóa). Có dòng đó thì phần thanh toán của đơn sỉ và Sổ giao dịch hiện **Đã hoàn**. Ghi nhận này không đổi ký quỹ hay ví: tiền đã ra khỏi ký quỹ khi nghĩa vụ được tạo.
+
+**Luồng.**
+
+1. Khách khai ngân hàng, số tài khoản, tên chủ tài khoản ở tab **Hoàn tiền** của trang tài khoản (cùng quy tắc với tài khoản nhà vườn). Khách còn khoản chờ mà chưa khai thấy lời nhắc ở trang tài khoản và ở phần thanh toán của đơn sỉ.
+2. Tài chính mở mục **Hoàn tiền** của `/quan-tri/tai-chinh`: số tiền, khách và liên hệ, đơn hoặc vé, cổng khách đã trả, tài khoản nhận. Chưa có tài khoản thì bấm **Nhắc khách khai tài khoản** (mỗi khách một lần trong 24 giờ).
+3. Sau khi chuyển tiền thật, tài chính bấm **Ghi nhận đã hoàn**, chọn chuyển khoản hoặc cổng, nhập mã giao dịch và xác nhận. Cần xác thực hai bước. Tài khoản nhận được chụp lại vào bản ghi. Khách nhận thông báo "Đã hoàn … đ".
+
+| API                                                | Quyền                            | Nội dung                                                                                                                                                                                                                                                                                                                                        |
+| -------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET`, `PUT /api/my/refund-account`                | Thành viên                       | Đọc, lưu `{ bankCode, accountNumber, accountHolder }`.                                                                                                                                                                                                                                                                                          |
+| `GET /api/my/refunds?page`                         | Thành viên                       | Khoản hoàn của mình ở ba kênh, `pending` hoặc `paid`, thời điểm và mã tham chiếu; kèm `pendingTotal`, `hasAccount`.                                                                                                                                                                                                                             |
+| `GET /api/admin/refunds?status=pending\|paid&page` | Tài chính                        | 20 dòng mỗi trang; chờ hoàn xếp cũ nhất trước.                                                                                                                                                                                                                                                                                                  |
+| `POST /api/admin/refunds/:id/complete`             | Tài chính, 2FA, khóa idempotency | `{ method: bank_transfer\|gateway, bankReference, note?, accountNumber? }`. Gọi lại cùng cách và mã trả bản ghi cũ; khác thì `409 REFUND_ALREADY_PAID`. Chuyển khoản khi khách chưa khai: `409 REFUND_ACCOUNT_MISSING`. `accountNumber` là số tài khoản người chi đã thấy, lệch thì `409 REFUND_ACCOUNT_CHANGED`. Đơn COD không chọn được cổng. |
+| `POST /api/admin/refunds/:id/request-account`      | Tài chính                        | Báo khách kèm liên kết; `429` nếu đã nhắc trong 24 giờ, `409 REFUND_ACCOUNT_EXISTS` nếu đã khai.                                                                                                                                                                                                                                                |
+
+Mã nguồn: [refunds.service.ts](../../apps/api/src/modules/payments/refunds.service.ts), [refunds.tsx](../../apps/web/src/features/payments/refunds.tsx), migration [1796200300000-refund-payouts.ts](../../apps/api/src/database/migrations/1796200300000-refund-payouts.ts), ca kiểm thử [refund-payouts.test.mjs](../../tests/integration/refund-payouts.test.mjs).
+
+**Giới hạn.** vBloom không tự chuyển tiền: tài chính chuyển khoản ngoài hệ thống rồi ghi mã giao dịch. Đơn lẻ đã hủy hiện số tiền hoàn và thời điểm chuyển; vé tham quan chưa có nhãn này, khách xem ở tab **Hoàn tiền** của trang tài khoản.
+
+<a id="bien-lai-chuyen-khoan"></a>
+
+## Biên lai chuyển khoản luôn có câu trả lời (24/12/2026)
+
+**Vì sao.** Trước đây yêu cầu chuyển khoản tay hết hạn sau 24 giờ (cọc) hoặc 30 phút (phần còn lại). Khách nộp biên lai đúng hạn mà tài chính xem muộn thì biên lai biến khỏi hàng chờ, đơn chờ cọc tự hủy, còn tiền thật đã nằm trong tài khoản sàn mà không có chỗ ghi nhận.
+
+**Quy tắc.** Ảnh phải nộp trong hạn của yêu cầu, nhưng sau khi nộp thì biên lai chờ đến khi tài chính trả lời, bất kể hạn hay trạng thái đơn. Điều kiện này nằm ở một chỗ, [`receiptWaiting()`](../../apps/api/src/modules/payments/bank-receipts.ts), dùng chung cho hàng chờ tài chính, bảng việc và lượt quét hạn cọc.
+
+- **Đang chờ:** khách thấy “Đang đối soát biên lai của bạn” thay cho biểu mẫu thanh toán, để không chuyển tiền hai lần. Trang đơn cũng bỏ nút Đặt cọc và hạn cọc, Tổng quan của khách không còn liệt kê đơn này trong việc cần làm. Lượt quét hạn cọc bỏ qua đơn này.
+- **Xác nhận đã nhận tiền:** tiền vào ký quỹ của đơn. Nếu đơn đã hủy hoặc số tiền phải trả đã đổi, khoản đó thành `refund_pending` và sang mục **Hoàn tiền**; khách được báo. Xác nhận lặp chỉ ghi một lần.
+- **Từ chối biên lai** (`POST /api/admin/payments/:id/reject`, `{ reason }` 5–300 ký tự, tài chính, 2FA, khóa idempotency): khách nhận lý do và nộp lại được. Ảnh cũ được giữ làm bằng chứng dưới loại `payment-proof-rejected`, chỉ khách và tài chính xem. Đơn chờ cọc có thêm 24 giờ, vì thời gian chờ đối soát không phải lỗi của khách. Biên lai đã có câu trả lời thì trả `409 RECEIPT_ALREADY_ANSWERED`.
+
+`GET /api/orders/:id/payments` trả `receipt` (`waiting` hoặc `rejected`) và `receiptRejectReason` cho từng yêu cầu chuyển khoản tay. Ca kiểm thử: nhóm “biên lai chuyển khoản luôn có câu trả lời” trong [refund-payouts.test.mjs](../../tests/integration/refund-payouts.test.mjs).
+
+**Giới hạn.** Hệ thống không nhắc tài chính theo thời gian chờ; biên lai cũ nhất đứng đầu hàng chờ và bảng việc.
 
 <a id="thanh-toan-qua-sepay"></a>
 
@@ -145,7 +190,6 @@ Mã được tìm trong `code` trước (SePay điền khi khớp mẫu), rồi 
 
 Đã chạy: unit ([sepay.spec.ts](../../apps/api/src/modules/payments/sepay.spec.ts), [config.spec.ts](../../apps/api/src/config.spec.ts)) và [sepay-payments.test.mjs](../../tests/integration/sepay-payments.test.mjs) (sai khóa, tiền ra, tài khoản khác, mã lạ, thiếu/thừa tiền, trùng và đồng thời, cọc đơn sỉ, nhóm đơn bán lẻ, vé tham quan, chưa cấu hình). Có thêm E2E trình duyệt [sepay.spec.ts](../../tests/e2e/sepay.spec.ts) (19/12/2026, hai khổ 390 và 1.440 px, API và PostgreSQL thật): [playwright.config.ts](../../playwright.config.ts) cấu hình SePay cho máy chủ E2E bằng tài khoản giả `VPBank 0123456789` và khóa riêng. Người mua mới (email xác minh qua Mailpit) thêm hoa vào giỏ, mở `/thanh-toan` (SePay đã là lựa chọn mặc định), đặt mua rồi thấy ngân hàng, số tài khoản, chủ tài khoản, số tiền, nội dung `VBL…` và ảnh QR có `src` đúng `qr.sepay.vn/img?acc&bank&amount&des`. Ảnh QR ngoài được thay bằng PNG nội bộ để kiểm thử không phụ thuộc mạng. Test gọi webhook thật `POST /api/payments/ipn/sepay` với `Authorization: Apikey …`: khóa sai trả 401, sai số tiền trả `reviewPending` và trang chỉ nhắc đang đối soát (không đánh dấu đã trả), đúng số tiền thì trang tự đổi sang "Đã nhận thanh toán" nhờ thăm dò 4 giây mà không tải lại (một cờ gắn vào `window` chứng minh), gửi lại cùng giao dịch là `duplicate`, đơn bán lẻ sang `confirmed`. Vì SePay là mặc định khi đã cấu hình, hai ca [commercial-phase2.spec.ts](../../tests/e2e/commercial-phase2.spec.ts) (cọc đơn sỉ) và [commercial-phase4.spec.ts](../../tests/e2e/commercial-phase4.spec.ts) (vé tham quan) nay chọn VietQR rõ ràng để vẫn kiểm đường mô phỏng của sandbox. Chưa kiểm thử với SePay thật. SePay không gửi webhook cho QR NAPAS tĩnh; vBloom luôn dùng QR động của `qr.sepay.vn`. Khoản `refund_pending` vẫn do tài chính hoàn thủ công qua ngân hàng.
 
-
 ## Giao diện bàn làm việc tài chính và ví nhà vườn (20/12/2026)
 
 - **Bàn làm việc tài chính** ([finance.tsx](../../apps/web/src/features/payments/finance.tsx)):
@@ -162,3 +206,13 @@ Bảng tiền của một đơn ([pages.tsx](../../apps/web/src/features/payment
 `GET /api/admin/finance/transactions?page&pageSize&status&provider&q` (chỉ `admin`, `super_admin`, `finance_admin`) trả `{ total, items }`, mới nhất trước, mỗi dòng cùng dạng với `payments` của `GET /api/admin/finance`. `q` khớp mã thanh toán; `pageSize` mặc định 20, tối đa 100.
 
 Sổ `payment_transactions` chỉ thêm dòng: khi đối soát, yêu cầu `initiated` được giữ nguyên và có thêm dòng `settled` trỏ về nó. Vì vậy một mã từng hiện hai lần, "Chờ đối soát" và "Đã đối soát". Endpoint mới ẩn yêu cầu đã đối soát; dữ liệu không đổi và `GET /api/admin/finance` giữ nguyên nên vẫn còn cả hai dòng. Yêu cầu hết hạn mà không có tiền về vẫn hiện `initiated`. Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).
+
+## Ví nhà vườn (23/12/2026)
+
+[wallet.tsx](../../apps/web/src/features/payments/wallet.tsx) đặt số dư “Có thể rút” và biểu mẫu rút tiền ở đầu trang. Ba bảng (biến động số dư, yêu cầu rút, ký quỹ và phí) hiện 10 dòng, “Xem thêm” mở tiếp 10 dòng; phân trang này ở trình duyệt, API `/api/my/wallet` không đổi.
+
+Biến động số dư có thêm dòng **Trừ tiền mặt vườn đã thu (COD)** (`cod_cash`, từ bút toán `adjustment` của đơn lẻ), nên số dư lũy kế khớp với ví. Báo cáo của vườn (`walletMatchesLedger`) cũng trừ phần tiền mặt này khi đối chiếu sổ với ví. Số dư âm hiện “Đang nợ vBloom”, gồm phí sàn và tiền hoàn của đơn COD.
+
+## Bố cục trang (23/12/2026)
+
+Ví: số dư và rút tiền ở cột phải; ba sổ (biến động số dư, yêu cầu rút tiền, ký quỹ và phí) là ba tab. Khối SePay ([sepay-transfer.tsx](../../apps/web/src/features/payments/sepay-transfer.tsx)) không tự vẽ thẻ lồng: bên trái QR, số tiền, đếm ngược; bên phải các hàng nhãn/giá trị có nút chép; phần mô phỏng của chế độ thử tách bằng đường kẻ. Logic thăm dò trạng thái không đổi.

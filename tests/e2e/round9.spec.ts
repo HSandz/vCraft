@@ -226,8 +226,13 @@ test.describe('A2, A3: ô gợi ý và bản đồ chọn vị trí', () => {
       await stubTiles(admin);
       await admin.goto('/quan-tri/diem-chung');
       await expect(admin.getByRole('heading', { level: 1, name: 'Điểm chung' })).toBeVisible();
+      // Đang sửa thì danh sách tạm ẩn: mở biểu mẫu sửa trước, rồi mới mở biểu mẫu thêm.
+      await admin
+        .getByRole('button', { name: /^Thao tác với / })
+        .first()
+        .click();
+      await admin.getByRole('button', { name: 'Sửa', exact: true }).click();
       await admin.getByRole('button', { name: 'Thêm điểm' }).click();
-      await admin.getByRole('button', { name: 'Sửa', exact: true }).first().click();
       const maps = admin.getByLabel('Bản đồ chọn vị trí vườn');
       await expect(maps).toHaveCount(2);
       const described = await maps.evaluateAll((nodes) =>
@@ -576,25 +581,31 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       await shot(admin, 'b3-admin-form');
       await form.getByRole('button', { name: 'Tạo điểm' }).click();
       const item = admin
-        .locator('li')
+        .locator('tr')
         .filter({ has: admin.getByRole('heading', { name, level: 3 }) });
       await expect(item).toBeVisible();
       await expect(item).toContainText('Đang hiển thị');
       // Sửa và tải ảnh.
-      await item.getByRole('button', { name: 'Sửa', exact: true }).click();
-      await item.getByLabel('Mô tả ngắn').fill('Chợ họp ban đêm, đã sửa mô tả.');
-      await item.getByRole('button', { name: 'Lưu thay đổi' }).click();
-      await expect(item.getByRole('button', { name: 'Sửa', exact: true })).toBeVisible();
+      const menu = item.getByRole('button', { name: `Thao tác với ${name}`, exact: true });
+      const openEditor = async () => {
+        await menu.click();
+        await item.getByRole('button', { name: 'Sửa', exact: true }).click();
+      };
+      const editor = admin.getByRole('region', { name: 'Sửa điểm chung' });
+      await openEditor();
+      await editor.getByLabel('Mô tả ngắn').fill('Chợ họp ban đêm, đã sửa mô tả.');
+      await editor.getByRole('button', { name: 'Lưu thay đổi' }).click();
+      await expect(editor).toHaveCount(0);
       await expect(item.locator('p', { hasText: 'Chợ họp ban đêm, đã sửa mô tả.' })).toBeVisible();
-      await item.getByRole('button', { name: 'Sửa', exact: true }).click();
-      await item.getByLabel('Ảnh điểm chung', { exact: true }).setInputFiles({
+      await openEditor();
+      await editor.getByLabel('Ảnh điểm chung', { exact: true }).setInputFiles({
         name: 'cho-hoa.jpg',
         mimeType: 'image/jpeg',
         buffer: await readFile('apps/api/seed-assets/photos/f61103982.jpg'),
       });
-      await item.getByRole('button', { name: 'Thêm ảnh' }).click();
-      await expect(item.getByRole('button', { name: 'Xóa ảnh 1' })).toBeVisible();
-      await item.getByRole('button', { name: 'Đóng', exact: true }).click();
+      await editor.getByRole('button', { name: 'Thêm ảnh' }).click();
+      await expect(editor.getByRole('button', { name: 'Xóa ảnh 1' })).toBeVisible();
+      await editor.getByRole('button', { name: 'Đóng', exact: true }).click();
 
       // Bản đồ công khai: ghim điểm chung khác ghim vườn, có nhãn chữ; công tắc và bộ lọc vườn.
       await visitor.goto('/ban-do');
@@ -669,16 +680,23 @@ test.describe('B3: điểm chung của làng (QT-BD-10)', () => {
       // Ẩn khỏi bản đồ: điểm biến mất khỏi bản đồ công khai; hiện lại thì có; xóa cần xác nhận.
       await admin.reload();
       const adminItem = admin
-        .locator('li')
+        .locator('tr')
         .filter({ has: admin.getByRole('heading', { name, level: 3 }) });
+      const adminMenu = adminItem.getByRole('button', {
+        name: `Thao tác với ${name}`,
+        exact: true,
+      });
+      await adminMenu.click();
       await adminItem.getByRole('button', { name: 'Ẩn khỏi bản đồ', exact: true }).click();
       await expect(adminItem).toContainText('Đang ẩn');
       await visitor.goto('/ban-do');
       await expect(gardens.first()).toBeVisible();
       await expect(landmarks).toHaveCount(3);
+      // Chọn xong menu tự đóng; mở lại để thấy nhãn đã đổi.
+      await adminMenu.click();
       await adminItem.getByRole('button', { name: 'Hiển thị lại', exact: true }).click();
       await expect(adminItem).toContainText('Đang hiển thị');
-      await adminItem.getByRole('button', { name: `Thao tác với ${name}`, exact: true }).click();
+      await adminMenu.click();
       await adminItem.getByRole('button', { name: 'Xóa điểm', exact: true }).click();
       await confirmAction(admin, 'Xóa điểm');
       await expect(admin.getByRole('heading', { name, level: 3 })).toHaveCount(0);
@@ -805,7 +823,7 @@ test.describe('B4: điều phối lại số lượng (QT-PB-18, QĐ-18)', () =>
 
       // Giá trị đơn tăng (3.500 > 3.000): khách mua cũng phải xác nhận; danh sách đơn có nhãn "Đến lượt bạn".
       await buyer.goto('/don-hang');
-      const row = buyer.locator('li').filter({ hasText: request.title });
+      const row = buyer.getByRole('row').filter({ hasText: request.title });
       await expect(row.getByText('Đến lượt bạn')).toBeVisible();
       await shot(buyer, 'b4-buyer-list');
       await row.getByRole('link', { name: request.title }).click();
@@ -835,7 +853,7 @@ test.describe('B4: điều phối lại số lượng (QT-PB-18, QĐ-18)', () =>
       await noOverflow(buyer);
       await buyer.goto('/don-hang');
       await expect(
-        buyer.locator('li').filter({ hasText: request.title }).getByText('Đến lượt bạn'),
+        buyer.getByRole('row').filter({ hasText: request.title }).getByText('Đến lượt bạn'),
       ).toHaveCount(0);
 
       // Kiểm tra lại qua API: số lượng đặt không đổi; nhà vườn nhận có phần mới Chờ bắt đầu; nhà vườn nguồn còn 400.

@@ -329,6 +329,32 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     expect((await (await makeBuyer(ctx)).client.post(path)).status).toBe(403);
   });
 
+  it('danh sách hồ sơ nhà vườn đếm theo trạng thái theo từ khóa, không theo trạng thái đang chọn', async () => {
+    const name = `Đếm ${uniq()}`;
+    const first = await registerArtisan({ name: `${name} một` });
+    await registerArtisan({ name: `${name} hai` });
+    const me = (await first.client.get('/api/artisans/me')).body;
+    await admin.post(`/api/admin/artisans/${me.id}/approve`, { version: me.version });
+    const list = async (status = '') =>
+      (await admin.get(`/api/admin/artisans?q=${encodeURIComponent(name)}&status=${status}`)).body;
+
+    const all = await list();
+    expect(all.statusCounts).toEqual({ pending: 1, active: 1, rejected: 0, suspended: 0 });
+    expect(Object.values(all.statusCounts).reduce((a, b) => a + b, 0)).toBe(all.total);
+    const active = await list('active');
+    expect(active.total).toBe(1);
+    expect(active.statusCounts).toEqual(all.statusCounts);
+    expect((await list('suspended')).statusCounts).toEqual(all.statusCounts);
+    // Ô tìm nhận cả email của chủ hộ.
+    const email = all.items.find((item) => item.id === me.id).email;
+    const byEmail = (await admin.get(`/api/admin/artisans?q=${encodeURIComponent(email)}`)).body;
+    expect(byEmail.items.map((item) => item.id)).toEqual([me.id]);
+    // Nhà vườn và khách mua không đọc được danh sách này.
+    for (const who of [first.client, (await makeBuyer(ctx)).client]) {
+      expect((await who.get('/api/admin/artisans')).status).toBe(403);
+    }
+  });
+
   it('NT-SEC-01-5: khách mua và nhà vườn không gọi được thao tác của BQL', async () => {
     const buyer = await makeBuyer(ctx);
     const pending = await registerArtisan();
@@ -473,6 +499,10 @@ describe('Tài khoản, phiên, phân quyền và kiểm duyệt nhà vườn', 
     expect(rejected.status).toBe(200);
     const seen = (await client.get('/api/artisans/me')).body;
     expect(seen.accountStatus).toBe('rejected');
+    // Mốc nộp hồ sơ chỉ có ở hồ sơ của chính chủ hộ và không đổi khi bị từ chối.
+    expect(Number.isNaN(Date.parse(seen.submittedAt))).toBe(false);
+    expect(seen.submittedAt).toBe(me.submittedAt);
+    expect(seen.review.reviewedAt).toBeTruthy();
     expect(seen.statusReason).toBe('Ảnh minh chứng chưa rõ địa điểm vườn.');
     await client.put('/api/artisans/me/registration', {
       ownerName: 'Hộ mới',

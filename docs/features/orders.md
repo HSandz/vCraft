@@ -22,7 +22,7 @@ Lớp dữ liệu và lỗi theo trường: ghi tiến độ/giao hàng và liê
 
 [Phần việc nhà vườn](../../apps/web/src/features/orders/artisan.tsx) dùng từ cùng API đọc đơn, chỉ hiện phần do backend cấp cho hộ. Sau khi bắt đầu, hộ ghi tiến độ, liên kết lô đã công bố hoặc ghi số lượng thực giao và ngày giao. KB-04 đã chạy qua giao hàng và xác nhận nhận hàng trên Chromium.
 
-BQL dùng chung [danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) với quyền quản lý. Bộ lọc trạng thái và trễ hạn gửi sang API. Khi hủy đơn hoặc phần đang làm, lý do được gửi vào lệnh tương ứng; máy chủ tính lại trạng thái và phần thiếu.
+BQL dùng chung [danh sách và chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) với quyền quản lý. Bộ lọc trạng thái và trễ hạn gửi sang API. Khi hủy đơn hoặc phần chưa giao, lý do được gửi vào lệnh tương ứng; máy chủ tính lại trạng thái và phần thiếu.
 
 Sau rà soát vòng 6, các thao tác không hoàn tác ở màn đơn đều hỏi xác nhận có nêu hệ quả (QT-CH-06) trước khi gọi API: nhà vườn ghi nhận đã giao ([artisan.tsx](../../apps/web/src/features/orders/artisan.tsx), hộp thoại đọc lại là phần việc chuyển sang Đã giao và khách được báo), khách xác nhận đã nhận, BQL hủy đơn và hủy phần phân bổ (lý do vẫn bắt buộc trong form). Hộp thoại mở với tiêu điểm ở “Quay lại”; xem cơ chế ở [quotations](quotations.md#sửa-sau-rà-soát-vòng-6-qt-ch-06-nt-tec-03-3-4). E2E KB-03/04 đi qua các hộp thoại này. Ngày hiển thị theo `dd/mm/yyyy`.
 
@@ -103,7 +103,7 @@ Ghi chú tiến độ và lý do giao thiếu trong dữ liệu khởi tạo ch�
 
 **Trạng thái: đã triển khai và kiểm tra** (integration [complaints.test.mjs](../../tests/integration/complaints.test.mjs), 8 ca; E2E [round9.spec.ts](../../tests/e2e/round9.spec.ts) ở 390 và 1440 px). SRS chưa có tiêu chí NT cho mã này; các ca nghiệm thu của nhóm nằm ở bảng dưới. Khách mua gửi phản ánh về **một phần phân bổ** của đơn mình; việc này **không đổi trạng thái đơn hay phần** và Delivered không bao giờ bị chặn (QĐ-03). Nút “Đã nhận hàng” (`confirm-received`) giữ nguyên.
 
-**Ai, khi nào.** Trên đơn lịch sử, chỉ khách mua sở hữu đơn, trên phần chưa bị hủy, khi đơn chưa Đã hủy (mọi trạng thái còn lại, kể cả Đã giao). Mỗi phần chỉ có một phản ánh đang mở; gửi lần hai khi phản ánh đầu còn mở nhận `409 COMPLAINT_OPEN`; sau khi BQL đóng thì gửi mới được. Nội dung bắt buộc, cắt khoảng trắng, 10–1.000 ký tự; chưa có ảnh.
+**Ai, khi nào.** Trên đơn lịch sử, và trên phần đang giao (`in_transit`) của đơn thương mại (hàng quá hẹn chưa tới, chưa mở được khiếu nại; phần khác trả `409 DISPUTE_REQUIRED`), chỉ khách mua sở hữu đơn, trên phần chưa bị hủy, khi đơn chưa Đã hủy (mọi trạng thái còn lại, kể cả Đã giao). Mỗi phần chỉ có một phản ánh đang mở; gửi lần hai khi phản ánh đầu còn mở nhận `409 COMPLAINT_OPEN`; sau khi BQL đóng thì gửi mới được. Nội dung bắt buộc, cắt khoảng trắng, 10–1.000 ký tự; chưa có ảnh.
 
 **Ai thấy.** Khách mua (của mình) và BQL. **Nhà vườn không thấy**: chi tiết đơn dành cho nhà vườn không có khóa `complaints`, không có endpoint đọc nào mở cho nhà vườn, và thông báo chỉ gửi cho BQL và khách mua. Lý do: SRS gửi phản ánh tới BQL.
 
@@ -173,7 +173,7 @@ stateDiagram-v2
 
 **Giá trị đơn.** `orders.totalValue` được cộng `reallocationDelta(quantity, sourcePrice, receiverPrice)` qua `applyReallocationDelta` trong [valuation.ts](../../apps/api/src/modules/orders/valuation.ts), không tính lại từ đầu, để giữ nguyên cách ghi nhận hiện có với phần hủy theo QT-PB-20 (hủy phần không trừ giá trị đơn). Cả `orders.totalValue` và `reallocation_proposals.valueDelta` lưu bằng `bigint` để hỗ trợ chênh lệch dương/âm và tổng đơn vượt ngưỡng integer 32 bit.
 
-**Giao diện.** BQL: ở [chi tiết đơn](../../apps/web/src/features/orders/pages.tsx), mỗi phần đủ điều kiện có vùng gập “Điều phối lại sang nhà vườn khác”, có mũi tên đổi hướng khi mở và vùng chạm tối thiểu 44 px ([reallocation.tsx](../../apps/web/src/features/orders/reallocation.tsx)): chọn nhà vườn nhận (kèm giá và mức nhận thêm tối đa), số lượng có `max`, dòng báo chênh lệch tổng giá trị và có cần khách xác nhận không, lý do bắt buộc, `Command` có `confirm`. Rỗng: “Chưa có nhà vườn nào đủ điều kiện nhận”; lỗi tải ứng viên có nút Thử lại. Khối “Điều phối lại số lượng” liệt kê lịch sử và cho BQL rút đề nghị còn chờ. Khách mua: cùng khối, kèm “Đồng ý / Từ chối điều phối lại” khi cần xác nhận; danh sách đơn có nhãn “Đến lượt bạn”. Nhà vườn nhận: nhóm “Đề nghị nhận thêm số lượng” ở bảng [Việc cần làm](../../apps/web/src/features/workspace/artisan-todo.tsx) và mục cùng tên ở đầu màn Phần việc, mỗi đề nghị có “Chấp nhận nhận thêm” và “Từ chối”.
+**Giao diện.** BQL: ở [chi tiết đơn](../../apps/web/src/features/orders/pages.tsx), mỗi phần đủ điều kiện có vùng gập “Điều phối lại sang nhà vườn khác”, có mũi tên đổi hướng khi mở và vùng chạm tối thiểu 44 px ([reallocation.tsx](../../apps/web/src/features/orders/reallocation.tsx)): chọn nhà vườn nhận (kèm giá và mức nhận thêm tối đa), số lượng có `max`, dòng báo chênh lệch tổng giá trị và có cần khách xác nhận không, lý do bắt buộc, `Command` có `confirm`. Rỗng: “Chưa có nhà vườn nào đủ điều kiện nhận”; lỗi tải ứng viên có nút Thử lại. Khối “Điều phối lại số lượng” liệt kê lịch sử và cho BQL rút đề nghị còn chờ. Khách mua: cùng khối, kèm “Đồng ý / Từ chối điều phối lại” khi cần xác nhận; danh sách đơn có nhãn “Đến lượt bạn”. Nhà vườn nhận: nhóm “Đề nghị nhận thêm số lượng” ở bảng [Việc cần làm](../../apps/web/src/features/workspace/artisan-todo.tsx) và mục cùng tên ở đầu màn Phần việc, mỗi đề nghị có “Chấp nhận nhận thêm” và “Từ chối”; khi không có đề nghị nào, mục này thu thành một dòng chữ mờ dưới bảng.
 
 **Dữ liệu.** `reallocation_proposals` (migration [1795132000000-order-reallocations.ts](../../apps/api/src/database/migrations/1795132000000-order-reallocations.ts)): phần nguồn, nhà vườn và chào giá nhận, số lượng, đơn giá và ngày giao chụp từ chào giá, lý do, trạng thái, `buyerRequired`, `valueDelta`, mốc xác nhận của hai bên, phần mới đã tạo, `version`. Chỉ mục duy nhất từng phần `WHERE status = 'pending'` bảo đảm tối đa một đề nghị đang chờ cho mỗi phần nguồn (tính năng riêng của PostgreSQL, ghi ở [architecture](../architecture.md#doi-he-quan-tri-csdl)).
 
@@ -224,7 +224,9 @@ Chấp nhận chào giá hoặc phương án vẫn dùng cùng endpoint. Đơn m
 
 Khi giao theo lô có quản lý sản lượng, API từ chối số lượng vượt tổng phân bổ lô bằng `409 INSUFFICIENT_BATCH_CAPACITY`. Trong giao dịch, lô được khóa theo thứ tự ID, số lượng giữ dư được trả lại, số đã giao luôn nhỏ hơn hoặc bằng số giữ chỗ và sản lượng khả dụng. Liên kết lịch sử thiếu số liệu sản lượng vẫn dùng để truy xuất. Migration ghi lịch sử các bộ đếm cũ cần đối chiếu.
 
-BQL hủy từng phần việc qua `POST /api/admin/allocations/:id/cancel`. Trong khóa của yêu cầu, API bỏ qua các phần đã hủy và phần nguồn đã được điều phối hết. Nếu chỉ còn phần đang thao tác, API trả về `409 LAST_ALLOCATION` và BQL có thể dùng thao tác hủy toàn đơn. Bộ ca tích hợp Phase 2 kiểm tra tình huống này sau hai lần điều phối toàn bộ.
+<a id="huy-giao-thieu"></a>
+
+BQL hủy từng phần việc qua `POST /api/admin/allocations/:id/cancel` khi phần còn chờ, đang sản xuất hoặc đã đóng gói. Chuyến đang chờ của phần đó bị hủy theo, tiền đã ký quỹ được tạo yêu cầu hoàn và lô được trả chỗ giữ. `POST /api/admin/orders/:id/cancel` làm tương tự cho mọi phần khi chưa phần nào được giao. Đang có chuyến trên đường thì cả hai trả `409 SHIPMENT_IN_TRANSIT`: ghi [giao không thành công](logistics.md) trước. Đơn đã có phần được giao trả `409 HAS_DELIVERED_PART`; phần giao dở dang thì [chốt giao thiếu](logistics.md), không hủy. Trong khóa của yêu cầu, API bỏ qua các phần đã hủy và phần nguồn đã được điều phối hết. Nếu chỉ còn phần đang thao tác, API trả về `409 LAST_ALLOCATION` và BQL có thể dùng thao tác hủy toàn đơn. Bộ ca tích hợp Phase 2 kiểm tra tình huống này sau hai lần điều phối toàn bộ.
 
 ## Khách tự chia đơn trong Phase 3
 
@@ -246,6 +248,8 @@ Khi chốt từng dòng, [dịch vụ chia đơn](../../apps/api/src/modules/ord
 
 ## Tìm đơn theo từ khóa (22/12/2026)
 
+Khi người gọi là Ban quản lý, mỗi đơn trong `GET /api/orders` có thêm `buyerName` (tên tài khoản khách mua, lấy bằng một truy vấn cho cả trang), hiện thành dòng phụ dưới tên đơn ở danh sách quản lý đơn. Khách mua và nhà vườn (`as=farm`) không nhận trường này.
+
 `GET /api/orders?q=` (tối đa 80 ký tự sau khi cắt khoảng trắng) khớp mã yêu cầu, tiêu đề, tên người liên hệ và tên tài khoản khách mua, không phân biệt dấu và hoa thường. Đây là điều kiện lọc thêm: khách mua vẫn chỉ tìm trong đơn của mình, nhà vườn (`as=farm`) trong đơn có phần của mình, BQL theo quyền xem đơn sẵn có.
 
 <a id="bang-viec-bql"></a>
@@ -254,11 +258,15 @@ Khi chốt từng dòng, [dịch vụ chia đơn](../../apps/api/src/modules/ord
 
 Một lượt gọi chỉ đọc cho trang tổng quan và số đếm trên menu. Mỗi nhóm trả `{ total, items }`; `items` là tối đa 5 việc chờ lâu nhất, dạng `{ id, title, subtitle, at, dueOn }`. Vai trò không được xử lý nhóm nào thì phản hồi không có khóa của nhóm đó. `admin` và `super_admin` nhận đủ; thành viên và người giao hàng nhận `403`.
 
-| Vai trò                    | Nhóm và điều kiện                                                                                                       |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `moderator`                | `pendingArtisans` (hồ sơ chờ duyệt), `changeRequests` (đề nghị đổi thông tin vườn đang chờ)                             |
-| `coordinator`              | `coordination` (như `coordination=1`), `lateOrders` (như `late=1`), `disputes` và `retailDisputes` (đang hòa giải)      |
-| chỉ `admin`, `super_admin` | `complaints` (phản ánh đang mở; `id` là mã đơn để mở đơn, nên hai phản ánh cùng đơn có cùng `id`)                       |
-| `finance_admin`            | `receipts`, `payouts` (chờ duyệt hoặc chờ chi), `settlements` và `retailSettlements` (đã có quyết định, chờ quyết toán) |
+| Vai trò                    | Nhóm và điều kiện                                                                                                                                                                          |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `moderator`                | `pendingArtisans` (hồ sơ chờ duyệt), `changeRequests` (đề nghị đổi thông tin vườn đang chờ)                                                                                                |
+| `coordinator`              | `coordination` (như `coordination=1`), `lateOrders` (như `late=1`), `disputes` và `retailDisputes` (đang hòa giải), `tourReports` (vé tham quan khách báo vườn không đón, chưa phán quyết) |
+| chỉ `admin`, `super_admin` | `complaints` (phản ánh đang mở; `id` là mã đơn để mở đơn, nên hai phản ánh cùng đơn có cùng `id`)                                                                                          |
+| `finance_admin`            | `receipts`, `refunds` (khoản hoàn ở ba kênh chưa ghi đã chuyển), `payouts` (chờ duyệt hoặc chờ chi), `settlements` và `retailSettlements` (đã có quyết định, chờ quyết toán)               |
 
-`receipts` chỉ gồm chuyển khoản đã có ảnh biên lai, chưa đối soát, chưa hết hạn và đơn còn chờ tiền. `dueOn` chỉ có ở `coordination` và `lateOrders` (ngày khách cần giao). `pendingArtisans`, `coordination` và `lateOrders` dùng đúng thứ tự của danh sách tương ứng (`/api/admin/artisans?status=pending`, `coordination=1`, `late=1`), nên việc đầu nhóm là dòng đầu danh sách. `at` là lần cập nhật hồ sơ với `pendingArtisans`, lúc nhờ điều phối với `coordination`, còn lại là lúc tạo đối tượng; `lateOrders` xếp theo ngày cần giao. Mã: [admin-work.service.ts](../../apps/api/src/modules/analytics/admin-work.service.ts). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).
+`receipts` là mọi chuyển khoản đã có ảnh biên lai mà tài chính chưa xác nhận hay từ chối, kể cả khi yêu cầu đã quá hạn hoặc đơn đã kết thúc (xem [Biên lai chuyển khoản](payments.md#bien-lai-chuyen-khoan)). `dueOn` chỉ có ở `coordination` và `lateOrders` (ngày khách cần giao). `pendingArtisans`, `coordination` và `lateOrders` dùng đúng thứ tự của danh sách tương ứng (`/api/admin/artisans?status=pending`, `coordination=1`, `late=1`), nên việc đầu nhóm là dòng đầu danh sách. `at` là lần cập nhật hồ sơ với `pendingArtisans`, lúc nhờ điều phối với `coordination`, còn lại là lúc tạo đối tượng; `lateOrders` xếp theo ngày cần giao. Mã: [admin-work.service.ts](../../apps/api/src/modules/analytics/admin-work.service.ts). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).
+
+## Danh sách đơn sỉ (23/12/2026)
+
+Khách mua, nhà vườn và BQL dùng chung bảng ([pages.tsx](../../apps/web/src/features/orders/pages.tsx)). Nhà vườn thấy cột “Khách cần” (hạn của đơn), khác “Hạn cam kết” ở Tổng quan nhà vườn (ngày hứa trong chào giá). API không đổi.

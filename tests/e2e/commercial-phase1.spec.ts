@@ -217,6 +217,7 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       await noHorizontalOverflow(farm);
       const reviewItem = farm.getByRole('listitem').filter({ hasText: reviewComment });
       await expect(reviewItem).toBeVisible();
+      await reviewItem.getByText('Trả lời', { exact: true }).click();
       await reviewItem
         .getByLabel('Phản hồi công khai (tối đa 1 lần)')
         .fill('Vườn cảm ơn anh/chị đã tin tưởng!');
@@ -282,7 +283,7 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       });
 
       await login(owner, email);
-      await owner.goto('/quan-ly/ho-so');
+      await owner.goto('/quan-ly/ho-so?muc=ngan-hang');
       await noHorizontalOverflow(owner);
 
       // Update Bank KYC via UI:
@@ -295,6 +296,10 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       ).toBeVisible();
 
       // Update Farm Name via UI -> queued, NOT applied publicly yet:
+      await owner
+        .getByRole('navigation', { name: 'Các mục hồ sơ nhà vườn' })
+        .getByRole('link', { name: 'Gian hàng' })
+        .click();
       await owner.getByLabel('Tên nhà vườn').fill(nextName);
       await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
       await expect(owner.getByText(/Đang chờ Ban quản lý duyệt thay đổi/)).toBeVisible();
@@ -313,6 +318,10 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       // Owner creates Farm Staff via UI, staff accesses allowed routes & loses access upon revocation:
       const staffEmail = `staff-${tag}@test.example`;
       await owner.reload();
+      await owner
+        .getByRole('navigation', { name: 'Các mục hồ sơ nhà vườn' })
+        .getByRole('link', { name: 'Nhân viên' })
+        .click();
       // Nhân viên là thành viên thường: tự đăng ký, rồi chủ vườn thêm bằng email.
       await registerMember(staff.request, {
         email: staffEmail,
@@ -322,7 +331,7 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       await owner.getByText('Thêm nhân viên bằng email').click();
       await owner.getByLabel('Email tài khoản thành viên').fill(staffEmail);
       await owner.getByLabel('Vai trò tại vườn').fill('Đóng gói');
-      await owner.getByRole('button', { name: 'Thêm nhân viên' }).click();
+      await owner.getByRole('button', { name: 'Thêm nhân viên', exact: true }).click();
       await expect(toast(owner, 'Đã thêm nhân viên vườn')).toBeVisible();
 
       await login(staff, staffEmail, demoPassword);

@@ -29,6 +29,8 @@ function decode32(secret) {
   return Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
 }
 
+const webhookKey = randomUUID();
+
 describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại', () => {
   let ctx, admin, buyer, farm, finance, moderator, coordinator, shipper, otherFarm, thirdFarm;
   let staff, image;
@@ -153,7 +155,7 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
   }
 
   beforeAll(async () => {
-    ctx = await boot();
+    ctx = await boot({ env: { VIETQR_WEBHOOK_SECRET: webhookKey } });
     admin = await adminClient(ctx);
     buyer = await makeBuyer(ctx, 'phase2-buyer');
     farm = await makeArtisan(ctx, admin, {
@@ -191,27 +193,21 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     const qr = await write(buyer.client, `/api/orders/${sale.id}/payments`, { provider: 'vietqr' });
     expect(qr.body).toMatchObject({ type: 'deposit', amountVnd: '3000000', sandbox: true });
     expect(qr.body.qrImage).toMatch(/^data:image\/png/);
-    const key = randomUUID();
-    process.env.VIETQR_WEBHOOK_SECRET = key;
-    try {
-      const event = {
-        paymentRef: qr.body.paymentRef,
-        externalEventId: randomUUID(),
-        amountVnd: '3000000',
-        timestamp: ctx.clock.now().getTime(),
-      };
-      const ipn = () =>
-        new Client(ctx.url).request('POST', '/api/payments/webhooks/vietqr', {
-          csrf: false,
-          json: event,
-          headers: { 'X-Payment-Signature': gatewaySignature('vietqr', event, key) },
-        });
-      const results = await Promise.all([ipn(), ipn()]);
-      expect(results.map((res) => res.status)).toEqual([200, 200]);
-      expect(results.map((res) => res.body.duplicate).sort()).toEqual([false, true]);
-    } finally {
-      delete process.env.VIETQR_WEBHOOK_SECRET;
-    }
+    const event = {
+      paymentRef: qr.body.paymentRef,
+      externalEventId: randomUUID(),
+      amountVnd: '3000000',
+      timestamp: ctx.clock.now().getTime(),
+    };
+    const ipn = () =>
+      new Client(ctx.url).request('POST', '/api/payments/webhooks/vietqr', {
+        csrf: false,
+        json: event,
+        headers: { 'X-Payment-Signature': gatewaySignature('vietqr', event, webhookKey) },
+      });
+    const results = await Promise.all([ipn(), ipn()]);
+    expect(results.map((res) => res.status)).toEqual([200, 200]);
+    expect(results.map((res) => res.body.duplicate).sort()).toEqual([false, true]);
     expect((await farm.client.get('/api/my/wallet')).body.wallet.pendingEscrowVnd).toBe('3000000');
     await startAndPack(sale);
     const planned = await write(farm.client, `/api/allocations/${part.id}/shipments`, {
@@ -683,31 +679,25 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     expect((await write(buyer.client, `/api/orders/${sale.id}/cancel`)).body.status).toBe(
       'cancelled',
     );
-    const key = randomUUID();
-    process.env.VIETQR_WEBHOOK_SECRET = key;
-    try {
-      const event = {
-        paymentRef: intent.body.paymentRef,
-        externalEventId: randomUUID(),
-        amountVnd: intent.body.amountVnd,
-        timestamp: ctx.clock.now().getTime(),
-      };
-      const callback = () =>
-        new Client(ctx.url).request('POST', '/api/payments/webhooks/vietqr', {
-          csrf: false,
-          json: event,
-          headers: { 'X-Payment-Signature': gatewaySignature('vietqr', event, key) },
-        });
-      expect((await callback()).body.refundPending).toBe(true);
-      expect((await callback()).body.duplicate).toBe(true);
-      const [funds] = await ctx.database.query(
-        'SELECT count(*) FROM escrow_ledger WHERE "orderId" = $1',
-        [sale.id],
-      );
-      expect(funds.count).toBe('0');
-      expect((await buyer.client.get(`/api/orders/${sale.id}`)).body.status).toBe('cancelled');
-    } finally {
-      delete process.env.VIETQR_WEBHOOK_SECRET;
-    }
+    const event = {
+      paymentRef: intent.body.paymentRef,
+      externalEventId: randomUUID(),
+      amountVnd: intent.body.amountVnd,
+      timestamp: ctx.clock.now().getTime(),
+    };
+    const callback = () =>
+      new Client(ctx.url).request('POST', '/api/payments/webhooks/vietqr', {
+        csrf: false,
+        json: event,
+        headers: { 'X-Payment-Signature': gatewaySignature('vietqr', event, webhookKey) },
+      });
+    expect((await callback()).body.refundPending).toBe(true);
+    expect((await callback()).body.duplicate).toBe(true);
+    const [funds] = await ctx.database.query(
+      'SELECT count(*) FROM escrow_ledger WHERE "orderId" = $1',
+      [sale.id],
+    );
+    expect(funds.count).toBe('0');
+    expect((await buyer.client.get(`/api/orders/${sale.id}`)).body.status).toBe('cancelled');
   });
 });

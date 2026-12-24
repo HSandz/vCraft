@@ -14,6 +14,14 @@ Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01�
 
 `draft → awaiting_vendor_response → under_mediation → resolved → closed`. Khi khách gửi bản nháp đủ ảnh, giao dịch chuyển phần hàng sang `disputed`, ghi bút toán đóng băng và báo vườn, điều phối. Chủ vườn chấp nhận có thể đi thẳng từ chờ phản hồi sang quyết toán. Khi có đối chứng hoặc quá 24 giờ, hệ thống chuyển sang hòa giải. Quyết toán hoàn tiền tách phần khách được hoàn và phần được giải ngân cho vườn sau phí. Với giao bù, quyết định tạo chuyến riêng. Cửa sổ kiểm nhận mở lại sau khi có PoD của chuyến đó.
 
+### Hạn giao bù
+
+Quyết toán phán quyết giao bù đặt `replacementDueAt` = 48 giờ sau đó; hạn hiện ở hồ sơ, danh sách khiếu nại và thẻ chuyến giao bù. Chuyến giao bù giao hỏng thì về chờ để giao lại trong hạn. Quá hạn mà chuyến chưa bàn giao, tác vụ nền hủy chuyến, mở lại hồ sơ `closed → under_mediation`, xóa phán quyết, đóng băng ký quỹ lại (khóa sổ `freeze:<id>:2`, khi quyết toán `unfreeze:<id>:2`) và báo khách, vườn, điều phối. Hồ sơ mở lại chỉ còn hoàn tiền hoặc bác; chọn giao bù trả `409 REPLACEMENT_NOT_ALLOWED` và giao diện ẩn lựa chọn này. Giao diện chỉ hiện “Hạn giao bù” khi hạn còn ở phía trước: quá hạn mà chưa giao thì hồ sơ đã mở lại, nên hạn đã qua nghĩa là giao xong.
+
+Phần đã [chốt giao thiếu](logistics.md) luôn được hoàn ít nhất tiền của số chưa giao (`shortRefundVnd` trong phản hồi khiếu nại), kể cả khi bác hồ sơ.
+
+Lý do `never_arrived` hiển thị là “Hệ thống ghi đã giao nhưng tôi không nhận được hàng”.
+
 ## Chống tự giao dịch (QT-TK-11)
 
 Quy tắc QT-TK-11 ([SRS](../srs.md)): vì một thành viên vừa mua vừa có thể bán, chủ và nhân viên của một nhà vườn (`user.farm.id`) không được giao dịch với chính nhà vườn đó. Backend trả 403 mã `OWN_FARM` qua `assertNotOwnFarm` ([farm-access.ts](../../apps/api/src/modules/artisans/farm-access.ts)); frontend chỉ đổi nút thành ghi chú "Sản phẩm của nhà vườn bạn" ([own-farm.tsx](../../apps/web/src/features/retail/own-farm.tsx), `useFarmRelation`). Kiểm thử: đang cập nhật.
@@ -50,11 +58,11 @@ Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:i
 
 ## Dữ liệu và ràng buộc
 
-Trạng thái phần hàng, khiếu nại, bút toán ký quỹ, lịch sử và thông báo ghi trong cùng giao dịch dưới khóa của yêu cầu báo giá. Mỗi phần có tối đa một hồ sơ chưa đóng. Ảnh của từng bên không sửa được sau khi gửi. Khiếu nại đã gửi ngăn tác vụ xác nhận tự động. Sau khi quyết toán, tiền hoàn được lưu dưới dạng bản ghi chờ chi qua ngân hàng.
+Trạng thái phần hàng, khiếu nại, bút toán ký quỹ, lịch sử và thông báo ghi trong cùng giao dịch dưới khóa của yêu cầu báo giá. Mỗi phần có tối đa một hồ sơ chưa đóng. Ảnh của từng bên không sửa được sau khi gửi. Khiếu nại đã gửi ngăn tác vụ xác nhận tự động. Sau khi quyết toán, tiền hoàn được lưu dưới dạng bản ghi chờ chi qua ngân hàng. Cột `disputes.replacementDueAt` thêm ở migration `1796200100000-wholesale-recovery`.
 
 ## Cách kiểm tra và kết quả
 
-[Bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs) kiểm tra quyền đọc ảnh, ảnh bắt buộc, đối chứng hoặc quá hạn SLA, đóng băng sau 48 giờ và quyết toán 10.000.000 đồng với hoàn tiền 3.000.000 đồng. Nhà vườn nhận 6.790.000 đồng, phí nền tảng 210.000 đồng. [Playwright Phase 2](../../tests/e2e/commercial-phase2.spec.ts) kiểm tra khách gửi ảnh, vườn phản hồi, điều phối ra quyết định và tài chính thực hiện.
+Hạn giao bù và phần giao thiếu được kiểm ở [wholesale-recovery.test.mjs](../../tests/integration/wholesale-recovery.test.mjs). [Bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs) kiểm tra quyền đọc ảnh, ảnh bắt buộc, đối chứng hoặc quá hạn SLA, đóng băng sau 48 giờ và quyết toán 10.000.000 đồng với hoàn tiền 3.000.000 đồng. Nhà vườn nhận 6.790.000 đồng, phí nền tảng 210.000 đồng. [Playwright Phase 2](../../tests/e2e/commercial-phase2.spec.ts) kiểm tra khách gửi ảnh, vườn phản hồi, điều phối ra quyết định và tài chính thực hiện.
 
 ## Khiếu nại đơn bán lẻ
 
@@ -73,3 +81,7 @@ Màn chi tiết khiếu nại bán lẻ dùng cùng các khối đọc với đ�
 ## Khiếu nại trên bảng việc BQL (22/12/2026)
 
 [Bảng việc BQL](orders.md#bang-viec-bql) đưa khiếu nại `under_mediation` cho điều phối và `resolved` cho tài chính, tách đơn sỉ và đơn lẻ. Bảng chỉ đọc; quyền và thao tác hòa giải, quyết toán không đổi.
+
+## Bố cục trang khiếu nại (23/12/2026)
+
+Trang chi tiết dùng hai cột: nội dung, minh chứng và giao bù ở cột chính; trạng thái, quyết định và lịch sử ở cột phải. Nút "Gửi khiếu nại trong thời hạn kiểm nhận" mở biểu mẫu trong `Drawer` rộng ([pages.tsx](../../apps/web/src/features/disputes/pages.tsx)). API và quyền không đổi.

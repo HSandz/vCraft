@@ -20,7 +20,32 @@
 3. Khi nhận webhook/sandbox thanh toán thành công, `TourismSettlementService.receive()` ghi `hold` vào `escrow_ledger`, cộng `farm_wallets.pendingEscrowVnd` và chuyển vé sang `confirmed`, mở thẻ QR vào cổng.
 4. Nếu khách hủy trước `slotStart - freeCancelHours`, vé chuyển `cancelled`, hoàn lại `bookedGuests` vào suất và ghi `refund_buyer`/`refund_pending`.
 5. Tại cổng vườn, `POST /api/tour-bookings/:code/check-in` chuyển `confirmed -> checked_in`; quét lặp lại trả `409 ALREADY_CHECKED_IN`.
-6. Sau khi quá giờ kết thúc khung giờ (`Asia/Ho_Chi_Minh`), worker `TourismService.sweep()` giải ngân `checked_in -> completed` (trừ 5% hoa hồng sàn vào `farm_wallets.availableBalanceVnd`, mở đánh giá `"Tham quan vườn"`), hoặc chuyển `confirmed -> no_show`.
+6. Sau giờ kết thúc khung giờ (`Asia/Ho_Chi_Minh`), worker `TourismService.sweep()` giải ngân `checked_in -> completed` (trừ 5% hoa hồng sàn vào `farm_wallets.availableBalanceVnd`, mở đánh giá `"Tham quan vườn"`). Vé còn `confirmed` chưa bị tính không đến ngay, xem mục dưới.
+
+## Vườn hủy buổi hoặc không đón khách
+
+### Ngừng nhận khách và hủy buổi
+
+Ở `/quan-ly/tham-quan`, chủ vườn mở nút ba chấm trên khung giờ chưa bắt đầu.
+
+| Thao tác                           | Khung giờ | Vé đã đặt                                              | Tiền                                               |
+| ---------------------------------- | --------- | ------------------------------------------------------ | -------------------------------------------------- |
+| **Ngừng nhận khách** (mở lại được) | `closed`  | giữ nguyên, vườn vẫn phải đón                          | không đổi                                          |
+| **Hủy buổi**                       | `closed`  | mọi vé chờ thanh toán và đã xác nhận thành `cancelled` | vé đã trả được hoàn đủ, không áp hạn hủy của khách |
+
+Hủy buổi cần lý do 5 đến 300 ký tự, gửi tới từng khách kèm thông báo. Hộp xác nhận nêu số vé và tổng tiền hoàn (API tính sẵn trên từng khung). Bị từ chối `409` khi buổi đã bắt đầu (`SLOT_STARTED`), đã có vé check-in (`SLOT_HAS_CHECK_IN`) hoặc khung vừa thay đổi (`VERSION_CONFLICT`, ví dụ có khách mới đặt). Nhân viên vườn không hủy được.
+
+Khoản hoàn đi theo đường của hủy vé: ký quỹ về 0, sổ ghi `refund_buyer`, giao dịch hoàn ở trạng thái `refund_pending` chờ kế toán. Khách chuyển khoản sau khi vé đã hủy cũng vào hàng chờ hoàn.
+
+### Khách báo vườn không đón
+
+1. Buổi kết thúc mà vé chưa check-in, khách nhận đúng một thông báo nhắc báo trong 24 giờ.
+2. Từ giờ bắt đầu đến hết 24 giờ sau giờ kết thúc (`NO_SHOW_GRACE_HOURS`), khách mua bấm **Vườn không đón tôi** trên vé `confirmed`, mỗi vé một lần. Điều phối viên, quản trị và chủ vườn được báo.
+3. Khi đang chờ xử lý, tiền nằm nguyên ở ký quỹ, sweep bỏ qua vé, vườn không check-in được và khách không tự hủy được (`REPORT_PENDING`); mã vào vườn bị ẩn.
+4. Điều phối viên hoặc quản trị xử lý ở `/quan-tri/ve-tham-quan`, ghi căn cứ 5 đến 400 ký tự mà hai bên đều đọc được:
+   - **Hoàn tiền cho khách**: vé `cancelled`, trả lại chỗ, hoàn đủ.
+   - **Trả tiền cho vườn**: vé `no_show`, quyết toán trừ 5% hoa hồng.
+5. Không ai báo thì qua mốc 24 giờ vé thành `no_show` và vườn nhận tiền.
 
 ## Chống tự giao dịch (QT-TK-11)
 
@@ -35,6 +60,8 @@ Lớp dữ liệu và lỗi theo trường: chi tiết trải nghiệm (`getTour
 Trên [trang trải nghiệm](../../apps/web/src/features/tourism/list-page.tsx), bộ lọc nằm ngay dưới tiêu đề, chồng lên chân ảnh ở màn hình rộng. Từ 1.301 px, chế độ danh sách xếp hai vé mỗi hàng để so sánh ảnh, giá mỗi người, chỗ còn lại và giờ tham quan. Thử đổi ngày rồi mở vé bằng Đặt giữ chỗ để kiểm tra đúng khung giờ. Chế độ lịch tuần vẫn dùng cùng dữ liệu.
 
 Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tourism/list-page.tsx) ưu tiên ngày và số chỗ. Mở **Lọc thêm** để chọn loại, thời lượng và giá. Trang chi tiết đưa ngày, giờ, số chỗ còn và giá của khung đang chọn lên gần tên trải nghiệm. Giá, ngày và số chỗ phải khớp cùng một khung. Danh sách vé và lịch tuần chuyển mã khung qua `khung`, kể cả khi cần đăng nhập. Nếu khung đó hết chỗ, trang báo chọn lại. Bấm **Chọn giờ** để đổi. [Vé có QR](../../apps/web/src/features/tourism/pages.tsx) đưa mã lên đầu trên điện thoại cùng thông tin vườn và lượt khách. Vé chờ thanh toán vẫn nêu hạn giữ chỗ. Hủy vé vẫn cần xác nhận.
+
+[Trang xử lý báo cáo](../../apps/web/src/features/tourism/admin.tsx) `/quan-tri/ve-tham-quan` có hai tab Chờ xử lý (báo lâu nhất lên đầu) và Đã xử lý.
 
 - `apps/web/src/features/tourism/list-page.tsx` ([list.module.css](../../apps/web/src/features/tourism/list.module.css)): trang công khai `/trai-nghiem` (đặt trong menu chính TK-12) với hero `BrandImage` (`page-experience`), bộ lọc theo loại trải nghiệm, ngày tham quan, thời lượng, mức giá/người và số chỗ tối thiểu, cùng chế độ chuyển đổi **Danh sách vé** (dùng thành phần `Ticket` với ảnh `aspect-ratio: 4/5` phủ kín khung, không truyền `ratio="3/2"` ghi đè chiều cao) và **Lịch tuần** nhóm theo tuần từ thứ hai đến chủ nhật. Dùng **Tuần có lịch** để chuyển tới các tuần khác còn suất phù hợp. Chọn ngày cụ thể sẽ đưa về tuần chứa ngày đó.
 - `apps/web/src/features/tourism/pages.tsx`: `TourExperiencePage` (`/trai-nghiem/:id`, bổ sung mục **"Bạn sẽ làm gì"** kèm minh họa và cột đặt vé dính cạnh danh sách khung giờ), `TourBookingsPage` (`/ve-tham-quan`), `TourBookingDetailPage` (`/ve-tham-quan/:code`, hiện QR, thanh toán/mô phỏng thanh toán, hủy miễn phí, form đánh giá sau tham quan).
@@ -52,6 +79,10 @@ Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tour
 - `GET /api/tour-experiences` và `GET /api/tour-experiences/:id` (`@Public()`): danh sách và chi tiết trải nghiệm đang mở kèm ảnh công khai và danh sách suất còn chỗ (`nextSlot` và mảng `slots` phục vụ lọc và lịch tuần ở `/trai-nghiem`; giữ tương thích trường hiện có trong `apps/api/src/modules/tourism/tourism.service.ts` và `docs/openapi.json`).
 - `GET /api/my/tour-experiences` (`artisan`, `artisan_staff`): quản lý trải nghiệm, suất và danh sách vé của nhà vườn.
 - `POST /api/my/tour-experiences`, `PUT /api/my/tour-experiences/:id`, `POST /api/my/tour-experiences/:id/slots`, `PUT /api/my/tour-slots/:slotId` (`artisan`): quản lý lịch tham quan theo chủ sở hữu.
+- `POST /api/tour-slots/:slotId/cancel` `{ version, reason }` (chủ vườn, `@Idempotent(true)`): hủy buổi, trả `{ cancelledBookings, refundedVnd }`.
+- `POST /api/tour-bookings/:code/report` `{ version, reason }` (khách mua, `@Idempotent(true)`): báo vườn không đón.
+- `GET /api/admin/tour-bookings/reports?status=open|resolved&page` (`COORDINATOR_ROLES`): danh sách báo cáo, 20 dòng mỗi trang.
+- `POST /api/admin/tour-bookings/:id/resolve` `{ decision: 'refund'|'release', note }` (`COORDINATOR_ROLES`, `@Idempotent(true)`): phán quyết.
 - `POST /api/tour-slots/:slotId/bookings` (`buyer`, `@Idempotent(true)`): giữ chỗ có khóa bi quan và thanh toán.
 - `GET /api/tour-bookings`, `GET /api/tour-bookings/:code`, `POST /api/tour-bookings/:code/cancel` (`buyer`, `@Idempotent(true)`): xem ví vé, thẻ QR và hủy miễn phí trước hạn.
 - `POST /api/tour-bookings/:code/check-in` (`artisan`, `artisan_staff`, `@Idempotent(true)`): soát vé cổng vườn.
@@ -65,7 +96,7 @@ Chỉ khách mua có vé `confirmed` thấy `gateCode` và QR. [Màn soát vé](
 
 [TourismService](../../apps/api/src/modules/tourism/tourism.service.ts) và [TourismSettlementService](../../apps/api/src/modules/tourism/tourism-settlement.service.ts) không còn câu SQL thô nào: mọi thao tác đi qua repository và query builder của các entity trong [tourism.entities.ts](../../apps/api/src/modules/tourism/tourism.entities.ts) (cùng `PaymentTransaction`, `EscrowLedgerEntry`, `FarmWallet`, `Review`, `ArtisanProfile`, `Account`). Các điểm cần nhớ khi bảo trì:
 
-- **Thứ tự khóa không đổi**: khung giờ (`lockSlot`) trước, vé (`lockBooking`) sau, rồi ví nhà vườn ở `EscrowService.wallet`. Đặt chỗ, hủy, soát vé và tác vụ nền đều dùng hai hàm này; `shiftBooked` cộng/trừ `bookedGuests` và tăng `version` khi đang giữ khóa dòng nên không mất cập nhật khi đặt đồng thời.
+- **Thứ tự khóa không đổi**: khung giờ (`lockSlot`) trước, vé (`lockBooking`) sau, rồi ví nhà vườn ở `EscrowService.wallet`. Đặt chỗ, hủy vé, soát vé, báo cáo, phán quyết và tác vụ nền đều theo thứ tự này (hủy buổi khóa các vé của khung theo `id`); `shiftBooked` cộng/trừ `bookedGuests` và tăng `version` khi đang giữ khóa dòng nên không mất cập nhật khi đặt đồng thời.
 - **Mã vé trùng**: chèn bằng `insert().orIgnore()` với `id` tự sinh ở ứng dụng; đọc lại theo `id` để biết có chèn được không, thử tối đa 5 mã (trước đây là `ON CONFLICT (code) DO NOTHING RETURNING`). Giao dịch thanh toán từ cổng chèn qua `insertIfAbsent` (cùng cách: `id` tự sinh, đọc lại theo `id`) nên một sự kiện trùng vẫn trả `409 PAYMENT_EVENT_MISMATCH` mà không phụ thuộc cách PostgreSQL hay MySQL báo dòng bị bỏ qua.
 - **Truy vấn có nối bảng** (danh sách công khai, chi tiết, ví vé, đánh giá) dùng `createQueryBuilder` nối bằng `innerJoin(Entity, alias, điều kiện)` rồi `getRawAndEntities` để trả thực thể cùng cột phụ; hình dạng JSON giữ nguyên. Điểm số sao và đếm đánh giá lấy từ truy vấn con gom nhóm (`AVG`/`COUNT` chuẩn ANSI); chi tiết dùng hàm cửa sổ `AVG(...) OVER ()`, `COUNT(*) OVER ()` rồi ép số ở TypeScript.
 - **Ngày tham quan** là cột `date` đọc về chuỗi `YYYY-MM-DD`; số tiền `bigint` đọc về chuỗi; hai điểm này không đổi so với trước.
@@ -74,18 +105,26 @@ Chỉ khách mua có vé `confirmed` thấy `gateCode` và QR. [Màn soát vé](
 ## Dữ liệu và ràng buộc
 
 - Bảng `tour_experiences`, `tour_slots` (`CHECK ("bookedGuests" >= 0 AND "bookedGuests" <= "maxGuests")`), `tour_bookings` (`TTV-YYMM-XXXX` duy nhất) tại migration `1795820000000-phase4-checkout-and-tourism.ts`.
+- Migration `1796200200000-tour-protection.ts` thêm vào `tour_bookings` cột nhắc khách (`noShowNoticeAt`) và cột báo cáo (`reportedAt`, `reportReason`, `reportResolution`, `reportResolvedAt`, `reportResolvedById`, `reportNote`). Báo cáo đang mở là `reportedAt` có giá trị và `reportResolution` trống.
 - Bổ sung cột khóa ngoại tùy chọn `"tourBookingId"` vào `payment_transactions`, `escrow_ledger` và `reviews` để giữ một ngữ cảnh cho mỗi giao dịch/đánh giá.
+
+## Giới hạn
+
+- Ân hạn 24 giờ tính từ giờ kết thúc buổi, không tính từ lúc khách nhận nhắc: nếu tác vụ nền ngừng quá 24 giờ, vé được quyết toán ngay mà không có nhắc.
+- Báo cáo chưa được điều phối viên xử lý thì tiền giữ vô thời hạn.
+- Báo cáo không kèm ảnh; điều phối viên xác minh ngoài hệ thống.
 
 ## Cách kiểm tra và kết quả
 
 - Unit test: `apps/api/src/modules/tourism/tourism-rules.spec.ts` (tính giá nhóm, hạn hủy miễn phí, mốc giờ `Asia/Ho_Chi_Minh`).
 - Integration test: `tests/integration/commercial-phase4.test.mjs` (`409 SLOT_FULL`, `409 ALREADY_CHECKED_IN`, hủy miễn phí, sweep hoàn tất, đánh giá `"Tham quan vườn"`).
+- [tour-protection.test.mjs](../../tests/integration/tour-protection.test.mjs): hủy buổi, báo vườn không đón, ân hạn 24 giờ, hai hướng phán quyết, quyền, gọi lặp, sổ ký quỹ và ví.
 - E2E Playwright: `tests/e2e/commercial-phase4.spec.ts` (`360px` và `1280px`).
 
 ## Cập nhật ví vé dạng `Ticket` (Việc 3)
 
 - Backend [tourism.service.ts](../../apps/api/src/modules/tourism/tourism.service.ts) trả thêm trường chỉ đọc `photo` trên `listMineBookings` (`GET /api/tour-bookings`) và `detail` (`GET /api/tour-bookings/:code`), kiểm chứng trong [commercial-phase4.test.mjs](../../tests/integration/commercial-phase4.test.mjs).
-- Frontend [tourism/pages.tsx](../../apps/web/src/features/tourism/pages.tsx) dùng thẻ `<Ticket>` kèm ảnh vườn cho `BookingsList` và `BookingDetail` trong ví vé `/ve-tham-quan*`; trang công khai `TourExperiencePage` giữ nguyên không chỉnh sửa.
+- Frontend [tourism/pages.tsx](../../apps/web/src/features/tourism/pages.tsx) dùng bảng `DataTable` chung cho danh sách `/ve-tham-quan` (ảnh nhỏ và tên kèm dòng phụ mã vé, vườn; ngày giờ, số khách, tổng tiền, trạng thái, "Mở vé & QR"; điện thoại thành thẻ dòng) và thẻ `<Ticket>` cho trang chi tiết: một khung duy nhất, dữ kiện bên trái, mã QR bên phải, "Hủy vé tham quan" ở chân khung; trang công khai `TourExperiencePage` giữ nguyên không chỉnh sửa.
 
 ## Trợ năng danh sách trải nghiệm (Việc 4, 04/12/2026)
 
@@ -103,7 +142,6 @@ Biểu mẫu đứng ngay sau lịch trong thứ tự Tab. Trên máy tính, c�
 
 Xem [dữ liệu demo](../development.md#giữ-lịch-tham-quan-còn-đặt-được) và [kiểm thử trình duyệt](../../tests/e2e/site-polish.spec.ts).
 
-
 ## Thông báo quản lý trải nghiệm và check-in (20/12/2026)
 
 - Trong [manage.tsx](../../apps/web/src/features/tourism/manage.tsx), kết quả xác nhận check-in vé tham quan và tạo trải nghiệm mới hiển thị qua toast (`notify.success`).
@@ -115,3 +153,17 @@ Các màn hình tham quan đọc theo nhãn và giá trị thay vì một dòng 
 - **Chi tiết trải nghiệm** ([pages.tsx](../../apps/web/src/features/tourism/pages.tsx)): đầu trang chỉ còn điểm sao + tên vườn và địa chỉ ở dòng dưới. Khung xanh liệt kê Ngày giờ, Giá mỗi khách, Còn chỗ (của khung đang chọn), Loại hình, Thời lượng, Hủy miễn phí và một nút **Chọn giờ**. Khi chưa chọn được khung còn chỗ, khung vẫn hiện ba dữ kiện cố định của trải nghiệm. Thẻ đặt vé trình bày giá cơ bản và giảm giá nhóm thành hàng, còn lời nhắc đăng nhập là `Notice`.
 - **Thẻ vé** ([ticket.tsx](../../apps/web/src/components/ticket.tsx)): Vườn, Ngày, Giờ và Số khách (hoặc `guestsHeading`, ví dụ “Chỗ trống”) xếp lưới hai cột; tổng tiền tách thành dòng riêng (`total`), phần giảm giá nhóm là dòng phụ (`totalHint`). Dùng ở ví vé, chi tiết vé và vé sắp tới trên `/khach-hang`.
 - **Quản lý tham quan** ([manage.tsx](../../apps/web/src/features/tourism/manage.tsx)): mỗi trải nghiệm có tên, nhãn loại hình/thời lượng và `PriceTag`; “Danh sách đặt vé gần đây” là `DataTable` (Mã vé/Khách, Trải nghiệm, Ngày và khung giờ, Số khách, Tiền, Trạng thái) trên điện thoại tự xếp thành thẻ; giờ check-in là dòng phụ dưới nhãn trạng thái.
+
+## Trang trải nghiệm: một nơi cho ngày giờ và giá (23/12/2026)
+
+Đầu trang chỉ nêu loại hình, thời lượng và hạn hủy miễn phí; ngày giờ, giá và chỗ còn nằm ở lịch và khung đặt vé (dính khi cuộn trên máy tính). Nút “Chọn giờ” chỉ hiện khi trang một cột.
+
+Trang chi tiết đặt khung đặt vé và thông tin vườn tổ chức trong cùng cột phải; ở điện thoại thông tin vườn nằm sau lịch và đánh giá.
+
+## Bố cục trang (23/12/2026)
+
+Quản lý tham quan: soát vé ở cột phải; khung giờ sắp tới gom theo tháng, khung đã qua nằm trong mục đóng "Khung giờ đã qua". Tạo trải nghiệm và thêm khung giờ mở trong ngăn kéo. Trang vé của khách có ba nút (hồ sơ vườn, tìm đường, thêm vào lịch); đặt lại vé dẫn tới `/trai-nghiem`.
+
+Lịch đón khách hiện sẵn tám khung giờ gần nhất của mỗi trải nghiệm; các khung sau đó nằm trong mục đóng “Các khung giờ sau …”. Danh sách vé của khách và của vườn chia 15 vé mỗi trang.
+
+Danh sách vé có chip Sắp tới, Chờ thanh toán, Đã qua, Đã hủy (lọc trên tối đa 100 vé API trả về). Nút theo trạng thái: "Thanh toán", "Mở vé & QR" (chỉ khi còn mã), "Xem vé". Trang vé chỉ còn một thẻ vé chứa trạng thái, nút và hủy vé.

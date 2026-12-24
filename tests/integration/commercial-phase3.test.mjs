@@ -775,9 +775,16 @@ describe('Phase 3 — Chào giá nhiều dòng và đơn bán lẻ', () => {
         [order.id],
       ),
     ).toEqual(
-      ['hold', 'freeze', 'unfreeze', 'refund_buyer', 'commission', 'release_farm'].map(
-        (entryType) => ({ entryType }),
-      ),
+      // Đơn thu hộ: chỉ giữ ký quỹ lúc quyết toán, rồi trừ lại tiền mặt nhà vườn đã thu.
+      [
+        'freeze',
+        'hold',
+        'unfreeze',
+        'refund_buyer',
+        'commission',
+        'release_farm',
+        'adjustment',
+      ].map((entryType) => ({ entryType })),
     );
   });
 });

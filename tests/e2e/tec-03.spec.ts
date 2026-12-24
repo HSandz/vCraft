@@ -450,7 +450,7 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
   const open = async (page: Page) => {
     await stubTiles(page);
     await login(page, email);
-    await page.goto('/quan-ly/ho-so');
+    await page.goto('/quan-ly/ho-so?muc=vi-tri');
     await expect(page.getByRole('heading', { name: 'Vị trí vườn' })).toBeVisible();
     const map = page.getByLabel('Bản đồ chọn vị trí vườn');
     await expect(map).toBeVisible();
@@ -582,7 +582,7 @@ test.describe('B1: chọn vị trí vườn trên bản đồ (QT-BD-07)', () =>
       fail ? route.abort() : route.fulfill({ contentType: 'image/png', body: tilePng }),
     );
     await login(page, email);
-    await page.goto('/quan-ly/ho-so');
+    await page.goto('/quan-ly/ho-so?muc=vi-tri');
     await expect(
       page.getByRole('alert').filter({ hasText: 'Chưa tải được nền bản đồ' }),
     ).toBeVisible();
@@ -935,7 +935,7 @@ test.describe('B4: Việc cần làm ở tổng quan nhà vườn', () => {
       );
       const part = parts.getByRole('listitem').filter({ hasText: accepted.title });
       await expect(part).toContainText('Cần bắt đầu');
-      await expect(part).toContainText(`Hạn giao ${vnDay(1).split('-').reverse().join('/')}`);
+      await expect(part).toContainText(`Hạn cam kết ${vnDay(1).split('-').reverse().join('/')}`);
       await expect(lots.getByRole('listitem').filter({ hasText: lotName })).toContainText(
         'Chưa công bố',
       );

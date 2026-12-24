@@ -65,20 +65,24 @@ API chi tiết yêu cầu trả tóm tắt đánh giá của nhà vườn cho b�
 
 ### Danh sách yêu cầu và bàn điều phối
 
+Cột **Chào giá** đếm chào giá đang chờ chọn. Yêu cầu đã chốt hoặc đã đóng hiện “—” thay cho số 0.
+
 [Bảng yêu cầu](../../apps/web/src/features/quotations/request-table.tsx) dùng chung cho khách mua và điều phối viên. Các cột tách mã, số lượng, số chào giá còn hiệu lực, ngày cần giao, hạn nhận chào và trạng thái. Dòng đến lượt khách được đánh dấu từ `nextStep.actor` do API cung cấp. Các bộ lọc giữ trên URL.
 
 [Chi tiết điều phối](../../apps/web/src/features/quotations/admin.tsx) dùng cùng bảng so sánh với khách mua. Bước chính dẫn tới biểu mẫu lập phương án đang có hoặc đơn đã tạo. Hủy yêu cầu nằm trong menu và yêu cầu lý do. Gửi phương án vẫn dùng phiên bản và kiểm tra trạng thái ở API.
 
 ## Backend
 
-| Endpoint                                                                               | Quyền     | Ghi chú                        |
-| -------------------------------------------------------------------------------------- | --------- | ------------------------------ |
-| `GET /api/quotation-requests/suitable-artisans?categoryId=`                            | khách mua | Số nhà vườn phù hợp (QT-BG-02) |
-| `GET/POST /api/quotation-requests`, `GET/PUT/DELETE …/:id`, `POST …/:id/send           | cancel    | close-bidding                  | request-coordination                                                                                                                            | duplicate` | khách mua, của mình | Gửi chốt danh sách nhận; nội dung khóa sau khi gửi. Mỗi mục danh sách có `nextStep` (cùng quy tắc với chi tiết, tính trong `listItems`); chi tiết có `referenceProduct.bundleSize` |
-| `GET /api/my/invitations`, `GET …/:id`, `PUT …/:id/bid`, `POST …/:id/withdraw          | decline`  | nhà vườn Hoạt động, được nhận  | Không được nhận → 403. Chi tiết có `referenceBundleSize` (số cành mỗi bó của sản phẩm tham chiếu hoặc `null`; không lộ tên/trạng thái sản phẩm) |
+| Endpoint                                                                                            | Quyền     | Ghi chú                        |
+| --------------------------------------------------------------------------------------------------- | --------- | ------------------------------ |
+| `GET /api/quotation-requests/suitable-artisans?categoryId=`                                         | khách mua | Số nhà vườn phù hợp (QT-BG-02) |
+| `GET/POST /api/quotation-requests`, `GET/PUT/DELETE …/:id`, `POST …/:id/send                        | cancel    | close-bidding                  | request-coordination                                                                                                                            | duplicate` | khách mua, của mình | Gửi chốt danh sách nhận; nội dung khóa sau khi gửi. Mỗi mục danh sách có `nextStep` (cùng quy tắc với chi tiết, tính trong `listItems`); chi tiết có `referenceProduct.bundleSize` |
+| `GET /api/my/invitations`, `GET …/:id`, `PUT …/:id/bid`, `POST …/:id/withdraw                       | decline`  | nhà vườn Hoạt động, được nhận  | Không được nhận → 403. Chi tiết có `referenceBundleSize` (số cành mỗi bó của sản phẩm tham chiếu hoặc `null`; không lộ tên/trạng thái sản phẩm) |
 | `GET /api/admin/quotation-requests[?coordination=1 hoặc waiting]`, `GET …/:id`, `POST …/:id/cancel` | BQL       | Hủy cần lý do                  |
 
 Cấu trúc: [quotations.controller.ts](../../apps/api/src/modules/quotations/quotations.controller.ts) → [quotations.service.ts](../../apps/api/src/modules/quotations/quotations.service.ts) (cửa vào mỏng, không chứa logic, giữ chữ ký cũ cho controller và seed) → bốn dịch vụ theo ca sử dụng, mỗi tệp dưới 450 dòng: [request-drafting.service.ts](../../apps/api/src/modules/quotations/request-drafting.service.ts) (khách soạn, gửi, sao chép; đếm nhà vườn phù hợp), [request-lifecycle.service.ts](../../apps/api/src/modules/quotations/request-lifecycle.service.ts) (hủy, đóng sớm, nhờ BQL điều phối, gia hạn, quyền ảnh, phản ứng khi khóa tài khoản), [bidding.service.ts](../../apps/api/src/modules/quotations/bidding.service.ts) (nhà vườn chào giá, rút, từ chối) và [request-query.service.ts](../../apps/api/src/modules/quotations/request-query.service.ts) (danh sách, chi tiết cho khách, BQL, nhà vườn; chỉ đọc). Phần dùng chung là hàm thuần: [request-guards.ts](../../apps/api/src/modules/quotations/request-guards.ts) (kiểm tra chủ sở hữu và giai đoạn), [request-targets.ts](../../apps/api/src/modules/quotations/request-targets.ts), [request-views.ts](../../apps/api/src/modules/quotations/request-views.ts) (hình dạng JSON), [request-format.ts](../../apps/api/src/modules/quotations/request-format.ts). Dữ liệu qua repository và query builder của TypeORM: [rfq-lines.ts](../../apps/api/src/modules/quotations/rfq-lines.ts) (dòng yêu cầu/chào giá, `upsert` bằng `orUpdate`) và [bid-revision.service.ts](../../apps/api/src/modules/quotations/bid-revision.service.ts) (đề nghị chỉnh sửa, ghép giá mục tiêu trong bộ nhớ) không còn SQL thô → [bid-deadline.ts](../../apps/api/src/modules/quotations/bid-deadline.ts) (quy tắc thời điểm nhận chào giá dùng chung giữa danh sách, bảng việc nhà vườn, truy vấn `sweep` và lệnh gửi chào giá) + [request-rules.ts](../../apps/api/src/modules/quotations/request-rules.ts) (bảng chuyển tiếp CT-01…CT-09 dạng hàm thuần, `bidIsExpired`, hạn mặc định, “bước kế tiếp”) → [request-locker.ts](../../apps/api/src/modules/quotations/request-locker.ts) (khóa gốc, `settle`, `sweep`) → entity.
+
+Vườn rút chào giá thì khách mua được báo (`bid.withdrawn`). Chấp nhận chào giá, tự chia và chấp nhận phương án đều yêu cầu email đã xác minh (`403 EMAIL_NOT_VERIFIED`). Lượt quét nền xử lý từng yêu cầu riêng, nên một bản ghi lỗi không chặn các yêu cầu còn lại.
 
 ## Kiểm soát đồng thời và thời gian (QUO-03, KT-07, KT-08)
 
@@ -102,7 +106,7 @@ KB-03 và KB-04 đã đi qua UI giữa khách mua, nhà vườn và BQL; kiểm 
 
 ## Dữ liệu demo bổ sung
 
-Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện cả tiêu đề cũ có tiền tố và tiêu đề mới theo loài hoa, mục đích để không tạo trùng; không sửa các yêu cầu đang có. Với dữ liệu cũ, [lớp đọc nhãn](../../apps/web/src/lib/legacy-copy.ts) nhận diện các câu có sẵn và tiêu đề đã sao chép vào đánh giá, thông báo khi giao diện đọc JSON. Mã tra cứu, địa chỉ đăng nhập và nội dung trao đổi giữ nguyên. Các màn hình nghiệp vụ hiện đã triển khai; cách nạp dữ liệu phát triển và giới hạn production ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
+Bộ mở rộng tạo thêm 12 yêu cầu ở đủ sáu trạng thái thông qua QuotationsService/OrdersService, thêm ba khách mua demo và các chào giá có số lượng/quy cách/ngày cụ thể. Không INSERT trực tiếp trạng thái đích. Lệnh bổ sung nhận diện cả tiêu đề cũ có tiền tố và tiêu đề mới theo loài hoa, mục đích để không tạo trùng; không sửa các yêu cầu đang có. Nhãn “(demo)”, “minh họa” do bộ khởi tạo cũ ghi vào dữ liệu được sửa một lần trong CSDL bởi migration [clean-demo-copy](../../apps/api/src/database/migrations/1796200400000-clean-demo-copy.ts), kể cả tiêu đề đã sao chép vào đánh giá và thông báo; trình duyệt không còn sửa chữ trong phản hồi API. Migration chỉ khớp nguyên câu do bộ khởi tạo sinh ra, nên mã tra cứu, địa chỉ đăng nhập và nội dung trao đổi giữ nguyên. Ca kiểm thử: [clean-demo-copy.test.mjs](../../tests/integration/clean-demo-copy.test.mjs). Các màn hình nghiệp vụ hiện đã triển khai; cách nạp dữ liệu phát triển và giới hạn production ở [development](../development.md#bổ-sung-demo-và-tái-tạo-ảnh).
 
 ## Lọc “Đến lượt bạn” ở danh sách của khách mua (vòng 9, A4)
 
@@ -172,7 +176,6 @@ Khách có thể nhờ BQL điều phối yêu cầu gửi chung. BQL nhập s�
 
 [Gửi chào giá](../../apps/api/src/modules/quotations/bidding.service.ts) và chốt đơn đều kiểm tra [điều kiện giao dịch](artisans.md#điều-kiện-nhận-giao-dịch). [Màn điều phối](../../apps/web/src/features/quotations/admin.tsx) đặt hạn hiệu lực, số lượng tối đa và giá ngay tại ô chia. Khi nhập, phần tổng cập nhật tiền tạm tính và lượng còn thiếu hoặc vượt theo đơn vị từng dòng. Máy chủ vẫn kiểm tra lại khi lưu và chốt.
 
-
 ## Giao diện phân bổ điều phối và chào giá nhà vườn (20/12/2026)
 
 - **Lập phương án điều phối** ([admin.tsx](../../apps/web/src/features/quotations/admin.tsx), [allocation-capacity.module.css](../../apps/web/src/features/quotations/allocation-capacity.module.css)):
@@ -193,9 +196,21 @@ Chi tiết yêu cầu không còn là một khối chữ liền: "Nội dung yê
 
 `GET /api/admin/quotation-requests` phân biệt hai hàng chờ của yêu cầu đã nhờ điều phối và còn mở:
 
-| Tham số | Ý nghĩa |
-| --- | --- |
-| `coordination=1` | BQL phải làm: chưa có phương án nào đang chờ khách (gồm chưa lập, đang nháp, khách đã từ chối) |
-| `coordination=waiting` | Phương án đã gửi, đang chờ khách quyết định |
+| Tham số                | Ý nghĩa                                                                                        |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| `coordination=1`       | BQL phải làm: chưa có phương án nào đang chờ khách (gồm chưa lập, đang nháp, khách đã từ chối) |
+| `coordination=waiting` | Phương án đã gửi, đang chờ khách quyết định                                                    |
 
 Cả hai xếp theo lúc khách nhờ điều phối, cũ trước. Điều kiện nằm ở CSDL (`coordinationWhere` trong [request-rules.ts](../../apps/api/src/modules/quotations/request-rules.ts)) và dùng chung với [bảng việc BQL](orders.md#bang-viec-bql). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).
+
+## Tự chia đơn (23/12/2026)
+
+Trang yêu cầu của khách mua hiện mỗi nhà vườn một hàng (số lượng, tối đa, đơn giá, hiệu lực), cùng kiểu với màn Điều phối ([rfq-lines.tsx](../../apps/web/src/features/quotations/rfq-lines.tsx)). Quy tắc kiểm tra và API không đổi.
+
+## Bố cục trang (23/12/2026)
+
+Chi tiết yêu cầu (khách mua) và yêu cầu nhận được (vườn): tiến trình là dải ngang ở đầu cột chính; trạng thái, hạn và hành động ở cột phải. Ghi chú của vườn và đề nghị sửa chào giá mở trong ngăn kéo từ nút trên từng dòng. Tạo yêu cầu có cột "Tóm tắt yêu cầu" cập nhật theo ô đang nhập và thanh nút dính đáy.
+
+Danh sách của khách mua: "Đến lượt bạn" là chip bật/tắt trong thanh lọc; số đơn sỉ trễ hạn là liên kết sang trang Đơn sỉ, đặt tách bên phải; chưa có yêu cầu thì mời "Tạo yêu cầu", đang lọc mà không có kết quả thì có nút bỏ lọc. Chào giá hiển thị mỗi vườn một khối (tổng tiền, ngày giao, nút; bên dưới từng loại hoa với phép tính).
+
+Khách chưa có yêu cầu nào thấy ba bước đặt sỉ và nút "Tạo yêu cầu" ngay bên dưới, không có thanh lọc; rỗng do lọc thì chỉ có câu ngắn và nút bỏ lọc.

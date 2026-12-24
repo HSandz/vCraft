@@ -8,15 +8,38 @@ Luồng mua lẻ và hộp mẫu triển khai theo [đặc tả thương mại](
 
 - Trên trang hoa, chọn phiên bản bán lẻ và số lượng rồi bấm **Thêm vào giỏ**. Trên trang lứa còn hàng, chọn **Đặt mua từ lứa hoa này** để giữ đúng lô khi thanh toán.
 - Mở **Giỏ hàng**, rà từng nhóm nhà vườn và sửa số lượng. Sau khi đăng nhập hoặc đăng ký tài khoản khách mua, giỏ khách được gộp vào giỏ tài khoản. Xác minh email và thêm địa chỉ trong **Tài khoản** hoặc ngay khi thanh toán.
+- Con số trên biểu tượng giỏ và trong thông báo là **số loại hoa**, không cộng số cành: 60 cành ly và một bó hồng là 2 sản phẩm (`count` và `payableCount` của `GET /api/cart`).
+- Danh sách đơn mua lẻ và đơn bán lẻ tải tối đa 500 đơn gần nhất một lần, chia 20 đơn mỗi trang; số đếm ở bộ lọc tính trên toàn bộ danh sách đã tải.
 - Trong **Thanh toán**, chọn địa chỉ, khung giờ giao và phương thức; **Chuyển khoản QR (SePay)** là mặc định khi đã cấu hình và trang tự cập nhật khi tiền về ([chi tiết](payments.md#thanh-toan-qua-sepay)). Một lần thanh toán trực tuyến trả tiền cho tất cả nhóm đã đặt. COD chỉ mở khi tổng không quá 2.000.000 đồng và mọi vườn trong giỏ hỗ trợ.
 - Nhà vườn mở **Đơn lẻ** để chuẩn bị và bắt đầu giao. Khách xem mã bàn giao bốn số trong **Đơn mua lẻ** và đưa mã cho người giao lúc nhận hoa. Nhà vườn ghi tên người nhận, mã và ảnh bàn giao.
-- Khách kiểm nhận trong 24 giờ. Sau khi hoàn tất, khách có thể đánh giá hoặc chọn **Đặt sỉ giống hoa này** với đơn có hộp mẫu. **Tổng quan mua hàng** hiển thị yêu cầu cần quyết định, tiền đã thanh toán, các đơn đến hạn đặt cọc và hàng đang chờ kiểm nhận.
+- Hoa giao không được thì nhà vườn bấm **Giao không thành công** và ghi lý do; đơn quay về bước chuẩn bị để giao lại hoặc hủy.
+- Trước khi giao, khách hoặc vườn có thể **Hủy đơn** kèm lý do (xem [Hủy đơn và hẹn giao](#hủy-đơn-và-hẹn-giao)).
+- Khách kiểm nhận trong 24 giờ; chỉ khách mua bấm được **Xác nhận đã nhận hàng**. Sau khi hoàn tất, khách có thể đánh giá hoặc chọn **Đặt sỉ giống hoa này** với đơn có hộp mẫu. **Tổng quan mua hàng** hiển thị yêu cầu cần quyết định, tiền đã thanh toán, các đơn đến hạn đặt cọc và hàng đang chờ kiểm nhận.
 
 ## Luồng hoạt động đầu cuối
 
 Ví dụ giỏ có một bó hoa và một hộp mẫu của hai vườn. API lấy giá hiện hành, khóa hai biến thể và lô được chọn, sau đó tạo nhóm thanh toán và hai đơn với địa chỉ, đơn giá và phí đã chụp lại. Khi webhook khớp mã giao dịch và số tiền, hệ thống giữ ký quỹ riêng cho từng đơn và chuyển cả hai sang đã xác nhận. Nếu sau 30 phút nhóm chưa nhận tiền hợp lệ, tác vụ nền hủy các đơn và trả lượng tồn đã giữ.
 
-Khi vườn ghi bàn giao, ảnh riêng tư và mã khách được kiểm tra trước khi bắt đầu 24 giờ kiểm nhận. Chấp nhận nhận hàng hoặc hết hạn tự động giải ngân sau khi trừ phí nền tảng 5% theo số nguyên VND. Gửi hồ sơ khiếu nại đủ ảnh trong thời gian kiểm nhận sẽ khóa giải ngân đến khi có quyết định.
+Khi vườn ghi bàn giao, ảnh riêng tư và mã khách được kiểm tra trước khi bắt đầu 24 giờ kiểm nhận. Khách mua xác nhận đã nhận hàng hoặc hết hạn kiểm nhận thì hệ thống giải ngân sau khi trừ phí nền tảng 5% theo số nguyên VND; người của vườn gọi `confirm` nhận 403. Gửi hồ sơ khiếu nại đủ ảnh trong thời gian kiểm nhận sẽ khóa giải ngân đến khi có quyết định. Chấp nhận hoàn tiền hay gửi đối chứng chỉ chủ vườn làm được (như đơn sỉ); nhân viên xem hồ sơ và thấy lời nhắc báo chủ vườn.
+
+## Hủy đơn và hẹn giao
+
+**Hẹn giao.** Đặt trước 16:00 giờ Việt Nam thì hẹn giao ngày hôm sau, từ 16:00 trở đi là ngày kế tiếp nữa; mốc muộn nhất là cuối khung giờ đã chọn (`promisedDeliveryEnd` trong [retail-rules.ts](../../apps/api/src/modules/retail/retail-rules.ts)). Đơn chưa giao trễ mốc đó hơn 24 giờ được coi là quá hẹn. Danh sách và chi tiết trả `expectedDeliveryEnd`, `overdue`.
+
+| Ai                    | Hủy được khi                                    |
+| --------------------- | ----------------------------------------------- |
+| Khách mua             | `confirmed`; `preparing` chỉ khi đơn đã quá hẹn |
+| Chủ và nhân viên vườn | `confirmed`, `preparing`                        |
+| Điều phối, quản trị   | `confirmed`, `preparing`, `in_transit`          |
+| Tác vụ nền            | `confirmed`, `preparing` trễ mốc hẹn hơn 72 giờ |
+
+Hủy đơn trả lại tồn biến thể và số giữ chỗ của lô, không thu phí sàn và ghi lý do vào lịch sử. Đơn trả trước được hoàn toàn bộ: rút khỏi ký quỹ, ghi `refund_buyer` và một giao dịch `refund` trạng thái `refund_pending`, báo quản trị tài chính; chi tiết đơn hiện số tiền và thời điểm đã chuyển (`refund: { amountVnd, paidAt }`, `paidAt` trống là kế toán chưa chuyển). Đơn thu hộ chưa giao thì chưa ai cầm tiền nên không có khoản hoàn. Phía còn lại nhận thông báo; Ban quản lý hoặc hệ thống hủy thì cả khách và chủ vườn đều nhận. Đơn cũ đã quá mốc khi nâng cấp cũng bị tự hủy ở lượt quét đầu tiên.
+
+**Giao không thành công** (`in_transit` về `preparing`) xóa mã bàn giao và số lần sai, báo khách; lần giao sau sinh mã mới. Ảnh bàn giao của lần giao hỏng bị xóa, nên lần giao sau phải có ảnh mới.
+
+## Thu hộ (COD) và ví nhà vườn
+
+Người giao thu tiền mặt của khách, nên nền tảng không trả lại tiền đó vào ví. Lúc bàn giao không ghi sổ và không đổi ví. Khi hoàn tất (hoặc quyết toán khiếu nại), trong một giao dịch sổ ghi `hold`, `refund_buyer` nếu có phán quyết hoàn, `commission`, `release_farm` rồi `adjustment` đúng bằng tổng đơn; số dư khả dụng chỉ giảm phần phí sàn cộng tiền hoàn, ký quỹ đang giữ không đổi. Ví được phép âm: nhà vườn nợ phí và tự cấn trừ khi có tiền về. Vườn thấy số tiền cần thu và phí sẽ trừ (`codFeeVnd`) trước khi giao. Khiếu nại đơn thu hộ ghi `freeze` với số đang giữ là 0. Đơn thu hộ tạo trước thay đổi này đã có `hold` từ lúc bàn giao thì không giữ lần nữa.
 
 ## Chống tự giao dịch (QT-TK-11)
 
@@ -38,7 +61,7 @@ Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và
 
 ### Chi tiết giao và khiếu nại lẻ
 
-[Chi tiết đơn](../../apps/web/src/features/retail/pages.tsx) mở bằng mã đơn, trạng thái, tổng tiền và bước hiện tại. Bảng hàng và khối giao cho biết số lượng, thành tiền, giờ, địa chỉ và liên hệ. Tùy trạng thái, nhà vườn chuẩn bị, bắt đầu giao hoặc mở biểu mẫu bàn giao. Khách thấy hạn kiểm nhận và nút xác nhận. Các lệnh gửi `version` và giữ kiểm tra trạng thái ở API.
+[Chi tiết đơn](../../apps/web/src/features/retail/pages.tsx) mở bằng mã đơn, trạng thái, tổng tiền và bước hiện tại. Bảng hàng và khối giao cho biết số lượng, thành tiền, giờ, địa chỉ và liên hệ. Tùy trạng thái, nhà vườn chuẩn bị, bắt đầu giao hoặc mở biểu mẫu bàn giao. Khách thấy hạn kiểm nhận và nút xác nhận. Nút hủy, giao không thành công và xác nhận hiện theo cờ `canCancel`, `canReportFailure`, `canConfirm` do API tính; hai nút đầu mở hộp xác nhận có ô lý do (5 đến 300 ký tự). Danh sách và chi tiết hiện mốc hẹn giao, nhãn **Quá hẹn giao**; đơn đã hủy hiện lý do và khoản hoàn. Các lệnh gửi `version` và giữ kiểm tra trạng thái ở API.
 
 [Chi tiết khiếu nại](../../apps/web/src/features/retail/disputes.tsx) dùng hạn phản hồi và lịch sử có sẵn trong API chi tiết. Mục bước tiếp theo dẫn tới biểu mẫu của vai trò đang xử lý. Ảnh hai bên mở được trong khung xem lớn. API tiếp tục điều khiển quyền xem ảnh, chuyển trạng thái và quyết toán.
 
@@ -51,6 +74,9 @@ Trên máy tính, [giỏ hàng](../../apps/web/src/features/retail/cart.tsx) và
 | `GET /api/retail-orders`, `GET /api/my/retail-orders`                      | Danh sách đơn bên mua hoặc phía nhà vườn.                                                                                              |
 | `GET /api/retail-orders/:id`                                               | Chi tiết cho bên mua hoặc nhà vườn của đơn.                                                                                            |
 | `POST /api/retail-orders/:id/prepare`, `/dispatch`, `/deliver`, `/confirm` | Lệnh theo vai trò, phiên bản và khóa chống lặp. Bàn giao cần mã và ảnh.                                                                |
+| `POST /api/retail-orders/:id/cancel`                                       | Khách mua hoặc người của vườn bán; `version`, `reason` (5–300 ký tự), khóa chống lặp.                                                  |
+| `POST /api/retail-orders/:id/delivery-failed`                              | Người của vườn bán, đơn đang giao; `version`, `reason`, khóa chống lặp.                                                                |
+| `POST /api/admin/retail-orders/:id/cancel`                                 | `admin`, `super_admin`, `coordinator`; `version`, `reason`, khóa chống lặp.                                                            |
 | `GET /api/retail-orders/:id/sample-rfq`                                    | Khách mua của hộp mẫu hoàn tất.                                                                                                        |
 | `GET /api/my/buyer-dashboard`                                              | Tổng hợp dữ liệu của chính khách mua.                                                                                                  |
 
@@ -64,24 +90,24 @@ Cả mô-đun `retail` và [retail-offer.ts](../../apps/api/src/modules/catalog/
 
 ## Dữ liệu và đối soát
 
-`carts` và `cart_items` giữ giỏ theo tài khoản hoặc mã khách. `retail_checkout_groups` gom các `retail_orders`, mỗi đơn chụp dòng hàng vào `retail_order_items`. `payment_transactions` ghi một yêu cầu thanh toán cho cả nhóm, tiếp theo là bản ghi quyết toán hoặc chờ hoàn. Ký quỹ dùng cùng `escrow_ledger` và `farm_wallets` với đơn sỉ, với khóa ngoại riêng cho đơn bán lẻ. COD ghi nhận khoản thu hộ khi xác thực bàn giao trước khi ghi giải ngân. Đánh giá có khóa ngoại đến đơn bán lẻ, với nhãn **Đơn bán lẻ** hoặc **Hộp mẫu**.
+`carts` và `cart_items` giữ giỏ theo tài khoản hoặc mã khách. `retail_checkout_groups` gom các `retail_orders`, mỗi đơn chụp dòng hàng vào `retail_order_items`. `payment_transactions` ghi một yêu cầu thanh toán cho cả nhóm, tiếp theo là bản ghi quyết toán hoặc chờ hoàn. Ký quỹ dùng cùng `escrow_ledger` và `farm_wallets` với đơn sỉ, với khóa ngoại riêng cho đơn bán lẻ. Đơn COD ghi nhận khoản thu hộ lúc quyết toán (xem [Thu hộ](#thu-hộ-cod-và-ví-nhà-vườn)). Migration [1796200000000-retail-cancellation](../../apps/api/src/database/migrations/1796200000000-retail-cancellation.ts) bỏ ràng buộc số dư khả dụng không âm; `down` thêm lại dạng `NOT VALID`. Tác vụ nền chạy ba việc (hết hạn thanh toán, tự hủy quá hẹn, tự hoàn tất) độc lập; một đơn lỗi không chặn đơn khác. Đánh giá có khóa ngoại đến đơn bán lẻ, với nhãn **Đơn bán lẻ** hoặc **Hộp mẫu**.
 
 ## Cách kiểm tra
 
-[Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) tạo giỏ hai vườn, dùng sandbox thanh toán, kiểm ảnh, mã bàn giao, giỏ hết hạn trả tồn, tự hoàn tất và đánh giá. [Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) mở luồng trên trình duyệt. Dữ liệu minh họa đến từ seed demo và các ảnh đã có trong kho seed.
+[Ca hủy đơn và thu hộ](../../tests/integration/retail-cancellation.test.mjs) kiểm quyền xác nhận, sổ và ví đơn COD, hủy theo từng vai, giao không thành công và tự hủy quá hẹn. [Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) tạo giỏ hai vườn, dùng sandbox thanh toán, kiểm ảnh, mã bàn giao, giỏ hết hạn trả tồn, tự hoàn tất và đánh giá. [Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) mở luồng trên trình duyệt. Dữ liệu minh họa đến từ seed demo và các ảnh đã có trong kho seed.
 
 Seed thương mại bổ sung cho vườn cúc Ông Lâm một đơn lẻ đã hoàn tất và đánh giá xác minh, cùng một đơn đang trong hạn kiểm nhận có khiếu nại bán lẻ đã gửi. Các luồng này đi qua service giỏ hàng, thanh toán COD, quyết toán, đánh giá, ảnh minh chứng và khiếu nại để trang nhà vườn và khách mua có dữ liệu trình diễn thật; không tạo bản ghi UI giả.
 
 ## Giới hạn
 
-Phí vận chuyển đang cố định 30.000 đồng mỗi vườn, giỏ hiển thị mốc chốt 16 giờ cho chuyến hôm sau. Điều phối vùng giao, lịch giao theo năng lực, khuyến mãi và bộ đối soát COD với đơn vị thu hộ chưa có. Khoản hoàn được ghi vào hàng chờ đối soát, tiền về thực tế phụ thuộc nhà cung cấp và quy trình tài chính. Các ca tự động dùng sandbox và CSDL riêng.
+Phí vận chuyển đang cố định 30.000 đồng mỗi vườn, giỏ hiển thị mốc chốt 16 giờ cho chuyến hôm sau. Điều phối vùng giao, lịch giao theo năng lực, khuyến mãi và bộ đối soát COD với đơn vị thu hộ chưa có. Khoản hoàn được ghi vào hàng chờ đối soát, tiền về thực tế phụ thuộc nhà cung cấp và quy trình tài chính; chi tiết đơn chưa biết khoản đó đã chuyển hay chưa. Lịch sử biến động ví và đối chiếu ví trong thống kê chưa tính bút toán `adjustment` của đơn COD. Các ca tự động dùng sandbox và CSDL riêng.
 
 ## Sửa lỗi Phase 3 và tích hợp lịch tham quan trên bảng tổng quan mua (Phase 4)
 
 - **Chặt chẽ ảnh bàn giao PoD (`AC-LOG-01`):** `RetailService.deliver()` ([retail.service.ts](../../apps/api/src/modules/retail/retail.service.ts)) truy vấn số lượng ảnh riêng tư `retail-pod` ngay trong transaction `manager` và trả `422 POD_PHOTO_REQUIRED` nếu chưa có ảnh. Khi giao thành công, gửi thông báo `retail_order.delivered` cho khách mua.
 - **MoMo ngoài khóa tồn kho:** `RetailService.checkout()` chạy `completeRemoteCheckout()` sau commit; nếu cổng thanh toán thất bại, `compensateCheckoutFailure()` tự động hủy `retail_orders` ở trạng thái `pending_payment` và hoàn trả tồn `product_variants` + `batches.reservedQty`. Từ Việc 4 (04/12/2026), cùng giao dịch bù đó cũng trả lại các dòng giỏ đã gỡ để khách bấm thanh toán lại được; dòng khách tự thêm lại trong lúc chờ giữ số lượng mới. Kiểm thử ở [commercial-phase3.test.mjs](../../tests/integration/commercial-phase3.test.mjs).
 - **Thông báo khiếu nại bán lẻ đầy đủ (`FR-DIS-02`):** `RetailDisputeService.submit()` ([retail-disputes.service.ts](../../apps/api/src/modules/retail/retail-disputes.service.ts)) gửi thông báo cho cả **Chủ nhà vườn** và **Điều phối viên** (`COORDINATOR_ROLES`); `verdict()` thông báo **Quản trị tài chính** (`FINANCE_ROLES`) kèm liên kết `/khieu-nai/ban-le/:id`.
-- **Tổng quan khách mua `/khach-hang`:** `GET /api/my/buyer-dashboard` đọc yêu cầu có chào giá, đơn chờ đặt cọc hoặc kiểm nhận, đơn đang giao, vé sắp tới và đơn gần đây của đúng người mua. [Tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) xếp việc theo hạn và tải QR từ chi tiết vé của khách. Khoản chi trong tháng lấy theo giờ Việt Nam, gồm giao dịch đã đối soát và đơn COD đã hoàn tất.
+- **Tổng quan khách mua `/khach-hang`:** `GET /api/my/buyer-dashboard` đọc yêu cầu có chào giá, đơn chờ đặt cọc hoặc kiểm nhận, đơn đang giao, vé sắp tới và đơn gần đây của đúng người mua. [Tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) xếp việc theo hạn và tải QR từ chi tiết vé của khách. Khoản chi trong tháng lấy theo giờ Việt Nam: giao dịch đã đối soát cộng tiền mặt của đơn COD đã giao xong, trừ các khoản hoàn (tính vào tháng của khoản đã trả). Khoản hoàn của tiền đến trễ hoặc sai số tiền không bị trừ vì chưa từng tính là đã chi.
 
 ## Cập nhật giỏ, thanh toán 3 bước và tổng quan khách mua (Việc 3)
 
@@ -104,6 +130,20 @@ Sau năm lần sai mã, khách đã xác minh email mở lại đơn đang giao 
 
 Đơn hoàn tất hiển thị lối đặt sỉ theo từng dòng mẫu. `sample-rfq?line=<id dòng>` chỉ nhận dòng mẫu thuộc đơn của người gọi. Khi có nhiều mẫu phải chọn cụ thể. Xem [ca kiểm tra](../../tests/integration/commercial-phase3.test.mjs) cho giỏ, đơn, bàn giao và khiếu nại.
 
-## Danh sách đơn lẻ cho Ban quản lý (22/12/2026)
+## Danh sách đơn lẻ cho Ban quản lý
 
-`GET /api/admin/retail-orders?page&pageSize&status&q` chỉ đọc, dành cho `admin`, `super_admin`, `coordinator`, `finance_admin`. Trả `{ total, items: { id, code, farmName, buyerName, totalVnd, status, createdAt } }`, mới nhất trước; `q` khớp mã đơn, tên nhà vườn hoặc tên khách, không phân biệt dấu. `totalVnd` là chuỗi số đồng. Phản hồi không chứa địa chỉ, số điện thoại hay mã nhận hàng. Mã: [retail-admin.service.ts](../../apps/api/src/modules/retail/retail-admin.service.ts). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).
+`GET /api/admin/retail-orders?page&pageSize&status&q` dành cho `admin`, `super_admin`, `coordinator`, `finance_admin`. Trả `{ total, items: { id, code, farmName, buyerName, totalVnd, status, createdAt, version, expectedDeliveryEnd, overdue, canCancel } }`, mới nhất trước; điều phối và quản trị thấy nút **Hủy đơn** trên dòng có `canCancel`, `finance_admin` chỉ đọc; `q` khớp mã đơn, tên nhà vườn hoặc tên khách, không phân biệt dấu. `totalVnd` là chuỗi số đồng. Phản hồi không chứa địa chỉ, số điện thoại hay mã nhận hàng. Mã: [retail-admin.service.ts](../../apps/api/src/modules/retail/retail-admin.service.ts). Kiểm thử: [admin-overhaul.test.mjs](../../tests/integration/admin-overhaul.test.mjs).
+
+## Danh sách đơn bán lẻ (23/12/2026)
+
+Chi tiết hiện tại của hủy đơn và quá hẹn xem [Hủy đơn và hẹn giao](#hủy-đơn-và-hẹn-giao). `/don-mua` và `/quan-ly/don-ban-le` là bảng ([pages.tsx](../../apps/web/src/features/retail/pages.tsx)); khách mua có ảnh nhỏ, tên vườn và “Mua lại” ở đơn hoàn tất. Chip lọc theo trạng thái giữ nguyên.
+
+## Địa chỉ ở bước thanh toán (23/12/2026)
+
+Thêm hoặc sửa địa chỉ mở hộp thoại hai cột, nút lưu ở ngoài cùng bên phải. Thanh bốn bước chỉ ghi chữ cho bước đang ở.
+
+## Bố cục trang (23/12/2026)
+
+Chi tiết đơn: trạng thái, tổng tiền và mọi hành động ở cột phải; hoa trong đơn, địa chỉ giao và bàn giao ở cột chính.
+
+Danh sách đơn mua lẻ rút gọn mã kèm nút chép. Trang thanh toán: địa chỉ trải hết bề ngang, nút "Sửa" nằm trong ô đang chọn; phương thức là một cột.

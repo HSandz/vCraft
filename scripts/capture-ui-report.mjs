@@ -4,7 +4,7 @@
  * tự chứa tại `reports/ui-review/index.html`.
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +17,32 @@ const SHOTS_DIR = join(OUT_DIR, 'screenshots');
 const MANIFEST_PATH = join(OUT_DIR, 'manifest.json');
 const HTML_PATH = join(OUT_DIR, 'index.html');
 // CSDL `_e2e` luôn được seed bằng mật khẩu demo mặc định (scripts/e2e-prepare.mjs), không phụ thuộc .env.
-const DEMO_PASSWORD = 'Demo12345';
+// Khi chụp một máy chủ khác bằng `--url`, truyền mật khẩu của bộ demo ở đó qua UI_REPORT_PASSWORD.
+const DEMO_PASSWORD = process.env.UI_REPORT_PASSWORD || 'Demo12345';
+
+/** Tài khoản đại diện từng vai trò. `--showcase` dùng khách, vườn và nhân viên của bộ trình diễn 13 tháng. */
+const showcase = process.argv.includes('--showcase');
+const demoEmail = (key) => `${key}@demo.vbloom.example`;
+const ACCOUNTS = showcase
+  ? {
+      buyer: demoEmail('khach'),
+      farm: demoEmail('nhavuon'),
+      retailFarm: demoEmail('hongleo'),
+      disputeFarm: demoEmail('cattuongdung'),
+      pendingFarm: demoEmail('hoso1'),
+      staff: demoEmail('nhanvien'),
+    }
+  : {
+      buyer: demoEmail('khachmua1'),
+      farm: demoEmail('vuoncuclam'),
+      retailFarm: demoEmail('hongbahanh'),
+      disputeFarm: demoEmail('vuonlycothu'),
+      pendingFarm: demoEmail('vuonhoamoi'),
+      staff: demoEmail('nhanvien-ui'),
+    };
+
+// Khóa cố định của báo cáo cục bộ: mã nhận hàng do bước seed trình diễn niêm phong phải mở được khi chụp.
+const REPORT_KEY = createHash('sha256').update('vbloom-ui-report').digest('base64');
 
 // Ảnh QR giả cho bảng chuyển khoản SePay: báo cáo không gọi qr.sepay.vn để chụp ổn định và không cần mạng ngoài.
 const FAKE_QR_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" shape-rendering="crispEdges"><rect width="240" height="240" fill="#fff"/><path fill="#111" d="M16 16h64v64H16zM160 16h64v64h-64zM16 160h64v64H16zM96 96h16v16H96zM128 112h16v32h-16zM96 144h32v16H96zM160 128h16v16h-16zM192 160h32v16h-32zM176 192h16v32h-16zM96 32h16v16H96zM112 64h16v16h-16z"/></svg>`;
@@ -78,7 +103,7 @@ function startServer(port) {
     ...process.env,
     NODE_ENV: 'production',
     PAYMENT_SANDBOX: 'true',
-    TWO_FACTOR_KEY: randomBytes(32).toString('base64'),
+    TWO_FACTOR_KEY: REPORT_KEY,
     HOST: '127.0.0.1',
     PORT: String(port),
     TRUST_PROXY_HOPS: '1',
@@ -189,6 +214,27 @@ class ApiClient {
   }
 }
 
+async function addStaffAccount(baseUrl, farmOwner) {
+  const staffAccount = new ApiClient(baseUrl);
+  const staffRegister = await staffAccount.post('/api/auth/register', {
+    email: ACCOUNTS.staff,
+    password: DEMO_PASSWORD,
+    fullName: 'Nguyễn Thị Lan (Nhân viên vườn)',
+    privacyConsent: true,
+  });
+  // Chạy lại với `--no-seed`: tài khoản đã có sẵn nên đăng ký bị từ chối (409/422), không phải lỗi.
+  if (!staffRegister.ok && ![409, 422].includes(staffRegister.status)) {
+    console.warn(`Warning registering UI staff account: ${staffRegister.status}`);
+  }
+  const staffCreate = await farmOwner.post('/api/artisans/me/staff', {
+    email: ACCOUNTS.staff,
+    title: 'Nhân viên đóng gói & quét vé',
+  });
+  if (!staffCreate.ok && staffCreate.status !== 409) {
+    console.warn(`Warning adding UI staff member: ${staffCreate.status}`);
+  }
+}
+
 async function resolveSampleData(baseUrl) {
   const guest = new ApiClient(baseUrl);
   const [productsRes, retailProdsRes, artisansRes, toursRes, newsRes] = await Promise.all([
@@ -241,7 +287,7 @@ async function resolveSampleData(baseUrl) {
 
   // Buyer resolution & cart seeding
   const buyer = new ApiClient(baseUrl);
-  await buyer.login('khachmua1@demo.vbloom.example', DEMO_PASSWORD);
+  await buyer.login(ACCOUNTS.buyer, DEMO_PASSWORD);
   for (const ci of sampleCartItems) {
     await buyer.put('/api/cart/items', ci);
   }
@@ -314,27 +360,10 @@ async function resolveSampleData(baseUrl) {
 
   // Farm Owner resolution + Staff creation
   const farmOwner = new ApiClient(baseUrl);
-  await farmOwner.login('vuoncuclam@demo.vbloom.example', DEMO_PASSWORD);
+  await farmOwner.login(ACCOUNTS.farm, DEMO_PASSWORD);
   // Nhân viên vườn là thành viên thường được chủ vườn thêm bằng email: đăng ký tối thiểu rồi thêm.
-  const staffAccount = new ApiClient(baseUrl);
-  const staffRegister = await staffAccount.post('/api/auth/register', {
-    email: 'nhanvien-ui@demo.vbloom.example',
-    password: DEMO_PASSWORD,
-    fullName: 'Nguyễn Thị Lan (Nhân viên vườn)',
-    privacyConsent: true,
-  });
-  // Chạy lại với `--no-seed`: tài khoản đã có sẵn nên đăng ký bị từ chối (409/422), không phải lỗi.
-  if (!staffRegister.ok && ![409, 422].includes(staffRegister.status)) {
-    console.warn(`Warning registering UI staff account: ${staffRegister.status}`);
-  }
-  const staffCreate = await farmOwner.post('/api/artisans/me/staff', {
-    email: 'nhanvien-ui@demo.vbloom.example',
-    title: 'Nhân viên đóng gói & quét vé',
-  });
-  const staffExists = staffCreate.status === 409;
-  if (!staffCreate.ok && !staffExists) {
-    console.warn(`Warning adding UI staff member: ${staffCreate.status}`);
-  }
+  // Bộ trình diễn đã có sẵn nhân viên.
+  if (!showcase) await addStaffAccount(baseUrl, farmOwner);
   const farmMe = await farmOwner.get('/api/auth/me');
   const ownFarmSlug = farmMe.body?.user?.farm?.slug;
   const ownProducts = ownFarmSlug
@@ -345,14 +374,14 @@ async function resolveSampleData(baseUrl) {
     await Promise.all([
       farmOwner.get('/api/my/batches?page=1'),
       farmOwner.get('/api/my/invitations?page=1'),
-      farmOwner.get('/api/orders?pageSize=20'),
+      farmOwner.get('/api/orders?as=farm&pageSize=20'),
       farmOwner.get('/api/my/retail-orders'),
       farmOwner.get('/api/disputes'),
       farmOwner.get('/api/inbox'),
     ]);
   const farmBatchList = farmBatches.body?.items ?? [];
   const sampleFarmBatchId = farmBatchList[0]?.id || null;
-  const fallbackTraceCode = sampleBatchCode || farmBatchList[0]?.code || null;
+  const fallbackTraceCode = sampleBatchCode || farmBatchList.find((batch) => batch.status === 'published')?.code || null;
 
   const farmInvList = farmInvitations.body?.items ?? [];
   const sampleInvitationId = farmInvList[0]?.id || null;
@@ -374,11 +403,11 @@ async function resolveSampleData(baseUrl) {
   // Vườn cúc Ông Lâm không có đơn bán lẻ/khiếu nại trong dữ liệu demo: lấy mẫu từ vườn khác để vẫn
   // chụp được màn chi tiết có dữ liệu thật.
   const retailFarm = new ApiClient(baseUrl);
-  await retailFarm.login('hongbahanh@demo.vbloom.example', DEMO_PASSWORD);
+  await retailFarm.login(ACCOUNTS.retailFarm, DEMO_PASSWORD);
   const retailFarmOrders = await retailFarm.get('/api/my/retail-orders');
   const sampleAltRetailId = retailFarmOrders.body?.items?.[0]?.id || null;
   const disputeFarm = new ApiClient(baseUrl);
-  await disputeFarm.login('vuonlycothu@demo.vbloom.example', DEMO_PASSWORD);
+  await disputeFarm.login(ACCOUNTS.disputeFarm, DEMO_PASSWORD);
   const disputeFarmList = await disputeFarm.get('/api/disputes');
   const sampleAltDisputeId =
     (Array.isArray(disputeFarmList.body) ? disputeFarmList.body : disputeFarmList.body?.items)?.[0]
@@ -410,12 +439,12 @@ async function resolveSampleData(baseUrl) {
   const sampleCoordThreadId = coordInbox.body?.items?.[0]?.id || null;
 
   const roleClients = new Map([
-    ['khachmua1@demo.vbloom.example', buyer],
-    ['vuoncuclam@demo.vbloom.example', farmOwner],
+    [ACCOUNTS.buyer, buyer],
+    [ACCOUNTS.farm, farmOwner],
     ['moderator@demo.vbloom.example', moderator],
     ['coordinator@demo.vbloom.example', coordinator],
-    ['hongbahanh@demo.vbloom.example', retailFarm],
-    ['vuonlycothu@demo.vbloom.example', disputeFarm],
+    [ACCOUNTS.retailFarm, retailFarm],
+    [ACCOUNTS.disputeFarm, disputeFarm],
   ]);
 
   if (sampleCartItems.length > 0) {
@@ -526,7 +555,7 @@ function buildRoleConfigs(samples) {
     {
       roleId: 'buyer',
       roleLabel: 'Member (Thành viên chưa có nhà vườn)',
-      email: 'khachmua1@demo.vbloom.example',
+      email: ACCOUNTS.buyer,
       screens: [
         item('buyer-dash', 'Bảng điều khiển thành viên', '/khach-hang'),
         item('buyer-open-farm', 'Mở nhà vườn (nộp hồ sơ)', '/mo-nha-vuon'),
@@ -608,12 +637,13 @@ function buildRoleConfigs(samples) {
           : []),
         item('buyer-notif', 'Thông báo', '/thong-bao'),
         item('buyer-account', 'Tài khoản, 2FA & NĐ 13', '/tai-khoan'),
+        item('buyer-refunds', 'Hoàn tiền & tài khoản nhận', '/tai-khoan?muc=hoan-tien'),
       ],
     },
     {
       roleId: 'artisan',
       roleLabel: 'Member có nhà vườn (chủ vườn, Kênh nhà vườn)',
-      email: 'vuoncuclam@demo.vbloom.example',
+      email: ACCOUNTS.farm,
       screens: [
         item('farm-member-home', 'Khu mua hàng của chủ vườn (có nút Kênh nhà vườn)', '/khach-hang'),
         item('farm-open-farm', 'Mở nhà vườn khi đã có vườn (chuyển về hồ sơ)', '/mo-nha-vuon'),
@@ -629,8 +659,16 @@ function buildRoleConfigs(samples) {
         item('farm-overview', 'Tổng quan nhà vườn', '/quan-ly'),
         item('farm-analytics', 'Thống kê doanh thu & vận hành', '/quan-ly/thong-ke'),
         item('farm-profile', 'Hồ sơ gian hàng, ngân hàng & nhân viên', '/quan-ly/ho-so'),
+        item('farm-profile-anh', 'Hồ sơ vườn: Ảnh nhà vườn', '/quan-ly/ho-so?muc=anh'),
+        item('farm-profile-vi-tri', 'Hồ sơ vườn: Vị trí vườn', '/quan-ly/ho-so?muc=vi-tri'),
+        item('farm-profile-ngan-hang', 'Hồ sơ vườn: Ngân hàng', '/quan-ly/ho-so?muc=ngan-hang'),
+        item('farm-profile-nhan-vien', 'Hồ sơ vườn: Nhân viên', '/quan-ly/ho-so?muc=nhan-vien'),
+        item('farm-profile-lich', 'Hồ sơ vườn: Đón khách', '/quan-ly/ho-so?muc=lich'),
+        item('farm-profile-chung-nhan', 'Hồ sơ vườn: Chứng nhận', '/quan-ly/ho-so?muc=chung-nhan'),
         item('farm-products', 'Quản lý sản phẩm & biến thể', '/quan-ly/san-pham'),
         item('farm-batches', 'Danh sách lô trồng & sản lượng', '/quan-ly/lo'),
+        item('farm-batches-board', 'Bảng giai đoạn canh tác', '/quan-ly/lo?xem=bang'),
+        item('farm-batch-new', 'Tạo lô hoa', '/quan-ly/lo?tao=1'),
         ...(samples.sampleFarmBatchId
           ? [
               item(
@@ -709,15 +747,15 @@ function buildRoleConfigs(samples) {
                 'alt-retail',
                 'Đơn bán lẻ có dữ liệu',
                 '/quan-ly/don-ban-le',
-                'hongbahanh@demo',
-                'hongbahanh@demo.vbloom.example',
+                ACCOUNTS.retailFarm.split('.')[0],
+                ACCOUNTS.retailFarm,
               ),
               item(
                 'alt-retail-detail',
                 'Chi tiết đơn bán lẻ (nhà vườn)',
                 `/quan-ly/don-ban-le/${samples.sampleAltRetailId}`,
-                'hongbahanh@demo',
-                'hongbahanh@demo.vbloom.example',
+                ACCOUNTS.retailFarm.split('.')[0],
+                ACCOUNTS.retailFarm,
               ),
             ]
           : []),
@@ -727,15 +765,15 @@ function buildRoleConfigs(samples) {
                 'alt-disputes',
                 'Khiếu nại có dữ liệu',
                 '/quan-ly/khieu-nai',
-                'vuonlycothu@demo',
-                'vuonlycothu@demo.vbloom.example',
+                ACCOUNTS.disputeFarm.split('.')[0],
+                ACCOUNTS.disputeFarm,
               ),
               item(
                 'alt-dispute-detail',
                 'Chi tiết khiếu nại (nhà vườn)',
                 `/quan-ly/khieu-nai/${samples.sampleAltDisputeId}`,
-                'vuonlycothu@demo',
-                'vuonlycothu@demo.vbloom.example',
+                ACCOUNTS.disputeFarm.split('.')[0],
+                ACCOUNTS.disputeFarm,
               ),
             ]
           : []),
@@ -744,7 +782,7 @@ function buildRoleConfigs(samples) {
     {
       roleId: 'farm_pending',
       roleLabel: 'Member có nhà vườn chờ duyệt',
-      email: 'vuonhoamoi@demo.vbloom.example',
+      email: ACCOUNTS.pendingFarm,
       screens: [
         item('pending-home', 'Khu mua hàng khi vườn chờ duyệt', '/khach-hang'),
         item('pending-profile', 'Hồ sơ chờ duyệt (Kênh nhà vườn)', '/quan-ly/ho-so'),
@@ -756,7 +794,7 @@ function buildRoleConfigs(samples) {
     {
       roleId: 'artisan_staff',
       roleLabel: 'Member là nhân viên vườn (Kênh nhà vườn, bớt mục chủ)',
-      email: 'nhanvien-ui@demo.vbloom.example',
+      email: ACCOUNTS.staff,
       screens: [
         item('staff-overview', 'Tổng quan nhân viên vườn', '/quan-ly'),
         item('staff-products', 'Sản phẩm & biến thể', '/quan-ly/san-pham'),
@@ -830,6 +868,7 @@ function buildRoleConfigs(samples) {
           : []),
         item('coord-retail-orders', 'Đơn bán lẻ toàn làng', '/quan-tri/don-ban-le'),
         item('coord-delivery', 'Giao hàng (Điều phối)', '/giao-hang'),
+        item('coord-tour-reports', 'Vé tham quan bị báo', '/quan-tri/ve-tham-quan'),
         item('coord-analytics', 'Số liệu (Điều phối)', '/quan-tri/thong-ke'),
         item('coord-disputes', 'Khiếu nại đơn sỉ', '/quan-tri/phan-anh'),
         item('coord-retail-disputes', 'Khiếu nại bán lẻ', '/khieu-nai/ban-le'),
@@ -866,6 +905,7 @@ function buildRoleConfigs(samples) {
         item('fin-retail-disputes', 'Khiếu nại bán lẻ chờ quyết toán', '/khieu-nai/ban-le'),
         item('fin-orders', 'Đơn sỉ (Tài chính)', '/quan-tri/don-hang'),
         item('fin-retail-orders', 'Đơn bán lẻ (Tài chính)', '/quan-tri/don-ban-le'),
+        item('fin-refunds', 'Khoản chờ hoàn cho khách', '/quan-tri/tai-chinh?muc=hoan-tien'),
         item('fin-payouts', 'Rút tiền chờ duyệt', '/quan-tri/tai-chinh?muc=rut-tien'),
         item('fin-ledger', 'Sổ giao dịch', '/quan-tri/tai-chinh?muc=giao-dich'),
       ],
@@ -951,15 +991,21 @@ async function waitForPageSettle(page) {
       img.decoding = 'sync';
       img.src = source;
     }
+    // Ảnh vừa đặt lại `src` tải lại từ đầu, và trang có thể dựng thêm thẻ ảnh tải lười trong lúc chờ:
+    // quét lại toàn trang tới khi mọi ảnh tải xong, để ảnh chụp không trống và số "ảnh hỏng" không báo sai.
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      const waiting = [...document.querySelectorAll('img[src]')].filter(
+        (img) => !img.complete && img.getClientRects().length > 0,
+      );
+      if (!waiting.length || Date.now() > deadline) break;
+      for (const img of waiting) img.loading = 'eager';
+      await new Promise((r) => setTimeout(r, 50));
+    }
     await Promise.all(
-      imgs.map((img) =>
-        img.naturalWidth > 0
-          ? Promise.race([
-              img.decode().catch(() => undefined),
-              new Promise((r) => setTimeout(r, 2000)),
-            ])
-          : undefined,
-      ),
+      [...document.querySelectorAll('img[src]')]
+        .filter((img) => img.complete)
+        .map((img) => img.decode().catch(() => undefined)),
     );
   });
   await page.evaluate(() => document.fonts?.ready).catch(() => undefined);
@@ -978,7 +1024,14 @@ async function collectTelemetry(page, runtimeErrors) {
       return rect.width > 0 && rect.height > 0;
     };
     const imgs = [...document.querySelectorAll('img')].filter(isVisible);
-    const brokenImages = imgs.filter((img) => !img.complete || img.naturalWidth === 0).length;
+    const broken = imgs.filter((img) => !img.complete || img.naturalWidth === 0);
+    const brokenImages = broken.length;
+    const brokenImageSources = broken
+      .slice(0, 5)
+      .map(
+        (img) =>
+          `${img.complete ? 'lỗi' : `đang tải (${img.loading})`} ${img.currentSrc || img.src}`,
+      );
 
     const interactive = [...document.querySelectorAll('a, button, input, select, summary')].filter(
       isVisible,
@@ -1015,6 +1068,63 @@ async function collectTelemetry(page, runtimeErrors) {
       .map(([label, count]) => `${label} (×${count})`)
       .slice(0, 8);
 
+    // Khối trống: khung lớn mà nội dung chỉ chiếm phần bên trái, hoặc vùng chính không dùng hết bề ngang.
+    const main = document.querySelector('main') ?? document.body;
+    const leaves = (root) =>
+      [...root.querySelectorAll('*')].filter(
+        (el) =>
+          isVisible(el) &&
+          (/^(IMG|INPUT|SELECT|TEXTAREA|CANVAS|BUTTON|VIDEO)$/.test(el.tagName) ||
+            el.tagName === 'svg' ||
+            [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())),
+      );
+    const rightOf = (el) => {
+      if (/^(IMG|INPUT|SELECT|TEXTAREA|CANVAS|BUTTON|VIDEO|svg)$/.test(el.tagName))
+        return el.getBoundingClientRect().right;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect().right;
+    };
+    const emptyRight = [];
+    if (winW >= 1000) {
+      const framed = [...main.querySelectorAll('section, article, form, div, li, details')].filter(
+        (el) => {
+          const box = el.getBoundingClientRect();
+          const style = getComputedStyle(el);
+          return (
+            box.width >= 560 &&
+            box.height >= 90 &&
+            (parseFloat(style.borderTopWidth) > 0 || style.boxShadow !== 'none')
+          );
+        },
+      );
+      for (const el of framed) {
+        const box = el.getBoundingClientRect();
+        const right = Math.max(box.left, ...leaves(el).map(rightOf));
+        const used = (right - box.left) / box.width;
+        if (used < 0.62) {
+          const heading = el.querySelector('h2, h3, legend, strong, summary');
+          emptyRight.push(
+            `${(heading?.textContent ?? el.className).trim().slice(0, 40)} (dùng ${Math.round(used * 100)}% của ${Math.round(box.width)}px)`,
+          );
+        }
+      }
+    }
+    const mainLeaves = leaves(main).map(rightOf);
+    const mainBox = main.getBoundingClientRect();
+    const unusedRightPx = Math.max(
+      0,
+      Math.round(Math.min(winW, mainBox.right) - Math.max(0, ...mainLeaves)),
+    );
+    const underlinedLinks = [...document.querySelectorAll('a, button, summary')]
+      .filter(isVisible)
+      .filter((el) =>
+        [el, ...el.querySelectorAll('*')].some(
+          (node) => getComputedStyle(node).textDecorationLine === 'underline',
+        ),
+      )
+      .map((el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40));
+
     const h1 = document.querySelector('h1');
     const bodyText = (document.body?.innerText || '').trim();
     const words = bodyText ? bodyText.split(/\s+/).length : 0;
@@ -1024,7 +1134,11 @@ async function collectTelemetry(page, runtimeErrors) {
       scrollWidth: scrollW,
       innerWidth: winW,
       pageHeightPx: document.documentElement.scrollHeight,
+      emptyRight: emptyRight.slice(0, 10),
+      unusedRightPx,
+      underlinedLinks: [...new Set(underlinedLinks)].slice(0, 20),
       brokenImages,
+      brokenImageSources,
       imageCount: imgs.length,
       svgCount: document.querySelectorAll('svg').length,
       smallTapTargets: smallTapTargets.slice(0, 12),
@@ -1118,12 +1232,22 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
     }
   });
 
-  const tag = width < 500 ? 'mobile' : 'desktop';
+  const tag = width < 500 ? 'mobile' : width > 1600 ? 'wide' : 'desktop';
   const relFile = `screenshots/${screen.id}-${tag}.png`;
   const absFile = join(OUT_DIR, relFile);
 
   await page.goto(`${baseUrl}${screen.path}`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
   await waitForPageSettle(page);
+  // Trang có thể dựng lại thẻ ảnh tải lười ngay sau bước chuẩn bị: còn ảnh chưa tải thì chuẩn bị lại.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const unloaded = await page.evaluate(() =>
+      [...document.querySelectorAll('img[src]')].some(
+        (img) => !img.complete && img.getClientRects().length > 0,
+      ),
+    );
+    if (!unloaded) break;
+    await waitForPageSettle(page);
+  }
   const telemetry = await collectTelemetry(page, runtimeErrors);
   await page.screenshot({ path: absFile, fullPage: true });
   await context.close();
@@ -1142,6 +1266,7 @@ function summarizeIssues(entry) {
   const issues = [];
   for (const [vpName, vp] of [
     ['Desktop', entry.desktop?.telemetry],
+    ['Wide', entry.wide?.telemetry],
     ['Mobile', entry.mobile?.telemetry],
   ]) {
     if (!vp) continue;
@@ -1217,6 +1342,14 @@ function generateHtml(manifest) {
               ? `<figure class="shot shot-desktop" data-idx="${idx}" data-mode="desktop">
                    <figcaption>Desktop 1440×900 (${d?.pageHeightPx ?? 0}px)</figcaption>
                    <img src="${escapeHtml(entry.desktop.file)}" alt="${escapeHtml(entry.title)} desktop" loading="lazy" />
+                 </figure>`
+              : ''
+          }
+          ${
+            entry.wide?.file
+              ? `<figure class="shot shot-desktop" data-idx="${idx}" data-mode="wide">
+                   <figcaption>Màn hình rộng 1920×1080 (${entry.wide.telemetry?.pageHeightPx ?? 0}px)</figcaption>
+                   <img src="${escapeHtml(entry.wide.file)}" alt="${escapeHtml(entry.title)} màn hình rộng" loading="lazy" />
                  </figure>`
               : ''
           }
@@ -1415,6 +1548,17 @@ async function main() {
       if (opts.seed) {
         console.log('2/4 Preparing isolated _e2e demo database...');
         runSync('node', ['scripts/e2e-prepare.mjs']);
+        if (showcase) {
+          runSync('node', ['apps/api/dist/database/seed/run.js', '--showcase'], {
+            ...process.env,
+            NODE_ENV: 'development',
+            DATABASE_URL: e2eDatabaseUrl(process.env, { compareEnv: false }),
+            UPLOADS_DIR: e2eUploadsDir,
+            MEDIA_S3_BUCKET: '',
+            TWO_FACTOR_KEY: REPORT_KEY,
+            DEMO_SEED_PASSWORD: DEMO_PASSWORD,
+          });
+        }
       }
       console.log(`3/4 Starting temporary server on 127.0.0.1:${opts.port}...`);
       const started = startServer(opts.port);
@@ -1425,6 +1569,10 @@ async function main() {
 
     console.log('4/4 Resolving demo entities & capturing screenshots...');
     const samples = await resolveSampleData(baseUrl);
+    // Thiếu dữ liệu mẫu thì màn chi tiết tương ứng không được chụp: báo rõ để không bỏ sót khi rà soát.
+    const missingSamples = Object.keys(samples).filter((key) => samples[key] === null);
+    if (missingSamples.length > 0)
+      console.warn(`Không có dữ liệu mẫu, bỏ qua các màn cần: ${missingSamples.join(', ')}`);
     const roles = buildRoleConfigs(samples);
 
     let existingEntries = [];
@@ -1459,12 +1607,13 @@ async function main() {
     );
     console.log(`  ${jobs.length} screens, ${opts.concurrency} at a time`);
 
-    // Một màn = ảnh máy tính + điện thoại. Chạy song song theo nhóm worker; một màn lỗi không làm mất
+    // Một màn = ảnh máy tính, màn hình rộng và điện thoại. Chạy song song theo nhóm worker; một màn lỗi không làm mất
     // cả lượt chụp: ghi lại, chụp tiếp, báo lỗi ở cuối.
     async function captureScreen({ role, screen }) {
       const label = `[${role.roleId}] ${screen.path}`;
       try {
         const desktop = await captureViewport(browser, baseUrl, role, screen, 1440, 900, samples);
+        const wide = await captureViewport(browser, baseUrl, role, screen, 1920, 1080, samples);
         const mobile = await captureViewport(browser, baseUrl, role, screen, 390, 844, samples);
         const entry = {
           id: screen.id,
@@ -1474,6 +1623,7 @@ async function main() {
           path: screen.path,
           note: screen.note,
           desktop,
+          wide,
           mobile,
         };
         merged.set(entry.id, entry);

@@ -102,6 +102,7 @@ Trên màn hình rộng, [bố cục](../../apps/web/src/features/village-map/ma
 ## Vòng sửa 5 (20/11/2026 — S-3, S-14, TK-33, TK-35)
 
 - **Ẩn giờ hôm nay khi tạm ngưng (S-3):** [visitStatus](../../apps/api/src/modules/village-map/visit-status.ts) trả `todayHours: null` khi `visitPaused` là `true`, bỏ qua khung giờ thứ trong ngày đó (kiểm thử đơn vị tại [visit-status.spec.ts](../../apps/api/src/modules/village-map/visit-status.spec.ts)). [page.tsx](../../apps/web/src/features/village-map/page.tsx) kiểm đồng bộ nên hàng danh sách và popup không hiện dòng “Giờ hôm nay” cho vườn tạm ngưng.
+- **Tới ngày mở lại thì hết tạm ngưng:** nếu vườn khai ngày mở lại, từ ngày đó lịch mở cửa thường tự có hiệu lực (`visitPausedNow` trong [visit-status.ts](../../apps/api/src/modules/village-map/visit-status.ts)), khách không còn thấy “mở lại” một ngày đã qua. Vườn không khai ngày thì vẫn tạm ngưng tới khi tự bật lại.
 - **Tiêu đề, công tắc và thang chữ (TK-33, S-14, TK-35):** Cột danh sách hiển thị “Vườn hoa Tây Tựu”. Công tắc lọc vườn đang mở cửa bổ sung viền và nút nổi rõ ở trạng thái tắt trong [controls.module.css](../../apps/web/src/components/controls.module.css) (S-14); [map.module.css](../../apps/web/src/features/village-map/map.module.css) dùng token cỡ chữ từ [style.css](../../apps/web/src/style.css) (TK-35).
 
 <a id="diem-chung"></a>
@@ -159,4 +160,6 @@ Danh sách quản trị điểm chung ([village-map/admin.tsx](../../apps/web/sr
 
 ## Danh sách điểm chung gọn (22/12/2026)
 
-Trên `/quan-tri/diem-chung`, mỗi điểm là một dòng gọn: tên, loại, giờ, tọa độ, trạng thái; mô tả cắt còn một dòng (hai trên điện thoại). Nút "Sửa" và "Ẩn khỏi bản đồ"/"Hiển thị lại" hiện sẵn; "Xóa điểm" nằm trong menu ba chấm của dòng và vẫn hỏi xác nhận. API không đổi ([admin.tsx](../../apps/web/src/features/village-map/admin.tsx)).
+Trên `/quan-tri/diem-chung`, danh sách là một bảng: tên kèm mô tả ngắn, loại, giờ hoạt động, trạng thái, ngày cập nhật. "Sửa", "Ẩn khỏi bản đồ"/"Hiển thị lại" và "Xóa điểm" (vẫn hỏi xác nhận) nằm trong menu ba chấm của dòng; biểu mẫu sửa mở phía trên bảng. Tọa độ chỉ có trong biểu mẫu. API không đổi ([admin.tsx](../../apps/web/src/features/village-map/admin.tsx)).
+
+Trên `/ban-do`, đầu trang dùng hết bề ngang để thẳng mép với danh sách vườn.

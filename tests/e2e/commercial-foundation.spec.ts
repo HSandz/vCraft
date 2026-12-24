@@ -44,7 +44,9 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   }
   await page.getByLabel('Dùng làm địa chỉ mặc định').check();
   await page.getByRole('button', { name: 'Lưu địa chỉ' }).click();
-  await expect(page.getByText('Văn phòng · Mặc định')).toBeVisible();
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'Văn phòng' }).getByText('Mặc định'),
+  ).toBeVisible();
 
   await page.getByRole('tab', { name: 'Hóa đơn' }).click();
   await page.getByLabel('Tên công ty').fill('Hoa Ánh Mai');
@@ -59,7 +61,9 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
   await expect(page.getByLabel('Họ và tên')).toHaveValue('Nguyễn Ánh Mai');
   await expect(page.getByLabel('Số điện thoại', { exact: true })).toHaveValue('0982345678');
   await page.getByRole('tab', { name: 'Địa chỉ' }).click();
-  await expect(page.getByText('Văn phòng · Mặc định')).toBeVisible();
+  await expect(
+    page.getByRole('listitem').filter({ hasText: 'Văn phòng' }).getByText('Mặc định'),
+  ).toBeVisible();
 
   const products = (await (await request.get('/api/products?form=seedling')).json()) as {
     items: { slug: string; unit: string; artisan: { slug: string } }[];

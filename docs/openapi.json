@@ -854,6 +854,728 @@
         }
       }
     },
+    "/retail-orders/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Khách mua hoặc nhà vườn hủy đơn lẻ chưa giao; trả tồn và ghi khoản hoàn nếu đã trả tiền",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn bán lẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đơn đã hủy"
+          },
+          "403": {
+            "description": "Không thuộc đơn"
+          },
+          "409": {
+            "description": "Đơn đã đổi hoặc không còn hủy được"
+          }
+        }
+      }
+    },
+    "/retail-orders/{id}/delivery-failed": {
+      "post": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Nhà vườn ghi giao không thành công; đơn về đang chuẩn bị, mã và ảnh của lần giao bị bỏ",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn bán lẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đơn về đang chuẩn bị"
+          },
+          "409": {
+            "description": "Đơn không ở trạng thái đang giao"
+          }
+        }
+      }
+    },
+    "/admin/retail-orders/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Retail"
+        ],
+        "summary": "Ban quản lý hủy đơn lẻ, kể cả khi đang giao (Admin/Điều phối)",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID đơn bán lẻ",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đơn đã hủy"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          },
+          "409": {
+            "description": "Đơn không còn hủy được"
+          }
+        }
+      }
+    },
+    "/shipments/{id}/fail": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Người giao, nhà vườn của phần hàng hoặc điều phối ghi giao hỏng; chuyến về chờ giao",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID chuyến giao",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Chuyến về trạng thái planned"
+          },
+          "409": {
+            "description": "Chuyến không ở trạng thái đang giao"
+          }
+        }
+      }
+    },
+    "/shipments/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Hủy chuyến chưa khởi hành để lập lại (điều phối, hoặc nhà vườn khi tự giao)",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID chuyến giao",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã hủy chuyến"
+          },
+          "409": {
+            "description": "Chuyến giao bù không hủy được (REPLACEMENT_SHIPMENT)"
+          }
+        }
+      }
+    },
+    "/admin/allocations/{id}/close-short": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Điều phối chốt phần hàng giao thiếu; phần thiếu được hoàn khi quyết toán (shortRefundVnd)",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID phần việc",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Phần hàng chờ kiểm nhận"
+          },
+          "409": {
+            "description": "Còn chuyến chưa xong (SHIPMENT_STILL_OPEN)"
+          }
+        }
+      }
+    },
+    "/admin/payments/{id}/verify": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Tài chính xác nhận đã nhận tiền theo biên lai, kể cả sau hạn; đơn không còn nhận tiền thì thành khoản chờ hoàn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID yêu cầu chuyển khoản",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{id, duplicate, refundPending?}"
+          },
+          "403": {
+            "description": "Cần quyền tài chính và 2FA"
+          },
+          "422": {
+            "description": "Chưa có biên lai (BANK_PROOF_REQUIRED)"
+          }
+        }
+      }
+    },
+    "/admin/payments/{id}/reject": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Tài chính từ chối biên lai; khách nộp lại được, đơn chờ cọc có thêm 24 giờ",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID yêu cầu chuyển khoản",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã từ chối"
+          },
+          "403": {
+            "description": "Cần quyền tài chính và 2FA"
+          },
+          "409": {
+            "description": "Đã được trả lời (RECEIPT_ALREADY_ANSWERED)"
+          }
+        }
+      }
+    },
+    "/my/refund-account": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Tài khoản nhận tiền hoàn của khách",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{account} hoặc {account: null}"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Lưu tài khoản nhận tiền hoàn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "bankCode",
+                  "accountNumber",
+                  "accountHolder"
+                ],
+                "properties": {
+                  "bankCode": {
+                    "type": "string"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9]{4,40}$"
+                  },
+                  "accountHolder": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã lưu"
+          },
+          "422": {
+            "description": "Sai định dạng"
+          }
+        }
+      }
+    },
+    "/my/refunds": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Khoản hoàn của khách ở cả ba kênh, chờ chuyển xếp trước",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "{items, total, pendingTotal, hasAccount}"
+          }
+        }
+      }
+    },
+    "/admin/refunds": {
+      "get": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Hàng chờ hoàn tiền của tài chính",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "paid"
+              ],
+              "default": "pending"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trang {items, total}"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      }
+    },
+    "/admin/refunds/{id}/complete": {
+      "post": {
+        "tags": [
+          "Wholesale"
+        ],
+        "summary": "Ghi nhận đã chuyển tiền hoàn, một lần cho mỗi khoản",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID giao dịch hoàn",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "method",
+                  "bankReference"
+                ],
+                "properties": {
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "bank_transfer",
+                      "gateway"
+                    ]
+                  },
+                  "bankReference": {
+                    "type": "string"
+                  },
+                  "note": {
+                    "type": "string"
+                  },
+                  "accountNumber": {
+                    "type": "string",
+                    "description": "Số tài khoản người chi đã thấy"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Bản ghi đã chi"
+          },
+          "403": {
+            "description": "Cần quyền tài chính và 2FA"
+          },
+          "409": {
+            "description": "REFUND_ALREADY_PAID, REFUND_ACCOUNT_MISSING hoặc REFUND_ACCOUNT_CHANGED"
+          }
+        }
+      }
+    },
     "/home": {
       "get": {
         "tags": [
@@ -906,6 +1628,59 @@
         "responses": {
           "200": {
             "description": "Danh sách sản phẩm phân trang. retailOffer là quy cách bán lẻ đầu tiên còn hàng (id, label, unit, price) hoặc null. Kênh retail và sample chỉ trả sản phẩm có quy cách mua được. Kênh wholesale dùng giá sỉ tham khảo."
+          }
+        }
+      }
+    },
+    "/artisans/me": {
+      "get": {
+        "tags": [
+          "Catalog & Map"
+        ],
+        "summary": "Hồ sơ nhà vườn của chủ hộ, ở mọi trạng thái hồ sơ",
+        "responses": {
+          "200": {
+            "description": "Hồ sơ của chính chủ hộ. submittedAt là lúc nộp hồ sơ lần đầu (nộp lại không đổi); review.reviewedAt là lần xét gần nhất hoặc null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "rejected",
+                        "active",
+                        "suspended"
+                      ]
+                    },
+                    "submittedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "review": {
+                      "type": "object",
+                      "properties": {
+                        "reason": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "reviewedAt": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1103,6 +1878,211 @@
         }
       }
     },
+    "/tour-slots/{slotId}/cancel": {
+      "post": {
+        "tags": [
+          "Tourism"
+        ],
+        "summary": "Nhà vườn hủy suất tham quan; mọi vé còn hiệu lực được hoàn đủ",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "slotId",
+            "in": "path",
+            "required": true,
+            "description": "UUID suất tham quan",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 300
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã hủy suất"
+          },
+          "409": {
+            "description": "Suất đã bắt đầu hoặc có khách đã vào vườn"
+          }
+        }
+      }
+    },
+    "/tour-bookings/{code}/report": {
+      "post": {
+        "tags": [
+          "Tourism"
+        ],
+        "summary": "Khách báo nhà vườn không đón; tiền vé được giữ cho đến khi có phán quyết",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Mã vé QR TTV-YYMM-XXXX",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "version",
+                  "reason"
+                ],
+                "properties": {
+                  "version": {
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã ghi phản ánh"
+          },
+          "409": {
+            "description": "Ngoài thời gian báo hoặc đã báo"
+          }
+        }
+      }
+    },
+    "/admin/tour-bookings/{id}/resolve": {
+      "post": {
+        "tags": [
+          "Tourism"
+        ],
+        "summary": "Điều phối phán quyết vé bị báo: hoàn đủ cho khách hoặc trả tiền cho nhà vườn",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "UUID vé",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "description": "Khóa chống lặp giao dịch (UUID hoặc chuỗi duy nhất theo thao tác).",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 160
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "decision",
+                  "note"
+                ],
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "refund",
+                      "release"
+                    ]
+                  },
+                  "note": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 400
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã phán quyết"
+          },
+          "409": {
+            "description": "Phản ánh đã được giải quyết"
+          }
+        }
+      }
+    },
     "/price-board": {
       "get": {
         "tags": [
@@ -1291,7 +2271,69 @@
         ],
         "responses": {
           "200": {
-            "description": "Trang đơn hàng {items, total}"
+            "description": "Trang đơn hàng {items, total}; chỉ khi người gọi là BQL mỗi đơn có thêm buyerName"
+          },
+          "403": {
+            "description": "Không đủ quyền"
+          }
+        }
+      }
+    },
+    "/admin/artisans": {
+      "get": {
+        "tags": [
+          "Operations"
+        ],
+        "summary": "Danh sách hồ sơ nhà vườn để xét duyệt (Kiểm duyệt/Quản trị)",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "description": "Tên nhà vườn hoặc chủ hộ"
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "active",
+                "rejected",
+                "suspended"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Trang {items, total, statusCounts: {pending, active, rejected, suspended}}; statusCounts đếm theo q, không theo status"
           },
           "403": {
             "description": "Không đủ quyền"
@@ -1463,7 +2505,8 @@
               "enum": [
                 "initiated",
                 "settled",
-                "refund_pending"
+                "refund_pending",
+                "refunded"
               ]
             }
           },
@@ -1522,9 +2565,91 @@
             "cookieAuth": []
           }
         ],
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "7d",
+                "30d",
+                "90d",
+                "12m"
+              ],
+              "default": "30d"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Báo cáo toàn sàn"
+            "description": "Báo cáo toàn sàn. `previous` là kỳ cùng độ dài ngay trước `from`; `previous.gmvVnd` và `finance` là null khi vai trò không được xem tài chính. `finance.dailyByChannel` có đủ mọi ngày (giờ Việt Nam) của kỳ, tăng dần.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "previous": {
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "to": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "gmvVnd": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "wholesaleOrders": {
+                          "type": "integer"
+                        },
+                        "retailOrders": {
+                          "type": "integer"
+                        },
+                        "tourBookings": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "finance": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "dailyByChannel": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "day": {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              "wholesaleVnd": {
+                                "type": "string"
+                              },
+                              "retailVnd": {
+                                "type": "string"
+                              },
+                              "tourismVnd": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
