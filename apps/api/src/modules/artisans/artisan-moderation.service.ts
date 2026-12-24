@@ -52,15 +52,26 @@ export class ArtisanModerationService {
       // Chỉ nối để lọc theo tài khoản; không addSelect lại `p.status` dưới bí danh khác vì TypeORM sẽ bỏ
       // trống thuộc tính `status` của thực thể (danh sách duyệt từng trả về hồ sơ thiếu trạng thái).
       .innerJoin(Account, 'a', 'a.id = p.accountId');
-    if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     if (query.q) {
       qb.andWhere(
-        `(${this.dialect.accentInsensitiveLike('p.name', 'q')} OR ${this.dialect.accentInsensitiveLike('p.ownerName', 'q')})`,
+        `(${['p.name', 'p.ownerName', 'a.email'].map((column) => this.dialect.accentInsensitiveLike(column, 'q')).join(' OR ')})`,
         {
           q: `%${escapeLike(query.q)}%`,
         },
       );
     }
+    // Số hồ sơ theo trạng thái cho hàng chip: theo từ khóa đang tìm, không theo trạng thái đang chọn.
+    const grouped: { status: string; count: string | number }[] = await qb
+      .clone()
+      .select('p.status', 'status')
+      .addSelect('COUNT(*)', 'count')
+      .groupBy('p.status')
+      .getRawMany();
+    const statusCounts = { pending: 0, active: 0, rejected: 0, suspended: 0 };
+    for (const row of grouped) {
+      statusCounts[row.status as keyof typeof statusCounts] = Number(row.count);
+    }
+    if (query.status) qb.andWhere('p.status = :status', { status: query.status });
     // Hồ sơ chờ duyệt lâu nhất lên đầu để xử lý theo thứ tự.
     artisanQueueOrder(qb, 'p')
       .skip((query.page - 1) * query.pageSize)
@@ -69,6 +80,7 @@ export class ArtisanModerationService {
     const accounts = await this.accounts.findBy({ id: In(rows.map((r) => r.accountId)) });
     return {
       total,
+      statusCounts,
       items: rows.map((p) => {
         const account = accounts.find((a) => a.id === p.accountId)!;
         return {

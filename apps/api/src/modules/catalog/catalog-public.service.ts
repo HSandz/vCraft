@@ -222,7 +222,14 @@ export class CatalogPublicService {
         .addOrderBy('reviews_missing', 'ASC')
         .addOrderBy('fm.reviewCount', 'DESC')
         .addOrderBy('p.createdAt', 'DESC');
-    } else qb.orderBy('p.createdAt', 'DESC');
+    } else if (query.sort === 'newest') {
+      qb.orderBy('p.createdAt', 'DESC');
+    } else {
+      // Thứ tự mặc định mở đầu bằng hoa đang nở: cây giống xếp sau, trong mỗi nhóm vẫn mới nhất trước.
+      qb.addSelect("CASE WHEN p.form = 'seedling' THEN 1 ELSE 0 END", 'nursery_last')
+        .orderBy('nursery_last', 'ASC')
+        .addOrderBy('p.createdAt', 'DESC');
+    }
     qb.addOrderBy('p.id', 'ASC');
     const [rows, total] = await qb
       .skip((query.page - 1) * query.pageSize)

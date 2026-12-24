@@ -45,9 +45,10 @@ describe('TourismService.sweep', () => {
         {},
         {},
         { complete },
+        {},
       ] as unknown as ConstructorParameters<typeof TourismService>),
     );
-    await expect(service.sweep()).rejects.toThrow('Không xử lý được 1 vé');
+    await expect(service.sweep()).rejects.toThrow('1 bản ghi lỗi');
     expect(complete.mock.calls.map(([, booking]) => booking.id)).toEqual(['loi', 'sau']);
   });
 });

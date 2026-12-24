@@ -1,3 +1,5 @@
+import { addDays, vnDate } from '../../common/dates.js';
+
 export const ANALYTICS_PERIODS = ['7d', '30d', '90d', '12m'] as const;
 export type AnalyticsPeriod = (typeof ANALYTICS_PERIODS)[number];
 
@@ -31,6 +33,39 @@ export function periodWindow(
     to: new Date(endUtcMs),
     days,
   };
+}
+
+/** Cửa sổ cùng độ dài, kết thúc ngay trước `from` 1 ms nên không chồng lấn và không hở biên. */
+export function previousWindow(window: { from: Date; to: Date }): { from: Date; to: Date } {
+  const length = window.to.getTime() - window.from.getTime() + 1;
+  return {
+    from: new Date(window.from.getTime() - length),
+    to: new Date(window.from.getTime() - 1),
+  };
+}
+
+export type RevenueChannel = 'wholesale' | 'retail' | 'tourism';
+
+/** GMV từng kênh cho mỗi ngày lịch Việt Nam trong cửa sổ, kể cả ngày không có doanh thu. */
+export function dailyChannelGmv(
+  window: { from: Date; to: Date },
+  rows: readonly { createdAt: Date; channel: RevenueChannel; amountVnd: string }[],
+): { day: string; wholesaleVnd: string; retailVnd: string; tourismVnd: string }[] {
+  const days = new Map<string, Record<RevenueChannel, bigint>>();
+  const last = vnDate(window.to);
+  for (let day = vnDate(window.from); day <= last; day = addDays(day, 1)) {
+    days.set(day, { wholesale: 0n, retail: 0n, tourism: 0n });
+  }
+  for (const row of rows) {
+    const total = days.get(vnDate(row.createdAt));
+    if (total) total[row.channel] += BigInt(row.amountVnd);
+  }
+  return [...days].map(([day, total]) => ({
+    day,
+    wholesaleVnd: total.wholesale.toString(),
+    retailVnd: total.retail.toString(),
+    tourismVnd: total.tourism.toString(),
+  }));
 }
 
 export function ratioBps(numerator: number, denominator: number): number {

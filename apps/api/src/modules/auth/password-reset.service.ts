@@ -2,7 +2,7 @@ import { BQL_ROLES, hasRole } from './admin-roles.js';
 import { randomBytes } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
@@ -123,35 +123,41 @@ export class PasswordResetService {
    * thay, hoặc của tài khoản đã bị tạm khóa đều trả cùng một lỗi. Thành công đóng mọi phiên của tài khoản (QT-TK-04).
    */
   async confirm(token: string, newPassword: string, ip: string): Promise<void> {
-    const passwordHash = await hashPassword(newPassword);
     const now = this.clock.now();
+    const tokenHash = hashToken(token);
+    // Kiểm mã trước khi băm: argon2 tốn CPU, mã sai không được trả giá đó. Chưa khóa dòng nào ở bước này.
+    await this.usableToken(this.dataSource.manager, tokenHash, now);
+    const passwordHash = await hashPassword(newPassword);
     await this.dataSource.transaction(async (manager) => {
-      const tokens = manager.getRepository(PasswordResetToken);
-      const row = await tokens.findOne({
-        where: { tokenHash: hashToken(token) },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!row || row.usedAt !== null || row.expiresAt.getTime() <= now.getTime()) {
-        throw invalidToken();
-      }
-      const accounts = manager.getRepository(Account);
-      const account = await accounts.findOne({
-        where: { id: row.accountId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (!account || account.status === 'suspended' || hasRole(account.role, BQL_ROLES)) {
-        throw invalidToken();
-      }
+      // Khóa rồi kiểm lại: giữa lúc băm, mã có thể đã được dùng hoặc bị thay.
+      const { row, account } = await this.usableToken(manager, tokenHash, now, true);
       account.passwordHash = passwordHash;
       // Đặt lại bằng email chứng minh quyền với hộp thư: gỡ luôn bộ đếm đăng nhập sai (cột cũ ở đây, bộ đếm mới ở clearLoginFailures).
       account.failedLogins = 0;
       account.failedWindowStart = null;
       account.lockedUntil = null;
-      await accounts.save(account);
+      await manager.getRepository(Account).save(account);
       await this.auth.revokeSessions(manager, account.id);
       await this.auth.clearLoginFailures(manager, account.email, ip);
       row.usedAt = now;
-      await tokens.save(row);
+      await manager.getRepository(PasswordResetToken).save(row);
     });
+  }
+
+  private async usableToken(manager: EntityManager, tokenHash: string, now: Date, locked = false) {
+    const lock = locked ? { lock: { mode: 'pessimistic_write' as const } } : {};
+    const row = await manager
+      .getRepository(PasswordResetToken)
+      .findOne({ where: { tokenHash }, ...lock });
+    if (!row || row.usedAt !== null || row.expiresAt.getTime() <= now.getTime()) {
+      throw invalidToken();
+    }
+    const account = await manager
+      .getRepository(Account)
+      .findOne({ where: { id: row.accountId }, ...lock });
+    if (!account || account.status === 'suspended' || hasRole(account.role, BQL_ROLES)) {
+      throw invalidToken();
+    }
+    return { row, account };
   }
 }

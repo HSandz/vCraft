@@ -1,37 +1,27 @@
 import { listRfqLines, listBidLines } from '../quotations/rfq-lines.js';
 import { SelfSplitService, type AcceptedLine } from './self-split.service.js';
 import type { AcceptSplitDto } from './self-split.dto.js';
-
 import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
-
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { SupplyPlanService } from './supply-plan.service.js';
-
 import { assertCompleteRequest } from '../quotations/quotation.entities.js';
 import { Inject, Injectable } from '@nestjs/common';
-
 import { In } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
-
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
-
 import type { AuthUser } from '../auth/auth.types.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { assertTradingFarms } from '../artisans/farm-access.js';
 import { Product } from '../catalog/catalog.entities.js';
-
 import { NotificationsService } from '../notifications/notifications.service.js';
-
 import { Bid, QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
-
 import { nextStatus } from '../quotations/request-rules.js';
 import { Allocation, Order, PlanLine, SupplyPlan } from './order.entities.js';
-
 import { OrderQueryService } from './order-query.service.js';
 
 /**
@@ -77,6 +67,7 @@ export class OrderAcceptanceService {
     bidVersion: number,
     payUpfront = false,
   ) {
+    this.assertVerified(buyer);
     const orderId = await this.locker.run(requestId, async (manager, request) => {
       assertCompleteRequest(request);
       await this.ownRequestForAccept(manager, buyer, request);
@@ -129,12 +120,16 @@ export class OrderAcceptanceService {
     return this.query.orderDetail(buyer, orderId);
   }
 
-  async acceptSplit(buyer: AuthUser, id: string, dto: AcceptSplitDto) {
+  private assertVerified(buyer: AuthUser) {
     if (!buyer.emailVerifiedAt)
       throw forbidden(
         'Vui lòng xác minh email trước khi chấp nhận chào giá.',
         'EMAIL_NOT_VERIFIED',
       );
+  }
+
+  async acceptSplit(buyer: AuthUser, id: string, dto: AcceptSplitDto) {
+    this.assertVerified(buyer);
     const orderId = await this.locker.run(id, async (manager, request) => {
       await this.ownRequestForAccept(manager, buyer, request);
       const selections = await this.selfSplit.prepare(manager, request, dto);
@@ -158,6 +153,7 @@ export class OrderAcceptanceService {
     confirmPartial: boolean,
     payUpfront = false,
   ) {
+    this.assertVerified(buyer);
     const orderId = await this.locker.run(requestId, async (manager, request) => {
       assertCompleteRequest(request);
       await this.ownRequestForAccept(manager, buyer, request);

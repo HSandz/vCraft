@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { IsNull, Not } from 'typeorm';
 import { vnDate } from '../../common/dates.js';
 import { halfUp } from '../payments/money.js';
 
@@ -32,6 +33,8 @@ export const tourBookingTransitions: Record<TourBookingStatus, readonly TourBook
 
 export const TOUR_HOLD_TTL_MS = 15 * 60_000;
 export const TOUR_COMMISSION_BPS = 500;
+/** Sau giờ kết thúc buổi, khách còn từng này giờ để báo vườn không đón trước khi vé bị tính không đến. */
+export const NO_SHOW_GRACE_HOURS = 24;
 
 export function calculateTourPrice(
   unitPriceVnd: bigint,
@@ -88,6 +91,29 @@ export function hasSlotEnded(visitDate: string | Date, endTime: string, now: Dat
   const end = vnSlotTimestamp(visitDate, endTime);
   return now.getTime() >= end.getTime();
 }
+
+/** Mốc cuối để báo vườn không đón; qua mốc này vé chưa check-in mới thành `no_show`. */
+export function noShowDeadline(visitDate: string | Date, endTime: string): Date {
+  const end = vnSlotTimestamp(visitDate, endTime);
+  return new Date(end.getTime() + NO_SHOW_GRACE_HOURS * 3_600_000);
+}
+
+/** Cửa sổ báo vườn không đón: từ giờ bắt đầu đến hết hạn ân hạn (tính cả mốc cuối). */
+export function canReportNoHost(
+  visitDate: string | Date,
+  startTime: string,
+  endTime: string,
+  now: Date,
+): boolean {
+  return now >= vnSlotTimestamp(visitDate, startTime) && now <= noShowDeadline(visitDate, endTime);
+}
+
+/** Vé khách đã báo vườn không đón và chưa có phán quyết; dùng chung cho danh sách và bảng việc. */
+export const openTourReports = () => ({
+  reportedAt: Not(IsNull()),
+  reportResolution: IsNull(),
+  status: 'confirmed' as const,
+});
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 

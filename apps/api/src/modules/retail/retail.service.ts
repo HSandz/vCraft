@@ -1,8 +1,15 @@
-import { codAllowed, groupBy } from './retail-rules.js';
+import {
+  AUTO_CANCEL_GRACE_MS,
+  codAllowed,
+  deliveryOverdue,
+  groupBy,
+  promisedDeliveryEnd,
+} from './retail-rules.js';
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { HttpException, Inject, Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import {
+  In,
   IsNull,
   LessThanOrEqual,
   Not,
@@ -11,6 +18,7 @@ import {
   type SelectQueryBuilder,
 } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { sweepEach } from '../../common/sweep.js';
 import { Account } from '../auth/account.entity.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound, unprocessable } from '../../common/http.js';
@@ -29,17 +37,25 @@ import { Product, ProductVariant } from '../catalog/catalog.entities.js';
 import { Dispute } from '../disputes/dispute.entities.js';
 import { MediaFile } from '../media/media.entity.js';
 import { Allocation, Order } from '../orders/order.entities.js';
-import { PaymentCheckoutSession, PaymentTransaction } from '../payments/payments.entities.js';
+import {
+  EscrowLedgerEntry,
+  PaymentCheckoutSession,
+  PaymentTransaction,
+  RefundPayout,
+} from '../payments/payments.entities.js';
 import { QuotationRequest, Bid } from '../quotations/quotation.entities.js';
 import { Review } from '../reviews/review.entities.js';
 import { Shipment } from '../logistics/logistics.entities.js';
 import { TourBooking, TourExperience, TourSlot } from '../tourism/tourism.entities.js';
 import { Batch } from '../traceability/traceability.entities.js';
 import { vnDate } from '../../common/dates.js';
+import { COORDINATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { commitSideEffect, registerAfterCommit, writeManager } from '../operations/idempotency.js';
 import { lockBatchesOrdered } from '../orders/batch-capacity.js';
+import { orderReceiptWaiting } from '../payments/bank-receipts.js';
+import { settlement } from '../payments/money.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import {
@@ -61,7 +77,15 @@ import { RetailSettlementService, type RetailOrderRow } from './retail-settlemen
 
 const POD_OWNER = 'retail-pod';
 const MINUTE = 60_000;
+/** Danh sách đơn lẻ của một khách hoặc một vườn trả về một lần; giao diện chia trang và đếm theo bộ lọc. */
+const LIST_LIMIT = 500;
 const INSPECTION = 24 * 60 * MINUTE;
+const OVERDUE_REASON = 'Quá hẹn giao hơn 3 ngày, hệ thống tự hủy đơn.';
+const BUYER_CANCEL = ['confirmed'];
+const FARM_CANCEL = ['confirmed', 'preparing'];
+/** Trạng thái Ban quản lý được hủy; dùng chung cho lệnh hủy và cờ trên danh sách đơn. */
+export const ADMIN_CANCEL: readonly string[] = ['confirmed', 'preparing', 'in_transit'];
+type CancelActor = 'buyer' | 'farm' | 'admin' | 'system';
 
 /** Một dòng ở tổng quan khách mua; `total` là số dòng khớp trước khi cắt LIMIT. */
 type DashboardRow = Record<string, unknown> & { id: string; total: number };
@@ -451,11 +475,7 @@ export class RetailService {
       if (!rows.length) return;
       const items: OrderItem[] = [];
       for (const row of rows) items.push(...(await this.items(manager, row.id)));
-      await this.lockStock(manager, items);
-      for (const item of items) {
-        await this.adjustStock(manager, item.variantId, item.quantity);
-        if (item.batchId) await this.adjustReserved(manager, item.batchId, -item.quantity);
-      }
+      await this.restock(manager, items);
       for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
       // Dòng khách đã tự thêm lại trong lúc chờ thì giữ nguyên số lượng mới.
       if (cartLines.length > 0)
@@ -532,7 +552,7 @@ export class RetailService {
       .where(farm ? 'r.artisanId = :owner' : 'r.buyerId = :owner', { owner })
       .orderBy('r.createdAt', 'DESC')
       .addOrderBy('r.id', 'ASC')
-      .limit(100)
+      .limit(LIST_LIMIT)
       .getRawMany<{ id: string; farmVisible: boolean } & Record<string, unknown>>();
     // Tên dòng hàng và ảnh bìa lấy một lần cho cả danh sách; thứ tự dòng theo id như cũ.
     const lines = orders.length
@@ -566,8 +586,15 @@ export class RetailService {
     return {
       items: orders.map(({ farmVisible: _farmVisible, ...row }) => {
         const coverId = coverOf({ id: row.id, farmVisible: _farmVisible });
+        const timing = {
+          status: row.status as string,
+          createdAt: row.createdAt as Date,
+          timeSlot: row.timeSlot as string,
+        };
         return {
           ...row,
+          expectedDeliveryEnd: promisedDeliveryEnd(timing.createdAt, timing.timeSlot),
+          overdue: deliveryOverdue(timing, this.clock.now()),
           titles: titles.get(row.id) ?? null,
           thumbnail: coverId ? (images.get(coverId)?.[0]?.thumb ?? null) : null,
         };
@@ -647,11 +674,50 @@ export class RetailService {
         };
       }
     }
+    const history = await this.history.list(manager, 'retail_order', id);
+    const reasonOf = (from: string | null, to: string) =>
+      history.findLast((row) => row.toStatus === to && (!from || row.fromStatus === from))
+        ?.reason ?? null;
+    const refund =
+      order.status === 'cancelled'
+        ? await manager.findOne(EscrowLedgerEntry, {
+            select: { amountVnd: true, paymentId: true },
+            where: { retailOrderId: id, entryType: 'refund_buyer' },
+          })
+        : null;
+    const refundPayout =
+      refund?.paymentId &&
+      (await manager.findOne(RefundPayout, {
+        select: { paidAt: true },
+        where: { paymentId: refund.paymentId },
+      }));
+    const overdue = deliveryOverdue(order, this.clock.now());
+    // Đã qua `authorize`: không phải người mua thì là người của vườn bán.
+    const farmActive = !buyer && user.farm?.status === 'active';
     return {
       id: order.id,
       code: order.code,
       status: order.status,
       version: order.version,
+      expectedDeliveryEnd: promisedDeliveryEnd(order.createdAt, order.timeSlot),
+      overdue,
+      canCancel: buyer
+        ? BUYER_CANCEL.includes(order.status) || (order.status === 'preparing' && overdue)
+        : farmActive && FARM_CANCEL.includes(order.status),
+      canReportFailure: farmActive && order.status === 'in_transit',
+      canConfirm: buyer && order.status === 'delivered',
+      cancelReason: order.status === 'cancelled' ? reasonOf(null, 'cancelled') : null,
+      deliveryFailedReason:
+        order.status === 'preparing' ? reasonOf('in_transit', 'preparing') : null,
+      refund: refund && {
+        amountVnd: refund.amountVnd,
+        paidAt: refundPayout ? refundPayout.paidAt : null,
+      },
+      // Phí sàn sẽ trừ vào ví khi đơn thu hộ hoàn tất; chỉ cho người của vườn bán biết trước khi giao.
+      codFeeVnd:
+        !buyer && order.paymentMethod === 'cod' && ADMIN_CANCEL.includes(order.status)
+          ? settlement(BigInt(order.totalVnd), 0n, order.commissionBps).commission.toString()
+          : null,
       artisanId: order.artisanId,
       checkoutGroupId: order.checkoutGroupId,
       paymentMethod: order.paymentMethod,
@@ -810,7 +876,6 @@ export class RetailService {
           otpEncrypted: null,
         },
       );
-      if (order.paymentMethod === 'cod') await this.accounting.captureCod(manager, order, user.id);
       await this.accounting.transition(manager, order, 'delivered', user.id);
       await this.notifications.notify(manager, [order.buyerId], {
         type: 'retail_order.delivered',
@@ -844,14 +909,136 @@ export class RetailService {
     await this.tx(async (manager) => {
       const order = await this.order(manager, id, true);
       await this.authorize(manager, user, order);
+      // Chỉ người mua được xác nhận, nếu không nhà vườn tự giải ngân và bỏ qua hạn kiểm nhận (FR-ORD-03).
+      if (order.buyerId !== user.id) throw forbidden('Chỉ khách mua được xác nhận đã nhận hàng.');
       this.assertVersion(order, version, 'delivered');
       await this.complete(manager, order, user.id);
     });
     return this.detail(user, id);
   }
 
+  /** Khách mua hoặc người của vườn bán hủy đơn trước khi giao. */
+  async cancel(user: AuthUser, id: string, version: number, reason: string) {
+    await this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      await this.authorize(manager, user, order);
+      const buyer = order.buyerId === user.id;
+      this.assertVersion(order, version, order.status);
+      const allowed = buyer
+        ? BUYER_CANCEL.includes(order.status) ||
+          (order.status === 'preparing' && deliveryOverdue(order, this.clock.now()))
+        : FARM_CANCEL.includes(order.status);
+      if (!allowed)
+        throw conflict(
+          buyer && order.status === 'preparing'
+            ? 'Nhà vườn đang chuẩn bị. Bạn hủy được khi đơn trễ hẹn giao hơn 24 giờ.'
+            : 'Đơn không còn ở bước hủy được.',
+          'RETAIL_ORDER_NOT_CANCELLABLE',
+          { version: order.version, status: order.status },
+        );
+      await this.release(manager, order, user.id, reason, buyer ? 'buyer' : 'farm');
+    });
+    return this.detail(user, id);
+  }
+
+  /** Ban quản lý hủy thay, kể cả khi đơn đang giao. */
+  async cancelByAdmin(user: AuthUser, id: string, version: number, reason: string) {
+    if (!hasRole(user.role, COORDINATOR_ROLES)) throw forbidden();
+    return this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      this.assertVersion(order, version, order.status);
+      if (!ADMIN_CANCEL.includes(order.status))
+        throw conflict('Đơn không còn ở bước hủy được.', 'RETAIL_ORDER_NOT_CANCELLABLE', {
+          version: order.version,
+          status: order.status,
+        });
+      await this.release(manager, order, user.id, reason, 'admin');
+      return { id, status: 'cancelled', version: order.version + 1 };
+    });
+  }
+
+  /** Hủy đơn chưa giao (đã khóa dòng đơn): trả tồn, hoàn tiền trả trước và báo cho phía còn lại. */
+  private async release(
+    manager: EntityManager,
+    order: RetailOrderRow,
+    actorId: string | null,
+    reason: string,
+    actor: CancelActor,
+  ) {
+    await this.restock(manager, await this.items(manager, order.id));
+    // Đơn thu hộ chưa giao thì chưa ai cầm tiền, không có gì để hoàn.
+    if (order.paymentMethod !== 'cod')
+      await this.accounting.refundCancelled(manager, order, actorId);
+    await manager.update(
+      RetailOrder,
+      { id: order.id },
+      { otpHash: null, otpEncrypted: null, otpAttempts: 0 },
+    );
+    await this.accounting.transition(manager, order, 'cancelled', actorId, reason);
+    const message = { type: 'retail_order.cancelled', title: `Đơn ${order.code} đã hủy` };
+    if (actor !== 'buyer')
+      await this.notifications.notify(manager, [order.buyerId], {
+        ...message,
+        link: `/don-mua/${order.id}`,
+      });
+    if (actor !== 'farm') {
+      const { accountId } = await manager.findOneOrFail(ArtisanProfile, {
+        select: { accountId: true },
+        where: { id: order.artisanId },
+      });
+      await this.notifications.notify(manager, [accountId], {
+        ...message,
+        link: `/quan-ly/don-ban-le/${order.id}`,
+      });
+    }
+  }
+
+  /** Trả tồn biến thể và chỗ đã giữ của lô, khóa theo thứ tự biến thể rồi lô. */
+  private async restock(manager: EntityManager, items: OrderItem[]) {
+    await this.lockStock(manager, items);
+    for (const item of items) {
+      await this.adjustStock(manager, item.variantId, item.quantity);
+      if (item.batchId) await this.adjustReserved(manager, item.batchId, -item.quantity);
+    }
+  }
+
+  /** Giao không thành công: đơn về bước chuẩn bị, mã cũ bị xóa để giao lại hoặc hủy. */
+  async deliveryFailed(user: AuthUser, id: string, version: number, reason: string) {
+    await this.tx(async (manager) => {
+      const order = await this.order(manager, id, true);
+      await this.authorize(manager, user, order, true);
+      this.assertVersion(order, version, 'in_transit');
+      await manager.update(
+        RetailOrder,
+        { id },
+        { otpHash: null, otpEncrypted: null, otpAttempts: 0 },
+      );
+      // Ảnh bàn giao thuộc lần giao này; lần giao sau phải có ảnh mới.
+      await this.media.removeAll(manager, POD_OWNER, id);
+      await this.accounting.transition(manager, order, 'preparing', user.id, reason);
+      await this.notifications.notify(manager, [order.buyerId], {
+        type: 'retail_order.delivery_failed',
+        title: `Đơn ${order.code} giao chưa thành công`,
+        link: `/don-mua/${order.id}`,
+      });
+    });
+    return this.detail(user, id);
+  }
+
+  /** Ba nhóm việc độc lập; một bản ghi hay một nhóm lỗi không chặn phần còn lại. */
   async sweep() {
     const now = this.clock.now();
+    await sweepEach(
+      [
+        () => this.expireUnpaid(now),
+        () => this.cancelOverdue(now),
+        () => this.completeInspected(now),
+      ],
+      (job) => job(),
+    );
+  }
+
+  private async expireUnpaid(now: Date) {
     const due = await this.database
       .createQueryBuilder(RetailOrder, 'r')
       .select('r.checkoutGroupId', 'checkoutGroupId')
@@ -860,8 +1047,8 @@ export class RetailService {
       .andWhere('r.paymentExpiresAt <= :now', { now })
       .limit(100)
       .getRawMany<{ checkoutGroupId: string }>();
-    for (const { checkoutGroupId } of due) {
-      await this.database.transaction(async (manager) => {
+    await sweepEach(due, ({ checkoutGroupId }) =>
+      this.database.transaction(async (manager) => {
         await this.accounting.lockGroup(manager, checkoutGroupId);
         const rows = await manager.find(RetailOrder, {
           where: {
@@ -874,27 +1061,51 @@ export class RetailService {
         });
         const items: OrderItem[] = [];
         for (const row of rows) items.push(...(await this.items(manager, row.id)));
-        await this.lockStock(manager, items);
-        for (const item of items) {
-          await this.adjustStock(manager, item.variantId, item.quantity);
-          if (item.batchId) await this.adjustReserved(manager, item.batchId, -item.quantity);
-        }
+        await this.restock(manager, items);
         for (const row of rows) await this.accounting.transition(manager, row, 'cancelled', null);
-      });
-    }
+      }),
+    );
+  }
+
+  private async cancelOverdue(now: Date) {
+    // Mốc hẹn luôn sau lúc đặt, nên đơn mới hơn 72 giờ chắc chắn chưa tới hạn tự hủy.
+    const candidates = await this.database.manager.find(RetailOrder, {
+      select: { id: true, createdAt: true, timeSlot: true },
+      where: {
+        status: In(FARM_CANCEL),
+        createdAt: LessThanOrEqual(new Date(now.getTime() - AUTO_CANCEL_GRACE_MS)),
+      },
+      order: { createdAt: 'ASC', id: 'ASC' },
+      take: 200,
+    });
+    const due = candidates.filter(
+      (row) =>
+        now.getTime() >
+        promisedDeliveryEnd(row.createdAt, row.timeSlot).getTime() + AUTO_CANCEL_GRACE_MS,
+    );
+    await sweepEach(due, ({ id }) =>
+      this.database.transaction(async (manager) => {
+        const order = await this.order(manager, id, true);
+        if (FARM_CANCEL.includes(order.status))
+          await this.release(manager, order, null, OVERDUE_REASON, 'system');
+      }),
+    );
+  }
+
+  private async completeInspected(now: Date) {
     const waiting = await this.database.manager.find(RetailOrder, {
       select: { id: true },
       where: { status: 'delivered', inspectionEndsAt: LessThanOrEqual(now) },
       order: { inspectionEndsAt: 'ASC', id: 'ASC' },
       take: 100,
     });
-    for (const { id } of waiting) {
-      await this.database.transaction(async (manager) => {
+    await sweepEach(waiting, ({ id }) =>
+      this.database.transaction(async (manager) => {
         const order = await this.order(manager, id, true);
         if (order.status === 'delivered' && order.inspectionEndsAt! <= now)
           await this.complete(manager, order, null);
-      });
-    }
+      }),
+    );
   }
 
   async sample(user: AuthUser, id: string, lineId?: string) {
@@ -938,6 +1149,17 @@ export class RetailService {
       .setParameters(Object.assign({}, ...parts.map((part) => part.getParameters())));
   }
 
+  /** Giao dịch thanh toán gắn với đơn sỉ, nhóm đơn lẻ hoặc vé tham quan của khách. */
+  private buyerPayments(manager: EntityManager, userId: string) {
+    return manager
+      .createQueryBuilder(PaymentTransaction, 't')
+      .leftJoin(Order, 'o', 'o.id = t.orderId')
+      .leftJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+      .leftJoin(RetailCheckoutGroup, 'g', 'g.id = t.retailCheckoutGroupId')
+      .leftJoin(TourBooking, 'tb', 'tb.id = t.tourBookingId')
+      .where('COALESCE(q.buyerId, g.buyerId, tb.buyerId) = :userId', { userId });
+  }
+
   async dashboard(user: AuthUser) {
     const manager = this.database.manager;
     const now = this.clock.now();
@@ -953,6 +1175,7 @@ export class RetailService {
       .where('a.orderId = o.id')
       .andWhere("a.status = 'delivered'")
       .getQuery();
+    const quote = (name: string) => manager.connection.driver.escape(name);
     const wholesaleDue = `CASE WHEN o.status = 'awaiting_deposit' THEN o.depositDueAt ELSE (${dueAt}) END`;
     const moving = manager
       .createQueryBuilder(Allocation, 'a')
@@ -997,7 +1220,11 @@ export class RetailService {
           .addSelect(wholesaleDue, 'dueAt')
           .addSelect('COUNT(*) OVER()', 'total')
           .where('q.buyerId = :userId', { userId: user.id })
-          .andWhere("o.status IN ('awaiting_deposit', 'delivered')")
+          // Đã nộp biên lai thì việc nằm ở tài chính; mời đặt cọc lần nữa dễ khiến khách chuyển tiền hai lần.
+          .andWhere(
+            (due) =>
+              `(o.status = 'delivered' OR (o.status = 'awaiting_deposit' AND NOT ${orderReceiptWaiting(due, 'o')}))`,
+          )
           // NULL xếp cuối bằng biểu thức chuẩn thay cho `NULLS LAST` (MySQL không có).
           .orderBy(`(${wholesaleDue}) IS NULL`)
           .addOrderBy(wholesaleDue)
@@ -1119,29 +1346,41 @@ export class RetailService {
           .addOrderBy('u.id')
           .limit(6)
           .getRawMany(),
-        // Tiền đã đối soát cộng đơn COD đã hoàn tất; tháng tính theo giờ Việt Nam.
+        // Tiền thực chi: tiền đã đối soát và tiền mặt đã trả cho đơn COD, trừ tiền hoàn; tháng theo giờ Việt Nam.
         this.union(
           manager,
           ['amount', 'paidAt'],
           [
-            manager
-              .createQueryBuilder(PaymentTransaction, 't')
-              .leftJoin(Order, 'o', 'o.id = t.orderId')
-              .leftJoin(QuotationRequest, 'q', 'q.id = o.requestId')
-              .leftJoin(RetailCheckoutGroup, 'g', 'g.id = t.retailCheckoutGroupId')
-              .leftJoin(TourBooking, 'tb', 'tb.id = t.tourBookingId')
+            this.buyerPayments(manager, user.id)
               .select('t.amountVnd', 'amount')
               .addSelect('t.createdAt', 'paidAt')
-              .where("t.status = 'settled'")
-              .andWhere('COALESCE(q.buyerId, g.buyerId, tb.buyerId) = :userId', {
-                userId: user.id,
-              }),
+              .andWhere("t.status = 'settled'"),
+            // Tiền hoàn trừ vào tháng đã trả khoản gốc. Bỏ khoản hoàn của tiền đến trễ hoặc sai số tiền
+            // (có `externalEventId`) vì khoản đó chưa từng được tính là đã chi.
+            this.buyerPayments(manager, user.id)
+              .select('0 - t.amountVnd', 'amount')
+              .addSelect(
+                `COALESCE((${manager
+                  .createQueryBuilder(PaymentTransaction, 's')
+                  .select('MIN(s.createdAt)')
+                  .where("s.status = 'settled'")
+                  // Cột của truy vấn ngoài (`t`) không được TypeORM thoát tên trong truy vấn con.
+                  .andWhere(
+                    `(${['orderId', 'retailCheckoutGroupId', 'tourBookingId']
+                      .map((column) => `s.${column} = t.${quote(column)}`)
+                      .join(' OR ')})`,
+                  )
+                  .getQuery()}), t.createdAt)`,
+                'paidAt',
+              )
+              .andWhere("t.type = 'refund' AND t.externalEventId IS NULL"),
             manager
               .createQueryBuilder(RetailOrder, 'r')
               .select('r.totalVnd', 'amount')
-              .addSelect('r.completedAt', 'paidAt')
+              .addSelect('COALESCE(r.completedAt, r.deliveredAt)', 'paidAt')
               .where('r.buyerId = :userId', { userId: user.id })
-              .andWhere("r.paymentMethod = 'cod' AND r.status = 'completed'"),
+              // Đơn COD bị hoàn toàn bộ vẫn đã trả tiền mặt; khoản hoàn được trừ ở vế trên.
+              .andWhere("r.paymentMethod = 'cod' AND r.status IN ('completed', 'refunded')"),
           ],
         )
           .select('COALESCE(SUM(u.amount), 0)', 'amount')

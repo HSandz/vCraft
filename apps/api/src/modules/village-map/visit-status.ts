@@ -36,6 +36,13 @@ function nextOpening(
   return null;
 }
 
+/** Còn tạm ngưng hay không: tới ngày mở lại thì lịch thường tự có hiệu lực, vườn không phải nhớ bật lại. */
+export const visitPausedNow = (
+  profile: Pick<ArtisanProfile, 'visitPaused' | 'visitReopenOn'>,
+  now: Date,
+): boolean =>
+  profile.visitPaused && !(profile.visitReopenOn && profile.visitReopenOn <= vnDate(now));
+
 /**
  * Trạng thái tham quan tính tại thời điểm xem theo giờ Việt Nam (SRS 7.7, QĐ-11); không lưu.
  * Đồng hồ được truyền vào để kiểm thử đặt được thời gian (KT-08).
@@ -53,7 +60,7 @@ export function visitStatus(
   }
   const slot = schedule[vnWeekday(now)];
   const todayHours = slot ? `${slot.open}–${slot.close}` : null;
-  if (profile.visitPaused) {
+  if (visitPausedNow(profile, now)) {
     const reopen = profile.visitReopenOn
       ? ` — mở lại ${profile.visitReopenOn.split('-').reverse().join('/')}`
       : '';

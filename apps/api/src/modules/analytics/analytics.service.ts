@@ -25,19 +25,20 @@ import {
   ANALYTICS_PERIODS,
   type AnalyticsPeriod,
   type ChannelRevenueBreakdown,
+  dailyChannelGmv,
   makeChannelBreakdown,
   medianNumber,
   parseAnalyticsPeriod,
   periodWindow,
+  previousWindow,
   ratioBps,
   reconcileRevenue,
+  type RevenueChannel,
 } from './analytics-rules.js';
 import { buildCsv } from './csv.js';
 
-type Channel = 'wholesale' | 'retail' | 'tourism';
-
 interface LedgerAggregateRow {
-  channel: Channel;
+  channel: RevenueChannel;
   releasedVnd: string;
   commissionVnd: string;
 }
@@ -51,6 +52,8 @@ interface DailyLedgerRow {
 /** Kênh của bút toán: đơn sỉ (phân bổ), đơn lẻ hoặc tham quan; biểu thức CASE chuẩn SQL, dùng được ở mọi CSDL. */
 const CHANNEL_CASE = `CASE WHEN l.allocationId IS NOT NULL THEN 'wholesale' WHEN l.retailOrderId IS NOT NULL THEN 'retail' ELSE 'tourism' END`;
 const RELEASED_SUM = `COALESCE(SUM(CASE WHEN l.entryType = 'release_farm' THEN l.amountVnd ELSE 0 END), 0)`;
+/** Tiền mặt vườn đã thu của đơn COD, trừ vào ví khi quyết toán. */
+const COD_CASH_SUM = `COALESCE(SUM(CASE WHEN l.entryType = 'adjustment' AND l.retailOrderId IS NOT NULL THEN l.amountVnd ELSE 0 END), 0)`;
 const COMMISSION_SUM = `COALESCE(SUM(CASE WHEN l.entryType = 'commission' THEN l.amountVnd ELSE 0 END), 0)`;
 
 /**
@@ -109,16 +112,32 @@ export class AnalyticsService {
     ).getRawMany<LedgerAggregateRow>();
   }
 
-  private async dailyTotals(window: { from: Date; to: Date }, farmId?: string) {
+  /** Bút toán doanh thu (giải ngân và phí sàn) trong cửa sổ, kèm kênh, chưa gom theo ngày. */
+  private revenueEntries(window: { from: Date; to: Date }, farmId?: string) {
     const query = this.ledger(farmId)
       .select('l.createdAt', 'createdAt')
+      .addSelect(CHANNEL_CASE, 'channel')
       .addSelect('l.entryType', 'entryType')
       .addSelect('l.amountVnd', 'amountVnd');
-    const rows = await (farmId ? query.andWhere.bind(query) : query.where.bind(query))(
+    return (farmId ? query.andWhere.bind(query) : query.where.bind(query))(
       "l.createdAt >= :from AND l.createdAt <= :to AND l.entryType IN ('release_farm', 'commission')",
       window,
-    ).getRawMany<{ createdAt: Date; entryType: string; amountVnd: string }>();
-    return bucketByDay(rows);
+    ).getRawMany<{
+      createdAt: Date;
+      channel: RevenueChannel;
+      entryType: string;
+      amountVnd: string;
+    }>();
+  }
+
+  /** Số đơn sỉ, đơn lẻ và vé tham quan tạo trong cửa sổ; dùng chung cho kỳ này và kỳ trước. */
+  private transactionCounts(window: { from: Date; to: Date }) {
+    const where = { createdAt: Between(window.from, window.to) };
+    return Promise.all([
+      this.db.getRepository(Order).countBy(where),
+      this.db.getRepository(RetailOrder).countBy(where),
+      this.db.getRepository(TourBooking).countBy(where),
+    ]);
   }
 
   async farmAnalytics(accountId: string, rawPeriod?: string) {
@@ -168,7 +187,7 @@ export class AnalyticsService {
       responseRows,
       deliveries,
       metrics,
-      dailyRows,
+      revenueRows,
       topProducts,
       lowStockBatches,
     ] = await Promise.all([
@@ -186,8 +205,8 @@ export class AnalyticsService {
         .getRawOne<{ paidVnd: string; pendingPayoutVnd: string }>(),
       this.ledger(farm.id)
         .select(RELEASED_SUM, 'releasedVnd')
-        .addSelect(COMMISSION_SUM, 'commissionVnd')
-        .getRawOne<{ releasedVnd: string; commissionVnd: string }>(),
+        .addSelect(COD_CASH_SUM, 'codCashVnd')
+        .getRawOne<{ releasedVnd: string; codCashVnd: string }>(),
       this.db
         .getRepository(Bid)
         .countBy({ artisanId: farm.id, submittedAt: inWindow, status: Not('withdrawn') }),
@@ -214,7 +233,7 @@ export class AnalyticsService {
         )
         .getMany(),
       this.db.getRepository(FarmMetrics).findOneBy({ artisanId: farm.id }),
-      this.dailyTotals(window, farm.id),
+      this.revenueEntries(window, farm.id),
       this.db
         .createQueryBuilder(RetailOrderItem, 'roi')
         .innerJoin(RetailOrder, 'ro', 'ro.id = roi.retailOrderId')
@@ -251,7 +270,8 @@ export class AnalyticsService {
     const walletWithdrawn = BigInt(wallet?.totalWithdrawnVnd ?? '0');
     const lifetimeReleased = BigInt(lifetimeLedger?.releasedVnd ?? '0');
     const walletMatchesLedger =
-      walletAvailable + walletPendingPayouts + walletWithdrawn === lifetimeReleased;
+      walletAvailable + walletPendingPayouts + walletWithdrawn ===
+      lifetimeReleased - BigInt(lifetimeLedger?.codCashVnd ?? '0');
 
     return {
       period,
@@ -289,7 +309,7 @@ export class AnalyticsService {
         ratingCount: metrics?.reviewCount ?? 0,
         completedOrdersCount: metrics?.completedOrdersCount ?? 0,
       },
-      dailySeries: dailyRows.map((d) => ({
+      dailySeries: bucketByDay(revenueRows).map((d) => ({
         day: d.day,
         ...makeChannelBreakdown(BigInt(d.releasedVnd || '0'), BigInt(d.commissionVnd || '0')),
       })),
@@ -410,6 +430,7 @@ export class AnalyticsService {
     const includeFinance = hasRole(role, FINANCE_ROLES);
 
     const inWindow = Between(window.from, window.to);
+    const before = previousWindow(window);
     const db = this.db;
     const hasOrder = db
       .createQueryBuilder()
@@ -429,6 +450,8 @@ export class AnalyticsService {
       openDisputesOver24h,
       kycRows,
       categoryRows,
+      [previousWholesale, previousRetail, previousTours],
+      previousLedger,
     ] = await Promise.all([
       Promise.all([
         db
@@ -437,9 +460,7 @@ export class AnalyticsService {
           .where("ap.status = 'active' AND a.status = 'active'")
           .getCount(),
         db.getRepository(Account).countBy({ role: 'member', status: 'active' }),
-        db.getRepository(Order).countBy({ createdAt: inWindow }),
-        db.getRepository(RetailOrder).countBy({ createdAt: inWindow }),
-        db.getRepository(TourBooking).countBy({ createdAt: inWindow }),
+        this.transactionCounts(window),
       ]),
       db.getRepository(Dispute).countBy({ createdAt: inWindow }),
       db
@@ -490,8 +511,10 @@ export class AnalyticsService {
         .addGroupBy('fc.position')
         .orderBy('fc.position', 'ASC')
         .getRawMany<{ categoryName: string; visibleProducts: string; retailGmvVnd: string }>(),
+      this.transactionCounts(before),
+      includeFinance ? this.channelTotals(before) : null,
     ]);
-    const [activeFarms, activeBuyers, wholesaleOrders, retailOrders, tourBookings] = counts;
+    const [activeFarms, activeBuyers, [wholesaleOrders, retailOrders, tourBookings]] = counts;
     const kycCount = (status: string) =>
       Number(kycRows.find((row) => row.status === status)?.total ?? 0);
     const categoryBreakdown = categoryRows.map((row) => ({
@@ -513,6 +536,7 @@ export class AnalyticsService {
         totalWithdrawnVnd: string;
         mismatchVnd: string;
       };
+      dailyByChannel: ReturnType<typeof dailyChannelGmv>;
       dailySeries: (ChannelRevenueBreakdown & { day: string })[];
       farmLeaderboard: {
         artisanId: string;
@@ -535,7 +559,7 @@ export class AnalyticsService {
         .from(EscrowLedgerEntry, 'h')
         .groupBy('COALESCE(h.allocationId, h.retailOrderId, h.tourBookingId)')
         .getQuery();
-      const [ledgerRows, walletTotals, ledgerActive, dailyRows, leaderboard] = await Promise.all([
+      const [ledgerRows, walletTotals, ledgerActive, revenueRows, leaderboard] = await Promise.all([
         this.channelTotals(window),
         this.db
           .createQueryBuilder(FarmWallet, 'w')
@@ -551,7 +575,7 @@ export class AnalyticsService {
           .select('COALESCE(SUM(l.balanceAfterVnd), 0)', 'activeHoldTotal')
           .where(`l.sequence IN ${latestPerHold}`)
           .getRawOne<{ activeHoldTotal: string }>(),
-        this.dailyTotals(window),
+        this.revenueEntries(window),
         this.farmLeaderboard(window),
       ]);
 
@@ -582,7 +606,8 @@ export class AnalyticsService {
           totalWithdrawnVnd: walletTotals?.totalWithdrawnVnd ?? '0',
           mismatchVnd: mismatch.toString(),
         },
-        dailySeries: dailyRows.map((d) => ({
+        dailyByChannel: dailyChannelGmv(window, revenueRows),
+        dailySeries: bucketByDay(revenueRows).map((d) => ({
           day: d.day,
           ...makeChannelBreakdown(BigInt(d.releasedVnd || '0'), BigInt(d.commissionVnd || '0')),
         })),
@@ -602,6 +627,18 @@ export class AnalyticsService {
       from: window.from.toISOString(),
       to: window.to.toISOString(),
       financeRestricted: !includeFinance,
+      previous: {
+        from: before.from.toISOString(),
+        to: before.to.toISOString(),
+        gmvVnd:
+          previousLedger &&
+          previousLedger
+            .reduce((sum, row) => sum + BigInt(row.releasedVnd) + BigInt(row.commissionVnd), 0n)
+            .toString(),
+        wholesaleOrders: previousWholesale,
+        retailOrders: previousRetail,
+        tourBookings: previousTours,
+      },
       overview: {
         activeFarms,
         activeBuyers,

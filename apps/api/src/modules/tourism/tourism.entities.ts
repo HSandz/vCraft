@@ -153,6 +153,15 @@ export type TourBookingStatus =
   where: "(status IN ('confirmed', 'checked_in'))",
 })
 @Index('tour_bookings_unpaid', ['paymentExpiresAt'], { where: "(status = 'pending_payment')" })
+@Index('tour_bookings_reported', ['reportedAt'], { where: '("reportedAt" IS NOT NULL)' })
+@Check(
+  'tour_bookings_reportResolution_check',
+  `(("reportResolution" IS NULL) OR ("reportResolution" IN ('refund', 'release')))`,
+)
+@ForeignKey('accounts', ['reportResolvedById'], ['id'], {
+  name: 'tour_bookings_reportResolvedById_fkey',
+  onDelete: 'RESTRICT',
+})
 @Check(
   'tour_bookings_check',
   '(("totalVnd" > 0) AND ("totalVnd" = (("unitPriceVnd" * guests) - "discountVnd")))',
@@ -249,4 +258,27 @@ export class TourBooking {
 
   @Column({ type: 'int' })
   freeCancelHours!: number;
+
+  /** Đã nhắc khách "vườn chưa ghi nhận bạn đã đến" (chỉ nhắc một lần). */
+  @Column({ type: 'timestamptz', nullable: true })
+  noShowNoticeAt!: Date | null;
+
+  /** Khách báo vườn không đón; chưa có `reportResolution` thì tiền vẫn nằm ở ký quỹ. */
+  @Column({ type: 'timestamptz', nullable: true })
+  reportedAt!: Date | null;
+
+  @Column({ type: 'varchar', length: 400, nullable: true })
+  reportReason!: string | null;
+
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  reportResolution!: 'refund' | 'release' | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  reportResolvedAt!: Date | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  reportResolvedById!: string | null;
+
+  @Column({ type: 'varchar', length: 400, nullable: true })
+  reportNote!: string | null;
 }

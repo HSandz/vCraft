@@ -15,11 +15,9 @@ import { PaymentCheckoutSession } from './payments.entities.js';
 import { PaymentsService } from './payments.service.js';
 
 describe('PaymentsService outbound MoMo checkout outside DB transactions', () => {
-  const originalEnv = { ...process.env };
   const originalFetch = globalThis.fetch;
 
   afterEach(() => {
-    process.env = { ...originalEnv };
     globalThis.fetch = originalFetch;
     vi.restoreAllMocks();
   });
@@ -60,6 +58,15 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
       uploadsDir: '/tmp/vbloom-uploads',
       trustProxyHops: 0,
       paymentSandbox: false,
+      gateways: {
+        momo: {
+          checkoutUrl: 'https://test-payment.momo.vn/v2/gateway/api/create',
+          partnerCode: 'MOMO',
+          accessKey: 'access',
+          secretKey: 'secret',
+        },
+        webhookSecrets: {},
+      },
     };
 
     return new PaymentsService(
@@ -79,11 +86,6 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
   }
 
   it('prepareLocalCheckout không gọi fetch và completeRemoteCheckout chạy ngoài transaction', async () => {
-    process.env.MOMO_CHECKOUT_URL = 'https://test-payment.momo.vn/v2/gateway/api/create';
-    process.env.MOMO_PARTNER_CODE = 'MOMO';
-    process.env.MOMO_ACCESS_KEY = 'access';
-    process.env.MOMO_SECRET_KEY = 'secret';
-
     let txActive = true;
     const queries: Insert[] = [];
     const fetchSpy = vi.fn(async () => {
@@ -135,11 +137,6 @@ describe('PaymentsService outbound MoMo checkout outside DB transactions', () =>
   });
 
   it('khi MoMo lỗi, ghi nhận failed vào payment_checkout_sessions mà không sửa payment_transactions', async () => {
-    process.env.MOMO_CHECKOUT_URL = 'https://test-payment.momo.vn/v2/gateway/api/create';
-    process.env.MOMO_PARTNER_CODE = 'MOMO';
-    process.env.MOMO_ACCESS_KEY = 'access';
-    process.env.MOMO_SECRET_KEY = 'secret';
-
     const queries: Insert[] = [];
     globalThis.fetch = vi.fn(
       async () => new Response('down', { status: 502 }),

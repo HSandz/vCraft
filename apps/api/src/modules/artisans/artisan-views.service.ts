@@ -7,7 +7,7 @@ import { FlowerCategory } from '../catalog/catalog.entities.js';
 import { MediaService } from '../media/media.service.js';
 import type { MediaView } from '../media/media.service.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { visitStatus } from '../village-map/visit-status.js';
+import { visitPausedNow, visitStatus } from '../village-map/visit-status.js';
 import { ArtisanProfile } from './artisan-profile.entity.js';
 import { OWNER, mineOrThrow } from './artisan-guards.js';
 import { Certificate } from './certificate.entity.js';
@@ -68,6 +68,8 @@ export class ArtisanViewService {
       accountStatus: profile.status,
       statusReason: profile.statusReason,
       version: profile.version,
+      /** Lúc hộ nộp hồ sơ lần đầu; nộp lại không đổi mốc này. */
+      submittedAt: profile.createdAt.toISOString(),
       registration: {
         ownerName: profile.ownerName,
         phone: user.phone,
@@ -118,7 +120,7 @@ export class ArtisanViewService {
       activities: profile.visitActivities ?? [],
       fee: profile.visitFee,
       notes: profile.visitNotes,
-      paused: profile.visitPaused,
+      paused: visitPausedNow(profile, this.clock.now()),
       pausedReason: profile.visitPausedReason,
       reopenOn: profile.visitReopenOn,
       status: visitStatus(profile, this.clock.now()),

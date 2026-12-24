@@ -51,7 +51,8 @@ export class RetailDisputesController {
     return this.disputes.submit(user, id, dto.version);
   }
 
-  @FarmAccess()
+  // Chấp nhận hoàn tiền là quyết định về tiền: chỉ chủ vườn, như khiếu nại đơn sỉ.
+  @FarmAccess({ owner: true })
   @Idempotent(true)
   @Post('retail-disputes/:id/respond')
   @HttpCode(200)

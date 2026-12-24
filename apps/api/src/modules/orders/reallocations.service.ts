@@ -7,6 +7,7 @@ import { In, Not } from 'typeorm';
 import type { DataSource, EntityManager, Repository } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
+import { sweepEach } from '../../common/sweep.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -698,13 +699,13 @@ export class ReallocationsService {
 
   private async settleRequests(requestIds: Iterable<string>): Promise<void> {
     const uniqueSorted = [...new Set(requestIds)].sort();
-    for (const requestId of uniqueSorted) {
+    await sweepEach(uniqueSorted, async (requestId) => {
       if (!(await transactionRepository(this.proposals).existsBy({ requestId, status: 'pending' })))
-        continue;
+        return;
       await this.locker.run(requestId, (manager, request) =>
         this.settlePendingInTransaction(manager, request),
       );
-    }
+    });
   }
 
   /** Gọi trong khóa của yêu cầu khi phần nguồn đã giao hoặc bị hủy: đề nghị đang chờ của phần đó hết hiệu lực. */

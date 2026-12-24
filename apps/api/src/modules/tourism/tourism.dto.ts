@@ -160,6 +160,52 @@ export class CancelTourDto {
   reason?: string | null;
 }
 
+export class CancelSlotDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập lý do hủy buổi.' })
+  @Length(5, 300, { message: 'Lý do hủy buổi từ 5 đến 300 ký tự.' })
+  reason!: string;
+}
+
+export class ReportTourDto {
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @Trim()
+  @IsString({ message: 'Vui lòng kể lại việc vườn không đón.' })
+  @Length(5, 400, { message: 'Nội dung báo từ 5 đến 400 ký tự.' })
+  reason!: string;
+}
+
+export class ResolveTourReportDto {
+  @IsIn(['refund', 'release'], { message: 'Chọn hoàn tiền cho khách hoặc trả tiền cho vườn.' })
+  decision!: 'refund' | 'release';
+
+  @Trim()
+  @IsString({ message: 'Vui lòng ghi căn cứ quyết định.' })
+  @Length(5, 400, { message: 'Ghi chú từ 5 đến 400 ký tự.' })
+  note!: string;
+}
+
+export class TourReportQuery {
+  @IsOptional()
+  @IsIn(['open', 'resolved'])
+  status?: 'open' | 'resolved';
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page?: number;
+}
+
 export class CheckInTourDto {
   @Matches(/^[A-F0-9]{16}$/) proof!: string;
   @IsOptional()

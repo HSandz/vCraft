@@ -31,6 +31,7 @@ import { RequestLocker } from '../quotations/request-locker.js';
 
 /** Khóa logic của các lượt quét nền (xem `DatabaseDialect.tryAcquireTransactionLock`). */
 const BACKGROUND_LOCK_KEY = 'vbloom:background-jobs';
+const MEDIA_GC_INTERVAL = HOUR;
 
 @Injectable()
 export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
@@ -39,6 +40,7 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
   private active?: Promise<void>;
   private delivering?: Promise<void>;
   private lastMaintenance: number | null = null;
+  private lastMediaGc: number | null = null;
 
   constructor(
     @InjectDataSource() private readonly database: DataSource,
@@ -120,8 +122,16 @@ export class BackgroundJobs implements OnApplicationBootstrap, OnModuleDestroy {
           now.getTime() - this.lastMaintenance >= MINUTE
         ) {
           await this.trackJob('prune', () => this.prune(now));
-          await this.trackJob('media_gc', () => this.media.collectGarbage());
           this.lastMaintenance = now.getTime();
+        }
+        // Dọn ảnh phải duyệt cả kho ảnh nên chạy thưa hơn; ảnh mồ côi vốn chỉ bị xóa sau 24 giờ.
+        if (
+          maintenance ||
+          this.lastMediaGc === null ||
+          now.getTime() - this.lastMediaGc >= MEDIA_GC_INTERVAL
+        ) {
+          await this.trackJob('media_gc', () => this.media.collectGarbage());
+          this.lastMediaGc = now.getTime();
         }
       }
     } finally {

@@ -10,16 +10,21 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
+import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
 import { CurrentUser, FarmAccess, Public, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { Idempotent } from '../operations/idempotency.js';
 import {
   BookTourDto,
+  CancelSlotDto,
   CancelTourDto,
   CheckInTourDto,
   CreateExperienceDto,
   CreateSlotDto,
+  ReportTourDto,
+  ResolveTourReportDto,
   TourExperienceQuery,
+  TourReportQuery,
   UpdateExperienceDto,
   UpdateSlotDto,
 } from './tourism.dto.js';
@@ -83,6 +88,18 @@ export class TourismController {
     return this.tourism.updateSlot(user, slotId, dto);
   }
 
+  @FarmAccess({ owner: true })
+  @Idempotent(true)
+  @Post('tour-slots/:slotId/cancel')
+  @HttpCode(200)
+  cancelSlot(
+    @CurrentUser() user: AuthUser,
+    @Param('slotId', ParseUUIDPipe) slotId: string,
+    @Body() dto: CancelSlotDto,
+  ) {
+    return this.tourism.cancelSlot(user, slotId, dto);
+  }
+
   @Roles('member')
   @Idempotent(true)
   @Post('tour-slots/:slotId/bookings')
@@ -113,6 +130,32 @@ export class TourismController {
   @HttpCode(200)
   cancel(@CurrentUser() user: AuthUser, @Param('code') code: string, @Body() dto: CancelTourDto) {
     return this.tourism.cancel(user, code.toUpperCase(), dto);
+  }
+
+  @Roles('member')
+  @Idempotent(true)
+  @Post('tour-bookings/:code/report')
+  @HttpCode(200)
+  report(@CurrentUser() user: AuthUser, @Param('code') code: string, @Body() dto: ReportTourDto) {
+    return this.tourism.report(user, code.toUpperCase(), dto);
+  }
+
+  @Roles(...COORDINATOR_ROLES)
+  @Get('admin/tour-bookings/reports')
+  listReports(@Query() query: TourReportQuery) {
+    return this.tourism.listReports(query.status ?? 'open', query.page ?? 1);
+  }
+
+  @Roles(...COORDINATOR_ROLES)
+  @Idempotent(true)
+  @Post('admin/tour-bookings/:id/resolve')
+  @HttpCode(200)
+  resolveReport(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResolveTourReportDto,
+  ) {
+    return this.tourism.resolveReport(user, id, dto);
   }
 
   @FarmAccess()

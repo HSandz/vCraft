@@ -52,6 +52,7 @@ export class RetailSettlementService {
     order: RetailOrderRow,
     to: string,
     actorId: string | null,
+    reason: string | null = null,
   ) {
     await manager
       .createQueryBuilder()
@@ -65,6 +66,7 @@ export class RetailSettlementService {
       from: order.status,
       to,
       actorId,
+      reason,
     });
   }
 
@@ -167,16 +169,77 @@ export class RetailSettlementService {
     });
   }
 
-  async captureCod(manager: EntityManager, order: RetailOrderRow, actorId: string) {
+  /**
+   * Ghi nhận tiền thu hộ vào ký quỹ. Đơn mới chỉ gọi lúc quyết toán (`complete`), vì trước đó người giao
+   * mới cầm tiền mặt; đơn cũ đã có `hold` từ lúc bàn giao thì `complete` dùng lại bút toán đó.
+   */
+  async captureCod(manager: EntityManager, order: RetailOrderRow, actorId: string | null) {
     const gross = BigInt(order.totalVnd);
     await this.escrow.wallet(manager, order.artisanId);
     await this.addPendingEscrow(manager, order.artisanId, order.totalVnd);
     await this.entry(manager, order.id, 'hold', gross, gross, actorId);
   }
 
+  /** Số ký quỹ đơn đang giữ theo bút toán mới nhất. */
+  private async held(manager: EntityManager, orderId: string): Promise<bigint> {
+    const last = await manager.findOne(EscrowLedgerEntry, {
+      select: { balanceAfterVnd: true },
+      where: { retailOrderId: orderId },
+      order: { sequence: 'DESC' },
+    });
+    return BigInt(last?.balanceAfterVnd ?? 0);
+  }
+
+  /** Đóng băng đúng số đang giữ: đơn thu hộ chưa quyết toán thì là 0. */
   async freeze(manager: EntityManager, order: RetailOrderRow, actorId: string) {
+    const held = await this.held(manager, order.id);
+    await this.entry(manager, order.id, 'freeze', held, held, actorId);
+  }
+
+  /** Hủy đơn đã trả trước: rút khỏi ký quỹ và đưa toàn bộ vào hàng chờ hoàn, không thu phí sàn. */
+  async refundCancelled(manager: EntityManager, order: RetailOrderRow, actorId: string | null) {
     const gross = BigInt(order.totalVnd);
-    await this.entry(manager, order.id, 'freeze', gross, gross, actorId);
+    if ((await this.held(manager, order.id)) !== gross)
+      throw conflict('Ký quỹ của đơn chưa đủ.', 'ESCROW_MISMATCH');
+    await this.escrow.wallet(manager, order.artisanId);
+    await this.addPendingEscrow(manager, order.artisanId, (-gross).toString());
+    await this.refundBuyer(manager, order, gross, 0n, actorId);
+    await this.notifications.notifyAdmins(
+      manager,
+      {
+        type: 'payment.retail_refund_pending',
+        title: `Đơn ${order.code} đã hủy, cần chuyển tiền hoàn`,
+        link: '/quan-tri/tai-chinh',
+      },
+      FINANCE_ROLES,
+    );
+  }
+
+  private async refundBuyer(
+    manager: EntityManager,
+    order: RetailOrderRow,
+    amount: bigint,
+    balance: bigint,
+    actorId: string | null,
+  ) {
+    const payment = await manager.insert(PaymentTransaction, {
+      retailCheckoutGroupId: order.checkoutGroupId,
+      provider: order.paymentMethod,
+      type: 'refund',
+      status: 'refund_pending',
+      amountVnd: amount.toString(),
+      paymentRef: 'VBLOOM-' + order.code,
+      actorId,
+    });
+    await this.entry(
+      manager,
+      order.id,
+      'refund_buyer',
+      amount,
+      balance,
+      actorId,
+      (payment.identifiers[0] as { id: string }).id,
+    );
   }
 
   async complete(
@@ -186,51 +249,32 @@ export class RetailSettlementService {
     refund = 0n,
   ) {
     const gross = BigInt(order.totalVnd);
-    const held = await manager.findOne(EscrowLedgerEntry, {
-      select: { balanceAfterVnd: true },
-      where: { retailOrderId: order.id },
-      order: { sequence: 'DESC' },
-    });
-    if (held?.balanceAfterVnd !== order.totalVnd)
+    const cod = order.paymentMethod === 'cod';
+    if (cod) {
+      const captured = await manager.existsBy(EscrowLedgerEntry, {
+        retailOrderId: order.id,
+        entryType: 'hold',
+      });
+      if (!captured) await this.captureCod(manager, order, actorId);
+    }
+    // Khiếu nại ghi `freeze` trước khi thu hộ được ghi nhận, nên đơn thu hộ đối chiếu theo `hold` vừa có.
+    if (!cod && (await this.held(manager, order.id)) !== gross)
       throw conflict('Ký quỹ của đơn chưa đủ.', 'ESCROW_MISMATCH');
     const split = settlement(gross, refund, order.commissionBps);
+    // Đơn thu hộ: nhà vườn đã cầm đủ tiền mặt, nên ví chỉ còn lại phần phí sàn (và tiền hoàn) phải trừ.
+    const cash = cod ? gross : 0n;
     await this.escrow.wallet(manager, order.artisanId);
-    await manager
-      .createQueryBuilder()
-      .update(FarmWallet)
-      .set({
-        pendingEscrowVnd: () => `${manager.connection.driver.escape('pendingEscrowVnd')} - :gross`,
-        availableBalanceVnd: () =>
-          `${manager.connection.driver.escape('availableBalanceVnd')} + :net`,
-        version: () => 'version + 1',
-      })
-      .where({ artisanId: order.artisanId })
-      .setParameters({ gross: order.totalVnd, net: split.net.toString() })
-      .execute();
+    await this.escrow.adjustWallet(manager, order.artisanId, {
+      pending: -gross,
+      available: split.net - cash,
+    });
     if (order.status === 'disputed')
       await this.entry(manager, order.id, 'unfreeze', gross, gross, actorId);
-    if (refund > 0n) {
-      const payment = await manager.insert(PaymentTransaction, {
-        retailCheckoutGroupId: order.checkoutGroupId,
-        provider: order.paymentMethod,
-        type: 'refund',
-        status: 'refund_pending',
-        amountVnd: refund.toString(),
-        paymentRef: 'VBLOOM-' + order.code,
-        actorId,
-      });
-      await this.entry(
-        manager,
-        order.id,
-        'refund_buyer',
-        refund,
-        gross - refund,
-        actorId,
-        (payment.identifiers[0] as { id: string }).id,
-      );
-    }
+    if (refund > 0n) await this.refundBuyer(manager, order, refund, gross - refund, actorId);
     await this.entry(manager, order.id, 'commission', split.commission, split.net, actorId);
     await this.entry(manager, order.id, 'release_farm', split.net, 0n, actorId);
+    // Ghi sau cùng để số dư ký quỹ mới nhất của đơn vẫn là 0.
+    if (cash > 0n) await this.entry(manager, order.id, 'adjustment', cash, 0n, actorId);
     const complete = refund < gross;
     if (complete)
       await manager.update(RetailOrder, { id: order.id }, { completedAt: this.clock.now() });

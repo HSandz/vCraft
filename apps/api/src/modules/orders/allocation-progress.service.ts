@@ -69,7 +69,7 @@ export class AllocationProgressService {
   }
 
   async startAllocation(user: AuthUser, allocationId: string) {
-    const { allocation, requestId } = await this.ownAllocation(user, allocationId);
+    const { requestId } = await this.ownAllocation(user, allocationId);
     await withAllocation(
       this.locker,
       requestId,
@@ -101,7 +101,6 @@ export class AllocationProgressService {
         });
       },
     );
-    void allocation;
     return this.query.allocationForArtisan(user, allocationId);
   }
 

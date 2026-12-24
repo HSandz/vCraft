@@ -26,6 +26,7 @@ import {
   CheckoutDto,
   CodPreferenceDto,
   RetailDeliveryDto,
+  RetailReasonDto,
   RetailVersionDto,
 } from './retail.dto.js';
 import { RetailService } from './retail.service.js';
@@ -137,6 +138,30 @@ export class RetailController {
     @Body() dto: RetailDeliveryDto,
   ) {
     return this.retail.deliver(user, id, dto);
+  }
+
+  @Roles('member')
+  @Idempotent(true)
+  @Post('retail-orders/:id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RetailReasonDto,
+  ) {
+    return this.retail.cancel(user, id, dto.version, dto.reason);
+  }
+
+  @FarmAccess()
+  @Idempotent(true)
+  @Post('retail-orders/:id/delivery-failed')
+  @HttpCode(200)
+  deliveryFailed(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RetailReasonDto,
+  ) {
+    return this.retail.deliveryFailed(user, id, dto.version, dto.reason);
   }
 
   @Roles('member')

@@ -151,7 +151,6 @@ export class PaymentCheckoutSession {
 
 /** Ví của nhà vườn: số dư chờ giải ngân (ký quỹ), số dư khả dụng và tổng đã rút; tiền là BIGINT đồng. */
 @Entity('farm_wallets')
-@Check('farm_wallets_availableBalanceVnd_check', '("availableBalanceVnd" >= 0)')
 @Check('farm_wallets_pendingEscrowVnd_check', '("pendingEscrowVnd" >= 0)')
 @Check('farm_wallets_totalWithdrawnVnd_check', '("totalWithdrawnVnd" >= 0)')
 @Check('farm_wallets_version_check', '(version > 0)')
@@ -377,4 +376,80 @@ export class Invoice {
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
+}
+
+/** Tài khoản ngân hàng khách khai để nhận tiền hoàn. */
+@Entity('refund_accounts')
+@ForeignKey('accounts', ['accountId'], ['id'], {
+  name: 'refund_accounts_accountId_fkey',
+  onDelete: 'CASCADE',
+})
+export class RefundAccount {
+  @PrimaryColumn({ type: 'uuid', primaryKeyConstraintName: 'refund_accounts_pkey' })
+  accountId!: string;
+
+  @Column({ type: 'varchar', length: 32 })
+  bankCode!: string;
+
+  @Column({ type: 'varchar', length: 40 })
+  accountNumber!: string;
+
+  @Column({ type: 'varchar', length: 120 })
+  accountHolder!: string;
+
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  updatedAt!: Date;
+}
+
+export type RefundMethod = 'bank_transfer' | 'gateway';
+
+/**
+ * Khoản hoàn đã chi cho một giao dịch `refund_pending`; append-only. Giao dịch gốc không đổi trạng thái:
+ * có dòng ở đây nghĩa là đã hoàn.
+ */
+@Entity('refund_payouts')
+@Unique('refund_payouts_paymentId_key', ['paymentId'])
+@Check('refund_payouts_method_check', "(method IN ('bank_transfer', 'gateway'))")
+@Check(
+  'refund_payouts_account_check',
+  '(((method = \'gateway\') AND (num_nonnulls("bankCode", "accountNumber", "accountHolder") = 0)) OR ((method = \'bank_transfer\') AND (num_nonnulls("bankCode", "accountNumber", "accountHolder") = 3)))',
+)
+@ForeignKey('payment_transactions', ['paymentId'], ['id'], {
+  name: 'refund_payouts_paymentId_fkey',
+  onDelete: 'RESTRICT',
+})
+@ForeignKey('accounts', ['paidById'], ['id'], {
+  name: 'refund_payouts_paidById_fkey',
+  onDelete: 'RESTRICT',
+})
+export class RefundPayout {
+  @PrimaryGeneratedColumn('uuid', { primaryKeyConstraintName: 'refund_payouts_pkey' })
+  id!: string;
+
+  @Column({ type: 'uuid' })
+  paymentId!: string;
+
+  @Column({ type: 'varchar', length: 16 })
+  method!: RefundMethod;
+
+  @Column({ type: 'varchar', length: 120 })
+  bankReference!: string;
+
+  @Column({ type: 'varchar', length: 500, nullable: true })
+  note!: string | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  bankCode!: string | null;
+
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  accountNumber!: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  accountHolder!: string | null;
+
+  @Column({ type: 'uuid' })
+  paidById!: string;
+
+  @Column({ type: 'timestamptz' })
+  paidAt!: Date;
 }

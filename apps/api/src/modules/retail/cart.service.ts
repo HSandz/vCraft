@@ -386,8 +386,9 @@ export class CartService {
     }));
     return {
       revision: cartRevision(eligibleRows),
-      count: rows.reduce((quantity, row) => quantity + row.quantity, 0),
-      payableCount: eligibleRows.reduce((quantity, row) => quantity + row.quantity, 0),
+      // Đếm số loại hoa chứ không cộng số cành: 60 cành ly vẫn là một sản phẩm trong giỏ.
+      count: rows.length,
+      payableCount: eligibleRows.length,
       totalVnd: groups
         .filter((group) => group.canTransact)
         .reduce((total, group) => total + BigInt(group.subtotalVnd) + shippingFeeVnd, 0n)

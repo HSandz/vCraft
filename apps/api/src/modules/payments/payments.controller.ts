@@ -19,6 +19,7 @@ import {
   IsString,
   Matches,
   Max,
+  Length,
   MaxLength,
   Min,
   MinLength,
@@ -70,10 +71,17 @@ class PayoutDto {
   amountVnd!: string;
 }
 
+class RejectReceiptDto {
+  @Trim()
+  @IsString({ message: 'Vui lòng nhập lý do.' })
+  @Length(5, 300, { message: 'Lý do từ 5 đến 300 ký tự.' })
+  reason!: string;
+}
+
 class TransactionListQuery {
   @IsOptional()
-  @IsIn(['initiated', 'settled', 'refund_pending'])
-  status?: PaymentTransactionStatus;
+  @IsIn(['initiated', 'settled', 'refund_pending', 'refunded'])
+  status?: PaymentTransactionStatus | 'refunded';
 
   @IsOptional()
   @IsIn(['vietqr', 'vnpay', 'momo', 'sepay', 'manual_bank', 'cod'])
@@ -281,6 +289,18 @@ export class PaymentsController {
   @HttpCode(200)
   verify(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.payments.verifyManual(user, id);
+  }
+
+  @Post('admin/payments/:id/reject')
+  @Roles(...FINANCE_ROLES)
+  @Idempotent(true)
+  @HttpCode(200)
+  rejectReceipt(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RejectReceiptDto,
+  ) {
+    return this.payments.rejectReceipt(user, id, dto.reason);
   }
 
   @Post('admin/payouts/:id/transition')

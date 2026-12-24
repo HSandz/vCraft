@@ -1,11 +1,15 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Trim } from '../../common/dto.js';
-import { ORDER_ADMIN_ROLES } from '../auth/admin-roles.js';
-import { Roles } from '../auth/auth.decorators.js';
+import { COORDINATOR_ROLES, ORDER_ADMIN_ROLES } from '../auth/admin-roles.js';
+import { CurrentUser, Roles } from '../auth/auth.decorators.js';
+import type { AuthUser } from '../auth/auth.types.js';
+import { Idempotent } from '../operations/idempotency.js';
 import { RetailAdminService } from './retail-admin.service.js';
+import { RetailReasonDto } from './retail.dto.js';
 import { RETAIL_ORDER_STATUSES, type RetailOrderStatus } from './retail.entities.js';
+import { RetailService } from './retail.service.js';
 
 class AdminRetailOrderQuery {
   @IsOptional()
@@ -32,19 +36,34 @@ class AdminRetailOrderQuery {
   pageSize?: number;
 }
 
-/** BQL theo dõi đơn lẻ, chỉ đọc. */
+/** BQL theo dõi đơn lẻ; điều phối được hủy đơn chưa giao xong. */
 @Roles(...ORDER_ADMIN_ROLES)
 @Controller('admin/retail-orders')
 export class RetailAdminController {
-  constructor(private readonly retail: RetailAdminService) {}
+  constructor(
+    private readonly retail: RetailAdminService,
+    private readonly orders: RetailService,
+  ) {}
 
   @Get()
-  list(@Query() query: AdminRetailOrderQuery) {
-    return this.retail.list({
+  list(@CurrentUser() user: AuthUser, @Query() query: AdminRetailOrderQuery) {
+    return this.retail.list(user, {
       status: query.status,
       q: query.q,
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
     });
+  }
+
+  @Roles(...COORDINATOR_ROLES)
+  @Idempotent(true)
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RetailReasonDto,
+  ) {
+    return this.orders.cancelByAdmin(user, id, dto.version, dto.reason);
   }
 }

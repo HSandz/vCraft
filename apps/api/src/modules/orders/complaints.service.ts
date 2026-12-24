@@ -76,11 +76,12 @@ export class ComplaintsService {
       return await this.locker.run(order.requestId, async (manager, request) => {
         // Chủ sở hữu kiểm tra lại dưới khóa; người khác nhận 403 như mọi thao tác của đơn.
         if (request.buyerId !== buyer.id) throw forbidden();
-        if (order.status)
-          throw conflict('Đơn thương mại dùng khiếu nại theo phần hàng.', 'DISPUTE_REQUIRED');
         const current = await manager
           .getRepository(Allocation)
           .findOneByOrFail({ id: allocationId });
+        // Đơn thương mại: khiếu nại chỉ mở sau khi giao, nên hàng đang trên đường mà không tới thì phản ánh ở đây.
+        if (order.status && current.status !== 'in_transit')
+          throw conflict('Đơn thương mại dùng khiếu nại theo phần hàng.', 'DISPUTE_REQUIRED');
         if (request.status === 'cancelled' || current.status === 'cancelled') {
           throw conflict(
             'Đơn hàng hoặc phần phân bổ này đã bị hủy nên không gửi phản ánh được.',

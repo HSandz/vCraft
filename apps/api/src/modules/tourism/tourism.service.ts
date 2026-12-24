@@ -4,8 +4,10 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import QRCode from 'qrcode';
 import {
   In,
+  IsNull,
   LessThanOrEqual,
   MoreThanOrEqual,
+  Not,
   type DataSource,
   type EntityManager,
   type SelectQueryBuilder,
@@ -14,6 +16,7 @@ import { Clock } from '../../common/clock.js';
 import { addDays, vnDate } from '../../common/dates.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, forbidden, invalid, notFound } from '../../common/http.js';
+import { sweepEach } from '../../common/sweep.js';
 import { APP_CONFIG } from '../../common/tokens.js';
 import type { AppConfig } from '../../config.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
@@ -24,19 +27,24 @@ import {
   resolveFarmProfile,
 } from '../artisans/farm-access.js';
 import { slugify } from '../artisans/profile-rules.js';
+import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
 import { Account } from '../auth/account.entity.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { registerAfterCommit, writeManager } from '../operations/idempotency.js';
 import { PaymentCheckoutSession, PaymentTransaction } from '../payments/payments.entities.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { Review } from '../reviews/review.entities.js';
 import type {
   BookTourDto,
+  CancelSlotDto,
   CancelTourDto,
   CheckInTourDto,
   CreateExperienceDto,
   CreateSlotDto,
+  ReportTourDto,
+  ResolveTourReportDto,
   TourExperienceQuery,
   UpdateExperienceDto,
   UpdateSlotDto,
@@ -45,11 +53,15 @@ import { TourBooking, TourExperience, TourSlot } from './tourism.entities.js';
 import {
   TOUR_COMMISSION_BPS,
   TOUR_HOLD_TTL_MS,
+  NO_SHOW_GRACE_HOURS,
   calculateTourPrice,
   canFreeCancel,
+  canReportNoHost,
   generateTourBookingCode,
   hasSlotEnded,
+  noShowDeadline,
   normalizeVisitDate,
+  openTourReports,
   vnSlotTimestamp,
 } from './tourism-rules.js';
 import { TourismSettlementService } from './tourism-settlement.service.js';
@@ -89,6 +101,7 @@ export class TourismService {
     private readonly history: HistoryService,
     private readonly payments: PaymentsService,
     private readonly settlement: TourismSettlementService,
+    private readonly notifications: NotificationsService,
   ) {
     this.media.register({
       type: TOUR_EXPERIENCE_PHOTO,
@@ -399,6 +412,35 @@ export class TourismService {
         'b',
       ),
     ]);
+    // Đếm trên mọi vé của khung (danh sách vé bên dưới chỉ lấy 100 dòng gần nhất).
+    const live = slots.length
+      ? await manager.getRepository(TourBooking).find({
+          select: { slotId: true, status: true, totalVnd: true },
+          where: {
+            slotId: In(slots.map((s) => s.id)),
+            status: In(['pending_payment', 'confirmed', 'checked_in']),
+          },
+        })
+      : [];
+    const now = this.clock.now();
+    const slotActions = (slot: TourSlot) => {
+      const mine = live.filter((b) => b.slotId === slot.id);
+      const paid = mine.filter((b) => b.status === 'confirmed');
+      const upcoming =
+        Boolean(user.farm?.isOwner) &&
+        vnSlotTimestamp(normalizeVisitDate(slot.visitDate), slot.startTime) > now;
+      return {
+        canStop: upcoming && slot.status === 'open',
+        canReopen: upcoming && slot.status === 'closed',
+        canCancel:
+          upcoming &&
+          !mine.some((b) => b.status === 'checked_in') &&
+          (slot.status === 'open' || mine.length > 0),
+        activeBookings: mine.length,
+        paidBookings: paid.length,
+        refundTotalVnd: paid.reduce((sum, b) => sum + BigInt(b.totalVnd), 0n).toString(),
+      };
+    };
     return {
       experiences: experiences.map((exp) => ({
         ...exp,
@@ -409,10 +451,12 @@ export class TourismService {
             ...s,
             visitDate: normalizeVisitDate(s.visitDate),
             spotsLeft: Math.max(0, s.maxGuests - s.bookedGuests),
+            ...slotActions(s),
           })),
       })),
       bookings: bookings.map(({ entity, raw }) => ({
         ...entity,
+        reportResolvedById: undefined,
         experienceTitle: raw.experienceTitle as string,
         buyerName: raw.buyerName as string,
         visitDate: normalizeVisitDate(raw.visitDate as string | Date),
@@ -529,6 +573,58 @@ export class TourismService {
         visitDate: normalizeVisitDate(updated.visitDate),
         spotsLeft: updated.maxGuests - updated.bookedGuests,
       };
+    });
+  }
+
+  /**
+   * Vườn hủy cả buổi: đóng khung giờ, hủy mọi vé còn hiệu lực và hoàn đủ tiền đã trả
+   * (lỗi phía vườn nên không áp hạn hủy của khách).
+   */
+  async cancelSlot(user: AuthUser, slotId: string, dto: CancelSlotDto) {
+    return this.tx(async (manager) => {
+      const slot = await this.lockSlot(manager, slotId);
+      if (!slot) throw notFound('Không tìm thấy khung giờ.');
+      const exp = await this.assertExperienceOwner(manager, user, slot.experienceId);
+      if (slot.version !== dto.version) {
+        throw conflict('Khung giờ đã thay đổi.', 'VERSION_CONFLICT', slot);
+      }
+      const visitDate = normalizeVisitDate(slot.visitDate);
+      if (vnSlotTimestamp(visitDate, slot.startTime) <= this.clock.now()) {
+        throw conflict('Buổi tham quan đã bắt đầu, không hủy được.', 'SLOT_STARTED');
+      }
+      const bookings = manager.getRepository(TourBooking);
+      const live = await bookings.find({
+        where: { slotId, status: In(['pending_payment', 'confirmed', 'checked_in']) },
+        order: { id: 'ASC' },
+        lock: LOCK,
+      });
+      if (live.some((b) => b.status === 'checked_in')) {
+        throw conflict('Đã có khách check-in, không hủy được buổi này.', 'SLOT_HAS_CHECK_IN');
+      }
+      let guests = 0;
+      let refunded = 0n;
+      for (const booking of live) {
+        const paid = booking.status === 'confirmed';
+        if (paid) {
+          await this.settlement.refundCancelled(manager, booking, user.id);
+          refunded += BigInt(booking.totalVnd);
+        }
+        guests += booking.guests;
+        await bookings.update(booking.id, { cancelReason: `Vườn hủy buổi: ${dto.reason}` });
+        await this.settlement.transition(manager, booking, 'cancelled', user.id, dto.reason);
+        await this.notifications.notify(manager, [booking.buyerId], {
+          type: 'tour.slot_cancelled',
+          title: `Vườn đã hủy buổi tham quan của vé ${booking.code}`,
+          body: `${exp.title}. Lý do: ${dto.reason}${paid ? ' Tiền vé được hoàn đủ.' : ''}`,
+          link: `/ve-tham-quan/${booking.code}`,
+        });
+      }
+      await manager.getRepository(TourSlot).update(slotId, {
+        status: 'closed',
+        bookedGuests: slot.bookedGuests - guests,
+        version: slot.version + 1,
+      });
+      return { cancelledBookings: live.length, refundedVnd: refunded.toString() };
     });
   }
 
@@ -778,6 +874,7 @@ export class TourismService {
     return {
       items: rows.map((row) => ({
         ...row,
+        reportResolvedById: undefined,
         photo: expPhotos.get(row.experienceId)?.[0] ?? gardenPhotos.get(row.artisanId)?.[0] ?? null,
       })),
     };
@@ -869,11 +966,19 @@ export class TourismService {
     ]);
     const gatePassUrl = `${this.config.publicBaseUrl}/ve-tham-quan/${row.code}`;
     const gateCode =
-      isBuyer && row.status === 'confirmed' ? row.code + '.' + this.gateProof(row.id) : null;
+      isBuyer && row.status === 'confirmed' && !row.reportedAt
+        ? row.code + '.' + this.gateProof(row.id)
+        : null;
     const qrImage = gateCode ? await QRCode.toDataURL(gateCode, { margin: 1, width: 220 }) : null;
     const now = this.clock.now();
+    const canReport =
+      isBuyer &&
+      row.status === 'confirmed' &&
+      !row.reportedAt &&
+      canReportNoHost(visitDate, row.startTime, row.endTime, now);
     const canCancel =
       isBuyer &&
+      !row.reportedAt &&
       (row.status === 'pending_payment' ||
         (row.status === 'confirmed' &&
           canFreeCancel(visitDate, row.startTime, row.freeCancelHours, now)));
@@ -887,6 +992,9 @@ export class TourismService {
       payment,
       reviewId: review?.id ?? null,
       canCancel,
+      canReport,
+      reportDeadline: noShowDeadline(visitDate, row.endTime),
+      reportResolvedById: undefined,
     };
   }
 
@@ -901,6 +1009,9 @@ export class TourismService {
       if (!booking || booking.buyerId !== user.id) throw notFound('Không tìm thấy vé tham quan.');
       if (booking.version !== dto.version) {
         throw conflict('Vé tham quan vừa thay đổi.', 'VERSION_CONFLICT', booking);
+      }
+      if (booking.reportedAt) {
+        throw conflict('Vé đang chờ Ban quản lý xử lý báo cáo.', 'REPORT_PENDING');
       }
       if (!['pending_payment', 'confirmed'].includes(booking.status)) {
         throw conflict('Vé này không thể hủy ở trạng thái hiện tại.', 'BOOKING_CANNOT_CANCEL');
@@ -961,6 +1072,12 @@ export class TourismService {
           },
         );
       }
+      if (booking.reportedAt) {
+        throw conflict(
+          'Khách đã báo vườn không đón. Chờ Ban quản lý xử lý, không check-in được.',
+          'REPORT_PENDING',
+        );
+      }
       if (dto.version !== undefined && booking.version !== dto.version) {
         throw conflict('Vé tham quan vừa thay đổi.', 'VERSION_CONFLICT', booking);
       }
@@ -980,41 +1097,180 @@ export class TourismService {
     return this.detail(user, code);
   }
 
+  private async farmAccountId(manager: EntityManager, artisanId: string) {
+    const farm = await manager
+      .getRepository(ArtisanProfile)
+      .findOne({ select: { accountId: true }, where: { id: artisanId } });
+    return farm ? [farm.accountId] : [];
+  }
+
+  /** Khách báo vườn không đón: tiền giữ nguyên ở ký quỹ cho tới khi điều phối viên quyết định. */
+  async report(user: AuthUser, code: string, dto: ReportTourDto) {
+    await this.tx(async (manager) => {
+      const stub = await manager
+        .getRepository(TourBooking)
+        .findOne({ select: { slotId: true }, where: { code } });
+      if (!stub) throw notFound('Không tìm thấy vé tham quan.');
+      const slot = await this.lockSlot(manager, stub.slotId);
+      const booking = await this.lockBooking(manager, { code });
+      if (!booking || booking.buyerId !== user.id) throw notFound('Không tìm thấy vé tham quan.');
+      if (booking.reportedAt) {
+        throw conflict('Vé này đã được báo trước đó.', 'ALREADY_REPORTED');
+      }
+      if (booking.version !== dto.version) {
+        throw conflict('Vé tham quan vừa thay đổi.', 'VERSION_CONFLICT', booking);
+      }
+      if (booking.status !== 'confirmed') {
+        throw conflict('Chỉ báo được vé đã thanh toán và chưa check-in.', 'BOOKING_NOT_CONFIRMED');
+      }
+      const now = this.clock.now();
+      if (!canReportNoHost(slot!.visitDate, slot!.startTime, slot!.endTime, now)) {
+        throw conflict(
+          `Chỉ báo được từ giờ bắt đầu đến ${NO_SHOW_GRACE_HOURS} giờ sau khi buổi kết thúc.`,
+          'REPORT_WINDOW_CLOSED',
+        );
+      }
+      await manager.getRepository(TourBooking).update(booking.id, {
+        reportedAt: now,
+        reportReason: dto.reason,
+        version: booking.version + 1,
+      });
+      await this.history.record(manager, {
+        entityType: 'tour_booking',
+        entityId: booking.id,
+        from: 'confirmed',
+        to: 'confirmed',
+        actorId: user.id,
+        reason: `Khách báo vườn không đón: ${dto.reason}`,
+      });
+      await this.notifications.notifyAdmins(
+        manager,
+        {
+          type: 'tour.reported',
+          title: `Khách báo vườn không đón, vé ${booking.code}`,
+          body: dto.reason,
+          link: '/quan-tri/ve-tham-quan',
+        },
+        COORDINATOR_ROLES,
+      );
+      await this.notifications.notify(
+        manager,
+        await this.farmAccountId(manager, booking.artisanId),
+        {
+          type: 'tour.reported',
+          title: `Khách báo vườn không đón, vé ${booking.code}`,
+          body: `${dto.reason} Tiền vé tạm giữ chờ Ban quản lý xử lý.`,
+          link: '/quan-ly/tham-quan',
+        },
+      );
+    });
+    return this.detail(user, code);
+  }
+
+  async resolveReport(user: AuthUser, id: string, dto: ResolveTourReportDto) {
+    return this.tx(async (manager) => {
+      const repo = manager.getRepository(TourBooking);
+      const stub = await repo.findOne({ select: { slotId: true }, where: { id } });
+      if (!stub) throw notFound('Không tìm thấy vé tham quan.');
+      const slot = await this.lockSlot(manager, stub.slotId);
+      const booking = await this.lockBooking(manager, { id });
+      if (!booking || !booking.reportedAt) throw notFound('Vé này không có báo cáo cần xử lý.');
+      if (booking.reportResolution || booking.status !== 'confirmed') {
+        throw conflict('Báo cáo này đã được xử lý.', 'REPORT_RESOLVED');
+      }
+      await repo.update(id, {
+        reportResolution: dto.decision,
+        reportResolvedAt: this.clock.now(),
+        reportResolvedById: user.id,
+        reportNote: dto.note,
+        ...(dto.decision === 'refund' ? { cancelReason: `Vườn không đón: ${dto.note}` } : {}),
+      });
+      if (dto.decision === 'refund') {
+        await this.settlement.refundCancelled(manager, booking, user.id);
+        await this.shiftBooked(manager, slot!, -booking.guests);
+        await this.settlement.transition(manager, booking, 'cancelled', user.id, dto.note);
+      } else {
+        await this.settlement.settleNoShow(manager, booking, {
+          actorId: user.id,
+          reason: dto.note,
+        });
+      }
+      const outcome = dto.decision === 'refund' ? 'hoàn tiền cho khách' : 'trả tiền cho vườn';
+      const notice = {
+        type: 'tour.report_resolved',
+        title: `Vé ${booking.code}: Ban quản lý quyết định ${outcome}`,
+        body: dto.note,
+      };
+      await this.notifications.notify(manager, [booking.buyerId], {
+        ...notice,
+        link: `/ve-tham-quan/${booking.code}`,
+      });
+      await this.notifications.notify(
+        manager,
+        await this.farmAccountId(manager, booking.artisanId),
+        { ...notice, link: '/quan-ly/tham-quan' },
+      );
+      return { id, status: booking.status, reportResolution: dto.decision };
+    });
+  }
+
+  async listReports(status: 'open' | 'resolved', page: number) {
+    const pageSize = 20;
+    const repo = this.database.getRepository(TourBooking);
+    const where = status === 'open' ? openTourReports() : { reportResolution: Not(IsNull()) };
+    const total = await repo.countBy(where);
+    const qb = repo
+      .createQueryBuilder('b')
+      .innerJoin(TourExperience, 'e', 'e.id = b.experienceId')
+      .innerJoin(TourSlot, 's', 's.id = b.slotId')
+      .innerJoin(ArtisanProfile, 'f', 'f.id = b.artisanId')
+      .innerJoin(Account, 'a', 'a.id = b.buyerId')
+      .select('b')
+      .addSelect('e.title', 'experienceTitle')
+      .addSelect('f.name', 'farmName')
+      .addSelect('a.fullName', 'buyerName')
+      .addSelect(BOOKING_SLOT_COLUMNS[0][0], BOOKING_SLOT_COLUMNS[0][1])
+      .addSelect(BOOKING_SLOT_COLUMNS[1][0], BOOKING_SLOT_COLUMNS[1][1])
+      .addSelect(BOOKING_SLOT_COLUMNS[2][0], BOOKING_SLOT_COLUMNS[2][1])
+      .where(where);
+    // Chờ xử lý: báo lâu nhất lên đầu. Đã xử lý: mới nhất lên đầu.
+    if (status === 'open') qb.orderBy('b.reportedAt', 'ASC');
+    else qb.orderBy('b.reportResolvedAt', 'DESC');
+    qb.addOrderBy('b.id')
+      .offset((page - 1) * pageSize)
+      .limit(pageSize);
+    const items = (await withExtras(qb, 'b')).map(({ entity, raw }) => ({
+      id: entity.id,
+      code: entity.code,
+      status: entity.status,
+      guests: entity.guests,
+      totalVnd: entity.totalVnd,
+      reportedAt: entity.reportedAt,
+      reportReason: entity.reportReason,
+      reportResolution: entity.reportResolution,
+      reportResolvedAt: entity.reportResolvedAt,
+      reportNote: entity.reportNote,
+      canResolve: entity.status === 'confirmed' && !entity.reportResolution,
+      experienceTitle: raw.experienceTitle as string,
+      farmName: raw.farmName as string,
+      buyerName: raw.buyerName as string,
+      visitDate: normalizeVisitDate(raw.visitDate as string | Date),
+      startTime: raw.startTime as string,
+      endTime: raw.endTime as string,
+    }));
+    return { items, total, page, pageSize };
+  }
+
   async sweep() {
     const now = this.clock.now();
-    // Mỗi vé một giao dịch; vé lỗi được ghi lại, các vé còn lại vẫn được xử lý.
-    const failures: unknown[] = [];
-    const settle = async (task: (manager: EntityManager) => Promise<void>) => {
-      try {
-        await this.database.transaction(task);
-      } catch (error) {
-        failures.push(error);
-      }
-    };
     const unpaid = await this.database.getRepository(TourBooking).find({
       select: { id: true, slotId: true },
       where: { status: 'pending_payment', paymentExpiresAt: LessThanOrEqual(now) },
       order: { paymentExpiresAt: 'ASC', id: 'ASC' },
       take: 100,
     });
-    for (const item of unpaid) {
-      await settle(async (manager) => {
-        const slot = await this.lockSlot(manager, item.slotId);
-        const booking = await this.lockBooking(manager, { id: item.id });
-        if (!booking || booking.status !== 'pending_payment' || booking.paymentExpiresAt > now) {
-          return;
-        }
-        await this.shiftBooked(manager, slot!, -booking.guests);
-        await this.settlement.transition(
-          manager,
-          booking,
-          'cancelled',
-          null,
-          'Hết hạn 15 phút giữ chỗ thanh toán.',
-        );
-      });
-    }
-
+    // Vé đang bị báo chờ phán quyết. Vé đã nhắc chỉ quay lại khi có thể đã hết ân hạn,
+    // để không chiếm hết 100 chỗ của lượt quét.
     const candidates = await this.database
       .getRepository(TourBooking)
       .createQueryBuilder('b')
@@ -1024,27 +1280,66 @@ export class TourismService {
       .addSelect('s.visitDate', 'visitDate')
       .addSelect('s.endTime', 'endTime')
       .where("b.status IN ('confirmed', 'checked_in')")
+      .andWhere('b.reportedAt IS NULL')
       .andWhere('s.visitDate <= :today', { today: vnDate(now) })
+      .andWhere('(b.noShowNoticeAt IS NULL OR s.visitDate <= :graceDay)', {
+        graceDay: vnDate(new Date(now.getTime() - NO_SHOW_GRACE_HOURS * 3_600_000)),
+      })
       .orderBy('s.visitDate')
       .addOrderBy('s.endTime')
       .addOrderBy('b.id')
       .limit(100)
       .getRawMany<{ id: string; slotId: string; visitDate: string | Date; endTime: string }>();
-    for (const candidate of candidates) {
-      if (!hasSlotEnded(candidate.visitDate, candidate.endTime, now)) continue;
-      await settle(async (manager) => {
-        await this.lockSlot(manager, candidate.slotId);
-        const booking = await this.lockBooking(manager, { id: candidate.id });
-        if (!booking) return;
-        if (booking.status === 'checked_in') {
-          await this.settlement.complete(manager, booking, null);
-        } else if (booking.status === 'confirmed') {
+
+    const release = (item: { id: string; slotId: string }) => async (manager: EntityManager) => {
+      const slot = await this.lockSlot(manager, item.slotId);
+      const booking = await this.lockBooking(manager, { id: item.id });
+      if (!booking || booking.status !== 'pending_payment' || booking.paymentExpiresAt > now) {
+        return;
+      }
+      await this.shiftBooked(manager, slot!, -booking.guests);
+      await this.settlement.transition(
+        manager,
+        booking,
+        'cancelled',
+        null,
+        'Hết hạn 15 phút giữ chỗ thanh toán.',
+      );
+    };
+    const settle = (item: (typeof candidates)[number]) => async (manager: EntityManager) => {
+      await this.lockSlot(manager, item.slotId);
+      const booking = await this.lockBooking(manager, { id: item.id });
+      if (!booking || booking.reportedAt) return;
+      if (booking.status === 'checked_in') {
+        await this.settlement.complete(manager, booking, null);
+      } else if (booking.status === 'confirmed') {
+        if (now > noShowDeadline(item.visitDate, item.endTime)) {
           await this.settlement.settleNoShow(manager, booking);
+        } else if (!booking.noShowNoticeAt) {
+          await this.warnNoShow(manager, booking);
         }
-      });
-    }
-    if (failures.length) {
-      throw new AggregateError(failures, `Không xử lý được ${failures.length} vé tham quan.`);
-    }
+      }
+    };
+
+    // Mỗi vé một giao dịch; vé lỗi được ghi lại, các vé còn lại vẫn được xử lý.
+    await sweepEach(
+      [
+        ...unpaid.map(release),
+        ...candidates.filter((c) => hasSlotEnded(c.visitDate, c.endTime, now)).map(settle),
+      ],
+      (task) => this.database.transaction(task),
+    );
+  }
+
+  private async warnNoShow(manager: EntityManager, booking: TourBooking) {
+    await manager
+      .getRepository(TourBooking)
+      .update(booking.id, { noShowNoticeAt: this.clock.now() });
+    await this.notifications.notify(manager, [booking.buyerId], {
+      type: 'tour.no_show_warning',
+      title: `Vé ${booking.code}: vườn chưa ghi nhận bạn đã đến`,
+      body: `Vườn chưa ghi nhận bạn đã đến. Nếu vườn không đón, hãy báo trong ${NO_SHOW_GRACE_HOURS} giờ.`,
+      link: `/ve-tham-quan/${booking.code}`,
+    });
   }
 }

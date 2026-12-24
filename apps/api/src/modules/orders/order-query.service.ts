@@ -1,4 +1,5 @@
 import { allocationSubtotal } from '../payments/money.js';
+import { shortRefundVnd } from './short-delivery.js';
 
 import { ORDER_ADMIN_ROLES, hasRole } from '../auth/admin-roles.js';
 import { transactionRepository } from '../operations/idempotency.js';
@@ -158,6 +159,17 @@ export class OrderQueryService {
     const waitingForBuyer = isBuyer
       ? await this.reallocations.awaitingBuyer(rows.map((o) => o.id))
       : new Set<string>();
+    // Tên người mua chỉ trả cho BQL; khách mua và nhà vườn không nhận khóa này.
+    const buyers =
+      isBuyer || isFarm
+        ? null
+        : new Map(
+            (
+              await transactionRepository(this.accounts).findBy({
+                id: In(requests.map((r) => r.buyerId)),
+              })
+            ).map((account) => [account.id, account.fullName]),
+          );
     return {
       total,
       items: rows.map((o) => {
@@ -173,6 +185,7 @@ export class OrderQueryService {
           requestId: r.id,
           code: r.code,
           title: r.title,
+          ...(buyers ? { buyerName: buyers.get(r.buyerId) ?? '' } : {}),
           status: o.status ?? r.status,
           quantity: isFarm ? mine.reduce((sum, a) => sum + a.quantity, 0) : o.quantity,
           requestQuantity: r.quantity,
@@ -273,6 +286,14 @@ export class OrderQueryService {
         deliveredOn: a.deliveredOn,
         deliveredQty: a.deliveredQty,
         shortfallReason: a.shortfallReason,
+        // Đơn thương mại chốt giao thiếu: số tiền được hoàn cho phần chưa giao khi quyết toán.
+        ...(a.shortfallReason && audience !== 'artisan'
+          ? {
+              shortRefundVnd: Number(
+                shortRefundVnd(allocationSubtotal(a), a.quantity, a.deliveredQty),
+              ),
+            }
+          : {}),
         cancelReason: a.cancelReason,
         receivedAt: a.receivedAt?.toISOString() ?? null,
         ...(audience === 'buyer'

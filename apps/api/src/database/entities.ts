@@ -50,6 +50,8 @@ import {
   PaymentTransaction,
   Payout,
   PayoutEvent,
+  RefundAccount,
+  RefundPayout,
 } from '../modules/payments/payments.entities.js';
 import {
   BidLineItem,
@@ -117,6 +119,8 @@ export const entities = [
   Payout,
   PayoutEvent,
   Invoice,
+  RefundAccount,
+  RefundPayout,
   // Vận chuyển và tranh chấp
   ShipmentManifest,
   Shipment,

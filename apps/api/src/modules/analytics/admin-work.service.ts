@@ -9,17 +9,19 @@ import type { Role } from '../auth/account.entity.js';
 import { Account } from '../auth/account.entity.js';
 import { COORDINATOR_ROLES, FINANCE_ROLES, MODERATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import { Dispute } from '../disputes/dispute.entities.js';
-import { MediaFile } from '../media/media.entity.js';
 import { OrderComplaint } from '../orders/complaint.entity.js';
 import { artisanQueueOrder } from '../artisans/artisan-moderation.service.js';
 import { lateOrderOrder, lateOrderWhere } from '../orders/order-query.service.js';
 import { Allocation, Order } from '../orders/order.entities.js';
-import { PaymentTransaction } from '../payments/payments.entities.js';
-import { BANK_PROOF } from '../payments/payments.service.js';
+import { PaymentTransaction, RefundAccount } from '../payments/payments.entities.js';
+import { receiptWaiting } from '../payments/bank-receipts.js';
 import { payoutView } from '../payments/payouts.service.js';
+import { REFUND_BUYER, refundQuery } from '../payments/refunds.service.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { coordinationOrder, coordinationWhere } from '../quotations/request-rules.js';
 import { RetailOrder } from '../retail/retail.entities.js';
+import { openTourReports } from '../tourism/tourism-rules.js';
+import { TourBooking } from '../tourism/tourism.entities.js';
 
 /** Số việc mỗi nhóm trả về; `total` vẫn đếm đủ. */
 const TOP = 5;
@@ -82,8 +84,10 @@ export class AdminWorkService {
       [COORDINATOR_ROLES, 'lateOrders', () => this.lateOrders()],
       [COORDINATOR_ROLES, 'disputes', () => this.disputes('under_mediation')],
       [COORDINATOR_ROLES, 'retailDisputes', () => this.retailDisputes('under_mediation')],
+      [COORDINATOR_ROLES, 'tourReports', () => this.tourReports()],
       [COMPLAINT_ROLES, 'complaints', () => this.complaints()],
       [FINANCE_ROLES, 'receipts', () => this.receipts()],
+      [FINANCE_ROLES, 'refunds', () => this.refunds()],
       [FINANCE_ROLES, 'payouts', () => this.payouts()],
       [FINANCE_ROLES, 'settlements', () => this.disputes('resolved')],
       [FINANCE_ROLES, 'retailSettlements', () => this.retailDisputes('resolved')],
@@ -267,6 +271,32 @@ export class AdminWorkService {
     };
   }
 
+  /** Khách báo vườn không đón, chờ phán quyết; báo lâu nhất lên đầu. */
+  private async tourReports(): Promise<WorkGroup> {
+    const { total, rows } = await top(
+      this.manager
+        .createQueryBuilder(TourBooking, 'b')
+        .where(openTourReports())
+        .orderBy('b.reportedAt', 'ASC')
+        .addOrderBy('b.id', 'ASC'),
+    );
+    const [buyers, farms] = await Promise.all([
+      this.accounts(rows.map((row) => row.buyerId)),
+      this.farms(rows.map((row) => row.artisanId)),
+    ]);
+    return {
+      total,
+      items: rows.map((b) =>
+        item(
+          b.id,
+          b.code,
+          joined(buyers.get(b.buyerId), farms.get(b.artisanId), money(b.totalVnd)),
+          b.reportedAt!,
+        ),
+      ),
+    };
+  }
+
   private async complaints(): Promise<WorkGroup> {
     const { total, rows } = await top(
       this.manager
@@ -296,35 +326,11 @@ export class AdminWorkService {
     };
   }
 
-  /** Chuyển khoản đã có biên lai và còn đối soát được: chưa đối soát, chưa hết hạn, đơn còn chờ tiền. */
+  /** Biên lai khách đã nộp, chờ tài chính xác nhận hoặc từ chối. */
   private async receipts(): Promise<WorkGroup> {
-    const qb = this.manager
-      .createQueryBuilder(PaymentTransaction, 'p')
-      .innerJoin(Order, 'o', 'o.id = p.orderId');
-    const settlement = qb
-      .subQuery()
-      .select('1')
-      .from(PaymentTransaction, 's')
-      .where('s.intentId = p.id')
-      .getQuery();
-    const proof = qb
-      .subQuery()
-      .select('1')
-      .from(MediaFile, 'm')
-      .where('m.ownerId = p.id')
-      .andWhere('m.ownerType = :proofType')
-      .andWhere("m.visibility = 'private'")
-      .getQuery();
+    const qb = this.manager.createQueryBuilder(PaymentTransaction, 'p');
     const { total, rows } = await top(
-      qb
-        .where("p.provider = 'manual_bank'")
-        .andWhere("p.status = 'initiated'")
-        .andWhere('p.expiresAt > :now', { now: this.clock.now() })
-        .andWhere("o.status IN ('awaiting_deposit', 'in_production', 'disputed')")
-        .andWhere(`NOT EXISTS ${settlement}`)
-        .andWhere(`EXISTS ${proof}`, { proofType: BANK_PROOF })
-        .orderBy('p.createdAt', 'ASC')
-        .addOrderBy('p.id', 'ASC'),
+      qb.where(receiptWaiting(qb, 'p')).orderBy('p.createdAt', 'ASC').addOrderBy('p.id', 'ASC'),
     );
     const orders = await this.manager.findBy(Order, { id: In(rows.map((row) => row.orderId!)) });
     const requests = await this.manager.findBy(QuotationRequest, {
@@ -343,6 +349,46 @@ export class AdminWorkService {
           p.createdAt,
         );
       }),
+    };
+  }
+
+  /** Khoản phải hoàn ở cả ba kênh mà tài chính chưa ghi đã chuyển. */
+  private async refunds(): Promise<WorkGroup> {
+    const qb = refundQuery(this.manager).andWhere('rp.id IS NULL');
+    const [total, rows] = await Promise.all([
+      qb.getCount(),
+      qb
+        .clone()
+        .innerJoin(Account, 'b', `b.id = ${REFUND_BUYER}`)
+        .leftJoin(RefundAccount, 'ra', 'ra.accountId = b.id')
+        .select('p.id', 'id')
+        .addSelect('p.paymentRef', 'paymentRef')
+        .addSelect('p.amountVnd', 'amountVnd')
+        .addSelect('p.createdAt', 'createdAt')
+        .addSelect('b.fullName', 'buyerName')
+        .addSelect('ra.accountId', 'accountId')
+        .orderBy('p.createdAt', 'ASC')
+        .addOrderBy('p.id', 'ASC')
+        .limit(TOP)
+        .getRawMany<{
+          id: string;
+          paymentRef: string;
+          amountVnd: string;
+          createdAt: Date;
+          buyerName: string;
+          accountId: string | null;
+        }>(),
+    ]);
+    return {
+      total,
+      items: rows.map((p) =>
+        item(
+          p.id,
+          p.paymentRef,
+          joined(p.buyerName, money(p.amountVnd), p.accountId ? null : 'chưa có tài khoản nhận'),
+          p.createdAt,
+        ),
+      ),
     };
   }
 

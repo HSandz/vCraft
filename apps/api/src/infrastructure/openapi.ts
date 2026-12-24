@@ -23,6 +23,34 @@ export function buildOpenApiDocument() {
     schema: { type: 'string', minLength: 8, maxLength: 160 },
   };
   const errRef = { $ref: '#/components/schemas/ErrorResponse' };
+  /** Thao tác ghi có khóa chống lặp: thân JSON gồm các trường `body`, bắt buộc các trường trong `required`. */
+  const command = (
+    tag: string,
+    summary: string,
+    path: [name: string, description: string],
+    { body, required }: { body?: Record<string, object>; required?: string[] },
+    responses: Record<number, string>,
+  ) => ({
+    post: {
+      tags: [tag],
+      summary,
+      security: [{ cookieAuth: [] }],
+      parameters: [idParam(...path), idempotentHeader],
+      ...(body && {
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': { schema: { type: 'object', required, properties: body } },
+          },
+        },
+      }),
+      responses: Object.fromEntries(
+        Object.entries(responses).map(([status, description]) => [status, { description }]),
+      ),
+    },
+  });
+  const reason = { type: 'string', minLength: 5, maxLength: 300 };
+  const version = { type: 'integer' };
 
   return {
     openapi: '3.1.0',
@@ -420,6 +448,147 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      '/retail-orders/{id}/cancel': command(
+        'Retail',
+        'Khách mua hoặc nhà vườn hủy đơn lẻ chưa giao; trả tồn và ghi khoản hoàn nếu đã trả tiền',
+        ['id', 'UUID đơn bán lẻ'],
+        { body: { version, reason }, required: ['version', 'reason'] },
+        { 200: 'Đơn đã hủy', 403: 'Không thuộc đơn', 409: 'Đơn đã đổi hoặc không còn hủy được' },
+      ),
+      '/retail-orders/{id}/delivery-failed': command(
+        'Retail',
+        'Nhà vườn ghi giao không thành công; đơn về đang chuẩn bị, mã và ảnh của lần giao bị bỏ',
+        ['id', 'UUID đơn bán lẻ'],
+        { body: { version, reason }, required: ['version', 'reason'] },
+        { 200: 'Đơn về đang chuẩn bị', 409: 'Đơn không ở trạng thái đang giao' },
+      ),
+      '/admin/retail-orders/{id}/cancel': command(
+        'Retail',
+        'Ban quản lý hủy đơn lẻ, kể cả khi đang giao (Admin/Điều phối)',
+        ['id', 'UUID đơn bán lẻ'],
+        { body: { version, reason }, required: ['version', 'reason'] },
+        { 200: 'Đơn đã hủy', 403: 'Không đủ quyền', 409: 'Đơn không còn hủy được' },
+      ),
+      '/shipments/{id}/fail': command(
+        'Wholesale',
+        'Người giao, nhà vườn của phần hàng hoặc điều phối ghi giao hỏng; chuyến về chờ giao',
+        ['id', 'UUID chuyến giao'],
+        { body: { reason }, required: ['reason'] },
+        { 200: 'Chuyến về trạng thái planned', 409: 'Chuyến không ở trạng thái đang giao' },
+      ),
+      '/shipments/{id}/cancel': command(
+        'Wholesale',
+        'Hủy chuyến chưa khởi hành để lập lại (điều phối, hoặc nhà vườn khi tự giao)',
+        ['id', 'UUID chuyến giao'],
+        { body: { reason }, required: ['reason'] },
+        { 200: 'Đã hủy chuyến', 409: 'Chuyến giao bù không hủy được (REPLACEMENT_SHIPMENT)' },
+      ),
+      '/admin/allocations/{id}/close-short': command(
+        'Wholesale',
+        'Điều phối chốt phần hàng giao thiếu; phần thiếu được hoàn khi quyết toán (shortRefundVnd)',
+        ['id', 'UUID phần việc'],
+        { body: { reason }, required: ['reason'] },
+        { 200: 'Phần hàng chờ kiểm nhận', 409: 'Còn chuyến chưa xong (SHIPMENT_STILL_OPEN)' },
+      ),
+      '/admin/payments/{id}/verify': command(
+        'Wholesale',
+        'Tài chính xác nhận đã nhận tiền theo biên lai, kể cả sau hạn; đơn không còn nhận tiền thì thành khoản chờ hoàn',
+        ['id', 'UUID yêu cầu chuyển khoản'],
+        {},
+        {
+          200: '{id, duplicate, refundPending?}',
+          403: 'Cần quyền tài chính và 2FA',
+          422: 'Chưa có biên lai (BANK_PROOF_REQUIRED)',
+        },
+      ),
+      '/admin/payments/{id}/reject': command(
+        'Wholesale',
+        'Tài chính từ chối biên lai; khách nộp lại được, đơn chờ cọc có thêm 24 giờ',
+        ['id', 'UUID yêu cầu chuyển khoản'],
+        { body: { reason }, required: ['reason'] },
+        {
+          200: 'Đã từ chối',
+          403: 'Cần quyền tài chính và 2FA',
+          409: 'Đã được trả lời (RECEIPT_ALREADY_ANSWERED)',
+        },
+      ),
+      '/my/refund-account': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Tài khoản nhận tiền hoàn của khách',
+          security: [{ cookieAuth: [] }],
+          responses: { 200: { description: '{account} hoặc {account: null}' } },
+        },
+        put: {
+          tags: ['Wholesale'],
+          summary: 'Lưu tài khoản nhận tiền hoàn',
+          security: [{ cookieAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['bankCode', 'accountNumber', 'accountHolder'],
+                  properties: {
+                    bankCode: { type: 'string' },
+                    accountNumber: { type: 'string', pattern: '^[A-Za-z0-9]{4,40}$' },
+                    accountHolder: { type: 'string' },
+                  },
+                },
+              },
+            },
+          },
+          responses: { 200: { description: 'Đã lưu' }, 422: { description: 'Sai định dạng' } },
+        },
+      },
+      '/my/refunds': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Khoản hoàn của khách ở cả ba kênh, chờ chuyển xếp trước',
+          security: [{ cookieAuth: [] }],
+          parameters: [{ name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } }],
+          responses: { 200: { description: '{items, total, pendingTotal, hasAccount}' } },
+        },
+      },
+      '/admin/refunds': {
+        get: {
+          tags: ['Wholesale'],
+          summary: 'Hàng chờ hoàn tiền của tài chính',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              name: 'status',
+              in: 'query',
+              schema: { type: 'string', enum: ['pending', 'paid'], default: 'pending' },
+            },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+          ],
+          responses: {
+            200: { description: 'Trang {items, total}' },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
+      '/admin/refunds/{id}/complete': command(
+        'Wholesale',
+        'Ghi nhận đã chuyển tiền hoàn, một lần cho mỗi khoản',
+        ['id', 'UUID giao dịch hoàn'],
+        {
+          body: {
+            method: { type: 'string', enum: ['bank_transfer', 'gateway'] },
+            bankReference: { type: 'string' },
+            note: { type: 'string' },
+            accountNumber: { type: 'string', description: 'Số tài khoản người chi đã thấy' },
+          },
+          required: ['method', 'bankReference'],
+        },
+        {
+          200: 'Bản ghi đã chi',
+          403: 'Cần quyền tài chính và 2FA',
+          409: 'REFUND_ALREADY_PAID, REFUND_ACCOUNT_MISSING hoặc REFUND_ACCOUNT_CHANGED',
+        },
+      ),
       '/home': {
         get: {
           tags: ['Catalog & Map'],
@@ -463,6 +632,39 @@ export function buildOpenApiDocument() {
             200: {
               description:
                 'Danh sách sản phẩm phân trang. retailOffer là quy cách bán lẻ đầu tiên còn hàng (id, label, unit, price) hoặc null. Kênh retail và sample chỉ trả sản phẩm có quy cách mua được. Kênh wholesale dùng giá sỉ tham khảo.',
+            },
+          },
+        },
+      },
+      '/artisans/me': {
+        get: {
+          tags: ['Catalog & Map'],
+          summary: 'Hồ sơ nhà vườn của chủ hộ, ở mọi trạng thái hồ sơ',
+          responses: {
+            200: {
+              description:
+                'Hồ sơ của chính chủ hộ. submittedAt là lúc nộp hồ sơ lần đầu (nộp lại không đổi); review.reviewedAt là lần xét gần nhất hoặc null.',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      status: {
+                        type: 'string',
+                        enum: ['pending', 'rejected', 'active', 'suspended'],
+                      },
+                      submittedAt: { type: 'string', format: 'date-time' },
+                      review: {
+                        type: 'object',
+                        properties: {
+                          reason: { type: ['string', 'null'] },
+                          reviewedAt: { type: ['string', 'null'], format: 'date-time' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
             },
           },
         },
@@ -543,6 +745,36 @@ export function buildOpenApiDocument() {
           },
         },
       },
+      '/tour-slots/{slotId}/cancel': command(
+        'Tourism',
+        'Nhà vườn hủy suất tham quan; mọi vé còn hiệu lực được hoàn đủ',
+        ['slotId', 'UUID suất tham quan'],
+        { body: { version, reason }, required: ['version', 'reason'] },
+        { 200: 'Đã hủy suất', 409: 'Suất đã bắt đầu hoặc có khách đã vào vườn' },
+      ),
+      '/tour-bookings/{code}/report': command(
+        'Tourism',
+        'Khách báo nhà vườn không đón; tiền vé được giữ cho đến khi có phán quyết',
+        ['code', 'Mã vé QR TTV-YYMM-XXXX'],
+        {
+          body: { version, reason: { ...reason, maxLength: 400 } },
+          required: ['version', 'reason'],
+        },
+        { 200: 'Đã ghi phản ánh', 409: 'Ngoài thời gian báo hoặc đã báo' },
+      ),
+      '/admin/tour-bookings/{id}/resolve': command(
+        'Tourism',
+        'Điều phối phán quyết vé bị báo: hoàn đủ cho khách hoặc trả tiền cho nhà vườn',
+        ['id', 'UUID vé'],
+        {
+          body: {
+            decision: { type: 'string', enum: ['refund', 'release'] },
+            note: { ...reason, maxLength: 400 },
+          },
+          required: ['decision', 'note'],
+        },
+        { 200: 'Đã phán quyết', 409: 'Phản ánh đã được giải quyết' },
+      ),
       '/price-board': {
         get: {
           tags: ['Community & Notifications'],
@@ -619,7 +851,43 @@ export function buildOpenApiDocument() {
             },
           ],
           responses: {
-            200: { description: 'Trang đơn hàng {items, total}' },
+            200: {
+              description:
+                'Trang đơn hàng {items, total}; chỉ khi người gọi là BQL mỗi đơn có thêm buyerName',
+            },
+            403: { description: 'Không đủ quyền' },
+          },
+        },
+      },
+      '/admin/artisans': {
+        get: {
+          tags: ['Operations'],
+          summary: 'Danh sách hồ sơ nhà vườn để xét duyệt (Kiểm duyệt/Quản trị)',
+          security: [{ cookieAuth: [] }],
+          parameters: [
+            {
+              name: 'q',
+              in: 'query',
+              schema: { type: 'string', maxLength: 80 },
+              description: 'Tên nhà vườn hoặc chủ hộ',
+            },
+            {
+              name: 'status',
+              in: 'query',
+              schema: { type: 'string', enum: ['pending', 'active', 'rejected', 'suspended'] },
+            },
+            { name: 'page', in: 'query', schema: { type: 'integer', minimum: 1 } },
+            {
+              name: 'pageSize',
+              in: 'query',
+              schema: { type: 'integer', minimum: 1, maximum: 100 },
+            },
+          ],
+          responses: {
+            200: {
+              description:
+                'Trang {items, total, statusCounts: {pending, active, rejected, suspended}}; statusCounts đếm theo q, không theo status',
+            },
             403: { description: 'Không đủ quyền' },
           },
         },
@@ -700,7 +968,10 @@ export function buildOpenApiDocument() {
             {
               name: 'status',
               in: 'query',
-              schema: { type: 'string', enum: ['initiated', 'settled', 'refund_pending'] },
+              schema: {
+                type: 'string',
+                enum: ['initiated', 'settled', 'refund_pending', 'refunded'],
+              },
             },
             { name: 'provider', in: 'query', schema: { type: 'string' } },
             {
@@ -727,7 +998,56 @@ export function buildOpenApiDocument() {
           tags: ['Analytics'],
           summary: 'Thống kê vận hành toàn sàn (số liệu tài chính giới hạn theo vai trò)',
           security: [{ cookieAuth: [] }],
-          responses: { 200: { description: 'Báo cáo toàn sàn' } },
+          parameters: [
+            {
+              name: 'period',
+              in: 'query',
+              schema: { type: 'string', enum: ['7d', '30d', '90d', '12m'], default: '30d' },
+            },
+          ],
+          responses: {
+            200: {
+              description:
+                'Báo cáo toàn sàn. `previous` là kỳ cùng độ dài ngay trước `from`; `previous.gmvVnd` và `finance` là null khi vai trò không được xem tài chính. `finance.dailyByChannel` có đủ mọi ngày (giờ Việt Nam) của kỳ, tăng dần.',
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    properties: {
+                      previous: {
+                        type: 'object',
+                        properties: {
+                          from: { type: 'string', format: 'date-time' },
+                          to: { type: 'string', format: 'date-time' },
+                          gmvVnd: { type: ['string', 'null'] },
+                          wholesaleOrders: { type: 'integer' },
+                          retailOrders: { type: 'integer' },
+                          tourBookings: { type: 'integer' },
+                        },
+                      },
+                      finance: {
+                        type: ['object', 'null'],
+                        properties: {
+                          dailyByChannel: {
+                            type: 'array',
+                            items: {
+                              type: 'object',
+                              properties: {
+                                day: { type: 'string', format: 'date' },
+                                wholesaleVnd: { type: 'string' },
+                                retailVnd: { type: 'string' },
+                                tourismVnd: { type: 'string' },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
         },
       },
       '/admin/analytics/export.csv': {

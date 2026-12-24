@@ -71,6 +71,7 @@ export class PasswordResetController {
     };
   }
 
+  @RateLimited({ scope: 'password-reset-confirm', by: 'ip', limit: 20, windowMs: HOUR })
   @Public()
   @Post('confirm')
   @HttpCode(204)

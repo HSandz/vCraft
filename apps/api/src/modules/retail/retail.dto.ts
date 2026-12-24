@@ -51,6 +51,13 @@ export class RetailVersionDto {
   version!: number;
 }
 
+export class RetailReasonDto extends RetailVersionDto {
+  @IsString()
+  @Trim()
+  @Length(5, 300)
+  reason!: string;
+}
+
 export class RetailDeliveryDto extends RetailVersionDto {
   @IsString()
   @Trim()

@@ -9,6 +9,8 @@ import { InvoicesService } from './invoices.service.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import { PayoutsService } from './payouts.service.js';
+import { RefundsController } from './refunds.controller.js';
+import { RefundsService } from './refunds.service.js';
 
 @Module({
   imports: [
@@ -18,8 +20,8 @@ import { PayoutsService } from './payouts.service.js';
     MediaModule,
     QuotationsModule,
   ],
-  controllers: [PaymentsController],
-  providers: [EscrowService, InvoicesService, PaymentsService, PayoutsService],
+  controllers: [PaymentsController, RefundsController],
+  providers: [EscrowService, InvoicesService, PaymentsService, PayoutsService, RefundsService],
   exports: [PaymentsService, EscrowService, InvoicesService],
 })
 export class PaymentsModule {}

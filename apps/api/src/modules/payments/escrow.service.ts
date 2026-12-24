@@ -129,9 +129,17 @@ export class EscrowService {
     }
   }
 
-  async freeze(manager: EntityManager, allocation: Allocation, disputeId: string, actorId: string) {
+  /** `round` > 1 khi khiếu nại được mở lại: khóa sổ phải khác lần đóng băng trước. */
+  async freeze(
+    manager: EntityManager,
+    allocation: Allocation,
+    disputeId: string,
+    actorId: string | null,
+    round = 1,
+  ) {
     const held = await this.balance(manager, allocation.id);
-    await this.entry(manager, allocation, 'freeze', held, held, `freeze:${disputeId}`, actorId);
+    const key = round > 1 ? `freeze:${disputeId}:${round}` : `freeze:${disputeId}`;
+    await this.entry(manager, allocation, 'freeze', held, held, key, actorId);
   }
 
   async unfreeze(
@@ -139,9 +147,11 @@ export class EscrowService {
     allocation: Allocation,
     disputeId: string,
     actorId: string,
+    round = 1,
   ) {
     const held = await this.balance(manager, allocation.id);
-    await this.entry(manager, allocation, 'unfreeze', held, held, `unfreeze:${disputeId}`, actorId);
+    const key = round > 1 ? `unfreeze:${disputeId}:${round}` : `unfreeze:${disputeId}`;
+    await this.entry(manager, allocation, 'unfreeze', held, held, key, actorId);
   }
 
   async release(

@@ -35,6 +35,10 @@ describe('trạng thái tham quan theo giờ Việt Nam (MAP-02)', () => {
       label: 'Tạm ngưng đón khách — mở lại 20/11/2026',
       todayHours: null,
     });
+    // Đúng ngày mở lại thì lịch thường có hiệu lực, không còn báo ngày đã qua.
+    expect(
+      visitStatus({ ...base, visitPaused: true, visitReopenOn: '2026-11-14' }, now).state,
+    ).toBe('open');
     expect(visitStatus({ ...base, visitPaused: true, visitReopenOn: null }, now)).toMatchObject({
       state: 'paused',
       todayHours: null,

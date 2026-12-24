@@ -7,11 +7,15 @@ import { conflict, forbidden, notFound } from '../../common/http.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { ShipmentsService } from '../logistics/shipments.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
+import { orderReceiptWaiting } from '../payments/bank-receipts.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import type { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
 import { FarmMetricsService } from '../reviews/farm-metrics.service.js';
 import { lockBatchesOrdered, releaseBatchLinks } from './batch-capacity.js';
+import { shortRefundVnd } from './short-delivery.js';
+import { allocationSubtotal } from '../payments/money.js';
+import { sweepEach } from '../../common/sweep.js';
 import { Dispute } from '../disputes/dispute.entities.js';
 import { Allocation, AllocationBatch, Order } from './order.entities.js';
 
@@ -71,7 +75,15 @@ export class FulfillmentService {
     refund: bigint,
     actorId: string | null,
   ) {
-    await this.payments.escrow.release(manager, order, part, refund, actorId);
+    // Phần chốt giao thiếu luôn được hoàn tiền của số chưa giao, kể cả khi phán quyết thấp hơn.
+    const short = shortRefundVnd(allocationSubtotal(part), part.quantity, part.deliveredQty);
+    await this.payments.escrow.release(
+      manager,
+      order,
+      part,
+      refund > short ? refund : short,
+      actorId,
+    );
     part.receivedAt = this.clock.now();
     await this.shipments.allocationStatus(manager, part, 'confirmed', actorId);
     await this.metrics.recalculateOperations(manager, part.artisanId);
@@ -146,28 +158,50 @@ export class FulfillmentService {
 
   async sweep() {
     const now = this.clock.now();
-    const expired = await this.database
-      .getRepository(Order)
-      .createQueryBuilder('o')
+    const query = this.database.getRepository(Order).createQueryBuilder('o');
+    const expired = await query
       .select('o.id', 'id')
       .where("o.status = 'awaiting_deposit'")
       .andWhere('o.depositDueAt <= :now', { now })
+      .andWhere(`NOT ${orderReceiptWaiting(query, 'o')}`)
       .orderBy('o.depositDueAt', 'ASC')
       .addOrderBy('o.id', 'ASC')
       .limit(100)
       .getRawMany<{ id: string }>();
-    for (const { id } of expired) {
-      await this.payments.withOrder(id, async (manager, order, request) => {
-        if (order.status === 'awaiting_deposit' && order.depositDueAt! <= now) {
-          await this.cancelUnfunded(
-            manager,
-            order,
-            request,
-            'Quá 24 giờ chưa nhận được tiền đặt cọc.',
-          );
-        }
-      });
-    }
+    // Một đơn lỗi không chặn các đơn khác, và đơn chờ cọc lỗi không chặn lượt kiểm nhận bên dưới.
+    await sweepEach(
+      [
+        ...expired.map(
+          ({ id }) =>
+            () =>
+              this.expireDeposit(id, now),
+        ),
+        () => this.sweepInspections(now),
+      ],
+      (task) => task(),
+    );
+  }
+
+  private expireDeposit(id: string, now: Date) {
+    return this.payments.withOrder(id, async (manager, order, request) => {
+      if (order.status !== 'awaiting_deposit' || order.depositDueAt! > now) return;
+      // Đọc lại dưới khóa: khách có thể vừa nộp biên lai.
+      const query = manager.getRepository(Order).createQueryBuilder('o');
+      const held = await query
+        .where('o.id = :id', { id })
+        .andWhere(orderReceiptWaiting(query, 'o'))
+        .getExists();
+      if (!held)
+        await this.cancelUnfunded(
+          manager,
+          order,
+          request,
+          'Quá 24 giờ chưa nhận được tiền đặt cọc.',
+        );
+    });
+  }
+
+  private async sweepInspections(now: Date) {
     const inspections = await this.database
       .getRepository(Allocation)
       .createQueryBuilder('a')
@@ -190,12 +224,12 @@ export class FulfillmentService {
       .addOrderBy('a.id', 'ASC')
       .limit(100)
       .getRawMany<{ id: string; orderId: string }>();
-    for (const { id, orderId } of inspections) {
-      await this.payments.withOrder(orderId, async (manager, order, request) => {
+    await sweepEach(inspections, ({ id, orderId }) =>
+      this.payments.withOrder(orderId, async (manager, order, request) => {
         const part = await manager.findOneByOrFail(Allocation, { id });
         if (part.status === 'delivered' && part.inspectionEndsAt && part.inspectionEndsAt <= now)
           await this.confirmLocked(manager, order, request, part, null);
-      });
-    }
+      }),
+    );
   }
 }

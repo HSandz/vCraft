@@ -16,6 +16,6 @@ describe('Máy trạng thái thương mại', () => {
     expect(disputeTransitions.awaiting_vendor_response).toEqual(['under_mediation', 'resolved']);
     expect(disputeTransitions.under_mediation).toEqual(['resolved']);
     expect(disputeTransitions.resolved).toEqual(['closed']);
-    expect(disputeTransitions.closed).toBeUndefined();
+    expect(disputeTransitions.closed).toEqual(['under_mediation']);
   });
 });

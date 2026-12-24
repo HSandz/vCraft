@@ -114,4 +114,8 @@ export class Dispute {
 
   @Column({ type: 'uuid', nullable: true })
   retailOrderId!: string | null;
+
+  /** Hạn giao bù tính từ lúc quyết toán; còn giữ sau khi mở lại để chặn phán quyết giao bù lần hai. */
+  @Column({ type: 'timestamptz', nullable: true })
+  replacementDueAt!: Date | null;
 }

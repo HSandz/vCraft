@@ -251,7 +251,13 @@ export class TourismSettlementService {
     });
   }
 
-  async settleNoShow(manager: EntityManager, booking: TourBookingRow) {
+  /** Chi tiền cho vườn như khách không đến: sau hạn ân hạn, hoặc điều phối viên bác báo cáo. */
+  async settleNoShow(
+    manager: EntityManager,
+    booking: TourBookingRow,
+    decision?: { actorId: string; reason: string },
+  ) {
+    const actorId = decision?.actorId ?? null;
     const gross = BigInt(booking.totalVnd);
     const held = await this.heldBalance(manager, booking.id);
     if (held === null || held !== gross) {
@@ -259,15 +265,17 @@ export class TourismSettlementService {
     }
     const split = settlement(gross, 0n, booking.commissionBps);
     await this.moveWallet(manager, booking.artisanId, -gross, split.net);
-    await this.entry(manager, booking.id, 'commission', split.commission, split.net, null);
-    await this.entry(manager, booking.id, 'release_farm', split.net, 0n, null);
+    await this.entry(manager, booking.id, 'commission', split.commission, split.net, actorId);
+    await this.entry(manager, booking.id, 'release_farm', split.net, 0n, actorId);
     await this.transition(
       manager,
       booking,
       'no_show',
-      null,
-      'Quá giờ tham quan nhưng khách chưa check-in.',
+      actorId,
+      decision?.reason ?? 'Quá hạn báo mà khách chưa check-in.',
     );
+    // Phán quyết có thông báo riêng kèm ghi chú.
+    if (decision) return;
     await this.notifications.notify(manager, [booking.buyerId], {
       type: 'tour.no_show',
       title: `Vé ${booking.code} đã quá giờ tham quan`,

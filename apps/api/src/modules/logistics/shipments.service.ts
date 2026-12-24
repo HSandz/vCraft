@@ -13,6 +13,7 @@ import { resolveFarmProfile } from '../artisans/farm-access.js';
 import { Account } from '../auth/account.entity.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { MediaFile } from '../media/media.entity.js';
+import { Dispute } from '../disputes/dispute.entities.js';
 import { Shipment, ShipmentManifest } from './logistics.entities.js';
 import { COORDINATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -171,6 +172,7 @@ export class ShipmentsService {
       .innerJoin(Order, 'o', 'o.id = a.orderId')
       .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
       .innerJoin(ArtisanProfile, 'p', 'p.id = a.artisanId')
+      .leftJoin(Dispute, 'd', 'd.id = s.replacementDisputeId')
       .select('s.id', 'id');
     const columns: [string, string][] = [
       ['s.allocationId', 'allocationId'],
@@ -186,6 +188,7 @@ export class ShipmentsService {
       ['s.deliveredAt', 'deliveredAt'],
       ['s.replacementDisputeId', 'replacementDisputeId'],
       ['s.status', 'status'],
+      ['d.replacementDueAt', 'replacementDueAt'],
       ['s.deliveryOtpSecret', 'deliveryOtpSecret'],
       ['o.id', 'orderId'],
       ['p.name', 'farmName'],
@@ -219,6 +222,7 @@ export class ShipmentsService {
     const rows = await query.orderBy('s.createdAt', 'DESC').limit(150).getRawMany<
       Omit<ShipmentRow, 'deliveryOtpHash'> & {
         orderId: string;
+        replacementDueAt: Date | null;
         farmName: string;
         farmAddress: string | null;
         farmLat: number | null;
@@ -547,24 +551,224 @@ export class ShipmentsService {
       if (delivered > part.quantity)
         throw conflict('Số lượng giao vượt phần phân bổ.', 'SHIPMENT_QUANTITY_EXCEEDED');
       part.deliveredQty = delivered;
-      if (delivered < part.quantity) {
+      // Chuyến giao bù không cộng số lượng: giao xong là phần hàng chờ kiểm nhận lại, kể cả phần đã chốt thiếu.
+      if (!current.replacementDisputeId && delivered < part.quantity) {
         await tx.save(Allocation, part);
         return { status: 'delivered', allocationStatus: part.status };
       }
       if (!current.replacementDisputeId) {
         await recordBatchDelivery(tx, part.id, delivered, request.referenceProductId, part);
       }
-      part.deliveredOn = vnDate(now);
-      part.deliveredAt = now;
-      part.inspectionEndsAt = new Date(now.getTime() + 48 * 60 * MINUTE);
-      await this.allocationStatus(tx, part, 'delivered', user.id);
-      await this.refreshOrder(tx, order, request, user.id);
-      await this.notifications.notify(tx, [request.buyerId], {
-        type: 'allocation.inspection',
-        title: 'Đã giao phần hàng, bạn có 48 giờ để kiểm nhận',
-        link: `/don-hang/${order.id}`,
-      });
+      await this.openInspection(tx, order, request, part, user.id);
       return { status: 'delivered', allocationStatus: part.status };
+    });
+  }
+
+  private async openInspection(
+    manager: EntityManager,
+    order: Order,
+    request: QuotationRequest,
+    part: Allocation,
+    actorId: string,
+  ) {
+    const now = this.clock.now();
+    part.deliveredOn = vnDate(now);
+    part.deliveredAt = now;
+    part.inspectionEndsAt = new Date(now.getTime() + 48 * 60 * MINUTE);
+    await this.allocationStatus(manager, part, 'delivered', actorId);
+    await this.refreshOrder(manager, order, request, actorId);
+    await this.notifications.notify(manager, [request.buyerId], {
+      type: 'allocation.inspection',
+      title: 'Đã giao phần hàng, bạn có 48 giờ để kiểm nhận',
+      link: `/don-hang/${order.id}`,
+    });
+  }
+
+  /** Người thực hiện chuyến hoặc điều phối viên. */
+  private async assertExecutorOrCoordinator(
+    manager: EntityManager,
+    user: AuthUser,
+    row: Shipment,
+    allocation: Allocation,
+  ) {
+    if (hasRole(user.role, COORDINATOR_ROLES)) return;
+    await this.assertExecutor(manager, user, row, allocation);
+  }
+
+  private async notifyShipmentChange(
+    manager: EntityManager,
+    order: Order,
+    request: QuotationRequest,
+    part: Allocation,
+    type: string,
+    title: string,
+    body: string,
+    extra: string[] = [],
+  ) {
+    const notice = { type, title, body };
+    await this.notifications.notify(manager, [request.buyerId], {
+      ...notice,
+      link: `/don-hang/${order.id}`,
+    });
+    await this.notifications.notify(
+      manager,
+      await this.locker.accountIdsOf(manager, [part.artisanId]),
+      { ...notice, link: `/quan-ly/phan-viec/${order.id}` },
+    );
+    await this.notifications.notify(manager, extra, { ...notice, link: '/giao-hang' });
+    await this.notifications.notifyAdmins(
+      manager,
+      { ...notice, link: `/quan-tri/don-hang/${order.id}` },
+      COORDINATOR_ROLES,
+    );
+  }
+
+  /** Chạy một lệnh trên chuyến giao dưới khóa của yêu cầu gốc. */
+  private async withShipment<T>(
+    id: string,
+    fn: (
+      manager: EntityManager,
+      order: Order,
+      request: QuotationRequest,
+      row: Shipment,
+      part: Allocation,
+    ) => Promise<T>,
+  ) {
+    const active = writeManager() ?? this.database.manager;
+    const { allocationId } = await this.shipment(active, id);
+    const { orderId } = await this.findAllocation(active, allocationId);
+    return this.payments.withOrder(orderId, async (manager, order, request) =>
+      fn(
+        manager,
+        order,
+        request,
+        await this.shipment(manager, id),
+        await this.findAllocation(manager, allocationId),
+      ),
+    );
+  }
+
+  /**
+   * Chuyến đang giao không tới được: về chờ bàn giao để giao lại. Mã nhận hàng, bộ đếm nhập sai và ảnh bàn
+   * giao của lần này bị bỏ. Phần hàng về `packed` nếu không còn chuyến nào đang đi và chưa giao được gì.
+   */
+  async fail(user: AuthUser, id: string, reason: string) {
+    return this.withShipment(id, async (manager, order, request, row, part) => {
+      await this.assertExecutorOrCoordinator(manager, user, row, part);
+      if (row.status !== 'in_transit') throw conflict('Chuyến không ở trạng thái đang giao.');
+      await manager.update(
+        Shipment,
+        { id },
+        { status: 'planned', deliveryOtpHash: null, deliveryOtpSecret: null },
+      );
+      await this.media.removeAll(manager, POD_OWNER, id);
+      await this.limiter.clear(`pod.verify:${id}`, manager);
+      await this.history.record(manager, {
+        entityType: 'shipment',
+        entityId: id,
+        from: 'in_transit',
+        to: 'planned',
+        actorId: user.id,
+        reason,
+      });
+      if (
+        !row.replacementDisputeId &&
+        part.status === 'in_transit' &&
+        !part.deliveredQty &&
+        !(await manager.existsBy(Shipment, { allocationId: part.id, status: 'in_transit' }))
+      )
+        await this.allocationStatus(manager, part, 'packed', user.id);
+      await this.notifyShipmentChange(
+        manager,
+        order,
+        request,
+        part,
+        'shipment.failed',
+        `Chuyến giao đơn ${request.code} không thành công`,
+        reason,
+      );
+      return { status: 'planned', allocationStatus: part.status };
+    });
+  }
+
+  /** Hủy chuyến chưa khởi hành; số lượng của chuyến được lên kế hoạch lại. */
+  async cancel(user: AuthUser, id: string, reason: string) {
+    return this.withShipment(id, async (manager, order, request, row, part) => {
+      if (!hasRole(user.role, COORDINATOR_ROLES)) {
+        if (row.mode !== 'farm_delivery' && row.mode !== 'pickup') throw forbidden();
+        await this.assertFarm(manager, user, part);
+      }
+      if (row.status !== 'planned') throw conflict('Chỉ hủy được chuyến đang chờ bàn giao.');
+      if (row.replacementDisputeId)
+        throw conflict('Không hủy được chuyến giao bù của khiếu nại.', 'REPLACEMENT_SHIPMENT');
+      await manager.update(Shipment, { id }, { status: 'cancelled' });
+      await this.history.record(manager, {
+        entityType: 'shipment',
+        entityId: id,
+        from: 'planned',
+        to: 'cancelled',
+        actorId: user.id,
+        reason,
+      });
+      await this.notifyShipmentChange(
+        manager,
+        order,
+        request,
+        part,
+        'shipment.cancelled',
+        `Một chuyến giao của đơn ${request.code} đã bị hủy`,
+        reason,
+        row.shipperId ? [row.shipperId] : [],
+      );
+      return { status: 'cancelled' };
+    });
+  }
+
+  /**
+   * BQL chốt giao thiếu: phần hàng đã giao một phần và không giao tiếp được coi là đã giao với số thực giao,
+   * mở hạn kiểm nhận. Tiền của số chưa giao được hoàn khi quyết toán (`FulfillmentService.settle`).
+   */
+  async closeShort(user: AuthUser, allocationId: string, reason: string) {
+    this.assertCoordinator(user);
+    const found = await this.findAllocation(writeManager() ?? this.database.manager, allocationId);
+    return this.payments.withOrder(found.orderId, async (manager, order, request) => {
+      const part = await this.findAllocation(manager, allocationId);
+      const delivered = part.deliveredQty ?? 0;
+      if (part.status !== 'in_transit' || delivered <= 0 || delivered >= part.quantity)
+        throw conflict('Chỉ chốt giao thiếu cho phần đang giao và đã giao được một phần.');
+      if (
+        await manager.existsBy(Shipment, {
+          allocationId,
+          status: In(['planned', 'in_transit']),
+        })
+      )
+        throw conflict(
+          'Còn chuyến chờ giao hoặc đang giao. Hãy hủy chuyến hoặc ghi nhận giao không thành công trước.',
+          'SHIPMENT_STILL_OPEN',
+        );
+      // Ghi số thực giao vào lô và nhả chỗ giữ của phần chưa giao.
+      await recordBatchDelivery(manager, part.id, delivered, request.referenceProductId, part);
+      part.shortfallReason = reason;
+      await this.history.record(manager, {
+        entityType: 'allocation_short',
+        entityId: part.id,
+        from: 'in_transit',
+        to: 'delivered',
+        actorId: user.id,
+        reason,
+      });
+      await this.openInspection(manager, order, request, part, user.id);
+      await this.notifications.notify(
+        manager,
+        await this.locker.accountIdsOf(manager, [part.artisanId]),
+        {
+          type: 'allocation.short',
+          title: `BQL đã chốt giao thiếu một phần của đơn ${request.code}`,
+          body: reason,
+          link: `/quan-ly/phan-viec/${order.id}`,
+        },
+      );
+      return { status: part.status, deliveredQty: delivered };
     });
   }
 
@@ -574,7 +778,8 @@ export class ShipmentsService {
       part,
       'farm_delivery',
       '08:00-11:00',
-      part.quantity,
+      // Phần đã chốt giao thiếu chỉ giao bù đúng số đã giao; số còn lại đã được hoàn tiền.
+      part.deliveredQty || part.quantity,
       actorId,
       undefined,
       undefined,

@@ -84,13 +84,22 @@ export function loadRoutePages(root: string): RoutePage[] {
     .map(({ pattern, file }) => ({ pattern: new RegExp(pattern), file }));
 }
 
+/** Đọc `known-routes.json` do bước build sinh; thiếu tệp thì coi mọi đường dẫn là hợp lệ như trước. */
+export function loadKnownRoutes(root: string): RegExp[] | null {
+  const list = join(root, 'known-routes.json');
+  if (!existsSync(list)) return null;
+  return (JSON.parse(readFileSync(list, 'utf8')) as string[]).map((pattern) => new RegExp(pattern));
+}
+
 /**
  * Phục vụ bản build web: tệp tĩnh có nén sẵn và cache theo loại tệp, còn lại rơi về `index.html`
- * (hoặc `home.html` ở `/`) để React Router xử lý. Đường dẫn `/api` do Nest xử lý nên bị bỏ qua.
+ * (hoặc `home.html` ở `/`) để React Router xử lý. URL không khớp route nào vẫn nhận trang đó nhưng với
+ * mã 404, để trình duyệt, công cụ tìm kiếm và giám sát không hiểu nhầm là trang có thật. Đường dẫn `/api` do Nest xử lý nên bị bỏ qua.
  */
 export function webStatic(webRoot: string): RequestHandler {
   const root = normalize(webRoot.endsWith(sep) ? webRoot : webRoot + sep);
   const routePages = loadRoutePages(root);
+  const knownRoutes = loadKnownRoutes(root);
   const plain = express.static(root, {
     index: false,
     setHeaders: (res, path) => {
@@ -105,6 +114,7 @@ export function webStatic(webRoot: string): RequestHandler {
     plain(req, res, () => {
       if (readOnly && req.accepts('html') && !req.path.startsWith('/assets/')) {
         const page = routePages.find(({ pattern }) => pattern.test(req.path))?.file ?? 'index.html';
+        if (knownRoutes && !knownRoutes.some((pattern) => pattern.test(req.path))) res.status(404);
         sendPrecompressed(root, `/${page}`, req, res);
       } else {
         next();

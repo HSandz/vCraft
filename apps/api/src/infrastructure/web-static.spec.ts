@@ -29,6 +29,10 @@ describe('Phục vụ bản build web (TK-24)', () => {
       writeFileSync(join(root, name), page);
       writeFileSync(join(root, `${name}.br`), brotliCompressSync(page));
     }
+    writeFileSync(
+      join(root, 'known-routes.json'),
+      JSON.stringify(['^/$', '^/hoa/?$', '^/hoa/[^/]+/?$', '^/lo/[^/]+/?$']),
+    );
     const app = express();
     app.use(webStatic(root));
     app.use((_req, res) => res.status(404).json({ error: 'not-found' }));
@@ -70,6 +74,15 @@ describe('Phục vụ bản build web (TK-24)', () => {
   it('không dùng bản nén bị từ chối bằng q=0', async () => {
     const response = await get('/assets/app-abc123.js', 'br;q=0, gzip');
     expect(response.headers.get('content-encoding')).toBe('gzip');
+  });
+
+  it('URL không thuộc route nào vẫn nhận trang ứng dụng nhưng với mã 404', async () => {
+    const known = await get('/hoa/cuc-vang');
+    expect(known.status).toBe(200);
+    const unknown = await get('/duong-dan-la');
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get('content-type')).toContain('text/html');
+    expect(await unknown.text()).toBe(page);
   });
 
   it('index.html và home.html luôn phải kiểm tra lại, không cache dài', async () => {

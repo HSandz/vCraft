@@ -201,7 +201,7 @@ export class SupplyPlanService {
     return plan;
   }
 
-  async updatePlan(admin: AuthUser, planId: string, dto: PlanDto) {
+  async updatePlan(planId: string, dto: PlanDto) {
     const { requestId } = await this.loadPlan(planId);
     await this.locker.run(requestId, async (manager, request) => {
       assertCompleteRequest(request);
@@ -219,7 +219,6 @@ export class SupplyPlanService {
       plan.note = dto.note ?? null;
       plan.version += 1;
       await manager.getRepository(SupplyPlan).save(plan);
-      void admin;
     });
     return this.planView(planId);
   }
@@ -455,11 +454,4 @@ export class SupplyPlanService {
       ]),
     );
   }
-
-  /**
-   * "Việc cần làm" của nhà vườn đang đăng nhập (tổng quan nhà vườn): yêu cầu chưa có chào giá còn hiệu lực
-   * và còn nhận chào giá, phần việc chờ bắt đầu hoặc đang làm (sắp theo ngày cam kết), lô còn nháp. Mỗi nhóm
-   * trả tổng số và tối đa `WORK_LIMIT` mục gần hạn nhất. Chỉ đọc dữ liệu của chính nhà vườn này (theo hồ sơ
-   * gắn với tài khoản); không nhận tham số định danh nên không thể xem việc của người khác.
-   */
 }

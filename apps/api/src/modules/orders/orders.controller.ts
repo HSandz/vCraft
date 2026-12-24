@@ -161,12 +161,8 @@ export class PlansController {
 
   @Roles(...COORDINATOR_ROLES)
   @Put('admin/plans/:id')
-  update(
-    @CurrentUser() user: AuthUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: PlanDto,
-  ) {
-    return this.orders.updatePlan(user, id, dto);
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PlanDto) {
+    return this.orders.updatePlan(id, dto);
   }
 
   @Idempotent()

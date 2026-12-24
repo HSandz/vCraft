@@ -9,7 +9,7 @@ import { assertCompleteRequest } from '../quotations/quotation.entities.js';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 
 import { HistoryService } from '../../common/history.js';
 import { conflict, notFound } from '../../common/http.js';
@@ -30,6 +30,12 @@ import { ReallocationsService } from './reallocations.service.js';
 
 import { withAllocation } from './allocation-lock.js';
 import { OrderQueryService } from './order-query.service.js';
+
+const shipmentInTransit = () =>
+  conflict(
+    'Đang có chuyến giao trên đường. Hãy ghi nhận giao không thành công trước khi hủy.',
+    'SHIPMENT_IN_TRANSIT',
+  );
 
 /** BQL hủy cả đơn hoặc một phần phân bổ chưa giao: hoàn ký quỹ, nhả lô, đóng yêu cầu và báo các bên. */
 @Injectable()
@@ -63,19 +69,22 @@ export class OrderCancellationService {
       }
       const all = await manager.getRepository(Allocation).findBy({ orderId });
       if (
-        all.some((a) => ['in_transit', 'delivered', 'disputed', 'confirmed'].includes(a.status))
+        all.some(
+          (a) =>
+            ['delivered', 'disputed', 'confirmed'].includes(a.status) ||
+            (a.status === 'in_transit' && a.deliveredQty),
+        )
       ) {
         throw conflict(
           'Đã có phần được giao nên không hủy cả đơn được. Hãy hủy riêng phần chưa giao.',
           'HAS_DELIVERED_PART',
         );
       }
+      if (all.some((a) => a.status === 'in_transit')) throw shipmentInTransit();
       for (const a of all.toSorted((a, b) => a.artisanId.localeCompare(b.artisanId))) {
         if (a.status === 'cancelled' || a.status === 'reallocated') continue;
         await this.payments.escrow.refundCancelled(manager, a, admin.id);
-        await manager
-          .getRepository(Shipment)
-          .update({ allocationId: a.id, status: 'planned' }, { status: 'cancelled' });
+        await this.cancelPlannedShipments(manager, a.id, request.title, admin.id, reason);
         await this.history.record(manager, {
           entityType: 'allocation',
           entityId: a.id,
@@ -114,10 +123,16 @@ export class OrderCancellationService {
       order.requestId,
       allocationId,
       async (manager, request, current) => {
-        if (!['pending', 'in_production'].includes(current.status)) {
-          throw conflict('Chỉ hủy được phần đang chờ bắt đầu hoặc đang sản xuất.', 'CONFLICT', {
-            status: current.status,
-          });
+        if (current.status === 'in_transit') {
+          if (await manager.existsBy(Shipment, { allocationId: current.id, status: 'in_transit' }))
+            throw shipmentInTransit();
+          throw conflict(
+            'Phần này đã giao một phần nên không hủy được. Hãy chốt giao thiếu.',
+            'HAS_DELIVERED_PART',
+          );
+        }
+        if (!['pending', 'in_production', 'packed'].includes(current.status)) {
+          throw conflict('Chỉ hủy được phần chưa giao.', 'CONFLICT', { status: current.status });
         }
         const others = await manager.getRepository(Allocation).findBy({ orderId: order.id });
         if (
@@ -136,6 +151,7 @@ export class OrderCancellationService {
         current.cancelReason = reason;
         await manager.getRepository(Allocation).save(current);
         await releaseBatchLinks(manager, current.id);
+        await this.cancelPlannedShipments(manager, current.id, request.title, admin.id, reason);
         await this.history.record(manager, {
           entityType: 'allocation',
           entityId: current.id,
@@ -171,5 +187,34 @@ export class OrderCancellationService {
       },
     );
     return this.query.orderDetail(admin, order.id);
+  }
+
+  /** Hủy mọi chuyến chưa khởi hành của một phần bị hủy và báo người giao của các chuyến đó. */
+  private async cancelPlannedShipments(
+    manager: EntityManager,
+    allocationId: string,
+    orderTitle: string | null,
+    actorId: string,
+    reason: string,
+  ) {
+    const planned = await manager.findBy(Shipment, { allocationId, status: 'planned' });
+    for (const row of planned) {
+      await manager.update(Shipment, { id: row.id }, { status: 'cancelled' });
+      await this.history.record(manager, {
+        entityType: 'shipment',
+        entityId: row.id,
+        from: 'planned',
+        to: 'cancelled',
+        actorId,
+        reason,
+      });
+    }
+    const shipperIds = new Set(planned.flatMap((row) => (row.shipperId ? [row.shipperId] : [])));
+    await this.notifications.notify(manager, [...shipperIds], {
+      type: 'shipment.cancelled',
+      title: `Chuyến giao của đơn "${orderTitle}" đã bị hủy`,
+      body: reason,
+      link: '/giao-hang',
+    });
   }
 }

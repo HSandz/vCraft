@@ -1,3 +1,4 @@
+import { sweepEach } from '../../common/sweep.js';
 import { COORDINATOR_ROLES } from '../auth/admin-roles.js';
 import { outerWriteManager, writeManager } from '../operations/idempotency.js';
 import { Injectable } from '@nestjs/common';
@@ -90,16 +91,20 @@ export class RequestLocker {
     const today = vnDate(now);
     const repo = this.dataSource.getRepository(QuotationRequest);
     const seen = new Set<string>();
+    // Yêu cầu lỗi không chặn các yêu cầu còn lại, kể cả ở lô sau; lỗi được ném sau cùng.
+    const failures: unknown[] = [];
     while (true) {
       const due = await findDueRequestIds(repo, now, today, scope, SWEEP_BATCH_SIZE);
       const fresh = due.filter((id) => !seen.has(id));
       if (fresh.length === 0) break;
-      for (const id of fresh) {
-        seen.add(id);
-        await this.settleOne(id);
-      }
+      for (const id of fresh) seen.add(id);
+      await sweepEach(fresh, (id) => this.settleOne(id)).catch((error: unknown) =>
+        failures.push(error),
+      );
       if (due.length < SWEEP_BATCH_SIZE) break;
     }
+    if (failures.length > 0)
+      throw new AggregateError(failures, 'Lượt quét yêu cầu có bản ghi lỗi.');
   }
 
   /**

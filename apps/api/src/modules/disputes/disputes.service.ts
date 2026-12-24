@@ -32,6 +32,8 @@ import { Allocation, Order } from '../orders/order.entities.js';
 import { PaymentsService } from '../payments/payments.service.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { RequestLocker } from '../quotations/request-locker.js';
+import { shortRefundVnd } from '../orders/short-delivery.js';
+import { sweepEach } from '../../common/sweep.js';
 
 export const BUYER_EVIDENCE = 'dispute-buyer';
 export const VENDOR_EVIDENCE = 'dispute-vendor';
@@ -44,6 +46,7 @@ export const REASONS = [
 ] as const;
 export const REMEDIES = ['partial_refund', 'full_refund', 'replacement_delivery'] as const;
 export const VERDICTS = ['full_refund', 'partial_refund', 'replacement', 'rejected'] as const;
+const REPLACEMENT_WINDOW_MS = 48 * 60 * 60_000;
 
 type Verdict = (typeof VERDICTS)[number];
 
@@ -64,12 +67,15 @@ interface Dispute extends ClaimInput {
   verdictNote: string | null;
   refundVnd: string | null;
   version: number;
+  replacementDueAt: Date | null;
 }
 interface View extends Dispute {
   orderId: string;
   orderCode: string;
   farmName: string;
   subtotalVnd: string;
+  /** Tiền của số chưa giao (phần chốt giao thiếu), được hoàn dù phán quyết thấp hơn. */
+  shortRefundVnd: string;
 }
 
 /**
@@ -92,23 +98,27 @@ async function loadViews(
     .addSelect('p.name', 'farmName')
     .addSelect('a.valuationVnd', 'valuationVnd')
     .addSelect('a.quantity', 'quantity')
-    .addSelect('a.unitPrice', 'unitPrice');
+    .addSelect('a.unitPrice', 'unitPrice')
+    .addSelect('a.deliveredQty', 'deliveredQty');
   filter(query);
   if (limit) query.orderBy('d.createdAt', 'DESC').limit(limit);
   const { entities, raw } = await query.getRawAndEntities();
   const extras = new Map(raw.map((row: Record<string, unknown>) => [row.d_id as string, row]));
   return entities.map((entity) => {
     const row = extras.get(entity.id)!;
+    const subtotal = allocationSubtotal({
+      quantity: Number(row.quantity),
+      unitPrice: Number(row.unitPrice),
+      valuationVnd: (row.valuationVnd as string | null) ?? null,
+    });
+    const deliveredQty = row.deliveredQty == null ? null : Number(row.deliveredQty);
     return {
       ...entity,
       orderId: row.orderId as string,
       orderCode: row.orderCode as string,
       farmName: row.farmName as string,
-      subtotalVnd: allocationSubtotal({
-        quantity: Number(row.quantity),
-        unitPrice: Number(row.unitPrice),
-        valuationVnd: (row.valuationVnd as string | null) ?? null,
-      }).toString(),
+      subtotalVnd: subtotal.toString(),
+      shortRefundVnd: shortRefundVnd(subtotal, Number(row.quantity), deliveredQty).toString(),
     } as unknown as View;
   });
 }
@@ -421,6 +431,11 @@ export class DisputesService {
     amount: string | undefined,
     note: string,
   ) {
+    if (verdict === 'replacement' && claim.replacementDueAt)
+      throw conflict(
+        'Lần giao bù trước đã quá hạn. Chỉ còn hoàn tiền hoặc bác khiếu nại.',
+        'REPLACEMENT_NOT_ALLOWED',
+      );
     const gross = BigInt(claim.subtotalVnd);
     const refund =
       verdict === 'full_refund' ? gross : verdict === 'partial_refund' ? BigInt(amount ?? 0) : 0n;
@@ -484,9 +499,12 @@ export class DisputesService {
   ) {
     if (claim.status !== 'resolved' || part.status !== 'disputed')
       throw conflict('Khiếu nại chưa có quyết định đủ điều kiện xử lý.');
-    await this.payments.escrow.unfreeze(manager, part, claim.id, user.id);
+    const round = claim.replacementDueAt ? 2 : 1;
+    await this.payments.escrow.unfreeze(manager, part, claim.id, user.id, round);
+    let replacementDueAt: Date | undefined;
     if (claim.verdict === 'replacement') {
       await this.shipments.replacement(manager, part, claim.id, user.id);
+      replacementDueAt = new Date(this.clock.now().getTime() + REPLACEMENT_WINDOW_MS);
     } else {
       await this.fulfillment.settle(
         manager,
@@ -500,7 +518,7 @@ export class DisputesService {
     await manager.update(
       DisputeEntity,
       { id: claim.id },
-      { status: 'closed', version: () => 'version + 1' },
+      { status: 'closed', replacementDueAt, version: () => 'version + 1' },
     );
     await this.audit(manager, claim, 'closed', user);
     await this.notifications.notify(
@@ -508,7 +526,9 @@ export class DisputesService {
       [request.buyerId, ...(await this.locker.accountIdsOf(manager, [part.artisanId]))],
       {
         type: 'dispute.closed',
-        title: 'Khiếu nại đã có kết quả xử lý',
+        title: replacementDueAt
+          ? 'Khiếu nại được giao bù trong 48 giờ'
+          : 'Khiếu nại đã có kết quả xử lý',
         link: '/khieu-nai',
       },
     );
@@ -573,23 +593,99 @@ export class DisputesService {
       order: { vendorResponseDueAt: 'ASC', id: 'ASC' },
       take: 100,
     });
-    for (const { id } of due) {
-      await this.withClaim(id, async (manager, _order, _request, claim) => {
-        if (claim.status !== 'awaiting_vendor_response' || claim.vendorResponseDueAt! > now) return;
+    await sweepEach(
+      [
+        ...due.map(
+          ({ id }) =>
+            () =>
+              this.escalate(id, now),
+        ),
+        () => this.sweepReplacements(now),
+      ],
+      (task) => task(),
+    );
+  }
+
+  private escalate(id: string, now: Date) {
+    return this.withClaim(id, async (manager, _order, _request, claim) => {
+      if (claim.status !== 'awaiting_vendor_response' || claim.vendorResponseDueAt! > now) return;
+      await manager.update(
+        DisputeEntity,
+        { id },
+        { status: 'under_mediation', version: () => 'version + 1' },
+      );
+      await this.audit(
+        manager,
+        claim,
+        'under_mediation',
+        undefined,
+        'Nhà vườn chưa phản hồi sau 24 giờ.',
+      );
+      await this.notifyCoordinators(manager, claim, 'Khiếu nại quá hạn phản hồi của nhà vườn');
+    });
+  }
+
+  /** Quá hạn giao bù mà chuyến chưa bàn giao: hủy chuyến, mở lại khiếu nại và đóng băng ký quỹ. */
+  private async sweepReplacements(now: Date) {
+    const overdue = await this.database
+      .getRepository(DisputeEntity)
+      .createQueryBuilder('d')
+      .innerJoin(Shipment, 's', 's.replacementDisputeId = d.id')
+      .select('d.id', 'id')
+      .where("d.status = 'closed'")
+      .andWhere("d.verdict = 'replacement'")
+      .andWhere('d.replacementDueAt <= :now', { now })
+      .andWhere("s.status IN ('planned', 'in_transit')")
+      .orderBy('d.replacementDueAt', 'ASC')
+      .addOrderBy('d.id', 'ASC')
+      .limit(100)
+      .getRawMany<{ id: string }>();
+    await sweepEach(overdue, ({ id }) =>
+      this.withClaim(id, async (manager, order, request, claim, part) => {
+        if (claim.status !== 'closed' || claim.verdict !== 'replacement') return;
+        const shipment = await manager.findOneBy(Shipment, { replacementDisputeId: id });
+        if (!shipment || !['planned', 'in_transit'].includes(shipment.status)) return;
+        const reason = 'Quá hạn giao bù.';
+        await manager.update(
+          Shipment,
+          { id: shipment.id },
+          { status: 'cancelled', deliveryOtpHash: null, deliveryOtpSecret: null },
+        );
+        await this.history.record(manager, {
+          entityType: 'shipment',
+          entityId: shipment.id,
+          from: shipment.status,
+          to: 'cancelled',
+          reason,
+        });
         await manager.update(
           DisputeEntity,
           { id },
-          { status: 'under_mediation', version: () => 'version + 1' },
+          {
+            status: 'under_mediation',
+            verdict: null,
+            verdictNote: null,
+            refundVnd: null,
+            verdictById: null,
+            version: () => 'version + 1',
+          },
         );
-        await this.audit(
+        await this.audit(manager, claim, 'under_mediation', undefined, reason);
+        await this.payments.escrow.freeze(manager, part, id, null, 2);
+        await this.shipments.refreshOrder(manager, order, request);
+        const title = `Quá hạn giao bù đơn ${request.code}, khiếu nại được mở lại`;
+        await this.notifications.notify(manager, [request.buyerId], {
+          type: 'dispute.reopened',
+          title,
+          link: `/khieu-nai/${id}`,
+        });
+        await this.notifications.notify(
           manager,
-          claim,
-          'under_mediation',
-          undefined,
-          'Nhà vườn chưa phản hồi sau 24 giờ.',
+          await this.locker.accountIdsOf(manager, [part.artisanId]),
+          { type: 'dispute.reopened', title, link: `/quan-ly/khieu-nai/${id}` },
         );
-        await this.notifyCoordinators(manager, claim, 'Khiếu nại quá hạn phản hồi của nhà vườn');
-      });
-    }
+        await this.notifyCoordinators(manager, claim, title);
+      }),
+    );
   }
 }

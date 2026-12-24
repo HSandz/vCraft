@@ -6,4 +6,6 @@ export const disputeTransitions: Partial<Record<DisputeState, readonly DisputeSt
   awaiting_vendor_response: ['under_mediation', 'resolved'],
   under_mediation: ['resolved'],
   resolved: ['closed'],
+  // Mở lại khi quá hạn giao bù.
+  closed: ['under_mediation'],
 };

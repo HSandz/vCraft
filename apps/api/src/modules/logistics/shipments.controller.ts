@@ -82,6 +82,14 @@ class DeliveryDto implements DeliveryInput {
   podNotes?: string;
 }
 
+class ReasonDto {
+  @Trim()
+  @IsString()
+  @MinLength(5)
+  @MaxLength(300)
+  reason!: string;
+}
+
 @Controller()
 export class ShipmentsController {
   constructor(
@@ -159,6 +167,44 @@ export class ShipmentsController {
     @Body() dto: DeliveryDto,
   ) {
     return this.shipments.deliver(user, id, dto);
+  }
+
+  @Post('shipments/:id/fail')
+  @Roles('shipper', ...COORDINATOR_ROLES)
+  @FarmAccess()
+  @Idempotent(true)
+  @HttpCode(200)
+  fail(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReasonDto,
+  ) {
+    return this.shipments.fail(user, id, dto.reason);
+  }
+
+  @Post('shipments/:id/cancel')
+  @Roles(...COORDINATOR_ROLES)
+  @FarmAccess()
+  @Idempotent(true)
+  @HttpCode(200)
+  cancelShipment(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReasonDto,
+  ) {
+    return this.shipments.cancel(user, id, dto.reason);
+  }
+
+  @Post('admin/allocations/:id/close-short')
+  @Roles(...COORDINATOR_ROLES)
+  @Idempotent(true)
+  @HttpCode(200)
+  closeShort(
+    @CurrentUser() user: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReasonDto,
+  ) {
+    return this.shipments.closeShort(user, id, dto.reason);
   }
 
   @Post('orders/:orderId/allocations/:allocationId/confirm')

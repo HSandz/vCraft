@@ -14,7 +14,8 @@ export const allocationTransitions: Partial<Record<AllocationStatus, readonly Al
     pending: ['in_production', 'cancelled', 'reallocated'],
     in_production: ['packed', 'cancelled', 'reallocated'],
     packed: ['in_transit', 'cancelled'],
-    in_transit: ['delivered'],
+    // Về `packed` khi chuyến giao không thành công và chưa giao được cành nào.
+    in_transit: ['delivered', 'packed'],
     delivered: ['confirmed', 'disputed'],
     disputed: ['confirmed', 'delivered'],
   };

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Not, type DataSource, type EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
+import { sweepEach } from '../../common/sweep.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, invalid, notFound } from '../../common/http.js';
 import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
@@ -396,8 +397,8 @@ export class RetailDisputeService {
       order: { vendorResponseDueAt: 'ASC', id: 'ASC' },
       take: 100,
     });
-    for (const { id } of due)
-      await this.locked(id, async (manager, _order, claim) => {
+    await sweepEach(due, ({ id }) =>
+      this.locked(id, async (manager, _order, claim) => {
         if (claim.status !== 'awaiting_vendor_response' || claim.vendorResponseDueAt! > now) return;
         await this.advance(manager, id, { status: 'under_mediation' });
         await this.audit(manager, claim, 'under_mediation', null);
@@ -410,6 +411,7 @@ export class RetailDisputeService {
           },
           COORDINATOR_ROLES,
         );
-      });
+      }),
+    );
   }
 }

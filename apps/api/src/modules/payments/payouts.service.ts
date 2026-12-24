@@ -26,10 +26,12 @@ import {
   PaymentTransaction,
   Payout,
   PayoutEvent,
+  RefundPayout,
   type PaymentTransactionProvider,
   type PaymentTransactionStatus,
 } from './payments.entities.js';
-import { BANK_PROOF } from './payments.service.js';
+import { BANK_PROOF, receiptWaiting } from './bank-receipts.js';
+import { pendingRefundCount, refundPayoutsByPayment } from './refunds.service.js';
 
 type PayoutStatus = 'requested' | 'approved' | 'paid' | 'rejected';
 interface PayoutRow {
@@ -79,7 +81,7 @@ export function payoutView(manager: EntityManager): SelectQueryBuilder<Payout> {
 
 interface Movement {
   id: string;
-  kind: 'release' | 'withdraw' | 'withdraw_rejected';
+  kind: 'release' | 'cod_cash' | 'withdraw' | 'withdraw_rejected';
   amountVnd: string;
   createdAt: Date;
   orderId: string | null;
@@ -88,6 +90,14 @@ interface Movement {
   code: string | null;
   balanceVnd: string;
 }
+
+/** Cùng thời điểm: bút toán sổ ký quỹ (theo thứ tự ghi) đứng trước yêu cầu rút. */
+const MOVEMENT_RANK: Record<Movement['kind'], number> = {
+  release: 0,
+  cod_cash: 0,
+  withdraw: 1,
+  withdraw_rejected: 2,
+};
 
 @Injectable()
 export class PayoutsService {
@@ -170,7 +180,8 @@ export class PayoutsService {
   }
 
   /**
-   * Số dư khả dụng chỉ đổi khi tiền hàng chuyển vào ví, khi tạo yêu cầu rút và khi yêu cầu bị từ chối.
+   * Số dư khả dụng chỉ đổi khi tiền hàng chuyển vào ví, khi trừ tiền mặt vườn đã thu của đơn COD (bút toán
+   * `adjustment` của đơn lẻ), khi tạo yêu cầu rút và khi yêu cầu bị từ chối.
    * Số dư sau từng dòng tính trên toàn bộ biến động (cộng dồn theo thứ tự thời điểm, loại, định danh) rồi mới
    * cắt 100 dòng mới nhất. Cộng dồn bằng BigInt ở đây để không phụ thuộc hàm cửa sổ của một hệ quản trị.
    */
@@ -183,6 +194,7 @@ export class PayoutsService {
       .leftJoin(Order, 'o', 'o.id = l.orderId')
       .leftJoin(QuotationRequest, 'q', 'q.id = o.requestId')
       .select('l.id', 'id')
+      .addSelect('l.entryType', 'entryType')
       .addSelect('l.amountVnd', 'amountVnd')
       .addSelect('l.createdAt', 'createdAt')
       .addSelect('l.sequence', 'tie')
@@ -191,10 +203,13 @@ export class PayoutsService {
       .addSelect('l.tourBookingId', 'tourBookingId')
       .addSelect('COALESCE(r.code, tb.code, q.code)', 'code')
       .where('COALESCE(a.artisanId, r.artisanId, tb.artisanId) = :artisanId', { artisanId })
-      .andWhere("l.entryType = 'release_farm'")
+      .andWhere(
+        "(l.entryType = 'release_farm' OR (l.entryType = 'adjustment' AND l.retailOrderId IS NOT NULL))",
+      )
       .andWhere('l.amountVnd > 0')
       .getRawMany<{
         id: string;
+        entryType: string;
         amountVnd: string;
         createdAt: Date;
         tie: string;
@@ -216,8 +231,8 @@ export class PayoutsService {
     const moves = [
       ...releases.map((row) => ({
         id: row.id,
-        kind: 'release' as const,
-        delta: BigInt(row.amountVnd),
+        kind: row.entryType === 'adjustment' ? ('cod_cash' as const) : ('release' as const),
+        delta: row.entryType === 'adjustment' ? -BigInt(row.amountVnd) : BigInt(row.amountVnd),
         createdAt: row.createdAt,
         tie: BigInt(row.tie),
         orderId: row.orderId,
@@ -239,7 +254,7 @@ export class PayoutsService {
     ].sort(
       (x, y) =>
         x.createdAt.getTime() - y.createdAt.getTime() ||
-        (x.kind < y.kind ? -1 : x.kind > y.kind ? 1 : 0) ||
+        MOVEMENT_RANK[x.kind] - MOVEMENT_RANK[y.kind] ||
         (x.tie < y.tie ? -1 : x.tie > y.tie ? 1 : 0),
     );
     let balance = 0n;
@@ -362,35 +377,56 @@ export class PayoutsService {
         bankRef,
         next === 'rejected' ? reason?.trim() || undefined : undefined,
       );
-      if (next === 'paid') {
+      if (next === 'paid')
         await this.escrow.adjustWallet(manager, payout.artisanId, { withdrawn: payout.amountVnd });
-        const farm = await manager.findOne(ArtisanProfile, {
-          select: { accountId: true },
-          where: { id: payout.artisanId },
-        });
-        if (farm) {
-          await this.notifications.notify(manager, [farm.accountId], {
-            type: 'payout.paid',
-            title: `Đã giải ngân ${BigInt(payout.amountVnd).toLocaleString('vi-VN')} ₫ về tài khoản`,
-            body: `Mã tham chiếu ngân hàng: ${bankRef}`,
-            link: '/quan-ly/vi-tien',
-          });
-        }
-      }
-      if (next === 'rejected') {
+      if (next === 'rejected')
         await this.escrow.adjustWallet(manager, payout.artisanId, { available: payout.amountVnd });
-      }
+      await this.notifyFarm(manager, payout, next, bankRef, reason?.trim());
       return (await payoutView(manager).where('p.id = :id', { id }).getRawOne<PayoutRow>())!;
+    });
+  }
+
+  private async notifyFarm(
+    manager: EntityManager,
+    payout: Pick<PayoutRow, 'artisanId' | 'amountVnd'>,
+    next: Exclude<PayoutStatus, 'requested'>,
+    bankRef?: string,
+    reason?: string,
+  ) {
+    const farm = await manager.findOne(ArtisanProfile, {
+      select: { accountId: true },
+      where: { id: payout.artisanId },
+    });
+    if (!farm) return;
+    const amount = `${BigInt(payout.amountVnd).toLocaleString('vi-VN')} ₫`;
+    const message = {
+      approved: {
+        title: `Đã duyệt yêu cầu rút ${amount}`,
+        body: 'Ban quản lý sẽ chuyển khoản và ghi mã giao dịch.',
+      },
+      paid: {
+        title: `Đã giải ngân ${amount} về tài khoản`,
+        body: `Mã tham chiếu ngân hàng: ${bankRef}`,
+      },
+      rejected: {
+        title: `Yêu cầu rút ${amount} bị từ chối`,
+        body: `${reason ? `Lý do: ${reason}. ` : ''}Số tiền đã trở lại số dư khả dụng.`,
+      },
+    }[next];
+    await this.notifications.notify(manager, [farm.accountId], {
+      type: `payout.${next}`,
+      ...message,
+      link: '/quan-ly/vi-tien',
     });
   }
 
   /**
    * Sổ giao dịch phân trang. Sổ là append-only: khi đối soát, ý định `initiated` được giữ nguyên và thêm một dòng
    * `settled` trỏ về nó (`intentId`). Ý định đã đối soát bị ẩn ở đây để một mã thanh toán không hiện hai lần với
-   * hai trạng thái trái nhau.
+   * hai trạng thái trái nhau. Khoản hoàn đã chi (`refund_payouts`) hiện là `refunded`.
    */
   async transactions(query: {
-    status?: PaymentTransactionStatus;
+    status?: PaymentTransactionStatus | 'refunded';
     provider?: PaymentTransactionProvider;
     q?: string;
     page: number;
@@ -404,7 +440,18 @@ export class PayoutsService {
       .where('s.intentId = p.id')
       .getQuery();
     qb.where(`NOT EXISTS ${settlement}`);
-    if (query.status) qb.andWhere('p.status = :status', { status: query.status });
+    const paidOut = qb
+      .subQuery()
+      .select('1')
+      .from(RefundPayout, 'rp')
+      .where('rp.paymentId = p.id')
+      .getQuery();
+    if (query.status)
+      qb.andWhere('p.status = :status', {
+        status: query.status === 'refunded' ? 'refund_pending' : query.status,
+      });
+    if (query.status === 'refunded') qb.andWhere(`EXISTS ${paidOut}`);
+    if (query.status === 'refund_pending') qb.andWhere(`NOT EXISTS ${paidOut}`);
     if (query.provider) qb.andWhere('p.provider = :provider', { provider: query.provider });
     if (query.q)
       qb.andWhere(this.dialect.accentInsensitiveLike('p.paymentRef', 'q'), {
@@ -416,41 +463,81 @@ export class PayoutsService {
       .skip((query.page - 1) * query.pageSize)
       .take(query.pageSize)
       .getManyAndCount();
-    return { total, items };
+    const refunded = await refundPayoutsByPayment(
+      this.database.manager,
+      items.map((item) => item.id),
+    );
+    return {
+      total,
+      items: items.map((item) =>
+        refunded.has(item.id) ? { ...item, status: 'refunded' as const } : item,
+      ),
+    };
   }
 
+  /**
+   * Hàng chờ tài chính. Mỗi hàng chờ truy vấn thẳng theo điều kiện nghiệp vụ, cũ nhất trước, kèm tổng số thật:
+   * giao dịch mới hơn không bao giờ đẩy việc đang chờ ra khỏi màn hình.
+   */
   async finance() {
     const manager = this.database.manager;
-    const payments = await manager.find(PaymentTransaction, {
-      order: { createdAt: 'DESC' },
-      take: 100,
-    });
-    const manual = payments.filter((p) => p.provider === 'manual_bank' && p.status === 'initiated');
+    const receipts = await this.waitingReceipts(manager);
     const photos = await this.media.forOwners(
       BANK_PROOF,
-      manual.map((item) => item.id),
+      receipts.items.map((item) => item.id),
     );
-    // Việc đang chờ đứng trước để không bị đẩy khỏi 100 dòng bởi yêu cầu đã xử lý.
-    const payouts = await payoutView(manager)
-      .innerJoin(ArtisanProfile, 'f', 'f.id = p.artisanId')
-      .addSelect('f.name', 'farmName')
-      .orderBy("CASE WHEN e.status IN ('requested','approved') THEN 1 ELSE 0 END", 'DESC')
-      .addOrderBy('p.createdAt', 'DESC')
+    const queue = () =>
+      payoutView(manager)
+        .innerJoin(ArtisanProfile, 'f', 'f.id = p.artisanId')
+        .addSelect('f.name', 'farmName');
+    const open = queue().where("e.status IN ('requested','approved')");
+    const payoutsPendingTotal = await open.getCount();
+    const waiting = await open
+      .orderBy('p.createdAt', 'ASC')
+      .addOrderBy('p.id', 'ASC')
       .limit(100)
       .getRawMany();
+    // Yêu cầu đã xử lý chỉ lấp chỗ còn lại, mới nhất trước.
+    const done =
+      waiting.length < 100
+        ? await queue()
+            .where("e.status IN ('paid','rejected')")
+            .orderBy('p.createdAt', 'DESC')
+            .limit(100 - waiting.length)
+            .getRawMany()
+        : [];
     const invoices = await manager.find(Invoice, {
       select: { id: true, invoiceNumber: true, amountVnd: true, orderId: true },
       where: { type: 'vat_request' },
       order: { invoiceNumber: 'DESC' },
       take: 100,
     });
+    // 100 giao dịch mới nhất, chỉ để xem nhanh; hàng chờ phía trên không lọc từ danh sách này.
+    const payments = await manager.find(PaymentTransaction, {
+      order: { createdAt: 'DESC' },
+      take: 100,
+    });
     return {
       payments,
-      manual: manual
-        .filter((p) => !payments.some((entry) => entry.intentId === p.id))
-        .map((item) => ({ ...item, proof: photos.get(item.id)?.[0] ?? null })),
-      payouts,
+      manual: receipts.items.map((item) => ({ ...item, proof: photos.get(item.id)?.[0] ?? null })),
+      manualTotal: receipts.total,
+      payouts: [...waiting, ...done],
+      payoutsPendingTotal,
+      refundsPendingTotal: await pendingRefundCount(manager),
       invoices,
     };
+  }
+
+  /** Biên lai khách đã nộp mà tài chính chưa xác nhận hay từ chối (như Bàn việc). */
+  private async waitingReceipts(manager: EntityManager) {
+    const query = manager.createQueryBuilder(PaymentTransaction, 'p');
+    query.where(receiptWaiting(query, 'p'));
+    const total = await query.getCount();
+    const items = await query
+      .orderBy('p.createdAt', 'ASC')
+      .addOrderBy('p.id', 'ASC')
+      .limit(100)
+      .getMany();
+    return { total, items };
   }
 }

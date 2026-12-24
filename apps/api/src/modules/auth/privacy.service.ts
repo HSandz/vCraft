@@ -11,7 +11,8 @@ import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { FarmStaff } from '../artisans/farm-staff.entity.js';
 import { NotificationOutbox, NotificationPreference } from '../notifications/outbox.entities.js';
 import { Order, Allocation } from '../orders/order.entities.js';
-import { FarmWallet, Payout, PayoutEvent } from '../payments/payments.entities.js';
+import { FarmWallet, Payout, PayoutEvent, RefundAccount } from '../payments/payments.entities.js';
+import { buyerPendingRefundCount } from '../payments/refunds.service.js';
 import { QuotationRequest } from '../quotations/quotation.entities.js';
 import { Cart, RetailOrder } from '../retail/retail.entities.js';
 import type { RetailOrderStatus } from '../retail/retail.entities.js';
@@ -20,7 +21,7 @@ import { TourBooking, TourExperience } from '../tourism/tourism.entities.js';
 import type { TourBookingStatus } from '../tourism/tourism.entities.js';
 import { Dispute } from '../disputes/dispute.entities.js';
 import { Account } from './account.entity.js';
-import { AccountFactor } from './auth-extras.entities.js';
+import { AccountFactor, EmailVerificationToken } from './auth-extras.entities.js';
 import { PasswordResetToken } from './password-reset.entity.js';
 import { BusinessProfile, SavedAddress } from './profile.entity.js';
 import { Session } from './session.entity.js';
@@ -71,6 +72,7 @@ export class PrivacyService {
       retailOrders,
       tourBookings,
       reviews,
+      refundAccount,
     ] = await Promise.all([
       this.db.getRepository(SavedAddress).find({
         where: { accountId },
@@ -160,6 +162,9 @@ export class PrivacyService {
           totalVnd: true,
           checkedInAt: true,
           completedAt: true,
+          reportedAt: true,
+          reportReason: true,
+          reportResolution: true,
           createdAt: true,
         },
         order: { createdAt: 'DESC' },
@@ -179,6 +184,7 @@ export class PrivacyService {
         order: { createdAt: 'DESC' },
         take: 100,
       }),
+      this.db.getRepository(RefundAccount).findOneBy({ accountId }),
     ]);
 
     return {
@@ -193,6 +199,7 @@ export class PrivacyService {
       retailOrders,
       tourBookings,
       reviews,
+      refundAccount,
     };
   }
 
@@ -215,7 +222,8 @@ export class PrivacyService {
       })) ||
       (await manager.exists(TourBooking, {
         where: { buyerId: accountId, status: In(TOUR_ACTIVE) },
-      }));
+      })) ||
+      (await buyerPendingRefundCount(manager, accountId)) > 0;
     if (buyerActive) return true;
 
     const farm = await manager.findOne(ArtisanProfile, {
@@ -229,7 +237,8 @@ export class PrivacyService {
       (await manager.exists(FarmWallet, {
         where: [
           { artisanId, pendingEscrowVnd: MoreThan('0') },
-          { artisanId, availableBalanceVnd: MoreThan('0') },
+          // Số âm là phí sàn còn nợ, cũng phải tất toán trước khi ẩn danh.
+          { artisanId, availableBalanceVnd: Not('0') },
         ],
       })) ||
       (await manager
@@ -264,6 +273,38 @@ export class PrivacyService {
     );
   }
 
+  /**
+   * Yêu cầu báo giá không thành đơn không phải chứng từ kế toán: thay thông tin liên hệ và địa chỉ bằng giá
+   * trị trung tính (ràng buộc yêu cầu đã gửi không cho để trống). Yêu cầu đã thành đơn giữ nguyên.
+   */
+  private async scrubUnorderedRequests(manager: EntityManager, buyerId: string, email: string) {
+    const requests = await manager.find(QuotationRequest, {
+      select: { id: true },
+      where: { buyerId },
+    });
+    if (!requests.length) return;
+    const ordered = new Set(
+      (
+        await manager.find(Order, {
+          select: { requestId: true },
+          where: { requestId: In(requests.map((request) => request.id)) },
+        })
+      ).map((order) => order.requestId),
+    );
+    const ids = requests.map((request) => request.id).filter((id) => !ordered.has(id));
+    if (!ids.length) return;
+    await manager.update(
+      QuotationRequest,
+      { id: In(ids) },
+      { contactName: 'Đã ẩn danh', contactPhone: '0000000000', contactEmail: email },
+    );
+    await manager.update(
+      QuotationRequest,
+      { id: In(ids), deliveryAddress: Not(IsNull()) },
+      { deliveryAddress: 'Đã ẩn danh' },
+    );
+  }
+
   async anonymizeAccount(user: AuthUser, dto: { currentPassword: string; confirm: boolean }) {
     if (!dto.confirm) {
       throw invalid({ confirm: ['Vui lòng xác nhận yêu cầu ẩn danh tài khoản.'] });
@@ -293,7 +334,7 @@ export class PrivacyService {
 
       if (await this.hasActiveObligations(manager, account.id)) {
         throw conflict(
-          'Tài khoản còn đơn hàng, số dư ví, khiếu nại hoặc vé tham quan chưa hoàn tất.',
+          'Tài khoản còn đơn hàng, số dư ví, khoản hoàn tiền, khiếu nại hoặc vé tham quan chưa hoàn tất.',
           'ACTIVE_OBLIGATIONS',
         );
       }
@@ -360,6 +401,9 @@ export class PrivacyService {
       await manager.delete(Session, { accountId: account.id });
       await manager.delete(PasswordResetToken, { accountId: account.id });
       await manager.delete(AccountFactor, { accountId: account.id });
+      await manager.delete(EmailVerificationToken, { accountId: account.id });
+      await manager.delete(RefundAccount, { accountId: account.id });
+      await this.scrubUnorderedRequests(manager, account.id, anonymizedEmail);
       await manager.delete(Cart, { accountId: account.id });
       await manager.delete(NotificationPreference, { accountId: account.id });
       await manager.delete(NotificationOutbox, {

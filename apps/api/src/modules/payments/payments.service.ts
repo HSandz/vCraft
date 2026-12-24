@@ -44,7 +44,10 @@ import {
   Invoice,
   PaymentCheckoutSession,
   PaymentTransaction,
+  RefundAccount,
 } from './payments.entities.js';
+import { buyerPendingRefundCount, refundPayoutsByPayment, refundQuery } from './refunds.service.js';
+import { BANK_PROOF, REJECTED_PROOF } from './bank-receipts.js';
 import {
   extractSepayCode,
   generateSepayCode,
@@ -56,7 +59,6 @@ import {
 import { wholesaleMilestones } from './money.js';
 
 export type Milestone = 'deposit' | 'balance' | 'full' | 'top_up';
-export const BANK_PROOF = 'payment-bank-proof';
 export const ACTIVE_ALLOCATIONS = [
   'pending',
   'in_production',
@@ -92,6 +94,13 @@ export class PaymentsService {
       replace: true,
       assertManage: (user, id) => this.assertProof(this.database.manager, user, id, true),
       lock: (manager, user, id) => this.assertProof(manager, user, id, true, true),
+      assertView: (user, id) => this.assertProof(this.database.manager, user, id, false),
+    });
+    this.media.register({
+      type: REJECTED_PROOF,
+      visibility: 'private',
+      maxImages: 1,
+      assertManage: () => Promise.reject(forbidden()),
       assertView: (user, id) => this.assertProof(this.database.manager, user, id, false),
     });
   }
@@ -215,8 +224,19 @@ export class PaymentsService {
     const sessionJson = new Map(
       sessions.map((item) => [item.paymentTransactionId, item.checkoutJson]),
     );
+    const refunded = await refundPayoutsByPayment(
+      manager,
+      transactions.filter((item) => item.status === 'refund_pending').map((item) => item.id),
+    );
+    const receipts = await this.receiptStates(
+      manager,
+      transactions.filter((item) => item.provider === 'manual_bank' && item.status === 'initiated'),
+    );
     const history = transactions.map((item) => ({
       ...item,
+      status: refunded.has(item.id) ? ('refunded' as const) : item.status,
+      refundedAt: refunded.get(item.id)?.paidAt ?? null,
+      ...(receipts.get(item.id) ?? {}),
       checkoutJson: sessionJson.get(item.id) ?? item.checkoutJson,
     }));
     const documents = await manager.find(Invoice, {
@@ -235,9 +255,43 @@ export class PaymentsService {
       due: due && { type: due.type, amountVnd: due.amount.toString() },
       history,
       documents,
+      needsRefundAccount:
+        history.some((item) => item.status === 'refund_pending') &&
+        !(await manager.existsBy(RefundAccount, { accountId: user.id })) &&
+        (await buyerPendingRefundCount(manager, user.id)) > 0,
       sandbox: this.config.paymentSandbox === true,
       sepay: Boolean(this.config.sepay),
     };
+  }
+
+  /** Biên lai của từng yêu cầu chuyển khoản: đã nộp và đang chờ, hoặc bị từ chối kèm lý do mới nhất. */
+  private async receiptStates(manager: EntityManager, intents: Transaction[]) {
+    const ids = intents.map((item) => item.id);
+    const photos = ids.length
+      ? await manager.find(MediaFile, {
+          select: { id: true, ownerId: true, ownerType: true },
+          where: { ownerId: In(ids), ownerType: In([BANK_PROOF, REJECTED_PROOF]) },
+        })
+      : [];
+    const states = new Map<
+      string,
+      { receipt: 'waiting' | 'rejected'; receiptRejectReason: string | null }
+    >();
+    for (const id of ids) {
+      const mine = photos.filter((photo) => photo.ownerId === id);
+      if (!mine.length) continue;
+      const waiting = mine.some((photo) => photo.ownerType === BANK_PROOF);
+      const rejection = waiting
+        ? undefined
+        : (await this.history.list(manager, 'payment', id)).findLast(
+            (row) => row.toStatus === 'receipt_rejected',
+          );
+      states.set(id, {
+        receipt: waiting ? 'waiting' : 'rejected',
+        receiptRejectReason: rejection?.reason ?? null,
+      });
+    }
+    return states;
   }
 
   /** Phương thức trực tuyến đang bật; giao diện dùng để chọn mặc định (SePay ưu tiên khi đã cấu hình). */
@@ -366,16 +420,20 @@ export class PaymentsService {
       };
     }
     if (provider === 'manual_bank') {
-      const bank = process.env.VIETQR_BANK_BIN;
-      const account = process.env.VIETQR_BANK_ACCOUNT;
-      return { sandbox: false, ...(bank && account ? { bank: { code: bank, account } } : {}) };
+      const bank = this.config.gateways?.vietQr;
+      return {
+        sandbox: false,
+        ...(bank ? { bank: { code: bank.bankBin, account: bank.accountNumber } } : {}),
+      };
     }
     if (provider === 'vietqr') {
-      const bin = process.env.VIETQR_BANK_BIN ?? (this.config.paymentSandbox ? '970436' : '');
-      const account =
-        process.env.VIETQR_BANK_ACCOUNT ?? (this.config.paymentSandbox ? '0000000000' : '');
-      if (!/^\d{6}$/.test(bin) || !/^\d{4,22}$/.test(account)) throw this.unavailable();
-      const payload = vietQrPayload(bin, account, amount, reference);
+      const bank =
+        this.config.gateways?.vietQr ??
+        (this.config.paymentSandbox
+          ? { bankBin: '970436', accountNumber: '0000000000' }
+          : undefined);
+      if (!bank) throw this.unavailable();
+      const payload = vietQrPayload(bank.bankBin, bank.accountNumber, amount, reference);
       return {
         sandbox: this.config.paymentSandbox === true,
         qrImage: await QRCode.toDataURL(payload),
@@ -385,19 +443,15 @@ export class PaymentsService {
     if (this.config.paymentSandbox) return { sandbox: true };
     const returnUrl = this.config.publicBaseUrl + returnPath;
     if (provider === 'vnpay') {
+      const vnpay = this.config.gateways?.vnpay;
+      if (!vnpay) throw this.unavailable();
       try {
-        const {
-          VNPAY_CHECKOUT_URL: endpoint,
-          VNPAY_TMN_CODE: merchant,
-          VNPAY_HASH_SECRET: key,
-        } = process.env;
-        if (!endpoint || !merchant || !key) throw this.unavailable();
         return {
           sandbox: false,
           checkoutUrl: vnPayCheckout({
-            endpoint,
-            merchant,
-            key,
+            endpoint: vnpay.checkoutUrl,
+            merchant: vnpay.tmnCode,
+            key: vnpay.hashSecret,
             reference,
             amount,
             returnUrl,
@@ -410,13 +464,7 @@ export class PaymentsService {
         throw this.unavailable();
       }
     }
-    const {
-      MOMO_CHECKOUT_URL: endpoint,
-      MOMO_PARTNER_CODE: merchant,
-      MOMO_ACCESS_KEY: accessKey,
-      MOMO_SECRET_KEY: key,
-    } = process.env;
-    if (!endpoint || !merchant || !accessKey || !key) throw this.unavailable();
+    if (!this.config.gateways?.momo) throw this.unavailable();
     return { sandbox: false, pendingRemoteCheckout: true };
   }
 
@@ -431,19 +479,14 @@ export class PaymentsService {
       return { sandbox: this.config.paymentSandbox === true, checkoutUrl: '' };
     }
     const returnUrl = this.config.publicBaseUrl + returnPath;
-    const {
-      MOMO_CHECKOUT_URL: endpoint,
-      MOMO_PARTNER_CODE: merchant,
-      MOMO_ACCESS_KEY: accessKey,
-      MOMO_SECRET_KEY: key,
-    } = process.env;
-    if (!endpoint || !merchant || !accessKey || !key) throw this.unavailable();
+    const momo = this.config.gateways?.momo;
+    if (!momo) throw this.unavailable();
     try {
       const checkoutUrl = await momoCheckout({
-        endpoint,
-        merchant,
-        key,
-        accessKey,
+        endpoint: momo.checkoutUrl,
+        merchant: momo.partnerCode,
+        key: momo.secretKey,
+        accessKey: momo.accessKey,
         reference,
         amount,
         returnUrl,
@@ -474,27 +517,20 @@ export class PaymentsService {
     }
   }
 
+  /**
+   * IPN của VNPay/MoMo. Cổng gửi lại nhiều lần, có khi muộn hàng giờ, nên không giới hạn tuổi: chữ ký chống
+   * giả, mã sự kiện chống ghi lặp. Chỉ chặn thời điểm ở tương lai quá 5 phút.
+   */
   async providerIpn(provider: 'momo' | 'vnpay', payload: Record<string, unknown>) {
-    const {
-      VNPAY_TMN_CODE,
-      VNPAY_HASH_SECRET,
-      MOMO_PARTNER_CODE,
-      MOMO_ACCESS_KEY,
-      MOMO_SECRET_KEY,
-    } = process.env;
+    const { vnpay, momo } = this.config.gateways ?? {};
     const event =
       provider === 'vnpay'
-        ? VNPAY_TMN_CODE &&
-          VNPAY_HASH_SECRET &&
-          vnPayEvent(payload, VNPAY_TMN_CODE, VNPAY_HASH_SECRET)
-        : MOMO_PARTNER_CODE &&
-          MOMO_ACCESS_KEY &&
-          MOMO_SECRET_KEY &&
-          momoEvent(payload, MOMO_PARTNER_CODE, MOMO_ACCESS_KEY, MOMO_SECRET_KEY);
+        ? vnpay && vnPayEvent(payload, vnpay.tmnCode, vnpay.hashSecret)
+        : momo && momoEvent(payload, momo.partnerCode, momo.accessKey, momo.secretKey);
     if (
       !event ||
       !Number.isFinite(event.timestamp) ||
-      Math.abs(this.clock.now().getTime() - event.timestamp) > 5 * 60_000
+      event.timestamp - this.clock.now().getTime() > 5 * 60_000
     ) {
       throw forbidden('Chữ ký giao dịch không hợp lệ.', 'INVALID_PAYMENT_SIGNATURE');
     }
@@ -520,12 +556,17 @@ export class PaymentsService {
 
   private async recordReconciliation(
     manager: EntityManager,
+    request: QuotationRequest,
     intent: Transaction,
-    event: GatewayEvent,
+    event: { amountVnd: string; externalEventId: string | null },
     reason: string,
+    actorId: string | null,
   ) {
     const rowId = await insertIfAbsent(manager, PaymentTransaction, {
       orderId: intent.orderId,
+      // Biên lai không có mã sự kiện của ngân hàng: liên kết ý định để mỗi biên lai chỉ được trả lời một lần.
+      intentId: event.externalEventId ? null : intent.id,
+      actorId,
       provider: intent.provider,
       type: 'refund',
       status: 'refund_pending',
@@ -539,8 +580,15 @@ export class PaymentsService {
       entityId: rowId,
       from: 'initiated',
       to: 'refund_pending',
+      actorId,
       metadata: { intentId: intent.id },
       reason,
+    });
+    await this.notifications.notify(manager, [request.buyerId], {
+      type: 'payment.refund_pending',
+      title: `Sẽ hoàn ${BigInt(event.amountVnd).toLocaleString('vi-VN')} đ của đơn ${request.code}`,
+      body: reason,
+      link: `/don-hang/${intent.orderId}`,
     });
     await this.notifications.notifyAdmins(
       manager,
@@ -578,29 +626,29 @@ export class PaymentsService {
         return { id: past.id, duplicate: true };
       }
     }
+    const receipt = intent.provider === 'manual_bank';
+    // Tiền đã về nhưng đơn không nhận được nữa: ghi thành khoản phải hoàn thay vì bỏ qua.
+    const unmatched = (reason: string) =>
+      this.recordReconciliation(
+        manager,
+        request,
+        intent,
+        bankEvent ?? { amountVnd: intent.amountVnd, externalEventId: null },
+        reason,
+        actorId,
+      );
     const settled = await this.settledIntent(manager, intent.id);
     if (settled) {
-      if (bankEvent)
-        return this.recordReconciliation(
-          manager,
-          intent,
-          bankEvent,
-          'Có thêm khoản tiền về cho mã đã đối soát.',
-        );
+      if (bankEvent) return unmatched('Có thêm khoản tiền về cho mã đã đối soát.');
       return { id: settled.id, duplicate: true };
     }
     if (
       intent.status !== 'initiated' ||
-      intent.expiresAt! <= this.clock.now() ||
+      // Biên lai phải nộp trong hạn, nhưng tài chính đối soát sau hạn vẫn hợp lệ.
+      (!receipt && intent.expiresAt! <= this.clock.now()) ||
       !['awaiting_deposit', 'in_production', 'disputed'].includes(order.status ?? '')
     ) {
-      if (bankEvent)
-        return this.recordReconciliation(
-          manager,
-          intent,
-          bankEvent,
-          'Tiền về sau hạn hoặc khi đơn đã kết thúc.',
-        );
+      if (bankEvent || receipt) return unmatched('Tiền về sau hạn hoặc khi đơn đã kết thúc.');
       throw conflict('Giao dịch không còn có thể đối soát.', 'PAYMENT_EXPIRED');
     }
     const due = await this.due(manager, order);
@@ -609,13 +657,7 @@ export class PaymentsService {
       due.amount !== BigInt(intent.amountVnd) ||
       (bankEvent && bankEvent.amountVnd !== intent.amountVnd)
     ) {
-      if (bankEvent)
-        return this.recordReconciliation(
-          manager,
-          intent,
-          bankEvent,
-          'Số tiền hoặc mốc thanh toán đã thay đổi.',
-        );
+      if (bankEvent || receipt) return unmatched('Số tiền hoặc mốc thanh toán đã thay đổi.');
       throw conflict('Số tiền đã thay đổi. Hãy tạo giao dịch mới.', 'PAYMENT_AMOUNT_CHANGED');
     }
     const rowId = await insertIfAbsent(manager, PaymentTransaction, {
@@ -682,8 +724,46 @@ export class PaymentsService {
     });
   }
 
+  /**
+   * Tài chính không thấy tiền về hoặc ảnh không đọc được. Ảnh được giữ làm bằng chứng, khách nộp lại được; đơn
+   * chờ cọc có thêm 24 giờ để việc đối soát chậm không làm khách mất đơn.
+   */
+  async rejectReceipt(user: AuthUser, id: string, reason: string) {
+    const intent = await this.transaction(writeManager() ?? this.database.manager, id);
+    if (intent.provider !== 'manual_bank') throw forbidden();
+    return this.withOrder(intent.orderId!, async (manager, order, request) => {
+      await this.factor.requireStepUp(user, manager, true);
+      if (await this.settledIntent(manager, id))
+        throw conflict('Biên lai này đã được xác nhận.', 'RECEIPT_ALREADY_ANSWERED');
+      const { affected } = await manager.update(
+        MediaFile,
+        { ownerType: BANK_PROOF, ownerId: id },
+        { ownerType: REJECTED_PROOF },
+      );
+      if (!affected) throw conflict('Không còn biên lai chờ đối soát.', 'RECEIPT_ALREADY_ANSWERED');
+      const retryUntil = new Date(this.clock.now().getTime() + 24 * 60 * 60_000);
+      const extended = order.status === 'awaiting_deposit' && order.depositDueAt! < retryUntil;
+      if (extended) await manager.update(Order, order.id, { depositDueAt: retryUntil });
+      await this.history.record(manager, {
+        entityType: 'payment',
+        entityId: id,
+        from: 'initiated',
+        to: 'receipt_rejected',
+        actorId: user.id,
+        reason,
+      });
+      await this.notifications.notify(manager, [request.buyerId], {
+        type: 'payment.receipt_rejected',
+        title: `Biên lai của đơn ${request.code} chưa được chấp nhận`,
+        body: `Lý do: ${reason}${extended ? ' Bạn có thêm 24 giờ để thanh toán.' : ''}`,
+        link: `/don-hang/${order.id}`,
+      });
+      return { id, status: 'receipt_rejected' };
+    });
+  }
+
   async webhook(provider: GatewayProvider, event: GatewayEvent, signature: string) {
-    const key = process.env[`${provider.toUpperCase()}_WEBHOOK_SECRET`];
+    const key = provider === 'sepay' ? undefined : this.config.gateways?.webhookSecrets[provider];
     if (!key || !verifyGatewayEvent(provider, event, signature, key, this.clock.now()))
       throw forbidden('Chữ ký giao dịch không hợp lệ.', 'INVALID_PAYMENT_SIGNATURE');
     return this.receive(provider, event);
@@ -760,10 +840,10 @@ export class PaymentsService {
     const intent = await this.transaction(this.database.manager, id);
     await this.assertIntentBuyer(user, intent);
     const settled = await this.settledIntent(this.database.manager, id);
-    const review = await this.database.manager.existsBy(PaymentTransaction, {
-      paymentRef: intent.paymentRef,
-      status: 'refund_pending',
-    });
+    const review = await refundQuery(this.database.manager)
+      .andWhere('p.paymentRef = :ref', { ref: intent.paymentRef })
+      .andWhere('rp.id IS NULL')
+      .getExists();
     const expired = !intent.expiresAt || new Date(intent.expiresAt) <= this.clock.now();
     return {
       id,

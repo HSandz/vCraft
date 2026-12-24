@@ -30,6 +30,15 @@ export interface SmtpConfig {
   deliverTestDomains: boolean;
 }
 
+/** Cổng thanh toán ngoài SePay. Mỗi cổng chỉ bật khi khai đủ nhóm biến của nó. */
+export interface PaymentGatewayConfig {
+  vietQr?: { bankBin: string; accountNumber: string };
+  vnpay?: { checkoutUrl: string; tmnCode: string; hashSecret: string };
+  momo?: { checkoutUrl: string; partnerCode: string; accessKey: string; secretKey: string };
+  /** Khóa HMAC của webhook chuẩn hóa `/api/payments/webhooks/:provider`. */
+  webhookSecrets: { vietqr?: string; vnpay?: string; momo?: string };
+}
+
 export interface AppConfig {
   nodeEnv: string;
   host: string;
@@ -47,6 +56,7 @@ export interface AppConfig {
   paymentSandbox?: boolean;
   /** Thanh toán chuyển khoản qua SePay; chỉ có khi khai báo đủ các biến `SEPAY_*` (xem docs/features/payments.md). */
   sepay?: SepayConfig;
+  gateways?: PaymentGatewayConfig;
   defaultDepositBps?: number;
   metricsToken?: string;
   zaloWebhookUrl?: string;
@@ -121,6 +131,58 @@ export function loadSepay(env: NodeJS.ProcessEnv): SepayConfig | undefined {
   return { apiKey, bankCode, accountNumber, accountName, paymentPrefix };
 }
 
+/** Đọc một nhóm biến đi cùng nhau: bỏ trống cả nhóm thì tắt, khai thiếu thì dừng khởi động. */
+function variableGroup<const T extends readonly string[]>(env: NodeJS.ProcessEnv, names: T) {
+  const values = names.map((name) => env[name]?.trim() ?? '');
+  if (values.every((value) => !value)) return undefined;
+  const missing = names.filter((_, index) => !values[index]);
+  if (missing.length)
+    throw new Error(`Thiếu ${missing.join(', ')} khi đã khai báo ${names.join(', ')}.`);
+  return values as { -readonly [K in keyof T]: string };
+}
+
+function httpsUrl(name: string, value: string) {
+  if (!URL.canParse(value) || new URL(value).protocol !== 'https:')
+    throw new Error(`${name} phải là địa chỉ HTTPS hợp lệ.`);
+}
+
+export function loadGateways(env: NodeJS.ProcessEnv): PaymentGatewayConfig {
+  const result: PaymentGatewayConfig = { webhookSecrets: {} };
+  const vietQr = variableGroup(env, ['VIETQR_BANK_BIN', 'VIETQR_BANK_ACCOUNT']);
+  if (vietQr) {
+    const [bankBin, accountNumber] = vietQr;
+    if (!/^\d{6}$/.test(bankBin)) throw new Error('VIETQR_BANK_BIN phải gồm 6 chữ số.');
+    if (!/^\d{4,22}$/.test(accountNumber))
+      throw new Error('VIETQR_BANK_ACCOUNT phải gồm 4 đến 22 chữ số.');
+    result.vietQr = { bankBin, accountNumber };
+  }
+  const vnpay = variableGroup(env, ['VNPAY_CHECKOUT_URL', 'VNPAY_TMN_CODE', 'VNPAY_HASH_SECRET']);
+  if (vnpay) {
+    const [checkoutUrl, tmnCode, hashSecret] = vnpay;
+    httpsUrl('VNPAY_CHECKOUT_URL', checkoutUrl);
+    result.vnpay = { checkoutUrl, tmnCode, hashSecret };
+  }
+  const momo = variableGroup(env, [
+    'MOMO_CHECKOUT_URL',
+    'MOMO_PARTNER_CODE',
+    'MOMO_ACCESS_KEY',
+    'MOMO_SECRET_KEY',
+  ]);
+  if (momo) {
+    const [checkoutUrl, partnerCode, accessKey, secretKey] = momo;
+    httpsUrl('MOMO_CHECKOUT_URL', checkoutUrl);
+    result.momo = { checkoutUrl, partnerCode, accessKey, secretKey };
+  }
+  for (const provider of ['vietqr', 'vnpay', 'momo'] as const) {
+    const name = `${provider.toUpperCase()}_WEBHOOK_SECRET`;
+    const secret = env[name]?.trim();
+    if (!secret) continue;
+    if (secret.length < 16) throw new Error(`${name} phải dài ít nhất 16 ký tự.`);
+    result.webhookSecrets[provider] = secret;
+  }
+  return result;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const port = Number(env.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -160,6 +222,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     smtp: loadSmtp(env),
     twoFactorKey: env.TWO_FACTOR_KEY,
     sepay: loadSepay(env),
+    gateways: loadGateways(env),
     paymentSandbox:
       env.PAYMENT_SANDBOX === 'true' &&
       (nodeEnv !== 'production' ||

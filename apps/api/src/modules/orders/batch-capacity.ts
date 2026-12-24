@@ -255,6 +255,9 @@ export async function recordBatchDelivery(
   const breakdown = allocation?.contractSnapshot?.lines;
   const linkedQty = tracked.reduce((sum, link) => sum + link.allocatedQty, 0);
   let fromBatches = deliveredQty;
+  // Chốt giao thiếu: phần đặt từ sản phẩm không theo lô vẫn có thể bù cho số đã giao.
+  if (breakdown && deliveredQty < allocation.quantity)
+    fromBatches = Math.min(deliveredQty, linkedQty);
   if (breakdown && deliveredQty === allocation.quantity) {
     fromBatches = linkedQty;
     const directProducts = new Map<string, number>();

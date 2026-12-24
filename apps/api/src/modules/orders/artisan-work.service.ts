@@ -17,7 +17,7 @@ import { Batch } from '../traceability/traceability.entities.js';
 import { summarizeBatchMilestones } from '../traceability/milestone-summary.js';
 
 import { TourBooking, TourSlot } from '../tourism/tourism.entities.js';
-import { visitStatus } from '../village-map/visit-status.js';
+import { visitPausedNow, visitStatus } from '../village-map/visit-status.js';
 import { Bid, Invitation, QuotationRequest } from '../quotations/quotation.entities.js';
 
 import { acceptingBidsWhere } from '../quotations/bid-deadline.js';
@@ -152,7 +152,7 @@ export class ArtisanWorkService {
               activities: profile.visitActivities ?? [],
               fee: profile.visitFee,
               notes: profile.visitNotes,
-              paused: profile.visitPaused,
+              paused: visitPausedNow(profile, now),
               pausedReason: profile.visitPausedReason,
               reopenOn: profile.visitReopenOn,
             }

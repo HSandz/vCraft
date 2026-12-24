@@ -6,6 +6,9 @@ import {
   hasSlotEnded,
   tourBookingTransitions,
   vnSlotTimestamp,
+  NO_SHOW_GRACE_HOURS,
+  canReportNoHost,
+  noShowDeadline,
 } from './tourism-rules.js';
 
 describe('quy tắc đặt lịch tham quan vườn (TOURISM, SM-06)', () => {
@@ -59,5 +62,20 @@ describe('quy tắc đặt lịch tham quan vườn (TOURISM, SM-06)', () => {
     expect(tourBookingTransitions.confirmed).toEqual(['checked_in', 'cancelled', 'no_show']);
     expect(tourBookingTransitions.checked_in).toEqual(['completed']);
     expect(tourBookingTransitions.completed).toEqual([]);
+  });
+});
+
+describe('báo vườn không đón', () => {
+  it('cho ân hạn 24 giờ sau giờ kết thúc', () => {
+    expect(NO_SHOW_GRACE_HOURS).toBe(24);
+    expect(noShowDeadline('2026-12-01', '10:00').toISOString()).toBe('2026-12-02T03:00:00.000Z');
+  });
+
+  it('mở từ giờ bắt đầu đến hết mốc ân hạn', () => {
+    const can = (at: string) => canReportNoHost('2026-12-01', '08:00', '10:00', new Date(at));
+    expect(can('2026-12-01T07:59:59+07:00')).toBe(false);
+    expect(can('2026-12-01T08:00:00+07:00')).toBe(true);
+    expect(can('2026-12-02T10:00:00+07:00')).toBe(true);
+    expect(can('2026-12-02T10:00:01+07:00')).toBe(false);
   });
 });

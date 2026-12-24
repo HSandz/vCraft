@@ -167,6 +167,11 @@ export class BiddingService {
       await manager.getRepository(Bid).save(bid);
       request.version += 1;
       await manager.getRepository(QuotationRequest).save(request);
+      await this.notifications.notify(manager, [request.buyerId], {
+        type: 'bid.withdrawn',
+        title: `${profile.name} đã rút chào giá cho "${request.title}"`,
+        link: `/yeu-cau-bao-gia/${request.id}`,
+      });
       await this.locker.settle(manager, request);
     });
     return this.query.getReceived(user, requestId);

@@ -238,9 +238,11 @@ export class CatalogHomeService {
       this.homeStats(),
       this.sections.homeFieldStatus(now),
     ]);
-    const seasonalPool = allVisible.filter((p) => p.seasonMonths?.includes(month));
+    // "Hoa đang mùa" là hoa đang nở để mua, không gồm cây giống (giống cách chọn lứa trang chủ).
+    const flowers = allVisible.filter((p) => p.form !== 'seedling');
+    const seasonalPool = flowers.filter((p) => p.seasonMonths?.includes(month));
     const inSeason = seasonalPool.length >= 4;
-    const pickedProducts = await this.pickSeasonalProducts(inSeason ? seasonalPool : allVisible, 8);
+    const pickedProducts = await this.pickSeasonalProducts(inSeason ? seasonalPool : flowers, 8);
     const products = await this.publicCatalog.toListItems(pickedProducts);
     const [avatars, gardens, newest] = await Promise.all([
       this.media.forOwners(

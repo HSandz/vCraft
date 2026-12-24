@@ -325,6 +325,18 @@ export class MessagingService {
             .andWhere('(r.lastReadAt IS NULL OR m.createdAt > r.lastReadAt)'),
         'unread',
       )
+      // Trích dòng tin cuối để phân biệt các hội thoại với cùng một vườn; tin đã thu hồi không lộ nội dung.
+      .addSelect(
+        (last) =>
+          last
+            .select(`CASE WHEN m.recalledAt IS NULL THEN left(m.body, 90) END`)
+            .from(MessageEntity, 'm')
+            .where('m.conversationId = c.id')
+            .orderBy('m.createdAt', 'DESC')
+            .addOrderBy('m.id', 'DESC')
+            .limit(1),
+        'lastMessage',
+      )
       .setParameter('uid', user.id)
       .orderBy('COALESCE(c.lastMessageAt, c.createdAt)', 'DESC')
       .addOrderBy('c.id', 'ASC')
@@ -341,6 +353,7 @@ export class MessagingService {
       buyerName: String(raw[index].buyerName),
       farmName: String(raw[index].farmName),
       unread: Number(raw[index].unread),
+      lastMessage: (raw[index].lastMessage as string | null) ?? null,
     }));
     return { items, unread: items.reduce((sum, item) => sum + item.unread, 0) };
   }
