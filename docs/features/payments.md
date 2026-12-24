@@ -60,6 +60,8 @@ Mọi lời gọi API của thanh toán là hàm có kiểu trong [payments/api.
 
 ## Cách kiểm tra và giới hạn
 
+[commercial-rules.spec.ts](../../apps/api/src/modules/payments/commercial-rules.spec.ts) kiểm phép chia tiền và hoa hồng, chữ ký webhook, TOTP và mã hóa, gồm trường hợp đọc mã bàn giao bằng khóa đã đổi.
+
 Ca tích hợp Phase 2 kiểm chứng webhook gửi đồng thời, đặt cọc 30%, thanh toán 70%, tải PDF, yêu cầu và xuất JSON hóa đơn GTGT, giá trị ví và rút tiền với xác thực hai bước. Xem [bộ ca tích hợp](../../tests/integration/commercial-phase2.test.mjs).
 
 Bản xuất GTGT dùng cho khâu lập hóa đơn của doanh nghiệp. Tích hợp phát hành hóa đơn điện tử với cơ quan thuế và chuyển tiền hoàn/rút tự động qua ngân hàng nằm ngoài kết nối hiện có. Hoàn tiền do tài chính chuyển tay rồi ghi nhận; vBloom không gọi API hoàn tiền của cổng. COD thuộc luồng bán lẻ. Các IPN merchant dùng khóa môi trường, còn kiểm tra tự động chạy bằng bộ mô phỏng và dữ liệu thử.
