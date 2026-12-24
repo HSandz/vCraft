@@ -30,7 +30,7 @@ import {
   resolveFarmProfile,
 } from '../artisans/farm-access.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { open, safeEqual, seal } from '../auth/factor-crypto.js';
+import { reveal, safeEqual, seal } from '../auth/factor-crypto.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { SavedAddress } from '../auth/profile.entity.js';
 import { Product, ProductVariant } from '../catalog/catalog.entities.js';
@@ -632,10 +632,8 @@ export class RetailService {
     const order = await this.order(manager, id);
     await this.authorize(manager, user, order);
     const buyer = user.role === 'member' && order.buyerId === user.id;
-    const otp =
-      buyer && order.otpAttempts < 5 && order.status === 'in_transit' && order.otpEncrypted
-        ? open(this.otpKey(), order.otpEncrypted, 'retail:' + id).toString()
-        : undefined;
+    const code = this.handoffCode(order);
+    const otp = buyer ? code : undefined;
     const items = await this.items(manager, id);
     const images = (await this.media.forOwners(POD_OWNER, [id])).get(id) ?? [];
     const { name: farmName } = await manager.findOneOrFail(ArtisanProfile, {
@@ -737,7 +735,7 @@ export class RetailService {
       items,
       images,
       otp,
-      otpLocked: order.otpAttempts >= 5,
+      otpLocked: order.status === 'in_transit' && code === undefined,
       payment,
       reviewId: review?.id ?? null,
       disputeId: dispute?.id ?? null,
@@ -752,6 +750,12 @@ export class RetailService {
         503,
       );
     return key;
+  }
+
+  /** Mã đang dùng được của đơn đang giao; đã khóa vì sai nhiều lần hoặc khóa máy chủ đã đổi thì không có. */
+  private handoffCode(order: RetailOrderRow): string | undefined {
+    if (order.status !== 'in_transit' || order.otpAttempts >= 5 || !order.otpEncrypted) return;
+    return reveal(this.otpKey(), order.otpEncrypted, 'retail:' + order.id);
   }
 
   private otpHash(id: string, code: string) {
@@ -792,7 +796,7 @@ export class RetailService {
       const order = await this.order(manager, id, true);
       if (order.buyerId !== user.id || !user.emailVerifiedAt) throw forbidden();
       this.assertVersion(order, version, 'in_transit');
-      if (order.otpAttempts < 5) throw conflict('Mã bàn giao vẫn còn hiệu lực.');
+      if (this.handoffCode(order) !== undefined) throw conflict('Mã bàn giao vẫn còn hiệu lực.');
       let code: string;
       do {
         code = String(randomInt(10000)).padStart(4, '0');

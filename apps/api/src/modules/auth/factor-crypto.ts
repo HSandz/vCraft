@@ -43,3 +43,12 @@ export function open(key: Buffer, value: string, context: string): Buffer {
     .setAuthTag(cipher.subarray(12, 28));
   return Buffer.concat([decipher.update(cipher.subarray(28)), decipher.final()]);
 }
+
+/** Đọc mã để hiển thị; khóa máy chủ đã đổi thì trả undefined thay vì làm hỏng cả trang. */
+export function reveal(key: Buffer, value: string, context: string): string | undefined {
+  try {
+    return open(key, value, context).toString();
+  } catch {
+    return undefined;
+  }
+}

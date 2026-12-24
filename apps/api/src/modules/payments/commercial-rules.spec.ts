@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base32, open, seal, totp } from '../auth/factor-crypto.js';
+import { base32, open, reveal, seal, totp } from '../auth/factor-crypto.js';
 import { gatewaySignature, verifyGatewayEvent, vietQrPayload } from './gateways.js';
 import { byRate, settlement, splitByWeight, wholesaleMilestones } from './money.js';
 
@@ -31,6 +31,9 @@ describe('Số nguyên VND và chữ ký thương mại', () => {
     const encrypted = seal(key, secret, 'a');
     expect(open(key, encrypted, 'a')).toEqual(secret);
     expect(() => open(key, encrypted, 'b')).toThrow();
+    const code = seal(key, Buffer.from('0427'), 'retail:1');
+    expect(reveal(key, code, 'retail:1')).toBe('0427');
+    expect(reveal(Buffer.alloc(32, 7), code, 'retail:1')).toBeUndefined();
   });
 
   it('xác thực chữ ký webhook theo nhà cung cấp, chống sửa nội dung và phát lại quá hạn', () => {

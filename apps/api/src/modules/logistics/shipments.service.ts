@@ -17,7 +17,7 @@ import { Dispute } from '../disputes/dispute.entities.js';
 import { Shipment, ShipmentManifest } from './logistics.entities.js';
 import { COORDINATOR_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
-import { open, safeEqual, seal } from '../auth/factor-crypto.js';
+import { reveal, safeEqual, seal } from '../auth/factor-crypto.js';
 import { RateLimiter, MINUTE } from '../auth/rate-limit.js';
 import { MediaService, type MediaView } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
@@ -159,7 +159,7 @@ export class ShipmentsService {
     const { deliveryOtpSecret, ...view } = row;
     const otp =
       buyer && row.status === 'in_transit' && deliveryOtpSecret
-        ? open(this.key(), deliveryOtpSecret, `shipment:${row.id}`).toString('ascii')
+        ? reveal(this.key(), deliveryOtpSecret, `shipment:${row.id}`)
         : undefined;
     return { ...view, ...(otp ? { otp } : {}), photos };
   }
