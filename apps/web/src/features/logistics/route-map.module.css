@@ -42,3 +42,22 @@
   font-size: 13px;
   color: var(--muted);
 }
+
+/* Số thứ tự khớp danh sách điểm giao. */
+/* Hai lớp để thắng `display: block` của .leaflet-marker-icon. */
+:global(.leaflet-marker-icon).pin {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border: 2px solid #221a38;
+  border-radius: 50%;
+  background: #f1ca78;
+  color: #221a38;
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1;
+}
+:global(.leaflet-marker-icon).pinDone {
+  background: #2c6b45;
+  color: #fff;
+}

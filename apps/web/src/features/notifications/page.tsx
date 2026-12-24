@@ -131,6 +131,7 @@ function Inbox() {
       <div className={workspace.panel}>
         {write.isError && <Notice tone="error">{write.error.message}</Notice>}
         <div className={styles.toolbar}>
+          <span className={styles.srOnly}>{unread} chưa đọc</span>
           <div className={styles.tablist} role="tablist" aria-label="Lọc thông báo">
             {TABS.map((item, index) => {
               const selected = tab === item.key;
@@ -154,7 +155,6 @@ function Inbox() {
               );
             })}
           </div>
-          <span className={styles.unreadCount}>{unread} chưa đọc</span>
         </div>
 
         <div className={styles.typeChips} role="group" aria-label="Lọc theo loại thông báo">
@@ -253,30 +253,27 @@ function Inbox() {
                               {formatRelativeTime(notice.createdAt)}
                             </time>
                             {!notice.read && (
-                              <>
-                                <span className={styles.unreadDot} aria-hidden="true" />
-                                <button
-                                  type="button"
-                                  className={styles.markButton}
-                                  aria-label={`Đánh dấu đã đọc: ${notice.title}`}
-                                  title="Đánh dấu đã đọc"
-                                  aria-busy={isRowBusy || undefined}
-                                  aria-disabled={isRowBusy || undefined}
-                                  onClick={(event) => {
-                                    if (isRowBusy || write.isPending) {
-                                      event.preventDefault();
-                                      return;
-                                    }
-                                    write.mutate(notice.id);
-                                  }}
-                                >
-                                  {isRowBusy ? (
-                                    <span className={styles.notifSpinner} aria-hidden="true" />
-                                  ) : (
-                                    <Icon name="check" />
-                                  )}
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                className={styles.markButton}
+                                aria-label={`Đánh dấu đã đọc: ${notice.title}`}
+                                title="Đánh dấu đã đọc"
+                                aria-busy={isRowBusy || undefined}
+                                aria-disabled={isRowBusy || undefined}
+                                onClick={(event) => {
+                                  if (isRowBusy || write.isPending) {
+                                    event.preventDefault();
+                                    return;
+                                  }
+                                  write.mutate(notice.id);
+                                }}
+                              >
+                                {isRowBusy ? (
+                                  <span className={styles.notifSpinner} aria-hidden="true" />
+                                ) : (
+                                  <Icon name="check" />
+                                )}
+                              </button>
                             )}
                           </div>
                         </li>

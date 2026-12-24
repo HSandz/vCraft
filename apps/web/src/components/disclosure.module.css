@@ -15,8 +15,7 @@
   display: none;
 }
 .disclosure > summary:hover span {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--link-hover);
 }
 .disclosure > summary:focus-visible {
   outline: 2px solid var(--focus);
@@ -48,4 +47,19 @@
   .disclosure > summary svg {
     transition: none;
   }
+}
+
+/* Bàn điều hành: phần đang mở không thành một khung nằm trong khung. */
+:global([data-console]) .disclosure > summary {
+  min-block-size: var(--control-h);
+}
+:global([data-console]) .body {
+  margin-block: 4px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+/* Khu mua hàng giữ vùng bấm 44 px cả trên máy tính (QT-PB-17 kiểm ở mọi khổ). */
+:global([data-console='buyer']) .disclosure > summary {
+  min-block-size: 44px;
 }

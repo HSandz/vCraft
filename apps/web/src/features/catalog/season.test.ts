@@ -1,6 +1,6 @@
 import { apiParams } from './api';
 import { describe, expect, it } from 'vitest';
-import { classifySeasons, formatProductSeason, formatSeasonShort } from './season';
+import { bloomsFirst, classifySeasons, formatProductSeason, formatSeasonShort } from './season';
 
 const categories = [
   { id: '1', slug: 'hoa-cuc', name: 'Hoa cúc', productCount: 18 },
@@ -64,4 +64,16 @@ it('chuyển bộ lọc tháng cùng phân loại sang API và nhận URL loai c
   expect(apiParams(new URLSearchParams('loai=hoa-cuc&thu-hoach=growing')).toString()).toBe(
     'category=hoa-cuc&harvest=growing',
   );
+});
+
+describe('thứ tự hoa trên trang chủ', () => {
+  it('đưa cây giống xuống sau hoa, giữ thứ tự còn lại', () => {
+    const picked = bloomsFirst([
+      { form: 'seedling', id: 'a' },
+      { form: 'cut', id: 'b' },
+      { form: 'pot', id: 'c' },
+      { form: 'arrangement', id: 'd' },
+    ]);
+    expect(picked.map((p) => p.id)).toEqual(['b', 'c', 'd', 'a']);
+  });
 });

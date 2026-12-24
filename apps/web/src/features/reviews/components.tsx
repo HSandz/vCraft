@@ -197,22 +197,21 @@ export function StorefrontReviews({ slug }: { slug: string }) {
         <Loading label="Đang tải đánh giá…" />
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
+      ) : query.data.reviewCount === 0 ? (
+        <Empty compact title="Chưa có đánh giá">
+          Đánh giá mới sẽ hiển thị sau khi khách nhận đơn hàng thành công.
+        </Empty>
       ) : (
         <>
           <div className={styles.summaryGrid}>
             <div className={styles.scoreBig}>
-              <span className={styles.scoreValue}>
-                {query.data.reviewCount > 0 ? `${decimal(query.data.averageRating)}★` : 'Chưa có'}
-              </span>
+              <span className={styles.scoreValue}>{decimal(query.data.averageRating)}★</span>
               <span>{query.data.reviewCount} đánh giá đã xác minh</span>
             </div>
             <div className={styles.histogram} aria-label="Phân bổ số sao">
               {(['5', '4', '3', '2', '1'] as const).map((star) => {
                 const count = query.data.distribution[star] ?? 0;
-                const pct =
-                  query.data.reviewCount > 0
-                    ? Math.round((count / query.data.reviewCount) * 100)
-                    : 0;
+                const pct = Math.round((count / query.data.reviewCount) * 100);
                 return (
                   <div key={star} className={styles.histRow}>
                     <span>{star}★</span>

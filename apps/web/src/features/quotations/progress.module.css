@@ -1,0 +1,270 @@
+/* Tiến trình dọc cho khung hẹp: chấm nối bằng đường mảnh. */
+ol.list.list.list.vertical {
+  display: grid;
+  gap: 0;
+  margin-block: 0 12px;
+}
+ol.list.list.list.vertical > li[data-state] {
+  position: relative;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-areas:
+    'mark name'
+    'mark note';
+  align-content: start;
+  column-gap: 12px;
+  padding: 0 0 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+ol.list.list.list.vertical > li:last-child {
+  padding-bottom: 0;
+}
+/* Đường nối mảnh chạy qua các chấm. */
+ol.list.list.list.vertical > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset-block: 30px 2px;
+  inset-inline-start: 13.5px;
+  inline-size: 1px;
+  background: var(--line);
+}
+ol.list.list.list.vertical > li[data-state='done']:not(:last-child)::before {
+  background: var(--leaf);
+}
+ol.list.list.list.vertical > li > span[aria-hidden] {
+  inline-size: 28px;
+  block-size: 28px;
+  font-size: var(--text-sm);
+}
+ol.list.list.list.vertical > li > span:nth-child(2) {
+  align-self: center;
+  min-block-size: 28px;
+  display: flex;
+  align-items: center;
+}
+/* Chỉ bước hiện tại và điểm dừng có dòng phụ; các bước khác vẫn đọc được bằng trình đọc màn hình. */
+ol.list.list.list.vertical > li[data-state='done'] > small,
+ol.list.list.list.vertical > li[data-state='upcoming'] > small {
+  position: absolute;
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+}
+@container (width < 660px) {
+  ol.list.list.list {
+    display: grid;
+    gap: 0;
+    margin-block: 0 12px;
+  }
+  ol.list.list.list > li[data-state] {
+    position: relative;
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-areas:
+      'mark name'
+      'mark note';
+    align-content: start;
+    column-gap: 12px;
+    padding: 0 0 14px;
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  ol.list.list.list > li:last-child {
+    padding-bottom: 0;
+  }
+  /* Đường nối mảnh chạy qua các chấm. */
+  ol.list.list.list > li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    inset-block: 30px 2px;
+    inset-inline-start: 13.5px;
+    inline-size: 1px;
+    background: var(--line);
+  }
+  ol.list.list.list > li[data-state='done']:not(:last-child)::before {
+    background: var(--leaf);
+  }
+  ol.list.list.list > li > span[aria-hidden] {
+    inline-size: 28px;
+    block-size: 28px;
+    font-size: var(--text-sm);
+  }
+  ol.list.list.list > li > span:nth-child(2) {
+    align-self: center;
+    min-block-size: 28px;
+    display: flex;
+    align-items: center;
+  }
+  /* Chỉ bước hiện tại và điểm dừng có dòng phụ; các bước khác vẫn đọc được bằng trình đọc màn hình. */
+  ol.list.list.list > li[data-state='done'] > small,
+  ol.list.list.list > li[data-state='upcoming'] > small {
+    position: absolute;
+    overflow: hidden;
+    inline-size: 1px;
+    block-size: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+/* Khối tiến trình là khung đo, để điện thoại dùng bước dọc dù nằm ngoài cột phải. */
+section:has(> ol.list) {
+  container-type: inline-size;
+}
+/* Dải ngang: dấu và viền đã nói trạng thái; chữ chú thích chỉ cho trình đọc màn hình, trừ điểm dừng. */
+ol.list.list > li:not([data-state='stopped']) > small {
+  position: absolute;
+  overflow: hidden;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+ol.list.list > li {
+  position: relative;
+}
+ol.list.list > li > span:nth-child(2) {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-start: 12px;
+}
+.footer > * {
+  margin: 0;
+}
+.footer:empty {
+  display: none;
+}
+/* Cột rộng theo độ dài nhãn để sáu nhãn một dòng không đè nhau. */
+ol.list.list {
+  display: flex;
+  gap: 8px;
+}
+ol.list.list > li {
+  flex: 1 1 auto;
+}
+@media (max-width: 639px) {
+  .footer > *,
+  .footer button {
+    inline-size: 100%;
+  }
+}
+
+/* Thanh lọc: "Đến lượt bạn" là chip bật/tắt; đường sang trang đơn sỉ tách sang phải. */
+ul.chips.chips.chips.chips.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 18rem;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  list-style: none;
+}
+.chips:empty {
+  display: none;
+}
+.elsewhere {
+  margin-inline-start: auto;
+}
+.chips label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 40px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Ô đánh dấu vẫn là điều khiển thật, phủ kín chip và không vẽ riêng. */
+.chips label input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.chips label:hover {
+  background: var(--mist);
+}
+.chips label:has(input:checked) {
+  border-color: var(--night);
+  background: var(--night);
+  color: var(--paper);
+}
+.chips label:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Yêu cầu nhận được: quy cách hết bề ngang, giao nhận thành ba cột đều. */
+.brief.brief blockquote,
+.brief.brief p {
+  max-inline-size: none;
+}
+@media (min-width: 640px) {
+  .brief.brief.brief dl.delivery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .brief.brief.brief dl.delivery > div {
+    grid-column: auto;
+  }
+}
+.delivery {
+  inline-size: 100%;
+}
+.brief.brief.brief dl.delivery dd {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Trạng thái rỗng lần đầu: ba bước đặt sỉ trải đều bề ngang. */
+.first {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding-block: 12px 4px;
+}
+.first h2 {
+  margin: 0;
+}
+.first ol {
+  display: grid;
+  gap: 16px 32px;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.first li {
+  display: grid;
+  gap: 4px;
+  padding-block-start: 10px;
+  border-block-start: 2px solid var(--line);
+  counter-increment: step;
+}
+.first li strong::before {
+  content: counter(step) '. ';
+}
+.first li span {
+  color: var(--muted);
+}
+@media (min-width: 768px) {
+  .first ol {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -53,7 +53,13 @@ export function RequestTable({
               ? `${item.quantity.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? ''}`
               : '—',
         },
-        { key: 'quotes', header: 'Chào giá', numeric: true, cell: (item) => item.liveBids },
+        {
+          key: 'quotes',
+          header: 'Chào giá',
+          numeric: true,
+          // Yêu cầu đã chốt hoặc đã đóng không còn chào giá chờ chọn, nên không ghi số 0.
+          cell: (item) => (item.phase === 'receiving' || item.liveBids ? item.liveBids : '—'),
+        },
         { key: 'needed', header: 'Cần giao', numeric: true, cell: (item) => date(item.neededOn) },
         {
           key: 'deadline',

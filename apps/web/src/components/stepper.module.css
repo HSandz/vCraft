@@ -18,21 +18,12 @@
   background: var(--paper);
 }
 
-.done {
-  border-color: var(--tone-success-border);
-  background: var(--tone-success-bg);
+.done,
+.completed {
+  border-color: var(--leaf);
 }
 .current {
   border-color: var(--night);
-  background: var(--tone-accent-bg);
-}
-.completed {
-  border-color: var(--tone-success-border);
-  background: var(--tone-success-bg);
-}
-/* Bước chưa tới: nền chìm, chữ vẫn giữ đủ tương phản (không làm mờ cả khối). */
-.upcoming {
-  background: var(--mist);
 }
 
 .head {
@@ -77,6 +68,13 @@
   color: var(--ink);
 }
 
+.statusHidden {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
 .statusText {
   font-size: 12px;
   color: var(--muted);
@@ -116,8 +114,61 @@
     gap: 5px;
   }
   .step {
-    padding: 9px;
+    padding: 4px 4px 10px;
     border-width: 0 0 3px;
     border-radius: 0;
+    background: none;
   }
+}
+
+/* Khu làm việc: mỗi bước là một đoạn kẻ trên, không đóng khung từng bước. */
+:global([data-console]) .stepper .step {
+  padding: 8px 0 0;
+  border-width: 2px 0 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* Khung hẹp của khu làm việc: xếp dọc, đường nối mảnh qua các chấm, chỉ bước hiện tại có dòng phụ. */
+@container (width < 420px) {
+  :global([data-console]) .stepper {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  :global([data-console]) .stepper .step {
+    display: grid;
+    justify-content: start;
+    gap: 2px;
+    padding: 0 0 14px;
+    border: 0;
+  }
+  :global([data-console]) .stepper .step:last-child {
+    padding-bottom: 0;
+  }
+  :global([data-console]) .stepper .step:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    inset-block: 26px 2px;
+    inset-inline-start: 11.5px;
+    inline-size: 1px;
+    background: var(--line);
+  }
+  :global([data-console]) .stepper .step.done:not(:last-child)::before {
+    background: var(--leaf);
+  }
+  :global([data-console]) .stepper .statusText {
+    padding-inline-start: 32px;
+  }
+  :global([data-console]) .stepper :is(.done, .upcoming) .statusText {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    clip-path: inset(50%);
+  }
+}
+
+.progress {
+  margin-bottom: 12px;
 }

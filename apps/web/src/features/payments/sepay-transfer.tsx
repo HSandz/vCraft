@@ -129,8 +129,8 @@ export function SandboxSimulateButton({
 }
 
 /**
- * Hướng dẫn chuyển khoản SePay: thẻ 2 cột (trái: QR lớn + số tiền + đếm ngược vòng tròn;
- * phải: 3 bước + các trường sao chép dạng chip). Thăm dò `GET /api/payments/:id/status` mỗi 4 giây;
+ * Hướng dẫn chuyển khoản SePay: hai cột trong thẻ của trang chứa (trái: QR, số tiền, đếm
+ * ngược; phải: các bước và hàng nhãn/giá trị có nút chép). Thăm dò `GET /api/payments/:id/status` mỗi 4 giây;
  * khi ngân hàng báo tiền về thì tự chuyển sang trạng thái xác nhận kèm toast, không tải lại trang.
  */
 export function SepayTransferPanel({
@@ -261,6 +261,7 @@ export function SepayTransferPanel({
     ariaLabel?: string;
     toastWhat?: string;
     code?: boolean;
+    note?: string;
   }[] = [
     { label: 'Ngân hàng', value: active.transfer.bankCode },
     {
@@ -272,7 +273,8 @@ export function SepayTransferPanel({
     },
     { label: 'Chủ tài khoản', value: active.transfer.accountName },
     {
-      label: 'Số tiền (nhập đúng số này)',
+      label: 'Số tiền',
+      note: 'Nhập đúng số này',
       value: vnd(active.transfer.amountVnd),
       copy: active.transfer.amountVnd,
       ariaLabel: 'Sao chép số tiền (nhập đúng số này)',
@@ -319,103 +321,93 @@ export function SepayTransferPanel({
   }
 
   return (
-    <div className={styles.card}>
-      <div className={styles.qrCol}>
-        <div className={styles.qrFrame}>
-          <img
-            className={styles.qr}
-            src={active.transfer.qrUrl}
-            alt={`Mã QR chuyển khoản ${vnd(active.transfer.amountVnd)} tới ${active.transfer.accountName}, nội dung ${active.transfer.content}`}
-            width={268}
-            height={268}
-          />
-        </div>
-        <div className={styles.amountBlock}>
-          <span className={styles.amountLabel}>Số tiền cần chuyển</span>
-          <strong className={styles.amountValue}>{vnd(active.transfer.amountVnd)}</strong>
-        </div>
-        <div className={styles.countdown}>
-          <svg
-            className={styles.ring}
-            viewBox="0 0 44 44"
-            width="44"
-            height="44"
-            aria-hidden="true"
-          >
-            <circle className={styles.ringTrack} cx="22" cy="22" r={RING_RADIUS} />
-            <circle
-              className={styles.ringFill}
-              cx="22"
-              cy="22"
-              r={RING_RADIUS}
-              strokeDasharray={RING_CIRCUMFERENCE}
-              strokeDashoffset={dashOffset}
+    <div className={styles.frame}>
+      <div className={styles.card}>
+        <div className={styles.qrCol}>
+          <div className={styles.qrFrame}>
+            <img
+              className={styles.qr}
+              src={active.transfer.qrUrl}
+              alt={`Mã QR chuyển khoản ${vnd(active.transfer.amountVnd)} tới ${active.transfer.accountName}, nội dung ${active.transfer.content}`}
+              width={268}
+              height={268}
             />
-          </svg>
-          <div className={styles.countdownText}>
-            <strong>Còn {remainingText}</strong>
-            <span>Hạn {dateTime(active.expiresAt)}</span>
+          </div>
+          <div className={styles.amountBlock}>
+            <span className={styles.amountLabel}>Số tiền cần chuyển</span>
+            <strong className={styles.amountValue}>{vnd(active.transfer.amountVnd)}</strong>
+          </div>
+          <div className={styles.countdown}>
+            <svg
+              className={styles.ring}
+              viewBox="0 0 44 44"
+              width="44"
+              height="44"
+              aria-hidden="true"
+            >
+              <circle className={styles.ringTrack} cx="22" cy="22" r={RING_RADIUS} />
+              <circle
+                className={styles.ringFill}
+                cx="22"
+                cy="22"
+                r={RING_RADIUS}
+                strokeDasharray={RING_CIRCUMFERENCE}
+                strokeDashoffset={dashOffset}
+              />
+            </svg>
+            <div className={styles.countdownText}>
+              <strong>Còn {remainingText}</strong>
+              <span>Hạn {dateTime(active.expiresAt)}</span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className={styles.infoCol}>
-        <ol className={styles.steps}>
-          <li>
-            <span className={styles.stepNum} aria-hidden="true">
-              1
-            </span>
-            <span>Mở app ngân hàng</span>
-          </li>
-          <li>
-            <span className={styles.stepNum} aria-hidden="true">
-              2
-            </span>
-            <span>Quét mã QR</span>
-          </li>
-          <li>
-            <span className={styles.stepNum} aria-hidden="true">
-              3
-            </span>
-            <span>Giữ nguyên nội dung chuyển khoản</span>
-          </li>
-        </ol>
+        <div className={styles.infoCol}>
+          <ol className={styles.steps}>
+            <li>Mở app ngân hàng</li>
+            <li>Quét mã QR</li>
+            <li>Giữ nguyên nội dung chuyển khoản</li>
+          </ol>
 
-        <dl className={styles.details}>
-          {rows.map((row) => (
-            <div key={row.label} className={styles.detail}>
-              <dt>{row.label}</dt>
-              <dd className={row.code ? styles.code : undefined}>{row.value}</dd>
-              {row.copy && (
-                <CopyChipButton
-                  value={row.copy}
-                  ariaLabel={row.ariaLabel!}
-                  toastWhat={row.toastWhat!}
-                />
-              )}
-            </div>
-          ))}
-        </dl>
+          <dl className={styles.details}>
+            {rows.map((row) => (
+              <div key={row.label} className={styles.detail}>
+                <dt>{row.label}</dt>
+                <dd className={row.code ? styles.code : undefined}>
+                  {row.value}
+                  {row.note && <small>{row.note}</small>}
+                </dd>
+                {row.copy && (
+                  <CopyChipButton
+                    value={row.copy}
+                    ariaLabel={row.ariaLabel!}
+                    toastWhat={row.toastWhat!}
+                  />
+                )}
+              </div>
+            ))}
+          </dl>
 
-        <p
-          className={status.data?.reviewPending ? styles.reviewWarn : styles.pollStatus}
-          role="status"
-        >
-          {status.data?.reviewPending ? (
-            'Đã nhận một khoản chuyển khoản nhưng số tiền không khớp; bộ phận tài chính sẽ đối soát và hoàn tiền. Bạn có thể chuyển lại đúng số tiền.'
-          ) : (
-            <>
-              <span className={styles.pulseDot} aria-hidden="true" />
-              <span>Đang chờ ngân hàng báo… Trang tự cập nhật khi nhận được tiền.</span>
-            </>
-          )}
-        </p>
-        {status.isError && (
-          <p className={styles.errorText} role="alert">
-            Chưa kiểm tra được trạng thái, đang thử lại…
+          <p
+            className={status.data?.reviewPending ? styles.reviewWarn : styles.pollStatus}
+            role="status"
+          >
+            {status.data?.reviewPending ? (
+              'Đã nhận một khoản chuyển khoản nhưng số tiền không khớp; bộ phận tài chính sẽ đối soát và hoàn tiền. Bạn có thể chuyển lại đúng số tiền.'
+            ) : (
+              <>
+                <span className={styles.pulseDot} aria-hidden="true" />
+                <span>Đang chờ ngân hàng báo… Trang tự cập nhật khi nhận được tiền.</span>
+              </>
+            )}
           </p>
-        )}
-        {sandboxAction && <div className={styles.sandboxSlot}>{sandboxAction}</div>}
+          {status.isError && (
+            <p className={styles.errorText} role="alert">
+              Chưa kiểm tra được trạng thái, đang thử lại…
+            </p>
+          )}
+          {sandboxAction && <div className={styles.sandboxSlot}>{sandboxAction}</div>}
+        </div>
       </div>
     </div>
   );

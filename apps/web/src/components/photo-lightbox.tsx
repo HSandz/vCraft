@@ -77,7 +77,7 @@ export function PhotoViewer({
       carousel={{ finite: photos.length <= 1 }}
       render={photos.length <= 1 ? { buttonPrev: () => null, buttonNext: () => null } : undefined}
       controller={{ closeOnBackdropClick: true }}
-      styles={{ container: { backgroundColor: 'rgb(27 20 46 / 0.94)' } }}
+      styles={{ container: { backgroundColor: 'rgb(27 20 46)' } }}
       slides={photos.map((photo, position) => ({
         src: photo.large,
         alt: photo.alt || `${label} ${position + 1}`,

@@ -25,6 +25,46 @@ const BRAND_MOMENTS = [
 export const HOME_MOMENTS = BRAND_MOMENTS.slice(0, 8);
 export const VILLAGE_MOMENTS = BRAND_MOMENTS.slice(8);
 
+// Mỗi mốc khớp giờ và nội dung của ảnh `brand-day-*` (kế hoạch ảnh §7.4).
+export const DAY_TIMELINE = [
+  {
+    time: '03:00',
+    title: 'Chợ hoa đêm Tây Tựu',
+    caption: 'Từ nửa đêm đến rạng sáng, trục đường hoa sáng đèn theo từng chuyến xe rời làng.',
+    image: 'day-0300-market',
+  },
+  {
+    time: '05:30',
+    title: 'Cắt hoa sương sớm',
+    caption: 'Cắt cành khi sương còn đọng trên lá để giữ thân căng nước và bền cánh.',
+    image: 'day-0530-harvest',
+  },
+  {
+    time: '08:00',
+    title: 'Đóng bó giấy kraft',
+    caption: 'Phân loại từng cỡ nụ, bọc giấy kraft thoáng ẩm và gắn tem lô tại sân vườn.',
+    image: 'day-0800-bundling',
+  },
+  {
+    time: '11:00',
+    title: 'Chăm luống trong nhà lưới',
+    caption: 'Phun sương giữ ẩm, tỉa nụ phụ và dựng dây đỡ cho thân hoa thẳng.',
+    image: 'day-1100-greenhouse',
+  },
+  {
+    time: '16:00',
+    title: 'Hoa rời làng',
+    caption: 'Bó hoa xếp lên xe, theo đường làng ra phố cho kịp chuyến giao.',
+    image: 'day-1600-delivery',
+  },
+  {
+    time: '18:30',
+    title: 'Thắp đèn trên ruộng cúc',
+    caption: 'Kéo dài thời gian chiếu sáng để điều tiết thời điểm phân hóa mầm hoa đón vụ Tết.',
+    image: 'day-1830-lamps',
+  },
+] as const;
+
 /**
  * Các lứa cùng công đoạn thường dùng ảnh giống nhau; mỗi công đoạn chỉ hiện một khung trên một trang.
  * API trả mốc mới nhất trước, nên giữ mốc gặp đầu tiên.

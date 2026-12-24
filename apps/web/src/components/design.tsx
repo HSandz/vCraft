@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Radio } from './controls';
 import { date, money } from '../lib/format';
@@ -49,40 +49,6 @@ export function Segmented({
         ))}
       </div>
     </fieldset>
-  );
-}
-export function Sheet({
-  open,
-  title,
-  children,
-  onClose,
-}: {
-  open: boolean;
-  title: string;
-  children: ReactNode;
-  onClose: () => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const id = useId();
-  useEffect(() => {
-    if (open) ref.current?.showModal();
-    else ref.current?.close();
-  }, [open]);
-  return (
-    <dialog ref={ref} className={styles.sheet} aria-labelledby={id} onClose={onClose}>
-      <div className={styles.sheetTitle}>
-        <h2 id={id}>{title}</h2>
-        <button
-          type="button"
-          ref={(element) => element?.setAttribute('autofocus', '')}
-          aria-label="Đóng bộ lọc"
-          onClick={() => ref.current?.close()}
-        >
-          ×
-        </button>
-      </div>
-      {children}
-    </dialog>
   );
 }
 export type StatusState = 'open' | 'closed' | 'paused' | 'none' | 'growing';

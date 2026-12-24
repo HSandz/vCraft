@@ -43,6 +43,8 @@
   --dusk: #221a38;
   --lamp: #f1ca78;
   --mist: #faf8f3;
+  --link: var(--night);
+  --link-hover: #6a48b5;
   --paper: #fff;
   --ink: #251e31;
   --muted: #625b6d;
@@ -104,6 +106,10 @@
   --space-8: 72px;
   --space-9: 112px;
   --gutter: clamp(16px, 4vw, 56px);
+  /* Một bề rộng trang cho đầu trang, nội dung và chân trang (mép nội dung = mép logo, lề `--gutter`). */
+  --page-width: 1584px;
+  /* Một nhịp giữa các mục của trang chi tiết (hoa, vườn). */
+  --section-gap: 40px;
   --radius-control: 8px;
   --radius-card: 16px;
   --panel-shadow: 0 2px 4px #28193904, 0 8px 24px #28193906;
@@ -186,16 +192,47 @@ button:disabled {
 button[aria-busy='true'] {
   cursor: progress;
 }
+/* Không liên kết hay nút nào gạch chân, kể cả khi trỏ hoặc nhận tiêu điểm: trỏ vào thì đổi màu
+   (`--link-hover`) hoặc nền/viền; tiêu điểm bàn phím dùng viền `--focus`. */
 a {
   color: inherit;
-  text-underline-offset: 0.23em;
+  text-decoration: none;
 }
-a:hover {
-  color: var(--night);
+/* `:where` giữ độ ưu tiên bằng một lớp: liên kết dạng nút vẫn giữ màu chữ của nút. */
+:where(a):hover {
+  color: var(--link-hover);
+}
+/* Liên kết trong câu nhận ra lúc nghỉ bằng màu thương hiệu và chữ đậm. */
+p a:where(:not([class])) {
+  color: var(--link);
+  font-weight: 600;
+}
+p a:where(:not([class])):hover {
+  color: var(--link-hover);
+}
+summary:where(:hover) {
+  color: var(--link-hover);
+}
+/* Leaflet tự gạch chân liên kết ghi nguồn. */
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--link);
+  text-decoration: none;
+}
+.leaflet-container .leaflet-control-attribution a:is(:hover, :focus-visible) {
+  color: var(--link-hover);
+  text-decoration: none;
+}
+.leaflet-container .leaflet-bar a:hover {
+  background: var(--mist);
+  color: var(--link-hover);
 }
 img {
   max-width: 100%;
   display: block;
+}
+/* Lớp trong của Leaflet dùng z-index tới 1000: gói lại để bản đồ không đè thanh điều hướng, menu. */
+.leaflet-container {
+  isolation: isolate;
 }
 h1,
 h2,
@@ -339,14 +376,13 @@ h1[tabindex='-1']:focus {
 }
 [data-theme='dark'] {
   --focus: var(--lamp);
+  --link: var(--lamp);
+  --link-hover: var(--lamp);
   color: var(--paper);
   background-color: var(--dusk);
 }
 [data-theme='dark'] :focus-visible {
   outline-color: var(--lamp);
-}
-[data-theme='dark'] a:hover {
-  color: var(--lamp);
 }
 @media (prefers-reduced-motion: no-preference) {
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
@@ -394,8 +430,9 @@ h1[tabindex='-1']:focus {
     color: var(--night);
     font-size: 14px;
     font-weight: 600;
-    text-underline-offset: 5px;
-    text-decoration-color: var(--line);
+  }
+  .mobileSections a:hover {
+    color: var(--link-hover);
   }
   :is(#hoa-theo-mua, #trai-nghiem, #tin-lang, #dau-an, #lich-hoa, #nhat-ky) {
     scroll-margin-top: calc(var(--header-h) + 12px);
@@ -669,4 +706,9 @@ html[data-input='keyboard']::view-transition-new(*) {
 [data-sonner-toaster] {
   --width: 380px;
   font-family: 'Be Vietnam Pro', sans-serif;
+}
+@media (min-width: 768px) {
+  :root {
+    --section-gap: 64px;
+  }
 }

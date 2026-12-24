@@ -1,4 +1,9 @@
 /* Thẻ chuyến giao trên trang chi tiết đơn và bảng chuyến của nhà vườn/BQL. */
+.groups {
+  display: grid;
+  gap: 1rem;
+}
+
 .card {
   display: grid;
   gap: 0.9rem;
@@ -31,11 +36,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.9rem 1.25rem;
+}
+
+.body > :first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
 .photos {
   display: grid;
   gap: 0.4rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
 }
 
 .photos h4 {
@@ -43,4 +58,60 @@
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
+}
+
+/* Bàn điều hành: chuyến nằm trong khung đã có viền, không thêm khung thứ hai. */
+:global([data-console]) .card {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+:global([data-console]) .groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  gap: 0 32px;
+}
+:global([data-console]) .group {
+  padding-block: 16px;
+  border-block-end: 1px solid var(--line);
+}
+:global([data-console]) .group:has(h3 ~ div > article + article) {
+  grid-column: 1 / -1;
+}
+:global([data-console]) .list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr));
+  gap: 16px 32px;
+}
+.photos ul button {
+  inline-size: 8rem;
+  block-size: 8rem;
+}
+
+/* Dữ kiện chuyến chia ba cột đều, ảnh ở bên phải. */
+:global([data-console]) .body > dl {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 640px) {
+  :global([data-console]) .body > dl > div {
+    grid-column: auto;
+  }
+}
+:global([data-console]) .group:last-child {
+  padding-block-end: 0;
+  border-block-end: 0;
+}
+
+/* Tên người nhận và mã nhận hàng cùng hàng khi đủ rộng. */
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  column-gap: 12px;
+  align-items: end;
+}
+/* "Chọn ảnh" và "Chụp ảnh" cùng một kiểu. */
+:global([data-console]) .card [data-picker] > button {
+  background: var(--paper);
 }

@@ -1,0 +1,66 @@
+.frame {
+  container-type: inline-size;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.main,
+.aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+}
+/* Cột phải là khung đo để dữ kiện và tiến trình đổi sang dạng hàng khi hẹp. */
+.aside {
+  container-type: inline-size;
+}
+/* Khoảng cách giữa các khối do lưới giữ. */
+.frame.frame.frame .main > *,
+.frame.frame.frame .aside > * {
+  margin-block: 0;
+}
+.main form {
+  max-inline-size: none;
+}
+.first {
+  order: -1;
+}
+.actions {
+  position: sticky;
+  inset-block-end: var(--bottom-bar-h, 0px);
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  box-shadow: 0 -8px 16px -12px rgb(37 30 49 / 0.35);
+}
+@container (width >= 960px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+  }
+  .aside {
+    position: sticky;
+    inset-block-start: calc(var(--header-h) + 16px);
+    order: 0;
+  }
+}
+/* Ô được cuộn tới khi nhập không nằm dưới thanh lưu và thanh điều hướng. */
+.main :is(input, select, textarea) {
+  scroll-margin-block: calc(var(--header-h) + 16px) calc(var(--bottom-bar-h, 0px) + 80px);
+}
+/* Màn thấp (bàn phím mở, điện thoại nằm ngang): thanh lưu trở về cuối biểu mẫu để không che ô nhập. */
+@media (max-height: 500px) {
+  .actions {
+    position: static;
+  }
+}

@@ -3,9 +3,10 @@ import { BidComparison, WaitingFarms } from './bid-comparison';
 import { BuyerSplitMatrix, RequestedFlowers, SpecificationQuote, contactFacts } from './rfq-lines';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
+import { Icon } from '../../components/icons';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { FactList } from '../../components/fact-list';
-import { ActionLink, Empty, Notice, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Empty, Notice, StatusPill } from '../../components/ui';
 import controls from '../../components/ui.module.css';
 import { dateTime, date, dayTimeInVietnam, money, unitName } from '../../lib/format';
 import { bundleHint } from '../../lib/quantity';
@@ -21,9 +22,11 @@ import {
 } from '../workspace/data';
 import { Command, Control } from '../workspace/forms';
 import { RequestTable } from './request-table';
+import { DetailLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
+import photos from './photos.module.css';
+import progressStyles from './progress.module.css';
 import { useBuyerWorkOverview } from '../workspace/work-items';
-import { BuyerOverviewTiles } from '../workspace/overview';
 import styles from '../workspace/workspace.module.css';
 import {
   buyerRequests,
@@ -37,6 +40,30 @@ import { DraftEditor, NewDraft } from './draft';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
 import { ActionMenu } from '../workspace/action-menu';
 import { PageStatusHeader } from '../workspace/page-status';
+
+const wholesaleSteps = [
+  ['Gửi yêu cầu', 'Ghi loại hoa, số lượng và ngày cần giao, rồi gửi tới các nhà vườn.'],
+  ['Nhận chào giá', 'Nhà vườn gửi giá và số lượng cung ứng. Bạn so sánh các chào giá.'],
+  ['Chốt và đặt cọc', 'Chọn một hoặc nhiều vườn, đặt cọc để vườn bắt đầu làm.'],
+];
+
+/** Chưa có yêu cầu nào: nói ngắn cách đặt sỉ trước khi tạo yêu cầu đầu tiên. */
+function FirstRequest() {
+  return (
+    <div className={progressStyles.first}>
+      <h2>Bạn chưa có yêu cầu nào</h2>
+      <ol>
+        {wholesaleSteps.map(([title, text]) => (
+          <li key={title}>
+            <strong>{title}</strong>
+            <span>{text}</span>
+          </li>
+        ))}
+      </ol>
+      <ActionLink to={buyerRequests + '/tao'}>Tạo yêu cầu</ActionLink>
+    </div>
+  );
+}
 
 export function BuyerRequestsPage() {
   return (
@@ -58,7 +85,17 @@ function RequestList() {
   if (status) filters.set('status', status);
   if (turn) filters.set('turn', '1');
   const query = useWorkspaceQuery<Page<RequestSummary>>(`${quotePath}?${filters}`);
+  const filtered = Boolean(q || status || turn);
+  // Chưa từng tạo yêu cầu: chưa có gì để lọc, nút tạo nằm ngay sau ba bước hướng dẫn.
+  const first = !filtered && query.data?.total === 0;
   const stageMap: Record<string, string> = requestStages;
+  // 0 khi đang tải (chip ẩn), null khi nguồn số liệu lỗi.
+  const count = (label: string) => {
+    const tile = overview.tiles.find((item) => item.label === label);
+    return tile?.error ? null : (tile?.count ?? 0);
+  };
+  const turnCount = count('Đến lượt bạn');
+  const lateCount = count('Trễ hạn');
   const chips = [
     ...(q
       ? [
@@ -88,66 +125,102 @@ function RequestList() {
           },
         ]
       : []),
-    ...(turn
-      ? [
-          {
-            key: 'turn',
-            label: 'Chỉ yêu cầu đến lượt bạn',
-            onRemove: () => {
-              const next = new URLSearchParams(params);
-              next.delete('den-luot');
-              next.delete('trang');
-              setParams(next);
-            },
-          },
-        ]
-      : []),
   ];
   return (
     <Workspace
       title="Yêu cầu báo giá"
-      actions={<ActionLink to={buyerRequests + '/tao'}>Tạo yêu cầu</ActionLink>}
+      actions={first ? undefined : <ActionLink to={buyerRequests + '/tao'}>Tạo yêu cầu</ActionLink>}
     >
-      <BuyerOverviewTiles {...overview} />
       <section className={styles.panel} aria-label="Yêu cầu báo giá của tôi">
-        <ListFilters
-          search={q}
-          statuses={requestStages}
-          initialStatus={status}
-          chips={chips}
-          onClear={() => setParams(new URLSearchParams())}
-          onFilter={(values, options) => {
-            const next = new URLSearchParams();
-            const search = String(values.get('q') ?? '').trim();
-            const state = String(values.get('status') ?? '');
-            if (search) next.set('tim', search);
-            if (state) next.set('trang-thai', state);
-            if (values.get('turn') === '1') next.set('den-luot', '1');
-            setParams(next, options);
-          }}
-        >
-          <Checkbox
-            name="turn"
-            value="1"
-            label="Chỉ yêu cầu đến lượt bạn"
-            checked={turnChecked}
-            onChange={(event) => setTurnChecked(event.target.checked)}
-          />
-        </ListFilters>
+        {!first && (
+          <ListFilters
+            search={q}
+            statuses={requestStages}
+            initialStatus={status}
+            chips={chips}
+            onClear={() => setParams(new URLSearchParams())}
+            onFilter={(values, options) => {
+              const next = new URLSearchParams();
+              const search = String(values.get('q') ?? '').trim();
+              const state = String(values.get('status') ?? '');
+              if (search) next.set('tim', search);
+              if (state) next.set('trang-thai', state);
+              if (values.get('turn') === '1') next.set('den-luot', '1');
+              setParams(next, options);
+            }}
+          >
+            <ul className={progressStyles.chips} aria-label="Tóm tắt công việc">
+              {(turn || turnChecked || turnCount !== 0) && (
+                <li>
+                  <Checkbox
+                    name="turn"
+                    value="1"
+                    aria-label="Chỉ yêu cầu đến lượt bạn"
+                    label={
+                      turnCount === null
+                        ? 'Đến lượt bạn – Không tải được'
+                        : `Đến lượt bạn ${turnCount}`
+                    }
+                    checked={turnChecked}
+                    onChange={(event) => setTurnChecked(event.target.checked)}
+                  />
+                </li>
+              )}
+              {lateCount !== 0 && (
+                <li className={progressStyles.elsewhere}>
+                  <ActionLink to="/don-hang?tre-han=1" tone="secondary">
+                    {lateCount === null
+                      ? 'Trễ hạn – Không tải được'
+                      : `${lateCount} đơn sỉ trễ hạn`}
+                    <Icon name="arrowRight" />
+                  </ActionLink>
+                </li>
+              )}
+            </ul>
+          </ListFilters>
+        )}
+        {Boolean(overview.error) && (
+          <Notice
+            tone="error"
+            action={
+              <Button type="button" tone="quiet" onClick={overview.retry}>
+                Thử lại
+              </Button>
+            }
+          >
+            Không tải được một số số liệu tổng quan.
+          </Notice>
+        )}
         <QueryContent
           query={query}
-          empty={(data) => !data.items.length}
-          emptyTitle="Không tìm thấy yêu cầu"
-          next={<Link to={buyerRequests + '/tao'}>Tạo yêu cầu báo giá mới</Link>}
+          empty={(data) => !data.items.length && (filtered || data.total > 0)}
+          emptyTitle={filtered ? 'Không tìm thấy yêu cầu' : 'Trang này không có yêu cầu'}
+          next={
+            filtered ? (
+              <Button
+                type="button"
+                tone="secondary"
+                onClick={() => setParams(new URLSearchParams())}
+              >
+                Bỏ lọc để xem tất cả
+              </Button>
+            ) : (
+              <ActionLink to={buyerRequests + '/tao'}>Tạo yêu cầu</ActionLink>
+            )
+          }
         >
-          {({ items }) => (
-            <RequestTable
-              label="Danh sách yêu cầu báo giá"
-              route={buyerRequests}
-              items={items}
-              highlightBuyerTurn
-            />
-          )}
+          {({ items }) =>
+            items.length ? (
+              <RequestTable
+                label="Danh sách yêu cầu báo giá"
+                route={buyerRequests}
+                items={items}
+                highlightBuyerTurn
+              />
+            ) : (
+              <FirstRequest />
+            )
+          }
         </QueryContent>
         {query.data && (
           <ListPager
@@ -201,13 +274,14 @@ function RequestLoader({ id }: { id: string }) {
               </>
             ) : (
               <>
-                <BuyerRequestHeader request={request} />
-                <section className={styles.panel} aria-labelledby="request-steps">
-                  <h2 id="request-steps">Tiến trình</h2>
-                  <Steps request={request} />
-                </section>
-                <RequestDecisions request={request} />
-                <RequestSummaryPanel request={request} />
+                <DetailLayout asideFirst aside={<BuyerRequestHeader request={request} />}>
+                  <section className={styles.panel} aria-labelledby="request-steps">
+                    <h2 id="request-steps">Tiến trình</h2>
+                    <Steps request={request} />
+                  </section>
+                  <RequestDecisions request={request} />
+                  <RequestSummaryPanel request={request} />
+                </DetailLayout>
               </>
             )}
           </>
@@ -233,7 +307,7 @@ function NextStep({ request, inline = false }: { request: RequestDetail; inline?
   if (inline)
     return (
       <p>
-        <strong>Bước tiếp theo{actor ? ` · ${actor}` : ''}</strong>
+        <strong>Bước tiếp theo{actor ? ` (${actor.toLowerCase()})` : ''}</strong>
         <br />
         {text}
       </p>
@@ -317,6 +391,7 @@ function BuyerRequestHeader({ request }: { request: RequestDetail }) {
           <Command
             endpoint={endpoint + '/duplicate'}
             label="Sao chép thành bản nháp"
+            icon="copy"
             after={(data) => {
               if (data && typeof data === 'object' && 'id' in data)
                 navigate(`${buyerRequests}/${data.id}`);
@@ -401,13 +476,16 @@ export function RequestSummaryPanel({ request }: { request: RequestDetail }) {
             {
               label: 'Nhận hoa',
               value: request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress,
-              wide: true,
+              wide:
+                request.receiveMethod !== 'pickup' && (request.deliveryAddress?.length ?? 0) > 32,
             },
             ...contactFacts(request.contact),
           ]}
         />
       </section>
-      <PhotoLightbox photos={request.images} label="Ảnh tham khảo" />
+      <div className={photos.large}>
+        <PhotoLightbox photos={request.images} label="Ảnh tham khảo" />
+      </div>
     </section>
   );
 }
@@ -435,20 +513,22 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
         {['sent', 'bidding'].includes(request.status) && request.phase === 'receiving' && (
           <ExtendBidding request={request} />
         )}
-        {canDecide && live && request.phase === 'receiving' && (
-          <Command
-            endpoint={endpoint + '/close-bidding'}
-            label="Đóng nhận chào giá"
-            confirm="Yêu cầu không nhận thêm chào giá mới và không mở lại được."
-          />
-        )}
-        {canDecide && live && request.scope === 'general' && !request.coordinationRequestedAt && (
-          <Command
-            endpoint={endpoint + '/request-coordination'}
-            label="Nhờ BQL điều phối"
-            confirm="Yêu cầu được chuyển cho Ban quản lý lập phương án cung ứng để bạn duyệt. Không rút lại được."
-          />
-        )}
+        <div className={progressStyles.footer}>
+          {canDecide && live && request.phase === 'receiving' && (
+            <Command
+              endpoint={endpoint + '/close-bidding'}
+              label="Đóng nhận chào giá"
+              confirm="Yêu cầu không nhận thêm chào giá mới và không mở lại được."
+            />
+          )}
+          {canDecide && live && request.scope === 'general' && !request.coordinationRequestedAt && (
+            <Command
+              endpoint={endpoint + '/request-coordination'}
+              label="Nhờ BQL điều phối"
+              confirm="Yêu cầu được chuyển cho Ban quản lý lập phương án cung ứng để bạn duyệt. Không rút lại được."
+            />
+          )}
+        </div>
       </section>
       {(request.coordinationRequestedAt || request.awaitingPlanId) && (
         <div id="phuong-an">
@@ -600,8 +680,8 @@ export function PlanView({ plan }: { plan: Plan }) {
     <>
       <h3>{plan.partial ? 'Cung ứng một phần' : 'Cung ứng đủ số lượng'}</h3>
       <p>
-        {statuses[plan.status] ?? plan.status} · {plan.totalQuantity.toLocaleString('vi-VN')}{' '}
-        {plan.lines.some((line) => line.rfqLineItemId) ? 'đơn vị theo dòng' : unitName[plan.unit]} ·{' '}
+        {statuses[plan.status] ?? plan.status}, {plan.totalQuantity.toLocaleString('vi-VN')}{' '}
+        {plan.lines.some((line) => line.rfqLineItemId) ? 'đơn vị theo dòng' : unitName[plan.unit]},{' '}
         <strong>{money(plan.totalValue)}</strong>
       </p>
       {plan.note && <p>{plan.note}</p>}
@@ -610,10 +690,10 @@ export function PlanView({ plan }: { plan: Plan }) {
         {plan.lines.map((line) => (
           <li key={line.id}>
             {line.artisan?.name}
-            {line.title && ' · ' + line.title} · {line.quantity.toLocaleString('vi-VN')}{' '}
-            {unitName[line.unit ?? plan.unit]} × {money(line.unitPrice)} = {money(line.total)} ·
-            Giao {date(line.deliverableOn)}
-            {line.late ? ' · Giao sau ngày khách cần' : ''}
+            {line.title && ', ' + line.title}: {line.quantity.toLocaleString('vi-VN')}{' '}
+            {unitName[line.unit ?? plan.unit]} × {money(line.unitPrice)} = {money(line.total)}, giao{' '}
+            {date(line.deliverableOn)}
+            {line.late ? ', sau ngày khách cần' : ''}
           </li>
         ))}
       </ul>

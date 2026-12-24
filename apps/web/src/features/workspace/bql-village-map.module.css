@@ -21,13 +21,9 @@
   color: var(--muted);
 }
 
-.badge {
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--mist);
-  border: 1px solid var(--line);
-  color: var(--night);
-  font-weight: 600;
+.counts {
+  flex: 1 1 100%;
+  margin: 0;
 }
 
 .mapWrap {

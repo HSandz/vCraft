@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Disclosure } from '../../components/disclosure';
-import { ActionLink, Button, Photo, StatusPill } from '../../components/ui';
+import { Drawer } from '../../components/drawer';
+import { Icon } from '../../components/icons';
+import { ActionLink, Button, Empty, Photo, StatusPill } from '../../components/ui';
 import { money, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Category, Media, Page } from '../../lib/types';
@@ -16,10 +17,12 @@ import {
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
+import { FormLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
 import styles from '../workspace/workspace.module.css';
 import { ActionMenu } from '../workspace/action-menu';
+import catalogStyles from './catalog.module.css';
 import manageStyles from './manage.module.css';
 
 type SortField = 'name' | 'price' | 'stock' | 'status';
@@ -189,7 +192,7 @@ function ProductWorkspace() {
         </QueryContent>
       ) : (
         <section className={styles.panel}>
-          <h2>Danh sách sản phẩm</h2>
+          <h2 data-list-title>Danh sách sản phẩm</h2>
           <ListFilters
             search={q}
             initialStatus={status}
@@ -235,8 +238,24 @@ function ProductWorkspace() {
           <QueryContent
             query={list}
             empty={(data) => !data.items.length}
-            emptyTitle="Chưa tìm thấy sản phẩm"
-            next={<ActionLink to={route + '?tao=1'}>Thêm sản phẩm</ActionLink>}
+            emptyTitle={
+              params.get('tim') || params.get('trang-thai')
+                ? 'Chưa tìm thấy sản phẩm'
+                : 'Bạn chưa có sản phẩm nào'
+            }
+            next={
+              params.get('tim') || params.get('trang-thai') ? (
+                <Button
+                  type="button"
+                  tone="secondary"
+                  onClick={() => setParams(new URLSearchParams())}
+                >
+                  Bỏ lọc để xem tất cả
+                </Button>
+              ) : (
+                <ActionLink to={route + '?tao=1'}>Thêm sản phẩm</ActionLink>
+              )
+            }
           >
             {() => (
               <>
@@ -356,10 +375,13 @@ function ProductWorkspace() {
                           </td>
                           <td className={manageStyles.actionCell}>
                             <ActionMenu compact context={row.name}>
-                              <Link to={`${route}?id=${row.id}`}>Sửa sản phẩm</Link>
+                              <Link to={`${route}?id=${row.id}`}>
+                                <Icon name="edit" /> Sửa sản phẩm
+                              </Link>
                               {row.status === 'visible' && (
                                 <Command
                                   endpoint={`${endpoint}/${row.id}/hide`}
+                                  icon="eyeOff"
                                   label="Ẩn sản phẩm"
                                 />
                               )}
@@ -417,9 +439,15 @@ function ProductWorkspace() {
                           </div>
                         </div>
                         <ActionMenu compact context={row.name}>
-                          <Link to={`${route}?id=${row.id}`}>Sửa sản phẩm</Link>
+                          <Link to={`${route}?id=${row.id}`}>
+                            <Icon name="edit" /> Sửa sản phẩm
+                          </Link>
                           {row.status === 'visible' && (
-                            <Command endpoint={`${endpoint}/${row.id}/hide`} label="Ẩn sản phẩm" />
+                            <Command
+                              endpoint={`${endpoint}/${row.id}/hide`}
+                              icon="eyeOff"
+                              label="Ẩn sản phẩm"
+                            />
                           )}
                         </ActionMenu>
                       </li>
@@ -450,79 +478,164 @@ function ProductEditor({ product }: { product?: ProductDetail }) {
   const [, setParams] = useSearchParams();
   const categories = useWorkspaceQuery<Category[]>('/api/categories');
   return (
-    <>
-      <section className={styles.panel}>
-        <h2>Thông tin sản phẩm</h2>
-        <QueryContent
-          query={categories}
-          empty={(data) => !data.length}
-          emptyTitle="Chưa có phân loại hoa"
-          next="Liên hệ Ban quản lý để bổ sung danh mục."
-        >
-          {(items) => <ProductForm categories={items} product={product} />}
-        </QueryContent>
-      </section>
-      {product && (
-        <>
-          <section className={styles.panel}>
-            <h2>Ảnh sản phẩm</h2>
-            <MediaEditor
-              label="Ảnh sản phẩm"
-              ownerId={product.id}
-              ownerType="product"
-              maximum={10}
-              images={product.images}
-            />
-          </section>
-          <section className={styles.panel}>
-            <h2>Quy cách &amp; biến thể sản phẩm</h2>
-            <ProductVariantsPanel product={product} />
-          </section>
-          <section className={styles.panel}>
-            <h2>Hiển thị trên triển lãm</h2>
-            <p>
-              {productStates[product.status]} · {product.publicBatches} lô công khai
-            </p>
-            {product.status === 'visible' ? (
-              <div className={styles.actions}>
-                <ActionLink tone="quiet" to={`/hoa/${product.slug}`}>
-                  Xem sản phẩm trên triển lãm
-                </ActionLink>
-                <Command endpoint={`${endpoint}/${product.id}/hide`} label="Ẩn sản phẩm" />
-              </div>
-            ) : (
-              <>
-                <p>Cần có ảnh và ít nhất một lô đã công bố hoặc đã đóng.</p>
-                <div className={styles.actions}>
-                  {product.publicBatches === 0 && (
-                    <ActionLink tone="quiet" to="/quan-ly/lo?tao=1">
-                      Tạo lô hoa mới
+    <QueryContent
+      query={categories}
+      empty={(data) => !data.length}
+      emptyTitle="Chưa có phân loại hoa"
+      next="Liên hệ Ban quản lý để bổ sung danh mục."
+    >
+      {(items) => (
+        <ProductForm
+          categories={items}
+          product={product}
+          aside={
+            product && (
+              <section className={styles.panel}>
+                <h2>Hiển thị trên triển lãm</h2>
+                <p>
+                  {productStates[product.status]}, {product.publicBatches} lô công khai
+                </p>
+                {product.status === 'visible' ? (
+                  <div className={styles.actions}>
+                    <ActionLink tone="secondary" to={`/hoa/${product.slug}`}>
+                      Xem sản phẩm trên triển lãm
                     </ActionLink>
-                  )}
-                  <Command endpoint={`${endpoint}/${product.id}/show`} label="Hiển thị sản phẩm" />
-                  {product.publicBatches === 0 && (
-                    <ActionMenu>
+                    <Command
+                      endpoint={`${endpoint}/${product.id}/hide`}
+                      icon="eyeOff"
+                      label="Ẩn sản phẩm"
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <p>Cần có ảnh và ít nhất một lô đã công bố hoặc đã đóng.</p>
+                    <div className={styles.actions}>
+                      {product.publicBatches === 0 && (
+                        <ActionLink tone="secondary" to="/quan-ly/lo?tao=1">
+                          Tạo lô hoa mới
+                        </ActionLink>
+                      )}
                       <Command
-                        endpoint={`${endpoint}/${product.id}`}
-                        method="DELETE"
-                        label="Xóa sản phẩm"
-                        danger
-                        confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
-                        after={() => setParams({}, { preventScrollReset: true })}
+                        endpoint={`${endpoint}/${product.id}/show`}
+                        icon="eye"
+                        label="Hiển thị sản phẩm"
                       />
-                    </ActionMenu>
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-        </>
+                      {product.publicBatches === 0 && (
+                        <ActionMenu>
+                          <Command
+                            endpoint={`${endpoint}/${product.id}`}
+                            method="DELETE"
+                            icon="trash"
+                            label="Xóa sản phẩm"
+                            danger
+                            confirm="Sản phẩm chưa có lô công khai và ảnh của sản phẩm sẽ bị xóa hẳn."
+                            after={() => setParams({}, { preventScrollReset: true })}
+                          />
+                        </ActionMenu>
+                      )}
+                    </div>
+                  </>
+                )}
+              </section>
+            )
+          }
+        >
+          {product && (
+            <>
+              <section className={styles.panel}>
+                <h2>Ảnh sản phẩm</h2>
+                <MediaEditor
+                  label="Ảnh sản phẩm"
+                  ownerId={product.id}
+                  ownerType="product"
+                  maximum={10}
+                  images={product.images}
+                />
+              </section>
+              <section className={styles.panel}>
+                <ProductVariantsPanel product={product} />
+              </section>
+            </>
+          )}
+        </ProductForm>
       )}
-    </>
+    </QueryContent>
   );
 }
 
-function ProductForm({ categories, product }: { categories: Category[]; product?: ProductDetail }) {
+interface Draft {
+  name: string;
+  categoryId: string;
+  unit: string;
+  referencePrice: number;
+  retailPrice: number;
+  months: number[];
+}
+
+function ProductPreview({
+  draft,
+  categories,
+  cover,
+}: {
+  draft: Draft;
+  categories: Category[];
+  cover?: Media;
+}) {
+  const unit = unitName[draft.unit] ?? draft.unit;
+  const category = categories.find((item) => item.id === draft.categoryId)?.name;
+  const retail = Number(draft.retailPrice);
+  const reference = Number(draft.referencePrice);
+  return (
+    <section className={manageStyles.preview} aria-label="Xem trước thẻ hoa">
+      <article className={catalogStyles.productCard}>
+        <div className={catalogStyles.imageLink}>
+          <Photo media={cover} alt={cover ? draft.name : 'Chưa có ảnh sản phẩm'} />
+        </div>
+        <h3>{draft.name || 'Tên sản phẩm'}</h3>
+        {category && <span className={catalogStyles.artisanLink}>{category}</span>}
+        <p className={catalogStyles.cardPrice}>
+          <span>{retail ? 'Bán lẻ' : 'Giá sỉ tham khảo'}</span>
+          <strong>
+            {retail || reference ? `${money(retail || reference)} / ${unit}` : 'Chưa có giá'}
+          </strong>
+        </p>
+        {draft.months.length > 0 && <span>Có hoa tháng {draft.months.join(', ')}</span>}
+      </article>
+    </section>
+  );
+}
+
+function ProductForm({
+  categories,
+  product,
+  aside,
+  children,
+}: {
+  categories: Category[];
+  product?: ProductDetail;
+  aside?: ReactNode;
+  children?: ReactNode;
+}) {
+  const formId = useId();
+  const [draft, setDraft] = useState<Draft>(() => ({
+    name: product?.name ?? '',
+    categoryId: product?.categoryId ?? '',
+    unit: product?.unit ?? 'canh',
+    referencePrice: product?.referencePrice ?? 0,
+    retailPrice: product?.retailEnabled ? (product.retailPrice ?? 0) : 0,
+    months: product?.seasonMonths ?? [],
+  }));
+  const syncDraft = (form: HTMLFormElement) => {
+    const values = new FormData(form);
+    setDraft({
+      name: String(values.get('name') ?? ''),
+      categoryId: String(values.get('categoryId') ?? ''),
+      unit: String(values.get('unit') ?? ''),
+      referencePrice: Number(values.get('referencePrice') ?? 0),
+      retailPrice: values.has('retailEnabled') ? Number(values.get('retailPrice') ?? 0) : 0,
+      months: values.getAll('seasonMonths').map(Number),
+    });
+  };
   const [, setParams] = useSearchParams();
   const [tiers, setTiers] = useState<WholesaleTier[]>(() => product?.wholesaleTiers ?? []);
   const [wholesaleEnabled, setWholesaleEnabled] = useState(product?.wholesaleEnabled ?? true);
@@ -562,294 +675,305 @@ function ProductForm({ categories, product }: { categories: Category[]; product?
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-      <div className={styles.grid}>
-        <Control
-          {...input}
-          label="Tên sản phẩm"
-          name="name"
-          required
-          minLength={3}
-          maxLength={120}
-          defaultValue={product?.name}
-        />
-        <Control
-          {...input}
-          label="Phân loại hoa"
-          name="categoryId"
-          as="select"
-          required
-          defaultValue={product?.categoryId ?? ''}
+    <FormLayout
+      aside={
+        <>
+          <ProductPreview draft={draft} categories={categories} cover={product?.images[0]} />
+          {aside}
+        </>
+      }
+      actions={
+        <Button form={formId} busy={write.isPending} disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : product ? 'Lưu sản phẩm' : 'Tạo sản phẩm'}
+        </Button>
+      }
+    >
+      <section className={styles.panel}>
+        <h2>Thông tin sản phẩm</h2>
+        <form
+          id={formId}
+          onInput={(event) => syncDraft(event.currentTarget)}
+          onChange={(event) => syncDraft(event.currentTarget)}
+          onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
         >
-          <option value="">Chọn phân loại</option>
-          {categories.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.name}
-            </option>
-          ))}
-        </Control>
-        <Control
-          {...input}
-          label="Dạng sản phẩm"
-          name="form"
-          as="select"
-          required
-          defaultValue={product?.form ?? 'cut'}
-        >
-          {Object.entries(forms).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Control>
-        <Control
-          {...input}
-          label="Đơn vị tính"
-          name="unit"
-          as="select"
-          required
-          defaultValue={product?.unit ?? 'canh'}
-        >
-          {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
-            <option key={unit} value={unit}>
-              {unitName[unit]}
-            </option>
-          ))}
-        </Control>
-        <div className={styles.full}>
-          <Control
-            {...input}
-            label="Mô tả"
-            name="description"
-            as="textarea"
-            required
-            minLength={10}
-            maxLength={3000}
-            defaultValue={product?.description}
-          />
-        </div>
-        <Control
-          {...input}
-          label="Quy cách"
-          name="specNote"
-          maxLength={200}
-          defaultValue={product?.specNote}
-        />
-        <Control
-          {...input}
-          label="Số cành mỗi bó"
-          name="bundleSize"
-          type="number"
-          min={1}
-          max={1000}
-          defaultValue={product?.bundleSize}
-        />
-        <MoneyControl
-          {...input}
-          label="Giá tham khảo sỉ (đồng)"
-          name="referencePrice"
-          required
-          max={100_000_000}
-          defaultValue={product?.referencePrice}
-        />
-        <Control
-          {...input}
-          label="Số lượng đặt sỉ tối thiểu"
-          name="minWholesaleQty"
-          type="number"
-          min={1}
-          max={1_000_000}
-          defaultValue={product?.minWholesaleQty}
-        />
-        {retailEnabled && (
-          <MoneyControl
-            {...input}
-            label="Giá bán lẻ (đồng)"
-            name="retailPrice"
-            required={retailEnabled}
-            max={100_000_000}
-            defaultValue={product?.retailPrice}
-          />
-        )}
-      </div>
-      <fieldset>
-        <legend>Kênh phân phối &amp; hộp mẫu</legend>
-        <div className={styles.actions}>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              name="wholesaleEnabled"
-              checked={wholesaleEnabled}
-              onChange={(event) => setWholesaleEnabled(event.target.checked)}
+          <div className={styles.grid}>
+            <Control
+              {...input}
+              label="Tên sản phẩm"
+              name="name"
+              required
+              minLength={3}
+              maxLength={120}
+              defaultValue={product?.name}
             />
-            Nhận đơn bán sỉ
-          </label>
-          <label className={styles.check}>
-            <input
-              type="checkbox"
-              name="retailEnabled"
-              checked={retailEnabled}
-              onChange={(event) => setRetailEnabled(event.target.checked)}
+            <Control
+              {...input}
+              label="Phân loại hoa"
+              name="categoryId"
+              as="select"
+              required
+              defaultValue={product?.categoryId ?? ''}
+            >
+              <option value="">Chọn phân loại</option>
+              {categories.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </Control>
+            <Control
+              {...input}
+              label="Dạng sản phẩm"
+              name="form"
+              as="select"
+              required
+              defaultValue={product?.form ?? 'cut'}
+            >
+              {Object.entries(forms).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Control>
+            <Control
+              {...input}
+              label="Đơn vị tính"
+              name="unit"
+              as="select"
+              required
+              defaultValue={product?.unit ?? 'canh'}
+            >
+              {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
+                <option key={unit} value={unit}>
+                  {unitName[unit]}
+                </option>
+              ))}
+            </Control>
+            <div className={styles.full}>
+              <Control
+                {...input}
+                label="Mô tả"
+                name="description"
+                as="textarea"
+                required
+                minLength={10}
+                maxLength={3000}
+                defaultValue={product?.description}
+              />
+            </div>
+            <Control
+              {...input}
+              label="Quy cách"
+              name="specNote"
+              maxLength={200}
+              defaultValue={product?.specNote}
             />
-            Hiển thị giá bán lẻ / đặt thử
-          </label>
-          <label className={styles.check}>
-            <input type="checkbox" name="isSampleBox" defaultChecked={product?.isSampleBox} />
-            Có hộp mẫu thử. Đánh dấu từng quy cách mẫu bên dưới.
-          </label>
-        </div>
-        {write.fields.wholesaleEnabled && (
-          <p role="alert">{write.fields.wholesaleEnabled.join(' ')}</p>
-        )}
-      </fieldset>
-      <fieldset>
-        <legend>Bảng giá sỉ theo bậc số lượng</legend>
-        {tiers.map((tier, idx) => (
-          <div key={idx} className={styles.grid}>
-            <label>
-              <span>Từ số lượng</span>
-              <input
-                type="number"
-                min={1}
-                value={tier.minQty}
-                disabled={write.isPending}
-                onChange={(e) => {
-                  const minQty = Number(e.target.value) || 1;
-                  setTiers((old) => old.map((row, i) => (i === idx ? { ...row, minQty } : row)));
-                }}
+            <Control
+              {...input}
+              label="Số cành mỗi bó"
+              name="bundleSize"
+              type="number"
+              min={1}
+              max={1000}
+              defaultValue={product?.bundleSize}
+            />
+            <MoneyControl
+              {...input}
+              label="Giá tham khảo sỉ (đồng)"
+              name="referencePrice"
+              required
+              max={100_000_000}
+              defaultValue={product?.referencePrice}
+            />
+            <Control
+              {...input}
+              label="Số lượng đặt sỉ tối thiểu"
+              name="minWholesaleQty"
+              type="number"
+              min={1}
+              max={1_000_000}
+              defaultValue={product?.minWholesaleQty}
+            />
+            {retailEnabled && (
+              <MoneyControl
+                {...input}
+                label="Giá bán lẻ (đồng)"
+                name="retailPrice"
+                required={retailEnabled}
+                max={100_000_000}
+                defaultValue={product?.retailPrice}
               />
-            </label>
-            <label>
-              <span>Đơn giá (đồng)</span>
-              <input
-                type="number"
-                min={1}
-                value={tier.unitPrice}
-                disabled={write.isPending}
-                onChange={(e) => {
-                  const unitPrice = Number(e.target.value) || 1;
-                  setTiers((old) => old.map((row, i) => (i === idx ? { ...row, unitPrice } : row)));
-                }}
-              />
-            </label>
+            )}
+          </div>
+          <fieldset>
+            <legend>Kênh phân phối &amp; hộp mẫu</legend>
+            <div className={styles.actions}>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  name="wholesaleEnabled"
+                  checked={wholesaleEnabled}
+                  onChange={(event) => setWholesaleEnabled(event.target.checked)}
+                />
+                Nhận đơn bán sỉ
+              </label>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  name="retailEnabled"
+                  checked={retailEnabled}
+                  onChange={(event) => setRetailEnabled(event.target.checked)}
+                />
+                Hiển thị giá bán lẻ / đặt thử
+              </label>
+              <label className={styles.check}>
+                <input type="checkbox" name="isSampleBox" defaultChecked={product?.isSampleBox} />
+                Có hộp mẫu thử. Đánh dấu từng quy cách mẫu bên dưới.
+              </label>
+            </div>
+            {write.fields.wholesaleEnabled && (
+              <p role="alert">{write.fields.wholesaleEnabled.join(' ')}</p>
+            )}
+          </fieldset>
+          <fieldset>
+            <legend>Bảng giá sỉ theo bậc số lượng</legend>
+            {tiers.map((tier, idx) => (
+              <div key={idx} className={manageStyles.tier}>
+                <label>
+                  <span>Từ số lượng</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={tier.minQty}
+                    disabled={write.isPending}
+                    onChange={(e) => {
+                      const minQty = Number(e.target.value) || 1;
+                      setTiers((old) =>
+                        old.map((row, i) => (i === idx ? { ...row, minQty } : row)),
+                      );
+                    }}
+                  />
+                </label>
+                <label>
+                  <span>Đơn giá (đồng)</span>
+                  <input
+                    type="number"
+                    min={1}
+                    value={tier.unitPrice}
+                    disabled={write.isPending}
+                    onChange={(e) => {
+                      const unitPrice = Number(e.target.value) || 1;
+                      setTiers((old) =>
+                        old.map((row, i) => (i === idx ? { ...row, unitPrice } : row)),
+                      );
+                    }}
+                  />
+                </label>
+                <Button
+                  type="button"
+                  tone="dangerQuiet"
+                  disabled={write.isPending}
+                  onClick={() => setTiers((old) => old.filter((_, i) => i !== idx))}
+                >
+                  Xóa bậc
+                </Button>
+              </div>
+            ))}
             <Button
               type="button"
-              tone="dangerQuiet"
+              tone="quiet"
               disabled={write.isPending}
-              onClick={() => setTiers((old) => old.filter((_, i) => i !== idx))}
+              onClick={() =>
+                setTiers((old) => [
+                  ...old,
+                  {
+                    minQty: old.length ? old.at(-1)!.minQty + 20 : 20,
+                    unitPrice: product?.referencePrice ?? 50000,
+                  },
+                ])
+              }
             >
-              Xóa bậc
+              Thêm bậc giá sỉ
             </Button>
-          </div>
-        ))}
-        <Button
-          type="button"
-          tone="quiet"
-          disabled={write.isPending}
-          onClick={() =>
-            setTiers((old) => [
-              ...old,
-              {
-                minQty: old.length ? old.at(-1)!.minQty + 20 : 20,
-                unitPrice: product?.referencePrice ?? 50000,
-              },
-            ])
-          }
-        >
-          Thêm bậc giá sỉ
-        </Button>
-        {write.fields.wholesaleTiers && <p role="alert">{write.fields.wholesaleTiers.join(' ')}</p>}
-      </fieldset>
-      <fieldset>
-        <legend>Tháng có hoa</legend>
-        <div className={styles.actions}>
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
-            <label key={month} className={styles.check}>
-              <input
-                type="checkbox"
-                name="seasonMonths"
-                value={month}
-                defaultChecked={product?.seasonMonths.includes(month)}
-              />{' '}
-              Tháng {month}
-            </label>
-          ))}
-        </div>
-        {write.fields.seasonMonths && <p role="alert">{write.fields.seasonMonths.join(' ')}</p>}
-      </fieldset>
-      <label className={styles.check}>
-        <input type="checkbox" name="featured" defaultChecked={product?.featured} /> Đề xuất làm sản
-        phẩm nổi bật
-      </label>
-      <Feedback error={write.error} />
-      <Button busy={write.isPending} disabled={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : product ? 'Lưu sản phẩm' : 'Tạo sản phẩm'}
-      </Button>
-    </form>
+            {write.fields.wholesaleTiers && (
+              <p role="alert">{write.fields.wholesaleTiers.join(' ')}</p>
+            )}
+          </fieldset>
+          <fieldset>
+            <legend>Tháng có hoa</legend>
+            <div className={manageStyles.months}>
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+                <label key={month} className={styles.check}>
+                  <input
+                    type="checkbox"
+                    name="seasonMonths"
+                    value={month}
+                    defaultChecked={product?.seasonMonths.includes(month)}
+                  />{' '}
+                  Tháng {month}
+                </label>
+              ))}
+            </div>
+            {write.fields.seasonMonths && <p role="alert">{write.fields.seasonMonths.join(' ')}</p>}
+          </fieldset>
+          <label className={styles.check}>
+            <input type="checkbox" name="featured" defaultChecked={product?.featured} /> Đề xuất làm
+            sản phẩm nổi bật
+          </label>
+          <Feedback error={write.error} />
+        </form>
+      </section>
+      {children}
+    </FormLayout>
   );
+}
+
+function variantBody(values: FormData, unit: string) {
+  return {
+    sku: String(values.get('sku') ?? '').trim(),
+    label: String(values.get('label') ?? '').trim(),
+    unit: String(values.get('unit') ?? unit),
+    bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
+    wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
+    retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
+    isSample: values.has('isSample'),
+    stockQty: Number(values.get('stockQty') || 0),
+    isActive: values.has('isActive'),
+  };
 }
 
 function ProductVariantsPanel({ product }: { product: ProductDetail }) {
   const variants = product.variants ?? [];
-  const createWrite = useWrite(
-    (values: FormData) =>
-      createProductVariant(product.id, {
-        sku: String(values.get('sku') ?? '').trim(),
-        label: String(values.get('label') ?? '').trim(),
-        unit: String(values.get('unit') ?? product.unit),
-        bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
-        wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
-        retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
-        isSample: values.has('isSample'),
-        stockQty: Number(values.get('stockQty') || 0),
-        isActive: values.has('isActive'),
-        position: variants.length,
-      }),
-    () => notify.success('Đã thêm biến thể'),
-  );
-  const [editing, setEditing] = useState<string | null>(null);
-  const editWrite = useWrite(
-    ({ variantId, values }: { variantId: string; values: FormData }) =>
-      updateProductVariant(product.id, variantId, {
-        sku: String(values.get('sku') ?? '').trim(),
-        label: String(values.get('label') ?? '').trim(),
-        unit: String(values.get('unit') ?? product.unit),
-        bundleSize: values.get('bundleSize') ? Number(values.get('bundleSize')) : null,
-        wholesalePrice: values.get('wholesalePrice') ? Number(values.get('wholesalePrice')) : null,
-        retailPrice: values.get('retailPrice') ? Number(values.get('retailPrice')) : null,
-        isSample: values.has('isSample'),
-        stockQty: Number(values.get('stockQty') || 0),
-        isActive: values.has('isActive'),
-        position: Number(values.get('position') || 0),
-      }),
-    () => {
-      setEditing(null);
-      notify.success('Đã lưu biến thể');
-    },
-  );
-
+  // `true` = thêm mới, một biến thể = sửa biến thể đó.
+  const [editing, setEditing] = useState<ProductVariant | true | null>(null);
   return (
     <>
+      <div className={manageStyles.sectionHead}>
+        <h2>Quy cách &amp; biến thể sản phẩm</h2>
+        <Button type="button" tone="secondary" onClick={() => setEditing(true)}>
+          <Icon name="plus" />
+          Thêm biến thể mới
+        </Button>
+      </div>
       {variants.length > 0 ? (
         <ul className={styles.list}>
           {variants.map((variant) => (
-            <li key={variant.id}>
+            <li key={variant.id} className={manageStyles.variant}>
               <div>
-                <strong>{variant.label}</strong> · SKU {variant.sku} ·{' '}
-                {variant.wholesalePrice
-                  ? money(variant.wholesalePrice)
-                  : money(product.referencePrice)}{' '}
-                / {unitName[variant.unit] ?? variant.unit} · Tồn{' '}
-                {variant.stockQty.toLocaleString('vi-VN')}
-                {!variant.isActive && ' · Đang ẩn'}
+                <strong>{variant.label}</strong>
+                <span className={styles.meta}>
+                  SKU {variant.sku}
+                  {!variant.isActive && ', đang ẩn'}
+                </span>
               </div>
-              <div className={styles.actions}>
-                <Button
-                  type="button"
-                  tone="quiet"
-                  onClick={() => setEditing(editing === variant.id ? null : variant.id)}
-                >
-                  {editing === variant.id ? 'Đóng' : 'Sửa biến thể'}
+              <span>
+                {money(variant.wholesalePrice || product.referencePrice)} /{' '}
+                {unitName[variant.unit] ?? variant.unit}
+              </span>
+              <span>Tồn {variant.stockQty.toLocaleString('vi-VN')}</span>
+              <div className={manageStyles.variantActions}>
+                <Button type="button" tone="secondary" onClick={() => setEditing(variant)}>
+                  Sửa biến thể
                 </Button>
                 <Command
                   endpoint={`${endpoint}/${product.id}/variants/${variant.id}`}
@@ -859,168 +983,131 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
                   confirm={`Biến thể "${variant.label}" bị xóa khỏi sản phẩm.`}
                 />
               </div>
-              {editing === variant.id && (
-                <form
-                  onSubmit={(e) =>
-                    editWrite.submit(e, {
-                      variantId: variant.id,
-                      values: new FormData(e.currentTarget),
-                    })
-                  }
-                >
-                  <input type="hidden" name="position" value={variant.position} />
-                  <div className={styles.grid}>
-                    <Control
-                      errors={editWrite.fields}
-                      disabled={editWrite.isPending}
-                      name="sku"
-                      label="SKU"
-                      required
-                      defaultValue={variant.sku}
-                    />
-                    <Control
-                      errors={editWrite.fields}
-                      disabled={editWrite.isPending}
-                      name="label"
-                      label="Nhãn phân loại"
-                      required
-                      defaultValue={variant.label}
-                    />
-                    <Control
-                      errors={editWrite.fields}
-                      disabled={editWrite.isPending}
-                      name="unit"
-                      label="Đơn vị"
-                      as="select"
-                      defaultValue={variant.unit}
-                    >
-                      {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((u) => (
-                        <option key={u} value={u}>
-                          {unitName[u]}
-                        </option>
-                      ))}
-                    </Control>
-                    <Control
-                      errors={editWrite.fields}
-                      disabled={editWrite.isPending}
-                      name="stockQty"
-                      label="Tồn kho"
-                      type="number"
-                      min={0}
-                      defaultValue={variant.stockQty}
-                    />
-                    <MoneyControl
-                      errors={editWrite.fields}
-                      disabled={editWrite.isPending}
-                      name="wholesalePrice"
-                      label="Giá sỉ"
-                      defaultValue={variant.wholesalePrice}
-                    />
-                    <MoneyControl
-                      errors={editWrite.fields}
-                      disabled={editWrite.isPending}
-                      name="retailPrice"
-                      label="Giá lẻ"
-                      defaultValue={variant.retailPrice}
-                    />
-                    <label className={styles.check}>
-                      <input type="checkbox" name="isSample" defaultChecked={variant.isSample} />{' '}
-                      Hộp mẫu thử
-                    </label>
-                    <label className={styles.check}>
-                      <input type="checkbox" name="isActive" defaultChecked={variant.isActive} />
-                      Đang mở bán
-                    </label>
-                  </div>
-                  <Feedback error={editWrite.error} />
-                  <Button disabled={editWrite.isPending}>Lưu biến thể</Button>
-                </form>
-              )}
             </li>
           ))}
         </ul>
       ) : (
-        <p>Chưa có biến thể nào. Thêm phân loại như Loại 1, Loại 2 hoặc Hộp mẫu bên dưới.</p>
+        <Empty title="Chưa có biến thể nào">Thêm phân loại như Loại 1, Loại 2 hoặc Hộp mẫu.</Empty>
       )}
-      <Disclosure summary="Thêm biến thể mới">
-        <form onSubmit={(e) => createWrite.submit(e, new FormData(e.currentTarget))}>
-          <div className={styles.grid}>
-            <Control
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="sku"
-              label="Mã SKU"
-              required
-              placeholder="VD: L1-60"
-            />
-            <Control
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="label"
-              label="Nhãn quy cách"
-              required
-              placeholder="VD: Loại 1 · 60 cm · Bó 20 cành"
-            />
-            <Control
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="unit"
-              label="Đơn vị"
-              as="select"
-              defaultValue={product.unit}
-            >
-              {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((u) => (
-                <option key={u} value={u}>
-                  {unitName[u]}
-                </option>
-              ))}
-            </Control>
-            <Control
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="bundleSize"
-              label="Số cành / bó"
-              type="number"
-              min={1}
-            />
-            <MoneyControl
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="wholesalePrice"
-              label="Giá sỉ (đồng)"
-            />
-            <MoneyControl
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="retailPrice"
-              label="Giá lẻ (đồng)"
-            />
-            <Control
-              errors={createWrite.fields}
-              disabled={createWrite.isPending}
-              name="stockQty"
-              label="Số lượng tồn"
-              type="number"
-              min={0}
-              defaultValue={50}
-            />
-            <label className={styles.check}>
-              <input type="checkbox" name="isSample" /> Hộp mẫu thử
-            </label>
-            <label className={styles.check}>
-              <input type="checkbox" name="isActive" defaultChecked />
-              Mở bán ngay
-            </label>
-          </div>
-          <Feedback
-            error={createWrite.error}
-            success={createWrite.isSuccess ? 'Đã thêm biến thể.' : undefined}
-          />
-          <Button disabled={createWrite.isPending}>
-            {createWrite.isPending ? 'Đang thêm…' : 'Thêm biến thể'}
-          </Button>
-        </form>
-      </Disclosure>
+      {editing && (
+        <VariantDrawer
+          product={product}
+          variant={editing === true ? undefined : editing}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
+  );
+}
+
+function VariantDrawer({
+  product,
+  variant,
+  onClose,
+}: {
+  product: ProductDetail;
+  variant?: ProductVariant;
+  onClose: () => void;
+}) {
+  const formId = useId();
+  const write = useWrite(
+    (values: FormData) =>
+      variant
+        ? updateProductVariant(product.id, variant.id, {
+            ...variantBody(values, product.unit),
+            position: variant.position,
+          })
+        : createProductVariant(product.id, {
+            ...variantBody(values, product.unit),
+            position: product.variants?.length ?? 0,
+          }),
+    () => {
+      notify.success(variant ? 'Đã lưu biến thể' : 'Đã thêm biến thể');
+      onClose();
+    },
+  );
+  const input = { errors: write.fields, disabled: write.isPending };
+  return (
+    <Drawer
+      open
+      size="wide"
+      title={variant ? `Sửa biến thể ${variant.label}` : 'Thêm biến thể mới'}
+      onClose={onClose}
+      footer={
+        <Button form={formId} busy={write.isPending} disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : variant ? 'Lưu biến thể' : 'Thêm biến thể'}
+        </Button>
+      }
+    >
+      <form id={formId} onSubmit={(e) => write.submit(e, new FormData(e.currentTarget))}>
+        <div className={styles.grid}>
+          <Control
+            {...input}
+            name="sku"
+            label="Mã SKU"
+            required
+            placeholder="VD: L1-60"
+            defaultValue={variant?.sku}
+          />
+          <Control
+            {...input}
+            name="label"
+            label="Nhãn quy cách"
+            required
+            placeholder="VD: Loại 1, 60 cm, bó 20 cành"
+            defaultValue={variant?.label}
+          />
+          <Control
+            {...input}
+            name="unit"
+            label="Đơn vị"
+            as="select"
+            defaultValue={variant?.unit ?? product.unit}
+          >
+            {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((u) => (
+              <option key={u} value={u}>
+                {unitName[u]}
+              </option>
+            ))}
+          </Control>
+          <Control
+            {...input}
+            name="bundleSize"
+            label="Số cành / bó"
+            type="number"
+            min={1}
+            defaultValue={variant?.bundleSize}
+          />
+          <MoneyControl
+            {...input}
+            name="wholesalePrice"
+            label="Giá sỉ (đồng)"
+            defaultValue={variant?.wholesalePrice}
+          />
+          <MoneyControl
+            {...input}
+            name="retailPrice"
+            label="Giá lẻ (đồng)"
+            defaultValue={variant?.retailPrice}
+          />
+          <Control
+            {...input}
+            name="stockQty"
+            label="Số lượng tồn"
+            type="number"
+            min={0}
+            defaultValue={variant?.stockQty ?? 50}
+          />
+          <label className={styles.check}>
+            <input type="checkbox" name="isSample" defaultChecked={variant?.isSample} /> Hộp mẫu thử
+          </label>
+          <label className={styles.check}>
+            <input type="checkbox" name="isActive" defaultChecked={variant?.isActive ?? true} />{' '}
+            Đang mở bán
+          </label>
+        </div>
+        <Feedback error={write.error} />
+      </form>
+    </Drawer>
   );
 }

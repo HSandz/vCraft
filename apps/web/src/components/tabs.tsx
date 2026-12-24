@@ -1,4 +1,5 @@
 import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useActiveInView } from '../lib/use-active-in-view';
 import styles from './tabs.module.css';
 
 export interface Tab<K extends string> {
@@ -26,6 +27,7 @@ export function Tabs<K extends string>({
   children: ReactNode;
 }) {
   const base = useId();
+  const strip = useActiveInView<HTMLDivElement>(selected);
   const moveFocus = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const total = tabs.length;
     const positions: Record<string, number> = {
@@ -41,7 +43,7 @@ export function Tabs<K extends string>({
   };
   return (
     <div className={styles.tabs}>
-      <div className={styles.list} role="tablist" aria-label={label}>
+      <div ref={strip} className={styles.list} role="tablist" aria-label={label}>
         {tabs.map((tab, index) => (
           <button
             key={tab.id}

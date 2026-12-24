@@ -149,6 +149,11 @@ function LotContent({ trace: t }: { trace: Trace }) {
         <div
           className={styles.heroPhoto}
           data-portrait={lastPhoto && lastPhoto.height > lastPhoto.width}
+          style={
+            lastPhoto
+              ? ({ '--cover-thumb': `url("${lastPhoto.thumb}")` } as CSSProperties)
+              : undefined
+          }
         >
           <Photo
             media={lastPhoto}
@@ -526,9 +531,9 @@ function Farmer({ trace: t }: { trace: Trace }) {
         />
         {query.isError && <ErrorState error={query.error} retry={() => void query.refetch()} />}
         {slug && (
-          <Link className={styles.farmerLink} to={`/nha-vuon/${slug}`}>
+          <ActionLink className={styles.farmerLink} tone="secondary" to={`/nha-vuon/${slug}`}>
             Ghé thăm nhà vườn
-          </Link>
+          </ActionLink>
         )}
       </div>
     </section>

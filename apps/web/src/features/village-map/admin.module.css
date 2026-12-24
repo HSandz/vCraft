@@ -1,33 +1,90 @@
-/* Danh sách điểm chung của BQL: dòng gọn, thao tác nằm cạnh tên. */
-.row.row {
-  padding-block: 10px;
+/* Danh sách điểm chung của BQL: tên và mô tả ngắn trong ô đầu. */
+.name {
+  min-inline-size: 14rem;
+}
+.name h3,
+.name p {
+  margin: 0;
+}
+.name h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+.name p {
+  font-weight: 400;
 }
 .description {
   display: -webkit-box;
-  margin: 0;
   overflow: hidden;
+  color: var(--muted);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
   line-clamp: 1;
 }
-.actions {
-  display: flex;
+.statuses {
+  display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  gap: 6px;
+}
+.statuses > * {
+  white-space: normal;
+}
+
+/* Biểu mẫu điểm chung: trái là thông tin và ảnh, phải là vị trí; nút lưu ở chân thẻ. */
+.editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'fields'
+    'photo'
+    'place'
+    'foot';
+  gap: 16px 24px;
+  align-items: start;
+}
+.form {
+  display: contents;
+}
+.fields {
+  grid-area: fields;
+}
+.photo {
+  grid-area: photo;
+}
+.place {
+  grid-area: place;
+  display: grid;
+  gap: 12px;
+}
+.foot {
+  grid-area: foot;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.buttons {
+  display: flex;
   gap: 8px;
 }
-.actions > * {
-  margin: 0;
+.buttons > :first-child {
+  flex: 1;
 }
-@media (max-width: 639px) {
-  .description {
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+@media (min-width: 700px) {
+  .buttons {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+  }
+  .buttons > :first-child {
+    flex: none;
+    min-width: 160px;
   }
 }
-@media (min-width: 1000px) {
-  .actions button {
-    min-height: 36px;
-    padding-block: 4px;
+@media (min-width: 1100px) {
+  .editor {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      'fields place'
+      'photo place'
+      'foot foot';
   }
 }

@@ -13,6 +13,7 @@ import {
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Select, TextField } from '../../components/controls';
+import { Icon, type IconName } from '../../components/icons';
 import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import {
@@ -327,6 +328,8 @@ type CommandProps = {
   confirmText?: string;
   /** Nút chính của bước tiếp theo (chỉ một nút chính trên mỗi trang). */
   primary?: boolean;
+  /** Biểu tượng khi nút nằm trong menu thao tác. */
+  icon?: IconName;
   /** Đưa cả ô nhập vào hộp thoại dù không phải thao tác phá hủy (ví dụ nút nằm trong bảng). */
   dialogFields?: boolean;
 } & ({ danger: true; confirm: ReactNode } | { danger?: false; confirm?: ReactNode });
@@ -346,6 +349,7 @@ export function Command({
   confirm,
   primary,
   dialogFields,
+  icon,
 }: CommandProps) {
   const form = useRef<HTMLFormElement>(null);
   const menu = useContext(MenuContext);
@@ -377,6 +381,11 @@ export function Command({
       after?.(data, notice);
     },
   );
+  // Menu đóng ngay khi chọn, nên lỗi của lệnh trong menu phải báo bằng lời nổi.
+  const inMenu = Boolean(menu);
+  useEffect(() => {
+    if (inMenu && !fieldsInDialog && write.error) notify.failure(write.error);
+  }, [inMenu, fieldsInDialog, write.error]);
   const fields = (
     <>
       {typeof extra === 'function' ? extra(write.fields) : extra}
@@ -401,6 +410,7 @@ export function Command({
     </>
   );
   const tone = danger ? 'dangerQuiet' : primary ? 'primary' : 'secondary';
+  const menuIcon = menu && <Icon name={icon ?? (danger ? 'xCircle' : 'check')} />;
   const openDialog = () => {
     // Lỗi của lần gửi trước không còn đúng cho lần mở mới; lý do đã gõ vẫn giữ.
     write.reset();
@@ -447,6 +457,7 @@ export function Command({
     return (
       <div className={styles.command}>
         <Button type="button" tone={tone} busy={write.isPending} onClick={openDialog}>
+          {menuIcon}
           {label}
         </Button>
         {confirmDialog}
@@ -470,6 +481,7 @@ export function Command({
         {fields}
         <Feedback error={write.error} />
         <Button tone={tone} busy={write.isPending}>
+          {menuIcon}
           {write.isPending ? 'Đang gửi…' : label}
         </Button>
       </form>

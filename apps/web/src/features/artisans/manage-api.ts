@@ -66,6 +66,7 @@ export interface OwnerProfile {
   status: 'active' | 'pending' | 'rejected' | 'suspended';
   statusReason: string | null;
   version: number;
+  submittedAt?: string;
   registration: Registration;
   bank?: {
     bankCode: string | null;

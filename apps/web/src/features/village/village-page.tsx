@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Carousel } from '../../components/carousel';
 import { BrandImage } from '../../components/brand-image';
-import { FlowerRule, PaperTexture, SeasonWheel } from '../../components/ornament';
+import { PaperTexture, SeasonWheel } from '../../components/ornament';
 import { Timeline } from '../../components/timeline';
-import { ActionLink, Empty, ErrorState, Photo } from '../../components/ui';
+import { ActionLink, Empty, ErrorState, Photo, MoreLink } from '../../components/ui';
 import { useHeroHeader } from '../../lib/header-mode';
 import { getHome } from '../catalog/api';
 import {
@@ -14,7 +14,7 @@ import {
   VILLAGE_SPECIALTIES,
   VILLAGE_TIMELINE,
 } from './village-content';
-import { VILLAGE_MOMENTS, oncePerStage } from './moments';
+import { DAY_TIMELINE, VILLAGE_MOMENTS, oncePerStage } from './moments';
 import styles from './village.module.css';
 
 export function VillagePage() {
@@ -38,7 +38,6 @@ export function VillagePage() {
           className={styles.heroBg}
         />
         <div className={`${styles.wrap} ${styles.heroInner}`}>
-          <p className={styles.heroEyebrow}>câu chuyện làng nghề · phường tây tựu</p>
           <h1>Làng hoa Tây Tựu</h1>
           <blockquote className={styles.heroQuote}>
             “Từ bãi đất phù sa ven sông Nhuệ, nghề trồng hoa truyền qua nhiều thế hệ để mỗi rạng
@@ -55,7 +54,6 @@ export function VillagePage() {
         </nav>
         <div className={styles.infoGrid}>
           <div className={styles.storyIntro}>
-            <FlowerRule align="start" eyebrow="giới thiệu" />
             <h2>Một trong những vùng hoa chuyên canh lớn của Thủ đô</h2>
             <p>
               Nằm ở phía Tây Hà Nội, Tây Tựu hình thành nghề trồng hoa từ thập niên 1930 [1] và
@@ -85,11 +83,11 @@ export function VillagePage() {
 
       <PaperTexture variant="giay-do" as="section" className={styles.timelineBand}>
         <div className={styles.wrap}>
-          <FlowerRule align="start" eyebrow="dòng thời gian" />
           <h2>Lịch sử hình thành làng nghề</h2>
           <Timeline
             items={VILLAGE_TIMELINE}
-            orientation="vertical"
+            orientation="horizontal"
+            className={styles.villageTimeline}
             label="Các dấu mốc lịch sử làng hoa Tây Tựu"
           />
         </div>
@@ -97,7 +95,6 @@ export function VillagePage() {
 
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.specialtyHeader}>
-          <FlowerRule align="start" eyebrow="nét đặc sắc" />
           <h2 id="dau-an">Bốn dấu ấn riêng của Tây Tựu</h2>
         </div>
         <div className={styles.specialtyList}>
@@ -117,7 +114,6 @@ export function VillagePage() {
                   </div>
                 </div>
                 <div className={styles.specialtyCopy}>
-                  <p className={styles.specialtyEyebrow}>{item.eyebrow}</p>
                   <h3>{item.title}</h3>
                   <p>{item.body}</p>
                   <p className={styles.citation}>{item.citations}</p>
@@ -128,8 +124,33 @@ export function VillagePage() {
         </div>
       </section>
 
+      <section className={styles.daySection} data-theme="dark">
+        <div className={styles.wrap}>
+          <h2>Một ngày ở Tây Tựu</h2>
+          <p className={styles.dayLead}>
+            Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài ruộng.
+          </p>
+          <Carousel label="Một ngày ở Tây Tựu" layout="peek">
+            {DAY_TIMELINE.map((stop) => (
+              <article key={stop.time} className={styles.dayCard}>
+                <div className={styles.dayPhoto}>
+                  <BrandImage
+                    name={stop.image}
+                    mobile={`${stop.image}-tall`}
+                    alt={stop.title}
+                    sizes="(max-width: 767px) 84vw, 34vw"
+                  />
+                  <span className={styles.dayTime}>{stop.time}</span>
+                </div>
+                <h3>{stop.title}</h3>
+                <p>{stop.caption}</p>
+              </article>
+            ))}
+          </Carousel>
+        </div>
+      </section>
+
       <section className={`${styles.wrap} ${styles.section} reveal`}>
-        <FlowerRule align="start" eyebrow="mùa hoa quanh năm" />
         <h2 id="lich-hoa">Lịch hoa theo tháng</h2>
         {home.isPending ? (
           <p>Đang tải dữ liệu mùa hoa…</p>
@@ -144,16 +165,15 @@ export function VillagePage() {
               onChange={setSelectedMonth}
             />
             <p>
-              <Link to={`/hoa?thang=${activeMonth}`}>
-                Xem tất cả hoa nở trong tháng {activeMonth} →
-              </Link>
+              <MoreLink to={`/hoa?thang=${activeMonth}`}>
+                Xem tất cả hoa nở trong tháng {activeMonth}
+              </MoreLink>
             </p>
           </>
         )}
       </section>
 
       <section className={`${styles.wrap} ${styles.section} ${styles.gallerySection} reveal`}>
-        <FlowerRule align="start" eyebrow="từ nhật ký lô" />
         <h2 id="nhat-ky">Khoảnh khắc nhật ký tại ruộng</h2>
         {moments.length ? (
           <div className={styles.galleryGrid}>
@@ -211,7 +231,6 @@ export function VillagePage() {
 
       <section id="nguon" className={styles.sourcesSection}>
         <div className={styles.wrap}>
-          <FlowerRule align="start" eyebrow="tư liệu tham khảo" />
           <h2>Nguồn trích dẫn</h2>
           <p>
             Mọi thông tin lịch sử và quy mô trên trang được đối chiếu trực tiếp từ các nguồn báo chí

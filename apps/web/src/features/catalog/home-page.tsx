@@ -20,9 +20,10 @@ import {
   StatusDot,
   StatusPill,
   VisitBadge,
+  MoreLink,
 } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { classifySeasons } from './season';
+import { bloomsFirst, classifySeasons } from './season';
 import { Icon } from '../../components/icons';
 import { Carousel } from '../../components/carousel';
 import { LotStamp } from '../../components/design';
@@ -40,52 +41,12 @@ import { keepUnits } from '../../lib/text';
 import type { Visit } from '../../lib/types';
 import { lotNameParts } from '../traceability/lot-name';
 import { useHeroHeader } from '../../lib/header-mode';
-import { HOME_MOMENTS, oncePerStage } from '../village/moments';
+import { DAY_TIMELINE, HOME_MOMENTS, oncePerStage } from '../village/moments';
 import styles from './home.module.css';
 
 function currentVnMonth() {
   return new Date(Date.now() + 7 * 3600_000).getUTCMonth() + 1;
 }
-
-// Mỗi mốc khớp giờ và nội dung của ảnh `brand-day-*` (kế hoạch ảnh §7.4).
-const DAY_TIMELINE = [
-  {
-    time: '03:00',
-    title: 'Chợ hoa đêm Tây Tựu',
-    caption: 'Từ nửa đêm đến rạng sáng, trục đường hoa sáng đèn theo từng chuyến xe rời làng.',
-    image: 'day-0300-market',
-  },
-  {
-    time: '05:30',
-    title: 'Cắt hoa sương sớm',
-    caption: 'Cắt cành khi sương còn đọng trên lá để giữ thân căng nước và bền cánh.',
-    image: 'day-0530-harvest',
-  },
-  {
-    time: '08:00',
-    title: 'Đóng bó giấy kraft',
-    caption: 'Phân loại từng cỡ nụ, bọc giấy kraft thoáng ẩm và gắn tem lô tại sân vườn.',
-    image: 'day-0800-bundling',
-  },
-  {
-    time: '11:00',
-    title: 'Chăm luống trong nhà lưới',
-    caption: 'Phun sương giữ ẩm, tỉa nụ phụ và dựng dây đỡ cho thân hoa thẳng.',
-    image: 'day-1100-greenhouse',
-  },
-  {
-    time: '16:00',
-    title: 'Hoa rời làng',
-    caption: 'Bó hoa xếp lên xe, theo đường làng ra phố cho kịp chuyến giao.',
-    image: 'day-1600-delivery',
-  },
-  {
-    time: '18:30',
-    title: 'Thắp đèn trên ruộng cúc',
-    caption: 'Kéo dài thời gian chiếu sáng để điều tiết thời điểm phân hóa mầm hoa đón vụ Tết.',
-    image: 'day-1830-lamps',
-  },
-] as const;
 
 const VILLAGE_HIGHLIGHTS = [
   {
@@ -113,9 +74,7 @@ export function HomePage() {
   const season = seasonKeyForMonth(query.data?.seasonal.month ?? currentVnMonth());
   const views = [
     { image: `hero-season-${season}`, time: '18:30', title: 'Lên đèn trên ruộng cúc' },
-    DAY_TIMELINE[0],
-    DAY_TIMELINE[1],
-    DAY_TIMELINE[2],
+    ...DAY_TIMELINE.slice(0, 3),
   ] as const;
   const view = views[scene];
   return (
@@ -172,7 +131,7 @@ export function HomePage() {
             ))}
           </div>
           <div className={styles.scrollCue}>
-            <a href="#hom-nay">
+            <a href="#hoa-theo-mua">
               Cuộn xuống
               <Icon name="scrollDown" />
             </a>
@@ -197,47 +156,20 @@ export function HomePage() {
 
 function HomeContent({ home }: { home: Home }) {
   const [quickViewSlug, setQuickViewSlug] = useState<string | null>(null);
-  const [featured, ...flowers] = home.seasonal.products;
+  const [featured, ...flowers] = bloomsFirst(home.seasonal.products);
   const role = useSession().data?.user?.role;
   const canQuote = !role || role === 'member';
   const openFarms = home.fieldStatus.openFarms ?? 0;
 
   return (
     <>
-      {/* 1b. Dải "Hôm nay ở Tây Tựu" */}
-      <section id="hom-nay" className={styles.todayStrip} aria-label="Hôm nay ở Tây Tựu">
-        <div className={`${styles.wrap} ${styles.todayGrid}`}>
-          <div className={styles.todayTitle}>
-            <span className={styles.eyebrowDot} aria-hidden="true" />
-            <strong>Hôm nay ở Tây Tựu</strong>
-          </div>
-          {openFarms > 0 ? (
-            <Link to="/ban-do?dang-mo=1" className={styles.todayItem}>
-              <span className={styles.todayValue}>{openFarms}</span>
-              <span>vườn đang mở cửa</span>
-            </Link>
-          ) : (
-            <Link to="/ban-do" className={styles.todayItem}>
-              <span>Vườn đang ngoài giờ đón khách · xem giờ mở</span>
-            </Link>
-          )}
-          <Link to="/hoa?thu-hoach=harvest-soon" className={styles.todayItem}>
-            <span className={styles.todayValue}>{home.fieldStatus.harvestSoon}</span>
-            <span>lứa sắp cắt trong 14 ngày</span>
-          </Link>
-          <Link to="#theo-mot-lua-hoa" className={styles.todayItem}>
-            <span className={styles.todayValue}>{home.fieldStatus.harvested}</span>
-            <span>lứa vừa rời vườn</span>
-          </Link>
-        </div>
-      </section>
-      <nav aria-label="Mục trang chủ" className="mobileSections">
-        <a href="#hoa-theo-mua">Hoa theo mùa</a>
-        <a href="#theo-mot-lua-hoa">Lứa hoa</a>
-        <a href="#trai-nghiem">Trải nghiệm</a>
-        <a href="#tin-lang">Tin làng</a>
-      </nav>
-      <section id="hoa-theo-mua" className={`${styles.wrap} ${styles.section} reveal`}>
+      <section id="hoa-theo-mua" className={`${styles.wrap} ${styles.firstSection}`}>
+        <nav aria-label="Mục trang chủ" className="mobileSections">
+          <a href="#hoa-theo-mua">Hoa theo mùa</a>
+          <a href="#theo-mot-lua-hoa">Lứa hoa</a>
+          <a href="#trai-nghiem">Trải nghiệm</a>
+          <a href="#tin-lang">Tin làng</a>
+        </nav>
         <div className={styles.sectionHeading}>
           <div>
             <h2>
@@ -256,7 +188,7 @@ function HomeContent({ home }: { home: Home }) {
               )}
             </p>
           </div>
-          <Link to="/hoa">Xem tất cả hoa</Link>
+          <MoreLink to="/hoa">Xem tất cả hoa</MoreLink>
         </div>
         {featured ? (
           <div className={styles.flowerLayout}>
@@ -306,16 +238,13 @@ function HomeContent({ home }: { home: Home }) {
         )}
       </section>
       <KeepersSection home={home} />
-      <div className={styles.wrap}>
-        <FlowerRule />
-      </div>
       <section id="theo-mot-lua-hoa" className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.sectionHeading}>
           <div>
             <h2>Theo một lứa hoa</h2>
             <p>Từ ngày làm đất đến khi rời vườn. Mở tem để đọc nhật ký của người trồng.</p>
           </div>
-          <Link to="/tra-cuu">Tra cứu mã lô</Link>
+          <MoreLink to="/tra-cuu">Tra cứu mã lô</MoreLink>
         </div>
         {home.batches.length ? (
           <div className={styles.batches}>
@@ -330,11 +259,11 @@ function HomeContent({ home }: { home: Home }) {
         )}
       </section>
       <ExperiencesSection experiences={(home.experiences ?? []).slice(0, 3)} />
-      <SeasonCalendar home={home} />
+      <SeasonCalendar home={home} openFarms={openFarms} />
       <section className={`${styles.wrap} ${styles.section} reveal`}>
         <div className={styles.sectionHeading}>
           <h2 id="tin-lang">Tin làng</h2>
-          <Link to="/tin-tuc">Đọc tất cả tin</Link>
+          <MoreLink to="/tin-tuc">Đọc tất cả tin</MoreLink>
         </div>
         <HomeNews />
         <div className={styles.priceSnapshotWrap}>
@@ -350,7 +279,7 @@ function HomeContent({ home }: { home: Home }) {
 const VILLAGE_STORY_TABS = [
   {
     id: 'history',
-    title: 'Lịch sử & nhịp ngày',
+    title: 'Lịch sử làng nghề',
     subtitle: 'Gần một thế kỷ giữ nghề bên sông Nhuệ',
     image: 'village-lane',
   },
@@ -394,10 +323,9 @@ function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: num
       <div className={styles.wrap}>
         <div className={styles.villageStoriesHeader}>
           <div>
-            <FlowerRule align="start" eyebrow="chuyện làng nghề" />
             <h2 id="village-stories-heading">Chuyện làng hoa</h2>
           </div>
-          <Link to="/lang-hoa">Khám phá làng Tây Tựu →</Link>
+          <MoreLink to="/lang-hoa">Khám phá làng Tây Tựu</MoreLink>
         </div>
 
         <div className={styles.storyTabs} role="tablist" aria-labelledby="village-stories-heading">
@@ -448,7 +376,6 @@ function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: num
                   />
                 </div>
                 <div className={styles.introCopy}>
-                  <FlowerRule align="start" eyebrow="câu chuyện làng nghề" />
                   <h3>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h3>
                   <p className={styles.dropCap}>
                     Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ
@@ -474,38 +401,6 @@ function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: num
                 </div>
               </div>
             </PaperTexture>
-            <section className={styles.daySection} data-theme="dark">
-              <div className={styles.wrap}>
-                <div className={styles.sectionHeading}>
-                  <div>
-                    <p className={styles.darkEyebrow}>nhịp sống làng nghề</p>
-                    <h3>Một ngày ở Tây Tựu</h3>
-                    <p>
-                      Sáu khung giờ nối tiếp nhau từ phiên chợ lúc 3 giờ sáng đến ánh đèn tối ngoài
-                      ruộng.
-                    </p>
-                  </div>
-                  <Link to="/lang-hoa">Khám phá nét đặc sắc</Link>
-                </div>
-                <Carousel label="Một ngày ở Tây Tựu" layout="peek">
-                  {DAY_TIMELINE.map((stop) => (
-                    <article key={stop.time} className={styles.dayCard}>
-                      <div className={styles.dayPhoto}>
-                        <BrandImage
-                          name={stop.image}
-                          mobile={`${stop.image}-tall`}
-                          alt={stop.title}
-                          sizes="(max-width: 767px) 84vw, 34vw"
-                        />
-                        <span className={styles.dayTime}>{stop.time}</span>
-                      </div>
-                      <h4>{stop.title}</h4>
-                      <p>{stop.caption}</p>
-                    </article>
-                  ))}
-                </Carousel>
-              </div>
-            </section>
           </>
         )}
 
@@ -543,7 +438,7 @@ function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: num
                   <InkIllustration name="map-greenhouse-cluster" size={92} />
                 </div>
                 <span className={styles.miniMapBadge}>
-                  {openFarms > 0 ? `${openFarms} vườn đang đón khách · ` : ''}Mở bản đồ tương tác →
+                  {openFarms > 0 ? `${openFarms} vườn đang đón khách · ` : ''}Mở bản đồ tương tác
                 </span>
               </Link>
             </div>
@@ -561,31 +456,40 @@ function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: num
   );
 }
 
-function SeasonCalendar({ home }: { home: Home }) {
+function SeasonCalendar({ home, openFarms }: { home: Home; openFarms: number }) {
   const [month, setMonth] = useState(home.seasonal.month);
   const field = home.fieldStatus;
   const groups = classifySeasons(home.seasonCalendar, home.categories, month);
   return (
     <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
-      <FlowerRule align="start" eyebrow="nhịp mùa trong năm" />
-      <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
-      <p className={styles.seasonSummary}>
-        <Link to="/hoa?thu-hoach=growing">{field.growing} lứa còn trên luống</Link>,{' '}
-        <Link to="/hoa?thu-hoach=harvest-soon">
-          {field.harvestSoon} lứa sắp cắt trong hai tuần tới
-        </Link>{' '}
-        và{' '}
-        <Link to={home.batches.length ? '#theo-mot-lua-hoa' : '/tra-cuu'}>
-          {field.harvested} lứa vừa rời vườn
-        </Link>
-        .
-      </p>
-      <SeasonWheel
-        entries={home.seasonCalendar}
-        month={month}
-        currentMonth={home.seasonal.month}
-        onChange={setMonth}
-      />
+      <div className={styles.seasonIntro}>
+        <FlowerRule align="start" eyebrow="nhịp mùa trong năm" />
+        <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
+        <p className={styles.seasonSummary}>
+          <Link to="/hoa?thu-hoach=growing">{field.growing} lứa còn trên luống</Link>,{' '}
+          <Link to="/hoa?thu-hoach=harvest-soon">
+            {field.harvestSoon} lứa sắp cắt trong hai tuần tới
+          </Link>{' '}
+          và{' '}
+          <Link to={home.batches.length ? '#theo-mot-lua-hoa' : '/tra-cuu'}>
+            {field.harvested} lứa vừa rời vườn
+          </Link>
+          .
+        </p>
+        <p className={styles.openNow}>
+          {openFarms > 0 ? (
+            <Link to="/ban-do?dang-mo=1">{openFarms} vườn đang mở cửa</Link>
+          ) : (
+            <Link to="/ban-do">Vườn đang ngoài giờ đón khách · xem giờ mở</Link>
+          )}
+        </p>
+        <SeasonWheel
+          entries={home.seasonCalendar}
+          month={month}
+          currentMonth={home.seasonal.month}
+          onChange={setMonth}
+        />
+      </div>
       <div role="region" aria-label={`Mùa hoa tháng ${month}`}>
         <p className={styles.seasonAnnouncement} role="status">
           Mùa hoa tháng {month} · {groups.reduce((total, group) => total + group.items.length, 0)}{' '}
@@ -708,14 +612,20 @@ function KeepersSection({ home }: { home: Home }) {
 
   return (
     <section className={`${styles.wrap} ${styles.section} reveal`}>
-      <div className={styles.sectionHeading}>
-        <div>
-          <h2>Người giữ mùa hoa</h2>
-          <p>Những hộ trồng hoa nhiều thế hệ đã được Ban quản lý làng nghề xác nhận hồ sơ.</p>
-        </div>
-        <Link to="/nha-vuon">Xem tất cả nhà vườn</Link>
-      </div>
-      <Carousel label="Người giữ mùa hoa" layout="peek">
+      <Carousel
+        label="Người giữ mùa hoa"
+        layout="peek"
+        className={styles.keeperCarousel}
+        header={
+          <>
+            <div>
+              <h2>Người giữ mùa hoa</h2>
+              <p>Những hộ trồng hoa nhiều thế hệ đã được Ban quản lý làng nghề xác nhận hồ sơ.</p>
+            </div>
+            <MoreLink to="/nha-vuon">Xem tất cả nhà vườn</MoreLink>
+          </>
+        }
+      >
         {items.slice(0, 5).map((a) => {
           const paragraphs = a.story.split(/\n\s*\n/).filter(Boolean);
           const quote = paragraphs[0]?.startsWith('“') ? paragraphs.shift() : null;
@@ -754,9 +664,9 @@ function KeepersSection({ home }: { home: Home }) {
                     />
                   )}
                 </p>
-                <Link className={styles.keeperMore} to={`/nha-vuon/${a.slug}`}>
-                  Nghe chuyện của vườn →
-                </Link>
+                <MoreLink className={styles.keeperMore} to={`/nha-vuon/${a.slug}`}>
+                  Nghe chuyện của vườn
+                </MoreLink>
               </div>
             </article>
           );
@@ -776,7 +686,7 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
             Theo lịch mở cửa thật của nhà vườn: đi ruộng hoa, cắm hoa kraft hoặc chụp ảnh mùa vụ.
           </p>
         </div>
-        <Link to="/trai-nghiem">Xem tất cả trải nghiệm</Link>
+        <MoreLink to="/trai-nghiem">Xem tất cả trải nghiệm</MoreLink>
       </div>
       {experiences.length ? (
         <div className={styles.experienceGrid}>

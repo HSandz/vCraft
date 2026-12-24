@@ -1,8 +1,8 @@
-import type { MouseEvent, ReactNode } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { EmptyState } from '../../components/empty-state';
 import { Icon, type IconName } from '../../components/icons';
-import { SkeletonTable } from '../../components/ui';
+import { Pagination, SkeletonTable } from '../../components/ui';
 import styles from './data-table.module.css';
 
 export interface Column<T> {
@@ -50,6 +50,7 @@ export function DataTable<T>({
   actionsBelow = false,
   rowTone,
   loading = false,
+  pageSize,
   emptyTitle = 'Chưa có dữ liệu',
   emptyText,
   emptyIcon,
@@ -67,12 +68,19 @@ export function DataTable<T>({
   /** Đánh dấu dòng đến lượt người xem hoặc trễ hạn. */
   rowTone?: (row: T) => 'turn' | 'late' | undefined;
   loading?: boolean;
+  /**
+   * Chia trang ngay trên trình duyệt cho danh sách API trả về một lần. Danh sách có bộ lọc thì đặt `key`
+   * theo bộ lọc để về trang đầu khi đổi lọc.
+   */
+  pageSize?: number;
   emptyTitle?: string;
   emptyText?: ReactNode;
   emptyIcon?: IconName;
   emptyAction?: ReactNode;
 }) {
   const navigate = useNavigate();
+  const [page, setPage] = useState(1);
+  const wrapper = useRef<HTMLDivElement>(null);
 
   if (loading) return <TableSkeleton columns={columns.length} />;
   if (!rows.length)
@@ -82,8 +90,11 @@ export function DataTable<T>({
       </EmptyState>
     );
   const showChevron = Boolean(rowHref && !rowActions);
-  return (
-    <div className={styles.wrapper} role="region" aria-label={label}>
+  // Danh sách có thể ngắn lại sau khi làm mới dữ liệu.
+  const current = pageSize ? Math.min(page, Math.ceil(rows.length / pageSize)) : 1;
+  const visible = pageSize ? rows.slice((current - 1) * pageSize, current * pageSize) : rows;
+  const table = (
+    <div ref={wrapper} className={styles.wrapper} role="region" aria-label={label}>
       <table className={styles.table} role="table" aria-label={label}>
         <thead role="rowgroup">
           <tr role="row">
@@ -105,7 +116,7 @@ export function DataTable<T>({
           </tr>
         </thead>
         <tbody role="rowgroup">
-          {rows.map((row) => {
+          {visible.map((row) => {
             const href = rowHref?.(row);
             const tone = rowTone?.(row);
             const rowClass = [
@@ -129,7 +140,12 @@ export function DataTable<T>({
               >
                 {columns.map((column) =>
                   column.title ? (
-                    <th key={column.key} role="rowheader" scope="row" className={styles.titleCell}>
+                    <th
+                      key={column.key}
+                      role="rowheader"
+                      scope="row"
+                      className={`${styles.titleCell} ${column.nowrap ? styles.nowrap : ''}`}
+                    >
                       {href ? (
                         <Link to={href} className={styles.rowLink}>
                           {column.cell(row)}
@@ -169,6 +185,21 @@ export function DataTable<T>({
         </tbody>
       </table>
     </div>
+  );
+  if (!pageSize || rows.length <= pageSize) return table;
+  return (
+    <>
+      {table}
+      <Pagination
+        total={rows.length}
+        size={pageSize}
+        page={current}
+        onPage={(next) => {
+          setPage(next);
+          wrapper.current?.scrollIntoView({ block: 'start' });
+        }}
+      />
+    </>
   );
 }
 

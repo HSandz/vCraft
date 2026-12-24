@@ -1,0 +1,10 @@
+/* Ảnh tham khảo và ảnh giao hàng: ô vuông đủ lớn để nhìn ra hoa, bấm để xem lớn. */
+.large ul button {
+  inline-size: 8.75rem;
+  block-size: 8.75rem;
+}
+.large ul img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}

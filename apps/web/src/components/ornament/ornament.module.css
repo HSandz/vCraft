@@ -154,3 +154,30 @@
     background-color: CanvasText;
   }
 }
+
+/* Bàn điều hành: xác nhận của BQL là một nhãn chữ, không phải con triện trang trí. */
+:global([data-console]) .seal {
+  display: inline-block;
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: 0;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 5px;
+  outline: 0;
+  box-shadow: none;
+  rotate: none;
+  transform: none;
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:global([data-console]) .seal::before,
+:global([data-console]) .seal::after {
+  content: none;
+}

@@ -1,17 +1,18 @@
 import { useSearchParams } from 'react-router';
-import { StatCard } from '../../components/stat-card';
-import { Button, Notice } from '../../components/ui';
+import { Button, Notice, Segmented } from '../../components/ui';
 import { decimal } from '../../lib/format';
+import { KpiList } from '../analytics/kpi';
 import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
+import { ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import { replyToReview, type VerifiedReview } from './api';
 import { ReviewContent } from './components';
+import photos from '../quotations/photos.module.css';
 import reviewStyles from './reviews.module.css';
 
 interface FarmReviewsResponse extends Page<VerifiedReview> {
@@ -45,75 +46,65 @@ function FarmReviews() {
   return (
     <Workspace title="Đánh giá của khách mua">
       {query.data && (
-        <section className={styles.panel}>
-          <h2>Tổng hợp uy tín nhà vườn</h2>
-          <div className={reviewStyles.stats}>
-            <StatCard
-              label="Điểm trung bình"
-              icon="star"
-              value={
-                query.data.metrics.reviewCount > 0
-                  ? `${decimal(query.data.metrics.averageRating)}★`
-                  : 'Chưa có'
-              }
-              hint={
-                query.data.metrics.reviewCount > 0
-                  ? `${query.data.metrics.reviewCount} đánh giá`
-                  : 'Chưa có đánh giá nào'
-              }
-            />
-            <StatCard
-              label="Đơn hoàn tất"
-              icon="checkCircle"
-              value={query.data.metrics.completedOrdersCount}
-            />
-            <StatCard
-              label="Đã bán"
-              icon="package"
-              value={query.data.metrics.totalUnitsSold.toLocaleString('vi-VN')}
-            />
-          </div>
-          {!isOwner && (
-            <Notice tone="info">
-              Bạn đang đăng nhập bằng tài khoản nhân viên vườn (chỉ chủ hộ mới gửi phản hồi đánh
-              giá).
-            </Notice>
-          )}
+        <section className={`${styles.panel} ${reviewStyles.summary}`} aria-label="Tổng hợp uy tín">
+          <h2 data-list-title>Tổng hợp uy tín nhà vườn</h2>
+          <KpiList
+            layout="row"
+            items={[
+              {
+                label: 'Điểm trung bình',
+                value:
+                  query.data.metrics.reviewCount > 0
+                    ? `${decimal(query.data.metrics.averageRating)}★`
+                    : 'Chưa có',
+                note: `${query.data.metrics.reviewCount} đánh giá`,
+              },
+              { label: 'Đơn hoàn tất', value: query.data.metrics.completedOrdersCount },
+              {
+                label: 'Đã bán',
+                value: query.data.metrics.totalUnitsSold.toLocaleString('vi-VN'),
+              },
+            ]}
+          />
         </section>
       )}
+      {query.data && !isOwner && (
+        <Notice tone="info">
+          Bạn đang đăng nhập bằng tài khoản nhân viên vườn (chỉ chủ hộ mới gửi phản hồi đánh giá).
+        </Notice>
+      )}
       <section className={styles.panel}>
-        <h2>Danh sách đánh giá đã xác minh</h2>
-        <ListFilters
-          initialStatus={replyFilter}
-          statuses={{ unreplied: 'Chưa phản hồi', replied: 'Đã phản hồi' }}
-          chips={
-            replyFilter
-              ? [
-                  {
-                    key: 'reply',
-                    label: replyFilter === 'unreplied' ? 'Chưa phản hồi' : 'Đã phản hồi',
-                    onRemove: () => setParams({}),
-                  },
-                ]
-              : []
-          }
-          onClear={() => setParams({})}
-          onFilter={(data, options) => {
-            const next = new URLSearchParams();
-            if (data.get('status')) next.set('phan-hoi', String(data.get('status')));
-            setParams(next, options);
-          }}
-        />
+        <h2 data-list-title>Danh sách đánh giá đã xác minh</h2>
+        <div className={reviewStyles.filter}>
+          <Segmented
+            label="Lọc theo phản hồi"
+            value={replyFilter || 'all'}
+            options={[
+              { value: 'all', label: 'Tất cả' },
+              { value: 'unreplied', label: 'Chưa trả lời' },
+              { value: 'replied', label: 'Đã trả lời' },
+            ]}
+            onChange={(value) => setParams(value === 'all' ? {} : { 'phan-hoi': value })}
+          />
+        </div>
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}
-          emptyTitle="Chưa có đánh giá nào"
-          next="Đánh giá sẽ xuất hiện sau khi khách nhận các phần phân bổ đã giao."
+          emptyTitle={replyFilter ? 'Không có đánh giá ở mục này' : 'Chưa có đánh giá nào'}
+          next={
+            replyFilter ? (
+              <Button type="button" tone="secondary" onClick={() => setParams({})}>
+                Bỏ lọc để xem tất cả
+              </Button>
+            ) : (
+              'Đánh giá sẽ xuất hiện sau khi khách nhận các phần phân bổ đã giao.'
+            )
+          }
         >
           {({ items }) => (
             <ul className={reviewStyles.reviewList}>
               {items.map((review) => (
-                <li key={review.id} className={reviewStyles.reviewCard}>
+                <li key={review.id} className={`${reviewStyles.reviewCard} ${photos.large}`}>
                   <ReviewContent review={review}>
                     {!review.vendorReply && isOwner && <ReplyForm reviewId={review.id} />}
                   </ReviewContent>
@@ -148,8 +139,8 @@ function ReplyForm({ reviewId }: { reviewId: string }) {
     },
   );
   return (
-    <details className={reviewStyles.replyBox} open>
-      <summary>Phản hồi công khai</summary>
+    <details className={reviewStyles.replyBox}>
+      <summary>Trả lời</summary>
       <form onSubmit={(e) => write.submit(e, new FormData(e.currentTarget))}>
         <Control
           errors={write.fields}

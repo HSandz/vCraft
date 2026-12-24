@@ -155,8 +155,7 @@
 .stripCard a:hover,
 .card h3 a:hover,
 .leadText h2 a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--link-hover);
 }
 
 /* Tin chính */
@@ -274,7 +273,7 @@
   background: linear-gradient(130deg, var(--mist), var(--paper-warm));
   color: var(--night);
 }
-.cardImage {
+.ended .cardImage {
   filter: grayscale(0.85);
 }
 
@@ -415,12 +414,14 @@
 .article {
   margin: clamp(1.25rem, 3vw, 2rem) 0 4rem;
 }
+.crumbs,
 .articleHead,
+.cover,
 .body,
 .gallery,
 .articleFoot {
-  /* Cột đọc khoảng 68 ký tự; dùng rem để đầu bài và thân bài (cỡ chữ khác nhau) thẳng hàng. */
-  width: min(100%, 41rem);
+  /* Một cột đọc (tối đa 720px) cho đường dẫn, đầu bài, ảnh và thân bài: chung mép trái. */
+  width: min(100%, 45rem);
   margin-inline: auto;
 }
 .articleHead h1 {
@@ -439,26 +440,30 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+/* Thời gian áp dụng là một dòng dữ kiện dưới tiêu đề, không phải hộp riêng. */
 .noticeBox {
-  margin-top: 1.5rem;
-  padding: 1rem 1.2rem;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 0.75rem;
 }
 .noticeBox[data-state='ended'] {
   color: var(--muted);
 }
 .noticeBox h2 {
   margin: 0;
-  font-size: var(--text-base);
+  color: var(--muted);
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: var(--text-sm);
+  font-weight: 500;
 }
 .noticeBox p {
-  margin-bottom: 0;
+  margin: 0;
+  font-size: var(--text-sm);
 }
 .cover {
-  width: min(100%, 960px);
-  margin: clamp(1.5rem, 4vw, 2.5rem) auto;
+  margin-block: clamp(1.5rem, 4vw, 2.5rem);
 }
 .cover img {
   width: 100%;
@@ -493,6 +498,8 @@
   margin: 2.1em 0 0.55em;
 }
 .body h3 {
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-weight: 600;
   font-size: var(--text-lg);
   margin: 1.8em 0 0.5em;
 }
@@ -718,4 +725,13 @@
   .leadText h2 {
     font-size: clamp(32px, 2.7vw, 46px);
   }
+}
+
+.body a {
+  color: var(--night);
+  font-weight: 700;
+}
+
+.crumbs a:hover {
+  color: var(--link-hover);
 }

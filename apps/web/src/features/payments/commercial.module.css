@@ -71,6 +71,16 @@
 }
 
 /* Bảng tiền của một đơn (tổng, đặt cọc, còn lại): hàng nhãn trái - số tiền phải, không kéo hết bề rộng. */
-.moneyRows {
-  max-inline-size: 28rem;
+
+/* Bàn điều hành: một khoảng cách duy nhất giữa các khung. */
+:global([data-console]) .stack {
+  gap: 16px;
+}
+:global([data-console]) .stack.stack.stack > * {
+  margin-block: 0;
+}
+@media (min-width: 1000px) {
+  :global([data-console]) .stack {
+    gap: 20px;
+  }
 }

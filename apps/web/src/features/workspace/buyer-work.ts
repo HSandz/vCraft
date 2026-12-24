@@ -128,7 +128,7 @@ export function buildBuyerTodo(data: BuyerDashboardData, extra?: BuyerSidebarCou
       action: 'Xem chào giá',
       // Chào giá hết hiệu lực vào cuối ngày theo giờ Việt Nam.
       deadline: `${item.dueOn}T23:59:59+07:00`,
-      deadlineLabel: 'Chào giá sớm nhất hết hạn',
+      deadlineLabel: 'Giá hết hạn',
       deadlineText: date(item.dueOn),
     })),
     ...data.deposits.map((item) => ({

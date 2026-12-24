@@ -1,8 +1,11 @@
 .reviewsSection {
-  margin-top: 2.5rem;
+  margin-top: var(--section-gap);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: 1rem;
+}
+.reviewsSection > h2 {
+  margin: 0;
 }
 .summaryGrid {
   display: grid;
@@ -165,6 +168,7 @@
   align-items: center;
 }
 .replyBox > form {
+  max-inline-size: 36rem;
   padding-top: 0.5rem;
 }
 .formBox {
@@ -185,4 +189,130 @@
   .summaryGrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Đánh giá trong Kênh nhà vườn: các dòng ngăn bằng kẻ, không khung lồng khung. */
+:global([data-console]) .summary {
+  padding: 0;
+  overflow: hidden;
+}
+:global([data-console]) .summary > [data-list-title] + * {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:global([data-console]) .summary > [data-list-title] + * > div {
+  border-block-start: 0;
+}
+:global([data-console]) .filter {
+  margin-block-end: 12px;
+}
+:global([data-console]) .reviewList {
+  gap: 0;
+}
+:global([data-console]) .reviewCard {
+  padding: 16px 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+:global([data-console]) .subRatings > div {
+  padding: 0 12px 0 0;
+  background: none;
+}
+:global([data-console]) .stars {
+  letter-spacing: 0;
+}
+:global([data-console]) .vendorReply {
+  padding: 0 0 0 12px;
+  border-width: 0 0 0 2px;
+  border-radius: 0;
+  background: none;
+}
+:global([data-console]) .replyBox {
+  border: 0;
+  padding: 0;
+}
+:global([data-console]) .replyBox > summary {
+  inline-size: fit-content;
+  list-style: none;
+  min-block-size: var(--control-h);
+  padding-inline: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+
+.vendorReply {
+  width: fit-content;
+  max-width: min(100%, 48rem);
+}
+
+@media (min-width: 640px) {
+  :global([data-console]) .summary > [data-list-title] + * {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Máy tính: người mua bên trái, nội dung, ảnh và phản hồi bên phải. */
+@media (min-width: 1000px) {
+  :global([data-console]) .reviewList > .reviewCard {
+    grid-template-columns: 15rem minmax(0, 1fr);
+    grid-auto-flow: row dense;
+    align-content: start;
+    column-gap: 24px;
+  }
+  :global([data-console]) .reviewCard > * {
+    grid-column: 2;
+  }
+  :global([data-console]) .reviewCard > .reviewHead {
+    grid-column: 1;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  :global([data-console]) .reviewCard > div:has(> .contextPill) {
+    grid-column: 1;
+  }
+}
+
+/* Màn rộng: phản hồi (hoặc nút trả lời) đứng cạnh nội dung thay vì để trống nửa phải. */
+@media (min-width: 1500px) {
+  :global([data-console]) .reviewList > .reviewCard {
+    grid-template-columns: 15rem minmax(0, 1fr) minmax(0, 1fr);
+  }
+  :global([data-console]) .reviewCard > :is(.vendorReply, .replyBox) {
+    grid-column: 3;
+    grid-row: 1 / span 4;
+    align-self: start;
+    inline-size: 100%;
+  }
+}
+
+/* Ngữ cảnh đánh giá là dòng chữ mờ, không phải chip: tên trải nghiệm thường dài. */
+:global([data-console]) .reviewCard > div > .contextPill {
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+@media (max-width: 639px) {
+  :global([data-console]) .summary > [data-list-title] + * > div {
+    padding-inline: 8px;
+    align-content: start;
+  }
+  :global([data-console]) .summary dt {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+/* Ba số liệu chia đều: vạch giữa mọi ô, kể cả khi quy tắc hai cột của dải số bỏ ô lẻ. */
+:global([data-console]) .summary > [data-list-title] + * > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+
+.replyBox > summary:hover {
+  color: var(--link-hover);
+}
+:global([data-console]) .replyBox > summary:hover {
+  border-color: var(--night);
+  background: var(--mist);
 }

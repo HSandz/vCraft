@@ -1,0 +1,13 @@
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}
+.code {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.code svg {
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { StatusPill } from '../../components/ui';
+import { Icon } from '../../components/icons';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { ActionMenu } from '../workspace/action-menu';
 import { date } from '../../lib/format';
@@ -54,7 +55,7 @@ function ReviewModeration() {
   return (
     <Workspace title="Kiểm duyệt đánh giá">
       <section className={styles.panel}>
-        <h2>Danh sách đánh giá</h2>
+        <h2 data-list-title>Danh sách đánh giá</h2>
         <ListFilters
           initialStatus={status === 'tat-ca' ? '' : status}
           statuses={reviewStates}
@@ -95,7 +96,7 @@ function ReviewModeration() {
                     <>
                       {item.artisan?.name ?? 'Nhà vườn'}
                       <span className={styles.tableMeta}>
-                        {item.buyerName} · {date(item.createdAt)}
+                        {item.buyerName}, {date(item.createdAt)}
                       </span>
                     </>
                   ),
@@ -106,18 +107,30 @@ function ReviewModeration() {
                   bare: true,
                   cell: (item) => (
                     <div className={local.review}>
-                      <strong>{item.overallRating}/5</strong>
-                      {item.contextLabel && (
-                        <span className={styles.tableMeta}>{item.contextLabel}</span>
-                      )}
-                      {item.comment && <Comment text={item.comment} />}
+                      <div className={local.text}>
+                        <span
+                          className={local.stars}
+                          role="img"
+                          aria-label={`${item.overallRating} trên 5 sao`}
+                        >
+                          {[1, 2, 3, 4, 5].map((n) => (
+                            <span key={n} data-on={n <= item.overallRating || undefined}>
+                              <Icon name="star" />
+                            </span>
+                          ))}
+                        </span>
+                        {item.contextLabel && (
+                          <span className={styles.tableMeta}>{item.contextLabel}</span>
+                        )}
+                        {item.comment && <Comment text={item.comment} />}
+                        {item.moderationReason && (
+                          <span className={styles.tableMeta}>
+                            Lý do kiểm duyệt: {item.moderationReason}
+                          </span>
+                        )}
+                      </div>
                       {item.photos.length > 0 && (
                         <PhotoLightbox photos={item.photos} label="Ảnh đánh giá" />
-                      )}
-                      {item.moderationReason && (
-                        <span className={styles.tableMeta}>
-                          Lý do kiểm duyệt: {item.moderationReason}
-                        </span>
                       )}
                     </div>
                   ),
@@ -138,6 +151,7 @@ function ReviewModeration() {
                       body={{ status: 'hidden' }}
                       reason="required"
                       danger
+                      icon="eyeOff"
                       label="Ẩn đánh giá"
                       confirm="Đánh giá sẽ bị ẩn khỏi trang nhà vườn và không còn tính vào điểm trung bình."
                     />
@@ -147,6 +161,7 @@ function ReviewModeration() {
                       body={{ status: 'published' }}
                       reason="required"
                       dialogFields
+                      icon="eye"
                       label="Khôi phục đánh giá"
                       confirm="Đánh giá sẽ hiển thị lại công khai và tính vào điểm trung bình."
                     />

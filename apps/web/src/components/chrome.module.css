@@ -58,7 +58,7 @@
 }
 
 .headerInner {
-  max-width: 1584px;
+  max-width: var(--page-width);
   margin: auto;
   position: relative;
   height: var(--header-compact);
@@ -162,11 +162,6 @@
 }
 .nav a[aria-current='page']::after {
   scale: 1;
-}
-@media (hover: hover) and (pointer: fine) {
-  .nav a:hover::after {
-    scale: 1;
-  }
 }
 
 /* Workspace identity + BQL role chip */
@@ -568,7 +563,7 @@
   color: inherit;
 }
 .authBackLink:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 /* Session & round avatar */
@@ -669,8 +664,8 @@
 
 /* Account popover menu */
 .accountMenu {
-  inset: calc(var(--header-h) + 8px) max(var(--gutter), calc((100% - 1584px) / 2 + var(--gutter)))
-    auto auto;
+  inset: calc(var(--header-h) + 8px)
+    max(var(--gutter), calc((100% - var(--page-width)) / 2 + var(--gutter))) auto auto;
   margin: 0;
   max-block-size: calc(100dvh - var(--header-h) - 16px);
   width: min(312px, calc(100vw - 2 * var(--gutter)));
@@ -1157,7 +1152,7 @@
   width: 100%;
 }
 .footerInner {
-  max-width: 1392px;
+  max-width: var(--page-width);
   margin-inline: auto;
   padding: 56px var(--gutter) 40px;
   display: grid;
@@ -1201,7 +1196,6 @@
 }
 .footerCol li a:hover {
   color: var(--lamp);
-  text-decoration: underline;
 }
 .footerCol p {
   font-size: var(--text-sm);
@@ -1229,7 +1223,7 @@
   border-top: 1px solid rgb(241 202 120 / 0.16);
 }
 .footerBottomInner {
-  max-width: 1392px;
+  max-width: var(--page-width);
   margin-inline: auto;
   padding: 16px var(--gutter);
   display: flex;
@@ -1260,7 +1254,6 @@
 }
 .footerBottomLinks a:hover {
   color: var(--lamp);
-  text-decoration: underline;
 }
 .footerIllust {
   color: var(--lamp);
@@ -1274,7 +1267,7 @@
   font-size: var(--text-sm);
 }
 .footerCompactInner {
-  max-width: 1392px;
+  max-width: var(--page-width);
   margin-inline: auto;
   padding: 16px var(--gutter);
   display: flex;
@@ -1297,7 +1290,7 @@
   align-items: center;
 }
 .footerCompactLinks a:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 @media (max-width: 1023px) {
@@ -1307,8 +1300,78 @@
 }
 @media (max-width: 767px) {
   .footerInner {
-    grid-template-columns: 1fr;
-    gap: 28px;
-    padding-block: 40px 32px;
+    gap: 24px 16px;
+    padding-block: 28px 20px;
+  }
+  .footerInner > :first-child,
+  .footerInner > :last-child {
+    grid-column: 1 / -1;
+  }
+  .footerBrand {
+    gap: 8px;
+  }
+  /* Các liên kết đáy đã có trong hai cột phía trên; điện thoại chỉ giữ trang nguồn ảnh. */
+  .footerBottomLinks a:not([href='/nguon-anh']) {
+    display: none;
+  }
+}
+
+/* Header của Bàn điều hành: 56 px, viền mảnh trung tính; không lặp tên khu và vai trò (đã ở thanh bên). */
+.workspaceHeader[data-console] {
+  box-shadow: 0 1px 0 var(--line);
+}
+.workspaceHeader[data-console] .workspaceIdentity {
+  display: none;
+}
+.workspaceHeader[data-console] .brand > span {
+  font-weight: 600;
+}
+@media screen and (min-width: 1000px) {
+  .workspaceHeader[data-console] .headerInner {
+    padding-inline-end: 32px;
+    gap: 32px;
+  }
+  .workspaceHeader[data-console] .brand {
+    width: 232px;
+    gap: 10px;
+    padding-left: 20px;
+    background: #221a38;
+  }
+  .workspaceHeader[data-console] .brand::before {
+    width: 22px;
+    height: 22px;
+  }
+  .workspaceHeader[data-console] .brand > span {
+    font-size: 19px;
+  }
+  :global(html):has([data-workspace='compact']) .workspaceHeader[data-console] .brand {
+    width: 72px;
+    padding: 0;
+  }
+  .workspaceHeader[data-console] .accountMenu {
+    inset-inline-end: 32px;
+  }
+}
+
+.mobileMenu .mobileBand {
+  width: calc(100% + 2 * var(--gutter));
+}
+
+.brand:hover > span,
+.workspaceHeader[data-console] .brand:hover > span {
+  color: var(--link-hover);
+}
+.transparent .brand:hover > span {
+  color: var(--lamp);
+}
+
+/* Vạch dưới chỉ đánh dấu trang đang mở; trỏ vào chỉ đổi màu chữ. */
+.nav a:hover {
+  color: var(--link-hover);
+}
+/* Ô thương hiệu của khu quản trị nền tối từ 1000 px. */
+@media screen and (min-width: 1000px) {
+  .workspaceHeader[data-console] .brand:hover > span {
+    color: var(--lamp);
   }
 }

@@ -4,11 +4,14 @@ import { ThreadAction } from '../messaging/thread-action';
 import { OpenRetailDispute } from './disputes';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { FactList } from '../../components/fact-list';
+import { Icon } from '../../components/icons';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { Stepper } from '../../components/stepper';
-import { ActionLink, Button, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
+import photos from '../quotations/photos.module.css';
+import { DetailLayout } from '../workspace/detail-layout';
 import { apiFetch } from '../../lib/api';
-import { unitName } from '../../lib/format';
+import { dateTime, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
@@ -40,6 +43,9 @@ const RETAIL_ORDER_STEPS = [
   { key: 'delivered', label: 'Đã giao' },
   { key: 'completed', label: 'Hoàn tất' },
 ] as const;
+
+/** Trạng thái còn chờ giao, lúc mốc hẹn giao còn ý nghĩa. */
+const AWAITING_DELIVERY = new Set(['pending_payment', 'confirmed', 'preparing', 'in_transit']);
 
 const RETAIL_STEP_KEYS = new Set<string>(RETAIL_ORDER_STEPS.map((step) => step.key));
 
@@ -102,7 +108,7 @@ function useReorder() {
           id: 'cart-added',
           description:
             failedCount > 0
-              ? `Giỏ hàng có ${cart.count} sản phẩm · ${failedCount} mục không còn khả dụng`
+              ? `Giỏ hàng có ${cart.count} sản phẩm. ${failedCount} mục không còn khả dụng.`
               : `Giỏ hàng có ${cart.count} sản phẩm`,
           ...(thumbnail && { image: thumbnail }),
           action: { label: 'Thanh toán', onClick: () => navigate('/thanh-toan') },
@@ -132,8 +138,7 @@ export function FarmRetailPage() {
       {id ? (
         <OrderPane key={id} id={id} farm />
       ) : (
-        <Workspace title="Đơn bán lẻ">
-          <CodForm />
+        <Workspace title="Đơn bán lẻ" actions={<CodForm />}>
           <RetailList farm />
         </Workspace>
       )}
@@ -192,11 +197,108 @@ function RetailList({ farm = false }: { farm?: boolean }) {
                 })}
               </div>
               {filtered.length ? (
-                <ul className={styles.items}>
-                  {filtered.map((order) => (
-                    <OrderLink key={order.id} order={order} farm={farm} />
-                  ))}
-                </ul>
+                <DataTable
+                  key={activeFilter}
+                  pageSize={20}
+                  label={farm ? 'Danh sách đơn bán lẻ' : 'Danh sách đơn mua lẻ'}
+                  rows={filtered}
+                  rowKey={(order) => order.id}
+                  rowTone={(order) => (order.overdue ? 'late' : undefined)}
+                  rowHref={(order) => `${farm ? '/quan-ly/don-ban-le' : '/don-mua'}/${order.id}`}
+                  actionsBelow
+                  rowActions={
+                    farm
+                      ? undefined
+                      : (order) => order.status === 'completed' && <ReorderButton order={order} />
+                  }
+                  columns={[
+                    {
+                      key: 'title',
+                      header: 'Hoa trong đơn',
+                      title: true,
+                      cell: (order) => (
+                        <span className={styles.orderTitle}>
+                          {!farm && order.thumbnail && (
+                            <img loading="lazy" src={order.thumbnail} alt="" />
+                          )}
+                          <span>
+                            {order.titles?.[0] ?? order.farmName}
+                            {(order.titles?.length ?? 0) > 1 &&
+                              ` và ${order.titles!.length - 1} loại khác`}
+                            {order.isSampleOrder && (
+                              <small className={styles.orderMeta}>Hộp mẫu</small>
+                            )}
+                          </span>
+                        </span>
+                      ),
+                    },
+                    ...(farm
+                      ? []
+                      : [
+                          {
+                            key: 'farm',
+                            header: 'Nhà vườn',
+                            cell: (order: RetailOrder) => order.farmName,
+                          },
+                        ]),
+                    {
+                      key: 'code',
+                      header: 'Mã',
+                      nowrap: true,
+                      cell: (order) => (
+                        <span className={styles.shortCode}>
+                          <span title={order.code}>{order.code}</span>
+                          <button
+                            type="button"
+                            className={styles.copyCode}
+                            aria-label={`Sao chép mã đơn ${order.code}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void navigator.clipboard
+                                .writeText(order.code)
+                                .then(() => notify.copied('mã đơn'));
+                            }}
+                          >
+                            <Icon name="copy" />
+                          </button>
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'slot',
+                      header: 'Hẹn giao',
+                      nowrap: true,
+                      cell: (order) =>
+                        AWAITING_DELIVERY.has(order.status)
+                          ? dateTime(order.expectedDeliveryEnd)
+                          : order.timeSlot,
+                    },
+                    {
+                      key: 'total',
+                      header: 'Tổng tiền',
+                      numeric: true,
+                      cell: (order) => vnd(order.totalVnd),
+                    },
+                    {
+                      key: 'status',
+                      header: 'Trạng thái',
+                      cell: (order) => (
+                        <>
+                          <StatusPill
+                            status={order.status}
+                            label={retailStates[order.status] ?? order.status}
+                          />
+                          {order.overdue && (
+                            <>
+                              {' '}
+                              <StatusPill status="overdue" tone="warn" label="Quá hẹn giao" />
+                            </>
+                          )}
+                        </>
+                      ),
+                    },
+                  ]}
+                />
               ) : (
                 <div className={styles.emptyFilter}>
                   <p>Không có đơn nào ở trạng thái này.</p>
@@ -212,43 +314,17 @@ function RetailList({ farm = false }: { farm?: boolean }) {
     </section>
   );
 }
-function OrderLink({ order, farm = false }: { order: RetailOrder; farm?: boolean }) {
+function ReorderButton({ order }: { order: RetailOrder }) {
   const reorder = useReorder();
   return (
-    <li className={styles.purchase}>
-      {order.thumbnail && (
-        <img loading="lazy" src={order.thumbnail} alt="" width={74} height={74} />
-      )}
-      <div>
-        <Link to={(farm ? '/quan-ly/don-ban-le/' : '/don-mua/') + order.id}>
-          <strong>
-            {order.titles?.[0] ?? order.farmName}
-            {(order.titles?.length ?? 0) > 1 && ` và ${order.titles!.length - 1} loại khác`}
-          </strong>
-          <small className={styles.orderMeta}>
-            {order.farmName} · {order.code}
-          </small>
-        </Link>
-        <div className={styles.purchaseAside}>
-          <p>
-            <StatusPill status={order.status} label={retailStates[order.status] ?? order.status} />{' '}
-            {vnd(order.totalVnd)} · {order.timeSlot}
-            {order.isSampleOrder && ' · Hộp mẫu'}
-          </p>
-          {!farm && order.status === 'completed' && (
-            <Button
-              type="button"
-              tone="secondary"
-              className={styles.reorderButton}
-              busy={reorder.isPending}
-              onClick={() => reorder.mutate(order)}
-            >
-              Mua lại
-            </Button>
-          )}
-        </div>
-      </div>
-    </li>
+    <Button
+      type="button"
+      tone="secondary"
+      busy={reorder.isPending}
+      onClick={() => reorder.mutate(order)}
+    >
+      Mua lại
+    </Button>
   );
 }
 function CodForm() {
@@ -277,11 +353,19 @@ export function RetailOrderPage() {
     </Protected>
   );
 }
+/** Tiêu đề nói hoa và số lượng; mã đơn là dòng phụ sao chép được. */
+function orderTitle(order: RetailDetail) {
+  const [first, ...rest] = order.items;
+  if (!first) return `Đơn ${order.code}`;
+  return `${first.titleSnapshot}, ${first.quantity} ${unitName[first.unitSnapshot]}${
+    rest.length ? ` và ${rest.length} loại khác` : ''
+  }`;
+}
 function OrderPane({ id, farm = false }: { id: string; farm?: boolean }) {
   const query = useWorkspaceQuery<RetailDetail>('/api/retail-orders/' + id);
   return (
     <Workspace
-      title={query.data ? `Đơn ${query.data.code}` : 'Chi tiết đơn bán lẻ'}
+      title={query.data ? orderTitle(query.data) : 'Chi tiết đơn bán lẻ'}
       back={{ to: farm ? '/quan-ly/don-ban-le' : '/don-mua', label: 'Danh sách đơn' }}
     >
       <QueryContent query={query}>
@@ -320,7 +404,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
       <Command endpoint={path + '/dispatch'} label="Bắt đầu giao" body={version} primary />
     ) : farm && !order.otpLocked && order.status === 'in_transit' ? (
       <ActionLink to="#ban-giao">Ghi nhận bàn giao</ActionLink>
-    ) : !farm && order.status === 'delivered' ? (
+    ) : order.canConfirm ? (
       <Command
         endpoint={path + '/confirm'}
         label="Xác nhận đã nhận hàng"
@@ -329,6 +413,12 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
         primary
       />
     ) : undefined;
+  const prepaid = order.paymentMethod !== 'cod';
+  const cancelConsequence = !prepaid
+    ? 'Đơn sẽ hủy và không mở lại được. Chưa thu tiền nên không có khoản hoàn.'
+    : farm
+      ? `Đơn sẽ hủy và không mở lại được. Khách được hoàn toàn bộ ${vnd(order.totalVnd)}, vườn không nhận tiền đơn này.`
+      : `Đơn sẽ hủy và không mở lại được. Toàn bộ ${vnd(order.totalVnd)} được đưa vào hàng chờ hoàn cho bạn.`;
   const distinctSigner =
     order.recipientName && order.recipientName.trim() !== address.recipientName.trim()
       ? order.recipientName
@@ -338,188 +428,292 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
     !farm && order.status === 'completed' ? order.items.filter((i) => i.isSample) : [];
   return (
     <div className={styles.sections}>
-      <PageStatusHeader
-        status={<StatusPill status={order.status} label={retailStates[order.status]} />}
-        deadline={
-          order.inspectionEndsAt && order.status === 'delivered'
-            ? { label: 'Hạn kiểm nhận', at: order.inspectionEndsAt }
-            : undefined
-        }
-        facts={[
-          { label: 'Nhà vườn', value: order.farmName },
-          { label: 'Tổng tiền', value: vnd(order.totalVnd) },
-          ...(order.isSampleOrder ? [{ label: 'Loại đơn', value: 'Hộp mẫu' }] : []),
-        ]}
-        action={action}
-      />
-      {RETAIL_STEP_KEYS.has(order.status) && (
-        <section className={styles.panel} aria-label="Tiến trình đơn hàng">
-          <Stepper
-            steps={RETAIL_ORDER_STEPS}
-            current={order.status}
-            finished={order.status === 'completed'}
-            label="Tiến trình đơn bán lẻ"
-          />
-        </section>
-      )}
-      <section className={styles.panel}>
-        <h2>Địa chỉ và khung giờ giao</h2>
-        <FactList
-          items={[
-            { label: 'Khung giờ', value: order.timeSlot },
-            { label: 'Người nhận', value: address.recipientName },
-            { label: 'Người ký nhận', value: distinctSigner },
-            {
-              label: 'Điện thoại',
-              value: address.recipientPhone && (
-                <a href={`tel:${address.recipientPhone}`}>{address.recipientPhone}</a>
-              ),
-            },
-            {
-              label: 'Địa chỉ',
-              value: address.address,
-              hint: [address.ward, address.district].filter(Boolean).join(', '),
-              wide: true,
-            },
-          ]}
-        />
-      </section>
-      <section className={styles.panel}>
-        <h2>Hoa trong đơn</h2>
-        <DataTable
-          label="Hoa trong đơn"
-          rows={order.items}
-          rowKey={(item) => item.id}
-          columns={[
-            {
-              key: 'item',
-              header: 'Sản phẩm',
-              title: true,
-              cell: (item) =>
-                item.titleSnapshot + (item.batchCode ? ' · Lô ' + item.batchCode : ''),
-            },
-            {
-              key: 'quantity',
-              header: 'Số lượng',
-              numeric: true,
-              cell: (item) => `${item.quantity} ${unitName[item.unitSnapshot]}`,
-            },
-            {
-              key: 'amount',
-              header: 'Thành tiền',
-              numeric: true,
-              cell: (item) => vnd(item.lineTotalVnd),
-            },
-          ]}
-        />
-        {order.payment && <PaymentBox payment={order.payment} />}
-      </section>
-      {showHandoff && (
-        <section className={styles.panel}>
-          <h2>Bàn giao</h2>
-          {order.otpLocked &&
-            (farm ? (
-              <p>Mã đã khóa. Nhờ khách cấp mã mới rồi tải lại đơn.</p>
-            ) : (
-              <Command endpoint={path + '/reissue'} body={version} label="Cấp lại mã bàn giao" />
-            ))}
-          {order.otp && (
-            <p>
-              Mã bàn giao <strong>{order.otp}</strong>. Chỉ cung cấp cho người giao khi đã nhận
-              hàng.
-            </p>
-          )}
-          {order.images.length > 0 && (
-            <div className={styles.deliveryPhotos}>
-              <h3>Ảnh giao hàng</h3>
-              <PhotoLightbox photos={order.images} label="Ảnh giao hàng" />
-            </div>
-          )}
-        </section>
-      )}
-      <section
-        className={`${styles.panel} ${styles.actionPanel}`}
-        aria-label="Thao tác với đơn hàng"
-      >
-        <div className={styles.orderActionRow}>
-          <ThreadAction
-            context={{ contextType: 'order_thread', contextId: order.id }}
-            label={farm ? 'Nhắn tin với khách mua' : 'Nhắn tin với nhà vườn'}
-          />
-          {!farm && order.status === 'completed' && (
-            <Button
-              type="button"
-              tone="secondary"
-              busy={reorder.isPending}
-              onClick={() => reorder.mutate(order)}
-            >
-              Mua lại
-            </Button>
-          )}
-          {sampleItems.map((i) => (
-            <ActionLink
-              key={i.id}
-              tone="secondary"
-              to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id + '&dong=' + i.id}
-            >
-              Đặt sỉ giống hoa này{order.items.length > 1 ? ' · ' + i.titleSnapshot : ''}
-            </ActionLink>
-          ))}
-          {order.disputeId && (
-            <ActionLink tone="quiet" to={'/khieu-nai/ban-le/' + order.disputeId}>
-              Xem khiếu nại
-            </ActionLink>
-          )}
-        </div>
-        {farm && !order.otpLocked && order.status === 'in_transit' && (
-          <form
-            className={styles.stack}
-            id="ban-giao"
-            method="post"
-            onSubmit={(event) => deliver.submit(event, new FormData(event.currentTarget))}
+      <DetailLayout
+        asideFirst
+        aside={
+          <PageStatusHeader
+            status={
+              <>
+                <StatusPill status={order.status} label={retailStates[order.status]} />
+                {order.overdue && (
+                  <>
+                    {' '}
+                    <StatusPill status="overdue" tone="warn" label="Quá hẹn giao" />
+                  </>
+                )}
+              </>
+            }
+            deadline={
+              order.inspectionEndsAt && order.status === 'delivered'
+                ? { label: 'Hạn kiểm nhận', at: order.inspectionEndsAt }
+                : undefined
+            }
+            facts={[
+              {
+                label: 'Mã đơn',
+                value: (
+                  <button
+                    type="button"
+                    className={styles.copyCode}
+                    title="Sao chép mã đơn"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(order.code)
+                        .then(() => notify.copied('mã đơn'));
+                    }}
+                  >
+                    {order.code}
+                    <Icon name="copy" />
+                  </button>
+                ),
+              },
+              { label: 'Nhà vườn', value: order.farmName },
+              { label: 'Tổng tiền', value: vnd(order.totalVnd) },
+              ...(AWAITING_DELIVERY.has(order.status)
+                ? [{ label: 'Hẹn giao trước', value: dateTime(order.expectedDeliveryEnd) }]
+                : []),
+              ...(order.isSampleOrder ? [{ label: 'Loại đơn', value: 'Hộp mẫu' }] : []),
+            ]}
+            action={action}
           >
-            <Control
-              name="recipientName"
-              errors={deliver.fields}
-              label="Tên người nhận"
-              required
-              minLength={2}
-              maxLength={120}
-            />
-            <Control
-              name="otp"
-              errors={deliver.fields}
-              label="Mã bàn giao của khách"
-              required
-              minLength={4}
-              maxLength={4}
-              inputMode="numeric"
-            />
-            {uploaded ? (
-              <p>Đã lưu ảnh bàn giao. Bạn có thể nhập lại mã.</p>
-            ) : (
-              order.images.length < 5 && (
-                <EvidenceField
-                  name="pod"
-                  label="Ảnh bàn giao riêng tư"
-                  required={!order.images.length}
-                  max={5 - order.images.length}
+            <div className={styles.sideActions}>
+              <ThreadAction
+                context={{ contextType: 'order_thread', contextId: order.id }}
+                label={farm ? 'Nhắn tin với khách mua' : 'Nhắn tin với nhà vườn'}
+              />
+              {!farm && order.status === 'completed' && (
+                <Button
+                  type="button"
+                  tone="secondary"
+                  busy={reorder.isPending}
+                  onClick={() => reorder.mutate(order)}
+                >
+                  Mua lại
+                </Button>
+              )}
+              {sampleItems.map((i) => (
+                <ActionLink
+                  key={i.id}
+                  tone="secondary"
+                  to={'/yeu-cau-bao-gia/tao?tu-don-mau=' + order.id + '&dong=' + i.id}
+                >
+                  Đặt sỉ giống hoa này{order.items.length > 1 ? ': ' + i.titleSnapshot : ''}
+                </ActionLink>
+              ))}
+              {order.disputeId && (
+                <ActionLink tone="secondary" to={'/khieu-nai/ban-le/' + order.disputeId}>
+                  Xem khiếu nại
+                </ActionLink>
+              )}
+              {order.canReportFailure && (
+                <Command
+                  endpoint={path + '/delivery-failed'}
+                  label="Giao không thành công"
+                  body={version}
+                  reason="required"
+                  reasonField={{ key: 'reason', label: 'Lý do giao không được', min: 5, max: 300 }}
+                  confirm="Đơn trở về bước chuẩn bị và mã bàn giao cũ bị hủy. Khách được báo kèm lý do."
+                  dialogFields
                 />
-              )
+              )}
+              {order.canCancel && (
+                <Command
+                  endpoint={path + '/cancel'}
+                  label="Hủy đơn"
+                  body={version}
+                  reason="required"
+                  reasonField={{ key: 'reason', label: 'Lý do hủy', min: 5, max: 300 }}
+                  confirm={cancelConsequence}
+                  danger
+                />
+              )}
+            </div>
+          </PageStatusHeader>
+        }
+      >
+        {order.status === 'cancelled' && (order.cancelReason || order.refund) && (
+          <Notice tone="info" title="Đơn đã hủy">
+            {order.cancelReason && <p>Lý do: {order.cancelReason}</p>}
+            {order.refund && (
+              <p>
+                {farm ? 'Tiền hoàn cho khách' : 'Tiền hoàn'}{' '}
+                <strong>{vnd(order.refund.amountVnd)}</strong>{' '}
+                {order.refund.paidAt
+                  ? `đã chuyển lúc ${dateTime(order.refund.paidAt)}.`
+                  : 'đang chờ Ban quản lý chuyển.'}
+                {!farm && !order.refund.paidAt && (
+                  <>
+                    {' '}
+                    <Link to="/tai-khoan?muc=hoan-tien">Xem tài khoản nhận hoàn</Link>
+                  </>
+                )}
+              </p>
             )}
-            <Feedback error={deliver.error} />
-            <Button type="submit" busy={deliver.isPending}>
-              Ghi nhận bàn giao
-            </Button>
-          </form>
+          </Notice>
         )}
-        {!farm && order.status === 'delivered' && !order.disputeId && (
-          <OpenRetailDispute orderId={order.id} />
+        {order.deliveryFailedReason && (
+          <Notice tone="warning" title="Lần giao trước không thành công">
+            {order.deliveryFailedReason}
+          </Notice>
         )}
-        {!farm && order.status === 'completed' && !order.reviewId && (
-          <ReviewForm retailOrderId={order.id} artisanName={order.farmName} />
+        {order.overdue && !farm && (
+          <Notice tone="warning" title="Đơn đã quá hẹn giao">
+            {order.canCancel ? 'Bạn có thể hủy đơn. ' : ''}
+            {order.status === 'in_transit'
+              ? 'Nhắn nhà vườn để hỏi thời gian giao.'
+              : 'Đơn trễ hẹn 3 ngày mà chưa đi giao sẽ tự hủy.'}
+          </Notice>
         )}
-      </section>
+        {farm && order.codFeeVnd && (
+          <Notice tone="info" title={`Thu ${vnd(order.totalVnd)} tiền mặt khi giao`}>
+            Phí sàn {vnd(order.codFeeVnd)} sẽ trừ vào ví nhà vườn khi đơn hoàn tất.
+          </Notice>
+        )}
+        {RETAIL_STEP_KEYS.has(order.status) && (
+          <section className={styles.panel} aria-label="Tiến trình đơn hàng">
+            <Stepper
+              steps={RETAIL_ORDER_STEPS}
+              current={order.status}
+              finished={order.status === 'completed'}
+              label="Tiến trình đơn bán lẻ"
+            />
+          </section>
+        )}
+        <section className={styles.panel}>
+          <h2>Hoa trong đơn</h2>
+          <DataTable
+            label="Hoa trong đơn"
+            rows={order.items}
+            rowKey={(item) => item.id}
+            columns={[
+              {
+                key: 'item',
+                header: 'Sản phẩm',
+                title: true,
+                cell: (item) =>
+                  item.titleSnapshot + (item.batchCode ? ', lô ' + item.batchCode : ''),
+              },
+              {
+                key: 'quantity',
+                header: 'Số lượng',
+                numeric: true,
+                cell: (item) => `${item.quantity} ${unitName[item.unitSnapshot]}`,
+              },
+              {
+                key: 'amount',
+                header: 'Thành tiền',
+                numeric: true,
+                cell: (item) => vnd(item.lineTotalVnd),
+              },
+            ]}
+          />
+          {order.payment && <PaymentBox payment={order.payment} />}
+        </section>
+        <section className={styles.panel}>
+          <h2>{showHandoff ? 'Địa chỉ và bàn giao' : 'Địa chỉ và khung giờ giao'}</h2>
+          <div className={showHandoff ? styles.handoff : undefined}>
+            <FactList
+              items={[
+                { label: 'Khung giờ', value: order.timeSlot },
+                { label: 'Người nhận', value: address.recipientName },
+                { label: 'Người ký nhận', value: distinctSigner },
+                {
+                  label: 'Điện thoại',
+                  value: address.recipientPhone && (
+                    <a href={`tel:${address.recipientPhone}`}>{address.recipientPhone}</a>
+                  ),
+                },
+                {
+                  label: 'Địa chỉ',
+                  value: address.address,
+                  hint: [address.ward, address.district].filter(Boolean).join(', '),
+                  wide: true,
+                },
+              ]}
+            />
+            {showHandoff && (
+              <div>
+                {order.otpLocked &&
+                  (farm ? (
+                    <p>Mã đã khóa. Nhờ khách cấp mã mới rồi tải lại đơn.</p>
+                  ) : (
+                    <Command
+                      endpoint={path + '/reissue'}
+                      body={version}
+                      label="Cấp lại mã bàn giao"
+                    />
+                  ))}
+                {order.otp && (
+                  <p>
+                    Mã bàn giao <strong>{order.otp}</strong>. Chỉ cung cấp cho người giao khi đã
+                    nhận hàng.
+                  </p>
+                )}
+                {order.images.length > 0 && (
+                  <div className={`${styles.deliveryPhotos} ${photos.large}`}>
+                    <h3>Ảnh giao hàng</h3>
+                    <PhotoLightbox photos={order.images} label="Ảnh giao hàng" />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+        {(farm && !order.otpLocked && order.status === 'in_transit') ||
+        (!farm && order.status === 'delivered' && !order.disputeId) ||
+        (!farm && order.status === 'completed' && !order.reviewId) ? (
+          <section className={styles.panel}>
+            {farm && !order.otpLocked && order.status === 'in_transit' && (
+              <form
+                className={styles.stack}
+                id="ban-giao"
+                method="post"
+                onSubmit={(event) => deliver.submit(event, new FormData(event.currentTarget))}
+              >
+                <Control
+                  name="recipientName"
+                  errors={deliver.fields}
+                  label="Tên người nhận"
+                  required
+                  minLength={2}
+                  maxLength={120}
+                />
+                <Control
+                  name="otp"
+                  errors={deliver.fields}
+                  label="Mã bàn giao của khách"
+                  required
+                  minLength={4}
+                  maxLength={4}
+                  inputMode="numeric"
+                />
+                {uploaded ? (
+                  <p>Đã lưu ảnh bàn giao. Bạn có thể nhập lại mã.</p>
+                ) : (
+                  order.images.length < 5 && (
+                    <EvidenceField
+                      name="pod"
+                      label="Ảnh bàn giao riêng tư"
+                      required={!order.images.length}
+                      max={5 - order.images.length}
+                    />
+                  )
+                )}
+                <Feedback error={deliver.error} />
+                <Button type="submit" busy={deliver.isPending}>
+                  Ghi nhận bàn giao
+                </Button>
+              </form>
+            )}
+            {!farm && order.status === 'delivered' && !order.disputeId && (
+              <OpenRetailDispute orderId={order.id} />
+            )}
+            {!farm && order.status === 'completed' && !order.reviewId && (
+              <ReviewForm retailOrderId={order.id} artisanName={order.farmName} />
+            )}
+          </section>
+        ) : null}
+      </DetailLayout>
     </div>
   );
 }

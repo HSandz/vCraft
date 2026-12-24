@@ -1,6 +1,6 @@
 import type { SamplePrefill } from '../retail/api';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { date, dayTimeInVietnam, money, normalizePhone, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -23,7 +23,9 @@ import {
   type Errors,
 } from '../workspace/forms';
 import { WorkspaceFileInput } from '../workspace/file-input';
+import { FormLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
+import { FactList } from '../../components/fact-list';
 import styles from '../workspace/workspace.module.css';
 import draftStyles from './draft.module.css';
 import {
@@ -437,7 +439,7 @@ function DraftForm({
     const scopeLabel =
       scope === 'targeted'
         ? [targetName, ...additionalFarms.map((f) => f.label)].filter(Boolean).join(', ')
-        : `Chung · ${matching.data?.count ?? 0} nhà vườn phù hợp`;
+        : `Chung, ${matching.data?.count ?? 0} nhà vườn phù hợp`;
     const files = values
       .getAll('files')
       .filter((entry): entry is File => entry instanceof File && !!entry.size);
@@ -527,7 +529,16 @@ function DraftForm({
     else write.submit(event, { values, send });
   };
 
-  return (
+  // Tóm tắt cột phải đọc thẳng từ biểu mẫu: sau mỗi lần dựng và mỗi lần gõ.
+  const [live, setLive] = useState<ReviewSnapshot | null>(null);
+  const refreshLive = () => {
+    if (!formRef.current) return;
+    const next = buildSnapshot(new FormData(formRef.current));
+    setLive((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+  };
+  useEffect(refreshLive);
+
+  const panel = (
     <section className={styles.panel}>
       <div className={draftStyles.stepperWrap}>
         <Stepper
@@ -555,7 +566,7 @@ function DraftForm({
           {message}
         </p>
       ))}
-      <form ref={formRef} onSubmit={submit} noValidate>
+      <form ref={formRef} onSubmit={submit} onInput={refreshLive} noValidate>
         <div className={draftStyles.stepPane} hidden={step !== 0}>
           <p className={draftStyles.stepIntro}>
             Nhập loại hoa, quy cách và số lượng cần đặt sỉ. Bạn có thể lưu nháp bất cứ lúc nào.
@@ -614,7 +625,7 @@ function DraftForm({
                 bundleSize
                   ? [bundleHint(Number(quantity), unit, bundleSize), `1 bó = ${bundleSize} cành`]
                       .filter(Boolean)
-                      .join(' · ')
+                      .join(', ')
                   : undefined
               }
               liveHint
@@ -784,7 +795,7 @@ function DraftForm({
               defaultValue={scope}
               onChange={(event) => setScope(event.target.value)}
             >
-              <option value="general">Chung · Các nhà vườn phù hợp</option>
+              <option value="general">Chung, các nhà vườn phù hợp</option>
               <option value="targeted">Chỉ định một nhà vườn</option>
             </Control>
             {scope === 'targeted' && (
@@ -871,7 +882,7 @@ function DraftForm({
                 {matching.data && (
                   <p role="status">
                     {matching.data.count} nhà vườn phù hợp
-                    {matching.data.count === 0 ? ' · Hãy đổi loại hoa hoặc gửi chỉ định.' : ''}
+                    {matching.data.count === 0 ? '. Hãy đổi loại hoa hoặc gửi chỉ định.' : ''}
                   </p>
                 )}
               </div>
@@ -1022,7 +1033,7 @@ function DraftForm({
                         reviewSnapshot.contactEmail,
                       ]
                         .filter(Boolean)
-                        .join(' · ')}
+                        .join(', ')}
                     </dd>
                   </div>
                   {reviewSnapshot.bidDeadline && (
@@ -1043,7 +1054,7 @@ function DraftForm({
           </Notice>
         )}
         <Feedback error={ownFarmError(write.error)} />
-        <div className={draftStyles.navBar}>
+        <div className={`${draftStyles.navBar} ${draft ? '' : draftStyles.flush}`}>
           <div className={draftStyles.navGroup}>
             {step > 0 && (
               <Button
@@ -1106,6 +1117,54 @@ function DraftForm({
           after={(_, notice) => navigate(buyerRequests, { state: { notice } })}
         />
       )}
+    </section>
+  );
+
+  // Bước xem lại đã liệt kê đầy đủ nên không lặp thêm tóm tắt.
+  return (
+    <FormLayout
+      aside={step < 2 && live ? <DraftSummary snapshot={live} scope={scope} /> : undefined}
+    >
+      {panel}
+    </FormLayout>
+  );
+}
+
+function DraftSummary({ snapshot, scope }: { snapshot: ReviewSnapshot; scope: string }) {
+  const lines = [snapshot, ...snapshot.extraLines];
+  return (
+    <section className={styles.panel} aria-label="Tóm tắt yêu cầu">
+      <h2>Tóm tắt yêu cầu</h2>
+      <ul className={draftStyles.summaryLines}>
+        {lines.map((line, index) => (
+          <li key={index}>
+            <strong>{line.title || `Dòng hoa ${index + 1}`}</strong>
+            <span>
+              {line.quantity
+                ? `${Number(line.quantity).toLocaleString('vi-VN')} ${unitName[line.unit] ?? line.unit}`
+                : 'Chưa có số lượng'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <FactList
+        items={[
+          { label: 'Giao ngày', value: snapshot.neededOn ? date(snapshot.neededOn) : 'Chưa chọn' },
+          { label: 'Cách nhận', value: RECEIVE_METHOD_LABELS[snapshot.receiveMethod] },
+          {
+            label: 'Gửi tới',
+            value:
+              scope === 'targeted'
+                ? snapshot.scopeLabel || 'Chưa chọn vườn'
+                : 'Các nhà vườn phù hợp',
+            wide: true,
+          },
+          {
+            label: 'Giá mong muốn',
+            value: snapshot.desiredUnitPrice ? money(Number(snapshot.desiredUnitPrice)) : null,
+          },
+        ]}
+      />
     </section>
   );
 }

@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { FactList } from '../../components/fact-list';
-import { ActionLink, Button, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { Protected } from '../auth/pages';
+import { Tabs } from '../../components/tabs';
 import { TwoFactor, useFactorStatus } from '../auth/two-factor';
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
+import { DetailLayout } from '../workspace/detail-layout';
 import { Feedback, MoneyControl, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
@@ -20,13 +23,13 @@ import {
   type WalletData,
 } from './api';
 import { vnd } from './commercial';
-import { ChrysanthemumMark } from '../../components/ornament';
 import styles from './wallet.module.css';
 
 const PAYOUT_MINIMUM_VND = 100_000;
 
 const movementLabels: Record<WalletData['movements'][number]['kind'], string> = {
   release: 'Tiền hàng vào ví',
+  cod_cash: 'Trừ tiền mặt vườn đã thu (COD)',
   withdraw: 'Yêu cầu rút tiền',
   withdraw_rejected: 'Hoàn lại do từ chối rút',
 };
@@ -44,6 +47,7 @@ const movementColumns: Column<Movement>[] = [
   {
     key: 'source',
     header: 'Đơn',
+    nowrap: true,
     cell: (row) => {
       const path = sourcePath(row);
       return path && row.code ? (
@@ -109,12 +113,19 @@ const ledgerColumns: Column<LedgerRow>[] = [
     header: 'Khoản',
     title: true,
     cell: (row) =>
-      (ledgerEntries[row.entryType] ?? row.entryType) +
-      (row.tourBookingId ? ' (Tham quan vườn)' : ''),
+      (ledgerEntries[
+        row.entryType === 'adjustment' && row.retailOrderId ? 'cod_cash' : row.entryType
+      ] ?? row.entryType) + (row.tourBookingId ? ' (Tham quan vườn)' : ''),
   },
   { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
   { key: 'amount', header: 'Số tiền', numeric: true, cell: (row) => vnd(row.amountVnd) },
 ];
+
+/** Số dư khả dụng âm là phí sàn và tiền hoàn của đơn COD còn nợ; trả về phần nợ (số dương) hoặc `undefined`. */
+const owed = (data: WalletData) =>
+  data.wallet.availableBalanceVnd.startsWith('-')
+    ? data.wallet.availableBalanceVnd.slice(1)
+    : undefined;
 
 export function WalletPage() {
   return (
@@ -124,73 +135,129 @@ export function WalletPage() {
   );
 }
 
+/** Bảng dài trong ví: 10 dòng một lần, "Xem thêm" để mở tiếp. */
+function WalletTable<Row>({
+  title,
+  rows,
+  ...table
+}: {
+  title: string;
+  rows: Row[];
+  columns: Column<Row>[];
+  rowKey: (row: Row) => string;
+  rowHref?: (row: Row) => string | undefined;
+  emptyTitle?: string;
+  emptyText?: string;
+}) {
+  const [limit, setLimit] = useState(10);
+  return (
+    <section className={workspace.panel}>
+      <h2 className={styles.tabHeading}>{title}</h2>
+      <DataTable label={title} rows={rows.slice(0, limit)} {...table} />
+      {rows.length > limit && (
+        <p className={styles.more}>
+          <span>
+            {limit} / {rows.length} dòng
+          </span>
+          <Button type="button" tone="secondary" onClick={() => setLimit(limit + 10)}>
+            Xem thêm
+          </Button>
+        </p>
+      )}
+    </section>
+  );
+}
+
+type WalletTab = 'movements' | 'payouts' | 'ledger';
+
 function Wallet() {
+  const [tab, setTab] = useState<WalletTab>('movements');
   const query = useWorkspaceQuery<WalletData>('/api/my/wallet');
   return (
-    <Workspace title="Ví nhà vườn">
+    <Workspace
+      title="Ví nhà vườn"
+      actions={
+        <ActionLink tone="secondary" to="/quan-ly/thong-ke">
+          Xem thống kê doanh thu
+        </ActionLink>
+      }
+    >
       <QueryContent query={query}>
         {(data) => (
-          <>
-            <div className={styles.top}>
-              <section className={`${workspace.panel} ${styles.balance}`} aria-labelledby="balance">
-                <span className={styles.watermark} aria-hidden="true">
-                  <ChrysanthemumMark size={300} />
-                </span>
-                <div className={styles.balanceHead}>
+          <DetailLayout
+            asideFirst
+            aside={
+              <>
+                <section
+                  className={`${workspace.panel} ${styles.balance}`}
+                  aria-labelledby="balance"
+                >
                   <h2 id="balance">Có thể rút</h2>
-                  <ActionLink tone="quiet" to="/quan-ly/thong-ke" className={styles.analyticsLink}>
-                    Xem thống kê doanh thu
-                  </ActionLink>
-                </div>
-                <p className={styles.available}>{vnd(data.wallet.availableBalanceVnd)}</p>
-                <dl>
-                  <div>
-                    <dt>Đang ký quỹ</dt>
-                    <dd>{vnd(data.wallet.pendingEscrowVnd)}</dd>
-                  </div>
-                  <div>
-                    <dt>Đã rút</dt>
-                    <dd>{vnd(data.wallet.totalWithdrawnVnd)}</dd>
-                  </div>
-                </dl>
-              </section>
-              <Withdrawal data={data} />
-            </div>
-            <section>
-              <h2>Biến động số dư khả dụng</h2>
-              <DataTable
-                label="Biến động số dư khả dụng"
-                columns={movementColumns}
-                rows={data.movements}
-                rowKey={(row) => row.id}
-                emptyIcon="wallet"
-                emptyTitle="Chưa có tiền vào ví"
-                emptyText="Tiền hàng chuyển vào đây sau khi khách kiểm nhận hoặc hết hạn kiểm nhận."
-              />
-            </section>
-            {data.payouts.length > 0 && (
-              <section>
-                <h2>Yêu cầu rút tiền đã gửi</h2>
-                <DataTable
-                  label="Yêu cầu rút tiền đã gửi"
+                  <p className={styles.available}>
+                    {vnd(owed(data) ? '0' : data.wallet.availableBalanceVnd)}
+                  </p>
+                  {owed(data) && (
+                    <Notice tone="info" title={`Đang nợ vBloom ${vnd(owed(data)!)}`}>
+                      Phí sàn và tiền hoàn của đơn thu hộ (COD), tự trừ vào khoản tiền về sau.
+                    </Notice>
+                  )}
+                  <dl>
+                    <div>
+                      <dt>Đang ký quỹ</dt>
+                      <dd>{vnd(data.wallet.pendingEscrowVnd)}</dd>
+                    </div>
+                    <div>
+                      <dt>Đã rút</dt>
+                      <dd>{vnd(data.wallet.totalWithdrawnVnd)}</dd>
+                    </div>
+                  </dl>
+                </section>
+                <Withdrawal data={data} />
+              </>
+            }
+          >
+            <Tabs
+              label="Sổ ví"
+              selected={tab}
+              onSelect={setTab}
+              tabs={[
+                { id: 'movements', label: 'Biến động số dư' },
+                ...(data.payouts.length
+                  ? [{ id: 'payouts' as const, label: 'Yêu cầu rút tiền' }]
+                  : []),
+                { id: 'ledger', label: 'Ký quỹ và phí' },
+              ]}
+            >
+              {tab === 'movements' && (
+                <WalletTable
+                  title="Biến động số dư khả dụng"
+                  columns={movementColumns}
+                  rows={data.movements}
+                  rowKey={(row) => row.id}
+                  emptyTitle="Chưa có tiền vào ví"
+                  emptyText="Tiền hàng chuyển vào đây sau khi khách kiểm nhận hoặc hết hạn kiểm nhận."
+                />
+              )}
+              {tab === 'payouts' && (
+                <WalletTable
+                  title="Yêu cầu rút tiền đã gửi"
                   columns={payoutColumns}
                   rows={data.payouts}
                   rowKey={(row) => row.id}
                 />
-              </section>
-            )}
-            <section>
-              <h2>Lịch sử ký quỹ và phí</h2>
-              <DataTable
-                label="Lịch sử ký quỹ và phí"
-                columns={ledgerColumns}
-                rows={data.ledger}
-                rowKey={(row) => row.id}
-                rowHref={sourcePath}
-                emptyTitle="Chưa có giao dịch"
-              />
-            </section>
-          </>
+              )}
+              {tab === 'ledger' && (
+                <WalletTable
+                  title="Lịch sử ký quỹ và phí"
+                  columns={ledgerColumns}
+                  rows={data.ledger}
+                  rowKey={(row) => row.id}
+                  rowHref={sourcePath}
+                  emptyTitle="Chưa có giao dịch"
+                />
+              )}
+            </Tabs>
+          </DetailLayout>
         )}
       </QueryContent>
     </Workspace>
@@ -205,11 +272,13 @@ function Withdrawal({ data }: { data: WalletData }) {
   );
   // Số dư là chuỗi số nguyên; chỉ đổi sang number để giới hạn ô nhập, backend vẫn kiểm tra bằng BigInt.
   const available = Number(data.wallet.availableBalanceVnd);
-  const blocked = !data.bank
-    ? 'Chưa có tài khoản ngân hàng được Ban quản lý duyệt.'
-    : available < PAYOUT_MINIMUM_VND
-      ? 'Số dư khả dụng chưa đạt mức rút tối thiểu.'
-      : undefined;
+  const blocked = owed(data)
+    ? 'Trừ hết khoản đang nợ rồi mới rút được.'
+    : !data.bank
+      ? 'Chưa có tài khoản ngân hàng được Ban quản lý duyệt.'
+      : available < PAYOUT_MINIMUM_VND
+        ? 'Số dư khả dụng chưa đạt mức rút tối thiểu.'
+        : undefined;
   return (
     <section className={workspace.panel} aria-labelledby="withdraw">
       <h2 id="withdraw">Rút tiền</h2>
@@ -230,7 +299,7 @@ function Withdrawal({ data }: { data: WalletData }) {
         </div>
       ) : (
         <div>
-          <ActionLink tone="quiet" to="/quan-ly/ho-so#ngan-hang">
+          <ActionLink tone="secondary" to="/quan-ly/ho-so?muc=ngan-hang">
             Bổ sung tài khoản ngân hàng trong hồ sơ nhà vườn
           </ActionLink>
         </div>

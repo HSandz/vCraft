@@ -61,3 +61,60 @@
 .rows > .wide dd {
   text-align: start;
 }
+
+/* Bàn điều hành: cột tối thiểu 200 px, email rộng gấp đôi, không bẻ giữa từ khi còn chỗ. */
+@media (min-width: 640px) {
+  :global([data-console]) .grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+  :global([data-console]) .grid > div:has(a[href^='mailto:']) {
+    grid-column: span 2;
+  }
+  :global([data-console]) .facts dd {
+    overflow-wrap: break-word;
+  }
+}
+/* Địa chỉ, ghi chú chiếm hai cột thay vì cả hàng, để không để một dữ kiện đứng riêng. */
+@media (min-width: 640px) {
+  :global([data-console]) .grid > .wide {
+    grid-column: span 2;
+  }
+}
+
+/* Khung hẹp (cột phải, điện thoại) của khu làm việc: nhãn trái, giá trị phải, đường kẻ mảnh. */
+@container (width < 420px) {
+  :global([data-console]) .grid {
+    display: block;
+  }
+  :global([data-console]) .grid > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2px 16px;
+    padding-block: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  :global([data-console]) .grid > div:first-child {
+    padding-top: 0;
+  }
+  :global([data-console]) .grid > div:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  :global([data-console]) .grid dd {
+    margin-inline-start: auto;
+    text-align: end;
+  }
+  :global([data-console]) .grid > .wide {
+    display: grid;
+  }
+  :global([data-console]) .grid > .wide dd {
+    margin-inline-start: 0;
+    text-align: start;
+  }
+}
+/* Nút ngay sau danh sách dữ kiện không dính vào hàng cuối. */
+:global([data-console]) .facts + :is(a, button, div:has(> a, > button)) {
+  margin-block-start: 12px;
+}

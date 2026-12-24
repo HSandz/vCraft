@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Disclosure } from '../../components/disclosure';
+import { useState, useEffect } from 'react';
+import { Email } from '../../components/email';
 import { FactList } from '../../components/fact-list';
 import { Button } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
@@ -96,7 +96,11 @@ export function contactFacts(contact: {
     },
     {
       label: 'Email',
-      value: contact.email && <a href={`mailto:${contact.email}`}>{contact.email}</a>,
+      value: contact.email && (
+        <a href={`mailto:${contact.email}`}>
+          <Email address={contact.email} />
+        </a>
+      ),
     },
   ];
 }
@@ -187,6 +191,7 @@ export function BuyerSplitMatrix({
     <section id="chia-don" className={styles.panel}>
       <h2>Tự chia đơn cho các nhà vườn</h2>
       <form
+        className={capStyles.planForm}
         onInput={(event) => syncEntered(event.currentTarget)}
         onChange={(event) => syncEntered(event.currentTarget)}
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
@@ -202,11 +207,11 @@ export function BuyerSplitMatrix({
               : 0;
           const overLine = totalAllocated > line.quantity;
           return (
-            <fieldset key={line.id} className={styles.grid}>
+            <fieldset key={line.id} className={capStyles.bidGrid}>
               <legend>
                 {line.title} · Cần {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
               </legend>
-              <div className={styles.full}>
+              <div className={`${capStyles.wide} ${capStyles.capRow}`}>
                 <div className={compStyles.qtyTrack}>
                   <span
                     className={compStyles.qtyFill}
@@ -229,7 +234,7 @@ export function BuyerSplitMatrix({
                 const val = entered[`${bid.id}:${line.id}`] ?? 0;
                 const overCap = quote ? val > quote.maxQuantity : false;
                 return quote ? (
-                  <div key={bid.id}>
+                  <div key={bid.id} className={capStyles.capRow}>
                     <Control
                       type="number"
                       min={0}
@@ -275,10 +280,17 @@ export function RevisionPanel({
   request,
   bid,
   farm = false,
+  formId,
+  onBusy,
+  onSent,
 }: {
   request: Pick<RequestDetail, 'id' | 'lineItems' | 'phase'>;
   bid: Bid;
   farm?: boolean;
+  /** Biểu mẫu đề nghị nằm trong ngăn kéo: nút gửi ở chân ngăn nối bằng `formId`. */
+  formId?: string;
+  onBusy?: (busy: boolean) => void;
+  onSent?: () => void;
 }) {
   const endpoint = bidRevisionPath(request.id, bid.id, farm);
   // Chỉ các dòng có đề xuất giá mới được gửi, nên `prices.N` của API phải đổi lại về ô của dòng hoa đã gửi.
@@ -299,12 +311,13 @@ export function RevisionPanel({
         note: values.get('note'),
       });
     },
-    undefined,
+    () => onSent?.(),
     (key) => {
       const match = /^prices\.(\d+)\./.exec(key);
       return match ? sentPrices[Number(match[1])] : undefined;
     },
   );
+  useEffect(() => onBusy?.(write.isPending), [write.isPending, onBusy]);
   const revision = bid.revision;
   if (revision) {
     const pending =
@@ -326,7 +339,7 @@ export function RevisionPanel({
         </p>
         {revision.prices.map((price) => (
           <p key={price.rfqLineItemId}>
-            {request.lineItems?.find((line) => line.id === price.rfqLineItemId)?.title} ·{' '}
+            {request.lineItems?.find((line) => line.id === price.rfqLineItemId)?.title}:{' '}
             {money(Number(price.targetUnitPrice))}
           </p>
         ))}
@@ -358,31 +371,26 @@ export function RevisionPanel({
   }
   if (farm || request.phase !== 'receiving' || bid.status !== 'submitted') return null;
   return (
-    <Disclosure summary="Đề nghị chỉnh sửa chào giá">
-      <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-        {(bid.lineItems ?? []).map((line) => (
-          <Control
-            key={line.rfqLineItemId}
-            type="number"
-            min={1}
-            max={100_000_000}
-            name={line.rfqLineItemId}
-            errors={write.fields}
-            label={`Đề xuất giá (đồng) · ${request.lineItems?.find((item) => item.id === line.rfqLineItemId)?.title ?? 'Dòng hoa'}`}
-          />
-        ))}
+    <form id={formId} onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+      {(bid.lineItems ?? []).map((line) => (
         <Control
-          type="date"
-          name="targetDeliverableOn"
-          label="Ngày giao đề xuất"
+          key={line.rfqLineItemId}
+          type="number"
+          min={1}
+          max={100_000_000}
+          name={line.rfqLineItemId}
           errors={write.fields}
+          label={`Đề xuất giá (đồng): ${request.lineItems?.find((item) => item.id === line.rfqLineItemId)?.title ?? 'Dòng hoa'}`}
         />
-        <Control name="note" label="Ghi chú" maxLength={500} errors={write.fields} />
-        <Feedback error={write.error} />
-        <Button type="submit" busy={write.isPending}>
-          Gửi đề nghị
-        </Button>
-      </form>
-    </Disclosure>
+      ))}
+      <Control
+        type="date"
+        name="targetDeliverableOn"
+        label="Ngày giao đề xuất"
+        errors={write.fields}
+      />
+      <Control name="note" label="Ghi chú" maxLength={500} errors={write.fields} />
+      <Feedback error={write.error} />
+    </form>
   );
 }

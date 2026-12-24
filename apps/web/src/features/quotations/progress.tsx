@@ -2,6 +2,7 @@ import { Icon } from '../../components/icons';
 import { dateTime } from '../../lib/format';
 import styles from '../workspace/workspace.module.css';
 import { requestFlow, requestStages, type RequestStatus } from './api';
+import local from './progress.module.css';
 
 type StepState = 'done' | 'current' | 'stopped' | 'upcoming';
 
@@ -25,16 +26,21 @@ export function stoppedStep(
 export function RequestSteps({
   status,
   stoppedAt,
+  vertical = false,
 }: {
   status: RequestStatus;
   stoppedAt: RequestStatus;
+  vertical?: boolean;
 }) {
   const ended = status === 'cancelled' || status === 'unfulfilled';
   const position = requestFlow.indexOf(
     (ended ? stoppedAt : status) as (typeof requestFlow)[number],
   );
   return (
-    <ol className={styles.steps} aria-label="Sáu bước của yêu cầu">
+    <ol
+      className={`${styles.steps} ${local.list} ${vertical ? local.vertical : ''}`.trim()}
+      aria-label="Sáu bước của yêu cầu"
+    >
       {requestFlow.map((key, index) => {
         const isTerminalDelivered =
           !ended && index === position && index === requestFlow.length - 1;
@@ -89,7 +95,7 @@ export function EndReason({
   if (!reason || (status !== 'cancelled' && status !== 'unfulfilled')) return null;
   return (
     <p className={styles.endReason}>
-      <strong>{status === 'cancelled' ? 'Lý do hủy' : 'Lý do'}</strong> · {reason}
+      <strong>{status === 'cancelled' ? 'Lý do hủy' : 'Lý do'}</strong>: {reason}
     </p>
   );
 }

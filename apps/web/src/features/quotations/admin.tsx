@@ -1,3 +1,4 @@
+import { DetailLayout } from '../workspace/detail-layout';
 import { COORDINATOR_ROLES } from '../auth/api';
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
@@ -14,7 +15,6 @@ import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../wor
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { RequestTable } from './request-table';
 import { QuoteComparisonTable } from './bid-comparison';
-import { BqlRoleHeader } from '../workspace/bql-role-header';
 import { PageStatusHeader } from '../workspace/page-status';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
@@ -88,25 +88,26 @@ function CoordinationList() {
     : [];
   return (
     <Workspace title="Điều phối">
-      <BqlRoleHeader />
       <section className={styles.panel}>
-        <h2>{viewTitles[view]}</h2>
-        <div className={styles.viewSwitch}>
-          <Segmented
-            label="Hiển thị"
-            value={view}
-            options={coordinationViews}
-            onChange={(value) => setParams(queryFor(value, search))}
+        <h2 data-list-title>{viewTitles[view]}</h2>
+        <div className={styles.listToolbar}>
+          <div className={styles.viewSwitch}>
+            <Segmented
+              label="Hiển thị"
+              value={view}
+              options={coordinationViews}
+              onChange={(value) => setParams(queryFor(value, search))}
+            />
+          </div>
+          <ListFilters
+            search={search}
+            chips={chips}
+            onClear={() => setParams(queryFor(view, ''))}
+            onFilter={(data, options) =>
+              setParams(queryFor(view, String(data.get('q') ?? '').trim()), options)
+            }
           />
         </div>
-        <ListFilters
-          search={search}
-          chips={chips}
-          onClear={() => setParams(queryFor(view, ''))}
-          onFilter={(data, options) =>
-            setParams(queryFor(view, String(data.get('q') ?? '').trim()), options)
-          }
-        />
         <QueryContent
           query={query}
           empty={({ items }) => !items.length}
@@ -151,6 +152,14 @@ function Coordination({ request }: { request: RequestDetail }) {
     [...items].sort(
       (a, b) => Number(b.status === 'awaiting_buyer') - Number(a.status === 'awaiting_buyer'),
     );
+  // Một dòng hàng: tiêu đề khối và nút gợi ý chung một hàng trong biểu mẫu.
+  const inlineHeading =
+    active &&
+    Boolean(plans.data) &&
+    !hasDraft &&
+    !awaiting &&
+    (request.lineItems?.length ?? 0) <= 1 &&
+    request.bids.some((bid) => bid.status === 'submitted' && bid.artisan);
   const bidsSection = (
     <section className={styles.panel}>
       <h2>Các chào giá</h2>
@@ -159,86 +168,97 @@ function Coordination({ request }: { request: RequestDetail }) {
   );
   return (
     <>
-      <PageStatusHeader
-        status={<StatusPill status={request.status} label={requestStages[request.status]} />}
-        facts={[
-          { label: 'Mã yêu cầu', value: request.code },
-          { label: 'Cần giao', value: date(request.neededOn) },
-          ...(request.lineItems ?? []).map((line, i) => ({
-            label: `${i + 1}. ${line.title}`,
-            value: `${line.quantity.toLocaleString('vi-VN')} ${unitName[line.unit]}`,
-          })),
-        ]}
-        action={
-          request.orderId ? (
-            <ActionLink to={`/quan-tri/don-hang/${request.orderId}`}>Mở đơn hàng</ActionLink>
-          ) : active ? (
-            <ActionLink to="#phuong-an">
-              {awaiting ? 'Xem phương án đã gửi' : 'Lập phương án'}
-            </ActionLink>
-          ) : undefined
-        }
-        menu={
-          ['sent', 'bidding'].includes(request.status) && (
-            <ActionMenu>
-              <Command
-                endpoint={`${adminRequests}/${request.id}/cancel`}
-                label="Hủy yêu cầu"
-                danger
-                reason="required"
-                confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các bên liên quan được báo. Không hoàn tác được."
-              />
-            </ActionMenu>
-          )
-        }
-      />
-      {!awaiting && bidsSection}
-      <section className={styles.panel} id="phuong-an">
-        <h2>Phương án cung ứng</h2>
-        <QueryContent query={plans}>
-          {(items) => (
-            <>
-              {active && !hasDraft && !awaiting && <PlanForm request={request} />}
-              {items.length ? (
-                <ul className={styles.list}>
-                  {sentFirst(items).map((plan) => (
-                    <li key={plan.id}>
-                      <PlanView plan={plan} />
-                      {active && plan.status === 'draft' && (
-                        <>
-                          <Disclosure summary="Sửa phương án">
-                            <PlanForm request={request} plan={plan} />
-                          </Disclosure>
-                          <Command
-                            endpoint={`/api/admin/plans/${plan.id}/send`}
-                            label="Gửi phương án cho khách"
-                            confirm="Phương án được gửi cho khách mua duyệt và không sửa được nữa."
-                            body={{ version: plan.version }}
-                          />
-                        </>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <Empty title="Chưa có phương án">
-                  {active
-                    ? 'Nhập số lượng cho từng nhà vườn và lưu phương án.'
-                    : 'Chờ khách mua nhờ điều phối.'}
-                </Empty>
-              )}
-              {active && !hasDraft && awaiting && (
-                <Disclosure summary="Lập phương án mới">
-                  <PlanForm request={request} />
-                </Disclosure>
-              )}
-            </>
-          )}
-        </QueryContent>
-      </section>
-      {awaiting && bidsSection}
       <RequestProgress request={request} />
-      <RequestSummaryPanel request={request} />
+      <DetailLayout
+        asideFirst
+        aside={
+          <>
+            <PageStatusHeader
+              status={<StatusPill status={request.status} label={requestStages[request.status]} />}
+              facts={[
+                { label: 'Mã yêu cầu', value: request.code },
+                { label: 'Cần giao', value: date(request.neededOn) },
+                ...(request.lineItems ?? []).map((line, i) => ({
+                  label: `${i + 1}. ${line.title}`,
+                  value: `${line.quantity.toLocaleString('vi-VN')} ${unitName[line.unit]}`,
+                })),
+              ]}
+              action={
+                request.orderId ? (
+                  <ActionLink to={`/quan-tri/don-hang/${request.orderId}`}>Mở đơn hàng</ActionLink>
+                ) : active ? (
+                  <ActionLink to="#phuong-an">
+                    {awaiting ? 'Xem phương án đã gửi' : 'Lập phương án'}
+                  </ActionLink>
+                ) : undefined
+              }
+              menu={
+                ['sent', 'bidding'].includes(request.status) && (
+                  <ActionMenu>
+                    <Command
+                      endpoint={`${adminRequests}/${request.id}/cancel`}
+                      label="Hủy yêu cầu"
+                      danger
+                      reason="required"
+                      confirm="Yêu cầu bị hủy, mọi chào giá và phương án đang mở hết hiệu lực, các bên liên quan được báo. Không hoàn tác được."
+                    />
+                  </ActionMenu>
+                )
+              }
+            />
+            <RequestSummaryPanel request={request} />
+          </>
+        }
+      >
+        {!awaiting && bidsSection}
+        <section className={styles.panel} id="phuong-an">
+          {!inlineHeading && <h2>Phương án cung ứng</h2>}
+          <QueryContent query={plans}>
+            {(items) => (
+              <>
+                {active && !hasDraft && !awaiting && (
+                  <PlanForm request={request} heading={inlineHeading} />
+                )}
+                {items.length ? (
+                  <ul className={styles.list}>
+                    {sentFirst(items).map((plan) => (
+                      <li key={plan.id}>
+                        <PlanView plan={plan} />
+                        {active && plan.status === 'draft' && (
+                          <>
+                            <Disclosure summary="Sửa phương án">
+                              <PlanForm request={request} plan={plan} />
+                            </Disclosure>
+                            <Command
+                              endpoint={`/api/admin/plans/${plan.id}/send`}
+                              label="Gửi phương án cho khách"
+                              confirm="Phương án được gửi cho khách mua duyệt và không sửa được nữa."
+                              body={{ version: plan.version }}
+                            />
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className={styles.meta}>
+                    Chưa có phương án.{' '}
+                    {active
+                      ? 'Nhập số lượng cho từng nhà vườn và lưu phương án.'
+                      : 'Chờ khách mua nhờ điều phối.'}
+                  </p>
+                )}
+                {active && !hasDraft && awaiting && (
+                  <Disclosure summary="Lập phương án mới">
+                    <PlanForm request={request} />
+                  </Disclosure>
+                )}
+              </>
+            )}
+          </QueryContent>
+        </section>
+        {awaiting && bidsSection}
+      </DetailLayout>
     </>
   );
 }
@@ -249,7 +269,7 @@ interface SuggestedPlan {
   quantity: number;
 }
 
-function PlanForm(props: { request: RequestDetail; plan?: Plan }) {
+function PlanForm(props: { request: RequestDetail; plan?: Plan; heading?: boolean }) {
   return (props.request.lineItems?.length ?? 0) > 1 ? (
     <MultiLinePlanForm {...props} />
   ) : (
@@ -310,6 +330,7 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
   );
   return (
     <form
+      className={capStyles.planForm}
       onInput={(event) => syncEntered(event.currentTarget)}
       onChange={(event) => syncEntered(event.currentTarget)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
@@ -441,7 +462,15 @@ function MultiLinePlanForm({ request, plan }: { request: RequestDetail; plan?: P
   );
 }
 
-function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan }) {
+function LegacyPlanForm({
+  request,
+  plan,
+  heading,
+}: {
+  request: RequestDetail;
+  plan?: Plan;
+  heading?: boolean;
+}) {
   const [quantities, setQuantities] = useState<Record<string, number>>(() =>
     Object.fromEntries(plan?.lines.map(({ bidId, quantity }) => [bidId, quantity]) ?? []),
   );
@@ -495,6 +524,7 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
     );
   return (
     <form
+      className={capStyles.planForm}
       onSubmit={(event) => {
         // Nút luôn bấm được: tổng không hợp lệ thì nêu lỗi tại chỗ và đưa tiêu điểm về ô số lượng, không vô hiệu nút.
         const problem =
@@ -513,6 +543,7 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
       }}
     >
       <div className={capStyles.toolbar}>
+        {heading && <h2>Phương án cung ứng</h2>}
         <Button
           type="button"
           tone="secondary"
@@ -551,11 +582,12 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
               <div key={bid.id} className={capStyles.capRow}>
                 <Field
                   name={`plan-${bid.id}`}
-                  label={`Số lượng · ${bid.artisan!.name}`}
+                  label={bid.artisan!.name}
                   error={write.fields[field]}
                 >
                   <TextField
                     id={`plan-${bid.id}`}
+                    aria-label={`Số lượng · ${bid.artisan!.name}`}
                     name={field}
                     placeholder="0"
                     type="number"
@@ -621,14 +653,12 @@ function LegacyPlanForm({ request, plan }: { request: RequestDetail; plan?: Plan
         )}
         <Feedback error={write.error} />
         <div className={capStyles.stickySummary}>
-          {total > 0 && (
-            <div className={capStyles.track}>
-              <span
-                className={overReq ? capStyles.fillOver : capStyles.fill}
-                style={{ width: `${reqPct}%` }}
-              />
-            </div>
-          )}
+          <div className={capStyles.track}>
+            <span
+              className={overReq ? capStyles.fillOver : capStyles.fill}
+              style={{ width: `${reqPct}%` }}
+            />
+          </div>
           <div className={capStyles.stickyRow}>
             <p className={capStyles.summaryLine} role="status">
               <strong>

@@ -1,29 +1,31 @@
-/* Vé sắp tới: mã QR đứng cạnh thông tin, xếp dọc khi vùng chứa hẹp. */
-.ticket {
+/* Vé sắp tới: không có khung trong khung; dữ kiện hai cột, mã QR bên dưới. */
+.next {
+  display: grid;
+  gap: 10px;
+}
+.nextHead {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px 24px;
+  justify-content: space-between;
+  gap: 6px 10px;
 }
-.ticket img {
+.next .nextFacts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+}
+.nextPass {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.nextPass img {
   display: block;
   inline-size: 136px;
   block-size: 136px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--paper);
-}
-.ticket > div {
-  display: grid;
-  gap: 4px;
-  justify-items: start;
-  flex: 1 1 14rem;
-}
-.ticket p {
-  margin: 0;
-}
-.ticket a {
-  margin-block-start: 8px;
 }
 .qrPlaceholder {
   display: grid;
@@ -51,5 +53,117 @@
   .priorities .nextTicket {
     container-type: inline-size;
     padding: 20px;
+  }
+}
+
+.next + ul {
+  margin-block-start: 14px;
+  padding-block-start: 6px;
+  border-block-start: 1px solid var(--line);
+}
+
+/* Hạn tối đa hai dòng: ngày giờ và thời gian còn lại. */
+@media (min-width: 640px) {
+  .due {
+    white-space: nowrap;
+  }
+}
+
+.start h2 {
+  margin-block: 0 4px;
+}
+.start > p {
+  margin-block: 0 12px;
+  color: var(--muted);
+}
+.ways {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.start .ways > li.way {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  justify-items: start;
+  gap: 8px;
+  margin: 0;
+}
+.way > svg {
+  inline-size: 28px;
+  block-size: 28px;
+  color: var(--night);
+}
+.way > :is(h3, p) {
+  margin: 0;
+}
+.way > p {
+  color: var(--muted);
+}
+.flowers {
+  margin-block-start: 24px;
+}
+/* Thẻ sỉ và thẻ bán lẻ (có nút thêm giỏ) đứng cạnh nhau: giá theo ngay sau tên vườn để không hở giữa thẻ. */
+.flowerGrid {
+  --offer-top: 0px;
+  --offer-bottom: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 12px;
+}
+/* Một hàng ở mọi bề ngang lớn; điện thoại hai hàng hai cột. */
+.flowerGrid > :nth-child(n + 5) {
+  display: none;
+}
+@media (min-width: 640px) {
+  .way > a {
+    justify-self: start;
+  }
+}
+@media (max-width: 639px) {
+  /* Biểu tượng cùng hàng với tên để cả ba lối vừa một màn hình. */
+  .start .ways > li.way {
+    grid-template: auto auto auto / auto 1fr;
+    align-items: center;
+    column-gap: 10px;
+  }
+  .way > svg {
+    inline-size: 24px;
+    block-size: 24px;
+  }
+  .way > :is(p, a) {
+    grid-column: 1 / -1;
+  }
+  .way > a {
+    justify-self: stretch;
+    justify-content: center;
+  }
+}
+@media (min-width: 768px) {
+  .ways {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .flowerGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .flowerGrid > :nth-child(4) {
+    display: none;
+  }
+}
+@media (min-width: 1200px) {
+  .flowerGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .flowerGrid > :nth-child(4) {
+    display: flex;
+  }
+}
+@media (min-width: 1700px) {
+  .flowerGrid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .flowerGrid > :nth-child(n + 5) {
+    display: flex;
   }
 }

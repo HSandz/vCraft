@@ -1,14 +1,15 @@
+import { DetailLayout } from '../workspace/detail-layout';
 import { ThreadAction } from '../messaging/thread-action';
 import { OpenDispute } from '../disputes/pages';
 import { ManifestForm, OrderShipments } from '../logistics/pages';
-import { BuyerPaymentPanel, useOrderPayments } from '../payments/pages';
+import { BuyerPaymentPanel, receiptPending, useOrderPayments } from '../payments/pages';
 import { COORDINATOR_ROLES, useSession } from '../auth/api';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import controls from '../../components/ui.module.css';
 import { FactList, type FactItem } from '../../components/fact-list';
-import { Empty, ListRow, StatusPill, ActionLink } from '../../components/ui';
+import { Empty, StatusPill, ActionLink } from '../../components/ui';
 import { date, dateTime, money, unitName } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -36,6 +37,7 @@ import {
 } from './api';
 import { ActionMenu } from '../workspace/action-menu';
 import { PageStatusHeader } from '../workspace/page-status';
+import { formatOverdue } from '../workspace/wait-time';
 
 export function BuyerOrdersPage() {
   return (
@@ -55,9 +57,11 @@ export function BuyerOrderPage() {
 export function OrderList({
   role,
   before,
+  after,
 }: {
   role: 'buyer' | 'admin' | 'artisan';
   before?: ReactNode;
+  after?: ReactNode;
 }) {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
@@ -164,83 +168,84 @@ export function OrderList({
             )
           }
         >
-          {(data) =>
-            role === 'admin' ? (
-              <DataTable
-                label="Danh sách đơn sỉ"
-                rows={data.items}
-                rowKey={(order) => order.id}
-                rowHref={(order) => `${prefix}/${order.id}`}
-                rowTone={(order) => (order.late ? 'late' : undefined)}
-                columns={[
-                  { key: 'title', header: 'Đơn sỉ', title: true, cell: (order) => order.title },
-                  { key: 'code', header: 'Mã', nowrap: true, cell: (order) => order.code },
-                  {
-                    key: 'quantity',
-                    header: 'Số lượng',
-                    numeric: true,
-                    cell: (order) =>
-                      `${order.quantity.toLocaleString('vi-VN')} ${unitName[order.unit]}`,
+          {(data) => (
+            <DataTable
+              label={role === 'artisan' ? 'Danh sách phần việc' : 'Danh sách đơn sỉ'}
+              rows={data.items}
+              rowKey={(order) => order.id}
+              rowHref={(order) => `${prefix}/${order.id}`}
+              rowTone={(order) =>
+                order.late ? 'late' : order.awaitingBuyer && role === 'buyer' ? 'turn' : undefined
+              }
+              columns={[
+                {
+                  key: 'title',
+                  header: 'Đơn sỉ',
+                  title: true,
+                  cell: (order) => (
+                    <>
+                      {order.title}
+                      {role === 'admin' && order.buyerName && (
+                        <span className={styles.tableMeta}>{order.buyerName}</span>
+                      )}
+                      {role === 'buyer' && order.awaitingBuyer && (
+                        <span className={styles.tableMeta}>Đến lượt bạn</span>
+                      )}
+                    </>
+                  ),
+                },
+                { key: 'code', header: 'Mã', nowrap: true, cell: (order) => order.code },
+                {
+                  key: 'quantity',
+                  header: 'Số lượng',
+                  numeric: true,
+                  cell: (order) =>
+                    `${order.quantity.toLocaleString('vi-VN')} ${unitName[order.unit]}`,
+                },
+                ...(role === 'admin'
+                  ? [
+                      {
+                        key: 'total',
+                        header: 'Giá trị',
+                        numeric: true,
+                        cell: (order: OrderSummary) =>
+                          order.totalValue != null ? money(order.totalValue) : '—',
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'parts',
+                  header: 'Phần đã giao',
+                  numeric: true,
+                  cell: (order) => `${order.partsDelivered}/${order.partsTotal}`,
+                },
+                {
+                  key: 'needed',
+                  header: role === 'artisan' ? 'Khách cần' : 'Cần giao',
+                  cell: (order) => {
+                    const overdue = order.late ? formatOverdue(order.neededOn) : null;
+                    return overdue ? (
+                      <strong className={orderStyles.overdue}>
+                        {date(order.neededOn)}, {overdue.replace('Quá hạn', 'trễ')}
+                      </strong>
+                    ) : (
+                      date(order.neededOn)
+                    );
                   },
-                  {
-                    key: 'parts',
-                    header: 'Phần đã giao',
-                    numeric: true,
-                    cell: (order) => `${order.partsDelivered}/${order.partsTotal}`,
-                  },
-                  {
-                    key: 'needed',
-                    header: 'Cần giao',
-                    numeric: true,
-                    cell: (order) => date(order.neededOn),
-                  },
-                  {
-                    key: 'status',
-                    header: 'Trạng thái',
-                    cell: (order) => (
-                      <StatusPill
-                        status={order.status}
-                        label={orderStatuses[order.status] ?? order.status}
-                      />
-                    ),
-                  },
-                ]}
-              />
-            ) : (
-              <ul className={styles.rowList}>
-                {data.items.map((order) => (
-                  <ListRow
-                    key={order.id}
-                    accent={order.late ? 'late' : order.awaitingBuyer ? 'turn' : undefined}
-                    to={`${prefix}/${order.id}`}
-                    title={order.title}
-                    meta={
-                      <>
-                        {order.code} · {order.partsDelivered}/{order.partsTotal} phần đã giao ·{' '}
-                        {order.quantity.toLocaleString('vi-VN')} {unitName[order.unit]}
-                      </>
-                    }
-                    statuses={
-                      <>
-                        <StatusPill
-                          status={order.status}
-                          label={orderStatuses[order.status] ?? order.status}
-                        />
-                        {order.late && order.awaitingBuyer && <StatusPill status="your_turn" />}
-                      </>
-                    }
-                    right={
-                      <span>
-                        <strong>Cần giao</strong>
-                        <br />
-                        {date(order.neededOn)}
-                      </span>
-                    }
-                  />
-                ))}
-              </ul>
-            )
-          }
+                },
+                {
+                  key: 'status',
+                  header: 'Trạng thái',
+                  cell: (order) => (
+                    <StatusPill
+                      status={order.status}
+                      label={orderStatuses[order.status] ?? order.status}
+                    />
+                  ),
+                },
+              ]}
+            />
+          )}
         </QueryContent>
         {query.data && (
           <ListPager
@@ -256,6 +261,7 @@ export function OrderList({
           />
         )}
       </section>
+      {after}
     </Workspace>
   );
 }
@@ -286,6 +292,16 @@ export function OrderLoader({
 
 type Role = 'buyer' | 'admin' | 'artisan';
 
+/** Đang giao, đã tới nơi một phần: BQL chốt được giao thiếu (máy chủ kiểm tra không còn chuyến mở). */
+const canCloseShort = (part: Allocation) =>
+  part.status === 'in_transit' && !!part.deliveredQty && part.deliveredQty < part.quantity;
+
+/** Cùng công thức với máy chủ: theo tỷ lệ số chưa giao, làm tròn xuống tới đồng. */
+const shortRefund = (part: Allocation) =>
+  Number(
+    (BigInt(part.total) * BigInt(part.quantity - (part.deliveredQty ?? 0))) / BigInt(part.quantity),
+  );
+
 /** Phần đã giao đang chờ chính khách mua xác nhận. */
 const awaitingReceipt = (order: OrderDetail) =>
   order.allocations.filter(
@@ -305,8 +321,16 @@ function ConfirmPart({
     <Command
       primary={primary}
       endpoint={`/api/orders/${order.id}/allocations/${part.id}/confirm`}
-      label="Xác nhận đã nhận đủ & đạt chất lượng"
-      confirm="Xác nhận hoàn tất kiểm nhận và chuyển ký quỹ cho nhà vườn theo giá trị phần hàng."
+      label={
+        part.shortRefundVnd
+          ? 'Xác nhận đã nhận phần đã giao'
+          : 'Xác nhận đã nhận đủ & đạt chất lượng'
+      }
+      confirm={
+        part.shortRefundVnd
+          ? `Hoàn tất kiểm nhận: ${money(part.shortRefundVnd)} của số chưa giao được hoàn cho bạn, phần còn lại của ${money(part.total)} chuyển cho nhà vườn.`
+          : 'Xác nhận hoàn tất kiểm nhận và chuyển ký quỹ cho nhà vườn theo giá trị phần hàng.'
+      }
     />
   ) : (
     <Command
@@ -325,6 +349,7 @@ function OrderStatusHeader({ order, role }: { order: OrderDetail; role: Role }) 
   const open = ['accepted', 'in_production', 'awaiting_deposit'].includes(order.status);
   const depositing = role === 'buyer' && order.status === 'awaiting_deposit';
   const payments = useOrderPayments(order.id, depositing && Boolean(order.commercial));
+  const reconciling = depositing && receiptPending(payments.data);
   const waiting = role === 'buyer' ? awaitingReceipt(order) : [];
   const inspectionEnds = waiting
     .map((part) => part.inspectionEndsAt)
@@ -356,7 +381,7 @@ function OrderStatusHeader({ order, role }: { order: OrderDetail; role: Role }) 
         <StatusPill status={order.status} label={orderStatuses[order.status] ?? order.status} />
       }
       deadline={
-        depositing && depositDue
+        depositing && depositDue && !reconciling
           ? { label: 'Hạn đặt cọc', at: depositDue }
           : inspectionEnds
             ? { label: 'Hạn kiểm nhận', at: inspectionEnds }
@@ -364,7 +389,7 @@ function OrderStatusHeader({ order, role }: { order: OrderDetail; role: Role }) 
       }
       facts={facts}
       action={
-        depositing && order.commercial ? (
+        depositing && order.commercial && !reconciling ? (
           <a href="#thanh-toan" className={`${controls.button} ${controls.primary}`}>
             Đặt cọc
           </a>
@@ -381,13 +406,15 @@ function OrderStatusHeader({ order, role }: { order: OrderDetail; role: Role }) 
           {role === 'admin' &&
             superAdmin &&
             open &&
-            !order.allocations.some((part) => part.status === 'delivered') && (
+            !order.allocations.some((part) =>
+              ['delivered', 'confirmed', 'disputed'].includes(part.status),
+            ) && (
               <Command
                 danger
                 reason="required"
                 label="Hủy đơn"
                 endpoint={`/api/admin/orders/${order.id}/cancel`}
-                confirm="Đơn và mọi phần phân bổ chưa giao bị hủy theo lý do bạn nhập; khách mua và các nhà vườn liên quan được báo. Không hoàn tác được."
+                confirm="Đơn và mọi phần chưa giao bị hủy, chuyến chờ giao bị hủy theo. Toàn bộ tiền đã ký quỹ được hoàn cho khách mua; khách và nhà vườn được báo. Không hoàn tác được."
               />
             )}
           {depositing && (
@@ -401,11 +428,13 @@ function OrderStatusHeader({ order, role }: { order: OrderDetail; role: Role }) 
         </ActionMenu>
       }
     >
-      {depositing
-        ? 'Đặt cọc trước hạn để nhà vườn bắt đầu sản xuất.'
-        : waiting.length
-          ? 'Kiểm tra hoa rồi xác nhận đã nhận đủ. Nếu có vấn đề, gửi khiếu nại trong thời hạn kiểm nhận.'
-          : undefined}
+      {reconciling
+        ? 'Đã nhận biên lai. Ban quản lý đang đối soát, bạn không cần chuyển lại.'
+        : depositing
+          ? 'Đặt cọc trước hạn để nhà vườn bắt đầu sản xuất.'
+          : waiting.length
+            ? 'Kiểm tra hoa rồi xác nhận đã nhận đủ. Nếu có vấn đề, gửi khiếu nại trong thời hạn kiểm nhận.'
+            : undefined}
     </PageStatusHeader>
   );
 }
@@ -427,73 +456,86 @@ function OrderBody({
   // Chỉ một phần chờ nhận thì nút xác nhận nằm ở dải trạng thái đầu trang.
   const confirmInList = role === 'buyer' && awaitingReceipt(order).length > 1;
   return (
-    <>
-      <OrderStatusHeader order={order} role={role} />
-      <section className={styles.panel}>
-        <h2>Thông tin đơn</h2>
-        {order.specification && (
-          <div className={orderStyles.specBlock}>
-            <p className={orderStyles.specLabel}>Yêu cầu của khách</p>
-            <p className={orderStyles.specText}>{order.specification}</p>
-          </div>
-        )}
-        <FactList
-          items={[
-            {
-              label: 'Hình thức nhận hoa',
-              value: order.receiveMethod === 'pickup' ? 'Nhận tại vườn' : 'Giao tận nơi',
-            },
-            { label: 'Người liên hệ', value: order.buyer.name, hint: order.buyer.organization },
-            {
-              label: 'Điện thoại',
-              value: order.buyer.phone && (
-                <a href={`tel:${order.buyer.phone}`}>{order.buyer.phone}</a>
-              ),
-            },
-            {
-              label: 'Email',
-              value: order.buyer.email && (
-                <a href={`mailto:${order.buyer.email}`}>{order.buyer.email}</a>
-              ),
-            },
-            { label: 'Địa chỉ giao', value: order.deliveryAddress, wide: true },
-            {
-              label: 'Số lượng thiếu',
-              value: order.missingQty
-                ? `${order.missingQty.toLocaleString('vi-VN')} ${unit}`
-                : null,
-            },
-            { label: 'Lý do hủy', value: order.cancelReason, wide: true },
-          ]}
-          min="14rem"
-        />
-        {(role === 'buyer' ||
-          (role === 'artisan' && order.allocations.some((part) => part.artisan))) && (
-          <div className={orderStyles.infoFooter}>
-            {role === 'buyer' && (
-              <ActionLink tone="quiet" to={`/yeu-cau-bao-gia/${order.requestId}`}>
-                Xem yêu cầu báo giá
-              </ActionLink>
+    <DetailLayout
+      asideFirst
+      aside={
+        <>
+          <OrderStatusHeader order={order} role={role} />
+          <section className={styles.panel}>
+            <h2>Thông tin đơn</h2>
+            {order.specification && (
+              <div className={orderStyles.specBlock}>
+                <p className={orderStyles.specLabel}>
+                  {role === 'buyer' ? 'Yêu cầu của bạn' : 'Yêu cầu của khách'}
+                </p>
+                <p className={orderStyles.specText}>{order.specification}</p>
+              </div>
             )}
-            {role === 'artisan' &&
-              order.allocations
-                .filter((part) => part.artisan)
-                .slice(0, 1)
-                .map((part) => (
-                  <ThreadAction
-                    key={part.id}
-                    label="Nhắn tin với khách mua"
-                    context={{
-                      contextType: 'order_thread',
-                      contextId: order.id,
-                      artisanId: part.artisanId,
-                    }}
-                  />
-                ))}
-          </div>
-        )}
-      </section>
+            <FactList
+              items={[
+                {
+                  label: 'Hình thức nhận hoa',
+                  value: order.receiveMethod === 'pickup' ? 'Nhận tại vườn' : 'Giao tận nơi',
+                },
+                { label: 'Người liên hệ', value: order.buyer.name, hint: order.buyer.organization },
+                {
+                  label: 'Điện thoại',
+                  value: order.buyer.phone && (
+                    <a href={`tel:${order.buyer.phone}`}>{order.buyer.phone}</a>
+                  ),
+                },
+                {
+                  label: 'Email',
+                  value: order.buyer.email && (
+                    <a href={`mailto:${order.buyer.email}`}>{order.buyer.email}</a>
+                  ),
+                },
+                {
+                  label: 'Địa chỉ giao',
+                  value: order.deliveryAddress,
+                  wide: (order.deliveryAddress?.length ?? 0) > 32,
+                },
+                {
+                  label: 'Số lượng thiếu',
+                  value: order.missingQty
+                    ? `${order.missingQty.toLocaleString('vi-VN')} ${unit}`
+                    : null,
+                },
+                { label: 'Lý do hủy', value: order.cancelReason, wide: true },
+              ]}
+              min="14rem"
+            />
+            {(role === 'buyer' ||
+              (role === 'artisan' && order.allocations.some((part) => part.artisan))) && (
+              <div className={orderStyles.infoFooter}>
+                {role === 'buyer' && (
+                  <ActionLink tone="secondary" to={`/yeu-cau-bao-gia/${order.requestId}`}>
+                    Xem yêu cầu báo giá
+                  </ActionLink>
+                )}
+                {role === 'artisan' &&
+                  order.allocations
+                    .filter((part) => part.artisan)
+                    .slice(0, 1)
+                    .map((part) => (
+                      <ThreadAction
+                        key={part.id}
+                        label="Nhắn tin với khách mua"
+                        context={{
+                          contextType: 'order_thread',
+                          contextId: order.id,
+                          artisanId: part.artisanId,
+                        }}
+                      />
+                    ))}
+              </div>
+            )}
+          </section>
+        </>
+      }
+    >
       {role !== 'artisan' && <ReallocationHistory order={order} role={role} />}
+      {order.commercial && role === 'buyer' && <BuyerPaymentPanel orderId={order.id} />}
       <section className={styles.panel} id="cac-phan">
         <h2>{role === 'artisan' ? 'Phần việc được giao' : 'Các phần phân bổ'}</h2>
         {order.allocations.length ? (
@@ -555,27 +597,55 @@ function OrderBody({
                     !part.receivedAt && <ConfirmPart order={order} part={part} />}
                   {role === 'admin' &&
                     superAdmin &&
-                    open &&
-                    part.status !== 'delivered' &&
-                    part.status !== 'cancelled' &&
-                    order.allocations.filter(({ status }) => status !== 'cancelled').length > 1 && (
+                    (open || order.status === 'disputed') &&
+                    ['pending', 'in_production', 'packed'].includes(part.status) &&
+                    order.allocations.filter(
+                      ({ status }) => status !== 'cancelled' && status !== 'reallocated',
+                    ).length > 1 && (
                       <ActionMenu>
                         <Command
                           danger
                           reason="required"
                           endpoint={`/api/admin/allocations/${part.id}/cancel`}
-                          label="Hủy phần phân bổ"
-                          confirm="Phần phân bổ này bị hủy theo lý do bạn nhập; khách mua và nhà vườn liên quan được báo. Không hoàn tác được."
+                          label="Hủy phần hàng"
+                          confirm={
+                            order.commercial
+                              ? `Phần hàng trị giá ${money(part.total)} bị hủy, chuyến chờ giao bị hủy theo. Tiền đã ký quỹ cho phần này được hoàn cho khách mua; khách và nhà vườn được báo. Không hoàn tác được.`
+                              : 'Phần này bị hủy theo lý do bạn nhập; khách mua và nhà vườn liên quan được báo. Không hoàn tác được.'
+                          }
                         />
                       </ActionMenu>
                     )}
+                  {role === 'admin' && coordinator && order.commercial && canCloseShort(part) && (
+                    <Command
+                      danger
+                      reason="required"
+                      reasonField={{
+                        key: 'reason',
+                        label: 'Lý do giao thiếu',
+                        min: 5,
+                        max: 300,
+                        hint: 'Từ 5 đến 300 ký tự. Hủy hết chuyến còn chờ hoặc đang giao trước.',
+                      }}
+                      endpoint={`/api/admin/allocations/${part.id}/close-short`}
+                      label="Chốt giao thiếu"
+                      confirm={`Phần này được coi là đã giao ${part.deliveredQty!.toLocaleString('vi-VN')}/${part.quantity.toLocaleString('vi-VN')} ${unit}. Khi khách kiểm nhận hoặc hết 48 giờ, ${money(shortRefund(part))} của số chưa giao được hoàn cho khách, phần còn lại chuyển cho nhà vườn. Không hoàn tác được.`}
+                    />
+                  )}
                 </div>
                 {actions?.(part, order)}
-                {!order.commercial && role !== 'artisan' && (
+                {order.commercial && role === 'buyer' && part.status === 'in_transit' && (
+                  <p>Hàng quá hẹn chưa tới? Gửi phản ánh cho Ban quản lý.</p>
+                )}
+                {role !== 'artisan' && (
                   <PartComplaints
                     part={part}
                     role={role}
-                    canSend={role === 'buyer' && order.status !== 'cancelled'}
+                    canSend={
+                      role === 'buyer' &&
+                      order.status !== 'cancelled' &&
+                      (!order.commercial || part.status === 'in_transit')
+                    }
                   />
                 )}
                 {role === 'buyer' && part.canReview && (
@@ -594,12 +664,11 @@ function OrderBody({
           <Empty title="Chưa có phần phân bổ">Hãy kiểm tra lại khi đơn hàng được cập nhật.</Empty>
         )}
       </section>
-      {order.commercial && role === 'buyer' && <BuyerPaymentPanel orderId={order.id} />}
       {order.commercial && (role !== 'admin' || coordinator) && (
         <OrderShipments orderId={order.id} />
       )}
       {order.commercial && role === 'admin' && coordinator && <ManifestForm order={order} />}
-    </>
+    </DetailLayout>
   );
 }
 
@@ -619,8 +688,12 @@ export function AllocationView({
     { label: 'Ngày cam kết', value: date(part.committedOn) },
     {
       label: 'Đã giao',
-      value: part.deliveredOn ? `${part.deliveredQty?.toLocaleString('vi-VN')} ${unit}` : null,
+      value: part.deliveredQty ? `${part.deliveredQty.toLocaleString('vi-VN')} ${unit}` : null,
       hint: part.deliveredOn && date(part.deliveredOn),
+    },
+    {
+      label: 'Hoàn phần giao thiếu',
+      value: part.shortRefundVnd ? money(part.shortRefundVnd) : null,
     },
     { label: 'Khách đã nhận', value: part.receivedAt ? date(part.receivedAt) : null },
     ...extraFacts,

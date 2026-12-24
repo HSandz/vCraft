@@ -19,13 +19,15 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, string> 
 /** Phân loại thông báo theo tiền tố `type` để lọc và tô màu biểu tượng. */
 export function notificationCategory(type?: string): NotificationCategory {
   const prefix = type?.split('.')[0] ?? '';
-  if (['order', 'allocation', 'reallocation', 'retail_order', 'shipment'].includes(prefix)) {
+  if (
+    ['order', 'allocation', 'reallocation', 'retail_order', 'shipment', 'manifest'].includes(prefix)
+  ) {
     return 'orders';
   }
   if (['request', 'bid', 'plan'].includes(prefix)) {
     return 'quotes';
   }
-  if (['payment', 'payout'].includes(prefix)) {
+  if (['payment', 'payout', 'refund'].includes(prefix)) {
     return 'payments';
   }
   if (prefix === 'message') {

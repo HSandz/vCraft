@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { precompress } from './precompress.mjs';
 import { seasonKeyForMonth } from '../src/components/ornament/season-wheel-math.ts';
+import { knownRoutePatterns } from './known-routes.mjs';
 
 // .env chung dành cho API có NODE_ENV=development. Đặt trước khi Vite đọc config
 // để bản bàn giao luôn dùng React production, không nhúng runtime phát triển.
@@ -133,6 +134,13 @@ for (const route of routes) {
 await writeFile(
   new URL('route-pages.json', dist),
   JSON.stringify(routes.map(({ pattern, file }) => ({ pattern, file }))),
+);
+// Máy chủ trả mã 404 (kèm trang "Lối này chưa có hoa") cho URL không thuộc danh sách này.
+await writeFile(
+  new URL('known-routes.json', dist),
+  JSON.stringify(
+    knownRoutePatterns(await readFile(new URL('../src/app.tsx', import.meta.url), 'utf8')),
+  ),
 );
 
 // Nén sẵn sau khi mọi tệp (kể cả các trang theo route) đã có (TK-24); máy chủ chỉ chọn tệp .br/.gz.

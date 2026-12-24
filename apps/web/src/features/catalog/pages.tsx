@@ -23,6 +23,7 @@ import {
   Pagination,
   Photo,
   VisitBadge,
+  MoreLink,
 } from '../../components/ui';
 import { date, money, unitName, decimal } from '../../lib/format';
 import {
@@ -475,10 +476,13 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               )}
             </section>
           )}
+        </div>
+        <div className={styles.detailExtra}>
           <dl>
             <dt>Quy cách</dt>
             <dd>
-              {(activeVariant?.bundleSize ?? p.bundleSize)
+              {/* Ghi chú quy cách đã nêu số cành thì không ghép thêm lần nữa. */}
+              {(activeVariant?.bundleSize ?? p.bundleSize) && !/cành/i.test(p.specNote ?? '')
                 ? `${activeVariant?.bundleSize ?? p.bundleSize} cành / bó. `
                 : ''}
               {p.specNote || 'Liên hệ nhà vườn khi yêu cầu báo giá.'}
@@ -499,7 +503,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
             <strong>{p.artisan.name}</strong>
             {p.artisan.visit && <VisitBadge visit={p.artisan.visit} />}
             <div className={styles.actions}>
-              <ActionLink to={`/nha-vuon/${p.artisan.slug}`} tone="quiet">
+              <ActionLink to={`/nha-vuon/${p.artisan.slug}`} tone="secondary">
                 Gặp nhà vườn
               </ActionLink>
               <ActionLink to={`/ban-do?vuon=${p.artisan.slug}`} tone="secondary">
@@ -512,11 +516,6 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
       <section className={styles.batchSection}>
         <div className={styles.sectionHeading}>
           <h2 id="batch-heading">Các lứa gần đây</h2>
-          {batchCode && (
-            <Link to={`/lo/${batchCode}`} className={styles.batchDirectLink}>
-              Mở trang truy xuất lô {batchCode} →
-            </Link>
-          )}
         </div>
         {batchCode ? (
           <div className={p.batches.length === 1 ? styles.singleBatch : undefined}>
@@ -635,7 +634,7 @@ function RelatedProducts({ product }: { product: ProductDetail }) {
         <h2 id="related-heading">
           {onlySameFarm ? `Cùng nhà vườn ${product.artisan.name}` : 'Hoa tương tự tại Tây Tựu'}
         </h2>
-        <Link
+        <MoreLink
           to={
             onlySameFarm
               ? `/nha-vuon/${product.artisan.slug}`
@@ -645,7 +644,7 @@ function RelatedProducts({ product }: { product: ProductDetail }) {
           }
         >
           Xem thêm
-        </Link>
+        </MoreLink>
       </div>
       <div className={styles.grid}>
         {items.map((item) => (

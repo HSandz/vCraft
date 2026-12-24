@@ -1,5 +1,6 @@
+import { FormLayout } from '../workspace/detail-layout';
 import { BodyBlocks } from './news-parts';
-import { useState } from 'react';
+import { type ReactNode, useId, useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { useSearchParams } from 'react-router';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
@@ -62,17 +63,14 @@ function NewsWorkspace() {
       actions={id || create ? undefined : <ActionLink to={route + '?tao=1'}>Soạn tin</ActionLink>}
     >
       {create ? (
-        <section className={styles.panel}>
-          <h2>Nội dung tin</h2>
-          <NewsForm />
-        </section>
+        <NewsForm />
       ) : id ? (
         <QueryContent query={item}>
           {(news) => <ArticleAdmin key={news.id} news={news} />}
         </QueryContent>
       ) : (
         <section className={styles.panel}>
-          <h2>Danh sách tin</h2>
+          <h2 data-list-title>Danh sách tin</h2>
           <ListFilters
             statuses={statuses}
             initialStatus={status}
@@ -159,7 +157,16 @@ function NewsWorkspace() {
                 rowKey={(item) => item.id}
                 rowHref={(item) => `${route}?id=${item.id}`}
                 columns={[
-                  { key: 'title', header: 'Tiêu đề', title: true, cell: (item) => item.title },
+                  {
+                    key: 'title',
+                    header: 'Tiêu đề',
+                    title: true,
+                    cell: (item) => (
+                      <span>
+                        {item.title} {item.pinned && <StatusPill status="active" label="Ghim" />}
+                      </span>
+                    ),
+                  },
                   { key: 'category', header: 'Chuyên mục', cell: (item) => item.categoryLabel },
                   {
                     key: 'scope',
@@ -173,7 +180,11 @@ function NewsWorkspace() {
                       <StatusPill status={item.status} label={statuses[item.status]} />
                     ),
                   },
-                  { key: 'pin', header: 'Ghim', cell: (item) => (item.pinned ? 'Đã ghim' : '—') },
+                  {
+                    key: 'published',
+                    header: 'Ngày đăng',
+                    cell: (item) => (item.publishedAt ? date(item.publishedAt) : 'Chưa đăng'),
+                  },
                 ]}
               />
             )}
@@ -196,62 +207,72 @@ function NewsWorkspace() {
 }
 function ArticleAdmin({ news }: { news: AdminNews }) {
   const path = `${endpoint}/${news.id}`;
-  return (
-    <>
+  const meta = (
+    <p>
+      {statuses[news.status]} · {news.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
+      {news.publishedAt ? ' · ' + date(news.publishedAt) : ''}
+    </p>
+  );
+  if (news.status === 'removed')
+    return (
       <section className={styles.panel}>
         <h2>Nội dung tin</h2>
-        <p>
-          {statuses[news.status]} · {news.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
-          {news.publishedAt ? ' · ' + date(news.publishedAt) : ''}
-        </p>
-        {news.status === 'removed' ? <p>{news.body}</p> : <NewsForm news={news} />}
+        {meta}
+        <p>{news.body}</p>
       </section>
-      {news.status !== 'removed' && (
-        <section className={styles.panel}>
-          <h2>Ảnh bản tin</h2>
-          <MediaEditor
-            label="Ảnh bản tin"
-            ownerType="news"
-            ownerId={news.id}
-            images={news.images}
-            maximum={10}
-          />
-        </section>
-      )}
-      {news.status !== 'removed' && (
-        <section className={styles.panel}>
-          <h2>Phát hành</h2>
-          {news.status === 'draft' ? (
-            <Command
-              endpoint={path + '/publish'}
-              label="Công bố tin"
-              confirm="Tin được hiển thị công khai cho mọi người ngay sau khi công bố."
-            />
-          ) : (
-            <>
-              <div className={styles.actionRow}>
-                <ActionLink tone="quiet" to={`/tin-tuc/${news.slug}`}>
-                  Mở bài đã công bố
-                </ActionLink>
-                <Command
-                  endpoint={path + '/pin'}
-                  label={news.pinned ? 'Bỏ ghim tin' : 'Ghim tin'}
-                  body={{ pinned: !news.pinned }}
-                />
-                <ActionMenu>
+    );
+  return (
+    <NewsForm
+      news={news}
+      meta={meta}
+      aside={
+        <>
+          <section className={styles.panel}>
+            <h2>Phát hành</h2>
+            {news.status === 'draft' ? (
+              <Command
+                endpoint={path + '/publish'}
+                label="Công bố tin"
+                confirm="Tin được hiển thị công khai cho mọi người ngay sau khi công bố."
+              />
+            ) : (
+              <>
+                <div className={styles.actionRow}>
+                  <ActionLink tone="quiet" to={`/tin-tuc/${news.slug}`}>
+                    Mở bài đã công bố
+                  </ActionLink>
                   <Command
-                    endpoint={path + '/remove'}
-                    label="Gỡ tin"
-                    danger
-                    confirm="Tin bị gỡ khỏi trang công khai. Thao tác này không hoàn tác được."
+                    endpoint={path + '/pin'}
+                    label={news.pinned ? 'Bỏ ghim tin' : 'Ghim tin'}
+                    body={{ pinned: !news.pinned }}
                   />
-                </ActionMenu>
-              </div>
-            </>
-          )}
-        </section>
-      )}
-    </>
+                  <ActionMenu>
+                    <Command
+                      endpoint={path + '/remove'}
+                      icon="trash"
+                      label="Gỡ tin"
+                      danger
+                      confirm="Tin bị gỡ khỏi trang công khai. Thao tác này không hoàn tác được."
+                    />
+                  </ActionMenu>
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      }
+    >
+      <section className={styles.panel}>
+        <h2>Ảnh bản tin</h2>
+        <MediaEditor
+          label="Ảnh bản tin"
+          ownerType="news"
+          ownerId={news.id}
+          images={news.images}
+          maximum={10}
+        />
+      </section>
+    </NewsForm>
   );
 }
 
@@ -262,7 +283,20 @@ function displayLocal(value?: string | null) {
   return value ? new Date(Date.parse(value) + 7 * 3_600_000).toISOString().slice(0, 16) : '';
 }
 
-function NewsForm({ news }: { news?: AdminNews }) {
+function NewsForm({
+  news,
+  meta,
+  aside,
+  children,
+}: {
+  news?: AdminNews;
+  meta?: ReactNode;
+  /** Khối đặt dưới phần xem trước ở cột phải (phát hành). */
+  aside?: ReactNode;
+  /** Khối đặt dưới biểu mẫu ở cột chính (ảnh bản tin). */
+  children?: ReactNode;
+}) {
+  const formId = useId();
   const [, setParams] = useSearchParams();
   const [preview, setPreview] = useState({
     title: news?.title ?? '',
@@ -297,99 +331,108 @@ function NewsForm({ news }: { news?: AdminNews }) {
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form
-      onInput={(event) => syncPreview(event.currentTarget)}
-      onChange={(event) => syncPreview(event.currentTarget)}
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    <FormLayout
+      aside={
+        <>
+          <section className={styles.panel} aria-label="Xem trước thẻ tin cộng đồng">
+            <p className={styles.meta}>
+              Xem trước · {newsCategories[preview.category] ?? preview.category} ·{' '}
+              {preview.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
+            </p>
+            <h3>{preview.title || 'Tiêu đề bản tin'}</h3>
+            {preview.body ? (
+              <BodyBlocks body={preview.body} />
+            ) : (
+              <p>Nhập nội dung để xem trước bài viết.</p>
+            )}
+          </section>
+          {aside}
+        </>
+      }
+      actions={
+        <Button form={formId} disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : news ? 'Lưu bản tin' : 'Lưu nháp'}
+        </Button>
+      }
     >
-      <div className={styles.grid}>
-        <div className={styles.full}>
+      <form
+        id={formId}
+        className={styles.panel}
+        onInput={(event) => syncPreview(event.currentTarget)}
+        onChange={(event) => syncPreview(event.currentTarget)}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        <h2>Nội dung tin</h2>
+        {meta}
+        <div className={styles.grid}>
+          <div className={styles.full}>
+            <Control
+              {...input}
+              name="title"
+              label="Tiêu đề tin"
+              required
+              minLength={5}
+              maxLength={150}
+              defaultValue={news?.title}
+            />
+          </div>
           <Control
             {...input}
-            name="title"
-            label="Tiêu đề tin"
+            name="category"
+            label="Chuyên mục"
+            as="select"
             required
-            minLength={5}
-            maxLength={150}
-            defaultValue={news?.title}
-          />
-        </div>
-        <Control
-          {...input}
-          name="category"
-          label="Chuyên mục"
-          as="select"
-          required
-          defaultValue={news?.category ?? 'thong-bao-chung'}
-        >
-          {Object.entries(newsCategories).map(([value, label]) => (
-            <option value={value} key={value}>
-              {label}
-            </option>
-          ))}
-        </Control>
-        <Control
-          {...input}
-          name="scope"
-          label="Phạm vi xem"
-          as="select"
-          required
-          defaultValue={news?.scope ?? 'public'}
-        >
-          <option value="public">Công khai</option>
-          <option value="internal">Nội bộ nhà vườn</option>
-        </Control>
-        <Control
-          {...input}
-          type="datetime-local"
-          name="effectiveFrom"
-          label="Bắt đầu áp dụng"
-          defaultValue={displayLocal(news?.effectiveFrom)}
-          hint="Giờ Việt Nam."
-        />
-        <Control
-          {...input}
-          type="datetime-local"
-          name="effectiveTo"
-          label="Kết thúc áp dụng"
-          defaultValue={displayLocal(news?.effectiveTo)}
-        />
-        <div className={styles.full}>
+            defaultValue={news?.category ?? 'thong-bao-chung'}
+          >
+            {Object.entries(newsCategories).map(([value, label]) => (
+              <option value={value} key={value}>
+                {label}
+              </option>
+            ))}
+          </Control>
           <Control
             {...input}
-            as="textarea"
-            rows={10}
-            name="body"
-            label="Nội dung"
+            name="scope"
+            label="Phạm vi xem"
+            as="select"
             required
-            minLength={10}
-            maxLength={20_000}
-            defaultValue={news?.body}
+            defaultValue={news?.scope ?? 'public'}
+          >
+            <option value="public">Công khai</option>
+            <option value="internal">Nội bộ nhà vườn</option>
+          </Control>
+          <Control
+            {...input}
+            type="datetime-local"
+            name="effectiveFrom"
+            label="Bắt đầu áp dụng"
+            defaultValue={displayLocal(news?.effectiveFrom)}
+            hint="Giờ Việt Nam."
           />
+          <Control
+            {...input}
+            type="datetime-local"
+            name="effectiveTo"
+            label="Kết thúc áp dụng"
+            defaultValue={displayLocal(news?.effectiveTo)}
+          />
+          <div className={styles.full}>
+            <Control
+              {...input}
+              as="textarea"
+              rows={10}
+              name="body"
+              label="Nội dung"
+              required
+              minLength={10}
+              maxLength={20_000}
+              defaultValue={news?.body}
+            />
+          </div>
         </div>
-      </div>
-      <Feedback error={write.error} />
-      <aside className={styles.panel} aria-label="Xem trước thẻ tin cộng đồng">
-        <p className={styles.meta}>
-          Xem trước · {newsCategories[preview.category] ?? preview.category} ·{' '}
-          {preview.scope === 'internal' ? 'Nội bộ nhà vườn' : 'Công khai'}
-        </p>
-        <h3>{preview.title || 'Tiêu đề bản tin'}</h3>
-        <p>
-          {preview.body
-            ? preview.body.slice(0, 220) + (preview.body.length > 220 ? '…' : '')
-            : 'Nhập nội dung để xem trước đoạn trích bài viết.'}
-        </p>
-        {preview.body && (
-          <details>
-            <summary>Đọc thử toàn bài</summary>
-            <BodyBlocks body={preview.body} />
-          </details>
-        )}
-      </aside>
-      <Button disabled={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : news ? 'Lưu bản tin' : 'Lưu nháp'}
-      </Button>
-    </form>
+        <Feedback error={write.error} />
+      </form>
+      {children}
+    </FormLayout>
   );
 }

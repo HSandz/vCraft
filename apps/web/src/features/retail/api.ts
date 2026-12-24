@@ -107,6 +107,9 @@ export interface RetailOrder {
   isSampleOrder: boolean;
   farmName: string;
   timeSlot: string;
+  /** Mốc muộn nhất đã hẹn giao và việc đơn chưa giao đã trễ quá mốc đó 24 giờ; backend tính. */
+  expectedDeliveryEnd: string;
+  overdue: boolean;
   titles?: string[];
   thumbnail?: string | null;
 }
@@ -124,6 +127,15 @@ export interface RetailDetail extends RetailOrder {
   images: Media[];
   otp?: string;
   otpLocked: boolean;
+  paymentMethod: PaymentMethod;
+  canCancel: boolean;
+  canReportFailure: boolean;
+  canConfirm: boolean;
+  cancelReason: string | null;
+  deliveryFailedReason: string | null;
+  /** Tiền hoàn của đơn đã hủy; `paidAt` trống là kế toán chưa chuyển. */
+  refund: { amountVnd: string; paidAt: string | null } | null;
+  codFeeVnd: string | null;
   payment: RetailPayment | null;
   reviewId: string | null;
   disputeId: string | null;

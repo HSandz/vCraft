@@ -30,7 +30,7 @@
 }
 
 .wrap {
-  max-width: 1392px;
+  max-width: var(--page-width);
   width: 100%;
   margin-inline: auto;
   padding-inline: var(--gutter);
@@ -218,11 +218,12 @@
 
 .moreFilters {
   background: none;
-  border: none;
-  text-align: start;
-  padding: 6px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  justify-self: start;
+  padding: 6px 14px;
   color: var(--night);
-  text-decoration: underline;
+  font-weight: 600;
   min-height: 44px;
   cursor: pointer;
   font-size: var(--text-sm);
@@ -361,5 +362,24 @@
 @media (max-width: 480px) {
   .weekPicker > div {
     width: 100%;
+  }
+}
+
+/* Chọn chế độ xem cùng hàng với số kết quả; tên nhóm vẫn đọc được bằng trình đọc màn hình. */
+.toolbarActions legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .excursion .priceNote {
+    flex-basis: 100%;
+  }
+  .excursion .priceNote ~ a {
+    flex: 1;
+    justify-content: center;
   }
 }

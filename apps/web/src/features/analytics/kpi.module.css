@@ -1,0 +1,99 @@
+.rail,
+.row {
+  display: grid;
+  margin: 0;
+}
+.rail {
+  grid-auto-rows: 1fr;
+  border-inline-start: 1px solid var(--line);
+}
+.rail > div + div {
+  border-block-start: 1px solid var(--line);
+}
+.row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.row > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.rail > div,
+.row > div {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: 12px 20px;
+}
+.rail dt,
+.row dt {
+  color: var(--muted);
+}
+.rail dd,
+.row dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  margin: 0;
+  font-size: 13px;
+}
+.rail strong,
+.row strong {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+  overflow-wrap: anywhere;
+}
+.up,
+.down {
+  font-weight: 600;
+}
+.up {
+  color: var(--tone-success-ink);
+}
+.down {
+  color: var(--tone-danger-ink);
+}
+.note {
+  color: var(--muted);
+}
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}
+/* Màn hẹp: hai số một hàng, kẻ lưới. */
+@media (max-width: 999px) {
+  .rail,
+  .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rail {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+  .rail > div,
+  .row > div {
+    padding: 10px 14px;
+  }
+  .rail > div:nth-child(even),
+  .row > div:nth-child(even) {
+    border-inline-start: 1px solid var(--line);
+  }
+  .row > div:nth-child(odd) {
+    border-inline-start: 0;
+  }
+  .rail > div:nth-child(2),
+  .row > div:nth-child(2) {
+    border-block-start: 0;
+  }
+  .row > div:nth-child(n + 3) {
+    border-block-start: 1px solid var(--line);
+  }
+}
+/* Điện thoại: số tiền hàng trăm triệu vẫn nằm trọn một dòng, chữ "đ" không rơi xuống. */
+@media (max-width: 480px) {
+  .rail strong,
+  .row strong {
+    font-size: 18px;
+    line-height: 24px;
+  }
+}

@@ -37,11 +37,23 @@
 }
 @media (max-width: 767px) {
   .stageBar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 6px;
+  }
+  .stageItem {
+    align-content: start;
+    gap: 4px;
+    padding: 8px 2px;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .stageItem .stageInk {
+    width: 26px;
+    height: 26px;
   }
 }
 .wrap {
-  max-width: 1392px;
+  max-width: var(--page-width);
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
@@ -86,7 +98,7 @@
 }
 .heroInner {
   width: 100%;
-  max-width: 1392px;
+  max-width: var(--page-width);
   padding-inline: var(--gutter);
   margin-inline: auto;
   display: grid;
@@ -125,7 +137,7 @@
   align-items: stretch;
   gap: 12px;
   padding: 10px var(--gutter);
-  max-width: 1392px;
+  max-width: var(--page-width);
   min-width: min-content;
   margin-inline: auto;
 }
@@ -315,9 +327,8 @@
   min-width: 0;
 }
 .chapterBody h3 {
-  font:
-    400 var(--h2)/1.3 'Fraunces',
-    serif;
+  font-size: clamp(20px, 2vw, 24px);
+  line-height: 1.35;
   margin: 0 0 12px;
 }
 .chapterBody > p {
@@ -330,7 +341,6 @@
 .mainPhoto {
   display: block;
   width: 100%;
-  max-width: 720px;
   aspect-ratio: 3/2;
   overflow: hidden;
   border-radius: var(--radius-card);
@@ -364,14 +374,7 @@
   color: var(--muted);
 }
 .farmerLink {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: 0;
-  font-weight: 600;
-  color: var(--night);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  margin-top: 16px;
 }
 .certificates {
   margin-block: 72px;
@@ -496,16 +499,46 @@
   }
 }
 @media (max-width: 767px) {
+  /* Bìa vẫn cao bằng màn hình (TK-36): ảnh bám đỉnh và nhận phần cao còn lại, tem đè lên mép dưới ảnh.
+     Ảnh cao tối đa 360px để bản vừa không bị phóng quá 1,15 lần trên màn 2x; trên máy cao hơn, phần dư
+     chia cho tem, cỡ tên lô và khoảng cách, hai nút nằm ở đáy màn hình đầu. */
   .hero {
-    padding-block: calc(var(--header-h) + 20px) 22px;
+    --hero-stamp: clamp(144px, 20svh, 184px);
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding-block: 0 22px;
   }
   .heroPhoto {
-    height: min(84vw, 340px);
+    position: relative;
+    inset: auto;
+    flex: 1000 0 240px;
+    max-height: 360px;
+    width: 100%;
+  }
+  .heroPhoto picture {
+    position: absolute;
+    inset: 0;
   }
   .heroPhoto img {
     object-position: center 40%;
+    mask-image: linear-gradient(to bottom, black 75%, transparent);
   }
-  .heroPhoto[data-portrait='true'] {
+  .heroInner {
+    flex: 1 0 auto;
+    margin-top: calc(var(--hero-stamp) / -2);
+  }
+  /* Ảnh dọc chỉ rộng tới 365px để bản vừa còn nét; hai bên là chính ảnh đó làm mờ, không để hở nền tối. */
+  .heroPhoto[data-portrait='true']::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--cover-thumb) center 40% / cover;
+    filter: blur(14px);
+    transform: scale(1.12);
+    mask-image: linear-gradient(to bottom, black 65%, transparent 88%);
+  }
+  .heroPhoto[data-portrait='true'] picture {
     max-width: 365px;
     margin-inline: auto;
   }
@@ -513,30 +546,43 @@
     background: linear-gradient(
       180deg,
       rgb(22 18 32 / 0.1) 0%,
-      rgb(22 18 32 / 0.35) 36%,
-      rgb(22 18 32 / 0.84) 60%,
+      rgb(22 18 32 / 0.2) 30%,
+      rgb(22 18 32 / 0.7) 50%,
       rgb(22 18 32 / 0.92) 100%
     );
   }
   .heroInner {
     grid-template-columns: 1fr;
-    gap: 18px;
+    grid-template-rows: auto 1fr;
+    gap: clamp(18px, 3svh, 30px);
     align-items: start;
+  }
+  .heroInner > div:last-child {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .heroInner > div:last-child > .status {
+    margin-bottom: 14px;
+  }
+  .heroInner > div:last-child > .scan {
+    margin-top: auto;
   }
   .heroInner > span:first-child,
   .heroInner > div:first-child {
-    --stamp-size: 144px;
-    --stamp-place-text: 14px;
-    --stamp-code-text: 13px;
-    --stamp-artisan-text: 11px;
-    --stamp-artisan-width: 92px;
-    font-size: 12px;
+    --stamp-size: var(--hero-stamp);
+    --stamp-place-text: calc(var(--hero-stamp) * 0.097);
+    --stamp-code-text: calc(var(--hero-stamp) * 0.09);
+    --stamp-artisan-text: calc(var(--hero-stamp) * 0.077);
+    --stamp-artisan-width: calc(var(--hero-stamp) * 0.64);
+    font-size: calc(var(--hero-stamp) * 0.083);
     padding: 16px 10px;
     gap: 2px;
     line-height: 1.15;
   }
   .heroInner h1 {
     max-width: 18ch;
+    font-size: max(var(--h1), min(4.8svh, 42px));
   }
   .dateRange {
     margin-bottom: 16px;
@@ -646,6 +692,61 @@
   align-items: center;
   min-height: 40px;
 }
-.scan > a {
-  margin-left: auto;
+
+/* Máy tính: chữ bên trái, ảnh lớn bên phải, lấp đủ bề ngang. */
+@media screen and (min-width: 1024px) {
+  .chapterBody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    column-gap: 40px;
+  }
+  .chapterBody > h3,
+  .chapterBody > p {
+    grid-column: 1;
+  }
+  .chapterBody .chapterPhotos {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}
+/* Lối đi trên ảnh bìa là nút viền, không phải chữ gạch chân. */
+.scan a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: var(--radius-control);
+  text-decoration: none;
+}
+.scan a:hover {
+  border-color: var(--lamp);
+  background: rgb(255 255 255 / 0.1);
+}
+
+/* Điện thoại cao: hai lối đi thành nút hết bề ngang ở đáy màn hình đầu. */
+@media screen and (max-width: 767px) and (min-height: 760px) {
+  .scan {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .scan a {
+    justify-content: center;
+    width: 100%;
+    min-height: 48px;
+  }
+  .heroInner > div:last-child > p:not([class]) {
+    font-size: 18px;
+    line-height: 1.55;
+  }
+}
+@media (min-width: 366px) and (max-width: 767px) {
+  .heroPhoto[data-portrait='true'] picture {
+    mask-image: linear-gradient(to right, transparent, black 28px calc(100% - 28px), transparent);
+  }
 }

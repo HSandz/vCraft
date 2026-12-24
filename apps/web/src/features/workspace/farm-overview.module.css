@@ -1,0 +1,240 @@
+/* Tổng quan Kênh nhà vườn: phần riêng ngoài khung dùng chung trong `admin-overview.module.css`. */
+.column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 20px;
+  min-inline-size: 0;
+}
+
+.rail,
+.row {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rail {
+  grid-auto-rows: 1fr;
+  border-inline-start: 1px solid var(--line);
+}
+.rail > li + li {
+  border-block-start: 1px solid var(--line);
+}
+.row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.row > li + li {
+  border-inline-start: 1px solid var(--line);
+}
+.rail a,
+.row a {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  block-size: 100%;
+  padding: 12px 20px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.rail a:hover,
+.row a:hover {
+  background: var(--brand-soft);
+}
+.rail strong,
+.row strong {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
+}
+.rail strong[data-tone='accent'],
+.row strong[data-tone='accent'] {
+  color: var(--night);
+}
+
+.balance {
+  text-align: end;
+}
+.balance p:last-of-type {
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+.farm {
+  overflow: hidden;
+}
+.photo {
+  aspect-ratio: 16 / 7;
+  overflow: hidden;
+}
+.photo :is(picture, img) {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.farmHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 20px 4px;
+}
+.farmHead h2 {
+  margin: 0;
+}
+.facts {
+  margin: 0;
+  padding: 0 20px;
+}
+.facts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 8px;
+}
+.facts > div + div {
+  border-block-start: 1px solid var(--line);
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.actions {
+  display: grid;
+  gap: 8px;
+  padding: 0 20px 16px;
+}
+
+.list,
+.batches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  border-block-start: 1px solid var(--line);
+}
+.list li > span {
+  display: grid;
+  min-inline-size: 0;
+}
+.list strong {
+  font-weight: 600;
+}
+.list small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.list a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.list a:hover {
+  color: var(--link-hover);
+}
+
+.batches li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 20px;
+  border-block-start: 1px solid var(--line);
+}
+.thumb {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--brand-soft);
+  color: var(--night);
+}
+.thumb img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.thumb svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+.batches div {
+  display: grid;
+  min-inline-size: 0;
+}
+.batches div a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.batches small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.srOnly {
+  composes: srOnly from '../../components/controls.module.css';
+}
+
+@media (max-width: 999px) {
+  .rail,
+  .row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rail {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--line);
+  }
+  .rail > li:nth-child(even),
+  .row > li:nth-child(even) {
+    border-inline-start: 1px solid var(--line);
+  }
+  .rail > li:nth-child(odd),
+  .row > li:nth-child(odd) {
+    border-inline-start: 0;
+  }
+  .rail > li:nth-child(n + 3),
+  .row > li:nth-child(n + 3) {
+    border-block-start: 1px solid var(--line);
+  }
+  .rail > li:nth-child(2),
+  .row > li:nth-child(2) {
+    border-block-start: 0;
+  }
+  .rail a,
+  .row a {
+    min-block-size: 64px;
+    padding: 10px 14px;
+  }
+  .balance {
+    text-align: start;
+  }
+  .farmHead,
+  .facts,
+  .actions,
+  .list li,
+  .batches li {
+    padding-inline: 14px;
+  }
+  .batches li {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .batches li > :nth-child(n + 3) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}

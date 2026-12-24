@@ -5,6 +5,29 @@
   padding-block-end: var(--space-7);
 }
 
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+.toolbar h2 {
+  margin: 0;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: var(--h3);
+  font-weight: 600;
+}
+.filters > * {
+  margin: 0;
+}
+.table caption {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
 .filters {
   display: flex;
   flex-wrap: wrap;
@@ -27,13 +50,6 @@
   border-collapse: separate;
   border-spacing: 0;
   font-size: var(--text-sm);
-}
-
-.table caption {
-  padding: 0.9rem 1rem 0.5rem;
-  text-align: start;
-  font-weight: 600;
-  color: var(--ink);
 }
 
 .table thead th {
@@ -262,5 +278,52 @@
   }
   .table tbody tr:hover > * {
     background: var(--mist);
+  }
+}
+
+/* Bàn điều hành: bảng chạy sát mép khung. */
+:global([data-console]) .panel {
+  --table-mx: -20px;
+  --table-border-x: 0px;
+  --table-radius: 0px;
+  --table-mb: -16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+}
+@media (max-width: 639px) {
+  :global([data-console]) .panel {
+    --table-mx: -14px;
+    --table-mb: -12px;
+    padding: 12px 14px;
+  }
+}
+
+/* Trang chủ trên điện thoại: bốn khung giá thành lưới hai cột. */
+@media (max-width: 767px) {
+  .snapshot .snapshotGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+    font-size: var(--text-sm);
+  }
+}
+
+/* Điện thoại: bảng dạng thẻ cuộn cùng trang, không tạo vùng cuộn lồng. */
+@media (max-width: 639px) {
+  .page .tableWrap {
+    max-block-size: none;
+  }
+}
+
+.drawerGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.drawerGrid :is(input, select) {
+  inline-size: 100%;
+}
+@media (max-width: 479px) {
+  .drawerGrid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

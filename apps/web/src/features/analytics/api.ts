@@ -62,6 +62,15 @@ export interface AdminAnalyticsResponse {
   from: string;
   to: string;
   financeRestricted: boolean;
+  /** Kỳ liền trước cùng độ dài, để so sánh; máy chủ bản cũ chưa trả trường này. */
+  previous?: {
+    from: string;
+    to: string;
+    gmvVnd: string | null;
+    wholesaleOrders: number;
+    retailOrders: number;
+    tourBookings: number;
+  };
   overview: {
     activeFarms: number;
     activeBuyers: number;
@@ -110,6 +119,13 @@ export interface AdminAnalyticsResponse {
       mismatchVnd: string;
     };
     dailySeries: (ChannelBreakdown & { day: string })[];
+    /** Doanh số từng ngày theo kênh, đủ mọi ngày trong kỳ; máy chủ bản cũ chưa trả trường này. */
+    dailyByChannel?: {
+      day: string;
+      wholesaleVnd: string;
+      retailVnd: string;
+      tourismVnd: string;
+    }[];
     farmLeaderboard: {
       artisanId: string;
       farmName: string;

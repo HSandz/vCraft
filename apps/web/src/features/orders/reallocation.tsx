@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ActionLink } from '../../components/ui';
 import { Control } from '../workspace/forms';
 import { Disclosure } from '../../components/disclosure';
 import { date, dateTime, money, unitName } from '../../lib/format';
@@ -231,14 +230,25 @@ function CandidateFields({
   );
 }
 
-/** Đề nghị chờ nhà vườn đăng nhập xác nhận (nhà vườn nhận), ở đầu màn Phần việc. */
-export function ArtisanProposals() {
+/**
+ * Đề nghị chờ nhà vườn đăng nhập xác nhận (nhà vườn nhận). Có đề nghị hoặc lỗi tải: khối ở đầu màn
+ * Phần việc (`place="top"`). Không có gì: một dòng chữ mờ dưới bảng (`place="bottom"`).
+ */
+export function ArtisanProposals({ place }: { place: 'top' | 'bottom' }) {
   const query = useWorkspaceQuery<{ total: number; items: ReallocationForReceiver[] }>(
     '/api/my/reallocations',
   );
+  const urgent = query.isError || Boolean(query.data?.items.length);
+  if (query.isPending || urgent !== (place === 'top')) return null;
   return (
-    <section className={styles.panel} aria-labelledby="proposals-title" id="de-nghi">
-      <h2 id="proposals-title">Đề nghị nhận thêm số lượng</h2>
+    <section
+      className={urgent ? styles.panel : undefined}
+      aria-labelledby="proposals-title"
+      id="de-nghi"
+    >
+      <h2 id="proposals-title" className={urgent ? undefined : styles.srOnly}>
+        Đề nghị nhận thêm số lượng
+      </h2>
       <QueryContent
         query={query}
         empty={(data) => !data.items.length}
@@ -281,11 +291,6 @@ export function ArtisanProposals() {
           </ul>
         )}
       </QueryContent>
-      <div>
-        <ActionLink tone="quiet" to="/quan-ly">
-          Về tổng quan
-        </ActionLink>
-      </div>
     </section>
   );
 }

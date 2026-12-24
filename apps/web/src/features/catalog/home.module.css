@@ -1,5 +1,5 @@
 .wrap {
-  max-width: 1392px;
+  max-width: var(--page-width);
   padding-inline: var(--gutter);
   margin-inline: auto;
 }
@@ -59,7 +59,7 @@
 
 .heroCopy {
   width: 100%;
-  max-width: 1392px;
+  max-width: var(--page-width);
   margin-inline: auto;
   padding: 170px var(--gutter) 90px;
   position: relative;
@@ -142,67 +142,9 @@
   }
 }
 
-/* 1b. Dải "Hôm nay ở Tây Tựu" */
-.todayStrip {
-  background: var(--dusk-2);
-  color: var(--paper);
-  border-top: 1px solid var(--ws-sidebar-line);
-  border-bottom: 1px solid var(--ws-sidebar-line);
-}
-
-.todayGrid {
-  display: grid;
-  grid-template-columns: auto repeat(3, minmax(0, 1fr));
-  align-items: center;
-  gap: 12px 24px;
-  padding-block: 14px;
-}
-
-.todayTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--lamp);
-  font-size: var(--text-sm);
-  letter-spacing: 0.02em;
-}
-
-.eyebrowDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--lamp);
-  box-shadow: 0 0 0 4px var(--lamp-tint);
-}
-
-.todayItem {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-height: 44px;
-  color: var(--paper);
-  text-decoration: none;
-  font-size: var(--text-sm);
-  padding: 6px 10px;
-  border-radius: var(--radius-control);
-  transition: background var(--dur-1) ease;
-}
-
-.todayItem:hover {
-  background: var(--ws-sidebar-hover);
-  color: var(--lamp);
-}
-
-.todayValue {
-  font-family: 'Fraunces', serif;
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--lamp);
-}
-
 /* 2. Giới thiệu làng */
 .introBand {
-  padding-block: var(--space-8);
+  padding-block: var(--space-7);
   border-bottom: 1px solid var(--paper-warm-line);
 }
 
@@ -284,23 +226,41 @@
   align-items: center;
 }
 
-/* 3. Vòng mùa hoa */
+/* 3. Vòng mùa hoa: máy tính đặt số liệu và thước tháng cạnh danh sách loài. */
 .season {
-  padding-top: 56px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px 56px;
+}
+
+.seasonIntro {
+  min-width: 0;
+}
+
+.openNow {
+  margin: 0 0 12px;
+  font-size: var(--text-sm);
+}
+
+.openNow a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 .seasonSummary {
   font:
-    400 var(--h2) / 1.38 'Fraunces',
+    400 22px / 1.45 'Fraunces',
     serif;
   max-width: 36ch;
-  margin: 12px 0 32px;
+  margin: 8px 0;
 }
 
 .seasonSummary a {
   color: var(--night);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.16em;
+}
+.seasonSummary a:hover {
+  color: var(--link-hover);
 }
 
 .seasonAnnouncement {
@@ -321,8 +281,8 @@
 
 .seasonList {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -337,7 +297,7 @@
 }
 
 .seasonList a:hover strong {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .seasonList picture {
@@ -377,14 +337,6 @@
   margin-bottom: 0;
 }
 
-.sectionHeading > a {
-  flex-shrink: 0;
-  font-size: var(--text-sm);
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-}
-
 .flowerLayout {
   display: grid;
   grid-template-columns: 0.95fr 1fr;
@@ -421,11 +373,10 @@
   flex: 1;
 }
 .smallFlowers .flowerCardFooter {
-  margin-top: auto;
   padding-top: 8px;
 }
-.smallFlowers .flowerInfo h3 {
-  min-block-size: 2lh;
+.smallFlowers .cardPrice {
+  margin-top: auto;
 }
 .smallFlowers {
   display: grid;
@@ -462,6 +413,7 @@
   min-height: 44px;
 }
 .flowerInfo > a {
+  min-height: 28px;
   color: var(--muted);
   font-size: var(--text-sm);
   margin-bottom: 6px;
@@ -469,7 +421,7 @@
 }
 
 .flowerInfo > a:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .cardPrice {
@@ -520,78 +472,6 @@
   background: var(--tone-accent-bg);
 }
 
-/* 5. Một ngày ở Tây Tựu (khối tối) */
-.daySection {
-  padding-block: var(--space-8);
-  background: var(--dusk);
-  color: var(--paper);
-}
-
-.daySection .sectionHeading p {
-  color: var(--on-dusk-muted);
-}
-
-.darkEyebrow {
-  margin: 0 0 6px;
-  font-size: var(--text-sm);
-  color: var(--lamp) !important;
-  text-transform: lowercase;
-  letter-spacing: 0.04em;
-}
-
-.dayCard {
-  display: grid;
-  gap: 10px;
-  align-content: start;
-}
-
-.dayCard h3 {
-  margin: 0;
-  color: var(--paper);
-}
-
-.dayCard p {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--on-dusk-muted);
-}
-
-.dayPhoto {
-  position: relative;
-  aspect-ratio: 4 / 3;
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  background: var(--dusk-2);
-}
-
-/* Điện thoại dùng bản ảnh dọc `brand-day-*-tall`. */
-@media (max-width: 767px) {
-  .dayPhoto {
-    aspect-ratio: 4 / 5;
-  }
-}
-
-.dayPhoto img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.dayTime {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgb(27 20 46 / 0.85);
-  color: var(--lamp);
-  border: 1px solid var(--ws-sidebar-line);
-  font-family: 'Fraunces', serif;
-  font-weight: 600;
-  font-size: var(--text-sm);
-}
-
 /* 6. Người giữ mùa hoa */
 .keeperSlide {
   display: grid;
@@ -623,9 +503,10 @@
 }
 
 .keeperBody {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
   gap: 10px;
-  align-content: start;
 }
 
 .keeperSealRow {
@@ -665,12 +546,17 @@
   gap: 6px;
 }
 
-.keeperMore {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  font-weight: 600;
-  color: var(--night);
+.keeperBody .keeperMore {
+  margin-top: auto;
+  justify-self: start;
+  align-self: flex-start;
+}
+
+.keeperCarousel h2 {
+  margin: 0 0 10px;
+}
+.keeperCarousel p {
+  margin-bottom: 0;
 }
 
 /* 7. Trải nghiệm & workshop */
@@ -1053,7 +939,7 @@
 .newsPhoto {
   max-width: 720px;
   display: block;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2;
   overflow: hidden;
   border-radius: var(--radius-card);
   margin-bottom: 20px;
@@ -1085,10 +971,7 @@
 }
 
 .newsLead h3 {
-  font-family: 'Fraunces', serif;
-  font-weight: 400;
-  font-size: var(--h2);
-  line-height: 1.15;
+  font-size: 22px;
 }
 
 .news h3 a {
@@ -1096,8 +979,7 @@
 }
 
 .news h3 a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--link-hover);
 }
 
 .priceSnapshotWrap {
@@ -1117,15 +999,9 @@
 }
 
 @media (max-width: 1023px) {
-  .todayGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .introGrid,
   .miniMapGrid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .seasonList {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .experienceGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1171,19 +1047,70 @@
       rgb(34 26 56 / 0.4) 100%
     );
   }
-  .todayGrid {
-    grid-template-columns: 1fr;
-    gap: 4px;
-  }
   .highlights {
-    grid-template-columns: 1fr;
+    gap: 12px;
+    margin-block: 16px;
+    padding-block: 12px;
   }
-  .season {
-    padding-top: 36px;
+  .highlights dt {
+    font-size: 17px;
+  }
+  .seasonSummary {
+    font-size: 19px;
+  }
+  .introPhotoWrap {
+    display: none;
+  }
+  .introBand {
+    padding-block: 24px;
+  }
+  .dropCap {
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .keeperPhoto {
+    aspect-ratio: 2;
+  }
+  .keeperExcerpt {
+    display: none;
+  }
+  .experiencePhoto {
+    aspect-ratio: 16 / 9;
+  }
+  .newsList {
+    gap: 12px;
+  }
+  .newsLead h3 {
+    font-size: var(--h3);
+  }
+  .newsList article + article {
+    padding-top: 12px;
   }
   .seasonList {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
+    gap: 10px 12px;
+  }
+  .seasonList a {
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 8px;
+    gap: 0 8px;
+    align-items: center;
+  }
+  .seasonList picture {
+    grid-row: span 2;
+    aspect-ratio: 1;
+    margin: 0;
+  }
+  .seasonList strong {
+    align-self: end;
+    font-size: var(--text-sm);
+  }
+  .seasonList span {
+    align-self: start;
+    font-size: 12px;
+    line-height: 1.35;
   }
   .sectionHeading {
     display: block;
@@ -1194,8 +1121,7 @@
     gap: 32px;
   }
   .featuredPhoto {
-    aspect-ratio: 4 / 5;
-    max-height: 520px;
+    aspect-ratio: 3 / 2;
   }
   .smallFlowers {
     gap: 24px 16px;
@@ -1255,14 +1181,6 @@
 }
 .villageStoriesHeader h2 {
   margin: 8px 0 0;
-}
-.villageStoriesHeader > a {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--night);
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
 }
 .storyTabs {
   display: grid;
@@ -1328,10 +1246,6 @@
 .storyPanel {
   border-top: 1px solid var(--paper-warm-line);
 }
-.dayCard h4 {
-  margin: 12px 0 6px;
-  font-size: var(--h3);
-}
 @media (max-width: 767px) {
   .smallFlowers {
     display: flex;
@@ -1374,7 +1288,20 @@
   }
   .section,
   .season {
-    padding-block: 30px;
+    padding-block: 12px;
+  }
+  .section {
+    margin-block: 0;
+  }
+  .section,
+  .season {
+    padding-block: 20px;
+  }
+  .season > .seasonIntro > :first-child {
+    display: none;
+  }
+  .priceSnapshotWrap {
+    margin-block-start: var(--space-4);
   }
   .sectionHeading {
     margin-bottom: 18px;
@@ -1398,7 +1325,6 @@
 }
 .locality:hover {
   color: white;
-  text-decoration: underline;
 }
 .locality svg,
 .actions svg {
@@ -1425,10 +1351,10 @@
   }
   .heroCopy,
   .sceneBar {
-    max-width: 1584px;
+    max-width: var(--page-width);
     width: 100%;
     margin-inline: auto;
-    padding-inline: clamp(56px, 6.2vw, 104px);
+    padding-inline: var(--gutter);
   }
   .heroCopy {
     padding-block: 84px 118px;
@@ -1566,28 +1492,21 @@
 
 @media (min-width: 1024px) {
   .wrap {
-    max-width: 1584px;
-    padding-inline: clamp(56px, 6.2vw, 104px);
+    max-width: var(--page-width);
   }
   .section {
-    margin-block: clamp(58px, 5.8vw, 98px);
+    margin-block: clamp(36px, 3.2vw, 48px);
+  }
+  .season {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: start;
+  }
+  .seasonList {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
   .sectionHeading h2 {
     font-size: clamp(38px, 3.3vw, 54px);
     letter-spacing: -0.035em;
-  }
-  .sectionHeading > a {
-    font-size: 15px;
-    font-weight: 600;
-    gap: 10px;
-    text-decoration: none;
-  }
-  .sectionHeading > a::after {
-    content: '→';
-    font-size: 22px;
-  }
-  .sectionHeading > a:hover {
-    text-decoration: underline;
   }
   .flowerLayout {
     align-items: stretch;
@@ -1601,7 +1520,7 @@
   .featuredPhoto {
     position: relative;
     flex: 1;
-    min-height: 420px;
+    min-height: 360px;
     border-radius: 22px;
   }
   .featuredPhoto img {
@@ -1609,15 +1528,13 @@
     inset: 0;
   }
   .featured .flowerInfo h3 {
-    font:
-      400 34px/1.2 Fraunces,
-      serif;
+    font-size: 24px;
   }
   .smallFlowers {
     gap: 30px 22px;
   }
   .smallPhoto {
-    aspect-ratio: 1.5;
+    aspect-ratio: 2;
   }
   .flowerInfo h3 {
     font-size: 17px;
@@ -1642,24 +1559,26 @@
     border: 0;
     background: none;
   }
-  .keeperPhotoFrame {
-    margin: 6px;
+  /* Ảnh và chữ thẳng mép tiêu đề; khung góc vẽ bên trong ảnh. */
+  .keeperPhotoFrame > span[aria-hidden] {
+    margin: 10px;
   }
   .keeperPhoto {
-    aspect-ratio: 1.52;
+    aspect-ratio: 2;
   }
   .keeperBody {
-    padding-inline: 6px;
+    flex: 1;
   }
   .keeperBody h3 {
-    grid-row: 1;
-    font:
-      400 26px/1.2 Fraunces,
-      serif;
+    order: -1;
+    font-size: 20px;
     margin: 0;
   }
   .keeperBody h3 a {
     text-decoration: none;
+  }
+  .keeperExcerpt {
+    display: none;
   }
   .keeperQuote {
     font-size: 20px;
@@ -1672,6 +1591,25 @@
   .experienceGrid {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
   }
+  .batchPhoto {
+    aspect-ratio: 16 / 9;
+  }
+  /* Ba thẻ chuyện làng nằm cùng hàng với tiêu đề. */
+  .moreVillage > .wrap {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 0 32px;
+    margin-bottom: 20px;
+  }
+  .villageStoriesHeader {
+    flex-direction: column;
+    align-items: flex-start;
+    margin: 0;
+  }
+  .storyTabs {
+    margin: 0;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -1681,9 +1619,6 @@
 }
 
 @media (max-width: 600px) {
-  .section {
-    padding-block: 28px;
-  }
   .experienceGrid,
   .batches,
   .reviewGrid {
@@ -1702,4 +1637,34 @@
     scroll-snap-align: start;
     min-width: 0;
   }
+}
+
+/* Khối đầu tiên bắt đầu ngay đáy hero nên chỉ dùng khoảng đệm, không dùng lề ngoài. */
+.firstSection {
+  padding-block-start: clamp(20px, 4vw, 56px);
+  scroll-margin-top: var(--header-h);
+}
+
+/* Nút phụ ở ảnh bìa có khung ở mọi bề rộng. */
+.actions a + a {
+  border: 1px solid #ffffff85;
+  padding-inline: 18px;
+}
+@media (max-width: 767px) {
+  /* Liên kết nằm trong câu: không cao 44px để dòng mô tả khỏi giãn. */
+  .sectionHeading p a {
+    display: inline;
+    min-height: 0;
+    padding-block: 4px;
+  }
+}
+
+@media (max-width: 767px) {
+  .sectionHeading > a {
+    margin-top: 8px;
+  }
+}
+
+.scrollCue a:hover {
+  color: var(--lamp);
 }

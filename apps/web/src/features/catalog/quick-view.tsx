@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { Drawer } from '../../components/drawer';
-import { PriceTag } from '../../components/design';
-import { ActionLink, ErrorState, Loading, Photo } from '../../components/ui';
-import { money, unitName, decimal } from '../../lib/format';
+import { MediaDialog } from '../../components/drawer';
+import { ActionLink, ErrorState, LinkRow, Loading, Photo } from '../../components/ui';
+import { date, decimal, money, unitName } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
+import { vnToday } from '../traceability/lot-phase';
 import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
 import { OwnProductNote, useFarmRelation } from '../retail/own-farm';
 import { getProduct, initialVariant, type ProductDetail } from './api';
+import { formatProductSeason } from './season';
 import styles from './quick-view.module.css';
 
 export function ProductQuickView({
@@ -25,171 +26,234 @@ export function ProductQuickView({
     queryFn: ({ signal }) => getProduct(slug!, signal),
     enabled: Boolean(slug),
   });
+  const open = Boolean(slug);
 
+  if (!query.data) {
+    return (
+      <MediaDialog
+        open={open}
+        title="Xem nhanh sản phẩm"
+        onClose={onClose}
+        closeLabel="Đóng xem nhanh"
+        media={<span className={styles.photoSkeleton} aria-hidden="true" />}
+      >
+        {query.isError ? (
+          <ErrorState error={query.error} retry={() => void query.refetch()} />
+        ) : (
+          <Loading label="Đang mở thông tin sản phẩm…" />
+        )}
+      </MediaDialog>
+    );
+  }
   return (
-    <Drawer
-      open={Boolean(slug)}
-      title={query.data ? keepUnits(query.data.name) : 'Xem nhanh sản phẩm'}
+    <QuickViewContent
+      key={query.data.id}
+      open={open}
+      product={query.data}
+      variantId={variantId}
       onClose={onClose}
-      closeLabel="Đóng xem nhanh"
-    >
-      {query.isPending ? (
-        <Loading label="Đang mở thông tin sản phẩm…" />
-      ) : query.isError ? (
-        <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : (
-        <QuickViewContent
-          variantId={variantId}
-          key={query.data.id}
-          product={query.data}
-          onNavigate={onClose}
+    />
+  );
+}
+
+function Gallery({ product: p }: { product: ProductDetail }) {
+  const photos = p.images.length ? p.images.slice(0, 4) : [p.cover];
+  const [index, setIndex] = useState(0);
+  return (
+    <>
+      <div className={styles.mainPhoto}>
+        <Photo
+          key={index}
+          media={photos[index] ?? p.cover}
+          alt={p.name}
+          eager
+          sizes="(max-width: 699px) 100vw, 420px"
         />
+      </div>
+      {photos.length > 1 && (
+        <div className={styles.thumbs} role="group" aria-label="Chọn ảnh">
+          {photos.map((photo, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Ảnh ${i + 1}`}
+              aria-pressed={i === index}
+              onClick={() => setIndex(i)}
+            >
+              <Photo media={photo} alt="" sizes="64px" />
+            </button>
+          ))}
+        </div>
       )}
-    </Drawer>
+    </>
   );
 }
 
 function QuickViewContent({
+  open,
   product: p,
   variantId,
-  onNavigate,
+  onClose,
 }: {
+  open: boolean;
   product: ProductDetail;
   variantId?: string;
-  onNavigate: () => void;
+  onClose: () => void;
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
     () => initialVariant(p, variantId)?.id ?? null,
   );
   const relation = useFarmRelation(p.artisan.slug);
-  const canQuote = relation === 'none';
-  const activeVariant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
-  const retailPrice = activeVariant ? retailPriceOf(p, activeVariant) : null;
+  const variant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
+  const retailPrice = variant ? retailPriceOf(p, variant) : null;
   const sellsRetail = Boolean(p.variants?.some((v) => retailPriceOf(p, v) !== null));
-  const displayedPrice = activeVariant?.wholesalePrice ?? p.referencePrice;
-  const displayedUnit = activeVariant?.unit ?? p.unit;
   const sellsWholesale = p.wholesaleEnabled !== false;
+  const canQuote = sellsWholesale && relation === 'none';
+  const wholesalePrice = variant?.wholesalePrice ?? p.referencePrice;
+  const wholesaleUnit = unitName[variant?.unit ?? p.unit] ?? variant?.unit ?? p.unit;
+  const unit = unitName[variant?.unit ?? p.unit] ?? variant?.unit ?? p.unit;
+  const bundleSize = variant?.bundleSize ?? p.bundleSize;
+  const batch = p.batches[0];
 
   const quoteParams = new URLSearchParams({
-    ...(activeVariant && { 'quy-cach': activeVariant.id }),
+    ...(variant && { 'quy-cach': variant.id }),
     'san-pham': p.id,
     'mat-hang': p.slug,
     'nha-vuon': p.artisan.slug,
   });
+  const quoteLink = (tone: 'primary' | 'secondary') => (
+    <ActionLink to={`/yeu-cau-bao-gia/tao?${quoteParams}`} tone={tone}>
+      Yêu cầu báo giá sỉ
+    </ActionLink>
+  );
+  const lotLink = (className: string | undefined): ReactNode =>
+    batch && (
+      <LinkRow
+        to={`/lo/${batch.code}`}
+        icon="sprout"
+        title="Nhật ký lô"
+        meta={batch.code}
+        onClick={onClose}
+        className={className}
+      />
+    );
+
+  const detailLink = (
+    <ActionLink to={`/hoa/${p.slug}${variant ? '?quy-cach=' + variant.id : ''}`} tone="secondary">
+      Xem chi tiết sản phẩm
+    </ActionLink>
+  );
+
+  const facts: [string, string][] = [];
+  if (p.seasonMonths.length)
+    facts.push(['Mùa hoa', formatProductSeason(p.seasonMonths, Number(vnToday().slice(5, 7)))]);
+  facts.push(['Quy cách bó', bundleSize ? `${bundleSize} cành một bó` : `Bán theo ${unit}`]);
+  if (sellsWholesale && p.minWholesaleQty)
+    facts.push([
+      'Đặt sỉ tối thiểu',
+      `${p.minWholesaleQty.toLocaleString('vi-VN')} ${unitName[p.unit] ?? p.unit}`,
+    ]);
+
+  const addable = relation === 'none' && variant && retailPrice !== null;
+  const rating = p.artisan.metrics;
 
   return (
-    <div className={styles.body}>
-      <div className={styles.mainPhoto}>
-        <Photo media={p.images[0] ?? p.cover} alt={p.name} eager sizes="420px" />
-      </div>
-      <div className={styles.meta}>
-        {p.category && <span>{p.category.name}</span>}
-        <span aria-hidden="true">·</span>
-        <Link to={`/nha-vuon/${p.artisan.slug}`} onClick={onNavigate}>
-          {p.artisan.name}
-        </Link>
-        {p.artisan.metrics && p.artisan.metrics.reviewCount > 0 && (
-          <span>
-            ★ {decimal(p.artisan.metrics.averageRating)} ({p.artisan.metrics.reviewCount})
-          </span>
-        )}
-      </div>
-
-      {p.variants && p.variants.length > 0 && (
-        <div className={styles.variantSection}>
-          <p className={styles.sectionLabel}>Phân loại &amp; quy cách</p>
-          <div className={styles.variants} role="group" aria-label="Chọn quy cách sản phẩm">
-            {p.variants.map((variant) => {
-              const vRetail = retailPriceOf(p, variant);
-              return (
-                <button
-                  key={variant.id}
-                  type="button"
-                  className={styles.variantBtn}
-                  aria-pressed={activeVariant?.id === variant.id}
-                  onClick={() => setSelectedVariantId(variant.id)}
-                >
-                  <strong>{variant.label}</strong>
-                  {vRetail !== null && (
-                    <span className={styles.variantPrice}>
-                      {money(vRetail)} / {unitName[variant.unit] ?? variant.unit}
-                    </span>
-                  )}
-                  <small>
-                    {variant.stockQty > 0
-                      ? `Còn ${variant.stockQty.toLocaleString('vi-VN')} ${unitName[variant.unit] ?? variant.unit}`
-                      : 'Tạm hết'}
-                  </small>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {sellsRetail && activeVariant && (
-        <div className={styles.buyBox}>
-          <div className={styles.buyHead}>
-            <strong>Mua lẻ</strong>
-            {retailPrice !== null && (
-              <p className={styles.retailPrice} aria-live="polite">
-                <strong>{money(retailPrice)}</strong> /{' '}
-                {unitName[activeVariant.unit] ?? activeVariant.unit}
-              </p>
-            )}
-          </div>
-          {retailPrice === null ? (
-            <p className={styles.note}>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
-          ) : (
-            <AddToCart variant={activeVariant} artisanSlug={p.artisan.slug} />
-          )}
-        </div>
-      )}
-
-      {sellsWholesale && (
-        <div className={styles.buyBox}>
-          <PriceTag
-            subdued={retailPrice !== null}
-            caption="Giá sỉ tham khảo"
-            price={displayedPrice}
-            unit={unitName[displayedUnit] ?? displayedUnit}
-            updatedAt={p.priceUpdatedAt}
-          />
-          {p.minWholesaleQty && (
-            <p className={styles.note}>
-              Đặt sỉ tối thiểu {p.minWholesaleQty.toLocaleString('vi-VN')}{' '}
-              {unitName[p.unit] ?? p.unit}.
-            </p>
-          )}
-          {canQuote && (
-            <ActionLink
-              to={`/yeu-cau-bao-gia/tao?${quoteParams}`}
-              tone={retailPrice !== null ? 'secondary' : 'primary'}
-            >
-              Yêu cầu báo giá sỉ
-            </ActionLink>
-          )}
-          {/* Khối mua lẻ đã hiện ghi chú này thì không lặp lại. */}
-          {relation === 'own' && !(sellsRetail && activeVariant && retailPrice !== null) && (
+    <MediaDialog
+      open={open}
+      title={keepUnits(p.name)}
+      onClose={onClose}
+      closeLabel="Đóng xem nhanh"
+      media={<Gallery product={p} />}
+      footer={
+        <div className={styles.footer}>
+          {addable ? (
+            <AddToCart variant={variant} artisanSlug={p.artisan.slug} />
+          ) : relation === 'own' ? (
             <OwnProductNote />
-          )}
+          ) : canQuote ? (
+            quoteLink('primary')
+          ) : null}
+          <div className={styles.footerRow}>
+            {lotLink(undefined)}
+            {detailLink}
+          </div>
         </div>
-      )}
-
-      <div className={styles.footerLinks}>
-        <Link
-          className={styles.detailLink}
-          to={`/hoa/${p.slug}${activeVariant ? '?quy-cach=' + activeVariant.id : ''}`}
-          onClick={onNavigate}
-        >
-          Xem chi tiết sản phẩm →
-        </Link>
-        {p.batches[0] && (
-          <Link className={styles.detailLink} to={`/lo/${p.batches[0].code}`} onClick={onNavigate}>
-            Nhật ký lô {p.batches[0].code}
+      }
+    >
+      <div className={styles.body}>
+        <p className={styles.farm}>
+          <Link to={`/nha-vuon/${p.artisan.slug}`} onClick={onClose}>
+            {p.artisan.name}
           </Link>
+          {rating && rating.reviewCount > 0 && (
+            <span>
+              ★ {decimal(rating.averageRating)} ({rating.reviewCount} đánh giá)
+            </span>
+          )}
+        </p>
+
+        <div className={styles.price} aria-live="polite">
+          <p>
+            <strong>{money(retailPrice ?? wholesalePrice)}</strong> /{' '}
+            {retailPrice !== null ? unit : wholesaleUnit}
+          </p>
+          <small>
+            {retailPrice !== null
+              ? 'Giá bán lẻ'
+              : `Giá sỉ tham khảo, cập nhật ${date(p.priceUpdatedAt)}`}
+          </small>
+        </div>
+
+        {p.variants && p.variants.length > 0 && (
+          <div className={styles.variants} role="group" aria-label="Chọn quy cách sản phẩm">
+            {p.variants.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={styles.variantBtn}
+                aria-pressed={variant?.id === item.id}
+                onClick={() => setSelectedVariantId(item.id)}
+              >
+                <strong>{item.label}</strong>
+                <small>
+                  {item.stockQty > 0
+                    ? `Còn ${item.stockQty.toLocaleString('vi-VN')} ${unitName[item.unit] ?? item.unit}`
+                    : 'Tạm hết'}
+                </small>
+              </button>
+            ))}
+          </div>
         )}
+        {sellsRetail && retailPrice === null && (
+          <p className={styles.note}>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
+        )}
+
+        <dl className={styles.facts}>
+          {facts.map(([term, value]) => (
+            <div key={term}>
+              <dt>{term}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        {canQuote && addable && (
+          <div className={styles.wholesale}>
+            <p>
+              <strong>Mua sỉ</strong>
+              <span>
+                Tham khảo {money(wholesalePrice)} / {wholesaleUnit}
+              </span>
+            </p>
+            {quoteLink('secondary')}
+          </div>
+        )}
+        {/* Trên điện thoại chân chỉ giữ nút chính; hai lối xem thêm nằm cuối thân. */}
+        <div className={styles.bodyLinks}>
+          {lotLink(undefined)}
+          {detailLink}
+        </div>
       </div>
-    </div>
+    </MediaDialog>
   );
 }

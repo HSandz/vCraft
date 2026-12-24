@@ -243,7 +243,7 @@ export function NewsDetailPage() {
               alt={cover.alt || n.title}
               large
               priority
-              sizes="(max-width: 1000px) 100vw, 960px"
+              sizes="(max-width: 767px) 100vw, 720px"
             />
             {cover.alt && <figcaption>{cover.alt}</figcaption>}
           </figure>

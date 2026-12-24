@@ -15,11 +15,8 @@
 }
 .authFormInner {
   width: 100%;
-  max-width: 460px;
+  max-width: 520px;
   margin: auto;
-}
-.auth:not([data-mode='login']) .authFormInner {
-  max-width: 580px;
 }
 .auth h1 {
   font-size: clamp(36px, 3.6vw, 54px);
@@ -331,7 +328,7 @@
   font-weight: 600;
 }
 .cardFooter a:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .inlineLink {
@@ -340,7 +337,7 @@
   text-decoration: none;
 }
 .inlineLink:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 .switchLine {
   text-wrap: balance;
@@ -359,7 +356,7 @@
   text-decoration: none;
 }
 .switchLine a:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 .switches {
   margin-top: 1.5rem;
@@ -373,7 +370,7 @@
   text-decoration: none;
 }
 .switches a:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .fieldset {
@@ -427,31 +424,6 @@
   white-space: nowrap;
 }
 
-.detailGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem 1.5rem;
-  margin: 0;
-}
-.detailItem {
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.75rem 0.9rem;
-  background: var(--mist);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-}
-.detailItem dt {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--muted);
-}
-.detailItem dd {
-  margin: 0;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
 .stage {
   display: flex;
   align-items: center;
@@ -464,11 +436,6 @@
 }
 .stage a {
   margin-block: 0.3rem;
-}
-@media (max-width: 767px) {
-  .detailGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .accountForm {
@@ -559,14 +526,6 @@
     width: 18px;
     height: 18px;
   }
-  .preferences .detailGrid {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  }
-  .preferences .detailItem {
-    padding: 16px;
-    border: none;
-    background: #f6f4f9;
-  }
   .preferences .accountForm {
     border-top: 1px solid var(--line);
     padding-top: 12px;
@@ -583,54 +542,55 @@
   gap: 1.25rem;
 }
 
+/* Cùng kiểu tab với Hồ sơ vườn: nền trong, gạch dưới mảnh. */
 .accountTablist {
   display: flex;
-  gap: 4px;
+  gap: 24px;
   overflow-x: auto;
   border-bottom: 1px solid var(--line);
-  background: var(--paper);
-  padding: 0 0.5rem;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
 }
 
 .accountTab {
   position: relative;
   flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-block-size: 48px;
-  padding: 10px 14px;
+  min-block-size: 44px;
+  padding: 8px 0 10px;
   border: 0;
   background: none;
   color: var(--muted);
   font:
-    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
+    400 var(--text-sm) / 1.4 'Be Vietnam Pro',
     sans-serif;
   cursor: pointer;
 }
 
-.accountTab svg {
-  inline-size: 17px;
-  block-size: 17px;
-  flex: none;
-}
-
 .accountTab:hover,
 .accountTab[aria-selected='true'] {
-  color: var(--night);
+  color: var(--ink);
+}
+
+.accountTab[aria-selected='true'] {
+  font-weight: 600;
 }
 
 .accountTab[aria-selected='true']::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 3px solid var(--night);
+  border-block-end: 2px solid var(--night);
 }
 
 .accountTab:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -3px;
+}
+
+/* Điện thoại: cuộn ngang, mép phải mờ để thấy còn tab. */
+@media (max-width: 639px) {
+  .accountTablist {
+    padding-inline-end: 40px;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
+  }
 }
 
 .accountTabPanel {
@@ -648,4 +608,15 @@
   align-items: center;
   gap: 0.75rem 1rem;
   margin-top: 1.25rem;
+}
+
+/* Danh sách nằm trong thẻ: hàng cách nhau bằng đường kẻ, không lồng khung. */
+.accountList.rows {
+  gap: 0;
+  margin-block: 0 12px;
+}
+.accountList.rows li {
+  padding-inline: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
 }

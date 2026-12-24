@@ -26,6 +26,8 @@ import {
   Photo,
   StatusDot,
   StatusPill,
+  LinkRow,
+  MoreLink,
 } from '../../components/ui';
 import { Select } from '../../components/controls';
 import {
@@ -38,6 +40,7 @@ import {
 import { getCategories } from '../catalog/api';
 import { OwnFarmNote, useFarmRelation } from '../retail/own-farm';
 import { StorefrontReviews } from '../reviews/components';
+import { ProductQuickView } from '../catalog/quick-view';
 import { artisanQuery, getArtisans, getFarmProducts, type ArtisanDetail } from './api';
 import common from '../catalog/catalog.module.css';
 import styles from './artisans.module.css';
@@ -103,22 +106,26 @@ export function ArtisansPage() {
                         </h2>
                         <Seal size="sm" />
                       </div>
-                      <p>{a.address}</p>
-                      {a.metrics &&
-                        (a.metrics.reviewCount > 0 || a.metrics.completedOrdersCount > 0) && (
-                          <p className={common.muted}>
-                            {a.metrics.reviewCount > 0
-                              ? `★ ${decimal(a.metrics.averageRating)} (${a.metrics.reviewCount} đánh giá)`
-                              : 'Chưa có đánh giá'}
-                            {a.metrics.completedOrdersCount > 0
-                              ? ` · ${a.metrics.completedOrdersCount} đơn hoàn tất`
-                              : ''}
-                          </p>
-                        )}
+                      <p className={styles.gardenAddress} title={a.address}>
+                        {a.address}
+                      </p>
+                      <p className={common.muted}>
+                        {a.metrics && a.metrics.reviewCount > 0
+                          ? `★ ${decimal(a.metrics.averageRating)} (${a.metrics.reviewCount} đánh giá)`
+                          : 'Chưa có đánh giá'}
+                        {a.metrics && a.metrics.completedOrdersCount > 0
+                          ? `, ${a.metrics.completedOrdersCount} đơn hoàn tất`
+                          : ''}
+                      </p>
                       <div className={styles.gardenFoot}>
                         <StatusDot state={a.visit.state}>{a.visit.label}</StatusDot>
-                        <Link className={styles.cardMapLink} to={`/ban-do?vuon=${a.slug}`}>
-                          Xem trên bản đồ
+                        <Link
+                          className={styles.cardMapLink}
+                          to={`/ban-do?vuon=${a.slug}`}
+                          aria-label="Xem trên bản đồ"
+                          title="Xem trên bản đồ"
+                        >
+                          <Icon name="mapPin" />
                         </Link>
                       </div>
                     </div>
@@ -164,6 +171,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const [productsExpanded, setProductsExpanded] = useState(false);
   const [batchesExpanded, setBatchesExpanded] = useState(false);
   const [galleryIndex, setGalleryIndex] = useState<number | null>(null);
+  const [quickViewSlug, setQuickViewSlug] = useState<string | null>(null);
 
   const storeQuery = params.get('q') ?? '';
   const storeCategory = params.get('loai') ?? '';
@@ -211,7 +219,9 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const gallery = a.gardenPhotos.slice(1).filter((photo) => photo.id !== a.avatar?.id);
   const metrics = a.metrics;
   // Hoa đã nằm ở mục nổi bật không hiện lại bên dưới khi khách chưa lọc, để một trang không lặp ảnh.
-  const featuredIds = new Set(a.featuredProducts?.map((p) => p.id));
+  // Một hàng bốn hoa nổi bật; phần còn lại nằm ở danh sách bên dưới.
+  const featured = a.featuredProducts?.slice(0, 4) ?? [];
+  const featuredIds = new Set(featured.map((p) => p.id));
   const browsing =
     !storeQuery && !storeCategory && !storeForm && !storeChannel && storeSort === 'newest';
   const storeItems = (products.data?.items ?? []).filter(
@@ -242,22 +252,15 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
   const [activeSection, setActiveSection] = useState<string>(sectionLinks[0]?.id ?? 'hoa-vuon');
 
   useEffect(() => {
-    const ids = sectionLinks.map((s) => s.id);
-    const elements = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el));
-    if (!elements.length || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((aEntry, bEntry) => aEntry.boundingClientRect.top - bEntry.boundingClientRect.top);
-        if (visible[0]?.target.id) setActiveSection(visible[0].target.id);
-      },
-      { rootMargin: '-120px 0px -55% 0px', threshold: 0 },
-    );
-    for (const el of elements) observer.observe(el);
-    return () => observer.disconnect();
+    const onScroll = () => {
+      const passed = sectionLinks.filter((section) => {
+        const top = document.getElementById(section.id)?.getBoundingClientRect().top;
+        return top !== undefined && top <= window.innerHeight * 0.4;
+      });
+      setActiveSection(passed.at(-1)?.id ?? 'hoa-vuon');
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
   }, [sectionLinks]);
   return (
     <>
@@ -296,8 +299,21 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               </h1>
               <p>{a.address}</p>
               <div className={styles.heroActionRow}>
-                <ThreadAction context={{ contextType: 'farm_inquiry', contextId: a.id }} />
-                {a.badges?.verified && <Seal size="sm" />}
+                {canQuote && (
+                  <ActionLink to={`/yeu-cau-bao-gia/tao?nha-vuon=${a.slug}`}>
+                    <span>
+                      Yêu cầu báo giá<span className={styles.wideOnly}> nhà vườn</span>
+                    </span>
+                  </ActionLink>
+                )}
+                <ThreadAction
+                  context={{ contextType: 'farm_inquiry', contextId: a.id }}
+                  label={
+                    <span>
+                      Nhắn tin<span className={styles.wideOnly}> với nhà vườn</span>
+                    </span>
+                  }
+                />
               </div>
               {a.badges && (
                 <div className={styles.badges}>
@@ -363,14 +379,15 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             </section>
           )}
         <div id="hoa-vuon" className={styles.sectionAnchor}>
-          {a.featuredProducts && a.featuredProducts.length > 0 && (
+          {featured.length > 0 && (
             <section className={styles.showcase} aria-labelledby="featured-heading">
               <div className={common.sectionHeading}>
                 <h2 id="featured-heading">Hoa nổi bật tại vườn</h2>
               </div>
               <div className={common.grid}>
-                {a.featuredProducts.map((p) => (
+                {featured.map((p) => (
                   <ProductCard
+                    onQuickView={setQuickViewSlug}
                     key={p.id}
                     product={p}
                     seasonMonths={p.seasonMonths}
@@ -534,11 +551,6 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
                 )}
               </div>
             )}
-            {canQuote && (
-              <div className={styles.quoteAction}>
-                <Link to={`/yeu-cau-bao-gia/tao?nha-vuon=${a.slug}`}>Yêu cầu báo giá nhà vườn</Link>
-              </div>
-            )}
             {relation === 'own' && (
               <div className={styles.quoteAction}>
                 <OwnFarmNote
@@ -551,14 +563,15 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             {a.experiences && a.experiences.length > 0 && (
               <div className={styles.quoteAction}>
                 <h3>Đặt lịch tham quan vườn</h3>
-                <ul>
-                  {a.experiences.map((exp) => (
-                    <li key={exp.id}>
-                      <Link to={`/trai-nghiem/${exp.slug}`}>{exp.title}</Link> ·{' '}
-                      {vnd(String(exp.pricePerGuestVnd))}/khách
-                    </li>
-                  ))}
-                </ul>
+                {a.experiences.map((exp) => (
+                  <LinkRow
+                    key={exp.id}
+                    to={`/trai-nghiem/${exp.slug}`}
+                    icon="ticket"
+                    title={exp.title}
+                    meta={`${vnd(String(exp.pricePerGuestVnd))} mỗi khách`}
+                  />
+                ))}
                 <ActionLink to={`/trai-nghiem/${a.experiences[0]!.slug}`}>
                   Đặt lịch tham quan
                 </ActionLink>
@@ -571,7 +584,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
             <h2 id="mua-hoa">
               {browsing && featuredIds.size ? 'Hoa khác của nhà vườn' : 'Hoa của nhà vườn'}
             </h2>
-            <Link to={`/hoa?nha-vuon=${a.slug}`}>Xem trong danh mục</Link>
+            <MoreLink to={`/hoa?nha-vuon=${a.slug}`}>Xem trong danh mục</MoreLink>
           </div>
           <div className={styles.storeToolbar}>
             <FilterSearch
@@ -647,6 +660,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
               <div className={common.grid}>
                 {visibleStoreItems.map((p) => (
                   <ProductCard
+                    onQuickView={setQuickViewSlug}
                     key={p.id}
                     product={p}
                     channel={storeChannel}
@@ -742,6 +756,7 @@ function ArtisanContent({ artisan: a }: { artisan: ArtisanDetail }) {
           <StorefrontReviews slug={a.slug} />
         </div>
       </div>
+      <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
     </>
   );
 }

@@ -59,34 +59,6 @@
   position: relative;
   z-index: 1;
 }
-.sheet {
-  margin: auto auto 0;
-  width: min(640px, 100%);
-  max-height: 90dvh;
-  border: 0;
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  padding: 24px;
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--float-shadow);
-}
-.sheet {
-  --panel-exit: translateY(100%);
-  --panel-curve: var(--ease-drawer);
-}
-.sheetTitle {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-}
-.sheetTitle button {
-  border-radius: var(--radius-control);
-  background: transparent;
-  border: 1px solid var(--line);
-  min-width: 44px;
-  font-size: 24px;
-}
 .status {
   display: inline-flex;
   gap: 8px;
@@ -396,4 +368,61 @@
 .reference small {
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+/* Bàn điều hành: chọn kiểu nút liền khối; nhãn nhóm chỉ cho trình đọc màn hình. */
+:global([data-console]) .segmented legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:global([data-console]) .segmented > div {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+:global([data-console]) .segmented span {
+  min-height: calc(var(--control-h) - 2px);
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 0;
+  white-space: nowrap;
+}
+:global([data-console]) .segmented label + label span {
+  border-inline-start: 1px solid var(--line);
+}
+:global([data-console]) .segmented label:first-child span {
+  border-radius: 5px 0 0 5px;
+}
+:global([data-console]) .segmented label:last-child span {
+  border-radius: 0 5px 5px 0;
+}
+:global([data-console]) .segmented input:checked + span {
+  background: var(--brand-soft);
+  color: var(--night);
+  font-weight: 600;
+}
+:global([data-console]) .segmented input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+
+/* Khu làm việc: giá và mã lô là chữ, không dựng thành thẻ giá hay con dấu. */
+:global([data-console]) .priceTag {
+  padding: 0;
+  background: none;
+  clip-path: none;
+}
+:global([data-console]) .stamp {
+  display: none;
+}
+
+.chip:hover:not(:disabled) {
+  border-color: var(--link-hover);
 }

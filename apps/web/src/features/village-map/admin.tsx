@@ -1,12 +1,14 @@
+import { BqlVillageMap } from '../workspace/bql-village-map';
+import { DetailLayout } from '../workspace/detail-layout';
 import { MODERATOR_ROLES } from '../auth/api';
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, ListRow, Notice, StatusPill } from '../../components/ui';
-import { ActionMenu } from '../workspace/action-menu';
-import { dateTime } from '../../lib/format';
+import { Button, StatusPill } from '../../components/ui';
+import { ActionMenu, MenuItem } from '../workspace/action-menu';
 import { formatCoordinate } from '../artisans/location-point';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
+import { DataTable } from '../workspace/data-table';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { MediaEditor } from '../workspace/media';
@@ -33,6 +35,8 @@ interface AdminLandmark extends Landmark {
   updatedAt: string;
 }
 const endpoint = '/api/admin/landmarks';
+/** Biểu mẫu sửa mở phía trên bảng nên được cuộn vào tầm nhìn khi hiện ra. */
+const scrollIn = (node: HTMLElement | null) => node?.scrollIntoView({ block: 'nearest' });
 
 export function AdminLandmarksPage() {
   return (
@@ -47,6 +51,7 @@ function LandmarkAdmin() {
   // Form thêm mới và form sửa một điểm mở được cùng lúc, mỗi form có bản đồ chọn vị trí riêng.
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
+  const edited = query.data?.items.find((item) => item.id === editing);
   return (
     <Workspace
       title="Điểm chung của làng"
@@ -62,95 +67,114 @@ function LandmarkAdmin() {
           <LandmarkForm onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
         </section>
       )}
-      <section className={styles.panel} aria-label="Danh sách điểm chung">
-        <h2>Danh sách điểm chung</h2>
-        <QueryContent
-          query={query}
-          empty={(data) => !data.items.length}
-          emptyTitle="Chưa có điểm chung nào"
-          next="Thêm chợ hoa đêm, đình làng hay bãi đỗ xe để khách tham quan dễ tìm."
+      {edited && (
+        <section
+          key={edited.id}
+          ref={scrollIn}
+          className={styles.panel}
+          aria-label="Sửa điểm chung"
         >
-          {(data) => (
-            <ul className={styles.rowList}>
-              {data.items.map((landmark) => (
-                <ListRow
-                  key={landmark.id}
-                  className={local.row}
-                  heading="h3"
-                  title={landmark.name}
-                  meta={
-                    <>
-                      {kinds[landmark.kind]}
-                      {landmark.hours && ` · ${landmark.hours}`} · {landmark.lat}, {landmark.lng} ·
-                      cập nhật {dateTime(landmark.updatedAt)}
-                    </>
-                  }
-                  statuses={
-                    <>
-                      <StatusPill
-                        status={landmark.status}
-                        label={landmark.status === 'visible' ? 'Đang hiển thị' : 'Đang ẩn'}
-                      />
-                      {landmark.outsideArea && (
-                        <StatusPill status="pending" label="Ngoài khu vực" />
-                      )}
-                    </>
-                  }
-                  action={
-                    editing !== landmark.id && (
-                      <div className={local.actions}>
-                        <Button
-                          type="button"
-                          tone="secondary"
-                          onClick={() => setEditing(landmark.id)}
-                        >
-                          Sửa
-                        </Button>
-                        <Command
-                          endpoint={`${endpoint}/${landmark.id}/${landmark.status === 'visible' ? 'hide' : 'show'}`}
-                          label={landmark.status === 'visible' ? 'Ẩn khỏi bản đồ' : 'Hiển thị lại'}
-                          body={{ version: landmark.version }}
-                        />
-                        <ActionMenu compact context={landmark.name}>
-                          <Command
-                            endpoint={`${endpoint}/${landmark.id}`}
-                            method="DELETE"
-                            label="Xóa điểm"
-                            danger
-                            body={{ version: landmark.version }}
-                            confirm={`Điểm “${landmark.name}” và ảnh của điểm bị xóa khỏi bản đồ. Không hoàn tác được. Nếu chỉ muốn tạm gỡ, hãy chọn “Ẩn khỏi bản đồ”.`}
+          <h2>Sửa: {edited.name}</h2>
+          <LandmarkForm
+            landmark={edited}
+            onDone={() => setEditing(null)}
+            onCancel={() => setEditing(null)}
+          />
+        </section>
+      )}
+      {/* Đang thêm hoặc sửa thì chỉ còn biểu mẫu. */}
+      {!adding && !edited && (
+        <DetailLayout aside={<BqlVillageMap />}>
+          <section className={styles.panel} aria-label="Danh sách điểm chung">
+            <h2 data-list-title>Danh sách điểm chung</h2>
+            <QueryContent
+              query={query}
+              empty={(data) => !data.items.length}
+              emptyTitle="Chưa có điểm chung nào"
+              next="Thêm chợ hoa đêm, đình làng hay bãi đỗ xe để khách tham quan dễ tìm."
+            >
+              {(data) => (
+                <DataTable
+                  label="Danh sách điểm chung"
+                  rows={data.items}
+                  rowKey={(landmark) => landmark.id}
+                  columns={[
+                    {
+                      key: 'name',
+                      header: 'Điểm chung',
+                      title: true,
+                      cell: (landmark) => (
+                        <div className={local.name}>
+                          <h3>{landmark.name}</h3>
+                          <p className={local.description}>{landmark.description}</p>
+                        </div>
+                      ),
+                    },
+                    {
+                      key: 'kind',
+                      header: 'Loại',
+                      nowrap: true,
+                      cell: (landmark) => kinds[landmark.kind],
+                    },
+                    {
+                      key: 'hours',
+                      header: 'Giờ hoạt động',
+                      cell: (landmark) => landmark.hours || '—',
+                    },
+                    {
+                      key: 'status',
+                      header: 'Trạng thái',
+                      cell: (landmark) => (
+                        <span className={local.statuses}>
+                          <StatusPill
+                            status={landmark.status}
+                            label={landmark.status === 'visible' ? 'Đang hiển thị' : 'Đang ẩn'}
                           />
-                        </ActionMenu>
-                      </div>
-                    )
-                  }
-                  note={
-                    <>
-                      <p className={local.description}>{landmark.description}</p>
-                      {landmark.outsideArea && (
-                        <Notice tone="warning">
-                          Vị trí nằm ngoài khu vực làng hoa, cần kiểm tra.
-                        </Notice>
-                      )}
-                      {landmark.demo && (
-                        <p className={styles.meta}>Chưa xác nhận vị trí và giờ hoạt động.</p>
-                      )}
-                      {editing === landmark.id && (
-                        <LandmarkForm
-                          key={landmark.id}
-                          landmark={landmark}
-                          onDone={() => setEditing(null)}
-                          onCancel={() => setEditing(null)}
-                        />
-                      )}
-                    </>
-                  }
+                          {landmark.demo && (
+                            <span title="Chưa xác nhận vị trí và giờ hoạt động">
+                              <span aria-hidden="true">
+                                <StatusPill status="pending" label="Chưa xác nhận" />
+                              </span>
+                              <span className={styles.srOnly}>
+                                Chưa xác nhận vị trí và giờ hoạt động
+                              </span>
+                            </span>
+                          )}
+                          {landmark.outsideArea && (
+                            <StatusPill status="pending" label="Ngoài khu vực" />
+                          )}
+                        </span>
+                      ),
+                    },
+                  ]}
+                  rowActions={(landmark) => (
+                    <ActionMenu compact context={landmark.name}>
+                      <MenuItem icon="edit" onSelect={() => setEditing(landmark.id)}>
+                        Sửa
+                      </MenuItem>
+                      <Command
+                        endpoint={`${endpoint}/${landmark.id}/${landmark.status === 'visible' ? 'hide' : 'show'}`}
+                        icon={landmark.status === 'visible' ? 'eyeOff' : 'eye'}
+                        label={landmark.status === 'visible' ? 'Ẩn khỏi bản đồ' : 'Hiển thị lại'}
+                        body={{ version: landmark.version }}
+                      />
+                      <Command
+                        endpoint={`${endpoint}/${landmark.id}`}
+                        method="DELETE"
+                        icon="trash"
+                        label="Xóa điểm"
+                        danger
+                        body={{ version: landmark.version }}
+                        confirm={`Điểm “${landmark.name}” và ảnh của điểm bị xóa khỏi bản đồ. Không hoàn tác được. Nếu chỉ muốn tạm gỡ, hãy chọn “Ẩn khỏi bản đồ”.`}
+                      />
+                    </ActionMenu>
+                  )}
                 />
-              ))}
-            </ul>
-          )}
-        </QueryContent>
-      </section>
+              )}
+            </QueryContent>
+          </section>
+        </DetailLayout>
+      )}
     </Workspace>
   );
 }
@@ -185,145 +209,128 @@ function LandmarkForm({
   const input = { errors: write.fields, disabled: write.isPending };
   const [lat, setLat] = useState(landmark?.lat.toString() ?? '');
   const [lng, setLng] = useState(landmark?.lng.toString() ?? '');
-  const [preview, setPreview] = useState({
-    name: landmark?.name ?? '',
-    kind: (landmark?.kind ?? 'market') as keyof typeof kinds,
-    hours: landmark?.hours ?? '',
-    description: landmark?.description ?? '',
-  });
-  const syncPreview = (form: HTMLFormElement) => {
-    const values = new FormData(form);
-    setPreview({
-      name: String(values.get('name') ?? '').trim(),
-      kind: (String(values.get('kind') ?? 'market') || 'market') as keyof typeof kinds,
-      hours: String(values.get('hours') ?? '').trim(),
-      description: String(values.get('description') ?? '').trim(),
-    });
-  };
   const center = useQuery({
     queryKey: ['map', ''],
     queryFn: ({ signal }) => getPins('', signal),
     staleTime: 5 * 60_000,
   });
   return (
-    <>
+    <div className={local.editor}>
       <form
-        onInput={(event) => syncPreview(event.currentTarget)}
-        onChange={(event) => syncPreview(event.currentTarget)}
+        className={local.form}
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
-        <div className={styles.grid}>
-          <Control
-            {...input}
-            name="name"
-            label="Tên điểm"
-            maxLength={120}
-            required
-            defaultValue={landmark?.name}
-          />
-          <Control
-            {...input}
-            as="select"
-            name="kind"
-            label="Loại điểm"
-            required
-            defaultValue={landmark?.kind ?? 'market'}
-          >
-            {Object.entries(kinds).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </Control>
-          <div className={styles.full}>
+        <div className={local.fields}>
+          <div className={styles.grid}>
             <Control
               {...input}
-              as="textarea"
-              name="description"
-              label="Mô tả ngắn"
-              rows={3}
-              maxLength={500}
-              minLength={5}
+              name="name"
+              label="Tên điểm"
+              maxLength={120}
               required
-              defaultValue={landmark?.description}
+              defaultValue={landmark?.name}
             />
-          </div>
-          <div className={styles.full}>
             <Control
               {...input}
-              name="hours"
-              label="Giờ hoạt động (tùy chọn)"
-              hint="Ví dụ: 21:00 đến 05:00 sáng hôm sau."
-              maxLength={200}
-              defaultValue={landmark?.hours}
+              as="select"
+              name="kind"
+              label="Loại điểm"
+              required
+              defaultValue={landmark?.kind ?? 'market'}
+            >
+              {Object.entries(kinds).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Control>
+            <div className={styles.full}>
+              <Control
+                {...input}
+                as="textarea"
+                name="description"
+                label="Mô tả ngắn"
+                rows={3}
+                maxLength={500}
+                minLength={5}
+                required
+                defaultValue={landmark?.description}
+              />
+            </div>
+            <div className={styles.full}>
+              <Control
+                {...input}
+                name="hours"
+                label="Giờ hoạt động (tùy chọn)"
+                hint="Ví dụ: 21:00 đến 05:00 sáng hôm sau."
+                maxLength={200}
+                defaultValue={landmark?.hours}
+              />
+            </div>
+          </div>
+        </div>
+        <div className={local.place}>
+          <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
+            <LocationMap
+              lat={lat}
+              lng={lng}
+              center={center.data?.center ?? FALLBACK_CENTER}
+              onPick={(nextLat, nextLng) => {
+                setLat(formatCoordinate(nextLat));
+                setLng(formatCoordinate(nextLng));
+              }}
+            />
+          </Suspense>
+          <div className={styles.grid}>
+            <Control
+              {...input}
+              type="number"
+              step="any"
+              name="lat"
+              label="Vĩ độ"
+              min={-90}
+              max={90}
+              required
+              value={lat}
+              onChange={(event) => setLat(event.target.value)}
+            />
+            <Control
+              {...input}
+              type="number"
+              step="any"
+              name="lng"
+              label="Kinh độ"
+              min={-180}
+              max={180}
+              required
+              value={lng}
+              onChange={(event) => setLng(event.target.value)}
             />
           </div>
-          <Control
-            {...input}
-            type="number"
-            step="any"
-            name="lat"
-            label="Vĩ độ"
-            min={-90}
-            max={90}
-            required
-            value={lat}
-            onChange={(event) => setLat(event.target.value)}
-          />
-          <Control
-            {...input}
-            type="number"
-            step="any"
-            name="lng"
-            label="Kinh độ"
-            min={-180}
-            max={180}
-            required
-            value={lng}
-            onChange={(event) => setLng(event.target.value)}
-          />
-        </div>
-        <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
-          <LocationMap
-            lat={lat}
-            lng={lng}
-            center={center.data?.center ?? FALLBACK_CENTER}
-            onPick={(nextLat, nextLng) => {
-              setLat(formatCoordinate(nextLat));
-              setLng(formatCoordinate(nextLng));
-            }}
-          />
-        </Suspense>
-        <label className={styles.check}>
-          <input type="checkbox" name="confirmOutside" defaultChecked={landmark?.outsideArea} /> Xác
-          nhận vị trí nếu nằm ngoài khu làng hoa
-        </label>
-        {landmark?.demo && (
           <label className={styles.check}>
-            <input type="checkbox" name="verified" /> Đã xác nhận vị trí và giờ hoạt động
+            <input type="checkbox" name="confirmOutside" defaultChecked={landmark?.outsideArea} />{' '}
+            Xác nhận vị trí nếu nằm ngoài khu làng hoa
           </label>
-        )}
-        <Feedback error={write.error} />
-        <aside className={styles.panel} aria-label="Xem trước điểm chung trên bản đồ">
-          <p className={styles.meta}>
-            Xem trước điểm chung · {kinds[preview.kind] ?? preview.kind}
-            {preview.hours ? ` · ${preview.hours}` : ''}
-            {lat && lng ? ` · (${lat}, ${lng})` : ''}
-          </p>
-          <h3>{preview.name || 'Tên điểm chung'}</h3>
-          <p>{preview.description || 'Mô tả ngắn hiển thị cho khách tham quan trên bản đồ.'}</p>
-        </aside>
-        <div className={styles.actions}>
-          <Button disabled={write.isPending}>
-            {write.isPending ? 'Đang lưu…' : landmark ? 'Lưu thay đổi' : 'Tạo điểm'}
-          </Button>
-          <Button type="button" tone="quiet" onClick={onCancel}>
-            Đóng
-          </Button>
+          {landmark?.demo && (
+            <label className={styles.check}>
+              <input type="checkbox" name="verified" /> Đã xác nhận vị trí và giờ hoạt động
+            </label>
+          )}
+        </div>
+        <div className={local.foot}>
+          <Feedback error={write.error} />
+          <div className={local.buttons}>
+            <Button disabled={write.isPending}>
+              {write.isPending ? 'Đang lưu…' : landmark ? 'Lưu thay đổi' : 'Tạo điểm'}
+            </Button>
+            <Button type="button" tone="quiet" onClick={onCancel}>
+              Đóng
+            </Button>
+          </div>
         </div>
       </form>
       {landmark && (
-        <section aria-label={`Ảnh của ${landmark.name}`}>
+        <section className={local.photo} aria-label={`Ảnh của ${landmark.name}`}>
           <h4>Ảnh</h4>
           <MediaEditor
             label="Ảnh điểm chung"
@@ -334,6 +341,6 @@ function LandmarkForm({
           />
         </section>
       )}
-    </>
+    </div>
   );
 }

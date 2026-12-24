@@ -1,4 +1,6 @@
 .wrapper {
+  /* Đổi trang thì cuộn về đầu bảng, chừa chỗ cho đầu trang dính. */
+  scroll-margin-block-start: 6rem;
   container-type: inline-size;
   background: var(--paper);
   border: 1px solid var(--line);
@@ -92,9 +94,7 @@
   text-decoration: none;
 }
 .rowLink:hover {
-  color: var(--night);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--link-hover);
 }
 .turn > :first-child {
   box-shadow: inset 3px 0 0 var(--night);
@@ -268,5 +268,162 @@
     .actionStack > div > * {
       margin-block: 0;
     }
+  }
+}
+
+/* Bàn điều hành: bảng chạy sát mép khung chứa (biến --table-* do khung đặt), đầu bảng nhạt. */
+:global([data-console]) .wrapper {
+  margin-inline: var(--table-mx, 0px);
+  border-inline-width: var(--table-border-x, 1px);
+  border-radius: var(--table-radius, var(--radius-card));
+  box-shadow: none;
+}
+:global([data-console]) .wrapper:last-child {
+  margin-block-end: var(--table-mb, 0px);
+  border-block-end-width: var(--table-border-x, 1px);
+}
+:global([data-console]) .table {
+  font-size: 14px;
+  line-height: 20px;
+}
+:global([data-console]) .table th,
+:global([data-console]) .table td {
+  padding: 8px 16px;
+}
+:global([data-console]) .table thead th {
+  inset-block-start: var(--header-h);
+  padding-block: 8px;
+  background: var(--table-head);
+  color: var(--muted);
+  border-radius: 0;
+}
+:global([data-console]) .table tbody tr > * {
+  block-size: 45px;
+}
+:global([data-console]) .table tbody tr:hover > *,
+:global([data-console]) .table tbody tr:focus-within > * {
+  background: #faf9fc;
+}
+:global([data-console]) .rowLink {
+  min-block-size: 28px;
+}
+:global([data-console]) .late > :first-child,
+:global([data-console]) .turn > :first-child {
+  box-shadow: none;
+}
+@container (width >= 640px) {
+  :global([data-console]) .turn > :first-child {
+    box-shadow: inset 2px 0 0 var(--night);
+  }
+}
+@container (width >= 640px) {
+  :global([data-console]) .table :is(.chevronHead, .chevronCell) {
+    display: none;
+  }
+}
+:global([data-console]) .actionStack > div {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-inline-size: 0;
+}
+:global([data-console]) .actionStack button {
+  inline-size: auto;
+}
+@container (width < 640px) {
+  :global([data-console]) .table tr {
+    padding: 10px 16px;
+  }
+  :global([data-console]) .table :is(th, td) {
+    padding: 0;
+  }
+  :global([data-console]) .table tbody tr > * {
+    block-size: auto;
+  }
+  :global([data-console]) .table .titleCell {
+    font-size: 14px;
+  }
+  /* Tên một dòng vẫn thẳng hàng mũi tên: chiều cao theo chữ, vùng chạm 44 px mở rộng bằng lớp phủ. */
+  :global([data-console]) .rowLink {
+    position: relative;
+    align-content: start;
+    min-block-size: 0;
+  }
+  :global([data-console]) .rowLink::after {
+    content: '';
+    position: absolute;
+    inset: -12px 0;
+  }
+  :global([data-console]) .table td.actionStack {
+    padding-block-start: 8px;
+  }
+  :global([data-console]) .actionStack > div {
+    justify-content: flex-start;
+  }
+}
+
+:global([data-console]) :global([data-list-title]) + .wrapper {
+  margin-block-start: -16px;
+  border-block-start-width: 0;
+}
+:global([data-console]) .actionStack button {
+  white-space: nowrap;
+}
+
+/* Bảng tràn sát mép thẻ: góc bảng bo theo góc thẻ, không đè khuyết viền. */
+:global([data-console]) {
+  --table-corner: calc(var(--radius-card) - 1px);
+}
+:global([data-console]) :global([data-list-title]) + .wrapper,
+:global([data-console])
+  :global([data-list-title])
+  + .wrapper
+  .table
+  thead
+  tr:first-child
+  > :first-child {
+  border-start-start-radius: var(--table-corner);
+}
+:global([data-console]) :global([data-list-title]) + .wrapper,
+:global([data-console])
+  :global([data-list-title])
+  + .wrapper
+  .table
+  thead
+  tr:first-child
+  > :last-child {
+  border-start-end-radius: var(--table-corner);
+}
+:global([data-console]) .wrapper:last-child,
+:global([data-console]) .wrapper:last-child .table tbody tr:last-child > :first-child {
+  border-end-start-radius: var(--table-corner);
+}
+:global([data-console]) .wrapper:last-child,
+:global([data-console]) .wrapper:last-child .table tbody tr:last-child > :last-child {
+  border-end-end-radius: var(--table-corner);
+}
+
+/* Có chân phân trang ngay sau: bảng không kéo lề âm (từng đè lên chân) và không viền đôi. */
+:global([data-console] :has(> [data-pager])) .wrapper {
+  margin-block-end: 0;
+  border-block-end-width: 0;
+}
+
+/* Bảng ở cột chính hẹp: ô sát hơn để không tràn sang cột phải. */
+@container (640px <= width < 900px) {
+  :global([data-console]) .table tr > * {
+    padding-inline: 8px;
+  }
+  :global([data-console]) .table tr > :first-child {
+    padding-inline-start: 16px;
+  }
+  :global([data-console]) .table tr > :last-child {
+    padding-inline-end: 16px;
+  }
+}
+/* Cột số căn phải không dính vào cột bên. */
+@container (width >= 900px) {
+  :global([data-console]) .table .numeric {
+    padding-inline: 16px 28px;
   }
 }

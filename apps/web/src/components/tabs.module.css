@@ -50,3 +50,25 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
+
+:global([data-console]) .list {
+  gap: 24px;
+}
+:global([data-console]) .list button {
+  min-block-size: var(--control-h);
+  padding: 8px 0 10px;
+  font-weight: 400;
+}
+:global([data-console]) .list button[aria-selected='true'] {
+  font-weight: 600;
+}
+:global([data-console]) .list button[aria-selected='true']::after {
+  border-block-end-width: 2px;
+}
+:global([data-console]) .count {
+  min-inline-size: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+}

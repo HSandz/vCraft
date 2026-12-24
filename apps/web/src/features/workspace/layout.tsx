@@ -13,7 +13,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigation } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Icon } from '../../components/icons';
-import { PatternBand, Seal } from '../../components/ornament';
+import { PatternBand } from '../../components/ornament';
 import { EmptyState } from '../../components/empty-state';
 import { ErrorState, Loading } from '../../components/ui';
 
@@ -22,20 +22,22 @@ import { notify } from '../../lib/notify';
 import { preloadPath } from '../../lib/route-preload';
 import { useDelayedFlag } from '../../lib/use-delayed-flag';
 import { isWorkspacePath } from '../../lib/workspace-path';
-import { farmRoleLabel, roleLabel, useSession, WORKSPACE_ONLY_ROLES, type User } from '../auth/api';
+import { farmRoleLabel, roleLabel, useSession, type User } from '../auth/api';
 import { CommandSearch } from './command-search';
 import {
   currentLink,
-  isFarmPath,
+  consoleTone,
+  inFarmChannel,
   isTopLevelWorkspaceRoute,
   linkBadge,
   mobileTabNavigation,
+  rememberChannel,
   roleLinkGroups,
   sectionPage,
   workspaceBreadcrumbs,
   type WorkspaceLink,
 } from './navigation';
-import { artisanWorkQueryOptions, useWorkspaceNavBadges } from './work-items';
+import { artisanWorkQueryOptions, isBoardRole, useWorkspaceNavBadges } from './work-items';
 import styles from './workspace.module.css';
 
 const SIDEBAR_COLLAPSE_KEY = 'vbloom.ws.sidebar-collapsed';
@@ -88,11 +90,16 @@ function useSidebarCollapsed() {
 function WorkspaceFrame({ children }: { children: ReactNode }) {
   const session = useSession();
   const user = session.data?.user;
+  const { pathname } = useLocation();
   const wide = useMinWidth(1000);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
   return (
     <ShellContext.Provider value={{ wide }}>
-      <div className={styles.workspace} data-workspace={wide && collapsed ? 'compact' : 'expanded'}>
+      <div
+        className={styles.workspace}
+        data-workspace={wide && collapsed ? 'compact' : 'expanded'}
+        data-console={consoleTone(user, pathname)}
+      >
         <div className={`${styles.inner} ${wide && collapsed ? styles.innerCollapsed : ''}`.trim()}>
           {user ? (
             <WorkspaceNav
@@ -134,6 +141,9 @@ function NavPlaceholder({ collapsed }: { collapsed: boolean }) {
  */
 export function WorkspaceShell() {
   const navigation = useNavigation();
+  const user = useSession().data?.user;
+  const { pathname } = useLocation();
+  useEffect(() => rememberChannel(user, pathname), [user, pathname]);
   const pending = useDelayedFlag(
     navigation.state === 'loading' && isWorkspacePath(navigation.location.pathname),
   );
@@ -152,11 +162,14 @@ export function WorkspaceShell() {
 
 export function Workspace({
   title,
+  subtitle,
   back,
   actions,
   children,
 }: {
   title: string;
+  /** Một dòng ngắn dưới tiêu đề (tổng quan Ban quản lý: thứ, ngày dương và âm lịch). */
+  subtitle?: ReactNode;
   /** Đường quay lại duy nhất của trang chi tiết, luôn đặt ngay trên tiêu đề. */
   back?: { to: string; label: string };
   actions?: ReactNode;
@@ -164,7 +177,7 @@ export function Workspace({
 }) {
   const shell = useContext(ShellContext);
   const page = (
-    <WorkspacePage title={title} back={back} actions={actions}>
+    <WorkspacePage title={title} subtitle={subtitle} back={back} actions={actions}>
       {children}
     </WorkspacePage>
   );
@@ -174,11 +187,13 @@ export function Workspace({
 
 function WorkspacePage({
   title,
+  subtitle,
   back,
   actions,
   children,
 }: {
   title: string;
+  subtitle?: ReactNode;
   back?: { to: string; label: string };
   actions?: ReactNode;
   children: ReactNode;
@@ -225,13 +240,18 @@ function WorkspacePage({
             {/* Điện thoại: hộp thư đã ở header, chỉ thêm nút tìm nhanh mục cạnh tiêu đề thay cho một hàng công cụ riêng. */}
             {user && !wide && <CommandSearch user={user} iconOnly />}
           </div>
+          {subtitle && <p className={styles.subtitle}>{subtitle}</p>}
         </div>
         {actions}
       </header>
       <div className={styles.content}>
-        {user && section && (section.link.tabs?.length ?? 0) > 1 && (
-          <SectionTabs user={user} link={section.link} current={section.tab.to} />
-        )}
+        {/* Tổng quan BQL đã có nút "Xem số liệu" ở tiêu đề nên không lặp dải tab. */}
+        {user &&
+          section &&
+          section.tab.to !== '/quan-tri' &&
+          (section.link.tabs?.length ?? 0) > 1 && (
+            <SectionTabs user={user} link={section.link} current={section.tab.to} />
+          )}
         <AnnounceContext.Provider value={announce}>{children}</AnnounceContext.Provider>
       </div>
     </div>
@@ -323,11 +343,11 @@ function WorkspaceTopbar({
 function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolean }) {
   const { pathname } = useLocation();
   // Trong "Kênh nhà vườn" thẻ ngữ cảnh nói về nhà vườn; ở các khu khác nói về không gian & vai trò (không lặp tên người dùng đã có trên header).
-  const isArtisan = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
+  const isArtisan = inFarmChannel(user, pathname);
   const activeArtisan = isArtisan && user.farm?.status === 'active';
   const artisanWork = useQuery(artisanWorkQueryOptions(user.id, activeArtisan));
   const farm = artisanWork.data?.farm;
-  const isBoard = user.role !== 'shipper' && WORKSPACE_ONLY_ROLES.includes(user.role);
+  const isBoard = isBoardRole(user.role);
 
   const thumbUrl = farm?.avatar?.thumb ?? farm?.coverPhoto?.thumb;
   const [thumbFailed, setThumbFailed] = useState<string | null>(null);
@@ -335,7 +355,9 @@ function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolea
   const primaryTitle = isArtisan
     ? (farm?.name ?? user.farm?.name ?? 'Nhà vườn')
     : isBoard
-      ? 'Ban quản lý'
+      ? user.role === 'admin'
+        ? 'Ban quản lý'
+        : `Ban quản lý, ${roleLabel[user.role]}`
       : user.role === 'member'
         ? 'Sổ đặt hoa'
         : 'Giao hàng';
@@ -344,7 +366,7 @@ function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolea
       ? farmRoleLabel.owner
       : farmRoleLabel.staff
     : isBoard
-      ? roleLabel[user.role]
+      ? null
       : user.role === 'member'
         ? 'Khách mua'
         : roleLabel[user.role];
@@ -374,9 +396,8 @@ function SidebarContextCard({ user, collapsed }: { user: User; collapsed: boolea
       )}
       <div className={collapsed ? styles.srOnly : styles.sidebarContextText}>
         <strong>{primaryTitle}</strong>
-        <span>{secondaryText}</span>
+        {secondaryText && <span>{secondaryText}</span>}
       </div>
-      {isBoard && !collapsed && <Seal size="sm" label="BQL" />}
     </div>
   );
 }
@@ -690,6 +711,7 @@ export function QueryContent<T>({
   skeleton,
   empty,
   emptyTitle = 'Chưa có dữ liệu',
+  emptySize,
   emptyLine,
   next,
   children,
@@ -698,6 +720,8 @@ export function QueryContent<T>({
   skeleton?: ReactNode;
   empty?: (data: T) => boolean;
   emptyTitle?: string;
+  /** `page` khi cả trang không có gì. */
+  emptySize?: 'block' | 'page';
   /** Khi có, trạng thái rỗng chỉ là một dòng chữ thay vì khung đầy đủ (danh sách nhỏ nằm trong một nhóm). */
   emptyLine?: string;
   next?: ReactNode;
@@ -709,7 +733,9 @@ export function QueryContent<T>({
     return emptyLine ? (
       <p className={styles.shortline}>{emptyLine}</p>
     ) : (
-      <EmptyState title={emptyTitle}>{next}</EmptyState>
+      <EmptyState title={emptyTitle} size={emptySize}>
+        {next}
+      </EmptyState>
     );
   }
   return children(query.data);

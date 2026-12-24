@@ -1,7 +1,7 @@
 import controls from '../../components/ui.module.css';
 import { useEffect, useRef, useState } from 'react';
 import { FactList } from '../../components/fact-list';
-import { Button, StatusPill } from '../../components/ui';
+import { Button, Notice, StatusPill } from '../../components/ui';
 import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
@@ -16,7 +16,7 @@ import {
   providers,
   requestVatInvoice,
   simulatePayment,
-  transactionStates,
+  transactionLabel,
   transactionTone,
   type Invoice,
   type SepayTransfer,
@@ -24,6 +24,7 @@ import {
 } from './api';
 import styles from './commercial.module.css';
 import { InvoiceLinks } from './invoice-links';
+import { RefundReminder } from './refunds';
 import { SandboxSimulateButton, SepayTransferPanel, usePaymentMethods } from './sepay-transfer';
 
 interface Intent extends Transaction {
@@ -44,10 +45,20 @@ interface PaymentPanelData {
   history: Transaction[];
   documents: Invoice[];
   sandbox: boolean;
+  needsRefundAccount: boolean;
 }
 
 export const useOrderPayments = (orderId: string, enabled = true) =>
   useWorkspaceQuery<PaymentPanelData | null>(`/api/orders/${orderId}/payments`, enabled);
+
+/** Đã gửi biên lai cho khoản đang đến hạn: chưa mời trả lần nữa để khách không chuyển tiền hai lần. */
+export function receiptPending(data: PaymentPanelData | null | undefined) {
+  if (!data) return false;
+  const settled = new Set(data.history.map(({ intentId }) => intentId));
+  return data.history.some(
+    (row) => row.receipt === 'waiting' && row.type === data.due?.type && !settled.has(row.id),
+  );
+}
 
 export function BuyerPaymentPanel({ orderId }: { orderId: string }) {
   const query = useOrderPayments(orderId);
@@ -62,7 +73,10 @@ export function BuyerPaymentPanel({ orderId }: { orderId: string }) {
 }
 
 const needsReceipt = (item: Transaction) =>
-  item.status === 'initiated' && item.provider === 'manual_bank';
+  item.status === 'initiated' &&
+  item.provider === 'manual_bank' &&
+  item.receipt !== 'waiting' &&
+  new Date(item.expiresAt!) > new Date();
 
 const transactionColumns: Column<Transaction>[] = [
   { key: 'type', header: 'Khoản', title: true, cell: (item) => milestones[item.type] },
@@ -73,7 +87,15 @@ const transactionColumns: Column<Transaction>[] = [
     header: 'Trạng thái',
     bare: true,
     cell: (item) => (
-      <StatusPill status={transactionTone(item.status)} label={transactionStates[item.status]} />
+      <div>
+        <StatusPill
+          status={item.receipt === 'rejected' ? 'rejected' : transactionTone(item.status)}
+          label={transactionLabel(item)}
+        />
+        {item.receiptRejectReason && (
+          <span className={workspace.tableMeta}>Lý do: {item.receiptRejectReason}</span>
+        )}
+      </div>
     ),
   },
 ];
@@ -95,11 +117,11 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
     () => notify.success('Đã tạo yêu cầu hóa đơn GTGT.'),
   );
   const sepayOn = usePaymentMethods().data?.sepay === true;
+  const reconciling = receiptPending(data);
   return (
     <div className={styles.stack}>
+      {data.needsRefundAccount && <RefundReminder />}
       <FactList
-        layout="rows"
-        className={styles.moneyRows}
         items={[
           { label: 'Tổng giá trị', value: vnd(data.totalVnd) },
           {
@@ -113,7 +135,13 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
           },
         ]}
       />
-      {data.due && BigInt(data.due.amountVnd) > 0n && (
+      {reconciling && (
+        <Notice title="Đang đối soát biên lai của bạn">
+          Bạn không cần chuyển lại. Đơn được giữ cho đến khi Ban quản lý kiểm tra xong và báo kết
+          quả.
+        </Notice>
+      )}
+      {data.due && BigInt(data.due.amountVnd) > 0n && !reconciling && (
         <form
           onSubmit={(event) =>
             create.submit(event, String(new FormData(event.currentTarget).get('provider')))
@@ -222,7 +250,10 @@ function IntentContent({
   );
   const receipt = useWrite(
     (files: File[]) => uploadEvidence('payment-bank-proof', intent.id, files),
-    () => notify.success('Đã gửi biên lai, đang chờ tài chính đối soát.'),
+    () => {
+      notify.success('Đã gửi biên lai. Đơn được giữ cho đến khi tài chính đối soát xong.');
+      close();
+    },
   );
   return (
     <div className={styles.stack}>

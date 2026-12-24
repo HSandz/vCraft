@@ -100,8 +100,10 @@ export type AdminWorkGroupKey =
   | 'settlements'
   | 'retailDisputes'
   | 'retailSettlements'
+  | 'tourReports'
   | 'complaints'
   | 'receipts'
+  | 'refunds'
   | 'payouts';
 
 export interface AdminWorkItem {
@@ -160,6 +162,13 @@ const ADMIN_WORK_GROUPS: AdminWorkGroupDefinition[] = [
     to: listItem('/khieu-nai/ban-le'),
   },
   {
+    key: 'tourReports',
+    label: 'Vé tham quan bị báo',
+    route: '/quan-tri/ve-tham-quan',
+    all: '/quan-tri/ve-tham-quan',
+    to: () => '/quan-tri/ve-tham-quan',
+  },
+  {
     key: 'coordination',
     label: 'Cần điều phối',
     route: '/quan-tri/dieu-phoi',
@@ -186,6 +195,13 @@ const ADMIN_WORK_GROUPS: AdminWorkGroupDefinition[] = [
     route: '/quan-tri/tai-chinh',
     all: '/quan-tri/tai-chinh?muc=bien-lai',
     to: () => '/quan-tri/tai-chinh?muc=bien-lai',
+  },
+  {
+    key: 'refunds',
+    label: 'Khoản chờ hoàn cho khách',
+    route: '/quan-tri/tai-chinh',
+    all: '/quan-tri/tai-chinh?muc=hoan-tien',
+    to: () => '/quan-tri/tai-chinh?muc=hoan-tien',
   },
   {
     key: 'payouts',
@@ -216,6 +232,8 @@ export interface AdminWorkRow {
   title: string;
   meta?: string;
   late: boolean;
+  /** Hạn theo ngày Việt Nam (YYYY-MM-DD), nếu mục có hạn. */
+  dueDay?: string;
   rightTop: string;
   rightBottom: string;
 }
@@ -243,6 +261,7 @@ export function buildAdminWorkGroups(work: AdminWork, now = new Date()): AdminWo
         title: item.title,
         meta: item.subtitle ?? undefined,
         late: key === 'lateOrders' || Boolean(overdue),
+        dueDay: dueDay || undefined,
         rightTop: overdue ?? formatWaitTime(item.at, now),
         rightBottom: dueDay ? `Hạn ${date(dueDay)}` : `Từ ${date(item.at)}`,
       };

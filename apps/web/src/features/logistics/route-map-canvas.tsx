@@ -45,12 +45,13 @@ export function ShipperRouteMapCanvas({ stops }: { stops: RouteStopPoint[] }) {
     }
     for (const stop of stops) {
       const done = stop.status === 'delivered';
-      L.circleMarker([stop.lat, stop.lng], {
-        radius: 9,
-        color: '#221a38',
-        weight: 2,
-        fillColor: done ? '#2c6b45' : '#f1ca78',
-        fillOpacity: 0.95,
+      L.marker([stop.lat, stop.lng], {
+        icon: L.divIcon({
+          className: `${styles.pin} ${done ? styles.pinDone : ''}`,
+          html: String(stop.order),
+          iconSize: [32, 32],
+        }),
+        title: `Điểm ${stop.order}: ${stop.farmName}`,
       })
         .bindPopup(
           `<strong>#${stop.order} · ${escapeHtml(stop.farmName)}</strong><br/>${escapeHtml(stop.orderCode)} · ${escapeHtml(stop.timeSlot)}`,

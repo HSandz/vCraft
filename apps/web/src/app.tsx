@@ -342,15 +342,18 @@ const pageRoutes: RouteObject[] = [
       Component: (await import('./features/notifications/page')).NotificationsPage,
     }),
   },
-  ...(
-    [
-      ['quan-ly', 'ArtisanOverview'],
-      ['quan-tri', 'AdminOverview'],
-    ] as const
-  ).map(([path, page]) => ({
-    path,
-    lazy: async () => ({ Component: (await import('./features/workspace/overview'))[page] }),
-  })),
+  {
+    path: 'quan-ly',
+    lazy: async () => ({
+      Component: (await import('./features/workspace/farm-overview')).ArtisanOverview,
+    }),
+  },
+  {
+    path: 'quan-tri',
+    lazy: async () => ({
+      Component: (await import('./features/workspace/admin-overview')).AdminOverview,
+    }),
+  },
   ...(
     [
       ['yeu-cau-bao-gia', 'BuyerRequestsPage'],
@@ -524,6 +527,12 @@ const pageRoutes: RouteObject[] = [
     }),
   },
   {
+    path: 'quan-tri/ve-tham-quan',
+    lazy: async () => ({
+      Component: (await import('./features/tourism/admin')).AdminTourReportsPage,
+    }),
+  },
+  {
     path: 'trai-nghiem/:id',
     lazy: async () => ({
       Component: (await import('./features/tourism/pages')).TourExperiencePage,
@@ -568,7 +577,7 @@ const pageRoutes: RouteObject[] = [
   {
     path: 'quan-tri/thong-ke',
     lazy: async () => ({
-      Component: (await import('./features/analytics/pages')).AdminAnalyticsPage,
+      Component: (await import('./features/analytics/admin-statistics')).AdminAnalyticsPage,
     }),
   },
   { path: '*', Component: NotFound },

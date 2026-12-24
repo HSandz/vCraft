@@ -2,8 +2,15 @@ import { useState } from 'react';
 import { Disclosure } from '../../components/disclosure';
 import { Icon } from '../../components/icons';
 import { FactList } from '../../components/fact-list';
-import { ActionLink, Button, Empty, StatusPill, type PillTone } from '../../components/ui';
-import { dateTime, unitName } from '../../lib/format';
+import {
+  ActionLink,
+  Button,
+  Empty,
+  StatusPill,
+  type PillTone,
+  Segmented,
+} from '../../components/ui';
+import { dateTime, unitName, vnDay } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Media } from '../../lib/types';
 import { COORDINATOR_ROLES, useSession, type User } from '../auth/api';
@@ -16,7 +23,6 @@ import { ListFilters, useListParams, useWorkspaceQuery } from '../workspace/data
 import { DataTable } from '../workspace/data-table';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
-import { RoleBanner } from '../workspace/role-banner';
 import workspace from '../workspace/workspace.module.css';
 import { createManifest, createShipment, deliverShipment } from './api';
 import { ShipperRouteMap } from './route-map';
@@ -51,10 +57,26 @@ const statusOrder: Record<string, number> = {
 };
 const byProgress = (a: Shipment, b: Shipment) =>
   (statusOrder[a.status] ?? 4) - (statusOrder[b.status] ?? 4) ||
+  (b.deliveredAt ?? '').localeCompare(a.deliveredAt ?? '') ||
   a.timeSlot.localeCompare(b.timeSlot) ||
   a.orderCode.localeCompare(b.orderCode);
+/** Việc của hôm nay: chuyến còn phải làm và chuyến vừa bàn giao trong ngày. Còn lại là lịch sử. */
+function splitByDay(rows: Shipment[]) {
+  const today = vnDay(new Date());
+  const sorted = [...rows].sort(byProgress);
+  const isToday = (row: Shipment) =>
+    ['planned', 'in_transit'].includes(row.status) ||
+    (row.deliveredAt != null && vnDay(row.deliveredAt) === today);
+  return { today: sorted.filter(isToday), past: sorted.filter((row) => !isToday(row)) };
+}
 const quantityText = (item: Shipment) =>
   `${item.plannedQty.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? 'đơn vị'}`;
+
+/** Hạn giao bù chỉ còn ý nghĩa khi chuyến chưa bàn giao và chưa bị hủy. */
+const replacementDeadline = (item: Shipment) =>
+  item.replacementDueAt && ['planned', 'in_transit'].includes(item.status)
+    ? dateTime(item.replacementDueAt)
+    : null;
 
 /** Nhãn trạng thái chuyến giao dùng chung cho thẻ chuyến và bảng giao của người giao hàng. */
 function ShipmentStatus({ value, className }: { value: string; className?: string }) {
@@ -80,6 +102,7 @@ interface Shipment {
   status: string;
   manifestCode: string | null;
   replacementDisputeId: string | null;
+  replacementDueAt?: string | null;
   timeSlot: string;
   plannedQty: number;
   /** Mã đơn vị của phần việc; `null` khi không xác định được. */
@@ -92,6 +115,21 @@ interface Shipment {
   photos: Media[];
   contactName?: string | null;
   contactPhone?: string | null;
+}
+
+const reasonField = { key: 'reason', min: 5, max: 300, hint: 'Từ 5 đến 300 ký tự.' };
+
+function FailTrip({ id }: { id: string }) {
+  return (
+    <Command
+      danger
+      reason="required"
+      reasonField={{ ...reasonField, label: 'Vì sao giao không thành công?' }}
+      endpoint={`/api/shipments/${id}/fail`}
+      label="Giao không thành công"
+      confirm="Chuyến trở về chờ bàn giao để giao lại. Mã nhận hàng và ảnh bàn giao của lần này bị bỏ. Chưa hoàn tiền cho khách; khách mua và Ban quản lý được báo."
+    />
+  );
 }
 
 export function DeliveryPage() {
@@ -107,26 +145,15 @@ function DeliveryBoard() {
   const role = user?.role;
   return (
     <Workspace title="Chuyến giao hàng">
-      {role === 'shipper' && (
-        <RoleBanner
-          role="shipper"
-          kicker="Điều vận · Người giao hàng"
-          userName={user?.fullName}
-          subtitle="Theo dõi tuyến lấy hoa tại vườn, liên hệ người nhận và chụp ảnh bằng chứng bàn giao."
-        />
-      )}
       <QueryContent query={query}>
         {(rows) =>
           rows.length ? (
             role === 'shipper' ? (
-              <ShipperRunSheet rows={rows} />
+              <ShipperBoard rows={rows} />
             ) : role && (COORDINATOR_ROLES as readonly string[]).includes(role) ? (
               <CoordinatorList rows={rows} />
             ) : (
-              <>
-                <h2 className={workspace.srOnly}>Danh sách chuyến</h2>
-                <ShipmentCards rows={[...rows].sort(byProgress)} role={role} />
-              </>
+              <FarmTrips rows={rows} role={role} />
             )
           ) : (
             <Empty title="Chưa có chuyến được phân công">{null}</Empty>
@@ -137,9 +164,95 @@ function DeliveryBoard() {
   );
 }
 
-function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
-  const [mobilePane, setMobilePane] = useState<'map' | 'list'>('map');
-  const stops = [...rows].sort(byProgress);
+/** Nhà vườn: chuyến hôm nay là thẻ thao tác, chuyến các ngày trước là bảng tra cứu. */
+function FarmTrips({ rows, role }: { rows: Shipment[]; role?: User['role'] }) {
+  const { today, past } = splitByDay(rows);
+  return (
+    <>
+      {(today.length > 0 || !past.length) && (
+        <section className={workspace.panel}>
+          <h2>Danh sách chuyến</h2>
+          <ShipmentCards rows={today} role={role} />
+        </section>
+      )}
+      <PastTrips rows={past} orderHref={(item) => `/quan-ly/don-hang/${item.orderId}`} />
+    </>
+  );
+}
+
+function PastTrips({
+  rows,
+  orderHref,
+}: {
+  rows: Shipment[];
+  orderHref?: (item: Shipment) => string;
+}) {
+  if (!rows.length) return null;
+  return (
+    <section className={workspace.panel}>
+      <h2>Chuyến các ngày trước</h2>
+      <DataTable
+        label="Chuyến các ngày trước"
+        rows={rows}
+        pageSize={10}
+        rowKey={(item) => item.id}
+        rowHref={orderHref}
+        columns={[
+          {
+            key: 'trip',
+            header: 'Đơn và nhà vườn',
+            title: true,
+            cell: (item) => (
+              <>
+                {item.orderCode}
+                <span className={workspace.tableMeta}>{item.farmName}</span>
+              </>
+            ),
+          },
+          { key: 'qty', header: 'Số lượng', numeric: true, cell: quantityText },
+          {
+            key: 'address',
+            header: 'Giao đến',
+            cell: (item) => item.deliveryAddress || 'Bàn giao tại vườn',
+          },
+          { key: 'recipient', header: 'Người nhận', cell: (item) => item.recipientName ?? '—' },
+          {
+            key: 'delivered',
+            header: 'Bàn giao lúc',
+            numeric: true,
+            cell: (item) => (item.deliveredAt ? dateTime(item.deliveredAt) : '—'),
+          },
+          {
+            key: 'status',
+            header: 'Trạng thái',
+            bare: true,
+            cell: (item) => <ShipmentStatus value={item.status} />,
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
+/** Người giao hàng: tuyến của hôm nay ở trên, các chuyến đã xong từ trước ở dưới. */
+function ShipperBoard({ rows }: { rows: Shipment[] }) {
+  const { today, past } = splitByDay(rows);
+  return (
+    <>
+      {today.length > 0 ? (
+        <ShipperRunSheet stops={today} />
+      ) : (
+        <Empty title="Hôm nay chưa có điểm giao">
+          Chuyến mới sẽ hiện ở đây ngay khi được phân công.
+        </Empty>
+      )}
+      <PastTrips rows={past} />
+    </>
+  );
+}
+
+function ShipperRunSheet({ stops }: { stops: Shipment[] }) {
+  const [mobilePane, setMobilePane] = useState<'map' | 'list'>('list');
   const active = stops.filter((stop) => ['planned', 'in_transit'].includes(stop.status)).length;
   const completed = stops.length - active;
   const progressPct = stops.length ? Math.round((completed / stops.length) * 100) : 0;
@@ -183,32 +296,15 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
 
       {routePoints.length > 0 && (
         <div className={runSheetStyles.mobileToggle}>
-          <div
-            className={runSheetStyles.toggleGroup}
-            role="group"
-            aria-label="Chế độ xem trên điện thoại"
-          >
-            <button
-              type="button"
-              aria-pressed={mobilePane === 'map'}
-              className={
-                mobilePane === 'map' ? runSheetStyles.toggleBtnActive : runSheetStyles.toggleBtn
-              }
-              onClick={() => setMobilePane('map')}
-            >
-              Bản đồ ({routePoints.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={mobilePane === 'list'}
-              className={
-                mobilePane === 'list' ? runSheetStyles.toggleBtnActive : runSheetStyles.toggleBtn
-              }
-              onClick={() => setMobilePane('list')}
-            >
-              Danh sách ({stops.length})
-            </button>
-          </div>
+          <Segmented
+            label="Chế độ xem trên điện thoại"
+            value={mobilePane}
+            options={[
+              { value: 'list', label: `Danh sách (${stops.length})` },
+              { value: 'map', label: `Bản đồ (${routePoints.length})` },
+            ]}
+            onChange={(value) => setMobilePane(value as 'map' | 'list')}
+          />
         </div>
       )}
 
@@ -257,6 +353,7 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                       label: 'Nhận lúc',
                       value: item.deliveredAt ? dateTime(item.deliveredAt) : null,
                     },
+                    { label: 'Hạn giao bù', value: replacementDeadline(item) },
                   ]}
                 />
                 {item.otp && (
@@ -276,7 +373,12 @@ function ShipperRunSheet({ rows }: { rows: Shipment[] }) {
                         />
                       </div>
                     )}
-                    {item.status === 'in_transit' && <ProofForm item={item} />}
+                    {item.status === 'in_transit' && (
+                      <>
+                        <ProofForm item={item} />
+                        <FailTrip id={item.id} />
+                      </>
+                    )}
                     <div className={runSheetStyles.secondaryActions}>
                       {item.contactPhone && (
                         <a
@@ -333,7 +435,7 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
   const shown = rows.filter((row) => !selected || row.status === selected).sort(byProgress);
   return (
     <section className={workspace.panel}>
-      <h2>Danh sách chuyến</h2>
+      <h2 data-list-title>Danh sách chuyến</h2>
       <ListFilters
         statuses={status}
         initialStatus={selected}
@@ -355,7 +457,9 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
         }}
       />
       <DataTable
+        key={selected}
         label="Danh sách chuyến giao"
+        pageSize={20}
         rows={shown}
         rowKey={(item) => item.id}
         rowHref={(item) => `/quan-tri/don-hang/${item.orderId}`}
@@ -367,12 +471,23 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
             title: true,
             cell: (item) => (
               <>
-                {item.orderCode} · {item.farmName}
-                <span className={workspace.tableMeta}>
-                  {item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode]}
-                  {item.manifestCode && ` · Bảng kê ${item.manifestCode.slice(0, 8).toUpperCase()}`}
-                </span>
+                {item.orderCode}
+                <span className={workspace.tableMeta}>{item.farmName}</span>
               </>
+            ),
+          },
+          {
+            key: 'mode',
+            header: 'Hình thức',
+            cell: (item) => (
+              <div>
+                {item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode]}
+                {item.manifestCode && (
+                  <span className={workspace.tableMeta}>
+                    Bảng kê {item.manifestCode.slice(0, 8).toUpperCase()}
+                  </span>
+                )}
+              </div>
             ),
           },
           { key: 'slot', header: 'Khung giờ', nowrap: true, cell: (item) => item.timeSlot },
@@ -392,7 +507,7 @@ function CoordinatorList({ rows }: { rows: Shipment[] }) {
                 {item.otp && <span className={workspace.tableMeta}>Mã nhận hàng {item.otp}</span>}
                 {item.deliveredAt && (
                   <span className={workspace.tableMeta}>
-                    {item.recipientName} · {dateTime(item.deliveredAt)}
+                    {item.recipientName}, {dateTime(item.deliveredAt)}
                   </span>
                 )}
               </div>
@@ -431,12 +546,12 @@ function ShipmentCards({ rows, role }: { rows: Shipment[]; role?: User['role'] }
     groups.set(key, group);
   }
   return (
-    <div className={styles.stack}>
+    <div className={shipmentStyles.groups}>
       {[...groups].map(([key, group]) => (
         // Chỉ bảng kê xe lạnh là một nhóm có khung; chuyến lẻ không cần thêm lớp hộp.
-        <section className={group[0]?.manifestCode ? workspace.panel : undefined} key={key}>
+        <section className={shipmentStyles.group} key={key}>
           {group[0]?.manifestCode && <h3>Bảng kê xe lạnh · {key.slice(0, 8).toUpperCase()}</h3>}
-          <div className={styles.cards}>
+          <div className={`${styles.cards} ${shipmentStyles.list}`}>
             {group.map((item) => (
               <ShipmentCard key={item.id} item={item} role={role} />
             ))}
@@ -448,8 +563,14 @@ function ShipmentCards({ rows, role }: { rows: Shipment[]; role?: User['role'] }
 }
 
 function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
+  const actor = useSession().data?.user?.role;
+  const coordinator = !!actor && (COORDINATOR_ROLES as readonly string[]).includes(actor);
   const canDeliver =
     role === 'shipper' || (role === 'member' && ['pickup', 'farm_delivery'].includes(item.mode));
+  const canCancel =
+    item.status === 'planned' &&
+    !item.replacementDisputeId &&
+    (coordinator || (role === 'member' && canDeliver));
   return (
     <article className={`${styles.card} ${shipmentStyles.card}`}>
       <header className={shipmentStyles.head}>
@@ -458,30 +579,37 @@ function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
         </h3>
         <ShipmentStatus value={item.status} />
       </header>
-      <FactList
-        min="6.5rem"
-        items={[
-          {
-            label: 'Hình thức',
-            value: item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode],
-          },
-          { label: 'Khung giờ', value: item.timeSlot },
-          { label: 'Số lượng', value: quantityText(item) },
-          { label: 'Địa điểm', value: item.deliveryAddress || 'Bàn giao tại vườn', wide: true },
-          {
-            label: 'Mã nhận hàng',
-            value: item.otp && <strong className={shipmentStyles.otp}>{item.otp}</strong>,
-          },
-          { label: 'Người nhận', value: item.deliveredAt ? item.recipientName : null },
-          { label: 'Nhận lúc', value: item.deliveredAt ? dateTime(item.deliveredAt) : null },
-        ]}
-      />
-      {item.photos.length > 0 && (
-        <section className={shipmentStyles.photos}>
-          <h4>Ảnh bàn giao</h4>
-          <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
-        </section>
-      )}
+      <div className={shipmentStyles.body}>
+        <FactList
+          min="6.5rem"
+          items={[
+            {
+              label: 'Hình thức',
+              value: item.replacementDisputeId ? 'Chuyến giao bù' : modes[item.mode],
+            },
+            { label: 'Khung giờ', value: item.timeSlot },
+            { label: 'Số lượng', value: quantityText(item) },
+            {
+              label: 'Địa điểm',
+              value: item.deliveryAddress || 'Bàn giao tại vườn',
+              wide: (item.deliveryAddress?.length ?? 0) > 32,
+            },
+            {
+              label: 'Mã nhận hàng',
+              value: item.otp && <strong className={shipmentStyles.otp}>{item.otp}</strong>,
+            },
+            { label: 'Người nhận', value: item.deliveredAt ? item.recipientName : null },
+            { label: 'Nhận lúc', value: item.deliveredAt ? dateTime(item.deliveredAt) : null },
+            { label: 'Hạn giao bù', value: replacementDeadline(item) },
+          ]}
+        />
+        {item.photos.length > 0 && (
+          <section className={shipmentStyles.photos}>
+            <h4>Ảnh bàn giao</h4>
+            <EvidencePhotos photos={item.photos} label="Ảnh bàn giao" />
+          </section>
+        )}
+      </div>
       {canDeliver && item.status === 'planned' && (
         <Command
           primary
@@ -490,6 +618,17 @@ function ShipmentCard({ item, role }: { item: Shipment; role?: User['role'] }) {
         />
       )}
       {canDeliver && item.status === 'in_transit' && <ProofForm item={item} />}
+      {(canDeliver || coordinator) && item.status === 'in_transit' && <FailTrip id={item.id} />}
+      {canCancel && (
+        <Command
+          danger
+          reason="required"
+          reasonField={{ ...reasonField, label: 'Lý do hủy chuyến' }}
+          endpoint={`/api/shipments/${item.id}/cancel`}
+          label="Hủy chuyến"
+          confirm="Chuyến bị hủy và không mở lại được; số lượng này có thể lập chuyến khác. Không phát sinh hoàn tiền."
+        />
+      )}
     </article>
   );
 }
@@ -520,23 +659,25 @@ function ProofForm({ item }: { item: Shipment }) {
         required={!item.photos.length && uploadCount === 0}
         max={5}
       />
-      <Control
-        name="recipientName"
-        label="Tên người nhận"
-        autoComplete="name"
-        errors={write.fields}
-        required
-      />
-      <Control
-        name="otp"
-        label="Mã nhận hàng (4 số)"
-        inputMode="numeric"
-        autoComplete="one-time-code"
-        minLength={4}
-        maxLength={4}
-        errors={write.fields}
-        required
-      />
+      <div className={shipmentStyles.pair}>
+        <Control
+          name="recipientName"
+          label="Tên người nhận"
+          autoComplete="name"
+          errors={write.fields}
+          required
+        />
+        <Control
+          name="otp"
+          label="Mã nhận hàng (4 số)"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          minLength={4}
+          maxLength={4}
+          errors={write.fields}
+          required
+        />
+      </div>
       <Control
         name="podNotes"
         label="Ghi chú bàn giao"

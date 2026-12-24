@@ -1,8 +1,32 @@
 .review {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-inline-size: 0;
+}
+.text {
   display: grid;
+  flex: 1 1 14rem;
   gap: 4px;
   justify-items: start;
   min-inline-size: 0;
+}
+.stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--line);
+}
+.stars svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+.stars [data-on] {
+  color: var(--tone-warn-ink);
+}
+.stars [data-on] svg {
+  fill: currentColor;
 }
 .comment {
   display: -webkit-box;
@@ -17,8 +41,8 @@
   margin: 2px 0 0;
 }
 .review ul button {
-  inline-size: 3rem;
-  block-size: 3rem;
+  inline-size: 4rem;
+  block-size: 4rem;
 }
 @media (max-width: 639px) {
   .comment {
@@ -36,7 +60,6 @@
   color: var(--night);
   font: inherit;
   font-weight: 600;
-  text-decoration: underline;
   cursor: pointer;
 }
 @media (max-width: 999px) {

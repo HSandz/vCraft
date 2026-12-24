@@ -298,10 +298,12 @@
 }
 .preview a {
   font:
-    600 16px/1.3 Fraunces,
+    600 16px/1.3 'Be Vietnam Pro',
     serif;
   color: var(--night);
-  text-underline-offset: 3px;
+}
+.preview a:hover {
+  color: var(--link-hover);
 }
 .preview span {
   display: block;
@@ -362,9 +364,9 @@
   font-size: 14px;
 }
 .rowName {
-  font:
-    600 18px/1.3 Fraunces,
-    serif;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 .hours {
@@ -618,8 +620,8 @@
 
 .popup strong {
   font:
-    600 var(--text-lg) / 1.25 'Fraunces',
-    serif;
+    600 var(--text-base) / 1.3 'Be Vietnam Pro',
+    sans-serif;
 }
 
 .popup p {
@@ -1082,4 +1084,8 @@
     padding-inline: 7px;
     font-size: 12px;
   }
+}
+
+.landmarkActions a:hover {
+  color: var(--link-hover);
 }

@@ -10,8 +10,11 @@ export function Carousel({
   label,
   layout = 'peek',
   className = '',
+  header,
   children,
 }: {
+  /** Tiêu đề mục đặt cùng hàng với hai nút mũi tên. */
+  header?: ReactNode;
   label: string;
   layout?: 'full' | 'peek';
   className?: string;
@@ -120,28 +123,33 @@ export function Carousel({
       aria-roledescription="carousel"
       aria-label={label}
     >
-      {total > 1 && (
-        <div className={styles.controls}>
-          <button
-            ref={prevBtnRef}
-            type="button"
-            className={styles.navButton}
-            aria-label="Mục trước"
-            disabled={active === 0}
-            onClick={() => goTo(active - 1)}
-          >
-            <Icon name="arrowLeft" />
-          </button>
-          <button
-            ref={nextBtnRef}
-            type="button"
-            className={`${styles.navButton} ${styles.navButtonNext}`}
-            aria-label="Mục tiếp theo"
-            disabled={active === total - 1}
-            onClick={() => goTo(active + 1)}
-          >
-            <Icon name="arrowLeft" />
-          </button>
+      {(header || total > 1) && (
+        <div className={`${styles.controls} ${header ? styles.withHeader : ''}`}>
+          {header}
+          {total > 1 && (
+            <>
+              <button
+                ref={prevBtnRef}
+                type="button"
+                className={styles.navButton}
+                aria-label="Mục trước"
+                disabled={active === 0}
+                onClick={() => goTo(active - 1)}
+              >
+                <Icon name="arrowLeft" />
+              </button>
+              <button
+                ref={nextBtnRef}
+                type="button"
+                className={`${styles.navButton} ${styles.navButtonNext}`}
+                aria-label="Mục tiếp theo"
+                disabled={active === total - 1}
+                onClick={() => goTo(active + 1)}
+              >
+                <Icon name="arrowLeft" />
+              </button>
+            </>
+          )}
         </div>
       )}
 

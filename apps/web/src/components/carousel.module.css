@@ -113,3 +113,12 @@
     transition: none;
   }
 }
+
+.withHeader {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  column-gap: var(--space-3);
+}
+.withHeader > :first-child {
+  flex: 1 1 18rem;
+}

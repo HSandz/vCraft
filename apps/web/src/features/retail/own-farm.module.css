@@ -3,3 +3,7 @@
   color: var(--muted);
   font-size: 0.9rem;
 }
+.note a {
+  color: var(--night);
+  font-weight: 700;
+}

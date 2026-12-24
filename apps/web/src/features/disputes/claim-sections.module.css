@@ -50,13 +50,23 @@
   gap: 1rem 1.5rem;
 }
 
-.groups h3 {
+.block {
+  margin-block-start: 1.1rem;
+}
+.block > h3 {
   margin: 0 0 0.5rem;
+}
+.groups h4 {
+  margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
 }
-
+/* Ảnh bằng chứng là ô vuông đủ lớn để xem, bấm vào phóng to. */
+.groups ul button {
+  inline-size: 9rem;
+  block-size: 9rem;
+}
 .none {
   margin: 0;
   color: var(--muted);

@@ -1,3 +1,4 @@
+import { FactList } from '../../components/fact-list';
 import { TwoFactor } from './two-factor';
 import { authenticate, changePassword, FINANCE_ROLES } from './api';
 import {
@@ -46,8 +47,10 @@ import {
   type FarmStatus,
   type Role,
 } from './api';
+import { DetailLayout } from '../workspace/detail-layout';
 import { Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
+import { RefundReminder, RefundsPanel, useMyRefunds } from '../payments/refunds';
 import { validateAuth } from './validation';
 import styles from './pages.module.css';
 
@@ -389,12 +392,14 @@ export function AccountPage() {
   );
 }
 
-type AccountTabKey = 'ho-so' | 'dia-chi' | 'hoa-don' | 'bao-mat' | 'thong-bao' | 'rieng-tu';
+type AccountTabKey =
+  'ho-so' | 'dia-chi' | 'hoa-don' | 'hoan-tien' | 'bao-mat' | 'thong-bao' | 'rieng-tu';
 
 const HASH_TO_TAB: Record<string, AccountTabKey> = {
   '#ho-so': 'ho-so',
   '#dia-chi': 'dia-chi',
   '#hoa-don': 'hoa-don',
+  '#hoan-tien': 'hoan-tien',
   '#bao-mat': 'bao-mat',
   '#phien': 'bao-mat',
   '#xac-thuc-hai-buoc': 'bao-mat',
@@ -417,17 +422,23 @@ function AccountContent() {
 
   const user = data?.user;
   const isMember = user?.role === 'member';
+  const refunds = useMyRefunds(isMember).data;
   const hasFactor =
     user?.status === 'active' &&
     (Boolean(user.farm?.isOwner) || FINANCE_ROLES.some((role) => role === user.role));
 
-  const tabs: { key: AccountTabKey; label: string; icon: IconName }[] = [
-    { key: 'ho-so', label: 'Hồ sơ', icon: 'user' },
-    { key: 'dia-chi', label: 'Địa chỉ', icon: 'mapPin' },
-    ...(isMember ? [{ key: 'hoa-don' as const, label: 'Hóa đơn', icon: 'receipt' as const }] : []),
-    { key: 'bao-mat', label: 'Bảo mật', icon: 'key' },
-    { key: 'thong-bao', label: 'Thông báo', icon: 'bell' },
-    { key: 'rieng-tu', label: 'Quyền riêng tư', icon: 'shieldCheck' },
+  const tabs: { key: AccountTabKey; label: string }[] = [
+    { key: 'ho-so', label: 'Hồ sơ' },
+    { key: 'dia-chi', label: 'Địa chỉ' },
+    ...(isMember
+      ? [
+          { key: 'hoa-don' as const, label: 'Hóa đơn' },
+          { key: 'hoan-tien' as const, label: 'Hoàn tiền' },
+        ]
+      : []),
+    { key: 'bao-mat', label: 'Bảo mật' },
+    { key: 'thong-bao', label: 'Thông báo' },
+    { key: 'rieng-tu', label: 'Quyền riêng tư' },
   ];
 
   const validKeys = new Set<AccountTabKey>(tabs.map((item) => item.key));
@@ -523,6 +534,12 @@ function AccountContent() {
   return (
     <Workspace title="Tài khoản của bạn">
       <div className={styles.accountTabsWrap}>
+        {user?.role === 'member' && !user.emailVerifiedAt && (
+          <Notice tone="info">
+            Hãy <Link to="/xac-minh-email">xác minh email</Link> để gửi yêu cầu báo giá.
+          </Notice>
+        )}
+        {refunds && refunds.pendingTotal > 0 && !refunds.hasAccount && <RefundReminder />}
         <div className={styles.accountTablist} role="tablist" aria-label="Cài đặt tài khoản">
           {tabs.map((item, index) => {
             const selected = item.key === activeTab;
@@ -541,8 +558,7 @@ function AccountContent() {
                 onClick={() => switchTab(item.key)}
                 onKeyDown={(event) => handleTabKeyDown(index, event)}
               >
-                <Icon name={item.icon} />
-                <span>{item.label}</span>
+                {item.label}
               </button>
             );
           })}
@@ -554,41 +570,44 @@ function AccountContent() {
           className={styles.accountTabPanel}
         >
           {activeTab === 'ho-so' && (
-            <section className={workspace.panel}>
-              <h2 id="ho-so">Thông tin tài khoản</h2>
-              <dl className={styles.detailGrid}>
-                <div className={styles.detailItem}>
-                  <dt>Email</dt>
-                  <dd>{user?.email}</dd>
-                </div>
-                <div className={styles.detailItem}>
-                  <dt>Vai trò</dt>
-                  <dd>{user && roleLabel[user.role]}</dd>
-                </div>
-                {user?.farm && (
-                  <div className={styles.detailItem}>
-                    <dt>Nhà vườn</dt>
-                    <dd>
-                      {user.farm.name} ·{' '}
-                      {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
-                      {farmStatusLabel[user.farm.status]}
-                    </dd>
-                  </div>
-                )}
-                {user?.status && (
-                  <div className={styles.detailItem}>
-                    <dt>Trạng thái</dt>
-                    <dd>
-                      <StatusPill
-                        status={user.status}
-                        label={ACCOUNT_STATUS_LABEL[user.status] ?? user.status}
-                      />
-                    </dd>
-                  </div>
-                )}
-              </dl>
-              {user && <ProfileForm user={user} onDirtyChange={setDirty} />}
-            </section>
+            <DetailLayout
+              aside={
+                <section className={workspace.panel} aria-label="Tóm tắt tài khoản">
+                  <h2>Tóm tắt tài khoản</h2>
+                  <FactList
+                    items={[
+                      { label: 'Email', value: user?.email, wide: true },
+                      { label: 'Vai trò', value: user && roleLabel[user.role] },
+                      { label: 'Nhà vườn', value: user?.farm?.name },
+                      {
+                        label: 'Vai trò ở vườn',
+                        value:
+                          user?.farm &&
+                          (user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff),
+                      },
+                      {
+                        label: 'Trạng thái ở vườn',
+                        value: user?.farm && farmStatusLabel[user.farm.status],
+                      },
+                      {
+                        label: 'Trạng thái',
+                        value: user?.status && (
+                          <StatusPill
+                            status={user.status}
+                            label={ACCOUNT_STATUS_LABEL[user.status] ?? user.status}
+                          />
+                        ),
+                      },
+                    ]}
+                  />
+                </section>
+              }
+            >
+              <section className={workspace.panel}>
+                <h2 id="ho-so">Thông tin tài khoản</h2>
+                {user && <ProfileForm user={user} onDirtyChange={setDirty} />}
+              </section>
+            </DetailLayout>
           )}
 
           {activeTab === 'dia-chi' && user && <AddressBook user={user} onDirtyChange={setDirty} />}
@@ -596,6 +615,8 @@ function AccountContent() {
           {activeTab === 'hoa-don' && user && isMember && (
             <BusinessDetails user={user} onDirtyChange={setDirty} />
           )}
+
+          {activeTab === 'hoan-tien' && isMember && <RefundsPanel onDirtyChange={setDirty} />}
 
           {activeTab === 'bao-mat' && (
             <div className={styles.securityStack}>

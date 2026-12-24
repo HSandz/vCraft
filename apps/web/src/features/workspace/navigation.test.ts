@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { roleHome, type Role, type User } from '../auth/api';
 import {
+  consoleTone,
   currentLink,
+  inFarmChannel,
   isTopLevelWorkspaceRoute,
   linkBadge,
   mobileTabNavigation,
@@ -38,7 +40,7 @@ describe('menu Ban quản lý', () => {
     const all = roleLinks(user('admin')).flatMap((link) => link.tabs!.map((tab) => tab.to));
     expect(all).not.toContain('/hop-thu');
     expect(all).not.toContain('/tai-khoan');
-    expect(all).toHaveLength(18);
+    expect(all).toHaveLength(19);
   });
 
   it('các vai trò khác thấy cùng mục, lọc theo trang dùng được, và đều về Tổng quan', () => {
@@ -49,7 +51,11 @@ describe('menu Ban quản lý', () => {
       '/quan-tri/don-hang',
       '/quan-tri/don-ban-le',
     ]);
-    expect(tabs('coordinator', 'Khiếu nại')).toEqual(['/quan-tri/phan-anh', '/khieu-nai/ban-le']);
+    expect(tabs('coordinator', 'Khiếu nại')).toEqual([
+      '/quan-tri/phan-anh',
+      '/khieu-nai/ban-le',
+      '/quan-tri/ve-tham-quan',
+    ]);
     for (const role of ['moderator', 'coordinator', 'finance_admin', 'admin'] as const)
       expect(roleHome(user(role))).toBe('/quan-tri');
     expect(menu('shipper')).toEqual(['Giao hàng', 'Thông báo', 'Tài khoản']);
@@ -104,5 +110,40 @@ describe('menu Ban quản lý', () => {
     ]);
     expect(mobile.overflow).toHaveLength(5);
     expect(mobileTabNavigation(user('coordinator')).overflow).toHaveLength(0);
+  });
+});
+
+describe('Kênh nhà vườn', () => {
+  const farmer = (isOwner = true, status = 'active') =>
+    ({ ...user('member'), farm: { id: 'f', name: 'Vườn', isOwner, status } }) as User;
+
+  it('giữ ngữ cảnh nhà vườn ở /giao-hang, kể cả khi mở thẳng địa chỉ', () => {
+    expect(inFarmChannel(farmer(), '/giao-hang')).toBe(true);
+    expect(consoleTone(farmer(), '/giao-hang')).toBe('farm');
+    expect(isTopLevelWorkspaceRoute(farmer(), '/giao-hang')).toBe(true);
+    expect(sectionPage(farmer(), '/giao-hang')?.link.label).toBe('Phần việc');
+    expect(inFarmChannel(farmer(true, 'pending'), '/giao-hang')).toBe(false);
+    expect(inFarmChannel(user('member'), '/giao-hang')).toBe(false);
+    expect(inFarmChannel(farmer(), '/don-hang')).toBe(false);
+    expect(consoleTone(user('admin'), '/giao-hang')).toBe('board');
+  });
+
+  it('trang cá nhân giữ kênh vừa rời', () => {
+    expect(inFarmChannel(farmer(), '/tai-khoan', 'farm')).toBe(true);
+    expect(inFarmChannel(farmer(), '/tai-khoan', 'buyer')).toBe(false);
+    expect(inFarmChannel(user('member'), '/tai-khoan', 'farm')).toBe(false);
+    expect(inFarmChannel(farmer(), '/don-hang', 'farm')).toBe(false);
+  });
+
+  it('thanh bên gọn: giao hàng là tab của Phần việc, hộp thư và thông báo ở đầu trang', () => {
+    const owner = roleLinks(farmer(), '/quan-ly');
+    expect(owner).toHaveLength(13);
+    expect(owner.map((link) => link.to)).not.toContain('/hop-thu');
+    expect(owner.map((link) => link.to)).not.toContain('/thong-bao');
+    expect(roleLinks(farmer(false), '/quan-ly')).toHaveLength(9);
+    const groups = roleLinkGroups(farmer(), '/giao-hang');
+    expect(currentLink(groups, '/giao-hang')?.label).toBe('Phần việc');
+    expect(currentLink(groups, '/quan-ly/phan-viec/1')?.label).toBe('Phần việc');
+    expect(sectionPage(farmer(), '/quan-ly/phan-viec')?.tab.heading).toBe('Phần việc của nhà vườn');
   });
 });

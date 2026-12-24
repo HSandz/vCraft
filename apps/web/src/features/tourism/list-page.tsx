@@ -296,7 +296,7 @@ export function TourListPage() {
                 <Ticket
                   key={exp.id}
                   className={styles.excursion}
-                  code={`${exp.durationMinutes} PHÚT${exp.rating ? ' · ★ ' + exp.rating.toLocaleString('vi-VN') + ' (' + exp.reviewCount + ')' : ''}`}
+                  code={`${exp.durationMinutes} phút${exp.rating ? ' · ★ ' + exp.rating.toLocaleString('vi-VN') + ' (' + exp.reviewCount + ')' : ''}`}
                   title={exp.title}
                   farmName={exp.farmName}
                   dateLabel={displaySlot ? date(displaySlot.visitDate) : 'Xem lịch mở'}

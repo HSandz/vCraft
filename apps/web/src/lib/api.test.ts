@@ -69,24 +69,10 @@ it.each(['/api/quotation-requests/abc/send', '/api/retail-orders/abc/reissue'])(
   },
 );
 
-it('hiển thị tiêu đề cũ trong đánh giá, giữ nguyên liên hệ, mã QR và lời người dùng', async () => {
-  const label = 'Demo mở rộng: hoa cúc cho hội nghị 1';
-  const original = {
-    contextLabel: 'Đơn sỉ · ' + label,
-    organization: 'Sự kiện Bốn Mùa (demo)',
-    comment: label,
-    email: 'member@demo.vbloom.example',
-    code: 'TT-DEMO-VUON-0001',
-    note: 'Hẹn xem demo tại vườn',
+it('trả nguyên nội dung API, không sửa chữ ở trình duyệt', async () => {
+  const body = {
+    items: [{ comment: 'Demo mở rộng: hoa cúc cho hội nghị 1', organization: 'Hoa Sen (demo)' }],
   };
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ items: [original] })));
-  await expect(apiFetch('/api/reviews')).resolves.toEqual({
-    items: [
-      {
-        ...original,
-        contextLabel: 'Đơn sỉ · Hoa cúc cho hội nghị 1',
-        organization: 'Sự kiện Bốn Mùa',
-      },
-    ],
-  });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(body)));
+  await expect(apiFetch('/api/reviews')).resolves.toEqual(body);
 });

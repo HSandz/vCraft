@@ -1,0 +1,383 @@
+/* Tổng quan của Ban quản lý và Kênh nhà vườn: cùng khung số liệu, danh sách việc và cột phụ. */
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.figures,
+.card {
+  min-inline-size: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.figures {
+  margin-block-end: 20px;
+}
+.loading {
+  min-block-size: 88px;
+  padding: 16px 20px;
+}
+.loadingTall {
+  min-block-size: 380px;
+  padding: 20px 24px;
+}
+.revenue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+.revenueMain {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-inline-size: 0;
+  padding: 20px 24px 8px;
+}
+.revenueHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.revenueHead p {
+  margin: 0;
+  max-inline-size: none;
+}
+.label,
+.change {
+  color: var(--muted);
+}
+.figures .big {
+  margin-block: 2px;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 44px;
+  letter-spacing: -0.02em;
+}
+.big small {
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 400;
+}
+.up {
+  color: var(--tone-success-ink);
+}
+.down {
+  color: var(--tone-danger-ink);
+}
+.flat {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  align-items: start;
+  gap: 20px;
+}
+.cardTitle,
+.cardHead h2 {
+  margin: 0;
+}
+.cardTitle {
+  padding: 16px 20px 12px;
+}
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+}
+.cardBody {
+  padding: 0 20px 16px;
+}
+.quiet {
+  margin: 0;
+  padding: 0 20px 16px;
+  color: var(--muted);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 20px 12px;
+}
+.chips button {
+  min-block-size: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 13px;
+}
+.chips button:hover {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.chips button[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows li {
+  border-block-start: 1px solid var(--line);
+}
+.rows a {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 11px 20px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.rows a:hover {
+  background: #faf9fc;
+  color: var(--ink);
+}
+.rows a:focus-visible {
+  outline-offset: -3px;
+}
+.rows svg {
+  inline-size: 16px;
+  block-size: 16px;
+  color: var(--faint);
+  rotate: -90deg;
+}
+.type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.type::before {
+  content: '';
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: #b9b3c4;
+}
+.main {
+  display: grid;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.main strong {
+  font-weight: 600;
+}
+.main small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.age {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: end;
+}
+.late .type,
+.late .age {
+  color: var(--tone-danger-ink);
+}
+.late .type::before {
+  background: var(--tone-danger-ink);
+}
+.late .age {
+  font-weight: 600;
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  max-inline-size: none;
+  margin: 0;
+  padding: 8px 20px;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.more > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.more a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 28px;
+  color: var(--night);
+  font-weight: 600;
+  text-decoration: none;
+}
+.more a:hover {
+  color: var(--link-hover);
+}
+
+.farms {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0 20px 16px;
+  list-style: none;
+}
+.farms li {
+  display: grid;
+  gap: 5px;
+}
+.farms li > span:first-child {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.farms a {
+  min-inline-size: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+.farms a:hover {
+  color: var(--link-hover);
+}
+.farms strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.track {
+  display: block;
+  block-size: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+.track i {
+  display: block;
+  block-size: 100%;
+  border-radius: 3px;
+  background: var(--chart-1);
+}
+
+@media (max-width: 1199px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 999px) {
+  .revenue {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .revenueMain {
+    padding: 14px 14px 6px;
+  }
+  .figures .big {
+    font-size: 30px;
+    line-height: 38px;
+  }
+  .rows a {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    padding: 10px 14px;
+  }
+  .type {
+    grid-column: 1 / -1;
+  }
+  .chips button {
+    min-block-size: 44px;
+    border-radius: 22px;
+  }
+  .more a {
+    min-block-size: 44px;
+  }
+  .cardTitle,
+  .cardHead,
+  .chips,
+  .farms,
+  .more {
+    padding-inline: 14px;
+  }
+}
+
+.columns {
+  margin-block-end: 20px;
+}
+
+@media (max-width: 999px) {
+  .headActions {
+    justify-content: flex-start;
+  }
+}
+
+.single {
+  margin-block-end: 20px;
+}
+
+/* Danh sách việc của nhà vườn: chia nhóm, mỗi dòng gồm việc, trạng thái, hạn. */
+.groupHead {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 20px;
+  border-block-start: 1px solid var(--line);
+  background: var(--table-head);
+  color: var(--muted);
+  font-size: 13px;
+}
+.groupHead span {
+  font-weight: 400;
+}
+.todoRows a {
+  grid-template-columns: minmax(0, 1fr) auto minmax(11rem, auto) 16px;
+}
+.age > span {
+  display: block;
+}
+@media (max-width: 999px) {
+  .todoRows a {
+    grid-template-columns: minmax(0, 1fr) 16px;
+  }
+  .todoRows a > span {
+    grid-column: 1;
+    text-align: start;
+  }
+  .todoRows a > svg {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .groupHead {
+    padding-inline: 14px;
+  }
+}
+
+/* Điện thoại: chọn kỳ và "Xem thống kê" cùng một hàng. */
+@media (max-width: 639px) {
+  .headActions > a {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 639px) {
+  .headActions {
+    flex-wrap: nowrap;
+  }
+  .headActions button {
+    padding-inline: 8px;
+  }
+}
+
+/* Hai thẻ cùng đáy. */
+.columns.columns.columns.columns > * {
+  margin-block: 0;
+}

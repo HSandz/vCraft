@@ -5,6 +5,7 @@ import { ORDER_ADMIN_ROLES } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { DataTable } from '../workspace/data-table';
+import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import styles from '../workspace/workspace.module.css';
 import type { AdminRetailOrder } from './api';
@@ -44,7 +45,7 @@ const retailStatuses: Record<string, string> = {
   cancelled: 'Đã hủy',
 };
 
-/** Đơn bán lẻ toàn làng, chỉ xem: nhà vườn xử lý đơn, BQL tra cứu khi khách hỏi. */
+/** Đơn bán lẻ toàn làng: nhà vườn xử lý đơn, BQL tra cứu và điều phối được hủy đơn chưa giao xong. */
 function RetailOrderList() {
   const { params, setParams, page } = useListParams();
   const search = params.get('tim') ?? '';
@@ -123,13 +124,46 @@ function RetailOrderList() {
                   cell: (order) => dateTime(order.createdAt),
                 },
                 {
+                  key: 'expected',
+                  header: 'Hẹn giao',
+                  numeric: true,
+                  cell: (order) => dateTime(order.expectedDeliveryEnd),
+                },
+                {
                   key: 'status',
                   header: 'Trạng thái',
                   cell: (order) => (
-                    <StatusPill status={order.status} label={retailStatuses[order.status]} />
+                    <>
+                      <StatusPill status={order.status} label={retailStatuses[order.status]} />
+                      {order.overdue && (
+                        <>
+                          {' '}
+                          <StatusPill status="overdue" tone="warn" label="Quá hẹn giao" />
+                        </>
+                      )}
+                    </>
                   ),
                 },
               ]}
+              rowTone={(order) => (order.overdue ? 'late' : undefined)}
+              rowActions={
+                items.some((order) => order.canCancel)
+                  ? (order) =>
+                      order.canCancel && (
+                        <Command
+                          key={order.version}
+                          endpoint={`/api/admin/retail-orders/${order.id}/cancel`}
+                          label="Hủy đơn"
+                          body={{ version: order.version }}
+                          reason="required"
+                          reasonField={{ key: 'reason', label: 'Lý do hủy', min: 5, max: 300 }}
+                          confirm={`Hủy đơn ${order.code} và không mở lại được. Tiền trả trước (nếu có) được đưa vào hàng chờ hoàn cho khách; nhà vườn không nhận tiền.`}
+                          danger
+                        />
+                      )
+                  : undefined
+              }
+              actionsBelow
             />
           )}
         </QueryContent>

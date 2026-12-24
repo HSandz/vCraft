@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
-import { Button, Notice } from '../../components/ui';
+import { Icon } from '../../components/icons';
+import { ActionLink, Button, Notice } from '../../components/ui';
 import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
 import {
@@ -50,7 +50,12 @@ function FactorForm({ status, inline }: { status: FactorStatus; inline: boolean 
     },
   );
   if (!status.enabled && !setup && inline)
-    return <Link to="/tai-khoan?muc=bao-mat#xac-thuc-hai-buoc">Thiết lập xác thực hai bước</Link>;
+    return (
+      <ActionLink to="/tai-khoan?muc=bao-mat#xac-thuc-hai-buoc" tone="secondary">
+        <Icon name="shieldCheck" />
+        Thiết lập xác thực hai bước
+      </ActionLink>
+    );
   if (inline && status.verified) return <Notice tone="success">Phiên này đã được xác thực.</Notice>;
   return (
     <div className={styles.stack}>

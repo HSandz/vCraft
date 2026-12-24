@@ -51,9 +51,9 @@
 
 .title {
   margin: 0;
-  font-family: 'Fraunces', serif;
-  font-size: clamp(20px, 2.2vw, 24px);
-  line-height: 1.25;
+  font-size: clamp(18px, 1.8vw, 20px);
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 .facts {
@@ -197,9 +197,7 @@
     gap: 12px;
   }
   .ticket:not(:has(.stub)) .title {
-    font:
-      400 clamp(26px, 2.1vw, 34px)/1.2 Fraunces,
-      serif;
+    font-size: clamp(20px, 1.7vw, 24px);
   }
 }
 @container (max-width:440px) {
@@ -229,5 +227,75 @@
   .ticket:has(.stub) .stub::after {
     left: auto;
     right: -10px;
+  }
+}
+
+/* Khu làm việc: vé là một khung trắng gọn, không trải nền giấy dó hết chiều ngang. */
+:global([data-console]) .ticket {
+  max-inline-size: 56rem;
+  border-color: var(--line);
+  background: var(--paper);
+  box-shadow: none;
+}
+:global([data-console]) .title {
+  font-size: 17px;
+}
+:global([data-console]) .stub::before,
+:global([data-console]) .stub::after {
+  display: none;
+}
+:global([data-console]) .stub,
+:global([data-console]) .total {
+  border-color: var(--line);
+}
+:global([data-console]) .ticket:not(:has(.stub)) .media {
+  width: 160px;
+}
+:global([data-console]) .ticket:not(:has(.stub)) .body {
+  padding: 14px 20px;
+  gap: 6px;
+}
+:global([data-console]) .ticket:not(:has(.stub)) .title {
+  font-size: 17px;
+}
+@media (max-width: 767px) {
+  :global([data-console]) .ticket:not(:has(.stub)) .media {
+    width: 100%;
+    aspect-ratio: 3;
+  }
+}
+@media (min-width: 768px) {
+  /* Cuống QR giữ bề rộng cố định để chuỗi mã dài không bóp cột thông tin. */
+  :global([data-console]) .ticket:has(.stub) {
+    grid-template-columns: minmax(0, 1fr) 260px;
+  }
+  :global([data-console]) .stub {
+    min-width: 0;
+  }
+}
+@container (max-width: 440px) {
+  :global([data-console]) .ticket:has(.stub) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (min-width: 768px) {
+  :global([data-console]) .ticket:has(.stub) {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+  :global([data-console]) .ticket:has(.stub) .facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Điện thoại: ảnh của vé không có cuống phủ sát mép thẻ. */
+@media (max-width: 767px) {
+  .ticket:not(:has(.stub)) .main {
+    padding: 0;
+  }
+  .ticket:not(:has(.stub)) .media {
+    border-radius: 0;
+  }
+  .ticket:not(:has(.stub)) .body {
+    padding: 0 var(--space-4) var(--space-4);
   }
 }

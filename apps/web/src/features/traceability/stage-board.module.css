@@ -7,37 +7,6 @@
   margin-bottom: 12px;
 }
 
-.modeSwitch {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--paper-warm);
-  padding: 2px;
-  gap: 2px;
-}
-
-.modeBtn,
-.modeBtnActive {
-  min-block-size: 36px;
-  padding: 4px 12px;
-  border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.modeBtn {
-  background: transparent;
-  color: var(--muted);
-}
-
-.modeBtnActive {
-  background: var(--night);
-  color: var(--paper);
-}
-
 .boardScroll {
   overflow-x: auto;
   max-inline-size: 100%;
@@ -137,7 +106,7 @@
 }
 
 .cardTitle:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .cardMeta {
@@ -351,12 +320,138 @@
   color: var(--ink);
 }
 
-.cardFacts {
-  gap: 6px 12px;
-}
 .cardFacts dt {
   font-size: 12px;
 }
-.cardFacts dd {
+
+/* Khu làm việc: cột nền trung tính, mỗi lô một dòng có ảnh vuông; tên lứa hiện đủ. */
+:global([data-console]) .board {
+  grid-template-columns: repeat(6, minmax(160px, 1fr));
+  gap: 0;
+}
+:global([data-console]) .column {
+  gap: 0;
+  padding: 0 10px;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  background: none;
+}
+:global([data-console]) .column:first-child {
+  border: 0;
+  padding-inline-start: 0;
+}
+:global([data-console]) .columnList {
+  gap: 0;
+}
+:global([data-console]) .card {
+  align-content: start;
+  gap: 4px;
+  padding: 10px 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+:global([data-console]) .card > .cardPhoto {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 10;
+  color: var(--muted);
+}
+:global([data-console]) .cardTitle {
+  color: var(--ink);
+}
+.more {
+  align-self: start;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--night);
+  font: inherit;
   font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+.filters {
+  flex: 1 1 14rem;
+}
+.filters > * {
+  margin: 0;
+}
+.toolbar > h2 {
+  margin: 0;
+}
+.subline {
+  display: block;
+  font-weight: 400;
+  color: var(--muted);
+}
+.checklist {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+.bar {
+  display: flex;
+  block-size: 10px;
+  margin-block: 12px;
+  overflow: hidden;
+  background: var(--mist);
+  border-radius: 999px;
+}
+.bar span {
+  flex-basis: 0;
+}
+.bar [data-kind='delivered'] {
+  background: var(--night);
+}
+.bar [data-kind='held'] {
+  background: var(--paused);
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 150px));
+  gap: 10px;
+  margin-block: 8px 0;
+}
+.photos button,
+.photos button > * {
+  inline-size: 100%;
+  aspect-ratio: 1;
+}
+.photos img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.qr img {
+  inline-size: 140px;
+  block-size: 140px;
+}
+.qr p {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+/* Tiêu đề chỉ cho trình đọc màn hình: bộ lọc bên trái, công tắc kiểu xem bên phải cùng hàng. */
+.toolbar .filters form {
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 639px) {
+  .toolbar .filters {
+    flex: 1 1 100%;
+  }
+  .toolbar {
+    gap: 8px;
+  }
+}
+
+.photoBtn:hover {
+  border-color: var(--night);
+}
+
+.cardPhoto:hover {
+  border-color: var(--night);
+}
+:global([data-console]) .cardTitle:hover,
+.more:hover {
+  color: var(--link-hover);
 }

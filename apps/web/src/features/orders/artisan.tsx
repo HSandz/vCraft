@@ -22,7 +22,11 @@ import { ArtisanProposals } from './reallocation';
 export function ArtisanOrdersPage() {
   return (
     <Protected farm={{}} active>
-      <OrderList role="artisan" before={<ArtisanProposals />} />
+      <OrderList
+        role="artisan"
+        before={<ArtisanProposals place="top" />}
+        after={<ArtisanProposals place="bottom" />}
+      />
     </Protected>
   );
 }
@@ -46,9 +50,11 @@ function AllocationActions({ part, order }: { part: Allocation; order: OrderDeta
     return <DropForm part={part} />;
   if (order.commercial && part.status === 'disputed')
     return (
-      <ActionLink tone="quiet" to="/quan-ly/khieu-nai">
-        Xem yêu cầu khiếu nại
-      </ActionLink>
+      <p>
+        <ActionLink tone="secondary" to="/quan-ly/khieu-nai">
+          Xem yêu cầu khiếu nại
+        </ActionLink>
+      </p>
     );
   if (part.status === 'pending')
     return <Command endpoint={endpoint + '/start'} label="Bắt đầu phần việc" />;

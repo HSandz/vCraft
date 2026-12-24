@@ -18,6 +18,9 @@ export interface Thread extends ThreadContext {
   buyerName: string;
   farmName: string;
   unread: number;
+  lastMessageAt?: string | null;
+  /** Trích tin cuối; `null` khi tin đó đã thu hồi, chuỗi rỗng khi chỉ có ảnh hoặc thẻ. */
+  lastMessage?: string | null;
 }
 
 export const inboxPath = '/api/inbox';

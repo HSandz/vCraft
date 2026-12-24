@@ -55,15 +55,69 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Ảnh giãn lấp thân ngăn; hàng nút ở chân. */
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
 .proof {
-  display: grid;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   gap: 8px;
+  min-block-size: 0;
+  text-decoration: none;
   font-size: var(--text-sm);
 }
-
+.proof > :first-child {
+  flex: 1 1 0;
+  min-block-size: 200px;
+  inline-size: 100%;
+  object-fit: contain;
+  background: var(--mist);
+  border-radius: var(--radius-control);
+}
 .proof span {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
   min-block-size: 40px;
-  padding-block: 10px;
+  padding-inline: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  color: var(--night);
+  font-weight: 600;
+}
+.proof svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+.factorBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  margin-block-end: 16px;
+  border: 1px solid var(--tone-warn-border, var(--line));
+  border-radius: var(--radius-card);
+  background: var(--tone-warn-bg, var(--paper));
+  color: var(--ink);
+}
+.factorBar > svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--tone-warn-ink);
+}
+.factorBar p {
+  max-inline-size: none;
+  flex: 1 1 18rem;
+  margin: 0;
+}
+.factorBar strong {
+  color: var(--tone-warn-ink);
 }
 
 .sheetActions,
@@ -76,7 +130,9 @@
 
 .sheetActions {
   justify-content: end;
-  margin-block-start: 12px;
+  margin-block-start: auto;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
 }
 
 .state,
@@ -96,6 +152,10 @@
   overflow-wrap: anywhere;
 }
 
+.code {
+  white-space: nowrap;
+}
+
 .rowButtons {
   display: flex;
   flex-wrap: wrap;
@@ -107,8 +167,12 @@
   margin: 0;
 }
 @media (min-width: 1000px) {
+  .rowButtons {
+    flex-wrap: nowrap;
+  }
   .rowButtons > * {
     flex: 0 0 auto;
+    white-space: nowrap;
   }
 }
 
@@ -141,4 +205,10 @@
   .queues button[aria-selected='true'] {
     background: var(--tone-accent-bg);
   }
+}
+
+.accountForm {
+  display: grid;
+  gap: 1rem;
+  max-width: 28rem;
 }

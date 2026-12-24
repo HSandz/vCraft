@@ -9,11 +9,13 @@ import { notify, errorMessage } from '../../lib/notify';
 import { fold } from '../../lib/text';
 import type { Media } from '../../lib/types';
 import { FilePicker, SearchField } from '../../components/controls';
-import { Button, Empty, Field } from '../../components/ui';
-import { dateTime, dayTimeInVietnam } from '../../lib/format';
+import { EmptyState } from '../../components/empty-state';
+import { ActionLink, Button, Empty, Field } from '../../components/ui';
+import { date, dateTime, dayTimeInVietnam } from '../../lib/format';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { formatNotificationDayLabel, formatRelativeTime } from '../notifications/grouping';
+import { useMinWidth } from '../../lib/media-query';
 import { useWorkspaceQuery } from '../workspace/data';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
@@ -73,6 +75,12 @@ function Inbox({ id }: { id?: string }) {
     query.data?.items.filter((thread) =>
       fold(`${nameOf(thread)} ${contextLabel[thread.contextType]}`).includes(fold(filter)),
     ) ?? [];
+  // Máy tính đủ rộng: mở sẵn hội thoại mới nhất. Chỉ khi nó không còn tin chưa đọc, vì mở là đánh dấu đã đọc.
+  const wide = useMinWidth(832);
+  const newest = query.data?.items[0];
+  const shown = id ?? (wide && newest?.unread === 0 ? newest.id : undefined);
+  if (!id && query.data && !query.data.items.length)
+    return <NoThreads role={user.role} hasFarm={Boolean(user.farm)} />;
   return (
     <div className={styles.inbox} data-thread={id ? true : undefined}>
       <aside className={styles.threads} aria-label="Danh sách hội thoại">
@@ -100,11 +108,29 @@ function Inbox({ id }: { id?: string }) {
               <ul>
                 {matches.map((thread) => (
                   <li key={thread.id}>
-                    <NavLink to={'/hop-thu/' + thread.id} end>
+                    <NavLink
+                      to={'/hop-thu/' + thread.id}
+                      end
+                      data-shown={thread.id === shown || undefined}
+                    >
                       <span className={styles.monogram} aria-hidden="true">
                         {nameOf(thread)?.trim().slice(0, 1).toLocaleUpperCase('vi')}
                       </span>
-                      <strong>{nameOf(thread)}</strong>
+                      <span className={styles.threadTop}>
+                        <strong>{nameOf(thread)}</strong>
+                        {thread.lastMessageAt && (
+                          <time dateTime={thread.lastMessageAt}>
+                            {date(thread.lastMessageAt).slice(0, 5)}
+                          </time>
+                        )}
+                      </span>
+                      {thread.lastMessageAt && (
+                        <span className={styles.threadSnippet}>
+                          {thread.lastMessage === null
+                            ? 'Tin đã thu hồi'
+                            : thread.lastMessage || 'Đã gửi ảnh hoặc thẻ'}
+                        </span>
+                      )}
                       <span className={styles.threadSub}>
                         {contextLabel[thread.contextType]}
                         {thread.unread > 0 && (
@@ -119,8 +145,8 @@ function Inbox({ id }: { id?: string }) {
           )}
         </QueryContent>
       </aside>
-      {id ? (
-        <ConversationPane key={id} id={id} userId={user.id} />
+      {shown ? (
+        <ConversationPane key={shown} id={shown} userId={user.id} />
       ) : query.data?.items.length ? (
         <div className={styles.emptyPane}>
           <Empty title="Chọn hội thoại để đọc tin nhắn">
@@ -129,6 +155,32 @@ function Inbox({ id }: { id?: string }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Chưa có hội thoại nào: một trạng thái rỗng giữa trang, dẫn tới nơi bắt đầu trao đổi. */
+function NoThreads({ role, hasFarm }: { role: string; hasFarm: boolean }) {
+  const start =
+    role === 'member'
+      ? hasFarm
+        ? { to: '/quan-ly/yeu-cau-nhan-duoc', label: 'Xem yêu cầu nhận được' }
+        : { to: '/nha-vuon', label: 'Tìm nhà vườn' }
+      : { to: '/quan-tri/phan-anh', label: 'Xem khiếu nại' };
+  return (
+    <EmptyState
+      size="page"
+      icon="message"
+      title="Chưa có hội thoại"
+      action={
+        <ActionLink tone="secondary" to={start.to}>
+          {start.label}
+        </ActionLink>
+      }
+    >
+      {role === 'member'
+        ? 'Hội thoại gắn với nhà vườn hoặc giao dịch sẽ xuất hiện ở đây.'
+        : 'Mở một khiếu nại để bắt đầu trao đổi với các bên.'}
+    </EmptyState>
   );
 }
 
@@ -328,13 +380,6 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
           return (
             <>
               <header className={styles.threadHeader}>
-                <Link
-                  to="/hop-thu"
-                  className={styles.mobileBack}
-                  aria-label="Quay lại danh sách hội thoại"
-                >
-                  <Icon name="arrowLeft" />
-                </Link>
                 <div>
                   <h2>{peerName}</h2>
                   <p>{contextLabel[thread.contextType]}</p>
@@ -359,7 +404,9 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                     </Button>
                   </div>
                 )}
-                {!all.length && !pending.length && <p>Hãy gửi tin nhắn đầu tiên.</p>}
+                {!all.length && !pending.length && (
+                  <p className={styles.noMessages}>Hãy gửi tin nhắn đầu tiên.</p>
+                )}
                 <ol className={styles.messages} aria-label="Tin nhắn" aria-live="polite">
                   {all.map((message, index) => {
                     const time = dayTimeInVietnam(message.createdAt);
@@ -631,7 +678,10 @@ function ConversationPane({ id, userId }: { id: string; userId: string }) {
                     />
                   </div>
                   <Button type="submit" disabled={!canSend} busy={editMutation.isPending}>
-                    {edit ? 'Lưu tin nhắn' : 'Gửi tin nhắn'}
+                    <Icon name="send" />
+                    <span className={styles.sendText}>
+                      {edit ? 'Lưu tin nhắn' : 'Gửi tin nhắn'}
+                    </span>
                   </Button>
                 </div>
                 <p className={styles.composerHint}>Enter để gửi · Shift+Enter xuống dòng</p>

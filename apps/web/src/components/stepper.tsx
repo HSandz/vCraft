@@ -43,7 +43,16 @@ export function Stepper({
             </span>
             <span className={styles.label}>{step.label}</span>
           </div>
-          <span className={styles.statusText}>{step.note ?? step.stateText}</span>
+          {/* Trạng thái mặc định đã thấy qua dấu tích và màu; chữ chỉ để đọc màn hình. */}
+          <span
+            className={
+              step.note || (step.state === 'current' && step.stateText !== 'Đang ở bước này')
+                ? styles.statusText
+                : styles.statusHidden
+            }
+          >
+            {step.note ?? step.stateText}
+          </span>
         </li>
       ))}
     </ol>
@@ -53,9 +62,10 @@ export function Stepper({
     <details className={styles.progress}>
       <summary>
         {resolved[active].state === 'completed'
-          ? 'Hoàn tất'
-          : `Bước ${active + 1}/${resolved.length}`}{' '}
-        · {resolved[active].label}
+          ? resolved[active].label === 'Hoàn tất'
+            ? 'Hoàn tất'
+            : `Hoàn tất · ${resolved[active].label}`
+          : `Bước ${active + 1}/${resolved.length} · ${resolved[active].label}`}
       </summary>
       {list}
     </details>

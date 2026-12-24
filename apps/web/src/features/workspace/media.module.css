@@ -1,0 +1,157 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 160px));
+  align-items: start;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tile {
+  position: relative;
+}
+.view {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  cursor: zoom-in;
+}
+.view > * {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.view img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.remove {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+}
+.remove > * {
+  margin: 0;
+}
+/* Nút xóa chỉ còn biểu tượng; chữ vẫn là tên truy cập của nút. */
+.tile .remove button {
+  inline-size: 40px;
+  min-inline-size: 40px;
+  block-size: 40px;
+  min-block-size: 40px;
+  padding: 0;
+  font-size: 0;
+  /* Biểu tượng thùng rác màu `--error`, vẽ làm ảnh nền của chính nút. */
+  background: var(--paper)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3243b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5'/%3E%3C/svg%3E")
+    center / 18px no-repeat;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.add {
+  position: relative;
+  aspect-ratio: 1;
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: var(--radius-control);
+  text-align: center;
+}
+.add:hover {
+  background: var(--mist);
+}
+.add form {
+  display: grid;
+  place-items: end center;
+  block-size: 100%;
+  padding: 8px;
+}
+.add form > * {
+  margin: 0;
+}
+/* Cả ô là vùng chọn: nút "Chọn ảnh" của ô tệp trải kín, chữ nằm dưới biểu tượng. */
+.add [data-picker] {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.add [data-picker-button] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  justify-content: center;
+  padding-block-start: 40px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.add [data-picker-status] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.placeholder {
+  position: absolute;
+  inset-block-start: calc(50% - 30px);
+  inset-inline: 0;
+  display: flex;
+  justify-content: center;
+  color: var(--night);
+  pointer-events: none;
+}
+.preview {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  pointer-events: none;
+}
+.preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.preview span {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-end: 6px;
+  padding: 2px 8px;
+  background: var(--paper);
+  border-radius: 999px;
+  font-weight: 600;
+}
+/* Đã chọn: vùng chọn nhường chỗ cho nút "Thêm ảnh" ở đáy ô; bấm vào ảnh để chọn lại. */
+.add[data-picked] [data-picker-button] {
+  font-size: 0;
+}
+.add form > button,
+.add form > p {
+  position: relative;
+  z-index: 2;
+}
+/* Nhãn và gợi ý đã có ở tiêu đề khối và dòng dưới lưới; giữ cho trình đọc màn hình. */
+.add label,
+.add small {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.hint {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+@media (max-width: 639px) {
+  .grid {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}

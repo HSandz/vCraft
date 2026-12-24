@@ -1,0 +1,361 @@
+/* Trang số liệu của Ban quản lý và nhà vườn: lưới hàng cao bằng nhau, không khung lồng khung. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-inline-size: 0;
+}
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.csv {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-h);
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.csv:hover {
+  background: var(--brand-soft);
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-inline-size: 0;
+  margin: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.restricted {
+  max-inline-size: none;
+  padding: 16px 20px;
+  color: var(--muted);
+}
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 20px 12px;
+}
+.cardHead h2 {
+  margin: 0;
+}
+.cardBody {
+  padding: 0 20px 16px;
+}
+.action {
+  color: var(--night);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.action:hover {
+  color: var(--link-hover);
+}
+.ok,
+.warn {
+  padding: 1px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ok {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+}
+.warn {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+
+.revenue {
+  gap: 16px;
+  padding: 20px 24px 8px;
+}
+.revenueHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.revenueHead p {
+  max-inline-size: none;
+  margin: 0;
+}
+.revenue .revenueHead h2.label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.label {
+  color: var(--muted);
+}
+.revenueHead .big {
+  margin-block: 2px;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 44px;
+  letter-spacing: -0.02em;
+}
+.big small {
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 400;
+}
+.up {
+  color: var(--tone-success-ink);
+}
+.down {
+  color: var(--tone-danger-ink);
+}
+.flat {
+  font-weight: 400;
+}
+
+.split,
+.thirds,
+.halves {
+  display: grid;
+  gap: 20px;
+}
+.split {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.thirds {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.halves {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.table th,
+.table td {
+  padding: 9px 12px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+}
+.table th:first-child,
+.table td:first-child {
+  padding-inline-start: 20px;
+}
+.table th:last-child,
+.table td:last-child {
+  padding-inline-end: 20px;
+}
+.table thead th {
+  background: var(--table-head);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.table tbody th {
+  font-weight: 400;
+  min-inline-size: 9rem;
+}
+.table tbody th a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.table tbody th a:hover {
+  color: var(--link-hover);
+}
+.table th i {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  margin-inline-end: 8px;
+  border-radius: 3px;
+}
+.table .num {
+  text-align: end;
+  white-space: nowrap;
+}
+.totalRow > * {
+  font-weight: 600;
+}
+.table .totalRow th {
+  font-weight: 600;
+}
+.table tbody tr:last-child > * {
+  padding-block-end: 12px;
+}
+
+.figures {
+  display: grid;
+  margin: 0;
+}
+.figures > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.figures dt {
+  color: var(--muted);
+}
+.figures dt a {
+  display: inline-block;
+  padding-block: 4px;
+  color: var(--night);
+  text-decoration: none;
+}
+.figures dt a:hover {
+  color: var(--link-hover);
+}
+.figures dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.bars {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bars li {
+  display: grid;
+  gap: 5px;
+}
+.bars li > span:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bars strong {
+  font-weight: 600;
+  text-align: end;
+}
+.track {
+  display: block;
+  block-size: 6px;
+  border-radius: 3px;
+  background: var(--track);
+}
+.track i {
+  display: block;
+  block-size: 100%;
+  border-radius: 3px;
+  background: var(--chart-1);
+}
+.track i[data-tone='good'] {
+  background: var(--chart-3);
+}
+.track i[data-tone='wait'] {
+  background: var(--chart-2);
+}
+.track i[data-tone='bad'] {
+  background: var(--tone-danger-ink);
+}
+.quiet {
+  margin: 0;
+  color: var(--muted);
+}
+.card > div > .quiet {
+  padding-inline: 0;
+}
+.card > div:not([class]) > .quiet {
+  padding: 0 20px 16px;
+}
+
+@media (max-width: 1199px) {
+  .split,
+  .thirds,
+  .halves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 999px) {
+  .csv {
+    justify-content: center;
+  }
+  .revenue {
+    padding: 14px 14px 6px;
+  }
+  .revenueHead .big {
+    font-size: 30px;
+    line-height: 38px;
+  }
+  .cardHead {
+    padding-inline: 14px;
+  }
+  .cardBody {
+    padding-inline: 14px;
+  }
+  .table th:first-child,
+  .table td:first-child {
+    padding-inline-start: 14px;
+  }
+  .action,
+  .figures dt a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 999px) {
+  .headActions {
+    justify-content: flex-start;
+  }
+}
+.foot {
+  max-inline-size: none;
+  margin: 0;
+  padding: 10px 20px 14px;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.table tbody th small {
+  display: block;
+  color: var(--muted);
+}
+
+/* Bảng bốn cột có ba cột tiền: trên điện thoại thu chữ và lề để không phải cuộn ngang. */
+@media (max-width: 600px) {
+  .table.dense th,
+  .table.dense td {
+    padding-inline: 4px;
+    font-size: 12.5px;
+  }
+  .table.dense th:first-child {
+    min-inline-size: 0;
+    padding-inline-start: 12px;
+  }
+  .table.dense td:last-child,
+  .table.dense th:last-child {
+    padding-inline-end: 12px;
+  }
+}

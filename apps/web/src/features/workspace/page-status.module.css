@@ -90,3 +90,39 @@
     flex: 1 1 100%;
   }
 }
+
+:global([data-console]) .header {
+  margin-block-end: 20px;
+  padding: 16px 20px;
+}
+:global([data-console]) .facts dt {
+  font-size: 13px;
+}
+:global([data-console] [data-detail-column]) > .header {
+  margin: 0;
+}
+
+/* Cột phải: dữ kiện thành hàng nhãn trái, giá trị phải; nút chính và nút phụ cùng bề rộng. */
+:global([data-console] [data-detail-column]) .facts {
+  display: grid;
+  gap: 0;
+}
+:global([data-console] [data-detail-column]) .facts > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding-block: 8px;
+  border-block-end: 1px solid var(--line);
+}
+:global([data-console] [data-detail-column]) .facts > div:last-child {
+  border-block-end: 0;
+}
+:global([data-console] [data-detail-column]) .facts dd {
+  text-align: end;
+}
+:global([data-console] [data-detail-column]) .actions,
+:global([data-console] [data-detail-column]) .actions > *,
+:global([data-console] [data-detail-column]) .actions > * > button {
+  inline-size: 100%;
+}

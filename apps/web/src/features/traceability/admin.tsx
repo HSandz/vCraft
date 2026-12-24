@@ -1,3 +1,5 @@
+import { Icon } from '../../components/icons';
+import local from './admin.module.css';
 import { MODERATOR_ROLES } from '../auth/api';
 import { StatusPill } from '../../components/ui';
 import type { Page } from '../../lib/types';
@@ -62,7 +64,7 @@ function AdminBatches() {
   return (
     <Workspace title="Quản lý lô">
       <section className={styles.panel}>
-        <h2>Danh sách lô hoa</h2>
+        <h2 data-list-title>Danh sách lô hoa</h2>
         <ListFilters
           search={search}
           searchPlaceholder="Tên lô hoặc mã lô…"
@@ -101,7 +103,11 @@ function AdminBatches() {
                   cell: (item) => (
                     <>
                       {item.name}
-                      <span className={styles.tableMeta}>Xem trang truy xuất {item.code}</span>
+                      <span className={`${styles.tableMeta} ${local.code}`}>
+                        <span className={local.srOnly}>Xem trang truy xuất </span>
+                        {item.code}
+                        <Icon name="link" />
+                      </span>
                     </>
                   ),
                 },
@@ -111,13 +117,13 @@ function AdminBatches() {
                   key: 'status',
                   header: 'Trạng thái',
                   cell: (item) => (
-                    <StatusPill status={item.status} label={batchStatuses[item.status]} />
+                    <>
+                      <StatusPill status={item.status} label={batchStatuses[item.status]} />
+                      {item.revokeReason && (
+                        <span className={styles.tableMeta}>Lý do thu hồi: {item.revokeReason}</span>
+                      )}
+                    </>
                   ),
-                },
-                {
-                  key: 'reason',
-                  header: 'Lý do thu hồi',
-                  cell: (item) => item.revokeReason ?? '—',
                 },
               ]}
               rowHref={(item) => `/lo/${item.code}`}
@@ -126,6 +132,7 @@ function AdminBatches() {
                   {['published', 'closed'].includes(item.status) && (
                     <Command
                       endpoint={`${root}/${item.id}/revoke`}
+                      icon="linkOff"
                       label="Thu hồi lô"
                       danger
                       reason="required"

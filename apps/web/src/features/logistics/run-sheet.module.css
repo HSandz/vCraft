@@ -59,39 +59,6 @@
   display: none;
 }
 
-.toggleGroup {
-  display: inline-grid;
-  grid-template-columns: 1fr 1fr;
-  inline-size: 100%;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--paper-warm);
-  gap: 4px;
-}
-
-.toggleBtn,
-.toggleBtnActive {
-  min-block-size: 40px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: calc(var(--radius-control) - 2px);
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.toggleBtn {
-  background: transparent;
-  color: var(--muted);
-}
-
-.toggleBtnActive {
-  background: var(--night);
-  color: var(--paper);
-}
-
 .boardBody {
   display: grid;
   gap: 16px;
@@ -153,9 +120,18 @@
 }
 
 .primaryAction {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 8px;
+}
+
+.primaryAction button,
+.stopActions form > button {
+  inline-size: 100%;
+  min-block-size: 48px;
+}
+
+.stop [data-picker] > button {
+  background: var(--paper);
 }
 
 .secondaryActions {
@@ -233,5 +209,27 @@
 
   .secondaryActions > a {
     flex: 1 1 9rem;
+  }
+}
+
+/* Máy tính: điểm giao bên trái, bản đồ tuyến đứng yên bên phải. */
+@media (min-width: 1000px) {
+  .run {
+    max-inline-size: none;
+  }
+  .boardBody:has(.mapSection) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .mapSection {
+    position: sticky;
+    inset-block-start: calc(var(--header-h) + 16px);
+  }
+}
+
+@media (min-width: 1000px) {
+  .mapSection [role='region'] {
+    block-size: calc(100dvh - var(--header-h) - 140px);
+    min-block-size: 360px;
   }
 }

@@ -182,6 +182,20 @@
   }
 }
 
+/* Điện thoại: mặt đĩa nhỏ hơn và bỏ lời chỉ dẫn bàn phím. */
+@media (max-width: 600px) {
+  .wheelWrap {
+    gap: var(--space-4);
+    margin-bottom: var(--space-3);
+  }
+  .wheelDial {
+    width: min(264px, 100%);
+  }
+  .legendLead {
+    display: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .needle,
   .arc,

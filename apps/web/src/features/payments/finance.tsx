@@ -1,3 +1,4 @@
+import { Icon } from '../../components/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { dismissOnBackdrop } from '../../components/light-dismiss';
@@ -32,10 +33,12 @@ import {
   type Transaction,
 } from './api';
 import { vnd } from './commercial';
+import { AdminRefunds } from './refunds';
 import styles from './finance.module.css';
+import workspaceStyles from '../workspace/workspace.module.css';
 
 const LEDGER_SIZE = 20;
-const views = ['bien-lai', 'rut-tien', 'hoa-don', 'giao-dich'] as const;
+const views = ['bien-lai', 'rut-tien', 'hoan-tien', 'hoa-don', 'giao-dich'] as const;
 type View = (typeof views)[number];
 
 type Receipt = FinanceData['manual'][number] & { proof: NonNullable<unknown> };
@@ -68,18 +71,20 @@ function Finance() {
                 selected={view}
                 onSelect={(next) => setParams({ muc: next }, { replace: true })}
                 tabs={[
-                  { id: 'bien-lai', label: 'Biên lai chờ đối soát', count: receipts.length },
+                  { id: 'bien-lai', label: 'Biên lai chờ đối soát', count: data.manualTotal },
                   {
                     id: 'rut-tien',
                     label: 'Rút tiền chờ duyệt',
-                    count: data.payouts.filter(waiting).length,
+                    count: data.payoutsPendingTotal,
                   },
+                  { id: 'hoan-tien', label: 'Hoàn tiền', count: data.refundsPendingTotal },
                   { id: 'hoa-don', label: 'Hóa đơn GTGT', count: data.invoices.length },
                   { id: 'giao-dich', label: 'Sổ giao dịch' },
                 ]}
               >
                 {view === 'bien-lai' && <Receipts receipts={receipts} />}
                 {view === 'rut-tien' && <Payouts payouts={data.payouts} />}
+                {view === 'hoan-tien' && <AdminRefunds />}
                 {view === 'hoa-don' && <Invoices invoices={data.invoices} />}
                 {view === 'giao-dich' && <TransactionLedger />}
               </Tabs>
@@ -99,14 +104,16 @@ function FactorBanner() {
     return <p className={styles.verified}>Phiên này đã được xác thực hai bước.</p>;
   if (!status.data.enabled) {
     return (
-      <Notice
-        tone="warning"
-        title="Cần thiết lập xác thực hai bước (2FA)"
-        action={<ActionLink to="/tai-khoan">Thiết lập xác thực hai bước</ActionLink>}
-      >
-        Mọi thao tác duyệt biên lai, duyệt rút tiền và ghi nhận chi tiền đều yêu cầu tài khoản đã
-        bật xác thực hai bước.
-      </Notice>
+      <div className={styles.factorBar} role="status">
+        <Icon name="alertTriangle" />
+        <p>
+          <strong>Cần thiết lập xác thực hai bước (2FA)</strong> trước khi duyệt biên lai, duyệt rút
+          tiền hay ghi nhận chi.
+        </p>
+        <ActionLink to="/tai-khoan?muc=bao-mat#xac-thuc-hai-buoc" tone="secondary">
+          Thiết lập xác thực hai bước
+        </ActionLink>
+      </div>
     );
   }
   return (
@@ -146,7 +153,7 @@ function Receipts({ receipts }: { receipts: Receipt[] }) {
         )}
         emptyIcon="checkCircle"
         emptyTitle="Chưa có biên lai chờ đối soát"
-        emptyText="Biên lai khách tải lên sẽ nằm ở đây cho đến khi được xác nhận."
+        emptyText="Biên lai khách tải lên nằm ở đây cho đến khi được xác nhận hoặc từ chối."
       />
       {selected && <ReceiptPanel receipt={selected} close={() => select(undefined)} />}
     </>
@@ -180,16 +187,34 @@ function ReceiptPanel({ receipt, close }: { receipt: Receipt; close: () => void 
       </dl>
       <a className={styles.proof} href={proof.large} target="_blank" rel="noreferrer">
         <Photo media={proof} alt={`Ảnh biên lai ${receipt.paymentRef}`} large eager />
-        <span>Mở ảnh gốc trong thẻ mới</span>
+        <span>
+          <Icon name="navigate" />
+          Mở ảnh gốc trong thẻ mới
+        </span>
       </a>
       <div className={styles.sheetActions}>
         <Button type="button" tone="quiet" onClick={() => dialog.current?.close()}>
           Đóng
         </Button>
         <Command
+          endpoint={`/api/admin/payments/${receipt.id}/reject`}
+          label="Từ chối biên lai"
+          reason="required"
+          reasonField={{
+            key: 'reason',
+            label: 'Lý do từ chối',
+            min: 5,
+            max: 300,
+            hint: 'Khách sẽ đọc được lý do này.',
+          }}
+          confirm="Chỉ từ chối khi tài khoản không có khoản tiền này hoặc ảnh không đọc được. Khách được báo và nộp lại được."
+          danger
+          dialogFields
+        />
+        <Command
           endpoint={`/api/admin/payments/${receipt.id}/verify`}
           label="Xác nhận đã nhận tiền"
-          confirm="Ghi khoản chuyển khoản vào sổ ký quỹ của đơn."
+          confirm="Chỉ xác nhận sau khi thấy tiền trong tài khoản. Tiền được ghi vào ký quỹ của đơn; nếu đơn không còn nhận khoản này thì chuyển sang hàng chờ hoàn cho khách."
           primary
           dialogFields
         />
@@ -282,6 +307,7 @@ function Payouts({ payouts }: { payouts: QueuedPayout[] }) {
   return (
     <DataTable
       label="Yêu cầu rút tiền"
+      pageSize={15}
       columns={payoutColumns}
       rows={payouts}
       rowKey={(item) => item.id}
@@ -389,7 +415,7 @@ function TransactionLedger() {
   ];
 
   return (
-    <div className={styles.ledger}>
+    <section className={`${workspaceStyles.panel} ${styles.ledger}`} aria-label="Sổ giao dịch">
       <ListFilters
         search={search}
         searchPlaceholder="Nhập mã tham chiếu thanh toán…"
@@ -456,6 +482,6 @@ function TransactionLedger() {
           Xem quyết định khiếu nại cần quyết toán
         </ActionLink>
       </div>
-    </div>
+    </section>
   );
 }

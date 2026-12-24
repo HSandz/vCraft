@@ -1,146 +1,196 @@
 .body {
   display: grid;
-  gap: 14px;
+  gap: 16px;
 }
 
-.mainPhoto {
-  height: clamp(115px, 22dvh, 215px);
-  overflow: hidden;
-  border-radius: var(--radius-card);
-  background: var(--line);
+.mainPhoto,
+.photoSkeleton {
+  position: absolute;
+  inset: 0;
 }
-
+.photoSkeleton {
+  background: var(--mist);
+}
+.mainPhoto > *,
 .mainPhoto img {
-  display: block;
+  border-radius: 0;
+}
+.mainPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumbs {
+  position: absolute;
+  inset: auto 12px 12px;
+  display: flex;
+  gap: 8px;
+}
+.thumbs button {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid var(--paper);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+}
+.thumbs button[aria-pressed='true'] {
+  border-color: var(--lamp);
+}
+.thumbs img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.meta {
+.farm {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  margin: 0;
+  color: var(--muted);
   font-size: var(--text-sm);
+}
+.farm a {
+  color: var(--night);
+  font-weight: 700;
+}
+
+.price p {
+  margin: 0;
   color: var(--muted);
 }
-
-.meta a {
-  font-weight: 600;
-  color: var(--night);
-  text-decoration: none;
+.price strong {
+  color: var(--leaf);
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
-
-.meta a:hover {
-  text-decoration: underline;
-}
-
-.variantSection {
-  display: grid;
-  gap: 8px;
-}
-
-.sectionLabel {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--ink);
+.price small {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .variants {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
-
 .variantBtn {
+  display: grid;
   min-height: 44px;
-  padding: 8px 12px;
-  border-radius: var(--radius-control);
+  align-content: center;
+  padding: 6px 14px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-control);
   background: var(--paper);
   color: var(--ink);
+  font-size: var(--text-sm);
   text-align: left;
-  cursor: pointer;
-  display: grid;
-  gap: 2px;
   transition:
     border-color var(--dur-1) var(--ease-out-soft),
     background-color var(--dur-1) var(--ease-out-soft);
 }
-
-.variantBtn strong,
-.variantBtn small {
-  display: block;
-}
-
-.variantPrice {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--leaf);
-  font-variant-numeric: tabular-nums;
-}
-
 .variantBtn small {
   color: var(--muted);
   font-size: 12px;
 }
-
 .variantBtn[aria-pressed='true'] {
   border-color: var(--night);
   background: var(--tone-accent-bg);
   box-shadow: inset 0 0 0 1px var(--night);
 }
 
-.buyBox {
+.facts {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px;
-  border: 1px solid var(--paper-warm-line);
-  border-radius: var(--radius-card);
-  background: var(--mist);
-}
-
-.buyHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-
-.buyHead > strong {
-  font-size: var(--text-base);
-  color: var(--ink);
-}
-
-.retailPrice {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
   margin: 0;
-  font-size: var(--text-lg);
-  color: var(--leaf);
-  font-variant-numeric: tabular-nums;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+/* Mùa hoa là câu dài nhất, cho cả hàng để không gãy dòng. */
+.facts > div:first-child {
+  grid-column: 1 / -1;
+}
+.facts dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.facts dd::first-letter {
+  text-transform: uppercase;
+}
+.facts dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .note {
   margin: 0;
+  color: var(--muted);
   font-size: var(--text-sm);
+}
+
+.wholesale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.wholesale p {
+  display: grid;
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.wholesale span {
   color: var(--muted);
 }
 
-.footerLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+.footer {
+  display: grid;
+  width: 100%;
+  gap: 10px;
 }
-
-.detailLink {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  font-weight: 600;
-  color: var(--night);
+.footerRow {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.footerRow > * {
+  flex: 1;
+}
+.body .bodyLinks {
+  display: none;
+}
+@media (max-width: 699px) {
+  .footerRow {
+    display: none;
+  }
+  .body .bodyLinks {
+    display: grid;
+    gap: 8px;
+  }
+  /* Số lượng và nút cùng một hàng để chân không che nội dung. */
+  .footer form > div:first-child {
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+  .footer form label {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .footer form button[type='submit'] {
+    flex: 1;
+    min-width: 0;
+  }
+  .footer:not(:has(form, a:not(.footerRow a))) {
+    display: none;
+  }
 }

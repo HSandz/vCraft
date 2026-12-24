@@ -1,8 +1,9 @@
+import { Drawer } from '../../components/drawer';
+import { DetailLayout } from '../workspace/detail-layout';
 import { RetailDisputeList } from '../retail/disputes';
 import { ThreadAction } from '../messaging/thread-action';
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router';
-import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { dateTime } from '../../lib/format';
@@ -13,7 +14,6 @@ import { Protected } from '../auth/pages';
 import { TwoFactor } from '../auth/two-factor';
 import { OrderShipments } from '../logistics/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
-import styles from '../payments/commercial.module.css';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
@@ -21,7 +21,7 @@ import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
-import { ClaimSections } from './claim-sections';
+import { ClaimDecision, ClaimSections } from './claim-sections';
 import { createDispute, issueDisputeVerdict, respondToDispute, submitDispute } from './api';
 
 const reasons: Record<string, string> = {
@@ -29,7 +29,7 @@ const reasons: Record<string, string> = {
   wilted_or_poor_quality: 'Hoa héo hoặc chất lượng kém',
   wrong_variety_or_spec: 'Sai giống hoặc quy cách',
   short_quantity: 'Thiếu số lượng',
-  never_arrived: 'Chưa nhận được hàng',
+  never_arrived: 'Hệ thống ghi đã giao nhưng tôi không nhận được hàng',
 };
 const remedies: Record<string, string> = {
   partial_refund: 'Hoàn một phần',
@@ -66,6 +66,8 @@ interface Claim {
   refundVnd: string | null;
   verdictNote: string | null;
   version: number;
+  replacementDueAt: string | null;
+  shortRefundVnd: string;
 }
 interface ClaimDetail extends Claim {
   buyerPhotos: Media[];
@@ -78,6 +80,20 @@ interface ClaimDetail extends Claim {
     reason: string | null;
   }[];
 }
+/** Đang chờ nhà vườn giao bù. Quá hạn mà chưa giao thì hồ sơ đã mở lại, nên hạn đã qua nghĩa là giao xong. */
+const awaitingReplacement = (claim: Claim) =>
+  claim.status === 'closed' &&
+  claim.verdict === 'replacement' &&
+  !!claim.replacementDueAt &&
+  new Date(claim.replacementDueAt) > new Date();
+
+/** Tiền khách thực nhận lại: phán quyết, nhưng không thấp hơn tiền của số chưa giao. */
+const refundTotal = (claim: Claim) => {
+  const decided = BigInt(claim.refundVnd ?? 0);
+  const short = BigInt(claim.shortRefundVnd);
+  return (decided > short ? decided : short).toString();
+};
+
 const staffClaimRoles = [...new Set([...COORDINATOR_ROLES, ...FINANCE_ROLES])] as const;
 
 /**
@@ -111,6 +127,8 @@ function ClaimProtected({ children }: { children: ReactNode }) {
 export function OpenDispute({ orderId, allocationId }: { orderId: string; allocationId: string }) {
   const [remedy, setRemedy] = useState('partial_refund');
   const [draftId, setDraftId] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const formId = useId();
   const submit = useWrite(
     async (values: FormData) => {
       const claim = await createDispute<Claim>(orderId, allocationId, {
@@ -132,12 +150,35 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
     },
     () => notify.success('Đã gửi khiếu nại'),
   );
+  if (submit.isSuccess && draftId)
+    return <ActionLink to={`/khieu-nai/${draftId}`}>Theo dõi khiếu nại</ActionLink>;
   return (
-    <Disclosure summary="Gửi khiếu nại trong thời hạn kiểm nhận">
-      {submit.isSuccess && draftId ? (
-        <ActionLink to={`/khieu-nai/${draftId}`}>Theo dõi khiếu nại</ActionLink>
-      ) : (
-        <form onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}>
+    <>
+      <Button type="button" tone="secondary" onClick={() => setOpen(true)}>
+        Gửi khiếu nại trong thời hạn kiểm nhận
+      </Button>
+      <Drawer
+        open={open}
+        size="wide"
+        title="Gửi khiếu nại"
+        onClose={() => setOpen(false)}
+        footer={
+          <>
+            {draftId && (
+              <ActionLink tone="quiet" to={`/khieu-nai/${draftId}`}>
+                Mở bản nháp
+              </ActionLink>
+            )}
+            <Button form={formId} busy={submit.isPending} disabled={submit.isPending}>
+              Gửi khiếu nại
+            </Button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
+        >
           <Control name="reason" label="Lý do khiếu nại" as="select" errors={submit.fields}>
             {Object.entries(reasons).map(([value, label]) => (
               <option key={value} value={value}>
@@ -179,19 +220,9 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
           />
           <EvidenceField name="photos" label="Ảnh minh chứng" max={6} required={!draftId} />
           <Feedback error={submit.error} />
-          <div className={styles.row}>
-            <Button busy={submit.isPending} disabled={submit.isPending}>
-              Gửi khiếu nại
-            </Button>
-            {draftId && (
-              <ActionLink tone="quiet" to={`/khieu-nai/${draftId}`}>
-                Mở bản nháp
-              </ActionLink>
-            )}
-          </div>
         </form>
-      )}
-    </Disclosure>
+      </Drawer>
+    </>
   );
 }
 
@@ -227,11 +258,12 @@ export function DisputesList() {
   const prefix = listPaths[side];
   return (
     <section className={workspace.panel}>
-      <h2>Khiếu nại theo phần hàng</h2>
+      <h2 data-list-title={side === 'staff' ? true : undefined}>Khiếu nại theo phần hàng</h2>
       <QueryContent query={query}>
         {(claims) => (
           <DataTable
             label="Khiếu nại theo phần hàng"
+            pageSize={15}
             rows={claims}
             rowKey={(item) => item.id}
             rowHref={(item) => `${prefix}/${item.id}`}
@@ -251,7 +283,16 @@ export function DisputesList() {
               {
                 key: 'state',
                 header: 'Trạng thái',
-                cell: (item) => <StatusPill status={item.status} label={states[item.status]} />,
+                cell: (item) => (
+                  <div>
+                    <StatusPill status={item.status} label={states[item.status]} />
+                    {awaitingReplacement(item) && (
+                      <span className={workspace.tableMeta}>
+                        Hạn giao bù {dateTime(item.replacementDueAt!)}
+                      </span>
+                    )}
+                  </div>
+                ),
               },
             ]}
           />
@@ -311,31 +352,64 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
           ? { target: 'quyet-toan', label: 'Quyết toán khiếu nại' }
           : undefined;
   return (
-    <div className={styles.stack}>
-      <PageStatusHeader
-        status={<StatusPill status={claim.status} label={states[claim.status]} />}
-        facts={[
-          { label: 'Nhà vườn', value: claim.farmName },
-          { label: 'Giá trị phần hàng', value: vnd(claim.subtotalVnd) },
-          ...(nextRole[claim.status]
-            ? [{ label: 'Bên xử lý tiếp', value: nextRole[claim.status] }]
-            : []),
-          {
-            label: 'Minh chứng',
-            value: (
-              <a href="#minh-chung">
-                Xem ảnh ({claim.buyerPhotos.length + claim.vendorPhotos.length})
-              </a>
-            ),
-          },
-        ]}
-        deadline={
-          claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response'
-            ? { label: 'Hạn phản hồi', at: claim.vendorResponseDueAt }
-            : undefined
-        }
-        action={action && <ActionLink to={`#${action.target}`}>{action.label}</ActionLink>}
-      />
+    <DetailLayout
+      asideFirst
+      aside={
+        <>
+          <PageStatusHeader
+            status={<StatusPill status={claim.status} label={states[claim.status]} />}
+            facts={[
+              { label: 'Nhà vườn', value: claim.farmName },
+              { label: 'Giá trị phần hàng', value: vnd(claim.subtotalVnd) },
+              ...(nextRole[claim.status]
+                ? [{ label: 'Bên xử lý tiếp', value: nextRole[claim.status] }]
+                : []),
+              ...(awaitingReplacement(claim)
+                ? [{ label: 'Hạn giao bù', value: dateTime(claim.replacementDueAt!) }]
+                : []),
+              ...(claim.status === 'under_mediation' && claim.replacementDueAt
+                ? [{ label: 'Giao bù', value: 'Đã quá hạn, khiếu nại được mở lại' }]
+                : []),
+            ]}
+            deadline={
+              claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response'
+                ? { label: 'Hạn phản hồi', at: claim.vendorResponseDueAt }
+                : undefined
+            }
+            action={action && <ActionLink to={`#${action.target}`}>{action.label}</ActionLink>}
+          />
+          <ClaimDecision
+            panel={workspace.panel}
+            items={
+              claim.verdict
+                ? [
+                    { label: 'Quyết định', value: verdicts[claim.verdict] },
+                    {
+                      label: 'Hoàn tiền',
+                      value: claim.refundVnd ? vnd(refundTotal(claim)) : null,
+                    },
+                    { label: 'Ghi chú', value: claim.verdictNote, wide: true },
+                  ]
+                : []
+            }
+          />
+          {!!claim.history.length && (
+            <section className={workspace.panel}>
+              <h2>Lịch sử xử lý</h2>
+              <ol className={workspace.timeline}>
+                {claim.history.map((event) => (
+                  <li key={event.id}>
+                    <strong>{states[event.toStatus] ?? event.toStatus}</strong>
+                    <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
+                    {event.reason && <div>{event.reason}</div>}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
+      }
+    >
       <ClaimSections
         panel={workspace.panel}
         heading="Nội dung khiếu nại"
@@ -347,7 +421,7 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
                 context={{ contextType: 'dispute_thread', contextId: claim.id }}
               />
             )}
-            <ActionLink tone="quiet" to={`${orderLink}/${claim.orderId}`}>
+            <ActionLink tone="secondary" to={`${orderLink}/${claim.orderId}`}>
               Xem đơn hàng
             </ActionLink>
           </>
@@ -364,15 +438,6 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
         buyerPhotos={claim.buyerPhotos}
         vendorPhotos={claim.vendorPhotos}
         vendorResponse={claim.vendorResponse}
-        decision={
-          claim.verdict
-            ? [
-                { label: 'Quyết định', value: verdicts[claim.verdict] },
-                { label: 'Hoàn tiền', value: claim.refundVnd ? vnd(claim.refundVnd) : null },
-                { label: 'Ghi chú', value: claim.verdictNote, wide: true },
-              ]
-            : []
-        }
       />
       {coordinator && <OrderShipments orderId={claim.orderId} />}
       {canSubmit && <ReviewDraft claim={claim} />}
@@ -389,25 +454,15 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
             endpoint={dispute + '/settle'}
             body={{ version: claim.version }}
             label="Thực hiện quyết toán"
-            confirm="Ghi bút toán hoàn tiền và giải ngân theo quyết định hòa giải."
+            confirm={
+              claim.verdict === 'replacement'
+                ? 'Tạo chuyến giao bù, nhà vườn có 48 giờ để giao; tiền vẫn được giữ ký quỹ. Quá hạn thì chuyến bị hủy và khiếu nại được mở lại.'
+                : `Hoàn ${vnd(refundTotal(claim))} cho khách mua và giải ngân phần còn lại của ${vnd(claim.subtotalVnd)} cho nhà vườn. Không hoàn tác được.`
+            }
           />
         </section>
       )}
-      {!!claim.history.length && (
-        <section className={workspace.panel}>
-          <h2>Lịch sử xử lý</h2>
-          <ol className={workspace.timeline}>
-            {claim.history.map((event) => (
-              <li key={event.id}>
-                <strong>{states[event.toStatus] ?? event.toStatus}</strong>
-                <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
-                {event.reason && <div>{event.reason}</div>}
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-    </div>
+    </DetailLayout>
   );
 }
 function ReviewDraft({ claim }: { claim: ClaimDetail }) {
@@ -497,6 +552,13 @@ function Verdict({ claim }: { claim: ClaimDetail }) {
   return (
     <section id="quyet-dinh" className={`${workspace.panel} ${workspace.announce}`} tabIndex={-1}>
       <h2>Quyết định hòa giải</h2>
+      {claim.replacementDueAt && <p>Lần giao bù đã quá hạn, chỉ còn hoàn tiền hoặc bác.</p>}
+      {claim.shortRefundVnd !== '0' && (
+        <p>
+          Phần này đã chốt giao thiếu: khách được hoàn ít nhất {vnd(claim.shortRefundVnd)} dù quyết
+          định thế nào.
+        </p>
+      )}
       <form onSubmit={(event) => issue.submit(event, new FormData(event.currentTarget))}>
         <Control
           name="verdict"
@@ -506,11 +568,13 @@ function Verdict({ claim }: { claim: ClaimDetail }) {
           value={verdict}
           onChange={(event) => setVerdict(event.target.value)}
         >
-          {Object.entries(verdicts).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          {Object.entries(verdicts)
+            .filter(([value]) => value !== 'replacement' || !claim.replacementDueAt)
+            .map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
         </Control>
         {verdict === 'partial_refund' && (
           <Control

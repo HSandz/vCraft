@@ -35,3 +35,53 @@
     flex: 1 1 100%;
   }
 }
+
+/* Bàn điều hành: thanh lọc là hàng đầu của khung danh sách; nhãn ô tìm và ô chọn chỉ cho trình đọc màn hình. */
+:global([data-console]) .row {
+  align-items: center;
+  gap: 8px;
+  max-inline-size: none;
+  margin: 0 var(--table-mx, 0px);
+  padding: 12px 16px;
+}
+:global([data-console]) .row > :has(input[type='search'], select) label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+:global([data-console]) .row.row > * {
+  flex: 0 1 14rem;
+  min-inline-size: 11rem;
+}
+:global([data-console]) .row.row > button {
+  flex: 0 0 auto;
+  min-inline-size: 0;
+}
+:global([data-console]) .row.row > :has(input[type='search']) {
+  flex: 0 1 320px;
+}
+:global([data-console]) .row.row > :has(input[type='checkbox']) {
+  min-inline-size: 0;
+  min-block-size: var(--control-h);
+  padding-inline: 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+}
+:global([data-console]) .row.row > :has(input[type='checkbox']:checked) {
+  border-color: var(--night);
+  background: var(--brand-soft);
+}
+:global([data-console]) .row.row > button,
+:global([data-console]) .row input[type='search'],
+:global([data-console]) .row select {
+  min-block-size: var(--control-h);
+}
+@media (max-width: 639px) {
+  :global([data-console]) .row.row > *,
+  :global([data-console]) .row.row > :has(input[type='search']) {
+    flex: 1 1 100%;
+  }
+}

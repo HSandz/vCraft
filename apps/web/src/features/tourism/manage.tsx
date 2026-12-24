@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { PriceTag } from '../../components/design';
-import { Button, Photo, StatusPill, type PillTone } from '../../components/ui';
+import { Disclosure } from '../../components/disclosure';
+import { Drawer } from '../../components/drawer';
+import { Icon } from '../../components/icons';
+import { Button, Notice, Photo, StatusPill, type PillTone } from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
@@ -9,8 +12,10 @@ import { Protected } from '../auth/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
-import { Control, Feedback, useWrite } from '../workspace/forms';
+import { ActionMenu } from '../workspace/action-menu';
+import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable, type Column } from '../workspace/data-table';
+import { DetailLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
   addTourSlot,
@@ -19,6 +24,7 @@ import {
   TOUR_BOOKING_STATUS_LABELS,
   TOUR_TYPE_LABELS,
   type FarmTourManageData,
+  type ManagedTourSlot,
   type TourType,
 } from './api';
 import styles from './tourism.module.css';
@@ -68,11 +74,19 @@ const bookingColumns: Column<ManagedBooking>[] = [
     header: 'Trạng thái',
     cell: (b) => (
       <span className={styles.cellStack}>
-        <StatusPill
-          status={b.status}
-          label={TOUR_BOOKING_STATUS_LABELS[b.status] ?? b.status}
-          tone={BOOKING_TONES[b.status] ?? 'neutral'}
-        />
+        {b.reportedAt && !b.reportResolution ? (
+          <>
+            <StatusPill status="reported" label="Khách báo không được đón" tone="danger" />
+            <small>{b.reportReason}</small>
+          </>
+        ) : (
+          <StatusPill
+            status={b.status}
+            label={TOUR_BOOKING_STATUS_LABELS[b.status] ?? b.status}
+            tone={BOOKING_TONES[b.status] ?? 'neutral'}
+          />
+        )}
+        {b.reportResolution && <small>Ban quản lý: {b.reportNote}</small>}
         {b.checkedInAt && <small>Check-in lúc {dateTime(b.checkedInAt)}</small>}
       </span>
     ),
@@ -86,9 +100,7 @@ interface BarcodeDetectorLike {
 export function FarmTourismPage() {
   return (
     <Protected farm={{}}>
-      <Workspace title="Tham quan & Check-in">
-        <FarmTourismContent />
-      </Workspace>
+      <FarmTourismContent />
     </Protected>
   );
 }
@@ -97,91 +109,225 @@ function FarmTourismContent() {
   const user = useSession().data?.user;
   const isOwner = farmAccess(user, { owner: true });
   const query = useWorkspaceQuery<FarmTourManageData>('/api/my/tour-experiences');
+  const [creating, setCreating] = useState(false);
+  const [slotFor, setSlotFor] = useState<{ id: string; title: string } | null>(null);
+  const openReports =
+    query.data?.bookings.filter((b) => b.reportedAt && !b.reportResolution).length ?? 0;
   return (
-    <div className={styles.page}>
-      <GateCheckIn />
-      {isOwner && (
-        <details className={`${styles.panel} ${styles.manageDates}`}>
-          <summary>Tạo trải nghiệm tham quan mới</summary>
-          <CreateExperienceForm />
-        </details>
-      )}
-      <QueryContent
-        query={query}
-        empty={(data) => !data.experiences.length && !data.bookings.length}
-        emptyTitle="Chưa có trải nghiệm tham quan"
-      >
-        {(data) => (
-          <>
-            <section className={styles.panel}>
-              <h2>Trải nghiệm &amp; lịch đón khách</h2>
-              <ul className={styles.cards}>
-                {data.experiences.map((exp) => (
-                  <li key={exp.id} className={styles.card}>
-                    <div className={styles.expHead}>
-                      <div className={styles.expTitle}>
-                        <strong>{exp.title}</strong>
-                        <span className={styles.tagRow}>
-                          <StatusPill
-                            status="type"
-                            label={TOUR_TYPE_LABELS[exp.type]}
-                            tone="accent"
-                          />
-                          <StatusPill status="duration" label={`${exp.durationMinutes} phút`} />
-                        </span>
+    <Workspace
+      title="Tham quan & Check-in"
+      actions={
+        isOwner ? (
+          <Button type="button" onClick={() => setCreating(true)}>
+            <Icon name="plus" />
+            Tạo trải nghiệm tham quan mới
+          </Button>
+        ) : undefined
+      }
+    >
+      <DetailLayout asideFirst aside={<GateCheckIn />}>
+        <QueryContent
+          query={query}
+          empty={(data) => !data.experiences.length && !data.bookings.length}
+          emptyTitle="Chưa có trải nghiệm tham quan"
+        >
+          {(data) => (
+            <>
+              <section className={styles.panel}>
+                <h2>Trải nghiệm &amp; lịch đón khách</h2>
+                <ul className={styles.cards}>
+                  {data.experiences.map((exp) => (
+                    <li key={exp.id} className={styles.card}>
+                      <div className={styles.expHead}>
+                        <div className={styles.expTitle}>
+                          <strong>{exp.title}</strong>
+                          <span className={styles.tagRow}>
+                            <StatusPill
+                              status="type"
+                              label={TOUR_TYPE_LABELS[exp.type]}
+                              tone="accent"
+                            />
+                            <StatusPill status="duration" label={`${exp.durationMinutes} phút`} />
+                          </span>
+                        </div>
+                        <PriceTag
+                          price={Number(exp.pricePerGuestVnd)}
+                          unit="khách"
+                          caption="Giá mỗi khách"
+                        />
                       </div>
-                      <PriceTag
-                        price={Number(exp.pricePerGuestVnd)}
-                        unit="khách"
-                        caption="Giá mỗi khách"
-                      />
-                    </div>
-                    {exp.photos.length > 0 && (
-                      <div className={styles.gallery}>
-                        {exp.photos.map((photo, idx) => (
-                          <Photo key={photo.id} media={photo} alt={`${exp.title} ${idx + 1}`} />
-                        ))}
-                      </div>
-                    )}
-                    {isOwner && <AddSlotForm experienceId={exp.id} />}
-                    {exp.slots.length > 0 && (
-                      <details className={styles.manageDates}>
-                        <summary>Lịch đón khách · {exp.slots.length} khung giờ</summary>
-                        <ul className={styles.slotList}>
-                          {exp.slots.map((slot) => (
-                            <li key={slot.id} className={styles.slotOption}>
-                              <span>
-                                {date(slot.visitDate)} · {slot.startTime}–{slot.endTime}
-                              </span>
-                              <span>
-                                Đã đặt {slot.bookedGuests}/{slot.maxGuests} (còn {slot.spotsLeft})
-                              </span>
-                            </li>
+                      {exp.photos.length > 0 && (
+                        <div className={styles.manageGallery}>
+                          {exp.photos.map((photo, idx) => (
+                            <Photo key={photo.id} media={photo} alt={`${exp.title} ${idx + 1}`} />
                           ))}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section className={styles.panel}>
-              <h2>Danh sách đặt vé gần đây</h2>
-              {!data.bookings.length ? (
-                <p className={styles.metaMuted}>Chưa có khách đặt vé.</p>
-              ) : (
-                <DataTable
-                  label="Danh sách đặt vé gần đây"
-                  columns={bookingColumns}
-                  rows={data.bookings}
-                  rowKey={(b) => b.id}
-                />
-              )}
-            </section>
-          </>
-        )}
-      </QueryContent>
-    </div>
+                        </div>
+                      )}
+                      <div className={styles.slotHead}>
+                        <h3>Lịch đón khách, {exp.slots.length} khung giờ</h3>
+                        {isOwner && (
+                          <Button type="button" tone="secondary" onClick={() => setSlotFor(exp)}>
+                            <Icon name="plus" />
+                            Thêm khung giờ
+                          </Button>
+                        )}
+                      </div>
+                      {isOwner && exp.slots.some((s) => s.canStop || s.canCancel) && (
+                        <p className={styles.metaMuted}>
+                          Ngừng nhận khách thì vé đã đặt vẫn giữ. Hủy buổi thì mọi vé bị hủy và
+                          khách được hoàn tiền.
+                        </p>
+                      )}
+                      <SlotMonths slots={exp.slots} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </>
+          )}
+        </QueryContent>
+      </DetailLayout>
+      {/* Bảng đặt vé nhiều cột nên nằm dưới, dùng hết bề ngang. */}
+      {query.data && (
+        <section className={`${styles.panel} ${styles.bookings}`}>
+          <h2>Danh sách đặt vé gần đây</h2>
+          {openReports > 0 && (
+            <Notice tone="warning">
+              {openReports} vé bị khách báo vườn không đón. Tiền vé tạm giữ chờ Ban quản lý xử lý.
+            </Notice>
+          )}
+          {!query.data.bookings.length ? (
+            <p className={styles.metaMuted}>Chưa có khách đặt vé.</p>
+          ) : (
+            <DataTable
+              label="Danh sách đặt vé gần đây"
+              columns={bookingColumns}
+              rows={query.data.bookings}
+              pageSize={15}
+              rowKey={(b) => b.id}
+            />
+          )}
+        </section>
+      )}
+      {creating && <CreateExperienceDrawer onClose={() => setCreating(false)} />}
+      {slotFor && <AddSlotDrawer experience={slotFor} onClose={() => setSlotFor(null)} />}
+    </Workspace>
+  );
+}
+
+/** Số khung giờ sắp tới hiện sẵn; phần còn lại nằm trong khối thu gọn. */
+const NEAR_SLOTS = 8;
+
+/** Khung giờ gom theo tháng thành các ô nhỏ, không phải mỗi khung một thanh hết bề ngang. */
+function SlotMonths({ slots }: { slots: FarmTourManageData['experiences'][number]['slots'] }) {
+  const ordered = [...slots].sort((a, b) =>
+    (a.visitDate + a.startTime).localeCompare(b.visitDate + b.startTime),
+  );
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+    new Date(),
+  );
+  const past = ordered.filter((slot) => slot.visitDate.slice(0, 10) < today);
+  const ahead = ordered.filter((slot) => slot.visitDate.slice(0, 10) >= today);
+  const later = ahead.slice(NEAR_SLOTS);
+  return (
+    <>
+      <MonthGroups slots={ahead.slice(0, NEAR_SLOTS)} />
+      {later.length > 0 && (
+        <Disclosure
+          summary={`Các khung giờ sau ${date(ahead[NEAR_SLOTS - 1]!.visitDate)} (${later.length})`}
+        >
+          <MonthGroups slots={later} />
+        </Disclosure>
+      )}
+      {past.length > 0 && (
+        <Disclosure summary={`Khung giờ đã qua (${past.length})`}>
+          <MonthGroups slots={past} />
+        </Disclosure>
+      )}
+    </>
+  );
+}
+
+function MonthGroups({ slots }: { slots: FarmTourManageData['experiences'][number]['slots'] }) {
+  const months = new Map<string, typeof slots>();
+  for (const slot of slots) {
+    const key = date(slot.visitDate).slice(3);
+    months.set(key, [...(months.get(key) ?? []), slot]);
+  }
+  return (
+    <>
+      {[...months].map(([month, items]) => (
+        <section key={month} aria-label={`Tháng ${month}`}>
+          <h4 className={styles.monthTitle}>Tháng {month}</h4>
+          <ul className={styles.slotGrid}>
+            {items.map((slot) => (
+              <li key={slot.id} data-full={slot.spotsLeft === 0 || undefined}>
+                <div className={styles.slotTop}>
+                  <strong>{date(slot.visitDate).slice(0, 5)}</strong>
+                  <SlotActions slot={slot} />
+                </div>
+                <span>
+                  {slot.startTime}–{slot.endTime}
+                </span>
+                <small>
+                  {slot.bookedGuests}/{slot.maxGuests} chỗ
+                  {slot.status === 'closed' && ', ngừng nhận'}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+/** Ngừng nhận khách (vé giữ nguyên) và hủy buổi (hoàn tiền) là hai việc khác nhau. */
+function SlotActions({ slot }: { slot: ManagedTourSlot }) {
+  if (!slot.canStop && !slot.canReopen && !slot.canCancel) return null;
+  const name = `${date(slot.visitDate)} ${slot.startTime}`;
+  const status = {
+    version: slot.version,
+    maxGuests: slot.maxGuests,
+    priceOverrideVnd: slot.priceOverrideVnd,
+  };
+  return (
+    <ActionMenu compact context={`khung giờ ${name}`}>
+      {slot.canStop && (
+        <Command
+          endpoint={`/api/my/tour-slots/${slot.id}`}
+          method="PUT"
+          label="Ngừng nhận khách"
+          body={{ ...status, status: 'closed' }}
+          confirm={`Khách mới không đặt được khung ${name}. ${slot.activeBookings} vé đã đặt vẫn giữ nguyên và vườn vẫn phải đón.`}
+        />
+      )}
+      {slot.canReopen && (
+        <Command
+          endpoint={`/api/my/tour-slots/${slot.id}`}
+          method="PUT"
+          label="Mở lại nhận khách"
+          body={{ ...status, status: 'open' }}
+        />
+      )}
+      {slot.canCancel && (
+        <Command
+          endpoint={`/api/tour-slots/${slot.id}/cancel`}
+          label="Hủy buổi"
+          body={{ version: slot.version }}
+          reason="required"
+          reasonField={{
+            key: 'reason',
+            label: 'Lý do hủy buổi',
+            min: 5,
+            max: 300,
+            hint: 'Khách sẽ đọc được lý do này.',
+          }}
+          danger
+          confirm={`Khung ${name} sẽ đóng và ${slot.activeBookings} vé bị hủy. Vườn hoàn ${vnd(slot.refundTotalVnd)} cho ${slot.paidBookings} vé đã trả tiền. Không hoàn tác được.`}
+        />
+      )}
+    </ActionMenu>
   );
 }
 
@@ -257,7 +403,7 @@ function GateCheckIn() {
   }, [cameraOn]);
 
   return (
-    <section className={styles.panel} aria-labelledby="checkin-heading">
+    <section className={`${styles.panel} ${styles.gateAside}`} aria-labelledby="checkin-heading">
       <h2 id="checkin-heading">Soát vé QR tại cổng vườn</h2>
       <div className={styles.row}>
         <Button type="button" tone="secondary" onClick={() => setCameraOn((v) => !v)}>
@@ -267,7 +413,7 @@ function GateCheckIn() {
       {cameraMessage && <p className={styles.metaMuted}>{cameraMessage}</p>}
       {cameraOn && <video ref={videoRef} className={styles.scannerVideo} muted playsInline />}
       <form
-        className={styles.row}
+        className={styles.gate}
         onSubmit={(event) => {
           event.preventDefault();
           checkIn.submit(event, code);
@@ -292,7 +438,8 @@ function GateCheckIn() {
   );
 }
 
-function CreateExperienceForm() {
+function CreateExperienceDrawer({ onClose }: { onClose: () => void }) {
+  const formId = useId();
   const create = useWrite(
     async (values: FormData) => {
       const exp = await createTourExperience({
@@ -307,12 +454,26 @@ function CreateExperienceForm() {
       if (files.length) await uploadEvidence('tour-experience', exp.id, files.slice(0, 5));
       return exp;
     },
-    () => notify.success('Đã tạo trải nghiệm mới'),
+    () => {
+      notify.success('Đã tạo trải nghiệm mới');
+      onClose();
+    },
   );
 
   return (
-    <div>
+    <Drawer
+      open
+      size="wide"
+      title="Tạo trải nghiệm tham quan mới"
+      onClose={onClose}
+      footer={
+        <Button form={formId} busy={create.isPending}>
+          Tạo trải nghiệm
+        </Button>
+      }
+    >
       <form
+        id={formId}
         className={styles.page}
         onSubmit={(event) => create.submit(event, new FormData(event.currentTarget))}
       >
@@ -379,51 +540,83 @@ function CreateExperienceForm() {
         />
         <EvidenceField name="photos" label="Ảnh trải nghiệm (tùy chọn, tối đa 5 ảnh)" max={5} />
         <Feedback error={create.error} />
-        <Button type="submit" busy={create.isPending}>
-          Tạo trải nghiệm
-        </Button>
       </form>
-    </div>
+    </Drawer>
   );
 }
 
-function AddSlotForm({ experienceId }: { experienceId: string }) {
-  const write = useWrite((values: FormData) =>
-    addTourSlot(experienceId, {
-      visitDate: String(values.get('visitDate') ?? ''),
-      startTime: String(values.get('startTime') ?? ''),
-      endTime: String(values.get('endTime') ?? ''),
-      maxGuests: Number(values.get('maxGuests') || 10),
-    }),
+function AddSlotDrawer({
+  experience,
+  onClose,
+}: {
+  experience: { id: string; title: string };
+  onClose: () => void;
+}) {
+  const formId = useId();
+  const write = useWrite(
+    (values: FormData) =>
+      addTourSlot(experience.id, {
+        visitDate: String(values.get('visitDate') ?? ''),
+        startTime: String(values.get('startTime') ?? ''),
+        endTime: String(values.get('endTime') ?? ''),
+        maxGuests: Number(values.get('maxGuests') || 10),
+      }),
+    () => {
+      notify.success('Đã thêm khung giờ');
+      onClose();
+    },
   );
   return (
-    <form
-      className={styles.row}
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    <Drawer
+      open
+      size="wide"
+      title="Thêm khung giờ"
+      onClose={onClose}
+      footer={
+        <Button form={formId} busy={write.isPending}>
+          Thêm khung giờ
+        </Button>
+      }
     >
-      <Control name="visitDate" errors={write.fields} label="Ngày đón khách" type="date" required />
-      <Control
-        name="startTime"
-        errors={write.fields}
-        label="Bắt đầu"
-        placeholder="09:00"
-        required
-      />
-      <Control name="endTime" errors={write.fields} label="Kết thúc" placeholder="11:00" required />
-      <Control
-        name="maxGuests"
-        errors={write.fields}
-        label="Số chỗ"
-        type="number"
-        min={1}
-        max={500}
-        defaultValue={12}
-        required
-      />
-      <Button type="submit" tone="secondary" busy={write.isPending}>
-        Thêm khung giờ
-      </Button>
-      <Feedback error={write.error} />
-    </form>
+      <p>{experience.title}</p>
+      <form
+        id={formId}
+        className={styles.slotForm}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        <Control
+          name="visitDate"
+          errors={write.fields}
+          label="Ngày đón khách"
+          type="date"
+          required
+        />
+        <Control
+          name="startTime"
+          errors={write.fields}
+          label="Bắt đầu"
+          placeholder="09:00"
+          required
+        />
+        <Control
+          name="endTime"
+          errors={write.fields}
+          label="Kết thúc"
+          placeholder="11:00"
+          required
+        />
+        <Control
+          name="maxGuests"
+          errors={write.fields}
+          label="Số chỗ"
+          type="number"
+          min={1}
+          max={500}
+          defaultValue={12}
+          required
+        />
+        <Feedback error={write.error} />
+      </form>
+    </Drawer>
   );
 }

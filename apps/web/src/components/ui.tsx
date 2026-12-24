@@ -91,6 +91,72 @@ export function ActionLink({
   );
 }
 
+/** "Xem tất cả / Mở …" ở đầu khối: nút nhỏ viền mảnh có mũi tên, thay cho chữ gạch chân. */
+export function MoreLink({
+  to,
+  children,
+  state,
+  onClick,
+  className = '',
+}: {
+  to: string;
+  children: ReactNode;
+  state?: unknown;
+  onClick?: () => void;
+  className?: string;
+}) {
+  return (
+    <Link
+      to={to}
+      state={state}
+      onClick={onClick}
+      className={`${styles.moreLink} ${className}`.trim()}
+    >
+      <span>{children}</span>
+      <Icon name="chevron" />
+    </Link>
+  );
+}
+
+/** Đi tới đối tượng liên quan (lô, vườn, đơn): cả hàng bấm được, gồm icon, tiêu đề, dòng phụ, mũi tên. */
+export function LinkRow({
+  to,
+  icon,
+  title,
+  meta,
+  state,
+  onClick,
+  className = '',
+}: {
+  to: string;
+  icon: IconName;
+  title: ReactNode;
+  meta?: ReactNode;
+  state?: unknown;
+  onClick?: () => void;
+  className?: string;
+}) {
+  return (
+    <Link
+      to={to}
+      state={state}
+      onClick={onClick}
+      className={`${styles.linkRow} ${className}`.trim()}
+    >
+      <span className={styles.linkRowIcon}>
+        <Icon name={icon} />
+      </span>
+      <span className={styles.linkRowText}>
+        <strong>{title}</strong>
+        {meta && <small>{meta}</small>}
+      </span>
+      <span className={styles.linkRowChevron}>
+        <Icon name="chevron" />
+      </span>
+    </Link>
+  );
+}
+
 export type NoticeTone = 'success' | 'info' | 'warning' | 'error';
 
 const NOTICE_ICONS: Record<NoticeTone, IconName> = {
@@ -570,7 +636,7 @@ export function Photo({
     img
   );
 }
-export { Chip, Segmented, Sheet, StatusDot, PriceTag, LotStamp } from './design';
+export { Chip, Segmented, StatusDot, PriceTag, LotStamp } from './design';
 export function VisitBadge({ visit }: { visit: Visit }) {
   return <StatusDot state={visit.state}>{visit.label}</StatusDot>;
 }
@@ -580,6 +646,7 @@ export function ConfirmDialog({
   children,
   busy,
   confirmLabel = 'Xác nhận',
+  closeLabel = 'Quay lại',
   danger,
   onConfirm,
   onClose,
@@ -589,19 +656,29 @@ export function ConfirmDialog({
   children: ReactNode;
   busy?: boolean;
   confirmLabel?: string;
+  /** Nhãn nút thoát; đổi thành "Đóng" khi việc đã xong và không còn gì để quay lại. */
+  closeLabel?: string;
   danger?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const actionsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open) {
       // Tiêu điểm đầu tiên rơi vào hành động an toàn ("Quay lại"), không phải nút gây hệ quả.
       ref.current?.querySelector('[data-safe-action]')?.setAttribute('autofocus', '');
       if (!ref.current?.open) ref.current?.showModal();
+      // Hai nút không vừa một hàng thì CSS xếp chồng ở điện thoại (nút chính ở trên).
+      const row = actionsRef.current;
+      if (row) {
+        delete row.dataset.stacked;
+        const [back, confirm] = row.children as unknown as HTMLElement[];
+        if (back && confirm && back.offsetTop !== confirm.offsetTop) row.dataset.stacked = '';
+      }
     } else if (ref.current?.open) ref.current.close();
-  }, [open]);
+  }, [open, confirmLabel]);
   return (
     <dialog
       ref={ref}
@@ -614,9 +691,9 @@ export function ConfirmDialog({
     >
       <h2 id={titleId}>{title}</h2>
       <div>{children}</div>
-      <div className={styles.actions}>
+      <div ref={actionsRef} className={`${styles.actions} ${styles.confirmActions}`}>
         <Button type="button" tone="quiet" data-safe-action disabled={busy} onClick={onClose}>
-          Quay lại
+          {closeLabel}
         </Button>
         <Button type="button" tone={danger ? 'danger' : 'primary'} busy={busy} onClick={onConfirm}>
           {busy ? 'Đang xử lý…' : confirmLabel}

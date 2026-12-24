@@ -171,6 +171,11 @@ function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
           </section>
         ))}
       </div>
+      {!signedIn && hasPayable && (
+        <p className={`${styles.hint} ${styles.signInHintMobile}`}>
+          Bạn đăng nhập trước khi đặt mua; giỏ hàng được giữ lại.
+        </p>
+      )}
       <aside className={styles.summary} aria-labelledby="cart-summary">
         <h2 id="cart-summary">Tóm tắt giỏ hàng</h2>
         <dl className={styles.breakdown}>
@@ -212,11 +217,13 @@ function CartContent({ cart, signedIn }: { cart: Cart; signedIn: boolean }) {
           </>
         )}
         {!signedIn && hasPayable && (
-          <p className={styles.hint}>Bạn đăng nhập trước khi đặt mua; giỏ hàng được giữ lại.</p>
+          <p className={`${styles.hint} ${styles.signInHint}`}>
+            Bạn đăng nhập trước khi đặt mua; giỏ hàng được giữ lại.
+          </p>
         )}
-        <Link to="/hoa?kenh=retail" className={styles.more}>
+        <ActionLink to="/hoa?kenh=retail" tone="quiet" className={styles.more}>
           Mua thêm hoa
-        </Link>
+        </ActionLink>
       </aside>
     </div>
   );

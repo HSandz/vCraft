@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
-import { Button, ConfirmDialog, Field, Notice } from '../../components/ui';
+import { useNavigate } from 'react-router';
+import { Drawer } from '../../components/drawer';
+import { Button, ConfirmDialog, Field, StatusPill } from '../../components/ui';
 import { TextField } from '../../components/controls';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -85,11 +86,6 @@ export function ProfileForm({
       </div>
       <Feedback error={write.error} />
       <Button busy={write.isPending}>Lưu thông tin</Button>
-      {user.role === 'member' && !user.emailVerifiedAt && (
-        <Notice tone="info">
-          Hãy <Link to="/xac-minh-email">xác minh email</Link> để gửi yêu cầu báo giá.
-        </Notice>
-      )}
     </form>
   );
 }
@@ -105,6 +101,12 @@ export function AddressBook({
   const queryKey = addressKey(user.id);
   const query = useQuery({ queryKey, queryFn: getAddresses });
   const client = useQueryClient();
+  const formId = useId();
+  const [saving, setSaving] = useState(false);
+  const close = () => {
+    setEditing(undefined);
+    onDirtyChange?.(false);
+  };
   const remove = useWrite(deleteAddress, () => {
     setEditing(undefined);
     onDirtyChange?.(false);
@@ -118,16 +120,14 @@ export function AddressBook({
         {(addresses) => (
           <>
             {!addresses.length && <p>Chưa có địa chỉ đã lưu.</p>}
-            <ul className={styles.accountList}>
+            <ul className={`${styles.accountList} ${styles.rows}`}>
               {addresses.map((address) => (
                 <li key={address.id}>
                   <div>
-                    <strong>
-                      {address.label}
-                      {address.isDefault ? ' · Mặc định' : ''}
-                    </strong>
+                    <strong>{address.label}</strong>
+                    {address.isDefault && <StatusPill status="active" label="Mặc định" />}
                     <div>
-                      {address.recipientName} · {address.recipientPhone}
+                      {address.recipientName}, {address.recipientPhone}
                     </div>
                     <div>
                       {address.address}, {address.ward}, {address.district}
@@ -135,7 +135,7 @@ export function AddressBook({
                   </div>
                   <Button
                     type="button"
-                    tone="quiet"
+                    tone="secondary"
                     onClick={() => {
                       setEditing(address);
                       onDirtyChange?.(false);
@@ -148,36 +148,54 @@ export function AddressBook({
               ))}
             </ul>
             <Feedback error={remove.error} />
-            {!editing && (
-              <Button
-                type="button"
-                tone="secondary"
-                onClick={() => {
-                  setEditing('new');
-                  onDirtyChange?.(false);
-                }}
-              >
-                Thêm địa chỉ
-              </Button>
-            )}
+            <Button
+              type="button"
+              tone="secondary"
+              onClick={() => {
+                setEditing('new');
+                onDirtyChange?.(false);
+              }}
+            >
+              Thêm địa chỉ
+            </Button>
             {editing && (
-              <AddressForm
-                key={editing === 'new' ? 'new' : editing.id}
-                item={editing === 'new' ? undefined : editing}
-                onDirtyChange={onDirtyChange}
-                onSaved={() => {
-                  setEditing(undefined);
-                  onDirtyChange?.(false);
-                  notify.success('Đã lưu địa chỉ.');
-                  void client.invalidateQueries({ queryKey });
-                }}
-                onCancel={() => {
-                  setEditing(undefined);
-                  onDirtyChange?.(false);
-                }}
-                onDelete={editing === 'new' ? undefined : () => remove.run(null, editing.id)}
-                deleting={remove.isPending}
-              />
+              <Drawer
+                open
+                size="wide"
+                title={editing === 'new' ? 'Địa chỉ mới' : `Địa chỉ ${editing.label}`}
+                onClose={close}
+                footer={
+                  <>
+                    {editing !== 'new' && (
+                      <Button
+                        type="button"
+                        tone="dangerQuiet"
+                        onClick={() => remove.run(null, editing.id)}
+                        busy={remove.isPending}
+                        disabled={saving}
+                      >
+                        Xóa địa chỉ
+                      </Button>
+                    )}
+                    <Button form={formId} busy={saving} disabled={remove.isPending}>
+                      Lưu địa chỉ
+                    </Button>
+                  </>
+                }
+              >
+                <AddressForm
+                  key={editing === 'new' ? 'new' : editing.id}
+                  formId={formId}
+                  onBusy={setSaving}
+                  item={editing === 'new' ? undefined : editing}
+                  onDirtyChange={onDirtyChange}
+                  onSaved={() => {
+                    close();
+                    notify.success('Đã lưu địa chỉ.');
+                    void client.invalidateQueries({ queryKey });
+                  }}
+                />
+              </Drawer>
             )}
           </>
         )}
@@ -191,14 +209,19 @@ export function AddressForm({
   onSaved,
   onCancel,
   onDelete,
-  deleting,
+  deleting = false,
   onDirtyChange,
+  formId,
+  onBusy,
 }: {
   item?: SavedAddress;
   onSaved: (address: SavedAddress) => void;
-  onCancel: () => void;
+  onCancel?: () => void;
   onDelete?: () => void;
-  deleting: boolean;
+  deleting?: boolean;
+  /** Biểu mẫu nằm trong ngăn kéo: nút lưu và xóa ở chân ngăn, nối bằng `formId`. */
+  formId?: string;
+  onBusy?: (busy: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const write = useWrite(
@@ -206,8 +229,10 @@ export function AddressForm({
       saveAddress(item?.id, { ...Object.fromEntries(form), isDefault: form.has('isDefault') }),
     onSaved,
   );
+  useEffect(() => onBusy?.(write.isPending), [write.isPending, onBusy]);
   return (
     <form
+      id={formId}
       className={styles.accountForm}
       onChange={() => onDirtyChange?.(true)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
@@ -274,25 +299,27 @@ export function AddressForm({
         mặc định
       </label>
       <Feedback error={write.error} />
-      <div className={workspace.actions}>
-        <Button busy={write.isPending} disabled={deleting}>
-          Lưu địa chỉ
-        </Button>
-        <Button type="button" tone="quiet" onClick={onCancel}>
-          Hủy
-        </Button>
-        {onDelete && (
-          <Button
-            type="button"
-            tone="dangerQuiet"
-            onClick={onDelete}
-            busy={deleting}
-            disabled={write.isPending}
-          >
-            Xóa địa chỉ
+      {!formId && (
+        <div className={workspace.actions}>
+          <Button busy={write.isPending} disabled={deleting}>
+            Lưu địa chỉ
           </Button>
-        )}
-      </div>
+          <Button type="button" tone="quiet" onClick={onCancel}>
+            Hủy
+          </Button>
+          {onDelete && (
+            <Button
+              type="button"
+              tone="dangerQuiet"
+              onClick={onDelete}
+              busy={deleting}
+              disabled={write.isPending}
+            >
+              Xóa địa chỉ
+            </Button>
+          )}
+        </div>
+      )}
     </form>
   );
 }
@@ -438,7 +465,7 @@ export function Devices({ user }: { user: User }) {
                     <div>
                       <strong>{session.current ? 'Thiết bị này' : 'Thiết bị khác'}</strong>
                       <div>
-                        Đăng nhập lúc {dateTime(session.createdAt)} · Hoạt động{' '}
+                        Đăng nhập lúc {dateTime(session.createdAt)}, hoạt động{' '}
                         {dateTime(session.lastActiveAt)}
                       </div>
                     </div>
@@ -573,7 +600,7 @@ export function PrivacyPanel() {
       <h2 id="rieng-tu">Quyền riêng tư & Dữ liệu cá nhân (NĐ 13/2023)</h2>
       <p>
         Bạn có thể tải xuống toàn bộ dữ liệu cá nhân đang lưu trên vBloom hoặc yêu cầu ẩn danh tài
-        khoản khi mọi đơn hàng, ví tiền và khiếu nại đã tất toán xong.
+        khoản khi mọi đơn hàng, ví tiền, khoản hoàn và khiếu nại đã tất toán xong.
       </p>
       <div className={styles.privacyActions}>
         <Button
@@ -598,8 +625,9 @@ export function PrivacyPanel() {
         onConfirm={() => anonymize.run(null, undefined)}
       >
         <p>
-          Email, số điện thoại, địa chỉ lưu và các phiên đăng nhập sẽ bị xóa/ẩn danh vĩnh viễn.
-          Chứng từ kế toán bắt buộc vẫn được giữ ở dạng ẩn danh.
+          Email, số điện thoại, địa chỉ lưu và các phiên đăng nhập sẽ bị xóa/ẩn danh vĩnh viễn. Tên,
+          địa chỉ, liên hệ và tài khoản ngân hàng đã ghi trên đơn đã giao dịch vẫn được giữ cho
+          chứng từ kế toán.
         </p>
         <Field name="anonymize-password" label="Nhập mật khẩu hiện tại để xác nhận">
           <TextField

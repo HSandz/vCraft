@@ -9,8 +9,8 @@ import { FactList } from '../../components/fact-list';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
 import { useParams } from 'react-router';
-import { ActionLink, Button, ListRow, Photo, StatusPill } from '../../components/ui';
-import { PriceTag } from '../../components/design';
+import { PhotoLightbox } from '../../components/photo-lightbox';
+import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { date, money, unitName, vnDay } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { bundleHint } from '../../lib/quantity';
@@ -18,7 +18,10 @@ import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
+import { DetailLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
+import progressStyles from './progress.module.css';
+import photos from './photos.module.css';
 import styles from '../workspace/workspace.module.css';
 import {
   bidStatus,
@@ -32,6 +35,7 @@ import {
 } from './api';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
 import { ActionMenu } from '../workspace/action-menu';
+import { DataTable } from '../workspace/data-table';
 
 const route = '/quan-ly/yeu-cau-nhan-duoc';
 interface Invitation extends RequestSummary {
@@ -85,7 +89,7 @@ function Invitations() {
   return (
     <Workspace title="Yêu cầu báo giá nhận được">
       <section className={styles.panel}>
-        <h2>Yêu cầu và chào giá của tôi</h2>
+        <h2 data-list-title>Yêu cầu và chào giá của tôi</h2>
         <ListFilters
           statuses={requestStages}
           initialStatus={status}
@@ -101,48 +105,70 @@ function Invitations() {
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}
-          emptyTitle="Chưa có yêu cầu phù hợp"
-          next="Đổi bộ lọc hoặc quay lại khi có yêu cầu mới."
+          emptyTitle={status ? 'Không tìm thấy yêu cầu' : 'Chưa có yêu cầu phù hợp'}
+          next={
+            status ? (
+              <Button type="button" tone="secondary" onClick={() => setParams({})}>
+                Bỏ lọc để xem tất cả
+              </Button>
+            ) : (
+              'Yêu cầu khách gửi tới vườn sẽ xuất hiện ở đây.'
+            )
+          }
         >
           {({ items }) => (
-            <ul className={styles.rowList}>
-              {items.map((item) => (
-                <ListRow
-                  key={item.id}
-                  to={`${route}/${item.id}`}
-                  title={item.title || 'Yêu cầu chưa đặt tên'}
-                  meta={
-                    <>
-                      {item.code}
-                      {item.quantity
-                        ? ` · ${item.quantity.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? ''}`
-                        : ''}
-                    </>
-                  }
-                  statuses={
-                    <>
-                      <StatusPill status={item.status} label={requestStages[item.status]} />
-                      {item.myBidStatus && (
-                        <StatusPill
-                          status={item.myBidStatus}
-                          label={bidStatus[item.myBidStatus] ?? item.myBidStatus}
-                        />
-                      )}
-                      {item.declined && (
-                        <StatusPill status="rejected" label="Đã từ chối tham gia" />
-                      )}
-                    </>
-                  }
-                  right={
-                    <span>
-                      <strong>Cần giao</strong>
-                      <br />
-                      {date(item.neededOn)}
-                    </span>
-                  }
-                />
-              ))}
-            </ul>
+            <DataTable
+              label="Danh sách yêu cầu nhận được"
+              rows={items}
+              rowKey={(item) => item.id}
+              rowHref={(item) => `${route}/${item.id}`}
+              columns={[
+                {
+                  key: 'title',
+                  header: 'Yêu cầu',
+                  title: true,
+                  cell: (item) => item.title || 'Yêu cầu chưa đặt tên',
+                },
+                { key: 'code', header: 'Mã', nowrap: true, cell: (item) => item.code },
+                {
+                  key: 'quantity',
+                  header: 'Số lượng',
+                  numeric: true,
+                  cell: (item) =>
+                    item.quantity
+                      ? `${item.quantity.toLocaleString('vi-VN')} ${unitName[item.unit ?? ''] ?? ''}`
+                      : '—',
+                },
+                {
+                  key: 'needed',
+                  header: 'Khách cần',
+                  nowrap: true,
+                  cell: (item) => date(item.neededOn),
+                },
+                {
+                  key: 'status',
+                  header: 'Trạng thái',
+                  cell: (item) => (
+                    <StatusPill status={item.status} label={requestStages[item.status]} />
+                  ),
+                },
+                {
+                  key: 'bid',
+                  header: 'Chào giá của tôi',
+                  cell: (item) =>
+                    item.declined ? (
+                      <StatusPill status="rejected" label="Đã từ chối tham gia" />
+                    ) : item.myBidStatus ? (
+                      <StatusPill
+                        status={item.myBidStatus}
+                        label={bidStatus[item.myBidStatus] ?? item.myBidStatus}
+                      />
+                    ) : (
+                      '—'
+                    ),
+                },
+              ]}
+            />
           )}
         </QueryContent>
         {query.data && (
@@ -182,7 +208,82 @@ function InvitationContent({ request }: { request: Received }) {
   const unit = unitName[request.unit ?? ''] ?? request.unit ?? '';
   const ended = request.status === 'cancelled' || request.status === 'unfulfilled';
   return (
-    <>
+    <DetailLayout
+      aside={
+        <>
+          <section className={styles.panel}>
+            <h2>Chào giá của tôi</h2>
+            {bid ? (
+              <>
+                <FactList
+                  min="8rem"
+                  items={[
+                    { label: 'Trạng thái', value: bidStatus[bid.status] ?? bid.status },
+                    { label: 'Số lượng', value: `${bid.quantity.toLocaleString('vi-VN')} ${unit}` },
+                    // Nhiều dòng hoa thì giá từng dòng nằm ở bảng bên dưới.
+                    (request.lineItems?.length ?? 0) > 1
+                      ? { label: 'Giá bạn đã chào', value: null }
+                      : { label: 'Giá bạn đã chào', value: `${money(bid.unitPrice)} / ${unit}` },
+                    { label: 'Tổng tiền', value: money(bid.total) },
+                    { label: 'Giao ngày', value: date(bid.deliverableOn) },
+                    { label: 'Hiệu lực đến', value: date(bid.validUntil) },
+                  ]}
+                />
+                {bid.lateDelivery && <p className={styles.danger}>Giao sau ngày khách cần.</p>}
+                {(request.lineItems?.length ?? 0) > 1 && (
+                  <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
+                )}
+                <RevisionPanel request={request} bid={bid} farm />
+                {bid.expiresBeforeDeadline && (
+                  <p className={styles.danger} role="status">
+                    <strong>Giá hết hiệu lực trước hạn mới</strong>. Hạn nhận chào giá đã được gia
+                    hạn. Hãy lưu lại chào giá với ngày hết hiệu lực muộn hơn nếu bạn còn muốn chào.
+                  </p>
+                )}
+              </>
+            ) : (
+              <p>Chưa có chào giá.</p>
+            )}
+            {request.declined && (
+              <p>Đã từ chối tham gia{request.declineReason ? ': ' + request.declineReason : ''}.</p>
+            )}
+            {open && (
+              <>
+                {(request.lineItems?.length ?? 0) > 1 ? (
+                  <MultiLineBidForm request={request} />
+                ) : (
+                  <BidForm request={request} />
+                )}
+                <ActionMenu>
+                  {bid?.status === 'submitted' && (
+                    <Command
+                      endpoint={endpoint + '/withdraw'}
+                      label="Rút chào giá"
+                      danger
+                      confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
+                    />
+                  )}
+                  {!request.declined && (
+                    <Command
+                      endpoint={endpoint + '/decline'}
+                      label="Từ chối tham gia"
+                      danger
+                      reason="optional"
+                      confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
+                    />
+                  )}
+                </ActionMenu>
+              </>
+            )}
+            {request.orderId && bid?.status === 'chosen' && (
+              <ActionLink to={`/quan-ly/phan-viec/${request.orderId}`}>
+                Xem phần việc được giao
+              </ActionLink>
+            )}
+          </section>
+        </>
+      }
+    >
       <section className={styles.panel}>
         <h2>Tiến trình</h2>
         <RequestSteps
@@ -206,7 +307,10 @@ function InvitationContent({ request }: { request: Received }) {
             />
           )}
         </div>
-        <section className={styles.briefGroup} aria-labelledby="brief-need">
+        <section
+          className={`${styles.briefGroup} ${progressStyles.brief}`}
+          aria-labelledby="brief-need"
+        >
           <h3 id="brief-need">Hàng cần</h3>
           <RequestedFlowers lines={request.lineItems} />
           <SpecificationQuote specification={request.specification} lines={request.lineItems} />
@@ -230,10 +334,14 @@ function InvitationContent({ request }: { request: Received }) {
             ]}
           />
         </section>
-        <section className={styles.briefGroup} aria-labelledby="brief-delivery">
+        <section
+          className={`${styles.briefGroup} ${progressStyles.brief}`}
+          aria-labelledby="brief-delivery"
+        >
           <h3 id="brief-delivery">Giao nhận &amp; liên hệ</h3>
           <FactList
-            min="16rem"
+            className={progressStyles.delivery}
+            min="12rem"
             items={[
               { label: 'Ngày cần giao', value: date(request.neededOn) },
               {
@@ -250,88 +358,18 @@ function InvitationContent({ request }: { request: Received }) {
                 label: 'Nhận hàng',
                 value:
                   request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress,
-                wide: true,
               },
               ...contactFacts(request.contact),
             ]}
           />
         </section>
         {request.images.length > 0 && (
-          <div className={styles.mediaGrid}>
-            {request.images.map((image, index) => (
-              <a href={image.large} target="_blank" rel="noreferrer" key={image.id}>
-                <Photo media={image} alt={image.alt ?? `Ảnh tham khảo ${index + 1}`} />
-              </a>
-            ))}
+          <div className={photos.large}>
+            <PhotoLightbox photos={request.images} label="Ảnh tham khảo" />
           </div>
         )}
       </section>
-      <section className={styles.panel}>
-        <h2>Chào giá của tôi</h2>
-        {bid ? (
-          <>
-            <p>
-              <strong>{bidStatus[bid.status] ?? bid.status}</strong> ·{' '}
-              {bid.quantity.toLocaleString('vi-VN')} {unit} · {money(bid.total)}
-            </p>
-            {(request.lineItems?.length ?? 0) > 1 ? (
-              <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
-            ) : (
-              <PriceTag price={bid.unitPrice} unit={unit} caption="Giá bạn đã chào" />
-            )}
-            <RevisionPanel request={request} bid={bid} farm />
-            <p>
-              Giao {date(bid.deliverableOn)} · Hiệu lực đến {date(bid.validUntil)}
-              {bid.lateDelivery ? ' · Giao sau ngày khách cần' : ''}
-            </p>
-            {bid.expiresBeforeDeadline && (
-              <p className={styles.danger} role="status">
-                <strong>Giá hết hiệu lực trước hạn mới</strong> · hạn nhận chào giá đã được gia hạn.
-                Hãy lưu lại chào giá với ngày hết hiệu lực muộn hơn nếu bạn còn muốn chào.
-              </p>
-            )}
-          </>
-        ) : (
-          <p>Chưa có chào giá.</p>
-        )}
-        {request.declined && (
-          <p>Đã từ chối tham gia{request.declineReason ? ' · ' + request.declineReason : ''}.</p>
-        )}
-        {open && (
-          <>
-            {(request.lineItems?.length ?? 0) > 1 ? (
-              <MultiLineBidForm request={request} />
-            ) : (
-              <BidForm request={request} />
-            )}
-            <ActionMenu>
-              {bid?.status === 'submitted' && (
-                <Command
-                  endpoint={endpoint + '/withdraw'}
-                  label="Rút chào giá"
-                  danger
-                  confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
-                />
-              )}
-              {!request.declined && (
-                <Command
-                  endpoint={endpoint + '/decline'}
-                  label="Từ chối tham gia"
-                  danger
-                  reason="optional"
-                  confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
-                />
-              )}
-            </ActionMenu>
-          </>
-        )}
-        {request.orderId && bid?.status === 'chosen' && (
-          <ActionLink to={`/quan-ly/phan-viec/${request.orderId}`}>
-            Xem phần việc được giao
-          </ActionLink>
-        )}
-      </section>
-    </>
+    </DetailLayout>
   );
 }
 
@@ -385,7 +423,7 @@ function BidForm({ request }: { request: Received }) {
               request.referenceBundleSize ? `1 bó = ${request.referenceBundleSize} cành` : null,
             ]
               .filter(Boolean)
-              .join(' · ') || undefined
+              .join('. ') || undefined
           }
           liveHint
           min={1}
@@ -432,7 +470,7 @@ function BidForm({ request }: { request: Received }) {
         </div>
       </div>
       <p role="status">
-        Thành tiền · <strong>{money(price * quantity)}</strong>
+        Thành tiền: <strong>{money(price * quantity)}</strong>
       </p>
       <Feedback error={ownFarmError(write.error)} />
       <Button busy={write.isPending} disabled={write.isPending}>
@@ -481,7 +519,7 @@ function MultiLineBidForm({ request }: { request: Received }) {
         return (
           <fieldset key={line.id} className={styles.grid}>
             <legend>
-              {line.title} · {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
+              {line.title}, {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
             </legend>
             <Control
               type="number"

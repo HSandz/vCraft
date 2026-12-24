@@ -90,3 +90,64 @@
 .lines b {
   color: var(--leaf);
 }
+
+/* Khách mua: mỗi chào giá một khối. */
+.bids {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.bids tbody,
+.bids tr,
+.bids th,
+.bids td {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.bids tbody {
+  padding-block: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.bids tr.bidHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin-block-end: 6px;
+}
+.bids th {
+  flex: 1 1 12rem;
+  font-weight: 600;
+}
+.bidTotal {
+  font-size: var(--text-lg);
+}
+.bids td.bidActions > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.bidActions form {
+  margin: 0;
+}
+.bids .bidLine td {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding-block: 2px;
+  font-size: var(--text-sm);
+}
+.bidLine span {
+  margin-inline-start: auto;
+  color: var(--muted);
+}
+.bidLine strong + span {
+  text-align: end;
+}
+.bidLine b {
+  color: var(--ink);
+}

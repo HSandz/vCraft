@@ -165,3 +165,20 @@
   padding-top: 0.65rem;
   border-top: 1px solid var(--line);
 }
+
+.overdue {
+  color: var(--tone-danger-ink);
+  font-weight: 600;
+}
+
+/* Bàn điều hành: mỗi phần phân bổ là một đoạn kẻ ngang, không phải thẻ trong thẻ. */
+:global([data-console]) .allocationGrid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+:global([data-console]) .allocationCard {
+  padding: 12px 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+}

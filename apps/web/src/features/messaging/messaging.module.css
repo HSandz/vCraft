@@ -51,14 +51,15 @@
   background: var(--mist);
 }
 
-.threads a[aria-current='page'] {
+.threads a[aria-current='page'],
+.threads a[data-shown] {
   background: var(--tone-accent-bg);
 }
 
 .monogram {
   display: grid;
   place-items: center;
-  grid-row: 1 / 3;
+  grid-row: 1 / 4;
   inline-size: 40px;
   block-size: 40px;
   border-radius: 50%;
@@ -74,7 +75,30 @@
   color: var(--tone-success-ink);
 }
 
+.threadTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.threadTop time {
+  flex: none;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.threadSnippet {
+  grid-column: 2;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .threadSub {
+  grid-column: 2;
   font-size: 13px;
   color: var(--muted);
   display: flex;
@@ -121,26 +145,6 @@
   margin: 2px 0 0;
   font-size: 13px;
   color: var(--muted);
-}
-
-.mobileBack {
-  display: inline-grid;
-  place-items: center;
-  inline-size: 40px;
-  block-size: 40px;
-  border-radius: var(--radius-control);
-  color: var(--night);
-  text-decoration: none;
-  flex: none;
-}
-
-.mobileBack:hover {
-  background: var(--mist);
-}
-
-.mobileBack svg {
-  inline-size: 20px;
-  block-size: 20px;
 }
 
 .transcript {
@@ -243,7 +247,7 @@
 }
 
 .card:hover {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .photos {
@@ -487,7 +491,7 @@
 
 @media (min-width: 52rem) {
   .inbox {
-    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+    grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
     box-shadow: var(--panel-shadow);
   }
   .threads {
@@ -495,7 +499,28 @@
     max-block-size: calc(100dvh - var(--header-h) - 10.5rem);
     overflow-y: auto;
   }
-  .mobileBack {
-    display: none;
+}
+
+.noMessages {
+  margin: auto;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Điện thoại: nút gửi chỉ còn biểu tượng; chữ vẫn là tên của nút. */
+@media (max-width: 639px) {
+  .sendText {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
+}
+
+/* Bong bóng của mình nền tối: nút phụ khi trỏ không đổi sang nền sáng dưới chữ trắng. */
+.mine .bubbleActions button:hover:not(:disabled):not([aria-disabled='true']) {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--paper);
 }

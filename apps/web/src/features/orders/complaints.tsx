@@ -122,6 +122,7 @@ function ComplaintList() {
         <QueryContent
           query={query}
           empty={(data) => !data.items.length}
+          emptySize="page"
           emptyTitle={status === 'open' ? 'Không có phản ánh đang mở' : 'Chưa có phản ánh đã xử lý'}
           next={
             status === 'open'

@@ -141,6 +141,8 @@ export interface Allocation {
   deliveredOn: string | null;
   deliveredQty: number | null;
   shortfallReason: string | null;
+  /** Tiền hoàn cho số chưa giao khi BQL đã chốt giao thiếu; nhà vườn không nhận trường này. */
+  shortRefundVnd?: number;
   cancelReason: string | null;
   receivedAt: string | null;
   inspectionEndsAt?: string | null;
@@ -151,7 +153,7 @@ export interface Allocation {
   notes: { id: string; note: string; at: string }[];
   batches: BatchLink[];
 }
-/** Một dòng của `GET /api/admin/retail-orders` (chỉ xem). */
+/** Một dòng của `GET /api/admin/retail-orders`. */
 export interface AdminRetailOrder {
   id: string;
   code: string;
@@ -160,6 +162,11 @@ export interface AdminRetailOrder {
   totalVnd: string | number;
   status: string;
   createdAt: string;
+  version: number;
+  expectedDeliveryEnd: string;
+  overdue: boolean;
+  /** Người xem được hủy đơn này (điều phối, đơn chưa giao xong). */
+  canCancel: boolean;
 }
 export interface OrderSummary {
   id: string;
@@ -174,6 +181,8 @@ export interface OrderSummary {
   partsDelivered: number;
   late: boolean;
   totalValue?: number;
+  /** Chỉ BQL nhận trường này. */
+  buyerName?: string;
   /** Khách mua: có đề nghị điều phối lại đang chờ chính khách xác nhận. */
   awaitingBuyer?: boolean;
 }

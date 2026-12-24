@@ -5,7 +5,7 @@ import { BrandImage } from '../../components/brand-image';
 import catalog from '../catalog/catalog.module.css';
 import { Select } from '../../components/controls';
 import { Sparkline, type SparklineTone } from '../../components/sparkline';
-import { Empty, ErrorState, Field, Loading } from '../../components/ui';
+import { Empty, ErrorState, Field, Loading, MoreLink } from '../../components/ui';
 import { date, unitName } from '../../lib/format';
 import { getCategories } from '../catalog/api';
 import { PageIntro, useFilters } from '../catalog/components';
@@ -107,38 +107,41 @@ export function PriceBoardPage() {
         </PageIntro>
       </div>
 
-      <div className={styles.filters}>
-        <Field name="price-category" label="Loại hoa">
-          <Select
-            id="price-category"
-            name="phan-loai"
-            value={category}
-            onChange={(e) => update('phan-loai', e.target.value)}
-          >
-            <option value="">Tất cả loại hoa</option>
-            {categories.data?.map((cat) => (
-              <option key={cat.slug} value={cat.slug}>
-                {cat.name}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {query.data && query.data.weeks.length > 0 && (
-          <Field name="price-week" label="Tuần áp dụng">
+      <div className={styles.toolbar}>
+        <h2>Bảng giá sỉ theo tuần</h2>
+        <div className={styles.filters}>
+          <Field name="price-category" label="Loại hoa">
             <Select
-              id="price-week"
-              name="tuan"
-              value={week || (query.data.effectiveWeek ?? '')}
-              onChange={(e) => update('tuan', e.target.value)}
+              id="price-category"
+              name="phan-loai"
+              value={category}
+              onChange={(e) => update('phan-loai', e.target.value)}
             >
-              {query.data.weeks.map((item) => (
-                <option key={item} value={item}>
-                  {item}
+              <option value="">Tất cả loại hoa</option>
+              {categories.data?.map((cat) => (
+                <option key={cat.slug} value={cat.slug}>
+                  {cat.name}
                 </option>
               ))}
             </Select>
           </Field>
-        )}
+          {query.data && query.data.weeks.length > 0 && (
+            <Field name="price-week" label="Tuần áp dụng">
+              <Select
+                id="price-week"
+                name="tuan"
+                value={week || (query.data.effectiveWeek ?? '')}
+                onChange={(e) => update('tuan', e.target.value)}
+              >
+                {query.data.weeks.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+        </div>
       </div>
 
       {query.isPending ? (
@@ -229,7 +232,7 @@ export function HomePriceSnapshot() {
           <h3 id="home-price-heading">Bảng giá hoa sỉ tuần {query.data.effectiveWeek}</h3>
           <p className={styles.muted}>Khung giá tham khảo tại vườn Tây Tựu trước khi đặt sỉ.</p>
         </div>
-        <Link to="/gia-hoa">Xem toàn bộ bảng giá</Link>
+        <MoreLink to="/gia-hoa">Xem toàn bộ bảng giá</MoreLink>
       </div>
       <ul className={styles.snapshotGrid}>
         {query.data.items.slice(0, 4).map((item) => {

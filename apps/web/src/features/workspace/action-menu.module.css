@@ -1,10 +1,16 @@
 .menu {
   display: flex;
   justify-content: flex-end;
-  margin-block: 8px 16px;
-}
-.menu:has(> .compact) {
   margin: 0;
+}
+@media (max-width: 639px) {
+  .menu:not(:has(> .compact)) {
+    justify-content: stretch;
+  }
+  .trigger:not(.compact) {
+    flex: 1;
+    justify-content: center;
+  }
 }
 .trigger svg {
   inline-size: 18px;
@@ -39,19 +45,44 @@
 }
 .panel li > * {
   margin: 0;
+  padding: 0;
 }
 .panel li:empty {
   display: none;
 }
-/* Mỗi mục là một nút đầy chiều ngang, chữ căn trái; màu chữ giữ nghĩa nguy hiểm. */
-.panel li :global(button),
-.panel li > a {
+/* Mọi mục cùng một kiểu hàng: biểu tượng và chữ, cao 44 px, không viền, không gạch chân. */
+.panel.panel.panel li :is(button, a) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
   inline-size: 100%;
   min-height: 44px;
-  justify-content: flex-start;
-  border-color: transparent;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
   text-align: start;
   text-decoration: none;
+}
+.panel.panel.panel li :is(button, a):hover {
+  background: var(--mist);
+}
+.panel li svg {
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+}
+.panel.panel.panel li[data-danger] :is(button, a) {
+  color: var(--error);
+}
+.panel li:not([data-danger]) + li[data-danger] {
+  margin-block-start: 4px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--line);
 }
 .panel li form {
   display: grid;

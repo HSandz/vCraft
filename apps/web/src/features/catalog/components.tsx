@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { Chip, Segmented, Sheet } from '../../components/design';
+import { Chip, Segmented } from '../../components/design';
+import { Modal } from '../../components/drawer';
 import { vnToday } from '../traceability/lot-phase';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -388,21 +389,49 @@ export function CatalogFilters({
             </Chip>
           ))}
         </div>
-        {!artisan && (
-          <Sheet open={sheet} title="Bộ lọc" onClose={() => setSheet(false)}>
-            <div className={styles.filterFields}>
-              <Segmented
-                label="Dạng hoa"
-                options={forms}
-                value={form}
-                onChange={(value) => update('dang', value)}
-              />
-              <Segmented
-                label="Kênh mua"
-                options={channels}
-                value={channel}
-                onChange={(value) => update('kenh', value)}
-              />
+        {categories.isError && (
+          <ErrorState error={categories.error} retry={() => void categories.refetch()} />
+        )}
+        {gardens.isError && !artisan && (
+          <ErrorState error={gardens.error} retry={() => void gardens.refetch()} />
+        )}
+      </div>
+      {!artisan && (
+        <Modal
+          open={sheet}
+          title="Bộ lọc"
+          closeLabel="Đóng bộ lọc"
+          onClose={() => setSheet(false)}
+          footer={
+            <>
+              <Button
+                type="button"
+                tone="quiet"
+                onClick={() => setParams({}, { preventScrollReset: true })}
+              >
+                Xóa bộ lọc
+              </Button>
+              <Button type="button" onClick={() => setSheet(false)}>
+                Xem kết quả
+              </Button>
+            </>
+          }
+        >
+          <div className={styles.filterFields}>
+            <Segmented
+              label="Dạng hoa"
+              options={forms}
+              value={form}
+              onChange={(value) => update('dang', value)}
+            />
+            <Segmented
+              label="Kênh mua"
+              options={channels}
+              value={channel}
+              onChange={(value) => update('kenh', value)}
+            />
+            {/* Máy tính đã có ô thứ tự ngoài trang. */}
+            <div className={styles.sheetSort}>
               <Field name="sap-xep" label="Sắp xếp">
                 <Select
                   id="sap-xep"
@@ -417,60 +446,42 @@ export function CatalogFilters({
                   <option value="top_rated">Đánh giá cao</option>
                 </Select>
               </Field>
-              <Field name="danh-gia" label="Đánh giá nhà vườn">
-                <Select
-                  id="danh-gia"
-                  name="danh-gia"
-                  value={minRating}
-                  onChange={(event) => update('danh-gia', event.target.value)}
-                >
-                  <option value="">Mọi mức đánh giá</option>
-                  <option value="4">Từ 4★ trở lên</option>
-                  <option value="4.5">Từ 4.5★ trở lên</option>
-                </Select>
-              </Field>
-              <label className={styles.checkRow}>
-                <input
-                  type="checkbox"
-                  checked={inStockOnly}
-                  onChange={(event) => update('con-hang', event.target.checked ? '1' : '')}
-                />
-                Chỉ hiển thị sản phẩm đang còn hàng / tồn lô
-              </label>
-              <Combobox
-                name="nha-vuon"
-                label="Nhà vườn"
-                options={gardenOptions}
-                value={grower}
-                onValueChange={(value) => update('nha-vuon', value)}
-                onSearchChange={gardens.setText}
-                placeholder="Tất cả nhà vườn"
-                status={
-                  gardens.isFetching ? <span role="status">Đang tìm nhà vườn…</span> : undefined
-                }
-              />
-              <div className={styles.filterFooter}>
-                <Button
-                  type="button"
-                  tone="quiet"
-                  onClick={() => setParams({}, { preventScrollReset: true })}
-                >
-                  Xóa bộ lọc
-                </Button>
-                <Button type="button" onClick={() => setSheet(false)}>
-                  Xem kết quả
-                </Button>
-              </div>
             </div>
-          </Sheet>
-        )}
-        {categories.isError && (
-          <ErrorState error={categories.error} retry={() => void categories.refetch()} />
-        )}
-        {gardens.isError && !artisan && (
-          <ErrorState error={gardens.error} retry={() => void gardens.refetch()} />
-        )}
-      </div>
+            <Field name="danh-gia" label="Đánh giá nhà vườn">
+              <Select
+                id="danh-gia"
+                name="danh-gia"
+                value={minRating}
+                onChange={(event) => update('danh-gia', event.target.value)}
+              >
+                <option value="">Mọi mức đánh giá</option>
+                <option value="4">Từ 4★ trở lên</option>
+                <option value="4.5">Từ 4.5★ trở lên</option>
+              </Select>
+            </Field>
+            <Combobox
+              name="nha-vuon"
+              label="Nhà vườn"
+              options={gardenOptions}
+              value={grower}
+              onValueChange={(value) => update('nha-vuon', value)}
+              onSearchChange={gardens.setText}
+              placeholder="Tất cả nhà vườn"
+              status={
+                gardens.isFetching ? <span role="status">Đang tìm nhà vườn…</span> : undefined
+              }
+            />
+            <label className={styles.checkRow}>
+              <input
+                type="checkbox"
+                checked={inStockOnly}
+                onChange={(event) => update('con-hang', event.target.checked ? '1' : '')}
+              />
+              Chỉ hiển thị sản phẩm đang còn hàng / tồn lô
+            </label>
+          </div>
+        </Modal>
+      )}
       <div className={styles.results}>
         {activeFilters.length > 0 && (
           <div className={styles.activeFilters} aria-label="Bộ lọc đang áp dụng">
@@ -483,7 +494,7 @@ export function CatalogFilters({
                 aria-label={`Bỏ ${item.label}`}
               >
                 <span>{item.label}</span>
-                <span aria-hidden="true">×</span>
+                <Icon name="close" />
               </button>
             ))}
             <button

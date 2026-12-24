@@ -53,7 +53,7 @@
 }
 
 .stepsPanel h2 {
-  margin: 0 0 1rem;
+  margin: 0 0 1.5rem;
 }
 
 .stepGuide {
@@ -87,6 +87,8 @@
 }
 
 .stickyBooking {
+  display: grid;
+  gap: 1.5rem;
   grid-column: 2;
   grid-row: 1 / span 2;
   position: sticky;
@@ -95,6 +97,7 @@
 
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   padding: clamp(1rem, 2.5vw, 1.5rem);
   background: var(--paper);
@@ -170,6 +173,15 @@
   gap: 0.85rem;
 }
 
+/* Mỗi báo cáo là một khung riêng, không nằm trong khung cha như `.cards`. */
+.reports {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .card {
   display: grid;
   gap: 0.45rem;
@@ -221,12 +233,18 @@
 }
 
 @media (max-width: 900px) {
+  /* Một cột: khung đặt vé nằm dưới lịch nên cần lối nhảy tới lịch. */
+  .pickSlot {
+    display: inline-flex;
+  }
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .stickyBooking {
-    grid-area: auto;
-    position: static;
+    display: contents;
+  }
+  .stickyBooking > .hostPanel {
+    order: 1;
   }
 }
 
@@ -234,26 +252,26 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 8px;
 }
 
-.ticketLinks a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 40px;
+.ticketLinks > * {
+  margin: 0;
 }
 
+/* Ba dữ kiện cố định; ngày giờ, giá và chỗ còn nằm ở khung đặt vé. */
 .nextVisit {
-  display: grid;
-  gap: 14px;
-  padding: 14px 16px;
-  border-left: 3px solid var(--leaf);
-  background: var(--tone-success-bg);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
   color: var(--ink);
 }
+.nextVisit > :first-child {
+  flex: 0 1 32rem;
+}
 .pickSlot {
-  justify-self: start;
-  display: inline-flex;
+  display: none;
   align-items: center;
   min-height: 44px;
   padding: 0.5rem 1.15rem;
@@ -382,15 +400,17 @@
 .chosenDate {
   color: var(--leaf);
 }
-.stickyBooking {
+.bookingPanel {
   border-top: 3px solid var(--night);
+}
+.stickyBooking {
   max-block-size: calc(100dvh - var(--header-h) - 2rem);
   overflow: auto;
 }
-.stickyBooking .page {
+.bookingPanel .page {
   gap: 12px;
 }
-.stickyBooking .page > button {
+.bookingPanel .page > button {
   width: 100%;
 }
 .review {
@@ -515,4 +535,264 @@
 .cellStack small {
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+/* Khu làm việc: trải nghiệm là các phần ngăn bằng kẻ, không thẻ trong khung; ảnh thu nhỏ. */
+:global([data-console]) .page {
+  gap: 20px;
+}
+:global([data-console]) .cards {
+  gap: 0;
+}
+:global([data-console]) .cards > .card {
+  padding: 14px 0 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+:global([data-console]) .cards > .card + .card {
+  margin-block-start: 14px;
+}
+:global([data-console]) .cards .gallery {
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 10rem));
+}
+:global([data-console]) .cards .gallery :is(picture, img) {
+  aspect-ratio: 4 / 3;
+}
+
+/* Hàng ô nhập + nút: nút thẳng hàng với ô, không với gợi ý hay lề dưới của ô. */
+.gate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 12px;
+}
+.gate > div:first-child {
+  flex: 1 1 16rem;
+  max-inline-size: 26rem;
+}
+.gate > button {
+  margin-block-start: calc(13px * 1.6 + 4px);
+}
+.slotForm {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.slotForm > div {
+  margin: 0;
+}
+.slotForm > div:first-child,
+.slotForm > [role] {
+  grid-column: 1 / -1;
+}
+.slotHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.slotHead h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.monthTitle {
+  margin: 8px 0 6px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.slotGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.slotGrid li {
+  display: grid;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.slotGrid li[data-full] {
+  background: var(--paper-warm);
+}
+.slotGrid small {
+  color: var(--muted);
+}
+/* Bảng đặt vé chạy sát mép khung. */
+:global([data-console]) .panel {
+  --table-mx: -20px;
+  --table-mb: -16px;
+  --table-border-x: 0px;
+  --table-radius: 0px;
+  padding: 16px 20px;
+}
+@media (max-width: 599px) {
+  :global([data-console]) .panel {
+    --table-mx: -14px;
+    --table-mb: -12px;
+    padding: 12px 14px;
+  }
+}
+
+:global([data-console]) form.page > button {
+  justify-self: start;
+}
+
+.tourTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tourTitle small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.tourTitle img {
+  flex: none;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+/* Trang vé: một khung, vé không có khung riêng; thao tác hủy ở chân khung. */
+:global([data-console]) .ticketSheet > article {
+  max-inline-size: none;
+  border: 0;
+  border-radius: 0;
+}
+:global([data-console]) .ticketSheet > article > div:first-child {
+  padding: 0;
+}
+:global([data-console]) .ticketSheet .ticketPass {
+  justify-items: center;
+  padding: 0;
+  background: none;
+}
+:global([data-console]) .ticketSheet .ticketPass p {
+  text-align: center;
+}
+:global([data-console]) .ticketSheet .ticketPass strong {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ticketFoot {
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--line);
+}
+.rowOpen {
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+.rowOpen > a {
+  flex: 1;
+  justify-content: center;
+}
+
+.tourMeta a:not(.score) {
+  color: var(--night);
+  font-weight: 700;
+}
+
+.gateAside .gate {
+  display: grid;
+}
+.gateAside .gate > div:first-child {
+  max-inline-size: none;
+}
+.gateAside .gate > button {
+  margin-block-start: 0;
+}
+
+.manageGallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 150px));
+  gap: 8px;
+}
+.manageGallery > * {
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+}
+.manageGallery img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.bookings {
+  margin-block-start: 16px;
+}
+
+/* Ba dữ kiện một hàng; điện thoại xếp thành hàng nhãn và giá trị. */
+.nextVisit > :first-child {
+  flex: 1 1 100%;
+  grid-template-columns: repeat(3, max-content);
+  gap: 12px 48px;
+}
+.slotTime {
+  display: block;
+  white-space: nowrap;
+}
+@media (max-width: 599px) {
+  .nextVisit > :first-child {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .nextVisit > :first-child > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+}
+
+.holdUntil {
+  margin: 0 0 12px;
+  color: var(--tone-warning-ink, var(--muted));
+  font-size: var(--text-sm);
+}
+@media (max-width: 639px) {
+  .ticketLinks > * {
+    inline-size: 100%;
+    justify-content: center;
+  }
+}
+
+.tourTitle > span {
+  min-inline-size: 16rem;
+}
+@media (max-width: 639px) {
+  .tourTitle > span {
+    min-inline-size: 0;
+  }
+}
+@media (max-width: 639px) {
+  .ticketFoot,
+  .ticketFoot > *,
+  .ticketFoot button {
+    inline-size: 100%;
+  }
+}
+
+.moreDates:hover {
+  border-color: var(--night);
+}
+
+.slotTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.tourMeta a:hover,
+.tourMeta a:not(.score):hover {
+  color: var(--link-hover);
 }

@@ -207,6 +207,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.75rem;
   margin-top: 1.5rem;
 }
@@ -367,8 +368,7 @@
 }
 .noticeText a {
   color: inherit;
-  font-weight: 600;
-  text-decoration: underline;
+  font-weight: 700;
 }
 .noticeAction {
   margin-top: 0.35rem;
@@ -552,7 +552,8 @@
 }
 .notFoundInner {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 34rem);
+  justify-content: center;
   gap: clamp(1.5rem, 4vw, 3rem);
   align-items: center;
 }
@@ -601,11 +602,39 @@
 }
 
 /* Trạng thái rỗng gọn bên trong thẻ/panel. */
+/* Trạng thái rỗng trong khối: một hàng gọn (minh họa, câu, nút), không cao quá 96px trên máy tính. */
 .stateCompact {
-  padding: 1.75rem 1.25rem;
-  gap: 0.55rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.15rem 0.9rem;
+  padding: 0.85rem 1rem;
   margin: 0;
+  text-align: left;
   background: transparent;
+}
+.stateCompact > svg {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  width: 44px;
+  height: 44px;
+}
+.stateCompact h3,
+.stateCompact p {
+  grid-column: 2;
+}
+.stateCompact .stateAction {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  margin: 0;
+}
+@media (max-width: 479px) {
+  .stateCompact .stateAction {
+    grid-column: 2;
+    grid-row: auto;
+    justify-self: start;
+    margin-top: 0.4rem;
+  }
 }
 .stateCompact h3 {
   margin: 0;
@@ -685,4 +714,272 @@
 }
 .skeletonTableRow > .skeletonWide {
   flex: 2;
+}
+
+/* ---------------------------------------------------------------- Bàn điều hành (chỉ Ban quản lý) */
+:global([data-console]) .button {
+  gap: 6px;
+  min-height: var(--control-h);
+  padding: 6px 14px;
+  line-height: 20px;
+}
+:global([data-console]) .secondary,
+:global([data-console]) .pagerButton {
+  border-color: var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+}
+:global([data-console]) .quiet {
+  min-height: var(--control-h);
+  padding-inline: 10px;
+}
+/* Nút chữ đứng đầu hàng thẳng mép trái với nội dung phía trên. */
+:global([data-console]) .quiet:first-child {
+  padding-inline-start: 0;
+  border-color: transparent;
+}
+:global([data-console]) .dangerQuiet {
+  border-color: var(--line-strong);
+  background: var(--paper);
+}
+:global([data-console]) .field {
+  gap: 4px;
+  margin-bottom: 12px;
+}
+:global([data-console]) .field label {
+  color: var(--ink);
+  font-size: 13px;
+}
+:global([data-console]) .field small,
+:global([data-console]) .fieldError {
+  font-size: 13px;
+}
+:global([data-console]) .pill {
+  min-height: 22px;
+  padding: 1px 8px;
+  border: 0;
+  border-radius: 5px;
+  font-size: 13px;
+  line-height: 20px;
+}
+:global([data-console]) .state {
+  gap: 8px;
+  margin: 0;
+  padding: 28px 16px;
+  background: transparent;
+}
+:global([data-console]) .stateLoading {
+  min-height: 240px;
+}
+:global([data-console]) .state > svg,
+:global([data-console]) .stateInk {
+  display: none;
+}
+:global([data-console]) .state :is(h2, h3) {
+  font-size: 14px;
+  line-height: 20px;
+}
+:global([data-console]) .notice {
+  margin-block: 0 16px;
+  border-inline-start-width: 1px;
+  border-radius: 8px;
+}
+:global([data-console]) .pagination {
+  justify-content: flex-end;
+  margin: 16px 0 0;
+}
+:global([data-console]) .skeletonCard {
+  border: 0;
+  padding: 0;
+}
+:global([data-console]) .skeletonTable {
+  margin-inline: var(--table-mx, 0px);
+  border-inline-width: var(--table-border-x, 1px);
+  border-radius: var(--table-radius, var(--radius-card));
+}
+:global([data-console]) .listRow {
+  margin: 0;
+  padding: 12px 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+  background: transparent;
+}
+:global([data-console]) .listRow:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+:global([data-console]) .dialog {
+  border-radius: var(--radius-card);
+  padding: 20px;
+}
+:global([data-console]) .dialog h2 {
+  font-size: 16px;
+}
+:global([data-console]) .actions {
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* Việc cần làm của khách mua: hạn ở cột giữa, nút luôn cùng một cột bên phải. */
+@media (min-width: 768px) {
+  :global([data-console] [data-buyer-tasks]) .listRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content 9.5rem;
+    align-items: center;
+    column-gap: 16px;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowAside {
+    display: contents;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowRight {
+    grid-column: 2;
+    justify-items: end;
+    text-align: end;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowAction {
+    grid-column: 3;
+    justify-content: stretch;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowAction > * {
+    flex: 1;
+    justify-content: center;
+  }
+}
+/* Điện thoại: tên, mã, trạng thái và hạn sát nhau; nút trải hết hàng. */
+@media (max-width: 767px) {
+  :global([data-console] [data-buyer-tasks]) .listRow {
+    gap: 6px;
+    padding-block: 10px;
+  }
+  /* Mã và trạng thái chung một dòng; cả dòng đã bấm được nên tên không cần cao 44 px. */
+  :global([data-console] [data-buyer-tasks]) .rowMain {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowHeader {
+    flex-basis: 100%;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowHeader .rowLink {
+    min-block-size: 0;
+    min-height: 0;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowAside {
+    justify-items: stretch;
+    align-items: stretch;
+    inline-size: 100%;
+    gap: 6px;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowRight {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    text-align: start;
+  }
+  :global([data-console] [data-buyer-tasks]) .rowAction > * {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+.moreLink {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 10px 4px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.moreLink:hover {
+  border-color: var(--muted);
+  background: var(--mist);
+}
+.moreLink svg,
+.linkRowChevron svg {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+}
+.linkRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+}
+.linkRow:hover {
+  border-color: var(--muted);
+  background: var(--mist);
+  color: var(--ink);
+}
+.linkRowIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--mist);
+  color: var(--night);
+}
+.linkRowIcon svg {
+  width: 18px;
+  height: 18px;
+}
+.linkRowText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+.linkRowText strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.linkRowText small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.linkRowChevron {
+  display: flex;
+  flex: none;
+  color: var(--muted);
+}
+:global([data-console]) .state.stateCompact {
+  align-items: flex-start;
+  padding-inline: 0;
+  text-align: start;
+}
+
+@media (max-width: 479px) {
+  /* Thứ tự trong DOM (và tiêu điểm) giữ nguyên: "Quay lại" trước, hiển thị ở dưới. */
+  .confirmActions[data-stacked] {
+    flex-direction: column-reverse;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+}
+
+/* Nền tối: nút phụ khi trỏ giữ chữ sáng, không đổi sang nền nhạt. */
+:global([data-theme='dark']) .quiet:hover:not(:disabled):not([aria-disabled='true']),
+:global([data-theme='dark']) .secondary:hover:not(:disabled):not([aria-disabled='true']) {
+  background: rgb(255 255 255 / 0.14);
+  color: var(--paper);
 }

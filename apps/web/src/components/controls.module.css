@@ -44,12 +44,18 @@
   transform: translateY(-50%);
   inset-inline-end: 5px;
 }
-.fieldAction {
-  min-width: 40px;
-  min-height: 40px;
+/* Nút nằm trọn trong viền ô: bỏ đệm và chiều cao tối thiểu chung của `button`, nền trong suốt. */
+.withAction .fieldAction {
+  inset-block: 2px;
+  inset-inline-end: 2px;
+  transform: none;
+  inline-size: 40px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-control);
-  background: var(--paper);
+  background: transparent;
 }
 .fieldAction:focus-visible {
   outline-offset: -1px;
@@ -236,4 +242,11 @@
   .switch::after {
     transition: transform var(--dur-1) var(--ease-out-soft);
   }
+}
+
+.fieldAction:hover:not(:disabled) {
+  color: var(--link-hover);
+}
+.withAction .fieldAction:hover:not(:disabled) {
+  background: var(--mist);
 }

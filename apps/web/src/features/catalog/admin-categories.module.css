@@ -1,0 +1,69 @@
+/* Lưới loại hoa: ảnh vuông nhỏ, tên và số sản phẩm, menu thao tác. */
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+.card {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+}
+.picture {
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--muted);
+}
+.picture :is(picture, img) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.picture > svg {
+  inline-size: 28px;
+  block-size: 28px;
+}
+.info {
+  display: grid;
+  min-width: 0;
+}
+.info a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+.info a:hover {
+  color: var(--link-hover);
+}
+.info span {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+@media (min-width: 640px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1700px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

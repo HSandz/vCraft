@@ -6,7 +6,7 @@ import { inboxRoles } from '../features/messaging/api';
 import { useNotificationStream } from '../features/notifications/api';
 import { NotificationBell } from '../features/notifications/bell';
 import { CommandSearch } from '../features/workspace/command-search';
-import { isFarmPath } from '../features/workspace/navigation';
+import { consoleTone, inFarmChannel } from '../features/workspace/navigation';
 import { artisanWorkQueryOptions } from '../features/workspace/work-items';
 import { useMinWidth } from '../lib/media-query';
 import { Icon } from './icons';
@@ -124,7 +124,7 @@ const workspaceTitle = (user: User | null | undefined, pathname: string) =>
   user?.role === 'shipper'
     ? 'Giao hàng'
     : user?.role === 'member'
-      ? user.farm && isFarmPath(pathname)
+      ? inFarmChannel(user, pathname)
         ? 'Kênh nhà vườn'
         : 'Sổ đặt hoa'
       : 'Ban quản lý làng hoa';
@@ -136,7 +136,7 @@ const workspaceTitle = (user: User | null | undefined, pathname: string) =>
 function spaceSwitch(user: User | null | undefined, pathname: string) {
   if (user?.role !== 'member') return null;
   if (!user.farm) return { label: 'Mở nhà vườn', to: '/mo-nha-vuon' };
-  if (isFarmPath(pathname)) return { label: 'Về mua hàng', to: '/khach-hang' };
+  if (inFarmChannel(user, pathname)) return { label: 'Về mua hàng', to: '/khach-hang' };
   return {
     label: 'Kênh nhà vườn',
     to: user.farm.status === 'active' ? '/quan-ly' : '/quan-ly/ho-so',
@@ -192,25 +192,34 @@ function AccountLinks({
       {switchTo && (
         <NavLink to={switchTo.to} end className={styles.accountSwitch} onClick={close}>
           <span className={styles.accountRowMain}>
-            <Icon name={user.farm && isFarmPath(pathname) ? 'shoppingBag' : 'greenhouse'} />
+            <Icon name={inFarmChannel(user, pathname) ? 'shoppingBag' : 'greenhouse'} />
             <span>{switchTo.label}</span>
           </span>
         </NavLink>
       )}
 
       <NavLink to={roleHome(user)} end onClick={close}>
-        <span>{overviewLabel(user)}</span>
+        <span className={styles.accountRowMain}>
+          <Icon name="layoutGrid" />
+          <span>{overviewLabel(user)}</span>
+        </span>
       </NavLink>
 
       {user.role === 'member' && (
         <NavLink to="/don-mua" onClick={close}>
-          <span>Đơn mua của tôi</span>
+          <span className={styles.accountRowMain}>
+            <Icon name="receipt" />
+            <span>Đơn mua của tôi</span>
+          </span>
         </NavLink>
       )}
 
       {showInbox && (
         <NavLink to="/hop-thu" onClick={close}>
-          <span>Hộp thư</span>
+          <span className={styles.accountRowMain}>
+            <Icon name="message" />
+            <span>Hộp thư</span>
+          </span>
           {inboxUnread > 0 && (
             <span className={styles.menuCount}>{inboxUnread > 99 ? '99+' : inboxUnread}</span>
           )}
@@ -218,18 +227,20 @@ function AccountLinks({
       )}
 
       <NavLink to="/tai-khoan" onClick={close}>
-        <span>Tài khoản</span>
+        <span className={styles.accountRowMain}>
+          <Icon name="user" />
+          <span>Tài khoản</span>
+        </span>
       </NavLink>
 
       {publicTarget && (
         <NavLink to={publicTarget} end onClick={close}>
-          <span>Xem trang công khai</span>
+          <span className={styles.accountRowMain}>
+            <Icon name="eye" />
+            <span>Xem trang công khai</span>
+          </span>
         </NavLink>
       )}
-
-      <NavLink to="/nguon-anh" onClick={close}>
-        <span>Nguồn ảnh &amp; giấy phép</span>
-      </NavLink>
 
       <div className={styles.accountDivider} role="separator" />
       <button
@@ -240,7 +251,10 @@ function AccountLinks({
           onLogout();
         }}
       >
-        Đăng xuất
+        <span className={styles.accountRowMain}>
+          <Icon name="logout" />
+          <span>Đăng xuất</span>
+        </span>
       </button>
     </nav>
   );
@@ -692,10 +706,11 @@ export function SiteHeader({
   return (
     <>
       <header
-        className={`${styles.header} ${transparent ? styles.transparent : ''} ${workspace ? styles.workspaceHeader : ''} ${authOnly ? styles.authHeader : ''}`.trim()}
+        className={`${styles.header} ${transparent ? styles.transparent : ''} ${workspace ? styles.workspaceHeader : ''} ${authOnly ? styles.authHeader : ''} `.trim()}
         data-theme={transparent ? 'dark' : undefined}
         data-compact={scrolled || undefined}
         data-role-tone={roleTone}
+        data-console={workspace ? consoleTone(user, pathname) : undefined}
       >
         <div className={styles.headerInner}>
           <div className={styles.headerStart}>
@@ -729,7 +744,7 @@ export function SiteHeader({
             )}
             {workspace && switchTo && !authOnly && (
               <Link to={switchTo.to} className={styles.workspaceSwitch}>
-                <Icon name={user?.farm && isFarmPath(pathname) ? 'shoppingBag' : 'greenhouse'} />
+                <Icon name={inFarmChannel(user, pathname) ? 'shoppingBag' : 'greenhouse'} />
                 <span>{switchTo.label}</span>
               </Link>
             )}

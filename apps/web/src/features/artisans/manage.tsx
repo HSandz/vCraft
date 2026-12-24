@@ -1,12 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useBlocker } from 'react-router';
+import { Link, useBlocker, useLocation, useSearchParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
+import { Drawer } from '../../components/drawer';
 import { FactList } from '../../components/fact-list';
+import { Icon } from '../../components/icons';
+import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, ConfirmDialog, Empty, Notice, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { date } from '../../lib/format';
 import { notify } from '../../lib/notify';
+import { useActiveInView } from '../../lib/use-active-in-view';
 import type { Category, Certificate } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -51,12 +55,74 @@ export function MyProfilePage() {
   );
 }
 
+const profileStatus = {
+  active: 'Hồ sơ đã được duyệt',
+  pending: 'Đang chờ Ban quản lý duyệt',
+  rejected: 'Hồ sơ bị từ chối',
+  suspended: 'Nhà vườn đang tạm ngưng',
+};
+
+const nextStep = {
+  pending:
+    'Ban quản lý đang xem ảnh minh chứng. Vườn chưa hiển thị công khai cho tới khi được duyệt; bạn vẫn sửa được thông tin và ảnh bên dưới.',
+  rejected: 'Sửa thông tin hoặc ảnh minh chứng bên dưới, lưu lại rồi nộp lại để được duyệt.',
+  suspended:
+    'Hồ sơ công khai, sản phẩm và chào giá của vườn đang được ẩn. Tài khoản của bạn vẫn đăng nhập và mua hàng bình thường. Liên hệ Ban quản lý để biết thêm và mở lại nhà vườn.',
+};
+
 function ProfileLoader() {
   const profile = useWorkspaceQuery<OwnerProfile>(ownerProfilePath);
+  const value = profile.data;
   return (
-    <Workspace title="Hồ sơ nhà vườn">
+    <Workspace
+      title="Hồ sơ nhà vườn"
+      subtitle={
+        value && (
+          <span className={manageStyles.headRow}>
+            {value.status === 'active' && (
+              <StatusPill status={value.status} label={profileStatus[value.status]} />
+            )}
+            {(value.status === 'active' || value.status === 'suspended') &&
+              value.review.reviewedAt && <span>Xét ngày {date(value.review.reviewedAt)}</span>}
+          </span>
+        )
+      }
+      actions={
+        value?.status === 'active' && value.publicReady ? (
+          <ActionLink tone="secondary" to={`/nha-vuon/${value.slug}`}>
+            <Icon name="external" />
+            Mở hồ sơ công khai
+          </ActionLink>
+        ) : undefined
+      }
+    >
       <QueryContent query={profile}>{(value) => <ProfileContent profile={value} />}</QueryContent>
     </Workspace>
+  );
+}
+
+/** Ba bước duyệt hồ sơ; chỉ ghi ngày khi máy chủ có ngày thật. */
+function ReviewSteps({ profile }: { profile: OwnerProfile }) {
+  const rejectedAt = profile.status === 'rejected' ? profile.review.reviewedAt : null;
+  return (
+    <Stepper
+      className={manageStyles.reviewSteps}
+      label="Các bước duyệt hồ sơ"
+      current="review"
+      steps={[
+        {
+          key: 'sent',
+          label: 'Đã gửi hồ sơ',
+          note: profile.submittedAt ? date(profile.submittedAt) : undefined,
+        },
+        {
+          key: 'review',
+          label: 'Ban quản lý xem xét',
+          note: rejectedAt ? `Từ chối ngày ${date(rejectedAt)}` : undefined,
+        },
+        { key: 'approved', label: 'Được duyệt' },
+      ]}
+    />
   );
 }
 
@@ -81,7 +147,6 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
   const active = profile.status === 'active';
   const [dirtyMap, setDirtyMap] = useState<Partial<Record<SectionKey, boolean>>>({});
   const [savingAll, setSavingAll] = useState(false);
-  const [activeSection, setActiveSection] = useState<string>('gian-hang');
   const controllers = useRef<Partial<Record<SectionKey, SectionController>>>({});
 
   const setDirty = useCallback((key: SectionKey, dirty: boolean) => {
@@ -104,7 +169,11 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [hasUnsaved]);
 
-  const blocker = useBlocker(hasUnsaved);
+  // Đổi mục trong cùng trang không mất dữ liệu đang nhập (mục đã mở vẫn được giữ) nên không chặn.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      hasUnsaved && currentLocation.pathname !== nextLocation.pathname,
+  );
 
   const navItems = active
     ? [
@@ -123,29 +192,17 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
           { id: 'minh-chung', label: 'Ảnh minh chứng' },
         ];
 
-  useEffect(() => {
-    const ids = active
-      ? ['gian-hang', 'anh', 'vi-tri', 'ngan-hang', 'nhan-vien', 'lich', 'chung-nhan']
-      : profile.status === 'suspended'
-        ? []
-        : ['gian-hang', 'minh-chung'];
-    if (!ids.length) return;
-    const targets = ids
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => Boolean(el));
-    if (!targets.length) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((entry) => entry.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
-        if (visible[0]?.target.id) setActiveSection(visible[0].target.id);
-      },
-      { rootMargin: '-18% 0px -65% 0px', threshold: 0 },
-    );
-    targets.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [active, profile.status]);
+  // Vườn đang hoạt động: mỗi lần một mục, theo `?muc=`; liên kết cũ dạng `#ngan-hang` vẫn mở đúng mục.
+  const [params, setParams] = useSearchParams();
+  const { hash } = useLocation();
+  const wanted = hash.slice(1) || params.get('muc');
+  const current = navItems.find((item) => item.id === wanted)?.id ?? 'gian-hang';
+  const tabStrip = useActiveInView<HTMLElement>(current);
+  // Mục chỉ dựng khi mở lần đầu (bản đồ cần khung có kích thước), sau đó giữ nguyên để không mất chữ đã gõ.
+  const [visited, setVisited] = useState<string[]>([current]);
+  if (!visited.includes(current)) setVisited([...visited, current]);
+  const shows = (id: string) => !active || visited.includes(id);
+  const hiddenIn = (id: string) => active && current !== id;
 
   const handleSaveAll = async () => {
     if (savingAll || !dirtyKeys.length) return;
@@ -155,6 +212,11 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
       for (const key of dirtyKeys) {
         const ok = await controllers.current[key]?.save();
         if (ok) okCount += 1;
+        // Lưu lỗi: mở đúng mục để thấy ô sai.
+        else if (active) {
+          setParams({ muc: key }, { replace: true });
+          break;
+        }
       }
       if (okCount === dirtyKeys.length && okCount > 0) {
         notify.success('Đã lưu thay đổi hồ sơ');
@@ -173,241 +235,239 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
     notify.info('Đã hoàn tác thay đổi chưa lưu');
   };
 
-  const status = {
-    active: 'Hồ sơ đã được duyệt',
-    pending: 'Đang chờ Ban quản lý duyệt',
-    rejected: 'Hồ sơ bị từ chối',
-    suspended: 'Nhà vườn đang tạm ngưng',
-  }[profile.status];
+  const reason = profile.review.reason || profile.statusReason;
+  const hasNotes = Boolean(
+    (active && reason) || (active && !profile.publicReady) || profile.pendingChangeRequest,
+  );
 
   return (
     <>
-      <section className={styles.panel}>
-        <h2>{status}</h2>
-        <FactList
-          items={[
-            { label: 'Lý do', value: profile.review.reason || profile.statusReason, wide: true },
-            {
-              label: 'Ngày xem xét',
-              value: profile.review.reviewedAt && date(profile.review.reviewedAt),
-            },
-          ]}
-        />
-        {active &&
-          (profile.publicReady ? (
-            <div className={styles.actions}>
-              <ActionLink tone="quiet" to={`/nha-vuon/${profile.slug}`}>
-                Mở hồ sơ công khai
-              </ActionLink>
-            </div>
-          ) : (
+      {profile.status !== 'active' && (
+        <section
+          className={`${styles.panel} ${manageStyles.statusBanner}`}
+          data-state={profile.status}
+        >
+          <div className={manageStyles.statusText}>
+            <h2>{profileStatus[profile.status]}</h2>
+            {reason && (
+              <p>
+                <strong>Lý do:</strong> {reason}
+              </p>
+            )}
+            <p>{nextStep[profile.status]}</p>
+            {profile.status === 'rejected' && (
+              <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" primary />
+            )}
+          </div>
+          {profile.status !== 'suspended' && <ReviewSteps profile={profile} />}
+        </section>
+      )}
+      {hasNotes && (
+        <section className={manageStyles.head}>
+          {active && <FactList items={[{ label: 'Lý do', value: reason, wide: true }]} />}
+          {active && !profile.publicReady && (
             <Notice tone="warning" title="Hồ sơ chưa hiển thị trên triển lãm">
-              <p>Bổ sung các mục sau để hồ sơ xuất hiện trên triển lãm:</p>
+              <p>Bổ sung các mục sau: {profile.missingFields.join(', ')}.</p>
+            </Notice>
+          )}
+          {profile.pendingChangeRequest && (
+            <Notice
+              tone="info"
+              title={`Đang chờ Ban quản lý duyệt thay đổi (v${profile.pendingChangeRequest.version})`}
+            >
               <ul>
-                {profile.missingFields.map((field) => (
-                  <li key={field}>{field}</li>
+                {changeRequestItems(profile.pendingChangeRequest).map((item) => (
+                  <li key={item}>{item}</li>
                 ))}
               </ul>
             </Notice>
-          ))}
-        {profile.pendingChangeRequest && (
-          <Notice
-            tone="info"
-            title={`Đang chờ Ban quản lý duyệt thay đổi (v${profile.pendingChangeRequest.version})`}
-          >
-            <ul>
-              {changeRequestItems(profile.pendingChangeRequest).map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </Notice>
-        )}
-      </section>
-      {profile.status === 'suspended' ? (
-        <section className={styles.panel}>
-          <h2>Nhà vườn đang tạm ngưng</h2>
-          <p>
-            Hồ sơ công khai, sản phẩm và chào giá của vườn đang được ẩn. Tài khoản của bạn vẫn đăng
-            nhập và mua hàng bình thường. Liên hệ Ban quản lý để biết thêm và mở lại nhà vườn.
-          </p>
+          )}
         </section>
-      ) : (
-        <div className={manageStyles.layout}>
-          {navItems.length > 0 && (
-            <nav className={manageStyles.sectionNav} aria-label="Các mục hồ sơ nhà vườn">
-              <p className={manageStyles.navTitle}>Mục hồ sơ</p>
+      )}
+      {profile.status !== 'suspended' && (
+        <div className={`${manageStyles.layout} ${manageStyles.single}`}>
+          {active && (
+            <nav ref={tabStrip} className={styles.sectionTabs} aria-label="Các mục hồ sơ nhà vườn">
               {navItems.map((item) => (
-                <a
+                <Link
                   key={item.id}
-                  href={`#${item.id}`}
-                  className={manageStyles.navLink}
-                  aria-current={activeSection === item.id ? 'location' : undefined}
-                  onClick={() => setActiveSection(item.id)}
+                  to={{ search: `?muc=${item.id}` }}
+                  replace
+                  aria-current={current === item.id ? 'page' : undefined}
                 >
-                  <span>{item.label}</span>
+                  {item.label}
                   {item.dirtyKey && dirtyMap[item.dirtyKey] && (
                     <span className={manageStyles.dirtyDot} aria-label="Có thay đổi chưa lưu" />
                   )}
-                </a>
+                </Link>
               ))}
             </nav>
           )}
           <div className={manageStyles.sections}>
-            <section id="gian-hang" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-              <h2>{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
-              <QueryContent
-                query={categories}
-                empty={(items) => !items.length}
-                emptyTitle="Chưa có phân loại hoa"
-                next="Liên hệ Ban quản lý để bổ sung."
+            {shows('gian-hang') && (
+              <section
+                id="gian-hang"
+                hidden={hiddenIn('gian-hang')}
+                className={`${styles.panel} ${manageStyles.sectionPanel}`}
               >
-                {(items) => (
-                  <div className={previewStyles.splitLayout}>
-                    <div>
-                      <ProfileForm
-                        key={profile.status}
-                        profile={profile}
-                        categories={items}
-                        onDraftChange={setPreviewDraft}
-                        onDirtyChange={(dirty) => setDirty('gian-hang', dirty)}
-                        register={(ctrl) => registerController('gian-hang', ctrl)}
-                      />
-                      <div className={previewStyles.mobilePreview}>
-                        <Disclosure summary="Xem trước trang hồ sơ công khai">
-                          <PublicProfilePreview
-                            profile={profile}
-                            categories={items}
-                            draft={previewDraft}
-                          />
-                        </Disclosure>
+                <h2>{active ? 'Thông tin công khai' : 'Thông tin đăng ký'}</h2>
+                <QueryContent
+                  query={categories}
+                  empty={(items) => !items.length}
+                  emptyTitle="Chưa có phân loại hoa"
+                  next="Liên hệ Ban quản lý để bổ sung."
+                >
+                  {(items) => (
+                    <div className={previewStyles.splitLayout}>
+                      <div>
+                        <ProfileForm
+                          key={profile.status}
+                          profile={profile}
+                          categories={items}
+                          onDraftChange={setPreviewDraft}
+                          onDirtyChange={(dirty) => setDirty('gian-hang', dirty)}
+                          register={(ctrl) => registerController('gian-hang', ctrl)}
+                        />
+                        <div className={previewStyles.mobilePreview}>
+                          <Disclosure summary="Xem trước trang hồ sơ công khai">
+                            <PublicProfilePreview
+                              profile={profile}
+                              categories={items}
+                              draft={previewDraft}
+                            />
+                          </Disclosure>
+                        </div>
+                      </div>
+                      <div className={previewStyles.desktopPreview}>
+                        <PublicProfilePreview
+                          profile={profile}
+                          categories={items}
+                          draft={previewDraft}
+                        />
                       </div>
                     </div>
-                    <div className={previewStyles.desktopPreview}>
-                      <PublicProfilePreview
-                        profile={profile}
-                        categories={items}
-                        draft={previewDraft}
-                      />
-                    </div>
-                  </div>
-                )}
-              </QueryContent>
-            </section>
+                  )}
+                </QueryContent>
+              </section>
+            )}
             {!active && (
               <section id="minh-chung" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
                 <h2>Ảnh minh chứng</h2>
-                <MediaEditor
-                  ownerType="artisan-evidence"
-                  ownerId={profile.id}
-                  images={profile.evidence}
-                  maximum={5}
-                  label="Ảnh minh chứng hồ sơ"
-                />
-                {profile.status === 'rejected' && (
-                  <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" />
-                )}
+                <div className={manageStyles.evidence}>
+                  <MediaEditor
+                    ownerType="artisan-evidence"
+                    ownerId={profile.id}
+                    images={profile.evidence}
+                    maximum={5}
+                    label="Ảnh minh chứng hồ sơ"
+                  />
+                  <div className={manageStyles.evidenceHelp}>
+                    <h3>Ảnh được dùng để xét duyệt</h3>
+                    <ul>
+                      <li>Ảnh chụp vườn, thấy rõ địa điểm ở Tây Tựu.</li>
+                      <li>Hoặc giấy xác nhận thành viên hợp tác xã, hội làng nghề.</li>
+                      <li>Từ một đến năm ảnh.</li>
+                    </ul>
+                  </div>
+                </div>
               </section>
             )}
             {active && (
               <>
-                <section id="anh" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-                  <h2>Ảnh nhà vườn</h2>
-                  <h3>Ảnh đại diện</h3>
-                  <MediaEditor
-                    ownerType="artisan-avatar"
-                    ownerId={profile.id}
-                    images={profile.public.avatar ? [profile.public.avatar] : []}
-                    maximum={1}
-                    label="Ảnh đại diện"
-                  />
-                  <h3>Ảnh vườn</h3>
-                  <div className={manageStyles.photoTiles}>
-                    <MediaEditor
-                      ownerType="artisan-garden"
-                      ownerId={profile.id}
-                      images={profile.public.gardenPhotos}
-                      maximum={10}
-                      label="Ảnh vườn"
+                {shows('anh') && (
+                  <section
+                    id="anh"
+                    hidden={hiddenIn('anh')}
+                    className={`${styles.panel} ${manageStyles.sectionPanel}`}
+                  >
+                    <h2>Ảnh nhà vườn</h2>
+                    <div className={manageStyles.photos}>
+                      <div>
+                        <h3>Ảnh đại diện</h3>
+                        <MediaEditor
+                          ownerType="artisan-avatar"
+                          ownerId={profile.id}
+                          images={profile.public.avatar ? [profile.public.avatar] : []}
+                          maximum={1}
+                          label="Ảnh đại diện"
+                        />
+                      </div>
+                      <div>
+                        <h3>Ảnh vườn</h3>
+                        <MediaEditor
+                          ownerType="artisan-garden"
+                          ownerId={profile.id}
+                          images={profile.public.gardenPhotos}
+                          maximum={10}
+                          label="Ảnh vườn"
+                        />
+                      </div>
+                    </div>
+                  </section>
+                )}
+                {shows('vi-tri') && (
+                  <section
+                    id="vi-tri"
+                    hidden={hiddenIn('vi-tri')}
+                    className={`${styles.panel} ${manageStyles.sectionPanel}`}
+                  >
+                    <h2>Vị trí vườn</h2>
+                    <LocationForm
+                      profile={profile}
+                      onDirtyChange={(dirty) => setDirty('vi-tri', dirty)}
+                      register={(ctrl) => registerController('vi-tri', ctrl)}
                     />
-                  </div>
-                </section>
-                <section id="vi-tri" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-                  <h2>Vị trí vườn</h2>
-                  <LocationForm
-                    profile={profile}
-                    onDirtyChange={(dirty) => setDirty('vi-tri', dirty)}
-                    register={(ctrl) => registerController('vi-tri', ctrl)}
-                  />
-                </section>
-                <section id="ngan-hang" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-                  <h2>Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
-                  <p>Chỉ chủ hộ và Ban quản lý nhìn thấy thông tin tài khoản này.</p>
-                  <BankForm
-                    profile={profile}
-                    onDirtyChange={(dirty) => setDirty('ngan-hang', dirty)}
-                    register={(ctrl) => registerController('ngan-hang', ctrl)}
-                  />
-                </section>
-                <section id="nhan-vien" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-                  <h2>Nhân viên nhà vườn</h2>
-                  <StaffSection />
-                </section>
-                <section id="lich" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-                  <h2>Lịch tham quan</h2>
-                  <VisitForm
-                    visit={profile.visit}
-                    onDirtyChange={(dirty) => setDirty('lich', dirty)}
-                    register={(ctrl) => registerController('lich', ctrl)}
-                  />
-                </section>
-                <section id="chung-nhan" className={`${styles.panel} ${manageStyles.sectionPanel}`}>
-                  <h2>Chứng nhận</h2>
-                  {profile.public.certificates.length ? (
-                    <ul className={styles.list}>
-                      {profile.public.certificates.map((item) => (
-                        <li key={item.id}>
-                          <div className={manageStyles.certHead}>
-                            <h3>{item.name}</h3>
-                            <StatusPill
-                              status={item.verified ? 'active' : 'pending'}
-                              label={item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
-                            />
-                            {item.expired && <StatusPill status="expired" label="Hết hạn" />}
-                          </div>
-                          <FactList
-                            items={[
-                              { label: 'Đơn vị cấp', value: item.issuer },
-                              { label: 'Ngày cấp', value: date(item.issuedOn) },
-                              { label: 'Hết hạn', value: item.expiresOn && date(item.expiresOn) },
-                            ]}
-                          />
-                          <Disclosure summary={<>Sửa chứng nhận {item.name}</>}>
-                            <CertificateForm certificate={item} />
-                          </Disclosure>
-                          <MediaEditor
-                            ownerType="certificate"
-                            ownerId={item.id}
-                            label="Ảnh chứng nhận"
-                            images={item.image ? [item.image] : []}
-                            maximum={1}
-                          />
-                          <Command
-                            endpoint={`${ownerProfilePath}/certificates/${item.id}`}
-                            method="DELETE"
-                            label="Xóa chứng nhận"
-                            danger
-                            confirm="Chứng nhận bị xóa khỏi hồ sơ vườn và không khôi phục được."
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <Empty title="Chưa có chứng nhận">Thêm chứng nhận nếu vườn đã được cấp.</Empty>
-                  )}
-                  <Disclosure summary="Thêm chứng nhận">
-                    <CertificateForm />
-                  </Disclosure>
-                </section>
+                  </section>
+                )}
+                {shows('ngan-hang') && (
+                  <section
+                    id="ngan-hang"
+                    hidden={hiddenIn('ngan-hang')}
+                    className={`${styles.panel} ${manageStyles.sectionPanel}`}
+                  >
+                    <h2>Tài khoản ngân hàng nhận thanh toán (cần xác minh)</h2>
+                    <div className={manageStyles.split}>
+                      <BankForm
+                        profile={profile}
+                        onDirtyChange={(dirty) => setDirty('ngan-hang', dirty)}
+                        register={(ctrl) => registerController('ngan-hang', ctrl)}
+                      />
+                      <BankCard bank={profile.bank} />
+                    </div>
+                  </section>
+                )}
+                {shows('nhan-vien') && (
+                  <section
+                    id="nhan-vien"
+                    hidden={hiddenIn('nhan-vien')}
+                    className={`${styles.panel} ${manageStyles.sectionPanel}`}
+                  >
+                    <StaffSection />
+                  </section>
+                )}
+                {shows('lich') && (
+                  <section
+                    id="lich"
+                    hidden={hiddenIn('lich')}
+                    className={`${styles.panel} ${manageStyles.sectionPanel}`}
+                  >
+                    <h2>Lịch tham quan</h2>
+                    <VisitForm
+                      visit={profile.visit}
+                      onDirtyChange={(dirty) => setDirty('lich', dirty)}
+                      register={(ctrl) => registerController('lich', ctrl)}
+                    />
+                  </section>
+                )}
+                {shows('chung-nhan') && (
+                  <section
+                    id="chung-nhan"
+                    hidden={hiddenIn('chung-nhan')}
+                    className={`${styles.panel} ${manageStyles.sectionPanel}`}
+                  >
+                    <Certificates items={profile.public.certificates} />
+                  </section>
+                )}
               </>
             )}
           </div>
@@ -621,6 +681,7 @@ function ProfileForm({
                 as="textarea"
                 name="story"
                 label="Câu chuyện của vườn"
+                rows={6}
                 maxLength={5000}
                 defaultValue={profile.public.story}
               />
@@ -715,10 +776,11 @@ function LocationForm({
   return (
     <form
       ref={formRef}
+      className={manageStyles.location}
       onChange={() => onDirtyChange?.(true)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
-      <div className={styles.grid}>
+      <div className={manageStyles.coords}>
         <Control
           {...input}
           type="number"
@@ -749,29 +811,53 @@ function LocationForm({
             onDirtyChange?.(true);
           }}
         />
+        <label className={styles.check}>
+          <input
+            type="checkbox"
+            name="confirmOutside"
+            defaultChecked={profile.public.outsideArea}
+          />{' '}
+          Xác nhận vị trí nếu nằm ngoài khu làng hoa
+        </label>
+        {write.fields.confirmOutside && <p role="alert">{write.fields.confirmOutside.join(' ')}</p>}
+        <Feedback error={write.error} />
+        <Button busy={write.isPending} disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : 'Lưu vị trí'}
+        </Button>
       </div>
-      <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
-        <LocationMap
-          lat={lat}
-          lng={lng}
-          center={center.data?.center ?? FALLBACK_CENTER}
-          onPick={(nextLat, nextLng) => {
-            setLat(formatCoordinate(nextLat));
-            setLng(formatCoordinate(nextLng));
-            onDirtyChange?.(true);
-          }}
-        />
-      </Suspense>
-      <label className={styles.check}>
-        <input type="checkbox" name="confirmOutside" defaultChecked={profile.public.outsideArea} />{' '}
-        Xác nhận vị trí nếu nằm ngoài khu làng hoa
-      </label>
-      {write.fields.confirmOutside && <p role="alert">{write.fields.confirmOutside.join(' ')}</p>}
-      <Feedback error={write.error} />
-      <Button busy={write.isPending} disabled={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : 'Lưu vị trí'}
-      </Button>
+      <div className={manageStyles.mapCell}>
+        <Suspense fallback={<p role="status">Đang tải bản đồ…</p>}>
+          <LocationMap
+            lat={lat}
+            lng={lng}
+            center={center.data?.center ?? FALLBACK_CENTER}
+            onPick={(nextLat, nextLng) => {
+              setLat(formatCoordinate(nextLat));
+              setLng(formatCoordinate(nextLng));
+              onDirtyChange?.(true);
+            }}
+          />
+        </Suspense>
+      </div>
     </form>
+  );
+}
+
+function BankCard({ bank }: { bank: OwnerProfile['bank'] }) {
+  return (
+    <aside className={manageStyles.bankCard} aria-label="Tài khoản đang dùng">
+      <Icon name="wallet" />
+      {bank?.bankAccountNumber ? (
+        <>
+          <span>{bank.bankCode}</span>
+          <strong>{bank.bankAccountNumber}</strong>
+          <span>{bank.bankAccountHolder}</span>
+          <small>Tài khoản đang nhận tiền. Thay đổi chỉ áp dụng sau khi Ban quản lý duyệt.</small>
+        </>
+      ) : (
+        <span>Chưa có tài khoản nhận tiền.</span>
+      )}
+    </aside>
   );
 }
 
@@ -878,34 +964,65 @@ function staffError(error: Error | null): Error | null {
 
 function StaffSection() {
   const query = useWorkspaceQuery<FarmStaffMember[]>(ownerProfilePath + '/staff');
+  const [adding, setAdding] = useState(false);
   const write = useWrite(
     (values: FormData) =>
       addFarmStaff({ email: text(values, 'email'), title: text(values, 'title') || null }),
-    () => notify.success('Đã thêm nhân viên vườn'),
+    () => {
+      notify.success('Đã thêm nhân viên vườn');
+      setAdding(false);
+    },
   );
+  const formId = useId();
   const input = { errors: write.fields, disabled: write.isPending };
+  const activeCount = query.data?.filter((member) => member.active).length;
   return (
     <>
+      <div className={manageStyles.sectionHead}>
+        <div>
+          <h2>Nhân viên nhà vườn</h2>
+          {activeCount !== undefined && <p>Đang hoạt động: {activeCount}/10 tài khoản.</p>}
+        </div>
+        <Button type="button" tone="secondary" onClick={() => setAdding(true)}>
+          <Icon name="plus" />
+          Thêm nhân viên bằng email
+        </Button>
+      </div>
       <QueryContent
         query={query}
         empty={(items) => !items.length}
         emptyTitle="Chưa có tài khoản nhân viên"
         next="Tối đa 10 tài khoản nhân viên đang hoạt động để phụ trách sản phẩm, lô hoa và giao nhận."
       >
-        {(items) => {
-          const activeCount = items.filter((s) => s.active).length;
-          return (
-            <>
-              <p>Đang hoạt động: {activeCount}/10 tài khoản.</p>
-              <ul className={styles.list}>
-                {items.map((member) => (
-                  <li key={member.id}>
-                    <div>
-                      <strong>{member.fullName}</strong>
-                      {member.title ? ` · ${member.title}` : ''} · {member.email}
-                      {member.phone ? ` · ${member.phone}` : ''} ·{' '}
-                      {member.active ? 'Hoạt động' : 'Đã thu hồi'}
-                    </div>
+        {(items) => (
+          <table className={manageStyles.staff}>
+            <thead>
+              <tr>
+                <th scope="col">Họ tên</th>
+                <th scope="col">Vai trò</th>
+                <th scope="col">Liên hệ</th>
+                <th scope="col">Trạng thái</th>
+                <th scope="col">
+                  <span className={manageStyles.sr}>Thao tác</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((member) => (
+                <tr key={member.id}>
+                  <th scope="row">{member.fullName}</th>
+                  <td>{member.title}</td>
+                  <td>
+                    <span>{member.email}</span>
+                    {member.phone && <span>{member.phone}</span>}
+                  </td>
+                  <td>
+                    <StatusPill
+                      status={member.active ? 'active' : 'paused'}
+                      label={member.active ? 'Hoạt động' : 'Đã thu hồi'}
+                    />
+                  </td>
+                  <td>
                     {member.active && (
                       <Command
                         endpoint={`${ownerProfilePath}/staff/${member.id}`}
@@ -915,16 +1032,29 @@ function StaffSection() {
                         confirm={`Thu hồi quyền nhân viên ${member.fullName}? Mọi phiên đăng nhập của tài khoản này sẽ bị đóng ngay lập tức.`}
                       />
                     )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          );
-        }}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </QueryContent>
-      <Disclosure summary="Thêm nhân viên bằng email">
-        <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-          <div className={styles.grid}>
+      {adding && (
+        <Drawer
+          open
+          size="wide"
+          title="Thêm nhân viên"
+          onClose={() => setAdding(false)}
+          footer={
+            <Button form={formId} busy={write.isPending} disabled={write.isPending}>
+              {write.isPending ? 'Đang thêm…' : 'Thêm nhân viên'}
+            </Button>
+          }
+        >
+          <form
+            id={formId}
+            onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+          >
             <Control
               {...input}
               name="email"
@@ -940,13 +1070,10 @@ function StaffSection() {
               maxLength={80}
               placeholder="VD: Quản lý đóng gói"
             />
-          </div>
-          <Feedback error={staffError(write.error)} />
-          <Button busy={write.isPending} disabled={write.isPending}>
-            {write.isPending ? 'Đang thêm…' : 'Thêm nhân viên'}
-          </Button>
-        </form>
-      </Disclosure>
+            <Feedback error={staffError(write.error)} />
+          </form>
+        </Drawer>
+      )}
     </>
   );
 }
@@ -1012,94 +1139,216 @@ function VisitForm({
   }, [register, write, onDirtyChange]);
 
   const input = { errors: write.fields, disabled: write.isPending };
+  // Cột trạng thái đọc theo hai ô giờ đang nhập, không chỉ theo lịch đã lưu.
+  const savedClosed = weekdays.map((_, i) => !visit.schedule[i]);
+  const [closed, setClosed] = useState(savedClosed);
+  const syncClosed = (form: HTMLFormElement) => {
+    onDirtyChange?.(true);
+    const values = new FormData(form);
+    setClosed(
+      weekdays.map(
+        (_, i) => !text(values, `schedule.${i}.open`) && !text(values, `schedule.${i}.close`),
+      ),
+    );
+  };
   return (
     <form
       ref={formRef}
-      onInput={() => onDirtyChange?.(true)}
-      onChange={() => onDirtyChange?.(true)}
+      className={manageStyles.visit}
+      onInput={(event) => syncClosed(event.currentTarget)}
+      onChange={(event) => syncClosed(event.currentTarget)}
+      onReset={() => setClosed(savedClosed)}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
-      <label className={styles.check}>
-        <input type="checkbox" name="enabled" defaultChecked={visit.enabled} /> Vườn có đón khách
-      </label>
-      <p>Bỏ trống cả hai giờ cho ngày nghỉ.</p>
-      {write.fields.schedule && <p role="alert">{write.fields.schedule.join(' ')}</p>}
-      {weekdays.map((day, i) => (
-        <fieldset key={day}>
-          <legend>{day}</legend>
-          <div className={styles.grid}>
-            <Control
-              {...input}
-              type="time"
-              name={`schedule.${i}.open`}
-              label={`Giờ mở cửa ${day}`}
-              defaultValue={visit.schedule[i]?.open}
-            />
-            <Control
-              {...input}
-              type="time"
-              name={`schedule.${i}.close`}
-              label={`Giờ đóng cửa ${day}`}
-              defaultValue={visit.schedule[i]?.close}
-            />
+      <div>
+        <label className={styles.check}>
+          <input type="checkbox" name="enabled" defaultChecked={visit.enabled} /> Vườn có đón khách
+        </label>
+        {write.fields.schedule && <p role="alert">{write.fields.schedule.join(' ')}</p>}
+        <div className={manageStyles.week}>
+          <div className={manageStyles.weekHead} aria-hidden="true">
+            <span>Ngày</span>
+            <span>Mở cửa</span>
+            <span>Đóng cửa</span>
+            <span>Trạng thái</span>
           </div>
+          {weekdays.map((day, i) => (
+            <div key={day} className={manageStyles.weekRow} role="group" aria-label={day}>
+              <strong>{day}</strong>
+              <Control
+                {...input}
+                type="time"
+                name={`schedule.${i}.open`}
+                label={`Giờ mở cửa ${day}`}
+                defaultValue={visit.schedule[i]?.open}
+              />
+              <Control
+                {...input}
+                type="time"
+                name={`schedule.${i}.close`}
+                label={`Giờ đóng cửa ${day}`}
+                defaultValue={visit.schedule[i]?.close}
+              />
+              <span className={closed[i] ? manageStyles.off : manageStyles.on}>
+                {closed[i] ? 'Nghỉ' : 'Đón khách'}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className={manageStyles.note}>Bỏ trống cả hai giờ cho ngày nghỉ.</p>
+      </div>
+      <div>
+        <fieldset className={manageStyles.chips}>
+          <legend>Hoạt động</legend>
+          {Object.entries(activities).map(([key, label]) => (
+            <label className={styles.check} key={key}>
+              <input
+                type="checkbox"
+                name="activities"
+                value={key}
+                defaultChecked={visit.activities.includes(key)}
+              />{' '}
+              {label}
+            </label>
+          ))}
         </fieldset>
-      ))}
-      <fieldset>
-        <legend>Hoạt động</legend>
-        {Object.entries(activities).map(([key, label]) => (
-          <label className={styles.check} key={key}>
-            <input
-              type="checkbox"
-              name="activities"
-              value={key}
-              defaultChecked={visit.activities.includes(key)}
-            />{' '}
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      <Control
-        {...input}
-        name="fee"
-        label="Phí tham khảo"
-        defaultValue={visit.fee}
-        maxLength={200}
-      />
-      <Control
-        {...input}
-        as="textarea"
-        name="notes"
-        label="Lưu ý khi ghé vườn"
-        defaultValue={visit.notes}
-        maxLength={1000}
-      />
-      <label className={styles.check}>
-        <input type="checkbox" name="paused" defaultChecked={visit.paused} /> Tạm ngưng đón khách
-      </label>
-      <Control
-        {...input}
-        name="pausedReason"
-        label="Lý do tạm ngưng"
-        defaultValue={visit.pausedReason}
-        maxLength={200}
-      />
-      <Control
-        {...input}
-        name="reopenOn"
-        label="Ngày mở lại"
-        type="date"
-        defaultValue={visit.reopenOn}
-      />
-      <Feedback error={write.error} />
-      <Button busy={write.isPending} disabled={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : 'Lưu lịch tham quan'}
-      </Button>
+        <Control
+          {...input}
+          as="textarea"
+          rows={2}
+          name="fee"
+          label="Phí tham khảo"
+          defaultValue={visit.fee}
+          maxLength={200}
+        />
+        <Control
+          {...input}
+          as="textarea"
+          name="notes"
+          label="Lưu ý khi ghé vườn"
+          defaultValue={visit.notes}
+          maxLength={1000}
+        />
+        <label className={styles.check}>
+          <input type="checkbox" name="paused" defaultChecked={visit.paused} /> Tạm ngưng đón khách
+        </label>
+        <Control
+          {...input}
+          name="pausedReason"
+          label="Lý do tạm ngưng"
+          defaultValue={visit.pausedReason}
+          maxLength={200}
+        />
+        <Control
+          {...input}
+          name="reopenOn"
+          label="Ngày mở lại"
+          type="date"
+          defaultValue={visit.reopenOn}
+        />
+        <Feedback error={write.error} />
+        <Button busy={write.isPending} disabled={write.isPending}>
+          {write.isPending ? 'Đang lưu…' : 'Lưu lịch tham quan'}
+        </Button>
+      </div>
     </form>
   );
 }
 
-function CertificateForm({ certificate }: { certificate?: Certificate }) {
+function Certificates({ items }: { items: Certificate[] }) {
+  // `true` = thêm mới, một chứng nhận = sửa chứng nhận đó.
+  const [editing, setEditing] = useState<Certificate | true | null>(null);
+  const formId = useId();
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <div className={manageStyles.sectionHead}>
+        <h2>Chứng nhận</h2>
+        <Button type="button" tone="secondary" onClick={() => setEditing(true)}>
+          <Icon name="plus" />
+          Thêm chứng nhận
+        </Button>
+      </div>
+      {items.length ? (
+        <ul className={manageStyles.certs}>
+          {items.map((item) => (
+            <li key={item.id}>
+              <div className={manageStyles.certHead}>
+                <h3>{item.name}</h3>
+                <StatusPill
+                  status={item.verified ? 'active' : 'pending'}
+                  label={item.verified ? 'BQL đã xác minh' : 'Nhà vườn tự cung cấp'}
+                />
+                {item.expired && <StatusPill status="expired" label="Hết hạn" />}
+              </div>
+              <FactList
+                items={[
+                  { label: 'Đơn vị cấp', value: item.issuer, wide: true },
+                  { label: 'Ngày cấp', value: date(item.issuedOn) },
+                  { label: 'Hết hạn', value: item.expiresOn && date(item.expiresOn) },
+                ]}
+              />
+              <MediaEditor
+                ownerType="certificate"
+                ownerId={item.id}
+                label="Ảnh chứng nhận"
+                images={item.image ? [item.image] : []}
+                maximum={1}
+              />
+              <div className={manageStyles.certActions}>
+                <Button type="button" tone="secondary" onClick={() => setEditing(item)}>
+                  <Icon name="fileText" />
+                  Sửa chứng nhận <span className={manageStyles.sr}>{item.name}</span>
+                </Button>
+                <Command
+                  endpoint={`${ownerProfilePath}/certificates/${item.id}`}
+                  method="DELETE"
+                  label="Xóa chứng nhận"
+                  danger
+                  confirm="Chứng nhận bị xóa khỏi hồ sơ vườn và không khôi phục được."
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Empty title="Chưa có chứng nhận">Thêm chứng nhận nếu vườn đã được cấp.</Empty>
+      )}
+      {editing && (
+        <Drawer
+          open
+          size="wide"
+          title={editing === true ? 'Thêm chứng nhận' : `Sửa chứng nhận ${editing.name}`}
+          onClose={() => setEditing(null)}
+          footer={
+            <Button form={formId} busy={busy} disabled={busy}>
+              {busy ? 'Đang lưu…' : 'Lưu chứng nhận'}
+            </Button>
+          }
+        >
+          <CertificateForm
+            id={formId}
+            certificate={editing === true ? undefined : editing}
+            onBusy={setBusy}
+            onDone={() => setEditing(null)}
+          />
+        </Drawer>
+      )}
+    </>
+  );
+}
+
+function CertificateForm({
+  id,
+  certificate,
+  onBusy,
+  onDone,
+}: {
+  id: string;
+  certificate?: Certificate;
+  onBusy: (busy: boolean) => void;
+  onDone: () => void;
+}) {
   const write = useWrite(
     (values: FormData) =>
       saveCertificate(certificate?.id, {
@@ -1108,11 +1357,15 @@ function CertificateForm({ certificate }: { certificate?: Certificate }) {
         issuedOn: text(values, 'issuedOn'),
         expiresOn: text(values, 'expiresOn') || null,
       }),
-    () => notify.success('Đã lưu chứng nhận'),
+    () => {
+      notify.success('Đã lưu chứng nhận');
+      onDone();
+    },
   );
+  useEffect(() => onBusy(write.isPending), [write.isPending, onBusy]);
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
+    <form id={id} onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
       <div className={styles.grid}>
         <Control
           {...input}
@@ -1149,9 +1402,6 @@ function CertificateForm({ certificate }: { certificate?: Certificate }) {
         />
       </div>
       <Feedback error={write.error} />
-      <Button busy={write.isPending} disabled={write.isPending}>
-        {write.isPending ? 'Đang lưu…' : 'Lưu chứng nhận'}
-      </Button>
     </form>
   );
 }

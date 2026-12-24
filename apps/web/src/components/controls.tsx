@@ -206,7 +206,7 @@ export function FilePicker({
   };
 
   return (
-    <span className={styles.picker} data-disabled={props.disabled || undefined}>
+    <span className={styles.picker} data-picker data-disabled={props.disabled || undefined}>
       <input
         {...props}
         ref={input}
@@ -220,6 +220,7 @@ export function FilePicker({
       />
       <span
         className={styles.pickerButton}
+        data-picker-button
         aria-hidden="true"
         onClick={() => !props.disabled && input.current?.click()}
       >
@@ -252,7 +253,7 @@ export function FilePicker({
           </button>
         </>
       )}
-      <span id={status} className={styles.pickerStatus}>
+      <span id={status} className={styles.pickerStatus} data-picker-status>
         {names.length === 0
           ? emptyLabel
           : names.length === 1

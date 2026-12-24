@@ -1,0 +1,131 @@
+.chart {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.plot {
+  margin: 0;
+  min-inline-size: 0;
+  font-size: 12px;
+}
+.plot > p {
+  display: grid;
+  place-items: center;
+  block-size: 100%;
+  max-inline-size: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  background: var(--table-head);
+  border-radius: 8px;
+}
+.plot :global(.recharts-cartesian-axis-tick-value) {
+  fill: var(--faint);
+}
+.plot :global(.recharts-surface:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 13px;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend i,
+.tooltip i {
+  inline-size: 10px;
+  block-size: 10px;
+  border-radius: 3px;
+}
+
+.tooltip {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 200px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 6px 20px rgb(34 26 56 / 0.14);
+  font-size: 13px;
+}
+.tooltip strong {
+  font-weight: 600;
+}
+.tooltip > span {
+  color: var(--muted);
+}
+.tooltip dl {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.tooltip dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.tooltip dt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.tooltip dd {
+  margin: 0;
+}
+.tooltip .tooltipTotal {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 4px;
+  font-weight: 600;
+}
+
+.tableWrap {
+  /* Bề rộng bảng không tính vào bề rộng trang: bảng cuộn trong khung này. */
+  contain: inline-size;
+  max-block-size: 320px;
+  overflow: auto;
+}
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.table th,
+.table td {
+  padding: 6px 12px 6px 0;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  white-space: nowrap;
+}
+.table tbody th {
+  font-weight: 400;
+}
+.table thead th {
+  position: sticky;
+  inset-block-start: 0;
+  background: var(--paper);
+  color: var(--muted);
+  font-weight: 600;
+}
+.table small {
+  display: block;
+  color: var(--muted);
+}
+.table .num {
+  text-align: end;
+}
+.srOnly {
+  composes: srOnly from '../../../components/controls.module.css';
+}

@@ -62,7 +62,7 @@ export function lotLeadSentence(batch: LotLeadInput, now: Date = new Date()): st
     }
   }
   if (batch.product.unit === 'chau') {
-    return `Bạn đang theo dấu một chậu hoa từ vườn ${batch.artisan.name}.`;
+    return `Bạn đang theo dấu một chậu hoa của ${batch.artisan.name}.`;
   }
   return 'Bạn đang cầm một bó hoa từ lứa này.';
 }

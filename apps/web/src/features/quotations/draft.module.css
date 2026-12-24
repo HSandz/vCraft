@@ -82,14 +82,25 @@
 }
 
 .navBar {
+  position: sticky;
+  inset-block-end: var(--bottom-bar-h, 0px);
+  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   margin-top: 1.5rem;
-  padding-top: 1rem;
+  padding-block: 0.75rem;
   border-top: 1px solid var(--line);
+  background: var(--paper);
+  box-shadow: 0 -8px 16px -12px rgb(37 30 49 / 0.35);
+}
+
+@media (max-height: 500px) {
+  .navBar {
+    position: static;
+  }
 }
 
 .navGroup {
@@ -97,4 +108,46 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
+}
+
+.summaryLines {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.summaryLines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.summaryLines strong {
+  overflow-wrap: anywhere;
+}
+
+.summaryLines span {
+  flex: none;
+}
+
+/* Thanh nút nằm sát mép dưới của khối, không để hở đáy. */
+.stepPane ~ .navBar {
+  margin-inline: calc(-1 * var(--bar-x, 24px));
+  padding-inline: var(--bar-x, 24px);
+}
+.navBar.flush {
+  margin-block-end: calc(-1 * var(--bar-y, 24px));
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+}
+:global([data-console]) .navBar {
+  --bar-x: 20px;
+  --bar-y: 16px;
+}
+@media (max-width: 767px) {
+  :global([data-console]) .navBar {
+    --bar-x: 14px;
+    --bar-y: 12px;
+  }
 }

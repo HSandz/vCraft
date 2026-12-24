@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef } from 'react';
+import { Drawer } from '../../components/drawer';
+import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Seal } from '../../components/ornament';
 import { Button } from '../../components/ui';
@@ -8,7 +9,7 @@ import { Protected } from '../auth/pages';
 import { getCategories } from '../catalog/api';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
 import { DataTable } from '../workspace/data-table';
-import { ActionMenu } from '../workspace/action-menu';
+import { ActionMenu, MenuItem } from '../workspace/action-menu';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { getAdminPriceBoard, savePriceBoardItem } from './api';
 import { TREND_VIEW, type PriceBoardItem } from './price-board';
@@ -26,7 +27,6 @@ export function AdminPriceBoardPage() {
 
 function AdminPriceBoardContent() {
   const client = useQueryClient();
-  const editor = useRef<HTMLElement>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<PriceBoardItem | null>(null);
   const [draft, setDraft] = useState<{
@@ -39,12 +39,7 @@ function AdminPriceBoardContent() {
     effectiveWeek: string;
     note: string;
   } | null>(null);
-  // Mở form từ menu dòng ở cuối trang thì đưa form vào tầm nhìn.
-  useEffect(() => {
-    if (!editing) return;
-    editor.current?.scrollIntoView({ block: 'start' });
-    editor.current?.focus({ preventScroll: true });
-  }, [editing]);
+  const formId = useId();
   const close = () => {
     setAdding(false);
     setEditing(null);
@@ -123,17 +118,27 @@ function AdminPriceBoardContent() {
       }
     >
       <div className={styles.page}>
-        {(adding || editing) && (
-          <section className={styles.panel} ref={editor} tabIndex={-1}>
-            <h2>{editing ? `Sửa mục · ${editing.flowerLabel}` : 'Thêm mục giá mới'}</h2>
+        <Drawer
+          open={adding || Boolean(editing)}
+          size="wide"
+          title={editing ? `Sửa mục · ${editing.flowerLabel}` : 'Thêm mục giá mới'}
+          onClose={close}
+          footer={
+            <Button type="submit" form={formId} busy={save.isPending}>
+              {editing ? 'Lưu cập nhật' : 'Thêm vào bảng giá'}
+            </Button>
+          }
+        >
+          {(adding || editing) && (
             <form
               key={editing?.id ?? 'new'}
+              id={formId}
               className={styles.page}
               onInput={(event) => syncDraft(event.currentTarget)}
               onChange={(event) => syncDraft(event.currentTarget)}
               onSubmit={(event) => save.submit(event, new FormData(event.currentTarget))}
             >
-              <div className={styles.row}>
+              <div className={styles.drawerGrid}>
                 <Control
                   as="select"
                   name="categoryId"
@@ -177,7 +182,7 @@ function AdminPriceBoardContent() {
                   ))}
                 </Control>
               </div>
-              <div className={styles.row}>
+              <div className={styles.drawerGrid}>
                 <Control
                   name="minPriceVnd"
                   label="Giá tối thiểu (đ)"
@@ -221,14 +226,6 @@ function AdminPriceBoardContent() {
                 errors={save.fields}
               />
               <Feedback error={save.error} />
-              <div className={styles.row}>
-                <Button type="submit" busy={save.isPending}>
-                  {editing ? 'Lưu cập nhật' : 'Thêm vào bảng giá'}
-                </Button>
-                <Button type="button" tone="quiet" onClick={close}>
-                  {editing ? 'Hủy sửa' : 'Đóng'}
-                </Button>
-              </div>
               <aside
                 className={styles.previewCard}
                 aria-label="Xem trước hiển thị bảng giá công khai"
@@ -253,11 +250,11 @@ function AdminPriceBoardContent() {
                 </div>
               </aside>
             </form>
-          </section>
-        )}
+          )}
+        </Drawer>
 
         <section className={styles.panel}>
-          <h2>Danh sách giá đang áp dụng</h2>
+          <h2 data-list-title>Danh sách giá đang áp dụng</h2>
           <QueryContent
             query={board}
             empty={(data) => !data.items.length}
@@ -304,21 +301,21 @@ function AdminPriceBoardContent() {
                 ]}
                 rowActions={(item) => (
                   <ActionMenu compact context={`${item.flowerLabel}, ${item.grade}`}>
-                    <Button
-                      type="button"
-                      tone="quiet"
-                      onClick={() => {
+                    <MenuItem
+                      icon="edit"
+                      onSelect={() => {
                         setAdding(false);
                         setEditing(item);
                         setDraft(null);
                       }}
                     >
                       Sửa
-                    </Button>
+                    </MenuItem>
                     <Command
                       endpoint={`/api/admin/price-board/${item.id}`}
                       method="DELETE"
                       danger
+                      icon="trash"
                       label="Xóa mục giá"
                       confirm={`Mục giá ${item.flowerLabel} loại ${item.grade}, tuần ${item.effectiveWeek}, bị gỡ khỏi bảng giá công khai.`}
                       after={() => {

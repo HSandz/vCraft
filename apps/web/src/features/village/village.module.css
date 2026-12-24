@@ -30,7 +30,7 @@
 }
 
 .wrap {
-  max-width: 1392px;
+  max-width: var(--page-width);
   width: 100%;
   margin-inline: auto;
   padding-inline: var(--gutter);
@@ -40,13 +40,6 @@
   padding-block: 120px 56px;
   display: grid;
   gap: 14px;
-}
-
-.heroEyebrow {
-  margin: 0;
-  color: var(--lamp);
-  font-size: var(--text-sm);
-  letter-spacing: 0.04em;
 }
 
 .heroInner h1 {
@@ -86,7 +79,7 @@
 }
 
 .storyIntro h2 {
-  margin: 8px 0 0;
+  margin: 0;
 }
 
 .factBox {
@@ -135,10 +128,14 @@
 }
 
 .timelineBand h2,
+.specialtyHeader {
+  margin-bottom: var(--space-5);
+}
+
 .specialtyHeader h2,
 .gallerySection h2,
 .sourcesSection h2 {
-  margin: 10px 0 12px;
+  margin: 0 0 12px;
 }
 
 .specialtyList {
@@ -181,16 +178,9 @@
   gap: 10px;
 }
 
-.specialtyEyebrow {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--son);
-  font-weight: 600;
-}
-
 .specialtyCopy h3 {
   margin: 0;
-  font-size: var(--h2);
+  font-size: clamp(20px, 1.6vw, 22px);
 }
 
 .citation {
@@ -336,4 +326,118 @@
   .galleryGrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Một ngày ở Tây Tựu (khối tối) */
+.daySection {
+  padding-block: var(--space-7);
+  background: var(--dusk);
+  color: var(--paper);
+}
+
+.dayLead {
+  color: var(--on-dusk-muted);
+}
+
+.dayCard {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+.dayCard h3 {
+  margin: 6px 0 0;
+  color: var(--paper);
+}
+
+.dayCard p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--on-dusk-muted);
+}
+
+.dayPhoto {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-card);
+  overflow: hidden;
+  background: var(--dusk-2);
+}
+
+/* Điện thoại dùng bản ảnh dọc `brand-day-*-tall`. */
+@media (max-width: 767px) {
+  .dayPhoto {
+    aspect-ratio: 4 / 5;
+  }
+}
+
+.dayPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.dayTime {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgb(27 20 46 / 0.85);
+  color: var(--lamp);
+  border: 1px solid var(--ws-sidebar-line);
+  font-family: 'Fraunces', serif;
+  font-weight: 600;
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 1000px) {
+  .sourcesSection ol {
+    columns: 2;
+    column-gap: 48px;
+  }
+  .sourcesSection li {
+    break-inside: avoid;
+  }
+}
+
+/* Dòng thời gian: bốn mốc ngang trên máy tính, xếp dọc ở màn hẹp. */
+@media (min-width: 1000px) {
+  .villageTimeline.villageTimeline {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-flow: row;
+    gap: var(--space-5);
+    overflow: visible;
+  }
+}
+@media (max-width: 999px) {
+  .villageTimeline.villageTimeline {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    gap: var(--space-5);
+    overflow: visible;
+    padding: 0 0 0 var(--space-5);
+    border-top: 0;
+    border-left: 2px solid var(--line);
+  }
+  .villageTimeline.villageTimeline > li {
+    padding-top: 0;
+  }
+  .villageTimeline.villageTimeline > li > span[aria-hidden] {
+    top: 4px;
+    left: calc(-1 * var(--space-5) - 8px);
+  }
+}
+@media (min-width: 1000px) {
+  .sourcesSection .sourceList {
+    display: block;
+  }
+  .sourcesSection .sourceList li {
+    margin-bottom: 10px;
+  }
+}
+
+.sourceList a:hover {
+  color: var(--link-hover);
 }

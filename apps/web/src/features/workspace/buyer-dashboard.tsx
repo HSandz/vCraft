@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { FactList } from '../../components/fact-list';
+import { Icon } from '../../components/icons';
 import { Stepper } from '../../components/stepper';
 import { QUOTATION_STEPS } from '../../components/stepper-model';
-import { Ticket } from '../../components/ticket';
 import {
   ActionLink,
   Empty,
@@ -17,6 +18,8 @@ import { date } from '../../lib/format';
 import { remaining } from '../../lib/deadline';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
+import { getHome } from '../catalog/api';
+import { ProductCard } from '../catalog/components';
 import { orderStatuses } from '../orders/api';
 import { vnd } from '../payments/commercial';
 import { retailStates } from '../retail/api';
@@ -30,8 +33,8 @@ import {
 } from './buyer-work';
 import { useWorkspaceQuery } from './data';
 import { DataTable, type Column } from './data-table';
+import { adminDateLine } from './admin-date-line';
 import { BuyerOverviewTiles } from './overview';
-import { RoleBanner } from './role-banner';
 import { useBuyerWorkOverview } from './work-items';
 import { QueryContent, Workspace } from './layout';
 import workspaceStyles from './workspace.module.css';
@@ -41,11 +44,8 @@ export function BuyerDashboardPage() {
     <Protected roles={['member']}>
       <Workspace
         title="Tổng quan mua hàng"
-        actions={
-          <ActionLink tone="secondary" to="/yeu-cau-bao-gia/tao">
-            Tạo yêu cầu báo giá
-          </ActionLink>
-        }
+        subtitle={adminDateLine()}
+        actions={<ActionLink to="/yeu-cau-bao-gia/tao">Tạo yêu cầu báo giá</ActionLink>}
       >
         <BuyerDashboard />
       </Workspace>
@@ -86,7 +86,6 @@ function BuyerDashboard() {
   const overview = useBuyerWorkOverview(user, 'dashboard');
   return (
     <>
-      <RoleBanner role="buyer" kicker="Sổ đặt hoa" />
       <QueryContent query={overview.dashboard} skeleton={<BuyerDashboardSkeleton />}>
         {(data) => {
           const activeWholesale =
@@ -94,9 +93,22 @@ function BuyerDashboard() {
             !['cancelled', 'unfulfilled'].includes(data.latestWholesale.status)
               ? data.latestWholesale
               : null;
+          const fresh =
+            !data.recentOrders.length &&
+            !data.upcomingTours.length &&
+            !data.inTransit.length &&
+            !data.latestWholesale &&
+            !buildBuyerTodo(data, {
+              turnTotal: overview.turnTotal,
+              lateTotal: overview.lateTotal,
+            }).length;
+          if (fresh) return <Start />;
+          const anyNumber = overview.tiles.some((tile) =>
+            tile.value ? /[1-9]/.test(tile.value) : Boolean(tile.count),
+          );
           return (
             <>
-              <BuyerOverviewTiles {...overview} />
+              {(anyNumber || Boolean(overview.error)) && <BuyerOverviewTiles {...overview} />}
               <div className={styles.priorities}>
                 <div>
                   <Todo
@@ -139,6 +151,75 @@ function BuyerDashboard() {
         }}
       </QueryContent>
     </>
+  );
+}
+
+const startWays = [
+  {
+    icon: 'shoppingBag',
+    title: 'Mua lẻ',
+    text: 'Chọn hoa đang bán, thêm vào giỏ rồi thanh toán.',
+    to: '/hoa',
+    action: 'Xem hoa đang bán',
+  },
+  {
+    icon: 'fileText',
+    title: 'Đặt sỉ theo báo giá',
+    text: 'Gửi số lượng và ngày cần, nhận chào giá từ nhiều vườn rồi chốt và đặt cọc.',
+    to: '/yeu-cau-bao-gia/tao',
+    action: 'Tạo yêu cầu báo giá',
+  },
+  {
+    icon: 'ticket',
+    title: 'Tham quan vườn',
+    text: 'Chọn vườn, ngày và giờ; nhận vé có mã QR để vào vườn.',
+    to: '/trai-nghiem',
+    action: 'Đặt lịch tham quan vườn',
+  },
+] as const;
+
+/** Tài khoản chưa có gì: ba lối bắt đầu và hoa đang mùa thay cho các khối rỗng. */
+function Start() {
+  return (
+    <>
+      <section className={styles.start} aria-labelledby="buyer-start">
+        <h2 id="buyer-start">Bắt đầu mua hoa</h2>
+        <p>Bạn chưa có đơn, yêu cầu báo giá hay vé tham quan nào.</p>
+        <ul className={styles.ways}>
+          {startWays.map((way, index) => (
+            <li key={way.to} className={`${workspaceStyles.panel} ${styles.way}`}>
+              <Icon name={way.icon} />
+              <h3>{way.title}</h3>
+              <p>{way.text}</p>
+              <ActionLink to={way.to} tone={index === 0 ? undefined : 'secondary'}>
+                {way.action}
+              </ActionLink>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <SeasonalFlowers />
+    </>
+  );
+}
+
+/** Hoa thật từ dữ liệu trang chủ công khai; lỗi hoặc không có hoa thì không dựng khối. */
+function SeasonalFlowers() {
+  const home = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
+  const seasonal = home.data?.seasonal;
+  if (!seasonal?.products.length) return null;
+  return (
+    <section className={styles.flowers} aria-labelledby="buyer-flowers">
+      <div className={workspaceStyles.panelHead}>
+        <h2 id="buyer-flowers">{seasonal.inSeason ? 'Hoa đang mùa' : 'Hoa đang bán'}</h2>
+        <Link to="/hoa">Xem tất cả hoa</Link>
+      </div>
+      <div className={styles.flowerGrid}>
+        {seasonal.products.slice(0, 6).map((product) => (
+          <ProductCard key={product.id} product={product} headingLevel={3} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -187,10 +268,10 @@ function Todo({ data, extra }: { data: BuyerDashboardData; extra?: BuyerSidebarC
                   right={
                     left && (
                       <>
-                        <span>
+                        <span className={styles.due}>
                           {item.deadlineLabel} <strong>{item.deadlineText}</strong>
                         </span>
-                        <span>{left.text}</span>
+                        <span className={styles.due}>{left.text}</span>
                       </>
                     )
                   }
@@ -247,34 +328,34 @@ function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
         <h2 id="buyer-ticket">Vé tham quan tiếp theo</h2>
         <Link to="/ve-tham-quan">Tất cả vé của bạn</Link>
       </div>
-      <Ticket
-        code={tour.code}
-        title={tour.experienceTitle}
-        farmName={tour.farmName}
-        dateLabel={date(tour.visitDate)}
-        timeLabel={`${tour.startTime}–${tour.endTime}`}
-        guestsLabel={`${tour.guests} khách`}
-        status={<StatusPill status={tour.status} label="Đã xác nhận" />}
-        media={
-          tour.photo ? (
-            <img src={tour.photo.medium || tour.photo.thumb} alt={tour.farmName} loading="lazy" />
-          ) : undefined
-        }
-        qr={
-          ticket.data?.qrImage ? (
+      <div className={styles.next}>
+        <div className={styles.nextHead}>
+          <strong>{tour.experienceTitle}</strong>
+          <StatusPill status={tour.status} label="Đã xác nhận" />
+        </div>
+        <FactList
+          className={styles.nextFacts}
+          items={[
+            { label: 'Mã vé', value: tour.code },
+            { label: 'Vườn', value: tour.farmName },
+            { label: 'Ngày', value: date(tour.visitDate) },
+            { label: 'Giờ', value: `${tour.startTime}–${tour.endTime}` },
+            { label: 'Số khách', value: `${tour.guests} khách` },
+          ]}
+        />
+        <div className={styles.nextPass}>
+          {ticket.data?.qrImage ? (
             <img src={ticket.data.qrImage} alt={`Mã QR vé ${tour.code}`} width={136} height={136} />
           ) : (
             <span className={styles.qrPlaceholder}>
               {ticket.isPending ? 'Đang tải mã QR…' : 'Mở vé để xem mã QR'}
             </span>
-          )
-        }
-        actions={
+          )}
           <ActionLink to={'/ve-tham-quan/' + tour.code} tone="secondary">
             Mở vé
           </ActionLink>
-        }
-      />
+        </div>
+      </div>
       {moreTours.length > 0 && (
         <ul className={workspaceStyles.rowList}>
           {moreTours.map((item) => (
@@ -282,17 +363,7 @@ function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
               key={item.id}
               to={'/ve-tham-quan/' + item.code}
               title={item.experienceTitle}
-              meta={
-                <FactList
-                  min="7rem"
-                  items={[
-                    { label: 'Mã vé', value: item.code },
-                    { label: 'Nhà vườn', value: item.farmName },
-                    { label: 'Ngày', value: date(item.visitDate) },
-                    { label: 'Giờ', value: `${item.startTime}–${item.endTime}` },
-                  ]}
-                />
-              }
+              meta={`${item.code}, ${date(item.visitDate)} ${item.startTime}–${item.endTime}, ${item.farmName}`}
               statuses={<StatusPill status={item.status} label="Đã xác nhận" />}
               action={
                 <ActionLink to={'/ve-tham-quan/' + item.code} tone="secondary">

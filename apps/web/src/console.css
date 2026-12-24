@@ -1,0 +1,150 @@
+/*
+ * "Bàn điều hành": lớp hình thức riêng của khu Ban quản lý (docs/features/workspace.md).
+ * Khung làm việc và header gắn `data-console="board"`; mọi token đặt ở `:root` khi có dấu đó để hộp thoại,
+ * menu và popover dùng chung. Trang khách mua, nhà vườn, người giao và trang công khai không đổi.
+ */
+:root:has([data-console]) {
+  --header-full: 56px;
+  --header-compact: 56px;
+  --mist: #f7f7f9;
+  --paper: #fff;
+  --ink: #1f1a29;
+  --muted: #5d5769;
+  --faint: #686273;
+  --line: #e8e6ec;
+  --line-strong: #d3cfda;
+  --night: #4b3480;
+  --dusk: #221a38;
+  --brand-soft: #f1eef8;
+  --link-hover: #7250c4;
+  --table-head: #fbfafc;
+  --track: #efedf3;
+  --chart-1: #6246a8;
+  --chart-2: #c98316;
+  --chart-3: #1f8f6b;
+  --error: #b4233c;
+  --focus: var(--night);
+  --focus-ring: 0 0 0 3px rgb(75 52 128 / 0.24);
+  --tone-success-bg: #ebf6f0;
+  --tone-success-ink: #1d6b4c;
+  --tone-info-bg: #f1eef8;
+  --tone-info-ink: #4b3480;
+  --tone-accent-bg: #f1eef8;
+  --tone-accent-ink: #4b3480;
+  --tone-accent-border: #cfc6e4;
+  --tone-warn-bg: #fdf4e3;
+  --tone-warn-ink: #8a5207;
+  --tone-danger-bg: #fdf0f2;
+  --tone-danger-ink: #b4233c;
+  --tone-neutral-bg: #f0eef3;
+  --tone-neutral-ink: #5d5769;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --panel-shadow: none;
+  --control-h: 36px;
+  --text-sm: 14px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --h3: 14px;
+  --h2: 16px;
+  --h1: 24px;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  background: var(--mist);
+}
+/* Điện thoại và thiết bị chạm: đích bấm 44 px. */
+@media (max-width: 999px), (pointer: coarse) {
+  :root:has([data-console]) {
+    --control-h: 44px;
+  }
+}
+
+:root [data-console] :is(h1, h2, h3) {
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+:root [data-console] h1 {
+  font-size: 24px;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+:root [data-console] h2 {
+  font-size: 16px;
+  line-height: 24px;
+}
+:root [data-console] h3 {
+  font-size: 14px;
+  line-height: 20px;
+}
+:where([data-console]) p {
+  line-height: 20px;
+}
+
+:root
+  [data-console]
+  :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+  min-height: var(--control-h);
+  padding-block: 6px;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-control);
+  font-size: 14px;
+  line-height: 20px;
+}
+/* Lề đầu ô đặt ở mức ưu tiên thấp nhất, để ô có biểu tượng bên trong tự chừa chỗ. */
+:where([data-console]) input,
+:where([data-console]) select,
+:where([data-console]) textarea {
+  padding-inline-start: 12px;
+}
+:root [data-console] textarea {
+  min-height: 80px;
+}
+:root [data-console] ::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+:root
+  [data-console]
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea)[aria-invalid='true'] {
+  border-color: var(--error);
+}
+:root [data-console] :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  border-color: var(--night);
+  box-shadow: var(--focus-ring);
+}
+/* iOS tự phóng to khi ô nhập nhỏ hơn 16 px. */
+@media (pointer: coarse) {
+  :root
+    [data-console]
+    :is(input:not([type='checkbox'], [type='radio'], [type='file']), select, textarea) {
+    font-size: 16px;
+  }
+}
+@media (forced-colors: none) {
+  :root [data-console] select:not([multiple]) {
+    padding-inline-end: 34px;
+    background-position:
+      right 17px center,
+      right 12px center;
+    background-size: 5px 5px;
+  }
+}
+
+/* Liên kết: màu thương hiệu, không gạch chân; trỏ vào thì đổi sang `--link-hover`; trong câu văn thì chữ đậm. */
+[data-console] :where(td, th, dd, li, div, span) > a:where(:not([class])) {
+  color: var(--night);
+}
+[data-console] :where(td, th, dd, li, div, span) > a:where(:not([class])):hover {
+  color: var(--link-hover);
+}
+[data-console] p a:where(:not([class])) {
+  color: var(--night);
+  font-weight: 600;
+}
+[data-console] p a:where(:not([class])):hover {
+  color: var(--link-hover);
+}

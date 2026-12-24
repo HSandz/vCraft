@@ -24,7 +24,7 @@ export function OwnFarmNote({
 }) {
   return (
     <p className={styles.note}>
-      {text} · <Link to={to}>{linkLabel}</Link>
+      {text}. <Link to={to}>{linkLabel}</Link>
     </p>
   );
 }

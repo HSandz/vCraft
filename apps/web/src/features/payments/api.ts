@@ -28,6 +28,8 @@ export const ledgerEntries: Record<string, string> = {
   commission: 'Phí nền tảng',
   refund_buyer: 'Ghi nhận hoàn tiền',
   adjustment: 'Điều chuyển ký quỹ',
+  /** Bút toán `adjustment` của đơn lẻ COD. */
+  cod_cash: 'Trừ tiền mặt vườn đã thu',
 };
 export const payoutStates: Record<string, string> = {
   requested: 'Chờ duyệt',
@@ -45,8 +47,64 @@ export const transactionStates: Record<string, string> = {
   initiated: 'Chờ đối soát',
   settled: 'Đã đối soát',
   refund_pending: 'Chờ hoàn qua ngân hàng',
+  refunded: 'Đã hoàn',
 };
-export const transactionTone = (status: string) => (status === 'settled' ? 'completed' : 'pending');
+/** Yêu cầu chuyển khoản tay hiện theo biên lai, vì chưa nộp thì chưa có gì để đối soát. */
+export const transactionLabel = (item: Transaction) =>
+  item.status === 'initiated' && item.provider === 'manual_bank'
+    ? item.receipt === 'waiting'
+      ? 'Biên lai chờ đối soát'
+      : item.receipt === 'rejected'
+        ? 'Biên lai bị từ chối'
+        : 'Chưa gửi biên lai'
+    : (transactionStates[item.status] ?? item.status);
+export const transactionTone = (status: string) =>
+  status === 'settled' || status === 'refunded' ? 'completed' : 'pending';
+export const refundChannels = {
+  wholesale: 'Đơn sỉ',
+  retail: 'Đơn lẻ',
+  tour: 'Tham quan',
+} as const;
+export const refundMethods = {
+  bank_transfer: 'Chuyển khoản ngân hàng',
+  gateway: 'Hoàn qua cổng thanh toán',
+} as const;
+
+export interface RefundAccount {
+  bankCode: string;
+  accountNumber: string;
+  accountHolder: string;
+}
+export interface MyRefund {
+  id: string;
+  amountVnd: string;
+  channel: keyof typeof refundChannels;
+  code: string;
+  orderId: string | null;
+  createdAt: string;
+  status: 'pending' | 'paid';
+  paidAt: string | null;
+  bankReference: string | null;
+}
+export interface MyRefunds {
+  total: number;
+  pendingTotal: number;
+  hasAccount: boolean;
+  items: MyRefund[];
+}
+export interface AdminRefund {
+  id: string;
+  amountVnd: string;
+  channel: keyof typeof refundChannels;
+  code: string;
+  originProviders: (keyof typeof providers)[];
+  createdAt: string;
+  customer: { name: string; email: string; phone: string };
+  account: RefundAccount | null;
+  payout:
+    | (Partial<RefundAccount> & { paidAt: string; bankReference: string; note: string | null })
+    | null;
+}
 
 /** Hướng dẫn chuyển khoản SePay do API trả về khi tạo yêu cầu thanh toán `sepay`. */
 export interface SepayTransfer {
@@ -80,6 +138,9 @@ export interface Transaction {
   intentId: string | null;
   expiresAt: string | null;
   createdAt: string;
+  /** Biên lai của yêu cầu chuyển khoản tay; chỉ có ở phần thanh toán của khách. */
+  receipt?: 'waiting' | 'rejected';
+  receiptRejectReason?: string | null;
 }
 export interface Invoice {
   id: string;
@@ -109,7 +170,7 @@ export interface WalletData {
   /** Biến động số dư khả dụng, mới nhất trước; số tiền có dấu. */
   movements: (MoneySource & {
     id: string;
-    kind: 'release' | 'withdraw' | 'withdraw_rejected';
+    kind: 'release' | 'cod_cash' | 'withdraw' | 'withdraw_rejected';
     amountVnd: string;
     balanceVnd: string;
     createdAt: string;
@@ -122,11 +183,15 @@ export interface WalletData {
     createdAt: string;
   })[];
 }
+/** Hàng chờ tài chính; mỗi số `…Total` là tổng thật, danh sách chỉ lấy tối đa 100 việc cũ nhất. */
 export interface FinanceData {
   /** 100 giao dịch mới nhất; Sổ giao dịch đọc riêng `/api/admin/finance/transactions` có phân trang. */
   payments: Transaction[];
   manual: (Transaction & { proof: Media | null })[];
+  manualTotal: number;
   payouts: (Payout & { farmName: string })[];
+  payoutsPendingTotal: number;
+  refundsPendingTotal: number;
   invoices: Invoice[];
 }
 
@@ -160,3 +225,6 @@ export const requestVatInvoice = (orderId: string) =>
 /** Nhà vườn tạo yêu cầu rút tiền từ số dư khả dụng. */
 export const requestPayout = (amountVnd: string) =>
   apiFetch<unknown>('/api/my/wallet/payouts', json('POST', { amountVnd }));
+
+export const saveRefundAccount = (body: unknown) =>
+  apiFetch<unknown>('/api/my/refund-account', json('PUT', body));

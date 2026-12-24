@@ -1,9 +1,13 @@
-import { useState } from 'react';
-import { Button, StatusPill } from '../../components/ui';
+import { createPortal } from 'react-dom';
+import { Email } from '../../components/email';
+import { Icon } from '../../components/icons';
+import { useContext, useRef, useState } from 'react';
+import { Button, ConfirmDialog, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { ActionMenu } from '../workspace/action-menu';
+import { MenuContext } from '../workspace/action-menu-context';
 import { accountStatuses } from '../artisans/admin';
 import {
   ListFilters,
@@ -77,6 +81,7 @@ function Accounts() {
       {user.status === 'active' && (
         <Command
           endpoint={`${endpoint}/${user.id}/suspend`}
+          icon="linkOff"
           label="Khóa tài khoản"
           reason="required"
           danger
@@ -84,16 +89,20 @@ function Accounts() {
         />
       )}
       {user.status === 'suspended' && (
-        <Command endpoint={`${endpoint}/${user.id}/unsuspend`} label="Mở khóa tài khoản" />
+        <Command
+          endpoint={`${endpoint}/${user.id}/unsuspend`}
+          icon="check"
+          label="Mở khóa tài khoản"
+        />
       )}
-      <ResetPassword id={user.id} />
+      <ResetPassword user={user} />
     </ActionMenu>
   );
 
   return (
     <Workspace title="Quản lý tài khoản">
       <section className={styles.panel}>
-        <h2>Danh sách tài khoản</h2>
+        <h2 data-list-title>Danh sách tài khoản</h2>
         <ListFilters
           search={search}
           searchPlaceholder="Tìm tên, email hoặc số điện thoại…"
@@ -146,7 +155,9 @@ function Accounts() {
                       cell: (user) => (
                         <>
                           <strong>{user.fullName}</strong>
-                          <span className={styles.tableMeta}>{user.email}</span>
+                          <span className={styles.tableMeta}>
+                            <Email address={user.email} />
+                          </span>
                         </>
                       ),
                     },
@@ -159,8 +170,8 @@ function Accounts() {
                           <>
                             <strong>{user.farm.name}</strong>
                             <span className={styles.tableMeta}>
-                              {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
-                              {farmStatusLabel[user.farm.status]}
+                              {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff},{' '}
+                              {farmStatusLabel[user.farm.status].toLocaleLowerCase('vi')}
                             </span>
                           </>
                         ) : (
@@ -196,14 +207,14 @@ function Accounts() {
                       <div className={adminStyles.mobileBody}>
                         <span className={adminStyles.mobileName}>{user.fullName}</span>
                         <p className={adminStyles.mobileEmail}>{user.email}</p>
+                        <p className={adminStyles.mobileEmail}>{roleLabel[user.role]}</p>
+                        {user.farm && (
+                          <p className={adminStyles.mobileEmail}>
+                            {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff}{' '}
+                            {user.farm.name}
+                          </p>
+                        )}
                         <div className={adminStyles.mobileChips}>
-                          <span className={adminStyles.roleChip}>{roleLabel[user.role]}</span>
-                          {user.farm && (
-                            <span className={adminStyles.roleChip}>
-                              {user.farm.name} ·{' '}
-                              {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff}
-                            </span>
-                          )}
                           <StatusPill status={user.status} label={accountStatuses[user.status]} />
                         </div>
                       </div>
@@ -232,61 +243,87 @@ function Accounts() {
   );
 }
 
-function ResetPassword({ id }: { id: string }) {
+/** Mục "Đặt lại mật khẩu": menu chỉ có nút; xác nhận và mật khẩu tạm nằm trong hộp thoại. */
+function ResetPassword({ user }: { user: ManagedAccount }) {
+  const menu = useContext(MenuContext);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        tone="quiet"
+        onClick={() => {
+          menu?.dismiss();
+          setOpen(true);
+        }}
+      >
+        <Icon name="key" />
+        Đặt lại mật khẩu
+      </Button>
+      {open &&
+        createPortal(
+          <ResetPasswordDialog user={user} onClose={() => setOpen(false)} />,
+          document.body,
+        )}
+    </>
+  );
+}
+
+function ResetPasswordDialog({ user, onClose }: { user: ManagedAccount; onClose: () => void }) {
   const [password, setPassword] = useState<string>();
+  const form = useRef<HTMLFormElement>(null);
   const write = useWrite(
-    () => resetAccountPassword(id),
+    () => resetAccountPassword(user.id),
     (data) => {
       setPassword(data.temporaryPassword);
       notify.success('Đã tạo mật khẩu tạm thời');
     },
   );
   return (
-    <div className={styles.command}>
+    <ConfirmDialog
+      open
+      title={password ? 'Đã đặt lại mật khẩu' : 'Đặt lại mật khẩu?'}
+      closeLabel={password ? 'Đóng' : undefined}
+      confirmLabel={password ? 'Chép mật khẩu' : 'Đặt lại mật khẩu'}
+      busy={write.isPending}
+      onClose={onClose}
+      onConfirm={() => {
+        if (!password) return form.current?.requestSubmit();
+        void navigator.clipboard.writeText(password).then(() => notify.copied('mật khẩu tạm thời'));
+      }}
+    >
+      <p className={adminStyles.resetFor}>
+        <strong>{user.fullName}</strong>
+        <span>{user.email}</span>
+      </p>
       {password ? (
         <>
-          <p role="status">
+          <p role="status" className={adminStyles.temporary}>
             Mật khẩu tạm thời <code>{password}</code>
           </p>
-          <div className={styles.actions}>
-            <Button
-              type="button"
-              tone="quiet"
-              onClick={() => {
-                void navigator.clipboard
-                  .writeText(password)
-                  .then(() => notify.copied('mật khẩu tạm thời'));
-              }}
-            >
-              Chép mật khẩu
-            </Button>
-            <Button
-              type="button"
-              tone="quiet"
-              onClick={() => {
-                setPassword(undefined);
-                write.reset();
-              }}
-            >
-              Ẩn mật khẩu tạm thời
-            </Button>
-          </div>
+          <p className={adminStyles.resetNote}>
+            Chỉ hiện một lần. Chép và gửi cho chủ tài khoản, nhắc họ đổi mật khẩu sau khi đăng nhập.
+          </p>
         </>
       ) : (
         <>
           {/* Như khi tạo tài khoản nội bộ: máy chủ bắt buộc phiên đã xác thực hai bước (10 phút). Đặt ngoài form vì TwoFactor tự có form. */}
           <TwoFactor inline />
-          <form onSubmit={(event) => write.submit(event, undefined)}>
+          <form
+            ref={form}
+            className={adminStyles.resetForm}
+            onSubmit={(event) => {
+              event.stopPropagation();
+              write.submit(event, undefined);
+            }}
+          >
             <label className={styles.check}>
               <input type="checkbox" required /> Xác nhận tạo mật khẩu tạm thời và đóng các phiên cũ
             </label>
             <Feedback error={write.error} />
-            <Button tone="secondary" disabled={write.isPending}>
-              {write.isPending ? 'Đang đặt lại…' : 'Đặt lại mật khẩu'}
-            </Button>
           </form>
         </>
       )}
-    </div>
+    </ConfirmDialog>
   );
 }

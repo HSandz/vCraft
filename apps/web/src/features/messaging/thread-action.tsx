@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router';
-import { Button } from '../../components/ui';
+import { useNavigate } from 'react-router';
+import { ActionLink, Button } from '../../components/ui';
 import { canBuyFrom, useSession } from '../auth/api';
 import { inboxRoles, openThread, type ThreadContext } from './api';
 
@@ -10,7 +11,7 @@ export function ThreadAction({
   ariaLabel,
 }: {
   context: ThreadContext;
-  label?: string;
+  label?: ReactNode;
   /** Tên đầy đủ khi chữ trên nút được rút gọn (ví dụ trong bảng, mỗi dòng một nút). */
   ariaLabel?: string;
 }) {
@@ -22,9 +23,12 @@ export function ThreadAction({
   });
   if (!user) {
     return (
-      <Link to={'/dang-nhap?tiep-tuc=' + encodeURIComponent(location.pathname + location.search)}>
+      <ActionLink
+        tone="secondary"
+        to={'/dang-nhap?tiep-tuc=' + encodeURIComponent(location.pathname + location.search)}
+      >
         {label}
-      </Link>
+      </ActionLink>
     );
   }
   if (

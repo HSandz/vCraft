@@ -2,7 +2,7 @@ import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Radio } from '../../components/controls';
-import { Drawer } from '../../components/drawer';
+import { Modal } from '../../components/drawer';
 import { FactList } from '../../components/fact-list';
 import { EmptyState } from '../../components/empty-state';
 import { Icon, type IconName } from '../../components/icons';
@@ -159,25 +159,27 @@ function Checkout() {
         label="Bốn bước đặt hoa bán lẻ"
         className={styles.stepper}
       />
-      <Drawer
+      <Modal
         open={!!editing}
         onClose={close}
         title={editing === 'new' ? 'Thêm địa chỉ giao hàng' : 'Sửa địa chỉ giao hàng'}
       >
         {editing && (
-          <AddressForm
-            item={editing === 'new' ? undefined : editing}
-            deleting={false}
-            onCancel={close}
-            onSaved={(saved) => {
-              setChosen(saved.id);
-              notify.success('Đã lưu địa chỉ giao hàng');
-              close();
-              void client.invalidateQueries({ queryKey: addressKey(user.id) });
-            }}
-          />
+          <div className={styles.addressModal}>
+            <AddressForm
+              item={editing === 'new' ? undefined : editing}
+              deleting={false}
+              onCancel={close}
+              onSaved={(saved) => {
+                setChosen(saved.id);
+                notify.success('Đã lưu địa chỉ giao hàng');
+                close();
+                void client.invalidateQueries({ queryKey: addressKey(user.id) });
+              }}
+            />
+          </div>
         )}
-      </Drawer>
+      </Modal>
       {/* Biểu mẫu đặt mua tách riêng khỏi biểu mẫu thêm địa chỉ nội tuyến để tránh lồng <form>. */}
       <form
         id={checkoutFormId}
@@ -315,9 +317,9 @@ function Checkout() {
             </Button>
             {disabledReason && <p className={styles.disabledReason}>{disabledReason}</p>}
           </div>
-          <Link to="/gio-hang" className={styles.back}>
+          <ActionLink to="/gio-hang" tone="quiet">
             Quay lại giỏ hàng
-          </Link>
+          </ActionLink>
         </Summary>
       </div>
       {/* Thanh đặt mua dính đáy trên điện thoại: luôn thấy tổng tiền và nút đặt mua. */}
@@ -432,35 +434,45 @@ function Addresses({
   return (
     <fieldset className={styles.step}>
       <legend>Địa chỉ giao hàng</legend>
-      <div className={styles.cards}>
+      <div className={styles.addressList}>
         {list.map((item) => (
-          <label key={item.id} className={styles.card}>
-            <Radio
-              name="addressId"
-              form={formId}
-              value={item.id}
-              checked={item.id === address?.id}
-              onChange={() => select(item.id)}
-              required
-            />
-            <span>
-              <strong>{item.label}</strong>
-              <span>{item.recipientName}</span>
-              <span className={styles.cardPhone}>{item.recipientPhone}</span>
+          <div key={item.id} className={styles.addressItem}>
+            <label className={styles.card}>
+              <Radio
+                name="addressId"
+                form={formId}
+                value={item.id}
+                checked={item.id === address?.id}
+                onChange={() => select(item.id)}
+                required
+              />
               <span>
-                {item.address}, {item.ward}, {item.district}
+                <strong>{item.label}</strong>
+                <span>{item.recipientName}</span>
+                <span className={styles.cardPhone}>{item.recipientPhone}</span>
+                <span>
+                  {item.address}, {item.ward}, {item.district}
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
+            {item.id === address?.id && (
+              <Button
+                type="button"
+                tone="quiet"
+                className={styles.addressEdit}
+                aria-label="Sửa địa chỉ"
+                onClick={() => edit(item)}
+              >
+                <Icon name="edit" />
+                Sửa
+              </Button>
+            )}
+          </div>
         ))}
       </div>
       <div className={styles.addressActions}>
-        {address && (
-          <Button type="button" tone="quiet" onClick={() => edit(address)}>
-            Sửa địa chỉ
-          </Button>
-        )}
-        <Button type="button" tone="quiet" onClick={() => edit('new')}>
+        <Button type="button" tone="secondary" onClick={() => edit('new')}>
+          <Icon name="plus" />
           Thêm địa chỉ giao hàng
         </Button>
       </div>
@@ -493,7 +505,7 @@ function Methods({
   return (
     <fieldset className={styles.step}>
       <legend>Phương thức thanh toán</legend>
-      <div className={styles.cards}>
+      <div className={styles.methods}>
         {(Object.keys(paymentMethods) as PaymentMethod[])
           .filter((key) => key !== 'sepay' || sepayOn)
           .map((key) => {

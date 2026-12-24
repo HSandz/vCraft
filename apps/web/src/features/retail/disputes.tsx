@@ -1,11 +1,12 @@
+import { DetailLayout } from '../workspace/detail-layout';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams, useLocation } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
-import { ActionLink, Button, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
 import { COORDINATOR_ROLES, FINANCE_ROLES, farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
-import { ClaimSections } from '../disputes/claim-sections';
+import { ClaimDecision, ClaimSections } from '../disputes/claim-sections';
 import { TwoFactor } from '../auth/two-factor';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { dateTime } from '../../lib/format';
@@ -48,6 +49,7 @@ const verdicts = {
 interface Claim {
   id: string;
   status: string;
+  buyerId: string;
   description: string;
   code: string;
   /** Lý do chọn khi mở hồ sơ; có thể vắng ở dữ liệu cũ. */
@@ -130,10 +132,17 @@ export function OpenRetailDispute({ orderId }: { orderId: string }) {
 }
 
 export function RetailDisputeList() {
+  const { pathname } = useLocation();
   const query = useWorkspaceQuery<{ items: Claim[] }>(api);
   return (
     <section className={styles.panel}>
-      <h2>Khiếu nại bán lẻ</h2>
+      <h2
+        data-list-title={
+          pathname === '/khieu-nai/ban-le' || pathname.startsWith('/quan-tri') ? true : undefined
+        }
+      >
+        Khiếu nại bán lẻ
+      </h2>
       <QueryContent
         query={query}
         empty={(data) => !data.items.length}
@@ -143,6 +152,7 @@ export function RetailDisputeList() {
         {({ items }) => (
           <DataTable
             label="Khiếu nại bán lẻ"
+            pageSize={15}
             rows={items}
             rowKey={(item) => item.id}
             rowHref={(item) => route + '/' + item.id}
@@ -186,6 +196,12 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   const coordinate = COORDINATOR_ROLES.some((role) => user.role === role);
   const finance = FINANCE_ROLES.some((role) => user.role === role);
   const vendor = farmAccess(user, { owner: true });
+  // Nhân viên vườn xem được hồ sơ nhưng không quyết định tiền hoàn.
+  const staffOnly =
+    !vendor &&
+    farmAccess(user) &&
+    claim.buyerId !== user.id &&
+    claim.status === 'awaiting_vendor_response';
   const submit = useWrite(async (values: FormData) => {
     await uploadEvidence('retail-dispute-buyer', claim.id, evidenceFiles(values, 'evidence'));
     return submitRetailDispute(claim.id, claim.version);
@@ -210,6 +226,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   const [contesting, setContesting] = useState(false);
   const [partial, setPartial] = useState(false);
   const hasForm =
+    staffOnly ||
     (user.role === 'member' && claim.status === 'draft') ||
     (vendor && claim.status === 'awaiting_vendor_response') ||
     (coordinate && claim.status === 'under_mediation') ||
@@ -225,20 +242,50 @@ function ClaimPanel({ claim }: { claim: Claim }) {
       <ActionLink to="#quyet-toan">Quyết toán khiếu nại</ActionLink>
     ) : undefined;
   return (
-    <div className={styles.sections}>
-      <PageStatusHeader
-        status={<StatusPill status={claim.status} label={states[claim.status]} />}
-        facts={[
-          { label: 'Mã đơn', value: claim.code },
-          { label: 'Giá trị đơn', value: vnd(claim.totalVnd) },
-        ]}
-        deadline={
-          claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response'
-            ? { label: 'Hạn phản hồi', at: claim.vendorResponseDueAt }
-            : undefined
-        }
-        action={action}
-      />
+    <DetailLayout
+      asideFirst
+      aside={
+        <>
+          <PageStatusHeader
+            status={<StatusPill status={claim.status} label={states[claim.status]} />}
+            facts={[
+              { label: 'Mã đơn', value: claim.code },
+              { label: 'Giá trị đơn', value: vnd(claim.totalVnd) },
+            ]}
+            deadline={
+              claim.vendorResponseDueAt && claim.status === 'awaiting_vendor_response'
+                ? { label: 'Hạn phản hồi', at: claim.vendorResponseDueAt }
+                : undefined
+            }
+            action={action}
+          />
+          <ClaimDecision
+            panel={styles.panel}
+            heading="Quyết định của ban điều phối"
+            items={[
+              { label: 'Ghi chú', value: claim.verdictNote, wide: true },
+              {
+                label: 'Khoản hoàn theo quyết định',
+                value: claim.refundVnd ? vnd(claim.refundVnd) : null,
+              },
+            ]}
+          />
+          {claim.history.length > 0 && (
+            <section className={styles.panel} aria-labelledby="claim-history">
+              <h2 id="claim-history">Lịch sử xử lý</h2>
+              <ol className={workspace.timeline}>
+                {claim.history.map((event) => (
+                  <li key={event.id}>
+                    <strong>{states[event.toStatus] ?? event.toStatus}</strong>
+                    <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </>
+      }
+    >
       <ClaimSections
         panel={styles.panel}
         heading="Nội dung khiếu nại"
@@ -263,14 +310,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
         buyerPhotos={claim.buyerPhotos}
         vendorPhotos={claim.vendorPhotos}
         vendorResponse={claim.vendorResponse}
-        decisionHeading="Quyết định của ban điều phối"
-        decision={[
-          { label: 'Ghi chú', value: claim.verdictNote, wide: true },
-          {
-            label: 'Khoản hoàn theo quyết định',
-            value: claim.refundVnd ? vnd(claim.refundVnd) : null,
-          },
-        ]}
       />
       {hasForm && (
         <section className={styles.panel}>
@@ -292,6 +331,11 @@ function ClaimPanel({ claim }: { claim: Claim }) {
                 Gửi khiếu nại
               </Button>
             </form>
+          )}
+          {staffOnly && (
+            <Notice tone="info">
+              Chỉ chủ nhà vườn được phản hồi khiếu nại này. Hãy báo chủ vườn trước hạn.
+            </Notice>
           )}
           {vendor && claim.status === 'awaiting_vendor_response' && (
             <>
@@ -386,19 +430,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
           )}
         </section>
       )}
-      {claim.history.length > 0 && (
-        <section className={styles.panel} aria-labelledby="claim-history">
-          <h2 id="claim-history">Lịch sử xử lý</h2>
-          <ol className={workspace.timeline}>
-            {claim.history.map((event) => (
-              <li key={event.id}>
-                <strong>{states[event.toStatus] ?? event.toStatus}</strong>
-                <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-    </div>
+    </DetailLayout>
   );
 }

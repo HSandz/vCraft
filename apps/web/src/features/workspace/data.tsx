@@ -188,6 +188,7 @@ export function ListFilters({
           {chips.map((chip) => (
             <button
               key={chip.key}
+              data-chip={chip.key}
               type="button"
               className={styles.filterChip}
               onClick={() => {
@@ -227,7 +228,7 @@ export function ListPager({
   const last = Math.max(1, Math.ceil(total / size));
   if (page === 1 && last === 1) return null;
   return (
-    <nav aria-label="Trang kết quả" className={styles.actions}>
+    <nav aria-label="Trang kết quả" className={styles.actions} data-pager>
       <Button
         type="button"
         tone="secondary"

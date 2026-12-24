@@ -1,5 +1,3 @@
-import { legacyLabel } from './legacy-copy';
-
 export interface ApiErrorBody {
   code: string;
   message: string;
@@ -59,13 +57,13 @@ function criticalWrite(method: string, path: string): boolean {
     (method === 'POST' && path === '/api/quotation-requests') ||
     (method === 'PUT' && /^\/api\/quotation-requests\/[^/]+$/.test(path)) ||
     (method === 'POST' &&
-      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|reissue|disputes)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod|tour-slots\/[^/]+\/bookings|tour-bookings\/[^/]+\/(?:cancel|check-in)|auth\/me\/anonymize)$/.test(
+      /^\/api\/(?:cart\/checkout|retail-orders\/[^/]+\/(?:prepare|dispatch|deliver|confirm|reissue|disputes|cancel|delivery-failed)|retail-disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/retail-cod|tour-slots\/[^/]+\/(?:bookings|cancel)|tour-bookings\/[^/]+\/(?:cancel|check-in|report)|auth\/me\/anonymize)$/.test(
         path,
       )) ||
     (method === 'POST' &&
       /^\/api\/inbox(?:\/[^/]+\/(?:read|messages(?:\/[^/]+\/(?:edit|recall))?))?$/.test(path)) ||
     (method === 'POST' &&
-      /^\/api\/(?:quotation-requests\/[^/]+\/(?:send|accept-bid|accept-plan|accept-split|bids\/[^/]+\/revision)|my\/invitations\/[^/]+\/bids\/[^/]+\/revision\/respond|reallocations\/[^/]+\/accept|allocations\/[^/]+\/(?:confirm-received|deliver|shipments)|admin\/plans\/[^/]+\/send|reviews|orders\/[^/]+\/(?:payments|cancel|manifests|invoices\/vat-request|allocations\/[^/]+\/(?:confirm|disputes))|shipments\/[^/]+\/(?:deliver|dispatch)|disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/wallet\/payouts|admin\/payments\/[^/]+\/verify|admin\/payouts\/[^/]+\/transition)$/.test(
+      /^\/api\/(?:quotation-requests\/[^/]+\/(?:send|accept-bid|accept-plan|accept-split|bids\/[^/]+\/revision)|my\/invitations\/[^/]+\/bids\/[^/]+\/revision\/respond|reallocations\/[^/]+\/accept|allocations\/[^/]+\/(?:confirm-received|deliver|shipments)|admin\/plans\/[^/]+\/send|reviews|orders\/[^/]+\/(?:payments|cancel|manifests|invoices\/vat-request|allocations\/[^/]+\/(?:confirm|disputes))|shipments\/[^/]+\/(?:deliver|dispatch|fail|cancel)|disputes\/[^/]+\/(?:submit|respond|verdict|settle)|my\/wallet\/payouts|admin\/payments\/[^/]+\/(?:verify|reject)|admin\/payouts\/[^/]+\/transition|admin\/refunds\/[^/]+\/complete|admin\/retail-orders\/[^/]+\/cancel|admin\/tour-bookings\/[^/]+\/resolve|admin\/allocations\/[^/]+\/close-short)$/.test(
         path,
       )) ||
     (method === 'PUT' && /^\/api\/my\/invitations\/[^/]+\/bid$/.test(path))
@@ -102,12 +100,5 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     throw new ApiError(response.status, details);
   }
   if (response.status === 204) return undefined as T;
-  if (method !== 'GET') return response.json() as Promise<T>;
-  const text = await response.text();
-  const hasLegacyCopy =
-    text.includes('Demo mở rộng:') ||
-    text.includes(' demo.') ||
-    text.includes('(demo)') ||
-    text.includes('minh họa');
-  return JSON.parse(text, hasLegacyCopy ? legacyLabel : undefined) as T;
+  return response.json() as Promise<T>;
 }

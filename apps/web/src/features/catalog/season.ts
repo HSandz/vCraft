@@ -5,6 +5,13 @@ const SEASON_ORDER = [9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8] as const;
 const prevMonth = (month: number) => ((month + 10) % 12) + 1;
 const nextMonth = (month: number) => (month % 12) + 1;
 
+/** Ô lớn và các ô đầu của trang chủ dành cho hoa đang nở: cây giống xếp sau, thứ tự còn lại giữ nguyên. */
+export function bloomsFirst<T extends { form: string }>(products: readonly T[]): T[] {
+  return [...products].sort(
+    (a, b) => Number(a.form === 'seedling') - Number(b.form === 'seedling'),
+  );
+}
+
 export interface SeasonRun {
   start: number;
   end: number;

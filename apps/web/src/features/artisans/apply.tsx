@@ -1,10 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { PhotoTiles } from '../workspace/media';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useBlocker, useNavigate } from 'react-router';
 import { Select, TextField } from '../../components/controls';
-import { ImagePicker } from '../../components/image-picker';
-import { Stepper } from '../../components/stepper';
-import type { StepItem } from '../../components/stepper-model';
 import {
   ActionLink,
   Button,
@@ -23,16 +21,11 @@ import { Protected } from '../auth/pages';
 import { validateFarmApply } from '../auth/validation';
 import authStyles from '../auth/pages.module.css';
 import { getCategories } from '../catalog/api';
+import { FormLayout } from '../workspace/detail-layout';
 import { Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
 import { applyForFarm } from './manage-api';
 import manageStyles from './manage.module.css';
-
-const STEPS: StepItem[] = [
-  { key: 'farm', label: 'Nhà vườn', note: 'Tên vườn & hoa chủ lực' },
-  { key: 'evidence', label: 'Minh chứng', note: 'Ảnh thực tế ruộng hoa' },
-  { key: 'review', label: 'BQL duyệt', note: 'Kiểm tra và công khai' },
-];
 
 /** Ảnh minh chứng do API báo ở khóa `files`, còn trên form là bộ chọn ảnh `images`. */
 const imageAlias = (key: string) => (key === 'files' ? 'images' : undefined);
@@ -52,15 +45,6 @@ function FarmApply() {
   if (user.farm) return <Navigate to="/quan-ly/ho-so" replace />;
   return (
     <Workspace title="Mở nhà vườn">
-      <section className={workspace.panel}>
-        <h2>Bán hoa trên vBloom như mở một gian hàng</h2>
-        <p>
-          Bạn vẫn mua hàng bằng tài khoản này như bình thường. Sau khi gửi hồ sơ, tài khoản có thêm
-          “Kênh nhà vườn” ở trạng thái <strong>Chờ duyệt</strong>. Ban quản lý xem ảnh minh chứng
-          thực tế rồi duyệt hoặc yêu cầu bổ sung; khi được duyệt, bạn bắt đầu đăng bán và nhận báo
-          giá.
-        </p>
-      </section>
       {user.emailVerifiedAt ? (
         <ApplyForm defaultOwnerName={user.fullName} defaultPhone={user.phone ?? ''} />
       ) : (
@@ -110,7 +94,6 @@ function ApplyForm({
   };
   const [values, setValues] = useState<Record<string, string>>(initialValues);
   const [files, setFiles] = useState<File[]>([]);
-  const [activeSection, setActiveSection] = useState('chu-ho');
   const [submitted, setSubmitted] = useState(false);
   const { errors, set: setErrors, setFromError, clear } = useFieldErrors(imageAlias);
   const [progress, setProgress] = useState<number>();
@@ -204,13 +187,6 @@ function ApplyForm({
     </Field>
   );
 
-  const step =
-    files.length > 0
-      ? 'review'
-      : values.name && values.address && values.mainCategoryId
-        ? 'evidence'
-        : 'farm';
-
   const handleSubmitCheck = () => {
     if (mutation.isPending) return;
     const found = validateFarmApply(values, files);
@@ -226,31 +202,24 @@ function ApplyForm({
   };
 
   return (
-    <div className={manageStyles.layout}>
-      <nav className={manageStyles.sectionNav} aria-label="Các mục hồ sơ mở nhà vườn">
-        <p className={manageStyles.navTitle}>Mục đăng ký</p>
-        {[
-          { id: 'chu-ho', label: 'Chủ hộ' },
-          { id: 'nha-vuon', label: 'Nhà vườn' },
-          { id: 'minh-chung', label: 'Ảnh minh chứng' },
-        ].map((item) => (
-          <a
-            key={item.id}
-            href={`#${item.id}`}
-            className={manageStyles.navLink}
-            aria-current={activeSection === item.id ? 'location' : undefined}
-            onClick={() => setActiveSection(item.id)}
-          >
-            <span>{item.label}</span>
-          </a>
-        ))}
-      </nav>
-      <div className={manageStyles.sections}>
+    <>
+      <FormLayout
+        aside={
+          <section className={workspace.panel} aria-labelledby="farm-after">
+            <h2 id="farm-after">Sau khi gửi hồ sơ</h2>
+            <ol className={manageStyles.afterSteps}>
+              <li>
+                Tài khoản có thêm “Kênh nhà vườn” ở trạng thái <strong>Chờ duyệt</strong>.
+              </li>
+              <li>Ban quản lý xem ảnh minh chứng rồi duyệt hoặc yêu cầu bổ sung.</li>
+              <li>Được duyệt, bạn bắt đầu đăng bán và nhận báo giá.</li>
+            </ol>
+            <p>Bạn vẫn mua hàng bằng tài khoản này như bình thường.</p>
+          </section>
+        }
+      >
         <section className={workspace.panel} aria-labelledby="farm-apply">
           <h2 id="farm-apply">Hồ sơ nhà vườn</h2>
-          <div className={authStyles.artisanStepperBox}>
-            <Stepper steps={STEPS} current={step} label="Quy trình mở và duyệt nhà vườn" />
-          </div>
           <form
             noValidate
             onSubmit={(e) => {
@@ -258,7 +227,7 @@ function ApplyForm({
               handleSubmitCheck();
             }}
           >
-            <fieldset id="chu-ho" className={`${authStyles.fieldset} ${manageStyles.sectionPanel}`}>
+            <fieldset id="chu-ho" className={manageStyles.applyGroup}>
               <legend>Chủ hộ</legend>
               {field('ownerName', 'Họ tên chủ hộ', 'text', 'name', undefined, 120)}
               {field(
@@ -269,10 +238,7 @@ function ApplyForm({
                 'Có thể nhập đầu +84; hệ thống sẽ chuẩn hóa.',
               )}
             </fieldset>
-            <fieldset
-              id="nha-vuon"
-              className={`${authStyles.fieldset} ${manageStyles.sectionPanel}`}
-            >
+            <fieldset id="nha-vuon" className={manageStyles.applyGroup}>
               <legend>Nhà vườn</legend>
               {field('name', 'Tên nhà vườn', 'text', 'organization', undefined, 80)}
               {field(
@@ -313,12 +279,10 @@ function ApplyForm({
               )}
               {field('note', 'Ghi chú (không bắt buộc)', 'text', 'off', undefined, 1000, false)}
             </fieldset>
-            <fieldset
-              id="minh-chung"
-              className={`${authStyles.fieldset} ${manageStyles.sectionPanel}`}
-            >
+            <fieldset id="minh-chung" className={manageStyles.applyGroup}>
               <legend>Minh chứng</legend>
-              <ImagePicker
+              <PhotoTiles
+                label="Ảnh minh chứng"
                 files={files}
                 onChange={(next) => {
                   setFiles(next);
@@ -367,7 +331,7 @@ function ApplyForm({
             )}
           </form>
         </section>
-      </div>
+      </FormLayout>
 
       <ConfirmDialog
         open={confirm}
@@ -398,6 +362,6 @@ function ApplyForm({
       >
         <p>Thông tin và ảnh minh chứng bạn vừa nhập chưa được gửi. Nếu rời đi ngay sẽ bị mất.</p>
       </ConfirmDialog>
-    </div>
+    </>
   );
 }

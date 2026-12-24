@@ -69,9 +69,7 @@
 }
 
 .rowLink:hover {
-  color: var(--night);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--link-hover);
 }
 
 .actionHead,
@@ -205,8 +203,7 @@
 }
 
 .mobileTitle:hover {
-  color: var(--night);
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .mobilePrice {
@@ -234,4 +231,122 @@
   .mobileOnly {
     display: block;
   }
+}
+
+/* Khu làm việc: cùng dạng bảng với các danh sách khác; điện thoại là các dòng ngăn bằng kẻ. */
+:global([data-console]) .tableWrap {
+  margin-inline: var(--table-mx, 0px);
+  margin-block-end: var(--table-mb, 0px);
+  border-width: 0;
+  border-radius: 0;
+}
+:global([data-console]) .table thead th {
+  border-block-start: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--table-head);
+  color: var(--muted);
+}
+:global([data-console]) .table th:first-child,
+:global([data-console]) .table td:first-child {
+  padding-inline-start: 20px;
+}
+:global([data-console]) .table th:last-child,
+:global([data-console]) .table td:last-child {
+  padding-inline-end: 20px;
+}
+:global([data-console]) .mobileCards {
+  gap: 0;
+}
+:global([data-console]) .mobileCard {
+  padding: 12px 0;
+  border-width: 1px 0 0;
+  border-radius: 0;
+}
+
+.tier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+  margin-block-end: 8px;
+}
+.tier > label {
+  display: grid;
+  flex: 1 1 8rem;
+  gap: 4px;
+}
+
+/* Tháng có hoa: lưới chip thẳng cột, sáu tháng một hàng. */
+.months {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  inline-size: 100%;
+}
+.months label {
+  justify-content: center;
+  gap: 6px;
+  padding-inline: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.months label:has(:checked) {
+  background: var(--tone-accent-bg);
+  border-color: var(--night);
+}
+@media (max-width: 639px) {
+  .months {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Xem trước đúng dạng thẻ hoa ở danh mục. */
+.preview {
+  padding: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+.preview article > :first-child {
+  margin-block-end: 8px;
+}
+.preview img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.preview h3 {
+  overflow-wrap: anywhere;
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-end: 12px;
+}
+.sectionHead h2 {
+  margin: 0;
+}
+.variant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+.variant > div:first-child {
+  display: grid;
+  flex: 1 1 14rem;
+}
+.variantActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.variantActions > * {
+  margin: 0;
 }

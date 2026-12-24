@@ -14,6 +14,57 @@ import type { NavBadgeInfo } from './work-items';
 /** Đường dẫn thuộc "Kênh nhà vườn" (giao diện bán hàng của thành viên có nhà vườn). */
 export const isFarmPath = (pathname: string) => /^\/quan-ly(?:\/|$)/.test(pathname);
 
+/** Trang cá nhân dùng chung cho cả hai kênh: giữ kênh thành viên vừa rời. */
+const SHARED_PATH = /^\/(?:tai-khoan|hop-thu|thong-bao)(?:\/|$)/;
+const CHANNEL_KEY = 'vbloom.kenh';
+type Channel = 'farm' | 'buyer';
+
+function lastChannel(): Channel {
+  try {
+    return sessionStorage.getItem(CHANNEL_KEY) === 'farm' ? 'farm' : 'buyer';
+  } catch {
+    return 'buyer';
+  }
+}
+
+/** Khung làm việc gọi khi đổi trang; trang dùng chung không đổi kênh đã nhớ. */
+export function rememberChannel(user: User | null | undefined, pathname: string): void {
+  if (user?.role !== 'member' || !user.farm || SHARED_PATH.test(pathname)) return;
+  try {
+    sessionStorage.setItem(CHANNEL_KEY, inFarmChannel(user, pathname) ? 'farm' : 'buyer');
+  } catch {
+    // Trình duyệt chặn bộ nhớ phiên: trang dùng chung hiện ở kênh mua hàng.
+  }
+}
+
+/**
+ * Thành viên đang ở "Kênh nhà vườn": mọi trang `/quan-ly…`, `/giao-hang` khi nhà vườn đang hoạt động
+ * (trang dùng chung với người giao; với thành viên đó là việc giao hàng của vườn), và trang cá nhân
+ * khi vừa đi từ Kênh nhà vườn sang (nhớ trong phiên, giữ được khi tải lại).
+ */
+export function inFarmChannel(
+  user: User | null | undefined,
+  pathname: string,
+  last: Channel = lastChannel(),
+): boolean {
+  if (user?.role !== 'member' || !user.farm) return false;
+  if (SHARED_PATH.test(pathname)) return last === 'farm';
+  return (
+    isFarmPath(pathname) || (user.farm.status === 'active' && /^\/giao-hang(?:\/|$)/.test(pathname))
+  );
+}
+
+/** Dấu hình thức của khu làm việc (`data-console`). */
+export function consoleTone(
+  user: User | null | undefined,
+  pathname: string,
+): 'board' | 'farm' | 'buyer' | 'shipper' | undefined {
+  if (!user) return undefined;
+  if (user.role === 'shipper') return 'shipper';
+  if (user.role !== 'member') return 'board';
+  return inFarmChannel(user, pathname) ? 'farm' : 'buyer';
+}
+
 export interface WorkspaceLink {
   to: string;
   label: string;
@@ -106,6 +157,13 @@ const BOARD_SECTIONS: SectionDefinition[] = [
         heading: 'Khiếu nại bán lẻ',
         roles: ORDER_ADMIN_ROLES,
       },
+      {
+        to: '/quan-tri/ve-tham-quan',
+        label: 'Vé tham quan',
+        heading: 'Vé tham quan bị báo',
+        keywords: 'vườn không đón',
+        roles: COORDINATOR_ROLES,
+      },
       { to: '/quan-tri/phan-anh-khach', label: 'Phản ánh của khách', roles: ADMIN_ONLY },
     ],
   },
@@ -183,10 +241,22 @@ const SHARED_PERSONAL_LINKS: WorkspaceLink[] = [
 const SELLING: WorkspaceLink[] = [
   { to: '/quan-ly/san-pham', label: 'Sản phẩm', icon: 'flower', group: 'Bán hàng' },
   { to: '/quan-ly/yeu-cau-nhan-duoc', label: 'Báo giá', icon: 'fileText', group: 'Bán hàng' },
-  { to: '/quan-ly/phan-viec', label: 'Phần việc', icon: 'clipboardCheck', group: 'Bán hàng' },
+  {
+    to: '/quan-ly/phan-viec',
+    label: 'Phần việc',
+    icon: 'clipboardCheck',
+    group: 'Bán hàng',
+    tabs: [
+      { to: '/quan-ly/phan-viec', label: 'Phần việc', heading: 'Phần việc của nhà vườn' },
+      { to: '/giao-hang', label: 'Giao hàng', heading: 'Chuyến giao hàng' },
+    ],
+  },
   { to: '/quan-ly/don-ban-le', label: 'Đơn lẻ', icon: 'receipt', group: 'Bán hàng' },
-  { to: '/giao-hang', label: 'Giao hàng', icon: 'truck', group: 'Bán hàng' },
 ];
+/** Hộp thư và thông báo của Kênh nhà vườn nằm trên đầu trang nên thanh bên chỉ còn Tài khoản. */
+const FARM_PERSONAL: WorkspaceLink[] = SHARED_PERSONAL_LINKS.filter(
+  (link) => link.to === '/tai-khoan',
+);
 const OVERVIEW: WorkspaceLink = {
   to: '/quan-ly',
   label: 'Tổng quan',
@@ -216,8 +286,7 @@ export const workspaceLinks: Record<'member' | 'owner' | 'farm_staff' | 'admin',
       { to: '/quan-ly/thong-ke', label: 'Thống kê', icon: 'chart', group: 'Tiền' },
       { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
       { to: '/quan-ly/khieu-nai', label: 'Khiếu nại', icon: 'flag', group: 'Phản hồi' },
-      INBOX,
-      ...SHARED_PERSONAL_LINKS,
+      ...FARM_PERSONAL,
     ],
     farm_staff: [
       OVERVIEW,
@@ -225,8 +294,7 @@ export const workspaceLinks: Record<'member' | 'owner' | 'farm_staff' | 'admin',
       { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
       { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
       { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
-      INBOX,
-      ...SHARED_PERSONAL_LINKS,
+      ...FARM_PERSONAL,
     ],
     admin: boardLinks('admin'),
   };
@@ -256,12 +324,7 @@ export function roleLinks(user: User, pathname = ''): WorkspaceLink[] {
   const { role } = user;
   if (role === 'member') {
     const farm = farmLinks(user);
-    if (
-      farm &&
-      (isFarmPath(pathname) ||
-        (pathname.startsWith('/giao-hang') && user.farm?.status === 'active'))
-    )
-      return farm;
+    if (farm && inFarmChannel(user, pathname)) return farm;
     return workspaceLinks.member;
   }
   if (role === 'shipper')
@@ -343,7 +406,7 @@ export function workspaceBreadcrumbs(
 ): BreadcrumbItem[] {
   const cleanTitle = currentTitle.replace(/^Minh họa ·\s*/, '');
   if (!user) return [{ label: cleanTitle }];
-  const inFarm = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
+  const inFarm = inFarmChannel(user, pathname);
   const homePath = inFarm
     ? user.farm?.status === 'active'
       ? '/quan-ly'
@@ -389,7 +452,7 @@ export function workspaceBreadcrumbs(
 /** Trang cấp 1 (tổng quan hoặc danh sách chính trong thanh điều hướng): không cần breadcrumb vì đã có H1. */
 export function isTopLevelWorkspaceRoute(user: User | null | undefined, pathname: string): boolean {
   if (!user) return true;
-  const inFarm = user.role === 'member' && Boolean(user.farm) && isFarmPath(pathname);
+  const inFarm = inFarmChannel(user, pathname);
   const homePath = inFarm
     ? user.farm?.status === 'active'
       ? '/quan-ly'
@@ -451,10 +514,7 @@ export function mobileTabNavigation(
 
   let key: string = user.role;
   if (user.role === 'member') {
-    const inFarm =
-      Boolean(user.farm) &&
-      (isFarmPath(pathname) ||
-        (pathname.startsWith('/giao-hang') && user.farm?.status === 'active'));
+    const inFarm = inFarmChannel(user, pathname);
     key = inFarm ? (user.farm?.isOwner ? 'owner' : 'farm_staff') : 'member';
   } else if (user.role === 'super_admin') {
     key = 'admin';

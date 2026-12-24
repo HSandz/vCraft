@@ -90,7 +90,7 @@
   text-decoration: none;
 }
 .items a:hover strong {
-  text-decoration: underline;
+  color: var(--link-hover);
 }
 
 .purchase {
@@ -284,4 +284,117 @@
 }
 .sections > :first-child {
   margin-block-end: 0;
+}
+
+/* Bàn điều hành: cùng nhịp với khung danh sách của Ban quản lý, bảng chạy sát mép. */
+:global([data-console]) .panel {
+  --table-mx: -20px;
+  --table-border-x: 0px;
+  --table-radius: 0px;
+  --table-mb: -16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+}
+@media (max-width: 639px) {
+  :global([data-console]) .panel {
+    --table-mx: -14px;
+    --table-mb: -12px;
+    padding: 12px 14px;
+  }
+}
+
+/* Bàn điều hành: một khoảng cách duy nhất giữa các khung. */
+:global([data-console]) .stack {
+  gap: 16px;
+}
+:global([data-console]) .stack.stack.stack > * {
+  margin-block: 0;
+}
+@media (min-width: 1000px) {
+  :global([data-console]) .stack {
+    gap: 20px;
+  }
+}
+
+.orderTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.orderTitle img {
+  inline-size: 40px;
+  block-size: 40px;
+  flex: none;
+  border-radius: var(--radius-control);
+  object-fit: cover;
+}
+.orderTitle > span {
+  display: grid;
+}
+
+.copyCode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: copy;
+}
+.copyCode svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+/* Hành động của đơn xếp dọc trong cột phải, cùng bề ngang. */
+.sideActions {
+  display: grid;
+  gap: 8px;
+}
+
+.sideActions > * {
+  justify-content: center;
+  margin: 0;
+}
+
+.sideActions button {
+  inline-size: 100%;
+}
+
+.shortCode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  z-index: 1;
+}
+.shortCode > span {
+  max-inline-size: 11ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.orderTitle {
+  min-inline-size: 18rem;
+}
+@media (max-width: 639px) {
+  .orderTitle {
+    min-inline-size: 0;
+  }
+}
+.handoff {
+  display: grid;
+  gap: 16px 24px;
+}
+@media (min-width: 1000px) {
+  .handoff {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+}
+
+.copyCode:hover {
+  color: var(--link-hover);
 }

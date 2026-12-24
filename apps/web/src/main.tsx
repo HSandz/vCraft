@@ -6,6 +6,7 @@ import { router } from './app';
 import { ApiError } from './lib/api';
 import { prefetchRouteData } from './lib/early-data';
 import './style.css';
+import './console.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
