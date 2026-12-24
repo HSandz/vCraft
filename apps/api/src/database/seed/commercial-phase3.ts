@@ -94,7 +94,6 @@ export async function seedCommercialPhase3(app: INestApplication) {
         'UPDATE retail_orders SET "deliveredAt"=$2,"inspectionEndsAt"=$3,"recipientName"=$4 WHERE id=$1',
         [sample.id, now, new Date(now.getTime() + 24 * 60 * 60_000), buyer.fullName],
       );
-      await accounting.captureCod(manager, sample, buyer.id);
       await accounting.transition(manager, { ...sample, status: 'in_transit' }, 'delivered', null);
       await retail.complete(manager, { ...sample, status: 'delivered' }, buyer.id);
       await accounting.transition(manager, inProgress, 'preparing', null);
@@ -233,7 +232,6 @@ export async function seedCommercialPhase3(app: INestApplication) {
           'UPDATE retail_orders SET "deliveredAt"=$2,"inspectionEndsAt"=$3,"recipientName"=$4 WHERE id=$1',
           [order.id, now, new Date(now.getTime() + 24 * 60 * 60_000), buyer.fullName],
         );
-        await accounting.captureCod(manager, order, buyer.id);
         await accounting.transition(manager, { ...order, status: 'in_transit' }, 'delivered', null);
         await retail.complete(manager, { ...order, status: 'delivered' }, buyer.id);
       });
@@ -282,7 +280,6 @@ export async function seedCommercialPhase3(app: INestApplication) {
             'UPDATE retail_orders SET "deliveredAt"=$2,"inspectionEndsAt"=$3,"recipientName"=$4 WHERE id=$1',
             [disputeOrder.id, now, new Date(now.getTime() + 24 * 60 * 60_000), buyer.fullName],
           );
-          await accounting.captureCod(manager, disputeOrder, buyer.id);
           await accounting.transition(
             manager,
             { ...disputeOrder, status: 'in_transit' },

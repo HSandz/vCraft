@@ -17,6 +17,7 @@ import {
 } from '../../modules/tourism/tourism-settlement.service.js';
 import { ApplicationMetadata } from '../metadata.entity.js';
 import { DemoImages } from './generated-assets.js';
+import { withSeedClock } from './seed-clock.js';
 
 function currentIsoWeek(date: Date): string {
   const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
@@ -217,6 +218,57 @@ const impressions = {
   ],
 };
 
+/**
+ * Một chuyến tham quan đã xong: mở khung giờ hai ngày trước, đặt vé, trả tiền, soát vé rồi quyết toán,
+ * đúng thứ tự thời gian bằng đồng hồ seed. Người gọi đặt lại đồng hồ sau khi xong.
+ */
+export async function completeDemoVisit(
+  app: INestApplication,
+  clock: FixedClock,
+  input: {
+    owner: AuthUser;
+    buyer: AuthUser;
+    experienceId: string;
+    type: keyof typeof hours;
+    visitDate: string;
+    guests: number;
+    maxGuests: number;
+  },
+) {
+  const { owner, buyer, visitDate } = input;
+  const db = app.get(DataSource);
+  const tourism = app.get(TourismService);
+  const time = hours[input.type];
+  return withSeedClock(db, clock, async () => {
+    clock.set(new Date(addDays(visitDate, -2) + 'T10:00:00+07:00'));
+    const slot = await tourism.createSlot(owner, input.experienceId, {
+      visitDate,
+      ...time,
+      maxGuests: input.maxGuests,
+    });
+    const visit = await tourism.book(
+      buyer,
+      slot.id,
+      { guests: input.guests, paymentMethod: 'vnpay' },
+      '127.0.0.1',
+    );
+    await app.get(PaymentsService).simulate(buyer, visit.payment.id);
+    clock.set(new Date(visitDate + 'T' + time.startTime + ':00+07:00'));
+    const pass = await tourism.detail(buyer, visit.booking.code);
+    await tourism.checkIn(owner, visit.booking.code, { proof: pass.gateCode!.split('.')[1]! });
+    clock.set(new Date(visitDate + 'T' + time.endTime + ':00+07:00'));
+    await db.transaction(async (manager) => {
+      const [locked] = await manager.query<TourBookingRow[]>(
+        'SELECT * FROM tour_bookings WHERE id=$1 FOR UPDATE',
+        [visit.booking.id],
+      );
+      if (locked?.status !== 'checked_in') throw new Error('Chưa soát vé.');
+      await app.get(TourismSettlementService).complete(manager, locked, owner.id);
+    });
+    return { bookingId: visit.booking.id };
+  });
+}
+
 /** Chỉ bổ sung cho bốn trải nghiệm gốc. Không mở lại lịch chủ vườn đã đóng. */
 export async function refreshDemoVisits(app: INestApplication, clock: FixedClock) {
   const db = app.get(DataSource);
@@ -231,7 +283,6 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
   const today = vnDate(now);
   const asUser = (account: Account) => seedAuthUser(db.manager, account);
   const tourism = app.get(TourismService);
-  const settlement = app.get(TourismSettlementService);
   const payments = app.get(PaymentsService);
   const reviews = app.get(ReviewsService);
   const priceBoard = app.get(PriceBoardService);
@@ -309,30 +360,18 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
       while (occupied.has(visitDate)) visitDate = addDays(visitDate, -1);
       occupied.add(visitDate);
       try {
-        clock.set(new Date(addDays(visitDate, -2) + 'T10:00:00+07:00'));
-        const slot = await tourism.createSlot(owner, exp.id, { visitDate, ...time, maxGuests: 18 });
-        const visit = await tourism.book(
+        const visit = await completeDemoVisit(app, clock, {
+          owner,
           buyer,
-          slot.id,
-          { guests: exp.type === 'group_tour' ? 10 : 2, paymentMethod: 'vnpay' },
-          '127.0.0.1',
-        );
-        await payments.simulate(buyer, visit.payment.id);
-        clock.set(new Date(visitDate + 'T' + time.startTime + ':00+07:00'));
-        const pass = await tourism.detail(buyer, visit.booking.code);
-        await tourism.checkIn(owner, visit.booking.code, { proof: pass.gateCode!.split('.')[1]! });
-        clock.set(new Date(visitDate + 'T' + time.endTime + ':00+07:00'));
-        await db.transaction(async (manager) => {
-          const [locked] = await manager.query<TourBookingRow[]>(
-            'SELECT * FROM tour_bookings WHERE id=$1 FOR UPDATE',
-            [visit.booking.id],
-          );
-          if (locked?.status !== 'checked_in') throw new Error('Chưa soát vé.');
-          await settlement.complete(manager, locked, owner.id);
+          experienceId: exp.id,
+          type: exp.type,
+          visitDate,
+          guests: exp.type === 'group_tour' ? 10 : 2,
+          maxGuests: 18,
         });
         clock.advance(3 * 3600000);
         const review = await reviews.create(buyer, {
-          tourBookingId: visit.booking.id,
+          tourBookingId: visit.bookingId,
           overallRating: i === 1 || (exp.type === 'group_tour' && i === 3) ? 4 : 5,
           freshnessRating: 5,
           packagingRating: 5,
@@ -340,7 +379,7 @@ export async function refreshDemoVisits(app: INestApplication, clock: FixedClock
           comment,
         });
         await db.query('UPDATE reviews SET "createdAt"=$1 WHERE id=$2', [clock.now(), review.id]);
-        await meta.save({ key, value: visit.booking.id });
+        await meta.save({ key, value: visit.bookingId });
       } finally {
         clock.set(now);
       }
