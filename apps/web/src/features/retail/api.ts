@@ -149,6 +149,9 @@ export interface RetailDetail extends RetailOrder {
     address: string;
     ward: string;
     district: string;
+    province?: string;
+    lat?: number | null;
+    lng?: number | null;
   };
 }
 export interface SamplePrefill {

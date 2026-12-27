@@ -18,7 +18,7 @@ async function fits(page: Page) {
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
-  ).toBe(0);
+  ).toBeLessThanOrEqual(0);
 }
 
 test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in, xem bảng giá', async ({

@@ -311,6 +311,46 @@ describe('Nền tảng thương mại trên PostgreSQL', () => {
     const path = `/api/auth/addresses/${both[0].body.id}`;
     expect((await (await makeBuyer(ctx)).client.put(path, address)).status).toBe(404);
     expect((await buyer.delete(path)).status).toBe(204);
+    // Địa chỉ hành chính 2 cấp (Tỉnh/Thành phố → Phường/Xã) + tọa độ bản đồ tùy chọn.
+    const missingRegion = await buyer.post('/api/auth/addresses', {
+      label: 'Thiếu tỉnh',
+      recipientName: 'Nguyễn Phương',
+      recipientPhone: '0912345678',
+      address: '12 đường Tây Tựu',
+      ward: 'Phường Tây Tựu',
+      isDefault: false,
+    });
+    expect(missingRegion.status).toBe(422);
+    const halfCoord = await buyer.post('/api/auth/addresses', {
+      label: 'Thiếu kinh độ',
+      recipientName: 'Nguyễn Phương',
+      recipientPhone: '0912345678',
+      address: '12 đường Tây Tựu',
+      province: 'Thành phố Hà Nội',
+      ward: 'Phường Tây Tựu',
+      lat: 21.0694,
+      isDefault: false,
+    });
+    expect(halfCoord.status).toBe(422);
+    const twoLevel = await buyer.post('/api/auth/addresses', {
+      label: 'Kho hoa',
+      recipientName: 'Nguyễn Phương',
+      recipientPhone: '0912345678',
+      address: '12 đường Tây Tựu',
+      province: 'Thành phố Hà Nội',
+      ward: 'Phường Tây Tựu',
+      lat: 21.0694,
+      lng: 105.7393,
+      isDefault: false,
+    });
+    expect(twoLevel.status).toBe(201);
+    expect(twoLevel.body).toMatchObject({
+      province: 'Thành phố Hà Nội',
+      ward: 'Phường Tây Tựu',
+      district: '',
+      lat: 21.0694,
+      lng: 105.7393,
+    });
     const business = '/api/auth/business-profile';
     const tax = {
       companyName: 'Hoa Tây Tựu',

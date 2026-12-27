@@ -6,7 +6,7 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
   gap: 12px;
-  width: min(380px, calc(100vw - 24px));
+  width: min(380px, calc(100dvw - 24px));
   padding: 14px 44px 14px 14px;
   border: 1px solid var(--line);
   border-left: 4px solid var(--tone);

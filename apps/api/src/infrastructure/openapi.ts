@@ -396,7 +396,7 @@ export function buildOpenApiDocument() {
                     addressSnapshot: {
                       type: 'string',
                       description:
-                        'JSON của [recipientName,recipientPhone,address,ward,district] đã xem',
+                        'JSON của [recipientName,recipientPhone,address,ward,district] (hoặc kèm province,lat,lng khi có) đã xem',
                     },
                     revision: { type: 'string', description: 'revision của GET /cart' },
                     timeSlot: { type: 'string' },

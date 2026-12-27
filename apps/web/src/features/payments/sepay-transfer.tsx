@@ -10,6 +10,7 @@ import {
   recreatePayment,
   type SepayTransfer,
 } from './api';
+import { PaymentLogo } from './payment-logo';
 import styles from './sepay-transfer.module.css';
 
 export const paymentMethodsKey = ['payment-methods'];
@@ -363,6 +364,10 @@ export function SepayTransferPanel({
         </div>
 
         <div className={styles.infoCol}>
+          <div className={styles.providerBadge}>
+            <PaymentLogo method="sepay" size="sm" />
+            <span>Chuyển khoản nhanh qua SePay · VietQR</span>
+          </div>
           <ol className={styles.steps}>
             <li>Mở app ngân hàng</li>
             <li>Quét mã QR</li>

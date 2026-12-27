@@ -27,6 +27,7 @@ import styles from './commercial.module.css';
 import { InvoiceLinks } from './invoice-links';
 import { RefundReminder } from './refunds';
 import { SandboxSimulateButton, SepayTransferPanel, usePaymentMethods } from './sepay-transfer';
+import { PaymentLogoPills, type PaymentLogoKind } from './payment-logo';
 
 interface Intent extends Transaction {
   qrImage?: string;
@@ -114,6 +115,13 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
     () => notify.success('Đã tạo yêu cầu hóa đơn GTGT.'),
   );
   const sepayOn = usePaymentMethods().data?.sepay === true;
+  const [pickedProvider, setPickedProvider] = useState<Exclude<PaymentLogoKind, 'cod'>>();
+  const providerChoice: Exclude<PaymentLogoKind, 'cod'> =
+    pickedProvider && (pickedProvider !== 'sepay' || sepayOn)
+      ? pickedProvider
+      : sepayOn
+        ? 'sepay'
+        : 'vietqr';
   const reconciling = receiptPending(data);
   return (
     <div className={styles.stack}>
@@ -151,9 +159,10 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
             as="select"
             name="provider"
             label="Phương thức thanh toán"
-            // SePay là mặc định khi đã cấu hình; `key` dựng lại ô chọn khi trạng thái cấu hình tải xong.
-            key={sepayOn ? 'sepay' : 'default'}
-            defaultValue={sepayOn ? 'sepay' : 'vietqr'}
+            value={providerChoice}
+            onChange={(event) =>
+              setPickedProvider(event.target.value as Exclude<PaymentLogoKind, 'cod'>)
+            }
           >
             {Object.entries(providers)
               .filter(([value]) => value !== 'sepay' || sepayOn)
@@ -163,6 +172,20 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
                 </option>
               ))}
           </Control>
+          <PaymentLogoPills
+            options={(
+              [
+                ['sepay', 'SePay'],
+                ['vietqr', 'VietQR'],
+                ['vnpay', 'VNPay'],
+                ['momo', 'MoMo'],
+              ] as const
+            )
+              .filter(([k]) => k !== 'sepay' || sepayOn)
+              .map(([key, label]) => ({ key, label }))}
+            value={providerChoice}
+            onChange={(next) => setPickedProvider(next)}
+          />
           <Feedback error={create.error} />
           <Button disabled={create.isPending}>Tạo yêu cầu thanh toán</Button>
         </form>

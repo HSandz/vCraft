@@ -58,7 +58,7 @@ async function noOverflow(page: Page) {
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
       ),
     )
-    .toBe(0);
+    .toBeLessThanOrEqual(0);
 }
 
 async function confirm(page: Page, label: string, scope: Page | Locator = page) {

@@ -32,21 +32,29 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
 
   await page.getByRole('tab', { name: 'Địa chỉ' }).click();
   await page.getByRole('button', { name: 'Thêm địa chỉ' }).click();
-  for (const [label, value] of [
-    ['Tên gợi nhớ', 'Văn phòng'],
-    ['Tên người nhận', 'Nguyễn Ánh Mai'],
-    ['Số điện thoại người nhận', '0982345678'],
-    ['Số nhà và đường', '12 đường Tây Tựu'],
-    ['Phường hoặc xã', 'Tây Tựu'],
-    ['Quận hoặc huyện', 'Bắc Từ Liêm'],
-  ]) {
-    await page.getByLabel(label, { exact: true }).fill(value);
-  }
-  await page.getByLabel('Dùng làm địa chỉ mặc định').check();
+  await page.getByLabel('Tên gợi nhớ', { exact: true }).fill('Văn phòng');
+  await page.getByLabel('Tên người nhận', { exact: true }).fill('Nguyễn Ánh Mai');
+  await page.getByLabel('Số điện thoại người nhận', { exact: true }).fill('0982345678');
+  // Chọn khu lớn trước (Tỉnh / Thành phố) rồi mới mở khóa khu bé (Phường / Xã).
+  const wardCombo = page.getByRole('combobox', { name: 'Phường / Xã' });
+  await expect(wardCombo).toBeDisabled();
+  const provinceCombo = page.getByRole('combobox', { name: 'Tỉnh / Thành phố' });
+  await provinceCombo.fill('Hà Nội');
+  await page.getByRole('option', { name: 'Thành phố Hà Nội' }).click();
+  await expect(wardCombo).toBeEnabled();
+  await wardCombo.fill('Tây Tựu');
+  await page.getByRole('option', { name: 'Phường Tây Tựu' }).click();
+  await page
+    .getByLabel('Địa chỉ chi tiết (số nhà, ngõ, tên đường)', { exact: true })
+    .fill('12 đường Tây Tựu');
+  await page.getByLabel('Dùng làm địa chỉ giao hàng mặc định').check();
   await page.getByRole('button', { name: 'Lưu địa chỉ' }).click();
   await expect(
     page.getByRole('listitem').filter({ hasText: 'Văn phòng' }).getByText('Mặc định'),
   ).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'Văn phòng' })).toContainText(
+    'Phường Tây Tựu, Thành phố Hà Nội',
+  );
 
   await page.getByRole('tab', { name: 'Hóa đơn' }).click();
   await page.getByLabel('Tên công ty').fill('Hoa Ánh Mai');

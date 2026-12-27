@@ -391,3 +391,29 @@ test('trang có ảnh mở đầu mà không tải được mã trang: header đ
   const head = await box(page, HEADER);
   expect((await alert.boundingBox())!.y).toBeGreaterThanOrEqual(head.height - 1);
 });
+
+test('thanh đầu trang không bị lệch ngang hay đổi chiều cao khi chuyển giữa trang có và không có thanh cuộn', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/hoa');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const measure = async () => {
+    const head = await box(page, HEADER);
+    const brand = await page.locator(`${HEADER} a`).first().boundingBox();
+    expect(brand).not.toBeNull();
+    return {
+      headerWidth: Math.round(head.width),
+      headerHeight: Math.round(head.height),
+      brandX: Math.round(brand!.x),
+      brandY: Math.round(brand!.y),
+    };
+  };
+  const baseline = await measure();
+  for (const path of ['/ban-do', '/tra-cuu', '/dang-nhap', '/gio-hang']) {
+    await page.goto(path);
+    await expect(page.locator(HEADER)).toBeVisible();
+    const current = await measure();
+    expect(current, `lệch topbar tại ${path}`).toEqual(baseline);
+  }
+});

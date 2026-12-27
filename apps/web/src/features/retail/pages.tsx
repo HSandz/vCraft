@@ -15,6 +15,7 @@ import { apiFetch } from '../../lib/api';
 import { dateTime, unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { farmAccess, useSession } from '../auth/api';
+import { formatAddressRegion, hasCoordinates } from '../auth/address-format';
 import { Protected } from '../auth/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { ReviewForm } from '../reviews/components';
@@ -645,7 +646,14 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
                 {
                   label: 'Địa chỉ',
                   value: address.address,
-                  hint: [address.ward, address.district].filter(Boolean).join(', '),
+                  hint: [
+                    formatAddressRegion(address),
+                    hasCoordinates(address)
+                      ? `Tọa độ ${address.lat.toFixed(5)}, ${address.lng.toFixed(5)}`
+                      : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
                   wide: true,
                 },
               ]}

@@ -35,10 +35,16 @@
   padding-block: 0.6rem;
   border-block-end: 1px solid var(--line);
 }
-.payment img {
+.payment > img {
   display: block;
   max-inline-size: 100%;
   block-size: auto;
+}
+.providerHeading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
 }
 .buyRow {
   display: flex;

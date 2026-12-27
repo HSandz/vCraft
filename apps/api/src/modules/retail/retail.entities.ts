@@ -88,6 +88,9 @@ export interface DeliveryAddressSnapshot {
   address: string;
   ward: string;
   district: string;
+  province?: string;
+  lat?: number | null;
+  lng?: number | null;
 }
 
 export const RETAIL_ORDER_STATUSES = [

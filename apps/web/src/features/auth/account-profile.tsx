@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { Drawer } from '../../components/drawer';
@@ -27,7 +27,6 @@ import {
   getBusinessProfile,
   getSessions,
   revokeOtherSessions,
-  saveAddress,
   saveBusinessProfile,
   sessionKey,
   updateProfile,
@@ -35,7 +34,11 @@ import {
   type SavedAddress,
   type User,
 } from './api';
+import { AddressForm } from './address-form';
+import { formatFullAddress, hasCoordinates } from './address-format';
 import styles from './pages.module.css';
+
+export { AddressForm };
 
 export function ProfileForm({
   user,
@@ -132,9 +135,13 @@ export function AddressBook({
                     <div>
                       {address.recipientName}, {address.recipientPhone}
                     </div>
-                    <div>
-                      {address.address}, {address.ward}, {address.district}
-                    </div>
+                    <div>{formatFullAddress(address)}</div>
+                    {hasCoordinates(address) && (
+                      <div className={styles.addressCoordHint}>
+                        <Icon name="mapPin" /> Đã ghim tọa độ ({address.lat.toFixed(5)},{' '}
+                        {address.lng.toFixed(5)})
+                      </div>
+                    )}
                   </div>
                   <Button
                     type="button"
@@ -206,126 +213,6 @@ export function AddressBook({
         )}
       </QueryContent>
     </section>
-  );
-}
-
-export function AddressForm({
-  item,
-  onSaved,
-  onCancel,
-  onDelete,
-  deleting = false,
-  onDirtyChange,
-  formId,
-  onBusy,
-}: {
-  item?: SavedAddress;
-  onSaved: (address: SavedAddress) => void;
-  onCancel?: () => void;
-  onDelete?: () => void;
-  deleting?: boolean;
-  /** Biểu mẫu nằm trong ngăn kéo: nút lưu và xóa ở chân ngăn, nối bằng `formId`. */
-  formId?: string;
-  onBusy?: (busy: boolean) => void;
-  onDirtyChange?: (dirty: boolean) => void;
-}) {
-  const write = useWrite(
-    (form: FormData) =>
-      saveAddress(item?.id, { ...Object.fromEntries(form), isDefault: form.has('isDefault') }),
-    onSaved,
-  );
-  useEffect(() => onBusy?.(write.isPending), [write.isPending, onBusy]);
-  return (
-    <form
-      id={formId}
-      className={styles.accountForm}
-      onChange={() => onDirtyChange?.(true)}
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
-    >
-      <div className={styles.profileFields}>
-        <Control
-          name="label"
-          label="Tên gợi nhớ"
-          required
-          maxLength={80}
-          defaultValue={item?.label}
-          errors={write.fields}
-        />
-        <Control
-          name="recipientName"
-          label="Tên người nhận"
-          autoComplete="shipping name"
-          required
-          minLength={2}
-          maxLength={120}
-          defaultValue={item?.recipientName}
-          errors={write.fields}
-        />
-        <Control
-          name="recipientPhone"
-          label="Số điện thoại người nhận"
-          type="tel"
-          autoComplete="shipping tel"
-          required
-          defaultValue={item?.recipientPhone}
-          errors={write.fields}
-        />
-        <Control
-          name="address"
-          label="Số nhà và đường"
-          autoComplete="shipping address-line1"
-          required
-          minLength={5}
-          maxLength={255}
-          defaultValue={item?.address}
-          errors={write.fields}
-        />
-        <Control
-          name="ward"
-          label="Phường hoặc xã"
-          autoComplete="shipping address-level3"
-          required
-          maxLength={100}
-          defaultValue={item?.ward}
-          errors={write.fields}
-        />
-        <Control
-          name="district"
-          label="Quận hoặc huyện"
-          autoComplete="shipping address-level2"
-          required
-          maxLength={100}
-          defaultValue={item?.district}
-          errors={write.fields}
-        />
-      </div>
-      <label className={styles.accountCheckbox}>
-        <input type="checkbox" name="isDefault" defaultChecked={item?.isDefault} /> Dùng làm địa chỉ
-        mặc định
-      </label>
-      <Feedback error={write.error} />
-      {!formId && (
-        <div className={workspace.actions}>
-          <Button busy={write.isPending} disabled={deleting}>
-            Lưu địa chỉ
-          </Button>
-          <Button type="button" tone="quiet" onClick={onCancel}>
-            Hủy
-          </Button>
-          {onDelete && (
-            <Button
-              type="button"
-              tone="dangerQuiet"
-              onClick={onDelete}
-              busy={deleting}
-              disabled={write.isPending}
-            >
-              Xóa địa chỉ
-            </Button>
-          )}
-        </div>
-      )}
-    </form>
   );
 }
 

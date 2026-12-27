@@ -1,11 +1,15 @@
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
+  IsNumber,
   IsOptional,
   IsString,
   Length,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { EmptyToNull, Trim, VnPhone } from '../../common/dto.js';
 
@@ -44,18 +48,41 @@ export class AddressDto {
 
   @Trim()
   @IsString()
-  @Length(5, 255)
+  @Length(5, 255, { message: 'Nhập địa chỉ chi tiết từ 5 đến 255 ký tự.' })
   address!: string;
 
   @Trim()
   @IsString()
-  @Length(1, 100)
+  @Length(1, 100, { message: 'Vui lòng chọn Phường / Xã.' })
   ward!: string;
 
+  @IsOptional()
   @Trim()
   @IsString()
-  @Length(1, 100)
-  district!: string;
+  @MaxLength(100)
+  district?: string;
+
+  @IsOptional()
+  @Trim()
+  @IsString()
+  @MaxLength(100, { message: 'Tỉnh / Thành phố tối đa 100 ký tự.' })
+  province?: string;
+
+  @EmptyToNull()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 6 }, { message: 'Vĩ độ không hợp lệ.' })
+  @Min(-90, { message: 'Vĩ độ phải từ -90 đến 90.' })
+  @Max(90, { message: 'Vĩ độ phải từ -90 đến 90.' })
+  lat?: number | null;
+
+  @EmptyToNull()
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 6 }, { message: 'Kinh độ không hợp lệ.' })
+  @Min(-180, { message: 'Kinh độ phải từ -180 đến 180.' })
+  @Max(180, { message: 'Kinh độ phải từ -180 đến 180.' })
+  lng?: number | null;
 
   @IsBoolean()
   isDefault!: boolean;

@@ -200,10 +200,11 @@ export function MediaDialog({
   );
 }
 
-/** Hộp thoại giữa màn hình, cao theo nội dung; trên điện thoại là tấm từ đáy lên. Dùng khi nội dung ngắn. */
+/** Hộp thoại giữa màn hình, cao theo nội dung; trên điện thoại là tấm từ đáy lên. `size="wide"` cho biểu mẫu nhiều mục. */
 export function Modal({
   open,
   title,
+  size = 'default',
   onClose,
   closeLabel,
   footer,
@@ -211,6 +212,7 @@ export function Modal({
 }: {
   open: boolean;
   title: string;
+  size?: 'default' | 'wide';
   onClose: () => void;
   closeLabel?: string;
   footer?: ReactNode;
@@ -223,7 +225,7 @@ export function Modal({
       onClose={onClose}
       closeLabel={closeLabel}
       footer={footer}
-      variantClass={`${styles.bottomSheet} ${styles.modal}`}
+      variantClass={`${styles.bottomSheet} ${styles.modal} ${size === 'wide' ? styles.modalWide : ''}`}
     >
       {children}
     </ModalPanel>

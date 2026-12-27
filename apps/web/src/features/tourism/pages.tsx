@@ -27,6 +27,7 @@ import {
   SepayTransferPanel,
   usePaymentMethods,
 } from '../payments/sepay-transfer';
+import { PaymentLogoPills } from '../payments/payment-logo';
 import { ReviewForm } from '../reviews/components';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
@@ -633,6 +634,20 @@ export function TourExperiencePage() {
                       </option>
                     ))}
                 </Control>
+                <PaymentLogoPills
+                  options={(
+                    [
+                      ['sepay', 'SePay'],
+                      ['vietqr', 'VietQR'],
+                      ['vnpay', 'VNPay'],
+                      ['momo', 'MoMo'],
+                    ] as const
+                  )
+                    .filter(([k]) => k !== 'sepay' || sepayOn)
+                    .map(([key, label]) => ({ key, label }))}
+                  value={paymentMethod}
+                  onChange={(next) => setPaymentMethod(next)}
+                />
                 <div className={styles.decisionBox} key={activeSlot.id}>
                   <div className={styles.decisionSlot}>
                     <strong className={styles.chosenDate}>

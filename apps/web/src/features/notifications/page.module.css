@@ -361,7 +361,7 @@
   }
   /* Bố trí 2 cột gọn trên màn hẹp để đủ 7 lựa chọn nằm trọn phía trên thanh điều hướng đáy (320×568). */
   .filterMenu {
-    inline-size: min(272px, calc(100vw - 28px));
+    inline-size: min(272px, calc(100dvw - 28px));
     min-inline-size: 0;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2px;

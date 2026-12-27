@@ -695,7 +695,7 @@
     max(var(--gutter), calc((100% - var(--page-width)) / 2 + var(--gutter))) auto auto;
   margin: 0;
   max-block-size: calc(100dvh - var(--header-h) - 16px);
-  width: min(312px, calc(100vw - 2 * var(--gutter)));
+  width: min(312px, calc(100% - 2 * var(--gutter)));
   padding: 8px;
   color: var(--ink);
   background: var(--paper);
@@ -1007,10 +1007,9 @@
   }
 }
 
-/* Auth header height */
+/* Trang xác thực giữ nguyên chiều cao header như các trang công khai để logo và thanh đầu trang không bị nhảy khi chuyển trang. */
 :global(html):has(.authHeader) {
-  --header-full: 80px;
-  --header-compact: 80px;
+  --header-compact: var(--header-full);
 }
 
 /* Tablet & mobile breakpoint (< 1024px) */
@@ -1070,10 +1069,6 @@
 }
 
 @media (max-width: 767px) {
-  :global(html):has(.authHeader) {
-    --header-full: 72px;
-    --header-compact: 72px;
-  }
   .headerStart {
     gap: 8px;
   }

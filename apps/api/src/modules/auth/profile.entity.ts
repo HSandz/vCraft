@@ -7,10 +7,20 @@ import {
   PrimaryColumn,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import { numeric } from '../../common/columns.js';
 
 @Entity('saved_addresses')
 @Index('saved_addresses_account', ['accountId'])
 @Index('saved_addresses_one_default', ['accountId'], { unique: true, where: '"isDefault"' })
+@Check('saved_addresses_coords_pair', '(((lat IS NULL) = (lng IS NULL)))')
+@Check(
+  'saved_addresses_lat_range',
+  "(((lat IS NULL) OR ((lat >= ('-90'::integer)::numeric) AND (lat <= (90)::numeric))))",
+)
+@Check(
+  'saved_addresses_lng_range',
+  "(((lng IS NULL) OR ((lng >= ('-180'::integer)::numeric) AND (lng <= (180)::numeric))))",
+)
 @ForeignKey('accounts', ['accountId'], ['id'], {
   name: 'saved_addresses_accountId_fkey',
   onDelete: 'CASCADE',
@@ -37,8 +47,17 @@ export class SavedAddress {
   @Column({ type: 'varchar', length: 100 })
   ward!: string;
 
-  @Column({ type: 'varchar', length: 100 })
+  @Column({ type: 'varchar', length: 100, default: '' })
   district!: string;
+
+  @Column({ type: 'varchar', length: 100, default: '' })
+  province!: string;
+
+  @Column({ type: 'decimal', precision: 9, scale: 6, nullable: true, transformer: numeric })
+  lat!: number | null;
+
+  @Column({ type: 'decimal', precision: 9, scale: 6, nullable: true, transformer: numeric })
+  lng!: number | null;
 
   @Column({ type: 'boolean', default: false })
   isDefault!: boolean;

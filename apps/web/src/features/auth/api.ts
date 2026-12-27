@@ -96,6 +96,9 @@ interface AddressFields {
   address: string;
   ward: string;
   district: string;
+  province: string;
+  lat: number | null;
+  lng: number | null;
   isDefault: boolean;
 }
 export interface SavedAddress extends AddressFields {

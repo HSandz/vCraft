@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { MoreThanOrEqual, type DataSource, type EntityManager } from 'typeorm';
 import { Clock } from '../../common/clock.js';
-import { notFound } from '../../common/http.js';
+import { invalid, notFound } from '../../common/http.js';
 import { Account } from './account.entity.js';
 import { AuthService, toPublicUser } from './auth.service.js';
 import { SESSION_IDLE_MS, type AuthUser } from './auth.types.js';
@@ -41,6 +41,16 @@ export class ProfileService {
   }
 
   saveAddress(accountId: string, dto: AddressDto, id?: string) {
+    const province = dto.province?.trim() ?? '';
+    const district = dto.district?.trim() ?? '';
+    if (!province && !district) {
+      throw invalid({ province: ['Vui lòng chọn Tỉnh / Thành phố.'] });
+    }
+    const lat = dto.lat ?? null;
+    const lng = dto.lng ?? null;
+    if ((lat === null) !== (lng === null)) {
+      throw invalid({ lat: ['Vui lòng chọn đủ cả vĩ độ và kinh độ, hoặc để trống cả hai.'] });
+    }
     return this.database.transaction(async (manager) => {
       await this.lockAddresses(manager, accountId);
       const repo = manager.getRepository(SavedAddress);
@@ -49,7 +59,9 @@ export class ProfileService {
       if (dto.isDefault) {
         await repo.update({ accountId, isDefault: true }, { isDefault: false });
       }
-      const saved = await repo.save(repo.create({ ...dto, id, accountId }));
+      const saved = await repo.save(
+        repo.create({ ...dto, province, district, lat, lng, id, accountId }),
+      );
       return repo.findOneByOrFail({ id: saved.id, accountId });
     });
   }

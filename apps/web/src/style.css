@@ -153,6 +153,12 @@
 html {
   scroll-padding-top: calc(var(--header-h) + 16px);
 }
+/* Máy tính (từ 768 px, chuột): giữ rãnh thanh cuộn để đầu trang và nội dung không bị lệch ngang khi chuyển giữa trang dài và trang ngắn, đồng thời không tốn diện tích màn điện thoại. */
+@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
 * {
   box-sizing: border-box;
 }

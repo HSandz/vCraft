@@ -32,7 +32,7 @@ async function fits(page: Page) {
     await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     ),
-  ).toBe(0);
+  ).toBeLessThanOrEqual(0);
 }
 const day = (offset: number) =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(

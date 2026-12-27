@@ -12,6 +12,7 @@ import { Disclosure } from '../../components/disclosure';
 import { Stepper } from '../../components/stepper';
 import { Button, ConfirmDialog, ErrorState, Notice } from '../../components/ui';
 import { addressKey, getAddresses, useSession } from '../auth/api';
+import { formatFullAddress } from '../auth/address-format';
 import type { ArtisanDetail } from '../artisans/api';
 import { useArtisanOptions } from '../artisans/options';
 import type { ProductDetail } from '../catalog/api';
@@ -250,11 +251,7 @@ function DraftForm({
     enabled: Boolean(user) && !draft,
   });
   const defaultAddress = addresses.data?.find((address) => address.isDefault);
-  const addressText = defaultAddress
-    ? [defaultAddress.address, defaultAddress.ward, defaultAddress.district]
-        .join(', ')
-        .slice(0, 255)
-    : undefined;
+  const addressText = defaultAddress ? formatFullAddress(defaultAddress).slice(0, 255) : undefined;
   const own = user?.farm?.slug;
   const candidate = draft?.target ?? target;
   const preferred = candidate?.slug === own ? undefined : candidate;

@@ -198,6 +198,14 @@ Mã được tìm trong `code` trước (SePay điền khi khớp mẫu), rồi 
 - **Bàn làm việc tài chính** ([finance.tsx](../../apps/web/src/features/payments/finance.tsx)):
   - Khi tài khoản tài chính chưa bật xác thực hai bước, hiển thị banner `Notice` cảnh báo kèm nút `"Thiết lập xác thực hai bước"` dẫn tới `/tai-khoan`; khi đã bật nhưng chưa xác thực phiên, hiển thị `Notice` chứa biểu mẫu nhập mã 2FA.
   - Các tab trống (rút tiền, hóa đơn GTGT, sổ giao dịch) dùng trạng thái trống thống nhất kèm mô tả rõ nguồn dữ liệu; liên kết xem quyết định khiếu nại dùng `ActionLink tone="quiet"`.
+
+## Logo phương thức thanh toán (27/12/2026)
+
+Thành phần [PaymentLogo và PaymentLogoPills](../../apps/web/src/features/payments/payment-logo.tsx) đóng gói cục bộ logo SVG của **SePay**, **VietQR**, **VNPay** và **MoMo** (`apps/web/src/assets/payments/`) cùng huy hiệu COD:
+
+- Trang thanh toán bán lẻ ([checkout.tsx](../../apps/web/src/features/retail/checkout.tsx)) hiển thị logo từng phương thức trên mỗi thẻ chọn.
+- Biểu mẫu thanh toán đơn sỉ ([payments/pages.tsx](../../apps/web/src/features/payments/pages.tsx)) và đặt lịch tham quan ([tourism/pages.tsx](../../apps/web/src/features/tourism/pages.tsx)) bổ sung dải chọn nhanh kèm logo đồng bộ hai chiều với ô `<select>` phương thức thanh toán.
+- Khung hướng dẫn thanh toán ([sepay-transfer.tsx](../../apps/web/src/features/payments/sepay-transfer.tsx), [payment-box.tsx](../../apps/web/src/features/retail/payment-box.tsx)) hiển thị logo cổng thanh toán tương ứng bên cạnh tiêu đề hướng dẫn.
 - **Ví nhà vườn** ([wallet.tsx](../../apps/web/src/features/payments/wallet.tsx)): gửi yêu cầu rút tiền báo qua toast (`notify.success`); mã giao dịch ngân hàng trên bảng rút tiền có nút sao chép nhanh (`notify.copied`); các liên kết tới thống kê và hồ sơ ngân hàng dùng `ActionLink tone="quiet"`.
 
 ## Dữ kiện thanh toán và ví dễ đọc (20/12/2026)

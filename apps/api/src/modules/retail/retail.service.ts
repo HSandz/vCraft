@@ -237,13 +237,27 @@ export class RetailService {
         .setLock('pessimistic_read')
         .getMany();
       const rows = (await this.cart.rows(manager, cartId)).filter((row) => row.farmCanTransact);
-      const snapshot = JSON.stringify([
-        address.recipientName,
-        address.recipientPhone,
-        address.address,
-        address.ward,
-        address.district,
-      ]);
+      const hasExtended = Boolean(address.province) || address.lat !== null || address.lng !== null;
+      const snapshot = JSON.stringify(
+        hasExtended
+          ? [
+              address.recipientName,
+              address.recipientPhone,
+              address.address,
+              address.ward,
+              address.district,
+              address.province,
+              address.lat,
+              address.lng,
+            ]
+          : [
+              address.recipientName,
+              address.recipientPhone,
+              address.address,
+              address.ward,
+              address.district,
+            ],
+      );
       if (cartRevision(rows) !== dto.revision || dto.addressSnapshot !== snapshot)
         throw conflict(
           'Giỏ hàng, giá hoặc địa chỉ đã thay đổi. Vui lòng kiểm tra lại trước khi đặt mua.',

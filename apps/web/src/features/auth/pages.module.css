@@ -2,7 +2,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
   gap: var(--gutter);
-  max-width: 1584px;
+  max-width: var(--page-width);
   margin: auto;
   min-height: calc(100dvh - var(--header-full));
   padding: 12px var(--gutter) 28px;
@@ -1016,4 +1016,19 @@
   padding-inline: 0;
   border-width: 0 0 1px;
   border-radius: 0;
+}
+
+.addressCoordHint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-block-start: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.addressCoordHint svg {
+  inline-size: 14px;
+  block-size: 14px;
+  color: var(--night);
 }

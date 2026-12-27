@@ -5,6 +5,7 @@ import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { simulatePayment } from '../payments/api';
 import { vnd } from '../payments/commercial';
+import { PaymentLogo } from '../payments/payment-logo';
 import {
   SandboxSimulateButton,
   SepayTransferPanel,
@@ -68,9 +69,12 @@ export function PaymentBox({
         />
       ) : (
         <>
-          <p>
-            {paymentMethods[payment.provider].label} · {vnd(payment.amountVnd)} · Hạn{' '}
-            {dateTime(payment.expiresAt)}
+          <p className={styles.providerHeading}>
+            <PaymentLogo method={payment.provider} size="sm" />
+            <span>
+              {paymentMethods[payment.provider].label} · {vnd(payment.amountVnd)} · Hạn{' '}
+              {dateTime(payment.expiresAt)}
+            </span>
           </p>
           <p>
             Mã thanh toán <strong>{payment.paymentRef}</strong>

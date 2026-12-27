@@ -90,6 +90,7 @@ Phiên bản trong [manifest gốc](../package.json), [web](../apps/web/package.
 | sharp / qrcode / argon2     | 0.35.5 / 1.5.4 / 0.45.2                                                          |
 | Vitest / Playwright         | 5.1.0 / 1.65.1                                                                   |
 | Sonner / YARL (20/12/2026)  | 2.0.8 / 3.33.2, thông báo nổi và xem ảnh lớn (nhật ký 20/12 ở mục 7)             |
+| `new-vn-provinces` (27/12/2026) | 3.0.4 (MIT, ~536 KB unpacked), dữ liệu hành chính 2 cấp Việt Nam (34 tỉnh/thành, 3.321 phường/xã), tải lười phía web |
 
 NestJS và TypeORM chạy ESM, biên dịch bằng `tsc` với `NodeNext`, decorator và `emitDecoratorMetadata`. Test API chạy trên JavaScript đã biên dịch để giữ metadata đúng như runtime; không dùng bộ biến đổi TypeScript làm mất metadata. TypeORM CLI cũng dùng DataSource đã biên dịch; chưa cần `ts-node` hay Nest CLI để phát triển.
 
@@ -668,3 +669,9 @@ Những phần đã độc lập: truy cập dữ liệu thông thường (repos
 - Trạng thái rỗng trong khối là một hàng gọn (`EmptyState`, `Empty compact`); `size="page"` hoặc `Empty` thường dành cho cả trang trống.
 - Trang công khai dùng một bề rộng `--page-width` và lề `--gutter` cho đầu trang, nội dung và chân trang ([style.css](../apps/web/src/style.css)) để mép nội dung thẳng với logo; bài đọc hẹp căn giữa là ngoại lệ.
 - Khoảng cách giữa các mục của trang hoa và trang vườn dùng `--section-gap` (64px máy tính, 40px điện thoại).
+
+## Biểu mẫu địa chỉ hành chính 2 cấp, logo phương thức thanh toán và ổn định đầu trang (27/12/2026)
+
+- **Dữ liệu địa giới hành chính (`new-vn-provinces` 3.0.4, MIT):** dùng cho biểu mẫu địa chỉ giao hàng ([vn-locations.ts](../apps/web/src/features/auth/vn-locations.ts)) theo cơ cấu 2 cấp hiện hành của Việt Nam (34 Tỉnh/Thành phố → Phường/Xã), tải lười theo chunk riêng để không tăng gói tải trang chủ và không phụ thuộc API bên ngoài hay CSP. Migration [1796300000000-address-province-and-coords.ts](../apps/api/src/database/migrations/1796300000000-address-province-and-coords.ts) bổ sung `province` và tọa độ tùy chọn `lat`/`lng` cho `saved_addresses`, giữ tương thích ngược với dữ liệu/API cũ còn `district`.
+- **Logo phương thức thanh toán cục bộ ([payment-logo.tsx](../apps/web/src/features/payments/payment-logo.tsx)):** dùng tệp SVG vector cục bộ (`apps/web/src/assets/payments/`: MoMo, VNPay, SePay từ `RinNguyens/vnlogos`; VietQR CC0 từ Wikimedia Commons) và huy hiệu COD đồng bộ kích thước, tránh lệ thuộc CDN hay nới CSP `img-src`.
+- **Ổn định bố cục & đầu trang ([style.css](../apps/web/src/style.css), [chrome.module.css](../apps/web/src/components/chrome.module.css)):** đặt `scrollbar-gutter: stable` trên `<html>` cho máy tính (`min-width: 768px`, `hover: hover`, `pointer: fine`), bỏ ghi đè chiều cao riêng của `.authHeader` để giữ cùng chiều cao header công khai, và thay các kích thước `100vw` trong hộp thoại/popover bằng `100%`/`100dvw` nhằm tránh xê dịch ngang khi chuyển giữa trang dài có thanh cuộn và trang ngắn không có thanh cuộn.

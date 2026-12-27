@@ -32,6 +32,8 @@ export function Combobox({
   required,
   status,
   placeholder,
+  limit = LIMIT,
+  autoComplete = 'off',
 }: {
   name: string;
   label: string;
@@ -46,6 +48,9 @@ export function Combobox({
   /** Trạng thái tải/lỗi của nguồn gợi ý, hiện dưới ô. */
   status?: ReactNode;
   placeholder?: string;
+  /** Số mục tối đa hiển thị trong danh sách thả xuống (mặc định 8). */
+  limit?: number;
+  autoComplete?: string;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -58,8 +63,8 @@ export function Combobox({
   // Chưa gõ gì thì hiện nhãn của giá trị đang chọn (kể cả khi danh sách gợi ý tải sau giá trị mặc định).
   const shownText = typed ? text : (selected?.label ?? text);
   const matches = useMemo(
-    () => matchOptions(typed ? text : '', options, LIMIT),
-    [options, text, typed],
+    () => matchOptions(typed ? text : '', options, limit),
+    [limit, options, text, typed],
   );
   const exact = options.find((option) => fold(option.label) === fold(shownText));
   const unresolved = shownText.trim() !== '' && !value;
@@ -98,7 +103,7 @@ export function Combobox({
               .filter(Boolean)
               .join(' ') || undefined
           }
-          autoComplete="off"
+          autoComplete={autoComplete}
           autoCapitalize="none"
           spellCheck={false}
           enterKeyHint="done"

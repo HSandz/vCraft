@@ -5,7 +5,7 @@ import { Radio } from '../../components/controls';
 import { Modal } from '../../components/drawer';
 import { FactList } from '../../components/fact-list';
 import { EmptyState } from '../../components/empty-state';
-import { Icon, type IconName } from '../../components/icons';
+import { Icon } from '../../components/icons';
 import { Stepper } from '../../components/stepper';
 import {
   ActionLink,
@@ -19,12 +19,19 @@ import {
 import { ApiError } from '../../lib/api';
 import { unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
-import { AddressForm } from '../auth/account-profile';
-import { addressKey, getAddresses, saveAddress, useSession, type SavedAddress } from '../auth/api';
+import { AddressForm } from '../auth/address-form';
+import {
+  buildAddressSnapshot,
+  formatAddressRegion,
+  formatFullAddress,
+  hasCoordinates,
+} from '../auth/address-format';
+import { addressKey, getAddresses, useSession, type SavedAddress } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
+import { PaymentLogo } from '../payments/payment-logo';
 import { usePaymentMethods } from '../payments/sepay-transfer';
-import { Control, Feedback, useWrite } from '../workspace/forms';
+import { Feedback, useWrite } from '../workspace/forms';
 import {
   RETAIL_CHECKOUT_STEPS,
   cartKey,
@@ -41,14 +48,6 @@ import {
 } from './api';
 import styles from './checkout.module.css';
 import { PaymentBox } from './payment-box';
-
-const METHOD_ICONS: Record<PaymentMethod, IconName> = {
-  sepay: 'qrCode',
-  vietqr: 'qrCode',
-  vnpay: 'creditCard',
-  momo: 'wallet',
-  cod: 'banknote',
-};
 
 export function CheckoutPage() {
   return (
@@ -68,6 +67,8 @@ function Checkout() {
   const cart = useCart();
   const client = useQueryClient();
   const checkoutFormId = useId();
+  const addressModalFormId = useId();
+  const [addressSaving, setAddressSaving] = useState(false);
   const [slot, setSlot] = useState(deliverySlots[0]!);
   const [chosen, setChosen] = useState<string>();
   const [cartSnapshot, setCartSnapshot] = useState<Cart | null>(null);
@@ -96,15 +97,7 @@ function Checkout() {
       return checkoutCart({
         addressId: address?.id,
         revision: cart.data?.revision,
-        addressSnapshot:
-          address &&
-          JSON.stringify([
-            address.recipientName,
-            address.recipientPhone,
-            address.address,
-            address.ward,
-            address.district,
-          ]),
+        addressSnapshot: address && buildAddressSnapshot(address),
         timeSlot: slot,
         paymentMethod: method,
       }).catch(async (error: unknown) => {
@@ -161,15 +154,30 @@ function Checkout() {
       />
       <Modal
         open={!!editing}
+        size="wide"
         onClose={close}
         title={editing === 'new' ? 'Thêm địa chỉ giao hàng' : 'Sửa địa chỉ giao hàng'}
+        footer={
+          editing ? (
+            <>
+              <Button type="button" tone="quiet" onClick={close} disabled={addressSaving}>
+                Hủy
+              </Button>
+              <Button type="submit" form={addressModalFormId} busy={addressSaving}>
+                Lưu địa chỉ
+              </Button>
+            </>
+          ) : undefined
+        }
       >
         {editing && (
           <div className={styles.addressModal}>
             <AddressForm
+              key={editing === 'new' ? 'new' : editing.id}
+              formId={addressModalFormId}
+              onBusy={setAddressSaving}
               item={editing === 'new' ? undefined : editing}
               deleting={false}
-              onCancel={close}
               onSaved={(saved) => {
                 setChosen(saved.id);
                 notify.success('Đã lưu địa chỉ giao hàng');
@@ -221,7 +229,9 @@ function Checkout() {
               <p className={styles.stepHint}>
                 Bạn chưa có địa chỉ đã lưu. Nhập địa chỉ nhận hoa ngay tại đây để đặt mua.
               </p>
-              <InlineAddressForm
+              <AddressForm
+                forceDefault
+                submitLabel="Lưu địa chỉ để tiếp tục"
                 onSaved={(saved) => {
                   setChosen(saved.id);
                   notify.success('Đã lưu địa chỉ giao hàng');
@@ -279,9 +289,7 @@ function Checkout() {
                 {
                   label: 'Giao đến',
                   value: address?.address,
-                  hint: address
-                    ? [address.ward, address.district].filter(Boolean).join(', ')
-                    : null,
+                  hint: address ? formatAddressRegion(address) : null,
                   wide: true,
                 },
                 { label: 'Khung giờ', value: slot },
@@ -322,83 +330,6 @@ function Checkout() {
   );
 }
 
-function InlineAddressForm({ onSaved }: { onSaved: (address: SavedAddress) => void }) {
-  const write = useWrite(
-    (form: FormData) =>
-      saveAddress(undefined, {
-        ...Object.fromEntries(form),
-        isDefault: true,
-      }),
-    onSaved,
-  );
-  return (
-    <form
-      className={styles.inlineAddressForm}
-      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
-    >
-      <div className={styles.addressGrid}>
-        <Control
-          name="label"
-          label="Tên gợi nhớ"
-          placeholder="Ví dụ: Nhà riêng, Cửa hàng"
-          required
-          maxLength={80}
-          defaultValue="Nhà riêng"
-          errors={write.fields}
-        />
-        <Control
-          name="recipientName"
-          label="Tên người nhận"
-          autoComplete="shipping name"
-          required
-          minLength={2}
-          maxLength={120}
-          errors={write.fields}
-        />
-        <Control
-          name="recipientPhone"
-          label="Số điện thoại người nhận"
-          type="tel"
-          autoComplete="shipping tel"
-          required
-          errors={write.fields}
-        />
-        <Control
-          name="address"
-          label="Số nhà và đường"
-          autoComplete="shipping address-line1"
-          required
-          minLength={5}
-          maxLength={255}
-          errors={write.fields}
-        />
-        <Control
-          name="ward"
-          label="Phường hoặc xã"
-          autoComplete="shipping address-level3"
-          required
-          maxLength={100}
-          errors={write.fields}
-        />
-        <Control
-          name="district"
-          label="Quận hoặc huyện"
-          autoComplete="shipping address-level2"
-          required
-          maxLength={100}
-          errors={write.fields}
-        />
-      </div>
-      <Feedback error={write.error} />
-      <div className={styles.inlineAddressActions}>
-        <Button type="submit" busy={write.isPending}>
-          Lưu địa chỉ để tiếp tục
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 function Addresses({
   list,
   address,
@@ -431,9 +362,13 @@ function Addresses({
                 <strong>{item.label}</strong>
                 <span>{item.recipientName}</span>
                 <span className={styles.cardPhone}>{item.recipientPhone}</span>
-                <span>
-                  {item.address}, {item.ward}, {item.district}
-                </span>
+                <span>{formatFullAddress(item)}</span>
+                {hasCoordinates(item) && (
+                  <span className={styles.cardCoords}>
+                    <Icon name="mapPin" /> Đã ghim tọa độ ({item.lat.toFixed(5)},{' '}
+                    {item.lng.toFixed(5)})
+                  </span>
+                )}
               </span>
             </label>
             {item.id === address?.id && (
@@ -502,8 +437,8 @@ function Methods({
                   disabled={Boolean(blocked)}
                   required
                 />
-                <span className={styles.methodIcon} aria-hidden="true">
-                  <Icon name={METHOD_ICONS[key]} />
+                <span className={styles.methodIcon}>
+                  <PaymentLogo method={key} size="md" />
                 </span>
                 <span className={styles.methodBody}>
                   <strong>{paymentMethods[key].label}</strong>

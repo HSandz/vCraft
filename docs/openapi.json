@@ -723,7 +723,7 @@
                   },
                   "addressSnapshot": {
                     "type": "string",
-                    "description": "JSON của [recipientName,recipientPhone,address,ward,district] đã xem"
+                    "description": "JSON của [recipientName,recipientPhone,address,ward,district] (hoặc kèm province,lat,lng khi có) đã xem"
                   },
                   "revision": {
                     "type": "string",

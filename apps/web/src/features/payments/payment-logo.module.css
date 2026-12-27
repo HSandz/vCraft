@@ -1,0 +1,97 @@
+.tile {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.md {
+  inline-size: 40px;
+  block-size: 40px;
+}
+
+.sm {
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 7px;
+}
+
+.full {
+  border: 1px solid rgb(34 26 56 / 0.08);
+}
+
+.full img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.padded {
+  padding: 4px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.padded.sm {
+  padding: 2px;
+}
+
+.padded img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.cod {
+  border: 1px solid var(--tone-success-border);
+  background: var(--tone-success-bg);
+  color: var(--leaf);
+}
+
+.cod.md svg {
+  inline-size: 21px;
+  block-size: 21px;
+}
+
+.cod.sm svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.pillStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 8px 12px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 40px;
+  padding: 5px 12px 5px 7px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pill:hover {
+  border-color: var(--night);
+  background: var(--mist);
+}
+
+.pill[aria-pressed='true'] {
+  border-color: var(--night);
+  background: var(--tone-accent-bg);
+  color: var(--night);
+  box-shadow: inset 0 0 0 1px var(--night);
+}
