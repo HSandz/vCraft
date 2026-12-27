@@ -219,6 +219,8 @@ Khách chưa có yêu cầu nào thấy ba bước đặt sỉ và nút "Tạo y
 
 ## Rà soát giao diện yêu cầu nhiều dòng, nháp, điều phối và khôi phục bộ lọc (26/12/2026)
 
+Khi mở yêu cầu mới, [biểu mẫu nháp](../../apps/web/src/features/quotations/draft.tsx) lấy địa chỉ giao hàng mặc định của thành viên và điền gợi ý dưới dạng văn bản, tối đa 255 ký tự. Hàm [định dạng địa chỉ dùng chung](../../apps/web/src/features/auth/address-format.ts) ghép đủ tỉnh/thành phố và giữ phần quận/huyện nếu địa chỉ cũ có lưu. Khách có thể sửa chuỗi trước khi lưu nháp.
+
 Khi dùng phím Tab, [biểu mẫu nháp](../../apps/web/src/features/quotations/draft.module.css) chừa chỗ cho thanh lưu và điều hướng ở đáy. Nếu chiều cao chỉ còn 500 px trở xuống, thanh lưu cuộn cùng biểu mẫu để nhường chỗ nhập liệu. Có thể kiểm tra ở 320 × 568 px với ô mô tả quy cách, sau đó xoay ngang và đi đến nút **Lưu nháp**.
 
 Phần thay đổi chỉ ở giao diện (`apps/web/src/features/quotations/**`), không sửa hợp đồng API, giao dịch, khóa gốc hay kiểm tra nghiệp vụ ở backend.

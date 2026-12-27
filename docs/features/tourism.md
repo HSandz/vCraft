@@ -70,6 +70,8 @@ Trên màn hình dưới 1.024 px, [danh sách](../../apps/web/src/features/tour
 
 ### Vé tham quan
 
+Trên biểu mẫu đặt lịch, khách chọn cách thanh toán từ danh sách hoặc các nút logo SePay, VietQR, VNPay và MoMo. Hai bộ điều khiển cùng cập nhật phương thức gửi trong yêu cầu đặt chỗ. [Trang trải nghiệm](../../apps/web/src/features/tourism/pages.tsx) chỉ hiện SePay khi cấu hình phương thức của máy chủ bật lựa chọn này.
+
 [Chi tiết vé](../../apps/web/src/features/tourism/pages.tsx) đặt mã, ngày, giờ và số khách trong dải trạng thái. Vé giữ chỗ dẫn tới phần thanh toán. Vé đã xác nhận có mã QR, liên kết chỉ đường theo địa chỉ vườn và tệp lịch `.ics` được trình duyệt tạo từ giờ Việt Nam. Menu hủy hiển thị cửa sổ hủy miễn phí của trải nghiệm. API kiểm tra chủ vé, phiên bản và hạn hủy trước khi ghi hoàn tiền.
 
 ## Backend

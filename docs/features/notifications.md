@@ -8,6 +8,8 @@ Màn hình dùng `QueryContent` chung: đang tải có nhãn, danh sách rỗng 
 
 ### Mẫu dòng dùng chung, nhóm ngày và bộ lọc
 
+Bảng chuông và menu **Loại** trên màn hẹp tính chiều rộng tối đa theo khung nhìn động (`100dvw`). Chúng lần lượt chừa lề của trang và 28 px để người dùng vẫn thấy các lựa chọn khi khung nhìn thu hẹp. [Kiểu bảng chuông](../../apps/web/src/features/notifications/bell.module.css) và [kiểu menu lọc](../../apps/web/src/features/notifications/page.module.css) áp dụng giới hạn này.
+
 [NotificationRow](../../apps/web/src/features/notifications/row.tsx) và [row.module.css](../../apps/web/src/features/notifications/row.module.css) là mẫu dòng dùng chung cho cả bảng chuông và trang `/thong-bao`, giúp ý nghĩa của biểu tượng, màu sắc, chấm chưa đọc và thời gian thống nhất giữa hai nơi:
 
 - Khi có tên vườn và mã đơn, phần mã được giữ cùng nhãn. Trên màn hình rộng tối đa 420 px, tên vườn và mã đơn nằm trên hai dòng, tránh ngắt mã sau dấu gạch ngang.
