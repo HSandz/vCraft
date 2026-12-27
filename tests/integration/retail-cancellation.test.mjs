@@ -255,6 +255,13 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     });
     expect(draft.status, JSON.stringify(draft.body)).toBe(201);
     const claim = '/api/retail-disputes/' + draft.body.id;
+    const visible = async (client, side) => {
+      const list = await client.get('/api/retail-disputes?as=' + side);
+      expect(list.status).toBe(200);
+      return list.body.items.find((row) => row.id === draft.body.id);
+    };
+    expect(await visible(buyer.client, 'buyer')).toMatchObject({ status: 'draft' });
+    expect(await visible(staff.client, 'farm')).toBeUndefined();
     await buyer.client.request('POST', '/api/media', {
       form: formWith({ ownerType: 'retail-dispute-buyer', ownerId: draft.body.id }, [
         await jpeg('dap.jpg', { width: 400, height: 300 }),
@@ -262,12 +269,33 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     });
     const sent = await write(buyer.client, claim + '/submit', { version: draft.body.version });
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
+    for (const viewer of [staff.client, farm.client]) {
+      expect(await visible(viewer, 'farm')).toMatchObject({
+        status: 'awaiting_vendor_response',
+        vendorResponseDueAt: expect.any(String),
+        buyerName: expect.any(String),
+        farmName: expect.any(String),
+      });
+      expect(await visible(viewer, 'buyer')).toBeUndefined();
+    }
+    expect(await visible(stranger.client, 'farm')).toBeUndefined();
+    expect(await visible(buyer.client, 'farm')).toBeUndefined();
     expect(await ledger(o)).toEqual([['freeze', 0, 0]]);
     expect(await mismatch()).toBe(0);
     const reply = { version: sent.body.version, action: 'accept', response: 'Vườn đồng ý hoàn.' };
     expect((await write(staff.client, claim + '/respond', reply)).status).toBe(403);
     const accepted = await write(farm.client, claim + '/respond', reply);
     expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+    for (const viewer of [buyer.client, farm.client]) {
+      expect(await view(viewer, o)).toMatchObject({
+        status: 'completed',
+        refund: { amountVnd: '30000', createdAt: expect.any(String), paidAt: null },
+      });
+    }
+    const history = await buyer.client.get('/api/my/refunds');
+    expect(history.body.items).toContainEqual(
+      expect.objectContaining({ retailOrderId: o.id, amountVnd: '30000', status: 'pending' }),
+    );
     const fee = (TOTAL - 30_000) / 20;
     expect(await ledger(o)).toEqual([
       ['freeze', 0, 0],
@@ -319,7 +347,7 @@ describe('Đơn bán lẻ — hủy, giao không thành công và thu hộ', () 
     expect(cancelled.body).toMatchObject({
       status: 'cancelled',
       cancelReason: body.reason,
-      refund: { amountVnd: String(TOTAL), paidAt: null },
+      refund: { amountVnd: String(TOTAL), createdAt: expect.any(String), paidAt: null },
       canCancel: false,
     });
     expect((await write(buyer.client, path, body, key)).status).toBe(200);

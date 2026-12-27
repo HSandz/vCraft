@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link, useLocation, useParams } from 'react-router';
-import { PageIntro, useFilters } from '../catalog/components';
-import { Chip, ErrorState, Loading, Photo } from '../../components/ui';
+import { useLayoutEffect, useRef } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useDelayedFlag } from '../../lib/use-delayed-flag';
+import { Link, useLocation, useNavigationType, useParams } from 'react-router';
+import { useFilters } from '../catalog/components';
+import { ErrorState, Loading, Photo } from '../../components/ui';
+import { TabIndicator, TabLabel } from '../../components/tabs';
+import { useTabStrip } from '../../lib/use-active-in-view';
 import { date } from '../../lib/format';
 import { getNews, getNewsDetail, listNews, NEWS_PAGE_SIZE, newsCategories, type News } from './api';
 import { leadStory, noticeState, readingMinutes, weekHighlights } from './news-format';
@@ -15,6 +18,7 @@ import {
   NewsCard,
   NewsDate,
   NewsPagination,
+  NewsScope,
   NoticeBadge,
   StripCard,
 } from './news-parts';
@@ -22,37 +26,54 @@ import { Icon } from '../../components/icons';
 import styles from './news.module.css';
 
 const AUTHOR = 'Ban quản lý làng hoa Tây Tựu';
+const categories = { '': 'Tất cả chuyên mục', ...newsCategories };
+const issueDate = new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  weekday: 'long',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
 
 export function NewsPage() {
   const { params, update, page } = useFilters();
   const category = params.get('chuyen-muc') ?? '';
+  const { stripRef, indicatorRef } = useTabStrip<HTMLDivElement>(category);
+  const navigation = useNavigationType();
   const search = params.toString() ? `?${params}` : '';
   const query = useQuery({
     queryKey: ['news', 'list', params.toString()],
-    queryFn: ({ signal }) => getNews(params, signal),
+    queryFn: async ({ signal }) => ({ ...(await getNews(params, signal)), category, page }),
+    placeholderData: keepPreviousData,
   });
-  // Dải "Cần biết tuần này" và tin chính lấy từ toàn bộ tin đang đăng (tối đa 50 bài mới nhất).
+  const updating = query.isPlaceholderData;
+  const slowUpdating = useDelayedFlag(updating, 120);
+  // Lịch và tin chính lấy từ tối đa 50 tin mới nhất mà người đọc được phép xem.
   const all = useQuery({
     queryKey: ['news', 'all'],
     queryFn: ({ signal }) => listNews({ pageSize: 50 }, signal),
     staleTime: 60_000,
   });
   const listTop = useRef<HTMLHeadingElement>(null);
-  const firstRender = useRef(true);
-  useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
+  const previous = useRef({ page, category });
+  useLayoutEffect(() => {
+    if (updating) return;
+    const last = previous.current;
+    previous.current = { page, category };
+    // Để nút Quay lại khôi phục vị trí đọc. Chỉ phân trang mới cuộn qua lịch.
+    if (navigation !== 'POP' && page !== last.page && category === last.category) {
+      listTop.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      listTop.current?.focus({ preventScroll: true });
     }
-    // Đổi trang hoặc chuyên mục bằng liên kết không đặt lại cuộn; đưa danh sách về đầu tầm nhìn.
-    listTop.current?.scrollIntoView({ block: 'start' });
-  }, [page, category]);
+  }, [page, category, navigation, updating]);
 
   const items = query.data?.items ?? [];
-  const showFront = page === 1;
-  const highlights = showFront && all.data ? weekHighlights(all.data.items, category) : [];
+  // Giữ cả lịch, bài dẫn và danh sách của cùng một truy vấn trong lúc chuyển chuyên mục.
+  const visibleCategory = query.data?.category ?? category;
+  const showFront = query.data?.page === 1 && query.data.total > 0;
+  const highlights = showFront && all.data ? weekHighlights(all.data.items, visibleCategory) : [];
   const lead =
-    showFront && (category === '' || category === 'thong-bao-chung') && all.data
+    showFront && (visibleCategory === '' || visibleCategory === 'thong-bao-chung') && all.data
       ? leadStory(all.data.items)
       : undefined;
   const shown = new Set([...highlights, ...(lead ? [lead] : [])].map((news) => news.id));
@@ -60,28 +81,36 @@ export function NewsPage() {
   return (
     <>
       <title>Tin làng · vBloom</title>
-      <PageIntro title="Tin làng">
-        Tin từ Ban quản lý, lịch điện nước, giá vật tư và những câu chuyện theo mùa ở Tây Tựu.
-      </PageIntro>
-      <div className={styles.filter} role="group" aria-label="Chuyên mục">
-        <Chip selected={!category} onClick={() => update('chuyen-muc', '')}>
-          Tất cả chuyên mục
-        </Chip>
-        {Object.entries(newsCategories).map(([value, name]) => (
-          <Chip
-            selected={value === category}
+      <div className={styles.masthead}>
+        <div>
+          <span>
+            <Icon name="sprout" />
+            Tây Tựu · Hà Nội
+          </span>
+          <span>{issueDate.format(new Date())}</span>
+        </div>
+        <h1>Tin làng</h1>
+      </div>
+      <div className={styles.filter} ref={stripRef} role="group" aria-label="Chuyên mục">
+        {Object.entries(categories).map(([value, name]) => (
+          <button
+            type="button"
+            aria-pressed={value === category}
             onClick={() => update('chuyen-muc', value)}
             key={value}
           >
-            {name}
-          </Chip>
+            <TabLabel>{name}</TabLabel>
+          </button>
         ))}
+        <TabIndicator ref={indicatorRef} />
       </div>
-      <div className={styles.front}>
-        {lead && !query.isError && !query.isPending && <LeadStory news={lead} from={search} />}
+      <div className={styles.front} inert={updating || undefined}>
         {highlights.length > 0 && (
           <section className={styles.strip} aria-labelledby="week-title">
-            <h2 id="week-title">Cần biết tuần này</h2>
+            <h2 id="week-title">
+              Lịch cần biết
+              <Icon name="calendar" />
+            </h2>
             <div className={styles.stripGrid}>
               {highlights.map((news) => (
                 <StripCard key={news.id} news={news} from={search} />
@@ -89,6 +118,7 @@ export function NewsPage() {
             </div>
           </section>
         )}
+        {lead && <LeadStory news={lead} from={search} />}
       </div>
       {query.isPending ? (
         <NewsSkeleton />
@@ -98,12 +128,20 @@ export function NewsPage() {
         <>
           {(query.data.total === 0 || grid.length > 0) && (
             <h2 className={styles.listTitle} id="danh-sach-tin" ref={listTop} tabIndex={-1}>
-              {category ? newsCategories[category as keyof typeof newsCategories] : 'Tin mới đăng'}
-              <span>{query.data.total} bài</span>
+              {visibleCategory
+                ? newsCategories[visibleCategory as keyof typeof newsCategories]
+                : 'Tin mới đăng'}
+              <span>{slowUpdating ? 'Đang cập nhật tin…' : `${query.data.total} bài`}</span>
             </h2>
           )}
           {grid.length > 0 ? (
-            <div className={styles.grid}>
+            <div
+              className={styles.grid}
+              data-updating={updating ? 'true' : undefined}
+              data-slow-updating={slowUpdating ? 'true' : undefined}
+              aria-busy={updating || undefined}
+              inert={updating || undefined}
+            >
               {grid.map((news) => (
                 <NewsCard key={news.id} news={news} from={search} />
               ))}
@@ -115,12 +153,14 @@ export function NewsPage() {
               <Link to="/tin-tuc">Xem tất cả tin</Link>
             </div>
           ) : null}
-          <NewsPagination
-            page={page}
-            total={query.data.total}
-            size={NEWS_PAGE_SIZE}
-            params={params}
-          />
+          <div className={styles.pagerWrap} inert={updating || undefined}>
+            <NewsPagination
+              page={page}
+              total={query.data.total}
+              size={NEWS_PAGE_SIZE}
+              params={params}
+            />
+          </div>
         </>
       )}
     </>
@@ -141,7 +181,6 @@ function LeadStory({ news, from }: { news: News; from: string }) {
           <Photo
             media={news.images[0]}
             alt={news.title}
-            large
             priority
             ratio="16/9"
             sizes="(max-width: 899px) 100vw, 55vw"
@@ -153,6 +192,7 @@ function LeadStory({ news, from }: { news: News; from: string }) {
       <div className={styles.leadText}>
         <p className={styles.cardMeta}>
           <CategoryTag news={news} />
+          <NewsScope news={news} />
           <span aria-hidden="true">·</span>
           <NewsDate news={news} />
         </p>
@@ -204,7 +244,9 @@ export function NewsDetailPage() {
     <>
       <title>{`${n.title} · vBloom`}</title>
       <nav className={styles.crumbs} aria-label="Đường dẫn">
-        <Link to={`/tin-tuc${from}`}>Chuyện làng hoa</Link>
+        <Link to={`/tin-tuc${from}`} state={{ returnToList: true }}>
+          Tin làng
+        </Link>
         <span aria-hidden="true">/</span>
         <Link to={`/tin-tuc?chuyen-muc=${n.category}`}>{n.categoryLabel}</Link>
       </nav>
@@ -213,7 +255,7 @@ export function NewsDetailPage() {
           <p className={styles.cardMeta}>
             <CategoryTag news={n} />
             {n.pinned && <span className={styles.flag}>Tin ghim</span>}
-            {n.scope === 'internal' && <span className={styles.flag}>Nội bộ làng nghề</span>}
+            <NewsScope news={n} />
           </p>
           <h1>{n.title}</h1>
           <p className={styles.byline}>
@@ -251,8 +293,8 @@ export function NewsDetailPage() {
         <BodyBlocks body={body} />
         <Gallery images={extra} title={n.title} />
         <footer className={styles.articleFoot}>
-          <CopyLink />
-          <Link to={`/tin-tuc${from}`} className={styles.back}>
+          <CopyLink internal={n.scope === 'internal'} />
+          <Link to={`/tin-tuc${from}`} state={{ returnToList: true }} className={styles.back}>
             <Icon name="arrowLeft" />
             Về danh sách tin
           </Link>

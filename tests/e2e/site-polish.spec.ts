@@ -7,19 +7,26 @@ test('Thanh tìm hoa và mã lô gộp một ô ở đầu trang, giữ focus v�
   // Trên /hoa, bấm nút tìm ở header sẽ đưa tiêu điểm vào ô tìm của chính trang danh mục.
   await page.goto('/hoa');
   const header = page.locator('#root > header');
-  const trigger = header.getByRole('button', { name: 'Tìm hoa hoặc tra cứu lô' });
+  const trigger = header.getByRole('button', { name: 'Tìm hoa, mã lô', exact: true });
   await trigger.click();
   await expect(page.locator('main input[type="search"]').first()).toBeFocused();
 
   // Trên các trang công khai khác, mở thanh tìm gộp hoa + mã lô trong đầu trang.
   await page.goto('/nha-vuon');
   await trigger.click();
-  const input = header.getByLabel('Tìm hoa hoặc nhập mã lô TT-');
+  const input = header.getByRole('combobox', { name: 'Tìm hoa, mã lô' });
   await expect(input).toBeFocused();
   const rect = await header.boundingBox();
   const box = await input.boundingBox();
   expect(box!.y).toBeGreaterThanOrEqual(rect!.y);
   expect(box!.y + box!.height).toBeLessThanOrEqual(rect!.y + rect!.height);
+  if (page.viewportSize()!.width < 1024) {
+    await expect(input).toHaveCSS('font-size', '16px');
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    const submit = header.getByRole('button', { name: 'Tìm', exact: true });
+    await expect(submit).toBeVisible();
+    expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
   await input.fill('cúc vàng');
   await input.press('Enter');
   await expect(page).toHaveURL(/hoa\?tim=/);
@@ -49,6 +56,11 @@ test('Thanh tìm hoa và mã lô gộp một ô ở đầu trang, giữ focus v�
 test('Hồ sơ vườn cuộn tự nhiên ngay cả khi mở cả tuần trên màn hình thấp', async ({ page }) => {
   await page.setViewportSize({ width: 1302, height: 640 });
   await page.goto('/nha-vuon/cuc-den-dem-nha-minh');
+  await page
+    .getByRole('navigation', { name: 'Khám phá nhà vườn' })
+    .getByRole('link', { name: /Lịch đón/ })
+    .click();
+  await expect(page).toHaveURL(/muc=lich-don/);
   const hours = page.locator('aside').filter({ has: page.locator('#den-vuon') });
   await hours.getByText('Giờ mở cửa cả tuần').click();
   // Chỉ đếm bảng giờ cả tuần; các dữ kiện khác của cột cũng là cặp dt/dd.
@@ -62,7 +74,9 @@ test('Hồ sơ vườn cuộn tự nhiên ngay cả khi mở cả tuần trên m
   ).toBe(true);
 });
 
-test('Trải nghiệm có lịch, đánh giá theo vé, giữ lựa chọn khi thu gọn', async ({ page }) => {
+test('Trải nghiệm có lịch, đánh giá theo vé, giữ buổi đã chọn khi đóng lịch và tải lại', async ({
+  page,
+}) => {
   const { items } = await (await page.request.get('/api/tour-experiences')).json();
   expect(items.length).toBeGreaterThanOrEqual(4);
   for (const exp of items) {
@@ -96,32 +110,76 @@ test('Trải nghiệm có lịch, đánh giá theo vé, giữ lựa chọn khi t
   await expect(page).toHaveURL(/dang-nhap\?tiep-tuc=/);
   expect(new URL(page.url()).searchParams.get('tiep-tuc')).toBe(url.pathname + url.search);
   await page.goto('/trai-nghiem/' + items[0].slug);
-  const dates = page.locator('input[name=slotId]');
-  await expect(dates).toHaveCount(6);
-  await page.getByRole('button', { name: /Xem thêm .* khung giờ/ }).click();
-  await dates.last().click();
-  await expect(dates.last()).toBeChecked();
-  const chosen = await dates.last().inputValue();
-  await page.getByRole('button', { name: 'Thu gọn lịch' }).click();
-  await expect(dates).toHaveCount(6);
-  await expect(page.locator('input[name=slotId]:checked')).toHaveValue(chosen);
+  const slots: {
+    id: string;
+    visitDate: string;
+    spotsLeft: number;
+    startTime: string;
+    endTime: string;
+  }[] = items[0].slots;
+  const free = slots.filter((entry) => entry.spotsLeft > 0);
+  const first = free[0]!;
+  const last = free.at(-1)!;
+  expect(last.visitDate).not.toBe(first.visitDate);
+  const checkDay = async (selected: typeof first) => {
+    const times = page.locator('input[name=slotId]');
+    await expect(page.locator('input[name=slotId]:checked')).toHaveValue(selected.id);
+    expect(
+      await times.evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)),
+    ).toEqual(
+      slots.filter((entry) => entry.visitDate === selected.visitDate).map((entry) => entry.id),
+    );
+  };
+  await checkDay(first);
+  const showAll = page.getByRole('button', { name: 'Xem lịch đầy đủ' });
+  await showAll.click();
+  const calendar = page.getByRole('dialog', { name: 'Lịch tham quan đầy đủ' });
+  const times = calendar.locator('button[aria-pressed]');
+  await expect(times).toHaveCount(slots.length);
+  const lastTime = calendar.locator('button[aria-pressed]:enabled').last();
+  await expect(lastTime).toContainText(last.startTime + '–' + last.endTime);
+  await lastTime.click();
+  await expect(calendar).toBeHidden();
+  await checkDay(last);
+  expect(new URL(page.url()).searchParams.get('khung')).toBe(last.id);
+  await page.reload();
+  await checkDay(last);
+  await showAll.click();
+  await expect(lastTime).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await checkDay(last);
   await expect(page.locator('#tour-reviews article').first()).toBeVisible();
 });
 
 test('Gian hàng căn thẳng bộ lọc và chỉ tìm sau khi gõ xong', async ({ page }) => {
   await page.goto('/nha-vuon/cuc-den-dem-nha-minh');
-  const search = page.getByRole('searchbox', { name: 'Tìm trong gian hàng' });
+  const search = page.getByRole('searchbox', { name: 'Tìm hoa trong vườn' });
   await expect(search).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
-  const selects = page.locator('select[id^="store-"]');
+  const filters = page.getByRole('button', { name: 'Lọc', exact: true });
+  const sort = page.getByRole('combobox', { name: 'Sắp xếp hoa trong vườn' });
+  const top = (await search.boundingBox())!.y;
+  expect(Math.abs((await filters.boundingBox())!.y - top)).toBeLessThan(1);
+  if (page.viewportSize()!.width >= 768) {
+    expect(Math.abs((await sort.boundingBox())!.y - top)).toBeLessThan(1);
+  } else {
+    await expect(sort).toBeHidden();
+  }
+  await filters.click();
+  const dialog = page.getByRole('dialog', { name: 'Lọc hoa trong vườn' });
+  const selects = dialog.locator('select[id^="store-"]');
   await expect(selects).toHaveCount(4);
   await expect(selects.first()).toHaveCSS('background-image', 'none');
-  if (page.viewportSize()!.width >= 1160) {
-    const top = (await search.boundingBox())!.y;
-    for (const select of await selects.all()) {
-      expect(Math.abs((await select.boundingBox())!.y - top)).toBeLessThan(1);
-    }
+  const first = (await selects.first().boundingBox())!;
+  for (const select of await selects.all()) {
+    const box = (await select.boundingBox())!;
+    expect(Math.abs(box.x - first.x)).toBeLessThan(1);
+    expect(Math.abs(box.width - first.width)).toBeLessThan(1);
   }
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(filters).toBeFocused();
 
   const queries: string[] = [];
   page.on('request', (request) => {

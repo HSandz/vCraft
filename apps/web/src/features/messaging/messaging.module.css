@@ -6,7 +6,8 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   overflow: hidden;
-  min-block-size: calc(100dvh - var(--header-h) - 10.5rem);
+  block-size: calc(100dvh - 10.75rem);
+  min-block-size: 20rem;
 }
 
 .threads,
@@ -21,25 +22,30 @@
   background: var(--paper);
 }
 
-.threads ul,
+.searchBox {
+  flex: none;
+}
+
+.threadList,
 .messages {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.threads ul {
+.threadList {
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 0.75rem;
   display: grid;
   gap: 4px;
 }
 
-.threads a {
+.threadLink {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr);
-  gap: 2px 12px;
-  align-items: center;
-  min-block-size: 56px;
+  gap: 12px;
+  align-items: start;
+  min-block-size: 62px;
   padding: 10px 12px;
   border-radius: 12px;
   text-decoration: none;
@@ -47,32 +53,62 @@
   overflow-wrap: anywhere;
 }
 
-.threads a:hover {
-  background: var(--mist);
+@media (hover: hover) and (pointer: fine) {
+  .threadLink:hover {
+    background: var(--mist);
+    color: var(--ink);
+  }
 }
 
-.threads a[aria-current='page'],
-.threads a[data-shown] {
+.threadLink[aria-current='page'],
+.threadLink[data-shown] {
   background: var(--tone-accent-bg);
 }
 
-.monogram {
+.avatar,
+.runAvatar {
   display: grid;
   place-items: center;
-  grid-row: 1 / 4;
-  inline-size: 40px;
-  block-size: 40px;
   border-radius: 50%;
-  background: var(--paper-warm);
-  color: var(--night);
   font:
-    600 18px / 1 'Fraunces',
-    serif;
+    600 13px / 1 'Be Vietnam Pro',
+    sans-serif;
+  letter-spacing: 0.02em;
+  flex: none;
 }
 
-.threads li:nth-child(even) .monogram {
+.avatar {
+  inline-size: 40px;
+  block-size: 40px;
+  margin-top: 2px;
+}
+
+.runAvatar {
+  inline-size: 36px;
+  block-size: 36px;
+  margin-top: 2px;
+}
+
+.avatar_lilac {
+  background: var(--tone-accent-bg);
+  color: var(--night);
+}
+
+.avatar_leaf {
   background: var(--tone-success-bg);
   color: var(--tone-success-ink);
+}
+
+.avatar_peach {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+
+.threadBody {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
 }
 
 .threadTop {
@@ -82,69 +118,223 @@
   gap: 8px;
 }
 
-.threadTop time {
+.threadName {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threadTime {
   flex: none;
   font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
-.threadSnippet {
-  grid-column: 2;
-  overflow: hidden;
+.threadFarm {
   font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.threadSub {
-  grid-column: 2;
-  font-size: 13px;
-  color: var(--muted);
+.threadMeta {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 6px;
+  margin-top: 1px;
+}
+
+.threadContext {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threadLink[data-shown] .threadContext,
+.threadLink[aria-current='page'] .threadContext {
+  color: var(--night);
+}
+
+.threadSnippet {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .unreadBadge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 1px 7px;
+  min-inline-size: 20px;
+  block-size: 20px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--night);
   color: var(--paper);
   font-size: 11px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  flex: none;
 }
+
+.searchEmpty {
+  margin-top: 1.25rem;
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  background: var(--mist);
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.searchEmptyIcon {
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.searchEmptyIcon svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.searchEmpty p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* --- Cột hội thoại --- */
 
 .conversation {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
-  block-size: calc(100dvh - var(--header-h) - 10.5rem);
-  min-block-size: 26rem;
+  block-size: 100%;
+  min-block-size: 0;
   background: var(--paper);
 }
 
 .threadHeader {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.85rem 1.15rem;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.85rem 1.25rem;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
 }
 
-.threadHeader h2 {
-  margin: 0;
-  font-size: 1.05rem;
-  line-height: 1.3;
+.mobileBack {
+  display: none;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  margin-inline-start: -8px;
+  border-radius: 10px;
+  color: var(--ink);
 }
 
-.threadHeader p {
+.mobileBack:hover {
+  background: var(--mist);
+  color: var(--night);
+}
+
+.mobileBack svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.threadHeaderInfo {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.threadOverline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--night);
+}
+
+.overlineCode {
+  font-variant-numeric: tabular-nums;
+}
+
+.threadHeader h2 {
+  margin: 0;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.threadParties {
   margin: 2px 0 0;
   font-size: 13px;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sourceLink {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sourceLink svg {
+  inline-size: 17px;
+  block-size: 17px;
+  flex: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sourceLink:hover {
+    background: var(--tone-accent-bg);
+    color: var(--night);
+  }
 }
 
 .transcript {
@@ -152,7 +342,7 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  padding: 1rem 1.15rem;
+  padding: 1rem 1.25rem;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
@@ -165,38 +355,192 @@
 
 .messages {
   display: grid;
-  gap: 0.65rem;
+  gap: 1rem;
 }
 
 .day {
   justify-self: center;
-  padding: 3px 12px;
-  border-radius: 999px;
-  background: var(--mist);
-  border: 1px solid var(--line);
+  padding: 2px 10px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
-  margin-block: 0.35rem;
+  margin-block: 0.25rem;
 }
 
-.bubble {
-  justify-self: start;
-  max-inline-size: min(85%, 36rem);
-  overflow-wrap: anywhere;
-  padding: 0.65rem 0.9rem;
-  border-radius: 16px 16px 16px 4px;
-  background: var(--mist);
-  border: 1px solid var(--line);
+/* --- Các nhóm tin 3 bên (khách, nhà vườn, điều phối) và tin của mình --- */
+
+.peerRun {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  max-inline-size: min(92%, 40rem);
+}
+
+.peerContent {
+  min-inline-size: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.peerHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  line-height: 1.3;
+}
+
+.senderName {
+  font-size: 13.5px;
+  font-weight: 600;
   color: var(--ink);
 }
 
-.mine {
+.roleTag {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.roleTagFarm {
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--tone-success-border) 70%, var(--line));
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone-success-bg) 55%, var(--paper));
+  color: var(--tone-success-ink);
+  font-weight: 600;
+}
+
+.roleTagBuyer {
+  color: var(--muted);
+}
+
+.runTime,
+.groupFootTime {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.groupFootTime {
+  padding-inline-start: 4px;
+}
+
+.selfRun {
   justify-self: end;
-  border-radius: 16px 16px 4px 16px;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  max-inline-size: min(88%, 36rem);
+}
+
+.selfFoot {
+  padding-inline-end: 4px;
+}
+
+.mediatorRun {
+  display: grid;
+  gap: 6px;
+  padding: 0.75rem 1rem;
+  border-radius: 0 12px 12px 0;
+  border-inline-start: 3px solid var(--tone-warn-border);
+  background: var(--tone-warn-bg);
+  color: var(--ink);
+}
+
+.mediatorHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.3;
+}
+
+.mediatorIcon {
+  display: inline-grid;
+  place-items: center;
+  color: var(--tone-warn-ink);
+}
+
+.mediatorIcon svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.mediatorRole {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tone-warn-ink);
+}
+
+.mediatorHeader .runTime {
+  margin-inline-start: 4px;
+  color: var(--tone-warn-ink);
+}
+
+.mediatorBodyList {
+  display: grid;
+  gap: 6px;
+}
+
+.bubbleStack {
+  display: grid;
+  gap: 4px;
+}
+
+.bubbleRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-inline-size: 100%;
+}
+
+.bubbleRow[data-mine] {
+  flex-direction: row-reverse;
+}
+
+.bubble {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  padding: 0.6rem 0.9rem;
+  border-radius: 14px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.party_buyer {
+  background: #f3f1f7;
+  border: 1px solid #e5e0ee;
+  border-top-left-radius: 4px;
+  color: var(--ink);
+}
+
+.party_farm {
+  background: color-mix(in srgb, var(--tone-success-bg) 58%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--tone-success-border) 55%, var(--line));
+  border-inline-start: 2.5px solid var(--tone-success-border);
+  border-top-left-radius: 4px;
+  color: var(--ink);
+}
+
+.party_self {
   background: var(--night);
-  border-color: var(--night);
+  border: 1px solid var(--night);
+  border-bottom-right-radius: 4px;
   color: var(--paper);
+}
+
+.party_mediator {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.recalledBubble {
+  font-style: italic;
+  opacity: 0.78;
 }
 
 .pendingBubble {
@@ -209,34 +553,39 @@
   color: var(--tone-danger-ink);
 }
 
-.messageMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  color: var(--muted);
+.pendingState {
   font-size: 12px;
+  opacity: 0.85;
+  margin-bottom: 2px;
 }
 
-.mine .messageMeta {
-  color: rgb(255 255 255 / 0.78);
-}
-
-.failedBubble .messageMeta {
-  color: var(--tone-danger-ink);
+.pendingCard {
+  margin: 0.35rem 0 0;
+  font-size: 13px;
+  opacity: 0.9;
 }
 
 .bubbleBody {
   white-space: pre-wrap;
-  margin: 0.3rem 0 0;
-  line-height: 1.5;
+  margin: 0;
+}
+
+.inlineMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11.5px;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
 }
 
 .card {
-  display: block;
-  inline-size: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 0.45rem;
-  padding: 0.45rem 0.65rem;
+  padding: 0.45rem 0.7rem;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -244,6 +593,12 @@
   font-size: var(--text-sm);
   font-weight: 600;
   text-decoration: none;
+}
+
+.card svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
 }
 
 .card:hover {
@@ -259,6 +614,7 @@
 
 .photoThumb {
   padding: 0;
+  min-block-size: 0;
   border: 1px solid rgb(255 255 255 / 0.25);
   border-radius: 8px;
   overflow: hidden;
@@ -269,25 +625,137 @@
 
 .photoThumb img {
   display: block;
-  inline-size: 6.5rem;
-  block-size: 6.5rem;
+  inline-size: 6rem;
+  block-size: 6rem;
   object-fit: cover;
 }
 
-.bubbleActions {
+/* --- Menu thao tác trên từng tin nhắn (INB-06) --- */
+
+.msgMenuWrap {
+  position: relative;
+  flex: none;
+}
+
+.msgMenuTrigger,
+.timePeekBtn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  min-block-size: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.msgMenuTrigger svg,
+.timePeekBtn svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
+.timePeekBtn {
+  opacity: 0.55;
+}
+
+.timePeekBtn:hover,
+.timePeekBtn:focus-visible,
+.timePeekBtn[aria-pressed='true'],
+.msgMenuTrigger:hover,
+.msgMenuTrigger:focus-visible,
+.msgMenuTrigger[aria-expanded='true'] {
+  opacity: 1;
+  background: var(--mist);
+  border-color: var(--line);
+  color: var(--night);
+}
+
+.msgMenu {
+  position: absolute;
+  inset-block-end: calc(100% + 4px);
+  inset-inline-start: 0;
+  z-index: 20;
+  min-inline-size: 168px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--float-shadow);
+  display: grid;
+  gap: 2px;
+}
+
+/* Khi đủ chỗ bên trái nút ••• (máy tính / bong bóng ngắn), đặt menu sang ngang để không che tin trên hay tin dưới. */
+.msgMenu[data-placement='left'] {
+  inset-inline-end: calc(100% + 6px);
+  inset-inline-start: auto;
+  inset-block-start: 50%;
+  inset-block-end: auto;
+  transform: translateY(-50%);
+}
+
+.msgMenu[data-placement='top'] {
+  inset-block-end: calc(100% + 4px);
+  inset-block-start: auto;
+}
+
+.msgMenu[data-placement='bottom'] {
+  inset-block-start: calc(100% + 4px);
+  inset-block-end: auto;
+}
+
+.msgMenuItem {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 0.35rem;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
 }
 
-.mine .bubbleActions button {
-  color: rgb(255 255 255 / 0.88);
+.msgMenuItem svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
 }
 
-.mine .bubbleActions button:hover {
-  background: rgb(255 255 255 / 0.14);
-  color: var(--paper);
+.msgMenuItem:hover,
+.msgMenuItem:focus-visible {
+  background: var(--mist);
+  color: var(--night);
+}
+
+.msgMenuDanger {
+  color: var(--error);
+}
+
+.msgMenuDanger:hover,
+.msgMenuDanger:focus-visible {
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+}
+
+.recallPreview {
+  margin: 0.75rem 0 0;
+  padding: 0.65rem 0.85rem;
+  border-inline-start: 3px solid var(--line);
+  border-radius: 0 8px 8px 0;
+  background: var(--mist);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .statusRow {
@@ -295,7 +763,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 0.4rem;
+  margin-top: 0.45rem;
   font-size: 12.5px;
 }
 
@@ -306,12 +774,18 @@
   color: var(--muted);
 }
 
+/* --- Khung soạn tin (INB-03, INB-04) --- */
+
 .composer {
+  container-type: inline-size;
+  container-name: composer;
   position: sticky;
   bottom: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
   gap: 0.5rem;
-  padding: 0.75rem 1.15rem 0.85rem;
+  padding: 0.75rem 1.25rem 0.85rem;
   background: var(--paper);
   border-top: 1px solid var(--line);
 }
@@ -326,37 +800,160 @@
   background: var(--tone-accent-bg);
   color: var(--tone-accent-ink);
   font-size: 13px;
+  font-weight: 600;
+}
+
+.previewStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.previewChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--tone-accent-border);
+  border-radius: 999px;
+  background: var(--tone-accent-bg);
+  color: var(--night);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.previewChip svg {
+  inline-size: 15px;
+  block-size: 15px;
+  flex: none;
+}
+
+.previewChip > span {
+  min-inline-size: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chipRemove {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  min-block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--night);
+  flex: none;
+}
+
+.chipRemove:hover {
+  background: rgb(57 40 90 / 0.12);
+}
+
+.chipRemove svg {
+  inline-size: 14px;
+  block-size: 14px;
 }
 
 .attachTray {
   display: grid;
   gap: 0.6rem;
   padding: 0.75rem;
-  border-radius: var(--radius-control);
+  border-radius: 12px;
   background: var(--mist);
   border: 1px solid var(--line);
+  max-block-size: 15rem;
+  overflow-y: auto;
 }
 
-.attachTray label {
+@media (prefers-reduced-motion: no-preference) {
+  .attachTray {
+    animation: vbloom-tray-in 160ms var(--ease-out-soft);
+  }
+}
+
+@keyframes vbloom-tray-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.attachTrayHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+
+.attachPanelBody {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.attachField {
   display: grid;
   gap: 4px;
   font-size: 13px;
   font-weight: 600;
 }
 
-.attachTray select {
+.attachField select {
   font: inherit;
-  min-block-size: 40px;
-  padding: 6px 10px;
+  min-block-size: 44px;
+  padding: 6px 36px 6px 10px;
   border-radius: var(--radius-control);
   border: 1px solid var(--line);
   background: var(--paper);
 }
 
-.composerRow {
+.pickedList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.pickedList li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.pickedList li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hàng soạn tin hợp nhất: các nút nằm gọn hai bên ngoài khung viền ô nhập để không tạo khoảng trống thừa khi gõ nhiều dòng. */
+.composerBar {
   display: flex;
   align-items: flex-end;
-  gap: 0.5rem;
+  gap: 6px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 .iconTools {
@@ -370,17 +967,20 @@
   position: relative;
   display: inline-grid;
   place-items: center;
-  inline-size: 42px;
-  block-size: 42px;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
   border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--paper);
+  border-radius: 12px;
+  background: var(--mist);
   color: var(--ink);
   cursor: pointer;
 }
 
 .iconTool:hover {
-  background: var(--mist);
+  background: var(--tone-accent-bg);
+  border-color: var(--tone-accent-border);
   color: var(--night);
 }
 
@@ -400,10 +1000,14 @@
   block-size: 20px;
 }
 
+.compactPlusBtn {
+  display: none;
+}
+
 .toolBadge {
   position: absolute;
-  top: -5px;
-  right: -5px;
+  top: 2px;
+  right: 2px;
   min-inline-size: 18px;
   block-size: 18px;
   padding: 0 4px;
@@ -417,41 +1021,355 @@
 }
 
 .inputWrap {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-inline-size: 0;
+  max-inline-size: 100%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+  transition:
+    border-color var(--dur-1) ease,
+    box-shadow var(--dur-1) ease;
 }
 
-.composerInput {
+.inputWrap:focus-within {
+  border-color: var(--night);
+  box-shadow: var(--focus-ring);
+}
+
+textarea.composerInput,
+:global([data-console]) textarea.composerInput {
   display: block;
   inline-size: 100%;
-  min-block-size: 44px;
-  max-block-size: 9rem;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--mist);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  field-sizing: content;
+  min-height: 42px !important;
+  min-block-size: 42px !important;
+  max-block-size: 6.75rem;
+  height: auto;
+  padding: 10px 10px !important;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   color: var(--ink);
   font: inherit;
-  line-height: 1.45;
+  font-size: 15px;
+  line-height: 22px !important;
   resize: none;
+  overflow-y: auto;
 }
 
-.composerInput:focus-visible {
+textarea.composerInput:focus-visible,
+textarea.composerInput:focus {
+  outline: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.sendButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  block-size: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--night);
+  color: var(--paper);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sendButton:hover:not(:disabled) {
+  background: var(--dusk);
+  color: var(--paper);
+}
+
+.sendButton:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
+  cursor: not-allowed;
+}
+
+.sendButton:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 1px;
-  background: var(--paper);
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
-.composerHint {
+.sendButton svg {
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+}
+
+/* Co nút gửi về dạng biểu tượng 44x44 khi cột hội thoại hẹp (kể cả 1024 px chia đôi), không bao giờ xuống dòng. */
+@container composer (max-width: 560px) {
+  .sendButton {
+    inline-size: 44px;
+    padding: 0;
+  }
+  .sendText {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@container composer (max-width: 440px) {
+  .compactPlusBtn {
+    display: inline-grid;
+  }
+  .wideToolBtn {
+    display: none;
+  }
+}
+
+@container composer (max-width: 340px) {
+  .composerBar {
+    gap: 5px;
+  }
+  .previewStrip {
+    gap: 4px;
+  }
+  .previewChip {
+    padding: 2px 4px 2px 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .chipRemove {
+    inline-size: 26px;
+    block-size: 26px;
+    min-block-size: 26px;
+  }
+  textarea.composerInput,
+  :global([data-console]) textarea.composerInput {
+    padding-inline: 8px !important;
+  }
+}
+
+@media (max-height: 620px) {
+  .composer {
+    gap: 4px;
+    padding: 5px 7px 6px;
+  }
+  .previewStrip {
+    gap: 4px;
+  }
+  .previewChip {
+    padding: 2px 4px 2px 8px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .chipRemove {
+    inline-size: 26px;
+    block-size: 26px;
+    min-block-size: 26px;
+  }
+  textarea.composerInput,
+  :global([data-console]) textarea.composerInput {
+    max-block-size: 68px;
+    line-height: 18px !important;
+    padding: 7px 8px !important;
+  }
+}
+
+.errorLine {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--error);
+}
+
+/* --- Bảng trượt đính kèm trên màn hẹp/thấp (INB-03) --- */
+
+.attachSheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: min(80dvh, calc(100dvh - 48px));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--float-shadow);
+  --panel-exit: translateY(20px);
+}
+
+.attachSheetInner {
+  display: grid;
+  gap: 0.85rem;
+  padding: 0.65rem 1rem 1rem;
+  max-block-size: min(80dvh, calc(100dvh - 48px));
+  overflow-y: auto;
+}
+
+.sheetHandle {
+  justify-self: center;
+  inline-size: 36px;
+  block-size: 4px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.sheetHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sheetHeader h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.sheetClose {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: var(--muted);
+}
+
+.sheetClose:hover {
+  background: var(--mist);
+  color: var(--ink);
+}
+
+.sheetClose svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.sheetTabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--mist);
+}
+
+.sheetTab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.sheetTab svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.sheetTab[aria-selected='true'] {
+  background: var(--paper);
+  color: var(--night);
+  box-shadow: 0 1px 3px rgb(34 26 56 / 0.1);
+}
+
+.sheetFooter {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.25rem;
 }
 
 .emptyPane {
   display: grid;
   place-items: center;
-  padding: 2rem;
+  min-block-size: 0;
+  padding: 1.5rem;
+  overflow-y: auto;
+}
+
+.preview {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-inline-size: 26rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.preview .avatar {
+  inline-size: 64px;
+  block-size: 64px;
+  margin: 0 0 10px;
+  font-size: 1.25rem;
+}
+
+.emptyPane .preview h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.preview p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.preview strong {
+  color: var(--night);
+  font-weight: 600;
+}
+
+.preview strong::before {
+  content: '';
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  margin-inline-end: 6px;
+  vertical-align: middle;
+}
+
+.preview > a {
+  --control-h: 44px;
+  margin-block-start: 12px;
+}
+
+.noMessages {
+  margin: auto;
+  color: var(--muted);
+  text-align: center;
 }
 
 .srOnly {
@@ -464,52 +1382,70 @@
   white-space: nowrap;
 }
 
+/* Màn hẹp (< 832 px): khi mở hội thoại, khung chat chiếm gọn khoảng an toàn giữa header và thanh điều hướng đáy (chừa 8 px), bỏ tiêu đề lặp và tránh 2 trục cuộn. */
 @media (max-width: 51.999rem) {
+  .inbox {
+    block-size: auto;
+    min-block-size: calc(100dvh - var(--header-h) - 13.5rem);
+  }
+  .inbox[data-thread] {
+    position: fixed;
+    inset: calc(var(--header-h) + 6px) 8px calc(69px + env(safe-area-inset-bottom, 0px)) 8px;
+    z-index: 5;
+    block-size: auto;
+    min-block-size: 0;
+    border-radius: 14px;
+    box-shadow: var(--panel-shadow);
+  }
   .inbox[data-thread] .threads {
     display: none;
+  }
+  .threads {
+    padding: 0.7rem;
+  }
+  .threadLink {
+    padding: 10px 6px;
+    gap: 8px;
+  }
+  .threadContext {
+    white-space: normal;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
   }
   .inbox:not([data-thread]) .emptyPane {
     display: none;
   }
-  .conversation {
-    block-size: calc(100dvh - var(--header-h) - 12rem);
-    min-block-size: 24rem;
+  .mobileBack {
+    display: inline-grid;
   }
   .threadHeader {
-    padding: 0.65rem 0.75rem;
+    padding: 0.45rem 0.7rem;
+  }
+  .threadHeader h2 {
+    font-size: 0.96rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .threadParties {
+    font-size: 12px;
   }
   .transcript {
-    padding: 0.75rem;
+    padding: 0.6rem 0.7rem;
+  }
+  .peerHeader {
+    gap: 3px 6px;
+  }
+  .senderName {
+    font-size: 13px;
   }
   .composer {
-    padding: 0.6rem 0.75rem;
+    padding: 0.45rem 0.55rem 0.5rem;
   }
-  .bubble {
-    max-inline-size: 90%;
+  .sourceLink {
+    padding: 0;
   }
-}
-
-@media (min-width: 52rem) {
-  .inbox {
-    grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
-    box-shadow: var(--panel-shadow);
-  }
-  .threads {
-    border-right: 1px solid var(--line);
-    max-block-size: calc(100dvh - var(--header-h) - 10.5rem);
-    overflow-y: auto;
-  }
-}
-
-.noMessages {
-  margin: auto;
-  color: var(--muted);
-  text-align: center;
-}
-
-/* Điện thoại: nút gửi chỉ còn biểu tượng; chữ vẫn là tên của nút. */
-@media (max-width: 639px) {
-  .sendText {
+  .sourceLinkText {
     position: absolute;
     inline-size: 1px;
     block-size: 1px;
@@ -519,8 +1455,64 @@
   }
 }
 
-/* Bong bóng của mình nền tối: nút phụ khi trỏ không đổi sang nền sáng dưới chữ trắng. */
-.mine .bubbleActions button:hover:not(:disabled):not([aria-disabled='true']) {
-  background: rgb(255 255 255 / 0.14);
-  color: var(--paper);
+/* Màn hẹp và thấp (như 320 × 568 px): thu gọn lề đầu hội thoại và khung bao để tăng khoảng đọc tin nhắn. */
+@media (max-width: 51.999rem) and (max-height: 620px) {
+  .inbox[data-thread] {
+    inset: calc(var(--header-h) + 4px) 6px calc(65px + env(safe-area-inset-bottom, 0px)) 6px;
+  }
+  .threadHeader {
+    padding: 0.3rem 0.6rem;
+    gap: 0.5rem;
+  }
+  .threadOverline {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .threadHeader h2 {
+    font-size: 0.94rem;
+    line-height: 1.25;
+  }
+  .threadParties {
+    margin: 0;
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+  .transcript {
+    padding: 0.5rem 0.65rem;
+    gap: 0.55rem;
+  }
+  .messages {
+    gap: 0.75rem;
+  }
+}
+
+/* Máy tính bảng (832–999 px): vẫn còn thanh điều hướng đáy 61 px, trừ đủ chỗ và chừa khoảng trống >= 8 px, không sinh trục cuộn ngoài. */
+@media (min-width: 52rem) and (max-width: 999px) {
+  .inbox {
+    grid-template-columns: minmax(16rem, 20rem) minmax(0, 1fr);
+    box-shadow: var(--panel-shadow);
+    block-size: calc(100dvh - var(--header-h) - 152px);
+    min-block-size: 20rem;
+  }
+  .threads {
+    border-right: 1px solid var(--line);
+    block-size: 100%;
+    overflow-y: auto;
+  }
+}
+
+/* Máy tính (>= 1000 px): thanh bên trái, không có thanh đáy; trừ phần đệm đáy trang để giữ đúng 1 trục cuộn. */
+@media (min-width: 1000px) {
+  .inbox {
+    grid-template-columns: minmax(18rem, 23rem) minmax(0, 1fr);
+    box-shadow: var(--panel-shadow);
+    block-size: calc(100dvh - 14.25rem);
+    min-block-size: 24rem;
+  }
+  .threads {
+    border-right: 1px solid var(--line);
+    block-size: 100%;
+    overflow-y: auto;
+  }
 }

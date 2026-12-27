@@ -11,9 +11,11 @@ import {
   effectiveLine,
   excerptLead,
   isNotice,
+  noticeDay,
   noticeState,
   parseBody,
   relativeDate,
+  scheduleTitle,
 } from './news-format';
 import styles from './news.module.css';
 
@@ -46,6 +48,27 @@ export function NewsDate({ news }: { news: Pick<News, 'publishedAt'> }) {
   );
 }
 
+export function NewsScope({ news }: { news: Pick<News, 'scope'> }) {
+  return news.scope === 'internal' ? (
+    <span className={styles.internal}>Nội bộ làng nghề</span>
+  ) : null;
+}
+
+function CalendarDay({ news }: { news: News }) {
+  const mark = noticeDay(news);
+  if (!mark) return null;
+  return (
+    <time
+      className={styles.calendarBadge}
+      dateTime={mark.day}
+      title={`${mark.label} ${date(mark.day)}`}
+    >
+      <strong>{mark.number}</strong>
+      <span>Thg {mark.month}</span>
+    </time>
+  );
+}
+
 export function NewsArtwork({ category }: { category: string }) {
   const name =
     category === 'lich-cup-dien-nuoc'
@@ -65,10 +88,6 @@ export function NewsArtwork({ category }: { category: string }) {
 /** Thẻ trong lưới: ảnh 3:2, thẻ chuyên mục, ngày tương đối, tiêu đề và hai dòng trích. */
 export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
   const ended = noticeState(news) === 'ended';
-  const calendarDate =
-    news.category === 'lich-cup-dien-nuoc' ? (news.effectiveFrom ?? news.publishedAt) : null;
-  const parsedDay = calendarDate ? new Date(calendarDate) : null;
-  const validCal = parsedDay && !Number.isNaN(parsedDay.getTime());
   return (
     <article className={`${styles.card} ${ended ? styles.ended : ''}`}>
       <div className={styles.cardImage} aria-hidden="true">
@@ -83,17 +102,12 @@ export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
         ) : (
           <NewsArtwork category={news.category} />
         )}
-        {validCal && (
-          <div className={styles.calendarBadge}>
-            <span>Tháng {parsedDay.getUTCMonth() + 1}</span>
-            <strong>{String(parsedDay.getUTCDate()).padStart(2, '0')}</strong>
-          </div>
-        )}
+        {news.category === 'lich-cup-dien-nuoc' && <CalendarDay news={news} />}
       </div>
       <div className={styles.cardBody}>
         <p className={styles.cardMeta}>
           <CategoryTag news={news} />
-          <span aria-hidden="true">·</span>
+          <NewsScope news={news} />
           <NewsDate news={news} />
         </p>
         <h3>
@@ -110,16 +124,20 @@ export function NewsCard({ news, from = '' }: { news: News; from?: string }) {
 
 export const CARD_SIZES = '(max-width: 639px) 100vw, (max-width: 1023px) 50vw, 30vw';
 
-/** Mục gọn của dải "Cần biết tuần này": tiêu đề và dòng hiệu lực trên hàng kẻ ngang (TK-32). */
+/** Một hàng lịch với ngày địa phương tách khỏi tiêu đề và phạm vi. */
 export function StripCard({ news, from = '' }: { news: News; from?: string }) {
   return (
     <article className={styles.stripCard} data-category={news.category}>
-      <h3>
-        <Link to={`/tin-tuc/${news.slug}`} state={{ from }}>
-          {news.title}
-        </Link>
-      </h3>
-      <NoticeBadge news={news} />
+      <CalendarDay news={news} />
+      <div>
+        <h3>
+          <Link to={`/tin-tuc/${news.slug}`} state={{ from }}>
+            {scheduleTitle(news)}
+          </Link>
+        </h3>
+        <NoticeBadge news={news} />
+        <NewsScope news={news} />
+      </div>
     </article>
   );
 }
@@ -183,7 +201,7 @@ export function Gallery({ images, title }: { images: News['images']; title: stri
 }
 
 /** Sao chép địa chỉ bài viết, báo kết quả bằng thông báo nổi (toast). */
-export function CopyLink() {
+export function CopyLink({ internal = false }: { internal?: boolean }) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -191,7 +209,11 @@ export function CopyLink() {
     try {
       await navigator.clipboard.writeText(window.location.href);
       setCopied(true);
-      notify.copied('liên kết bài viết');
+      notify.copied(
+        internal
+          ? 'liên kết nội bộ. Chỉ nhà vườn hoạt động và Ban quản lý mở được'
+          : 'liên kết bài viết',
+      );
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), 2500);
     } catch {

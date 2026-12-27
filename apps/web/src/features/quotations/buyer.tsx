@@ -1,6 +1,7 @@
 import { Disclosure } from '../../components/disclosure';
 import { BidComparison, WaitingFarms } from './bid-comparison';
 import { BuyerSplitMatrix, RequestedFlowers, SpecificationQuote, contactFacts } from './rfq-lines';
+import { resolveBuyerBidCta } from './rfq-lines-model';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { Icon } from '../../components/icons';
@@ -21,7 +22,7 @@ import {
   useWorkspaceQuery,
 } from '../workspace/data';
 import { Command, Control } from '../workspace/forms';
-import { RequestTable } from './request-table';
+import { RequestTable, useListBack } from './request-table';
 import { DetailLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
 import photos from './photos.module.css';
@@ -37,6 +38,13 @@ import {
   type RequestSummary,
 } from './api';
 import { DraftEditor, NewDraft } from './draft';
+import {
+  formatPlanShortfall,
+  nextStepMentionsActor,
+  planProgress,
+  planUnitTotals,
+} from './coverage';
+import { CoveragePanel, showsCoverage } from './coverage-panel';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
 import { ActionMenu } from '../workspace/action-menu';
 import { PageStatusHeader } from '../workspace/page-status';
@@ -215,7 +223,7 @@ function RequestList() {
                 label="Danh sách yêu cầu báo giá"
                 route={buyerRequests}
                 items={items}
-                highlightBuyerTurn
+                audience="buyer"
               />
             ) : (
               <FirstRequest />
@@ -259,35 +267,38 @@ export function BuyerRequestPage() {
 
 function RequestLoader({ id }: { id: string }) {
   const query = useWorkspaceQuery<RequestDetail>(`${quotePath}/${id}`);
+  const back = useListBack(buyerRequests);
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết yêu cầu báo giá'}
-      back={{ to: buyerRequests, label: 'Danh sách yêu cầu' }}
+      back={{ to: back, label: 'Danh sách yêu cầu' }}
     >
       <QueryContent query={query}>
-        {(request) => (
-          <>
-            {request.status === 'draft' ? (
-              <>
-                <RequestProgress request={request} />
-                <DraftEditor draft={request} />
-              </>
-            ) : (
-              <>
-                <DetailLayout asideFirst aside={<BuyerRequestHeader request={request} />}>
-                  <section className={styles.panel} aria-labelledby="request-steps">
-                    <h2 id="request-steps">Tiến trình</h2>
-                    <Steps request={request} />
-                  </section>
-                  <RequestDecisions request={request} />
-                  <RequestSummaryPanel request={request} />
-                </DetailLayout>
-              </>
-            )}
-          </>
-        )}
+        {(request) =>
+          request.status === 'draft' ? (
+            // Bản nháp chỉ cần bước đang điền; vòng đời sáu mốc nằm trong phần xem thêm của biểu mẫu.
+            <DraftEditor draft={request} />
+          ) : (
+            <DetailLayout asideFirst aside={<BuyerRequestHeader request={request} />}>
+              {/* Khi có khối đáp ứng theo loại hoa, phần quyết định đứng trước tiến trình. */}
+              {!showsCoverage(request) && <StepsPanel request={request} />}
+              <RequestDecisions request={request} />
+              {showsCoverage(request) && <StepsPanel request={request} />}
+              <RequestSummaryPanel request={request} />
+            </DetailLayout>
+          )
+        }
       </QueryContent>
     </Workspace>
+  );
+}
+
+function StepsPanel({ request }: { request: RequestDetail }) {
+  return (
+    <section className={styles.panel} aria-labelledby="request-steps">
+      <h2 id="request-steps">Tiến trình</h2>
+      <Steps request={request} />
+    </section>
   );
 }
 
@@ -297,24 +308,32 @@ const nextActors: Record<string, string> = {
   admin: 'Ban quản lý',
 };
 
-/** Bước tiếp theo: dạng gọn trong dải trạng thái (`inline`) hoặc khối Notice trong panel Tiến trình. */
-function NextStep({ request, inline = false }: { request: RequestDetail; inline?: boolean }) {
+/** Bước tiếp theo: dạng gọn trong dải trạng thái (`inline`) hoặc khối Notice. */
+export function NextStep({
+  request,
+  inline = false,
+}: {
+  request: RequestDetail;
+  inline?: boolean;
+}) {
   const actor = nextActors[request.nextStep.actor ?? ''];
   const text =
     request.scope === 'targeted' && request.status === 'bidding'
       ? 'Khách mua xem chào giá và có thể chấp nhận một chào giá đủ số lượng.'
       : request.nextStep.text;
+  // Câu của API thường đã nêu người làm (“Khách mua…”, “Các nhà vườn…”, “BQL…”): không lặp lần hai.
+  const named = nextStepMentionsActor(request.nextStep.actor, text);
   if (inline)
     return (
       <p>
-        <strong>Bước tiếp theo{actor ? ` (${actor.toLowerCase()})` : ''}</strong>
+        <strong>Bước tiếp theo{actor && !named ? ` (${actor.toLowerCase()})` : ''}</strong>
         <br />
         {text}
       </p>
     );
   return (
     <Notice tone="info" title="Bước tiếp theo">
-      {actor && <strong>{actor}: </strong>}
+      {actor && !named && <strong>{actor}: </strong>}
       {text}
     </Notice>
   );
@@ -341,6 +360,7 @@ function BuyerRequestHeader({ request }: { request: RequestDetail }) {
   const endpoint = `${quotePath}/${request.id}`;
   const open = ['sent', 'bidding'].includes(request.status);
   const live = request.bids.filter((bid) => bid.status === 'submitted').length;
+  const bidCta = resolveBuyerBidCta(request, showsCoverage(request));
   const jump = (to: string, label: string) => (
     <a href={to} className={`${controls.button} ${controls.primary}`}>
       {label}
@@ -375,12 +395,12 @@ function BuyerRequestHeader({ request }: { request: RequestDetail }) {
           <ActionLink to={`/don-hang/${request.orderId}`}>Xem đơn hàng</ActionLink>
         ) : request.awaitingPlanId ? (
           jump('#phuong-an', 'Xem phương án chờ duyệt')
-        ) : request.status === 'bidding' && live > 0 ? (
+        ) : bidCta ? (
           <>
-            {jump('#chao-gia', `So sánh ${live} chào giá`)}
-            {Boolean(request.lineItems?.length) && (
+            {jump('#chao-gia', bidCta.primaryLabel)}
+            {bidCta.splitLabel && (
               <a href="#chia-don" className={`${controls.button} ${controls.secondary}`}>
-                Chia đơn theo loại hoa
+                {bidCta.splitLabel}
               </a>
             )}
           </>
@@ -414,13 +434,11 @@ function BuyerRequestHeader({ request }: { request: RequestDetail }) {
   );
 }
 
-export function RequestProgress({ request }: { request: RequestDetail }) {
+export function ProgressDetails({ request }: { request: RequestDetail }) {
   return (
-    <section className={styles.panel}>
-      <h2>Tiến trình</h2>
+    <Disclosure summary="Xem đủ sáu bước">
       <Steps request={request} />
-      <NextStep request={request} />
-    </section>
+    </Disclosure>
   );
 }
 
@@ -498,8 +516,20 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
   const openOrder = (result: unknown) => {
     if (result && typeof result === 'object' && 'id' in result) navigate(`/don-hang/${result.id}`);
   };
+  const coverage = showsCoverage(request);
+  const coordinate = canDecide &&
+    live &&
+    request.scope === 'general' &&
+    !request.coordinationRequestedAt && (
+      <Command
+        endpoint={endpoint + '/request-coordination'}
+        label="Nhờ BQL điều phối"
+        confirm="Yêu cầu được chuyển cho Ban quản lý lập phương án cung ứng để bạn duyệt. Không rút lại được."
+      />
+    );
   return (
     <>
+      {coverage && <CoveragePanel request={request} coordinate={coordinate} />}
       <section className={styles.panel} id="chao-gia">
         <h2>Chào giá</h2>
         {!request.bids.length ? (
@@ -521,13 +551,7 @@ function RequestDecisions({ request }: { request: RequestDetail }) {
               confirm="Yêu cầu không nhận thêm chào giá mới và không mở lại được."
             />
           )}
-          {canDecide && live && request.scope === 'general' && !request.coordinationRequestedAt && (
-            <Command
-              endpoint={endpoint + '/request-coordination'}
-              label="Nhờ BQL điều phối"
-              confirm="Yêu cầu được chuyển cho Ban quản lý lập phương án cung ứng để bạn duyệt. Không rút lại được."
-            />
-          )}
+          {!coverage && coordinate}
         </div>
       </section>
       {(request.coordinationRequestedAt || request.awaitingPlanId) && (
@@ -595,71 +619,76 @@ function BuyerPlans({
       >
         {(plans) => (
           <ul className={styles.list}>
-            {plans.map((plan) => (
-              <li key={plan.id}>
-                <PlanView plan={plan} />
-                {plan.status === 'awaiting_buyer' && request.status === 'bidding' && (
-                  <>
-                    <Command
-                      endpoint={`${quotePath}/${request.id}/accept-plan`}
-                      label="Chấp nhận phương án"
-                      extra={
-                        <label className={styles.check}>
-                          <input type="checkbox" name="payUpfront" /> Thanh toán toàn bộ ngay sau
-                          khi chấp nhận
-                        </label>
-                      }
-                      collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
-                      confirm={
-                        <>
-                          <p>Bạn chấp nhận phương án cung ứng:</p>
-                          <ul>
-                            <li>
-                              Số nhà vườn:{' '}
-                              {
-                                new Set(plan.lines.map((line) => line.artisan?.slug ?? line.id))
-                                  .size
-                              }
-                            </li>
-                            <li>
-                              Tổng số lượng: {plan.totalQuantity.toLocaleString('vi-VN')}{' '}
-                              {unitName[plan.unit]}
-                            </li>
-                            <li>
-                              {plan.partial
-                                ? `Thiếu ${plan.shortfall.toLocaleString('vi-VN')} ${unitName[plan.unit]} so với yêu cầu`
-                                : 'Đủ số lượng yêu cầu'}
-                            </li>
-                            <li>
-                              Tổng giá trị: <strong>{money(plan.totalValue)}</strong>
-                            </li>
-                          </ul>
-                          <p>
-                            Phương án được chốt: hệ thống tạo đơn hàng và giao phần việc cho các nhà
-                            vườn trong phương án. Không hoàn tác được.
-                          </p>
-                        </>
-                      }
-                      confirmText={
-                        plan.partial
-                          ? `Tôi chấp nhận thiếu ${plan.shortfall.toLocaleString('vi-VN')} ${unitName[plan.unit]}.`
-                          : undefined
-                      }
-                      body={{ planId: plan.id, planVersion: plan.version }}
-                      after={afterAccept}
-                    />
-                    <Command
-                      endpoint={`/api/plans/${plan.id}/reject`}
-                      label="Từ chối phương án"
-                      danger
-                      reason="required"
-                      confirm="Phương án bị từ chối kèm lý do bạn nhập; Ban quản lý được báo để lập lại."
-                      body={{ version: plan.version }}
-                    />
-                  </>
-                )}
-              </li>
-            ))}
+            {plans.map((plan) => {
+              const progress = planProgress(plan, request);
+              const shortfall = formatPlanShortfall(progress);
+              return (
+                <li key={plan.id}>
+                  <PlanView plan={plan} />
+                  {plan.status === 'awaiting_buyer' && request.status === 'bidding' && (
+                    <>
+                      <Command
+                        endpoint={`${quotePath}/${request.id}/accept-plan`}
+                        label="Chấp nhận phương án"
+                        extra={
+                          <label className={styles.check}>
+                            <input type="checkbox" name="payUpfront" /> Thanh toán toàn bộ ngay sau
+                            khi chấp nhận
+                          </label>
+                        }
+                        collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
+                        confirm={
+                          <>
+                            <p>Bạn chấp nhận phương án cung ứng:</p>
+                            <ul>
+                              <li>
+                                Số nhà vườn:{' '}
+                                {
+                                  new Set(plan.lines.map((line) => line.artisan?.slug ?? line.id))
+                                    .size
+                                }
+                              </li>
+                              <li>Tổng số lượng: {planUnitTotals(plan)}</li>
+                              <li>
+                                {plan.partial
+                                  ? shortfall
+                                    ? `Thiếu ${shortfall} so với yêu cầu`
+                                    : 'Chưa đủ số lượng yêu cầu'
+                                  : 'Đủ số lượng yêu cầu'}
+                              </li>
+                              <li>
+                                Tổng giá trị: <strong>{money(plan.totalValue)}</strong>
+                              </li>
+                            </ul>
+                            <p>
+                              Phương án được chốt: hệ thống tạo đơn hàng và giao phần việc cho các
+                              nhà vườn trong phương án. Không hoàn tác được.
+                            </p>
+                          </>
+                        }
+                        confirmText={
+                          plan.partial
+                            ? shortfall
+                              ? `Tôi chấp nhận thiếu ${shortfall}.`
+                              : 'Tôi chấp nhận cung ứng một phần.'
+                            : undefined
+                        }
+                        body={{ planId: plan.id, planVersion: plan.version }}
+                        after={afterAccept}
+                      />
+                      <Command
+                        endpoint={`/api/plans/${plan.id}/reject`}
+                        label="Từ chối phương án"
+                        danger
+                        reason="required"
+                        confirm="Phương án bị từ chối kèm lý do bạn nhập; Ban quản lý được báo để lập lại."
+                        body={{ version: plan.version }}
+                      />
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </QueryContent>
@@ -680,8 +709,7 @@ export function PlanView({ plan }: { plan: Plan }) {
     <>
       <h3>{plan.partial ? 'Cung ứng một phần' : 'Cung ứng đủ số lượng'}</h3>
       <p>
-        {statuses[plan.status] ?? plan.status}, {plan.totalQuantity.toLocaleString('vi-VN')}{' '}
-        {plan.lines.some((line) => line.rfqLineItemId) ? 'đơn vị theo dòng' : unitName[plan.unit]},{' '}
+        {statuses[plan.status] ?? plan.status}, {planUnitTotals(plan)},{' '}
         <strong>{money(plan.totalValue)}</strong>
       </p>
       {plan.note && <p>{plan.note}</p>}

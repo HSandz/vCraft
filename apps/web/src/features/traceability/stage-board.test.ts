@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { BatchSummary } from './manage-api';
-import { classifyBatchStage, groupBatchesByStage, STAGE_COLUMNS } from './stage-board';
+import {
+  canonicalStageSuggestions,
+  classifyBatchStage,
+  countBatchesByStage,
+  groupBatchesByStage,
+  splitBoardGroups,
+  STAGE_COLUMNS,
+} from './stage-board';
 
 function makeBatch(overrides: Partial<BatchSummary> = {}): BatchSummary {
   return {
@@ -49,30 +56,109 @@ describe('stage-board', () => {
     expect(classifyBatchStage(makeBatch({ latestStage: 'Hoa nở rộ 70%' }))).toBe('no');
     expect(classifyBatchStage(makeBatch({ latestStage: 'Thu hoạch sáng sớm' }))).toBe('thu-hoach');
     expect(classifyBatchStage(makeBatch({ latestStage: 'Đóng bó & giao xe lạnh' }))).toBe('da-ban');
+    expect(classifyBatchStage(makeBatch({ latestStage: 'Xuất vườn' }))).toBe('da-ban');
   });
 
-  it('ưu tiên xếp lô đã đóng hoặc đã giao hết vào cột Đã bán và giữ fallback hợp lý', () => {
+  it('tách lô bị thu hồi ra khỏi nhóm canh tác (FARM-04)', () => {
+    expect(
+      classifyBatchStage(
+        makeBatch({
+          status: 'revoked',
+          latestStage: 'Phân loại, bó, đóng gói',
+          deliveredQty: 61,
+        }),
+      ),
+    ).toBe('thu-hoi');
+    expect(
+      classifyBatchStage(
+        makeBatch({
+          status: 'revoked',
+          latestStage: 'Chăm sóc: tưới, bón phân',
+          deliveredQty: 0,
+        }),
+      ),
+    ).toBe('thu-hoi');
+  });
+
+  it('ưu tiên xếp lô đã đóng hoặc đã giao vào cột Đã bán và không trộn lô chưa giao thành Đã bán', () => {
     expect(classifyBatchStage(makeBatch({ status: 'closed', latestStage: 'Thu hoạch' }))).toBe(
       'da-ban',
     );
+    expect(
+      classifyBatchStage(
+        makeBatch({
+          status: 'published',
+          latestStage: 'Phân loại, bó, đóng gói',
+          deliveredQty: 0,
+        }),
+      ),
+    ).toBe('cham-soc');
+    expect(
+      classifyBatchStage(
+        makeBatch({
+          status: 'published',
+          latestStage: 'Phân loại, bó, đóng gói',
+          deliveredQty: 83,
+        }),
+      ),
+    ).toBe('da-ban');
+    // Đã có số lượng giao thật thì là Đã bán dù mốc mới nhất là Chăm sóc, khớp đường đếm toàn vườn.
+    expect(
+      classifyBatchStage(
+        makeBatch({
+          status: 'published',
+          latestStage: 'Chăm sóc: tưới, bón phân',
+          deliveredQty: 40,
+        }),
+      ),
+    ).toBe('da-ban');
     expect(classifyBatchStage(makeBatch({ status: 'draft', latestStage: null }))).toBe('lam-dat');
     expect(classifyBatchStage(makeBatch({ status: 'published', deliveredQty: 120 }))).toBe(
       'da-ban',
     );
-    expect(
-      classifyBatchStage(makeBatch({ status: 'published', latestStage: 'Ghi chú chung' })),
-    ).toBe('cham-soc');
   });
 
-  it('gom danh sách lô vào đúng từng cột mà không làm rơi lô nào', () => {
-    const columns = groupBatchesByStage([
+  it('gom danh sách lô và tách riêng lô bị thu hồi mà không làm rơi lô nào', () => {
+    const sample = [
       makeBatch({ id: '1', latestStage: 'Làm đất' }),
       makeBatch({ id: '2', latestStage: 'Xuống giống' }),
       makeBatch({ id: '3', status: 'closed' }),
+      makeBatch({ id: '4', status: 'revoked', latestStage: 'Chăm sóc' }),
+    ];
+    const { cultivation, revoked } = splitBoardGroups(sample);
+    expect(cultivation.find((c) => c.key === 'lam-dat')?.items.map((b) => b.id)).toEqual(['1']);
+    expect(cultivation.find((c) => c.key === 'xuong-giong')?.items.map((b) => b.id)).toEqual(['2']);
+    expect(cultivation.find((c) => c.key === 'da-ban')?.items.map((b) => b.id)).toEqual(['3']);
+    expect(cultivation.find((c) => c.key === 'cham-soc')?.items).toEqual([]);
+    expect(revoked.map((b) => b.id)).toEqual(['4']);
+    expect(cultivation.reduce((sum, c) => sum + c.items.length, 0) + revoked.length).toBe(4);
+
+    const counts = countBatchesByStage(sample);
+    expect(counts['lam-dat']).toBe(1);
+    expect(counts['xuong-giong']).toBe(1);
+    expect(counts['da-ban']).toBe(1);
+    expect(counts['thu-hoi']).toBe(1);
+    expect(counts['cham-soc']).toBe(0);
+
+    // groupBatchesByStage giữ 6 cột canh tác, không trộn lô thu hồi vào Chăm sóc.
+    const cols = groupBatchesByStage(sample);
+    expect(cols.reduce((sum, c) => sum + c.items.length, 0)).toBe(3);
+  });
+
+  it('khử trùng lặp gợi ý công đoạn giữa danh sách chuẩn và máy chủ (FARM-16)', () => {
+    const merged = canonicalStageSuggestions([
+      'Làm đất, lên luống',
+      'Xuống giống',
+      'Chăm sóc: tưới, bón phân, làm cỏ',
+      'Điều khiển sinh trưởng: thắp đèn, bấm ngọn, tỉa nụ',
+      'Phòng trừ sâu bệnh',
+      'Thu hoạch (cắt cành)',
+      'Phân loại, bó, đóng gói',
+      'Xuất vườn',
     ]);
-    expect(columns.find((c) => c.key === 'lam-dat')?.items.map((b) => b.id)).toEqual(['1']);
-    expect(columns.find((c) => c.key === 'xuong-giong')?.items.map((b) => b.id)).toEqual(['2']);
-    expect(columns.find((c) => c.key === 'da-ban')?.items.map((b) => b.id)).toEqual(['3']);
-    expect(columns.reduce((sum, c) => sum + c.items.length, 0)).toBe(3);
+    expect(merged.filter((s) => s.includes('Làm đất'))).toHaveLength(1);
+    expect(merged.filter((s) => s.includes('Chăm sóc'))).toHaveLength(1);
+    expect(merged.filter((s) => s.includes('Thu hoạch'))).toHaveLength(1);
+    expect(merged.filter((s) => s.includes('Xuống giống'))).toHaveLength(1);
   });
 });

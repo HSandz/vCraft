@@ -22,6 +22,7 @@ export function BrandImage({
   priority = false,
   className = '',
   sizes = '100vw',
+  onLoad,
 }: {
   name: BrandName;
   mobile?: BrandName;
@@ -29,6 +30,7 @@ export function BrandImage({
   priority?: boolean;
   className?: string;
   sizes?: string;
+  onLoad?: React.ReactEventHandler<HTMLImageElement>;
 }) {
   const asset = assets[name];
   if (!asset) return null;
@@ -56,6 +58,7 @@ export function BrandImage({
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : undefined}
         decoding="async"
+        onLoad={onLoad}
       />
     </picture>
   );

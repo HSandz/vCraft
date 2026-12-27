@@ -1,5 +1,4 @@
 import { createPortal } from 'react-dom';
-import { Email } from '../../components/email';
 import { Icon } from '../../components/icons';
 import { useContext, useRef, useState } from 'react';
 import { Button, ConfirmDialog, StatusPill } from '../../components/ui';
@@ -28,6 +27,56 @@ import adminStyles from './admin.module.css';
 type ManagedAccount = User & { createdAt: string };
 
 const endpoint = '/api/admin/accounts';
+
+/** Rút gọn giữa chuỗi email dài để không gãy còn một ký tự đơn lẻ trong bảng hẹp (OPS-12). */
+export function compactEmail(address: string, maxLength = 28): string {
+  if (address.length <= maxLength) return address;
+  const at = address.lastIndexOf('@');
+  if (at <= 2) return `${address.slice(0, maxLength - 1)}…`;
+  const domain = address.slice(at);
+  const keepLocal = Math.max(4, maxLength - domain.length - 1);
+  if (keepLocal + domain.length + 1 <= maxLength) {
+    return `${address.slice(0, keepLocal)}…${domain}`;
+  }
+  const head = Math.max(4, Math.floor((maxLength - 1) / 2));
+  const tail = Math.max(4, maxLength - 1 - head);
+  return `${address.slice(0, head)}…${address.slice(-tail)}`;
+}
+
+function AccountEmail({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false);
+  const [manual, setManual] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address);
+      setManual(false);
+      setCopied(true);
+      notify.copied('địa chỉ email');
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setManual(true);
+      setCopied(false);
+      notify.info('Trình duyệt chặn sao chép. Chọn địa chỉ email để chép thủ công.');
+    }
+  };
+  return (
+    <span className={adminStyles.emailRow}>
+      <span className={adminStyles.emailText} data-manual={manual || undefined} title={address}>
+        {manual ? address : compactEmail(address)}
+      </span>
+      <button
+        type="button"
+        className={adminStyles.copyEmailBtn}
+        aria-label={`Sao chép email ${address}`}
+        title={`Sao chép ${address}`}
+        data-copied={copied || undefined}
+        onClick={copy}
+      >
+        <Icon name={copied ? 'check' : 'copy'} />
+      </button>
+    </span>
+  );
+}
 
 export function AdminAccountsPage() {
   return (
@@ -153,12 +202,10 @@ function Accounts() {
                       header: 'Tài khoản',
                       title: true,
                       cell: (user) => (
-                        <>
+                        <div className={adminStyles.accountCell}>
                           <strong>{user.fullName}</strong>
-                          <span className={styles.tableMeta}>
-                            <Email address={user.email} />
-                          </span>
-                        </>
+                          <AccountEmail address={user.email} />
+                        </div>
                       ),
                     },
                     { key: 'role', header: 'Vai trò', cell: (user) => roleLabel[user.role] },
@@ -206,11 +253,11 @@ function Accounts() {
                     <li key={user.id} className={adminStyles.mobileCard}>
                       <div className={adminStyles.mobileBody}>
                         <span className={adminStyles.mobileName}>{user.fullName}</span>
-                        <p className={adminStyles.mobileEmail}>{user.email}</p>
-                        <p className={adminStyles.mobileEmail}>{roleLabel[user.role]}</p>
+                        <AccountEmail address={user.email} />
+                        <p className={adminStyles.mobileMeta}>{roleLabel[user.role]}</p>
                         {user.farm && (
-                          <p className={adminStyles.mobileEmail}>
-                            {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff}{' '}
+                          <p className={adminStyles.mobileMeta}>
+                            {user.farm.isOwner ? farmRoleLabel.owner : farmRoleLabel.staff} ·{' '}
                             {user.farm.name}
                           </p>
                         )}

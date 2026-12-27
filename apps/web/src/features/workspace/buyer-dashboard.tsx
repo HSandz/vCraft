@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { FactList } from '../../components/fact-list';
@@ -6,6 +7,7 @@ import { Stepper } from '../../components/stepper';
 import { QUOTATION_STEPS } from '../../components/stepper-model';
 import {
   ActionLink,
+  Button,
   Empty,
   ListRow,
   Skeleton,
@@ -25,11 +27,11 @@ import { vnd } from '../payments/commercial';
 import { retailStates } from '../retail/api';
 import styles from './buyer-dashboard.module.css';
 import {
-  buildBuyerTodo,
+  buyerOverviewPlan,
   orderKinds,
   orderPath,
   type BuyerDashboardData,
-  type BuyerSidebarCounts,
+  type BuyerTodo,
 } from './buyer-work';
 import { useWorkspaceQuery } from './data';
 import { DataTable, type Column } from './data-table';
@@ -39,16 +41,12 @@ import { useBuyerWorkOverview } from './work-items';
 import { QueryContent, Workspace } from './layout';
 import workspaceStyles from './workspace.module.css';
 
+const INITIAL_REST_LIMIT = 5;
+
 export function BuyerDashboardPage() {
   return (
     <Protected roles={['member']}>
-      <Workspace
-        title="Tổng quan mua hàng"
-        subtitle={adminDateLine()}
-        actions={<ActionLink to="/yeu-cau-bao-gia/tao">Tạo yêu cầu báo giá</ActionLink>}
-      >
-        <BuyerDashboard />
-      </Workspace>
+      <BuyerDashboard />
     </Protected>
   );
 }
@@ -84,41 +82,72 @@ function BuyerDashboardSkeleton() {
 function BuyerDashboard() {
   const user = useSession().data?.user;
   const overview = useBuyerWorkOverview(user, 'dashboard');
+  const extra = { turnTotal: overview.turnTotal, lateTotal: overview.lateTotal };
+  const plan = overview.dashboard.data ? buyerOverviewPlan(overview.dashboard.data, extra) : null;
+  const create = (
+    <ActionLink to="/yeu-cau-bao-gia/tao" tone={plan?.createPrimary ? undefined : 'secondary'}>
+      Tạo yêu cầu báo giá
+    </ActionLink>
+  );
+
   return (
-    <>
+    <Workspace
+      title="Tổng quan mua hàng"
+      subtitle={adminDateLine()}
+      actions={plan?.mode === 'idle' && create}
+    >
       <QueryContent query={overview.dashboard} skeleton={<BuyerDashboardSkeleton />}>
         {(data) => {
+          const activePlan = buyerOverviewPlan(data, extra);
+          if (activePlan.mode === 'fresh') return <Start />;
           const activeWholesale =
             data.latestWholesale &&
             !['cancelled', 'unfulfilled'].includes(data.latestWholesale.status)
               ? data.latestWholesale
               : null;
-          const fresh =
-            !data.recentOrders.length &&
-            !data.upcomingTours.length &&
-            !data.inTransit.length &&
-            !data.latestWholesale &&
-            !buildBuyerTodo(data, {
-              turnTotal: overview.turnTotal,
-              lateTotal: overview.lateTotal,
-            }).length;
-          if (fresh) return <Start />;
           const anyNumber = overview.tiles.some((tile) =>
             tile.value ? /[1-9]/.test(tile.value) : Boolean(tile.count),
           );
+          const hasLeftWork =
+            activePlan.mode === 'tasks'
+              ? activePlan.rest.length > 0 || data.inTransit.length > 0
+              : activePlan.mode === 'idle';
           return (
             <>
+              {activePlan.lead && (
+                <NextFocus
+                  item={activePlan.lead}
+                  totalCount={activePlan.totalActionCount}
+                  restCount={activePlan.rest.length}
+                  anchorId={activePlan.rest.length === 0 ? 'viec-can-lam' : undefined}
+                />
+              )}
+              {activePlan.mode === 'tour' && <NextTicket tours={data.upcomingTours} primary />}
+              {!activePlan.createPrimary && <div className={styles.secondaryCreate}>{create}</div>}
               {(anyNumber || Boolean(overview.error)) && <BuyerOverviewTiles {...overview} />}
-              <div className={styles.priorities}>
-                <div>
-                  <Todo
-                    data={data}
-                    extra={{ turnTotal: overview.turnTotal, lateTotal: overview.lateTotal }}
-                  />
-                  <InTransit data={data} />
+              {activePlan.mode === 'tour' ? (
+                <InTransit data={data} />
+              ) : hasLeftWork || data.upcomingTours.length > 0 ? (
+                <div className={styles.priorities}>
+                  {hasLeftWork && (
+                    <div className={styles.workColumn}>
+                      {activePlan.mode === 'tasks' && activePlan.rest.length > 0 && (
+                        <Todo
+                          items={activePlan.rest}
+                          shownTotal={activePlan.todo.length}
+                          totalActionCount={activePlan.totalActionCount}
+                        />
+                      )}
+                      {activePlan.mode === 'idle' && data.inTransit.length > 0 && (
+                        <InTransit data={data} />
+                      )}
+                      {activePlan.mode === 'idle' && <EmptyTodo />}
+                      {activePlan.mode === 'tasks' && <InTransit data={data} />}
+                    </div>
+                  )}
+                  {data.upcomingTours.length > 0 && <NextTicket tours={data.upcomingTours} />}
                 </div>
-                {data.upcomingTours.length > 0 && <NextTicket tours={data.upcomingTours} />}
-              </div>
+              ) : null}
               {activeWholesale && (
                 <section className={workspaceStyles.panel} aria-labelledby="buyer-wholesale-flow">
                   <div className={workspaceStyles.panelHead}>
@@ -150,7 +179,63 @@ function BuyerDashboard() {
           );
         }}
       </QueryContent>
-    </>
+    </Workspace>
+  );
+}
+
+/** Việc gần hạn nhất được đưa lên đầu trang với tên đơn, hạn đậm và một lệnh chính duy nhất. */
+function NextFocus({
+  item,
+  totalCount,
+  restCount,
+  anchorId,
+}: {
+  item: BuyerTodo;
+  totalCount: number;
+  restCount: number;
+  anchorId?: string;
+}) {
+  const left = item.deadline ? remaining(item.deadline) : null;
+  const urgent = item.status === 'late' || Boolean(left?.urgent);
+  return (
+    <section
+      id={anchorId}
+      className={`${workspaceStyles.panel} ${styles.focus}`}
+      data-urgent={urgent ? '' : undefined}
+      aria-labelledby="buyer-focus-title"
+    >
+      <div className={styles.focusBody}>
+        <div className={styles.focusEyebrow}>
+          <span className={styles.focusKicker}>Bước gần nhất</span>
+          <StatusPill status={item.status} label={item.statusLabel} />
+          {totalCount > 1 && <span className={styles.focusCount}>1/{totalCount} việc chờ</span>}
+        </div>
+        <h2 id="buyer-focus-title" className={styles.focusTitle}>
+          <Link to={item.to}>{item.title}</Link>
+        </h2>
+        <p className={styles.focusMeta}>{item.meta}</p>
+      </div>
+      <div className={styles.focusAside}>
+        {left ? (
+          <div className={styles.focusDue}>
+            <span className={styles.focusDueLabel}>
+              {item.deadlineLabel} <strong>{item.deadlineText}</strong>
+            </span>
+            <span className={urgent ? styles.dueUrgent : styles.dueTime}>{left.text}</span>
+          </div>
+        ) : item.status === 'late' ? (
+          <p className={styles.dueUrgent}>Cần kiểm tra tiến độ giao ngay</p>
+        ) : null}
+        <div className={styles.focusActions}>
+          <ActionLink to={item.to}>{item.action}</ActionLink>
+          {restCount > 0 && (
+            <a href="#viec-can-lam" className={styles.moreLink}>
+              Xem {restCount} việc khác
+            </a>
+          )}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -223,8 +308,7 @@ function SeasonalFlowers() {
   );
 }
 
-function Todo({ data, extra }: { data: BuyerDashboardData; extra?: BuyerSidebarCounts }) {
-  const items = buildBuyerTodo(data, extra);
+function EmptyTodo() {
   return (
     <section
       className={workspaceStyles.panel}
@@ -233,63 +317,104 @@ function Todo({ data, extra }: { data: BuyerDashboardData; extra?: BuyerSidebarC
       aria-labelledby="buyer-todo"
     >
       <h2 id="buyer-todo">Việc cần làm</h2>
-      {!items.length ? (
-        <Empty
-          compact
-          illustration="chrysanthemum-8"
-          title="Không có việc nào đang chờ bạn."
-          action={{ label: 'Xem hoa đang mùa', to: '/hoa' }}
-        >
-          Mọi chào giá, đặt cọc và kiểm nhận đều đã xong.
-        </Empty>
-      ) : (
-        <>
-          <ul className={workspaceStyles.rowList}>
-            {items.map((item, index) => {
-              const left = item.deadline ? remaining(item.deadline) : null;
-              return (
-                <ListRow
-                  key={item.key}
-                  to={item.to}
-                  accent={
-                    item.status === 'late' || left?.text === 'đã quá hạn'
-                      ? 'late'
-                      : item.status === 'your_turn'
-                        ? 'turn'
-                        : undefined
-                  }
-                  title={item.title}
-                  meta={item.meta}
-                  statuses={
-                    item.status === 'late' || item.status === 'your_turn' ? undefined : (
-                      <StatusPill status={item.status} label={item.statusLabel} />
-                    )
-                  }
-                  right={
-                    left && (
-                      <>
-                        <span className={styles.due}>
-                          {item.deadlineLabel} <strong>{item.deadlineText}</strong>
-                        </span>
-                        <span className={styles.due}>{left.text}</span>
-                      </>
-                    )
-                  }
-                  action={
-                    <ActionLink to={item.to} tone={index === 0 ? undefined : 'secondary'}>
-                      {item.action}
-                    </ActionLink>
-                  }
-                />
-              );
-            })}
-          </ul>
-          {data.counts.action > items.length && (
-            <p className={workspaceStyles.todoMore}>
-              Đang hiện {items.length} trong {data.counts.action} việc, hạn gần nhất trước.
-            </p>
-          )}
-        </>
+      <Empty
+        compact
+        illustration="chrysanthemum-8"
+        title="Không có việc nào đang chờ bạn."
+        action={{ label: 'Xem hoa đang mùa', to: '/hoa' }}
+      >
+        Mọi chào giá, đặt cọc và kiểm nhận đều đã xong.
+      </Empty>
+    </section>
+  );
+}
+
+function Todo({
+  items,
+  shownTotal,
+  totalActionCount,
+}: {
+  items: BuyerTodo[];
+  shownTotal: number;
+  totalActionCount: number;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const visible = expanded ? items : items.slice(0, INITIAL_REST_LIMIT);
+  const hiddenCount = items.length - visible.length;
+  return (
+    <section
+      className={workspaceStyles.panel}
+      id="viec-can-lam"
+      data-buyer-tasks
+      aria-labelledby="buyer-todo"
+    >
+      <div className={workspaceStyles.panelHead}>
+        <h2 id="buyer-todo">Việc cần làm khác ({items.length})</h2>
+        <p className={styles.todoLinks}>
+          <Link to="/yeu-cau-bao-gia?den-luot=1">Báo giá đến lượt</Link>
+          <Link to="/don-hang">Đơn sỉ</Link>
+          <Link to="/don-mua">Đơn lẻ</Link>
+        </p>
+      </div>
+      <ul className={workspaceStyles.rowList}>
+        {visible.map((item) => {
+          const left = item.deadline ? remaining(item.deadline) : null;
+          const isUrgent = item.status === 'late' || Boolean(left?.urgent);
+          return (
+            <ListRow
+              key={item.key}
+              to={item.to}
+              accent={
+                item.status === 'late' || left?.text === 'đã quá hạn'
+                  ? 'late'
+                  : item.status === 'your_turn'
+                    ? 'turn'
+                    : undefined
+              }
+              title={item.title}
+              meta={item.meta}
+              statuses={
+                item.status === 'late' || item.status === 'your_turn' ? undefined : (
+                  <StatusPill status={item.status} label={item.statusLabel} />
+                )
+              }
+              right={
+                left && (
+                  <>
+                    <span className={styles.due}>
+                      {item.deadlineLabel} <strong>{item.deadlineText}</strong>
+                    </span>
+                    <span className={`${styles.due} ${isUrgent ? styles.dueUrgent : ''}`.trim()}>
+                      {left.text}
+                    </span>
+                  </>
+                )
+              }
+              action={
+                <ActionLink to={item.to} tone="secondary">
+                  {item.action}
+                </ActionLink>
+              }
+            />
+          );
+        })}
+      </ul>
+      {items.length > INITIAL_REST_LIMIT && (
+        <div className={styles.expandRow}>
+          <Button
+            type="button"
+            tone="quiet"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((old) => !old)}
+          >
+            {expanded ? 'Thu gọn danh sách' : `Xem thêm ${hiddenCount} việc`}
+          </Button>
+        </div>
+      )}
+      {totalActionCount > shownTotal && (
+        <p className={workspaceStyles.todoMore}>
+          Đang hiện {shownTotal} trong {totalActionCount} việc, hạn gần nhất trước.
+        </p>
       )}
     </section>
   );
@@ -315,13 +440,20 @@ function InTransit({ data }: { data: BuyerDashboardData }) {
   );
 }
 
-function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
+function NextTicket({
+  tours,
+  primary = false,
+}: {
+  tours: BuyerDashboardData['upcomingTours'];
+  /** Đặt vé lên đầu khi khách không có việc nào khác cần xử lý. */
+  primary?: boolean;
+}) {
   const [tour, ...moreTours] = tours;
   // Mã QR chỉ có ở chi tiết vé; máy chủ kiểm tra vé thuộc về người đang đăng nhập.
   const ticket = useWorkspaceQuery<{ qrImage: string | null }>('/api/tour-bookings/' + tour.code);
   return (
     <section
-      className={`${workspaceStyles.panel} ${styles.nextTicket}`}
+      className={`${workspaceStyles.panel} ${styles.nextTicket} ${primary ? styles.nextTicketPrimary : ''}`.trim()}
       aria-labelledby="buyer-ticket"
     >
       <div className={workspaceStyles.panelHead}>
@@ -351,7 +483,7 @@ function NextTicket({ tours }: { tours: BuyerDashboardData['upcomingTours'] }) {
               {ticket.isPending ? 'Đang tải mã QR…' : 'Mở vé để xem mã QR'}
             </span>
           )}
-          <ActionLink to={'/ve-tham-quan/' + tour.code} tone="secondary">
+          <ActionLink to={'/ve-tham-quan/' + tour.code} tone={primary ? undefined : 'secondary'}>
             Mở vé
           </ActionLink>
         </div>

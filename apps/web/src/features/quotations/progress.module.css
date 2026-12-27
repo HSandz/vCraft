@@ -209,6 +209,11 @@ ul.chips.chips.chips.chips.chips {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+@media (max-width: 999px), (pointer: coarse) {
+  .chips label {
+    min-block-size: 44px;
+  }
+}
 
 /* Yêu cầu nhận được: quy cách hết bề ngang, giao nhận thành ba cột đều. */
 .brief.brief blockquote,

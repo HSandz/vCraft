@@ -81,6 +81,7 @@ export interface MyRefund {
   channel: keyof typeof refundChannels;
   code: string;
   orderId: string | null;
+  retailOrderId: string | null;
   createdAt: string;
   status: 'pending' | 'paid';
   paidAt: string | null;
@@ -148,6 +149,11 @@ export interface Invoice {
   type: string;
   amountVnd: string;
 }
+export interface AdminInvoice extends Invoice {
+  orderId: string;
+  orderCode: string;
+  createdAt: string;
+}
 export interface Payout {
   id: string;
   amountVnd: string;
@@ -192,7 +198,7 @@ export interface FinanceData {
   payouts: (Payout & { farmName: string })[];
   payoutsPendingTotal: number;
   refundsPendingTotal: number;
-  invoices: Invoice[];
+  invoices: AdminInvoice[];
 }
 
 /** Phương thức trực tuyến đang bật (`GET /api/payments/methods`). */

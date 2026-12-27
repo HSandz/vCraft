@@ -39,6 +39,14 @@ const MEDIATORS = ['admin', 'super_admin', 'coordinator', 'moderator'];
 const EDIT_WINDOW_MS = 5 * 60_000;
 export const INBOX_CHANNEL = 'vbloom_inbox';
 
+const DISPUTE_REASON_LABEL: Record<string, string> = {
+  damaged_in_transit: 'Hoa hư hỏng khi vận chuyển',
+  wilted_or_poor_quality: 'Hoa héo hoặc không đúng chất lượng',
+  wrong_variety_or_spec: 'Sai giống hoặc quy cách',
+  short_quantity: 'Giao thiếu số lượng',
+  never_arrived: 'Chưa nhận được hàng',
+};
+
 interface Conversation {
   id: string;
   contextType: ContextType;
@@ -47,6 +55,10 @@ interface Conversation {
   artisanId: string;
   buyerName: string;
   farmName: string;
+  farmSlug?: string;
+  contextCode?: string | null;
+  contextTitle?: string | null;
+  retailDispute?: boolean;
   lastMessageAt: Date | null;
 }
 interface Message {
@@ -63,25 +75,86 @@ interface Message {
   version: number;
 }
 
-/** Hội thoại kèm tên khách và tên nhà vườn; khóa dòng `c` khi `lock` (chỉ được dùng trong giao dịch). */
+/** Hội thoại kèm tên khách, nhà vườn và ngữ cảnh hồ sơ; khóa dòng `c` khi `lock` (chỉ dùng trong giao dịch). */
 function threadQuery(manager: EntityManager, lock = false) {
   const query = manager
     .createQueryBuilder(ConversationEntity, 'c')
     .innerJoin(Account, 'a', 'a.id = c.buyerId')
     .innerJoin(ArtisanProfile, 'f', 'f.id = c.artisanId')
     .addSelect('a.fullName', 'buyerName')
-    .addSelect('f.name', 'farmName');
-  return lock ? query.setLock('pessimistic_write', undefined, ['c']) : query;
+    .addSelect('f.name', 'farmName')
+    .addSelect('f.slug', 'farmSlug');
+  if (lock) return query.setLock('pessimistic_write', undefined, ['c']);
+  return query
+    .leftJoin(QuotationRequest, 'q_rfq', 'q_rfq.id = c.requestId')
+    .leftJoin(Order, 'o_ord', 'o_ord.id = c.orderId')
+    .leftJoin(QuotationRequest, 'q_ord', 'q_ord.id = o_ord.requestId')
+    .leftJoin(RetailOrder, 'ro_ord', 'ro_ord.id = c.retailOrderId')
+    .leftJoin(Dispute, 'd_disp', 'd_disp.id = c.disputeId')
+    .leftJoin(Allocation, 'al_disp', 'al_disp.id = d_disp.allocationId')
+    .leftJoin(Order, 'o_disp', 'o_disp.id = al_disp.orderId')
+    .leftJoin(QuotationRequest, 'q_disp', 'q_disp.id = o_disp.requestId')
+    .leftJoin(RetailOrder, 'ro_disp', 'ro_disp.id = d_disp.retailOrderId')
+    .addSelect('q_rfq.code', 'rfqCode')
+    .addSelect('q_rfq.title', 'rfqTitle')
+    .addSelect('q_ord.code', 'orderCode')
+    .addSelect('q_ord.title', 'orderTitle')
+    .addSelect('ro_ord.code', 'retailCode')
+    .addSelect('q_disp.code', 'disputeOrderCode')
+    .addSelect('q_disp.title', 'disputeOrderTitle')
+    .addSelect('ro_disp.code', 'disputeRetailCode')
+    .addSelect('d_disp.reason', 'disputeReason')
+    .addSelect('d_disp.retailOrderId', 'disputeRetailOrderId');
+}
+
+function extractThreadContext(
+  contextType: ContextType,
+  row: Record<string, unknown>,
+): Pick<Conversation, 'farmSlug' | 'contextCode' | 'contextTitle' | 'retailDispute'> {
+  const firstText = (...values: unknown[]): string | null => {
+    for (const value of values) {
+      if (typeof value === 'string' && value.trim()) return value.trim();
+    }
+    return null;
+  };
+  const contextCode = firstText(
+    row.rfqCode,
+    row.orderCode,
+    row.retailCode,
+    row.disputeOrderCode,
+    row.disputeRetailCode,
+  );
+  const rawReason = typeof row.disputeReason === 'string' ? row.disputeReason : null;
+  const contextTitle = firstText(
+    row.rfqTitle,
+    row.orderTitle,
+    row.disputeOrderTitle,
+    rawReason ? (DISPUTE_REASON_LABEL[rawReason] ?? null) : null,
+  );
+  const farmSlug = typeof row.farmSlug === 'string' && row.farmSlug ? row.farmSlug : undefined;
+  const retailDispute =
+    contextType === 'dispute_thread' ? Boolean(row.disputeRetailOrderId) : undefined;
+  return {
+    ...(farmSlug ? { farmSlug } : {}),
+    contextCode,
+    contextTitle,
+    ...(retailDispute !== undefined ? { retailDispute } : {}),
+  };
 }
 
 async function loadThreads(query: SelectQueryBuilder<ConversationEntity>): Promise<Conversation[]> {
   const { entities, raw } = await query.getRawAndEntities();
-  return entities.map((entity, index) => ({
-    ...entity,
-    contextType: entity.contextType as ContextType,
-    buyerName: String(raw[index].buyerName),
-    farmName: String(raw[index].farmName),
-  }));
+  return entities.map((entity, index) => {
+    const contextType = entity.contextType as ContextType;
+    const row = raw[index] as Record<string, unknown>;
+    return {
+      ...entity,
+      contextType,
+      buyerName: String(row.buyerName),
+      farmName: String(row.farmName),
+      ...extractThreadContext(contextType, row),
+    };
+  });
 }
 
 const isMediator = (role: string) => MEDIATORS.includes(role);
@@ -347,14 +420,19 @@ export class MessagingService {
     if (isMediator(user.role)) visible.push("c.contextType IN ('order_thread','dispute_thread')");
     query.where(visible.join(' OR '), { farmId });
     const { entities, raw } = await query.getRawAndEntities();
-    const items = entities.map((entity, index) => ({
-      ...entity,
-      contextType: entity.contextType as ContextType,
-      buyerName: String(raw[index].buyerName),
-      farmName: String(raw[index].farmName),
-      unread: Number(raw[index].unread),
-      lastMessage: (raw[index].lastMessage as string | null) ?? null,
-    }));
+    const items = entities.map((entity, index) => {
+      const contextType = entity.contextType as ContextType;
+      const row = raw[index] as Record<string, unknown>;
+      return {
+        ...entity,
+        contextType,
+        buyerName: String(row.buyerName),
+        farmName: String(row.farmName),
+        ...extractThreadContext(contextType, row),
+        unread: Number(row.unread),
+        lastMessage: (row.lastMessage as string | null) ?? null,
+      };
+    });
     return { items, unread: items.reduce((sum, item) => sum + item.unread, 0) };
   }
 

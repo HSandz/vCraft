@@ -1,12 +1,14 @@
 import type { SamplePrefill } from '../retail/api';
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState, useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { useId, useRef, useState, useEffect } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { date, dayTimeInVietnam, money, normalizePhone, unitName } from '../../lib/format';
+import { fieldErrorsFrom } from '../../lib/field-errors';
 import { notify } from '../../lib/notify';
 import { bundleHint } from '../../lib/quantity';
 import type { Category } from '../../lib/types';
 import { Combobox, type ComboOption } from '../../components/combobox';
+import { Disclosure } from '../../components/disclosure';
 import { Stepper } from '../../components/stepper';
 import { Button, ConfirmDialog, ErrorState, Notice } from '../../components/ui';
 import { addressKey, getAddresses, useSession } from '../auth/api';
@@ -31,8 +33,8 @@ import draftStyles from './draft.module.css';
 import {
   buyerRequests,
   draftFieldAlias,
-  ownFarmError,
   quotePath,
+  requestStages,
   saveRequestDraft,
   sendRequest,
   uploadRequestImages,
@@ -40,13 +42,21 @@ import {
   type RequestDetail,
   type RfqLine,
 } from './api';
+import {
+  draftFeedbackError,
+  findFirstVisibleInvalid,
+  targetStepForDraftErrors,
+  type DraftStep,
+} from './draft-recovery';
+import { RequestSteps } from './progress';
+import { useListBack } from './request-table';
 
 const units = ['canh', 'bo', 'chau', 'lang', 'cay', 'hop'];
 
 const RFQ_FORM_STEPS = [
-  { key: 'flowers', label: 'Hoa & số lượng' },
-  { key: 'delivery', label: 'Giao nhận & liên hệ' },
-  { key: 'review', label: 'Xem lại & gửi' },
+  { key: 'flowers', label: 'Hoa và số lượng' },
+  { key: 'delivery', label: 'Giao nhận và liên hệ' },
+  { key: 'review', label: 'Xem lại và gửi', activeText: 'Đang xem lại' },
 ] as const;
 
 const RECEIVE_METHOD_LABELS: Record<string, string> = {
@@ -56,16 +66,6 @@ const RECEIVE_METHOD_LABELS: Record<string, string> = {
   cooperative_cold_truck: 'Xe lạnh hợp tác xã',
   '3pl': 'Đơn vị vận chuyển',
 };
-
-const STEP_0_FIELDS = new Set([
-  'categoryId',
-  'title',
-  'specification',
-  'quantity',
-  'unit',
-  'desiredUnitPrice',
-  'files',
-]);
 
 interface ReviewSnapshot {
   categoryName: string;
@@ -89,6 +89,7 @@ interface ReviewSnapshot {
 
 export function NewDraft() {
   const [params] = useSearchParams();
+  const back = useListBack(buyerRequests);
   const gardener = params.get('nha-vuon') ?? '';
   const productSlug = params.get('mat-hang') ?? '';
   const referenceId = params.get('san-pham') ?? '';
@@ -100,7 +101,7 @@ export function NewDraft() {
   );
   const query = useWorkspaceQuery<Category[]>('/api/categories');
   return (
-    <Workspace title="Tạo yêu cầu báo giá" back={{ to: buyerRequests, label: 'Danh sách yêu cầu' }}>
+    <Workspace title="Tạo yêu cầu báo giá" back={{ to: back, label: 'Danh sách yêu cầu' }}>
       <QueryContent
         query={query}
         empty={(items) => !items.length}
@@ -238,6 +239,8 @@ function DraftForm({
   referenceId?: string;
 }) {
   const [params] = useSearchParams();
+  const { search } = useLocation();
+  const back = useListBack(buyerRequests);
   const grade = product?.variants?.find((v) => v.id === params.get('quy-cach'));
   const user = useSession().data?.user;
   const navigate = useNavigate();
@@ -277,10 +280,17 @@ function DraftForm({
   const [created, setCreated] = useState<string>();
   const [localErrors, setLocalErrors] = useState<Errors>({});
   const [savedFiles, setSavedFiles] = useState<File[]>([]);
-  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [step, setStep] = useState<DraftStep>(0);
+  const [focusTick, setFocusTick] = useState(0);
+  const pendingFocusRef = useRef(false);
   const [reviewSnapshot, setReviewSnapshot] = useState<ReviewSnapshot | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const [sending, setSending] = useState<FormData | null>(null);
+  const requestFocusInvalid = () => {
+    pendingFocusRef.current = true;
+    setFocusTick((count) => count + 1);
+  };
   const gardeners = useArtisanOptions(scope === 'targeted');
   const categoryOptions: ComboOption[] = categories.map((item) => ({
     value: item.id,
@@ -297,69 +307,78 @@ function DraftForm({
   const saved = created ?? draft?.id;
   const write = useWrite(
     async ({ values, send }: { values: FormData; send: boolean }) => {
-      const data = draftData(values, draft?.referenceProductId ?? product?.id ?? referenceId);
-      const lineItems =
-        extras.length ||
-        (draft?.lineItems?.length ?? 0) > 1 ||
-        draft?.lineItems?.[0]?.variantId ||
-        sample?.variantId
-          ? [
-              {
-                categoryId: data.categoryId,
-                productId: data.referenceProductId ?? null,
-                variantId: draft?.lineItems?.[0]?.variantId ?? sample?.variantId ?? null,
-                title: data.title,
-                quantity: data.quantity,
-                unit: data.unit,
-                specNote: data.specification,
-              },
-              ...extras.map((line, index) => ({
-                categoryId: values.get(`category-${index}`),
-                title: values.get(`title-${index}`),
-                quantity: Number(values.get(`quantity-${index}`)),
-                unit: values.get(`unit-${index}`),
-                specNote: values.get(`spec-${index}`),
-                productId: line.productId ?? null,
-                variantId: line.variantId ?? null,
-              })),
-            ]
-          : undefined;
-      const targetArtisanSlugs =
-        scope === 'targeted' && targetSlug && additionalFarms.length
-          ? [targetSlug, ...additionalFarms.map((farm) => farm.value)]
-          : undefined;
-      const item = await saveRequestDraft(saved, {
-        ...data,
-        ...(lineItems ? { lineItems } : {}),
-        ...(targetArtisanSlugs ? { targetArtisanSlugs } : {}),
-      });
-      setCreated(item.id);
-      const files = values
-        .getAll('files')
-        .filter((entry): entry is File => entry instanceof File && !!entry.size)
-        .filter(
-          (entry) =>
-            !savedFiles.some(
-              (file) =>
-                file.name === entry.name &&
-                file.lastModified === entry.lastModified &&
-                file.size === entry.size,
-            ),
-        );
-      if (files.length) {
-        await uploadRequestImages(item.id, files);
-        setSavedFiles((old) => [...old, ...files]);
+      try {
+        const data = draftData(values, draft?.referenceProductId ?? product?.id ?? referenceId);
+        const lineItems =
+          extras.length ||
+          (draft?.lineItems?.length ?? 0) > 1 ||
+          draft?.lineItems?.[0]?.variantId ||
+          sample?.variantId
+            ? [
+                {
+                  categoryId: data.categoryId,
+                  productId: data.referenceProductId ?? null,
+                  variantId: draft?.lineItems?.[0]?.variantId ?? sample?.variantId ?? null,
+                  title: data.title,
+                  quantity: data.quantity,
+                  unit: data.unit,
+                  specNote: data.specification,
+                },
+                ...extras.map((line, index) => ({
+                  categoryId: values.get(`category-${index}`),
+                  title: values.get(`title-${index}`),
+                  quantity: Number(values.get(`quantity-${index}`)),
+                  unit: values.get(`unit-${index}`),
+                  specNote: values.get(`spec-${index}`),
+                  productId: line.productId ?? null,
+                  variantId: line.variantId ?? null,
+                })),
+              ]
+            : undefined;
+        const targetArtisanSlugs =
+          scope === 'targeted' && targetSlug && additionalFarms.length
+            ? [targetSlug, ...additionalFarms.map((farm) => farm.value)]
+            : undefined;
+        const item = await saveRequestDraft(saved, {
+          ...data,
+          ...(lineItems ? { lineItems } : {}),
+          ...(targetArtisanSlugs ? { targetArtisanSlugs } : {}),
+        });
+        setCreated(item.id);
+        const files = values
+          .getAll('files')
+          .filter((entry): entry is File => entry instanceof File && !!entry.size)
+          .filter(
+            (entry) =>
+              !savedFiles.some(
+                (file) =>
+                  file.name === entry.name &&
+                  file.lastModified === entry.lastModified &&
+                  file.size === entry.size,
+              ),
+          );
+        if (files.length) {
+          await uploadRequestImages(item.id, files);
+          setSavedFiles((old) => [...old, ...files]);
+        }
+        if (send) await sendRequest(item.id);
+        return { id: item.id, send };
+      } catch (error) {
+        const apiFields = fieldErrorsFrom(error, draftFieldAlias);
+        if (Object.keys(apiFields).length > 0) {
+          setStep((current) => targetStepForDraftErrors(apiFields, current) ?? current);
+          requestFocusInvalid();
+        }
+        throw error;
       }
-      if (send) await sendRequest(item.id);
-      return { id: item.id, send };
     },
     ({ id, send }) => {
       if (send) {
         notify.success('Đã gửi yêu cầu báo giá.');
-        navigate(`${buyerRequests}/${id}`, { replace: !draft });
+        navigate(`${buyerRequests}/${id}${draft ? search : ''}`, { replace: !draft });
       } else {
         notify.success('Đã lưu bản nháp.');
-        if (!draft) navigate(`${buyerRequests}/${id}`, { replace: true });
+        if (!draft) navigate(`${buyerRequests}/${id}${search}`, { replace: true });
       }
     },
     draftFieldAlias,
@@ -400,7 +419,10 @@ function DraftForm({
     return next;
   };
 
-  const validateDeliveryStep = (values: FormData): Errors => {
+  const validateDeliveryStep = (
+    values: FormData,
+    matchingField: 'categoryId' | 'scope' = 'categoryId',
+  ): Errors => {
     const next: Errors = {};
     const needed: Record<string, string> = {
       neededOn: 'Chọn ngày cần giao.',
@@ -423,11 +445,13 @@ function DraftForm({
       next.bidDeadline = ['Hạn nhận chào giá không thể sau ngày cần giao.'];
     if (scope === 'general' && category) {
       if (matching.isError)
-        next.categoryId = ['Chưa đếm được số nhà vườn phù hợp. Bấm “Thử lại” ở dưới rồi gửi lại.'];
+        next[matchingField] = [
+          'Chưa đếm được số nhà vườn phù hợp. Bấm “Thử lại” ở dưới rồi gửi lại.',
+        ];
       else if (!matching.data)
-        next.categoryId = ['Đang đếm nhà vườn phù hợp. Chờ vài giây rồi gửi lại.'];
+        next[matchingField] = ['Đang đếm nhà vườn phù hợp. Chờ vài giây rồi gửi lại.'];
       else if (matching.data.count === 0)
-        next.categoryId = ['Đổi phân loại hoa hoặc gửi chỉ định cho một nhà vườn.'];
+        next[matchingField] = ['Đổi phân loại hoa hoặc gửi chỉ định cho một nhà vườn.'];
     }
     return next;
   };
@@ -469,11 +493,21 @@ function DraftForm({
     };
   };
 
-  const focusFirstInvalid = () => {
-    requestAnimationFrame(() =>
-      formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
-    );
-  };
+  useEffect(() => {
+    if (!pendingFocusRef.current) return;
+    const target = findFirstVisibleInvalid(formRef.current);
+    if (target) {
+      pendingFocusRef.current = false;
+      target.focus();
+      return;
+    }
+    if (write.error || Object.keys(localErrors).length > 0) {
+      pendingFocusRef.current = false;
+      formRef.current?.querySelector<HTMLElement>('[role="alert"]')?.scrollIntoView({
+        block: 'nearest',
+      });
+    }
+  }, [step, focusTick, write.error, localErrors]);
 
   const goNextStep = () => {
     const form = formRef.current;
@@ -483,16 +517,16 @@ function DraftForm({
       const next = validateFlowersStep(values);
       setLocalErrors(next);
       if (Object.keys(next).length) {
-        focusFirstInvalid();
+        requestFocusInvalid();
         return;
       }
       setStep(1);
     } else if (step === 1) {
-      const next = validateDeliveryStep(values);
+      const next = validateDeliveryStep(values, 'categoryId');
       setLocalErrors(next);
       if (Object.keys(next).length) {
         if (next.categoryId && Object.keys(next).length === 1) setStep(0);
-        focusFirstInvalid();
+        requestFocusInvalid();
         return;
       }
       setReviewSnapshot(buildSnapshot(values));
@@ -512,22 +546,28 @@ function DraftForm({
     if (files.length + (draft?.images.length ?? 0) > 10)
       next.files = ['Chọn tối đa 10 ảnh cho mỗi yêu cầu.'];
     if (send) {
-      Object.assign(next, validateFlowersStep(values), validateDeliveryStep(values));
+      // Khi bấm gửi ở bước xem lại, lỗi đếm nhà vườn hoặc 0 nhà vườn đi về bước 1 nơi có nút Thử lại và Phạm vi gửi.
+      Object.assign(next, validateFlowersStep(values), validateDeliveryStep(values, 'scope'));
     }
     setLocalErrors(next);
     if (Object.keys(next).length) {
-      const hasStep0Error = Object.keys(next).some(
-        (key) => STEP_0_FIELDS.has(key) || /^(category|title|quantity|unit|spec)-\d+$/.test(key),
-      );
-      if (hasStep0Error) setStep(0);
-      else setStep(1);
-      focusFirstInvalid();
+      const target = targetStepForDraftErrors(next, step);
+      if (target !== null && target !== step) setStep(target);
+      requestFocusInvalid();
       return;
     }
     // Gửi yêu cầu không hoàn tác được (QT-CH-06): chỉ gọi API sau khi người dùng xác nhận trong hộp thoại.
     if (send) setSending(values);
     else write.submit(event, { values, send });
   };
+
+  const feedbackError = draftFeedbackError(write.error, errors, {
+    step,
+    scope,
+    receiveMethod,
+    extraCount: extras.length,
+    addressesLoading: addresses.isLoading,
+  });
 
   // Tóm tắt cột phải đọc thẳng từ biểu mẫu: sau mỗi lần dựng và mỗi lần gõ.
   const [live, setLive] = useState<ReviewSnapshot | null>(null);
@@ -539,15 +579,28 @@ function DraftForm({
   useEffect(refreshLive);
 
   const panel = (
-    <section className={styles.panel}>
+    <section className={`${styles.panel} ${draftStyles.panel}`}>
       <div className={draftStyles.stepperWrap}>
         <Stepper
           steps={RFQ_FORM_STEPS}
           current={RFQ_FORM_STEPS[step]!.key}
+          mode="form"
+          finished={Boolean(write.data?.send)}
+          completedText="Đã gửi"
           label="Các bước tạo yêu cầu báo giá"
         />
       </div>
       <h2>{draft ? 'Chỉnh sửa bản nháp' : RFQ_FORM_STEPS[step]!.label}</h2>
+      {draft && (
+        // Trạng thái hiện tại và kế tiếp trong một dòng; vòng đời sáu mốc chỉ mở khi cần.
+        <div className={draftStyles.lifecycle}>
+          <Disclosure
+            summary={`${requestStages.draft} · Sau khi gửi: ${requestStages.sent.toLowerCase()}`}
+          >
+            <RequestSteps status="draft" stoppedAt="draft" />
+          </Disclosure>
+        </div>
+      )}
       {scope === 'targeted' && targetSlug && (
         <p className={draftStyles.prefillNote}>
           Gửi chỉ định tới nhà vườn:{' '}
@@ -566,7 +619,7 @@ function DraftForm({
           {message}
         </p>
       ))}
-      <form ref={formRef} onSubmit={submit} onInput={refreshLive} noValidate>
+      <form id={formId} ref={formRef} onSubmit={submit} onInput={refreshLive} noValidate>
         <div className={draftStyles.stepPane} hidden={step !== 0}>
           <p className={draftStyles.stepIntro}>
             Nhập loại hoa, quy cách và số lượng cần đặt sỉ. Bạn có thể lưu nháp bất cứ lúc nào.
@@ -653,68 +706,77 @@ function DraftForm({
               defaultValue={draft?.desiredUnitPrice}
             />
             {extras.map((line, i) => (
-              <fieldset className={styles.full} key={line.id || i}>
-                <legend>Dòng hoa {i + 2}</legend>
-                <Control
-                  {...fields}
-                  as="select"
-                  name={`category-${i}`}
-                  required
-                  label="Phân loại hoa"
-                  defaultValue={line.categoryId}
-                >
-                  <option value="">Chọn phân loại</option>
-                  {categories.map((entry) => (
-                    <option key={entry.id} value={entry.id}>
-                      {entry.name}
-                    </option>
-                  ))}
-                </Control>
-                <Control
-                  {...fields}
-                  name={`title-${i}`}
-                  label="Tên hoa"
-                  required
-                  maxLength={150}
-                  defaultValue={line.title}
-                />
-                <Control
-                  {...fields}
-                  type="number"
-                  name={`quantity-${i}`}
-                  label="Số lượng"
-                  required
-                  min={1}
-                  max={1_000_000}
-                  defaultValue={line.quantity}
-                />
-                <Control
-                  {...fields}
-                  as="select"
-                  name={`unit-${i}`}
-                  label="Đơn vị tính"
-                  defaultValue={line.unit ?? 'canh'}
-                >
-                  {units.map((key) => (
-                    <option key={key} value={key}>
-                      {unitName[key]}
-                    </option>
-                  ))}
-                </Control>
-                <Control
-                  {...fields}
-                  name={`spec-${i}`}
-                  label="Quy cách dòng hoa"
-                  maxLength={2000}
-                  defaultValue={line.specNote}
-                />
-                <Button
-                  type="button"
-                  tone="secondary"
-                  onClick={() => setExtras((items) => items.filter((_, index) => index !== i))}
-                >
-                  Bỏ dòng hoa này
-                </Button>
+              <fieldset className={`${styles.full} ${draftStyles.extraLine}`} key={line.id || i}>
+                <legend className={draftStyles.extraLineLegend}>Dòng hoa {i + 2}</legend>
+                <div className={draftStyles.extraLineAction}>
+                  <Button
+                    type="button"
+                    tone="quiet"
+                    disabled={write.isPending}
+                    onClick={() => setExtras((items) => items.filter((_, index) => index !== i))}
+                  >
+                    Bỏ dòng hoa này
+                  </Button>
+                </div>
+                <div className={styles.grid}>
+                  <Control
+                    {...fields}
+                    as="select"
+                    name={`category-${i}`}
+                    required
+                    label="Phân loại hoa"
+                    defaultValue={line.categoryId}
+                  >
+                    <option value="">Chọn phân loại</option>
+                    {categories.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.name}
+                      </option>
+                    ))}
+                  </Control>
+                  <Control
+                    {...fields}
+                    name={`title-${i}`}
+                    label="Tên hoa"
+                    required
+                    maxLength={150}
+                    defaultValue={line.title}
+                  />
+                  <div className={styles.full}>
+                    <Control
+                      {...fields}
+                      as="textarea"
+                      name={`spec-${i}`}
+                      label="Quy cách dòng hoa"
+                      maxLength={2000}
+                      defaultValue={line.specNote}
+                      hint="Màu, độ nở, chiều dài cành và cách bó."
+                    />
+                  </div>
+                  <Control
+                    {...fields}
+                    type="number"
+                    name={`quantity-${i}`}
+                    label="Số lượng"
+                    required
+                    min={1}
+                    max={1_000_000}
+                    defaultValue={line.quantity}
+                  />
+                  <Control
+                    {...fields}
+                    as="select"
+                    name={`unit-${i}`}
+                    label="Đơn vị tính"
+                    defaultValue={line.unit ?? 'canh'}
+                  >
+                    {units.map((key) => (
+                      <option key={key} value={key}>
+                        {unitName[key]}
+                      </option>
+                    ))}
+                  </Control>
+                </div>
               </fieldset>
             ))}
             <div className={styles.full}>
@@ -793,7 +855,15 @@ function DraftForm({
               name="scope"
               label="Phạm vi gửi"
               defaultValue={scope}
-              onChange={(event) => setScope(event.target.value)}
+              onChange={(event) => {
+                setScope(event.target.value);
+                setLocalErrors((old) => {
+                  if (!old.scope) return old;
+                  const next = { ...old };
+                  delete next.scope;
+                  return next;
+                });
+              }}
             >
               <option value="general">Chung, các nhà vườn phù hợp</option>
               <option value="targeted">Chỉ định một nhà vườn</option>
@@ -877,7 +947,19 @@ function DraftForm({
               <div className={styles.full}>
                 {matching.isPending && <p role="status">Đang đếm nhà vườn phù hợp…</p>}
                 {matching.isError && (
-                  <ErrorState error={matching.error} retry={() => void matching.refetch()} />
+                  <ErrorState
+                    error={matching.error}
+                    retry={() => {
+                      setLocalErrors((old) => {
+                        if (!old.scope && !old.categoryId) return old;
+                        const next = { ...old };
+                        delete next.scope;
+                        delete next.categoryId;
+                        return next;
+                      });
+                      void matching.refetch();
+                    }}
+                  />
                 )}
                 {matching.data && (
                   <p role="status">
@@ -936,7 +1018,7 @@ function DraftForm({
             <div className={draftStyles.reviewGrid}>
               <section className={draftStyles.reviewCard}>
                 <div className={draftStyles.reviewHead}>
-                  <h3>Hoa & số lượng</h3>
+                  <h3>Hoa và số lượng</h3>
                   <Button type="button" tone="quiet" onClick={() => setStep(0)}>
                     Chỉnh sửa
                   </Button>
@@ -991,7 +1073,7 @@ function DraftForm({
 
               <section className={draftStyles.reviewCard}>
                 <div className={draftStyles.reviewHead}>
-                  <h3>Giao nhận & liên hệ</h3>
+                  <h3>Giao nhận và liên hệ</h3>
                   <Button type="button" tone="quiet" onClick={() => setStep(1)}>
                     Chỉnh sửa
                   </Button>
@@ -1053,42 +1135,51 @@ function DraftForm({
             Bạn có thể lưu nháp. Hãy <Link to="/xac-minh-email">xác minh email</Link> trước khi gửi.
           </Notice>
         )}
-        <Feedback error={ownFarmError(write.error)} />
-        <div className={`${draftStyles.navBar} ${draft ? '' : draftStyles.flush}`}>
-          <div className={draftStyles.navGroup}>
-            {step > 0 && (
-              <Button
-                type="button"
-                tone="quiet"
-                disabled={write.isPending}
-                onClick={() => setStep((prev) => (prev === 2 ? 1 : 0))}
-              >
-                Quay lại
-              </Button>
-            )}
+        <Feedback error={feedbackError} />
+      </form>
+      {/* Thanh nút nằm ngoài <form> (nối bằng `form`) để khối dính của nó là cả khung: khi đầu biểu mẫu còn thấp
+          trên màn hẹp, thanh vẫn nâng lên trên thanh điều hướng đáy thay vì bị giữ ở đầu <form> và bị che. */}
+      <div className={`${draftStyles.navBar} ${draft ? '' : draftStyles.flush}`}>
+        <div className={draftStyles.navGroup}>
+          {step > 0 && (
             <Button
+              type="button"
+              tone="quiet"
+              disabled={write.isPending}
+              onClick={() => setStep((prev) => (prev === 2 ? 1 : 0))}
+            >
+              Quay lại
+            </Button>
+          )}
+          <Button
+            type="submit"
+            form={formId}
+            tone="secondary"
+            value="draft"
+            formNoValidate
+            disabled={write.isPending}
+          >
+            {write.isPending ? 'Đang lưu…' : 'Lưu nháp'}
+          </Button>
+        </div>
+        <div className={draftStyles.navGroup}>
+          {step < 2 ? (
+            <Button key="next-step" type="button" onClick={goNextStep} disabled={write.isPending}>
+              Tiếp tục
+            </Button>
+          ) : (
+            <Button
+              key="submit-rfq"
               type="submit"
-              tone="secondary"
-              value="draft"
-              formNoValidate
+              form={formId}
+              value="send"
               disabled={write.isPending}
             >
-              {write.isPending ? 'Đang lưu…' : 'Lưu nháp'}
+              Gửi yêu cầu báo giá
             </Button>
-          </div>
-          <div className={draftStyles.navGroup}>
-            {step < 2 ? (
-              <Button key="next-step" type="button" onClick={goNextStep} disabled={write.isPending}>
-                Tiếp tục
-              </Button>
-            ) : (
-              <Button key="submit-rfq" type="submit" value="send" disabled={write.isPending}>
-                Gửi yêu cầu báo giá
-              </Button>
-            )}
-          </div>
+          )}
         </div>
-      </form>
+      </div>
       <ConfirmDialog
         open={sending !== null}
         title="Gửi yêu cầu báo giá?"
@@ -1108,14 +1199,16 @@ function DraftForm({
         </p>
       </ConfirmDialog>
       {draft && (
-        <Command
-          endpoint={`${quotePath}/${draft.id}`}
-          method="DELETE"
-          label="Xóa bản nháp"
-          danger
-          confirm="Bản nháp bị xóa và không khôi phục được."
-          after={(_, notice) => navigate(buyerRequests, { state: { notice } })}
-        />
+        <div className={draftStyles.deleteRow}>
+          <Command
+            endpoint={`${quotePath}/${draft.id}`}
+            method="DELETE"
+            label="Xóa bản nháp"
+            danger
+            confirm="Bản nháp bị xóa và không khôi phục được."
+            after={(_, notice) => navigate(back, { state: { notice } })}
+          />
+        </div>
       )}
     </section>
   );

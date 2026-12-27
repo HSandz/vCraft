@@ -140,6 +140,26 @@
   font-size: 14px;
   max-height: 55dvh;
   overflow: auto;
+  opacity: 0;
+  transform: translateY(-6px);
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 160ms var(--ease-out-soft),
+    transform 160ms var(--ease-out-soft),
+    visibility 160ms allow-discrete;
+}
+.filters[data-open='true'] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .filters {
+    transform: none;
+    transition: none;
+  }
 }
 .rail {
   grid-area: rail;
@@ -674,8 +694,8 @@
 /* Điểm chung của làng */
 .landmarkSvg {
   display: block;
-  inline-size: 32px;
-  block-size: 32px;
+  inline-size: 100%;
+  block-size: 100%;
 }
 
 .landmarkSvg rect,
@@ -936,10 +956,10 @@
     padding: 24px 0 0;
   }
   .stage[data-detail='true'][data-view='map'] .rail {
-    max-height: clamp(158px, 23dvh, 210px);
+    max-height: clamp(232px, 34dvh, 280px);
   }
   .detailSheet {
-    padding: 0 16px 14px;
+    padding: 6px 16px 14px;
     gap: 10px;
   }
   .detailHeader h2 {
@@ -992,7 +1012,7 @@
 }
 @media (max-height: 660px) and (max-width: 1023px) {
   .stage[data-detail='true'][data-view='map'] .rail {
-    max-height: 148px;
+    max-height: clamp(196px, 34dvh, 228px);
   }
   .detailHeader h2 {
     font-size: 17px;
@@ -1053,7 +1073,8 @@
   .stage[data-view] .mapStage {
     visibility: visible;
   }
-  .stage[data-view] .rail {
+  .stage[data-view] .rail,
+  .stage[data-detail='true'][data-view='map'] .rail {
     height: auto;
     max-height: none;
   }

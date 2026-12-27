@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { roleHome, type Role, type User } from '../auth/api';
 import {
+  canAccessFarmChannel,
   consoleTone,
   currentLink,
+  farmChannelHome,
+  hasReturnBreadcrumb,
   inFarmChannel,
   isTopLevelWorkspaceRoute,
   linkBadge,
   mobileTabNavigation,
+  resolveTopbarCrumbs,
   roleLinkGroups,
   roleLinks,
   sectionPage,
@@ -22,7 +26,7 @@ const tabs = (role: Role, label: string) =>
     ?.tabs?.map((tab) => tab.to);
 
 describe('menu Ban quản lý', () => {
-  it('quản trị có đúng 9 mục theo thứ tự, không nhóm và không lặp mục cá nhân trên header', () => {
+  it('quản trị có đúng 9 mục gom theo nhóm Tổng quan, Vận hành và Quản lý, không lặp mục cá nhân trên header', () => {
     for (const role of ['admin', 'super_admin'] as const) {
       expect(menu(role)).toEqual([
         'Tổng quan',
@@ -35,12 +39,58 @@ describe('menu Ban quản lý', () => {
         'Danh mục làng',
         'Tài khoản',
       ]);
-      expect(roleLinkGroups(user(role))).toHaveLength(1);
+      const groups = roleLinkGroups(user(role));
+      expect(groups.map((g) => g.label)).toEqual([undefined, 'Vận hành', 'Quản lý']);
+      expect(groups[1]!.items.map((i) => i.label)).toEqual([
+        'Nhà vườn',
+        'Điều phối',
+        'Đơn hàng',
+        'Khiếu nại',
+        'Tài chính',
+      ]);
+      expect(groups[2]!.items.map((i) => i.label)).toEqual([
+        'Nội dung',
+        'Danh mục làng',
+        'Tài khoản',
+      ]);
     }
     const all = roleLinks(user('admin')).flatMap((link) => link.tabs!.map((tab) => tab.to));
     expect(all).not.toContain('/hop-thu');
     expect(all).not.toContain('/tai-khoan');
     expect(all).toHaveLength(19);
+  });
+
+  it('màn con theo query string (soạn/sửa tin) giữ liên kết quay về danh sách trên breadcrumb máy tính (OPS-02)', () => {
+    const admin = user('admin');
+    const createCrumbs = resolveTopbarCrumbs(
+      workspaceBreadcrumbs(admin, '/quan-tri/tin', 'Soạn tin cộng đồng'),
+      { to: '/quan-tri/tin', label: 'Danh sách tin' },
+      'Soạn tin cộng đồng',
+    );
+    expect(createCrumbs).toEqual([
+      { label: 'Tổng quan', to: '/quan-tri' },
+      { label: 'Nội dung', to: undefined },
+      { label: 'Tin làng', to: '/quan-tri/tin', returnToList: true },
+      { label: 'Soạn tin cộng đồng' },
+    ]);
+    expect(hasReturnBreadcrumb(createCrumbs, { to: '/quan-tri/tin', label: 'Danh sách tin' })).toBe(
+      true,
+    );
+
+    const editCrumbs = resolveTopbarCrumbs(
+      workspaceBreadcrumbs(admin, '/quan-tri/tin', 'Lịch tưới Xóm Đồng'),
+      { to: '/quan-tri/tin?trang-thai=published', label: 'Danh sách tin' },
+      'Lịch tưới Xóm Đồng',
+    );
+    expect(editCrumbs.at(-2)).toEqual({
+      label: 'Tin làng',
+      to: '/quan-tri/tin?trang-thai=published',
+      returnToList: true,
+    });
+    expect(editCrumbs.at(-1)).toEqual({ label: 'Lịch tưới Xóm Đồng' });
+    expect(
+      hasReturnBreadcrumb([{ label: 'Tin' }], { to: '/quan-tri/tin', label: 'Danh sách tin' }),
+    ).toBe(false);
   });
 
   it('các vai trò khác thấy cùng mục, lọc theo trang dùng được, và đều về Tổng quan', () => {
@@ -135,15 +185,84 @@ describe('Kênh nhà vườn', () => {
     expect(inFarmChannel(farmer(), '/don-hang', 'farm')).toBe(false);
   });
 
+  it('các vườn chưa hoạt động đều đọc thông báo từ chuông trên đầu trang', () => {
+    for (const status of ['pending', 'rejected', 'suspended']) {
+      const owner = farmer(true, status);
+      expect(canAccessFarmChannel(owner)).toBe(true);
+      expect(farmChannelHome(owner)).toBe('/quan-ly/ho-so');
+      expect(roleLinks(owner, '/quan-ly/ho-so').map((item) => item.to)).toEqual([
+        '/quan-ly/ho-so',
+        '/tai-khoan',
+      ]);
+    }
+  });
+
+  it('nhân viên của nhà vườn chưa hoạt động không vào kênh nhà vườn và không nhận mục /quan-ly/ho-so', () => {
+    for (const status of ['pending', 'rejected', 'suspended']) {
+      const staff = farmer(false, status);
+      expect(canAccessFarmChannel(staff)).toBe(false);
+      expect(farmChannelHome(staff)).toBeNull();
+      expect(inFarmChannel(staff, '/quan-ly')).toBe(false);
+      expect(inFarmChannel(staff, '/quan-ly/ho-so')).toBe(false);
+      expect(inFarmChannel(staff, '/tai-khoan', 'farm')).toBe(false);
+      expect(consoleTone(staff, '/quan-ly')).toBe('buyer');
+      const links = roleLinks(staff, '/quan-ly').map((item) => item.to);
+      expect(links).toContain('/khach-hang');
+      expect(links).not.toContain('/quan-ly/ho-so');
+      expect(workspaceBreadcrumbs(staff, '/quan-ly', 'Nhà vườn hiện chưa hoạt động')[0]).toEqual({
+        label: 'Tổng quan',
+        to: '/khach-hang',
+      });
+    }
+    expect(canAccessFarmChannel(farmer(false, 'active'))).toBe(true);
+    expect(farmChannelHome(farmer(false, 'active'))).toBe('/quan-ly');
+  });
+
   it('thanh bên gọn: giao hàng là tab của Phần việc, hộp thư và thông báo ở đầu trang', () => {
     const owner = roleLinks(farmer(), '/quan-ly');
     expect(owner).toHaveLength(13);
     expect(owner.map((link) => link.to)).not.toContain('/hop-thu');
     expect(owner.map((link) => link.to)).not.toContain('/thong-bao');
-    expect(roleLinks(farmer(false), '/quan-ly')).toHaveLength(9);
+    expect(roleLinks(farmer(false), '/quan-ly')).toHaveLength(10);
     const groups = roleLinkGroups(farmer(), '/giao-hang');
     expect(currentLink(groups, '/giao-hang')?.label).toBe('Phần việc');
     expect(currentLink(groups, '/quan-ly/phan-viec/1')?.label).toBe('Phần việc');
     expect(sectionPage(farmer(), '/quan-ly/phan-viec')?.tab.heading).toBe('Phần việc của nhà vườn');
+  });
+
+  it('breadcrumb máy tính giữ mục mặc định khi vào trực tiếp và chèn mục nguồn tường minh khi khác route cha', () => {
+    const base = workspaceBreadcrumbs(farmer(), '/quan-ly/phan-viec/1', 'Cát tường cuối năm');
+    expect(resolveTopbarCrumbs(base, { to: '/quan-ly/phan-viec', label: 'Về danh sách' })).toEqual([
+      { label: 'Kênh nhà vườn', to: '/quan-ly' },
+      { label: 'Phần việc', to: '/quan-ly/phan-viec', returnToList: true },
+      { label: 'Cát tường cuối năm', to: undefined },
+    ]);
+
+    expect(
+      resolveTopbarCrumbs(base, {
+        to: '/giao-hang?lich-su=2',
+        label: 'Về lịch sử chuyến',
+        crumbLabel: 'Lịch sử chuyến',
+      }),
+    ).toEqual([
+      { label: 'Kênh nhà vườn', to: '/quan-ly' },
+      { label: 'Phần việc', to: '/quan-ly/phan-viec' },
+      { label: 'Lịch sử chuyến', to: '/giao-hang?lich-su=2', returnToList: true },
+      { label: 'Cát tường cuối năm', to: undefined },
+    ]);
+
+    // Màn con theo query string (tạo sản phẩm trên /quan-ly/san-pham): biến mục danh sách thành liên kết quay về.
+    const createScreen = workspaceBreadcrumbs(farmer(), '/quan-ly/san-pham', 'Tạo sản phẩm');
+    expect(
+      resolveTopbarCrumbs(
+        createScreen,
+        { to: '/quan-ly/san-pham', label: 'Danh sách sản phẩm' },
+        'Tạo sản phẩm',
+      ),
+    ).toEqual([
+      { label: 'Kênh nhà vườn', to: '/quan-ly' },
+      { label: 'Sản phẩm', to: '/quan-ly/san-pham', returnToList: true },
+      { label: 'Tạo sản phẩm' },
+    ]);
   });
 });

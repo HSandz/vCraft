@@ -93,9 +93,9 @@ Lớp API giữ `fields` và `current` của server. Các form nghiệp vụ g�
 
 ### Trang đích sau đăng nhập và bảng tài khoản
 
-Khách mua vào [tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) tại `/khach-hang`. Liên kết yêu cầu đăng nhập để tiếp tục vẫn đưa về trang đã yêu cầu. Khi mở `/quan-tri`, kiểm duyệt viên, điều phối viên và quản trị tài chính đi thẳng tới hàng chờ theo vai trò. Quản trị hệ thống vẫn dùng tổng quan BQL.
+Khách mua vào [tổng quan mua hàng](../../apps/web/src/features/workspace/buyer-dashboard.tsx) tại `/khach-hang`. Liên kết yêu cầu đăng nhập để tiếp tục vẫn đưa về trang đã yêu cầu. Khi mở `/quan-tri`, Ban quản lý vào Bàn điều hành. Hàng chờ và liên kết thao tác phụ thuộc quyền của từng vai trò.
 
-Trong [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx), lọc bảng theo trạng thái, tên, email hoặc vai trò. Menu từng dòng mở chức năng khóa, mở khóa và đặt lại mật khẩu đã có. API tài khoản quản trị trả thêm ngày tạo từ bản ghi tài khoản. Phiên đăng nhập bị xóa khi người dùng đăng xuất hoặc bị thu hồi, nên bảng chưa có mốc đăng nhập gần nhất đáng tin cậy. Đổi vai trò và đặt lại 2FA từ danh sách tài khoản chưa được triển khai.
+Trong [Quản lý tài khoản](../../apps/web/src/features/auth/admin.tsx), lọc bảng theo trạng thái, tên, email hoặc vai trò. Địa chỉ dài nằm trên một dòng. Dùng nút sao chép bên cạnh để lấy địa chỉ đầy đủ. Nếu trình duyệt chặn sao chép, dòng này mở ra để chọn và chép thủ công. Menu từng dòng mở chức năng khóa, mở khóa và đặt lại mật khẩu đã có. API tài khoản quản trị trả thêm ngày tạo từ bản ghi tài khoản. Phiên đăng nhập bị xóa khi người dùng đăng xuất hoặc bị thu hồi, nên bảng chưa có mốc đăng nhập gần nhất đáng tin cậy. Đổi vai trò và đặt lại 2FA từ danh sách tài khoản chưa được triển khai.
 
 ## Backend
 
@@ -303,6 +303,25 @@ Trong **Tài khoản → Phiên đăng nhập**, [Devices](../../apps/web/src/fe
 
 ## Bố cục trang (23/12/2026)
 
-Tài khoản: hồ sơ có cột tóm tắt; địa chỉ thêm, sửa, xóa trong ngăn kéo (biểu mẫu địa chỉ ở trang thanh toán không đổi).
+Ở [trang tài khoản](../../apps/web/src/features/auth/pages.tsx), mở thẳng `/tai-khoan?muc=rieng-tu` trên điện thoại để thấy mục đang chọn ngay trong khung. Khi đổi mục, thanh chỉ cuộn ngang vừa đủ để thấy nhãn. Các phím mũi tên di chuyển tiêu điểm và Enter chọn mục.
+
+Hồ sơ có cột tóm tắt. Người dùng thêm, sửa hoặc xóa địa chỉ trong ngăn trượt. Khi bấm **Đóng** rồi mở ngay địa chỉ khác, [biểu mẫu](../../apps/web/src/features/auth/account-profile.tsx) lấy dữ liệu của địa chỉ vừa chọn. Đóng ngăn không lưu bản nháp.
 
 Thẻ tóm tắt tách Nhà vườn, Vai trò ở vườn, Trạng thái ở vườn; lời nhắc xác minh email nằm đầu trang. Danh sách địa chỉ là các hàng cách nhau bằng đường kẻ.
+
+## Điều hướng tài khoản, tùy chọn thông báo theo vai trò và phiên đăng nhập (26/12/2026)
+
+Phần cập nhật chỉ thay đổi giao diện và mô hình trạng thái ở frontend (`apps/web/src/features/auth/`), không thay đổi endpoint, quyền hay dịch vụ gửi thông báo ở backend.
+
+- **Điều hướng mục tài khoản trên màn hẹp (BUY-08, [pages.tsx](../../apps/web/src/features/auth/pages.tsx), [pages.module.css](../../apps/web/src/features/auth/pages.module.css)):**
+  - Trên điện thoại (`< 640 px`), ngay trên dải tab ngang có thanh mục hiện tại (`Mục X/Y · Tên mục`) kèm nút **Tất cả N mục** mở bảng trượt `BottomSheet` liệt kê đầy đủ các mục (Hồ sơ, Địa chỉ, Hóa đơn, Hoàn tiền, Bảo mật, Thông báo, Quyền riêng tư) kèm mô tả ngắn và dấu mục đang chọn.
+  - Dải `role="tablist"` giữ vạch trượt `useTabStrip`, tự theo dõi trạng thái tràn hai phía (`data-scroll-left` / `data-scroll-right`) để hiện nút cuộn trái/phải tách khỏi vùng chạm của từng tab và chỉ làm mờ đúng mép còn mục khuất. Khi đổi mục bằng tab, bảng trượt hay bàn phím (`ArrowLeft`/`ArrowRight`/`Home`/`End`), URL `?muc=...` được đẩy vào lịch sử để nút **Quay lại** của trình duyệt trở về đúng mục trước đó, đồng thời vẫn kích hoạt hộp xác nhận khi có thay đổi chưa lưu.
+- **Tùy chọn nhận thông báo theo kênh và trạng thái nhà vườn (ACCT-01, [account-profile.tsx](../../apps/web/src/features/auth/account-profile.tsx), [account-profile-model.ts](../../apps/web/src/features/auth/account-profile-model.ts)):**
+  - Email bảo mật tài khoản (xác minh email, đặt lại mật khẩu, 2FA) được tách thành một hàng khóa cố định mang nhãn **Luôn bật**, không trộn vào danh sách hộp kiểm.
+  - Các tùy chọn được gom thành hai nhóm chính **Qua email** và **Qua Zalo / SMS**. Nhóm **Kênh nhà vườn** (`emailPayouts` — email giải ngân ví nhà vườn) chỉ hiển thị khi tài khoản là chủ nhà vườn (`user.farm?.isOwner === true`), không làm nhiễu khách mua chưa mở vườn hay nhân viên vườn.
+  - Khi gửi `PUT /api/notifications/preferences`, `buildNotificationPrefsPayload` chỉ cập nhật các khóa đang hiển thị và giữ nguyên giá trị đã lưu ở máy chủ cho các khóa bị ẩn, tránh ghi đè mất tùy chọn cũ khi đổi vai trò.
+- **Danh sách phiên đăng nhập trong tab Bảo mật (ACCT-02, [account-profile.tsx](../../apps/web/src/features/auth/account-profile.tsx), [account-profile-model.ts](../../apps/web/src/features/auth/account-profile-model.ts)):**
+  - `partitionAccountSessions` luôn tách **Thiết bị này** (`Đang dùng`) lên đầu khối riêng và sắp các phiên khác theo `lastActiveAt` giảm dần.
+  - Tiêu đề **Các phiên khác (N)** đi kèm nút **Đăng xuất N phiên khác** và dòng giải thích thao tác chỉ đóng các phiên bên dưới, giữ nguyên thiết bị hiện tại. Mỗi dòng nhấn thời điểm **Hoạt động gần nhất**, gom chi tiết mốc đăng nhập vào vùng mở **Xem mốc đăng nhập**, và chỉ dùng nhãn trung tính **Phiên khác** (không suy đoán tên thiết bị khi API chỉ trả mốc thời gian).
+
+**Kiểm tra đã chạy:** unit test [account-profile-model.test.ts](../../apps/web/src/features/auth/account-profile-model.test.ts) (4 ca kiểm tra ẩn/hiện `emailPayouts` theo vai trò, bảo toàn giá trị ẩn khi lưu và phân tách/sắp xếp phiên), ESLint, Prettier, và kiểm tra trực quan trên ứng dụng chạy thật ở `320 px`, `390 px` và `1.440 px` với khách mua, chủ nhà vườn và nhân viên vườn (không tràn ngang, mở bảng chọn mục cuối và quay lại bằng nút trình duyệt). Chưa chạy kiểm thử ghi thực tế lên dịch vụ gửi email/Zalo hay thu hồi phiên thật.

@@ -84,7 +84,7 @@ export const retailStates: Record<string, string> = {
   delivered: 'Chờ kiểm nhận',
   completed: 'Hoàn tất',
   disputed: 'Đang xử lý khiếu nại',
-  refunded: 'Đã hoàn tiền',
+  refunded: 'Hoàn toàn bộ',
   cancelled: 'Đã hủy',
 };
 export interface RetailPayment {
@@ -114,6 +114,8 @@ export interface RetailOrder {
   thumbnail?: string | null;
 }
 export interface RetailDetail extends RetailOrder {
+  subtotalVnd: string;
+  shippingFeeVnd: string;
   items: {
     variantId: string;
     id: string;
@@ -133,8 +135,8 @@ export interface RetailDetail extends RetailOrder {
   canConfirm: boolean;
   cancelReason: string | null;
   deliveryFailedReason: string | null;
-  /** Tiền hoàn của đơn đã hủy; `paidAt` trống là kế toán chưa chuyển. */
-  refund: { amountVnd: string; paidAt: string | null } | null;
+  /** Bút toán hoàn sau hủy hoặc khiếu nại. Chỉ paidAt xác nhận đã chi. */
+  refund: { amountVnd: string; createdAt: string; paidAt: string | null } | null;
   codFeeVnd: string | null;
   payment: RetailPayment | null;
   reviewId: string | null;

@@ -1,20 +1,24 @@
 import { DetailLayout } from '../workspace/detail-layout';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
-import { useNavigate, useParams, useLocation } from 'react-router';
+import { Navigate, useNavigate, useParams, useLocation } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
 import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
 import { COORDINATOR_ROLES, FINANCE_ROLES, farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { ClaimDecision, ClaimSections } from '../disputes/claim-sections';
-import { TwoFactor } from '../auth/two-factor';
+import { useQueryClient } from '@tanstack/react-query';
+import { TwoFactor, useFactorStatus } from '../auth/two-factor';
+import { isTwoFactorRequiredError } from '../payments/finance-rules';
+import { revokeFactorSession } from '../payments/factor-gate';
+import { CopyOrderCode, retailCodeLabel } from './order-code';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { dateTime } from '../../lib/format';
 import type { Media } from '../../lib/types';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
-import { DataTable } from '../workspace/data-table';
+import { ClaimQueue } from '../disputes/claim-queue';
 import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
 import { QueryContent, Workspace } from '../workspace/layout';
@@ -50,6 +54,9 @@ interface Claim {
   id: string;
   status: string;
   buyerId: string;
+  buyerName: string;
+  farmName: string;
+  createdAt: string;
   description: string;
   code: string;
   /** Lý do chọn khi mở hồ sơ; có thể vắng ở dữ liệu cũ. */
@@ -67,6 +74,7 @@ interface Claim {
   history: { id: string; toStatus: string; createdAt: string }[];
 }
 const route = '/khieu-nai/ban-le';
+const farmRoute = '/quan-ly/khieu-nai/ban-le';
 const api = '/api/retail-disputes';
 
 export function OpenRetailDispute({ orderId }: { orderId: string }) {
@@ -133,38 +141,38 @@ export function OpenRetailDispute({ orderId }: { orderId: string }) {
 
 export function RetailDisputeList() {
   const { pathname } = useLocation();
-  const query = useWorkspaceQuery<{ items: Claim[] }>(api);
+  const user = useSession().data?.user;
+  const side =
+    user?.role !== 'member' ? 'staff' : pathname.startsWith('/quan-ly/') ? 'farm' : 'buyer';
+  const query = useWorkspaceQuery<{
+    items: Pick<
+      Claim,
+      | 'id'
+      | 'status'
+      | 'code'
+      | 'buyerName'
+      | 'farmName'
+      | 'description'
+      | 'createdAt'
+      | 'vendorResponseDueAt'
+    >[];
+  }>(side === 'staff' ? api : api + '?as=' + side);
   return (
     <section className={styles.panel}>
       <h2
-        data-list-title={
-          pathname === '/khieu-nai/ban-le' || pathname.startsWith('/quan-tri') ? true : undefined
-        }
+        data-list-title={pathname === route || pathname.startsWith('/quan-tri') ? true : undefined}
       >
         Khiếu nại bán lẻ
       </h2>
-      <QueryContent
-        query={query}
-        empty={(data) => !data.items.length}
-        emptyTitle="Chưa có khiếu nại bán lẻ"
-        next="Khiếu nại sẽ hiện tại đây sau khi được tạo từ chi tiết đơn bán lẻ."
-      >
+      <QueryContent query={query}>
         {({ items }) => (
-          <DataTable
+          <ClaimQueue
+            retail
             label="Khiếu nại bán lẻ"
-            pageSize={15}
-            rows={items}
-            rowKey={(item) => item.id}
-            rowHref={(item) => route + '/' + item.id}
-            columns={[
-              { key: 'code', header: 'Mã đơn', title: true, cell: (item) => item.code },
-              { key: 'issue', header: 'Vấn đề', cell: (item) => item.description },
-              {
-                key: 'state',
-                header: 'Trạng thái',
-                cell: (item) => <StatusPill status={item.status} label={states[item.status]} />,
-              },
-            ]}
+            side={side}
+            states={states}
+            prefix={side === 'farm' ? farmRoute : route}
+            rows={items.map((item) => ({ ...item, issue: item.description }))}
           />
         )}
       </QueryContent>
@@ -176,18 +184,36 @@ export function RetailDisputePage() {
   const { id = '' } = useParams();
   return (
     <Protected roles={[...roles]}>
-      <Workspace
-        title="Khiếu nại bán lẻ"
-        back={id ? { to: route, label: 'Danh sách khiếu nại bán lẻ' } : undefined}
-      >
-        {id ? <RetailClaim key={id} id={id} /> : <RetailDisputeList />}
-      </Workspace>
+      {id ? (
+        <RetailClaim key={id} id={id} />
+      ) : (
+        <Workspace title="Khiếu nại bán lẻ">
+          <RetailDisputeList />
+        </Workspace>
+      )}
     </Protected>
   );
 }
 function RetailClaim({ id }: { id: string }) {
   const query = useWorkspaceQuery<Claim>(api + '/' + id);
-  return <QueryContent query={query}>{(claim) => <ClaimPanel claim={claim} />}</QueryContent>;
+  const user = useSession().data?.user;
+  const { pathname } = useLocation();
+  const isGardenRoute = pathname.startsWith('/quan-ly/');
+  const asGarden = user?.role === 'member' && !!query.data && query.data.buyerId !== user.id;
+  // Cả liên kết cũ trong thông báo và liên kết trực tiếp đều dựa trên quan hệ thật với đơn.
+  if (query.data && asGarden !== isGardenRoute) {
+    return <Navigate replace to={(asGarden ? farmRoute : route) + '/' + id} />;
+  }
+  const list = isGardenRoute
+    ? '/quan-ly/khieu-nai'
+    : user?.role === 'member'
+      ? '/khieu-nai'
+      : route;
+  return (
+    <Workspace title="Khiếu nại bán lẻ" back={{ to: list, label: 'Danh sách khiếu nại' }}>
+      <QueryContent query={query}>{(claim) => <ClaimPanel claim={claim} />}</QueryContent>
+    </Workspace>
+  );
 }
 function ClaimPanel({ claim }: { claim: Claim }) {
   const user = useSession().data!.user!;
@@ -195,7 +221,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
   const version = { version: claim.version };
   const coordinate = COORDINATOR_ROLES.some((role) => user.role === role);
   const finance = FINANCE_ROLES.some((role) => user.role === role);
-  const vendor = farmAccess(user, { owner: true });
+  const vendor = claim.buyerId !== user.id && farmAccess(user, { owner: true });
   // Nhân viên vườn xem được hồ sơ nhưng không quyết định tiền hoàn.
   const staffOnly =
     !vendor &&
@@ -206,15 +232,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
     await uploadEvidence('retail-dispute-buyer', claim.id, evidenceFiles(values, 'evidence'));
     return submitRetailDispute(claim.id, claim.version);
   });
-  const respond = useWrite(async (values: FormData) => {
-    if (values.get('action') === 'contest')
-      await uploadEvidence('retail-dispute-farm', claim.id, evidenceFiles(values, 'evidence'));
-    return respondRetailDispute(claim.id, {
-      ...version,
-      action: values.get('action'),
-      response: values.get('response'),
-    });
-  });
   const decide = useWrite((values: FormData) =>
     decideRetailDispute(claim.id, {
       ...version,
@@ -223,7 +240,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
       ...(values.get('verdict') === 'partial_refund' ? { refundVnd: values.get('refundVnd') } : {}),
     }),
   );
-  const [contesting, setContesting] = useState(false);
   const [partial, setPartial] = useState(false);
   const hasForm =
     staffOnly ||
@@ -233,23 +249,54 @@ function ClaimPanel({ claim }: { claim: Claim }) {
     (finance && claim.status === 'resolved');
   const action =
     user.role === 'member' && claim.status === 'draft' ? (
-      <ActionLink to="#gui-khieu-nai">Thêm minh chứng</ActionLink>
+      <ActionLink tone="secondary" to="#gui-khieu-nai">
+        Thêm minh chứng
+      </ActionLink>
     ) : vendor && claim.status === 'awaiting_vendor_response' ? (
-      <ActionLink to="#phan-hoi">Phản hồi khiếu nại</ActionLink>
+      <ActionLink tone="secondary" to="#phan-hoi">
+        Phản hồi khiếu nại
+      </ActionLink>
     ) : coordinate && claim.status === 'under_mediation' ? (
-      <ActionLink to="#quyet-dinh">Ghi quyết định</ActionLink>
+      <ActionLink tone="secondary" to="#quyet-dinh">
+        Đến phần quyết định
+      </ActionLink>
     ) : finance && claim.status === 'resolved' ? (
-      <ActionLink to="#quyet-toan">Quyết toán khiếu nại</ActionLink>
+      <ActionLink tone="secondary" to="#quyet-toan">
+        Đến phần quyết toán
+      </ActionLink>
     ) : undefined;
   return (
     <DetailLayout
       asideFirst
+      asideEnd={
+        claim.history.length > 0 && (
+          <section className={styles.panel} aria-labelledby="claim-history">
+            <h2 id="claim-history">Lịch sử xử lý</h2>
+            <ol className={workspace.timeline}>
+              {claim.history.map((event) => (
+                <li key={event.id}>
+                  <strong>{states[event.toStatus] ?? event.toStatus}</strong>
+                  <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )
+      }
       aside={
         <>
           <PageStatusHeader
             status={<StatusPill status={claim.status} label={states[claim.status]} />}
+            factsSummary={
+              claim.status === 'awaiting_vendor_response' || claim.status === 'draft'
+                ? 'Thông tin đơn ' + retailCodeLabel(claim.code)
+                : undefined
+            }
             facts={[
-              { label: 'Mã đơn', value: claim.code },
+              { label: 'Mã đơn', value: <CopyOrderCode code={claim.code} showCode /> },
+              { label: 'Khách mua', value: claim.buyerName },
+              { label: 'Nhà vườn', value: claim.farmName },
+              { label: 'Ngày mở hồ sơ', value: dateTime(claim.createdAt) },
               { label: 'Giá trị đơn', value: vnd(claim.totalVnd) },
             ]}
             deadline={
@@ -270,19 +317,6 @@ function ClaimPanel({ claim }: { claim: Claim }) {
               },
             ]}
           />
-          {claim.history.length > 0 && (
-            <section className={styles.panel} aria-labelledby="claim-history">
-              <h2 id="claim-history">Lịch sử xử lý</h2>
-              <ol className={workspace.timeline}>
-                {claim.history.map((event) => (
-                  <li key={event.id}>
-                    <strong>{states[event.toStatus] ?? event.toStatus}</strong>
-                    <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
         </>
       }
     >
@@ -320,12 +354,18 @@ function ClaimPanel({ claim }: { claim: Claim }) {
               id="gui-khieu-nai"
               onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
             >
-              <EvidenceField
-                name="evidence"
-                label="Ảnh minh chứng riêng tư"
-                required={!claim.buyerPhotos.length}
-                max={5}
-              />
+              {claim.buyerPhotos.length > 0 && (
+                <p>Đã lưu {claim.buyerPhotos.length} ảnh minh chứng trong hồ sơ.</p>
+              )}
+              {claim.buyerPhotos.length < 5 && (
+                <EvidenceField
+                  name="evidence"
+                  label="Ảnh minh chứng riêng tư"
+                  required={!claim.buyerPhotos.length}
+                  max={5 - claim.buyerPhotos.length}
+                />
+              )}
+              <p>Sau khi gửi, bạn không thể sửa hồ sơ. Khiếu nại sẽ chuyển đến chủ vườn.</p>
               <Feedback error={submit.error} />
               <Button type="submit" busy={submit.isPending}>
                 Gửi khiếu nại
@@ -338,46 +378,7 @@ function ClaimPanel({ claim }: { claim: Claim }) {
             </Notice>
           )}
           {vendor && claim.status === 'awaiting_vendor_response' && (
-            <>
-              <form
-                className={styles.stack}
-                id="phan-hoi"
-                onSubmit={(event) => respond.submit(event, new FormData(event.currentTarget))}
-              >
-                <Control
-                  as="select"
-                  name="action"
-                  label="Cách phản hồi"
-                  errors={respond.fields}
-                  onChange={(event) => setContesting(event.target.value === 'contest')}
-                >
-                  <option value="accept">Chấp nhận hoàn tiền</option>
-                  <option value="contest">Gửi đối chứng</option>
-                </Control>
-                <Control
-                  as="textarea"
-                  name="response"
-                  label="Nội dung phản hồi"
-                  required
-                  minLength={3}
-                  maxLength={1000}
-                  errors={respond.fields}
-                />
-                {contesting && (
-                  <EvidenceField
-                    name="evidence"
-                    label="Ảnh đối chứng"
-                    required={!claim.vendorPhotos.length}
-                    max={5}
-                  />
-                )}
-                <Feedback error={respond.error} />
-                <Button type="submit" busy={respond.isPending}>
-                  Gửi phản hồi
-                </Button>
-              </form>
-              {!contesting && <TwoFactor />}
-            </>
+            <VendorResponse claim={claim} />
           )}
           {coordinate && claim.status === 'under_mediation' && (
             <form
@@ -423,13 +424,100 @@ function ClaimPanel({ claim }: { claim: Claim }) {
             </form>
           )}
           {finance && claim.status === 'resolved' && (
-            <div id="quyet-toan">
-              <TwoFactor />
+            <div id="quyet-toan" className={styles.stack}>
+              <TwoFactor inline />
               <Command endpoint={path + '/settle'} body={version} label="Quyết toán khiếu nại" />
             </div>
           )}
         </section>
       )}
     </DetailLayout>
+  );
+}
+
+function VendorResponse({ claim }: { claim: Claim }) {
+  const [contesting, setContesting] = useState(false);
+  const client = useQueryClient();
+  const factor = useFactorStatus();
+  const respond = useWrite(async (values: FormData) => {
+    if (values.get('action') === 'contest')
+      await uploadEvidence('retail-dispute-farm', claim.id, evidenceFiles(values, 'evidence'));
+    try {
+      return await respondRetailDispute(claim.id, {
+        version: claim.version,
+        action: values.get('action'),
+        response: values.get('response'),
+      });
+    } catch (error) {
+      if (isTwoFactorRequiredError(error)) revokeFactorSession(client);
+      throw error;
+    }
+  });
+  // Xác thực bổ sung chỉ áp dụng khi chấp nhận hoàn tiền và tài khoản đã bật.
+  // Quyền quyết định và thời hạn phiên luôn do máy chủ kiểm tra lúc gửi.
+  const expired = isTwoFactorRequiredError(respond.error);
+  const needsVerification =
+    !contesting && !factor.data?.verified && (factor.data?.enabled || expired);
+  return (
+    <div className={styles.stack}>
+      <form
+        className={styles.stack}
+        id="phan-hoi"
+        onSubmit={(event) => {
+          if (needsVerification) {
+            event.preventDefault();
+            return;
+          }
+          respond.submit(event, new FormData(event.currentTarget));
+        }}
+      >
+        <Control
+          as="select"
+          name="action"
+          label="Cách phản hồi"
+          errors={respond.fields}
+          disabled={respond.isPending}
+          onChange={(event) => {
+            respond.reset();
+            setContesting(event.target.value === 'contest');
+          }}
+        >
+          <option value="accept">Chấp nhận hoàn tiền</option>
+          <option value="contest">Gửi đối chứng</option>
+        </Control>
+        <Control
+          as="textarea"
+          name="response"
+          label="Nội dung phản hồi"
+          required
+          minLength={3}
+          maxLength={1000}
+          errors={respond.fields}
+        />
+        {contesting && (
+          <EvidenceField
+            name="evidence"
+            label="Ảnh đối chứng"
+            required={!claim.vendorPhotos.length}
+            max={5}
+          />
+        )}
+
+        {!expired && <Feedback error={respond.error} />}
+      </form>
+      {needsVerification ? (
+        <div className={styles.stack}>
+          <p role={expired ? 'alert' : undefined}>
+            {expired && 'Phiên xác thực đã hết hạn. '}Xác thực hai bước để chấp nhận hoàn tiền. Sau
+            đó, kiểm tra nội dung và bấm Gửi phản hồi.
+          </p>
+          <TwoFactor inline />
+        </div>
+      ) : (
+        <Button form="phan-hoi" type="submit" busy={respond.isPending}>
+          Gửi phản hồi
+        </Button>
+      )}
+    </div>
   );
 }

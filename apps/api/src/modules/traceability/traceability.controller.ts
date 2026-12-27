@@ -90,6 +90,11 @@ export class MyBatchesController {
     return STAGE_SUGGESTIONS;
   }
 
+  @Get('board')
+  board(@CurrentUser() user: AuthUser, @Query() query: MyBatchQuery) {
+    return this.trace.boardMine(user, query);
+  }
+
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: MyBatchQuery) {
     return this.trace.listMine(user, { ...query, page: query.page ?? 1 });

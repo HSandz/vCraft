@@ -26,17 +26,19 @@ test('điều khiển lọc và xác thực dùng được bằng bàn phím', a
   await page.goto('/hoa');
   const firstCard = page.locator('main article').first();
   await expect(firstCard).toBeInViewport();
-  const filters = page.getByRole('button', { name: 'Lọc', exact: true });
-  await filters.focus();
-  await page.keyboard.press('Enter');
-  const sheet = page.getByRole('dialog', { name: 'Bộ lọc' });
-  await expect(sheet).toBeVisible();
-  const sort = sheet.getByLabel('Sắp xếp');
+  const sort = page.getByRole('combobox', { name: 'Thứ tự hiển thị' });
   await sort.focus();
-  // Gõ chữ đầu tùy chọn đổi giá trị bằng bàn phím trên mọi nền tảng; mũi tên xuống chỉ đổi ngay ở một số bản Chromium,
-  // bản khác mở danh sách chọn (đã gặp ở Chromium headless trên Linux).
+  // Gõ tên tùy chọn để đổi ngay trên Chromium, kể cả khi danh sách chưa mở.
   await page.keyboard.type('Giá t');
   await expect(page).toHaveURL(/sap-xep=price_asc/);
+  const filters = page.getByRole('button', { name: 'Lọc', exact: true });
+  await filters.press('Enter');
+  const sheet = page.getByRole('dialog', { name: 'Bộ lọc' });
+  await expect(sheet).toBeVisible();
+  const rating = sheet.getByLabel('Đánh giá nhà vườn');
+  await rating.focus();
+  await page.keyboard.type('T');
+  await expect(page).toHaveURL(/danh-gia=4/);
   await page.keyboard.press('Escape');
   await expect(sheet).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Lọc (1)', exact: true })).toBeFocused();

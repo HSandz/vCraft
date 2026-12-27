@@ -4,6 +4,7 @@ import { ApiError } from '../lib/api';
 import type { Media, Visit } from '../lib/types';
 import styles from './ui.module.css';
 import { Icon, type IconName } from './icons';
+import { isHeroImageReady, markHeroImageLoaded } from './card-transition';
 import { StatusDot } from './design';
 import { InkIllustration, PaperTexture, type InkName } from './ornament';
 
@@ -48,7 +49,7 @@ export function Button({
       }}
       className={`${styles.button} ${styles[tone]} ${isBusy ? styles.busy : ''} ${className}`.trim()}
     >
-      {isBusy && <span className={styles.spinner} aria-hidden="true" />}
+      {isBusy && <span className={styles.spinner} data-spinner="" aria-hidden="true" />}
       {children}
     </button>
   );
@@ -216,6 +217,9 @@ const STATUS_PILL_MAP: Record<string, { tone: PillTone; label: string }> = {
   pending_artisan: { tone: 'warn', label: 'Chờ nhà vườn' },
   pending_confirmation: { tone: 'accent', label: 'Chờ xác nhận' },
   awaiting_confirmation: { tone: 'accent', label: 'Chờ xác nhận' },
+  awaiting_vendor_response: { tone: 'warn', label: 'Chờ nhà vườn phản hồi' },
+  under_mediation: { tone: 'info', label: 'Đang hòa giải' },
+  resolved: { tone: 'accent', label: 'Chờ quyết toán' },
   coordination_requested: { tone: 'accent', label: 'Chờ BQL điều phối' },
   open: { tone: 'info', label: 'Đang mở' },
   accepted: { tone: 'success', label: 'Đã chấp nhận' },
@@ -336,7 +340,7 @@ export function ListRow({
 export function Loading({ label = 'Đang tải nội dung…' }: { label?: string }) {
   return (
     <div className={`${styles.state} ${styles.stateLoading}`} role="status">
-      <span className={styles.loader} />
+      <span className={styles.loader} data-spinner="" aria-hidden="true" />
       {label}
     </div>
   );
@@ -433,17 +437,19 @@ export function SkeletonTable({
   columns = 4,
   rows = 4,
   label = 'Đang tải dữ liệu…',
+  showLabel = false,
   className = '',
 }: {
   columns?: number;
   rows?: number;
   label?: string;
+  showLabel?: boolean;
   className?: string;
 }) {
   const colCount = Math.min(Math.max(columns, 2), 6);
   return (
     <div className={`${styles.skeletonTable} ${className}`.trim()} role="status">
-      <span className={styles.srOnly}>{label}</span>
+      <span className={showLabel ? styles.skeletonCaption : styles.srOnly}>{label}</span>
       {Array.from({ length: rows }, (_, row) => (
         <div key={row} className={styles.skeletonTableRow} aria-hidden="true">
           {Array.from({ length: colCount }, (_, col) => (
@@ -585,7 +591,44 @@ export function Photo({
   mobileMedium?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [upgradedLarge, setUpgradedLarge] = useState<string | null>(null);
   const src = media ? (large ? media.medium : media.thumb) : null;
+  const deferLarge = Boolean(
+    media &&
+    large &&
+    media.large !== media.medium &&
+    !(
+      mobileMedium &&
+      typeof window !== 'undefined' &&
+      window.matchMedia('(max-width: 767px)').matches
+    ) &&
+    isHeroImageReady(media.medium) &&
+    !isHeroImageReady(media.large) &&
+    upgradedLarge !== media.large,
+  );
+
+  // Khi ảnh cỡ vừa đã tải sẵn (từ bước prefetch trước chuyển cảnh), dựng ngay bản vừa trong lúc chuyển
+  // rồi tải nền bản lớn để giữ ảnh sắc nét sau đó mà không làm trắng khung hình.
+  useEffect(() => {
+    if (!deferLarge || !media?.large || typeof Image === 'undefined') return;
+    let cancelled = false;
+    const hi = new Image();
+    hi.decoding = 'async';
+    hi.addEventListener(
+      'load',
+      () => {
+        if (cancelled || hi.naturalWidth <= 0) return;
+        markHeroImageLoaded(media.large);
+        setUpgradedLarge(media.large);
+      },
+      { once: true },
+    );
+    hi.src = media.large;
+    return () => {
+      cancelled = true;
+    };
+  }, [deferLarge, media?.large]);
+
   if (!src || src === failedSrc)
     return (
       <div
@@ -616,8 +659,8 @@ export function Photo({
       style={ratio ? { aspectRatio: ratio, height: 'auto' } : undefined}
       width={media?.width}
       height={media?.height}
-      sizes={responsiveSizes}
-      srcSet={large ? detailSources : listSources}
+      sizes={deferLarge ? undefined : responsiveSizes}
+      srcSet={deferLarge ? undefined : large ? detailSources : listSources}
       fetchPriority={priority ? 'high' : undefined}
       className={`${styles.photo} ${className}`}
       src={src}

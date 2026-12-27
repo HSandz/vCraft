@@ -222,8 +222,10 @@ test('gợi ý cuộn xuống đưa tới mục kế tiếp dưới header, tĩn
   );
   await cue.click();
   await page.waitForTimeout(500);
-  // TK-30: neo cuộn xuống tới khối "Tháng N ở Tây Tựu".
-  const title = (await page.getByRole('heading', { name: /^Tháng \d+ ở Tây Tựu$/ }).boundingBox())!;
+  // Neo mở bộ sưu tập theo mùa ngay dưới cảnh làng hoa.
+  const nextTitle = page.locator('#hoa-theo-mua h2');
+  await expect(nextTitle).toBeInViewport({ ratio: 1 });
+  const title = (await nextTitle.boundingBox())!;
   const head = await box(page, 'body > div#root > header');
   expect(title.y).toBeGreaterThanOrEqual(head.height);
 });
@@ -295,10 +297,34 @@ for (const [width, height] of [
   });
 }
 
-test('S-8: hàng nút loại hoa xuống dòng ở 1.280/1.440 px và cuộn ngang có mép mờ ở 390 px trên /hoa và /nha-vuon', async ({
+test('S-8: hộp chọn loại hoa bấm được bằng bàn phím và không tràn ở 320–1.440 px', async ({
+  page,
+  request,
+}) => {
+  const categories = await (await request.get('/api/categories')).json();
+  for (const width of [320, 390, 1280, 1440]) {
+    await page.setViewportSize({ width, height: width < 390 ? 680 : 900 });
+    await page.goto('/hoa');
+    const trigger = page.getByRole('button', { name: 'Loại hoa', exact: true });
+    await trigger.press('Enter');
+    const modal = page.getByRole('dialog', { name: 'Chọn loại hoa' });
+    const chips = modal.getByRole('group', { name: 'Loại hoa' });
+    await expect(chips.getByRole('button')).toHaveCount(categories.length + 1);
+    await expect(chips.getByRole('button', { pressed: true })).toHaveText('Tất cả loại hoa');
+    const end = chips.getByRole('button', { name: 'Hoa khác', exact: true });
+    await end.focus();
+    await expect(end).toBeInViewport({ ratio: 1 });
+    expect(await chips.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.keyboard.press('Escape');
+    await expect(modal).toBeHidden();
+    await expect(trigger).toBeFocused();
+  }
+});
+test('S-8: các loại hoa xuống dòng ở 1.280/1.440 px và cuộn ngang có mép mờ ở 390 px trên /nha-vuon', async ({
   page,
 }) => {
-  for (const path of ['/hoa', '/nha-vuon']) {
+  {
+    const path = '/nha-vuon';
     for (const width of [1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(path);

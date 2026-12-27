@@ -57,6 +57,58 @@
   font-weight: 600;
 }
 
+.stickyBuyBar {
+  display: none;
+}
+@media (max-width: 767px) {
+  .stickyBuyBar {
+    position: fixed;
+    inset-inline: 0;
+    inset-block-end: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px var(--gutter) calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 20px rgb(27 20 46 / 12%);
+  }
+  .stickyBuyBar > div {
+    display: grid;
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .stickyBuyBar > div > span {
+    font-size: 0.8125rem;
+    color: var(--muted);
+  }
+  .stickyBuyBar strong {
+    font-size: var(--text-base);
+    color: var(--night);
+  }
+  .stickyBuyBar :is(button, a) {
+    flex-shrink: 0;
+    max-width: 52%;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: var(--text-sm);
+  }
+  .buyRow {
+    gap: 8px;
+  }
+  .buyRow > button {
+    flex-basis: 8.5rem;
+    padding-inline: 10px;
+    font-size: var(--text-sm);
+  }
+  .quantity {
+    max-width: 9.6rem;
+  }
+}
+
 .deliveryFacts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -179,14 +231,28 @@
 }
 
 /* --- ui-buyer: bộ lọc đơn lẻ, nút mua lại, ảnh giao hàng & hàng thao tác --- */
+.mobileFilter {
+  display: none;
+}
+.panel:has(.filterChips) {
+  container: retail-list / inline-size;
+}
 .filterChips {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
   padding-bottom: 12px;
   margin-bottom: 8px;
   border-bottom: 1px solid var(--line);
+}
+@container retail-list (max-width: 54rem) {
+  .mobileFilter {
+    display: block;
+    margin-block-end: 0.85rem;
+  }
+  .filterChips {
+    display: none;
+  }
 }
 .filterChip {
   flex: none;
@@ -215,6 +281,18 @@
 .filterChip:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+@media (max-width: 999px), (pointer: coarse) {
+  .filterChip {
+    min-block-size: 44px;
+  }
+  .shortCode .copyCode,
+  .panel .copyCode,
+  [data-detail-column] .copyCode {
+    justify-content: center;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 .filterCount {
   font-size: 12px;
@@ -341,11 +419,23 @@
   background: none;
   color: inherit;
   font: inherit;
+  min-inline-size: 32px;
+  min-block-size: 32px;
+  justify-content: center;
+  overflow-wrap: anywhere;
+  border-radius: var(--radius-control);
   cursor: copy;
 }
 .copyCode svg {
+  flex: none;
   inline-size: 16px;
   block-size: 16px;
+}
+@container (width < 286px) {
+  [data-detail-column] .copyCode {
+    font-size: 13px;
+    gap: 4px;
+  }
 }
 
 /* Hành động của đơn xếp dọc trong cột phải, cùng bề ngang. */
@@ -371,9 +461,7 @@
   z-index: 1;
 }
 .shortCode > span {
-  max-inline-size: 11ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .orderTitle {
@@ -397,4 +485,37 @@
 
 .copyCode:hover {
   color: var(--link-hover);
+}
+
+.breakdown {
+  width: min(100%, 24rem);
+  margin: 1rem 0 0 auto;
+  display: grid;
+  gap: 0.6rem;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.breakdown div,
+.refund {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 1rem;
+}
+.breakdown dd {
+  margin: 0 0 0 auto;
+  font-weight: 600;
+}
+.breakdown div:last-child {
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+  color: var(--night);
+}
+.breakdown div:last-child dd,
+.refund strong {
+  font-size: 1.17rem;
+}
+.refund {
+  margin-block: 0.35rem 0.55rem;
 }

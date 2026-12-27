@@ -27,9 +27,21 @@ function lastChannel(): Channel {
   }
 }
 
+/** Thành viên có thể vào Kênh nhà vườn: vườn đang hoạt động, hoặc là chủ vườn chưa hoạt động (để xem/sửa hồ sơ). */
+export function canAccessFarmChannel(user: User | null | undefined): boolean {
+  if (user?.role !== 'member' || !user.farm) return false;
+  return user.farm.status === 'active' || user.farm.isOwner;
+}
+
+/** Trang đích khi vào Kênh nhà vườn; trả về `null` nếu tài khoản không có trang nào trong kênh này. */
+export function farmChannelHome(user: User | null | undefined): string | null {
+  if (!canAccessFarmChannel(user)) return null;
+  return user!.farm!.status === 'active' ? '/quan-ly' : '/quan-ly/ho-so';
+}
+
 /** Khung làm việc gọi khi đổi trang; trang dùng chung không đổi kênh đã nhớ. */
 export function rememberChannel(user: User | null | undefined, pathname: string): void {
-  if (user?.role !== 'member' || !user.farm || SHARED_PATH.test(pathname)) return;
+  if (!canAccessFarmChannel(user) || SHARED_PATH.test(pathname)) return;
   try {
     sessionStorage.setItem(CHANNEL_KEY, inFarmChannel(user, pathname) ? 'farm' : 'buyer');
   } catch {
@@ -40,17 +52,19 @@ export function rememberChannel(user: User | null | undefined, pathname: string)
 /**
  * Thành viên đang ở "Kênh nhà vườn": mọi trang `/quan-ly…`, `/giao-hang` khi nhà vườn đang hoạt động
  * (trang dùng chung với người giao; với thành viên đó là việc giao hàng của vườn), và trang cá nhân
- * khi vừa đi từ Kênh nhà vườn sang (nhớ trong phiên, giữ được khi tải lại).
+ * khi vừa đi từ Kênh nhà vườn sang (nhớ trong phiên, giữ được khi tải lại). Nhân viên của nhà vườn
+ * chưa hoạt động (chờ duyệt/từ chối/tạm ngưng) không có trang trong kênh nhà vườn nên giữ ở kênh mua hàng.
  */
 export function inFarmChannel(
   user: User | null | undefined,
   pathname: string,
   last: Channel = lastChannel(),
 ): boolean {
-  if (user?.role !== 'member' || !user.farm) return false;
+  if (!canAccessFarmChannel(user)) return false;
   if (SHARED_PATH.test(pathname)) return last === 'farm';
   return (
-    isFarmPath(pathname) || (user.farm.status === 'active' && /^\/giao-hang(?:\/|$)/.test(pathname))
+    isFarmPath(pathname) ||
+    (user!.farm!.status === 'active' && /^\/giao-hang(?:\/|$)/.test(pathname))
   );
 }
 
@@ -91,6 +105,7 @@ interface SectionDefinition {
   label: string;
   shortLabel?: string;
   icon: IconName;
+  group?: string;
   tabs: (SectionTab & { roles: readonly Role[] })[];
 }
 
@@ -98,24 +113,36 @@ const BOARD_ROLES: readonly Role[] = [...new Set([...MODERATOR_ROLES, ...ORDER_A
 /** API phản ánh của khách mua chỉ cho Ban quản lý chung. */
 const ADMIN_ONLY: readonly Role[] = ['admin', 'super_admin'];
 
-/** Menu Ban quản lý: 9 mục, mỗi mục gom các trang cùng việc; địa chỉ trang giữ nguyên. */
+/** Menu Ban quản lý: 9 mục gom theo nhóm vận hành và quản lý; địa chỉ trang giữ nguyên. */
 const BOARD_SECTIONS: SectionDefinition[] = [
   {
     label: 'Tổng quan',
     icon: 'layoutGrid',
     tabs: [
-      { to: '/quan-tri', label: 'Tổng quan', end: true, roles: BOARD_ROLES },
-      { to: '/quan-tri/thong-ke', label: 'Số liệu', keywords: 'thống kê', roles: BOARD_ROLES },
+      {
+        to: '/quan-tri',
+        label: 'Tổng quan',
+        heading: 'Bàn điều hành',
+        end: true,
+        roles: BOARD_ROLES,
+      },
+      {
+        to: '/quan-tri/thong-ke',
+        label: 'Số liệu',
+        keywords: 'thống kê doanh số báo cáo',
+        roles: BOARD_ROLES,
+      },
     ],
   },
   {
     label: 'Nhà vườn',
     icon: 'shieldCheck',
+    group: 'Vận hành',
     tabs: [
       {
         to: '/quan-tri/duyet-nha-vuon',
         label: 'Nhà vườn',
-        keywords: 'duyệt hồ sơ',
+        keywords: 'duyệt vườn duyệt hồ sơ sửa hồ sơ',
         roles: MODERATOR_ROLES,
       },
     ],
@@ -123,11 +150,12 @@ const BOARD_SECTIONS: SectionDefinition[] = [
   {
     label: 'Điều phối',
     icon: 'split',
+    group: 'Vận hành',
     tabs: [
       {
         to: '/quan-tri/dieu-phoi',
         label: 'Điều phối',
-        keywords: 'yêu cầu báo giá',
+        keywords: 'yêu cầu báo giá phương án chia đơn',
         roles: COORDINATOR_ROLES,
       },
     ],
@@ -135,53 +163,91 @@ const BOARD_SECTIONS: SectionDefinition[] = [
   {
     label: 'Đơn hàng',
     icon: 'package',
+    group: 'Vận hành',
     tabs: [
-      { to: '/quan-tri/don-hang', label: 'Đơn sỉ', roles: ORDER_ADMIN_ROLES },
-      { to: '/quan-tri/don-ban-le', label: 'Đơn bán lẻ', roles: ORDER_ADMIN_ROLES },
-      { to: '/giao-hang', label: 'Giao hàng', roles: COORDINATOR_ROLES },
+      {
+        to: '/quan-tri/don-hang',
+        label: 'Đơn sỉ',
+        keywords: 'đơn trễ hạn',
+        roles: ORDER_ADMIN_ROLES,
+      },
+      {
+        to: '/quan-tri/don-ban-le',
+        label: 'Đơn bán lẻ',
+        keywords: 'bán lẻ',
+        roles: ORDER_ADMIN_ROLES,
+      },
+      { to: '/giao-hang', label: 'Giao hàng', keywords: 'chuyến giao', roles: COORDINATOR_ROLES },
     ],
   },
   {
     label: 'Khiếu nại',
     icon: 'flag',
+    group: 'Vận hành',
     tabs: [
       {
         to: '/quan-tri/phan-anh',
         label: 'Đơn sỉ',
         heading: 'Khiếu nại đơn sỉ',
+        keywords: 'tranh chấp hòa giải',
         roles: ORDER_ADMIN_ROLES,
       },
       {
         to: '/khieu-nai/ban-le',
         label: 'Bán lẻ',
         heading: 'Khiếu nại bán lẻ',
+        keywords: 'khiếu nại đơn lẻ',
         roles: ORDER_ADMIN_ROLES,
       },
       {
         to: '/quan-tri/ve-tham-quan',
         label: 'Vé tham quan',
         heading: 'Vé tham quan bị báo',
-        keywords: 'vườn không đón',
+        keywords: 'vườn không đón tham quan',
         roles: COORDINATOR_ROLES,
       },
-      { to: '/quan-tri/phan-anh-khach', label: 'Phản ánh của khách', roles: ADMIN_ONLY },
+      {
+        to: '/quan-tri/phan-anh-khach',
+        label: 'Phản ánh của khách',
+        keywords: 'góp ý phản hồi',
+        roles: ADMIN_ONLY,
+      },
     ],
   },
   {
     label: 'Tài chính',
     icon: 'banknote',
-    tabs: [{ to: '/quan-tri/tai-chinh', label: 'Tài chính', roles: FINANCE_ROLES }],
+    group: 'Vận hành',
+    tabs: [
+      {
+        to: '/quan-tri/tai-chinh',
+        label: 'Tài chính',
+        keywords: 'bảng kê biên lai rút tiền hoàn tiền hóa đơn sổ giao dịch',
+        roles: FINANCE_ROLES,
+      },
+    ],
   },
   {
     label: 'Nội dung',
     icon: 'newspaper',
+    group: 'Quản lý',
     tabs: [
-      { to: '/quan-tri/tin', label: 'Tin', keywords: 'tin cộng đồng', roles: MODERATOR_ROLES },
-      { to: '/quan-tri/gia-hoa', label: 'Bảng giá sỉ', roles: MODERATOR_ROLES },
+      {
+        to: '/quan-tri/tin',
+        label: 'Tin',
+        keywords: 'tin làng tin cộng đồng soạn tin',
+        roles: MODERATOR_ROLES,
+      },
+      {
+        to: '/quan-tri/gia-hoa',
+        label: 'Bảng giá sỉ',
+        keywords: 'niêm yết giá hoa',
+        roles: MODERATOR_ROLES,
+      },
       {
         to: '/quan-tri/danh-gia',
         label: 'Đánh giá',
-        keywords: 'kiểm duyệt đánh giá',
+        keywords: 'kiểm duyệt đánh giá bình luận',
         roles: MODERATOR_ROLES,
       },
     ],
@@ -190,30 +256,37 @@ const BOARD_SECTIONS: SectionDefinition[] = [
     label: 'Danh mục làng',
     shortLabel: 'Danh mục',
     icon: 'layers',
+    group: 'Quản lý',
     tabs: [
       {
         to: '/quan-tri/loai-hoa',
         label: 'Loại hoa',
-        keywords: 'phân loại',
+        keywords: 'phân loại danh mục',
         roles: MODERATOR_ROLES,
       },
       {
         to: '/quan-tri/diem-chung',
         label: 'Điểm chung',
-        keywords: 'bản đồ địa điểm',
+        keywords: 'bản đồ địa điểm chợ hoa',
         roles: MODERATOR_ROLES,
       },
-      { to: '/quan-tri/lo', label: 'Lô hoa', keywords: 'quản lý lô qr', roles: MODERATOR_ROLES },
+      {
+        to: '/quan-tri/lo',
+        label: 'Lô hoa',
+        keywords: 'quản lý lô qr truy xuất',
+        roles: MODERATOR_ROLES,
+      },
     ],
   },
   {
     label: 'Tài khoản',
     icon: 'users',
+    group: 'Quản lý',
     tabs: [
       {
         to: '/quan-tri/tai-khoan',
         label: 'Tài khoản',
-        keywords: 'quản lý người dùng',
+        keywords: 'quản lý người dùng phân quyền khóa',
         roles: ADMIN_ONLY,
       },
     ],
@@ -221,12 +294,14 @@ const BOARD_SECTIONS: SectionDefinition[] = [
 ];
 
 function boardLinks(role: Role): WorkspaceLink[] {
-  return BOARD_SECTIONS.flatMap(({ label, shortLabel, icon, tabs }) => {
+  return BOARD_SECTIONS.flatMap(({ label, shortLabel, icon, group, tabs }) => {
     const allowed = tabs
       .filter((tab) => tab.roles.includes(role))
       .map(({ to, label, heading, keywords, end }) => ({ to, label, heading, keywords, end }));
     const first = allowed[0];
-    return first ? [{ to: first.to, end: first.end, label, shortLabel, icon, tabs: allowed }] : [];
+    return first
+      ? [{ to: first.to, end: first.end, label, shortLabel, icon, group, tabs: allowed }]
+      : [];
   });
 }
 
@@ -294,6 +369,7 @@ export const workspaceLinks: Record<'member' | 'owner' | 'farm_staff' | 'admin',
       { to: '/quan-ly/lo', label: 'Lô và nhật ký', icon: 'qrCode', group: 'Vườn' },
       { to: '/quan-ly/tham-quan', label: 'Tham quan', icon: 'ticket', group: 'Vườn' },
       { to: '/quan-ly/danh-gia', label: 'Đánh giá', icon: 'star', group: 'Phản hồi' },
+      { to: '/quan-ly/khieu-nai', label: 'Khiếu nại bán lẻ', icon: 'flag', group: 'Phản hồi' },
       ...FARM_PERSONAL,
     ],
     admin: boardLinks('admin'),
@@ -304,14 +380,14 @@ export interface WorkspaceNavGroup {
   items: WorkspaceLink[];
 }
 
-/** Menu "Kênh nhà vườn" cho thành viên có nhà vườn; trả về null nếu không có nhà vườn. */
+/** Menu "Kênh nhà vườn" cho thành viên có quyền vào kênh nhà vườn; trả về null nếu không có trang khả dụng. */
 function farmLinks(user: User): WorkspaceLink[] | null {
-  const farm = user.farm;
-  if (user.role !== 'member' || !farm) return null;
+  if (!canAccessFarmChannel(user)) return null;
+  const farm = user.farm!;
   if (farm.status !== 'active')
     return [
       ...workspaceLinks.owner.filter((link) => link.to === '/quan-ly/ho-so'),
-      ...SHARED_PERSONAL_LINKS,
+      ...FARM_PERSONAL,
     ];
   return farm.isOwner ? workspaceLinks.owner : workspaceLinks.farm_staff;
 }
@@ -398,6 +474,81 @@ export interface BreadcrumbItem {
   to?: string;
 }
 
+export interface WorkspaceBack {
+  to: string;
+  label: string;
+  /** Nhãn điểm nguồn trong breadcrumb máy tính khi đích quay lại khác danh sách mặc định của route. */
+  crumbLabel?: string;
+}
+
+export interface TopbarCrumb extends BreadcrumbItem {
+  returnToList?: boolean;
+}
+
+/**
+ * Nối thông tin `back` vào danh sách breadcrumb:
+ * - Nếu `back.to` khớp đường dẫn của mục cha đã có, gắn đích `back.to` kèm `returnToList` vào mục đó.
+ * - Với màn con cùng pathname (ví dụ `/quan-tri/tin?tao=1` hay `/quan-tri/tin?id=…`), mục cuối của
+ *   breadcrumb gốc chính là trang danh sách (chưa có `to`) và khác `currentTitle`: biến mục đó thành
+ *   liên kết quay về `back.to` và nối tiếp tiêu đề trang con ở cuối để máy tính luôn có đường về rõ.
+ * - Nếu có `back.crumbLabel` tường minh mà `back.to` chưa có trong breadcrumb, chèn mục nguồn ngay trước
+ *   tiêu đề trang hiện tại để máy tính (nơi `.back` bị ẩn) vẫn quay về đúng nguồn.
+ */
+export function resolveTopbarCrumbs(
+  crumbs: readonly BreadcrumbItem[],
+  back?: WorkspaceBack,
+  currentTitle?: string,
+): TopbarCrumb[] {
+  if (!crumbs.length) return [];
+  const backBase = back?.to.split(/[?#]/)[0];
+  const cleanTitle = currentTitle?.replace(/^Minh họa ·\s*/, '').trim();
+  let matched = false;
+  const resolved: TopbarCrumb[] = crumbs.map((crumb, index) => {
+    const isLast = index === crumbs.length - 1;
+    if (!isLast && back && crumb.to && crumb.to === backBase) {
+      matched = true;
+      return { label: crumb.label, to: back.to, returnToList: true };
+    }
+    return { label: crumb.label, to: isLast ? undefined : crumb.to };
+  });
+
+  // Màn con theo query string (vd: ?tao=1, ?id=...) trên cùng đường dẫn danh sách.
+  const last = resolved[resolved.length - 1];
+  if (back && !matched && cleanTitle && last && !last.to && last.label !== cleanTitle) {
+    return [
+      ...resolved.slice(0, -1),
+      {
+        label: back.crumbLabel ?? (last.label === 'Tin' ? 'Tin làng' : last.label),
+        to: back.to,
+        returnToList: true,
+      },
+      { label: cleanTitle },
+    ];
+  }
+
+  if (back?.crumbLabel && !matched) {
+    const sourceCrumb: TopbarCrumb = {
+      label: back.crumbLabel,
+      to: back.to,
+      returnToList: true,
+    };
+    return [...resolved.slice(0, -1), sourceCrumb, resolved[resolved.length - 1]!];
+  }
+  return resolved;
+}
+
+/** Kiểm tra breadcrumb có đích quay về bấm được (tránh ẩn nút quay lại khi breadcrumb không thay thế được). */
+export function hasReturnBreadcrumb(crumbs: readonly TopbarCrumb[], back?: WorkspaceBack): boolean {
+  if (!back || crumbs.length < 2) return false;
+  const backBase = back.to.split(/[?#]/)[0];
+  return crumbs.some(
+    (crumb, index) =>
+      index < crumbs.length - 1 &&
+      Boolean(crumb.to) &&
+      (crumb.returnToList || crumb.to?.split(/[?#]/)[0] === backBase),
+  );
+}
+
 /** Tạo danh sách breadcrumb chuẩn hóa cho thanh trên khu làm việc. */
 export function workspaceBreadcrumbs(
   user: User | null | undefined,
@@ -407,11 +558,7 @@ export function workspaceBreadcrumbs(
   const cleanTitle = currentTitle.replace(/^Minh họa ·\s*/, '');
   if (!user) return [{ label: cleanTitle }];
   const inFarm = inFarmChannel(user, pathname);
-  const homePath = inFarm
-    ? user.farm?.status === 'active'
-      ? '/quan-ly'
-      : '/quan-ly/ho-so'
-    : roleHome(user);
+  const homePath = inFarm ? (farmChannelHome(user) ?? roleHome(user)) : roleHome(user);
   const groups = roleLinkGroups(user, pathname);
   const homeItem = groups.flatMap((g) => g.items).find((item) => item.to === homePath);
   const matched = currentLink(groups, pathname);
@@ -453,11 +600,7 @@ export function workspaceBreadcrumbs(
 export function isTopLevelWorkspaceRoute(user: User | null | undefined, pathname: string): boolean {
   if (!user) return true;
   const inFarm = inFarmChannel(user, pathname);
-  const homePath = inFarm
-    ? user.farm?.status === 'active'
-      ? '/quan-ly'
-      : '/quan-ly/ho-so'
-    : roleHome(user);
+  const homePath = inFarm ? (farmChannelHome(user) ?? roleHome(user)) : roleHome(user);
   if (pathname === homePath) return true;
   return roleLinks(user, pathname)
     .flatMap((link) => link.tabs ?? [link])

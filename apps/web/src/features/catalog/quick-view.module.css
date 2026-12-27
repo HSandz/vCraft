@@ -14,6 +14,24 @@
 .mainPhoto > *,
 .mainPhoto img {
   border-radius: 0;
+  width: 100%;
+  height: 100%;
+}
+.photoFade {
+  display: block;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .photoFade {
+    animation: qv-photo-fade 160ms var(--ease-out-soft);
+  }
+}
+@keyframes qv-photo-fade {
+  from {
+    opacity: 0.68;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .mainPhoto img {
   width: 100%;
@@ -34,9 +52,21 @@
   border: 2px solid var(--paper);
   border-radius: var(--radius-control);
   background: var(--paper);
+  transition:
+    border-color 160ms ease,
+    transform 160ms var(--ease-out-soft);
 }
 .thumbs button[aria-pressed='true'] {
   border-color: var(--lamp);
+  transform: translateY(-2px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumbs button {
+    transition: border-color 160ms ease;
+  }
+  .thumbs button[aria-pressed='true'] {
+    transform: none;
+  }
 }
 .thumbs img {
   width: 100%;

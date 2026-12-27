@@ -103,6 +103,7 @@
   display: inline-flex;
   gap: 10px;
   align-items: center;
+  min-block-size: 44px;
   text-decoration: none;
   flex-shrink: 0;
   color: inherit;
@@ -136,6 +137,8 @@
 
 /* Primary navigation */
 .nav {
+  position: relative;
+  --tab-line-color: currentColor;
   display: flex;
   align-items: center;
   gap: clamp(12px, 1.5vw, 26px);
@@ -149,7 +152,10 @@
   white-space: nowrap;
   color: inherit;
 }
-.nav a::after {
+.nav .navIndicator {
+  inset-block-end: 2px;
+}
+.nav:not([data-indicator]) a[aria-current='page']::after {
   content: '';
   position: absolute;
   bottom: 2px;
@@ -157,11 +163,6 @@
   width: 100%;
   height: 2px;
   background: currentColor;
-  scale: 0 1;
-  transition: scale var(--dur-1) var(--ease-out-soft);
-}
-.nav a[aria-current='page']::after {
-  scale: 1;
 }
 
 /* Workspace identity + BQL role chip */
@@ -215,8 +216,8 @@
   display: inline-grid;
   place-items: center;
   flex: none;
-  inline-size: 40px;
-  block-size: 40px;
+  inline-size: 44px;
+  block-size: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -224,10 +225,23 @@
   color: inherit;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--dur-1) var(--ease-out-soft);
 }
-.iconBtn:hover {
-  background: color-mix(in srgb, currentColor 10%, transparent);
+@media (hover: hover) and (pointer: fine) {
+  .iconBtn:hover,
+  .menuButton:hover {
+    background: color-mix(in srgb, currentColor 10%, transparent);
+  }
+}
+.iconBtn,
+.menuButton {
+  transition:
+    background-color var(--dur-1) ease,
+    transform 100ms var(--ease-out-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-input='pointer']) :is(.iconBtn, .menuButton, .avatarButton):active {
+    transform: scale(0.96);
+  }
 }
 .iconBtn:focus-visible {
   outline: 2px solid var(--focus);
@@ -243,8 +257,8 @@
 .headerBadge,
 .headerBadgeUrgent {
   position: absolute;
-  inset-block-start: 2px;
-  inset-inline-end: 1px;
+  inset-block-start: 4px;
+  inset-inline-end: 3px;
   min-inline-size: 18px;
   block-size: 18px;
   padding: 0 5px;
@@ -337,8 +351,8 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-inline-size: 40px;
-  min-block-size: 40px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
@@ -470,6 +484,15 @@
 .lookupSubmit:hover {
   background: var(--dusk);
 }
+@media (max-width: 1023px), (pointer: coarse) {
+  .lookup input,
+  .lookupSubmit {
+    min-block-size: 44px;
+  }
+  .lookup input {
+    font-size: 16px;
+  }
+}
 
 .lookupSuggestions {
   position: absolute;
@@ -537,8 +560,8 @@
   }
   .searchTrigger {
     padding: 0;
-    inline-size: 40px;
-    block-size: 40px;
+    inline-size: 44px;
+    block-size: 44px;
     border-color: transparent;
     background: transparent;
   }
@@ -576,7 +599,7 @@
 .session > a {
   display: inline-flex;
   align-items: center;
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding: 0 18px;
   border-radius: 999px;
   border: 1px solid transparent;
@@ -611,8 +634,8 @@
 .avatarButton {
   display: inline-grid;
   place-items: center;
-  inline-size: 42px;
-  block-size: 42px;
+  inline-size: 44px;
+  block-size: 44px;
   padding: 0;
   border-radius: 50%;
   border: 2px solid transparent;
@@ -623,7 +646,11 @@
     border-color var(--dur-1) var(--ease-out-soft),
     transform var(--dur-1) var(--ease-out-soft);
 }
-.avatarButton:hover,
+@media (hover: hover) and (pointer: fine) {
+  .avatarButton:hover {
+    border-color: var(--lamp);
+  }
+}
 .avatarButton[aria-expanded='true'] {
   border-color: var(--lamp);
 }
@@ -1017,13 +1044,10 @@
     font-size: var(--text-sm);
     font-weight: 600;
     padding: 0 8px;
-    min-inline-size: 40px;
-    min-block-size: 40px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
     border-radius: var(--radius-control);
     cursor: pointer;
-  }
-  .menuButton:hover {
-    background: color-mix(in srgb, currentColor 10%, transparent);
   }
   .menuButton svg {
     inline-size: 20px;
@@ -1074,7 +1098,8 @@
   }
   .menuButton {
     padding: 0;
-    inline-size: 40px;
+    inline-size: 44px;
+    block-size: 44px;
   }
   .menuButton span {
     display: none;
@@ -1094,8 +1119,8 @@
 
 @media (max-width: 420px) {
   .brand::before {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
   }
   .brand {
     gap: 6px;
@@ -1104,16 +1129,44 @@
     font-size: 20px;
   }
   .brand small {
-    font-size: 10px;
+    font-size: 11px;
+    line-height: 1.25;
+    letter-spacing: 0.02em;
+    margin-top: 1px;
   }
 }
 
 @media (max-width: 360px) {
+  .headerInner {
+    padding-inline: 12px;
+    gap: 2px;
+  }
+  .brand {
+    gap: 5px;
+  }
   .brand::before {
-    display: none;
+    width: 24px;
+    height: 24px;
   }
   .lookup small {
     left: 34px;
+  }
+}
+
+@media (max-width: 359px) {
+  .headerInner {
+    padding-inline: 8px;
+  }
+  .brand::before {
+    width: 22px;
+    height: 22px;
+  }
+  .brand > span {
+    font-size: 19px;
+  }
+  /* Ở 320 px khi đã đăng nhập có đủ 5 nút 44 px trên đầu trang công khai, ẩn dấu hoa để giữ đủ khoảng thở. */
+  .headerInner:has(.lookupTools):has(.iconBtn ~ .iconBtn) .brand::before {
+    display: none;
   }
 }
 
@@ -1126,11 +1179,8 @@
 @media (prefers-reduced-motion: reduce) {
   .header,
   .header::before,
-  .iconBtn,
   .searchTrigger,
-  .avatarButton,
-  .workspaceSwitch,
-  .nav a::after {
+  .workspaceSwitch {
     transition: none;
   }
   .lookup,
@@ -1172,7 +1222,10 @@
   margin: 0;
 }
 .footerCol h2 {
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-weight: 600;
   font-size: var(--text-lg);
+  letter-spacing: normal;
   margin: 0 0 14px;
   display: flex;
   flex-wrap: wrap;
@@ -1310,10 +1363,6 @@
   .footerBrand {
     gap: 8px;
   }
-  /* Các liên kết đáy đã có trong hai cột phía trên; điện thoại chỉ giữ trang nguồn ảnh. */
-  .footerBottomLinks a:not([href='/nguon-anh']) {
-    display: none;
-  }
 }
 
 /* Header của Bàn điều hành: 56 px, viền mảnh trung tính; không lặp tên khu và vai trò (đã ở thanh bên). */
@@ -1366,8 +1415,10 @@
 }
 
 /* Vạch dưới chỉ đánh dấu trang đang mở; trỏ vào chỉ đổi màu chữ. */
-.nav a:hover {
-  color: var(--link-hover);
+@media (hover: hover) and (pointer: fine) {
+  .nav a:hover {
+    color: var(--link-hover);
+  }
 }
 /* Ô thương hiệu của khu quản trị nền tối từ 1000 px. */
 @media screen and (min-width: 1000px) {

@@ -17,6 +17,7 @@ export interface ProductVariant {
   wholesalePrice: number | null;
   retailPrice: number | null;
   stockQty: number;
+  farmCanTransact?: boolean;
   isSample?: boolean;
   isActive: boolean;
   position: number;
@@ -33,6 +34,8 @@ export interface Product {
   featured?: boolean;
   wholesaleEnabled?: boolean;
   retailEnabled?: boolean;
+  canTransact?: boolean;
+  retailAvailable?: boolean;
   retailOffer?: {
     isSample?: boolean;
     id: string;

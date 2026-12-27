@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useDelayedFlag } from '../../lib/use-delayed-flag';
 import { Button, Empty, ErrorState, Loading, Pagination, StatusPill } from '../../components/ui';
 import { Chip } from '../../components/design';
 import { PhotoLightbox } from '../../components/photo-lightbox';
@@ -181,18 +182,45 @@ export function ReviewForm({
   );
 }
 
-export function StorefrontReviews({ slug }: { slug: string }) {
+export function StorefrontReviews({ slug, preview = false }: { slug: string; preview?: boolean }) {
+  const [expanded, setExpanded] = useState(!preview);
   const [rating, setRating] = useState<number | null>(null);
   const [withPhotos, setWithPhotos] = useState(false);
   const [page, setPage] = useState(1);
   const query = useQuery({
     queryKey: ['artisan-reviews', slug, rating, withPhotos, page],
     queryFn: ({ signal }) => getArtisanReviews(slug, { rating, withPhotos, page }, signal),
+    placeholderData: keepPreviousData,
   });
+  const updating = query.isPlaceholderData;
+  const slowUpdating = useDelayedFlag(updating, 120);
 
+  const sample = query.data?.items.find((item) => item.comment?.trim()) ?? query.data?.items[0];
   return (
     <section className={styles.reviewsSection} aria-labelledby="reviews-heading">
-      <h2 id="reviews-heading">Đánh giá từ khách mua đã giao</h2>
+      <h2 id="reviews-heading">
+        {preview ? 'Khách mua đánh giá nhà vườn' : 'Đánh giá từ khách mua đã giao'}
+      </h2>
+      {preview && query.data && query.data.reviewCount > 0 && (
+        <div className={styles.previewHeader}>
+          <strong>
+            {decimal(query.data.averageRating)} ★ · {query.data.reviewCount} đánh giá đã xác minh
+          </strong>
+          <Button
+            type="button"
+            tone="secondary"
+            aria-expanded={expanded}
+            onClick={() => {
+              setRating(null);
+              setWithPhotos(false);
+              setPage(1);
+              setExpanded(!expanded);
+            }}
+          >
+            {expanded ? 'Thu gọn đánh giá' : 'Xem tất cả đánh giá'}
+          </Button>
+        </div>
+      )}
       {query.isPending ? (
         <Loading label="Đang tải đánh giá…" />
       ) : query.isError ? (
@@ -201,6 +229,10 @@ export function StorefrontReviews({ slug }: { slug: string }) {
         <Empty compact title="Chưa có đánh giá">
           Đánh giá mới sẽ hiển thị sau khi khách nhận đơn hàng thành công.
         </Empty>
+      ) : !expanded && sample ? (
+        <article className={styles.reviewCard}>
+          <ReviewContent review={sample} />
+        </article>
       ) : (
         <>
           <div className={styles.summaryGrid}>
@@ -256,8 +288,19 @@ export function StorefrontReviews({ slug }: { slug: string }) {
               Có ảnh thực tế
             </Chip>
           </div>
+          {slowUpdating && (
+            <p className={styles.updatingStatus} role="status">
+              Đang cập nhật đánh giá…
+            </p>
+          )}
           {query.data.items.length ? (
-            <ul className={styles.reviewList}>
+            <ul
+              className={styles.reviewList}
+              data-updating={updating ? 'true' : undefined}
+              data-slow-updating={slowUpdating ? 'true' : undefined}
+              aria-busy={updating || undefined}
+              inert={updating || undefined}
+            >
               {query.data.items.map((item) => (
                 <li key={item.id} className={styles.reviewCard}>
                   <ReviewContent review={item} />
@@ -269,12 +312,14 @@ export function StorefrontReviews({ slug }: { slug: string }) {
               Đánh giá mới sẽ hiển thị sau khi khách nhận đơn hàng thành công.
             </Empty>
           )}
-          <Pagination
-            total={query.data.total}
-            size={query.data.pageSize}
-            page={page}
-            onPage={setPage}
-          />
+          <div className={styles.pagerWrap} inert={updating || undefined}>
+            <Pagination
+              total={query.data.total}
+              size={query.data.pageSize}
+              page={page}
+              onPage={setPage}
+            />
+          </div>
         </>
       )}
     </section>

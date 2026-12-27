@@ -16,6 +16,7 @@ import { CurrentUser } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { NotificationOutboxService } from './notification-outbox.service.js';
 import { NotificationStreamService } from './notification-stream.service.js';
+import { NOTIFICATION_CATEGORIES, type NotificationCategory } from './notification-filters.js';
 import { NotificationsService } from './notifications.service.js';
 
 class NotificationListQuery {
@@ -35,6 +36,14 @@ class NotificationListQuery {
   @IsOptional()
   @IsIn(['1'])
   unread?: '1';
+
+  @IsOptional()
+  @IsIn([...NOTIFICATION_CATEGORIES])
+  category?: NotificationCategory;
+
+  @IsOptional()
+  @IsIn(['1'])
+  review?: '1';
 }
 
 class MarkReadDto {
@@ -100,6 +109,9 @@ export class NotificationsController {
       page: query.page ?? 1,
       pageSize: query.pageSize ?? 20,
       unreadOnly: query.unread === '1',
+      category: query.category,
+      reviewOnly: query.review === '1',
+      role: user.role,
     });
   }
 

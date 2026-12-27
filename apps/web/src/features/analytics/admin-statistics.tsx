@@ -1,11 +1,19 @@
 import { useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Segmented } from '../../components/ui';
 import { decimal } from '../../lib/format';
+import { useMinWidth } from '../../lib/media-query';
+import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { vnd } from '../payments/commercial';
 import { QueryContent, Workspace } from '../workspace/layout';
+import {
+  adminStatisticsPermissions,
+  canAggregateWeekly,
+  collapseSeriesToWeeks,
+  type AdminStatisticsPermissions,
+} from './admin-chart';
 import { getAdminAnalytics, type AdminAnalyticsResponse, type Period } from './api';
 import { RevenueChart, RevenueLegend } from './charts/revenue-chart';
 import { CHANNELS, revenueSeries } from './charts/revenue-data';
@@ -32,7 +40,10 @@ export function AdminAnalyticsPage() {
 }
 
 function AdminStatistics() {
-  const [period, setPeriod] = useState<Period>('30d');
+  const user = useSession().data?.user;
+  const [params, setParams] = useSearchParams();
+  const period: Period = PERIODS.find((item) => item.value === params.get('ky'))?.value ?? '30d';
+  const perms = adminStatisticsPermissions(user?.role);
   const query = useQuery({
     queryKey: ['admin-analytics', period],
     queryFn: ({ signal }) => getAdminAnalytics(period, signal),
@@ -47,7 +58,7 @@ function AdminStatistics() {
             label="Chọn kỳ thống kê"
             value={period}
             options={PERIODS}
-            onChange={(value) => setPeriod(value as Period)}
+            onChange={(value) => setParams(value === '30d' ? {} : { ky: value }, { replace: true })}
           />
           {query.data && !query.data.financeRestricted && (
             <a
@@ -61,12 +72,18 @@ function AdminStatistics() {
         </div>
       }
     >
-      <QueryContent query={query}>{(data) => <Report data={data} />}</QueryContent>
+      <QueryContent query={query}>{(data) => <Report data={data} perms={perms} />}</QueryContent>
     </Workspace>
   );
 }
 
-function Report({ data }: { data: AdminAnalyticsResponse }) {
+function Report({
+  data,
+  perms,
+}: {
+  data: AdminAnalyticsResponse;
+  perms: AdminStatisticsPermissions;
+}) {
   const { overview, previous, finance } = data;
   const orders = overview.wholesaleOrders + overview.retailOrders;
   const kpis: Kpi[] = [
@@ -105,7 +122,7 @@ function Report({ data }: { data: AdminAnalyticsResponse }) {
             <Channels finance={finance} />
             <div className={styles.halves}>
               <Escrow finance={finance} />
-              <Overdue alerts={data.operations.slaAlerts} />
+              <Overdue alerts={data.operations.slaAlerts} perms={perms} />
             </div>
           </>
         </>
@@ -118,8 +135,8 @@ function Report({ data }: { data: AdminAnalyticsResponse }) {
 
       <div className={finance ? styles.halves : styles.thirds}>
         <RfqFunnel funnel={data.operations.rfqFunnel} />
-        <FarmApproval funnel={data.operations.kycFunnel} />
-        {!finance && <Overdue alerts={data.operations.slaAlerts} />}
+        <FarmApproval funnel={data.operations.kycFunnel} canOpen={perms.canViewArtisans} />
+        {!finance && <Overdue alerts={data.operations.slaAlerts} perms={perms} />}
       </div>
 
       <div className={finance ? styles.halves : undefined}>
@@ -154,7 +171,13 @@ function Card({
 }
 
 function Revenue({ data }: { data: AdminAnalyticsResponse }) {
-  const series = revenueSeries(data);
+  const wideChart = useMinWidth(640);
+  const [granularity, setGranularity] = useState<'auto' | 'day' | 'week'>('auto');
+  const rawSeries = revenueSeries(data);
+  const supportsWeekly = canAggregateWeekly(rawSeries);
+  const useWeekly =
+    supportsWeekly && (granularity === 'week' || (granularity === 'auto' && !wideChart));
+  const series = useWeekly ? collapseSeriesToWeeks(rawSeries) : rawSeries;
   const total = data.finance!.channels.total.gmvVnd;
   const before = data.previous?.gmvVnd;
   const change = before == null ? null : revenueChange(total, before);
@@ -175,7 +198,19 @@ function Revenue({ data }: { data: AdminAnalyticsResponse }) {
             </p>
           )}
         </div>
-        <RevenueLegend split={series.split} />
+        <div className={styles.chartMeta}>
+          <RevenueLegend split={series.split} />
+          {supportsWeekly && !wideChart && (
+            <button
+              type="button"
+              className={styles.grainToggle}
+              aria-pressed={useWeekly}
+              onClick={() => setGranularity(useWeekly ? 'day' : 'week')}
+            >
+              {useWeekly ? 'Xem từng ngày' : 'Gộp theo tuần'}
+            </button>
+          )}
+        </div>
       </div>
       <RevenueChart title="Doanh thu toàn sàn" series={series} />
     </section>
@@ -311,7 +346,13 @@ function RfqFunnel({ funnel }: { funnel: AdminAnalyticsResponse['operations']['r
   );
 }
 
-function FarmApproval({ funnel }: { funnel: AdminAnalyticsResponse['operations']['kycFunnel'] }) {
+function FarmApproval({
+  funnel,
+  canOpen,
+}: {
+  funnel: AdminAnalyticsResponse['operations']['kycFunnel'];
+  canOpen: boolean;
+}) {
   const rows = [
     ['active', 'Đang hoạt động', 'good'],
     ['pending', 'Chờ duyệt', 'wait'],
@@ -322,9 +363,13 @@ function FarmApproval({ funnel }: { funnel: AdminAnalyticsResponse['operations']
     <Card
       title="Phễu duyệt hồ sơ nhà vườn"
       aside={
-        <Link to="/quan-tri/duyet-nha-vuon" className={styles.action}>
-          Xem hồ sơ
-        </Link>
+        canOpen ? (
+          <Link to="/quan-tri/duyet-nha-vuon" className={styles.action}>
+            Xem hồ sơ
+          </Link>
+        ) : (
+          <span className={styles.ownerNote}>Bộ phận kiểm duyệt</span>
+        )
       }
     >
       <Bars
@@ -340,7 +385,13 @@ function FarmApproval({ funnel }: { funnel: AdminAnalyticsResponse['operations']
   );
 }
 
-function Overdue({ alerts }: { alerts: AdminAnalyticsResponse['operations']['slaAlerts'] }) {
+function Overdue({
+  alerts,
+  perms,
+}: {
+  alerts: AdminAnalyticsResponse['operations']['slaAlerts'];
+  perms: AdminStatisticsPermissions;
+}) {
   const total = alerts.lateAllocations + alerts.openDisputesOver24h;
   return (
     <Card
@@ -352,13 +403,26 @@ function Overdue({ alerts }: { alerts: AdminAnalyticsResponse['operations']['sla
       <dl className={styles.figures}>
         <div>
           <dt>
-            <Link to="/quan-tri/don-hang?tre-han=1">Phần việc trễ hạn giao</Link>
+            {perms.canViewOrders ? (
+              <Link to="/quan-tri/don-hang?tre-han=1">Phần việc trễ hạn giao</Link>
+            ) : (
+              <span>
+                Phần việc trễ hạn giao <span className={styles.ownerNote}>(Bộ phận điều phối)</span>
+              </span>
+            )}
           </dt>
           <dd>{count(alerts.lateAllocations)}</dd>
         </div>
         <div>
           <dt>
-            <Link to="/quan-tri/phan-anh">Khiếu nại mở quá 24 giờ</Link>
+            {perms.canViewDisputes ? (
+              <Link to="/quan-tri/phan-anh">Khiếu nại mở quá 24 giờ</Link>
+            ) : (
+              <span>
+                Khiếu nại mở quá 24 giờ{' '}
+                <span className={styles.ownerNote}>(Bộ phận điều phối)</span>
+              </span>
+            )}
           </dt>
           <dd>{count(alerts.openDisputesOver24h)}</dd>
         </div>

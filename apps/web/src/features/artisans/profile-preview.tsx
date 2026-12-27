@@ -3,6 +3,7 @@ import { Seal } from '../../components/ornament';
 import { StatusPill, VisitBadge } from '../../components/ui';
 import type { Category } from '../../lib/types';
 import type { OwnerProfile } from './manage-api';
+import { getProfileStatusMeta } from './profile-status';
 import styles from './profile-preview.module.css';
 
 export interface ProfilePreviewDraft {
@@ -17,7 +18,7 @@ export interface ProfilePreviewDraft {
 
 /**
  * Xem trước thẻ và đầu trang hồ sơ công khai của nhà vườn khi chỉnh sửa (kế hoạch §6.2).
- * Triện `BQL xác nhận` chỉ hiện khi tài khoản nhà vườn thực sự đã duyệt (`active`).
+ * Dùng chung nguồn trạng thái với biểu ngữ đầu trang và các bước duyệt (FARM-05).
  */
 export function PublicProfilePreview({
   profile,
@@ -29,6 +30,7 @@ export function PublicProfilePreview({
   draft?: ProfilePreviewDraft;
 }) {
   const isApproved = profile.status === 'active';
+  const statusMeta = getProfileStatusMeta(profile.status);
   const name = draft?.name ?? profile.registration.name;
   const address = draft?.address ?? profile.registration.address;
   const categoryId = draft?.mainCategoryId ?? profile.registration.mainCategoryId ?? '';
@@ -47,9 +49,13 @@ export function PublicProfilePreview({
       <div className={styles.topNote}>
         <span>Xem trước trên triển lãm</span>
         {isApproved ? (
-          <Seal size="sm" label="BQL xác nhận" />
+          <Seal size="sm" label={statusMeta.previewBadge} />
         ) : (
-          <StatusPill status={profile.status} label="Chờ duyệt công khai" />
+          <StatusPill
+            status={profile.status}
+            tone={statusMeta.previewTone}
+            label={statusMeta.previewBadge}
+          />
         )}
       </div>
 

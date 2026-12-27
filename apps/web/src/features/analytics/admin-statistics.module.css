@@ -66,6 +66,36 @@
 .action:hover {
   color: var(--link-hover);
 }
+.ownerNote {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+.chartMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.grainToggle {
+  min-block-size: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--night);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.grainToggle:hover {
+  background: var(--brand-soft);
+}
+.grainToggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
 .ok,
 .warn {
   padding: 1px 8px;

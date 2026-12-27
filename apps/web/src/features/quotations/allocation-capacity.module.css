@@ -13,21 +13,23 @@
   overflow: hidden;
 }
 
-.fill {
+.fill,
+.fillWarn,
+.fillOver {
   display: block;
   block-size: 100%;
+  transform-origin: left;
+}
+
+.fill {
   background: var(--leaf);
 }
 
 .fillWarn {
-  display: block;
-  block-size: 100%;
   background: var(--kraft);
 }
 
 .fillOver {
-  display: block;
-  block-size: 100%;
   background: var(--error);
 }
 
@@ -35,7 +37,7 @@
   .fill,
   .fillWarn,
   .fillOver {
-    transition: width var(--dur-1) var(--ease-out-soft);
+    transition: transform var(--dur-1) var(--ease-out-soft);
   }
 }
 
@@ -63,7 +65,7 @@
 
 .stickySummary {
   position: sticky;
-  inset-block-end: 14px;
+  inset-block-end: calc(var(--bottom-bar-h, 0px) + 12px);
   z-index: 15;
   display: grid;
   gap: 8px;
@@ -73,6 +75,24 @@
   border: 1px solid var(--paper-warm-line);
   background: var(--paper-warm);
   box-shadow: var(--panel-shadow);
+}
+
+.draftActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+
+.draftActions form {
+  margin: 0;
+}
+
+.draftEditor {
+  margin-block-start: 14px;
+  padding-block-start: 14px;
+  border-block-start: 1px solid var(--line);
 }
 
 .stickyRow {
@@ -87,6 +107,7 @@
   margin: 0;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
   color: var(--ink);
 }
 
@@ -126,7 +147,7 @@
   grid-column: 1 / -1;
 }
 
-/* Bàn điều hành (biểu mẫu phân bổ chỉ có ở Điều phối): mỗi nhà vườn một hàng, dải tổng là chân biểu mẫu. */
+/* Khách tự chia và BQL điều phối dùng chung bố cục phân bổ theo vườn. */
 :global([data-console]) .planForm {
   container-type: inline-size;
   max-inline-size: none;
@@ -147,17 +168,17 @@
   padding-block: 10px;
   border-block-start: 1px solid var(--line);
 }
-:global([data-console]) .planForm .capFacts dd {
-  white-space: nowrap;
+/* Trả chỗ cho ô nhập khi màn hình thấp hoặc phần tóm tắt có nhiều dòng hoa. */
+@media (max-height: 679px) {
+  .stickySummary {
+    position: static;
+  }
 }
-:global([data-console]) .planForm .stickySummary {
+.stickySummary:has(.summaryLinesWrap > :nth-child(3)) {
   position: static;
-  margin: 12px 0 0;
-  padding: 12px 0 0;
-  border-width: 1px 0 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+}
+.planForm :is(input, textarea) {
+  scroll-margin-block: 0 var(--bottom-bar-h, 0px);
 }
 @container (width >= 640px) {
   :global([data-console]) .planForm .capRow:not(.wide) {
@@ -181,7 +202,7 @@
   }
   :global([data-console]) .planForm .capRow > dl {
     grid-area: 1 / 2;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(5.75rem, 1fr);
     margin: 0;
   }
   :global([data-console]) .planForm .capRow > :is(p, div:not(:first-child)) {

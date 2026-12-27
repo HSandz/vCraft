@@ -2,7 +2,18 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MediaService } from '../../apps/api/dist/modules/media/media.service.js';
 import QRCode from 'qrcode';
 import sharp from 'sharp';
-import { Client, adminClient, boot, day, formWith, jpeg, makeArtisan, uniq } from './helpers.mjs';
+import {
+  Client,
+  addStaff,
+  adminClient,
+  boot,
+  day,
+  formWith,
+  jpeg,
+  makeArtisan,
+  makeBuyer,
+  uniq,
+} from './helpers.mjs';
 
 /** ART-02, BUY-01, MED-01, TRC-01, TRC-02 trên PostgreSQL thật. */
 describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
@@ -614,5 +625,265 @@ describe('Sản phẩm, ảnh, nhật ký theo lô và QR', () => {
     );
     expect(qrRes.status).toBe(200);
     expect(qrRes.headers.get('content-type')).toContain('image/png');
+  });
+
+  it('FARM-04: GET /api/my/batches/board đếm đúng toàn vườn vượt phân trang, kiểm quyền, không lộ vườn khác, tách lô thu hồi và không suy luận đã bán từ đóng gói', async () => {
+    const anon = new Client(ctx.url);
+    expect((await anon.get('/api/my/batches/board')).status).toBe(401);
+
+    const outsider = await makeBuyer(ctx, 'board-buyer');
+    expect((await outsider.client.get('/api/my/batches/board')).status).toBe(403);
+
+    // Dựng hai vườn độc lập để chứng minh không lộ lô giữa các vườn và kiểm tra vượt trang 20 lô.
+    const farm = await makeArtisan(ctx, admin, { name: 'Vườn bảng toàn vườn' });
+    const otherFarm = await makeArtisan(ctx, admin, { name: 'Vườn khác tách biệt' });
+    const staffUser = await makeBuyer(ctx, 'board-staff');
+    await addStaff(farm, staffUser.email, 'Nhân viên ghi nhật ký');
+
+    const startDate = day(ctx.clock, -12);
+    const doneOn = day(ctx.clock, -5);
+    const story = 'Lứa hoa dùng để kiểm tra tổng hợp bảng giai đoạn toàn vườn.';
+
+    // 1) Lô đã công bố có mốc "Phân loại, bó, đóng gói" nhưng chưa giao (deliveredQty = 0): KHÔNG suy luận là Đã bán.
+    const packedBatch = (
+      await farm.client.post('/api/my/batches', {
+        productId: farm.product.id,
+        name: 'Lứa mới đóng gói chưa giao',
+        startDate,
+        story,
+      })
+    ).body;
+    expect(
+      (
+        await addMilestone(farm.client, packedBatch.id, {
+          stage: 'Phân loại, bó, đóng gói',
+          doneOn,
+        })
+      ).status,
+    ).toBe(201);
+    expect((await farm.client.post(`/api/my/batches/${packedBatch.id}/publish`)).status).toBe(200);
+
+    // 2) Lô đã đóng -> Đã bán.
+    const closedBatch = (
+      await farm.client.post('/api/my/batches', {
+        productId: farm.product.id,
+        name: 'Lứa đã bán đóng sổ',
+        startDate,
+        story,
+      })
+    ).body;
+    expect(
+      (await addMilestone(farm.client, closedBatch.id, { stage: 'Thu hoạch', doneOn })).status,
+    ).toBe(201);
+    expect((await farm.client.post(`/api/my/batches/${closedBatch.id}/publish`)).status).toBe(200);
+    expect((await farm.client.post(`/api/my/batches/${closedBatch.id}/close`)).status).toBe(200);
+
+    // 3) Lô bị BQL thu hồi -> phải tách riêng vào nhóm thu-hoi, không nằm trong chăm sóc hay đã bán.
+    const revokedBatch = (
+      await farm.client.post('/api/my/batches', {
+        productId: farm.product.id,
+        name: 'Lứa bị thu hồi',
+        startDate,
+        story,
+      })
+    ).body;
+    expect(
+      (
+        await addMilestone(farm.client, revokedBatch.id, {
+          stage: 'Chăm sóc: tưới, bón phân, làm cỏ',
+          doneOn,
+        })
+      ).status,
+    ).toBe(201);
+    expect((await farm.client.post(`/api/my/batches/${revokedBatch.id}/publish`)).status).toBe(200);
+    expect(
+      (
+        await admin.post(`/api/admin/batches/${revokedBatch.id}/revoke`, {
+          reason: 'Kiểm thử tách lô thu hồi trên bảng giai đoạn',
+        })
+      ).status,
+    ).toBe(200);
+
+    // 4) Thêm 18 lô nháp để tổng toàn vườn là 22 lô (> 20 lô/trang của danh sách phân trang).
+    for (let i = 1; i <= 18; i += 1) {
+      const created = await farm.client.post('/api/my/batches', {
+        productId: farm.product.id,
+        name: `Lứa nháp vượt trang ${i}`,
+        startDate: day(ctx.clock, -2),
+      });
+      expect(created.status).toBe(201);
+    }
+
+    // Xác nhận danh sách phân trang chỉ trả 20 lô ở trang 1 trong tổng 22 lô.
+    const page1 = await farm.client.get('/api/my/batches?page=1');
+    expect(page1.status).toBe(200);
+    expect(page1.body.total).toBe(22);
+    expect(page1.body.items).toHaveLength(20);
+
+    // Bảng tổng hợp phải trả đủ 22 lô toàn vườn, không chứa lô vườn khác và không trả cột text nặng `story`.
+    const board = await farm.client.get('/api/my/batches/board');
+    expect(board.status).toBe(200);
+    expect(board.body.total).toBe(22);
+    expect(board.body.truncated).toBe(false);
+    expect(board.body.items).toHaveLength(22);
+    expect(board.body.stageCounts).toEqual({
+      'lam-dat': 18,
+      'xuong-giong': 1,
+      'cham-soc': 1,
+      no: 0,
+      'thu-hoach': 0,
+      'da-ban': 1,
+      'thu-hoi': 1,
+    });
+    const sumStages = Object.values(board.body.stageCounts).reduce((acc, n) => acc + n, 0);
+    expect(sumStages).toBe(board.body.total);
+    const returnedIds = new Set(board.body.items.map((item) => item.id));
+    expect(returnedIds.has(otherFarm.batch.id)).toBe(false);
+    expect(returnedIds.has(packedBatch.id)).toBe(true);
+    expect(returnedIds.has(revokedBatch.id)).toBe(true);
+    expect(board.body.items.every((item) => !('story' in item))).toBe(true);
+
+    // Lọc riêng theo trạng thái thu hồi chỉ đếm lô thu hồi, không đếm vào đang chăm sóc.
+    const revokedOnly = await farm.client.get('/api/my/batches/board?status=revoked');
+    expect(revokedOnly.status).toBe(200);
+    expect(revokedOnly.body.total).toBe(1);
+    expect(revokedOnly.body.stageCounts['thu-hoi']).toBe(1);
+    expect(revokedOnly.body.stageCounts['cham-soc']).toBe(0);
+    expect(revokedOnly.body.stageCounts['da-ban']).toBe(0);
+
+    // Thẻ lô đóng gói chưa giao giữ nguyên dữ kiện thật (deliveredQty = 0) và không kèm cột văn bản lớn.
+    const packedCard = board.body.items.find((item) => item.id === packedBatch.id);
+    expect(packedCard).toMatchObject({
+      status: 'published',
+      deliveredQty: 0,
+      latestStage: 'Phân loại, bó, đóng gói',
+    });
+    for (const heavy of ['story', 'description', 'variety', 'area', 'revokeReason']) {
+      expect(board.body.items.every((item) => !(heavy in item))).toBe(true);
+    }
+
+    // Bộ lọc không mở đường sang vườn khác: productId của vườn khác không trả lô nào, kể cả khi hợp lệ.
+    const crossProduct = await farm.client.get(
+      `/api/my/batches/board?productId=${otherFarm.product.id}`,
+    );
+    expect(crossProduct.status).toBe(200);
+    expect(crossProduct.body.total).toBe(0);
+    expect(crossProduct.body.items).toEqual([]);
+    expect(Object.values(crossProduct.body.stageCounts).every((n) => n === 0)).toBe(true);
+    // Trạng thái lạ bị từ chối thay vì lọt xuống truy vấn.
+    expect((await farm.client.get('/api/my/batches/board?status=bogus')).status).toBe(422);
+    // Lọc công khai chỉ gồm lô đã công bố và đã đóng của chính vườn (lô vườn mới + đóng gói + đã đóng).
+    const publicOnly = await farm.client.get('/api/my/batches/board?status=public');
+    expect(publicOnly.body.total).toBe(3);
+    expect(publicOnly.body.stageCounts['da-ban']).toBe(1);
+    expect(publicOnly.body.stageCounts['thu-hoi']).toBe(0);
+    // Vườn khác chỉ thấy đúng lô của mình.
+    const otherBoard = await otherFarm.client.get('/api/my/batches/board');
+    expect(otherBoard.status).toBe(200);
+    expect(otherBoard.body.total).toBe(1);
+    expect(otherBoard.body.items.map((item) => item.id)).toEqual([otherFarm.batch.id]);
+
+    // Nhân viên vườn đang hoạt động xem được đúng bảng của vườn mình.
+    const staffBoard = await staffUser.client.get('/api/my/batches/board');
+    expect(staffBoard.status).toBe(200);
+    expect(staffBoard.body.total).toBe(22);
+    expect(staffBoard.body.stageCounts).toEqual(board.body.stageCounts);
+
+    // Khi nhà vườn bị tạm ngưng, cả chủ vườn lẫn nhân viên đều bị chặn quyền truy cập bảng.
+    const suspended = await admin.post(`/api/admin/artisans/${farm.profileId}/suspend`, {
+      reason: 'Tạm ngưng kiểm thử quyền /api/my/batches/board',
+    });
+    expect(suspended.status).toBe(200);
+    expect((await farm.client.get('/api/my/batches/board')).status).toBe(403);
+    expect((await staffUser.client.get('/api/my/batches/board')).status).toBe(403);
+  });
+
+  it('FARM-04: bảng giai đoạn đếm đúng 721 lô thật vượt mốc 500 và ngoài 200 thẻ đầu, kể cả lô đã giao có mốc Chăm sóc', async () => {
+    const farm = await makeArtisan(ctx, admin, { name: 'Vườn bảng trên 500 lô' });
+    const tag = Math.random().toString(36).slice(2, 8);
+    // Dữ liệu nhẹ dựng bằng SQL theo tập hợp (720 lô + 1 lô của makeArtisan), cũ hơn lô vừa tạo để thứ tự
+    // `createdAt DESC` của bảng là: lô makeArtisan, rồi vị trí i = 1..720. 200 thẻ đầu gồm i = 1..199.
+    //  1..100 closed | 101..130 published đã giao, mốc Chăm sóc | 131..199 revoked
+    //  200..350 closed | 351..400 published đã giao, mốc Chăm sóc | 401..500 published chưa giao, mốc đóng gói
+    //  501..600 draft, mốc Xuống giống | 601..700 draft chưa có mốc | 701..720 revoked
+    await ctx.database.query(
+      `INSERT INTO batches (id, code, "productId", "artisanId", name, "startDate", "expectedQty", "reservedQty",
+         "deliveredQty", "expectedUnit", status, "statusBeforeRevoke", "contentUpdatedAt", "createdAt", "updatedAt")
+       SELECT gen_random_uuid(), 'TB-' || $3::text || '-' || g.i, $1::uuid, $2::uuid, 'Lô dữ liệu nhẹ ' || g.i, now()::date - 30,
+         10,
+         CASE WHEN g.i BETWEEN 101 AND 130 OR g.i BETWEEN 351 AND 400 THEN 5 ELSE 0 END,
+         CASE WHEN g.i BETWEEN 101 AND 130 OR g.i BETWEEN 351 AND 400 THEN 5 ELSE 0 END,
+         'canh',
+         CASE WHEN g.i <= 100 OR g.i BETWEEN 200 AND 350 THEN 'closed'
+              WHEN g.i BETWEEN 101 AND 130 OR g.i BETWEEN 351 AND 500 THEN 'published'
+              WHEN g.i BETWEEN 501 AND 700 THEN 'draft'
+              ELSE 'revoked' END,
+         CASE WHEN g.i BETWEEN 131 AND 199 OR g.i >= 701 THEN 'published' END,
+         now(), now() - interval '1 hour' - g.i * interval '1 second', now()
+       FROM generate_series(1, 720) AS g(i)`,
+      [farm.product.id, farm.profileId, tag],
+    );
+    await ctx.database.query(
+      `INSERT INTO milestones (id, "batchId", stage, "doneOn", "createdAt", "updatedAt")
+       SELECT gen_random_uuid(), b.id,
+         CASE WHEN n.i BETWEEN 101 AND 130 OR n.i BETWEEN 351 AND 400 THEN 'Chăm sóc: tưới, bón phân, làm cỏ'
+              WHEN n.i BETWEEN 401 AND 500 THEN 'Phân loại, bó, đóng gói'
+              ELSE 'Xuống giống' END,
+         now()::date - 5, now(), now()
+       FROM batches b
+       CROSS JOIN LATERAL (SELECT split_part(b.code, '-', 3)::int AS i) AS n
+       WHERE b."artisanId" = $1::uuid AND b.code LIKE 'TB-' || $2::text || '-%'
+         AND ((n.i BETWEEN 101 AND 130) OR (n.i BETWEEN 351 AND 600))`,
+      [farm.profileId, tag],
+    );
+
+    const expectedCounts = {
+      'lam-dat': 100,
+      'xuong-giong': 101,
+      'cham-soc': 100,
+      no: 0,
+      'thu-hoach': 0,
+      'da-ban': 331,
+      'thu-hoi': 89,
+    };
+    const board = await farm.client.get('/api/my/batches/board');
+    expect(board.status).toBe(200);
+    expect(board.body.total).toBe(721);
+    expect(board.body.truncated).toBe(true);
+    expect(board.body.items).toHaveLength(200);
+    expect(board.body.stageCounts).toEqual(expectedCounts);
+    expect(Object.values(board.body.stageCounts).reduce((a, n) => a + n, 0)).toBe(721);
+    // 200 thẻ đầu gồm 1 lô makeArtisan + 100 closed + 30 published đã giao + 69 revoked.
+    const tally = {};
+    for (const item of board.body.items) tally[item.status] = (tally[item.status] ?? 0) + 1;
+    expect(tally).toEqual({ published: 31, closed: 100, revoked: 69 });
+    // Payload bị chặn: không đọc cột văn bản lớn và không vượt vài trăm KB dù vườn có 721 lô.
+    expect(board.body.items.every((item) => !('story' in item))).toBe(true);
+    expect(JSON.stringify(board.body).length).toBeLessThan(250_000);
+    // Lô đã giao có mốc Chăm sóc nằm cả trong 200 thẻ đầu lẫn ngoài đó đều tính Đã bán (cùng một quy tắc).
+    const deliveredInCards = board.body.items.filter(
+      (item) => item.status === 'published' && item.deliveredQty > 0,
+    );
+    expect(deliveredInCards).toHaveLength(30);
+    expect(deliveredInCards.every((item) => item.latestStage?.startsWith('Chăm sóc'))).toBe(true);
+
+    // Lọc theo trạng thái: mỗi nhóm đếm đúng cả khi phải quét ngoài 200 thẻ.
+    const closed = await farm.client.get('/api/my/batches/board?status=closed');
+    expect(closed.body.total).toBe(251);
+    expect(closed.body.truncated).toBe(true);
+    expect(closed.body.stageCounts['da-ban']).toBe(251);
+    const draft = await farm.client.get('/api/my/batches/board?status=draft');
+    expect(draft.body.total).toBe(200);
+    expect(draft.body.truncated).toBe(false);
+    expect(draft.body.stageCounts['lam-dat']).toBe(100);
+    expect(draft.body.stageCounts['xuong-giong']).toBe(100);
+    const revoked = await farm.client.get('/api/my/batches/board?status=revoked');
+    expect(revoked.body.total).toBe(89);
+    expect(revoked.body.stageCounts['thu-hoi']).toBe(89);
+    const published = await farm.client.get('/api/my/batches/board?status=published');
+    expect(published.body.total).toBe(181);
+    expect(published.body.stageCounts['da-ban']).toBe(80);
+    expect(published.body.stageCounts['cham-soc']).toBe(100);
+    expect(published.body.stageCounts['xuong-giong']).toBe(1);
   });
 });

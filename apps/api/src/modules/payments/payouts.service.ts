@@ -506,12 +506,26 @@ export class PayoutsService {
             .limit(100 - waiting.length)
             .getRawMany()
         : [];
-    const invoices = await manager.find(Invoice, {
-      select: { id: true, invoiceNumber: true, amountVnd: true, orderId: true },
-      where: { type: 'vat_request' },
-      order: { invoiceNumber: 'DESC' },
-      take: 100,
-    });
+    // Dùng cùng mã đơn với màn chi tiết. Danh sách không cần nội dung chứng từ hay thông tin xuất hóa đơn.
+    const invoices = await manager
+      .createQueryBuilder(Invoice, 'i')
+      .innerJoin(Order, 'o', 'o.id = i.orderId')
+      .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
+      .select('i.id', 'id')
+      .addSelect('i.type', 'type')
+      .addSelect('i.invoiceNumber', 'invoiceNumber')
+      .addSelect('i.amountVnd', 'amountVnd')
+      .addSelect('i.orderId', 'orderId')
+      .addSelect('i.createdAt', 'createdAt')
+      .addSelect('q.code', 'orderCode')
+      .where('i.type = :type', { type: 'vat_request' })
+      .orderBy('i.invoiceNumber', 'DESC')
+      .limit(100)
+      .getRawMany<
+        Pick<Invoice, 'id' | 'type' | 'invoiceNumber' | 'amountVnd' | 'orderId' | 'createdAt'> & {
+          orderCode: string;
+        }
+      >();
     // 100 giao dịch mới nhất, chỉ để xem nhanh; hàng chờ phía trên không lọc từ danh sách này.
     const payments = await manager.find(PaymentTransaction, {
       order: { createdAt: 'DESC' },

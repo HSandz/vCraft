@@ -1,5 +1,4 @@
 import type { BrandName } from '../../components/brand-image';
-import type { TimelineEntry } from '../../components/timeline';
 
 export interface VillageSource {
   id: number;
@@ -9,12 +8,29 @@ export interface VillageSource {
   note: string;
 }
 
+export interface VillageFact {
+  key: string;
+  label: string;
+  value: string;
+  sourceIds?: number[];
+}
+
+export interface VillageTimelineItem {
+  key: string;
+  date: string;
+  title: string;
+  description: string;
+  sourceIds: number[];
+  active?: boolean;
+}
+
 export interface VillageSpecialty {
   key: string;
   title: string;
   eyebrow: string;
   body: string;
-  citations: string;
+  sourceIds: number[];
+  citationNote?: string;
   brandId: BrandName;
   alt: string;
 }
@@ -78,42 +94,61 @@ export const VILLAGE_SOURCES: VillageSource[] = [
   },
 ];
 
-export const VILLAGE_FACTS = [
-  { label: 'Vị trí hành chính', value: 'Phường Tây Tựu, TP. Hà Nội [8]' },
-  { label: 'Tọa độ trung tâm', value: '21.0694° N, 105.7393° E' },
-  { label: 'Hoa chủ lực', value: 'Cúc, hồng, ly, đồng tiền, thược dược, lay ơn [3][7]' },
-  { label: 'Diện tích tại chỗ', value: 'Khoảng 280 – 300 ha (VietNamNet) [6]' },
-  { label: 'Mùa cao điểm', value: 'Vụ Đông – Xuân và cận Tết Nguyên đán [5][7]' },
+export const VILLAGE_FACTS: VillageFact[] = [
+  { key: 'admin', label: 'Vị trí hành chính', value: 'Phường Tây Tựu, TP. Hà Nội', sourceIds: [8] },
+  { key: 'coord', label: 'Tọa độ trung tâm', value: '21.0694° N, 105.7393° E' },
+  {
+    key: 'flowers',
+    label: 'Hoa chủ lực',
+    value: 'Cúc, hồng, ly, đồng tiền, thược dược, lay ơn',
+    sourceIds: [3, 7],
+  },
+  {
+    key: 'area',
+    label: 'Diện tích tại chỗ',
+    value: 'Khoảng 280 – 300 ha',
+    sourceIds: [6],
+  },
+  {
+    key: 'season',
+    label: 'Mùa cao điểm',
+    value: 'Vụ Đông – Xuân và cận Tết Nguyên đán',
+    sourceIds: [5, 7],
+  },
 ];
 
-export const VILLAGE_TIMELINE: TimelineEntry[] = [
+export const VILLAGE_TIMELINE: VillageTimelineItem[] = [
   {
     key: '1930s',
     date: 'Thập niên 1930',
-    title: 'Khởi nguồn nghề trồng hoa [1][2]',
+    title: 'Khởi nguồn nghề trồng hoa',
     description:
       'Người dân Tây Tựu bắt đầu trồng hoa cắt cành ven sông Nhuệ, đặt nền móng cho vùng hoa truyền thống lâu đời ở ngoại thành Hà Nội.',
+    sourceIds: [1, 2],
   },
   {
     key: '1990s',
     date: 'Đầu thập niên 1990',
-    title: 'Chuyển dịch sang vùng chuyên canh hoa hàng hóa [2]',
+    title: 'Chuyển dịch sang vùng chuyên canh hoa hàng hóa',
     description:
       'Diện tích hoa mở rộng mạnh để cung ứng cho nội đô Hà Nội và các tỉnh lân cận; nhiều hộ thuê thêm đất trồng hoa tại những xã giáp ranh.',
+    sourceIds: [2],
   },
   {
     key: '2017',
     date: 'Tháng 3/2017',
-    title: 'Đón nhận danh hiệu Làng nghề truyền thống Hà Nội [1]',
+    title: 'Đón nhận danh hiệu Làng nghề truyền thống Hà Nội',
     description:
       'Tây Tựu chính thức được công nhận danh hiệu Làng nghề truyền thống của Thủ đô, ghi nhận nghề hoa gắn bó nhiều thế hệ.',
+    sourceIds: [1],
   },
   {
     key: '2025',
     date: 'Năm 2025',
-    title: 'Giữ tên Phường Tây Tựu trong đơn vị hành chính mới [8]',
+    title: 'Giữ tên Phường Tây Tựu trong đơn vị hành chính mới',
     description:
       'Theo Nghị quyết 1656/NQ-UBTVQH15, địa danh Phường Tây Tựu tiếp tục được giữ nguyên, bảo toàn bản sắc làng hoa ven đô.',
+    sourceIds: [8],
     active: true,
   },
 ];
@@ -124,7 +159,7 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     eyebrow: 'kỹ thuật điều tiết ánh sáng',
     title: 'Ruộng cúc thắp đèn ban đêm',
     body: 'Vào giai đoạn tháng 9 đến tháng 11 âm lịch, nông dân thắp đèn giăng ngang luống để duy trì tổng thời gian chiếu sáng khoảng 14–16 giờ mỗi ngày. Ánh đèn kéo dài pha sinh trưởng, ngăn cây ra nụ sớm, giúp thân cứng cáp và bông to hơn; trước Tết khoảng một tháng mới tắt đèn đồng loạt để hoa nở đúng dịp.',
-    citations: 'Nguồn: Dân Trí [4], Tuổi Trẻ / PLO [5]',
+    sourceIds: [4, 5],
     brandId: 'lamp-buds',
     alt: 'Hàng đèn vàng sưởi luống hoa cúc ban đêm ở Tây Tựu',
   },
@@ -133,7 +168,7 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     eyebrow: 'canh tác hoa cao cấp',
     title: 'Nhà lưới che sương và trồng hoa ly',
     body: 'Bên cạnh các luống cúc ngoài trời, nhiều hộ đầu tư khung nhà lưới kiểm soát nắng mưa và nhiệt độ cho hoa ly, đồng tiền và các giống hoa nhạy thời tiết, giữ cánh hoa sạch và đồng đều suốt vụ Đông – Xuân.',
-    citations: 'Nguồn: Tuổi Trẻ / PLO [5], Nhân Dân [3]',
+    sourceIds: [5, 3],
     brandId: 'village-greenhouse',
     alt: 'Khu nhà lưới trồng hoa tại Tây Tựu',
   },
@@ -142,7 +177,7 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     eyebrow: 'nhịp giao thương rạng sáng',
     title: 'Phiên chợ hoa đêm Tây Tựu',
     body: 'Từ khoảng 22 giờ đêm đến 3–4 giờ sáng hôm sau, dọc tuyến đường chính dài hơn 1 km của làng tấp nập xe chở hoa tươi vừa cắt. Đây là điểm giao dịch trực tiếp giữa nhà vườn và thương lái trước khi hoa tỏa đi khắp chợ nội đô.',
-    citations: 'Nguồn: VietNamNet [6]',
+    sourceIds: [6],
     brandId: 'night-market',
     alt: 'Chợ hoa đêm Tây Tựu nhộn nhịp dưới ánh đèn',
   },
@@ -151,7 +186,8 @@ export const VILLAGE_SPECIALTIES: VillageSpecialty[] = [
     eyebrow: 'nếp giữ hoa tại sân vườn',
     title: 'Nghề phân cỡ nụ và bó giấy kraft',
     body: 'Hoa cắt từ sương sớm được tuyển từng cành theo cỡ nụ và độ dài thân, bó gọn trong lớp giấy kraft mộc để vừa giữ ẩm tự nhiên vừa hạn chế dập cánh trên đường vận chuyển.',
-    citations: 'Ghi nhận thực địa tại các hộ trồng hoa Tây Tựu',
+    sourceIds: [],
+    citationNote: 'Ghi nhận thực địa tại các hộ trồng hoa Tây Tựu',
     brandId: 'village-kraft',
     alt: 'Bó hoa tươi bọc giấy kraft tại nhà vườn Tây Tựu',
   },

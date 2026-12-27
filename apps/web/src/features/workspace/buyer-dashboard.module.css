@@ -1,4 +1,166 @@
+/* Khối ưu tiên bước gần nhất trên nền giấy sáng, viền nhấn tím mận (hoặc đỏ khi quá hạn/trễ); không lồng thẻ. */
+.focus {
+  display: grid;
+  gap: 14px 24px;
+  align-items: center;
+  border-inline-start: 3px solid var(--night);
+  background: var(--paper);
+}
+.focus[data-urgent] {
+  border-inline-start-color: var(--error);
+}
+.focusBody {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.focusEyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.focusKicker {
+  color: var(--night);
+  font-size: 13px;
+  font-weight: 600;
+}
+.focus[data-urgent] .focusKicker {
+  color: var(--error);
+}
+.secondaryCreate {
+  display: flex;
+  justify-content: flex-end;
+  margin-block: -8px 20px;
+}
+.secondaryCreate a {
+  min-height: 44px;
+}
+.focusCount {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.focus .focusBody .focusTitle:first-of-type {
+  margin: 0;
+  font-size: clamp(22px, 2vw, 26px);
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.focusTitle a {
+  color: var(--ink);
+  text-decoration: none;
+}
+.focusTitle a:hover {
+  color: var(--link-hover);
+}
+.focusMeta {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.focusAside {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.focusDue {
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.focusDueLabel {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.focusDueLabel strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.dueTime {
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.dueUrgent {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.focusActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  inline-size: 100%;
+}
+.moreLink {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  color: var(--night);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.moreLink:hover {
+  color: var(--link-hover);
+}
+@media (max-width: 719px) {
+  .focusActions {
+    gap: 2px;
+  }
+  .focusActions > a:first-child {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+}
+@media (min-width: 720px) {
+  .focus {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .focusAside {
+    justify-items: end;
+    text-align: end;
+  }
+  .focusActions {
+    justify-content: flex-end;
+    inline-size: auto;
+  }
+}
+
+.workColumn {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+}
+.todoLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+.todoLinks a {
+  color: var(--night);
+  font-weight: 600;
+  text-decoration: none;
+}
+.todoLinks a:hover {
+  color: var(--link-hover);
+}
+.expandRow {
+  margin-block-start: 10px;
+  padding-block-start: 8px;
+  border-block-start: 1px solid var(--line);
+}
+
 /* Vé sắp tới: không có khung trong khung; dữ kiện hai cột, mã QR bên dưới. */
+.nextTicketPrimary {
+  border-inline-start: 3px solid var(--night);
+}
 .next {
   display: grid;
   gap: 10px;
@@ -41,7 +203,7 @@
 }
 
 @media (min-width: 1200px) {
-  .priorities:has(.nextTicket) {
+  .priorities:has(.workColumn):has(.nextTicket) {
     display: grid;
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
     align-items: start;

@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { useChoiceHighlight } from '../lib/use-choice-highlight';
 import { Link } from 'react-router';
 import { Radio } from './controls';
 import { date, money } from '../lib/format';
@@ -32,21 +33,33 @@ export function Segmented({
   onChange: (value: string) => void;
 }) {
   const name = useId();
+  const { trackRef, overlayRef, select } = useChoiceHighlight(options, value, onChange);
   return (
     <fieldset className={styles.segmented}>
       <legend>{label}</legend>
-      <div>
+      <div ref={trackRef} className={styles.segmentedTrack}>
         {options.map((option) => (
-          <label key={option.value}>
+          <label key={option.value} className={styles.segmentedOption}>
             <Radio
               name={name}
               value={option.value}
               checked={option.value === value}
-              onChange={() => onChange(option.value)}
+              onChange={() => select(option.value)}
             />
-            <span>{option.label}</span>
+            <span className={styles.segmentedText} data-choice="" data-label={option.label}>
+              {option.label}
+            </span>
           </label>
         ))}
+        <div ref={overlayRef} className={styles.segmentedActiveLayer} aria-hidden="true">
+          {options.map((option) => (
+            <span
+              key={option.value}
+              className={styles.segmentedActiveItem}
+              data-label={option.label}
+            />
+          ))}
+        </div>
       </div>
     </fieldset>
   );

@@ -163,6 +163,39 @@ test('ảnh duyệt nhận diện: toàn bộ trang công khai và xác thực �
   expect(csp).toEqual([]);
 });
 
+test('thẻ hoa đầu chọn ảnh thứ hai đủ nét và đổi góc bằng bàn phím khi giảm chuyển động', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/hoa?tim=Cúc+pha+lê+vàng+cắt+cành&nha-vuon=vuon-cuc-ong-lam');
+  const photo = page.getByRole('link', { name: 'Xem Cúc pha lê vàng cắt cành', exact: true });
+  const front = photo.locator(':scope > img');
+  const alternate = photo.locator('span[aria-hidden="true"]');
+  await expect(front).toHaveAttribute('fetchpriority', 'high');
+  if (page.viewportSize()!.width < 768) {
+    const card = page.locator('main article').first();
+    expect((await photo.boundingBox())!.width).toBeCloseTo((await card.boundingBox())!.width, 0);
+  }
+  const back = alternate.locator('img');
+  await expect(back).toHaveAttribute('sizes', (await front.getAttribute('sizes'))!);
+  await photo.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(photo).toBeFocused();
+  await expect(alternate).toHaveCSS('opacity', '1');
+  expect(await alternate.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+  const source = await back.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    return { width: img.clientWidth * devicePixelRatio, url: img.currentSrc };
+  });
+  if (source.width > 480) expect(source.url).toMatch(/\/medium$/);
+  await page.keyboard.press('Tab');
+  await expect(alternate).toHaveCSS('opacity', '0');
+  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+    await photo.hover();
+    await expect(alternate).toHaveCSS('opacity', '1');
+  }
+});
+
 test('danh mục cân thẻ và chỉ đặt một dải ảnh giữa các sản phẩm', async ({ page }) => {
   await page.goto('/hoa');
   const cards = page.locator('main article');
@@ -173,10 +206,49 @@ test('danh mục cân thẻ và chỉ đặt một dải ảnh giữa các sản
   await expect(page.locator('body')).not.toContainText('Ảnh minh họa');
   await expect(page.locator('footer a[href="/nguon-anh"]')).toHaveCount(1);
   await page.evaluate(() => document.fonts.ready);
-  const heights = await cards.evaluateAll((items) =>
-    items.map((el) => el.getBoundingClientRect().height),
+  const rows = await cards.evaluateAll((items) =>
+    items.map((el) => {
+      const box = el.getBoundingClientRect();
+      const action = el.querySelector('button:not([data-secondary])')!.getBoundingClientRect();
+      const title = el.querySelector('h2')!.getBoundingClientRect();
+      const price = el.querySelector('p strong')!.getBoundingClientRect();
+      return {
+        top: box.top,
+        bottom: box.bottom,
+        title: title.top,
+        price: price.top,
+        action: action.top,
+        actionBottom: action.bottom,
+        fits:
+          Math.max(action.right, title.right, price.right) <= box.right + 2 &&
+          Math.min(action.left, title.left, price.left) >= box.left - 2 &&
+          action.bottom <= box.bottom + 1,
+      };
+    }),
   );
-  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
+  for (const row of rows) {
+    expect(row.fits).toBe(true);
+    const first = rows.find((item) => Math.abs(item.top - row.top) < 1)!;
+    for (const key of ['bottom', 'title', 'price', 'action'] as const)
+      expect(Math.abs(row[key] - first[key]), 'Căn cùng hàng ' + key).toBeLessThan(1);
+  }
+  const { width, height } = page.viewportSize()!;
+  if (width === 1440 && height >= 900) {
+    expect(rows.slice(0, 3).every((item) => item.actionBottom <= height)).toBe(true);
+    // Giữ chỗ cho tên ba dòng kể cả khi dữ liệu demo thay đổi giữa các lần chạy.
+    await page.setViewportSize({ width, height: 900 });
+    const title = cards.nth(2).locator('h2');
+    await title.evaluate((heading) => (heading.style.minBlockSize = '3lh'));
+    const firstRowEnd = await cards.evaluateAll((items) =>
+      Math.max(...items.slice(0, 3).map((item) => item.getBoundingClientRect().bottom)),
+    );
+    expect(firstRowEnd, 'Hàng đầu hiện trọn tên ba dòng, giá và thao tác').toBeLessThanOrEqual(900);
+    await title.evaluate((heading) => heading.style.removeProperty('min-block-size'));
+    await page.setViewportSize({ width, height });
+  } else if (width === 390 && height >= 844) {
+    expect(rows[0].actionBottom).toBeLessThanOrEqual(height);
+    expect(rows[1].bottom - rows[1].top).toBeLessThan(rows[0].bottom - rows[0].top);
+  }
   if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
     await strip.hover();
     await expect(strip).toHaveCSS('color', 'rgb(255, 255, 255)');
@@ -208,7 +280,7 @@ test('thẻ trải nghiệm căn từng dòng thông tin và nút đặt theo h�
   );
   expect(rows.length).toBe((page.viewportSize()?.width ?? 0) < 768 ? 1 : 3);
   for (const row of rows) {
-    expect(row.bottomGap).toBeCloseTo(17, 0);
+    expect(row.bottomGap).toBeCloseTo(0, 0);
     const first = rows.find((item) => item.top === row.top)!;
     expect(row.lines).toHaveLength(8);
     row.lines.forEach((line, i) => expect(Math.abs(line - first.lines[i])).toBeLessThan(1));

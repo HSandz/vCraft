@@ -121,8 +121,58 @@
 :global([data-console] [data-detail-column]) .facts dd {
   text-align: end;
 }
+@container (width < 286px) {
+  :global([data-console] [data-detail-column]) .facts > div {
+    column-gap: 8px;
+  }
+  :global([data-console] [data-detail-column]) .facts dt {
+    flex-shrink: 0;
+    max-inline-size: 43%;
+  }
+}
 :global([data-console] [data-detail-column]) .actions,
 :global([data-console] [data-detail-column]) .actions > *,
 :global([data-console] [data-detail-column]) .actions > * > button {
   inline-size: 100%;
+}
+
+.toggle {
+  display: none;
+}
+@container workspace-detail (width < 960px) {
+  .toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-block-size: 44px;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    border-block-start: 1px solid var(--line);
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--link);
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .toggle svg {
+    inline-size: 16px;
+    block-size: 16px;
+    flex: none;
+    transition: transform 160ms ease-out;
+  }
+  .toggle[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  :global([data-detail-column]) .toggle[aria-expanded='false'] + .facts {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toggle svg {
+    transition: none;
+  }
 }

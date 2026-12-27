@@ -1,8 +1,9 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import { Disclosure } from '../../components/disclosure';
 import { Drawer } from '../../components/drawer';
+import { PanelPresence } from '../../components/panel-presence';
 import { Seal } from '../../components/ornament';
 import { Button, StatusPill } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
@@ -11,14 +12,23 @@ import { DataTable, type Column } from '../workspace/data-table';
 import { Command } from '../workspace/forms';
 import { bidStatus, quotePath, type Bid, type RequestDetail } from './api';
 import styles from './bid-comparison.module.css';
+import { contributorToneIndex } from './coverage-panel';
 import { QuotedFlowers, RevisionPanel } from './rfq-lines';
+import { resolveBidDrawerAction } from './rfq-lines-model';
 
 const farmName = (bid: Bid) => bid.artisan?.name ?? 'Nhà vườn';
+const dotTones = [styles.dotNight, styles.dotLeaf, styles.dotKraft];
 
-function FarmCell({ bid }: { bid: Bid }) {
+function FarmCell({ bid, toneIndex }: { bid: Bid; toneIndex?: number | null }) {
   return (
     <span className={styles.farm}>
       <span className={styles.farmRow}>
+        {toneIndex !== null && toneIndex !== undefined && (
+          <span
+            className={`${styles.toneDot} ${dotTones[toneIndex] ?? styles.dotNight}`}
+            aria-hidden="true"
+          />
+        )}
         {bid.artisan ? (
           <Link to={'/nha-vuon/' + bid.artisan.slug}>{bid.artisan.name}</Link>
         ) : (
@@ -74,7 +84,10 @@ function columns(request: RequestDetail): Column<Bid>[] {
                   {ratio !== null && (
                     <div className={styles.qtyBarWrap} aria-label={`Đáp ứng ${ratio}% nhu cầu`}>
                       <div className={styles.qtyTrack}>
-                        <span className={styles.qtyFill} style={{ width: `${ratio}%` }} />
+                        <span
+                          className={styles.qtyFill}
+                          style={{ transform: `scaleX(${ratio / 100})` }}
+                        />
                       </div>
                       <span className={styles.sub}>{ratio}% nhu cầu</span>
                     </div>
@@ -167,7 +180,7 @@ function quotedRows(request: RequestDetail, bid: Bid) {
   });
 }
 
-/** Khách mua: mỗi chào giá là một khối của cùng một bảng, hàng đầu có nút, bên dưới là từng loại hoa. */
+/** Khách mua: mỗi chào giá là một khối của cùng một bảng, hàng đầu có nút, bên dưới là từng loại hoa và ghi chú. */
 function BidBlocks({
   request,
   actions,
@@ -176,12 +189,15 @@ function BidBlocks({
   actions: (bid: Bid) => ReactNode;
 }) {
   return (
-    <table className={styles.bids} aria-label="So sánh chào giá">
+    <table
+      className={styles.bids}
+      aria-label={request.bids.length === 1 ? 'Thông tin chào giá' : 'So sánh chào giá'}
+    >
       {request.bids.map((bid) => (
         <tbody key={bid.id}>
           <tr className={styles.bidHead}>
             <th scope="row">
-              <FarmCell bid={bid} />
+              <FarmCell bid={bid} toneIndex={contributorToneIndex(request, bid.id)} />
             </th>
             <td>
               <strong className={styles.bidTotal}>{money(bid.total)}</strong>
@@ -207,6 +223,15 @@ function BidBlocks({
               </td>
             </tr>
           ))}
+          {bid.note && (
+            <tr className={styles.bidNoteRow}>
+              <td colSpan={4}>
+                <p className={styles.bidNote}>
+                  <span>Ghi chú nhà vườn:</span> {bid.note}
+                </p>
+              </td>
+            </tr>
+          )}
         </tbody>
       ))}
     </table>
@@ -215,7 +240,7 @@ function BidBlocks({
 
 /**
  * So sánh các chào giá trên một bảng. Mỗi dòng có nút nhắn tin và, khi chào giá đủ số lượng, nút chấp nhận;
- * ghi chú, giá từng dòng hoa và đề nghị chỉnh sửa nằm trong phần mở rộng bên dưới.
+ * ghi chú nhà vườn hiển thị ngay trên dòng, chỉ mở ngăn khi cần gửi hoặc xem đề nghị chỉnh sửa.
  */
 export function BidComparison({
   request,
@@ -231,74 +256,86 @@ export function BidComparison({
   const partial = request.bids.filter(
     (bid) => canDecide && bid.status === 'submitted' && !bid.coversRequest,
   );
-  const canRevise = (bid: Bid) => request.phase === 'receiving' && bid.status === 'submitted';
-  const detailed = (bid: Bid) => Boolean(bid.note || bid.revision || canRevise(bid));
   const [openId, setOpenId] = useState<string | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
   const opened = request.bids.find((bid) => bid.id === openId);
-  const actions = (bid: Bid) => (
-    <>
-      {acceptable(bid) && (
-        <Command
-          dialogFields
-          endpoint={`${quotePath}/${request.id}/accept-bid`}
-          label="Chấp nhận chào giá"
-          extra={<Checkbox name="payUpfront" label="Thanh toán toàn bộ ngay sau khi chấp nhận" />}
-          collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
-          confirm={
-            <>
-              <p>
-                Bạn chấp nhận chào giá của <strong>{farmName(bid)}</strong>:
-              </p>
-              {multiLine ? (
-                <>
-                  <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
-                  <strong>Tổng chào giá {money(bid.total)}</strong>
-                </>
-              ) : (
-                <ul>
-                  <li>
-                    Số lượng: {bid.quantity.toLocaleString('vi-VN')} {unit}
-                  </li>
-                  <li>
-                    Đơn giá: {money(bid.unitPrice)} / {unit}
-                  </li>
-                  <li>
-                    Thành tiền: <strong>{money(bid.total)}</strong>
-                  </li>
-                </ul>
-              )}
-              <p>
-                Chào giá này được chọn và hệ thống tạo đơn hàng với nhà vườn này. Không hoàn tác
-                được.
-              </p>
-            </>
-          }
-          body={{ bidId: bid.id, bidVersion: bid.version }}
-          after={onOrder}
-        />
-      )}
-      {detailed(bid) && (
-        <Button
-          type="button"
-          tone="secondary"
-          aria-label={`${canRevise(bid) && !bid.revision ? 'Đề nghị chỉnh sửa' : 'Chi tiết'} chào giá của ${farmName(bid)}`}
-          onClick={() => setOpenId(bid.id)}
-        >
-          {canRevise(bid) && !bid.revision ? 'Đề nghị sửa' : 'Chi tiết'}
-        </Button>
-      )}
-      {request.invitedFarms
-        ?.filter((farm) => farm.slug === bid.artisan?.slug)
-        .map((farm) => (
-          <ThreadAction
-            key={farm.id}
-            label="Nhắn tin"
-            ariaLabel={`Nhắn tin với ${farm.name}`}
-            context={{ contextType: 'rfq_thread', contextId: request.id, artisanId: farm.id }}
+  const openDrawer = (bidId: string, trigger: HTMLElement) => {
+    returnFocusRef.current = trigger;
+    setOpenId(bidId);
+  };
+  const closeDrawer = () => {
+    setOpenId(null);
+    const trigger = returnFocusRef.current;
+    returnFocusRef.current = null;
+    if (trigger?.isConnected) requestAnimationFrame(() => trigger.focus());
+  };
+  const actions = (bid: Bid) => {
+    const drawerAction = resolveBidDrawerAction(request.phase, bid);
+    return (
+      <>
+        {acceptable(bid) && (
+          <Command
+            dialogFields
+            endpoint={`${quotePath}/${request.id}/accept-bid`}
+            label="Chấp nhận chào giá"
+            extra={<Checkbox name="payUpfront" label="Thanh toán toàn bộ ngay sau khi chấp nhận" />}
+            collect={(values) => ({ payUpfront: values.get('payUpfront') === 'on' })}
+            confirm={
+              <>
+                <p>
+                  Bạn chấp nhận chào giá của <strong>{farmName(bid)}</strong>:
+                </p>
+                {multiLine ? (
+                  <>
+                    <QuotedFlowers lines={request.lineItems ?? []} bid={bid} />
+                    <strong>Tổng chào giá {money(bid.total)}</strong>
+                  </>
+                ) : (
+                  <ul>
+                    <li>
+                      Số lượng: {bid.quantity.toLocaleString('vi-VN')} {unit}
+                    </li>
+                    <li>
+                      Đơn giá: {money(bid.unitPrice)} / {unit}
+                    </li>
+                    <li>
+                      Thành tiền: <strong>{money(bid.total)}</strong>
+                    </li>
+                  </ul>
+                )}
+                <p>
+                  Chào giá này được chọn và hệ thống tạo đơn hàng với nhà vườn này. Không hoàn tác
+                  được.
+                </p>
+              </>
+            }
+            body={{ bidId: bid.id, bidVersion: bid.version }}
+            after={onOrder}
           />
-        ))}
-    </>
-  );
+        )}
+        {drawerAction && (
+          <Button
+            type="button"
+            tone="secondary"
+            aria-label={`${drawerAction === 'revise' ? 'Đề nghị chỉnh sửa' : 'Xem đề nghị chỉnh sửa'} chào giá của ${farmName(bid)}`}
+            onClick={(event) => openDrawer(bid.id, event.currentTarget)}
+          >
+            {drawerAction === 'revise' ? 'Đề nghị sửa' : 'Xem đề nghị sửa'}
+          </Button>
+        )}
+        {request.invitedFarms
+          ?.filter((farm) => farm.slug === bid.artisan?.slug)
+          .map((farm) => (
+            <ThreadAction
+              key={farm.id}
+              label="Nhắn tin"
+              ariaLabel={`Nhắn tin với ${farm.name}`}
+              context={{ contextType: 'rfq_thread', contextId: request.id, artisanId: farm.id }}
+            />
+          ))}
+      </>
+    );
+  };
   return (
     <>
       <BidBlocks request={request} actions={actions} />
@@ -310,19 +347,21 @@ export function BidComparison({
             : 'Với yêu cầu gửi trực tiếp, bạn có thể hủy yêu cầu hoặc tạo yêu cầu mới với số lượng phù hợp.'}
         </p>
       )}
-      {opened && (
-        <BidDrawer
-          request={request}
-          bid={opened}
-          sendable={canRevise(opened) && !opened.revision}
-          onClose={() => setOpenId(null)}
-        />
-      )}
+      <PanelPresence>
+        {opened && (
+          <BidDrawer
+            request={request}
+            bid={opened}
+            sendable={resolveBidDrawerAction(request.phase, opened) === 'revise'}
+            onClose={closeDrawer}
+          />
+        )}
+      </PanelPresence>
     </>
   );
 }
 
-/** Ghi chú của vườn và đề nghị chỉnh sửa một chào giá. */
+/** Đề nghị chỉnh sửa hoặc xem đề nghị đã gửi cho một chào giá. */
 function BidDrawer({
   request,
   bid,
@@ -339,18 +378,24 @@ function BidDrawer({
   return (
     <Drawer
       open
-      size="wide"
-      title={`Chào giá của ${farmName(bid)}`}
+      size={sendable ? 'wide' : 'default'}
+      title={
+        sendable ? `Đề nghị sửa chào giá · ${farmName(bid)}` : `Đề nghị sửa · ${farmName(bid)}`
+      }
       onClose={onClose}
       footer={
         sendable ? (
-          <Button form={formId} busy={busy} disabled={busy}>
-            Gửi đề nghị
-          </Button>
+          <>
+            <Button type="button" tone="quiet" disabled={busy} onClick={onClose}>
+              Hủy
+            </Button>
+            <Button form={formId} busy={busy} disabled={busy}>
+              Gửi đề nghị
+            </Button>
+          </>
         ) : undefined
       }
     >
-      {bid.note && <p>{bid.note}</p>}
       <RevisionPanel
         request={request}
         bid={bid}

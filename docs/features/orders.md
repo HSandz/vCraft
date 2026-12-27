@@ -30,6 +30,8 @@ Sau rà soát vòng 6, các thao tác không hoàn tác ở màn đơn đều h�
 
 ### Bước tiếp theo trên chi tiết đơn sỉ
 
+Khách mua và Ban quản lý đối chiếu địa chỉ giao của khách với từng địa chỉ vườn lấy hoa. [Chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) dùng hình thức nhận của đơn và thông tin liên hệ của từng phần hàng. Với xe lạnh nhiều vườn, từng vườn là điểm lấy hoa. Điểm hẹn cuối cùng theo [lịch chuyến](logistics.md).
+
 [Dải trạng thái](../../apps/web/src/features/orders/pages.tsx) đặt hạn đặt cọc hoặc kiểm nhận ngay dưới tiêu đề. Khi đến lượt khách, nút chính dẫn tới bảng thanh toán hoặc mở xác nhận nhận đủ cho phần giao tương ứng. Mục **Các phần phân bổ** hiển thị dạng lưới thẻ gọn ([orders.module.css](../../apps/web/src/features/orders/orders.module.css)): mỗi thẻ có tiêu đề nhà vườn kèm huy hiệu trạng thái (`StatusPill`), lưới thông số bằng `FactList` (số lượng, thành tiền, ngày cam kết, tiến độ giao, và với khách mua còn có hạn kiểm nhận cùng nhãn “Đã đánh giá n★” kèm ngày; địa chỉ giao chiếm trọn hàng, điện thoại nhận hàng là liên kết gọi), danh sách dòng hoa/lô liên kết và một hàng thao tác thống nhất (nhắn tin, kiểm nhận, khiếu nại, hủy phần). Các chứng từ xuất hiện theo từng dòng; ảnh bàn giao mở trực tiếp qua trình xem ảnh toàn màn hình (`PhotoLightbox`).
 
 ### Đơn mua lẻ (`/don-mua`) và chi tiết đơn bán lẻ
@@ -40,7 +42,7 @@ API chi tiết đơn và các lệnh đặt cọc, xác nhận nhận đủ vẫ
 
 ### Danh sách giám sát và phản ánh của BQL
 
-[Bảng đơn sỉ quản trị](../../apps/web/src/features/orders/pages.tsx) hiển thị mã, số lượng, số phần đã giao, ngày cần giao và trạng thái. Dòng trễ hạn dùng dấu hiệu nổi bật. Bộ lọc và thứ tự đến từ API đơn hàng. [Bảng phản ánh](../../apps/web/src/features/orders/complaints.tsx) liên kết sang đơn và giữ nội dung, lịch sử phản hồi cùng thao tác đóng trong từng dòng. Khi gửi phản hồi, API kiểm tra vai trò, phiên bản và trạng thái phản ánh rồi ghi lịch sử và thông báo cho khách.
+[Bảng đơn sỉ quản trị](../../apps/web/src/features/orders/pages.tsx) hiển thị mã, số lượng, số phần đã giao, ngày cần giao và trạng thái. Dòng trễ hạn dùng dấu hiệu nổi bật. Bộ lọc và thứ tự đến từ API đơn hàng. [Bảng phản ánh](../../apps/web/src/features/orders/complaints.tsx) liên kết sang đơn, tóm tắt nội dung cùng trạng thái từng dòng và mở ngăn trượt phản hồi (`ComplaintDrawer`) qua nút **Xử lý** (đang mở) hoặc **Xem chi tiết** (đã xử lý) để soạn, giữ nháp tạm hoặc đóng phản ánh. Khi gửi phản hồi, API kiểm tra vai trò, phiên bản và trạng thái phản ánh rồi ghi lịch sử và thông báo cho khách.
 
 ## Backend
 
@@ -67,7 +69,9 @@ Quyền và chủ sở hữu: chỉ `@Roles('artisan')` (đã Hoạt động); h
 
 [plan-rules.ts](../../apps/api/src/modules/orders/plan-rules.ts) là các hàm thuần gợi ý và kiểm tra dòng phương án, nhãn trễ hạn, đồng thời ủy quyền tổng hợp trạng thái đơn sang [fulfillment.ts](../../apps/api/src/modules/orders/fulfillment.ts). [valuation.ts](../../apps/api/src/modules/orders/valuation.ts) tập trung toàn bộ phép tính định giá tiền đồng nguyên (thành tiền từng dòng, tổng giá trị phương án/đơn, đơn giá bình quân, chênh lệch điều phối lại, cộng dồn an toàn) và bộ chuyển đổi cột `bigint` (`vndBigInt`) bảo đảm các đơn giá trị lớn (như 30.000 bó × 80.000 đ = 2.400.000.000 đ, vượt ngưỡng integer 32 bit 2.147.483.647) được tính và lưu chính xác qua cả chấp nhận trực tiếp, chấp nhận phương án và điều phối lại. [orders.service.ts](../../apps/api/src/modules/orders/orders.service.ts) chạy mọi lệnh ghi dưới `RequestLocker` ([quotations](quotations.md)) và đọc lại phần phân bổ ngay trong khóa, nên ghi nhận giao hai lần đồng thời chỉ một lần có hiệu lực (TC-10). `OrdersModule` phụ thuộc `QuotationsModule` một chiều để tránh vòng phụ thuộc: các lệnh chấp nhận sống ở `orders` vì chúng tạo đơn.
 
-### Kết quả giao đơn hàng dùng chung ([fulfillment.ts](../../apps/api/src/modules/orders/fulfillment.ts))
+#Khi [hoàn tất kiểm nhận](../../apps/api/src/modules/orders/fulfillment.service.ts), khách mở đơn sỉ từ thông báo. Chủ vườn phụ trách phần hàng mở thẳng phần việc để đối chiếu số đã giao. [Liên kết cho hai bên](notifications.md#mở-đúng-giao-dịch-từ-chuông-và-danh-sách) được ghi trong cùng giao dịch với kết quả kiểm nhận.
+
+## Kết quả giao đơn hàng dùng chung ([fulfillment.ts](../../apps/api/src/modules/orders/fulfillment.ts))
 
 Chi tiết đơn (`GET /api/orders/:id`) và thông báo kết thúc đơn (`order.delivered` từ `RequestLocker.resyncOrder`) dùng chung hàm thuần `summarizeOrderFulfillment` và `buildDeliveredNotification`:
 
@@ -116,7 +120,9 @@ Ghi chú tiến độ và lý do giao thiếu trong dữ liệu khởi tạo ch�
 
 **Cơ chế.** [complaints.service.ts](../../apps/api/src/modules/orders/complaints.service.ts): gửi chạy dưới khóa dòng yêu cầu gốc (`RequestLocker.run`, cùng khóa với giao hàng và hủy phần), kiểm tra chủ sở hữu và trạng thái trong khóa rồi mới ghi; chỉ mục duy nhất từng phần (`status = 'open'`) là chốt chặn cuối. Đóng khóa dòng phản ánh (`pessimistic_write`) rồi kiểm tra phiên bản: hai phiên BQL đóng cùng một phản ánh cho một 200 và một 409. Thông báo ghi cùng giao dịch: BQL khi có phản ánh mới (`complaint.created`, liên kết `/quan-tri/phan-anh-khach`; thông báo đã lưu trước 22/12/2026 vẫn giữ liên kết cũ), khách mua khi đóng (`complaint.closed`, liên kết `/don-hang/:id`).
 
-**Giao diện.** Khách mua: dưới từng phần trong [chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) hiện tiêu đề “Phản ánh gửi BQL” và danh sách kèm phản hồi của BQL (dải nhãn đậm) khi đã có phản ánh ([complaints.tsx](../../apps/web/src/features/orders/complaints.tsx)). Vùng gập “Gửi phản ánh về phần này” vẫn hiện khi có quyền gửi, kể cả khi chưa có phản ánh. Mũi tên cạnh nhãn đổi hướng khi mở. Thao tác gửi dùng `Command` với `confirm` (QT-CH-06: phản ánh không rút lại được). Dưới 10 ký tự bị trình duyệt chặn; toàn khoảng trắng đi tới máy chủ và nhận lỗi 422 cạnh ô. BQL (`admin`, `super_admin`): màn `/quan-tri/phan-anh-khach` (mục Khiếu nại, tab “Phản ánh của khách”) lọc Đang mở / Đã xử lý bằng `?trang-thai=closed`, mỗi dòng liên kết tới `/quan-tri/don-hang/:id` và có ô phản hồi bắt buộc kèm nút “Đóng phản ánh”. Đủ trạng thái tải, rỗng, lỗi (nút Thử lại) và thành công.
+**Giao diện.** Khách mua: dưới từng phần trong [chi tiết đơn](../../apps/web/src/features/orders/pages.tsx) hiện tiêu đề “Phản ánh gửi BQL” và danh sách kèm phản hồi của
+
+BQL mở `/quan-tri/phan-anh-khach`, lọc Đang mở hoặc Đã xử lý (`?trang-thai=closed`). Danh sách cho biết người gửi, mã đơn, vườn, tóm tắt và thời gian. **Xử lý** mở [ngăn phản hồi](../../apps/web/src/features/orders/complaints.tsx). **Đóng tạm** giữ nội dung riêng cho từng hồ sơ trong bộ nhớ trang cho đến khi rời hoặc tải lại trang. **Đóng phản ánh** kiểm tra 3–1.000 ký tự, yêu cầu xác nhận rồi gửi phiên bản hồ sơ và phản hồi. Chỉ xóa nháp sau khi máy chủ báo thành công. Chọn **Xem chi tiết** để đọc lại phản hồi đã gửi.
 
 | Mã ca (nhóm đặt) | Điều kiện nghiệm thu                                                                                                                               | Bằng chứng       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |

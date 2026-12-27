@@ -6,11 +6,13 @@ import { inboxRoles } from '../features/messaging/api';
 import { useNotificationStream } from '../features/notifications/api';
 import { NotificationBell } from '../features/notifications/bell';
 import { CommandSearch } from '../features/workspace/command-search';
-import { consoleTone, inFarmChannel } from '../features/workspace/navigation';
+import { consoleTone, farmChannelHome, inFarmChannel } from '../features/workspace/navigation';
 import { artisanWorkQueryOptions } from '../features/workspace/work-items';
 import { useMinWidth } from '../lib/media-query';
+import { useTabStrip } from '../lib/use-active-in-view';
 import { Icon } from './icons';
 import { InkIllustration, PatternBand } from './ornament';
+import { TabIndicator } from './tabs';
 import styles from './chrome.module.css';
 
 const navigation: readonly [string, string][] = [
@@ -119,6 +121,16 @@ function Navigation({
   );
 }
 
+function DesktopNavigation({ pathname }: { pathname: string }) {
+  const { stripRef, indicatorRef } = useTabStrip<HTMLElement>(pathname, { scrollActive: false });
+  return (
+    <nav ref={stripRef} className={styles.nav} aria-label="Điều hướng chính">
+      <Navigation />
+      <TabIndicator ref={indicatorRef} className={styles.navIndicator} />
+    </nav>
+  );
+}
+
 /** Tên khu hiện trên header gọn của khu làm việc (kế hoạch giao diện §6.1). */
 const workspaceTitle = (user: User | null | undefined, pathname: string) =>
   user?.role === 'shipper'
@@ -137,9 +149,11 @@ function spaceSwitch(user: User | null | undefined, pathname: string) {
   if (user?.role !== 'member') return null;
   if (!user.farm) return { label: 'Mở nhà vườn', to: '/mo-nha-vuon' };
   if (inFarmChannel(user, pathname)) return { label: 'Về mua hàng', to: '/khach-hang' };
+  const farmHome = farmChannelHome(user);
+  if (!farmHome) return null;
   return {
     label: 'Kênh nhà vườn',
-    to: user.farm.status === 'active' ? '/quan-ly' : '/quan-ly/ho-so',
+    to: farmHome,
   };
 }
 
@@ -451,8 +465,13 @@ function HeaderLookup() {
         document.getElementById('catalog-search') ??
         document.querySelector<HTMLInputElement>('main input[type="search"]');
       if (pageSearch instanceof HTMLInputElement) {
-        pageSearch.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        pageSearch.focus();
+        pageSearch.focus({ preventScroll: true });
+        pageSearch.scrollIntoView({
+          block: 'center',
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'instant'
+            : 'smooth',
+        });
         return;
       }
     }
@@ -515,13 +534,16 @@ function HeaderLookup() {
       <button
         type="button"
         className={styles.searchTrigger}
-        aria-label="Tìm hoa hoặc tra cứu lô"
+        aria-label="Tìm hoa, mã lô"
+        aria-description="Mở ô tìm kiếm hoa hoặc tra cứu mã lô"
         aria-controls="header-lookup"
         aria-expanded={open}
         onClick={(e) => handleTriggerClick(e.currentTarget)}
       >
         <Icon name="search" />
-        <span className={styles.searchTriggerText}>Tìm hoa, mã lô…</span>
+        <span className={styles.searchTriggerText}>
+          Tìm hoa, mã lô<span aria-hidden="true">…</span>
+        </span>
       </button>
 
       <form
@@ -544,7 +566,8 @@ function HeaderLookup() {
         <input
           ref={input}
           id="header-search-input"
-          aria-label="Tìm hoa hoặc nhập mã lô TT-"
+          aria-label="Tìm hoa, mã lô"
+          aria-description="Nhập tên hoa để tìm hoặc nhập mã lô dạng TT-2611-0001"
           type="search"
           role="combobox"
           aria-autocomplete="list"
@@ -725,9 +748,7 @@ export function SiteHeader({
                 )}
               </div>
             ) : !authOnly ? (
-              <nav className={styles.nav} aria-label="Điều hướng chính">
-                <Navigation />
-              </nav>
+              <DesktopNavigation pathname={pathname} />
             ) : null}
           </div>
 
@@ -797,7 +818,11 @@ export function SiteHeader({
                       popoverTarget="account-menu"
                       aria-controls="account-menu"
                       aria-expanded={accountOpen}
-                      aria-label={`Tài khoản: ${user.fullName}`}
+                      aria-label={
+                        avatarUrl
+                          ? `Tài khoản: ${user.fullName}`
+                          : `Tài khoản ${userInitials(user.fullName)} · ${user.fullName}`
+                      }
                     >
                       <UserAvatar name={user.fullName} src={avatarUrl} />
                     </button>
@@ -898,9 +923,8 @@ export function SiteFooter({ variant = 'full' }: { variant?: 'full' | 'slim' }) 
           </ul>
         </div>
         <div className={styles.footerCol}>
-          <h2>Liên hệ BQL</h2>
+          <h2>Đến Tây Tựu</h2>
           <p>Phường Tây Tựu, Thành phố Hà Nội</p>
-          <p>Giờ làm việc: 07:30 – 17:00 (Thứ 2 – Thứ 7)</p>
           <a
             href="https://www.google.com/maps/dir/?api=1&destination=21.0694,105.7393"
             target="_blank"
@@ -917,10 +941,7 @@ export function SiteFooter({ variant = 'full' }: { variant?: 'full' | 'slim' }) 
             <InkIllustration name="bicycle" size={48} className={styles.footerIllust} />
             <small>© {year} Ban quản lý làng hoa Tây Tựu · vBloom</small>
           </div>
-          <nav className={styles.footerBottomLinks} aria-label="Liên kết chân trang">
-            <Link to="/lang-hoa">Về Tây Tựu</Link>
-            <Link to="/ban-do">Bản đồ làng hoa</Link>
-            <Link to="/tra-cuu">Tra cứu lô</Link>
+          <nav className={styles.footerBottomLinks} aria-label="Ghi công và giấy phép">
             <Link to="/nguon-anh">Nguồn ảnh &amp; giấy phép</Link>
           </nav>
         </div>

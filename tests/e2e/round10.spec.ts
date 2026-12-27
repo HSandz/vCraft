@@ -620,7 +620,7 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await noHorizontalOverflow(page);
     }
 
-    // Nhà vườn chờ duyệt vẫn thấy Thông báo & Tài khoản ở thanh điều hướng
+    // Vườn chờ duyệt mở tài khoản từ điều hướng và xem thông báo qua chuông trên đầu trang.
     const tag = unique();
     await applyFarm(page.request, {
       email: `cho-${tag}@test.example`,
@@ -637,8 +637,17 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
     await page.goto('/quan-ly/ho-so');
     const nav = await openWorkspaceNav(page);
     await expect(nav.getByRole('link', { name: /^Hồ sơ/ })).toBeVisible();
-    await expect(nav.getByRole('link', { name: /^Thông báo/ })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Tài khoản' })).toBeVisible();
+    await closeWorkspaceNav(page);
+    const bell = page.getByRole('banner').getByRole('button', { name: /^Thông báo/ });
+    await bell.press('Enter');
+    const panel = page.getByRole('dialog', { name: 'Thông báo mới' });
+    const all = panel.getByRole('link', { name: 'Xem tất cả thông báo' });
+    await expect(all).toBeInViewport();
+    await expect(all).toHaveAttribute('href', '/thong-bao');
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(bell).toBeFocused();
 
     expect(errors).toEqual([]);
   });
@@ -1185,9 +1194,10 @@ test.describe('Vòng 10 — Khung làm việc, bộ lọc, tổng quan và thôn
       await page.goto('/thong-bao');
       const noticeLink = page
         .locator(`a[href="/don-hang/${shortOrder.id}"]`)
-        .filter({ hasText: /^Đơn hàng / })
+        .filter({ hasText: /Đã giao 600\/1.000 cành, thiếu 400 cành/ })
         .first();
       await expect(noticeLink).toBeVisible();
+      await expect(noticeLink).toContainText(/Đơn YC-/);
       await expect(noticeLink).toContainText('thiếu 400 cành');
       await expect(noticeLink).not.toContainText('đã giao đủ');
       await expect(page.locator('li', { has: noticeLink }).first()).toContainText(

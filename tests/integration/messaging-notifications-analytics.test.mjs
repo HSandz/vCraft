@@ -77,7 +77,11 @@ describe('Hộp thư, thông báo và thống kê trên lớp repository', () =>
     expect(first.body.messages).toHaveLength(50);
     expect(first.body.messages.map((m) => m.body)[0]).toBe('Tin số 3');
     expect(first.body.messages.at(-1).body).toBe('Tin số 52');
-    expect(first.body.messages[0].senderName).toBe('Khách mua thử');
+    expect(first.body.messages[0]).toMatchObject({
+      senderId: buyer.id,
+      senderName: 'Khách mua thử',
+      senderRole: 'member',
+    });
     expect(first.body.before).toBe(first.body.messages[0].id);
     const second = await farm.client.get(`${path}?before=${first.body.before}`);
     expect(second.body.messages.map((m) => m.body)).toEqual(['Tin số 1', 'Tin số 2']);
@@ -97,6 +101,15 @@ describe('Hộp thư, thông báo và thống kê trên lớp repository', () =>
 
     await write(buyer.client, `${path}/messages`, { body: 'Tin mới sau khi đọc' });
     expect((await farm.client.get('/api/inbox')).body.unread).toBe(1);
+    const reply = await write(farm.client, `${path}/messages`, { body: 'Vườn đã nhận tin' });
+    expect(reply.status).toBe(201);
+    const received = (await buyer.client.get(path)).body.messages.at(-1);
+    expect(received.senderRole).toBe('member');
+    expect(received.senderId).toBe(reply.body.senderId);
+    expect(received.senderId).not.toBe(buyer.id);
+    expect(received.senderName).toBeTruthy();
+    const stranger = await makeBuyer(ctx, 'other-thread-reader');
+    expect((await stranger.client.get(path)).status).toBe(404);
   });
 
   it('tùy chọn thông báo được gộp từng phần và hộp thư đi gửi đúng kênh', async () => {

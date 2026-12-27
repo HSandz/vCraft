@@ -52,17 +52,24 @@ async function noHorizontalOverflow(page: Page) {
 }
 
 test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực lô, Đánh giá & Quản trị', () => {
-  test('Gian hàng /nha-vuon/:slug hiển thị chỉ số uy tín, huy hiệu, hoa nổi bật, lọc nội bộ, đánh giá; /hoa hỗ trợ hộp mẫu & biến thể', async ({
+  test('Gian hàng /nha-vuon/:slug hiển thị chỉ số uy tín, huy hiệu, hoa đang bán, lọc nội bộ, đánh giá; /hoa hỗ trợ hộp mẫu & biến thể', async ({
     page,
   }) => {
     await page.goto('/nha-vuon/vuon-cuc-ong-lam');
     await expect(page.getByRole('heading', { name: 'Vườn cúc Ông Lâm' })).toBeVisible();
-    await expect(page.getByText('BQL đã xác minh', { exact: true })).toBeVisible();
+    await expect(page.getByText('Nhà vườn đã xác minh', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hoa đang bán tại vườn' })).toBeVisible();
+    const sections = page.getByRole('navigation', { name: 'Khám phá nhà vườn' });
+    await sections.getByRole('link', { name: /Lịch đón/ }).click();
+    await expect(page).toHaveURL(/muc=lich-don/);
     await expect(page.getByLabel('Chỉ số uy tín và giao dịch')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Hoa nổi bật tại vườn' })).toBeVisible();
+    await sections.getByRole('link', { name: /Nhật ký/ }).click();
+    await expect(page).toHaveURL(/muc=nhat-ky/);
     await expect(
       page.getByRole('heading', { name: 'Các lứa hoa đang mở truy xuất' }),
     ).toBeVisible();
+    await sections.getByRole('link', { name: /Đánh giá/ }).click();
+    await expect(page).toHaveURL(/muc=danh-gia/);
     await expect(
       page.getByRole('heading', { name: 'Đánh giá từ khách mua đã giao' }),
     ).toBeVisible();
@@ -71,11 +78,15 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
     await page.goto(
       '/nha-vuon/vuon-cuc-ong-lam?loai=hoa-cuc&hinh-thuc=cut&kenh=wholesale&sap-xep=best_selling&tag=keep',
     );
-    await expect(page.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
-    await expect(page.getByLabel('Dạng sản phẩm')).toHaveValue('cut');
-    await expect(page.getByLabel('Kênh mua')).toHaveValue('wholesale');
-    await expect(page.getByLabel('Sắp xếp')).toHaveValue('best_selling');
-    await page.getByRole('searchbox', { name: 'Tìm trong gian hàng' }).fill('cuc');
+    await page.getByRole('button', { name: /^Lọc/ }).click();
+    const dialog = page.getByRole('dialog', { name: 'Lọc hoa trong vườn' });
+    await expect(dialog.getByLabel('Loại hoa', { exact: true })).toHaveValue('hoa-cuc');
+    await expect(dialog.getByLabel('Dạng sản phẩm')).toHaveValue('cut');
+    await expect(dialog.getByLabel('Kênh mua')).toHaveValue('wholesale');
+    await expect(dialog.getByLabel('Sắp xếp')).toHaveValue('best_selling');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await page.getByRole('searchbox', { name: 'Tìm hoa trong vườn' }).fill('cuc');
     await expect.poll(() => new URL(page.url()).searchParams.get('q')).toBe('cuc');
     expect(new URL(page.url()).searchParams.get('tag')).toBe('keep');
     await noHorizontalOverflow(page);
@@ -224,6 +235,24 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       await reviewItem.getByRole('button', { name: 'Gửi phản hồi' }).click();
       await expect(reviewItem.getByText('Vườn cảm ơn anh/chị đã tin tưởng!')).toBeVisible();
 
+      // Không tràn trang vẫn có thể bị đè nhãn giữa hai chỉ số trên điện thoại nhỏ.
+      await farm.setViewportSize({ width: 320, height: 568 });
+      const stats = farm.getByRole('region', { name: 'Tổng hợp uy tín', exact: true });
+      await expect(stats.locator('dt')).toHaveText(['Điểm trung bình', 'Đơn hoàn tất', 'Đã bán']);
+      const overflowing = await stats.locator('dt, dd').evaluateAll((cells) =>
+        cells
+          .filter((cell) => {
+            const column = cell.parentElement!.getBoundingClientRect();
+            const text = document.createRange();
+            text.selectNodeContents(cell);
+            return Array.from(text.getClientRects()).some(
+              (rect) => rect.left < column.left - 1 || rect.right > column.right + 1,
+            );
+          })
+          .map((cell) => cell.textContent),
+      );
+      expect(overflowing).toEqual([]);
+
       // Admin can view & hide review on /quan-tri/danh-gia:
       await admin.goto('/quan-tri/danh-gia');
       await noHorizontalOverflow(admin);
@@ -304,8 +333,69 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
       await owner.getByRole('button', { name: 'Lưu hồ sơ' }).click();
       await expect(owner.getByText(/Đang chờ Ban quản lý duyệt thay đổi/)).toBeVisible();
 
-      // Admin approves the pending FarmChangeRequest in /quan-tri/duyet-nha-vuon:
-      await admin.goto('/quan-tri/duyet-nha-vuon');
+      // Admin reviews, cancels, then confirms the pending FarmChangeRequest (both detail #de-nghi and list):
+      let approveCalls = 0;
+      const trackApprove = (req: { method: () => string; url: () => string }) => {
+        if (
+          req.method() === 'POST' &&
+          /\/api\/admin\/artisans\/change-requests\/[^/]+\/approve$/.test(
+            new URL(req.url()).pathname,
+          )
+        ) {
+          approveCalls += 1;
+        }
+      };
+      admin.on('request', trackApprove);
+
+      await admin.goto(`/quan-tri/duyet-nha-vuon/${profileId}#de-nghi`);
+      const changeSection = admin.locator('#de-nghi');
+      await expect(changeSection).toBeVisible();
+      await expect(changeSection).toBeFocused();
+      await noHorizontalOverflow(admin);
+      const detailOrder = await admin.evaluate(() => {
+        const headings = Array.from(document.querySelectorAll('main h2'));
+        const evidence = headings.find((el) => el.textContent?.includes('Ảnh minh chứng'));
+        const info = headings.find((el) => el.textContent?.includes('Hồ sơ đăng ký'));
+        const section = document.getElementById('de-nghi');
+        const diff = section?.querySelector('ul');
+        const approveBtn = Array.from(section?.querySelectorAll('button') ?? []).find(
+          (el) => el.textContent?.trim() === 'Duyệt thay đổi',
+        );
+        if (!evidence || !info || !section || !diff || !approveBtn) return null;
+        return {
+          evidenceBeforeInfo: Boolean(
+            evidence.compareDocumentPosition(info) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+          infoBeforeChanges: Boolean(
+            info.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+          diffBeforeApprove: Boolean(
+            diff.compareDocumentPosition(approveBtn) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ),
+        };
+      });
+      expect(detailOrder).toEqual({
+        evidenceBeforeInfo: true,
+        infoBeforeChanges: true,
+        diffBeforeApprove: true,
+      });
+      await changeSection.getByRole('button', { name: 'Duyệt thay đổi' }).click();
+      const detailDialog = admin.getByRole('dialog', { name: 'Duyệt thay đổi?' });
+      await expect(detailDialog).toBeVisible();
+      await expect(detailDialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+      await expect(detailDialog).toContainText(initialName);
+      await expect(detailDialog).toContainText(nextName);
+      await expect(detailDialog).toContainText('VCB');
+      await expect(detailDialog).toContainText('9988776655');
+      await expect(detailDialog).toContainText('CHU VUON TEST');
+      await expect(detailDialog).toContainText('tài khoản ngân hàng nhận chi trả');
+      expect(approveCalls).toBe(0);
+      await detailDialog.getByRole('button', { name: 'Quay lại' }).click();
+      await expect(detailDialog).toBeHidden();
+      expect(approveCalls).toBe(0);
+      await expect(changeSection).toBeVisible();
+
+      await admin.goto('/quan-tri/duyet-nha-vuon?muc=de-nghi');
       await noHorizontalOverflow(admin);
       const changeCard = admin
         .getByRole('listitem')
@@ -313,7 +403,36 @@ test.describe('Phase 1 Thương mại — Gian hàng, Biến thể, Năng lực 
         .filter({ has: admin.getByRole('button', { name: 'Duyệt thay đổi' }) });
       await expect(changeCard).toBeVisible();
       await changeCard.getByRole('button', { name: 'Duyệt thay đổi' }).click();
+      const listDialog = admin.getByRole('dialog', { name: 'Duyệt thay đổi?' });
+      await expect(listDialog).toBeVisible();
+      await expect(listDialog.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+      await expect(listDialog).toContainText(initialName);
+      await expect(listDialog).toContainText(nextName);
+      await expect(listDialog).toContainText('VCB');
+      await expect(listDialog).toContainText('9988776655');
+      await expect(listDialog).toContainText('CHU VUON TEST');
+      expect(approveCalls).toBe(0);
+      await listDialog.getByRole('button', { name: 'Quay lại' }).click();
+      await expect(listDialog).toBeHidden();
+      expect(approveCalls).toBe(0);
+      await expect(changeCard).toBeVisible();
+
+      await changeCard.getByRole('button', { name: 'Duyệt thay đổi' }).click();
+      await expect(listDialog).toBeVisible();
+      await listDialog.getByRole('button', { name: 'Duyệt thay đổi', exact: true }).click();
+      await expect(listDialog).toBeHidden();
       await expect(changeCard).toHaveCount(0);
+      expect(approveCalls).toBe(1);
+      admin.off('request', trackApprove);
+
+      const updatedProfile = await api<{
+        registration: { name: string };
+        bank?: { bankAccountNumber?: string | null };
+        pendingChangeRequest?: unknown;
+      }>(admin, 'GET', `/api/admin/artisans/${profileId}`);
+      expect(updatedProfile.registration.name).toBe(nextName);
+      expect(updatedProfile.bank?.bankAccountNumber).toBe('9988776655');
+      expect(updatedProfile.pendingChangeRequest).toBeNull();
 
       // Owner creates Farm Staff via UI, staff accesses allowed routes & loses access upon revocation:
       const staffEmail = `staff-${tag}@test.example`;

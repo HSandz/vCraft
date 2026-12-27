@@ -3,7 +3,7 @@ import { Email } from '../../components/email';
 import { FactList } from '../../components/fact-list';
 import { Button } from '../../components/ui';
 import { date, money, unitName } from '../../lib/format';
-import { Command, Control, Feedback, useWrite } from '../workspace/forms';
+import { Command, Control, Feedback, MoneyControl, useWrite } from '../workspace/forms';
 import styles from '../workspace/workspace.module.css';
 import capStyles from './allocation-capacity.module.css';
 import compStyles from './bid-comparison.module.css';
@@ -15,6 +15,7 @@ import {
   type RequestDetail,
   type RfqLine,
 } from './api';
+import { buildRevisionSummary } from './rfq-lines-model';
 
 /** Các loại hoa của yêu cầu nhiều dòng: tên và số lượng ở một hàng, quy cách (nếu có) ngay dưới. */
 export function RequestedFlowers({ lines }: { lines?: RfqLine[] }) {
@@ -206,20 +207,43 @@ export function BuyerSplitMatrix({
               ? Math.min(100, Math.round((totalAllocated / line.quantity) * 100))
               : 0;
           const overLine = totalAllocated > line.quantity;
+          const segTones = [compStyles.qtySegNight, compStyles.qtySegLeaf, compStyles.qtySegKraft];
+          const remaining = Math.max(0, line.quantity - totalAllocated);
           return (
             <fieldset key={line.id} className={capStyles.bidGrid}>
               <legend>
                 {line.title} · Cần {line.quantity.toLocaleString('vi-VN')} {unitName[line.unit]}
               </legend>
               <div className={`${capStyles.wide} ${capStyles.capRow}`}>
-                <div className={compStyles.qtyTrack}>
-                  <span
-                    className={compStyles.qtyFill}
-                    style={{
-                      width: `${ratio}%`,
-                      background: overLine ? 'var(--error)' : undefined,
-                    }}
-                  />
+                <div className={compStyles.qtyTrack} aria-hidden="true">
+                  {overLine || bids.length > segTones.length ? (
+                    <span
+                      className={compStyles.qtyFill}
+                      style={{
+                        width: `${ratio}%`,
+                        background: overLine ? 'var(--error)' : undefined,
+                      }}
+                    />
+                  ) : (
+                    <>
+                      {bids.map((bid, idx) => {
+                        const qty = entered[`${bid.id}:${line.id}`] ?? 0;
+                        return (
+                          <span
+                            key={bid.id}
+                            className={`${compStyles.qtySeg} ${segTones[idx] ?? compStyles.qtySegNight}`}
+                            style={{ flexGrow: qty }}
+                          />
+                        );
+                      })}
+                      {remaining > 0 && (
+                        <span
+                          className={`${compStyles.qtySeg} ${compStyles.qtySegRest}`}
+                          style={{ flexGrow: remaining }}
+                        />
+                      )}
+                    </>
+                  )}
                 </div>
                 <p className={overLine ? compStyles.warning : compStyles.sub} role="status">
                   Đã phân bổ: {totalAllocated.toLocaleString('vi-VN')} /{' '}
@@ -284,7 +308,8 @@ export function RevisionPanel({
   onBusy,
   onSent,
 }: {
-  request: Pick<RequestDetail, 'id' | 'lineItems' | 'phase'>;
+  request: Pick<RequestDetail, 'id' | 'lineItems' | 'phase'> &
+    Partial<Pick<RequestDetail, 'unit' | 'neededOn'>>;
   bid: Bid;
   farm?: boolean;
   /** Biểu mẫu đề nghị nằm trong ngăn kéo: nút gửi ở chân ngăn nối bằng `formId`. */
@@ -295,6 +320,8 @@ export function RevisionPanel({
   const endpoint = bidRevisionPath(request.id, bid.id, farm);
   // Chỉ các dòng có đề xuất giá mới được gửi, nên `prices.N` của API phải đổi lại về ô của dòng hoa đã gửi.
   const [sentPrices, setSentPrices] = useState<string[]>([]);
+  const [targetPrices, setTargetPrices] = useState<Record<string, number | null>>({});
+  const [targetDate, setTargetDate] = useState('');
   const write = useWrite(
     (values: FormData) => {
       const prices = (bid.lineItems ?? []).flatMap((line) => {
@@ -318,6 +345,46 @@ export function RevisionPanel({
     },
   );
   useEffect(() => onBusy?.(write.isPending), [write.isPending, onBusy]);
+
+  const summary = buildRevisionSummary(
+    { lineItems: request.lineItems, unit: request.unit ?? null },
+    bid,
+    targetPrices,
+    targetDate,
+  );
+  const singleLine = summary.lines.length <= 1;
+
+  const currentOfferCard = !farm && (
+    <section className={compStyles.revCurrentOffer} aria-label="Phương án chào giá hiện tại">
+      <div className={compStyles.revCurrentHead}>
+        <span className={compStyles.revCurrentEyebrow}>Phương án hiện tại</span>
+        <strong className={compStyles.revCurrentTotal}>{money(summary.currentTotal)}</strong>
+      </div>
+      <p className={compStyles.revCurrentMeta}>
+        <span>
+          Ngày giao: <strong>{date(bid.deliverableOn)}</strong>
+        </span>
+        <span>
+          Hiệu lực đến: <strong>{date(bid.validUntil)}</strong>
+        </span>
+      </p>
+      {summary.lines.length > 0 && (
+        <ul className={compStyles.revCurrentLines}>
+          {summary.lines.map((line) => (
+            <li key={line.rfqLineItemId}>
+              <strong>{line.title}</strong>
+              <span>
+                {line.maxQuantity.toLocaleString('vi-VN')} {line.unitLabel} ×{' '}
+                {money(line.currentUnitPrice)} / {line.unitLabel}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {bid.note && <p className={compStyles.revCurrentNote}>Ghi chú vườn: {bid.note}</p>}
+    </section>
+  );
+
   const revision = bid.revision;
   if (revision) {
     const pending =
@@ -326,71 +393,165 @@ export function RevisionPanel({
       revision.bidVersion === bid.version &&
       bid.status === 'submitted';
     return (
-      <div>
-        <h4>Đề nghị chỉnh sửa chào giá</h4>
-        <p>
-          {revision.status === 'accepted'
-            ? 'Đã chấp nhận'
-            : revision.status === 'declined'
-              ? 'Đã từ chối'
-              : pending
-                ? 'Đang chờ phản hồi'
-                : 'Đã hết hiệu lực'}
-        </p>
-        {revision.prices.map((price) => (
-          <p key={price.rfqLineItemId}>
-            {request.lineItems?.find((line) => line.id === price.rfqLineItemId)?.title}:{' '}
-            {money(Number(price.targetUnitPrice))}
+      <div className={compStyles.revStack}>
+        {currentOfferCard}
+        <div className={compStyles.revRecord}>
+          <h4>Đề nghị chỉnh sửa chào giá</h4>
+          <p>
+            {revision.status === 'accepted'
+              ? 'Đã chấp nhận'
+              : revision.status === 'declined'
+                ? 'Đã từ chối'
+                : pending
+                  ? 'Đang chờ phản hồi'
+                  : 'Đã hết hiệu lực'}
           </p>
-        ))}
-        {revision.targetDeliverableOn && (
-          <p>Ngày giao đề xuất {date(revision.targetDeliverableOn)}</p>
-        )}
-        {revision.note && <p>{revision.note}</p>}
-        {revision.reason && <p>{revision.reason}</p>}
-        {farm && pending && (
-          <>
-            <Command
-              endpoint={endpoint + '/respond'}
-              body={{ bidVersion: bid.version, action: 'accept' }}
-              label="Chấp nhận chỉnh sửa"
-              confirm="Chào giá sẽ được cập nhật theo đề nghị của khách mua."
-            />
-            <Command
-              endpoint={endpoint + '/respond'}
-              body={{ bidVersion: bid.version, action: 'decline' }}
-              label="Từ chối chỉnh sửa"
-              danger
-              confirm="Đề nghị chỉnh sửa bị từ chối kèm lý do; chào giá giữ nguyên."
-              reason="required"
-            />
-          </>
-        )}
+          {revision.prices.map((price) => {
+            const matchedLine = request.lineItems?.find((line) => line.id === price.rfqLineItemId);
+            const unitLabel = matchedLine ? (unitName[matchedLine.unit] ?? matchedLine.unit) : '';
+            return (
+              <p key={price.rfqLineItemId}>
+                {matchedLine?.title ?? 'Dòng hoa'}: {money(Number(price.targetUnitPrice))}
+                {unitLabel ? ` / ${unitLabel}` : ''}
+              </p>
+            );
+          })}
+          {revision.targetDeliverableOn && (
+            <p>Ngày giao đề xuất: {date(revision.targetDeliverableOn)}</p>
+          )}
+          {revision.note && <p>{revision.note}</p>}
+          {revision.reason && <p>{revision.reason}</p>}
+          {farm && pending && (
+            <>
+              <Command
+                endpoint={endpoint + '/respond'}
+                body={{ bidVersion: bid.version, action: 'accept' }}
+                label="Chấp nhận chỉnh sửa"
+                confirm="Chào giá sẽ được cập nhật theo đề nghị của khách mua."
+              />
+              <Command
+                endpoint={endpoint + '/respond'}
+                body={{ bidVersion: bid.version, action: 'decline' }}
+                label="Từ chối chỉnh sửa"
+                danger
+                confirm="Đề nghị chỉnh sửa bị từ chối kèm lý do; chào giá giữ nguyên."
+                reason="required"
+              />
+            </>
+          )}
+        </div>
       </div>
     );
   }
   if (farm || request.phase !== 'receiving' || bid.status !== 'submitted') return null;
+
+  const deltaTone =
+    summary.totalDelta < 0
+      ? compStyles.revDeltaDown
+      : summary.totalDelta > 0
+        ? compStyles.revDeltaUp
+        : compStyles.revDeltaNeutral;
+  const percentText =
+    summary.percentDelta !== null && summary.totalDelta !== 0
+      ? ` (${summary.totalDelta > 0 ? '+' : ''}${summary.percentDelta.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%)`
+      : '';
+
   return (
-    <form id={formId} onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-      {(bid.lineItems ?? []).map((line) => (
+    <div className={compStyles.revStack}>
+      {currentOfferCard}
+      <form
+        id={formId}
+        className={compStyles.revForm}
+        onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      >
+        {summary.lines.map((line) => (
+          <MoneyControl
+            key={line.rfqLineItemId}
+            name={line.rfqLineItemId}
+            errors={write.fields}
+            max={100_000_000}
+            label={
+              singleLine
+                ? `Đơn giá đề xuất (đồng / ${line.unitLabel})`
+                : `${line.title} — giá đề xuất (đồng / ${line.unitLabel})`
+            }
+            hint={`Hiện tại: ${money(line.currentUnitPrice)} / ${line.unitLabel} · ${line.maxQuantity.toLocaleString('vi-VN')} ${line.unitLabel}. Gõ 6500 hoặc 6.500 đều là 6.500 đồng.`}
+            onAmount={(amount) =>
+              setTargetPrices((prev) =>
+                prev[line.rfqLineItemId] === amount
+                  ? prev
+                  : { ...prev, [line.rfqLineItemId]: amount },
+              )
+            }
+          />
+        ))}
         <Control
-          key={line.rfqLineItemId}
-          type="number"
-          min={1}
-          max={100_000_000}
-          name={line.rfqLineItemId}
+          type="date"
+          name="targetDeliverableOn"
+          label="Ngày giao đề xuất"
+          value={targetDate}
+          onChange={(event) => setTargetDate(event.target.value)}
+          hint={`Hiện tại vườn hẹn: ${date(bid.deliverableOn)}${request.neededOn ? ` · Ngày bạn cần: ${date(request.neededOn)}` : ''}`}
           errors={write.fields}
-          label={`Đề xuất giá (đồng): ${request.lineItems?.find((item) => item.id === line.rfqLineItemId)?.title ?? 'Dòng hoa'}`}
         />
-      ))}
-      <Control
-        type="date"
-        name="targetDeliverableOn"
-        label="Ngày giao đề xuất"
-        errors={write.fields}
-      />
-      <Control name="note" label="Ghi chú" maxLength={500} errors={write.fields} />
-      <Feedback error={write.error} />
-    </form>
+        <Control
+          as="textarea"
+          rows={2}
+          name="note"
+          label="Ghi chú cho nhà vườn"
+          maxLength={500}
+          errors={write.fields}
+        />
+        {summary.hasAnyChange && (
+          <div className={compStyles.revDeltaBox} role="status" aria-live="polite">
+            <div className={compStyles.revDeltaHead}>
+              <strong>Thay đổi trước khi gửi</strong>
+              {summary.changedPriceCount > 0 && (
+                <span className={`${compStyles.revDeltaBadge} ${deltaTone}`}>
+                  {summary.totalDelta < 0
+                    ? `Giảm ${money(Math.abs(summary.totalDelta))}${percentText}`
+                    : summary.totalDelta > 0
+                      ? `Tăng ${money(summary.totalDelta)}${percentText}`
+                      : 'Không đổi tổng tiền'}
+                </span>
+              )}
+            </div>
+            <ul className={compStyles.revDeltaList}>
+              {summary.lines
+                .filter(
+                  (line) =>
+                    line.targetUnitPrice !== null && line.targetUnitPrice !== line.currentUnitPrice,
+                )
+                .map((line) => (
+                  <li key={line.rfqLineItemId}>
+                    <span>{singleLine ? 'Đơn giá' : line.title}</span>
+                    <span>
+                      {money(line.currentUnitPrice)} →{' '}
+                      <strong>{money(line.targetUnitPrice!)}</strong> / {line.unitLabel}
+                    </span>
+                  </li>
+                ))}
+              {summary.changedPriceCount > 0 && (
+                <li>
+                  <span>Tổng dự kiến</span>
+                  <span>
+                    {money(summary.currentTotal)} → <strong>{money(summary.projectedTotal)}</strong>
+                  </span>
+                </li>
+              )}
+              {summary.dateChanged && (
+                <li>
+                  <span>Ngày giao</span>
+                  <span>
+                    {date(bid.deliverableOn)} → <strong>{date(targetDate)}</strong>
+                  </span>
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
+        <Feedback error={write.error} />
+      </form>
+    </div>
   );
 }

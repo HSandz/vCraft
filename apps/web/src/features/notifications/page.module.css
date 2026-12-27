@@ -1,17 +1,28 @@
 .toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  gap: 0.5rem;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 0.85rem;
+  margin-bottom: 0.75rem;
 }
 
 .tablist {
+  position: relative;
   display: flex;
-  gap: 4px;
+  gap: 2px;
+  min-inline-size: 0;
   overflow-x: auto;
+  scrollbar-width: none;
+  --tab-line-h: 3px;
+}
+
+.tablist::-webkit-scrollbar {
+  display: none;
+}
+
+:global([data-console]) .tablist {
+  --tab-line-h: 2px;
 }
 
 .tabButton {
@@ -19,28 +30,45 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-block-size: 44px;
-  padding: 8px 14px;
+  padding: 8px 12px;
   border: 0;
+  border-radius: 0;
   background: none;
   color: var(--muted);
   font:
-    600 var(--text-sm) / 1.4 'Be Vietnam Pro',
+    600 var(--text-sm) / 1.35 'Be Vietnam Pro',
     sans-serif;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.tabButton:hover,
-.tabButton[aria-selected='true'] {
-  color: var(--ink);
+.tabCount {
+  font-variant-numeric: tabular-nums;
 }
 
-.tabButton[aria-selected='true']::after {
+@media (hover: hover) and (pointer: fine) {
+  .tabButton:hover {
+    color: var(--ink);
+  }
+}
+
+.tabButton[aria-selected='true'] {
+  color: var(--night);
+}
+
+.tablist:not([data-indicator='sliding']) .tabButton[aria-selected='true']::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 3px solid var(--night);
+  border-block-end: var(--tab-line-h, 3px) solid var(--night);
+}
+
+@media (forced-colors: active) {
+  .tablist:not([data-indicator='sliding']) .tabButton[aria-selected='true']::after {
+    border-block-end-color: Highlight;
+  }
 }
 
 .tabButton:focus-visible {
@@ -48,45 +76,190 @@
   outline-offset: -3px;
 }
 
-.typeChips {
+/* Nút mở bộ lọc loại gọn, không bị cắt ngang ở màn 320 / 390 px. */
+.toolbarMeta {
   display: flex;
-  flex-wrap: nowrap;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 0.85rem;
-  margin-bottom: 0.5rem;
+  align-items: center;
+  gap: 0.5rem;
+  flex: none;
 }
 
-.typeChip {
+.mobileCount {
+  display: none;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.filterWrap {
+  position: relative;
   flex: none;
+  padding-bottom: 4px;
+}
+
+.filterTrigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-block-size: 40px;
-  padding: 6px 14px;
+  padding: 6px 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--paper);
   color: var(--ink);
-  font:
-    600 13px / 1.3 'Be Vietnam Pro',
-    sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.typeChip:hover {
+.filterTrigger svg {
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+}
+
+.filterTrigger:hover {
   background: var(--mist);
+  border-color: var(--tone-accent-border);
 }
 
-.typeChip[aria-pressed='true'] {
-  background: var(--night);
-  border-color: var(--night);
-  color: var(--paper);
+.filterTriggerActive {
+  background: var(--tone-accent-bg);
+  border-color: var(--tone-accent-border);
+  color: var(--night);
 }
 
-.typeChip:focus-visible {
+.filterTrigger:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+.filterBadge {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: 18px;
+  block-size: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--night);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.filterMenu {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 20;
+  min-inline-size: 196px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow: var(--float-shadow);
+  display: grid;
+  gap: 2px;
+}
+
+.filterOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filterOption:hover,
+.filterOption:focus-visible {
+  background: var(--mist);
+  color: var(--night);
+}
+
+.filterOptionActive {
+  background: var(--tone-accent-bg);
+  color: var(--night);
+  font-weight: 600;
+}
+
+.filterCheck {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  flex: none;
+}
+
+.filterCheck svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
+.scopeBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.scopeText {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.activeChipRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.activeFilterTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border-radius: 999px;
+  background: var(--tone-accent-bg);
+  border: 1px solid var(--tone-accent-border);
+  color: var(--night);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.activeFilterClear {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  min-block-size: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--night);
+  cursor: pointer;
+}
+
+.activeFilterClear:hover {
+  background: rgb(57 40 90 / 0.12);
+}
+
+.activeFilterClear svg {
+  inline-size: 14px;
+  block-size: 14px;
 }
 
 .groups {
@@ -96,7 +269,7 @@
 
 .group {
   display: grid;
-  gap: 0.4rem;
+  gap: 0.35rem;
 }
 
 .dayHeading {
@@ -114,199 +287,32 @@
   border-block-start: 1px solid var(--line);
 }
 
-.row {
-  position: relative;
-  display: grid;
-  grid-template-columns: 38px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.35rem 0.9rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
+.scanState {
+  padding: 1.5rem 0.5rem;
 }
 
-.row:last-child {
-  border-bottom: 0;
-}
-
-.row:hover {
+.scanEmpty {
+  padding: 1.5rem 1rem;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
   background: var(--mist);
-}
-
-.rowUnread {
-  background: color-mix(in srgb, var(--tone-accent-bg) 42%, var(--paper));
-}
-
-.rowUnread:hover {
-  background: color-mix(in srgb, var(--tone-accent-bg) 68%, var(--paper));
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .row {
-    transition: background-color var(--dur-1) var(--ease-out-soft);
-  }
-}
-
-.icon {
   display: grid;
-  place-items: center;
-  inline-size: 38px;
-  block-size: 38px;
-  border-radius: 10px;
-  flex: none;
+  justify-items: center;
+  gap: 0.85rem;
+  text-align: center;
 }
 
-.icon svg {
-  inline-size: 20px;
-  block-size: 20px;
-}
-
-.tone_orders {
-  background: var(--tone-success-bg);
-  color: var(--tone-success-ink);
-}
-
-.tone_quotes {
-  background: var(--tone-accent-bg);
-  color: var(--tone-accent-ink);
-}
-
-.tone_payments {
-  background: var(--tone-warn-bg);
-  color: var(--tone-warn-ink);
-}
-
-.tone_messages {
-  background: var(--tone-info-bg);
-  color: var(--tone-info-ink);
-}
-
-.tone_disputes {
-  background: var(--tone-danger-bg);
-  color: var(--tone-danger-ink);
-}
-
-.tone_other {
-  background: var(--tone-neutral-bg);
-  color: var(--tone-neutral-ink);
-}
-
-.main {
-  min-inline-size: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.titleLink,
-.titleText {
-  font-size: 14.5px;
-  line-height: 1.35;
-  color: var(--ink);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  text-decoration: none;
-}
-
-.rowUnread .titleLink,
-.rowUnread .titleText {
-  font-weight: 600;
-}
-
-.titleLink::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
-.titleLink:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.body {
+.scanEmpty p {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.4;
+  font-size: var(--text-sm);
   color: var(--muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 
-.aside {
+.scanActions {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-
-.time {
-  font-size: 12.5px;
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.markButton {
-  position: relative;
-  z-index: 1;
-  display: inline-grid;
-  place-items: center;
-  inline-size: 44px;
-  block-size: 44px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.markButton:hover:not([aria-disabled='true']) {
-  background: var(--paper);
-  border-color: var(--line);
-  color: var(--night);
-}
-
-.markButton:is([aria-disabled='true'], [aria-busy='true']) {
-  background: var(--tone-accent-bg);
-  color: var(--night);
-  cursor: wait;
-}
-
-.markButton:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.markButton svg {
-  inline-size: 18px;
-  block-size: 18px;
-}
-
-.notifSpinner {
-  inline-size: 14px;
-  block-size: 14px;
-  border: 2px solid var(--line);
-  border-top-color: var(--night);
-  border-radius: 50%;
-  animation: notif-spin 0.75s linear infinite;
-}
-
-@keyframes notif-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .notifSpinner {
-    animation: none;
-  }
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
 }
 
 .srOnly {
@@ -325,23 +331,49 @@
   padding-top: 0.5rem;
 }
 
-@media (max-width: 600px) {
-  .row {
-    grid-template-columns: 36px minmax(0, 1fr);
-    align-items: start;
-    gap: 0.5rem 0.65rem;
-    padding: 0.7rem 0.75rem;
+/* Giữ đủ cả 3 tab chính (Tất cả, Chưa đọc, Cần xem) và nút Lọc loại vừa vặn ngay cả ở 320 px. */
+@media (max-width: 460px) {
+  .toolbar {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
   }
-  .icon {
-    inline-size: 36px;
-    block-size: 36px;
-  }
-  .aside {
-    grid-column: 2;
+  .tablist {
+    flex: 1 1 100%;
     justify-content: flex-start;
-    margin-top: 2px;
   }
-  .markButton {
-    margin-inline-start: auto;
+  .tabButton {
+    padding: 8px 8px;
+    font-size: 13px;
+  }
+  .toolbarMeta {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    padding-top: 2px;
+  }
+  .mobileCount {
+    display: inline;
+  }
+  .filterWrap {
+    padding-bottom: 6px;
+  }
+  .filterTrigger {
+    min-block-size: 44px;
+  }
+  /* Bố trí 2 cột gọn trên màn hẹp để đủ 7 lựa chọn nằm trọn phía trên thanh điều hướng đáy (320×568). */
+  .filterMenu {
+    inline-size: min(272px, calc(100vw - 28px));
+    min-inline-size: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px;
+    max-block-size: calc(100dvh - 350px);
+    overflow-y: auto;
+  }
+  .filterOption {
+    min-block-size: 38px;
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+  .filterOption:first-child {
+    grid-column: 1 / -1;
   }
 }

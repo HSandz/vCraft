@@ -88,14 +88,15 @@ export class FulfillmentService {
     await this.shipments.allocationStatus(manager, part, 'confirmed', actorId);
     await this.metrics.recalculateOperations(manager, part.artisanId);
     await this.shipments.refreshOrder(manager, order, request, actorId);
-    await this.notifications.notify(
+    await this.notifications.notifyParties(
       manager,
-      [request.buyerId, ...(await this.locker.accountIdsOf(manager, [part.artisanId]))],
+      request.buyerId,
+      await this.locker.accountIdsOf(manager, [part.artisanId]),
       {
         type: 'allocation.confirmed',
         title: `Đã hoàn tất kiểm nhận đơn ${request.code}`,
-        link: `/don-hang/${order.id}`,
       },
+      { buyer: `/don-hang/${order.id}`, farm: `/quan-ly/phan-viec/${order.id}` },
     );
   }
 

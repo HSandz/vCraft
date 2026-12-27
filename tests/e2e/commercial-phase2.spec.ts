@@ -66,6 +66,58 @@ async function confirm(page: Page, label: string, scope: Page | Locator = page) 
   await page.getByRole('dialog').getByRole('button', { name: label, exact: true }).click();
 }
 
+async function selectShipperStop(
+  page: Page,
+  groupName: RegExp,
+  target: Pick<Shipment, 'farmName' | 'orderCode'>,
+) {
+  const active = page.getByRole('article');
+  const isTargetActive = async () =>
+    (await active.getByRole('heading', { level: 2, name: target.farmName, exact: true }).count()) >
+      0 && (await active.getByText(target.orderCode).count()) > 0;
+
+  if (!(await isTargetActive())) {
+    const groupChip = page
+      .getByRole('group', { name: 'Nhóm điểm hôm nay' })
+      .getByRole('button', { name: groupName });
+    if ((await groupChip.count()) > 0) {
+      await groupChip.click();
+    }
+  }
+
+  if (!(await isTargetActive())) {
+    const others = page.getByRole('region', { name: /Các điểm khác|Cả tuyến hôm nay/ });
+    const tried = new Set<string>();
+    for (let step = 0; step < 20; step += 1) {
+      if (await isTargetActive()) break;
+      const candidates = others
+        .getByRole('list')
+        .getByRole('button')
+        .filter({ hasText: target.farmName });
+      const count = await candidates.count();
+      let clicked = false;
+      for (let index = 0; index < count; index += 1) {
+        const candidate = candidates.nth(index);
+        const isCurrent = (await candidate.getAttribute('aria-current')) === 'true';
+        const text = ((await candidate.textContent()) ?? '').trim();
+        if (isCurrent || tried.has(text)) continue;
+        tried.add(text);
+        await candidate.click();
+        clicked = true;
+        break;
+      }
+      if (!clicked) break;
+    }
+  }
+
+  await expect(active).toHaveCount(1);
+  await expect(
+    active.getByRole('heading', { level: 2, name: target.farmName, exact: true }),
+  ).toBeVisible();
+  await expect(active.getByText(target.orderCode)).toBeVisible();
+  return active;
+}
+
 test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền và hòa giải', async ({
   browser,
 }, info) => {
@@ -163,10 +215,26 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       (row) => row.allocationId === assigned.id,
     )!;
     await courier.goto('/giao-hang');
-    if (width <= 720) {
-      await courier.getByRole('radio', { name: /Danh sách/ }).check();
-    }
-    const card = courier.locator('li').filter({ hasText: drop.farmName });
+    const activeStop = courier.getByRole('article');
+    await expect(activeStop).toHaveCount(1);
+    await expect(activeStop).toBeVisible();
+    await expect(courier.getByLabel('Tên người nhận')).toHaveCount(0);
+    const card = await selectShipperStop(courier, /^Chờ bàn giao/, drop);
+    await expect(card.getByRole('link', { name: 'Gọi người nhận' })).toHaveAttribute(
+      'href',
+      /^tel:/,
+    );
+    await expect(card.getByRole('link', { name: 'Chỉ đường lấy hoa' })).toHaveAttribute(
+      'href',
+      /google\.com\/maps\/search/,
+    );
+    await expect(card.getByRole('link', { name: 'Chỉ đường giao' })).toHaveAttribute(
+      'href',
+      /google\.com\/maps\/search/,
+    );
+    await card.getByRole('button', { name: 'Nhận hàng và bắt đầu giao' }).click();
+    await expect(card.getByRole('button', { name: 'Mở phiếu bàn giao' })).toBeVisible();
+    await selectShipperStop(courier, /^Đang giao/, drop);
     await expect(card.getByRole('link', { name: 'Gọi người nhận' })).toHaveAttribute(
       'href',
       /^tel:/,
@@ -175,17 +243,26 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       'href',
       /google\.com\/maps\/search/,
     );
-    await card.getByRole('button', { name: 'Nhận hàng và bắt đầu giao' }).click();
+    await expect(card.getByLabel('Tên người nhận')).toHaveCount(0);
+    await card.getByRole('button', { name: 'Mở phiếu bàn giao' }).click();
     await expect(card.getByLabel('Tên người nhận')).toBeVisible();
+    await card.getByLabel('Tên người nhận').fill('Khách thử nghiệm');
+    await card.getByRole('button', { name: 'Đóng phiếu' }).click();
+    await expect(card.getByLabel('Tên người nhận')).toHaveCount(0);
+    await expect(card.getByText('Đã lưu tạm thông tin đang nhập ở điểm này.')).toBeVisible();
+    await card.getByRole('button', { name: 'Mở phiếu bàn giao' }).click();
+    await expect(card.getByLabel('Tên người nhận')).toHaveValue('Khách thử nghiệm');
     const pin = (await call<Shipment[]>(buyer.request, `/api/orders/${cold.id}/shipments`)).find(
       (row) => row.id === drop.id,
     )!.otp!;
     await card.getByLabel('Ảnh bàn giao', { exact: true }).setInputFiles(image);
-    await card.getByLabel('Tên người nhận').fill('Khách thử nghiệm');
     await card.getByLabel('Mã nhận hàng (4 số)', { exact: true }).fill(pin);
     await card.getByRole('button', { name: 'Xác nhận bàn giao' }).click();
-    await expect(card.getByText('Khách thử nghiệm', { exact: true })).toBeVisible();
-    await expect(card.getByText('Nhận lúc', { exact: true })).toBeVisible();
+    await expect(courier.getByRole('button', { name: 'Xác nhận bàn giao' })).toBeHidden();
+    const deliveredCard = await selectShipperStop(courier, /^Đã bàn giao/, drop);
+    await expect(deliveredCard.getByText('Đã bàn giao', { exact: true })).toBeVisible();
+    await expect(deliveredCard.getByText('Khách thử nghiệm', { exact: true })).toBeVisible();
+    await expect(deliveredCard.getByText('Nhận lúc', { exact: true })).toBeVisible();
     await noOverflow(courier);
 
     await buyer.goto(`/don-hang/${cold.id}`);
@@ -239,6 +316,10 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     const paid = finance.getByRole('dialog', { name: /Ghi nhận đã chuyển tiền/ });
     await paid.getByLabel('Mã giao dịch ngân hàng').fill(`E2E-${randomUUID()}`);
     await paid.getByRole('button', { name: 'Ghi nhận đã chuyển tiền', exact: true }).click();
+    await expect(withdrawal).toHaveCount(0);
+    const payoutFilters = finance.getByRole('group', { name: 'Lọc yêu cầu rút tiền' });
+    await payoutFilters.getByText(/^Lịch sử /).click();
+    await expect(payoutFilters.getByRole('radio', { name: /^Lịch sử / })).toBeChecked();
     await expect(withdrawal.getByText(/Đã chuyển tiền/)).toBeVisible();
     await noOverflow(finance);
 
@@ -255,12 +336,14 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
       { mode: 'pickup', timeSlot: '04:00-07:00', plannedQty: 100 },
     );
     await call(seller.request, `/api/shipments/${delivery.id}/dispatch`, {});
-    const code = (await call<Shipment[]>(buyer.request, `/api/orders/${order.id}/shipments`)).find(
-      (row) => row.id === delivery.id,
-    )!.otp!;
+    const ownDelivery = (
+      await call<Shipment[]>(buyer.request, `/api/orders/${order.id}/shipments`)
+    ).find((row) => row.id === delivery.id)!;
+    const code = ownDelivery.otp!;
     await seller.goto('/giao-hang');
     const newDrop = seller
       .getByRole('article')
+      .filter({ hasText: ownDelivery.orderCode })
       .filter({ has: seller.getByLabel('Tên người nhận') })
       .first();
     await newDrop.getByLabel('Ảnh bàn giao', { exact: true }).setInputFiles(image);
@@ -268,13 +351,28 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await newDrop.getByLabel('Mã nhận hàng (4 số)').fill(code);
     await newDrop.getByRole('button', { name: 'Xác nhận bàn giao' }).click();
     await expect(seller.getByText('Khách nhận tại vườn', { exact: true })).toBeVisible();
-    // Sau khi bàn giao, ô nhập tên người nhận biến mất nên tìm lại thẻ theo tên người nhận vừa ghi.
+    // Sau khi bàn giao, ô nhập tên người nhận biến mất nên tìm lại thẻ theo mã đơn và tên người nhận vừa ghi.
     await expect(
       seller
         .getByRole('article')
+        .filter({ hasText: ownDelivery.orderCode })
         .filter({ hasText: 'Khách nhận tại vườn' })
         .getByText('Nhận lúc', { exact: true }),
     ).toBeVisible();
+    const pastTrips = seller.getByRole('table', { name: 'Chuyến các ngày trước' });
+    if (width !== 360 || (await pastTrips.count()) > 0) {
+      await expect(pastTrips).toBeVisible();
+      const firstHistoryLink = pastTrips.getByRole('link').first();
+      await expect(firstHistoryLink).toHaveAttribute('href', /^\/quan-ly\/phan-viec\//);
+      await firstHistoryLink.click();
+      await expect(seller).toHaveURL(/\/quan-ly\/phan-viec\//);
+      await expect(
+        seller.getByRole('heading', { name: 'Phần việc được giao', exact: true }),
+      ).toBeVisible();
+      await noOverflow(seller);
+      await seller.goBack();
+      await expect(pastTrips).toBeVisible();
+    }
     await buyer.goto(`/don-hang/${order.id}`);
     await buyer.getByText('Gửi khiếu nại trong thời hạn kiểm nhận', { exact: true }).click();
     await buyer.getByLabel('Số tiền yêu cầu hoàn (đồng)').fill('100000');
@@ -302,7 +400,8 @@ test('SC-06/07/08: VietQR, bàn giao xe lạnh, tải biên nhận, rút tiền 
     await seller.getByRole('button', { name: 'Gửi phản hồi' }).click();
     await expect(seller.getByText(/Đang hòa giải/).first()).toBeVisible();
     await coordinator.goto(`/quan-tri/phan-anh/${claim.id}`);
-    await coordinator.getByRole('link', { name: 'Ghi quyết định' }).click();
+    await coordinator.getByRole('link', { name: 'Đến phần quyết định' }).click();
+    await expect(coordinator).toHaveURL(/#quyet-dinh$/);
     await expect(coordinator).toHaveURL(/#quyet-dinh$/);
     await coordinator
       .getByLabel('Lý do quyết định')

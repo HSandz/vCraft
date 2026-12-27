@@ -11,6 +11,7 @@ import {
   MoreLink,
   Photo,
   Segmented,
+  Skeleton,
   SkeletonCard,
   StatusPill,
   VisitBadge,
@@ -24,13 +25,20 @@ import { revenueSeries } from '../analytics/charts/revenue-data';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { listNews, type News } from '../community/api';
+import { fetchMyBatchesBoard, type BatchBoardResponse } from '../traceability/manage-api';
 import { adminDateLine } from './admin-date-line';
 import figure from './admin-overview.module.css';
 import { setVisitPaused } from './api';
 import { ArtisanTodo } from './artisan-todo';
+import {
+  buildLotBarSegments,
+  flowerSeasonLabel,
+  pickQuickJournalLot,
+  pickTodayPriority,
+} from './farm-overview-model';
 import styles from './farm-overview.module.css';
 import { Workspace } from './layout';
-import { useArtisanWorkOverview, type OverviewTile } from './work-items';
+import { useArtisanWorkOverview, type ArtisanWork, type OverviewTile } from './work-items';
 
 const PERIODS: { value: Period; label: string; days: number }[] = [
   { value: '7d', label: '7 ngày', days: 7 },
@@ -51,6 +59,12 @@ function FarmDashboard() {
   const owner = Boolean(user?.farm?.isOwner);
   const { query, tiles } = useArtisanWorkOverview(user);
   const work = query.data;
+  const boardQuery = useQuery({
+    queryKey: ['workspace', 'my-batches-board', ''],
+    queryFn: ({ signal }) => fetchMyBatchesBoard({}, signal),
+    enabled: Boolean(user?.farm && user.farm.status === 'active'),
+    staleTime: 30_000,
+  });
   const [period, setPeriod] = useState<Period>('30d');
 
   return (
@@ -58,19 +72,7 @@ function FarmDashboard() {
       title="Tổng quan nhà vườn"
       subtitle={adminDateLine()}
       actions={
-        owner ? (
-          <div className={figure.headActions}>
-            <Segmented
-              label="Kỳ xem số liệu"
-              value={period}
-              options={PERIODS}
-              onChange={(value) => setPeriod(value as Period)}
-            />
-            <ActionLink to="/quan-ly/thong-ke" tone="secondary">
-              Xem thống kê
-            </ActionLink>
-          </div>
-        ) : (
+        !owner && (
           <nav className={figure.headActions} aria-label="Thao tác trong ngày">
             <ActionLink to="/quan-ly/tham-quan" tone="secondary">
               Soát vé tại vườn
@@ -82,11 +84,36 @@ function FarmDashboard() {
         )
       }
     >
-      <section className={figure.figures} aria-label="Số liệu của vườn">
-        {owner ? (
-          <Revenue period={period} tiles={tiles} />
-        ) : (
-          <Tiles tiles={tiles} className={styles.row} />
+      <GardenLedgerHero
+        farmName={work?.farm?.name ?? user?.farm?.name ?? 'Nhà vườn Tây Tựu'}
+        work={work}
+        workLoading={query.isPending}
+        board={boardQuery.data}
+        boardLoading={boardQuery.isPending}
+        boardError={boardQuery.isError}
+        onRetryBoard={() => void boardQuery.refetch()}
+      />
+
+      <section
+        className={`${figure.figures} ${owner ? styles.ownerFigures : ''}`}
+        aria-label="Số liệu của vườn"
+      >
+        <Tiles tiles={tiles} className={owner ? styles.rail : styles.row} />
+        {owner && (
+          <div className={styles.turnover}>
+            <div className={figure.periodControl}>
+              <Segmented
+                label="Kỳ xem số liệu"
+                value={period}
+                options={PERIODS}
+                onChange={(value) => setPeriod(value as Period)}
+              />
+              <Link to={`/quan-ly/thong-ke?ky=${period}`} aria-label="Chi tiết thống kê">
+                Chi tiết <Icon name="arrowRight" />
+              </Link>
+            </div>
+            <Revenue period={period} />
+          </div>
         )}
       </section>
 
@@ -104,6 +131,161 @@ function FarmDashboard() {
         </div>
       </div>
     </Workspace>
+  );
+}
+
+/**
+ * Thẻ Sổ vườn đầu trang (#mau-5 / m-4): nhận diện vườn & vụ hoa thật, việc ưu tiên nhất trong ngày,
+ * phân bổ lô toàn vườn (tách riêng lô thu hồi) và lối tắt ghi nhật ký.
+ */
+function GardenLedgerHero({
+  farmName,
+  work,
+  workLoading,
+  board,
+  boardLoading,
+  boardError,
+  onRetryBoard,
+}: {
+  farmName: string;
+  work: ArtisanWork | undefined;
+  workLoading: boolean;
+  board: BatchBoardResponse | undefined;
+  boardLoading: boolean;
+  boardError: boolean;
+  onRetryBoard: () => void;
+}) {
+  const priority = pickTodayPriority(work);
+  const segments = buildLotBarSegments(board);
+  const quickLot = pickQuickJournalLot(work, board);
+  const season = flowerSeasonLabel(work?.today);
+  const coverPhoto = work?.farm?.coverPhoto;
+
+  return (
+    <section className={styles.ledger} aria-label="Sổ vườn hôm nay">
+      <div className={styles.fieldHero}>
+        <div className={styles.fieldPhoto} aria-hidden="true">
+          {coverPhoto ? (
+            <Photo media={coverPhoto} alt="" />
+          ) : (
+            <BrandImage name="village-greenhouse" alt="" sizes="960px" />
+          )}
+        </div>
+        <div className={styles.fieldScrim} aria-hidden="true" />
+        <div className={styles.fieldContent}>
+          <p className={styles.fieldEyebrow}>SỔ VƯỜN / {season}</p>
+          <h2 className={styles.fieldName}>{farmName}</h2>
+        </div>
+      </div>
+
+      <div className={styles.priorityBand} data-urgent={priority.urgent || undefined}>
+        {workLoading ? (
+          <div className={styles.priorityLoading} aria-busy="true">
+            <Skeleton width="30%" height={12} />
+            <Skeleton width="62%" height={24} />
+            <Skeleton width="44%" height={14} />
+          </div>
+        ) : (
+          <>
+            <div className={styles.priorityCopy}>
+              <p className={styles.priorityEyebrow}>{priority.eyebrow}</p>
+              <h3 className={styles.priorityTitle}>
+                {priority.title}
+                {priority.subject && <span>{priority.subject}</span>}
+              </h3>
+              <p className={styles.priorityMeta}>{priority.meta}</p>
+            </div>
+            <ActionLink to={priority.to} className={styles.priorityCta}>
+              {priority.ctaLabel} <Icon name="arrowRight" />
+            </ActionLink>
+          </>
+        )}
+      </div>
+
+      <div className={styles.lotsBand} aria-label="Phân bổ lô toàn vườn">
+        <div className={styles.lotsHead}>
+          <h3>Lô trong vườn</h3>
+          <Link to="/quan-ly/lo?xem=bang" className={styles.lotsScope}>
+            {boardLoading
+              ? 'Đang đếm toàn vườn…'
+              : board
+                ? `Toàn vườn · ${board.total.toLocaleString('vi-VN')} lô`
+                : 'Mở bảng giai đoạn'}
+          </Link>
+        </div>
+
+        {boardLoading ? (
+          <div className={styles.lotsLoading} aria-busy="true">
+            <Skeleton width="100%" height={10} />
+            <Skeleton width="72%" height={16} />
+          </div>
+        ) : boardError ? (
+          <div className={styles.lotsError} role="alert">
+            <span>Không tải được số liệu lô toàn vườn.</span>
+            <Button type="button" tone="quiet" onClick={onRetryBoard}>
+              Thử lại
+            </Button>
+          </div>
+        ) : segments.length > 0 ? (
+          <>
+            <div
+              className={styles.stageTrack}
+              role="img"
+              aria-label={segments.map((s) => `${s.label} ${s.count}`).join(', ')}
+            >
+              {segments.map((segment) => (
+                <span
+                  key={segment.key}
+                  className={styles.stageSeg}
+                  data-stage={segment.key}
+                  style={{ flexGrow: segment.count }}
+                />
+              ))}
+            </div>
+            <ul className={styles.stageLegend}>
+              {segments.map((segment) => (
+                <li key={segment.key} data-revoked={segment.revoked || undefined}>
+                  <Link to={segment.to}>
+                    <span>{segment.label}</span>
+                    <strong>{segment.count.toLocaleString('vi-VN')}</strong>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className={styles.lotsEmpty}>
+            Chưa có lô hoa nào. <Link to="/quan-ly/lo?tao=1">Tạo lô hoa đầu tiên</Link>
+          </p>
+        )}
+
+        {quickLot && (
+          <div className={styles.quickLot}>
+            <Link to={`/quan-ly/lo/${quickLot.id}`} className={styles.quickLotMain}>
+              <span className={styles.quickLotThumb} aria-hidden="true">
+                {quickLot.photo ? (
+                  <img src={quickLot.photo.thumb || quickLot.photo.medium} alt="" loading="lazy" />
+                ) : (
+                  <Icon name="flowerBed" />
+                )}
+              </span>
+              <span className={styles.quickLotText}>
+                <strong>{quickLot.name}</strong>
+                <small>{quickLot.meta}</small>
+              </span>
+            </Link>
+            <Link
+              to={quickLot.to}
+              className={styles.quickLotAction}
+              aria-label={`Ghi nhật ký lô ${quickLot.name}`}
+            >
+              <span className={styles.quickLotActionText}>Ghi nhật ký</span>
+              <Icon name="edit" />
+            </Link>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -125,6 +307,7 @@ function Tiles({ tiles, className }: { tiles: OverviewTile[]; className: string 
                 (tile.count?.toLocaleString('vi-VN') ?? '—')
               )}
             </strong>
+            <Icon name="arrowRight" />
           </Link>
         </li>
       ))}
@@ -133,55 +316,50 @@ function Tiles({ tiles, className }: { tiles: OverviewTile[]; className: string 
 }
 
 /** Doanh số đã tất toán của vườn. API nhà vườn chưa có kỳ trước nên không hiện so sánh. */
-function Revenue({ period, tiles }: { period: Period; tiles: OverviewTile[] }) {
+function Revenue({ period }: { period: Period }) {
   const figures = useQuery({
     queryKey: ['farm-analytics', period],
     queryFn: ({ signal }) => getFarmAnalytics(period, signal),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
-  const days = PERIODS.find((item) => item.value === period)!.days;
   const data = figures.data;
+  const days = PERIODS.find((item) => item.value === (data?.period ?? period))!.days;
   return (
-    <div className={figure.revenue}>
-      <div className={figure.revenueMain}>
-        {figures.isPending ? (
-          <SkeletonCard lines={6} />
-        ) : figures.isError ? (
-          <ErrorState error={figures.error} retry={() => void figures.refetch()} />
-        ) : (
-          data && (
-            <>
-              <div className={figure.revenueHead}>
-                <div>
-                  <p className={figure.label}>Doanh số {days} ngày qua</p>
-                  <p className={figure.big}>
-                    {BigInt(data.channels.total.gmvVnd).toLocaleString('vi-VN')} <small>đ</small>
-                  </p>
-                  <p className={figure.change}>
-                    Thực nhận {vnd(data.channels.total.netEarningsVnd)}
-                  </p>
-                </div>
-                <div className={styles.balance}>
-                  <p className={figure.label}>Số dư khả dụng</p>
-                  <p>{vnd(data.wallet.availableBalanceVnd)}</p>
-                  <MoreLink to="/quan-ly/vi-tien">Mở ví</MoreLink>
-                </div>
+    <div className={figure.revenueMain} aria-busy={figures.isFetching}>
+      {figures.isPending ? (
+        <SkeletonCard lines={6} />
+      ) : figures.isError ? (
+        <ErrorState error={figures.error} retry={() => void figures.refetch()} />
+      ) : (
+        data && (
+          <>
+            <div className={figure.revenueHead}>
+              <div>
+                <p className={figure.label}>Doanh số {days} ngày qua</p>
+                <p className={figure.big}>
+                  {BigInt(data.channels.total.gmvVnd).toLocaleString('vi-VN')} <small>đ</small>
+                </p>
+                <p className={figure.change}>Thực nhận {vnd(data.channels.total.netEarningsVnd)}</p>
               </div>
-              <RevenueChart
-                title="Doanh số"
-                series={revenueSeries({
-                  period: data.period,
-                  from: data.from,
-                  to: data.to,
-                  finance: { dailySeries: data.dailySeries },
-                })}
-              />
-            </>
-          )
-        )}
-      </div>
-      <Tiles tiles={tiles} className={styles.rail} />
+              <div className={styles.balance}>
+                <p className={figure.label}>Số dư khả dụng</p>
+                <p>{vnd(data.wallet.availableBalanceVnd)}</p>
+                <MoreLink to="/quan-ly/vi-tien">Mở ví</MoreLink>
+              </div>
+            </div>
+            <RevenueChart
+              title="Doanh số"
+              series={revenueSeries({
+                period: data.period,
+                from: data.from,
+                to: data.to,
+                finance: { dailySeries: data.dailySeries },
+              })}
+            />
+          </>
+        )
+      )}
     </div>
   );
 }
@@ -210,15 +388,8 @@ function FarmCard() {
   if (!farm) return null;
   return (
     <section className={`${figure.card} ${styles.farm}`} aria-label="Vườn của tôi">
-      <div className={styles.photo}>
-        {farm.coverPhoto ? (
-          <Photo media={farm.coverPhoto} alt={farm.name} />
-        ) : (
-          <BrandImage name="village-greenhouse" alt="" sizes="22rem" />
-        )}
-      </div>
       <div className={styles.farmHead}>
-        <h2>{farm.name}</h2>
+        <h2>Trạng thái vườn</h2>
         <VisitBadge visit={farm.visitStatus} />
       </div>
       <dl className={styles.facts}>

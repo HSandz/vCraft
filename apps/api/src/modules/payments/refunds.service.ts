@@ -159,6 +159,7 @@ export class RefundsService {
         channel: item.channel,
         code: item.code,
         orderId: item.orderId,
+        retailOrderId: item.retailOrderId,
         createdAt: item.createdAt,
         status: item.payout ? 'paid' : 'pending',
         paidAt: item.payout?.paidAt ?? null,
@@ -218,7 +219,7 @@ export class RefundsService {
     const groupIds = rows.flatMap((row) => row.retailCheckoutGroupId ?? []);
     const retail = groupIds.length
       ? await manager.find(RetailOrder, {
-          select: { code: true, checkoutGroupId: true },
+          select: { id: true, code: true, checkoutGroupId: true },
           where: { checkoutGroupId: In(groupIds) },
           order: { code: 'ASC' },
         })
@@ -232,11 +233,11 @@ export class RefundsService {
         })
       : [];
     return rows.map((row) => {
-      const codes = retail
-        .filter((order) => order.checkoutGroupId === row.retailCheckoutGroupId)
-        .map((order) => order.code);
-      const retailCode =
-        codes.find((code) => row.paymentRef === `VBLOOM-${code}`) ?? (codes.join(', ') || null);
+      // Một đợt thanh toán có thể gồm nhiều vườn. Chỉ mở trực tiếp đơn khớp
+      // tham chiếu do RetailSettlementService ghi cho khoản hoàn cụ thể.
+      const group = retail.filter((order) => order.checkoutGroupId === row.retailCheckoutGroupId);
+      const retailOrder = group.find((order) => row.paymentRef === `VBLOOM-${order.code}`);
+      const retailCode = retailOrder?.code ?? (group.map((order) => order.code).join(', ') || null);
       const origins = row.orderId
         ? settled.filter((entry) => entry.orderId === row.orderId).map((entry) => entry.provider)
         : [];
@@ -247,6 +248,7 @@ export class RefundsService {
         code: row.requestCode ?? row.tourCode ?? retailCode ?? row.paymentRef,
         paymentRef: row.paymentRef,
         orderId: row.orderId,
+        retailOrderId: retailOrder?.id ?? null,
         originProviders: origins.length ? [...new Set(origins)] : [row.provider],
         createdAt: row.createdAt,
         customer: { name: row.buyerName, email: row.buyerEmail, phone: row.buyerPhone },

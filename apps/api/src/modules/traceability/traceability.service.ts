@@ -33,7 +33,12 @@ import type {
   CreateMilestoneDto,
   MilestoneDto,
 } from './traceability.dto.js';
-import { batchCapacity, canTransition } from './batch-rules.js';
+import {
+  batchCapacity,
+  canTransition,
+  classifyBatchStage,
+  emptyStageCounts,
+} from './batch-rules.js';
 
 export const MILESTONE_OWNER = 'milestone';
 
@@ -163,12 +168,36 @@ export class TraceabilityService {
 
   // ---------- nhà vườn quản lý lô ----------
 
+  /** Số thẻ lô tối đa trả về trong một lượt mở bảng giai đoạn để tránh payload quá lớn. */
+  static readonly BOARD_MAX_ITEMS = 200;
+
+  /** Kích thước mỗi lô đọc tối giản khi đếm toàn vườn (vượt mốc 500 vẫn đếm chính xác 100%). */
+  static readonly BOARD_COUNT_CHUNK = 500;
+
+  /** Chỉ đọc đúng các cột cần cho danh sách và bảng giai đoạn, tránh tải cột text lớn như `story`. */
+  private static readonly SUMMARY_SELECT = {
+    id: true,
+    code: true,
+    name: true,
+    status: true,
+    productId: true,
+    startDate: true,
+    expectedHarvestOn: true,
+    expectedUnit: true,
+    expectedQty: true,
+    harvestedQty: true,
+    reservedQty: true,
+    deliveredQty: true,
+    contentUpdatedAt: true,
+  } as const;
+
   private async batchSummaries(rows: Batch[]) {
     if (rows.length === 0) return [];
     const batchIds = rows.map((r) => r.id);
     const [products, milestoneMeta] = await Promise.all([
-      this.products.findBy({
-        id: In([...new Set(rows.map((r) => r.productId))]),
+      this.products.find({
+        select: { id: true, name: true },
+        where: { id: In([...new Set(rows.map((r) => r.productId))]) },
       }),
       summarizeBatchMilestones(this.dataSource.manager, batchIds),
     ]);
@@ -177,6 +206,7 @@ export class TraceabilityService {
       .filter((id): id is string => Boolean(id));
     const latestPhotos =
       latestIds.length > 0 ? await this.media.forOwners(MILESTONE_OWNER, latestIds) : new Map();
+    const productNameById = new Map(products.map((p) => [p.id, p.name]));
     const metaByBatch = new Map(milestoneMeta.map((row) => [row.batchId, row]));
     return rows.map((b) => {
       const meta = metaByBatch.get(b.id);
@@ -186,7 +216,7 @@ export class TraceabilityService {
         name: b.name,
         status: b.status,
         productId: b.productId,
-        productName: products.find((p) => p.id === b.productId)?.name ?? '',
+        productName: productNameById.get(b.productId) ?? '',
         startDate: b.startDate,
         expectedHarvestOn: b.expectedHarvestOn ?? null,
         expectedUnit: b.expectedUnit,
@@ -207,12 +237,76 @@ export class TraceabilityService {
     if (query.status === 'public') where.status = In(['published', 'closed']);
     else if (query.status) where.status = query.status;
     const [rows, total] = await this.batches.findAndCount({
+      select: TraceabilityService.SUMMARY_SELECT,
       where,
       order: { createdAt: 'DESC', id: 'DESC' },
       skip: (query.page - 1) * 20,
       take: 20,
     });
     return { total, items: await this.batchSummaries(rows) };
+  }
+
+  /**
+   * Tổng hợp bảng giai đoạn toàn vườn (FARM-04):
+   * - `items`: tải tối đa `BOARD_MAX_ITEMS` thẻ gần nhất (không N+1, không đọc cột text lớn `story`).
+   * - `stageCounts`: luôn đếm đủ 100% toàn vườn khớp bộ lọc, kể cả khi vườn có hơn 500 lô, bằng cách
+   *   quét theo từng khối tối giản (`id`, `status`, `deliveredQty`) và chỉ đọc mốc cho lô chưa chốt
+   *   (`draft` hoặc `published` có `deliveredQty = 0`).
+   */
+  async boardMine(user: AuthUser, query: { productId?: string; status?: string }) {
+    const profile = await this.artisanProfile(user);
+    const where: Record<string, unknown> = { artisanId: profile.id };
+    if (query.productId) where.productId = query.productId;
+    if (query.status === 'public') where.status = In(['published', 'closed']);
+    else if (query.status) where.status = query.status;
+
+    const [rows, total] = await this.batches.findAndCount({
+      select: TraceabilityService.SUMMARY_SELECT,
+      where,
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: TraceabilityService.BOARD_MAX_ITEMS,
+    });
+    const items = await this.batchSummaries(rows);
+    const stageCounts = emptyStageCounts();
+    for (const item of items) {
+      stageCounts[classifyBatchStage(item)] += 1;
+    }
+
+    // Nếu toàn vườn có nhiều hơn số thẻ đã tải, quét tiếp từng trang tối giản để tổng từng cột vẫn chính xác 100%.
+    if (total > items.length) {
+      for (let skip = items.length; skip < total; skip += TraceabilityService.BOARD_COUNT_CHUNK) {
+        const chunk = await this.batches.find({
+          select: { id: true, status: true, deliveredQty: true },
+          where,
+          order: { createdAt: 'DESC', id: 'DESC' },
+          skip,
+          take: TraceabilityService.BOARD_COUNT_CHUNK,
+        });
+        if (chunk.length === 0) break;
+        const needStageIds = chunk
+          .filter(
+            (row) =>
+              row.status === 'draft' || (row.status === 'published' && row.deliveredQty === 0),
+          )
+          .map((row) => row.id);
+        const milestoneMeta =
+          needStageIds.length > 0
+            ? await summarizeBatchMilestones(this.dataSource.manager, needStageIds)
+            : [];
+        const latestById = new Map(milestoneMeta.map((m) => [m.batchId, m.latestStage]));
+        for (const row of chunk) {
+          stageCounts[
+            classifyBatchStage({
+              status: row.status,
+              deliveredQty: row.deliveredQty,
+              latestStage: latestById.get(row.id) ?? null,
+            })
+          ] += 1;
+        }
+      }
+    }
+
+    return { total, truncated: total > items.length, stageCounts, items };
   }
 
   private async milestoneViews(batchId: string) {

@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useMemo, useRef, type MouseEvent, type RefObject } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { FactList } from '../../components/fact-list';
+import { Icon } from '../../components/icons';
 import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -9,7 +10,6 @@ import { Tabs } from '../../components/tabs';
 import { TwoFactor, useFactorStatus } from '../auth/two-factor';
 import { useWorkspaceQuery } from '../workspace/data';
 import { DataTable, type Column } from '../workspace/data-table';
-import { DetailLayout } from '../workspace/detail-layout';
 import { Feedback, MoneyControl, useWrite } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
@@ -18,11 +18,11 @@ import {
   requestPayout,
   payoutStates,
   payoutTone,
-  type MoneySource,
   type Payout,
   type WalletData,
 } from './api';
 import { vnd } from './commercial';
+import { sourceKey, sourceKindLabel, sourceLinkLabel, sourcePath } from './wallet-links';
 import styles from './wallet.module.css';
 
 const PAYOUT_MINIMUM_VND = 100_000;
@@ -34,31 +34,53 @@ const movementLabels: Record<WalletData['movements'][number]['kind'], string> = 
   withdraw_rejected: 'Hoàn lại do từ chối rút',
 };
 
-function sourcePath(row: MoneySource) {
-  if (row.retailOrderId) return `/quan-ly/don-ban-le/${row.retailOrderId}`;
-  if (row.tourBookingId) return '/quan-ly/tham-quan';
-  return row.orderId ? `/quan-ly/phan-viec/${row.orderId}` : undefined;
-}
+type WalletTab = 'movements' | 'payouts' | 'ledger';
+const TAB_PARAM_MAP: Record<string, WalletTab> = {
+  'bien-dong': 'movements',
+  'rut-tien': 'payouts',
+  'ky-quy': 'ledger',
+};
+const TAB_TO_PARAM: Record<WalletTab, string> = {
+  movements: 'bien-dong',
+  payouts: 'rut-tien',
+  ledger: 'ky-quy',
+};
 
 type Movement = WalletData['movements'][number];
+/**
+ * FARM-07: Gộp mã đơn phụ ngay dưới tên khoản để bảng giữ 4 cột gọn (không bị mã BL dài
+ * đẩy thành chồng thẻ trên 1.440 px), canh phải hai cột tiền.
+ */
 const movementColumns: Column<Movement>[] = [
-  { key: 'kind', header: 'Loại', title: true, cell: (row) => movementLabels[row.kind] },
-  { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
   {
-    key: 'source',
-    header: 'Đơn',
-    nowrap: true,
+    key: 'kind',
+    header: 'Khoản & mã đơn',
+    title: true,
     cell: (row) => {
-      const path = sourcePath(row);
-      return path && row.code ? (
-        <Link className={styles.source} to={path}>
-          {row.code}
-        </Link>
-      ) : (
-        '—'
+      const path = sourcePath(row, row.code);
+      const channel = sourceKindLabel(row);
+      const linkText = sourceLinkLabel(row, row.code);
+      return (
+        <span className={styles.entryCell}>
+          <span className={styles.entryTitle}>{movementLabels[row.kind]}</span>
+          {(channel || linkText) && (
+            <span className={styles.entrySub}>
+              {channel && row.code && <span>{channel}</span>}
+              {path && linkText ? (
+                <Link className={styles.sourceInline} to={path}>
+                  <span>{linkText}</span>
+                  <Icon name="arrowRight" />
+                </Link>
+              ) : (
+                channel && <span className={styles.codeMuted}>{channel}</span>
+              )}
+            </span>
+          )}
+        </span>
       );
     },
   },
+  { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
   {
     key: 'amount',
     header: 'Số tiền',
@@ -106,20 +128,48 @@ const payoutColumns: Column<Payout>[] = [
   },
 ];
 
-type LedgerRow = WalletData['ledger'][number];
-const ledgerColumns: Column<LedgerRow>[] = [
-  {
-    key: 'type',
-    header: 'Khoản',
-    title: true,
-    cell: (row) =>
-      (ledgerEntries[
-        row.entryType === 'adjustment' && row.retailOrderId ? 'cod_cash' : row.entryType
-      ] ?? row.entryType) + (row.tourBookingId ? ' (Tham quan vườn)' : ''),
-  },
-  { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
-  { key: 'amount', header: 'Số tiền', numeric: true, cell: (row) => vnd(row.amountVnd) },
-];
+type LedgerRow = WalletData['ledger'][number] & { code?: string | null };
+
+function buildLedgerColumns(codeBySource: Map<string, string>): Column<LedgerRow>[] {
+  return [
+    {
+      key: 'type',
+      header: 'Khoản & nguồn đối chiếu',
+      title: true,
+      cell: (row) => {
+        const key = sourceKey(row);
+        const code = row.code ?? (key ? codeBySource.get(key) : null) ?? null;
+        const channel = sourceKindLabel(row);
+        const linkText = sourceLinkLabel(row, code);
+        const path = sourcePath(row, code);
+        const entryName =
+          ledgerEntries[
+            row.entryType === 'adjustment' && row.retailOrderId ? 'cod_cash' : row.entryType
+          ] ?? row.entryType;
+        return (
+          <span className={styles.entryCell}>
+            <span className={styles.entryTitle}>{entryName}</span>
+            {(channel || linkText) && (
+              <span className={styles.entrySub}>
+                {channel && code && <span>{channel}</span>}
+                {path && linkText ? (
+                  <Link className={styles.sourceInline} to={path}>
+                    <span>{linkText}</span>
+                    <Icon name="arrowRight" />
+                  </Link>
+                ) : (
+                  channel && <span className={styles.codeMuted}>{channel}</span>
+                )}
+              </span>
+            )}
+          </span>
+        );
+      },
+    },
+    { key: 'at', header: 'Thời điểm', nowrap: true, cell: (row) => dateTime(row.createdAt) },
+    { key: 'amount', header: 'Số tiền', numeric: true, cell: (row) => vnd(row.amountVnd) },
+  ];
+}
 
 /** Số dư khả dụng âm là phí sàn và tiền hoàn của đơn COD còn nợ; trả về phần nợ (số dương) hoặc `undefined`. */
 const owed = (data: WalletData) =>
@@ -135,21 +185,24 @@ export function WalletPage() {
   );
 }
 
-/** Bảng dài trong ví: 10 dòng một lần, "Xem thêm" để mở tiếp. */
+/** Bảng dài trong ví: 10 dòng một lần, "Xem thêm" giữ số dòng trên URL để quay lại đúng vị trí (FARM-12). */
 function WalletTable<Row>({
   title,
   rows,
+  limit,
+  onMore,
   ...table
 }: {
   title: string;
   rows: Row[];
+  limit: number;
+  onMore: () => void;
   columns: Column<Row>[];
   rowKey: (row: Row) => string;
   rowHref?: (row: Row) => string | undefined;
   emptyTitle?: string;
   emptyText?: string;
 }) {
-  const [limit, setLimit] = useState(10);
   return (
     <section className={workspace.panel}>
       <h2 className={styles.tabHeading}>{title}</h2>
@@ -159,7 +212,7 @@ function WalletTable<Row>({
           <span>
             {limit} / {rows.length} dòng
           </span>
-          <Button type="button" tone="secondary" onClick={() => setLimit(limit + 10)}>
+          <Button type="button" tone="secondary" onClick={onMore}>
             Xem thêm
           </Button>
         </p>
@@ -168,11 +221,87 @@ function WalletTable<Row>({
   );
 }
 
-type WalletTab = 'movements' | 'payouts' | 'ledger';
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function focusWithdrawTarget(section: HTMLElement) {
+  const target =
+    section.querySelector<HTMLElement>(
+      'input[name="code"]:not(:disabled), input[data-field="amountVnd"]:not(:disabled), a[href^="/quan-ly/ho-so"]',
+    ) ?? section.querySelector<HTMLElement>('#withdraw');
+  target?.focus({ preventScroll: true });
+}
 
 function Wallet() {
-  const [tab, setTab] = useState<WalletTab>('movements');
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const balanceRef = useRef<HTMLElement>(null);
+  const ledgerRef = useRef<HTMLDivElement>(null);
+  const withdrawRef = useRef<HTMLElement>(null);
+  const rawTab = params.get('muc') ?? '';
+  const requestedTab: WalletTab = TAB_PARAM_MAP[rawTab] ?? 'movements';
+  const parsedLimit = Number(params.get('hien'));
+  const limit = Number.isFinite(parsedLimit) && parsedLimit >= 10 ? parsedLimit : 10;
+
+  const setTab = (nextTab: WalletTab) => {
+    const next = new URLSearchParams(params);
+    next.set('muc', TAB_TO_PARAM[nextTab]);
+    next.delete('hien');
+    setParams(next, { replace: true });
+  };
+
+  const showMore = () => {
+    const next = new URLSearchParams(params);
+    next.set('hien', String(limit + 10));
+    setParams(next, { replace: true });
+  };
+
+  const jumpToWithdraw = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const section = withdrawRef.current;
+    if (!section) return;
+    section.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    focusWithdrawTarget(section);
+  };
+
+  const returnToLedger = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const top = balanceRef.current ?? ledgerRef.current;
+    top?.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    const activeTab = ledgerRef.current?.querySelector<HTMLElement>(
+      '[role="tab"][aria-selected="true"]',
+    );
+    (activeTab ?? ledgerRef.current)?.focus({ preventScroll: true });
+  };
+
   const query = useWorkspaceQuery<WalletData>('/api/my/wallet');
+  const hasWalletData = Boolean(query.data);
+
+  useEffect(() => {
+    if (location.hash !== '#rut-tien' || !hasWalletData || !withdrawRef.current) return;
+    withdrawRef.current.scrollIntoView({
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    focusWithdrawTarget(withdrawRef.current);
+  }, [location.hash, hasWalletData]);
+
+  const codeBySource = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of query.data?.movements ?? []) {
+      const key = sourceKey(m);
+      if (key && m.code && !map.has(key)) map.set(key, m.code);
+    }
+    return map;
+  }, [query.data?.movements]);
+  const ledgerColumns = useMemo(() => buildLedgerColumns(codeBySource), [codeBySource]);
+
   return (
     <Workspace
       title="Ví nhà vườn"
@@ -183,16 +312,24 @@ function Wallet() {
       }
     >
       <QueryContent query={query}>
-        {(data) => (
-          <DetailLayout
-            asideFirst
-            aside={
-              <>
+        {(data) => {
+          const tab: WalletTab =
+            requestedTab === 'payouts' && !data.payouts.length ? 'movements' : requestedTab;
+          return (
+            <div className={styles.frame}>
+              <div className={styles.grid}>
                 <section
+                  ref={balanceRef}
                   className={`${workspace.panel} ${styles.balance}`}
                   aria-labelledby="balance"
                 >
-                  <h2 id="balance">Có thể rút</h2>
+                  <div className={styles.balanceHead}>
+                    <h2 id="balance">Có thể rút</h2>
+                    <a href="#rut-tien" className={styles.jumpWithdraw} onClick={jumpToWithdraw}>
+                      <span>Rút tiền</span>
+                      <Icon name="scrollDown" />
+                    </a>
+                  </div>
                   <p className={styles.available}>
                     {vnd(owed(data) ? '0' : data.wallet.availableBalanceVnd)}
                   </p>
@@ -212,59 +349,79 @@ function Wallet() {
                     </div>
                   </dl>
                 </section>
-                <Withdrawal data={data} />
-              </>
-            }
-          >
-            <Tabs
-              label="Sổ ví"
-              selected={tab}
-              onSelect={setTab}
-              tabs={[
-                { id: 'movements', label: 'Biến động số dư' },
-                ...(data.payouts.length
-                  ? [{ id: 'payouts' as const, label: 'Yêu cầu rút tiền' }]
-                  : []),
-                { id: 'ledger', label: 'Ký quỹ và phí' },
-              ]}
-            >
-              {tab === 'movements' && (
-                <WalletTable
-                  title="Biến động số dư khả dụng"
-                  columns={movementColumns}
-                  rows={data.movements}
-                  rowKey={(row) => row.id}
-                  emptyTitle="Chưa có tiền vào ví"
-                  emptyText="Tiền hàng chuyển vào đây sau khi khách kiểm nhận hoặc hết hạn kiểm nhận."
+
+                <div id="so-vi" ref={ledgerRef} className={styles.ledger}>
+                  <Tabs
+                    label="Sổ ví"
+                    selected={tab}
+                    onSelect={setTab}
+                    tabs={[
+                      { id: 'movements', label: 'Biến động số dư' },
+                      ...(data.payouts.length
+                        ? [{ id: 'payouts' as const, label: 'Yêu cầu rút tiền' }]
+                        : []),
+                      { id: 'ledger', label: 'Ký quỹ và phí' },
+                    ]}
+                  >
+                    {tab === 'movements' && (
+                      <WalletTable
+                        title="Biến động số dư khả dụng"
+                        columns={movementColumns}
+                        rows={data.movements}
+                        limit={limit}
+                        onMore={showMore}
+                        rowKey={(row) => row.id}
+                        emptyTitle="Chưa có tiền vào ví"
+                        emptyText="Tiền hàng chuyển vào đây sau khi khách kiểm nhận hoặc hết hạn kiểm nhận."
+                      />
+                    )}
+                    {tab === 'payouts' && (
+                      <WalletTable
+                        title="Yêu cầu rút tiền đã gửi"
+                        columns={payoutColumns}
+                        rows={data.payouts}
+                        limit={limit}
+                        onMore={showMore}
+                        rowKey={(row) => row.id}
+                      />
+                    )}
+                    {tab === 'ledger' && (
+                      <WalletTable
+                        title="Lịch sử ký quỹ và phí"
+                        columns={ledgerColumns}
+                        rows={data.ledger}
+                        limit={limit}
+                        onMore={showMore}
+                        rowKey={(row) => row.id}
+                        emptyTitle="Chưa có giao dịch"
+                      />
+                    )}
+                  </Tabs>
+                </div>
+
+                <Withdrawal
+                  data={data}
+                  sectionRef={withdrawRef}
+                  onReturnToLedger={returnToLedger}
                 />
-              )}
-              {tab === 'payouts' && (
-                <WalletTable
-                  title="Yêu cầu rút tiền đã gửi"
-                  columns={payoutColumns}
-                  rows={data.payouts}
-                  rowKey={(row) => row.id}
-                />
-              )}
-              {tab === 'ledger' && (
-                <WalletTable
-                  title="Lịch sử ký quỹ và phí"
-                  columns={ledgerColumns}
-                  rows={data.ledger}
-                  rowKey={(row) => row.id}
-                  rowHref={sourcePath}
-                  emptyTitle="Chưa có giao dịch"
-                />
-              )}
-            </Tabs>
-          </DetailLayout>
-        )}
+              </div>
+            </div>
+          );
+        }}
       </QueryContent>
     </Workspace>
   );
 }
 
-function Withdrawal({ data }: { data: WalletData }) {
+function Withdrawal({
+  data,
+  sectionRef,
+  onReturnToLedger,
+}: {
+  data: WalletData;
+  sectionRef: RefObject<HTMLElement | null>;
+  onReturnToLedger: (event: MouseEvent<HTMLAnchorElement>) => void;
+}) {
   const factor = useFactorStatus();
   const create = useWrite(
     (amountVnd: string) => requestPayout(amountVnd),
@@ -280,8 +437,21 @@ function Withdrawal({ data }: { data: WalletData }) {
         ? 'Số dư khả dụng chưa đạt mức rút tối thiểu.'
         : undefined;
   return (
-    <section className={workspace.panel} aria-labelledby="withdraw">
-      <h2 id="withdraw">Rút tiền</h2>
+    <section
+      id="rut-tien"
+      ref={sectionRef}
+      className={`${workspace.panel} ${styles.withdraw}`}
+      aria-labelledby="withdraw"
+    >
+      <div className={styles.withdrawHead}>
+        <h2 id="withdraw" tabIndex={-1}>
+          Rút tiền
+        </h2>
+        <a href="#so-vi" className={styles.jumpBack} onClick={onReturnToLedger}>
+          <Icon name="arrowLeft" />
+          <span>Về sổ ví</span>
+        </a>
+      </div>
       {data.bank ? (
         <div className={styles.bank}>
           <div className={styles.bankHead}>

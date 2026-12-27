@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ThreadAction } from '../messaging/thread-action';
+import { CopyOrderCode, retailCodeLabel } from './order-code';
 import { OpenRetailDispute } from './disputes';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Select } from '../../components/controls';
 import { FactList } from '../../components/fact-list';
-import { Icon } from '../../components/icons';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { Stepper } from '../../components/stepper';
 import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
@@ -147,11 +148,12 @@ export function FarmRetailPage() {
 }
 function RetailList({ farm = false }: { farm?: boolean }) {
   const [params, setParams] = useSearchParams();
-  const activeFilter = params.get('trang-thai') || 'all';
+  const activeFilter =
+    RETAIL_FILTERS.find((item) => item.key === params.get('trang-thai'))?.key ?? 'all';
   const query = useWorkspaceQuery<{ items: RetailOrder[] }>(
     farm ? '/api/my/retail-orders' : '/api/retail-orders',
   );
-  const setFilter = (key: RetailFilterKey) => {
+  const setFilter = (key: string) => {
     const next = new URLSearchParams(params);
     if (key === 'all') next.delete('trang-thai');
     else next.set('trang-thai', key);
@@ -172,15 +174,29 @@ function RetailList({ farm = false }: { farm?: boolean }) {
         }
       >
         {({ items }) => {
+          const options = RETAIL_FILTERS.map((item) => ({
+            ...item,
+            count: items.filter((order) => matchesRetailFilter(order.status, item.key)).length,
+          }));
           const filtered = items.filter((order) => matchesRetailFilter(order.status, activeFilter));
           return (
             <>
+              <div className={styles.mobileFilter}>
+                <Select
+                  aria-label="Lọc đơn theo trạng thái"
+                  value={activeFilter}
+                  onChange={(event) => setFilter(event.target.value)}
+                >
+                  {options.map((item) => (
+                    <option key={item.key} value={item.key}>
+                      {item.label} ({item.count})
+                    </option>
+                  ))}
+                </Select>
+              </div>
               <div className={styles.filterChips} role="group" aria-label="Lọc đơn theo trạng thái">
-                {RETAIL_FILTERS.map((item) => {
-                  const count =
-                    item.key === 'all'
-                      ? items.length
-                      : items.filter((order) => matchesRetailFilter(order.status, item.key)).length;
+                {options.map((item) => {
+                  const { count } = item;
                   const pressed = activeFilter === item.key;
                   return (
                     <button
@@ -247,20 +263,8 @@ function RetailList({ farm = false }: { farm?: boolean }) {
                       nowrap: true,
                       cell: (order) => (
                         <span className={styles.shortCode}>
-                          <span title={order.code}>{order.code}</span>
-                          <button
-                            type="button"
-                            className={styles.copyCode}
-                            aria-label={`Sao chép mã đơn ${order.code}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              void navigator.clipboard
-                                .writeText(order.code)
-                                .then(() => notify.copied('mã đơn'));
-                            }}
-                          >
-                            <Icon name="copy" />
-                          </button>
+                          <span title={order.code}>{retailCodeLabel(order.code)}</span>
+                          <CopyOrderCode code={order.code} />
                         </span>
                       ),
                     },
@@ -413,6 +417,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
         primary
       />
     ) : undefined;
+  const awaitingPayment = !farm && order.status === 'pending_payment' && order.payment;
   const prepaid = order.paymentMethod !== 'cod';
   const cancelConsequence = !prepaid
     ? 'Đơn sẽ hủy và không mở lại được. Chưa thu tiền nên không có khoản hoàn.'
@@ -429,7 +434,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
   return (
     <div className={styles.sections}>
       <DetailLayout
-        asideFirst
+        asideFirst={!awaitingPayment}
         aside={
           <PageStatusHeader
             status={
@@ -451,21 +456,7 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
             facts={[
               {
                 label: 'Mã đơn',
-                value: (
-                  <button
-                    type="button"
-                    className={styles.copyCode}
-                    title="Sao chép mã đơn"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(order.code)
-                        .then(() => notify.copied('mã đơn'));
-                    }}
-                  >
-                    {order.code}
-                    <Icon name="copy" />
-                  </button>
-                ),
+                value: <CopyOrderCode code={order.code} showCode />,
               },
               { label: 'Nhà vườn', value: order.farmName },
               { label: 'Tổng tiền', value: vnd(order.totalVnd) },
@@ -501,7 +492,10 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
                 </ActionLink>
               ))}
               {order.disputeId && (
-                <ActionLink tone="secondary" to={'/khieu-nai/ban-le/' + order.disputeId}>
+                <ActionLink
+                  tone="secondary"
+                  to={(farm ? '/quan-ly' : '') + '/khieu-nai/ban-le/' + order.disputeId}
+                >
                   Xem khiếu nại
                 </ActionLink>
               )}
@@ -531,24 +525,35 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
           </PageStatusHeader>
         }
       >
-        {order.status === 'cancelled' && (order.cancelReason || order.refund) && (
+        {awaitingPayment && (
+          <section className={styles.panel} aria-labelledby="payment-title">
+            <h2 id="payment-title">Thanh toán đơn hàng</h2>
+            <PaymentBox payment={awaitingPayment} />
+          </section>
+        )}
+        {order.status === 'cancelled' && order.cancelReason && (
           <Notice tone="info" title="Đơn đã hủy">
-            {order.cancelReason && <p>Lý do: {order.cancelReason}</p>}
-            {order.refund && (
-              <p>
-                {farm ? 'Tiền hoàn cho khách' : 'Tiền hoàn'}{' '}
-                <strong>{vnd(order.refund.amountVnd)}</strong>{' '}
-                {order.refund.paidAt
-                  ? `đã chuyển lúc ${dateTime(order.refund.paidAt)}.`
-                  : 'đang chờ Ban quản lý chuyển.'}
-                {!farm && !order.refund.paidAt && (
-                  <>
-                    {' '}
-                    <Link to="/tai-khoan?muc=hoan-tien">Xem tài khoản nhận hoàn</Link>
-                  </>
+            <p>Lý do: {order.cancelReason}</p>
+          </Notice>
+        )}
+        {(order.refund || order.status === 'refunded') && (
+          <Notice tone="info" title={farm ? 'Hoàn tiền cho khách' : 'Khoản hoàn của bạn'}>
+            {order.refund ? (
+              <div className={styles.refund}>
+                <strong>{vnd(order.refund.amountVnd)}</strong>
+                {order.refund.paidAt ? (
+                  <span>Đã chuyển lúc {dateTime(order.refund.paidAt)}</span>
+                ) : (
+                  <span>Chờ Ban quản lý chuyển tiền</span>
                 )}
-              </p>
+                {order.refund.createdAt && (
+                  <span>Ghi nhận lúc {dateTime(order.refund.createdAt)}</span>
+                )}
+              </div>
+            ) : (
+              <p>Chưa có thông tin chi tiết về khoản hoàn của đơn này.</p>
             )}
+            {!farm && <Link to="/tai-khoan?muc=hoan-tien">Xem lịch sử và tài khoản nhận hoàn</Link>}
           </Notice>
         )}
         {order.deliveryFailedReason && (
@@ -607,7 +612,21 @@ function OrderContent({ order, farm }: { order: RetailDetail; farm: boolean }) {
               },
             ]}
           />
-          {order.payment && <PaymentBox payment={order.payment} />}
+          <dl className={styles.breakdown}>
+            <div>
+              <dt>Tiền hoa</dt>
+              <dd>{vnd(order.subtotalVnd)}</dd>
+            </div>
+            <div>
+              <dt>Phí giao hàng</dt>
+              <dd>{vnd(order.shippingFeeVnd)}</dd>
+            </div>
+            <div>
+              <dt>Tổng tiền đơn</dt>
+              <dd>{vnd(order.totalVnd)}</dd>
+            </div>
+          </dl>
+          {order.payment && !awaitingPayment && <PaymentBox payment={order.payment} />}
         </section>
         <section className={styles.panel}>
           <h2>{showHandoff ? 'Địa chỉ và bàn giao' : 'Địa chỉ và khung giờ giao'}</h2>

@@ -6,6 +6,7 @@ import { sweepEach } from '../../common/sweep.js';
 import { HistoryService } from '../../common/history.js';
 import { conflict, invalid, notFound } from '../../common/http.js';
 import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
+import { Account } from '../auth/account.entity.js';
 import { COORDINATOR_ROLES, FINANCE_ROLES, hasRole } from '../auth/admin-roles.js';
 import type { AuthUser } from '../auth/auth.types.js';
 import { TwoFactorService } from '../auth/two-factor.service.js';
@@ -173,14 +174,21 @@ export class RetailDisputeService {
     const claim = await this.claim(manager, id);
     const order = await this.order(manager, claim.retailOrderId);
     await this.assertView(manager, user, claim, order);
-    const [buyer, farm, history] = await Promise.all([
+    const [buyer, farm, history, customer, garden] = await Promise.all([
       this.media.forOwners(claimOwner, [id]),
       this.media.forOwners(counterOwner, [id]),
       this.history.list(manager, 'dispute', id),
+      manager.findOneOrFail(Account, { select: { fullName: true }, where: { id: claim.buyerId } }),
+      manager.findOneOrFail(ArtisanProfile, {
+        select: { name: true },
+        where: { id: order.artisanId },
+      }),
     ]);
     return {
       ...claim,
       code: order.code,
+      buyerName: customer.fullName,
+      farmName: garden.name,
       totalVnd: order.totalVnd,
       buyerPhotos: buyer.get(id) ?? [],
       vendorPhotos: farm.get(id) ?? [],
@@ -192,20 +200,28 @@ export class RetailDisputeService {
     return this.view(user, id);
   }
 
-  async list(user: AuthUser) {
+  async list(user: AuthUser, side?: string) {
+    if (side !== undefined && side !== 'buyer' && side !== 'farm')
+      throw invalid({ as: ['Chọn bên mua hoặc nhà vườn.'] });
     const manager = this.database.manager;
     // Thành viên có thể vừa là người mua vừa là nhà vườn: gộp hai phía, phía nhà vườn không thấy bản nháp.
     const member = user.role === 'member';
-    const farm = member && user.farm ? (await resolveFarmProfile(manager, user)).profile.id : null;
-    const items = await manager
+    const farm = member && user.farm?.status === 'active' ? user.farm.id : null;
+    const query = manager
       .createQueryBuilder(Dispute, 'd')
       .innerJoin(RetailOrder, 'o', 'o.id = d.retailOrderId')
+      .innerJoin(Account, 'buyer', 'buyer.id = d.buyerId')
+      .innerJoin(ArtisanProfile, 'garden', 'garden.id = o.artisanId')
       .select([
         'd.id AS id',
         'd.status AS status',
         'd.description AS description',
         'o.code AS code',
       ])
+      .addSelect('buyer.fullName', 'buyerName')
+      .addSelect('garden.name', 'farmName')
+      .addSelect('d.vendorResponseDueAt', 'vendorResponseDueAt')
+      .addSelect('d.createdAt', 'createdAt')
       .where(
         !member
           ? "d.status <> 'draft'"
@@ -213,11 +229,23 @@ export class RetailDisputeService {
             ? "(d.buyerId = :userId OR (o.artisanId = :farm AND d.status <> 'draft'))"
             : 'd.buyerId = :userId',
         { userId: user.id, farm },
-      )
+      );
+    if (member && side === 'buyer') query.andWhere('d.buyerId = :userId');
+    if (member && side === 'farm') query.andWhere("o.artisanId = :farm AND d.status <> 'draft'");
+    const items = await query
       .orderBy('d.createdAt', 'DESC')
       .addOrderBy('d.id', 'ASC')
       .limit(100)
-      .getRawMany<{ id: string; status: string; description: string; code: string }>();
+      .getRawMany<{
+        id: string;
+        status: string;
+        description: string;
+        code: string;
+        buyerName: string;
+        farmName: string;
+        createdAt: Date;
+        vendorResponseDueAt: Date | null;
+      }>();
     return { items };
   }
 

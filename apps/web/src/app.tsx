@@ -1,5 +1,5 @@
 import { useCart } from './features/retail/api';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Navigate,
@@ -21,7 +21,11 @@ import { useInbox } from './features/messaging/api';
 import { useHeroHeader, useHeroHeaderState } from './lib/header-mode';
 import { internalPath, preloadPath, registerRoutes } from './lib/route-preload';
 import { useDelayedFlag } from './lib/use-delayed-flag';
+import { usePagePosition } from './lib/page-position';
 import { isWorkspacePath } from './lib/workspace-path';
+import { warmHeroQuery } from './components/card-transition';
+import { warmProductDetail } from './features/catalog/product-photo-link';
+import { artisanQuery } from './features/artisans/api';
 
 const AUTH_ROUTES = new Set([
   '/dang-nhap',
@@ -58,10 +62,39 @@ function Layout() {
     const pointer = () => {
       root.dataset.input = 'pointer';
     };
-    // Trỏ chuột, chạm hay focus vào liên kết nội bộ: tải trước mã trang đích.
+    // Trỏ chuột, chạm hay focus vào liên kết nội bộ: tải trước mã trang đích và dữ liệu chi tiết hoa/nhà vườn.
     const intent = (event: Event) => {
+      if (
+        event instanceof PointerEvent &&
+        event.type === 'pointerover' &&
+        event.pointerType !== 'mouse'
+      )
+        return;
       const path = internalPath(event.target);
-      if (path) preloadPath(path);
+      if (!path) return;
+      preloadPath(path);
+      const productMatch = /^\/hoa\/([^/?#]+)$/.exec(path);
+      if (productMatch) {
+        try {
+          warmProductDetail(client, decodeURIComponent(productMatch[1]!));
+        } catch {
+          /* Bỏ qua đường dẫn mã hóa không hợp lệ. */
+        }
+        return;
+      }
+      const artisanMatch = /^\/nha-vuon\/([^/?#]+)$/.exec(path);
+      if (artisanMatch) {
+        try {
+          const slug = decodeURIComponent(artisanMatch[1]!);
+          warmHeroQuery(
+            client,
+            artisanQuery(slug),
+            (detail) => (detail.gardenPhotos[0] ?? detail.avatar)?.medium,
+          );
+        } catch {
+          /* Bỏ qua đường dẫn mã hóa không hợp lệ. */
+        }
+      }
     };
     document.addEventListener('keydown', keyboard, true);
     document.addEventListener('pointerdown', pointer, true);
@@ -76,30 +109,29 @@ function Layout() {
       document.removeEventListener('touchstart', intent);
       delete root.dataset.input;
     };
-  }, []);
-  // Layout effect để View Transitions chụp khung hình mới đúng vị trí đầu trang.
-  useLayoutEffect(() => {
-    if (location.hash) {
-      const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if (target) {
-        requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
-        return;
-      }
-    }
-    window.scrollTo(0, 0);
-  }, [location.pathname, location.hash]);
+  }, [client]);
   // TK-29: một phần tử 24 px ở đầu trang; khi nó rời khung nhìn thì header thu gọn và (trên trang có
-  // ảnh mở đầu) chuyển sang nền đặc. Dùng IntersectionObserver thay cho bộ nghe cuộn từng khung hình.
+  // ảnh mở đầu) chuyển sang nền đặc. Đồng bộ ngay cùng `usePagePosition` trước khung vẽ đầu để không trễ 1–3 khung.
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  const syncHeaderScroll = useCallback((y: number) => {
+    const next = y > 24;
+    document.documentElement.dataset.header = next ? 'compact' : 'top';
+    setScrolled((prev) => (prev === next ? prev : next));
+  }, []);
+  usePagePosition(syncHeaderScroll);
   useEffect(() => {
     const element = sentinel.current;
     if (!element) return;
-    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry!.isIntersecting));
+    const observer = new IntersectionObserver(([entry]) => {
+      const next = !entry!.isIntersecting;
+      document.documentElement.dataset.header = next ? 'compact' : 'top';
+      setScrolled((prev) => (prev === next ? prev : next));
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.header = scrolled ? 'compact' : 'top';
   }, [scrolled]);
   // Trang chủ luôn có ảnh mở đầu nên biết ngay từ lần vẽ đầu, tránh nháy nền đặc rồi mới trong suốt.
@@ -245,7 +277,6 @@ const pageRoutes: RouteObject[] = [
   },
   {
     path: 'lo/:code',
-    handle: { hero: true },
     lazy: async () => ({
       Component: (await import('./features/traceability/pages')).TracePage,
     }),
@@ -474,7 +505,7 @@ const pageRoutes: RouteObject[] = [
       Component: (await import('./features/logistics/pages')).DeliveryPage,
     }),
   },
-  ...['khieu-nai/ban-le', 'khieu-nai/ban-le/:id'].map((path) => ({
+  ...['khieu-nai/ban-le', 'khieu-nai/ban-le/:id', 'quan-ly/khieu-nai/ban-le/:id'].map((path) => ({
     path,
     lazy: async () => ({
       Component: (await import('./features/retail/disputes')).RetailDisputePage,

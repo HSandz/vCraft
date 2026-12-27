@@ -1,9 +1,85 @@
 .desktopOnly {
   display: block;
+  min-inline-size: 0;
 }
 
 .mobileOnly {
   display: none;
+  min-inline-size: 0;
+}
+
+.accountCell {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.emailRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.emailText {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.emailText[data-manual] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.copyEmailBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.copyEmailBtn:hover {
+  border-color: var(--line);
+  background: var(--mist);
+  color: var(--night);
+}
+
+.copyEmailBtn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.copyEmailBtn[data-copied] {
+  color: var(--tone-success-ink);
+}
+
+.copyEmailBtn svg {
+  inline-size: 14px;
+  block-size: 14px;
+}
+
+@media (max-width: 999px), (pointer: coarse) {
+  .copyEmailBtn {
+    inline-size: 44px;
+    block-size: 44px;
+  }
 }
 
 .mobileCards {
@@ -38,11 +114,11 @@
   overflow-wrap: anywhere;
 }
 
-.mobileEmail {
+.mobileMeta {
   margin: 0;
   font-size: 13px;
   color: var(--muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .mobileChips {
@@ -63,12 +139,16 @@
   }
 }
 
-/* Bàn điều hành: trên điện thoại mỗi tài khoản là một hàng kẻ trong khung, không phải thẻ trong thẻ. */
+/* Bàn điều hành: bảng chạy sát mép khung chứa theo --table-mx của .panel, không lấn viền (OPS-12). */
+:global([data-console]) .desktopOnly {
+  min-inline-size: 0;
+}
 :global([data-console]) .mobileCards {
   gap: 0;
+  margin-inline: var(--table-mx, -14px);
 }
 :global([data-console]) .mobileCard {
-  margin-inline: -14px;
+  margin-inline: 0;
   padding: 12px 14px;
   border-width: 1px 0 0;
   border-radius: 0;

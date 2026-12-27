@@ -690,20 +690,18 @@ export class PaymentsService {
     if (order.status === 'awaiting_deposit')
       await this.orderStatus(manager, order, 'in_production', actorId);
     await this.invoices.issue(manager, order, request, 'payment_receipt', due.amount, rowId);
-    await this.notifications.notify(
+    await this.notifications.notifyParties(
       manager,
-      [
-        request.buyerId,
-        ...(await this.locker.accountIdsOf(
-          manager,
-          (await this.activeAllocations(manager, order.id)).map((a) => a.artisanId),
-        )),
-      ],
+      request.buyerId,
+      await this.locker.accountIdsOf(
+        manager,
+        (await this.activeAllocations(manager, order.id)).map((a) => a.artisanId),
+      ),
       {
         type: 'payment.settled',
         title: `Đã đối soát thanh toán đơn ${request.code}`,
-        link: `/don-hang/${order.id}`,
       },
+      { buyer: `/don-hang/${order.id}`, farm: `/quan-ly/phan-viec/${order.id}` },
     );
     return { id: rowId, duplicate: false };
   }

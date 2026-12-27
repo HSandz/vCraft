@@ -381,3 +381,322 @@
 .columns.columns.columns.columns > * {
   margin-block: 0;
 }
+
+/* Chỉ đưa việc có hạn hoặc bước xác thực cần thiết lên trước phần số liệu. */
+.periodControl,
+.priorityHeading,
+.listEnd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 12px 20px;
+}
+.periodControl {
+  border-bottom: 1px solid var(--line);
+}
+.periodControl > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-height: var(--control-h);
+  color: var(--night);
+  font-weight: 600;
+  text-decoration: none;
+}
+.periodControl > a:hover {
+  text-decoration: underline;
+}
+.periodControl > a svg {
+  width: 16px;
+  height: 16px;
+}
+@media (max-width: 359px) {
+  .figures .periodControl {
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .periodControl > a svg {
+    display: none;
+  }
+  .periodControl :is(label, button) {
+    padding-inline: 5px;
+  }
+}
+.listEnd {
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.listEnd button {
+  min-height: 44px;
+  padding-inline: 0;
+  background: none;
+  border: 0;
+  color: var(--night);
+  font-weight: 600;
+}
+.finance,
+.urgent,
+.farmUrgent {
+  margin-block-end: 20px;
+  border-radius: var(--radius-card);
+  overflow-wrap: anywhere;
+}
+.finance {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  border: 1px solid var(--line);
+  background: var(--paper);
+}
+.lead {
+  color: var(--dusk);
+  background: var(--brand-soft);
+}
+.urgent {
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.farmUrgent {
+  border-inline-start: 4px solid var(--son);
+}
+.priorityTitleRow {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.urgentCountPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--tone-danger-bg);
+  color: var(--tone-danger-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.urgentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.urgentOrderText {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.urgentOrderText strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.urgentOrderDue {
+  color: var(--tone-danger-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chartMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.grainToggle {
+  min-block-size: 36px;
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--night);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.grainToggle:hover {
+  background: var(--brand-soft);
+}
+.grainToggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.lead {
+  padding: 20px 24px;
+}
+.farmUrgent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.farmUrgent > a {
+  flex-shrink: 0;
+}
+.lead[data-gated] {
+  background: #fcf3df;
+}
+.finance .lead {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+.priorityLabel,
+.urgentOrder > span + span {
+  color: var(--tone-danger-ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.finance .priorityLabel {
+  color: var(--leaf);
+}
+.lead[data-gated] .priorityLabel {
+  color: #82410a;
+}
+.finance .lead h2,
+.lead.farmUrgent h2 {
+  margin: 6px 0;
+  font:
+    600 clamp(1.5rem, 2vw, 1.8rem)/1.32 'Be Vietnam Pro',
+    sans-serif;
+  letter-spacing: -0.025em;
+}
+.urgent .priorityHeading h2 {
+  margin: 0;
+  font:
+    600 16px/24px 'Be Vietnam Pro',
+    sans-serif;
+  color: var(--ink);
+}
+.lead p,
+.urgentOrder small {
+  display: block;
+  color: var(--muted);
+  margin: 0;
+}
+.finance .lead a {
+  margin-block-start: 16px;
+}
+.queueLinks {
+  align-self: center;
+  padding: 16px 24px;
+}
+.finance .queueLinks h3 {
+  font-size: 1.125rem;
+  margin: 0 0 8px;
+}
+.queueLinks a,
+.urgentOrder {
+  display: grid;
+  grid-template-columns: minmax(2ch, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding-block: 8px;
+  border-block-start: 1px solid var(--line);
+  text-decoration: none;
+  color: var(--ink);
+}
+.queueLinks strong {
+  min-inline-size: 2.5ch;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.urgentOrder {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 13px 20px;
+}
+.urgentOrder:hover {
+  background: #faf9fc;
+}
+.urgentOrder:focus-visible {
+  outline-offset: -3px;
+}
+.urgentOrder:hover strong,
+.queueLinks a:hover span {
+  color: var(--night);
+}
+.urgentOrder svg {
+  color: var(--muted);
+}
+.urgentOrder svg,
+.queueLinks svg,
+.lead a svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 767px) {
+  .periodControl,
+  .listEnd,
+  .priorityHeading {
+    padding: 10px 14px;
+  }
+  .priorityHeading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+    padding-block: 8px;
+  }
+  .priorityHeading > a {
+    min-height: 44px;
+    padding-inline: 4px;
+    margin-inline-end: -4px;
+    border-color: transparent;
+  }
+  .priorityTitleRow {
+    gap: 4px 8px;
+  }
+  .urgentCountPill {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  .periodControl {
+    gap: 6px;
+  }
+  .periodControl > a {
+    padding-inline: 2px;
+    font-size: var(--text-sm);
+  }
+  .finance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .farmUrgent {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lead,
+  .queueLinks {
+    padding: 16px;
+  }
+  .finance .lead {
+    border-end-start-radius: 0;
+    border-start-end-radius: inherit;
+  }
+  .lead a {
+    width: 100%;
+    min-height: 46px;
+    justify-content: space-between;
+  }
+  .urgentOrder {
+    padding: 12px 14px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  .grainToggle {
+    min-block-size: 44px;
+  }
+  .urgentOrder svg {
+    grid-area: 1 / 2 / span 2;
+  }
+  .urgentOrder > span + span {
+    grid-column: 1;
+  }
+  .age,
+  .type,
+  .main small {
+    font-size: var(--text-sm);
+  }
+}

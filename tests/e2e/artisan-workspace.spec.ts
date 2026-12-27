@@ -104,7 +104,8 @@ test('KB-04: vườn chào đủ, khách chấp nhận trực tiếp, vườn gi
     await expect(grower.getByLabel('Ngày hết hiệu lực')).toHaveValue(day(3));
     await grower.getByLabel('Đơn giá (đồng/bó)').fill('60.000');
     await grower.getByLabel('Số lượng cung ứng').fill('300');
-    await expect(grower.getByText('Thành tiền')).toContainText('18.000.000');
+    const estimate = grower.getByRole('status').filter({ hasText: 'Thành tiền dự kiến' });
+    await expect(estimate).toContainText('18.000.000');
     await grower.getByLabel('Ngày giao được').fill(day(5));
     await grower.getByLabel('Ngày hết hiệu lực').fill(day(4));
     await grower.getByRole('button', { name: 'Gửi chào giá' }).click();

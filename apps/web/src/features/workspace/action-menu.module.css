@@ -23,9 +23,16 @@
   border-color: var(--line);
 }
 .panel {
-  inline-size: max-content;
-  min-inline-size: 14rem;
-  max-inline-size: min(22rem, calc(100vw - 24px));
+  /* Màn hẹp hoặc trình duyệt chưa có neo giữ tấm dưới đáy cả khi đang đóng. */
+  --panel-exit: translateY(calc(100% + 8px));
+  --panel-curve: var(--ease-drawer);
+  --panel-time: 220ms;
+  position: fixed;
+  inset: auto 8px 8px;
+  inline-size: auto;
+  min-inline-size: min(14rem, calc(100vw - 16px));
+  max-inline-size: none;
+  margin: 0;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -68,8 +75,10 @@
   text-align: start;
   text-decoration: none;
 }
-.panel.panel.panel li :is(button, a):hover {
-  background: var(--mist);
+@media (hover: hover) and (pointer: fine) {
+  .panel.panel.panel li :is(button, a):hover {
+    background: var(--mist);
+  }
 }
 .panel li svg {
   flex: none;
@@ -89,35 +98,20 @@
   gap: 8px;
 }
 @supports (position-area: block-end) {
-  .panel:popover-open {
-    inset: auto;
-    margin: 4px 0;
-    position-area: block-end span-inline-start;
-    position-try-fallbacks:
-      flip-block,
-      flip-inline,
-      flip-block flip-inline;
-  }
-}
-/* Không có neo, hoặc màn hẹp (bảng 14rem neo theo nút ba chấm tràn mép ở mọi phương án lật): hiện thành
-   tấm dưới đáy màn hình, luôn nằm trong khung nhìn dù nút ở sát mép dưới. */
-@supports not (position-area: block-end) {
-  .panel:popover-open {
-    position: fixed;
-    inset: auto 8px 8px;
-    inline-size: auto;
-    max-inline-size: none;
-    margin: 0;
-  }
-}
-@media (max-width: 479px) {
-  .panel:popover-open {
-    position: fixed;
-    inset: auto 8px 8px;
-    inline-size: auto;
-    max-inline-size: none;
-    margin: 0;
-    position-area: none;
-    position-try-fallbacks: none;
+  @media (min-width: 480px) {
+    .panel {
+      /* Neo có thể lật sang cạnh khác khi sát mép. Chỉ làm mờ, tránh phóng từ sai góc. */
+      --panel-exit: none;
+      --panel-time: var(--dur-1);
+      inset: auto;
+      inline-size: max-content;
+      max-inline-size: min(22rem, calc(100vw - 24px));
+      margin: 4px 0;
+      position-area: block-end span-inline-start;
+      position-try-fallbacks:
+        flip-block,
+        flip-inline,
+        flip-block flip-inline;
+    }
   }
 }

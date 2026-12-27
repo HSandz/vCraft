@@ -194,6 +194,7 @@
 }
 .quantity strong {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .subtotal,
 .breakdown {
@@ -261,6 +262,10 @@
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Khi tab qua từng món, trình duyệt cần biết phần đáy đã dành cho tổng tiền và nút thanh toán. */
+  :global(html):has(.layout > .summary) {
+    scroll-padding-block-end: calc(8.5rem + env(safe-area-inset-bottom, 0px));
+  }
   /* Trên điện thoại chỉ giữ tổng và nút thanh toán dính đáy; phí từng vườn đã có dưới mỗi nhóm. */
   .summary {
     inset-block: auto 0;
@@ -300,12 +305,26 @@
     inline-size: 64px;
   }
   .quantity {
-    grid-template-columns: auto 1fr;
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    column-gap: 12px;
+    justify-content: space-between;
+    gap: 8px 12px;
+    min-inline-size: 0;
+  }
+  .quantity > :first-child {
+    max-inline-size: 100%;
   }
   .lineEnd {
-    justify-self: end;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .removeBtn {
+    min-inline-size: 44px;
+    min-block-size: 44px;
   }
 }
 

@@ -1,7 +1,8 @@
 import { Drawer } from '../../components/drawer';
 import { useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Seal } from '../../components/ornament';
+import { formatIsoWeekLabel } from './price-board-week';
+import { currentPriceWeek } from './price-board-week';
 import { Button } from '../../components/ui';
 import { unitName } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -94,6 +95,7 @@ function AdminPriceBoardContent() {
     },
   );
 
+  const defaultWeek = editing?.effectiveWeek ?? board.data?.effectiveWeek ?? currentPriceWeek();
   const preview = draft ?? {
     flowerLabel: editing?.flowerLabel ?? '',
     grade: editing?.grade ?? 'Loại 1',
@@ -101,7 +103,7 @@ function AdminPriceBoardContent() {
     minPriceVnd: editing?.minPriceVnd ?? '3000',
     maxPriceVnd: editing?.maxPriceVnd ?? '3800',
     trend: editing?.trend ?? ('flat' as const),
-    effectiveWeek: editing?.effectiveWeek ?? board.data?.effectiveWeek ?? '2026-W48',
+    effectiveWeek: defaultWeek,
     note: editing?.note ?? '',
   };
   const previewTrend = TREND_VIEW[preview.trend];
@@ -214,7 +216,9 @@ function AdminPriceBoardContent() {
                 <Control
                   name="effectiveWeek"
                   label="Tuần áp dụng"
-                  defaultValue={editing?.effectiveWeek ?? board.data?.effectiveWeek ?? '2026-W48'}
+                  type="week"
+                  placeholder={currentPriceWeek()}
+                  defaultValue={defaultWeek}
                   errors={save.fields}
                   required
                 />
@@ -232,12 +236,12 @@ function AdminPriceBoardContent() {
               >
                 <div className={styles.previewHead}>
                   <span>Xem trước trên bảng giá công khai</span>
-                  <Seal size="sm" label="BQL niêm yết" />
                 </div>
                 <div className={styles.previewBody}>
                   <strong>{preview.flowerLabel || 'Tên hoa tham khảo'}</strong>
                   <span>
-                    {preview.grade || 'Loại 1'} · Tuần {preview.effectiveWeek || '—'}
+                    {preview.grade || 'Loại 1'} ·{' '}
+                    {formatIsoWeekLabel(preview.effectiveWeek) || 'Chưa chọn tuần'}
                   </span>
                   <strong>
                     {fmtPrice(preview.minPriceVnd)}–{fmtPrice(preview.maxPriceVnd)}
@@ -273,7 +277,11 @@ function AdminPriceBoardContent() {
                     cell: (item) => item.flowerLabel,
                   },
                   { key: 'grade', header: 'Quy cách', cell: (item) => item.grade },
-                  { key: 'week', header: 'Tuần áp dụng', cell: (item) => item.effectiveWeek },
+                  {
+                    key: 'week',
+                    header: 'Tuần áp dụng',
+                    cell: (item) => formatIsoWeekLabel(item.effectiveWeek),
+                  },
                   {
                     key: 'range',
                     header: 'Đơn giá',
@@ -317,7 +325,7 @@ function AdminPriceBoardContent() {
                       danger
                       icon="trash"
                       label="Xóa mục giá"
-                      confirm={`Mục giá ${item.flowerLabel} loại ${item.grade}, tuần ${item.effectiveWeek}, bị gỡ khỏi bảng giá công khai.`}
+                      confirm={`Gỡ ${item.flowerLabel} (${item.grade}) khỏi bảng giá công khai cho kỳ ${formatIsoWeekLabel(item.effectiveWeek)}.`}
                       after={() => {
                         if (editing?.id === item.id) setEditing(null);
                         refresh();

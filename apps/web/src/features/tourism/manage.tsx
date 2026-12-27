@@ -1,12 +1,25 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router';
+import { SearchField, Select } from '../../components/controls';
 import { PriceTag } from '../../components/design';
 import { Disclosure } from '../../components/disclosure';
 import { Drawer } from '../../components/drawer';
+import { PanelPresence } from '../../components/panel-presence';
 import { Icon } from '../../components/icons';
-import { Button, Notice, Photo, StatusPill, type PillTone } from '../../components/ui';
+import { TabIndicator } from '../../components/tabs';
+import {
+  Button,
+  Field,
+  Notice,
+  Pagination,
+  Photo,
+  StatusPill,
+  type PillTone,
+} from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
+import { useTabStrip } from '../../lib/use-active-in-view';
 import { farmAccess, useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
@@ -27,9 +40,22 @@ import {
   type ManagedTourSlot,
   type TourType,
 } from './api';
+import {
+  buildGateSessions,
+  filterGateBookings,
+  GATE_TIMING_LABELS,
+  groupGateBookingsBySession,
+  isOpenReport,
+  matchesGateStatus,
+  resolveGateStatusFilter,
+  resolveManageTab,
+  resolveSelectedSession,
+  type GateStatusFilter,
+  type GateTiming,
+  type ManagedBooking,
+  type ManageTab,
+} from './gate-sessions';
 import styles from './tourism.module.css';
-
-type ManagedBooking = FarmTourManageData['bookings'][number];
 
 const BOOKING_TONES: Record<string, PillTone> = {
   pending_payment: 'warn',
@@ -40,8 +66,25 @@ const BOOKING_TONES: Record<string, PillTone> = {
   no_show: 'neutral',
 };
 
-/** Cột của bảng đặt vé gần đây: mã và khách là định danh dòng, giờ check-in là dòng phụ dưới trạng thái. */
-const bookingColumns: Column<ManagedBooking>[] = [
+const TIMING_TONES: Record<GateTiming, PillTone> = {
+  ongoing: 'success',
+  upcoming: 'info',
+  past: 'neutral',
+};
+
+const STATUS_FILTER_OPTIONS: readonly { key: GateStatusFilter; label: string }[] = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'waiting', label: 'Chờ soát vé' },
+  { key: 'checked_in', label: 'Đã soát vé' },
+  { key: 'pending_payment', label: 'Chờ thanh toán' },
+  { key: 'reported', label: 'Khách báo' },
+  { key: 'closed', label: 'Đã hủy / Không đến' },
+];
+
+const GATE_PAGE_SIZE = 15;
+
+/** Cột gọn khi tên buổi và ngày giờ đã nằm ở tiêu đề đầu nhóm buổi (FARM-07). */
+const sessionBookingColumns: Column<ManagedBooking>[] = [
   {
     key: 'code',
     header: 'Mã vé / Khách',
@@ -53,20 +96,6 @@ const bookingColumns: Column<ManagedBooking>[] = [
       </span>
     ),
   },
-  { key: 'experience', header: 'Trải nghiệm', cell: (b) => b.experienceTitle },
-  {
-    key: 'when',
-    header: 'Ngày & khung giờ',
-    nowrap: true,
-    cell: (b) => (
-      <span className={styles.cellStack}>
-        <span>{date(b.visitDate)}</span>
-        <small>
-          {b.startTime}–{b.endTime}
-        </small>
-      </span>
-    ),
-  },
   { key: 'guests', header: 'Số khách', numeric: true, cell: (b) => b.guests },
   { key: 'total', header: 'Tiền', numeric: true, cell: (b) => vnd(b.totalVnd) },
   {
@@ -74,7 +103,7 @@ const bookingColumns: Column<ManagedBooking>[] = [
     header: 'Trạng thái',
     cell: (b) => (
       <span className={styles.cellStack}>
-        {b.reportedAt && !b.reportResolution ? (
+        {isOpenReport(b) ? (
           <>
             <StatusPill status="reported" label="Khách báo không được đón" tone="danger" />
             <small>{b.reportReason}</small>
@@ -87,7 +116,7 @@ const bookingColumns: Column<ManagedBooking>[] = [
           />
         )}
         {b.reportResolution && <small>Ban quản lý: {b.reportNote}</small>}
-        {b.checkedInAt && <small>Check-in lúc {dateTime(b.checkedInAt)}</small>}
+        {b.checkedInAt && <small>Soát vé lúc {dateTime(b.checkedInAt)}</small>}
       </span>
     ),
   },
@@ -108,14 +137,128 @@ export function FarmTourismPage() {
 function FarmTourismContent() {
   const user = useSession().data?.user;
   const isOwner = farmAccess(user, { owner: true });
+  const [params, setParams] = useSearchParams();
+  const tabBaseId = useId();
+  const tabRefs = useRef<Record<ManageTab, HTMLButtonElement | null>>({
+    'soat-ve': null,
+    lich: null,
+  });
+
+  const activeTab = resolveManageTab(params.get('muc'));
+  const { stripRef, indicatorRef } = useTabStrip<HTMLDivElement>(activeTab);
+  const requestedSession = params.get('buoi');
+  const statusFilter = resolveGateStatusFilter(params.get('trang-thai'));
+  const searchQuery = params.get('tim') ?? '';
+
   const query = useWorkspaceQuery<FarmTourManageData>('/api/my/tour-experiences');
   const [creating, setCreating] = useState(false);
   const [slotFor, setSlotFor] = useState<{ id: string; title: string } | null>(null);
-  const openReports =
-    query.data?.bookings.filter((b) => b.reportedAt && !b.reportResolution).length ?? 0;
+  const [allSessionsPage, setAllSessionsPage] = useState(1);
+
+  const bookings = useMemo(() => query.data?.bookings ?? [], [query.data]);
+  const experiences = useMemo(() => query.data?.experiences ?? [], [query.data]);
+  const sessions = useMemo(() => buildGateSessions(bookings), [bookings]);
+  const selectedSession = useMemo(
+    () => resolveSelectedSession(sessions, requestedSession),
+    [sessions, requestedSession],
+  );
+  const activeSession = useMemo(
+    () =>
+      selectedSession === 'all'
+        ? undefined
+        : sessions.find((session) => session.key === selectedSession),
+    [sessions, selectedSession],
+  );
+
+  const openReports = useMemo(() => bookings.filter(isOpenReport).length, [bookings]);
+  const upcomingCount = useMemo(
+    () =>
+      sessions
+        .filter((s) => s.timing === 'ongoing' || s.timing === 'upcoming')
+        .reduce((sum, s) => sum + s.waitingBookings, 0),
+    [sessions],
+  );
+
+  const updateParams = (patch: Record<string, string | null>, replace = false) => {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === null || value === '') next.delete(key);
+      else next.set(key, value);
+    }
+    setParams(next, { replace, preventScrollReset: true });
+  };
+
+  const setTab = (tab: ManageTab) => {
+    updateParams({ muc: tab === 'soat-ve' ? null : tab });
+  };
+
+  const tabs: readonly { id: ManageTab; label: string; count?: number }[] = [
+    { id: 'soat-ve', label: 'Đón khách & Soát vé', count: upcomingCount || bookings.length },
+    { id: 'lich', label: 'Chương trình & Lịch đón', count: experiences.length },
+  ];
+
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+    else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const target = tabs[nextIndex]!;
+    tabRefs.current[target.id]?.focus();
+  };
+
+  const scopedBookings = useMemo(
+    () => (selectedSession === 'all' ? bookings : (activeSession?.bookings ?? [])),
+    [selectedSession, bookings, activeSession],
+  );
+
+  const filteredBookings = useMemo(
+    () =>
+      filterGateBookings(bookings, {
+        sessionKey: selectedSession,
+        query: searchQuery,
+        status: statusFilter,
+      }),
+    [bookings, selectedSession, searchQuery, statusFilter],
+  );
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<GateStatusFilter, number> = {
+      all: scopedBookings.length,
+      waiting: 0,
+      checked_in: 0,
+      pending_payment: 0,
+      reported: 0,
+      closed: 0,
+    };
+    for (const booking of scopedBookings) {
+      if (matchesGateStatus(booking, 'waiting')) counts.waiting += 1;
+      if (matchesGateStatus(booking, 'checked_in')) counts.checked_in += 1;
+      if (matchesGateStatus(booking, 'pending_payment')) counts.pending_payment += 1;
+      if (matchesGateStatus(booking, 'reported')) counts.reported += 1;
+      if (matchesGateStatus(booking, 'closed')) counts.closed += 1;
+    }
+    return counts;
+  }, [scopedBookings]);
+
+  const activeSessions = sessions.filter((s) => s.timing === 'ongoing' || s.timing === 'upcoming');
+  const pastSessions = sessions.filter((s) => s.timing === 'past');
+  const totalAllPages = Math.max(1, Math.ceil(filteredBookings.length / GATE_PAGE_SIZE));
+  const safeAllPage = Math.min(allSessionsPage, totalAllPages);
+  const groupedAllSessions = useMemo(() => {
+    if (selectedSession !== 'all') return [];
+    const slice = filteredBookings.slice(
+      (safeAllPage - 1) * GATE_PAGE_SIZE,
+      safeAllPage * GATE_PAGE_SIZE,
+    );
+    return groupGateBookingsBySession(slice);
+  }, [selectedSession, filteredBookings, safeAllPage]);
+
   return (
     <Workspace
-      title="Tham quan & Check-in"
+      title="Tham quan & Đón khách"
       actions={
         isOwner ? (
           <Button type="button" onClick={() => setCreating(true)}>
@@ -125,16 +268,316 @@ function FarmTourismContent() {
         ) : undefined
       }
     >
-      <DetailLayout asideFirst aside={<GateCheckIn />}>
-        <QueryContent
-          query={query}
-          empty={(data) => !data.experiences.length && !data.bookings.length}
-          emptyTitle="Chưa có trải nghiệm tham quan"
+      <div
+        ref={stripRef}
+        className={styles.manageTabs}
+        role="tablist"
+        aria-label="Khu vực quản lý tham quan"
+      >
+        {tabs.map((tab, index) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(node) => {
+                tabRefs.current[tab.id] = node;
+              }}
+              id={`${tabBaseId}-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${tabBaseId}-panel-${tab.id}`}
+              tabIndex={selected ? 0 : -1}
+              className={styles.manageTab}
+              onClick={() => setTab(tab.id)}
+              onKeyDown={(event) => onTabKeyDown(event, index)}
+            >
+              <span>{tab.label}</span>
+              {query.data && tab.count !== undefined && (
+                <span className={styles.manageTabCount}>{tab.count}</span>
+              )}
+            </button>
+          );
+        })}
+        <TabIndicator ref={indicatorRef} />
+      </div>
+
+      {activeTab === 'soat-ve' ? (
+        <div
+          id={`${tabBaseId}-panel-soat-ve`}
+          role="tabpanel"
+          aria-labelledby={`${tabBaseId}-tab-soat-ve`}
         >
-          {(data) => (
-            <>
+          <DetailLayout asideFirst aside={<GateCheckIn />}>
+            <QueryContent query={query}>
+              {() => (
+                <section className={styles.panel} aria-labelledby="gate-guests-heading">
+                  <div className={styles.gateListHead}>
+                    <h2 id="gate-guests-heading">Danh sách khách cần đón</h2>
+                    {selectedSession !== 'all' && (
+                      <Button
+                        type="button"
+                        tone="quiet"
+                        onClick={() => updateParams({ buoi: 'all', 'trang-thai': null })}
+                      >
+                        Xem tất cả buổi ({bookings.length})
+                      </Button>
+                    )}
+                  </div>
+
+                  {openReports > 0 && (
+                    <Notice
+                      tone="warning"
+                      action={
+                        statusFilter !== 'reported' && (
+                          <Button
+                            type="button"
+                            tone="quiet"
+                            onClick={() =>
+                              updateParams({ buoi: 'all', 'trang-thai': 'reported', tim: null })
+                            }
+                          >
+                            Xem vé bị báo ({openReports})
+                          </Button>
+                        )
+                      }
+                    >
+                      {openReports} vé bị khách báo vườn không đón. Tiền vé tạm giữ chờ Ban quản lý
+                      xử lý.
+                    </Notice>
+                  )}
+
+                  {!bookings.length ? (
+                    <p className={styles.metaMuted}>
+                      Chưa có khách đặt vé. Khi khách đặt lịch, danh sách theo từng buổi sẽ hiển thị
+                      tại đây.
+                    </p>
+                  ) : (
+                    <>
+                      <div className={styles.gateControls}>
+                        <Field name="gate-session" label="Buổi đón khách">
+                          <Select
+                            id="gate-session"
+                            value={selectedSession}
+                            onChange={(e) =>
+                              updateParams({ buoi: e.target.value, 'trang-thai': null })
+                            }
+                          >
+                            {activeSessions.length > 0 && (
+                              <optgroup label="Đang diễn ra & sắp tới">
+                                {activeSessions.map((session) => (
+                                  <option key={session.key} value={session.key}>
+                                    {date(session.visitDate)} · {session.startTime}–
+                                    {session.endTime} · {session.experienceTitle} (
+                                    {session.bookings.length} vé, {session.totalGuests} khách)
+                                    {session.timing === 'ongoing' ? ' · Đang diễn ra' : ''}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                            <option value="all">Tất cả buổi ({bookings.length} vé)</option>
+                            {pastSessions.length > 0 && (
+                              <optgroup label="Buổi đã qua">
+                                {pastSessions.map((session) => (
+                                  <option key={session.key} value={session.key}>
+                                    {date(session.visitDate)} · {session.startTime}–
+                                    {session.endTime} · {session.experienceTitle} (
+                                    {session.bookings.length} vé, {session.totalGuests} khách)
+                                  </option>
+                                ))}
+                              </optgroup>
+                            )}
+                          </Select>
+                        </Field>
+                        <div className={styles.searchFieldWrap}>
+                          <span className={styles.searchFieldLabel} aria-hidden="true">
+                            Tìm tên khách hoặc mã vé
+                          </span>
+                          <SearchField
+                            id="gate-search"
+                            label="Tìm tên khách hoặc mã vé"
+                            value={searchQuery}
+                            placeholder="Nhập tên khách hoặc mã TTV-…"
+                            onValue={(value) => updateParams({ tim: value }, true)}
+                          />
+                        </div>
+                      </div>
+
+                      {activeSession && (
+                        <div className={styles.sessionBanner}>
+                          <div className={styles.sessionBannerTop}>
+                            <StatusPill
+                              status={activeSession.timing}
+                              label={GATE_TIMING_LABELS[activeSession.timing]}
+                              tone={TIMING_TONES[activeSession.timing]}
+                            />
+                            <strong className={styles.sessionWhen}>
+                              {date(activeSession.visitDate)} · {activeSession.startTime}–
+                              {activeSession.endTime}
+                            </strong>
+                            <span className={styles.sessionExpName}>
+                              {activeSession.experienceTitle}
+                            </span>
+                          </div>
+                          <p className={styles.sessionStats}>
+                            <span>
+                              Chờ soát vé: <strong>{activeSession.waitingGuests} khách</strong> (
+                              {activeSession.waitingBookings} vé)
+                            </span>
+                            <span>
+                              Đã soát vé: <strong>{activeSession.checkedInGuests} khách</strong> (
+                              {activeSession.checkedInBookings} vé)
+                            </span>
+                            <span>Tổng: {activeSession.bookings.length} vé</span>
+                          </p>
+                        </div>
+                      )}
+
+                      <div
+                        className={styles.gateChips}
+                        role="group"
+                        aria-label="Lọc vé theo trạng thái"
+                      >
+                        {STATUS_FILTER_OPTIONS.filter(
+                          (opt) => opt.key !== 'reported' || statusCounts.reported > 0,
+                        ).map((opt) => (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            className={styles.gateChip}
+                            aria-pressed={statusFilter === opt.key}
+                            onClick={() =>
+                              updateParams({ 'trang-thai': opt.key === 'all' ? null : opt.key })
+                            }
+                          >
+                            <span>{opt.label}</span>
+                            <span className={styles.gateChipCount}>{statusCounts[opt.key]}</span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {filteredBookings.length > 0 ? (
+                        activeSession ? (
+                          <DataTable
+                            key={`${selectedSession}|${statusFilter}|${searchQuery}`}
+                            label="Danh sách vé của buổi đã chọn"
+                            columns={sessionBookingColumns}
+                            rows={filteredBookings}
+                            pageSize={GATE_PAGE_SIZE}
+                            rowKey={(b) => b.id}
+                          />
+                        ) : (
+                          <div className={styles.sessionGroups}>
+                            {groupedAllSessions.map((groupItem) => (
+                              <section
+                                key={groupItem.key}
+                                className={styles.sessionGroup}
+                                aria-label={`Buổi ${date(groupItem.visitDate)} ${groupItem.startTime}–${groupItem.endTime}`}
+                              >
+                                <header className={styles.sessionGroupHead}>
+                                  <div className={styles.sessionGroupTitle}>
+                                    <StatusPill
+                                      status={groupItem.timing}
+                                      label={GATE_TIMING_LABELS[groupItem.timing]}
+                                      tone={TIMING_TONES[groupItem.timing]}
+                                    />
+                                    <strong>
+                                      {date(groupItem.visitDate)} · {groupItem.startTime}–
+                                      {groupItem.endTime}
+                                    </strong>
+                                    <span>{groupItem.experienceTitle}</span>
+                                  </div>
+                                  <span className={styles.sessionGroupCount}>
+                                    {groupItem.bookings.length} vé · {groupItem.totalGuests} khách
+                                  </span>
+                                </header>
+                                <DataTable
+                                  label={`Danh sách vé buổi ${date(groupItem.visitDate)}`}
+                                  columns={sessionBookingColumns}
+                                  rows={groupItem.bookings}
+                                  rowKey={(b) => b.id}
+                                />
+                              </section>
+                            ))}
+                            {filteredBookings.length > GATE_PAGE_SIZE && (
+                              <Pagination
+                                total={filteredBookings.length}
+                                page={safeAllPage}
+                                size={GATE_PAGE_SIZE}
+                                onPage={setAllSessionsPage}
+                              />
+                            )}
+                          </div>
+                        )
+                      ) : (
+                        <div className={styles.gateEmpty}>
+                          <p className={styles.metaMuted}>
+                            Không có vé khớp bộ lọc hiện tại
+                            {activeSession
+                              ? ` trong buổi ${date(activeSession.visitDate)} (${activeSession.startTime}–${activeSession.endTime})`
+                              : ''}
+                            .
+                          </p>
+                          <div className={styles.row}>
+                            {(searchQuery || statusFilter !== 'all') && (
+                              <Button
+                                type="button"
+                                tone="secondary"
+                                onClick={() => updateParams({ tim: null, 'trang-thai': null })}
+                              >
+                                Bỏ lọc tìm kiếm
+                              </Button>
+                            )}
+                            {selectedSession !== 'all' && (
+                              <Button
+                                type="button"
+                                tone="quiet"
+                                onClick={() => updateParams({ buoi: 'all' })}
+                              >
+                                Tìm trong tất cả buổi
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+            </QueryContent>
+          </DetailLayout>
+        </div>
+      ) : (
+        <div
+          id={`${tabBaseId}-panel-lich`}
+          role="tabpanel"
+          aria-labelledby={`${tabBaseId}-tab-lich`}
+        >
+          <QueryContent
+            query={query}
+            empty={(data) => !data.experiences.length}
+            emptyTitle="Chưa có trải nghiệm tham quan"
+            next={
+              isOwner ? (
+                <Button type="button" onClick={() => setCreating(true)}>
+                  <Icon name="plus" />
+                  Tạo trải nghiệm tham quan mới
+                </Button>
+              ) : (
+                'Chủ nhà vườn chưa mở trải nghiệm tham quan nào.'
+              )
+            }
+          >
+            {(data) => (
               <section className={styles.panel}>
-                <h2>Trải nghiệm &amp; lịch đón khách</h2>
+                <div className={styles.gateListHead}>
+                  <h2>Trải nghiệm &amp; lịch đón khách</h2>
+                  {!isOwner && (
+                    <span className={styles.metaMuted}>
+                      Chế độ xem lịch (chỉ chủ vườn chỉnh sửa chương trình và khung giờ)
+                    </span>
+                  )}
+                </div>
                 <ul className={styles.cards}>
                   {data.experiences.map((exp) => (
                     <li key={exp.id} className={styles.card}>
@@ -183,34 +626,17 @@ function FarmTourismContent() {
                   ))}
                 </ul>
               </section>
-            </>
-          )}
-        </QueryContent>
-      </DetailLayout>
-      {/* Bảng đặt vé nhiều cột nên nằm dưới, dùng hết bề ngang. */}
-      {query.data && (
-        <section className={`${styles.panel} ${styles.bookings}`}>
-          <h2>Danh sách đặt vé gần đây</h2>
-          {openReports > 0 && (
-            <Notice tone="warning">
-              {openReports} vé bị khách báo vườn không đón. Tiền vé tạm giữ chờ Ban quản lý xử lý.
-            </Notice>
-          )}
-          {!query.data.bookings.length ? (
-            <p className={styles.metaMuted}>Chưa có khách đặt vé.</p>
-          ) : (
-            <DataTable
-              label="Danh sách đặt vé gần đây"
-              columns={bookingColumns}
-              rows={query.data.bookings}
-              pageSize={15}
-              rowKey={(b) => b.id}
-            />
-          )}
-        </section>
+            )}
+          </QueryContent>
+        </div>
       )}
-      {creating && <CreateExperienceDrawer onClose={() => setCreating(false)} />}
-      {slotFor && <AddSlotDrawer experience={slotFor} onClose={() => setSlotFor(null)} />}
+
+      <PanelPresence>
+        {creating && <CreateExperienceDrawer onClose={() => setCreating(false)} />}
+      </PanelPresence>
+      <PanelPresence>
+        {slotFor && <AddSlotDrawer experience={slotFor} onClose={() => setSlotFor(null)} />}
+      </PanelPresence>
     </Workspace>
   );
 }
@@ -341,7 +767,7 @@ function GateCheckIn() {
   const checkIn = useWrite(checkInBooking, () => {
     setCode('');
     void client.invalidateQueries({ queryKey: ['workspace'] });
-    notify.success('Đã check-in khách thành công');
+    notify.success('Đã soát vé đón khách thành công');
   });
 
   useEffect(() => {
@@ -357,7 +783,9 @@ function GateCheckIn() {
 
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia || !DetectorCtor) {
-        setCameraMessage('Trình duyệt chưa hỗ trợ quét QR tự động. Vui lòng nhập mã vé thủ công.');
+        setCameraMessage(
+          'Trình duyệt chưa hỗ trợ quét QR tự động. Vui lòng nhập cả chuỗi dưới mã QR của khách.',
+        );
         setCameraOn(false);
         return;
       }
@@ -424,13 +852,13 @@ function GateCheckIn() {
           errors={checkIn.fields}
           label="Mã vé tham quan"
           value={code}
-          placeholder="Mã vé.mã vào vườn"
-          hint="Nhập cả chuỗi dưới mã QR của khách trong giờ tham quan."
+          placeholder="TTV-2612-AB12.9F3A..."
+          hint="Nhập đủ cả chuỗi gồm dấu chấm bên dưới mã QR của khách trong giờ tham quan."
           required
           onChange={(e) => setCode(e.target.value)}
         />
         <Button type="submit" busy={checkIn.isPending}>
-          Xác nhận check-in
+          Xác nhận soát vé
         </Button>
       </form>
       <Feedback error={checkIn.error} />

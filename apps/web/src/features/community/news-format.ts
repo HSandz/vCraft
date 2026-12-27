@@ -1,18 +1,20 @@
-import { date } from '../../lib/format';
+import { date, vnDay } from '../../lib/format';
 import type { News } from './api';
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
-/** Ngày lịch Việt Nam dạng YYYY-MM-DD của một thời điểm. */
-export function vnDay(value: string | Date): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: TZ,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(value));
-  return parts;
+/** Mốc lịch là ngày hiệu lực ở Tây Tựu, không thay bằng ngày đăng. */
+export function noticeDay(news: Pick<News, 'effectiveFrom' | 'effectiveTo'>) {
+  const at = news.effectiveFrom ?? news.effectiveTo;
+  if (!at) return null;
+  const day = vnDay(at);
+  return {
+    day,
+    number: day.slice(8),
+    month: Number(day.slice(5, 7)),
+    label: news.effectiveFrom ? 'Từ' : 'Đến',
+  };
 }
 
 const dayIndex = (day: string) => Math.round(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
@@ -92,6 +94,16 @@ export function windowLabel(news: Pick<News, 'effectiveFrom' | 'effectiveTo'>): 
   return '';
 }
 
+/** Chỉ lược hậu tố trùng đủ cả giờ và ngày đã có ngay dưới tiêu đề lịch. */
+export function scheduleTitle(news: Pick<News, 'title' | 'effectiveFrom' | 'effectiveTo'>): string {
+  const { title, effectiveFrom: from, effectiveTo: to } = news;
+  if (!from || !to || vnDay(from) !== vnDay(to)) return title;
+  const day = weekday(from).replace(/^T/, 't');
+  const suffix = `, ${clock(from)}–${clock(to)} ${day} ${shortDate(from)}`;
+  if (!title.endsWith(suffix)) return title;
+  return title.slice(0, -suffix.length).trim() || title;
+}
+
 /** TK-32: dòng hiệu lực gọn bằng chữ, không pill: "Áp dụng đến 30/11", "Từ 7:30 thứ Bảy 21/11". */
 export function effectiveLine(
   news: Pick<News, 'effectiveFrom' | 'effectiveTo' | 'expired'>,
@@ -108,7 +120,7 @@ export function effectiveLine(
     const dayText = `${weekday(from).replace(/^T/, 't')} ${shortDate(from)}`;
     const fromClock = clock(from);
     if (to && vnDay(from) === vnDay(to)) {
-      return `Từ ${fromClock} ${dayText}–${clock(to)}`;
+      return `Từ ${fromClock} đến ${clock(to)} · ${dayText}`;
     }
     return fromClock === '0:00' ? `Từ ${dayText}` : `Từ ${fromClock} ${dayText}`;
   }
@@ -185,7 +197,7 @@ export const plainText = (body: string) =>
     .flatMap((block) => (block.type === 'ul' ? block.items : [block.text]))
     .join('\n');
 
-/** Ba loại thông báo ghim hoặc đang/sắp áp dụng cho dải "Cần biết tuần này". */
+/** Lịch cần biết ưu tiên tin ghim, đang áp dụng hoặc bắt đầu trong 10 ngày tới. */
 export function weekHighlights(items: News[], category: string, now: Date = new Date()): News[] {
   const horizon = now.getTime() + 10 * 86_400_000;
   const rank = (news: News) => (news.pinned ? 0 : 1);

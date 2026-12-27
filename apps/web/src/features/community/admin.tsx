@@ -4,7 +4,8 @@ import { type ReactNode, useId, useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { useSearchParams } from 'react-router';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
-import { date } from '../../lib/format';
+import { date, dayTimeInVietnam } from '../../lib/format';
+import { LIST_RETURN, listBack } from '../../lib/list-navigation';
 import { notify } from '../../lib/notify';
 import type { Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
@@ -26,7 +27,34 @@ import { ActionMenu } from '../workspace/action-menu';
 const route = '/quan-tri/tin';
 const endpoint = adminNewsPath;
 const statuses = { draft: 'Nháp', published: 'Đã công bố', removed: 'Đã gỡ' };
+const LIST_FILTER_KEYS = ['trang-thai', 'tim', 'chuyen-muc', 'trang'] as const;
 type AdminNews = News & { status: keyof typeof statuses };
+
+/** Giữ lại đúng các tham số lọc và trang của danh sách tin (loại bỏ `id`, `tao`, `ve`). */
+export function adminNewsFilterSearch(params: URLSearchParams): string {
+  const kept = new URLSearchParams();
+  for (const key of LIST_FILTER_KEYS) {
+    const value = params.get(key);
+    if (value) kept.set(key, value);
+  }
+  const query = kept.toString();
+  return query ? `?${query}` : '';
+}
+
+/** Đích quay về danh sách tin từ `?ve=`; từ chối URL lạ và bỏ mọi tham số màn con để không tạo vòng lặp. */
+export function adminNewsBackTo(rawReturn: string | null | undefined): string {
+  const safe = listBack(route, rawReturn);
+  if (safe === route) return route;
+  return route + adminNewsFilterSearch(new URLSearchParams(safe.slice(route.length + 1)));
+}
+
+/** Đường dẫn mở màn soạn hoặc chi tiết tin (`?tao=1` / `?id=…`) kèm `?ve=` giữ bộ lọc trang trước. */
+export function adminNewsSubRoute(sub: { tao: '1' } | { id: string }, listSearch: string): string {
+  const next = new URLSearchParams(sub);
+  const safeSearch = adminNewsBackTo(listSearch).slice(route.length);
+  if (safeSearch) next.set(LIST_RETURN, safeSearch);
+  return `${route}?${next.toString()}`;
+}
 
 export function AdminNewsPage() {
   return (
@@ -50,6 +78,9 @@ function NewsWorkspace() {
   if (category) filter.set('category', category);
   const list = useWorkspaceQuery<Page<AdminNews>>(`${endpoint}?${filter}`, !id && !create);
   const item = useWorkspaceQuery<AdminNews>(`${endpoint}/${id ?? ''}`, Boolean(id));
+  const listSearch = adminNewsFilterSearch(params);
+  const backTo = adminNewsBackTo(params.get(LIST_RETURN));
+  const createHref = adminNewsSubRoute({ tao: '1' }, listSearch);
   return (
     <Workspace
       title={
@@ -59,14 +90,14 @@ function NewsWorkspace() {
             ? (item.data?.title ?? 'Chi tiết tin')
             : 'Quản lý tin cộng đồng'
       }
-      back={id || create ? { to: route, label: 'Danh sách tin' } : undefined}
-      actions={id || create ? undefined : <ActionLink to={route + '?tao=1'}>Soạn tin</ActionLink>}
+      back={id || create ? { to: backTo, label: 'Danh sách tin' } : undefined}
+      actions={id || create ? undefined : <ActionLink to={createHref}>Soạn tin</ActionLink>}
     >
       {create ? (
-        <NewsForm />
+        <NewsForm backTo={backTo} />
       ) : id ? (
         <QueryContent query={item}>
-          {(news) => <ArticleAdmin key={news.id} news={news} />}
+          {(news) => <ArticleAdmin key={news.id} news={news} backTo={backTo} />}
         </QueryContent>
       ) : (
         <section className={styles.panel}>
@@ -148,14 +179,14 @@ function NewsWorkspace() {
             query={list}
             empty={(data) => !data.items.length}
             emptyTitle="Không tìm thấy tin"
-            next={<ActionLink to={route + '?tao=1'}>Soạn bản tin mới</ActionLink>}
+            next={<ActionLink to={createHref}>Soạn bản tin mới</ActionLink>}
           >
             {({ items }) => (
               <DataTable
                 label="Danh sách tin cộng đồng"
                 rows={items}
                 rowKey={(item) => item.id}
-                rowHref={(item) => `${route}?id=${item.id}`}
+                rowHref={(item) => adminNewsSubRoute({ id: item.id }, listSearch)}
                 columns={[
                   {
                     key: 'title',
@@ -205,7 +236,7 @@ function NewsWorkspace() {
     </Workspace>
   );
 }
-function ArticleAdmin({ news }: { news: AdminNews }) {
+function ArticleAdmin({ news, backTo }: { news: AdminNews; backTo: string }) {
   const path = `${endpoint}/${news.id}`;
   const meta = (
     <p>
@@ -224,6 +255,7 @@ function ArticleAdmin({ news }: { news: AdminNews }) {
   return (
     <NewsForm
       news={news}
+      backTo={backTo}
       meta={meta}
       aside={
         <>
@@ -279,17 +311,16 @@ function ArticleAdmin({ news }: { news: AdminNews }) {
 function parseLocal(value: FormDataEntryValue | null) {
   return value ? new Date(String(value) + ':00+07:00').toISOString() : null;
 }
-function displayLocal(value?: string | null) {
-  return value ? new Date(Date.parse(value) + 7 * 3_600_000).toISOString().slice(0, 16) : '';
-}
 
 function NewsForm({
   news,
+  backTo,
   meta,
   aside,
   children,
 }: {
   news?: AdminNews;
+  backTo: string;
   meta?: ReactNode;
   /** Khối đặt dưới phần xem trước ở cột phải (phát hành). */
   aside?: ReactNode;
@@ -326,7 +357,12 @@ function NewsForm({
       }),
     (saved) => {
       notify.success(news ? 'Đã lưu bản tin' : 'Đã tạo bản tin mới');
-      if (!news) setParams({ id: saved.id }, { replace: true });
+      if (!news) {
+        const next = new URLSearchParams({ id: saved.id });
+        const returnSearch = backTo.slice(route.length);
+        if (returnSearch) next.set(LIST_RETURN, returnSearch);
+        setParams(next, { replace: true });
+      }
     },
   );
   const input = { errors: write.fields, disabled: write.isPending };
@@ -350,9 +386,14 @@ function NewsForm({
         </>
       }
       actions={
-        <Button form={formId} disabled={write.isPending}>
-          {write.isPending ? 'Đang lưu…' : news ? 'Lưu bản tin' : 'Lưu nháp'}
-        </Button>
+        <>
+          <ActionLink tone="quiet" to={backTo} state={{ returnToList: true }}>
+            Hủy
+          </ActionLink>
+          <Button form={formId} disabled={write.isPending}>
+            {write.isPending ? 'Đang lưu…' : news ? 'Lưu bản tin' : 'Lưu nháp'}
+          </Button>
+        </>
       }
     >
       <form
@@ -406,7 +447,7 @@ function NewsForm({
             type="datetime-local"
             name="effectiveFrom"
             label="Bắt đầu áp dụng"
-            defaultValue={displayLocal(news?.effectiveFrom)}
+            defaultValue={dayTimeInVietnam(news?.effectiveFrom)}
             hint="Giờ Việt Nam."
           />
           <Control
@@ -414,7 +455,7 @@ function NewsForm({
             type="datetime-local"
             name="effectiveTo"
             label="Kết thúc áp dụng"
-            defaultValue={displayLocal(news?.effectiveTo)}
+            defaultValue={dayTimeInVietnam(news?.effectiveTo)}
           />
           <div className={styles.full}>
             <Control

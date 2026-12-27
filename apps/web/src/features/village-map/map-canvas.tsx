@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { addBaseTiles } from '../../components/base-tiles';
@@ -8,46 +7,59 @@ import { Button } from '../../components/ui';
 import { type Pin, type Landmark, type MapData } from './api';
 import { clusterPins } from './cluster';
 import { landmarkPopup, landmarkSvg } from './landmarks';
+import { separatePins, type PinBox } from './pin-spread';
 import styles from './map.module.css';
+import canvasStyles from './map-canvas.module.css';
 
 const reducedMotion = '(prefers-reduced-motion: reduce)';
+const compactBreakpoint = 500;
+const stemMinShift = 4;
+
+function pinMetrics(compact: boolean) {
+  return compact
+    ? {
+        farm: { width: 28, height: 34, anchorX: 14, anchorY: 34 },
+        landmark: { width: 26, height: 26, anchorX: 13, anchorY: 13 },
+      }
+    : {
+        farm: { width: 36, height: 44, anchorX: 18, anchorY: 44 },
+        landmark: { width: 32, height: 32, anchorX: 16, anchorY: 16 },
+      };
+}
+
+function applyMarkerOffset(
+  element: HTMLElement | undefined,
+  dx: number,
+  dy: number,
+  anchorX: number,
+  anchorY: number,
+) {
+  if (!element) return;
+  element.style.left = dx ? `${dx}px` : '';
+  element.style.top = dy ? `${dy}px` : '';
+  const dist = Math.hypot(dx, dy);
+  if (dist >= stemMinShift) {
+    const angle = (Math.atan2(-dy, -dx) * 180) / Math.PI;
+    element.dataset.shifted = 'true';
+    element.style.setProperty('--anchor-x', `${anchorX}px`);
+    element.style.setProperty('--anchor-y', `${anchorY}px`);
+    element.style.setProperty('--stem-len', `${Math.round(dist * 10) / 10}px`);
+    element.style.setProperty('--stem-angle', `${Math.round(angle * 10) / 10}deg`);
+  } else {
+    delete element.dataset.shifted;
+    element.style.removeProperty('--stem-len');
+    element.style.removeProperty('--stem-angle');
+  }
+}
 
 function mapMotion(keyboard: boolean) {
   return { animate: !keyboard && !matchMedia(reducedMotion).matches, duration: 0.25 };
 }
 
-function preview(pin: Pin, navigate: (path: string) => void) {
-  const root = document.createElement('div');
-  root.className = styles.preview;
-  if (pin.avatar) {
-    const image = document.createElement('img');
-    image.src = pin.avatar.thumb;
-    image.alt = '';
-    image.loading = 'lazy';
-    root.append(image);
-  }
-  const body = document.createElement('div');
-  const link = document.createElement('a');
-  link.href = '/nha-vuon/' + pin.slug;
-  link.textContent = pin.name;
-  link.onclick = (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    navigate(link.pathname);
-  };
-  body.append(link);
-  for (const value of [
-    pin.mainCategory,
-    pin.visit.label,
-    pin.visit.state !== 'paused' && pin.visit.todayHours,
-  ]) {
-    if (!value) continue;
-    const line = document.createElement('span');
-    line.textContent = value;
-    body.append(line);
-  }
-  root.append(body);
-  return root;
+function pinNameTooltipContent(name: string): HTMLSpanElement {
+  const label = document.createElement('span');
+  label.textContent = name;
+  return label;
 }
 export function MapCanvas({
   data,
@@ -58,6 +70,7 @@ export function MapCanvas({
   selected,
   onSelect,
   onSelectLandmark,
+  focusMarkerRef,
   hover,
   filtered,
   onHover,
@@ -72,6 +85,7 @@ export function MapCanvas({
   selected: string | null;
   onSelect: (slug: string) => void;
   onSelectLandmark: (id: string) => void;
+  focusMarkerRef?: RefObject<((kind: 'pin' | 'landmark', id: string) => void) | null>;
   hover: string | null;
   filtered: boolean;
   onHover: (slug: string | null) => void;
@@ -85,17 +99,33 @@ export function MapCanvas({
   const markers = useRef<Map<string, L.Marker>>(new Map());
   const tilesRef = useRef<L.TileLayer | null>(null);
   const [zoom, setZoom] = useState(15);
+  const [compactPins, setCompactPins] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < compactBreakpoint,
+  );
+  const [settledPreviewId, setSettledPreviewId] = useState<string | null>(null);
   const [tileError, setTileError] = useState(false);
   const [hoveredLandmark, setHoveredLandmark] = useState<string | null>(null);
   const [focusedLandmark, setFocusedLandmark] = useState<string | null>(null);
   const landmarkLabel = landmarks.find(({ id }) => id === (hoveredLandmark ?? focusedLandmark));
   const landmarkMarkers = useRef<Map<string, L.Marker>>(new Map());
-  const navigate = useNavigate();
+  const selectedTooltipRef = useRef<L.Tooltip | null>(null);
+  const metrics = useMemo(() => pinMetrics(compactPins), [compactPins]);
 
-  const actions = useRef({ onClose, onSelect, onSelectLandmark, navigate });
+  const actions = useRef({ onClose, onSelect, onSelectLandmark });
   useEffect(() => {
-    actions.current = { onClose, onSelect, onSelectLandmark, navigate };
-  }, [onClose, onSelect, onSelectLandmark, navigate]);
+    actions.current = { onClose, onSelect, onSelectLandmark };
+  }, [onClose, onSelect, onSelectLandmark]);
+
+  useEffect(() => {
+    if (!focusMarkerRef) return;
+    focusMarkerRef.current = (kind, id) => {
+      const marker = kind === 'pin' ? markers.current.get(id) : landmarkMarkers.current.get(id);
+      marker?.getElement()?.focus({ preventScroll: true });
+    };
+    return () => {
+      focusMarkerRef.current = null;
+    };
+  }, [focusMarkerRef]);
 
   useEffect(() => {
     if (!container.current) return;
@@ -146,7 +176,7 @@ export function MapCanvas({
     for (const entry of clustered) {
       if (entry.kind === 'cluster') {
         const icon = L.divIcon({
-          className: styles.clusterHost,
+          className: `${styles.clusterHost} ${canvasStyles.markerFocus}`,
           html: `<span class="${styles.clusterBadge}" aria-hidden="true">${entry.count}</span>`,
           iconSize: [40, 40],
           iconAnchor: [20, 20],
@@ -173,11 +203,11 @@ export function MapCanvas({
       const glyph = markerGlyph[pin.visit.state];
       const glowClass = pin.visit.state === 'open' ? styles.openGlow : '';
       const icon = L.divIcon({
-        className: styles.markerHost,
-        html: `<svg class="${styles.marker} ${styles[pin.visit.state]} ${glowClass}" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42C13 34 3 27.5 3 17.5C3 11.5 7 7 12.2 6.2C14 3.5 16.2 2.2 18 2.2C19.8 2.2 22 3.5 23.8 6.2C29 7 33 11.5 33 17.5C33 27.5 23 34 18 42Z"/><g class="${styles.glyph}">${glyph}</g></svg>`,
-        iconSize: [36, 44],
-        iconAnchor: [18, 44],
-        popupAnchor: [0, -38],
+        className: `${styles.markerHost} ${canvasStyles.markerFocus}`,
+        html: `<span class="${canvasStyles.pinStem}" aria-hidden="true"></span><svg class="${styles.marker} ${styles[pin.visit.state]} ${glowClass}" viewBox="0 0 36 44" aria-hidden="true"><path d="M18 42C13 34 3 27.5 3 17.5C3 11.5 7 7 12.2 6.2C14 3.5 16.2 2.2 18 2.2C19.8 2.2 22 3.5 23.8 6.2C29 7 33 11.5 33 17.5C33 27.5 23 34 18 42Z"/><g class="${styles.glyph}">${glyph}</g></svg>`,
+        iconSize: [metrics.farm.width, metrics.farm.height],
+        iconAnchor: [metrics.farm.anchorX, metrics.farm.anchorY],
+        popupAnchor: [0, -(metrics.farm.height - 6)],
       });
       const marker = L.marker([pin.lat, pin.lng], {
         icon,
@@ -187,6 +217,7 @@ export function MapCanvas({
       }).addTo(layer);
       const markerElement = marker.getElement();
       markerElement?.setAttribute('aria-label', `${pin.name}: ${pin.visit.label}`);
+      markerElement?.setAttribute('aria-pressed', 'false');
 
       markerElement?.addEventListener('mouseenter', () => onHover(pin.slug));
       markerElement?.addEventListener('mouseleave', () => onHover(null));
@@ -213,7 +244,7 @@ export function MapCanvas({
       layer.clearLayers();
       layer.remove();
     };
-  }, [clustered, onHover, data.center.lat, data.center.lng]);
+  }, [clustered, onHover, data.center.lat, data.center.lng, metrics]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -223,17 +254,18 @@ export function MapCanvas({
     for (const landmark of landmarks) {
       const marker = L.marker([landmark.lat, landmark.lng], {
         icon: L.divIcon({
-          className: `${styles.markerHost} landmark-marker`,
-          html: landmarkSvg(landmark.kind),
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-          popupAnchor: [0, -18],
+          className: `${styles.markerHost} ${canvasStyles.markerFocus} landmark-marker`,
+          html: `<span class="${canvasStyles.pinStem}" aria-hidden="true"></span>${landmarkSvg(landmark.kind)}`,
+          iconSize: [metrics.landmark.width, metrics.landmark.height],
+          iconAnchor: [metrics.landmark.anchorX, metrics.landmark.anchorY],
+          popupAnchor: [0, -(metrics.landmark.anchorY + 2)],
         }),
         keyboard: true,
         zIndexOffset: 1000,
       }).addTo(layer);
       const element = marker.getElement();
       element?.setAttribute('aria-label', `${landmark.name}: ${landmark.kindLabel}`);
+      element?.setAttribute('aria-pressed', 'false');
       element?.addEventListener('pointerenter', (event) => {
         if (event.pointerType === 'mouse' || event.pointerType === 'pen') {
           setHoveredLandmark(landmark.id);
@@ -262,17 +294,26 @@ export function MapCanvas({
       layer.clearLayers();
       layer.remove();
     };
-  }, [landmarks, data.center.lat, data.center.lng]);
+  }, [landmarks, data.center.lat, data.center.lng, metrics]);
 
   useEffect(() => {
     for (const [slug, marker] of markers.current) {
       const el = marker.getElement();
       if (!el) continue;
+      const isSelected = slug === selected;
       el.dataset.active = String(slug === hover);
-      el.dataset.selected = String(slug === selected);
-      marker.setZIndexOffset(slug === selected ? 3000 : slug === hover ? 2000 : 0);
+      el.dataset.selected = String(isSelected);
+      el.setAttribute('aria-pressed', String(isSelected));
+      marker.setZIndexOffset(isSelected ? 3000 : slug === hover ? 2000 : 0);
     }
-  }, [selected, hover, clustered]);
+    for (const [id, marker] of landmarkMarkers.current) {
+      const el = marker.getElement();
+      if (!el) continue;
+      const isSelected = id === selectedLandmark;
+      el.dataset.selected = String(isSelected);
+      el.setAttribute('aria-pressed', String(isSelected));
+    }
+  }, [selected, selectedLandmark, hover, clustered]);
 
   // Chỉ xem trước khi con trỏ dừng trên một hàng. Giữ nguyên URL và tiêu điểm.
   useEffect(() => {
@@ -281,6 +322,7 @@ export function MapCanvas({
     const timer = window.setTimeout(() => {
       if (keyboard.current || !map.getContainer().clientHeight) return;
       const { lat, lng } = previewPoint;
+      setSettledPreviewId('slug' in previewPoint ? previewPoint.slug : previewPoint.id);
       map.flyTo([lat, lng], Math.max(16, map.getZoom()), mapMotion(false));
     }, 160);
     return () => window.clearTimeout(timer);
@@ -296,33 +338,61 @@ export function MapCanvas({
       : selectedLandmark
         ? landmarkMarkers.current.get(selectedLandmark)
         : null;
+    const prevSelection = previousSelection.current;
     const selection = selected ?? selectedLandmark;
-    const changed =
-      previousSelection.current !== undefined && previousSelection.current !== selection;
+    const changed = prevSelection !== undefined && prevSelection !== selection;
     previousSelection.current = selection;
     const pin = items.find((item) => item.slug === selected);
     const landmark = landmarks.find((item) => item.id === selectedLandmark);
     map.closePopup();
+    if (selectedTooltipRef.current) {
+      map.removeLayer(selectedTooltipRef.current);
+      selectedTooltipRef.current = null;
+    }
+    // Khi đóng chi tiết, nếu tiêu điểm rơi ra khỏi điều khiển (ví dụ ghim cũ vừa kết xuất lại), trả về đúng ghim đó.
+    if (changed && prevSelection && !selection) {
+      const restoreMarker =
+        markers.current.get(prevSelection) ?? landmarkMarkers.current.get(prevSelection);
+      if (restoreMarker) {
+        requestAnimationFrame(() => {
+          const active = document.activeElement;
+          if (!active || active === document.body || active === map.getContainer()) {
+            restoreMarker.getElement()?.focus({ preventScroll: true });
+          }
+        });
+      }
+    }
     const points =
       filtered && items.length
         ? items
         : items.length || landmarks.length
           ? [...items, ...landmarks]
           : [data.center];
-    // Chỉ mở thẻ khi đến đích để autoPan không ngắt chuyển động của bản đồ.
-    const showPopup = () => {
+    // PUB-04: vườn đã có bảng chi tiết riêng làm nơi thao tác nên bản đồ chỉ gắn nhãn tên gọn trên ghim,
+    // không mở thêm popup lặp thông tin hay cướp tiêu điểm; điểm chung vẫn giữ popup riêng.
+    const showOverlay = () => {
       if (!marker) return;
-      const content = pin
-        ? preview(pin, (path) => actions.current.navigate(path))
-        : landmark
-          ? landmarkPopup(landmark)
-          : null;
-      if (!content) return;
+      if (pin) {
+        const tooltip = L.tooltip({
+          permanent: true,
+          direction: 'top',
+          offset: [0, -metrics.farm.height],
+          className: canvasStyles.selectedPinTip,
+          interactive: false,
+        })
+          .setLatLng(marker.getLatLng())
+          .setContent(pinNameTooltipContent(pin.name))
+          .addTo(map);
+        selectedTooltipRef.current = tooltip;
+        return;
+      }
+      if (!landmark) return;
+      const content = landmarkPopup(landmark);
       const popup = L.popup(
         {
-          minWidth: pin ? 230 : 50,
-          maxWidth: pin ? 240 : 220,
-          closeButton: !pin,
+          minWidth: 50,
+          maxWidth: 220,
+          closeButton: true,
           closeOnEscapeKey: false,
           autoPanPaddingTopLeft: [8, 60],
           autoPanPaddingBottomRight: [8, 32],
@@ -335,7 +405,9 @@ export function MapCanvas({
       const close = popup.getElement()?.querySelector('.leaflet-popup-close-button');
       close?.setAttribute('aria-label', 'Đóng chi tiết điểm chung');
       close?.addEventListener('click', () => actions.current.onClose(), { once: true });
-      content.querySelector('a')?.focus({ preventScroll: true });
+      if (changed) {
+        content.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+      }
     };
 
     let width = 0;
@@ -346,19 +418,21 @@ export function MapCanvas({
       width = container.clientWidth;
       height = container.clientHeight;
       if (!width || !height) return;
-      map.off('moveend', showPopup);
+      map.off('moveend', showOverlay);
       map.invalidateSize({ animate: false });
       const motion = animate ? mapMotion(keyboard.current) : { animate: false };
       if (marker) {
         const zoom = Math.max(16, map.getZoom());
-        const offset = Math.min(86, Math.round(height * 0.18));
+        const offset = pin
+          ? Math.min(28, Math.round(height * 0.06))
+          : Math.min(86, Math.round(height * 0.18));
         const center = map.unproject(
           map.project(marker.getLatLng(), zoom).subtract([0, offset]),
           zoom,
         );
-        if (motion.animate) map.once('moveend', showPopup);
+        if (motion.animate) map.once('moveend', showOverlay);
         map.flyTo(center, zoom, motion);
-        if (!motion.animate) showPopup();
+        if (!motion.animate) showOverlay();
       } else {
         map.flyToBounds(
           points.map((p) => [p.lat, p.lng] as L.LatLngTuple),
@@ -367,13 +441,105 @@ export function MapCanvas({
       }
     };
     fit(changed);
-    const observer = new ResizeObserver(() => fit(false));
+    const observer = new ResizeObserver(() => {
+      const nextWidth = map.getContainer().clientWidth;
+      if (nextWidth) setCompactPins(nextWidth < compactBreakpoint);
+      fit(false);
+    });
     observer.observe(map.getContainer());
     return () => {
-      map.off('moveend', showPopup);
+      map.off('moveend', showOverlay);
+      if (selectedTooltipRef.current && mapRef.current === map) {
+        map.removeLayer(selectedTooltipRef.current);
+        selectedTooltipRef.current = null;
+      }
       observer.disconnect();
     };
-  }, [selected, selectedLandmark, items, landmarks, data.center, filtered]);
+  }, [selected, selectedLandmark, items, landmarks, data.center, filtered, metrics]);
+
+  // Tách nhẹ phần hiển thị của các ghim đang đụng nhau theo mức zoom hiện tại (không đổi tọa độ thật,
+  // không tính lại khi kéo bản đồ hoặc rê trực tiếp lên ghim).
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const previewKey = previewPoint
+      ? 'slug' in previewPoint
+        ? previewPoint.slug
+        : previewPoint.id
+      : null;
+    const activePreviewId =
+      !selected && previewKey && settledPreviewId === previewKey ? settledPreviewId : null;
+    const pinnedId = selected ?? selectedLandmark ?? activePreviewId;
+    const applySpread = () => {
+      const currentZoom = map.getZoom();
+      const boxes: PinBox[] = [];
+      for (const [slug, marker] of markers.current) {
+        const point = map.project(marker.getLatLng(), currentZoom);
+        boxes.push({
+          id: `pin:${slug}`,
+          x: point.x,
+          y: point.y,
+          width: metrics.farm.width,
+          height: metrics.farm.height,
+          anchorX: metrics.farm.anchorX,
+          anchorY: metrics.farm.anchorY,
+          pinned: pinnedId === slug,
+        });
+      }
+      for (const [id, marker] of landmarkMarkers.current) {
+        const point = map.project(marker.getLatLng(), currentZoom);
+        boxes.push({
+          id: `landmark:${id}`,
+          x: point.x,
+          y: point.y,
+          width: metrics.landmark.width,
+          height: metrics.landmark.height,
+          anchorX: metrics.landmark.anchorX,
+          anchorY: metrics.landmark.anchorY,
+          pinned: pinnedId === id,
+        });
+      }
+      const offsets = separatePins(boxes, {
+        gap: 2,
+        maxShift: compactPins ? 38 : 32,
+      });
+      for (const [slug, marker] of markers.current) {
+        const offset = offsets.get(`pin:${slug}`) ?? { dx: 0, dy: 0 };
+        applyMarkerOffset(
+          marker.getElement(),
+          offset.dx,
+          offset.dy,
+          metrics.farm.anchorX,
+          metrics.farm.anchorY,
+        );
+      }
+      for (const [id, marker] of landmarkMarkers.current) {
+        const offset = offsets.get(`landmark:${id}`) ?? { dx: 0, dy: 0 };
+        applyMarkerOffset(
+          marker.getElement(),
+          offset.dx,
+          offset.dy,
+          metrics.landmark.anchorX,
+          metrics.landmark.anchorY,
+        );
+      }
+    };
+    applySpread();
+    map.on('zoomend', applySpread);
+    return () => {
+      map.off('zoomend', applySpread);
+    };
+  }, [
+    clustered,
+    landmarks,
+    selected,
+    selectedLandmark,
+    previewPoint,
+    settledPreviewId,
+    zoom,
+    metrics,
+    compactPins,
+  ]);
 
   useEffect(() => {
     if (mapRef.current) tilesRef.current = addBaseTiles(mapRef.current, setTileError);

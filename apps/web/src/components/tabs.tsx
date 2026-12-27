@@ -1,5 +1,5 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
-import { useActiveInView } from '../lib/use-active-in-view';
+import { useId, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useTabStrip } from '../lib/use-active-in-view';
 import styles from './tabs.module.css';
 
 export interface Tab<K extends string> {
@@ -7,6 +7,34 @@ export interface Tab<K extends string> {
   label: string;
   /** Số việc đang chờ trong tab. */
   count?: number;
+}
+
+/**
+ * Gạch chân trượt dùng chung cho mọi dải tab/liên kết một hàng (kể cả đầu trang và gian hàng).
+ * Gắn cùng `useTabStrip` vào phần tử chứa có `position: relative` (hoặc `sticky`).
+ */
+export function TabIndicator({
+  ref,
+  className = '',
+}: {
+  ref: Ref<HTMLSpanElement>;
+  className?: string;
+}) {
+  return (
+    <span ref={ref} aria-hidden="true" className={`${styles.indicator} ${className}`.trim()} />
+  );
+}
+
+/**
+ * Giữ sẵn bề rộng của chữ đậm (600) để khi tab chuyển từ `font-weight: 400` sang `600`
+ * không làm xê dịch các tab bên cạnh.
+ */
+export function TabLabel({ children, className = '' }: { children: string; className?: string }) {
+  return (
+    <span className={`${styles.label} ${className}`.trim()} data-label={children}>
+      {children}
+    </span>
+  );
 }
 
 /**
@@ -27,7 +55,7 @@ export function Tabs<K extends string>({
   children: ReactNode;
 }) {
   const base = useId();
-  const strip = useActiveInView<HTMLDivElement>(selected);
+  const { stripRef, indicatorRef } = useTabStrip<HTMLDivElement>(selected);
   const moveFocus = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const total = tabs.length;
     const positions: Record<string, number> = {
@@ -43,7 +71,7 @@ export function Tabs<K extends string>({
   };
   return (
     <div className={styles.tabs}>
-      <div ref={strip} className={styles.list} role="tablist" aria-label={label}>
+      <div ref={stripRef} className={styles.list} role="tablist" aria-label={label}>
         {tabs.map((tab, index) => (
           <button
             key={tab.id}
@@ -55,10 +83,11 @@ export function Tabs<K extends string>({
             onKeyDown={(event) => moveFocus(event, index)}
             onClick={() => onSelect(tab.id)}
           >
-            {tab.label}
+            <TabLabel>{tab.label}</TabLabel>
             {tab.count !== undefined && <span className={styles.count}>{tab.count}</span>}
           </button>
         ))}
+        <TabIndicator ref={indicatorRef} />
       </div>
       <div role="tabpanel" aria-labelledby={`${base}-${selected}`} tabIndex={0}>
         {children}

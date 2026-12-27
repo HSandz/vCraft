@@ -17,12 +17,13 @@
 
 .head h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
 }
 
 .meta {
   font-size: var(--text-sm);
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .mapBox {
@@ -34,30 +35,149 @@
 
 .canvas {
   inline-size: 100%;
-  block-size: clamp(220px, 34vw, 300px);
+  block-size: clamp(240px, 42vw, 320px);
 }
 
 .tileError {
   margin: 0;
+  padding: 8px 10px;
   font-size: 13px;
   color: var(--muted);
+  background: var(--paper);
+  border-block-start: 1px solid var(--line);
 }
 
 /* Số thứ tự khớp danh sách điểm giao. */
 /* Hai lớp để thắng `display: block` của .leaflet-marker-icon. */
 :global(.leaflet-marker-icon).pin {
+  display: block;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.pinBadge {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
   box-sizing: border-box;
   border: 2px solid #221a38;
   border-radius: 50%;
   background: #f1ca78;
   color: #221a38;
-  font-weight: 700;
-  font-size: 15px;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
-:global(.leaflet-marker-icon).pinDone {
-  background: #2c6b45;
+
+:global(.leaflet-marker-icon).pinTransit .pinBadge {
+  background: #e9e2f8;
+  border-color: #4b3480;
+  color: #221a38;
+}
+
+:global(.leaflet-marker-icon).pinDone .pinBadge {
+  background: #1d6b4c;
+  border-color: #164f38;
   color: #fff;
+}
+
+:global(.leaflet-marker-icon).pinSelected .pinBadge {
+  background: #4b3480;
+  border-color: #221a38;
+  color: #fff;
+  box-shadow:
+    0 0 0 3px #fff,
+    0 0 0 6px rgb(75 52 128 / 0.34);
+}
+
+:global(.leaflet-marker-icon).pin:focus-visible {
+  outline: 2px solid var(--focus, #4b3480);
+  outline-offset: 3px;
+}
+
+.pinStem {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--stem-len, 0px);
+  height: 2px;
+  background: rgb(34 26 56 / 0.55);
+  transform-origin: 0 50%;
+  transform: translateY(-50%) rotate(var(--stem-angle, 0deg));
+  pointer-events: none;
+  z-index: 0;
+}
+
+:global(.leaflet-marker-icon).pin[data-shifted='true'] .pinStem {
+  display: block;
+}
+
+.pinStem::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: #221a38;
+  border: 1.5px solid #fff;
+  transform: translateY(-50%);
+}
+
+.popup {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 180px;
+  font-family: 'Be Vietnam Pro', sans-serif;
+  color: var(--ink);
+}
+
+.popupTitle {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.popupMeta {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.popupAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 38px;
+  margin-block-start: 4px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-control, 6px);
+  background: var(--night, #4b3480);
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.popupAction:hover {
+  background: var(--dusk, #221a38);
+}
+
+.popupAction:focus-visible {
+  outline: 2px solid var(--focus, #4b3480);
+  outline-offset: 2px;
 }

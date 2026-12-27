@@ -133,7 +133,13 @@ describe('work-items: tập trung dữ liệu việc cần xử lý theo vai tr�
       all: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
     });
     expect(groups[3]!.items).toHaveLength(5);
-    expect(groups[4]!.items[0]!.to).toBe('/quan-tri/tai-chinh?muc=bien-lai');
+    expect(groups[4]!.items[0]!.to).toBe('/quan-tri/tai-chinh?muc=bien-lai&bien-lai=rc');
+    expect(groups[3]!.items[0]!.to).toBe('/quan-tri/duyet-nha-vuon/1?ve=%3Ftrang-thai%3Dpending');
+    const changes = buildAdminWorkGroups(
+      { changeRequests: { total: 1, items: [item('edit-1')] } },
+      now,
+    );
+    expect(changes[0]!.items[0]!.to).toBe('/quan-tri/duyet-nha-vuon?muc=de-nghi&de-nghi=edit-1');
     expect(buildAdminWorkGroups({}, now)).toEqual([]);
   });
 

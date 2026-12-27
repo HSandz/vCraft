@@ -60,20 +60,23 @@ export function useWrite<T, V>(
       if (error instanceof ApiError && error.status === 409) {
         await invalidateWorkspaceQueries(client);
       }
-      const fields = fieldErrorsFrom(error, aliasRef.current);
-      if (Object.keys(fields).length > 0) {
-        requestAnimationFrame(() => {
-          const target = form.current;
-          if (!target?.isConnected) return;
-          target.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
-          setUnmatched({
-            error,
-            messages: unmatchedFieldMessages(fields, (key) => isFieldShown(target, key)),
-          });
-        });
-      }
     },
   });
+  // onError có thể chạy trước khi React gắn aria-invalid. Chỉ dò các ô sau lần dựng lỗi này.
+  useEffect(() => {
+    const error = write.error;
+    const target = form.current;
+    if (!error || !target) return;
+    const errors = fieldErrorsFrom(error, aliasRef.current);
+    if (!Object.keys(errors).length) return;
+    const frame = requestAnimationFrame(() => {
+      if (!target.isConnected || form.current !== target) return;
+      target.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+      const messages = unmatchedFieldMessages(errors, (key) => isFieldShown(target, key));
+      if (messages.length) setUnmatched({ error, messages });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [write.error]);
   const fields = fieldErrorsFrom(write.error, alias);
   const error = useMemo(() => {
     const raw = write.error;
@@ -131,7 +134,7 @@ type Input = ControlProps &
       >)
     | ({ as: 'textarea' } & Pick<
         ComponentPropsWithoutRef<'textarea'>,
-        'rows' | 'maxLength' | 'minLength' | 'placeholder'
+        'rows' | 'maxLength' | 'minLength' | 'placeholder' | 'value' | 'onChange'
       >)
     | {
         as: 'select';
@@ -172,6 +175,8 @@ export function Control(input: Input) {
           maxLength={input.maxLength}
           minLength={input.minLength}
           placeholder={input.placeholder}
+          onChange={input.onChange}
+          {...(input.value !== undefined ? { value: input.value, defaultValue: undefined } : {})}
         />
       ) : (
         <TextField
@@ -312,7 +317,7 @@ export function Feedback({ error, success }: { error: Error | null; success?: st
  * duyệt kiểm tra khi bấm nút xác nhận. Nút đỏ đặc chỉ xuất hiện trong hộp thoại (thao tác `danger`).
  * Thao tác không cần xác nhận vẫn gửi thẳng từ form tại chỗ.
  */
-type CommandProps = {
+export type CommandProps = {
   endpoint: string;
   label: string;
   body?: Record<string, unknown>;
@@ -332,6 +337,10 @@ type CommandProps = {
   icon?: IconName;
   /** Đưa cả ô nhập vào hộp thoại dù không phải thao tác phá hủy (ví dụ nút nằm trong bảng). */
   dialogFields?: boolean;
+  /** Xử lý lỗi bên ngoài (ví dụ phiên 2FA hết hạn): trả `true` để đóng hộp thoại xác nhận ngay. */
+  onCommandError?: (error: unknown) => boolean | void;
+  /** Gọi khi mở hộp thoại xác nhận (chỉ khi nơi gọi cần đặt lại trạng thái phụ). */
+  onOpenDialog?: () => void;
 } & ({ danger: true; confirm: ReactNode } | { danger?: false; confirm?: ReactNode });
 
 export function Command({
@@ -350,6 +359,8 @@ export function Command({
   primary,
   dialogFields,
   icon,
+  onCommandError,
+  onOpenDialog,
 }: CommandProps) {
   const form = useRef<HTMLFormElement>(null);
   const menu = useContext(MenuContext);
@@ -360,16 +371,27 @@ export function Command({
   // Hộp thoại chỉ được dựng từ lần mở đầu và giữ lại sau đó, để lý do đã gõ không mất khi bấm "Quay lại".
   const [dialog, setDialog] = useState<'unused' | 'open' | 'closed'>('unused');
   const pending = useRef<FormData | null>(null);
+  const handledError = useRef<unknown>(null);
   const reasonKey = reasonField?.key ?? 'reason';
   const write = useWrite(
-    (values: FormData) =>
-      runCommand(endpoint, method, {
-        ...body,
-        ...collect?.(values),
-        ...(reason ? { [reasonKey]: String(values.get(reasonKey) ?? '').trim() } : {}),
-        ...(confirmText ? { confirmPartial: values.get('confirmPartial') === 'on' } : {}),
-      }),
+    async (values: FormData) => {
+      try {
+        return await runCommand(endpoint, method, {
+          ...body,
+          ...collect?.(values),
+          ...(reason ? { [reasonKey]: String(values.get(reasonKey) ?? '').trim() } : {}),
+          ...(confirmText ? { confirmPartial: values.get('confirmPartial') === 'on' } : {}),
+        });
+      } catch (error) {
+        if (onCommandError?.(error) === true) {
+          handledError.current = error;
+          setDialog((state) => (state === 'open' ? 'closed' : state));
+        }
+        throw error;
+      }
+    },
     (data) => {
+      handledError.current = null;
       setDialog((state) => (state === 'open' ? 'closed' : state));
       const notice = `Đã thực hiện: ${label.toLocaleLowerCase('vi')}.`;
       if (fieldsInDialog) {
@@ -384,7 +406,8 @@ export function Command({
   // Menu đóng ngay khi chọn, nên lỗi của lệnh trong menu phải báo bằng lời nổi.
   const inMenu = Boolean(menu);
   useEffect(() => {
-    if (inMenu && !fieldsInDialog && write.error) notify.failure(write.error);
+    if (inMenu && !fieldsInDialog && write.error && write.error !== handledError.current)
+      notify.failure(write.error);
   }, [inMenu, fieldsInDialog, write.error]);
   const fields = (
     <>
@@ -413,7 +436,9 @@ export function Command({
   const menuIcon = menu && <Icon name={icon ?? (danger ? 'xCircle' : 'check')} />;
   const openDialog = () => {
     // Lỗi của lần gửi trước không còn đúng cho lần mở mới; lý do đã gõ vẫn giữ.
+    handledError.current = null;
     write.reset();
+    onOpenDialog?.();
     menu?.dismiss();
     setDialog('open');
   };

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { MediaDialog } from '../../components/drawer';
+import { PanelPresence } from '../../components/panel-presence';
 import { ActionLink, ErrorState, LinkRow, Loading, Photo } from '../../components/ui';
 import { date, decimal, money, unitName } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
@@ -21,17 +22,72 @@ export function ProductQuickView({
   slug: string | null;
   onClose: () => void;
 }) {
+  return (
+    <PanelPresence>
+      {slug && <QuickViewContent key={slug} slug={slug} variantId={variantId} onClose={onClose} />}
+    </PanelPresence>
+  );
+}
+
+function Gallery({ product: p }: { product: ProductDetail }) {
+  const photos = p.images.length ? p.images.slice(0, 4) : [p.cover];
+  const [index, setIndex] = useState(0);
+  const [changed, setChanged] = useState(false);
+  return (
+    <>
+      <div className={styles.mainPhoto}>
+        <span key={index} className={changed ? styles.photoFade : undefined}>
+          <Photo
+            media={photos[index] ?? p.cover}
+            alt={p.name}
+            eager
+            sizes="(max-width: 699px) 100vw, 420px"
+          />
+        </span>
+      </div>
+      {photos.length > 1 && (
+        <div className={styles.thumbs} role="group" aria-label="Chọn ảnh">
+          {photos.map((photo, i) => (
+            <button
+              key={i}
+              type="button"
+              aria-label={`Ảnh ${i + 1}`}
+              aria-pressed={i === index}
+              onClick={() => {
+                setChanged(true);
+                setIndex(i);
+              }}
+            >
+              <Photo media={photo} alt="" sizes="64px" />
+            </button>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Giữ nguyên dialog từ lúc chờ đến khi có dữ liệu để Esc trả focus về đúng thẻ mở.
+function QuickViewContent({
+  slug,
+  variantId,
+  onClose,
+}: {
+  slug: string;
+  variantId?: string;
+  onClose: () => void;
+}) {
   const query = useQuery({
     queryKey: ['product', 'quick-view', slug],
-    queryFn: ({ signal }) => getProduct(slug!, signal),
-    enabled: Boolean(slug),
+    queryFn: ({ signal }) => getProduct(slug, signal),
   });
-  const open = Boolean(slug);
-
-  if (!query.data) {
+  const [selection, setSelectedVariantId] = useState<string | null>(null);
+  const relation = useFarmRelation(query.data?.artisan.slug);
+  const p = query.data;
+  if (!p) {
     return (
       <MediaDialog
-        open={open}
+        open
         title="Xem nhanh sản phẩm"
         onClose={onClose}
         closeLabel="Đóng xem nhanh"
@@ -45,65 +101,7 @@ export function ProductQuickView({
       </MediaDialog>
     );
   }
-  return (
-    <QuickViewContent
-      key={query.data.id}
-      open={open}
-      product={query.data}
-      variantId={variantId}
-      onClose={onClose}
-    />
-  );
-}
-
-function Gallery({ product: p }: { product: ProductDetail }) {
-  const photos = p.images.length ? p.images.slice(0, 4) : [p.cover];
-  const [index, setIndex] = useState(0);
-  return (
-    <>
-      <div className={styles.mainPhoto}>
-        <Photo
-          key={index}
-          media={photos[index] ?? p.cover}
-          alt={p.name}
-          eager
-          sizes="(max-width: 699px) 100vw, 420px"
-        />
-      </div>
-      {photos.length > 1 && (
-        <div className={styles.thumbs} role="group" aria-label="Chọn ảnh">
-          {photos.map((photo, i) => (
-            <button
-              key={i}
-              type="button"
-              aria-label={`Ảnh ${i + 1}`}
-              aria-pressed={i === index}
-              onClick={() => setIndex(i)}
-            >
-              <Photo media={photo} alt="" sizes="64px" />
-            </button>
-          ))}
-        </div>
-      )}
-    </>
-  );
-}
-
-function QuickViewContent({
-  open,
-  product: p,
-  variantId,
-  onClose,
-}: {
-  open: boolean;
-  product: ProductDetail;
-  variantId?: string;
-  onClose: () => void;
-}) {
-  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    () => initialVariant(p, variantId)?.id ?? null,
-  );
-  const relation = useFarmRelation(p.artisan.slug);
+  const selectedVariantId = selection ?? initialVariant(p, variantId)?.id;
   const variant = p.variants?.find((v) => v.id === selectedVariantId) ?? null;
   const retailPrice = variant ? retailPriceOf(p, variant) : null;
   const sellsRetail = Boolean(p.variants?.some((v) => retailPriceOf(p, v) !== null));
@@ -159,7 +157,7 @@ function QuickViewContent({
 
   return (
     <MediaDialog
-      open={open}
+      open
       title={keepUnits(p.name)}
       onClose={onClose}
       closeLabel="Đóng xem nhanh"
@@ -167,7 +165,11 @@ function QuickViewContent({
       footer={
         <div className={styles.footer}>
           {addable ? (
-            <AddToCart variant={variant} artisanSlug={p.artisan.slug} />
+            <AddToCart
+              variant={variant}
+              artisanSlug={p.artisan.slug}
+              retailAvailable={p.retailAvailable ?? p.canTransact}
+            />
           ) : relation === 'own' ? (
             <OwnProductNote />
           ) : canQuote ? (

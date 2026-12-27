@@ -1,7 +1,9 @@
 import { apiFetch, apiUpload, json } from '../../lib/api';
 import type { Media } from '../../lib/types';
+import type { BatchStageKey } from './stage-board';
 
 export const myBatchesPath = '/api/my/batches';
+export const myBatchesBoardPath = '/api/my/batches/board';
 export const batchStatuses = {
   draft: 'Nháp',
   published: 'Đã công bố',
@@ -27,6 +29,28 @@ export interface BatchSummary {
   latestStage?: string | null;
   latestMilestoneOn?: string | null;
   latestPhoto?: Media | null;
+  updatedAt?: string;
+}
+export interface BatchBoardResponse {
+  total: number;
+  truncated: boolean;
+  stageCounts: Record<BatchStageKey, number>;
+  items: BatchSummary[];
+}
+
+/**
+ * Tải tổng hợp toàn bộ lô khớp bộ lọc của đúng nhà vườn từ endpoint `/api/my/batches/board` (FARM-04).
+ * Đếm theo toàn vườn (gồm cả lô bị thu hồi tách riêng), không suy diễn từ trang đầu hay fallback phân trang cũ.
+ */
+export function fetchMyBatchesBoard(
+  filter: { status?: string; productId?: string } = {},
+  signal?: AbortSignal,
+): Promise<BatchBoardResponse> {
+  const qs = new URLSearchParams();
+  if (filter.status) qs.set('status', filter.status);
+  if (filter.productId) qs.set('productId', filter.productId);
+  const suffix = qs.toString() ? `?${qs}` : '';
+  return apiFetch<BatchBoardResponse>(`${myBatchesBoardPath}${suffix}`, { signal });
 }
 export interface Milestone {
   id: string;

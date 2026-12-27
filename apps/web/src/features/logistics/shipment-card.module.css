@@ -24,6 +24,36 @@
   line-height: 1.35;
 }
 
+.detail:not([hidden]) {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.head a {
+  text-underline-offset: 0.25em;
+}
+.expand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.55rem 0.75rem;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--night);
+  font-size: var(--text-sm);
+  text-align: left;
+}
+.expand span:last-child {
+  font-weight: 600;
+}
+.expand:hover {
+  background: var(--tone-accent-bg);
+}
+
 /* Mã nhận hàng nổi bật để người nhận đọc cho người giao. */
 .otp {
   display: inline-block;

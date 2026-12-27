@@ -37,10 +37,15 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
 
   // Storefront tour CTA -> experience booking -> payment -> QR gate check-in
   await page.goto('/nha-vuon/vuon-cuc-ong-lam');
+  await page
+    .getByRole('navigation', { name: 'Khám phá nhà vườn' })
+    .getByRole('link', { name: /Lịch đón/ })
+    .click();
+  await expect(page).toHaveURL(/muc=lich-don/);
   await fits(page);
   await page.getByRole('link', { name: 'Đặt lịch tham quan' }).first().click();
   await expect(page).toHaveURL(/\/trai-nghiem\//);
-  await expect(page.getByRole('heading', { name: 'Chọn khung giờ tham quan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chọn ngày và khung giờ' })).toBeVisible();
   await fits(page);
 
   // Sign in as buyer and reserve slot
@@ -73,8 +78,8 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
     await farmPage.goto('/quan-ly/tham-quan');
     await expect(farmPage.getByRole('heading', { name: 'Soát vé QR tại cổng vườn' })).toBeVisible();
     await farmPage.getByLabel('Mã vé tham quan', { exact: true }).fill(gateCode!);
-    await farmPage.getByRole('button', { name: 'Xác nhận check-in' }).click();
-    await expect(farmPage.getByText('Chỉ được check-in trong khung giờ tham quan.')).toBeVisible();
+    await farmPage.getByRole('button', { name: 'Xác nhận soát vé' }).click();
+    await expect(farmPage.getByText('Chỉ được soát vé trong khung giờ tham quan.')).toBeVisible();
     await fits(farmPage);
 
     // Farm analytics & CSV link
@@ -84,7 +89,9 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
     ).toBeVisible();
     await expect(farmPage.getByRole('img', { name: /^Biểu đồ doanh thu theo ngày/ })).toBeVisible();
     await expect(farmPage.getByText('Số dư ví khớp sổ cái')).toBeVisible();
-    await farmPage.getByRole('radio', { name: '7 ngày', exact: true }).check();
+    await farmPage.getByText('7 ngày', { exact: true }).click();
+    await expect(farmPage.getByRole('radio', { name: '7 ngày', exact: true })).toBeChecked();
+    await expect(farmPage).toHaveURL(/ky=7d/);
     await expect(farmPage.getByRole('link', { name: 'Tải CSV đối soát' })).toHaveAttribute(
       'href',
       '/api/my/analytics/export.csv?period=7d',
@@ -96,12 +103,17 @@ test('SC-09 & bảng giá sỉ: đặt tham quan từ nhà vườn, QR check-in,
     await farmPage.getByRole('tab', { name: 'Ký quỹ và phí' }).click();
     await expect(farmPage.getByRole('heading', { name: 'Lịch sử ký quỹ và phí' })).toBeVisible();
     await expect(farmPage.locator('a[href="/quan-ly/phan-viec/null"]')).toHaveCount(0);
-    await expect(
-      farmPage
-        .locator('a[href="/quan-ly/tham-quan"]')
-        .filter({ hasText: '(Tham quan vườn)' })
-        .first(),
-    ).toBeVisible();
+    // Khoản vừa nhận chưa có mã nguồn. Đi tới danh sách đặt vé, không đoán mã từ ID.
+    const visitLink = farmPage
+      .getByRole('link', { name: 'Xem lịch đón khách', exact: true })
+      .first();
+    await expect(visitLink).toBeVisible();
+    await expect(visitLink).toHaveAttribute('href', '/quan-ly/tham-quan?buoi=all');
+    await visitLink.click();
+    await expect(farmPage).toHaveURL(/quan-ly\/tham-quan\?buoi=all$/);
+    await farmPage.getByLabel('Tìm tên khách hoặc mã vé').fill(code);
+    await expect(farmPage).toHaveURL(new RegExp('tim=' + code));
+    await expect(farmPage.getByText(code, { exact: true })).toBeVisible();
     await fits(farmPage);
   } finally {
     await farmContext.close();
@@ -145,6 +157,13 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
     await expect(
       adminPage.getByRole('heading', { name: 'Doanh số toàn sàn và đối soát ký quỹ' }),
     ).toBeVisible();
+    if (await adminPage.evaluate(() => !matchMedia('(min-width: 640px)').matches)) {
+      await expect(
+        adminPage.getByRole('figure', { name: /^Doanh thu toàn sàn theo tuần/ }),
+      ).toBeVisible();
+      await adminPage.getByRole('button', { name: 'Xem từng ngày' }).click();
+      await expect(adminPage.getByRole('button', { name: 'Gộp theo tuần' })).toBeVisible();
+    }
     await expect(
       adminPage.getByRole('figure', { name: /^Doanh thu toàn sàn theo ngày/ }),
     ).toBeVisible();
@@ -153,4 +172,98 @@ test('Quản trị bảng giá, thống kê toàn sàn & quyền riêng tư NĐ 
   } finally {
     await adminContext.close();
   }
+});
+
+test('Nhà vườn mở phần việc từ lịch sử chuyến và quay về đúng dòng bằng nút lẫn nút trình duyệt', async ({
+  page,
+}) => {
+  await login(page, 'vuonlycothu@demo.vbloom.example');
+  await page.goto('/giao-hang');
+
+  const wide = (page.viewportSize()?.width ?? 1280) >= 1000;
+  const breadcrumb = page.getByRole('navigation', { name: 'Đường dẫn' });
+  const historyReturnLink = wide
+    ? breadcrumb.getByRole('link', { name: 'Lịch sử chuyến', exact: true })
+    : page.getByRole('link', { name: 'Về lịch sử chuyến', exact: true });
+  const defaultReturnLink = wide
+    ? breadcrumb.getByRole('link', { name: 'Phần việc', exact: true })
+    : page.getByRole('link', { name: 'Về danh sách', exact: true });
+
+  const pastTrips = page.getByRole('table', { name: 'Chuyến các ngày trước' });
+  await expect(pastTrips).toBeVisible();
+  const rows = pastTrips.locator('tbody tr');
+  const rowCount = await rows.count();
+  expect(rowCount).toBeGreaterThan(1);
+
+  // Chọn một dòng không phải dòng đầu để chứng minh tiêu điểm trả về đúng dòng đã mở.
+  const targetIndex = Math.min(2, rowCount - 1);
+  const targetRow = rows.nth(targetIndex);
+  const tripId = await targetRow.locator('[data-past-trip]').getAttribute('data-past-trip');
+  expect(tripId).toBeTruthy();
+
+  const rowLinkByTrip = () =>
+    pastTrips
+      .locator('tbody tr')
+      .filter({ has: page.locator(`[data-past-trip="${tripId}"]`) })
+      .getByRole('link');
+
+  const initialLink = rowLinkByTrip();
+  const expectedHref = await initialLink.getAttribute('href');
+  expect(expectedHref).toMatch(/^\/quan-ly\/phan-viec\/[^/?]+$/);
+
+  // Cách 1: quay về bằng liên kết ngữ cảnh (breadcrumb máy tính "Lịch sử chuyến" / nút điện thoại "Về lịch sử chuyến").
+  await initialLink.click();
+  await expect(page).toHaveURL(new RegExp(`${expectedHref}$`));
+  await expect(
+    page.getByRole('heading', { name: 'Phần việc được giao', exact: true }),
+  ).toBeVisible();
+  await expect(historyReturnLink).toBeVisible();
+  await expect(historyReturnLink).toHaveAttribute('href', '/giao-hang');
+  await fits(page);
+
+  await historyReturnLink.click();
+  await expect(page).toHaveURL(/\/giao-hang$/);
+  await expect(pastTrips).toBeVisible();
+  await expect(rowLinkByTrip()).toBeVisible();
+  await expect(rowLinkByTrip()).toBeFocused();
+
+  // Cách 2: mở lại cùng dòng rồi quay về bằng nút Back của trình duyệt.
+  await rowLinkByTrip().click();
+  await expect(page).toHaveURL(new RegExp(`${expectedHref}$`));
+  await expect(historyReturnLink).toBeVisible();
+  await expect(historyReturnLink).toHaveAttribute('href', '/giao-hang');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/giao-hang$/);
+  await expect(pastTrips).toBeVisible();
+  await expect(rowLinkByTrip()).toBeVisible();
+  await expect(rowLinkByTrip()).toBeFocused();
+
+  // Mở từ lịch sử để nạp sessionStorage, sau đó rời sang danh sách phần việc rồi kiểm tra hai đường không đi từ lịch sử:
+  // 1) bấm vào phần việc từ /quan-ly/phan-viec; 2) mở thẳng URL từ một trang khác (không phải reload cùng trang).
+  await rowLinkByTrip().click();
+  await expect(page).toHaveURL(new RegExp(`${expectedHref}$`));
+
+  await page.goto('/quan-ly/phan-viec');
+  const workList = page.getByRole('table', { name: 'Danh sách phần việc' });
+  await expect(workList).toBeVisible();
+  const workLink = workList.locator(`a[href="${expectedHref}"]`).first();
+  await expect(workLink).toBeVisible();
+  await workLink.click();
+  await expect(page).toHaveURL(new RegExp(`${expectedHref}$`));
+  await expect(
+    page.getByRole('heading', { name: 'Phần việc được giao', exact: true }),
+  ).toBeVisible();
+  await expect(defaultReturnLink).toBeVisible();
+  await expect(defaultReturnLink).toHaveAttribute('href', '/quan-ly/phan-viec');
+  await expect(historyReturnLink).toHaveCount(0);
+
+  await page.goto('/quan-ly');
+  await page.goto(expectedHref!);
+  await expect(
+    page.getByRole('heading', { name: 'Phần việc được giao', exact: true }),
+  ).toBeVisible();
+  await expect(defaultReturnLink).toBeVisible();
+  await expect(defaultReturnLink).toHaveAttribute('href', '/quan-ly/phan-viec');
+  await expect(historyReturnLink).toHaveCount(0);
+  await fits(page);
 });

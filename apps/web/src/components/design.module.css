@@ -26,12 +26,15 @@
   margin-bottom: 8px;
   font-weight: 600;
 }
-.segmented > div {
+.segmentedTrack {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
+  --seg-clip-radius: var(--radius-control);
 }
-.segmented label {
+.segmentedOption {
   position: relative;
   cursor: pointer;
 }
@@ -39,25 +42,89 @@
   position: absolute;
   opacity: 0;
   width: 1px;
+  height: 1px;
+  margin: 0;
 }
-.segmented span {
+.segmentedText,
+.segmentedActiveItem {
   border-radius: var(--radius-control);
-  display: flex;
-  align-items: center;
+  display: inline-grid;
+  place-items: center;
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
 }
-.segmented input:checked + span {
+.segmentedText::after {
+  content: attr(data-label);
+  content: attr(data-label) / '';
+  block-size: 0;
+  visibility: hidden;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  font-weight: 600;
+}
+/* Nhãn lớp trượt vẽ qua ::before để không nhân đôi nút văn bản trong DOM hay bộ tìm kiếm. */
+.segmentedActiveItem::before {
+  content: attr(data-label);
+  content: attr(data-label) / '';
+}
+@media (hover: hover) and (pointer: fine) {
+  .segmentedOption:hover .segmentedText {
+    border-color: var(--line-strong, var(--night));
+    color: var(--night);
+  }
+}
+.segmentedTrack:not([data-sliding='true']) input:checked + .segmentedText {
   background: var(--night);
   color: var(--paper);
   border-color: var(--night);
 }
-.segmented input:focus-visible + span {
+.segmentedTrack:not([data-sliding='true']) input:focus-visible + .segmentedText {
   outline: 3px solid var(--night);
   outline-offset: 3px;
   position: relative;
   z-index: 1;
+}
+.segmentedActiveLayer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: inherit;
+  flex-wrap: nowrap;
+  pointer-events: none;
+  user-select: none;
+  z-index: 1;
+  visibility: hidden;
+  overflow: clip;
+  background: var(--night);
+}
+.segmentedTrack[data-sliding='true'] .segmentedActiveLayer {
+  visibility: visible;
+}
+.segmentedActiveItem {
+  flex: none;
+  background: var(--night);
+  color: var(--paper);
+  border-color: var(--night);
+}
+.segmentedTrack[data-sliding='true'] .segmentedOption:has(> input:focus-visible)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-control);
+  outline: 3px solid var(--night);
+  outline-offset: 3px;
+  pointer-events: none;
+  z-index: 2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-input='keyboard'])) .segmentedActiveLayer[data-glide] {
+    transition: clip-path 180ms var(--ease-in-out);
+  }
 }
 .status {
   display: inline-flex;
@@ -379,38 +446,91 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-:global([data-console]) .segmented > div {
+:global([data-console]) .segmentedTrack {
   display: inline-flex;
+  max-width: 100%;
   flex-wrap: nowrap;
   gap: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-control);
   background: var(--paper);
+  --seg-clip-radius: 0px;
 }
-:global([data-console]) .segmented span {
+:global([data-console]) .segmentedOption {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+:global([data-console]) .segmentedText,
+:global([data-console]) .segmentedActiveItem {
   min-height: calc(var(--control-h) - 2px);
-  padding: 4px 12px;
+  height: 100%;
+  padding: 4px clamp(6px, 2vw, 12px);
   border: 0;
   border-radius: 0;
-  white-space: nowrap;
+  white-space: normal;
+  background: transparent;
 }
-:global([data-console]) .segmented label + label span {
+:global([data-console]) .segmentedOption + .segmentedOption .segmentedText,
+:global([data-console]) .segmentedActiveItem + .segmentedActiveItem {
   border-inline-start: 1px solid var(--line);
 }
-:global([data-console]) .segmented label:first-child span {
+:global([data-console]) .segmentedOption:first-child .segmentedText {
   border-radius: 5px 0 0 5px;
 }
-:global([data-console]) .segmented label:last-child span {
+:global([data-console]) .segmentedOption:last-of-type .segmentedText {
   border-radius: 0 5px 5px 0;
 }
-:global([data-console]) .segmented input:checked + span {
+:global([data-console]) .segmentedTrack:not([data-sliding='true']) input:checked + .segmentedText {
   background: var(--brand-soft);
   color: var(--night);
   font-weight: 600;
 }
-:global([data-console]) .segmented input:focus-visible + span {
+:global([data-console]) .segmentedActiveLayer {
+  background: var(--brand-soft);
+  border-radius: calc(var(--radius-control) - 1px);
+  overflow: hidden;
+}
+:global([data-console]) .segmentedActiveItem {
+  min-width: 0;
+  flex: 0 1 auto;
+  background: var(--brand-soft);
+  color: var(--night);
+  font-weight: 600;
+}
+:global([data-console])
+  .segmentedTrack:not([data-sliding='true'])
+  input:focus-visible
+  + .segmentedText {
   outline: 2px solid var(--focus);
   outline-offset: 0;
+}
+:global([data-console])
+  .segmentedTrack[data-sliding='true']
+  .segmentedOption:has(> input:focus-visible)::after {
+  border-radius: 0;
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+:global([data-console])
+  .segmentedTrack[data-sliding='true']
+  .segmentedOption:first-child:has(> input:focus-visible)::after {
+  border-radius: 5px 0 0 5px;
+}
+:global([data-console])
+  .segmentedTrack[data-sliding='true']
+  .segmentedOption:last-of-type:has(> input:focus-visible)::after {
+  border-radius: 0 5px 5px 0;
+}
+@media (forced-colors: active) {
+  .segmentedActiveLayer {
+    display: none;
+  }
+  .segmentedTrack input:checked + .segmentedText,
+  :global([data-console]) .segmentedTrack input:checked + .segmentedText {
+    background: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+  }
 }
 
 /* Khu làm việc: giá và mã lô là chữ, không dựng thành thẻ giá hay con dấu. */

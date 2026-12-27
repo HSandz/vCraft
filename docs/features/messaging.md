@@ -8,7 +8,7 @@ Hộp thư triển khai các yêu cầu nhắn tin của [đặc tả thương m
 
 Mở hội thoại từ hồ sơ vườn, yêu cầu báo giá, đơn hàng hoặc hồ sơ khiếu nại. **Hộp thư** liệt kê các cuộc trò chuyện và số tin chưa đọc. Người gửi có thể bổ sung ảnh, đính kèm thẻ sản phẩm, lô hoặc chào giá, sửa trong năm phút và thu hồi tin. Điều phối hoặc kiểm duyệt có thể đọc nội dung gốc và lịch sử sửa trong các luồng đơn và khiếu nại thuộc phạm vi hòa giải.
 
-Mỗi dòng trong danh sách có ngày và trích 90 ký tự đầu của tin cuối (`lastMessage` của `GET /api/inbox`), để phân biệt nhiều hội thoại với cùng một vườn. Tin cuối đã thu hồi chỉ ghi “Tin đã thu hồi”, API không trả nội dung cũ.
+Các hội thoại cùng một vườn được phân biệt bằng loại việc, mã giao dịch và thời điểm gửi. Khi cần nhận diện cả hai bên, dòng phụ dành cho tên bên còn lại. Ở các hội thoại khác, dòng này trích tối đa 90 ký tự đầu của tin cuối (`lastMessage` của `GET /api/inbox`). Tin đã thu hồi chỉ ghi “Tin đã thu hồi”. API không trả nội dung cũ.
 
 ## Luồng hoạt động đầu cuối
 
@@ -22,30 +22,41 @@ Hộp thư: không mở hội thoại "hỏi nhà vườn", báo giá hay đơn 
 
 ## Frontend
 
-Lớp dữ liệu: kiểu `Message`/`Conversation` và các lời gọi hội thoại (`getOlderMessages`, `markConversationRead`, `sendMessage`, `editMessage`, `recallMessage`, `uploadMessageImages`) nằm trong [messaging/api.ts](../../apps/web/src/features/messaging/api.ts). Khung nhập tin dùng `errorSummary` để lỗi 422 nêu rõ lý do theo trường. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
+Lớp dữ liệu: kiểu `Message`/`Conversation`/`Thread` (gồm `farmSlug`, `contextCode`, `contextTitle`, `retailOrder`, `retailDispute`) và các lời gọi hội thoại (`getOlderMessages`, `markConversationRead`, `sendMessage`, `editMessage`, `recallMessage`, `uploadMessageImages`) nằm trong [messaging/api.ts](../../apps/web/src/features/messaging/api.ts). Logic danh tính, lọc hội thoại, liên kết hồ sơ theo quyền và nhóm tin theo ngày/người gửi nằm tại [messaging/model.ts](../../apps/web/src/features/messaging/model.ts) (kiểm thử đơn vị tại [model.test.ts](../../apps/web/src/features/messaging/model.test.ts)). Khung nhập tin dùng `errorSummary` để lỗi 422 nêu rõ lý do theo trường. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
 
-Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), nhập tên đối tác hoặc loại hội thoại vào ô tìm bên trên danh sách. Thử gõ “vuon cuc” để tìm “Vườn cúc”, sau đó xóa từ khóa để hiện lại toàn bộ. Bộ lọc áp dụng cho các hội thoại đã tải từ `/api/inbox` bằng phép so khớp bỏ dấu, không tìm trong nội dung tin nhắn. Lọc danh sách không đóng cuộc trò chuyện đang mở hoặc làm mất bản nháp.
+Trong [hộp thư](../../apps/web/src/features/messaging/pages.tsx), mỗi dòng hội thoại hiển thị chữ cái đầu ổn định, tên đối tác, tên nhà vườn (với tài khoản quản trị hoặc thành viên vừa mua vừa bán), loại việc kèm mã ngắn (`YC-…` hoặc `BL-…` khi có mã nghiệp vụ) và giờ gửi gọn. Ô tìm kiếm phía trên lọc các hội thoại đã tải từ `/api/inbox` bằng phép so khớp bỏ dấu trên tên khách, tên vườn, loại hội thoại, mã hồ sơ, tiêu đề và trích tin cuối; khi không có kết quả sẽ hiện thông báo kèm nút **Xóa từ khóa**. Lọc danh sách không đóng cuộc trò chuyện đang mở hoặc làm mất bản nháp.
 
-[Hộp thư](../../apps/web/src/features/messaging/pages.tsx) chỉ mời chọn hội thoại khi có tin. Nếu chưa có, điều phối viên được hướng dẫn mở từ khiếu nại. Trong hội thoại, mở **Đính kèm ảnh** để chọn tệp. Khung nhập trên điện thoại được thu gọn để đọc được tin gần nhất trong khi soạn.
+Trạng thái rỗng khi chưa có hội thoại phân biệt rõ theo vai trò và tình trạng hồ sơ vườn (`emptyInboxGuide`): vườn đang chờ duyệt/bị từ chối/tạm ngưng thấy nút **Xem tình trạng hồ sơ** dẫn tới `/quan-ly/ho-so` thay vì dẫn sang trang yêu cầu báo giá; vườn đang hoạt động mở `/quan-ly/yeu-cau-nhan-duoc`; kiểm duyệt viên mở `/quan-tri/duyet-nha-vuon`; điều phối mở `/quan-tri/phan-anh`; khách mua mở `/nha-vuon`.
 
-[Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính và các vùng xếp dọc trên điện thoại. Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt. Ảnh đính kèm dùng ô chọn ảnh chung (`FilePicker`); sau khi gửi, form được `reset()` để xóa tệp đã chọn. Khi đính kèm thẻ, hộp thư chỉ đưa ra sản phẩm, lô hoặc chào giá thuộc nhà vườn và ngữ cảnh hiện tại. API chụp tiêu đề, liên kết cùng dữ liệu được phép xem.
+[Màn hộp thư](../../apps/web/src/features/messaging/pages.tsx) dùng hai cột trên máy tính (từ 832 px) và tách hai màn hình trên điện thoại có nút quay lại trên thanh tiêu đề hội thoại. Thanh tiêu đề hội thoại hiển thị loại việc + mã hồ sơ, tiêu đề/tên hai bên và liên kết mở hồ sơ gốc (`threadSourceLink`) chỉ khi tài khoản hiện tại có quyền truy cập đích (tránh liên kết 403 với nhân viên vườn ở khiếu nại sỉ hoặc kiểm duyệt viên ở khiếu nại đơn). Tin cũ tải theo con trỏ. Mở một luồng sẽ đánh dấu đến tin cuối đã hiển thị. Menu tài khoản hiển thị số chưa đọc và nhận cập nhật trên cùng kết nối SSE của thẻ trình duyệt.
 
-### Đọc hội thoại trên máy tính và điện thoại
+### Đọc hội thoại, phân biệt 3 bên và khung soạn tin
 
-[Hội thoại](../../apps/web/src/features/messaging/pages.tsx) và [messaging.module.css](../../apps/web/src/features/messaging/messaging.module.css) dựng khung chiếm trọn chiều cao khung nhìn (trừ header) với vùng tin nhắn cuộn độc lập và khung soạn ghim ở đáy. Tin nhắn phân tách theo ngày Việt Nam (`Hôm nay`, `Hôm qua`, `dd/MM`) và hiển thị thời gian tương đối (di chuột thấy giờ đầy đủ). Tin của người đang xem căn phải với bong bóng màu thương hiệu (`--night`); tin đối tác căn trái với bong bóng trung tính. Ảnh đính kèm trong tin mở trực tiếp qua trình xem ảnh `PhotoViewer`.
+[Hội thoại](../../apps/web/src/features/messaging/pages.tsx) và [messaging.module.css](../../apps/web/src/features/messaging/messaging.module.css) dựng khung chiếm trọn chiều cao khung nhìn khả dụng với vùng tin nhắn cuộn độc lập và khung soạn ghim ở đáy. Tin nhắn tách đúng một tiêu đề ngày cho mỗi ngày Việt Nam (`Hôm nay`, `Hôm qua`, `dd/MM`) và gom các tin liên tiếp của cùng người gửi; dưới nhóm chỉ hiện giờ Việt Nam (`HH:mm`) của tin cuối, hỗ trợ bấm vào bong bóng hoặc nút đồng hồ (kể cả bằng bàn phím) để xem giờ từng tin trong nhóm nhiều tin.
 
-Trong khung soạn, **Đính kèm ảnh** và **Đính kèm thẻ** là hai nút biểu tượng kèm huy hiệu số lượng, bấm để mở khay chọn ngay phía trên ô nhập. Phím `Enter` gửi tin ngay, `Shift+Enter` xuống dòng (có dòng gợi ý ngay dưới ô nhập). Mỗi tin vừa gửi hiển thị trạng thái **Đang gửi…** ngay trên luồng; nếu lỗi mạng hoặc tải ảnh thất bại sẽ chuyển sang **Gửi thất bại** kèm nút **Thử lại** và **Hủy** ngay tại bong bóng. Sửa và thu hồi tin báo kết quả qua toast (`notify.success`). Trên điện thoại, danh sách và nội dung hội thoại tách thành hai màn hình riêng có nút quay lại trên thanh tiêu đề hội thoại. Khi gửi, API vẫn kiểm tra quyền trong hội thoại trước khi ghi tin và nhận ảnh; trình duyệt cập nhật qua tải lại và SSE.
+Các bên trong hội thoại nhiều người (khách mua, nhà vườn, điều phối/BQL) được phân biệt cả bằng màu sắc lẫn hình khối và nhãn vai trò để nhận diện ngay cả khi bỏ màu:
+
+- **Tin của người đang đăng nhập:** căn phải, bong bóng màu thương hiệu (`--night`).
+- **Khách mua:** căn trái, ảnh chữ cái đầu tông tím nhạt, nhãn vai trò `Khách mua`, bong bóng trung tính.
+- **Nhà vườn:** căn trái, ảnh chữ cái đầu tông lá, nhãn tên nhà vườn có viền riêng, bong bóng xanh nhạt kèm viền nhấn cạnh trái.
+- **Điều phối / Kiểm duyệt / Ban quản lý:** dải thông báo ngang riêng màu hổ phách nhạt kèm viền trái đậm, biểu tượng khiên và nhãn vai trò (`· Điều phối`, `· Kiểm duyệt`, `· Quản trị`).
+
+Thao tác **Sửa tin nhắn** và **Thu hồi tin nhắn** được đưa vào menu `•••` của từng tin có quyền, không bày chữ "Thu hồi" trực tiếp trong bong bóng. Menu tự đo khoảng trống trong vùng hội thoại (`MessageActionMenu`) để ưu tiên mở sang trái hoặc lên trên sao cho không che tin nhắn lân cận hay tràn mép, đóng bằng `Escape` và trả tiêu điểm về đúng nút mở. Thu hồi luôn mở hộp thoại xác nhận `ConfirmDialog` có trích nội dung tin bị ảnh hưởng trước khi gọi API. Ảnh đính kèm trong tin mở trực tiếp qua trình xem ảnh `PhotoViewer`.
+
+Khung soạn tin hợp nhất một hàng điều khiển cao 44 px với biểu tượng căn tâm chính xác, không còn dòng nhắc phím `Enter` thường trực (vẫn giữ `Enter` gửi an toàn với bộ gõ tiếng Việt IME, `Shift+Enter` xuống dòng và mô tả ẩn cho trình đọc màn hình). Các nút đính kèm và nút gửi đặt tách hai bên ngoài khung viền của ô nhập (`.inputWrap`) để khi người dùng gõ nhiều dòng không sinh khoảng trống thừa bên trong ô nhập và giữ khoảng ngang rộng hơn cho chữ. Ô nhập tự giãn tối đa 4 dòng trên màn rộng và thu gọn trần 3 dòng (`max-block-size: 68px`, cuộn trong ô) cùng tiêu đề/thẻ đính kèm gọn trên màn thấp (`max-height: 620px`, như 320 × 568 px) để giữ khoảng đọc hội thoại rộng.
+
+Cuộn vùng tin nhắn theo dõi trực tiếp việc người dùng có đang ở đáy hay không (`isAtBottomRef` cập nhật qua `onScroll`, kết hợp `ResizeObserver` trên `.transcript` và cờ `wasAtBottom` khi mở/đóng hộp thoại đính kèm): khi đang ở đáy, mọi lần ô nhập nở dòng hoặc hiện thẻ đính kèm đều giữ trọn tin nhắn cuối trong khung nhìn; ngược lại, khi người dùng đã cuộn lên đọc tin cũ, việc gõ nhiều dòng, thêm đính kèm hoặc có tin mới sẽ không tự cuộn ngược xuống đáy. Trên màn rộng, hai nút biểu tượng mở khay đính kèm ảnh/thẻ ngay phía trên ô nhập; trên màn hẹp hoặc thấp (như 320 × 568 px), nút `+` mở hộp thoại bảng trượt đáy (`<dialog>`) chọn thẻ sản phẩm/lô/chào giá hoặc tối đa 5 ảnh rồi trả về thẻ xem trước gọn trong khi giữ nguyên bản nháp, vị trí cuộn và con trỏ. Nút gửi tự thu gọn thành biểu tượng 44 × 44 px theo bề rộng cột hội thoại để không xuống dòng. Mỗi tin vừa gửi hiện **Đang gửi…** và khi lỗi chuyển sang **Gửi thất bại** kèm **Thử lại** và **Hủy**. Sửa và thu hồi tin báo kết quả qua toast (`notify.success`).
 
 ## Backend và dữ liệu
 
-| API                                                       | Hành vi                                                                 |
-| --------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `GET /api/inbox`, `GET /api/inbox/:id`                    | Danh sách theo người dùng và chi tiết phân trang.                       |
-| `GET /api/inbox/:id/cards`                                | Danh sách nội dung người dùng có thể đính kèm trong hội thoại.          |
-| `POST /api/inbox`                                         | Mở hoặc lấy lại luồng theo ngữ cảnh và các bên.                         |
-| `POST /api/inbox/:id/messages`, `/read`                   | Gửi tin hoặc cập nhật mốc đọc.                                          |
-| `POST /api/inbox/:id/messages/:messageId/edit`, `/recall` | Chỉ người gửi có quyền. Lệnh mang `version` và khóa chống lặp.          |
-| `GET /api/inbox/stream`                                   | SSE dùng cookie phiên, nhịp duy trì 25 giây và `X-Accel-Buffering: no`. |
+| API                                                       | Hành vi                                                                                                            |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/inbox`, `GET /api/inbox/:id`                    | Danh sách theo người dùng (kèm `farmSlug`, `contextCode`, `contextTitle`, `retailDispute`) và chi tiết phân trang. |
+| `GET /api/inbox/:id/cards`                                | Danh sách nội dung người dùng có thể đính kèm trong hội thoại.                                                     |
+| `POST /api/inbox`                                         | Mở hoặc lấy lại luồng theo ngữ cảnh và các bên.                                                                    |
+| `POST /api/inbox/:id/messages`, `/read`                   | Gửi tin hoặc cập nhật mốc đọc.                                                                                     |
+| `POST /api/inbox/:id/messages/:messageId/edit`, `/recall` | Chỉ người gửi có quyền. Lệnh mang `version` và khóa chống lặp.                                                     |
+| `GET /api/inbox/stream`                                   | SSE dùng cookie phiên, nhịp duy trì 25 giây và `X-Accel-Buffering: no`.                                            |
 
 [MessagingService](../../apps/api/src/modules/messaging/messaging.service.ts) kiểm tra bên tham gia trước khi đọc hay ghi, và ràng buộc quyền tải ảnh riêng tư với luồng chứa tin. Tối đa năm ảnh trên mỗi tin. Khi thu hồi, người tham gia thấy **Tin nhắn đã thu hồi** và ảnh bị ẩn. Phiên bản trước khi sửa được lưu trong `message_revisions`. Các liên kết đến tài khoản, nhà vườn và ngữ cảnh được ràng buộc bằng khóa ngoại PostgreSQL.
 
@@ -55,7 +66,7 @@ Trong khung soạn, **Đính kèm ảnh** và **Đính kèm thẻ** là hai nút
 
 ## Cách kiểm tra
 
-[Ca tích hợp lớp repository](../../tests/integration/messaging-notifications-analytics.test.mjs) mở hội thoại hỏi nhà vườn, gửi 52 tin để kiểm phân trang theo `(createdAt, id)` qua hai trang, số chưa đọc, mốc đã đọc chỉ tiến và danh sách thẻ đính kèm. [Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) đo SSE, kiểm tra hai vườn trên cùng yêu cầu, hạn chỉnh sửa, ảnh riêng tư và quyền sau thu hồi. [Ca Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) có hai phiên trình duyệt và đợi tin xuất hiện trong hai giây.
+[model.test.ts](../../apps/web/src/features/messaging/model.test.ts) kiểm phân loại 3 bên (khách/vườn/điều phối) và nhân viên vườn, lọc bỏ dấu theo tên khách/vườn/mã, giới hạn quyền cho liên kết hồ sơ gốc, nhóm ngày và giờ `HH:mm`, cùng hướng dẫn rỗng theo trạng thái hồ sơ nhà vườn. [Ca tích hợp lớp repository](../../tests/integration/messaging-notifications-analytics.test.mjs) mở hội thoại hỏi nhà vườn, gửi 52 tin để kiểm phân trang theo `(createdAt, id)` qua hai trang, số chưa đọc, mốc đã đọc chỉ tiến và danh sách thẻ đính kèm. [Ca tích hợp Phase 3](../../tests/integration/commercial-phase3.test.mjs) đo SSE, kiểm tra hai vườn trên cùng yêu cầu, hạn chỉnh sửa, ảnh riêng tư và quyền sau thu hồi. [Ca Playwright Phase 3](../../tests/e2e/commercial-phase3.spec.ts) có hai phiên trình duyệt và đợi tin xuất hiện trong hai giây.
 
 ## Định tuyến SSE theo người nhận hội thoại (Phase 3 fix)
 
@@ -68,6 +79,8 @@ Trong môi trường demo, mở `/hop-thu` bằng khách mua hoặc vườn liê
 
 ## Bố cục trang (23/12/2026)
 
-Chưa có hội thoại: một trạng thái rỗng giữa trang với nút tới nơi bắt đầu trao đổi theo vai trò. Máy tính mở sẵn hội thoại mới nhất chỉ khi nó không còn tin chưa đọc (mở hội thoại là đánh dấu đã đọc).
+Khi hộp thư trống, nút giữa trang dẫn đến nơi bắt đầu trao đổi theo vai trò. Trên máy tính, nếu hội thoại mới nhất còn tin chưa đọc, cột phải hiện tên, ảnh chữ cái, loại việc hoặc mã hồ sơ và số tin chưa đọc của hội thoại đầu tiên khớp bộ lọc. Phần xem trước chỉ dùng dữ liệu danh sách. Thử tìm và xóa từ khóa rồi kiểm tra số chưa đọc vẫn giữ nguyên. Bấm **Mở hội thoại** hoặc chọn một dòng để đọc tin. Nếu hội thoại mới nhất đã đọc hết, máy tính mở sẵn hội thoại đó.
 
-Điện thoại chỉ còn một nút quay lại (của trang); nút gửi là biểu tượng, tên vẫn là "Gửi tin nhắn".
+[Cách hiển thị tên](../../apps/web/src/features/messaging/model.ts) phụ thuộc vào bên tham gia từng cuộc trao đổi. Với cùng một câu hỏi, bên mua thấy **Hỏi nhà vườn**, chủ vườn và nhân viên phụ trách thấy **Khách hỏi**. Khi quản trị mở đơn lẻ thiếu tiêu đề, tên khách ở dòng chính và tên vườn ở dòng phụ. [Kiểm thử hai phiên](../../tests/e2e/commercial-phase3.spec.ts) đối chiếu nhãn trên màn hình khách và vườn trước khi gửi tin.
+
+Dưới 832 px, nút quay lại ở đầu cuộc trò chuyện đưa về danh sách. Trên màn hình hẹp hoặc cao tối đa 700 px, nút thêm mở hộp thoại đính kèm riêng cho ảnh và thẻ. Khi đóng, nội dung đã nhập và thẻ đã chọn vẫn ở khung soạn; nếu trước đó người dùng đang ở đáy thì vùng tin nhắn tiếp tục bám đáy để hiện trọn tin cuối, còn nếu đang đọc tin cũ thì giữ nguyên vị trí cuộn. Trên màn hình lớn, hai nút mở khay ngay trong khung soạn. Thử nghiệm bằng Playwright ở 320 × 568 px (kèm 390 × 844, 768 × 1024, 1440 × 900 px) xác nhận: nhập 4 dòng chữ và gắn thẻ sản phẩm giữ khoảng đọc ~259 px (tăng từ ~204 px), không cắt tin cuối, không tự cuộn khi đang đọc tin cũ, nút 44 px cân đối không tràn ngang và `Escape` trả tiêu điểm về ô nhập.

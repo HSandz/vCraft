@@ -1,38 +1,46 @@
-import { BuyFromBatch } from '../retail/add-to-cart';
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { BuyFromBatch, retailPriceOf } from '../retail/add-to-cart';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useHeroHeader } from '../../lib/header-mode';
 import { Link, useParams } from 'react-router';
+import { ApiError } from '../../lib/api';
 import { getTrace, type Trace } from './api';
 import { lotNameParts } from './lot-name';
 import { TraceError } from './trace-error';
 import { getArtisan } from '../artisans/api';
+import { productQuery } from '../catalog/api';
 import { FactList } from '../../components/fact-list';
+import { Icon } from '../../components/icons';
 import { ActionLink, Button, Empty, ErrorState, Photo, StatusPill } from '../../components/ui';
 import { LotStamp } from '../../components/design';
-import { InkIllustration, type InkName } from '../../components/ornament';
-import { date, unitName, decimal } from '../../lib/format';
-import { isLotOngoing, lotLeadSentence, lotPhase, vnToday } from './lot-phase';
+import { date, decimal, money, unitName } from '../../lib/format';
+import {
+  isLotOngoing,
+  isPublicLotCode,
+  lotDaySummary,
+  lotLatestStage,
+  lotLeadSentence,
+  lotPhaseLabel,
+  vnToday,
+} from './lot-phase';
+import { resolveHeroPhoto } from './lot-hero';
 import { dayLabel, dayNumber } from './timeline';
 import styles from './lot.module.css';
 import { notify } from '../../lib/notify';
 
-const LOT_STAGES: { key: string; label: string; ink: InkName }[] = [
-  { key: 'soil', label: 'Làm đất & trồng', ink: 'seedling-tray' },
-  { key: 'bud', label: 'Đóng nụ & thắp đèn', ink: 'lamp-post' },
-  { key: 'bloom', label: 'Nở hoa', ink: 'chrysanthemum-8' },
-  { key: 'cut', label: 'Cắt cành', ink: 'shears' },
-  { key: 'pack', label: 'Đóng bó & rời vườn', ink: 'kraft-bunch' },
-];
-
-function resolveLotStageIndex(trace: Trace): number {
-  if (trace.closedAt || trace.status === 'closed') return 4;
-  const text = trace.milestones.map((m) => m.stage.toLocaleLowerCase('vi')).join(' ');
-  if (/(bó|đóng gói|giao|rời vườn)/.test(text)) return 4;
-  if (/(cắt|thu hoạch)/.test(text)) return 3;
-  if (/(nở|rộ|bung cánh)/.test(text)) return 2;
-  if (/(nụ|thắp đèn|chăm|tỉa|bón)/.test(text)) return 1;
-  return 0;
+function firstSentence(text: string): string {
+  const clean = text.trim();
+  if (!clean) return '';
+  const match = clean.match(/^.+?[.!?…](?=\s|$)/u);
+  return match ? match[0] : clean;
 }
 
 export function TracePage() {
@@ -41,31 +49,113 @@ export function TracePage() {
     queryKey: ['trace', code],
     queryFn: ({ signal }) => getTrace(code, signal),
   });
-  // Trang lô có ảnh mở đầu toàn khổ: header trong suốt đè lên ảnh cho đến khi cuộn (TK-29). Giữ chế độ
-  // này cả lúc đang tải (khung chờ nền tối) để nội dung không bị đẩy khi dữ liệu về.
-  useHeroHeader(!query.isError);
+  // Bìa chia đôi trên nền giấy dùng header đặc để chữ điều hướng và liên kết trên nền sáng luôn rõ.
+  useHeroHeader(false);
   if (query.isPending)
     return (
-      <div className={styles.loading} role="status" data-theme="dark">
-        <div aria-hidden="true" />
-        Đang mở nhật ký lô hoa…
+      <div className={styles.loading} role="status">
+        <div className={styles.loadingGrid} aria-hidden="true">
+          <div className={styles.loadingMedia} />
+          <div className={styles.loadingInfo} />
+        </div>
+        <p>Đang mở nhật ký lô hoa…</p>
       </div>
     );
-  if (query.isError)
+  if (query.isError) {
+    if (query.error instanceof ApiError && query.error.details.code === 'BATCH_REVOKED') {
+      const normalizedCode = code.trim().toUpperCase();
+      return (
+        <div className={styles.errorWrap}>
+          <div className={styles.traceError} role="alert" data-theme="dark">
+            <title>Lô hoa đã bị thu hồi · vBloom</title>
+            <LotStamp size="lg" crossed />
+            <h1>Lô hoa đã bị thu hồi</h1>
+            {isPublicLotCode(normalizedCode) && (
+              <p className={styles.revokedCode}>
+                Mã đã tra cứu: <strong>{normalizedCode}</strong>
+              </p>
+            )}
+            <p>{query.error.message}</p>
+            <ActionLink to="/tra-cuu">Tra cứu mã khác</ActionLink>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className={styles.errorWrap}>
         <TraceError page error={query.error} retry={() => void query.refetch()} />
       </div>
     );
+  }
   return <LotContent key={query.data.code} trace={query.data} />;
 }
+
 function LotContent({ trace: t }: { trace: Trace }) {
   const name = lotNameParts(t.name);
   const [qrReady, setQrReady] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(() => t.milestones[0]?.id ?? null);
   const [rulerHeight, setRulerHeight] = useState<number>(112);
   const rulerRef = useRef<HTMLElement>(null);
-  const stageIndex = resolveLotStageIndex(t);
+  const stripRef = useRef<HTMLDivElement>(null);
+  const milestoneBtnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  const defaultSelectedId =
+    [...t.milestones].reverse().find((m) => m.images.length)?.id ?? t.milestones.at(-1)?.id ?? null;
+  const [selectedId, setSelectedId] = useState<string | null>(defaultSelectedId);
+
+  const selectedMilestone =
+    t.milestones.find((m) => m.id === selectedId) ??
+    t.milestones.find((m) => m.id === defaultSelectedId) ??
+    null;
+
+  const heroMedia = resolveHeroPhoto({
+    title: name.title,
+    milestones: t.milestones,
+    selectedMilestone,
+    product: t.product,
+  });
+  const heroPhoto = heroMedia.photo;
+  // object-fit: cover cắt hai bên của ảnh ngang. Tính cả bề rộng cần có để phủ
+  // chiều cao tối đa 760 px trên máy tính khi trình duyệt chọn nguồn từ srcset.
+  const coverWidth = heroPhoto?.height ? Math.ceil((760 * heroPhoto.width) / heroPhoto.height) : 0;
+  const selectedIsTextOnly = Boolean(selectedMilestone && selectedMilestone.images.length === 0);
+
+  const dayInfo = lotDaySummary(t);
+  const ongoing = isLotOngoing(t);
+  const phaseLabel = lotPhaseLabel(t);
+  const latestStage = lotLatestStage(t.milestones, t.startDate);
+  const qtyUnit =
+    unitName[t.expectedUnit ?? ''] ?? t.expectedUnit ?? unitName[t.product.unit] ?? t.product.unit;
+
+  const relatedProduct = useQuery({
+    ...productQuery(t.product.slug ?? ''),
+    enabled: Boolean(t.product.slug),
+  });
+  const productPrice =
+    relatedProduct.data?.retailOffer?.price ?? relatedProduct.data?.referencePrice ?? null;
+  const productUnit =
+    relatedProduct.data?.retailOffer?.unit ??
+    relatedProduct.data?.unit ??
+    t.expectedUnit ??
+    t.product.unit;
+  const lotUnitKey = t.expectedUnit ?? t.product.unit;
+  const hasRetailPurchase = Boolean(
+    t.id &&
+    t.product.slug &&
+    (t.availableQty ?? 0) > 0 &&
+    relatedProduct.data &&
+    (relatedProduct.data.variants ?? []).some(
+      (variant) =>
+        variant.unit === lotUnitKey && retailPriceOf(relatedProduct.data!, variant) !== null,
+    ),
+  );
+
+  // Khi lô có nhiều hơn 4 mốc, cuộn ngang thanh mốc tới mốc đang chọn mà không cuộn trang.
+  useLayoutEffect(() => {
+    const strip = stripRef.current;
+    if (!strip || t.milestones.length <= 4) return;
+    strip.scrollLeft = strip.scrollWidth;
+  }, [t.code, t.milestones.length]);
 
   async function handleShare() {
     const url = window.location.href;
@@ -85,11 +175,10 @@ function LotContent({ trace: t }: { trace: Trace }) {
       notify.info('Chưa chép được liên kết', { description: url, duration: 10000 });
     }
   }
+
   const currentActiveId = t.milestones.some((m) => m.id === activeId)
     ? activeId
     : (t.milestones[0]?.id ?? null);
-  const lastPhoto =
-    [...t.milestones].reverse().find((m) => m.images.length)?.images[0] ?? t.product.image;
 
   useEffect(() => {
     const el = rulerRef.current;
@@ -142,74 +231,256 @@ function LotContent({ trace: t }: { trace: Trace }) {
     };
   }, [t.code, t.milestones]);
 
+  const onMilestoneKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight') nextIndex = (index + 1) % t.milestones.length;
+    else if (event.key === 'ArrowLeft')
+      nextIndex = (index - 1 + t.milestones.length) % t.milestones.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = t.milestones.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = t.milestones[nextIndex];
+    if (!next) return;
+    setSelectedId(next.id);
+    milestoneBtnRefs.current[nextIndex]?.focus();
+  };
+
+  const captionQuote =
+    selectedMilestone?.description?.trim() ||
+    selectedMilestone?.stage ||
+    firstSentence(t.story) ||
+    name.title;
+
+  const captionMetaParts = [
+    selectedMilestone
+      ? `${dayLabel(dayNumber(t.startDate, selectedMilestone.doneOn))} · ${selectedMilestone.stage}${
+          selectedIsTextOnly
+            ? heroMedia.photoMilestoneStage
+              ? ` (mốc chữ · ảnh mốc ${heroMedia.photoMilestoneStage})`
+              : ' (mốc chữ)'
+            : ''
+        }`
+      : null,
+    t.area,
+    t.artisan.name,
+  ].filter(Boolean);
+
   return (
     <>
       <title>{`${name.title}${name.cycle ? `, ${name.cycle.toLocaleLowerCase('vi')}` : ''} · vBloom`}</title>
-      <header className={styles.hero} data-theme="dark">
-        <div
-          className={styles.heroPhoto}
-          data-portrait={lastPhoto && lastPhoto.height > lastPhoto.width}
-          style={
-            lastPhoto
-              ? ({ '--cover-thumb': `url("${lastPhoto.thumb}")` } as CSSProperties)
-              : undefined
-          }
-        >
-          <Photo
-            media={lastPhoto}
-            alt={`Công đoạn gần nhất của ${name.title}`}
-            large
-            mobileMedium
-            priority
-            sizes="100vw"
-          />
+      <header className={styles.hero}>
+        <div className={styles.heroMedia} data-theme="dark">
+          <div
+            key={heroPhoto?.id ?? 'cover'}
+            className={styles.heroPhoto}
+            data-portrait={heroPhoto && heroPhoto.height > heroPhoto.width}
+            style={
+              heroPhoto
+                ? ({ '--cover-thumb': `url("${heroPhoto.thumb}")` } as CSSProperties)
+                : undefined
+            }
+          >
+            <Photo
+              media={heroPhoto}
+              alt={heroMedia.alt}
+              large
+              mobileMedium
+              priority
+              sizes={`(min-width: 1024px) max(52vw, ${coverWidth}px), 100vw`}
+            />
+          </div>
+
+          <div className={styles.mediaOverlay}>
+            <div className={styles.mediaTop}>
+              <div className={styles.dayBadge} aria-label={dayInfo.ariaLabel}>
+                <span className={styles.dayEyebrow}>{dayInfo.eyebrow}</span>
+                <div className={styles.dayFigureRow}>
+                  <span
+                    className={styles.dayFigure}
+                    data-kind={dayInfo.days === null && !dayInfo.unit ? 'text' : 'number'}
+                  >
+                    {dayInfo.value}
+                  </span>
+                  {dayInfo.unit && <span className={styles.dayUnit}>{dayInfo.unit}</span>}
+                </div>
+              </div>
+              <div className={styles.heroStamp}>
+                <LotStamp
+                  code={t.code}
+                  startDate={t.startDate}
+                  artisan={t.artisan.name}
+                  size="lg"
+                />
+              </div>
+            </div>
+
+            <div className={styles.mediaCaption} aria-live="polite">
+              <div key={selectedMilestone?.id ?? 'caption'} className={styles.mediaCaptionInner}>
+                <p className={styles.mediaQuote}>“{captionQuote}”</p>
+                <p className={styles.mediaMeta}>{captionMetaParts.join(' / ')}</p>
+              </div>
+            </div>
+          </div>
         </div>
-        <div className={styles.heroInner}>
-          <LotStamp code={t.code} startDate={t.startDate} artisan={t.artisan.name} size="lg" />
-          <div>
-            {name.cycle && <p className={styles.dateRange}>{name.cycle}</p>}
-            <h1>{name.title}</h1>
-            <p>{lotLeadSentence(t)}</p>
-            <p className={styles.status}>{lotPhase(t)}</p>
+
+        <div className={styles.heroInfo}>
+          <div className={styles.heroMain}>
+            <div className={styles.heroTopRow}>
+              <p className={styles.eyebrow}>
+                <span>Nhật ký lô</span>
+                <span aria-hidden="true">·</span>
+                <span className={styles.codeLabel}>{t.code}</span>
+                {name.cycle && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className={styles.cycleText}>{name.cycle}</span>
+                  </>
+                )}
+              </p>
+              <a href="#journal-title" className={styles.jumpLink}>
+                Xem nhật ký
+                <Icon name="arrowRight" />
+              </a>
+            </div>
+
+            <h1 className={styles.heroTitle}>{name.title}</h1>
+
+            <div className={styles.farmRow}>
+              <div className={styles.farmIdentity}>
+                {t.artisan.slug && !t.artisan.suspended ? (
+                  <Link to={`/nha-vuon/${t.artisan.slug}`} className={styles.farmLink}>
+                    {t.artisan.name}
+                  </Link>
+                ) : (
+                  <span className={styles.farmName}>{t.artisan.name}</span>
+                )}
+                {!t.artisan.suspended && (
+                  <span className={styles.verifiedIcon} aria-hidden="true">
+                    <Icon name="checkCircle" />
+                  </span>
+                )}
+              </div>
+              {t.area && <span className={styles.farmDetail}>· {t.area}</span>}
+              {!t.area && name.spec && <span className={styles.farmDetail}>· {name.spec}</span>}
+            </div>
+
+            <p className={styles.lead}>{lotLeadSentence(t)}</p>
+
             {t.artisan.suspended && (
-              <p className={styles.warning}>
+              <p className={styles.warning} role="alert">
                 Nhà vườn hiện tạm ngưng hoạt động trên triển lãm. Nhật ký đã công bố vẫn được lưu để
                 truy xuất.
               </p>
             )}
-            <div className={styles.scan}>
-              <strong>
-                {t.artisan.slug && !t.artisan.suspended ? (
-                  <Link to={`/nha-vuon/${t.artisan.slug}`}>{t.artisan.name}</Link>
-                ) : (
-                  t.artisan.name
-                )}
-              </strong>
-              {t.harvestedQty !== null && (
-                <span>
-                  Đã thu {t.harvestedQty.toLocaleString('vi-VN')}{' '}
-                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
-                </span>
+
+            <div className={styles.milestonesBlock}>
+              <div className={styles.milestonesHead}>
+                <span>Từ {date(t.startDate)}</span>
+                <span>{t.milestones.length} mốc đã ghi</span>
+              </div>
+
+              {t.milestones.length > 0 ? (
+                <div
+                  ref={stripRef}
+                  className={styles.milestoneStrip}
+                  data-count={t.milestones.length}
+                  role="group"
+                  aria-label="Chọn mốc nhật ký để xem ảnh và ghi chú"
+                >
+                  {t.milestones.map((m, idx) => {
+                    const isSelected = selectedMilestone?.id === m.id;
+                    const dayText = dayLabel(dayNumber(t.startDate, m.doneOn));
+                    return (
+                      <button
+                        key={m.id}
+                        ref={(node) => {
+                          milestoneBtnRefs.current[idx] = node;
+                        }}
+                        type="button"
+                        aria-pressed={isSelected}
+                        data-selected={isSelected || undefined}
+                        className={styles.milestoneBtn}
+                        onClick={() => setSelectedId(m.id)}
+                        onKeyDown={(event) => onMilestoneKeyDown(event, idx)}
+                      >
+                        <span className={styles.milestoneThumb}>
+                          {m.images[0] ? (
+                            <Photo media={m.images[0]} alt="" ratio="3/2" sizes="160px" />
+                          ) : (
+                            <span className={styles.milestoneTextTile} aria-hidden="true">
+                              <Icon name="sprout" />
+                              <span>{date(m.doneOn)}</span>
+                            </span>
+                          )}
+                        </span>
+                        <span className={styles.milestoneDay}>{dayText}</span>
+                        <span className={styles.milestoneStage}>{m.stage}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className={styles.noMilestones}>Chưa có mốc nhật ký được ghi cho lứa này.</p>
               )}
-              <a href="#journal-title">Xem nhật ký</a>
+
+              <div className={styles.phaseRow}>
+                <p className={styles.phaseText}>
+                  {phaseLabel}
+                  {t.harvestedQty !== null &&
+                    ` · Đã thu ${t.harvestedQty.toLocaleString('vi-VN')} ${qtyUnit}`}
+                </p>
+                {latestStage ? (
+                  <p className={styles.phaseDate}>
+                    Ghi nhận gần nhất: <strong>{latestStage.stage}</strong> (
+                    {date(latestStage.doneOn)})
+                  </p>
+                ) : ongoing && t.expectedHarvestOn ? (
+                  <p className={styles.phaseDate}>
+                    Dự kiến thu <strong>{date(t.expectedHarvestOn)}</strong>
+                  </p>
+                ) : t.closedAt ? (
+                  <p className={styles.phaseDate}>
+                    Đóng lô <strong>{date(t.closedAt)}</strong>
+                  </p>
+                ) : (
+                  <p className={styles.phaseDate}>
+                    Cập nhật <strong>{date(t.updatedAt)}</strong>
+                  </p>
+                )}
+              </div>
             </div>
           </div>
+
+          {t.product.slug && (
+            <div className={styles.productFoot}>
+              <div className={styles.productSummary}>
+                {t.product.image && (
+                  <div className={styles.productThumb}>
+                    <Photo media={t.product.image} alt="" ratio="1/1" sizes="64px" />
+                  </div>
+                )}
+                <div className={styles.productMeta}>
+                  <p className={styles.productHint}>
+                    Sản phẩm liên quan{name.spec ? ` · ${name.spec}` : ''}
+                  </p>
+                  <p className={styles.productValue}>
+                    {productPrice !== null
+                      ? `${money(productPrice)} / ${unitName[productUnit] ?? productUnit}`
+                      : t.product.name}
+                  </p>
+                </div>
+              </div>
+              <Link to={`/hoa/${t.product.slug}`} className={styles.productBtn}>
+                Xem sản phẩm
+                <Icon name="arrowRight" />
+              </Link>
+            </div>
+          )}
         </div>
       </header>
+
       <div className={styles.wrap}>
-        <section className={styles.stageSection} aria-label="Giai đoạn hiện tại của lứa hoa">
-          <ul className={styles.stageBar}>
-            {LOT_STAGES.map((stage, idx) => {
-              const state = idx < stageIndex ? 'done' : idx === stageIndex ? 'current' : 'upcoming';
-              return (
-                <li key={stage.key} className={`${styles.stageItem} ${styles[`stage_${state}`]}`}>
-                  <InkIllustration name={stage.ink} size={36} className={styles.stageInk} />
-                  <span>{stage.label}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
         <section className={styles.intro}>
           <div>
             <h2>Câu chuyện</h2>
@@ -246,8 +517,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <>
                 <dt>Sản lượng dự kiến</dt>
                 <dd>
-                  {t.expectedQty.toLocaleString('vi-VN')}{' '}
-                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
+                  {t.expectedQty.toLocaleString('vi-VN')} {qtyUnit}
                 </dd>
               </>
             )}
@@ -255,8 +525,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <>
                 <dt>Sản lượng thực thu</dt>
                 <dd>
-                  {t.harvestedQty.toLocaleString('vi-VN')}{' '}
-                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
+                  {t.harvestedQty.toLocaleString('vi-VN')} {qtyUnit}
                 </dd>
               </>
             )}
@@ -264,8 +533,7 @@ function LotContent({ trace: t }: { trace: Trace }) {
               <>
                 <dt>Tồn khả dụng</dt>
                 <dd>
-                  Còn lại {t.availableQty.toLocaleString('vi-VN')}{' '}
-                  {unitName[t.expectedUnit ?? ''] ?? t.expectedUnit}
+                  Còn lại {t.availableQty.toLocaleString('vi-VN')} {qtyUnit}
                   {t.reservedQty > 0 ? ` (đã giữ ${t.reservedQty.toLocaleString('vi-VN')})` : ''}
                 </dd>
               </>
@@ -390,41 +658,99 @@ function LotContent({ trace: t }: { trace: Trace }) {
             </div>
           </section>
         )}
-        <section className={styles.end}>
-          <div>
-            <h2>Tem lô và mã QR</h2>
-            <p>Mã {t.code} mở lại đúng nhật ký này. Các sản phẩm cùng lô dùng chung mã và QR.</p>
-            <div className={styles.actions}>
-              <Button disabled={!qrReady} onClick={() => window.print()}>
-                In tem lô
-              </Button>
-              <Button type="button" tone="secondary" onClick={() => void handleShare()}>
-                Chia sẻ nhật ký
-              </Button>
-              {t.id && t.product.slug && (t.availableQty ?? 0) > 0 && (
-                <BuyFromBatch
-                  slug={t.product.slug}
-                  batchId={t.id}
-                  unit={t.expectedUnit ?? t.product.unit}
-                />
-              )}
-              {t.product.slug && (
-                <ActionLink to={`/hoa/${t.product.slug}`} quiet>
-                  Xem sản phẩm hoa
-                </ActionLink>
-              )}
-              <Link to="/tra-cuu">Tra cứu lô khác</Link>
+        <section className={styles.end} aria-labelledby="lot-qr-heading">
+          <div className={styles.endQrBlock}>
+            <div className={styles.endQrCopy}>
+              <h2 id="lot-qr-heading">Tem lô và mã QR</h2>
+              <p>
+                Mã <strong>{t.code}</strong> mở lại đúng nhật ký này. Các sản phẩm cùng lô dùng
+                chung mã và QR.
+              </p>
+              <div className={styles.qrTools}>
+                <Button
+                  type="button"
+                  tone="secondary"
+                  disabled={!qrReady}
+                  onClick={() => window.print()}
+                >
+                  <Icon name="stamp" />
+                  In tem lô
+                </Button>
+                <Button type="button" tone="quiet" onClick={() => void handleShare()}>
+                  Chia sẻ nhật ký
+                </Button>
+                <Link className={styles.traceOtherLink} to="/tra-cuu">
+                  Tra cứu lô khác
+                </Link>
+              </div>
+            </div>
+            <div className={styles.printLabel}>
+              <LotStamp
+                code={t.code}
+                startDate={t.startDate}
+                artisan={t.artisan.name}
+                size="print"
+              />
+              <PrintQR code={t.code} onReady={setQrReady} />
             </div>
           </div>
-          <div className={styles.printLabel}>
-            <LotStamp code={t.code} startDate={t.startDate} artisan={t.artisan.name} size="print" />
-            <PrintQR code={t.code} onReady={setQrReady} />
-          </div>
+
+          {hasRetailPurchase && t.id && t.product.slug ? (
+            <div className={styles.endBuyBlock} aria-labelledby="lot-buy-heading">
+              <div className={styles.endBuyHead}>
+                {t.product.image && (
+                  <div className={styles.endBuyThumb}>
+                    <Photo media={t.product.image} alt="" ratio="1/1" sizes="64px" />
+                  </div>
+                )}
+                <div className={styles.endBuyMeta}>
+                  <h3 id="lot-buy-heading">Mua hoa từ lứa này</h3>
+                  <p>
+                    {productPrice !== null && (
+                      <strong>
+                        {money(productPrice)} / {unitName[productUnit] ?? productUnit}
+                      </strong>
+                    )}
+                    {t.availableQty !== null && (
+                      <span>
+                        {productPrice !== null ? ' · ' : ''}Còn{' '}
+                        {t.availableQty.toLocaleString('vi-VN')} {qtyUnit}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <Link className={styles.endProductLink} to={`/hoa/${t.product.slug}`}>
+                  Xem sản phẩm
+                  <Icon name="arrowRight" />
+                </Link>
+              </div>
+              <div className={styles.endBuyForm}>
+                <BuyFromBatch slug={t.product.slug} batchId={t.id} unit={lotUnitKey} />
+              </div>
+            </div>
+          ) : (
+            t.product.slug && (
+              <div className={styles.endProductStrip}>
+                <div className={styles.endBuyMeta}>
+                  <h3>{t.product.name}</h3>
+                  <p>
+                    {(t.availableQty ?? 0) <= 0
+                      ? 'Lứa hoa hiện không còn tồn bán lẻ.'
+                      : 'Xem thêm quy cách bán lẻ hoặc yêu cầu báo giá sỉ tại trang sản phẩm.'}
+                  </p>
+                </div>
+                <ActionLink to={`/hoa/${t.product.slug}`} tone="secondary">
+                  Xem sản phẩm hoa
+                </ActionLink>
+              </div>
+            )
+          )}
         </section>
       </div>
     </>
   );
 }
+
 function DayRuler({
   rulerRef,
   trace: t,
@@ -438,6 +764,7 @@ function DayRuler({
 }) {
   const today = vnToday();
   const ongoing = isLotOngoing(t);
+  const started = t.startDate.slice(0, 10) <= today;
   return (
     <nav ref={rulerRef} className={styles.ruler} aria-label="Thước ngày của lứa hoa">
       <div className={styles.rulerInner}>
@@ -475,7 +802,7 @@ function DayRuler({
                 <span className={styles.todayDot} aria-hidden="true" />
                 <span>Hôm nay</span>
               </span>
-              <small>Ngày {Math.max(1, dayNumber(t.startDate, today))}</small>
+              <small>{started ? dayLabel(dayNumber(t.startDate, today)) : 'Chưa bắt đầu'}</small>
             </span>
             <span className={styles.forecast}>
               <span className={styles.rulerDay}>
@@ -490,6 +817,7 @@ function DayRuler({
     </nav>
   );
 }
+
 function Farmer({ trace: t }: { trace: Trace }) {
   const slug = t.artisan.slug;
   const query = useQuery({
@@ -539,6 +867,7 @@ function Farmer({ trace: t }: { trace: Trace }) {
     </section>
   );
 }
+
 function PrintQR({ code, onReady }: { code: string; onReady: (ready: boolean) => void }) {
   const [failed, setFailed] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);

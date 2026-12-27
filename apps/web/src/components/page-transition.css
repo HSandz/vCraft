@@ -1,0 +1,59 @@
+/* Giữ header đứng yên trong lớp riêng khi có ViewTransition, tránh chụp đúp và tránh ảnh bay đè lên thanh điều hướng. */
+#root > header {
+  view-transition-name: site-header;
+}
+
+/* Khi đổi từ trang có ảnh mở đầu (header trong suốt) sang chi tiết (header đặc) bằng ViewTransition,
+   tắt chuyển mờ 160 ms của nền header để ảnh chụp khung mới ở trạng thái nền đặc sắc nét ngay. */
+html[data-vt='1'] #root > header,
+html[data-vt='1'] #root > header::before {
+  transition: none !important;
+}
+
+/* Khung giữ chỗ trang chi tiết sản phẩm khi dữ liệu chưa về: giữ đúng bố cục ảnh + chiều cao tối thiểu để không lộ chân trang hay nháy vòng xoay. */
+.vbloom-product-placeholder {
+  min-height: calc(100svh - var(--header-full));
+}
+
+.vbloom-photo-placeholder {
+  width: 100%;
+  height: 100%;
+  background: var(--paper-warm);
+  border: 1px solid var(--line);
+  border-radius: inherit;
+}
+
+.vbloom-placeholder-stack {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.vbloom-placeholder-panel {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px;
+  margin-top: 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+.vbloom-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (forced-colors: active) {
+  .vbloom-photo-placeholder,
+  .vbloom-placeholder-panel {
+    border-color: CanvasText;
+  }
+}

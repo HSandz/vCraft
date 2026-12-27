@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthService } from '../../apps/api/dist/modules/auth/auth.service.js';
 import { totp } from '../../apps/api/dist/modules/auth/factor-crypto.js';
+import { Notification } from '../../apps/api/dist/modules/notifications/notification.entity.js';
 import { gatewaySignature } from '../../apps/api/dist/modules/payments/gateways.js';
 import {
   Client,
@@ -209,6 +210,35 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     expect(results.map((res) => res.status)).toEqual([200, 200]);
     expect(results.map((res) => res.body.duplicate).sort()).toEqual([false, true]);
     expect((await farm.client.get('/api/my/wallet')).body.wallet.pendingEscrowVnd).toBe('3000000');
+
+    // Hai yêu cầu webhook đồng thời chỉ ghi một thông báo cho mỗi bên, với đúng kênh.
+    const notices = ctx.database.getRepository(Notification);
+    const buyerUrl = `/don-hang/${sale.id}`;
+    const farmUrl = `/quan-ly/phan-viec/${sale.id}`;
+    const paid = await notices.findBy([
+      { type: 'payment.settled', link: buyerUrl },
+      { type: 'payment.settled', link: farmUrl },
+    ]);
+    expect(paid).toHaveLength(2);
+    const ownerId = (await farm.client.get('/api/auth/me')).body.user.id;
+    expect(paid).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ accountId: buyer.id, link: buyerUrl }),
+        expect.objectContaining({ accountId: ownerId, link: farmUrl }),
+      ]),
+    );
+    // Giả lập lịch sử lưu chung URL khách. Đọc chuông chỉ đổi đích trả về, không sửa bản ghi.
+    const old = paid.find((n) => n.accountId === ownerId);
+    await notices.update(old.id, { link: buyerUrl });
+    const history = (await farm.client.get('/api/notifications?pageSize=50')).body.items;
+    expect(history.find((n) => n.id === old.id)).toMatchObject({
+      link: farmUrl,
+      contextLabel: expect.stringMatching(/^Đơn YC-/),
+    });
+    expect((await notices.findOneByOrFail({ id: old.id })).link).toBe(buyerUrl);
+    const received = (await buyer.client.get('/api/notifications?pageSize=50')).body.items;
+    expect(received.find((n) => n.type === 'payment.settled')).toMatchObject({ link: buyerUrl });
+    expect(received.some((n) => n.id === old.id)).toBe(false);
     await startAndPack(sale);
     const planned = await write(farm.client, `/api/allocations/${part.id}/shipments`, {
       mode: 'pickup',
@@ -236,6 +266,12 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       (await write(buyer.client, `/api/orders/${sale.id}/allocations/${part.id}/confirm`)).body
         .status,
     ).toBe('confirmed');
+    for (const [accountId, link] of [
+      [ownerId, farmUrl],
+      [buyer.id, buyerUrl],
+    ]) {
+      expect(await notices.countBy({ accountId, link, type: 'allocation.confirmed' })).toBe(1);
+    }
     const wallet = (await farm.client.get('/api/my/wallet')).body;
     expect(wallet.wallet).toMatchObject({ pendingEscrowVnd: '0', availableBalanceVnd: '9700000' });
     expect(wallet.ledger).toContainEqual(
@@ -278,6 +314,15 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       lines: expect.arrayContaining([expect.objectContaining({ quantity: expect.any(Number) })]),
     });
     expect(vatJson.snapshot.lines.length).toBeGreaterThan(0);
+    const financeList = (await finance.client.get('/api/admin/finance')).body.invoices;
+    const record = financeList.find((i) => i.id === vat.id);
+    expect(record).toMatchObject({
+      orderId: sale.id,
+      orderCode: vatJson.snapshot.code,
+      createdAt: expect.any(String),
+      type: 'vat_request',
+    });
+    expect(record).not.toHaveProperty('snapshot');
     const payout = await write(farm.client, '/api/my/wallet/payouts', { amountVnd: '500000' });
     expect(payout.status).toBe(201);
     const path = `/api/admin/payouts/${payout.body.id}/transition`;
@@ -414,6 +459,15 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
     const photo = await upload(buyer.client, 'dispute-buyer', draft.body.id);
     const submitted = await write(buyer.client, claimPath + '/submit', { version: 1 });
     expect(submitted.body.status).toBe('awaiting_vendor_response');
+    const match = expect.objectContaining({
+      id: draft.body.id,
+      buyerName: expect.any(String),
+      farmName: expect.any(String),
+    });
+    expect((await farm.client.get('/api/disputes?as=farm')).body).toContainEqual(match);
+    expect((await farm.client.get('/api/disputes?as=buyer')).body).not.toContainEqual(match);
+    expect((await buyer.client.get('/api/disputes?as=buyer')).body).toContainEqual(match);
+    expect((await buyer.client.get('/api/disputes?as=farm')).body).not.toContainEqual(match);
     expect((await farm.client.get(photo.thumb)).status).toBe(200);
     expect((await moderator.client.get(photo.thumb)).status).toBe(404);
     await upload(farm.client, 'dispute-vendor', draft.body.id);
@@ -443,6 +497,15 @@ describe('Phase 2 — Đặt cọc, bàn giao, quyết toán và khiếu nại',
       (await write(finance.client, claimPath + '/settle', { version: verdict.body.version })).body
         .status,
     ).toBe('closed');
+    for (const [client, prefix] of [
+      [buyer.client, '/khieu-nai/'],
+      [farm.client, '/quan-ly/khieu-nai/'],
+    ]) {
+      const closed = (await client.get('/api/notifications?pageSize=50')).body.items;
+      expect(closed).toContainEqual(
+        expect.objectContaining({ type: 'dispute.closed', link: prefix + draft.body.id }),
+      );
+    }
     const ledger = (await farm.client.get('/api/my/wallet')).body.ledger.filter(
       (row) => row.orderId === sale.id,
     );

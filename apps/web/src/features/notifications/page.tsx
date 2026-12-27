@@ -1,26 +1,36 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Link } from 'react-router';
-import { Icon, type IconName } from '../../components/icons';
-import { Button, Notice } from '../../components/ui';
-import { dateTime, safeReturn } from '../../lib/format';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { Icon } from '../../components/icons';
+import { TabIndicator } from '../../components/tabs';
+import { Button, Loading, Notice } from '../../components/ui';
 import { notify } from '../../lib/notify';
+import { useTabStrip } from '../../lib/use-active-in-view';
 import { useSession } from '../auth/api';
 import { Protected } from '../auth/pages';
 import { QueryContent, Workspace } from '../workspace/layout';
 import workspace from '../workspace/workspace.module.css';
-import { useMarkNotificationsRead, useNotificationFeed, type NotificationItem } from './api';
+import {
+  useMarkNotificationsRead,
+  useNotificationFeed,
+  useNotifications,
+  type NotificationItem,
+} from './api';
 import {
   NOTIFICATION_CATEGORY_LABELS,
-  formatRelativeTime,
-  groupNotificationsByDay,
+  groupNotificationsByDayAndRecord,
+  isReviewNotification,
+  markReadTarget,
   notificationCategory,
-  reviewGroups,
+  reviewScopeDescription,
   type NotificationCategory,
+  type NotificationRecordEntry,
 } from './grouping';
+import { NotificationRow } from './row';
 import styles from './page.module.css';
 
 type FilterTab = 'all' | 'unread' | 'review';
 type TypeFilter = 'all' | NotificationCategory;
+
+const MAX_AUTO_SCAN_PAGES = 8;
 
 const TABS: { key: FilterTab; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
@@ -38,24 +48,6 @@ const TYPE_FILTERS: { key: TypeFilter; label: string }[] = [
   { key: 'other', label: NOTIFICATION_CATEGORY_LABELS.other },
 ];
 
-const notificationIcons: Readonly<Record<string, IconName>> = {
-  request: 'fileText',
-  bid: 'fileText',
-  plan: 'split',
-  order: 'package',
-  allocation: 'clipboardCheck',
-  reallocation: 'split',
-  retail_order: 'shoppingBag',
-  tour: 'ticket',
-  payment: 'banknote',
-  payout: 'wallet',
-  shipment: 'truck',
-  dispute: 'flag',
-  retail_dispute: 'flag',
-  complaint: 'flag',
-  message: 'message',
-};
-
 export function NotificationsPage() {
   return (
     <Protected>
@@ -68,26 +60,85 @@ function Inbox() {
   const user = useSession().data?.user;
   const [tab, setTab] = useState<FilterTab>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const feed = useNotificationFeed(user?.id, tab !== 'all');
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const summary = useNotifications(user?.id);
+  const serverFilter = Boolean(summary.data?.capabilities?.serverFilter);
+
+  const feed = useNotificationFeed(user?.id, {
+    unreadOnly: tab !== 'all',
+    reviewOnly: tab === 'review',
+    category: typeFilter === 'all' ? undefined : typeFilter,
+    serverFilter,
+  });
   const write = useMarkNotificationsRead();
+
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
+  const filterMenuRef = useRef<HTMLDivElement>(null);
+  const { stripRef, indicatorRef } = useTabStrip<HTMLDivElement>(tab);
 
   const pages = useMemo(() => feed.data?.pages ?? [], [feed.data?.pages]);
   const items = useMemo(() => pages.flatMap((page) => page.items), [pages]);
-  const unread = pages[0]?.unread ?? 0;
+  const unread = pages[0]?.unread ?? summary.data?.unread ?? 0;
+  const totalLoadedScope = pages[0]?.total ?? items.length;
 
-  const filteredItems = useMemo(
-    () =>
-      typeFilter === 'all'
-        ? items
-        : items.filter((item) => notificationCategory(item.type) === typeFilter),
-    [items, typeFilter],
-  );
+  // Khi API hỗ trợ lọc máy chủ, danh sách đã lọc sẵn; khi dùng chế độ tương thích cũ, lọc trên phần đã tải và tự quét trang tiếp.
+  const filteredItems = useMemo(() => {
+    let list = items;
+    if (!serverFilter && tab === 'review') {
+      list = list.filter((item) => isReviewNotification(item, user?.role));
+    }
+    if (!serverFilter && typeFilter !== 'all') {
+      list = list.filter((item) => notificationCategory(item.type) === typeFilter);
+    }
+    return list;
+  }, [items, serverFilter, tab, typeFilter, user?.role]);
 
-  const groups = useMemo(
-    () => (tab === 'review' ? reviewGroups(filteredItems) : groupNotificationsByDay(filteredItems)),
-    [filteredItems, tab],
-  );
+  // Nếu đang lọc phía client mà trang hiện tại chưa có kết quả khớp nhưng vẫn còn trang sau, tự động tải tiếp (tối đa MAX_AUTO_SCAN_PAGES) để không bao giờ hiện khoảng trắng vô nghĩa.
+  const needsClientScan =
+    !serverFilter &&
+    (typeFilter !== 'all' || tab === 'review') &&
+    filteredItems.length === 0 &&
+    Boolean(feed.hasNextPage) &&
+    pages.length < MAX_AUTO_SCAN_PAGES;
+
+  const fetchNextPage = feed.fetchNextPage;
+  const isFetchingNextPage = feed.isFetchingNextPage;
+  const isFeedError = feed.isError;
+  useEffect(() => {
+    if (needsClientScan && !isFetchingNextPage && !isFeedError) {
+      void fetchNextPage();
+    }
+  }, [needsClientScan, isFetchingNextPage, isFeedError, fetchNextPage]);
+
+  // Đóng menu lọc loại khi bấm ra ngoài hoặc nhấn Escape.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const first = filterMenuRef.current?.querySelector<HTMLButtonElement>('button');
+    first?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-type-filter-wrap]')) return;
+      setMenuOpen(false);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMenuOpen(false);
+        filterBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  // Nhóm ngày một lần (không lặp tiêu đề Hôm nay/Hôm qua) và gom cập nhật cùng hồ sơ.
+  const sections = useMemo(() => groupNotificationsByDayAndRecord(filteredItems), [filteredItems]);
 
   const handleTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
     let next: number;
@@ -98,13 +149,65 @@ function Inbox() {
     else return;
     event.preventDefault();
     setTab(TABS[next]!.key);
-    tabRefs.current[next]?.focus();
+    const el = tabRefs.current[next];
+    el?.focus();
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   };
 
-  const openItem = (notice: NotificationItem) => {
-    if (!notice.read) write.mutate(notice.id);
+  const handleFilterMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const buttons = Array.from(
+      filterMenuRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [],
+    );
+    if (!buttons.length) return;
+    const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      buttons[(current + 1) % buttons.length]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      buttons[(current - 1 + buttons.length) % buttons.length]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      buttons[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      buttons.at(-1)?.focus();
+    } else if (event.key === 'Tab') {
+      setMenuOpen(false);
+    }
   };
+
+  const handleOpen = (_notice: NotificationItem, unreadIds: string[]) => {
+    const payload = markReadTarget(unreadIds);
+    if (payload) write.mutate(payload);
+  };
+
+  const handleMarkRead = (_notice: NotificationItem, unreadIds: string[]) => {
+    const payload = markReadTarget(unreadIds);
+    if (payload) write.mutate(payload);
+  };
+
+  const isRowBusy = (entry: NotificationRecordEntry<NotificationItem>) => {
+    if (!write.isPending || write.variables === null) return false;
+    const entryIds = [entry.primary.id, ...entry.related.map((item) => item.id)];
+    if (typeof write.variables === 'string') return entryIds.includes(write.variables);
+    return write.variables.some((id) => entryIds.includes(id));
+  };
+
   const isMarkingAll = write.isPending && write.variables === null;
+  const activeTypeLabel = typeFilter === 'all' ? 'Loại' : NOTIFICATION_CATEGORY_LABELS[typeFilter];
+  const isScanning = needsClientScan || (filteredItems.length === 0 && feed.isFetchingNextPage);
+  const partialScanEmpty =
+    !serverFilter &&
+    !isScanning &&
+    sections.length === 0 &&
+    Boolean(feed.hasNextPage) &&
+    (typeFilter !== 'all' || tab === 'review');
+
+  const clearFilters = () => {
+    setTypeFilter('all');
+    setTab('all');
+  };
 
   return (
     <Workspace
@@ -130,9 +233,10 @@ function Inbox() {
     >
       <div className={workspace.panel}>
         {write.isError && <Notice tone="error">{write.error.message}</Notice>}
+
         <div className={styles.toolbar}>
           <span className={styles.srOnly}>{unread} chưa đọc</span>
-          <div className={styles.tablist} role="tablist" aria-label="Lọc thông báo">
+          <div ref={stripRef} className={styles.tablist} role="tablist" aria-label="Lọc thông báo">
             {TABS.map((item, index) => {
               const selected = tab === item.key;
               return (
@@ -149,48 +253,124 @@ function Inbox() {
                   onClick={() => setTab(item.key)}
                   onKeyDown={(event) => handleTabKeyDown(index, event)}
                 >
-                  {item.label}
-                  {item.key === 'unread' && unread > 0 ? ` (${unread})` : ''}
+                  <span>{item.label}</span>
+                  {item.key === 'unread' && unread > 0 && (
+                    <span className={styles.tabCount}>({unread})</span>
+                  )}
                 </button>
               );
             })}
+            <TabIndicator ref={indicatorRef} />
+          </div>
+
+          <div className={styles.toolbarMeta}>
+            <span className={styles.mobileCount}>
+              {totalLoadedScope > 0 ? `${totalLoadedScope} thông báo` : '0 thông báo'}
+            </span>
+            <div className={styles.filterWrap} data-type-filter-wrap>
+              <button
+                ref={filterBtnRef}
+                type="button"
+                className={`${styles.filterTrigger} ${
+                  typeFilter !== 'all' ? styles.filterTriggerActive : ''
+                }`.trim()}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-label={
+                  typeFilter === 'all'
+                    ? 'Lọc theo loại thông báo'
+                    : `Đang lọc loại: ${activeTypeLabel}`
+                }
+                onClick={() => setMenuOpen((prev) => !prev)}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowDown' && !menuOpen) {
+                    event.preventDefault();
+                    setMenuOpen(true);
+                  }
+                }}
+              >
+                <Icon name="filter" />
+                <span>{activeTypeLabel}</span>
+                {typeFilter !== 'all' && <span className={styles.filterBadge}>1</span>}
+              </button>
+
+              {menuOpen && (
+                <div
+                  ref={filterMenuRef}
+                  role="menu"
+                  aria-label="Chọn loại thông báo"
+                  className={styles.filterMenu}
+                  onKeyDown={handleFilterMenuKeyDown}
+                >
+                  {TYPE_FILTERS.map((option) => {
+                    const active = typeFilter === option.key;
+                    return (
+                      <button
+                        key={option.key}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        className={`${styles.filterOption} ${
+                          active ? styles.filterOptionActive : ''
+                        }`.trim()}
+                        onClick={() => {
+                          setTypeFilter(option.key);
+                          setMenuOpen(false);
+                          filterBtnRef.current?.focus();
+                        }}
+                      >
+                        <span className={styles.filterCheck} aria-hidden="true">
+                          {active && <Icon name="check" />}
+                        </span>
+                        <span>{option.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className={styles.typeChips} role="group" aria-label="Lọc theo loại thông báo">
-          {TYPE_FILTERS.map((chip) => (
-            <button
-              key={chip.key}
-              type="button"
-              className={styles.typeChip}
-              aria-pressed={typeFilter === chip.key}
-              onClick={() => setTypeFilter(chip.key)}
-            >
-              {chip.label}
-            </button>
-          ))}
-        </div>
+        {(typeFilter !== 'all' || tab === 'review') && (
+          <div className={styles.scopeBar}>
+            {tab === 'review' && (
+              <p className={styles.scopeText}>{reviewScopeDescription(user?.role)}</p>
+            )}
+            {typeFilter !== 'all' && (
+              <div className={styles.activeChipRow}>
+                <span className={styles.activeFilterTag}>
+                  Loại: {NOTIFICATION_CATEGORY_LABELS[typeFilter]}
+                  <button
+                    type="button"
+                    className={styles.activeFilterClear}
+                    aria-label="Xóa lọc loại"
+                    onClick={() => setTypeFilter('all')}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </span>
+              </div>
+            )}
+          </div>
+        )}
 
         <QueryContent
           query={feed}
-          empty={() => !groups.length && !feed.hasNextPage}
+          empty={() => !isScanning && !sections.length && !feed.hasNextPage}
           emptyTitle={
             typeFilter !== 'all'
-              ? 'Không có thông báo thuộc loại này'
+              ? `Không có thông báo thuộc mục ${NOTIFICATION_CATEGORY_LABELS[typeFilter]}`
               : tab === 'review'
-                ? 'Không còn thông báo cần xem trong số tin chưa đọc'
+                ? 'Không còn thông báo cần xem'
                 : tab === 'unread'
                   ? 'Không có thông báo chưa đọc'
                   : 'Chưa có thông báo'
           }
           next={
-            typeFilter !== 'all' ? (
-              <Button type="button" tone="quiet" onClick={() => setTypeFilter('all')}>
-                Xem tất cả loại
-              </Button>
-            ) : tab !== 'all' ? (
-              <Button type="button" tone="quiet" onClick={() => setTab('all')}>
-                Xem tất cả thông báo
+            typeFilter !== 'all' || tab !== 'all' ? (
+              <Button type="button" tone="secondary" onClick={clearFilters}>
+                Xóa bộ lọc
               </Button>
             ) : (
               'Thông báo về hồ sơ, báo giá và đơn hàng sẽ xuất hiện tại đây.'
@@ -199,100 +379,64 @@ function Inbox() {
         >
           {() => (
             <div className={styles.groups}>
-              {tab === 'review' && (
-                <p className={workspace.meta}>
-                  {groups.length
-                    ? 'Tin chưa đọc về yêu cầu, chào giá, phân bổ, thanh toán và khiếu nại. Mở hồ sơ để kiểm tra trạng thái mới nhất.'
-                    : 'Chưa có mục phù hợp trong số tin đã tải. Bấm Xem thêm để kiểm tra các tin cũ hơn.'}
-                </p>
-              )}
-              {groups.map((group) => (
-                <section key={group.key} className={styles.group}>
-                  <h2 className={styles.dayHeading}>{group.label}</h2>
-                  <ul className={styles.list}>
-                    {group.items.map((notice) => {
-                      const target = notice.link ? safeReturn(notice.link) : null;
-                      const category = notificationCategory(notice.type);
-                      const isRowBusy = write.isPending && write.variables === notice.id;
-                      return (
-                        <li
-                          key={notice.id}
-                          className={`${styles.row} ${notice.read ? '' : styles.rowUnread}`.trim()}
-                        >
-                          <div
-                            className={`${styles.icon} ${styles[`tone_${category}`]}`.trim()}
-                            aria-hidden="true"
-                          >
-                            <Icon
-                              name={notificationIcons[notice.type?.split('.')[0] ?? ''] ?? 'bell'}
-                            />
-                          </div>
-                          <div className={styles.main}>
-                            {!notice.read && (
-                              <span className={styles.srOnly}>Thông báo chưa đọc: </span>
-                            )}
-                            {target ? (
-                              <Link
-                                to={target}
-                                className={styles.titleLink}
-                                onClick={() => openItem(notice)}
-                              >
-                                {notice.title}
-                              </Link>
-                            ) : (
-                              <span className={styles.titleText}>{notice.title}</span>
-                            )}
-                            {notice.body && <p className={styles.body}>{notice.body}</p>}
-                          </div>
-                          <div className={styles.aside}>
-                            <time
-                              className={styles.time}
-                              dateTime={notice.createdAt}
-                              title={dateTime(notice.createdAt)}
-                            >
-                              {formatRelativeTime(notice.createdAt)}
-                            </time>
-                            {!notice.read && (
-                              <button
-                                type="button"
-                                className={styles.markButton}
-                                aria-label={`Đánh dấu đã đọc: ${notice.title}`}
-                                title="Đánh dấu đã đọc"
-                                aria-busy={isRowBusy || undefined}
-                                aria-disabled={isRowBusy || undefined}
-                                onClick={(event) => {
-                                  if (isRowBusy || write.isPending) {
-                                    event.preventDefault();
-                                    return;
-                                  }
-                                  write.mutate(notice.id);
-                                }}
-                              >
-                                {isRowBusy ? (
-                                  <span className={styles.notifSpinner} aria-hidden="true" />
-                                ) : (
-                                  <Icon name="check" />
-                                )}
-                              </button>
-                            )}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </section>
-              ))}
-              {feed.hasNextPage && (
-                <div className={styles.moreWrap}>
-                  <Button
-                    type="button"
-                    tone="secondary"
-                    busy={feed.isFetchingNextPage}
-                    onClick={() => void feed.fetchNextPage()}
-                  >
-                    {feed.isFetchingNextPage ? 'Đang tải…' : 'Xem thêm'}
-                  </Button>
+              {isScanning ? (
+                <div className={styles.scanState}>
+                  <Loading
+                    label={`Đang tìm thông báo phù hợp (đã kiểm tra ${items.length}/${totalLoadedScope})…`}
+                  />
                 </div>
+              ) : partialScanEmpty ? (
+                <div className={styles.scanEmpty} role="status">
+                  <p>
+                    Chưa tìm thấy thông báo khớp trong {items.length} / {totalLoadedScope} thông báo
+                    gần nhất.
+                  </p>
+                  <div className={styles.scanActions}>
+                    <Button
+                      type="button"
+                      tone="secondary"
+                      busy={feed.isFetchingNextPage}
+                      onClick={() => void feed.fetchNextPage()}
+                    >
+                      Tìm tiếp trong tin cũ hơn
+                    </Button>
+                    <Button type="button" tone="quiet" onClick={clearFilters}>
+                      Xóa bộ lọc
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {sections.map((section) => (
+                    <section key={section.key} className={styles.group}>
+                      <h2 className={styles.dayHeading}>{section.label}</h2>
+                      <ul className={styles.list}>
+                        {section.entries.map((entry) => (
+                          <NotificationRow
+                            key={entry.key}
+                            entry={entry}
+                            onOpen={handleOpen}
+                            onMarkRead={handleMarkRead}
+                            isBusy={isRowBusy(entry)}
+                            disableMarkRead={write.isPending}
+                          />
+                        ))}
+                      </ul>
+                    </section>
+                  ))}
+                  {feed.hasNextPage && (
+                    <div className={styles.moreWrap}>
+                      <Button
+                        type="button"
+                        tone="secondary"
+                        busy={feed.isFetchingNextPage}
+                        onClick={() => void feed.fetchNextPage()}
+                      >
+                        {feed.isFetchingNextPage ? 'Đang tải…' : 'Xem thêm'}
+                      </Button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

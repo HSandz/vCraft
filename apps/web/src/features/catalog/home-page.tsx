@@ -1,117 +1,121 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { getHome, type Home, type HomeExperienceSummary, type Product } from './api';
 import { useSession } from '../auth/api';
-import { listNews } from '../community/api';
 import { HomePriceSnapshot } from '../community/price-board';
-import { leadStory } from '../community/news-format';
-import { CategoryTag, NewsDate } from '../community/news-parts';
 import { TOUR_TYPE_LABELS } from '../tourism/api';
 import { getTrace } from '../traceability/api';
 import { lotPhase } from '../traceability/lot-phase';
 import { ProductQuickView } from './quick-view';
 import { ProductPhotoLink } from './product-photo-link';
-import {
-  ActionLink,
-  Empty,
-  ErrorState,
-  Photo,
-  StatusDot,
-  StatusPill,
-  VisitBadge,
-  MoreLink,
-} from '../../components/ui';
+import { ActionLink, Empty, ErrorState, Photo, StatusDot, MoreLink } from '../../components/ui';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
 import { bloomsFirst, classifySeasons } from './season';
 import { Icon } from '../../components/icons';
-import { Carousel } from '../../components/carousel';
 import { LotStamp } from '../../components/design';
-import {
-  CornerFrame,
-  FlowerRule,
-  InkIllustration,
-  PaperTexture,
-  Seal,
-  SeasonWheel,
-  seasonKeyForMonth,
-} from '../../components/ornament';
+import { SeasonWheel, seasonKeyForMonth } from '../../components/ornament';
 import { date, money, unitName } from '../../lib/format';
 import { keepUnits } from '../../lib/text';
-import type { Visit } from '../../lib/types';
 import { lotNameParts } from '../traceability/lot-name';
 import { useHeroHeader } from '../../lib/header-mode';
-import { DAY_TIMELINE, HOME_MOMENTS, oncePerStage } from '../village/moments';
+import { DAY_TIMELINE } from '../village/moments';
 import styles from './home.module.css';
 
 function currentVnMonth() {
   return new Date(Date.now() + 7 * 3600_000).getUTCMonth() + 1;
 }
 
-const VILLAGE_HIGHLIGHTS = [
-  {
-    value: 'Từ thập niên 1930',
-    label: 'Khởi nguồn nghề trồng hoa bên bờ sông Nhuệ (VTV, Hà Nội Mới)',
-  },
-  {
-    value: 'Năm 2017',
-    label: 'Đón nhận danh hiệu Làng nghề truyền thống Hà Nội (VTV)',
-  },
-  {
-    value: '~280 – 300 ha',
-    label: 'Quy mô vùng trồng hoa tập trung ghi nhận tại Tây Tựu (VietNamNet)',
-  },
-  {
-    value: '22:00 – 03:00',
-    label: 'Nhịp họp chợ hoa đêm dọc trục chính hơn 1 km (VietNamNet)',
-  },
-];
+const shortScenes = ['Lên đèn', 'Chợ đêm', 'Cắt hoa', 'Đóng bó'];
 
 export function HomePage() {
   useHeroHeader();
   const [scene, setScene] = useState(0);
+  const animateSceneRef = useRef(false);
   const query = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
-  const season = seasonKeyForMonth(query.data?.seasonal.month ?? currentVnMonth());
+  const month = query.data?.seasonal.month ?? currentVnMonth();
+  const season = seasonKeyForMonth(month);
   const views = [
     { image: `hero-season-${season}`, time: '18:30', title: 'Lên đèn trên ruộng cúc' },
     ...DAY_TIMELINE.slice(0, 3),
   ] as const;
-  const view = views[scene];
+  const view = views[scene]!;
+  const flowers = bloomsFirst(query.data?.seasonal.products ?? []);
+  const spotlight = flowers.find((p) => p.cover && p.retailOffer && !p.retailOffer.isSample);
+  const selection = flowers.filter((p) => p !== spotlight).slice(0, 3);
   return (
     <>
       <title>Hoa Tây Tựu · vBloom</title>
       <section className={styles.hero} data-theme="dark">
         <BrandImage
-          key={view.image}
           name={view.image}
           mobile={`${view.image}-tall`}
           priority
-          alt={`${view.title} ở Tây Tựu`}
+          alt={view.title.endsWith('Tây Tựu') ? view.title : `${view.title} ở Tây Tựu`}
           className={styles.heroPhoto}
+          onLoad={(event) => {
+            const img = event.currentTarget;
+            const shouldAnimate =
+              Boolean(img.dataset.ready) &&
+              animateSceneRef.current &&
+              document.documentElement.dataset.input !== 'keyboard' &&
+              !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            for (const animation of img.getAnimations()) animation.cancel();
+            // Giữ ảnh cũ tới khi ảnh người xem chọn đã tải xong; bàn phím và giảm chuyển động đổi tức thì.
+            if (shouldAnimate) {
+              img.animate([{ opacity: 0.55 }, { opacity: 1 }], {
+                duration: 420,
+                easing: 'cubic-bezier(.22, 1, .36, 1)',
+              });
+            }
+            animateSceneRef.current = false;
+            img.dataset.ready = 'true';
+          }}
         />
-        <div className={styles.brighten} aria-hidden="true" />
-        <div className={styles.glow} aria-hidden="true" />
-        <div className={styles.heroCopy}>
-          <Link className={styles.locality} to="/ban-do">
-            <Icon name="mapPin" />
-            Tây Tựu, Hà Nội
-          </Link>
-          <h1>
-            Đêm thắp đèn.
-            <br />
-            <em>Ngày nở hoa.</em>
-          </h1>
-          <p>
-            Chọn hoa trực tiếp từ nhà vườn, theo dõi từng lứa hoa hoặc hẹn một buổi ghé thăm làng.
-          </p>
-          <div className={styles.actions}>
-            <ActionLink to="/hoa">
-              Khám phá hoa <Icon name="arrowLeft" />
-            </ActionLink>
-            <ActionLink to="/trai-nghiem" tone="quiet">
-              Đặt trải nghiệm
-            </ActionLink>
+        <div className={styles.heroBody}>
+          <div className={styles.heroCopy}>
+            <Link className={styles.locality} to="/ban-do">
+              Tây Tựu, Hà Nội<span aria-hidden="true"> / </span> Tháng {month}
+            </Link>
+            <h1>
+              Đêm thắp đèn.
+              <br />
+              <em>Ngày nở hoa.</em>
+            </h1>
+            <p>
+              Chọn hoa từ nhà vườn, <a href="#theo-mot-lua-hoa">theo một lứa đang lớn</a> hoặc hẹn
+              ngày ghé thăm Tây Tựu.
+            </p>
+            <div className={styles.actions}>
+              <ActionLink to="/hoa">
+                Khám phá hoa <Icon name="arrowRight" />
+              </ActionLink>
+              <Link to="/trai-nghiem">
+                Đặt trải nghiệm <Icon name="external" />
+              </Link>
+            </div>
           </div>
+          {spotlight?.retailOffer && (
+            <ProductPhotoLink
+              slug={spotlight.slug}
+              variantId={spotlight.retailOffer.id}
+              className={styles.spotlight}
+            >
+              <Photo media={spotlight.cover} alt="" sizes="108px" />
+              <span>
+                <small>
+                  {query.data?.seasonal.inSeason ? 'Đang mùa' : 'Từ vườn'} ·{' '}
+                  {spotlight.artisan.name}
+                </small>
+                <strong>{keepUnits(spotlight.name)}</strong>
+                <span>
+                  {money(spotlight.retailOffer.price)} /{' '}
+                  {unitName[spotlight.retailOffer.unit] ?? spotlight.retailOffer.unit}
+                </span>
+              </span>
+              <Icon name="external" />
+            </ProductPhotoLink>
+          )}
         </div>
         <div className={styles.sceneBar}>
           <div className={styles.views} role="group" aria-label="Xem cảnh làng hoa theo giờ">
@@ -119,338 +123,198 @@ export function HomePage() {
               <button
                 type="button"
                 key={item.image}
-                onClick={() => setScene(i)}
+                onClick={(event) => {
+                  if (i === scene) return;
+                  animateSceneRef.current = event.detail > 0;
+                  setScene(i);
+                }}
+                title={item.title}
                 aria-pressed={i === scene}
               >
-                <BrandImage name={item.image} sizes="80px" alt="" />
-                <span>
-                  <strong>{item.time}</strong>
-                  {item.title}
-                </span>
+                <strong>{item.time}</strong> <span>{item.title}</span>
+                <span>{shortScenes[i]}</span>
               </button>
             ))}
           </div>
-          <div className={styles.scrollCue}>
-            <a href="#hoa-theo-mua">
-              Cuộn xuống
-              <Icon name="scrollDown" />
-            </a>
-          </div>
+          <a className={styles.scrollCue} href="#hoa-theo-mua" aria-label="Cuộn xuống">
+            <Icon name="scrollDown" />
+          </a>
         </div>
       </section>
       {query.isPending ? (
         <div className={styles.loading} role="status">
-          <div aria-hidden="true" />
-          Đang mở triển lãm làng hoa…
+          Đang mở làng hoa…
         </div>
       ) : query.isError ? (
         <div className={styles.wrap}>
           <ErrorState error={query.error} retry={() => void query.refetch()} />
         </div>
       ) : (
-        <HomeContent home={query.data} />
+        <HomeContent home={query.data} flowers={selection.length ? selection : flowers} />
       )}
     </>
   );
 }
 
-function HomeContent({ home }: { home: Home }) {
+function HomeContent({ home, flowers }: { home: Home; flowers: Product[] }) {
   const [quickViewSlug, setQuickViewSlug] = useState<string | null>(null);
-  const [featured, ...flowers] = bloomsFirst(home.seasonal.products);
   const role = useSession().data?.user?.role;
   const canQuote = !role || role === 'member';
-  const openFarms = home.fieldStatus.openFarms ?? 0;
-
+  const [batch, ...more] = home.batches;
   return (
     <>
       <section id="hoa-theo-mua" className={`${styles.wrap} ${styles.firstSection}`}>
-        <nav aria-label="Mục trang chủ" className="mobileSections">
-          <a href="#hoa-theo-mua">Hoa theo mùa</a>
-          <a href="#theo-mot-lua-hoa">Lứa hoa</a>
-          <a href="#trai-nghiem">Trải nghiệm</a>
-          <a href="#tin-lang">Tin làng</a>
-        </nav>
         <div className={styles.sectionHeading}>
-          <div>
-            <h2>
-              {home.seasonal.inSeason
-                ? `Sắc hoa tháng ${home.seasonal.month}`
-                : 'Hoa từ các nhà vườn'}
-            </h2>
-            <p>
-              <Link to="/hoa?kenh=retail">Mua lẻ theo quy cách</Link> ·{' '}
-              {canQuote ? (
-                <>
-                  <Link to="/yeu-cau-bao-gia/tao">Gửi yêu cầu báo giá</Link> để trao đổi đơn sỉ.
-                </>
-              ) : (
-                'Gửi yêu cầu báo giá để trao đổi đơn sỉ.'
-              )}
-            </p>
-          </div>
+          <h2>
+            {home.seasonal.inSeason
+              ? `Sắc hoa tháng ${home.seasonal.month}`
+              : 'Hoa từ các nhà vườn'}
+          </h2>
           <MoreLink to="/hoa">Xem tất cả hoa</MoreLink>
         </div>
-        {featured ? (
+        {flowers.length ? (
           <div className={styles.flowerLayout}>
-            <article className={styles.featured}>
-              <ProductPhotoLink
-                slug={featured.slug}
-                aria-label={`Xem ${featured.name}`}
-                className={styles.featuredPhoto}
-                style={
-                  featured.cover
-                    ? { aspectRatio: `${featured.cover.width} / ${featured.cover.height}` }
-                    : undefined
-                }
-              >
-                <Photo
-                  media={featured.cover}
-                  alt={featured.name}
-                  sizes="(max-width: 767px) 100vw, 50vw"
-                />
-              </ProductPhotoLink>
-              <FlowerInfo product={featured} onQuickView={setQuickViewSlug} />
-            </article>
-            <div className={styles.smallFlowers}>
-              {flowers.slice(0, 4).map((p) => (
-                <article key={p.id}>
-                  <ProductPhotoLink
-                    slug={p.slug}
-                    aria-label={`Xem ${p.name}`}
-                    className={styles.smallPhoto}
-                  >
-                    <Photo
-                      media={p.cover}
-                      alt={p.name}
-                      mobileMedium
-                      sizes="(max-width: 767px) 74vw, 40vw"
-                    />
-                  </ProductPhotoLink>
-                  <FlowerInfo product={p} onQuickView={setQuickViewSlug} />
-                </article>
-              ))}
-            </div>
+            {flowers.map((p) => (
+              <article key={p.id}>
+                <ProductPhotoLink
+                  slug={p.slug}
+                  aria-label={`Xem ${p.name}`}
+                  className={styles.flowerPhoto}
+                >
+                  <Photo media={p.cover} alt={p.name} sizes="(max-width: 767px) 112px, 35vw" />
+                </ProductPhotoLink>
+                <div>
+                  <Link className={styles.garden} to={`/nha-vuon/${p.artisan.slug}`}>
+                    {p.artisan.name}
+                  </Link>
+                  <h3>
+                    <Link to={`/hoa/${p.slug}`}>{keepUnits(p.name)}</Link>
+                  </h3>
+                  <p>
+                    {p.retailOffer ? (
+                      <>
+                        {p.retailOffer.isSample && 'Hộp mẫu · '}
+                        {money(p.retailOffer.price)} /{' '}
+                        {unitName[p.retailOffer.unit] ?? p.retailOffer.unit}
+                      </>
+                    ) : p.wholesaleEnabled !== false ? (
+                      <>
+                        Giá sỉ tham khảo {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
+                      </>
+                    ) : (
+                      'Tạm hết hàng'
+                    )}
+                  </p>
+                </div>
+                <button
+                  className={styles.quickViewBtn}
+                  type="button"
+                  onClick={() => setQuickViewSlug(p.slug)}
+                  aria-label={`Xem nhanh ${p.name}`}
+                  title="Xem nhanh"
+                >
+                  <Icon name="eye" />
+                </button>
+              </article>
+            ))}
           </div>
         ) : (
           <Empty title="Những lứa hoa đang được chuẩn bị">
             Hãy quay lại để xem hoa mới từ các nhà vườn.
           </Empty>
         )}
+        <div className={styles.marketLinks}>
+          <Link to="/hoa?kenh=retail">
+            Mua lẻ theo quy cách <Icon name="arrowRight" />
+          </Link>
+          <Link to="/gia-hoa">
+            Bảng giá sỉ <Icon name="arrowRight" />
+          </Link>
+          {canQuote && (
+            <Link to="/yeu-cau-bao-gia/tao">
+              Gửi yêu cầu báo giá <Icon name="arrowRight" />
+            </Link>
+          )}
+        </div>
       </section>
-      <KeepersSection home={home} />
-      <section id="theo-mot-lua-hoa" className={`${styles.wrap} ${styles.section} reveal`}>
-        <div className={styles.sectionHeading}>
+      <section id="theo-mot-lua-hoa" className={styles.journal}>
+        <div className={`${styles.wrap} ${styles.journalLayout}`}>
           <div>
             <h2>Theo một lứa hoa</h2>
-            <p>Từ ngày làm đất đến khi rời vườn. Mở tem để đọc nhật ký của người trồng.</p>
+            <p>Mở tem để xem những ngày người trồng đã ghi lại.</p>
+            <MoreLink to="/tra-cuu">Tra cứu mã lô</MoreLink>
           </div>
-          <MoreLink to="/tra-cuu">Tra cứu mã lô</MoreLink>
+          {batch ? (
+            <HomeBatch batch={batch} />
+          ) : (
+            <Empty title="Chưa có lô công khai">
+              Nhà vườn sẽ chia sẻ nhật ký khi lứa hoa sẵn sàng.
+            </Empty>
+          )}
+          {more.length > 0 && (
+            <div className={styles.relatedLots}>
+              <h3>Nhật ký khác</h3>
+              {more.slice(0, 2).map((b) => (
+                <Link key={b.code} to={`/lo/${b.code}`}>
+                  <span>
+                    {lotNameParts(b.name).title}
+                    <small>{b.code}</small>
+                  </span>
+                  <Icon name="arrowRight" />
+                </Link>
+              ))}
+            </div>
+          )}
         </div>
-        {home.batches.length ? (
-          <div className={styles.batches}>
-            {home.batches.slice(0, 3).map((batch) => (
-              <HomeBatch key={batch.code} batch={batch} />
-            ))}
-          </div>
-        ) : (
-          <Empty title="Chưa có lô công khai">
-            Nhà vườn sẽ chia sẻ nhật ký khi lứa hoa sẵn sàng.
-          </Empty>
-        )}
       </section>
       <ExperiencesSection experiences={(home.experiences ?? []).slice(0, 3)} />
-      <SeasonCalendar home={home} openFarms={openFarms} />
-      <section className={`${styles.wrap} ${styles.section} reveal`}>
+      <SeasonCalendar home={home} openFarms={home.fieldStatus.openFarms ?? 0} />
+      <section id="tin-lang" className={`${styles.wrap} ${styles.section}`}>
         <div className={styles.sectionHeading}>
-          <h2 id="tin-lang">Tin làng</h2>
+          <h2>Tin làng</h2>
           <MoreLink to="/tin-tuc">Đọc tất cả tin</MoreLink>
         </div>
-        <HomeNews />
-        <div className={styles.priceSnapshotWrap}>
-          <HomePriceSnapshot />
+        <div className={styles.news}>
+          {home.news.map((item) => (
+            <Link key={item.slug} to={`/tin-tuc/${item.slug}`}>
+              {item.publishedAt && (
+                <time dateTime={item.publishedAt}>{date(item.publishedAt)}</time>
+              )}
+              <span>{item.title}</span>
+              <Icon name="arrowRight" />
+            </Link>
+          ))}
+          {!home.news.length && <p>Chưa có tin mới.</p>}
         </div>
+        <HomePriceSnapshot />
       </section>
-      <VillageStoriesSection home={home} openFarms={openFarms} />
+      <VillageLinks home={home} />
       <ProductQuickView slug={quickViewSlug} onClose={() => setQuickViewSlug(null)} />
     </>
   );
 }
 
-const VILLAGE_STORY_TABS = [
-  {
-    id: 'history',
-    title: 'Lịch sử làng nghề',
-    subtitle: 'Gần một thế kỷ giữ nghề bên sông Nhuệ',
-    image: 'village-lane',
-  },
-  {
-    id: 'map',
-    title: 'Đường vào làng & bản đồ',
-    subtitle: 'Tìm vườn đang mở cửa và lối đi thực tế',
-    image: 'day-0530-harvest',
-  },
-  {
-    id: 'moments',
-    title: 'Nhật ký luống & lời kể',
-    subtitle: 'Khoảnh khắc từ vườn và đánh giá xác thực',
-    image: 'day-0800-bundling',
-  },
-] as const;
-
-type StoryTabId = (typeof VILLAGE_STORY_TABS)[number]['id'];
-
-function VillageStoriesSection({ home, openFarms }: { home: Home; openFarms: number }) {
-  const [activeTab, setActiveTab] = useState<StoryTabId>('history');
-
-  function onTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const total = VILLAGE_STORY_TABS.length;
-    const nextIndex: Record<string, number> = {
-      ArrowLeft: (index + total - 1) % total,
-      ArrowRight: (index + 1) % total,
-      Home: 0,
-      End: total - 1,
-    };
-    const target = nextIndex[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const nextTab = VILLAGE_STORY_TABS[target]!;
-    setActiveTab(nextTab.id);
-    event.currentTarget.parentElement?.querySelectorAll('button')[target]?.focus();
-  }
-
+function VillageLinks({ home }: { home: Home }) {
+  const keeper = home.featuredArtisan ?? home.artisans[0];
   return (
-    <section className={styles.moreVillage} aria-labelledby="village-stories-heading">
+    <section className={styles.village}>
+      <BrandImage name="village-lane" alt="" />
       <div className={styles.wrap}>
-        <div className={styles.villageStoriesHeader}>
-          <div>
-            <h2 id="village-stories-heading">Chuyện làng hoa</h2>
-          </div>
-          <MoreLink to="/lang-hoa">Khám phá làng Tây Tựu</MoreLink>
-        </div>
-
-        <div className={styles.storyTabs} role="tablist" aria-labelledby="village-stories-heading">
-          {VILLAGE_STORY_TABS.map((tab, index) => {
-            const selected = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                id={`story-tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-controls={`story-panel-${tab.id}`}
-                tabIndex={selected ? 0 : -1}
-                className={styles.storyTab}
-                onKeyDown={(event) => onTabKeyDown(event, index)}
-                onClick={() => setActiveTab(tab.id)}
-              >
-                <span className={styles.storyTabThumb} aria-hidden="true">
-                  <BrandImage name={tab.image} sizes="96px" alt="" />
-                </span>
-                <span className={styles.storyTabCopy}>
-                  <strong>{tab.title}</strong>
-                  <span>{tab.subtitle}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div
-        id={`story-panel-${activeTab}`}
-        role="tabpanel"
-        aria-labelledby={`story-tab-${activeTab}`}
-        className={styles.storyPanel}
-      >
-        {activeTab === 'history' && (
-          <>
-            <PaperTexture variant="giay-do" className={styles.introBand}>
-              <div className={`${styles.wrap} ${styles.introGrid}`}>
-                <div className={styles.introPhotoWrap}>
-                  <BrandImage
-                    name="village-lane"
-                    alt="Đường nhỏ giữa ruộng hoa Tây Tựu buổi sáng sớm"
-                    className={styles.archImage}
-                    sizes="(max-width: 767px) 100vw, 45vw"
-                  />
-                </div>
-                <div className={styles.introCopy}>
-                  <h3>Gần một thế kỷ giữ nghề trồng hoa bên bờ sông Nhuệ</h3>
-                  <p className={styles.dropCap}>
-                    Từ những thửa ruộng chuyên canh hoa ở vùng ven đô, người Tây Tựu chắt chiu kỹ
-                    thuật thắp đèn giữ nụ, chăm lứa hoa theo từng kỳ thời tiết và họp phiên chợ đêm
-                    trước khi bình minh lên trên phố Hà Nội.
-                  </p>
-                  <dl className={styles.highlights}>
-                    {VILLAGE_HIGHLIGHTS.map((item) => (
-                      <div key={item.value}>
-                        <dt>{item.value}</dt>
-                        <dd>{item.label}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <div className={styles.inlineAction}>
-                    <ActionLink to="/lang-hoa" tone="secondary">
-                      Câu chuyện làng hoa
-                    </ActionLink>
-                    <Link className={styles.sourceRef} to="/lang-hoa#nguon">
-                      Xem nguồn tư liệu
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </PaperTexture>
-          </>
+        <h2>Chuyện làng hoa</h2>
+        <Link to="/lang-hoa">
+          Gần một thế kỷ giữ nghề bên sông Nhuệ <Icon name="arrowRight" />
+        </Link>
+        {keeper && (
+          <Link to={`/nha-vuon/${keeper.slug}`}>
+            Gặp {keeper.name} <Icon name="arrowRight" />
+          </Link>
         )}
-
-        {activeTab === 'map' && (
-          <PaperTexture variant="giay-do" className={styles.miniMapBand}>
-            <div className={`${styles.wrap} ${styles.miniMapGrid}`}>
-              <div>
-                <FlowerRule align="start" eyebrow="ghé thăm tận vườn" />
-                <h3>Đường vào từng ruộng hoa</h3>
-                <p>
-                  {openFarms > 0 ? (
-                    <>
-                      Hiện có <strong>{openFarms} vườn đang mở cửa</strong> trên bản đồ Tây Tựu.
-                    </>
-                  ) : (
-                    'Lúc này các vườn đang ngoài giờ đón khách.'
-                  )}{' '}
-                  Kiểm tra giờ mở, đường đi và lịch trải nghiệm trước khi ghé thăm.
-                </p>
-                <div className={styles.miniMapActions}>
-                  <ActionLink to="/ban-do">Mở bản đồ làng hoa</ActionLink>
-                  <ActionLink to="/nha-vuon" tone="secondary">
-                    Xem tất cả nhà vườn
-                  </ActionLink>
-                </div>
-              </div>
-              <Link
-                to="/ban-do"
-                className={styles.miniMapCard}
-                aria-label="Mở bản đồ làng hoa Tây Tựu"
-              >
-                <div className={styles.miniMapSketch} aria-hidden="true">
-                  <InkIllustration name="map-compass" size={72} />
-                  <InkIllustration name="map-lamp-field" size={92} />
-                  <InkIllustration name="map-greenhouse-cluster" size={92} />
-                </div>
-                <span className={styles.miniMapBadge}>
-                  {openFarms > 0 ? `${openFarms} vườn đang đón khách · ` : ''}Mở bản đồ tương tác
-                </span>
-              </Link>
-            </div>
-          </PaperTexture>
-        )}
-
-        {activeTab === 'moments' && (
-          <>
-            <MomentsSection moments={oncePerStage(home.moments ?? [])} />
-            <ReviewsSection reviews={home.reviews ?? []} />
-          </>
-        )}
+        <Link to="/nha-vuon">
+          Xem {home.stats.artisans} nhà vườn <Icon name="arrowRight" />
+        </Link>
+        <Link to="/ban-do">
+          Bản đồ làng hoa <Icon name="arrowRight" />
+        </Link>
       </div>
     </section>
   );
@@ -461,9 +325,11 @@ function SeasonCalendar({ home, openFarms }: { home: Home; openFarms: number }) 
   const field = home.fieldStatus;
   const groups = classifySeasons(home.seasonCalendar, home.categories, month);
   return (
-    <section className={`${styles.wrap} ${styles.season}`} aria-labelledby="field-title">
+    <section
+      className={`${styles.wrap} ${styles.section} ${styles.season}`}
+      aria-labelledby="field-title"
+    >
       <div className={styles.seasonIntro}>
-        <FlowerRule align="start" eyebrow="nhịp mùa trong năm" />
         <h2 id="field-title">Tháng {home.seasonal.month} ở Tây Tựu</h2>
         <p className={styles.seasonSummary}>
           <Link to="/hoa?thu-hoach=growing">{field.growing} lứa còn trên luống</Link>,{' '}
@@ -506,7 +372,7 @@ function SeasonCalendar({ home, openFarms }: { home: Home; openFarms: number }) 
                     <li key={item.slug}>
                       <Link to={`/hoa?phan-loai=${encodeURIComponent(item.slug)}&thang=${month}`}>
                         {hasBrandImage(still) && (
-                          <BrandImage name={still} alt="" sizes="(max-width: 767px) 40vw, 20vw" />
+                          <BrandImage name={still} alt="" sizes="(max-width: 767px) 60px, 100px" />
                         )}
                         <strong>{item.name}</strong>
                         <span>
@@ -527,164 +393,12 @@ function SeasonCalendar({ home, openFarms }: { home: Home; openFarms: number }) 
   );
 }
 
-function FlowerInfo({
-  product: p,
-  onQuickView,
-}: {
-  product: Product;
-  onQuickView: (slug: string) => void;
-}) {
-  return (
-    <div className={styles.flowerInfo}>
-      <h3>
-        <Link to={`/hoa/${p.slug}`}>{keepUnits(p.name)}</Link>
-      </h3>
-      <Link to={`/nha-vuon/${p.artisan.slug}`}>{p.artisan.name}</Link>
-      <p className={styles.cardPrice}>
-        {p.retailOffer ? (
-          <>
-            Bán lẻ {money(p.retailOffer.price)} / {unitName[p.retailOffer.unit]}
-          </>
-        ) : p.wholesaleEnabled !== false ? (
-          <>
-            Giá sỉ tham khảo {money(p.referencePrice)} / {unitName[p.unit] ?? p.unit}
-          </>
-        ) : (
-          'Tạm hết hàng'
-        )}
-      </p>
-      <div className={styles.flowerCardFooter}>
-        <div className={styles.badgeRow}>
-          {p.hasBatch && <span className={styles.tag}>Có nhật ký lô</span>}
-          {p.isSampleBox && <span className={styles.tag}>Hộp mẫu</span>}
-        </div>
-        <button type="button" className={styles.quickViewBtn} onClick={() => onQuickView(p.slug)}>
-          Xem nhanh
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function KeepersSection({ home }: { home: Home }) {
-  const seen = new Set<string>();
-  const items: {
-    slug: string;
-    name: string;
-    story: string;
-    generations: number | null;
-    cover: Home['artisans'][number]['cover'];
-    mainCategory?: { slug: string; name: string } | null;
-    visit?: { status: Visit } | null;
-    verified: boolean;
-  }[] = [];
-
-  if (home.featuredArtisan) {
-    seen.add(home.featuredArtisan.slug);
-    items.push({
-      slug: home.featuredArtisan.slug,
-      name: home.featuredArtisan.name,
-      story: home.featuredArtisan.story,
-      generations: home.featuredArtisan.generations,
-      cover: home.featuredArtisan.avatar,
-      mainCategory: home.featuredArtisan.mainCategory,
-      visit: home.featuredArtisan.visit,
-      verified: true,
-    });
-  }
-
-  for (const a of home.artisans) {
-    if (seen.has(a.slug)) continue;
-    seen.add(a.slug);
-    items.push({
-      slug: a.slug,
-      name: a.name,
-      story: a.story ?? '',
-      generations: a.generations,
-      cover: a.cover,
-      mainCategory: a.mainCategory,
-      visit: a.visit,
-      verified: a.verified !== false,
-    });
-  }
-
-  if (!items.length) return null;
-
-  return (
-    <section className={`${styles.wrap} ${styles.section} reveal`}>
-      <Carousel
-        label="Người giữ mùa hoa"
-        layout="peek"
-        className={styles.keeperCarousel}
-        header={
-          <>
-            <div>
-              <h2>Người giữ mùa hoa</h2>
-              <p>Những hộ trồng hoa nhiều thế hệ đã được Ban quản lý làng nghề xác nhận hồ sơ.</p>
-            </div>
-            <MoreLink to="/nha-vuon">Xem tất cả nhà vườn</MoreLink>
-          </>
-        }
-      >
-        {items.slice(0, 5).map((a) => {
-          const paragraphs = a.story.split(/\n\s*\n/).filter(Boolean);
-          const quote = paragraphs[0]?.startsWith('“') ? paragraphs.shift() : null;
-          return (
-            <article key={a.slug} className={styles.keeperSlide}>
-              <CornerFrame className={styles.keeperPhotoFrame}>
-                <div className={styles.keeperPhoto}>
-                  <Photo
-                    media={a.cover}
-                    alt={`Ảnh bìa ${a.name}`}
-                    ratio="3/2"
-                    sizes="(max-width: 767px) 100vw, 45vw"
-                  />
-                </div>
-              </CornerFrame>
-              <div className={styles.keeperBody}>
-                <div className={styles.keeperSealRow}>
-                  {a.verified && <Seal size="sm" />}
-                  {a.visit && <VisitBadge visit={a.visit.status} />}
-                </div>
-                {quote && <blockquote className={styles.keeperQuote}>{quote}</blockquote>}
-                {paragraphs[0] && <p className={styles.keeperExcerpt}>{paragraphs[0]}</p>}
-                <h3>
-                  <Link to={`/nha-vuon/${a.slug}`}>{a.name}</Link>
-                </h3>
-                <p className={styles.keeperFacts}>
-                  <StatusPill
-                    status="generations"
-                    label={a.generations ? `${a.generations} thế hệ giữ nghề` : 'Nhà vườn Tây Tựu'}
-                  />
-                  {a.mainCategory && (
-                    <StatusPill
-                      status="main-category"
-                      label={`Hoa chính: ${a.mainCategory.name}`}
-                      tone="accent"
-                    />
-                  )}
-                </p>
-                <MoreLink className={styles.keeperMore} to={`/nha-vuon/${a.slug}`}>
-                  Nghe chuyện của vườn
-                </MoreLink>
-              </div>
-            </article>
-          );
-        })}
-      </Carousel>
-    </section>
-  );
-}
-
 function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummary[] }) {
   return (
-    <section className={`${styles.wrap} ${styles.section} reveal`}>
+    <section className={`${styles.wrap} ${styles.section}`}>
       <div className={styles.sectionHeading}>
         <div>
-          <h2 id="trai-nghiem">Trải nghiệm &amp; workshop</h2>
-          <p>
-            Theo lịch mở cửa thật của nhà vườn: đi ruộng hoa, cắm hoa kraft hoặc chụp ảnh mùa vụ.
-          </p>
+          <h2 id="trai-nghiem">Ghé thăm nhà vườn</h2>
         </div>
         <MoreLink to="/trai-nghiem">Xem tất cả trải nghiệm</MoreLink>
       </div>
@@ -717,10 +431,19 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
                   </div>
                   <div>
                     <dt>Khung giờ gần nhất</dt>
-                    <dd>
-                      {exp.nextSlot
-                        ? `${date(exp.nextSlot.visitDate)} · ${exp.nextSlot.startTime} (còn ${exp.nextSlot.spotsLeft} chỗ)`
-                        : 'Xem lịch đặt chỗ'}
+                    <dd className={styles.experienceSlotDd}>
+                      {exp.nextSlot ? (
+                        <>
+                          <span>
+                            {date(exp.nextSlot.visitDate)} · {exp.nextSlot.startTime}
+                          </span>
+                          <span className={styles.slotSpotsBadge}>
+                            Còn {exp.nextSlot.spotsLeft} chỗ
+                          </span>
+                        </>
+                      ) : (
+                        'Xem lịch đặt chỗ'
+                      )}
                     </dd>
                   </div>
                 </dl>
@@ -736,89 +459,6 @@ function ExperiencesSection({ experiences }: { experiences: HomeExperienceSummar
           <Link to="/trai-nghiem">Mở trang trải nghiệm</Link> để theo dõi khung giờ mới nhất.
         </Empty>
       )}
-    </section>
-  );
-}
-
-function MomentsSection({ moments }: { moments: NonNullable<Home['moments']> }) {
-  return (
-    <section className={`${styles.wrap} ${styles.section} reveal`}>
-      <div className={styles.sectionHeading}>
-        <div>
-          <h2>Khoảnh khắc ngoài luống</h2>
-          <p>Ảnh từ nhật ký lô của các nhà vườn, xen những khoảnh khắc đời thường.</p>
-        </div>
-        <Link to="/tra-cuu">Xem nhật ký lô</Link>
-      </div>
-      <div className={styles.masonry}>
-        {moments.map((m, idx) => (
-          <figure
-            key={m.id}
-            className={`${styles.momentCard} ${idx % 3 === 0 ? styles.momentTall : ''}`}
-          >
-            <Link to={`/lo/${m.batchCode}`} className={styles.momentPhoto}>
-              <Photo media={m.media} alt={m.caption} sizes="(max-width: 767px) 55vw, 40vw" />
-            </Link>
-            <figcaption>
-              <em>{m.stage}</em>
-              <span>{m.artisanName}</span>
-            </figcaption>
-          </figure>
-        ))}
-        {HOME_MOMENTS.map((moment) => (
-          <figure key={moment.id} className={styles.momentCard}>
-            <div className={styles.momentPhoto}>
-              <BrandImage
-                name={moment.id}
-                alt={moment.caption}
-                sizes="(max-width: 767px) 46vw, 30vw"
-              />
-            </div>
-            <figcaption>
-              <em>{moment.caption}</em>
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function ReviewsSection({ reviews }: { reviews: NonNullable<Home['reviews']> }) {
-  if (!reviews.length) return null;
-  return (
-    <section className={`${styles.wrap} ${styles.section} reveal`}>
-      <div className={styles.sectionHeading}>
-        <div>
-          <h2>Khách nói gì</h2>
-          <p>Đánh giá từ khách đã hoàn tất đơn hoa tại các vườn Tây Tựu.</p>
-        </div>
-      </div>
-      <div className={styles.reviewGrid}>
-        {reviews.map((review) => (
-          <CornerFrame key={review.id} className={styles.reviewCard}>
-            <article>
-              <div className={styles.reviewTop}>
-                <Seal label="Đánh giá đã xác thực" size="sm" />
-                <span
-                  className={styles.reviewStars}
-                  aria-label={`${review.overallRating} trên 5 sao`}
-                >
-                  {'★'.repeat(Math.max(1, Math.min(5, Math.round(review.overallRating))))}
-                </span>
-              </div>
-              <blockquote className={styles.reviewQuote}>“{review.comment}”</blockquote>
-              <footer className={styles.reviewFooter}>
-                <strong>{review.buyerName}</strong>
-                <span>
-                  <Link to={`/nha-vuon/${review.artisan.slug}`}>{review.artisan.name}</Link> ·{' '}
-                  {date(review.createdAt)}
-                </span>
-              </footer>
-            </article>
-          </CornerFrame>
-        ))}
-      </div>
     </section>
   );
 }
@@ -851,7 +491,7 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
         className={styles.batchPhoto}
         aria-describedby={`ten-lua-${batch.code}`}
       >
-        <Photo media={batch.cover} alt={batch.productName} />
+        <Photo media={batch.cover} alt={batch.productName} sizes="(max-width: 767px) 94vw, 38vw" />
         <div className={styles.batchStamp}>
           <LotStamp code={batch.code} startDate={startDate} size="sm" />
         </div>
@@ -869,79 +509,5 @@ function HomeBatch({ batch }: { batch: Home['batches'][number] }) {
         )}
       </div>
     </article>
-  );
-}
-
-function HomeNews() {
-  const query = useQuery({
-    queryKey: ['news', 'home'],
-    queryFn: ({ signal }) => listNews({ pageSize: 12 }, signal),
-    staleTime: 60_000,
-  });
-  if (query.isPending)
-    return <div className={styles.newsPending} role="status" aria-label="Đang tải tin làng hoa" />;
-  const items = query.data?.items ?? [];
-  const lead = leadStory(items);
-  const compact = items.filter((news) => news.id !== lead?.id).slice(0, lead ? 3 : 4);
-  if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
-  if (!items.length)
-    return <Empty title="Chưa có tin mới">Tin công khai của làng hoa sẽ xuất hiện tại đây.</Empty>;
-  return (
-    <div className={styles.news}>
-      {lead && (
-        <article className={styles.newsLead}>
-          <Link
-            to={`/tin-tuc/${lead.slug}`}
-            className={styles.newsPhoto}
-            aria-label={`Đọc ${lead.title}`}
-          >
-            <Photo
-              media={lead.images[0]}
-              alt={lead.title}
-              ratio="16/9"
-              sizes="(max-width: 899px) 100vw, 55vw"
-            />
-          </Link>
-          <p className={styles.newsMeta}>
-            <CategoryTag news={lead} />
-            <span aria-hidden="true">·</span>
-            <NewsDate news={lead} />
-          </p>
-          <h3>
-            <Link to={`/tin-tuc/${lead.slug}`}>{lead.title}</Link>
-          </h3>
-        </article>
-      )}
-      <div className={styles.newsList}>
-        {compact.map((post) => (
-          <article key={post.id}>
-            <Link
-              to={`/tin-tuc/${post.slug}`}
-              className={styles.newsThumb}
-              aria-hidden="true"
-              tabIndex={-1}
-            >
-              <Photo
-                media={post.images[0]}
-                alt={post.title}
-                ratio="3/2"
-                mobileMedium
-                sizes="9rem"
-              />
-            </Link>
-            <div>
-              <p className={styles.newsMeta}>
-                <CategoryTag news={post} />
-                <span aria-hidden="true">·</span>
-                <NewsDate news={post} />
-              </p>
-              <h3>
-                <Link to={`/tin-tuc/${post.slug}`}>{post.title}</Link>
-              </h3>
-            </div>
-          </article>
-        ))}
-      </div>
-    </div>
   );
 }

@@ -30,6 +30,7 @@ Lớp dữ liệu và lỗi theo trường: ảnh đính kèm đánh giá gửi 
 
 - [api.ts](../../apps/web/src/features/reviews/api.ts), [components.tsx](../../apps/web/src/features/reviews/components.tsx) (`ReviewForm`, `StorefrontReviews`), [manage.tsx](../../apps/web/src/features/reviews/manage.tsx) (`ArtisanReviewsPage`), [admin.tsx](../../apps/web/src/features/reviews/admin.tsx) (`AdminReviewsPage`) và [reviews.module.css](../../apps/web/src/features/reviews/reviews.module.css).
 - Tích hợp vào [chi tiết đơn hàng](../../apps/web/src/features/orders/pages.tsx), [gian hàng nhà vườn](../../apps/web/src/features/artisans/pages.tsx), [thẻ hoa và chi tiết hoa](../../apps/web/src/features/catalog/components.tsx) và [điều hướng không gian làm việc](../../apps/web/src/features/workspace/navigation.ts).
+- **Chế độ đánh giá rút gọn trên chi tiết hoa (`/hoa/:slug`):** `StorefrontReviews` hỗ trợ thuộc tính `preview` (đặt tiêu đề **Khách mua đánh giá nhà vườn**). Khi thu gọn, khối chỉ hiển thị điểm trung bình, số đánh giá xác thực, một nhận xét tiêu biểu (ưu tiên nhận xét có nội dung chữ) và nút **Xem tất cả đánh giá** (`aria-expanded`); bấm mở sẽ hiện đủ biểu đồ phân bố sao, bộ lọc, danh sách phân trang và đổi nút thành **Thu gọn đánh giá** (đồng thời đặt lại bộ lọc và trang).
 
 ### Hàng chờ kiểm duyệt
 
@@ -96,15 +97,17 @@ Seed demo thương mại tạo một đơn cúc Ông Lâm đã hoàn tất bằn
 
 ## Thẻ đánh giá tách thành khối (20/12/2026)
 
-[ReviewContent](../../apps/web/src/features/reviews/components.tsx) là phần thân dùng chung cho gian hàng công khai và trang [quản lý đánh giá](../../apps/web/src/features/reviews/manage.tsx): tên người đánh giá cùng năm sao, ngữ cảnh (đơn/vé) là nhãn, ba điểm Độ tươi/Đóng gói/Đúng hẹn là ba nhãn điểm nhỏ, nhận xét, ảnh, rồi khối “Phản hồi từ nhà vườn” có ngày và viền riêng. Trang quản lý thay câu tổng hợp bằng ba `StatCard` (điểm trung bình, đơn hoàn tất, đã bán). Biểu mẫu phản hồi là mục “Phản hồi công khai” mở sẵn khi đánh giá chưa có phản hồi, nên chủ vườn vẫn gửi được ngay; sau khi gửi, mục biến mất và khối phản hồi hiện thay.
+[ReviewContent](../../apps/web/src/features/reviews/components.tsx) là phần thân dùng chung cho gian hàng công khai và trang [quản lý đánh giá](../../apps/web/src/features/reviews/manage.tsx): tên người đánh giá cùng năm sao, ngữ cảnh (đơn/vé) là nhãn, ba điểm Độ tươi/Đóng gói/Đúng hẹn là ba nhãn điểm nhỏ, nhận xét, ảnh, rồi khối “Phản hồi từ nhà vườn” có ngày và viền riêng. Chủ vườn bấm **Trả lời** để mở biểu mẫu cho đánh giá chưa phản hồi. Sau khi gửi, phần trả lời công khai thay cho biểu mẫu.
+
+Trang quản lý lấy `metrics` từ `GET /api/my/reviews` và hiển thị điểm trung bình, số đơn hoàn tất và sản lượng đã bán trong một [dải số liệu](../../apps/web/src/features/analytics/kpi.tsx). Khi vùng nội dung dưới 365 px, điểm và số lượt đánh giá nằm trên hàng riêng. Hai số liệu còn lại chia đều hàng tiếp theo. [Kiểm thử đánh giá](../../tests/e2e/commercial-phase1.spec.ts) đối chiếu vị trí nhãn và giá trị với cột tương ứng ở 320 px.
 
 ## Đơn vị tiếng Việt trong nhãn ngữ cảnh (22/12/2026)
 
 Nhãn `contextLabel` của đánh giá đơn sỉ dùng tên đơn vị tiếng Việt (`300 bó`, `1.300 cành`), kể cả dữ liệu demo tạo mới. Nhãn đã lưu trong CSDL không được sửa lại: CSDL demo đã seed cần nạp lại (`npm run db:seed:demo -- --force`, xóa dữ liệu hiện có) mới thấy nhãn mới.
 
-## Danh sách kiểm duyệt gọn (22/12/2026)
+## Danh sách kiểm duyệt gọn (22/12/2026, cập nhật 26/12/2026)
 
-Trên `/quan-tri/danh-gia`, mỗi đánh giá gộp nhà vườn, người mua và ngày; bình luận cắt gọn, nút "Đọc đủ" mở toàn bộ; ảnh thu nhỏ. Mã nguồn [admin.tsx](../../apps/web/src/features/reviews/admin.tsx).
+Trên `/quan-tri/danh-gia`, mỗi đánh giá gộp nhà vườn, người mua và ngày; ảnh thu nhỏ; mã nguồn tại [admin.tsx](../../apps/web/src/features/reviews/admin.tsx). Bình luận dùng `-webkit-line-clamp` và đo trực tiếp chiều cao tràn thực tế (`scrollHeight > clientHeight + 1` cùng `ResizeObserver`) để chỉ hiển thị nút **Đọc đủ** / **Thu gọn** khi đoạn chữ thật sự bị cắt ở độ rộng hiện tại. Bộ lọc mở mặc định ở **Đang hiển thị** không hiện nút **Xóa bộ lọc** thừa; nút chỉ xuất hiện khi người kiểm duyệt chuyển sang trạng thái khác mặc định (**Đã ẩn** hoặc **Tất cả trạng thái**).
 
 ## Phản hồi đánh giá trong Kênh nhà vườn (23/12/2026)
 
@@ -115,3 +118,5 @@ Gian hàng chưa có đánh giá chỉ hiện một dòng “Chưa có đánh gi
 ## Bố cục trang (23/12/2026)
 
 Đánh giá của vườn: trên máy tính người mua và loại đơn ở trái, nội dung, ảnh và phản hồi ở phải; điện thoại xếp một cột.
+
+Trên [StorefrontReviews](../../apps/web/src/features/reviews/components.tsx) ([reviews.module.css](../../apps/web/src/features/reviews/reviews.module.css)), truy vấn danh sách đánh giá dùng `placeholderData: keepPreviousData` để giữ nguyên danh sách và thanh lọc (`inert`, mờ nhẹ sau `120 ms` kèm trạng thái `Đang cập nhật đánh giá…`) khi đổi số sao, lọc có ảnh hoặc chuyển trang.

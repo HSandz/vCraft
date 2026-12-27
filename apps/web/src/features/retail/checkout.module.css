@@ -171,13 +171,142 @@
   position: sticky;
   inset-block-start: calc(var(--header-h) + 16px);
 }
-/* Danh sách món tự cuộn khi giỏ dài để tổng tiền, nút đặt mua và "Quay lại giỏ hàng" không bao giờ bị cắt. */
+.ledgerToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 4px 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.expandAllBtn {
+  padding: 4px 0;
+  min-block-size: 32px;
+  border: 0;
+  background: none;
+  color: var(--night);
+  font:
+    600 13px / 1.4 'Be Vietnam Pro',
+    sans-serif;
+  cursor: pointer;
+}
+.expandAllBtn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.expandAllBtn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* Hiện trọn từng dòng tiền theo vườn, không giấu bằng khung cuộn lồng trên nút đặt mua. */
 .summaryItems {
   display: grid;
+  gap: 0;
+  border-block-start: 1px solid var(--paper-warm-line, var(--line));
+}
+.farmLedger {
+  border-block-end: 1px solid var(--paper-warm-line, var(--line));
+}
+.farmToggle {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 12px;
-  max-block-size: 32vh;
-  overflow-y: auto;
-  padding-inline-end: 2px;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.farmToggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.farmTitleGroup {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.farmName {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink);
+}
+.farmSubline {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.farmRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding-block-start: 1px;
+}
+.farmTotal {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--night);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.farmChevron {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  color: var(--muted);
+}
+.farmChevron svg {
+  inline-size: 16px;
+  block-size: 16px;
+}
+.farmChevron[data-open] {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .farmChevron {
+    transition: transform var(--dur-1) var(--ease-out-soft);
+  }
+}
+.farmDetail {
+  padding: 2px 0 12px 10px;
+  margin-inline-start: 2px;
+  border-inline-start: 2px solid var(--paper-warm-line, var(--line));
+  display: grid;
+  gap: 8px;
+}
+.farmFeeRow {
+  padding-block-start: 6px;
+  border-block-start: 1px dashed var(--paper-warm-line, var(--line));
+  color: var(--muted);
+}
+.totalsBreakdown {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.totalsBreakdown div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.totalsBreakdown dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .summary h2 {
   margin: 0;
@@ -193,7 +322,7 @@
 }
 .summaryItems dl {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   font-size: var(--text-sm);
 }
@@ -284,7 +413,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Thanh đặt mua dính đáy trên điện thoại */
+.split {
+  display: grid;
+  gap: 3px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.split strong {
+  color: var(--night);
+  font-size: var(--text-base);
+}
+.summary h2 {
+  scroll-margin-block-start: calc(var(--header-h) + 16px);
+}
+
+/* Chỉ dẫn đến nơi kiểm tra. Nút gửi đơn luôn đứng sau các khoản phí. */
 .mobileBar {
   display: none;
 }
@@ -303,11 +446,17 @@
     max-block-size: none;
     overflow: visible;
   }
+  .steps :is(input, select, textarea, button) {
+    scroll-margin-block-end: calc(132px + env(safe-area-inset-bottom, 0px));
+  }
+  .page:has(input:not([type='radio']):focus, textarea:focus, dialog[open]) .mobileBar {
+    display: none;
+  }
   .mobileBar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
-    gap: 12px;
+    gap: 5px 10px;
     position: fixed;
     inset-inline: 0;
     inset-block-end: 0;
@@ -317,14 +466,25 @@
     border-block-start: 1px solid var(--line);
     box-shadow: 0 -4px 16px rgb(0 0 0 / 8%);
   }
+  .mobileBar p {
+    grid-column: 1 / -1;
+    font-size: 0.8125rem;
+    color: var(--muted);
+    margin: 0;
+  }
+  .mobileBar button {
+    padding-inline: clamp(10px, 4vw, 24px);
+    font-size: var(--text-sm);
+  }
   .mobileBarTotal {
+    overflow-wrap: anywhere;
     display: grid;
     gap: 2px;
     font-size: var(--text-xs, 0.75rem);
     color: var(--muted);
   }
   .mobileBarTotal strong {
-    font-size: 1.125rem;
+    font-size: clamp(1rem, 4.6vw, 1.25rem);
     color: var(--night);
     font-variant-numeric: tabular-nums;
   }

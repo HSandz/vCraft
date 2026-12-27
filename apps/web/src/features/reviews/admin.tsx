@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { MODERATOR_ROLES } from '../auth/api';
 import { StatusPill } from '../../components/ui';
 import { Icon } from '../../components/icons';
@@ -25,13 +25,33 @@ export function AdminReviewsPage() {
   );
 }
 
-/** Bình luận cắt gọn để thẻ ngắn; người kiểm duyệt vẫn mở đọc đủ được. */
+/**
+ * Bình luận cắt gọn để dòng ngắn; chỉ hiện nút "Đọc đủ" khi đoạn chữ thực sự bị cắt ở khổ hiện tại (OPS-15).
+ */
 function Comment({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const ref = useRef<HTMLParagraphElement>(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || open) return;
+    const measure = () => {
+      setTruncated(el.scrollHeight > el.clientHeight + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [text, open]);
+
   return (
     <>
-      <p className={open ? local.full : local.comment}>{text}</p>
-      {text.length > 120 && (
+      <p ref={ref} className={open ? local.full : local.comment}>
+        {text}
+      </p>
+      {(open || truncated) && (
         <button
           type="button"
           className={local.more}
@@ -47,7 +67,10 @@ function Comment({ text }: { text: string }) {
 
 function ReviewModeration() {
   const { params, setParams, page } = useListParams();
-  const status = params.get('trang-thai') ?? 'published';
+  const rawStatus = params.get('trang-thai');
+  const status = rawStatus ?? 'published';
+  // Chỉ hiện nút "Xóa bộ lọc" khi bộ lọc khác mặc định ("Đang hiển thị") (OPS-15).
+  const isCustomFilter = rawStatus !== null && rawStatus !== 'published';
   const filter = new URLSearchParams({ page: String(page) });
   if (status && status !== 'tat-ca') filter.set('status', status);
   const query = useWorkspaceQuery<Page<VerifiedReview>>(`/api/admin/reviews?${filter}`);
@@ -60,20 +83,24 @@ function ReviewModeration() {
           initialStatus={status === 'tat-ca' ? '' : status}
           statuses={reviewStates}
           chips={
-            status !== 'tat-ca'
+            isCustomFilter
               ? [
                   {
                     key: 'status',
-                    label: reviewStates[status as keyof typeof reviewStates] ?? status,
-                    onRemove: () => setParams({ 'trang-thai': 'tat-ca' }),
+                    label:
+                      status === 'tat-ca'
+                        ? 'Tất cả trạng thái'
+                        : (reviewStates[status as keyof typeof reviewStates] ?? status),
+                    onRemove: () => setParams(new URLSearchParams()),
                   },
                 ]
               : []
           }
-          onClear={() => setParams({ 'trang-thai': 'tat-ca' })}
+          onClear={isCustomFilter ? () => setParams(new URLSearchParams()) : undefined}
           onFilter={(data, options) => {
+            const nextStatus = String(data.get('status') || 'tat-ca');
             const next = new URLSearchParams();
-            next.set('trang-thai', String(data.get('status') || 'tat-ca'));
+            if (nextStatus !== 'published') next.set('trang-thai', nextStatus);
             setParams(next, options);
           }}
         />

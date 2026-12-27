@@ -1,6 +1,7 @@
+import { useId, useState } from 'react';
 import { FactList } from '../../components/fact-list';
 import { Tabs } from '../../components/tabs';
-import { StatusPill } from '../../components/ui';
+import { SkeletonCard, StatusPill } from '../../components/ui';
 import { date, dateTime } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import { COORDINATOR_ROLES } from '../auth/api';
@@ -9,8 +10,10 @@ import { vnd } from '../payments/commercial';
 import { ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
 import { Command } from '../workspace/forms';
 import { QueryContent, Workspace } from '../workspace/layout';
+import workspaceStyles from '../workspace/workspace.module.css';
 import type { AdminTourReport } from './api';
 import styles from './tourism.module.css';
+import report from './admin-report.module.css';
 
 export function AdminTourReportsPage() {
   return (
@@ -40,6 +43,15 @@ function TourReportList() {
       >
         <QueryContent
           query={query}
+          skeleton={
+            <div className={workspaceStyles.querySkeleton} role="status">
+              <p className={workspaceStyles.queryStatus}>
+                {status === 'open' ? 'Đang tải báo cáo chờ xử lý…' : 'Đang tải báo cáo đã xử lý…'}
+              </p>
+              <SkeletonCard lines={4} />
+              <SkeletonCard lines={4} />
+            </div>
+          }
           empty={(data) => !data.items.length}
           emptyTitle={status === 'open' ? 'Không có báo cáo chờ xử lý' : 'Chưa xử lý báo cáo nào'}
           next="Báo cáo mới của khách sẽ hiện ở đây."
@@ -63,28 +75,21 @@ function TourReportList() {
                         label: 'Buổi tham quan',
                         value: `${date(item.visitDate)}, ${item.startTime}–${item.endTime}`,
                       },
-                      { label: 'Tiền vé', value: vnd(item.totalVnd) },
+                      { label: 'Tiền vé', value: <strong>{vnd(item.totalVnd)}</strong> },
                       { label: 'Báo lúc', value: dateTime(item.reportedAt) },
                     ]}
                   />
-                  <p>Khách kể: {item.reportReason}</p>
-                  {item.reportNote && <p>Căn cứ quyết định: {item.reportNote}</p>}
-                  {item.canResolve && (
-                    <div className={styles.row}>
-                      <ResolveCommand
-                        item={item}
-                        decision="refund"
-                        label="Hoàn tiền cho khách"
-                        effect={`Vé ${item.code} bị hủy và khách được hoàn đủ ${vnd(item.totalVnd)}.`}
-                      />
-                      <ResolveCommand
-                        item={item}
-                        decision="release"
-                        label="Trả tiền cho vườn"
-                        effect={`${item.farmName} nhận ${vnd(item.totalVnd)} trừ phí sàn, khách không được hoàn.`}
-                      />
+                  <div className={report.account}>
+                    <span>Phản ánh của {item.buyerName}</span>
+                    <p>{item.reportReason}</p>
+                  </div>
+                  {item.reportNote && (
+                    <div className={report.account}>
+                      <span>Căn cứ quyết định</span>
+                      <p>{item.reportNote}</p>
                     </div>
                   )}
+                  {item.canResolve && <ResolveReport item={item} />}
                 </li>
               ))}
             </ul>
@@ -115,33 +120,71 @@ function ReportOutcome({ item }: { item: AdminTourReport }) {
   );
 }
 
-function ResolveCommand({
-  item,
-  decision,
-  label,
-  effect,
-}: {
-  item: AdminTourReport;
-  decision: 'refund' | 'release';
-  label: string;
-  effect: string;
-}) {
+function ResolveReport({ item }: { item: AdminTourReport }) {
+  const name = useId();
+  const [decision, setDecision] = useState<'refund' | 'release'>();
+  const amount = vnd(item.totalVnd);
+  const choices = [
+    {
+      key: 'refund',
+      label: 'Hoàn tiền cho khách',
+      recipient: item.buyerName,
+      effect: `Vé ${item.code} sẽ bị hủy. ${item.buyerName} nhận lại đủ ${amount}.`,
+    },
+    {
+      key: 'release',
+      label: 'Trả tiền cho vườn',
+      recipient: item.farmName,
+      effect: `${item.farmName} nhận tiền vé ${item.code} sau khi trừ phí sàn từ ${amount}. ${item.buyerName} không được hoàn tiền.`,
+    },
+  ] as const;
+  const selected = choices.find((choice) => choice.key === decision);
   return (
-    <Command
-      endpoint={`/api/admin/tour-bookings/${item.id}/resolve`}
-      label={label}
-      body={{ decision }}
-      reason="required"
-      reasonField={{
-        key: 'note',
-        label: 'Căn cứ quyết định',
-        min: 5,
-        max: 400,
-        hint: 'Khách và nhà vườn đều đọc được.',
-      }}
-      confirm={`${effect} Không hoàn tác được.`}
-      dialogFields
-      danger
-    />
+    <div className={report.resolve}>
+      <fieldset>
+        <legend>Xử lý tiền vé</legend>
+        <div className={report.choices}>
+          {choices.map(({ key, label, recipient }) => (
+            <label key={key}>
+              <input
+                type="radio"
+                name={name}
+                value={key}
+                checked={decision === key}
+                onChange={() => setDecision(key)}
+              />
+              <span>
+                {label}
+                <strong>{recipient}</strong>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div aria-live="polite">
+        {selected && (
+          <div className={report.review}>
+            <p>{selected.effect}</p>
+            <Command
+              key={selected.key}
+              endpoint={`/api/admin/tour-bookings/${item.id}/resolve`}
+              label={selected.label}
+              body={{ decision: selected.key }}
+              reason="required"
+              reasonField={{
+                key: 'note',
+                label: 'Căn cứ quyết định',
+                min: 5,
+                max: 400,
+                hint: 'Khách và nhà vườn đều đọc được.',
+              }}
+              confirm={`${selected.effect} Không thể hoàn tác.`}
+              dialogFields
+              danger
+            />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

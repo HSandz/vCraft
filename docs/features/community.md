@@ -71,13 +71,13 @@ Kiểm tra nền: lint, format, TypeScript, 29 unit và E2E toàn bộ luồng c
 
 Trang tin dùng API hiện có (`GET /api/news` với `category`, `page`, `pageSize`; `GET /api/news/:slug`) và các trường `pinned`, `effectiveFrom`, `effectiveTo`, `expired`, `excerpt`, `images`; không thêm endpoint hay trường. API sắp ghim trước rồi theo ngày đăng mới nhất, nên mọi tin ghim nằm ở trang 1. Mã nằm ở [community/](../../apps/web/src/features/community/): [pages.tsx](../../apps/web/src/features/community/pages.tsx) (hai trang), [news-parts.tsx](../../apps/web/src/features/community/news-parts.tsx) (thẻ, huy hiệu, phân trang, bộ ảnh, sao chép liên kết), [news-format.ts](../../apps/web/src/features/community/news-format.ts) (ngày tương đối, trạng thái thông báo, dựng thân bài, chọn tin nổi bật; có [kiểm thử đơn vị](../../apps/web/src/features/community/news-format.test.ts)) và [news.module.css](../../apps/web/src/features/community/news.module.css).
 
-### `/tin-tuc`
+### Tin làng tại `/tin-tuc`
 
-- Đầu trang: h1 “Chuyện làng hoa”, một dòng giới thiệu và dải chip chuyên mục (cuộn ngang trên điện thoại) đồng bộ tham số `chuyen-muc`.
-- **Cần biết tuần này** (trang 1, tối đa ba thẻ): thông báo đang áp dụng hoặc sắp diễn ra trong 10 ngày, tin ghim trước. Mỗi thẻ có biểu tượng chuyên mục (cùng bộ SVG nét 1,5 px với thẻ trạng thái trang chủ), tiêu đề, trạng thái bằng chữ (Sắp diễn ra, Đang áp dụng) và thời gian áp dụng dạng “Thứ Bảy 21/11 · 7:30–11:30”. Dải ẩn khi không có thẻ nào; khi chọn chuyên mục chỉ lấy thông báo của chuyên mục đó. Dữ liệu lấy từ một truy vấn riêng 50 tin mới nhất (`pageSize=50`, cache 60 giây) để dải không phụ thuộc trang đang xem.
-- **Tin chính** (trang 1, tất cả hoặc “Thông báo chung”): bài kể chuyện mới nhất (không có cửa sổ hiệu lực), ảnh 16:9 và phần trích ba dòng, đặt cạnh nhau từ 900 px.
-- **Lưới**: ảnh thẻ giữ màu thật, chỉ thẻ của thông báo đã kết thúc chuyển xám; ba cột từ 1.024 px, hai cột từ 640 px, một cột dưới đó. Thẻ có ảnh 3:2, thẻ chuyên mục có màu, ngày tương đối (“3 ngày trước”; ngày đầy đủ nằm trong `<time datetime>` và chú giải), tiêu đề, huy hiệu thời gian áp dụng với thông báo và phần trích hai dòng. Thông báo đã kết thúc đổi tiêu đề sang màu phụ và ảnh xám, không giảm độ đục của chữ. Bài đã hiện ở dải hoặc tin chính không lặp lại trong lưới.
-- **Phân trang** ([NewsPagination](../../apps/web/src/features/community/news-parts.tsx)): liên kết thật `?chuyen-muc=…&trang=N`, trang hiện tại có `aria-current="page"`, “Trang trước/sau” khi không dùng được là chữ thường (không phải liên kết). Chuyển trang không tải lại tài liệu và đưa tiêu đề danh sách về đầu tầm nhìn.
+- **Tin làng** hiển thị địa danh, ngày tại Tây Tựu và các chuyên mục đồng bộ với `chuyen-muc`. Dấu **Nội bộ làng nghề** chỉ xuất hiện trên tin nội bộ mà API đã cho người xem đọc.
+- **Lịch cần biết** nằm trước tin chính trên trang đầu. Từ tối đa 50 tin được phép đọc, [news-format.ts](../../apps/web/src/features/community/news-format.ts) chọn tối đa ba lịch đang hiệu lực hoặc bắt đầu trong mười ngày tới, ưu tiên tin ghim và lọc theo chuyên mục. Ngày, tháng và thứ lấy theo giờ Việt Nam, kể cả sự kiện bắt đầu ngay sau nửa đêm. Chỉ tiêu đề chung có biểu tượng lịch. Mỗi dòng cho biết khoảng giờ, trạng thái và tên sự kiện. Khi cuối tiêu đề đã có đúng khoảng giờ, thứ và ngày trùng với thời gian hiệu lực cùng ngày, `scheduleTitle` chỉ giữ thông tin đó ở dòng lịch. Nếu giờ hoặc ngày khác nhau, giao diện giữ nguyên tiêu đề. Nội dung bài, tiêu đề gốc và kết quả tìm kiếm vẫn dùng dữ liệu từ máy chủ. Không có lịch phù hợp thì ẩn cả phần.
+- **Tin chính** nằm ở trang đầu của Tất cả và Thông báo chung. Bài kể chuyện mới nhất không có thời hạn hiệu lực được trình bày với ảnh, tên bài và đoạn dẫn. Bài đã xuất hiện ở lịch hoặc tin chính được loại khỏi lưới trên cùng trang.
+- **Tin mới đăng** hoặc tiêu đề chuyên mục có tổng số bài từ API. Mỗi thẻ dành hàng riêng cho mốc hiệu lực và trích dẫn để nội dung dài không đè lên nhau. Nhãn ngày trên ảnh lịch điện nước và ngày trong bài dùng cùng ngày Việt Nam.
+- **Phân trang** dùng [liên kết theo chuyên mục và số trang](../../apps/web/src/features/community/news-parts.tsx). Khi đổi chuyên mục, giữ đồng bộ lịch, bài dẫn và lưới đang đọc đến khi có kết quả mới, tạm ngăn tương tác với dữ liệu cũ. Chỉ khi đổi số trang trong cùng chuyên mục mới chuyển tiêu điểm về danh sách. Nút Quay lại giữ được vị trí đọc.
 - **Trạng thái**: khung chờ cùng bố cục (tin chính + sáu thẻ), trạng thái rỗng theo chuyên mục kèm liên kết “Xem tất cả tin”, lỗi kèm nút thử lại. Danh sách chỉ dùng ảnh `thumb`/`medium`.
 
 ### `/tin-tuc/:slug`
@@ -105,11 +105,11 @@ Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật see
 ## Vòng sửa 5 (20/11/2026 — S-8, S-14, TK-32, TK-35)
 
 - **Tin và nhãn yên hơn (TK-32):** [CategoryTag](../../apps/web/src/features/community/news-parts.tsx) bỏ pill màu và biểu tượng chuyên mục, hiển thị chữ màu `--muted` cùng dòng ngày (ngăn cách bằng `·`). Hàm `effectiveLine` trong [news-format.ts](../../apps/web/src/features/community/news-format.ts) (kiểm thử tại [news-format.test.ts](../../apps/web/src/features/community/news-format.test.ts)) rút gọn `NoticeBadge` thành một dòng chữ thường (“Áp dụng đến dd/mm”, “Từ hh:mm thứ …”) dùng màu `--leaf` khi đang áp dụng và `--muted` cho trạng thái khác.
-- **Cần biết tuần này, chi tiết tin, lọc và thang chữ (S-8, S-14, TK-32, TK-35):** Trên `/tin-tuc` ([pages.tsx](../../apps/web/src/features/community/pages.tsx), [news.module.css](../../apps/web/src/features/community/news.module.css)), khối “Cần biết tuần này” chuyển thành danh sách có đường kẻ mảnh trên nền `--mist` (không thẻ viền, không ô icon); hộp “Thời gian áp dụng” ở `/tin-tuc/:slug` giữ viền mảnh bốn cạnh bỏ viền trái dày; phân trang giữ “Trang sau” trên một dòng (`white-space: nowrap`, S-14); chip chuyên mục xuống dòng từ `1.024 px` và cuộn ngang có mép mờ ở khổ hẹp (S-8); cỡ chữ thống nhất theo token (TK-35). Cập nhật khẳng định tương ứng tại [news.spec.ts](../../tests/e2e/news.spec.ts).
+- Trên trang tin, các chuyên mục có thể cuộn ngang trên màn hẹp. Mốc áp dụng trong bài và ngày trên ảnh lịch dùng giờ Việt Nam. [Kiểm thử trình duyệt](../../tests/e2e/news.spec.ts) kiểm tra bộ lọc và bố cục.
 
 ## Khối tin cần biết (P-6)
 
-“Cần biết tuần này” thẳng với lề danh sách tin. Trên trang chủ, lỗi tải tin có nút “Thử lại”, còn khi API trả danh sách rỗng thì hiển thị thông báo chưa có tin. [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx)
+Khi lỗi tải tin, [trang chủ](../../apps/web/src/features/catalog/home-page.tsx) có nút **Thử lại**. Khi API trả danh sách rỗng, trang báo chưa có tin.
 
 ## Vòng 10: quản lý tin BQL và khử trùng lặp trên tổng quan nhà vườn (22/11/2026)
 
@@ -143,6 +143,8 @@ Khi vùng chứa hẹp hơn 600 px, bảng giá xếp thành thẻ; chú thích 
 
 ## Xem bảng giá theo tuần
 
+[Bảng giá](../../apps/web/src/features/community/price-board-week.ts) diễn giải tuần ISO bằng khoảng ngày và số tuần, kể cả tuần nối hai năm. Trong [trang quản lý](../../apps/web/src/features/community/admin-price-board.tsx), chọn tuần áp dụng khi tạo hoặc sửa giá. Nếu chưa có bảng, mặc định là tuần hiện tại ở Tây Tựu. Dữ liệu gửi API vẫn theo dạng `YYYY-Www`.
+
 Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [Seed thương mại](../../apps/api/src/database/seed/commercial-phase4.ts) bù các mặt hàng còn thiếu ở tuần hiện tại và ba tuần trước, giữ nguyên giá đã có theo nhãn hoa trong từng tuần. Giá này phục vụ trình diễn, không dùng để tính tiền đơn hàng.
 
 ## Truy cập dữ liệu bằng entity (19/12/2026)
@@ -156,7 +158,7 @@ Từ `/gia-hoa`, đổi tuần để so sánh các mức giá và xu hướng. [
 ## Bộ lọc tin và nút thêm mục giá (22/12/2026)
 
 - `/quan-tri/tin`: tìm kiếm, trạng thái, chuyên mục và "Xóa bộ lọc" đứng một hàng trên máy tính (bộ lọc dùng chung [ListFilters](../../apps/web/src/features/workspace/data.tsx)); tham số URL không đổi.
-- `/quan-tri/gia-hoa`: nút "Thêm mục giá" ở đầu trang mở biểu mẫu; chọn "Sửa" trong menu dòng mở cùng biểu mẫu và cuộn tới đó; "Đóng" hoặc "Hủy sửa" thu lại. API không đổi.
+- Trên `/quan-tri/gia-hoa`, **Thêm mục giá** và **Sửa** cùng mở [ngăn nhập và xem trước](../../apps/web/src/features/community/admin-price-board.tsx). Ô tuần dùng giá trị `YYYY-Www` của mục đang sửa, tuần của bảng hoặc [tuần Việt Nam hiện tại](../../apps/web/src/features/community/price-board-week.ts) khi bảng trống. Danh sách, bản xem trước, xác nhận xóa và bảng công khai dùng [khoảng ngày từ thứ Hai đến Chủ nhật](../../apps/web/src/features/community/price-board-week.ts), kể cả khi tuần giao năm. API vẫn dùng mã tuần ISO.
 
 ## Bảng giá và bài tin (23/12/2026)
 
@@ -164,4 +166,6 @@ Hai bộ lọc của bảng giá nằm cùng hàng với tiêu đề bảng. Th�
 
 ## Danh sách tin trong khu quản lý (23/12/2026)
 
-Tin ghim có nhãn "Ghim" cạnh tiêu đề. Cột "Ngày đăng" đọc `publishedAt`; tin chưa công bố hiện "Chưa đăng". Soạn tin dùng `FormLayout`: biểu mẫu bên trái, xem trước bên phải ([admin.tsx](../../apps/web/src/features/community/admin.tsx)). Thêm mục bảng giá mở trong `Drawer`.
+Tin ghim có nhãn "Ghim" cạnh tiêu đề. Cột "Ngày đăng" đọc `publishedAt`; tin chưa công bố hiện "Chưa đăng". Soạn tin dùng `FormLayout`: biểu mẫu bên trái, xem trước bên phải ([admin.tsx](../../apps/web/src/features/community/admin.tsx)). Khi mở màn soạn tin (`?tao=1`) hoặc chi tiết/chỉnh sửa tin (`?id=…`) từ danh sách đang lọc (`trang-thai`, `tim`, `chuyen-muc`, `trang`), [admin.tsx](../../apps/web/src/features/community/admin.tsx) gắn chuỗi lọc vào tham số `?ve=` (qua `adminNewsFilterSearch`, `adminNewsSubRoute` và `adminNewsBackTo` dựa trên [listBack](../../apps/web/src/lib/list-navigation.ts)) để breadcrumb **Tin làng** trên máy tính, liên kết quay lại **Danh sách tin** trên điện thoại, nút **Hủy** trong biểu mẫu và cả bước lưu nháp mới (`?tao=1` → `?id=…`) đều giữ đúng bộ lọc trang trước. Đường dẫn mở trực tiếp không có `?ve=`, tham số lạ ngoài nội bộ hoặc tự chứa `id`/`tao` rơi an toàn về `/quan-tri/tin`; kiểm chứng đơn vị tại [admin.test.ts](../../apps/web/src/features/community/admin.test.ts). Thêm mục bảng giá mở trong `Drawer`.
+
+Xem [bố cục và trạng thái hiện tại của Tin làng](#tin-làng-tại-tin-tuc). Truy vấn giữ dữ liệu trước khi đổi chuyên mục và phân trang, báo “Đang cập nhật tin…” sau 120 ms. [Kiểm tra chuyển động](../../tests/e2e/public-motion.spec.ts) và [kiểm tra nội dung](../../tests/e2e/news.spec.ts) bao gồm lịch, liên kết và bộ lọc.

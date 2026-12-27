@@ -23,11 +23,11 @@ export function LookupPage() {
           alt="Đóng bó hoa tại vườn"
           sizes="(min-width: 1000px) 960px, 0px"
         />
-        <figcaption>Từ bó hoa về tận luống</figcaption>
+        <figcaption>Từ tem hoa về tận vườn</figcaption>
       </figure>
       <div className={styles.lookup}>
         <title>Tra cứu lô hoa · vBloom</title>
-        <PageIntro title="Tra cứu mã lô">Mã nằm trên tem giấy buộc ở bó hoa.</PageIntro>
+        <PageIntro title="Tra cứu mã lô">Mã nằm trên tem của lô hoa.</PageIntro>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -85,33 +85,26 @@ export function BatchJournal({ code }: { code: string }) {
   if (query.isPending) return <Loading label="Đang tải nhật ký lô đã chọn…" />;
   if (query.isError) return <TraceError error={query.error} retry={() => void query.refetch()} />;
   const trace = query.data;
-  const recent = trace.milestones.slice(-3).reverse();
+  const latest = trace.milestones.at(-1);
   return (
     <div className={styles.preview}>
       <p className={styles.phase}>{lotPhase(trace)}</p>
-      {trace.milestones.length ? (
-        <>
-          <ol className={styles.dayStrip} aria-label="Các ngày ghi nhật ký" tabIndex={0}>
-            {trace.milestones.map((milestone) => (
-              <li key={milestone.id}>{dayLabel(dayNumber(trace.startDate, milestone.doneOn))}</li>
-            ))}
-          </ol>
-          <h3>Mốc gần nhất</h3>
-          <ol className={styles.recent} data-count={recent.length}>
-            {recent.map((milestone) => (
-              <li key={milestone.id}>
-                {milestone.images[0] && (
-                  <div className={styles.previewPhoto}>
-                    <Photo media={milestone.images[0]} alt={milestone.stage} />
-                  </div>
-                )}
-                <time dateTime={milestone.doneOn}>{date(milestone.doneOn)}</time>
-                <h4>{milestone.stage}</h4>
-                {milestone.description && <p>{milestone.description}</p>}
-              </li>
-            ))}
-          </ol>
-        </>
+      {latest ? (
+        <div className={styles.latest}>
+          {latest.images[0] && (
+            <div className={styles.previewPhoto}>
+              <Photo media={latest.images[0]} alt={latest.stage} />
+            </div>
+          )}
+          <div>
+            <h3>Mốc gần nhất</h3>
+            <time dateTime={latest.doneOn}>
+              {date(latest.doneOn)} · {dayLabel(dayNumber(trace.startDate, latest.doneOn))}
+            </time>
+            <h4>{latest.stage}</h4>
+            {latest.description && <p>{latest.description}</p>}
+          </div>
+        </div>
       ) : (
         <Empty title="Chưa có mốc nhật ký">Nhà vườn sẽ cập nhật công đoạn tại đây.</Empty>
       )}

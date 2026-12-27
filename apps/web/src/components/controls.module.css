@@ -72,6 +72,8 @@
   padding-inline-start: 44px;
 }
 .search input::-webkit-search-cancel-button {
+  display: none;
+  -webkit-appearance: none;
   appearance: none;
 }
 .choice {

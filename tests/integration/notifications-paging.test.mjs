@@ -132,6 +132,71 @@ describe('Phân trang thông báo và pageSize đơn hàng / phản ánh', () =>
     expect((await buyerA.client.get('/api/notifications?unread=2')).status).toBe(422);
   });
 
+  it('lọc Cần xem và chủ đề trước phân trang, tách thông báo đã đọc và vai trò nhận', async () => {
+    const member = await makeBuyer(ctx, 'notice-filters');
+    const repo = ctx.database.getRepository(Notification);
+    const types = [
+      'order.created',
+      'retail_order.delivered',
+      'bid.submitted',
+      'payment.review',
+      'complaint.created',
+      'retail_order.delivered',
+      'retail_order.delivered',
+      'tour.reported',
+      'retailXorder.delivered',
+      ...Array(25).fill('message.received'),
+    ];
+    const notices = await repo.save(
+      types.map((type, index) =>
+        repo.create({
+          accountId: member.id,
+          type,
+          title: `Thông báo ${index}`,
+          body: 'Dữ liệu thử',
+          link: index === 8 ? '/don-hang/' + '-'.repeat(36) : '/tai-khoan',
+          createdAt: new Date(Date.UTC(2026, 10, 22, 0, index)),
+          readAt: index === 6 ? new Date() : null,
+        }),
+      ),
+    );
+    await repo.save(
+      repo.create({
+        accountId: buyerB.id,
+        type: 'retail_order.delivered',
+        title: 'Riêng B',
+        body: 'Riêng',
+        link: '/tai-khoan',
+      }),
+    );
+    const get = (params) => member.client.get('/api/notifications?' + params);
+    const first = await get('review=1&category=orders&pageSize=1');
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({
+      total: 2,
+      unread: types.length - 1,
+      hasMore: true,
+      capabilities: { serverFilter: true },
+    });
+    expect(first.body.items.map((n) => n.id)).toEqual([notices[5].id]);
+    const last = await get('review=1&category=orders&pageSize=1&page=2');
+    expect(last.body.hasMore).toBe(false);
+    expect(last.body.items.map((n) => n.id)).toEqual([notices[1].id]);
+    const review = await get('review=1');
+    expect(review.body.items.map((n) => n.id)).toEqual([7, 5, 2, 1].map((i) => notices[i].id));
+    const others = await get('category=other');
+    expect(others.status).toBe(200);
+    expect(others.body.items.map((n) => n.id)).toEqual([notices[8].id, notices[7].id]);
+    expect(others.body.items[0].contextLabel).toBeNull();
+    expect((await get('category=messages&pageSize=20&page=2')).body.items).toHaveLength(5);
+    expect((await get('category=orders')).body.total).toBe(4);
+    expect((await get('category=orders&unread=1')).body.total).toBe(3);
+    await member.client.post('/api/notifications/read', { ids: [notices[5].id] });
+    expect((await get('review=1&category=orders')).body.total).toBe(1);
+    expect((await get('review=2')).status).toBe(422);
+    expect((await get('category=unknown')).status).toBe(422);
+  });
+
   it('GET /api/orders tôn trọng pageSize theo vai trò và quyền sở hữu', async () => {
     const buyerPage = await buyerA.client.get('/api/orders?page=1&pageSize=1');
     expect(buyerPage.status).toBe(200);

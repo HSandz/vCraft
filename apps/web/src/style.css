@@ -254,17 +254,22 @@ h1 {
     'SOFT' 100,
     'WONK' 0;
   font-size: var(--h1);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.01em;
   margin-bottom: 1rem;
 }
 h2 {
   font-family: 'Fraunces', serif;
   font-size: var(--h2);
-  letter-spacing: -0.015em;
+  letter-spacing: 0;
 }
 h3 {
   font-size: var(--h3);
   font-weight: 600;
+}
+@media (max-width: 767px) {
+  h1 {
+    letter-spacing: 0;
+  }
 }
 p {
   max-width: 68ch;
@@ -354,14 +359,51 @@ dialog:modal {
   overscroll-behavior: contain;
 }
 
-/* View Transitions: ảnh thẻ sang ảnh mở đầu; cắt theo khung thay vì kéo méo. */
+/* View Transitions: bỏ crossfade toàn trang để không bóng đôi chữ/logo; chỉ nối đúng ảnh thẻ ↔ ảnh chi tiết. */
+::view-transition-group(root),
+::view-transition-group(site-header) {
+  animation: none;
+}
+::view-transition-group(site-header) {
+  z-index: 20;
+}
+::view-transition-old(root),
+::view-transition-old(site-header) {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(root),
+::view-transition-new(site-header) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-group(product-hero),
+::view-transition-group(farm-hero) {
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-in-out);
+  z-index: 10;
+}
 ::view-transition-old(product-hero),
 ::view-transition-new(product-hero),
 ::view-transition-old(farm-hero),
 ::view-transition-new(farm-hero) {
+  width: 100%;
   height: 100%;
   object-fit: cover;
   overflow: clip;
+  mix-blend-mode: normal;
+  animation-duration: 220ms;
+  animation-timing-function: var(--ease-in-out);
+}
+::view-transition-old(product-hero):only-child,
+::view-transition-old(farm-hero):only-child {
+  animation: none;
+  opacity: 0;
+}
+::view-transition-new(product-hero):only-child,
+::view-transition-new(farm-hero):only-child {
+  animation: none;
+  opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -641,6 +683,16 @@ input:is([type='date'], [type='time'], [type='datetime-local'])::-webkit-calenda
 :where(dialog:not([data-instant])) {
   --panel-time: 250ms;
 }
+/* Trình duyệt chưa chuyển được overlay đưa dialog về luồng trang ngay khi close().
+   Ngăn còn giữ nội dung phải bám khung nhìn tới hết pha đóng, kể cả khi trang đã cuộn. */
+@supports not (overlay: auto) {
+  dialog[data-panel-present]:not([open]) {
+    position: fixed;
+    inset-block: 0;
+    z-index: 1001;
+    display: var(--panel-display, flex);
+  }
+}
 :where([popover]) {
   transform-origin: top right;
 }
@@ -648,19 +700,19 @@ input:is([type='date'], [type='time'], [type='datetime-local'])::-webkit-calenda
   opacity: 1;
   pointer-events: auto;
 }
-dialog:not([data-instant])::backdrop {
+:is(dialog:not([data-instant]), [popover])::backdrop {
   opacity: 0;
   transition:
     opacity 200ms var(--ease-out-soft),
     display 200ms allow-discrete,
     overlay 200ms allow-discrete;
 }
-dialog[open]:not([data-instant])::backdrop {
+:is(dialog[open]:not([data-instant]), [popover]:popover-open)::backdrop {
   opacity: 1;
 }
 @starting-style {
   :where(dialog[open]:not([data-instant]), [popover]:popover-open),
-  dialog[open]:not([data-instant])::backdrop {
+  :is(dialog[open]:not([data-instant]), [popover]:popover-open)::backdrop {
     opacity: 0;
   }
 }
@@ -686,13 +738,25 @@ dialog[open]:not([data-instant])::backdrop {
     background-color var(--dur-1) ease,
     border-color var(--dur-1) ease;
 }
+/* Phím và chế độ giảm chuyển động đóng cả bảng lẫn lớp nền cùng lúc. */
+@media (prefers-reduced-motion: reduce) {
+  :is(dialog, [popover]),
+  :is(dialog, [popover])::backdrop {
+    transition: none !important;
+  }
+}
 html[data-input='keyboard'] *,
 html[data-input='keyboard'] *::before,
 html[data-input='keyboard'] *::after,
-html[data-input='keyboard'] dialog::backdrop {
+html[data-input='keyboard'] :is(dialog, [popover])::backdrop {
   transition: none !important;
-  animation: none !important;
   scroll-behavior: auto !important;
+}
+/* Trạng thái bận thuộc về yêu cầu đang chạy, kể cả sau khi người dùng gõ phím. */
+html[data-input='keyboard'] :not([data-spinner]),
+html[data-input='keyboard'] *::before,
+html[data-input='keyboard'] *::after {
+  animation: none !important;
 }
 
 /* Router có thể yêu cầu lại chuyển cảnh khi quay về bằng lịch sử. */

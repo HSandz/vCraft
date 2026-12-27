@@ -85,6 +85,19 @@ test('KB-03: ba vườn chào giá, BQL gửi phương án, khách chấp nhận
     await admin.getByRole('button', { name: 'Điền gợi ý phân bổ' }).click();
     await expect(admin.getByRole('status').filter({ hasText: /5\.000 \/ 5\.000/ })).toBeVisible();
     await admin.getByRole('button', { name: 'Lưu phương án' }).click();
+    // Mở sửa bản nháp: ẩn lệnh gửi trong lúc chỉnh để không gửi nhầm bản cũ, hủy sửa rồi mới gửi bản đã lưu.
+    await admin.getByRole('button', { name: 'Sửa phương án' }).click();
+    await expect(admin.getByRole('button', { name: 'Gửi phương án cho khách' })).toHaveCount(0);
+    await expect(
+      admin.getByText('Lưu phương án để cập nhật thay đổi rồi mới gửi cho khách.'),
+    ).toBeVisible();
+    const firstAllocation = admin.locator('#phuong-an input[type="number"]').first();
+    const originalQty = Number(await firstAllocation.inputValue());
+    await firstAllocation.fill(String(originalQty - 100));
+    await expect(admin.getByRole('status').filter({ hasText: /4\.900 \/ 5\.000/ })).toBeVisible();
+    await admin.getByRole('button', { name: 'Hủy sửa' }).click();
+    await expect(admin.getByRole('button', { name: 'Hủy sửa' })).toHaveCount(0);
+    await expect(admin.locator('#phuong-an')).toContainText('Nháp, 5.000 cành');
     await admin.getByRole('button', { name: 'Gửi phương án cho khách' }).click();
     await confirmAction(admin, 'Gửi phương án cho khách');
     await expect(admin.getByText(/Chờ khách duyệt/)).toBeVisible();
@@ -210,6 +223,7 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
 
     await admin.reload();
     await admin.getByRole('button', { name: 'Duyệt hồ sơ', exact: true }).click();
+    await confirmAction(admin, 'Duyệt hồ sơ');
     await expect(admin.getByText('Hoạt động', { exact: true })).toBeVisible();
     await owner.reload();
     await owner
@@ -236,8 +250,9 @@ test('KB-05: đăng ký, từ chối, nộp lại, duyệt và mở hồ sơ tr�
     await owner.getByRole('button', { name: 'Lưu vị trí' }).click();
     await expect(owner.getByRole('link', { name: 'Mở hồ sơ công khai' })).toBeVisible();
     await owner.getByRole('link', { name: 'Mở hồ sơ công khai' }).click();
-    await owner.getByRole('link', { name: 'Xem trên bản đồ' }).click();
+    await owner.locator('a[href^="/ban-do?vuon="]').filter({ hasText: 'Bản đồ' }).click();
     await expect(owner).toHaveURL(/ban-do\?vuon=/);
+    await expect(owner.getByRole('complementary', { name: 'Chi tiết ' + name })).toBeVisible();
     await expect(owner.getByRole('heading', { name: 'Vườn hoa Tây Tựu', level: 1 })).toBeVisible();
     await expect(
       owner.getByRole('button', { name: name + ': Không đón khách tham quan' }),

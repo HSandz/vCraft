@@ -1,9 +1,9 @@
 import { BqlVillageMap } from '../workspace/bql-village-map';
 import { DetailLayout } from '../workspace/detail-layout';
 import { MODERATOR_ROLES } from '../auth/api';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, StatusPill } from '../../components/ui';
+import { Button, ConfirmDialog, StatusPill } from '../../components/ui';
 import { ActionMenu, MenuItem } from '../workspace/action-menu';
 import { formatCoordinate } from '../artisans/location-point';
 import { Protected } from '../auth/pages';
@@ -46,44 +46,110 @@ export function AdminLandmarksPage() {
   );
 }
 
+type EditorMode = { kind: 'idle' } | { kind: 'create' } | { kind: 'edit'; id: string };
+
 function LandmarkAdmin() {
   const query = useWorkspaceQuery<{ items: AdminLandmark[] }>(endpoint);
-  // Form thêm mới và form sửa một điểm mở được cùng lúc, mỗi form có bản đồ chọn vị trí riêng.
-  const [adding, setAdding] = useState(false);
-  const [editing, setEditing] = useState<string | null>(null);
-  const edited = query.data?.items.find((item) => item.id === editing);
+  // Chỉ mở một vùng soạn thảo (Thêm hoặc Sửa) cùng một bản đồ tại một thời điểm (OPS-08).
+  const [mode, setMode] = useState<EditorMode>({ kind: 'idle' });
+  const [dirty, setDirty] = useState(false);
+  const [pendingMode, setPendingMode] = useState<EditorMode | null>(null);
+  const returnFocusId = useRef<string | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement>(null);
+
+  const edited =
+    mode.kind === 'edit' ? query.data?.items.find((item) => item.id === mode.id) : undefined;
+  const activeMode: EditorMode = mode.kind === 'edit' && !edited ? { kind: 'idle' } : mode;
+
+  const restoreFocusAfterClose = (closedId: string | null) => {
+    requestAnimationFrame(() => {
+      if (closedId) {
+        const trigger = document.querySelector<HTMLElement>(
+          `[data-landmark-row="${CSS.escape(closedId)}"] button`,
+        );
+        if (trigger) {
+          trigger.focus();
+          return;
+        }
+      }
+      addButtonRef.current?.focus();
+    });
+  };
+
+  const applyMode = (next: EditorMode) => {
+    const closingId = activeMode.kind === 'edit' ? activeMode.id : returnFocusId.current;
+    if (next.kind === 'edit') returnFocusId.current = next.id;
+    setDirty(false);
+    setPendingMode(null);
+    setMode(next);
+    if (next.kind === 'idle') restoreFocusAfterClose(closingId);
+  };
+
+  const requestMode = (next: EditorMode) => {
+    if (
+      next.kind === activeMode.kind &&
+      (next.kind !== 'edit' || (activeMode.kind === 'edit' && next.id === activeMode.id))
+    ) {
+      return;
+    }
+    if (activeMode.kind !== 'idle' && dirty) {
+      setPendingMode(next);
+      return;
+    }
+    applyMode(next);
+  };
+
+  const closeLabel =
+    pendingMode?.kind === 'create'
+      ? 'Bỏ thay đổi và thêm điểm mới'
+      : pendingMode?.kind === 'edit'
+        ? 'Bỏ thay đổi và chuyển điểm'
+        : 'Bỏ thay đổi';
+
   return (
     <Workspace
       title="Điểm chung của làng"
       actions={
-        <Button type="button" onClick={() => setAdding(true)} disabled={adding}>
+        <Button
+          ref={addButtonRef}
+          type="button"
+          onClick={() => requestMode({ kind: 'create' })}
+          disabled={activeMode.kind === 'create'}
+        >
           Thêm điểm
         </Button>
       }
     >
-      {adding && (
-        <section className={styles.panel} aria-label="Thêm điểm chung">
+      {activeMode.kind === 'create' && (
+        <section ref={scrollIn} className={styles.panel} aria-label="Thêm điểm chung">
           <h2>Thêm điểm chung của làng</h2>
-          <LandmarkForm onDone={() => setAdding(false)} onCancel={() => setAdding(false)} />
+          <LandmarkForm
+            key="create"
+            onDirtyChange={setDirty}
+            onDone={() => applyMode({ kind: 'idle' })}
+            onCancel={() => requestMode({ kind: 'idle' })}
+          />
         </section>
       )}
-      {edited && (
+      {activeMode.kind === 'edit' && edited && (
         <section
           key={edited.id}
           ref={scrollIn}
           className={styles.panel}
-          aria-label="Sửa điểm chung"
+          aria-label={`Sửa điểm chung ${edited.name}`}
         >
-          <h2>Sửa: {edited.name}</h2>
+          <h2>Sửa điểm chung: {edited.name}</h2>
           <LandmarkForm
+            key={edited.id}
             landmark={edited}
-            onDone={() => setEditing(null)}
-            onCancel={() => setEditing(null)}
+            onDirtyChange={setDirty}
+            onDone={() => applyMode({ kind: 'idle' })}
+            onCancel={() => requestMode({ kind: 'idle' })}
           />
         </section>
       )}
-      {/* Đang thêm hoặc sửa thì chỉ còn biểu mẫu. */}
-      {!adding && !edited && (
+      {/* Đang thêm hoặc sửa thì chỉ còn biểu mẫu duy nhất trên trang. */}
+      {activeMode.kind === 'idle' && (
         <DetailLayout aside={<BqlVillageMap />}>
           <section className={styles.panel} aria-label="Danh sách điểm chung">
             <h2 data-list-title>Danh sách điểm chung</h2>
@@ -148,26 +214,31 @@ function LandmarkAdmin() {
                     },
                   ]}
                   rowActions={(landmark) => (
-                    <ActionMenu compact context={landmark.name}>
-                      <MenuItem icon="edit" onSelect={() => setEditing(landmark.id)}>
-                        Sửa
-                      </MenuItem>
-                      <Command
-                        endpoint={`${endpoint}/${landmark.id}/${landmark.status === 'visible' ? 'hide' : 'show'}`}
-                        icon={landmark.status === 'visible' ? 'eyeOff' : 'eye'}
-                        label={landmark.status === 'visible' ? 'Ẩn khỏi bản đồ' : 'Hiển thị lại'}
-                        body={{ version: landmark.version }}
-                      />
-                      <Command
-                        endpoint={`${endpoint}/${landmark.id}`}
-                        method="DELETE"
-                        icon="trash"
-                        label="Xóa điểm"
-                        danger
-                        body={{ version: landmark.version }}
-                        confirm={`Điểm “${landmark.name}” và ảnh của điểm bị xóa khỏi bản đồ. Không hoàn tác được. Nếu chỉ muốn tạm gỡ, hãy chọn “Ẩn khỏi bản đồ”.`}
-                      />
-                    </ActionMenu>
+                    <div data-landmark-row={landmark.id}>
+                      <ActionMenu compact context={landmark.name}>
+                        <MenuItem
+                          icon="edit"
+                          onSelect={() => requestMode({ kind: 'edit', id: landmark.id })}
+                        >
+                          Sửa
+                        </MenuItem>
+                        <Command
+                          endpoint={`${endpoint}/${landmark.id}/${landmark.status === 'visible' ? 'hide' : 'show'}`}
+                          icon={landmark.status === 'visible' ? 'eyeOff' : 'eye'}
+                          label={landmark.status === 'visible' ? 'Ẩn khỏi bản đồ' : 'Hiển thị lại'}
+                          body={{ version: landmark.version }}
+                        />
+                        <Command
+                          endpoint={`${endpoint}/${landmark.id}`}
+                          method="DELETE"
+                          icon="trash"
+                          label="Xóa điểm"
+                          danger
+                          body={{ version: landmark.version }}
+                          confirm={`Điểm “${landmark.name}” và ảnh của điểm bị xóa khỏi bản đồ. Không hoàn tác được. Nếu chỉ muốn tạm gỡ, hãy chọn “Ẩn khỏi bản đồ”.`}
+                        />
+                      </ActionMenu>
+                    </div>
                   )}
                 />
               )}
@@ -175,6 +246,22 @@ function LandmarkAdmin() {
           </section>
         </DetailLayout>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingMode)}
+        title="Bỏ thay đổi chưa lưu?"
+        confirmLabel={closeLabel}
+        closeLabel="Tiếp tục sửa"
+        danger
+        onClose={() => setPendingMode(null)}
+        onConfirm={() => {
+          if (pendingMode) applyMode(pendingMode);
+        }}
+      >
+        <p>
+          Biểu mẫu hiện tại{edited ? ` (${edited.name})` : ''} có nội dung chưa lưu. Nếu chuyển đi,
+          các thay đổi vừa nhập sẽ bị hủy.
+        </p>
+      </ConfirmDialog>
     </Workspace>
   );
 }
@@ -185,10 +272,12 @@ function LandmarkAdmin() {
  */
 function LandmarkForm({
   landmark,
+  onDirtyChange,
   onDone,
   onCancel,
 }: {
   landmark?: AdminLandmark;
+  onDirtyChange: (dirty: boolean) => void;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -204,7 +293,10 @@ function LandmarkForm({
         confirmOutside: values.has('confirmOutside'),
         ...(landmark ? { version: landmark.version, verified: values.has('verified') } : {}),
       }),
-    onDone,
+    () => {
+      onDirtyChange(false);
+      onDone();
+    },
   );
   const input = { errors: write.fields, disabled: write.isPending };
   const [lat, setLat] = useState(landmark?.lat.toString() ?? '');
@@ -218,6 +310,7 @@ function LandmarkForm({
     <div className={local.editor}>
       <form
         className={local.form}
+        onChange={() => onDirtyChange(true)}
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
         <div className={local.fields}>
@@ -278,6 +371,7 @@ function LandmarkForm({
               onPick={(nextLat, nextLng) => {
                 setLat(formatCoordinate(nextLat));
                 setLng(formatCoordinate(nextLng));
+                onDirtyChange(true);
               }}
             />
           </Suspense>

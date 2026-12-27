@@ -2,10 +2,11 @@ import { DetailLayout } from '../workspace/detail-layout';
 import { ThreadAction } from '../messaging/thread-action';
 import { OpenDispute } from '../disputes/pages';
 import { ManifestForm, OrderShipments } from '../logistics/pages';
+import { resolveFarmTripsBack } from '../logistics/run-sheet-model';
 import { BuyerPaymentPanel, receiptPending, useOrderPayments } from '../payments/pages';
 import { COORDINATOR_ROLES, useSession } from '../auth/api';
 import type { ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { Checkbox } from '../../components/controls';
 import controls from '../../components/ui.module.css';
 import { FactList, type FactItem } from '../../components/fact-list';
@@ -274,15 +275,14 @@ export function OrderLoader({
   actions?: (part: Allocation, order: OrderDetail) => ReactNode;
 }) {
   const { id = '' } = useParams();
+  const { state } = useLocation();
   const query = useWorkspaceQuery<OrderDetail>(`/api/orders/${id}`);
   const prefix = { buyer: '/don-hang', admin: '/quan-tri/don-hang', artisan: '/quan-ly/phan-viec' }[
     role
   ];
+  const back = resolveFarmTripsBack(role, state) ?? { to: prefix, label: 'Về danh sách' };
   return (
-    <Workspace
-      title={query.data?.title || 'Chi tiết đơn hàng'}
-      back={{ to: prefix, label: 'Về danh sách' }}
-    >
+    <Workspace title={query.data?.title || 'Chi tiết đơn hàng'} back={back}>
       <QueryContent query={query}>
         {(order) => <OrderBody order={order} role={role} actions={actions} />}
       </QueryContent>
@@ -475,7 +475,7 @@ function OrderBody({
               items={[
                 {
                   label: 'Hình thức nhận hoa',
-                  value: order.receiveMethod === 'pickup' ? 'Nhận tại vườn' : 'Giao tận nơi',
+                  value: receiveMethods[order.receiveMethod] ?? 'Theo thỏa thuận trong đơn',
                 },
                 { label: 'Người liên hệ', value: order.buyer.name, hint: order.buyer.organization },
                 {
@@ -491,7 +491,8 @@ function OrderBody({
                   ),
                 },
                 {
-                  label: 'Địa chỉ giao',
+                  label:
+                    order.receiveMethod === 'pickup' ? 'Địa chỉ khách cung cấp' : 'Giao cho khách',
                   value: order.deliveryAddress,
                   wide: (order.deliveryAddress?.length ?? 0) > 32,
                 },
@@ -544,6 +545,7 @@ function OrderBody({
               <li key={part.id} className={orderStyles.allocationCard}>
                 <AllocationView
                   part={part}
+                  receiveMethod={order.receiveMethod}
                   unit={unit}
                   extraFacts={[
                     {
@@ -672,12 +674,22 @@ function OrderBody({
   );
 }
 
+const receiveMethods: Record<string, string> = {
+  pickup: 'Khách nhận tại vườn',
+  delivery: 'Giao tới địa chỉ',
+  farm_delivery: 'Nhà vườn giao',
+  cooperative_cold_truck: 'Xe lạnh hợp tác xã',
+  '3pl': 'Đơn vị vận chuyển',
+};
+
 export function AllocationView({
   part,
+  receiveMethod,
   unit,
   extraFacts = [],
 }: {
   part: Allocation;
+  receiveMethod: string;
   unit: string;
   /** Dữ kiện phụ thuộc vai trò người xem (hạn kiểm nhận, đánh giá) do trang chi tiết đơn truyền vào. */
   extraFacts?: FactItem[];
@@ -697,9 +709,19 @@ export function AllocationView({
     },
     { label: 'Khách đã nhận', value: part.receivedAt ? date(part.receivedAt) : null },
     ...extraFacts,
-    { label: 'Địa chỉ giao', value: part.contact?.address, wide: true },
+    // contact của phần hàng luôn thuộc vườn. Điểm hẹn cuối cùng nằm trong lịch chuyến.
     {
-      label: 'Liên hệ nhận hàng',
+      label:
+        receiveMethod === 'pickup'
+          ? 'Khách nhận tại vườn'
+          : receiveMethod === 'cooperative_cold_truck' || receiveMethod === '3pl'
+            ? 'Lấy tại vườn'
+            : 'Địa chỉ nhà vườn',
+      value: part.contact?.address,
+      wide: true,
+    },
+    {
+      label: 'Liên hệ nhà vườn',
       value: part.contact?.phone && <a href={`tel:${part.contact.phone}`}>{part.contact.phone}</a>,
     },
   ];

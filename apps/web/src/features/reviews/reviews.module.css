@@ -7,6 +7,14 @@
 .reviewsSection > h2 {
   margin: 0;
 }
+.previewHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: var(--leaf);
+}
 .summaryGrid {
   display: grid;
   grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
@@ -193,14 +201,17 @@
 
 /* Đánh giá trong Kênh nhà vườn: các dòng ngăn bằng kẻ, không khung lồng khung. */
 :global([data-console]) .summary {
-  padding: 0;
-  overflow: hidden;
+  container-type: inline-size;
 }
-:global([data-console]) .summary > [data-list-title] + * {
+:global([data-console]) .summary > dl {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-:global([data-console]) .summary > [data-list-title] + * > div {
+:global([data-console]) .summary > dl > div {
+  grid-template-columns: minmax(0, 1fr);
   border-block-start: 0;
+}
+:global([data-console]) .summary > dl > div + div {
+  border-inline-start: 1px solid var(--line);
 }
 :global([data-console]) .filter {
   margin-block-end: 12px;
@@ -245,12 +256,6 @@
   max-width: min(100%, 48rem);
 }
 
-@media (min-width: 640px) {
-  :global([data-console]) .summary > [data-list-title] + * {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 /* Máy tính: người mua bên trái, nội dung, ảnh và phản hồi bên phải. */
 @media (min-width: 1000px) {
   :global([data-console]) .reviewList > .reviewCard {
@@ -293,20 +298,39 @@
   font-weight: 400;
 }
 
-@media (max-width: 639px) {
-  :global([data-console]) .summary > [data-list-title] + * > div {
+@container (width < 540px) {
+  :global([data-console]) .summary > dl > div {
     padding-inline: 8px;
     align-content: start;
   }
   :global([data-console]) .summary dt {
-    font-size: 12px;
-    white-space: nowrap;
+    font-size: 13px;
+    text-wrap: balance;
   }
 }
 
-/* Ba số liệu chia đều: vạch giữa mọi ô, kể cả khi quy tắc hai cột của dải số bỏ ô lẻ. */
-:global([data-console]) .summary > [data-list-title] + * > div + div {
-  border-inline-start: 1px solid var(--line);
+/* Trên màn hẹp, điểm và số lượt đánh giá có một hàng riêng để nhãn không lấn sang cột kế. */
+@container (width < 365px) {
+  :global([data-console]) .summary > dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  :global([data-console]) .summary > dl > div:first-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 8px;
+    border-block-end: 1px solid var(--line);
+    padding: 0 0 10px;
+  }
+  :global([data-console]) .summary > dl > div:nth-child(2) {
+    border-inline-start: 0;
+    padding-inline-start: 0;
+  }
+  :global([data-console]) .summary > dl > div + div {
+    padding-block-end: 0;
+  }
 }
 
 .replyBox > summary:hover {
@@ -315,4 +339,26 @@
 :global([data-console]) .replyBox > summary:hover {
   border-color: var(--night);
   background: var(--mist);
+}
+
+.reviewList {
+  transition: opacity 160ms ease;
+}
+.reviewList[data-slow-updating='true'] {
+  opacity: 0.72;
+}
+.updatingStatus {
+  margin: 0 0 8px;
+  font-size: var(--text-sm);
+  color: var(--night);
+  font-weight: 600;
+}
+.pagerWrap[inert] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reviewList {
+    transition: none;
+  }
 }

@@ -304,8 +304,8 @@ async function resolveSampleData(baseUrl) {
     buyer.get('/api/orders?pageSize=20'),
     buyer.get('/api/retail-orders'),
     buyer.get('/api/tour-bookings'),
-    buyer.get('/api/disputes'),
-    buyer.get('/api/retail-disputes'),
+    buyer.get('/api/disputes?as=buyer'),
+    buyer.get('/api/retail-disputes?as=buyer'),
     buyer.get('/api/inbox'),
   ]);
 
@@ -370,18 +370,27 @@ async function resolveSampleData(baseUrl) {
     ? await guest.get(`/api/products?artisan=${encodeURIComponent(ownFarmSlug)}&pageSize=1`)
     : null;
   const primaryOwnProductSlug = ownProducts?.body?.items?.[0]?.slug || null;
-  const [farmBatches, farmInvitations, farmOrders, farmRetail, farmDisputes, farmInbox] =
-    await Promise.all([
-      farmOwner.get('/api/my/batches?page=1'),
-      farmOwner.get('/api/my/invitations?page=1'),
-      farmOwner.get('/api/orders?as=farm&pageSize=20'),
-      farmOwner.get('/api/my/retail-orders'),
-      farmOwner.get('/api/disputes'),
-      farmOwner.get('/api/inbox'),
-    ]);
+  const [
+    farmBatches,
+    farmInvitations,
+    farmOrders,
+    farmRetail,
+    farmDisputes,
+    farmInbox,
+    farmRetailClaims,
+  ] = await Promise.all([
+    farmOwner.get('/api/my/batches?page=1'),
+    farmOwner.get('/api/my/invitations?page=1'),
+    farmOwner.get('/api/orders?as=farm&pageSize=20'),
+    farmOwner.get('/api/my/retail-orders'),
+    farmOwner.get('/api/disputes?as=farm'),
+    farmOwner.get('/api/inbox'),
+    farmOwner.get('/api/retail-disputes?as=farm'),
+  ]);
   const farmBatchList = farmBatches.body?.items ?? [];
   const sampleFarmBatchId = farmBatchList[0]?.id || null;
-  const fallbackTraceCode = sampleBatchCode || farmBatchList.find((batch) => batch.status === 'published')?.code || null;
+  const fallbackTraceCode =
+    sampleBatchCode || farmBatchList.find((batch) => batch.status === 'published')?.code || null;
 
   const farmInvList = farmInvitations.body?.items ?? [];
   const sampleInvitationId = farmInvList[0]?.id || null;
@@ -408,7 +417,7 @@ async function resolveSampleData(baseUrl) {
   const sampleAltRetailId = retailFarmOrders.body?.items?.[0]?.id || null;
   const disputeFarm = new ApiClient(baseUrl);
   await disputeFarm.login(ACCOUNTS.disputeFarm, DEMO_PASSWORD);
-  const disputeFarmList = await disputeFarm.get('/api/disputes');
+  const disputeFarmList = await disputeFarm.get('/api/disputes?as=farm');
   const sampleAltDisputeId =
     (Array.isArray(disputeFarmList.body) ? disputeFarmList.body : disputeFarmList.body?.items)?.[0]
       ?.id || null;
@@ -438,11 +447,30 @@ async function resolveSampleData(baseUrl) {
   const sampleAdminDisputeId = coordDisputesList[0]?.id || sampleDisputeId;
   const sampleCoordThreadId = coordInbox.body?.items?.[0]?.id || null;
 
+  // Mở dưới quyền quản trị để nhìn được cả ba bên, không ghép dữ liệu từ các phiên.
+  const superAdmin = new ApiClient(baseUrl);
+  await superAdmin.login('super-admin@demo.vbloom.example', DEMO_PASSWORD);
+  const adminInbox = await superAdmin.get('/api/inbox');
+  let sampleThreePartyThreadId = null;
+  for (const thread of adminInbox.body?.items ?? []) {
+    if (thread.contextType !== 'dispute_thread') continue;
+    const { body } = await superAdmin.get(`/api/inbox/${thread.id}`);
+    const messages = body?.messages ?? [];
+    if (
+      new Set(messages.map((message) => message.senderId)).size >= 3 &&
+      messages.some((message) => message.senderRole && message.senderRole !== 'member')
+    ) {
+      sampleThreePartyThreadId = thread.id;
+      break;
+    }
+  }
+
   const roleClients = new Map([
     [ACCOUNTS.buyer, buyer],
     [ACCOUNTS.farm, farmOwner],
     ['moderator@demo.vbloom.example', moderator],
     ['coordinator@demo.vbloom.example', coordinator],
+    ['super-admin@demo.vbloom.example', superAdmin],
     [ACCOUNTS.retailFarm, retailFarm],
     [ACCOUNTS.disputeFarm, disputeFarm],
   ]);
@@ -466,6 +494,8 @@ async function resolveSampleData(baseUrl) {
     sampleRfqId,
     sampleBuyerOrderId,
     sampleRetailOrderId,
+    sampleRefundedRetailId: retailList.find((order) => order.status === 'refunded')?.id ?? null,
+    sampleThreePartyThreadId,
     sampleTourCode,
     sampleSepayTourCode,
     sampleDisputeId,
@@ -476,6 +506,7 @@ async function resolveSampleData(baseUrl) {
     sampleFarmOrderId,
     sampleFarmRetailId,
     sampleFarmDisputeId,
+    sampleFarmRetailClaimId: farmRetailClaims.body?.items?.[0]?.id ?? null,
     sampleFarmThreadId,
     sampleAltRetailId,
     sampleAltDisputeId,
@@ -505,10 +536,28 @@ function buildRoleConfigs(samples) {
       seedGuestCart: true,
       screens: [
         item('pub-home', 'Trang chủ', '/'),
-        item('pub-catalog', 'Danh mục hoa', '/hoa'),
+        item('pub-catalog', 'Chợ hoa', '/hoa'),
+        item('pub-catalog-retail', 'Chợ hoa · Mua lẻ', '/hoa?kenh=retail'),
+        item('pub-catalog-wholesale', 'Chợ hoa · Mua sỉ', '/hoa?kenh=wholesale'),
+        item('pub-catalog-sample', 'Chợ hoa · Hộp mẫu', '/hoa?kenh=sample'),
         item('pub-product', 'Chi tiết sản phẩm', `/hoa/${samples.primaryProductSlug}`),
         item('pub-artisans', 'Danh sách nhà vườn', '/nha-vuon'),
         item('pub-artisan-store', 'Gian hàng nhà vườn', `/nha-vuon/${samples.primaryFarmSlug}`),
+        item(
+          'pub-store-visit',
+          'Gian hàng · Lịch đón',
+          `/nha-vuon/${samples.primaryFarmSlug}?muc=lich-don`,
+        ),
+        item(
+          'pub-store-journal',
+          'Gian hàng · Nhật ký',
+          `/nha-vuon/${samples.primaryFarmSlug}?muc=nhat-ky`,
+        ),
+        item(
+          'pub-store-reviews',
+          'Gian hàng · Đánh giá',
+          `/nha-vuon/${samples.primaryFarmSlug}?muc=danh-gia`,
+        ),
         item('pub-map', 'Bản đồ làng hoa & trải nghiệm', '/ban-do'),
         item('pub-village', 'Làng hoa Tây Tựu', '/lang-hoa'),
         item('pub-tours', 'Danh sách trải nghiệm', '/trai-nghiem'),
@@ -547,6 +596,11 @@ function buildRoleConfigs(samples) {
           'Mở nhà vườn khi chưa đăng nhập (về đăng nhập)',
           '/mo-nha-vuon',
         ),
+        item(
+          'auth-old-apply',
+          'Liên kết đăng ký vườn cũ (chuyển qua Mở nhà vườn)',
+          '/dang-ky/nha-vuon',
+        ),
         item('auth-forgot', 'Quên mật khẩu', '/quen-mat-khau'),
         item('auth-reset', 'Đặt lại mật khẩu', '/dat-lai-mat-khau'),
         item('auth-verify', 'Xác minh email', '/xac-minh-email'),
@@ -583,6 +637,15 @@ function buildRoleConfigs(samples) {
             ]
           : []),
         item('buyer-retail', 'Danh sách đơn bán lẻ / mẫu', '/don-mua'),
+        ...(samples.sampleRefundedRetailId
+          ? [
+              item(
+                'buyer-refunded-detail',
+                'Đối chiếu khoản hoàn của đơn lẻ',
+                `/don-mua/${samples.sampleRefundedRetailId}`,
+              ),
+            ]
+          : []),
         ...(samples.sampleRetailOrderId
           ? [
               item(
@@ -709,9 +772,20 @@ function buildRoleConfigs(samples) {
             ]
           : []),
         item('farm-wallet', 'Ví nhà vườn & rút tiền', '/quan-ly/vi-tien'),
-        item('farm-tourism', 'Quản lý tham quan & quét vé QR', '/quan-ly/tham-quan'),
+        item('farm-ledger', 'Ký quỹ và phí theo đơn', '/quan-ly/vi-tien?muc=ky-quy'),
+        item('farm-tourism', 'Đón khách và soát vé', '/quan-ly/tham-quan'),
+        item('farm-tourism-schedule', 'Chương trình và lịch đón', '/quan-ly/tham-quan?muc=lich'),
         item('farm-reviews', 'Đánh giá từ khách hàng', '/quan-ly/danh-gia'),
         item('farm-disputes', 'Khiếu nại của nhà vườn', '/quan-ly/khieu-nai'),
+        ...(samples.sampleFarmRetailClaimId
+          ? [
+              item(
+                'farm-retail-claim',
+                'Khiếu nại bán lẻ của vườn',
+                `/quan-ly/khieu-nai/ban-le/${samples.sampleFarmRetailClaimId}`,
+              ),
+            ]
+          : []),
         ...(samples.sampleFarmDisputeId
           ? [
               item(
@@ -787,9 +861,22 @@ function buildRoleConfigs(samples) {
         item('pending-home', 'Khu mua hàng khi vườn chờ duyệt', '/khach-hang'),
         item('pending-profile', 'Hồ sơ chờ duyệt (Kênh nhà vườn)', '/quan-ly/ho-so'),
         item('pending-products', 'Sản phẩm bị chuyển về hồ sơ', '/quan-ly/san-pham'),
+        item('pending-inbox', 'Hộp thư khi chờ duyệt', '/hop-thu'),
         item('pending-cart', 'Giỏ hàng vẫn dùng được', '/gio-hang'),
         item('pending-rfq', 'Yêu cầu báo giá vẫn dùng được', '/yeu-cau-bao-gia'),
       ],
+    },
+    {
+      roleId: 'rejected',
+      roleLabel: 'Nhà vườn bị từ chối',
+      email: demoEmail('hoavuonpho'),
+      screens: [item('rejected-profile', 'Hồ sơ cần bổ sung và nộp lại', '/quan-ly/ho-so')],
+    },
+    {
+      roleId: 'suspended',
+      roleLabel: 'Nhà vườn tạm ngưng',
+      email: demoEmail('vuonhongxua'),
+      screens: [item('suspended-profile', 'Hồ sơ nhà vườn tạm ngưng', '/quan-ly/ho-so')],
     },
     {
       roleId: 'artisan_staff',
@@ -800,6 +887,19 @@ function buildRoleConfigs(samples) {
         item('staff-products', 'Sản phẩm & biến thể', '/quan-ly/san-pham'),
         item('staff-batches', 'Lô trồng & nhật ký', '/quan-ly/lo'),
         item('staff-retail', 'Đơn bán lẻ', '/quan-ly/don-ban-le'),
+        item('staff-claims', 'Quyền xem khiếu nại của nhân viên', '/quan-ly/khieu-nai'),
+        ...(samples.sampleFarmRetailClaimId
+          ? [
+              item(
+                'staff-retail-claim',
+                'Hồ sơ bán lẻ chỉ đọc',
+                `/quan-ly/khieu-nai/ban-le/${samples.sampleFarmRetailClaimId}`,
+              ),
+            ]
+          : []),
+        item('staff-apply', 'Nhân viên mở liên kết đăng ký vườn', '/mo-nha-vuon'),
+        item('staff-inbox', 'Hộp thư nhân viên', '/hop-thu'),
+        item('staff-notifications', 'Thông báo nhân viên', '/thong-bao'),
         item('staff-tourism', 'Quét vé tham quan', '/quan-ly/tham-quan'),
         item('staff-account', 'Tài khoản nhân viên', '/tai-khoan'),
       ],
@@ -820,7 +920,8 @@ function buildRoleConfigs(samples) {
       email: 'moderator@demo.vbloom.example',
       screens: [
         item('mod-overview', 'Tổng quan BQL (Kiểm duyệt)', '/quan-tri'),
-        item('mod-artisans', 'Duyệt nhà vườn & hồ sơ chỉnh sửa', '/quan-tri/duyet-nha-vuon'),
+        item('mod-artisans', 'Duyệt nhà vườn', '/quan-tri/duyet-nha-vuon'),
+        item('mod-changes', 'Đề nghị sửa hồ sơ', '/quan-tri/duyet-nha-vuon?muc=de-nghi'),
         ...(samples.sampleAdminArtisanId
           ? [
               item(
@@ -908,6 +1009,8 @@ function buildRoleConfigs(samples) {
         item('fin-refunds', 'Khoản chờ hoàn cho khách', '/quan-tri/tai-chinh?muc=hoan-tien'),
         item('fin-payouts', 'Rút tiền chờ duyệt', '/quan-tri/tai-chinh?muc=rut-tien'),
         item('fin-ledger', 'Sổ giao dịch', '/quan-tri/tai-chinh?muc=giao-dich'),
+        item('fin-invoices', 'Hóa đơn GTGT', '/quan-tri/tai-chinh?muc=hoa-don'),
+        item('fin-security', 'Xác thực hai bước', '/tai-khoan?muc=bao-mat#xac-thuc-hai-buoc'),
       ],
     },
     {
@@ -934,6 +1037,15 @@ function buildRoleConfigs(samples) {
         item('sa-batches', 'Lô hoa (Super Admin)', '/quan-tri/lo'),
         item('sa-accounts', 'Tài khoản (Super Admin)', '/quan-tri/tai-khoan'),
         item('sa-inbox', 'Hộp thư (Super Admin)', '/hop-thu'),
+        ...(samples.sampleThreePartyThreadId
+          ? [
+              item(
+                'sa-thread-dispute',
+                'Hội thoại có khách, vườn và điều phối',
+                `/hop-thu/${samples.sampleThreePartyThreadId}`,
+              ),
+            ]
+          : []),
         item('sa-notifications', 'Thông báo (Super Admin)', '/thong-bao'),
         item('sa-account', 'Tài khoản của tôi (Super Admin)', '/tai-khoan'),
       ],
@@ -1145,6 +1257,7 @@ async function collectTelemetry(page, runtimeErrors) {
       smallTapCount: smallTapTargets.length,
       buttonCount: document.querySelectorAll('button').length,
       duplicateButtonLabels,
+      workspace: document.querySelector('[data-workspace]')?.dataset.console ?? null,
       h1Text: h1 ? h1.textContent.trim().replace(/\s+/g, ' ').slice(0, 120) : '',
       headingCount: document.querySelectorAll('h1,h2,h3').length,
       wordCount: words,
@@ -1236,6 +1349,16 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
   const relFile = `screenshots/${screen.id}-${tag}.png`;
   const absFile = join(OUT_DIR, relFile);
 
+  // Các trang cá nhân dùng chung giữ kênh vừa rời. Tab mới mở trực tiếp sẽ mặc định
+  // là mua hàng, kể cả khi đã đăng nhập bằng tài khoản chủ hoặc nhân viên vườn.
+  const viaFarm =
+    ['artisan', 'artisan_alt', 'artisan_staff', 'farm_pending'].includes(roleConfig.roleId) &&
+    /^\/(?:hop-thu|thong-bao|tai-khoan)(?:[/?#]|$)/.test(screen.path);
+  if (viaFarm) {
+    const home = roleConfig.roleId === 'farm_pending' ? '/quan-ly/ho-so' : '/quan-ly';
+    await page.goto(`${baseUrl}${home}`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
+    await page.waitForSelector('[data-workspace][data-console="farm"] h1', { timeout: 10_000 });
+  }
   await page.goto(`${baseUrl}${screen.path}`, { waitUntil: 'domcontentloaded', timeout: 20_000 });
   await waitForPageSettle(page);
   // Trang có thể dựng lại thẻ ảnh tải lười ngay sau bước chuẩn bị: còn ảnh chưa tải thì chuẩn bị lại.
@@ -1249,6 +1372,10 @@ async function captureViewport(browser, baseUrl, roleConfig, screen, width, heig
     await waitForPageSettle(page);
   }
   const telemetry = await collectTelemetry(page, runtimeErrors);
+  if (viaFarm && telemetry.workspace !== 'farm') {
+    await context.close();
+    throw new Error(`Mất Kênh nhà vườn khi mở ${screen.path} ở ${width} px.`);
+  }
   await page.screenshot({ path: absFile, fullPage: true });
   await context.close();
   return { file: relFile, telemetry };
@@ -1292,14 +1419,12 @@ function generateHtml(manifest) {
     }
   }
   const issueCount = entries.filter((e) => summarizeIssues(e).length > 0).length;
-  const overflowCount = entries.filter(
-    (e) => e.desktop?.telemetry?.horizontalOverflow || e.mobile?.telemetry?.horizontalOverflow,
-  ).length;
-  const httpErrCount = entries.filter(
-    (e) =>
-      (e.desktop?.telemetry?.failedRequests?.length || 0) > 0 ||
-      (e.mobile?.telemetry?.failedRequests?.length || 0) > 0,
-  ).length;
+  const countScreens = (matches) =>
+    entries.filter((entry) =>
+      [entry.desktop, entry.wide, entry.mobile].some((view) => matches(view?.telemetry)),
+    ).length;
+  const overflowCount = countScreens((view) => view?.horizontalOverflow);
+  const httpErrCount = countScreens((view) => view?.failedRequests?.length);
 
   const cardsHtml = entries
     .map((entry, idx) => {
@@ -1403,9 +1528,10 @@ function generateHtml(manifest) {
     .pill.info { color: var(--muted); }
     .issue-list { margin: 0; padding: 10px 14px 10px 28px; background: rgba(226,109,92,.1); border: 1px solid rgba(226,109,92,.35); border-radius: 8px; color: #ffb5a8; font-size: .875rem; }
     .tap-details { font-size: .82rem; color: var(--muted); }
-    .shots { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: 14px; align-items: start; }
-    body.view-desktop .shots { grid-template-columns: 1fr; }
-    body.view-desktop .shot-mobile { display: none; }
+    .card, .card > *, .card-head > * { min-width: 0; overflow-wrap: anywhere; }
+    .shots { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 1.4fr); gap: 14px; align-items: start; }
+    body.view-desktop .shots, body.view-wide .shots { grid-template-columns: minmax(0, 1fr); }
+    body.view-desktop .shot:not([data-mode="desktop"]), body.view-wide .shot:not([data-mode="wide"]) { display: none; }
     body.view-mobile .shots { grid-template-columns: minmax(0, 420px); }
     body.view-mobile .shot-desktop { display: none; }
     .shot { margin: 0; background: #111311; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: zoom-in; }
@@ -1416,7 +1542,17 @@ function generateHtml(manifest) {
     .lb-head { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: #161a16; border-bottom: 1px solid var(--line); }
     .lb-body { padding: 16px; overflow: auto; max-height: calc(94vh - 56px); text-align: center; }
     .lb-body img { max-width: 100%; height: auto; border: 1px solid var(--line); }
-    @media (max-width: 900px) { .shots { grid-template-columns: 1fr; } }
+    .shot:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 900px), (max-height: 650px) {
+      .topbar { position: static; padding: 12px; }
+      .tabs { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+      .tabs button { flex-shrink: 0; }
+      .controls, .topbar > * { min-width: 0; }
+      .controls > input, .controls > select { max-width: 100%; min-height: 44px; }
+      .shots { grid-template-columns: minmax(0, 1fr); }
+      main, .card { padding: 10px; }
+      .lb-head, .lb-head > div { flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body>
@@ -1447,14 +1583,15 @@ function generateHtml(manifest) {
         <option value="issues">Chỉ màn có lỗi / overflow</option>
       </select>
       <select id="viewMode" aria-label="Chế độ xem">
-        <option value="both">Desktop + Mobile</option>
-        <option value="desktop">Chỉ Desktop</option>
-        <option value="mobile">Chỉ Mobile</option>
+        <option value="both">Cả ba kích thước</option>
+        <option value="desktop">Máy tính 1440 px</option>
+        <option value="wide">Màn rộng 1920 px</option>
+        <option value="mobile">Điện thoại 390 px</option>
       </select>
     </div>
   </header>
   <main id="grid">${cardsHtml}</main>
-  <dialog id="lightbox">
+  <dialog id="lightbox" aria-labelledby="lbTitle">
     <div class="lb-head">
       <strong id="lbTitle">Xem ảnh</strong>
       <div style="display:flex;gap:8px;">
@@ -1493,15 +1630,20 @@ function generateHtml(manifest) {
     search.addEventListener('input', applyFilter);
     issueFilter.addEventListener('change', applyFilter);
     viewMode.addEventListener('change', () => {
-      document.body.classList.remove('view-desktop', 'view-mobile');
-      if (viewMode.value === 'desktop') document.body.classList.add('view-desktop');
-      if (viewMode.value === 'mobile') document.body.classList.add('view-mobile');
+      document.body.classList.remove('view-desktop', 'view-wide', 'view-mobile');
+      if (viewMode.value !== 'both') document.body.classList.add('view-' + viewMode.value);
     });
 
     const dialog = document.getElementById('lightbox');
     const lbImg = document.getElementById('lbImg');
     const lbTitle = document.getElementById('lbTitle');
-    const shots = [...document.querySelectorAll('.shot')];
+    const grid = document.getElementById('grid');
+    for (const fig of grid.querySelectorAll('.shot')) {
+      fig.tabIndex = 0;
+      fig.setAttribute('role', 'button');
+      fig.setAttribute('aria-label', 'Xem ảnh ' + fig.querySelector('img').alt);
+    }
+    let shots = [];
     let shotIndex = -1;
     function showShot(index) {
       if (index < 0 || index >= shots.length) return;
@@ -1510,12 +1652,24 @@ function generateHtml(manifest) {
       const img = fig.querySelector('img');
       const card = fig.closest('.card');
       lbImg.src = img.getAttribute('src');
+      lbImg.alt = img.alt;
+      lbImg.parentElement.scrollTop = 0;
       lbTitle.textContent = card.querySelector('h3').textContent + ' — ' + fig.querySelector('figcaption').textContent;
       if (!dialog.open) dialog.showModal();
     }
-    document.getElementById('grid').addEventListener('click', (e) => {
+    grid.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.shot')) {
+        e.preventDefault();
+        e.target.click();
+      }
+    });
+    grid.addEventListener('click', (e) => {
       const fig = e.target.closest('.shot');
-      if (fig) showShot(shots.indexOf(fig));
+      if (!fig) return;
+      shots = [...grid.querySelectorAll('.card:not(.hidden) .shot')].filter(
+        (item) => viewMode.value === 'both' || item.dataset.mode === viewMode.value,
+      );
+      showShot(shots.indexOf(fig));
     });
     document.getElementById('lbClose').addEventListener('click', () => dialog.close());
     document.getElementById('lbPrev').addEventListener('click', () => showShot((shotIndex - 1 + shots.length) % shots.length));

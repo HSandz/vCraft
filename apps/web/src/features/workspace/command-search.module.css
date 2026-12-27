@@ -38,7 +38,22 @@
   background: transparent;
   color: var(--night);
 }
+/* Phím tắt là gợi ý riêng. Cả vùng dưới gợi ý vẫn bấm được để mở tìm kiếm. */
+.shortcutWrap {
+  display: inline-grid;
+  align-items: center;
+}
+.shortcutWrap .trigger,
 .kbd {
+  grid-area: 1 / 1;
+}
+.shortcutWrap .trigger {
+  padding-inline-end: 76px;
+}
+.kbd {
+  pointer-events: none;
+  justify-self: end;
+  margin-inline-end: 12px;
   padding: 1px 6px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -87,8 +102,10 @@
 .close {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  flex: none;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   background: var(--paper);
@@ -181,6 +198,13 @@
   color: var(--muted);
   font-size: var(--text-sm);
 }
+.hintFooter {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
 
 @media (min-width: 1200px) {
   .trigger {
@@ -209,6 +233,9 @@
 /* Khi phóng to trên máy tính, chừa chỗ cho cột logo và nút tài khoản. */
 @media (min-width: 1000px) {
   @container workspace-head (max-width: 960px) {
+    .shortcutWrap .trigger {
+      padding-inline-end: 12px;
+    }
     .triggerText {
       display: none;
     }
@@ -234,9 +261,6 @@
   :global([data-console]) .trigger:not(.triggerIconOnly) {
     inline-size: 320px;
     justify-content: flex-start;
-  }
-  :global([data-console]) .trigger .kbd {
-    margin-inline-start: auto;
   }
 }
 

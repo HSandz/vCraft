@@ -676,13 +676,14 @@ export class RetailService {
     const reasonOf = (from: string | null, to: string) =>
       history.findLast((row) => row.toStatus === to && (!from || row.fromStatus === from))
         ?.reason ?? null;
-    const refund =
-      order.status === 'cancelled'
-        ? await manager.findOne(EscrowLedgerEntry, {
-            select: { amountVnd: true, paymentId: true },
-            where: { retailOrderId: id, entryType: 'refund_buyer' },
-          })
-        : null;
+    // Hoàn một phần vẫn kết thúc ở completed. Chỉ bút toán của chính đơn này
+    // và bản chi tương ứng mới cho biết số tiền và thời điểm thực chuyển.
+    const refund = ['cancelled', 'refunded', 'completed'].includes(order.status)
+      ? await manager.findOne(EscrowLedgerEntry, {
+          select: { amountVnd: true, paymentId: true, createdAt: true },
+          where: { retailOrderId: id, entryType: 'refund_buyer' },
+        })
+      : null;
     const refundPayout =
       refund?.paymentId &&
       (await manager.findOne(RefundPayout, {
@@ -709,6 +710,7 @@ export class RetailService {
         order.status === 'preparing' ? reasonOf('in_transit', 'preparing') : null,
       refund: refund && {
         amountVnd: refund.amountVnd,
+        createdAt: refund.createdAt,
         paidAt: refundPayout ? refundPayout.paidAt : null,
       },
       // Phí sàn sẽ trừ vào ví khi đơn thu hộ hoàn tất; chỉ cho người của vườn bán biết trước khi giao.

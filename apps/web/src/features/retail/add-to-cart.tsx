@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { QuantityStepper } from '../../components/quantity-stepper';
@@ -9,7 +9,7 @@ import { useSession } from '../auth/api';
 import { getProduct, type ProductDetail, type ProductVariant } from '../catalog/api';
 import { vnd } from '../payments/commercial';
 import { Control, Feedback } from '../workspace/forms';
-import { cartKey, saveCartItem, type Cart } from './api';
+import { cartKey, cartSaveKey, saveCartItem, type Cart } from './api';
 import { OwnProductNote, useFarmRelation } from './own-farm';
 import styles from './retail.module.css';
 
@@ -46,14 +46,37 @@ function announceAdded(
   });
 }
 
+/** Làm rõ quy cách và số đang mua khi người đọc đã cuộn qua phần chọn. */
+export function BuyBar({
+  label,
+  price,
+  children,
+}: {
+  label: string;
+  price: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={styles.stickyBuyBar} role="region" aria-label="Mua nhanh">
+      <div>
+        <span>{label}</span>
+        <strong>{price}</strong>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 function CartForm({
   variant,
   batchId,
   retailAvailable = true,
+  stickyPrice,
 }: {
-  variant: ProductVariant & { farmCanTransact?: boolean };
+  variant: ProductVariant;
   batchId?: string;
   retailAvailable?: boolean;
+  stickyPrice?: number;
 }) {
   const client = useQueryClient();
   const user = useSession().data?.user;
@@ -61,6 +84,7 @@ function CartForm({
   const navigate = useNavigate();
   const [quantity, setQuantity] = useState<number | ''>(1);
   const write = useMutation({
+    mutationKey: cartSaveKey,
     mutationFn: (amount: number) =>
       saveCartItem({
         variantId: variant.id,
@@ -68,6 +92,9 @@ function CartForm({
         add: true,
         ...(batchId ? { batchId } : {}),
       }),
+    onError: (error) => {
+      if (stickyPrice !== undefined) notify.failure(error);
+    },
     onSuccess: (cart, amount) => {
       client.setQueryData([...cartKey, user?.id ?? 'guest'], cart);
       announceAdded(cart, variant.id, amount, batchId ?? null, navigate);
@@ -81,6 +108,9 @@ function CartForm({
     );
   }
   const soldOut = variant.stockQty <= 0;
+  const unit = unitName[variant.unit] ?? variant.unit;
+  const valid =
+    quantity !== '' && Number.isInteger(quantity) && quantity > 0 && quantity <= variant.stockQty;
   return (
     <form
       className={styles.add}
@@ -88,19 +118,19 @@ function CartForm({
       method="post"
       onSubmit={(event) => {
         event.preventDefault();
-        write.mutate(Number(quantity));
+        if (valid && !write.isPending) write.mutate(quantity);
       }}
     >
       <div className={styles.buyRow}>
         <div className={styles.quantity}>
-          <label htmlFor={id}>Số lượng mua ({unitName[variant.unit] ?? variant.unit})</label>
+          <label htmlFor={id}>Số lượng mua ({unit})</label>
           <QuantityStepper
             id={id}
             label={variant.label}
             value={quantity}
             onChange={setQuantity}
             max={Math.max(1, variant.stockQty)}
-            disabled={soldOut}
+            disabled={soldOut || write.isPending}
           />
         </div>
         <Button type="submit" busy={write.isPending} disabled={soldOut}>
@@ -108,6 +138,38 @@ function CartForm({
         </Button>
       </div>
       <Feedback error={write.error} />
+      {stickyPrice !== undefined && (
+        <BuyBar
+          label={`${valid ? `${quantity} ${unit} · ` : ''}${variant.label}`}
+          price={
+            valid
+              ? vnd((BigInt(stickyPrice) * BigInt(quantity)).toString())
+              : `${vnd(String(stickyPrice))} / ${unit}`
+          }
+        >
+          {soldOut || valid ? (
+            <Button
+              type="submit"
+              disabled={soldOut}
+              busy={write.isPending}
+              aria-label={soldOut ? undefined : 'Mua nhanh: Thêm vào giỏ'}
+            >
+              {soldOut ? 'Đã hết hàng' : 'Thêm vào giỏ'}
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              onClick={() => {
+                const input = document.getElementById(id);
+                input?.focus({ preventScroll: true });
+                input?.scrollIntoView({ block: 'center', behavior: 'instant' });
+              }}
+            >
+              Chỉnh số lượng
+            </Button>
+          )}
+        </BuyBar>
+      )}
     </form>
   );
 }
@@ -117,10 +179,12 @@ export function AddToCart({
   variant,
   artisanSlug,
   retailAvailable,
+  stickyPrice,
 }: {
-  variant: ProductVariant & { farmCanTransact?: boolean };
+  variant: ProductVariant;
   artisanSlug?: string;
   retailAvailable?: boolean;
+  stickyPrice?: number;
 }) {
   const relation = useFarmRelation(artisanSlug);
   if (relation === 'staff') return null;
@@ -130,7 +194,8 @@ export function AddToCart({
     <CartForm
       key={variant.id}
       variant={variant}
-      retailAvailable={retailAvailable ?? variant.farmCanTransact !== false}
+      retailAvailable={retailAvailable}
+      stickyPrice={stickyPrice}
     />
   );
 }
@@ -169,9 +234,7 @@ function BatchCart({
         key={variant.id}
         variant={variant}
         batchId={batchId}
-        retailAvailable={
-          (product as ProductDetail & { canTransact?: boolean }).canTransact !== false
-        }
+        retailAvailable={product.retailAvailable ?? product.canTransact}
       />
     </>
   );

@@ -218,7 +218,7 @@ test.describe('A2, A3: ô gợi ý và bản đồ chọn vị trí', () => {
     }
   });
 
-  test('A3: hai bản đồ chọn vị trí trên cùng một trang không trùng id mô tả', async ({
+  test('A3: khi sửa và thêm chỉ có một bản đồ, mô tả riêng, bảo vệ dữ liệu chưa lưu', async ({
     browser,
   }) => {
     const admin = await asAdmin(browser);
@@ -226,23 +226,35 @@ test.describe('A2, A3: ô gợi ý và bản đồ chọn vị trí', () => {
       await stubTiles(admin);
       await admin.goto('/quan-tri/diem-chung');
       await expect(admin.getByRole('heading', { level: 1, name: 'Điểm chung' })).toBeVisible();
-      // Đang sửa thì danh sách tạm ẩn: mở biểu mẫu sửa trước, rồi mới mở biểu mẫu thêm.
+      // Kiểm tra cả hai lần dựng bản đồ và trường hợp từ chối bỏ bản nháp.
       await admin
         .getByRole('button', { name: /^Thao tác với / })
         .first()
         .click();
       await admin.getByRole('button', { name: 'Sửa', exact: true }).click();
-      await admin.getByRole('button', { name: 'Thêm điểm' }).click();
       const maps = admin.getByLabel('Bản đồ chọn vị trí vườn');
-      await expect(maps).toHaveCount(2);
-      const described = await maps.evaluateAll((nodes) =>
-        nodes.map((node) => node.getAttribute('aria-describedby')),
-      );
-      expect(new Set(described).size).toBe(2);
-      for (const id of described) {
+      const descriptionId = async () => {
+        await expect(maps).toHaveCount(1);
+        const id = await maps.getAttribute('aria-describedby');
+        expect(id).toBeTruthy();
         expect(id).not.toBe('location-map-help');
-        expect(await admin.locator(`[id="${id}"]`).count()).toBe(1);
-      }
+        await expect(admin.locator(`[id="${id}"]`)).toHaveCount(1);
+        return id;
+      };
+      const editedMap = await descriptionId();
+      const field = admin.getByLabel('Tên điểm', { exact: true });
+      await field.fill('Địa điểm chưa lưu');
+      const add = admin.getByRole('button', { name: 'Thêm điểm', exact: true });
+      await add.click();
+      const dialog = admin.getByRole('dialog', { name: 'Bỏ thay đổi chưa lưu?' });
+      await dialog.getByRole('button', { name: 'Tiếp tục sửa' }).click();
+      await expect(field).toHaveValue('Địa điểm chưa lưu');
+      expect(await descriptionId()).toBe(editedMap);
+      await add.click();
+      await dialog.getByRole('button', { name: 'Bỏ thay đổi và thêm điểm mới' }).click();
+      await expect(admin.getByRole('heading', { name: 'Thêm điểm chung của làng' })).toBeVisible();
+      await expect(field).toHaveValue('');
+      expect(await descriptionId()).not.toBe(editedMap);
       const duplicates = await admin.evaluate(() => {
         const seen = new Set<string>();
         return [...document.querySelectorAll('[id]')]
@@ -380,12 +392,27 @@ test.describe('B1: phản ánh của khách mua gửi BQL (QT-PB-17)', () => {
         `/quan-tri/don-hang/${order.id}`,
       );
       await shot(admin, 'b1-admin-open');
-      await item.getByRole('button', { name: 'Đóng phản ánh', exact: true }).click();
-      await expect(admin.getByRole('dialog')).toHaveCount(0); // phản hồi bắt buộc nên chưa mở hộp xác nhận
+      const process = item.getByRole('button', { name: 'Xử lý', exact: true });
+      await expect(item.getByRole('textbox')).toHaveCount(0);
+      await process.click();
+      const drawer = admin.getByRole('dialog', { name: new RegExp(request.code) });
+      await expect(drawer).toContainText(content);
+      await drawer.getByRole('button', { name: 'Đóng phản ánh', exact: true }).click();
+      await expect(admin.getByRole('dialog', { name: 'Xác nhận đóng phản ánh?' })).toHaveCount(0);
       const reply = 'BQL đã liên hệ nhà vườn và sẽ đổi lô hoa khác trong tuần này.';
-      await item.getByLabel('Phản hồi cho khách mua').fill(reply);
-      await item.getByRole('button', { name: 'Đóng phản ánh', exact: true }).click();
-      await confirmAction(admin, 'Đóng phản ánh');
+      const input = drawer.getByLabel('Phản hồi cho khách mua');
+      await input.fill(reply);
+      await drawer.getByRole('button', { name: 'Đóng tạm (giữ nháp)' }).click();
+      await expect(item.getByText('Có bản nháp chưa gửi')).toBeVisible();
+      await process.click();
+      await expect(input).toHaveValue(reply);
+      await drawer.getByRole('button', { name: 'Đóng phản ánh', exact: true }).click();
+      const confirm = admin.getByRole('dialog', { name: 'Xác nhận đóng phản ánh?' });
+      await expect(confirm.getByRole('button', { name: 'Quay lại' })).toBeFocused();
+      await expect(confirm).toContainText(request.code);
+      await confirm.getByRole('button', { name: 'Đóng phản ánh', exact: true }).click();
+      await expect(confirm).toBeHidden();
+      await expect(drawer).toBeHidden();
       await expect(admin.getByRole('row').filter({ hasText: content })).toHaveCount(0);
       // Nút chọn lấy trạng thái từ địa chỉ trang nên chuyển trang trước khi đổi dấu chọn: bấm rồi chờ địa chỉ đổi.
       await admin.getByRole('radio', { name: 'Đã xử lý' }).click();
@@ -505,6 +532,9 @@ test.describe('B2: gia hạn nhận chào giá (QT-BG-20)', () => {
       await again.fill(`${vnDay(3)}T10:00`);
       await buyer.getByRole('button', { name: 'Gia hạn nhận chào giá', exact: true }).click();
       await confirmAction(buyer, 'Gia hạn nhận chào giá');
+      await expect(again).toHaveAttribute('aria-invalid', 'true');
+      await expect(again).toBeFocused();
+      await expect(again).toHaveAccessibleDescription(/Hạn mới phải muộn hơn hạn hiện tại/);
       await expect(buyer.getByText(/Hạn mới phải muộn hơn hạn hiện tại/)).toBeVisible();
     } finally {
       await Promise.all([buyer.close(), grower.close()]);

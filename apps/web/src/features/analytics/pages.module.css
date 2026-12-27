@@ -1,0 +1,397 @@
+/* Trang Thống kê nhà vườn (FARM-13): tách riêng CSS để không đụng admin-statistics.module.css. */
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  min-inline-size: 0;
+}
+
+.headActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.csv {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-h);
+  padding: 6px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.csv:hover {
+  background: var(--brand-soft);
+}
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  min-inline-size: 0;
+  margin: 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+}
+
+/* Giữ tiền và ký hiệu đ không bị gãy dòng trong KPI ở màn 320 px. */
+.kpiCard strong {
+  white-space: nowrap;
+}
+
+.cardHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 20px 12px;
+}
+
+.cardHead h2 {
+  margin: 0;
+}
+
+.cardBody {
+  padding: 0 20px 16px;
+}
+
+.action {
+  color: var(--night);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.action:hover {
+  color: var(--link-hover);
+}
+
+.ok,
+.warn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ok {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+}
+
+.warn {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+
+.revenue {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 8px;
+}
+
+.revenueHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.revenueHead p {
+  max-inline-size: none;
+  margin: 0;
+}
+
+.revenue .revenueHead h2.label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.label {
+  color: var(--muted);
+}
+
+.money {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.revenueHead .big {
+  margin-block: 2px;
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 44px;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.big small {
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 400;
+}
+
+.halves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+/* Vùng cuộn ngang có gợi ý bóng cạnh phải/trái bằng background local/scroll (không cần JS). */
+.scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  background:
+    linear-gradient(to right, var(--paper) 30%, transparent) left / 20px 100% no-repeat local,
+    linear-gradient(to left, var(--paper) 30%, transparent) right / 20px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(31 26 41 / 0.14), transparent) left / 10px 100%
+      no-repeat,
+    radial-gradient(farthest-side at 100% 50%, rgb(31 26 41 / 0.14), transparent) right / 10px 100%
+      no-repeat,
+    var(--paper);
+}
+
+.scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 10px 12px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+}
+
+.table th:first-child,
+.table td:first-child {
+  padding-inline-start: 20px;
+}
+
+.table th:last-child,
+.table td:last-child {
+  padding-inline-end: 20px;
+}
+
+.table thead th {
+  background: var(--table-head);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.table tbody th {
+  font-weight: 400;
+  min-inline-size: 9rem;
+}
+
+.table tbody th a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.table tbody th a:hover {
+  color: var(--link-hover);
+}
+
+.table tbody th small {
+  display: block;
+  color: var(--muted);
+}
+
+.table .num {
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.netCell {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.totalRow > * {
+  font-weight: 600;
+}
+
+.table .totalRow th {
+  font-weight: 600;
+}
+
+.table tbody tr:last-child > * {
+  padding-block-end: 12px;
+}
+
+.quiet {
+  margin: 0;
+  color: var(--muted);
+}
+
+.foot {
+  max-inline-size: none;
+  margin: 0;
+  padding: 10px 20px 14px;
+  border-block-start: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Chế độ di động (<= 639 px): hiện đầy đủ Thực nhận, Doanh số, Phí và đơn vị bán ngay không bị cắt mép. */
+.mobileRows {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mobileRows > li {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-block-start: 1px solid var(--line);
+}
+
+.mobileTotalRow {
+  background: var(--mist);
+}
+
+.mobileRowTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.mobileRowTop > strong,
+.mobileLink {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+.mobileLink:hover {
+  color: var(--link-hover);
+}
+
+.mobilePrimaryNum {
+  flex: none;
+  display: grid;
+  justify-items: end;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.mobilePrimaryNum small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.mobilePrimaryNum b {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.mobileRowSub {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.mobileRowSub > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 6px;
+}
+
+.mobileRowSub dt {
+  color: var(--muted);
+}
+
+.mobileRowSub dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.mobileMeta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mobileMeta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 1199px) {
+  .halves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 999px) {
+  .headActions {
+    justify-content: flex-start;
+  }
+  .csv {
+    justify-content: center;
+  }
+  .revenue {
+    padding: 14px 14px 6px;
+  }
+  .revenueHead .big {
+    font-size: 28px;
+    line-height: 36px;
+  }
+  .cardHead,
+  .cardBody,
+  .foot {
+    padding-inline: 14px;
+  }
+  .action {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+  }
+}
+
+@media (max-width: 639px) {
+  .desktopTable {
+    display: none;
+  }
+  .mobileRows {
+    display: block;
+  }
+  .mobileRowSub {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

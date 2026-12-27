@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Drawer } from '../../components/drawer';
+import { PanelPresence } from '../../components/panel-presence';
 import { Icon } from '../../components/icons';
 import { ActionLink, Button, Empty, Photo, StatusPill } from '../../components/ui';
 import { money, unitName } from '../../lib/format';
@@ -55,10 +56,12 @@ function primaryPriceNumber(item: ManagedProductRow) {
 }
 
 function formatPriceRange(item: ManagedProductRow) {
+  const unit = unitName[item.unit] ?? item.unit;
   const parts: string[] = [];
-  if (item.wholesaleEnabled !== false) parts.push(`Sỉ ${money(item.referencePrice)}`);
-  if (item.retailEnabled && item.retailPrice != null) parts.push(`Lẻ ${money(item.retailPrice)}`);
-  return parts.length ? parts.join(' · ') : '—';
+  if (item.wholesaleEnabled !== false) parts.push(`Sỉ ${money(item.referencePrice)}/${unit}`);
+  if (item.retailEnabled && item.retailPrice != null)
+    parts.push(`Lẻ ${money(item.retailPrice)}/${unit}`);
+  return parts.length ? parts.join(' · ') : 'Chưa bật kênh bán';
 }
 
 function formatStockSummary(item: ManagedProductRow) {
@@ -191,7 +194,7 @@ function ProductWorkspace() {
           {(product) => <ProductEditor key={product.id} product={product} />}
         </QueryContent>
       ) : (
-        <section className={styles.panel}>
+        <section className={`${styles.panel} ${manageStyles.productList}`}>
           <h2 data-list-title>Danh sách sản phẩm</h2>
           <ListFilters
             search={q}
@@ -432,7 +435,8 @@ function ProductWorkspace() {
                           </Link>
                           <p className={manageStyles.mobilePrice}>{formatPriceRange(row)}</p>
                           <p className={manageStyles.mobileMeta}>
-                            Tồn: {formatStockSummary(row)} · {row.variantCount ?? 0} phân loại
+                            {forms[row.form as keyof typeof forms] ?? row.form} ·{' '}
+                            {row.variantCount ?? 0} phân loại · Tồn {formatStockSummary(row)}
                           </p>
                           <div className={manageStyles.mobileStatus}>
                             <ProductStatusBadge item={row} />
@@ -569,6 +573,8 @@ interface Draft {
   unit: string;
   referencePrice: number;
   retailPrice: number;
+  wholesaleEnabled: boolean;
+  retailEnabled: boolean;
   months: number[];
 }
 
@@ -576,10 +582,12 @@ function ProductPreview({
   draft,
   categories,
   cover,
+  isNew,
 }: {
   draft: Draft;
   categories: Category[];
   cover?: Media;
+  isNew: boolean;
 }) {
   const unit = unitName[draft.unit] ?? draft.unit;
   const category = categories.find((item) => item.id === draft.categoryId)?.name;
@@ -589,16 +597,43 @@ function ProductPreview({
     <section className={manageStyles.preview} aria-label="Xem trước thẻ hoa">
       <article className={catalogStyles.productCard}>
         <div className={catalogStyles.imageLink}>
-          <Photo media={cover} alt={cover ? draft.name : 'Chưa có ảnh sản phẩm'} />
+          {cover ? (
+            <Photo media={cover} alt={draft.name || 'Ảnh sản phẩm'} />
+          ) : (
+            <div className={manageStyles.emptyCover}>
+              <Icon name="camera" />
+              <span>
+                {isNew
+                  ? 'Chưa có ảnh — tải ảnh sau khi tạo sản phẩm'
+                  : 'Chưa có ảnh — thêm ảnh ở mục Ảnh sản phẩm'}
+              </span>
+            </div>
+          )}
         </div>
         <h3>{draft.name || 'Tên sản phẩm'}</h3>
         {category && <span className={catalogStyles.artisanLink}>{category}</span>}
-        <p className={catalogStyles.cardPrice}>
-          <span>{retail ? 'Bán lẻ' : 'Giá sỉ tham khảo'}</span>
-          <strong>
-            {retail || reference ? `${money(retail || reference)} / ${unit}` : 'Chưa có giá'}
-          </strong>
-        </p>
+        <dl className={manageStyles.previewPrices}>
+          <div>
+            <dt>Giá sỉ</dt>
+            <dd>
+              {!draft.wholesaleEnabled
+                ? 'Chưa bật kênh sỉ'
+                : reference > 0
+                  ? `${money(reference)} / ${unit}`
+                  : 'Chưa nhập'}
+            </dd>
+          </div>
+          <div>
+            <dt>Giá lẻ</dt>
+            <dd>
+              {!draft.retailEnabled
+                ? 'Chưa bật bán lẻ'
+                : retail > 0
+                  ? `${money(retail)} / ${unit}`
+                  : 'Chưa nhập'}
+            </dd>
+          </div>
+        </dl>
         {draft.months.length > 0 && <span>Có hoa tháng {draft.months.join(', ')}</span>}
       </article>
     </section>
@@ -623,16 +658,22 @@ function ProductForm({
     unit: product?.unit ?? 'canh',
     referencePrice: product?.referencePrice ?? 0,
     retailPrice: product?.retailEnabled ? (product.retailPrice ?? 0) : 0,
+    wholesaleEnabled: product?.wholesaleEnabled ?? true,
+    retailEnabled: product?.retailEnabled ?? false,
     months: product?.seasonMonths ?? [],
   }));
   const syncDraft = (form: HTMLFormElement) => {
     const values = new FormData(form);
+    const nextWholesale = values.has('wholesaleEnabled');
+    const nextRetail = values.has('retailEnabled');
     setDraft({
       name: String(values.get('name') ?? ''),
       categoryId: String(values.get('categoryId') ?? ''),
       unit: String(values.get('unit') ?? ''),
       referencePrice: Number(values.get('referencePrice') ?? 0),
-      retailPrice: values.has('retailEnabled') ? Number(values.get('retailPrice') ?? 0) : 0,
+      retailPrice: nextRetail ? Number(values.get('retailPrice') ?? 0) : 0,
+      wholesaleEnabled: nextWholesale,
+      retailEnabled: nextRetail,
       months: values.getAll('seasonMonths').map(Number),
     });
   };
@@ -678,7 +719,12 @@ function ProductForm({
     <FormLayout
       aside={
         <>
-          <ProductPreview draft={draft} categories={categories} cover={product?.images[0]} />
+          <ProductPreview
+            draft={draft}
+            categories={categories}
+            cover={product?.images[0]}
+            isNew={!product}
+          />
           {aside}
         </>
       }
@@ -957,45 +1003,74 @@ function ProductVariantsPanel({ product }: { product: ProductDetail }) {
       </div>
       {variants.length > 0 ? (
         <ul className={styles.list}>
-          {variants.map((variant) => (
-            <li key={variant.id} className={manageStyles.variant}>
-              <div>
-                <strong>{variant.label}</strong>
-                <span className={styles.meta}>
-                  SKU {variant.sku}
-                  {!variant.isActive && ', đang ẩn'}
+          {variants.map((variant) => {
+            const unit = unitName[variant.unit] ?? variant.unit;
+            const wholesaleText =
+              product.wholesaleEnabled === false
+                ? 'Chưa bật'
+                : variant.wholesalePrice != null
+                  ? `${money(variant.wholesalePrice)} / ${unit}`
+                  : `${money(product.referencePrice)} / ${unit} (chung)`;
+            const retailText = !product.retailEnabled
+              ? 'Chưa bật'
+              : variant.retailPrice != null
+                ? `${money(variant.retailPrice)} / ${unit}`
+                : product.retailPrice != null
+                  ? `${money(product.retailPrice)} / ${unit} (chung)`
+                  : 'Chưa đặt giá';
+            return (
+              <li key={variant.id} className={manageStyles.variant}>
+                <div>
+                  <strong>{variant.label}</strong>
+                  <span className={styles.meta}>
+                    SKU {variant.sku}
+                    {variant.isSample && ' · Hộp mẫu'}
+                    {!variant.isActive && ' · Đang ẩn'}
+                  </span>
+                </div>
+                <dl className={manageStyles.variantPrices} aria-label="Giá theo kênh">
+                  <div>
+                    <dt>Sỉ</dt>
+                    <dd data-off={product.wholesaleEnabled === false || undefined}>
+                      {wholesaleText}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Lẻ</dt>
+                    <dd data-off={!product.retailEnabled || undefined}>{retailText}</dd>
+                  </div>
+                </dl>
+                <span className={manageStyles.variantStock}>
+                  Tồn {variant.stockQty.toLocaleString('vi-VN')} {unit}
                 </span>
-              </div>
-              <span>
-                {money(variant.wholesalePrice || product.referencePrice)} /{' '}
-                {unitName[variant.unit] ?? variant.unit}
-              </span>
-              <span>Tồn {variant.stockQty.toLocaleString('vi-VN')}</span>
-              <div className={manageStyles.variantActions}>
-                <Button type="button" tone="secondary" onClick={() => setEditing(variant)}>
-                  Sửa biến thể
-                </Button>
-                <Command
-                  endpoint={`${endpoint}/${product.id}/variants/${variant.id}`}
-                  method="DELETE"
-                  danger
-                  label="Xóa biến thể"
-                  confirm={`Biến thể "${variant.label}" bị xóa khỏi sản phẩm.`}
-                />
-              </div>
-            </li>
-          ))}
+                <div className={manageStyles.variantActions}>
+                  <Button type="button" tone="secondary" onClick={() => setEditing(variant)}>
+                    Sửa biến thể
+                  </Button>
+                  <Command
+                    endpoint={`${endpoint}/${product.id}/variants/${variant.id}`}
+                    method="DELETE"
+                    danger
+                    label="Xóa biến thể"
+                    confirm={`Biến thể "${variant.label}" bị xóa khỏi sản phẩm.`}
+                  />
+                </div>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <Empty title="Chưa có biến thể nào">Thêm phân loại như Loại 1, Loại 2 hoặc Hộp mẫu.</Empty>
       )}
-      {editing && (
-        <VariantDrawer
-          product={product}
-          variant={editing === true ? undefined : editing}
-          onClose={() => setEditing(null)}
-        />
-      )}
+      <PanelPresence>
+        {editing && (
+          <VariantDrawer
+            product={product}
+            variant={editing === true ? undefined : editing}
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </PanelPresence>
     </>
   );
 }

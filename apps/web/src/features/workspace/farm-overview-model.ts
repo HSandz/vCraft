@@ -1,0 +1,225 @@
+import { date, dateTime, unitName } from '../../lib/format';
+import type { Media } from '../../lib/types';
+import type { BatchBoardResponse } from '../traceability/manage-api';
+import { ALL_STAGE_COLUMNS, type BatchStageKey } from '../traceability/stage-board';
+import { formatOverdue } from './wait-time';
+import type { ArtisanWork } from './work-items';
+
+export interface TodayPriority {
+  eyebrow: string;
+  urgent: boolean;
+  title: string;
+  subject?: string;
+  meta: string;
+  ctaLabel: string;
+  to: string;
+}
+
+export interface LotBarSegment {
+  key: BatchStageKey;
+  label: string;
+  count: number;
+  revoked: boolean;
+  to: string;
+}
+
+export interface QuickJournalLot {
+  id: string;
+  code: string;
+  name: string;
+  meta: string;
+  photo: Media | null;
+  to: string;
+}
+
+/** Xác định vụ hoa Tây Tựu hiện tại từ ngày Việt Nam (`YYYY-MM-DD`). */
+export function flowerSeasonLabel(isoDay?: string | null): string {
+  const month =
+    isoDay && /^\d{4}-(\d{2})-\d{2}$/.test(isoDay)
+      ? Number(isoDay.slice(5, 7))
+      : Number(
+          new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Ho_Chi_Minh',
+            month: '2-digit',
+          }).format(new Date()),
+        );
+  if (month >= 3 && month <= 6) return 'VỤ XUÂN HÈ';
+  if (month >= 7 && month <= 10) return 'VỤ THU ĐÔNG';
+  return 'VỤ ĐÔNG XUÂN';
+}
+
+function qtyText(quantity: number | null, unit: string | null): string {
+  if (quantity === null || quantity === undefined) return '';
+  const u = unitName[unit ?? ''] ?? unit ?? '';
+  return `${quantity.toLocaleString('vi-VN')}${u ? ` ${u}` : ''}`;
+}
+
+/**
+ * Chọn đúng một việc ưu tiên nhất trong ngày cho khối "Ưu tiên hôm nay" của Sổ vườn (#mau-5).
+ * Không tạo dữ liệu giả: chỉ chọn từ dữ liệu thật của `/api/my/work`.
+ */
+export function pickTodayPriority(work: ArtisanWork | undefined): TodayPriority {
+  if (!work) {
+    return {
+      eyebrow: 'ƯU TIÊN HÔM NAY',
+      urgent: false,
+      title: 'Mở sổ quản lý lô và phần việc',
+      meta: 'Theo dõi sản lượng và nhật ký toàn vườn',
+      ctaLabel: 'Mở quản lý lô',
+      to: '/quan-ly/lo',
+    };
+  }
+
+  const sortedAllocations = work.allocations.items
+    .slice()
+    .sort((a, b) => Number(b.late) - Number(a.late) || a.committedOn.localeCompare(b.committedOn));
+  const topAlloc = sortedAllocations[0];
+  if (topAlloc) {
+    const overdue = topAlloc.late ? formatOverdue(topAlloc.committedOn) : null;
+    const amount = qtyText(topAlloc.quantity, topAlloc.unit);
+    return {
+      eyebrow: topAlloc.late ? (overdue ?? 'Quá hạn giao') : 'Ưu tiên hôm nay',
+      urgent: topAlloc.late,
+      title: amount ? `Giao ${amount}` : 'Giao hoa',
+      subject: topAlloc.title,
+      meta: `Hạn ${date(topAlloc.committedOn)} · Đơn ${topAlloc.code}`,
+      ctaLabel: 'Mở phần việc',
+      to: `/quan-ly/phan-viec/${topAlloc.orderId}`,
+    };
+  }
+
+  const topRealloc = work.reallocations.items[0];
+  if (topRealloc) {
+    const amount = qtyText(topRealloc.quantity, topRealloc.unit);
+    return {
+      eyebrow: 'ƯU TIÊN HÔM NAY',
+      urgent: false,
+      title: amount ? `Đề nghị giao thêm ${amount}` : 'Đề nghị giao thêm',
+      subject: topRealloc.requestTitle,
+      meta: `Giao ${date(topRealloc.committedOn)} · Đơn ${topRealloc.requestCode}`,
+      ctaLabel: 'Xem đề nghị',
+      to: '/quan-ly/phan-viec#de-nghi',
+    };
+  }
+
+  const topBid = work.awaitingBid.items[0];
+  if (topBid) {
+    const amount = qtyText(topBid.quantity, topBid.unit);
+    return {
+      eyebrow: 'ƯU TIÊN HÔM NAY',
+      urgent: false,
+      title: amount ? `Chào giá ${amount}` : 'Chào giá',
+      subject: topBid.title,
+      meta: [
+        topBid.bidDeadline ? `Hạn chào ${dateTime(topBid.bidDeadline)}` : null,
+        `Mã ${topBid.code}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      ctaLabel: 'Mở yêu cầu',
+      to: `/quan-ly/yeu-cau-nhan-duoc/${topBid.id}`,
+    };
+  }
+
+  if ((work.todayToursCount ?? 0) > 0) {
+    const count = work.todayToursCount ?? 0;
+    return {
+      eyebrow: 'LỊCH HÔM NAY',
+      urgent: false,
+      title: `Đón ${count.toLocaleString('vi-VN')} lượt khách tham quan hôm nay`,
+      meta: 'Kiểm tra danh sách đặt lịch và soát vé tại cổng vườn',
+      ctaLabel: 'Soát vé tại vườn',
+      to: '/quan-ly/tham-quan',
+    };
+  }
+
+  const topDraft = work.draftBatches.items[0];
+  if (topDraft) {
+    return {
+      eyebrow: 'VIỆC CẦN HOÀN THIỆN',
+      urgent: false,
+      title: 'Hoàn thiện lô nháp',
+      subject: topDraft.name,
+      meta: `${topDraft.code} · Bắt đầu ${date(topDraft.startDate)}`,
+      ctaLabel: 'Mở lô nháp',
+      to: `/quan-ly/lo/${topDraft.id}`,
+    };
+  }
+
+  return {
+    eyebrow: 'TRẠNG THÁI HÔM NAY',
+    urgent: false,
+    title: 'Hôm nay chưa có đơn hay phần việc gấp',
+    meta: 'Bạn có thể cập nhật nhật ký lô hoặc rà soát tồn kho hoa đang mở bán',
+    ctaLabel: 'Mở bảng lô hoa',
+    to: '/quan-ly/lo?xem=bang',
+  };
+}
+
+/**
+ * Tạo các đoạn thanh tỷ lệ và nhãn chú thích cho dải "Lô trong vườn" theo tổng toàn vườn thật (FARM-04).
+ * Chỉ hiện các nhóm có ít nhất 1 lô để giữ giao diện gọn, rõ và trung thực với toàn vườn.
+ */
+export function buildLotBarSegments(board: BatchBoardResponse | undefined): LotBarSegment[] {
+  if (!board || board.total === 0) return [];
+  return ALL_STAGE_COLUMNS.map((col) => ({
+    key: col.key,
+    label: col.label,
+    count: board.stageCounts[col.key] ?? 0,
+    revoked: col.key === 'thu-hoi',
+    to: `/quan-ly/lo?xem=bang&giai-doan=${encodeURIComponent(col.key)}`,
+  })).filter((segment) => segment.count > 0);
+}
+
+/**
+ * Chọn lô phù hợp nhất cho hàng thao tác nhanh "Ghi nhật ký" ở chân thẻ Sổ vườn.
+ * Ưu tiên lô đang theo dõi (draft/published) có thể ghi mốc mới, không chọn lô đã đóng hoặc thu hồi.
+ */
+export function pickQuickJournalLot(
+  work: ArtisanWork | undefined,
+  board: BatchBoardResponse | undefined,
+): QuickJournalLot | null {
+  const fromWork = work?.activeBatches?.[0];
+  if (fromWork) {
+    const dateNote = fromWork.latestMilestoneOn
+      ? `Cập nhật gần nhất ${date(fromWork.latestMilestoneOn)}`
+      : `Bắt đầu ${date(fromWork.startDate)}`;
+    return {
+      id: fromWork.id,
+      code: fromWork.code,
+      name: fromWork.name,
+      meta: `${fromWork.code} · ${dateNote}`,
+      photo: fromWork.latestPhoto ?? null,
+      to: `/quan-ly/lo/${fromWork.id}#ghi-moc`,
+    };
+  }
+
+  const fromBoard = board?.items.find((b) => b.status === 'published' || b.status === 'draft');
+  if (fromBoard) {
+    const dateNote = fromBoard.latestMilestoneOn
+      ? `Cập nhật gần nhất ${date(fromBoard.latestMilestoneOn)}`
+      : `Bắt đầu ${date(fromBoard.startDate)}`;
+    return {
+      id: fromBoard.id,
+      code: fromBoard.code,
+      name: fromBoard.name,
+      meta: `${fromBoard.code} · ${dateNote}`,
+      photo: fromBoard.latestPhoto ?? null,
+      to: `/quan-ly/lo/${fromBoard.id}#ghi-moc`,
+    };
+  }
+
+  const fromDraft = work?.draftBatches.items[0];
+  if (fromDraft) {
+    return {
+      id: fromDraft.id,
+      code: fromDraft.code,
+      name: fromDraft.name,
+      meta: `${fromDraft.code} · Bắt đầu ${date(fromDraft.startDate)}`,
+      photo: null,
+      to: `/quan-ly/lo/${fromDraft.id}#ghi-moc`,
+    };
+  }
+
+  return null;
+}

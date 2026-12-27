@@ -232,6 +232,12 @@ const paths = {
       <path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5" />
     </>
   ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+      <path d="M7.5 3v4m9-4v4M4 10h16M8 14h2m4 0h2M8 17h2" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

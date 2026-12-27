@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Carousel } from '../../components/carousel';
 import { BrandImage } from '../../components/brand-image';
+import { Icon } from '../../components/icons';
 import { PaperTexture, SeasonWheel } from '../../components/ornament';
-import { Timeline } from '../../components/timeline';
+import { Timeline, type TimelineEntry } from '../../components/timeline';
 import { ActionLink, Empty, ErrorState, Photo, MoreLink } from '../../components/ui';
 import { useHeroHeader } from '../../lib/header-mode';
 import { getHome } from '../catalog/api';
+import { citationAnchorId, sourceAnchorId, sourceById } from './citations';
 import {
   VILLAGE_FACTS,
   VILLAGE_SOURCES,
@@ -17,13 +19,99 @@ import {
 import { DAY_TIMELINE, VILLAGE_MOMENTS, oncePerStage } from './moments';
 import styles from './village.module.css';
 
+interface ReturnOrigin {
+  sourceId: number;
+  refId: string;
+  sectionLabel: string;
+}
+
+function CitationRefs({
+  refKey,
+  ids,
+  sectionLabel,
+  onOpen,
+}: {
+  refKey: string;
+  ids: number[];
+  sectionLabel: string;
+  onOpen: (origin: ReturnOrigin) => void;
+}) {
+  if (!ids.length) return null;
+  return (
+    <span className={styles.citeGroup}>
+      {ids.map((id) => {
+        const source = sourceById(id);
+        const refId = citationAnchorId(refKey, id);
+        const targetId = sourceAnchorId(id);
+        const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+          event.preventDefault();
+          onOpen({ sourceId: id, refId, sectionLabel });
+        };
+        return (
+          <a
+            key={id}
+            id={refId}
+            href={`#${targetId}`}
+            className={styles.citeLink}
+            aria-label={
+              source
+                ? `Xem nguồn ${id}: ${source.publisher} — ${source.label}`
+                : `Xem nguồn trích dẫn ${id}`
+            }
+            onClick={handleClick}
+          >
+            <sup>{id}</sup>
+          </a>
+        );
+      })}
+    </span>
+  );
+}
+
 export function VillagePage() {
   useHeroHeader();
   const home = useQuery({ queryKey: ['home'], queryFn: ({ signal }) => getHome(signal) });
   const [selectedMonth, setSelectedMonth] = useState<number | null>(null);
+  const [returnOrigin, setReturnOrigin] = useState<ReturnOrigin | null>(null);
   const currentMonth = home.data?.seasonal.month ?? new Date().getMonth() + 1;
   const activeMonth = selectedMonth ?? currentMonth;
   const moments = oncePerStage(home.data?.moments ?? []);
+
+  const scrollAndFocus = (elementId: string) => {
+    const el = document.getElementById(elementId);
+    if (!el) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
+  };
+
+  const openSource = (origin: ReturnOrigin) => {
+    setReturnOrigin(origin);
+    scrollAndFocus(sourceAnchorId(origin.sourceId));
+  };
+
+  const returnToPassage = (refId: string) => {
+    setReturnOrigin(null);
+    scrollAndFocus(refId);
+  };
+
+  const timelineItems: TimelineEntry[] = VILLAGE_TIMELINE.map((item) => ({
+    key: item.key,
+    date: item.date,
+    title: item.title,
+    active: item.active,
+    description: (
+      <p className={styles.timelineDesc}>
+        {item.description}{' '}
+        <CitationRefs
+          refKey={`timeline-${item.key}`}
+          ids={item.sourceIds}
+          sectionLabel={`mốc ${item.date}`}
+          onOpen={openSource}
+        />
+      </p>
+    ),
+  }));
 
   return (
     <>
@@ -56,14 +144,40 @@ export function VillagePage() {
           <div className={styles.storyIntro}>
             <h2>Một trong những vùng hoa chuyên canh lớn của Thủ đô</h2>
             <p>
-              Nằm ở phía Tây Hà Nội, Tây Tựu hình thành nghề trồng hoa từ thập niên 1930 [1] và
-              chuyển sang sản xuất hoa cắt cành quy mô lớn từ đầu những năm 1990 [2]. Năm 2017, làng
-              được công nhận danh hiệu Làng nghề truyền thống Hà Nội [1].
+              Nằm ở phía Tây Hà Nội, Tây Tựu hình thành nghề trồng hoa từ thập niên 1930{' '}
+              <CitationRefs
+                refKey="intro-1930"
+                ids={[1]}
+                sectionLabel="đoạn giới thiệu"
+                onOpen={openSource}
+              />{' '}
+              và chuyển sang sản xuất hoa cắt cành quy mô lớn từ đầu những năm 1990{' '}
+              <CitationRefs
+                refKey="intro-1990"
+                ids={[2]}
+                sectionLabel="đoạn giới thiệu"
+                onOpen={openSource}
+              />
+              . Năm 2017, làng được công nhận danh hiệu Làng nghề truyền thống Hà Nội{' '}
+              <CitationRefs
+                refKey="intro-2017"
+                ids={[1]}
+                sectionLabel="đoạn giới thiệu"
+                onOpen={openSource}
+              />
+              .
             </p>
             <p>
               Vụ hoa lớn nhất diễn ra từ thu sang xuân phục vụ dịp Tết Nguyên đán, nổi bật với hình
               ảnh hàng vạn bóng đèn sưởi luống cúc về đêm và phiên chợ hoa họp từ khuya tới rạng
-              sáng dọc trục chính của làng [4][5][6].
+              sáng dọc trục chính của làng{' '}
+              <CitationRefs
+                refKey="intro-tet"
+                ids={[4, 5, 6]}
+                sectionLabel="đoạn giới thiệu"
+                onOpen={openSource}
+              />
+              .
             </p>
           </div>
 
@@ -71,9 +185,22 @@ export function VillagePage() {
             <h2>Hồ sơ làng hoa</h2>
             <dl className={styles.factList}>
               {VILLAGE_FACTS.map((fact) => (
-                <div key={fact.label}>
+                <div key={fact.key}>
                   <dt>{fact.label}</dt>
-                  <dd>{fact.value}</dd>
+                  <dd>
+                    {fact.value}
+                    {fact.sourceIds && fact.sourceIds.length > 0 && (
+                      <>
+                        {' '}
+                        <CitationRefs
+                          refKey={`fact-${fact.key}`}
+                          ids={fact.sourceIds}
+                          sectionLabel={`mục ${fact.label}`}
+                          onOpen={openSource}
+                        />
+                      </>
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
@@ -85,7 +212,7 @@ export function VillagePage() {
         <div className={styles.wrap}>
           <h2>Lịch sử hình thành làng nghề</h2>
           <Timeline
-            items={VILLAGE_TIMELINE}
+            items={timelineItems}
             orientation="horizontal"
             className={styles.villageTimeline}
             label="Các dấu mốc lịch sử làng hoa Tây Tựu"
@@ -98,29 +225,59 @@ export function VillagePage() {
           <h2 id="dau-an">Bốn dấu ấn riêng của Tây Tựu</h2>
         </div>
         <div className={styles.specialtyList}>
-          {VILLAGE_SPECIALTIES.map((item, idx) => {
-            return (
-              <article
-                key={item.key}
-                className={`${styles.specialtyCard} ${idx % 2 === 1 ? styles.specialtyReversed : ''}`}
-              >
-                <div className={styles.specialtyMedia}>
-                  <div className={styles.specialtyPhoto}>
-                    <BrandImage
-                      name={item.brandId}
-                      alt={item.alt}
-                      sizes="(max-width: 1023px) 92vw, 46vw"
-                    />
-                  </div>
+          {VILLAGE_SPECIALTIES.map((item, idx) => (
+            <article
+              key={item.key}
+              className={`${styles.specialtyCard} ${idx % 2 === 1 ? styles.specialtyReversed : ''}`}
+            >
+              <div className={styles.specialtyMedia}>
+                <div className={styles.specialtyPhoto}>
+                  <BrandImage
+                    name={item.brandId}
+                    alt={item.alt}
+                    sizes="(max-width: 1023px) 92vw, 46vw"
+                  />
                 </div>
-                <div className={styles.specialtyCopy}>
-                  <h3>{item.title}</h3>
-                  <p>{item.body}</p>
-                  <p className={styles.citation}>{item.citations}</p>
-                </div>
-              </article>
-            );
-          })}
+              </div>
+              <div className={styles.specialtyCopy}>
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+                {item.sourceIds.length > 0 ? (
+                  <p className={styles.citation}>
+                    <span>Nguồn:</span>{' '}
+                    {item.sourceIds.map((id, sourceIdx) => {
+                      const source = sourceById(id);
+                      const refId = citationAnchorId(`specialty-${item.key}`, id);
+                      const targetId = sourceAnchorId(id);
+                      return (
+                        <span key={id}>
+                          {sourceIdx > 0 && <span aria-hidden="true">, </span>}
+                          <a
+                            id={refId}
+                            href={`#${targetId}`}
+                            className={styles.citationPublisher}
+                            onClick={(event) => {
+                              event.preventDefault();
+                              openSource({
+                                sourceId: id,
+                                refId,
+                                sectionLabel: `mục ${item.title}`,
+                              });
+                            }}
+                          >
+                            {source?.publisher ?? `Nguồn ${id}`}
+                            <sup aria-hidden="true">{id}</sup>
+                          </a>
+                        </span>
+                      );
+                    })}
+                  </p>
+                ) : (
+                  item.citationNote && <p className={styles.citation}>{item.citationNote}</p>
+                )}
+              </div>
+            </article>
+          ))}
         </div>
       </section>
 
@@ -229,22 +386,43 @@ export function VillagePage() {
         </div>
       </section>
 
-      <section id="nguon" className={styles.sourcesSection}>
+      <section id="nguon" className={styles.sourcesSection} aria-labelledby="nguon-title">
         <div className={styles.wrap}>
-          <h2>Nguồn trích dẫn</h2>
+          <h2 id="nguon-title">Nguồn trích dẫn</h2>
           <p>
             Mọi thông tin lịch sử và quy mô trên trang được đối chiếu trực tiếp từ các nguồn báo chí
             và văn bản chính thức dưới đây; các số liệu chưa có nguồn xác thực được lược bỏ.
           </p>
           <ol className={styles.sourceList}>
-            {VILLAGE_SOURCES.map((source) => (
-              <li key={source.id}>
-                <a href={source.url} target="_blank" rel="noopener noreferrer">
-                  {source.publisher}: {source.label}
-                </a>
-                <p className={styles.sourceNote}>{source.note}</p>
-              </li>
-            ))}
+            {VILLAGE_SOURCES.map((source) => {
+              const isHighlighted = returnOrigin?.sourceId === source.id;
+              return (
+                <li
+                  key={source.id}
+                  id={sourceAnchorId(source.id)}
+                  tabIndex={-1}
+                  className={styles.sourceItem}
+                  data-active={isHighlighted || undefined}
+                >
+                  <div className={styles.sourceHead}>
+                    <a href={source.url} target="_blank" rel="noopener noreferrer">
+                      {source.publisher}: {source.label}
+                    </a>
+                    {isHighlighted && returnOrigin && (
+                      <button
+                        type="button"
+                        className={styles.backToRef}
+                        onClick={() => returnToPassage(returnOrigin.refId)}
+                      >
+                        <Icon name="arrowLeft" />
+                        <span>Quay lại {returnOrigin.sectionLabel}</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className={styles.sourceNote}>{source.note}</p>
+                </li>
+              );
+            })}
           </ol>
         </div>
       </section>

@@ -9,6 +9,21 @@
   align-items: center;
   gap: 6px;
 }
+.toneDot {
+  flex: none;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+}
+.dotNight {
+  background: var(--night);
+}
+.dotLeaf {
+  background: var(--leaf);
+}
+.dotKraft {
+  background: var(--paused);
+}
 .farm a {
   color: var(--ink);
 }
@@ -24,17 +39,47 @@
   min-inline-size: 96px;
 }
 .qtyTrack {
+  display: flex;
+  gap: 2px;
   inline-size: 100%;
-  block-size: 6px;
+  block-size: 8px;
   border-radius: 999px;
   background: var(--mist);
   overflow: hidden;
   border: 1px solid var(--line);
 }
 .qtyFill {
+  flex: 1;
+  transform-origin: left;
   display: block;
   block-size: 100%;
   background: var(--leaf);
+}
+.qtySeg {
+  display: block;
+  block-size: 100%;
+  flex-basis: 0;
+  min-inline-size: 0;
+}
+.qtySegNight {
+  background: var(--night);
+}
+.qtySegLeaf {
+  background: var(--leaf);
+}
+.qtySegKraft {
+  background: var(--paused);
+}
+.qtySegOver {
+  background: var(--error);
+}
+.qtySegRest {
+  background: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .qtyFill {
+    transition: transform var(--dur-1) var(--ease-out-soft);
+  }
 }
 .sub,
 .warning {
@@ -150,4 +195,160 @@
 }
 .bidLine b {
   color: var(--ink);
+}
+.bidNoteRow td {
+  padding-block-start: 6px;
+}
+.bidNote {
+  margin: 0;
+  padding: 6px 10px;
+  border-inline-start: 2px solid var(--kraft);
+  background: var(--mist);
+  border-radius: 0 6px 6px 0;
+  font-size: 13px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.bidNote span {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* Ngăn đề nghị chỉnh sửa chào giá (BUY-07): giữ phương án hiện tại và đối chiếu thay đổi. */
+.revStack {
+  display: grid;
+  gap: 16px;
+}
+.revCurrentOffer {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--paper-warm);
+  border: 1px solid var(--paper-warm-line);
+  border-radius: var(--radius-control);
+  font-variant-numeric: tabular-nums;
+}
+.revCurrentHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.revCurrentEyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--night);
+}
+.revCurrentTotal {
+  font-size: var(--text-lg);
+  font-weight: 600;
+  color: var(--night);
+}
+.revCurrentMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.revCurrentMeta strong {
+  color: var(--ink);
+}
+.revCurrentLines {
+  margin: 0;
+  padding: 8px 0 0;
+  list-style: none;
+  border-top: 1px dashed var(--paper-warm-line);
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.revCurrentLines li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.revCurrentLines span {
+  color: var(--muted);
+}
+.revCurrentNote {
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--paper-warm-line);
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.revForm {
+  display: grid;
+  gap: 12px;
+}
+.revDeltaBox {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--tone-accent-border);
+  background: var(--tone-accent-bg);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.revDeltaHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+.revDeltaHead strong {
+  color: var(--night);
+}
+.revDeltaBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.revDeltaDown {
+  background: var(--tone-success-bg);
+  color: var(--tone-success-ink);
+}
+.revDeltaUp {
+  background: var(--tone-warn-bg);
+  color: var(--tone-warn-ink);
+}
+.revDeltaNeutral {
+  background: var(--paper);
+  color: var(--muted);
+}
+.revDeltaList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.revDeltaList li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.revRecord {
+  display: grid;
+  gap: 8px;
+}
+.revRecord h4 {
+  margin: 0;
+  font-size: var(--text-base);
+  color: var(--night);
 }

@@ -17,6 +17,11 @@ export interface Thread extends ThreadContext {
   buyerId: string;
   buyerName: string;
   farmName: string;
+  farmSlug?: string;
+  retailOrder?: boolean;
+  contextCode?: string | null;
+  contextTitle?: string | null;
+  retailDispute?: boolean;
   unread: number;
   lastMessageAt?: string | null;
   /** Trích tin cuối; `null` khi tin đó đã thu hồi, chuỗi rỗng khi chỉ có ảnh hoặc thẻ. */
@@ -30,6 +35,7 @@ export const openThread = (context: ThreadContext) =>
 export interface Message {
   id: string;
   senderId: string;
+  senderRole?: string;
   senderName: string;
   body: string;
   createdAt: string;

@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { apiFetch, ApiError, json } from '../../lib/api';
 import { safeReturn } from '../../lib/format';
 import { notify } from '../../lib/notify';
+import type { NotificationCategory } from './grouping';
 
 export interface NotificationPreferences {
   emailOrders: boolean;
@@ -20,6 +21,8 @@ export interface NotificationItem {
   title: string;
   body: string | null;
   link: string | null;
+  /** Ngữ cảnh bổ sung từ máy chủ (tên vườn, mã đơn/hồ sơ) để phân biệt trước khi mở. */
+  contextLabel?: string | null;
   read: boolean;
   createdAt: string;
 }
@@ -30,6 +33,9 @@ export interface NotificationPage {
   page: number;
   pageSize: number;
   hasMore: boolean;
+  capabilities?: {
+    serverFilter?: boolean;
+  };
   items: NotificationItem[];
 }
 
@@ -146,41 +152,95 @@ export function useNotificationPreferences(userId?: string) {
   });
 }
 
-/** Vài thông báo mới nhất cho chuông trên header; chỉ tải khi chuông đang mở. */
-export function useLatestNotifications(userId: string, pageSize: number, enabled: boolean) {
+/** Các thông báo mới nhất cho bảng chuông trên header; chỉ tải khi chuông đang mở. */
+export function useLatestNotifications(
+  userId: string,
+  pageSize: number,
+  enabled: boolean,
+  options?: { unreadOnly?: boolean; reviewOnly?: boolean; serverFilter?: boolean },
+) {
+  const unreadOnly = Boolean(options?.unreadOnly || options?.reviewOnly);
+  const useServerReview = Boolean(options?.serverFilter && options?.reviewOnly);
   return useQuery({
-    queryKey: [...notificationsKey, 'latest', userId, pageSize],
-    queryFn: ({ signal }) =>
-      apiFetch<NotificationPage>(`/api/notifications?page=1&pageSize=${pageSize}`, { signal }),
+    queryKey: [
+      ...notificationsKey,
+      'latest',
+      userId,
+      pageSize,
+      unreadOnly ? 'unread' : 'all',
+      useServerReview ? 'review' : 'any',
+    ],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams({
+        page: '1',
+        pageSize: String(pageSize),
+      });
+      if (unreadOnly) params.set('unread', '1');
+      if (useServerReview) params.set('review', '1');
+      return apiFetch<NotificationPage>(`/api/notifications?${params.toString()}`, { signal });
+    },
     enabled,
     staleTime: 20_000,
   });
 }
 
-export function useNotificationFeed(userId?: string, unreadOnly = false) {
+export interface NotificationFeedOptions {
+  unreadOnly?: boolean;
+  reviewOnly?: boolean;
+  category?: NotificationCategory;
+  /** Bật khi máy chủ báo `capabilities.serverFilter: true` để lọc trước khi chia trang. */
+  serverFilter?: boolean;
+}
+
+export function useNotificationFeed(
+  userId?: string,
+  options: boolean | NotificationFeedOptions = false,
+) {
+  const opts: NotificationFeedOptions =
+    typeof options === 'boolean' ? { unreadOnly: options } : options;
+  const unreadOnly = Boolean(opts.unreadOnly || opts.reviewOnly);
+  const useServerReview = Boolean(opts.serverFilter && opts.reviewOnly);
+  const useServerCategory = opts.serverFilter && opts.category ? opts.category : undefined;
+
   return useInfiniteQuery({
-    queryKey: [...notificationsKey, 'feed', userId, unreadOnly ? 'unread' : 'all'],
+    queryKey: [
+      ...notificationsKey,
+      'feed',
+      userId,
+      unreadOnly ? 'unread' : 'all',
+      useServerReview ? 'review' : 'any',
+      useServerCategory ?? 'all-types',
+    ],
     initialPageParam: 1,
-    queryFn: ({ pageParam, signal }) =>
-      apiFetch<NotificationPage>(
-        `/api/notifications?page=${pageParam}&pageSize=20${unreadOnly ? '&unread=1' : ''}`,
-        { signal },
-      ),
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({
+        page: String(pageParam),
+        pageSize: '20',
+      });
+      if (unreadOnly) params.set('unread', '1');
+      if (useServerReview) params.set('review', '1');
+      if (useServerCategory) params.set('category', useServerCategory);
+      return apiFetch<NotificationPage>(`/api/notifications?${params.toString()}`, { signal });
+    },
     getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.page + 1 : undefined),
     enabled: Boolean(userId),
     staleTime: 20_000,
   });
 }
 
+export type MarkReadInput = string | string[] | null;
+
 export function useMarkNotificationsRead() {
   const client = useQueryClient();
   const refresh = () => client.invalidateQueries({ queryKey: notificationsKey });
   return useMutation({
-    mutationFn: (id: string | null) =>
-      apiFetch('/api/notifications/read', {
+    mutationFn: (target: MarkReadInput) => {
+      const ids = target === null ? undefined : Array.isArray(target) ? target : [target];
+      return apiFetch('/api/notifications/read', {
         method: 'POST',
-        body: JSON.stringify(id ? { ids: [id] } : {}),
-      }),
+        body: JSON.stringify(ids ? { ids } : {}),
+      });
+    },
     onSuccess: refresh,
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) return refresh();

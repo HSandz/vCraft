@@ -2,18 +2,21 @@ import { useEffect, useId, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { Drawer } from '../../components/drawer';
+import { Icon } from '../../components/icons';
+import { PanelPresence } from '../../components/panel-presence';
 import { Button, ConfirmDialog, Field, StatusPill } from '../../components/ui';
 import { TextField } from '../../components/controls';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { QueryContent } from '../workspace/layout';
 import { Control, Feedback, useWrite } from '../workspace/forms';
-import {
-  saveNotificationPreferences,
-  useNotificationPreferences,
-  type NotificationPreferences,
-} from '../notifications/api';
+import { saveNotificationPreferences, useNotificationPreferences } from '../notifications/api';
 import workspace from '../workspace/workspace.module.css';
+import {
+  buildNotificationPrefGroups,
+  buildNotificationPrefsPayload,
+  partitionAccountSessions,
+} from './account-profile-model';
 import {
   addressKey,
   anonymizeAccount,
@@ -158,45 +161,47 @@ export function AddressBook({
             >
               Thêm địa chỉ
             </Button>
-            {editing && (
-              <Drawer
-                open
-                size="wide"
-                title={editing === 'new' ? 'Địa chỉ mới' : `Địa chỉ ${editing.label}`}
-                onClose={close}
-                footer={
-                  <>
-                    {editing !== 'new' && (
-                      <Button
-                        type="button"
-                        tone="dangerQuiet"
-                        onClick={() => remove.run(null, editing.id)}
-                        busy={remove.isPending}
-                        disabled={saving}
-                      >
-                        Xóa địa chỉ
+            <PanelPresence>
+              {editing && (
+                <Drawer
+                  open
+                  size="wide"
+                  title={editing === 'new' ? 'Địa chỉ mới' : `Địa chỉ ${editing.label}`}
+                  onClose={close}
+                  footer={
+                    <>
+                      {editing !== 'new' && (
+                        <Button
+                          type="button"
+                          tone="dangerQuiet"
+                          onClick={() => remove.run(null, editing.id)}
+                          busy={remove.isPending}
+                          disabled={saving}
+                        >
+                          Xóa địa chỉ
+                        </Button>
+                      )}
+                      <Button form={formId} busy={saving} disabled={remove.isPending}>
+                        Lưu địa chỉ
                       </Button>
-                    )}
-                    <Button form={formId} busy={saving} disabled={remove.isPending}>
-                      Lưu địa chỉ
-                    </Button>
-                  </>
-                }
-              >
-                <AddressForm
-                  key={editing === 'new' ? 'new' : editing.id}
-                  formId={formId}
-                  onBusy={setSaving}
-                  item={editing === 'new' ? undefined : editing}
-                  onDirtyChange={onDirtyChange}
-                  onSaved={() => {
-                    close();
-                    notify.success('Đã lưu địa chỉ.');
-                    void client.invalidateQueries({ queryKey });
-                  }}
-                />
-              </Drawer>
-            )}
+                    </>
+                  }
+                >
+                  <AddressForm
+                    key={editing === 'new' ? 'new' : editing.id}
+                    formId={formId}
+                    onBusy={setSaving}
+                    item={editing === 'new' ? undefined : editing}
+                    onDirtyChange={onDirtyChange}
+                    onSaved={() => {
+                      close();
+                      notify.success('Đã lưu địa chỉ.');
+                      void client.invalidateQueries({ queryKey });
+                    }}
+                  />
+                </Drawer>
+              )}
+            </PanelPresence>
           </>
         )}
       </QueryContent>
@@ -455,58 +460,104 @@ export function Devices({ user }: { user: User }) {
     <section className={workspace.panel}>
       <h2 id="phien">Phiên đăng nhập</h2>
       <QueryContent query={query}>
-        {(sessions) => (
-          <>
-            <ul className={styles.accountList}>
-              {sessions
-                .filter((session, index) => showAll || index < 3 || session.current)
-                .map((session) => (
-                  <li key={session.id}>
-                    <div>
-                      <strong>{session.current ? 'Thiết bị này' : 'Thiết bị khác'}</strong>
-                      <div>
-                        Đăng nhập lúc {dateTime(session.createdAt)}, hoạt động{' '}
-                        {dateTime(session.lastActiveAt)}
+        {(sessions) => {
+          const { current, others } = partitionAccountSessions(sessions);
+          const visibleOthers = showAll ? others : others.slice(0, 3);
+          const hiddenCount = Math.max(0, others.length - visibleOthers.length);
+          return (
+            <div className={styles.sessionsStack}>
+              {current && (
+                <div className={styles.sessionCurrent} aria-label="Phiên hiện tại">
+                  <div className={styles.sessionHead}>
+                    <strong>Thiết bị này</strong>
+                    <StatusPill status="active" label="Đang dùng" />
+                  </div>
+                  <p className={styles.sessionPrimaryTime}>
+                    Hoạt động gần nhất:{' '}
+                    <time dateTime={current.lastActiveAt}>{dateTime(current.lastActiveAt)}</time>
+                  </p>
+                  <p className={styles.sessionMeta}>
+                    Đăng nhập lúc{' '}
+                    <time dateTime={current.createdAt}>{dateTime(current.createdAt)}</time>
+                  </p>
+                </div>
+              )}
+
+              <div className={styles.sessionsOtherHeader}>
+                <div>
+                  <h3>Các phiên khác ({others.length})</h3>
+                  <p className={styles.sessionMeta}>
+                    {others.length > 0
+                      ? `Nút đăng xuất chỉ đóng ${others.length} phiên bên dưới, giữ nguyên thiết bị này.`
+                      : 'Không có phiên đăng nhập nào khác đang hoạt động.'}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  tone="secondary"
+                  busy={write.isPending}
+                  disabled={others.length === 0}
+                  onClick={() => write.run(null, undefined)}
+                >
+                  {others.length > 0
+                    ? `Đăng xuất ${others.length} phiên khác`
+                    : 'Đăng xuất các thiết bị khác'}
+                </Button>
+              </div>
+              <Feedback error={write.error} />
+
+              {visibleOthers.length > 0 && (
+                <ul className={`${styles.accountList} ${styles.sessionList}`}>
+                  {visibleOthers.map((session) => (
+                    <li key={session.id} className={styles.sessionRow}>
+                      <div className={styles.sessionRowMain}>
+                        <div className={styles.sessionPrimaryTime}>
+                          Hoạt động gần nhất:{' '}
+                          <strong>
+                            <time dateTime={session.lastActiveAt}>
+                              {dateTime(session.lastActiveAt)}
+                            </time>
+                          </strong>
+                        </div>
+                        <span className={styles.sessionTag}>Phiên khác</span>
                       </div>
-                    </div>
-                  </li>
-                ))}
-            </ul>
-            {sessions.some((s, i) => i >= 3 && !s.current) && (
-              <Button
-                type="button"
-                tone="quiet"
-                aria-expanded={showAll}
-                onClick={() => setShowAll(!showAll)}
-              >
-                {showAll ? 'Thu gọn' : `Xem tất cả ${sessions.length} phiên`}
-              </Button>
-            )}
-            <Feedback error={write.error} />
-            <Button
-              type="button"
-              tone="secondary"
-              busy={write.isPending}
-              disabled={sessions.every((session) => session.current)}
-              onClick={() => write.run(null, undefined)}
-            >
-              Đăng xuất các thiết bị khác
-            </Button>
-          </>
-        )}
+                      <details className={styles.sessionDetails}>
+                        <summary>Xem mốc đăng nhập</summary>
+                        <p>
+                          Đăng nhập lúc{' '}
+                          <time dateTime={session.createdAt}>{dateTime(session.createdAt)}</time> ·
+                          Hoạt động cuối{' '}
+                          <time dateTime={session.lastActiveAt}>
+                            {dateTime(session.lastActiveAt)}
+                          </time>
+                        </p>
+                      </details>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {others.length > 3 && (
+                <div>
+                  <Button
+                    type="button"
+                    tone="quiet"
+                    aria-expanded={showAll}
+                    onClick={() => setShowAll(!showAll)}
+                  >
+                    {showAll
+                      ? 'Thu gọn danh sách phiên'
+                      : `Xem thêm ${hiddenCount} phiên khác (tổng ${others.length})`}
+                  </Button>
+                </div>
+              )}
+            </div>
+          );
+        }}
       </QueryContent>
     </section>
   );
 }
-
-const PREF_LABELS: [keyof NotificationPreferences, string][] = [
-  ['emailOrders', 'Email về đơn hàng, báo giá và lịch tham quan'],
-  ['emailDisputes', 'Email về khiếu nại và hòa giải'],
-  ['emailPayouts', 'Email về giải ngân ví nhà vườn'],
-  ['emailMarketing', 'Email bản tin mùa hoa và sự kiện làng nghề'],
-  ['zaloOrders', 'Zalo / SMS cho cập nhật đơn hàng'],
-  ['zaloUrgent', 'Zalo / SMS khẩn (lời mời báo giá, hạn giao, khiếu nại)'],
-];
 
 export function NotificationPrefsPanel({
   user,
@@ -517,11 +568,20 @@ export function NotificationPrefsPanel({
 }) {
   const client = useQueryClient();
   const query = useNotificationPreferences(user.id);
+  const groups = buildNotificationPrefGroups(user);
+  const visibleKeys = groups.flatMap((group) => group.items.map((item) => item.key));
   const save = useWrite(
-    (form: FormData) =>
-      saveNotificationPreferences(
-        Object.fromEntries(PREF_LABELS.map(([key]) => [key, form.has(key)])),
-      ),
+    (form: FormData) => {
+      const stored = query.data;
+      if (!stored) return Promise.reject(new Error('Chưa tải được tùy chọn thông báo.'));
+      const checked = new Set<string>(visibleKeys.filter((key) => form.has(key)));
+      return saveNotificationPreferences(
+        buildNotificationPrefsPayload(stored, visibleKeys, checked) as unknown as Record<
+          string,
+          boolean
+        >,
+      );
+    },
     (saved) => {
       client.setQueryData(['notifications', 'preferences', user.id], saved);
       onDirtyChange?.(false);
@@ -532,10 +592,21 @@ export function NotificationPrefsPanel({
   return (
     <section className={workspace.panel}>
       <h2 id="tuy-chon">Tùy chọn nhận thông báo</h2>
-      <p>
-        Thư bảo mật tài khoản (xác minh email, đặt lại mật khẩu, 2FA) luôn được gửi và không thể
-        tắt.
-      </p>
+      <div className={styles.prefLockedRow} role="note" aria-label="Thông báo bảo mật bắt buộc">
+        <span className={styles.prefLockedIcon} aria-hidden="true">
+          <Icon name="shieldCheck" />
+        </span>
+        <div className={styles.prefLockedBody}>
+          <div className={styles.prefLockedHead}>
+            <strong>Email bảo mật tài khoản</strong>
+            <StatusPill status="active" label="Luôn bật" />
+          </div>
+          <p>
+            Thư xác minh email, đặt lại mật khẩu và mã xác thực hai bước (2FA) luôn được gửi và
+            không thể tắt.
+          </p>
+        </div>
+      </div>
       <QueryContent query={query}>
         {(prefs) => (
           <form
@@ -544,11 +615,25 @@ export function NotificationPrefsPanel({
             onChange={() => onDirtyChange?.(true)}
             onSubmit={(event) => save.submit(event, new FormData(event.currentTarget))}
           >
-            {PREF_LABELS.map(([key, label]) => (
-              <label key={key} className={styles.accountCheckbox}>
-                <input type="checkbox" name={key} defaultChecked={prefs[key]} /> {label}
-              </label>
-            ))}
+            <div className={styles.prefGroups}>
+              {groups.map((group) => (
+                <fieldset key={group.id} className={styles.prefGroup}>
+                  <legend>{group.title}</legend>
+                  <p className={styles.prefGroupHint}>{group.description}</p>
+                  <div className={styles.prefItems}>
+                    {group.items.map((item) => (
+                      <label key={item.key} className={styles.prefOption}>
+                        <input type="checkbox" name={item.key} defaultChecked={prefs[item.key]} />
+                        <span>
+                          <strong>{item.title}</strong>
+                          <span>{item.description}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
             <Feedback error={save.error} />
             <Button type="submit" busy={save.isPending}>
               Lưu tùy chọn thông báo

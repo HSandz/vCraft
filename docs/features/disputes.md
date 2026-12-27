@@ -14,6 +14,8 @@ Khiếu nại ba bên áp dụng với đơn sỉ có ký quỹ theo FR-DIS-01�
 
 `draft → awaiting_vendor_response → under_mediation → resolved → closed`. Khi khách gửi bản nháp đủ ảnh, giao dịch chuyển phần hàng sang `disputed`, ghi bút toán đóng băng và báo vườn, điều phối. Chủ vườn chấp nhận có thể đi thẳng từ chờ phản hồi sang quyết toán. Khi có đối chứng hoặc quá 24 giờ, hệ thống chuyển sang hòa giải. Quyết toán hoàn tiền tách phần khách được hoàn và phần được giải ngân cho vườn sau phí. Với giao bù, quyết định tạo chuyến riêng. Cửa sổ kiểm nhận mở lại sau khi có PoD của chuyến đó.
 
+Khi [hồ sơ sỉ được quyết toán](../../apps/api/src/modules/disputes/disputes.service.ts), mỗi bên nhận [liên kết đến chính hồ sơ](notifications.md#mở-đúng-giao-dịch-từ-chuông-và-danh-sách) trong kênh tương ứng. Từ tài khoản khách và chủ vườn, mở chuông và kiểm tra cả hai thấy cùng kết quả, đúng quyền phản hồi của mình.
+
 ### Hạn giao bù
 
 Quyết toán phán quyết giao bù đặt `replacementDueAt` = 48 giờ sau đó; hạn hiện ở hồ sơ, danh sách khiếu nại và thẻ chuyến giao bù. Chuyến giao bù giao hỏng thì về chờ để giao lại trong hạn. Quá hạn mà chuyến chưa bàn giao, tác vụ nền hủy chuyến, mở lại hồ sơ `closed → under_mediation`, xóa phán quyết, đóng băng ký quỹ lại (khóa sổ `freeze:<id>:2`, khi quyết toán `unfreeze:<id>:2`) và báo khách, vườn, điều phối. Hồ sơ mở lại chỉ còn hoàn tiền hoặc bác; chọn giao bù trả `409 REPLACEMENT_NOT_ALLOWED` và giao diện ẩn lựa chọn này. Giao diện chỉ hiện “Hạn giao bù” khi hạn còn ở phía trước: quá hạn mà chưa giao thì hồ sơ đã mở lại, nên hạn đã qua nghĩa là giao xong.
@@ -38,11 +40,17 @@ Lớp dữ liệu và lỗi theo trường: khiếu nại sỉ gọi API qua [di
 
 ### Danh sách khiếu nại theo phần hàng
 
-Danh sách dùng bảng có mã đơn, nhà vườn, vấn đề và trạng thái. Mã đơn mở hồ sơ theo vai trò hiện tại. Khi chưa có hồ sơ, trang chỉ dẫn tạo khiếu nại từ phần hàng cần kiểm nhận. Các hồ sơ và quyền xem tiếp tục đến từ API hiện có. [Giao diện khiếu nại](../../apps/web/src/features/disputes/pages.tsx).
+[Hàng chờ sỉ và lẻ](../../apps/web/src/features/disputes/claim-queue.tsx) hiển thị 15 hồ sơ mỗi trang, đưa hồ sơ đến lượt người xem lên trước và cho lọc riêng. Khách thấy bản nháp cần gửi. Vườn thấy hồ sơ chờ phản hồi hoặc cần giao bù. Điều phối thấy việc cần quyết định, tài chính thấy việc cần quyết toán. [Thứ tự ưu tiên](../../apps/web/src/features/disputes/claim-priority.ts) dùng hạn đang áp dụng hoặc thời điểm tạo, tránh dùng hạn phản hồi của vòng đã kết thúc.
+
+Thành viên có thể vừa mua vừa bán. `GET /api/disputes` và `GET /api/retail-disputes` nhận `as=buyer` hoặc `as=farm` để thu hẹp danh sách sau kiểm quyền, trước giới hạn 100 hồ sơ mới nhất. Các số đếm trong bộ lọc tính trên danh sách trả về. Bỏ tham số vẫn xem được tập hợp mà tài khoản có quyền đọc. Giá trị khác bị từ chối với 422. Chỉ người lập thấy bản nháp. Phía bán sỉ yêu cầu chủ vườn đang hoạt động. [Đơn lẻ](retail.md) cho nhân viên vườn đang hoạt động xem hồ sơ đã gửi nhưng chỉ chủ vườn được phản hồi.
 
 ### Chi tiết khiếu nại đơn sỉ
 
-Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:id` và đếm ngược khi hồ sơ đang chờ nhà vườn phản hồi. Nút chính đưa khách mua đến phần gửi bản nháp, nhà vườn đến phần phản hồi, điều phối đến phần ra quyết định, hoặc tài chính đến phần quyết toán tùy vào bước của hồ sơ. Nội dung hồ sơ chia thành các khối có tiêu đề ([claim-sections.tsx](../../apps/web/src/features/disputes/claim-sections.tsx), dùng chung với khiếu nại bán lẻ): **Nội dung khiếu nại** (nút hội thoại và liên kết xem đơn nằm ở đầu khối; lý do, hướng xử lý và số tiền đề nghị là các dữ kiện `FactList`; mô tả của khách là đoạn trích có nhãn), **Ảnh minh chứng** (nhóm “Khách mua gửi” và “Nhà vườn đối chứng” riêng), **Phản hồi của nhà vườn** và **Quyết định** (quyết định, hoàn tiền, ghi chú). Khối chưa có dữ liệu thì ẩn. Ảnh minh chứng mở trong khung xem ảnh, phần lịch sử đọc từ API và hiện trạng thái, thời điểm cùng lý do nếu có. Khi gửi biểu mẫu, máy chủ tiếp tục kiểm tra quyền và phiên bản hồ sơ trước khi lưu.
+Dải trạng thái lấy hạn `vendorResponseDueAt` từ `GET /api/disputes/:id` và đếm ngược khi hồ sơ đang chờ nhà vườn phản hồi. Liên kết phụ đưa người đang xử lý đến đúng biểu mẫu gửi bản nháp, phản hồi, quyết định hoặc quyết toán. Chỉ nút trong biểu mẫu mới thực hiện thao tác.
+
+[Các khối đọc hồ sơ](../../apps/web/src/features/disputes/claim-sections.tsx) dùng chung cho đơn sỉ và bán lẻ. **Nội dung khiếu nại** đặt lý do, hướng xử lý và số tiền đề nghị cạnh mô tả của khách. Từ đây có thể mở hội thoại khi có quyền và xem đơn sỉ. **Ảnh minh chứng** tách ảnh khách gửi và ảnh vườn đối chứng, bấm ảnh để xem lớn. **Phản hồi của nhà vườn** và **Quyết định** hiện khi có dữ liệu. Lịch sử lấy trạng thái, thời điểm và lý do từ API. Khi gửi biểu mẫu, máy chủ kiểm tra quyền và phiên bản hồ sơ trước khi lưu.
+
+Chi tiết giao bù dùng `replacementStatus` của chuyến thực. Chỉ nhắc hạn khi chuyến ở `planned` hoặc `in_transit`. Khi đã giao, hồ sơ hiển thị kết quả thay cho lời nhắc quá hạn. Nút ở bản nháp dẫn đến mục bổ sung ảnh và gửi, không tự gửi khi bấm liên kết.
 
 ## Backend
 
@@ -68,7 +76,9 @@ Hạn giao bù và phần giao thiếu được kiểm ở [wholesale-recovery.t
 
 Trong 24 giờ kiểm nhận, khách tạo hồ sơ từ [chi tiết đơn bán lẻ](retail.md) và tải ảnh riêng tư. Khi gửi hồ sơ, API khóa đơn, đóng băng ký quỹ và chuyển sang đang xử lý khiếu nại. Nhà vườn chấp nhận hoặc gửi ảnh đối chứng trong 24 giờ. Hồ sơ có đối chứng hoặc quá hạn đi đến điều phối để hòa giải, sau đó tài chính xác thực hai bước để quyết toán. Kết quả hoàn toàn bộ hoặc hoàn một phần được ghi vào sổ tiền và hàng chờ đối soát.
 
-Màn chi tiết khiếu nại bán lẻ dùng cùng các khối đọc với đơn sỉ ([retail/disputes.tsx](../../apps/web/src/features/retail/disputes.tsx)); biểu mẫu gửi, phản hồi, quyết định và quyết toán nằm trong khối “Xử lý hồ sơ” riêng bên dưới. Hồ sơ bán lẻ dùng cùng bảng `disputes` với khóa ngoại riêng đến đơn lẻ và dùng đường dẫn `/khieu-nai/ban-le/:id`. Khiếu nại lẻ hỗ trợ hoàn toàn bộ, hoàn một phần và bác yêu cầu. Luồng giao bù của đơn sỉ vẫn nằm ở nhánh hậu cần sỉ.
+Từ [hồ sơ bán lẻ](../../apps/web/src/features/retail/disputes.tsx), khách mở `/khieu-nai/ban-le/:id`, nhà vườn mở `/quan-ly/khieu-nai/ban-le/:id`. Một liên kết cũ từ thông báo được điều hướng theo quan hệ thực của tài khoản với đơn sau khi API cho phép đọc. Nhân viên vườn chỉ đọc. Biểu mẫu trong **Xử lý hồ sơ** dành cho bên có quyền ở bước hiện tại. Khiếu nại lẻ có thể hoàn toàn bộ, hoàn một phần hoặc bác yêu cầu. Cả hai luồng dùng bảng `disputes` với khóa ngoại riêng đến đơn lẻ. Chỉ đơn sỉ có giao bù.
+
+Chủ vườn đã bật xác thực hai bước cần phiên còn hiệu lực khi **Chấp nhận hoàn tiền**. **Gửi đối chứng** cần ảnh và không yêu cầu bước xác thực này. [Dịch vụ bán lẻ](../../apps/api/src/modules/retail/retail-disputes.service.ts) kiểm tra lại trong giao dịch. Nếu máy chủ trả `403 TWO_FACTOR_REQUIRED`, trang giữ nội dung, cập nhật phiên và cho xác thực ngay tại chỗ. Sau đó chủ vườn kiểm tra lại và bấm **Gửi phản hồi**. Trang không tự gửi lại. Tài chính xác thực khi quyết toán. [Kiểm thử khôi phục phiên](../../tests/e2e/factor-recovery.spec.ts) dùng hồ sơ mẫu và mô phỏng phiên hết hạn để kiểm tra số lần gửi.
 
 ## Truy cập dữ liệu bằng entity (19/12/2026)
 
@@ -76,7 +86,7 @@ Màn chi tiết khiếu nại bán lẻ dùng cùng các khối đọc với đ�
 
 ## Nút phụ và thông báo trên luồng khiếu nại (20/12/2026)
 
-- Trong [pages.tsx](../../apps/web/src/features/disputes/pages.tsx), gửi khiếu nại báo kết quả bằng toast (`notify.success`); các liên kết `Mở bản nháp` và `Xem đơn hàng` dùng `ActionLink tone="quiet"`.
+- Trong [pages.tsx](../../apps/web/src/features/disputes/pages.tsx), gửi khiếu nại báo kết quả bằng thông báo ngắn. **Mở bản nháp** nằm cạnh nút gửi. **Xem đơn hàng** là liên kết phụ trong nội dung hồ sơ sỉ.
 
 ## Khiếu nại trên bảng việc BQL (22/12/2026)
 
@@ -84,4 +94,4 @@ Màn chi tiết khiếu nại bán lẻ dùng cùng các khối đọc với đ�
 
 ## Bố cục trang khiếu nại (23/12/2026)
 
-Trang chi tiết dùng hai cột: nội dung, minh chứng và giao bù ở cột chính; trạng thái, quyết định và lịch sử ở cột phải. Nút "Gửi khiếu nại trong thời hạn kiểm nhận" mở biểu mẫu trong `Drawer` rộng ([pages.tsx](../../apps/web/src/features/disputes/pages.tsx)). API và quyền không đổi.
+Trên máy tính, nội dung, minh chứng và giao bù ở cột chính. Trạng thái, quyết định và lịch sử ở cột phải. Khi còn một cột, trạng thái và quyết định đứng trước nội dung. Lịch sử nằm sau biểu mẫu. Ở bản nháp và bước chờ vườn phản hồi, bấm **Thông tin đơn** hoặc dùng Enter hay phím cách để xem các bên, mã đầy đủ, ngày lập và giá trị. Hạn phản hồi luôn hiện. Với hồ sơ đã có quyết định hoặc đang giao bù, các dữ kiện vẫn mở. Nút **Gửi khiếu nại trong thời hạn kiểm nhận** mở biểu mẫu trong [ngăn bên của trang đơn sỉ](../../apps/web/src/features/disputes/pages.tsx).

@@ -1,6 +1,7 @@
 import controls from '../../components/ui.module.css';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { FactList } from '../../components/fact-list';
+import { PanelPresence, usePanelDialog } from '../../components/panel-presence';
 import { Button, Notice, StatusPill } from '../../components/ui';
 import { notify } from '../../lib/notify';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -102,10 +103,6 @@ const transactionColumns: Column<Transaction>[] = [
 
 function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanelData }) {
   const [selection, setSelection] = useState<Intent>();
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (selection && dialog.current && !dialog.current.open) dialog.current.showModal();
-  }, [selection]);
   const settled = new Set(data.history.map(({ intentId }) => intentId));
   const transactions = data.history.filter((row) => !settled.has(row.id));
   const create = useWrite(
@@ -210,23 +207,43 @@ function PaymentContent({ orderId, data }: { orderId: string; data: PaymentPanel
           <Feedback error={vat.error} />
         </div>
       )}
-      <dialog
-        ref={dialog}
-        className={`${workspace.panel} ${controls.dialog}`}
-        onClose={() => setSelection(undefined)}
-        aria-labelledby="payment-dialog-title"
-      >
+      <PanelPresence>
         {selection && (
-          <IntentContent
+          <PaymentIntentDialog
             key={selection.id}
             orderId={orderId}
             intent={selection}
             onReplace={setSelection}
-            close={() => dialog.current?.close()}
+            onClose={() => setSelection(undefined)}
           />
         )}
-      </dialog>
+      </PanelPresence>
     </div>
+  );
+}
+
+function PaymentIntentDialog({
+  orderId,
+  intent,
+  onReplace,
+  onClose,
+}: {
+  orderId: string;
+  intent: Intent;
+  onReplace: (next: Intent) => void;
+  onClose: () => void;
+}) {
+  const { ref, onClose: handleClose, inert } = usePanelDialog(true, onClose);
+  return (
+    <dialog
+      ref={ref}
+      inert={inert}
+      className={`${workspace.panel} ${controls.dialog}`}
+      onClose={handleClose}
+      aria-labelledby="payment-dialog-title"
+    >
+      <IntentContent orderId={orderId} intent={intent} onReplace={onReplace} close={onClose} />
+    </dialog>
   );
 }
 

@@ -1,4 +1,5 @@
 .panel {
+  flex-direction: column;
   border: 0;
   padding: 0;
   background: var(--paper);
@@ -39,7 +40,6 @@
 /* Cột flex: thân cuộn, chân (nếu có) luôn ở đáy. */
 .panel[open] {
   display: flex;
-  flex-direction: column;
 }
 .drawerRight.wide,
 .drawerLeft.wide {
@@ -117,6 +117,9 @@
 
 .mediaDialog {
   --panel-exit: translateY(24px);
+  --panel-display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-rows: minmax(0, 1fr);
   margin: auto;
   width: min(920px, calc(100vw - 48px));
   max-width: 100vw;
@@ -126,8 +129,6 @@
 }
 .mediaDialog[open] {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  grid-template-rows: minmax(0, 1fr);
 }
 .media {
   position: relative;
@@ -151,6 +152,7 @@
 }
 @media (max-width: 699px) {
   .mediaDialog {
+    --panel-display: flex;
     --panel-exit: translateY(100%);
     margin: auto auto 0;
     width: 100vw;
@@ -159,7 +161,6 @@
   }
   .mediaDialog[open] {
     display: flex;
-    flex-direction: column;
   }
   .media {
     flex: none;

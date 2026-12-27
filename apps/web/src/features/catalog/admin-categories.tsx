@@ -46,14 +46,14 @@ function Categories() {
           next="Thêm phân loại để nhà vườn sử dụng khi khai báo sản phẩm."
         >
           {(items) => (
-            <ul className={local.grid} aria-label="Danh sách phân loại">
+            <ul className={local.list} aria-label="Danh sách phân loại">
               {items.map((item) => {
                 const still = `${item.slug}-still`;
                 return (
-                  <li key={item.id} className={local.card}>
-                    <span className={local.picture}>
+                  <li key={item.id} className={local.row}>
+                    <span className={local.picture} aria-hidden="true">
                       {hasBrandImage(still) ? (
-                        <BrandImage name={still} alt="" sizes="64px" />
+                        <BrandImage name={still} alt="" sizes="48px" />
                       ) : (
                         <Icon name="flower" />
                       )}
@@ -62,8 +62,13 @@ function Categories() {
                       <Link to={`/hoa?phan-loai=${encodeURIComponent(item.slug)}`}>
                         {item.name}
                       </Link>
-                      <span>{item.productCount} sản phẩm công khai</span>
+                      <span className={local.mobileCount}>
+                        {item.productCount.toLocaleString('vi-VN')} sản phẩm công khai
+                      </span>
                     </div>
+                    <span className={local.count}>
+                      {item.productCount.toLocaleString('vi-VN')} sản phẩm
+                    </span>
                     <ActionMenu compact context={item.name}>
                       <MenuItem icon="edit" onSelect={() => setRenaming(item)}>
                         Đổi tên {item.name}

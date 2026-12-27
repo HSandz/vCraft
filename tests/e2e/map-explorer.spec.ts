@@ -8,12 +8,22 @@ test('Bản đồ vườn: chọn từ danh sách, xem trọn thẻ, đóng và 
   const first = page.getByRole('button', { name: /Xem ghim$/ }).first();
   await first.click();
   await expect(page).toHaveURL(/vuon=/);
-  const popup = page.locator('.leaflet-popup');
-  await expect(popup).toHaveCount(1);
-  await expect(popup.getByRole('link')).toBeFocused();
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  const sheet = page.getByRole('complementary', { name: /Chi tiết/ });
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet).toBeVisible();
+  const closeBtn = sheet.getByRole('button', { name: 'Đóng chi tiết nhà vườn' });
+  await expect(closeBtn).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  const heading = sheet.getByRole('heading', { level: 2 });
+  const farmName = ((await heading.textContent()) ?? '').trim();
+  const tip = page.locator('.leaflet-tooltip');
+  await expect(tip).toHaveCount(1);
+  await expect(tip).toBeVisible();
+  await expect(tip).toHaveText(farmName);
   await expect
     .poll(() =>
-      popup.evaluate((el) => {
+      tip.evaluate((el) => {
         const box = el.getBoundingClientRect();
         const map = el.closest('.leaflet-container')!.getBoundingClientRect();
         return (
@@ -25,25 +35,40 @@ test('Bản đồ vườn: chọn từ danh sách, xem trọn thẻ, đóng và 
       }),
     )
     .toBe(true);
-  await expect(
-    page.getByRole('complementary', { name: /Chi tiết/ }).getByRole('link', { name: 'Chỉ đường' }),
-  ).toBeInViewport();
+  await expect(heading).toBeInViewport();
+  await expect(sheet.getByRole('link', { name: 'Chỉ đường' })).toBeInViewport();
+  await expect(sheet.getByRole('link', { name: 'Xem hồ sơ' })).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/vuon=/);
-  await expect(popup).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(tip).toHaveCount(0);
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
   await expect(first).toBeFocused();
   if (mobile) await page.getByRole('radio', { name: 'Bản đồ', exact: true }).check();
   const marker = page.locator('.leaflet-marker-icon[title]').first();
   await marker.press('Enter');
-  await expect(popup).toBeVisible();
-  await page.getByRole('button', { name: 'Đóng chi tiết nhà vườn' }).click();
-  await expect(popup).toHaveCount(0);
+  await expect(page).toHaveURL(/vuon=/);
+  await expect(sheet).toHaveCount(1);
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await expect(tip).toBeVisible();
+  await expect(closeBtn).toBeFocused();
+  await expect(marker).toHaveAttribute('aria-pressed', 'true');
+  await closeBtn.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(tip).toHaveCount(0);
   await expect(page).not.toHaveURL(/vuon=/);
+  await expect(marker).toBeFocused();
+  await expect(marker).toHaveAttribute('aria-pressed', 'false');
   await marker.click();
-  await expect(popup).toBeVisible();
+  await expect(sheet).toHaveCount(1);
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await expect(tip).toBeVisible();
+  await expect(closeBtn).toBeFocused();
   await marker.click();
   await expect(page).not.toHaveURL(/vuon=/);
-  await expect(popup).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
+  await expect(tip).toHaveCount(0);
+  await expect(marker).toBeFocused();
   await page.getByRole('searchbox', { name: 'Tìm theo tên vườn' }).fill('khong-co-vuon-nay');
   await expect(page.getByRole('heading', { name: 'Chưa có nhà vườn phù hợp' })).toBeInViewport();
   await page.getByRole('button', { name: 'Xóa tên vườn' }).click();
@@ -83,7 +108,12 @@ test('Rê chuột trên danh sách đưa ghim về giữa, giữ danh sách và 
   await expect(page).toHaveURL(/\/ban-do$/);
   await expect(page.locator('.leaflet-popup')).toHaveCount(0);
   await rows.first().click();
-  await expect(page.locator('.leaflet-popup a')).toBeFocused();
+  await expect(page).toHaveURL(/vuon=/);
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  const sheet = page.getByRole('complementary', { name: /Chi tiết/ });
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet.getByRole('button', { name: 'Đóng chi tiết nhà vườn' })).toBeFocused();
+  await expect(page.locator('.leaflet-tooltip')).toHaveCount(1);
 });
 
 test('Bản đồ vườn: giá và lịch trải nghiệm theo dữ liệu công khai', async ({ page, request }) => {
@@ -92,6 +122,19 @@ test('Bản đồ vườn: giá và lịch trải nghiệm theo dữ liệu côn
   expect(garden).toBeTruthy();
   await page.goto('/ban-do?vuon=' + garden.slug);
   const sheet = page.getByRole('complementary', { name: /Chi tiết/ });
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet).toBeVisible();
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await expect(page.locator('.leaflet-tooltip')).toHaveText(garden.name);
+  const closeBtn = sheet.getByRole('button', { name: 'Đóng chi tiết nhà vườn' });
+  await expect(closeBtn).not.toBeFocused();
+  expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+  await expect(sheet.getByRole('heading', { level: 2, name: garden.name })).toBeInViewport();
+  await expect(sheet.getByRole('link', { name: 'Chỉ đường' })).toBeInViewport();
+  await expect(sheet.getByRole('link', { name: 'Xem hồ sơ' })).toBeInViewport();
+  if (garden.experiences.some((exp: { nextSlot: unknown }) => exp.nextSlot)) {
+    await expect(sheet.getByRole('link', { name: 'Đặt lịch tham quan' })).toBeInViewport();
+  }
   for (const exp of garden.experiences) {
     const card = sheet.getByRole('link', { name: new RegExp(exp.title) });
     await expect(card).toContainText(Number(exp.pricePerGuestVnd).toLocaleString('vi-VN') + ' đ');
@@ -99,6 +142,11 @@ test('Bản đồ vườn: giá và lịch trải nghiệm theo dữ liệu côn
       exp.nextSlot ? exp.nextSlot.startTime : 'Chưa có lịch còn chỗ',
     );
   }
+  await page.reload();
+  await expect(sheet).toBeVisible();
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await expect(closeBtn).not.toBeFocused();
+  expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(false);
 });
 
 test('Bản đồ vườn: thu mở cột, kéo ngăn và lọc loại hoa từ bản đồ', async ({ page, request }) => {
@@ -152,14 +200,29 @@ test('Bản đồ vườn: chỉ cuộn nội dung bên trong, trang khác vẫn
   await checkViewport();
   if (page.viewportSize()!.width < 1024)
     await page.getByRole('radio', { name: 'Danh sách' }).check();
+  const listContainer = page.getByRole('region', { name: 'Danh sách nhà vườn' }).locator('..');
   const last = page.getByRole('button', { name: /Xem ghim$/ }).last();
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
+  const beforeScroll = await listContainer.evaluate((el) => el.scrollTop);
+  expect(beforeScroll).toBeGreaterThan(0);
   await checkViewport();
   await last.click();
-  await expect(page.locator('.leaflet-popup')).toBeVisible();
+  const sheet = page.getByRole('complementary', { name: /Chi tiết/ });
+  await expect(sheet).toHaveCount(1);
+  await expect(sheet).toBeVisible();
+  await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  await expect(page.locator('.leaflet-tooltip')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Đóng chi tiết nhà vườn' })).toBeFocused();
   await checkViewport();
   await page.keyboard.press('Escape');
+  await expect(sheet).toHaveCount(0);
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
+  await expect
+    .poll(async () => Math.abs((await listContainer.evaluate((el) => el.scrollTop)) - beforeScroll))
+    .toBeLessThanOrEqual(2);
+  await checkViewport();
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.locator('.leaflet-container')).toBeInViewport();
   await checkViewport();

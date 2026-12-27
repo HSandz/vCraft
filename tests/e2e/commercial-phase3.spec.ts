@@ -123,8 +123,59 @@ test('SC-04: giỏ khách, đăng nhập, thanh toán, đổi hộp mẫu và xe
   await expect(page.getByRole('complementary', { name: 'Đơn của bạn' })).toContainText(
     '14:00-17:00',
   );
-  await page.getByRole('radio', { name: /VietQR/ }).check();
-  await page.getByRole('button', { name: /^Đặt mua ·/ }).click();
+  let checkoutPosts = 0;
+  const countCheckoutPost = (req: { method: () => string; url: () => string }) => {
+    if (req.method() === 'POST' && new URL(req.url()).pathname === '/api/cart/checkout') {
+      checkoutPosts += 1;
+    }
+  };
+  page.on('request', countCheckoutPost);
+  try {
+    await page.getByRole('radio', { name: /VietQR/ }).check();
+    const summary = page.getByRole('complementary', { name: 'Đơn của bạn' });
+    const summaryHeading = page.locator('#order-summary');
+    const shippingFee = summary.getByText('Phí giao dự kiến').first();
+    const submitButton = summary.getByRole('button', { name: /^Đặt mua ·/ });
+    await expect(summary).toContainText(/\d+ đơn từ \d+ vườn/);
+    await expect(summary).toContainText('VietQR');
+    await expect(summary).toContainText(/Ngày giao chờ .* xác nhận/);
+    await expect(shippingFee).toBeVisible();
+
+    if ((page.viewportSize()?.width ?? 1280) < 900) {
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      const reviewBarButton = page.getByRole('button', { name: /^Kiểm tra \d+ đơn$/ });
+      await expect(reviewBarButton).toBeVisible();
+      await expect(reviewBarButton).toHaveAttribute('aria-controls', 'order-summary');
+      await expect(page.getByRole('button', { name: /^Đặt mua ·/ })).toHaveCount(1);
+      await reviewBarButton.click();
+      await expect(summaryHeading).toBeFocused();
+      await expect(reviewBarButton).toHaveCount(0);
+      const headingBox = await summaryHeading.boundingBox();
+      expect(headingBox).not.toBeNull();
+      expect(headingBox!.y).toBeGreaterThanOrEqual(0);
+      expect(headingBox!.y).toBeLessThan(page.viewportSize()!.height);
+      expect(checkoutPosts).toBe(0);
+    }
+
+    const feeBox = await shippingFee.boundingBox();
+    const submitBox = await submitButton.boundingBox();
+    expect(feeBox).not.toBeNull();
+    expect(submitBox).not.toBeNull();
+    expect(submitBox!.y).toBeGreaterThan(feeBox!.y);
+    expect(checkoutPosts).toBe(0);
+
+    const checkoutResponse = page.waitForResponse(
+      (res) =>
+        res.request().method() === 'POST' &&
+        new URL(res.url()).pathname === '/api/cart/checkout' &&
+        res.ok(),
+    );
+    await submitButton.click();
+    await checkoutResponse;
+    expect(checkoutPosts).toBe(1);
+  } finally {
+    page.off('request', countCheckoutPost);
+  }
   await expect(page.getByRole('img', { name: 'Mã VietQR thanh toán nhóm đơn' })).toBeVisible();
   await page.getByRole('button', { name: 'Mô phỏng thanh toán' }).click();
   await expect(page.getByText('Đã ghi nhận thanh toán.')).toBeVisible();
@@ -189,7 +240,17 @@ test('SC-05: tạo yêu cầu nhiều dòng, báo giá từng dòng và tự chi
     await fits(seller);
 
     await page.reload();
-    const comparison = page.getByRole('table', { name: 'So sánh chào giá' });
+    const coverage = page.locator('#dap-ung');
+    await expect(coverage).toContainText('167.500');
+    await expect(coverage).toContainText('Hồng giống có bầu');
+    await expect(coverage).toContainText('5 cây');
+    await expect(coverage).toContainText('20 cành');
+    await expect(coverage).toContainText('Chưa phân bổ');
+    await fits(page);
+    expect(await coverage.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    // Nhiều dòng hàng nhưng chỉ có một vườn chào, chưa cần so sánh giữa các vườn.
+    const comparison = page.getByRole('table', { name: 'Thông tin chào giá' });
+    await expect(page.getByRole('table', { name: 'So sánh chào giá' })).toHaveCount(0);
     await expect(comparison).toContainText('80.000');
     await expect(comparison).toContainText('87.500');
     await expect(comparison).toContainText('167.500');
@@ -228,6 +289,12 @@ test('AC-MSG-02: tin nhắn hiện ở hai phiên trình duyệt trong 2 giây',
     });
     await Promise.all([page.goto('/hop-thu/' + thread.id), seller.goto('/hop-thu/' + thread.id)]);
     await expect(seller.getByRole('button', { name: 'Gửi tin nhắn' })).toBeVisible();
+    await expect(
+      page.locator('main header').getByText('Hỏi nhà vườn', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      seller.locator('main header').getByText('Khách hỏi', { exact: true }),
+    ).toBeVisible();
     await fits(page);
     await fits(seller);
     const message = 'Tin nhắn Tây Tựu ' + randomUUID().slice(0, 6);

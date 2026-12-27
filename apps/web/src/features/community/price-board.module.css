@@ -5,6 +5,44 @@
   padding-block-end: var(--space-7);
 }
 
+.priceBanner {
+  display: grid;
+  gap: 10px;
+  padding-bottom: clamp(16px, 2.5vw, 24px);
+}
+
+.bannerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-inline: clamp(1.1rem, 3vw, 2rem);
+}
+
+.bannerActions a:first-child {
+  background: var(--lamp);
+  border-color: var(--lamp);
+  color: var(--dusk);
+}
+
+.bannerActions a:first-child:hover {
+  background: #f7d996;
+  border-color: #f7d996;
+  color: var(--dusk);
+}
+
+.bannerActions a:last-child {
+  background: rgb(255 255 255 / 0.12);
+  border-color: rgb(255 255 255 / 0.34);
+  color: var(--paper);
+}
+
+.bannerActions a:last-child:hover {
+  background: rgb(255 255 255 / 0.22);
+  border-color: var(--lamp);
+  color: var(--lamp);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -12,11 +50,21 @@
   justify-content: space-between;
   gap: 0.75rem 1.5rem;
 }
+.toolbarHeading {
+  display: grid;
+  gap: 2px;
+}
 .toolbar h2 {
   margin: 0;
   font-family: 'Be Vietnam Pro', sans-serif;
   font-size: var(--h3);
   font-weight: 600;
+}
+.weekSubtitle {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .filters > * {
   margin: 0;
@@ -311,6 +359,19 @@
 @media (max-width: 639px) {
   .page .tableWrap {
     max-block-size: none;
+  }
+  .bannerActions {
+    padding-inline: 16px;
+  }
+  .bannerActions > a {
+    flex: 1 1 10rem;
+    justify-content: center;
+  }
+  .filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 }
 

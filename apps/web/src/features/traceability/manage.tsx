@@ -1,13 +1,19 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { LotStamp } from '../../components/design';
 import { FactList } from '../../components/fact-list';
 import { Drawer } from '../../components/drawer';
+import { PanelPresence } from '../../components/panel-presence';
 import { Icon } from '../../components/icons';
 import { PhotoViewer } from '../../components/photo-lightbox';
+import { TabIndicator } from '../../components/tabs';
 import { ActionLink, Button, Empty, Photo, StatusPill, Segmented } from '../../components/ui';
+import { ApiError } from '../../lib/api';
 import { date, unitName } from '../../lib/format';
+import { useMinWidth } from '../../lib/media-query';
 import { notify } from '../../lib/notify';
+import { useTabStrip } from '../../lib/use-active-in-view';
 import type { Media, Page } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { ListFilters, ListPager, useListParams, useWorkspaceQuery } from '../workspace/data';
@@ -21,6 +27,7 @@ import styles from '../workspace/workspace.module.css';
 import {
   batchStatuses,
   createMilestone,
+  fetchMyBatchesBoard,
   myBatchesPath,
   saveBatch,
   updateMilestone,
@@ -28,7 +35,14 @@ import {
   type BatchSummary,
   type Milestone,
 } from './manage-api';
-import { groupBatchesByStage, QUICK_STAGE_CHIPS } from './stage-board';
+import {
+  canonicalStageSuggestions,
+  REVOKED_STAGE,
+  splitBoardGroups,
+  type BatchStageKey,
+  type GroupedStageColumn,
+} from './stage-board';
+import { harvestedValidityMessage, shouldRevealHarvestedDetails } from './harvest-field';
 import boardStyles from './stage-board.module.css';
 import { ActionMenu, MenuItem } from '../workspace/action-menu';
 import { DetailLayout } from '../workspace/detail-layout';
@@ -59,20 +73,32 @@ export function MyBatchPage() {
 function BatchList() {
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
+  const initialStageParam = params.get('giai-doan') as BatchStageKey | null;
   const create = params.get('tao') === '1';
   // Mặc định là danh sách; bảng giai đoạn giữ trong URL (?xem=bang) để chia sẻ và liên kết được.
   const viewMode = params.get('xem') === 'bang' ? 'board' : 'list';
   const view: Record<string, string> = viewMode === 'board' ? { xem: 'bang' } : {};
   const setViewMode = (mode: 'board' | 'list') => {
     const next = new URLSearchParams(params);
-    if (mode === 'board') next.set('xem', 'bang');
-    else next.delete('xem');
+    if (mode === 'board') {
+      next.set('xem', 'bang');
+      next.delete('trang');
+    } else {
+      next.delete('xem');
+      next.delete('giai-doan');
+    }
     setParams(next);
   };
   const [expanded, setExpanded] = useState<string[]>([]);
-  const query = useWorkspaceQuery<Page<BatchSummary>>(
+  const listQuery = useWorkspaceQuery<Page<BatchSummary>>(
     `${myBatchesPath}?page=${page}${status ? '&status=' + encodeURIComponent(status) : ''}`,
+    viewMode === 'list',
   );
+  const boardQuery = useQuery({
+    queryKey: ['workspace', 'my-batches-board', status],
+    queryFn: ({ signal }) => fetchMyBatchesBoard({ status: status || undefined }, signal),
+    enabled: viewMode === 'board',
+  });
   const statusMap: Record<string, string> = batchStatuses;
   const chips = status
     ? [
@@ -88,15 +114,17 @@ function BatchList() {
       title="Lô hoa và nhật ký"
       actions={<ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>}
     >
-      {create && (
-        <CreateBatchDrawer
-          onClose={() => {
-            const next = new URLSearchParams(params);
-            next.delete('tao');
-            setParams(next);
-          }}
-        />
-      )}
+      <PanelPresence>
+        {create && (
+          <CreateBatchDrawer
+            onClose={() => {
+              const next = new URLSearchParams(params);
+              next.delete('tao');
+              setParams(next);
+            }}
+          />
+        )}
+      </PanelPresence>
       <section className={styles.panel}>
         <div className={boardStyles.toolbar}>
           <h2 data-list-title>
@@ -128,159 +156,440 @@ function BatchList() {
             onChange={(value) => setViewMode(value as 'board' | 'list')}
           />
         </div>
-        <QueryContent
-          query={query}
-          empty={({ items }) => !items.length}
-          emptyTitle={status ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
-          next={
-            status ? (
-              <Button type="button" tone="secondary" onClick={() => setParams(view)}>
-                Bỏ lọc để xem tất cả
-              </Button>
-            ) : (
-              <ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>
-            )
-          }
-        >
-          {({ items }) =>
-            viewMode === 'board' ? (
-              <div className={boardStyles.boardScroll}>
-                <div className={boardStyles.board}>
-                  {groupBatchesByStage(items).map((col) => (
-                    <section key={col.key} className={boardStyles.column} aria-label={col.label}>
-                      <header className={boardStyles.columnHead}>
-                        <h3>{col.label}</h3>
-                        <span className={boardStyles.columnCount}>{col.items.length}</span>
-                      </header>
-                      {col.items.length === 0 ? (
-                        <p className={boardStyles.columnEmpty}>Chưa có lô</p>
-                      ) : (
-                        <ul className={boardStyles.columnList}>
-                          {(expanded.includes(col.key) ? col.items : col.items.slice(0, 5)).map(
-                            (batch) => (
-                              <li key={batch.id} className={boardStyles.card}>
-                                <Link
-                                  to={`${batchesRoute}/${batch.id}`}
-                                  className={boardStyles.cardPhoto}
-                                  tabIndex={-1}
-                                  aria-hidden="true"
-                                >
-                                  {batch.latestPhoto ? (
-                                    <img
-                                      src={batch.latestPhoto.thumb || batch.latestPhoto.medium}
-                                      alt={batch.latestStage ?? batch.name}
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <Icon name="sprout" />
-                                  )}
-                                </Link>
-                                <Link
-                                  to={`${batchesRoute}/${batch.id}`}
-                                  className={boardStyles.cardTitle}
-                                >
-                                  {batch.name}
-                                </Link>
-                                <p className={boardStyles.cardMeta}>
-                                  <span className={boardStyles.cardCode}>{batch.code}</span>
-                                </p>
-                                <p className={boardStyles.cardMeta}>
-                                  {batch.milestoneCount} mốc
-                                  {batch.expectedHarvestOn &&
-                                    `, thu ${shortDate(batch.expectedHarvestOn)}`}
-                                </p>
-                                {batch.status !== 'published' && (
-                                  <div className={boardStyles.cardFoot}>
-                                    <StatusPill
-                                      status={batch.status}
-                                      label={batchStatuses[batch.status]}
-                                    />
-                                  </div>
-                                )}
-                              </li>
-                            ),
-                          )}
-                        </ul>
-                      )}
-                      {col.items.length > 5 && !expanded.includes(col.key) && (
-                        <button
-                          type="button"
-                          className={boardStyles.more}
-                          onClick={() => setExpanded((keys) => [...keys, col.key])}
-                        >
-                          Xem thêm ({col.items.length - 5})
-                        </button>
-                      )}
-                    </section>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <DataTable
-                label="Danh sách lô"
-                rows={items}
-                rowKey={(batch) => batch.id}
-                rowHref={(batch) => `${batchesRoute}/${batch.id}`}
-                columns={[
-                  {
-                    key: 'name',
-                    header: 'Lô hoa',
-                    title: true,
-                    // Tên lứa thường đã chứa tên sản phẩm; chỉ ghi thêm khi khác.
-                    cell: (batch) => (
-                      <>
-                        {batch.name}
-                        {!batch.name.startsWith(batch.productName) && (
-                          <span className={boardStyles.subline}>{batch.productName}</span>
-                        )}
-                      </>
-                    ),
-                  },
-                  { key: 'code', header: 'Mã', nowrap: true, cell: (batch) => batch.code },
-                  {
-                    key: 'available',
-                    header: 'Còn lại',
-                    numeric: true,
-                    cell: (batch) =>
-                      batch.availableQty === null
-                        ? '—'
-                        : `${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}${
-                            batch.reservedQty > 0
-                              ? ` (đang giữ ${batch.reservedQty.toLocaleString('vi-VN')})`
-                              : ''
-                          }`,
-                  },
-                  {
-                    key: 'milestones',
-                    header: 'Mốc nhật ký',
-                    numeric: true,
-                    cell: (batch) => batch.milestoneCount,
-                  },
-                  {
-                    key: 'status',
-                    header: 'Trạng thái',
-                    cell: (batch) => (
-                      <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
-                    ),
-                  },
-                ]}
-              />
-            )
-          }
-        </QueryContent>
-        {query.data && (
-          <ListPager
-            page={page}
-            total={query.data.total}
-            onChange={(number) => {
-              const next = new URLSearchParams(params);
-              next.set('trang', String(number));
-              setParams(next);
+        {viewMode === 'board' ? (
+          <QueryContent
+            query={boardQuery}
+            empty={({ items }) => !items.length}
+            emptyTitle={status ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
+            next={
+              status ? (
+                <Button type="button" tone="secondary" onClick={() => setParams(view)}>
+                  Bỏ lọc để xem tất cả
+                </Button>
+              ) : (
+                <ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>
+              )
+            }
+          >
+            {(board) => {
+              const { cultivation, revoked } = splitBoardGroups(board.items);
+              return (
+                <StageBoardView
+                  total={board.total}
+                  shown={board.items.length}
+                  truncated={board.truncated}
+                  filtered={Boolean(status)}
+                  stageCounts={board.stageCounts}
+                  columns={cultivation}
+                  revoked={revoked}
+                  initialStage={initialStageParam}
+                  onSelectStage={(stageKey) => {
+                    const next = new URLSearchParams(params);
+                    next.set('xem', 'bang');
+                    next.set('giai-doan', stageKey);
+                    setParams(next, { replace: true });
+                  }}
+                  expanded={expanded}
+                  onExpand={(key) => setExpanded((keys) => [...keys, key])}
+                />
+              );
             }}
-          />
+          </QueryContent>
+        ) : (
+          <>
+            <QueryContent
+              query={listQuery}
+              empty={({ items }) => !items.length}
+              emptyTitle={status ? 'Chưa tìm thấy lô' : 'Bạn chưa có lô hoa nào'}
+              next={
+                status ? (
+                  <Button type="button" tone="secondary" onClick={() => setParams(view)}>
+                    Bỏ lọc để xem tất cả
+                  </Button>
+                ) : (
+                  <ActionLink to={batchesRoute + '?tao=1'}>Tạo lô hoa</ActionLink>
+                )
+              }
+            >
+              {({ items }) => (
+                <DataTable
+                  label="Danh sách lô"
+                  rows={items}
+                  rowKey={(batch) => batch.id}
+                  rowHref={(batch) => `${batchesRoute}/${batch.id}`}
+                  columns={[
+                    {
+                      key: 'name',
+                      header: 'Lô hoa',
+                      title: true,
+                      // Tên lứa thường đã chứa tên sản phẩm; chỉ ghi thêm khi khác.
+                      cell: (batch) => (
+                        <>
+                          {batch.name}
+                          {!batch.name.startsWith(batch.productName) && (
+                            <span className={boardStyles.subline}>{batch.productName}</span>
+                          )}
+                        </>
+                      ),
+                    },
+                    { key: 'code', header: 'Mã', nowrap: true, cell: (batch) => batch.code },
+                    {
+                      key: 'available',
+                      header: 'Còn lại',
+                      numeric: true,
+                      cell: (batch) =>
+                        batch.availableQty === null
+                          ? '—'
+                          : `${batch.availableQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}${
+                              batch.reservedQty > 0
+                                ? ` (đang giữ ${batch.reservedQty.toLocaleString('vi-VN')})`
+                                : ''
+                            }`,
+                    },
+                    {
+                      key: 'milestones',
+                      header: 'Mốc nhật ký',
+                      numeric: true,
+                      cell: (batch) => batch.milestoneCount,
+                    },
+                    {
+                      key: 'status',
+                      header: 'Trạng thái',
+                      cell: (batch) => (
+                        <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
+                      ),
+                    },
+                  ]}
+                />
+              )}
+            </QueryContent>
+            {listQuery.data && (
+              <ListPager
+                page={page}
+                total={listQuery.data.total}
+                onChange={(number) => {
+                  const next = new URLSearchParams(params);
+                  next.set('trang', String(number));
+                  setParams(next);
+                }}
+              />
+            )}
+          </>
         )}
       </section>
     </Workspace>
+  );
+}
+
+function StageColumnCards({
+  col,
+  exactTotal,
+  isExpanded,
+  onExpand,
+}: {
+  col: GroupedStageColumn;
+  exactTotal: number;
+  isExpanded: boolean;
+  onExpand: () => void;
+}) {
+  if (col.items.length === 0) {
+    return (
+      <p className={boardStyles.columnEmpty}>
+        {exactTotal > 0
+          ? `Có ${exactTotal.toLocaleString('vi-VN')} lô cũ hơn ngoài nhóm thẻ gần nhất — xem ở chế độ Danh sách.`
+          : 'Chưa có lô ở giai đoạn này.'}
+      </p>
+    );
+  }
+  const visible = isExpanded ? col.items : col.items.slice(0, 5);
+  return (
+    <>
+      <ul className={boardStyles.columnList}>
+        {visible.map((batch) => (
+          <li key={batch.id} className={boardStyles.card}>
+            <Link
+              to={`${batchesRoute}/${batch.id}`}
+              className={boardStyles.cardPhoto}
+              tabIndex={-1}
+              aria-hidden="true"
+            >
+              {batch.latestPhoto ? (
+                <img
+                  src={batch.latestPhoto.thumb || batch.latestPhoto.medium}
+                  alt={batch.latestStage ?? batch.name}
+                  loading="lazy"
+                />
+              ) : (
+                <Icon name="sprout" />
+              )}
+            </Link>
+            <div className={boardStyles.cardBody}>
+              <Link to={`${batchesRoute}/${batch.id}`} className={boardStyles.cardTitle}>
+                {batch.name}
+              </Link>
+              <p className={boardStyles.cardMeta}>
+                <span className={boardStyles.cardCode}>{batch.code}</span>
+              </p>
+              <p className={boardStyles.cardMeta}>
+                {batch.milestoneCount} mốc
+                {batch.expectedHarvestOn && `, thu ${shortDate(batch.expectedHarvestOn)}`}
+              </p>
+              {batch.status !== 'published' && (
+                <div className={boardStyles.cardFoot}>
+                  <StatusPill status={batch.status} label={batchStatuses[batch.status]} />
+                </div>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {col.items.length > 5 && !isExpanded && (
+        <button type="button" className={boardStyles.more} onClick={onExpand}>
+          Xem thêm ({col.items.length - 5})
+        </button>
+      )}
+      {exactTotal > col.items.length && (isExpanded || col.items.length <= 5) && (
+        <p className={boardStyles.columnEmpty}>
+          Đang hiện {col.items.length}/{exactTotal.toLocaleString('vi-VN')} lô gần nhất của giai
+          đoạn này.
+        </p>
+      )}
+    </>
+  );
+}
+
+function StageBoardView({
+  total,
+  shown,
+  truncated,
+  filtered,
+  stageCounts,
+  columns,
+  revoked,
+  initialStage,
+  onSelectStage,
+  expanded,
+  onExpand,
+}: {
+  total: number;
+  shown: number;
+  truncated: boolean;
+  filtered: boolean;
+  stageCounts: Record<BatchStageKey, number>;
+  columns: GroupedStageColumn[];
+  revoked: BatchSummary[];
+  initialStage: BatchStageKey | null;
+  onSelectStage: (key: BatchStageKey) => void;
+  expanded: string[];
+  onExpand: (key: string) => void;
+}) {
+  const wide = useMinWidth(1000);
+  const tabBaseId = useId();
+  const revokedTotal = stageCounts['thu-hoi'] ?? revoked.length;
+  const revokedColumn: GroupedStageColumn | null =
+    revokedTotal > 0 ? { ...REVOKED_STAGE, items: revoked } : null;
+  const countOf = (col: GroupedStageColumn) => stageCounts[col.key] ?? col.items.length;
+  const mobileGroups = revokedColumn ? [...columns, revokedColumn] : columns;
+  const [fallbackKey, setFallbackKey] = useState<BatchStageKey>(
+    () => mobileGroups.find((col) => countOf(col) > 0)?.key ?? columns[0]!.key,
+  );
+  const selectedKey: BatchStageKey =
+    initialStage && mobileGroups.some((col) => col.key === initialStage)
+      ? initialStage
+      : fallbackKey;
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  // Khi nhảy từ Tổng quan (?giai-doan=...) trên máy tính, cuộn đúng cột hoặc khu thu hồi vào khung nhìn.
+  useEffect(() => {
+    if (!initialStage || !wide) return;
+    const target = sectionRefs.current[initialStage];
+    if (!target) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({
+      behavior: reduced ? 'auto' : 'smooth',
+      block: 'nearest',
+      inline: 'nearest',
+    });
+  }, [initialStage, wide, revokedTotal]);
+
+  const activeIndex = Math.max(
+    0,
+    mobileGroups.findIndex((col) => col.key === selectedKey),
+  );
+  const activeColumn = mobileGroups[activeIndex] ?? mobileGroups[0]!;
+
+  const selectMobileStage = (key: BatchStageKey) => {
+    setFallbackKey(key);
+    onSelectStage(key);
+  };
+
+  const onStageKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown')
+      nextIndex = (index + 1) % mobileGroups.length;
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp')
+      nextIndex = (index - 1 + mobileGroups.length) % mobileGroups.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = mobileGroups.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const next = mobileGroups[nextIndex];
+    if (!next) return;
+    selectMobileStage(next.key);
+    tabRefs.current[next.key]?.focus();
+  };
+
+  const scopeSummary = (
+    <div className={boardStyles.boardScope} role="status" aria-live="polite">
+      <p>
+        <strong>
+          {filtered ? 'Khớp bộ lọc' : 'Toàn vườn'} · {total.toLocaleString('vi-VN')} lô
+        </strong>
+        {truncated &&
+          ` (số đếm tính đủ ${total.toLocaleString('vi-VN')} lô; bảng tải ${shown.toLocaleString('vi-VN')} thẻ gần nhất)`}
+      </p>
+      {revokedTotal > 0 && (
+        <span className={boardStyles.revokedBadge}>
+          {revokedTotal.toLocaleString('vi-VN')} lô bị thu hồi tách riêng
+        </span>
+      )}
+    </div>
+  );
+
+  if (wide) {
+    return (
+      <div className={boardStyles.boardWrap}>
+        {scopeSummary}
+        <div
+          className={boardStyles.boardScroll}
+          role="region"
+          aria-label="Bảng 6 giai đoạn canh tác toàn vườn"
+          tabIndex={0}
+        >
+          <div className={boardStyles.board}>
+            {columns.map((col) => {
+              const colCount = countOf(col);
+              return (
+                <section
+                  key={col.key}
+                  ref={(node) => {
+                    sectionRefs.current[col.key] = node;
+                  }}
+                  className={boardStyles.column}
+                  data-highlighted={initialStage === col.key || undefined}
+                  aria-label={`${col.label} (${colCount} lô)`}
+                >
+                  <header className={boardStyles.columnHead}>
+                    <h3>{col.label}</h3>
+                    <span className={boardStyles.columnCount}>{colCount}</span>
+                  </header>
+                  <StageColumnCards
+                    col={col}
+                    exactTotal={colCount}
+                    isExpanded={expanded.includes(col.key)}
+                    onExpand={() => onExpand(col.key)}
+                  />
+                </section>
+              );
+            })}
+          </div>
+        </div>
+        {revokedColumn && (
+          <section
+            ref={(node) => {
+              sectionRefs.current['thu-hoi'] = node;
+            }}
+            className={boardStyles.revokedBand}
+            data-highlighted={initialStage === 'thu-hoi' || undefined}
+            aria-labelledby={`${tabBaseId}-revoked-heading`}
+          >
+            <header className={boardStyles.revokedBandHead}>
+              <div>
+                <h3 id={`${tabBaseId}-revoked-heading`}>{revokedColumn.label}</h3>
+                <p>
+                  Lô bị Ban quản lý thu hồi được tách riêng khỏi 6 giai đoạn canh tác và không hiển
+                  thị công khai.
+                </p>
+              </div>
+              <span className={boardStyles.revokedCount}>{revokedTotal}</span>
+            </header>
+            <div className={boardStyles.revokedGrid}>
+              <StageColumnCards
+                col={revokedColumn}
+                exactTotal={revokedTotal}
+                isExpanded={expanded.includes(revokedColumn.key)}
+                onExpand={() => onExpand(revokedColumn.key)}
+              />
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={boardStyles.mobileBoard}>
+      {scopeSummary}
+      <div
+        className={boardStyles.stageSelector}
+        role="tablist"
+        aria-label={`Chọn nhóm giai đoạn (${mobileGroups.length} nhóm)`}
+      >
+        {mobileGroups.map((col, index) => {
+          const selected = col.key === activeColumn.key;
+          const isRevoked = col.key === 'thu-hoi';
+          const colCount = countOf(col);
+          return (
+            <button
+              key={col.key}
+              ref={(node) => {
+                tabRefs.current[col.key] = node;
+              }}
+              id={`${tabBaseId}-stage-${col.key}`}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={`${tabBaseId}-panel-${col.key}`}
+              tabIndex={selected ? 0 : -1}
+              data-revoked={isRevoked || undefined}
+              className={boardStyles.stageTab}
+              onClick={() => selectMobileStage(col.key)}
+              onKeyDown={(event) => onStageKeyDown(event, index)}
+            >
+              <span className={boardStyles.stageTabName}>{col.label}</span>
+              <span className={boardStyles.stageTabCount} aria-label={`${colCount} lô`}>
+                {colCount}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <section
+        id={`${tabBaseId}-panel-${activeColumn.key}`}
+        role="tabpanel"
+        aria-labelledby={`${tabBaseId}-stage-${activeColumn.key}`}
+        className={boardStyles.mobileStagePanel}
+      >
+        <header className={boardStyles.mobileStageHead}>
+          <div>
+            <h3>{activeColumn.label}</h3>
+            <p className={boardStyles.stagePosition}>
+              {activeColumn.key === 'thu-hoi'
+                ? `Trạng thái tách riêng · ${countOf(activeColumn)} lô`
+                : `Giai đoạn ${activeIndex + 1}/${columns.length} · ${countOf(activeColumn)} lô`}
+            </p>
+          </div>
+        </header>
+        <StageColumnCards
+          col={activeColumn}
+          exactTotal={countOf(activeColumn)}
+          isExpanded={expanded.includes(activeColumn.key)}
+          onExpand={() => onExpand(activeColumn.key)}
+        />
+      </section>
+    </div>
   );
 }
 
@@ -350,12 +659,71 @@ function BatchForm({
     return () => cancelAnimationFrame(frame);
   }, [ready, id]);
   useEffect(() => onBusy(write.isPending), [write.isPending, onBusy]);
-  const input = { errors: write.fields, disabled: write.isPending };
+  const formRef = useRef<HTMLFormElement>(null);
+  const harvestDetailsRef = useRef<HTMLDetailsElement>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const blockedRef = useRef<HTMLParagraphElement>(null);
+  const [showHarvested, setShowHarvested] = useState(
+    () => batch?.harvestedQty !== null && batch?.harvestedQty !== undefined,
+  );
+  const [harvestedClientError, setHarvestedClientError] = useState<string | null>(null);
+  const harvestedErrors = harvestedClientError
+    ? [harvestedClientError, ...(write.fields.harvestedQty ?? [])]
+    : write.fields.harvestedQty;
+  const mergedErrors = harvestedErrors?.length
+    ? { ...write.fields, harvestedQty: [...new Set(harvestedErrors)] }
+    : write.fields;
+  const input = { errors: mergedErrors, disabled: write.isPending };
+  const apiErrorCode = write.error instanceof ApiError ? write.error.details.code : null;
+  const apiHarvestedErrors = write.fields.harvestedQty;
+
+  // Mở đồng bộ khối thực thu trước frame focus của useWrite khi API trả lỗi liên quan `harvestedQty`.
+  useLayoutEffect(() => {
+    const details = harvestDetailsRef.current;
+    const field = details?.querySelector<HTMLInputElement>('input[name="harvestedQty"]');
+    const reveal = shouldRevealHarvestedDetails({
+      apiHarvestedErrors,
+      apiErrorCode,
+      currentValue: field?.value,
+      initialHarvestedQty: batch?.harvestedQty,
+    });
+    if (!reveal) return;
+    if (details && !details.open) details.open = true;
+    setShowHarvested(true);
+    if (apiHarvestedErrors?.length && field) {
+      requestAnimationFrame(() => {
+        field.focus();
+        field.scrollIntoView({ block: 'nearest' });
+      });
+    }
+  }, [write.error, apiHarvestedErrors, apiErrorCode, batch?.harvestedQty]);
+
   return (
     <form
+      ref={formRef}
       id={id}
+      className={boardStyles.batchForm}
+      onInvalidCapture={(event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLInputElement) || target.name !== 'harvestedQty') return;
+        const message = harvestedValidityMessage(target.validity, target.validationMessage);
+        if (!message) return;
+        const details = harvestDetailsRef.current;
+        const wasClosed = Boolean(details && !details.open);
+        if (details && !details.open) details.open = true;
+        setShowHarvested(true);
+        setHarvestedClientError(message);
+        const firstInvalid = formRef.current?.querySelector(':invalid');
+        if (wasClosed || firstInvalid === target) {
+          event.preventDefault();
+          if (firstInvalid === target) {
+            requestAnimationFrame(() => {
+              target.focus();
+              target.scrollIntoView({ block: 'nearest' });
+            });
+          }
+        }
+      }}
       onSubmit={(event) => {
         // Nút tạo lô luôn bấm được; thiếu sản phẩm thì nói rõ vì sao chưa tạo được (nút chỉ khóa lúc đang gọi API).
         if (!batch && !products.data?.items.length) {
@@ -371,127 +739,160 @@ function BatchForm({
           return;
         }
         setBlocked(null);
+        setHarvestedClientError(null);
         write.submit(event, new FormData(event.currentTarget));
       }}
     >
-      <div className={styles.grid}>
-        {batch ? (
-          <p className={styles.full}>Sản phẩm: {batch.productName}</p>
-        ) : (
+      <fieldset className={boardStyles.formGroup}>
+        <legend>Nhận diện lô hoa</legend>
+        <div className={boardStyles.formGrid}>
+          {batch ? (
+            <p className={styles.full}>Sản phẩm: {batch.productName}</p>
+          ) : (
+            <div className={styles.full}>
+              <QueryContent
+                query={products}
+                empty={(data) => !data.items.length}
+                emptyTitle="Chưa có sản phẩm"
+                next={<Link to="/quan-ly/san-pham">Thêm sản phẩm trước</Link>}
+              >
+                {(data) => (
+                  <>
+                    <Control
+                      {...input}
+                      key={productPage}
+                      as="select"
+                      name="productId"
+                      label="Sản phẩm"
+                      required
+                    >
+                      <option value="">Chọn sản phẩm của bạn</option>
+                      {data.items.map((product) => (
+                        <option key={product.id} value={product.id}>
+                          {product.name}
+                        </option>
+                      ))}
+                    </Control>
+                    <ListPager page={productPage} total={data.total} onChange={setProductPage} />
+                  </>
+                )}
+              </QueryContent>
+            </div>
+          )}
           <div className={styles.full}>
-            <QueryContent
-              query={products}
-              empty={(data) => !data.items.length}
-              emptyTitle="Chưa có sản phẩm"
-              next={<Link to="/quan-ly/san-pham">Thêm sản phẩm trước</Link>}
-            >
-              {(data) => (
-                <>
-                  <Control
-                    {...input}
-                    key={productPage}
-                    as="select"
-                    name="productId"
-                    label="Sản phẩm"
-                    required
-                  >
-                    <option value="">Chọn sản phẩm của bạn</option>
-                    {data.items.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.name}
-                      </option>
-                    ))}
-                  </Control>
-                  <ListPager page={productPage} total={data.total} onChange={setProductPage} />
-                </>
-              )}
-            </QueryContent>
+            <Control
+              {...input}
+              name="name"
+              label="Tên lứa"
+              required
+              minLength={3}
+              maxLength={120}
+              defaultValue={batch?.name}
+            />
           </div>
-        )}
-        <Control
-          {...input}
-          name="name"
-          label="Tên lứa"
-          required
-          minLength={3}
-          maxLength={120}
-          defaultValue={batch?.name}
-        />
-        <Control
-          {...input}
-          name="variety"
-          label="Giống hoa"
-          maxLength={160}
-          defaultValue={batch?.variety}
-        />
-        <Control
-          {...input}
-          name="area"
-          label="Khu trồng"
-          maxLength={120}
-          defaultValue={batch?.area}
-        />
-        <Control
-          {...input}
-          name="startDate"
-          label="Ngày bắt đầu"
-          type="date"
-          required
-          defaultValue={batch?.startDate}
-        />
-        <Control
-          {...input}
-          name="expectedHarvestOn"
-          label="Ngày dự kiến thu hoạch"
-          type="date"
-          defaultValue={batch?.expectedHarvestOn}
-        />
-        <Control
-          {...input}
-          name="expectedQty"
-          label="Sản lượng dự kiến"
-          type="number"
-          min={1}
-          max={10_000_000}
-          defaultValue={batch?.expectedQty}
-        />
-        <Control
-          {...input}
-          name="harvestedQty"
-          label="Sản lượng thực thu"
-          type="number"
-          min={0}
-          max={10_000_000}
-          defaultValue={batch?.harvestedQty}
-          hint="Khi đã nhập thực thu, tồn kho khả dụng sẽ tính theo sản lượng thực thu."
-        />
-        <Control
-          {...input}
-          name="expectedUnit"
-          label="Đơn vị"
-          as="select"
-          defaultValue={batch?.expectedUnit ?? ''}
-        >
-          <option value="">Chọn đơn vị</option>
-          {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
-            <option value={unit} key={unit}>
-              {unitName[unit]}
-            </option>
-          ))}
-        </Control>
-        <div className={styles.full}>
           <Control
             {...input}
-            name="story"
-            label="Câu chuyện của lô"
-            as="textarea"
-            rows={10}
-            maxLength={5000}
-            defaultValue={batch?.story}
-            hint="Cần ít nhất 20 ký tự trước khi công bố."
+            name="variety"
+            label="Giống hoa"
+            maxLength={160}
+            defaultValue={batch?.variety}
+          />
+          <Control
+            {...input}
+            name="area"
+            label="Khu trồng"
+            maxLength={120}
+            defaultValue={batch?.area}
           />
         </div>
+      </fieldset>
+
+      <fieldset className={boardStyles.formGroup}>
+        <legend>Kế hoạch canh tác</legend>
+        <div className={boardStyles.formGrid}>
+          <Control
+            {...input}
+            name="startDate"
+            label="Ngày bắt đầu"
+            type="date"
+            required
+            defaultValue={batch?.startDate}
+          />
+          <Control
+            {...input}
+            name="expectedHarvestOn"
+            label="Ngày dự kiến thu hoạch"
+            type="date"
+            defaultValue={batch?.expectedHarvestOn}
+          />
+          <Control
+            {...input}
+            name="expectedQty"
+            label="Sản lượng dự kiến"
+            type="number"
+            min={1}
+            max={10_000_000}
+            defaultValue={batch?.expectedQty}
+          />
+          <Control
+            {...input}
+            name="expectedUnit"
+            label="Đơn vị"
+            as="select"
+            defaultValue={batch?.expectedUnit ?? ''}
+          >
+            <option value="">Chọn đơn vị</option>
+            {['canh', 'bo', 'chau', 'lang', 'cay', 'hop'].map((unit) => (
+              <option value={unit} key={unit}>
+                {unitName[unit]}
+              </option>
+            ))}
+          </Control>
+        </div>
+      </fieldset>
+
+      <details
+        ref={harvestDetailsRef}
+        className={boardStyles.harvestDetails}
+        open={showHarvested}
+        onToggle={(event) => setShowHarvested(event.currentTarget.open)}
+      >
+        <summary>
+          {batch?.harvestedQty !== null && batch?.harvestedQty !== undefined
+            ? 'Số liệu thực thu'
+            : 'Đã có số liệu thực thu? (tùy chọn)'}
+        </summary>
+        <p className={boardStyles.harvestNote}>
+          Bỏ qua khi mới xuống giống; chỉ nhập khi lô đã thu hoạch thực tế.
+        </p>
+        <div className={boardStyles.formGrid}>
+          <Control
+            {...input}
+            name="harvestedQty"
+            label="Sản lượng thực thu"
+            type="number"
+            min={0}
+            max={10_000_000}
+            defaultValue={batch?.harvestedQty}
+            onChange={() => setHarvestedClientError(null)}
+            hint="Khi đã nhập thực thu, tồn kho khả dụng sẽ tính theo sản lượng thực thu."
+          />
+        </div>
+      </details>
+
+      <div className={boardStyles.formSection}>
+        <Control
+          {...input}
+          name="story"
+          label="Câu chuyện của lô"
+          as="textarea"
+          rows={5}
+          maxLength={5000}
+          defaultValue={batch?.story}
+          hint="Cần ít nhất 20 ký tự trước khi công bố."
+        />
       </div>
+
       <Feedback error={write.error} />
       {blocked && (
         <p role="alert" tabIndex={-1} ref={blockedRef} className={styles.danger}>
@@ -521,6 +922,7 @@ type BatchTab = 'record' | 'journal';
 
 function BatchContent({ batch }: { batch: BatchDetail }) {
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const tabBaseId = useId();
   const endpoint = `${myBatchesPath}/${batch.id}`;
   const editable = batch.status === 'draft' || batch.status === 'published';
@@ -533,6 +935,9 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
     null,
   );
   const draft = batch.status === 'draft';
+  const unitLabel = unitName[batch.expectedUnit ?? ''] ?? batch.expectedUnit ?? '';
+  const qtyWithUnit = (value: number | null) =>
+    value === null ? null : `${value.toLocaleString('vi-VN')}${unitLabel ? ` ${unitLabel}` : ''}`;
   const total = batch.harvestedQty ?? batch.expectedQty ?? 0;
   const held = Math.max(0, batch.reservedQty - batch.deliveredQty);
   const editingMilestone = editable
@@ -543,10 +948,17 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
     { id: 'journal' as const, label: 'Xem nhật ký', count: batch.milestones.length },
   ];
   const defaultTab: BatchTab =
-    batch.milestones.length > 0 ? 'journal' : editable ? 'record' : 'journal';
+    editable && hash === '#ghi-moc'
+      ? 'record'
+      : batch.milestones.length > 0
+        ? 'journal'
+        : editable
+          ? 'record'
+          : 'journal';
   const [activeTab, setActiveTab] = useState<BatchTab>(defaultTab);
   const resolvedTab = tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0]!.id;
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const { stripRef, indicatorRef } = useTabStrip<HTMLDivElement>(resolvedTab);
 
   const onTabKeyDown = (event: React.KeyboardEvent, index: number) => {
     let nextIndex: number | null = null;
@@ -649,24 +1061,11 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
               <FactList
                 min="7rem"
                 items={[
-                  {
-                    label: 'Dự kiến',
-                    value:
-                      batch.expectedQty !== null &&
-                      `${batch.expectedQty.toLocaleString('vi-VN')} ${unitName[batch.expectedUnit ?? ''] ?? ''}`.trim(),
-                  },
-                  {
-                    label: 'Thực thu',
-                    value:
-                      batch.harvestedQty !== null && batch.harvestedQty.toLocaleString('vi-VN'),
-                  },
-                  { label: 'Đã giữ chỗ', value: batch.reservedQty.toLocaleString('vi-VN') },
-                  { label: 'Đã giao', value: batch.deliveredQty.toLocaleString('vi-VN') },
-                  {
-                    label: 'Còn lại',
-                    value:
-                      batch.availableQty !== null && batch.availableQty.toLocaleString('vi-VN'),
-                  },
+                  { label: 'Dự kiến', value: qtyWithUnit(batch.expectedQty) },
+                  { label: 'Thực thu', value: qtyWithUnit(batch.harvestedQty) },
+                  { label: 'Đã giữ chỗ', value: qtyWithUnit(batch.reservedQty) },
+                  { label: 'Đã giao', value: qtyWithUnit(batch.deliveredQty) },
+                  { label: 'Còn lại', value: qtyWithUnit(batch.availableQty) },
                 ]}
               />
               {batch.revokeReason && <p role="status">{batch.revokeReason}</p>}
@@ -682,7 +1081,12 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
         }
       >
         {tabs.length > 1 && (
-          <div className={boardStyles.tabs} role="tablist" aria-label="Thao tác với lô">
+          <div
+            ref={stripRef}
+            className={boardStyles.tabs}
+            role="tablist"
+            aria-label="Thao tác với lô"
+          >
             {tabs.map((tab, index) => {
               const selected = resolvedTab === tab.id;
               return (
@@ -708,6 +1112,7 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
                 </button>
               );
             })}
+            <TabIndicator ref={indicatorRef} />
           </div>
         )}
 
@@ -801,40 +1206,44 @@ function BatchContent({ batch }: { batch: BatchDetail }) {
         )}
       </DetailLayout>
 
-      {editInfo && (
-        <Drawer
-          open
-          size="wide"
-          title="Sửa thông tin lô"
-          onClose={() => setEditInfo(false)}
-          footer={
-            <Button form={infoFormId} busy={saving} disabled={saving}>
-              {saving ? 'Đang lưu…' : 'Lưu thông tin lô'}
-            </Button>
-          }
-        >
-          <BatchForm
-            id={infoFormId}
-            batch={batch}
-            onBusy={setSaving}
-            onSaved={() => setEditInfo(false)}
-          />
-        </Drawer>
-      )}
-      {editingMilestone && (
-        <Drawer
-          open
-          size="wide"
-          title={`Sửa mốc ${editingMilestone.stage}`}
-          onClose={() => setEditingMilestoneId(null)}
-        >
-          <MilestoneForm
-            batch={batch}
-            milestone={editingMilestone}
-            onSaved={() => setEditingMilestoneId(null)}
-          />
-        </Drawer>
-      )}
+      <PanelPresence>
+        {editInfo && (
+          <Drawer
+            open
+            size="wide"
+            title="Sửa thông tin lô"
+            onClose={() => setEditInfo(false)}
+            footer={
+              <Button form={infoFormId} busy={saving} disabled={saving}>
+                {saving ? 'Đang lưu…' : 'Lưu thông tin lô'}
+              </Button>
+            }
+          >
+            <BatchForm
+              id={infoFormId}
+              batch={batch}
+              onBusy={setSaving}
+              onSaved={() => setEditInfo(false)}
+            />
+          </Drawer>
+        )}
+      </PanelPresence>
+      <PanelPresence>
+        {editingMilestone && (
+          <Drawer
+            open
+            size="wide"
+            title={`Sửa mốc ${editingMilestone.stage}`}
+            onClose={() => setEditingMilestoneId(null)}
+          >
+            <MilestoneForm
+              batch={batch}
+              milestone={editingMilestone}
+              onSaved={() => setEditingMilestoneId(null)}
+            />
+          </Drawer>
+        )}
+      </PanelPresence>
 
       <PhotoViewer
         photos={viewer?.photos ?? []}
@@ -882,7 +1291,7 @@ function MilestoneForm({
     },
   );
   const input = { errors: write.fields, disabled: write.isPending };
-  const chipStages = [...new Set([...QUICK_STAGE_CHIPS, ...(suggested.data ?? [])])].slice(0, 8);
+  const stagePresets = canonicalStageSuggestions(suggested.data);
   const fillStage = (value: string) => {
     const stageInput = element.current?.elements.namedItem('stage');
     if (stageInput instanceof HTMLInputElement) {
@@ -896,9 +1305,9 @@ function MilestoneForm({
         ref={element}
         onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
       >
-        {!milestone && chipStages.length > 0 && (
+        {!milestone && stagePresets.length > 0 && (
           <div className={boardStyles.chipBar} role="group" aria-label="Chọn nhanh công đoạn">
-            {chipStages.map((stage) => (
+            {stagePresets.map((stage) => (
               <button
                 key={stage}
                 type="button"
@@ -924,7 +1333,7 @@ function MilestoneForm({
             }}
           >
             <option value="">Tự ghi tên công đoạn</option>
-            {suggested.data?.map((stage) => (
+            {stagePresets.map((stage) => (
               <option key={stage} value={stage}>
                 {stage}
               </option>

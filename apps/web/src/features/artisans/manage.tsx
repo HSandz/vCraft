@@ -2,15 +2,17 @@ import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 
 import { useQuery } from '@tanstack/react-query';
 import { Link, useBlocker, useLocation, useSearchParams } from 'react-router';
 import { Disclosure } from '../../components/disclosure';
-import { Drawer } from '../../components/drawer';
+import { BottomSheet, Drawer } from '../../components/drawer';
+import { PanelPresence } from '../../components/panel-presence';
 import { FactList } from '../../components/fact-list';
-import { Icon } from '../../components/icons';
+import { Icon, type IconName } from '../../components/icons';
 import { Stepper } from '../../components/stepper';
+import { TabIndicator, TabLabel } from '../../components/tabs';
 import { ActionLink, Button, ConfirmDialog, Empty, Notice, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { date } from '../../lib/format';
 import { notify } from '../../lib/notify';
-import { useActiveInView } from '../../lib/use-active-in-view';
+import { useTabStrip } from '../../lib/use-active-in-view';
 import type { Category, Certificate } from '../../lib/types';
 import { Protected } from '../auth/pages';
 import { useWorkspaceQuery } from '../workspace/data';
@@ -34,6 +36,7 @@ import {
   type VisitSettings,
 } from './manage-api';
 import { PublicProfilePreview, type ProfilePreviewDraft } from './profile-preview';
+import { buildReviewStepper, getProfileStatusMeta } from './profile-status';
 import previewStyles from './profile-preview.module.css';
 import manageStyles from './manage.module.css';
 
@@ -55,32 +58,19 @@ export function MyProfilePage() {
   );
 }
 
-const profileStatus = {
-  active: 'Hồ sơ đã được duyệt',
-  pending: 'Đang chờ Ban quản lý duyệt',
-  rejected: 'Hồ sơ bị từ chối',
-  suspended: 'Nhà vườn đang tạm ngưng',
-};
-
-const nextStep = {
-  pending:
-    'Ban quản lý đang xem ảnh minh chứng. Vườn chưa hiển thị công khai cho tới khi được duyệt; bạn vẫn sửa được thông tin và ảnh bên dưới.',
-  rejected: 'Sửa thông tin hoặc ảnh minh chứng bên dưới, lưu lại rồi nộp lại để được duyệt.',
-  suspended:
-    'Hồ sơ công khai, sản phẩm và chào giá của vườn đang được ẩn. Tài khoản của bạn vẫn đăng nhập và mua hàng bình thường. Liên hệ Ban quản lý để biết thêm và mở lại nhà vườn.',
-};
-
 function ProfileLoader() {
   const profile = useWorkspaceQuery<OwnerProfile>(ownerProfilePath);
   const value = profile.data;
+  const meta = value ? getProfileStatusMeta(value.status) : null;
   return (
     <Workspace
       title="Hồ sơ nhà vườn"
       subtitle={
-        value && (
+        value &&
+        meta && (
           <span className={manageStyles.headRow}>
             {value.status === 'active' && (
-              <StatusPill status={value.status} label={profileStatus[value.status]} />
+              <StatusPill status={value.status} tone={meta.previewTone} label={meta.title} />
             )}
             {(value.status === 'active' || value.status === 'suspended') &&
               value.review.reviewedAt && <span>Xét ngày {date(value.review.reviewedAt)}</span>}
@@ -101,27 +91,15 @@ function ProfileLoader() {
   );
 }
 
-/** Ba bước duyệt hồ sơ; chỉ ghi ngày khi máy chủ có ngày thật. */
+/** Ba bước duyệt hồ sơ dùng chung nguồn trạng thái (FARM-05); chỉ ghi ngày khi máy chủ có ngày thật. */
 function ReviewSteps({ profile }: { profile: OwnerProfile }) {
-  const rejectedAt = profile.status === 'rejected' ? profile.review.reviewedAt : null;
+  const { current, steps } = buildReviewStepper(profile);
   return (
     <Stepper
       className={manageStyles.reviewSteps}
       label="Các bước duyệt hồ sơ"
-      current="review"
-      steps={[
-        {
-          key: 'sent',
-          label: 'Đã gửi hồ sơ',
-          note: profile.submittedAt ? date(profile.submittedAt) : undefined,
-        },
-        {
-          key: 'review',
-          label: 'Ban quản lý xem xét',
-          note: rejectedAt ? `Từ chối ngày ${date(rejectedAt)}` : undefined,
-        },
-        { key: 'approved', label: 'Được duyệt' },
-      ]}
+      current={current}
+      steps={steps}
     />
   );
 }
@@ -175,29 +153,133 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
       hasUnsaved && currentLocation.pathname !== nextLocation.pathname,
   );
 
-  const navItems = active
+  const navItems: {
+    id: string;
+    label: string;
+    hint: string;
+    icon: IconName;
+    dirtyKey?: SectionKey;
+  }[] = active
     ? [
-        { id: 'gian-hang', label: 'Gian hàng', dirtyKey: 'gian-hang' as SectionKey },
-        { id: 'anh', label: 'Ảnh nhà vườn' },
-        { id: 'vi-tri', label: 'Vị trí vườn', dirtyKey: 'vi-tri' as SectionKey },
-        { id: 'ngan-hang', label: 'Ngân hàng', dirtyKey: 'ngan-hang' as SectionKey },
-        { id: 'nhan-vien', label: 'Nhân viên' },
-        { id: 'lich', label: 'Đón khách', dirtyKey: 'lich' as SectionKey },
-        { id: 'chung-nhan', label: 'Chứng nhận' },
+        {
+          id: 'gian-hang',
+          label: 'Gian hàng',
+          hint: 'Tên vườn, địa chỉ, loại hoa và câu chuyện',
+          icon: 'sprout',
+          dirtyKey: 'gian-hang',
+        },
+        {
+          id: 'anh',
+          label: 'Ảnh nhà vườn',
+          hint: 'Ảnh đại diện và ảnh không gian vườn',
+          icon: 'flower',
+        },
+        {
+          id: 'vi-tri',
+          label: 'Vị trí vườn',
+          hint: 'Ghim tọa độ trên bản đồ làng hoa',
+          icon: 'mapPin',
+          dirtyKey: 'vi-tri',
+        },
+        {
+          id: 'ngan-hang',
+          label: 'Ngân hàng',
+          hint: 'Tài khoản nhận thanh toán sau đối soát',
+          icon: 'banknote',
+          dirtyKey: 'ngan-hang',
+        },
+        {
+          id: 'nhan-vien',
+          label: 'Nhân viên',
+          hint: 'Thêm hoặc thu hồi quyền nhân viên vườn',
+          icon: 'users',
+        },
+        {
+          id: 'lich',
+          label: 'Đón khách',
+          hint: 'Giờ mở cửa, hoạt động và tạm ngưng',
+          icon: 'calendar',
+          dirtyKey: 'lich',
+        },
+        {
+          id: 'chung-nhan',
+          label: 'Chứng nhận',
+          hint: 'Giấy chứng nhận canh tác và ảnh minh chứng',
+          icon: 'shieldCheck',
+        },
       ]
     : profile.status === 'suspended'
       ? []
       : [
-          { id: 'gian-hang', label: 'Thông tin đăng ký', dirtyKey: 'gian-hang' as SectionKey },
-          { id: 'minh-chung', label: 'Ảnh minh chứng' },
+          {
+            id: 'gian-hang',
+            label: 'Thông tin đăng ký',
+            hint: 'Thông tin cơ bản khi mở hồ sơ nhà vườn',
+            icon: 'sprout',
+            dirtyKey: 'gian-hang',
+          },
+          {
+            id: 'minh-chung',
+            label: 'Ảnh minh chứng',
+            hint: 'Ảnh phục vụ Ban quản lý xét duyệt',
+            icon: 'flower',
+          },
         ];
 
   // Vườn đang hoạt động: mỗi lần một mục, theo `?muc=`; liên kết cũ dạng `#ngan-hang` vẫn mở đúng mục.
   const [params, setParams] = useSearchParams();
   const { hash } = useLocation();
   const wanted = hash.slice(1) || params.get('muc');
-  const current = navItems.find((item) => item.id === wanted)?.id ?? 'gian-hang';
-  const tabStrip = useActiveInView<HTMLElement>(current);
+  const activeIndex = Math.max(
+    0,
+    navItems.findIndex((item) => item.id === wanted),
+  );
+  const activeItem = navItems[activeIndex] ?? navItems[0];
+  const current = activeItem?.id ?? 'gian-hang';
+  const { stripRef: tabStrip, indicatorRef: tabIndicator } = useTabStrip<HTMLElement>(current);
+  const [scrollCue, setScrollCue] = useState({ left: false, right: false });
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const strip = tabStrip.current;
+    if (!strip || !active) return;
+    const syncScrollCue = () => {
+      const maxScroll = strip.scrollWidth - strip.clientWidth;
+      const nextLeft = strip.scrollLeft > 4;
+      const nextRight = maxScroll > 4 && strip.scrollLeft < maxScroll - 4;
+      setScrollCue((prev) =>
+        prev.left === nextLeft && prev.right === nextRight
+          ? prev
+          : { left: nextLeft, right: nextRight },
+      );
+    };
+    syncScrollCue();
+    const observer = new ResizeObserver(syncScrollCue);
+    observer.observe(strip);
+    strip.addEventListener('scroll', syncScrollCue, { passive: true });
+    return () => {
+      observer.disconnect();
+      strip.removeEventListener('scroll', syncScrollCue);
+    };
+  }, [tabStrip, active, navItems.length, current]);
+
+  const scrollStripBy = (direction: -1 | 1) => {
+    const strip = tabStrip.current;
+    if (!strip) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollBy({
+      left: direction * Math.max(140, Math.round(strip.clientWidth * 0.65)),
+      behavior: reduced ? 'instant' : 'smooth',
+    });
+  };
+
+  const closeMenu = (restoreTrigger = true) => {
+    setMenuOpen(false);
+    if (restoreTrigger) {
+      requestAnimationFrame(() => menuTriggerRef.current?.focus());
+    }
+  };
   // Mục chỉ dựng khi mở lần đầu (bản đồ cần khung có kích thước), sau đó giữ nguyên để không mất chữ đã gõ.
   const [visited, setVisited] = useState<string[]>([current]);
   if (!visited.includes(current)) setVisited([...visited, current]);
@@ -235,6 +317,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
     notify.info('Đã hoàn tác thay đổi chưa lưu');
   };
 
+  const statusMeta = getProfileStatusMeta(profile.status);
   const reason = profile.review.reason || profile.statusReason;
   const hasNotes = Boolean(
     (active && reason) || (active && !profile.publicReady) || profile.pendingChangeRequest,
@@ -246,17 +329,27 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
         <section
           className={`${styles.panel} ${manageStyles.statusBanner}`}
           data-state={profile.status}
+          aria-labelledby="profile-status-heading"
         >
           <div className={manageStyles.statusText}>
-            <h2>{profileStatus[profile.status]}</h2>
+            <div className={manageStyles.statusTitleRow}>
+              <h2 id="profile-status-heading">{statusMeta.title}</h2>
+              <StatusPill
+                status={profile.status}
+                tone={statusMeta.previewTone}
+                label={statusMeta.previewBadge}
+              />
+            </div>
             {reason && (
-              <p>
+              <p className={manageStyles.statusReason}>
                 <strong>Lý do:</strong> {reason}
               </p>
             )}
-            <p>{nextStep[profile.status]}</p>
-            {profile.status === 'rejected' && (
-              <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" primary />
+            <p>{statusMeta.nextStep}</p>
+            {statusMeta.canResubmit && (
+              <div className={manageStyles.statusActions}>
+                <Command endpoint={ownerProfilePath + '/resubmit'} label="Nộp lại hồ sơ" primary />
+              </div>
             )}
           </div>
           {profile.status !== 'suspended' && <ReviewSteps profile={profile} />}
@@ -271,10 +364,7 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
             </Notice>
           )}
           {profile.pendingChangeRequest && (
-            <Notice
-              tone="info"
-              title={`Đang chờ Ban quản lý duyệt thay đổi (v${profile.pendingChangeRequest.version})`}
-            >
+            <Notice tone="info" title="Đang chờ Ban quản lý duyệt thay đổi">
               <ul>
                 {changeRequestItems(profile.pendingChangeRequest).map((item) => (
                   <li key={item}>{item}</li>
@@ -286,22 +376,139 @@ function ProfileContent({ profile }: { profile: OwnerProfile }) {
       )}
       {profile.status !== 'suspended' && (
         <div className={`${manageStyles.layout} ${manageStyles.single}`}>
-          {active && (
-            <nav ref={tabStrip} className={styles.sectionTabs} aria-label="Các mục hồ sơ nhà vườn">
-              {navItems.map((item) => (
-                <Link
-                  key={item.id}
-                  to={{ search: `?muc=${item.id}` }}
-                  replace
-                  aria-current={current === item.id ? 'page' : undefined}
+          {active && activeItem && (
+            <div className={manageStyles.profileNavShell}>
+              <div className={manageStyles.profileMobileBar}>
+                <div className={manageStyles.profileMobileCurrent}>
+                  <span>
+                    Mục {activeIndex + 1}/{navItems.length}
+                  </span>
+                  <strong>
+                    {activeItem.label}
+                    {activeItem.dirtyKey && dirtyMap[activeItem.dirtyKey] && (
+                      <span className={manageStyles.dirtyDot} aria-label="Có thay đổi chưa lưu" />
+                    )}
+                  </strong>
+                </div>
+                <button
+                  ref={menuTriggerRef}
+                  type="button"
+                  className={manageStyles.profileMobileTrigger}
+                  aria-haspopup="dialog"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen(true)}
                 >
-                  {item.label}
-                  {item.dirtyKey && dirtyMap[item.dirtyKey] && (
-                    <span className={manageStyles.dirtyDot} aria-label="Có thay đổi chưa lưu" />
-                  )}
-                </Link>
-              ))}
-            </nav>
+                  <span>Tất cả {navItems.length} mục</span>
+                  <Icon name="chevron" />
+                </button>
+              </div>
+
+              <div
+                className={manageStyles.profileTabStripWrap}
+                data-scroll-left={scrollCue.left ? 'true' : undefined}
+                data-scroll-right={scrollCue.right ? 'true' : undefined}
+              >
+                <nav
+                  ref={tabStrip}
+                  className={manageStyles.profileTablist}
+                  aria-label="Các mục hồ sơ nhà vườn"
+                  data-scroll-left={scrollCue.left ? 'true' : undefined}
+                  data-scroll-right={scrollCue.right ? 'true' : undefined}
+                >
+                  {navItems.map((item) => (
+                    <Link
+                      key={item.id}
+                      to={{ search: `?muc=${item.id}` }}
+                      replace
+                      className={manageStyles.profileTab}
+                      aria-current={current === item.id ? 'page' : undefined}
+                      onFocus={(event) =>
+                        event.currentTarget.scrollIntoView({
+                          inline: 'nearest',
+                          block: 'nearest',
+                        })
+                      }
+                    >
+                      <TabLabel>{item.label}</TabLabel>
+                      {item.dirtyKey && dirtyMap[item.dirtyKey] && (
+                        <span className={manageStyles.dirtyDot} aria-label="Có thay đổi chưa lưu" />
+                      )}
+                    </Link>
+                  ))}
+                  <TabIndicator ref={tabIndicator} />
+                </nav>
+                {(scrollCue.left || scrollCue.right) && (
+                  <div className={manageStyles.tabScrollControls}>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      disabled={!scrollCue.left}
+                      className={`${manageStyles.tabScrollBtn} ${manageStyles.tabScrollLeft}`}
+                      aria-label="Cuộn sang các mục trước"
+                      onClick={() => scrollStripBy(-1)}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      disabled={!scrollCue.right}
+                      className={`${manageStyles.tabScrollBtn} ${manageStyles.tabScrollRight}`}
+                      aria-label="Cuộn sang các mục tiếp theo"
+                      onClick={() => scrollStripBy(1)}
+                    >
+                      <Icon name="chevron" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <PanelPresence>
+                {menuOpen && (
+                  <BottomSheet open title="Các mục hồ sơ nhà vườn" onClose={() => closeMenu(true)}>
+                    <ul className={manageStyles.profileSheetList}>
+                      {navItems.map((item) => {
+                        const selected = item.id === current;
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              className={manageStyles.profileSheetItem}
+                              aria-current={selected ? 'true' : undefined}
+                              onClick={() => {
+                                closeMenu(false);
+                                setParams({ muc: item.id }, { replace: true });
+                              }}
+                            >
+                              <span className={manageStyles.profileSheetIcon} aria-hidden="true">
+                                <Icon name={item.icon} />
+                              </span>
+                              <span className={manageStyles.profileSheetText}>
+                                <strong>
+                                  {item.label}
+                                  {item.dirtyKey && dirtyMap[item.dirtyKey] && (
+                                    <span
+                                      className={manageStyles.dirtyDot}
+                                      aria-label="Có thay đổi chưa lưu"
+                                    />
+                                  )}
+                                </strong>
+                                <span>{item.hint}</span>
+                              </span>
+                              {selected && (
+                                <span className={manageStyles.profileSheetCheck} aria-hidden="true">
+                                  <Icon name="check" />
+                                </span>
+                              )}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </BottomSheet>
+                )}
+              </PanelPresence>
+            </div>
           )}
           <div className={manageStyles.sections}>
             {shows('gian-hang') && (
@@ -1012,7 +1219,7 @@ function StaffSection() {
                 <tr key={member.id}>
                   <th scope="row">{member.fullName}</th>
                   <td>{member.title}</td>
-                  <td>
+                  <td className={manageStyles.staffContact}>
                     <span>{member.email}</span>
                     {member.phone && <span>{member.phone}</span>}
                   </td>
@@ -1039,41 +1246,43 @@ function StaffSection() {
           </table>
         )}
       </QueryContent>
-      {adding && (
-        <Drawer
-          open
-          size="wide"
-          title="Thêm nhân viên"
-          onClose={() => setAdding(false)}
-          footer={
-            <Button form={formId} busy={write.isPending} disabled={write.isPending}>
-              {write.isPending ? 'Đang thêm…' : 'Thêm nhân viên'}
-            </Button>
-          }
-        >
-          <form
-            id={formId}
-            onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+      <PanelPresence>
+        {adding && (
+          <Drawer
+            open
+            size="wide"
+            title="Thêm nhân viên"
+            onClose={() => setAdding(false)}
+            footer={
+              <Button form={formId} busy={write.isPending} disabled={write.isPending}>
+                {write.isPending ? 'Đang thêm…' : 'Thêm nhân viên'}
+              </Button>
+            }
           >
-            <Control
-              {...input}
-              name="email"
-              label="Email tài khoản thành viên"
-              required
-              type="email"
-              hint="Người này cần có tài khoản vBloom và chưa thuộc nhà vườn nào."
-            />
-            <Control
-              {...input}
-              name="title"
-              label="Vai trò tại vườn"
-              maxLength={80}
-              placeholder="VD: Quản lý đóng gói"
-            />
-            <Feedback error={staffError(write.error)} />
-          </form>
-        </Drawer>
-      )}
+            <form
+              id={formId}
+              onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+            >
+              <Control
+                {...input}
+                name="email"
+                label="Email tài khoản thành viên"
+                required
+                type="email"
+                hint="Người này cần có tài khoản vBloom và chưa thuộc nhà vườn nào."
+              />
+              <Control
+                {...input}
+                name="title"
+                label="Vai trò tại vườn"
+                maxLength={80}
+                placeholder="VD: Quản lý đóng gói"
+              />
+              <Feedback error={staffError(write.error)} />
+            </form>
+          </Drawer>
+        )}
+      </PanelPresence>
     </>
   );
 }
@@ -1097,11 +1306,14 @@ function VisitForm({
   register?: (controller: SectionController) => void;
 }) {
   const formRef = useRef<HTMLFormElement>(null);
+  const [paused, setPaused] = useState(visit.paused);
+  const [pausedReason, setPausedReason] = useState(visit.pausedReason ?? '');
+  const [reopenOn, setReopenOn] = useState(visit.reopenOn ?? '');
   const write = useWrite(
     (values: FormData) =>
       saveVisitSettings({
         enabled: values.has('enabled'),
-        paused: values.has('paused'),
+        paused,
         schedule: weekdays.map((_, i) => {
           const open = text(values, `schedule.${i}.open`);
           const close = text(values, `schedule.${i}.close`);
@@ -1110,8 +1322,8 @@ function VisitForm({
         activities: values.getAll('activities'),
         fee: text(values, 'fee') || null,
         notes: text(values, 'notes') || null,
-        pausedReason: text(values, 'pausedReason') || null,
-        reopenOn: text(values, 'reopenOn') || null,
+        pausedReason: paused ? pausedReason.trim() || null : null,
+        reopenOn: paused ? reopenOn.trim() || null : null,
       }),
     () => {
       onDirtyChange?.(false);
@@ -1133,10 +1345,13 @@ function VisitForm({
       },
       reset: () => {
         formRef.current?.reset();
+        setPaused(visit.paused);
+        setPausedReason(visit.pausedReason ?? '');
+        setReopenOn(visit.reopenOn ?? '');
         onDirtyChange?.(false);
       },
     });
-  }, [register, write, onDirtyChange]);
+  }, [register, write, onDirtyChange, visit.paused, visit.pausedReason, visit.reopenOn]);
 
   const input = { errors: write.fields, disabled: write.isPending };
   // Cột trạng thái đọc theo hai ô giờ đang nhập, không chỉ theo lịch đã lưu.
@@ -1157,7 +1372,12 @@ function VisitForm({
       className={manageStyles.visit}
       onInput={(event) => syncClosed(event.currentTarget)}
       onChange={(event) => syncClosed(event.currentTarget)}
-      onReset={() => setClosed(savedClosed)}
+      onReset={() => {
+        setClosed(savedClosed);
+        setPaused(visit.paused);
+        setPausedReason(visit.pausedReason ?? '');
+        setReopenOn(visit.reopenOn ?? '');
+      }}
       onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
     >
       <div>
@@ -1229,23 +1449,47 @@ function VisitForm({
           defaultValue={visit.notes}
           maxLength={1000}
         />
-        <label className={styles.check}>
-          <input type="checkbox" name="paused" defaultChecked={visit.paused} /> Tạm ngưng đón khách
-        </label>
-        <Control
-          {...input}
-          name="pausedReason"
-          label="Lý do tạm ngưng"
-          defaultValue={visit.pausedReason}
-          maxLength={200}
-        />
-        <Control
-          {...input}
-          name="reopenOn"
-          label="Ngày mở lại"
-          type="date"
-          defaultValue={visit.reopenOn}
-        />
+        <div className={manageStyles.pauseBox}>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              name="paused"
+              checked={paused}
+              disabled={write.isPending}
+              onChange={(event) => {
+                setPaused(event.target.checked);
+                onDirtyChange?.(true);
+              }}
+            />{' '}
+            Tạm ngưng đón khách
+          </label>
+          {paused && (
+            <div className={manageStyles.pauseFields}>
+              <Control
+                {...input}
+                name="pausedReason"
+                label="Lý do tạm ngưng"
+                value={pausedReason}
+                onChange={(event) => {
+                  setPausedReason(event.target.value);
+                  onDirtyChange?.(true);
+                }}
+                maxLength={200}
+              />
+              <Control
+                {...input}
+                name="reopenOn"
+                label="Ngày mở lại"
+                type="date"
+                value={reopenOn}
+                onChange={(event) => {
+                  setReopenOn(event.target.value);
+                  onDirtyChange?.(true);
+                }}
+              />
+            </div>
+          )}
+        </div>
         <Feedback error={write.error} />
         <Button busy={write.isPending} disabled={write.isPending}>
           {write.isPending ? 'Đang lưu…' : 'Lưu lịch tham quan'}
@@ -1282,6 +1526,8 @@ function Certificates({ items }: { items: Certificate[] }) {
                 {item.expired && <StatusPill status="expired" label="Hết hạn" />}
               </div>
               <FactList
+                className={manageStyles.certFacts}
+                min="8rem"
                 items={[
                   { label: 'Đơn vị cấp', value: item.issuer, wide: true },
                   { label: 'Ngày cấp', value: date(item.issuedOn) },
@@ -1314,26 +1560,28 @@ function Certificates({ items }: { items: Certificate[] }) {
       ) : (
         <Empty title="Chưa có chứng nhận">Thêm chứng nhận nếu vườn đã được cấp.</Empty>
       )}
-      {editing && (
-        <Drawer
-          open
-          size="wide"
-          title={editing === true ? 'Thêm chứng nhận' : `Sửa chứng nhận ${editing.name}`}
-          onClose={() => setEditing(null)}
-          footer={
-            <Button form={formId} busy={busy} disabled={busy}>
-              {busy ? 'Đang lưu…' : 'Lưu chứng nhận'}
-            </Button>
-          }
-        >
-          <CertificateForm
-            id={formId}
-            certificate={editing === true ? undefined : editing}
-            onBusy={setBusy}
-            onDone={() => setEditing(null)}
-          />
-        </Drawer>
-      )}
+      <PanelPresence>
+        {editing && (
+          <Drawer
+            open
+            size="wide"
+            title={editing === true ? 'Thêm chứng nhận' : `Sửa chứng nhận ${editing.name}`}
+            onClose={() => setEditing(null)}
+            footer={
+              <Button form={formId} busy={busy} disabled={busy}>
+                {busy ? 'Đang lưu…' : 'Lưu chứng nhận'}
+              </Button>
+            }
+          >
+            <CertificateForm
+              id={formId}
+              certificate={editing === true ? undefined : editing}
+              onBusy={setBusy}
+              onDone={() => setEditing(null)}
+            />
+          </Drawer>
+        )}
+      </PanelPresence>
     </>
   );
 }

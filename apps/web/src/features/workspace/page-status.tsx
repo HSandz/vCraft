@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/icons';
 import { remaining } from '../../lib/deadline';
 import { dateTime } from '../../lib/format';
@@ -28,6 +28,7 @@ export function PageStatusHeader({
   status,
   deadline,
   facts = [],
+  factsSummary,
   action,
   menu,
   children,
@@ -36,12 +37,16 @@ export function PageStatusHeader({
   /** `done` = hạn không còn áp dụng (đã xong, đã đóng): chỉ hiện mốc, không đếm ngược. */
   deadline?: { label: string; at: string; done?: boolean };
   facts?: Fact[];
+  /** Trong bố cục một cột, dùng nhãn này để mở các dữ kiện phụ. Trạng thái và hạn luôn hiện. */
+  factsSummary?: string;
   action?: ReactNode;
   menu?: ReactNode;
   /** Một câu giải thích bước tiếp theo, đặt dưới hàng trạng thái. */
   children?: ReactNode;
 }) {
   const now = useNow(Boolean(deadline && !deadline.done));
+  const factsId = useId();
+  const [expanded, setExpanded] = useState(false);
   const left = deadline && !deadline.done ? remaining(deadline.at, now) : null;
   return (
     <section className={styles.header} aria-label="Trạng thái và bước tiếp theo">
@@ -59,8 +64,20 @@ export function PageStatusHeader({
               </span>
             )}
           </div>
+          {factsSummary && facts.length > 0 && (
+            <button
+              type="button"
+              className={styles.toggle}
+              aria-expanded={expanded}
+              aria-controls={factsId}
+              onClick={() => setExpanded((open) => !open)}
+            >
+              {factsSummary}
+              <Icon name="chevron" />
+            </button>
+          )}
           {facts.length > 0 && (
-            <dl className={styles.facts}>
+            <dl className={styles.facts} id={factsSummary ? factsId : undefined}>
               {facts.map((fact) => (
                 <div key={fact.label}>
                   <dt>{fact.label}</dt>

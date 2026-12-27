@@ -42,7 +42,33 @@ export function FarmApplyPage() {
 function FarmApply() {
   const user = useSession().data?.user;
   if (!user) return null;
-  if (user.farm) return <Navigate to="/quan-ly/ho-so" replace />;
+  if (user.farm?.isOwner) return <Navigate to="/quan-ly/ho-so" replace />;
+  if (user.farm) {
+    const activeFarm = user.farm.status === 'active';
+    return (
+      <Workspace title="Mở nhà vườn">
+        <section className={workspace.panel} aria-labelledby="staff-already-in-farm">
+          <h2 id="staff-already-in-farm">Tài khoản đang là nhân viên của {user.farm.name}</h2>
+          <p>
+            Mỗi tài khoản vBloom chỉ tham gia một nhà vườn. Tài khoản của bạn hiện thuộc{' '}
+            <strong>{user.farm.name}</strong> với vai trò nhân viên vườn nên không mở hồ sơ nhà vườn
+            riêng tại đây.
+          </p>
+          <p>
+            {activeFarm
+              ? 'Bạn có thể quay về tổng quan nhà vườn để làm việc, hoặc dùng khu mua hàng bình thường.'
+              : 'Nhà vườn hiện chưa ở trạng thái hoạt động. Bạn vẫn có thể sử dụng khu mua hàng hoặc liên hệ chủ vườn.'}
+          </p>
+          <div className={authStyles.cardActions}>
+            {activeFarm && <ActionLink to="/quan-ly">Về tổng quan nhà vườn</ActionLink>}
+            <ActionLink tone={activeFarm ? 'secondary' : 'primary'} to="/khach-hang">
+              Về khu mua hàng
+            </ActionLink>
+          </div>
+        </section>
+      </Workspace>
+    );
+  }
   return (
     <Workspace title="Mở nhà vườn">
       {user.emailVerifiedAt ? (

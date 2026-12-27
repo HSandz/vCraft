@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import type { IconName } from '../../components/icons';
 import { apiFetch } from '../../lib/api';
+import { detailFromList } from '../../lib/list-navigation';
 import { date, vnDay } from '../../lib/format';
 import type { Page } from '../../lib/types';
 import type { User } from '../auth/api';
@@ -180,21 +181,21 @@ const ADMIN_WORK_GROUPS: AdminWorkGroupDefinition[] = [
     label: 'Hồ sơ chờ duyệt',
     route: '/quan-tri/duyet-nha-vuon',
     all: '/quan-tri/duyet-nha-vuon?trang-thai=pending',
-    to: listItem('/quan-tri/duyet-nha-vuon'),
+    to: (id) => detailFromList('/quan-tri/duyet-nha-vuon', id, '?trang-thai=pending'),
   },
   {
     key: 'changeRequests',
     label: 'Đề nghị sửa hồ sơ vườn',
     route: '/quan-tri/duyet-nha-vuon',
-    all: '/quan-tri/duyet-nha-vuon',
-    to: () => '/quan-tri/duyet-nha-vuon',
+    all: '/quan-tri/duyet-nha-vuon?muc=de-nghi',
+    to: (id) => `/quan-tri/duyet-nha-vuon?muc=de-nghi&de-nghi=${encodeURIComponent(id)}`,
   },
   {
     key: 'receipts',
     label: 'Biên lai chờ đối soát',
     route: '/quan-tri/tai-chinh',
     all: '/quan-tri/tai-chinh?muc=bien-lai',
-    to: () => '/quan-tri/tai-chinh?muc=bien-lai',
+    to: (id) => `/quan-tri/tai-chinh?muc=bien-lai&bien-lai=${encodeURIComponent(id)}`,
   },
   {
     key: 'refunds',

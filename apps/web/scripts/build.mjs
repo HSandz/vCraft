@@ -90,10 +90,7 @@ const heroTable = Object.fromEntries(
 const seasonByMonth = Array.from({ length: 12 }, (_, index) => seasonKeyForMonth(index + 1));
 const heroScript = `(function () {
   var table = ${JSON.stringify(heroTable)};
-  var home = location.pathname === '/';
-  var month =
-    (!home && Number(new URLSearchParams(location.search).get('thang'))) ||
-    new Date(Date.now() + 25200000).getUTCMonth() + 1;
+  var month = new Date(Date.now() + 25200000).getUTCMonth() + 1;
   var season = ${JSON.stringify(seasonByMonth)}[month - 1] || 'dong';
   var add = function (srcset, sizes, media) {
     var link = document.createElement('link');
@@ -105,24 +102,19 @@ const heroScript = `(function () {
     link.fetchPriority = 'high';
     document.head.appendChild(link);
   };
-  if (home) {
-    add(table[season][1], '100vw', '(max-width: 767px)');
-    add(table[season][0], '100vw', '(min-width: 768px)');
-  } else {
-    add(table[season][0], '(max-width: 767px) 50vw, 1392px');
-  }
+  add(table[season][1], '100vw', '(max-width: 767px)');
+  add(table[season][0], '100vw', '(min-width: 768px)');
 })();
 `;
 const heroFile = `assets/hero-preload-${createHash('sha256').update(heroScript).digest('hex').slice(0, 8)}.js`;
 await writeFile(new URL(heroFile, dist), heroScript);
-const heroPages = new Set(['home.html', 'hoa.html']);
 
 const html = await readFile(new URL('index.html', dist), 'utf8');
 for (const route of routes) {
   const { scripts, styles } = routeAssets(route.entry);
   if (!scripts.length) throw new Error(`Không tìm thấy chunk cho ${route.entry}`);
   const hints = [
-    ...(heroPages.has(route.file) ? [`<script async src="/${heroFile}"></script>`] : []),
+    ...(route.file === 'home.html' ? [`<script async src="/${heroFile}"></script>`] : []),
     ...styles.map((href) => `<link rel="stylesheet" crossorigin href="/${href}">`),
     ...scripts.map((href) => `<link rel="modulepreload" crossorigin href="/${href}">`),
   ];

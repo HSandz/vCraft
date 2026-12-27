@@ -41,9 +41,11 @@
   text-decoration: none;
 }
 
-.navLink:hover {
-  background: var(--paper-warm);
-  color: var(--night);
+@media (hover: hover) and (pointer: fine) {
+  .navLink:hover {
+    background: var(--paper-warm);
+    color: var(--night);
+  }
 }
 
 .navLink[aria-current='location'] {
@@ -199,6 +201,265 @@
   display: none;
 }
 
+/* Thanh 7 mục hồ sơ nhà vườn: đồng bộ mẫu Tài khoản với dấu cuộn hai chiều và bảng chọn trên mobile. */
+.profileNavShell {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.profileMobileBar {
+  display: none;
+}
+
+.profileTabStripWrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--line);
+}
+
+.profileTablist {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-block-end: -1px;
+  border-block-end: 1px solid transparent;
+  --tab-line-h: 2.5px;
+}
+.profileTablist::-webkit-scrollbar {
+  display: none;
+}
+
+.profileTab {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding: 8px 0 10px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .profileTab:hover {
+    color: var(--ink);
+  }
+}
+
+.profileTab[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.profileTablist:not([data-indicator='sliding']) .profileTab[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: var(--tab-line-h, 2.5px) solid var(--night);
+}
+
+@media (forced-colors: active) {
+  .profileTablist:not([data-indicator='sliding']) .profileTab[aria-current='page']::after {
+    border-block-end-color: Highlight;
+  }
+}
+
+.profileTab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -3px;
+  border-radius: var(--radius-control);
+}
+
+.tabScrollControls {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tabScrollBtn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 28px;
+  block-size: 28px;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--night);
+  cursor: pointer;
+}
+.tabScrollBtn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.tabScrollBtn svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+.tabScrollLeft svg {
+  transform: rotate(90deg);
+}
+.tabScrollRight svg {
+  transform: rotate(-90deg);
+}
+
+.profileTablist[data-scroll-right='true']:not([data-scroll-left='true']) {
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.profileTablist[data-scroll-left='true']:not([data-scroll-right='true']) {
+  mask-image: linear-gradient(90deg, transparent, #000 24px);
+}
+.profileTablist[data-scroll-left='true'][data-scroll-right='true'] {
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+@media (max-width: 639px) {
+  .profileMobileBar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    border: 1px solid var(--paper-warm-line);
+    border-radius: var(--radius-control);
+    background: var(--paper-warm);
+  }
+  .profileMobileCurrent {
+    display: grid;
+    gap: 1px;
+    min-inline-size: 0;
+  }
+  .profileMobileCurrent > span {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .profileMobileCurrent strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--text-sm);
+    color: var(--night);
+  }
+  .profileMobileTrigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    min-block-size: 40px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    background: var(--paper);
+    color: var(--night);
+    font:
+      600 13px / 1.3 'Be Vietnam Pro',
+      sans-serif;
+    cursor: pointer;
+  }
+  .profileMobileTrigger svg {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+  .profileMobileTrigger:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .profileTabStripWrap {
+    gap: 4px;
+  }
+  .profileTablist {
+    gap: 12px;
+    padding-inline-end: 14px;
+  }
+}
+
+.profileSheetList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.profileSheetItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  inline-size: 100%;
+  min-block-size: 52px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+}
+.profileSheetItem[aria-current='true'] {
+  border-color: var(--night);
+  background: var(--tone-accent-bg);
+}
+.profileSheetItem:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.profileSheetIcon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  flex: none;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+  color: var(--night);
+}
+.profileSheetIcon svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+.profileSheetText {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  flex: 1;
+}
+.profileSheetText strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+.profileSheetText > span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.profileSheetCheck {
+  display: inline-grid;
+  place-items: center;
+  color: var(--night);
+  flex: none;
+}
+.profileSheetCheck svg {
+  inline-size: 18px;
+  block-size: 18px;
+}
+
 /* Câu chuyện của vườn dài: ô cao theo nội dung, không cắt chữ. */
 :global(textarea[name='story']) {
   field-sizing: content;
@@ -316,7 +577,7 @@
   color: var(--muted);
   font-weight: 600;
 }
-.staff td span {
+.staffContact span {
   display: block;
 }
 .staff td:last-child {
@@ -405,9 +666,19 @@
   display: grid;
   align-content: start;
   gap: 12px;
+  min-inline-size: 0;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
+}
+.certs .certFacts,
+:global([data-console]) .certs .certFacts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--fact-min, 8rem)), 1fr));
+  gap: 12px 16px;
+}
+.certs .certFacts > div[class],
+:global([data-console]) .certs .certFacts > div[class] {
+  grid-column: 1 / -1;
 }
 .certActions {
   display: flex;
@@ -562,6 +833,39 @@
 }
 .statusText > * {
   margin: 0;
+}
+.statusTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.statusTitleRow h2 {
+  margin: 0;
+}
+.statusReason {
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--tone-danger-bg);
+  color: var(--ink);
+}
+.statusActions {
+  margin-block-start: 4px;
+}
+.pauseBox {
+  display: grid;
+  gap: 10px;
+  inline-size: 100%;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--line);
+}
+.pauseFields {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--mist);
 }
 .statusBanner .reviewSteps {
   margin: 0;

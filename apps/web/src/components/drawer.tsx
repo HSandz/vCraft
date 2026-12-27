@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Icon } from './icons';
+import { usePanelDialog } from './panel-presence';
 import styles from './drawer.module.css';
 
 function isOutsideRect(clientX: number, clientY: number, rect: DOMRect) {
@@ -25,16 +26,9 @@ function ModalPanel({
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const { ref, ...events } = usePanelDialog(open, onClose);
   const titleId = useId();
   const pressedOutsideRef = useRef(false);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    else if (!open && dialog.open) dialog.close();
-  }, [open]);
 
   // Fallback light-dismiss cho trình duyệt chưa hỗ trợ `closedby="any"` (Safari).
   const handlePointerDown = (event: React.PointerEvent<HTMLDialogElement>) => {
@@ -85,7 +79,7 @@ function ModalPanel({
       ref={ref}
       aria-labelledby={titleId}
       className={`${styles.panel} ${variantClass}`}
-      onClose={onClose}
+      {...events}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
       {...dialogProps}

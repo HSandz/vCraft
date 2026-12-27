@@ -3,6 +3,7 @@ import type { Media } from '../../lib/types';
 
 export const quotePath = '/api/quotation-requests';
 export const buyerRequests = '/yeu-cau-bao-gia';
+
 export const requestStages = {
   draft: 'Nháp',
   sent: 'Đã gửi tới nhà vườn',

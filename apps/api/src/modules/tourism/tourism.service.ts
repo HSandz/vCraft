@@ -599,7 +599,7 @@ export class TourismService {
         lock: LOCK,
       });
       if (live.some((b) => b.status === 'checked_in')) {
-        throw conflict('Đã có khách check-in, không hủy được buổi này.', 'SLOT_HAS_CHECK_IN');
+        throw conflict('Đã soát vé cho khách, không thể hủy buổi này.', 'SLOT_HAS_CHECK_IN');
       }
       let guests = 0;
       let refunded = 0n;
@@ -1058,23 +1058,19 @@ export class TourismService {
       const booking = await this.lockBooking(manager, { code });
       if (!booking) throw notFound('Không tìm thấy vé tham quan.');
       if (booking.status === 'checked_in' || booking.status === 'completed') {
-        throw conflict('Vé tham quan này đã được check-in trước đó.', 'ALREADY_CHECKED_IN', {
+        throw conflict('Vé này đã được soát trước đó.', 'ALREADY_CHECKED_IN', {
           status: booking.status,
           checkedInAt: booking.checkedInAt,
         });
       }
       if (booking.status !== 'confirmed') {
-        throw conflict(
-          'Chỉ vé đã xác nhận thanh toán mới được check-in.',
-          'BOOKING_NOT_CONFIRMED',
-          {
-            status: booking.status,
-          },
-        );
+        throw conflict('Chỉ được soát vé đã xác nhận thanh toán.', 'BOOKING_NOT_CONFIRMED', {
+          status: booking.status,
+        });
       }
       if (booking.reportedAt) {
         throw conflict(
-          'Khách đã báo vườn không đón. Chờ Ban quản lý xử lý, không check-in được.',
+          'Khách đã báo vườn không đón. Tạm dừng soát vé đến khi Ban quản lý xử lý.',
           'REPORT_PENDING',
         );
       }
@@ -1087,7 +1083,7 @@ export class TourismService {
         now < vnSlotTimestamp(slot.visitDate, slot.startTime) ||
         now >= vnSlotTimestamp(slot.visitDate, slot.endTime)
       )
-        throw conflict('Chỉ được check-in trong khung giờ tham quan.', 'OUTSIDE_VISIT_WINDOW');
+        throw conflict('Chỉ được soát vé trong khung giờ tham quan.', 'OUTSIDE_VISIT_WINDOW');
       if (dto.proof !== this.gateProof(booking.id)) throw forbidden('Mã vào vườn không đúng.');
       await manager
         .getRepository(TourBooking)
@@ -1121,7 +1117,10 @@ export class TourismService {
         throw conflict('Vé tham quan vừa thay đổi.', 'VERSION_CONFLICT', booking);
       }
       if (booking.status !== 'confirmed') {
-        throw conflict('Chỉ báo được vé đã thanh toán và chưa check-in.', 'BOOKING_NOT_CONFIRMED');
+        throw conflict(
+          'Chỉ có thể báo sự cố với vé đã thanh toán và chưa soát.',
+          'BOOKING_NOT_CONFIRMED',
+        );
       }
       const now = this.clock.now();
       if (!canReportNoHost(slot!.visitDate, slot!.startTime, slot!.endTime, now)) {

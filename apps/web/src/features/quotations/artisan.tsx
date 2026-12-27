@@ -1,3 +1,4 @@
+import { detailFromList } from '../../lib/list-navigation';
 import {
   QuotedFlowers,
   RequestedFlowers,
@@ -8,7 +9,7 @@ import {
 import { FactList } from '../../components/fact-list';
 import { ThreadAction } from '../messaging/thread-action';
 import { useState } from 'react';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { PhotoLightbox } from '../../components/photo-lightbox';
 import { ActionLink, Button, StatusPill } from '../../components/ui';
 import { date, money, unitName, vnDay } from '../../lib/format';
@@ -22,6 +23,7 @@ import { DetailLayout } from '../workspace/detail-layout';
 import { QueryContent, Workspace } from '../workspace/layout';
 import progressStyles from './progress.module.css';
 import photos from './photos.module.css';
+import artisanStyles from './artisan.module.css';
 import styles from '../workspace/workspace.module.css';
 import {
   bidStatus,
@@ -34,6 +36,7 @@ import {
   type RequestSummary,
 } from './api';
 import { DeadlineValue, EndReason, RequestSteps, stoppedStep } from './progress';
+import { useListBack } from './request-table';
 import { ActionMenu } from '../workspace/action-menu';
 import { DataTable } from '../workspace/data-table';
 
@@ -71,6 +74,7 @@ export function ArtisanInvitationPage() {
 }
 
 function Invitations() {
+  const { search } = useLocation();
   const { params, setParams, page } = useListParams();
   const status = params.get('trang-thai') ?? '';
   const filters = new URLSearchParams({ page: String(page) });
@@ -121,7 +125,7 @@ function Invitations() {
               label="Danh sách yêu cầu nhận được"
               rows={items}
               rowKey={(item) => item.id}
-              rowHref={(item) => `${route}/${item.id}`}
+              rowHref={(item) => detailFromList(route, item.id, search)}
               columns={[
                 {
                   key: 'title',
@@ -189,10 +193,11 @@ function Invitations() {
 
 function InvitationDetail({ id }: { id: string }) {
   const query = useWorkspaceQuery<Received>(`${invitationsPath}/${id}`);
+  const back = useListBack(route);
   return (
     <Workspace
       title={query.data?.title || 'Chi tiết yêu cầu nhận được'}
-      back={{ to: route, label: 'Danh sách yêu cầu' }}
+      back={{ to: back, label: 'Danh sách yêu cầu' }}
     >
       <QueryContent query={query}>
         {(request) => <InvitationContent request={request} />}
@@ -241,9 +246,9 @@ function InvitationContent({ request }: { request: Received }) {
                   </p>
                 )}
               </>
-            ) : (
+            ) : !open && !request.declined ? (
               <p>Chưa có chào giá.</p>
-            )}
+            ) : null}
             {request.declined && (
               <p>Đã từ chối tham gia{request.declineReason ? ': ' + request.declineReason : ''}.</p>
             )}
@@ -254,25 +259,27 @@ function InvitationContent({ request }: { request: Received }) {
                 ) : (
                   <BidForm request={request} />
                 )}
-                <ActionMenu>
-                  {bid?.status === 'submitted' && (
-                    <Command
-                      endpoint={endpoint + '/withdraw'}
-                      label="Rút chào giá"
-                      danger
-                      confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
-                    />
-                  )}
-                  {!request.declined && (
-                    <Command
-                      endpoint={endpoint + '/decline'}
-                      label="Từ chối tham gia"
-                      danger
-                      reason="optional"
-                      confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
-                    />
-                  )}
-                </ActionMenu>
+                <div className={artisanStyles.secondaryRow}>
+                  <ActionMenu>
+                    {bid?.status === 'submitted' && (
+                      <Command
+                        endpoint={endpoint + '/withdraw'}
+                        label="Rút chào giá"
+                        danger
+                        confirm="Chào giá bị rút và khách mua không còn xem là chào giá đang hiệu lực. Bạn nộp lại được khi yêu cầu còn nhận chào giá."
+                      />
+                    )}
+                    {!request.declined && (
+                      <Command
+                        endpoint={endpoint + '/decline'}
+                        label="Từ chối tham gia"
+                        danger
+                        reason="optional"
+                        confirm="Khách mua được báo bạn từ chối tham gia yêu cầu này. Thao tác này không hoàn tác được."
+                      />
+                    )}
+                  </ActionMenu>
+                </div>
               </>
             )}
             {request.orderId && bid?.status === 'chosen' && (
@@ -340,7 +347,7 @@ function InvitationContent({ request }: { request: Received }) {
         >
           <h3 id="brief-delivery">Giao nhận &amp; liên hệ</h3>
           <FactList
-            className={progressStyles.delivery}
+            className={`${progressStyles.delivery} ${artisanStyles.deliveryFacts}`}
             min="12rem"
             items={[
               { label: 'Ngày cần giao', value: date(request.neededOn) },
@@ -358,8 +365,11 @@ function InvitationContent({ request }: { request: Received }) {
                 label: 'Nhận hàng',
                 value:
                   request.receiveMethod === 'pickup' ? 'Nhận tại vườn' : request.deliveryAddress,
+                wide: request.receiveMethod !== 'pickup',
               },
-              ...contactFacts(request.contact),
+              ...contactFacts(request.contact).map((item) =>
+                item.label === 'Email' ? { ...item, wide: true } : item,
+              ),
             ]}
           />
         </section>
@@ -392,17 +402,18 @@ function BidForm({ request }: { request: Received }) {
   );
   const input = { errors: write.fields, disabled: write.isPending };
   return (
-    <form onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}>
-      <p>
-        Khách mua của đơn sẽ xem được địa chỉ vườn và số điện thoại tài khoản của bạn sau khi chấp
-        nhận chào giá.
+    <form
+      className={artisanStyles.bidForm}
+      onSubmit={(event) => write.submit(event, new FormData(event.currentTarget))}
+    >
+      <p className={artisanStyles.bidNote}>
+        Khi chấp nhận chào giá, khách sẽ thấy địa chỉ vườn và số điện thoại của bạn.
       </p>
-      <div className={styles.grid}>
+      <div className={artisanStyles.bidPair}>
         <MoneyControl
           {...input}
           name="unitPrice"
           label={`Đơn giá (đồng/${unit})`}
-          hint="Gõ 3200 hoặc 3.200 đều là 3.200 đồng."
           max={100_000_000}
           required
           defaultValue={bid?.unitPrice}
@@ -432,6 +443,8 @@ function BidForm({ request }: { request: Received }) {
           defaultValue={bid?.quantity}
           onChange={(event) => setQuantity(Number(event.target.value))}
         />
+      </div>
+      <div className={artisanStyles.bidPair}>
         <Control
           {...input}
           type="date"
@@ -446,9 +459,7 @@ function BidForm({ request }: { request: Received }) {
           type="date"
           name="validUntil"
           label="Ngày hết hiệu lực"
-          hint={`Mặc định là hết ngày hạn nhận chào giá${
-            request.bidDeadline ? ` (${date(vnDay(request.bidDeadline))})` : ''
-          }; chọn ngày muộn hơn để khách có thêm thời gian quyết định.`}
+          hint={request.bidDeadline ? `Từ ${date(vnDay(request.bidDeadline))} trở đi.` : undefined}
           required
           defaultValue={
             bid && !bid.expiresBeforeDeadline
@@ -458,22 +469,21 @@ function BidForm({ request }: { request: Received }) {
                 : ''
           }
         />
-        <div className={styles.full}>
-          <Control
-            {...input}
-            as="textarea"
-            name="note"
-            label="Ghi chú chào giá"
-            maxLength={500}
-            defaultValue={bid?.note}
-          />
-        </div>
       </div>
-      <p role="status">
-        Thành tiền: <strong>{money(price * quantity)}</strong>
+      <Control
+        {...input}
+        as="textarea"
+        name="note"
+        label="Ghi chú chào giá"
+        maxLength={500}
+        defaultValue={bid?.note}
+      />
+      <p className={artisanStyles.bidTotal} role="status">
+        <span>Thành tiền dự kiến</span>
+        <strong>{money(price * quantity)}</strong>
       </p>
       <Feedback error={ownFarmError(write.error)} />
-      <Button busy={write.isPending} disabled={write.isPending}>
+      <Button className={artisanStyles.bidSubmit} busy={write.isPending} disabled={write.isPending}>
         {write.isPending
           ? 'Đang gửi…'
           : bid?.status === 'submitted'
@@ -569,7 +579,7 @@ function MultiLineBidForm({ request }: { request: Received }) {
         errors={write.fields}
       />
       <Feedback error={ownFarmError(write.error)} />
-      <Button type="submit" busy={write.isPending}>
+      <Button className={artisanStyles.bidSubmit} type="submit" busy={write.isPending}>
         Gửi chào giá theo dòng hoa
       </Button>
     </form>

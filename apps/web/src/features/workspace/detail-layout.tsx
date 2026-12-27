@@ -3,15 +3,18 @@ import styles from './detail-layout.module.css';
 
 /**
  * Bố cục trang chi tiết (R3): cột chính và cột phải 340–380 px dính khi cuộn, chia hai cột từ 960 px
- * bề ngang nội dung. Khi một cột, `asideFirst` đưa trạng thái và việc cần làm lên trước nội dung.
+ * bề ngang nội dung. Khi một cột, `asideFirst` đưa trạng thái và việc cần làm lên trước.
+ * Phần phụ ít cần hơn (ví dụ lịch sử) có thể đưa vào `asideEnd` để xếp sau nội dung.
  */
 export function DetailLayout({
   aside,
   asideFirst = false,
+  asideEnd,
   children,
 }: {
   aside: ReactNode;
   asideFirst?: boolean;
+  asideEnd?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -23,6 +26,7 @@ export function DetailLayout({
           data-detail-column
         >
           {aside}
+          {asideEnd && <div className={styles.afterMain}>{asideEnd}</div>}
         </div>
       </div>
     </div>

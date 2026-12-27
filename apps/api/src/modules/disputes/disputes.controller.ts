@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import {
   IsIn,
   IsInt,
@@ -76,8 +76,8 @@ export class DisputesController {
 
   @Get('disputes')
   @Roles('member', ...COORDINATOR_ROLES, ...FINANCE_ROLES)
-  list(@CurrentUser() user: AuthUser) {
-    return this.disputes.list(user);
+  list(@CurrentUser() user: AuthUser, @Query('as') side?: string) {
+    return this.disputes.list(user, side);
   }
 
   @Get('disputes/:id')

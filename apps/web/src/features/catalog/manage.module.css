@@ -122,7 +122,11 @@
   composes: srOnly from '../../components/controls.module.css';
 }
 
-/* Điện thoại: ẩn bảng, hiện danh sách thẻ gọn + thanh sắp xếp. */
+/* Bảng tám cột cần chỗ cho cả giá và các nút sắp xếp. Đo sau khi trừ thanh bên. */
+.productList {
+  container: products / inline-size;
+}
+
 .mobileOnly {
   display: none;
 }
@@ -145,7 +149,7 @@
 }
 
 .mobileSortSelect {
-  min-block-size: 40px;
+  min-block-size: 44px;
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
@@ -196,7 +200,7 @@
 
 .mobileTitle {
   font-weight: 600;
-  font-size: 15px;
+  font-size: 1rem;
   line-height: 1.35;
   color: var(--ink);
   text-decoration: none;
@@ -215,7 +219,7 @@
 
 .mobileMeta {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
@@ -223,7 +227,7 @@
   margin-block-start: 2px;
 }
 
-@media (max-width: 720px) {
+@container products (width < 56rem) {
   .desktopOnly {
     display: none;
   }
@@ -349,4 +353,101 @@
 }
 .variantActions > * {
   margin: 0;
+}
+
+/* FARM-11: cặp nhãn giá Sỉ/Lẻ rõ ràng và khung mời thêm ảnh khi sản phẩm chưa có ảnh. */
+.emptyCover {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 180px;
+  padding: 16px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--paper-warm, var(--mist));
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+
+.emptyCover svg {
+  inline-size: 24px;
+  block-size: 24px;
+  color: var(--night);
+  opacity: 0.7;
+}
+
+.previewPrices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--mist);
+}
+
+.previewPrices > div {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+
+.previewPrices dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.previewPrices dd {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.variantPrices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+}
+
+.variantPrices > div {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.variantPrices dt {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--brand-soft);
+  color: var(--night);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.variantPrices dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.variantPrices dd[data-off='true'] {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.variantStock {
+  font-size: 13.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

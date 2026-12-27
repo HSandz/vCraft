@@ -5,10 +5,12 @@
 }
 /* Một hàng; tràn thì cuộn ngang. */
 .list {
+  position: relative;
   display: flex;
   gap: 4px;
   overflow-x: auto;
   border-block-end: 1px solid var(--line);
+  --tab-line-h: 3px;
 }
 .list button {
   position: relative;
@@ -29,17 +31,71 @@
 .list button:focus-visible {
   outline-offset: -3px;
 }
-.list button:hover,
+@media (hover: hover) and (pointer: fine) {
+  .list button:hover {
+    color: var(--ink);
+  }
+}
 .list button[aria-selected='true'] {
   color: var(--ink);
 }
-/* Gạch dưới là viền (còn thấy trong chế độ tương phản cưỡng bức), không đổi kích thước tab. */
-.list button[aria-selected='true']::after {
+/* Gạch dưới dự phòng khi dải xuống nhiều hàng (ví dụ lưới 2 cột trang tài chính) hoặc trước khi đo. */
+.list:not([data-indicator='sliding']) button[aria-selected='true']::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 3px solid var(--night);
+  border-block-end: var(--tab-line-h, 3px) solid var(--night);
 }
+
+/* Gạch chân trượt dùng chung cho mọi dải tab một hàng: chỉ dịch chuyển bằng transform/opacity. */
+.indicator {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inline-size: 1px;
+  block-size: 0;
+  border-block-end: var(--tab-line-h, 2px) solid var(--tab-line-color, var(--night));
+  transform-origin: 0 100%;
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html:not([data-input='keyboard'])) .indicator {
+    transition:
+      transform 180ms var(--ease-in-out),
+      opacity var(--dur-1) var(--ease-out-soft);
+  }
+}
+
+@media (forced-colors: active) {
+  .indicator {
+    border-block-end-color: Highlight;
+  }
+  .list:not([data-indicator='sliding']) button[aria-selected='true']::after {
+    border-block-end-color: Highlight;
+  }
+}
+
+/* Giữ bề rộng nhãn theo độ đậm 600 để khi chọn không làm nhảy ngang các mục kế cận. */
+.label {
+  display: inline-grid;
+  justify-items: start;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.label::after {
+  content: attr(data-label);
+  content: attr(data-label) / '';
+  block-size: 0;
+  visibility: hidden;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+  font-weight: 600;
+}
+
 .count {
   min-inline-size: 1.75em;
   padding: 0 6px;
@@ -47,12 +103,14 @@
   background: var(--tone-neutral-bg);
   color: var(--ink);
   font-size: 13px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
 :global([data-console]) .list {
   gap: 24px;
+  --tab-line-h: 2px;
 }
 :global([data-console]) .list button {
   min-block-size: var(--control-h);
@@ -62,13 +120,11 @@
 :global([data-console]) .list button[aria-selected='true'] {
   font-weight: 600;
 }
-:global([data-console]) .list button[aria-selected='true']::after {
-  border-block-end-width: 2px;
-}
 :global([data-console]) .count {
   min-inline-size: 0;
   padding: 0;
   background: none;
   color: inherit;
   font-size: 14px;
+  font-weight: 600;
 }

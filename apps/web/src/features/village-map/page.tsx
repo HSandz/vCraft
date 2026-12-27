@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { MapCanvas } from './map-canvas';
@@ -34,6 +34,11 @@ const views = [
   { value: 'list', label: 'Danh sách' },
 ];
 
+type SelectionOrigin =
+  | { kind: 'element'; element: HTMLElement }
+  | { kind: 'pin'; slug: string }
+  | { kind: 'landmark'; id: string };
+
 export function MapPage() {
   const [view, setView] = useState('map');
   const [panelOpen, setPanelOpen] = useState(true);
@@ -43,7 +48,16 @@ export function MapPage() {
   const filterPanel = useRef<HTMLDivElement>(null);
   const dragStart = useRef<number | null>(null);
   const previousView = useRef('map');
-  const origin = useRef<HTMLElement | null>(null);
+  const origin = useRef<SelectionOrigin | null>(null);
+  const savedScrollTop = useRef(0);
+  const pendingDetailFocus = useRef<string | null>(null);
+  const pendingRestore = useRef<{
+    origin: SelectionOrigin | null;
+    scrollTop: number;
+    targetView: string;
+  } | null>(null);
+  const detailCloseRef = useRef<HTMLButtonElement>(null);
+  const focusMarkerRef = useRef<((kind: 'pin' | 'landmark', id: string) => void) | null>(null);
   const filterButton = useRef<HTMLButtonElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLElement>(null);
@@ -111,7 +125,12 @@ export function MapPage() {
     setPreview(null);
     const next = new URLSearchParams(params);
     for (const param of ['vuon', 'diem', 'trang']) next.delete(param);
-    if (key !== 'diem' && key !== 'vuon' && scroll.current) scroll.current.scrollTop = 0;
+    if (key !== 'diem' && key !== 'vuon') {
+      origin.current = null;
+      pendingDetailFocus.current = null;
+      pendingRestore.current = null;
+      if (scroll.current) scroll.current.scrollTop = 0;
+    }
     if (value) next.set(key, value);
     else next.delete(key);
     if (key === 'phan-loai') next.delete('loai');
@@ -119,24 +138,70 @@ export function MapPage() {
       setParams(next, { flushSync: true, preventScrollReset: true });
   }
   function close() {
+    const fallbackOrigin: SelectionOrigin | null = selectedSlug
+      ? { kind: 'pin', slug: selectedSlug }
+      : selectedLandmarkId
+        ? { kind: 'landmark', id: selectedLandmarkId }
+        : null;
+    pendingDetailFocus.current = null;
+    pendingRestore.current = {
+      origin: origin.current ?? fallbackOrigin,
+      scrollTop: savedScrollTop.current,
+      targetView: previousView.current,
+    };
+    origin.current = null;
     change('vuon', '');
     setView(previousView.current);
     setHover(null);
-    const target = origin.current;
-    origin.current = null;
-    requestAnimationFrame(() => target?.focus({ preventScroll: true }));
   }
-  function choose(key: 'diem' | 'vuon', value: string) {
+  function choose(key: 'diem' | 'vuon', value: string, source?: SelectionOrigin) {
     if (!detail && !landmark) {
-      origin.current = document.activeElement as HTMLElement;
+      savedScrollTop.current = scroll.current?.scrollTop ?? 0;
       previousView.current = view;
+      origin.current =
+        source ??
+        (document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+          ? { kind: 'element', element: document.activeElement }
+          : key === 'vuon'
+            ? { kind: 'pin', slug: value }
+            : { kind: 'landmark', id: value });
+    } else if (source) {
+      origin.current = source;
+      if (source.kind === 'pin' || source.kind === 'landmark') {
+        previousView.current = 'map';
+      }
     }
+    pendingRestore.current = null;
+    pendingDetailFocus.current = key === 'vuon' ? value : null;
     setHover(null);
     setFilters(false);
     setPanelOpen(true);
     setView('map');
     change(key, value);
   }
+  useEffect(() => {
+    if (!selectedPin || !panelOpen || view !== 'map') return;
+    if (pendingDetailFocus.current !== selectedPin.slug) return;
+    pendingDetailFocus.current = null;
+    detailCloseRef.current?.focus({ preventScroll: true });
+  }, [selectedPin, panelOpen, view]);
+  useEffect(() => {
+    if (selectedSlug || selectedLandmarkId || !pendingRestore.current) return;
+    if (view !== pendingRestore.current.targetView) return;
+    const { origin: target, scrollTop } = pendingRestore.current;
+    pendingRestore.current = null;
+    if (scroll.current) {
+      scroll.current.scrollTop = scrollTop;
+    }
+    if (!target) return;
+    if (target.kind === 'element') {
+      if (target.element.isConnected) {
+        target.element.focus({ preventScroll: true });
+      }
+      return;
+    }
+    focusMarkerRef.current?.(target.kind, target.kind === 'pin' ? target.slug : target.id);
+  }, [selectedSlug, selectedLandmarkId, view]);
   useEffect(() => {
     function escape(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
@@ -234,41 +299,44 @@ export function MapPage() {
                 {filterCount > 0 && <b>{filterCount}</b>}
               </button>
             </div>
-            {filters && (
-              <div ref={filterPanel} className={styles.filters}>
-                <label htmlFor="map-category">Loại hoa chính</label>
-                <Select
-                  id="map-category"
-                  name="phan-loai"
-                  value={category}
-                  onChange={(e) => change('phan-loai', e.target.value)}
-                >
-                  <option value="">Tất cả loại hoa</option>
-                  {categories.data?.map((c) => (
-                    <option key={c.slug} value={c.slug}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-                {categories.isError && (
-                  <ErrorState error={categories.error} retry={() => void categories.refetch()} />
-                )}
-                <Switch
-                  name="workshop"
-                  label="Có trải nghiệm"
-                  checked={workshopOnly}
-                  onChange={(e) => change('workshop', e.target.checked ? '1' : '')}
-                />
-                <Button
-                  onClick={() => {
-                    setFilters(false);
-                    filterButton.current?.focus();
-                  }}
-                >
-                  Xem {items.length} nhà vườn
-                </Button>
-              </div>
-            )}
+            <div
+              ref={filterPanel}
+              className={styles.filters}
+              data-open={filters ? 'true' : undefined}
+              inert={!filters || undefined}
+            >
+              <label htmlFor="map-category">Loại hoa chính</label>
+              <Select
+                id="map-category"
+                name="phan-loai"
+                value={category}
+                onChange={(e) => change('phan-loai', e.target.value)}
+              >
+                <option value="">Tất cả loại hoa</option>
+                {categories.data?.map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {c.name}
+                  </option>
+                ))}
+              </Select>
+              {categories.isError && (
+                <ErrorState error={categories.error} retry={() => void categories.refetch()} />
+              )}
+              <Switch
+                name="workshop"
+                label="Có trải nghiệm"
+                checked={workshopOnly}
+                onChange={(e) => change('workshop', e.target.checked ? '1' : '')}
+              />
+              <Button
+                onClick={() => {
+                  setFilters(false);
+                  filterButton.current?.focus();
+                }}
+              >
+                Xem {items.length} nhà vườn
+              </Button>
+            </div>
           </header>
           <section className={styles.mapStage} aria-label="Bản đồ tương tác Tây Tựu">
             <div className={styles.topActions}>
@@ -307,8 +375,9 @@ export function MapPage() {
               landmarks={landmarks}
               selectedLandmark={landmark?.id ?? null}
               selected={selectedPin?.slug ?? null}
-              onSelect={(slug) => choose('vuon', slug)}
-              onSelectLandmark={(id) => choose('diem', id)}
+              onSelect={(slug) => choose('vuon', slug, { kind: 'pin', slug })}
+              onSelectLandmark={(id) => choose('diem', id, { kind: 'landmark', id })}
+              focusMarkerRef={focusMarkerRef}
               onShowList={showList}
               onClose={close}
               hover={hover}
@@ -365,7 +434,12 @@ export function MapPage() {
               )}
             </div>
             {selectedPin ? (
-              <FarmDetailSheet key={selectedPin.slug} pin={selectedPin} onClose={close} />
+              <FarmDetailSheet
+                key={selectedPin.slug}
+                pin={selectedPin}
+                closeRef={detailCloseRef}
+                onClose={close}
+              />
             ) : null}
             <div ref={scroll} className={styles.results} hidden={!!detail}>
               {!items.length && (
@@ -408,7 +482,9 @@ export function MapPage() {
                       onMouseLeave={() => previewLocation(null)}
                       onFocus={() => setHover(pin.slug)}
                       onBlur={() => setHover(null)}
-                      onClick={() => choose('vuon', pin.slug)}
+                      onClick={(event) =>
+                        choose('vuon', pin.slug, { kind: 'element', element: event.currentTarget })
+                      }
                     >
                       <span className={styles.avatar}>
                         <Photo media={pin.cover ?? pin.avatar} alt="" ratio="1/1" />
@@ -451,7 +527,15 @@ function shortStatus({ visit }: Pin) {
     .replace('Đã đóng cửa — mở lại hôm nay lúc ', 'Mở lại lúc ')
     .replace('Đã đóng cửa — mở lại ngày mai lúc ', 'Mai mở lúc ');
 }
-function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
+function FarmDetailSheet({
+  pin,
+  closeRef,
+  onClose,
+}: {
+  pin: Pin;
+  closeRef: RefObject<HTMLButtonElement | null>;
+  onClose: () => void;
+}) {
   const firstTour = pin.experiences
     ?.filter((exp) => exp.nextSlot)
     .sort((a, b) =>
@@ -469,6 +553,7 @@ function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
           <h2>{pin.name}</h2>
         </div>
         <button
+          ref={closeRef}
           type="button"
           className={styles.detailCloseBtn}
           aria-label="Đóng chi tiết nhà vườn"
@@ -492,7 +577,7 @@ function FarmDetailSheet({ pin, onClose }: { pin: Pin; onClose: () => void }) {
             Gọi {callablePhone}
           </a>
         )}
-        <Link className={styles.detailSecondaryLink} to={`/nha-vuon/${pin.slug}`}>
+        <Link className={styles.detailSecondaryLink} to={`/nha-vuon/${pin.slug}?muc=lich-don`}>
           Xem hồ sơ
         </Link>
         {firstTour && (

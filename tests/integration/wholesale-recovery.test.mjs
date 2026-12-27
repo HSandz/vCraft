@@ -462,12 +462,18 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const trip = (await shipmentsOf(order.id)).find((row) => row.replacementDisputeId);
     expect(trip).toMatchObject({ plannedQty: 600, status: 'planned' });
     expect(trip.replacementDueAt).toBeTruthy();
+    expect((await detail(dispute.id)).replacementStatus).toBe('planned');
     const cancelled = await write(coordinator.client, `/api/shipments/${trip.id}/cancel`, {
       reason: REASON,
     });
     expect(cancelled.body.code).toBe('REPLACEMENT_SHIPMENT');
     await handover(f1, order.id, trip.id);
     expect((await partOf(order.id, part.id)).status).toBe('delivered');
+    // Khi đã giao thì không nhắc giao bù nữa, dù vẫn trong hạn 48 giờ.
+    expect((await detail(dispute.id)).replacementStatus).toBe('delivered');
+    expect((await f1.client.get('/api/disputes?as=farm')).body).toContainEqual(
+      expect.objectContaining({ id: dispute.id, replacementStatus: 'delivered' }),
+    );
     await advance(49);
     expect((await detail(dispute.id)).status).toBe('closed');
     expect(await refunded(part.id)).toBe(400 * PRICE);
@@ -495,6 +501,7 @@ describe('đơn sỉ: lối thoát khi giao hỏng, giao thiếu và quá hạn 
     const reopened = await detail(dispute.id);
     expect(reopened).toMatchObject({
       status: 'under_mediation',
+      replacementStatus: 'cancelled',
       verdict: null,
       refundVnd: null,
     });

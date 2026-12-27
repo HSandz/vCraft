@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { COORDINATOR_ROLES, FINANCE_ROLES } from '../auth/admin-roles.js';
 import { CurrentUser, FarmAccess, Roles } from '../auth/auth.decorators.js';
 import type { AuthUser } from '../auth/auth.types.js';
@@ -29,8 +29,8 @@ export class RetailDisputesController {
 
   @Roles(...actors)
   @Get('retail-disputes')
-  list(@CurrentUser() user: AuthUser) {
-    return this.disputes.list(user);
+  list(@CurrentUser() user: AuthUser, @Query('as') side?: string) {
+    return this.disputes.list(user, side);
   }
 
   @Roles(...actors)

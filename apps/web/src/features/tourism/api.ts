@@ -14,7 +14,7 @@ export const TOUR_TYPE_LABELS: Record<TourType, string> = {
 export const TOUR_BOOKING_STATUS_LABELS: Record<string, string> = {
   pending_payment: 'Chờ thanh toán',
   confirmed: 'Đã xác nhận · Có mã QR',
-  checked_in: 'Đã check-in tại vườn',
+  checked_in: 'Đã soát vé tại vườn',
   completed: 'Đã hoàn tất',
   cancelled: 'Đã hủy',
   no_show: 'Không đến tham quan',

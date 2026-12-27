@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { EmptyState } from '../../components/empty-state';
 import { Icon, type IconName } from '../../components/icons';
@@ -37,7 +37,7 @@ function shouldIgnoreRowClick(event: MouseEvent<HTMLTableRowElement>): boolean {
 
 /**
  * Bảng dữ liệu khu làm việc: đầu bảng dính dưới header, số căn phải, một liên kết mỗi dòng, thao tác
- * theo dòng ở cuối và xếp thành thẻ khi vùng chứa hẹp hơn 640 px. Vai trò ARIA được ghi rõ vì đổi
+ * theo dòng ở cuối. Chuyển dòng khi không đủ chỗ cho dữ liệu thực. Vai trò ARIA được ghi rõ vì đổi
  * `display` trong chế độ thẻ làm một số trình duyệt mất ngữ nghĩa bảng.
  */
 export function DataTable<T>({
@@ -81,6 +81,42 @@ export function DataTable<T>({
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const wrapper = useRef<HTMLDivElement>(null);
+
+  // Cùng số cột nhưng mã, giá và nút thao tác có độ dài rất khác nhau.
+  // Đo lại khi đổi dữ liệu, tải xong phông hoặc thay đổi chiều rộng (kể cả thu thanh bên).
+  useLayoutEffect(() => {
+    const frame = wrapper.current;
+    const table = frame?.querySelector('table');
+    if (!frame || !table) return;
+    let width = 0;
+    const measure = () => {
+      width = frame.clientWidth;
+      if (width < 640) {
+        frame.setAttribute('data-stacked', '');
+        return;
+      }
+      frame.removeAttribute('data-stacked');
+      if (table.scrollWidth > width + 1) frame.setAttribute('data-stacked', '');
+    };
+    measure();
+    // Xếp thẻ làm đổi chiều cao của chính khung đang được theo dõi. Đợi lượt vẽ
+    // kế tiếp để không phát sinh vòng lặp ResizeObserver khi thay đổi chiều rộng.
+    let pending: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (pending !== undefined || frame.clientWidth === width) return;
+      pending = requestAnimationFrame(() => {
+        pending = undefined;
+        if (frame.clientWidth !== width) measure();
+      });
+    });
+    observer.observe(frame);
+    document.fonts.addEventListener('loadingdone', measure);
+    return () => {
+      observer.disconnect();
+      if (pending !== undefined) cancelAnimationFrame(pending);
+      document.fonts.removeEventListener('loadingdone', measure);
+    };
+  }, [rows, columns, page, loading, rowActions, pageSize]);
 
   if (loading) return <TableSkeleton columns={columns.length} />;
   if (!rows.length)

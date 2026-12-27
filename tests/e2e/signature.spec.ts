@@ -21,7 +21,29 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   const hero = page.locator('main > section').first();
   await expect(hero.locator(':scope > picture img')).toHaveAttribute('fetchpriority', 'high');
   await expect(hero.locator('img[fetchpriority=high]')).toHaveCount(1);
-  await expect(hero.locator('button picture img[loading=lazy]')).toHaveCount(4);
+  const reel = hero.getByRole('group', { name: 'Xem cảnh làng hoa theo giờ' });
+  await expect(reel.getByRole('button')).toHaveCount(4);
+  await expect(reel.getByRole('button', { pressed: true })).toHaveCount(1);
+  await expect(reel.locator('img')).toHaveCount(0);
+  const scenes = [
+    ['03:00', 'Chợ đêm', 'Chợ hoa đêm Tây Tựu', 'Chợ hoa đêm Tây Tựu'],
+    ['05:30', 'Cắt hoa', 'Cắt hoa sương sớm', 'Cắt hoa sương sớm ở Tây Tựu'],
+    ['08:00', 'Đóng bó', 'Đóng bó giấy kraft', 'Đóng bó giấy kraft ở Tây Tựu'],
+    ['18:30', 'Lên đèn', 'Lên đèn trên ruộng cúc', 'Lên đèn trên ruộng cúc ở Tây Tựu'],
+  ] as const;
+  for (const [time, compact, full, alt] of scenes) {
+    const label = time + ' ' + (page.viewportSize()!.width <= 980 ? compact : full);
+    const button = reel.getByRole('button', { name: label, exact: true });
+    await expect(button).toHaveAttribute('title', full);
+    await button.press('Enter');
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(reel.getByRole('button', { pressed: true })).toHaveCount(1);
+    const photo = hero.getByRole('img', { name: alt, exact: true });
+    await expect(photo).toHaveAttribute('fetchpriority', 'high');
+    await expect
+      .poll(() => photo.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+      .toBe(true);
+  }
   const heroPreloads = page.locator('head link[rel="preload"][as="image"]');
   await expect(heroPreloads).toHaveCount(2);
   await expect(heroPreloads.first()).toHaveAttribute('imagesizes', '100vw');
@@ -144,10 +166,14 @@ test('TK-39: trang chủ 390 px có lịch 12 tháng và ảnh loài, liên kế
   await firstRow.focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`/hoa?phan-loai=${firstSlug}&thang=${links.get('thang')}`);
-  await expect(page.getByRole('button', { name: expectedName, exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  const trigger = page.getByRole('button', { name: expectedName, exact: true });
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
+  await trigger.press('Enter');
+  const types = page.getByRole('dialog', { name: 'Chọn loại hoa' });
+  await expect(types.getByRole('button', { pressed: true })).toHaveText(expectedName);
+  await page.keyboard.press('Escape');
+  await expect(types).toBeHidden();
+  await expect(trigger).toBeFocused();
 });
 
 test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được dữ liệu thật', async ({ page }) => {

@@ -51,7 +51,8 @@
   :global(html[data-input='pointer']) .button:active:not(:disabled):not([aria-disabled='true']) {
     transform: none;
   }
-  .spinner {
+  .spinner,
+  .loader {
     animation: none;
     border-style: dotted;
   }
@@ -671,7 +672,7 @@
       var(--tone-neutral-bg) 90%
     );
     background-size: 220% 100%;
-    animation: ui-shimmer 1.5s var(--ease-out-soft, ease) infinite;
+    animation: ui-shimmer 1.5s linear infinite;
   }
 }
 @keyframes ui-shimmer {
@@ -701,6 +702,18 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   overflow: hidden;
+}
+:global([data-console]) .skeletonTable {
+  margin-inline: var(--table-mx, 0);
+  border-inline-width: var(--table-border-x, 1px);
+  border-radius: var(--table-radius, var(--radius-card));
+}
+.skeletonCaption {
+  display: block;
+  padding: 10px 14px;
+  background: var(--table-head, var(--mist));
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 .skeletonTableRow {
   display: flex;

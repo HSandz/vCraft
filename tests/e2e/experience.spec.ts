@@ -1,5 +1,18 @@
-import { expect } from '@playwright/test';
+import { expect, type Locator } from '@playwright/test';
 import { test } from './fixtures';
+
+async function expectCenteredIcon(button: Locator) {
+  await expect(button.locator('svg')).toBeVisible();
+  const offset = await button.evaluate((el) => {
+    const frame = el.getBoundingClientRect();
+    const icon = el.querySelector('svg')!.getBoundingClientRect();
+    return Math.max(
+      Math.abs(icon.x + icon.width / 2 - (frame.x + frame.width / 2)),
+      Math.abs(icon.y + icon.height / 2 - (frame.y + frame.height / 2)),
+    );
+  });
+  expect(offset).toBeLessThan(1);
+}
 
 test('Mỗi kênh sắp xếp đúng giá trên thẻ hoa qua các trang', async ({ request }) => {
   for (const channel of ['retail', 'sample', 'wholesale', '']) {
@@ -123,8 +136,56 @@ test('Lịch tuần giữ đúng khung giờ qua đăng nhập và cảnh báo n
   await expect(page.getByRole('button', { name: 'Đặt giữ chỗ & thanh toán' })).toHaveCount(0);
 });
 
+test('Đổi sang ngày kín chỗ rồi tải lại không giữ thanh toán của ngày trước', async ({ page }) => {
+  await page.goto('/dang-nhap');
+  await page.getByLabel('Email', { exact: true }).fill('khachmua1@demo.vbloom.example');
+  await page.getByLabel('Mật khẩu', { exact: true }).fill('Demo12345');
+  await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+  await expect(page).not.toHaveURL(/dang-nhap/);
+
+  const { items } = await (await page.request.get('/api/tour-experiences')).json();
+  const api = '/api/tour-experiences/' + items[0].slug;
+  const tour = await (await page.request.get(api)).json();
+  // Dùng hai buổi của cùng một tuần để luôn thử được cả hai trạng thái,
+  // kể cả khi toàn bộ lịch mẫu còn trống. Chỉ thay phản hồi đọc trong trang thử.
+  const [available, second] = tour.slots;
+  const first = {
+    ...available,
+    visitDate: '2030-01-07',
+    bookedGuests: 0,
+    spotsLeft: available.maxGuests,
+  };
+  const full = { ...second, visitDate: '2030-01-08', bookedGuests: second.maxGuests, spotsLeft: 0 };
+  await page.route('**' + api, (route) =>
+    route.fulfill({ json: { ...tour, slots: [first, full] } }),
+  );
+  await page.goto('/trai-nghiem/' + items[0].slug + '?khung=' + first.id);
+  const checkout = page.getByRole('button', { name: 'Đặt giữ chỗ & thanh toán' });
+  const days = page.getByRole('group', { name: 'Chọn ngày trong tuần' });
+  const chosen = page.locator('input[name=slotId]:checked');
+  await expect(checkout).toBeVisible();
+  await expect(chosen).toHaveValue(first.id);
+  await days.getByRole('button', { name: /Hết chỗ/ }).click();
+  const checkFullDay = async () => {
+    await expect(page.getByText('Ngày này đã hết chỗ')).toBeVisible();
+    expect(new URL(page.url()).searchParams.get('khung')).toBe(full.id);
+    await expect(page.locator('input[name=slotId]')).toBeDisabled();
+    await expect(chosen).toHaveCount(0);
+    await expect(checkout).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Đặt khung này' })).toHaveCount(0);
+  };
+  await checkFullDay();
+  await page.reload();
+  await checkFullDay();
+  await days.getByRole('button', { name: /1 khung/ }).click();
+  await expect(chosen).toHaveValue(first.id);
+  await expect(checkout).toBeVisible();
+});
+
 test('Màn hình 320 px giữ menu và các kênh trong khung nhìn', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('/');
+  await expectCenteredIcon(page.getByRole('button', { name: /^Xem nhanh / }).first());
   await page.goto('/hoa');
   await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeInViewport({
     ratio: 1,
@@ -139,6 +200,8 @@ test('Máy tính chuyển cảnh bằng bàn phím và lọc ngay trên danh m�
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/');
   const reel = page.getByRole('group', { name: 'Xem cảnh làng hoa theo giờ' });
+  await reel.getByRole('button', { name: /Chợ hoa đêm Tây Tựu/ }).press('Enter');
+  await expect(page.getByRole('img', { name: 'Chợ hoa đêm Tây Tựu', exact: true })).toBeVisible();
   const dawn = reel.getByRole('button', { name: /Cắt hoa sương sớm/ });
   await dawn.press('Enter');
   await expect(dawn).toHaveAttribute('aria-pressed', 'true');
@@ -150,12 +213,16 @@ test('Máy tính chuyển cảnh bằng bàn phím và lọc ngay trên danh m�
   await expect(page).toHaveURL(/sap-xep=price_asc/);
   await expect(page.locator('main article').first()).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 1800));
+  const trigger = page.getByRole('button', { name: 'Loại hoa', exact: true });
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+  await trigger.click();
   const roses = page
     .getByRole('group', { name: 'Loại hoa' })
     .getByRole('button', { name: 'Hoa hồng', exact: true });
   await expect(roses).toBeInViewport();
   await roses.click();
-  await expect(roses).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('dialog', { name: 'Chọn loại hoa' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Hoa hồng', exact: true })).toBeFocused();
   await expect(sort).toBeInViewport();
   await expect(sort).toHaveValue('price_asc');
   await expect(page).toHaveURL(/phan-loai=hoa-hong/);
@@ -172,9 +239,13 @@ test('Thanh bên giữ lựa chọn, hộp thư lọc tên không dấu và cài
   await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
   await expect(page).toHaveURL(/khach-hang$/);
   const rail = page.getByRole('navigation', { name: 'Không gian làm việc' });
-  await rail.getByRole('button', { name: 'Thu gọn thanh bên' }).click();
+  const collapse = rail.getByRole('button', { name: 'Thu gọn thanh bên' });
+  await expectCenteredIcon(collapse);
+  await collapse.click();
   await page.goto('/hop-thu');
-  await rail.getByRole('button', { name: 'Mở rộng thanh bên' }).click();
+  const expand = rail.getByRole('button', { name: 'Mở rộng thanh bên' });
+  await expectCenteredIcon(expand);
+  await expand.click();
   const search = page.getByRole('searchbox', { name: 'Tìm hội thoại' });
   await search.fill('khong co ket qua 999');
   await expect(page.getByText(/Không tìm thấy hội thoại/)).toBeVisible();
@@ -186,4 +257,10 @@ test('Thanh bên giữ lựa chọn, hộp thư lọc tên không dấu và cài
   await settings.getByRole('tab', { name: 'Quyền riêng tư' }).click();
   await expect(page.locator('#rieng-tu')).toBeInViewport();
   await expect(settings).toBeInViewport();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await rail.getByRole('button', { name: 'Thêm mục điều hướng' }).click();
+  const close = rail.getByRole('button', { name: 'Đóng', exact: true });
+  await expectCenteredIcon(close);
+  await close.click();
+  await expect(close).toBeHidden();
 });

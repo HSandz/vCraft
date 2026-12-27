@@ -4,7 +4,7 @@ import { RetailDisputeList } from '../retail/disputes';
 import { ThreadAction } from '../messaging/thread-action';
 import { useId, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useParams, useSearchParams } from 'react-router';
-import { ActionLink, Button, StatusPill } from '../../components/ui';
+import { ActionLink, Button, Notice, StatusPill } from '../../components/ui';
 import { ApiError } from '../../lib/api';
 import { dateTime } from '../../lib/format';
 import { notify } from '../../lib/notify';
@@ -17,7 +17,7 @@ import { EvidenceField, evidenceFiles, vnd } from '../payments/commercial';
 import { uploadEvidence } from '../workspace/api';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
-import { DataTable } from '../workspace/data-table';
+import { ClaimQueue } from './claim-queue';
 import { QueryContent, Workspace } from '../workspace/layout';
 import { PageStatusHeader } from '../workspace/page-status';
 import workspace from '../workspace/workspace.module.css';
@@ -53,6 +53,9 @@ interface Claim {
   id: string;
   orderId: string;
   orderCode: string;
+  buyerId: string;
+  buyerName: string;
+  createdAt: string;
   farmName: string;
   description: string;
   reason: string;
@@ -67,6 +70,7 @@ interface Claim {
   verdictNote: string | null;
   version: number;
   replacementDueAt: string | null;
+  replacementStatus: 'planned' | 'in_transit' | 'delivered' | 'cancelled' | null;
   shortRefundVnd: string;
 }
 interface ClaimDetail extends Claim {
@@ -80,12 +84,12 @@ interface ClaimDetail extends Claim {
     reason: string | null;
   }[];
 }
-/** Đang chờ nhà vườn giao bù. Quá hạn mà chưa giao thì hồ sơ đã mở lại, nên hạn đã qua nghĩa là giao xong. */
+/** Trạng thái chuyến quyết định việc còn phải giao. Một chuyến có thể xong sớm hơn hạn. */
 const awaitingReplacement = (claim: Claim) =>
   claim.status === 'closed' &&
   claim.verdict === 'replacement' &&
-  !!claim.replacementDueAt &&
-  new Date(claim.replacementDueAt) > new Date();
+  (claim.replacementStatus === 'planned' || claim.replacementStatus === 'in_transit') &&
+  !!claim.replacementDueAt;
 
 /** Tiền khách thực nhận lại: phán quyết, nhưng không thấp hơn tiền của số chưa giao. */
 const refundTotal = (claim: Claim) => {
@@ -226,11 +230,29 @@ export function OpenDispute({ orderId, allocationId }: { orderId: string; alloca
   );
 }
 
+function useFarmStaff() {
+  const side = useSide();
+  const user = useSession().data?.user;
+  return side === 'farm' && user?.farm?.isOwner === false;
+}
+function StaffLimits({ detail = false }: { detail?: boolean }) {
+  return (
+    <Notice tone="info" title="Quyền của nhân viên vườn">
+      Bạn được xem khiếu nại bán lẻ. Chỉ chủ vườn được phản hồi hoặc xem hồ sơ đơn sỉ.
+      {detail && (
+        <ActionLink tone="secondary" to="/quan-ly/khieu-nai">
+          Xem khiếu nại bán lẻ
+        </ActionLink>
+      )}
+    </Notice>
+  );
+}
 export function DisputesPage() {
+  const staff = useFarmStaff();
   return (
     <ClaimProtected>
       <Workspace title="Khiếu nại">
-        <DisputesList />
+        {staff ? <StaffLimits /> : <DisputesList />}
         <RetailDisputeList />
       </Workspace>
     </ClaimProtected>
@@ -253,48 +275,27 @@ export function AdminDisputesPage() {
 }
 
 export function DisputesList() {
-  const query = useWorkspaceQuery<Claim[]>('/api/disputes');
   const side = useSide();
+  const query = useWorkspaceQuery<Claim[]>(
+    side === 'staff' ? '/api/disputes' : '/api/disputes?as=' + side,
+  );
   const prefix = listPaths[side];
   return (
     <section className={workspace.panel}>
       <h2 data-list-title={side === 'staff' ? true : undefined}>Khiếu nại theo phần hàng</h2>
       <QueryContent query={query}>
         {(claims) => (
-          <DataTable
+          <ClaimQueue
             label="Khiếu nại theo phần hàng"
-            pageSize={15}
-            rows={claims}
-            rowKey={(item) => item.id}
-            rowHref={(item) => `${prefix}/${item.id}`}
-            emptyTitle="Chưa có khiếu nại"
-            emptyIcon="flag"
-            emptyText="Khiếu nại được tạo từ phần hàng cần kiểm nhận trong chi tiết đơn."
-            columns={[
-              {
-                key: 'code',
-                header: 'Mã đơn',
-                title: true,
-                nowrap: true,
-                cell: (item) => item.orderCode,
-              },
-              { key: 'farm', header: 'Nhà vườn', cell: (item) => item.farmName },
-              { key: 'reason', header: 'Vấn đề', cell: (item) => reasons[item.reason] },
-              {
-                key: 'state',
-                header: 'Trạng thái',
-                cell: (item) => (
-                  <div>
-                    <StatusPill status={item.status} label={states[item.status]} />
-                    {awaitingReplacement(item) && (
-                      <span className={workspace.tableMeta}>
-                        Hạn giao bù {dateTime(item.replacementDueAt!)}
-                      </span>
-                    )}
-                  </div>
-                ),
-              },
-            ]}
+            prefix={prefix}
+            side={side}
+            states={states}
+            rows={claims.map((claim) => ({
+              ...claim,
+              code: claim.orderCode,
+              issue: reasons[claim.reason] ?? 'Xem chi tiết',
+              replacementDueAt: awaitingReplacement(claim) ? claim.replacementDueAt : null,
+            }))}
           />
         )}
       </QueryContent>
@@ -303,9 +304,16 @@ export function DisputesList() {
 }
 
 export function DisputePage() {
+  const staff = useFarmStaff();
   return (
     <ClaimProtected>
-      <DisputeWorkspace />
+      {staff ? (
+        <Workspace title="Khiếu nại đơn sỉ">
+          <StaffLimits detail />
+        </Workspace>
+      ) : (
+        <DisputeWorkspace />
+      )}
     </ClaimProtected>
   );
 }
@@ -313,9 +321,14 @@ function DisputeWorkspace() {
   const { id = '' } = useParams();
   const query = useWorkspaceQuery<ClaimDetail>(`/api/disputes/${id}`);
   const side = useSide();
+  const user = useSession().data?.user;
+  if (query.data && user?.role === 'member') {
+    const actual = query.data.buyerId === user.id ? 'buyer' : 'farm';
+    if (actual !== side) return <Navigate replace to={listPaths[actual] + '/' + id} />;
+  }
   return (
     <Workspace
-      title={query.data ? `Khiếu nại · ${query.data.orderCode}` : 'Chi tiết khiếu nại'}
+      title="Khiếu nại đơn sỉ"
       back={{ to: listPaths[side], label: 'Danh sách khiếu nại' }}
     >
       <QueryContent query={query}>{(claim) => <ClaimContent claim={claim} />}</QueryContent>
@@ -347,25 +360,52 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
     : canRespond
       ? { target: 'phan-hoi', label: 'Phản hồi khiếu nại' }
       : canDecide
-        ? { target: 'quyet-dinh', label: 'Ghi quyết định' }
+        ? { target: 'quyet-dinh', label: 'Đến phần quyết định' }
         : canSettle
-          ? { target: 'quyet-toan', label: 'Quyết toán khiếu nại' }
+          ? { target: 'quyet-toan', label: 'Đến phần quyết toán' }
           : undefined;
   return (
     <DetailLayout
       asideFirst
+      asideEnd={
+        !!claim.history.length && (
+          <section className={workspace.panel}>
+            <h2>Lịch sử xử lý</h2>
+            <ol className={workspace.timeline}>
+              {claim.history.map((event) => (
+                <li key={event.id}>
+                  <strong>{states[event.toStatus] ?? event.toStatus}</strong>
+                  <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
+                  {event.reason && <div>{event.reason}</div>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )
+      }
       aside={
         <>
           <PageStatusHeader
             status={<StatusPill status={claim.status} label={states[claim.status]} />}
+            factsSummary={
+              claim.status === 'awaiting_vendor_response' || claim.status === 'draft'
+                ? 'Thông tin đơn ' + claim.orderCode
+                : undefined
+            }
             facts={[
+              { label: 'Mã đơn', value: claim.orderCode },
+              { label: 'Khách mua', value: claim.buyerName },
               { label: 'Nhà vườn', value: claim.farmName },
+              { label: 'Ngày mở hồ sơ', value: dateTime(claim.createdAt) },
               { label: 'Giá trị phần hàng', value: vnd(claim.subtotalVnd) },
               ...(nextRole[claim.status]
                 ? [{ label: 'Bên xử lý tiếp', value: nextRole[claim.status] }]
                 : []),
               ...(awaitingReplacement(claim)
                 ? [{ label: 'Hạn giao bù', value: dateTime(claim.replacementDueAt!) }]
+                : []),
+              ...(claim.replacementStatus === 'delivered'
+                ? [{ label: 'Giao bù', value: 'Đã giao' }]
                 : []),
               ...(claim.status === 'under_mediation' && claim.replacementDueAt
                 ? [{ label: 'Giao bù', value: 'Đã quá hạn, khiếu nại được mở lại' }]
@@ -376,7 +416,13 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
                 ? { label: 'Hạn phản hồi', at: claim.vendorResponseDueAt }
                 : undefined
             }
-            action={action && <ActionLink to={`#${action.target}`}>{action.label}</ActionLink>}
+            action={
+              action && (
+                <ActionLink tone="secondary" to={`#${action.target}`}>
+                  {action.label}
+                </ActionLink>
+              )
+            }
           />
           <ClaimDecision
             panel={workspace.panel}
@@ -393,20 +439,6 @@ function ClaimContent({ claim }: { claim: ClaimDetail }) {
                 : []
             }
           />
-          {!!claim.history.length && (
-            <section className={workspace.panel}>
-              <h2>Lịch sử xử lý</h2>
-              <ol className={workspace.timeline}>
-                {claim.history.map((event) => (
-                  <li key={event.id}>
-                    <strong>{states[event.toStatus] ?? event.toStatus}</strong>
-                    <time dateTime={event.createdAt}>{dateTime(event.createdAt)}</time>
-                    {event.reason && <div>{event.reason}</div>}
-                  </li>
-                ))}
-              </ol>
-            </section>
-          )}
         </>
       }
     >
@@ -477,14 +509,21 @@ function ReviewDraft({ claim }: { claim: ClaimDetail }) {
       className={`${workspace.panel} ${workspace.announce}`}
       onSubmit={(event) => submit.submit(event, new FormData(event.currentTarget))}
     >
-      <EvidenceField
-        name="photos"
-        label="Ảnh minh chứng"
-        max={6}
-        required={!claim.buyerPhotos.length}
-      />
+      <h2>Hoàn thiện khiếu nại</h2>
+      {claim.buyerPhotos.length > 0 && (
+        <p>Đã lưu {claim.buyerPhotos.length} ảnh minh chứng trong hồ sơ.</p>
+      )}
+      {claim.buyerPhotos.length < 6 && (
+        <EvidenceField
+          name="photos"
+          label={claim.buyerPhotos.length ? 'Thêm ảnh minh chứng' : 'Ảnh minh chứng'}
+          max={6 - claim.buyerPhotos.length}
+          required={!claim.buyerPhotos.length}
+        />
+      )}
+      <p>Sau khi gửi, bạn không thể sửa hồ sơ. Nhà vườn có 24 giờ để phản hồi.</p>
       <Feedback error={submit.error} />
-      <Button disabled={submit.isPending}>Gửi bản nháp</Button>
+      <Button busy={submit.isPending}>Gửi khiếu nại</Button>
     </form>
   );
 }

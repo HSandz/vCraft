@@ -33,6 +33,9 @@
   gap: 6px;
 }
 .breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 24px;
   text-decoration: none;
   color: var(--muted);
 }
@@ -175,6 +178,7 @@
 .collapseBtn {
   display: inline-grid;
   place-items: center;
+  padding: 0;
   width: 34px;
   height: 34px;
   flex: none;
@@ -248,12 +252,90 @@
   justify-content: center;
   padding: 8px;
 }
-.navBadgeCompact {
+.navBadgeDot {
   position: absolute;
-  inset: 4px 4px auto auto;
-  min-width: 16px;
-  padding: 0 4px;
-  font-size: 10px;
+  inset: 7px 11px auto auto;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: #cbbef2;
+  border: 2px solid var(--ws-sidebar-bg);
+  pointer-events: none;
+}
+.navBadgeDotDanger {
+  background: var(--lamp, #f5c774);
+}
+.navFloatTip {
+  position: fixed;
+  z-index: 60;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: #1b1330;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 20px rgb(16 10 28 / 0.28);
+}
+.navFloatTip strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #3d325b;
+  color: #f3effa;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+.navFloatTip strong.navFloatTipDanger {
+  background: var(--lamp, #f5c774);
+  color: #221a38;
+}
+.mobileRoleContext {
+  margin: 0 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.sheetHeadText {
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+}
+.sheetRole {
+  font-size: 12px;
+  font-weight: 500;
+  color: #d6cde8;
+}
+.bottomTabDot {
+  position: absolute;
+  inset: -1px -4px auto auto;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--night);
+  border: 1.5px solid var(--paper);
+}
+.bottomTabDotDanger {
+  background: var(--son);
+}
+.sidebarEyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #a69ab7;
 }
 .sidebarLinks {
   display: grid;
@@ -703,6 +785,7 @@
 .sheetHead button {
   display: grid;
   place-items: center;
+  padding: 0;
   inline-size: 44px;
   block-size: 44px;
   border: 0;
@@ -1781,9 +1864,6 @@
   .navigationCollapsed .sidebarLinks {
     padding-inline: 10px;
   }
-  .navigationCollapsed .navBadgeCompact {
-    right: 1px;
-  }
   .navigation a:focus-visible {
     outline-color: var(--lamp);
   }
@@ -1899,7 +1979,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .sidebarContext,
-  .heading h1 {
+  .heading h1:not([data-steady-heading]) {
     transition:
       opacity 200ms var(--ease-out-soft),
       transform 200ms var(--ease-out-soft);
@@ -1909,7 +1989,7 @@
       opacity: 0;
       transform: translateX(-8px);
     }
-    .heading h1 {
+    .heading h1:not([data-steady-heading]) {
       opacity: 0;
       transform: translateY(5px);
     }
@@ -1921,8 +2001,9 @@
     padding-bottom: calc(80px + env(safe-area-inset-bottom));
   }
   /* Chiều cao thật của thanh điều hướng đáy (đệm 4 px, mục 52 px, đường kẻ), để thanh dính khác đứng trên nó. */
-  .workspace:has(.bottomBar) {
+  :global(html):has(.bottomBar) {
     --bottom-bar-h: calc(61px + env(safe-area-inset-bottom, 0px));
+    scroll-padding-block-end: calc(var(--bottom-bar-h) + 8px);
   }
   .heading {
     align-items: center;
@@ -1973,6 +2054,34 @@
 }
 .navGroupChevronClosed {
   transform: rotate(-90deg);
+}
+.navGroupCollapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 180ms var(--ease-out-soft),
+    opacity 160ms var(--ease-out-soft);
+}
+.navGroupCollapse[data-collapsed='true'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.navGroupCollapse > .navGroupList {
+  overflow: hidden;
+  min-height: 0;
+}
+.collapseBtn svg {
+  transition: transform 180ms var(--ease-out-soft);
+}
+.navigationCollapsed .collapseBtn svg {
+  transform: scaleX(-1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .navGroupCollapse,
+  .collapseBtn svg {
+    transition: none;
+  }
 }
 
 /* Thanh tab dưới cùng trên điện thoại/máy tính bảng hẹp (< 1000 px). */
@@ -2036,6 +2145,14 @@
   width: 20px;
   height: 20px;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .bottomTabIcon {
+    transition: transform 100ms var(--ease-out-soft);
+  }
+  :global(html[data-input='pointer']) .bottomTab:active .bottomTabIcon {
+    transform: scale(0.95);
+  }
+}
 .bottomTabLabel {
   max-width: 100%;
   overflow: hidden;
@@ -2090,6 +2207,20 @@
   border-radius: var(--radius-card);
 }
 
+/* Giữ chỗ êm trong 140 ms đầu của QueryContent: tránh lóe Loading trên mạng nhanh và không sụt khung. */
+.queryHold {
+  min-block-size: 280px;
+}
+.querySkeleton {
+  display: grid;
+  gap: 12px;
+}
+.queryStatus {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .navGroupChevron,
   .activeBatchCard {
@@ -2132,11 +2263,13 @@
 
 /* Dải tab của một mục Ban quản lý: cùng dáng với tab trong trang, nhưng là liên kết. */
 .sectionTabs {
+  position: relative;
   margin-block-end: 16px;
   display: flex;
   gap: 4px;
   overflow-x: auto;
   border-block-end: 1px solid var(--line);
+  --tab-line-h: 3px;
 }
 .sectionTabs a {
   position: relative;
@@ -2154,15 +2287,24 @@
 .sectionTabs a:focus-visible {
   outline-offset: -3px;
 }
-.sectionTabs a:hover,
+@media (hover: hover) and (pointer: fine) {
+  .sectionTabs a:hover {
+    color: var(--ink);
+  }
+}
 .sectionTabs a[aria-current='page'] {
   color: var(--ink);
 }
-.sectionTabs a[aria-current='page']::after {
+.sectionTabs:not([data-indicator='sliding']) a[aria-current='page']::after {
   content: '';
   position: absolute;
   inset: auto 0 0;
-  border-block-end: 3px solid var(--night);
+  border-block-end: var(--tab-line-h, 3px) solid var(--night);
+}
+@media (forced-colors: active) {
+  .sectionTabs:not([data-indicator='sliding']) a[aria-current='page']::after {
+    border-block-end-color: Highlight;
+  }
 }
 
 /* Nhóm việc trên tổng quan BQL: hai cột khi đủ rộng. */
@@ -2208,6 +2350,7 @@
    ------------------------------------------------------------------------------------------------ */
 .subtitle {
   margin: 0;
+  text-wrap: balance;
   color: var(--muted);
 }
 .workspace[data-console] {
@@ -2279,6 +2422,17 @@
 .workspace[data-console] .back {
   min-block-size: 32px;
 }
+@media (max-width: 999px), (pointer: coarse) {
+  .filterChip,
+  .workspace[data-console] .filterChip {
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+  }
+  .workspace[data-console] .back {
+    min-block-size: 44px;
+  }
+}
 .workspace[data-console] .topbar {
   margin-bottom: 8px;
   padding-bottom: 0;
@@ -2288,13 +2442,14 @@
   font-size: 13px;
 }
 .workspace[data-console] .heading h1 {
-  font-size: 24px;
+  font-size: clamp(20px, 6.25vw, 24px);
   line-height: 32px;
   letter-spacing: -0.01em;
 }
 .workspace[data-console] .sectionTabs {
   gap: 24px;
   margin-block-end: 20px;
+  --tab-line-h: 2px;
 }
 .workspace[data-console] .sectionTabs a {
   min-block-size: var(--control-h);
@@ -2304,9 +2459,6 @@
 .workspace[data-console] .sectionTabs a[aria-current='page'] {
   font-weight: 600;
 }
-.workspace[data-console] .sectionTabs a[aria-current='page']::after {
-  border-block-end-width: 2px;
-}
 .workspace[data-console] .sectionTabs .navBadge {
   min-width: 0;
   padding: 0;
@@ -2314,6 +2466,7 @@
   background: none;
   color: inherit;
   font-size: 14px;
+  font-weight: 600;
 }
 .workspace[data-console] .sectionTabs .navBadgeDanger {
   color: var(--tone-danger-ink);
@@ -2372,71 +2525,133 @@
   }
 
   .workspace[data-console] .sidebarHead {
-    gap: 4px;
-    padding: 8px 12px;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 12px 10px;
     background: transparent;
-    border: 0;
+    border-block-end: 1px solid rgb(255 255 255 / 0.08);
     min-height: 0;
   }
-  .workspace[data-console] .sidebarContextText span,
+  .workspace[data-console] .sidebarContextText {
+    gap: 2px;
+    padding-inline-start: 4px;
+  }
   .workspace[data-console] .sidebarContextText strong {
-    padding-inline-start: 8px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .workspace[data-console] .sidebarContextText span:not(.sidebarEyebrow) {
     color: #c9c3d6;
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 400;
     white-space: normal;
   }
-  /* Nút thu gọn nằm cuối thanh để dòng vai trò đủ một hàng. */
-  .workspace[data-console] .navigation .collapseBtn {
-    position: absolute;
-    inset-block-end: 8px;
-    inset-inline-end: 16px;
-    z-index: 2;
-    width: 32px;
-    height: 32px;
-    border: 0;
+  .workspace[data-console] .sidebarEyebrow {
     color: #a69ab7;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  /* Nút thu gọn đặt ngay cạnh tên khu vực ở đầu thanh bên (#mau-3, OPS-04). */
+  .workspace[data-console] .navigation .collapseBtn {
+    position: static;
+    width: 34px;
+    height: 34px;
+    min-block-size: 34px;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 7px;
+    background: transparent;
+    color: #c9c3d6;
+    flex: none;
+  }
+  .workspace[data-console] .navigation .collapseBtn:hover {
+    background: rgb(255 255 255 / 0.1);
+    color: #fff;
   }
   .workspace[data-console] .navigationCollapsed .sidebarHead {
-    padding: 8px 0;
+    padding: 12px 0;
+    justify-content: center;
   }
   .workspace[data-console] .sidebarLinks {
-    padding: 4px 12px 40px;
+    padding: 12px 12px 24px;
+  }
+  .workspace[data-console] .navigationCollapsed .sidebarLinks {
+    padding: 10px 8px 24px;
+  }
+  .workspace[data-console] .navGroup + .navGroup {
+    margin-top: 14px;
+  }
+  .workspace[data-console] .navGroupToggle,
+  .workspace[data-console] .navGroupLabel {
+    color: #9e92b8;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    min-block-size: 28px;
+    padding: 4px 10px;
   }
   .workspace[data-console] .navGroupList {
     gap: 2px;
   }
   .workspace[data-console] .navigation .sidebarLinks a {
-    min-height: 36px;
-    min-block-size: 36px;
+    position: relative;
+    min-height: 38px;
+    min-block-size: 38px;
     padding: 0 10px;
-    border-radius: 6px;
-    color: #c9c3d6;
+    border-radius: 8px;
+    color: #d6d0e3;
     font-size: 14px;
   }
+  .workspace[data-console] .navigationCollapsed .sidebarLinks a {
+    justify-content: center;
+    padding: 0;
+    min-block-size: 40px;
+  }
   .workspace[data-console] .navigation .sidebarLinks a[aria-current='page'] {
-    background: #3a2f58;
+    background: #46386b;
     color: #fff;
     font-weight: 600;
+    box-shadow: inset 3px 0 0 var(--lamp, #f5c774);
+  }
+  .workspace[data-console] .navigationCollapsed .sidebarLinks a[aria-current='page'] {
+    box-shadow: inset 0 0 0 1px rgb(245 199 116 / 0.45);
   }
   .workspace[data-console] .navigation .navIcon {
     color: inherit;
   }
   .workspace[data-console] .navigation .navIcon svg {
-    width: 16px;
-    height: 16px;
+    width: 17px;
+    height: 17px;
   }
   .workspace[data-console] .navigation a .navBadge,
   .workspace[data-console] .navigation a[aria-current='page'] .navBadge {
-    min-width: 19px;
-    padding: 0 6px;
-    background: #4a3f69;
-    color: #fff;
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #3d325b;
+    color: #f3effa;
+    font-size: 12px;
+    font-weight: 600;
     border: 0;
   }
   .workspace[data-console] .navigation a .navBadgeDanger,
   .workspace[data-console] .navigation a[aria-current='page'] .navBadgeDanger {
-    background: #b4233c;
+    background: #f5c774;
+    color: #221a38;
+    font-weight: 700;
+  }
+  .workspace[data-console] .navigationCollapsed .navBadgeDot {
+    inset: 6px 10px auto auto;
+    inline-size: 8px;
+    block-size: 8px;
   }
 }
 
@@ -2563,11 +2778,7 @@
     padding-inline: 0 14px;
   }
 }
-@media screen and (min-width: 1000px) {
-  .workspace[data-console] .sidebarHead {
-    padding-block: 16px 8px;
-  }
-}
+/* Xóa ghi đè padding thừa ở trên (đã đặt trong .sidebarHead). */
 /* Chân phân trang không xuống dòng nút: số trang tự gập chữ khi hẹp. */
 .workspace[data-console] [data-pager] {
   flex-wrap: nowrap;
@@ -2714,9 +2925,9 @@
   }
 }
 
-/* Có đường dẫn thì máy tính bỏ liên kết quay lại; điện thoại giữ liên kết quay lại, bỏ đường dẫn (R9). */
+/* Chỉ ẩn nút quay lại trên máy tính khi đường dẫn thực sự có đích quay về thay thế (OPS-02). */
 @media (min-width: 1000px) {
-  .workspace[data-console] .topbar + .heading .back {
+  .workspace[data-console] .topbar[data-has-back-link='true'] + .heading .back {
     display: none;
   }
 }

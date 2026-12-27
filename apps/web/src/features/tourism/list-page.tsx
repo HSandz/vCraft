@@ -5,8 +5,8 @@ import { useSearchParams } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
 import { Select, TextField } from '../../components/controls';
 import { Segmented } from '../../components/design';
-import { Ticket } from '../../components/ticket';
 import { ActionLink, Button, Empty, ErrorState, Loading, Photo } from '../../components/ui';
+import { Icon } from '../../components/icons';
 import { date, money } from '../../lib/format';
 import { useHeroHeader } from '../../lib/header-mode';
 import {
@@ -293,48 +293,76 @@ export function TourListPage() {
               const displaySlot = exp.slots[0];
               const price = Number(displaySlot?.effectivePriceVnd ?? exp.pricePerGuestVnd);
               return (
-                <Ticket
-                  key={exp.id}
-                  className={styles.excursion}
-                  code={`${exp.durationMinutes} phút${exp.rating ? ' · ★ ' + exp.rating.toLocaleString('vi-VN') + ' (' + exp.reviewCount + ')' : ''}`}
-                  title={exp.title}
-                  farmName={exp.farmName}
-                  dateLabel={displaySlot ? date(displaySlot.visitDate) : 'Xem lịch mở'}
-                  timeLabel={
-                    displaySlot
-                      ? `${displaySlot.startTime} – ${displaySlot.endTime}`
-                      : 'Theo lịch vườn'
-                  }
-                  guestsHeading="Chỗ trống"
-                  guestsLabel={
-                    displaySlot
-                      ? `Còn ${displaySlot.spotsLeft}/${displaySlot.maxGuests} chỗ`
-                      : undefined
-                  }
-                  status={<span className={styles.typePill}>{TOUR_TYPE_LABELS[exp.type]}</span>}
-                  media={
-                    <div className={styles.ticketPhoto}>
-                      <Photo
-                        media={exp.photos[0]}
-                        alt={exp.title}
-                        // Dải ảnh phủ kín chiều cao vé (object-fit: cover): vé có lưới dữ kiện cao ~380 px nên ảnh ngang
-                        // cần rộng ~600 px để không bị phóng to mờ; báo đúng để trình duyệt chọn bản medium.
-                        sizes="(max-width: 767px) 92vw, (min-width: 1000px) 600px, 400px"
-                      />
+                <article key={exp.id} className={styles.excursionCard}>
+                  <div className={styles.excursionMedia}>
+                    <Photo
+                      media={exp.photos[0]}
+                      alt={exp.title}
+                      sizes="(max-width: 767px) 92vw, (min-width: 1000px) 460px, 360px"
+                    />
+                  </div>
+                  <div className={styles.excursionBody}>
+                    <div className={styles.excursionMeta}>
+                      <span className={styles.typePill}>{TOUR_TYPE_LABELS[exp.type]}</span>
+                      <span className={styles.durationPill}>
+                        <Icon name="clock" />
+                        {exp.durationMinutes} phút
+                      </span>
+                      {exp.rating ? (
+                        <span
+                          className={styles.ratingPill}
+                          aria-label={`${exp.rating.toLocaleString('vi-VN')} trên 5 từ ${exp.reviewCount} đánh giá`}
+                        >
+                          <Icon name="star" />
+                          <strong>{exp.rating.toLocaleString('vi-VN')}</strong>
+                          <span className={styles.ratingCount}>({exp.reviewCount})</span>
+                        </span>
+                      ) : null}
                     </div>
-                  }
-                  actions={
-                    <>
-                      <span className={styles.priceNote}>{money(price)} / người</span>
+                    <div className={styles.excursionHead}>
+                      <div className={styles.excursionTitleWrap}>
+                        <h3>{exp.title}</h3>
+                        <p className={styles.excursionFarm}>{exp.farmName}</p>
+                      </div>
+                      <p className={styles.excursionPrice}>
+                        <strong>{money(price)}</strong>
+                        <span>/ người</span>
+                      </p>
+                    </div>
+                    <p className={styles.excursionSlot}>
+                      {displaySlot ? (
+                        <>
+                          <strong className={styles.slotWhen}>
+                            <Icon name="clock" />
+                            <span>
+                              {date(displaySlot.visitDate)} · {displaySlot.startTime}–
+                              {displaySlot.endTime}
+                            </span>
+                          </strong>
+                          <span className={styles.slotSpots}>
+                            Còn {displaySlot.spotsLeft}/{displaySlot.maxGuests} chỗ
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <strong className={styles.slotWhen}>
+                            <Icon name="clock" />
+                            <span>Xem lịch mở</span>
+                          </strong>
+                          <span className={styles.slotSpots}>Theo lịch vườn</span>
+                        </>
+                      )}
+                    </p>
+                    <div className={styles.excursionActions}>
                       <ActionLink to={slotPath(exp.slug, displaySlot?.id)}>
                         {displaySlot ? 'Đặt giữ chỗ' : 'Xem lịch'}
                       </ActionLink>
                       <ActionLink to={`/nha-vuon/${exp.farmSlug}`} tone="quiet">
                         Xem vườn
                       </ActionLink>
-                    </>
-                  }
-                />
+                    </div>
+                  </div>
+                </article>
               );
             })}
           </div>

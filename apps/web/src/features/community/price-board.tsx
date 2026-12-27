@@ -5,11 +5,12 @@ import { BrandImage } from '../../components/brand-image';
 import catalog from '../catalog/catalog.module.css';
 import { Select } from '../../components/controls';
 import { Sparkline, type SparklineTone } from '../../components/sparkline';
-import { Empty, ErrorState, Field, Loading, MoreLink } from '../../components/ui';
+import { ActionLink, Empty, ErrorState, Field, Loading, MoreLink } from '../../components/ui';
 import { date, unitName } from '../../lib/format';
 import { getCategories } from '../catalog/api';
 import { PageIntro, useFilters } from '../catalog/components';
 import { getPriceBoard, type PriceBoardItem, type PriceBoardResponse } from './api';
+import { formatIsoWeekLabel } from './price-board-week';
 import styles from './price-board.module.css';
 
 export type { PriceBoardItem, PriceBoardResponse };
@@ -91,10 +92,16 @@ export function PriceBoardPage() {
     '--col-6': '"Ghi chú"',
   } as CSSProperties;
 
+  const selectedCategoryObj = categories.data?.find((cat) => cat.slug === category);
+  const wholesaleCatalogHref = category
+    ? `/hoa?kenh=wholesale&phan-loai=${encodeURIComponent(category)}`
+    : '/hoa?kenh=wholesale';
+  const effectiveWeekLabel = formatIsoWeekLabel(query.data?.effectiveWeek);
+
   return (
     <div className={styles.page}>
       <title>Bảng giá hoa sỉ Tây Tựu · vBloom</title>
-      <div className={catalog.catalogBanner} data-theme="dark">
+      <div className={`${catalog.catalogBanner} ${styles.priceBanner}`} data-theme="dark">
         <BrandImage
           name="night-market"
           className={catalog.bannerBg}
@@ -102,13 +109,24 @@ export function PriceBoardPage() {
           alt="Chợ hoa đêm Tây Tựu"
         />
         <PageIntro title="Bảng giá hoa sỉ tham khảo Tây Tựu">
-          Tổng hợp khung giá tại vườn theo tuần do Ban quản lý làng hoa cập nhật để khách mua và nhà
-          vườn tham chiếu trước khi gửi yêu cầu báo giá.
+          Khung giá tại vườn theo tuần do Ban quản lý làng hoa tổng hợp để tham chiếu trước khi gửi
+          yêu cầu báo giá.
         </PageIntro>
+        <div className={styles.bannerActions}>
+          <ActionLink to="/yeu-cau-bao-gia/tao">Gửi yêu cầu báo giá sỉ</ActionLink>
+          <ActionLink to={wholesaleCatalogHref} tone="secondary">
+            {selectedCategoryObj
+              ? `Xem ${selectedCategoryObj.name} bán sỉ`
+              : 'Xem hoa bán sỉ tại chợ'}
+          </ActionLink>
+        </div>
       </div>
 
       <div className={styles.toolbar}>
-        <h2>Bảng giá sỉ theo tuần</h2>
+        <div className={styles.toolbarHeading}>
+          <h2>Bảng giá sỉ theo tuần</h2>
+          {effectiveWeekLabel && <p className={styles.weekSubtitle}>{effectiveWeekLabel}</p>}
+        </div>
         <div className={styles.filters}>
           <Field name="price-category" label="Loại hoa">
             <Select
@@ -135,7 +153,7 @@ export function PriceBoardPage() {
               >
                 {query.data.weeks.map((item) => (
                   <option key={item} value={item}>
-                    {item}
+                    {formatIsoWeekLabel(item)}
                   </option>
                 ))}
               </Select>
@@ -161,7 +179,7 @@ export function PriceBoardPage() {
         >
           <table className={styles.table} style={tableStyle}>
             <caption id="price-board-caption">
-              Bảng giá sỉ tham khảo · Tuần {query.data.effectiveWeek}
+              Bảng giá sỉ tham khảo · {effectiveWeekLabel || query.data.effectiveWeek}
             </caption>
             <thead>
               <tr>
@@ -229,7 +247,9 @@ export function HomePriceSnapshot() {
     <aside className={styles.snapshot} aria-labelledby="home-price-heading">
       <div className={styles.row} style={{ justifyContent: 'space-between' }}>
         <div>
-          <h3 id="home-price-heading">Bảng giá hoa sỉ tuần {query.data.effectiveWeek}</h3>
+          <h3 id="home-price-heading">
+            Bảng giá hoa sỉ · {formatIsoWeekLabel(query.data.effectiveWeek)}
+          </h3>
           <p className={styles.muted}>Khung giá tham khảo tại vườn Tây Tựu trước khi đặt sỉ.</p>
         </div>
         <MoreLink to="/gia-hoa">Xem toàn bộ bảng giá</MoreLink>

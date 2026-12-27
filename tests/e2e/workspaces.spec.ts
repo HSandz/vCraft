@@ -10,7 +10,7 @@ async function login(page: Page, email: string, password = 'Demo12345') {
 const roles = [
   ['khachmua1@demo.vbloom.example', 'Demo12345', '/khach-hang', 'Tổng quan mua hàng'],
   ['vuoncuclam@demo.vbloom.example', 'Demo12345', '/quan-ly', 'Tổng quan nhà vườn'],
-  ['quantri@vbloom.example', 'Admin12345', '/quan-tri', 'Tổng quan'],
+  ['quantri@vbloom.example', 'Admin12345', '/quan-tri', 'Bàn điều hành'],
 ] as const;
 
 for (const [email, password, target, heading] of roles) {
@@ -28,6 +28,18 @@ for (const [email, password, target, heading] of roles) {
       if (target === '/quan-ly') {
         await expect(page).toHaveURL('/khach-hang');
         await page.goto('/quan-ly');
+        // Lớp chữ dùng chung của khu làm việc không được thu nhỏ tên vườn và việc chính.
+        const ledger = page.getByRole('region', { name: 'Sổ vườn hôm nay' });
+        const name = ledger.getByRole('heading', { level: 2 });
+        await expect(name).toBeVisible();
+        await expect(name).toHaveCSS('font-family', /Fraunces/);
+        await expect(ledger).not.toContainText('Chủ nhà vườn');
+        await expect(ledger.getByRole('link', { name: /Toàn vườn/ })).toBeVisible();
+        const priority = ledger.getByRole('heading', { level: 3 }).first();
+        const fontSize = (element: Element) => parseFloat(getComputedStyle(element).fontSize);
+        expect(await name.evaluate(fontSize)).toBeGreaterThanOrEqual(24);
+        expect(await priority.evaluate(fontSize)).toBeGreaterThanOrEqual(18);
+        await expect(ledger.getByRole('link').first()).toBeInViewport({ ratio: 1 });
       }
       await expect(page).toHaveURL(target);
       await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
@@ -35,13 +47,25 @@ for (const [email, password, target, heading] of roles) {
         await page.goto(path);
         const header = page.locator('#root > header');
         await expect(header).toHaveCount(1);
-        await expect(header).toHaveAttribute('data-theme', 'dark');
         await expect(page.getByRole('navigation', { name: 'Không gian cá nhân' })).toHaveCount(0);
         const hero = page.locator('main > :is(section, header)').first();
         await expect(hero).toBeVisible();
         const rect = await hero.boundingBox();
-        expect(Math.abs(rect!.y)).toBeLessThanOrEqual(1);
-        expect(Math.abs(rect!.height - height)).toBeLessThanOrEqual(1);
+        if (path === '/') {
+          await expect(header).toHaveAttribute('data-theme', 'dark');
+          expect(Math.abs(rect!.y)).toBeLessThanOrEqual(1);
+          expect(Math.abs(rect!.height - height)).toBeLessThanOrEqual(1);
+        } else {
+          // Trang lô mở bằng ảnh bên cạnh nhật ký và header sáng có khoảng riêng.
+          await expect(header).not.toHaveAttribute('data-theme', 'dark');
+          const masthead = (await header.boundingBox())!;
+          expect(rect!.y).toBeGreaterThanOrEqual(masthead.y + masthead.height - 1);
+          await expect(hero.locator('h1')).toBeInViewport({ ratio: 1 });
+          await expect(hero.getByRole('link', { name: 'Xem nhật ký', exact: true })).toBeInViewport(
+            { ratio: 1 },
+          );
+          await expect(hero).toContainText(home.batches[0].code);
+        }
       }
       const header = page.locator('#root > header');
       if (width === 390) await header.getByRole('button', { name: /^Menu/ }).click();
@@ -98,7 +122,7 @@ test('Các vai trò BQL chuyên trách vào Tổng quan và đi tới hàng ch�
     await page.goto('/dang-nhap');
     await login(page, account + '@demo.vbloom.example', 'Demo12345');
     await expect(page).toHaveURL('/quan-tri');
-    await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Bàn điều hành' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Việc cần xử lý' })).toBeVisible();
     const nav = page.getByRole('navigation', { name: 'Không gian làm việc' });
     await expect(nav.getByRole('link', { name: /^Tài khoản/ })).toHaveCount(0);

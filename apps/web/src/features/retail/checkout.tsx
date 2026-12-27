@@ -1,5 +1,5 @@
 import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Radio } from '../../components/controls';
 import { Modal } from '../../components/drawer';
@@ -266,7 +266,7 @@ function Checkout() {
             formId={checkoutFormId}
           />
         </div>
-        <Summary groups={eligibleGroups} totalVnd={cart.data.totalVnd}>
+        <Summary groups={eligibleGroups} totalVnd={cart.data.totalVnd} method={method}>
           <div className={styles.recap} aria-live="polite">
             <FactList
               layout="rows"
@@ -288,10 +288,6 @@ function Checkout() {
                 { label: 'Thanh toán', value: paymentMethods[method].label },
               ]}
             />
-            <Notice tone="info">
-              {eligibleGroups[0]?.cutoffHint ?? cart.data.groups[0]?.cutoffHint} Ngày giao cụ thể
-              chờ nhà vườn xác nhận.
-            </Notice>
           </div>
           {!user.emailVerifiedAt && (
             <Notice tone="warning">
@@ -321,21 +317,6 @@ function Checkout() {
             Quay lại giỏ hàng
           </ActionLink>
         </Summary>
-      </div>
-      {/* Thanh đặt mua dính đáy trên điện thoại: luôn thấy tổng tiền và nút đặt mua. */}
-      <div className={styles.mobileBar}>
-        <div className={styles.mobileBarTotal}>
-          <span>Tổng thanh toán</span>
-          <strong>{vnd(cart.data.totalVnd)}</strong>
-        </div>
-        <Button
-          type="submit"
-          form={checkoutFormId}
-          busy={write.isPending}
-          disabled={submitDisabled}
-        >
-          Đặt mua
-        </Button>
       </div>
     </>
   );
@@ -539,56 +520,192 @@ function Methods({
 function Summary({
   groups,
   totalVnd,
+  method,
   children,
 }: {
   groups: Cart['groups'];
   totalVnd: string;
+  method: PaymentMethod;
   children: React.ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const summaryId = useId();
+  const [beforeSummary, setBeforeSummary] = useState(false);
+  const [expandedFarms, setExpandedFarms] = useState<Record<string, boolean>>({});
+  const split = `${groups.length} đơn từ ${groups.length} vườn`;
+  const cutoff = groups[0]?.cutoffHint;
+  const commonCutoff = cutoff && groups.every((group) => group.cutoffHint === cutoff);
+  const multiFarm = groups.length > 1;
+  const totalItems = groups.reduce((sum, group) => sum + group.items.length, 0);
+  const flowersSubtotal = groups.reduce((sum, group) => sum + BigInt(group.subtotalVnd), 0n);
+  const shippingTotal = groups.reduce((sum, group) => sum + BigInt(group.shippingFeeVnd), 0n);
+  const adjustment = BigInt(totalVnd) - flowersSubtotal - shippingTotal;
+  const isFarmExpanded = (artisanId: string) => expandedFarms[artisanId] ?? !multiFarm;
+  const allExpanded = groups.length > 0 && groups.every((group) => isFarmExpanded(group.artisanId));
+  const toggleAllFarms = () => {
+    const nextState = !allExpanded;
+    setExpandedFarms(Object.fromEntries(groups.map((group) => [group.artisanId, nextState])));
+  };
+  useEffect(() => {
+    const target = heading.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setBeforeSummary(!entry.isIntersecting && entry.boundingClientRect.top > 0);
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <aside className={styles.summary} aria-labelledby="order-summary">
-      <h2 id="order-summary">Đơn của bạn</h2>
-      <div className={styles.summaryItems}>
-        {groups.map((group) => (
-          <section key={group.artisanId} aria-label={group.farmName}>
-            <h3>{group.farmName}</h3>
-            <dl>
-              {group.items.map((item) => (
-                <div key={item.variantId + (item.batchId ?? '')}>
-                  <dt>
-                    <span className={styles.lineName}>{item.productName}</span>
-                    <span className={styles.lineMeta}>
-                      {item.label && <span>{item.label}</span>}
-                      {item.batchCode && <span>Lô {item.batchCode}</span>}
-                      <span className={styles.lineQty}>
-                        {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
-                      </span>
-                    </span>
-                  </dt>
-                  <dd>
-                    {item.currentPrice &&
-                      vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}
-                  </dd>
+      <h2 ref={heading} tabIndex={-1} id="order-summary">
+        Đơn của bạn
+      </h2>
+      {groups.length > 0 && (
+        <div className={styles.split}>
+          <strong>{split}</strong>
+          <span>
+            {paymentMethods[method].label} · Ngày giao chờ {multiFarm ? 'từng vườn' : 'vườn'} xác
+            nhận.
+          </span>
+          {commonCutoff && <span>{cutoff}</span>}
+        </div>
+      )}
+      {multiFarm && (
+        <div className={styles.ledgerToolbar}>
+          <span>
+            {groups.length} vườn · {totalItems} món
+          </span>
+          <button
+            type="button"
+            className={styles.expandAllBtn}
+            aria-expanded={allExpanded}
+            onClick={toggleAllFarms}
+          >
+            {allExpanded ? 'Thu gọn chi tiết' : 'Xem chi tiết từng món'}
+          </button>
+        </div>
+      )}
+      <div
+        className={styles.summaryItems}
+        role="region"
+        aria-label="Tiền hoa và phí giao từng vườn"
+      >
+        {groups.map((group) => {
+          const farmTotal = (BigInt(group.subtotalVnd) + BigInt(group.shippingFeeVnd)).toString();
+          const expanded = isFarmExpanded(group.artisanId);
+          const detailId = `${summaryId}-farm-${group.artisanId}`;
+          return (
+            <section
+              key={group.artisanId}
+              className={styles.farmLedger}
+              aria-label={group.farmName}
+            >
+              <button
+                type="button"
+                className={styles.farmToggle}
+                aria-expanded={expanded}
+                aria-controls={detailId}
+                onClick={() =>
+                  setExpandedFarms((prev) => ({
+                    ...prev,
+                    [group.artisanId]: !expanded,
+                  }))
+                }
+              >
+                <span className={styles.farmTitleGroup}>
+                  <strong className={styles.farmName}>{group.farmName}</strong>
+                  <span className={styles.farmSubline}>
+                    {group.items.length} món · Hoa {vnd(group.subtotalVnd)} · Giao{' '}
+                    {vnd(group.shippingFeeVnd)}
+                  </span>
+                </span>
+                <span className={styles.farmRight}>
+                  <strong className={styles.farmTotal}>{vnd(farmTotal)}</strong>
+                  <span
+                    className={styles.farmChevron}
+                    data-open={expanded || undefined}
+                    aria-hidden="true"
+                  >
+                    <Icon name="chevron" />
+                  </span>
+                </span>
+              </button>
+              {expanded && (
+                <div id={detailId} className={styles.farmDetail}>
+                  {!commonCutoff && group.cutoffHint && (
+                    <p className={styles.hint}>{group.cutoffHint}</p>
+                  )}
+                  <dl>
+                    {group.items.map((item) => (
+                      <div key={item.variantId + (item.batchId ?? '')}>
+                        <dt>
+                          <span className={styles.lineName}>{item.productName}</span>
+                          <span className={styles.lineMeta}>
+                            {item.label && <span>{item.label}</span>}
+                            {item.batchCode && <span>Lô {item.batchCode}</span>}
+                            <span className={styles.lineQty}>
+                              {item.quantity.toLocaleString('vi-VN')} {unitName[item.unit]}
+                            </span>
+                          </span>
+                        </dt>
+                        <dd>
+                          {item.currentPrice &&
+                            vnd((BigInt(item.currentPrice) * BigInt(item.quantity)).toString())}
+                        </dd>
+                      </div>
+                    ))}
+                    <div className={styles.farmFeeRow}>
+                      <dt>Phí giao dự kiến</dt>
+                      <dd>{vnd(group.shippingFeeVnd)}</dd>
+                    </div>
+                  </dl>
                 </div>
-              ))}
-              <div>
-                <dt>Phí giao dự kiến</dt>
-                <dd>{vnd(group.shippingFeeVnd)}</dd>
-              </div>
-            </dl>
-          </section>
-        ))}
+              )}
+            </section>
+          );
+        })}
       </div>
+      <dl className={styles.totalsBreakdown}>
+        <div>
+          <dt>Tiền hoa ({totalItems} món)</dt>
+          <dd>{vnd(flowersSubtotal.toString())}</dd>
+        </div>
+        <div>
+          <dt>Phí giao dự kiến ({groups.length} vườn)</dt>
+          <dd>{vnd(shippingTotal.toString())}</dd>
+        </div>
+        {adjustment !== 0n && (
+          <div>
+            <dt>Điều chỉnh</dt>
+            <dd>{vnd(adjustment.toString())}</dd>
+          </div>
+        )}
+      </dl>
       <p className={styles.total}>
         <span>Tổng thanh toán</span>
         <strong>{vnd(totalVnd)}</strong>
       </p>
-      {groups.length > 1 && (
-        <p className={styles.hint}>
-          Mỗi nhà vườn là một đơn riêng; tiền hoa và phí giao được chia theo từng đơn.
-        </p>
-      )}
       {children}
+      {beforeSummary && groups.length > 0 && (
+        <div className={styles.mobileBar}>
+          <div className={styles.mobileBarTotal} aria-live="polite">
+            <span>{split}</span>
+            <strong>{vnd(totalVnd)}</strong>
+          </div>
+          <Button
+            type="button"
+            aria-controls="order-summary"
+            onClick={() => {
+              heading.current?.focus({ preventScroll: true });
+              heading.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+            }}
+          >
+            Kiểm tra {groups.length} đơn
+          </Button>
+          <p>{paymentMethods[method].label} · Chờ xác nhận ngày giao</p>
+        </div>
+      )}
     </aside>
   );
 }

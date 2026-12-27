@@ -1,4 +1,6 @@
+import { BottomSheet } from '../../components/drawer';
 import { FactList } from '../../components/fact-list';
+import { PanelPresence } from '../../components/panel-presence';
 import { TwoFactor } from './two-factor';
 import { authenticate, changePassword, FINANCE_ROLES } from './api';
 import {
@@ -20,9 +22,11 @@ import {
   useNavigate,
   useSearchParams,
 } from 'react-router';
+import { TabIndicator, TabLabel } from '../../components/tabs';
 import { ApiError } from '../../lib/api';
 import { fieldErrorsFrom, type FieldErrors } from '../../lib/field-errors';
 import { notify } from '../../lib/notify';
+import { useTabStrip } from '../../lib/use-active-in-view';
 import {
   Button,
   ConfirmDialog,
@@ -350,14 +354,33 @@ export function Protected({
   if (roleOk || (farm && farmAccess(user, farm))) return children;
   if (farm && user.role === 'member') {
     if (user.farm) {
-      // Trạng thái nhà vườn chưa đủ (chờ duyệt, cần bổ sung, tạm ngưng): chỉ xem được hồ sơ.
-      if (!(farm.statuses ?? ['active']).includes(user.farm.status))
-        return <Navigate to="/quan-ly/ho-so" replace />;
+      const statusAllowed = (farm.statuses ?? ['active']).includes(user.farm.status);
+      // Trạng thái nhà vườn chưa đủ (chờ duyệt, cần bổ sung, tạm ngưng): chủ vườn xem được hồ sơ;
+      // nhân viên không có trang khả dụng trong kênh nhà vườn nên giữ ở trang báo quyền với lối về mua hàng.
+      if (!statusAllowed) {
+        if (user.farm.isOwner) return <Navigate to="/quan-ly/ho-so" replace />;
+        return (
+          <Workspace title="Nhà vườn hiện chưa hoạt động">
+            <div className={workspace.panel}>
+              <p>
+                Nhà vườn {user.farm.name} hiện đang ở trạng thái{' '}
+                <strong>{farmStatusLabel[user.farm.status].toLocaleLowerCase('vi')}</strong>. Nhân
+                viên vườn chỉ làm việc trong kênh nhà vườn khi nhà vườn hoạt động trở lại; bạn vẫn
+                sử dụng khu mua hàng bình thường.
+              </p>
+              <ActionLink to={roleHome(user)}>Về khu mua hàng</ActionLink>
+            </div>
+          </Workspace>
+        );
+      }
+      const canOpenFarm = user.farm.status === 'active';
       return (
         <Workspace title="Chỉ chủ nhà vườn xem được nội dung này">
           <div className={workspace.panel}>
             <p>Mục này dành cho chủ nhà vườn. Bạn đang là nhân viên của {user.farm.name}.</p>
-            <ActionLink to="/quan-ly">Về kênh nhà vườn</ActionLink>
+            <ActionLink to={canOpenFarm ? '/quan-ly' : roleHome(user)}>
+              {canOpenFarm ? 'Về kênh nhà vườn' : 'Về khu mua hàng'}
+            </ActionLink>
           </div>
         </Workspace>
       );
@@ -416,8 +439,11 @@ function AccountContent() {
   const location = useLocation();
   const tabBaseId = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [dirty, setDirty] = useState(false);
   const [pendingTab, setPendingTab] = useState<AccountTabKey | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [scrollCue, setScrollCue] = useState({ left: false, right: false });
   const [error, setError] = useState<FieldErrors>({});
 
   const user = data?.user;
@@ -427,18 +453,48 @@ function AccountContent() {
     user?.status === 'active' &&
     (Boolean(user.farm?.isOwner) || FINANCE_ROLES.some((role) => role === user.role));
 
-  const tabs: { key: AccountTabKey; label: string }[] = [
-    { key: 'ho-so', label: 'Hồ sơ' },
-    { key: 'dia-chi', label: 'Địa chỉ' },
+  const tabs: { key: AccountTabKey; label: string; hint: string; icon: IconName }[] = [
+    {
+      key: 'ho-so',
+      label: 'Hồ sơ',
+      hint: 'Họ tên, số điện thoại và thông tin vai trò',
+      icon: 'user',
+    },
+    { key: 'dia-chi', label: 'Địa chỉ', hint: 'Sổ địa chỉ nhận hoa mặc định', icon: 'mapPin' },
     ...(isMember
       ? [
-          { key: 'hoa-don' as const, label: 'Hóa đơn' },
-          { key: 'hoan-tien' as const, label: 'Hoàn tiền' },
+          {
+            key: 'hoa-don' as const,
+            label: 'Hóa đơn',
+            hint: 'Thông tin xuất hóa đơn VAT',
+            icon: 'receipt' as const,
+          },
+          {
+            key: 'hoan-tien' as const,
+            label: 'Hoàn tiền',
+            hint: 'Tài khoản nhận hoàn và lịch sử hoàn tiền',
+            icon: 'wallet' as const,
+          },
         ]
       : []),
-    { key: 'bao-mat', label: 'Bảo mật' },
-    { key: 'thong-bao', label: 'Thông báo' },
-    { key: 'rieng-tu', label: 'Quyền riêng tư' },
+    {
+      key: 'bao-mat',
+      label: 'Bảo mật',
+      hint: 'Đổi mật khẩu, xác thực 2FA và phiên đăng nhập',
+      icon: 'shieldCheck',
+    },
+    {
+      key: 'thong-bao',
+      label: 'Thông báo',
+      hint: 'Kênh email, Zalo/SMS nhận thông báo',
+      icon: 'bell',
+    },
+    {
+      key: 'rieng-tu',
+      label: 'Quyền riêng tư',
+      hint: 'Tải dữ liệu cá nhân hoặc ẩn danh tài khoản',
+      icon: 'fileText',
+    },
   ];
 
   const validKeys = new Set<AccountTabKey>(tabs.map((item) => item.key));
@@ -450,6 +506,45 @@ function AccountContent() {
       : hashTab && validKeys.has(hashTab)
         ? hashTab
         : 'ho-so';
+  const activeIndex = Math.max(
+    0,
+    tabs.findIndex((item) => item.key === activeTab),
+  );
+  const activeItem = tabs[activeIndex] ?? tabs[0]!;
+  const { stripRef, indicatorRef } = useTabStrip<HTMLDivElement>(activeTab);
+
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const syncScrollCue = () => {
+      const maxScroll = strip.scrollWidth - strip.clientWidth;
+      const nextLeft = strip.scrollLeft > 4;
+      const nextRight = maxScroll > 4 && strip.scrollLeft < maxScroll - 4;
+      setScrollCue((prev) =>
+        prev.left === nextLeft && prev.right === nextRight
+          ? prev
+          : { left: nextLeft, right: nextRight },
+      );
+    };
+    syncScrollCue();
+    const observer = new ResizeObserver(syncScrollCue);
+    observer.observe(strip);
+    strip.addEventListener('scroll', syncScrollCue, { passive: true });
+    return () => {
+      observer.disconnect();
+      strip.removeEventListener('scroll', syncScrollCue);
+    };
+  }, [stripRef, tabs.length, activeTab]);
+
+  const scrollStripBy = (direction: -1 | 1) => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    strip.scrollBy({
+      left: direction * Math.max(140, Math.round(strip.clientWidth * 0.65)),
+      behavior: reduced ? 'instant' : 'smooth',
+    });
+  };
 
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -474,7 +569,7 @@ function AccountContent() {
     const next = new URLSearchParams(params);
     if (nextKey === 'ho-so') next.delete('muc');
     else next.set('muc', nextKey);
-    setParams(next, { replace: true });
+    setParams(next);
   };
 
   const confirmLeave = () => {
@@ -485,7 +580,7 @@ function AccountContent() {
       const next = new URLSearchParams(params);
       if (target === 'ho-so') next.delete('muc');
       else next.set('muc', target);
-      setParams(next, { replace: true });
+      setParams(next);
     } else if (blocker.state === 'blocked') {
       blocker.proceed();
     }
@@ -494,6 +589,13 @@ function AccountContent() {
   const cancelLeave = () => {
     setPendingTab(null);
     if (blocker.state === 'blocked') blocker.reset();
+  };
+
+  const closeMenu = (restoreTrigger = true) => {
+    setMenuOpen(false);
+    if (restoreTrigger) {
+      requestAnimationFrame(() => menuTriggerRef.current?.focus());
+    }
   };
 
   const handleTabKeyDown = (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
@@ -507,7 +609,9 @@ function AccountContent() {
     const nextIndex = targets[event.key];
     if (nextIndex === undefined) return;
     event.preventDefault();
-    tabRefs.current[nextIndex]?.focus();
+    const target = tabRefs.current[nextIndex];
+    target?.focus();
+    target?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   };
 
   const mutation = useMutation({
@@ -540,29 +644,125 @@ function AccountContent() {
           </Notice>
         )}
         {refunds && refunds.pendingTotal > 0 && !refunds.hasAccount && <RefundReminder />}
-        <div className={styles.accountTablist} role="tablist" aria-label="Cài đặt tài khoản">
-          {tabs.map((item, index) => {
-            const selected = item.key === activeTab;
-            return (
+        <div className={styles.accountNavShell}>
+          <div className={styles.accountMobileBar}>
+            <div className={styles.accountMobileCurrent}>
+              <span>
+                Mục {activeIndex + 1}/{tabs.length}
+              </span>
+              <strong>{activeItem.label}</strong>
+            </div>
+            <button
+              ref={menuTriggerRef}
+              type="button"
+              className={styles.accountMobileTrigger}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              <span>Tất cả {tabs.length} mục</span>
+              <Icon name="chevron" />
+            </button>
+          </div>
+
+          <div
+            className={styles.accountTabStripWrap}
+            data-scroll-left={scrollCue.left ? 'true' : undefined}
+            data-scroll-right={scrollCue.right ? 'true' : undefined}
+          >
+            {scrollCue.left && (
               <button
-                key={item.key}
-                ref={(el) => {
-                  tabRefs.current[index] = el;
-                }}
                 type="button"
-                role="tab"
-                id={`${tabBaseId}-${item.key}`}
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                className={styles.accountTab}
-                onClick={() => switchTab(item.key)}
-                onKeyDown={(event) => handleTabKeyDown(index, event)}
+                tabIndex={-1}
+                className={`${styles.tabScrollBtn} ${styles.tabScrollLeft}`}
+                aria-label="Cuộn sang các mục trước"
+                onClick={() => scrollStripBy(-1)}
               >
-                {item.label}
+                <Icon name="chevron" />
               </button>
-            );
-          })}
+            )}
+            <div
+              ref={stripRef}
+              className={styles.accountTablist}
+              role="tablist"
+              aria-label="Cài đặt tài khoản"
+              data-scroll-left={scrollCue.left ? 'true' : undefined}
+              data-scroll-right={scrollCue.right ? 'true' : undefined}
+            >
+              {tabs.map((item, index) => {
+                const selected = item.key === activeTab;
+                return (
+                  <button
+                    key={item.key}
+                    ref={(el) => {
+                      tabRefs.current[index] = el;
+                    }}
+                    type="button"
+                    role="tab"
+                    id={`${tabBaseId}-${item.key}`}
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    className={styles.accountTab}
+                    onClick={() => switchTab(item.key)}
+                    onKeyDown={(event) => handleTabKeyDown(index, event)}
+                  >
+                    <TabLabel>{item.label}</TabLabel>
+                  </button>
+                );
+              })}
+              <TabIndicator ref={indicatorRef} />
+            </div>
+            {scrollCue.right && (
+              <button
+                type="button"
+                tabIndex={-1}
+                className={`${styles.tabScrollBtn} ${styles.tabScrollRight}`}
+                aria-label="Cuộn sang các mục tiếp theo"
+                onClick={() => scrollStripBy(1)}
+              >
+                <Icon name="chevron" />
+              </button>
+            )}
+          </div>
         </div>
+
+        <PanelPresence>
+          {menuOpen && (
+            <BottomSheet open title="Cài đặt tài khoản" onClose={() => closeMenu(true)}>
+              <ul className={styles.accountSheetList}>
+                {tabs.map((item) => {
+                  const selected = item.key === activeTab;
+                  return (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        className={styles.accountSheetItem}
+                        aria-current={selected ? 'true' : undefined}
+                        onClick={() => {
+                          closeMenu(false);
+                          switchTab(item.key);
+                        }}
+                      >
+                        <span className={styles.accountSheetIcon} aria-hidden="true">
+                          <Icon name={item.icon} />
+                        </span>
+                        <span className={styles.accountSheetText}>
+                          <strong>{item.label}</strong>
+                          <span>{item.hint}</span>
+                        </span>
+                        {selected && (
+                          <span className={styles.accountSheetCheck} aria-hidden="true">
+                            <Icon name="check" />
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </BottomSheet>
+          )}
+        </PanelPresence>
 
         <div
           role="tabpanel"

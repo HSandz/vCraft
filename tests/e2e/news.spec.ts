@@ -31,15 +31,18 @@ test('danh sách tin: dải cần biết, tin chính, lưới, bộ lọc và ph
   await page.goto('/tin-tuc');
   await expect(page.getByRole('heading', { level: 1, name: 'Tin làng' })).toBeVisible();
 
-  // TK-32: dải "Cần biết tuần này" là danh sách đường kẻ (không pill, không ô icon), hiệu lực là một dòng chữ.
-  const strip = page.getByRole('region', { name: 'Cần biết tuần này' });
+  // TK-32: dải "Lịch cần biết" là danh sách đường kẻ (không pill, không ô icon), hiệu lực là một dòng chữ.
+  const strip = page.getByRole('region', { name: 'Lịch cần biết' });
   await expect(strip).toBeVisible();
   const cards = strip.locator('article');
   expect(await cards.count()).toBeGreaterThanOrEqual(1);
   expect(await cards.count()).toBeLessThanOrEqual(3);
   await expect(strip).toContainText(/Áp dụng|Từ/);
   await expect(strip).not.toContainText('Đã kết thúc');
-  await expect(strip.locator('svg')).toHaveCount(0);
+  // Lịch chỉ dùng một biểu tượng ở tiêu đề. Từng dòng dùng ngày địa phương và chữ.
+  await expect(strip.getByRole('heading', { name: 'Lịch cần biết' }).locator('svg')).toHaveCount(1);
+  await expect(cards.locator('svg')).toHaveCount(0);
+  await expect(cards.first().locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}$/);
 
   // Tin chính là bài kể chuyện mới nhất; lưới còn lại chia ba/hai/một cột theo khổ.
   const lead = items.find((n) => !n.effectiveTo && n.category === 'thong-bao-chung')!;

@@ -1,4 +1,5 @@
 .frame {
+  container-name: workspace-detail;
   container-type: inline-size;
 }
 .grid {
@@ -21,7 +22,8 @@
 }
 /* Khoảng cách giữa các khối do lưới giữ. */
 .frame.frame.frame .main > *,
-.frame.frame.frame .aside > * {
+.frame.frame.frame .aside > *,
+.frame.frame.frame .afterMain > * {
   margin-block: 0;
 }
 .main form {
@@ -30,19 +32,25 @@
 .first {
   order: -1;
 }
+@container (width < 960px) {
+  .first:has(> .afterMain) {
+    display: contents;
+    container-type: normal;
+  }
+  .first:has(> .afterMain) > :not(.afterMain) {
+    order: -1;
+  }
+}
+/* Chân biểu mẫu nằm trong luồng ở cuối nội dung, không dính đè lên ô nhập hay bậc giá (FARM-06). */
 .actions {
-  position: sticky;
-  inset-block-end: var(--bottom-bar-h, 0px);
-  z-index: 2;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 14px 16px;
   background: var(--paper);
   border: 1px solid var(--line);
-  border-radius: var(--radius-card) var(--radius-card) 0 0;
-  box-shadow: 0 -8px 16px -12px rgb(37 30 49 / 0.35);
+  border-radius: var(--radius-card);
 }
 @container (width >= 960px) {
   .grid {
@@ -54,13 +62,12 @@
     order: 0;
   }
 }
-/* Ô được cuộn tới khi nhập không nằm dưới thanh lưu và thanh điều hướng. */
+/* Ô được cuộn tới khi nhập không nằm dưới đầu trang dính hoặc thanh điều hướng đáy. */
 .main :is(input, select, textarea) {
-  scroll-margin-block: calc(var(--header-h) + 16px) calc(var(--bottom-bar-h, 0px) + 80px);
+  scroll-margin-block: calc(var(--header-h) + 16px) calc(var(--bottom-bar-h, 0px) + 24px);
 }
-/* Màn thấp (bàn phím mở, điện thoại nằm ngang): thanh lưu trở về cuối biểu mẫu để không che ô nhập. */
-@media (max-height: 500px) {
-  .actions {
-    position: static;
+@media (max-width: 639px) {
+  .actions > * {
+    flex: 1 1 100%;
   }
 }

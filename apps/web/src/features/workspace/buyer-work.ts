@@ -70,8 +70,15 @@ export interface BuyerSidebarCounts {
   lateTotal?: number;
 }
 
-/** Việc đến lượt khách mua, xếp theo hạn gần nhất; việc không có hạn đứng cuối. */
-export function buildBuyerTodo(data: BuyerDashboardData, extra?: BuyerSidebarCounts): BuyerTodo[] {
+/**
+ * Việc đến lượt khách mua, ưu tiên việc quá hạn và đơn trễ hạn trước, rồi tới việc có hạn gần nhất;
+ * việc không có hạn đứng cuối. Tham số `now` cho phép kiểm thử xác định.
+ */
+export function buildBuyerTodo(
+  data: BuyerDashboardData,
+  extra?: BuyerSidebarCounts,
+  now = Date.now(),
+): BuyerTodo[] {
   const timed = (deadline: string | null) => ({
     deadline,
     deadlineText: deadline ? dateTime(deadline) : '',
@@ -166,7 +173,69 @@ export function buildBuyerTodo(data: BuyerDashboardData, extra?: BuyerSidebarCou
     })),
   ];
   const at = (item: BuyerTodo) => (item.deadline ? Date.parse(item.deadline) : Infinity);
-  return items.sort((a, b) => at(a) - at(b) || a.key.localeCompare(b.key));
+  const rank = (item: BuyerTodo) => {
+    const due = at(item);
+    if (Number.isFinite(due) && due <= now) return 0;
+    if (item.status === 'late') return 1;
+    if (Number.isFinite(due)) return 2;
+    return 3;
+  };
+  return items.sort((a, b) => rank(a) - rank(b) || at(a) - at(b) || a.key.localeCompare(b.key));
+}
+
+export interface BuyerOverviewPlan {
+  /** Ngữ cảnh ưu tiên đầu trang: khách mới, đang có việc, chỉ có vé sắp tới, hoặc đang rảnh. */
+  mode: 'fresh' | 'tasks' | 'tour' | 'idle';
+  todo: BuyerTodo[];
+  /** Việc cần xử lý gần hạn nhất, đưa lên khối ưu tiên đầu trang (không lặp lại trong danh sách bên dưới). */
+  lead: BuyerTodo | null;
+  /** Các việc còn lại sau `lead`. */
+  rest: BuyerTodo[];
+  /** Tổng số việc thực tế của khách (đồng bộ `counts.action` và `turnTotal`). */
+  totalActionCount: number;
+  /** Lối tạo báo giá nhường vị trí đầu cho việc cần xử lý hoặc vé sắp tới. */
+  createPrimary: boolean;
+}
+
+/** Tách việc đầu tiên ra khỏi danh sách và xác định bố cục ưu tiên cho tổng quan khách mua. */
+export function buyerOverviewPlan(
+  data: BuyerDashboardData,
+  extra?: BuyerSidebarCounts,
+  now = Date.now(),
+): BuyerOverviewPlan {
+  const todo = buildBuyerTodo(data, extra, now);
+  const extraRfqTurn = Math.max(0, (extra?.turnTotal ?? 0) - data.rfqs.length);
+  const totalActionCount = Math.max(todo.length, data.counts.action + extraRfqTurn);
+  const fresh =
+    !data.recentOrders.length &&
+    !data.upcomingTours.length &&
+    !data.inTransit.length &&
+    !data.latestWholesale &&
+    !todo.length;
+  if (fresh) {
+    return { mode: 'fresh', todo, lead: null, rest: [], totalActionCount: 0, createPrimary: true };
+  }
+  if (todo.length > 0) {
+    return {
+      mode: 'tasks',
+      todo,
+      lead: todo[0]!,
+      rest: todo.slice(1),
+      totalActionCount,
+      createPrimary: false,
+    };
+  }
+  if (data.upcomingTours.length > 0) {
+    return {
+      mode: 'tour',
+      todo,
+      lead: null,
+      rest: [],
+      totalActionCount: 0,
+      createPrimary: false,
+    };
+  }
+  return { mode: 'idle', todo, lead: null, rest: [], totalActionCount: 0, createPrimary: true };
 }
 
 /**

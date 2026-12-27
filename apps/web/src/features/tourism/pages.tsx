@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { BrandImage } from '../../components/brand-image';
+import { Modal } from '../../components/drawer';
 import { InkIllustration, PaperTexture, type InkName } from '../../components/ornament';
 import { FactList } from '../../components/fact-list';
 import { Ticket } from '../../components/ticket';
@@ -12,6 +13,7 @@ import {
   ErrorState,
   Loading,
   Notice,
+  Pagination,
   Photo,
   StatusPill,
 } from '../../components/ui';
@@ -28,7 +30,6 @@ import {
 import { ReviewForm } from '../reviews/components';
 import { useWorkspaceQuery } from '../workspace/data';
 import { Command, Control, Feedback, useWrite } from '../workspace/forms';
-import { DataTable } from '../workspace/data-table';
 import { QueryContent, Workspace } from '../workspace/layout';
 import {
   bookTourSlot,
@@ -39,6 +40,8 @@ import {
   type TourBookingSummary,
   type TourExperienceDetail,
 } from './api';
+import { bookingGroup, groupHistorySessions, partitionTourBookings } from './booking-priority';
+import { buildSlotWeeks, resolveSelectedDay } from './slot-schedule';
 import workspace from '../workspace/workspace.module.css';
 import { Icon } from '../../components/icons';
 import controls from '../../components/ui.module.css';
@@ -59,7 +62,7 @@ const TOUR_STEPS: Record<
 > = {
   photo_pass: [
     {
-      title: 'Check-in đầu ngõ vườn',
+      title: 'Soát vé đầu ngõ vườn',
       detail: 'Quét mã QR xác nhận giờ vào luống và nghe hướng dẫn lối đi giữ cành hoa.',
       ink: 'greenhouse',
     },
@@ -158,7 +161,8 @@ export function TourExperiencePage() {
     setSlotParams(next, { replace: true, preventScrollReset: true });
   }
   const [guests, setGuests] = useState(2);
-  const [allDates, setAllDates] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const weekPillRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const sepayOn = usePaymentMethods(user?.role === 'member').data?.sepay === true;
   const [pickedMethod, setPaymentMethod] = useState<PaymentKey>();
   // SePay là mặc định khi đã cấu hình.
@@ -169,16 +173,62 @@ export function TourExperiencePage() {
         ? 'sepay'
         : 'vietqr';
 
-  const slots = query.data?.slots ?? [];
+  const slots = useMemo(() => query.data?.slots ?? [], [query.data?.slots]);
   const activeSlot = selectedSlotId
     ? slots.find((s) => s.id === selectedSlotId && s.spotsLeft > 0)
     : slots.find((s) => s.spotsLeft > 0);
 
-  const showShortList = !allDates && slots.length > 6;
-  const shortSlots =
-    activeSlot && slots.indexOf(activeSlot) >= 6
-      ? [...slots.slice(0, 5), activeSlot]
-      : slots.slice(0, 6);
+  const weeks = useMemo(() => buildSlotWeeks(slots), [slots]);
+  const selectedDayInfo = useMemo(
+    () => resolveSelectedDay(weeks, activeSlot?.id ?? selectedSlotId),
+    [weeks, activeSlot?.id, selectedSlotId],
+  );
+  const activeWeekIndex = selectedDayInfo
+    ? Math.max(
+        0,
+        weeks.findIndex((w) => w.weekStart === selectedDayInfo.weekStart),
+      )
+    : 0;
+  const activeWeek = weeks[activeWeekIndex] ?? null;
+  const activeDay =
+    activeWeek?.days.find((d) => d.date === selectedDayInfo?.date) ?? activeWeek?.days[0] ?? null;
+
+  useEffect(() => {
+    const activePill = weekPillRefs.current[activeWeekIndex];
+    const row = activePill?.parentElement;
+    if (!activePill || !row) return;
+    const pill = activePill.getBoundingClientRect();
+    const strip = row.getBoundingClientRect();
+    const offset = Math.min(0, pill.left - strip.left) || Math.max(0, pill.right - strip.right);
+    if (offset) {
+      row.scrollBy({
+        left: offset,
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      });
+    }
+  }, [activeWeekIndex, activeWeek?.weekStart]);
+
+  const chooseDay = (daySlots: typeof slots) => {
+    if (daySlots.some((slot) => slot.id === activeSlot?.id)) return;
+    // Ngày kín chỗ vẫn có thể xem, nhưng không được giữ vé của ngày trước trong biểu mẫu.
+    const next = daySlots.find((slot) => slot.spotsLeft > 0) ?? daySlots[0];
+    if (next) setSelectedSlotId(next.id);
+  };
+
+  const chooseWeek = (weekIndex: number) => {
+    const targetWeek = weeks[weekIndex];
+    if (!targetWeek) return;
+    const targetDay = targetWeek.days.find((d) => !d.isSoldOut) ?? targetWeek.days[0];
+    if (targetDay) chooseDay(targetDay.slots);
+  };
+
+  const chooseSlotFromCalendar = (slotId: string) => {
+    setSelectedSlotId(slotId);
+    setCalendarOpen(false);
+  };
+
   const book = useWrite(
     async () => {
       if (!activeSlot) throw new Error('Vui lòng chọn khung giờ tham quan.');
@@ -199,6 +249,10 @@ export function TourExperiencePage() {
     exp.groupDiscountMinGuests,
     exp.groupDiscountBps,
   );
+  const cancelPolicy =
+    exp.freeCancelHours > 0
+      ? `Hủy miễn phí trước giờ bắt đầu ${exp.freeCancelHours} giờ.`
+      : 'Hủy miễn phí trước giờ bắt đầu buổi tham quan.';
 
   return (
     <div className={`${styles.page} ${styles.experience}`}>
@@ -246,7 +300,7 @@ export function TourExperiencePage() {
         <h1>{exp.title}</h1>
         <div className={styles.nextVisit}>
           <FactList
-            min="11.5rem"
+            min="10.5rem"
             items={[
               { label: 'Loại hình', value: TOUR_TYPE_LABELS[exp.type] },
               { label: 'Thời lượng', value: `${exp.durationMinutes} phút` },
@@ -259,14 +313,37 @@ export function TourExperiencePage() {
             </a>
           )}
         </div>
-        <p>{exp.description}</p>
+        <p className={styles.expDesc}>{exp.description}</p>
       </header>
 
       <div className={styles.layout}>
         <section className={styles.panel} aria-labelledby="slots-heading">
-          <h2 id="slots-heading">Chọn khung giờ tham quan</h2>
-          {selectedSlotId && !activeSlot && (
-            <p role="alert">
+          <div className={styles.slotsSectionHead}>
+            <div>
+              <h2 id="slots-heading">Chọn ngày và khung giờ</h2>
+              {slots.length > 0 && (
+                <p className={styles.metaMuted}>
+                  {weeks.length > 1
+                    ? `${weeks.length} tuần có lịch · ${slots.length} khung giờ mở`
+                    : `${slots.length} khung giờ đang mở`}
+                </p>
+              )}
+            </div>
+            {(weeks.length > 1 || slots.length > 6) && (
+              <Button
+                type="button"
+                tone="secondary"
+                className={styles.fullCalendarBtn}
+                aria-haspopup="dialog"
+                onClick={() => setCalendarOpen(true)}
+              >
+                <Icon name="calendar" />
+                <span>Xem lịch đầy đủ</span>
+              </Button>
+            )}
+          </div>
+          {selectedSlotId && !activeSlot && !activeDay?.isSoldOut && (
+            <p role="alert" className={styles.slotAlert}>
               Khung giờ đã chọn không còn chỗ hoặc không còn mở đặt. Vui lòng chọn giờ khác.
             </p>
           )}
@@ -275,47 +352,194 @@ export function TourExperiencePage() {
               Nhà vườn sẽ cập nhật thêm lịch đón khách mới.
             </Empty>
           ) : (
-            <>
-              <ul className={styles.slotList}>
-                {(showShortList ? shortSlots : slots).map((slot) => (
-                  <li key={slot.id}>
-                    <label className={styles.slotOption}>
-                      <span className={styles.slotMeta}>
-                        <input
-                          type="radio"
-                          name="slotId"
-                          value={slot.id}
-                          checked={activeSlot?.id === slot.id}
-                          disabled={slot.spotsLeft <= 0}
-                          onChange={() => setSelectedSlotId(slot.id)}
-                        />
-                        <span>
-                          <strong className={styles.slotTime}>{date(slot.visitDate)}</strong>
-                          <span className={styles.slotTime}>
-                            {slot.startTime}–{slot.endTime}
-                          </span>
-                          <small className={styles.metaMuted}>
-                            Còn {slot.spotsLeft}/{slot.maxGuests} chỗ
-                          </small>
-                        </span>
-                      </span>
-                      <span>{vnd(slot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách</span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              {slots.length > 6 && (
-                <button
-                  type="button"
-                  className={styles.moreDates}
-                  aria-expanded={!showShortList}
-                  onClick={() => setAllDates(showShortList)}
-                >
-                  {showShortList ? `Xem thêm ${slots.length - 6} khung giờ` : 'Thu gọn lịch'}
-                </button>
+            <div className={styles.schedulePicker}>
+              {weeks.length > 1 && activeWeek && (
+                <div className={styles.weekBar} role="group" aria-label="Chọn tuần tham quan">
+                  <button
+                    type="button"
+                    className={styles.weekNavBtn}
+                    disabled={activeWeekIndex <= 0}
+                    aria-label="Tuần trước"
+                    onClick={() => chooseWeek(activeWeekIndex - 1)}
+                  >
+                    <Icon name="arrowLeft" />
+                  </button>
+                  <div className={styles.weekPills}>
+                    {weeks.map((week, idx) => (
+                      <button
+                        key={week.weekStart}
+                        ref={(node) => {
+                          weekPillRefs.current[idx] = node;
+                        }}
+                        type="button"
+                        className={styles.weekPill}
+                        aria-pressed={idx === activeWeekIndex}
+                        onClick={() => chooseWeek(idx)}
+                      >
+                        <span>{week.label}</span>
+                        <small>
+                          {week.availableSlots > 0 ? `${week.days.length} ngày` : 'Hết chỗ'}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.weekNavBtn}
+                    disabled={activeWeekIndex >= weeks.length - 1}
+                    aria-label="Tuần sau"
+                    onClick={() => chooseWeek(activeWeekIndex + 1)}
+                  >
+                    <Icon name="arrowRight" />
+                  </button>
+                </div>
               )}
-            </>
+
+              {activeWeek && (
+                <div className={styles.dayStrip} role="group" aria-label="Chọn ngày trong tuần">
+                  {activeWeek.days.map((day) => {
+                    const isSelected = activeDay?.date === day.date;
+                    return (
+                      <button
+                        key={day.date}
+                        type="button"
+                        className={styles.dayChip}
+                        aria-pressed={isSelected}
+                        data-sold-out={day.isSoldOut || undefined}
+                        onClick={() => chooseDay(day.slots)}
+                      >
+                        <span className={styles.dayChipWeekday}>{day.weekday}</span>
+                        <strong className={styles.dayChipDate}>{day.shortDate}</strong>
+                        <small className={styles.dayChipSpots}>
+                          {day.isSoldOut ? 'Hết chỗ' : `${day.slots.length} khung`}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {activeDay && (
+                <div className={styles.daySlotsBlock}>
+                  <div className={styles.daySlotsHead}>
+                    <h3>
+                      Khung giờ ngày {date(activeDay.date)} ({activeDay.weekday})
+                    </h3>
+                    {activeDay.isSoldOut && (
+                      <span className={styles.soldOutBadge}>Ngày này đã hết chỗ</span>
+                    )}
+                  </div>
+                  <ul className={styles.slotList}>
+                    {activeDay.slots.map((slot) => {
+                      const soldOut = slot.spotsLeft <= 0;
+                      const isChecked = activeSlot?.id === slot.id;
+                      return (
+                        <li key={slot.id}>
+                          <label className={styles.slotOption} data-disabled={soldOut || undefined}>
+                            <span className={styles.slotMeta}>
+                              <input
+                                type="radio"
+                                name="slotId"
+                                value={slot.id}
+                                checked={isChecked}
+                                disabled={soldOut}
+                                onChange={() => setSelectedSlotId(slot.id)}
+                              />
+                              <span>
+                                <strong className={styles.slotTime}>
+                                  {slot.startTime}–{slot.endTime}
+                                </strong>
+                                <small className={styles.metaMuted}>
+                                  {soldOut
+                                    ? 'Đã hết chỗ'
+                                    : `Còn ${slot.spotsLeft}/${slot.maxGuests} chỗ`}
+                                </small>
+                              </span>
+                            </span>
+                            <span className={styles.slotPrice}>
+                              {vnd(slot.effectivePriceVnd ?? exp.pricePerGuestVnd)}/khách
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+
+              {activeSlot && (
+                <div className={styles.chosenSummaryBar}>
+                  <div>
+                    <small>Khung giờ đã chọn</small>
+                    <strong>
+                      {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime}
+                    </strong>
+                    <span>
+                      {vnd(unitPrice)}/khách · Còn {activeSlot.spotsLeft} chỗ
+                    </span>
+                  </div>
+                  <a className={styles.jumpToBook} href="#booking-heading">
+                    Đặt khung này
+                    <Icon name="arrowRight" />
+                  </a>
+                </div>
+              )}
+            </div>
           )}
+
+          <Modal
+            open={calendarOpen}
+            title="Lịch tham quan đầy đủ"
+            closeLabel="Đóng lịch đầy đủ"
+            onClose={() => setCalendarOpen(false)}
+          >
+            <div className={styles.fullCalendarList}>
+              {weeks.map((week) => (
+                <section key={week.weekStart} className={styles.calendarWeekGroup}>
+                  <h3>Tuần {week.label}</h3>
+                  <div className={styles.calendarDaysGrid}>
+                    {week.days.map((day) => (
+                      <div key={day.date} className={styles.calendarDayCard}>
+                        <div className={styles.calendarDayHead}>
+                          <strong>
+                            {day.weekday}, {date(day.date)}
+                          </strong>
+                          <small>
+                            {day.isSoldOut ? 'Hết chỗ' : `Còn ${day.totalSpotsLeft} chỗ`}
+                          </small>
+                        </div>
+                        <div className={styles.calendarDaySlots}>
+                          {day.slots.map((slot) => {
+                            const soldOut = slot.spotsLeft <= 0;
+                            const isPicked = activeSlot?.id === slot.id;
+                            return (
+                              <button
+                                key={slot.id}
+                                type="button"
+                                className={styles.calendarSlotBtn}
+                                aria-pressed={isPicked}
+                                disabled={soldOut}
+                                onClick={() => chooseSlotFromCalendar(slot.id)}
+                              >
+                                <strong>
+                                  {slot.startTime}–{slot.endTime}
+                                </strong>
+                                <span>
+                                  {soldOut
+                                    ? 'Hết chỗ'
+                                    : `${vnd(slot.effectivePriceVnd ?? exp.pricePerGuestVnd)} · Còn ${slot.spotsLeft}`}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </Modal>
         </section>
 
         <div className={styles.stickyBooking}>
@@ -324,11 +548,6 @@ export function TourExperiencePage() {
             aria-labelledby="booking-heading"
           >
             <h2 id="booking-heading">Đặt vé tham quan</h2>
-            {activeSlot && (
-              <strong key={activeSlot.id} className={styles.chosenDate}>
-                {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime}
-              </strong>
-            )}
             <FactList
               layout="rows"
               items={[
@@ -351,6 +570,21 @@ export function TourExperiencePage() {
               </p>
             ) : !user ? (
               <div className={styles.page}>
+                <div className={styles.decisionBox} key={activeSlot.id}>
+                  <div className={styles.decisionSlot}>
+                    <strong className={styles.chosenDate}>
+                      {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime}
+                    </strong>
+                    <span className={styles.decisionSeats}>
+                      Còn {activeSlot.spotsLeft}/{activeSlot.maxGuests} chỗ
+                    </span>
+                  </div>
+                  <p className={styles.decisionPrice}>
+                    <span>Giá khung giờ đã chọn</span>
+                    <strong>{vnd(unitPrice)} / khách</strong>
+                  </p>
+                  <p className={styles.cancelPolicy}>{cancelPolicy}</p>
+                </div>
                 <Notice tone="info">
                   Đăng nhập tài khoản khách mua để giữ chỗ và nhận mã QR qua cổng vườn.
                 </Notice>
@@ -399,12 +633,25 @@ export function TourExperiencePage() {
                       </option>
                     ))}
                 </Control>
-                <div className={styles.summary}>
-                  <span>Tạm tính: {vnd(preview.gross.toString())}</span>
-                  {preview.discount > 0n && (
-                    <span>Ưu đãi nhóm: −{vnd(preview.discount.toString())}</span>
-                  )}
-                  <strong>Tổng thanh toán: {vnd(preview.total.toString())}</strong>
+                <div className={styles.decisionBox} key={activeSlot.id}>
+                  <div className={styles.decisionSlot}>
+                    <strong className={styles.chosenDate}>
+                      {date(activeSlot.visitDate)} · {activeSlot.startTime}–{activeSlot.endTime}
+                    </strong>
+                    <span className={styles.decisionSeats}>
+                      Còn {activeSlot.spotsLeft}/{activeSlot.maxGuests} chỗ
+                    </span>
+                  </div>
+                  <div className={styles.decisionCalc}>
+                    <span>
+                      Tạm tính ({guests} khách): {vnd(preview.gross.toString())}
+                    </span>
+                    {preview.discount > 0n && (
+                      <span>Ưu đãi nhóm: −{vnd(preview.discount.toString())}</span>
+                    )}
+                    <strong>Tổng thanh toán: {vnd(preview.total.toString())}</strong>
+                  </div>
+                  <p className={styles.cancelPolicy}>{cancelPolicy}</p>
                 </div>
                 {!user.emailVerifiedAt && (
                   <p className={styles.metaMuted}>
@@ -504,16 +751,21 @@ const BOOKING_GROUPS = [
   { key: 'cancelled', label: 'Đã hủy' },
 ] as const;
 
-function bookingGroup(item: TourBookingSummary, today: string) {
-  if (item.status === 'pending_payment') return 'pending';
-  if (item.status === 'cancelled') return 'cancelled';
-  return item.status === 'confirmed' && item.visitDate >= today ? 'upcoming' : 'past';
+const HISTORY_PAGE_SIZE = 15;
+
+function bookingActionLabel(item: TourBookingSummary, today: string): string {
+  if (item.status === 'pending_payment') return 'Thanh toán ngay';
+  if (bookingGroup(item, today) === 'upcoming' && !item.reportedAt) return 'Mở vé & QR';
+  return 'Xem vé';
 }
 
 function BookingsList() {
   const [group, setGroup] = useState<(typeof BOOKING_GROUPS)[number]['key']>('all');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [ticketPage, setTicketPage] = useState(1);
   const today = dayTimeInVietnam(new Date().toISOString()).slice(0, 10);
   const query = useWorkspaceQuery<{ items: TourBookingSummary[] }>('/api/tour-bookings');
+
   return (
     <QueryContent
       query={query}
@@ -521,89 +773,228 @@ function BookingsList() {
       emptyTitle="Bạn chưa đặt lịch tham quan nào"
       next={<ActionLink to="/ban-do">Khám phá bản đồ nhà vườn</ActionLink>}
     >
-      {({ items }) => (
-        <section className={workspace.panel}>
-          <div className={chips.filterChips} role="group" aria-label="Lọc vé theo trạng thái">
-            {BOOKING_GROUPS.map((entry) => {
-              const count =
-                entry.key === 'all'
-                  ? items.length
-                  : items.filter((item) => bookingGroup(item, today) === entry.key).length;
-              return (
-                <button
-                  key={entry.key}
-                  type="button"
-                  className={chips.filterChip}
-                  aria-pressed={group === entry.key}
-                  onClick={() => setGroup(entry.key)}
-                >
-                  {entry.label}
-                  {count > 0 && <span className={chips.filterCount}>{count}</span>}
-                </button>
-              );
-            })}
-          </div>
-          <DataTable
-            key={group}
-            pageSize={15}
-            label="Danh sách vé tham quan"
-            rows={items.filter((item) => group === 'all' || bookingGroup(item, today) === group)}
-            emptyTitle="Không có vé ở nhóm này"
-            rowKey={(item) => item.id}
-            rowHref={(item) => `/ve-tham-quan/${item.code}`}
-            actionsBelow
-            rowActions={(item) => (
-              <span className={styles.rowOpen}>
-                <ActionLink to={`/ve-tham-quan/${item.code}`} tone="secondary">
-                  {item.status === 'pending_payment'
-                    ? 'Thanh toán'
-                    : bookingGroup(item, today) === 'upcoming' && !item.reportedAt
-                      ? 'Mở vé & QR'
-                      : 'Xem vé'}
-                </ActionLink>
-              </span>
+      {({ items }) => {
+        const { priority, history, counts } = partitionTourBookings(items, today);
+        const activeRows =
+          group === 'all'
+            ? priority
+            : priority.filter((item) => bookingGroup(item, today) === group);
+        const perPage = group === 'all' ? 6 : HISTORY_PAGE_SIZE;
+        const currentPage = Math.min(
+          ticketPage,
+          Math.max(1, Math.ceil(activeRows.length / perPage)),
+        );
+        const visibleTickets = activeRows.slice((currentPage - 1) * perPage, currentPage * perPage);
+        const historyRows =
+          group === 'all'
+            ? history
+            : group === 'past'
+              ? history.filter((item) => bookingGroup(item, today) === 'past')
+              : group === 'cancelled'
+                ? history.filter((item) => bookingGroup(item, today) === 'cancelled')
+                : [];
+        const groupedHistory = groupHistorySessions(historyRows, today);
+        const totalHistoryPages = Math.max(1, Math.ceil(groupedHistory.length / HISTORY_PAGE_SIZE));
+        const safeHistoryPage = Math.min(historyPage, totalHistoryPages);
+        const visibleHistory = groupedHistory.slice(
+          (safeHistoryPage - 1) * HISTORY_PAGE_SIZE,
+          safeHistoryPage * HISTORY_PAGE_SIZE,
+        );
+
+        return (
+          <div className={styles.bookingsStack}>
+            <div className={chips.filterChips} role="group" aria-label="Lọc vé theo trạng thái">
+              {BOOKING_GROUPS.map((entry) => {
+                const count = counts[entry.key];
+                return (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    className={chips.filterChip}
+                    aria-pressed={group === entry.key}
+                    onClick={() => {
+                      setGroup(entry.key);
+                      setHistoryPage(1);
+                      setTicketPage(1);
+                    }}
+                  >
+                    {entry.label}
+                    {count > 0 && <span className={chips.filterCount}>{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            {visibleTickets.length > 0 && (
+              <section className={workspace.panel} aria-label="Vé sắp tới và chờ thanh toán">
+                {group === 'all' && history.length > 0 && (
+                  <h2 className={styles.ticketsHeading}>Vé sắp tới và chờ thanh toán</h2>
+                )}
+                <ul className={styles.priorityList}>
+                  {visibleTickets.map((item) => {
+                    const isPending = item.status === 'pending_payment';
+                    return (
+                      <li key={item.id} className={styles.priorityCard}>
+                        <div className={styles.priorityCardMain}>
+                          {item.photo && (
+                            <img
+                              src={item.photo.thumb || item.photo.medium}
+                              alt=""
+                              className={styles.priorityThumb}
+                              loading="lazy"
+                            />
+                          )}
+                          <div className={styles.priorityBody}>
+                            <div className={styles.priorityTopRow}>
+                              <StatusPill status={item.status} label={tourBookingLabel(item)} />
+                              <span className={styles.priorityCode}>{item.code}</span>
+                            </div>
+                            <h3 className={styles.priorityTitle}>
+                              <Link to={`/ve-tham-quan/${item.code}`}>{item.experienceTitle}</Link>
+                            </h3>
+                            <p className={styles.priorityMeta}>
+                              <strong>
+                                {date(item.visitDate)} · {item.startTime}–{item.endTime}
+                              </strong>
+                              <span>
+                                {item.farmName} · {item.guests} khách · {vnd(item.totalVnd)}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                        <div className={styles.priorityActions}>
+                          <ActionLink
+                            to={`/ve-tham-quan/${item.code}`}
+                            tone={isPending ? 'primary' : 'secondary'}
+                          >
+                            {bookingActionLabel(item, today)}
+                          </ActionLink>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {activeRows.length > perPage && (
+                  <Pagination
+                    total={activeRows.length}
+                    page={currentPage}
+                    size={perPage}
+                    onPage={setTicketPage}
+                  />
+                )}
+              </section>
             )}
-            columns={[
-              {
-                key: 'title',
-                header: 'Trải nghiệm',
-                title: true,
-                cell: (item) => (
-                  <span className={styles.tourTitle}>
-                    {item.photo && (
-                      <img src={item.photo.thumb || item.photo.medium} alt="" loading="lazy" />
-                    )}
-                    <span>
-                      {item.experienceTitle}
-                      <small>
-                        {item.code}, {item.farmName}
-                      </small>
-                    </span>
-                  </span>
-                ),
-              },
-              {
-                key: 'when',
-                header: 'Ngày & giờ',
-                nowrap: true,
-                cell: (item) => `${date(item.visitDate)} ${item.startTime}–${item.endTime}`,
-              },
-              { key: 'guests', header: 'Số khách', numeric: true, cell: (item) => item.guests },
-              {
-                key: 'total',
-                header: 'Tổng tiền',
-                numeric: true,
-                cell: (item) => vnd(item.totalVnd),
-              },
-              {
-                key: 'status',
-                header: 'Trạng thái',
-                cell: (item) => <StatusPill status={item.status} label={tourBookingLabel(item)} />,
-              },
-            ]}
-          />
-        </section>
-      )}
+            {visibleTickets.length === 0 && visibleHistory.length === 0 && (
+              <Empty
+                title={
+                  group === 'pending'
+                    ? 'Không có vé đang chờ thanh toán'
+                    : group === 'upcoming'
+                      ? 'Chưa có vé tham quan sắp tới'
+                      : 'Không có vé ở nhóm này'
+                }
+              >
+                Thử chọn trạng thái khác để xem vé.
+              </Empty>
+            )}
+            {visibleHistory.length > 0 && (
+              <section className={workspace.panel} aria-label="Lịch sử vé">
+                {group === 'all' && priority.length > 0 && (
+                  <h2 className={styles.ticketsHeading}>Lịch sử vé</h2>
+                )}
+                <ul className={styles.historyList} aria-label="Lịch sử vé tham quan theo buổi">
+                  {visibleHistory.map((session) => {
+                    const rep = session.representative;
+                    const multi = session.items.length > 1;
+                    return (
+                      <li key={session.key} className={styles.historyRow}>
+                        <div className={styles.historyRowMain}>
+                          {rep.photo && (
+                            <img
+                              src={rep.photo.thumb || rep.photo.medium}
+                              alt=""
+                              className={styles.historyThumb}
+                              loading="lazy"
+                            />
+                          )}
+                          <div className={styles.historyBody}>
+                            <div className={styles.historyTop}>
+                              <strong className={styles.historyTitle}>
+                                {multi ? (
+                                  rep.experienceTitle
+                                ) : (
+                                  <Link to={`/ve-tham-quan/${rep.code}`}>
+                                    {rep.experienceTitle}
+                                  </Link>
+                                )}
+                              </strong>
+                              <div className={styles.historyBadges}>
+                                {multi && (
+                                  <span className={styles.sessionCountBadge}>
+                                    {session.items.length} vé cùng buổi
+                                  </span>
+                                )}
+                                <StatusPill status={rep.status} label={tourBookingLabel(rep)} />
+                              </div>
+                            </div>
+                            <p className={styles.historyMeta}>
+                              <span>
+                                {date(rep.visitDate)} · {rep.startTime}–{rep.endTime}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{rep.farmName}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{session.totalGuests} khách</span>
+                              <span aria-hidden="true">·</span>
+                              <strong>{vnd(session.totalVnd)}</strong>
+                            </p>
+                            {multi ? (
+                              <div
+                                className={styles.sessionCodes}
+                                aria-label="Các mã vé trong buổi"
+                              >
+                                {session.items.map((ticket) => (
+                                  <Link
+                                    key={ticket.id}
+                                    to={`/ve-tham-quan/${ticket.code}`}
+                                    className={styles.codeLink}
+                                  >
+                                    <span>{ticket.code}</span>
+                                    <small>
+                                      {ticket.guests} khách · {vnd(ticket.totalVnd)}
+                                    </small>
+                                  </Link>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className={styles.singleCodeMeta}>Mã vé: {rep.code}</p>
+                            )}
+                          </div>
+                        </div>
+                        {!multi && (
+                          <div className={styles.historyAction}>
+                            <ActionLink to={`/ve-tham-quan/${rep.code}`} tone="secondary">
+                              Xem vé
+                            </ActionLink>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {groupedHistory.length > HISTORY_PAGE_SIZE && (
+                  <Pagination
+                    total={groupedHistory.length}
+                    page={safeHistoryPage}
+                    size={HISTORY_PAGE_SIZE}
+                    onPage={setHistoryPage}
+                  />
+                )}
+              </section>
+            )}
+          </div>
+        );
+      }}
     </QueryContent>
   );
 }

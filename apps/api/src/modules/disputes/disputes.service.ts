@@ -14,7 +14,7 @@ import {
 } from 'typeorm';
 import { Clock } from '../../common/clock.js';
 import { HistoryService } from '../../common/history.js';
-import { conflict, forbidden, notFound, unprocessable } from '../../common/http.js';
+import { conflict, forbidden, invalid, notFound, unprocessable } from '../../common/http.js';
 import { ArtisanProfile } from '../artisans/artisan-profile.entity.js';
 import { assertNotOwnFarm, resolveFarmProfile } from '../artisans/farm-access.js';
 import { Account } from '../auth/account.entity.js';
@@ -68,10 +68,12 @@ interface Dispute extends ClaimInput {
   refundVnd: string | null;
   version: number;
   replacementDueAt: Date | null;
+  replacementStatus: Shipment['status'] | null;
 }
 interface View extends Dispute {
   orderId: string;
   orderCode: string;
+  buyerName: string;
   farmName: string;
   subtotalVnd: string;
   /** Tiền của số chưa giao (phần chốt giao thiếu), được hoàn dù phán quyết thấp hơn. */
@@ -93,6 +95,10 @@ async function loadViews(
     .innerJoin(Order, 'o', 'o.id = a.orderId')
     .innerJoin(QuotationRequest, 'q', 'q.id = o.requestId')
     .innerJoin(ArtisanProfile, 'p', 'p.id = a.artisanId')
+    .innerJoin(Account, 'buyer', 'buyer.id = d.buyerId')
+    .leftJoin(Shipment, 'replacement', 'replacement.replacementDisputeId = d.id')
+    .addSelect('replacement.status', 'replacementStatus')
+    .addSelect('buyer.fullName', 'buyerName')
     .addSelect('a.orderId', 'orderId')
     .addSelect('q.code', 'orderCode')
     .addSelect('p.name', 'farmName')
@@ -116,6 +122,8 @@ async function loadViews(
       ...entity,
       orderId: row.orderId as string,
       orderCode: row.orderCode as string,
+      buyerName: row.buyerName as string,
+      replacementStatus: row.replacementStatus as Shipment['status'] | null,
       farmName: row.farmName as string,
       subtotalVnd: subtotal.toString(),
       shortRefundVnd: shortRefundVnd(subtotal, Number(row.quantity), deliveredQty).toString(),
@@ -521,16 +529,17 @@ export class DisputesService {
       { status: 'closed', replacementDueAt, version: () => 'version + 1' },
     );
     await this.audit(manager, claim, 'closed', user);
-    await this.notifications.notify(
+    await this.notifications.notifyParties(
       manager,
-      [request.buyerId, ...(await this.locker.accountIdsOf(manager, [part.artisanId]))],
+      request.buyerId,
+      await this.locker.accountIdsOf(manager, [part.artisanId]),
       {
         type: 'dispute.closed',
         title: replacementDueAt
           ? 'Khiếu nại được giao bù trong 48 giờ'
           : 'Khiếu nại đã có kết quả xử lý',
-        link: '/khieu-nai',
       },
+      { buyer: `/khieu-nai/${claim.id}`, farm: `/quan-ly/khieu-nai/${claim.id}` },
     );
   }
 
@@ -543,7 +552,9 @@ export class DisputesService {
     });
   }
 
-  async list(user: AuthUser) {
+  async list(user: AuthUser, side?: string) {
+    if (side !== undefined && side !== 'buyer' && side !== 'farm')
+      throw invalid({ as: ['Chọn bên mua hoặc nhà vườn.'] });
     const manager = this.database.manager;
     let farmId: string | null = null;
     const isMember = user.role === 'member';
@@ -560,6 +571,9 @@ export class DisputesService {
             buyerId: user.id,
             farmId,
           });
+          // Chỉ thu hẹp tập đã kiểm quyền, trước LIMIT để hai kênh không lấn nhau.
+          if (side === 'buyer') query.andWhere('d.buyerId = :buyerId');
+          if (side === 'farm') query.andWhere("a.artisanId = :farmId AND d.status <> 'draft'");
         } else query.where("d.status <> 'draft'");
       },
       100,

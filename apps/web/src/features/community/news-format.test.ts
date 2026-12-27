@@ -3,11 +3,13 @@ import type { News } from './api';
 import {
   effectiveLine,
   leadStory,
+  noticeDay,
   noticeState,
   parseBody,
   plainText,
   readingMinutes,
   relativeDate,
+  scheduleTitle,
   weekHighlights,
   windowLabel,
 } from './news-format';
@@ -43,6 +45,23 @@ describe('Ngày tương đối', () => {
 });
 
 describe('Cửa sổ hiệu lực', () => {
+  it('đặt đúng ngày Tây Tựu ở hai phía mốc 17 giờ UTC và khi sang năm mới', () => {
+    const mark = (effectiveFrom: string) => noticeDay(post({ effectiveFrom }));
+    expect(mark('2026-12-24T16:59:59Z')?.day).toBe('2026-12-24');
+    expect(mark('2026-12-24T17:00:00Z')?.day).toBe('2026-12-25');
+    expect(mark('2026-12-24T23:00:00Z')?.number).toBe('25');
+    expect(mark('2026-12-31T23:00:00Z')).toEqual({
+      day: '2027-01-01',
+      number: '01',
+      month: 1,
+      label: 'Từ',
+    });
+    expect(noticeDay(post({ effectiveTo: '2026-11-17T23:00:00Z' }))).toMatchObject({
+      day: '2026-11-18',
+      label: 'Đến',
+    });
+    expect(noticeDay(post({}))).toBeNull();
+  });
   const window = { effectiveFrom: '2026-11-21T00:30:00Z', effectiveTo: '2026-11-21T04:30:00Z' };
   it('viết gọn trong một ngày có giờ và qua nhiều ngày', () => {
     expect(windowLabel(window)).toBe('Thứ Bảy 21/11 · 7:30–11:30');
@@ -58,8 +77,19 @@ describe('Cửa sổ hiệu lực', () => {
     expect(noticeState(post({ ...window, expired: true }), now)).toBe('ended');
     expect(noticeState(post({}), now)).toBeNull();
   });
+  it('dải lịch chỉ rút gọn giờ và ngày trùng hoàn toàn, không sửa tiêu đề bài', () => {
+    const base = 'Tạm ngừng cấp điện khu Xóm Giữa';
+    const title = `${base}, 7:30–11:30 thứ Bảy 21/11`;
+    const news = post({ ...window, title });
+    expect(scheduleTitle(news)).toBe(base);
+    expect(news.title).toBe(title);
+    expect(scheduleTitle({ ...news, effectiveTo: null })).toBe(title);
+    for (const other of [title.replace('11:30', '12:30'), title.replace('21/11', '22/11')]) {
+      expect(scheduleTitle({ ...news, title: other })).toBe(other);
+    }
+  });
   it('tạo dòng hiệu lực gọn một dòng không pill (TK-32)', () => {
-    expect(effectiveLine(post(window), now)).toBe('Từ 7:30 thứ Bảy 21/11–11:30');
+    expect(effectiveLine(post(window), now)).toBe('Từ 7:30 đến 11:30 · thứ Bảy 21/11');
     expect(
       effectiveLine(
         post({ effectiveFrom: '2026-11-01T00:00:00Z', effectiveTo: '2026-11-30T16:59:00Z' }),
@@ -96,7 +126,7 @@ describe('Thân bài', () => {
   });
 });
 
-describe('Dải "Cần biết tuần này" và tin chính', () => {
+describe('Dải "Lịch cần biết" và tin chính', () => {
   const ended = post({
     slug: 'a',
     effectiveFrom: '2026-10-01T00:00:00Z',

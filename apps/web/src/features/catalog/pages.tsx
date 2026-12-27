@@ -1,45 +1,60 @@
-import { AddToCart, retailPriceOf } from '../retail/add-to-cart';
+import { AddToCart, BuyBar, retailPriceOf } from '../retail/add-to-cart';
 import { OwnProductNote, useFarmRelation } from '../retail/own-farm';
 import { StorefrontReviews } from '../reviews/components';
-import { useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Fragment, useState, useRef, useEffect, useMemo, type KeyboardEvent } from 'react';
 import { keepUnits } from '../../lib/text';
 import { lotNameParts } from '../traceability/lot-name';
 import { BrandImage, hasBrandImage } from '../../components/brand-image';
-import { LotStamp, PriceTag } from '../../components/design';
+import { PriceTag } from '../../components/design';
 import { Disclosure } from '../../components/disclosure';
 import { FactList } from '../../components/fact-list';
 import { Icon } from '../../components/icons';
 import { PhotoViewer } from '../../components/photo-lightbox';
 import { useArrivalFocus, useHeroTransition } from '../../components/card-transition';
-import { PaperTexture, Seal, seasonKeyForMonth, seasonLabel } from '../../components/ornament';
+import { TabIndicator } from '../../components/tabs';
+import { useTabStrip } from '../../lib/use-active-in-view';
+import { PaperTexture, Seal } from '../../components/ornament';
 import { ProductQuickView } from './quick-view';
 import {
   ActionLink,
   Empty,
   ErrorState,
-  Loading,
   Pagination,
   Photo,
+  Skeleton,
+  SkeletonText,
   VisitBadge,
   MoreLink,
 } from '../../components/ui';
+import type { Page } from '../../lib/types';
 import { date, money, unitName, decimal } from '../../lib/format';
 import {
   getCategories,
   getProducts,
   initialVariant,
   productQuery,
+  type CatalogProduct,
+  type Home,
+  type Product,
   type ProductDetail,
 } from './api';
 import { sanitizeCatalogParams } from './filters';
 import { formatProductSeason } from './season';
 import { normalizeWholesaleTiers } from './tiers';
 import { vnToday } from '../traceability/lot-phase';
-import { CatalogFilters, PageIntro, ProductCard, useFilters } from './components';
+import { CatalogFilters, CatalogSkeleton, ProductCard, useFilters } from './components';
+import { ChannelTabs } from './channel-tabs';
+import { useDelayedFlag } from '../../lib/use-delayed-flag';
 import { BatchJournal } from '../traceability/pages';
 import styles from './catalog.module.css';
+import market from './market.module.css';
 
 const BATCH_STATUS_LABEL: Record<string, string> = {
   growing: 'Đang trồng trên luống',
@@ -61,18 +76,23 @@ export function CatalogPage() {
     }
   }, [sanitized.changed, cleanParams, setParams]);
 
+  const channel = cleanParams.get('kenh') ?? '';
   const query = useQuery({
     queryKey: ['products', cleanParams.toString()],
     queryFn: ({ signal }) => getProducts(cleanParams, signal),
+    placeholderData: keepPreviousData,
   });
+  const isStaleResults = query.isPlaceholderData;
+  const showUpdating = useDelayedFlag(isStaleResults, 120);
+  const showInitialLoading = useDelayedFlag(query.isPending && !query.data, 120);
   const results = useRef<HTMLParagraphElement>(null);
   const requestedPage = useRef<number | null>(null);
   useEffect(() => {
-    if (requestedPage.current !== page || !query.isSuccess) return;
+    if (requestedPage.current !== page || !query.isSuccess || query.isPlaceholderData) return;
     requestedPage.current = null;
     results.current?.focus({ preventScroll: true });
     results.current?.scrollIntoView({ block: 'start' });
-  }, [page, query.isSuccess]);
+  }, [page, query.isSuccess, query.isPlaceholderData]);
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories });
   const stills =
     categories.data?.flatMap((category) => {
@@ -80,8 +100,6 @@ export function CatalogPage() {
       return hasBrandImage(still) ? [{ ...category, still }] : [];
     }) ?? [];
   const month = Number(cleanParams.get('thang')) || Number(vnToday().slice(5, 7));
-  const season = seasonKeyForMonth(month);
-  const seasonHeroId = `hero-season-${season}` as const;
   const filtered = [
     'tim',
     'phan-loai',
@@ -94,62 +112,105 @@ export function CatalogPage() {
     'thu-hoach',
     'sap-xep',
   ].some((key) => Boolean(cleanParams.get(key)));
+  const [settledMeta, setSettledMeta] = useState({ page, channel, filtered });
+  if (
+    query.isSuccess &&
+    !query.isPlaceholderData &&
+    (settledMeta.page !== page ||
+      settledMeta.channel !== channel ||
+      settledMeta.filtered !== filtered)
+  ) {
+    setSettledMeta({ page, channel, filtered });
+  }
+  const displayPage = isStaleResults ? settledMeta.page : page;
+  const displayChannel = isStaleResults ? settledMeta.channel : channel;
+  const displayFiltered = isStaleResults ? settledMeta.filtered : filtered;
   const strip =
-    !filtered && stills.length && (query.data?.items.length ?? 0) > 12
-      ? stills[(page - 1) % stills.length]
+    !displayFiltered && stills.length && (query.data?.items.length ?? 0) > 12
+      ? stills[(displayPage - 1) % stills.length]
       : undefined;
   return (
     <>
       <title>Danh mục hoa · vBloom</title>
-      <div className={styles.catalogBanner} data-theme="dark">
-        <BrandImage
-          name={seasonHeroId}
-          alt={`Mùa hoa ${seasonLabel(season)} ở Tây Tựu`}
-          className={styles.bannerBg}
-          sizes="(max-width: 767px) 50vw, 1392px"
-          priority
-        />
-        <PageIntro title="Những sắc hoa Tây Tựu">
-          Sắc {seasonLabel(season).toLocaleLowerCase('vi')} · Xem hoa đang mùa và nhật ký từng lứa.
-        </PageIntro>
-        <div className={styles.channelNav} role="group" aria-label="Chọn nhanh kênh mua">
-          {Object.entries({
-            '': 'Tất cả',
-            retail: 'Mua lẻ',
-            wholesale: 'Mua sỉ',
-            sample: 'Hộp mẫu',
-          }).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={(cleanParams.get('kenh') ?? '') === value}
-              onClick={() => update('kenh', value)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+      <div className={market.heading}>
+        <h1>
+          Chợ hoa{' '}
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            {Array.from({ length: 12 }, (_, i) => (
+              <ellipse
+                key={i}
+                cx="32"
+                cy="15.5"
+                rx="6.2"
+                ry="15.5"
+                transform={`rotate(${i * 30} 32 32)`}
+              />
+            ))}
+            <circle cx="32" cy="32" r="7" fill="#fff4b9" />
+          </svg>
+        </h1>
+        <span className={market.date}>
+          <strong>Tháng {month}</strong> Tây Tựu
+        </span>
+        <ChannelTabs value={channel} onChange={(value) => update('kenh', value)} />
       </div>
-      <CatalogFilters>
-        {query.isPending ? (
-          <Loading label="Đang tìm hoa…" />
+      <CatalogFilters total={isStaleResults ? undefined : query.data?.total}>
+        {query.isPending && !query.data ? (
+          <>
+            <div className={market.resultsHead}>
+              <p className={market.count} role="status">
+                {showInitialLoading ? (
+                  <span className={market.updatingStatus}>
+                    <span className={market.updatingSpinner} data-spinner="" aria-hidden="true" />
+                    Đang tìm hoa…
+                  </span>
+                ) : (
+                  <span className={market.srOnly}>Đang tìm hoa…</span>
+                )}
+              </p>
+            </div>
+            <CatalogSkeleton />
+          </>
         ) : query.isError ? (
           <ErrorState error={query.error} retry={() => void query.refetch()} />
         ) : (
           <>
-            <p ref={results} tabIndex={-1} className={styles.count} role="status">
-              {query.data.total.toLocaleString('vi-VN')} sản phẩm hoa · Trang {page}
-            </p>
+            <div className={market.resultsHead}>
+              <p ref={results} tabIndex={-1} className={market.count} role="status">
+                {isStaleResults ? (
+                  showUpdating ? (
+                    <span className={market.updatingStatus}>
+                      <span className={market.updatingSpinner} data-spinner="" aria-hidden="true" />
+                      Đang cập nhật danh sách hoa…
+                    </span>
+                  ) : (
+                    <span className={market.countMuted}>
+                      {query.data.total.toLocaleString('vi-VN')} sản phẩm hoa · Trang {displayPage}
+                    </span>
+                  )
+                ) : (
+                  `${query.data.total.toLocaleString('vi-VN')} sản phẩm hoa · Trang ${page}`
+                )}
+              </p>
+            </div>
             {query.data.items.length ? (
-              <div className={styles.grid}>
+              <div
+                className={market.collection}
+                data-channel={displayChannel || undefined}
+                data-updating={isStaleResults || undefined}
+                data-slow-updating={showUpdating || undefined}
+                aria-busy={isStaleResults || undefined}
+                inert={isStaleResults}
+              >
                 {query.data.items.map((p, index) => {
                   return (
                     <Fragment key={p.id}>
                       <ProductCard
                         product={p}
-                        channel={cleanParams.get('kenh') ?? ''}
+                        channel={displayChannel}
                         seasonMonths={p.seasonMonths}
                         priority={index === 0}
+                        stale={isStaleResults}
                         onQuickView={setQuickViewSlug}
                       />
                       {index === 11 && strip && (
@@ -166,6 +227,8 @@ export function CatalogPage() {
                   );
                 })}
               </div>
+            ) : isStaleResults ? (
+              <CatalogSkeleton />
             ) : (
               <Empty title="Chưa tìm thấy hoa phù hợp">
                 <span>Thử tên hoa khác hoặc xem lại tất cả các loại hoa.</span>
@@ -174,15 +237,17 @@ export function CatalogPage() {
                 </button>
               </Empty>
             )}
-            <Pagination
-              total={query.data.total}
-              size={24}
-              page={page}
-              onPage={(p) => {
-                requestedPage.current = p;
-                update('trang', String(p));
-              }}
-            />
+            <div className={market.pagerWrap} inert={isStaleResults}>
+              <Pagination
+                total={query.data.total}
+                size={24}
+                page={displayPage}
+                onPage={(p) => {
+                  requestedPage.current = p;
+                  update('trang', String(p));
+                }}
+              />
+            </div>
             <ProductQuickView
               variantId={query.data.items.find((p) => p.slug === quickViewSlug)?.retailOffer?.id}
               slug={quickViewSlug}
@@ -194,17 +259,98 @@ export function CatalogPage() {
     </>
   );
 }
+function findCachedProductPreview(client: QueryClient, slug: string): Product | null {
+  for (const [, page] of client.getQueriesData<Page<CatalogProduct>>({ queryKey: ['products'] })) {
+    const found = page?.items?.find((item) => item.slug === slug);
+    if (found) return found;
+  }
+  for (const [, page] of client.getQueriesData<Page<CatalogProduct>>({
+    queryKey: ['artisan-products'],
+  })) {
+    const found = page?.items?.find((item) => item.slug === slug);
+    if (found) return found;
+  }
+  const home = client.getQueryData<Home>(['home']);
+  return home?.seasonal.products.find((item) => item.slug === slug) ?? null;
+}
+
+function ProductPlaceholder({ preview }: { preview: Product | null }) {
+  const headingRef = useArrivalFocus<HTMLHeadingElement>(Boolean(preview));
+  return (
+    <div className="vbloom-product-placeholder" aria-busy="true">
+      <title>{preview ? `${preview.name} · vBloom` : 'Đang mở sản phẩm hoa · vBloom'}</title>
+      <nav className={styles.breadcrumbs} aria-label="Đường dẫn">
+        <Link to="/hoa">Danh mục hoa</Link>
+        {preview?.category && (
+          <>
+            <span>/</span>
+            <Link to={`/hoa?phan-loai=${encodeURIComponent(preview.category.slug)}`}>
+              {preview.category.name}
+            </Link>
+          </>
+        )}
+      </nav>
+      <section className={styles.detail}>
+        <div className={styles.mediaColumn}>
+          <div className={styles.mainPhoto}>
+            {preview?.cover ? (
+              <Photo media={preview.cover} alt={preview.name} eager />
+            ) : (
+              <div className="vbloom-photo-placeholder" aria-hidden="true" />
+            )}
+          </div>
+        </div>
+        <div className={styles.detailInfo}>
+          {preview ? (
+            <>
+              <div className={styles.artisanHeader}>
+                <Link className={styles.artisanTitleLink} to={`/nha-vuon/${preview.artisan.slug}`}>
+                  {preview.artisan.name}
+                </Link>
+              </div>
+              <h1 ref={headingRef} tabIndex={-1}>
+                {keepUnits(preview.name)}
+              </h1>
+            </>
+          ) : (
+            <div className="vbloom-placeholder-stack" aria-hidden="true">
+              <Skeleton width="38%" height={16} />
+              <Skeleton width="76%" height={40} />
+            </div>
+          )}
+          <p className="vbloom-sr-only" role="status">
+            Đang mở sản phẩm hoa…
+          </p>
+          <div className="vbloom-placeholder-panel" aria-hidden="true">
+            <Skeleton width="44%" height={20} />
+            <SkeletonText lines={3} />
+            <Skeleton width="100%" height={46} radius="var(--radius-control)" />
+          </div>
+          <div className="vbloom-placeholder-panel" aria-hidden="true">
+            <Skeleton width="36%" height={20} />
+            <SkeletonText lines={2} />
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function ProductPage() {
   const { slug = '' } = useParams();
+  const client = useQueryClient();
   const query = useQuery(productQuery(slug));
-  if (query.isPending) return <Loading label="Đang mở sản phẩm hoa…" />;
+  if (query.isPending) {
+    return <ProductPlaceholder preview={findCachedProductPreview(client, slug)} />;
+  }
   if (query.isError) return <ErrorState error={query.error} retry={() => void query.refetch()} />;
   return <ProductContent key={query.data.id} product={query.data} />;
 }
 function ProductContent({ product: p }: { product: ProductDetail }) {
   const [photoIndex, setPhotoIndex] = useState(0);
+  const [photoChanged, setPhotoChanged] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-  const heroStyle = useHeroTransition(`/hoa/${p.slug}`, 'product-hero');
+  const heroRef = useHeroTransition<HTMLDivElement>(`/hoa/${p.slug}`, 'product-hero');
   const headingRef = useArrivalFocus<HTMLHeadingElement>();
   const retailBoxRef = useRef<HTMLElement>(null);
   const wholesaleBoxRef = useRef<HTMLElement>(null);
@@ -215,6 +361,9 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
   const canQuote = relation === 'none';
   const requested = params.get('lo');
   const batchCode = p.batches.find((b) => b.code === requested)?.code ?? p.batches[0]?.code;
+  const { stripRef: batchStripRef, indicatorRef: batchIndicatorRef } = useTabStrip<HTMLDivElement>(
+    batchCode ?? '',
+  );
   const activeVariant = initialVariant(p, params.get('quy-cach'));
   function setSelectedVariantId(id: string) {
     const next = new URLSearchParams(params);
@@ -233,31 +382,24 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
     () => normalizeWholesaleTiers(p.wholesaleTiers, p.minWholesaleQty),
     [p.wholesaleTiers, p.minWholesaleQty],
   );
+  const retailAvailable = p.retailAvailable ?? p.canTransact;
+  const retailSelected = activeVariant && retailPrice !== null;
   const showStickyBar =
-    relation === 'none' && ((sellsRetail && retailPrice !== null) || (sellsWholesale && canQuote));
+    relation === 'none' &&
+    (retailSelected
+      ? retailAvailable !== false && activeVariant.farmCanTransact !== false
+      : sellsWholesale);
 
-  // Chỉ hiện thanh mua nhanh dưới đáy khi khung mua chính đã cuộn khỏi màn hình.
+  // Chỉ lặp thao tác khi khung đang chọn đã đi qua cạnh trên.
   useEffect(() => {
-    const target = sellsRetail ? retailBoxRef.current : wholesaleBoxRef.current;
-    if (!showStickyBar || !target || typeof IntersectionObserver === 'undefined') {
-      setPrimaryBuyVisible(true);
-      return;
-    }
-    const observer = new IntersectionObserver(
-      ([entry]) => setPrimaryBuyVisible(Boolean(entry?.isIntersecting)),
-      { threshold: 0.1 },
-    );
+    const target = retailSelected ? retailBoxRef.current : wholesaleBoxRef.current;
+    if (!showStickyBar || !target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setPrimaryBuyVisible(entry.isIntersecting || entry.boundingClientRect.bottom > 0);
+    });
     observer.observe(target);
     return () => observer.disconnect();
-  }, [showStickyBar, sellsRetail, activeVariant?.id]);
-
-  function scrollToBuyBox() {
-    const box = retailBoxRef.current;
-    if (!box) return;
-    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    const focusable = box.querySelector<HTMLElement>('button[type="submit"], input, button');
-    window.setTimeout(() => focusable?.focus({ preventScroll: true }), 350);
-  }
+  }, [showStickyBar, retailSelected, activeVariant?.id]);
 
   function selectBatch(code: string) {
     if (batchCode === code) return;
@@ -300,7 +442,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
       </nav>
       <section className={styles.detail}>
         <div className={styles.mediaColumn}>
-          <div className={styles.mainPhoto} style={heroStyle}>
+          <div ref={heroRef} className={styles.mainPhoto}>
             {currentPhoto ? (
               <button
                 type="button"
@@ -308,7 +450,9 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                 aria-label={`Phóng to ảnh ${safePhotoIndex + 1} của ${p.name}`}
                 onClick={() => setLightboxIndex(safePhotoIndex)}
               >
-                <Photo key={currentPhoto.id} media={currentPhoto} alt={p.name} large eager />
+                <span key={currentPhoto.id} className={photoChanged ? styles.photoFade : undefined}>
+                  <Photo media={currentPhoto} alt={p.name} large eager />
+                </span>
                 <span className={styles.zoomHint} aria-hidden="true">
                   <Icon name="eye" />
                   Phóng to{photos.length > 1 ? ` (${safePhotoIndex + 1}/${photos.length})` : ''}
@@ -326,7 +470,10 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                   type="button"
                   aria-pressed={i === safePhotoIndex}
                   aria-label={`Xem ảnh ${i + 1}`}
-                  onClick={() => setPhotoIndex(i)}
+                  onClick={() => {
+                    setPhotoChanged(true);
+                    setPhotoIndex(i);
+                  }}
                 >
                   <Photo media={image} alt={`Ảnh ${i + 1} của ${p.name}`} />
                 </button>
@@ -404,9 +551,12 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
               {retailPrice === null ? (
                 <p>Quy cách này chưa bán lẻ. Chọn quy cách khác để mua lẻ.</p>
               ) : (
-                <>
-                  <AddToCart variant={activeVariant} artisanSlug={p.artisan.slug} />
-                </>
+                <AddToCart
+                  variant={activeVariant}
+                  artisanSlug={p.artisan.slug}
+                  retailAvailable={retailAvailable}
+                  stickyPrice={showStickyBar && !primaryBuyVisible ? retailPrice : undefined}
+                />
               )}
             </section>
           )}
@@ -519,7 +669,12 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         </div>
         {batchCode ? (
           <div className={p.batches.length === 1 ? styles.singleBatch : undefined}>
-            <div className={styles.batchTabs} role="tablist" aria-labelledby="batch-heading">
+            <div
+              ref={p.batches.length > 1 ? batchStripRef : undefined}
+              className={styles.batchTabs}
+              role="tablist"
+              aria-labelledby="batch-heading"
+            >
               {p.batches.map((batch, index) => {
                 const parts = lotNameParts(batch.name);
                 return (
@@ -534,7 +689,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                     onKeyDown={(event) => moveTab(event, index)}
                     onClick={() => selectBatch(batch.code)}
                   >
-                    <LotStamp code={batch.code} startDate={batch.startDate} />
+                    <span className={styles.batchCode}>{batch.code}</span>
                     <span className={styles.batchCardTitle}>
                       {parts.cycle ?? keepUnits(batch.name)}
                     </span>
@@ -545,6 +700,7 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
                   </button>
                 );
               })}
+              {p.batches.length > 1 && <TabIndicator ref={batchIndicatorRef} />}
             </div>
             {p.batches.map((batch) => (
               <div
@@ -564,42 +720,21 @@ function ProductContent({ product: p }: { product: ProductDetail }) {
         )}
       </section>
       <div id="danh-gia-san-pham" className={styles.reviewsAnchor}>
-        <StorefrontReviews slug={p.artisan.slug} />
+        <StorefrontReviews slug={p.artisan.slug} preview />
       </div>
       <RelatedProducts product={p} />
-      {showStickyBar && !primaryBuyVisible && (
-        <div className={styles.stickyBuyBar} role="region" aria-label="Mua nhanh">
-          <div className={styles.stickyBuyPrice}>
-            <span>{sellsRetail && retailPrice !== null ? 'Bán lẻ' : 'Giá sỉ tham khảo'}</span>
-            <strong>
-              {money(sellsRetail && retailPrice !== null ? retailPrice : displayedPrice)} /{' '}
-              {unitName[
-                sellsRetail && retailPrice !== null && activeVariant
-                  ? activeVariant.unit
-                  : displayedUnit
-              ] ?? displayedUnit}
-            </strong>
-          </div>
-          {sellsRetail && retailPrice !== null ? (
-            <button
-              type="button"
-              className={styles.stickyBuyBtn}
-              aria-label="Mua nhanh: Thêm vào giỏ"
-              onClick={scrollToBuyBox}
-            >
-              <Icon name="shoppingBag" />
-              Thêm vào giỏ
-            </button>
-          ) : (
-            <ActionLink
-              to={`/yeu-cau-bao-gia/tao?${quoteParams}`}
-              tone="primary"
-              aria-label="Mua nhanh: Yêu cầu báo giá"
-            >
-              Yêu cầu báo giá
-            </ActionLink>
-          )}
-        </div>
+      {showStickyBar && !retailSelected && !primaryBuyVisible && (
+        <BuyBar
+          label="Giá sỉ tham khảo"
+          price={`${money(displayedPrice)} / ${unitName[displayedUnit] ?? displayedUnit}`}
+        >
+          <ActionLink
+            to={`/yeu-cau-bao-gia/tao?${quoteParams}`}
+            aria-label="Mua nhanh: Yêu cầu báo giá"
+          >
+            Yêu cầu báo giá
+          </ActionLink>
+        </BuyBar>
       )}
     </div>
   );
