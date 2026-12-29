@@ -7,7 +7,7 @@
   margin-inline: auto;
 }
 .section {
-  margin-block: clamp(44px, 5vw, 80px);
+  padding-block: clamp(48px, 6vw, 96px);
 }
 .loading {
   padding: var(--space-8) var(--gutter);
@@ -97,17 +97,10 @@
   line-height: 1.55;
   text-wrap: pretty;
 }
-.heroCopy p a {
-  font-weight: inherit;
-  color: inherit;
-}
-.heroCopy p a:hover {
-  color: var(--lamp);
-}
 .actions {
   display: flex;
   align-items: center;
-  gap: 26px;
+  gap: 14px;
   flex-wrap: wrap;
 }
 .actions a {
@@ -119,7 +112,7 @@
   font-size: 16px;
 }
 .actions a:first-child {
-  border-radius: 100px;
+  border-radius: var(--radius-control);
   padding-inline: 24px;
   background: #ffda88;
   color: var(--dusk);
@@ -127,72 +120,12 @@
 .actions a:first-child:hover {
   background: #ffebb9;
 }
-.actions a:last-child {
-  color: white;
-}
-.actions a:last-child:hover,
-.spotlight:hover {
-  color: #ffdf9a;
-}
 .hero svg,
-.marketLinks svg,
-.relatedLots svg,
-.news svg,
+.otherLots svg,
 .village svg {
   height: 20px;
   width: 20px;
   flex: none;
-}
-.spotlight {
-  align-self: flex-end;
-  display: grid;
-  grid-template-columns: clamp(80px, 7vw, 108px) minmax(0, 1fr) 22px;
-  align-items: center;
-  gap: 18px;
-  background: #1d1632eb;
-  border: 1px solid #fff5;
-  border-radius: 10px;
-  color: white;
-  width: min(34%, 410px);
-  padding: 12px 18px 12px 12px;
-  margin-bottom: 4svh;
-}
-.spotlight:hover {
-  background: var(--night);
-  border-color: #ffdf9a;
-}
-.spotlight img {
-  width: 100%;
-  height: clamp(92px, 8vw, 116px);
-  object-fit: cover;
-  border-radius: 4px;
-}
-.spotlight > span {
-  display: grid;
-  gap: 6px;
-  font-size: 15px;
-  line-height: 1.35;
-}
-.spotlight small {
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: #ffdf9a;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.spotlight strong {
-  font:
-    400 clamp(21px, 1.73vw, 27px)/1.08 'Fraunces',
-    serif;
-  letter-spacing: -0.02em;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
 }
 
 .sceneBar {
@@ -283,10 +216,6 @@
   .heroCopy {
     margin: 0;
   }
-  .spotlight {
-    width: min(420px, 100%);
-    margin: 0;
-  }
   .heroCopy h1 {
     font-size: clamp(43px, 11vw, 88px);
   }
@@ -351,25 +280,6 @@
     width: 17px;
     height: 17px;
   }
-  .spotlight {
-    grid-template-columns: 80px minmax(0, 1fr) 20px;
-    gap: 12px;
-    width: 100%;
-    padding: 10px;
-  }
-  .spotlight > span {
-    gap: 4px;
-    font-size: 14px;
-  }
-  .spotlight img {
-    height: 88px;
-  }
-  .spotlight small {
-    font-size: 10.5px;
-  }
-  .spotlight strong {
-    font-size: 21px;
-  }
   .sceneBar {
     position: relative;
     gap: 0;
@@ -406,18 +316,6 @@
   .actions a:first-child {
     padding-inline: 13px;
   }
-  .actions a:last-child svg {
-    display: none;
-  }
-  .spotlight {
-    grid-template-columns: 66px minmax(0, 1fr) 18px;
-  }
-  .spotlight img {
-    height: 75px;
-  }
-  .spotlight strong {
-    font-size: 19px;
-  }
   .views button {
     font-size: 12px;
   }
@@ -445,14 +343,6 @@
   .heroCopy h1 {
     font-size: clamp(40px, 6.5vw, 70px);
   }
-  .spotlight {
-    width: 35%;
-    grid-template-columns: 64px minmax(0, 1fr);
-    gap: 10px;
-  }
-  .spotlight svg {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .views button::after {
@@ -460,405 +350,603 @@
   }
 }
 
-.firstSection {
-  padding-block: clamp(36px, 4.25vw, 66px);
-}
-.sectionHeading {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  margin-bottom: 24px;
+/* Phần dưới hero: mỗi mục một bố cục riêng, cùng thang chữ và khoảng cách. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .wrap h2 {
   font:
-    400 clamp(32px, 3.35vw, 52px)/1.09 'Fraunces',
+    400 clamp(32px, 3.35vw, 52px)/1.12 'Fraunces',
     serif;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.012em;
+  word-spacing: 0.05em;
   margin: 0;
   text-wrap: balance;
 }
-.flowerLayout {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 24px;
-}
-.flowerLayout article {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 14px;
+.sectionHeading {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: clamp(20px, 2vw, 32px);
 }
-.flowerPhoto {
-  grid-column: 1/-1;
+.sectionHeading .more {
+  min-height: 44px;
+  padding-inline: 16px 12px;
+}
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.facts {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.flowerPhoto,
+.lotPhoto,
+.growerPhoto,
+.expPhoto {
+  position: relative;
   display: block;
-  aspect-ratio: 4/3;
   overflow: hidden;
+  border-radius: var(--radius-control);
   background: var(--line);
-  border-radius: 8px;
 }
-.flowerPhoto > * {
+.flowerPhoto > *,
+.lotPhoto > img,
+.growerPhoto > *,
+.expPhoto > * {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  border-radius: 0;
 }
-.flowerLayout h3 {
-  font-size: 20px;
-  line-height: 1.3;
-  margin: 2px 0;
-  letter-spacing: -0.02em;
+
+/* Sắc hoa */
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 24px;
 }
-.flowerLayout p {
-  font-size: 16px;
-  margin: 0;
+.types a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
   color: var(--night);
+  font-size: 15px;
+  font-weight: 600;
+  transition:
+    background-color var(--dur-1),
+    border-color var(--dur-1),
+    color var(--dur-1);
 }
-.garden {
-  font-size: 14px;
+.types a:hover {
+  background: var(--night);
+  border-color: var(--night);
+  color: var(--paper);
+}
+.flowerLayout {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-rows: repeat(2, auto);
+  gap: 28px 24px;
+}
+.flower,
+.flowerLead {
+  position: relative;
+  min-width: 0;
+}
+.flowerLead {
+  grid-row: span 2;
+}
+/* Khung thấp vừa đủ để ảnh lớn bên cạnh không phóng quá bản vừa (960px) của ảnh sản phẩm. */
+.flower .flowerPhoto {
+  aspect-ratio: 3/2;
+}
+.flowerLead .flowerPhoto {
+  position: absolute;
+  inset: 0;
+}
+.flowerLead .flowerPhoto::after {
+  content: '';
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(180deg, transparent, #170f27e6 78%);
+}
+.flowerLead {
+  min-height: 460px;
+}
+.flowerLead .flowerText {
+  position: absolute;
+  inset: auto 0 0;
+  padding: clamp(20px, 2.2vw, 34px);
+  color: var(--paper);
+  pointer-events: none;
+}
+.flowerLead .flowerText a {
+  pointer-events: auto;
+}
+.flower .flowerText {
+  position: relative;
+}
+/* Vùng chạm tối thiểu 44px cho liên kết chữ mà không đổi khoảng cách nhìn thấy. */
+.flower h3 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+:is(.flowerLead, .growerLead, .expBody) h3 a,
+.reviews a {
+  position: relative;
+  display: inline-block;
+}
+:is(.flowerLead, .growerLead, .expBody) h3 a::after,
+.reviews a::after {
+  content: '';
+  position: absolute;
+  inset: -11px 0;
+}
+.flowerText h3 {
+  margin: 2px 0 4px;
+  font-size: 18px;
+  line-height: 1.35;
+}
+.flowerLead h3 {
+  font:
+    400 clamp(27px, 2.5vw, 40px)/1.15 'Fraunces',
+    serif;
+  margin-block: 4px 8px;
+}
+.flowerText p {
+  margin: 0;
+  font-size: 15px;
   color: var(--muted);
 }
+.flower .flowerText strong {
+  color: var(--ink);
+}
+.flowerLead .flowerText p {
+  font-size: 18px;
+  color: var(--paper);
+}
+.garden {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: end;
+  min-height: 44px;
+  padding-bottom: 3px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.flowerLead .garden {
+  font-size: 16px;
+  color: var(--paper);
+}
+.flowerLead .flowerText a:hover {
+  color: var(--lamp);
+}
 .quickViewBtn {
-  width: 46px;
-  height: 46px;
-  padding: 0;
-  border-radius: 50%;
-  border: 0;
-  background: var(--tone-accent-bg);
-  color: var(--night);
+  position: absolute;
+  right: 10px;
+  top: 10px;
   display: grid;
   place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--mist);
+  color: var(--night);
 }
 .quickViewBtn:hover {
   background: var(--night);
-  color: white;
+  color: var(--paper);
 }
 .quickViewBtn svg {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
 }
-.marketLinks {
-  display: flex;
-  gap: 4px 32px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 26px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+
+/* Theo một lứa hoa: cao trào của trang, nền chạng vạng */
+.journal {
+  background: var(--dusk);
+  color: var(--mist);
+  padding-block: clamp(48px, 6vw, 96px);
 }
-.marketLinks a,
-.relatedLots a,
-.news a,
-.village a {
+.lot {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 84px);
+}
+.lotPhoto {
+  aspect-ratio: 3/2;
+}
+.lotStamp {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+}
+.lotText > p {
+  margin: 16px 0 28px;
+  max-width: 44ch;
+  color: var(--on-dusk-muted);
+}
+.lotText h3 {
+  margin: 0 0 6px;
+  padding-top: 24px;
+  border-top: 1px solid rgb(255 255 255 / 0.18);
+  font:
+    400 clamp(24px, 2.1vw, 32px)/1.2 'Fraunces',
+    serif;
+  color: var(--lamp);
+}
+.lotText [class*='status'] {
+  color: var(--mist);
+}
+.lotFarm {
   display: flex;
   align-items: center;
-  gap: 12px;
   min-height: 44px;
   font-size: 15px;
-  font-weight: 600;
+  color: var(--on-dusk-muted);
 }
-.marketLinks a {
-  color: var(--night);
+.lotFarm:hover,
+.otherLots a:hover {
+  color: var(--lamp);
 }
-.marketLinks a:hover,
-.relatedLots a:hover,
-.news a:hover {
-  color: var(--link-hover);
+.lot .buttons {
+  margin-top: 14px;
 }
-.journal {
-  background: var(--paper-warm);
-  padding-block: clamp(40px, 4vw, 70px);
-}
-.journalLayout {
+.milestones {
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr) minmax(0, 3fr);
-  gap: 4vw;
-  align-items: center;
-}
-.journalLayout > div p {
-  color: var(--muted);
-  margin: 18px 0 24px;
-  max-width: 30ch;
-}
-.journalLayout h3 {
-  font-size: 20px;
-  margin: 14px 0 4px;
-}
-.batchPhoto {
-  display: block;
-  position: relative;
-  aspect-ratio: 16/10;
-  border-radius: 8px;
-  overflow: hidden;
-}
-.batchPhoto img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.batchStamp {
-  position: absolute;
-  bottom: 16px;
-  left: 16px;
-}
-.batchMeta,
-.batchMeta p {
-  font-size: 14px;
-  display: flex;
-  gap: 5px 12px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 0;
-  color: var(--muted);
-}
-.relatedLots h3 {
-  font-weight: 400;
-  color: var(--muted);
-  font-size: 16px;
-  margin: 0 0 14px;
-}
-.relatedLots a {
-  padding-block: 14px;
-  border-top: 1px solid #cec5b9;
-  justify-content: space-between;
-}
-.relatedLots small {
-  display: block;
-  margin-top: 4px;
-  font-weight: 400;
-  color: var(--muted);
-  font-size: 14px;
-}
-.experienceGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
   gap: 24px;
+  list-style: none;
+  margin: clamp(36px, 4vw, 60px) 0 0;
+  padding: 0;
 }
-
-.experienceCard {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.milestones li {
+  display: grid;
+  align-content: start;
 }
-
-@media (min-width: 768px) {
-  .experienceCard {
-    display: grid;
-    grid-row: span 5;
-    grid-template-rows: subgrid;
-    row-gap: 10px;
-  }
-  .experienceBody {
-    display: contents;
-  }
-  .experienceArtisan {
-    margin-top: 6px;
-  }
-}
-
-.experiencePhoto {
-  position: relative;
-  display: block;
-  aspect-ratio: 3 / 2;
-  background: var(--line);
-  overflow: hidden;
-  border-radius: 8px;
-}
-
-.experiencePhoto img {
+.milestones li > :first-child {
   width: 100%;
-  height: 100%;
+  aspect-ratio: 3/2;
+  height: auto;
   object-fit: cover;
-  display: block;
+  border-radius: var(--radius-control);
 }
-
-.experienceTag {
+/* Trục thời gian nối các mốc, chạy qua khoảng cách giữa cột. */
+.milestones time {
+  position: relative;
+  margin-top: 20px;
+  padding-top: 18px;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--lamp);
+}
+.milestones time::before {
+  content: '';
   position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--paper-warm);
-  color: var(--night);
-  border: 1px solid var(--paper-warm-line);
-  font-size: 12px;
+  top: 5px;
+  left: 0;
+  right: -24px;
+  height: 1px;
+  background: rgb(241 202 120 / 0.4);
+}
+.milestones li:last-child time::before {
+  right: 0;
+}
+.milestones time::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--lamp);
+}
+.milestones li > span {
   font-weight: 600;
+  line-height: 1.4;
 }
-
-.experienceBody {
-  flex: 1;
-  display: grid;
-  gap: 10px;
-  grid-template-rows: auto 1fr auto auto;
-  padding-top: 16px;
-}
-
-.experienceArtisan {
-  margin: 0;
-  font-size: var(--text-sm);
-  color: var(--muted);
-}
-
-.experienceBody h3 {
-  margin: 0;
-  font-size: var(--h3);
-}
-
-.experienceBody h3 a {
-  text-decoration: none;
-}
-
-.experienceMeta {
-  margin: 0;
-  display: grid;
-  gap: 4px;
-  font-size: var(--text-sm);
-}
-
-.experienceMeta > div {
+.otherLots {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-}
-.experienceSlotDd {
-  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px 6px;
+  gap: 0 32px;
+  margin: 32px 0 0;
+  font-size: 15px;
+  color: var(--on-dusk-muted);
 }
-.slotSpotsBadge {
+.otherLots a {
   display: inline-flex;
   align-items: center;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--mist);
-  border: 1px solid var(--line);
-  color: var(--night);
-  font-size: 12px;
+  gap: 10px;
+  min-height: 44px;
   font-weight: 600;
-  white-space: nowrap;
+  color: var(--mist);
 }
 
-.experienceMeta dt {
-  color: var(--muted);
-}
-
-.experienceMeta dd {
-  margin: 0;
-  font-weight: 600;
-  text-align: right;
-}
-
-/* Các thẻ cùng hàng chia sẻ chiều cao ảnh, tên vườn, tiêu đề, ba dòng thông tin và nút đặt. */
-@media (min-width: 768px) {
-  @supports (grid-template-rows: subgrid) {
-    .experienceCard {
-      display: grid;
-      grid-row: span 7;
-      grid-template-rows: subgrid;
-      row-gap: 0;
-    }
-    .experiencePhoto {
-      width: 100%;
-    }
-    .experienceBody {
-      grid-row: span 6;
-      grid-template-rows: subgrid;
-    }
-    .experienceMeta {
-      grid-row: span 3;
-      grid-template-rows: subgrid;
-    }
-  }
-}
-
-.season {
+/* Người trồng hoa */
+.growers {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-  gap: 32px 5vw;
-  border-top: 1px solid var(--line);
-  padding-top: clamp(36px, 4vw, 64px);
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: clamp(28px, 4vw, 64px);
 }
-.seasonIntro {
-  min-width: 0;
+.growerLead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 3vw, 48px);
 }
-.seasonSummary {
-  margin: 16px 0 0;
-  max-width: 50ch;
+.growerPhoto {
+  aspect-ratio: 4/5;
+}
+.growerLead blockquote {
+  margin: 0 0 24px;
+  font:
+    italic 400 clamp(25px, 2.35vw, 37px)/1.28 'Fraunces',
+    serif;
+  color: var(--night);
+  text-wrap: balance;
+}
+.growerLead h3 {
+  margin: 0 0 2px;
+  font-size: 20px;
+}
+.story {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  margin: 14px 0 0;
   font-size: 16px;
 }
-.openNow {
-  margin: 4px 0 20px;
-  font-size: 14px;
-}
-.seasonAnnouncement {
-  margin: 0 0 18px;
-  color: var(--muted);
-  font-size: 15px;
-}
-.seasonGroup {
-  margin-bottom: 20px;
-}
-.seasonGroup h3 {
-  font-size: 18px;
-  margin-bottom: 10px;
-}
-.seasonList {
+.growerList {
+  display: grid;
+  gap: 20px;
+  list-style: none;
   margin: 0;
   padding: 0;
-  list-style: none;
+}
+.growerList a {
   display: grid;
-  gap: 10px 16px;
-  grid-template-columns: repeat(auto-fit, minmax(min(212px, 100%), 1fr));
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  align-items: center;
+  gap: 18px;
+  height: 100%;
 }
-.seasonList a {
-  display: grid;
-  grid-template-columns: 68px 1fr;
-  grid-template-rows: auto auto;
-  column-gap: 12px;
-  align-items: end;
-  font-size: 16px;
-}
-.seasonList span {
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.4;
-  align-self: start;
-}
-.seasonList picture {
-  grid-row: span 2;
-}
-.seasonList img {
-  width: 68px;
-  height: 68px;
+.growerList a > :first-child {
+  width: 100%;
+  height: 100%;
+  min-height: 108px;
+  max-height: 180px;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
-.news {
-  margin: 0 0 28px;
+.growerList strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
 }
-.news a {
-  border-top: 1px solid var(--line);
-  padding: 16px 0;
-  gap: 32px;
-}
-.news time {
-  font-weight: 400;
+.growerList small {
+  font-size: var(--text-sm);
   color: var(--muted);
-  font-size: 14px;
 }
-.news svg {
-  margin-inline-start: auto;
+
+/* Ghé thăm nhà vườn */
+.ruled {
+  position: relative;
+  padding-top: clamp(40px, 5vw, 80px);
 }
+.ruled::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: var(--gutter);
+  right: var(--gutter);
+  height: 1px;
+  background: var(--line);
+}
+.experiences {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px clamp(24px, 3vw, 48px);
+}
+.expLead {
+  grid-row: span 2;
+  display: flex;
+  flex-direction: column;
+}
+.expLead .expPhoto {
+  flex: 1;
+  min-height: 300px;
+}
+.expLead .expPhoto > * {
+  position: absolute;
+  inset: 0;
+}
+.expRow {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 24px;
+}
+.expRow .expPhoto {
+  min-height: 236px;
+}
+.expRow .expPhoto > * {
+  position: absolute;
+  inset: 0;
+}
+.expBody {
+  display: flex;
+  flex-direction: column;
+}
+.expLead .expBody {
+  padding-top: 18px;
+}
+.expBody h3 {
+  margin: 4px 0 12px;
+  font-size: 19px;
+}
+.expLead h3 {
+  font-size: clamp(21px, 1.8vw, 26px);
+}
+.expFacts {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 18px;
+  font-size: var(--text-sm);
+}
+.expFacts div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.expLead .expFacts {
+  grid-template-columns: auto auto 1fr;
+  gap: 8px 32px;
+}
+.expLead .expFacts div {
+  display: block;
+}
+.expFacts dt {
+  color: var(--muted);
+}
+.expFacts dd {
+  margin: 0;
+  font-weight: 600;
+}
+.expBody .expAction {
+  align-self: start;
+  margin-top: auto;
+}
+
+/* Khách kể lại và mua sỉ */
+.tradeBand {
+  padding-block: clamp(48px, 6vw, 96px);
+  background: var(--paper-warm);
+}
+.trade {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+  gap: clamp(36px, 5vw, 88px);
+}
+.reviews {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+}
+.reviews li {
+  padding-block: 24px;
+  border-top: 1px solid var(--paper-warm-line);
+}
+.reviews li:first-child {
+  border-top: 0;
+}
+.reviews blockquote {
+  margin: 0 0 10px;
+  font-size: clamp(18px, 1.45vw, 21px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.reviews p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.reviews a {
+  margin-inline-start: 0.3em;
+  color: var(--night);
+  font-weight: 600;
+}
+.rating {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rating svg {
+  width: 17px;
+  height: 17px;
+  fill: #e0a92e;
+  color: #b57e10;
+}
+.wholesale {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--night);
+  color: var(--mist);
+}
+/* Ảnh nhận phần chiều cao còn lại để khối luôn cao bằng cột lời khách. */
+.wholesale picture {
+  position: relative;
+  flex: 1 1 200px;
+  min-height: 200px;
+}
+/* Có bảng giá thì khối đã đủ cao, không cần ảnh. */
+.wholesale:has(ul, dl) picture {
+  display: none;
+}
+.wholesale img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.wholesale > div {
+  padding: clamp(24px, 2.6vw, 40px);
+}
+.wholesale h2 {
+  font-size: clamp(27px, 2.5vw, 38px);
+}
+.wholesale div > p {
+  margin: 14px 0 24px;
+  max-width: 46ch;
+}
+.wholesale .buttons {
+  margin-top: 26px;
+}
+
+/* Kết trang */
 .village {
   position: relative;
   isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: min(620px, 72svh);
   background: var(--night);
   color: var(--mist);
-  padding: clamp(36px, 5vw, 76px) 0;
+  padding-block: clamp(48px, 6vw, 96px);
 }
 .village picture,
 .village::before {
@@ -876,182 +964,219 @@
   content: '';
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, #180f30f5, #180f30bb 42%, #180f3022);
+  background: linear-gradient(90deg, #180f30f2, #180f30b8 40%, #180f3014 78%);
 }
 .village .wrap {
   position: relative;
 }
-.village h2 {
-  margin-bottom: 24px;
-  color: var(--mist);
+.village p {
+  max-width: 46ch;
+  margin: 16px 0 26px;
 }
-.village a {
-  color: white;
-  max-width: 470px;
-  border-top: 1px solid #fff4;
-  justify-content: space-between;
-  padding: 12px 0;
-}
-.village a:hover {
+.village p a {
+  font-weight: 600;
   color: var(--lamp);
+}
+.village .newsLine {
+  margin: 24px 0 0;
+}
+.newsLine a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.village p a:hover {
+  color: var(--paper);
 }
 
 @media (max-width: 1040px) {
-  .journalLayout {
-    grid-template-columns: 1fr 1.2fr;
-    gap: 26px;
-  }
-  .journalLayout article {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  .relatedLots {
-    grid-column: 1;
-  }
-  .experienceGrid {
-    gap: 16px;
-  }
-  .experienceMeta > div {
-    display: grid;
-    gap: 0;
-  }
-  .experienceMeta dd {
-    text-align: left;
-  }
-  .experienceBody {
-    row-gap: 8px;
-  }
-  .season {
+  .growers {
     grid-template-columns: minmax(0, 1fr);
   }
-  .flowerLayout {
-    gap: 16px;
+  .growerList {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .flowerLayout article {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    align-items: start;
-    gap: 10px;
+  .growerList a {
+    display: block;
   }
-  .flowerPhoto {
-    width: 100%;
+  .growerList a > :first-child {
+    height: auto;
+    aspect-ratio: 3/2;
+    margin-bottom: 12px;
   }
-  .quickViewBtn {
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    background: var(--mist);
+  .expRow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .expRow .expPhoto {
+    min-height: 0;
+    aspect-ratio: 3/2;
+  }
+  .expLead {
+    grid-row: auto;
+    grid-column: 1/-1;
+  }
+  .expLead .expPhoto {
+    flex: none;
+    aspect-ratio: 2/1;
+  }
+  .trade {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 767px) {
-  .sectionHeading {
-    margin-bottom: 16px;
-  }
-  .sectionHeading > a {
-    font-size: 14px;
+  .types {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 3px var(--gutter);
+    scrollbar-width: none;
+    margin-bottom: 17px;
   }
   .flowerLayout {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: none;
+    gap: 24px 14px;
   }
-  .flowerLayout article {
-    display: grid;
-    grid-template-columns: clamp(76px, 24vw, 122px) minmax(0, 1fr) 44px;
-    align-items: center;
-    gap: 12px;
+  .flowerLead {
+    grid-column: 1/-1;
+    grid-row: auto;
+    /* Đủ cao để tên hai dòng không che tâm ảnh, đủ thấp để bản vừa vẫn nét ở mật độ 2x. */
+    min-height: 360px;
   }
-  .flowerPhoto {
-    grid-column: 1;
+  .flower .flowerPhoto {
     aspect-ratio: 1;
   }
-  .flowerLayout h3 {
-    font-size: 17px;
+  .flowerLead h3 a::after {
+    inset-block: -8px;
   }
-  .garden,
-  .flowerLayout p {
-    font-size: 14px;
-    line-height: 1.45;
-  }
-  .quickViewBtn {
-    position: static;
-    width: 44px;
-    height: 44px;
-    background: var(--tone-accent-bg);
-  }
-  .marketLinks {
-    display: grid;
-    gap: 0;
-  }
-  .marketLinks a {
-    justify-content: space-between;
-  }
-  .journalLayout {
-    display: flex;
-    align-items: stretch;
-    flex-direction: column;
-    gap: 20px;
-  }
-  .journalLayout > div p {
-    margin: 10px 0 14px;
-    max-width: none;
+  .flowerText h3 {
     font-size: 16px;
   }
-  .relatedLots a {
-    padding-block: 10px;
+  .flowerLead h3 {
+    font-size: clamp(22px, 7vw, 28px);
   }
-  .relatedLots small {
-    display: inline;
-    margin-inline-start: 8px;
-    font-size: 13px;
+  .lot {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
   }
-  .experienceGrid {
+  .lotPhoto {
+    margin-inline: calc(var(--gutter) * -1);
+    margin-top: calc(clamp(48px, 6vw, 96px) * -1);
+    border-radius: 0;
+    aspect-ratio: 5/4;
+  }
+  .lotStamp {
+    left: 16px;
+    bottom: 16px;
+  }
+  /* Mốc nhật ký vuốt ngang, mốc kế tiếp luôn ló ra để thấy còn nội dung. */
+  .milestones {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 62vw;
+    gap: 16px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--gutter);
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: var(--gutter);
+    scrollbar-width: none;
+  }
+  .milestones li {
+    scroll-snap-align: start;
+  }
+  .milestones time::before {
+    right: -16px;
+  }
+  .otherLots {
+    display: grid;
+    margin-top: 24px;
+  }
+  .otherLots a {
+    justify-content: space-between;
+    border-top: 1px solid rgb(255 255 255 / 0.18);
+  }
+  .otherLots > span {
+    margin-bottom: 8px;
+  }
+  .growerLead {
     grid-template-columns: minmax(0, 1fr);
   }
-  .experienceCard:not(:first-child) {
+  .growerPhoto {
+    aspect-ratio: 5/4;
+  }
+  .story {
+    -webkit-line-clamp: 3;
+  }
+  .reviews li:nth-child(n + 3) {
     display: none;
   }
-  .experienceMeta > div {
-    display: flex;
-    gap: 4px;
+  .growerList {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
   }
-  .experienceMeta dd {
-    text-align: right;
-  }
-  .seasonList {
-    grid-template-columns: 1fr;
-  }
-  .seasonList img {
-    height: 54px;
-    width: 54px;
-  }
-  .seasonList a {
-    grid-template-columns: 54px 1fr;
-  }
-  .news a {
+  .growerList a {
     display: grid;
-    grid-template-columns: 1fr 22px;
-    gap: 4px 16px;
-    padding-block: 12px;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 14px;
   }
-  .news time {
-    grid-column: 1/-1;
+  .growerList a > :first-child {
+    min-height: 0;
+    margin: 0;
+    aspect-ratio: 4/3;
+  }
+  .experiences {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .expLead .expPhoto {
+    min-height: 0;
+    aspect-ratio: 3/2;
+  }
+  .expLead .expFacts {
+    grid-template-columns: none;
+    gap: 6px;
+  }
+  .expLead .expFacts div {
+    display: flex;
+  }
+  .expRow {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+  .expRow .expPhoto {
+    aspect-ratio: 3/4;
+    align-self: start;
+  }
+  .buttons > a,
+  .expBody .expAction {
+    flex: 1 1 100%;
+    align-self: stretch;
+  }
+  .village {
+    align-items: end;
+  }
+  /* Ảnh chỉ phủ phần trên rồi tan vào nền, để màn hình mật độ cao không phải phóng ảnh. */
+  .village picture {
+    bottom: auto;
+    height: 440px;
+    mask-image: linear-gradient(#000 55%, transparent);
   }
   .village::before {
-    background: #180f30c9;
-  }
-}
-@media (min-width: 768px) and (max-width: 1040px) {
-  .experienceMeta > div {
-    align-content: start;
+    background: linear-gradient(180deg, #180f3033, #180f30e0 50%, #180f30f2);
   }
 }
 @media (prefers-reduced-motion: no-preference) and (hover: hover) {
   .flowerPhoto img,
-  .batchPhoto img,
-  .experiencePhoto img {
+  .lotPhoto img,
+  .growerPhoto img,
+  .expPhoto img {
     transition: transform 0.36s var(--ease-out-soft);
   }
-  :is(.flowerPhoto, .batchPhoto, .experiencePhoto):hover img {
-    transform: scale(1.035);
+  :is(.flowerPhoto, .lotPhoto, .growerPhoto, .expPhoto):hover img {
+    transform: scale(1.025);
   }
 }

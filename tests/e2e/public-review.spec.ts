@@ -260,29 +260,43 @@ test('danh mục cân thẻ và chỉ đặt một dải ảnh giữa các sản
   await expect(strip).toHaveCount(0);
 });
 
-test('thẻ trải nghiệm căn từng dòng thông tin và nút đặt theo hàng', async ({ page }) => {
+test('trang chủ hiện đủ ba trải nghiệm ở mọi khổ, nút đặt nằm sát đáy thẻ và không tràn', async ({
+  page,
+}) => {
   await page.goto('/');
   const section = page.locator('section').filter({ has: page.locator('h2#trai-nghiem') });
   const cards = section.locator('article:visible');
-  await expect(cards.first()).toBeVisible();
+  await expect(cards).toHaveCount(3);
   await cards.first().scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
-  const rows = await cards.evaluateAll((items) =>
-    items.map((card) => ({
-      top: Math.round(card.getBoundingClientRect().top),
-      lines: [...card.querySelectorAll('h3, dt, dd, div > a')].map(
-        (el) => el.getBoundingClientRect().top,
-      ),
-      bottomGap:
-        card.getBoundingClientRect().bottom -
-        card.querySelector('div > a')!.getBoundingClientRect().bottom,
-    })),
+  const facts = await cards.evaluateAll((items) =>
+    items.map((card) => {
+      const box = card.getBoundingClientRect();
+      const action = card.querySelector('div > a:last-child')!.getBoundingClientRect();
+      return {
+        rows: card.querySelectorAll('dt').length,
+        bottomGap: box.bottom - action.bottom,
+        inside: action.left >= box.left - 1 && action.right <= box.right + 1,
+      };
+    }),
   );
-  expect(rows.length).toBe((page.viewportSize()?.width ?? 0) < 768 ? 1 : 3);
-  for (const row of rows) {
-    expect(row.bottomGap).toBeCloseTo(0, 0);
-    const first = rows.find((item) => item.top === row.top)!;
-    expect(row.lines).toHaveLength(8);
-    row.lines.forEach((line, i) => expect(Math.abs(line - first.lines[i])).toBeLessThan(1));
+  for (const card of facts) {
+    expect(card.rows).toBe(3);
+    expect(card.bottomGap).toBeCloseTo(0, 0);
+    expect(card.inside).toBe(true);
   }
+});
+
+test('ảnh các thẻ hoa cùng hàng trên trang chủ thẳng nhau dù tên dài ngắn khác nhau', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const photos = page.locator('#hoa-theo-mua article > a');
+  await expect(photos).toHaveCount(5);
+  await page.evaluate(() => document.fonts.ready);
+  const tops = await photos.evaluateAll((items) =>
+    items.slice(1).map((el) => el.getBoundingClientRect().top),
+  );
+  expect(Math.abs(tops[0]! - tops[1]!)).toBeLessThan(1);
+  expect(Math.abs(tops[2]! - tops[3]!)).toBeLessThan(1);
 });

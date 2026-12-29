@@ -241,6 +241,13 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
     expect(sourceId).not.toBe(covers[1].id);
     const withPhotos = (await publicClient.get('/api/home')).body;
     expect(withPhotos.batches[0].cover.id).toBe(covers[1].id);
+    // TK-59: chỉ mốc có ảnh, từ cũ đến mới; mốc chỉ có chữ không vào trang chủ.
+    const story = withPhotos.batches[0].milestones;
+    expect(story.slice(-2).map((m) => [m.doneOn, m.cover.id])).toEqual([
+      [day(ctx.clock, -3), covers[0].id],
+      [day(ctx.clock, -2), covers[1].id],
+    ]);
+    expect(story.map((m) => m.doneOn)).not.toContain(day(ctx.clock, -1));
     expect(withPhotos.seasonal.products.slice(0, 5).map((p) => p.cover?.id)).not.toContain(
       covers[1].id,
     );
@@ -481,6 +488,7 @@ describe('TK-05: nhịp ruộng và lịch mùa chỉ đọc', () => {
       expect(batchCoverIds.has(moment.media.id)).toBe(false);
     }
     expect(Array.isArray(homeRes.body.reviews)).toBe(true);
+    expect(homeRes.body.reviews.length).toBeLessThanOrEqual(3);
     expect(Array.isArray(homeRes.body.artisans)).toBe(true);
     if (homeRes.body.artisans.length > 0) {
       expect(homeRes.body.artisans[0].visit).toBeDefined();

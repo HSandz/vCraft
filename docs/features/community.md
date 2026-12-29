@@ -98,7 +98,7 @@ Seed trải ngày đăng trong tám tuần, giữ trạng thái công khai hoặ
 
 ### Cỡ ảnh tin
 
-Tin mở đầu trang chủ và danh sách tin dùng bản vừa khi độ rộng yêu cầu vượt bản thu nhỏ. Khung lead có giới hạn rộng để ảnh dọc vẫn đủ pixel. Trang chi tiết cân nhắc bản lớn theo khung đọc.
+Danh sách tin dùng bản vừa khi độ rộng yêu cầu vượt bản thu nhỏ. Khung lead có giới hạn rộng để ảnh dọc vẫn đủ pixel. Trang chi tiết cân nhắc bản lớn theo khung đọc.
 
 Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật seed. Chân trang dẫn tới thông tin nguồn ảnh và giấy phép.
 
@@ -109,7 +109,7 @@ Danh sách và chi tiết tin dùng nội dung từ API sau khi cập nhật see
 
 ## Khối tin cần biết (P-6)
 
-Khi lỗi tải tin, [trang chủ](../../apps/web/src/features/catalog/home-page.tsx) có nút **Thử lại**. Khi API trả danh sách rỗng, trang báo chưa có tin.
+Khi lỗi tải tin, [trang chủ](../../apps/web/src/features/catalog/home-page.tsx) có nút **Thử lại**. Cuối trang chủ có một tin trong 14 ngày gần nhất, không lấy chuyên mục giá vật tư và lịch cúp điện nước. Khi không có tin phù hợp, trang hiện liên kết **Đọc tin làng**.
 
 ## Vòng 10: quản lý tin BQL và khử trùng lặp trên tổng quan nhà vườn (22/11/2026)
 

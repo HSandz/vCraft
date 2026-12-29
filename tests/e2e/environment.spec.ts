@@ -26,11 +26,13 @@ test('KB-01: tham quan từ trang chủ đến hoa, nhật ký, nhà vườn và
   await page.goto('/');
   await expect(page).toHaveTitle('Hoa Tây Tựu · vBloom');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Đêm thắp đèn.Ngày nở hoa.');
-  // TK-30: khối mùa trang chủ là vùng "Mùa hoa tháng N" thay cho bảng "Lịch mùa hoa".
-  await page
-    .getByRole('region', { name: /^Mùa hoa tháng \d+$/ })
-    .getByRole('link', { name: /^Hoa cúc\s*\d+ sản phẩm/ })
-    .click();
+  // Hàng loại hoa đang mùa ở đầu mục "Sắc hoa" dẫn vào danh mục đã lọc; ngoài vụ cúc thì mở thẳng.
+  const chrysanthemum = page
+    .getByRole('navigation', { name: /^Loại hoa có trong tháng \d+$/ })
+    .getByRole('link', { name: 'Hoa cúc', exact: true });
+  await expect(page.locator('#hoa-theo-mua article').first()).toBeVisible();
+  if (await chrysanthemum.count()) await chrysanthemum.click();
+  else await page.goto('/hoa?phan-loai=hoa-cuc');
   await expect(page).toHaveURL(/loai=hoa-cuc/);
   await page
     .getByRole('button', { name: 'Hoa cúc', exact: true })

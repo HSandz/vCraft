@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { currentPriceWeek, formatIsoWeekLabel, parseIsoWeek } from './price-board-week';
+import {
+  currentPriceWeek,
+  formatIsoWeekLabel,
+  isRecentPriceWeek,
+  parseIsoWeek,
+} from './price-board-week';
 
 describe('Định dạng tuần bảng giá hoa sỉ (PUB-03)', () => {
   it('định dạng đúng tuần cùng tháng theo chuẩn Việt Nam', () => {
@@ -33,4 +38,12 @@ it('chuyển tuần mới vào nửa đêm thứ Hai ở Tây Tựu, kể cả l
   expect(currentPriceWeek(new Date('2027-01-03T16:59:59Z'))).toBe('2026-W53');
   expect(currentPriceWeek(new Date('2027-01-03T17:00:00Z'))).toBe('2027-W01');
   expect(currentPriceWeek(new Date('2025-12-28T17:00:00Z'))).toBe('2026-W01');
+});
+
+it('trang chủ chỉ dùng giá tuần này và tuần liền trước theo ngày Việt Nam', () => {
+  const lastMoment = new Date('2026-12-20T16:59:59Z'); // Chủ nhật 20/12 tại Việt Nam.
+  expect(isRecentPriceWeek('2026-W51', lastMoment)).toBe(true);
+  expect(isRecentPriceWeek('2026-W50', lastMoment)).toBe(true);
+  expect(isRecentPriceWeek('2026-W50', new Date('2026-12-20T17:00:00Z'))).toBe(false);
+  expect(isRecentPriceWeek(null)).toBe(false);
 });

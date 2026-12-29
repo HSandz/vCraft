@@ -5,12 +5,12 @@ import { BrandImage } from '../../components/brand-image';
 import catalog from '../catalog/catalog.module.css';
 import { Select } from '../../components/controls';
 import { Sparkline, type SparklineTone } from '../../components/sparkline';
-import { ActionLink, Empty, ErrorState, Field, Loading, MoreLink } from '../../components/ui';
+import { ActionLink, Empty, ErrorState, Field, Loading } from '../../components/ui';
 import { date, unitName } from '../../lib/format';
 import { getCategories } from '../catalog/api';
 import { PageIntro, useFilters } from '../catalog/components';
 import { getPriceBoard, type PriceBoardItem, type PriceBoardResponse } from './api';
-import { formatIsoWeekLabel } from './price-board-week';
+import { formatIsoWeekLabel, isRecentPriceWeek } from './price-board-week';
 import styles from './price-board.module.css';
 
 export type { PriceBoardItem, PriceBoardResponse };
@@ -236,42 +236,37 @@ export function PriceBoardPage() {
   );
 }
 
+/** Bốn khung giá trong khối mua sỉ của trang chủ; ẩn khi bảng giá đã quá cũ. */
 export function HomePriceSnapshot() {
   const query = useQuery({
     queryKey: ['price-board', 'home'],
     queryFn: ({ signal }) => getPriceBoard({}, signal),
     staleTime: 60_000,
   });
-  if (query.isPending || query.isError || !query.data.items.length) return null;
+  if (!query.data?.items.length || !isRecentPriceWeek(query.data.effectiveWeek)) return null;
   return (
-    <aside className={styles.snapshot} aria-labelledby="home-price-heading">
-      <div className={styles.row} style={{ justifyContent: 'space-between' }}>
-        <div>
-          <h3 id="home-price-heading">
-            Bảng giá hoa sỉ · {formatIsoWeekLabel(query.data.effectiveWeek)}
-          </h3>
-          <p className={styles.muted}>Khung giá tham khảo tại vườn Tây Tựu trước khi đặt sỉ.</p>
-        </div>
-        <MoreLink to="/gia-hoa">Xem toàn bộ bảng giá</MoreLink>
-      </div>
-      <ul className={styles.snapshotGrid}>
+    <div className={styles.snapshot}>
+      <h3>Giá sỉ tham khảo, {formatIsoWeekLabel(query.data.effectiveWeek)}</h3>
+      <ul>
         {query.data.items.slice(0, 4).map((item) => {
           const trend = TREND_VIEW[item.trend];
           return (
             <li key={item.id}>
-              <strong>
-                {item.flowerLabel} ({item.grade})
-              </strong>
               <span>
-                {vndRange(item.minPriceVnd, item.maxPriceVnd)} / {unitName[item.unit] ?? item.unit}{' '}
-                <span className={trend.className}>
-                  <span aria-hidden="true">{trend.symbol}</span> {trend.label}
-                </span>
+                {item.flowerLabel}
+                <small>{item.grade}</small>
+              </span>
+              <span>
+                <strong>{vndRange(item.minPriceVnd, item.maxPriceVnd)}</strong>
+                <small>
+                  mỗi {unitName[item.unit] ?? item.unit}, {trend.label.toLowerCase()}{' '}
+                  <span aria-hidden="true">{trend.symbol}</span>
+                </small>
               </span>
             </li>
           );
         })}
       </ul>
-    </aside>
+    </div>
   );
 }

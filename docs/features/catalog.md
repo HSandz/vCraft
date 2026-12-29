@@ -2,7 +2,7 @@
 
 ## Trạng thái và phạm vi
 
-**Backend và giao diện công khai/quản lý sản phẩm đã triển khai** (OVR-01, ART-02, BUY-01, UI-01, UI-02, MED-01; [SRS](../srs.md)). Khách lọc hoa theo API; nhà vườn quản lý sản phẩm/ảnh; BQL quản lý phân loại; trang chủ hiển thị lịch mùa theo TK-39.
+**Backend và giao diện công khai/quản lý sản phẩm đã triển khai** (OVR-01, ART-02, BUY-01, UI-01, UI-02, MED-01; [SRS](../srs.md)). Khách lọc hoa theo API; nhà vườn quản lý sản phẩm/ảnh; BQL quản lý phân loại; trang chủ theo bố cục [TK-58…TK-60](#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026).
 
 ## Cách sử dụng và luồng dữ liệu hiện tại
 
@@ -18,7 +18,7 @@ Nhà vườn tạo sản phẩm Nháp qua API, tải ảnh và tạo lô có nh�
 
 Lớp dữ liệu và lỗi theo trường: lưu sản phẩm (`saveProduct`) và phân loại (`saveCategory`) nằm trong [catalog/api.ts](../../apps/web/src/features/catalog/api.ts); form sản phẩm, biến thể và phân loại hiện lỗi 422 cạnh từng ô qua `useWrite`. Xem [workspace.md](workspace.md#lớp-dữ-liệu-và-lỗi-theo-trường-g05-g06).
 
-Trên [trang chủ](../../apps/web/src/features/catalog/home-page.tsx), bốn cảnh trong ngày chỉ đổi khi khách bấm hoặc dùng Tab và Enter. Tên nút cho trình đọc màn hình khớp với giờ và nhãn đang thấy. Từ 980 px trở xuống, nhãn được rút gọn thành **Lên đèn**, **Chợ đêm**, **Cắt hoa**, **Đóng bó**. Tên đầy đủ luôn có trong `title`. Chỉ ảnh chính được ưu tiên tải; cảnh minh họa dùng tài nguyên có sẵn, độc lập với số liệu mùa vụ từ `GET /api/home`. Ngay phần mở đầu có thẻ hoa tiêu biểu (`spotlight`), hai nút chính **Khám phá hoa** và **Đặt trải nghiệm**, cùng lối nhảy xuống lứa hoa nổi bật. Bên dưới sắp gọn theo nhịp đọc: **Sắc hoa tháng N** (ba hoa chọn lọc khác `spotlight` kèm xem nhanh, lối tới **Mua lẻ theo quy cách**, **Bảng giá sỉ** và **Gửi yêu cầu báo giá**), **Theo một lứa hoa** (một lứa tiêu biểu, tối đa hai liên kết **Nhật ký khác** và **Tra cứu mã lô**), **Ghé thăm nhà vườn** (tối đa ba trải nghiệm), **Tháng N ở Tây Tựu** (lịch mùa 12 tháng), **Tin làng** kèm tóm tắt bảng giá sỉ (`HomePriceSnapshot`) và khối **Chuyện làng hoa** gọn dẫn sang `/lang-hoa`, nhà vườn tiêu biểu và `/ban-do` (bài dài về làng nằm ở `/lang-hoa`).
+Trên [trang chủ](../../apps/web/src/features/catalog/home-page.tsx), bốn cảnh trong ngày chỉ đổi khi khách bấm hoặc dùng Tab và Enter. Tên nút cho trình đọc màn hình khớp với giờ và nhãn đang thấy. Từ 980 px trở xuống, nhãn được rút gọn thành **Lên đèn**, **Chợ đêm**, **Cắt hoa**, **Đóng bó**. Tên đầy đủ luôn có trong `title`. Chỉ ảnh chính được ưu tiên tải; cảnh minh họa dùng tài nguyên có sẵn, độc lập với số liệu mùa vụ từ `GET /api/home`. Phần mở đầu nêu số nhà vườn và có hai nút **Khám phá hoa**, **Đặt trải nghiệm**. Các mục bên dưới được mô tả ở [Trang chủ “Từ ruộng đến tay bạn”](#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026).
 
 Ở mục **Sắc hoa tháng N**, nút **Xem nhanh** là hình tròn với biểu tượng mắt ở tâm. [Kiểm thử ở 320 px](../../tests/e2e/experience.spec.ts) đối chiếu tâm biểu tượng với vùng bấm 44 px để tránh ảnh hưởng từ khoảng đệm dùng cho nút có chữ.
 
@@ -105,6 +105,8 @@ Seed đổi tên “… đợt n” sang “lứa tháng MM/YYYY”, lấy thán
 Kiểm tra lát 2: verify đủ 175 ảnh, 53 integration qua (gồm enrich hai lần và ảnh người dùng), nạp dev giữ toàn bộ 342 mã lô và 2.400 mốc cũ. Kết quả E2E/ảnh chụp được ghi ở [development](../development.md).
 
 ## Trang chủ chữ ký và lịch mùa (lát 3 và sửa sau checkpoint)
+
+> Phần hero và API dưới đây còn hiệu lực. Bố cục các mục dưới hero đã được thay bằng [TK-58…TK-60](#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026).
 
 Trang `/` mở ngay ảnh ruộng cúc đêm tĩnh, bản dọc trên mobile, trước khi API về. Trên desktop dùng lớp phủ tối theo mảng chữ; trên mobile (`≤ 767 px`), hero dùng gradient có hướng phủ đậm sau phần chữ và mờ dần xuống dưới để giữ rõ ánh đèn và luống hoa mà vẫn bảo đảm tương phản (`≥ 4,5:1` thân chữ, `≥ 3:1` tiêu đề sau hiệu ứng sáng đèn). Hoạt ảnh sáng đèn chạy một lần và tắt hoàn toàn khi `prefers-reduced-motion`. Phần dưới chờ `/api/home`: tải dùng khung tĩnh, lỗi vẫn giữ hero và có “Thử lại”; không có sản phẩm/lô/tin thì hiện hướng dẫn rõ ràng. Dấu dữ liệu demo ở chân trang vẫn lấy từ health. Tệp HTML trang chủ nạp trước nguồn ảnh ngang hoặc dọc theo khổ màn hình. Các trang khác dùng HTML chung. `Photo` dùng nền `--line` và giữ đúng tỷ lệ khung hình khi ảnh chưa tải; tiêu đề `h1–h3` bật `text-wrap: balance`.
 
@@ -206,7 +208,7 @@ Giá tham khảo theo **loài hoa**, không theo dạng bán. [village.ts](../..
 
 ## Lịch mùa và ảnh sản phẩm (TK-39, P-1 và P-5)
 
-Chọn tháng bằng dải 12 ô hoặc phím mũi tên. [Trang chủ](../../apps/web/src/features/catalog/home-page.tsx) dùng `seasonCalendar` để phân nhóm mùa và dùng số sản phẩm từ `categories` của cùng phản hồi `GET /api/home`. Ô loài mở danh mục với `phan-loai` và tháng đã chọn. Sản phẩm nổi bật dùng ảnh bìa từ API. Ảnh tay người trồng nằm đầu cột, cùng hàng tiêu đề “Người giữ mùa hoa”.
+Trang chủ không còn lịch chọn tháng ([TK-58](#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026)); hàng loại hoa đang mùa mở danh mục với `phan-loai` và tháng hiện tại. Vòng mùa cả năm ở [`/lang-hoa`](village.md). Sản phẩm nổi bật dùng ảnh bìa từ API.
 
 ## Vòng 10: đồng bộ danh sách sản phẩm và phân loại quản trị (22/11/2026)
 
@@ -220,7 +222,7 @@ Danh sách sản phẩm của nhà vườn ([catalog/manage.tsx](../../apps/web/
 
 ## Bộ lọc mùa và tìm kiếm tiếng Việt
 
-Chọn tháng trên trang chủ rồi bấm loại hoa để mở `/hoa?phan-loai=<slug>&thang=<tháng>`. Danh mục gửi `category` và `month` tới `GET /api/products`. API lọc đúng tháng trong `seasonMonths` và nhận cả `thang` hoặc tham số cũ `loai` khi gọi trực tiếp. Liên kết **lứa còn trên luống** và **lứa sắp cắt** lọc sản phẩm theo lô công bố và mốc 14 ngày từ ngày Việt Nam. Tên nhà vườn trên thẻ hoa mở trang cửa hàng ở mọi kích thước màn hình.
+Bấm loại hoa đang mùa trên trang chủ để mở `/hoa?phan-loai=<slug>&thang=<tháng>`. Danh mục gửi `category` và `month` tới `GET /api/products`. API lọc đúng tháng trong `seasonMonths` và nhận cả `thang` hoặc tham số cũ `loai` khi gọi trực tiếp. Tham số `thu-hoach=growing` và `thu-hoach=harvest-soon` trên `/hoa` lọc sản phẩm theo lô công bố và mốc 14 ngày từ ngày Việt Nam. Tên nhà vườn trên thẻ hoa mở trang cửa hàng ở mọi kích thước màn hình.
 
 Từ khóa có dấu và không dấu dùng cùng hàm PostgreSQL. Trong bộ lọc **Nhà vườn**, gõ để gọi `GET /api/artisans/options?q=...`. Giao diện chờ ngắn sau khi gõ rồi hiện dữ liệu từ máy chủ. Xem [CatalogService](../../apps/api/src/modules/catalog/catalog.service.ts).
 
@@ -234,13 +236,13 @@ Trên chi tiết hoa, khách có thể chọn biến thể bán lẻ đang hoạ
 
 ## Tóm tắt bảng giá sỉ trên trang chủ (Phase 4)
 
-- Trang chủ ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)) hiển thị khối `HomePriceSnapshot` trích tuần giá mới nhất từ `GET /api/price-board` kèm liên kết tới `/gia-hoa`. Dữ liệu mẫu mở rộng tại `seed/commercial-phase4.ts`. Xem [community.md](community.md).
+- Khối **Mua sỉ cho cửa hàng, sự kiện** trên trang chủ hiển thị bốn khung giá (`HomePriceSnapshot`) của tuần mới nhất từ `GET /api/price-board`, kèm liên kết tới `/gia-hoa`. Giá chỉ hiện khi bảng thuộc tuần này hoặc tuần liền trước. Dữ liệu mẫu mở rộng tại `seed/commercial-phase4.ts`. Xem [community.md](community.md).
 
 ## Trải nghiệm công khai v2: trang chủ theo nhu cầu, `/lang-hoa` và xem nhanh (Việc 2, 02/12/2026)
 
 - **Trang chủ ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)):**
   - Ảnh lên đèn thay đổi theo mùa tính theo ngày Việt Nam (`brand-hero-season-{xuan,he,thu,dong}` và biến thể `-tall` qua `BrandImage`). Cả máy tính và điện thoại đều cho chọn bốn cảnh theo giờ. Mỗi ảnh có mô tả riêng, tên địa điểm chỉ đọc một lần. Hiệu ứng chuyển ảnh (`img.animate`, 420 ms) chỉ chạy khi thao tác bằng con trỏ; khi đổi cảnh bằng bàn phím (`Tab` + `Enter`/`Space`) hoặc bật giảm chuyển động, hiệu ứng đang chạy được hủy và ảnh mới hiển thị tức thì.
-  - Ngay dưới hero là “Sắc hoa tháng N”, rồi nhà vườn, lứa có nhật ký, lịch trải nghiệm, khối “Tháng N ở Tây Tựu” (ba số liệu lứa hoa có liên kết, số vườn đang mở cửa dẫn tới bản đồ, thước tháng và danh sách loài; máy tính xếp hai cột), tin làng kèm bảng giá và **Chuyện làng hoa**. Số liệu chỉ hiện một lần. “Một ngày ở Tây Tựu” nằm ở [trang làng](village.md). Vẫn có đường dẫn trực tiếp đến `/lang-hoa`.
+  - Thứ tự các mục dưới hero theo [TK-58…TK-60](#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026). “Một ngày ở Tây Tựu” nằm ở [trang làng](village.md).
   - Ô lớn và các ô đầu của “Sắc hoa” không lấy cây giống khi còn hoa: `bloomsFirst` trong [season.ts](../../apps/web/src/features/catalog/season.ts) đưa sản phẩm `form = seedling` xuống cuối, giữ thứ tự còn lại của API. `seasonal.products` của `GET /api/home` cũng không gồm cây giống ([catalog-home.service.ts](../../apps/api/src/modules/catalog/catalog-home.service.ts), kiểm tra ở [home-season.test.mjs](../../tests/integration/home-season.test.mjs)); điều kiện “đủ bốn sản phẩm đang mùa” chỉ đếm hoa.
   - Danh mục `GET /api/products` không kèm `sort` (mục **Mới nhất** mặc định) xếp cây giống sau mọi dạng hoa, trong mỗi nhóm mới nhất trước. Gửi `sort=newest` vẫn xếp thuần theo ngày tạo. Kiểm tra ở [catalog-traceability.test.mjs](../../tests/integration/catalog-traceability.test.mjs).
   - Trong [style.css](../../apps/web/src/style.css), `.reveal` giữ `opacity: 0.94 -> 1` kết hợp `translateY(14px -> 0)` khi cuộn để mọi khối dưới nếp gấp vẫn hiển thị đầy đủ trên ảnh chụp toàn trang, máy in hoặc khi nhảy neo, và tắt hoàn toàn chuyển động khi bật `prefers-reduced-motion: reduce`.
@@ -278,7 +280,7 @@ Bấm kính lúp để mở ô tìm ngay trong [thanh điều hướng](../../ap
 Chỉ thay cách trình bày (dùng [FactList](../../apps/web/src/components/fact-list.tsx), nhãn tĩnh `StatusPill`, `StatusDot`, `Notice`), không đổi dữ liệu:
 
 - **Nguồn ảnh** ([credits-page.tsx](../../apps/web/src/features/catalog/credits-page.tsx)): phần mở đầu là lưới Số ảnh, Mô hình, Giấy phép (CC0 1.0), Phạm vi kèm một câu về điều không khẳng định; xử lý ảnh Wikimedia và phông chữ cũng thành nhãn/giá trị. Danh sách Wikimedia nằm trong mục thu gọn; mỗi ảnh gồm tiêu đề liên kết, nhãn tác giả (cắt ~80 ký tự, đủ chữ ở `title`) và nhãn giấy phép. Số ảnh lấy từ dữ liệu, không ghi cứng.
-- **Trang chủ** ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)): “Người giữ mùa hoa” hiển thị số thế hệ và hoa chính thành hai nhãn; thẻ lứa hoa hiển thị giai đoạn bằng `StatusDot` (chấm đặc: đang chăm, vòng rỗng: đã thu hoạch) rồi vườn và lứa ở dòng nhỏ.
+- **Trang chủ** ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)): mục **Người trồng hoa** ghi hoa chính và số đời làm hoa; lứa nổi bật hiển thị giai đoạn bằng `StatusDot` (chấm đặc: đang chăm, vòng rỗng: đã thu hoạch).
 - **Chi tiết hoa** ([pages.tsx](../../apps/web/src/features/catalog/pages.tsx)): khung Mua sỉ nêu mức đặt tối thiểu thành hàng riêng; câu giải thích giá thực tế do nhà vườn xác nhận nằm trong mục thu gọn “Giá thực tế được xác định thế nào?”, bảng bậc giá giữ nguyên.
 - **Gian hàng nhà vườn** ([artisans/pages.tsx](../../apps/web/src/features/artisans/pages.tsx)): cột “Giờ đón khách” gồm trạng thái, các hàng Hôm nay/Phí tham quan/Điện thoại (liên kết `tel:` khi chỉ gồm chữ số), khối trích “Lưu ý của chủ vườn” và dòng chú thích múi giờ ngay trong mục giờ cả tuần. Chứng nhận có nhãn “Đã xác minh bởi BQL” hoặc “Nhà vườn tự cung cấp” cạnh tên cùng ba dữ kiện Đơn vị cấp/Ngày cấp/Hết hạn; thẻ lứa hoa có mã lô dạng nhãn và hai hàng Còn lại/Dự kiến thu. Trang lô ([lot-page.tsx](../../apps/web/src/features/traceability/lot-page.tsx)) dùng cùng cách trình bày cho chứng nhận và khối “Người trồng”.
 
@@ -298,3 +300,31 @@ Trang tạo/sửa sản phẩm chia biểu mẫu và cột phải (thẻ hoa xem
 - **Đổi ảnh thu nhỏ và dải tab lứa hoa trên `/hoa/:slug` và Xem nhanh** ([pages.tsx](../../apps/web/src/features/catalog/pages.tsx), [quick-view.tsx](../../apps/web/src/features/catalog/quick-view.tsx), [catalog.module.css](../../apps/web/src/features/catalog/catalog.module.css), [quick-view.module.css](../../apps/web/src/features/catalog/quick-view.module.css)): khi bấm đổi ảnh thu nhỏ bằng con trỏ, ảnh chính chuyển mờ `160 ms` (`--ease-out-soft`, chỉ bật sau khi đổi ảnh để không ảnh hưởng pha mở đầu hay `ViewTransition`) và nút thu nhỏ đang chọn nâng viền mượt; khi sản phẩm có từ hai lứa trở lên, dải tab **Các lứa gần đây** dùng [useTabStrip](../../apps/web/src/lib/use-active-in-view.ts) và [TabIndicator](../../apps/web/src/components/tabs.tsx) để trượt vạch chọn và tự cuộn vừa đủ trên điện thoại.
 - **Đổi cảnh theo giờ trên trang chủ** ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx)): ghi nhận nguồn thao tác con trỏ hay bàn phím trên bốn nút giờ; khi kích hoạt bằng bàn phím hoặc khi `prefers-reduced-motion: reduce`, hủy animation đang chạy và không gọi `img.animate` 420 ms, đồng thời giữ nguyên ảnh hiện tại và hiệu ứng crossfade 420 ms cho con trỏ.
 - **Kiểm tra hồi quy**: bộ kiểm thử Playwright [market-motion.spec.ts](../../tests/e2e/market-motion.spec.ts) và [public-motion.spec.ts](../../tests/e2e/public-motion.spec.ts) bao phủ thanh chọn kênh (320/390/1.440 px, hai chiều, đảo hướng giữa nhịp, hover cảm ứng, URL sẵn, bàn phím, giảm chuyển động, `forced-colors`), lọc độ trễ mô phỏng `+350 ms` với lệch dọc ảnh `<= 0,5 px`, giữ ảnh, lưới mua sỉ, phân trang, nút Quay lại, rỗng/lỗi, đổi cảnh trang chủ và chuyển cảnh ảnh `product-hero` (kể cả ca ảnh `medium` lỗi 503 rồi thử lại).
+
+## Trang chủ “Từ ruộng đến tay bạn” (TK-58…TK-60, 29/12/2026)
+
+Khách mới mở `/` để biết đang có hoa gì, hoa đến từ đâu và bước tiếp theo là gì. Mỗi mục có một bố cục riêng, đi từ hoa, câu chuyện của lứa hoa, người trồng, đến ghé vườn và mua sỉ.
+
+| Mục | Khách thấy và làm được gì | Dữ liệu |
+| --- | --- | --- |
+| Hero | Ảnh theo mùa, bốn cảnh theo giờ, số nhà vườn, hai nút chính | `stats.artisans` |
+| Sắc hoa tháng N | Hàng loại hoa đang mùa mở danh mục đã lọc; một hoa mua lẻ ở ảnh lớn, bốn hoa khác ở thẻ nhỏ, đều có **Xem nhanh** | `seasonal`, `seasonCalendar` |
+| Theo một lứa hoa | Ảnh lớn có tem lô, tối đa bốn mốc nhật ký có ảnh và ngày, nút đọc nhật ký hoặc tra mã lô | `batches[].milestones` |
+| Người trồng hoa | Lời kể của một chủ vườn và ba vườn khác | `featuredArtisan`, `artisans` |
+| Ghé thăm nhà vườn | Ba trải nghiệm với giá, thời lượng, khung giờ gần nhất, số chỗ; điện thoại cũng hiện đủ ba | `experiences` |
+| Khách kể lại, Mua sỉ | Ba đánh giá mới nhất (điện thoại hai), giá sỉ và nút gửi yêu cầu báo giá | `reviews`, `GET /api/price-board` |
+| Hẹn bạn ở Tây Tựu | Bản đồ, trang làng, số vườn đang mở cửa, một tin mới | `fieldStatus.openFarms`, `news` |
+
+**Frontend.** [home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx) giữ hero, trạng thái tải, lỗi và thứ tự mục. [home-sections.tsx](../../apps/web/src/features/catalog/home-sections.tsx) chứa các mục. Nút **Gửi yêu cầu báo giá** chỉ hiện với khách chưa đăng nhập và thành viên.
+
+- **Loại hoa đang mùa** do `categoriesInSeason` trong [season.ts](../../apps/web/src/features/catalog/season.ts) lọc từ `seasonCalendar` theo tháng hiện tại, bỏ nhóm “Hoa khác”. Điện thoại vuốt ngang hàng này. Lịch cả năm chỉ có ở `/lang-hoa`; bộ lọc tháng nằm trong danh mục `/hoa`.
+- **Lứa nổi bật** là lứa đầu tiên còn đang chăm (`isLotOngoing`). Lô quá ngày dự kiến mà chưa đóng chỉ đứng đầu khi không còn lứa nào khác; thứ tự do API trả về không đổi.
+- **Nội dung có hạn.** Khối mua sỉ hiện bốn khung giá, hoặc một ảnh thay vào khi không có giá. Giá sỉ ẩn khi bảng cũ hơn tuần liền trước ([price-board-week.ts](../../apps/web/src/features/community/price-board-week.ts)). Tin chỉ lấy trong 14 ngày và bỏ chuyên mục giá vật tư, lịch cúp điện nước vì dành cho người trồng. Khi không có tin phù hợp, trang hiện liên kết **Đọc tin làng**.
+
+- **Độ nét ảnh.** Trang chủ chỉ tải bản vừa (960 px) của ảnh sản phẩm. Ảnh hoa lớn vì vậy cao cố định 360 px trên điện thoại và bị giới hạn chiều cao trên máy tính; đổi tỷ lệ khung thì phải chạy lại [public-review.spec.ts](../../tests/e2e/public-review.spec.ts) để kiểm ảnh không bị phóng quá mức.
+
+**Backend.** `GET /api/home` ([catalog-home.service.ts](../../apps/api/src/modules/catalog/catalog-home.service.ts)) trả thêm `batches[].milestones`: các mốc **có ảnh**, từ cũ đến mới, gồm `id`, `stage`, `doneOn`, `cover`. Dịch vụ đã đọc các mốc này để chọn ảnh bìa nên không phát sinh truy vấn, và trang chủ không phải gọi `/api/trace`. `reviews` nay thật sự giới hạn ba dòng: trước đây `take` không có tác dụng với truy vấn thô nên API trả toàn bộ đánh giá. Quyền và phạm vi công khai giữ nguyên.
+
+Ví dụ: khách mở trang chủ → API chọn ba lô công khai và gắn các mốc có ảnh → trang lấy lô còn đang chăm, trải tối đa bốn mốc từ đầu đến cuối lứa → khách bấm **Đọc nhật ký lứa này** → trang `/lo/<mã lô>`.
+
+**Kiểm tra.** Mở `/` ở 390, 768, 1.024 và 1.440 px; bấm một loại hoa để mở danh mục đã lọc. Kiểm thử tự động: [season.test.ts](../../apps/web/src/features/catalog/season.test.ts), [price-board-week.test.ts](../../apps/web/src/features/community/price-board-week.test.ts), [home-season.test.mjs](../../tests/integration/home-season.test.mjs), [signature.spec.ts](../../tests/e2e/signature.spec.ts), [public-review.spec.ts](../../tests/e2e/public-review.spec.ts). Ảnh chụp: `npm run ui:report -- --only pub-home`.

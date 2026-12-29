@@ -68,3 +68,11 @@ export function currentPriceWeek(now = new Date()) {
   const week = 1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / (7 * DAY_MS));
   return `${year}-W${pad2(week)}`;
 }
+
+/** Trang chủ chỉ nêu giá của tuần này hoặc tuần liền trước; bảng cũ hơn không còn đúng để tham khảo. */
+export function isRecentPriceWeek(isoWeek: string | null | undefined, now = new Date()): boolean {
+  const parsed = isoWeek ? parseIsoWeek(isoWeek) : null;
+  if (!parsed) return false;
+  const today = Date.parse(`${vnDay(now)}T00:00:00Z`);
+  return today - parsed.end.getTime() <= 7 * DAY_MS;
+}

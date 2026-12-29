@@ -305,6 +305,16 @@ export class CatalogHomeService {
         productName: productNames.find((p) => p.id === b.productId)?.name ?? '',
         artisan: batchArtisan ? { slug: batchArtisan.slug, name: batchArtisan.name } : null,
         cover,
+        // Mốc có ảnh theo thứ tự thời gian, để trang chủ kể nhật ký mà không gọi thêm /api/trace.
+        milestones: milestones
+          .filter((m) => m.batchId === b.id && milestoneImages.get(m.id)?.length)
+          .map((m) => ({
+            id: m.id,
+            stage: m.stage,
+            doneOn: m.doneOn,
+            cover: milestoneImages.get(m.id)![0]!,
+          }))
+          .reverse(),
       };
     });
     const [experiences, moments, reviews] = await Promise.all([

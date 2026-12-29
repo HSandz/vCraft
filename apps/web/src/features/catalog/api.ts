@@ -159,11 +159,13 @@ export interface Home {
     name: string;
     productName: string;
     status: string;
-    startDate?: string;
-    expectedHarvestOn?: string | null;
-    closedAt?: string | null;
-    artisan?: { slug: string; name: string } | null;
+    startDate: string;
+    expectedHarvestOn: string | null;
+    closedAt: string | null;
+    artisan: { slug: string; name: string } | null;
     cover: Media | null;
+    /** Mốc nhật ký có ảnh, từ cũ đến mới. */
+    milestones: { id: string; stage: string; doneOn: string; cover: Media }[];
   }[];
   news: { slug: string; title: string; category: string; publishedAt: string | null }[];
 }

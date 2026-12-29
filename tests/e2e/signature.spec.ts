@@ -16,7 +16,6 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   request,
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  const home = await (await request.get('/api/home')).json();
   await page.goto('/');
   const hero = page.locator('main > section').first();
   await expect(hero.locator(':scope > picture img')).toHaveAttribute('fetchpriority', 'high');
@@ -51,17 +50,6 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(criticalFonts).toHaveCount(2);
   await expect(criticalFonts.and(page.locator('[href*="Fraunces-Soft"]'))).toHaveCount(1);
   await expect(criticalFonts.and(page.locator('[href*="BeVietnamPro-Regular"]'))).toHaveCount(1);
-  // TK-39: vùng mùa hoa có dải chọn tháng bằng bàn phím, giữ câu số liệu và nhóm theo mùa.
-  const seasonRegion = page.getByRole('region', {
-    name: `Mùa hoa tháng ${home.seasonal.month}`,
-    exact: true,
-  });
-  await expect(
-    page.getByRole('heading', { name: `Tháng ${home.seasonal.month} ở Tây Tựu`, exact: true }),
-  ).toBeVisible();
-  await expect(seasonRegion).toBeVisible();
-  await expect(seasonRegion.getByRole('table')).toHaveCount(0);
-  await expect(seasonRegion).not.toContainText('Hoa khác');
   expect(
     await hero.evaluate(
       (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
@@ -106,74 +94,60 @@ test('hai trang chữ ký: lịch mùa, bàn phím thước ngày, QR và reduce
   await expect(page.locator('body > #root > header')).not.toBeVisible();
 });
 
-test('TK-39: trang chủ 390 px có lịch 12 tháng và ảnh loài, liên kết câu số liệu và không hiển thị trạng thái nội bộ', async ({
+test('TK-58: hàng loại hoa chỉ gồm loại đang mùa, mở danh mục đã lọc và vuốt ngang được ở 390 px', async ({
   page,
   request,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const home = await (await request.get('/api/home')).json();
-  await page.goto('/');
   const month = home.seasonal.month;
-  const region = page.getByRole('region', { name: `Mùa hoa tháng ${month}`, exact: true });
-  await expect(region).toBeVisible();
-  const nextMonth = (month % 12) + 1;
-  const previousMonth = ((month + 10) % 12) + 1;
-  const eligible = home.seasonCalendar.filter(
-    (entry: { slug: string; months: number[] }) =>
-      entry.slug !== 'hoa-khac' && entry.months.length > 0,
+  const active = home.seasonCalendar.filter(
+    (e: { slug: string; months: number[] }) => e.slug !== 'hoa-khac' && e.months.includes(month),
   );
-  const active = eligible.filter((entry: { months: number[] }) => entry.months.includes(month));
-  const expectedGroups = [
-    ['Đang rộ', (months: number[]) => months.includes(previousMonth) && months.includes(nextMonth)],
-    [
-      'Bắt đầu vào mùa',
-      (months: number[]) => !months.includes(previousMonth) && months.includes(nextMonth),
-    ],
-    ['Cuối mùa', (months: number[]) => !months.includes(nextMonth)],
-  ] as const;
-  for (const [name, matches] of expectedGroups) {
-    await expect(region.getByRole('heading', { name, exact: true })).toHaveCount(
-      active.some(({ months }: { months: number[] }) => matches(months)) ? 1 : 0,
-    );
-  }
-  await expect(region.locator('ul a')).toHaveCount(active.length);
-  await expect(region.locator('ul picture img')).toHaveCount(active.length);
-  await expect(page.getByRole('radio')).toHaveCount(12);
-  const selected = page.getByRole('radio', { name: `Tháng ${month}`, exact: true });
-  await expect(selected).toBeChecked();
-  await selected.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: `Tháng ${nextMonth}`, exact: true })).toBeChecked();
-  await expect(
-    page.getByRole('region', { name: `Mùa hoa tháng ${nextMonth}`, exact: true }),
-  ).toBeVisible();
-  await page.keyboard.press('ArrowLeft');
-  await expect(region).not.toContainText('Hoa khác');
-  const firstRow = region.locator('ul a').first();
-  const [regionBox, rowBox] = await Promise.all([region.boundingBox(), firstRow.boundingBox()]);
-  expect(regionBox && rowBox).toBeTruthy();
-  expect(rowBox!.x).toBeGreaterThanOrEqual(regionBox!.x);
-  expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(regionBox!.x + regionBox!.width + 1);
-  const harvest = page.getByRole('link', { name: /lứa sắp cắt trong hai tuần tới/ });
-  await expect(harvest).toContainText(String(home.fieldStatus.harvestSoon));
-  await harvest.focus();
-  await expect(harvest).toBeFocused();
+  await page.goto('/');
+  const types = page.getByRole('navigation', { name: `Loại hoa có trong tháng ${month}` });
+  await expect(types.getByRole('link')).toHaveText(active.map((e: { name: string }) => e.name));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(page.locator('main')).not.toContainText('Đã công bố');
-  const firstHref = await firstRow.getAttribute('href');
-  const links = new URL(firstHref!, 'http://localhost').searchParams;
-  const firstSlug = links.get('phan-loai')!;
-  const expectedName = eligible.find((e: { slug: string }) => e.slug === firstSlug)!.name;
-  await firstRow.focus();
+  const last = active.at(-1);
+  await types.getByRole('link', { name: last.name, exact: true }).focus();
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/hoa?phan-loai=${firstSlug}&thang=${links.get('thang')}`);
-  const trigger = page.getByRole('button', { name: expectedName, exact: true });
+  await expect(page).toHaveURL(`/hoa?phan-loai=${last.slug}&thang=${month}`);
+  const trigger = page.getByRole('button', { name: last.name, exact: true });
   await expect(trigger).toHaveAttribute('aria-haspopup', 'dialog');
   await trigger.press('Enter');
-  const types = page.getByRole('dialog', { name: 'Chọn loại hoa' });
-  await expect(types.getByRole('button', { pressed: true })).toHaveText(expectedName);
+  const dialog = page.getByRole('dialog', { name: 'Chọn loại hoa' });
+  await expect(dialog.getByRole('button', { pressed: true })).toHaveText(last.name);
   await page.keyboard.press('Escape');
-  await expect(types).toBeHidden();
+  await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();
+});
+
+test('TK-59: lứa nổi bật còn đang chăm và kể mốc nhật ký có ảnh theo thứ tự ngày', async ({
+  page,
+  request,
+}) => {
+  const home = await (await request.get('/api/home')).json();
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(
+    new Date(),
+  );
+  type Lot = { code: string; status: string; closedAt: string | null; expectedHarvestOn: string };
+  const lead =
+    home.batches.find(
+      (b: Lot) => b.status === 'published' && !b.closedAt && b.expectedHarvestOn >= today,
+    ) ?? home.batches[0];
+  await page.goto('/');
+  const journal = page.locator('#theo-mot-lua-hoa');
+  await expect(journal.getByRole('link', { name: 'Đọc nhật ký lứa này' })).toHaveAttribute(
+    'href',
+    `/lo/${lead.code}`,
+  );
+  const days = await journal
+    .locator('ol time')
+    .evaluateAll((items) => items.map((el) => el.getAttribute('datetime')!));
+  expect(days.length).toBeGreaterThan(1);
+  expect(days.length).toBeLessThanOrEqual(4);
+  expect(days).toEqual([...days].sort());
 });
 
 test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được dữ liệu thật', async ({ page }) => {
@@ -184,8 +158,7 @@ test('trang chủ giữ ảnh mở đầu khi API lỗi và tải lại được
   await expect(page.getByRole('heading', { name: 'Chưa tải được nội dung' })).toBeVisible();
   blocked = false;
   await page.getByRole('button', { name: 'Thử lại', exact: true }).click();
-  // TK-30: khối mở đầu sau hero là "Tháng N ở Tây Tựu".
-  await expect(page.getByRole('heading', { name: /^Tháng \d+ ở Tây Tựu$/ })).toBeVisible();
+  await expect(page.locator('#hoa-theo-mua h2')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chưa tải được nội dung' })).toHaveCount(0);
 });
 

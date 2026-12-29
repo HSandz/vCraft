@@ -194,8 +194,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // TK-30: thay "Tuần này ở Tây Tựu" bằng "Tháng N ở Tây Tựu".
-    await expect(page.getByRole('heading', { name: /^Tháng \d+ ở Tây Tựu$/ })).toBeVisible();
+    await expect(page.locator('#hoa-theo-mua h2')).toBeVisible();
     await scrollTo(page, 0);
     const hero = await box(page, 'main > section');
     expect(Math.round(hero.y)).toBe(0);

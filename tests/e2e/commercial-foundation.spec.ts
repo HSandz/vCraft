@@ -128,13 +128,7 @@ test('chỉnh hồ sơ, địa chỉ và thuế, xác minh email rồi gửi RFQ
 });
 
 test('danh mục tìm không dấu, chọn mùa và mở được cửa hàng từ thẻ hoa', async ({ page }) => {
-  await page.goto('/');
-  const growing = page.getByRole('link', { name: /lứa còn trên luống/ });
-  const soon = page.getByRole('link', { name: /lứa sắp cắt trong hai tuần tới/ });
-  expect(await growing.getAttribute('href')).not.toBe(await soon.getAttribute('href'));
-  await page.getByRole('radio', { name: 'Tháng 2', exact: true }).check();
-  await page.getByRole('region', { name: 'Mùa hoa tháng 2' }).locator('ul a').first().click();
-  await expect(page).toHaveURL(/\/hoa\?phan-loai=[^&]+&thang=2$/);
+  await page.goto('/hoa?phan-loai=hoa-cuc&thang=2');
   await expect(page.getByRole('button', { name: /Mùa hoa tháng 2/ })).toBeVisible();
 
   await page.goto('/hoa?tim=cuc');

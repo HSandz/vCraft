@@ -130,9 +130,9 @@ Chỉ khách mua có vé `confirmed` thấy `gateCode` và QR. [Màn soát vé](
 
 ## Trợ năng danh sách trải nghiệm (Việc 4, 04/12/2026)
 
-Ở mục **Trải nghiệm & workshop** trên [trang chủ](../../apps/web/src/features/catalog/home-page.tsx), khách so sánh thời lượng, chi phí và lịch gần nhất trước khi bấm **Đặt tham quan**. Từ 768 px, [lưới thẻ](../../apps/web/src/features/catalog/home.module.css) dùng `subgrid` để các thẻ cùng hàng chia sẻ chiều cao từng dòng, kể cả khi tiêu đề hoặc giờ tham quan xuống dòng. Trình duyệt thiếu `subgrid` dành khoảng trống cho tiêu đề để giữ nút ở đáy. Trên điện thoại vẫn hiện một thẻ cùng liên kết xem tất cả. Không thay đổi dữ liệu đặt lịch.
+Ở mục **Ghé thăm nhà vườn** trên [trang chủ](../../apps/web/src/features/catalog/home-sections.tsx), khách so sánh thời lượng, chi phí, khung giờ gần nhất và số chỗ trước khi bấm **Đặt tham quan**. Trải nghiệm đầu là thẻ lớn, hai trải nghiệm sau là thẻ gọn. Điện thoại cũng hiện đủ ba.
 
-[Kiểm thử giao diện](../../tests/e2e/public-review.spec.ts) đã đối chiếu vị trí từng dòng và nút đặt ở 390, 820 và 1.440 px. Để kiểm tra trực quan, mở trang chủ ở 1.600 px, so sánh thẻ tiêu đề một dòng với hai dòng và kiểm tra mép dưới của cả ba nút.
+[Kiểm thử giao diện](../../tests/e2e/public-review.spec.ts) kiểm đủ ba thẻ, ba dòng thông tin và nút đặt nằm sát đáy, không tràn khỏi thẻ. Để kiểm tra trực quan, mở trang chủ ở 390, 768 và 1.440 px.
 
 `/trai-nghiem` có tiêu đề ẩn “Danh sách trải nghiệm” để thứ bậc tiêu đề liền mạch cho trình đọc màn hình. Ảnh ở danh sách và trang chi tiết giữ mô tả nội dung, nguồn ảnh được ghi chung tại `/nguon-anh`. Không đổi API hay quy tắc đặt chỗ.
 
@@ -164,7 +164,7 @@ Các màn hình tham quan đọc theo nhãn và giá trị thay vì một dòng 
 
 Trang chi tiết đặt khung đặt vé và thông tin vườn tổ chức trong cùng cột phải; ở điện thoại thông tin vườn nằm sau lịch và đánh giá.
 
-Trên `/trai-nghiem` ([list-page.tsx](../../apps/web/src/features/tourism/list-page.tsx), [list.module.css](../../apps/web/src/features/tourism/list.module.css)) và khối **Ghé thăm nhà vườn** ở trang chủ ([home-page.tsx](../../apps/web/src/features/catalog/home-page.tsx), [home.module.css](../../apps/web/src/features/catalog/home.module.css)), thẻ trải nghiệm tách rõ loại hình, thời lượng (biểu tượng đồng hồ), đánh giá (thẻ sao hổ phách) và số chỗ còn lại thành các thẻ chỉ số độc lập thay cho chuỗi ghép dấu chấm; lưới 3 thẻ trên trang chủ dùng CSS `subgrid` để tên vườn, tiêu đề, thông số và nút đặt lịch thẳng hàng giữa các thẻ.
+Trên `/trai-nghiem` ([list-page.tsx](../../apps/web/src/features/tourism/list-page.tsx), [list.module.css](../../apps/web/src/features/tourism/list.module.css)), thẻ trải nghiệm tách rõ loại hình, thời lượng (biểu tượng đồng hồ), đánh giá (thẻ sao hổ phách) và số chỗ còn lại thành các thẻ chỉ số độc lập thay cho chuỗi ghép dấu chấm.
 
 ## Tách màn soát vé và lịch đón trên `/quan-ly/tham-quan` (26/12/2026)
 

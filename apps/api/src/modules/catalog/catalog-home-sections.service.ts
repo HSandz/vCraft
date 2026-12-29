@@ -202,7 +202,8 @@ export class CatalogHomeSectionsService {
         'ba.fullName AS "buyerName"',
       ])
       .orderBy('r.createdAt', 'DESC')
-      .take(3)
+      // `take` không giới hạn truy vấn thô (getRawMany); phải dùng `limit`.
+      .limit(3)
       .getRawMany<{
         id: string;
         overallRating: number | string;

@@ -675,3 +675,13 @@ Những phần đã độc lập: truy cập dữ liệu thông thường (repos
 - **Dữ liệu địa giới hành chính (`new-vn-provinces` 3.0.4, MIT):** dùng cho biểu mẫu địa chỉ giao hàng ([vn-locations.ts](../apps/web/src/features/auth/vn-locations.ts)) theo cơ cấu 2 cấp hiện hành của Việt Nam (34 Tỉnh/Thành phố → Phường/Xã), tải lười theo chunk riêng để không tăng gói tải trang chủ và không phụ thuộc API bên ngoài hay CSP. Migration [1796300000000-address-province-and-coords.ts](../apps/api/src/database/migrations/1796300000000-address-province-and-coords.ts) bổ sung `province` và tọa độ tùy chọn `lat`/`lng` cho `saved_addresses`, giữ tương thích ngược với dữ liệu/API cũ còn `district`.
 - **Logo phương thức thanh toán cục bộ ([payment-logo.tsx](../apps/web/src/features/payments/payment-logo.tsx)):** dùng tệp SVG vector cục bộ (`apps/web/src/assets/payments/`: MoMo, VNPay, SePay từ `RinNguyens/vnlogos`; VietQR CC0 từ Wikimedia Commons) và huy hiệu COD đồng bộ kích thước, tránh lệ thuộc CDN hay nới CSP `img-src`.
 - **Ổn định bố cục & đầu trang ([style.css](../apps/web/src/style.css), [chrome.module.css](../apps/web/src/components/chrome.module.css)):** đặt `scrollbar-gutter: stable` trên `<html>` cho máy tính (`min-width: 768px`, `hover: hover`, `pointer: fine`), bỏ ghi đè chiều cao riêng của `.authHeader` để giữ cùng chiều cao header công khai, và thay các kích thước `100vw` trong hộp thoại/popover bằng `100%`/`100dvw` nhằm tránh xê dịch ngang khi chuyển giữa trang dài có thanh cuộn và trang ngắn không có thanh cuộn.
+
+## Quyết định TK-58…TK-60: bố cục trang chủ (29/12/2026, người dùng duyệt)
+
+| Mã | Quyết định | Lý do |
+| --- | --- | --- |
+| TK-58 | Thay TK-30, TK-39 và TK-12 trên trang chủ: bỏ hẳn khối “Tháng N ở Tây Tựu” (câu số liệu, vòng mùa, ô ảnh loài); hàng loại hoa đang mùa đặt ở đầu mục “Sắc hoa”. Vòng mùa vẫn dùng ở `/lang-hoa`. | Người dùng quyết định không cần lịch trên trang chủ. Hàng loại hoa đủ để vào danh mục đã lọc; lịch cả năm thuộc trang làng. |
+| TK-59 | “Theo một lứa hoa” là cao trào của trang trên nền tối, kể bằng mốc nhật ký có ảnh. `GET /api/home` trả thêm `batches[].milestones`; ưu tiên lứa còn đang chăm. | Truy xuất theo lô là điểm khác biệt của vBloom. Trang chủ không gọi thêm API truy xuất. |
+| TK-60 | Trang chủ ưu tiên khách mua hoa: hoa, lứa hoa, người trồng, ghé vườn, đánh giá và mua sỉ, bản đồ. Giá sỉ và tin quá hạn không hiện. | Các mục trước đây lặp cùng một bố cục; tin cho người trồng và giá cũ làm khách mới mất tin tưởng. |
+
+Không thêm thư viện, bảng dữ liệu hay quyền. Chi tiết ở [danh mục hoa](features/catalog.md#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026).
