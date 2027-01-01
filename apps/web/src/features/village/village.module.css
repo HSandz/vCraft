@@ -45,7 +45,7 @@
 .heroInner h1 {
   margin: 0;
   font-size: var(--display);
-  line-height: 1.08;
+  line-height: 1.12;
 }
 
 .heroQuote {
