@@ -16,7 +16,7 @@ Chọn tháng bằng nút hoặc phím mũi tên trên [lịch hoa](../../apps/w
 
 ## Bố cục trang Làng (23/12/2026)
 
-Lời trích đầu trang, tiêu đề khung dữ kiện và giờ ở mục **Một ngày ở Tây Tựu** dùng `--font-body` (Momo Trust Sans) từ [nền chung](../../apps/web/src/style.css); lời trích không còn in nghiêng ([village.module.css](../../apps/web/src/features/village/village.module.css)).
+Lời trích đầu trang, tiêu đề khung dữ kiện và giờ ở mục **Một ngày ở Tây Tựu** dùng `--font-body` (Momo Trust Sans) từ [nền chung](../../apps/web/src/style.css); lời trích không còn in nghiêng ([village.module.css](../../apps/web/src/features/village/village.module.css)). Tiêu đề **Làng hoa Tây Tựu** dùng biến `--display`, cùng cỡ với hero trang chủ (khoảng 41 px ở khổ 390, 72 px ở 1.440, tối đa 78 px); lý do chọn cỡ nằm ở [danh mục hoa](catalog.md#trang-chủ-từ-ruộng-đến-tay-bạn-tk-58tk-60-29122026), mục **Cỡ chữ hero**. Cỡ này đã đo trên trang thử nạp CSS, phông và ảnh thật ở chín khổ từ 320 đến 1.920 px; chưa chạy lại `ui:report`.
 
 Trên [dòng thời gian](../../apps/web/src/features/village/village-page.tsx), số nguồn là liên kết có tên truy cập nêu nhà xuất bản và bài viết. Mở một nguồn để xem mục tương ứng ở cuối trang, rồi dùng liên kết quay lại đúng đoạn đã đọc. [Mã nguồn và điểm quay lại](../../apps/web/src/features/village/citations.ts) tách từng vị trí trích dẫn, kể cả khi một bài được dẫn nhiều lần.
 
