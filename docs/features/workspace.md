@@ -128,7 +128,7 @@ Mọi vai trò BQL (`admin`, `super_admin`, `moderator`, `coordinator`, `finance
 | Chiều cao ô nhập, nút       | 36 px; 44 px dưới 1.000 px hoặc thiết bị chạm           |
 | Thanh bên, header           | 232 px (thu gọn 72 px), 56 px                           |
 
-- Chữ Momo Trust Sans cho mọi nội dung, kể cả logo. H1 24/32, H2 khung 16/24, thân và bảng 14/20, chữ phụ 13. Chữ số đều cột. Chỉ dùng độ đậm 400 và 600. Khi bảng chuyển thành thẻ trong khung hẹp dưới 520 px, tiêu đề dòng và số liệu dùng cỡ 16 px (`--text-lg`) để dễ phân biệt với nhãn 14 px.
+- Chữ Momo Trust Sans cho mọi nội dung, trừ logo (giữ phông cũ, xem [kiến trúc](../architecture.md)). H1 24/32, H2 khung 16/24, thân và bảng 14/20, chữ phụ 13. Chữ số đều cột. Chỉ dùng độ đậm 400 và 600. Khi bảng chuyển thành thẻ trong khung hẹp dưới 520 px, tiêu đề dòng và số liệu dùng cỡ 16 px (`--text-lg`) để dễ phân biệt với nhãn 14 px.
 - Không lồng khung trong khung, không đổ bóng khung. Bảng chạy sát mép khung; thanh lọc là hàng đầu của khung. Tiêu đề danh sách trùng H1 gắn `data-list-title` để chỉ còn cho trình đọc màn hình.
 - Số liệu chính cỡ lớn (doanh số 36 px), có so sánh kỳ trước; kỳ trước bằng 0 ghi “Kỳ trước chưa có doanh số”. Có chuỗi thời gian thì vẽ biểu đồ bằng [thành phần chung](../../apps/web/src/features/analytics/charts/revenue-chart.tsx).
 - Bảng có phân trang dùng một chân chung: kẻ trên, số trang bên trái, “Trang trước/Trang sau” bên phải. “Xóa bộ lọc” đứng ngay sau ô lọc cuối; không hiện chip chỉ lặp lại một ô chọn đang hiện.

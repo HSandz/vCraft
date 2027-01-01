@@ -122,15 +122,15 @@
   background-color: var(--lamp);
 }
 .brand > span {
-  font-family: var(--font-body);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-family: 'Logo Fraunces', serif;
   font-size: clamp(22px, calc(var(--header-h) * 0.31), 30px);
   line-height: 1.08;
 }
 .brand small {
   display: block;
-  font: 12px/1.4 var(--font-body);
+  font:
+    12px/1.4 'Logo Be Vietnam Pro',
+    var(--font-body);
   letter-spacing: 0.05em;
   margin-top: 2px;
 }

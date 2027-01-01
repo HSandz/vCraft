@@ -521,7 +521,14 @@ Lần đầu chạy E2E và `ui:report` trên nhánh sau các đợt: giới h�
 
 Chạy trên macOS (8 GB bộ nhớ, Node 26.3.1, hai worker) với CSDL `_e2e` và Mailpit cục bộ. Bản đối chứng là `origin/main` tại `ca15448`, còn dùng Fraunces và Be Vietnam Pro.
 
-- **E2E sau khi sửa ba ca bên dưới: 510 ca, 430 qua, 78 bỏ qua theo cấu hình project/viewport, 2 thất bại.** Hai ca thất bại là [public-motion.spec.ts](../tests/e2e/public-motion.spec.ts) (chuyển ảnh, 768 px) và A3 ở [round10.spec.ts](../tests/e2e/round10.spec.ts) (390 px), đều hết 30 giây. Chạy riêng mỗi ca 12 lần trên cả hai bản thì qua hết, nên đây là lỗi không ổn định theo thời điểm, chưa sửa.
+- **Chạy lại trên `main` mới (`2af4fcc`):** unit 444/444, integration 297/297. E2E 515 ca: 435 qua, 78 bỏ qua theo cấu hình, 2 thất bại. Hai ca này được chạy lặp 10 lần trên cả hai bản, chạy cùng lúc nên máy tải nặng; bản gốc cũng hỏng, chưa sửa:
+
+  | Kịch bản | `main` gốc | Phông mới | Nguyên nhân |
+  | --- | --- | --- | --- |
+  | SC-05 ([commercial-phase3.spec.ts](../tests/e2e/commercial-phase3.spec.ts), 360 px) | 5/10 thất bại | 2/10 thất bại | Ca chờ URL khớp `yeu-cau-bao-gia/…` nhưng `/yeu-cau-bao-gia/tao` cũng khớp, nên lấy `tao` làm mã yêu cầu. |
+  | Cải tiến workspace ([round10.spec.ts](../tests/e2e/round10.spec.ts), 1.440 px) | 4/10 thất bại | 5/10 thất bại | Ca dài, mất 10–30 giây khi qua nên dễ vượt hạn 30 giây. |
+
+- **E2E trước khi lấy `main` mới, sau khi sửa ba ca bên dưới: 510 ca, 430 qua, 78 bỏ qua theo cấu hình project/viewport, 2 thất bại.** Hai ca thất bại là [public-motion.spec.ts](../tests/e2e/public-motion.spec.ts) (chuyển ảnh, 768 px) và A3 ở [round10.spec.ts](../tests/e2e/round10.spec.ts) (390 px), đều hết 30 giây. Chạy riêng mỗi ca 12 lần trên cả hai bản thì qua hết, nên đây là lỗi không ổn định theo thời điểm, chưa sửa.
 - **Lượt đầu, trước khi sửa: 427 qua, 78 bỏ qua, 5 thất bại thuộc 4 kịch bản.** Các ca thất bại được chạy lại trên cả hai bản; không kịch bản nào chỉ lỗi ở bản phông mới:
 
   | Kịch bản | Phông cũ, chạy lại | Phông mới, chạy lại | Nguyên nhân |
@@ -536,9 +543,10 @@ Chạy trên macOS (8 GB bộ nhớ, Node 26.3.1, hai worker) với CSDL `_e2e` 
   - KB-06: chờ dòng tài khoản về “Hoạt động”, rồi mở lại menu để kiểm nút “Khóa tài khoản”. Trước đó nút chỉ hiện thoáng qua trong 220 ms khi menu đang đóng.
   - SC-02: chờ thông báo của đúng lần lưu tên, và chờ phản hồi thành công của lệnh duyệt trước khi đọc lại hồ sơ.
 - **Đã sửa nút chọn phân đoạn (`Segmented`):** nhãn không được chọn nằm cao hơn nhãn đang chọn khoảng 3 px vì hàng ẩn giữ chỗ chữ đậm chiếm một phần chiều cao. Nay các nhãn thẳng hàng ở mọi trang đã đo, 390 và 1.440 px ([design.module.css](../apps/web/src/components/design.module.css)).
-- **So sánh bố cục hai bản:** 141 màn hình sau đăng nhập ở 390 và 1.440 px. Bản phông mới không thêm chữ bị tràn hoặc bị cắt, không tràn ngang và không còn phần tử dùng phông cũ.
-- **`npm run ui:report`:** 171 màn hình ở 1.440, 1.920 và 390 px; không tràn ngang, không ảnh hỏng. Lỗi console duy nhất là mã 404 ở trang không tồn tại.
-- **Chưa kiểm:** thiết bị di động thật, Firefox, Safari. Báo cáo `ui:report` chụp trước khi sửa nút chọn phân đoạn.
+- **So sánh bố cục hai bản (trước khi lấy `main` mới):** 141 màn hình sau đăng nhập ở 390 và 1.440 px. Bản phông mới không thêm chữ bị tràn hoặc bị cắt, không tràn ngang và không còn phần tử dùng phông cũ.
+- **`npm run ui:report` trên `main` mới, sau khi trả logo về phông cũ:** 171 màn hình ở 1.440, 1.920 và 390 px; không tràn ngang, không ảnh hỏng. Lỗi console duy nhất là mã 404 ở trang không tồn tại.
+- **Logo:** so với bản gốc ở 390 và 1.440 px, kích thước lệch tối đa 0,1 px. Sau khi đổi logo chỉ chạy lại `signature`, `public-review` và `header-hero`: 69 qua, 46 bỏ qua theo cấu hình; không chạy lại toàn bộ E2E.
+- **Chưa kiểm:** thiết bị di động thật, Firefox, Safari.
 
 ## Quy trình một tác vụ
 

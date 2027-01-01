@@ -1,6 +1,7 @@
 import credits from './image-credits.json';
 import generated from './generated-credits.json';
 import { Disclosure } from '../../components/disclosure';
+import logoLicense from '../../assets/fonts/Logo-OFL.txt?url';
 import phuduLicense from '../../assets/fonts/Phudu-OFL.txt?url';
 import { FactList } from '../../components/fact-list';
 import { PageIntro } from './components';
@@ -138,6 +139,15 @@ export function CreditsPage() {
             value: (
               <>
                 The Phudu Project Authors, tự host, <a href={phuduLicense}>SIL OFL 1.1</a>
+              </>
+            ),
+          },
+          {
+            label: 'Chữ trong logo',
+            value: (
+              <>
+                Fraunces và Be Vietnam Pro, chỉ giữ các chữ trong logo,{' '}
+                <a href={logoLicense}>SIL OFL 1.1</a>
               </>
             ),
           },
